@@ -96,6 +96,7 @@ const nextConfig: NextConfig = {
   // host by default; high-RAM dedicated builders can opt into NEXT_BUILD_CPUS.
   experimental: {
     cpus: buildCpus,
+    optimizePackageImports: ["lucide-react", "recharts", "d3-geo", "topojson-client"],
     // CI does not upload maps and the production image discards them after upload.
     ...(omitServerSourceMaps ? { serverSourceMaps: false } : {}),
   },
@@ -107,6 +108,7 @@ const nextConfig: NextConfig = {
             "src/lib/countries/*/data/*LawCatalog.json",
             "src/lib/countries/us/data/countyPopulationHistory.json",
             "src/lib/resetLegislation/openingLawReferences.json",
+            "src/assets/fonts/Geist-*.ttf",
           ],
         },
         experimental: {
@@ -119,6 +121,7 @@ const nextConfig: NextConfig = {
           // workflow's measurements.
           preloadEntriesOnStart: process.env.SINGLEPLAYER_PRELOAD_ENTRIES === "1",
           cpus: buildCpus,
+          optimizePackageImports: ["lucide-react", "recharts", "d3-geo", "topojson-client"],
         },
       }
     : {}),
@@ -147,12 +150,11 @@ const nextConfig: NextConfig = {
     return [
       {
         // Dynamic page documents and RSC payloads are private and must never be
-        // shared by a CDN. Their bodies may be compressed at the origin, while
-        // Cloudflare separately restricts edge encoding to gzip/Brotli for old
-        // Android WebViews. API routes keep no-transform unless they explicitly
-        // opt into another policy. Excludes /api and /_next. MUST stay first:
-        // for a duplicate header key the LAST matching rule wins, so the
-        // specific rules below override this blanket one.
+        // shared by a CDN. Their bodies are compressed with gzip/Brotli only;
+        // Cloudflare enforces that encoding policy at the edge (never zstd) so
+        // older Android WebViews decode cleanly. Excludes /api and /_next. MUST
+        // stay first: for a duplicate header key the LAST matching rule wins,
+        // so the specific rules below override this blanket one.
         source: "/((?!api/|_next/).*)",
         headers: [
           {
@@ -205,41 +207,29 @@ const nextConfig: NextConfig = {
         headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
       },
       {
-        // Corp-detail and elections APIs return large JSON fetched client-side
-        // after the page shell renders. They set no Cache-Control of their own,
-        // so without a directive Cloudflare re-compresses them with zstd —
-        // whose Content-Encoding some Android System WebView builds cannot
-        // decode, surfacing to the client fetch() as a thrown "Network error"
-        // (works on desktop / newer WebViews). `no-transform` prevents that
-        // re-encoding. Measured 2026-10-24: `no-transform` also suppresses all
-        // compression, at the origin (Next skips no-transform responses) and at
-        // Cloudflare, so these bodies are compressed by the route handler
-        // instead — see lib/api/jsonCompression.ts. Scoped to these header-less
-        // trees on purpose — a blanket /api/:path* rule could clash with the
-        // s-maxage edge caching on public endpoints. Routes that build their own
-        // Cache-Control already carry no-transform via the shared helpers
-        // (withNoStore / conditionalJson / publicApi middleware).
+        // Per-user API trees that do not stamp their own Cache-Control header.
+        // Scoped to avoid overriding s-maxage on public endpoints. Cloudflare's
+        // http_response_compression rule limits encoding to gzip/Brotli (never
+        // zstd), so omitting no-transform keeps Android WebViews safe while
+        // allowing JSON compression.
         source: "/api/corporations/:path*",
-        headers: [{ key: "Cache-Control", value: "no-store, no-transform" }],
+        headers: [{ key: "Cache-Control", value: "no-store" }],
       },
       {
         source: "/api/elections/:path*",
-        headers: [{ key: "Cache-Control", value: "no-store, no-transform" }],
+        headers: [{ key: "Cache-Control", value: "no-store" }],
       },
       {
         // Banking hub/console GETs are per-user (your savings, your corp's
         // charter). Same cross-user leak class as the corporations rule.
         source: "/api/banking/:path*",
-        headers: [{ key: "Cache-Control", value: "no-store, no-transform" }],
+        headers: [{ key: "Cache-Control", value: "no-store" }],
       },
       {
         // Character creation (POST /api/auth/character) sets no Cache-Control
-        // of its own, so the same zstd re-compression bug above hits the
-        // "Ready to begin?" submit on affected Android WebViews: the response
-        // never decodes, so the button spins forever with no error (report
-        // 2026-07-16, AboSab).
+        // of its own; keep it uncached while allowing gzip/Brotli compression.
         source: "/api/auth/character",
-        headers: [{ key: "Cache-Control", value: "no-store, no-transform" }],
+        headers: [{ key: "Cache-Control", value: "no-store" }],
       },
       {
         // Cache-Control comes from the private page rule above. A no-transform

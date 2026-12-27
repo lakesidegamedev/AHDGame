@@ -16,6 +16,7 @@
 import { COUNTRY_ORDER, type CountryId } from "@/lib/constants/countriesCore";
 import { COUNTRY_CLIENT_CONFIGS, getCountryDisplayName } from "@/lib/constants/countryClientConfig";
 import { ERA_CONFIGS, type EraId } from "@/components/landing/eraThemes";
+import type { RegionMode } from "@/lib/world/rp/rpModeManifest";
 import { GAME_VERSION } from "./gameVersion";
 import { countWord, resolveEraCopy } from "./eraCopy";
 
@@ -52,6 +53,8 @@ export interface MarketedWorld {
   presentCountryCount: number;
   /** Additional countries with a full, computer-run simulation. */
   simulatedNpp: MarketedNation[];
+  /** World region mode when running in RP mode. */
+  regionMode?: RegionMode;
 }
 
 export const DEFAULT_SEED_YEAR = 2027;

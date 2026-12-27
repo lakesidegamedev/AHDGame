@@ -36,7 +36,7 @@ export async function GET() {
       { counts },
       {
         headers: {
-          "Cache-Control": "private, max-age=120, stale-while-revalidate=600, no-transform",
+          "Cache-Control": "private, max-age=120, stale-while-revalidate=600",
         },
       }
     );

@@ -77,7 +77,19 @@ export async function GET(request: Request) {
       : { countryId };
 
     const [officials, parties, activeElections, gameTime] = await Promise.all([
-      electedOfficialsCollection(db).find(countryScope).toArray(),
+      electedOfficialsCollection(db)
+        .find(countryScope, {
+          projection: {
+            officeType: 1,
+            characterId: 1,
+            party: 1,
+            seatsHeld: 1,
+            state: 1,
+            senateClass: 1,
+            chamberClass: 1,
+          },
+        })
+        .toArray(),
       politicalPartiesCollection(db)
         .find({ countryId })
         .project<
@@ -85,7 +97,26 @@ export async function GET(request: Request) {
         >({ _id: 1, sequentialId: 1, name: 1, color: 1, economicPosition: 1 })
         .toArray(),
       electionsCollection(db)
-        .find({ status: { $in: ["active", "upcoming"] }, ...countryScope })
+        .find(
+          { status: { $in: ["active", "upcoming"] }, ...countryScope },
+          {
+            projection: {
+              _id: 1,
+              electionType: 1,
+              state: 1,
+              senateClass: 1,
+              chamberClass: 1,
+              startTime: 1,
+              primaryEndTime: 1,
+              endTime: 1,
+              status: 1,
+              startTurn: 1,
+              primaryEndTurn: 1,
+              endTurn: 1,
+              countryId: 1,
+            },
+          }
+        )
         .toArray(),
       getGameTime(),
     ]);
@@ -179,10 +210,23 @@ export async function GET(request: Request) {
         const electionIds = generalElections.map((e) => e._id);
         const [tallies, candidates] = await Promise.all([
           electionVoteTalliesCollection(db)
-            .find({ electionId: { $in: electionIds } })
+            .find(
+              { electionId: { $in: electionIds } },
+              {
+                projection: {
+                  electionId: 1,
+                  totalVotes: 1,
+                  seatsEstimate: 1,
+                  candidateParties: 1,
+                },
+              }
+            )
             .toArray(),
           electionCandidatesCollection(db)
-            .find({ electionId: { $in: electionIds }, status: "active" })
+            .find(
+              { electionId: { $in: electionIds }, status: "active" },
+              { projection: { _id: 1, electionId: 1, party: 1 } }
+            )
             .toArray(),
         ]);
 

@@ -45,7 +45,7 @@ export function SubsidiesTab({ countryId }: { countryId: CountryId }) {
 
   if (subsidies.length === 0) {
     return (
-      <div className="rounded-lg border border-border bg-card/60 p-6 text-center text-body text-muted-foreground">
+      <div className="rounded-lg border border-card-border bg-card/60 p-6 text-center text-body text-muted">
         No active sector subsidies.
       </div>
     );
@@ -56,7 +56,7 @@ export function SubsidiesTab({ countryId }: { countryId: CountryId }) {
       {subsidies.map((s) => (
         <div
           key={s.id}
-          className="flex items-center justify-between rounded-lg border border-border bg-card/60 px-4 py-3"
+          className="flex items-center justify-between rounded-lg border border-card-border bg-card/60 px-4 py-3"
         >
           <div className="space-y-0.5">
             <p className="text-body font-medium">
@@ -67,7 +67,7 @@ export function SubsidiesTab({ countryId }: { countryId: CountryId }) {
                 : `Sector: ${OPERATING_SECTOR_TYPE_LABELS[s.targetSectorType as OperatingSectorType] ?? s.targetSectorType}`}
               {s.targetStrategyId ? ` (${s.targetStrategyId})` : ""}
             </p>
-            <p className="text-body-sm text-muted-foreground">
+            <p className="text-body-sm text-muted">
               {s.domesticOnly ? "Domestic corps only" : "All corps"}
               {" · "}updated <GameMonthTime value={s.updatedAt} />
             </p>

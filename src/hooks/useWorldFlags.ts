@@ -1,9 +1,11 @@
 import type { EuroMonetaryUnion } from "@/lib/currency/euro/rules";
-import { useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { useGameEvents } from "@/hooks/useGameEvents";
+import { useWorldFlagsSeed } from "@/contexts/WorldFlagsSeedContext";
 import type { CountryId } from "@/lib/constants/countries";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { ResetSystem, ResetSystemVersion } from "@/lib/resetVersions/rules";
+import type { WorldFlagsPayload } from "@/lib/world/loadWorldFlags";
 
 export interface WorldFlags {
   maastrichtEligibleCountries?: string[];
@@ -19,7 +21,7 @@ export interface WorldFlags {
   currentYear: number | null;
   /** Decade era id ("2000s") stamped by the era-crossing phase; null before the first crossing. */
   currentEraId: string | null;
-  /** World starting year (frozen) — anchors the medianIncome era band. */
+  /** World starting year (frozen) - anchors the medianIncome era band. */
   startingYear: number | null;
   /** Per-country realized-growth index for the medianIncome era band. */
   incomeBandIndexByCountry: Partial<Record<string, number>> | null;
@@ -37,7 +39,7 @@ export interface WorldFlags {
   failed: boolean;
   /**
    * False until the fetch settles. Callers that pick era-specific assets should
-   * wait on this — otherwise they render the 2019 default for a frame and then
+   * wait on this - otherwise they render the 2019 default for a frame and then
    * swap. Set to true on failure too, so a dead endpoint degrades to defaults
    * instead of pinning consumers in a permanent loading state.
    */
@@ -67,15 +69,34 @@ const DEFAULT_FLAGS: WorldFlags = {
   loaded: false,
 };
 
+function buildSeededFlags(seed: WorldFlagsPayload): WorldFlags {
+  return { ...DEFAULT_FLAGS, ...seed, loaded: true, failed: false };
+}
+
 // Module-level store: the flags are world-global, so one fetch serves every
 // consumer (currency provider, every metric card, ...) instead of one request
-// per mounted hook.
+// per mounted hook. Never mutated during SSR to prevent cross-request leaks.
+const FOCUS_REFRESH_COOLDOWN_MS = 60_000;
 let currentFlags: WorldFlags = DEFAULT_FLAGS;
 let inFlight: Promise<void> | null = null;
+let lastFetchStartedMs = 0;
 const listeners = new Set<() => void>();
+
+/** Clears the module-level client store so tests start from an unloaded state. */
+export function resetWorldFlagsStoreForTests(): void {
+  currentFlags = DEFAULT_FLAGS;
+  inFlight = null;
+  lastFetchStartedMs = 0;
+  listeners.clear();
+}
+
+function notifyListeners(): void {
+  listeners.forEach((listener) => listener());
+}
 
 function refreshFlags(): Promise<void> {
   if (inFlight) return inFlight;
+  lastFetchStartedMs = Date.now();
   inFlight = fetch("/api/world/flags", { cache: "no-store" })
     .then((response) => {
       if (!response.ok) throw new Error("World flags unavailable");
@@ -100,38 +121,67 @@ function refreshFlags(): Promise<void> {
     })
     .finally(() => {
       inFlight = null;
-      listeners.forEach((listener) => listener());
+      notifyListeners();
     });
   return inFlight;
 }
 
-function onFocus() {
+function onGameEvent() {
   void refreshFlags();
 }
 
-function subscribe(listener: () => void): () => void {
-  const first = listeners.size === 0;
-  listeners.add(listener);
-  if (first) {
-    void refreshFlags();
-    window.addEventListener("focus", onFocus);
-  }
-  return () => {
-    listeners.delete(listener);
-    if (listeners.size === 0) window.removeEventListener("focus", onFocus);
-  };
-}
-
-function getSnapshot(): WorldFlags {
-  return currentFlags;
-}
-
-function getServerSnapshot(): WorldFlags {
-  return DEFAULT_FLAGS;
+function onFocus() {
+  // Throttle focus refreshes so rapid tab switching does not refetch flags.
+  if (Date.now() - lastFetchStartedMs < FOCUS_REFRESH_COOLDOWN_MS) return;
+  void refreshFlags();
 }
 
 /** Shared world flags refresh after turns, enacted bills and window focus. */
 export function useWorldFlags(): WorldFlags {
-  useGameEvents(onFocus, ["turn_complete", "bill_enacted"]);
+  const { initialFlags, enabled } = useWorldFlagsSeed();
+  const seededSnapshot = useMemo(
+    () => (initialFlags ? buildSeededFlags(initialFlags) : DEFAULT_FLAGS),
+    [initialFlags]
+  );
+
+  // Hydrate the client-only store once after mount so live updates keep working
+  // without mutating module state during SSR.
+  useEffect(() => {
+    if (!initialFlags || currentFlags.loaded) return;
+    currentFlags = buildSeededFlags(initialFlags);
+    lastFetchStartedMs = Date.now();
+    notifyListeners();
+  }, [initialFlags]);
+
+  const subscribe = useCallback(
+    (listener: () => void): (() => void) => {
+      const first = listeners.size === 0;
+      listeners.add(listener);
+      if (first) {
+        if (!currentFlags.loaded && !initialFlags && enabled) {
+          void refreshFlags();
+        }
+        if (enabled) {
+          window.addEventListener("focus", onFocus);
+        }
+      }
+      return () => {
+        listeners.delete(listener);
+        if (listeners.size === 0) {
+          window.removeEventListener("focus", onFocus);
+        }
+      };
+    },
+    [initialFlags, enabled]
+  );
+
+  const getSnapshot = useCallback((): WorldFlags => {
+    if (!currentFlags.loaded && initialFlags) return seededSnapshot;
+    return currentFlags;
+  }, [initialFlags, seededSnapshot]);
+
+  const getServerSnapshot = useCallback((): WorldFlags => seededSnapshot, [seededSnapshot]);
+
+  useGameEvents(onGameEvent, ["turn_complete", "bill_enacted"], enabled);
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 }

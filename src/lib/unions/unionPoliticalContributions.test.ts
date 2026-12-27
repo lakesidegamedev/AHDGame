@@ -10,13 +10,13 @@ import {
 } from "./unionPoliticalContributions";
 
 describe("clampPoliticalContributionPct", () => {
-  it("passes a rate inside the 50% cap", () => {
-    expect(clampPoliticalContributionPct(0.4)).toBe(0.4);
+  it("passes a rate inside the 25% cap", () => {
+    expect(clampPoliticalContributionPct(0.2)).toBe(0.2);
   });
 
-  it("caps at half of free cash flow", () => {
-    expect(MAX_POLITICAL_CONTRIBUTION_OF_FCF).toBe(0.5);
-    expect(clampPoliticalContributionPct(0.8)).toBe(0.5);
+  it("caps at a quarter of free cash flow", () => {
+    expect(MAX_POLITICAL_CONTRIBUTION_OF_FCF).toBe(0.25);
+    expect(clampPoliticalContributionPct(0.8)).toBe(0.25);
   });
 
   it("treats missing, negative, or non-finite rates as none", () => {
@@ -40,18 +40,18 @@ describe("freeCashFlowPerTurn", () => {
 
 describe("politicalContributionPerTurn", () => {
   it("takes the set percentage of this turn's free cash flow, not of the year", () => {
-    // 40% of a 100 surplus is 40 this turn. The dues/services figures are
+    // 20% of a 100 surplus is 20 this turn. The dues/services figures are
     // already per-turn, so the slider does not divide by TURNS_PER_YEAR again.
-    expect(politicalContributionPerTurn(100, 0.4)).toBe(40);
+    expect(politicalContributionPerTurn(100, 0.2)).toBe(20);
   });
 
-  it("at the cap, spends half the surplus and leaves the rest in the treasury", () => {
-    expect(politicalContributionPerTurn(100, 0.5)).toBe(50);
-    expect(politicalContributionPerTurn(100, 0.9)).toBe(50);
+  it("at the cap, spends a quarter of the surplus and leaves the rest in the treasury", () => {
+    expect(politicalContributionPerTurn(100, 0.25)).toBe(25);
+    expect(politicalContributionPerTurn(100, 0.9)).toBe(25);
   });
 
   it("pays nothing when there is no surplus", () => {
-    expect(politicalContributionPerTurn(0, 0.5)).toBe(0);
+    expect(politicalContributionPerTurn(0, 0.25)).toBe(0);
   });
 });
 
@@ -61,10 +61,10 @@ describe("politicalContributionApprovalPenalty", () => {
     expect(politicalContributionApprovalPenalty(undefined)).toBe(0);
   });
 
-  it("is 5 points at the 50% cap, and half that at half the cap", () => {
+  it("is 5 points at the 25% cap, and half that at half the cap", () => {
     expect(MAX_POLITICAL_CONTRIBUTION_APPROVAL_PENALTY).toBe(5);
-    expect(politicalContributionApprovalPenalty(0.5)).toBe(5);
-    expect(politicalContributionApprovalPenalty(0.25)).toBe(2.5);
+    expect(politicalContributionApprovalPenalty(0.25)).toBe(5);
+    expect(politicalContributionApprovalPenalty(0.125)).toBe(2.5);
   });
 
   it("does not grow past 5 when a stored rate is above the cap", () => {

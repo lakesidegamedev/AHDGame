@@ -120,17 +120,17 @@ export function ActiveNppDealsCard() {
                     >
                       {row.nppName}
                     </Link>
-                    <span className="text-caption text-muted shrink-0">
+                    <span className="text-body-sm text-muted shrink-0">
                       Due T{row.deal.deadlineTurn}
                     </span>
                   </div>
                   <p className="text-foreground">{row.deal.askLabel}</p>
-                  <p className="text-caption text-muted">Promise: {row.deal.offerLabel}</p>
+                  <p className="text-body-sm text-muted">Promise: {row.deal.offerLabel}</p>
                 </div>
 
                 <div className="flex items-center justify-between gap-2 pt-1">
                   <span
-                    className={`text-caption font-medium ${row.deal.nppDelivered ? toneText("gain") : "text-muted"}`}
+                    className={`text-body-sm font-medium ${row.deal.nppDelivered ? toneText("gain") : "text-muted"}`}
                   >
                     {row.deal.nppDelivered ? "NPP delivered" : "Awaiting NPP"}
                   </span>
@@ -138,7 +138,7 @@ export function ActiveNppDealsCard() {
                     type="button"
                     disabled={isBusy || !row.deal.nppDelivered}
                     onClick={() => void settleDeal(row)}
-                    className={`rounded-md border px-2.5 py-1 text-caption font-semibold disabled:opacity-50 ${toneBorder("gain")} ${toneBg("gain")} ${toneText("gain")}`}
+                    className={`rounded-md border px-2.5 py-1 text-body-sm font-semibold disabled:opacity-50 ${toneBorder("gain")} ${toneBg("gain")} ${toneText("gain")}`}
                   >
                     {isBusy
                       ? "Verifying..."

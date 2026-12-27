@@ -95,4 +95,46 @@ describe("runtime world map loader", () => {
       loadWorldEntityMapSnapshot(memory as unknown as Db, "1991-default")
     ).rejects.toThrow("missing entity states");
   });
+
+  it("demotes CA, PL, and SE to background-macro with live macroSummary in 2027 RP mode", async () => {
+    const memory = createInMemoryDb();
+    memory.seed("macroCountries", [
+      {
+        _id: "CA",
+        presetId: "2027-default",
+        simulationTier: "background-macro",
+        retiredAt: null,
+        population: 40000000,
+        economicSystem: "market",
+        stability: 80,
+        tradeExposure: 0.6,
+        lastMacroTickTurn: 5,
+        contribution: { computedOnTurn: 5 },
+        dataQuality: { provenance: "estimated-background" },
+      },
+    ]);
+    const explicit = await loadWorldEntityMapSnapshot(
+      memory as unknown as Db,
+      "2027-default",
+      "rp"
+    );
+    for (const id of ["CA", "PL", "SE"]) {
+      expect(explicit.byEntityId?.[id]).toMatchObject({
+        simulationTier: "background-macro",
+        autonomousReady: false,
+        playerReady: false,
+      });
+    }
+    expect(explicit.byEntityId?.CA?.macroSummary).toMatchObject({
+      population: 40000000,
+      lastMacroTickTurn: 5,
+      contributionComputedOnTurn: 5,
+    });
+
+    memory.seed("gameState", [{ _id: "current", regionMode: "rp" }]);
+    const inferred = await loadWorldEntityMapSnapshot(memory as unknown as Db, "2027-default");
+    expect(inferred.byEntityId?.CA?.simulationTier).toBe("background-macro");
+    expect(inferred.byEntityId?.PL?.simulationTier).toBe("background-macro");
+    expect(inferred.byEntityId?.SE?.simulationTier).toBe("background-macro");
+  });
 });

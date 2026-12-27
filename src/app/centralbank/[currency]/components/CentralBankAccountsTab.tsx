@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import type { CountryId } from "@/lib/constants/countriesCore";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 const CentralBankSavingsTab = dynamic(
   () => import("./CentralBankSavingsTab").then((m) => ({ default: m.CentralBankSavingsTab })),

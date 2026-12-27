@@ -7,8 +7,12 @@ vi.mock("@/lib/api/corporations/resolveQuery", () => ({
   resolveCorporation: vi.fn(),
   requireCeo: vi.fn(),
 }));
+const { mockGetGameState } = vi.hoisted(() => ({
+  mockGetGameState: vi.fn(),
+}));
 vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn(),
+  getGameState: mockGetGameState,
+  getCachedGameStateCore: mockGetGameState,
 }));
 
 const corpId = new ObjectId();

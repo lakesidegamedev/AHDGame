@@ -47,9 +47,10 @@ describe("getCurrencyMemberCountries", () => {
   });
 
   it("includes activated ruble-zone members for SUR", () => {
-    expect(getCurrencyMemberCountries("SUR", COUNTRY_ORDER)).toEqual(["RU"]);
+    expect(getCurrencyMemberCountries("SUR", COUNTRY_ORDER)).toEqual(["RU", "UKR"]);
     expect(getCurrencyMemberCountries("SUR", [...COUNTRY_ORDER, "BLR", "BAL"])).toEqual([
       "RU",
+      "UKR",
       "BLR",
       "BAL",
     ]);

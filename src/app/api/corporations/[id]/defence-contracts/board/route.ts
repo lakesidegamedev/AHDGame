@@ -11,8 +11,9 @@ import { requireAuth } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
+import { isCeoActor } from "@/lib/corporations/ceoActor";
 import { signBoardOffer } from "@/lib/military/procurementBoard/sign";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { resolveGameYear } from "@/lib/era/era";
 import { getStartingYearForPreset, TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
@@ -40,12 +41,12 @@ export async function POST(request: Request, { params }: RouteParams) {
     if (!resolved.ok) return resolved.response;
     const corp = resolved.corporation;
 
-    const isCeo = corp.userId && corp.userId.toString() === auth.user.userId.toString();
+    const isCeo = isCeoActor(corp, auth.user);
     if (!isCeo && !auth.user.isAdmin) {
       return errorResponse(403, "Only this corporation's CEO may sign a defence requirement.");
     }
 
-    const state = await getGameState(db);
+    const state = await getCachedGameStateCore(db);
     const currentTurn = state?.currentTurn ?? 1;
     const preset = state?.preset ?? DEFAULT_SEED_PRESET;
     const year =

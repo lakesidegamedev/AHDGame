@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { type Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
@@ -136,7 +136,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
         activeCorporationId: corporationId,
       }),
     ]);
-    const gameState = await getGameState(db);
+    const gameState = await getCachedGameStateCore(db);
     const plants = sectors.map((sector) => ({
       ...manufacturingPlant(sector),
       developmentCapitalAnchor: sectorCapacityBookAnchor(

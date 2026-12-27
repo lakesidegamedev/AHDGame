@@ -3,7 +3,8 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { requireAdmin } from "@/lib/api/requireAdmin";
-import { parseJsonBody } from "@/lib/api/validate";
+import { parseJsonBody, schemas } from "@/lib/api/validate";
+import { invalidateCachedUser } from "@/lib/auth/userDocCache";
 import { createAdminLog } from "@/lib/adminLog";
 import { z } from "zod";
 import type { User } from "@/lib/db/types/user";
@@ -12,7 +13,7 @@ import { planRevoke, staffRoleLabel } from "@/lib/staff/grantRules";
 import { usersCollection } from "@/lib/db/repositories/users";
 
 const removeSchema = z.object({
-  userId: z.string().length(24),
+  userId: schemas.objectId,
   // Defaults to moderator so existing callers keep working.
   role: z.enum(GRANTABLE_STAFF_ROLES).default("moderator"),
 });
@@ -56,6 +57,7 @@ export async function POST(request: Request) {
         $unset: role === "moderator" ? { moderatorSince: "" } : { juniorDevSince: "" },
       }
     );
+    invalidateCachedUser(objectId.toHexString());
 
     const label = staffRoleLabel(role);
     await createAdminLog({

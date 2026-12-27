@@ -64,6 +64,7 @@ import {
 } from "@/lib/market/retailDemandTransition";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";
+import { countryGameStatesCollection } from "@/lib/db/repositories/countryGameStates";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
@@ -285,10 +286,21 @@ export async function GET(request: Request, { params }: RouteParams) {
 
     // Loaded in competitor mode too: a command-economy row there is still shown,
     // but its entry verdict must say it is closed.
+    const candidateCountryIds = [...new Set(states.map((s) => s.countryId))];
     const commandEconomyBlockedCountriesPromise = loadCommandEconomyBlockedCountries(
       db,
-      states.map((s) => s.countryId)
+      candidateCountryIds
     );
+    const backgroundCountriesPromise =
+      candidateCountryIds.length > 0
+        ? countryGameStatesCollection(db)
+            .find(
+              { _id: { $in: candidateCountryIds as CountryId[] }, backgroundCountry: true },
+              { projection: { _id: 1 } }
+            )
+            .toArray()
+            .then((rows) => new Set(rows.map((row) => row._id)))
+        : Promise.resolve(new Set<CountryId>());
 
     // Fetch competitor corporation details by ObjectId
     const competitorCorpIds = [
@@ -324,16 +336,19 @@ export async function GET(request: Request, { params }: RouteParams) {
             })
             .toArray()
         : Promise.resolve([]);
-    const commandEconomyBlockedCountries = await commandEconomyBlockedCountriesPromise;
+    const [commandEconomyBlockedCountries, backgroundCountries] = await Promise.all([
+      commandEconomyBlockedCountriesPromise,
+      backgroundCountriesPromise,
+    ]);
 
-    // Command economies run production through the state, not private
-    // corporations, so their states are not new-market candidates. Competitor
-    // mode keeps them: seeing which corps (including SOEs) compete is useful.
-    // Cross-border founding is allowed: the founding command prices the host
-    // country's prime rate and the cross-currency spread.
+    // Command economies and background nations are closed to private sector
+    // construction, so their states are excluded from new-market candidates.
+    // Competitor mode keeps them with their blocked entry verdict.
     const eligibleStates = states.filter(
       (state) =>
-        mode !== "unowned" || !commandEconomyBlockedCountries.has(state.countryId as CountryId)
+        mode !== "unowned" ||
+        (!commandEconomyBlockedCountries.has(state.countryId as CountryId) &&
+          !backgroundCountries.has(state.countryId as CountryId))
     );
 
     // Build lookup maps
@@ -566,6 +581,7 @@ export async function GET(request: Request, { params }: RouteParams) {
         const entry = evaluateMarketEntry({
           actionsPausedMessage: actionsPause?.message ?? null,
           nppControlled: corporation.ceoType === "npp",
+          isBackgroundCountry: backgroundCountries.has(state.countryId as CountryId),
           commandEconomy: commandEconomyBlockedCountries.has(state.countryId as CountryId),
           foreignRestricted: !ownedSectorId && restrictedHosts.has(state.countryId),
           alreadyOperating: ownedSectorId != null,

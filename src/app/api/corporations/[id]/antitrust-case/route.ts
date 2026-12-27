@@ -14,7 +14,9 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore, getGameState } from "@/lib/gameState";
+import { withAtomicEconomicCommand } from "@/lib/api/withAtomicEconomicCommand";
+import { rejectDuringTurn } from "@/lib/api/rejectDuringTurn";
 import {
   antitrustCaseDecisionSchema,
   antitrustCaseView,
@@ -40,16 +42,18 @@ export async function GET(_request: Request, { params }: RouteParams): Promise<N
     const db = await getDb();
     const resolved = await resolveCorporation(db, (await params).id);
     if (!resolved.ok) return resolved.response;
-    const gameState = await getGameState(db);
-    const [view, orders, currentTurn] = await Promise.all([
+    const [gameState, currentTurn] = await Promise.all([
+      getCachedGameStateCore(db),
+      getCurrentTurn(db),
+    ]);
+    const [view, orders] = await Promise.all([
       antitrustCaseView(
         db,
         resolved.corporation,
         new ObjectId(auth.user.userId),
         gameState?.currentYear ?? null
       ),
-      antitrustOrdersView(db, resolved.corporation),
-      getCurrentTurn(db),
+      antitrustOrdersView(db, resolved.corporation, currentTurn),
     ]);
     return NextResponse.json({ antitrustCase: view, orders, currentTurn });
   } catch (error) {
@@ -57,7 +61,7 @@ export async function GET(_request: Request, { params }: RouteParams): Promise<N
   }
 }
 
-export async function POST(request: Request, { params }: RouteParams): Promise<NextResponse> {
+export async function POST(request: Request, { params }: RouteParams): Promise<Response> {
   try {
     const auth = await requireBasicAuth();
     if (!auth.ok) return auth.response;
@@ -73,17 +77,25 @@ export async function POST(request: Request, { params }: RouteParams): Promise<N
     const parsed = await parseJsonBody(request, antitrustPostSchema);
     if (!parsed.success) return errorResponse(parsed.status, parsed.error);
     if ("mode" in parsed.data) {
-      const complyResult = await complyWithAntitrustOrder(
-        db,
-        resolved.corporation,
-        new ObjectId(auth.user.userId),
-        auth.user.activeCharacterId,
-        parsed.data.mode,
-        await getCurrentTurn(db),
-        new Date()
-      );
-      if (!complyResult.ok) return errorResponse(complyResult.status, complyResult.error);
-      return NextResponse.json(complyResult);
+      const turnGuard = await rejectDuringTurn(db);
+      if (turnGuard) return turnGuard;
+      const mode = parsed.data.mode;
+      const corpParam = resolved.corporation._id.toString();
+      return await withAtomicEconomicCommand(db, async (txDb) => {
+        const freshResolved = await resolveCorporation(txDb, corpParam);
+        if (!freshResolved.ok) return freshResolved.response;
+        const complyResult = await complyWithAntitrustOrder(
+          txDb,
+          freshResolved.corporation,
+          new ObjectId(auth.user.userId),
+          auth.user.activeCharacterId,
+          mode,
+          await getCurrentTurn(txDb),
+          new Date()
+        );
+        if (!complyResult.ok) return errorResponse(complyResult.status, complyResult.error);
+        return NextResponse.json(complyResult);
+      });
     }
     const gameState = await getGameState(db);
     const result = await decideAntitrustCase(

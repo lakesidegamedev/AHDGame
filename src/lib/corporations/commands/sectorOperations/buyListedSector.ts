@@ -64,6 +64,7 @@ import {
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
+import { reconcileGroupDivestitureForCorporation } from "@/lib/corporations/mergerReview/divestiture";
 import { MAX_NPC_SECTOR_PREMIUM_PERCENT } from "@/lib/corporations/rules/npcSectorOffer";
 import { npcSectorSellerAccepts, quoteNpcSectorOffer } from "./npcSectorOfferQuote";
 
@@ -755,6 +756,7 @@ export async function buyListedSector(request: Request, { params }: RouteParams)
         }).catch(() => {});
 
         await afterCommit(db, async () => {
+          await reconcileGroupDivestitureForCorporation(db, seller._id).catch(() => undefined);
           await createNotification({
             userId: seller.userId,
             type: "corp_sector_sold",

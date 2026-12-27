@@ -25,7 +25,7 @@ export function EconomicSystemReformEditor({
   onTargetChange: (next: EconomicSystemTarget) => void;
 }) {
   return (
-    <div className="rounded-lg border border-dashed border-emerald-500/35 bg-emerald-500/5 p-3 space-y-3">
+    <div className="rounded-lg border border-dashed border-success/35 bg-success/5 p-3 space-y-3">
       <p className="text-body-sm font-medium text-muted">Economic system (optional)</p>
       <label className="flex cursor-pointer items-center gap-2 text-body-sm text-muted">
         <input

@@ -137,6 +137,7 @@ describe("NPP corporation sub-hour decisions", () => {
     expect(second).toEqual(first);
     expect(mocks.decisions).toHaveBeenCalledExactlyOnceWith(db, 57, now, true, undefined, {
       cohortParity: { modulus: 4, remainder: 1 },
+      batchRelocationCredit: true,
     });
     expect(mocks.manufacturing).toHaveBeenCalledTimes(1);
     expect(mocks.finance).toHaveBeenCalledTimes(1);
@@ -183,8 +184,32 @@ describe("NPP corporation sub-hour decisions", () => {
     });
     expect(mocks.decisions).toHaveBeenCalledWith(db, 57, now, true, undefined, {
       cohortParity: { modulus: 2, remainder: 1 },
+      batchRelocationCredit: true,
       settledBudgetBasisByCorpId: new Map([
         [corporationId.toString(), { revenue: 100, incomePreDividends: 25 }],
+      ]),
+    });
+  });
+  it("uses the compact budget basis stored beside the settled receipt", async () => {
+    const { memory, db } = world(2);
+    mocks.producerPath.mockResolvedValue("funded");
+    memory.seed("producerEconomyTurns", [
+      {
+        _id: JSON.stringify([worldEpoch, 56]),
+        worldEpoch,
+        turn: 56,
+        status: "settled",
+        nppBudgetBasis: [[corporationId.toString(), 120, 30]],
+      },
+    ]);
+    expect(await runNppCorporationDecisionsSubhour(db, 57, now, worldEpoch)).toMatchObject({
+      completed: true,
+    });
+    expect(mocks.decisions).toHaveBeenCalledWith(db, 57, now, true, undefined, {
+      cohortParity: { modulus: 2, remainder: 1 },
+      batchRelocationCredit: true,
+      settledBudgetBasisByCorpId: new Map([
+        [corporationId.toString(), { revenue: 120, incomePreDividends: 30 }],
       ]),
     });
   });

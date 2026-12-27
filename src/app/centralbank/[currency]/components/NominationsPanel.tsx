@@ -3,7 +3,7 @@
 import { InlineError } from "@/components/ui/InlineError";
 import { useState } from "react";
 import Link from "next/link";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 import { PlayerSelector } from "@/components/PlayerSelector";
 import type { Nomination } from "./centralBankTypes";
 import { CentralBankSection } from "./CentralBankSection";

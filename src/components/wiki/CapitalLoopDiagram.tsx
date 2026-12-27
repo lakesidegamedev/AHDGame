@@ -15,17 +15,17 @@ const LOOP_STEPS = [
   {
     label: "Investment",
     detail: "That budget is spent building new productive capacity.",
-    color: "bg-cyan-500/20 text-cyan-500",
+    color: "bg-info/15 text-info",
   },
   {
     label: "Capacity (builds)",
     detail: "A durable asset you own. It caps how much you can produce.",
-    color: "bg-emerald-500/20 text-emerald-600",
+    color: "bg-success/15 text-success",
   },
   {
     label: "Output (gated)",
     detail: "You can only sell what your capacity supports.",
-    color: "bg-amber-500/20 text-amber-600",
+    color: "bg-warning/15 text-warning",
   },
 ];
 

@@ -206,7 +206,7 @@ describe("GroupRestructureModal merge cooldown, speedup, and cancel flows", () =
       />
     );
     expect(
-      screen.getByText((t) => t.includes("non-refundable") && t.includes("24 turns"))
+      screen.getByText((t) => t.includes("non-refundable") && t.includes("12 turns"))
     ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Speed up" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Cancel handoff" }));

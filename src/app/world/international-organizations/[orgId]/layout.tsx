@@ -3,7 +3,7 @@
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import Link from "next/link";
 import { useParams, notFound } from "next/navigation";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { useWorldView } from "../useWorldView";
 import { resolveOrgBySegment } from "../orgRouting";
 import { OrgProvider } from "../OrgProvider";

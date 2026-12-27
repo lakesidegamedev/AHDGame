@@ -221,14 +221,14 @@ export function TimelineStepper({ bill }: { bill: BillDetail }) {
               return (
                 <div className="flex items-start gap-3 pb-4 relative">
                   <div
-                    className={`absolute left-[11px] top-6 bottom-0 w-0.5 ${isPast ? "bg-amber-500/40" : "bg-card-border"}`}
+                    className={`absolute left-[11px] top-6 bottom-0 w-0.5 ${isPast ? "bg-warning/40" : "bg-card-border"}`}
                   />
                   <div
                     className={`relative z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 text-body-sm font-bold ${
                       isPast
-                        ? "border-amber-500 bg-amber-500/20 text-amber-400"
+                        ? "border-warning bg-warning/20 text-warning"
                         : isActive
-                          ? "border-amber-400 bg-amber-400/10 text-amber-400"
+                          ? "border-warning bg-warning/10 text-warning"
                           : "border-card-border bg-card text-muted/40"
                     }`}
                   >
@@ -236,7 +236,7 @@ export function TimelineStepper({ bill }: { bill: BillDetail }) {
                   </div>
                   <div className={`flex-1 pt-0.5 ${isFuture ? "opacity-40" : ""}`}>
                     <p
-                      className={`text-body-sm font-medium ${isActive ? "text-amber-400" : isPast ? "text-foreground" : "text-muted"}`}
+                      className={`text-body-sm font-medium ${isActive ? "text-warning" : isPast ? "text-foreground" : "text-muted"}`}
                     >
                       Override vote
                     </p>
@@ -318,14 +318,14 @@ export function TimelineStepper({ bill }: { bill: BillDetail }) {
               return (
                 <div className="flex items-start gap-3 pb-4 relative">
                   <div
-                    className={`absolute left-[11px] top-6 bottom-0 w-0.5 ${isPast ? "bg-amber-500/40" : "bg-card-border"}`}
+                    className={`absolute left-[11px] top-6 bottom-0 w-0.5 ${isPast ? "bg-warning/40" : "bg-card-border"}`}
                   />
                   <div
                     className={`relative z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 text-body-sm font-bold ${
                       isPast
-                        ? "border-amber-500 bg-amber-500/20 text-amber-400"
+                        ? "border-warning bg-warning/20 text-warning"
                         : isActive
-                          ? "border-amber-400 bg-amber-400/10 text-amber-400"
+                          ? "border-warning bg-warning/10 text-warning"
                           : "border-card-border bg-card text-muted/40"
                     }`}
                   >
@@ -333,7 +333,7 @@ export function TimelineStepper({ bill }: { bill: BillDetail }) {
                   </div>
                   <div className={`flex-1 pt-0.5 ${isFuture ? "opacity-40" : ""}`}>
                     <p
-                      className={`text-body-sm font-medium ${isActive ? "text-amber-400" : isPast ? "text-foreground" : "text-muted"}`}
+                      className={`text-body-sm font-medium ${isActive ? "text-warning" : isPast ? "text-foreground" : "text-muted"}`}
                     >
                       Shugiin override vote (2/3)
                     </p>

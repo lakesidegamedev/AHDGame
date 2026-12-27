@@ -25,7 +25,7 @@ export async function GET(
     const regionId = canonicalRegionId(countryId, id).toUpperCase();
     const payload = await loadRegionPolicyRecordPayload(countryId, regionId);
     return NextResponse.json(payload, {
-      headers: { "Cache-Control": "no-store, max-age=0, no-transform" },
+      headers: { "Cache-Control": "no-store, max-age=0" },
     });
   } catch (error) {
     return handleRouteError(error);

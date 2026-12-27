@@ -78,8 +78,7 @@ export async function GET() {
       { rates, baseRates, interventionBands, regimes, spreadStrengths },
       {
         headers: {
-          "Cache-Control":
-            "public, max-age=15, s-maxage=30, stale-while-revalidate=60, no-transform",
+          "Cache-Control": "public, max-age=15, s-maxage=30, stale-while-revalidate=60",
         },
       }
     );

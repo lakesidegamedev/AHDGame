@@ -15,10 +15,10 @@ export function getLeanColor(lean: number): string {
 }
 
 export function appealColor(appeal: number): string {
-  if (appeal >= 35) return "text-green-400";
-  if (appeal >= 20) return "text-yellow-400";
-  if (appeal >= 10) return "text-orange-400";
-  return "text-red-400";
+  if (appeal >= 35) return "text-success";
+  if (appeal >= 20) return "text-warning";
+  if (appeal >= 10) return "text-warning";
+  return "text-error";
 }
 
 export function appealBand(appeal: number): string {
@@ -30,10 +30,10 @@ export function appealBand(appeal: number): string {
 
 /** Fill class for an appeal meter, matching appealColor's bands. */
 export function appealFill(appeal: number): string {
-  if (appeal >= 35) return "bg-green-500";
-  if (appeal >= 20) return "bg-yellow-500";
-  if (appeal >= 10) return "bg-orange-500";
-  return "bg-red-500";
+  if (appeal >= 35) return "bg-success";
+  if (appeal >= 20) return "bg-warning";
+  if (appeal >= 10) return "bg-warning";
+  return "bg-error";
 }
 
 const NEUTRAL_PARTY_HEX = "#9CA3AF";
@@ -49,9 +49,9 @@ export function partyHex(
 }
 
 export function partyColor(party: string): string {
-  if (party === "democrat") return "text-blue-400";
-  if (party === "republican") return "text-red-400";
-  return "text-purple-400";
+  if (party === "democrat") return "text-info";
+  if (party === "republican") return "text-error";
+  return "text-secondary";
 }
 
 export function formatTimestamp(iso: string): string {

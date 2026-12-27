@@ -95,12 +95,12 @@ export const ADVERTISING_INPUT_VARIANT_DEMAND: Readonly<
     },
     consumer_goods: {
       advertising: 0.07,
-      chemicals: 0.082,
-      electronics: 0.082,
-      energy: 0.055,
-      plastics: 0.136,
-      steel: 0.054,
-      timber: 0.136,
+      chemicals: 0.064,
+      electronics: 0.064,
+      energy: 0.042,
+      plastics: 0.106,
+      steel: 0.043,
+      timber: 0.106,
     },
     electronics_manufacturing: {
       advertising: 0.07,

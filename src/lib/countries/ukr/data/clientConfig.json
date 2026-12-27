@@ -91,5 +91,78 @@
     },
     "usdExchangeRate": 1.35
   },
-  "eraOverrides": { "1953-default": { "usdExchangeRate": 0.1111111111111111 } }
+  "eraOverrides": {
+    "2027-default": {
+      "executiveTitle": "President",
+      "executiveLabel": "Office of the President",
+      "governmentType": "presidential",
+      "governmentTypeLabel": "Semi-Presidential Republic",
+      "descriptor": "A semi-presidential republic governed by the President and Cabinet of Ministers alongside the unicameral 450-seat Verkhovna Rada.",
+      "heroImage": "https://flagcdn.com/w640/ua.png",
+      "currencyCode": "UAH",
+      "centralGovernmentLabel": "Cabinet of Ministers",
+      "exchangeName": "Ukrainian Stock Exchange",
+      "exchangeKind": "market",
+      "rulingPartyId": null,
+      "hasLeaderConfidenceModel": false,
+      "majorPartyIds": ["sn", "es", "bat", "holos", "pzzh"],
+      "legislature": {
+        "name": "Verkhovna Rada",
+        "path": "/country/ua/legislature",
+        "bicameral": false,
+        "lowerChamber": {
+          "key": "verkhovnaRada",
+          "name": "Verkhovna Rada",
+          "shortName": "Rada",
+          "seats": 450,
+          "description": "The unicameral 450-seat parliament of Ukraine, operating under wartime continuity."
+        }
+      },
+      "officeTypes": [
+        {
+          "key": "president",
+          "label": "President",
+          "isExecutive": true,
+          "isSubNational": false,
+          "isHeadOfState": true,
+          "labelPlural": "Presidents"
+        },
+        {
+          "key": "primeMinister",
+          "label": "Prime Minister",
+          "isExecutive": true,
+          "isSubNational": false,
+          "labelPlural": "Prime Ministers"
+        },
+        {
+          "key": "radaDeputy",
+          "label": "People's Deputy",
+          "chamberKey": "verkhovnaRada",
+          "isExecutive": false,
+          "isSubNational": false,
+          "labelPlural": "People's Deputies"
+        },
+        {
+          "key": "centralBankChair",
+          "label": "Governor of the National Bank of Ukraine",
+          "isExecutive": false,
+          "isSubNational": false,
+          "labelPlural": "Governors of the National Bank of Ukraine"
+        }
+      ],
+      "electionSystems": {
+        "lowerChamber": "pr_dhondt",
+        "headOfGovernment": "parliamentary",
+        "headOfState": "fptp"
+      },
+      "centralBank": {
+        "name": "National Bank of Ukraine",
+        "abbreviation": "NBU",
+        "heroImage": "https://flagcdn.com/w640/ua.png",
+        "defaultPrimeRate": 13.5
+      },
+      "usdExchangeRate": 0.024096385542168676
+    },
+    "1953-default": { "usdExchangeRate": 0.1111111111111111 }
+  }
 }

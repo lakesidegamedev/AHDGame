@@ -2,8 +2,9 @@
 
 import { Fragment, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Button, EmptyState, Skeleton } from "@/components/ui";
-import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
+import { Button } from "@/components/ui/Button";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/contexts/ToastContext";
 import { apiErrorText } from "@/lib/errors/catalog";
 import {
@@ -328,18 +329,22 @@ export function CentralBankSupervisionTab({
 
       {/* Focused 3-view switcher matching Money & FX tabs */}
       {!showAllSubViews && (
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-2">
           <div
             role="tablist"
             aria-label="Banking supervision sections"
-            className={`${PILL_TRACK} h-8 shrink-0`}
+            className="flex gap-1 overflow-x-auto border-b border-card-border"
           >
             <button
               type="button"
               role="tab"
               aria-selected={subView === "banks"}
               onClick={() => setSubView("banks")}
-              className={`h-7 px-3 text-body-sm font-medium ${pillClass(subView === "banks")}`}
+              className={`shrink-0 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-body-sm font-medium transition-colors ${
+                subView === "banks"
+                  ? "border-primary text-foreground"
+                  : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+              }`}
             >
               Chartered banks
             </button>
@@ -348,7 +353,11 @@ export function CentralBankSupervisionTab({
               role="tab"
               aria-selected={subView === "facilities"}
               onClick={() => setSubView("facilities")}
-              className={`h-7 px-3 text-body-sm font-medium ${pillClass(subView === "facilities")}`}
+              className={`shrink-0 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-body-sm font-medium transition-colors ${
+                subView === "facilities"
+                  ? "border-primary text-foreground"
+                  : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+              }`}
             >
               Reserves &amp; facilities
             </button>
@@ -357,18 +366,22 @@ export function CentralBankSupervisionTab({
               role="tab"
               aria-selected={subView === "safety-net"}
               onClick={() => setSubView("safety-net")}
-              className={`h-7 px-3 text-body-sm font-medium ${pillClass(subView === "safety-net")}`}
+              className={`shrink-0 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-body-sm font-medium transition-colors ${
+                subView === "safety-net"
+                  ? "border-primary text-foreground"
+                  : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+              }`}
             >
               Insurance &amp; liquidity
             </button>
           </div>
-          <span className="text-body-sm text-muted">
+          <p className="text-body-sm text-muted">
             {subView === "banks"
               ? "Monitor bank solvency, run stress tests, impose PCA orders, or resolve failed banks."
               : subView === "facilities"
                 ? "Set reserve requirements, IORB, discount window penalty spread, and Reg Q rate bands."
                 : "Inspect deposit insurance coverage and inject system-wide emergency bank liquidity."}
-          </span>
+          </p>
         </div>
       )}
 

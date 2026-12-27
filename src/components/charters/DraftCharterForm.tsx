@@ -3,7 +3,9 @@
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Input, Label } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
+import { Label } from "@/components/ui/Label";
 import { PlatformSliders, type PlatformValue } from "./PlatformSliders";
 import { FounderPicker } from "./FounderPicker";
 import { FoundingCohortPicker, defaultCohort } from "./FoundingCohortPicker";

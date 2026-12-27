@@ -14,43 +14,18 @@ import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { leadersAssignSchema } from "@/lib/api/schemas/congress";
 import { getHouseComposition } from "@/lib/congress/houseComposition";
 import { getSenateComposition } from "@/lib/congress/senateComposition";
-import { getPartyHex } from "@/lib/utils/politics";
 import { LEADERSHIP_ROLES } from "@/lib/congress/leadershipRoles";
-import type { CongressLeader } from "@/lib/db/types/leadership";
-import type { NPP } from "@/lib/db/types/npp";
-import type { LeadershipRole } from "@/lib/db/types/leadership";
-import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
-import { getEnabledCountryIds } from "@/lib/countryAccess";
+import {
+  loadCongressLeaders,
+  type CongressLeadersResponse,
+  type LeaderDisplay,
+} from "@/lib/congress/queries/loadCongressLeaders";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import type { Document } from "mongodb";
-import { nppsCollection } from "@/lib/db/repositories/npps";
 import { congressLeadersCollection } from "@/lib/db/repositories/congressLeaders";
 
-export interface LeaderDisplay {
-  role: LeadershipRole;
-  label: string;
-  chamber: "house" | "senate";
-  characterId: string | null;
-  /** Sequential ID for stable URLs (prefer this over characterId) */
-  sequentialId: number | null;
-  characterName: string;
-  party: string | null;
-  partyName: string;
-  partyColor: string;
-  /** State abbreviation for (D-TX) style display */
-  state?: string;
-  avatarUrl?: string;
-  borderKey?: string | null;
-  tintColor?: string | null;
-  isVacant: boolean;
-  isNPP?: boolean;
-}
-
-export interface CongressLeadersResponse {
-  leaders: LeaderDisplay[];
-  isAdmin: boolean;
-}
+export type { CongressLeadersResponse, LeaderDisplay };
 
 // GET /api/congress/leaders — Returns all Congress leadership roles and their current holders.
 // Auth: public
@@ -58,89 +33,9 @@ export interface CongressLeadersResponse {
 export async function GET() {
   try {
     const db = await getDb();
-    const partyMap = await getPartyMap(db, "US");
     const authUser = await getAuthUser().catch(() => null);
     const isAdmin = authUser?.isAdmin === true;
-    const enabledCountries = isAdmin ? undefined : await getEnabledCountryIds();
-
-    // congressLeaders is US-only; return empty if US is not enabled for players
-    if (enabledCountries && !enabledCountries.includes("US")) {
-      return NextResponse.json({ leaders: [], isAdmin } satisfies CongressLeadersResponse);
-    }
-
-    const docs = await congressLeadersCollection(db).find({}).toArray();
-    const byRole = new Map(docs.map((d) => [d.role, d]));
-
-    const leaderIds = docs.filter((d) => d.characterId).map((d) => d.characterId!);
-    const characters = leaderIds.length
-      ? await charactersCollection(db)
-          .find({ _id: { $in: leaderIds } })
-          .project({ _id: 1, avatarUrl: 1, homeState: 1, sequentialId: 1, userId: 1 })
-          .toArray()
-      : [];
-    const avatarMap = new Map(characters.map((c) => [c._id.toString(), c.avatarUrl]));
-    const stateMap = new Map(characters.map((c) => [c._id.toString(), c.homeState]));
-    const seqIdMap = new Map(characters.map((c) => [c._id.toString(), c.sequentialId]));
-    const charUserIdMap = new Map(
-      characters.filter((c) => c.userId).map((c) => [c._id.toString(), c.userId])
-    );
-    const borderMap = await fetchBordersByUserIds(
-      db,
-      characters.filter((c) => c.userId).map((c) => c.userId)
-    );
-
-    // Fill state, avatar, and sequentialId for NPPs (character lookup returns nothing for NPP ids)
-    const nppIdSet = new Set<string>();
-    if (leaderIds.length > 0) {
-      const charIds = new Set(characters.map((c) => c._id.toString()));
-      const nppIds = leaderIds.filter((id) => !charIds.has(id.toString()));
-      if (nppIds.length > 0) {
-        const npps = await nppsCollection(db)
-          .find({ _id: { $in: nppIds } })
-          .project({ _id: 1, homeState: 1, avatarUrl: 1, sequentialId: 1 })
-          .toArray();
-        for (const npp of npps) {
-          const nppIdStr = npp._id.toString();
-          nppIdSet.add(nppIdStr);
-          stateMap.set(nppIdStr, npp.homeState);
-          avatarMap.set(nppIdStr, npp.avatarUrl);
-          seqIdMap.set(nppIdStr, npp.sequentialId);
-        }
-      }
-    }
-
-    const leaders: LeaderDisplay[] = LEADERSHIP_ROLES.map(({ role, label, chamber }) => {
-      const doc = byRole.get(role);
-      const vacant = !doc?.characterId;
-      const party = doc?.party ?? null;
-      const p = party ? partyMap.get(party) : null;
-      const charIdStr = doc?.characterId?.toString();
-      const state = charIdStr ? stateMap.get(charIdStr) : undefined;
-      const isNPP = charIdStr ? nppIdSet.has(charIdStr) : false;
-      return {
-        role,
-        label,
-        chamber,
-        characterId: charIdStr ?? null,
-        sequentialId: charIdStr ? (seqIdMap.get(charIdStr) ?? null) : null,
-        characterName: doc?.characterName ?? "Vacant",
-        party,
-        partyName: p?.name ?? (party === "independent" ? "Independent" : (party ?? "—")),
-        partyColor: getPartyHex(party ?? "", p?.color),
-        state,
-        avatarUrl: charIdStr ? avatarMap.get(charIdStr) : undefined,
-        borderKey: charIdStr
-          ? (borderMap.get(charUserIdMap.get(charIdStr)?.toString() ?? "")?.borderKey ?? null)
-          : null,
-        tintColor: charIdStr
-          ? (borderMap.get(charUserIdMap.get(charIdStr)?.toString() ?? "")?.tintColor ?? null)
-          : null,
-        isVacant: vacant,
-        isNPP,
-      };
-    });
-
-    return NextResponse.json({ leaders, isAdmin } satisfies CongressLeadersResponse);
+    return NextResponse.json(await loadCongressLeaders(db, isAdmin));
   } catch (error) {
     return handleRouteError(error);
   }

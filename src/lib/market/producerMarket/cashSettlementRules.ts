@@ -1,4 +1,5 @@
 /** One closed, valued cash transfer for a frozen producer settlement. */
+import { cashDeltaIsRepresented } from "@/lib/banking/rules/representedCashDelta";
 import { oid, type BankingTransition, type TransitionLeg } from "@/lib/banking/rules/boundary";
 import { isHexObjectIdString } from "@/lib/utils/objectIdHex";
 import type { MarketAccount } from "./rules";
@@ -158,6 +159,13 @@ export function producerCashTransition(input: {
       amount = spendableLocal;
       if (!(amount > 0)) continue;
     }
+    // Floating-point cancellation can leave sub-dust residue on a large balance
+    // that rounds to zero change and fails the precision preflight.
+    if (
+      Math.abs(change) <= 1e-7 &&
+      !cashDeltaIsRepresented(binding.openingCashLocal, (change < 0 ? -1 : 1) * amount)
+    )
+      continue;
     const path =
       binding.kind === "economyAccount"
         ? "cash"

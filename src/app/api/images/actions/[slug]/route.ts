@@ -28,7 +28,7 @@ export async function GET(
   return NextResponse.redirect(url, {
     status: 307,
     headers: {
-      "Cache-Control": "public, max-age=86400, no-transform",
+      "Cache-Control": "public, max-age=86400",
     },
   });
 }

@@ -39,6 +39,14 @@ import { CS_IDENTITY } from "@/lib/countries/cs/identity";
 import { BLR_IDENTITY } from "@/lib/countries/blr/identity";
 import { UKR_IDENTITY } from "@/lib/countries/ukr/identity";
 import { BAL_IDENTITY } from "@/lib/countries/bal/identity";
+import { IN_IDENTITY } from "@/lib/countries/in/identity";
+import { AU_IDENTITY } from "@/lib/countries/au/identity";
+import { KR_IDENTITY } from "@/lib/countries/kr/identity";
+import { TW_IDENTITY } from "@/lib/countries/tw/identity";
+import { SA_IDENTITY } from "@/lib/countries/sa/identity";
+import { IR_IDENTITY } from "@/lib/countries/ir/identity";
+import { MX_IDENTITY } from "@/lib/countries/mx/identity";
+import { ZA_IDENTITY } from "@/lib/countries/za/identity";
 
 export interface ExecutiveSeal {
   src: string;
@@ -84,6 +92,14 @@ export const EXECUTIVE_SEALS: Partial<Record<CountryId, ExecutiveSeal>> = {
   UKR: UKR_IDENTITY.executiveSeal,
   CS: CS_IDENTITY.executiveSeal,
   BAL: BAL_IDENTITY.executiveSeal,
+  IN: IN_IDENTITY.executiveSeal,
+  AU: AU_IDENTITY.executiveSeal,
+  KR: KR_IDENTITY.executiveSeal,
+  TW: TW_IDENTITY.executiveSeal,
+  SA: SA_IDENTITY.executiveSeal,
+  IR: IR_IDENTITY.executiveSeal,
+  MX: MX_IDENTITY.executiveSeal,
+  ZA: ZA_IDENTITY.executiveSeal,
 };
 
 /** Real-world executive seal for a country, or null when none is configured. */

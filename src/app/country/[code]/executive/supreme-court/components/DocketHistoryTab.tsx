@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { AntitrustCourtDocket } from "./AntitrustCourtDocket";
 

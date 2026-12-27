@@ -143,8 +143,8 @@ export function SingleplayerAdmin({
             <span
               className={`rounded-full px-3 py-1 text-body-sm font-semibold ${
                 availability === "sealed"
-                  ? "bg-amber-500/15 text-amber-400"
-                  : "bg-green-500/15 text-green-400"
+                  ? "bg-warning/15 text-warning"
+                  : "bg-success/15 text-success"
               }`}
             >
               {availability === "sealed" ? "Maintenance on" : "Ready"}
@@ -201,7 +201,7 @@ export function SingleplayerAdmin({
             ) : null}
           </div>
           {error ? (
-            <p role="alert" className="mt-4 text-body text-red-400">
+            <p role="alert" className="mt-4 text-body text-error">
               {error}
             </p>
           ) : null}
@@ -296,7 +296,7 @@ export function SingleplayerAdmin({
                       {item.category}
                     </span>
                     <span className="font-medium">{item.label}</span>{" "}
-                    <span className={item.delta >= 0 ? "text-green-400" : "text-red-400"}>
+                    <span className={item.delta >= 0 ? "text-success" : "text-error"}>
                       {item.delta >= 0 ? "+" : ""}
                       {item.delta.toFixed(1)}
                     </span>

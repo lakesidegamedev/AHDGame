@@ -64,6 +64,7 @@ import {
   type CentralBankOfficeNavEntry,
 } from "@/lib/navigation/centralBankOfficeNavEntry";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
+import { isSingleRegionHomeState } from "@/components/navbar/mobileDockBuilder";
 
 export interface ExperimentalMobileMenuProps {
   navigationVariant?: "a" | "b";
@@ -486,7 +487,7 @@ export function ExperimentalMobileMenu({
                           {link.label}
                         </Link>
                       ))}
-                    {subKey === "state" && homeState && (
+                    {subKey === "state" && homeState && !isSingleRegionHomeState(homeState) && (
                       <>
                         <Link
                           href={regionUrl(homeState.countryId, homeState.id)}
@@ -669,6 +670,33 @@ export function ExperimentalMobileMenu({
                           >
                             {t("menus.nation.myPoliticalOperations")}
                           </Link>
+                        )}
+                        {homeState && isSingleRegionHomeState(homeState) && (
+                          <>
+                            <div className="px-3 pt-2 pb-1 text-body-sm font-medium text-muted">
+                              Local
+                            </div>
+                            <Link
+                              href={`${regionUrl(homeState.countryId, homeState.id)}?tab=economy`}
+                              onClick={onClose}
+                              className="flex items-center rounded-lg px-3 py-2 text-body text-muted transition-colors hover:bg-white/5"
+                            >
+                              Local Market / Sectors
+                            </Link>
+                            {currentParty && (
+                              <Link
+                                href={regionPartyUrl(
+                                  homeState.countryId,
+                                  homeState.id,
+                                  currentParty.id
+                                )}
+                                onClick={onClose}
+                                className="flex items-center rounded-lg px-3 py-2 text-body text-muted transition-colors hover:bg-white/5"
+                              >
+                                Local Party Chapter · {currentParty.name}
+                              </Link>
+                            )}
+                          </>
                         )}
                         <MobileNationalDetails
                           countryId={pageCountry as CountryId}
@@ -1040,7 +1068,7 @@ export function MobileCharacterSwitcher({
               className="flex w-full items-center justify-between rounded-lg px-2 py-2 text-left text-body text-muted transition-colors hover:bg-white/5 disabled:opacity-50"
             >
               <span>{imperialCharacter.name}</span>
-              <span className="text-body-sm text-amber-400/70">{t("common.imperial")}</span>
+              <span className="text-body-sm text-warning/80">{t("common.imperial")}</span>
             </button>
           )}
         </div>

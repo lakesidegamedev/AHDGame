@@ -20,9 +20,13 @@ function mockDb(opts: { lapsed?: Array<Record<string, unknown>>; claimModified?:
     collection: (name: string) => ({
       findOne: async () => (name === "conflicts" ? (opts.lapsed?.[0] ?? null) : null),
       find: () => ({ toArray: async () => opts.lapsed ?? [] }),
+      updateOne: async (filter: unknown, update: unknown) => {
+        updates.push({ filter, update });
+        return { modifiedCount: opts.claimModified ?? 1 };
+      },
       bulkWrite: async (ops: { updateOne: { filter: unknown; update: unknown } }[]) => {
         updates.push(...ops.map((op) => op.updateOne));
-        return { modifiedCount: ops.length };
+        return { modifiedCount: opts.claimModified ?? ops.length };
       },
     }),
   } as unknown as Db;

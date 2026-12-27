@@ -410,14 +410,15 @@ function generatePersonality(quality: number = 0): NPPPersonality {
 // across NPP generations within a single process to avoid a full collection
 // scan per NPP during bulk seeding. Cleared on next process restart so admin
 // edits via the legislation-type CRUD UI propagate without manual reset.
-const legislationTypeCache = new WeakMap<Db, { rows: LegislationType[]; at: number }>();
+import { createDbScopedCache } from "@/lib/db/clientScopedCache";
+const legislationTypeCache = createDbScopedCache<{ rows: LegislationType[]; at: number }>();
 const LEGISLATION_TYPE_CACHE_TTL_MS = 60_000;
 
 async function getLegislationTypesCached(
   db: Awaited<ReturnType<typeof getDb>>
 ): Promise<LegislationType[]> {
   const now = Date.now();
-  const cached = legislationTypeCache.get(db);
+  const cached = legislationTypeCache.peek(db);
   if (cached && now - cached.at < LEGISLATION_TYPE_CACHE_TTL_MS) {
     return cached.rows;
   }

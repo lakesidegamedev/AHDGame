@@ -35,7 +35,7 @@ export default function WorldMapTooltip({
 }: WorldMapTooltipProps) {
   return (
     <div
-      className="pointer-events-none absolute z-20 flex min-w-[160px] max-w-[240px] flex-col gap-1 rounded-lg border border-card-border bg-popover px-3 py-2.5 text-body-sm text-popover-foreground shadow-panel"
+      className="pointer-events-none absolute z-20 flex min-w-[160px] max-w-[240px] flex-col gap-1 rounded-lg border border-card-border bg-card px-3 py-2.5 text-body-sm text-foreground shadow-panel"
       style={{
         left: position.x + 20,
         top: position.y - 20,

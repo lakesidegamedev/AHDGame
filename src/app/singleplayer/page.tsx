@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { getDb } from "@/lib/mongodb";
 import { isSingleplayer } from "@/lib/singleplayer";
 import { singleplayerStatus } from "@/lib/singleplayerServer";
+import { buildSingleplayerCapabilities } from "@/lib/singleplayer/capabilities";
 import { SingleplayerHome } from "./SingleplayerHome";
 
 export const dynamic = "force-dynamic";
@@ -13,5 +14,15 @@ export const dynamic = "force-dynamic";
 export default async function SingleplayerPage() {
   if (!isSingleplayer()) notFound();
   const status = await singleplayerStatus(await getDb());
-  return <SingleplayerHome status={status} />;
+  const capabilities = buildSingleplayerCapabilities();
+  const seedablePresets = capabilities.presets
+    .filter((entry) => entry.seedable)
+    .map((entry) => entry.preset);
+  return (
+    <SingleplayerHome
+      status={status}
+      defaultPreset={capabilities.defaultPreset}
+      seedablePresets={seedablePresets}
+    />
+  );
 }

@@ -357,7 +357,7 @@ export function JPDietPage({ countryId }: Props) {
 
   return (
     <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
         {loading ? (
           <div className="mb-5 h-[220px] rounded-2xl bg-card/60 animate-pulse" />
         ) : (
@@ -403,7 +403,11 @@ export function JPDietPage({ countryId }: Props) {
         )}
 
         {/* Sub-tab bar */}
-        <div className="mb-6 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-card-border pb-2">
+        <div
+          role="tablist"
+          aria-label="Diet sections"
+          className="mb-6 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-card-border pb-2"
+        >
           {visibleTabs.map(({ key, label }) => (
             <button
               key={key}
@@ -689,7 +693,7 @@ export function JPDietPage({ countryId }: Props) {
             <SubsidiesTab countryId={countryId} />
           )}
         </div>
-      </main>
+      </div>
 
       {showProposeModal && proposeOriginChamber && proposeChamberLabel && (
         <ProposeLegislationModal

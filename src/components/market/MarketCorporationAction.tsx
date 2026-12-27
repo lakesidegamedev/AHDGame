@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useAuthMe } from "@/contexts/AuthDataContext";
 import { useCurrency } from "@/contexts/CurrencyContext";
@@ -9,10 +10,22 @@ import { privateEnterpriseBlockedByYear } from "@/lib/economy/queries/privateEnt
 import { getFoundingFxRate } from "@/lib/corporations/foundingCosts";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import { requestCharacterStatsRefetch } from "@/lib/characterStatsSync";
-import { FoundCorporationModal } from "@/app/country/[code]/stockmarket/components/FoundCorporationModal";
+import { clearMarketJsonCache } from "./useMarketJson";
 
-export function MarketCorporationAction() {
-  const { navData } = useAuthMe();
+const FoundCorporationModal = dynamic(
+  () =>
+    import("@/app/country/[code]/stockmarket/components/FoundCorporationModal").then(
+      (m) => m.FoundCorporationModal
+    ),
+  { ssr: false }
+);
+
+export function MarketCorporationAction({
+  onCorporationFounded,
+}: {
+  onCorporationFounded?: () => void;
+} = {}) {
+  const { navData, refetch: refetchNav } = useAuthMe();
   const { currencySymbol, countryId, forexEnabled, baseRates } = useCurrency();
   const turn = useGameTurnStatus();
   const [open, setOpen] = useState(false);
@@ -23,18 +36,27 @@ export function MarketCorporationAction() {
   useEffect(() => {
     if (corporationId) return;
     let cancelled = false;
-    fetchJson<{ foundingCooldownTurnsRemaining?: number }>("/api/character/me", {
+    fetchJson<{
+      foundingCooldownTurnsRemaining?: number;
+      corporation?: { sequentialId: number } | null;
+    }>("/api/character/me", {
       cache: "no-store",
       feature: "character-me",
     })
       .then((data) => {
-        if (!cancelled && data) setCooldown(data.foundingCooldownTurnsRemaining ?? 0);
+        if (cancelled || !data) return;
+        if (typeof data.corporation?.sequentialId === "number") {
+          setFoundedId(data.corporation.sequentialId);
+          refetchNav?.();
+          return;
+        }
+        setCooldown(data.foundingCooldownTurnsRemaining ?? 0);
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [corporationId, turn?.currentTurn]);
+  }, [corporationId, turn?.currentTurn, refetchNav]);
 
   const className =
     "inline-flex items-center rounded-lg bg-primary px-3 py-2 text-body font-semibold text-primary-foreground hover:bg-primary/90 transition-colors";
@@ -64,25 +86,35 @@ export function MarketCorporationAction() {
           </p>
         )}
       </div>
-      <FoundCorporationModal
-        open={open}
-        onClose={() => setOpen(false)}
-        currencySymbol={currencySymbol}
-        countryId={countryId ?? undefined}
-        foundingRate={getFoundingFxRate(countryId, forexEnabled, baseRates)}
-        foundingCooldownTurnsRemaining={cooldown}
-        onSuccess={() => {
-          requestCharacterStatsRefetch();
-          fetchJson<{ corporation?: { sequentialId: number } }>("/api/character/me", {
-            cache: "no-store",
-            feature: "character-me",
-          })
-            .then((data) => {
-              if (data?.corporation) setFoundedId(data.corporation.sequentialId);
-            })
-            .catch(() => {});
-        }}
-      />
+      {open && (
+        <FoundCorporationModal
+          open={open}
+          onClose={() => setOpen(false)}
+          currencySymbol={currencySymbol}
+          countryId={countryId ?? undefined}
+          foundingRate={getFoundingFxRate(countryId, forexEnabled, baseRates)}
+          foundingCooldownTurnsRemaining={cooldown}
+          onSuccess={(created) => {
+            if (typeof created?.sequentialId === "number") {
+              setFoundedId(created.sequentialId);
+            }
+            refetchNav?.();
+            requestCharacterStatsRefetch();
+            clearMarketJsonCache();
+            onCorporationFounded?.();
+            if (typeof created?.sequentialId !== "number") {
+              fetchJson<{ corporation?: { sequentialId: number } }>("/api/character/me", {
+                cache: "no-store",
+                feature: "character-me",
+              })
+                .then((data) => {
+                  if (data?.corporation) setFoundedId(data.corporation.sequentialId);
+                })
+                .catch(() => {});
+            }
+          }}
+        />
+      )}
     </>
   );
 }

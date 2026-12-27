@@ -5,7 +5,7 @@ import { useState } from "react";
 const GUIDE_IMAGE_NAME = /^[a-z0-9][a-z0-9-]*$/i;
 
 interface WikiGuideScreenshotProps {
-  /** Filename stem under /wiki-images/guides/, without .png */
+  /** Filename stem under /wiki-images/guides/, without .webp */
   name?: string;
   /** Optional markdown-fence body; used when registered as a wiki widget. */
   data?: string;
@@ -19,7 +19,7 @@ function resolveName(name?: string, data?: string): string | null {
 }
 
 /**
- * Guide screenshot slot. Renders `/wiki-images/guides/<name>.png` when the
+ * Guide screenshot slot. Renders `/wiki-images/guides/<name>.webp` when the
  * file loads; if it 404s (or the name is invalid) renders nothing so wiki
  * pages never show a broken image.
  */
@@ -28,7 +28,7 @@ export function WikiGuideScreenshot({ name, data, alt }: WikiGuideScreenshotProp
   const stem = resolveName(name, data);
   if (!stem || hidden) return null;
 
-  const src = `/wiki-images/guides/${stem}.png`;
+  const src = `/wiki-images/guides/${stem}.webp`;
   const label = alt?.trim() || `Screenshot: ${stem.replace(/-/g, " ")}`;
 
   return (

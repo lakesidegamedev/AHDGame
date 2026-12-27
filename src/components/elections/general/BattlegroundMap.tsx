@@ -147,8 +147,8 @@ export function BattlegroundMap({
             </span>
           ))}
           {highlightedStates && highlightedStates.length > 0 ? (
-            <span className="flex items-center gap-1.5 text-purple-400">
-              <span className="inline-block h-3 w-3 rounded-sm border-2 border-purple-400" />
+            <span className="flex items-center gap-1.5 text-secondary">
+              <span className="inline-block h-3 w-3 rounded-sm border-2 border-secondary" />
               <span className="text-body-sm">
                 {t("battleground.battlegroundCount", { count: highlightedStates.length })}
               </span>

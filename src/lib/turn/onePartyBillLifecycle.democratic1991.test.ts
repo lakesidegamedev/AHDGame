@@ -199,7 +199,7 @@ describe("1991 democratic registry bill dispatch", () => {
     }
   );
 
-  it("preserves the converted Chinese one-party guard in a 1991 world", async () => {
+  it("runs converted Chinese bills through the configured lifecycle in a 1991 world", async () => {
     db.seed("countryState", [
       {
         ...seedCountryStateFromConfig("CN", NOW, "1991-default"),
@@ -218,10 +218,10 @@ describe("1991 democratic registry bill dispatch", () => {
       },
     ]);
     expect(await processOnePartyBillLifecycleForCountry("CN", NOW)).toEqual({
-      enacted: 0,
+      enacted: 1,
       failed: 0,
     });
-    expect(db.collection("bills").docs[0].status).toBe("active");
+    expect(db.collection("bills").docs[0].status).toBe("signed");
     expect(processRulingPartyConfidenceTurn).not.toHaveBeenCalled();
   });
 });

@@ -457,19 +457,17 @@ export function InteractCard({
   const [tab, setTab] = useState<Tab>("actions");
 
   const tabClass = (active: boolean) =>
-    `rounded px-2.5 py-1 text-body-sm font-medium transition-colors ${
-      active ? "bg-card-elevated text-foreground" : "text-muted hover:text-foreground"
+    `shrink-0 whitespace-nowrap border-b-2 px-3.5 py-2 text-body-sm font-medium transition-colors ${
+      active
+        ? "border-primary text-foreground"
+        : "border-transparent text-muted hover:border-card-border hover:text-foreground"
     }`;
 
   return (
-    <div className="rounded-md border border-card-border p-5">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-body-lg font-semibold text-foreground">{t("title")}</h2>
-        <div
-          className="inline-flex rounded-md border border-card-border p-0.5"
-          role="tablist"
-          aria-label={t("tablistAria")}
-        >
+    <div className="rounded-xl border border-card-border bg-card p-5 shadow-card">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-card-border">
+        <h2 className="pb-2 text-body-lg font-semibold text-foreground">{t("title")}</h2>
+        <div className="flex gap-1" role="tablist" aria-label={t("tablistAria")}>
           {canInfluence && (
             <button
               type="button"

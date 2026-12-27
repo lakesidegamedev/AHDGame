@@ -35,17 +35,45 @@ export interface MapLeanState {
 
 export async function computeLeanMap(
   db: Db,
-  countryId: CountryId
+  countryId: CountryId,
+  preloaded?: {
+    states?: State[];
+    demographics?: StateDemographics[];
+    gameState?: { preset?: string; currentYear?: number; startingYear?: number } | null;
+  }
 ): Promise<Record<string, MapLeanState>> {
-  const [allStates, allDemographics, gameState, scale] = await Promise.all([
-    statesCollection(db).find({ countryId }).toArray(),
-    stateDemographicsCollection(db).find({ countryId }).toArray(),
-    getGameStateCollection(db).then((col) =>
-      col.findOne(
-        { _id: "current" },
-        { projection: { preset: 1, currentYear: 1, startingYear: 1 } }
-      )
-    ),
+  const allStates = preloaded?.states
+    ? preloaded.states
+    : await statesCollection(db)
+        .find(
+          { countryId },
+          {
+            projection: {
+              _id: 1,
+              name: 1,
+              cachedEconomicLean: 1,
+              cachedSocialLean: 1,
+            },
+          }
+        )
+        .toArray();
+  const needsDemographics = allStates.some(
+    (s) => s.cachedEconomicLean == null || s.cachedSocialLean == null
+  );
+  const [allDemographics, gameState, scale] = await Promise.all([
+    preloaded?.demographics
+      ? Promise.resolve(preloaded.demographics)
+      : needsDemographics
+        ? stateDemographicsCollection(db).find({ countryId }).toArray()
+        : Promise.resolve([]),
+    preloaded && "gameState" in preloaded
+      ? Promise.resolve(preloaded.gameState)
+      : getGameStateCollection(db).then((col) =>
+          col.findOne(
+            { _id: "current" },
+            { projection: { preset: 1, currentYear: 1, startingYear: 1 } }
+          )
+        ),
     loadCountryLeanScale(db, countryId),
   ]);
   const era = {

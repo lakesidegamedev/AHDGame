@@ -17,6 +17,7 @@ import { adjustLeaderConfidence } from "@/lib/turn/rulingPartyConfidence";
 import { adjustPopularLegitimacy } from "@/lib/turn/popularLegitimacy";
 import { recordPurgeEvent } from "./partyEffectAdapters";
 import { isActionAvailable, setCooldown, type ReformActionId } from "./reformCooldowns";
+import type { RegionMode } from "./rules/rpOnePartyRules";
 import { getCountryState, updateCountryState } from "@/lib/countryState";
 import {
   legalizeBannedParty,
@@ -31,6 +32,7 @@ export interface ReformActionContext {
   countryId: CountryId;
   leaderCharacterId: ObjectId;
   currentTurn: number;
+  regionMode?: RegionMode;
 }
 
 // Constitutional amendment locks renewal-bump at +2 from this point on.
@@ -116,7 +118,15 @@ export async function legalizePartyAction(
   );
   await legalizeBannedParty(ctx.db, ctx.countryId, partyId);
   await appendBoost(ctx, "legalizeParty", 0.2, 120);
-  await setCooldown(ctx.db, ctx.countryId, "legalizeParty", ctx.currentTurn, 168, { partyId });
+  await setCooldown(
+    ctx.db,
+    ctx.countryId,
+    "legalizeParty",
+    ctx.currentTurn,
+    168,
+    { partyId },
+    ctx.regionMode
+  );
 }
 
 // ── Reduce vote multipliers ─────────────────────────────────────────────────
@@ -144,7 +154,15 @@ export async function reduceVoteMultipliersAction(ctx: ReformActionContext): Pro
   );
   await setRulingPartyVoteMultiplierTier(ctx.db, ctx.countryId, "down");
   await appendBoost(ctx, "reduceVoteMultipliers", 0.15, 96);
-  await setCooldown(ctx.db, ctx.countryId, "reduceVoteMultipliers", ctx.currentTurn, 240);
+  await setCooldown(
+    ctx.db,
+    ctx.countryId,
+    "reduceVoteMultipliers",
+    ctx.currentTurn,
+    240,
+    {},
+    ctx.regionMode
+  );
 }
 
 // ── Hold an honest by-election ──────────────────────────────────────────────
@@ -171,7 +189,15 @@ export async function holdHonestByElectionAction(ctx: ReformActionContext): Prom
     ctx.currentTurn
   );
   await scheduleHonestByElection(ctx.db, ctx.countryId, { atMultiplier: 1.0 });
-  await setCooldown(ctx.db, ctx.countryId, "holdHonestByElection", ctx.currentTurn, 96);
+  await setCooldown(
+    ctx.db,
+    ctx.countryId,
+    "holdHonestByElection",
+    ctx.currentTurn,
+    96,
+    {},
+    ctx.regionMode
+  );
 }
 
 // ── Anti-corruption purge ───────────────────────────────────────────────────
@@ -203,7 +229,15 @@ export async function anticorruptionPurgeAction(ctx: ReformActionContext): Promi
     turn: ctx.currentTurn,
     reason: "Reform: Anti-corruption purge",
   });
-  await setCooldown(ctx.db, ctx.countryId, "anticorruptionPurge", ctx.currentTurn, 72);
+  await setCooldown(
+    ctx.db,
+    ctx.countryId,
+    "anticorruptionPurge",
+    ctx.currentTurn,
+    72,
+    {},
+    ctx.regionMode
+  );
 }
 
 // ── Constitutional amendment ────────────────────────────────────────────────
@@ -238,5 +272,13 @@ export async function constitutionalAmendmentAction(ctx: ReformActionContext): P
   await updateCountryState(ctx.db, ctx.countryId, {
     renewalBumpOverride: CONSTITUTIONAL_AMENDMENT_RENEWAL_BUMP,
   });
-  await setCooldown(ctx.db, ctx.countryId, "constitutionalAmendment", ctx.currentTurn, 0);
+  await setCooldown(
+    ctx.db,
+    ctx.countryId,
+    "constitutionalAmendment",
+    ctx.currentTurn,
+    0,
+    {},
+    ctx.regionMode
+  );
 }

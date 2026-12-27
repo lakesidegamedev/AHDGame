@@ -11,6 +11,9 @@ import type { Corporation } from "@/lib/db/types/corporation";
 import type { CorporationHistory } from "@/lib/db/types/corporationHistory";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { isBlockedBorrower, type ResolveFundConstituents } from "@/lib/banking/blacklist";
+import { getActiveLoanDefaultPenaltyUntil } from "@/lib/banking/loanRecourseActions";
+import { borrowerCreditFlag, type BorrowerPenaltyFields } from "@/lib/banking/rules/loanRecourse";
+import { classifyBorrowerCreditTier } from "@/lib/banking/rules/riskTierPolicy";
 import {
   CHARACTER_LOAN_SPREAD_PP,
   CORP_INCOME_AVERAGING_TURNS,
@@ -325,6 +328,9 @@ export async function loadBorrowerSnapshot(
         ),
         blocked: isBlockedBorrower(charter, { characterId: borrower.id.toString() }, resolveFunds),
         currencyMatches: true,
+        creditTier: classifyBorrowerCreditTier(
+          borrowerCreditFlag(character as BorrowerPenaltyFields, currentTurn)
+        ),
       },
     };
   }
@@ -359,6 +365,9 @@ export async function loadBorrowerSnapshot(
       blocked: isBlockedBorrower(charter, { corporationId: borrower.id.toString() }, resolveFunds),
       currencyMatches: resolveCorpLiquidCurrencyCode(corp) === currency,
       ...(corp.creditRatingSnapshot ? { creditRating: corp.creditRatingSnapshot } : {}),
+      creditTier: classifyBorrowerCreditTier(
+        borrowerCreditFlag(corp as BorrowerPenaltyFields, currentTurn)
+      ),
       equityCap: underwriting.equityCap,
       ...(sba ? { sba } : {}),
       ...(smallBusinessRateSubsidyPp ? { smallBusinessRateSubsidyPp } : {}),
@@ -467,6 +476,12 @@ async function originateLoanInTransaction(
   });
   if ("error" in loadedBorrower) return reject(loadedBorrower.error);
   if (loadedBorrower.snapshot.blocked) return reject("Borrower is on the bank's blacklist");
+  const penaltyUntil = await getActiveLoanDefaultPenaltyUntil(db, borrower.type, borrower.id, turn);
+  if (penaltyUntil !== null) {
+    return reject(
+      `Borrower has an active loan default penalty until turn ${penaltyUntil}. Settle the defaulted loan to clear it.`
+    );
+  }
   if (!loadedBorrower.snapshot.currencyMatches) {
     const corp = await corporationsCollection(db).findOne(
       { _id: borrower.id },

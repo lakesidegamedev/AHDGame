@@ -183,7 +183,7 @@ describe("GeneralBlendView", () => {
       </NextIntlClientProvider>
     );
     fireEvent.click(screen.getByRole("tab", { name: "Battleground" }));
-    expect(screen.getByText("Battleground Map")).toBeTruthy();
+    expect(await screen.findByText("Battleground Map")).toBeTruthy();
     // CA, TX and PA have reported: all three are among the five closest.
     expect(await screen.findByText("Battleground (3)")).toBeTruthy();
     expect(screen.getByTestId("battleground-map").textContent).toBe("CA,PA,TX");

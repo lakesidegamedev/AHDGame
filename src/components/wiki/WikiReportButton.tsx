@@ -3,7 +3,8 @@
 import { InlineError } from "@/components/ui/InlineError";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useState, type FormEvent } from "react";
-import { Button, Modal } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
+import { Modal } from "@/components/ui/Modal";
 import { WIKI_REPORT_REASONS, type WikiReportReason } from "@/lib/db/types/wikiReport";
 
 const REASON_LABELS: Record<WikiReportReason, string> = {

@@ -21,7 +21,7 @@ import {
 } from "@/lib/constants/countries";
 import { resolveWhipIssuerRole } from "@/lib/congress/billWhipPanelData";
 import { getOfficeTypeForChamber } from "@/lib/legislature/chamberOfficeType";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { isBillWhipInCurrentPhase } from "@/lib/congress/billWhipPhase";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { billsCollection } from "@/lib/db/repositories/bills";
@@ -92,7 +92,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
     }
 
     const now = new Date();
-    const gameStateForBills = await getGameState(db);
+    const gameStateForBills = await getCachedGameStateCore(db);
     const currentTurnForBills = gameStateForBills?.currentTurn ?? 0;
     const stillOpen = (turnField: string, dateField: string) => ({
       $or: [

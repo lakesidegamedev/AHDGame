@@ -55,6 +55,7 @@ export type BankCharterSnapshot = Pick<
   | "depositorsResolvedTurn"
   | "requireApproval"
   | "lendingProfile"
+  | "riskTierPolicy"
   | "charterSwitchCooldownUntilTurn"
   | "supervisoryOrder"
 >;
@@ -69,6 +70,8 @@ export interface BankingSnapshot {
   charter: BankCharterSnapshot | null;
   /** The holding company's own treasury, outside the ring fence. */
   corporationLiquidCapital: number;
+  /** Denomination of the holding company's liquid treasury when known. */
+  corporationLiquidCurrency?: CurrencyCode;
   /** Reserve requirement for the currency, 0..1. */
   reserveRatio: number;
   /**
@@ -100,6 +103,8 @@ export interface BorrowerSnapshot {
   currencyMatches: boolean;
   /** Optional corporate credit rating (AAA..CCC/D) for risk-tiered rate spread. */
   creditRating?: string;
+  /** Borrower default-history credit tier for bank risk-tier lending policy. */
+  creditTier?: import("@/lib/banking/rules/riskTierPolicy").BorrowerCreditTier;
   /** Optional balance-sheet leverage cap (Cap 4) in the loan currency; omitted for characters. */
   equityCap?: number;
   /** Optional Small Business Credit Program rate subsidy (percentage points, floored at 1%). */

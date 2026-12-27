@@ -131,7 +131,10 @@ export function CabinetBannerUploader({ countryCode, positionId, onUploaded }: P
         onChange={handleFileChange}
       />
       {error && (
-        <span className="rounded-md bg-red-900/70 px-2 py-1 text-body-sm text-red-100" role="alert">
+        <span
+          className="rounded-md bg-error/90 px-2 py-1 text-body-sm text-primary-foreground"
+          role="alert"
+        >
           {error}
         </span>
       )}

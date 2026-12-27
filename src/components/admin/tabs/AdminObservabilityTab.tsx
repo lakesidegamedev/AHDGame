@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { Badge } from "@/components/ui";
+import { Badge } from "@/components/ui/Badge";
 import { LocalTime } from "@/components/time/LocalTime";
 
 interface SentryIssue {

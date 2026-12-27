@@ -131,6 +131,12 @@ describe("turn-anchored gameConfig state on reset", () => {
         commodityNominalPriceIndexTurn: 1329,
         nppMarketCoverageIntervention: { review: { startTurn: 445, reviewTurn: 493 } },
         historicalDefaultCatchup: { worldId: "old", firstTurn: 600, resolutions: [] },
+        producerDemandScaleRampStage: 2,
+        producerDemandScaleRampMax: 0.1,
+        producerDemandScaleRampMaxRise: 0.1,
+        producerDemandScaleRampMaxLead: 0.35,
+        producerDemandScaleRampGlideShare: 1,
+        producerDemandScaleRampPaused: false,
         sandboxTesterAccessEnabled: true,
       },
     ]);

@@ -424,6 +424,27 @@ describe("fineOverdueDivestitures", () => {
     expect(vi.mocked(atomicallyDebitCorpLiquidCapital)).not.toHaveBeenCalled();
   });
 
+  it("escalates the fine rate as a divestiture stays overdue, capped at 30%", async () => {
+    const { db } = makeDb({ overdue: [overdueCorp] });
+    // dueTurn = 199, currentTurn = 212 => 13 turns overdue => 10%
+    await fineOverdueDivestitures(db, 212);
+    expect(vi.mocked(atomicallyDebitCorpLiquidCapital)).toHaveBeenLastCalledWith(db, ACQ, 100, {
+      corporateObligation: true,
+    });
+
+    // dueTurn = 199, currentTurn = 230 => 31 turns overdue => 20%
+    await fineOverdueDivestitures(db, 230);
+    expect(vi.mocked(atomicallyDebitCorpLiquidCapital)).toHaveBeenLastCalledWith(db, ACQ, 200, {
+      corporateObligation: true,
+    });
+
+    // dueTurn = 199, currentTurn = 300 => 101 turns overdue => capped at 30%
+    await fineOverdueDivestitures(db, 300);
+    expect(vi.mocked(atomicallyDebitCorpLiquidCapital)).toHaveBeenLastCalledWith(db, ACQ, 300, {
+      corporateObligation: true,
+    });
+  });
+
   it("leaves the order standing when the corp cannot pay, rather than waiving it", async () => {
     vi.mocked(atomicallyDebitCorpLiquidCapital).mockResolvedValue({
       ok: false,
@@ -463,6 +484,26 @@ describe("fineOverdueDivestitures", () => {
 
     const { db } = makeDb({ overdue: [brokenCorp, jpCorp] });
     const r = await fineOverdueDivestitures(db, 463);
+    expect(r).toEqual({ fined: 0, cleared: 1, totalAnchor: 0 });
+    expect(vi.mocked(atomicallyDebitCorpLiquidCapital)).not.toHaveBeenCalled();
+  });
+
+  it("auto-clears a compliant non-overdue order before its deadline without levying a fine", async () => {
+    const compliantNotDue = {
+      ...overdueCorp,
+      _id: new ObjectId(),
+      pendingDivestiture: { ...overdueCorp.pendingDivestiture, dueTurn: 210 },
+    };
+    const nonCompliantNotDue = {
+      ...overdueCorp,
+      _id: new ObjectId(),
+      pendingDivestiture: { ...overdueCorp.pendingDivestiture, dueTurn: 210 },
+    };
+    vi.mocked(settleDivestitureIfSatisfied)
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(false);
+    const { db } = makeDb({ overdue: [compliantNotDue, nonCompliantNotDue] });
+    const r = await fineOverdueDivestitures(db, 200);
     expect(r).toEqual({ fined: 0, cleared: 1, totalAnchor: 0 });
     expect(vi.mocked(atomicallyDebitCorpLiquidCapital)).not.toHaveBeenCalled();
   });

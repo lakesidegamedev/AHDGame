@@ -1,6 +1,6 @@
 import type { CrisisTemplate } from "@/lib/db/types/crisis";
 import { ALL_CRISIS_TEMPLATES, getTemplateDuration } from "@/lib/crises/templates";
-import { floorCrisisDuration } from "@/lib/crises/crisisDuration";
+import { resolveCrisisDuration } from "@/lib/crises/crisisDuration";
 import { legacyStoredEffectsModule } from "@/lib/crises/v2/effectModule";
 import {
   AD_HOC_TEMPLATE_KEY,
@@ -24,7 +24,8 @@ const AD_HOC_TEMPLATE = {
 /** Default length a registered template definition reports, before a crisis overrides it. */
 function defaultDuration(template: CrisisTemplate): number | null {
   const authored = getTemplateDuration(template, template.scope) ?? template.durationTurns ?? null;
-  return template.chain ? authored : floorCrisisDuration(authored);
+  const interactive = Boolean(template.interactionDefinition || template.globalResponse);
+  return resolveCrisisDuration(authored, { interactive });
 }
 
 /**

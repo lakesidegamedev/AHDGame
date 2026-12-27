@@ -15,7 +15,7 @@ import {
 } from "@/lib/parties/pendingTreasuryTransactions";
 import { isLeadershipElectionFreezeActive } from "@/lib/parties/leadershipElectionFreeze";
 import { getGameTime } from "@/lib/time/gameTime";
-import { getGameState } from "@/lib/gameState";
+import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { getSeedCurrencyCode } from "@/lib/constants/currencies";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { charactersCollection } from "@/lib/db/repositories/characters";
@@ -163,7 +163,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
       items,
       currencyCode: getSeedCurrencyCode(
         countryId,
-        (await getGameState(db))?.preset ?? DEFAULT_SEED_PRESET
+        (await getGameStatePreset(db)) ?? DEFAULT_SEED_PRESET
       ),
     });
   } catch (error) {

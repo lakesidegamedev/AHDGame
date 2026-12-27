@@ -7,7 +7,7 @@ import { handleRouteError } from "@/lib/api/errors";
 import type { CountryId } from "@/lib/constants/countries";
 import type { MergerReview } from "@/lib/db/types/mergerReview";
 import { resolveMergerAuthority } from "@/lib/corporations/mergerReview/authority";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { getEnactedLevel } from "@/lib/politicalLegislation/enactedLevels";
 import { getMechanicalLawLevels } from "@/lib/mechanicalLaws/levels";
 import type { IndustryConcentrationSnapshot } from "@/lib/mechanicalLaws/concentrationHistory";
@@ -48,7 +48,7 @@ async function handleGET() {
 
     const [character, gameState] = await Promise.all([
       charactersCollection(db).findOne({ userId }, { projection: { _id: 1, countryId: 1 } }),
-      getGameState(db),
+      getCachedGameStateCore(db),
     ]);
     if (!character?.countryId) return NextResponse.json({ applies: false });
 

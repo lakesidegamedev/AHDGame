@@ -91,6 +91,8 @@ import { wealthListSnapshotsCollection } from "./wealthListSnapshots";
 import { wikiPagesCollection } from "./wikiPages";
 import { wikiTemplatesCollection } from "./wikiTemplates";
 import { wireEventsCollection } from "./wireEvents";
+import { worldAccessCodesCollection } from "./worldAccessCodes";
+import { worldAccessGrantsCollection } from "./worldAccessGrants";
 import { worldEntityStatesCollection } from "./worldEntityStates";
 import type { CollectionSource } from "./source";
 
@@ -187,6 +189,8 @@ const adapters: [name: string, open: (source: CollectionSource) => unknown][] = 
   ["wikiPages", wikiPagesCollection],
   ["wikiTemplates", wikiTemplatesCollection],
   ["wireEvents", wireEventsCollection],
+  ["worldAccessCodes", worldAccessCodesCollection],
+  ["worldAccessGrants", worldAccessGrantsCollection],
   ["worldEntityStates", worldEntityStatesCollection],
 ];
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { useOrg } from "../../OrgProvider";
 import { useOrgInfluence } from "../../useOrgInfluence";
 import { InfluenceTab } from "../../components/InfluenceTab";

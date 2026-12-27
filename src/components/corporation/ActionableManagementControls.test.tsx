@@ -68,7 +68,18 @@ describe("actionable management controls", () => {
     expect(screen.queryByText("Auto-fund per turn")).toBeNull();
     expect(screen.queryByLabelText("Escrow withdrawal amount")).toBeNull();
     expect(screen.queryByRole("button", { name: "Withdraw to treasury" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Save buyback settings" })).toBeTruthy();
+    const saveBtn = screen.getByRole("button", {
+      name: "Save buyback settings",
+    }) as HTMLButtonElement;
+    expect(saveBtn.disabled).toBe(true);
+  });
+
+  it("enables Save buyback settings when mode changes from saved value", () => {
+    escrow({ shareBuybackMode: "instant" }, "escrow");
+    const saveBtn = screen.getByRole("button", {
+      name: "Save buyback settings",
+    }) as HTMLButtonElement;
+    expect(saveBtn.disabled).toBe(false);
   });
 
   it("hides a saved funding warning when funding is unavailable in instant mode", () => {

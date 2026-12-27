@@ -2,7 +2,7 @@
 
 import { InlineError } from "@/components/ui/InlineError";
 import { useEffect, useState } from "react";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { GameMonthTime } from "@/components/time/GameMonthTime";
 import { PARTY_SECTION_HEADING_CLASS } from "@/components/party/partyPageStyles";
 import { apiErrorText } from "@/lib/errors/catalog";

@@ -1,0 +1,102 @@
+{
+  "config": {
+    "id": "IN",
+    "name": "India",
+    "code": "IN",
+    "status": "coming-soon",
+    "flagEmoji": "🇮🇳",
+    "regionLabel": "Macro-Region",
+    "regionLabelPlural": "Macro-Regions",
+    "executiveTitle": "Prime Minister",
+    "executiveRealmPhrase": "India",
+    "executiveLabel": "New Delhi",
+    "executivePath": "/country/in/executive",
+    "governmentType": "parliamentaryRepublic",
+    "governmentTypeLabel": "Parliamentary Republic",
+    "descriptor": "A federal parliamentary republic with a bicameral Parliament led by the 543-seat Lok Sabha and the 245-seat Rajya Sabha.",
+    "heroImage": "https://flagcdn.com/w640/in.png",
+    "overviewPath": "/country/in",
+    "mapPath": "/country/in/map",
+    "currencyCode": "INR",
+    "centralGovernmentLabel": "Union Budget",
+    "exchangeName": "NSE",
+    "financeMinisterCabinetId": "minister_of_finance",
+    "majorPartyIds": ["in_bjp", "in_inc"],
+    "partyCreationNPPs": { "statesRequired": 2, "lockHomeState": false, "nppsPerState": 1 },
+    "legislature": {
+      "name": "Parliament of India",
+      "path": "/country/in/legislature",
+      "bicameral": true,
+      "lowerChamber": {
+        "key": "lokSabha",
+        "name": "Lok Sabha",
+        "shortName": "Lok Sabha",
+        "seats": 543,
+        "description": "543-member House of the People elected in single-member constituencies for five-year terms."
+      },
+      "upperChamber": {
+        "key": "rajyaSabha",
+        "name": "Rajya Sabha",
+        "shortName": "Rajya Sabha",
+        "seats": 245,
+        "description": "245-member Council of States representing India's states and union territories.",
+        "elected": true
+      }
+    },
+    "officeTypes": [
+      {
+        "key": "primeMinister",
+        "label": "Prime Minister",
+        "isExecutive": true,
+        "isSubNational": false,
+        "labelPlural": "Prime Ministers"
+      },
+      {
+        "key": "president",
+        "label": "President",
+        "isExecutive": true,
+        "isSubNational": false,
+        "isHeadOfState": true,
+        "labelPlural": "Presidents"
+      },
+      {
+        "key": "lokSabhaMp",
+        "label": "Member of Lok Sabha",
+        "chamberKey": "lokSabha",
+        "isExecutive": false,
+        "isSubNational": false,
+        "labelPlural": "Members of Lok Sabha"
+      },
+      {
+        "key": "rajyaSabhaMp",
+        "label": "Member of Rajya Sabha",
+        "chamberKey": "rajyaSabha",
+        "isExecutive": false,
+        "isSubNational": false,
+        "labelPlural": "Members of Rajya Sabha"
+      },
+      {
+        "key": "centralBankChair",
+        "label": "Governor of the RBI",
+        "isExecutive": false,
+        "isSubNational": false,
+        "labelPlural": "Governors of the RBI"
+      }
+    ],
+    "electionSystems": {
+      "lowerChamber": "fptp",
+      "upperChamber": "pr_hareQuota",
+      "headOfGovernment": "parliamentary",
+      "headOfState": "ceremonial"
+    },
+    "lowerElectionSystem": { "snapElectionsAllowed": true },
+    "centralBank": {
+      "name": "Reserve Bank of India",
+      "abbreviation": "RBI",
+      "heroImage": "https://flagcdn.com/w640/in.png",
+      "defaultPrimeRate": 6.5
+    },
+    "usdExchangeRate": 0.011976047904191617
+  },
+  "nationalAddressName": "President's Address to Parliament"
+}

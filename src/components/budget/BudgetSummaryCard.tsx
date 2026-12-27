@@ -1,4 +1,10 @@
+"use client";
+
+import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
+import type { CountryId } from "@/lib/constants/countriesCore";
 import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";
+import { currencySymbolSep } from "@/lib/currency/symbolSep";
+import { useBudgetCurrencyFormat } from "./useBudgetCurrencyFormat";
 
 interface BudgetSummaryCardProps {
   label: string;
@@ -6,7 +12,7 @@ interface BudgetSummaryCardProps {
   trend?: number;
   variant?: "default" | "surplus" | "deficit";
   currencyCode?: string;
-  /** Country ID — used to derive currency when currencyCode is not available */
+  /** Country ID - used to derive currency when currencyCode is not available */
   countryId?: string;
 }
 
@@ -18,13 +24,21 @@ export function BudgetSummaryCard({
   currencyCode,
   countryId,
 }: BudgetSummaryCardProps) {
-  const prefix = getCurrencyPrefix(countryId, currencyCode);
+  const derivedCode =
+    currencyCode ??
+    (countryId ? COUNTRY_CURRENCY_MAP[countryId.toUpperCase() as CountryId] : undefined);
+  const fallbackPrefix = getCurrencyPrefix(countryId, currencyCode);
+  const budgetFmt = useBudgetCurrencyFormat(derivedCode, fallbackPrefix);
+  const prefix = derivedCode ? budgetFmt.displaySymbol : fallbackPrefix;
+  const sep = currencySymbolSep(prefix);
 
   const formatMoney = (n: number) => {
-    const abs = Math.abs(n);
-    if (abs >= 1e12) return `${prefix}${(n / 1e12).toFixed(1)}T`;
-    if (abs >= 1e9) return `${prefix}${(n / 1e9).toFixed(1)}B`;
-    return `${prefix}${(n / 1e6).toFixed(1)}M`;
+    const converted = derivedCode ? budgetFmt.convertLocalToDisplay(n) : n;
+    const abs = Math.abs(converted);
+    const sign = converted < 0 ? "-" : "";
+    if (abs >= 1e12) return `${sign}${prefix}${sep}${(abs / 1e12).toFixed(1)}T`;
+    if (abs >= 1e9) return `${sign}${prefix}${sep}${(abs / 1e9).toFixed(1)}B`;
+    return `${sign}${prefix}${sep}${(abs / 1e6).toFixed(1)}M`;
   };
 
   const variantStyles = {

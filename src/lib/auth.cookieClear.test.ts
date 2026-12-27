@@ -25,7 +25,7 @@ describe("auth cookie clear telemetry", () => {
         expect.objectContaining({ data: { reason } })
       );
       expect(Sentry.captureMessage).not.toHaveBeenCalled();
-      expect(setCookie).toHaveBeenCalledTimes(2);
+      expect(setCookie).toHaveBeenCalledTimes(3);
       expect(setCookie.mock.calls[0][2]).toMatchObject({ maxAge: 0 });
     }
   );

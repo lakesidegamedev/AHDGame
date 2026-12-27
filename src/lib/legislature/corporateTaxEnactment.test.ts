@@ -49,7 +49,7 @@ describe("corporate tax reactions", () => {
       const dimension = countryId === "US" ? "wealth" : "income";
       for (const [collection, sign] of [
         ["characters", 1],
-        ["npps", -1],
+        ["npps", -0.5],
       ] as const) {
         const call = db.collectionMocks[collection]!.bulkWrite.mock.calls[0]!;
         expect(call[1]).toEqual({ session });

@@ -8,7 +8,7 @@
 
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { requireAdmin } from "@/lib/api/requireAdmin";
 import { handleRouteError } from "@/lib/api/errors";
 import { loadInflationDiagnostics } from "@/lib/monetaryPolicy/queries/inflationDiagnostics";
@@ -19,7 +19,7 @@ export async function GET() {
     if (!auth.ok) return auth.response;
 
     const db = await getDb();
-    const gameState = await getGameState(db);
+    const gameState = await getCachedGameStateCore(db);
     const currentTurn = gameState?.currentTurn ?? 0;
 
     const payload = await loadInflationDiagnostics(db, currentTurn);

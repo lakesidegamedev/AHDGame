@@ -1,5 +1,6 @@
 "use client";
 
+import { SmallButton } from "@/components/corporation/dense/DenseKit";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { settledSectorRevenuePerTurn } from "../settledRevenue";
 import type { SectorData, Financials, CorporationRef } from "../types";
@@ -32,29 +33,26 @@ export default function AbandonPanel({
     formatAmount(liquidCode ? toInternalFrom(value, liquidCode) : value, liquidCode);
   if (!abandonConfirm) {
     return (
-      <div className="rounded-xl border border-error/20 bg-error/5 p-6">
-        <div className="flex items-center justify-between">
+      <div className="border-t border-error/40 pt-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-body-lg font-semibold text-error">Abandon sector</h3>
-            <p className="text-body-sm text-muted mt-0.5">
+            <p className="mt-0.5 text-body-sm text-muted">
               An NPP operator takes over most of its built plants. This cannot be undone.
             </p>
           </div>
-          <button
-            onClick={onShowConfirm}
-            className="rounded-lg border border-error/30 bg-error/10 px-4 py-2 text-body font-medium text-error transition-colors hover:bg-error/20"
-          >
+          <SmallButton tone="danger" onClick={onShowConfirm}>
             Abandon
-          </button>
+          </SmallButton>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="rounded-xl border border-error/20 bg-error/5 p-6">
+    <div className="border-t border-error/40 pt-4">
       <div className="space-y-3">
-        <p className="text-body text-error font-medium">
+        <p className="text-body-sm font-medium text-error">
           Abandon {sector.sectorLabel} in {sector.stateName}?
         </p>
         <p className="text-body-sm text-muted">
@@ -78,21 +76,13 @@ export default function AbandonPanel({
             extraction concession moves only if you have no other extraction plant in that state.
           </li>
         </ul>
-        <div className="flex items-center gap-3">
-          <button
-            onClick={onConfirm}
-            disabled={abandoning}
-            className="rounded-lg bg-error px-4 py-2 text-body font-medium text-white transition-colors hover:bg-error/90 disabled:opacity-50"
-          >
+        <div className="flex items-center gap-2">
+          <SmallButton tone="danger" onClick={onConfirm} disabled={abandoning}>
             {abandoning ? "Abandoning..." : "Confirm abandon"}
-          </button>
-          <button
-            onClick={onCancel}
-            disabled={abandoning}
-            className="rounded-lg border border-card-border px-4 py-2 text-body font-medium text-muted transition-colors hover:text-foreground"
-          >
+          </SmallButton>
+          <SmallButton onClick={onCancel} disabled={abandoning}>
             Cancel
-          </button>
+          </SmallButton>
         </div>
       </div>
     </div>

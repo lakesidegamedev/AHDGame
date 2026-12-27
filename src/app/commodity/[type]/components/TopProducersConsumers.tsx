@@ -326,7 +326,7 @@ export default function TopProducersConsumers({
                     }}
                     className={`rounded-md px-2 py-0.5 text-body-sm font-medium transition-colors ${
                       activeFilter === value
-                        ? "bg-primary text-primary-foreground"
+                        ? "bg-card text-foreground shadow-sm"
                         : "text-muted hover:text-foreground"
                     }`}
                   >

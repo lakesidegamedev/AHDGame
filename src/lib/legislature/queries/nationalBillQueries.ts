@@ -30,6 +30,7 @@ import { buildVoteShiftPreview } from "@/lib/legislature/voteShiftPreview";
 import { formatEmbargoProvisionLabel } from "@/lib/legislature/embargoProvisionLabel";
 import { describeCorporateOperatingLimit } from "@/lib/corporations/foreignOperations/operatingLimits";
 import { describeStimulusChecksProvision } from "@/lib/stimulusChecks/rules";
+import { describePacContributionLawProvision } from "@/lib/pacs/rules/contributionLaws";
 import {
   axisRelevant,
   billToDetail,
@@ -545,17 +546,19 @@ export async function listNationalLegislatureBills(
                                     ? "Constitutional Reform"
                                     : provision.type === "stimulus_checks"
                                       ? `Stimulus Checks (${describeStimulusChecksProvision(provision)})`
-                                      : // Ahead of the subsidy fallback, which is a catch-all.
-                                        provision.type === "declare_war"
-                                        ? "Declaration of War"
-                                        : provision.type === "join_conflict"
-                                          ? "Entry into the Conflict"
-                                          : provision.type === "create_department"
-                                            ? formatCreateDepartmentLabel(provision)
-                                                .legislationTypeName
-                                            : provision.type === "reset_law"
-                                              ? provision.titleSnapshot
-                                              : describeSubsidyProvision(provision);
+                                      : provision.type === "pac_contribution_law"
+                                        ? `PAC Contribution Law (${describePacContributionLawProvision(provision)})`
+                                        : // Ahead of the subsidy fallback, which is a catch-all.
+                                          provision.type === "declare_war"
+                                          ? "Declaration of War"
+                                          : provision.type === "join_conflict"
+                                            ? "Entry into the Conflict"
+                                            : provision.type === "create_department"
+                                              ? formatCreateDepartmentLabel(provision)
+                                                  .legislationTypeName
+                                              : provision.type === "reset_law"
+                                                ? provision.titleSnapshot
+                                                : describeSubsidyProvision(provision);
           return {
             legislationTypeId: provision.type,
             legislationTypeName,

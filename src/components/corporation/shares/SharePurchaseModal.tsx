@@ -8,10 +8,11 @@ import { apiErrorText } from "@/lib/errors/catalog";
 import { useCallback, useEffect, useState } from "react";
 import { availableHoldingShares, type HoldingTerm } from "@/lib/corporations/rules/holdingTerms";
 
-import { useDialogA11y } from "@/components/ui";
+import { useDialogA11y } from "@/components/ui/useDialogA11y";
 import type { CorporationDetail, MarketOrder, MyShareOrder } from "../CorporationPageTypes";
 
-import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
+import { getSeedCurrencyCode } from "@/lib/currency/rules/seedCurrencyCode";
+import type { CountryId } from "@/lib/constants/countriesCore";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { useWorldFlags } from "@/hooks/useWorldFlags";
 import { useCurrency } from "@/contexts/CurrencyContext";
@@ -161,9 +162,10 @@ function useSharePurchaseModalContext({
   const reserveConfirm = useOperatingReserveConfirm();
   /** Preserve the complete draft so invalid input stays available for correction. */
   const [quantityDraft, setQuantityDraft] = useState<string | null>(null);
+  const worldFlags = useWorldFlags();
   const [selectedPayCurrency, setSelectedPayCurrency] = useState<CurrencyCode>(
     (myHomeCurrency ??
-      COUNTRY_CURRENCY_MAP[corporation.countryId as keyof typeof COUNTRY_CURRENCY_MAP] ??
+      getSeedCurrencyCode(corporation.countryId as CountryId, worldFlags.preset) ??
       "USD") as CurrencyCode
   );
 
@@ -177,9 +179,7 @@ function useSharePurchaseModalContext({
   }
 
   // ─── Currency / rates ─────────────────────────────────────────────────────────
-  const corpCurrency = (COUNTRY_CURRENCY_MAP[
-    corporation.countryId as keyof typeof COUNTRY_CURRENCY_MAP
-  ] ?? "USD") as CurrencyCode;
+  const corpCurrency = getSeedCurrencyCode(corporation.countryId as CountryId, worldFlags.preset);
 
   const exchangeRates = forexRates;
   const homeCurrencyCode = (myHomeCurrency ?? "USD") as CurrencyCode;

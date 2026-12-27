@@ -2,14 +2,14 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Card } from "@/components/ui";
+import { Card } from "@/components/ui/Card";
 import { ledgerActorKindLabel, ledgerTypeLabel } from "@/lib/pacs/labels";
 import {
   formatPacMoney,
   ledgerCategoryForType,
   type PacLedgerCategory,
 } from "@/lib/pacs/rules/view";
-import { PacEntityLink, PacSegmentedControl } from "./PacUi";
+import { PacEntityLink, PacUnderlineTabs } from "./PacUi";
 import type { PacLedgerRow } from "./types";
 
 type LedgerFilter = "all" | PacLedgerCategory;
@@ -44,13 +44,16 @@ export function PacLedgerTab({ countryId, ledger }: PacLedgerTabProps) {
   );
 
   return (
-    <Card
-      title={`Public ledger (${filtered.length})`}
-      action={
-        <PacSegmentedControl
+    <Card className="shadow-card">
+      <div className="mb-4 flex flex-col gap-2 border-b border-card-border sm:flex-row sm:items-end sm:justify-between">
+        <h2 className="pb-2 text-body font-semibold text-foreground">
+          Public ledger ({filtered.length})
+        </h2>
+        <PacUnderlineTabs
           ariaLabel="Filter ledger entries"
           value={filter}
           onChange={setFilter}
+          flush={false}
           options={[
             { value: "all", label: "All", count: ledger.length },
             { value: "contribution", label: "Contributions", count: counts.contribution },
@@ -59,8 +62,7 @@ export function PacLedgerTab({ countryId, ledger }: PacLedgerTabProps) {
             { value: "payout", label: "Payouts", count: counts.payout },
           ]}
         />
-      }
-    >
+      </div>
       {filtered.length === 0 ? (
         <p className="py-4 text-center text-body-sm text-muted">No entries in this category yet.</p>
       ) : (
@@ -101,7 +103,7 @@ export function PacLedgerTab({ countryId, ledger }: PacLedgerTabProps) {
                     )}
                     {entry.targetName && (
                       <>
-                        <span>&rarr;</span>
+                        <span>→</span>
                         <PacEntityLink
                           kind={entry.targetKind}
                           id={entry.targetId}

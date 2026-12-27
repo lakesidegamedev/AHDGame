@@ -15,7 +15,7 @@ import { regionApiSubUrl, partyApiUrl, legislatureUrl } from "@/lib/urls";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import { WhipTabsLayout } from "./whipTabsLayout";
 import type { WhipEndpointConfig } from "./WhipTabs";
-import { apiErrorText } from "@/lib/errors/catalog";
+import { toastErrorText } from "@/lib/errors/catalog";
 import { sortByRegionLabel } from "@/lib/regionOptions";
 
 interface BillWhipItem {
@@ -162,16 +162,17 @@ export function NppWhipPanel({
       .then(async (res) => {
         if (!res.ok) {
           const body = await res.json().catch(() => null);
-          throw new Error(apiErrorText(body, `Failed to load bills (${res.status})`));
+          if (!cancelled) showToast(toastErrorText(body, "Failed to load bills"), "error");
+          return null;
         }
         return res.json();
       })
       .then((data) => {
-        if (cancelled) return;
+        if (cancelled || !data) return;
         setBillsByChamber(data);
       })
-      .catch((err: Error) => {
-        if (!cancelled) showToast(err.message || "Failed to load bills", "error");
+      .catch(() => {
+        if (!cancelled) showToast("Failed to load bills. Please try again.", "error");
       });
 
     return () => {
@@ -292,7 +293,7 @@ export function NppWhipPanel({
         showToast(data.message, "success");
         setRefreshKey((k) => k + 1);
       } else {
-        showToast(apiErrorText(data, "Failed to issue whip"), "error");
+        showToast(toastErrorText(data, "Failed to issue whip"), "error");
       }
     } catch {
       showToast("Network error", "error");
@@ -562,7 +563,7 @@ export function NppWhipPanel({
                 const isImpeachment = election.type === "impeachmentVote";
                 const nominee = election.candidacies[0];
                 const headerLabel = isPM
-                  ? `PM Appointment — ${nominee?.nomineeName ?? "(unknown nominee)"}`
+                  ? `PM Appointment - ${nominee?.nomineeName ?? "(unknown nominee)"}`
                   : isNC
                     ? (nominee?.nomineeName ?? "No-Confidence Motion")
                     : isVacate

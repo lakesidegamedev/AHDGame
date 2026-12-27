@@ -1,6 +1,8 @@
 "use client";
 
-import { Input, Label, Button } from "@/components/ui";
+import { Input } from "@/components/ui/Input";
+import { Label } from "@/components/ui/Label";
+import { Button } from "@/components/ui/Button";
 import type { BugCategory } from "@/lib/db/types/feedback";
 import { inputBase, BUG_CATEGORY_LABELS } from "./constants";
 import { ScreenshotUploader } from "./ScreenshotUploader";
@@ -211,7 +213,7 @@ export function BugReportForm({
       </div>
 
       {error && (
-        <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-body text-red-400">
+        <div className="rounded-lg border border-error/30 bg-error/10 px-4 py-3 text-body text-error">
           {error}
         </div>
       )}

@@ -24,7 +24,7 @@ export function ConstitutionalReformEditor({
   onTargetChange: (next: ConstitutionalReformTarget) => void;
 }) {
   return (
-    <div className="rounded-lg border border-dashed border-amber-500/35 bg-amber-500/5 p-3 space-y-3">
+    <div className="rounded-lg border border-dashed border-warning/35 bg-warning/5 p-3 space-y-3">
       <p className="text-body-sm font-medium text-muted">
         Constitutional reform (optional, requires two-thirds supermajority)
       </p>

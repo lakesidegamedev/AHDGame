@@ -35,6 +35,7 @@ vi.mock("@/lib/wireEvent", () => ({
 vi.mock("@/lib/gameState", () => ({
   getGameState: vi.fn().mockResolvedValue({ currentTurn: 500, currentYear: 1960 }),
   getGameStateCore: vi.fn().mockResolvedValue({ currentTurn: 500, currentYear: 1960 }),
+  getCachedGameStateCore: vi.fn().mockResolvedValue({ currentTurn: 500, currentYear: 1960 }),
 }));
 vi.mock("@/lib/currency/gdpAnchorRate", () => ({
   loadWorldEraUnitScale: vi.fn().mockResolvedValue(1),
@@ -51,6 +52,9 @@ vi.mock("@/lib/financialTxLog/emit", () => ({
 vi.mock("@/lib/db/sessionDb", async (original) => ({
   ...(await original<typeof import("@/lib/db/sessionDb")>()),
   withSessionDb: (db: unknown, work: (db: unknown) => unknown) => work(db),
+}));
+vi.mock("@/lib/api/withAtomicEconomicCommand", () => ({
+  withAtomicEconomicCommand: (db: unknown, work: (db: unknown) => unknown) => work(db),
 }));
 vi.mock("@/lib/corporations/redaction", () => ({
   shouldRedactCorporation: vi.fn().mockReturnValue(false),

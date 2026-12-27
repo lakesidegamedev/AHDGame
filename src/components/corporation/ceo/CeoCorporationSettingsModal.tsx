@@ -12,33 +12,12 @@ import type { CorporationDetail } from "../CorporationPageTypes";
 import { bypassNextImageOptimization } from "@/lib/images/bypassImageOptimization";
 import { RenameCorporationSection } from "./RenameCorporationSection";
 
-export interface CeoIdentitySettingsControlled {
-  editDescription: string;
-  setEditDescription: (val: string) => void;
-  editBrandColor: string;
-  setEditBrandColor: (val: string) => void;
-  editPrimaryType: OperatingSectorType;
-  setEditPrimaryType: (val: OperatingSectorType) => void;
-  editSecondaryType: OperatingSectorType | "";
-  setEditSecondaryType: (val: OperatingSectorType | "") => void;
-  saving: boolean;
-  uploadingLogo: boolean;
-  uploadingHeader: boolean;
-  onSaveSettings: () => void;
-  onLogoUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
-  onHeaderUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
-  onClearBanner?: () => void;
-  uploadError?: string;
-}
-
 interface CeoCorporationSettingsModalProps {
   open: boolean;
   onClose: () => void;
   corporation: CorporationDetail;
   corpId: string;
   onRefresh: () => void;
-  /** When provided, identity fields are controlled by the parent (CEO Office tab). */
-  controlled?: CeoIdentitySettingsControlled;
   onFeedback?: (message: { error?: string; success?: string }) => void;
 }
 
@@ -48,35 +27,34 @@ export function CeoCorporationSettingsModal({
   corporation,
   corpId,
   onRefresh,
-  controlled,
   onFeedback,
 }: CeoCorporationSettingsModalProps) {
   const t = useTranslations("corporations.settingsPanel");
   const formId = useId();
-  const standalone = useStandaloneIdentitySettings({
+  const {
+    editDescription,
+    setEditDescription,
+    editBrandColor,
+    setEditBrandColor,
+    editPrimaryType,
+    setEditPrimaryType,
+    editSecondaryType,
+    setEditSecondaryType,
+    saving,
+    uploadingLogo,
+    uploadingHeader,
+    onSaveSettings,
+    onLogoUpload,
+    onHeaderUpload,
+    onClearBanner,
+    uploadError,
+  } = useStandaloneIdentitySettings({
     corporation,
     corpId,
     onRefresh,
     onFeedback,
-    enabled: open && !controlled,
+    enabled: open,
   });
-
-  const editDescription = controlled?.editDescription ?? standalone.editDescription;
-  const setEditDescription = controlled?.setEditDescription ?? standalone.setEditDescription;
-  const editBrandColor = controlled?.editBrandColor ?? standalone.editBrandColor;
-  const setEditBrandColor = controlled?.setEditBrandColor ?? standalone.setEditBrandColor;
-  const editPrimaryType = controlled?.editPrimaryType ?? standalone.editPrimaryType;
-  const setEditPrimaryType = controlled?.setEditPrimaryType ?? standalone.setEditPrimaryType;
-  const editSecondaryType = controlled?.editSecondaryType ?? standalone.editSecondaryType;
-  const setEditSecondaryType = controlled?.setEditSecondaryType ?? standalone.setEditSecondaryType;
-  const saving = controlled?.saving ?? standalone.saving;
-  const uploadingLogo = controlled?.uploadingLogo ?? standalone.uploadingLogo;
-  const uploadingHeader = controlled?.uploadingHeader ?? standalone.uploadingHeader;
-  const onSaveSettings = controlled?.onSaveSettings ?? standalone.onSaveSettings;
-  const onLogoUpload = controlled?.onLogoUpload ?? standalone.onLogoUpload;
-  const onHeaderUpload = controlled?.onHeaderUpload ?? standalone.onHeaderUpload;
-  const onClearBanner = controlled?.onClearBanner ?? standalone.onClearBanner;
-  const uploadError = controlled?.uploadError ?? standalone.uploadError;
 
   return (
     <Modal
@@ -279,6 +257,7 @@ export function CeoCorporationSettingsModal({
                   src={corporation.headerImageUrl}
                   alt=""
                   fill
+                  sizes="(max-width: 768px) 100vw, 640px"
                   className="object-cover"
                   unoptimized={bypassNextImageOptimization(corporation.headerImageUrl)}
                 />

@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencyCodes";
+import { getSeedCurrencyCode } from "@/lib/currency/rules/seedCurrencyCode";
+import { useWorldFlags } from "@/hooks/useWorldFlags";
+import type { CountryId } from "@/lib/constants/countriesCore";
 import { formatLocalAmountFull } from "@/lib/utils/formattersCore";
 import {
   approvalTargetBreakdown,
@@ -78,13 +80,10 @@ export function UnionServicesPanel({
   const activeSet = new Set(isHead ? draft : committed);
   const draftCostPerTurn = servicesCostPerTurn(members, annualWage, draft);
   const duesIncome = duesIncomePerTurn(members, duesPerWorkerAnnual);
+  const worldFlags = useWorldFlags();
   /** Money reads as money: currency symbol and grouping, not a bare number. */
   const cash = (value: number) =>
-    formatLocalAmountFull(
-      value,
-      (COUNTRY_CURRENCY_MAP[countryId as keyof typeof COUNTRY_CURRENCY_MAP] ??
-        "USD") as CurrencyCode
-    );
+    formatLocalAmountFull(value, getSeedCurrencyCode(countryId as CountryId, worldFlags.preset));
   // Matches the engine's lapse check: a slate only lapses when the treasury
   // plus a turn's dues income cannot cover a turn's cost.
   const unfunded = draftCostPerTurn > treasury + duesIncome;

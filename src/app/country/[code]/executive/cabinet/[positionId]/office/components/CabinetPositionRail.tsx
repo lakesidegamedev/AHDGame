@@ -88,12 +88,18 @@ export function CabinetPositionRail({
       </select>
 
       {/* desktop */}
-      <div className="hidden rounded-xl border border-card-border bg-card p-2 lg:block">
-        <div className="dossier-label px-2 py-2 text-muted">Cabinet · {positions.length} seats</div>
-        <div className="max-h-[640px] space-y-3 overflow-y-auto pr-1">
+      <div className="hidden rounded-xl border border-card-border bg-card p-2 shadow-card lg:sticky lg:top-20 lg:block">
+        <div className="flex items-center justify-between border-b border-card-border/60 px-2 pb-2 pt-1.5">
+          <span className="dossier-label text-muted">Cabinet</span>
+          <span className="font-mono text-body-sm text-muted">{positions.length} seats</span>
+        </div>
+        <div className="mt-2 max-h-[calc(100vh-10rem)] space-y-3 overflow-y-auto pr-1">
           {grouped.map(({ group, seats }) => (
             <div key={group}>
-              <div className="px-2 pb-1 text-body-sm font-medium text-muted">{group}</div>
+              <div className="flex items-center justify-between px-2 pb-1 text-body-sm font-medium text-muted">
+                <span>{group}</span>
+                <span className="font-mono text-body-sm opacity-70">{seats.length}</span>
+              </div>
               <div className="space-y-0.5">
                 {seats.map((p) => {
                   const active = p.id === activePositionId;
@@ -104,10 +110,10 @@ export function CabinetPositionRail({
                       key={p.id}
                       href={href(p.id)}
                       aria-current={active ? "page" : undefined}
-                      className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-body-sm transition-colors ${
+                      className={`flex w-full items-center gap-2 rounded-lg border-l-2 px-2 py-1.5 text-left text-body-sm transition-colors ${
                         active
-                          ? "bg-[color-mix(in_srgb,var(--gov)_15%,transparent)] font-semibold text-gov-soft"
-                          : "text-muted hover:bg-card-muted hover:text-foreground"
+                          ? "border-l-[var(--gov)] bg-[color-mix(in_srgb,var(--gov)_14%,transparent)] font-semibold text-gov-soft"
+                          : "border-l-transparent text-muted hover:bg-card-muted hover:text-foreground"
                       }`}
                     >
                       <span className={active ? "text-gov-soft" : "text-muted/60"}>

@@ -93,7 +93,12 @@ export function pickBestNppTechNode(
 
 /** One corp bulkWrite entry for the NPP sector-tech-tree auto-unlock. */
 export interface NppTechCorpUpdate {
-  filter: { _id: ObjectId; unlockedTechNodeIds?: { $ne: string } };
+  filter: {
+    _id: ObjectId;
+    unlockedTechNodeIds?: { $ne: string };
+    rdScore?: { $gte: number };
+    liquidCapital?: { $gte: number };
+  };
   update: {
     $set?: Record<string, unknown>;
     $inc?: Record<string, number>;
@@ -164,7 +169,12 @@ export function maybePushNppTechUnlock(args: {
     techSet[`techDecadeChosenTurn.${techNode.decadeId}`] = turn;
   }
   args.corpUpdates.push({
-    filter: { _id: corp._id, unlockedTechNodeIds: { $ne: techNode.id } },
+    filter: {
+      _id: corp._id,
+      unlockedTechNodeIds: { $ne: techNode.id },
+      rdScore: { $gte: techNode.cost },
+      ...(cashCost > 0 ? { liquidCapital: { $gte: cashCost } } : {}),
+    },
     update: {
       $set: techSet,
       $inc: techInc,

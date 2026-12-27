@@ -9,6 +9,7 @@ import { regionRedistrictUrl } from "@/lib/urls";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { isRpMode } from "@/lib/world/rp/rpModeManifest";
 
 // POST /api/admin/country/[code]/region/[id]/redistrict/trigger — reset a state's
 // district map to a neutral baseline and open it for manual redraw.
@@ -39,8 +40,11 @@ export const POST = withAdminRoute(
     const now = new Date();
     const gs = await gameStateCollection(db).findOne(
       { _id: "current" },
-      { projection: { preset: 1 } }
+      { projection: { preset: 1, regionMode: 1 } }
     );
+    if (isRpMode(gs?.regionMode)) {
+      return errorResponse(409, "Redistricting is disabled in RP mode.");
+    }
     const { regenerated } = await regenerateCongressionalDistricts(db, {
       countryId,
       stateIds: [stateId],

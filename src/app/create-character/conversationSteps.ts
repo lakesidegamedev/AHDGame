@@ -2,7 +2,7 @@
  * Canonical step model for the guided (conversational) character creator.
  *
  * The steps mirror the classic all-at-once form one-to-one: Country, The
- * politician, Home region, Where you stand, Party, Stats (only when the
+ * politician, Where you stand, Home region, Party, Stats (only when the
  * RPG-stats flag is on), Review. This module owns order, titles, and prompts
  * only. Completion and summaries stay with the page, which already derives
  * them from the same validation the submit path enforces, so the shell can
@@ -12,8 +12,8 @@
 export const CONVERSATION_STEP_IDS = [
   "country",
   "politician",
-  "region",
   "compass",
+  "region",
   "party",
   "stats",
   "review",
@@ -62,7 +62,7 @@ function promptFor(id: ConversationStepId, regionNoun: string): string {
     case "country":
       return "Which country will your politician run in?";
     case "politician":
-      return "Who is your politician? Give them a name and a background.";
+      return "Name your politician and choose starting wealth.";
     case "region":
       return `Which ${regionNoun} is home?`;
     case "compass":

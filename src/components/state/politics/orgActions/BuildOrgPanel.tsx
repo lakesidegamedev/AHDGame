@@ -5,12 +5,14 @@ import { useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { regionPartyApiUrl } from "@/lib/urls";
 import { useToast } from "@/contexts/ToastContext";
-import { Tooltip } from "@/components/ui";
+import { Tooltip } from "@/components/ui/Tooltip";
 import {
   BUILD_ORG_BASE_PS_COST,
   STATE_PS_CAP_DEFAULT,
 } from "@/lib/politicalStrength/strengthConstants";
-import { COUNTRY_CURRENCY_MAP, CURRENCY_SYMBOLS } from "@/lib/constants/currencyCodes";
+import { CURRENCY_SYMBOLS } from "@/lib/constants/currencyCodes";
+import { getSeedCurrencyCode } from "@/lib/currency/rules/seedCurrencyCode";
+import { useWorldFlags } from "@/hooks/useWorldFlags";
 import { orgBuildCashPrice } from "@/lib/politicalStrength/buildOrgFunding";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { EstimateBox } from "./EstimateBox";
@@ -109,9 +111,12 @@ export function BuildOrgPanel({
 
   const apiUrl = regionPartyApiUrl(countryCode, stateId, partyId);
   // Build Org bills the paying tier's treasury, which is denominated in the
+  const worldFlags = useWorldFlags();
   // country's own currency — never the anchor.
-  const currencyCode =
-    COUNTRY_CURRENCY_MAP[countryCode.toUpperCase() as keyof typeof COUNTRY_CURRENCY_MAP] ?? "USD";
+  const currencyCode = getSeedCurrencyCode(
+    countryCode.toUpperCase() as CountryId,
+    worldFlags.preset
+  );
   const { eligibleScopes, poolPS } = usePsSpendScope(
     countryCode,
     stateId,
@@ -176,6 +181,9 @@ export function BuildOrgPanel({
       : statePreview?.ok === true
         ? statePreview.effectiveCost
         : BUILD_ORG_BASE_PS_COST;
+  const openingDelayed = preview?.ok === false && preview.reason === "opening-delay";
+  const earlyCapped = preview?.ok === false && preview.reason === "early-cap";
+  const blockedMessage = openingDelayed || earlyCapped ? preview.message : null;
   const insufficientPs = !paysFromNationalPool && ps < nextPsCost;
   const noPresence = !hasPresence;
 
@@ -276,35 +284,45 @@ export function BuildOrgPanel({
         busy={busy}
         label="Build organization"
         busyLabel="Building…"
-        singleDisabled={!canBuildOrg || insufficientPs || noPresence}
-        stateDisabled={!canBuildOrg || statePoolInsufficient || noPresence}
-        nationalDisabled={!canBuildOrg || nationalPoolInsufficient || noPresence}
+        singleDisabled={
+          !canBuildOrg || openingDelayed || earlyCapped || insufficientPs || noPresence
+        }
+        stateDisabled={!canBuildOrg || openingDelayed || statePoolInsufficient || noPresence}
+        nationalDisabled={
+          !canBuildOrg || openingDelayed || earlyCapped || nationalPoolInsufficient || noPresence
+        }
         singleTitle={
-          !canBuildOrg
-            ? "Only the party chair, vice chair, or admin can build organization"
-            : noPresence
-              ? "Establish a player or elected official in this state first"
-              : insufficientPs
-                ? `Need ${nextPsCost.toFixed(0)} PS for the next build, have ${ps.toFixed(0)}`
-                : "Spend Political Strength to grow the party's Organization in this state"
+          blockedMessage
+            ? blockedMessage
+            : !canBuildOrg
+              ? "Only the party chair, vice chair, or admin can build organization"
+              : noPresence
+                ? "Establish a player or elected official in this state first"
+                : insufficientPs
+                  ? `Need ${nextPsCost.toFixed(0)} PS for the next build, have ${ps.toFixed(0)}`
+                  : "Spend Political Strength to grow the party's Organization in this state"
         }
         stateTitle={
-          !canBuildOrg
-            ? "Only the party chair, vice chair, or admin can build organization"
-            : noPresence
-              ? "Establish a player or elected official in this state first"
-              : statePoolInsufficient
-                ? `Need ${nextPsCost.toFixed(0)} PS for the next build, the state party has ${statePoolPs.toFixed(0)}`
-                : `Spend the state party's PS${poolPS ? ` (has ${poolPS.statePoolPS.toFixed(0)})` : ""}${priceFor("state")}`
+          openingDelayed && blockedMessage
+            ? blockedMessage
+            : !canBuildOrg
+              ? "Only the party chair, vice chair, or admin can build organization"
+              : noPresence
+                ? "Establish a player or elected official in this state first"
+                : statePoolInsufficient
+                  ? `Need ${nextPsCost.toFixed(0)} PS for the next build, the state party has ${statePoolPs.toFixed(0)}`
+                  : `Spend the state party's PS${poolPS ? ` (has ${poolPS.statePoolPS.toFixed(0)})` : ""}${priceFor("state")}`
         }
         nationalTitle={
-          !canBuildOrg
-            ? "Only the party chair, vice chair, or admin can build organization"
-            : noPresence
-              ? "Establish a player or elected official in this state first"
-              : nationalPoolInsufficient
-                ? `Need ${nextPsCost.toFixed(0)} PS for the next build, the national party has ${nationalPoolPs.toFixed(0)}`
-                : `Spend the national party's PS${poolPS ? ` (has ${poolPS.nationalPoolPS.toFixed(0)})` : ""}${priceFor("national-targeted")}`
+          blockedMessage
+            ? blockedMessage
+            : !canBuildOrg
+              ? "Only the party chair, vice chair, or admin can build organization"
+              : noPresence
+                ? "Establish a player or elected official in this state first"
+                : nationalPoolInsufficient
+                  ? `Need ${nextPsCost.toFixed(0)} PS for the next build, the national party has ${nationalPoolPs.toFixed(0)}`
+                  : `Spend the national party's PS${poolPS ? ` (has ${poolPS.nationalPoolPS.toFixed(0)})` : ""}${priceFor("national-targeted")}`
         }
         buttonAnim={buttonAnim}
         onSpend={handleClick}

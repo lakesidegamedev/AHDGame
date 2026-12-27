@@ -205,6 +205,12 @@ export interface Election {
    */
   imposedSnap?: boolean;
   /**
+   * Legitimacy / opportunism assessment stamped when a parliamentary snap
+   * election is triggered. Feeds the campaign modifier for the calling bloc
+   * and surfaces the factor breakdown in election views.
+   */
+  snapLegitimacy?: import("@/lib/elections/rules/snapLegitimacy").ElectionSnapLegitimacy;
+  /**
    * First election after a one-party-state conversion: the former ruling
    * party's reserved share of each region's seats and, on a forced
    * conversion, its vote penalty. Stamped by the post-conversion step on the

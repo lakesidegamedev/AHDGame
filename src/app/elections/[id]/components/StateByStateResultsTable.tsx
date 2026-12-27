@@ -124,7 +124,7 @@ export function StateByStateResultsTable({
                   </div>
                 </td>
                 <td className="px-4 py-3 text-right">
-                  <span className="font-semibold tabular-nums text-yellow-400">
+                  <span className="font-semibold tabular-nums text-warning">
                     +{result.margin.toFixed(1)}%
                   </span>
                 </td>

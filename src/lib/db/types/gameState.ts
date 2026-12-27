@@ -46,6 +46,22 @@ export type NppAutonomyLevel = "off" | "v0" | "v1" | "v2" | "v3" | "v4" | "v5" |
 export type NppForeignPolicyMode = "off" | "shadow" | "active";
 export type NppForeignPolicyStage = "votes" | "proposals" | "trade" | "support" | "war";
 
+export type EvilKeirMode = "off" | "shadow" | "active";
+export type EvilKeirAggression = "cautious" | "opportunistic" | "hawkish";
+export type ExternalForeignPolicyController = "evil-keir";
+
+/** Runtime configuration for external AI antagonist foreign-policy control. */
+export interface EvilKeirConfig {
+  enabled: boolean;
+  mode: EvilKeirMode;
+  aggression: EvilKeirAggression;
+  countries: CountryId[];
+  dailyActionCap: number;
+  nukeLockoutTurn: number;
+  /** When true (default), NPP-governed player countries without a human head auto-qualify. */
+  autoIncludeNppGoverned?: boolean;
+}
+
 /** Local-only world mode. Hosted worlds never persist these fields. */
 export type SingleplayerMode = "normal" | "head-of-state" | "worldsim";
 export type SingleplayerDifficulty = "easy" | "normal" | "hard";
@@ -143,6 +159,11 @@ export interface GameState {
     commandEconomyEnabled: boolean;
   };
   europeanIntegration?: import("@/lib/internationalOrganizations/europeanIntegration/rules").EuropeanIntegrationState;
+  /** Enacted per-country PAC / campaign-finance contribution laws. */
+  pacContributionLawsByCountry?: Record<
+    string,
+    import("@/lib/pacs/rules/contributionLaws").PacContributionLawSettings
+  >;
 
   _id: string;
   /** Setup chosen by the local singleplayer launcher; absent on hosted worlds. */
@@ -210,6 +231,8 @@ export interface GameState {
   preset?: string;
   /** Starting parties mode; missing means default. */
   startingPartiesMode?: "default" | "none" | "no-npps";
+  /** Per-world regional resolution mode. Absent reads as "full". */
+  regionMode?: "full" | "rp";
   /**
    * On for fresh worlds (`DEFAULT_GAME_STATE_FLAGS`) since the state GDP unit fix.
    * The commodity ledger then reads each state's GDP in anchor terms (stored
@@ -234,6 +257,10 @@ export interface GameState {
     startedTurn: number;
     /** Raw `currentTurn` at which the founding phase completed. */
     completedTurn?: number;
+    /** Optional override for founding primary duration (turns); defaults to 24. */
+    primaryHours?: number;
+    /** Optional override for founding general duration (turns); defaults to 24. */
+    generalHours?: number;
   };
   /**
    * Additive turn offset that decouples the displayed calendar from the raw
@@ -363,6 +390,10 @@ export interface GameState {
   nppForeignPolicyStage?: NppForeignPolicyStage;
   nppForeignPolicyStageBy?: string;
   nppForeignPolicyStageAt?: string;
+  /** External AI antagonist controller settings (Project Evil Keir). */
+  evilKeirConfig?: EvilKeirConfig;
+  evilKeirConfigBy?: string;
+  evilKeirConfigAt?: string;
   /** Temporary pause: the system stays enabled/configured but no new crises or
    *  disasters spawn while true. Existing crises continue to run. */
   autoCrisisPaused?: boolean;
@@ -868,6 +899,14 @@ export interface CountryGameState {
    * restarted worker from double-firing the same six-hour bucket.
    */
   lastNppStrategicDecisionCycle?: number;
+  /** Optional external foreign-policy controller override for this country. */
+  externalForeignPolicyController?: ExternalForeignPolicyController | null;
+  /** Bounded multi-turn strategic goals persisted by Project Evil Keir. */
+  antagonistStrategicGoals?: import("@/lib/antagonist/rules/diplomacy").AntagonistStrategicGoal[];
+  /** Bounded inbound AI-to-AI diplomatic coordination notes for Evil Keir. */
+  antagonistDiplomaticInbox?: import("@/lib/antagonist/rules/diplomacy").AntagonistDiplomaticNote[];
+  /** Bounded recent outbound AI-to-AI diplomatic coordination notes sent by Evil Keir. */
+  antagonistDiplomaticOutbox?: import("@/lib/antagonist/rules/diplomacy").AntagonistDiplomaticNote[];
 }
 
 export type ActionType =

@@ -9,7 +9,7 @@
 import { NextResponse } from "next/server";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { authorizeBattleAction, canActAtTheater } from "@/lib/api/battleAuthz";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getMilitaryUnitsCollection } from "@/lib/db/collections/militaryUnits";
 import { getConflict } from "@/lib/db/collections/conflicts";
@@ -85,7 +85,7 @@ export async function GET(request: Request, { params }: RouteParams) {
 
     const fronts: Record<string, Front> = { [theaterId]: conflictToFront(conflict) };
     const unitsCol = getMilitaryUnitsCollection(db);
-    const gs = await getGameState();
+    const gs = await getCachedGameStateCore(db);
     const currentTurn = gs?.currentTurn ?? 1;
     // The whole front in one query — the projection needs every belligerent's units,
     // not just the viewer's and the target's, because the defence pools allies.

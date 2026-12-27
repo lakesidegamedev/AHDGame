@@ -176,17 +176,17 @@ describe("computePlantsCapacity — plants capacity advance + P5 basis (#588)", 
         sector: {
           ...input().sector,
           sectorType: "energy",
-          capitalStock: 500,
+          capitalStock: 12_500,
           plantCount: 2,
           plantUnitRemainder: 0,
           plantsStartTurn: CURRENT_TURN - 10,
         } as PlantsCapacityInput["sector"],
       })
     );
-    expect(r.plantsOwnedCapacity).toBeLessThan(500);
+    expect(r.plantsOwnedCapacity).toBeLessThan(12_500);
     expect(r.plantLedger).toEqual({
       plantCount: 1,
-      plantUnitRemainder: r.plantsOwnedCapacity - 250,
+      plantUnitRemainder: r.plantsOwnedCapacity - 6_250,
     });
   });
 

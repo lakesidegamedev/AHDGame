@@ -1,6 +1,6 @@
 import { getRequestConfig } from "next-intl/server";
-import { cookies } from "next/headers";
-import { DEFAULT_LOCALE, LOCALE_COOKIE, isSupportedLocale } from "./locales";
+import { cookies, headers } from "next/headers";
+import { DEFAULT_LOCALE, LOCALE_COOKIE, isSupportedLocale, matchAcceptLanguage } from "./locales";
 
 type Messages = Record<string, unknown>;
 
@@ -60,14 +60,30 @@ async function loadCatalog(locale: string): Promise<Messages> {
   return parts.reduce((acc, part) => ({ ...acc, ...part }), {});
 }
 
+// Cache merged locale catalogs per process so non-English requests do not
+// re-read and deep-merge every namespace JSON file on each navigation.
+const mergedCatalogCache = new Map<string, Messages>();
+
 export default getRequestConfig(async () => {
   const cookieStore = await cookies();
   const cookieValue = cookieStore.get(LOCALE_COOKIE)?.value;
-  const locale = isSupportedLocale(cookieValue) ? cookieValue : DEFAULT_LOCALE;
+  const locale = isSupportedLocale(cookieValue)
+    ? cookieValue
+    : (matchAcceptLanguage((await headers()).get("accept-language")) ?? DEFAULT_LOCALE);
 
-  const english = await loadCatalog(DEFAULT_LOCALE);
+  const cached = mergedCatalogCache.get(locale);
+  if (cached) {
+    return { locale, messages: cached };
+  }
+
+  let english = mergedCatalogCache.get(DEFAULT_LOCALE);
+  if (!english) {
+    english = await loadCatalog(DEFAULT_LOCALE);
+    mergedCatalogCache.set(DEFAULT_LOCALE, english);
+  }
   const messages =
     locale === DEFAULT_LOCALE ? english : mergeWithFallback(english, await loadCatalog(locale));
+  mergedCatalogCache.set(locale, messages);
 
   return { locale, messages };
 });

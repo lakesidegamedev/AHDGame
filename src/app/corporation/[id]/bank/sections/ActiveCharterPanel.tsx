@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { useCountryDisplayName } from "@/contexts/RegisteredCountriesContext";
 import type { CountryId } from "@/lib/constants/countriesCore";
-import { Tooltip } from "@/components/ui";
+import { Tooltip } from "@/components/ui/Tooltip";
 import { formatBankMoney, formatRatePercent } from "@/components/banking/formatBankMoney";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { assessCapital } from "@/lib/banking/rules/capitalAdequacy";
@@ -19,6 +19,7 @@ import { RiskPanel } from "./RiskPanel";
 import { OutlookStrip } from "./OutlookStrip";
 import { RateOffsetEditor } from "./RateOffsetEditor";
 import { LoanBookTable } from "./LoanBookTable";
+import { RiskTierPolicyEditor } from "./RiskTierPolicyEditor";
 import { BlacklistEditor } from "./BlacklistEditor";
 import { CapacityAllocationEditor } from "./CapacityAllocationEditor";
 import { DiscountWindowPanel } from "./DiscountWindowPanel";
@@ -31,7 +32,6 @@ import { CustomerBankPanel } from "./CustomerBankPanel";
 import { DepositorBookPanel } from "./DepositorBookPanel";
 import { BankTreasuryPanel } from "./BankTreasuryPanel";
 import { apiErrorText } from "@/lib/errors/catalog";
-import { pillClass } from "@/components/ui/selectedState";
 
 /** CEO toggle for opt-in loan approval. When on, new loans queue as pending. */
 function LoanApprovalToggle({
@@ -436,7 +436,7 @@ export function ActiveCharterPanel({
             <StatCell
               label="Capital ratio"
               value={
-                charter.capitalRatio != null ? `${(charter.capitalRatio * 100).toFixed(1)}%` : "—"
+                charter.capitalRatio != null ? `${(charter.capitalRatio * 100).toFixed(1)}%` : "-"
               }
               sub={charter.capitalStanding ?? "adequate"}
               tone={
@@ -452,7 +452,7 @@ export function ActiveCharterPanel({
               value={
                 charter.bookEquity != null
                   ? formatBankMoney(charter.bookEquity, charter.currency)
-                  : "—"
+                  : "-"
               }
               sub={`posted ${formatBankMoney(charter.postedCapital, charter.currency)}`}
             />
@@ -517,7 +517,7 @@ export function ActiveCharterPanel({
 
   return (
     <div className="space-y-6">
-      <HealthCard data={data} />
+      <HealthCard data={data} onPostCapital={() => setTab("treasury")} />
       {data.risk && (
         <RiskPanel
           risk={data.risk}
@@ -540,31 +540,40 @@ export function ActiveCharterPanel({
         />
       )}
 
-      <nav className="flex flex-wrap items-center gap-1" aria-label="Bank console">
-        {tabs.map((tabItem) => (
-          <button
-            key={tabItem.id}
-            type="button"
-            onClick={() => setTab(tabItem.id)}
-            aria-current={tab === tabItem.id ? "page" : undefined}
-            title={tabItem.hint}
-            className={`flex items-center gap-1.5 px-2.5 py-1 text-body-sm ${pillClass(tab === tabItem.id)}`}
-          >
-            {tabItem.label}
-            {tabItem.badge != null && (
-              <span className="font-mono text-body-sm tabular-nums text-warning">
-                {tabItem.badge}
-              </span>
-            )}
-            {tabItem.alert && (
-              <>
-                <span className="h-1.5 w-1.5 rounded-full bg-error" aria-hidden="true" />
-                <span className="sr-only">{tabItem.hint ?? t("needsAttention")}</span>
-              </>
-            )}
-          </button>
-        ))}
-      </nav>
+      <div className="border-b border-card-border">
+        <nav className="flex items-center gap-1 overflow-x-auto" aria-label="Bank console">
+          {tabs.map((tabItem) => {
+            const active = tab === tabItem.id;
+            return (
+              <button
+                key={tabItem.id}
+                type="button"
+                onClick={() => setTab(tabItem.id)}
+                aria-current={active ? "page" : undefined}
+                title={tabItem.hint}
+                className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 text-body-sm font-medium transition-colors ${
+                  active
+                    ? "border-primary text-foreground"
+                    : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+                }`}
+              >
+                <span>{tabItem.label}</span>
+                {tabItem.badge != null && (
+                  <span className="font-mono text-body-sm tabular-nums text-warning">
+                    {tabItem.badge}
+                  </span>
+                )}
+                {tabItem.alert && (
+                  <>
+                    <span className="h-1.5 w-1.5 rounded-full bg-error" aria-hidden="true" />
+                    <span className="sr-only">{tabItem.hint ?? t("needsAttention")}</span>
+                  </>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+      </div>
 
       {tab === "overview" && (
         <>
@@ -705,6 +714,13 @@ export function ActiveCharterPanel({
             corporationId={data.corporation.id}
             requireApproval={charter.requireApproval}
             pendingCount={pendingCount}
+            canMutate={canMutate}
+            onChanged={onChanged}
+            showToast={showToast}
+          />
+          <RiskTierPolicyEditor
+            corporationId={data.corporation.id}
+            policy={charter.riskTierPolicy}
             canMutate={canMutate}
             onChanged={onChanged}
             showToast={showToast}

@@ -16,6 +16,7 @@ import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { getGameState } from "@/lib/gameState";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { requirePlayerTransfersEnabled } from "@/lib/api/requirePlayerTransfers";
+import { newCharacterTransferBarrierResponse } from "@/lib/api/newCharacterTransferBarrier";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { localCampaignBalance } from "@/lib/currency/campaignBalance";
 import { randomUUID } from "node:crypto";
@@ -103,6 +104,9 @@ export async function POST(request: Request, { params }: RouteParams) {
     if (!character) {
       return errorResponse(404, "Character not found");
     }
+
+    const barrier = await newCharacterTransferBarrierResponse(authUser.character);
+    if (barrier) return barrier;
 
     // Must match both party AND country to avoid cross-country collisions
     const partyCountryId = party.countryId ?? "US";

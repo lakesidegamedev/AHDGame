@@ -13,6 +13,8 @@ import { getLegalStructureForCorp, isListedOnlyStructure } from "@/lib/corporati
 import { useCountryDisplayName, useEnabledCountries } from "@/contexts/RegisteredCountriesContext";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { useCurrency } from "@/contexts/CurrencyContext";
+import { useRefetchNav } from "@/contexts/AuthDataContext";
+import { clearMarketJsonCache } from "@/components/market/useMarketJson";
 import { MailComposerModal } from "@/components/MailComposerModal";
 import { LocalTime } from "@/components/time/LocalTime";
 import { CorporationStructureActions } from "../CorporationStructureActions";
@@ -33,7 +35,7 @@ import { useCeoAdminState, type DissolvePreviewData, type StateOption } from "./
 import { apiErrorText } from "@/lib/errors/catalog";
 import { sortByRegionLabel } from "@/lib/regionOptions";
 
-const ADDRESS_COOLDOWN_MS = 12 * 60 * 60 * 1000;
+const ADDRESS_COOLDOWN_MS = 6 * 60 * 60 * 1000;
 const MINUTE_MS = 60_000;
 
 const selectClass =
@@ -56,6 +58,7 @@ export default function CeoGovernancePanel({
   onRefresh,
 }: CeoGovernancePanelProps) {
   const router = useRouter();
+  const refetchNav = useRefetchNav();
   const [addressClock, setAddressClock] = useState<number | null>(null);
   const lastAddressAt = corporation.lastShareholderAddressAt;
   const addressAvailableAt = lastAddressAt
@@ -273,6 +276,7 @@ export default function CeoGovernancePanel({
       const { ok, data } = await postJson(`/api/corporations/${corpId}/ceo/resign`);
       if (ok) {
         dispatch({ type: "SET_RESIGN_SUCCESS", value: "You have resigned as CEO." });
+        refetchNav();
         onRefresh();
       } else {
         dispatch({ type: "SET_RESIGN_ERROR", value: apiErrorText(data, "Failed to resign") });
@@ -316,6 +320,8 @@ export default function CeoGovernancePanel({
           settlesBonds || bankLoanPayoff > 0 ? settlement : undefined
         );
         if (ok) {
+          refetchNav();
+          clearMarketJsonCache();
           router.push("/corporations");
           return;
         }
@@ -436,7 +442,7 @@ export default function CeoGovernancePanel({
               {addressCooldownMinutes ? `. Next in ${addressCooldownMinutes} min.` : "."}
             </>
           ) : (
-            "Mail every shareholder. Once every 12 hours."
+            "Mail every shareholder. Once every 6 hours."
           )
         }
         actionLabel="Compose"
@@ -663,12 +669,9 @@ export default function CeoGovernancePanel({
       <div
         role="group"
         aria-labelledby="ceo-leave-or-close"
-        className="mt-4 rounded-[var(--corp-rad,6px)] border border-error/50 px-3 pb-1 pt-2"
+        className="mt-5 border-t border-error/40 pt-3"
       >
-        <h3
-          id="ceo-leave-or-close"
-          className="pb-1 text-body-lg font-semibold uppercase tracking-[0.1em] text-error"
-        >
+        <h3 id="ceo-leave-or-close" className="pb-1 text-body-lg font-semibold text-error">
           Leave or close
         </h3>
         <GovernanceRow

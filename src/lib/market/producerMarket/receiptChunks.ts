@@ -151,7 +151,7 @@ export async function stageReceiptChunks(
   const explicitDuplicates = new Set<string>();
   const sizeOf = ({ payload }: ReceiptChunk) =>
     typeof payload === "string" ? Buffer.byteLength(payload) : payload.length();
-  const CHUNK_WRITE_LANES = 8;
+  const CHUNK_WRITE_LANES = 12;
   let unique: ReceiptChunk[];
   if (chunks.length <= 1) {
     unique = chunks as ReceiptChunk[];

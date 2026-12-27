@@ -8,6 +8,11 @@ const health = { severity: "ok" };
 
 vi.mock("@/lib/audit/recordAudit", () => ({ recordAudit: vi.fn() }));
 vi.mock("@/lib/ledger/reconcile", () => ({ reconcileTurn: vi.fn() }));
+vi.mock("@/lib/turn/bondTurnLedger", () => ({
+  flushTurnFinancialLog: vi.fn(async (_db: unknown, source: string, turn: number) => {
+    calls.push({ phase: `flushTurnFinancialLog:${source}`, turn });
+  }),
+}));
 vi.mock("@/lib/resetMetrics/refreshTurn", () => ({
   refreshResetMetricSnapshotsTurn: vi.fn(async ({ turn }: { turn: number }) => {
     calls.push({ phase: "resetMetricRefresh", turn });

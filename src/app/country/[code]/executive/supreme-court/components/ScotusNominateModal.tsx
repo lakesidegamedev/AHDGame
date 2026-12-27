@@ -1,6 +1,6 @@
 "use client";
 
-import { Modal } from "@/components/ui";
+import { Modal } from "@/components/ui/Modal";
 
 export interface VacantSeatOption {
   seatNumber: number;

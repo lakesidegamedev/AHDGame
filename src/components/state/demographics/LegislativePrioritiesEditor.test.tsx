@@ -115,7 +115,7 @@ describe("admin electorate priority editing", () => {
 
   it("saves exact levels, updates the player view and can restore authored defaults", async () => {
     render(dossier());
-    expect(screen.getByRole("button", { name: "admin" }).className).toContain("text-red-400");
+    expect(screen.getByRole("button", { name: "admin" }).className).toContain("text-error");
     await openEditor();
     expect(screen.getAllByRole("combobox")).toHaveLength(8);
     fireEvent.change(screen.getByRole("combobox", { name: "Primary law" }), {

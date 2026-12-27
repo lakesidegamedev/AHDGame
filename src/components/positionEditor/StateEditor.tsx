@@ -1,7 +1,9 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Button, Modal, Toast } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
+import { Modal } from "@/components/ui/Modal";
+import { Toast } from "@/components/ui/Toast";
 import type { ToastVariant } from "@/components/ui/Toast";
 import { usePositionEditorState } from "./usePositionEditorState";
 import { Layer1Tab } from "./tabs/Layer1Tab";

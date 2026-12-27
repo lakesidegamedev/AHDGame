@@ -5,7 +5,7 @@ import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ getAuthUser: vi.fn() }));
 vi.mock("@/lib/db/characterLookup", () => ({ getCharacterByUserId: vi.fn() }));
-vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn() }));
+vi.mock("@/lib/gameState", () => ({ getCachedGameStateCore: vi.fn(), getGameState: vi.fn() }));
 vi.mock("@/lib/api/rateLimit", () => ({
   checkRateLimit: vi.fn().mockReturnValue({ ok: true }),
   rateLimitResponse: vi.fn(),
@@ -68,8 +68,8 @@ beforeEach(async () => {
     _id: characterId,
     name: "Holder",
   } as never);
-  const { getGameState } = await import("@/lib/gameState");
-  vi.mocked(getGameState).mockResolvedValue({ currentTurn: 1 } as never);
+  const { getCachedGameStateCore } = await import("@/lib/gameState");
+  vi.mocked(getCachedGameStateCore).mockResolvedValue({ currentTurn: 1 } as never);
 });
 
 describe("GET /api/corporations/[id]/resolutions", () => {
@@ -77,8 +77,8 @@ describe("GET /api/corporations/[id]/resolutions", () => {
     db.collectionMocks["corporations"]!.findOne.mockResolvedValue(
       corporation({ resolutions: [resolution()] })
     );
-    const { getGameState } = await import("@/lib/gameState");
-    vi.mocked(getGameState).mockResolvedValue({ currentTurn: 2 } as never);
+    const { getCachedGameStateCore } = await import("@/lib/gameState");
+    vi.mocked(getCachedGameStateCore).mockResolvedValue({ currentTurn: 2 } as never);
     const { GET } = await import("./route");
     const response = await GET(request(), params);
     expect(response.status).toBe(200);

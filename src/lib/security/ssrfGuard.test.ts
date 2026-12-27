@@ -15,10 +15,22 @@ describe("isPrivateOrReservedIp", () => {
     "255.255.255.255",
     "198.18.5.5", // benchmarking
     "::1",
+    "::",
+    "::127.0.0.1", // deprecated IPv4-compatible IPv6
+    "::8.8.8.8", // deprecated IPv4-compatible IPv6 (/96)
+    "64:ff9b::127.0.0.1", // NAT64 well-known
+    "64:ff9b:1::1", // NAT64 local-use
+    "100::1", // discard-only
+    "2001::1", // Teredo
+    "2001:2::1", // benchmarking
+    "2001:db8::1", // documentation
+    "2002:7f00:1::", // 6to4
+    "ff02::1", // multicast
     "fe80::1", // link-local
     "fc00::1", // unique-local
     "fd12:3456::1",
     "::ffff:127.0.0.1", // IPv4-mapped loopback
+    "::ffff:7f00:1", // IPv4-mapped loopback hex
     "169.254.0.0",
     "not-an-ip", // fail closed
   ])("blocks private/reserved %s", (ip) => {
@@ -34,6 +46,7 @@ describe("isPrivateOrReservedIp", () => {
     "192.0.1.1", // adjacent to 192.0.0.0/24
     "128.0.0.1",
     "2606:4700:4700::1111", // Cloudflare public IPv6
+    "2001:4860:4860::8888", // Google public IPv6
     "::ffff:8.8.8.8", // IPv4-mapped public
   ])("allows public %s", (ip) => {
     expect(isPrivateOrReservedIp(ip)).toBe(false);

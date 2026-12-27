@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { generateStatePartyOrg, marginsForPreset } from "../../countries/us/data/usStatePartyOrg";
 import { ELECTION_1988_MARGIN } from "@/lib/data/1988ElectionResults";
 import { ELECTION_2020_MARGIN } from "@/lib/data/2020ElectionResults";
-import { ELECTION_2024_MARGIN } from "@/lib/data/2024ElectionResults";
+import { OPENING_2027_MARGIN } from "@/lib/data/2027OpeningMargins";
 
 describe("marginsForPreset", () => {
   it("1991-default → 1988 margins", () => {
@@ -13,8 +13,8 @@ describe("marginsForPreset", () => {
     expect(marginsForPreset("2019-default")).toBe(ELECTION_2020_MARGIN);
   });
 
-  it("draft 2027-default uses the latest certified presidential margins", () => {
-    expect(marginsForPreset("2027-default")).toBe(ELECTION_2024_MARGIN);
+  it("2027-default uses the 2026-adjusted opening margins", () => {
+    expect(marginsForPreset("2027-default")).toBe(OPENING_2027_MARGIN);
   });
 
   it("unknown preset → fallback to 2020 margins", () => {

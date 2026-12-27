@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { LocalTime } from "@/components/time/LocalTime";
 import type { MainTabId } from "@/components/admin/tabs/AdminTabsConfig";
 

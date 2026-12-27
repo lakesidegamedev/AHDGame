@@ -4,7 +4,14 @@ import { OfficeholderPortrait } from "@/components/OfficeholderPortrait";
 export interface RosterRow {
   /** Position label (e.g. "Treasury", "Foreign Affairs"). */
   role: string;
-  holder: { name: string; href?: string; avatarUrl?: string } | null;
+  holder: {
+    name: string;
+    href?: string;
+    avatarUrl?: string;
+    borderKey?: string | null;
+    tintColor?: string | null;
+    isNPP?: boolean;
+  } | null;
   pending?: boolean;
 }
 
@@ -30,7 +37,7 @@ export function ExecutiveRoster({
   emptyText?: string;
 }) {
   return (
-    <div className="overflow-hidden rounded-xl border border-card-border bg-card">
+    <div className="overflow-hidden rounded-xl border border-card-border bg-card shadow-card">
       <div className="flex items-baseline justify-between border-b border-card-border bg-card-muted px-4 py-2.5">
         <span className="text-body-sm font-medium text-muted">{title}</span>
         {filled !== undefined && total !== undefined && (
@@ -45,10 +52,15 @@ export function ExecutiveRoster({
         rows.map((row) => (
           <div
             key={row.role}
-            className="flex items-center gap-2.5 border-b border-card-border/50 px-4 py-2 last:border-b-0"
+            className="flex items-center gap-2.5 border-b border-card-border/50 px-4 py-2 transition-colors last:border-b-0 hover:bg-card-elevated/30"
           >
             <div className="min-w-0 flex-1 text-body-sm">
-              <OfficeholderPortrait compact role={row.role} holder={row.holder} />
+              <OfficeholderPortrait
+                compact
+                role={row.role}
+                holder={row.holder}
+                detail={row.holder?.isNPP ? "(NPP)" : undefined}
+              />
             </div>
             {row.pending && (
               <span className="rounded-full bg-info/10 px-1.5 py-px text-body-sm font-bold text-info">

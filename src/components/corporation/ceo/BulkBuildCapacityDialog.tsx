@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle } from "lucide-react";
-import { Modal, Button } from "@/components/ui";
+import { Modal } from "@/components/ui/Modal";
+import { Button } from "@/components/ui/Button";
 import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
 import {
   OPERATING_SECTOR_TYPE_LABELS,

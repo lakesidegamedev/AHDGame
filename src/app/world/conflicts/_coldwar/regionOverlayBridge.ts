@@ -48,8 +48,8 @@ export function blocFor(countryId: string): BlocId {
   return (name ? NATIONS[name]?.bloc : undefined) ?? "other";
 }
 
-// Baked MAP_SVG crop: geoEquirectangular, lon −180..180 → x 0..1000,
-// lat 84..−58 → y 0..394.4 (see mapSvg.ts header). Pure linear transform.
+// Baked world-bloc-map.svg crop: geoEquirectangular, lon -180..180 -> x 0..1000,
+// lat 84..-58 -> y 0..394.4 (see public/geo/world-bloc-map.svg). Pure linear transform.
 const MAP_W = 1000;
 const MAP_H = 394.4;
 const LAT_TOP = 84;

@@ -823,6 +823,10 @@ export interface FederalBudget {
   stateOwnershipConcentration?: number;
   /** Turn `stateOwnershipConcentration` was last recomputed. */
   stateOwnershipConcentrationUpdatedAtTurn?: number;
+  /** Last turn on which the treasury executed a voluntary early sovereign bond buyback. */
+  sovereignBuybackTurn?: number;
+  /** Cumulative sovereign face value retired early during `sovereignBuybackTurn`. */
+  sovereignBuybackFaceThisTurn?: number;
   /**
    * Baseline spending by category, seeded from NationalBudgetSeedConfig.
    * Used as a fallback in calculateFederalSpending when no enacted spending

@@ -20,7 +20,7 @@ import {
   JUSTICE_ACTION_CAP,
   JUSTICE_ACTION_RESET_HINT,
 } from "@/lib/constants/justiceActions";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { officePoolTopUpStatus } from "@/lib/actions/officePoolTopUpRules";
 import { divergentDeathChance } from "@/lib/scotus/tenure";
 import { getScotusUpcomingCases } from "@/lib/scotus/queries";
@@ -66,7 +66,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
             justiceCharacterId: myCharacter._id,
           })
         : Promise.resolve(null),
-      getGameState(db),
+      getCachedGameStateCore(db),
       getScotusUpcomingCases(db, countryId),
     ]);
     const currentTurn = gameState?.currentTurn;

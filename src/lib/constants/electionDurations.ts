@@ -64,6 +64,10 @@ export const DEFAULT_DURATIONS: Record<
   unionCongressDeputy: { durationHours: 48, primaryDurationHours: 24, generalDurationHours: 24 },
   // RU republic Supreme Soviets — sub-national chamber per region.
   republicSupremeSoviet: { durationHours: 48, primaryDurationHours: 24, generalDurationHours: 24 },
+  // RU State Duma (2027-default presidential federation): 5-year cycle, 48h window.
+  dumaDeputy: { durationHours: 48, primaryDurationHours: 24, generalDurationHours: 24 },
+  // UKR Verkhovna Rada (2027-default semi-presidential republic): 5-year cycle, 48h window.
+  radaDeputy: { durationHours: 48, primaryDurationHours: 24, generalDurationHours: 24 },
   // DD Volkskammer — GDR single-list National Front deputies (4-year cycle via
   // the canonicalCycle table, 48h window).
   volkskammerDeputy: { durationHours: 48, primaryDurationHours: 24, generalDurationHours: 24 },
@@ -128,4 +132,14 @@ export const DEFAULT_DURATIONS: Record<
   senat: { durationHours: 48, primaryDurationHours: 24, generalDurationHours: 24 },
   senato: { durationHours: 48, primaryDurationHours: 24, generalDurationHours: 24 },
   senado: { durationHours: 48, primaryDurationHours: 24, generalDurationHours: 24 },
+  mxDeputies: { durationHours: 48, primaryDurationHours: 24, generalDurationHours: 24 },
+  mxSenate: { durationHours: 48, primaryDurationHours: 24, generalDurationHours: 24 },
+  zaNationalAssembly: { durationHours: 48, primaryDurationHours: 24, generalDurationHours: 24 },
+  lokSabha: { durationHours: 48, primaryDurationHours: 24, generalDurationHours: 24 },
+  rajyaSabha: { durationHours: 48, primaryDurationHours: 24, generalDurationHours: 24 },
+  auHouse: { durationHours: 48, primaryDurationHours: 24, generalDurationHours: 24 },
+  krNationalAssembly: { durationHours: 48, primaryDurationHours: 24, generalDurationHours: 24 },
+  legislativeYuan: { durationHours: 48, primaryDurationHours: 24, generalDurationHours: 24 },
+  majlisAlShura: { durationHours: 48, primaryDurationHours: 24, generalDurationHours: 24 },
+  irMajlis: { durationHours: 48, primaryDurationHours: 24, generalDurationHours: 24 },
 };

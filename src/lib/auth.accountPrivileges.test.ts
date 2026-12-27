@@ -221,14 +221,24 @@ describe("staff cache bypass (process cache enabled)", () => {
   it("keeps the cached ordinary player role after a projected admission check", async () => {
     const { auth, cache, findOne, jwtVerify } = await loadWithCache();
     cache.setCachedUser(USER_ID, dbUser());
-    findOne.mockResolvedValue(dbUser({ role: "admin", isAdmin: true }));
+    findOne.mockResolvedValue(dbUser());
     jwtVerify.mockResolvedValue({ payload: claims() } as never);
 
     const result = await auth.getAuthUserFromToken("signed-token");
 
     expect(findOne).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ _id: expect.anything() }),
-      { projection: { accountDeletion: 1 }, readPreference: "primary" }
+      {
+        projection: {
+          accountDeletion: 1,
+          isBanned: 1,
+          authRevokedAt: 1,
+          activeCharacterId: 1,
+          role: 1,
+          isAdmin: 1,
+        },
+        readPreference: "primary",
+      }
     );
     expect(result?.isAdmin).toBe(false);
     expect(result?.role).toBe("player");

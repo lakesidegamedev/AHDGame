@@ -50,7 +50,7 @@ export function CountryAnnouncement({
       <div>
         <h2 className="font-semibold text-foreground">Country announcement</h2>
         <p className="mt-0.5 text-body-sm text-muted">
-          Send an in-game notification to players in your country. Available once every 12 hours.
+          Send an in-game notification to players in your country. Available once every 6 hours.
         </p>
       </div>
       <form

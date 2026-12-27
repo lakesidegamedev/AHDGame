@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useTranslations } from "next-intl";
-import { SectionLabel } from "@/components/ui";
+import { SectionLabel } from "@/components/ui/SectionLabel";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import { AchievementIcon } from "@/lib/utils/achievementIcons";
 import { apiErrorText } from "@/lib/errors/catalog";

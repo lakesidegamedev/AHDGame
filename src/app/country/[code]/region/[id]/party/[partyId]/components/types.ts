@@ -6,6 +6,8 @@ export interface LeaderInfo {
   name: string;
   sequentialId?: number;
   avatarUrl?: string;
+  borderKey?: string | null;
+  tintColor?: string | null;
 }
 
 export interface MemberInfo {
@@ -14,6 +16,8 @@ export interface MemberInfo {
   homeState: string;
   currentOffice: { type: string; state?: string; seatsHeld?: number } | null;
   avatarUrl?: string;
+  borderKey?: string | null;
+  tintColor?: string | null;
   isNPP: boolean;
   sequentialId?: number;
 }

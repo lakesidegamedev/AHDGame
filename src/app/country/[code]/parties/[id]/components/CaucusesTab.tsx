@@ -124,8 +124,8 @@ export function CaucusesTab({
         <div
           className={`rounded-md border px-3 py-2 text-body ${
             msg.startsWith("Success:")
-              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-200"
-              : "border-red-500/40 bg-red-500/10 text-red-200"
+              ? "border-success/40 bg-success/10 text-success"
+              : "border-error/40 bg-error/10 text-error"
           }`}
         >
           {msg}
@@ -202,6 +202,9 @@ export function CaucusesTab({
                         <img
                           src={caucus.logoUrl}
                           alt=""
+                          width={32}
+                          height={32}
+                          loading="lazy"
                           className="h-8 w-8 rounded object-contain"
                         />
                       )}

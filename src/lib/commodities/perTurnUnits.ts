@@ -243,7 +243,7 @@ interface ListRowFields extends PricingFields {
   globalDemand: number;
   exchangeSupply: number;
   exchangeDemand: number;
-  stateSupply: Units;
+  stateSupply?: Units;
   stateDemand?: Units;
   nationalSupply?: Units;
   nationalDemand?: Units;
@@ -268,7 +268,7 @@ export function commodityListRowPerTurn<T extends ListRowFields>(row: T): T {
           },
         }
       : {}),
-    stateSupply: recordPerTurn(row.stateSupply) ?? {},
+    ...(row.stateSupply ? { stateSupply: recordPerTurn(row.stateSupply) } : {}),
     ...(row.stateDemand ? { stateDemand: recordPerTurn(row.stateDemand) } : {}),
     ...(row.nationalSupply ? { nationalSupply: recordPerTurn(row.nationalSupply) } : {}),
     ...(row.nationalDemand ? { nationalDemand: recordPerTurn(row.nationalDemand) } : {}),

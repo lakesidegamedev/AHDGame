@@ -1,5 +1,3 @@
-"use client";
-
 import { USAMapPaths, type StateMapData } from "@/components/USAMapPaths";
 import type { ElectoralMapState } from "@/app/elections/[id]/components/ElectionDetailTypes";
 

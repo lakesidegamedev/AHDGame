@@ -135,6 +135,7 @@ export interface StatePageTabsProps {
     governor: SerializedGovernor | null;
   };
   players: SerializedPlayer[];
+  playerCount?: number;
   npps: NPPDisplaySimple[];
   demographics: SerializedStateDemographics | null;
   censusData: Layer1Config | IntlRegionCensus | null;

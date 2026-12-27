@@ -3,9 +3,11 @@ import { withAtomicResult } from "@/lib/db/withAtomicResult";
 import { fenceEconomicTurn } from "@/lib/api/withAtomicEconomicCommand";
 import { hasUnresolvedAutopilotTurn } from "@/lib/corporations/autopilotTurnGuard";
 import { foreignAcquisitionBlocked } from "@/lib/corporations/foreignOperations/admission";
+import { marketEntryMessage } from "@/lib/corporations/rules/marketEntry";
 import { acquisitionOffersCollection } from "@/lib/db/repositories/acquisitionOffers";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
+import { countryGameStatesCollection } from "@/lib/db/repositories/countryGameStates";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
 import type { AcquisitionOffer } from "@/lib/db/types/acquisitionOffer";
@@ -65,6 +67,20 @@ export async function prepareForeignMergerAdmission(
     }
     const sites = await loadForeignAcquisitionSites(tx, input.targetId);
     if (!sites) return { ok: false, status: 409, error: "An operating region is unavailable." };
+    const targetCountryIds = [...new Set(sites.map((site) => site.countryId))];
+    if (targetCountryIds.length > 0) {
+      const backgroundHost = await countryGameStatesCollection(tx).findOne(
+        { _id: { $in: targetCountryIds }, backgroundCountry: true },
+        { projection: { _id: 1 } }
+      );
+      if (backgroundHost) {
+        return {
+          ok: false,
+          status: 403,
+          error: marketEntryMessage("background_country"),
+        };
+      }
+    }
     if (
       await foreignAcquisitionBlocked(tx, {
         corporationId: input.acquirerId,

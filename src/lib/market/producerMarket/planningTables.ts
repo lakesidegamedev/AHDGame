@@ -108,6 +108,24 @@ export function sortedInputOrderIndices(inputs: readonly PurchaseOrder[]): numbe
 export function sortTrialOrders(orders: readonly PurchaseOrder[]): PurchaseOrder[] {
   const length = orders.length;
   if (length <= 1) return orders.slice();
+  const firstPriority = orders[0].priority ?? 0;
+  const firstSupplier = orders[0].supplierOfferId ? 1 : 0;
+  let uniform = true;
+  for (let i = 1; i < length; i++) {
+    const order = orders[i];
+    if (
+      (order.priority ?? 0) !== firstPriority ||
+      Number(!!order.supplierOfferId) !== firstSupplier
+    ) {
+      uniform = false;
+      break;
+    }
+  }
+  if (uniform) {
+    const sorted = orders.slice();
+    sorted.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    return sorted;
+  }
   const indices = new Array<number>(length);
   const ids = new Array<string>(length);
   const priority = new Float64Array(length);

@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { errorResponse, handleRouteError } from "@/lib/api/errors";
+import { readBoundedBody } from "@/lib/api/validate";
 import { getCharacterByUserId } from "@/lib/db/characterLookup";
 import { getDb } from "@/lib/mongodb";
 import { isBrowserRequestAbort } from "@/lib/observability/sentryFilters";
@@ -42,7 +43,9 @@ async function forward(request: NextRequest, ctx: Ctx): Promise<Response> {
     let body: string | undefined;
     if (request.method === "POST") {
       try {
-        body = await request.text();
+        const read = await readBoundedBody(request, askDrawerBodyLimit(route));
+        if (read === null) return errorResponse(413, "Request too large.");
+        body = read;
       } catch (error) {
         // Body cancellation is expected only when the incoming request has disconnected.
         if (
@@ -53,7 +56,6 @@ async function forward(request: NextRequest, ctx: Ctx): Promise<Response> {
           return new NextResponse(null, { status: 499 });
         throw error;
       }
-      if (body.length > askDrawerBodyLimit(route)) return errorResponse(413, "Request too large.");
     }
 
     // Ask only sees the user id, so it cannot tell which of a multi-character
@@ -86,7 +88,7 @@ async function forward(request: NextRequest, ctx: Ctx): Promise<Response> {
     const contentType = upstream.headers.get("content-type") ?? "application/json";
     const headers: Record<string, string> = {
       "Content-Type": contentType,
-      "Cache-Control": "private, no-store, no-transform",
+      "Cache-Control": "private, no-store",
     };
     if (contentType.includes("text/event-stream")) headers["X-Accel-Buffering"] = "no";
     return new NextResponse(upstream.body, { status: upstream.status, headers });

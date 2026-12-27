@@ -212,7 +212,7 @@ function useSettingsPageContentContext() {
     requestAnimationFrame(() => {
       document.getElementById(`${id}-panel`)?.scrollIntoView({
         behavior: "smooth",
-        block: "center",
+        block: "nearest",
       });
     });
   };
@@ -786,53 +786,59 @@ function useSettingsPageContentContext() {
   };
 
   const renderSectionCards = (sections: typeof ALL_SECTIONS) => (
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+    <div className="divide-y divide-card-border overflow-hidden rounded-xl border border-card-border bg-card">
       {sections.map((section) => {
         const dangerous = section.id === "danger" || section.id === "character-danger";
         const needsBackground =
           section.id === "demographics" && effectiveCharacter && !effectiveCharacter.demographics;
+        const expanded = activeSection === section.id;
         return (
-          <button
-            key={section.id}
-            type="button"
-            aria-expanded={activeSection === section.id}
-            aria-controls={`${section.id}-panel`}
-            onClick={() =>
-              setActiveSection((current) => (current === section.id ? null : section.id))
-            }
-            className={`group min-h-28 rounded-2xl border p-4 text-left transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-              activeSection === section.id
-                ? "border-primary bg-primary/10 shadow-sm"
-                : dangerous
-                  ? "border-error/30 bg-error/[0.04] hover:border-error/60"
-                  : needsBackground
-                    ? "border-warning/40 bg-warning/[0.04] ring-1 ring-warning/20"
-                    : "border-card-border bg-card-muted hover:-translate-y-0.5 hover:border-primary/40 hover:bg-card-elevated"
-            }`}
-          >
-            <span
-              className={`mb-3 grid h-9 w-9 place-items-center rounded-xl ${
-                dangerous
-                  ? "bg-error/10 text-error"
-                  : activeSection === section.id
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-primary/10 text-primary"
-              }`}
+          <div key={section.id} className={dangerous ? "bg-error/[0.02]" : ""}>
+            <button
+              type="button"
+              aria-expanded={expanded}
+              aria-controls={`${section.id}-panel`}
+              onClick={() =>
+                setActiveSection((current) => (current === section.id ? null : section.id))
+              }
+              className="flex w-full items-center gap-3.5 px-5 py-3.5 text-left transition-colors hover:bg-card-elevated/45 focus:outline-none focus-visible:bg-card-elevated/60"
             >
-              <SectionIcon id={section.id} />
-            </span>
-            <span className="flex items-center justify-between gap-3">
-              <span className="text-body font-semibold text-foreground">{t(section.labelKey)}</span>
+              <span className={dangerous ? "shrink-0 text-error" : "shrink-0 text-muted"}>
+                <SectionIcon id={section.id} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={`text-body font-medium ${dangerous ? "text-error" : "text-foreground"}`}
+                  >
+                    {t(section.labelKey)}
+                  </span>
+                  {needsBackground && (
+                    <span className="rounded bg-warning/15 px-1.5 py-0.5 text-body-sm font-medium text-warning">
+                      Incomplete
+                    </span>
+                  )}
+                </span>
+                <span className="mt-0.5 block text-body-sm text-muted">
+                  {t(section.summaryKey)}
+                </span>
+              </span>
               <ChevronDown
                 className={`h-4 w-4 shrink-0 text-muted transition-transform ${
-                  activeSection === section.id ? "rotate-180 text-primary" : ""
+                  expanded ? "rotate-180 text-foreground" : ""
                 }`}
+                aria-hidden
               />
-            </span>
-            <span className="mt-1 block text-body-sm leading-5 text-muted">
-              {t(section.summaryKey)}
-            </span>
-          </button>
+            </button>
+            {expanded && (
+              <div
+                id={`${section.id}-panel`}
+                className="border-t border-card-border bg-background/50 px-5 py-5 md:px-6"
+              >
+                {renderSectionContent(section.id)}
+              </div>
+            )}
+          </div>
         );
       })}
     </div>
@@ -900,7 +906,7 @@ export function SettingsPageContent(...args: Parameters<typeof useSettingsPageCo
 }
 
 function BucketIcon({ id }: { id: SettingsBucketId }) {
-  const className = "h-5 w-5";
+  const className = "h-4 w-4";
   switch (id) {
     case "account":
       return <ShieldCheck className={className} />;

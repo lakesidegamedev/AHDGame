@@ -1,10 +1,11 @@
-import { CardSkeleton, Skeleton } from "@/components/ui";
+import { CardSkeleton } from "@/components/ui/loading-skeletons";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 /** Layout-matching skeleton for the live results page (no spinners). */
 export function ElectionResultsSkeleton() {
   return (
     <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:px-6 sm:py-8">
+      <div className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:px-6 sm:py-8">
         {/* Breadcrumb + title row */}
         <div className="flex items-center gap-2">
           <Skeleton className="h-4 w-32" />
@@ -59,7 +60,7 @@ export function ElectionResultsSkeleton() {
             </div>
           ))}
         </div>
-      </main>
+      </div>
     </div>
   );
 }

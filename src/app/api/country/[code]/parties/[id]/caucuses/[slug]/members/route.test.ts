@@ -134,7 +134,7 @@ describe("caucus membership recruitment route", () => {
     expect(db.collectionMocks["caucusMemberships"]!.insertOne).not.toHaveBeenCalled();
   });
 
-  it("enforces the 12-hour caucus recruitment cooldown for NPPs", async () => {
+  it("enforces the 6-hour caucus recruitment cooldown for NPPs", async () => {
     const otherNppId = new ObjectId();
     db.collectionMocks["nppRelationships"]!.findOne.mockResolvedValue({
       _id: `${chairId.toString()}_${nppId.toString()}`,
@@ -169,9 +169,9 @@ describe("caucus membership recruitment route", () => {
   });
 
   const cooldownCases = [
-    { joinedAtTurn: undefined, currentTurn: 111, hoursAgo: 1, remaining: 0, blocked: true },
-    { joinedAtTurn: 100, currentTurn: 111, hoursAgo: 24, remaining: 1, blocked: true },
-    { joinedAtTurn: 100, currentTurn: 112, hoursAgo: 1, remaining: 0, blocked: false },
+    { joinedAtTurn: undefined, currentTurn: 105, hoursAgo: 1, remaining: 0, blocked: true },
+    { joinedAtTurn: 100, currentTurn: 105, hoursAgo: 24, remaining: 1, blocked: true },
+    { joinedAtTurn: 100, currentTurn: 106, hoursAgo: 1, remaining: 0, blocked: false },
   ];
 
   async function checkRecruitmentList({

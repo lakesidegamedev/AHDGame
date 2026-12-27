@@ -13,6 +13,7 @@ import {
 } from "./runtimeScope";
 
 const APPROPRIATIONS_FLAGS_PROJECTION = {
+  preset: 1,
   appropriationsEnabled: 1,
   appropriationsStartTurn: 1,
   annualAppropriationsEnforcementEnabled: 1,
@@ -47,14 +48,16 @@ export async function loadAppropriationsFlags(db?: Db): Promise<AppropriationsRu
   }
   const fromDoc = resolveAppropriationsFlagsFromGameState(doc);
   const startTurn =
-    typeof doc.appropriationsEnabled === "boolean" ? fromDoc.startTurn : appropriationsStartTurn();
+    typeof doc.appropriationsEnabled === "boolean"
+      ? fromDoc.startTurn
+      : (appropriationsStartTurn() ?? fromDoc.startTurn);
   const enforceAnnualAppropriations =
     typeof doc.annualAppropriationsEnforcementEnabled === "boolean"
-      ? doc.annualAppropriationsEnforcementEnabled
-      : annualAppropriationsEnforcement();
+      ? fromDoc.enforceAnnualAppropriations
+      : annualAppropriationsEnforcement() || fromDoc.enforceAnnualAppropriations;
   const universalTaxes =
     typeof doc.universalTaxesEnabled === "boolean"
-      ? doc.universalTaxesEnabled
+      ? fromDoc.universalTaxesEnabled
       : universalTaxesEnabled();
   return {
     startTurn,

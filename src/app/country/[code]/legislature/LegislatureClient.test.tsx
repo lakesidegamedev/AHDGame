@@ -60,7 +60,7 @@ function show(countryId: "RU" | "CS" = "RU", generic = true) {
 }
 
 describe("1991 Russian legislature presentation", () => {
-  it("introduces the legislature before its institutional decisions in a single main landmark", async () => {
+  it("introduces the legislature before its institutional decisions without a nested main landmark", async () => {
     show();
     const decisions = await screen.findByRole("heading", {
       name: "Russian institutional decisions",
@@ -69,7 +69,7 @@ describe("1991 Russian legislature presentation", () => {
     expect(
       heading.compareDocumentPosition(decisions) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
-    expect(screen.getAllByRole("main")).toHaveLength(1);
+    expect(screen.queryByRole("main")).toBeNull();
     expect(screen.getByText(/In the 1991 world/)).toBeTruthy();
     expect(screen.getByText(/Only a seated federal legislator or an administrator/)).toBeTruthy();
   });
@@ -98,10 +98,46 @@ describe("1991 Russian legislature presentation", () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
-  it("preserves the federation page and one main landmark for other federations", async () => {
+  it("preserves the federation page without adding a nested main landmark", async () => {
     show("CS");
     expect(await screen.findByRole("heading", { level: 1, name: legislatureName })).toBeTruthy();
     expect(screen.queryByText(/In the 1991 world/)).toBeNull();
-    expect(screen.getAllByRole("main")).toHaveLength(1);
+    expect(screen.queryByRole("main")).toBeNull();
+  });
+
+  it("renders the modern Federal Assembly view instead of RUSupremeSovietPage for RU 2027", () => {
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+        <LegislatureClient
+          countryId="RU"
+          legislatureName="Federal Assembly"
+          generic={false}
+          lowerChamberKey="stateDuma"
+          ruModernConfig={{
+            governmentTypeLabel: "Presidential Federation",
+            descriptor:
+              "The President governs with a Prime Minister accountable to the 450-seat State Duma.",
+            lowerChamber: {
+              name: "State Duma",
+              seats: 450,
+              description: "450 deputies elected for five-year terms.",
+            },
+            upperChamber: {
+              name: "Federation Council",
+              seats: 178,
+              description: "178 members delegated two per federal subject.",
+              elected: false,
+            },
+          }}
+        />
+      </NextIntlClientProvider>
+    );
+    expect(screen.getByRole("heading", { level: 1, name: "Federal Assembly" })).toBeTruthy();
+    expect(screen.getByText("State Duma")).toBeTruthy();
+    expect(screen.getByText("Federation Council")).toBeTruthy();
+    expect(screen.queryByText("Dedicated legislature")).toBeNull();
+    expect(document.body.textContent).not.toContain("Supreme Soviet");
+    expect(document.body.textContent).not.toContain("Soviet of the Union");
+    expect(document.body.textContent).not.toContain("Chairman of the Presidium");
   });
 });

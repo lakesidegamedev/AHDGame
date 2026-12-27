@@ -39,15 +39,15 @@ describe("funded site quote follows physical allocation", () => {
     expect(applyTier(base, "fair", { plantsEnabled: true })).toBeCloseTo(2440);
   });
   it("conserves both legs and separates divisible construction from a rounded facility allocation", () => {
-    const original = { ...site, capitalStock: 2500, plantCount: 10, capacityBookAnchor: 20000 };
+    const original = { ...site, capitalStock: 62_500, plantCount: 10, capacityBookAnchor: 20_000 };
     const a = fundedSiteSlice(original, 0.25);
     const kept = carveSectorPlantFields(original, 0.75, 8);
-    expect(a.acquired.capitalStock).toBe(500);
+    expect(a.acquired.capitalStock).toBe(12_500);
     expect(a.acquired.constructionInProgressAnchor).toBe(100);
     expect(a.liabilityFraction).toBe(0.2);
     expect(producerStockBookAnchor(a.acquired.producerInventory)).toBe(80);
-    expect(a.acquired.capitalStock + kept.capitalStock).toBe(2500);
-    expect(a.acquired.capacityBookAnchor + kept.capacityBookAnchor).toBe(20000);
+    expect(a.acquired.capitalStock + kept.capitalStock).toBe(62_500);
+    expect(a.acquired.capacityBookAnchor + kept.capacityBookAnchor).toBe(20_000);
     expect(
       producerStockBookAnchor(a.acquired.producerInventory) +
         producerStockBookAnchor(kept.producerInventory)

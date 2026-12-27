@@ -24,6 +24,7 @@ import { processGameHealthSnapshot } from "@/lib/turn/gameHealthSnapshot";
 import { processCountryBriefs } from "@/lib/country/background/countryBriefs";
 import { isLedgerShadowEnabledFromConfig } from "@/lib/ledger/featureFlag";
 import { reconcileTurn } from "@/lib/ledger/reconcile";
+import { flushTurnFinancialLog } from "@/lib/turn/bondTurnLedger";
 import { attachVitalSignsReconciliation } from "@/lib/turn/economicVitalSigns";
 import { vitalSignsWindowStart } from "@/lib/economy/economicVitalSignsHelpers";
 import { prefetchLedgerHistory } from "@/lib/economy/ledgerTurnoverCache";
@@ -231,6 +232,11 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
         return;
       }
       await runtime.runPhase("ledgerReconcile", async () => {
+        // Drain deferred bond/fund financial logs before reconciling so
+        // stockVsFlow compares against the complete ledger for newTurn.
+        // flushTurnFinancialLog is idempotent, so deferAfterTurn becomes a no-op.
+        await flushTurnFinancialLog(db, "bond", newTurn);
+        await flushTurnFinancialLog(db, "fund", newTurn);
         const report = await reconcileTurn(db, newTurn, {
           savingsAccountsMode: config?.savingsAccountsMode ?? null,
         });

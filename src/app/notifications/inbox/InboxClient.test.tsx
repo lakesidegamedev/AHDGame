@@ -3,6 +3,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
 import { useInboxData } from "./useInboxData";
 import { InboxClient } from "./InboxClient";
 import type { InboxItem } from "@/lib/inbox/inboxItem";
@@ -16,6 +17,14 @@ vi.mock("next/navigation", () => ({
 }));
 
 const mockUseInboxData = vi.mocked(useInboxData);
+
+function renderInbox() {
+  return render(
+    <NextIntlClientProvider locale="en" messages={{}}>
+      <InboxClient />
+    </NextIntlClientProvider>
+  );
+}
 
 function notif(id: string): InboxItem {
   return {
@@ -65,7 +74,7 @@ const okJson = (body: unknown): ResponseLike => ({
 
 it("keeps the inbox heading and tab row in place while the data loads", () => {
   mockUseInboxData.mockReturnValue({ ...hookResult([], vi.fn()), loading: true });
-  render(<InboxClient />);
+  renderInbox();
   expect(screen.getByRole("heading", { name: "Inbox" })).toBeTruthy();
   expect(screen.getByRole("tablist", { name: "Inbox segment" })).toBeTruthy();
 });
@@ -80,7 +89,7 @@ it("groups matching notifications while keeping different event links separate",
   const other = { ...first, id: "other", source: { ...first.source, href: "/events/other" } };
   mockUseInboxData.mockReturnValue(hookResult([first, repeated, other], vi.fn()));
 
-  const { container } = render(<InboxClient />);
+  const { container } = renderInbox();
 
   expect(container.querySelectorAll("details")).toHaveLength(1);
   expect(container.querySelector("summary")?.textContent).toContain("2 notifications");
@@ -93,7 +102,7 @@ it("puts crisis starts and ends for the same crisis in one group across time sec
   const started = { ...notif("started"), type: "crisis" as const, source, time: "1d" };
   mockUseInboxData.mockReturnValue(hookResult([ended, started], vi.fn()));
 
-  const { container } = render(<InboxClient />);
+  const { container } = renderInbox();
 
   expect(container.querySelector("summary")?.textContent).toContain("2 notifications");
   expect(container.querySelectorAll("details button[aria-label^=Archive]")).toHaveLength(2);
@@ -109,7 +118,7 @@ it("uses recorded turns even when relative ages disagree", () => {
       vi.fn()
     )
   );
-  render(<InboxClient />);
+  renderInbox();
 
   expect(screen.getByText("This turn · 12")).toBeTruthy();
   expect(screen.getByText("Turn 12 · 1d")).toBeTruthy();
@@ -120,7 +129,7 @@ it("uses recorded turns even when relative ages disagree", () => {
 it("archives a notification from the rail without opening it", async () => {
   mockUseInboxData.mockReturnValue(hookResult([notif("first"), notif("second")], vi.fn()));
   mockFetch(() => okJson({ success: true }));
-  render(<InboxClient />);
+  renderInbox();
 
   fireEvent.click(screen.getByRole("button", { name: "Archive Title second" }));
 
@@ -137,7 +146,7 @@ it("can focus notifications on urgent and actionable items", () => {
   const urgent = { ...notif("urgent"), action: false };
   const routine = { ...notif("routine"), action: false, urgency: "update" as const };
   mockUseInboxData.mockReturnValue(hookResult([urgent, routine], vi.fn()));
-  render(<InboxClient />);
+  renderInbox();
 
   fireEvent.click(screen.getByRole("tab", { name: /Notifications/ }));
   expect(screen.getByRole("button", { name: "Archive Title routine" })).toBeTruthy();
@@ -157,7 +166,7 @@ it("archives both sides of a mail thread from the player's inbox", async () => {
   };
   mockUseInboxData.mockReturnValue(hookResult([thread], vi.fn()));
   mockFetch(() => okJson({ success: true }));
-  render(<InboxClient />);
+  renderInbox();
   fireEvent.click(screen.getAllByText("Title thread")[0]);
   fireEvent.click(screen.getByRole("button", { name: "Archive" }));
   await waitFor(() => {
@@ -192,7 +201,7 @@ describe("InboxClient handleMarkAllRead", () => {
     const vote: InboxItem = { ...notif("active"), type: "bill_vote_open", pendingVote: true };
     mockUseInboxData.mockReturnValue(hookResult([vote], vi.fn()));
     mockFetch(() => okJson({ success: true }));
-    render(<InboxClient />);
+    renderInbox();
     fireEvent.click(await screen.findByRole("button", { name: "Mark all read" }));
     await waitFor(() => expect(patchCalls()).toHaveLength(1));
     expect(screen.getByText("Vote pending")).toBeTruthy();
@@ -211,7 +220,7 @@ describe("InboxClient handleMarkAllRead", () => {
       return okJson(null);
     });
 
-    render(<InboxClient />);
+    renderInbox();
 
     const button = await screen.findByRole("button", { name: "Mark all read" });
     fireEvent.click(button);
@@ -238,7 +247,7 @@ describe("InboxClient handleMarkAllRead", () => {
       return okJson(null);
     });
 
-    render(<InboxClient />);
+    renderInbox();
 
     const button = await screen.findByRole("button", { name: "Mark all read" });
     fireEvent.click(button);
@@ -268,7 +277,7 @@ describe("InboxClient handleMarkAllRead", () => {
       return okJson(null);
     });
 
-    render(<InboxClient />);
+    renderInbox();
 
     const button = await screen.findByRole("button", { name: "Mark all read" });
     fireEvent.click(button);
@@ -292,7 +301,7 @@ describe("InboxClient handleMarkAllRead", () => {
         }) as unknown as Response
     ) as unknown as typeof fetch;
 
-    render(<InboxClient />);
+    renderInbox();
 
     const button = await screen.findByRole("button", { name: "Mark all read" });
     fireEvent.click(button);
@@ -326,7 +335,7 @@ describe("InboxClient bell deep link", () => {
       hookResult([notif("n1"), { ...notif("thread"), kind: "mail", messages: [] }], vi.fn())
     );
 
-    render(<InboxClient />);
+    renderInbox();
 
     expect(screen.getByRole("tab", { name: /^Mail/ }).getAttribute("aria-selected")).toBe("true");
     expect(screen.queryByText("Title n1")).toBeNull();
@@ -342,7 +351,7 @@ describe("InboxClient bell deep link", () => {
       hookResult([notif("n1"), notif("n2"), readOld("n3")], vi.fn())
     );
 
-    render(<InboxClient />);
+    renderInbox();
 
     await waitFor(() => {
       const current = document.querySelector('[aria-current="true"]');
@@ -354,7 +363,7 @@ describe("InboxClient bell deep link", () => {
     mockSearch = "id=n2";
     mockUseInboxData.mockReturnValue(hookResult([notif("n1"), notif("n2")], vi.fn()));
 
-    render(<InboxClient />);
+    renderInbox();
 
     await waitFor(() => {
       const current = document.querySelector('[aria-current="true"]');
@@ -372,7 +381,7 @@ describe("InboxClient bell deep link", () => {
     mockSearch = "id=missing";
     mockUseInboxData.mockReturnValue(hookResult([notif("n1"), notif("n2")], vi.fn()));
 
-    render(<InboxClient />);
+    renderInbox();
 
     await waitFor(() => {
       const current = document.querySelector('[aria-current="true"]');
@@ -395,7 +404,7 @@ describe("InboxClient selection", () => {
     const items = Array.from({ length: 30 }, (_, i) => notif(`n${i + 1}`));
     mockUseInboxData.mockReturnValue(hookResult(items, vi.fn()));
 
-    render(<InboxClient />);
+    renderInbox();
 
     fireEvent.click(await screen.findByRole("tab", { name: /Needs action/ }));
     fireEvent.click(await screen.findByText("Title n5"));
@@ -415,7 +424,7 @@ describe("InboxClient selection", () => {
     const items = Array.from({ length: 30 }, (_, i) => notif(`n${i + 1}`));
     mockUseInboxData.mockReturnValue(hookResult(items, vi.fn()));
 
-    render(<InboxClient />);
+    renderInbox();
 
     fireEvent.click(await screen.findByText("Title n5"));
     await waitFor(() => {
@@ -435,7 +444,7 @@ it("keeps a read vote actionable and returns to a filtered inbox after the decis
     source: { label: "View bill", href: "/congress/bills/7" },
   };
   mockUseInboxData.mockReturnValue(hookResult([vote], vi.fn()));
-  const view = render(<InboxClient />);
+  const view = renderInbox();
   expect(screen.getByText("Vote pending")).toBeTruthy();
   expect(screen.getByRole("link", { name: "View bill" }).getAttribute("href")).toBe(
     "/congress/bills/7?inbox=" + id + "&segment=action&category=all"
@@ -445,7 +454,7 @@ it("keeps a read vote actionable and returns to a filtered inbox after the decis
   mockUseInboxData.mockReturnValue(
     hookResult([{ ...vote, pendingVote: false, action: false }], vi.fn())
   );
-  render(<InboxClient />);
+  renderInbox();
   expect(screen.queryByText("Vote pending")).toBeNull();
   expect(screen.queryByText(vote.title)).toBeNull();
 });

@@ -76,7 +76,7 @@ export default function InventoryPanel({
   if (!isCeo && inventory.heldUnits <= 0) return null;
 
   return (
-    <div className="mb-6 rounded-xl border border-border bg-surface p-4">
+    <div className="mb-2 rounded-lg border border-card-border bg-card-elevated/30 p-3">
       <div className="flex items-start justify-between gap-3">
         <div>
           <h3 className="text-body-lg font-semibold text-foreground">Unsold output</h3>
@@ -96,7 +96,7 @@ export default function InventoryPanel({
             className={`shrink-0 rounded-lg border px-3 py-1.5 text-body-sm font-medium transition-colors ${
               enabled
                 ? "border-primary/40 bg-primary/10 text-foreground"
-                : "border-border bg-background text-muted hover:text-foreground"
+                : "border-card-border bg-background text-muted hover:text-foreground"
             } ${saving ? "opacity-60" : ""}`}
           >
             {enabled ? "Stockpiling on" : "Stockpiling off"}
@@ -104,7 +104,7 @@ export default function InventoryPanel({
         )}
       </div>
       {error && (
-        <p role="alert" className="mt-2 text-body-sm text-red-500">
+        <p role="alert" className="mt-2 text-body-sm text-error">
           {error}
         </p>
       )}

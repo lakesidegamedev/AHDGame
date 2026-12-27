@@ -19,7 +19,7 @@ function renderIt() {
 describe("CampaignDropdown", () => {
   it("opens a menu with exactly Actions and Campaign Manager", () => {
     renderIt();
-    const trigger = screen.getByRole("button", { name: /Campaign/ });
+    const trigger = screen.getByRole("button", { name: /Actions/ });
     expect(trigger.getAttribute("data-coach")).toBe("nav-actions");
     fireEvent.click(trigger);
     const items = screen.getAllByRole("menuitem");
@@ -31,6 +31,6 @@ describe("CampaignDropdown", () => {
 
   it("marks the tab active on either page", () => {
     renderIt();
-    expect(screen.getByRole("button", { name: /Campaign/ }).className).toContain("text-foreground");
+    expect(screen.getByRole("button", { name: /Actions/ }).className).toContain("text-foreground");
   });
 });

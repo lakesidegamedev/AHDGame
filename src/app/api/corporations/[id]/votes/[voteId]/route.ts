@@ -4,7 +4,7 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { getDb } from "@/lib/mongodb";
 import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { resolveCorporationVoteIfReady } from "@/lib/corporations/votes/voteService";
 import { notifyVoteEvent } from "@/lib/corporations/votes/voteNotifications";
 import { totalVotingPower } from "@/lib/corporations/superShares";
@@ -36,7 +36,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
     if (!vote) return errorResponse(404, "Vote not found");
 
     if (vote.status === "open") {
-      const gameState = await getGameState();
+      const gameState = await getCachedGameStateCore(db);
       const currentTurn = gameState?.currentTurn ?? 0;
       const { outcome, claimed } = await resolveCorporationVoteIfReady({
         db,

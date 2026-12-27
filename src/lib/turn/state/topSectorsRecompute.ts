@@ -20,7 +20,7 @@ import type { State } from "@/lib/db/types";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { loadValuationFxRates } from "@/lib/currency/corporationCapital";
-import { loadOwnerCurrencyInfo, sectorMoneyAnchor } from "@/lib/corporations/sectorRevenueScale";
+import { loadAllOwnerCurrencyInfo, sectorMoneyAnchor } from "@/lib/corporations/sectorRevenueScale";
 import type { Document } from "mongodb";
 
 /** How many top sectors to surface per state. */
@@ -67,12 +67,7 @@ export async function processTopSectorsRecompute(
     .toArray();
   const [rows, owners, states, fx] = await Promise.all([
     sectorsP,
-    sectorsP.then((sectors) =>
-      loadOwnerCurrencyInfo(
-        db,
-        sectors.map((row) => row._id.corporationId as string)
-      )
-    ),
+    loadAllOwnerCurrencyInfo(db),
     statesCollection(db)
       .find({}, { projection: { _id: 1, sectorSpecializations: 1 } })
       .toArray(),

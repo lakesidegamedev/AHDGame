@@ -1,6 +1,6 @@
 import { ObjectId, type Db } from "mongodb";
 import { badRequest, forbidden, isDuplicateKeyError, notFound } from "@/lib/api/errors";
-import { containsSlur } from "@/lib/moderation";
+import { containsSlurInTextOrTranslation } from "@/lib/translation/moderateNonEnglish";
 import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
 import { getCountryConfig } from "@/lib/constants/countries";
 import type { BillDiscussion } from "@/lib/db/types/billDiscussion";
@@ -36,7 +36,7 @@ export async function createBillDiscussion(
 ): Promise<{ post: BillDiscussionView }> {
   const trimmed = content.trim();
   if (!trimmed) throw badRequest("Discussion content is required.");
-  if (containsSlur(trimmed)) {
+  if (await containsSlurInTextOrTranslation(db, trimmed)) {
     throw badRequest("Your post contains prohibited language and cannot be submitted.");
   }
 

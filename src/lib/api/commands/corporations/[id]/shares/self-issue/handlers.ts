@@ -22,6 +22,8 @@ import {
   loadCharacterFxRate,
   type PersonalWealthHolder,
 } from "@/lib/currency/characterFunds";
+import { getCachedGameStateCore } from "@/lib/gameState";
+import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import {
   anchorToCorpLiquidCapital,
   corpLiquidCapitalToAnchor,
@@ -173,7 +175,10 @@ export async function POST(request: Request, { params }: RouteParams) {
         ceoCharId = imperial._id;
         ceoCharName = imperial.name;
         collectionName = "imperialCharacters";
-        homeCurrency = getHomeCurrency(imperial);
+        homeCurrency = getHomeCurrency(
+          imperial,
+          (await getCachedGameStateCore(db))?.preset ?? DEFAULT_SEED_PRESET
+        );
       } else {
         const characterQuery = userDoc?.activeCharacterId
           ? { _id: userDoc.activeCharacterId, userId: new ObjectId(auth.user.userId) }
@@ -185,7 +190,10 @@ export async function POST(request: Request, { params }: RouteParams) {
         ceoCharId = character._id;
         ceoCharName = character.name;
         collectionName = "characters";
-        homeCurrency = getHomeCurrency(character);
+        homeCurrency = getHomeCurrency(
+          character,
+          (await getCachedGameStateCore(db))?.preset ?? DEFAULT_SEED_PRESET
+        );
       }
 
       // Cost is in ₳; convert to CEO's home currency before deducting.

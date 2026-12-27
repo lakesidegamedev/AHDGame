@@ -11,7 +11,7 @@ vi.mock("@/lib/api/corporations/resolveQuery", () => ({
   requireCeo: vi.fn(),
 }));
 vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn(),
+  getCachedGameStateCore: vi.fn(),
 }));
 
 let db: MockDb;
@@ -155,8 +155,8 @@ describe("GET /api/corporations/[id]/bond-default", () => {
     } as any);
     vi.mocked(requireCeo).mockReturnValue(null);
 
-    const { getGameState } = await import("@/lib/gameState");
-    vi.mocked(getGameState).mockResolvedValue({ currentTurn: 100 } as any);
+    const { getCachedGameStateCore } = await import("@/lib/gameState");
+    vi.mocked(getCachedGameStateCore).mockResolvedValue({ currentTurn: 100 } as any);
 
     // Defaulted bonds
     db.collectionMocks.bonds.find.mockReturnValue({
@@ -237,7 +237,7 @@ describe("GET /api/corporations/[id]/bond-default", () => {
 
     const { requireBasicAuth } = await import("@/lib/api/requireAuth");
     const { resolveCorporation, requireCeo } = await import("@/lib/api/corporations/resolveQuery");
-    const { getGameState } = await import("@/lib/gameState");
+    const { getCachedGameStateCore } = await import("@/lib/gameState");
 
     // Shared mocks for both runs (only the corp's escrow differs). defaultedPrincipal
     // (cashCost) resolves to 100000; liquidCapital is set BELOW it to force a shortfall.
@@ -265,7 +265,7 @@ describe("GET /api/corporations/[id]/bond-default", () => {
     async function runWithEscrow(shareEscrowBalance: number) {
       vi.mocked(requireBasicAuth).mockResolvedValue(makeBasicAuth(userId) as never);
       vi.mocked(requireCeo).mockReturnValue(null);
-      vi.mocked(getGameState).mockResolvedValue({ currentTurn: 100 } as any);
+      vi.mocked(getCachedGameStateCore).mockResolvedValue({ currentTurn: 100 } as any);
       vi.mocked(resolveCorporation).mockResolvedValue({
         ok: true,
         corporation: {
@@ -328,8 +328,8 @@ describe("GET /api/corporations/[id]/bond-default", () => {
     } as any);
     vi.mocked(requireCeo).mockReturnValue(null);
 
-    const { getGameState } = await import("@/lib/gameState");
-    vi.mocked(getGameState).mockResolvedValue({ currentTurn: 100 } as any);
+    const { getCachedGameStateCore } = await import("@/lib/gameState");
+    vi.mocked(getCachedGameStateCore).mockResolvedValue({ currentTurn: 100 } as any);
 
     db.collectionMocks.bonds.find.mockReturnValue({
       toArray: async () => [
@@ -405,8 +405,8 @@ describe("GET /api/corporations/[id]/bond-default", () => {
     } as any);
     vi.mocked(requireCeo).mockReturnValue(null);
 
-    const { getGameState } = await import("@/lib/gameState");
-    vi.mocked(getGameState).mockResolvedValue({ currentTurn: 100 } as any);
+    const { getCachedGameStateCore } = await import("@/lib/gameState");
+    vi.mocked(getCachedGameStateCore).mockResolvedValue({ currentTurn: 100 } as any);
 
     db.collectionMocks.bonds.find.mockReturnValue({
       toArray: async () => [
@@ -462,8 +462,8 @@ describe("GET /api/corporations/[id]/bond-default", () => {
     } as any);
     vi.mocked(requireCeo).mockReturnValue(null);
 
-    const { getGameState } = await import("@/lib/gameState");
-    vi.mocked(getGameState).mockResolvedValue({ currentTurn: 100 } as any);
+    const { getCachedGameStateCore } = await import("@/lib/gameState");
+    vi.mocked(getCachedGameStateCore).mockResolvedValue({ currentTurn: 100 } as any);
 
     db.collectionMocks.bonds.find.mockReturnValue({
       toArray: async () => [

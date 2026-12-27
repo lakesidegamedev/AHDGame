@@ -3,7 +3,7 @@ import { campaignLocalRate, type CampaignCurrencyRates } from "@/lib/campaigns/r
 import type { CountryId } from "./countries";
 import { COUNTRY_CURRENCY_MAP, getSeedCurrencyCode, type CurrencyCode } from "./currencies";
 import { formatLocalAmountFull } from "@/lib/utils/formatters";
-import { getEraNominalAmount } from "./sectorSeedEra";
+import { getEraNominalAmount, startingEndowmentMultiplier } from "./sectorSeedEra";
 
 /** Wealth-background tiers a player picks at character creation. */
 export type WealthLevel = "low" | "middle" | "high";
@@ -40,7 +40,7 @@ export const WEALTH_BONUS: Record<WealthLevel, number> = {
 export function getWealthBonus(level: WealthLevel, preset?: string): number {
   const base = WEALTH_BONUS[level] ?? 0;
   if (base <= 0) return 0;
-  return getEraNominalAmount(base, preset);
+  return getEraNominalAmount(base * startingEndowmentMultiplier(preset), preset);
 }
 
 /** Display order + human label for each tier. */

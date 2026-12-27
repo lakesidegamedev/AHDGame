@@ -27,6 +27,13 @@ export interface NppSectorPricingInput {
   marginPct: number;
   /** CEO competence step scale in [0.5, 1.0]. */
   pricingStepScale: number;
+  /**
+   * True when the subsidiary operates under the Group Supply objective and
+   * this sector supplies a commodity the group consumes. Keeps pricing
+   * competitive (no scarcity markups above benchmark) while preserving
+   * cost-plus defense if margins turn negative.
+   */
+  groupSupplyTarget?: boolean;
 }
 
 export interface NppSectorPricingDecision {
@@ -82,6 +89,18 @@ export function decideNppSectorPricing(input: NppSectorPricingInput): NppSectorP
     // Demand holds while costs squeeze or invert margin: defend unit cost recovery with cost-plus.
     nextMode = "costPlus";
     if (currentPosture < 0) nextPosture = roundPosture(currentPosture + step);
+  } else if (input.groupSupplyTarget === true) {
+    // Group Supply Focus: keep captive/group benchmark pricing competitive instead
+    // of hiking scarcity premiums above market, stepping existing markups down
+    // toward 0 whenever margins are healthy.
+    if (currentMode === "costPlus" && input.inputPressure < 1.05 && input.marginPct >= 3) {
+      nextMode = "market";
+    }
+    if (currentPosture > 0 && input.marginPct >= 3) {
+      nextPosture = roundPosture(Math.max(0, currentPosture - step));
+    } else if (currentPosture < -0.01 && input.soldShare >= 0.85 && input.marginPct >= 5) {
+      nextPosture = roundPosture(currentPosture + 0.01);
+    }
   } else if (input.soldShare >= 0.98 && input.outputShortageScore >= 1.5 && input.marginPct >= 0) {
     // Sold out into a severe shortage: capture scarcity margin faster to self-fund expansion.
     const shortageStep = Math.max(step, Math.round(step * 1.5 * 100) / 100);

@@ -6,7 +6,12 @@ import { buildEmbeddedVoteTallyUpdate } from "@/lib/votes/embeddedVoteTally";
 import { getGameTime } from "@/lib/time/gameTime";
 import { getGameState } from "@/lib/gameState";
 import { checkAppointmentEligibility, isVoteClosed } from "@/lib/turn/parliamentaryGovernment";
-import { triggerSnapElection, SnapElectionError } from "@/lib/elections/resolution/snapElection";
+import {
+  previewSnapElection,
+  triggerSnapElection,
+  SnapElectionError,
+  type SnapElectionPreview,
+} from "@/lib/elections/resolution/snapElection";
 import {
   PM_VOTE_DURATION_HOURS,
   NO_CONFIDENCE_COOLDOWN_TURNS,
@@ -748,6 +753,20 @@ export async function triggerPrimeMinisterSnapElection(
   );
 }
 
+export async function previewPrimeMinisterSnapElection(
+  db: Db,
+  countryId: CountryId
+): Promise<SnapElectionPreview> {
+  try {
+    return await previewSnapElection(db, countryId);
+  } catch (error) {
+    if (error instanceof SnapElectionError) {
+      throw badRequest(error.message);
+    }
+    throw error;
+  }
+}
+
 async function triggerPrimeMinisterSnapElectionInTransaction(
   db: Db,
   countryId: CountryId,
@@ -757,6 +776,7 @@ async function triggerPrimeMinisterSnapElectionInTransaction(
   message: string;
   snapElectionsUsed: number;
   snapElectionsRemaining: number;
+  snapLegitimacy?: SnapElectionPreview["snapLegitimacy"];
 }> {
   const gov = await getGovernmentFormationsCollection(db).findOne({ _id: countryId });
   if (!gov || gov.status !== "formed") {
@@ -779,6 +799,7 @@ async function triggerPrimeMinisterSnapElectionInTransaction(
       message: `Snap election triggered. ${result.electionsSpawned} elections spawned.`,
       snapElectionsUsed: result.snapElectionsUsed,
       snapElectionsRemaining: result.snapElectionsRemaining,
+      ...(result.snapLegitimacy ? { snapLegitimacy: result.snapLegitimacy } : {}),
     };
   } catch (error) {
     if (error instanceof SnapElectionError) {

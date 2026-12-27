@@ -75,7 +75,8 @@ describe("reset ministerial action rules", () => {
     const input = eligibleInput();
     const prior = activateAction(ops, 0);
     expect(actionEligibility({ ...input, turn: 24, history: [prior] }).reason).toBe("cooldown");
-    expect(actionEligibility({ ...input, turn: 48, history: [prior] }).allowed).toBe(true);
+    expect(actionEligibility({ ...input, turn: 35, history: [prior] }).reason).toBe("cooldown");
+    expect(actionEligibility({ ...input, turn: 36, history: [prior] }).allowed).toBe(true);
     const otherOffice = resetCabinetActions.find(
       (action) => action.id === "US:secretary_of_treasury:1"
     )!;

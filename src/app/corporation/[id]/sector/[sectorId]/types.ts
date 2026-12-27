@@ -330,6 +330,15 @@ export interface PricingData {
    * warning. Absent: feature off or non-owner viewer.
    */
   brandPostureNorm?: number | null;
+  /** Primary output's state (or national fallback) supply/demand balance for glut warnings. */
+  localMarketBalance?: {
+    commodity: string;
+    scope: "state" | "national";
+    supply: number;
+    demand: number;
+    ratio: number;
+    oversupplied: boolean;
+  };
 }
 
 export interface AvailableStrategy {

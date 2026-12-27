@@ -3,7 +3,7 @@ import { readFile } from "fs/promises";
 import { join } from "path";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { getDb } from "@/lib/mongodb";
-import { getGameState } from "@/lib/gameState";
+import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { buildDistrictSquareViews } from "@/lib/redistricting/districtSquareResponse";
 import type { Character } from "@/lib/db/types/character";
 import type { CongressionalDistrict } from "@/lib/db/types/congressionalDistrict";
@@ -29,12 +29,12 @@ export async function GET(_req: Request, { params }: { params: Promise<{ stateId
       return errorResponse(400, "Invalid state id");
     }
 
-    const gs = await getGameState();
+    const preset = await getGameStatePreset();
     const filePath = join(
       process.cwd(),
       "src",
       "data",
-      usCongressionalGeometryDirectory(gs?.preset),
+      usCongressionalGeometryDirectory(preset),
       `${state}.json`
     );
     try {

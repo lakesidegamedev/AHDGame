@@ -3,6 +3,7 @@ import type { CountryId } from "@/lib/constants/countries";
 import type { Db, ObjectId } from "mongodb";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { buildOrderRevertPolicyFields } from "./revertPolicy";
+import { applyTaxRateChange } from "@/lib/legislation/enactTaxRate";
 import { legislationTypesCollection } from "@/lib/db/repositories/legislationTypes";
 import { statePoliciesCollection } from "@/lib/db/repositories/statePolicies";
 import { governorExecutiveOrdersCollection } from "@/lib/db/repositories/governorExecutiveOrders";
@@ -59,7 +60,7 @@ export async function rescindOrder(
       // ladders center at 2 — the old hardcoded center-3 misdirects them).
       const legislationType = await legislationTypesCollection(db).findOne(
         { _id: order.legislationTypeId },
-        { projection: { policyOptions: 1 } }
+        { projection: { policyOptions: 1, taxSlider: 1, taxRateChange: 1, countryScope: 1 } }
       );
       await statePoliciesCollection(db).updateOne(
         { _id: policy._id, "enactedBy.kind": "order", "enactedBy.id": order._id },
@@ -69,6 +70,20 @@ export async function rescindOrder(
           },
         }
       );
+      if (
+        order.taxRateBefore !== undefined &&
+        legislationType &&
+        (legislationType.taxSlider || legislationType.taxRateChange)
+      ) {
+        await applyTaxRateChange(
+          db,
+          legislationType,
+          order.taxRateBefore,
+          order.stateId,
+          0,
+          order.countryId
+        );
+      }
     }
     // else: policy was overwritten by a bill; leave bill's effect in place.
 

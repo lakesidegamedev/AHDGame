@@ -20,10 +20,11 @@ describe("Poland 1991 institutions", () => {
     expect(country.legislature.bicameral).toBe(false);
   });
 
-  it("runs both parliamentary election phases", () => {
+  it("runs parliamentary and 2027-gated presidential election phases", () => {
     expect(PL_ELECTIONS.electionPhases?.map((phase) => phase.name)).toEqual([
       "plSejmElections",
       "plSenateElections",
+      "plPresidentialElection",
     ]);
   });
 });

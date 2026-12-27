@@ -2,7 +2,7 @@
 export function ImperialMark({ className = "h-4 w-4" }: { className?: string }) {
   return (
     <svg
-      className={`${className} shrink-0 text-amber-400/80`}
+      className={`${className} shrink-0 text-warning/80`}
       fill="none"
       viewBox="0 0 24 24"
       stroke="currentColor"

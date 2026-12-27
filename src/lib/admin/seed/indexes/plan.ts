@@ -1,5 +1,6 @@
 import type { CreateIndexesOptions, Db, IndexSpecification } from "mongodb";
 import { seedIndexes } from "../seedIndexes";
+import { seedTextTranslationsIndexes } from "./textTranslations";
 
 /** One index `seedIndexes` creates, as captured without touching a database. */
 export type SeedIndexPlanEntry = {
@@ -77,6 +78,7 @@ export async function collectSeedIndexPlan(): Promise<SeedIndexPlanEntry[]> {
     createCollection: async () => ({}),
   } as unknown as Db;
   await seedIndexes(db, () => {});
+  await seedTextTranslationsIndexes(db, () => {});
   return plan;
 }
 
@@ -126,6 +128,8 @@ export const LIVE_WORLD_MANUAL_SEED_INDEXES: Readonly<Record<string, string>> = 
   "sentNewsDedup.sentAt_1": "TTL index: the news dedup writer creates this index on running worlds",
   "sentimentPulses.ttl_createdAt":
     "TTL index: the market turn creates this index on running worlds",
+  "textTranslations.textTranslations_expiresAt_ttl":
+    "TTL index: translation cache expires after 30 days; the translation service ensures this index on first write",
   "wireEvents.timestamp_1": "TTL index: the wire writer creates this index on running worlds",
 };
 

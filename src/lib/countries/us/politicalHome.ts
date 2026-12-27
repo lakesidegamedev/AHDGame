@@ -5,10 +5,11 @@ import { admittedStateIdsAsOf, TERRITORY_ADMISSIONS } from "@/lib/elections/stat
 import { NUMERIC_BSON_TYPE } from "@/lib/db/queryHelpers";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
+import { isRpMode, rpRegionsForCountry } from "@/lib/world/rp/rpModeManifest";
 
 /**
  * Load the set of US state ids that currently host full state politics
- * (era apportionment + mid-game admissions).
+ * (era apportionment + mid-game admissions, or RP macro-regions in RP mode).
  */
 export async function loadUsPoliticalStateIds(db: Db): Promise<{
   preset: string | undefined;
@@ -20,10 +21,33 @@ export async function loadUsPoliticalStateIds(db: Db): Promise<{
 }> {
   const gameState = await gameStateCollection(db).findOne(
     { _id: "current" },
-    { projection: { preset: 1, currentYear: 1 } }
+    { projection: { preset: 1, currentYear: 1, regionMode: 1 } }
   );
   const preset = gameState?.preset;
   const currentYear = gameState?.currentYear ?? Number.POSITIVE_INFINITY;
+  if (isRpMode(gameState?.regionMode)) {
+    const usMacroIds = rpRegionsForCountry("US").map((r) => r.id);
+    const changedStates = await statesCollection(db)
+      .find<Pick<State, "_id" | "countryId">>(
+        {
+          countryId: { $ne: "US" },
+          _id: { $in: usMacroIds },
+          regionalAccession: { $exists: true },
+        },
+        { projection: { _id: 1, countryId: 1 } }
+      )
+      .toArray();
+    const admittedIds = new Set<string>(usMacroIds);
+    const politicalIds = new Set<string>(usMacroIds);
+    const residentPoliticalIds = new Set<string>(usMacroIds);
+    for (const state of changedStates) {
+      if (state.countryId == null || state.countryId === "US") continue;
+      admittedIds.delete(state._id);
+      politicalIds.delete(state._id);
+      residentPoliticalIds.delete(state._id);
+    }
+    return { preset, currentYear, admittedIds, politicalIds, residentPoliticalIds };
+  }
   const presetStates = Object.keys(getHouseSeats(preset));
   const territorialIds = TERRITORY_ADMISSIONS.map((territory) => territory.stateId);
   const changedStates = await statesCollection(db)

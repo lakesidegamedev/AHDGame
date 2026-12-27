@@ -81,6 +81,7 @@ function mockDb({
   unions,
   sectors = [],
   organizers = [],
+  collectiveAgreements = [],
   activeCharacterIds = [],
   totalUnionCount,
   seededCountryIds = ["US"],
@@ -89,6 +90,7 @@ function mockDb({
   unions: Union[];
   sectors?: CorporateSector[];
   organizers?: { unionId: ObjectId; characterId: ObjectId; strength: number }[];
+  collectiveAgreements?: Array<Record<string, unknown>>;
   /** Character _ids (as strings) considered ACTIVE (lastActivity = now). Any owner not listed here has no user doc at all (skipped, not vacated) unless overridden via `inactiveCharacterIds`. */
   activeCharacterIds?: string[];
   /** countDocuments result for the safety-net check. Defaults to a COMPLETE roster (`seededCountryIds.length * OPERATING_SECTOR_TYPES.length`) so the incomplete-roster backfill does not fire unless a test asks for it. */
@@ -140,6 +142,9 @@ function mockDb({
       }
       if (name === "corporateSectors") {
         return { find: sectorsFind };
+      }
+      if (name === "collectiveAgreements") {
+        return { find: () => ({ toArray: () => Promise.resolve(collectiveAgreements) }) };
       }
       if (name === "states") {
         return { distinct: vi.fn().mockResolvedValue(seededCountryIds) };
@@ -591,6 +596,65 @@ describe("processUnionsTurn", () => {
       trendApproval(55, plainTarget),
       6
     );
+  });
+
+  it("applies bounded collective agreement package morale approval drift across covered sectors", async () => {
+    const sectorTemplate = { workers: 100, unionization: 50, wagePerWorker: 10 };
+    const union = makeUnion({
+      treasury: 1_000_000,
+      duesPerWorkerAnnual: 0,
+      activeServices: [],
+      approval: 55,
+    });
+    const sectorA = makeSector(union._id, sectorTemplate);
+    const sectorB = makeSector(union._id, sectorTemplate);
+    const annualWage = averageAnnualWage([sectorA, sectorB]);
+    const baseTarget = approvalTarget({
+      duesPerWorkerAnnual: 0,
+      annualWage,
+      activeServices: [],
+      servicesLapsed: false,
+    });
+
+    // Comprehensive benefits + 32h week + 12w severance => moraleDelta > +15 => clamped at +1.5
+    const { db: goodDb, unionsBulkWrite: goodBulk } = mockDb({
+      unions: [union],
+      sectors: [sectorA, sectorB],
+      activeCharacterIds: [union.ownerId!.toString()],
+      collectiveAgreements: [
+        {
+          sectorIds: [sectorA._id, sectorB._id],
+          wageLevel: 1.0,
+          benefitsTier: "comprehensive",
+          workweekHours: 32,
+          severanceWeeks: 12,
+          noStrikeUntilTurn: 200,
+        },
+      ],
+    });
+    await processUnionsTurn(goodDb, 100);
+    const goodApproval = goodBulk.mock.calls[0][0][0].updateOne.update.$set.approval;
+    expect(goodApproval).toBeCloseTo(trendApproval(55, baseTarget) + 1.5, 6);
+
+    // Basic benefits + 48h week + 0w severance => moraleDelta = -14.3 => -1.43
+    const { db: badDb, unionsBulkWrite: badBulk } = mockDb({
+      unions: [union],
+      sectors: [sectorA],
+      activeCharacterIds: [union.ownerId!.toString()],
+      collectiveAgreements: [
+        {
+          sectorIds: [sectorA._id],
+          wageLevel: 1.0,
+          benefitsTier: "basic",
+          workweekHours: 48,
+          severanceWeeks: 0,
+          noStrikeUntilTurn: 200,
+        },
+      ],
+    });
+    await processUnionsTurn(badDb, 100);
+    const badApproval = badBulk.mock.calls[0][0][0].updateOne.update.$set.approval;
+    expect(badApproval).toBeCloseTo(trendApproval(55, baseTarget) - 1.43, 6);
   });
 });
 

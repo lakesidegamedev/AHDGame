@@ -1,6 +1,7 @@
 "use client";
 
-import { Input, Slider } from "@/components/ui";
+import { Input } from "@/components/ui/Input";
+import { Slider } from "@/components/ui/Slider";
 import { PsInvestmentBlock } from "./PsInvestmentBlock";
 import { STATE_PASSIVE_PS_PER_TURN } from "@/lib/politicalStrength/strengthConstants";
 import {

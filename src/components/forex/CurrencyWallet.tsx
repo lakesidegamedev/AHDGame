@@ -16,7 +16,7 @@ import {
   formatCurrencyFaceAmount,
   formatSavingsAccrual,
 } from "@/lib/currency/formatCurrencyFaceAmount";
-import { currencyCentralBankUrl } from "@/lib/urls";
+import { currencyCentralBankUrl, forexUrl } from "@/lib/urls";
 
 /**
  * Currency → the country whose forex / central-bank page to link. This is the
@@ -115,26 +115,28 @@ export function CurrencyWallet({ wallet, variant, onSavingsUpdated }: Props) {
   if (variant === "strip") {
     return (
       <div className="flex items-center overflow-x-auto divide-x divide-card-border border-t border-card-border">
-        <div className="flex flex-col px-5 py-3 min-w-max">
-          <span className="text-body-sm font-medium text-muted">Campaign</span>
-          <span className="text-body-lg font-bold tabular-nums">
+        <div className="flex min-w-max flex-col px-5 py-3">
+          <span className="text-body-sm font-medium uppercase tracking-[0.06em] text-muted">
+            Campaign
+          </span>
+          <span className="mt-0.5 font-mono text-body font-semibold tabular-nums text-foreground">
             {formatCurrencyFaceAmount(wallet.campaign, wallet.homeCurrency)}
           </span>
         </div>
         {personalEntries.map(({ currency, balance }) => (
-          <div key={currency} className="flex flex-col px-5 py-3 min-w-max">
-            <span className="text-body-sm font-medium text-muted">
+          <div key={currency} className="flex min-w-max flex-col px-5 py-3">
+            <span className="text-body-sm font-medium uppercase tracking-[0.06em] text-muted">
               {currency}
               {currency === wallet.homeCurrency && (
                 <span
-                  className="ml-1 text-body-sm text-primary/70"
-                  title="Your home currency — campaign funds are held in this currency"
+                  className="ml-1.5 text-body-sm font-semibold text-primary"
+                  title="Your home currency - campaign funds are held in this currency"
                 >
                   HOME
                 </span>
               )}
             </span>
-            <span className="text-body-lg font-bold tabular-nums">
+            <span className="mt-0.5 font-mono text-body font-semibold tabular-nums text-foreground">
               {formatCurrencyFaceAmount(balance, currency)}
             </span>
           </div>
@@ -144,7 +146,7 @@ export function CurrencyWallet({ wallet, variant, onSavingsUpdated }: Props) {
   }
 
   return (
-    <div className="rounded-xl border border-card-border bg-card shadow-sm">
+    <div className="rounded-xl border border-card-border bg-card shadow-card">
       <div className="flex flex-col gap-2 border-b border-card-border px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
         <h3 className="text-body-lg font-bold text-foreground">Currency wallet</h3>
         {showPnlChrome && hasLiveRates && baseRates && (
@@ -177,6 +179,45 @@ export function CurrencyWallet({ wallet, variant, onSavingsUpdated }: Props) {
           </div>
         )}
       </div>
+
+      {(wallet.personal[wallet.homeCurrency] ?? 0) <= 0 &&
+        personalEntries.some(
+          ({ currency, balance }) => currency !== wallet.homeCurrency && balance > 0
+        ) && (
+          <div className="border-b border-primary/20 bg-primary/5 px-5 py-4">
+            <p className="text-body-sm font-semibold text-foreground">
+              Your cash is held in foreign currency
+            </p>
+            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+              {personalEntries
+                .filter(({ currency, balance }) => currency !== wallet.homeCurrency && balance > 0)
+                .map(({ currency, balance }) => {
+                  const homeEquivalent = hasLiveRates
+                    ? formatFundsCompact(
+                        Math.round(convertFrom(balance, currency)),
+                        CURRENCY_SYMBOLS[wallet.homeCurrency] ?? "$"
+                      )
+                    : null;
+                  const convertHref = `${forexUrl(CURRENCY_COUNTRY_MAP[currency] ?? "us")}?convert=1&from=${currency}&to=${wallet.homeCurrency}`;
+
+                  return (
+                    <div key={currency} className="flex flex-wrap items-center gap-2 text-body-sm">
+                      <span className="font-semibold tabular-nums text-foreground">
+                        {formatCurrencyFaceAmount(balance, currency)} {currency}
+                        {homeEquivalent && ` (about ${homeEquivalent})`}
+                      </span>
+                      <Link
+                        href={convertHref}
+                        className="rounded-md border border-primary/30 bg-card px-2.5 py-1 font-semibold text-primary transition-colors hover:bg-primary/10"
+                      >
+                        Convert to {wallet.homeCurrency}
+                      </Link>
+                    </div>
+                  );
+                })}
+            </div>
+          </div>
+        )}
 
       <div className="divide-y divide-card-border">
         {wallet.campaign > 0 && (

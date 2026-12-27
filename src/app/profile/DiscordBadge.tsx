@@ -40,7 +40,14 @@ export function DiscordBadge({ discordId, discordUsername, discordAvatar }: Disc
       title={t("copyUsername")}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={avatarUrl} alt="" className="h-4 w-4 rounded-full" />
+      <img
+        src={avatarUrl}
+        alt=""
+        width={16}
+        height={16}
+        loading="lazy"
+        className="h-4 w-4 rounded-full"
+      />
       {discordUsername}
     </button>
   );

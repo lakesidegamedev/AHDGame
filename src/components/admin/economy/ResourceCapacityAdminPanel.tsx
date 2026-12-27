@@ -10,7 +10,7 @@ import {
 } from "@/lib/constants/commodities";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { useRegisteredCountries } from "@/contexts/RegisteredCountriesContext";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 import { apiErrorText } from "@/lib/errors/catalog";
 
 interface CapacityRow {

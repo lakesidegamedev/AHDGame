@@ -49,7 +49,7 @@ describe("I/O surcharge integration with computeLocInterestForTurn", () => {
 });
 
 describe("LOC_PAYMENT_MODE_COOLDOWN_TURNS", () => {
-  it("is 24", () => {
-    expect(LOC_PAYMENT_MODE_COOLDOWN_TURNS).toBe(24);
+  it("is 12", () => {
+    expect(LOC_PAYMENT_MODE_COOLDOWN_TURNS).toBe(12);
   });
 });

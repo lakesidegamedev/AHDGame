@@ -1,5 +1,6 @@
 import { Suspense, type ReactNode } from "react";
 import { CountryCrisisNotice } from "@/components/crises/CountryCrisisNotice";
+import { CorporationsIntlBoundary } from "@/i18n/CorporationsIntlBoundary";
 import { canonicalRegionId } from "@/lib/constants/countries";
 
 export default async function RegionLayout({
@@ -20,7 +21,7 @@ export default async function RegionLayout({
           className="mx-4 mt-3 xl:mx-auto xl:max-w-7xl"
         />
       </Suspense>
-      {children}
+      <CorporationsIntlBoundary>{children}</CorporationsIntlBoundary>
     </>
   );
 }

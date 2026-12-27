@@ -95,7 +95,7 @@ function donorSector() {
     workers: 100,
     currentGrowthCost: 50,
     profitMargin: 20,
-    capitalStock: 400,
+    capitalStock: 10_000,
     constructionInProgressAnchor: 90,
     buildQueue: [{ unitsOrdered: 40, costPaidAnchor: 90, onlineTurn: 9 }],
     mothballed: false,
@@ -180,12 +180,12 @@ describe("nationalizeSectorWide — plants capacity conservation", () => {
     const kept = donorSet().capitalStock as number;
 
     // The NatCorp gains f × stock, less the deliberate transition haircut.
-    expect(gained).toBeCloseTo(400 * 0.5 * (1 - NATIONALIZATION_REVENUE_HAIRCUT), 6);
+    expect(gained).toBeCloseTo(10_000 * 0.5 * (1 - NATIONALIZATION_REVENUE_HAIRCUT), 6);
     // The donor keeps exactly the complement 1 − f.
-    expect(kept).toBeCloseTo(400 * 0.5, 6);
+    expect(kept).toBeCloseTo(10_000 * 0.5, 6);
     // CONSERVATION: gained + kept + haircut sink = the donor's original stock.
-    const sink = 400 * 0.5 * NATIONALIZATION_REVENUE_HAIRCUT;
-    expect(gained + kept + sink).toBeCloseTo(400, 6);
+    const sink = 10_000 * 0.5 * NATIONALIZATION_REVENUE_HAIRCUT;
+    expect(gained + kept + sink).toBeCloseTo(10_000, 6);
 
     // Buildings in flight transfer at the carve fraction and at FULL ₳ value —
     // the haircut never touches paid costs. Their resulting queues are the
@@ -217,7 +217,7 @@ describe("nationalizeSectorWide — plants capacity conservation", () => {
   it("a 100% taking moves all capacity and deletes the donor row", async () => {
     marketMode.value = "plants";
     await run(1);
-    expect(inserted().capitalStock).toBeCloseTo(400 * (1 - NATIONALIZATION_REVENUE_HAIRCUT), 6);
+    expect(inserted().capitalStock).toBeCloseTo(10_000 * (1 - NATIONALIZATION_REVENUE_HAIRCUT), 6);
     expect(inserted()).not.toHaveProperty("constructionInProgressAnchor");
     expect(
       queueUndeliveredCost(
@@ -267,7 +267,7 @@ describe("nationalizeSectorWide — plants capacity conservation", () => {
       (c) => String(c[0]._id) === String(natRowId)
     )![1].$set!;
     expect(merged.capitalStock).toBeCloseTo(
-      100 + 400 * 0.5 * (1 - NATIONALIZATION_REVENUE_HAIRCUT),
+      100 + 10_000 * 0.5 * (1 - NATIONALIZATION_REVENUE_HAIRCUT),
       6
     );
     // Earlier of the two ramp anchors survives the fold.

@@ -54,7 +54,7 @@ export function SupplyDealsPanel({ commodity }: { commodity?: CommodityType } = 
       ) : (
         <section className="rounded-xl border border-card-border bg-card p-4 shadow-card sm:p-5">
           <SupplyFilterBar filters={view} onChange={change} showCommodity={!single} />
-          <p className="mt-2 text-body-sm text-muted">
+          <p className="mt-2 font-mono text-body-sm tabular-nums text-muted">
             {offerCountLabel(total, totalAll)}.
             {!single && " Taking one starts a binding agreement at the listed terms."}
           </p>
@@ -110,7 +110,7 @@ export function SupplyDealsPanel({ commodity }: { commodity?: CommodityType } = 
               >
                 Previous
               </button>
-              <span>Page {page}</span>
+              <span className="font-mono tabular-nums">Page {page}</span>
               <button
                 type="button"
                 disabled={!data?.hasMore}

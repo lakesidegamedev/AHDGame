@@ -184,4 +184,86 @@ describe("evaluatePreflight", () => {
     expect(before[0].detail).toContain("economy reset refuses");
     expect(fresh[0].detail).toContain("enactedLaws holds 1 document(s) naming retired law types");
   });
+
+  it("flags idle turn fence fields: warning in pre-reset, failure in fresh, silent while processing", () => {
+    const fenced = {
+      ...allTrue,
+      isProcessing: false,
+      processingHeldAt: new Date("2026-12-24T00:00:00Z"),
+    };
+    const before = evaluatePreflight(input({ gameState: fenced }));
+    expect(before.map((f) => [f.severity, f.check])).toEqual([["warn", "idle-turn-fence"]]);
+    expect(before[0].detail).toContain("processingHeldAt");
+
+    const after = failures(input({ mode: "fresh", gameState: fenced }));
+    expect(after.map((f) => f.check)).toEqual(["idle-turn-fence"]);
+
+    expect(evaluatePreflight(input({ gameState: { ...fenced, isProcessing: true } }))).toEqual([]);
+  });
+
+  it("warns on live gameConfig tuning overrides that differ from fresh-world defaults", () => {
+    const found = evaluatePreflight(
+      input({
+        gameConfig: {
+          producerDemandScaleRampStage: 2,
+          producerDemandScaleRampMaxRise: 0.1,
+          producerDemandFloorStage: 3,
+          fomcEnabled: false,
+          inflationRegimeV2Enabled: true,
+        },
+      })
+    );
+    expect(found.map((f) => [f.severity, f.check])).toEqual([["warn", "live-config-overrides"]]);
+    expect(found[0].detail).toContain("producerDemandScaleRampMaxRise=0.1");
+    expect(found[0].detail).toContain("fomcEnabled=false");
+    expect(found[0].detail).toContain("inflationRegimeV2Enabled=true");
+
+    expect(
+      evaluatePreflight(
+        input({
+          gameConfig: {
+            producerDemandScaleRampStage: 0,
+            producerDemandScaleRampMaxRise: 0.035,
+            producerDemandFloorStage: 1,
+            producerPriceMaxMultiplier: 3,
+            fomcEnabled: true,
+            inflationRegimeV2Enabled: false,
+          },
+        })
+      )
+    ).toEqual([]);
+  });
+
+  it("warns when a 2027 world explicitly disables annual appropriations switches", () => {
+    const found = evaluatePreflight(
+      input({
+        mode: "fresh",
+        gameState: {
+          ...allTrue,
+          preset: "2027-default",
+          appropriationsEnabled: false,
+          annualAppropriationsEnforcementEnabled: false,
+        },
+      })
+    );
+    expect(found.map((f) => [f.severity, f.check])).toEqual([
+      ["warn", "annual-appropriations-2027"],
+    ]);
+    expect(found[0].detail).toContain("appropriationsEnabled");
+    expect(found[0].detail).toContain("annualAppropriationsEnforcementEnabled");
+
+    expect(
+      evaluatePreflight(
+        input({
+          mode: "fresh",
+          gameState: {
+            ...allTrue,
+            preset: "2027-default",
+            appropriationsEnabled: true,
+            annualAppropriationsEnforcementEnabled: true,
+          },
+        })
+      )
+    ).toEqual([]);
+  });
 });

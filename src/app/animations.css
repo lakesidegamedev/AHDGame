@@ -143,7 +143,7 @@
   }
 }
 
-@media (prefers-reduced-motion: no-preference) {
+@media (prefers-reduced-motion: no-preference) and (min-width: 641px) {
   .ahd-holiday-bulb {
     transform-box: fill-box;
     transform-origin: center;
@@ -168,7 +168,7 @@
   display: none;
 }
 
-@media (prefers-reduced-motion: no-preference) {
+@media (prefers-reduced-motion: no-preference) and (min-width: 641px) {
   .ahd-snow-flake {
     display: block;
     will-change: transform;

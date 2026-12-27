@@ -60,7 +60,7 @@ import {
   signTone,
   useCorpMoney,
 } from "./dense/DenseKit";
-import { ToolbarSelect } from "@/components/ui";
+import { ToolbarSelect } from "@/components/ui/Toolbar";
 
 interface FinancialsTabProps {
   corporation: CorporationDetail;

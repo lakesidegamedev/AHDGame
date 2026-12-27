@@ -1,6 +1,6 @@
 {
   "name": "a-house-divided",
-  "version": "1.23.0",
+  "version": "1.24.0",
   "private": true,
   "engines": {
     "node": ">=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0"
@@ -83,6 +83,10 @@
     "api:mcp": "tsx scripts/publicApiMcp.ts",
     "sim:takeover-evidence": "npx tsx scripts/sim/takeoverBankNavEvidence.ts",
     "audit:sector-viability": "npx tsx scripts/sim/sectorStrategyViability.ts",
+    "audit:law-balance": "npx tsx scripts/sim/lawBalanceAudit.ts",
+    "audit:hypothesis": "npx tsx scripts/sim/hypothesisTest.ts",
+    "audit:economist": "npx tsx scripts/sim/economistSuite.ts",
+    "audit:economist:gate": "npx tsx scripts/sim/economistGate.ts",
     "sim:manufacturing-products-v2-balance": "npx tsx scripts/sim/manufacturingProductLinesV2Balance.ts",
     "ops:corporation-balance": "npx tsx scripts/ops/corporationBalanceAudit.ts --pretty",
     "architecture:audit": "node scripts/architecture-audit.mjs && npm run architecture:contracts",
@@ -148,6 +152,7 @@
     "@types/topojson-specification": "^1.0.5",
     "ascii-reveal": "^0.3.0",
     "bcryptjs": "^3.0.3",
+    "d3-geo": "^3.1.1",
     "dotenv": "^18.0.10",
     "hast-util-to-html": "^9.0.5",
     "html2canvas": "^1.4.1",
@@ -207,7 +212,6 @@
     "braces": "file:vendor/braces-depth-guard-3.0.3-ahd.1.tgz",
     "chrome-launcher": "^1.2.3",
     "concurrently": "^10.1.0",
-    "d3-geo": "^3.1.1",
     "eslint": "^10.17.0",
     "eslint-config-next": "16.5.1",
     "eslint-config-prettier": "^10.2.0",
@@ -246,16 +250,18 @@
       "postcss.config.mjs",
       "eslint.config.mjs",
       "commitlint.config.mjs",
-      "scripts/*/**/*.{ts,mjs,js}",
+      "scripts/!(evil-keir)/**/*.{ts,mjs,js}",
       "scripts/!(turn-worker).{ts,mjs,js}",
       "scripts/turn-worker.ts!",
+      "scripts/evil-keir/runner.ts!",
       "src/proxy.ts!",
       "src/i18n/request.ts!",
       "src/landing-islands/*.ts!",
       "src/lib/turn/worker/workerEntry.ts!",
       "src/**/*.{test,spec}.{ts,tsx}",
       "src/**/{__tests__,__mocks__,__fixtures__,test-utils}/**/*.{ts,tsx}",
-      "tests/**/*.{ts,tsx}"
+      "tests/**/*.{ts,tsx}",
+      "src/components/ui/index.ts"
     ],
     "project": [
       "src/**/*.{ts,tsx}!",

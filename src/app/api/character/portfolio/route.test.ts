@@ -111,7 +111,9 @@ describe("GET /api/character/portfolio", () => {
       }),
     });
 
-    db.collectionMocks.bonds.find.mockReturnValue({ toArray: async () => [] });
+    db.collectionMocks.bonds.find.mockReturnValue({
+      project: () => ({ toArray: async () => [] }),
+    });
     db.collectionMocks.portfolioHistory.find.mockReturnValue({
       sort: () => ({
         limit: (n: number) => ({
@@ -165,18 +167,20 @@ describe("GET /api/character/portfolio", () => {
     });
 
     db.collectionMocks.bonds.find.mockReturnValue({
-      toArray: async () => [
-        {
-          _id: new ObjectId(),
-          corporationId: bondCorpId,
-          maturityTurns: 20,
-          maturityTurn: 120,
-          couponRate: 0.05,
-          marketPrice: 1.0,
-          defaulted: false,
-          holders: [{ characterId: charId, units: 10 }],
-        },
-      ],
+      project: () => ({
+        toArray: async () => [
+          {
+            _id: new ObjectId(),
+            corporationId: bondCorpId,
+            maturityTurns: 20,
+            maturityTurn: 120,
+            couponRate: 0.05,
+            marketPrice: 1.0,
+            defaulted: false,
+            holders: [{ characterId: charId, units: 10 }],
+          },
+        ],
+      }),
     });
 
     db.collectionMocks.corporations.findOne.mockResolvedValue({
@@ -232,7 +236,9 @@ describe("GET /api/character/portfolio", () => {
     db.collectionMocks.corporations.find.mockReturnValue({
       project: () => ({ toArray: async () => [] }),
     });
-    db.collectionMocks.bonds.find.mockReturnValue({ toArray: async () => [] });
+    db.collectionMocks.bonds.find.mockReturnValue({
+      project: () => ({ toArray: async () => [] }),
+    });
 
     // 600 turns of history; chart query (sort: -1, limit 500) should return
     // turns 101-600 reversed back to ascending. The earliestSnapshot query
@@ -304,7 +310,9 @@ describe("GET /api/character/portfolio", () => {
       }),
     });
 
-    db.collectionMocks.bonds.find.mockReturnValue({ toArray: async () => [] });
+    db.collectionMocks.bonds.find.mockReturnValue({
+      project: () => ({ toArray: async () => [] }),
+    });
 
     db.collectionMocks.portfolioHistory.find.mockReturnValue({
       sort: () => ({

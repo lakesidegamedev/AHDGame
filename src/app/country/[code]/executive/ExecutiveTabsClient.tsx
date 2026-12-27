@@ -13,7 +13,6 @@ import { AdminAppointPmButton } from "./components/AdminAppointPmModal";
 import { type CountryId, type GovernmentType } from "@/lib/constants/countriesCore";
 import { ExecutiveActivitySection } from "./components/ExecutiveActivitySection";
 import { ForeignAffairsTab } from "./components/ForeignAffairsTab";
-import { pillClass } from "@/components/ui/selectedState";
 
 type TabKey =
   | "devolution"
@@ -101,9 +100,7 @@ export function ExecutiveTabsClient({
     if (!isTabKey(requested)) return "overview";
     if (requested === "devolution") return canSeeDevolution ? requested : "overview";
     const openable =
-      requested === "overview" ||
-      requested === "endorsements" ||
-      (requested === "admin" ? viewerIsAdmin : canSeePrivateTabs);
+      requested === "overview" || (requested === "admin" ? viewerIsAdmin : canSeePrivateTabs);
     return openable ? requested : "overview";
   });
   const ordersLabel = chrome.ordersLabel;
@@ -113,9 +110,10 @@ export function ExecutiveTabsClient({
       {/* Scrolls horizontally on a narrow screen. A one-party-state leader with
           conflicts enabled sees seven tabs, and without this the last of them —
           Foreign Affairs and Regime Health — sat off the edge of a phone with no
-          way to reach them. */}
+          way to reach them. Grouped: routine office actions, governance/crisis,
+          and admin overrides. */}
       <nav
-        className="mb-6 flex min-w-0 gap-1 overflow-x-auto border-b border-card-border pb-2"
+        className="mb-6 flex min-w-0 items-center gap-1 overflow-x-auto border-b border-card-border"
         aria-label="Executive sections"
       >
         <TabButton active={active === "overview"} onClick={() => setActive("overview")}>
@@ -136,6 +134,9 @@ export function ExecutiveTabsClient({
             Candidate endorsements
           </TabButton>
         )}
+        {canSeePrivateTabs && (
+          <span aria-hidden className="mx-1.5 h-4 w-px shrink-0 bg-card-border" />
+        )}
         {canSeeDevolution && (
           <TabButton active={active === "devolution"} onClick={() => setActive("devolution")}>
             {t("tab")}
@@ -152,9 +153,15 @@ export function ExecutiveTabsClient({
           </TabButton>
         )}
         {viewerIsAdmin && (
-          <TabButton active={active === "admin"} onClick={() => setActive("admin")} variant="admin">
-            Admin
-          </TabButton>
+          <div className="ml-auto flex shrink-0 items-center pl-2 pb-1">
+            <TabButton
+              active={active === "admin"}
+              onClick={() => setActive("admin")}
+              variant="admin"
+            >
+              Admin
+            </TabButton>
+          </div>
         )}
       </nav>
       {active === "overview" && (
@@ -178,12 +185,16 @@ export function ExecutiveTabsClient({
       )}
       {active === "devolution" && canSeeDevolution && <WestminsterDevolutionTab />}
       {active === "address" && canSeePrivateTabs && <WhiteHouseAddressTab countryId={countryId} />}
-      {active === "orders" && <WhiteHouseOrdersTab countryId={countryId} />}
-      {active === "endorsements" && <WhiteHouseEndorsementsTab countryId={countryId} />}
+      {active === "orders" && canSeePrivateTabs && <WhiteHouseOrdersTab countryId={countryId} />}
+      {active === "endorsements" && canSeePrivateTabs && (
+        <WhiteHouseEndorsementsTab countryId={countryId} />
+      )}
       {active === "foreign" && canSeePrivateTabs && (
         <ForeignAffairsTab countryId={countryId} canAct={canSeePrivateTabs} />
       )}
-      {active === "regime" && isOnePartyState && <RegimeHealthTab countryCode={countryId} />}
+      {active === "regime" && canSeePrivateTabs && isOnePartyState && (
+        <RegimeHealthTab countryCode={countryId} />
+      )}
       {active === "admin" && viewerIsAdmin && (
         <div data-testid="executive-admin-tab" className="space-y-8">
           <section data-testid="executive-admin-appoint">
@@ -216,23 +227,34 @@ function TabButton({
   active: boolean;
   onClick: () => void;
   children: ReactNode;
-  /** "admin" colors the tab red to match the StatePageTabs admin convention. */
+  /** "admin" styles the override tab as a dashed subtle pill. */
   variant?: "admin";
 }) {
-  let className: string;
   if (variant === "admin") {
-    className = active
-      ? pillClass(true)
-      : "rounded-full border border-dashed border-card-border text-muted hover:text-foreground";
-  } else {
-    className = pillClass(active);
+    return (
+      <button
+        onClick={onClick}
+        className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1 text-body-sm font-medium transition-colors ${
+          active
+            ? "border border-error/50 bg-error/15 text-error"
+            : "border border-dashed border-card-border text-muted hover:border-foreground/30 hover:text-foreground"
+        }`}
+        aria-current={active ? "page" : undefined}
+      >
+        {children}
+      </button>
+    );
   }
   return (
     <button
       onClick={onClick}
       // shrink-0 + nowrap so the strip scrolls instead of squeezing the labels
       // into unreadable slivers on a phone.
-      className={`shrink-0 whitespace-nowrap px-4 py-1.5 text-body ${className}`}
+      className={`shrink-0 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-body font-medium transition-colors ${
+        active
+          ? "border-primary text-foreground"
+          : "border-transparent text-muted hover:border-card-border hover:text-foreground"
+      }`}
       aria-current={active ? "page" : undefined}
     >
       {children}

@@ -116,8 +116,7 @@ export default function ApprovalClient({ initialMetrics, initialApproval }: Appr
       if (!metricsRes && !approvalRes) {
         setError("Failed to load data.");
       }
-    } catch (err) {
-      console.error("Error loading approval data:", err);
+    } catch {
       setError("Failed to load data.");
     } finally {
       setLoading(false);
@@ -155,9 +154,20 @@ export default function ApprovalClient({ initialMetrics, initialApproval }: Appr
   const governmentApproval: number | undefined =
     approvalData?.governmentApproval ?? metricsData?.governmentApproval;
 
+  const [regionFilter, setRegionFilter] = useState("");
+  const [regionSort, setRegionSort] = useState<"highest" | "lowest" | "name">("highest");
   const sortedStates = metricsData?.stateApprovals
     ? [...metricsData.stateApprovals].sort((a, b) => b.approval - a.approval)
     : [];
+  const rankByStateId = new Map(sortedStates.map((s, idx) => [s.stateId, idx + 1]));
+  const filterQuery = regionFilter.trim().toLowerCase();
+  const visibleStates = sortedStates
+    .filter((s) => !filterQuery || s.stateName.toLowerCase().includes(filterQuery))
+    .sort((a, b) => {
+      if (regionSort === "lowest") return a.approval - b.approval;
+      if (regionSort === "name") return a.stateName.localeCompare(b.stateName);
+      return b.approval - a.approval;
+    });
 
   const history = approvalData?.history ?? [];
 
@@ -202,7 +212,7 @@ export default function ApprovalClient({ initialMetrics, initialApproval }: Appr
 
   return (
     <div className="min-h-screen bg-background pb-16">
-      <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6 overflow-x-hidden">
+      <div className="mx-auto max-w-7xl overflow-x-hidden px-4 py-6 sm:px-6 lg:px-8">
         {/* Breadcrumb */}
         <div className="flex items-center gap-2 mb-4 text-body-sm text-muted">
           <Link
@@ -243,7 +253,7 @@ export default function ApprovalClient({ initialMetrics, initialApproval }: Appr
           <div className="space-y-6">
             {/* Government Approval */}
             {governmentApproval != null && (
-              <div className="rounded-xl border border-card-border bg-card p-6 shadow-panel">
+              <div className="rounded-xl border border-card-border bg-card p-6">
                 <div
                   className={
                     hasBreakdown
@@ -350,7 +360,7 @@ export default function ApprovalClient({ initialMetrics, initialApproval }: Appr
             )}
 
             {/* Active Effects / Modifiers */}
-            <div className="rounded-xl border border-card-border bg-card p-6 shadow-panel">
+            <div className="rounded-xl border border-card-border bg-card p-6">
               <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
                 <div>
                   <h2 className="text-body font-semibold text-muted">
@@ -407,7 +417,7 @@ export default function ApprovalClient({ initialMetrics, initialApproval }: Appr
                 const lastVal = history[history.length - 1]?.approval ?? 0;
                 const trend = lastVal - firstVal;
                 return (
-                  <div className="rounded-xl border border-card-border bg-card p-6 shadow-panel">
+                  <div className="rounded-xl border border-card-border bg-card p-6">
                     <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
                       <div>
                         <h2 className="text-body font-semibold text-foreground">
@@ -428,30 +438,44 @@ export default function ApprovalClient({ initialMetrics, initialApproval }: Appr
                         {formatScore(trend, 1)} over {history.length}t
                       </span>
                     </div>
-                    <div className="grid grid-cols-10 items-end gap-1.5 rounded-xl border border-card-border bg-background/50 p-3 pt-4">
-                      {history.map((h, i) => {
-                        const pct = Math.max(0, Math.min(100, h.approval));
-                        const relHeight = Math.max(18, Math.round(((pct - scaleMin) / span) * 100));
-                        const color =
-                          pct >= 50 ? "bg-success" : pct >= 40 ? "bg-warning" : "bg-error";
-                        return (
-                          <div key={i} className="flex flex-col items-center gap-1.5">
-                            <span className="text-body-sm tabular-nums text-muted">
-                              {formatScore(pct, 1)}
-                            </span>
-                            <div className="flex h-20 w-full items-end">
-                              <div
-                                title={historyTitle(h)}
-                                className={`w-full rounded-t-md ${color} opacity-85 hover:opacity-100 transition-opacity ${
-                                  h.note ? "ring-2 ring-primary ring-offset-1 ring-offset-card" : ""
-                                }`}
-                                style={{ height: `${relHeight}%` }}
-                              />
+                    <div className="overflow-x-auto rounded-xl border border-card-border bg-background/50 p-3 pt-4">
+                      <div
+                        className="grid items-end gap-1.5"
+                        style={{
+                          gridTemplateColumns: `repeat(${history.length}, minmax(2.75rem, 1fr))`,
+                        }}
+                      >
+                        {history.map((h, i) => {
+                          const pct = Math.max(0, Math.min(100, h.approval));
+                          const relHeight = Math.max(
+                            18,
+                            Math.round(((pct - scaleMin) / span) * 100)
+                          );
+                          const color =
+                            pct >= 50 ? "bg-success" : pct >= 40 ? "bg-warning" : "bg-error";
+                          return (
+                            <div key={i} className="flex flex-col items-center gap-1.5">
+                              <span className="text-body-sm tabular-nums text-muted">
+                                {formatScore(pct, 1)}
+                              </span>
+                              <div className="flex h-20 w-full items-end">
+                                <div
+                                  title={historyTitle(h)}
+                                  className={`w-full rounded-t-md ${color} opacity-85 transition-opacity hover:opacity-100 ${
+                                    h.note
+                                      ? "ring-2 ring-primary ring-offset-1 ring-offset-card"
+                                      : ""
+                                  }`}
+                                  style={{ height: `${relHeight}%` }}
+                                />
+                              </div>
+                              <span className="text-body-sm tabular-nums text-muted">
+                                T{h.turn}
+                              </span>
                             </div>
-                            <span className="text-body-sm tabular-nums text-muted">T{h.turn}</span>
-                          </div>
-                        );
-                      })}
+                          );
+                        })}
+                      </div>
                     </div>
                     {history.some((h) => h.note) && (
                       <ul className="mt-3 space-y-1 text-body-sm text-muted">
@@ -471,38 +495,96 @@ export default function ApprovalClient({ initialMetrics, initialApproval }: Appr
 
             {/* State/region rankings */}
             {sortedStates.length > 0 && (
-              <div className="rounded-xl border border-card-border bg-card p-6 shadow-panel">
-                <h2 className="text-body font-semibold text-muted mb-4">{regionLabel} rankings</h2>
-                <p className="text-body-sm text-muted mb-4">{t("rankingTargets")}</p>
-                <div className="space-y-1">
-                  {sortedStates.map((s, i) => {
-                    const stateHref = regionApprovalUrl(country, s.stateId);
-                    return (
-                      <Link
-                        key={s.stateId}
-                        href={stateHref}
-                        className="flex items-center gap-3 rounded-lg px-3 py-2.5 bg-card-muted/40 hover:bg-card-elevated/60 transition-colors"
-                      >
-                        <span className="text-body-sm text-muted w-6 text-right shrink-0">
-                          #{i + 1}
-                        </span>
-                        <span className="text-body flex-1">{s.stateName}</span>
-                        <span className="text-body-sm text-muted tabular-nums">
-                          base {formatPercent(s.baseApproval, 0)}
-                        </span>
-                        <span
-                          className={`text-body font-semibold tabular-nums ${approvalColor(s.approval)}`}
+              <div className="rounded-xl border border-card-border bg-card p-6">
+                <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+                  <div>
+                    <h2 className="text-body font-semibold text-foreground">
+                      {regionLabel} rankings
+                    </h2>
+                    <p className="mt-0.5 text-body-sm text-muted">{t("rankingTargets")}</p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {sortedStates.length > 10 && (
+                      <input
+                        type="search"
+                        value={regionFilter}
+                        onChange={(e) => setRegionFilter(e.target.value)}
+                        placeholder={`Filter ${regionLabel.toLowerCase()}…`}
+                        aria-label={`Filter ${regionLabel.toLowerCase()}`}
+                        className="rounded-md border border-card-border bg-background px-2.5 py-1.5 text-body-sm text-foreground focus:border-primary focus:outline-none"
+                      />
+                    )}
+                    <div className="flex items-center rounded-md border border-card-border bg-background p-0.5 text-body-sm">
+                      {(
+                        [
+                          { id: "highest", label: "Highest" },
+                          { id: "lowest", label: "Lowest" },
+                          { id: "name", label: "Name" },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setRegionSort(opt.id)}
+                          className={`rounded px-2.5 py-1 font-medium transition-colors ${
+                            regionSort === opt.id
+                              ? "bg-card-elevated text-foreground"
+                              : "text-muted hover:text-foreground"
+                          }`}
                         >
-                          {formatPercent(s.approval, 1)}
-                        </span>
-                        {s.modifiers.length > 0 && (
-                          <span className="text-body-sm text-muted">
-                            {s.modifiers.length} effect{s.modifiers.length !== 1 ? "s" : ""}
-                          </span>
-                        )}
-                      </Link>
-                    );
-                  })}
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-body-sm">
+                    <thead className="border-b border-card-border text-left text-muted">
+                      <tr>
+                        <th className="w-12 py-2 pr-3 font-medium">Rank</th>
+                        <th className="py-2 pr-3 font-medium">{regionLabel}</th>
+                        <th className="px-3 py-2 text-right font-medium">Base</th>
+                        <th className="px-3 py-2 text-right font-medium">Current</th>
+                        <th className="py-2 pl-3 text-right font-medium">Active effects</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-card-border/70">
+                      {visibleStates.map((s) => {
+                        const stateHref = regionApprovalUrl(country, s.stateId);
+                        const rank = rankByStateId.get(s.stateId) ?? 0;
+                        return (
+                          <tr
+                            key={s.stateId}
+                            className="transition-colors hover:bg-card-elevated/40"
+                          >
+                            <td className="py-2.5 pr-3 tabular-nums text-muted">#{rank}</td>
+                            <td className="py-2.5 pr-3">
+                              <Link
+                                href={stateHref}
+                                className="font-medium text-foreground underline-offset-4 hover:underline"
+                              >
+                                {s.stateName}
+                              </Link>
+                            </td>
+                            <td className="px-3 py-2.5 text-right tabular-nums text-muted">
+                              {formatPercent(s.baseApproval, 0)}
+                            </td>
+                            <td
+                              className={`px-3 py-2.5 text-right font-semibold tabular-nums ${approvalColor(s.approval)}`}
+                            >
+                              {formatPercent(s.approval, 1)}
+                            </td>
+                            <td className="py-2.5 pl-3 text-right tabular-nums text-muted">
+                              {s.modifiers.length > 0
+                                ? `${s.modifiers.length} ${s.modifiers.length === 1 ? "effect" : "effects"}`
+                                : "—"}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                 </div>
               </div>
             )}
@@ -534,7 +616,7 @@ export default function ApprovalClient({ initialMetrics, initialApproval }: Appr
             </Link>
           )}
         </div>
-      </main>
+      </div>
     </div>
   );
 }

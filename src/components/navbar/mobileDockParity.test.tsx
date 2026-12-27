@@ -231,4 +231,90 @@ describe("the dock API matches the web dock", () => {
       expect(icon.grid.join("")).toContain("1");
     }
   });
+
+  it("merges single-region *_ALL RP home states into the single Country tab and sheet", () => {
+    const t = createTranslator({
+      locale: "en",
+      messages: en,
+      namespace: "nav",
+    }) as unknown as NavTranslator;
+    const ukrHome = { id: "UKR_ALL", name: "Ukraine", countryId: "UKR" };
+    const menus = buildDesktopMenus({
+      t,
+      build: () => true,
+      showProfile: true,
+      pageCountry: "UKR",
+      userCountry: "UKR",
+      countryName: () => "Ukraine",
+      homeState: ukrHome,
+      currentParty: { id: "42", name: "Servant of the People", countryId: "UKR" },
+      nationalDetailSections: buildNationalDetailsSections("UKR", { homeState: ukrHome }),
+      staffSubItems: [],
+      stateLegislatureLabel: "State legislature",
+      showWiki: true,
+    });
+    const dock = buildMobileDock({
+      t,
+      pathname: "/country/ukr/region/ALL",
+      pageCountry: "UKR",
+      countryName: () => "Ukraine",
+      homeState: ukrHome,
+      isImperialMode: false,
+      singleplayer: false,
+      unreadCount: 0,
+      profileDisplayName: "viewer",
+      switchableCountries: ["UKR"],
+      menus,
+    });
+    expect(dock.tabs.find((tab) => tab.id === "state")).toBeUndefined();
+    expect(dock.sheets.state).toBeUndefined();
+    const nationTab = dock.tabs.find((tab) => tab.id === "nation");
+    expect(nationTab?.label).toBe("Ukraine");
+    expect(nationTab?.active).toBe(true);
+    const localLinks = dock.sheets.nation?.sections
+      .flatMap((section) => section.menu.groups)
+      .filter((group) => group.id === "local")
+      .flatMap((group) => group.items);
+    expect(localLinks?.some((item) => item.href?.includes("tab=economy"))).toBe(true);
+    expect(localLinks?.some((item) => item.href?.includes("/party/42"))).toBe(true);
+    expect(localLinks?.some((item) => item.href?.includes("sub=elections"))).toBe(false);
+  });
+
+  it("keeps separate Region and Country tabs for multi-region RP countries", () => {
+    const t = createTranslator({
+      locale: "en",
+      messages: en,
+      namespace: "nav",
+    }) as unknown as NavTranslator;
+    const usHome = { id: "US_NE", name: "Northeast", countryId: "US" };
+    const menus = buildDesktopMenus({
+      t,
+      build: () => true,
+      showProfile: true,
+      pageCountry: "US",
+      userCountry: "US",
+      countryName: () => "United States",
+      homeState: usHome,
+      nationalDetailSections: buildNationalDetailsSections("US", { homeState: usHome }),
+      staffSubItems: [],
+      stateLegislatureLabel: "State legislature",
+      showWiki: true,
+    });
+    const dock = buildMobileDock({
+      t,
+      pathname: "",
+      pageCountry: "US",
+      countryName: () => "United States",
+      homeState: usHome,
+      isImperialMode: false,
+      singleplayer: false,
+      unreadCount: 0,
+      profileDisplayName: "viewer",
+      switchableCountries: ["US"],
+      menus,
+    });
+    expect(dock.tabs.find((tab) => tab.id === "state")?.label).toBe("Northeast");
+    expect(dock.sheets.state).toBeDefined();
+    expect(dock.tabs.find((tab) => tab.id === "nation")?.label).toBe("United States");
+  });
 });

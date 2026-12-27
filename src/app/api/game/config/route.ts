@@ -20,7 +20,7 @@ export async function GET() {
     return NextResponse.json(toPublicGameConfig(config), {
       headers: {
         // cache policy: reference — game config changes only on deploy/admin update; long CDN cache OK
-        "Cache-Control": "public, max-age=3600, stale-while-revalidate=86400, no-transform",
+        "Cache-Control": "public, max-age=3600, stale-while-revalidate=86400",
       },
     });
   } catch (error) {

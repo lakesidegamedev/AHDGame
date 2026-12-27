@@ -441,4 +441,34 @@ describe("NPP sub-hour ticks", () => {
     expect(work).toHaveBeenCalledTimes(3);
     expect(markPhaseSkipped).not.toHaveBeenCalled();
   });
+  it("retries incomplete post-turn decisions once, skipping phases already stamped", async () => {
+    const { db, state } = world();
+    mocks.decisions
+      .mockResolvedValueOnce({ completed: false, corporations: 0, sectors: 0 })
+      .mockResolvedValueOnce({ completed: true, corporations: 2, sectors: 1 });
+    const first = await runNppSubhourTick("postTurn", now, db);
+    expect(first?.steps.nppCorpDecisions).toEqual({
+      completed: false,
+      corporations: 0,
+      sectors: 0,
+    });
+    expect(mocks.supply).toHaveBeenCalledTimes(1);
+    const second = await runNppSubhourTick("postTurn", now, db);
+    expect(second?.steps.nppCorpDecisions).toEqual({
+      completed: true,
+      corporations: 2,
+      sectors: 1,
+    });
+    expect(mocks.decisions).toHaveBeenCalledTimes(2);
+    expect(mocks.supply).toHaveBeenCalledTimes(1);
+    expect(await state()).toMatchObject({
+      isProcessing: false,
+      subhourNppTurns: {
+        attempted: { postTurn: 57 },
+        retryAttempted: { postTurn: 57 },
+        completed: { nppCorpDecisions: 57, nppSupplyAgreements: 57 },
+      },
+    });
+    expect(await runNppSubhourTick("postTurn", now, db)).toBeNull();
+  });
 });

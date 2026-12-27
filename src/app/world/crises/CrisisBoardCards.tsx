@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
+import { CountryFlag } from "@/components/CountryFlag";
 import { CrisisV2Strip } from "@/components/crises/CrisisV2Strip";
 import {
   BAND_ROW_CLASS,
@@ -12,6 +13,7 @@ import {
 } from "@/components/crises/CrisisRowParts";
 import { useCountryDisplayName } from "@/contexts/RegisteredCountriesContext";
 import type { CountryId } from "@/lib/constants/countriesCore";
+import { countryUrl } from "@/lib/urls";
 import { crisisImageUrl } from "@/lib/crises/crisisImages";
 import type { BoardCrisis } from "@/lib/crises/queries/crisisBoard";
 import { crisisPlaceLabel } from "@/lib/crises/rules/crisisRow";
@@ -72,52 +74,68 @@ export function BoardCard({
   return (
     <div
       id={`crisis-${crisis.id}`}
-      className={`overflow-hidden rounded-lg border bg-card text-body ${BAND_ROW_CLASS[band]} ${
+      className={`ahd-cv-auto overflow-hidden rounded-xl border bg-card text-body shadow-card ${BAND_ROW_CLASS[band]} ${
         selected ? "border-primary" : "border-card-border"
       } ${resolved ? "opacity-70" : ""}`}
     >
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setToggled(!open)}
-        className="flex w-full items-center gap-3 p-2.5 text-left hover:bg-card-elevated/60"
-      >
-        <CrisisThumb
-          src={crisisImageUrl(
-            { name: crisis.name, templateKey: crisis.templateKey, kind: crisis.kind },
-            320
+      <div className="flex flex-col gap-2 p-2.5 sm:flex-row sm:items-center sm:gap-3">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setToggled(!open)}
+          className="flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left transition-colors hover:bg-card-elevated/50"
+        >
+          <CrisisThumb
+            src={crisisImageUrl(
+              { name: crisis.name, templateKey: crisis.templateKey, kind: crisis.kind },
+              320
+            )}
+            className="h-10 w-12 sm:h-11 sm:w-16"
+          />
+          <span className="min-w-0 flex-1">
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span className="font-semibold leading-snug text-foreground sm:truncate">
+                {crisis.name}
+              </span>
+              {crisis.viewerCanAct && !resolved && (
+                <span className="rounded-full bg-success/15 px-2 py-0.5 text-body-sm font-semibold text-success">
+                  Action needed
+                </span>
+              )}
+              {crisis.viewerCanAct && deadline && !resolved && (
+                <span className="font-mono text-body-sm font-medium text-warning">{deadline}</span>
+              )}
+            </span>
+            <span className="block truncate text-body-sm text-muted">
+              {place} · {stageText(crisis)}
+            </span>
+          </span>
+          {!resolved && !crisis.bulletin && crisis.kind === "opportunity" && (
+            <span className="shrink-0 rounded-full border border-success/30 bg-success/10 px-2.5 py-0.5 text-body-sm font-medium text-success">
+              Opportunity
+            </span>
           )}
-        />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate font-semibold leading-snug text-foreground">
-            {crisis.name}
-          </span>
-          <span className="block truncate text-body-sm text-muted">
-            {place} · {stageText(crisis)}
-          </span>
-        </span>
-        {crisis.viewerCanAct && (
-          <span className="hidden shrink-0 text-body-sm font-medium text-success sm:inline">
-            You can respond
-          </span>
+          {!resolved && !crisis.bulletin && crisis.kind !== "opportunity" && (
+            <SeverityTag band={crisis.severity} score={crisis.severityScore} />
+          )}
+          <ChevronDown
+            className={`h-4 w-4 shrink-0 text-muted transition-transform ${open ? "rotate-180" : ""}`}
+            aria-hidden
+          />
+        </button>
+        {crisis.viewerCanAct && !resolved && (
+          <Link
+            href={crisis.href}
+            className="shrink-0 rounded-lg bg-primary px-3 py-1.5 text-center text-body-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+          >
+            Respond
+          </Link>
         )}
-        {!resolved && !crisis.bulletin && crisis.kind === "opportunity" && (
-          <span className="shrink-0 rounded-full border border-card-border bg-card-elevated px-2.5 py-0.5 text-body-sm font-medium text-success">
-            Opportunity
-          </span>
-        )}
-        {!resolved && !crisis.bulletin && crisis.kind !== "opportunity" && (
-          <SeverityTag band={crisis.severity} score={crisis.severityScore} />
-        )}
-        <ChevronDown
-          className={`h-4 w-4 shrink-0 text-muted transition-transform ${open ? "rotate-180" : ""}`}
-          aria-hidden
-        />
-      </button>
+      </div>
 
       {open && (
-        <div className="space-y-3 border-t border-card-border p-3">
-          <div className="flex items-center gap-2 text-body-sm text-muted">
+        <div className="space-y-3 border-t border-card-border p-3.5">
+          <div className="flex flex-wrap items-center gap-2 text-body-sm text-muted">
             <span
               className="h-2 w-2 shrink-0 rounded-full"
               style={{ background: KIND_COLOR[crisis.kind] }}
@@ -127,6 +145,26 @@ export function BoardCard({
             <span>{resolved ? "Resolved" : formatTurnsLeft(crisis.turnsLeft)}</span>
             {deadline && !resolved && <span className="text-warning">{deadline}</span>}
           </div>
+
+          {crisis.countryIds.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {crisis.countryIds.slice(0, 6).map((code) => (
+                <Link
+                  key={code}
+                  href={countryUrl(code)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-card-border bg-card-elevated px-2 py-0.5 text-body-sm font-medium text-foreground transition-colors hover:border-primary/40 hover:text-primary"
+                >
+                  <CountryFlag country={code as CountryId} size="sm" />
+                  <span>{countryName(code as CountryId)}</span>
+                </Link>
+              ))}
+              {crisis.countryIds.length > 6 && (
+                <span className="text-body-sm text-muted">
+                  +{crisis.countryIds.length - 6} more
+                </span>
+              )}
+            </div>
+          )}
 
           <p className="text-body text-foreground">{crisis.description}</p>
 
@@ -195,32 +233,51 @@ export function RegionalGroupCard({
   const actionableCount = rows.filter((r) => r.viewerCanAct).length;
 
   return (
-    <div className="overflow-hidden rounded-lg border border-card-border bg-card text-body">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setToggled(!open)}
-        className="flex w-full items-center gap-3 p-2.5 text-left hover:bg-card-elevated/60"
-      >
-        <span className="min-w-0 flex-1">
-          <span className="block truncate font-semibold leading-snug text-foreground">
-            {lead.name} ({rows.length} regions)
+    <div className="overflow-hidden rounded-xl border border-card-border bg-card text-body shadow-card">
+      <div className="flex flex-col gap-2 p-2.5 sm:flex-row sm:items-center sm:gap-3">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setToggled(!open)}
+          className="flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left transition-colors hover:bg-card-elevated/50"
+        >
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold leading-snug text-foreground sm:truncate">
+              {lead.name} ({rows.length} regions)
+            </span>
+            <span className="block truncate text-body-sm text-muted">
+              {countryPreview} · Click to inspect individual regions
+            </span>
           </span>
-          <span className="block truncate text-body-sm text-muted">
-            {countryPreview} · Click to inspect individual regions
-          </span>
-        </span>
-        {actionableCount > 0 && (
-          <span className="hidden shrink-0 text-body-sm font-medium text-success sm:inline">
-            {actionableCount} actionable
-          </span>
-        )}
-        <SeverityTag band={lead.severity} score={lead.severityScore} />
-        <ChevronDown
-          className={`h-4 w-4 shrink-0 text-muted transition-transform ${open ? "rotate-180" : ""}`}
-          aria-hidden
-        />
-      </button>
+          {actionableCount > 0 && (
+            <span className="hidden shrink-0 rounded-full bg-success/15 px-2 py-0.5 text-body-sm font-semibold text-success sm:inline">
+              {actionableCount} actionable
+            </span>
+          )}
+          <SeverityTag band={lead.severity} score={lead.severityScore} />
+          <ChevronDown
+            className={`h-4 w-4 shrink-0 text-muted transition-transform ${open ? "rotate-180" : ""}`}
+            aria-hidden
+          />
+        </button>
+      </div>
+      {countryCodes.length > 0 && !open && (
+        <div className="flex flex-wrap gap-1.5 border-t border-card-border/60 px-2.5 py-2">
+          {countryCodes.slice(0, 6).map((code) => (
+            <Link
+              key={code}
+              href={countryUrl(code)}
+              className="inline-flex items-center gap-1 rounded-full border border-card-border bg-card-elevated px-2 py-0.5 font-mono text-body-sm font-medium text-foreground hover:border-primary/40 hover:text-primary"
+            >
+              <CountryFlag country={code as CountryId} size="sm" />
+              <span>{code}</span>
+            </Link>
+          ))}
+          {countryCodes.length > 6 && (
+            <span className="self-center text-body-sm text-muted">+{countryCodes.length - 6}</span>
+          )}
+        </div>
+      )}
       {open && (
         <div className="grid gap-2 border-t border-card-border bg-background/40 p-2">
           {rows.map((c) => (
@@ -249,8 +306,13 @@ export function ExposurePanel({
     .filter((c) => c.status === "active" && c.exposure.length > 0)
     .sort((a, b) => Number(b.viewerCanAct) - Number(a.viewerCanAct));
   return (
-    <aside className="rounded-xl border border-card-border bg-card p-3">
-      <h2 className="text-body font-semibold text-foreground">Your exposure</h2>
+    <aside className="rounded-xl border border-card-border bg-card p-4 shadow-card">
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className="text-body font-semibold text-foreground">Your exposure</h2>
+        {authenticated && touching.length > 0 && (
+          <span className="font-mono text-body-sm text-muted">{touching.length}</span>
+        )}
+      </div>
       {!authenticated ? (
         <p className="mt-2 text-body-sm text-muted">
           Sign in with a character to see what touches you.
@@ -260,27 +322,63 @@ export function ExposurePanel({
           No active crisis touches your country, state, corporations, holdings or office.
         </p>
       ) : (
-        <ul className="mt-2 space-y-2">
+        <ul className="mt-3 space-y-2.5">
           {touching.map((c) => {
             const deadline = formatDeadline(c.decisionDeadline);
             return (
-              <li key={c.id} className="rounded-lg border border-card-border p-2 text-body-sm">
-                <Link href={c.href} className="font-medium text-foreground hover:text-primary">
+              <li
+                key={c.id}
+                className={`rounded-lg border p-3 text-body-sm ${
+                  c.viewerCanAct
+                    ? "border-card-border border-l-4 border-l-success bg-success/5"
+                    : "border-card-border bg-card-elevated/40"
+                }`}
+              >
+                <Link
+                  href={c.href}
+                  className="font-semibold text-foreground hover:text-primary hover:underline"
+                >
                   {c.name}
                 </Link>
-                <div className="mt-1 text-muted">
+                {c.countryIds.length > 0 && (
+                  <div className="mt-1.5 flex flex-wrap gap-1">
+                    {c.countryIds.slice(0, 3).map((code) => (
+                      <Link
+                        key={code}
+                        href={countryUrl(code)}
+                        className="inline-flex items-center gap-1 rounded-full border border-card-border bg-card px-1.5 py-px font-mono text-body-sm text-foreground hover:border-primary/40 hover:text-primary"
+                      >
+                        <CountryFlag country={code as CountryId} size="sm" />
+                        <span>{code}</span>
+                      </Link>
+                    ))}
+                  </div>
+                )}
+                <div className="mt-1.5 text-muted">
                   {c.exposure.map((r) => REASON_LABEL[r]).join(", ")}
                 </div>
-                <div className="mt-1 flex flex-wrap items-center gap-2">
-                  {c.viewerCanAct ? (
-                    <>
-                      <span className="font-medium text-success">Action available</span>
-                      {deadline && <span className="text-warning">{deadline}</span>}
-                    </>
-                  ) : (
-                    <span className="text-muted">No action for you now</span>
-                  )}
-                  <span className="text-muted">{formatTurnsLeft(c.turnsLeft)}</span>
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {c.viewerCanAct ? (
+                      <>
+                        <span className="font-semibold text-success">Action available</span>
+                        {deadline && <span className="font-mono text-warning">{deadline}</span>}
+                      </>
+                    ) : (
+                      <span className="text-muted">Waiting / no action</span>
+                    )}
+                    <span className="text-muted">{formatTurnsLeft(c.turnsLeft)}</span>
+                  </div>
+                  <Link
+                    href={c.href}
+                    className={`ml-auto shrink-0 rounded-md px-2.5 py-1 font-semibold ${
+                      c.viewerCanAct
+                        ? "bg-primary text-primary-foreground hover:opacity-90"
+                        : "border border-card-border text-foreground hover:border-foreground/30"
+                    }`}
+                  >
+                    {c.viewerCanAct ? "Respond" : "Details"}
+                  </Link>
                 </div>
               </li>
             );

@@ -8,7 +8,10 @@ vi.mock("@/lib/db/runRequiredTransaction", () => ({
   RequiredTransactionCleanupError: class extends Error {},
 }));
 vi.mock("@/lib/mongodb", () => ({ getDb: mocks.getDb }));
-vi.mock("@/lib/gameState", () => ({ getGameState: async () => ({ currentTurn: 100 }) }));
+vi.mock("@/lib/gameState", () => ({
+  getGameState: async () => ({ currentTurn: 100 }),
+  getCachedGameStateCore: async () => ({ currentTurn: 100 }),
+}));
 vi.mock("@/lib/utils/bannedCharacters", () => ({ getBannedCharacterIds: async () => new Set() }));
 vi.mock("@/lib/wiki/markCongressLeadership", () => ({ markCongressLeadershipHeld: vi.fn() }));
 vi.mock("@/lib/notifications", () => ({

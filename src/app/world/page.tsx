@@ -1,7 +1,8 @@
 import { Metadata } from "next";
 import type { CountryId, CountryStatus } from "@/lib/constants/countries";
 import { getAllCountryAccess } from "@/lib/countryAccess";
-import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
+import { isRpBackgroundCountry } from "@/lib/world/rp/rpModeManifest";
+import { getCountryClientConfig } from "@/lib/constants/countryClientConfig";
 import { resolveCountryAvailability } from "@/lib/countryAvailability";
 import { WORLD_ROADMAP_COUNTRIES } from "@/lib/worldCountryRegistry";
 import type { NationRow } from "./components/NationsTable";
@@ -40,14 +41,14 @@ export default async function WorldPage() {
   const [countryAccess, gameState] = await Promise.all([
     getAllCountryAccess(),
     getGameStateCollection(db).then((col) =>
-      col.findOne({ _id: "current" }, { projection: { preset: 1 } })
+      col.findOne({ _id: "current" }, { projection: { preset: 1, regionMode: 1 } })
     ),
   ]);
   const preset = gameState?.preset ?? DEFAULT_SEED_PRESET;
   // Four independent loaders run in parallel; the map is the client's slowest surface, so serialized round trips are costly.
   const [nationSnapshots, worldEntities, blocMapData, legacyFinances] = await Promise.all([
     getNationWorldSnapshots(db, preset),
-    loadWorldEntityMapSnapshot(db, preset),
+    loadWorldEntityMapSnapshot(db, preset, gameState?.regionMode),
     // Bloc mode colours the globe from live membership, so the roll has to come
     // down with the page rather than being re-derived from a static table.
     loadBlocMapData(db, preset),
@@ -56,13 +57,14 @@ export default async function WorldPage() {
   // Availability depends on the full country registry. Resolve it here so the
   // client table receives plain values instead of shipping that registry.
   const rows: NationRow[] = (Object.keys(countryAccess) as CountryId[]).map((id) => {
-    const config = COUNTRY_CLIENT_CONFIGS[id];
+    const config = getCountryClientConfig(id, preset);
     return {
       id,
       availability: resolveCountryAvailability(id, countryAccess[id]),
       snapshot: nationSnapshots[id],
       governmentTypeLabel: config.governmentTypeLabel,
       executiveTitle: config.executiveTitle,
+      backgroundCountry: isRpBackgroundCountry(preset, id, gameState?.regionMode),
     };
   });
   return (

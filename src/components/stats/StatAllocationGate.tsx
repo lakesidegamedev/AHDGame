@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import { useAuthMe } from "@/contexts/AuthDataContext";
 import { fetchJson } from "@/lib/observability/fetchJson";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 import { defaultStatBuild, pointsRemaining } from "./statBuild";
 import type { CharacterStats } from "@/lib/stats/statsConstants";
 import { apiErrorText } from "@/lib/errors/catalog";

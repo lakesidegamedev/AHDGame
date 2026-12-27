@@ -265,7 +265,8 @@ export async function seedSeats(
   db: Db,
   reset: boolean,
   log: (msg: string) => void,
-  preset: string
+  preset: string,
+  regionMode: "full" | "rp" = "full"
 ): Promise<void> {
   const col = seatsCollection(db);
   const now = new Date();
@@ -283,9 +284,9 @@ export async function seedSeats(
   // that admitted Alaska in 1959 would silently strip its seats back out.
   const admittedHouseSeats = new Map<string, number>();
   const usStateDocs = await statesCollection(db)
-    .find<{ _id: string; houseDistricts?: number; admittedYear?: number }>(
+    .find<{ _id: string; name?: string; houseDistricts?: number; admittedYear?: number }>(
       { countryId: "US" },
-      { projection: { _id: 1, houseDistricts: 1, admittedYear: 1 } }
+      { projection: { _id: 1, name: 1, houseDistricts: 1, admittedYear: 1 } }
     )
     .toArray();
   for (const s of usStateDocs) {
@@ -305,6 +306,376 @@ export async function seedSeats(
   }
 
   const seats: Seat[] = [];
+
+  if (regionMode === "rp") {
+    type LiveStateRow = {
+      _id: string;
+      countryId?: string;
+      name?: string;
+      houseDistricts?: number;
+      stateSenateSeats?: number;
+    };
+    const allLiveStates = await statesCollection(db)
+      .find<LiveStateRow>(
+        {},
+        { projection: { _id: 1, countryId: 1, name: 1, houseDistricts: 1, stateSenateSeats: 1 } }
+      )
+      .toArray();
+    const statesByCountry = new Map<string, LiveStateRow[]>();
+    for (const row of allLiveStates) {
+      const cid = row.countryId ?? "US";
+      const list = statesByCountry.get(cid) ?? [];
+      list.push(row);
+      statesByCountry.set(cid, list);
+    }
+    const isSingleRegion = (cid: CountryId): boolean =>
+      (statesByCountry.get(cid)?.length ?? 0) === 1;
+    const regionLabel = (row: LiveStateRow, cid: CountryId): string =>
+      row.name ?? getStateName(row._id, cid);
+
+    // US RP (1A): 1 President + House per live US_* region. No Senate, Governor, or State Senate.
+    seats.push({
+      _id: buildSeatId("US", "president", "US"),
+      countryId: "US",
+      electionType: "president",
+      state: "US",
+      displayName: "U.S. President",
+      shortName: "President",
+      createdAt: now,
+      updatedAt: now,
+    });
+    for (const row of statesByCountry.get("US") ?? []) {
+      const localRegion = getLocalRegionId(row._id, "US");
+      seats.push({
+        _id: buildSeatId("US", "house", row._id),
+        countryId: "US",
+        electionType: "house",
+        state: row._id,
+        totalSeats: row.houseDistricts ?? 1,
+        displayName: `${regionLabel(row, "US")} House`,
+        shortName: `${localRegion} Hou`,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+
+    // UK RP
+    for (const row of statesByCountry.get("UK") ?? []) {
+      seats.push({
+        _id: buildSeatId("UK", "commons", row._id),
+        countryId: "UK",
+        electionType: "commons",
+        state: row._id,
+        totalSeats: ukCommonsSeatsByRegion[row._id] ?? row.houseDistricts ?? 1,
+        displayName: `${regionLabel(row, "UK")} Commons`,
+        shortName: `${getLocalRegionId(row._id, "UK")} Com`,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+
+    // DE RP (suppress Landtag on single-region DE_ALL)
+    const deSingle = isSingleRegion("DE");
+    for (const row of statesByCountry.get("DE") ?? []) {
+      seats.push({
+        _id: buildSeatId("DE", "bundestag", row._id),
+        countryId: "DE",
+        electionType: "bundestag",
+        state: row._id,
+        totalSeats: DE_WAHLKREIS_SEATS[row._id] ?? row.houseDistricts ?? 1,
+        displayName: `${regionLabel(row, "DE")} Bundestag`,
+        shortName: `${getLocalRegionId(row._id, "DE")} Btg`,
+        createdAt: now,
+        updatedAt: now,
+      });
+      if (!deSingle) {
+        seats.push({
+          _id: buildSeatId("DE", "landtag", row._id),
+          countryId: "DE",
+          electionType: "landtag",
+          state: row._id,
+          totalSeats: row.stateSenateSeats ?? 1,
+          displayName: `${regionLabel(row, "DE")} Landtag`,
+          shortName: `${getLocalRegionId(row._id, "DE")} Ltg`,
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+    }
+
+    // JP RP (suppress Governor on single-region JP_ALL)
+    const jpSingle = isSingleRegion("JP");
+    for (const row of statesByCountry.get("JP") ?? []) {
+      seats.push({
+        _id: buildSeatId("JP", "shugiin", row._id),
+        countryId: "JP",
+        electionType: "shugiin",
+        state: row._id,
+        totalSeats: jpShugiinSeatsByRegion[row._id] ?? row.houseDistricts ?? 1,
+        displayName: `${regionLabel(row, "JP")} Shugiin`,
+        shortName: `${getLocalRegionId(row._id, "JP")} Shu`,
+        createdAt: now,
+        updatedAt: now,
+      });
+      const sangiinTotal = jpSangiinSeatsByRegion[row._id] ?? row.stateSenateSeats ?? 2;
+      for (const cls of [1, 2] as const) {
+        const clsSeats =
+          jpSangiinSeatsByRegion[row._id] != null
+            ? getJpSangiinClassSeats(preset, row._id, cls)
+            : cls === 1
+              ? Math.ceil(sangiinTotal / 2)
+              : Math.floor(sangiinTotal / 2);
+        seats.push({
+          _id: buildSeatId("JP", "sangiin", row._id, cls),
+          countryId: "JP",
+          electionType: "sangiin",
+          state: row._id,
+          chamberClass: cls,
+          totalSeats: clsSeats,
+          displayName: `${regionLabel(row, "JP")} Sangiin (Class ${cls})`,
+          shortName: `${getLocalRegionId(row._id, "JP")} San-${cls}`,
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+      if (!jpSingle) {
+        seats.push({
+          _id: buildSeatId("JP", "governor", row._id),
+          countryId: "JP",
+          electionType: "governor",
+          state: row._id,
+          totalSeats: 1,
+          displayName: `${regionLabel(row, "JP")} Governor`,
+          shortName: `${getLocalRegionId(row._id, "JP")} Gov`,
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+    }
+
+    // BR RP (suppress Governor on single-region BR_ALL)
+    const brSingle = isSingleRegion("BR");
+    for (const row of statesByCountry.get("BR") ?? []) {
+      seats.push({
+        _id: buildSeatId("BR", "chamber", row._id),
+        countryId: "BR",
+        electionType: "chamber",
+        state: row._id,
+        totalSeats: row.houseDistricts ?? 1,
+        displayName: `${regionLabel(row, "BR")} Chamber`,
+        shortName: `${getLocalRegionId(row._id, "BR")} Cha`,
+        createdAt: now,
+        updatedAt: now,
+      });
+      seats.push({
+        _id: buildSeatId("BR", "senate", row._id),
+        countryId: "BR",
+        electionType: "senate",
+        state: row._id,
+        totalSeats: row.stateSenateSeats ?? 1,
+        displayName: `${regionLabel(row, "BR")} Senate`,
+        shortName: `${getLocalRegionId(row._id, "BR")} Sen`,
+        createdAt: now,
+        updatedAt: now,
+      });
+      if (!brSingle) {
+        seats.push({
+          _id: buildSeatId("BR", "governor", row._id),
+          countryId: "BR",
+          electionType: "governor",
+          state: row._id,
+          totalSeats: 1,
+          displayName: `${regionLabel(row, "BR")} Governor`,
+          shortName: `${getLocalRegionId(row._id, "BR")} Gov`,
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+    }
+
+    // NG RP (suppress Governor on single-region NG_ALL)
+    const ngSingle = isSingleRegion("NG");
+    for (const row of statesByCountry.get("NG") ?? []) {
+      seats.push({
+        _id: buildSeatId("NG", "house", row._id),
+        countryId: "NG",
+        electionType: "house",
+        state: row._id,
+        totalSeats: row.houseDistricts ?? 1,
+        displayName: `${regionLabel(row, "NG")} House`,
+        shortName: `${getLocalRegionId(row._id, "NG")} Hou`,
+        createdAt: now,
+        updatedAt: now,
+      });
+      seats.push({
+        _id: buildSeatId("NG", "senate", row._id),
+        countryId: "NG",
+        electionType: "senate",
+        state: row._id,
+        totalSeats: row.stateSenateSeats ?? 1,
+        displayName: `${regionLabel(row, "NG")} Senate`,
+        shortName: `${getLocalRegionId(row._id, "NG")} Sen`,
+        createdAt: now,
+        updatedAt: now,
+      });
+      if (!ngSingle) {
+        seats.push({
+          _id: buildSeatId("NG", "governor", row._id),
+          countryId: "NG",
+          electionType: "governor",
+          state: row._id,
+          totalSeats: 1,
+          displayName: `${regionLabel(row, "NG")} Governor`,
+          shortName: `${getLocalRegionId(row._id, "NG")} Gov`,
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+    }
+    seats.push({
+      _id: buildSeatId("NG", "president", "NG"),
+      countryId: "NG",
+      electionType: "president",
+      state: "NG",
+      totalSeats: 1,
+      displayName: "President of Nigeria",
+      shortName: "President",
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    // CA RP
+    for (const row of statesByCountry.get("CA") ?? []) {
+      const totalSeats = CA_COMMONS_SEATS_PER_REGION[row._id] ?? row.houseDistricts;
+      if (!totalSeats) continue;
+      seats.push({
+        _id: buildSeatId("CA", "caCommons", row._id),
+        countryId: "CA",
+        electionType: "caCommons",
+        state: row._id,
+        totalSeats,
+        displayName: `${regionLabel(row, "CA")} Commons`,
+        shortName: `${row._id.replace(/^CA_/, "")} Com`,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+
+    // CN RP (suppress Governor on single-region CN_ALL)
+    const cnSingle = isSingleRegion("CN");
+    const cnPpcTable = getCnPeoplesCongressSeats(preset);
+    for (const row of statesByCountry.get("CN") ?? []) {
+      seats.push({
+        _id: buildSeatId("CN", "npcDelegate", row._id),
+        countryId: "CN",
+        electionType: "npcDelegate",
+        state: row._id,
+        totalSeats: row.houseDistricts ?? 1,
+        displayName: `${regionLabel(row, "CN")} NPC Delegates`,
+        shortName: `${getLocalRegionId(row._id, "CN")} NPC`,
+        createdAt: now,
+        updatedAt: now,
+      });
+      const ppcSeats = cnPpcTable[row._id] ?? row.stateSenateSeats;
+      if (ppcSeats != null && !cnSingle) {
+        seats.push({
+          _id: buildSeatId("CN", "peoplesCongress", row._id),
+          countryId: "CN",
+          electionType: "peoplesCongress",
+          state: row._id,
+          totalSeats: ppcSeats,
+          displayName: `${regionLabel(row, "CN")} People's Congress`,
+          shortName: `${getLocalRegionId(row._id, "CN")} PPC`,
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+      if (!cnSingle) {
+        seats.push({
+          _id: buildSeatId("CN", "governor", row._id),
+          countryId: "CN",
+          electionType: "governor",
+          state: row._id,
+          totalSeats: 1,
+          displayName: `${regionLabel(row, "CN")} Governor`,
+          shortName: `${getLocalRegionId(row._id, "CN")} Gov`,
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+    }
+
+    // IE RP (suppress Cathaoirleach/governor on single-region IE_ALL)
+    const ieSingle = isSingleRegion("IE");
+    for (const row of statesByCountry.get("IE") ?? []) {
+      seats.push({
+        _id: buildSeatId("IE", "dail", row._id),
+        countryId: "IE",
+        electionType: "dail",
+        state: row._id,
+        totalSeats: row.houseDistricts ?? 1,
+        displayName: `${regionLabel(row, "IE")} Dáil`,
+        shortName: `${getLocalRegionId(row._id, "IE")} Dai`,
+        createdAt: now,
+        updatedAt: now,
+      });
+      seats.push({
+        _id: buildSeatId("IE", "seanad", row._id),
+        countryId: "IE",
+        electionType: "seanad",
+        state: row._id,
+        totalSeats: row.stateSenateSeats ?? 1,
+        displayName: `${regionLabel(row, "IE")} Seanad`,
+        shortName: `${getLocalRegionId(row._id, "IE")} Sea`,
+        createdAt: now,
+        updatedAt: now,
+      });
+      if (!ieSingle) {
+        seats.push({
+          _id: buildSeatId("IE", "localCouncil", row._id),
+          countryId: "IE",
+          electionType: "localCouncil",
+          state: row._id,
+          totalSeats: IE_LOCAL_COUNCIL_SEATS[row._id] ?? 1,
+          displayName: `${regionLabel(row, "IE")} Local Council`,
+          shortName: `${getLocalRegionId(row._id, "IE")} LC`,
+          createdAt: now,
+          updatedAt: now,
+        });
+        seats.push({
+          _id: buildSeatId("IE", "governor", row._id),
+          countryId: "IE",
+          electionType: "governor",
+          state: row._id,
+          totalSeats: 1,
+          displayName: buildDisplayName("IE", "governor", row._id),
+          shortName: buildShortName("IE", "governor", row._id),
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+    }
+    seats.push({
+      _id: buildSeatId("IE", "uachtaran", "IE"),
+      countryId: "IE",
+      electionType: "uachtaran",
+      state: "IE",
+      displayName: "Uachtarán na hÉireann",
+      shortName: "Uachtarán",
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const bulkOps = seats.map((seat) => {
+      const { _id, ...seatData } = seat;
+      return { updateOne: { filter: { _id }, update: { $set: seatData }, upsert: true } };
+    });
+    const bulkResult = bulkOps.length > 0 ? await col.bulkWrite(bulkOps, { ordered: false }) : null;
+    const upserted = bulkResult?.upsertedCount ?? 0;
+    await col.createIndex({ countryId: 1, electionType: 1 });
+    log(`Seeded ${seats.length} RP seats (${upserted} new, ${seats.length - upserted} updated)`);
+    return;
+  }
 
   // US President
   seats.push({

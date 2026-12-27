@@ -25,6 +25,6 @@ async function handleGET() {
 
 export const GET = withNoStore(async () => {
   const response = await handleGET();
-  response.headers.set("Cache-Control", "private, no-store, no-transform");
+  response.headers.set("Cache-Control", "private, no-store");
   return response;
 });

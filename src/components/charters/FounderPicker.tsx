@@ -2,7 +2,7 @@
 import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
 
 import { useEffect, useRef, useState } from "react";
-import { Input } from "@/components/ui";
+import { Input } from "@/components/ui/Input";
 
 /**
  * Phase 6 D6 wizard helper. Typeahead picker that searches existing

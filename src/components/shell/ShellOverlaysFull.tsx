@@ -1,6 +1,7 @@
+"use client";
+
+import dynamic from "next/dynamic";
 import { AdSlot } from "@/components/AdSlot";
-import { AskDrawer } from "@/components/askDrawer/AskDrawer";
-import { BugReportFab } from "@/components/BugReportFab";
 import {
   DeferredNominationChoicePrompt,
   DeferredSeasonRecapGate,
@@ -16,6 +17,16 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { StatusBar } from "@/components/StatusBar";
 import { VpnGateBanner } from "@/components/VpnGateBanner";
 import type { ShellFlags } from "./ShellOverlays";
+
+// Lazy-load floating overlays that never contribute to first paint.
+const AskDrawer = dynamic(
+  () => import("@/components/askDrawer/AskDrawer").then((m) => m.AskDrawer),
+  { ssr: false }
+);
+const BugReportFab = dynamic(
+  () => import("@/components/BugReportFab").then((m) => m.BugReportFab),
+  { ssr: false }
+);
 
 /**
  * Everything the full shell adds over the light one. This module is imported

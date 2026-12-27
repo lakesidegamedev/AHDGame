@@ -50,7 +50,7 @@ import {
   signTone,
   useCorpMoney,
 } from "./dense/DenseKit";
-import { Toolbar, ToolbarButton, ToolbarSelect } from "@/components/ui";
+import { Toolbar, ToolbarButton, ToolbarSelect } from "@/components/ui/Toolbar";
 import { Meter } from "./dense/InlineViz";
 import { TransitionReviewCard } from "./TransitionReviewCard";
 import { SectorHealthAlert } from "./overview/SectorHealthAlert";
@@ -573,7 +573,9 @@ export default function OverviewTab({
     sectors.map((s) => s.sectorType),
     primaryType
   );
-  const activeBonds = bondInfo?.bonds.filter((b) => !b.defaulted && !b.matured).length ?? 0;
+  const activeBonds = bondInfo
+    ? bondInfo.bonds.filter((b) => !b.defaulted && !b.matured).length
+    : (corporation.bondSummary?.activeCount ?? 0);
   const creditStanding = resolveCreditStanding(corporation, bondInfo?.creditRating);
   const creditComposite = creditStanding.composite;
 

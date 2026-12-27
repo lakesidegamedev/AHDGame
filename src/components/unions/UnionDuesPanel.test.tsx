@@ -6,6 +6,10 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MAX_DUES_FRACTION_OF_WAGE } from "@/lib/unions/unionDues";
 import { UnionDuesPanel } from "./UnionDuesPanel";
 
+vi.mock("@/hooks/useWorldFlags", () => ({
+  useWorldFlags: () => ({ preset: "1991-default", eurozoneEnabled: false, loaded: true }),
+}));
+
 afterEach(() => vi.restoreAllMocks());
 
 /**

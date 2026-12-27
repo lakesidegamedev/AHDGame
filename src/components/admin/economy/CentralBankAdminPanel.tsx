@@ -176,6 +176,9 @@ export function CentralBankAdminPanel() {
                         <img
                           src={bank.chair.avatarUrl}
                           alt={bank.chair.name}
+                          width={32}
+                          height={32}
+                          loading="lazy"
                           className="h-8 w-8 rounded-lg border border-card-border object-cover"
                         />
                       ) : (

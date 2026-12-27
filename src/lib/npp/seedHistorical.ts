@@ -16,9 +16,11 @@ import type { NPP } from "@/lib/db/types/npp";
 import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { PoliticalParty } from "@/lib/db/types/party";
 import type { State } from "@/lib/db/types/state";
-import { getPresetSeats } from "@/lib/seats/rules/historicalSeats";
+import { getPresetSeats, seatGroupsFor } from "@/lib/seats/rules/historicalSeats";
 import type { HistoricalSeat } from "@/lib/constants/historicalSeatsTables";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
+import { isRpRegionId, RP_PRESET_ID, type RegionMode } from "@/lib/world/rp/rpModeManifest";
+import { remapCountrySeatsForRp } from "@/lib/world/rp/rpHistoricalSeats";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
@@ -131,6 +133,103 @@ export const SLUG_TO_NAME: Record<string, string> = {
   ie_pd: "Progressive Democrats",
   // ── 1953/1979 Cold-War one-party states (single National Front lists) ───────
   su_cpsu: "Communist Party of the Soviet Union",
+  // ── 2027 French Fifth Republic parties ─────────────────────────────────────
+  fr_rn: "Rassemblement national",
+  fr_re: "Renaissance",
+  fr_lfi: "La France insoumise",
+  fr_ps: "Parti socialiste",
+  fr_lr: "Les Républicains",
+  fr_eelv: "Les Écologistes",
+  fr_pcf: "Parti communiste français",
+  // ── 2027 Russian Federation State Duma parties ────────────────────────────
+  ru_er: "United Russia",
+  ru_kprf: "Communist Party of the Russian Federation",
+  ru_ldpr: "Liberal Democratic Party of Russia",
+  ru_srzp: "A Just Russia - For Truth",
+  ru_np: "New People",
+  // ── 2027 independent Ukraine parties ──────────────────────────────────────
+  ukr_sn: "Servant of the People",
+  ukr_es: "European Solidarity",
+  ukr_bat: "Batkivshchyna",
+  ukr_holos: "Holos",
+  ukr_pzzh: "Platform for Life and Peace",
+  // ── 2027 Polish Third Republic parties ────────────────────────────────────
+  pl_pis: "Prawo i Sprawiedliwość",
+  pl_ko: "Koalicja Obywatelska",
+  pl_td: "Trzecia Droga",
+  pl_lewica: "Nowa Lewica",
+  pl_konf: "Konfederacja",
+  // ── 2027 Turkish Republic parties ─────────────────────────────────────────
+  tr_akp: "Adalet ve Kalkınma Partisi",
+  tr_chp: "Cumhuriyet Halk Partisi",
+  tr_mhp: "Milliyetçi Hareket Partisi",
+  tr_iyi: "İYİ Parti",
+  tr_dem: "Halkların Eşitlik ve Demokrasi Partisi",
+  tr_yrp: "Yeniden Refah Partisi",
+  // ── 2027 Italian Republic parties ─────────────────────────────────────────
+  it_fdi: "Fratelli d'Italia",
+  it_pd: "Partito Democratico",
+  it_m5s: "Movimento 5 Stelle",
+  it_lega: "Lega",
+  it_fi: "Forza Italia",
+  it_avs: "Alleanza Verdi e Sinistra",
+  // ── 2027 Kingdom of Sweden parties ────────────────────────────────────────
+  se_sap: "Sveriges socialdemokratiska arbetareparti",
+  se_m: "Moderata samlingspartiet",
+  se_sd: "Sverigedemokraterna",
+  se_c: "Centerpartiet",
+  se_v: "Vänsterpartiet",
+  se_kd: "Kristdemokraterna",
+  se_mp: "Miljöpartiet de gröna",
+  se_l: "Liberalerna",
+  // ── 2027 Republic of India parties ────────────────────────────────────────
+  in_bjp: "Bharatiya Janata Party",
+  in_inc: "Indian National Congress",
+  in_sp: "Samajwadi Party",
+  in_aitc: "All India Trinamool Congress",
+  in_dmk: "Dravida Munnetra Kazhagam",
+  in_tdp: "Telugu Desam Party",
+  in_jdu: "Janata Dal (United)",
+  in_other: "Other Parties & Independents",
+  // ── 2027 Commonwealth of Australia parties ────────────────────────────────
+  au_alp: "Australian Labor Party",
+  au_lnp: "Liberal-National Coalition",
+  au_grn: "Australian Greens",
+  au_ind: "Crossbench & Independents",
+  // ── 2027 Republic of Korea parties ────────────────────────────────────────
+  kr_dpk: "Democratic Party of Korea",
+  kr_ppp: "People Power Party",
+  kr_rkp: "Rebuilding Korea Party",
+  kr_nrp: "New Reform Party",
+  kr_oth: "Other Parties & Independents",
+  // ── 2027 Taiwan parties ───────────────────────────────────────────────────
+  tw_dpp: "Democratic Progressive Party",
+  tw_kmt: "Kuomintang",
+  tw_tpp: "Taiwan People's Party",
+  tw_ind: "Independents",
+  // ── 2027 Saudi Arabia blocs ───────────────────────────────────────────────
+  sa_royal: "Royal Council Bloc",
+  sa_tech: "Vision Technocrat Faction",
+  sa_cons: "Conservative Consultative Bloc",
+  // ── 2027 Iran factions ────────────────────────────────────────────────────
+  ir_prin: "Principlist Coalition",
+  ir_ref: "Reformist Front",
+  ir_mod: "Moderate & Development Bloc",
+  ir_ind: "Independents & Minorities",
+  // ── 2027 Mexico parties ───────────────────────────────────────────────────
+  mx_morena: "Morena",
+  mx_pan: "PAN",
+  mx_pri: "PRI",
+  mx_mc: "Movimiento Ciudadano",
+  mx_pvem: "PVEM",
+  mx_pt: "PT",
+  // ── 2027 South Africa parties ─────────────────────────────────────────────
+  za_anc: "African National Congress",
+  za_da: "Democratic Alliance",
+  za_mk: "MK Party",
+  za_eff: "Economic Freedom Fighters",
+  za_ifp: "Inkatha Freedom Party",
+  za_pa: "Patriotic Alliance",
   dd_sed: "Sozialistische Einheitspartei Deutschlands",
   dd_cdu: "Christlich-Demokratische Union (Ost)",
   dd_ldpd: "Liberal-Demokratische Partei Deutschlands",
@@ -240,6 +339,15 @@ function generateDefaultPolicies(party: string): { economic: number; social: num
   if (party === "cn_cdl") return { economic: -1, social: 0 };
   if (party === "cn_cndca") return { economic: 1, social: 0 };
   if (party === "cn_independent") return { economic: 0, social: 0 };
+
+  // FR parties — 2027 roster
+  if (party === "fr_rn") return { economic: 1, social: 4 };
+  if (party === "fr_re") return { economic: 2, social: -1 };
+  if (party === "fr_lfi") return { economic: -4, social: -3 };
+  if (party === "fr_ps") return { economic: -2, social: -1 };
+  if (party === "fr_lr") return { economic: 3, social: 2 };
+  if (party === "fr_eelv") return { economic: -2, social: -4 };
+  if (party === "fr_pcf") return { economic: -4, social: -1 };
 
   // BR parties — modern roster
   if (party === "br_pt") return { economic: -3, social: -2 };
@@ -359,6 +467,12 @@ export interface SeedFromSeatsOptions {
    * admin spawns keep generated names.
    */
   presetId?: string;
+
+  /** Region topology mode. In "rp" mode unknown foreign or RP IDs never fall back to "US". */
+  regionMode?: RegionMode;
+
+  /** Optional per-seat country ownership overrides for unambiguous group seeding. */
+  seatCountryOverrides?: ReadonlyMap<HistoricalSeat, CountryId>;
 }
 
 /**
@@ -373,9 +487,18 @@ export function buildOfficeType(seat: HistoricalSeat): OfficeType | null {
         type: "senate",
         state: seat.state,
         ...(seat.senateClass && { senateClass: seat.senateClass }),
+        ...(seat.seatsHeld != null && { seatsHeld: seat.seatsHeld }),
       };
     case "president":
       return { type: "president" };
+    case "primeMinister":
+      return { type: "primeMinister" };
+    case "premier":
+      return { type: "premier" };
+    case "governorGeneral":
+      return { type: "governorGeneral" };
+    case "king":
+      return { type: "king" };
     case "vicePresident":
       // National executive — no sub-national state (seat.state carries the country code).
       return { type: "vicePresident" };
@@ -439,6 +562,16 @@ export function buildOfficeType(seat: HistoricalSeat): OfficeType | null {
     case "member":
     case "procurador":
     case "caCommons":
+    case "dumaDeputy":
+    case "federationCouncilMember":
+    case "sejmDeputy":
+    case "lokSabhaMp":
+    case "rajyaSabhaMp":
+    case "mp":
+    case "nationalAssemblyMp":
+    case "legislativeYuanMp":
+    case "majlisAlShuraMember":
+    case "majlisMp":
       // Beta-parliament office-type keys (FR/IT/ES/SE/TR + ES 1953 Cortes).
       // Multi-seat regional PR; seatsHeld varies per region.
       return { type: seat.officeType, state: seat.state, seatsHeld: seat.seatsHeld ?? 1 };
@@ -595,16 +728,32 @@ export async function seedFromSeats(
   const nppsToInsert: NPP[] = [];
   const officialsToInsert: ElectedOfficial[] = [];
 
-  // Determine country from state. National offices (e.g. president) pass the
-  // country code itself as `state` (no sub-national state), so fall back to it
-  // when the state isn't a known sub-national region.
-  const countryForSeat = (seat: HistoricalSeat): CountryId =>
-    stateCountryMap.get(seat.state) ??
-    (seat.state in COUNTRY_CONFIGS ? (seat.state as CountryId) : "US");
+  // Determine country from state. National offices pass the country code as `state`.
+  // In RP mode or for RP macro-region IDs, never fall back unknown IDs to "US".
+  const countryForSeat = (seat: HistoricalSeat): CountryId | null => {
+    const override = options.seatCountryOverrides?.get(seat);
+    if (override) return override;
+    const fromState = stateCountryMap.get(seat.state);
+    if (fromState) return fromState;
+    if (isRpRegionId(seat.state)) {
+      const prefix = seat.state.slice(0, seat.state.indexOf("_"));
+      return prefix in COUNTRY_CONFIGS ? (prefix as CountryId) : null;
+    }
+    if (seat.state in COUNTRY_CONFIGS) {
+      return seat.state as CountryId;
+    }
+    if (options.regionMode === "rp") {
+      return null;
+    }
+    return "US";
+  };
 
-  // Already-seeded chamber → this is a re-run, not a fresh seed.
-  const isAlreadySeated = (seat: HistoricalSeat): boolean =>
-    seededChambers.has(`${countryForSeat(seat)}:${seat.officeType}`);
+  // Already-seeded chamber or unresolvable foreign/RP seat → skip before consuming ids.
+  const isAlreadySeated = (seat: HistoricalSeat): boolean => {
+    const cid = countryForSeat(seat);
+    if (!cid) return true;
+    return seededChambers.has(`${cid}:${seat.officeType}`);
+  };
 
   // One reservation instead of one round trip per seat. This predicate is the
   // SAME one the loop skips on below — deliberately a single function, because
@@ -629,14 +778,14 @@ export async function seedFromSeats(
   // (already-seated) chambers consume no ordinal, matching the id reservation
   // above which skips them too.
   const rosterOrdinals = new Map<string, number>();
-  const rosterFor = (seat: HistoricalSeat): HistoricalRosterEntry | undefined => {
+  const rosterFor = (seat: HistoricalSeat, cid: CountryId): HistoricalRosterEntry | undefined => {
     if (!options.presetId) return undefined;
-    const tuple = `${countryForSeat(seat)}|${seat.officeType}|${seat.state}|${seat.party}`;
+    const tuple = `${cid}|${seat.officeType}|${seat.state}|${seat.party}`;
     const ordinal = rosterOrdinals.get(tuple) ?? 0;
     rosterOrdinals.set(tuple, ordinal + 1);
     return getHistoricalRosterEntry(
       options.presetId,
-      countryForSeat(seat),
+      cid,
       seat.officeType,
       seat.state,
       seat.party,
@@ -649,14 +798,14 @@ export async function seedFromSeats(
 
     // Skip before any name/sequentialId is consumed so a no-op pass stays a
     // true no-op.
-    if (isAlreadySeated(seat)) {
+    if (!nppCountryId || isAlreadySeated(seat)) {
       seatsSkipped++;
       continue;
     }
 
     // Rostered seats take their authored (fictional) identity; everything else
     // generates one.
-    const rosterEntry = rosterFor(seat);
+    const rosterEntry = rosterFor(seat, nppCountryId);
     let rosterBirthYear: number | null = null;
 
     // Generate unique name (country-appropriate)
@@ -811,7 +960,30 @@ export async function seedFromSeats(
       seat.officeType === "member" ||
       seat.officeType === "procurador" ||
       // Canada's Commons blocs hold every seat a party won in a province.
-      seat.officeType === "caCommons"
+      seat.officeType === "caCommons" ||
+      // Russian Federation State Duma and Federation Council multi-seat blocs.
+      seat.officeType === "dumaDeputy" ||
+      seat.officeType === "federationCouncilMember" ||
+      // Ukraine Verkhovna Rada multi-seat regional blocs (2027-default).
+      seat.officeType === "radaDeputy" ||
+      // Poland Sejm multi-seat regional blocs (2027-default).
+      seat.officeType === "sejmDeputy" ||
+      // India Lok Sabha & Rajya Sabha multi-seat regional blocs (2027-default).
+      seat.officeType === "lokSabhaMp" ||
+      seat.officeType === "rajyaSabhaMp" ||
+      // Australia House of Representatives multi-seat regional blocs (2027-default).
+      seat.officeType === "mp" ||
+      // South Korea National Assembly multi-seat regional blocs (2027-default).
+      seat.officeType === "nationalAssemblyMp" ||
+      // Taiwan Legislative Yuan multi-seat regional blocs (2027-default).
+      seat.officeType === "legislativeYuanMp" ||
+      // Saudi Arabia Majlis al-Shura multi-seat regional blocs (2027-default).
+      seat.officeType === "majlisAlShuraMember" ||
+      // Iran Majlis multi-seat regional blocs (2027-default).
+      seat.officeType === "majlisMp" ||
+      // BR multi-seat regional Senate blocs carry seatsHeld; US single-seat
+      // Senate rows omit it and default to one seat at read time.
+      (seat.officeType === "senate" && seat.seatsHeld != null)
     ) {
       official.seatsHeld = seat.seatsHeld ?? 1;
     }
@@ -852,31 +1024,42 @@ export async function seedHistoricalOfficials(
   db: Db,
   presetId: string = "2019-default",
   seedMode: SeedMode = "winners",
-  log: (message: string) => void = console.warn
+  log: (message: string) => void = console.warn,
+  regionMode: RegionMode = "full"
 ): Promise<SeedResult> {
-  const seats = getPresetSeats(presetId);
-  if (presetId === "1953-default" || presetId === "1979-default") {
-    const { countryGameStatesCollection } = await import("@/lib/db/repositories/countryGameStates");
-    const country = await countryGameStatesCollection<{
-      _id: string;
-      ruColdWarRepublicRegions?: boolean;
-    }>(db).findOne({ _id: "RU" }, { projection: { ruColdWarRepublicRegions: 1 } });
-    if (country?.ruColdWarRepublicRegions) {
-      const { buildColdWarRepublicHistoricalSeats } =
-        await import("@/lib/countries/ru/data/coldWarRepublicHistoricalSeats");
-      seats.push(...buildColdWarRepublicHistoricalSeats(presetId));
+  const seatCountryOverrides = new Map<HistoricalSeat, CountryId>();
+  let seats: HistoricalSeat[];
+  if (regionMode === "rp" && presetId === RP_PRESET_ID) {
+    seats = [];
+    for (const [rawCountryId, groupSeats] of Object.entries(seatGroupsFor(presetId))) {
+      if (!groupSeats || groupSeats.length === 0) continue;
+      const cid = rawCountryId as CountryId;
+      for (const seat of remapCountrySeatsForRp(cid, groupSeats)) {
+        seatCountryOverrides.set(seat, cid);
+        seats.push(seat);
+      }
+    }
+  } else {
+    seats = getPresetSeats(presetId);
+    if (presetId === "1953-default" || presetId === "1979-default") {
+      const { countryGameStatesCollection } =
+        await import("@/lib/db/repositories/countryGameStates");
+      const country = await countryGameStatesCollection<{
+        _id: string;
+        ruColdWarRepublicRegions?: boolean;
+      }>(db).findOne({ _id: "RU" }, { projection: { ruColdWarRepublicRegions: 1 } });
+      if (country?.ruColdWarRepublicRegions) {
+        const { buildColdWarRepublicHistoricalSeats } =
+          await import("@/lib/countries/ru/data/coldWarRepublicHistoricalSeats");
+        seats.push(...buildColdWarRepublicHistoricalSeats(presetId));
+      }
     }
   }
-  // Same idempotency contract as the econ-tier rosters: this seeds a country's
-  // authored FULL chamber, so a second pass must converge, not append. A full
-  // `resetGameWorld` wipes electedOfficials before this runs, making the guard a
-  // no-op there; it earns its keep on the seed-only / re-run paths
-  // (`bootstrapGameWorld({ seedOnly })`, the admin re-seed buttons) that do NOT
-  // wipe first.
-  // presetId flows through so rostered presets seat their authored identities.
   const result = await seedFromSeats(db, seats, seedMode, {
     skipAlreadySeatedChambers: true,
     presetId,
+    regionMode,
+    ...(seatCountryOverrides.size > 0 ? { seatCountryOverrides } : {}),
   });
 
   // RU governmentFormations doc links the Premier NPP just seeded from the SU
@@ -894,10 +1077,17 @@ export async function seedHistoricalOfficials(
   // ticket), stamp governmentFormations as FORMED with presidentNppId. Early
   // country seeders may have written a pending doc before officials existed.
   const { seedBRGovernmentFormation } = await import("@/lib/admin/seed/seedBR");
-  await seedBRGovernmentFormation(db, () => {});
+  await seedBRGovernmentFormation(db, () => {}, presetId);
 
-  const { seedOpeningHouseHolders } = await import("@/lib/redistricting/seedOpeningHolders");
-  await seedOpeningHouseHolders(db, presetId, log);
+  // France's 2027 semi-presidential formation links the seeded President and
+  // Prime Minister (the row is first written pending during the country seed).
+  const { seedFRGovernmentFormation } = await import("@/lib/admin/seed/seedFR");
+  await seedFRGovernmentFormation(db, () => {}, presetId);
+
+  if (regionMode !== "rp") {
+    const { seedOpeningHouseHolders } = await import("@/lib/redistricting/seedOpeningHolders");
+    await seedOpeningHouseHolders(db, presetId, log);
+  }
 
   return result;
 }

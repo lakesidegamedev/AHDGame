@@ -9,8 +9,12 @@ import {
 describe("seedPlantLedger", () => {
   it("matches the existing whole-facility presentation without changing stock", () => {
     expect(seedPlantLedger({ sectorType: "energy" }, 999)).toEqual({
+      plantCount: 1,
+      plantUnitRemainder: 0,
+    });
+    expect(seedPlantLedger({ sectorType: "energy" }, 19_000)).toEqual({
       plantCount: 3,
-      plantUnitRemainder: 249,
+      plantUnitRemainder: 250,
     });
     expect(seedPlantLedger({ sectorType: "energy" }, 12)).toEqual({
       plantCount: 1,
@@ -28,13 +32,13 @@ describe("vehicle recipe on a plain manufacturing sector", () => {
 
   it("seeds the ledger on the vehicle plant size", () => {
     const ledger = seedPlantLedger(sector, 41.7);
-    expect(ledger.plantCount).toBe(41);
-    expect(ledger.plantUnitRemainder).toBeCloseTo(0.7);
+    expect(ledger.plantCount).toBe(3);
+    expect(ledger.plantUnitRemainder).toBeCloseTo(2.7);
   });
 
   it("derives the atomic pipeline count on the same size", () => {
     const set = plantCapacityDeltaPipeline(sector, 1)[1]?.$set as Record<string, unknown>;
-    expect(JSON.stringify(set.plantCount)).toContain('"$divide":["$capitalStock",1]');
+    expect(JSON.stringify(set.plantCount)).toContain('"$divide":["$capitalStock",13]');
   });
 });
 
@@ -43,17 +47,17 @@ describe("advancePlantLedger", () => {
     const first = advancePlantLedger({
       sector: { sectorType: "energy" },
       plantCount: 10,
-      plantUnitRemainder: 200,
+      plantUnitRemainder: 5_000,
       currentCapitalStock: 0,
-      deliveredUnits: 100,
+      deliveredUnits: 2_500,
     });
-    expect(first).toEqual({ plantCount: 11, plantUnitRemainder: 50 });
+    expect(first).toEqual({ plantCount: 11, plantUnitRemainder: 1_250 });
 
     const second = advancePlantLedger({
       sector: { sectorType: "energy" },
       ...first,
       currentCapitalStock: 0,
-      deliveredUnits: 450,
+      deliveredUnits: 11_250,
     });
     expect(second).toEqual({ plantCount: 13, plantUnitRemainder: 0 });
   });
@@ -64,8 +68,8 @@ describe("advancePlantLedger", () => {
         sector: { sectorType: "retail" },
         plantCount: undefined,
         plantUnitRemainder: undefined,
-        currentCapitalStock: 800,
-        deliveredUnits: 80,
+        currentCapitalStock: 20_000,
+        deliveredUnits: 2_000,
       })
     ).toEqual({ plantCount: 11, plantUnitRemainder: 0 });
   });
@@ -102,9 +106,9 @@ describe("plantCapacityDeltaPipeline", () => {
             0,
             {
               $cond: [
-                { $lt: ["$capitalStock", 250] },
+                { $lt: ["$capitalStock", 6250] },
                 1,
-                { $floor: { $divide: ["$capitalStock", 250] } },
+                { $floor: { $divide: ["$capitalStock", 6250] } },
               ],
             },
           ],

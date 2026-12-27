@@ -22,6 +22,7 @@ vi.mock("@/lib/db/repositories/states", () => ({
 }));
 vi.mock("@/lib/gameState", () => ({
   getGameState: async () => ({ currentTurn: 49, preset: "1991-default" }),
+  getCachedGameStateCore: async () => ({ currentTurn: 49, preset: "1991-default" }),
 }));
 vi.mock("@/lib/mongodb", () => ({ getDb: async () => ({}) }));
 const request = (state = "") =>

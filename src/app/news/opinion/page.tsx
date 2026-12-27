@@ -63,7 +63,7 @@ export default function OpinionDeskPage() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-3xl space-y-6 px-4 py-8">
+    <div className="mx-auto w-full max-w-3xl space-y-6 px-4 py-8">
       <header>
         <h1 className="text-display-sm font-semibold text-foreground">Opinion desk</h1>
         <p className="mt-1 text-body-sm text-muted">
@@ -135,6 +135,6 @@ export default function OpinionDeskPage() {
           </article>
         ))}
       </section>
-    </main>
+    </div>
   );
 }

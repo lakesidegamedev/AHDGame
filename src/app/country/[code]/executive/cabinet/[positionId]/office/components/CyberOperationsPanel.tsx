@@ -105,7 +105,7 @@ export function CyberOperationsPanel({
       <p className="mt-0.5 max-w-2xl text-body text-muted">{t("intro")}</p>
 
       {problem && (
-        <p className="mt-3 rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-body text-foreground">
+        <p className="mt-3 rounded-lg border border-error/40 bg-error/10 p-3 text-body text-foreground">
           {problem}
         </p>
       )}
@@ -115,7 +115,7 @@ export function CyberOperationsPanel({
         </p>
       )}
       {!view.hasDirector && (
-        <p className="mt-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-body text-foreground">
+        <p className="mt-3 rounded-lg border border-warning/40 bg-warning/10 p-3 text-body text-foreground">
           {t("noDirector")}
         </p>
       )}

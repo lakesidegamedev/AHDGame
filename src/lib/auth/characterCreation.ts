@@ -7,7 +7,9 @@ import { requiresDiscordForNewCharacter } from "@/lib/auth/rules/discordCharacte
 import {
   resolveCharacterLimit,
   validateCharacterCountrySlot,
+  validateSecondProfileAgeGate,
 } from "@/lib/auth/rules/characterSlots";
+import { isUserAdmittedToWorld } from "@/lib/auth/worldAccess";
 import { appleExemptsDiscordGate } from "@/lib/auth/providerLinkHistory";
 import { NEW_CHARACTER_STARTING_INFLUENCE } from "@shared/constants/formulas";
 import {
@@ -73,6 +75,9 @@ import { usersCollection } from "@/lib/db/repositories/users";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { adminLogsCollection } from "@/lib/db/repositories/adminLogs";
 import { MIN_STARTING_DONOR_BASE_LEVEL } from "@/lib/constants/startingDonorLevel";
+import { invalidateCachedUser } from "@/lib/auth/userDocCache";
+
+const RETIRE_TO_CREATE_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 
 async function repairLegacyCharacterUserIdIndex(db: Db): Promise<boolean> {
   const collection = charactersCollection<Document>(db);
@@ -129,10 +134,11 @@ export async function createCharacterForAccount(userId: string, data: CreateChar
 
   const db = await getDb();
   const worldPreset = await getGameStatePresetOrDefault(db);
-  const creationWorld = await gameStateCollection(db).findOne(
-    { _id: "current" },
-    { projection: { resetWorldId: 1, worldEpochId: 1 } }
-  );
+  const creationWorld = await gameStateCollection<{
+    _id: string;
+    resetWorldId?: string;
+    worldEpochId?: string;
+  }>(db).findOne({ _id: "current" }, { projection: { resetWorldId: 1, worldEpochId: 1 } });
   const creationWorldId = String(
     creationWorld?.resetWorldId ?? creationWorld?.worldEpochId ?? "legacy"
   );
@@ -189,6 +195,32 @@ export async function createCharacterForAccount(userId: string, data: CreateChar
   const isTestMode = !!gameConfig?.testMode;
   const secondProfileEnabled = gameConfig?.secondProfileEnabled === true;
   const characterLimit = resolveCharacterLimit({ isAdmin, isTestMode, secondProfileEnabled });
+
+  if (
+    !isUserAdmittedToWorld({
+      role: typeof userDoc?.role === "string" ? userDoc.role : undefined,
+      isAdmin,
+      worldAccessGrantedAt: userDoc?.worldAccessGrantedAt as Date | null | undefined,
+    })
+  ) {
+    return errorResponse(403, "An access or invite code is required to join this server.", {
+      code: "WORLD_ACCESS_REQUIRED",
+    });
+  }
+
+  if (!isAdmin && !isTestMode && userDoc?.lastRetiredAt instanceof Date) {
+    const elapsedMs = Date.now() - userDoc.lastRetiredAt.getTime();
+    if (elapsedMs >= 0 && elapsedMs < RETIRE_TO_CREATE_COOLDOWN_MS) {
+      const remainingHours = Math.max(
+        1,
+        Math.ceil((RETIRE_TO_CREATE_COOLDOWN_MS - elapsedMs) / 3_600_000)
+      );
+      return errorResponse(
+        429,
+        `You must wait ${remainingHours} hour(s) after retiring a character before creating a new one.`
+      );
+    }
+  }
 
   if (!isAdmin && Number.isFinite(characterLimit) && activeCount >= characterLimit) {
     const limitMessage = isTestMode
@@ -448,12 +480,28 @@ export async function createCharacterForAccount(userId: string, data: CreateChar
           updatedAt: new Date(),
         };
 
-        // Enforce distinct-country isolation for non-admin second profiles
-        // inside the transaction so concurrent requests cannot race into the same nation.
+        // Enforce the 24-hour waiting period and distinct-country isolation for
+        // non-admin second profiles inside the transaction so concurrent requests
+        // cannot bypass either gate or race into the same nation.
         if (!isAdmin && !isTestMode && secondProfileEnabled) {
           const existingChars = await charactersCollection(db)
-            .find({ userId: new ObjectId(userId) }, { projection: { countryId: 1 } })
+            .find({ userId: new ObjectId(userId) }, { projection: { countryId: 1, createdAt: 1 } })
             .toArray();
+          const ageCheck = validateSecondProfileAgeGate({
+            isAdmin,
+            isTestMode,
+            secondProfileEnabled,
+            existingCharacterCreatedAts: existingChars.map((c) =>
+              c.createdAt instanceof Date ? c.createdAt : null
+            ),
+            accountCreatedAt: currentUser.createdAt instanceof Date ? currentUser.createdAt : null,
+            now: new Date(),
+          });
+          if (!ageCheck.ok) {
+            return errorResponse(429, ageCheck.error, {
+              extra: { unlockAt: ageCheck.unlockAt.toISOString() },
+            });
+          }
           const countryCheck = validateCharacterCountrySlot({
             isAdmin,
             isTestMode,
@@ -468,9 +516,22 @@ export async function createCharacterForAccount(userId: string, data: CreateChar
           }
         }
 
-        // Reserve the character slot atomically before inserting. The read-time
-        // check above is only a fast path: two concurrent requests could
-        // otherwise both pass it and leave an uncounted second character.
+        // Reserve the character slot atomically before inserting. Verify actual
+        // live document count inside the transaction so drifted counters can
+        // never grant extra profiles.
+        if (!isAdmin && Number.isFinite(characterLimit)) {
+          const liveCharCount = await charactersCollection(db).countDocuments({
+            userId: new ObjectId(userId),
+          });
+          if (liveCharCount >= characterLimit) {
+            return errorResponse(
+              409,
+              secondProfileEnabled
+                ? `Accounts may hold up to ${characterLimit} characters while second profile mode is active`
+                : "You already have a character"
+            );
+          }
+        }
         const slotFilter: Record<string, unknown> = { _id: new ObjectId(userId) };
         if (!isAdmin && Number.isFinite(characterLimit)) {
           slotFilter.$or = [
@@ -638,6 +699,7 @@ export async function createCharacterForAccount(userId: string, data: CreateChar
           // Clear the character-creation hint cookie now that the player has a
           // character, so the post-create redirect to /dashboard is not bounced back
           // to /create-character by the middleware on a stale hint.
+          invalidateCachedUser(userId);
           await setCharacterGateCookie(await cookies(), false);
         });
 

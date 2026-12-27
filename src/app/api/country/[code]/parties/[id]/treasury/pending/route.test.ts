@@ -22,7 +22,13 @@ vi.mock("@/lib/db/partyLookup", () => ({
 vi.mock("@/lib/parties/bannedOfficers", () => ({ vacateBannedOfficerSeats: async () => {} }));
 vi.mock("@/lib/api/rateLimit", () => ({ checkRateLimit: () => ({ ok: true }) }));
 vi.mock("@/lib/time/gameTime", () => ({ getGameTime: async () => ({ currentTurn: 10 }) }));
-vi.mock("@/lib/gameState", () => ({ getGameState: async () => ({ preset: "1991-default" }) }));
+vi.mock("@/lib/db/collections/gameState", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/db/collections/gameState")>()),
+  getGameStatePreset: async () => "1991-default",
+}));
+vi.mock("@/lib/gameState", () => ({
+  getGameState: async () => ({ preset: "1991-default" }),
+}));
 vi.mock("@/lib/parties/leadershipElectionFreeze", () => ({
   isLeadershipElectionFreezeActive: async () => false,
 }));

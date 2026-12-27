@@ -9,7 +9,7 @@
  */
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
-import UnionsPage from "./page";
+import UnionsLeaderboardClient from "./UnionsLeaderboardClient";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), back: vi.fn(), replace: vi.fn() }),
@@ -59,7 +59,7 @@ beforeEach(() => {
 
 describe("unions leaderboard render", () => {
   it("shows the real FDGB emblem, no borrowed logo for the AEU, and real membership/approval", async () => {
-    const { container } = render(<UnionsPage />);
+    const { container } = render(<UnionsLeaderboardClient />);
     await waitFor(() => expect(screen.getByText("Amalgamated Engineering Union")).toBeTruthy());
 
     const imgs = [...container.querySelectorAll("img")].map((i) => i.getAttribute("src") ?? "");

@@ -2,8 +2,8 @@
 import { Suspense } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import PacsPage from "./page";
-import PacDetailPage from "./[id]/page";
+import PacsPage from "./PacsClient";
+import PacDetailPage from "./[id]/PacDetailClient";
 import type { PacGroupDetail, PacListResponse } from "@/components/pacs/types";
 
 afterEach(() => {

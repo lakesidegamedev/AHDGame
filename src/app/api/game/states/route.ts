@@ -61,7 +61,7 @@ export async function GET(request: NextRequest) {
       headers: {
         // Non-admins see a subset filtered by enabled countries (cookie auth). A shared public
         // cache would serve the wrong document mix to other users when toggles or seeds change.
-        "Cache-Control": "private, max-age=120, stale-while-revalidate=600, no-transform",
+        "Cache-Control": "private, max-age=120, stale-while-revalidate=600",
       },
     });
   } catch (error) {

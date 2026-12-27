@@ -179,7 +179,7 @@ export function TurnProgressToast() {
                 className="text-primary transition-[stroke-dasharray] duration-500 ease-out motion-reduce:transition-none"
               />
             </svg>
-            <span className="text-caption font-semibold tabular-nums text-foreground">
+            <span className="text-body-sm font-semibold tabular-nums text-foreground">
               {ringLabel}
             </span>
           </div>

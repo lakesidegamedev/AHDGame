@@ -32,7 +32,7 @@ import { LIFE_EXPECTANCY_MID, PREVENTABLE_MORTALITY_MID } from "@/lib/demographi
 // per-country legislation seed files are in LOCAL CURRENCY UNITS with no USD
 // normalization, so a USD-scale half-sat may under/over-saturate other
 // countries. Flag for a per-country/currency-normalized constant.
-const HEALTH_SPEND_HALF_SAT = 4000;
+export const HEALTH_SPEND_HALF_SAT = 4000;
 
 const spendResp = (ctx: EngineNodeContext): number =>
   fundingResponse(ctx.spending["healthcare"] ?? 0, HEALTH_SPEND_HALF_SAT, 100); // 0..100
@@ -117,6 +117,7 @@ export const lifeExpectancyNode: RegistryNode = {
   // 1dp's half-grain, where policy-delta preservation reabsorbs every step
   // (the P2c rounding-plateau class) and the air→life edge dies.
   decimals: 2,
+  baselineDecimals: 4,
   compute: (ctx) => {
     const physicians = ctx.current["healthcare.physicianRate"] ?? 2.5;
     const preventable = ctx.current["healthcare.preventableMortality"] ?? PREVENTABLE_MORTALITY_MID; // per 100k

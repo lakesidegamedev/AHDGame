@@ -9,6 +9,7 @@ import { getCachedPublicViewingMode, isPublicApiReadBypassPath } from "@/lib/pub
 import { AUTH_COOKIE_NAME } from "@/lib/authCookieName";
 import { getSessionCookieOptions } from "@/lib/auth/sessionCookie";
 import { CHARACTER_GATE_COOKIE, isCharacterGatedPath } from "@/lib/auth/characterGate";
+import { WORLD_ACCESS_GATE_COOKIE, isWorldAccessGatedPath } from "@/lib/auth/worldAccessGate";
 import {
   isSingleplayer,
   SINGLEPLAYER_USER_ID,
@@ -18,15 +19,15 @@ import {
   hasSingleplayerOperatorAccess,
   SINGLEPLAYER_OPERATOR_HEADER,
 } from "@/lib/api/requireSingleplayer";
-import { getAuthUserFromToken, verifyAuthToken, type AuthUser } from "@/lib/auth";
+import { getAuthUserFromToken, verifyAuthToken, type AuthUser, type UserPayload } from "@/lib/auth";
 import {
   isReadOnlyPreviewBlocked,
-  isReadOnlyPreviewToken,
   READ_ONLY_PREVIEW_CODE,
   READ_ONLY_PREVIEW_MESSAGE,
 } from "@/lib/auth/supportPreview";
 import { legacyStockMarketRedirectUrl } from "@/lib/market/legacyStockMarketRedirect";
 import { errorResponse } from "@/lib/api/errors";
+import { assertSameOrigin } from "@/lib/api/assertSameOrigin";
 import {
   ACQUISITION_COOKIE,
   ACQUISITION_COOKIE_MAX_AGE_SECONDS,
@@ -69,14 +70,24 @@ const WIKI_PASSTHROUGH_PATHS = new Set([
  * dependency (JWT secret, DB) fails so callers fail closed with 503 without
  * clearing cookies.
  */
-async function getSessionUser(request: NextRequest): Promise<AuthUser | null> {
+async function getSessionUser(
+  request: NextRequest,
+  verifiedPayload?: UserPayload | null
+): Promise<AuthUser | null> {
   const token = request.cookies.get(AUTH_COOKIE_NAME)?.value;
   if (!token) return null;
-  return getAuthUserFromToken(token);
+  // Pass the already-verified payload when present so real sessions skip a
+  // second JWT verification, while unsigned test stubs keep the 1-arg call.
+  return verifiedPayload
+    ? getAuthUserFromToken(token, verifiedPayload)
+    : getAuthUserFromToken(token);
 }
 
-async function requestIsAdmin(request: NextRequest): Promise<boolean> {
-  const user = await getSessionUser(request);
+async function requestIsAdmin(
+  request: NextRequest,
+  verifiedPayload?: UserPayload | null
+): Promise<boolean> {
+  const user = await getSessionUser(request, verifiedPayload);
   return user?.isAdmin === true;
 }
 
@@ -97,11 +108,16 @@ function apiPassthrough(request: NextRequest): NextResponse {
  * page-serving JSON endpoints as a free, unauthenticated API. Writes keep their
  * own per-route auth; self-protected and pre-login namespaces stay reachable.
  */
-async function handleApiReadGate(request: NextRequest): Promise<NextResponse> {
+async function handleApiReadGate(
+  request: NextRequest,
+  verifiedPayload?: UserPayload | null
+): Promise<NextResponse> {
   const method = request.method.toUpperCase();
   // Only reads are gated here. Mutating routes enforce their own auth; the
   // VPN gate is the one write check that runs centrally.
-  if (method !== "GET" && method !== "HEAD") return handleApiWriteGate(request);
+  if (method !== "GET" && method !== "HEAD") {
+    return handleApiWriteGate(request, verifiedPayload);
+  }
 
   // Default-on flag: a DB blip fails open (never 401 every read on a hiccup).
   let publicViewing = true;
@@ -121,7 +137,7 @@ async function handleApiReadGate(request: NextRequest): Promise<NextResponse> {
   // sessions resolve to null and stay denied. A dependency failure fails
   // closed with 503 and never clears cookies.
   try {
-    if (await getSessionUser(request)) return apiPassthrough(request);
+    if (await getSessionUser(request, verifiedPayload)) return apiPassthrough(request);
   } catch {
     logger.warn("proxy", "Session lookup failed. Denying request.");
     return errorResponse(503, "Authentication service unavailable. Try again.", {
@@ -140,15 +156,36 @@ async function handleApiReadGate(request: NextRequest): Promise<NextResponse> {
  * game action is refused. Cheap checks run first: allowed paths and non-VPN
  * connections never touch the session. Fails open on any lookup error.
  */
-async function handleApiWriteGate(request: NextRequest): Promise<NextResponse> {
+async function handleApiWriteGate(
+  request: NextRequest,
+  verifiedPayload?: UserPayload | null
+): Promise<NextResponse> {
   const { pathname } = request.nextUrl;
+  const isAdminApiPath = pathname === "/api/admin" || pathname.startsWith("/api/admin/");
+  if (isAdminApiPath) {
+    const requireHeader =
+      request.cookies.has(AUTH_COOKIE_NAME) &&
+      !request.headers.has("x-api-key") &&
+      !request.headers.has("authorization");
+    const originError = assertSameOrigin(request, { requireHeader });
+    if (originError) {
+      originError.headers.set("Cache-Control", "private, no-store");
+      return originError;
+    }
+    const fetchSite = request.headers.get("sec-fetch-site")?.toLowerCase();
+    if (fetchSite && fetchSite !== "same-origin" && fetchSite !== "none") {
+      return errorResponse(403, "Cross-site admin request rejected.", {
+        headers: { "Cache-Control": "private, no-store" },
+      });
+    }
+  }
   if (!request.cookies.has(AUTH_COOKIE_NAME) || isVpnGateAllowedWritePath(pathname)) {
     return apiPassthrough(request);
   }
   try {
     const classification = await classifyIp(clientIpFromRequest(request));
     if (classification !== "vpn") return apiPassthrough(request);
-    const user = await getSessionUser(request);
+    const user = await getSessionUser(request, verifiedPayload);
     if (shouldBlockVpnRequest({ method: request.method, pathname, user, classification })) {
       return errorResponse(403, VPN_BLOCKED_MESSAGE, {
         code: VPN_BLOCKED_CODE,
@@ -240,7 +277,12 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
   const authCookieValue = request.cookies.get(AUTH_COOKIE_NAME)?.value;
-  const readOnlyPreview = await isReadOnlyPreviewToken(authCookieValue);
+  // Verify the session JWT at most once per request and pass the decoded payload
+  // through singleplayer checks and API/maintenance gates.
+  const verifiedPayload: UserPayload | null = authCookieValue
+    ? await verifyAuthToken(authCookieValue).catch(() => null)
+    : null;
+  const readOnlyPreview = verifiedPayload?.readOnlyPreview === true;
   if (readOnlyPreview && isReadOnlyPreviewBlocked(request.method, pathname)) {
     return previewResponse(
       errorResponse(403, READ_ONLY_PREVIEW_MESSAGE, { code: READ_ONLY_PREVIEW_CODE })
@@ -260,8 +302,7 @@ export async function proxy(request: NextRequest) {
       return privateAuthResponse(NextResponse.redirect(new URL("/profile", request.url)));
     }
 
-    const token = request.cookies.get(AUTH_COOKIE_NAME)?.value;
-    const session = token ? await verifyAuthToken(token).catch(() => null) : null;
+    const session = verifiedPayload;
     if (operator) {
       const expected = singleplayerSessionClaims();
       if (
@@ -343,6 +384,26 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL("/market?tab=stocks", request.url));
   }
 
+  // Redirect legacy /dashboard and /stockmarket/:country before RootLayout and
+  // RootTemplate run their database lookups.
+  if (pathname === "/dashboard") {
+    return NextResponse.redirect(new URL("/profile", request.url));
+  }
+
+  if (pathname.startsWith("/stockmarket/")) {
+    const rest = pathname.slice("/stockmarket/".length);
+    const segments = rest.split("/");
+    const isCountryOnly =
+      (segments.length === 1 && segments[0].length > 0) ||
+      (segments.length === 2 && segments[0].length > 0 && segments[1] === "");
+    if (isCountryOnly) {
+      const search = Object.fromEntries(request.nextUrl.searchParams.entries());
+      return NextResponse.redirect(
+        new URL(legacyStockMarketRedirectUrl(segments[0], search), request.url)
+      );
+    }
+  }
+
   const stockMarketMatch = pathname.match(/^\/country\/([a-z]{2,3})\/stockmarket$/i);
   if (stockMarketMatch) {
     const search = Object.fromEntries(request.nextUrl.searchParams.entries());
@@ -367,7 +428,7 @@ export async function proxy(request: NextRequest) {
   // API clients (which expect JSON) once `/api/` is in the matcher. Runs
   // host-independently so the gate also covers the wiki subdomain.
   if (pathname.startsWith("/api/")) {
-    return finalize(await handleApiReadGate(request));
+    return finalize(await handleApiReadGate(request, verifiedPayload));
   }
 
   // Wiki subdomain rewrite: / → /wiki, /elections/123 → /wiki/elections/123.
@@ -392,6 +453,13 @@ export async function proxy(request: NextRequest) {
   // every page load (so reset/retired/game-event character loss self-heals).
   // This is a UX redirect only — real data access stays guarded per route.
   const hasAuth = request.cookies.has(AUTH_COOKIE_NAME);
+  const needsWorldAccess = request.cookies.get(WORLD_ACCESS_GATE_COOKIE)?.value === "1";
+  if (hasAuth && needsWorldAccess && isWorldAccessGatedPath(pathname)) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/access";
+    url.search = "";
+    return privateAuthResponse(NextResponse.redirect(url));
+  }
   const needsCharacter = request.cookies.get(CHARACTER_GATE_COOKIE)?.value === "1";
   if (hasAuth && needsCharacter && isCharacterGatedPath(pathname)) {
     const url = request.nextUrl.clone();
@@ -426,7 +494,7 @@ export async function proxy(request: NextRequest) {
       // clears cookies.
       let isAdmin = false;
       try {
-        isAdmin = await requestIsAdmin(request);
+        isAdmin = await requestIsAdmin(request, verifiedPayload);
       } catch {
         logger.warn("proxy", "Maintenance gate session lookup failed. Denying request.");
         return errorResponse(503, "Authentication service unavailable. Try again.", {
@@ -464,8 +532,48 @@ export async function proxy(request: NextRequest) {
     return withAcquisitionCookie(request, rewritten, host);
   }
 
+  // Enforce publicViewingMode on the 1.24 SSR detail/list pages that hydrate
+  // game payloads directly on the server.
+  if (!singleplayer && isPrivateViewingSsrPath(pathname)) {
+    let publicViewing = true;
+    try {
+      publicViewing = await getCachedPublicViewingMode();
+    } catch (err) {
+      logger.warn("proxy", "Public-viewing lookup failed for SSR page. Allowing read.", {
+        error: err,
+      });
+    }
+    if (!publicViewing) {
+      try {
+        if (!(await getSessionUser(request, verifiedPayload))) {
+          const loginUrl = new URL("/login", request.url);
+          loginUrl.searchParams.set("next", pathname);
+          return privateAuthResponse(NextResponse.redirect(loginUrl));
+        }
+      } catch {
+        logger.warn("proxy", "Session lookup failed for SSR page. Denying request.");
+        return errorResponse(503, "Authentication service unavailable. Try again.", {
+          headers: { "Cache-Control": "private, no-store" },
+        });
+      }
+    }
+  }
+
   const response = passthrough(request);
   return finalize(singleplayer ? response : withAcquisitionCookie(request, response, host));
+}
+
+function isPrivateViewingSsrPath(pathname: string): boolean {
+  if (
+    pathname === "/pacs" ||
+    pathname.startsWith("/pacs/") ||
+    pathname.startsWith("/unions/") ||
+    pathname.startsWith("/corporation/")
+  ) {
+    return true;
+  }
+  const parts = pathname.split("/");
+  return parts.length >= 4 && parts[1] === "country" && parts[3] === "coalitions";
 }
 
 /**

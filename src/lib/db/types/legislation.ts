@@ -3,6 +3,7 @@ import type {
   ChamberApprovedRevision,
   OmnibusAmendmentRecord,
 } from "@/lib/appropriations/rules/amendments";
+import type { BillEarmarkRider } from "@/lib/appropriations/rules/earmarkRiders";
 import type { ObjectId } from "mongodb";
 import type {
   StateRatificationVote,
@@ -433,6 +434,9 @@ export interface StimulusChecksProvision {
   durationTurns: number;
 }
 
+export type PacContributionLawProvision =
+  import("@/lib/pacs/rules/contributionLaws").PacContributionLawProvisionInput;
+
 export type BillProvision =
   | PolicyProvision
   | TariffProvision
@@ -455,6 +459,7 @@ export type BillProvision =
   | EconomicSystemReformProvision
   | ConstitutionalReformProvision
   | StimulusChecksProvision
+  | PacContributionLawProvision
   | DeclareWarProvision
   | JoinConflictProvision;
 
@@ -487,7 +492,8 @@ export function isPolicyProvision(p: BillProvision): p is PolicyProvision {
     p.type !== "reset_law" &&
     p.type !== "economic_system_reform" &&
     p.type !== "constitutional_reform" &&
-    p.type !== "stimulus_checks"
+    p.type !== "stimulus_checks" &&
+    p.type !== "pac_contribution_law"
   );
 }
 
@@ -536,6 +542,8 @@ export interface Bill {
   lastChamberBounceAt?: Date;
   /** History of Majority Leader floor spending amendments applied to this omnibus bill. */
   supplyAmendments?: OmnibusAmendmentRecord[];
+  /** Regional earmark riders attached by chamber leadership or bill sponsor (capped at 3 / 5%). */
+  earmarkRiders?: BillEarmarkRider[];
   confidenceDesignation?: {
     pmCharacterId: ObjectId;
     formedAt: Date;
@@ -842,7 +850,13 @@ export interface LegislationTypePosition {
     | "federalAssembly"
     | "supremeSoviet"
     | "chamberOfThePeople" // Batch-A Eastern-bloc one-party lower chambers
-    | "chamber"; // BR Chamber of Deputies (lower house; added with 1953 Brazil legislation)
+    | "chamber" // BR Chamber of Deputies (lower house; added with 1953 Brazil legislation)
+    | "lokSabha"
+    | "houseOfReps"
+    | "legislativeYuan"
+    | "majlisAlShura"
+    | "majlis"
+    | "chamberOfDeputies"; // 2027-default expanded NPP lower chambers
 }
 
 /**
@@ -1158,7 +1172,15 @@ export interface LegislationType {
     | "ab"
     | "rtx"
     | "rca"
-    | "nen";
+    | "nen"
+    | "in"
+    | "au"
+    | "kr"
+    | "tw"
+    | "sa"
+    | "ir"
+    | "mx"
+    | "za";
 
   /**
    * Political-legislation v2 (spec §6): the typed law's metric targets,

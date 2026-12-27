@@ -64,9 +64,9 @@ export function ContingentElectionPanel({
     : null;
 
   return (
-    <div className="rounded-xl border border-amber-500/30 bg-gradient-to-br from-amber-500/10 to-amber-500/5 p-5 space-y-5">
+    <div className="rounded-xl border border-warning/30 bg-warning/10 p-5 space-y-5">
       <div>
-        <h3 className="text-body-lg font-semibold text-amber-200">Contingent election</h3>
+        <h3 className="text-body-lg font-semibold text-warning">Contingent election</h3>
         <p className="mt-1 text-body text-muted">
           No candidate reached 270 electoral votes. Under the 12th Amendment, the House elected the
           President from the top three EV finishers (one vote per state delegation;{" "}
@@ -76,12 +76,12 @@ export function ContingentElectionPanel({
             ` The Senate elected the Vice President from the top two running mates (${SENATE_CONTINGENT_THRESHOLD} votes needed).`}
         </p>
         {houseBallots.length > 1 && finalHouseBallot && (
-          <p className="mt-2 text-body text-amber-200/90">
+          <p className="mt-2 text-body text-foreground/90">
             The House required {houseBallots.length} ballots. {finalHouseBallot.reason}.
           </p>
         )}
         {resolutionMode === "contingent_deadlock" && contingentResult.deadlockBreakerUsed && (
-          <p className="mt-2 text-body text-amber-300/90">
+          <p className="mt-2 text-body text-warning">
             No chamber reached the required threshold on the simulated ballot. A deterministic
             deadlock breaker selected the winner
             {contingentResult.deadlockBreakerReason

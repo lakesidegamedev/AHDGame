@@ -124,6 +124,26 @@ export function calculateCreditRating(
   return getDebtThreshold(debtToGdpRatio, anchor).rating;
 }
 
+/**
+ * Cap a sovereign credit rating when severe inflation or deflation erodes real
+ * debt ratios so macro instability cannot masquerade as AAA creditworthiness.
+ */
+export function capCreditRatingForInflation(
+  rating: CreditRating,
+  inflationRate?: number | null
+): CreditRating {
+  if (typeof inflationRate !== "number" || !Number.isFinite(inflationRate)) return rating;
+  let ceiling: CreditRating | null = null;
+  if (inflationRate >= 25) ceiling = "B";
+  else if (inflationRate >= 15) ceiling = "BB";
+  else if (inflationRate >= 10) ceiling = "BBB";
+  else if (inflationRate >= 7 || inflationRate <= -2) ceiling = "A";
+  if (!ceiling) return rating;
+  const grade = DEBT_THRESHOLDS.findIndex((level) => level.rating === rating);
+  const cap = DEBT_THRESHOLDS.findIndex((level) => level.rating === ceiling);
+  return grade >= cap ? rating : ceiling;
+}
+
 export type SovereignRecoveryRatingContext = Pick<FederalBudget, "sovereignCrisisState"> &
   SovereignDefaultHistory;
 
@@ -148,7 +168,10 @@ export function capSovereignRecoveryRating(
 
 /** Reprice dated defaults even on the first turn before the rating cache is refreshed. */
 export function currentSovereignCreditRating(
-  budget: SovereignRecoveryRatingContext & Pick<FederalBudget, "creditRating" | "debtToGdpRatio">,
+  budget: SovereignRecoveryRatingContext &
+    Pick<FederalBudget, "creditRating" | "debtToGdpRatio"> & {
+      economicFactors?: { inflationRate?: number | null };
+    },
   turn: number
 ): CreditRating {
   const ordinaryRating =
@@ -158,7 +181,10 @@ export function currentSovereignCreditRating(
     Number.isFinite(budget.debtToGdpRatio)
       ? calculateCreditRating(budget.debtToGdpRatio)
       : budget.creditRating;
-  return capSovereignRecoveryRating(ordinaryRating, budget, turn);
+  return capCreditRatingForInflation(
+    capSovereignRecoveryRating(ordinaryRating, budget, turn),
+    budget.economicFactors?.inflationRate
+  );
 }
 
 /**

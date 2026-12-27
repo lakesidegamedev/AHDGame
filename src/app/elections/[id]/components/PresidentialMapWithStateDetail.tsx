@@ -191,7 +191,7 @@ export function PresidentialMapWithStateDetail({
             onClick={() => setFilterCompetitive((v) => !v)}
             className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-body font-medium transition-colors ${
               filterCompetitive
-                ? "border-yellow-500/60 bg-yellow-500/15 text-yellow-400"
+                ? "border-warning/60 bg-warning/15 text-warning"
                 : "border-card-border bg-card text-muted hover:text-foreground"
             }`}
             title="Highlight the 5 states with the closest margins"
@@ -211,7 +211,7 @@ export function PresidentialMapWithStateDetail({
             </svg>
             Competitive
             {filterCompetitive && (
-              <span className="rounded-full bg-yellow-500/30 px-1.5 py-0.5 text-body-sm leading-none">
+              <span className="rounded-full bg-warning/25 px-1.5 py-0.5 text-body-sm leading-none">
                 ON
               </span>
             )}

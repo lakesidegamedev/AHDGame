@@ -332,7 +332,7 @@ export async function GET(request: Request) {
         // 15-min stock cron), no auth/user context — safe to edge-cache. Matches
         // the /api/stock-exchange TTL so all viewers share one origin fetch.
         headers: {
-          "Cache-Control": "public, s-maxage=120, stale-while-revalidate=300, no-transform",
+          "Cache-Control": "public, s-maxage=120, stale-while-revalidate=300",
         },
       }
     );

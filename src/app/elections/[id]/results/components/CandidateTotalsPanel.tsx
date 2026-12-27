@@ -24,7 +24,7 @@ export function CandidateTotalsPanel({
   }
 
   return (
-    <div className="rounded-xl border border-card-border bg-card p-5">
+    <div className="rounded-xl border border-card-border bg-card p-5 shadow-card">
       <h3 className="mb-3 text-body-lg font-semibold">Candidates</h3>
       <div className="space-y-3">
         {candidates.map((c) => (
@@ -47,7 +47,7 @@ export function CandidateTotalsPanel({
                   </span>
                 )}
               </span>
-              <span className="text-body-sm text-muted tabular-nums">
+              <span className="font-mono text-body-sm text-muted tabular-nums">
                 {mode === "ev" && (
                   <>
                     <span className="font-semibold text-foreground">

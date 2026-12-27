@@ -101,7 +101,7 @@ export const carbonEmissionsNode: RegistryNode = {
   compute: (ctx) => {
     const mix = mixIntensity(sectorRows(ctx));
     const renewables = ctx.current["environment.renewableEnergy"] ?? 25; // %, root
-    return 12 * (mix / REFERENCE_MIX_INTENSITY) - (renewables - 25) * 0.1 - envResp(ctx) * 0.02;
+    return 12 * (mix / REFERENCE_MIX_INTENSITY) - (renewables - 25) * 0.1 - envResp(ctx) * 0.05;
   },
 };
 
@@ -156,11 +156,12 @@ export const floodRiskNode: RegistryNode = {
   // % of properties at significant flood risk, LOWER is better — aligned with
   // the uniform-seed derivation (18 − resilience·0.12): resilience investment
   // (defenses, planning) is the lever; the 18 is the exogenous climate floor.
-  inputs: ["environment.climateResilience"],
+  inputs: ["environment.climateResilience", { spending: "environment" }],
   bounds: [1, 30],
   inertia: 0.9,
   decimals: 2,
-  compute: (ctx) => 18 - (ctx.current["environment.climateResilience"] ?? 60) * 0.12,
+  compute: (ctx) =>
+    18 - (ctx.current["environment.climateResilience"] ?? 60) * 0.12 - envResp(ctx) * 0.04,
 };
 
 // IE-only seed (not uniform-seeded) — the persist gate scopes it.

@@ -12,6 +12,7 @@ import { withTurnValueSettlement } from "./withTurnValueSettlement";
 import { aggregateEuroPolicyIndicators, euroPolicyBankId } from "@/lib/currency/euro/rules";
 import { getGdpAnchorRate } from "@/lib/currency/gdpAnchorRate";
 import { getEraMonetaryBaseline } from "@/lib/constants/monetaryEra";
+import { resolvePriceIndex } from "@/lib/metricEngine/rules/priceLevel";
 import { syncEuroMonetaryPolicy } from "@/lib/currency/euro/service";
 import type { Db, UpdateOneModel } from "mongodb";
 import { ObjectId } from "mongodb";
@@ -430,8 +431,14 @@ async function applyChairTurn(db: Db, currentTurn: number): Promise<CentralBankC
                       ? Math.min(rawInfl, expInfl)
                       : rawInfl
                   : rawInfl;
+              const memberPriceIndex = Math.max(
+                0.1,
+                resolvePriceIndex(budget?.economicFactors?.householdPriceIndex)
+              );
               return {
-                gdpAnchor: (budget?.gdp ?? NaN) * getGdpAnchorRate(country, gameState?.preset),
+                gdpAnchor:
+                  ((budget?.gdp ?? NaN) / memberPriceIndex) *
+                  getGdpAnchorRate(country, gameState?.preset),
                 inflationRate: effectiveInfl ?? NaN,
                 gdpGrowth: metrics?.economic?.gdpGrowth?.value ?? TARGET_GROWTH,
                 targetInflation: getInflationTarget(country, currentYear),
@@ -455,8 +462,14 @@ async function applyChairTurn(db: Db, currentTurn: number): Promise<CentralBankC
           const budget = budgetById.get(getNationalBudgetId(country));
           const metricId = getNationalDocId(country);
           const metrics = metricId ? metricsById.get(metricId) : undefined;
+          const memberPriceIndex = Math.max(
+            0.1,
+            resolvePriceIndex(budget?.economicFactors?.householdPriceIndex)
+          );
           return {
-            gdpAnchor: (budget?.gdp ?? NaN) * getGdpAnchorRate(country, gameState?.preset),
+            gdpAnchor:
+              ((budget?.gdp ?? NaN) / memberPriceIndex) *
+              getGdpAnchorRate(country, gameState?.preset),
             inflationRate: budget?.economicFactors?.inflationRate ?? NaN,
             gdpGrowth: metrics?.economic?.gdpGrowth?.value ?? NaN,
             targetInflation: getInflationTarget(country, currentYear),

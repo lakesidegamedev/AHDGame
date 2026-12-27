@@ -77,12 +77,14 @@ export async function ensureJPRegionalCouncilElections(
   inFlightTurn?: number
 ): Promise<void> {
   const db = await getDb();
-  const { currentTurn: persistedTurn, ctx } = await getCurrentTurnAndCtx(db);
+  const { currentTurn: persistedTurn, ctx, regionMode } = await getCurrentTurnAndCtx(db);
   const currentTurn = inFlightTurn ?? persistedTurn;
 
   const jpRegions = await statesCollection(db)
     .find({ countryId: "JP" }, { projection: { _id: 1, stateSenateSeats: 1 } })
     .toArray();
+  // Suppress redundant prefectural assemblies on 1-region JP_ALL in RP mode.
+  if (regionMode === "rp" && jpRegions.length <= 1) return;
   const regions = jpRegions.map((r) => ({ id: r._id as string, seats: r.stateSenateSeats }));
   if (regions.length === 0) return;
 

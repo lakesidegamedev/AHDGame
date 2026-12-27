@@ -45,6 +45,7 @@ export function BulkOperationsBar({
   scopes,
   selectedIds,
   onClearSelection,
+  selectionActions,
   plantsMode,
   labourEnabled,
   pricingEnabled,
@@ -55,6 +56,7 @@ export function BulkOperationsBar({
   scopes: OperationsScope[];
   selectedIds: string[];
   onClearSelection: () => void;
+  selectionActions?: React.ReactNode;
   plantsMode: boolean;
   labourEnabled: boolean;
   pricingEnabled: boolean;
@@ -170,10 +172,11 @@ export function BulkOperationsBar({
     <div className="space-y-1.5 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border/80 bg-card-elevated/30 px-2.5 py-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-body-sm">
         {usingSelection ? (
-          <div className="inline-flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="font-medium text-foreground">
               Target: {selectedIds.length} selected
             </span>
+            {selectionActions}
             <SmallButton onClick={onClearSelection}>Clear</SmallButton>
           </div>
         ) : (

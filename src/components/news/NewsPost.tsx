@@ -7,10 +7,12 @@ import { useState, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Avatar } from "@/components/Avatar";
+import { CountryFlag } from "@/components/CountryFlag";
 import { SubscribeButton } from "@/components/SubscribeButton";
 import { bypassNextImageOptimization } from "@/lib/images/bypassImageOptimization";
 import { getPartyColor } from "@/lib/utils/politics";
 import { GameMonthTime } from "@/components/time/GameMonthTime";
+import { AutoTranslatedText } from "@/components/translation/AutoTranslatedText";
 import type { NewsCategory, NewsFeedType } from "@/lib/db/types/newsPost";
 import type { ProfileBorderKey } from "@/lib/db/types/patreon";
 
@@ -41,6 +43,8 @@ export interface SerializedPost {
 
 export interface SerializedReply {
   _id: string;
+  authorId?: string;
+  authorSequentialId?: number | null;
   authorName: string;
   authorAvatarUrl: string | null;
   authorParty: string | null;
@@ -311,13 +315,19 @@ export function NewsPost({
             </svg>
           </div>
         ) : (
-          <Avatar
-            url={post.authorAvatarUrl}
-            name={post.authorName}
-            size="h-9 w-9"
-            borderKey={post.authorBorderKey}
-            tintColor={post.authorTintColor}
-          />
+          <Link
+            href={`/character/${post.authorSequentialId ?? post.authorId}`}
+            className="shrink-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            aria-label={post.authorName}
+          >
+            <Avatar
+              url={post.authorAvatarUrl}
+              name={post.authorName}
+              size="h-9 w-9"
+              borderKey={post.authorBorderKey}
+              tintColor={post.authorTintColor}
+            />
+          </Link>
         )}
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
@@ -474,9 +484,19 @@ export function NewsPost({
       ) : (
         <>
           {/* Title */}
-          {post.title && (
-            <p className="mb-1 text-body font-semibold text-foreground">{post.title}</p>
-          )}
+          {post.title &&
+            (post.isSystem ? (
+              <p className="mb-1 text-body font-semibold text-foreground">{post.title}</p>
+            ) : (
+              <div className="mb-1">
+                <AutoTranslatedText
+                  text={post.title}
+                  render={(displayTitle) => (
+                    <p className="text-body font-semibold text-foreground">{displayTitle}</p>
+                  )}
+                />
+              </div>
+            ))}
 
           {/* Optional hero image */}
           {post.imageUrl && !post.isSystem && (
@@ -495,15 +515,32 @@ export function NewsPost({
           )}
 
           {/* Content */}
-          <p className="mb-3 text-body leading-relaxed whitespace-pre-wrap break-words">
-            {countrySource ? post.content.slice(0, countrySource.index) : post.content}
-          </p>
+          {post.isSystem ? (
+            <p className="mb-3 text-body leading-relaxed whitespace-pre-wrap break-words">
+              {countrySource ? post.content.slice(0, countrySource.index) : post.content}
+            </p>
+          ) : (
+            <div className="mb-3">
+              <AutoTranslatedText
+                text={post.content}
+                render={(displayContent) => (
+                  <p className="text-body leading-relaxed whitespace-pre-wrap break-words">
+                    {displayContent}
+                  </p>
+                )}
+              />
+            </div>
+          )}
           {countrySource && (
             <Link
               href={countrySource[1]}
-              className="mb-3 inline-block text-body text-primary underline"
+              className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-card-border bg-card-muted px-2.5 py-1 text-body-sm font-medium text-primary hover:border-primary/40 hover:underline"
             >
-              View country
+              <CountryFlag
+                country={countrySource[1].replace("/country/", "").toUpperCase()}
+                size="sm"
+              />
+              <span>View country</span>
             </Link>
           )}
         </>
@@ -516,9 +553,9 @@ export function NewsPost({
           disabled={!canInteract || !!reactingTo}
           className={`flex items-center gap-1.5 text-body-sm transition-colors ${
             post.userReaction === "agree"
-              ? "text-green-500"
+              ? "text-success"
               : canInteract
-                ? "text-muted hover:text-green-500"
+                ? "text-muted hover:text-success"
                 : "text-muted cursor-default"
           }`}
           title={canInteract ? "Agree" : "Log in to react"}
@@ -539,9 +576,9 @@ export function NewsPost({
           disabled={!canInteract || !!reactingTo}
           className={`flex items-center gap-1.5 text-body-sm transition-colors ${
             post.userReaction === "disagree"
-              ? "text-red-500"
+              ? "text-error"
               : canInteract
-                ? "text-muted hover:text-red-500"
+                ? "text-muted hover:text-error"
                 : "text-muted cursor-default"
           }`}
           title={canInteract ? "Disagree" : "Log in to react"}
@@ -591,30 +628,66 @@ export function NewsPost({
           ) : replies.length === 0 && replyCount === 0 ? (
             <p className="text-body-sm text-muted">No replies yet.</p>
           ) : (
-            replies.map((reply) => (
-              <div key={reply._id} className="flex gap-2.5">
-                <Avatar
-                  url={reply.authorAvatarUrl}
-                  name={reply.authorName}
-                  size="h-7 w-7"
-                  borderKey={reply.authorBorderKey}
-                  tintColor={reply.authorTintColor}
-                />
-                <div className="flex-1 min-w-0 rounded-lg bg-card-muted/60 p-2.5">
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className="text-body-sm font-medium">{reply.authorName}</span>
-                    <PartyBadge party={reply.authorParty} />
-                    <GameMonthTime
-                      className="ml-auto text-body-sm text-muted"
-                      value={reply.createdAt}
+            replies.map((reply) => {
+              const replyHref =
+                reply.authorSequentialId != null || reply.authorId
+                  ? `/character/${reply.authorSequentialId ?? reply.authorId}`
+                  : null;
+              return (
+                <div key={reply._id} className="flex gap-2.5">
+                  {replyHref ? (
+                    <Link
+                      href={replyHref}
+                      className="shrink-0 self-start rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      aria-label={reply.authorName}
+                    >
+                      <Avatar
+                        url={reply.authorAvatarUrl}
+                        name={reply.authorName}
+                        size="h-7 w-7"
+                        borderKey={reply.authorBorderKey}
+                        tintColor={reply.authorTintColor}
+                      />
+                    </Link>
+                  ) : (
+                    <Avatar
+                      url={reply.authorAvatarUrl}
+                      name={reply.authorName}
+                      size="h-7 w-7"
+                      borderKey={reply.authorBorderKey}
+                      tintColor={reply.authorTintColor}
+                    />
+                  )}
+                  <div className="flex-1 min-w-0 rounded-lg bg-card-muted/60 p-2.5">
+                    <div className="mb-1 flex flex-wrap items-center gap-2">
+                      {replyHref ? (
+                        <Link
+                          href={replyHref}
+                          className="text-body-sm font-semibold text-foreground hover:text-primary hover:underline"
+                        >
+                          {reply.authorName}
+                        </Link>
+                      ) : (
+                        <span className="text-body-sm font-medium">{reply.authorName}</span>
+                      )}
+                      <PartyBadge party={reply.authorParty} />
+                      <GameMonthTime
+                        className="ml-auto text-body-sm text-muted"
+                        value={reply.createdAt}
+                      />
+                    </div>
+                    <AutoTranslatedText
+                      text={reply.content}
+                      render={(displayReply) => (
+                        <p className="text-body-sm leading-relaxed whitespace-pre-wrap break-words text-foreground/90">
+                          {displayReply}
+                        </p>
+                      )}
                     />
                   </div>
-                  <p className="text-body-sm leading-relaxed whitespace-pre-wrap break-words text-foreground/90">
-                    {reply.content}
-                  </p>
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
 
           {canInteract && (

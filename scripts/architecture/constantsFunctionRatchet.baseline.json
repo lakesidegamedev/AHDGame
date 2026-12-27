@@ -68,7 +68,7 @@
     "src/lib/constants/referendum.ts": 4,
     "src/lib/constants/referendumCohorts.ts": 1,
     "src/lib/constants/regionBanner.ts": 2,
-    "src/lib/constants/sectorSeedEra.ts": 8,
+    "src/lib/constants/sectorSeedEra.ts": 9,
     "src/lib/constants/sectorStrategies.ts": 3,
     "src/lib/constants/settlementCrisis.ts": 10,
     "src/lib/constants/stateAdjacency.ts": 1,

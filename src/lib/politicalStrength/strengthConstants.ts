@@ -35,6 +35,14 @@ import { AB_ECONOMY } from "@/lib/countries/ab/economy";
 import { RTX_ECONOMY } from "@/lib/countries/rtx/economy";
 import { NEN_ECONOMY } from "@/lib/countries/nen/economy";
 import { RCA_ECONOMY } from "@/lib/countries/rca/economy";
+import { IN_ECONOMY } from "@/lib/countries/in/economy";
+import { AU_ECONOMY } from "@/lib/countries/au/economy";
+import { KR_ECONOMY } from "@/lib/countries/kr/economy";
+import { TW_ECONOMY } from "@/lib/countries/tw/economy";
+import { SA_ECONOMY } from "@/lib/countries/sa/economy";
+import { IR_ECONOMY } from "@/lib/countries/ir/economy";
+import { MX_ECONOMY } from "@/lib/countries/mx/economy";
+import { ZA_ECONOMY } from "@/lib/countries/za/economy";
 
 /**
  * Political Strength reserve and pressure-ladder constants for Phase 3.
@@ -107,6 +115,14 @@ export const TREASURY_PS_RATE_BY_COUNTRY: Record<CountryId, { national: number; 
   RTX: RTX_ECONOMY.tax.treasuryPsRate,
   NEN: NEN_ECONOMY.tax.treasuryPsRate,
   RCA: RCA_ECONOMY.tax.treasuryPsRate,
+  IN: IN_ECONOMY.tax.treasuryPsRate,
+  AU: AU_ECONOMY.tax.treasuryPsRate,
+  KR: KR_ECONOMY.tax.treasuryPsRate,
+  TW: TW_ECONOMY.tax.treasuryPsRate,
+  SA: SA_ECONOMY.tax.treasuryPsRate,
+  IR: IR_ECONOMY.tax.treasuryPsRate,
+  MX: MX_ECONOMY.tax.treasuryPsRate,
+  ZA: ZA_ECONOMY.tax.treasuryPsRate,
 } as const;
 
 // ─── Pressure ladder ────────────────────────────────────────────────────────
@@ -250,6 +266,14 @@ export const REGION_COUNT_BY_COUNTRY: Record<CountryId, number> = {
   RTX: 6, // 6 authored regions (seeded at independence)
   NEN: 6, // 6 authored regions (seeded at independence)
   RCA: 6, // 6 authored regions (seeded at independence)
+  IN: 6, // 6 authored macro-regions (2027-default)
+  AU: 8, // 6 states + 2 territories (2027-default)
+  KR: 6, // 6 authored macro-regions (2027-default)
+  TW: 5, // 5 authored macro-regions (2027-default)
+  SA: 5, // 5 authored macro-regions (2027-default)
+  IR: 5, // 5 authored macro-regions (2027-default)
+  MX: 5, // 5 authored macro-regions (2027-default)
+  ZA: 5, // 5 authored macro-regions (2027-default)
 } as const;
 
 /**
@@ -375,23 +399,8 @@ export const ORG_BUILD_TREASURY_FRACTION = 0.075 as const;
 export const ORG_BUILD_MIN_FUNDED_FRACTION = 0.25 as const;
 
 /**
- * Band the per-state size multiplier is clamped into (see `orgBuildSizeMultiplier`).
- *
- * Build Org's price scales with state size because Org is consumed as a
- * normalized SHARE of its state, so a flat price underprices the states worth
- * winning.
- *
- * Two deliberate limits:
- *  - The curve is a SQUARE ROOT, not linear. Linear on the live US spread would
- *    make tiny-state Org nearly free and turn farming it into the dominant
- *    strategy.
- *  - The result is clamped into this band, so the widest real spread (US, 63.7x
- *    population) resolves to a 4x price range rather than 8x raw.
- *
- * The multiplier averages 1 ACROSS REGIONS, not across clicks. Players organize
- * where it matters, so the click-weighted mean is ~1.35 and the effective
- * `ORG_BUILD_TREASURY_FRACTION` level runs ~13.5% above where it was calibrated.
- * Paying more IS the mechanic: the dearer clicks buy the most valuable Org.
+ * Band clamping the per-state square-root size multiplier (see `orgBuildSizeMultiplier`).
+ * Limits US's 63.7x population spread to a 4x price range so small states aren't farmed.
  */
 export const ORG_BUILD_SIZE_MULTIPLIER_MIN = 0.5 as const;
 export const ORG_BUILD_SIZE_MULTIPLIER_MAX = 2.0 as const;

@@ -32,11 +32,15 @@ const BrowserPreferencesContext = createContext<BrowserPreferencesContextValue |
 
 function applyPreferences(preferences: BrowserPreferences): boolean {
   const lowRam = isLowRamDevice(preferences.lowRamMode);
+  const nextLowRam = lowRam ? "true" : "false";
+  const prevLowRam = document.documentElement.dataset.lowRam;
   document.documentElement.dataset.reduceMotion = preferences.reducedMotion ? "true" : "false";
   document.documentElement.dataset.highContrast = preferences.highContrast ? "true" : "false";
-  document.documentElement.dataset.lowRam = lowRam ? "true" : "false";
+  document.documentElement.dataset.lowRam = nextLowRam;
   document.documentElement.lang = preferences.language;
-  window.dispatchEvent(new Event(LOW_RAM_CHANGE_EVENT));
+  if (prevLowRam !== nextLowRam) {
+    window.dispatchEvent(new Event(LOW_RAM_CHANGE_EVENT));
+  }
   return lowRam;
 }
 

@@ -1,7 +1,7 @@
 import type { Db } from "mongodb";
 import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { PoliticalParty } from "@/lib/db/types/party";
-import type { CountryId } from "@/lib/constants/countries";
+import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 
@@ -31,12 +31,30 @@ function partyColor(partyId: string, storedColor?: string): string {
 
 export async function computeGovernorMap(
   db: Db,
-  countryId: CountryId
+  countryId: CountryId,
+  preloaded?: {
+    parties?: Pick<PoliticalParty, "sequentialId" | "name" | "color">[];
+    officials?: ElectedOfficial[];
+  }
 ): Promise<Record<string, MapGovernorState>> {
-  // Query without countryId filter since older records may not have it set
+  const countryFilter =
+    countryId === COUNTRY_CONFIGS.US.id
+      ? { $or: [{ countryId }, { countryId: { $exists: false } }] }
+      : { countryId };
   const [parties, allGovernors] = await Promise.all([
-    politicalPartiesCollection(db).find({ countryId }).toArray(),
-    electedOfficialsCollection(db).find({ officeType: "governor" }).toArray(),
+    preloaded?.parties
+      ? Promise.resolve(preloaded.parties)
+      : politicalPartiesCollection(db)
+          .find({ countryId }, { projection: { sequentialId: 1, name: 1, color: 1 } })
+          .toArray(),
+    preloaded?.officials
+      ? Promise.resolve(preloaded.officials.filter((o) => o.officeType === "governor"))
+      : electedOfficialsCollection(db)
+          .find(
+            { officeType: "governor", ...countryFilter },
+            { projection: { state: 1, party: 1, characterName: 1, countryId: 1 } }
+          )
+          .toArray(),
   ]);
   // Filter to correct country using countryId field
   const governors = allGovernors.filter((g) => g.state && (g.countryId ?? "US") === countryId);

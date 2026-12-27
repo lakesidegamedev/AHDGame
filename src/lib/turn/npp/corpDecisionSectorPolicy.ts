@@ -23,6 +23,7 @@ import { buildNppGlutMothballUpdates } from "@/lib/turn/npp/glutMothballing";
 import { operatorMay } from "@/lib/corporations/rules/operatorPolicy";
 import { chooseTransitionConversion } from "@/lib/turn/npp/rules/transitionConversion";
 import { groupNeedForLane, groupNeedForSector } from "@/lib/corporations/groups/supplyNeeds";
+import { evaluateGroupSupplySectorStatus } from "@/lib/corporations/groups/rules/supplyFocus";
 import { industryConversionFields } from "@/lib/corporations/retooling/conversion";
 import { hasConversionBudget } from "@/lib/market/producerMarket/transitionRules";
 import { pushFundedZeroSalesMothballs } from "@/lib/turn/npp/fundedZeroSalesMothball";
@@ -244,6 +245,7 @@ export function applyNppSectorPolicies({
     marketSaturationOf: placementSignals?.marketSaturationOf,
     fundedWorldEpoch: ctx.fundedWorldEpoch,
     soldShareWorld,
+    groupSupplyNeeds: ctx.groupSupplyNeeds,
   });
   sectorUpdates.push(...mothballUpdates);
   const newlyMothballedIds = new Set(
@@ -397,6 +399,15 @@ export function applyNppSectorPolicies({
         inputPressure,
         marginPct: sp.margin,
         pricingStepScale: competence.pricingStepScale,
+        ...(ctx.groupSupplyNeeds
+          ? {
+              groupSupplyTarget: evaluateGroupSupplySectorStatus(
+                sp.sector,
+                ctx.groupSupplyNeeds,
+                ctx.turn
+              ).feedsGroup,
+            }
+          : {}),
       });
       if (pricing.changed) {
         const $set: Record<string, unknown> = { updatedAt: now };

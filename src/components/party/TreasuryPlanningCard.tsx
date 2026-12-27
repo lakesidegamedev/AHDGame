@@ -1,6 +1,6 @@
 "use client";
 
-import { Input } from "@/components/ui";
+import { Input } from "@/components/ui/Input";
 import { toneBg } from "@/lib/ui/tone";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { formatLocalAmount, formatLocalAmountFull } from "@/lib/utils/formattersCore";

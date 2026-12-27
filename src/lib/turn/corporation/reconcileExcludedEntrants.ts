@@ -20,17 +20,23 @@ export async function reconcileExcludedEntrants(
     payload: string;
     digest: string;
     status: string;
+    targetSectorIds?: string[];
   }>(db).findOne(
     { _id: JSON.stringify([worldEpoch, openingTurn]), status: "settled" },
-    { projection: { payload: 1, digest: 1, status: 1 } }
+    { projection: { payload: 1, digest: 1, status: 1, targetSectorIds: 1 } }
   );
   if (!record) return new Map();
-  const targets = (await decodeReceipt(
-    db,
-    record,
-    (root) => (root as { targets: unknown }).targets
-  )) as { sectorId: string }[];
-  const included = new Set(targets.map((t) => t.sectorId));
+  let included: Set<string>;
+  if (Array.isArray(record.targetSectorIds)) {
+    included = new Set(record.targetSectorIds);
+  } else {
+    const targets = (await decodeReceipt(
+      db,
+      record,
+      (root) => (root as { targets: unknown }).targets
+    )) as { sectorId: string }[];
+    included = new Set(targets.map((t) => t.sectorId));
+  }
   return new Map(
     candidates.flatMap((sector) => {
       const id = sector._id.toHexString();

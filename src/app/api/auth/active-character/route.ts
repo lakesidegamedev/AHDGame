@@ -8,6 +8,7 @@ import { NextResponse } from "next/server";
 import { withNoStore } from "@/lib/api/withNoStore";
 import { getDb } from "@/lib/mongodb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
+import { assertSameOrigin } from "@/lib/api/assertSameOrigin";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { parseJsonBody, schemas } from "@/lib/api/validate";
 import { ObjectId } from "mongodb";
@@ -17,6 +18,7 @@ import { getClientIp } from "@/lib/utils/network";
 import { createHash } from "crypto";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { usersCollection } from "@/lib/db/repositories/users";
+import { invalidateCachedUser } from "@/lib/auth/userDocCache";
 import type { Document } from "mongodb";
 
 const schema = z.object({
@@ -44,6 +46,8 @@ function hashIp(ip: string): string | undefined {
 
 async function handlePATCH(request: Request) {
   try {
+    const originError = assertSameOrigin(request);
+    if (originError) return originError;
     const auth = await requireBasicAuth();
     if (!auth.ok) return auth.response;
 
@@ -80,6 +84,7 @@ async function handlePATCH(request: Request) {
       { _id: userId },
       { $set: { activeCharacterId: characterId, activeCharacterType: "character" } }
     );
+    invalidateCachedUser(auth.user.userId);
 
     recordAudit({
       source: "api",

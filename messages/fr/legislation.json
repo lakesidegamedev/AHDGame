@@ -1,0 +1,8 @@
+{
+  "legislation": {
+    "minimumWageFloor": {
+      "sets": "Plancher salarial : fixe le salaire minimum national à {percent}% du salaire médian. Les entreprises des secteurs payant moins doivent relever leurs salaires à ce niveau.",
+      "none": "Plancher salarial : ne fixe aucun salaire minimum national, donc aucun secteur ne voit ses salaires relevés par la loi."
+    }
+  }
+}

@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
+import { StateFlag } from "@/components/StateFlag";
 import { natMoney } from "@/components/national/natMoney";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import type { AuctionListing } from "@/lib/nationalization/auctionListing";
@@ -160,7 +161,9 @@ function AuctionRow({
   return (
     <div
       id={`auction-${auction.auctionId}`}
-      className="scroll-mt-24 rounded-lg border border-card-border bg-card-muted p-4"
+      className={`scroll-mt-24 rounded-lg border border-card-border bg-card-muted p-4 ${
+        turnsLeft <= 6 ? "border-l-2 border-l-warning" : ""
+      }`}
     >
       {/* Header: corp + countdown */}
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -171,12 +174,18 @@ function AuctionRow({
           >
             {auction.corpName}
           </Link>
-          <div className="mt-0.5 text-body-sm text-muted">
-            <span className="capitalize">{auction.leadSectorType.replace(/_/g, " ")}</span> · HQ{" "}
-            {auction.hqStateName}
+          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-body-sm text-muted">
+            <span className="capitalize">{auction.leadSectorType.replace(/_/g, " ")}</span>
+            <span>· HQ</span>
+            <StateFlag stateId={auction.hqStateId} size="sm" />
+            <span>{auction.hqStateName}</span>
           </div>
         </div>
-        <span className="shrink-0 text-body-sm text-muted">
+        <span
+          className={`shrink-0 font-mono text-body-sm tabular-nums ${
+            turnsLeft <= 6 ? "font-medium text-warning" : "text-muted"
+          }`}
+        >
           {turnsLeft} turn{turnsLeft === 1 ? "" : "s"} left · {auction.bidCount} bid
           {auction.bidCount === 1 ? "" : "s"}
         </span>
@@ -187,10 +196,13 @@ function AuctionRow({
         {auction.sectors.map((s) => (
           <span
             key={`${s.sectorType}-${s.stateId}`}
-            className="inline-flex items-center gap-1 rounded-full border border-card-border bg-card px-2 py-0.5 text-body-sm text-muted"
+            className="inline-flex items-center gap-1.5 rounded-full border border-card-border bg-card px-2 py-0.5 text-body-sm text-muted"
           >
-            <span className="capitalize text-foreground">{s.sectorType.replace(/_/g, " ")}</span>·{" "}
-            {s.stateName} · {money(s.revenuePerTurn)}/turn
+            <StateFlag stateId={s.stateId} size="sm" />
+            <span className="capitalize text-foreground">
+              {s.sectorType.replace(/_/g, " ")}
+            </span>· {s.stateName} ·{" "}
+            <span className="font-mono tabular-nums">{money(s.revenuePerTurn)}/turn</span>
           </span>
         ))}
       </div>
@@ -313,7 +325,7 @@ function Figure({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex flex-col">
       <span className="uppercase tracking-wide text-muted/70">{label}</span>
-      <span className="font-medium text-foreground">{value}</span>
+      <span className="font-mono font-medium tabular-nums text-foreground">{value}</span>
     </div>
   );
 }

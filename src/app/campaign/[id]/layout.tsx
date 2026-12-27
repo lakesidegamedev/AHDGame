@@ -10,32 +10,26 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { electionsCollection } from "@/lib/db/repositories/elections";
 import { campaignsCollection } from "@/lib/db/repositories/campaigns";
+import type { CountryId } from "@/lib/constants/countriesCore";
+import { formatElectionTypeLabel } from "@/lib/utils/electionLabels";
+import { formatRaceRegion } from "@/lib/utils/raceLocationLabel";
 
 interface LayoutProps {
   children: React.ReactNode;
   params: Promise<{ id: string }>;
 }
 
-const ELECTION_TYPE_LABELS: Record<string, string> = {
-  president: "Presidential Election",
-  senate: "Senate Election",
-  house: "House Election",
-  governor: "Governor Election",
-  stateSenate: "State Senate Election",
-  commons: "General Election",
-  primeMinister: "Prime Minister Election",
-  holyrood: "Holyrood Election",
-  senedd: "Senedd Election",
-};
-
-function describeElection(election: Pick<Election, "electionType" | "state"> | null): string {
+function describeElection(
+  election: Pick<Election, "electionType" | "state" | "countryId"> | null
+): string {
   if (!election) return "Election";
-  const typeLabel = ELECTION_TYPE_LABELS[election.electionType] ?? "Election";
-  const stateStr =
-    election.state &&
-    !["president", "commons", "snap_commons", "primeMinister"].includes(election.electionType)
-      ? ` — ${election.state}`
-      : "";
+  const countryId = (election.countryId ?? "US") as CountryId;
+  const typeLabel = `${formatElectionTypeLabel(election.electionType, countryId)} Election`;
+  const isNationwide =
+    !election.state ||
+    election.state.toUpperCase() === countryId.toUpperCase() ||
+    ["president", "commons", "snap_commons", "primeMinister"].includes(election.electionType);
+  const stateStr = isNationwide ? "" : ` - ${formatRaceRegion(election.state, countryId)}`;
   return `${typeLabel}${stateStr}`;
 }
 
@@ -57,7 +51,7 @@ export async function generateMetadata({
   const [election, candidate, npp] = await Promise.all([
     electionsCollection(db).findOne(
       { _id: campaign.electionId },
-      { projection: { electionType: 1, state: 1 } }
+      { projection: { electionType: 1, state: 1, countryId: 1 } }
     ),
     campaign.candidateIsNPP
       ? Promise.resolve(null)

@@ -23,7 +23,7 @@ import { PER_TURN } from "@/lib/commodities/perTurnUnits";
 import { COMMODITY_ICONS, type CommodityType } from "@/lib/constants/commoditiesCore";
 import { formatCount, formatPercentDelta } from "@/lib/ui/numbers";
 import { InfoTooltip } from "@/components/InfoTooltip";
-import { Tooltip } from "@/components/ui";
+import { Tooltip } from "@/components/ui/Tooltip";
 
 interface BalanceDisplay {
   kind: CommodityBalanceKind;

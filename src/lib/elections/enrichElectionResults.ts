@@ -834,6 +834,21 @@ export async function enrichElectionResults(
     // National Mood gauge input (president only, when the engine recorded one).
     ...(context.economicReferendum ? { economicReferendum: context.economicReferendum } : {}),
     ...(context.democraticHealth ? { democraticHealth: context.democraticHealth } : {}),
+    ...(context.election.snapLegitimacy ? { snapLegitimacy: context.election.snapLegitimacy } : {}),
+    ...(context.unionEndorsements && context.unionEndorsements.length > 0
+      ? {
+          unionEndorsements: context.unionEndorsements.map((ue) => ({
+            unionId: ue.unionId.toString(),
+            unionName: ue.unionName,
+            candidateId: ue.candidateId.toString(),
+            candidateName: ue.candidateName,
+            effectDelta: ue.effectDelta,
+            isBackfire: ue.isBackfire,
+            ...(ue.status ? { status: ue.status } : {}),
+            ...(ue.betrayedBillTitle ? { betrayedBillTitle: ue.betrayedBillTitle } : {}),
+          })),
+        }
+      : {}),
     ...(context.factorLedger ? { factorLedger: context.factorLedger } : {}),
 
     // Registration Influence card inputs (US presidential general only).

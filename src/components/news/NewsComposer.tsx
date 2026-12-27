@@ -229,7 +229,7 @@ export function NewsComposer({
           )}
 
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-            <span className={`text-body-sm ${remaining < 100 ? "text-amber-500" : "text-muted"}`}>
+            <span className={`text-body-sm ${remaining < 100 ? "text-warning" : "text-muted"}`}>
               {remaining} characters remaining
             </span>
             <button

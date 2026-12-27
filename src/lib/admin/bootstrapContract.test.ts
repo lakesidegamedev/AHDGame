@@ -195,12 +195,15 @@ describe("bootstrap contract: seed manifest", () => {
       path.resolve(process.cwd(), "src/lib/admin/bootstrapGameWorld.ts"),
       "utf8"
     );
-    const populations = source.indexOf(
-      "await seedAllCountryData(db, resetReference, log, preset, options.run, includeColdWarRepublics)"
-    );
+    const populations = source.indexOf("await seedAllCountryData(");
     const counties = source.indexOf("await seedCountyPopulations(db,");
     expect(populations).toBeGreaterThan(-1);
     expect(counties).toBeGreaterThan(populations);
+    const callSlice = source.slice(populations, counties);
+    expect(callSlice).toContain("db,");
+    expect(callSlice).toContain("resetReference,");
+    expect(callSlice).toContain("includeColdWarRepublics,");
+    expect(callSlice).toContain("regionMode");
     expect(source.slice(counties, counties + 150)).toContain(
       "replace: !seedOnly || resetReference, preset"
     );

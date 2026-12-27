@@ -63,8 +63,8 @@ export function ContingentRiskBanner({
     : null;
 
   return (
-    <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-body">
-      <p className="font-semibold text-amber-200">Contingent election risk</p>
+    <div className="rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 text-body">
+      <p className="font-semibold text-warning">Contingent election risk</p>
       <p className="mt-1 text-muted">
         Current projection: <span className="text-foreground font-medium">{leaderName}</span> leads
         with {risk.leaderEv} electoral votes, short of the {risk.evNeeded} needed for an outright

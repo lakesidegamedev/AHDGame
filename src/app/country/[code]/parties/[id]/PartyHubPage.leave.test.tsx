@@ -20,14 +20,28 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-const LEAVE_URL = "/api/country/us/parties/2/leave";
-
+const refetchAuth = vi.fn();
 const user = {
+  id: "user-1",
   username: "member-one",
   isAdmin: false,
+  isModerator: false,
   hasCharacter: true,
   character: { id: "char-1", party: "2", homeState: "CA", countryId: "US" },
 };
+
+vi.mock("@/contexts/AuthDataContext", () => ({
+  useOptionalAuthMe: () => ({
+    user,
+    loading: false,
+    authFetchError: "none",
+    refetch: refetchAuth,
+    navData: null,
+    hasSession: true,
+  }),
+}));
+
+const LEAVE_URL = "/api/country/us/parties/2/leave";
 
 const party = {
   id: "2",
@@ -115,6 +129,7 @@ const nativeConfirm = vi.fn(() =>
 
 beforeEach(() => {
   nativeConfirm.mockClear();
+  refetchAuth.mockClear();
   vi.stubGlobal("confirm", nativeConfirm);
 });
 
@@ -170,14 +185,11 @@ describe("PartyHubPage leave confirmation (#3375)", () => {
     await waitFor(() => expect(leaveCalls(handler)).toHaveLength(1));
     expect(leaveCalls(handler)[0][1]).toMatchObject({ method: "POST" });
 
-    const meCallsBefore = handler.mock.calls.filter(([u]) => u === "/api/auth/me").length;
+    expect(refetchAuth).not.toHaveBeenCalled();
     releaseLeave();
     await screen.findByText(/Left party/);
-    await waitFor(() =>
-      expect(handler.mock.calls.filter(([u]) => u === "/api/auth/me").length).toBe(
-        meCallsBefore + 1
-      )
-    );
+    await waitFor(() => expect(refetchAuth).toHaveBeenCalledTimes(1));
+    expect(handler.mock.calls.filter(([u]) => u === "/api/auth/me")).toHaveLength(0);
     expect(leaveCalls(handler)).toHaveLength(1);
     expect(nativeConfirm).not.toHaveBeenCalled();
   });

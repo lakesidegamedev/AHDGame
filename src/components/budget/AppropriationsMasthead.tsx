@@ -12,12 +12,8 @@ import { OMNIBUS_YEARS, numberToTitleWord } from "@/lib/appropriations/rules/omn
 import type { OmnibusFiscalSummary } from "@/lib/appropriations/rules/fiscalPackage";
 import type { SupplyStatement } from "@/lib/appropriations/rules/statement";
 import { formatPercent } from "@/lib/ui/numbers";
-import {
-  formatBudgetAmount,
-  formatExactCurrency,
-  formatSignedBudgetAmount,
-  usesCompactBudgetScale,
-} from "./supplyMoneyFormat";
+import { usesCompactBudgetScale } from "./supplyMoneyFormat";
+import { useBudgetCurrencyFormat } from "./useBudgetCurrencyFormat";
 
 const SEGMENT_LABEL_KEYS: Record<string, string> = {
   "Health & Social Protection": "healthcare",
@@ -132,12 +128,11 @@ export function AppropriationsMasthead({
       fiscalSummary?.proposedYearOneSpending ?? 0
     )
   );
-  const fmt = (val: number | null | undefined) =>
-    formatBudgetAmount(val, statement.currencyCode, compactScale);
+  const budgetFmt = useBudgetCurrencyFormat(statement.currencyCode);
+  const fmt = (val: number | null | undefined) => budgetFmt.formatCompact(val, { compactScale });
   const fmtSigned = (val: number | null | undefined) =>
-    formatSignedBudgetAmount(val, statement.currencyCode, compactScale);
-  const exact = (val: number | null | undefined) =>
-    formatExactCurrency(val, statement.currencyCode);
+    budgetFmt.formatCompact(val, { compactScale, signed: true });
+  const exact = (val: number | null | undefined) => budgetFmt.formatFull(val);
 
   const annualDelta =
     statement.currentTotal !== null && statement.proposedTotal !== null
@@ -501,7 +496,7 @@ export function AppropriationsMasthead({
             segments={segments}
             total={stackTotal}
             height={22}
-            formatValue={(n) => formatBudgetAmount(n, statement.currencyCode, compactScale)}
+            formatValue={(n) => budgetFmt.formatCompact(n, { compactScale })}
           />
         </div>
       )}

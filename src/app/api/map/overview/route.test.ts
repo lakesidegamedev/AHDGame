@@ -10,7 +10,7 @@ vi.mock("@/lib/mongodb", () => ({
         toArray: async () => [],
         project: () => cursor,
       };
-      return { find: () => cursor };
+      return { find: () => cursor, findOne: async () => null };
     },
   }),
 }));

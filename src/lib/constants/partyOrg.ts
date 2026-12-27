@@ -96,8 +96,8 @@ export const CAUCUS_NPP_RECRUIT_MIN_RELATIONSHIP = 60;
  * (`CAUCUS_NPP_RECRUIT_COOLDOWN_TURNS`) so it freezes on pause; the `_MS` value
  * is the wall-clock fallback for memberships that pre-date `joinedAtTurn`.
  */
-export const CAUCUS_NPP_RECRUIT_COOLDOWN_TURNS = 12; // 12 turns = 12h at standard cadence
-export const CAUCUS_NPP_RECRUIT_COOLDOWN_MS = 12 * 60 * 60 * 1000;
+export const CAUCUS_NPP_RECRUIT_COOLDOWN_TURNS = 6; // 6 turns = 6h at standard cadence
+export const CAUCUS_NPP_RECRUIT_COOLDOWN_MS = 6 * 60 * 60 * 1000;
 
 /**
  * Relationship floor to remain in a caucus after the per-turn upkeep pass.

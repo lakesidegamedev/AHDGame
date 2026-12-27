@@ -199,7 +199,7 @@ describe("canPerformAction — tiered costs", () => {
   });
 
   it("buildDonorBase blocked at high donor level when AP insufficient", () => {
-    const char = makeCharacter({ actions: 12, donorBaseLevel: 75, funds: 1_000_000 }); // L75 needs 20
+    const char = makeCharacter({ actions: 12, donorBaseLevel: 74, funds: 1_000_000 }); // L74 needs 20
     // Neutral fundraising (pivot 5.5 → 1.0x), average-GDP state and an
     // explicit country basis: the donor quote requires all three, rejecting
     // neutral fallbacks instead.

@@ -116,7 +116,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ currency
 
     return NextResponse.json(
       { currency: ccy, page, pageSize, total, rows, byType, grandTotal },
-      { headers: { "Cache-Control": "public, max-age=30, s-maxage=60, no-transform" } }
+      { headers: { "Cache-Control": "public, max-age=30, s-maxage=60" } }
     );
   } catch (error) {
     return handleRouteError(error);

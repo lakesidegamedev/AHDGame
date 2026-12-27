@@ -9,6 +9,8 @@ import type { ElectionCandidate } from "@/lib/db/types/election";
 import { removeWithdrawnCandidateFromTally } from "@/lib/elections/engine/tallyCleaner";
 import { resolveElectionRouteParam } from "@/lib/elections/electionParamResolution";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
+import type { CountryId } from "@/lib/constants/countriesCore";
+import { formatRaceInRegion } from "@/lib/utils/raceLocationLabel";
 import type { Document } from "mongodb";
 import { campaignsCollection } from "@/lib/db/repositories/campaigns";
 
@@ -117,6 +119,9 @@ export async function POST(request: Request, { params }: RouteParams) {
       );
     }
 
+    const electionCountry = (election.countryId ?? "US") as CountryId;
+    const raceLabel = formatRaceInRegion(election.electionType, election.state, electionCountry);
+
     recordAudit({
       source: "api",
       action: "election.withdraw",
@@ -124,7 +129,7 @@ export async function POST(request: Request, { params }: RouteParams) {
       subject: {
         type: "election",
         id: electionObjectId,
-        name: `${election.electionType} — ${election.state}`,
+        name: raceLabel,
       },
       refs: { electionId: electionObjectId },
       meta: {
@@ -138,7 +143,7 @@ export async function POST(request: Request, { params }: RouteParams) {
     logRequest("POST", path, 200, Date.now() - start);
     return NextResponse.json({
       success: true,
-      message: `${character.name} has withdrawn from the ${election.electionType} race in ${election.state}`,
+      message: `${character.name} has withdrawn from the ${raceLabel}`,
       electionType: election.electionType,
       phase: "unknown",
     });

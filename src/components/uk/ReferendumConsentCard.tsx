@@ -78,7 +78,7 @@ function DesireReadout({ kind, value }: { kind: "independence" | "reunification"
         <span className="tabular-nums">{Math.round(pct)}%</span>
       </div>
       <div className="h-1.5 w-full overflow-hidden rounded-full bg-background/60">
-        <div className="h-full bg-amber-500" style={{ width: `${pct}%` }} />
+        <div className="h-full bg-warning" style={{ width: `${pct}%` }} />
       </div>
     </div>
   );
@@ -123,10 +123,10 @@ export function ReferendumConsentCard({
   const base = `/api/country/${countryId.toLowerCase()}/referendum`;
 
   return (
-    <div className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-5">
-      <h2 className="text-body font-semibold text-amber-600">Referendums</h2>
+    <div className="rounded-xl border border-warning/40 bg-warning/5 p-5">
+      <h2 className="text-body font-semibold text-warning">Referendums</h2>
       {error && (
-        <div className="mt-3 rounded-md border border-rose-500/50 bg-rose-500/10 px-3 py-2 text-body text-rose-500">
+        <div className="mt-3 rounded-md border border-error/50 bg-error/10 px-3 py-2 text-body text-error">
           {error}
         </div>
       )}
@@ -163,7 +163,7 @@ export function ReferendumConsentCard({
                         type="button"
                         disabled={busy}
                         onClick={() => post(`${base}/${r.id}/submit`, { action: "decline" }, r.id)}
-                        className="rounded-md border border-rose-500/50 px-4 py-2 text-body font-medium text-rose-600 transition-colors hover:bg-rose-500/10 disabled:opacity-50"
+                        className="rounded-md border border-error/50 px-4 py-2 text-body font-medium text-error transition-colors hover:bg-error/10 disabled:opacity-50"
                       >
                         Decline
                       </button>
@@ -202,7 +202,7 @@ export function ReferendumConsentCard({
                       page; the executive card shows progress read-only. */}
                   <Link
                     href={referendumDetailUrl(countryId, r.regionId)}
-                    className="inline-flex items-center gap-1 text-body-sm font-medium text-amber-600 hover:text-amber-500"
+                    className="inline-flex items-center gap-1 text-body-sm font-medium text-warning hover:text-warning/80"
                   >
                     View campaign →
                   </Link>
@@ -232,7 +232,7 @@ export function ReferendumConsentCard({
                         onClick={() =>
                           post(`/api/admin/referendum/${r.id}/actuate`, { action: "resolve" }, r.id)
                         }
-                        className="rounded-md bg-amber-600 px-4 py-2 text-body font-medium text-white transition-colors hover:bg-amber-600/90 disabled:opacity-50"
+                        className="rounded-md bg-warning px-4 py-2 text-body font-medium text-primary-foreground transition-colors hover:bg-warning/90 disabled:opacity-50"
                       >
                         {busy
                           ? "Converting…"
@@ -246,7 +246,7 @@ export function ReferendumConsentCard({
                         onClick={() =>
                           post(`/api/admin/referendum/${r.id}/actuate`, { action: "block" }, r.id)
                         }
-                        className="rounded-md border border-rose-500/50 px-4 py-2 text-body font-medium text-rose-600 transition-colors hover:bg-rose-500/10 disabled:opacity-50"
+                        className="rounded-md border border-error/50 px-4 py-2 text-body font-medium text-error transition-colors hover:bg-error/10 disabled:opacity-50"
                       >
                         Block
                       </button>

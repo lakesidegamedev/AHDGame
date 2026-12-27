@@ -6,6 +6,7 @@ import { UK_NATIONS, UK_REGIONS } from "@/lib/countries/uk/data/ukRegionDirector
 import { regionUrl, regionPartyUrl, regionLegislatureUrl, regionElectionsUrl } from "@/lib/urls";
 import { campaignManagerHref } from "@/lib/campaignManager/links";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
+import { isRpRegionId } from "@/lib/world/rp/rpModeManifest";
 
 export interface StateDropdownPanelProps {
   stateId: string;
@@ -44,6 +45,7 @@ export function StateDropdownPanel({
 }: StateDropdownPanelProps) {
   const t = useTranslations("nav");
 
+  const isSingleRegionRp = isRpRegionId(stateId) && stateId.endsWith("_ALL");
   const legislatureLabel = (() => {
     if (!countryHasFeature("ukUi", countryId)) return t("state.legislature");
     const nation = UK_NATIONS.find((n) => n.id === stateId);
@@ -128,22 +130,24 @@ export function StateDropdownPanel({
         {t("state.elections")}
       </Link>
 
-      {/* State Legislature */}
-      <Link
-        href={regionLegislatureUrl(countryId, stateId)}
-        onClick={() => onClose()}
-        className="flex items-center gap-2 px-4 py-2.5 text-body text-foreground transition-colors hover:bg-background/60"
-      >
-        <svg className="h-4 w-4 text-muted" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M8 14v3m4-3v3m4-3v3M3 21h18M3 10h18M3 7l9-4 9 4M4 10h16v11H4V10z"
-          />
-        </svg>
-        {legislatureLabel}
-      </Link>
+      {/* State Legislature (hidden on single-region RP nations with no sub-national chamber) */}
+      {!isSingleRegionRp && (
+        <Link
+          href={regionLegislatureUrl(countryId, stateId)}
+          onClick={() => onClose()}
+          className="flex items-center gap-2 px-4 py-2.5 text-body text-foreground transition-colors hover:bg-background/60"
+        >
+          <svg className="h-4 w-4 text-muted" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2}
+              d="M8 14v3m4-3v3m4-3v3M3 21h18M3 10h18M3 7l9-4 9 4M4 10h16v11H4V10z"
+            />
+          </svg>
+          {legislatureLabel}
+        </Link>
+      )}
 
       {/* Governor's / Minister-President's Office - only when viewer is the office-holder */}
       {governorOffice && governorOffice.stateId === stateId && (

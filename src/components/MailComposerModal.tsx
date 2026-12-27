@@ -226,7 +226,7 @@ export function MailComposerModal({ mode, onClose }: MailComposerModalProps) {
                 value={state.subject}
                 onChange={(e) => dispatch({ type: "SET_SUBJECT", value: e.target.value })}
                 placeholder="Subject"
-                className="w-full rounded-lg border border-card-border bg-zinc-950 px-3 py-2 text-body text-foreground focus:border-zinc-500 focus:outline-none"
+                className="w-full rounded-lg border border-card-border bg-background px-3 py-2 text-body text-foreground focus:border-primary focus:outline-none"
               />
             </div>
           )}
@@ -268,22 +268,22 @@ export function MailComposerModal({ mode, onClose }: MailComposerModalProps) {
               value={state.body}
               onChange={(e) => dispatch({ type: "SET_BODY", value: e.target.value })}
               placeholder="Write your message..."
-              className="w-full rounded-lg border border-card-border bg-zinc-950 px-3 py-2 text-body text-foreground focus:border-zinc-500 focus:outline-none resize-none"
+              className="w-full rounded-lg border border-card-border bg-background px-3 py-2 text-body text-foreground focus:border-primary focus:outline-none resize-none"
             />
           </div>
 
           {/* Status messages */}
-          {state.sent && <p className="text-body-sm text-emerald-400">Sent.</p>}
+          {state.sent && <p className="text-body-sm text-success">Sent.</p>}
 
           {state.retryAfterSeconds !== null && (
-            <p className="text-body-sm text-yellow-400">
+            <p className="text-body-sm text-warning">
               {isMail
                 ? `Rate limited. Try again in ${state.retryAfterSeconds}s.`
                 : `Cooldown active. ${formatCooldown(state.retryAfterSeconds)}`}
             </p>
           )}
 
-          {state.error && <p className="text-body-sm text-red-400">{state.error}</p>}
+          {state.error && <p className="text-body-sm text-error">{state.error}</p>}
 
           {/* Submit */}
           {!state.sent && (
@@ -291,7 +291,7 @@ export function MailComposerModal({ mode, onClose }: MailComposerModalProps) {
               type="button"
               onClick={handleSubmit}
               disabled={state.submitting || state.retryAfterSeconds !== null}
-              className="w-full rounded-lg border border-blue-600/40 bg-blue-500/10 px-3 py-2 text-body font-medium text-blue-300 transition-colors hover:bg-blue-500/20 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full rounded-lg border border-info/40 bg-info/10 px-3 py-2 text-body font-medium text-info transition-colors hover:bg-info/20 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {state.submitting ? "Sending..." : isMail ? "Send mail" : "Send address"}
             </button>

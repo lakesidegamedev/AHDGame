@@ -32,6 +32,10 @@ export function OrgCard({
   ftaCount?: number;
 }) {
   const meta = badge ? badgeMeta(badge) : null;
+  const openVotes =
+    (org.pendingLegislation?.length ?? 0) +
+    (org.pendingMembershipProposals?.length ?? 0) +
+    (org.pendingLeadershipElections?.length ?? 0);
   return (
     <Link
       href={orgHref(org)}
@@ -52,20 +56,28 @@ export function OrgCard({
           </span>
         )}
       </div>
-      <div className="mt-3 flex gap-3 text-body-sm text-muted">
+      <div className="mt-3 flex flex-wrap items-center gap-3 text-body-sm text-muted">
         <span>
-          <span className="font-bold tabular-nums text-foreground">{org.members.length}</span>{" "}
+          <span className="font-mono font-bold tabular-nums text-foreground">
+            {org.members.length}
+          </span>{" "}
           members
         </span>
         <span>
-          <span className="font-bold tabular-nums text-foreground">
+          <span className="font-mono font-bold tabular-nums text-foreground">
             {org.derived.worldEconomySharePct}%
           </span>{" "}
           of world economy
         </span>
         {ftaCount != null && ftaCount > 0 && (
           <span>
-            <span className="font-bold tabular-nums text-foreground">{ftaCount}</span> FTAs
+            <span className="font-mono font-bold tabular-nums text-foreground">{ftaCount}</span>{" "}
+            FTAs
+          </span>
+        )}
+        {openVotes > 0 && (
+          <span className="ml-auto shrink-0 rounded-full border border-warning/30 bg-warning/10 px-2 py-0.5 font-mono text-body-sm font-medium tabular-nums text-warning">
+            {openVotes} open {openVotes === 1 ? "vote" : "votes"}
           </span>
         )}
       </div>

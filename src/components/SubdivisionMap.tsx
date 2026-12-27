@@ -214,8 +214,8 @@ export function SubdivisionMap({
         }
 
         setBackgroundStates(statePaths);
-      } catch (error) {
-        console.error("Failed to load background map:", error);
+      } catch {
+        // Background map layer is optional; leave blank if unavailable.
       }
     }
 

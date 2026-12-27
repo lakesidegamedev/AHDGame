@@ -31,31 +31,37 @@ interface SovereignWatchRow {
   turnsSinceLastDefault: number | null;
 }
 
-export async function GET() {
-  const auth = await requireAuth();
-  if (!auth.ok) return auth.response;
+const SOVEREIGN_WATCH_TTL_MS = 60_000;
+const sovereignWatchCache = new Map<
+  string,
+  { expiresAt: number; payload: { currentTurn: number; rows: SovereignWatchRow[] } }
+>();
+const sovereignWatchInflight = new Map<
+  string,
+  Promise<{ currentTurn: number; rows: SovereignWatchRow[] }>
+>();
 
-  const db = await getDb();
-  const currentTurn = await getCurrentTurn(db);
+/** Test / admin seam: drop cached sovereign watch responses. */
+export function invalidateSovereignWatchCache(): void {
+  sovereignWatchCache.clear();
+  sovereignWatchInflight.clear();
+}
+
+async function loadSovereignWatch(
+  db: Awaited<ReturnType<typeof getDb>>
+): Promise<{ currentTurn: number; rows: SovereignWatchRow[] }> {
+  const [currentTurn, gameStateForGrowth] = await Promise.all([
+    getCurrentTurn(db),
+    gameStateCollection(db).findOne({ _id: "current" }, { projection: { currentYear: 1 } }),
+  ]);
   const codes: CountryId[] = COUNTRY_ORDER;
-  // Hoisted out of the per-country fan-out: the year cannot change mid-request,
-  // so this is one read for the whole route rather than one per country.
-  const gameStateForGrowth = await gameStateCollection(db).findOne(
-    { _id: "current" },
-    { projection: { currentYear: 1 } }
-  );
 
-  // Parallel fan-out — small N (~8 countries) keeps this manageable. Each
-  // country: snapshot load → demand calc → DSA calc + budget read for
-  // crisis state / streak / lastDefault.
   const rows = await Promise.all(
     codes.map(async (code): Promise<SovereignWatchRow> => {
       const cfg = COUNTRY_CONFIGS[code];
       const [snapshot, budget, liveGdpGrowth] = await Promise.all([
         loadCountrySovereignSnapshot(db, code, currentTurn),
         federalBudgetCollection(db).findOne({ _id: getNationalBudgetId(code) }),
-        // Live national growth, not the frozen FY assumption in
-        // `economicFactors.gdpGrowth`. See lib/country/nationalGdpGrowth.
         loadNationalGdpGrowth(db, code, gameStateForGrowth?.currentYear),
       ]);
       if (!snapshot || !budget) {
@@ -76,13 +82,9 @@ export async function GET() {
       const demand = computeMarketDemand(snapshot);
       const dsa = computeDsa({
         debtToGdp: snapshot.debtToGdp,
-        // Same two bases as `snapshot.debtToGdp` and the per-country
-        // sovereign-status route. See lib/budget/federalSurplus + gdpDenominator.
         primarySurplusToGdp:
           resolveRatioGdp(budget) > 0 ? federalSurplus(budget) / resolveRatioGdp(budget) : 0,
         fxDepreciation10t: snapshot.fxDepreciationRate10t ?? 0,
-        // Falls back to the frozen FY assumption only when the country has
-        // neither a national metrics doc nor an authored era trend.
         annualGdpGrowth: (liveGdpGrowth ?? budget.economicFactors?.gdpGrowth ?? 0) / 100,
       });
 
@@ -99,5 +101,35 @@ export async function GET() {
     })
   );
 
-  return NextResponse.json({ currentTurn, rows });
+  return { currentTurn, rows };
+}
+
+export async function GET() {
+  const auth = await requireAuth();
+  if (!auth.ok) return auth.response;
+
+  const db = await getDb();
+  if (typeof db.databaseName !== "string" || db.databaseName.length === 0) {
+    return NextResponse.json(await loadSovereignWatch(db));
+  }
+  const key = db.databaseName;
+  const now = Date.now();
+  const cached = sovereignWatchCache.get(key);
+  if (cached && now < cached.expiresAt) {
+    return NextResponse.json(cached.payload);
+  }
+  let inflight = sovereignWatchInflight.get(key);
+  if (!inflight) {
+    inflight = loadSovereignWatch(db)
+      .then((payload) => {
+        sovereignWatchCache.set(key, { expiresAt: Date.now() + SOVEREIGN_WATCH_TTL_MS, payload });
+        return payload;
+      })
+      .finally(() => {
+        sovereignWatchInflight.delete(key);
+      });
+    sovereignWatchInflight.set(key, inflight);
+  }
+
+  return NextResponse.json(await inflight);
 }

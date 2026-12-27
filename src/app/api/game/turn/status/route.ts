@@ -73,7 +73,15 @@ export async function GET(_request: Request) {
       isRefreshing: isSubhourRefresh,
       lastTurnProcessed: gameState.lastTurnProcessed,
       lastMarketTickAt: gameState.lastMarketTickAt ?? null,
-      nextScheduledTurn: !singleplayer && gameState.isActive ? nextCron.toISOString() : null,
+      nextScheduledTurn: !singleplayer
+        ? gameState.isActive
+          ? nextCron.toISOString()
+          : !gameState.pausedAt &&
+              gameState.nextScheduledTurn instanceof Date &&
+              gameState.nextScheduledTurn.getTime() > now.getTime()
+            ? gameState.nextScheduledTurn.toISOString()
+            : null
+        : null,
       pausedAt: gameState.pausedAt ?? null,
       pauseReason: gameState.pauseReason ?? null,
       pauseKind: gameState.pauseKind ?? null,
@@ -114,7 +122,7 @@ export async function GET(_request: Request) {
     // overlay stopped updating. `no-store` is the directive the edge leaves
     // alone, and this payload is small, so a live read beats a stale clock.
     return NextResponse.json(payload, {
-      headers: { "Cache-Control": "no-store, no-transform" },
+      headers: { "Cache-Control": "no-store" },
     });
   } catch (error) {
     return handleRouteError(error);

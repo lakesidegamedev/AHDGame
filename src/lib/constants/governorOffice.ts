@@ -18,7 +18,7 @@ export const EXEC_ORDER_MAX_STEPS = 2;
 export const EXEC_ORDER_AP_COST = EXEC_ORDER_AP_COST_PER_STEP;
 
 // State of the State address
-export const ADDRESS_COOLDOWN_TURNS = 8;
+export const ADDRESS_COOLDOWN_TURNS = 4;
 export const ADDRESS_APPROVAL_BUMP = 3;
 export const ADDRESS_APPROVAL_DURATION_TURNS = 24;
 /** Magnitude of the demographic turnout boost applied at delivery (±20 cap). */

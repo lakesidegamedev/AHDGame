@@ -31,6 +31,10 @@ describe("InterfaceQuickSettings language", () => {
     expect(Array.from((select as HTMLSelectElement).options).map((o) => o.value)).toEqual([
       "en",
       "de",
+      "es",
+      "fr",
+      "pt",
+      "it",
     ]);
     fireEvent.change(select, { target: { value: "de" } });
     await waitFor(() => expect(setLocale).toHaveBeenCalledWith("de"));

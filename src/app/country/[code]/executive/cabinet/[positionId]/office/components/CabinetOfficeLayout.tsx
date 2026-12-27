@@ -4,7 +4,9 @@ import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Avatar } from "@/components/Avatar";
+import { CountryFlag } from "@/components/CountryFlag";
 import { PartyChip } from "@/app/congress/components/CongressShared";
+import { countryUrl } from "@/lib/urls";
 import { bypassNextImageOptimization } from "@/lib/images/bypassImageOptimization";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { MINISTERIAL_ACTION_CAP } from "@/lib/constants/cabinetMechanicsTypes";
@@ -97,7 +99,19 @@ export function CabinetOfficeLayout({
           <Chop glyph={identityGlyph} serif={identitySerif} sealImage={sealImage} size={76} />
           <div className="min-w-0 flex-1">
             {registry && (
-              <div className="dossier-label whitespace-nowrap text-gov-soft/80">{registry}</div>
+              <div className="dossier-label whitespace-nowrap text-gov-soft/80">
+                {countryId ? (
+                  <Link
+                    href={countryUrl(countryId)}
+                    className="inline-flex items-center gap-1.5 hover:text-white hover:underline"
+                  >
+                    <CountryFlag country={countryId} size="sm" />
+                    <span>{registry}</span>
+                  </Link>
+                ) : (
+                  registry
+                )}
+              </div>
             )}
             <h1 className="mt-1.5 text-heading font-bold leading-[1.1] tracking-tight text-white sm:text-display">
               {positionName}

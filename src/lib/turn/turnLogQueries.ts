@@ -3,7 +3,9 @@ import type { GameState, TurnLog } from "@/lib/db/types";
 import { turnLogsCollection } from "@/lib/db/repositories/turnLogs";
 
 /** Turn logs at or below the persisted turn counter for the current game iteration. */
-export function buildCompletedTurnFilter(gameState: GameState): Record<string, unknown> {
+export function buildCompletedTurnFilter(
+  gameState: Pick<GameState, "currentTurn" | "iteration">
+): Record<string, unknown> {
   const filter: Record<string, unknown> = {
     // Critical failures can still emit a crash turnLog for the attempted next turn
     // before GameState.currentTurn advances. Restrict cron guards to persisted turns
@@ -24,7 +26,9 @@ export function buildCompletedTurnFilter(gameState: GameState): Record<string, u
 }
 
 /** Wall-clock time of the most recent completed turn log for this game iteration. */
-export async function getLatestCompletedTurnRealTime(gameState: GameState): Promise<Date | null> {
+export async function getLatestCompletedTurnRealTime(
+  gameState: Pick<GameState, "currentTurn" | "iteration">
+): Promise<Date | null> {
   const db = await getDb();
   const latestTurn = await turnLogsCollection(db)
     .find(buildCompletedTurnFilter(gameState), { projection: { realTime: 1, createdAt: 1 } })

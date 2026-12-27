@@ -1,0 +1,66 @@
+{
+  "layout": {
+    "suggestionTimeline": {
+      "title": "Cronologia del suggerimento",
+      "submitted": "Suggerimento ricevuto",
+      "reopened": "Revisione riaperta",
+      "planned": "Pianificato",
+      "in_progress": "In corso",
+      "completed": "Completato",
+      "not_implementing": "Non verrà implementato",
+      "merged": "Unito a un altro suggerimento",
+      "update": "Aggiornamento dello staff",
+      "testing": "In fase di test",
+      "live": "Attivo nel gioco",
+      "updateStage": "Aggiorna tappa",
+      "publicUpdate": "Aggiornamento pubblico",
+      "publicUpdateHint": "Mostrato nella cronologia del suggerimento. Spiega la decisione o condividi cosa è cambiato.",
+      "decisionDue": "Prima decisione prevista",
+      "decisionOverdue": "Prima decisione in ritardo",
+      "decisionOnTime": "Deciso entro 72 ore",
+      "decisionLate": "Deciso dopo 72 ore",
+      "decisionDateUnknown": "Data prima decisione non disponibile"
+    },
+    "skipToMainContent": "Vai al contenuto principale",
+    "error": {
+      "networkRetryingTitle": "Riconnessione al server",
+      "networkRetryingDescription": "Una richiesta di rete è stata interrotta. Nuovo tentativo…",
+      "networkFailureTitle": "Impossibile raggiungere il server",
+      "networkFailureDescription": "Il browser non è riuscito a completare una richiesta. Controlla la connessione e riprova. Di solito è temporaneo e non significa che sei uscito."
+    },
+    "approval": {
+      "regionalIntro": "Obiettivo di consenso attuale in base alle condizioni regionali e agli effetti indicati. I valori salvati si avvicinano a questo obiettivo ogni turno. Alcune condizioni influenzano anche i margini dei settori regionali.",
+      "beforeEffects": "Prima degli effetti indicati",
+      "activeAfterLimits": "{count, plural, one {# effetto attivo} other {# effetti attivi}}, dopo i limiti",
+      "target": "Obiettivo di consenso",
+      "rankingTargets": "Consenso attuale di ciascuna regione, compresi gli effetti temporanei e locali. I valori cambiano gradualmente ogni turno."
+    },
+    "guidedLegislation": {
+      "customBill": "Proposta di legge personalizzata",
+      "nationalPartyBillHelp": "Un parlamentare di partito in carica scelto a caso presenterà la tua proposta nella propria camera. Paghi i costi consueti. Un solo disegno NPP per partito può essere in corso nella legislatura nazionale.",
+      "nationalPartyBillBlocked": "Il tuo partito ha già una proposta NPP in corso nella legislatura nazionale. Attendi che si concluda prima di proporne un'altra.",
+      "nationalPartyBillUnavailable": "Il tuo partito ha bisogno di un NPP attivo con un seggio nella legislatura nazionale di questo paese per proporre tramite un parlamentare di partito.",
+      "proposeViaPartyNpp": "Proponi tramite parlamentare di partito",
+      "regionalPartyBillUnavailable": "Nessun NPP di partito è disponibile per sponsorizzare una proposta qui. Serve un parlamentare regionale in carica senza proposte attive o del governatore in sospeso.",
+      "noEligiblePartyNpp": "Nessun parlamentare di partito idoneo disponibile. Deve avere un seggio in questa regione e nessuna proposta in corso.",
+      "activeBillProposalBlocked": "Hai già una proposta in corso. Puoi preparare questa bozza, ma devi attendere la conclusione dell'altra prima di presentarla.",
+      "startingHelp": "Inizia da un ambito politico, una metrica da influenzare o una proposta personalizzata puramente narrativa.",
+      "noEffects": "Le proposte personalizzate contengono solo testo narrativo. Non hanno disposizioni né modificano bilanci o metriche.",
+      "messageBody": "Corpo del messaggio",
+      "characterCount": "{count, number} / {limit, number} caratteri",
+      "statePartyBillCost": "La presentazione costa da 4 a 8 punti di Forza Politica del partito statale, in base alle azioni recenti. I costi di influenza nazionale restano applicabili.",
+      "statePartyStrengthCostLine": "Costo: 4-8 Forza Politica statale + {npi} influenza nazionale · Voto: 48 ore",
+      "statePartyStrengthCostHeader": "Costa da 4 a 8 di Forza Politica del partito statale e {npi} di influenza nazionale alle dimensioni attuali della bozza.",
+      "changeStartingPoint": "Cambia punto di partenza",
+      "required": "Aggiungi un titolo e un corpo del messaggio.",
+      "byDomain": "Per ambito",
+      "byMetric": "Per metrica",
+      "tooLong": "Usa al massimo {limit, number} caratteri."
+    },
+    "playerAd": {
+      "hide": "Nascondi questo annuncio",
+      "hiding": "Nascondendo l'annuncio…",
+      "hideFailed": "Impossibile nascondere questo annuncio. Controlla la connessione o accedi di nuovo."
+    }
+  }
+}

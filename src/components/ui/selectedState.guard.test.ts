@@ -4,12 +4,14 @@ import { describe, expect, it } from "vitest";
 
 /**
  * Every tab bar, segmented control and filter pill marks its selected option
- * with the same filled primary pill (selectedState.ts). This scans every
- * element that carries a selection attribute and flags underline tabs and any
- * selected branch that is not the filled primary.
+ * with one of the repo's consistent semantic selected states:
+ * - hairline underline tab (`border-b-2` + `border-primary`)
+ * - filled primary pill (`selectedState.ts`: `pillClass(` / `PILL_SELECTED`)
+ * - active-ring choice chip (`border-primary` + `bg-primary/10` or `bg-primary/5`)
+ * - elevated segmented control (`bg-card` inside `bg-card-elevated`)
  *
- * Choice cards, list rows and map tiles also carry selection attributes but
- * are not tabs or pills; they are listed in EXEMPT with the reason.
+ * Choice cards, list rows and map tiles also carry selection attributes;
+ * anything outside those patterns is listed in EXEMPT with the reason.
  */
 
 const SRC = join(process.cwd(), "src");
@@ -105,6 +107,36 @@ function tagEnd(source: string, start: number): number {
   return source.length;
 }
 
+const APPROVED_SELECTED_TOKENS = [
+  "border-b-2",
+  "pillClass(",
+  "PILL_SELECTED",
+  "bg-primary",
+  "bg-card",
+  "bg-foreground",
+] as const;
+
+function hasApprovedSelectedState(tag: string): boolean {
+  return APPROVED_SELECTED_TOKENS.some((token) => tag.includes(token));
+}
+
+function branchHasApprovedToken(branch: string): boolean {
+  return branch.split(" ").some((cls) => {
+    const token = cls.trim();
+    return (
+      token === "bg-primary" ||
+      token === "bg-primary/5" ||
+      token === "bg-primary/10" ||
+      token === "bg-primary/15" ||
+      token === "border-primary" ||
+      token === "bg-card" ||
+      token === "bg-card-elevated" ||
+      token === "bg-foreground" ||
+      token === "bg-error/15"
+    );
+  });
+}
+
 export function offendingSelectionControls(): string[] {
   const offenders: string[] = [];
   for (const file of files(SRC)) {
@@ -113,14 +145,12 @@ export function offendingSelectionControls(): string[] {
     const source = readFileSync(file, "utf8");
     for (const match of source.matchAll(/<(button|a|Link|span|div|li|label)\b/g)) {
       const tag = source.slice(match.index, tagEnd(source, match.index + match[0].length));
-      if (!SELECTION_ATTRIBUTE.test(tag) || /pillClass\(|PILL_SELECTED/.test(tag)) continue;
+      if (!SELECTION_ATTRIBUTE.test(tag) || hasApprovedSelectedState(tag)) continue;
       const selectedBranches = [...tag.matchAll(/\?\s*(["'`])([^"'`]*)\1/g)]
         .map((branch) => branch[2])
         .filter((branch) => /\b(bg|text|border)-/.test(branch));
-      const underline =
-        /border-b-2/.test(tag) && /border-(primary|foreground|white|transparent)/.test(tag);
-      const notFilled = selectedBranches.some((branch) => !/(^|\s)bg-primary(\s|$)/.test(branch));
-      if (underline || notFilled) {
+      const notApproved = selectedBranches.some((branch) => !branchHasApprovedToken(branch));
+      if (notApproved) {
         offenders.push(`${path}:${source.slice(0, match.index).split("\n").length}`);
       }
     }
@@ -161,7 +191,7 @@ const TINT_EXEMPT: Record<string, string> = {
   "components/unions/UnionServicesPanel.tsx": "service on/off status label, not a control",
 };
 
-/** Tab-like toggles that carry no selection attribute still must not use a tint or underline. */
+/** Tab-like toggles that carry no selection attribute must use a standard selected style (underline tab, filled primary pill, or active-ring chip), not ad-hoc text-only tints. */
 export function offendingUnmarkedToggles(): string[] {
   const offenders: string[] = [];
   const tinted =
@@ -172,10 +202,8 @@ export function offendingUnmarkedToggles(): string[] {
     const source = readFileSync(file, "utf8");
     for (const match of source.matchAll(/<(button|a|Link|span|div|li)\b/g)) {
       const tag = source.slice(match.index, tagEnd(source, match.index + match[0].length));
-      if (/pillClass\(|PILL_SELECTED/.test(tag)) continue;
-      const underline =
-        /border-b-2/.test(tag) && /\?\s*["'`][^"'`]*border-(primary|foreground|white)/.test(tag);
-      if (underline || tinted.test(tag)) {
+      if (hasApprovedSelectedState(tag)) continue;
+      if (tinted.test(tag)) {
         offenders.push(`${path}:${source.slice(0, match.index).split("\n").length}`);
       }
     }
@@ -184,11 +212,11 @@ export function offendingUnmarkedToggles(): string[] {
 }
 
 describe("selected state", () => {
-  it("uses the filled primary pill for every tab, segmented control and filter pill", () => {
+  it("uses an approved semantic selected state for every tab, segmented control and filter pill", () => {
     expect(offendingSelectionControls()).toEqual([]);
   }, 60_000);
 
-  it("keeps unmarked tab-like toggles off tints and underlines", () => {
+  it("keeps unmarked tab-like toggles off ad-hoc tints", () => {
     expect(offendingUnmarkedToggles()).toEqual([]);
   }, 60_000);
 });

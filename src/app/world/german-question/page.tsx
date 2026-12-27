@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { getDb } from "@/lib/mongodb";
 import { getAuthUserWithCharacter } from "@/lib/auth";
 import { publicPageMetadata } from "@/lib/siteMetadata";
-import { EmptyState } from "@/components/ui";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { loadGermanQuestionDossier } from "@/lib/settlement/queries/dossier";
 import { loadGermanQuestionWarNotice } from "@/lib/settlement/queries/warNotice";
 import { GermanQuestionClient } from "./GermanQuestionClient";

@@ -3,7 +3,10 @@
 import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { Input, Label, Modal, Button } from "@/components/ui";
+import { Input } from "@/components/ui/Input";
+import { Label } from "@/components/ui/Label";
+import { Modal } from "@/components/ui/Modal";
+import { Button } from "@/components/ui/Button";
 import { normalizeReferralCode } from "@/lib/auth/normalizeReferralCode";
 import { isIosStoreAppUserAgent } from "@/lib/displayMode";
 

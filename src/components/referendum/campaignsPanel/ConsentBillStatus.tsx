@@ -4,8 +4,8 @@ import type { ReferendumKind } from "@/lib/db/types/referendum";
 
 const OUTCOME_META: Record<ConsentOutcome, { label: string; cls: string }> = {
   passed: { label: "Passed", cls: "bg-success/15 text-success" },
-  failed: { label: "Failed", cls: "bg-rose-500/15 text-rose-600 dark:text-rose-400" },
-  pending: { label: "Before the house", cls: "bg-amber-500/15 text-amber-600 dark:text-amber-400" },
+  failed: { label: "Failed", cls: "bg-error/15 text-error" },
+  pending: { label: "Before the house", cls: "bg-warning/15 text-warning" },
 };
 
 /**

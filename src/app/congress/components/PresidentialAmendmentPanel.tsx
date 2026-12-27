@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 import { dispatchStatusMeta } from "@/components/legislature/dispatch/status";
 import { apiErrorText } from "@/lib/errors/catalog";
 import {

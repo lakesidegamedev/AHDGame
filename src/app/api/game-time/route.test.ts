@@ -35,7 +35,7 @@ describe("GET /api/game-time", () => {
     const first = await GET();
     expect(first.status).toBe(200);
     expect(first.headers.get("cache-control")).toBe(
-      "public, s-maxage=5, stale-while-revalidate=10, no-transform"
+      "public, s-maxage=5, stale-while-revalidate=10"
     );
     expect(await first.json()).toEqual({
       currentTurn: 120,

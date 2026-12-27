@@ -167,4 +167,58 @@ describe("appropriations runtime flags", () => {
     });
     expect(db.collection("gameState").findOne).toHaveBeenCalledTimes(1);
   });
+
+  it("enables and enforces annual appropriations by default for 2027-default worlds", async () => {
+    vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "");
+    vi.stubEnv("AHD_UNIVERSAL_TAXES_ENABLED", "");
+    vi.stubEnv("AHD_ENFORCE_ANNUAL_APPROPRIATIONS", "");
+    const db = createMockDb();
+    db.collection("gameState").findOne.mockResolvedValue({
+      _id: "current",
+      preset: "2027-default",
+      currentTurn: 12,
+    });
+
+    await expect(loadAppropriationsFlags(db as unknown as Db)).resolves.toEqual({
+      startTurn: 1,
+      enforceAnnualAppropriations: true,
+      universalTaxesEnabled: false,
+    });
+  });
+
+  it("lets explicit false disable appropriations or enforcement even in a 2027 world", async () => {
+    vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "");
+    vi.stubEnv("AHD_ENFORCE_ANNUAL_APPROPRIATIONS", "");
+    const db = createMockDb();
+    db.collection("gameState").findOne.mockResolvedValue({
+      _id: "current",
+      preset: "2027-default",
+      currentTurn: 12,
+      appropriationsEnabled: false,
+      annualAppropriationsEnforcementEnabled: false,
+    });
+
+    await expect(loadAppropriationsFlags(db as unknown as Db)).resolves.toEqual({
+      startTurn: null,
+      enforceAnnualAppropriations: false,
+      universalTaxesEnabled: false,
+    });
+  });
+
+  it("keeps older eras off by default when flags and env vars are unset", async () => {
+    vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "");
+    vi.stubEnv("AHD_ENFORCE_ANNUAL_APPROPRIATIONS", "");
+    const db = createMockDb();
+    db.collection("gameState").findOne.mockResolvedValue({
+      _id: "current",
+      preset: "1991-default",
+      currentTurn: 12,
+    });
+
+    await expect(loadAppropriationsFlags(db as unknown as Db)).resolves.toEqual({
+      startTurn: null,
+      enforceAnnualAppropriations: false,
+      universalTaxesEnabled: false,
+    });
+  });
 });

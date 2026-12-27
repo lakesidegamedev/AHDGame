@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useReducer } from "react";
-import { Slider } from "@/components/ui";
+import { Slider } from "@/components/ui/Slider";
 import { effectiveBankRatesFromPrime } from "@/lib/banking/rules/rates";
 import type { Corridor, ShowToast } from "../types";
 import { mergeState } from "../lib/helpers";

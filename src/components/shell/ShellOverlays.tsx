@@ -6,6 +6,9 @@ import { NavbarWrapper } from "@/components/NavbarWrapper";
 import { PollBannerNotice } from "@/components/PollBannerNotice";
 import { isChromeHiddenPath } from "@/lib/constants/layoutPaths";
 import type { CountryId } from "@/lib/constants/countries";
+import type { GlobalAlertClientDto } from "@/lib/globalAlerts/loadActiveGlobalAlerts";
+import type { MaintenanceStatusSnapshot } from "@/lib/maintenanceStatus";
+import type { PollBannerSnapshot } from "@/lib/pollBanner";
 
 export interface ShellFlags {
   /** Anonymous visit on a light path: render only what those pages use. */
@@ -21,6 +24,9 @@ export interface ShellFlags {
   displayMode?: "focused" | "classic";
   initialPageCountry: CountryId | null;
   typedWordmark: boolean;
+  initialMaintenanceStatus?: MaintenanceStatusSnapshot;
+  initialPollBanner?: PollBannerSnapshot | null;
+  initialGlobalAlerts?: GlobalAlertClientDto[];
 }
 
 /**
@@ -56,11 +62,13 @@ export function ShellOverlaysTop({
         />
       )}
       {full && <full.TopLead {...flags} />}
-      {!isWikiSubdomain && <MassCrashAlertBanner />}
-      {!isWikiSubdomain && <MaintenancePartialBanner />}
+      {!isWikiSubdomain && <MassCrashAlertBanner initialAlerts={flags.initialGlobalAlerts} />}
+      {!isWikiSubdomain && (
+        <MaintenancePartialBanner initialStatus={flags.initialMaintenanceStatus} />
+      )}
       {/* Admin-controlled survey strip. Not auth-gated: it must reach signed-out
           visitors too. */}
-      {!isWikiSubdomain && <PollBannerNotice />}
+      {!isWikiSubdomain && <PollBannerNotice initialSnapshot={flags.initialPollBanner} />}
       <AuthConnectivityGate />
       {full && <full.TopGates {...flags} />}
     </>

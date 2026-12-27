@@ -75,8 +75,8 @@ const BASE_INERTIA = 0.82;
 const BASE_MEAN_REVERSION = 0.02;
 const RESTRICTIVE_NOMINAL_BUFFER = 3.0;
 const UNION_REAL_RATE_ANCHOR_WEIGHT = 0.75;
-const UNION_ARBITRAGE_PULL_COEFF = 0.12;
-const UNION_ARBITRAGE_MAX_PP = 1.5;
+const UNION_ARBITRAGE_PULL_COEFF = 0.25;
+const UNION_ARBITRAGE_MAX_PP = 3.5;
 
 export interface MonetaryUnionInflationAnchor {
   /** Real-GDP-weighted expected annual CPI (%) across the monetary union. */

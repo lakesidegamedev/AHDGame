@@ -3,7 +3,7 @@
 import { InlineError } from "@/components/ui/InlineError";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useCallback, useEffect, useState } from "react";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import { InterventionPreview } from "./InterventionPreview";
 import { CentralBankSection } from "./CentralBankSection";

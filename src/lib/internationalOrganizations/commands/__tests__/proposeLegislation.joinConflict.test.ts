@@ -84,7 +84,7 @@ describe("tabling a join_conflict resolution", () => {
     expect(insertOne.mock.calls[0]![0]).toMatchObject({
       type: "join_conflict",
       status: "pending",
-      closesOnTurn: 524,
+      closesOnTurn: 506,
     });
     expect(insertOne.mock.calls[0]![0]).not.toHaveProperty("enactedOnTurn");
   });
@@ -183,7 +183,7 @@ describe("tabling a join_conflict resolution", () => {
     expect(insertOne.mock.calls[0]![0]).toMatchObject({
       organizationId: "andes-pact",
       status: "pending",
-      closesOnTurn: 524,
+      closesOnTurn: 506,
     });
   });
 

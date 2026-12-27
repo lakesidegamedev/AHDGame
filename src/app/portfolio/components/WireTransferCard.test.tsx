@@ -43,3 +43,49 @@ it.each(["-5", "1.5", "1e6", "9007199254740992"])(
     expect(request).not.toHaveBeenCalled();
   }
 );
+
+it("defaults the wire currency to a funded foreign balance when home cash is empty", () => {
+  render(
+    <WireTransferCard
+      cashOnHand={2500000}
+      myCharacterId="sender"
+      countryId="GB"
+      personalBalances={{ GBP: 0, USD: 2500000 }}
+      homeCurrency="GBP"
+      onSuccess={() => {}}
+    />
+  );
+
+  expect(screen.getByRole("radio", { name: "USD $2,500,000" }).getAttribute("aria-checked")).toBe(
+    "true"
+  );
+  expect(
+    screen.getByText(
+      "Wires keep the currency you select. For cross-border transfers, the recipient gets that currency and can convert it in Forex."
+    )
+  ).toBeTruthy();
+});
+
+it("explains when the selected home currency has no cash but another currency is funded", () => {
+  render(
+    <WireTransferCard
+      cashOnHand={2500000}
+      myCharacterId="sender"
+      countryId="GB"
+      personalBalances={{ GBP: 0, USD: 2500000 }}
+      homeCurrency="GBP"
+      onSuccess={() => {}}
+    />
+  );
+
+  fireEvent.click(screen.getByRole("radio", { name: "GBP Home £0" }));
+
+  expect(
+    screen.getByText(
+      (content, element) =>
+        element?.tagName === "P" &&
+        element.textContent ===
+          "No GBP cash is available. You hold $2,500,000 USD. Select that currency to wire it, or convert it in Forex first."
+    )
+  ).toBeTruthy();
+});

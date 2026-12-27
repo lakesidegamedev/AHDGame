@@ -1822,7 +1822,7 @@ export const ALIGNMENT_ROSTER: readonly AlignmentRosterEntry[] = [
   {
     key: "UKR",
     name: "Ukraine",
-    tier: "full-autonomous",
+    tier: "historical-presence",
     status1953: "dependent",
     iso: ["804"],
     metro: "RU",

@@ -9,7 +9,7 @@ import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { formatSignedPercent } from "@/lib/utils/formattersCore";
 import { formatCount, formatPercent } from "@/lib/ui/numbers";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { CorporationLogo } from "@/components/corporation/CorporationLogo";
 import { PortfolioChart } from "@/components/charts/PortfolioChart";
 import { PortfolioBreakdownChart } from "@/components/charts/PortfolioBreakdownChart";
@@ -291,17 +291,26 @@ export default function CorporationPortfolioView({
         )}
 
         {activeSection === "funds" && (
-          <div className="rounded-xl border border-card-border p-6">
-            <h2>Index fund holdings</h2>
-            {(data.fundHoldings ?? []).map((fund) => (
-              <div key={fund.fundId} className="flex justify-between py-3">
-                <span>
-                  {fund.name}: {formatCount(fund.units)} units
-                </span>
-                <span>{formatAmount(fund.valueAnchor)}</span>
-              </div>
-            ))}
-            {!data.fundHoldings?.length && <p>No index funds held.</p>}
+          <div className="space-y-3 rounded-xl border border-card-border bg-card p-5">
+            <h2 className="text-heading font-semibold text-foreground">Index fund holdings</h2>
+            <div className="divide-y divide-card-border/70">
+              {(data.fundHoldings ?? []).map((fund) => (
+                <div
+                  key={fund.fundId}
+                  className="flex items-center justify-between gap-3 py-3 text-body-sm"
+                >
+                  <span className="font-medium text-foreground">
+                    {fund.name}: {formatCount(fund.units)} units
+                  </span>
+                  <span className="tabular-nums font-semibold text-foreground">
+                    {formatAmount(fund.valueAnchor)}
+                  </span>
+                </div>
+              ))}
+            </div>
+            {!data.fundHoldings?.length && (
+              <p className="text-body-sm text-muted">No index funds held.</p>
+            )}
           </div>
         )}
 

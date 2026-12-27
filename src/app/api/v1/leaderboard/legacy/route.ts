@@ -32,7 +32,7 @@ export async function GET(request: Request) {
     // to cache publicly.
     const cacheControl = authUser
       ? "private, no-store"
-      : "public, s-maxage=60, stale-while-revalidate=120, no-transform";
+      : "public, s-maxage=60, stale-while-revalidate=120";
 
     return NextResponse.json(
       { entries: data.entries.slice(0, limit), total: data.total, self: data.self },

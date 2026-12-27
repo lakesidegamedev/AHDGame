@@ -164,6 +164,25 @@ const GOVERNMENT_LIFECYCLE_RECORDS_INDEXES: readonly {
     options: { name: "ukJudicialReviewCases_countryId" },
   },
   {
+    collection: "constitutionalChallenges",
+    key: { countryId: 1, status: 1, filedAtTurn: -1 },
+    options: { name: "constitutionalChallenges_countryId_status_filedAtTurn" },
+  },
+  {
+    collection: "constitutionalChallenges",
+    key: { countryId: 1, filedAtTurn: -1, createdAt: -1 },
+    options: { name: "constitutionalChallenges_countryId_filedAtTurn_createdAt" },
+  },
+  {
+    collection: "constitutionalChallenges",
+    key: { countryId: 1, targetType: 1, targetId: 1 },
+    options: {
+      name: "constitutionalChallenges_target_pending_unique",
+      unique: true,
+      partialFilterExpression: { status: "pending" },
+    },
+  },
+  {
     collection: "japanSupremeCourt",
     key: { kind: 1, status: 1, closesTurn: 1 },
     options: { name: "japanSupremeCourt_openDocket" },

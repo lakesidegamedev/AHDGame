@@ -120,9 +120,9 @@ export function LegislativePrioritiesEditor({
   return (
     <section
       aria-label="Edit legislative priorities"
-      className="mb-4 rounded-xl border border-red-500/30 bg-red-500/5 p-4"
+      className="mb-4 rounded-xl border border-error/30 bg-error/5 p-4"
     >
-      <h4 className="text-body font-semibold text-red-400">Edit legislative priorities</h4>
+      <h4 className="text-body font-semibold text-error">Edit legislative priorities</h4>
       <p className="mt-1 text-body-sm text-muted">
         Changes apply to this group in this region and survive world resets. Choose a law and its
         desired level for each priority.
@@ -145,7 +145,7 @@ export function LegislativePrioritiesEditor({
               setError(null);
               setRetry((value) => value + 1);
             }}
-            className="mt-3 text-body-sm text-red-400 underline"
+            className="mt-3 text-body-sm text-error underline"
           >
             Retry
           </button>
@@ -178,9 +178,9 @@ export function LegislativePrioritiesEditor({
               <fieldset
                 key={index}
                 disabled={busy}
-                className="space-y-2 rounded-lg border border-red-500/20 p-3"
+                className="space-y-2 rounded-lg border border-error/20 p-3"
               >
-                <legend className="px-1 text-body-sm font-semibold text-red-400">{label}</legend>
+                <legend className="px-1 text-body-sm font-semibold text-error">{label}</legend>
                 <label className="block text-body-sm text-muted">
                   {label} law
                   <select
@@ -243,7 +243,7 @@ export function LegislativePrioritiesEditor({
             <button
               type="submit"
               disabled={busy || !valid}
-              className="rounded-lg bg-red-500/20 px-3 py-2 text-body-sm font-semibold text-red-400 disabled:opacity-50"
+              className="rounded-lg bg-error/15 px-3 py-2 text-body-sm font-semibold text-error disabled:opacity-50"
             >
               {busy ? "Saving..." : "Save priorities"}
             </button>
@@ -251,7 +251,7 @@ export function LegislativePrioritiesEditor({
               type="button"
               disabled={busy || !data.isOverride}
               onClick={() => void submit(true)}
-              className="rounded-lg border border-red-500/30 px-3 py-2 text-body-sm text-red-400 disabled:opacity-50"
+              className="rounded-lg border border-error/30 px-3 py-2 text-body-sm text-error disabled:opacity-50"
             >
               Restore defaults
             </button>

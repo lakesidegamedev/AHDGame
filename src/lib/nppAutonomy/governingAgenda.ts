@@ -81,6 +81,19 @@ export interface GoverningAgendaReviewSnapshot {
   crisisEffectFingerprintByDomain: Record<string, string>;
 }
 
+export interface GoverningAgendaDirective {
+  /** Origin of the coalition agenda override. */
+  source: "evil-keir";
+  /** Game turn this directive was written. */
+  setTurn: number;
+  /** Optional turn after which autonomous recomputes resume normally. */
+  expiresTurn?: number;
+  /** When true, directive items lead the agenda and hold off generic auto-recomputes. */
+  overrideAutoproposals?: boolean;
+  /** Concise explanation for auditability and situation briefs. */
+  rationale?: string;
+}
+
 export interface GoverningAgenda {
   items: GoverningAgendaItem[];
   archetype: GoverningArchetype;
@@ -90,6 +103,8 @@ export interface GoverningAgenda {
   reviewSnapshot?: GoverningAgendaReviewSnapshot;
   /** Last annual accountability report card, independent of early strategic replans. */
   performanceReviewedTurn?: number;
+  /** Optional coalition-level steering directive (e.g. Evil Keir on legislation v2). */
+  directive?: GoverningAgendaDirective | null;
 }
 
 /** Inputs the (DB-reading) phase layer assembles and hands to the pure compute. */
@@ -447,4 +462,90 @@ export function computeGoverningAgenda(inputs: GoverningAgendaInputs): Governing
   });
 
   return { items, archetype, computedTurn: inputs.currentTurn };
+}
+
+export interface CoalitionAgendaDirectiveItemInput {
+  domain: string;
+  direction: AgendaDirection;
+  priority?: number;
+  target?: number;
+}
+
+const MAX_DIRECTIVE_AGENDA_ITEMS = 6;
+
+/**
+ * Pure helper that applies an Evil Keir coalition agenda directive onto a
+ * country's existing `GoverningAgenda`. When `overrideAutoproposals` is true,
+ * the directive items lead and replace generic auto-proposal items so the
+ * coalition stays focused; otherwise they merge ahead of existing items.
+ */
+export function applyCoalitionAgendaDirective(params: {
+  existing: GoverningAgenda | null | undefined;
+  items: readonly CoalitionAgendaDirectiveItemInput[];
+  overrideAutoproposals: boolean;
+  currentTurn: number;
+  expiresTurn?: number;
+  rationale?: string;
+}): GoverningAgenda {
+  const { existing, items, overrideAutoproposals, currentTurn, expiresTurn, rationale } = params;
+  const normalized = new Map<string, GoverningAgendaItem>();
+
+  for (const raw of items) {
+    const domain = raw.domain.trim().toLowerCase();
+    if (!domain) continue;
+    const direction = raw.direction;
+    const defaultTarget = direction === "lower" ? DEFAULT_LOWER_TARGET : DEFAULT_RAISE_TARGET;
+    const target =
+      typeof raw.target === "number" && Number.isFinite(raw.target)
+        ? Math.max(0, Math.min(100, Math.round(raw.target)))
+        : defaultTarget;
+    const priority =
+      typeof raw.priority === "number" && Number.isFinite(raw.priority)
+        ? Math.max(0.1, Math.min(1, Math.round(raw.priority * 100) / 100))
+        : 1;
+    const current = normalized.get(domain);
+    if (!current || priority > current.priority) {
+      normalized.set(domain, { domain, direction, target, priority });
+    }
+  }
+
+  if (!overrideAutoproposals && existing?.items) {
+    for (const item of existing.items) {
+      const domain = item.domain.trim().toLowerCase();
+      if (!domain || normalized.has(domain)) continue;
+      normalized.set(domain, {
+        ...item,
+        domain,
+        priority: Math.max(0.05, Math.min(0.95, Math.round(item.priority * 0.8 * 100) / 100)),
+      });
+    }
+  }
+
+  const merged = [...normalized.values()]
+    .sort((a, b) => {
+      if (b.priority !== a.priority) return b.priority - a.priority;
+      return a.domain < b.domain ? -1 : a.domain > b.domain ? 1 : 0;
+    })
+    .slice(0, MAX_DIRECTIVE_AGENDA_ITEMS);
+
+  const directive: GoverningAgendaDirective = {
+    source: "evil-keir",
+    setTurn: currentTurn,
+    overrideAutoproposals,
+    ...(typeof expiresTurn === "number" && Number.isFinite(expiresTurn)
+      ? { expiresTurn: Math.round(expiresTurn) }
+      : {}),
+    ...(rationale ? { rationale } : {}),
+  };
+
+  return {
+    items: merged,
+    archetype: existing?.archetype ?? "steward",
+    computedTurn: currentTurn,
+    ...(existing?.reviewSnapshot ? { reviewSnapshot: existing.reviewSnapshot } : {}),
+    ...(typeof existing?.performanceReviewedTurn === "number"
+      ? { performanceReviewedTurn: existing.performanceReviewedTurn }
+      : {}),
+    directive,
+  };
 }

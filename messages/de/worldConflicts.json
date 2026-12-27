@@ -8,10 +8,24 @@
       "warsDetail": "{active, plural, one {# aktiv} other {# aktiv}}, {nuclear, plural, one {# nuklear} other {# nuklear}}",
       "warsHelp": "Jeder aktive Krieg auf der Konfliktseite erhöht den Mindestwert entsprechend seiner Intensität. Jeder Krieg mit Atommächten auf gegnerischen Seiten garantiert mindestens die Krisenstufe. Andere Kriege werden nach ihrer Intensität gewichtet."
     },
+    "livingCrises": {
+      "title": "Laufende Krisen",
+      "politicalEffect": "Frieden und Konflikt",
+      "participants": "Beteiligte",
+      "nextPhases": "Mögliche nächste Phasen",
+      "localActors": "Lokale Parteien",
+      "pressure": "Hintergrunddruck",
+      "decisions": "Offene Entscheidungen",
+      "commitments": "Öffentliche Zusagen"
+    },
     "federationFinances": {
       "title": "Finanzen der Föderationsauflösung",
       "accounting": "Beträge werden in der gemeinsamen Rechnungseinheit angezeigt. Bestehende Anleihen behalten ihren Emittenten und ihre Währung.",
       "administration": "Abwicklungsverwaltung {source}, Runde {turn}",
+      "continuingIssuer": "Geerbte Schuldentilgung von {source}, Runde {turn}",
+      "issuerOwnShare": "Geerbter Zahlungsanteil des Emittenten",
+      "issuerCash": "Barmittel des Emittenten nach Beiträgen",
+      "continuingRisk": "Offene Beiträge senken die Stabilität des Nachfolgers und bleiben von diesem zu zahlen. Neue Schulden gehören zum fortführenden Emittenten. Normale Regeln für Staatsschuldenzahlungen gelten weiterhin.",
       "creditorDue": "Fällige Gläubigerzahlung",
       "overdraft": "Offener Überziehungskredit",
       "cash": "Kassenbestand der Verwaltung",
@@ -21,6 +35,13 @@
       "risk": "Unbezahlte Beiträge senken die Stabilität der Nachfolgestaaten. Spätere Beiträge tilgen den Überziehungskredit."
     },
     "federationDecisions": {
+      "custodian": "Verwalter für {asset} {number}",
+      "chooseSuccessor": "Nachfolger wählen",
+      "assetKinds": {
+        "public-enterprise": "Staatsbetrieb",
+        "conventional-force": "konventionelle Streitkraft",
+        "strategic-force": "strategische Streitkraft"
+      },
       "assets": "Anteile am öffentlichen Finanzvermögen",
       "debt": "Anteile an Staatsschulden und Kassendefizit",
       "population": "Aktuelle Bevölkerungsanteile verwenden",
@@ -32,6 +53,137 @@
       "approved": "zugestimmt",
       "rejected": "abgelehnt",
       "freshVote": "Überarbeitete Bedingungen erfordern eine neue Abstimmung und die erneute Zustimmung aller Nachfolgestaaten. Frühere Zustimmungen werden nicht übernommen."
+    },
+    "russianLegislature": {
+      "eyebrow": "Legislative 1991",
+      "overview": "In der Welt von 1991 behandelt diese Legislative die Abwicklung der sowjetischen Föderation und Änderungen an Russlands Institutionen. Jede Änderung erfordert eine eigene Parlamentsentscheidung. Jeder Nachfolger muss zustimmen, bevor eine Regelung die Souveränität verändert.",
+      "eligibility": "Nur ein sitzender Bundesabgeordneter oder ein Administrator kann eine Abstimmung einbringen. Das Ansehen dieser Seite verleiht kein Amt und kein Stimmrecht. Institutionelle Änderungen unterliegen den unten gezeigten Daten und Voraussetzungen."
+    },
+    "russianConstitution": {
+      "title": "Russische institutionelle Entscheidungen",
+      "separateDecisions": "Jede institutionelle Änderung erfordert eine eigene Parlamentsentscheidung. Aktuelle Amtsinhaber bleiben, bis ein rechtmäßiger Nachfolger sein Amt antreten kann.",
+      "presidency": "Präsidentschaft",
+      "federalAssembly": "Föderationsversammlung",
+      "presidencyHelp": "Eine direkte Präsidentschaftswahl genehmigen, ohne die aktuelle Legislative zu ersetzen.",
+      "assemblyHelp": "Wahlen für eine Staatsduma mit 450 Sitzen und einen Föderationsrat mit 178 Sitzen genehmigen, ohne eine Präsidentschaft einzuführen.",
+      "threshold": "Die Zustimmung erfordert zwei Drittel der vollen Kammerkapazität von {seats} Sitzen. Vakanzen und Enthaltungen senken die Schwelle nicht.",
+      "loadError": "Institutionelle Entscheidungen konnten nicht geladen werden.",
+      "openError": "Der institutionelle Entwurf konnte nicht eröffnet werden.",
+      "billStatus": "Der institutionelle Entwurf hat den Status {status}.",
+      "viewBill": "Entwurf ansehen",
+      "revise": "Überarbeitete Entscheidung öffnen",
+      "open": "Parlamentsentscheidung öffnen",
+      "reasons": {
+        "before-date": "Das historische Entscheidungsdatum ist noch nicht erreicht.",
+        "awaiting-succession": "Zuvor ist eine ratifizierte sowjetische Nachfolgeregelung erforderlich.",
+        "already-authorized": "Diese institutionelle Entscheidung wurde bereits genehmigt.",
+        "no-legislature": "Keine aktive Legislative kann diese Entscheidung genehmigen.",
+        "other-era": "Diese Entscheidung ist in dieser Ära nicht verfügbar.",
+        "awaiting-assembly": "Vor einer Änderung der Ratsbildung ist eine konstituierte Föderationsversammlung erforderlich."
+      },
+      "law1995": "Duma-Wahlgesetz 1995",
+      "law1995Help": "Ungültige Stimmzettel bei der Fünf-Prozent-Listenhürde einbeziehen und Stimmzettel-Quittungszahlen für die Wahlkreisbeteiligung nutzen. Die parallelen 225 Direkt- und 225 Listensitze bleiben erhalten. Laufende Wahlkämpfe und Stichwahlen behalten ihre eingefrorenen Regeln.",
+      "regionalHeads": "Regionale Oberhäupter im Rat",
+      "regionalDelegates": "Separate regionale Ratsvertreter",
+      "regionalHeadsHelp": "Lass das Exekutivoberhaupt und den Legislativvorsitz jedes Föderationssubjekts seine Region im Rat vertreten.",
+      "regionalDelegatesHelp": "Lass regionale Exekutiv- und Legislativorgane separate Ratsvertreter ernennen, deren Mandate dem ernennenden Organ folgen.",
+      "ordinaryThreshold": "Jede Kammer muss mit einer Mehrheit ihrer vollen Kapazität zustimmen. Das Unterhaus hat {seats} Sitze. Normale Gesetzgebungs- und Vetoregeln gelten weiterhin."
+    },
+    "hungarianElectoralReform": {
+      "title": "Ungarische Wahlrechtsänderung 1994",
+      "help": "Das Parlament kann die Listenhürde von über vier auf über fünf Prozent anheben und das Dreifache der Listensitzkapazität an eingereichten Kandidaten erlauben. Das Datum öffnet die Entscheidung. Laufende allgemeine Wahlen behalten ihre Regeln.",
+      "threshold": "Mehr als die Hälfte der Versammlung muss anwesend sein; zwei Drittel der anwesenden Abgeordneten müssen zustimmen. Enthaltungen zählen als Anwesenheit.",
+      "loadError": "Die Wahlrechtsentscheidung konnte nicht geladen werden.",
+      "openError": "Der Wahlrechtsentwurf konnte nicht eröffnet werden. Dein Amt oder die Entscheidung hat sich möglicherweise geändert.",
+      "open": "Änderung vorschlagen",
+      "revise": "Überarbeitete Änderung vorschlagen",
+      "viewBill": "Entwurf ansehen und abstimmen",
+      "billStatus": "Entwurfsstatus: {status}",
+      "reasons": {
+        "before-date": "Diese Entscheidung öffnet im Januar 1994.",
+        "other-era": "Diese Entscheidung ist in einer Welt von 1991 verfügbar.",
+        "already-authorized": "Das Parlament hat diese Änderung genehmigt.",
+        "modern-law-in-force": "Die moderne Versammlung hat ihre Wahlregelung bereits.",
+        "no-legislature": "Die aktuelle politische Ordnung hat keine berechtigte parlamentarische Versammlung."
+      },
+      "npcReason": "Die NPC-Regierung hat diese Änderung vorgeschlagen, weil ihre Partei mehr als fünf Prozent der Sitze hält. Das Parlament entscheidet weiterhin.",
+      "legislatorReason": "Ein Abgeordneter hat diese Änderung zur parlamentarischen Abstimmung eingebracht."
+    },
+    "hungarianElectoralReform2011": {
+      "title": "Ungarisches Wahlsystem 2011",
+      "help": "Schlage eine Parlamentsentscheidung über eine Versammlung mit 199 Sitzen vor: 106 Wahlkreissitze und 93 Landeslistensitze. Die Genehmigung gilt für spätere unberührte Wahlkämpfe ab Januar 2012; die amtierende Versammlung behält ihre Mandate bis zur Konstituierung der neuen Wahl.",
+      "threshold": "Die Zustimmung erfordert die Anwesenheit von mehr als der Hälfte der 386 Abgeordneten und eine Zweidrittelmehrheit der Anwesenden. Ein Datum allein ändert das Wahlsystem nicht.",
+      "loadError": "Die Wahlrechtsentscheidung konnte nicht geladen werden.",
+      "openError": "Der Wahlrechtsentwurf konnte nicht eröffnet werden. Dein Amt oder die Entscheidung hat sich möglicherweise geändert.",
+      "open": "Änderung vorschlagen",
+      "revise": "Überarbeitete Änderung vorschlagen",
+      "viewBill": "Entwurf ansehen und abstimmen",
+      "billStatus": "Entwurfsstatus: {status}",
+      "reasons": {
+        "before-date": "Diese Entscheidung öffnet im Dezember 2011.",
+        "other-era": "Diese Entscheidung ist in einer Welt von 1991 verfügbar.",
+        "already-authorized": "Das Parlament hat diese Änderung genehmigt.",
+        "modern-law-in-force": "Die moderne Versammlung hat ihre Wahlregelung bereits.",
+        "no-legislature": "Die aktuelle politische Ordnung hat keine berechtigte parlamentarische Versammlung."
+      },
+      "npcReason": "Die NPC-Regierung hat diese Entscheidung mit einem Zweidrittel-Regierungsmandat eingebracht. Abgeordnete stimmen weiterhin über den Entwurf ab.",
+      "legislatorReason": "Ein Abgeordneter hat diese Änderung zur parlamentarischen Abstimmung eingebracht."
+    },
+    "romanianElectoralReform1992": {
+      "title": "Rumänischer Parlamentsrahmen 1992",
+      "help": "Schlage 341 Abgeordneten- und 143 Senatsmandate für spätere unberührte Wahlkämpfe vor. Die amtierenden Kammern behalten ihre Mandate, bis beide Neuwahlen abgeschlossen sind.",
+      "threshold": "Die Zustimmung erfordert eine Mehrheit der vollen Mitgliedschaft jeder Kammer sowie die Verkündung durch den Präsidenten. Ein Datum allein ändert die Kammergrößen nicht.",
+      "loadError": "Die Wahlrechtsentscheidung konnte nicht geladen werden.",
+      "openError": "Der Wahlrechtsentwurf konnte nicht eröffnet werden. Dein Amt oder die Entscheidung hat sich möglicherweise geändert.",
+      "open": "Rahmen vorschlagen",
+      "revise": "Überarbeiteten Rahmen vorschlagen",
+      "viewBill": "Entwurf ansehen und abstimmen",
+      "billStatus": "Entwurfsstatus: {status}",
+      "reasons": {
+        "before-date": "Diese Entscheidung öffnet im Juli 1992.",
+        "other-era": "Diese Entscheidung ist in einer Welt von 1991 verfügbar.",
+        "already-authorized": "Beide Kammern haben diesen Rahmen beschlossen.",
+        "existing-settlement": "Das spätere Parlament hat seine Regelung bereits.",
+        "no-legislature": "Die aktuelle politische Ordnung hat kein berechtigtes rumänisches Parlament."
+      },
+      "npcReason": "Die NPC-Regierung hat diese Entscheidung mit Regierungsmehrheiten in beiden Kammern eingebracht. Abgeordnete stimmen weiterhin über den Entwurf ab.",
+      "legislatorReason": "Ein Abgeordneter hat diesen Rahmen für parlamentarische Abstimmungen eingebracht."
+    },
+    "bulgarianConstitution1991": {
+      "title": "Bulgarische Verfassung 1991",
+      "help": "Das Datum Juli 1991 eröffnet eine verfassunggebende Entscheidung. Regierung, Präsident oder 100 Abgeordnete der Großen Versammlung können einen Entwurf einbringen. Die Annahme erfordert eine gesonderte Abstimmung; eine Ablehnung behält die Große Versammlung bei.",
+      "threshold": "Mindestens 267 aller 400 Abgeordneten der Großen Versammlung müssen für die Annahme stimmen.",
+      "loadError": "Die Wahlrechtsentscheidung konnte nicht geladen werden.",
+      "openError": "Der Wahlrechtsentwurf konnte nicht eröffnet werden. Dein Amt oder die Entscheidung hat sich möglicherweise geändert.",
+      "open": "Verfassungsentwurf einbringen",
+      "revise": "Überarbeiteten Entwurf einbringen",
+      "viewBill": "Entwurf ansehen und abstimmen",
+      "billStatus": "Entwurfsstatus: {status}",
+      "reasons": {
+        "before-date": "Diese Entscheidung öffnet im Juli 1991.",
+        "other-era": "Diese Entscheidung ist in einer Welt von 1991 verfügbar.",
+        "already-authorized": "Die Verfassung wurde angenommen. Unberührte spätere Wahlkämpfe können die ordentlichen Versammlungsregeln nutzen.",
+        "existing-settlement": "Die ordentliche Versammlung ist bereits konstituiert; ihre bestehende Regelung bleibt erhalten.",
+        "no-legislature": "Die aktuelle politische Ordnung hat keine berechtigte bulgarische verfassunggebende Versammlung."
+      },
+      "npcReason": "Eine autonome Regierung hat diesen Entwurf eingebracht, nachdem sie eine verfassunggebende Mehrheit gefunden hatte.",
+      "legislatorReason": "Die Regierung oder der Präsident hat diesen Entwurf eingebracht.",
+      "endorse": "Gemeinsamen Entwurf unterstützen",
+      "initiativeProgress": "Gemeinsame Initiative: {support} von {required} erforderlichen Abgeordnetenunterschriften.",
+      "initiativeReason": "Ein Viertel der verfassunggebenden Abgeordneten hat diesen Entwurf unterstützt. NPC-Parteikollegen entscheiden anhand ihrer Parteiloyalität und Sturheit.",
+      "transitionLabel": "Übergangsbestimmung",
+      "dispositions": {
+        "dissolve": "Große Versammlung nach Annahme auflösen",
+        "continue": "Alternativentwurf: die 400 Abgeordneten bis zum ursprünglichen Amtszeitende weiterführen"
+      },
+      "continuationHelp": "Dieser alternative Übergangsentwurf behält die gewählten 400 Abgeordneten als ordentliche Kammer bis zum Ende der ursprünglichen vierjährigen Amtszeit bei. Eine gesonderte ordentliche Abstimmung kann sie früher auflösen. Die Annahme erfordert weiterhin 267 verfassunggebende Stimmen.",
+      "dissolutionHelp": "Der historische Übergangsentwurf löst die verfassunggebende Kammer nach Annahme auf und öffnet eine Wahl mit 240 Sitzen. Sitzende Abgeordnete behalten geschäftsführende Aufgaben, bis ihre Nachfolger das Amt antreten.",
+      "continuedDissolution": {
+        "title": "Fortgeführtes Versammlungsmandat beenden",
+        "help": "Dieser gesonderte Antrag zieht die Wahl mit 240 Sitzen unter der angenommenen Fortführungsklausel vor. Mehr als 200 der 400 Abgeordneten müssen teilnehmen, und eine Mehrheit der Anwesenden muss zustimmen. Aufgezeichnete Wahlen behalten ihre Regeln.",
+        "open": "Auflösungsantrag einbringen",
+        "revise": "Überarbeiteten Auflösungsantrag einbringen"
+      }
     }
   }
 }

@@ -8,6 +8,7 @@ import { getAuthAdmin } from "@/lib/auth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { withSessionDb } from "@/lib/db/sessionDb";
 import { getGameState } from "@/lib/gameState";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { canManageOffice, resolveOfficeAccess } from "@/lib/governorOffice/access";
 import {
   applyDistrictRedraw,
@@ -185,7 +186,14 @@ export async function GET(
     const isAdmin = !!admin;
 
     const db = await getDb();
-    const gs = await getGameState();
+    const gs = await gameStateCollection<{
+      _id: string;
+      currentYear?: number;
+      lastCensusYear?: number;
+    }>(db).findOne(
+      { _id: "current" },
+      { projection: { _id: 1, currentYear: 1, lastCensusYear: 1 } }
+    );
 
     const scope = { countryId: countryId as CountryId, stateId };
     const docs = await readDistrictMap(db, scope);

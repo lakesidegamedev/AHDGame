@@ -28,6 +28,7 @@ import {
 } from "@/lib/economy/rules/commandEconomy";
 import { sectorRevenueDistribution } from "./rules/sectorDistribution";
 import { openingSizeDeviations } from "./rules/openingSize";
+import { allowedOpeningPlantMultipliers } from "@/lib/admin/seed/rules/nppOpeningProfile";
 import { DEFAULT_STRATEGIC_SECTORS } from "@/lib/seeds/reference/strategicSectors";
 import { COUNTRY_ELECTION_PHASES } from "@/lib/turn/countryPhases";
 import {
@@ -342,7 +343,11 @@ export async function checkSectors(
               capacityUnits: Number(row.capitalStock),
             }))
         : [];
-      const deviations = openingSizeDeviations(openingRows);
+      const deviations = openingSizeDeviations(
+        openingRows,
+        1e-6,
+        allowedOpeningPlantMultipliers(expect.preset, countryId as CountryId)
+      );
       checks.push(
         deviations.length === 0
           ? ok(

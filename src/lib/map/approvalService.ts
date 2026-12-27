@@ -30,12 +30,15 @@ function lerpColor(hex1: string, hex2: string, t: number): string {
 
 export async function computeApprovalMap(
   db: Db,
-  countryId: CountryId
+  countryId: CountryId,
+  preloaded?: { states?: Array<{ _id: string; name?: string }> }
 ): Promise<Record<string, MapApprovalState>> {
   const [allStates, approvals] = await Promise.all([
-    statesCollection(db)
-      .find({ countryId }, { projection: { _id: 1, name: 1 } })
-      .toArray(),
+    preloaded?.states
+      ? Promise.resolve(preloaded.states)
+      : statesCollection(db)
+          .find({ countryId }, { projection: { _id: 1, name: 1 } })
+          .toArray(),
     loadStateApprovalsForElection(db, { countryIds: [countryId] }),
   ]);
   return Object.fromEntries(

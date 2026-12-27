@@ -2,6 +2,18 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import LegislaturePage from "./page";
 
+vi.mock("@/lib/mongodb", () => ({
+  getDb: vi.fn().mockResolvedValue({}),
+}));
+vi.mock("@/lib/gameState", () => ({
+  getGameStatePreset: vi.fn().mockResolvedValue("2019-default"),
+}));
+vi.mock("@/lib/congress/queries/loadCongressMembers", () => ({
+  loadCongressMembers: vi.fn().mockResolvedValue({ members: [] }),
+}));
+vi.mock("@/lib/congress/queries/loadCongressLeaders", () => ({
+  loadCongressLeaders: vi.fn().mockResolvedValue({ leaders: [] }),
+}));
 vi.mock("./LegislatureClient", () => ({ default: () => <span>Other chambers</span> }));
 vi.mock("./USLegislatureClient", () => ({ USLegislatureClient: () => <span>US chambers</span> }));
 vi.mock("@/components/legislation/NationalPartyBillAction", () => ({

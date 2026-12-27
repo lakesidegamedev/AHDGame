@@ -1,8 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useState } from "react";
-import { Slider } from "@/components/ui";
+import { CountryFlag } from "@/components/CountryFlag";
+import { Slider } from "@/components/ui/Slider";
+import { useCountryDisplayName } from "@/contexts/RegisteredCountriesContext";
+import type { CountryId } from "@/lib/constants/countriesCore";
+import { countryUrl } from "@/lib/urls";
 import {
   IMF_BOARD_RATE_DELTA_BOUND,
   IMF_BOARD_OVERRIDE_WINDOW_TURNS,
@@ -33,12 +38,17 @@ export function PendingBoardOverridesPanel({
   onActioned,
 }: Props) {
   return (
-    <div className="rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-      <h2 className="text-body font-semibold">
+    <div
+      id="imf-board-decisions"
+      className="rounded-xl border border-card-border bg-card p-4 shadow-card"
+    >
+      <h2 className="text-body font-semibold text-foreground">
         {isBoardMember ? "Your board decisions" : "IMF board decisions"}
       </h2>
       {isManagingDirector && (
-        <p className="mt-1 text-body-sm font-medium">Your role is managing director.</p>
+        <p className="mt-1 text-body-sm font-medium text-primary">
+          Your role is managing director.
+        </p>
       )}
       <p className="mt-2 text-body text-muted">
         A country starts the bailout through its debt crisis process. After a bailout is granted,
@@ -82,6 +92,7 @@ function OverrideRow({
   isBoardMember: boolean;
   onActioned: () => void;
 }) {
+  const countryName = useCountryDisplayName();
   const [submitting, setSubmitting] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showModifyForm, setShowModifyForm] = useState(false);
@@ -120,18 +131,32 @@ function OverrideRow({
   }
 
   return (
-    <li className="rounded border border-zinc-200 p-3 dark:border-zinc-700">
-      <div className="flex items-baseline justify-between">
-        <span className="font-medium">{row.countryCode}</span>
-        <span className="text-body-sm text-zinc-500">
+    <li className="rounded-lg border border-card-border bg-card-elevated/40 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Link
+          href={countryUrl(row.countryCode)}
+          className="inline-flex items-center gap-2 font-medium text-foreground transition-colors hover:text-primary"
+        >
+          <CountryFlag country={row.countryCode} size="sm" />
+          <span>{countryName(row.countryCode as CountryId)}</span>
+        </Link>
+        <span className="font-mono text-body-sm tabular-nums text-muted">
           {remainingTurns} turn{remainingTurns === 1 ? "" : "s"} remaining
         </span>
       </div>
-      <p className="mt-1 text-body-sm text-zinc-600 dark:text-zinc-400">
-        Choice: {row.crisisChoice ?? "n/a"} · Principal $
-        {(row.facilityTerms.principal / 1e9).toFixed(1)}B · rate{" "}
-        {row.facilityTerms.annualRate.toFixed(1)}% · Capture{" "}
-        {(row.facilityTerms.incomeCaptureFraction * 100).toFixed(0)}%
+      <p className="mt-1 text-body-sm text-muted">
+        Choice: {row.crisisChoice ?? "n/a"} · Principal{" "}
+        <span className="font-mono tabular-nums text-foreground">
+          ${(row.facilityTerms.principal / 1e9).toFixed(1)}B
+        </span>{" "}
+        · rate{" "}
+        <span className="font-mono tabular-nums text-foreground">
+          {row.facilityTerms.annualRate.toFixed(1)}%
+        </span>{" "}
+        · Capture{" "}
+        <span className="font-mono tabular-nums text-foreground">
+          {(row.facilityTerms.incomeCaptureFraction * 100).toFixed(0)}%
+        </span>
       </p>
       {isBoardMember ? (
         <>
@@ -142,7 +167,7 @@ function OverrideRow({
                 void submit("endorse", { statement: "Bailout terms endorsed by IMF Board." })
               }
               disabled={submitting !== null}
-              className="rounded-md border border-emerald-600 bg-emerald-600 px-2 py-1 text-body-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+              className="rounded-md border border-success/40 bg-success/15 px-2 py-1.5 text-body-sm font-medium text-success transition-colors hover:bg-success/25 disabled:opacity-50"
             >
               {submitting === "endorse" ? "Submitting…" : "Endorse"}
             </button>
@@ -152,7 +177,7 @@ function OverrideRow({
                 void submit("criticize", { statement: "Bailout terms criticized by IMF Board." })
               }
               disabled={submitting !== null}
-              className="rounded-md border border-rose-600 bg-rose-600 px-2 py-1 text-body-sm font-medium text-white hover:bg-rose-700 disabled:opacity-50"
+              className="rounded-md border border-error/40 bg-error/15 px-2 py-1.5 text-body-sm font-medium text-error transition-colors hover:bg-error/25 disabled:opacity-50"
             >
               {submitting === "criticize" ? "Submitting…" : "Criticize"}
             </button>
@@ -160,7 +185,7 @@ function OverrideRow({
               type="button"
               onClick={() => setShowModifyForm((v) => !v)}
               disabled={submitting !== null}
-              className="rounded-md border border-amber-600 bg-amber-600 px-2 py-1 text-body-sm font-medium text-white hover:bg-amber-700 disabled:opacity-50"
+              className="rounded-md border border-warning/40 bg-warning/15 px-2 py-1.5 text-body-sm font-medium text-warning transition-colors hover:bg-warning/25 disabled:opacity-50"
             >
               {showModifyForm ? "Cancel modify" : "Modify terms"}
             </button>
@@ -168,15 +193,15 @@ function OverrideRow({
               type="button"
               onClick={() => void submit("no-action")}
               disabled={submitting !== null}
-              className="rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1 text-body-sm font-medium text-zinc-700 hover:bg-zinc-200 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
+              className="rounded-md border border-card-border bg-card px-2 py-1.5 text-body-sm font-medium text-foreground transition-colors hover:bg-card-elevated disabled:opacity-50"
             >
               {submitting === "no-action" ? "Submitting…" : "No action"}
             </button>
           </div>
           {showModifyForm ? (
-            <div className="mt-3 space-y-2 rounded border border-amber-300 bg-amber-50 p-2 dark:border-amber-700 dark:bg-amber-950">
+            <div className="mt-3 space-y-2 rounded-lg border border-warning/30 bg-warning/10 p-3">
               <div>
-                <label className="block text-body-sm text-zinc-700 dark:text-zinc-300">
+                <label className="block font-mono text-body-sm tabular-nums text-foreground">
                   Rate Δ (pp): {rateDelta.toFixed(2)} (clamped ±{RATE_DELTA_BOUND_PP}pp)
                 </label>
                 <Slider
@@ -190,7 +215,7 @@ function OverrideRow({
                 />
               </div>
               <div>
-                <label className="block text-body-sm text-zinc-700 dark:text-zinc-300">
+                <label className="block font-mono text-body-sm tabular-nums text-foreground">
                   Capture Δ: {(captureDelta * 100).toFixed(1)}pp (clamped ±
                   {(CAPTURE_DELTA_BOUND * 100).toFixed(0)}pp)
                 </label>
@@ -213,7 +238,7 @@ function OverrideRow({
                   })
                 }
                 disabled={submitting !== null}
-                className="rounded-md border border-amber-700 bg-amber-700 px-3 py-1 text-body-sm font-medium text-white hover:bg-amber-800 disabled:opacity-50"
+                className="rounded-md bg-primary px-3 py-1.5 text-body-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
               >
                 {submitting === "modify-terms" ? "Applying…" : "Apply modification"}
               </button>
@@ -221,9 +246,9 @@ function OverrideRow({
           ) : null}
         </>
       ) : (
-        <p className="mt-2 text-body-sm text-zinc-500">Board members only.</p>
+        <p className="mt-2 text-body-sm text-muted">Board members only.</p>
       )}
-      {error ? <p className="mt-2 text-body-sm text-rose-600">{error}</p> : null}
+      {error ? <p className="mt-2 text-body-sm text-error">{error}</p> : null}
     </li>
   );
 }

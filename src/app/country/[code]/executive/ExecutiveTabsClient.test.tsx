@@ -168,6 +168,17 @@ describe("ExecutiveTabsClient deep link cannot route around the nav", () => {
     expect(screen.getByTestId("ov")).toBeTruthy();
   });
 
+  it("does not open endorsements or orders for unauthorized viewers", () => {
+    tabParam = "tab=endorsements";
+    const view = renderTabs({ viewerIsLeader: false, viewerIsAdmin: false });
+    expect(screen.getByTestId("ov")).toBeTruthy();
+    view.unmount();
+
+    tabParam = "tab=orders";
+    renderTabs({ viewerIsLeader: false, viewerIsAdmin: false });
+    expect(screen.getByTestId("ov")).toBeTruthy();
+  });
+
   it("does not open the admin tab for a non-admin leader", () => {
     tabParam = "tab=admin";
     renderTabs({ viewerIsLeader: true, viewerIsAdmin: false });

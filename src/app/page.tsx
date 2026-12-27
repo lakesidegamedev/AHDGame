@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { getAuthUser } from "@/lib/auth";
+import { authConfig } from "@/lib/config/auth";
 import { publicPageMetadata } from "@/lib/siteMetadata";
 import { getCachedLandingData } from "@/lib/landing/cachedLandingData";
 import { ANNOUNCED_2027_LAUNCH, resolveLaunchSchedule } from "@/lib/landing/rules/launchSchedule";
@@ -60,19 +61,21 @@ export default async function LandingPage() {
 
   const seedYear = snapshot?.seedYear ?? 1979;
   const currentYear = snapshot?.currentYear ?? seedYear;
+  const regionMode = snapshot?.regionMode ?? "full";
   const playerCounts = snapshot?.playerCounts ?? {};
   const governmentTypes = snapshot?.governmentTypes ?? buildGovernmentTypeMap();
   // The landing's tier rosters key on the era's default preset; so does this.
   const backgroundMacroFeatureIds = backgroundMacroFeatureIdsForPreset(
-    `${toEraId(seedYear)}-default`
+    `${toEraId(seedYear)}-default`,
+    regionMode
   );
-  // The announced dates only stand in for a 2027 world; any other world shows
-  // a clock only once staff set its times in config.
+  // The announced dates only stand in for a full 2027 world; Realpolitik Mode
+  // and any other world show a clock only once staff set times in config.
   const launch = snapshot
     ? resolveLaunchSchedule(
         snapshot.launch,
         new Date().getTime(),
-        toEraId(seedYear) === "2027" ? ANNOUNCED_2027_LAUNCH : null
+        toEraId(seedYear) === "2027" && regionMode !== "rp" ? ANNOUNCED_2027_LAUNCH : null
       )
     : null;
 
@@ -80,6 +83,8 @@ export default async function LandingPage() {
     <SandboxHome
       isSignedIn={false}
       era={seedYear}
+      regionMode={regionMode}
+      brokerSsoOnly={authConfig.brokerSsoOnly()}
       playerCounts={playerCounts}
       governmentTypes={governmentTypes}
       discordStats={discordStats}

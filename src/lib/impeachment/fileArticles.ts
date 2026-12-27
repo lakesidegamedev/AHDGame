@@ -29,6 +29,7 @@ import {
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { impeachmentsCollection } from "@/lib/db/repositories/impeachments";
+import { getCountryState } from "@/lib/countryState";
 
 export interface FileImpeachmentOpts {
   /** "president" = national two-chamber; "governor" = single state-legislature vote. */
@@ -71,7 +72,8 @@ async function fileArticlesInTransaction(
 ): Promise<{ impeachmentId: string }> {
   const config = COUNTRY_CONFIGS[countryId];
   if (!config) throw badRequest("Unknown country");
-  if (config.governmentType !== "presidential") {
+  const runtimeState = await getCountryState(db, countryId);
+  if (runtimeState.governmentType !== "presidential") {
     throw badRequest(
       "Impeachment applies to presidential systems. Parliamentary governments use a vote of no confidence."
     );

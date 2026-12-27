@@ -44,7 +44,13 @@ describe("reset Cabinet action catalog", () => {
         if (target.startsWith("M")) {
           expect(primaryMetricById(target.slice(1)), action.id).toBeDefined();
           expect(derivedOnly.has(target.slice(1)), action.id).toBe(false);
-        } else expect(actionSecondaryTarget(target), action.id).toBeDefined();
+        } else {
+          const secondary = actionSecondaryTarget(target);
+          expect(secondary, action.id).toBeDefined();
+          const rawKey = target.slice(2);
+          expect(action.targetNames, action.id).not.toContain(rawKey);
+          expect(action.brief, action.id).not.toContain(rawKey);
+        }
       }
     }
     for (const target of actionSecondaryTargets) {

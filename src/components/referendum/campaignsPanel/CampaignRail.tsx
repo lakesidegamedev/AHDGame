@@ -82,7 +82,7 @@ export function CampaignRail(props: Props) {
   return (
     <div className="flex flex-col gap-4">
       {error && (
-        <div className="rounded-md border border-rose-500/50 bg-rose-500/10 px-3 py-2 text-body text-rose-500">
+        <div className="rounded-md border border-error/50 bg-error/10 px-3 py-2 text-body text-error">
           {error}
         </div>
       )}

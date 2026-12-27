@@ -146,7 +146,7 @@ export function DevolutionTab(props: Props) {
         </div>
         {props.highDesireElectionBonus > 0 ? (
           <div className="mt-3 flex items-end gap-3">
-            <div className="text-display font-bold tabular-nums text-emerald-500">
+            <div className="text-display font-bold tabular-nums text-success">
               +{(props.highDesireElectionBonus * 100).toFixed(1)}%
             </div>
             <div className="pb-1 text-body text-muted">
@@ -188,7 +188,7 @@ export function DevolutionTab(props: Props) {
                 key={tier.threshold}
                 className={`rounded-md border px-2 py-2 ${
                   active
-                    ? "border-emerald-500/60 bg-emerald-500/10 text-emerald-500"
+                    ? "border-success/60 bg-success/10 text-success"
                     : "border-card-border bg-background/40 text-muted"
                 }`}
               >

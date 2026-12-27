@@ -5,7 +5,13 @@ import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/api/requireAuth", () => ({ requireAuthWithCharacter: vi.fn() }));
 vi.mock("@/lib/db/partyLookup", () => ({ findPartyBySequentialId: vi.fn() }));
-vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn().mockResolvedValue({ currentTurn: 5 }) }));
+const { mockGetGameState } = vi.hoisted(() => ({
+  mockGetGameState: vi.fn().mockResolvedValue({ currentTurn: 5 }),
+}));
+vi.mock("@/lib/gameState", () => ({
+  getGameState: mockGetGameState,
+  getCachedGameStateCore: mockGetGameState,
+}));
 
 /**
  * Regression guard for the CN whip-display bug: the national whippable-bills

@@ -2,7 +2,7 @@
 
 import { InlineError } from "@/components/ui/InlineError";
 import { useState } from "react";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 
 import { actingCountryOf, type OrgSummary, type OrgViewerInfo } from "../orgTypes";
 import { useEntityName } from "../useEntityName";

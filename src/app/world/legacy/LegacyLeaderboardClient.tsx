@@ -4,7 +4,9 @@ import { ANCHOR_UNIT_NOTE } from "@/lib/currency/anchorUnitNote";
 import { InlineError } from "@/components/ui/InlineError";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { Crown, Trophy, Info } from "lucide-react";
+import { countryUrl } from "@/lib/urls";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import { ResponsiveTable, type ResponsiveTableColumn } from "@/components/ui/ResponsiveTable";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -54,13 +56,21 @@ function formatNetWorth(value: number): string {
 }
 
 function RankCell({ rank }: { rank: number }) {
+  const tone =
+    rank === 1
+      ? "text-gold"
+      : rank === 2
+        ? "text-foreground"
+        : rank === 3
+          ? "text-warning"
+          : "text-muted";
   return (
-    <div className="flex items-center justify-center md:justify-start">
+    <div className="flex items-center justify-start">
       <span
-        className={`font-mono text-body font-bold tabular-nums ${rank <= 3 ? "text-foreground" : "text-muted"}`}
+        className={`whitespace-nowrap font-mono text-body font-bold tabular-nums ${tone}`}
         aria-label={`Rank ${rank}`}
       >
-        {rank}
+        {rank === 1 ? "★ 1" : rank}
       </span>
     </div>
   );
@@ -264,39 +274,83 @@ export default function LegacyLeaderboardClient({
     {
       key: "player",
       header: "Player",
-      render: (row) => (
-        <div className="flex items-center gap-2 min-w-0">
-          <Avatar
-            url={row.avatarUrl}
-            name={row.displayName}
-            size="h-8 w-8"
-            borderKey={row.borderKey}
-            tintColor={row.tintColor}
-          />
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <span className="font-medium text-foreground truncate">{row.displayName}</span>
-              {row.isActive && (
-                <Badge color="success" variant="subtle">
-                  Active
-                </Badge>
-              )}
-              {row.userId === selfUserId && (
-                <Badge color="primary" variant="subtle">
-                  You
-                </Badge>
-              )}
-            </div>
-            <div className="flex items-center gap-1 text-body-sm text-muted">
-              <CountryFlag country={row.countryId} size="sm" />
-              <span>
-                {row.scoringIsActive ? "Current life" : "Retired life"}: {row.scoringCharacterName}{" "}
-                · {row.iterationLabel}
-              </span>
+      render: (row) => {
+        const displayHref = row.displayCharacterId ? `/character/${row.displayCharacterId}` : null;
+        return (
+          <div className="flex items-center gap-2.5 min-w-0">
+            {displayHref ? (
+              <Link
+                href={displayHref}
+                className="shrink-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                aria-label={row.displayName}
+              >
+                <Avatar
+                  url={row.avatarUrl}
+                  name={row.displayName}
+                  size="h-8 w-8"
+                  borderKey={row.borderKey}
+                  tintColor={row.tintColor}
+                />
+              </Link>
+            ) : (
+              <Avatar
+                url={row.avatarUrl}
+                name={row.displayName}
+                size="h-8 w-8"
+                borderKey={row.borderKey}
+                tintColor={row.tintColor}
+              />
+            )}
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {displayHref ? (
+                  <Link
+                    href={displayHref}
+                    className="truncate font-semibold text-foreground hover:text-primary hover:underline"
+                  >
+                    {row.displayName}
+                  </Link>
+                ) : (
+                  <span className="truncate font-medium text-foreground">{row.displayName}</span>
+                )}
+                {row.isActive && (
+                  <Badge color="success" variant="subtle">
+                    Active
+                  </Badge>
+                )}
+                {row.userId === selfUserId && (
+                  <Badge color="primary" variant="subtle">
+                    You
+                  </Badge>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 text-body-sm text-muted">
+                <Link
+                  href={countryUrl(row.countryId)}
+                  className="inline-flex items-center gap-1 hover:text-foreground hover:underline"
+                  aria-label={row.countryId}
+                >
+                  <CountryFlag country={row.countryId} size="sm" />
+                </Link>
+                <span>
+                  {row.scoringIsActive ? "Current life" : "Retired life"}:{" "}
+                  {row.scoringCharacterId ? (
+                    <Link
+                      href={`/character/${row.scoringCharacterId}`}
+                      className="text-foreground/85 hover:text-primary hover:underline"
+                    >
+                      {row.scoringCharacterName}
+                    </Link>
+                  ) : (
+                    row.scoringCharacterName
+                  )}{" "}
+                  · {row.iterationLabel}
+                </span>
+              </div>
             </div>
           </div>
-        </div>
-      ),
+        );
+      },
     },
     {
       key: "score",
@@ -418,9 +472,9 @@ export default function LegacyLeaderboardClient({
           </header>
         )}
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-6 border-b border-card-border">
           <div
-            className="inline-flex rounded-lg border border-card-border bg-card p-1"
+            className="flex gap-4 overflow-x-auto"
             role="tablist"
             aria-label="Leaderboard ranking"
           >
@@ -437,10 +491,10 @@ export default function LegacyLeaderboardClient({
                 aria-selected={rankBy === opt.value}
                 disabled={loading}
                 onClick={() => changeRankBy(opt.value)}
-                className={`rounded-md px-3 py-1.5 text-body font-medium transition-colors disabled:opacity-50 ${
+                className={`whitespace-nowrap border-b-2 px-1 pb-2.5 pt-1 text-body font-medium transition-colors disabled:opacity-50 ${
                   rankBy === opt.value
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted hover:bg-card-elevated hover:text-foreground"
+                    ? "border-primary text-foreground"
+                    : "border-transparent text-muted hover:text-foreground"
                 }`}
               >
                 {opt.label}
@@ -448,11 +502,7 @@ export default function LegacyLeaderboardClient({
             ))}
           </div>
 
-          <div
-            className="inline-flex rounded-lg border border-card-border bg-card p-1"
-            role="tablist"
-            aria-label="Leaderboard scope"
-          >
+          <div className="flex gap-4 overflow-x-auto" role="tablist" aria-label="Leaderboard scope">
             {(
               [
                 { value: "all", label: "All time" },
@@ -466,10 +516,10 @@ export default function LegacyLeaderboardClient({
                 aria-selected={scope === opt.value}
                 disabled={loading}
                 onClick={() => changeScope(opt.value)}
-                className={`rounded-md px-3 py-1.5 text-body font-medium transition-colors disabled:opacity-50 ${
+                className={`whitespace-nowrap border-b-2 px-1 pb-2.5 pt-1 text-body font-medium transition-colors disabled:opacity-50 ${
                   scope === opt.value
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted hover:bg-card-elevated hover:text-foreground"
+                    ? "border-primary text-foreground"
+                    : "border-transparent text-muted hover:text-foreground"
                 }`}
               >
                 {opt.label}

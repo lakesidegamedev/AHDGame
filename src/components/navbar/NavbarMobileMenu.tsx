@@ -43,6 +43,7 @@ import { viewerIsSingleplayerOwner, visibleStaffNavItems } from "./staffNavItems
 import type { NavbarAction, NavbarState } from "./useNavbarState";
 import { campaignManagerHref } from "@/lib/campaignManager/links";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
+import { isSingleRegionHomeState } from "./mobileDockBuilder";
 
 // Same on-demand loading as the desktop panels: the switcher only mounts once
 // the profile section is expanded.
@@ -343,8 +344,8 @@ export function NavbarMobileMenu({
             );
           })()}
 
-        {/* State section - collapsible, collapsed by default */}
-        {homeState && (
+        {/* State section - collapsible, collapsed by default (merged into Country for single-region *_ALL RP nations) */}
+        {homeState && !isSingleRegionHomeState(homeState) && (
           <div>
             <button
               onClick={() => dispatch({ type: "TOGGLE_DROPDOWN", key: "state" })}
@@ -528,6 +529,28 @@ export function NavbarMobileMenu({
                   >
                     {t("menus.nation.myPoliticalOperations")}
                   </Link>
+                )}
+
+                {homeState && isSingleRegionHomeState(homeState) && (
+                  <>
+                    <div className="px-3 pt-2 pb-1 text-body-sm font-medium text-muted">Local</div>
+                    <Link
+                      href={`${regionUrl(homeState.countryId, homeState.id)}?tab=economy`}
+                      onClick={onClose}
+                      className="flex items-center rounded-lg px-3 py-2 text-body text-muted transition-colors hover:bg-white/5"
+                    >
+                      Local Market / Sectors
+                    </Link>
+                    {currentParty && (
+                      <Link
+                        href={regionPartyUrl(homeState.countryId, homeState.id, currentParty.id)}
+                        onClick={onClose}
+                        className={`flex items-center rounded-lg px-3 py-2 text-body transition-colors hover:bg-white/5 ${isNavActive(pathname, regionPartyUrl(homeState.countryId, homeState.id, currentParty.id)) ? "bg-white/5 font-medium" : "text-muted"}`}
+                      >
+                        Local Party Chapter · {currentParty.name}
+                      </Link>
+                    )}
+                  </>
                 )}
 
                 <div className="px-3 py-1 text-body-sm font-medium text-muted">
@@ -790,7 +813,7 @@ export function NavbarMobileMenu({
           {process.env.NEXT_PUBLIC_GIT_COMMIT ?? "dev"}
         </span>
         {process.env.NEXT_PUBLIC_IS_PREVIEW === "true" && (
-          <span className="rounded-full bg-amber-500/15 px-1.5 py-0.5 text-body-sm font-semibold text-amber-600 dark:text-amber-400">
+          <span className="rounded-full bg-warning/15 px-1.5 py-0.5 text-body-sm font-semibold text-warning">
             {t("common.preview")}
           </span>
         )}

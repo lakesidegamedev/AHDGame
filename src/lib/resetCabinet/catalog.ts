@@ -4,6 +4,7 @@ import type { ResetCountry } from "@/lib/resetLegislation/fundingOwner";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { CA_RESET_CABINET_ACTIONS } from "@/lib/countries/ca/cabinet/v2Actions";
 import { US_HOUSING_CABINET_ACTIONS } from "@/lib/countries/us/cabinet/housingActions";
+import { actionSecondaryTarget } from "./secondaryTargets";
 
 export type ActionCostClass = "Ops" | "Staff" | "Surge";
 export type ActionScope = "Nat" | "Vet" | "NI" | "SCT" | "WAL";
@@ -141,12 +142,24 @@ const chiefOfStaffActions: ResetCabinetAction[] = authored
     description: action.description.replace("Cabinet decisions", "administration decisions"),
   }));
 
+function humanTargetNames(action: ResetCabinetAction): readonly string[] {
+  const parts = action.target.split("+");
+  return parts.map((part, index) => {
+    const secondary = actionSecondaryTarget(part);
+    if (secondary) return secondary.label;
+    return action.targetNames[index] ?? part;
+  });
+}
+
 const completePortfolioActions = [
   ...CA_RESET_CABINET_ACTIONS,
   ...portfolioActions,
   ...intelligenceActions,
   ...chiefOfStaffActions,
-];
+].map((action) => ({
+  ...action,
+  targetNames: humanTargetNames(action),
+}));
 
 // Every office has two administrative choices even when its legislative account is
 // unfunded. Existing paid actions retain their effects and costs.

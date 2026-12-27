@@ -175,7 +175,7 @@ describe("AutopilotCard", () => {
   it("says when nothing needs the owner", () => {
     renderCard({ autopilot: { enabledTurn: 100, advisories: [] } });
     expect(screen.getByText("Nothing needs you right now.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Turn off" })).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Turn off autopilot" })).toHaveLength(1);
   });
 
   it("is hidden while a caretaker runs the corporation", () => {

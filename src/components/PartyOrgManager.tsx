@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { Skeleton, Slider } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { Slider } from "@/components/ui/Slider";
 import { getMessageStyle } from "@/lib/utils/formattersCore";
 import { US_STATES } from "@/lib/countries/us/usStateCodes";
 import { getOrgLabel, getOrgBarColor } from "@/lib/utils/partyOrg";

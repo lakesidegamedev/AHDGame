@@ -240,17 +240,22 @@ function DimensionTabs({
 }) {
   return (
     <nav
-      className="flex flex-wrap gap-1 border-b border-card-border pb-2"
+      className="flex flex-wrap gap-x-6 gap-y-2 border-b border-card-border"
       role="tablist"
       aria-label="Granular dimensions"
     >
       {dims.map((dim) => (
         <button
           key={dim}
+          type="button"
           role="tab"
           aria-selected={active === dim}
           onClick={() => onChange(dim)}
-          className={`px-3 py-1.5 text-body ${pillClass(active === dim)}`}
+          className={`-mb-px border-b-2 pb-2 text-body font-medium transition-colors ${
+            active === dim
+              ? "border-primary text-foreground"
+              : "border-transparent text-muted hover:text-foreground"
+          }`}
         >
           {dimLabels[dim] ?? prettifyKey(dim)}
         </button>

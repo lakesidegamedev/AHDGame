@@ -115,3 +115,37 @@ describe("Premier note", () => {
     expect(screen.queryByText(/separate vote/)).toBeNull();
   });
 });
+
+describe("Median Voter Lean", () => {
+  const base: RegionHeaderProps = {
+    regionId: "PA",
+    regionName: "Pennsylvania",
+    countryId: "US",
+    countryName: "United States",
+    countryHref: "/country/us",
+    regionHref: "/country/us/region/PA",
+    descriptor: "Commonwealth of",
+    flagSrc: null,
+    bannerSrc: null,
+    population: "13.0M",
+    gdp: "$900B",
+    districts: { label: "Districts", count: 17 },
+    leans: { economicLean: -1.1, socialLean: -0.9 },
+    approval: null,
+    executiveLabel: "Governor",
+    executive: null,
+    officeHref: null,
+    motto: null,
+    comprising: null,
+    relocate: {},
+    currentParty: null,
+  };
+
+  it("renders Median Voter Lean with the coarse label and without Economic or Social scores", () => {
+    render(<RegionHeader {...base} />);
+    expect(screen.getByText("Median Voter Lean")).toBeTruthy();
+    expect(screen.getByText("Center Left")).toBeTruthy();
+    expect(screen.queryByText(/Economic\s*[+-]/)).toBeNull();
+    expect(screen.queryByText(/Social\s*[+-]/)).toBeNull();
+  });
+});

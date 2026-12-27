@@ -1,0 +1,66 @@
+{
+  "layout": {
+    "suggestionTimeline": {
+      "title": "Linha do tempo da sugestão",
+      "submitted": "Sugestão recebida",
+      "reopened": "Revisão reaberta",
+      "planned": "Planejada",
+      "in_progress": "Em andamento",
+      "completed": "Concluída",
+      "not_implementing": "Não será implementada",
+      "merged": "Mesclada a outra sugestão",
+      "update": "Atualização da equipe",
+      "testing": "Em testes",
+      "live": "Ativa no jogo",
+      "updateStage": "Atualizar marco",
+      "publicUpdate": "Atualização pública",
+      "publicUpdateHint": "Exibida na linha do tempo da sugestão. Explique a decisão ou compartilhe o que mudou.",
+      "decisionDue": "Primeira decisão prevista",
+      "decisionOverdue": "Primeira decisão atrasada",
+      "decisionOnTime": "Decidida em até 72 horas",
+      "decisionLate": "Decidida após 72 horas",
+      "decisionDateUnknown": "Data da primeira decisão indisponível"
+    },
+    "skipToMainContent": "Pular para o conteúdo principal",
+    "error": {
+      "networkRetryingTitle": "Reconectando ao servidor",
+      "networkRetryingDescription": "Uma solicitação de rede foi interrompida. Tentando novamente…",
+      "networkFailureTitle": "Não foi possível alcançar o servidor",
+      "networkFailureDescription": "Seu navegador não conseguiu concluir uma solicitação. Verifique sua conexão e tente novamente. Isso costuma ser temporário e não significa que você foi desconectado."
+    },
+    "approval": {
+      "regionalIntro": "Meta atual de aprovação com base nas condições regionais e efeitos nomeados. As notas salvas caminham para essa meta a cada turno. Algumas condições também afetam margens de lucro dos setores locais.",
+      "beforeEffects": "Antes dos efeitos nomeados",
+      "activeAfterLimits": "{count, plural, one {# efeito ativo} other {# efeitos ativos}}, após limites",
+      "target": "Meta de aprovação",
+      "rankingTargets": "Aprovação atual de cada região, incluindo efeitos temporários e locais. Os índices mudam gradualmente a cada turno."
+    },
+    "guidedLegislation": {
+      "customBill": "Projeto de lei personalizado",
+      "nationalPartyBillHelp": "Um legislador do partido com assento, escolhido aleatoriamente, apresentará seu projeto em sua câmara. Você paga os custos normais. Apenas um projeto NPP por partido pode estar em andamento na legislatura nacional.",
+      "nationalPartyBillBlocked": "Seu partido já tem um projeto NPP em andamento na legislatura nacional. Aguarde sua resolução antes de propor outro.",
+      "nationalPartyBillUnavailable": "Seu partido precisa de um NPP ativo com assento na legislatura nacional deste país para propor via legislador do partido.",
+      "proposeViaPartyNpp": "Propor via legislador do partido",
+      "regionalPartyBillUnavailable": "Nenhum NPP do partido está disponível para patrocinar um projeto aqui. Você precisa de um legislador regional com assento sem projeto ativo nem proposta pendente do governador.",
+      "noEligiblePartyNpp": "Nenhum legislador do partido elegível está disponível. Ele deve ter assento nesta região e não ter projeto em andamento.",
+      "activeBillProposalBlocked": "Você já tem um projeto em andamento. Pode preparar este rascunho, mas deve aguardar a resolução do outro antes de apresentar.",
+      "startingHelp": "Comece por uma área política, uma métrica que deseja afetar ou um projeto personalizado apenas narrativo.",
+      "noEffects": "Projetos personalizados contêm apenas texto narrativo. Não têm disposições nem alteram orçamento ou métricas.",
+      "messageBody": "Corpo da mensagem",
+      "characterCount": "{count, number} / {limit, number} caracteres",
+      "statePartyBillCost": "Protocolar custa de 4 a 8 pontos de Força Política do partido estadual, conforme as ações recentes do partido. Custos de influência nacional ainda se aplicam quando cabível.",
+      "statePartyStrengthCostLine": "Custo: 4 a 8 Força Política estadual + {npi} influência nacional · Votação: 48 horas",
+      "statePartyStrengthCostHeader": "Custa de 4 a 8 de Força Política do partido estadual e {npi} de influência nacional no tamanho atual do rascunho.",
+      "changeStartingPoint": "Mudar ponto de partida",
+      "required": "Adicione um título e um corpo de mensagem.",
+      "byDomain": "Por área",
+      "byMetric": "Por métrica",
+      "tooLong": "Use no máximo {limit, number} caracteres."
+    },
+    "playerAd": {
+      "hide": "Ocultar este anúncio",
+      "hiding": "Ocultando anúncio…",
+      "hideFailed": "Não foi possível ocultar este anúncio. Verifique sua conexão ou entre novamente."
+    }
+  }
+}

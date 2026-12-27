@@ -228,9 +228,9 @@ export default function ForSalePanel({
     const buyerCurrency =
       (forSaleInfo.viewerLiquidCurrencyCode as CurrencyCode | undefined) ?? undefined;
     return (
-      <div className="rounded-xl border border-border bg-surface p-6">
+      <div className="rounded-xl border border-card-border bg-card p-6">
         <div className="flex items-center gap-2">
-          <span className="inline-flex items-center rounded-full border border-border px-2 py-0.5 text-body-sm font-bold uppercase tracking-wider text-muted">
+          <span className="inline-flex items-center rounded-full border border-card-border px-2 py-0.5 text-body-sm font-bold uppercase tracking-wider text-muted">
             For sale
           </span>
           <h3 className="text-body-lg font-semibold text-foreground">

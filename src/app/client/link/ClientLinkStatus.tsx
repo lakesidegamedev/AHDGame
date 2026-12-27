@@ -38,7 +38,7 @@ export function ClientLinkStatus({
     <section
       role="status"
       aria-live="polite"
-      className={`w-full max-w-lg rounded-2xl border bg-card p-8 text-center shadow-sm ${status === "linked" ? "border-success/30" : "border-border"}`}
+      className={`w-full max-w-lg rounded-2xl border bg-card p-8 text-center shadow-sm ${status === "linked" ? "border-success/30" : "border-card-border"}`}
     >
       {status === "linked" && (
         <div

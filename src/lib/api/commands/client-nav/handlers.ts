@@ -39,6 +39,7 @@ import {
 import { resolveMySubsidiaryGroupNav } from "@/lib/navigation/resolveMySubsidiaryGroupNav";
 import { countViewerCrisisActions } from "@/lib/crises/queries/crisisBoard";
 import { resolveMyUnionNav } from "@/lib/navigation/resolveMyUnionNav";
+import { findPendingCabinetNominationChoice } from "@/lib/cabinetNominationChoice";
 import { formatElectionTypeLabel } from "@/lib/utils/electionLabels";
 import type { CountryId } from "@/lib/constants/countries";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
@@ -76,7 +77,10 @@ import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { settlementCrisesCollection } from "@/lib/db/repositories/settlementCrises";
 import { isFreeAccessOn } from "@/lib/freeAccess";
 import { hasLakesideEntitlement } from "@/lib/lakesideEntitlements";
-import { canCreateAdditionalCharacter } from "@/lib/auth/rules/characterSlots";
+import {
+  canCreateAdditionalCharacter,
+  validateSecondProfileAgeGate,
+} from "@/lib/auth/rules/characterSlots";
 
 /**
  * Whether to show the "Campaign Manager" navbar link. Returns true for: admins,
@@ -170,6 +174,8 @@ export async function GET() {
           projection: {
             wikiDisabled: 1,
             singleplayerConfig: 1,
+            currentTurn: 1,
+            regionMode: 1,
           },
         }
       )
@@ -213,8 +219,10 @@ export async function GET() {
           unionsEnabled: false,
           pendingCharterCount: 0,
           pendingSeasonRecapId: null,
+          hasPendingNominationChoice: false,
+          tutorialEligible: false,
         },
-        { headers: { "Cache-Control": "private, max-age=5, no-transform" } }
+        { headers: { "Cache-Control": "private, max-age=5" } }
       );
     }
 
@@ -313,8 +321,10 @@ export async function GET() {
           unionsEnabled: true,
           pendingCharterCount: 0,
           pendingSeasonRecapId: null,
+          hasPendingNominationChoice: false,
+          tutorialEligible: false,
         },
-        { headers: { "Cache-Control": "private, max-age=5, no-transform" } }
+        { headers: { "Cache-Control": "private, max-age=5" } }
       );
     }
 
@@ -340,6 +350,9 @@ export async function GET() {
         statsAllocated: 1,
         wealthTierRepickPending: 1,
         unionLeaderOf: 1,
+        tutorial: 1,
+        tutorialTrack: 1,
+        createdAt: 1,
       },
     });
 
@@ -647,6 +660,7 @@ export async function GET() {
 
     let adminCharacters = null;
     let canCreateSecondProfile = false;
+    let secondProfileUnlockAt: string | null = null;
     let adminImperialCharacter: {
       id: string;
       name: string;
@@ -665,6 +679,7 @@ export async function GET() {
             currentOffice: 1,
             nationalInfluence: 1,
             actions: 1,
+            createdAt: 1,
           })
           .toArray(),
         user.isAdmin && user.activeImperialCharacterId
@@ -717,6 +732,17 @@ export async function GET() {
           secondProfileEnabled,
           activeCharacterCount: allChars.length,
         });
+      const ageCheck = validateSecondProfileAgeGate({
+        isAdmin: user.isAdmin === true,
+        isTestMode,
+        secondProfileEnabled,
+        existingCharacterCreatedAts: allChars.map((c) =>
+          c.createdAt instanceof Date ? c.createdAt : null
+        ),
+        accountCreatedAt: user.createdAt instanceof Date ? user.createdAt : null,
+        now: new Date(),
+      });
+      secondProfileUnlockAt = ageCheck.ok ? null : ageCheck.unlockAt.toISOString();
 
       if (allChars.length > 1 || imperialChar || canCreateSecondProfile) {
         adminCharacters = allChars.map((c) => ({
@@ -806,10 +832,27 @@ export async function GET() {
     }
 
     // Best effort: a failed count must never take the navbar down with it.
-    const crisisActionCount =
+    const [crisisActionCount, hasPendingNominationChoice] = await Promise.all([
       character && !isImperialMode
-        ? await countViewerCrisisActions(db, character._id).catch(() => 0)
-        : 0;
+        ? countViewerCrisisActions(db, character._id).catch(() => 0)
+        : Promise.resolve(0),
+      character && centralBankOffice
+        ? findPendingCabinetNominationChoice(db, character._id, gameState?.currentTurn ?? 0)
+            .then((nom) => nom != null)
+            .catch(() => false)
+        : Promise.resolve(false),
+    ]);
+
+    const tutorialFreshWindowMs = 24 * 60 * 60 * 1000;
+    const tutorialChosen = Boolean(character?.tutorial?.chosenAt);
+    const tutorialSkipped = character?.tutorial?.experience === "skip";
+    const characterCreatedMs = character?.createdAt ? new Date(character.createdAt).getTime() : NaN;
+    const tutorialFresh =
+      Number.isFinite(characterCreatedMs) &&
+      Date.now() - characterCreatedMs < tutorialFreshWindowMs;
+    const tutorialEligible = Boolean(
+      character?.homeState && (!tutorialChosen || (tutorialFresh && !tutorialSkipped))
+    );
 
     const response = NextResponse.json(
       {
@@ -909,6 +952,8 @@ export async function GET() {
         missingDemographics,
         adminCharacters,
         canCreateSecondProfile,
+        secondProfileEnabled,
+        secondProfileUnlockAt,
         imperialCharacter: adminImperialCharacter,
         isImperialMode,
         wikiDisabled,
@@ -917,9 +962,11 @@ export async function GET() {
         pendingCharterCount,
         pendingSeasonRecapId,
         crisisActionCount,
+        hasPendingNominationChoice,
+        tutorialEligible,
       },
       // Per-user and changes the moment a crisis moves: never stored anywhere.
-      { headers: { "Cache-Control": "private, no-store, no-transform" } }
+      { headers: { "Cache-Control": "private, no-store" } }
     );
     // Mirror the opt-in onto the cookie the root template reads. Running here,
     // on every app load, is what carries a toggle made on another device to

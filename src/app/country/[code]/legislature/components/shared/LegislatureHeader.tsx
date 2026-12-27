@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { HeroImage } from "@/components/HeroImage";
-import { HeroStatsStrip } from "@/components/ui";
+import { HeroStatsStrip } from "@/components/ui/HeroStatsStrip";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { PILL_SELECTED, PILL_SHAPE } from "@/components/ui/selectedState";
 

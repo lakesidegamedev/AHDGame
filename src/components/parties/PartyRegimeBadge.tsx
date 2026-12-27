@@ -13,15 +13,15 @@ const STYLES: Record<
 > = {
   ruling: {
     label: "Ruling",
-    classes: "bg-emerald-500/15 text-emerald-300 border border-emerald-500/40",
+    classes: "bg-success/15 text-success border border-success/40",
   },
   approved: {
     label: "Approved",
-    classes: "bg-amber-500/15 text-amber-300 border border-amber-500/40",
+    classes: "bg-warning/15 text-warning border border-warning/40",
   },
   banned: {
     label: "Banned",
-    classes: "bg-rose-500/15 text-rose-300 border border-rose-500/40",
+    classes: "bg-error/15 text-error border border-error/40",
   },
 };
 

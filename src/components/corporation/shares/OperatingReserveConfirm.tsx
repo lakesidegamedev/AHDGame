@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 
 /** The server's plain refusal text, without the error code suffix. */
 export function operatingReserveRefusalText(body: unknown): string {

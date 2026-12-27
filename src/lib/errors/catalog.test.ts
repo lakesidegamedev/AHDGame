@@ -4,6 +4,7 @@ import {
   defaultMessageFor,
   errorCodeForStatus,
   apiErrorText,
+  toastErrorText,
   isErrorCode,
   newRequestRef,
   parseErrorBody,
@@ -72,5 +73,35 @@ describe("apiErrorText", () => {
     expect(apiErrorText({}, "Failed to save")).toBe("Failed to save");
     expect(apiErrorText({ error: "plain" }, "x")).toBe("plain");
     expect(apiErrorText(null, "fb")).toBe("fb");
+  });
+});
+
+describe("toastErrorText", () => {
+  it("omits screaming-snake-case client error codes", () => {
+    expect(toastErrorText({ error: "Not enough cash", code: "BAD_REQUEST" }, "x")).toBe(
+      "Not enough cash"
+    );
+    expect(toastErrorText({ error: "Already filed", code: "CONFLICT" }, "x")).toBe("Already filed");
+    expect(toastErrorText({ error: "Not allowed", code: "FORBIDDEN" }, "x")).toBe("Not allowed");
+    expect(toastErrorText({ error: "Invalid input", code: "VALIDATION_FAILED" }, "x")).toBe(
+      "Invalid input"
+    );
+  });
+
+  it("replaces 5xx faults with friendly retry copy and optional short ref", () => {
+    expect(
+      toastErrorText(
+        { error: "MongoError: duplicate key", code: "INTERNAL_ERROR", ref: "0123456789abcdef" },
+        "x"
+      )
+    ).toBe("Something went wrong. Please try again. (ref 01234567)");
+    expect(toastErrorText({ error: "Down", code: "SERVICE_UNAVAILABLE" }, "x")).toBe(
+      "Something went wrong. Please try again."
+    );
+  });
+
+  it("uses the fallback when no message is present", () => {
+    expect(toastErrorText({}, "Could not save")).toBe("Could not save");
+    expect(toastErrorText(null, "Could not save")).toBe("Could not save");
   });
 });

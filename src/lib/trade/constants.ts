@@ -34,6 +34,8 @@ export const TRADE_IPF_ITERATIONS = 40;
 export const TRADE_EMBARGO_CABINET_ACTION_COST = 1;
 // Longest a ministerial embargo can run before it must be renewed (2 game years).
 export const TRADE_EMBARGO_MAX_DURATION_TURNS = 96;
+// Default sunset for legislation-origin embargoes before requiring renewal (4 game years).
+export const LEGISLATIVE_EMBARGO_DURATION_TURNS = 192;
 // How many ministerial embargoes one cabinet member may keep active at once.
 export const TRADE_EMBARGO_MAX_ACTIVE_PER_MEMBER = 2;
 // After enacting a ministerial embargo on a target, that source→target pair is

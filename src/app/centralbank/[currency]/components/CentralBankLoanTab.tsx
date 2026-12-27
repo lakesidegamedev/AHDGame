@@ -9,7 +9,8 @@ import { COUNTRY_CURRENCY_MAP, CURRENCY_SYMBOLS } from "@/lib/constants/currency
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { EmptyState, Skeleton } from "@/components/ui";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/contexts/ToastContext";
 import { CB_TH, CentralBankFigure, CentralBankSection } from "./CentralBankSection";
 import { useCurrency } from "@/contexts/CurrencyContext";

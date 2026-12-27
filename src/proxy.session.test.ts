@@ -86,7 +86,7 @@ describe("proxy() current-account session validation", () => {
     mockMaintenanceStatus.mockResolvedValueOnce({ mode: "full", enabled: true });
     mockGetAuthUserFromToken.mockResolvedValueOnce(playerUser());
     const res = await proxy(
-      makeRequest("https://ahousedividedgame.com/dashboard", {
+      makeRequest("https://ahousedividedgame.com/profile", {
         host: "ahousedividedgame.com",
         cookies: { [AUTH_COOKIE_NAME]: "stale-admin-token" },
       })
@@ -100,7 +100,7 @@ describe("proxy() current-account session validation", () => {
     mockMaintenanceStatus.mockResolvedValueOnce({ mode: "full", enabled: true });
     mockGetAuthUserFromToken.mockResolvedValueOnce(adminUser());
     const res = await proxy(
-      makeRequest("https://ahousedividedgame.com/dashboard", {
+      makeRequest("https://ahousedividedgame.com/profile", {
         host: "ahousedividedgame.com",
         cookies: { [AUTH_COOKIE_NAME]: "current-staff-token" },
       })
@@ -139,7 +139,7 @@ describe("proxy() current-account session validation", () => {
     mockMaintenanceStatus.mockResolvedValueOnce({ mode: "full", enabled: true });
     mockGetAuthUserFromToken.mockRejectedValueOnce(new Error("db down"));
     const res = await proxy(
-      makeRequest("https://ahousedividedgame.com/dashboard", {
+      makeRequest("https://ahousedividedgame.com/profile", {
         host: "ahousedividedgame.com",
         cookies: { [AUTH_COOKIE_NAME]: "valid-token" },
       })
@@ -155,7 +155,7 @@ describe("proxy() current-account session validation", () => {
     vi.stubEnv("MONGODB_URI", "mongodb://127.0.0.1:27099/ahd-singleplayer");
     vi.stubEnv("NEXT_PUBLIC_BASE_URL", "http://127.0.0.1:3111");
     const res = await proxy(
-      makeRequest("http://127.0.0.1:3111/dashboard", {
+      makeRequest("http://127.0.0.1:3111/profile", {
         host: "127.0.0.1:3111",
       })
     );

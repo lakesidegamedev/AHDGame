@@ -11,6 +11,7 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { authorizeBattleAction, canActAtTheater } from "@/lib/api/battleAuthz";
 import { getConflict } from "@/lib/db/collections/conflicts";
+import { isConflictConcluded } from "@/lib/military/conflictLifecycle";
 import { getTheaterStateCollection } from "@/lib/db/collections/theaterState";
 import { sideOf } from "@/lib/military/occupation";
 import { loadMilitaryBlocs } from "@/lib/military/blocLookup";
@@ -37,6 +38,9 @@ export async function PUT(request: Request, { params }: RouteParams) {
     const conflict = await getConflict(db, theaterId);
     if (!conflict) {
       return errorResponse(400, "No such conflict");
+    }
+    if (isConflictConcluded(conflict.status)) {
+      return errorResponse(409, "That conflict has already concluded.");
     }
     const denied = await canActAtTheater(db, countryId, theaterId, {
       characterId,

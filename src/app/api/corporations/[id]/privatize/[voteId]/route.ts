@@ -5,7 +5,7 @@ import { getDb } from "@/lib/mongodb";
 import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
 import { resolvePrivatizationVote } from "@/lib/corporations/commands/privatization/resolvePrivatizationVote";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import { getGameState } from "@/lib/gameState";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import type { CorporationPrivatizationVote } from "@/lib/db/types/corporationPrivatizationVote";
 import { corporationPrivatizationVotesCollection } from "@/lib/db/repositories/corporationPrivatizationVotes";
@@ -39,7 +39,14 @@ export async function GET(_request: Request, { params }: RouteParams) {
     });
     if (!vote) return errorResponse(404, "Vote not found");
 
-    const gameState = await getGameState();
+    const gameState = await gameStateCollection<{
+      _id: string;
+      currentTurn?: number;
+      stockHoldingTaxStartTurn?: number;
+    }>(db).findOne(
+      { _id: "current" },
+      { projection: { _id: 1, currentTurn: 1, stockHoldingTaxStartTurn: 1 } }
+    );
     const currentTurn = gameState?.currentTurn ?? 0;
 
     if (vote.status === "open" && currentTurn > vote.deadlineAtTurn) {

@@ -10,7 +10,7 @@ import { assertSameOrigin } from "@/lib/api/assertSameOrigin";
 import { logApiAccess } from "@/lib/api/accessLog";
 import { setUserContext, setAuditRequestContext } from "@/lib/observability/context";
 import { setGameContext } from "@/lib/observability/gameContext";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import type { AuthUser, AuthUserWithCharacter } from "@/lib/auth";
 import type { Character } from "@/lib/db/types/character";
 
@@ -55,7 +55,7 @@ export type BasicAuthResult = { ok: true; user: AuthUser } | { ok: false; respon
  */
 async function applyGameContext(user: AuthUserWithCharacter): Promise<void> {
   try {
-    const gs = await getGameState();
+    const gs = await getCachedGameStateCore();
     const turn = gs?.currentTurn ?? 0;
     setGameContext(turn, user.character?.currentOffice);
   } catch {

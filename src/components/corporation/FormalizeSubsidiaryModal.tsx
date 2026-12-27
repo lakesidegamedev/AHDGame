@@ -2,7 +2,7 @@
 
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useState } from "react";
-import { useDialogA11y } from "@/components/ui";
+import { useDialogA11y } from "@/components/ui/useDialogA11y";
 
 interface FormalizeSubsidiaryModalProps {
   /** The target corp being formalized (route param). */

@@ -11,12 +11,12 @@ describe("settingCooldowns", () => {
     expect(cooldownTurnsRemaining(undefined, 100)).toBe(0);
   });
 
-  it("returns remaining turns inside the 24-turn window", () => {
-    expect(cooldownTurnsRemaining(90, 100)).toBe(14);
+  it("returns remaining turns inside the 12-turn window", () => {
+    expect(cooldownTurnsRemaining(90, 100)).toBe(2);
   });
 
   it("returns zero once the window has elapsed", () => {
-    expect(cooldownTurnsRemaining(76, 100)).toBe(0);
+    expect(cooldownTurnsRemaining(88, 100)).toBe(0);
   });
 
   it("collects only the fields present on the request body", () => {
@@ -43,10 +43,10 @@ describe("settingCooldowns", () => {
   it("still blocks the same lever inside its own window", () => {
     expect(
       blockedSettingChange({ lastChangedTurn: 90, tierSetting: "balanced" }, ["tierSetting"], 100)
-    ).toEqual({ field: "tierSetting", turnsRemaining: 14 });
+    ).toEqual({ field: "tierSetting", turnsRemaining: 2 });
     expect(blockedSettingChange({ lastRegionChangedTurn: 95 }, ["targetRegionId"], 100)).toEqual({
       field: "targetRegionId",
-      turnsRemaining: 19,
+      turnsRemaining: 7,
     });
   });
 

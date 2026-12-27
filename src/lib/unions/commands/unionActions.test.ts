@@ -395,7 +395,7 @@ describe("setUnionServices", () => {
 });
 
 describe("setUnionPoliticalContributions", () => {
-  it("clamps a rate above 50% of free cash flow down to the cap", async () => {
+  it("clamps a rate above 25% of free cash flow down to the cap", async () => {
     const character = makeCharacter();
     const union = makeUnion(character._id);
     const { db, updateOne } = duesDb(union, [makeSector()]);
@@ -403,10 +403,10 @@ describe("setUnionPoliticalContributions", () => {
     const result = await setUnionPoliticalContributions(db, character, union._id.toString(), 0.9);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.politicalContributionPct).toBe(0.5);
+    expect(result.politicalContributionPct).toBe(0.25);
 
     const [, update] = updateOne.mock.calls[0];
-    expect(update.$set.politicalContributionPct).toBe(0.5);
+    expect(update.$set.politicalContributionPct).toBe(0.25);
   });
 
   it("rejects a non-finite rate", async () => {

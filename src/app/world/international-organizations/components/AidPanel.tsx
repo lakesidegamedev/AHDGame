@@ -2,7 +2,7 @@
 
 import { InlineError } from "@/components/ui/InlineError";
 import { useState } from "react";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { canTableResolutionType } from "@/lib/constants/orgCategory";
 import { actingCountryOf, type OrgSummary, type OrgViewerInfo } from "../orgTypes";

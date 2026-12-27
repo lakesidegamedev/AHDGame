@@ -5,9 +5,15 @@ import { runRequiredTransaction } from "@/lib/db/runRequiredTransaction";
  * `resetNationalTreasuries` ledger vs legacy `federalBudget.treasuryCashLocal`.
  */
 import type { Db } from "mongodb";
-import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import {
+  federalBudgetCollection,
+  nationalBudgetCountryFilter,
+  withNationalBudgetCountry,
+} from "@/lib/db/repositories/federalBudget";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { resetNationalTreasuriesCollection } from "@/lib/db/repositories/resetNationalTreasuries";
+import { getNationalBudgetId } from "@/lib/budget/budgetId";
+import type { CountryId } from "@/lib/constants/countries";
 import { RESET_V2_READY } from "@/lib/resetVersions/availability";
 import {
   RESET_V2_COUNTRIES,
@@ -15,6 +21,11 @@ import {
   type ResetVersionState,
 } from "@/lib/resetVersions/rules";
 import type { ResetNationalTreasurySnapshot, ResetTreasuryCountry } from "./rules/treasurySnapshot";
+import {
+  evaluateUnifiedTreasuryAudit,
+  FULL_SIM_2027_MAJORS,
+  type UnifiedTreasuryAuditReport,
+} from "./rules/unifiedTreasuryAudit";
 
 export interface ResetTreasuryCashTarget {
   countryId: ResetTreasuryCountry;
@@ -205,5 +216,106 @@ export async function debitWithBudgetRecord(
       return recorded;
     },
     { client: db.client }
+  );
+}
+
+/**
+ * Resolve the single canonical spendable cash ledger for any country:
+ * `resetNationalTreasuries.cash` when Cabinet v2 is active for that country
+ * (e.g. US, CA, UK, JP in 2027 Cabinet v2), or `federalBudget.treasuryCashLocal`
+ * for non-v2 countries (e.g. DE, CN) and v1 worlds.
+ */
+export async function resolveCanonicalTreasuryCashTarget(
+  db: Db,
+  gameState: ResetVersionState | null | undefined,
+  countryId: CountryId,
+  budgetIdOverride?: string
+): Promise<TreasuryCashTarget | null> {
+  const resetTargets = await loadResetTreasuryCashTargetsFromGameState(db, gameState, [countryId]);
+  const resetTarget = resetTargets.get(countryId);
+  if (resetTarget) return resetTarget;
+
+  const budgetId = budgetIdOverride ?? getNationalBudgetId(countryId);
+  const budget = await federalBudgetCollection(db).findOne(
+    { _id: budgetId },
+    { projection: { _id: 1, countryId: 1, treasuryCashLocal: 1 } }
+  );
+  if (!budget) return null;
+  return {
+    countryId,
+    budgetId,
+    collection: "federalBudget",
+    filter: { _id: budgetId },
+    path: "treasuryCashLocal",
+    cashLocal: spendableTreasuryCashLocal(budget.treasuryCashLocal) ?? 0,
+    isResetTreasury: false,
+  };
+}
+
+/**
+ * Verify that every audited country has one clean canonical cash ledger with
+ * zero dual-ledger drift between `resetNationalTreasuries` and
+ * `federalBudget.treasuryCashLocal`.
+ */
+export async function auditUnifiedTreasuryCashConservation(
+  db: Db,
+  countryIds: readonly string[] = FULL_SIM_2027_MAJORS
+): Promise<UnifiedTreasuryAuditReport> {
+  const state = await gameStateCollection<ResetVersionState & { _id: string }>(db).findOne(
+    { _id: "current" },
+    {
+      projection: {
+        preset: 1,
+        resetWorldId: 1,
+        metricsSystemVersion: 1,
+        cabinetSystemVersion: 1,
+        resetVersionSeeds: 1,
+      },
+    }
+  );
+  const worldId = typeof state?.resetWorldId === "string" ? state.resetWorldId : "";
+  const [resetRows, budgetRows] = await Promise.all([
+    worldId
+      ? resetNationalTreasuriesCollection<ResetNationalTreasurySnapshot>(db)
+          .find(
+            { worldId, _id: { $in: [...countryIds] as ResetTreasuryCountry[] } },
+            { projection: { _id: 1, countryId: 1, cash: 1 } }
+          )
+          .toArray()
+      : Promise.resolve([]),
+    federalBudgetCollection(db)
+      .find(nationalBudgetCountryFilter(countryIds), {
+        projection: { _id: 1, countryId: 1, treasuryCashLocal: 1 },
+      })
+      .toArray(),
+  ]);
+
+  const resetByCountry = new Map(resetRows.map((row) => [String(row.countryId ?? row._id), row]));
+  const budgetByCountry = new Map(
+    budgetRows.map((row) => {
+      const normalized = withNationalBudgetCountry(row);
+      return [String(normalized.countryId), normalized] as const;
+    })
+  );
+
+  return evaluateUnifiedTreasuryAudit(
+    countryIds.map((countryId) => {
+      const cabinetVersion = resetSystemVersionsForCountry(
+        state ?? null,
+        RESET_V2_READY,
+        countryId
+      ).cabinet;
+      const resetRow = resetByCountry.get(countryId);
+      const budgetRow = budgetByCountry.get(countryId);
+      return {
+        countryId,
+        cabinetVersion,
+        resetCashLocal: resetRow ? resetRow.cash : null,
+        legacyCashLocal:
+          budgetRow && budgetRow.treasuryCashLocal !== undefined
+            ? budgetRow.treasuryCashLocal
+            : null,
+      };
+    })
   );
 }

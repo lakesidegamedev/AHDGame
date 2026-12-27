@@ -8,7 +8,7 @@ import { useRouter } from "next/navigation";
 import { captureClientException } from "@/lib/observability/sentryClientLazy";
 import { HeroImage } from "@/components/HeroImage";
 import BackButton from "@/components/BackButton";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { RateChart } from "@/components/forex/RateChart";
 import { OrderBook } from "@/components/forex/OrderBook";
 import { CurrencyWallet } from "@/components/forex/CurrencyWallet";
@@ -188,7 +188,7 @@ function CurrencyDetailInner({ params }: { params: Promise<{ code: string; curre
   if (enabled === false) {
     return (
       <div className="min-h-screen bg-background pb-16">
-        <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8">
           <BackButton
             iconOnly
             fallbackLabel="Back"
@@ -197,7 +197,7 @@ function CurrencyDetailInner({ params }: { params: Promise<{ code: string; curre
           <div className="mt-8 rounded-xl border border-card-border bg-card p-12 text-center shadow-sm">
             <p className="text-muted text-body">Currency exchange is not yet enabled.</p>
           </div>
-        </main>
+        </div>
       </div>
     );
   }
@@ -205,7 +205,7 @@ function CurrencyDetailInner({ params }: { params: Promise<{ code: string; curre
   if (loadError) {
     return (
       <div className="min-h-screen bg-background pb-16">
-        <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8">
           <BackButton
             iconOnly
             fallbackLabel="Back"
@@ -227,7 +227,7 @@ function CurrencyDetailInner({ params }: { params: Promise<{ code: string; curre
               Retry
             </button>
           </div>
-        </main>
+        </div>
       </div>
     );
   }
@@ -254,7 +254,7 @@ function CurrencyDetailInner({ params }: { params: Promise<{ code: string; curre
 
   return (
     <div className="min-h-screen bg-background pb-16">
-      <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-8">
         {/* Hero */}
         <header className="relative overflow-hidden rounded-2xl border border-card-border bg-card shadow-lg">
           <div className="relative h-[175px] w-full sm:h-[220px]">
@@ -314,9 +314,9 @@ function CurrencyDetailInner({ params }: { params: Promise<{ code: string; curre
                     <div
                       className={`text-body font-medium tabular-nums ${
                         strengthVsBase > 0
-                          ? "text-green-400"
+                          ? "text-success"
                           : strengthVsBase < 0
-                            ? "text-red-400"
+                            ? "text-error"
                             : "text-white/60"
                       }`}
                     >
@@ -373,26 +373,32 @@ function CurrencyDetailInner({ params }: { params: Promise<{ code: string; curre
 
         {/* Tab nav */}
         <div className="border-b border-card-border">
-          <nav className="-mb-px flex gap-6 overflow-x-auto" aria-label="Tabs">
+          <nav role="tablist" className="-mb-px flex gap-6 overflow-x-auto" aria-label="Tabs">
             {(
               [
                 { key: "market", label: "Market" },
                 { key: "holders", label: "Holders" },
                 { key: "history", label: "Transactions" },
               ] as const
-            ).map((t) => (
-              <button
-                key={t.key}
-                onClick={() => setActiveTab(t.key)}
-                className={`rounded-full whitespace-nowrap px-3 py-1.5 text-body font-medium transition-colors ${
-                  activeTab === t.key
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted hover:text-foreground hover:bg-card-elevated"
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
+            ).map((t) => {
+              const active = activeTab === t.key;
+              return (
+                <button
+                  key={t.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setActiveTab(t.key)}
+                  className={`whitespace-nowrap border-b-2 px-1 pb-2.5 pt-1 text-body font-medium transition-colors ${
+                    active
+                      ? "border-primary text-foreground"
+                      : "border-transparent text-muted hover:text-foreground"
+                  }`}
+                >
+                  {t.label}
+                </button>
+              );
+            })}
           </nav>
         </div>
 
@@ -414,7 +420,7 @@ function CurrencyDetailInner({ params }: { params: Promise<{ code: string; curre
         ) : (
           <TransactionHistory currency={currencyCode} />
         )}
-      </main>
+      </div>
 
       <CurrencyTradeModal
         open={tradeOpen}

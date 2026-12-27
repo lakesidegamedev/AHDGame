@@ -7,6 +7,7 @@ import { getGameState, invalidateGameStateCache } from "@/lib/gameState";
 import type { GameState } from "@/lib/db/types";
 
 import { STARTING_YEAR } from "@/lib/constants/turnTime";
+import { isAnnualAppropriationsDefaultPreset } from "@/lib/appropriations/runtimeScope";
 import { DEFAULT_GAME_STATE_FLAGS } from "@/lib/seeds/reference/featureFlagDefaults";
 import { DEFAULT_CYCLE_ANCHOR_CONTEXT } from "@/lib/elections/cycleAnchorContext";
 
@@ -63,6 +64,13 @@ export async function initializeGameState(): Promise<GameState> {
     // Fresh worlds start with the production feature-flag posture instead of
     // everything-off (see featureFlagDefaults.ts for the rationale).
     ...DEFAULT_GAME_STATE_FLAGS,
+    ...(isAnnualAppropriationsDefaultPreset(DEFAULT_CYCLE_ANCHOR_CONTEXT.preset)
+      ? {
+          appropriationsEnabled: true,
+          appropriationsStartTurn: 1,
+          annualAppropriationsEnforcementEnabled: true,
+        }
+      : {}),
   };
 
   const gameStateCol = await getGameStateCollection(db);

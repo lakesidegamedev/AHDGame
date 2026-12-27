@@ -26,7 +26,11 @@ interface ReceiptView {
   targets: { producerId: string; corporationId: string; plantType: { sectorType: string } }[];
   receipt: ProducerTradeReceipt;
 }
-const cached = new WeakMap<Db, Map<string, SupplyChainData>>();
+import { BoundedLruMap, createDbScopedCache } from "@/lib/db/clientScopedCache";
+const MAX_SUPPLY_CHAIN_ENTRIES = 64;
+const cached = createDbScopedCache(
+  () => new BoundedLruMap<string, SupplyChainData>(MAX_SUPPLY_CHAIN_ENTRIES)
+);
 const empty = (): SupplyChainData => ({
   turn: null,
   settledAt: null,
@@ -241,13 +245,11 @@ export async function loadCompanySupplyChain(
     corporationId,
     siteFingerprint,
   ]);
-  const cache = cached.get(db) ?? new Map<string, SupplyChainData>();
-  cached.set(db, cache);
+  const cache = cached.get(db);
   const hit = cache.get(key);
   if (hit) return hit;
   const data = await readCompany(db, record, corporationId, current);
   if (data.flows.length <= 5000) {
-    if (cache.size >= 4) cache.delete(cache.keys().next().value!);
     cache.set(key, data);
   }
   return data;

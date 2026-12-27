@@ -373,8 +373,8 @@ describe("OverviewTab", () => {
       .getAllByRole("row")
       .find((r) => within(r).queryByText("Connecticut"))!;
     expect(within(row2).getByText("Idle")).toBeTruthy();
-    const bldg = within(row2).getByText("+3 bldg");
-    expect(bldg.getAttribute("title")).toMatch(/3 still under construction/);
+    const bldg = within(row2).getByText("+1 bldg");
+    expect(bldg.getAttribute("title")).toMatch(/1 still under construction/);
   });
 
   it("uses site accounts in overview rows and removes internal income from its total", () => {

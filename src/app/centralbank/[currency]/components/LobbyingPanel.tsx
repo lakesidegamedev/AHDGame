@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { Avatar } from "@/components/Avatar";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 import { useAuthMe } from "@/contexts/AuthDataContext";
 import { FOREX_ACTIVE_CURRENCIES } from "@/lib/constants/currencyCodes";
 import type { CurrencyCode } from "@/lib/constants/currencies";

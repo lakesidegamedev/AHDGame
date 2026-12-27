@@ -64,7 +64,7 @@ export function BlendShell({
           {fullBleed ? <div className="blend-shell__sticky">{left}</div> : left}
         </div>
       ) : null}
-      <main style={{ minWidth: 0 }}>{children}</main>
+      <div style={{ minWidth: 0 }}>{children}</div>
       {right ? (
         <div className="blend-shell__rail blend-shell__rail--right">
           {fullBleed ? <div className="blend-shell__sticky">{right}</div> : right}

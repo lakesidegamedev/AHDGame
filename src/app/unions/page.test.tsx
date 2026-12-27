@@ -3,7 +3,7 @@
  */
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
-import UnionsPage from "./page";
+import UnionsLeaderboardClient from "./UnionsLeaderboardClient";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), back: vi.fn() }),
@@ -13,7 +13,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("UnionsPage — unions unavailable", () => {
+describe("UnionsPage - unions unavailable", () => {
   it("shows a clear not-enabled state instead of a broken error page with fake stats", async () => {
     global.fetch = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ error: "Player-run unions are not enabled." }), {
@@ -22,7 +22,7 @@ describe("UnionsPage — unions unavailable", () => {
       })
     ) as unknown as typeof fetch;
 
-    render(<UnionsPage />);
+    render(<UnionsLeaderboardClient />);
 
     await waitFor(() =>
       expect(screen.getByText("Unions aren't live in this world yet")).toBeTruthy()
@@ -36,7 +36,7 @@ describe("UnionsPage — unions unavailable", () => {
   });
 });
 
-describe("UnionsPage — unions available", () => {
+describe("UnionsPage - unions available", () => {
   it("still shows the normal leaderboard chrome when the feature is actually enabled", async () => {
     global.fetch = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ unions: [], bannedCountries: [] }), {
@@ -45,7 +45,7 @@ describe("UnionsPage — unions available", () => {
       })
     ) as unknown as typeof fetch;
 
-    render(<UnionsPage />);
+    render(<UnionsLeaderboardClient />);
 
     await waitFor(() => expect(screen.getByText("Led unions")).toBeTruthy());
     expect(screen.getByText(/Every industry already has a union/)).toBeTruthy();

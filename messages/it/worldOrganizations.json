@@ -1,0 +1,112 @@
+{
+  "worldOrganizations": {
+    "cabinetDirectives": {
+      "title": "Direttive di gabinetto",
+      "description": "Il capo del governo può richiedere un'impostazione specifica. Le direttive accettate si completano quando il ministro applica il valore richiesto. Non vengono trasferite a un nuovo governo o ministro.",
+      "setting": "Impostazione",
+      "value": "Valore richiesto",
+      "chooseSetting": "Scegli un'impostazione",
+      "chooseValue": "Scegli un valore",
+      "issue": "Emetti direttiva",
+      "accept": "Accetta",
+      "proposed": "Proposta",
+      "accepted": "Accettata",
+      "cancel": "Annulla",
+      "cancelled": "Annullata",
+      "completed": "Completata",
+      "empty": "Nessuna direttiva ancora.",
+      "error": "Impossibile aggiornare la direttiva. Aggiorna e riprova.",
+      "noRegion": "Nessun obiettivo"
+    },
+    "cabinetActions": {
+      "plantExpandHeading": "Espandi capacità",
+      "plantExpandDescription": "Aumenta la capacità produttiva di questo impianto.",
+      "plantRetireHeading": "Dismetti impianto",
+      "plantRetireDescription": "Rimuove questo impianto e ne termina la manutenzione.",
+      "actionsTab": "Azioni",
+      "allocationsTab": "Allocazioni",
+      "allocationsNotice": "Non tutti i ministeri hanno allocazioni di programma. I controlli appaiono solo per i programmi attivi finanziati da leggi promulgate.",
+      "unavailable": "I registri delle azioni di gabinetto non sono disponibili. Aggiorna la pagina o contatta un amministratore.",
+      "blocked": {
+        "inactive_seat": "Questo incarico non è attivo nell'era attuale.",
+        "no_authority": "Questo incarico richiede un ministro in carica.",
+        "no_capacity": "La capacità amministrativa non è disponibile.",
+        "no_charges": "Attendi la prossima carica ministeriale.",
+        "insufficient_funds": "Questa azione a pagamento richiede fondi ministeriali disponibili. Il lavoro dello staff è gratuito.",
+        "seat_busy": "Attendi che si concluda l'azione attuale del dicastero.",
+        "cooldown": "Questo obiettivo è ancora in pausa di ricarica."
+      },
+      "contractsTab": "Contratti governativi"
+    },
+    "creation": {
+      "colorDescription": "Il colore scelto per il blocco è usato per l'organizzazione, la mappa del mondo, i registri di allineamento e le viste di influenza.",
+      "chooseColor": "Scegli qualsiasi colore"
+    },
+    "influence": {
+      "effective": "Guadagno effettivo",
+      "minimumSpend": "Sotto la spesa minima di questo modulo. Inserisci almeno {spend}; un guadagno effettivo positivo non è garantito.",
+      "notRecorded": "Non registrato",
+      "points": "{points} pt",
+      "historyNote": "I guadagni effettivi sono la quota proporzionale di ogni mossa sul guadagno reale del blocco dopo resistenza, pressione opposta, tetto condiviso del turno e normalizzazione. Le mosse più vecchie senza dato risultano Non registrato.",
+      "rivalGain": "{pole} ha guadagnato {points} punti effettivi qui {when}.",
+      "rivalUnknown": "{pole} ha agito qui {when}; il guadagno effettivo non è stato registrato.",
+      "thisTurn": "questo turno",
+      "turnsAgo": "{count, plural, one {# turno fa} other {# turni fa}}",
+      "noRivals": "Nessuna mossa rivale registrata qui di recente.",
+      "pricing": "{nation} condivide un tetto di movimento di {cap} punti tra tutte le mosse ed effetti di fondo per turno. La pressione opposta si annulla prima di tale limite. Oltre {spend}, una singola mossa non guadagna altra influenza.",
+      "preview": "Guadagno effettivo stimato: {points} punti da questa sola mossa, in base a resistenza attuale, forza del canale, tensione del blocco e normalizzazione. Altre mosse possono cambiare il risultato finale.",
+      "overPlay": "Qualsiasi spesa oltre {spend} in una sola mossa va sprecata, anche contro opposizione.",
+      "rivalPressure": "Un rivale spinge {points} punti a turno qui. Questo viene compensato prima del tetto di movimento. Una seconda mossa nello stesso turno aggiunge la propria pressione.",
+      "overTurn": "Questo raggiunge il tetto condiviso di {cap} punti prima della normalizzazione. Ulteriore pressione aiuta solo contro l'opposizione.",
+      "settlement": "Il fondo viene addebitato subito; i guadagni effettivi sono registrati in Mosse recenti alla risoluzione del turno. Un obiettivo bloccato prima della risoluzione comporta un rimborso totale."
+    },
+    "maastricht": {
+      "title": "Ratifica di Maastricht",
+      "community": "La Comunità continua finché ogni membro attuale acconsente all'entrata in vigore del trattato.",
+      "union": "Il trattato sull'Unione europea è in vigore.",
+      "approved": "Ratificato",
+      "rejected": "Respinto",
+      "pending": "In attesa di decisione",
+      "turn": "Turno {turn}",
+      "include": "Includi una decisione sul trattato di Maastricht",
+      "ratify": "Ratifica Maastricht",
+      "reject": "Respingi Maastricht",
+      "commonMarket": "I membri attuali condividono l'accesso al mercato senza dazi. Questo continua se Maastricht è respinto e termina con l'uscita."
+    },
+    "cyber": {
+      "title": "Operazioni cyber",
+      "intro": "Attacca le reti di un altro paese. Il successo dipende dalla forza cyber e dalla tecnica del tuo servizio contro la resilienza del bersaglio. Il bersaglio potrebbe nominare il tuo governo, alzando la tensione mondiale.",
+      "loading": "Caricamento operazioni cyber...",
+      "unavailable": "Le operazioni cyber non sono disponibili al momento.",
+      "target": "Obiettivo",
+      "chooseTarget": "Scegli un paese",
+      "successChance": "Probabilità di successo: {percent}%",
+      "attributionSuccess": "Rischio di attribuzione se riesce: {percent}%",
+      "attributionFailed": "Rischio di attribuzione se fallisce: {percent}%",
+      "cost": "Costo: {amount} dallo stanziamento di intelligence. Disponibile: {balance}.",
+      "cannotAfford": "Lo stanziamento non può coprire questa operazione.",
+      "noDirector": "Il servizio non ha un direttore, quindi nessuna operazione può essere avviata.",
+      "launch": "Avvia operazione",
+      "standDown": "Ritirati",
+      "standDownHelp": "Dopo un'operazione contro un paese, ritirarsi apre una tregua che ferma il tuo servizio per 72 turni e trattiene l'altro paese fino alla fine della tua ricarica. Allenta inoltre la tensione mondiale.",
+      "working": "In corso...",
+      "problem": "L'ordine non è andato a buon fine.",
+      "outcome": "Risultato: {message}",
+      "standDownDone": "Una tregua è in vigore fino al turno {turn}.",
+      "refusal": {
+        "truce": "È in vigore una tregua con questo paese.",
+        "crisis_active": "Questo paese sta già affrontando un attacco cyber. Attendi la fine.",
+        "cooldown": "Un'operazione contro questo paese è avvenuta di recente. I team devono ricostruire l'accesso.",
+        "no_resilience_data": "Questo paese non ha dati di rete da attaccare.",
+        "self": "Non puoi colpire il tuo stesso paese."
+      },
+      "trucesTitle": "Tregue attive",
+      "noTruces": "Nessuna tregua in vigore.",
+      "truce": "{country}: fino al turno {turn} ({who, select, you {dichiarata da te} other {dichiarata da loro}})",
+      "operationsTitle": "Operazioni recenti",
+      "noOperations": "Nessuna operazione ancora.",
+      "byYou": "Turno {turn}: la tua operazione contro {country} {result, select, success {è riuscita} other {è stata respinta}}{attributed, select, yes {, e hanno indicato il tuo governo} other {}}.",
+      "againstYou": "Turno {turn}: un'operazione contro il tuo paese {result, select, success {è riuscita} other {è stata respinta}}. {country, select, unknown {Nessuno ha potuto identificarne l'autore.} other {È stata ricondotta a {name}.}}"
+    }
+  }
+}

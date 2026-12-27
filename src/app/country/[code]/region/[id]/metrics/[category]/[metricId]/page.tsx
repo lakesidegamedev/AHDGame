@@ -172,7 +172,7 @@ export default function MetricDetailPage({
 
   return (
     <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-3xl space-y-6 px-4 py-10">
+      <div className="mx-auto max-w-3xl space-y-6 px-4 py-10">
         {/* Breadcrumb */}
         <nav className="flex flex-wrap items-center gap-2 text-body text-muted">
           <Link href={rootHref} className="transition-colors hover:text-primary">
@@ -444,7 +444,7 @@ export default function MetricDetailPage({
             All metrics
           </Link>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

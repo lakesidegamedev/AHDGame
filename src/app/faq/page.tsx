@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { publicPageMetadata } from "@/lib/siteMetadata";
 import { OPERATING_SECTOR_TYPES } from "@/lib/constants/corporations";
 import {
@@ -117,17 +118,27 @@ export default async function FAQPage() {
     <div className="min-h-screen bg-background pb-16">
       <div className="mx-auto max-w-3xl px-4 sm:px-6 py-10">
         <div className="mb-8">
+          <nav
+            className="mb-2 flex items-center gap-1.5 text-body-sm text-muted"
+            aria-label="Breadcrumb"
+          >
+            <Link href="/" className="transition-colors hover:text-foreground">
+              Home
+            </Link>
+            <span aria-hidden>/</span>
+            <span className="font-medium text-foreground">FAQ</span>
+          </nav>
           <h1 className="text-display font-bold tracking-tight">Frequently asked questions</h1>
           <p className="mt-2 text-body text-muted">
             Common questions about gameplay, accounts, and technical support.
           </p>
         </div>
 
-        <div className="space-y-6">
+        <div className="space-y-4">
           {FAQS.map((faq, i) => (
             <details
               key={i}
-              className="group rounded-xl border border-card-border bg-card p-5 open:bg-card-elevated/30"
+              className="group rounded-xl border border-card-border bg-card p-5 shadow-card open:bg-card-elevated/30"
             >
               <summary className="flex cursor-pointer items-center justify-between gap-4 text-body-lg font-semibold text-foreground list-none">
                 <span>{faq.question}</span>

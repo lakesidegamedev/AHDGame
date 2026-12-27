@@ -26,27 +26,26 @@ export async function loadTreasuryFundingBudgets(
   turn = 0
 ): Promise<Map<string, TreasuryFundingBudget>> {
   const supplyStart = appropriationsStartTurn();
-  const rows = await federalBudgetCollection(db)
-    .find(
-      {},
-      {
-        projection: {
-          countryId: 1,
-          ...(supplyStart !== null
-            ? { legislativeSupply: 1, "spending.byCategory": 1, "spending.supplyPrograms": 1 }
-            : {}),
-          treasuryCashLocal: 1,
-          "fiscalScale.scale": 1,
-          "spending.total": 1,
-          "spending.debtInterest": 1,
-        },
-      }
-    )
-    .toArray();
-  const countryIds = rows.map((stored) =>
-    String(withNationalBudgetCountry(stored).countryId ?? stored._id)
-  );
-  const resetTargets = await loadResetTreasuryCashTargets(db, countryIds);
+  const [rows, resetTargets] = await Promise.all([
+    federalBudgetCollection(db)
+      .find(
+        {},
+        {
+          projection: {
+            countryId: 1,
+            ...(supplyStart !== null
+              ? { legislativeSupply: 1, "spending.byCategory": 1, "spending.supplyPrograms": 1 }
+              : {}),
+            treasuryCashLocal: 1,
+            "fiscalScale.scale": 1,
+            "spending.total": 1,
+            "spending.debtInterest": 1,
+          },
+        }
+      )
+      .toArray(),
+    loadResetTreasuryCashTargets(db),
+  ]);
   const out = new Map<string, TreasuryFundingBudget>();
   for (const stored of rows) {
     const b = withNationalBudgetCountry(stored);

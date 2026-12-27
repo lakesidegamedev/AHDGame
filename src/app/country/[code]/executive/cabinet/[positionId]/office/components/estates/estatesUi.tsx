@@ -1,5 +1,3 @@
-"use client";
-
 export { Stat, ConfirmDialog } from "../officeUi";
 
 export { fmtMoneyM, fmtMoneyAbs } from "../formatMoney";

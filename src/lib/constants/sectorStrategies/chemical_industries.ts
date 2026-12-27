@@ -66,12 +66,12 @@ export const CHEMICAL_INDUSTRIES_STRATEGIES: SectorStrategy[] = [
     supply: { pharmaceuticals: 0.45, chemicals: 0.1 },
     // Market recovery phase 1 (2026-10-18): inputs trimmed to reach the 15-25% base margin band.
     demand: {
-      chemicals: 0.154,
-      electronics: 0.093,
-      software: 0.077,
-      vehicles: 0.077,
-      energy: 0.062,
-      freight: 0.039,
+      chemicals: 0.108,
+      electronics: 0.065,
+      software: 0.054,
+      vehicles: 0.054,
+      energy: 0.043,
+      freight: 0.027,
     },
   },
   {

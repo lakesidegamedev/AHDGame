@@ -44,9 +44,9 @@ function renderModal(cooldownTurnsRemaining?: number) {
 }
 
 describe("SpinOffModal cooldown", () => {
-  it("warns that a spin-off starts a 24 turn cooldown before the player commits", () => {
+  it("warns that a spin-off starts a 12 turn cooldown before the player commits", () => {
     renderModal();
-    expect(screen.getByText(/24 turn cooldown \(1 game day\)/)).toBeTruthy();
+    expect(screen.getByText("12 turn cooldown", { exact: false })).toBeTruthy();
     const button = screen.getByRole("button", { name: "Spin off" }) as HTMLButtonElement;
     expect(button.disabled).toBe(true); // no name yet, but not because of a cooldown
   });
@@ -54,7 +54,7 @@ describe("SpinOffModal cooldown", () => {
   it("shows the remaining cooldown and blocks the action", () => {
     renderModal(12);
     expect(screen.getByText("Spin-off is on cooldown for 12 more turns.")).toBeTruthy();
-    expect(screen.queryByText(/24 turn cooldown/)).toBeNull();
+    expect(screen.queryByText("12 turn cooldown", { exact: false })).toBeNull();
     const button = screen.getByRole("button", { name: "Cooldown: 12 turns" }) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
   });

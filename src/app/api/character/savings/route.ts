@@ -6,7 +6,7 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { getCharacterByUserId } from "@/lib/db/characterLookup";
 import { loadSavingsApyForCharacter } from "@/lib/api/savings/savingsApy";
 import { turnsUntilSavingsCredit } from "@/lib/currency/rules/savingsInterest";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 
 // GET /api/character/savings — APY map (what each balance earns at its holder) and savings account flags for the active character
 // Auth: requireBasicAuth
@@ -19,7 +19,7 @@ async function handleGET() {
     const db = await getDb();
     const [character, gameState] = await Promise.all([
       getCharacterByUserId(db, auth.user.userId),
-      getGameState(),
+      getCachedGameStateCore(),
     ]);
 
     if (!character) {

@@ -24,6 +24,7 @@ import {
 } from "./marketedWorld";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+import { RP_PRESET_ID, isRpDemotedCountry, isRpMode } from "@/lib/world/rp/rpModeManifest";
 
 /**
  * Five minutes. The root layout asks on every request, so this must not be a
@@ -38,13 +39,17 @@ let inflight: Promise<MarketedWorld> | null = null;
 async function loadMarketedWorld(db: Db): Promise<MarketedWorld> {
   const [config, gs] = await Promise.all([
     gameConfigCollection(db).findOne({ _id: "default" }, { projection: { seedYear: 1 } }),
-    gameStateCollection(db).findOne({ _id: "current" }, { projection: { startingYear: 1 } }),
+    gameStateCollection(db).findOne(
+      { _id: "current" },
+      { projection: { startingYear: 1, regionMode: 1 } }
+    ),
   ]);
 
   const seedYear = gs?.startingYear ?? config?.seedYear ?? DEFAULT_SEED_YEAR;
   const eraId = toEraId(seedYear);
   const presetId = `${eraId}-default`;
   const roster = eraRoster(eraId);
+  const rpActive = isRpMode(gs?.regionMode) && presetId === RP_PRESET_ID;
 
   // A fresh world writes `countryGameStates` lazily, so an empty result means
   // "nobody has toggled anything", not "nothing is playable". Falling back to
@@ -52,6 +57,8 @@ async function loadMarketedWorld(db: Db): Promise<MarketedWorld> {
   const enabled = await getEnabledCountryIdsFromDb(db);
   const playableIds = enabled.length > 0 ? enabled : roster.player;
   const playableSet = new Set<CountryId>(playableIds);
+  const keepInMarketingRoster = (id: CountryId) =>
+    !playableSet.has(id) && !(rpActive && isRpDemotedCountry(id));
 
   return {
     version: GAME_VERSION,
@@ -64,16 +71,11 @@ async function loadMarketedWorld(db: Db): Promise<MarketedWorld> {
       COUNTRY_ORDER.filter((id) => playableSet.has(id)),
       presetId
     ),
-    economy: toNations(
-      roster.econ.filter((id) => !playableSet.has(id)),
-      presetId
-    ),
+    economy: toNations(roster.econ.filter(keepInMarketingRoster), presetId),
     registeredCountryCount: REGISTERED_COUNTRY_COUNT,
     presentCountryCount: roster.presentCount,
-    simulatedNpp: toNations(
-      roster.npp.filter((id) => !playableSet.has(id)),
-      presetId
-    ),
+    simulatedNpp: toNations(roster.npp.filter(keepInMarketingRoster), presetId),
+    ...(rpActive ? { regionMode: "rp" as const } : {}),
   };
 }
 

@@ -20,6 +20,14 @@ import {
   STRIKE_CALL_MIN_UNIONIZATION,
   UNION_STRIKE_CALL_COOLDOWN_TURNS,
 } from "@/lib/unions/unionEconomy";
+import {
+  DEFAULT_BENEFITS_TIER,
+  DEFAULT_SEVERANCE_WEEKS,
+  DEFAULT_WORKWEEK_HOURS,
+  interpolateMediationLevers,
+  validateNonWageBargainingLevers,
+  type BenefitsTier,
+} from "@/lib/unions/rules/bargainingPackage";
 
 export const BARGAINING_DEADLINE_TURNS = 8;
 export const AGREEMENT_DURATION_MIN_TURNS = 24;
@@ -221,6 +229,10 @@ export interface BargainingTerms {
   noStrikeTurns: number;
   /** A8: employer pension contribution, as a share of the covered wage bill. */
   pensionContributionRate?: number;
+  /** Structured non-wage levers: healthcare/PTO tier, workweek cap, severance weeks. */
+  benefitsTier?: BenefitsTier;
+  workweekHours?: number;
+  severanceWeeks?: number;
 }
 
 export type BargainingValidation = { ok: true } | { ok: false; error: string };
@@ -278,6 +290,8 @@ export function validateBargainingTerms(terms: BargainingTerms): BargainingValid
       error: `Pension contribution must be between ${Math.round(PENSION_CONTRIBUTION_RATE_MIN * 100)}% and ${Math.round(PENSION_CONTRIBUTION_RATE_MAX * 100)}% of the wage bill.`,
     };
   }
+  const nonWageValidation = validateNonWageBargainingLevers(terms);
+  if (!nonWageValidation.ok) return nonWageValidation;
   return { ok: true };
 }
 
@@ -603,11 +617,41 @@ export function proposeBargainingMediation(args: {
   const pensionContributionRate =
     Math.round((employerRate + (unionRate - employerRate) * unionWeight) * 10_000) / 10_000;
 
-  const terms = {
+  const hasNonWageLevers =
+    unionOffer.benefitsTier !== undefined ||
+    employerOffer.benefitsTier !== undefined ||
+    unionOffer.workweekHours !== undefined ||
+    employerOffer.workweekHours !== undefined ||
+    unionOffer.severanceWeeks !== undefined ||
+    employerOffer.severanceWeeks !== undefined;
+  const mediatedLevers = hasNonWageLevers
+    ? interpolateMediationLevers(unionOffer, employerOffer, unionWeight)
+    : null;
+
+  const terms: BargainingTerms = {
     wageLevel,
     agreementDurationTurns,
     noStrikeTurns,
     ...(pensionContributionRate > 0 ? { pensionContributionRate } : {}),
+    ...(mediatedLevers
+      ? {
+          ...(mediatedLevers.benefitsTier !== DEFAULT_BENEFITS_TIER ||
+          unionOffer.benefitsTier !== undefined ||
+          employerOffer.benefitsTier !== undefined
+            ? { benefitsTier: mediatedLevers.benefitsTier }
+            : {}),
+          ...(mediatedLevers.workweekHours !== DEFAULT_WORKWEEK_HOURS ||
+          unionOffer.workweekHours !== undefined ||
+          employerOffer.workweekHours !== undefined
+            ? { workweekHours: mediatedLevers.workweekHours }
+            : {}),
+          ...(mediatedLevers.severanceWeeks !== DEFAULT_SEVERANCE_WEEKS ||
+          unionOffer.severanceWeeks !== undefined ||
+          employerOffer.severanceWeeks !== undefined
+            ? { severanceWeeks: mediatedLevers.severanceWeeks }
+            : {}),
+        }
+      : {}),
   };
   const validation = validateBargainingTerms(terms);
   if (!validation.ok) return validation;
@@ -683,6 +727,11 @@ function agreementFromTerms(args: {
     wageLevel: args.terms.wageLevel,
     ...(args.terms.pensionContributionRate
       ? { pensionContributionRate: args.terms.pensionContributionRate }
+      : {}),
+    ...(args.terms.benefitsTier ? { benefitsTier: args.terms.benefitsTier } : {}),
+    ...(args.terms.workweekHours !== undefined ? { workweekHours: args.terms.workweekHours } : {}),
+    ...(args.terms.severanceWeeks !== undefined
+      ? { severanceWeeks: args.terms.severanceWeeks }
       : {}),
     startsAtTurn: args.currentTurn,
     expiresAtTurn: args.currentTurn + args.terms.agreementDurationTurns,

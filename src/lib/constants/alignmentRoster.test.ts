@@ -71,9 +71,9 @@ describe("ALIGNMENT_ROSTER", () => {
     // Ukraine, Byelorussia and the Baltics run their own economies and chambers
     // now, so all three sit in full-autonomous: 23 + 3, with two of them moving
     // out of historical-presence and Ukraine added new.
-    expect(byTier["full-autonomous"]).toBe(26);
+    expect(byTier["full-autonomous"]).toBe(25);
     expect(byTier["sphere-macro"]).toBe(38);
-    expect(byTier["historical-presence"]).toBe(141);
+    expect(byTier["historical-presence"]).toBe(142);
   });
 });
 

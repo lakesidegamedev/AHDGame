@@ -814,6 +814,12 @@ export function buildProducerInputOrders({
               referenceUnitPrice: output.referenceUnitPrice,
               pressure: input.shortageAsk.pressureByLane[lane],
               soldOut,
+              ...(p.stateId &&
+              input.shortageAsk.localOversuppliedByStateCommodity?.[
+                `${p.stateId}|${output.commodity}`
+              ]
+                ? { localOversupplied: true }
+                : {}),
               // An advertising sellout at an above-market ask can exhaust the buyers
               // able to pay that premium. Raise the next ask from the market price.
               ownAskUnitPrice:

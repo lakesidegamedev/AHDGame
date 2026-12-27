@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 
 import { useCallback, useEffect, useState } from "react";
+import { StateFlag } from "@/components/StateFlag";
 import { regionPartyApiUrl } from "@/lib/urls";
 import { useToast } from "@/contexts/ToastContext";
 import {
@@ -180,25 +181,28 @@ export function StatePartyInfluencePanel({
 
   return (
     <div
-      className="rounded-xl border p-6"
-      style={{ borderColor: `${partyColor}50`, backgroundColor: `${partyColor}10` }}
+      className="rounded-xl border bg-card p-6 shadow-card"
+      style={{ borderColor: `${partyColor}45` }}
     >
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-heading font-semibold">State party NPP management</h2>
+        <h2 className="inline-flex items-center gap-2 text-heading font-semibold text-foreground">
+          <StateFlag stateId={stateId} size="md" />
+          <span>State party NPP management</span>
+        </h2>
         <div className="flex items-center gap-4 text-body">
           <span>
             <span className="text-muted">Action points: </span>
-            <span className="font-medium">
+            <span className="font-mono font-semibold tabular-nums text-foreground">
               {data.nppActionPoints ?? 0} / {data.nppActionPointCap ?? 0}
             </span>
-            <span className="ml-1 text-body-sm text-muted">
+            <span className="ml-1 font-mono text-body-sm text-muted">
               (+{data.nppActionPointRegen ?? 0}/turn)
             </span>
           </span>
         </div>
       </div>
 
-      <div className="mb-4 rounded-lg bg-secondary/10 p-3 text-body text-secondary">
+      <div className="mb-4 rounded-lg border border-card-border bg-card-elevated/50 p-3 text-body-sm text-muted">
         State party leadership can manage same-party NPPs who call {stateName} home. Favorability
         and influence work is direct, while loyalty and cooperation requests get a modest local edge
         behind the scenes.
@@ -272,7 +276,7 @@ export function StatePartyInfluencePanel({
                 data.nppActionPoints < 1
               }
               onClick={() => void submitPosition()}
-              className="rounded bg-primary px-3 py-2 text-body text-white disabled:opacity-50"
+              className="rounded-lg bg-primary px-3 py-2 text-body font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50"
             >
               {t("request")}
             </button>

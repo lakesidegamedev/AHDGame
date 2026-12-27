@@ -4,6 +4,8 @@ import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
 
 import { useState } from "react";
 import Link from "next/link";
+import { CountryFlag } from "@/components/CountryFlag";
+import { PartyLogo } from "@/components/PartyLogo";
 import { OfficeholderPortrait } from "@/components/OfficeholderPortrait";
 import { CampaignerPicker } from "@/components/party/CampaignerPicker";
 import { StatePartyLeadershipManager } from "@/components/StatePartyLeadershipManager";
@@ -72,9 +74,9 @@ function AdminAppointmentPanel({
   };
 
   return (
-    <div className="rounded-xl border border-red-500/30 bg-red-500/5 p-4 space-y-3">
+    <div className="rounded-xl border border-error/30 bg-error/5 p-4 space-y-3">
       <div className="flex items-center gap-2">
-        <span className="rounded-full bg-red-500/20 px-2 py-0.5 text-body-sm font-bold text-red-400 uppercase tracking-wide">
+        <span className="rounded-full bg-error/15 px-2 py-0.5 text-body-sm font-bold text-error uppercase tracking-wide">
           Admin
         </span>
         <span className="text-body font-semibold">Direct appointment</span>
@@ -109,7 +111,7 @@ function AdminAppointmentPanel({
             <button
               onClick={() => appoint(position)}
               disabled={loading !== null}
-              className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-1.5 text-body-sm font-semibold text-red-400 hover:bg-red-500/20 disabled:opacity-40"
+              className="rounded-lg border border-error/40 bg-error/10 px-3 py-1.5 text-body-sm font-semibold text-error hover:bg-error/20 disabled:opacity-40"
             >
               {loading === position ? "…" : "Appoint"}
             </button>
@@ -130,6 +132,8 @@ interface StatePartyLeadershipPanelProps {
   canAssignCampaigner: boolean;
   onUpdate: () => void;
   hideAdminPanel?: boolean; // Hide admin panel (it's shown in Admin tab instead)
+  /** Stack officer rows cleanly inside a narrow column (Overview command desk). */
+  stacked?: boolean;
 }
 
 export function StatePartyLeadershipPanel({
@@ -139,22 +143,37 @@ export function StatePartyLeadershipPanel({
   canAssignCampaigner,
   onUpdate,
   hideAdminPanel = false,
+  stacked = false,
 }: StatePartyLeadershipPanelProps) {
+  const filledCount = (["chair", "viceChair", "treasurer"] as const).filter(
+    (k) => stateParty[k] !== null
+  ).length;
   return (
-    <div className="rounded-xl border border-card-border bg-card p-6 space-y-4">
-      <div className="flex items-center justify-between">
+    <div className="space-y-4 rounded-xl border border-card-border bg-card p-6 shadow-card">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <h2 className="font-semibold">State party leadership</h2>
+          <h2 className="font-semibold text-foreground">State party leadership</h2>
+          <span className="rounded-full bg-card-muted px-2 py-0.5 font-mono text-body-sm tabular-nums text-muted">
+            {filledCount} / 3
+          </span>
           <WikiHelpLink screen="party-leadership" />
         </div>
         <Link
           href={partyUrl(stateParty.countryId ?? DEFAULT_LEGACY_COUNTRY_ID, stateParty.partyId)}
-          className="text-body-sm text-primary hover:underline"
+          className="inline-flex items-center gap-1.5 rounded-full border border-card-border bg-card-elevated px-2.5 py-1 text-body-sm font-medium text-foreground transition-colors hover:border-primary/40 hover:text-primary"
         >
-          {stateParty.partyName} National →
+          <CountryFlag country={stateParty.countryId ?? DEFAULT_LEGACY_COUNTRY_ID} size="sm" />
+          <PartyLogo
+            partyId={stateParty.partyId}
+            partyColor={stateParty.partyColor}
+            logoUrl={stateParty.partyLogoUrl}
+            size="h-4 w-4"
+            countryId={stateParty.countryId ?? DEFAULT_LEGACY_COUNTRY_ID}
+          />
+          <span>{stateParty.partyName} National →</span>
         </Link>
       </div>
-      <div className="grid gap-3 md:grid-cols-3">
+      <div className={stacked ? "grid gap-2.5" : "grid gap-3 md:grid-cols-3"}>
         {(
           [
             ["chair", "State Chair"],
@@ -163,13 +182,24 @@ export function StatePartyLeadershipPanel({
           ] as [keyof StatePartyData, string][]
         ).map(([field, label]) => {
           const leader = stateParty[field] as LeaderInfo | null;
+          const vacant = !leader;
           return (
-            <div key={field} className="rounded-lg border border-card-border bg-background p-4">
+            <div
+              key={field}
+              className={`rounded-lg border p-3.5 transition-colors ${
+                vacant
+                  ? "border-dashed border-card-border bg-card-muted/60"
+                  : "border-card-border bg-card-elevated/35 hover:bg-card-elevated/60"
+              }`}
+            >
               <OfficeholderPortrait
+                compact={stacked}
                 role={label}
                 holder={
                   leader && {
                     ...leader,
+                    borderKey: leader.borderKey,
+                    tintColor: leader.tintColor,
                     href: `/character/${leader.sequentialId ?? leader.id}`,
                   }
                 }

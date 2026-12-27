@@ -1,6 +1,7 @@
 "use client";
 
-import { EmptyState, Skeleton } from "@/components/ui";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { CoalitionCard } from "./CoalitionCard";
 import type { CoalitionListItem } from "../../../../../lib/coalitions/types";
 import {

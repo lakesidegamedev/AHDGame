@@ -37,12 +37,82 @@ export async function getDissolvedCountryIds(db: Db): Promise<Set<string>> {
   return dissolvedIdsFrom(docs);
 }
 
+const COUNTRY_REGISTRY_CACHE_TTL_MS = 30_000;
+
+interface CountryRegistryCacheEntry {
+  docs: CountryGameState[];
+  expiresAt: number;
+}
+
+const countryRegistryCache = new Map<string, CountryRegistryCacheEntry>();
+const countryRegistryInFlight = new Map<string, Promise<CountryGameState[]>>();
+
+function getCacheDbName(db: Db): string | null {
+  const name = (db as { databaseName?: unknown }).databaseName;
+  return typeof name === "string" && name.length > 0 ? name : null;
+}
+
+/** Invalidate cached countryGameStates registry rows for one database or all. */
+export function invalidateRegisteredCountriesCache(dbName?: string): void {
+  if (dbName) {
+    countryRegistryCache.delete(dbName);
+    countryRegistryInFlight.delete(dbName);
+    return;
+  }
+  countryRegistryCache.clear();
+  countryRegistryInFlight.clear();
+}
+
+/**
+ * Shared projected read of `countryGameStates` cached for 30s per database name.
+ * Lets RootLayout derive both registered and enabled lists from a single scan.
+ * Un-named mock Db instances skip the process cache so tests never collide.
+ */
+export async function getCountryRegistryDocs(db: Db): Promise<CountryGameState[]> {
+  const dbName = getCacheDbName(db);
+  const now = Date.now();
+  if (dbName) {
+    const cached = countryRegistryCache.get(dbName);
+    if (cached && cached.expiresAt > now) {
+      return cached.docs;
+    }
+    const inflight = countryRegistryInFlight.get(dbName);
+    if (inflight) {
+      return inflight;
+    }
+  }
+
+  const loadPromise = countryGameStatesCollection(db)
+    .find(
+      {},
+      { projection: { _id: 1, status: 1, enabledForPlayers: 1, dissolvedTurn: 1, absentInEra: 1 } }
+    )
+    .toArray()
+    .then((docs) => {
+      if (dbName) {
+        countryRegistryCache.set(dbName, {
+          docs,
+          expiresAt: Date.now() + COUNTRY_REGISTRY_CACHE_TTL_MS,
+        });
+      }
+      return docs;
+    })
+    .finally(() => {
+      if (dbName) {
+        countryRegistryInFlight.delete(dbName);
+      }
+    });
+
+  if (dbName) {
+    countryRegistryInFlight.set(dbName, loadPromise);
+  }
+  return loadPromise;
+}
+
 export async function getRegisteredCountryIds(db: Db): Promise<CountryId[]> {
   // Every row, projected: actives widen the base, dissolved and era-absent rows
   // narrow it, and a missing row keeps a late-joining country out.
-  const docs = await countryGameStatesCollection(db)
-    .find({}, { projection: { _id: 1, status: 1, dissolvedTurn: 1, absentInEra: 1 } })
-    .toArray();
+  const docs = await getCountryRegistryDocs(db);
   return registeredIdsFrom(docs);
 }
 
@@ -110,4 +180,5 @@ export async function activateCountry(db: Db, countryId: CountryId): Promise<voi
     { $set: { status: "active", enabledForPlayers: true, updatedAt: new Date() } },
     { upsert: true }
   );
+  invalidateRegisteredCountriesCache(getCacheDbName(db) ?? undefined);
 }

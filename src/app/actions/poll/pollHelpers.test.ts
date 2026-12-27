@@ -24,6 +24,6 @@ describe("pollHelpers party and appeal helpers", () => {
     expect(appealBand(25)).toBe("Moderate");
     expect(appealBand(12)).toBe("Weak");
     expect(appealBand(3)).toBe("Very weak");
-    expect(appealFill(40)).toBe("bg-green-500");
+    expect(appealFill(40)).toBe("bg-success");
   });
 });

@@ -46,7 +46,15 @@ export type CountryId =
   | "AB"
   | "RTX"
   | "RCA"
-  | "NEN";
+  | "NEN"
+  | "IN"
+  | "AU"
+  | "KR"
+  | "TW"
+  | "SA"
+  | "IR"
+  | "MX"
+  | "ZA";
 
 /**
  * Discrete government system enum driving executive and election mechanics.
@@ -87,6 +95,15 @@ export const COUNTRY_ORDER: CountryId[] = [
   "FI",
   "DD",
   "CA",
+  "UKR",
+  "IN",
+  "AU",
+  "KR",
+  "TW",
+  "SA",
+  "IR",
+  "MX",
+  "ZA",
 ];
 
 /**
@@ -104,6 +121,14 @@ export const COUNTRIES_WITH_BESPOKE_PRESIDENTIAL_ELECTIONS = new Set<CountryId>(
 export const COUNTRIES_WITH_PRESIDENTIAL_ELECTION_CYCLES = new Set<CountryId>([
   "US",
   "BR",
+  "MX",
+  "IR",
+  "KR",
+  "TW",
+  "FR",
+  "RU",
+  "UKR",
+  "TR",
   ...COUNTRIES_WITH_BESPOKE_PRESIDENTIAL_ELECTIONS,
 ]);
 
@@ -144,6 +169,14 @@ export const PREFIXED_REGION_ID_COUNTRIES: ReadonlySet<CountryId> = new Set<Coun
   "BLR",
   "UKR",
   "BAL",
+  "IN",
+  "AU",
+  "KR",
+  "TW",
+  "SA",
+  "IR",
+  "MX",
+  "ZA",
 ]);
 
 /** Vote-to-seat/office allocation method for one political position.

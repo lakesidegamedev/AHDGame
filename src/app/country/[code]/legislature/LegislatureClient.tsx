@@ -20,40 +20,42 @@ const LegislatureFallback = (_props: { name?: string }) => <LegislatureSkeleton 
 
 const UKParliamentPage = dynamic(
   () => import("./UKParliamentPage").then((m) => ({ default: m.UKParliamentPage })),
-  { ssr: false }
+  { ssr: false, loading: () => <LegislatureSkeleton /> }
 );
 const DEBundestagPage = dynamic(
   () => import("./DEBundestagPage").then((m) => ({ default: m.DEBundestagPage })),
-  { ssr: false }
+  { ssr: false, loading: () => <LegislatureSkeleton /> }
 );
 const JPDietPage = dynamic(() => import("./JPDietPage").then((m) => ({ default: m.JPDietPage })), {
   ssr: false,
+  loading: () => <LegislatureSkeleton />,
 });
 const IEOireachtasPage = dynamic(
   () => import("./IEOireachtasPage").then((m) => ({ default: m.IEOireachtasPage })),
-  { ssr: false }
+  { ssr: false, loading: () => <LegislatureSkeleton /> }
 );
 const CNNpcPage = dynamic(() => import("./CNNpcPage").then((m) => ({ default: m.CNNpcPage })), {
   ssr: false,
+  loading: () => <LegislatureSkeleton />,
 });
 const RUSupremeSovietPage = dynamic(
   () => import("./RUSupremeSovietPage").then((m) => ({ default: m.RUSupremeSovietPage })),
-  { ssr: false }
+  { ssr: false, loading: () => <LegislatureSkeleton /> }
 );
 const SingleChamberParliamentPage = dynamic(
   () =>
     import("./SingleChamberParliamentPage").then((m) => ({
       default: m.SingleChamberParliamentPage,
     })),
-  { ssr: false }
+  { ssr: false, loading: () => <LegislatureSkeleton /> }
 );
 const DDVolkskammerPage = dynamic(
   () => import("./DDVolkskammerPage").then((m) => ({ default: m.DDVolkskammerPage })),
-  { ssr: false }
+  { ssr: false, loading: () => <LegislatureSkeleton /> }
 );
 const NGAssemblyPage = dynamic(
   () => import("./NGAssemblyPage").then((m) => ({ default: m.NGAssemblyPage })),
-  { ssr: false }
+  { ssr: false, loading: () => <LegislatureSkeleton /> }
 );
 
 /** Registry of legislature page components keyed by country ID. */
@@ -78,10 +80,28 @@ const LEGISLATURE_COMPONENTS: Partial<
   CA: SingleChamberParliamentPage,
 };
 
+interface RuModernLegislatureConfig {
+  governmentTypeLabel: string;
+  descriptor: string;
+  lowerChamber: {
+    name: string;
+    seats: number;
+    description: string;
+  };
+  upperChamber?: {
+    name: string;
+    seats: number;
+    description: string;
+    elected?: boolean;
+  };
+}
+
 interface Props {
   countryId: CountryId;
   legislatureName?: string;
   generic?: boolean;
+  lowerChamberKey?: string;
+  ruModernConfig?: RuModernLegislatureConfig;
   hungarianElectoralDecisions?: boolean;
   romanianElectoralDecision?: boolean;
   bulgarianConstitutionalDecision?: boolean;
@@ -92,6 +112,8 @@ export default function LegislatureClient({
   countryId,
   legislatureName,
   generic,
+  lowerChamberKey,
+  ruModernConfig,
   hungarianElectoralDecisions,
   romanianElectoralDecision,
   bulgarianConstitutionalDecision,
@@ -99,19 +121,79 @@ export default function LegislatureClient({
 }: Props) {
   const t = useTranslations("worldConflicts.russianLegislature");
   const displayedName = legislatureName ?? getCountryOfficeConfig(countryId).legislature.name;
-  const PageComponent = LEGISLATURE_COMPONENTS[countryId];
+  const isRuNonSoviet =
+    countryHasFeature("ruUi", countryId) &&
+    lowerChamberKey !== undefined &&
+    lowerChamberKey !== "sovietOfTheUnion";
+  const PageComponent = isRuNonSoviet ? undefined : LEGISLATURE_COMPONENTS[countryId];
 
   if (PageComponent && !generic) {
     return (
-      <Suspense fallback={<LegislatureFallback name={displayedName} />}>
-        <PageComponent countryId={countryId} ruColdWarSeats={ruColdWarSeats} />
-      </Suspense>
+      <div className="min-h-[720px]">
+        <Suspense fallback={<LegislatureFallback name={displayedName} />}>
+          <PageComponent countryId={countryId} ruColdWarSeats={ruColdWarSeats} />
+        </Suspense>
+      </div>
+    );
+  }
+
+  if (isRuNonSoviet && !generic) {
+    return (
+      <div className="min-h-screen bg-background px-4 py-6 text-foreground sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-4xl space-y-6">
+          <header className="space-y-2 rounded-xl border border-card-border bg-card p-5 sm:p-6">
+            {ruModernConfig?.governmentTypeLabel && (
+              <p className="text-body-sm font-medium text-muted">
+                {ruModernConfig.governmentTypeLabel}
+              </p>
+            )}
+            <h1 data-coach="nav-legislature" className="text-heading font-bold text-foreground">
+              {displayedName}
+            </h1>
+            {ruModernConfig?.descriptor && (
+              <p className="text-body leading-relaxed text-muted">{ruModernConfig.descriptor}</p>
+            )}
+          </header>
+          {ruModernConfig && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <section className="space-y-2 rounded-xl border border-card-border bg-card p-5">
+                <div className="flex items-baseline justify-between gap-3">
+                  <h2 className="text-body-lg font-semibold text-foreground">
+                    {ruModernConfig.lowerChamber.name}
+                  </h2>
+                  <span className="text-body-sm font-semibold tabular-nums text-muted">
+                    {ruModernConfig.lowerChamber.seats} seats
+                  </span>
+                </div>
+                <p className="text-body-sm leading-relaxed text-muted">
+                  {ruModernConfig.lowerChamber.description}
+                </p>
+              </section>
+              {ruModernConfig.upperChamber && (
+                <section className="space-y-2 rounded-xl border border-card-border bg-card p-5">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <h2 className="text-body-lg font-semibold text-foreground">
+                      {ruModernConfig.upperChamber.name}
+                    </h2>
+                    <span className="text-body-sm font-semibold tabular-nums text-muted">
+                      {ruModernConfig.upperChamber.seats} seats
+                    </span>
+                  </div>
+                  <p className="text-body-sm leading-relaxed text-muted">
+                    {ruModernConfig.upperChamber.description}
+                  </p>
+                </section>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
     );
   }
 
   if (countryHasFeature("ruUi", countryId) && generic) {
     return (
-      <main className="min-h-screen bg-background px-4 py-6 text-foreground sm:px-6 lg:px-8">
+      <div className="min-h-screen bg-background px-4 py-6 text-foreground sm:px-6 lg:px-8">
         <div className="mx-auto max-w-3xl space-y-6">
           <header className="space-y-3 rounded-xl border border-card-border bg-card p-5 sm:p-6">
             <p className="text-body font-medium text-muted">{t("eyebrow")}</p>
@@ -122,7 +204,7 @@ export default function LegislatureClient({
           <RussianConstitutionalDecisionPanel />
           <FederationDecisionPanel countryId={countryId} legislatureName={displayedName} embedded />
         </div>
-      </main>
+      </div>
     );
   }
 

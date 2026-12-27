@@ -290,7 +290,7 @@ export function TargetedAdsPanel({
                   quote.candidateProfile.influence < 25 ||
                   (quote.candidateProfile.isPresidential &&
                     (quote.candidateProfile.campaignStrength ?? 0) <= 0)) && (
-                  <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-body-sm text-amber-700 dark:text-amber-300">
+                  <p className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-body-sm text-warning">
                     {quote.candidateProfile.isPresidential &&
                     (quote.candidateProfile.campaignStrength ?? 0) <= 0
                       ? t("lowBaseWarningPresidential", {

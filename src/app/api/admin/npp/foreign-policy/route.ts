@@ -1,9 +1,10 @@
 import { withAdminRoute } from "@/lib/api/withAdminAuth";
+import { errorResponse } from "@/lib/api/errors";
+import { parseJsonBody } from "@/lib/api/validate";
 import { NextResponse } from "next/server";
-import type { ConflictDoc } from "@/lib/db/types/conflict";
-import type { GameState } from "@/lib/db/types/gameState";
-import type { TradeEmbargo } from "@/lib/db/types/tradeEmbargo";
-import type { TradeFlowSnapshot } from "@/lib/db/types/tradeFlowSnapshot";
+import { z } from "zod";
+import { resolveEvilKeirConfig } from "@/lib/antagonist/rules/config";
+import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getDb } from "@/lib/mongodb";
 import {
   summarizeForeignPolicyLedger,
@@ -21,6 +22,15 @@ import { nppForeignPolicyDecisionsCollection } from "@/lib/db/repositories/nppFo
 
 const LEDGER_WINDOW_TURNS = 120;
 const LEDGER_DOCUMENT_LIMIT = 5_000;
+
+const evilKeirUpdateSchema = z.object({
+  enabled: z.boolean().optional(),
+  mode: z.enum(["off", "shadow", "active"]).optional(),
+  aggression: z.enum(["cautious", "opportunistic", "hawkish"]).optional(),
+  countries: z.array(z.string().trim().min(2).max(3)).max(20).optional(),
+  dailyActionCap: z.number().int().min(1).max(24).optional(),
+  nukeLockoutTurn: z.number().int().min(0).max(10000).optional(),
+});
 
 function percentChange(current: number, previous: number): number | null {
   if (previous <= 0) return null;
@@ -65,6 +75,11 @@ export const GET = withAdminRoute(async (_auth) => {
       mode: foreignPolicyModeFrom(gameState?.nppForeignPolicyMode),
       stage: foreignPolicyStageFrom(gameState?.nppForeignPolicyStage),
     },
+    evilKeirConfig: resolveEvilKeirConfig(gameState?.evilKeirConfig),
+    evilKeirAudit: {
+      updatedBy: gameState?.evilKeirConfigBy ?? null,
+      updatedAt: gameState?.evilKeirConfigAt ?? null,
+    },
     summary: summarizeForeignPolicyLedger(decisions),
     embargoes: {
       active: activeEmbargoes.length,
@@ -87,5 +102,53 @@ export const GET = withAdminRoute(async (_auth) => {
       changePercent: percentChange(currentTrade, previousTrade),
     },
     activeConflictCount,
+  });
+});
+
+/** PATCH /api/admin/npp/foreign-policy updates Evil Keir antagonist controls. */
+export const PATCH = withAdminRoute(async (auth, request: Request) => {
+  const parsed = await parseJsonBody(request, evilKeirUpdateSchema);
+  if (!parsed.success) {
+    return errorResponse(parsed.status, parsed.error);
+  }
+  const db = await getDb();
+  const current = await gameStateCollection(db).findOne(
+    { _id: "current" },
+    { projection: { evilKeirConfig: 1 } }
+  );
+  const existing = resolveEvilKeirConfig(current?.evilKeirConfig);
+  const countries = parsed.data.countries
+    ? (parsed.data.countries
+        .map((code) => code.toUpperCase() as CountryId)
+        .filter((code) => code in COUNTRY_CONFIGS) as CountryId[])
+    : existing.countries;
+
+  const next = resolveEvilKeirConfig({
+    ...existing,
+    ...parsed.data,
+    countries,
+  });
+  const now = new Date();
+  const nowIso = now.toISOString();
+
+  await gameStateCollection(db).updateOne(
+    { _id: "current" },
+    {
+      $set: {
+        evilKeirConfig: next,
+        evilKeirConfigBy: auth.admin.username,
+        evilKeirConfigAt: nowIso,
+        updatedAt: now,
+      },
+    }
+  );
+
+  return NextResponse.json({
+    ok: true,
+    evilKeirConfig: next,
+    evilKeirAudit: {
+      updatedBy: auth.admin.username,
+      updatedAt: nowIso,
+    },
   });
 });

@@ -49,6 +49,18 @@ export interface SectorReceiptInput {
   /** Optional commodity + market share to auto-assess monopoly economics. */
   primaryCommodity?: string | null;
   marketShare?: number | null;
+  /** Optional local market supply/demand balance so "sold out" warns during a local glut. */
+  marketSupply?: number | null;
+  marketDemand?: number | null;
+  marketScopeLabel?: string | null;
+}
+
+function fmtCompactUnits(value: number): string {
+  const abs = Math.abs(value);
+  if (abs >= 1e9) return `${(value / 1e9).toFixed(2)}B`;
+  if (abs >= 1e6) return `${(value / 1e6).toFixed(2)}M`;
+  if (abs >= 1e3) return `${(value / 1e3).toFixed(1)}K`;
+  return String(Math.round(value));
 }
 
 export function classifyCreditRisk(leverageRatio: number | null | undefined): CreditRiskLevel {
@@ -65,12 +77,33 @@ export function buildSectorWhyChangedReceipt(input: SectorReceiptInput): WhyChan
   if (typeof input.soldFraction === "number" && Number.isFinite(input.soldFraction)) {
     const pct = Math.round(input.soldFraction * 100);
     if (pct >= 98) {
-      drivers.push({
-        label: "Sold out",
-        detail: `${pct}% of output sold. Strong demand gives you room to raise prices or expand.`,
-        tone: "positive",
-        weight: 95,
-      });
+      const supply = input.marketSupply;
+      const demand = input.marketDemand;
+      const hasBalance =
+        typeof supply === "number" &&
+        Number.isFinite(supply) &&
+        supply > 0 &&
+        typeof demand === "number" &&
+        Number.isFinite(demand) &&
+        demand > 0;
+      const ratio = hasBalance ? supply / demand : 0;
+      if (hasBalance && ratio > 1.05) {
+        const excessPct = Math.round((ratio - 1) * 100);
+        const scope = input.marketScopeLabel ?? "local";
+        drivers.push({
+          label: "Sold out in oversupplied market",
+          detail: `${pct}% of your output sold, but the ${scope} market is ${excessPct}% oversupplied (${fmtCompactUnits(supply)} vs ${fmtCompactUnits(demand)}). Treat this as a price or share signal, not unmet market demand.`,
+          tone: ratio >= 1.2 ? "negative" : "neutral",
+          weight: 98,
+        });
+      } else {
+        drivers.push({
+          label: "Sold out",
+          detail: `${pct}% of output sold. Strong demand gives you room to raise prices or expand.`,
+          tone: "positive",
+          weight: 95,
+        });
+      }
     } else if (pct >= 75) {
       drivers.push({
         label: "Healthy sales",

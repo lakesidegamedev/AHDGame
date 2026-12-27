@@ -12,13 +12,14 @@ import type { Election } from "@/lib/db/types/election";
 import { getCharacterByUserId } from "@/lib/db/characterLookup";
 import { findBlockingActiveCandidacy } from "@/lib/elections/activeCandidacy";
 import { foundingCooldownTurnsRemaining } from "@/lib/corporations/foundingCooldown";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { fetchBordersByUserIds } from "@/lib/db/patreonBorders";
 import { getAuthUser } from "@/lib/auth";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { getTotalPersonalLiquidWealth } from "@/lib/currency/characterFunds";
 import { loadFxRatesRecord } from "@/lib/currency/corporationCapital";
-import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
+import { getSeedCurrencyCode } from "@/lib/currency/rules/seedCurrencyCode";
+import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import type { CountryId } from "@/lib/constants/countries";
 import { reconcileUnionLeaderCache } from "@/lib/unions/unionReconciliation";
 import { TRACKED_ONBOARDING_STEP_IDS } from "@/lib/onboarding/checklist";
@@ -35,7 +36,7 @@ import { usersCollection } from "@/lib/db/repositories/users";
 // (corporation: null) response to the post-founding refetch, making a newly
 // founded corp "disappear" until a hard refresh. no-store keeps it fresh.
 const ME_CACHE_HEADERS = {
-  "Cache-Control": "no-store, no-transform",
+  "Cache-Control": "no-store",
 };
 
 // GET /api/character/me — Returns the authenticated user's character data and their current CEO corporation if any.
@@ -85,7 +86,9 @@ export async function GET(request?: Request) {
           isForexEnabled(),
         ]);
 
-        const homeCurrency = COUNTRY_CURRENCY_MAP[imperial.countryId as CountryId];
+        const gameStateCore = await getCachedGameStateCore(db);
+        const worldPreset = gameStateCore?.preset ?? DEFAULT_SEED_PRESET;
+        const homeCurrency = getSeedCurrencyCode(imperial.countryId as CountryId, worldPreset);
         const imperialForexRates = forexEnabled ? await loadFxRatesRecord(db) : undefined;
 
         return NextResponse.json(
@@ -105,7 +108,7 @@ export async function GET(request?: Request) {
               incomeTax: await loadPlayerIncomeTaxSummary(
                 db,
                 imperial,
-                (await getGameState())?.currentTurn ?? 0,
+                gameStateCore?.currentTurn ?? 0,
                 "imperialCharacters"
               ),
               ...(forexEnabled && imperial.currencyBalances
@@ -206,13 +209,16 @@ export async function GET(request?: Request) {
 
     const border = borderMap.get(user.userId);
 
-    const homeCurrency = COUNTRY_CURRENCY_MAP[user.character.countryId as CountryId];
+    const gameState = await getCachedGameStateCore(db);
+    const homeCurrency = getSeedCurrencyCode(
+      user.character.countryId as CountryId,
+      gameState?.preset ?? DEFAULT_SEED_PRESET
+    );
     const forexRates = forexEnabled ? await loadFxRatesRecord(db) : undefined;
 
     // Bug #0728: turns remaining before this user may refound after their last
     // corporation ended.
     // userDoc is fetched above for every request; 0 means "may found now".
-    const gameState = await getGameState();
     const foundingCooldownRemaining = foundingCooldownTurnsRemaining(
       userDoc?.lastCorporationFoundedTurn,
       gameState?.currentTurn ?? 0

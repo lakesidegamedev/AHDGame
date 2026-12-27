@@ -13,6 +13,7 @@ import { settleTransition } from "@/lib/banking/settlementJournal";
 import { emitTx } from "@/lib/financialTxLog/emit";
 import { isNamedLendingCharter } from "@/lib/banking/charterKinds";
 import { getCurrentTurn } from "@/lib/currentTurn";
+import { getActiveLoanDefaultPenaltyUntil } from "@/lib/banking/loanRecourseActions";
 import { sendSystemMail } from "@/lib/mail/systemMail";
 import { emitBankingAuditEvent } from "@/lib/banking/auditEvents";
 import { approveConstructionFinance, rejectConstructionFinance } from "./constructionFinance";
@@ -170,6 +171,18 @@ async function acceptLoanInner(
   }
   if (loan.borrowerType !== "character" && loan.borrowerType !== "corporation") {
     return { ok: false, error: "Loan has no named borrower" };
+  }
+  const penaltyUntil = await getActiveLoanDefaultPenaltyUntil(
+    db,
+    loan.borrowerType,
+    loan.borrowerId,
+    snapshot.turn
+  );
+  if (penaltyUntil !== null) {
+    return {
+      ok: false,
+      error: `Borrower has an active loan default penalty until turn ${penaltyUntil}. Settle the defaulted loan before approving new credit.`,
+    };
   }
   const borrower = await loadBorrowerSnapshot(
     db,

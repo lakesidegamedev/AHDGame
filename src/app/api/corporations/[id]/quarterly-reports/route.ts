@@ -5,7 +5,7 @@ import { requireAuth } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { corporationHistoryCollection } from "@/lib/db/repositories/corporationHistory";
@@ -65,7 +65,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
     const { corporation } = resolved;
     const reports =
       (corporation as { quarterlyReports?: QuarterlyReport[] }).quarterlyReports ?? [];
-    const gameState = await getGameState();
+    const gameState = await getCachedGameStateCore();
     const currentTurn = gameState?.currentTurn ?? 0;
     const autoReportDue = isQuarterlyReportDue(currentTurn, reports);
     const nextAutoReportTurn =
@@ -105,7 +105,7 @@ export async function POST(request: Request, { params }: RouteParams) {
     const ceoCheck = requireCeo(corporation, auth.user);
     if (ceoCheck) return ceoCheck;
 
-    const gameState = await getGameState();
+    const gameState = await getCachedGameStateCore();
     const currentTurn = gameState?.currentTurn ?? 0;
 
     const auto = parsed.data.auto === true;

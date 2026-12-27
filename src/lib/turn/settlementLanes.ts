@@ -1,3 +1,5 @@
+import type { AnyBulkWriteOperation, Collection, Document } from "mongodb";
+
 /**
  * Concurrency primitives for turn settlement passes. Each money-move receipt is
  * a chain of dependent journal round trips, so independent settlements run in
@@ -82,4 +84,12 @@ export function interleaveByKey<T>(items: readonly T[], keyOf: (item: T) => stri
     for (const queue of queues) if (round < queue.length) ordered.push(queue[round]);
   }
   return ordered;
+}
+
+/** One unordered bulk write command for an already-batched operation list. */
+export function writeBulkOperations<T extends Document>(
+  collection: Collection<T>,
+  ops: AnyBulkWriteOperation<T>[]
+) {
+  return collection.bulkWrite(ops, { ordered: false });
 }

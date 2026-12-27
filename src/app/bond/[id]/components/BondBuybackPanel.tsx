@@ -4,7 +4,7 @@ import { InlineError } from "@/components/ui/InlineError";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useState } from "react";
 import { trackAction } from "@/lib/observability/actionBreadcrumb";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
 import type { CurrencyCode } from "@/lib/constants/currencies";

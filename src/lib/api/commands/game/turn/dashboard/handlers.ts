@@ -6,7 +6,7 @@ import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import { getGameState } from "@/lib/gameState";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { getGameTime, type GameTimeContext } from "@/lib/time/gameTime";
 import { isPrimaryEnded } from "@/lib/elections/phases";
 import { calculateFullFundDistribution, type FundDistribution } from "@/lib/utils/fundGeneration";
@@ -68,7 +68,20 @@ async function handleGET() {
     const db = await getDb();
 
     const [gameState, character, forexEnabled] = await Promise.all([
-      getGameState(),
+      gameStateCollection(db).findOne(
+        { _id: "current" },
+        {
+          projection: {
+            _id: 1,
+            currentTurn: 1,
+            currentYear: 1,
+            isActive: 1,
+            fastMode: 1,
+            pausedAt: 1,
+            preset: 1,
+          },
+        }
+      ),
       charactersCollection(db).findOne({ userId: new ObjectId(authUser.userId) }),
       isForexEnabled(),
     ]);

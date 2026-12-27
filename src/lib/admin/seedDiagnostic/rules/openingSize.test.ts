@@ -18,4 +18,22 @@ describe("openingSizeDeviations", () => {
       { lane: "retail", expected, actual: expected * 3 },
     ]);
   });
+
+  it("accepts rows matching any allowed multi-plant multiplier", () => {
+    const base = nppOpeningUnits("retail");
+    expect(
+      openingSizeDeviations(
+        [
+          { lane: "retail", capacityUnits: base },
+          { lane: "retail", capacityUnits: base * 3 },
+          { lane: "retail", capacityUnits: base * 4 },
+        ],
+        1e-6,
+        [1, 3, 4]
+      )
+    ).toEqual([]);
+    expect(
+      openingSizeDeviations([{ lane: "retail", capacityUnits: base * 2 }], 1e-6, [1, 3, 4])
+    ).toEqual([{ lane: "retail", expected: base, actual: base * 2 }]);
+  });
 });

@@ -22,7 +22,91 @@
       "plantExpandHeading": "Kapazität erweitern",
       "plantExpandDescription": "Erhöhe die Erzeugungskapazität dieses Kraftwerks.",
       "plantRetireHeading": "Kraftwerk stilllegen",
-      "plantRetireDescription": "Lege dieses Kraftwerk still und beende seine Unterhaltskosten."
+      "plantRetireDescription": "Lege dieses Kraftwerk still und beende seine Unterhaltskosten.",
+      "actionsTab": "Aktionen",
+      "allocationsTab": "Zuweisungen",
+      "allocationsNotice": "Nicht jedes Ministerium hat Programmzuweisungen. Steuerelemente erscheinen nur für aktive Programme, die durch beschlossene Gesetze finanziert werden. Ein Ministerium ohne entsprechendes finanziertes Gesetz hat möglicherweise nichts festzulegen.",
+      "unavailable": "Kabinettsaktionsdaten sind nicht verfügbar. Aktualisiere das Amt oder wende dich an einen Administrator.",
+      "blocked": {
+        "inactive_seat": "Dieses Amt ist in der aktuellen Ära nicht aktiv.",
+        "no_authority": "Dieses Amt benötigt einen besetzten Ministerposten.",
+        "no_capacity": "Verwaltungskapazität ist nicht verfügbar.",
+        "no_charges": "Warte auf die nächste ministerielle Ladung.",
+        "insufficient_funds": "Diese bezahlte Aktion benötigt verfügbare Ministeriumsmittel. Stabsarbeit verursacht keine Barkosten.",
+        "seat_busy": "Warte, bis die aktuelle Amtsaktion abgeschlossen ist.",
+        "cooldown": "Dieses Ziel befindet sich noch in der Abklingzeit."
+      },
+      "contractsTab": "Regierungsaufträge"
+    },
+    "creation": {
+      "colorDescription": "Deine gewählte Blockfarbe wird für die Organisation, Weltkarte, Ausrichtungsverzeichnisse und Einflussansichten verwendet.",
+      "chooseColor": "Beliebige Farbe wählen"
+    },
+    "influence": {
+      "effective": "Effektiver Gewinn",
+      "minimumSpend": "Unter dem Mindestbetrag dieses Formulars. Gib mindestens {spend} ein; ein positiver effektiver Gewinn ist nicht garantiert.",
+      "notRecorded": "Nicht erfasst",
+      "points": "{points} Pkt.",
+      "historyNote": "Effektive Gewinne sind der proportionale Anteil jedes Spielzugs am tatsächlichen Gewinn des Blocks nach Widerstand, Gegendruck, dem gemeinsamen Rundenlimit und der Anteilsnormalisierung. Hintergrundbewegungen behalten ihren eigenen Anteil. Ältere Spielzüge ohne erfasste effektive Gewinne sind als Nicht erfasst markiert.",
+      "rivalGain": "{pole} hat hier {when} {points} effektive Punkte gewonnen.",
+      "rivalUnknown": "{pole} war hier {when} aktiv; der effektive Gewinn wurde nicht erfasst.",
+      "thisTurn": "diese Runde",
+      "turnsAgo": "{count, plural, one {vor # Runde} other {vor # Runden}}",
+      "noRivals": "Kürzlich wurden hier keine gegnerischen Spielzüge erfasst.",
+      "pricing": "{nation} teilt sich jede Runde eine gemeinsame Bewegungsgrenze von {cap} Punkten über alle Spielzüge und Hintergrundeffekte hinweg. Gegendruck hebt sich auf, bevor diese Grenze greift. Ein einzelner Spielzug gewinnt ab Ausgaben über {spend} keinen weiteren Einfluss hinzu. Zusätzliche Spielzüge können Gegenwehr ausgleichen, aber die gemeinsame Rundengrenze nicht anheben.",
+      "preview": "Geschätzter effektiver Gewinn: {points} Punkte allein aus diesem Spielzug, basierend auf aktuellem Widerstand, Kanalstärke, Blockbelastung und Anteilsnormalisierung. Andere Spielzüge und Hintergrundeffekte können das Ergebnis bei der Auswertung verändern.",
+      "overPlay": "Alles über {spend} in einem einzelnen Spielzug geht selbst bei Gegenwehr verloren.",
+      "rivalPressure": "Ein Rivale übt hier {points} Punkte pro Runde aus. Das wird vor der Bewegungsgrenze gegen diesen Spielzug verrechnet, sodass ein einzelner Zug nahe der Grenze die Nation fast unverändert lassen kann. Ein zweiter Zug in derselben Runde fügt seinen eigenen Druck gegen denselben Widerstand hinzu.",
+      "overTurn": "Dies erreicht die gemeinsame Bewegungsgrenze von {cap} Punkten vor der Anteilsnormalisierung. Zusätzlicher Druck hilft nur gegen Widerstand; die Grenze steigt dadurch nicht.",
+      "settlement": "Die Mittel werden jetzt abgebucht; effektive Gewinne erscheinen bei Rundenauflösung unter Kürzliche Spielzüge. Ein Ziel, das vor der Auflösung gesperrt wird, löst eine volle Rückerstattung aus. Senkt Gegenwehr oder das gemeinsame Limit den Gewinn auf null, gibt es keine Rückerstattung."
+    },
+    "maastricht": {
+      "title": "Maastricht-Ratifizierung",
+      "community": "Die Gemeinschaft besteht weiter, bis jedes aktuelle Mitglied zustimmt und der Vertrag in Kraft treten kann.",
+      "union": "Der Vertrag über die Europäische Union ist in Kraft.",
+      "approved": "Ratifiziert",
+      "rejected": "Abgelehnt",
+      "pending": "Entscheidung ausstehend",
+      "turn": "Runde {turn}",
+      "include": "Eine Entscheidung zum Vertrag von Maastricht einbeziehen",
+      "ratify": "Maastricht ratifizieren",
+      "reject": "Maastricht ablehnen",
+      "commonMarket": "Aktuelle Mitglieder teilen sich einen zollfreien Marktzugang. Dieser bleibt bei einer Ablehnung von Maastricht bestehen und endet mit der Mitgliedschaft."
+    },
+    "cyber": {
+      "title": "Cyberoperationen",
+      "intro": "Greife die Netzwerke eines anderen Landes an. Der Erfolg hängt von deiner Cyberstärke und der Einsatztechnik deines Dienstes gegen die Widerstandsfähigkeit des Ziels ab. Ein Ziel kann deine Regierung unabhängig vom Erfolg möglicherweise benennen, was die Weltspannung erhöht und deine Regierung Zustimmung kostet.",
+      "loading": "Lade Cyberoperationen...",
+      "unavailable": "Cyberoperationen sind derzeit nicht verfügbar.",
+      "target": "Ziel",
+      "chooseTarget": "Land wählen",
+      "successChance": "Erfolgschance: {percent}%",
+      "attributionSuccess": "Chance auf Enttarnung bei Erfolg: {percent}%",
+      "attributionFailed": "Chance auf Enttarnung bei Abwehr: {percent}%",
+      "cost": "Kosten: {amount} aus dem Geheimdienstbudget. Verfügbar: {balance}.",
+      "cannotAfford": "Das Budget kann diese Operation nicht decken.",
+      "noDirector": "Der Dienst hat keinen Direktor, daher kann keine Operation gestartet werden.",
+      "launch": "Operation starten",
+      "standDown": "Zurücktreten",
+      "standDownHelp": "Nach einer Operation gegen ein Land eröffnet das Zurücktreten einen Waffenstillstand, der deinen Dienst für 72 Runden stoppt und das andere Land zurückhält, bis deine eigene Abklingzeit abgelaufen wäre. Zudem senkt es die Weltspannung.",
+      "working": "Wird bearbeitet...",
+      "problem": "Dieser Befehl konnte nicht ausgeführt werden.",
+      "outcome": "Ergebnis: {message}",
+      "standDownDone": "Ein Waffenstillstand gilt bis Runde {turn}.",
+      "refusal": {
+        "truce": "Mit diesem Land gilt ein Waffenstillstand.",
+        "crisis_active": "Dieses Land bewältigt bereits einen Cyberangriff. Warte, bis er endet.",
+        "cooldown": "Kürzlich lief eine Operation gegen dieses Land. Teams brauchen Zeit, um den Zugang neu aufzubauen.",
+        "no_resilience_data": "Dieses Land hat keine Netzwerkdaten für einen Angriff.",
+        "self": "Du kannst dein eigenes Land nicht angreifen."
+      },
+      "trucesTitle": "Aktive Waffenstillstände",
+      "noTruces": "Keine Waffenstillstände in Kraft.",
+      "truce": "{country}: bis Runde {turn} ({who, select, you {von dir erklärt} other {von ihnen erklärt}})",
+      "operationsTitle": "Kürzliche Operationen",
+      "noOperations": "Noch keine Operationen.",
+      "byYou": "Runde {turn}: deine Operation gegen {country} {result, select, success {drang durch} other {wurde abgewehrt}}{attributed, select, yes {, und deine Regierung wurde benannt} other {}}.",
+      "againstYou": "Runde {turn}: eine Operation gegen dein Land {result, select, success {drang durch} other {wurde abgewehrt}}. {country, select, unknown {Niemand konnte sagen, wer dahintersteckte.} other {Sie wurde zu {name} zurückverfolgt.}}"
     }
   }
 }

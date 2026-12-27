@@ -92,7 +92,7 @@ export function StatePickerModal({
                   onClick={() => onPick(s.id)}
                   className={`w-full text-left rounded-lg border px-3 py-2 text-body transition-colors flex items-center justify-between gap-2 ${
                     isCurrent
-                      ? "border-amber-500/50 bg-amber-500/20 text-amber-400"
+                      ? "border-warning/50 bg-warning/15 text-warning"
                       : canAfford
                         ? "border-card-border hover:bg-background"
                         : "border-card-border/40 opacity-40"

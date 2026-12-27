@@ -11,7 +11,9 @@ import { getRegionalApprovalData } from "@/lib/states/approval/getRegionalApprov
 import {
   getElectorateProjectionParties,
   getRegionGovernmentApproval,
+  getRegionOfficials,
   getRegionPartyOrg,
+  resetRegionOfficialsCacheForTests,
 } from "./regionData";
 
 describe("getElectorateProjectionParties", () => {
@@ -124,5 +126,88 @@ describe("getRegionGovernmentApproval", () => {
 
     await expect(getRegionGovernmentApproval("SCO", "UK")).resolves.toBe(approvalData);
     expect(getRegionalApprovalData).toHaveBeenCalledExactlyOnceWith(db, "UK", "SCO");
+  });
+});
+
+describe("getRegionOfficials", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  function makeOfficialsDb(databaseName?: string) {
+    const officialsFind = vi.fn().mockReturnValue({
+      sort: vi.fn().mockReturnValue({
+        toArray: vi.fn().mockResolvedValue([
+          {
+            _id: "off-1",
+            countryId: "UK",
+            state: "SCO",
+            officeType: "governor",
+            characterId: null,
+            characterName: "Jane Doe",
+            party: "1",
+            isNPP: false,
+            nppId: null,
+          },
+        ]),
+      }),
+    });
+    const politicalPartiesFind = vi.fn().mockReturnValue({
+      toArray: vi
+        .fn()
+        .mockResolvedValue([
+          { sequentialId: 1, name: "Labour Party", abbreviation: "LAB", color: "#dc143c" },
+        ]),
+    });
+    const emptyFind = () => ({
+      project: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
+    });
+    return {
+      databaseName,
+      officialsFind,
+      politicalPartiesFind,
+      collection: vi.fn((name: string) => {
+        if (name === "electedOfficials") return { find: officialsFind };
+        if (name === "politicalParties") return { find: politicalPartiesFind };
+        if (name === "characters" || name === "npps" || name === "users") {
+          return { find: vi.fn(emptyFind) };
+        }
+        throw new Error(`Unexpected collection ${name}`);
+      }),
+    };
+  }
+
+  it("caches per named database and state key, uses preloaded parties on miss, and resets cleanly", async () => {
+    const db = makeOfficialsDb("region_officials_cache_test");
+    vi.mocked(getDb).mockResolvedValue(db as never);
+    resetRegionOfficialsCacheForTests(db as never);
+
+    const preloadedParties = [
+      { sequentialId: 1, name: "Labour Party", abbreviation: "LAB", color: "#dc143c" },
+    ];
+    const first = await getRegionOfficials("sco", "UK", preloadedParties as never);
+    const second = await getRegionOfficials("SCO", "UK");
+
+    expect(first).toHaveLength(1);
+    expect(first[0].partyAbbreviation).toBe("LAB");
+    expect(second).toBe(first);
+    expect(db.officialsFind).toHaveBeenCalledTimes(1);
+    expect(db.politicalPartiesFind).not.toHaveBeenCalled();
+
+    resetRegionOfficialsCacheForTests(db as never);
+    const third = await getRegionOfficials("SCO", "UK");
+    expect(third).not.toBe(first);
+    expect(db.officialsFind).toHaveBeenCalledTimes(2);
+    expect(db.politicalPartiesFind).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips caching when databaseName is empty", async () => {
+    const db = makeOfficialsDb("");
+    vi.mocked(getDb).mockResolvedValue(db as never);
+
+    await getRegionOfficials("SCO", "UK");
+    await getRegionOfficials("SCO", "UK");
+
+    expect(db.officialsFind).toHaveBeenCalledTimes(2);
   });
 });

@@ -5,7 +5,9 @@ import Image from "next/image";
 import { InlineError } from "@/components/ui/InlineError";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Button, Input, Label } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
+import { Label } from "@/components/ui/Label";
 
 import {
   isValidCustomOrganizationSlug,

@@ -1,0 +1,66 @@
+{
+  "layout": {
+    "suggestionTimeline": {
+      "title": "Cronología de la sugerencia",
+      "submitted": "Sugerencia recibida",
+      "reopened": "Revisión reabierta",
+      "planned": "Planificada",
+      "in_progress": "En curso",
+      "completed": "Completada",
+      "not_implementing": "No se implementará",
+      "merged": "Fusionada con otra sugerencia",
+      "update": "Actualización del equipo",
+      "testing": "En pruebas",
+      "live": "Disponible en el juego",
+      "updateStage": "Actualizar hito",
+      "publicUpdate": "Actualización pública",
+      "publicUpdateHint": "Se muestra en la cronología de la sugerencia. Explica la decisión o comparte qué ha cambiado.",
+      "decisionDue": "Primera decisión pendiente",
+      "decisionOverdue": "Primera decisión atrasada",
+      "decisionOnTime": "Decidida en menos de 72 horas",
+      "decisionLate": "Decidida después de 72 horas",
+      "decisionDateUnknown": "Fecha de primera decisión no disponible"
+    },
+    "skipToMainContent": "Saltar al contenido principal",
+    "error": {
+      "networkRetryingTitle": "Reconectando con el servidor",
+      "networkRetryingDescription": "Se interrumpió una solicitud de red. Reintentando una vez…",
+      "networkFailureTitle": "No se pudo conectar con el servidor",
+      "networkFailureDescription": "Tu navegador no pudo completar una solicitud. Comprueba tu conexión e inténtalo de nuevo. Suele ser temporal y no significa que hayas cerrado sesión."
+    },
+    "approval": {
+      "regionalIntro": "Objetivo actual de aprobación según condiciones regionales y efectos nombrados. Las cifras guardadas se mueven hacia este objetivo cada turno. Algunas condiciones también afectan los márgenes de beneficio de los sectores regionales.",
+      "beforeEffects": "Antes de efectos nombrados",
+      "activeAfterLimits": "{count, plural, one {# efecto activo} other {# efectos activos}}, tras límites",
+      "target": "Objetivo de aprobación",
+      "rankingTargets": "Aprobación actual de cada región, incluidos efectos temporales y locales. Los índices cambian gradualmente cada turno."
+    },
+    "guidedLegislation": {
+      "customBill": "Proyecto de ley personalizado",
+      "nationalPartyBillHelp": "Un legislador de partido con escaño elegido al azar presentará tu proyecto en su cámara. Pagas los costes habituales. Solo puede haber un proyecto NPP por partido en curso en la legislatura nacional.",
+      "nationalPartyBillBlocked": "Tu partido ya tiene un proyecto NPP en curso en la legislatura nacional. Espera a que se resuelva antes de proponer otro.",
+      "nationalPartyBillUnavailable": "Tu partido necesita un NPP activo con escaño en la legislatura nacional de este país para proponer mediante un legislador de partido.",
+      "proposeViaPartyNpp": "Proponer mediante legislador de partido",
+      "regionalPartyBillUnavailable": "No hay ningún NPP de partido disponible para patrocinar un proyecto aquí. Necesitas un legislador regional con escaño sin proyecto activo ni propuesta pendiente de gobernador.",
+      "noEligiblePartyNpp": "No hay ningún legislador de partido elegible. Debe tener un escaño en esta región y no tener un proyecto en curso.",
+      "activeBillProposalBlocked": "Ya tienes un proyecto en curso. Puedes preparar este borrador, pero debes esperar a que se resuelva el otro antes de presentarlo.",
+      "startingHelp": "Empieza por un área de política, una métrica que quieras afectar o un proyecto personalizado meramente narrativo.",
+      "noEffects": "Los proyectos personalizados solo contienen texto narrativo. No tienen disposiciones ni modifican presupuestos o métricas.",
+      "messageBody": "Cuerpo del mensaje",
+      "characterCount": "{count, number} / {limit, number} caracteres",
+      "statePartyBillCost": "Presentarlo cuesta entre 4 y 8 puntos de Fuerza Política del partido estatal, según las acciones recientes del partido. Los costes de influencia nacional siguen aplicando cuando corresponda.",
+      "statePartyStrengthCostLine": "Coste: 4 a 8 Fuerza Política estatal + {npi} influencia nacional · Votación: 48 horas",
+      "statePartyStrengthCostHeader": "Cuesta entre 4 y 8 de Fuerza Política del partido estatal y {npi} de influencia nacional con el tamaño actual del borrador.",
+      "changeStartingPoint": "Cambiar punto de partida",
+      "required": "Añade un título y un cuerpo de mensaje.",
+      "byDomain": "Por área",
+      "byMetric": "Por métrica",
+      "tooLong": "Usa como máximo {limit, number} caracteres."
+    },
+    "playerAd": {
+      "hide": "Ocultar este anuncio",
+      "hiding": "Ocultando anuncio…",
+      "hideFailed": "No se pudo ocultar este anuncio. Comprueba tu conexión o inicia sesión de nuevo."
+    }
+  }
+}

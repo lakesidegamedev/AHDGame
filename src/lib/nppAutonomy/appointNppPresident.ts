@@ -37,6 +37,7 @@ import { nppAutonomyAtLeast } from "./featureFlag";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { nppsCollection } from "@/lib/db/repositories/npps";
+import { getCountryState } from "@/lib/countryState";
 
 /**
  * Seat an NPP president for `countryId` when the office is vacant. Returns true
@@ -54,7 +55,8 @@ export async function appointNppPresident(
   if (!(await nppAutonomyAtLeast(db, countryId, "v1"))) return false;
 
   const config = getCountryConfig(countryId, preset);
-  if (!isPresidentialGovernmentType(config.governmentType)) return false;
+  const runtimeState = await getCountryState(db, countryId);
+  if (!isPresidentialGovernmentType(runtimeState.governmentType)) return false;
 
   // Countries with a live presidential-election cycle (US electoral-college
   // engine, NG bespoke engine) elect their President once active — skip the

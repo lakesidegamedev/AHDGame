@@ -213,4 +213,14 @@ describe("CorporationMasthead", () => {
     expect(screen.getByText("Subsidiary of")).toBeTruthy();
     expect(screen.queryByText("Majority owner")).toBeNull();
   });
+
+  it("hides description and folds figures behind the toggle in compact mode", () => {
+    renderMasthead(
+      { description: "Leading manufacturer of widgets." },
+      { compact: true, showBanner: false }
+    );
+    expect(screen.queryByText("Leading manufacturer of widgets.")).toBeNull();
+    expect(screen.getByRole("button", { name: /All \d+ figures/ })).toBeTruthy();
+    expect(screen.queryByTestId("banner")).toBeNull();
+  });
 });

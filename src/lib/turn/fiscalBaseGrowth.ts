@@ -6,7 +6,10 @@ import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import type { CountryId } from "@/lib/constants/countries";
 import { getNationalDocId, NATIONAL_SCOPE_IDS } from "@/lib/constants/nationalScope";
 import { getRegisteredCountryIdSet } from "@/lib/country/registeredCountries";
-import { resolvePipelineGdpGrowth } from "@/lib/country/nationalGdpGrowth";
+import {
+  resolvePipelineGdpGrowth,
+  resolvePipelineTradeGrowth,
+} from "@/lib/country/nationalGdpGrowth";
 import { logWarning } from "@/lib/utils/errorLog";
 import {
   applyPerTurnGrowthToFederalBases,
@@ -205,23 +208,13 @@ export async function processFiscalBaseGrowth(
       const currentGdp = countryStates.reduce((sum, s) => sum + (s.gdp || 0), 0) * 1_000_000;
       const nationalDocId = getNationalDocId(countryId);
       const national = nationalDocId ? metricsById.get(nationalDocId) : undefined;
-      const engineWageGrowth = metricRate(national, "wageGrowth", 3.0);
-      const wageGrowth =
-        (labourWage &&
-          labourWageGrowth({
-            states: countryStates.map((s) => ({
-              unemploymentRate: metricsById.get(String(s._id))?.economic?.unemploymentRate?.value,
-              gdp: s.gdp ?? 0,
-              plants: labourPlantsByState.get(String(s._id)) ?? [],
-            })),
-            params: labourWage,
-            fallbackTarget: gameConfig?.producerWageShareTarget ?? WAGE_SHARE_DEFAULT_TARGET,
-            surplusCap: gameConfig?.producerWageShareSurplusCap ?? WAGE_SHARE_DEFAULT_SURPLUS_CAP,
-            previous: budget.economicFactors?.wageGrowth,
-            turnsPerYear: TURNS_PER_YEAR,
-          })) ??
-        engineWageGrowth;
-      const tradeGrowth = metricRate(national, "tradeGrowth", 2.0);
+      const tradeGrowth = resolvePipelineTradeGrowth({
+        nationalDocTradeGrowth: national?.economic?.tradeGrowth?.value,
+        regions: countryStates.map((s) => ({
+          growth: metricsById.get(String(s._id))?.economic?.tradeGrowth?.value,
+          gdp: s.gdp ?? 0,
+        })),
+      });
       // National doc first, then the GDP-weighted regional mean (the 17
       // countries with no national doc were growing their bases on a flat 2.5
       // while contracting), then 2.5. Same rule `fiscalYear` records annually.
@@ -243,6 +236,24 @@ export async function processFiscalBaseGrowth(
       const rawInflation = budget.economicFactors?.inflationRate;
       const inflationRate =
         typeof rawInflation === "number" && Number.isFinite(rawInflation) ? rawInflation : 2.5;
+      const engineWageGrowth = metricRate(national, "wageGrowth", 3.0);
+      const wageGrowth =
+        (labourWage &&
+          labourWageGrowth({
+            states: countryStates.map((s) => ({
+              unemploymentRate: metricsById.get(String(s._id))?.economic?.unemploymentRate?.value,
+              gdp: s.gdp ?? 0,
+              plants: labourPlantsByState.get(String(s._id)) ?? [],
+            })),
+            params: labourWage,
+            fallbackTarget: gameConfig?.producerWageShareTarget ?? WAGE_SHARE_DEFAULT_TARGET,
+            surplusCap: gameConfig?.producerWageShareSurplusCap ?? WAGE_SHARE_DEFAULT_SURPLUS_CAP,
+            previous: budget.economicFactors?.wageGrowth,
+            gdpGrowth,
+            inflationRate,
+            turnsPerYear: TURNS_PER_YEAR,
+          })) ??
+        engineWageGrowth;
       const factors: EconomicGrowthFactors = {
         gdpGrowth,
         wageGrowth,

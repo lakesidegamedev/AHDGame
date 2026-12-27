@@ -1,7 +1,7 @@
 "use client";
 
 import { MaastrichtPanel } from "./MaastrichtPanel";
-import { Badge } from "@/components/ui";
+import { Badge } from "@/components/ui/Badge";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { canTableResolutionType } from "@/lib/constants/orgCategory";
 import { homeCountryOf, type OrgSummary, type OrgViewerInfo } from "../orgTypes";

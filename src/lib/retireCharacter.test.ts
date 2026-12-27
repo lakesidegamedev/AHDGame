@@ -163,6 +163,7 @@ describe("retireCharacter", () => {
 
     await retireCharacter(db as unknown as Db, makeCharacter(), userId, "player_deleted");
 
+    expect(db.collection("users").updateOne).not.toHaveBeenCalled();
     expect(captureOfficeTransition).not.toHaveBeenCalled();
   });
 

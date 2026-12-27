@@ -66,7 +66,19 @@ export async function GET(request: Request) {
       startingYear?: number;
       incomeBandIndexByCountry?: Partial<Record<string, number>>;
       incomeStartVintages?: Partial<Record<string, string>>;
-    }>(db).findOne({ _id: "current" });
+    }>(db).findOne(
+      { _id: "current" },
+      {
+        projection: {
+          preset: 1,
+          currentYear: 1,
+          currentTurn: 1,
+          startingYear: 1,
+          incomeBandIndexByCountry: 1,
+          incomeStartVintages: 1,
+        },
+      }
+    );
     const preset = gameStateDoc?.preset ?? DEFAULT_SEED_PRESET;
     // Live year for era-aware score bands.
     const year = gameStateDoc ? resolveGameYear(gameStateDoc) : null;
@@ -300,10 +312,7 @@ export async function GET(request: Request) {
       availableCategories: ALL_CATEGORIES,
       availableMetrics,
     });
-    response.headers.set(
-      "Cache-Control",
-      "public, s-maxage=300, stale-while-revalidate=900, no-transform"
-    );
+    response.headers.set("Cache-Control", "public, s-maxage=300, stale-while-revalidate=900");
     return response;
   } catch (error) {
     return handleRouteError(error);

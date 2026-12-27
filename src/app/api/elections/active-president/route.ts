@@ -35,7 +35,7 @@ export async function GET(request: Request) {
           // Public, unauthenticated, hit on every navbar dropdown open. A short
           // shared cache lets Cloudflare absorb the load without going stale as
           // races open/close (matches the /api/v1/leaderboard pattern).
-          "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300, no-transform",
+          "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
         },
       }
     );

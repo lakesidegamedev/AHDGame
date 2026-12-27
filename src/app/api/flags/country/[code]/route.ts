@@ -30,7 +30,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   return NextResponse.redirect(getCountryFlagUrlForEra(countryCode, era), {
     status: 307,
     headers: {
-      "Cache-Control": "public, max-age=86400, no-transform",
+      "Cache-Control": "public, max-age=86400",
     },
   });
 }

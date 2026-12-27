@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useState } from "react";
 import Link from "next/link";
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import type { CorpCommodityFlow, CorpCommodityRegion } from "@/lib/corporations/corpCommodityFlows";
 import type { CorpMarketSharePosition } from "@/lib/corporations/corpMarketShare";

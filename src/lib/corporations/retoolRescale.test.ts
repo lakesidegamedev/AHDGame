@@ -38,9 +38,10 @@ describe("retoolRescaleFields", () => {
       capitalStock,
     });
     const ratio = capacityRescaleRatio("manufacturing", "standard", "vehicle_assembly");
-    // 1,000 standard units (40 plants of 25) are worth about 20 vehicle units: 19 vehicle plants.
+    // Vehicle plant size is 13 units under the 25x quantum; 1,000 standard units
+    // rescale to ~20 vehicle units (1 vehicle plant).
     expect(set.capitalStock).toBeCloseTo(capitalStock * ratio, 6);
-    expect(set.plantCount).toBe(Math.floor(capitalStock * ratio));
+    expect(set.plantCount).toBe(Math.max(1, Math.floor((capitalStock * ratio) / 13)));
     expect(set).toMatchObject(
       seedPlantLedger(
         { sectorType: "manufacturing", strategyId: "vehicle_assembly" },
@@ -48,7 +49,7 @@ describe("retoolRescaleFields", () => {
       )
     );
 
-    // And back: vehicle units return to steel-sized plants.
+    // And back: vehicle units return to steel-sized plants (625 units each).
     const back = retoolRescaleFields({
       sectorType: "manufacturing",
       fromStrategyId: "vehicle_assembly",
@@ -57,7 +58,7 @@ describe("retoolRescaleFields", () => {
       capitalStock: set.capitalStock,
     });
     expect(back.capitalStock).toBeCloseTo(capitalStock, 6);
-    expect(back.plantCount).toBe(40);
+    expect(back.plantCount).toBe(Math.max(1, Math.floor(capitalStock / 625)));
   });
 
   it("writes nothing capacity-related below plants, and records that the rescale did not run", () => {

@@ -25,6 +25,12 @@ import type { CountryId } from "@/lib/constants/countries";
 import type { PoliticalParty } from "@/lib/db/types/party";
 import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import type { StateRegistrationPool } from "@/lib/db/types/stateRegistrationPool";
+import {
+  isRpDemotedCountry,
+  isRpMode,
+  rpRegionIdForSource,
+  type RegionMode,
+} from "@/lib/world/rp/rpModeManifest";
 import { NUMERIC_BSON_TYPE } from "@/lib/db/queryHelpers";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
@@ -79,7 +85,8 @@ function selectSeedBundle(presetId: string): StateRegistrationSeed[] | null {
 export async function seedRegistrationLanes(
   db: Db,
   presetId: string,
-  log: (msg: string) => void = () => {}
+  log: (msg: string) => void = () => {},
+  regionMode: RegionMode = "full"
 ): Promise<SeedResult> {
   const result: SeedResult = {
     presetUsed: presetId,
@@ -135,6 +142,14 @@ export async function seedRegistrationLanes(
     RTX: new Map(),
     NEN: new Map(),
     RCA: new Map(),
+    IN: new Map(),
+    AU: new Map(),
+    KR: new Map(),
+    TW: new Map(),
+    SA: new Map(),
+    IR: new Map(),
+    MX: new Map(),
+    ZA: new Map(),
   };
   for (const p of allParties) {
     const map = abbrLookup[p.countryId];
@@ -143,9 +158,17 @@ export async function seedRegistrationLanes(
     }
   }
 
+  const rpActive = isRpMode(regionMode);
   const now = new Date();
+  const seenRpPools = new Set<string>();
 
   for (const row of bundle) {
+    if (rpActive && isRpDemotedCountry(row.countryId)) {
+      continue;
+    }
+    const targetStateId = rpActive
+      ? (rpRegionIdForSource(row.countryId, row.stateId) ?? row.stateId)
+      : row.stateId;
     const validationError = validateSeed(row);
     if (validationError) {
       result.warnings.push(validationError);
@@ -156,8 +179,14 @@ export async function seedRegistrationLanes(
     const countryLookup = abbrLookup[row.countryId];
     if (!countryLookup || countryLookup.size === 0) {
       result.warnings.push(
-        `${row.countryId}/${row.stateId}: no political parties seeded for country — skipping row`
+        `${row.countryId}/${targetStateId}: no political parties seeded for country — skipping row`
       );
+      continue;
+    }
+
+    if (rpActive && targetStateId !== row.stateId) {
+      // RP mode already rolled up statePartyOrg and stateRegistrationPool inside applyRpRegionRollup.
+      seenRpPools.add(`${row.countryId}_${targetStateId}`);
       continue;
     }
 
@@ -226,10 +255,21 @@ export async function seedRegistrationLanes(
       { projection: { _id: 1 } }
     )
     .toArray();
-  const validPoolIds = [
-    ...bundle.map((row) => `${row.countryId}_${row.stateId}`),
-    ...admittedUSStates.map((state) => `US_${state._id}`),
-  ];
+  const validPoolIds = rpActive
+    ? [
+        ...seenRpPools,
+        ...bundle
+          .filter((row) => !isRpDemotedCountry(row.countryId))
+          .map(
+            (row) =>
+              `${row.countryId}_${rpRegionIdForSource(row.countryId, row.stateId) ?? row.stateId}`
+          ),
+        ...admittedUSStates.map((state) => `US_${state._id}`),
+      ]
+    : [
+        ...bundle.map((row) => `${row.countryId}_${row.stateId}`),
+        ...admittedUSStates.map((state) => `US_${state._id}`),
+      ];
   const cleanup = await stateRegistrationPoolCollection(db).deleteMany({
     countryId: { $in: coveredCountries },
     _id: { $nin: validPoolIds },

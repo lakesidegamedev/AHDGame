@@ -5,7 +5,7 @@ import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { resignCommonsSeat } from "@/lib/countries/uk/elections/commonsSeatCommands";
 
-const NO_STORE = { "Cache-Control": "no-store, no-transform" };
+const NO_STORE = { "Cache-Control": "no-store" };
 
 // POST /api/uk/commons/resign — strategic resignation: vacate the caller's
 // Commons seat so a by-election fills it. Idempotent at the shell (one live

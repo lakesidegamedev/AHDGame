@@ -621,7 +621,7 @@ function ScenarioToggle({
         <div
           role="tablist"
           aria-label="Game start scenario"
-          className="inline-flex rounded-md border border-card-border bg-card-elevated/60 p-1"
+          className="inline-flex gap-x-5 border-b border-card-border"
         >
           {options.map((option) => {
             const active = option.value === scenario;
@@ -632,10 +632,10 @@ function ScenarioToggle({
                 role="tab"
                 aria-selected={active}
                 onClick={() => onChange(option.value)}
-                className={`rounded px-3 py-1.5 text-body font-semibold transition-colors ${
+                className={`-mb-px border-b-2 pb-1.5 text-body font-semibold transition-colors ${
                   active
-                    ? "bg-primary text-primary-foreground shadow-sm"
-                    : "text-muted hover:text-foreground"
+                    ? "border-primary text-foreground"
+                    : "border-transparent text-muted hover:text-foreground"
                 }`}
               >
                 {option.label}

@@ -1,6 +1,9 @@
 "use client";
 
-import { Input, Label, Button, Modal } from "@/components/ui";
+import { Input } from "@/components/ui/Input";
+import { Label } from "@/components/ui/Label";
+import { Button } from "@/components/ui/Button";
+import { Modal } from "@/components/ui/Modal";
 
 interface CreateCoalitionModalProps {
   creating: boolean;

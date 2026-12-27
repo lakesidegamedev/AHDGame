@@ -43,9 +43,9 @@ export const LOC_IO_SURCHARGE_PERCENT_POINTS = 2.0;
 
 /**
  * Minimum turns the player must wait between flipping paymentMode for the same
- * currency. At 1 turn/hour this is 24 real hours.
+ * currency. At 1 turn/hour this is 12 real hours.
  */
-export const LOC_PAYMENT_MODE_COOLDOWN_TURNS = 24;
+export const LOC_PAYMENT_MODE_COOLDOWN_TURNS = 12;
 
 /**
  * Compute the scheduled auto-payment for a borrower with the given outstanding

@@ -58,7 +58,7 @@ export const MARKET_ADJUSTMENT_TEMPLATE: CrisisTemplate = {
               "Pay out 1% of GDP from treasury cash to households. It supports spending and adds to the deficit; it does not shorten the adjustment by itself.",
             effects: [],
             nextNodeId: "resolved",
-            treasuryCostPctGdp: 1,
+            treasuryCostPctGdp: 0.01,
             action: { kind: "financialCrisisResponse", response: "stimulus" },
           },
           {

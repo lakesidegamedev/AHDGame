@@ -70,6 +70,7 @@ beforeEach(async () => {
     countryId: "UK",
     name: "London",
   });
+  db.collection("states").countDocuments.mockResolvedValue(3);
   db.collection("states").find.mockReturnValue({
     toArray: async () => ["SCO", "NEE", "LON"].map((_id) => ({ _id })),
   });
@@ -216,5 +217,17 @@ describe("relocation departure consent", () => {
     expect(performRelocation).toHaveBeenCalledWith(db, expect.any(Object), expect.any(Object), {
       leaveParty: false,
     });
+  });
+
+  it("blocks domestic relocation when the country has only one live region", async () => {
+    db.collection("states").countDocuments.mockResolvedValue(1);
+    const { POST } = await import("./route");
+    const response = await POST(request(true));
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      error: "Your country has only one region in this world, so relocation is unavailable.",
+    });
+    const { performRelocation } = await import("@/lib/character/performRelocation");
+    expect(performRelocation).not.toHaveBeenCalled();
   });
 });

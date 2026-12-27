@@ -14,10 +14,10 @@ describe("tier1 readiness matrix admin diagnostic", () => {
     expect(report.summary.proposedCount).toBe(35);
     // 23 configured countries autonomous-ready (20 plus the three Soviet union
     // republics UKR/BLR/BAL, promoted alongside the satellites); 12 unconfigured
-    // + 1 policy demotion (ES, see #3723-follow-up owner decision 2026-07-28)
-    // stay demoted to sphere-macro — 13 total reclassified.
+    // + 2 policy demotions (ES sphere-macro, UKR historical-presence)
+    // — 14 total reclassified.
     expect(report.summary.autonomousReady).toBe(23);
-    expect(report.summary.reclassified).toBe(13);
+    expect(report.summary.reclassified).toBe(14);
     expect(report.summary.unconfigured).toBe(12);
     for (const entityId of [
       "FR",

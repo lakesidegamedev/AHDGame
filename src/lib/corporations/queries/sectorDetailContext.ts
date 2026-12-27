@@ -47,7 +47,7 @@ import { politicalMetricsCollection } from "@/lib/db/repositories/politicalMetri
 /** Reads the state, country, tariff, sibling and market context for one sector. */
 export async function loadSectorDetailContext({
   user,
-  request,
+  modView = false,
   isCeo,
   isOperationsOfficer = false,
   corporation,
@@ -56,7 +56,7 @@ export async function loadSectorDetailContext({
   gameState: preloadedGameState,
 }: {
   user: AuthUser | null;
-  request: Request;
+  modView?: boolean;
   isCeo: boolean;
   isOperationsOfficer?: boolean;
   corporation: Corporation;
@@ -65,10 +65,7 @@ export async function loadSectorDetailContext({
   gameState?: WithId<GameState> | null;
 }) {
   const viewerIsAdmin = user?.isAdmin === true;
-  const modViewEnabled =
-    !viewerIsAdmin &&
-    user?.isModerator === true &&
-    new URL(request.url).searchParams.get("modView") === "1";
+  const modViewEnabled = !viewerIsAdmin && user?.isModerator === true && modView;
   // The CEO of the controlling parent is an insider of its subsidiary, same
   // rule GET /api/corporations/[id] applies.
   const controllingParent = user && !isCeo ? getControllingCorporateParent(corporation) : null;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { MetricsCategoryDisplay } from "./MetricsCategoryDisplay";
 import { BudgetSummaryPanel } from "@/components/budget/BudgetSummaryPanel";
 import { regionApiSubUrl, metricsApiUrl, approvalUrl } from "@/lib/urls";
@@ -15,7 +15,7 @@ import { GdpDecompositionCard } from "@/components/metrics/GdpDecompositionCard"
 import { CategoryHealthOverview } from "@/components/metrics/CategoryHealthOverview";
 import { ApprovalTooltip } from "@/components/ApprovalTooltip";
 import { ApprovalChart } from "@/components/charts/ApprovalChart";
-import { SectionLabel } from "@/components/ui";
+import { SectionLabel } from "@/components/ui/SectionLabel";
 import type { ActiveModifier } from "@/lib/utils/approvalModifiers";
 import { toRollupShape } from "@/components/metrics/toRollupShape";
 import { POLITICAL_METRIC_COUNTRY_IDS } from "@/lib/politicalMetrics/types";
@@ -283,17 +283,36 @@ export function StateMetricsTab({ stateId, countryId }: StateMetricsTabProps) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const abortRef = useRef<AbortController | null>(null);
+
   const fetchMetrics = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const { signal } = controller;
+
     setLoading(true);
     setError(null);
 
     try {
-      const res = await fetch(regionApiSubUrl(countryId, stateId, "metrics"));
-      if (!res.ok) {
+      const [metricsRes, natRes, budgetRes] = await Promise.all([
+        fetch(regionApiSubUrl(countryId, stateId, "metrics"), { signal }),
+        // Optional national rankings and budget load in parallel with metrics.
+        fetch(metricsApiUrl(countryId), { signal }).catch(() => null),
+        fetch(regionApiSubUrl(countryId, stateId, "budget"), { signal }).catch(() => null),
+      ]);
+      if (signal.aborted) return;
+      if (!metricsRes.ok) {
         throw new Error("Failed to fetch metrics");
       }
 
-      const data = await res.json();
+      const [data, natData, budgetJson] = await Promise.all([
+        metricsRes.json(),
+        natRes?.ok ? natRes.json().catch(() => null) : Promise.resolve(null),
+        budgetRes?.ok ? budgetRes.json().catch(() => null) : Promise.resolve(null),
+      ]);
+      if (signal.aborted) return;
+
       setMetrics(data.metrics);
       if (data.economyStock !== undefined) setEconomyStock(data.economyStock);
       setNationalAverages(data.nationalAverages);
@@ -307,38 +326,21 @@ export function StateMetricsTab({ stateId, countryId }: StateMetricsTabProps) {
           modifiers: data.governmentApprovalModifiers ?? [],
         });
       }
-      // National per-region rankings power the "vs other regions" drill-down.
-      try {
-        const natRes = await fetch(metricsApiUrl(countryId));
-        if (natRes.ok) {
-          const natData = await natRes.json();
-          if (natData.stateRankings) setNationalRankings(natData.stateRankings);
-        }
-      } catch {
-        // Rankings are optional — the cards degrade to comparison-only.
-      }
-
-      // Budget comes from the dedicated endpoint (the StateBudgetSummary shape the
-      // US/general panel expects — the metrics route's `budget` is parliamentary-shaped).
-      try {
-        const budgetRes = await fetch(regionApiSubUrl(countryId, stateId, "budget"));
-        if (budgetRes.ok) {
-          const budgetJson = await budgetRes.json();
-          if (budgetJson.budget) setBudgetData(budgetJson.budget);
-        }
-      } catch {
-        // Budget is optional — don't block metrics display
-      }
+      if (natData?.stateRankings) setNationalRankings(natData.stateRankings);
+      if (budgetJson?.budget) setBudgetData(budgetJson.budget);
     } catch (err) {
-      console.error("Error fetching metrics:", err);
+      if (signal.aborted || (err instanceof Error && err.name === "AbortError")) return;
       setError("Failed to load metrics data");
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   }, [stateId, countryId]);
 
   useEffect(() => {
-    fetchMetrics();
+    void fetchMetrics();
+    return () => {
+      abortRef.current?.abort();
+    };
   }, [fetchMetrics]);
 
   if (loading) {
@@ -357,7 +359,7 @@ export function StateMetricsTab({ stateId, countryId }: StateMetricsTabProps) {
       <div className="rounded-xl border border-card-border bg-card p-6">
         <div className="py-12 text-center">
           <svg
-            className="mx-auto h-12 w-12 text-red-400"
+            className="mx-auto h-12 w-12 text-error"
             fill="none"
             viewBox="0 0 24 24"
             stroke="currentColor"
@@ -369,7 +371,7 @@ export function StateMetricsTab({ stateId, countryId }: StateMetricsTabProps) {
               d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
             />
           </svg>
-          <p className="mt-4 text-red-400">{error || "No metrics available"}</p>
+          <p className="mt-4 text-error">{error || "No metrics available"}</p>
           <button
             onClick={fetchMetrics}
             className="mt-4 rounded-lg bg-primary px-4 py-2 text-body font-medium text-primary-foreground hover:bg-primary/90"

@@ -105,7 +105,12 @@ export async function GET(request: Request) {
         ])
         .toArray(),
       // Congress bills are US-only - filter parties by countryId to avoid cross-country collisions
-      politicalPartiesCollection(db).find({ countryId: "US" }).toArray(),
+      politicalPartiesCollection(db)
+        .find(
+          { countryId: "US" },
+          { projection: { sequentialId: 1, name: 1, abbreviation: 1, color: 1 } }
+        )
+        .toArray(),
       billsCollection(db).countDocuments(query),
     ]);
 

@@ -8,6 +8,9 @@ export interface OllamaChatMessage {
 export interface OllamaCompletionOptions {
   messages: OllamaChatMessage[];
   model?: string;
+  apiKey?: string;
+  baseUrl?: string;
+  includeReasoningEffort?: boolean;
   maxTokens?: number;
   temperature?: number;
   timeoutMs?: number;
@@ -33,31 +36,36 @@ function chatCompletionsEndpoint(rawBaseUrl: string): string {
 export async function callOllamaChat(
   options: OllamaCompletionOptions
 ): Promise<OllamaCompletionResult | null> {
-  const apiKey = servicesConfig.ollamaApiKey();
+  const apiKey = options.apiKey ?? servicesConfig.ollamaApiKey();
   if (!apiKey) return null;
 
-  const endpoint = chatCompletionsEndpoint(servicesConfig.ollamaBaseUrl());
+  const endpoint = chatCompletionsEndpoint(options.baseUrl ?? servicesConfig.ollamaBaseUrl());
   const model = options.model ?? servicesConfig.ollamaSummaryModel();
+  const includeReasoningEffort = options.includeReasoningEffort ?? true;
   const timeoutMs = options.timeoutMs ?? 12000;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
+    const body: Record<string, unknown> = {
+      model,
+      messages: options.messages,
+      max_tokens: options.maxTokens ?? 220,
+      temperature: options.temperature ?? 0.2,
+      stream: false,
+      response_format: { type: "json_object" },
+    };
+    if (includeReasoningEffort) {
+      body.reasoning_effort = "none";
+    }
+
     const response = await fetch(endpoint, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${apiKey}`,
       },
-      body: JSON.stringify({
-        model,
-        messages: options.messages,
-        max_tokens: options.maxTokens ?? 220,
-        temperature: options.temperature ?? 0.2,
-        reasoning_effort: "none",
-        stream: false,
-        response_format: { type: "json_object" },
-      }),
+      body: JSON.stringify(body),
       signal: controller.signal,
     });
 

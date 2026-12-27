@@ -15,6 +15,7 @@ export const TURN_STATUS_PROJECTION = {
   preset: 1,
   iteration: 1,
   isActive: 1,
+  nextScheduledTurn: 1,
   isProcessing: 1,
   processingKind: 1,
   lastTurnProcessed: 1,

@@ -120,7 +120,7 @@ export function AskActionCard({
 
   if (state === "done" && receipt) {
     return (
-      <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 px-3 py-2.5">
+      <div className="rounded-xl border border-success/30 bg-success/5 px-3 py-2.5">
         <AskReceipt receipt={receipt} />
       </div>
     );
@@ -165,7 +165,7 @@ export function AskActionCard({
         <p className="text-body-sm text-muted">This draft expired. Ask again to make a new one.</p>
       )}
       {error && (
-        <p className="text-body-sm text-amber-400" role="alert">
+        <p className="text-body-sm text-warning" role="alert">
           {error}
           {needsDiscordLink && (
             <>

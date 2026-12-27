@@ -3,7 +3,9 @@ import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Badge, Skeleton, StatGridSkeleton } from "@/components/ui";
+import { Badge } from "@/components/ui/Badge";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { StatGridSkeleton } from "@/components/ui/loading-skeletons";
 import { regionPartyApiUrl } from "@/lib/urls";
 import type {
   PartyAnalyticsCaucusRiskItem,

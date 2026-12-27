@@ -1,0 +1,32 @@
+{
+  "governmentConfidence": {
+    "title": "Fiducia nel governo",
+    "description": "Registra le variazioni nella fiducia del governo nel tempo, inclusi gli effetti del consenso pubblico e dei cambi di governo.",
+    "unknownTurn": "Turno non disponibile",
+    "bands": {
+      "secure": "Solida",
+      "shaky": "Fragile",
+      "crisis": "Crisi",
+      "collapsed": "Crollata"
+    },
+    "history": {
+      "title": "Storico della fiducia",
+      "points": "{count, plural, one {# variazione registrata} other {# variazioni registrate}}",
+      "notEnoughData": "Lo storico inizia con questo aggiornamento. I valori precedenti non venivano salvati, quindi non ci sono ancora abbastanza dati per tracciare una tendenza.",
+      "retention": "Mostra fino alle 500 variazioni più recenti. I valori più vecchi non sono stati salvati e non possono essere ricostruiti.",
+      "unknownTurn": "Turno non disponibile",
+      "turn": "Turno {turn}",
+      "value": "Fiducia"
+    },
+    "reasons": {
+      "turn": "Aggiornamento di turno",
+      "budgetPass": "Bilancio approvato",
+      "budgetDefeat": "Bilancio respinto",
+      "lostVonc": "Voto di fiducia perso",
+      "lostKeyVote": "Voto chiave perso",
+      "ministerFired": "Ministro rimosso",
+      "ministerResigned": "Ministro dimesso",
+      "governmentFormed": "Nuovo governo formato"
+    }
+  }
+}

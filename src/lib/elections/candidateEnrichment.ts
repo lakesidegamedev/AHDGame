@@ -94,6 +94,15 @@ export interface EnrichedCandidate {
   momentum?: number;
   lastRallyTurn?: number;
   pendingSupportDrip?: number;
+  /** Formal union candidate endorsements for this candidate in this race. */
+  unionEndorsements?: Array<{
+    unionId: string;
+    unionName: string;
+    effectDelta: number;
+    isBackfire: boolean;
+    status?: "active" | "withdrawn";
+    betrayedBillTitle?: string;
+  }>;
 }
 
 export interface EnrichmentDependencies {

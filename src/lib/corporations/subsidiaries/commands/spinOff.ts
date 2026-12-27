@@ -56,7 +56,7 @@ import {
   techTransferFrontierResearch,
   techTransferMinimumAnchor,
   techTransferStrengthGrants,
-  transferableTechNodes,
+  transferableTechNodesForTypes,
 } from "../techTransfer";
 import type { TechTreeNode } from "@/lib/constants/techTree/nodes";
 import { fail, type SubsidiaryCommandResult } from "../commandTypes";
@@ -277,7 +277,11 @@ async function spinOffInTransaction(
   }
   let transferNodes: TechTreeNode[] = [];
   if (transferIds.length > 0) {
-    const transferable = transferableTechNodes(parent, sectorType, currentYear);
+    const transferable = transferableTechNodesForTypes(
+      parent,
+      [...new Set([sectorType, ...movedTypes])],
+      currentYear
+    );
     const byId = new Map(transferable.map((node) => [node.id, node]));
     if (transferIds.some((id) => !byId.has(id))) {
       return fail(

@@ -3,8 +3,12 @@ import { ObjectId, type Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
+const { mockGetGameState } = vi.hoisted(() => ({
+  mockGetGameState: vi.fn().mockResolvedValue({ currentTurn: 10, currentYear: 1953 }),
+}));
 vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn().mockResolvedValue({ currentTurn: 10, currentYear: 1953 }),
+  getGameState: mockGetGameState,
+  getCachedGameStateCore: mockGetGameState,
 }));
 vi.mock("@/lib/currentTurn", () => ({ getCurrentTurn: vi.fn().mockResolvedValue(10) }));
 vi.mock("@/lib/api/requireAuth", () => ({

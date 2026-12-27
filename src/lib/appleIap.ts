@@ -1,7 +1,13 @@
 import crypto from "node:crypto";
 import type { PatreonTier } from "@/lib/db/types/patreon";
+import { servicesConfig } from "@/lib/config/services";
 
 export const APPLE_IAP_BUNDLE_ID = "net.lakesidegames.ahdclient";
+const APPLE_LEAF_STOREKIT_OID = "1.2.840.113635.100.6.11.1";
+const APPLE_WWDR_INTERMEDIATE_OID = "1.2.840.113635.100.6.2.1";
+const KEY_USAGE_OID = "2.5.29.15";
+const KEY_USAGE_DIGITAL_SIGNATURE = 0x80;
+const KEY_USAGE_KEY_CERT_SIGN = 0x04;
 
 export const APPLE_PRODUCT_TO_TIER: Record<string, Exclude<PatreonTier, null>> = {
   "net.lakesidegames.ahdclient.supporter.monthly": "supporter",
@@ -115,6 +121,127 @@ function normalizeOptionalToken(value: unknown): string | null {
   return trimmed;
 }
 
+interface DerElement {
+  tag: number;
+  valueStart: number;
+  valueEnd: number;
+  nextOffset: number;
+}
+
+function readDerElement(buf: Buffer, offset: number, limit: number): DerElement | null {
+  if (offset + 2 > limit) return null;
+  const tag = buf[offset]!;
+  const lenByte = buf[offset + 1]!;
+  let len = 0;
+  let valueStart = offset + 2;
+  if ((lenByte & 0x80) === 0) {
+    len = lenByte;
+  } else {
+    const numOctets = lenByte & 0x7f;
+    if (numOctets === 0 || numOctets > 4 || valueStart + numOctets > limit) return null;
+    for (let i = 0; i < numOctets; i++) {
+      len = (len << 8) | buf[valueStart + i]!;
+    }
+    valueStart += numOctets;
+  }
+  const valueEnd = valueStart + len;
+  if (valueEnd > limit || valueEnd < valueStart) return null;
+  return { tag, valueStart, valueEnd, nextOffset: valueEnd };
+}
+
+function decodeDerOid(buf: Buffer, start: number, end: number): string | null {
+  if (start >= end) return null;
+  const first = buf[start]!;
+  const parts: number[] = [];
+  if (first < 40) {
+    parts.push(0, first);
+  } else if (first < 80) {
+    parts.push(1, first - 40);
+  } else {
+    parts.push(2, first - 80);
+  }
+  let value = 0;
+  let inArc = false;
+  for (let i = start + 1; i < end; i++) {
+    const b = buf[i]!;
+    if (!inArc && b === 0x80) return null;
+    inArc = true;
+    if (value > 0x01ffffff) return null;
+    value = (value << 7) | (b & 0x7f);
+    if ((b & 0x80) === 0) {
+      parts.push(value);
+      value = 0;
+      inArc = false;
+    }
+  }
+  if (inArc) return null;
+  return parts.join(".");
+}
+
+interface ParsedCertExtensions {
+  oids: Set<string>;
+  keyUsageFirstByte: number | null;
+}
+
+function parseCertExtensions(cert: crypto.X509Certificate): ParsedCertExtensions | null {
+  const raw = cert.raw;
+  const outer = readDerElement(raw, 0, raw.length);
+  if (!outer || outer.tag !== 0x30) return null;
+  const tbs = readDerElement(raw, outer.valueStart, outer.valueEnd);
+  if (!tbs || tbs.tag !== 0x30) return null;
+
+  let cursor = tbs.valueStart;
+  let extWrapper: DerElement | null = null;
+  while (cursor < tbs.valueEnd) {
+    const el = readDerElement(raw, cursor, tbs.valueEnd);
+    if (!el) return null;
+    if (el.tag === 0xa3) {
+      extWrapper = el;
+      break;
+    }
+    cursor = el.nextOffset;
+  }
+  const oids = new Set<string>();
+  let keyUsageFirstByte: number | null = null;
+  if (!extWrapper) return { oids, keyUsageFirstByte };
+
+  const extSeq = readDerElement(raw, extWrapper.valueStart, extWrapper.valueEnd);
+  if (!extSeq || extSeq.tag !== 0x30) return null;
+
+  cursor = extSeq.valueStart;
+  while (cursor < extSeq.valueEnd) {
+    const ext = readDerElement(raw, cursor, extSeq.valueEnd);
+    if (!ext || ext.tag !== 0x30) return null;
+    const oidEl = readDerElement(raw, ext.valueStart, ext.valueEnd);
+    if (!oidEl || oidEl.tag !== 0x06) return null;
+    const oid = decodeDerOid(raw, oidEl.valueStart, oidEl.valueEnd);
+    if (!oid) return null;
+    oids.add(oid);
+
+    const nextEl = readDerElement(raw, oidEl.nextOffset, ext.valueEnd);
+    if (!nextEl) return null;
+    const valueEl =
+      nextEl.tag === 0x01 ? readDerElement(raw, nextEl.nextOffset, ext.valueEnd) : nextEl;
+    if (!valueEl || valueEl.tag !== 0x04) return null;
+
+    if (oid === KEY_USAGE_OID) {
+      const bitString = readDerElement(raw, valueEl.valueStart, valueEl.valueEnd);
+      if (bitString && bitString.tag === 0x03 && bitString.valueEnd - bitString.valueStart >= 2) {
+        keyUsageFirstByte = raw[bitString.valueStart + 1]!;
+      }
+    }
+    cursor = ext.nextOffset;
+  }
+
+  return { oids, keyUsageFirstByte };
+}
+
+export function isAppleIapEnvironmentAllowed(environment: string): boolean {
+  if (environment === "Production") return true;
+  if (servicesConfig.appleIapAllowSandbox()) return true;
+  return servicesConfig.sentryEnvironment() !== "production";
+}
+
 export interface VerifyOptions {
   /** Skip pinned Apple Root CA check in unit tests using a self-signed test chain. */
   allowTestChain?: boolean;
@@ -153,6 +280,9 @@ export function verifyAppleSignedJwsPayload(
   if (!header || header.alg !== "ES256" || !Array.isArray(header.x5c) || header.x5c.length < 2) {
     return { ok: false, reason: "invalid_header" };
   }
+  if (!options.allowTestChain && header.x5c.length !== 3) {
+    return { ok: false, reason: "invalid_chain" };
+  }
   if (header.x5c.length > 5) {
     return { ok: false, reason: "invalid_chain" };
   }
@@ -181,22 +311,44 @@ export function verifyAppleSignedJwsPayload(
       if (!cert.verify(issuer.publicKey)) {
         return { ok: false, reason: "chain_verification_failed" };
       }
+      if (!options.allowTestChain && (!issuer.ca || !cert.checkIssued(issuer))) {
+        return { ok: false, reason: "chain_verification_failed" };
+      }
     }
   }
 
   const root = certs[certs.length - 1]!;
   if (!options.allowTestChain) {
-    const pinnedExact = isPinnedAppleRootCert(root);
-    const signedByPinned = pinnedExact || root.verify(APPLE_ROOT_CA_G3.publicKey);
-    if (!signedByPinned) {
+    const leaf = certs[0]!;
+    const intermediate = certs[1]!;
+    if (!isPinnedAppleRootCert(root)) {
       return { ok: false, reason: "untrusted_root" };
     }
-    if (!pinnedExact) {
-      const rootFrom = Date.parse(APPLE_ROOT_CA_G3.validFrom);
-      const rootTo = Date.parse(APPLE_ROOT_CA_G3.validTo);
-      if (now.getTime() < rootFrom || now.getTime() > rootTo) {
-        return { ok: false, reason: "cert_expired" };
-      }
+    if (leaf.ca || !intermediate.ca || !root.ca) {
+      return { ok: false, reason: "invalid_chain" };
+    }
+    const leafExt = parseCertExtensions(leaf);
+    const interExt = parseCertExtensions(intermediate);
+    if (!leafExt || !interExt) {
+      return { ok: false, reason: "invalid_chain" };
+    }
+    if (
+      leafExt.keyUsageFirstByte !== null &&
+      (leafExt.keyUsageFirstByte & KEY_USAGE_DIGITAL_SIGNATURE) === 0
+    ) {
+      return { ok: false, reason: "invalid_chain" };
+    }
+    if (
+      interExt.keyUsageFirstByte === null ||
+      (interExt.keyUsageFirstByte & KEY_USAGE_KEY_CERT_SIGN) === 0
+    ) {
+      return { ok: false, reason: "invalid_chain" };
+    }
+    if (
+      !leafExt.oids.has(APPLE_LEAF_STOREKIT_OID) ||
+      !interExt.oids.has(APPLE_WWDR_INTERMEDIATE_OID)
+    ) {
+      return { ok: false, reason: "invalid_apple_oid" };
     }
   }
 
@@ -255,9 +407,9 @@ export function verifyAppleSignedTransaction(
   const revoked =
     typeof payload.revocationDate === "number" && Number.isFinite(payload.revocationDate);
   const environment =
-    payload.environment === "Sandbox" || payload.environment === "Xcode"
+    typeof payload.environment === "string" && payload.environment.length > 0
       ? payload.environment
-      : "Production";
+      : "Unknown";
   const appAccountToken = normalizeOptionalToken(payload.appAccountToken);
 
   return {

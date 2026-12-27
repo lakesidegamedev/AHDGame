@@ -24,7 +24,7 @@ export async function GET() {
     // Per-viewer response with no id in the path; no-store stops a URL-keyed edge
     // cache from serving one player's roles to another. force-dynamic only blocks
     // Next's static cache, not a CDN.
-    return NextResponse.json(detail, { headers: { "Cache-Control": "no-store, no-transform" } });
+    return NextResponse.json(detail, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     return handleRouteError(err);
   }

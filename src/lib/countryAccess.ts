@@ -38,6 +38,10 @@ import {
   ROW_GATED_COUNTRY_IDS,
   seededInWorld,
 } from "@/lib/country/rules/seededRegistration";
+import {
+  getCountryRegistryDocs,
+  invalidateRegisteredCountriesCache,
+} from "@/lib/country/registeredCountries";
 
 export interface CountryAccess {
   enabledForPlayers: boolean;
@@ -357,17 +361,53 @@ export async function getSimulatedCountryIds(db: Db): Promise<CountryId[]> {
   });
 }
 
-export async function getEnabledCountryIdsFromDb(db: Db): Promise<CountryId[]> {
-  const docs = await countryGameStatesCollection(db).find({}).toArray();
+const ENABLED_COUNTRIES_CACHE_TTL_MS = 30_000;
+const enabledCountryIdsCache = new Map<string, { ids: CountryId[]; expiresAt: number }>();
 
+function getAccessCacheDbName(db: Db): string | null {
+  const name = (db as { databaseName?: unknown }).databaseName;
+  return typeof name === "string" && name.length > 0 ? name : null;
+}
+
+/** Invalidate cached enabled country IDs (and the underlying registry snapshot). */
+export function invalidateEnabledCountryIdsCache(dbName?: string): void {
+  if (dbName) {
+    enabledCountryIdsCache.delete(dbName);
+  } else {
+    enabledCountryIdsCache.clear();
+  }
+  invalidateRegisteredCountriesCache(dbName);
+}
+
+export async function getEnabledCountryIdsFromDb(db: Db): Promise<CountryId[]> {
+  const dbName = getAccessCacheDbName(db);
+  const now = Date.now();
+  if (dbName) {
+    const cached = enabledCountryIdsCache.get(dbName);
+    if (cached && cached.expiresAt > now) {
+      return [...cached.ids];
+    }
+  }
+
+  // Share the cached countryGameStates snapshot with getRegisteredCountryIds so
+  // RootLayout does not scan the collection twice.
+  const docs = await getCountryRegistryDocs(db);
   const docMap = new Map(docs.map((d) => [d._id, d]));
 
-  return registeredBase(docs).filter((countryId) => {
+  const ids = registeredBase(docs).filter((countryId) => {
     const doc = docMap.get(countryId);
     const config = COUNTRY_CONFIGS[countryId];
     const resolvedStatus = doc?.status ?? config.status;
     return doc?.enabledForPlayers ?? resolvedStatus === "active";
   });
+
+  if (dbName) {
+    enabledCountryIdsCache.set(dbName, {
+      ids,
+      expiresAt: now + ENABLED_COUNTRIES_CACHE_TTL_MS,
+    });
+  }
+  return [...ids];
 }
 
 /**

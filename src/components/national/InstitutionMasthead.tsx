@@ -1,5 +1,3 @@
-"use client";
-
 import type { ReactNode } from "react";
 import { HeroImage } from "@/components/HeroImage";
 import type { CountryId } from "@/lib/constants/countriesCore";

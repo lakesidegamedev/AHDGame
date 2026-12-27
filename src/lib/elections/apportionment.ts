@@ -136,6 +136,38 @@ export interface Apportionment {
  * seed constants exactly (golden gate) — so consumers swap to this with no
  * behavior change until a census reapportions.
  */
+export function isUsRpMacroRegionIds(ids: readonly string[]): boolean {
+  return ids.length > 0 && ids.every((id) => id.startsWith("US_"));
+}
+
+/**
+ * Build US RP-mode apportionment directly from live macro-region state docs:
+ * no frozen 50-state HOUSE_SEATS merge, no +2 Senate EVs, no DC: 3, and no
+ * ME/NE congressional-district splits.
+ */
+export function buildUsRpApportionment(
+  rows: ReadonlyArray<{ _id: string; houseDistricts?: number }>,
+  houseSeatsOverride?: Readonly<Record<string, number>>
+): Apportionment {
+  const houseSeats: Record<string, number> = {};
+  const electoralVotes: Record<string, number> = {};
+  const electoralVoteUnits: ElectoralVoteUnit[] = [];
+
+  for (const row of rows) {
+    const override = houseSeatsOverride?.[row._id];
+    const rawSeats =
+      typeof override === "number" && Number.isFinite(override) ? override : row.houseDistricts;
+    const seats =
+      typeof rawSeats === "number" && Number.isFinite(rawSeats) && rawSeats > 0 ? rawSeats : 0;
+    if (seats <= 0) continue;
+    houseSeats[row._id] = seats;
+    electoralVotes[row._id] = seats;
+    electoralVoteUnits.push({ unitId: row._id, ev: seats, stateId: row._id, electorateShare: 1 });
+  }
+
+  return { houseSeats, electoralVotes, electoralVoteUnits };
+}
+
 export function buildApportionment(
   liveSeatsByState: Record<string, number>,
   preset: string | undefined,
@@ -201,6 +233,12 @@ export async function loadApportionment(
   const usStates = rows.filter(
     (row) => countryHasFeature("usElections", row.countryId) || row.countryId === undefined
   );
+  // RP mode: live US macro-regions (all IDs start with "US_") replace the 50
+  // states completely — build apportionment directly from those live docs with
+  // no frozen HOUSE_SEATS merge, no DC: 3, and no ME/NE district splits.
+  if (isUsRpMacroRegionIds(usStates.map((s) => s._id))) {
+    return buildUsRpApportionment(usStates, houseSeatsOverride);
+  }
   const seated = new Set(
     rows.flatMap((row) =>
       row.countryId != null && successorSet.has(row.countryId) ? [row.countryId] : []

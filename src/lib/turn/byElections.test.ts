@@ -84,11 +84,21 @@ describe("by-election watcher — US + RU", () => {
           (r) => scopeMatches(filter, r.countryId) && r.state === filter.state
         ) ?? null
     );
-    db.collectionMocks.elections!.find.mockImplementation((filter: Record<string, unknown>) =>
-      cursor(
-        priorSpecials.filter((r) => scopeMatches(filter, r.countryId) && r.state === filter.state)
-      )
-    );
+    db.collectionMocks.elections!.find.mockImplementation((filter: Record<string, unknown>) => {
+      const stateFilter = filter.state;
+      const matchesState = (state: string | undefined) => {
+        if (typeof stateFilter === "string") return state === stateFilter;
+        if (stateFilter && typeof stateFilter === "object" && "$in" in stateFilter) {
+          return (stateFilter as { $in: string[] }).$in.includes(state ?? "");
+        }
+        return true;
+      };
+      const source =
+        filter.electionType === SPECIAL_GOVERNOR_ELECTION_TYPE ? priorSpecials : liveGovernorRaces;
+      return cursor(
+        source.filter((r) => scopeMatches(filter, r.countryId) && matchesState(r.state))
+      );
+    });
 
     const { getCountryAccessFromDb } = await import("@/lib/countryAccess");
     vi.mocked(getCountryAccessFromDb).mockResolvedValue({ status: "beta" } as never);

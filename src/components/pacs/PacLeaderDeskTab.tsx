@@ -57,6 +57,7 @@ interface PacLeaderDeskTabProps {
     bucket: string;
     count: number;
     direction: "support" | "oppose";
+    citedBillId?: string;
   }) => Promise<void>;
 }
 
@@ -190,6 +191,7 @@ export function PacLeaderDeskTab({
   const [adCandidateId, setAdCandidateId] = useState("");
   const [adStateId, setAdStateId] = useState("");
   const [adDirection, setAdDirection] = useState<"support" | "oppose">("support");
+  const [adCitedBillId, setAdCitedBillId] = useState("");
   const [adCountInput, setAdCountInput] = useState("1");
   const [adQuoteState, setAdQuoteState] = useState<{
     key: string;
@@ -315,39 +317,78 @@ export function PacLeaderDeskTab({
             ? `Needs ${adTotalAp} AP`
             : null;
 
+  const apRatio = Math.min(
+    100,
+    Math.round((group.actionBudget / Math.max(rules.actionBudgetCap, 1)) * 100)
+  );
+  const scrutinyRatio = Math.min(
+    100,
+    Math.round((group.scrutiny / Math.max(rules.scrutinyThreshold, 1)) * 100)
+  );
+  const scrutinyToneClass =
+    group.restricted || scrutinyRatio >= 85
+      ? "bg-error"
+      : scrutinyRatio >= 60
+        ? "bg-warning"
+        : "bg-info";
+  const donorSharePct =
+    payoutSplit.totalPool > 0
+      ? Math.round((payoutSplit.toPlayerDonors / payoutSplit.totalPool) * 100)
+      : Math.round(effectiveDisbursement * 100);
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-card-border bg-card px-5 py-3 text-body-sm">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <span>
-            <span className="text-muted">Action points: </span>
+      <div className="grid gap-4 rounded-xl border border-card-border bg-card p-4 shadow-card sm:grid-cols-2 sm:p-5">
+        <div className="space-y-1.5">
+          <div className="flex items-baseline justify-between gap-2 text-body-sm">
+            <span className="font-medium text-foreground">Action points</span>
             <span className="font-mono font-semibold tabular-nums text-foreground">
               {group.actionBudget} / {rules.actionBudgetCap}
             </span>
-            <span className="text-muted"> (+{rules.actionBudgetRegenPerTurn}/turn)</span>
-          </span>
-          <span>
-            <span className="text-muted">Public scrutiny: </span>
-            <span className="font-mono font-semibold tabular-nums text-foreground">
+          </div>
+          <div className="h-2 w-full overflow-hidden rounded-full bg-card-border/70">
+            <div
+              className="h-full rounded-full bg-primary transition-all"
+              style={{ width: `${apRatio}%` }}
+            />
+          </div>
+          <div className="text-body-sm text-muted">
+            Regenerates +{rules.actionBudgetRegenPerTurn} AP per turn
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <div className="flex items-baseline justify-between gap-2 text-body-sm">
+            <span className="font-medium text-foreground">Public scrutiny</span>
+            <span
+              className={`font-mono font-semibold tabular-nums ${
+                group.restricted || scrutinyRatio >= 85 ? "text-error" : "text-foreground"
+              }`}
+            >
               {group.scrutiny} / {rules.scrutinyThreshold}
             </span>
-            <span className="text-muted"> (-{rules.scrutinyDecayPerTurn}/turn)</span>
-          </span>
+          </div>
+          <div className="h-2 w-full overflow-hidden rounded-full bg-card-border/70">
+            <div
+              className={`h-full rounded-full transition-all ${scrutinyToneClass}`}
+              style={{ width: `${scrutinyRatio}%` }}
+            />
+          </div>
+          <div className="text-body-sm text-muted">
+            Cools down -{rules.scrutinyDecayPerTurn}/turn. Reaching {rules.scrutinyThreshold} locks
+            ads and lobbying for {rules.scrutinyRestrictionTurns} turns.
+          </div>
         </div>
-        <span className="text-muted">
-          Scrutiny at {rules.scrutinyThreshold} locks ads and lobbying for{" "}
-          {rules.scrutinyRestrictionTurns} turns.
-        </span>
       </div>
 
-      <section className="space-y-3 rounded-xl border border-card-border bg-card p-5">
+      <section className="space-y-3 rounded-xl border border-card-border bg-card p-5 shadow-card">
         <PacSectionHeader
           title="Member payout share"
           meta={`Pending pool: ${formatPacMoney(payoutSplit.totalPool, countryId)}`}
           help={`Each turn, this share of new receipts is paid pro rata to player donors (up to ${formatPercent(rules.maxDisbursementPct * 100, 0)}). Companies never receive payouts.`}
         />
         <div className="grid items-center gap-4 md:grid-cols-[minmax(0,1fr)_auto]">
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <div className="flex items-center gap-3">
               <input
                 id="pac-disbursement-slider"
@@ -363,6 +404,16 @@ export function PacLeaderDeskTab({
               <span className="w-12 text-right font-mono text-body font-semibold tabular-nums text-foreground">
                 {formatPercent(effectiveDisbursement * 100, 0)}
               </span>
+            </div>
+            <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-card-border/70">
+              <div
+                className="h-full bg-success transition-all"
+                style={{ width: `${donorSharePct}%` }}
+              />
+              <div
+                className="h-full bg-primary/40 transition-all"
+                style={{ width: `${Math.max(0, 100 - donorSharePct)}%` }}
+              />
             </div>
             <p className="text-body-sm tabular-nums text-muted">
               Next turn estimate:{" "}
@@ -390,7 +441,7 @@ export function PacLeaderDeskTab({
       </section>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <section className="min-w-0 space-y-4 rounded-xl border border-card-border bg-card p-5">
+        <section className="min-w-0 space-y-4 rounded-xl border border-card-border bg-card p-5 shadow-card">
           <PacSectionHeader
             title="Sway a bill"
             meta={`${rules.swayActionCost} AP · +${rules.scrutinyPerSwayOffer} scrutiny`}
@@ -517,6 +568,21 @@ export function PacLeaderDeskTab({
               />
             </label>
 
+            {adDirection === "oppose" && (
+              <label htmlFor="ad-cited-bill-id" className="block text-muted">
+                Cited passed bill ID (optional · +20% if candidate voted Yea/Nay)
+                <input
+                  id="ad-cited-bill-id"
+                  type="text"
+                  value={adCitedBillId}
+                  disabled={busy}
+                  placeholder="24-char bill ID"
+                  onChange={(event) => setAdCitedBillId(event.target.value)}
+                  className={`${PAC_INPUT_CLASS} mt-1 font-mono`}
+                />
+              </label>
+            )}
+
             <div className="space-y-1 rounded-lg border border-card-border bg-background px-3 py-2 font-mono tabular-nums">
               <div className="flex justify-between gap-2">
                 <span className="text-muted">Cost</span>
@@ -533,7 +599,7 @@ export function PacLeaderDeskTab({
                       : "text-foreground"
                   }
                 >
-                  {group.scrutiny} &rarr; {swayScrutiny.nextScrutiny} / {rules.scrutinyThreshold}
+                  {group.scrutiny} → {swayScrutiny.nextScrutiny} / {rules.scrutinyThreshold}
                   {swayScrutiny.triggersRestriction ? " (triggers lockout)" : ""}
                 </span>
               </div>
@@ -561,7 +627,7 @@ export function PacLeaderDeskTab({
           </div>
         </section>
 
-        <section className="min-w-0 space-y-4 rounded-xl border border-card-border bg-card p-5">
+        <section className="min-w-0 space-y-4 rounded-xl border border-card-border bg-card p-5 shadow-card">
           <PacSectionHeader
             title="Disclosed campaign ads"
             meta={`+${rules.scrutinyPerAdAction} scrutiny/ad`}
@@ -691,6 +757,21 @@ export function PacLeaderDeskTab({
               )}
             </div>
 
+            {adDirection === "oppose" && (
+              <label htmlFor="ad-cited-bill-id" className="block text-muted">
+                Cited passed bill ID (optional · +20% if candidate voted Yea/Nay)
+                <input
+                  id="ad-cited-bill-id"
+                  type="text"
+                  value={adCitedBillId}
+                  disabled={busy}
+                  placeholder="24-char bill ID"
+                  onChange={(event) => setAdCitedBillId(event.target.value)}
+                  className={`${PAC_INPUT_CLASS} mt-1 font-mono`}
+                />
+              </label>
+            )}
+
             <div className="space-y-1 rounded-lg border border-card-border bg-background px-3 py-2 font-mono tabular-nums">
               <div className="flex justify-between gap-2">
                 <span className="text-muted">Total ad cost</span>
@@ -720,7 +801,7 @@ export function PacLeaderDeskTab({
                       : "text-foreground"
                   }
                 >
-                  {group.scrutiny} &rarr; {adScrutiny.nextScrutiny} / {rules.scrutinyThreshold}
+                  {group.scrutiny} → {adScrutiny.nextScrutiny} / {rules.scrutinyThreshold}
                   {adScrutiny.triggersRestriction ? " (triggers lockout)" : ""}
                 </span>
               </div>
@@ -731,6 +812,7 @@ export function PacLeaderDeskTab({
               disabled={busy || adDisabledReason !== null}
               onClick={() => {
                 if (!selectedCandidate || !selectedAdTarget) return;
+                const trimmedCited = adCitedBillId.trim();
                 void onPurchaseAds({
                   candidateId: selectedCandidate.candidateId,
                   stateId: effectiveAdStateId,
@@ -738,6 +820,9 @@ export function PacLeaderDeskTab({
                   bucket: selectedAdTarget.bucket,
                   count: parsedAdCount,
                   direction: adDirection,
+                  ...(adDirection === "oppose" && trimmedCited
+                    ? { citedBillId: trimmedCited }
+                    : {}),
                 }).then(() => setQuoteRefreshTick((tick) => tick + 1));
               }}
               className={`${PAC_BTN_PRIMARY} w-full`}
@@ -750,7 +835,7 @@ export function PacLeaderDeskTab({
       </div>
 
       {detail.swayOffers.length > 0 && (
-        <section className="min-w-0 space-y-3 rounded-xl border border-card-border bg-card p-5">
+        <section className="min-w-0 space-y-3 rounded-xl border border-card-border bg-card p-5 shadow-card">
           <PacSectionHeader
             title="Active & recent lobby offers"
             meta={`${detail.swayOffers.length} offer${detail.swayOffers.length === 1 ? "" : "s"}`}

@@ -1,8 +1,8 @@
 /**
  * @vitest-environment happy-dom
  */
-import { describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
 import { CandidateFile } from "./CandidateFile";
 import type { PickedImage } from "./useImagePick";
 import type { CompassPoint } from "@/lib/registration/alignment";
@@ -58,20 +58,27 @@ function renderCandidateFile(
   );
 }
 
+afterEach(() => {
+  cleanup();
+});
+
 describe("CandidateFile electorate lean display", () => {
-  it("does not present the combined lean as the economic compass coordinate", () => {
+  it("shows only the coarse median voter lean label without exact axis coordinates", () => {
     renderCandidateFile("Reported region", REPORTED_MISMATCH);
-    expect(
-      screen.getByText("Electoral lean: Center-Right. Economic: Centrist. Social: Center-Trad.")
-    ).toBeTruthy();
+    const leanText = screen.getByText("Median Voter Lean: Center Right");
+    expect(leanText).toBeTruthy();
+    expect(screen.queryByText(/Electoral lean/)).toBeNull();
+    expect(screen.queryByText(/Economic:/)).toBeNull();
+    expect(within(leanText.parentElement!).queryByText(/Social:/)).toBeNull();
+    expect(screen.queryByText(/Distance to Reported region voters/)).toBeNull();
   });
 
-  it("labels the electoral lean by the main party it favours", () => {
+  it("shows only the coarse median voter lean label regardless of country party list", () => {
     renderCandidateFile("Reported region", { economic: 1.5, social: 1.5 }, MAIN_PARTIES);
-    expect(
-      screen.getByText(
-        "Electoral lean: Solid Conservative. Economic: Lean Right. Social: Lean Trad."
-      )
-    ).toBeTruthy();
+    const leanText = screen.getByText("Median Voter Lean: Center Right");
+    expect(leanText).toBeTruthy();
+    expect(screen.queryByText(/Electoral lean/)).toBeNull();
+    expect(screen.queryByText(/Economic:/)).toBeNull();
+    expect(within(leanText.parentElement!).queryByText(/Social:/)).toBeNull();
   });
 });

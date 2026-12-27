@@ -37,6 +37,7 @@ import { listDefaultedConstructionCollateral } from "./constructionForeclosure";
 import { recoverConstructionCancellations } from "./constructionCancellation";
 import { resumePrimaryUnderwritingLeases } from "./underwritingSettlement";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 
 export interface BankingRecoverySummary {
@@ -155,19 +156,28 @@ export async function recoverBankingSettlements(
     }
   }
   if (policy.constructionFinance) {
-    await recoverConstructionAdmissions(db, turn);
-    const sales = await recoverConstructionSales(db, turn);
-    for (const record of sales)
-      summary.stillPartial.push({ ...record, kind: "construction_secured_sale" });
-    const funding = await recoverConstructionFunding(db, turn);
-    for (const record of funding)
-      summary.stillPartial.push({ ...record, kind: "construction_funding" });
-    const cancellations = await recoverConstructionCancellations(db, turn);
-    for (const record of cancellations)
-      summary.stillPartial.push({ ...record, kind: "construction_principal_first_refund" });
-    const unfinished = await recoverConstructionServiceLeases(db, turn);
-    for (const record of unfinished) summary.stillPartial.push({ ...record, kind: "loan_service" });
-    await listDefaultedConstructionCollateral(db, turn);
+    const [pendingSectorRecovery, pendingServiceLeases] = await Promise.all([
+      hasPendingConstructionSectorRecovery(db, turn),
+      hasPendingConstructionServiceLeases(db, turn),
+      recoverConstructionAdmissions(db, turn),
+    ]).then(([sectorRecovery, serviceLeases]) => [sectorRecovery, serviceLeases] as const);
+    if (pendingSectorRecovery) {
+      const sales = await recoverConstructionSales(db, turn);
+      for (const record of sales)
+        summary.stillPartial.push({ ...record, kind: "construction_secured_sale" });
+      const funding = await recoverConstructionFunding(db, turn);
+      for (const record of funding)
+        summary.stillPartial.push({ ...record, kind: "construction_funding" });
+      const cancellations = await recoverConstructionCancellations(db, turn);
+      for (const record of cancellations)
+        summary.stillPartial.push({ ...record, kind: "construction_principal_first_refund" });
+    }
+    if (pendingServiceLeases) {
+      const unfinished = await recoverConstructionServiceLeases(db, turn);
+      for (const record of unfinished)
+        summary.stillPartial.push({ ...record, kind: "loan_service" });
+    }
+    if (pendingSectorRecovery) await listDefaultedConstructionCollateral(db, turn);
   }
   const unfinishedForexFees = policy.propForexFees ? await recoverPropForexFees(db, turn) : [];
   for (const bankId of unfinishedForexFees)
@@ -284,6 +294,50 @@ export async function recoverBankingSettlements(
     recordBankingStage(db, turn, "recovery", Date.now() - started);
   }
   return summary;
+}
+
+async function hasPendingConstructionSectorRecovery(db: Db, turn: number): Promise<boolean> {
+  const sector = await corporateSectorsCollection(db).findOne(
+    {
+      $or: [
+        {
+          "constructionFinancing.sale.turn": { $lt: turn },
+          "constructionFinancing.sale.cleanupCompleted": { $ne: true },
+          "constructionFinancing.sale.aborted": { $ne: true },
+        },
+        {
+          "constructionFinancing.status": { $in: ["awaiting_approval", "funding", "building"] },
+          "constructionFinancing.requestTransition.turn": { $lt: turn },
+          "constructionFinancing.fundingCleanupCompleted": { $ne: true },
+        },
+        {
+          "constructionFinancing.cancellation.turn": { $lt: turn },
+          "constructionFinancing.cancellation.cleanupCompleted": { $ne: true },
+        },
+        {
+          "constructionFinancing.status": "building",
+          "constructionFinancing.defaultedTurn": { $lt: turn },
+          "constructionFinancing.foreclosure": { $exists: false },
+          "constructionFinancing.sale": { $exists: false },
+          "constructionFinancing.escrowLocal": 0,
+          constructionPropertyTransition: { $exists: false },
+        },
+      ],
+    },
+    { projection: { _id: 1 } }
+  );
+  return sector !== null;
+}
+
+async function hasPendingConstructionServiceLeases(db: Db, turn: number): Promise<boolean> {
+  const bank = await corporationsCollection(db).findOne(
+    {
+      "bankConstructionFunding.kind": { $in: ["servicing", "recovery"] },
+      "bankConstructionFunding.service.turn": { $lt: turn },
+    },
+    { projection: { _id: 1 } }
+  );
+  return bank !== null;
 }
 
 async function recoverEstate(

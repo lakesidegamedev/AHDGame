@@ -67,6 +67,7 @@ import { corpToSectorCountrySpread } from "@/lib/currency/sectorFxSpread";
 import { isCorporateSectorDuplicateKey } from "@/lib/corporations/sectorLocation";
 import { insufficientCapitalMessage } from "@/lib/currency/insufficientCapitalMessage";
 import { loadCommandEconomyBlockedCountries } from "@/lib/economy/queries/commandEconomyMarketGate";
+import { checkForeignInvestmentSanctions } from "@/lib/trade/queries/investmentSanctions";
 import type { CountryId } from "@/lib/constants/countries";
 import { fetchCorporationNationalSectorSharePercent } from "@/lib/corporations/marketShare";
 import {
@@ -75,6 +76,7 @@ import {
 } from "@/lib/market/retailDemandTransition";
 
 import { charactersCollection } from "@/lib/db/repositories/characters";
+import { countryGameStatesCollection } from "@/lib/db/repositories/countryGameStates";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
@@ -85,6 +87,7 @@ import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
 const MARKET_ENTRY_STATUS: Record<MarketEntryBlockReason, number> = {
   actions_paused: 403,
   player_control_required: 403,
+  background_country: 403,
   command_economy: 403,
   foreign_restricted: 403,
   already_operating: 400,
@@ -195,7 +198,13 @@ export async function expandSector(request: Request, { params }: RouteParams) {
         // corporation cannot bypass that rule by posting a state id directly. The
         // gate also follows dynamic marketization for countries such as China, so
         // it opens automatically when the canonical model does.
-        const blockedCountries = await loadCommandEconomyBlockedCountries(db, [state.countryId]);
+        const [blockedCountries, hostCountryState] = await Promise.all([
+          loadCommandEconomyBlockedCountries(db, [state.countryId]),
+          countryGameStatesCollection(db).findOne(
+            { _id: state.countryId as CountryId },
+            { projection: { backgroundCountry: 1 } }
+          ),
+        ]);
 
         // Check not already in this state
         const existingSector = await corporateSectorsCollection(db).findOne(
@@ -208,6 +217,18 @@ export async function expandSector(request: Request, { params }: RouteParams) {
             : { corporationId: corporation._id, stateId }
         );
         const gameState = await gameStateCollection(db).findOne({ _id: "current" });
+        const investmentSanction = await checkForeignInvestmentSanctions(db, {
+          ownerCountryId: corporation.countryId,
+          hostCountryId: state.countryId as CountryId,
+          currentTurn: gameState?.currentTurn ?? 0,
+          preset: gameState?.preset,
+          year: gameState?.currentYear,
+        });
+        if (!investmentSanction.allowed) {
+          return errorResponse(403, investmentSanction.message, {
+            code: investmentSanction.reason,
+          });
+        }
         let retailPauseTurnsRemaining: number | null = null;
         if (plantsEnabled && sectorType === "retail") {
           const currentTurn = gameState?.currentTurn ?? 0;
@@ -239,6 +260,7 @@ export async function expandSector(request: Request, { params }: RouteParams) {
         const entryFacts: MarketEntryFacts = {
           actionsPausedMessage: null,
           nppControlled: corporation.ceoType === "npp",
+          isBackgroundCountry: hostCountryState?.backgroundCountry === true,
           commandEconomy: blockedCountries.has(state.countryId as CountryId),
           alreadyOperating: existingSector != null,
           retailPauseTurnsRemaining,

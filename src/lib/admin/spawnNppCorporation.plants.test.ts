@@ -193,7 +193,8 @@ describe("spawnNppCorporation — plants", () => {
     expect(granted).toEqual([OPENING_UNITS, OPENING_UNITS]);
   });
 
-  it("caps the opening size at a deposit ceiling", async () => {
+  it("caps the opening size at a deposit ceiling and scales starting workers down", async () => {
+    const { DEFAULT_SECTOR_STARTING_WORKERS } = await import("@/lib/constants/corporations");
     const { spawnNppCorporation } = await import("./spawnNppCorporation");
     const { revenuePerCapacityUnit } = await import("@/lib/constants/capacityEconomy");
     const ceilingUnits = OPENING_UNITS / 4;
@@ -202,17 +203,72 @@ describe("spawnNppCorporation — plants", () => {
       type: "manufacturing",
       countryId: "US",
       headquartersState: "CA",
+      plantsPerSector: 2,
       maximumStartingRevenue: ceilingUnits * revenuePerCapacityUnit("manufacturing", 1),
     });
     const sector = db.collectionMocks.corporateSectors!.insertOne.mock.calls[0][0] as {
       capitalStock: number;
+      workers: number;
     };
     expect(sector.capitalStock).toBeCloseTo(ceilingUnits, 6);
+    expect(sector.workers).toBe(Math.max(1, Math.round(DEFAULT_SECTOR_STARTING_WORKERS / 4)));
   });
 
   it("grants no capacity off plants", async () => {
     const { sector } = await spawn(false);
     expect(sector.capitalStock).toBeUndefined();
     expect(sector.plantsStartTurn).toBeUndefined();
+  });
+
+  it("scales capacity, workers, and earnings-supported opening price for multi-plant 2027 spawns", async () => {
+    const extraStates = ["NY", "TX", "FL", "IL", "WA"];
+    db.collectionMocks.states!.find.mockReturnValue({
+      toArray: vi
+        .fn()
+        .mockResolvedValue(
+          extraStates.map((id) => ({ _id: id, countryId: "US", name: id, gdp: 1_000_000_000 }))
+        ),
+    });
+    const { marketAtLeast } = await import("@/lib/market/featureFlag");
+    vi.mocked(marketAtLeast).mockReturnValue(true);
+    const { DEFAULT_SECTOR_STARTING_WORKERS } = await import("@/lib/constants/corporations");
+    const { spawnNppCorporation } = await import("./spawnNppCorporation");
+
+    await spawnNppCorporation(db as unknown as Db, {
+      name: "Big Financial",
+      type: "financial",
+      countryId: "US",
+      headquartersState: "CA",
+      additionalSectorStates: extraStates,
+      plantsPerSector: 4,
+      startingCapitalAnchor: 12_000_000,
+      priceOpeningEarnings: true,
+    });
+
+    const corp = db.collectionMocks.corporations!.insertOne.mock.calls[0][0] as {
+      isPrivate: boolean;
+      sharePrice: number;
+      totalShares: number;
+      publicFloat: number;
+      liquidCapital: number;
+      shareholders: Array<{ shares: number }>;
+    };
+    const sectors = db.collectionMocks.corporateSectors!.insertOne.mock.calls.map(
+      (call) => call[0] as { capitalStock: number; plantCount: number; workers: number }
+    );
+
+    expect(sectors).toHaveLength(6);
+    for (const sector of sectors) {
+      expect(sector.plantCount).toBe(4);
+      expect(sector.capitalStock).toBeCloseTo(4 * nppOpeningUnits("financial"), 6);
+      expect(sector.workers).toBe(4 * DEFAULT_SECTOR_STARTING_WORKERS);
+    }
+    expect(corp.isPrivate).toBe(false);
+    expect(corp.liquidCapital).toBe(12_000_000);
+    expect(corp.shareholders[0]!.shares / corp.totalShares).toBeCloseTo(0.51, 4);
+    expect(corp.publicFloat / corp.totalShares).toBeCloseTo(0.49, 4);
+    const marketCap = corp.sharePrice * corp.totalShares;
+    expect(marketCap).toBeGreaterThanOrEqual(70_000_000);
+    expect(marketCap).toBeLessThanOrEqual(150_000_000);
   });
 });

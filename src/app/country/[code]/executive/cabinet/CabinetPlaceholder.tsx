@@ -9,7 +9,7 @@ interface Props {
 export default function CabinetPlaceholder({ countryName }: Props) {
   return (
     <div className="min-h-screen bg-background">
-      <main className="mx-auto max-w-2xl px-4 sm:px-6 py-16 text-center">
+      <div className="mx-auto max-w-2xl px-4 sm:px-6 py-16 text-center">
         <div className="rounded-2xl border border-card-border bg-card p-12">
           <h1 className="text-heading font-bold text-foreground">Cabinet</h1>
           <p className="mt-3 text-muted">The {countryName} cabinet simulation is coming soon.</p>
@@ -20,7 +20,7 @@ export default function CabinetPlaceholder({ countryName }: Props) {
             ← Back to World
           </Link>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

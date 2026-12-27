@@ -11,7 +11,7 @@ import { RelocateButton } from "@/components/RelocateButton";
 import { Tooltip } from "@/components/Tooltip";
 import type { CountryId } from "@/lib/constants/countries";
 import type { ActiveModifier } from "@/lib/utils/approvalModifiers";
-import { formatLeanValue, getLeanLabel, getSocialLeanLabel } from "@/lib/utils/demographics";
+import { medianVoterLeanLabel, medianVoterLeanTone } from "@/lib/regionLean/medianVoterLean";
 import { positionBucketHex, usesEuropeanLeanColours } from "@/lib/utils/politics";
 import { buildCharacterHref, buildNppHref } from "@/lib/utils/profileUrls";
 import type { RegionLeanDisplay } from "@/lib/regionLean/scale";
@@ -126,7 +126,6 @@ export function RegionHeader(props: RegionHeaderProps) {
     gdp,
     districts,
     leans,
-    leanDisplay = null,
     approval,
     executiveLabel,
     executive,
@@ -252,19 +251,11 @@ export function RegionHeader(props: RegionHeaderProps) {
           </Link>
         </Fact>
         {leans && (
-          <Fact label="Lean">
+          <Fact label="Median Voter Lean">
             <Tooltip
               content={
                 <span className="block max-w-xs text-body-sm">
-                  <span className="block tabular-nums">
-                    {`Economic ${formatLeanValue(leans.economicLean)}, social ${formatLeanValue(leans.socialLean)}`}
-                  </span>
-                  {leanDisplay && (
-                    <span className="mt-1 block text-muted">
-                      How the voters&apos; economic views compare with the two main party platforms.
-                      It does not track who currently holds seats here.
-                    </span>
-                  )}
+                  Overall voter lean. Run a poll to see economic and social breakdowns.
                 </span>
               }
             >
@@ -273,27 +264,17 @@ export function RegionHeader(props: RegionHeaderProps) {
                 scroll={false}
                 className={FACT_LINK}
               >
-                {leanDisplay ? (
-                  <span
-                    style={{
-                      color: positionBucketHex(leanDisplay.displayTone, "economic", european),
-                    }}
-                  >
-                    {leanDisplay.label}
-                  </span>
-                ) : (
-                  <>
-                    <span
-                      style={{ color: positionBucketHex(leans.economicLean, "economic", european) }}
-                    >
-                      {getLeanLabel(leans.economicLean)}
-                    </span>
-                    <span className="font-normal text-muted">, </span>
-                    <span style={{ color: positionBucketHex(leans.socialLean, "social") }}>
-                      {getSocialLeanLabel(leans.socialLean)}
-                    </span>
-                  </>
-                )}
+                <span
+                  style={{
+                    color: positionBucketHex(
+                      medianVoterLeanTone(leans.economicLean, leans.socialLean),
+                      "economic",
+                      european
+                    ),
+                  }}
+                >
+                  {medianVoterLeanLabel(leans.economicLean, leans.socialLean)}
+                </span>
               </Link>
             </Tooltip>
           </Fact>

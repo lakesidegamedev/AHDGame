@@ -56,8 +56,8 @@ describe("buildOrganizationWarDeclarationBills", () => {
     expect(docs.map((bill) => bill.countryId).sort()).toEqual(["UK", "US"]);
     for (const bill of docs) {
       expect(bill.status).toBe("active_both");
-      expect(bill.votingEndsOnTurn).toBe(124);
-      expect(bill.otherChamberVotingEndsOnTurn).toBe(124);
+      expect(bill.votingEndsOnTurn).toBe(106);
+      expect(bill.otherChamberVotingEndsOnTurn).toBe(106);
       expect(bill.otherChamberVotes).toEqual({});
       expect(bill.provisions).toEqual([
         expect.objectContaining({

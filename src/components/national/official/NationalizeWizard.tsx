@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 import { TIER_MULTIPLIER } from "@/lib/nationalization/constants";
 import { OWNER_LABEL, eligibilityReasons } from "@/lib/nationalization/labels";
 import type { NatOfficialActions } from "../NationalCorporationView";

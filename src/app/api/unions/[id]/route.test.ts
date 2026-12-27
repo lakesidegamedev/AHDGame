@@ -9,7 +9,7 @@ import { GET } from "./route";
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/unions/unionReconciliation", () => ({ reconcileUnionOwnerCache: vi.fn() }));
 vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn().mockResolvedValue({ currentTurn: 100 }),
+  getCachedGameStateCore: vi.fn().mockResolvedValue({ currentTurn: 100 }),
 }));
 vi.mock("@/lib/labour/unionLaws", () => ({ isUnionsBanned: vi.fn().mockResolvedValue(false) }));
 vi.mock("@/lib/auth", () => ({ getAuthUserWithCharacter: vi.fn().mockResolvedValue(null) }));
