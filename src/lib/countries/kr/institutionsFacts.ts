@@ -42,7 +42,7 @@ export const KR_CONFIG: CountryConfig = {
     snapElectionsAllowed: false,
   },
   electionSystems: {
-    lowerChamber: "pr_hareQuota",
+    lowerChamber: "ams",
     headOfGovernment: "fptp",
     headOfState: "fptp",
   },
@@ -101,7 +101,7 @@ export const KR_CONFIG: CountryConfig = {
     abbreviation: "BOK",
     chairTitle: "Governor of the BOK",
     defaultPrimeRate: 3.0,
-    heroImage: "https://flagcdn.com/w640/kr.png",
+    heroImage: "/static/heroes/countries/kr.webp",
   },
   usdExchangeRate: 1 / 1380,
   currencyCode: "KRW",
@@ -112,12 +112,12 @@ export const KR_CONFIG: CountryConfig = {
     "An East Asian semiconductor and industrial powerhouse navigating demographic aging, peninsula deterrence, and vibrant presidential politics.",
   descriptor:
     "A presidential republic with a directly elected President, an appointed Prime Minister, and the unicameral 300-seat National Assembly.",
-  heroImage: "https://flagcdn.com/w640/kr.png",
+  heroImage: "/static/heroes/countries/kr.webp",
   entryPath: "/country/kr",
   overviewPath: "/country/kr",
   mapPath: "/country/kr/map",
   executivePath: "/country/kr/executive",
-  executiveLabel: "Seoul",
+  executiveLabel: "Yongsan Presidential Office",
   centralGovernmentLabel: "National Budget",
 };
 

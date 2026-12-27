@@ -135,7 +135,7 @@ export const TR_CONFIG: CountryConfig = {
     abbreviation: "TCMB",
     chairTitle: "Governor of the Central Bank of Turkey",
     defaultPrimeRate: 20,
-    heroImage: "https://flagcdn.com/w640/tr.png",
+    heroImage: "/static/heroes/countries/tr.webp",
   },
   usdExchangeRate: 0.029,
   currencyCode: "TRL",
@@ -146,7 +146,7 @@ export const TR_CONFIG: CountryConfig = {
     "A republic on the brink - fragile coalitions, economic crisis and political violence in the year before the 1980 coup, balanced between secular Kemalism and rising religious and nationalist movements.",
   descriptor:
     "A parliamentary republic where a Prime Minister governs at the confidence of a 450-seat National Assembly and a 184-seat Senate, amid the unstable AP/CHP coalitions of the late 1970s.",
-  heroImage: "https://flagcdn.com/w640/tr.png",
+  heroImage: "/static/heroes/countries/tr.webp",
   entryPath: "/country/tr",
   overviewPath: "/country/tr",
   mapPath: "/country/tr/map",

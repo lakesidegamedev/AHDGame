@@ -235,7 +235,8 @@ export function getOfficeTypeConfig(
  */
 export function getMajorPartiesForRegion(
   countryId: CountryId,
-  parentRegionId?: string
+  parentRegionId?: string,
+  preset?: string
 ): Set<string> {
   // Live candidates store `party` as the party's sequentialId string, and the
   // enrichment pass adds `partyAbbr`. The sets below therefore carry BOTH the
@@ -249,22 +250,23 @@ export function getMajorPartiesForRegion(
     // England and national fallback
     return new Set(["uk_labour", "uk_conservative", "LAB", "CON"]);
   }
+  const config = getCountryConfig(countryId, preset);
   if (countryId === "JP") {
     // Nippon Ishin dominates Kansai as the main opposition
     if (parentRegionId === "KNS") return new Set(["ishin", "ldp", "ISHIN", "LDP"]);
     return new Set([
-      ...COUNTRY_CONFIGS[countryId].majorPartyIds,
-      ...COUNTRY_CONFIGS[countryId].majorPartyIds.map((id) => id.toUpperCase()),
+      ...config.majorPartyIds,
+      ...config.majorPartyIds.map((id) => id.toUpperCase()),
     ]);
   }
   if (countryId === "US") {
     // Legacy tests/fixtures use slug IDs, while production US candidates store
     // PoliticalParty.sequentialId strings. Treat both encodings as major-party
     // IDs so FPTP spoiler modelling works in live sequential-ID elections.
-    return new Set([...COUNTRY_CONFIGS.US.majorPartyIds, "1", "2"]);
+    return new Set([...config.majorPartyIds, "1", "2"]);
   }
-  // All other countries: use their configured majorPartyIds
-  return new Set(COUNTRY_CONFIGS[countryId].majorPartyIds);
+  // All other countries: use their era-aware configured majorPartyIds
+  return new Set(config.majorPartyIds);
 }
 
 /**

@@ -1,6 +1,6 @@
 import type { Db } from "mongodb";
 import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";
-import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
+import { getCountryConfig } from "@/lib/constants/countries";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { statesCollection } from "@/lib/db/repositories/states";
 
@@ -24,7 +24,9 @@ export async function buildItGovernmentFormation(
 
   const regionSeatTotal = regions.reduce((sum, r) => sum + (r.houseDistricts ?? 0), 0);
   const totalSeats =
-    regionSeatTotal > 0 ? regionSeatTotal : COUNTRY_CONFIGS.IT.legislature.lowerChamber.seats;
+    regionSeatTotal > 0
+      ? regionSeatTotal
+      : getCountryConfig("IT", "2027-default").legislature.lowerChamber.seats;
   const majorityThreshold = Math.floor(totalSeats / 2) + 1;
 
   const seatsByParty: Record<string, number> = {};

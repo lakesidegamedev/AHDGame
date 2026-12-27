@@ -25,9 +25,10 @@ describe("resolver intercept dispatch keys", () => {
     expect(getCountryConfig("WAL").electionSystems.lowerChamber).toBe("ams");
   });
 
-  it("non-intercepted lower chambers resolve as generic Hare LR", () => {
+  it("non-intercepted lower chambers resolve to their configured method", () => {
+    expect(getElectionMethod("UK", "commons")).toBe("fptp");
+    expect(getElectionMethod("US", "house")).toBe("fptp");
     for (const [c, t] of [
-      ["UK", "commons"],
       ["JP", "shugiin"],
       ["IE", "dail"],
       ["CN", "npcDelegate"],

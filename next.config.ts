@@ -308,6 +308,16 @@ const nextConfig: NextConfig = {
         permanent: true,
       },
       {
+        source: "/country/ua",
+        destination: "/country/ukr",
+        permanent: true,
+      },
+      {
+        source: "/country/ua/:path*",
+        destination: "/country/ukr/:path*",
+        permanent: true,
+      },
+      {
         source: "/congress",
         destination: "/country/us/legislature",
         permanent: true,

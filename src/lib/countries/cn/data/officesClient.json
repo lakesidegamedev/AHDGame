@@ -75,6 +75,55 @@
     "lowerElectionSystem": { "snapElectionsAllowed": false }
   },
   "eraOverrides": {
+    "2027-default": {
+      "officeTypes": [
+        {
+          "key": "premier",
+          "label": "Premier",
+          "labelPlural": "Premiers",
+          "isExecutive": true,
+          "isSubNational": false
+        },
+        {
+          "key": "president",
+          "label": "General Secretary & President",
+          "labelPlural": "General Secretaries & Presidents",
+          "isExecutive": true,
+          "isSubNational": false,
+          "isHeadOfState": true
+        },
+        {
+          "key": "npcDelegate",
+          "label": "NPC Delegate",
+          "labelPlural": "NPC Delegates",
+          "chamberKey": "npc",
+          "isExecutive": false,
+          "isSubNational": false
+        },
+        {
+          "key": "peoplesCongress",
+          "label": "Provincial Delegate",
+          "labelPlural": "Provincial Delegates",
+          "chamberKey": "peoplesCongress",
+          "isExecutive": false,
+          "isSubNational": true
+        },
+        {
+          "key": "governor",
+          "label": "Governor",
+          "labelPlural": "Governors",
+          "isExecutive": false,
+          "isSubNational": true
+        },
+        {
+          "key": "centralBankChair",
+          "label": "Governor of the PBoC",
+          "labelPlural": "Governors of the PBoC",
+          "isExecutive": false,
+          "isSubNational": false
+        }
+      ]
+    },
     "1953-default": {
       "legislature": {
         "name": "National People's Congress",

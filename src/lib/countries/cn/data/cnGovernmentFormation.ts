@@ -20,7 +20,7 @@ export const cnGovernmentFormation: Omit<GovernmentFormation, "createdAt" | "upd
   lostMajority: false,
   pmCharacterId: null,
   pmName: null,
-  governingPartyId: null,
+  governingPartyId: "1",
   coalitionId: null,
   coalitionPartyIds: null,
   totalSeatsSupporting: 0,

@@ -15,7 +15,8 @@ import {
   type CommodityType,
   type ExtractableResource,
 } from "@/lib/constants/commodities";
-import { COUNTRY_CONFIGS, COUNTRY_ORDER, type CountryId } from "@/lib/constants/countries";
+import { COUNTRY_ORDER, getCountryConfig, type CountryId } from "@/lib/constants/countries";
+import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { getEconomyVisibleCountryIds } from "@/lib/countryAccess";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { commodityPricesCollection } from "@/lib/db/repositories/commodityPrices";
@@ -150,11 +151,12 @@ export async function GET(_request: Request, { params }: { params: Promise<{ typ
       }
     }
 
+    const preset = await getGameStatePreset(db);
     const economyVisible = await getEconomyVisibleCountryIds();
     const visibleOrder = COUNTRY_ORDER.filter((id) => economyVisible.includes(id));
 
     const byCountry: CountryDistribution[] = visibleOrder.map((id) => {
-      const config = COUNTRY_CONFIGS[id];
+      const config = getCountryConfig(id, preset);
       const supply = supplyByCountry.get(id) ?? 0;
       const demand = demandByCountry.get(id) ?? 0;
       const entry: CountryDistribution = {

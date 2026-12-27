@@ -67,4 +67,18 @@ describe("stockMarketRouting", () => {
     expect(meta.BAL.exchangeApi).toBe("gosplan-ssr");
     expect(meta.BAL.exchangeApi).not.toMatch(/\s/);
   });
+
+  it("resolves MOEX and PFTS in 2027-default while keeping GOSPLAN in 1991-default", () => {
+    const meta2027 = buildRuntimeExchangeMeta(new Set(["RU", "UKR"]), undefined, "2027-default");
+    expect(meta2027.RU.title).toBe("MOEX");
+    expect(meta2027.RU.exchangeApi).toBe("moex");
+    expect(meta2027.UKR.title).toBe("PFTS");
+    expect(meta2027.UKR.exchangeApi).toBe("pfts");
+
+    const meta1991 = buildRuntimeExchangeMeta(new Set(["RU", "UKR"]), undefined, "1991-default");
+    expect(meta1991.RU.title).toBe("GOSPLAN");
+    expect(meta1991.RU.exchangeApi).toBe("gosplan");
+    expect(meta1991.UKR.title).toBe("GOSPLAN URSR");
+    expect(meta1991.UKR.exchangeApi).toBe("gosplan-ursr");
+  });
 });

@@ -6,6 +6,7 @@ export interface HistoricalSeat {
     | "senate"
     | "governor"
     | "president"
+    | "supremeLeader"
     | "vicePresident"
     | "commons"
     | "caCommons"
