@@ -22,6 +22,7 @@ export const auRegions2027: State[] = [
     stateSenateSeats: 12,
     region: "East Coast",
     votingSystem: "fptp",
+    sectorSpecializations: { primary: "financial", secondary: "technology" },
   },
   {
     _id: "AU_VIC",
@@ -34,6 +35,7 @@ export const auRegions2027: State[] = [
     stateSenateSeats: 12,
     region: "Southeast",
     votingSystem: "fptp",
+    sectorSpecializations: { primary: "healthcare", secondary: "retail" },
   },
   {
     _id: "AU_QLD",
@@ -46,6 +48,7 @@ export const auRegions2027: State[] = [
     stateSenateSeats: 12,
     region: "Northeast",
     votingSystem: "fptp",
+    sectorSpecializations: { primary: "extraction", secondary: "agriculture" },
   },
   {
     _id: "AU_WA",
@@ -58,6 +61,7 @@ export const auRegions2027: State[] = [
     stateSenateSeats: 12,
     region: "West",
     votingSystem: "fptp",
+    sectorSpecializations: { primary: "extraction", secondary: "energy" },
   },
   {
     _id: "AU_SA",
@@ -70,6 +74,7 @@ export const auRegions2027: State[] = [
     stateSenateSeats: 12,
     region: "South",
     votingSystem: "fptp",
+    sectorSpecializations: { primary: "defense", secondary: "agriculture" },
   },
   {
     _id: "AU_TAS",
@@ -82,6 +87,7 @@ export const auRegions2027: State[] = [
     stateSenateSeats: 12,
     region: "South",
     votingSystem: "fptp",
+    sectorSpecializations: { primary: "energy", secondary: "agriculture" },
   },
   {
     _id: "AU_ACT",
@@ -94,6 +100,7 @@ export const auRegions2027: State[] = [
     stateSenateSeats: 2,
     region: "Capital",
     votingSystem: "fptp",
+    sectorSpecializations: { primary: "defense", secondary: "technology" },
   },
   {
     _id: "AU_NT",
@@ -106,6 +113,7 @@ export const auRegions2027: State[] = [
     stateSenateSeats: 2,
     region: "North",
     votingSystem: "fptp",
+    sectorSpecializations: { primary: "extraction", secondary: "defense" },
   },
 ];
 

@@ -116,4 +116,75 @@ describe("India (IN) 2027-default full-sim NPP country", () => {
     expect(new Set(oids).size).toBe(3);
     expect(IN_PUBLIC_SEQUENTIAL_ID).toBe(900_033);
   });
+
+  it("ships rich 2027 laws, reconciled budgets, full presets, sector specializations, and named units", async () => {
+    const { existsSync } = await import("node:fs");
+    const path = await import("node:path");
+    const { PARTY_LOGOS } = await import("@/lib/constants");
+    const { legislationTypes } = await import("@/lib/seeds/reference/legislationTypes");
+    const { generateDefaultEnactedLaws } = await import("@/lib/seeds/reference/budgets");
+    const { inMetricPresets2027 } = await import("./data/inMetricPresets2027");
+    const { inStateMetrics2027 } = await import("./data/inStateMetrics2027");
+    const { realBankNamesFor, realCompanyLogoUrl, realCompanyNamesFor } =
+      await import("@/lib/corporations/names/realNames");
+    const { OPERATING_SECTOR_TYPES } = await import("@/lib/constants/corporations");
+
+    expect(inParties.length).toBe(10);
+    for (const p of inParties) {
+      const url = PARTY_LOGOS[`IN:${p.abbreviation}`];
+      expect(url, p.abbreviation).toBeDefined();
+      expect(existsSync(path.join("public", url)), url).toBe(true);
+    }
+
+    const inLaws = legislationTypes.filter((lt) => lt.countryScope === "in");
+    expect(inLaws.length).toBe(19);
+    for (const id of Object.values(IN_NATIONAL_BUDGET_2027.taxPolicyIds)) {
+      expect(
+        inLaws.some((lt) => lt._id === id),
+        id
+      ).toBe(true);
+    }
+
+    const enacted = generateDefaultEnactedLaws("2027-default").filter((l) => l.countryId === "IN");
+    expect(enacted.length).toBe(19);
+    const grantsTotal = enacted
+      .filter((l) => l.isGrant)
+      .reduce((s, l) => s + (l.gdpPerCapitaMultiplier ?? 0) * IN_NATIONAL_BUDGET_2027.gdp, 0);
+    expect(Math.round(grantsTotal)).toBe(IN_NATIONAL_BUDGET_2027.baselineStateGrants);
+    for (const [cat, target] of Object.entries(
+      IN_NATIONAL_BUDGET_2027.baselineSpendingByCategory
+    )) {
+      const catTotal = enacted
+        .filter((l) => !l.isGrant && l.rate === undefined && l.budgetCategory === cat)
+        .reduce((s, l) => s + (l.gdpPerCapitaMultiplier ?? 0) * IN_NATIONAL_BUDGET_2027.gdp, 0);
+      expect(Math.round(catTotal), cat).toBe(target);
+    }
+
+    for (const r of inRegions2027) {
+      expect(r.sectorSpecializations?.primary).toBeDefined();
+      expect(r.sectorSpecializations?.secondary).toBeDefined();
+      expect(Object.keys(inMetricPresets2027[String(r._id)] ?? {}).length).toBeGreaterThanOrEqual(
+        60
+      );
+    }
+    const crimeRates = new Set(inStateMetrics2027.map((m) => m.publicSafety.crimeRate.value));
+    expect(crimeRates.size).toBe(inRegions2027.length);
+
+    const roster = buildCountryRoster("IN", ["IN_NOR"], 1, "2027", 2027);
+    expect(new Set(roster.map((u) => u.name)).size).toBe(roster.length);
+    for (const u of roster) {
+      expect(u.name.includes("(") && u.name.includes(")"), u.name).toBe(true);
+    }
+
+    const corpNames = [
+      ...OPERATING_SECTOR_TYPES.flatMap((lane) => realCompanyNamesFor("IN", lane)),
+      ...realBankNamesFor("IN"),
+    ];
+    expect(corpNames.length).toBeGreaterThanOrEqual(80);
+    for (const name of corpNames) {
+      const logo = realCompanyLogoUrl(name);
+      expect(logo, name).toBeDefined();
+      expect(existsSync(path.join("public", logo!)), logo).toBe(true);
+    }
+  });
 });

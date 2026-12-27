@@ -3,7 +3,9 @@ import { auRegions2027 } from "./auRegions2027";
 
 /**
  * 2027 Commonwealth of Australia fiscal book (continuity calibration, AUD).
- * Population and GDP sum directly from `auRegions2027`.
+ * Population and GDP sum directly from `auRegions2027`. Spending lines align
+ * with the 13 statutory levers in `auLegislationTypes.ts` and
+ * `expanded2027Legislation.ts` via `calibratedSpendingBaseline`.
  */
 const population = auRegions2027.reduce((sum, r) => sum + (r.population ?? 0), 0);
 const gdp = auRegions2027.reduce((sum, r) => sum + (r.gdp ?? 0), 0) * 1_000_000;
@@ -29,6 +31,8 @@ export const AU_NATIONAL_BUDGET_2027: NationalBudgetSeedConfig = {
     importValue: 0.18,
     taxableSales: 0.42,
   },
+  // Non-tax Commonwealth receipts: resource rent taxes, mining/LNG royalties,
+  // Future Fund earnings, and excise duties (~5.0% of GDP).
   otherRevenue: Math.round(gdp * 0.05),
   debt: {
     principal: Math.round(gdp * 0.495),
@@ -46,9 +50,23 @@ export const AU_NATIONAL_BUDGET_2027: NationalBudgetSeedConfig = {
     other: Math.round(gdp * 0.042),
   },
   baselineStateGrants: Math.round(gdp * 0.045),
+  calibratedSpendingBaseline: true,
   policyDefaults: {},
-  policyOptionOverrides: {},
-  skipLegacyLegislation: true,
+  policyOptionOverrides: {
+    au_income_tax_rate: 2,
+    au_company_tax: 2,
+    au_foreign_company_tax: 2,
+    au_gst_tax: 2,
+    au_super_payroll_tax: 2,
+    au_customs_tariff: 2,
+    au_aukus_defence_funding: 2,
+    au_medicare_funding: 2,
+    au_higher_ed_schools_funding: 2,
+    au_age_pension_ndis: 2,
+    au_nation_building_infra: 2,
+    au_commonwealth_administration: 2,
+    au_gst_state_grants: 2,
+  },
   seedTaxRatesOverride: {
     incomeTax: 24,
     domesticCorporateTax: 30,
@@ -57,5 +75,12 @@ export const AU_NATIONAL_BUDGET_2027: NationalBudgetSeedConfig = {
     tariffs: 2,
     salesTax: 10,
   },
-  taxPolicyIds: {},
+  taxPolicyIds: {
+    incomeTax: "au_income_tax_rate",
+    domesticCorporateTax: "au_company_tax",
+    foreignCorporateTax: "au_foreign_company_tax",
+    payrollTax: "au_super_payroll_tax",
+    tariffs: "au_customs_tariff",
+    salesTax: "au_gst_tax",
+  },
 };

@@ -107,4 +107,75 @@ describe("South Korea (KR) 2027-default full-sim NPP country", () => {
     expect(new Set(oids).size).toBe(3);
     expect(KR_PUBLIC_SEQUENTIAL_ID).toBe(900_035);
   });
+
+  it("ships rich 2027 laws, reconciled budgets, full presets, sector specializations, and named units", async () => {
+    const { existsSync } = await import("node:fs");
+    const path = await import("node:path");
+    const { PARTY_LOGOS } = await import("@/lib/constants");
+    const { legislationTypes } = await import("@/lib/seeds/reference/legislationTypes");
+    const { generateDefaultEnactedLaws } = await import("@/lib/seeds/reference/budgets");
+    const { krMetricPresets2027 } = await import("./data/krMetricPresets2027");
+    const { krStateMetrics2027 } = await import("./data/krStateMetrics2027");
+    const { realBankNamesFor, realCompanyLogoUrl, realCompanyNamesFor } =
+      await import("@/lib/corporations/names/realNames");
+    const { OPERATING_SECTOR_TYPES } = await import("@/lib/constants/corporations");
+
+    expect(krParties.length).toBe(8);
+    for (const p of krParties) {
+      const url = PARTY_LOGOS[`KR:${p.abbreviation}`];
+      expect(url, p.abbreviation).toBeDefined();
+      expect(existsSync(path.join("public", url)), url).toBe(true);
+    }
+
+    const krLaws = legislationTypes.filter((lt) => lt.countryScope === "kr");
+    expect(krLaws.length).toBe(19);
+    for (const id of Object.values(KR_NATIONAL_BUDGET_2027.taxPolicyIds)) {
+      expect(
+        krLaws.some((lt) => lt._id === id),
+        id
+      ).toBe(true);
+    }
+
+    const enacted = generateDefaultEnactedLaws("2027-default").filter((l) => l.countryId === "KR");
+    expect(enacted.length).toBe(19);
+    const grantsTotal = enacted
+      .filter((l) => l.isGrant)
+      .reduce((s, l) => s + (l.gdpPerCapitaMultiplier ?? 0) * KR_NATIONAL_BUDGET_2027.gdp, 0);
+    expect(Math.round(grantsTotal)).toBe(KR_NATIONAL_BUDGET_2027.baselineStateGrants);
+    for (const [cat, target] of Object.entries(
+      KR_NATIONAL_BUDGET_2027.baselineSpendingByCategory
+    )) {
+      const catTotal = enacted
+        .filter((l) => !l.isGrant && l.rate === undefined && l.budgetCategory === cat)
+        .reduce((s, l) => s + (l.gdpPerCapitaMultiplier ?? 0) * KR_NATIONAL_BUDGET_2027.gdp, 0);
+      expect(Math.round(catTotal), cat).toBe(target);
+    }
+
+    for (const r of krRegions2027) {
+      expect(r.sectorSpecializations?.primary).toBeDefined();
+      expect(r.sectorSpecializations?.secondary).toBeDefined();
+      expect(Object.keys(krMetricPresets2027[String(r._id)] ?? {}).length).toBeGreaterThanOrEqual(
+        60
+      );
+    }
+    const crimeRates = new Set(krStateMetrics2027.map((m) => m.publicSafety.crimeRate.value));
+    expect(crimeRates.size).toBe(krRegions2027.length);
+
+    const roster = buildCountryRoster("KR", ["KR_SEO"], 1, "2027", 2027);
+    expect(new Set(roster.map((u) => u.name)).size).toBe(roster.length);
+    for (const u of roster) {
+      expect(u.name.includes("(") && u.name.includes(")"), u.name).toBe(true);
+    }
+
+    const corpNames = [
+      ...OPERATING_SECTOR_TYPES.flatMap((lane) => realCompanyNamesFor("KR", lane)),
+      ...realBankNamesFor("KR"),
+    ];
+    expect(corpNames.length).toBeGreaterThanOrEqual(80);
+    for (const name of corpNames) {
+      const logo = realCompanyLogoUrl(name);
+      expect(logo, name).toBeDefined();
+      expect(existsSync(path.join("public", logo!)), logo).toBe(true);
+    }
+  });
 });

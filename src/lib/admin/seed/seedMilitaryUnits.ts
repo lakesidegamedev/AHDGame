@@ -13,6 +13,7 @@ import { getMilitaryUnitsCollection } from "@/lib/db/collections/militaryUnits";
 import type { MilitaryUnit } from "@/lib/db/types/militaryUnit";
 import { eraForPreset } from "@/lib/seeds/presetSelector";
 import { resolveOrderOfBattle } from "@/lib/seeds/reference/ordersOfBattle";
+import { resolveNamedUnit2027 } from "@/lib/seeds/reference/namedUnitRosters2027";
 import { statesCollection } from "@/lib/db/repositories/states";
 import type { Document } from "mongodb";
 
@@ -141,6 +142,7 @@ export function buildCountryRoster(
     // The count draw stays on the unauthored path ONLY, in its original position.
     const count = isAuthored ? authoredPicks.length : 3 + Math.floor(r() * 3);
 
+    const seenByType = new Map<string, number>();
     for (let i = 0; i < count; i++) {
       // CRITICAL: the unauthored type draw stays HERE, inside the per-unit loop.
       // Hoisting it above the loop reorders the shared r() sequence and silently
@@ -151,7 +153,12 @@ export function buildCountryRoster(
       const techTier = Math.min(rawTier, maxTier) as 0 | 1 | 2 | 3;
       const readiness = Math.round(55 + r() * 43);
       const generatedName = `${ORDINALS[Math.floor(r() * ORDINALS.length)]} ${DESIG[Math.floor(r() * DESIG.length)]} ${t.type}`;
-      const name = (isAuthored ? authoredNames[i] : undefined) ?? generatedName;
+      const typeIdx = seenByType.get(t.type) ?? 0;
+      seenByType.set(t.type, typeIdx + 1);
+      const name =
+        (isAuthored ? authoredNames[i] : undefined) ??
+        resolveNamedUnit2027(countryId, br.id, t.type, typeIdx, era) ??
+        generatedName;
       units.push({
         countryId: countryId as CountryId,
         branchId: br.id,

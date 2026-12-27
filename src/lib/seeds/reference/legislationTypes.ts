@@ -33,6 +33,10 @@ import { saLegislationTypes } from "@/lib/countries/sa/data/saLegislationTypes";
 import { irLegislationTypes } from "@/lib/countries/ir/data/irLegislationTypes";
 import { mxLegislationTypes } from "@/lib/countries/mx/data/mxLegislationTypes";
 import { zaLegislationTypes } from "@/lib/countries/za/data/zaLegislationTypes";
+import { inLegislationTypes } from "@/lib/countries/in/data/inLegislationTypes";
+import { auLegislationTypes } from "@/lib/countries/au/data/auLegislationTypes";
+import { krLegislationTypes } from "@/lib/countries/kr/data/krLegislationTypes";
+import { twLegislationTypes } from "@/lib/countries/tw/data/twLegislationTypes";
 import { mechanicalLegislationTypes } from "@/lib/mechanicalLaws/legislation";
 import { modernEraLegislationTypes } from "../shared/modernEraLegislation";
 import { withLawAdministration } from "@/lib/governmentFinance/lawAdministrationCatalog";
@@ -99,6 +103,11 @@ const rawLegislationTypes: LegislationType[] = [
   ...irLegislationTypes,
   ...mxLegislationTypes,
   ...zaLegislationTypes,
+  // 2027 statutory tax, spending, and transfer catalogs for IN, AU, KR, TW.
+  ...inLegislationTypes,
+  ...auLegislationTypes,
+  ...krLegislationTypes,
+  ...twLegislationTypes,
 ];
 
 /**
