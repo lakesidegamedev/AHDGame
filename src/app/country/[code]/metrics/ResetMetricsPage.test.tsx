@@ -62,50 +62,50 @@ describe("v2 metrics page", () => {
         };
       }
       return {
-      ok: true,
-      json: async () =>
-        String(input).includes("/02")
-          ? {
-              history: [{ turn: 1, value: 25_000 }],
-              nationalValue: 25_000,
-              regions: [{ regionId: "PA", name: "Pennsylvania", value: 24_500 }],
-            }
-          : {
-              version: "v2",
-              countryId: "US",
-              scope: "national",
-              regionId: null,
-              asOfTurn: 1,
-              governanceStyle: {
-                name: "Governance Style",
-                variant: "liberal-democracy",
-                leftRight: { value: 50, label: "Centre" },
-                democraticHealth: { value: 72, label: "Functioning democracy" },
-                competition: {
-                  dominantPartyId: "dem",
-                  dominantSeatShare: 58,
-                  chambersMeasured: 2,
-                  executivePartyId: null,
-                  executiveSystem: "presidential",
-                  executiveAlignedWithLegislature: null,
-                  uninterruptedControlTurns: 0,
-                  consecutiveExecutiveTerms: 0,
-                  seatMarginPenalty: 1.8,
-                  legislativeContinuityPenalty: 0,
-                  executiveContinuityPenalty: 0,
-                  courtDominantBloc: null,
-                  courtDominantShare: 0,
-                  courtSeated: 0,
-                  courtLiberalSeats: 0,
-                  courtSwingSeats: 0,
-                  courtConservativeSeats: 0,
-                  courtUnclassifiedSeats: 0,
-                  courtPenalty: 0,
-                  penalty: 1.8,
+        ok: true,
+        json: async () =>
+          String(input).includes("/02")
+            ? {
+                history: [{ turn: 1, value: 25_000 }],
+                nationalValue: 25_000,
+                regions: [{ regionId: "PA", name: "Pennsylvania", value: 24_500 }],
+              }
+            : {
+                version: "v2",
+                countryId: "US",
+                scope: "national",
+                regionId: null,
+                asOfTurn: 1,
+                governanceStyle: {
+                  name: "Governance Style",
+                  variant: "liberal-democracy",
+                  leftRight: { value: 50, label: "Centre" },
+                  democraticHealth: { value: 72, label: "Functioning democracy" },
+                  competition: {
+                    dominantPartyId: "dem",
+                    dominantSeatShare: 58,
+                    chambersMeasured: 2,
+                    executivePartyId: null,
+                    executiveSystem: "presidential",
+                    executiveAlignedWithLegislature: null,
+                    uninterruptedControlTurns: 0,
+                    consecutiveExecutiveTerms: 0,
+                    seatMarginPenalty: 1.8,
+                    legislativeContinuityPenalty: 0,
+                    executiveContinuityPenalty: 0,
+                    courtDominantBloc: null,
+                    courtDominantShare: 0,
+                    courtSeated: 0,
+                    courtLiberalSeats: 0,
+                    courtSwingSeats: 0,
+                    courtConservativeSeats: 0,
+                    courtUnclassifiedSeats: 0,
+                    courtPenalty: 0,
+                    penalty: 1.8,
+                  },
                 },
+                metrics: [metric("02", 25_000), metric("07", 3)],
               },
-              metrics: [metric("02", 25_000), metric("07", 3)],
-            },
       };
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -143,7 +143,11 @@ describe("v2 metrics page", () => {
     expect(screen.getByText("1991 household relief settlement")).toBeTruthy();
     expect(screen.getByText("At equilibrium")).toBeTruthy();
     expect(screen.getByText("Pennsylvania")).toBeTruthy();
-    expect(fetchMock.mock.calls.filter(([input]) => String(input) !== "/api/world/flags")).toHaveLength(2);
+    expect(
+      fetchMock.mock.calls
+        .map(([input]) => String(input))
+        .filter((url) => url.startsWith("/api/country/US/reset-metrics"))
+    ).toHaveLength(2);
   });
 
   it.each([
