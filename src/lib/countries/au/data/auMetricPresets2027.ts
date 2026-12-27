@@ -1,48 +1,40 @@
 import type { MetricPresetBundle } from "@/lib/seeds/metricPresets";
+import { auStateMetrics2027 } from "./auStateMetrics2027";
+
+const METRIC_CATEGORIES = [
+  "economic",
+  "education",
+  "healthcare",
+  "infrastructure",
+  "publicSafety",
+  "environment",
+  "social",
+  "governance",
+  "population",
+  "mediaInformation",
+] as const;
+
+function buildBundle(): MetricPresetBundle {
+  const bundle: MetricPresetBundle = {};
+  for (const row of auStateMetrics2027) {
+    const id = String(row._id);
+    const entry: Record<string, number> = {};
+    for (const cat of METRIC_CATEGORIES) {
+      const bucket = row[cat] as unknown as Record<string, { value?: number } | undefined>;
+      if (!bucket) continue;
+      for (const [metricId, mv] of Object.entries(bucket)) {
+        if (typeof mv?.value === "number") {
+          entry[`${cat}.${metricId}`] = mv.value;
+        }
+      }
+    }
+    bundle[id] = entry;
+  }
+  return bundle;
+}
 
 /**
- * Australia 2027 metric presets (continuity calibration).
- * Debt ratio aligned to `AU_NATIONAL_BUDGET_2027` (49.5% of GDP).
+ * Australia 2027 full regional metric presets, derived directly from
+ * `auStateMetrics2027` so presets and baseline docs never drift.
  */
-export const auMetricPresets2027: MetricPresetBundle = {
-  AU_NSW: {
-    "governance.debtToGdp": 49.5,
-    "economic.gdpGrowth": 2.1,
-    "economic.unemploymentRate": 4.2,
-  },
-  AU_VIC: {
-    "governance.debtToGdp": 49.5,
-    "economic.gdpGrowth": 2.2,
-    "economic.unemploymentRate": 4.3,
-  },
-  AU_QLD: {
-    "governance.debtToGdp": 49.5,
-    "economic.gdpGrowth": 2.5,
-    "economic.unemploymentRate": 4.1,
-  },
-  AU_WA: {
-    "governance.debtToGdp": 49.5,
-    "economic.gdpGrowth": 2.7,
-    "economic.unemploymentRate": 3.7,
-  },
-  AU_SA: {
-    "governance.debtToGdp": 49.5,
-    "economic.gdpGrowth": 1.8,
-    "economic.unemploymentRate": 4.4,
-  },
-  AU_TAS: {
-    "governance.debtToGdp": 49.5,
-    "economic.gdpGrowth": 1.5,
-    "economic.unemploymentRate": 4.6,
-  },
-  AU_ACT: {
-    "governance.debtToGdp": 49.5,
-    "economic.gdpGrowth": 2.3,
-    "economic.unemploymentRate": 3.4,
-  },
-  AU_NT: {
-    "governance.debtToGdp": 49.5,
-    "economic.gdpGrowth": 2.0,
-    "economic.unemploymentRate": 4.5,
-  },
-};
+export const auMetricPresets2027: MetricPresetBundle = buildBundle();

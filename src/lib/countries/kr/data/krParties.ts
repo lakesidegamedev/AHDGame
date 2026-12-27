@@ -41,7 +41,10 @@ export const krParties: PartySeed[] = [
   krParty(2, "People Power Party", "PPP", "#DC2626", 2, 2, 1_900_000),
   krParty(3, "Rebuilding Korea Party", "RKP", "#0EA5E9", -3, -2, 650_000),
   krParty(4, "New Reform Party", "NRP", "#F97316", 3, -1, 450_000),
-  krParty(5, "Other Parties & Independents", "OTH", "#64748B", 0, 0, 300_000),
+  krParty(5, "Progressive Party", "PP", "#BE123C", -4, -3, 320_000),
+  krParty(6, "Basic Income Party", "BIP", "#00897B", -3, -3, 220_000),
+  krParty(7, "Social Democratic Party", "SDP", "#EA580C", -3, -2, 210_000),
+  krParty(8, "Other Parties & Independents", "OTH", "#64748B", 0, 0, 300_000),
 ];
 
 export const KR_MAJOR_DEFAULT_PARTIES: MajorDefaultParty[] = [
