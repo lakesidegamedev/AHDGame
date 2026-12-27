@@ -11,6 +11,12 @@ import { WAL_IDENTITY } from "@/lib/countries/wal/identity";
 import { CA_IDENTITY } from "@/lib/countries/ca/identity";
 import { QC_IDENTITY } from "@/lib/countries/qc/identity";
 import { AB_IDENTITY } from "@/lib/countries/ab/identity";
+import { IN_IDENTITY } from "@/lib/countries/in/identity";
+import { AU_IDENTITY } from "@/lib/countries/au/identity";
+import { KR_IDENTITY } from "@/lib/countries/kr/identity";
+import { TW_IDENTITY } from "@/lib/countries/tw/identity";
+import { SA_IDENTITY } from "@/lib/countries/sa/identity";
+import { IR_IDENTITY } from "@/lib/countries/ir/identity";
 
 export interface CensusLabelSet {
   cardTitles: {
@@ -60,4 +66,10 @@ export const REGION_CENSUS_LABELS: Partial<Record<CountryId, CensusLabelSet>> = 
   CN: CN_IDENTITY.regionCensusLabels,
   BR: BR_IDENTITY.regionCensusLabels,
   DD: DD_IDENTITY.regionCensusLabels,
+  IN: IN_IDENTITY.regionCensusLabels,
+  AU: AU_IDENTITY.regionCensusLabels,
+  KR: KR_IDENTITY.regionCensusLabels,
+  TW: TW_IDENTITY.regionCensusLabels,
+  SA: SA_IDENTITY.regionCensusLabels,
+  IR: IR_IDENTITY.regionCensusLabels,
 };

@@ -55,6 +55,12 @@ export type StartingCountryId = Exclude<
   | "RTX"
   | "NEN"
   | "RCA"
+  | "IN"
+  | "AU"
+  | "KR"
+  | "TW"
+  | "SA"
+  | "IR"
 >;
 
 interface StartingEconomyFacts {

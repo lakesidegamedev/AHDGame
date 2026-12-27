@@ -57,6 +57,12 @@ import { AB_CABINET_SEAT_IDS, AB_MILITARY_BRANCHES } from "@/lib/countries/ab/in
 import { RTX_CABINET_SEAT_IDS, RTX_MILITARY_BRANCHES } from "@/lib/countries/rtx/institutionsFacts";
 import { NEN_CABINET_SEAT_IDS, NEN_MILITARY_BRANCHES } from "@/lib/countries/nen/institutionsFacts";
 import { RCA_CABINET_SEAT_IDS, RCA_MILITARY_BRANCHES } from "@/lib/countries/rca/institutionsFacts";
+import { IN_CABINET_SEAT_IDS, IN_MILITARY_BRANCHES } from "@/lib/countries/in/institutionsFacts";
+import { AU_CABINET_SEAT_IDS, AU_MILITARY_BRANCHES } from "@/lib/countries/au/institutionsFacts";
+import { KR_CABINET_SEAT_IDS, KR_MILITARY_BRANCHES } from "@/lib/countries/kr/institutionsFacts";
+import { TW_CABINET_SEAT_IDS, TW_MILITARY_BRANCHES } from "@/lib/countries/tw/institutionsFacts";
+import { SA_CABINET_SEAT_IDS, SA_MILITARY_BRANCHES } from "@/lib/countries/sa/institutionsFacts";
+import { IR_CABINET_SEAT_IDS, IR_MILITARY_BRANCHES } from "@/lib/countries/ir/institutionsFacts";
 
 export {
   MILITARY_COUNTRY_SCALE,
@@ -154,6 +160,12 @@ export const MILITARY_BRANCHES_BY_COUNTRY: Record<CountryId, Branch[]> = {
   RTX: RTX_MILITARY_BRANCHES,
   NEN: NEN_MILITARY_BRANCHES,
   RCA: RCA_MILITARY_BRANCHES,
+  IN: IN_MILITARY_BRANCHES,
+  AU: AU_MILITARY_BRANCHES,
+  KR: KR_MILITARY_BRANCHES,
+  TW: TW_MILITARY_BRANCHES,
+  SA: SA_MILITARY_BRANCHES,
+  IR: IR_MILITARY_BRANCHES,
 };
 
 /**
@@ -200,6 +212,12 @@ export const DEFENSE_POSITION_BY_COUNTRY: Record<CountryId, string | null> = {
   RTX: RTX_CABINET_SEAT_IDS.defense,
   NEN: NEN_CABINET_SEAT_IDS.defense,
   RCA: RCA_CABINET_SEAT_IDS.defense,
+  IN: IN_CABINET_SEAT_IDS.defense,
+  AU: AU_CABINET_SEAT_IDS.defense,
+  KR: KR_CABINET_SEAT_IDS.defense,
+  TW: TW_CABINET_SEAT_IDS.defense,
+  SA: SA_CABINET_SEAT_IDS.defense,
+  IR: IR_CABINET_SEAT_IDS.defense,
 };
 
 /** National readiness tier → global force modifier. */

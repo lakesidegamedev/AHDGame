@@ -25,17 +25,37 @@ describe("2027 era config", () => {
     expect(playable).toEqual(["CA", "US"]);
   });
 
-  it("lists two player nations, seven computer-run simulations and thirteen background", () => {
+  it("lists two player nations, nineteen computer-run simulations and eight background", () => {
     const byTier = (tier: string) =>
       config.nations
         .filter((nation) => nation.tier === tier)
         .map((nation) => nation.id)
         .sort();
     expect(byTier("player")).toEqual(["CA", "US"]);
-    expect(byTier("npp")).toEqual(["BR", "CN", "DE", "FR", "JP", "RU", "UK"]);
-    expect(byTier("background")).toHaveLength(13);
-    expect(config.nations).toHaveLength(22);
-    expect(new Set(config.nations.map((nation) => nation.id)).size).toBe(22);
+    expect(byTier("npp")).toEqual([
+      "AU",
+      "BR",
+      "CN",
+      "DE",
+      "FR",
+      "IN",
+      "IR",
+      "IT",
+      "JP",
+      "KR",
+      "NG",
+      "PL",
+      "RU",
+      "SA",
+      "SE",
+      "TR",
+      "TW",
+      "UK",
+      "UKR",
+    ]);
+    expect(byTier("background")).toHaveLength(8);
+    expect(config.nations).toHaveLength(29);
+    expect(new Set(config.nations.map((nation) => nation.id)).size).toBe(29);
   });
 
   it("keeps background countries out of the access map, so the globe does not name them", () => {
@@ -51,7 +71,13 @@ describe("2027 era config", () => {
   it("does not use the 2019 roster", () => {
     const ids = config.nations.map((nation) => nation.id);
     expect(ids).toContain("CA");
-    expect(ids).not.toContain("IN");
+    expect(ids).toContain("IN");
+    expect(ids).toContain("AU");
+    expect(ids).toContain("KR");
+    expect(ids).toContain("TW");
+    expect(ids).toContain("SA");
+    expect(ids).toContain("IR");
+    expect(ids).toHaveLength(29);
   });
 
   it("groups its country list by tier, not by Cold War bloc", () => {

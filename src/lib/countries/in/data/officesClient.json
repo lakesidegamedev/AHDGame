@@ -1,0 +1,65 @@
+{
+  "config": {
+    "governmentType": "parliamentaryRepublic",
+    "regionLabel": "Macro-Region",
+    "legislature": {
+      "name": "Parliament of India",
+      "lowerChamber": {
+        "key": "lokSabha",
+        "name": "Lok Sabha",
+        "shortName": "Lok Sabha",
+        "seats": 543,
+        "description": "543-member House of the People elected in single-member constituencies for five-year terms."
+      },
+      "upperChamber": {
+        "key": "rajyaSabha",
+        "name": "Rajya Sabha",
+        "shortName": "Rajya Sabha",
+        "seats": 245,
+        "description": "245-member Council of States representing India's states and union territories.",
+        "elected": true
+      }
+    },
+    "officeTypes": [
+      {
+        "key": "primeMinister",
+        "label": "Prime Minister",
+        "labelPlural": "Prime Ministers",
+        "isExecutive": true,
+        "isSubNational": false
+      },
+      {
+        "key": "president",
+        "label": "President",
+        "labelPlural": "Presidents",
+        "isExecutive": true,
+        "isSubNational": false,
+        "isHeadOfState": true
+      },
+      {
+        "key": "lokSabhaMp",
+        "label": "Member of Lok Sabha",
+        "labelPlural": "Members of Lok Sabha",
+        "chamberKey": "lokSabha",
+        "isExecutive": false,
+        "isSubNational": false
+      },
+      {
+        "key": "rajyaSabhaMp",
+        "label": "Member of Rajya Sabha",
+        "labelPlural": "Members of Rajya Sabha",
+        "chamberKey": "rajyaSabha",
+        "isExecutive": false,
+        "isSubNational": false
+      },
+      {
+        "key": "centralBankChair",
+        "label": "Governor of the RBI",
+        "labelPlural": "Governors of the RBI",
+        "isExecutive": false,
+        "isSubNational": false
+      }
+    ],
+    "lowerElectionSystem": { "snapElectionsAllowed": true }
+  }
+}

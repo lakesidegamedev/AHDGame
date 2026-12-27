@@ -529,7 +529,18 @@ export async function seedPLGovernmentFormation(
   log: (msg: string) => void,
   preset: string
 ) {
-  await seedModernTransitionGovernmentFormation(db, log, preset, "PL");
+  if (preset !== "2027-default") return;
+  const { buildPlGovernmentFormation } =
+    await import("@/lib/countries/pl/data/plGovernmentFormation");
+  const now = new Date();
+  const doc = await buildPlGovernmentFormation(db, now);
+  const { _id, ...formationData } = doc;
+  await governmentFormationsCollection(db).updateOne(
+    { _id },
+    { $set: { ...formationData, createdAt: now, updatedAt: now } },
+    { upsert: true }
+  );
+  log(`Seeded PL government formation (${doc.status})`);
 }
 
 /** Full 2027 substrate for one transition country, in dependency order (org last: it reads back the seeded parties). */

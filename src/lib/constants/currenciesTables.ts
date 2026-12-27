@@ -12,6 +12,7 @@ import type { SeedPresetId } from "./turnTime";
 import { FISCAL_ANCHORS_1991 } from "./fiscalAnchors1991";
 import { BGN_PER_EUR } from "@/lib/currency/rules/euroAdoption";
 import { RU_2027_RUB_PER_USD } from "@/lib/currency/rules/rubleTransition";
+import { UKR_2027_UAH_PER_USD } from "@/lib/currency/rules/hryvniaTransition";
 import { JP_ECONOMY } from "@/lib/countries/jp/economy";
 import { US_ECONOMY } from "@/lib/countries/us/economy";
 import { UK_ECONOMY } from "@/lib/countries/uk/economy";
@@ -59,6 +60,12 @@ import { AB_ECONOMY } from "@/lib/countries/ab/economy";
 import { RTX_ECONOMY } from "@/lib/countries/rtx/economy";
 import { NEN_ECONOMY } from "@/lib/countries/nen/economy";
 import { RCA_ECONOMY } from "@/lib/countries/rca/economy";
+import { IN_ECONOMY } from "@/lib/countries/in/economy";
+import { AU_ECONOMY } from "@/lib/countries/au/economy";
+import { KR_ECONOMY } from "@/lib/countries/kr/economy";
+import { TW_ECONOMY } from "@/lib/countries/tw/economy";
+import { SA_ECONOMY } from "@/lib/countries/sa/economy";
+import { IR_ECONOMY } from "@/lib/countries/ir/economy";
 
 /** Zod-compatible tuple for CurrencyCode validation */
 export const ZOD_CURRENCY_ENUM: [CurrencyCode, CurrencyCode, ...CurrencyCode[]] = [
@@ -82,6 +89,7 @@ export const ZOD_CURRENCY_ENUM: [CurrencyCode, CurrencyCode, ...CurrencyCode[]] 
   "CSK",
   "SUR",
   "RUB",
+  "UAH",
   "FRF",
   "ITL",
   "ESP",
@@ -92,6 +100,12 @@ export const ZOD_CURRENCY_ENUM: [CurrencyCode, CurrencyCode, ...CurrencyCode[]] 
   "ATS",
   "FIM",
   "DDM",
+  "INR",
+  "AUD",
+  "KRW",
+  "TWD",
+  "SAR",
+  "IRR",
 ];
 
 /**
@@ -120,6 +134,7 @@ export const ZOD_ACTIVE_CURRENCY_ENUM: [CurrencyCode, CurrencyCode, ...CurrencyC
   "NGN",
   "SUR",
   "RUB",
+  "UAH",
   "DDM",
   "FRF",
   "ITL",
@@ -139,6 +154,12 @@ export const ZOD_ACTIVE_CURRENCY_ENUM: [CurrencyCode, CurrencyCode, ...CurrencyC
   "PLN",
   "RON",
   "BGN",
+  "INR",
+  "AUD",
+  "KRW",
+  "TWD",
+  "SAR",
+  "IRR",
 ];
 
 // ── Spread schedule ──────────────────────────────────────────────────────────
@@ -514,6 +535,7 @@ export const INITIAL_RATES_2027: Partial<Record<CountryId, number>> = {
   CN: 7.1975,
   NG: 1478.97,
   RU: RU_2027_RUB_PER_USD,
+  UKR: UKR_2027_UAH_PER_USD,
   // Placeholder for forex invariants; DD is not seeded in this preset.
   DD: 2.22,
   FR: 4.2,
@@ -538,6 +560,12 @@ export const INITIAL_RATES_2027: Partial<Record<CountryId, number>> = {
   RTX: 1.0, // USD: shares the US rate (not forex-active)
   NEN: 1.0, // USD: shares the US rate (not forex-active)
   RCA: 1.0, // USD: shares the US rate (not forex-active)
+  IN: 83.5, // INR/USD continuity calibration
+  AU: 1.52, // AUD/USD continuity calibration
+  KR: 1380, // KRW/USD continuity calibration
+  TW: 32.0, // TWD/USD continuity calibration
+  SA: 3.75, // SAR/USD peg continuity calibration
+  IR: 42000, // IRR/USD official continuity calibration
 };
 
 /**
@@ -613,6 +641,12 @@ export const ECONOMIC_BASELINES: Partial<Record<CountryId, EconomicBaseline>> = 
   BR: BR_ECONOMY.economicBaseline,
   CN: CN_ECONOMY.economicBaseline,
   NG: NG_ECONOMY.economicBaseline,
+  IN: IN_ECONOMY.economicBaseline,
+  AU: AU_ECONOMY.economicBaseline,
+  KR: KR_ECONOMY.economicBaseline,
+  TW: TW_ECONOMY.economicBaseline,
+  SA: SA_ECONOMY.economicBaseline,
+  IR: IR_ECONOMY.economicBaseline,
 };
 
 /**
@@ -659,6 +693,12 @@ export const MONETARY_BASELINES: Record<CountryId, MonetaryBaseline> = {
   RTX: RTX_ECONOMY.monetary.baseline, // mirrors the US (US-dollar zone)
   NEN: NEN_ECONOMY.monetary.baseline, // mirrors the US (US-dollar zone)
   RCA: RCA_ECONOMY.monetary.baseline, // mirrors the US (US-dollar zone)
+  IN: IN_ECONOMY.monetary.baseline,
+  AU: AU_ECONOMY.monetary.baseline,
+  KR: KR_ECONOMY.monetary.baseline,
+  TW: TW_ECONOMY.monetary.baseline,
+  SA: SA_ECONOMY.monetary.baseline,
+  IR: IR_ECONOMY.monetary.baseline,
 };
 
 // ── FX Intervention (chair standing policy) ─────────────────────────────────

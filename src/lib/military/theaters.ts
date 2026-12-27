@@ -42,6 +42,12 @@ import { AB_IDENTITY } from "@/lib/countries/ab/identity";
 import { RTX_IDENTITY } from "@/lib/countries/rtx/identity";
 import { NEN_IDENTITY } from "@/lib/countries/nen/identity";
 import { RCA_IDENTITY } from "@/lib/countries/rca/identity";
+import { IN_IDENTITY } from "@/lib/countries/in/identity";
+import { AU_IDENTITY } from "@/lib/countries/au/identity";
+import { KR_IDENTITY } from "@/lib/countries/kr/identity";
+import { TW_IDENTITY } from "@/lib/countries/tw/identity";
+import { SA_IDENTITY } from "@/lib/countries/sa/identity";
+import { IR_IDENTITY } from "@/lib/countries/ir/identity";
 
 /**
  * Situation-board dressing for a nation's command: classification strip, high-command
@@ -105,6 +111,12 @@ export const COUNTRY_COMMAND_FLAVOR: Record<string, CountryCommandFlavor> = {
   BR: BR_IDENTITY.commandFlavor,
   SCO: SCO_IDENTITY.commandFlavor,
   WAL: WAL_IDENTITY.commandFlavor,
+  IN: IN_IDENTITY.commandFlavor,
+  AU: AU_IDENTITY.commandFlavor,
+  KR: KR_IDENTITY.commandFlavor,
+  TW: TW_IDENTITY.commandFlavor,
+  SA: SA_IDENTITY.commandFlavor,
+  IR: IR_IDENTITY.commandFlavor,
 };
 
 /** How the board names the viewer's alignment, from the live bloc roll. */

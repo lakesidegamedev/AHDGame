@@ -126,6 +126,7 @@ const BETA_PARLIAMENT_CYCLES: Record<
       | "csFederalAssembly"
       | "ruUnionCongress"
       | "ruDuma"
+      | "ukrRada"
       | "caCommons";
     periodHours: number;
   }
@@ -173,6 +174,7 @@ const BETA_PARLIAMENT_CYCLES: Record<
   unionCongressDeputy: { anchor: "ruUnionCongress", periodHours: 240 },
   // Russian State Duma (2027 start). Five-year term (240 turns). Null anchor elsewhere.
   dumaDeputy: { anchor: "ruDuma", periodHours: 240 },
+  radaDeputy: { anchor: "ukrRada", periodHours: 240 },
   // DD Volkskammer — single-list National Front. 4-year cycle (192 turns), the
   // GDR's early-era cadence (1950 → 1954 → 1958); matches the RU sibling's period
   // and — per the D3 note above — this row, not config termYears, drives the
@@ -463,6 +465,45 @@ export function canonicalTurnsForCycle(params: CanonicalCycleParams): CanonicalC
           cycle === 1
             ? anchors.ruPresident
             : anchors.ruPresident + (cycle - 1) * RU_PRESIDENT_CYCLE_TURNS;
+        return {
+          endTurn,
+          primaryEndTurn: endTurn - dur.generalDurationHours,
+          startTurn: cycle === 1 ? 1 : endTurn - dur.durationHours,
+        };
+      }
+      if (countryHasFeature("frElections", countryId)) {
+        if (anchors.frPresident == null) return null;
+        const FR_PRESIDENT_CYCLE_TURNS = 240;
+        const endTurn =
+          cycle === 1
+            ? anchors.frPresident
+            : anchors.frPresident + (cycle - 1) * FR_PRESIDENT_CYCLE_TURNS;
+        return {
+          endTurn,
+          primaryEndTurn: endTurn - dur.generalDurationHours,
+          startTurn: cycle === 1 ? 1 : endTurn - dur.durationHours,
+        };
+      }
+      if (countryHasFeature("plElections", countryId)) {
+        if (anchors.plPresident == null) return null;
+        const PL_PRESIDENT_CYCLE_TURNS = 240;
+        const endTurn =
+          cycle === 1
+            ? anchors.plPresident
+            : anchors.plPresident + (cycle - 1) * PL_PRESIDENT_CYCLE_TURNS;
+        return {
+          endTurn,
+          primaryEndTurn: endTurn - dur.generalDurationHours,
+          startTurn: cycle === 1 ? 1 : endTurn - dur.durationHours,
+        };
+      }
+      if (countryHasFeature("ukrElections", countryId)) {
+        if (anchors.ukrPresident == null) return null;
+        const UKR_PRESIDENT_CYCLE_TURNS = 240;
+        const endTurn =
+          cycle === 1
+            ? anchors.ukrPresident
+            : anchors.ukrPresident + (cycle - 1) * UKR_PRESIDENT_CYCLE_TURNS;
         return {
           endTurn,
           primaryEndTurn: endTurn - dur.generalDurationHours,

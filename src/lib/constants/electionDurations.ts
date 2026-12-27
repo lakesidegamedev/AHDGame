@@ -66,6 +66,8 @@ export const DEFAULT_DURATIONS: Record<
   republicSupremeSoviet: { durationHours: 48, primaryDurationHours: 24, generalDurationHours: 24 },
   // RU State Duma (2027-default presidential federation): 5-year cycle, 48h window.
   dumaDeputy: { durationHours: 48, primaryDurationHours: 24, generalDurationHours: 24 },
+  // UKR Verkhovna Rada (2027-default semi-presidential republic): 5-year cycle, 48h window.
+  radaDeputy: { durationHours: 48, primaryDurationHours: 24, generalDurationHours: 24 },
   // DD Volkskammer — GDR single-list National Front deputies (4-year cycle via
   // the canonicalCycle table, 48h window).
   volkskammerDeputy: { durationHours: 48, primaryDurationHours: 24, generalDurationHours: 24 },

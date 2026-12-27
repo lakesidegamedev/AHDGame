@@ -52,8 +52,20 @@ import { NG_GOVERNORS_2019 } from "@/lib/countries/ng/data/historicalSeats2019";
 import { SU_SUPREME_SOVIET_1953 } from "@/lib/countries/ru/data/historicalSeats1953";
 import { SU_SUPREME_SOVIET_1979 } from "@/lib/countries/ru/data/historicalSeats1979";
 import { RU_2027_SEATS } from "@/lib/countries/ru/data/historicalSeats2027";
+import { UKR_2027_SEATS } from "@/lib/countries/ukr/data/historicalSeats2027";
 import { FR_2027_SEATS } from "@/lib/countries/fr/data/historicalSeats2027";
 import { BR_2027_SEATS } from "@/lib/countries/br/data/historicalSeats2027";
+import { PL_2027_SEATS } from "@/lib/countries/pl/data/historicalSeats2027";
+import { TR_2027_SEATS } from "@/lib/countries/tr/data/historicalSeats2027";
+import { IT_2027_SEATS } from "@/lib/countries/it/data/historicalSeats2027";
+import { SE_2027_SEATS } from "@/lib/countries/se/data/historicalSeats2027";
+import { NG_2027_SEATS } from "@/lib/countries/ng/data/historicalSeats2027";
+import { IN_2027_SEATS } from "@/lib/countries/in/data/historicalSeats2027";
+import { AU_2027_SEATS } from "@/lib/countries/au/data/historicalSeats2027";
+import { KR_2027_SEATS } from "@/lib/countries/kr/data/historicalSeats2027";
+import { TW_2027_SEATS } from "@/lib/countries/tw/data/historicalSeats2027";
+import { SA_2027_SEATS } from "@/lib/countries/sa/data/historicalSeats2027";
+import { IR_2027_SEATS } from "@/lib/countries/ir/data/historicalSeats2027";
 import { UK_COMMONS_1987 } from "@/lib/countries/uk/data/historicalSeats1987";
 import {
   UK_FIRST_MINISTERS_1992,
@@ -477,7 +489,19 @@ export const SEAT_GROUPS_2027: SeatGroups = {
   // Canada seats its Commons only once the roster includes it.
   ...(tierFor("2027-default", "CA") === "absent" ? {} : { CA: CA_COMMONS_2027 }),
   ...(tierFor("2027-default", "RU") === "absent" ? {} : { RU: RU_2027_SEATS }),
+  ...(tierFor("2027-default", "UKR") === "absent" ? {} : { UKR: UKR_2027_SEATS }),
   ...(tierFor("2027-default", "FR") === "absent" ? {} : { FR: FR_2027_SEATS }),
+  ...(tierFor("2027-default", "PL") === "absent" ? {} : { PL: PL_2027_SEATS }),
+  ...(tierFor("2027-default", "TR") === "absent" ? {} : { TR: TR_2027_SEATS }),
+  ...(tierFor("2027-default", "IT") === "absent" ? {} : { IT: IT_2027_SEATS }),
+  ...(tierFor("2027-default", "SE") === "absent" ? {} : { SE: SE_2027_SEATS }),
+  ...(tierFor("2027-default", "NG") === "absent" ? {} : { NG: NG_2027_SEATS }),
+  ...(tierFor("2027-default", "IN") === "absent" ? {} : { IN: IN_2027_SEATS }),
+  ...(tierFor("2027-default", "AU") === "absent" ? {} : { AU: AU_2027_SEATS }),
+  ...(tierFor("2027-default", "KR") === "absent" ? {} : { KR: KR_2027_SEATS }),
+  ...(tierFor("2027-default", "TW") === "absent" ? {} : { TW: TW_2027_SEATS }),
+  ...(tierFor("2027-default", "SA") === "absent" ? {} : { SA: SA_2027_SEATS }),
+  ...(tierFor("2027-default", "IR") === "absent" ? {} : { IR: IR_2027_SEATS }),
 };
 
 export const SEAT_GROUPS_1992: SeatGroups = {

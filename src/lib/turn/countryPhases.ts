@@ -78,6 +78,7 @@ import {
   ensureWALElections,
   ensureFRElections,
   ensureFRSenateElections,
+  ensureFRPresidentialElection,
   ensureITElections,
   ensureITSenateElections,
   ensureESElections,
@@ -90,6 +91,7 @@ import {
   ensureTRSenateElections,
   ensurePLElections,
   ensurePLSenateElections,
+  ensurePLPresidentialElection,
   ensureCSElections,
   ensureCSNationsElections,
   ensureHUElections,
@@ -97,6 +99,8 @@ import {
   ensureBGElections,
   ensureYUElections,
   ensureUKRElections,
+  ensureUKRRadaElections,
+  ensureUKRPresidentialElection,
   ensureBLRElections,
   ensureBALElections,
   ensureSCOGovernorElections,
@@ -447,6 +451,7 @@ export const COUNTRY_ELECTION_PHASES: Partial<Record<CountryId, CountryElectionP
   PL: [
     { name: "plSejmElections", fn: ensurePLElections },
     { name: "plSenateElections", fn: ensurePLSenateElections },
+    { name: "plPresidentialElection", fn: ensurePLPresidentialElection },
   ],
   CS: [
     { name: "csChamberOfThePeopleElections", fn: ensureCSElections },
@@ -458,7 +463,11 @@ export const COUNTRY_ELECTION_PHASES: Partial<Record<CountryId, CountryElectionP
   YU: [{ name: "yuFederalAssemblyElections", fn: ensureYUElections }],
   // Union republics - republican Supreme Soviets. Same registry shape as the
   // satellites, different canonical anchor (see ensureUKRElections).
-  UKR: [{ name: "ukrSupremeSovietElections", fn: ensureUKRElections }],
+  UKR: [
+    { name: "ukrSupremeSovietElections", fn: ensureUKRElections },
+    { name: "ukrRadaElections", fn: ensureUKRRadaElections },
+    { name: "ukrPresidentialElection", fn: ensureUKRPresidentialElection },
+  ],
   BLR: [{ name: "blrSupremeSovietElections", fn: ensureBLRElections }],
   BAL: [{ name: "balSupremeSovietElections", fn: ensureBALElections }],
   // NG phases are no-ops while NG is `coming-soon` (gated in each ensure fn);
@@ -489,6 +498,7 @@ export const COUNTRY_ELECTION_PHASES: Partial<Record<CountryId, CountryElectionP
   FR: [
     { name: "frElections", fn: ensureFRElections },
     { name: "frSenateElections", fn: ensureFRSenateElections },
+    { name: "frPresidentialElection", fn: ensureFRPresidentialElection },
   ],
   IT: [
     { name: "itElections", fn: ensureITElections },

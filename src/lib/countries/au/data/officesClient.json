@@ -1,0 +1,65 @@
+{
+  "config": {
+    "governmentType": "parliamentaryMonarchy",
+    "regionLabel": "State or Territory",
+    "legislature": {
+      "name": "Parliament of Australia",
+      "lowerChamber": {
+        "key": "houseOfRepresentatives",
+        "name": "House of Representatives",
+        "shortName": "House",
+        "seats": 151,
+        "description": "151-member House of Representatives elected in single-member divisions for three-year terms."
+      },
+      "upperChamber": {
+        "key": "senate",
+        "name": "Senate",
+        "shortName": "Senate",
+        "seats": 76,
+        "description": "76-member Senate with 12 senators from each of the six states and 2 from each mainland territory.",
+        "elected": true
+      }
+    },
+    "officeTypes": [
+      {
+        "key": "primeMinister",
+        "label": "Prime Minister",
+        "labelPlural": "Prime Ministers",
+        "isExecutive": true,
+        "isSubNational": false
+      },
+      {
+        "key": "governorGeneral",
+        "label": "Governor-General",
+        "labelPlural": "Governors-General",
+        "isExecutive": true,
+        "isSubNational": false,
+        "isHeadOfState": true
+      },
+      {
+        "key": "mp",
+        "label": "Member of Parliament",
+        "labelPlural": "Members of Parliament",
+        "chamberKey": "houseOfRepresentatives",
+        "isExecutive": false,
+        "isSubNational": false
+      },
+      {
+        "key": "senator",
+        "label": "Senator",
+        "labelPlural": "Senators",
+        "chamberKey": "senate",
+        "isExecutive": false,
+        "isSubNational": false
+      },
+      {
+        "key": "centralBankChair",
+        "label": "Governor of the RBA",
+        "labelPlural": "Governors of the RBA",
+        "isExecutive": false,
+        "isSubNational": false
+      }
+    ],
+    "lowerElectionSystem": { "snapElectionsAllowed": true }
+  }
+}

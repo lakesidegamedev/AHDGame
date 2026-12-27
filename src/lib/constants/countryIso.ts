@@ -33,6 +33,12 @@ import { AB_ISO_NUMERIC } from "@/lib/countries/ab/geographyFacts";
 import { RTX_ISO_NUMERIC } from "@/lib/countries/rtx/geographyFacts";
 import { NEN_ISO_NUMERIC } from "@/lib/countries/nen/geographyFacts";
 import { RCA_ISO_NUMERIC } from "@/lib/countries/rca/geographyFacts";
+import { IN_ISO_NUMERIC } from "@/lib/countries/in/geographyFacts";
+import { AU_ISO_NUMERIC } from "@/lib/countries/au/geographyFacts";
+import { KR_ISO_NUMERIC } from "@/lib/countries/kr/geographyFacts";
+import { TW_ISO_NUMERIC } from "@/lib/countries/tw/geographyFacts";
+import { SA_ISO_NUMERIC } from "@/lib/countries/sa/geographyFacts";
+import { IR_ISO_NUMERIC } from "@/lib/countries/ir/geographyFacts";
 
 /** Natural-Earth ISO-numeric (topojson feature id) → in-game CountryId. */
 export const ISO_NUMERIC_TO_COUNTRY: Record<string, CountryId> = {
@@ -64,6 +70,12 @@ export const ISO_NUMERIC_TO_COUNTRY: Record<string, CountryId> = {
   "040": "AT",
   "246": "FI",
   "278": "DD", // former East Germany
+  "356": "IN",
+  "036": "AU",
+  "410": "KR",
+  "158": "TW",
+  "682": "SA",
+  "364": "IR",
 };
 
 /** Inverse of {@link ISO_NUMERIC_TO_COUNTRY}. */
@@ -103,6 +115,12 @@ export const COUNTRY_TO_ISO_NUMERIC: Record<CountryId, string> = {
   RTX: RTX_ISO_NUMERIC, // shares the US code; not on the commodity map until independence
   NEN: NEN_ISO_NUMERIC, // shares the US code; not on the commodity map until independence
   RCA: RCA_ISO_NUMERIC, // shares the US code; not on the commodity map until independence
+  IN: IN_ISO_NUMERIC,
+  AU: AU_ISO_NUMERIC,
+  KR: KR_ISO_NUMERIC,
+  TW: TW_ISO_NUMERIC,
+  SA: SA_ISO_NUMERIC,
+  IR: IR_ISO_NUMERIC,
 };
 
 /** Resolve a topojson feature id (ISO-numeric string) to a CountryId, or undefined. */

@@ -172,10 +172,10 @@ export const countriesPages: readonly WikiSeedPage[] = [
   },
   {
     slug: "background-countries",
-    lastUpdated: "2026-12-27",
+    lastUpdated: "2026-11-10",
     title: "Background Countries",
     description:
-      "The thirteen countries of a 2027 world that run as whole economies without regions or politicians: their page, briefs, debt, tariffs, sanctions, organization votes and trade.",
+      "The eight countries of a 2027 world that run as whole economies without regions or politicians: their page, briefs, debt, tariffs, sanctions, organization votes and trade.",
     content: backgroundCountriesContent,
     category: "countries",
     extraTags: ["2027", "background", "bonds", "currency"],

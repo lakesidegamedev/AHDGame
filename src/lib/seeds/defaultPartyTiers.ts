@@ -7,6 +7,12 @@ import { IE_ELECTIONS } from "@/lib/countries/ie/elections";
 import { CN_ELECTIONS } from "@/lib/countries/cn/elections";
 import { NG_ELECTIONS } from "@/lib/countries/ng/elections";
 import { CA_MAJOR_DEFAULT_PARTIES } from "@/lib/countries/ca/data/caParties";
+import { IN_MAJOR_DEFAULT_PARTIES } from "@/lib/countries/in/data/inParties";
+import { AU_MAJOR_DEFAULT_PARTIES } from "@/lib/countries/au/data/auParties";
+import { KR_MAJOR_DEFAULT_PARTIES } from "@/lib/countries/kr/data/krParties";
+import { TW_MAJOR_DEFAULT_PARTIES } from "@/lib/countries/tw/data/twParties";
+import { SA_MAJOR_DEFAULT_PARTIES } from "@/lib/countries/sa/data/saParties";
+import { IR_MAJOR_DEFAULT_PARTIES } from "@/lib/countries/ir/data/irParties";
 
 export interface MajorDefaultParty {
   abbr: string;
@@ -37,6 +43,12 @@ export const MAJOR_DEFAULT_PARTIES: Record<string, MajorDefaultParty[] | undefin
   CA: CA_MAJOR_DEFAULT_PARTIES,
   CN: CN_ELECTIONS.majorDefaultParties,
   NG: NG_ELECTIONS.majorDefaultParties,
+  IN: IN_MAJOR_DEFAULT_PARTIES,
+  AU: AU_MAJOR_DEFAULT_PARTIES,
+  KR: KR_MAJOR_DEFAULT_PARTIES,
+  TW: TW_MAJOR_DEFAULT_PARTIES,
+  SA: SA_MAJOR_DEFAULT_PARTIES,
+  IR: IR_MAJOR_DEFAULT_PARTIES,
 };
 
 /**

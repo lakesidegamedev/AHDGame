@@ -145,6 +145,75 @@ export const SLUG_TO_NAME: Record<string, string> = {
   ru_ldpr: "Liberal Democratic Party of Russia",
   ru_srzp: "A Just Russia - For Truth",
   ru_np: "New People",
+  // ── 2027 independent Ukraine parties ──────────────────────────────────────
+  ukr_sn: "Servant of the People",
+  ukr_es: "European Solidarity",
+  ukr_bat: "Batkivshchyna",
+  ukr_holos: "Holos",
+  ukr_pzzh: "Platform for Life and Peace",
+  // ── 2027 Polish Third Republic parties ────────────────────────────────────
+  pl_pis: "Prawo i Sprawiedliwość",
+  pl_ko: "Koalicja Obywatelska",
+  pl_td: "Trzecia Droga",
+  pl_lewica: "Nowa Lewica",
+  pl_konf: "Konfederacja",
+  // ── 2027 Turkish Republic parties ─────────────────────────────────────────
+  tr_akp: "Adalet ve Kalkınma Partisi",
+  tr_chp: "Cumhuriyet Halk Partisi",
+  tr_mhp: "Milliyetçi Hareket Partisi",
+  tr_iyi: "İYİ Parti",
+  tr_dem: "Halkların Eşitlik ve Demokrasi Partisi",
+  tr_yrp: "Yeniden Refah Partisi",
+  // ── 2027 Italian Republic parties ─────────────────────────────────────────
+  it_fdi: "Fratelli d'Italia",
+  it_pd: "Partito Democratico",
+  it_m5s: "Movimento 5 Stelle",
+  it_lega: "Lega",
+  it_fi: "Forza Italia",
+  it_avs: "Alleanza Verdi e Sinistra",
+  // ── 2027 Kingdom of Sweden parties ────────────────────────────────────────
+  se_sap: "Sveriges socialdemokratiska arbetareparti",
+  se_m: "Moderata samlingspartiet",
+  se_sd: "Sverigedemokraterna",
+  se_c: "Centerpartiet",
+  se_v: "Vänsterpartiet",
+  se_kd: "Kristdemokraterna",
+  se_mp: "Miljöpartiet de gröna",
+  se_l: "Liberalerna",
+  // ── 2027 Republic of India parties ────────────────────────────────────────
+  in_bjp: "Bharatiya Janata Party",
+  in_inc: "Indian National Congress",
+  in_sp: "Samajwadi Party",
+  in_aitc: "All India Trinamool Congress",
+  in_dmk: "Dravida Munnetra Kazhagam",
+  in_tdp: "Telugu Desam Party",
+  in_jdu: "Janata Dal (United)",
+  in_other: "Other Parties & Independents",
+  // ── 2027 Commonwealth of Australia parties ────────────────────────────────
+  au_alp: "Australian Labor Party",
+  au_lnp: "Liberal-National Coalition",
+  au_grn: "Australian Greens",
+  au_ind: "Crossbench & Independents",
+  // ── 2027 Republic of Korea parties ────────────────────────────────────────
+  kr_dpk: "Democratic Party of Korea",
+  kr_ppp: "People Power Party",
+  kr_rkp: "Rebuilding Korea Party",
+  kr_nrp: "New Reform Party",
+  kr_oth: "Other Parties & Independents",
+  // ── 2027 Taiwan parties ───────────────────────────────────────────────────
+  tw_dpp: "Democratic Progressive Party",
+  tw_kmt: "Kuomintang",
+  tw_tpp: "Taiwan People's Party",
+  tw_ind: "Independents",
+  // ── 2027 Saudi Arabia blocs ───────────────────────────────────────────────
+  sa_royal: "Royal Council Bloc",
+  sa_tech: "Vision Technocrat Faction",
+  sa_cons: "Conservative Consultative Bloc",
+  // ── 2027 Iran factions ────────────────────────────────────────────────────
+  ir_prin: "Principlist Coalition",
+  ir_ref: "Reformist Front",
+  ir_mod: "Moderate & Development Bloc",
+  ir_ind: "Independents & Minorities",
   dd_sed: "Sozialistische Einheitspartei Deutschlands",
   dd_cdu: "Christlich-Demokratische Union (Ost)",
   dd_ldpd: "Liberal-Demokratische Partei Deutschlands",
@@ -396,11 +465,18 @@ export function buildOfficeType(seat: HistoricalSeat): OfficeType | null {
         type: "senate",
         state: seat.state,
         ...(seat.senateClass && { senateClass: seat.senateClass }),
+        ...(seat.seatsHeld != null && { seatsHeld: seat.seatsHeld }),
       };
     case "president":
       return { type: "president" };
     case "primeMinister":
       return { type: "primeMinister" };
+    case "premier":
+      return { type: "premier" };
+    case "governorGeneral":
+      return { type: "governorGeneral" };
+    case "king":
+      return { type: "king" };
     case "vicePresident":
       // National executive — no sub-national state (seat.state carries the country code).
       return { type: "vicePresident" };
@@ -466,6 +542,14 @@ export function buildOfficeType(seat: HistoricalSeat): OfficeType | null {
     case "caCommons":
     case "dumaDeputy":
     case "federationCouncilMember":
+    case "sejmDeputy":
+    case "lokSabhaMp":
+    case "rajyaSabhaMp":
+    case "mp":
+    case "nationalAssemblyMp":
+    case "legislativeYuanMp":
+    case "majlisAlShuraMember":
+    case "majlisMp":
       // Beta-parliament office-type keys (FR/IT/ES/SE/TR + ES 1953 Cortes).
       // Multi-seat regional PR; seatsHeld varies per region.
       return { type: seat.officeType, state: seat.state, seatsHeld: seat.seatsHeld ?? 1 };
@@ -842,6 +926,23 @@ export async function seedFromSeats(
       // Russian Federation State Duma and Federation Council multi-seat blocs.
       seat.officeType === "dumaDeputy" ||
       seat.officeType === "federationCouncilMember" ||
+      // Ukraine Verkhovna Rada multi-seat regional blocs (2027-default).
+      seat.officeType === "radaDeputy" ||
+      // Poland Sejm multi-seat regional blocs (2027-default).
+      seat.officeType === "sejmDeputy" ||
+      // India Lok Sabha & Rajya Sabha multi-seat regional blocs (2027-default).
+      seat.officeType === "lokSabhaMp" ||
+      seat.officeType === "rajyaSabhaMp" ||
+      // Australia House of Representatives multi-seat regional blocs (2027-default).
+      seat.officeType === "mp" ||
+      // South Korea National Assembly multi-seat regional blocs (2027-default).
+      seat.officeType === "nationalAssemblyMp" ||
+      // Taiwan Legislative Yuan multi-seat regional blocs (2027-default).
+      seat.officeType === "legislativeYuanMp" ||
+      // Saudi Arabia Majlis al-Shura multi-seat regional blocs (2027-default).
+      seat.officeType === "majlisAlShuraMember" ||
+      // Iran Majlis multi-seat regional blocs (2027-default).
+      seat.officeType === "majlisMp" ||
       // BR multi-seat regional Senate blocs carry seatsHeld; US single-seat
       // Senate rows omit it and default to one seat at read time.
       (seat.officeType === "senate" && seat.seatsHeld != null)

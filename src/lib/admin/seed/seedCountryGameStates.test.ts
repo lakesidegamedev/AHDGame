@@ -191,7 +191,7 @@ describe("roster-driven enablement", () => {
   it("flags 2027 background countries and clears the flag in other presets (#5702)", async () => {
     const a = collectWrites();
     await seedCountryGameStates(a.db as unknown as Db, "2027-default", 2027);
-    expect(a.writes().find((w) => w.id === "IT")!.set).toMatchObject({
+    expect(a.writes().find((w) => w.id === "IE")!.set).toMatchObject({
       backgroundCountry: true,
       absentInEra: false,
       enabledForPlayers: false,

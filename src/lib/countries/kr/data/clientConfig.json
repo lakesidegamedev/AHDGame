@@ -1,0 +1,84 @@
+{
+  "config": {
+    "id": "KR",
+    "name": "South Korea",
+    "code": "KR",
+    "status": "coming-soon",
+    "flagEmoji": "🇰🇷",
+    "regionLabel": "Macro-Region",
+    "regionLabelPlural": "Macro-Regions",
+    "executiveTitle": "President",
+    "executiveRealmPhrase": "South Korea",
+    "executiveLabel": "Seoul",
+    "executivePath": "/country/kr/executive",
+    "governmentType": "presidential",
+    "governmentTypeLabel": "Presidential Republic",
+    "descriptor": "A presidential republic with a directly elected President, an appointed Prime Minister, and the unicameral 300-seat National Assembly.",
+    "heroImage": "https://flagcdn.com/w640/kr.png",
+    "overviewPath": "/country/kr",
+    "mapPath": "/country/kr/map",
+    "currencyCode": "KRW",
+    "centralGovernmentLabel": "National Budget",
+    "financeMinisterCabinetId": "minister_of_economy_and_finance",
+    "majorPartyIds": ["kr_dpk", "kr_ppp"],
+    "partyCreationNPPs": { "statesRequired": 2, "lockHomeState": false, "nppsPerState": 1 },
+    "legislature": {
+      "name": "National Assembly",
+      "path": "/country/kr/legislature",
+      "bicameral": false,
+      "lowerChamber": {
+        "key": "nationalAssembly",
+        "name": "National Assembly",
+        "shortName": "Assembly",
+        "seats": 300,
+        "description": "300-member unicameral National Assembly elected via parallel mixed-member representation for four-year terms."
+      }
+    },
+    "officeTypes": [
+      {
+        "key": "president",
+        "label": "President",
+        "isExecutive": true,
+        "isSubNational": false,
+        "isHeadOfState": true,
+        "labelPlural": "Presidents"
+      },
+      {
+        "key": "primeMinister",
+        "label": "Prime Minister",
+        "isExecutive": true,
+        "isSubNational": false,
+        "labelPlural": "Prime Ministers"
+      },
+      {
+        "key": "nationalAssemblyMp",
+        "label": "Member of the National Assembly",
+        "chamberKey": "nationalAssembly",
+        "isExecutive": false,
+        "isSubNational": false,
+        "labelPlural": "Members of the National Assembly"
+      },
+      {
+        "key": "centralBankChair",
+        "label": "Governor of the BOK",
+        "isExecutive": false,
+        "isSubNational": false,
+        "labelPlural": "Governors of the BOK"
+      }
+    ],
+    "electionSystems": {
+      "lowerChamber": "pr_hareQuota",
+      "headOfGovernment": "parliamentary",
+      "headOfState": "fptp"
+    },
+    "lowerElectionSystem": { "snapElectionsAllowed": false },
+    "centralBank": {
+      "name": "Bank of Korea",
+      "abbreviation": "BOK",
+      "heroImage": "https://flagcdn.com/w640/kr.png",
+      "defaultPrimeRate": 3
+    },
+    "usdExchangeRate": 0.0007246376811594203
+  },
+  "nationalAddressName": "President's Address to the National Assembly"
+}

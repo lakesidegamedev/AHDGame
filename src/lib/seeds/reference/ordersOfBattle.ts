@@ -47,6 +47,12 @@ import { BLR_ORDERS_OF_BATTLE } from "@/lib/countries/blr/institutionsFacts";
 import { UKR_ORDERS_OF_BATTLE } from "@/lib/countries/ukr/institutionsFacts";
 import { BAL_ORDERS_OF_BATTLE } from "@/lib/countries/bal/institutionsFacts";
 import { CA_ORDERS_OF_BATTLE } from "@/lib/countries/ca/institutionsFacts";
+import { IN_ORDERS_OF_BATTLE } from "@/lib/countries/in/institutionsFacts";
+import { AU_ORDERS_OF_BATTLE } from "@/lib/countries/au/institutionsFacts";
+import { KR_ORDERS_OF_BATTLE } from "@/lib/countries/kr/institutionsFacts";
+import { TW_ORDERS_OF_BATTLE } from "@/lib/countries/tw/institutionsFacts";
+import { SA_ORDERS_OF_BATTLE } from "@/lib/countries/sa/institutionsFacts";
+import { IR_ORDERS_OF_BATTLE } from "@/lib/countries/ir/institutionsFacts";
 
 export interface OrderOfBattleEntry {
   /** Must match a Branch id for this country (`MILITARY_BRANCHES_BY_COUNTRY`). */
@@ -117,6 +123,12 @@ export const ORDERS_OF_BATTLE: Partial<Record<CountryId, OrderOfBattleEntry[]>> 
    */
   IE: IE_ORDERS_OF_BATTLE,
   CA: CA_ORDERS_OF_BATTLE,
+  IN: IN_ORDERS_OF_BATTLE,
+  AU: AU_ORDERS_OF_BATTLE,
+  KR: KR_ORDERS_OF_BATTLE,
+  TW: TW_ORDERS_OF_BATTLE,
+  SA: SA_ORDERS_OF_BATTLE,
+  IR: IR_ORDERS_OF_BATTLE,
   /**
    * Straight out of Korea: infantry mass, almost no armour, a coastal navy that
    * barely existed, and a MiG-15 air force that had just fought the USAF. The
@@ -805,6 +817,99 @@ export const ORDERS_OF_BATTLE_BY_ERA: Partial<
       { branchId: "space", type: "Orbital Surveillance Delta", count: 1 },
       { branchId: "space", type: "Space Defense Squadron", count: 1 },
     ],
+    /** Armed Forces of Ukraine 2027 (wartime continuity calibration: Ground, Air, Naval). */
+    UKR: [
+      { branchId: "ground", type: "Infantry Division", count: 5 },
+      { branchId: "ground", type: "Armored Division", count: 1 },
+      { branchId: "ground", type: "Mechanized Brigade", count: 4 },
+      { branchId: "ground", type: "Artillery Regiment", count: 3 },
+      { branchId: "ground", type: "Air Defense Battalion", count: 2 },
+      { branchId: "ground", type: "Counter-Drone Battalion", count: 2 },
+      { branchId: "navy", type: "Frigate Squadron", count: 1 },
+      { branchId: "airforce", type: "Fighter Wing", count: 2 },
+      { branchId: "airforce", type: "Air Defense Wing", count: 2 },
+      { branchId: "airforce", type: "Drone Command", count: 3 },
+      { branchId: "airforce", type: "Loitering Munition Wing", count: 2 },
+    ],
+    /** Polish Armed Forces 2027 (modernized NATO eastern-flank posture: Land, Navy, Air Force). */
+    PL: [
+      { branchId: "ground", type: "Infantry Division", count: 3 },
+      { branchId: "ground", type: "Armored Division", count: 2 },
+      { branchId: "ground", type: "Mechanized Brigade", count: 3 },
+      { branchId: "ground", type: "Artillery Regiment", count: 3 },
+      { branchId: "ground", type: "Air Defense Battalion", count: 2 },
+      { branchId: "ground", type: "Counter-Drone Battalion", count: 1 },
+      { branchId: "navy", type: "Frigate Squadron", count: 1 },
+      { branchId: "navy", type: "Attack Submarine", count: 1 },
+      { branchId: "airforce", type: "Fighter Wing", count: 3 },
+      { branchId: "airforce", type: "Air Defense Wing", count: 2 },
+      { branchId: "airforce", type: "Drone Command", count: 1 },
+    ],
+    /** Turkish Armed Forces 2027 (Land Forces, Naval Forces, Air Force with UCAV wings). */
+    TR: [
+      { branchId: "ground", type: "Infantry Division", count: 4 },
+      { branchId: "ground", type: "Armored Division", count: 2 },
+      { branchId: "ground", type: "Mechanized Brigade", count: 3 },
+      { branchId: "ground", type: "Artillery Regiment", count: 2 },
+      { branchId: "ground", type: "Air Defense Battalion", count: 2 },
+      { branchId: "ground", type: "Counter-Drone Battalion", count: 1 },
+      { branchId: "navy", type: "Frigate Squadron", count: 2 },
+      { branchId: "navy", type: "Attack Submarine", count: 2 },
+      { branchId: "navy", type: "Amphibious Group", count: 1 },
+      { branchId: "airforce", type: "Fighter Wing", count: 3 },
+      { branchId: "airforce", type: "Air Defense Wing", count: 2 },
+      { branchId: "airforce", type: "Drone Command", count: 2 },
+    ],
+    /** Italian Armed Forces 2027 (Esercito, Marina, Aeronautica). */
+    IT: [
+      { branchId: "esercito", type: "Infantry Division", count: 3 },
+      { branchId: "esercito", type: "Armored Division", count: 1 },
+      { branchId: "esercito", type: "Mechanized Brigade", count: 3 },
+      { branchId: "esercito", type: "Artillery Regiment", count: 2 },
+      { branchId: "esercito", type: "Air Defense Battalion", count: 1 },
+      { branchId: "marina", type: "Carrier Strike Group", count: 1 },
+      { branchId: "marina", type: "Frigate Squadron", count: 3 },
+      { branchId: "marina", type: "Attack Submarine", count: 2 },
+      { branchId: "marina", type: "Amphibious Group", count: 1 },
+      { branchId: "aeronautica", type: "Fighter Wing", count: 3 },
+      { branchId: "aeronautica", type: "Air Defense Wing", count: 1 },
+      { branchId: "aeronautica", type: "Drone Command", count: 1 },
+    ],
+    /** Swedish Armed Forces 2027 (NATO Baltic defense posture: Armén, Marinen, Flygvapnet). */
+    SE: [
+      { branchId: "army", type: "Infantry Division", count: 1 },
+      { branchId: "army", type: "Mechanized Brigade", count: 3 },
+      { branchId: "army", type: "Artillery Regiment", count: 2 },
+      { branchId: "army", type: "Air Defense Battalion", count: 1 },
+      { branchId: "navy", type: "Frigate Squadron", count: 1 },
+      { branchId: "navy", type: "Attack Submarine", count: 2 },
+      { branchId: "airforce", type: "Fighter Wing", count: 3 },
+      { branchId: "airforce", type: "Air Defense Wing", count: 1 },
+      { branchId: "airforce", type: "Drone Command", count: 1 },
+    ],
+    /** Nigerian Armed Forces 2027 (Army, Navy, Air Force). */
+    NG: [
+      { branchId: "army", type: "Infantry Division", count: 3 },
+      { branchId: "army", type: "Mechanized Brigade", count: 2 },
+      { branchId: "army", type: "Artillery Regiment", count: 1 },
+      { branchId: "army", type: "Counter-Drone Battalion", count: 1 },
+      { branchId: "navy", type: "Frigate Squadron", count: 1 },
+      { branchId: "navy", type: "Amphibious Group", count: 1 },
+      { branchId: "airforce", type: "Fighter Wing", count: 2 },
+      { branchId: "airforce", type: "Drone Command", count: 1 },
+    ],
+    /** Indian Armed Forces 2027 (Army, Navy, Air Force). */
+    IN: IN_ORDERS_OF_BATTLE,
+    /** Australian Defence Force 2027 (Army, Royal Australian Navy, Royal Australian Air Force). */
+    AU: AU_ORDERS_OF_BATTLE,
+    /** Republic of Korea Armed Forces 2027 (ROKA, ROKN, ROKAF). */
+    KR: KR_ORDERS_OF_BATTLE,
+    /** Republic of China (Taiwan) Armed Forces 2027 (ROCA, ROCN, ROCAF). */
+    TW: TW_ORDERS_OF_BATTLE,
+    /** Saudi Armed Forces 2027 (RSLF, RSNF, RSAF). */
+    SA: SA_ORDERS_OF_BATTLE,
+    /** Islamic Republic of Iran Armed Forces 2027 (NEZAJA, NEDAJA, NAHAJA). */
+    IR: IR_ORDERS_OF_BATTLE,
   },
 };
 

@@ -430,6 +430,20 @@ export async function seedAllCountryData(
       await seedModernTransitionCountry(db, resetReference, log, preset, "RU");
       const { seedBG2027 } = await import("./seed/seedBG2027");
       await seedBG2027(db, resetReference, log, preset);
+      const { seedUKR2027 } = await import("./seed/seedUKR2027");
+      await seedUKR2027(db, resetReference, log, preset);
+      const { seedIN2027 } = await import("./seed/seedIN2027");
+      await seedIN2027(db, resetReference, log, preset);
+      const { seedAU2027 } = await import("./seed/seedAU2027");
+      await seedAU2027(db, resetReference, log, preset);
+      const { seedKR2027 } = await import("./seed/seedKR2027");
+      await seedKR2027(db, resetReference, log, preset);
+      const { seedTW2027 } = await import("./seed/seedTW2027");
+      await seedTW2027(db, resetReference, log, preset);
+      const { seedSA2027 } = await import("./seed/seedSA2027");
+      await seedSA2027(db, resetReference, log, preset);
+      const { seedIR2027 } = await import("./seed/seedIR2027");
+      await seedIR2027(db, resetReference, log, preset);
     })(),
     pack(async (log) => {
       const { seedCA2027 } = await import("./seed/seedCA2027");
