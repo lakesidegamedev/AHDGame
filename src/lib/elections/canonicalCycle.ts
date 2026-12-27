@@ -127,7 +127,17 @@ const BETA_PARLIAMENT_CYCLES: Record<
       | "ruUnionCongress"
       | "ruDuma"
       | "ukrRada"
-      | "caCommons";
+      | "caCommons"
+      | "mxDeputies"
+      | "mxSenate"
+      | "zaNationalAssembly"
+      | "inLokSabha"
+      | "inRajyaSabha"
+      | "auHouse"
+      | "krNationalAssembly"
+      | "twLegislativeYuan"
+      | "saMajlisAlShura"
+      | "irMajlis";
     periodHours: number;
   }
 > = {
@@ -175,6 +185,16 @@ const BETA_PARLIAMENT_CYCLES: Record<
   // Russian State Duma (2027 start). Five-year term (240 turns). Null anchor elsewhere.
   dumaDeputy: { anchor: "ruDuma", periodHours: 240 },
   radaDeputy: { anchor: "ukrRada", periodHours: 240 },
+  mxDeputies: { anchor: "mxDeputies", periodHours: 144 },
+  mxSenate: { anchor: "mxSenate", periodHours: 288 },
+  zaNationalAssembly: { anchor: "zaNationalAssembly", periodHours: 240 },
+  lokSabha: { anchor: "inLokSabha", periodHours: 240 },
+  rajyaSabha: { anchor: "inRajyaSabha", periodHours: 288 },
+  auHouse: { anchor: "auHouse", periodHours: 144 },
+  krNationalAssembly: { anchor: "krNationalAssembly", periodHours: 192 },
+  legislativeYuan: { anchor: "twLegislativeYuan", periodHours: 192 },
+  majlisAlShura: { anchor: "saMajlisAlShura", periodHours: 192 },
+  irMajlis: { anchor: "irMajlis", periodHours: 192 },
   // DD Volkskammer — single-list National Front. 4-year cycle (192 turns), the
   // GDR's early-era cadence (1950 → 1954 → 1958); matches the RU sibling's period
   // and — per the D3 note above — this row, not config termYears, drives the
@@ -504,6 +524,58 @@ export function canonicalTurnsForCycle(params: CanonicalCycleParams): CanonicalC
           cycle === 1
             ? anchors.ukrPresident
             : anchors.ukrPresident + (cycle - 1) * UKR_PRESIDENT_CYCLE_TURNS;
+        return {
+          endTurn,
+          primaryEndTurn: endTurn - dur.generalDurationHours,
+          startTurn: cycle === 1 ? 1 : endTurn - dur.durationHours,
+        };
+      }
+      if (countryHasFeature("mxElections", countryId)) {
+        if (anchors.mxPresident == null) return null;
+        const MX_PRESIDENT_CYCLE_TURNS = 288;
+        const endTurn =
+          cycle === 1
+            ? anchors.mxPresident
+            : anchors.mxPresident + (cycle - 1) * MX_PRESIDENT_CYCLE_TURNS;
+        return {
+          endTurn,
+          primaryEndTurn: endTurn - dur.generalDurationHours,
+          startTurn: cycle === 1 ? 1 : endTurn - dur.durationHours,
+        };
+      }
+      if (countryHasFeature("krElections", countryId)) {
+        if (anchors.krPresident == null) return null;
+        const KR_PRESIDENT_CYCLE_TURNS = 240;
+        const endTurn =
+          cycle === 1
+            ? anchors.krPresident
+            : anchors.krPresident + (cycle - 1) * KR_PRESIDENT_CYCLE_TURNS;
+        return {
+          endTurn,
+          primaryEndTurn: endTurn - dur.generalDurationHours,
+          startTurn: cycle === 1 ? 1 : endTurn - dur.durationHours,
+        };
+      }
+      if (countryHasFeature("twElections", countryId)) {
+        if (anchors.twPresident == null) return null;
+        const TW_PRESIDENT_CYCLE_TURNS = 192;
+        const endTurn =
+          cycle === 1
+            ? anchors.twPresident
+            : anchors.twPresident + (cycle - 1) * TW_PRESIDENT_CYCLE_TURNS;
+        return {
+          endTurn,
+          primaryEndTurn: endTurn - dur.generalDurationHours,
+          startTurn: cycle === 1 ? 1 : endTurn - dur.durationHours,
+        };
+      }
+      if (countryHasFeature("irElections", countryId)) {
+        if (anchors.irPresident == null) return null;
+        const IR_PRESIDENT_CYCLE_TURNS = 192;
+        const endTurn =
+          cycle === 1
+            ? anchors.irPresident
+            : anchors.irPresident + (cycle - 1) * IR_PRESIDENT_CYCLE_TURNS;
         return {
           endTurn,
           primaryEndTurn: endTurn - dur.generalDurationHours,

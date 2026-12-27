@@ -358,4 +358,20 @@ export const COUNTRY_DISPLAY_LABELS: Record<CountryId, CountryDisplayLabel> = {
     regionLabel: "Macro-Region",
     regionLabelPlural: "Macro-Regions",
   },
+  MX: {
+    name: "Mexico",
+    exchangeName: "BMV",
+    flagEmoji: "🇲🇽",
+    executiveLabel: "Mexico City",
+    regionLabel: "Macro-Region",
+    regionLabelPlural: "Macro-Regions",
+  },
+  ZA: {
+    name: "South Africa",
+    exchangeName: "JSE",
+    flagEmoji: "🇿🇦",
+    executiveLabel: "Pretoria",
+    regionLabel: "Macro-Region",
+    regionLabelPlural: "Macro-Regions",
+  },
 };

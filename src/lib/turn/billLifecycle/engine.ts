@@ -77,7 +77,28 @@ import {
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { billsCollection } from "@/lib/db/repositories/bills";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { seatsCollection } from "@/lib/db/repositories/seats";
 import { openPresidentialRatification } from "@/lib/countries/us/elections/presidentialRatification";
+
+/**
+ * Pure check for unicameral US RP bill routing: when the US runs in RP mode
+ * (`regionMode === "rp"`) or has zero live `senate` seats, passed House bills
+ * skip the second chamber and route directly to Presidential assent/veto.
+ */
+export function shouldRouteUsHouseBillDirectlyToExecutive(opts: {
+  countryId?: string;
+  currentChamber?: string;
+  voteField: "votes" | "otherChamberVotes";
+  regionMode?: "full" | "rp";
+  senateSeatCount?: number;
+}): boolean {
+  if (opts.countryId !== undefined && !countryHasFeature("usAdmin", opts.countryId)) return false;
+  if (opts.voteField !== "votes") return false;
+  if (opts.currentChamber !== "house") return false;
+  if (opts.regionMode === "rp") return true;
+  return opts.senateSeatCount === 0;
+}
 
 export interface BillLifecycleResult {
   billsProcessed: number;
@@ -909,6 +930,53 @@ async function closeChamberVoteStage(
             claimRevision
           );
           return;
+        }
+      }
+
+      // RP-mode US congress is unicameral (no Senate seats): route passed House
+      // bills straight to Presidential assent/veto so they never stall.
+      if (
+        countryHasFeature("usAdmin", config.country) &&
+        config.level === "national" &&
+        stage.voteField === "votes" &&
+        bill.currentChamber === "house"
+      ) {
+        const gsMode = await gameStateCollection<{ _id: string; regionMode?: "full" | "rp" }>(
+          db
+        ).findOne({ _id: "current" }, { projection: { regionMode: 1 } });
+        const senateSeatCount =
+          gsMode?.regionMode === "rp"
+            ? 0
+            : await seatsCollection(db).countDocuments({
+                countryId: config.country,
+                electionType: "senate",
+              });
+        if (
+          shouldRouteUsHouseBillDirectlyToExecutive({
+            countryId: bill.countryId ?? config.country,
+            currentChamber: bill.currentChamber,
+            voteField: stage.voteField,
+            regionMode: gsMode?.regionMode,
+            senateSeatCount,
+          })
+        ) {
+          const execStage = config.stages.find(
+            (s): s is ExecutiveActionStage => s.kind === "executiveAction"
+          );
+          if (execStage) {
+            await enterExecutive(
+              db,
+              bill,
+              execStage,
+              stage.voteField,
+              fields,
+              now,
+              currentTurn,
+              result,
+              claimRevision
+            );
+            return;
+          }
         }
       }
 

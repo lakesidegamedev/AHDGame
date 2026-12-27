@@ -203,25 +203,33 @@ describe("2027 landing tiers", () => {
   });
 
   it("colours the computer-run full simulations as Economic Powers", () => {
-    expect(tierOf("826")).toBe("economic"); // United Kingdom
-    expect(tierOf("276")).toBe("economic"); // Germany
-    expect(tierOf("392")).toBe("economic"); // Japan
-    expect(tierOf("156")).toBe("economic"); // China
-    expect(tierOf("643")).toBe("economic"); // Russia
-    expect(tierOf("250")).toBe("economic"); // France
-    expect(tierOf("076")).toBe("economic"); // Brazil
-    expect(tierOf("804")).toBe("economic"); // Ukraine
-    expect(tierOf("616")).toBe("economic"); // Poland
-    expect(tierOf("792")).toBe("economic"); // Turkey
-    expect(tierOf("380")).toBe("economic"); // Italy
-    expect(tierOf("752")).toBe("economic"); // Sweden
-    expect(tierOf("566")).toBe("economic"); // Nigeria
-    expect(tierOf("356")).toBe("economic"); // India
-    expect(tierOf("036")).toBe("economic"); // Australia
-    expect(tierOf("410")).toBe("economic"); // South Korea
-    expect(tierOf("158")).toBe("economic"); // Taiwan
-    expect(tierOf("682")).toBe("economic"); // Saudi Arabia
-    expect(tierOf("364")).toBe("economic"); // Iran
+    // UK, DE, JP, CN, RU, FR, BR, UKR, PL, TR, IT, SE, NG, IN, AU, KR, TW, SA, IR, MX, ZA.
+    const expectedEconomicIds = [
+      "826",
+      "276",
+      "392",
+      "156",
+      "643",
+      "250",
+      "076",
+      "804",
+      "616",
+      "792",
+      "380",
+      "752",
+      "566",
+      "356",
+      "036",
+      "410",
+      "158",
+      "682",
+      "364",
+      "484",
+      "710",
+    ];
+    for (const id of expectedEconomicIds) {
+      expect(tierOf(id), id).toBe("economic");
+    }
   });
 
   it("leaves the eight background countries out of the named tiers", () => {
@@ -235,11 +243,11 @@ describe("2027 landing tiers", () => {
     }
   });
 
-  it("names exactly two player, nineteen economic and no battleground features", () => {
+  it("names exactly two player, twenty-one economic and no battleground features", () => {
     // bi: overlay keys duplicate their owners, so count real map features only.
     const real = [...lookup.entries()].filter(([key]) => !key.startsWith("bi:"));
     expect(real.filter(([, tier]) => tier === "player")).toHaveLength(2);
-    expect(real.filter(([, tier]) => tier === "economic")).toHaveLength(19);
+    expect(real.filter(([, tier]) => tier === "economic")).toHaveLength(21);
     expect(real.filter(([, tier]) => tier === "battleground")).toHaveLength(0);
   });
 

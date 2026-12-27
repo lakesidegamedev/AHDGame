@@ -107,6 +107,20 @@ import {
   ensureWALGovernorElections,
   ensureSCORegionalCouncilElections,
   ensureWALRegionalCouncilElections,
+  ensureMXDeputiesElections,
+  ensureMXSenateElections,
+  ensureMXPresidentialElection,
+  ensureZANationalAssemblyElections,
+  ensureINLokSabhaElections,
+  ensureINRajyaSabhaElections,
+  ensureAUHouseElections,
+  ensureKRNationalAssemblyElections,
+  ensureKRPresidentialElection,
+  ensureTWLegislativeYuanElections,
+  ensureTWPresidentialElection,
+  ensureSAMajlisAlShuraElections,
+  ensureIRMajlisElections,
+  ensureIRPresidentialElection,
 } from "@/lib/elections/scheduling";
 import {
   getParliamentaryCountryIds,
@@ -518,6 +532,30 @@ export const COUNTRY_ELECTION_PHASES: Partial<Record<CountryId, CountryElectionP
   GR: [{ name: "grElections", fn: ensureGRElections }],
   AT: [{ name: "atElections", fn: ensureATElections }],
   FI: [{ name: "fiElections", fn: ensureFIElections }],
+  MX: [
+    { name: "mxDeputiesElections", fn: ensureMXDeputiesElections },
+    { name: "mxSenateElections", fn: ensureMXSenateElections },
+    { name: "mxPresidentialElection", fn: ensureMXPresidentialElection },
+  ],
+  ZA: [{ name: "zaNationalAssemblyElections", fn: ensureZANationalAssemblyElections }],
+  IN: [
+    { name: "inLokSabhaElections", fn: ensureINLokSabhaElections },
+    { name: "inRajyaSabhaElections", fn: ensureINRajyaSabhaElections },
+  ],
+  AU: [{ name: "auHouseElections", fn: ensureAUHouseElections }],
+  KR: [
+    { name: "krNationalAssemblyElections", fn: ensureKRNationalAssemblyElections },
+    { name: "krPresidentialElection", fn: ensureKRPresidentialElection },
+  ],
+  TW: [
+    { name: "twLegislativeYuanElections", fn: ensureTWLegislativeYuanElections },
+    { name: "twPresidentialElection", fn: ensureTWPresidentialElection },
+  ],
+  SA: [{ name: "saMajlisAlShuraElections", fn: ensureSAMajlisAlShuraElections }],
+  IR: [
+    { name: "irMajlisElections", fn: ensureIRMajlisElections },
+    { name: "irPresidentialElection", fn: ensureIRPresidentialElection },
+  ],
 };
 
 // ─── Parliamentary government helpers ─────────────────────────────────────────

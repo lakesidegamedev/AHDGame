@@ -27,6 +27,7 @@ export const COUNTRY_DISPLAY_CODES: Readonly<Record<string, string>> = {
   IT: "IT",
   JP: "JP",
   KR: "KR",
+  MX: "MX",
   NG: "NG",
   PL: "PL",
   QC: "QC",
@@ -46,4 +47,5 @@ export const COUNTRY_DISPLAY_CODES: Readonly<Record<string, string>> = {
   US: "US",
   WAL: "WAL",
   YU: "YU",
+  ZA: "ZA",
 };

@@ -23,6 +23,7 @@ import { ieParties } from "@/lib/countries/ie/data/ieParties";
 import { ieRegions } from "@/lib/countries/ie/data/ieRegions";
 import { formatMoney as formatUiMoney } from "@/lib/ui/numbers";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
+import { clampStatesRequired } from "@/lib/world/rp/rpSmallCountryScaling";
 
 export type StartingCountryId = Exclude<
   CountryId,
@@ -61,6 +62,8 @@ export type StartingCountryId = Exclude<
   | "TW"
   | "SA"
   | "IR"
+  | "MX"
+  | "ZA"
 >;
 
 interface StartingEconomyFacts {
@@ -400,11 +403,18 @@ export function ideologyLabel(axis: "economic" | "social", value: number): strin
   return "Traditionalist";
 }
 
-export function formatPartyCreationRule(countryId: StartingCountryId): string {
+export function formatPartyCreationRule(
+  countryId: StartingCountryId,
+  liveStateCount?: number
+): string {
   const rule = COUNTRY_CLIENT_CONFIGS[countryId].partyCreationNPPs;
-  const regionCount = rule.statesRequired + (rule.lockHomeState ? 1 : 0);
+  const rawRegionCount = rule.statesRequired + (rule.lockHomeState ? 1 : 0);
+  const regionCount =
+    liveStateCount !== undefined
+      ? clampStatesRequired(rawRegionCount, liveStateCount)
+      : rawRegionCount;
   const totalNpps = regionCount * rule.nppsPerState;
-  return `${regionCount} regions, ${totalNpps} NPPs`;
+  return `${regionCount} ${regionCount === 1 ? "region" : "regions"}, ${totalNpps} NPPs`;
 }
 
 export function getGovernmentOpening(countryId: StartingCountryId): string {

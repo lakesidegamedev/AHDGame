@@ -53,6 +53,8 @@ import { KR_ORDERS_OF_BATTLE } from "@/lib/countries/kr/institutionsFacts";
 import { TW_ORDERS_OF_BATTLE } from "@/lib/countries/tw/institutionsFacts";
 import { SA_ORDERS_OF_BATTLE } from "@/lib/countries/sa/institutionsFacts";
 import { IR_ORDERS_OF_BATTLE } from "@/lib/countries/ir/institutionsFacts";
+import { MX_ORDERS_OF_BATTLE } from "@/lib/countries/mx/institutionsFacts";
+import { ZA_ORDERS_OF_BATTLE } from "@/lib/countries/za/institutionsFacts";
 
 export interface OrderOfBattleEntry {
   /** Must match a Branch id for this country (`MILITARY_BRANCHES_BY_COUNTRY`). */
@@ -129,6 +131,8 @@ export const ORDERS_OF_BATTLE: Partial<Record<CountryId, OrderOfBattleEntry[]>> 
   TW: TW_ORDERS_OF_BATTLE,
   SA: SA_ORDERS_OF_BATTLE,
   IR: IR_ORDERS_OF_BATTLE,
+  MX: MX_ORDERS_OF_BATTLE,
+  ZA: ZA_ORDERS_OF_BATTLE,
   /**
    * Straight out of Korea: infantry mass, almost no armour, a coastal navy that
    * barely existed, and a MiG-15 air force that had just fought the USAF. The
@@ -910,6 +914,10 @@ export const ORDERS_OF_BATTLE_BY_ERA: Partial<
     SA: SA_ORDERS_OF_BATTLE,
     /** Islamic Republic of Iran Armed Forces 2027 (NEZAJA, NEDAJA, NAHAJA). */
     IR: IR_ORDERS_OF_BATTLE,
+    /** Mexican Armed Forces 2027 (EM, ARM, FAM). */
+    MX: MX_ORDERS_OF_BATTLE,
+    /** South African National Defence Force 2027 (SAA, SAN, SAAF). */
+    ZA: ZA_ORDERS_OF_BATTLE,
   },
 };
 

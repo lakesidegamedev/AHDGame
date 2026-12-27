@@ -56,6 +56,22 @@ export {
   ensureTRElections,
   ensureTRSenateElections,
 } from "./countries/betaParliaments";
+export {
+  ensureAUHouseElections,
+  ensureINLokSabhaElections,
+  ensureINRajyaSabhaElections,
+  ensureIRMajlisElections,
+  ensureIRPresidentialElection,
+  ensureKRNationalAssemblyElections,
+  ensureKRPresidentialElection,
+  ensureMXDeputiesElections,
+  ensureMXPresidentialElection,
+  ensureMXSenateElections,
+  ensureSAMajlisAlShuraElections,
+  ensureTWLegislativeYuanElections,
+  ensureTWPresidentialElection,
+  ensureZANationalAssemblyElections,
+} from "./countries/rp2027ExpandedSpecs";
 export { ensureFRPresidentialElection } from "@/lib/countries/fr/elections/perpetual";
 export { ensurePLPresidentialElection } from "@/lib/countries/pl/elections/perpetual";
 export {

@@ -39,8 +39,10 @@ import {
   type MacroForeignPolicyState,
   type PendingTariffWrite,
   type ScriptedEmbargo,
+  type StancePole,
   type WarSides,
 } from "./rules/foreignPolicy";
+import { computeBackgroundOutlookModifiers } from "@/lib/antagonist/rules/backgroundOutlookEffects";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { crisesCollection } from "@/lib/db/repositories/crises";
 import { crisisInteractionsCollection } from "@/lib/db/repositories/crisisInteractions";
@@ -290,7 +292,10 @@ function pushLog(
  * the trade-balance pressure. Synchronous; the caller applies the writes.
  */
 export function planBackgroundForeignPolicy(
-  country: Pick<MacroCountryState, "entityId" | "fundedTrade" | "tradeExposure"> & {
+  country: Pick<
+    MacroCountryState,
+    "entityId" | "fundedTrade" | "tradeExposure" | "backgroundPolicyOutlook"
+  > & {
     foreignPolicy?: MacroForeignPolicyState;
   },
   politics: NationalPoliticsState | undefined,
@@ -299,6 +304,7 @@ export function planBackgroundForeignPolicy(
 ): ForeignPolicyPlan {
   const countryId = country.entityId as string;
   const prior = country.foreignPolicy;
+  const outlookMods = computeBackgroundOutlookModifiers(country.backgroundPolicyOutlook, turn);
   const stance = foreignStance(politics ? governmentLean(politics) : null);
   const approval = politics?.approval ?? 50;
   const blocOf = (id: string) => blocOfAlignment(id, context.alignments.get(id));
@@ -307,8 +313,17 @@ export function planBackgroundForeignPolicy(
   const partners = partnersOf(countryId, context.orgsByCountry);
   const log: ForeignPolicyLogEntry[] = [];
 
-  // Tariffs, stepped toward the stance.
-  const target = targetTariffStance({ countryId, stance, euMember: orgs.has("EU"), bloc });
+  // Tariffs, stepped toward the stance. Treaty-bound EU members keep the common tariff.
+  const baseTarget = targetTariffStance({ countryId, stance, euMember: orgs.has("EU"), bloc });
+  const target =
+    !orgs.has("EU") && outlookMods.tariffBias !== 0
+      ? {
+          ...baseTarget,
+          economyWide: Math.round(
+            Math.min(0.5, Math.max(0, baseTarget.economyWide / 100 + outlookMods.tariffBias)) * 100
+          ),
+        }
+      : baseTarget;
   // Rates decided on an earlier tick but not confirmed written still count as current.
   const pendingTariffs = prior?.pendingTariffs ?? [];
   const tariffKey = (t: { scopeType: string; targetOriginCountryId?: string }) =>
@@ -499,12 +514,30 @@ export function planBackgroundForeignPolicy(
   const undelivered = [...writeByKey.values()];
 
   const alignment = context.alignments.get(countryId);
+  const alignmentShares = alignment?.shares ?? {};
+  const alignmentPull: Partial<Record<StancePole, number>> = {
+    ...stanceAlignmentPull(stance, alignmentShares),
+  };
+  if (outlookMods.blocTiltDelta !== 0) {
+    const beijing = alignmentShares.BEIJING ?? 0;
+    const moscow = alignmentShares.MOSCOW ?? 0;
+    // Negative alignmentTilt leans West/market; positive leans East/state.
+    const pole: StancePole =
+      outlookMods.blocTiltDelta < 0 ? "WASHINGTON" : moscow > beijing ? "MOSCOW" : "BEIJING";
+    const delta = Math.abs(outlookMods.blocTiltDelta);
+    const nextPull = Math.round(((alignmentPull[pole] ?? 0) + delta) * 1000) / 1000;
+    if (nextPull === 0) {
+      delete alignmentPull[pole];
+    } else {
+      alignmentPull[pole] = nextPull;
+    }
+  }
   return {
     countryId,
     state: {
       stance,
       bloc,
-      alignmentPull: stanceAlignmentPull(stance, alignment?.shares ?? {}),
+      alignmentPull,
       tariff: { economyWide: retried ? (currentWide ?? economyWide) : economyWide, targeted },
       tradePressure,
       pendingTariffs: undelivered,

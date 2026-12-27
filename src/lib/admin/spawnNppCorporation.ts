@@ -104,6 +104,8 @@ import { KR_NPP_CAPITAL_STATE } from "@/lib/countries/kr/geographyFacts";
 import { TW_NPP_CAPITAL_STATE } from "@/lib/countries/tw/geographyFacts";
 import { SA_NPP_CAPITAL_STATE } from "@/lib/countries/sa/geographyFacts";
 import { IR_NPP_CAPITAL_STATE } from "@/lib/countries/ir/geographyFacts";
+import { MX_NPP_CAPITAL_STATE } from "@/lib/countries/mx/geographyFacts";
+import { ZA_NPP_CAPITAL_STATE } from "@/lib/countries/za/geographyFacts";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
@@ -171,6 +173,8 @@ export const NPP_CAPITAL_STATES: Record<CountryId, string> = {
   TW: TW_NPP_CAPITAL_STATE,
   SA: SA_NPP_CAPITAL_STATE,
   IR: IR_NPP_CAPITAL_STATE,
+  MX: MX_NPP_CAPITAL_STATE,
+  ZA: ZA_NPP_CAPITAL_STATE,
 };
 
 export interface SpawnNppCorporationInput {

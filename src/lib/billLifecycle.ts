@@ -22,6 +22,7 @@ export {
   didPassWithFilibusterCheck,
   notifyPresidentBillAwaitingSignature,
 } from "@/lib/turn/billLifecycle/lifecycleHelpers";
+export { shouldRouteUsHouseBillDirectlyToExecutive } from "@/lib/turn/billLifecycle/engine";
 export type { BillLifecycleResult };
 
 export async function processBillLifecycle(

@@ -97,6 +97,49 @@ export const BACKGROUND_2027_PROFILES: Readonly<Record<string, Background2027Pro
     trendGrowth: 0.017,
     rationale: "Shipping and tourism economy still carrying very high public debt.",
   },
+  CA: {
+    fiscalCapacity: 0.41,
+    stability: 0.84,
+    tradeExposure: 0.56,
+    trendGrowth: 0.016,
+    rationale: "Resource and services federation deeply integrated with North American trade.",
+  },
+  PL: {
+    fiscalCapacity: 0.43,
+    stability: 0.74,
+    tradeExposure: 0.58,
+    trendGrowth: 0.03,
+    rationale: "Industrial EU growth economy linking Central European manufacturing and defense.",
+  },
+  SE: {
+    fiscalCapacity: 0.51,
+    stability: 0.86,
+    tradeExposure: 0.52,
+    trendGrowth: 0.015,
+    rationale: "High-tax Nordic export economy anchored in engineering, forestry, and technology.",
+  },
+};
+
+const BACKGROUND_2027_SECTOR_WEIGHT_FALLBACKS: Readonly<
+  Record<string, MacroCountrySeedSpec["sectorWeights"]>
+> = {
+  CA: {
+    real_estate: 13,
+    technology: 7,
+    healthcare: 8,
+    financial: 9,
+    manufacturing: 10,
+    retail: 7,
+    construction: 7,
+    logistics: 6,
+    chemical_industries: 4,
+    defense: 2,
+    media: 5,
+    telecommunications: 4,
+    energy: 7,
+    agriculture: 4,
+    extraction: 7,
+  },
 };
 
 /**
@@ -163,7 +206,8 @@ export function background2027Resources(
 export function buildBackground2027MacroSpec(countryId: string): MacroCountrySeedSpec {
   const profile = BACKGROUND_2027_PROFILES[countryId];
   if (!profile) throw new Error(`No authored 2027 background profile for ${countryId}.`);
-  const sectorWeights = COUNTRY_SECTOR_WEIGHTS_2027[countryId];
+  const sectorWeights =
+    COUNTRY_SECTOR_WEIGHTS_2027[countryId] ?? BACKGROUND_2027_SECTOR_WEIGHT_FALLBACKS[countryId];
   if (!sectorWeights) throw new Error(`No 2027 sector weights for ${countryId}.`);
   const { population, annualGdpMillions } = background2027Scale(countryId);
   return {

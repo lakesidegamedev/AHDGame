@@ -81,7 +81,7 @@ const shugiinHooks: ChamberHooks = {
     ...healFrozenSeats(live, preset, now),
   ],
   decorate: (doc, { regionId, preset, extra }) => {
-    const legacySeats = getJpShugiinSeats(preset)[regionId] ?? 0;
+    const legacySeats = getJpShugiinSeats(preset)[regionId] ?? doc.totalSeats ?? 0;
     const rules = japanShugiinRulesForRegion(
       preset,
       regionId,
@@ -106,7 +106,8 @@ const shugiinHooks: ChamberHooks = {
             },
           }
         : {}),
-      // The preset apportionment is authoritative over whatever a prior cycle carried.
+      // The preset apportionment is authoritative over whatever a prior cycle carried;
+      // RP *_ALL regions fall back to the live state's seat count in doc.totalSeats.
       totalSeats: rules?.totalSeats ?? legacySeats,
     };
   },

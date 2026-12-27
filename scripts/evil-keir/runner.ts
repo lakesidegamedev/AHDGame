@@ -47,7 +47,7 @@ interface CliOptions {
   concurrency: number;
 }
 
-const MAX_CONCURRENCY = 18;
+const MAX_CONCURRENCY = 20;
 
 function isSupportedCountry(value: string): value is SupportedCountry {
   return ALL_COUNTRY_IDS.includes(value as CountryId);

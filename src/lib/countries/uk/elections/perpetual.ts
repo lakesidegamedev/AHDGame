@@ -53,9 +53,12 @@ export async function ensureUKElections(now: Date, inFlightTurn?: number): Promi
   const commonsSeatsByRegion = getUkCommonsSeats(ctx.preset);
 
   const ukRegions = await statesCollection(db)
-    .find({ countryId: "UK" }, { projection: { _id: 1 } })
+    .find({ countryId: "UK" }, { projection: { _id: 1, houseDistricts: 1 } })
     .toArray();
   const regionIds = ukRegions.map((r) => r._id as string);
+  const regionHouseSeats = new Map<string, number | undefined>(
+    ukRegions.map((r) => [r._id as string, (r as State).houseDistricts])
+  );
 
   if (regionIds.length === 0) return;
 
@@ -169,7 +172,11 @@ export async function ensureUKElections(now: Date, inFlightTurn?: number): Promi
         shiftedScheduleEndTurn: plan.shiftedScheduleEndTurn,
       }),
       status,
-      totalSeats: commonsSeatsByRegion[regionId] ?? prev?.totalSeats ?? 1,
+      totalSeats:
+        commonsSeatsByRegion[regionId] ??
+        (regionId.endsWith("_ALL") ? regionHouseSeats.get(regionId) : undefined) ??
+        prev?.totalSeats ??
+        1,
       startTime,
       primaryEndTime,
       endTime,
@@ -224,8 +231,14 @@ export async function ensureUKRegionalCouncilElections(
   inFlightTurn?: number
 ): Promise<void> {
   const db = await getDb();
-  const { currentTurn: persistedTurn, ctx } = await getCurrentTurnAndCtx(db);
+  const { currentTurn: persistedTurn, ctx, regionMode } = await getCurrentTurnAndCtx(db);
   const currentTurn = inFlightTurn ?? persistedTurn;
+
+  const ukRegions = await statesCollection(db)
+    .find({ countryId: "UK" }, { projection: { _id: 1 } })
+    .toArray();
+  // Suppress redundant regional councils on 1-region UK_ALL in RP mode.
+  if (regionMode === "rp" && ukRegions.length <= 1) return;
 
   // Self-heal stale stateSenateSeats (e.g. 1991 seed drift) so legislature pages
   // and elections agree on regional council chamber sizes.
@@ -241,9 +254,6 @@ export async function ensureUKRegionalCouncilElections(
     await statesCollection(db).bulkWrite(seatSyncOps, { ordered: false });
   }
 
-  const ukRegions = await statesCollection(db)
-    .find({ countryId: "UK" }, { projection: { _id: 1 } })
-    .toArray();
   const devolution = await readUKDevolutionState(db, ctx.startingYear);
   const regionIds = ukRegions.map((r) => r._id as string);
 

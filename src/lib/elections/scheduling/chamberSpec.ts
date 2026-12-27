@@ -181,6 +181,19 @@ export function defineChamberSpec(spec: ChamberSpec): Readonly<ChamberSpec> {
   return Object.freeze({ ...spec });
 }
 
+const UPPER_HOUSE_TYPES: ReadonlySet<string> = new Set([
+  "senate",
+  "landtag",
+  "regionalCouncil",
+  "seanad",
+  "sangiin",
+  "stateSenate",
+]);
+
+function isRpFallbackRegionId(regionId: string): boolean {
+  return /_ALL$/.test(regionId) || /^(US|CN|RU)_/.test(regionId);
+}
+
 /** Seats for one region, or throw if the spec cannot supply them. */
 export function seatsForRegion(
   spec: ChamberSpec,
@@ -202,6 +215,16 @@ export function seatsForRegion(
           typeof table[id] === "number" ? [{ population: peer.population, seats: table[id] }] : []
         )
       );
+    }
+    // RP macro-regions and *_ALL national regions are absent from legacy seat tables;
+    // fall back cleanly to the live state document's chamber seat counts.
+    if (seats === undefined && isRpFallbackRegionId(regionId)) {
+      const preferred = UPPER_HOUSE_TYPES.has(spec.electionType)
+        ? (state?.stateSenateSeats ?? state?.houseDistricts)
+        : (state?.houseDistricts ?? state?.stateSenateSeats);
+      if (typeof preferred === "number" && preferred > 0) {
+        seats = preferred;
+      }
     }
     if (typeof seats === "number") {
       return source.kind === "presetTable" && source.perClass && chamberClass

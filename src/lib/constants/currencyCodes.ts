@@ -60,7 +60,9 @@ export type CurrencyCode =
   | "KRW"
   | "TWD"
   | "SAR"
-  | "IRR";
+  | "IRR"
+  | "MXN"
+  | "ZAR";
 
 /** Map country → home currency. Authoritative source for this mapping. */
 export const COUNTRY_CURRENCY_MAP: Record<CountryId, CurrencyCode> = {
@@ -108,6 +110,8 @@ export const COUNTRY_CURRENCY_MAP: Record<CountryId, CurrencyCode> = {
   TW: "TWD",
   SA: "SAR",
   IR: "IRR",
+  MX: "MXN",
+  ZA: "ZAR",
 };
 
 /**
@@ -156,6 +160,8 @@ export const CURRENCY_ANCHOR_COUNTRY: Record<CurrencyCode, CountryId> = {
   TWD: "TW",
   SAR: "SA",
   IRR: "IR",
+  MXN: "MX",
+  ZAR: "ZA",
 };
 
 /**
@@ -197,6 +203,8 @@ export const FOREX_ACTIVE_COUNTRIES: CountryId[] = [
   "TW",
   "SA",
   "IR",
+  "MX",
+  "ZA",
 ];
 
 /** Only currencies that participate in forex */
@@ -238,6 +246,8 @@ export const FOREX_ACTIVE_CURRENCIES: CurrencyCode[] = [
   "TWD",
   "SAR",
   "IRR",
+  "MXN",
+  "ZAR",
 ];
 
 /** Human-readable currency symbols for display */
@@ -279,6 +289,8 @@ export const CURRENCY_SYMBOLS: Record<CurrencyCode, string> = {
   TWD: "NT$",
   SAR: "﷼",
   IRR: "﷼",
+  MXN: "MX$",
+  ZAR: "R",
 };
 
 /** Presets where the Eurozone currency union had not yet been formed.

@@ -6,6 +6,13 @@
  */
 
 import { isBackgroundInPreset } from "@/lib/world/eraRoster";
+import {
+  isRpBackgroundCountry,
+  isRpMode,
+  RP_CAPITAL_STATES,
+  type RegionMode,
+} from "@/lib/world/rp/rpModeManifest";
+import { rankDistinctResourcesInState, scaleRpOpeningProfile } from "@/lib/world/rp/rpRegionRollup";
 import { isExcludedPreset, type PresetExclusions } from "@/lib/seeds/presetExclusions";
 import type { Db } from "mongodb";
 import type { StateResourceCapacity } from "@/lib/db/types/stateResourceCapacity";
@@ -90,7 +97,11 @@ export const spawnsRunCountryCompetitors = (preset: string) =>
  * access — so the seed step and the `spawn-npp-all` admin route share one
  * source of truth. Returns `[]` for presets that do not spawn NPP corps.
  */
-export function nppCorpSpawnPlan(preset: string, startingYear: number): NppCorpCountryPlan[] {
+export function nppCorpSpawnPlan(
+  preset: string,
+  startingYear: number,
+  regionMode: RegionMode = "full"
+): NppCorpCountryPlan[] {
   if (!spawnsNppCorporations(preset)) return [];
   const mapped = getPresetEnablementCountries(preset);
   if (!mapped) return [];
@@ -99,8 +110,10 @@ export function nppCorpSpawnPlan(preset: string, startingYear: number): NppCorpC
   // but it is always the flagship player-enabled country.
   const usId = COUNTRY_CONFIGS.US.id;
   // Background countries run no corporations.
-  const countries: CountryId[] = [usId, ...mapped].filter(
-    (countryId) => !isBackgroundInPreset(preset, countryId)
+  const countries: CountryId[] = [usId, ...mapped].filter((countryId) =>
+    isRpMode(regionMode)
+      ? !isRpBackgroundCountry(preset, countryId, regionMode)
+      : !isBackgroundInPreset(preset, countryId)
   );
   const plan: NppCorpCountryPlan[] = [];
 
@@ -130,7 +143,9 @@ export function nppCorpSpawnPlan(preset: string, startingYear: number): NppCorpC
       continue;
     }
 
-    const hqState = NPP_CAPITAL_STATES[countryId];
+    const hqState = isRpMode(regionMode)
+      ? (RP_CAPITAL_STATES[countryId] ?? NPP_CAPITAL_STATES[countryId])
+      : NPP_CAPITAL_STATES[countryId];
     if (!hqState) continue;
 
     plan.push({ countryId, perSectorCount, hqState });
@@ -151,9 +166,11 @@ export async function seedNppCorporations(
   db: Db,
   preset: string,
   startingYear: number,
-  log: (msg: string) => void = () => {}
+  log: (msg: string) => void = () => {},
+  regionMode: RegionMode = "full"
 ): Promise<SeedNppCorporationsResult> {
-  const plan = nppCorpSpawnPlan(preset, startingYear);
+  const plan = nppCorpSpawnPlan(preset, startingYear, regionMode);
+  const rpActive = isRpMode(regionMode);
   const byCountry: Record<string, number> = {};
   let totalSpawned = 0;
 
@@ -225,7 +242,10 @@ export async function seedNppCorporations(
       const headquartersPlans =
         candidatePool.length > 0
           ? Array.from({ length: missing }, (_, i) => {
-              const profile = nppOpeningSlotProfile2027(countryId, present + i);
+              const baseProfile = nppOpeningSlotProfile2027(countryId, present + i);
+              const profile = rpActive
+                ? scaleRpOpeningProfile(baseProfile, candidatePool.length)
+                : baseProfile;
               if (isDepositExtraction) {
                 const site = rankedExtractionSites[(present + i) % rankedExtractionSites.length]!;
                 const siteStates = selectContiguousRegions({
@@ -237,6 +257,16 @@ export async function seedNppCorporations(
                 const maxRevenue =
                   (site.supportedDailyRevenue / getEraUnitScale(preset)) *
                   SEED_EXTRACTION_DEPOSIT_REVENUE_SHARE;
+                const singleRegionResources =
+                  rpActive && candidatePool.length === 1
+                    ? rankDistinctResourcesInState(
+                        resourceRows.find((r) => r.stateId === site.stateId)?.resources
+                      )
+                    : [];
+                const diversifiedStrategy =
+                  singleRegionResources.length > 0
+                    ? singleRegionResources[(present + i) % singleRegionResources.length]
+                    : undefined;
                 return {
                   headquartersState: site.stateId,
                   additionalSectorStates: siteStates.slice(1).filter((id) => {
@@ -251,7 +281,7 @@ export async function seedNppCorporations(
                   plantsPerSector: profile.plantsPerSector,
                   startingCapitalAnchor: profile.startingCapitalAnchor,
                   priceOpeningEarnings: true,
-                  initialStrategyId: site.strategyId,
+                  initialStrategyId: diversifiedStrategy ?? site.strategyId,
                   maximumStartingRevenue: maxRevenue,
                 };
               }

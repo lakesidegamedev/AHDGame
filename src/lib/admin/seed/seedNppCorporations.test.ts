@@ -83,6 +83,7 @@ describe("nppCorpSpawnPlan (2027-default)", () => {
         "IT",
         "JP",
         "KR",
+        "MX",
         "NG",
         "PL",
         "RU",
@@ -92,6 +93,7 @@ describe("nppCorpSpawnPlan (2027-default)", () => {
         "TW",
         "UK",
         "UKR",
+        "ZA",
         "US",
       ].sort()
     );

@@ -30,6 +30,7 @@ interface UnifiedMapWithModesProps {
   /** Optional so the dispatcher can load this chunk without the config table. */
   countryConfig?: CountryMapConfig;
   onRegionClick: (id: string) => void;
+  regionMode?: "full" | "rp";
 }
 
 export function UnifiedMapWithModes({
@@ -37,6 +38,7 @@ export function UnifiedMapWithModes({
   config,
   countryConfig: countryConfigProp,
   onRegionClick,
+  regionMode,
 }: UnifiedMapWithModesProps) {
   const countryConfig =
     countryConfigProp ?? COUNTRY_MAP_CONFIGS[config.id as CountryMapConfig["countryId"]];
@@ -99,8 +101,22 @@ export function UnifiedMapWithModes({
     ? countryConfig.regions.filter((r) => rosterIds.includes(r.id))
     : null;
   const useLive = liveRegions !== null && liveRegions.length > 0;
-  const regionsShown = useLive ? liveRegions! : countryConfig.regions;
-  const liveRoster: string[] | null = useLive ? regionsShown.map((r) => r.id) : null;
+  // In RP mode, live macro-regions (e.g. CN_NOR..CN_WES) don't intersect the
+  // legacy config roster — synthesize NormalizedRegion entries straight from mapData.
+  const rpLiveRegions =
+    regionMode === "rp" && mapData?.regions?.length && !useLive
+      ? mapData.regions.map((r) => ({
+          id: r.id,
+          name: r.name,
+          secondaryLabel: `${r.seats} seats`,
+        }))
+      : null;
+  const regionsShown = rpLiveRegions ?? (useLive ? liveRegions! : countryConfig.regions);
+  const liveRoster: string[] | null = rpLiveRegions
+    ? rpLiveRegions.map((r) => r.id)
+    : useLive
+      ? regionsShown.map((r) => r.id)
+      : null;
 
   const momentumRegions = useMemo(
     () => regionsShown.map((r) => ({ id: r.id, name: r.name })),
@@ -111,16 +127,13 @@ export function UnifiedMapWithModes({
   const regionData = useMemo(() => {
     if (mode === "voterRegistration") {
       return Object.fromEntries(
-        countryConfig.regions.map((region) => [
-          region.id,
-          registrationCell(region.id, registration),
-        ])
+        regionsShown.map((region) => [region.id, registrationCell(region.id, registration)])
       );
     }
     if (mode === "momentum") {
       return momentum.derived.regionCells;
     }
-    return countryConfig.buildRegionData({
+    const base = countryConfig.buildRegionData({
       mode,
       mapData,
       leanAxis,
@@ -128,6 +141,35 @@ export function UnifiedMapWithModes({
       resourceToggle,
       freightData,
     });
+    if (!rpLiveRegions) return base;
+    const out: Record<string, import("./countryMapConfigs").MapRegionCell> = { ...base };
+    for (const r of rpLiveRegions) {
+      if (out[r.id]) continue;
+      const partyOrg = mapData?.partyOrg?.[r.id];
+      const house = mapData?.house?.[r.id];
+      const approval = mapData?.approval?.[r.id];
+      const lean = mapData?.lean?.[r.id];
+      if (mode === "partyOrg" && partyOrg) {
+        out[r.id] = { color: partyOrg.leadColor, label: r.name, tooltip: partyOrg.tooltip };
+      } else if ((mode === "npc" || mode === "house" || mode === "chamber" || mode === "commons") && house) {
+        out[r.id] = {
+          color: house.leadColor,
+          label: `${house.seats}/${house.total}`,
+          tooltip: house.tooltip,
+        };
+      } else if (mode === "approval" && approval) {
+        out[r.id] = {
+          color: approval.color,
+          label: `${approval.approval.toFixed(0)}%`,
+          tooltip: approval.tooltip,
+        };
+      } else if (mode === "lean" && lean) {
+        out[r.id] = { color: "#4f7ac7", label: lean.label, tooltip: lean.tooltip };
+      } else {
+        out[r.id] = { color: "#4f7ac7", label: r.name, tooltip: [r.name, r.secondaryLabel] };
+      }
+    }
+    return out;
   }, [
     countryConfig,
     mode,
@@ -138,6 +180,8 @@ export function UnifiedMapWithModes({
     freightData,
     registration,
     momentum.derived.regionCells,
+    regionsShown,
+    rpLiveRegions,
   ]);
 
   const mapPolygonData = useMemo(
@@ -275,6 +319,7 @@ export function UnifiedMapWithModes({
                 onRegionClick: selectRegion,
                 gameTime,
                 regionCodes: liveRoster ?? undefined,
+                regionMode,
                 mapProps: {
                   zoom,
                   onZoomChange: setZoom,

@@ -19,6 +19,7 @@ import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 import { legislationTypesCollection } from "@/lib/db/repositories/legislationTypes";
 import { usersCollection } from "@/lib/db/repositories/users";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { stateBaselinesCollection } from "@/lib/db/repositories/stateBaselines";
 import { achievementsCollection } from "@/lib/db/repositories/achievements";
 import { characterAchievementsCollection } from "@/lib/db/repositories/characterAchievements";
@@ -128,17 +129,22 @@ export async function getMissingCoreSeedCollections(db: Db, preset: string): Pro
   const stateFilter = { _id: { $in: stateIds }, countryId: US_COUNTRY_ID } as const;
   const idOnly = { projection: { _id: 1 } };
   const programIds = formulaGrants.map(({ programId }) => programId);
-  const [states, federalBudget, stateBudgets, programs, config] = await Promise.all([
+  const [gameStateDoc, states, federalBudget, stateBudgets, programs, config] = await Promise.all([
+    gameStateCollection<{ _id: string; regionMode?: "full" | "rp" }>(db).findOne(
+      { _id: "current" },
+      { projection: { regionMode: 1 } }
+    ),
     statesCollection(db).find(stateFilter, idOnly).toArray(),
     federalBudgetCollection(db).findOne({ _id: "federal", countryId: US_COUNTRY_ID }, idOnly),
     stateBudgetsCollection(db).find(stateFilter, idOnly).toArray(),
     formulaGrantsCollection(db).distinct("programId", { programId: { $in: programIds } }),
     gameConfigCollection(db).findOne({ _id: "default" }, idOnly),
   ]);
+  const isRp = gameStateDoc?.regionMode === "rp";
   const missing: string[] = [];
-  if (states.length !== stateIds.length) missing.push("states");
+  if (!isRp && states.length !== stateIds.length) missing.push("states");
   if (!federalBudget) missing.push("federalBudget");
-  if (stateBudgets.length !== stateIds.length) missing.push("stateBudgets");
+  if (!isRp && stateBudgets.length !== stateIds.length) missing.push("stateBudgets");
   if (programs.length !== programIds.length) missing.push("formulaGrants");
   if (!config) missing.push("gameConfig");
   return missing;
@@ -608,13 +614,18 @@ async function seedCore(
  */
 export async function runRegionDerivedStage(
   db: Db,
-  options: { preset: string; log: (msg: string) => void; reset?: boolean }
+  options: {
+    preset: string;
+    log: (msg: string) => void;
+    reset?: boolean;
+    regionMode?: "full" | "rp";
+  }
 ): Promise<void> {
-  const { preset, log, reset = false } = options;
+  const { preset, log, reset = false, regionMode = "full" } = options;
 
   // Preset-aware for era gating; must follow the states seed.
   const { seedStateResourceCapacity } = await import("./seedStateResourceCapacity");
-  await seedStateResourceCapacity(db, reset, log, preset);
+  await seedStateResourceCapacity(db, reset, log, preset, regionMode);
   const { seedStateSectorSpecializations } = await import("./seedStateSectorSpecializations");
   await seedStateSectorSpecializations(db, reset, log);
 

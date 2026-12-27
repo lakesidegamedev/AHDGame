@@ -4,11 +4,14 @@ import type { WorldResetReservation } from "../resetAdmission";
 import type { ResetStartDate } from "../resetStartDate";
 import type { StartingPartiesMode } from "../startingParties";
 import type { SwitchChange } from "../resetContract/rules/switchChanges";
+import type { RegionMode } from "@/lib/world/rp/rpModeManifest";
 
 export interface ResetGameWorldOptions {
   admission?: WorldResetReservation;
   /** 1991 only: leave political offices vacant for player-created parties. */
   startingParties?: StartingPartiesMode;
+  /** Regional resolution mode for the fresh world (default "full"). */
+  regionMode?: RegionMode;
   deleteProfiles: boolean;
   /** Required: a reset never assumes a preset. */
   preset: string;

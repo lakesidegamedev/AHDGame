@@ -253,6 +253,14 @@ function useCreateCharacterClientContext() {
     [country, states]
   );
 
+  // Auto-select the sole national region when a country has exactly 1 region
+  // (RP mode *_ALL), even before the player opens the region step.
+  useEffect(() => {
+    if (country && filteredStates.length === 1 && formData.homeState !== filteredStates[0]._id) {
+      setFormData((prev) => ({ ...prev, homeState: filteredStates[0]._id }));
+    }
+  }, [country, filteredStates, formData.homeState]);
+
   const parties = useMemo(
     () => (partyOptionsLoadedFor === country ? partyOptions : []),
     [partyOptionsLoadedFor, country, partyOptions]

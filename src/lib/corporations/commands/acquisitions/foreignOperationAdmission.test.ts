@@ -3,6 +3,7 @@ import { ObjectId } from "mongodb";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { withInjectedCrash } from "@/lib/test-utils/faultyDb";
 import { foreignOperationsRestrictionId } from "@/lib/corporations/foreignOperations/store";
+import { marketEntryMessage } from "@/lib/corporations/rules/marketEntry";
 import {
   foreignMergerSitesMatch,
   prepareForeignMergerAdmission,
@@ -135,5 +136,21 @@ describe("prepared merger admission", () => {
       ok: false,
       status: 409,
     });
+  });
+
+  it("refuses acquisitions targeting a background country before recording a claim", async () => {
+    const f = world();
+    f.memory.seed("countryGameStates", [{ _id: "US", backgroundCountry: true }]);
+    expect(await prepareForeignMergerAdmission(f.db, f.input)).toEqual({
+      ok: false,
+      status: 403,
+      error: marketEntryMessage("background_country"),
+    });
+    expect(
+      await f.db.collection("corporations").findOne({ _id: f.input.targetId })
+    ).not.toHaveProperty("acquisitionSettlementId");
+    expect(
+      await f.db.collection("acquisitionOffers").findOne({ _id: f.input.offerId })
+    ).not.toHaveProperty("foreignOperationAdmission");
   });
 });

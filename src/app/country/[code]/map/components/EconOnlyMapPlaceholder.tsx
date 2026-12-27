@@ -283,11 +283,13 @@ export function EconOnlyMapPlaceholder({
   config,
   mapData,
   onRegionClick,
+  regionMode,
 }: {
   countryId: CountryId;
   config: CountryMapViewConfig;
   mapData: MapOverviewResponse | null;
   onRegionClick: (id: string) => void;
+  regionMode?: "full" | "rp";
 }) {
   const [mode, setMode] = useState<"regions" | "sectorBonuses" | "momentum">("regions");
   const seedRegions = useMemo(() => ECON_ONLY_REGIONS[countryId] ?? [], [countryId]);
@@ -330,7 +332,9 @@ export function EconOnlyMapPlaceholder({
     ? BRITISH_ISLES_GEO_URL
     : countryHasFeature("bgUi", countryId)
       ? bgGeoUrlForRegions(ownedCodes)
-      : devolvedGeoUrl;
+      : regionMode === "rp" && countryId === ("RU" as CountryId)
+        ? "/ru-rp-regions.json"
+        : devolvedGeoUrl;
   const { features: multiAreaFeatures } = useRegionGeometry(geoUrl ? [] : ownedCodes);
   const hasMultiArea = !geoUrl && (multiAreaFeatures?.length ?? 0) > 0;
   const hasGeoMap = geoUrl != null || hasMultiArea;

@@ -231,6 +231,8 @@ export interface GameState {
   preset?: string;
   /** Starting parties mode; missing means default. */
   startingPartiesMode?: "default" | "none" | "no-npps";
+  /** Per-world regional resolution mode. Absent reads as "full". */
+  regionMode?: "full" | "rp";
   /**
    * On for fresh worlds (`DEFAULT_GAME_STATE_FLAGS`) since the state GDP unit fix.
    * The commodity ledger then reads each state's GDP in anchor terms (stored

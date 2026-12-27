@@ -29,6 +29,7 @@ import { logWireEvent } from "@/lib/wireEvent";
 import { formatFundsCompact } from "@/lib/utils/formatters";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { getCountryAccess } from "@/lib/countryAccess";
+import { marketEntryMessage } from "@/lib/corporations/rules/marketEntry";
 import { lifecycleStage, stageAllows } from "@/lib/banking/rules/lifecycle";
 import {
   anchorToCorpLiquidCapital,
@@ -56,6 +57,7 @@ import {
   releaseConstructionPropertyTransition,
 } from "@/lib/corporations/securedConstructionProperty";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { countryGameStatesCollection } from "@/lib/db/repositories/countryGameStates";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
@@ -196,6 +198,13 @@ export async function runHeadquartersRelocation(
     }
 
     if (targetState.countryId) {
+      const targetCountryState = await countryGameStatesCollection(db).findOne(
+        { _id: targetState.countryId },
+        { projection: { backgroundCountry: 1 } }
+      );
+      if (targetCountryState?.backgroundCountry === true) {
+        return errorResponse(403, marketEntryMessage("background_country"));
+      }
       const targetAccess = await getCountryAccess(targetState.countryId);
       // Every econ-only nation is closed to relocation, not just the ones
       // carrying the `economyPreview` flag — the old condition let a corp move

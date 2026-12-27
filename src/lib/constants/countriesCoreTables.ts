@@ -52,7 +52,9 @@ export type CountryId =
   | "KR"
   | "TW"
   | "SA"
-  | "IR";
+  | "IR"
+  | "MX"
+  | "ZA";
 
 /**
  * Discrete government system enum driving executive and election mechanics.
@@ -100,6 +102,8 @@ export const COUNTRY_ORDER: CountryId[] = [
   "TW",
   "SA",
   "IR",
+  "MX",
+  "ZA",
 ];
 
 /**
@@ -117,6 +121,7 @@ export const COUNTRIES_WITH_BESPOKE_PRESIDENTIAL_ELECTIONS = new Set<CountryId>(
 export const COUNTRIES_WITH_PRESIDENTIAL_ELECTION_CYCLES = new Set<CountryId>([
   "US",
   "BR",
+  "MX",
   ...COUNTRIES_WITH_BESPOKE_PRESIDENTIAL_ELECTIONS,
 ]);
 
@@ -163,6 +168,8 @@ export const PREFIXED_REGION_ID_COUNTRIES: ReadonlySet<CountryId> = new Set<Coun
   "TW",
   "SA",
   "IR",
+  "MX",
+  "ZA",
 ]);
 
 /** Vote-to-seat/office allocation method for one political position.

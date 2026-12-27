@@ -20,7 +20,8 @@ export const DE_BUNDESTAG_SPEC = defineChamberSpec({
   healLiveSeats: false,
 });
 
-/** Landtage: one race per Land on a five-year cycle staggered by each Land's own anchor. */
+/** Landtage: one race per Land on a five-year cycle staggered by each Land's own anchor.
+ *  Skipped automatically for 1-region DE_ALL in RP mode by chamberSpawner. */
 export const DE_LANDTAG_SPEC = defineChamberSpec({
   chamberId: "landtag",
   countryId: "DE",

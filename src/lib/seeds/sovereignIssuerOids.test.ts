@@ -89,6 +89,18 @@ import {
   IR_PUBLIC_USER_OID,
   IR_PUBLIC_SEQUENTIAL_ID,
 } from "@/lib/countries/ir/data/irCorporations";
+import {
+  MX_PUBLIC_CORPORATION_OID,
+  MX_PUBLIC_CEO_OID,
+  MX_PUBLIC_USER_OID,
+  MX_PUBLIC_SEQUENTIAL_ID,
+} from "@/lib/countries/mx/data/mxCorporations";
+import {
+  ZA_PUBLIC_CORPORATION_OID,
+  ZA_PUBLIC_CEO_OID,
+  ZA_PUBLIC_USER_OID,
+  ZA_PUBLIC_SEQUENTIAL_ID,
+} from "@/lib/countries/za/data/zaCorporations";
 
 // One spec per seeded sovereign issuer. Each country's corporation/CEO/user
 // ObjectIds and reserved sequentialId must be globally unique — a duplicate
@@ -200,6 +212,20 @@ const SOVEREIGN_ISSUERS = [
     ceo: IR_PUBLIC_CEO_OID,
     user: IR_PUBLIC_USER_OID,
     seq: IR_PUBLIC_SEQUENTIAL_ID,
+  },
+  {
+    countryId: "MX",
+    corp: MX_PUBLIC_CORPORATION_OID,
+    ceo: MX_PUBLIC_CEO_OID,
+    user: MX_PUBLIC_USER_OID,
+    seq: MX_PUBLIC_SEQUENTIAL_ID,
+  },
+  {
+    countryId: "ZA",
+    corp: ZA_PUBLIC_CORPORATION_OID,
+    ceo: ZA_PUBLIC_CEO_OID,
+    user: ZA_PUBLIC_USER_OID,
+    seq: ZA_PUBLIC_SEQUENTIAL_ID,
   },
 ];
 

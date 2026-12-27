@@ -42,6 +42,8 @@ import { KR_MILITARY_SCALE } from "@/lib/countries/kr/institutionsFacts";
 import { TW_MILITARY_SCALE } from "@/lib/countries/tw/institutionsFacts";
 import { SA_MILITARY_SCALE } from "@/lib/countries/sa/institutionsFacts";
 import { IR_MILITARY_SCALE } from "@/lib/countries/ir/institutionsFacts";
+import { MX_MILITARY_SCALE } from "@/lib/countries/mx/institutionsFacts";
+import { ZA_MILITARY_SCALE } from "@/lib/countries/za/institutionsFacts";
 
 /**
  * The client-safe scale table is authored as literals so unit pricing does not
@@ -91,6 +93,8 @@ const AUTHORED: Record<CountryId, number> = {
   TW: TW_MILITARY_SCALE,
   SA: SA_MILITARY_SCALE,
   IR: IR_MILITARY_SCALE,
+  MX: MX_MILITARY_SCALE,
+  ZA: ZA_MILITARY_SCALE,
 };
 
 describe("militaryCore country scale", () => {
