@@ -58,6 +58,37 @@ function roundTo(value: number, decimals: number): number {
   return Math.round(value * factor) / factor;
 }
 
+function toValidDate(value: unknown): Date | undefined {
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? undefined : value;
+  }
+  if (typeof value === "string" || typeof value === "number") {
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.getTime()) ? undefined : parsed;
+  }
+  return undefined;
+}
+
+function minValidDate(values: readonly unknown[], fallback: Date): Date {
+  let min: Date | undefined;
+  for (const value of values) {
+    const candidate = toValidDate(value);
+    if (!candidate) continue;
+    if (!min || candidate.getTime() < min.getTime()) min = candidate;
+  }
+  return min ?? fallback;
+}
+
+function maxValidDate(values: readonly unknown[], fallback: Date): Date {
+  let max: Date | undefined;
+  for (const value of values) {
+    const candidate = toValidDate(value);
+    if (!candidate) continue;
+    if (!max || candidate.getTime() > max.getTime()) max = candidate;
+  }
+  return max ?? fallback;
+}
+
 function weightedAverage(entries: readonly { value: number; weight: number }[]): number {
   let totalWeight = 0;
   let weightedSum = 0;
@@ -427,9 +458,9 @@ export function rollupDemographicsForRp(
       .filter(
         (entry): entry is { value: number; weight: number } => typeof entry.value === "number"
       );
-    const lastUpdated = items.reduce<Date>(
-      (acc, item) => (item.lastUpdated.getTime() > acc.getTime() ? item.lastUpdated : acc),
-      items[0].lastUpdated
+    const lastUpdated = maxValidDate(
+      items.map((item) => item.lastUpdated),
+      new Date()
     );
     return {
       _id: def.id,
@@ -514,13 +545,14 @@ export function rollupPartyOrgForRp(
     const hasRegShare = items.some((item) => typeof item.registrationShare === "number");
     const hasOrgUnits = items.some((item) => typeof item.organizationUnits === "number");
     const hasNppAp = items.some((item) => typeof item.nppActionPoints === "number");
-    const createdAt = items.reduce(
-      (min, item) => (item.createdAt.getTime() < min.getTime() ? item.createdAt : min),
-      items[0].createdAt
+    const fallbackDate = new Date();
+    const updatedAt = maxValidDate(
+      items.map((item) => item.updatedAt),
+      fallbackDate
     );
-    const updatedAt = items.reduce(
-      (max, item) => (item.updatedAt.getTime() > max.getTime() ? item.updatedAt : max),
-      items[0].updatedAt
+    const createdAt = minValidDate(
+      items.map((item) => item.createdAt),
+      updatedAt
     );
     out.push({
       _id: `${countryId}_${stateId}_${partyId}`,
@@ -618,13 +650,14 @@ export function rollupRegistrationPoolsForRp(
       const pop = popByState[item.stateId];
       return Number.isFinite(pop) && pop > 0 ? pop : 1;
     });
-    const createdAt = items.reduce(
-      (min, item) => (item.createdAt.getTime() < min.getTime() ? item.createdAt : min),
-      items[0].createdAt
+    const fallbackDate = new Date();
+    const updatedAt = maxValidDate(
+      items.map((item) => item.updatedAt),
+      fallbackDate
     );
-    const updatedAt = items.reduce(
-      (max, item) => (item.updatedAt.getTime() > max.getTime() ? item.updatedAt : max),
-      items[0].updatedAt
+    const createdAt = minValidDate(
+      items.map((item) => item.createdAt),
+      updatedAt
     );
     return {
       _id: `${countryId}_${def.id}`,
@@ -638,7 +671,10 @@ export function rollupRegistrationPoolsForRp(
         weightedAverage(items.map((item, i) => ({ value: item.unregistered, weight: weights[i] }))),
         3
       ),
-      lastUpdatedTurn: Math.max(...items.map((item) => item.lastUpdatedTurn)),
+      lastUpdatedTurn: Math.max(
+        0,
+        ...items.map((item) => (typeof item.lastUpdatedTurn === "number" ? item.lastUpdatedTurn : 0))
+      ),
       createdAt,
       updatedAt,
     };
