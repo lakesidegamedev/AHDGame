@@ -185,7 +185,9 @@ describe("GET /api/corporations/[id]/history", () => {
           marketCap: 1,
           liquidCapital: 1,
           revenue: 1,
+          storeGoodsCost: 1,
           totalCosts: 1,
+          costBreakdown: 1,
           income: 1,
           incomePreDividends: 1,
           dividendPaidPerTurn: 1,
@@ -424,7 +426,7 @@ describe("GET /api/corporations/[id]/history", () => {
   });
 });
 
-it("projects gross bond interest alongside net drag for the costs chart", async () => {
+it("projects gross bond interest, storeGoodsCost, and costBreakdown", async () => {
   const { resolveCorporation } = await import("@/lib/api/corporations/resolveQuery");
   vi.mocked(resolveCorporation).mockResolvedValue({
     ok: true,
@@ -440,6 +442,8 @@ it("projects gross bond interest alongside net drag for the costs chart", async 
     $project: expect.objectContaining({
       perTurnBondInterestExpense: 1,
       perTurnBondDragOnNetIncome: 1,
+      storeGoodsCost: 1,
+      costBreakdown: 1,
     }),
   });
 });
