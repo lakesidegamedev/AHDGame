@@ -1,137 +1,36 @@
-import type { LegislationType, LegislationTypePosition } from "@/lib/db/types/legislation";
+import type { LegislationType } from "@/lib/db/types/legislation";
 import {
-  policyOptions,
-  taxRateOptions,
-  withGdpFractionCosts,
-} from "@/lib/seeds/reference/policyOptionHelpers";
+  buildExpanded2027SpendingLaw,
+  buildExpanded2027TaxLaw,
+  type Expanded2027ChamberInfo,
+} from "@/lib/seeds/shared/expanded2027LegislationBuilder";
 
-function krPositions(domainLabel: string): LegislationTypePosition[] {
-  return [
-    {
-      positionId: "kr_chair",
-      name: `Chair, National Assembly Committee on ${domainLabel}`,
-      chamber: "nationalAssembly",
-    },
-    {
-      positionId: "kr_vice",
-      name: `Vice-Chair, National Assembly Committee on ${domainLabel}`,
-      chamber: "nationalAssembly",
-    },
-  ];
-}
-
-function spendingLaw(spec: {
-  id: string;
-  name: string;
-  description: string;
-  explanation: string;
-  policyDomain: string;
-  subCategory: string;
-  budgetCategory: string;
-  effectMetricCategory: string;
-  effectMetricId: string;
-  isGrant?: boolean;
-  gdpFractions: [number, number, number, number, number];
-  labels: [string, string, string, string, string];
-  explanations: [string, string, string, string, string];
-}): LegislationType {
-  return {
-    _id: spec.id,
-    countryScope: "kr",
-    name: spec.name,
-    description: spec.description,
-    explanation: spec.explanation,
-    policyDomain: spec.policyDomain,
-    subCategory: spec.subCategory,
-    budgetCategory: spec.budgetCategory,
-    ...(spec.isGrant ? { isGrant: true } : {}),
-    nationalOnly: true,
-    effectTarget: {
-      metricCategoryId: spec.effectMetricCategory,
-      metricId: spec.effectMetricId,
-      scope: "national",
-    },
-    effectTargetsWeighted: [
-      { metricCategoryId: "governance", metricId: "budgetBalance", weight: -0.5 },
-      { metricCategoryId: "economic", metricId: "economicFreedom", weight: -0.2 },
-    ],
-    positions: krPositions(spec.subCategory),
-    policyOptions: withGdpFractionCosts(
-      policyOptions(
-        spec.id,
-        [
-          {
-            name: spec.labels[0],
-            explanation: spec.explanations[0],
-            stance: "left",
-            economic: -5,
-            social: 0,
-          },
-          {
-            name: spec.labels[1],
-            explanation: spec.explanations[1],
-            stance: "left",
-            economic: -2,
-            social: 0,
-          },
-          {
-            name: spec.labels[2],
-            explanation: spec.explanations[2],
-            stance: "center",
-            economic: 0,
-            social: 0,
-          },
-          {
-            name: spec.labels[3],
-            explanation: spec.explanations[3],
-            stance: "right",
-            economic: 2,
-            social: 0,
-          },
-          {
-            name: spec.labels[4],
-            explanation: spec.explanations[4],
-            stance: "right",
-            economic: 5,
-            social: 0,
-          },
-        ],
-        "economic"
-      ),
-      spec.gdpFractions
-    ),
-    source: "seed",
-    isPermanent: true,
-  };
-}
+const CHAMBER: Expanded2027ChamberInfo = {
+  countryScope: "kr",
+  chamber: "nationalAssembly",
+  chamberLabel: "National Assembly",
+};
 
 /**
- * South Korea's 2027 National Assembly legislative catalog (pairs with
- * `kr_income_tax_rate` in `expanded2027Legislation.ts` for 13 levers total).
+ * South Korea's 2027 National Assembly legislative catalog (pairs with `kr_income_tax_rate` in `expanded2027Legislation.ts` for 13 levers total).
  */
 export const krLegislationTypes: LegislationType[] = [
-  {
-    _id: "kr_corporate_tax",
-    countryScope: "kr",
+  buildExpanded2027TaxLaw(CHAMBER, {
+    id: "kr_corporate_tax",
     name: "Corporate Tax Act",
     description: "Sets the effective domestic corporate income tax rate",
     explanation:
       "Multi-bracket corporate taxation applied to Korean chaebol and SMEs, shaped by R&D and investment credits.",
-    policyDomain: "tax",
     subCategory: "Business taxation",
-    nationalOnly: true,
-    effectTarget: {
-      metricCategoryId: "economic",
-      metricId: "smallBusinessFormation",
-      scope: "national",
-    },
-    effectTargetsWeighted: [
-      { metricCategoryId: "economic", metricId: "smallBusinessFormation", weight: 0.7 },
-      { metricCategoryId: "governance", metricId: "budgetBalance", weight: -0.4 },
-    ],
-    positions: krPositions("Strategy and Finance"),
-    taxRateChange: { scope: "federal", taxType: "domesticCorporateTax" },
-    policyOptions: taxRateOptions("kr_corporate_tax", [
+    committeeLabel: "Strategy and Finance",
+    taxType: "domesticCorporateTax",
+    effectMetricCategory: "economic",
+    effectMetricId: "smallBusinessFormation",
+    weightedMetricCategory: "economic",
+    weightedMetricId: "smallBusinessFormation",
+    weightedMetricWeight: 0.7,
+    balanceWeight: -0.4,
+    options: [
       {
         rate: 12,
         name: "Global Hub Rate Cut",
@@ -172,26 +71,24 @@ export const krLegislationTypes: LegislationType[] = [
         economic: -4,
         social: 0,
       },
-    ]),
-  },
-  {
-    _id: "kr_foreign_corporate_tax",
-    countryScope: "kr",
+    ],
+  }),
+  buildExpanded2027TaxLaw(CHAMBER, {
+    id: "kr_foreign_corporate_tax",
     name: "Foreign Investment Corporate Tax Act",
     description: "Sets the effective tax rate on foreign-owned corporations in South Korea",
     explanation:
       "Tax treatment of overseas semiconductor, finance, and manufacturing subsidiaries operating in Korea.",
-    policyDomain: "tax",
     subCategory: "Business taxation",
-    nationalOnly: true,
-    effectTarget: { metricCategoryId: "economic", metricId: "exportDependency", scope: "national" },
-    effectTargetsWeighted: [
-      { metricCategoryId: "economic", metricId: "smallBusinessFormation", weight: 0.5 },
-      { metricCategoryId: "governance", metricId: "budgetBalance", weight: -0.35 },
-    ],
-    positions: krPositions("Strategy and Finance"),
-    taxRateChange: { scope: "federal", taxType: "foreignCorporateTax" },
-    policyOptions: taxRateOptions("kr_foreign_corporate_tax", [
+    committeeLabel: "Strategy and Finance",
+    taxType: "foreignCorporateTax",
+    effectMetricCategory: "economic",
+    effectMetricId: "exportDependency",
+    weightedMetricCategory: "economic",
+    weightedMetricId: "smallBusinessFormation",
+    weightedMetricWeight: 0.5,
+    balanceWeight: -0.35,
+    options: [
       {
         rate: 12,
         name: "FEZ Foreign Tax Relief",
@@ -232,26 +129,24 @@ export const krLegislationTypes: LegislationType[] = [
         economic: -4,
         social: 0,
       },
-    ]),
-  },
-  {
-    _id: "kr_vat_tax",
-    countryScope: "kr",
+    ],
+  }),
+  buildExpanded2027TaxLaw(CHAMBER, {
+    id: "kr_vat_tax",
     name: "Value-Added Tax Act",
     description: "Sets the national VAT rate on goods and services",
     explanation:
       "South Korea's broad-based 10% VAT established in 1977, anchoring indirect national tax receipts.",
-    policyDomain: "tax",
     subCategory: "Consumption taxation",
-    nationalOnly: true,
-    effectTarget: { metricCategoryId: "economic", metricId: "costOfLiving", scope: "national" },
-    effectTargetsWeighted: [
-      { metricCategoryId: "economic", metricId: "costOfLiving", weight: -0.6 },
-      { metricCategoryId: "governance", metricId: "budgetBalance", weight: -0.5 },
-    ],
-    positions: krPositions("Strategy and Finance"),
-    taxRateChange: { scope: "federal", taxType: "salesTax" },
-    policyOptions: taxRateOptions("kr_vat_tax", [
+    committeeLabel: "Strategy and Finance",
+    taxType: "salesTax",
+    effectMetricCategory: "economic",
+    effectMetricId: "costOfLiving",
+    weightedMetricCategory: "economic",
+    weightedMetricId: "costOfLiving",
+    weightedMetricWeight: -0.6,
+    balanceWeight: -0.5,
+    options: [
       {
         rate: 5,
         name: "Emergency VAT Cut",
@@ -292,30 +187,24 @@ export const krLegislationTypes: LegislationType[] = [
         economic: -4,
         social: 0,
       },
-    ]),
-  },
-  {
-    _id: "kr_national_pension_payroll",
-    countryScope: "kr",
+    ],
+  }),
+  buildExpanded2027TaxLaw(CHAMBER, {
+    id: "kr_national_pension_payroll",
     name: "National Pension Contribution Act",
     description: "Sets the effective National Pension and social insurance payroll rate",
     explanation:
       "Payroll contributions supporting Korea's National Pension Service and employment insurance funds.",
-    policyDomain: "tax",
     subCategory: "Payroll taxation",
-    nationalOnly: true,
-    effectTarget: {
-      metricCategoryId: "economic",
-      metricId: "laborParticipation",
-      scope: "national",
-    },
-    effectTargetsWeighted: [
-      { metricCategoryId: "economic", metricId: "unemploymentRate", weight: -0.4 },
-      { metricCategoryId: "governance", metricId: "budgetBalance", weight: -0.35 },
-    ],
-    positions: krPositions("Health and Welfare"),
-    taxRateChange: { scope: "federal", taxType: "payrollTax" },
-    policyOptions: taxRateOptions("kr_national_pension_payroll", [
+    committeeLabel: "Health and Welfare",
+    taxType: "payrollTax",
+    effectMetricCategory: "economic",
+    effectMetricId: "laborParticipation",
+    weightedMetricCategory: "economic",
+    weightedMetricId: "unemploymentRate",
+    weightedMetricWeight: -0.4,
+    balanceWeight: -0.35,
+    options: [
       {
         rate: 4,
         name: "SME Payroll Relief",
@@ -356,26 +245,24 @@ export const krLegislationTypes: LegislationType[] = [
         economic: -4,
         social: 0,
       },
-    ]),
-  },
-  {
-    _id: "kr_customs_tariff",
-    countryScope: "kr",
+    ],
+  }),
+  buildExpanded2027TaxLaw(CHAMBER, {
+    id: "kr_customs_tariff",
     name: "Customs Act",
     description: "Sets the average applied import tariff rate",
     explanation:
       "Reflects South Korea's extensive FTA network while preserving selective agricultural protections.",
-    policyDomain: "tax",
     subCategory: "Trade taxation",
-    nationalOnly: true,
-    effectTarget: { metricCategoryId: "economic", metricId: "tradeBalance", scope: "national" },
-    effectTargetsWeighted: [
-      { metricCategoryId: "economic", metricId: "manufacturingCompetitiveness", weight: 0.4 },
-      { metricCategoryId: "governance", metricId: "budgetBalance", weight: -0.3 },
-    ],
-    positions: krPositions("Trade and Industry"),
-    taxRateChange: { scope: "federal", taxType: "tariffs" },
-    policyOptions: taxRateOptions("kr_customs_tariff", [
+    committeeLabel: "Trade and Industry",
+    taxType: "tariffs",
+    effectMetricCategory: "economic",
+    effectMetricId: "tradeBalance",
+    weightedMetricCategory: "economic",
+    weightedMetricId: "manufacturingCompetitiveness",
+    weightedMetricWeight: 0.4,
+    balanceWeight: -0.3,
+    options: [
       {
         rate: 0.5,
         name: "Full FTA Liberalisation",
@@ -416,9 +303,10 @@ export const krLegislationTypes: LegislationType[] = [
         economic: -4,
         social: 0,
       },
-    ]),
-  },
-  spendingLaw({
+    ],
+  }),
+
+  buildExpanded2027SpendingLaw(CHAMBER, {
     id: "kr_defense_reform_funding",
     name: "Defense Innovation 4.0 Act",
     description:
@@ -446,7 +334,7 @@ export const krLegislationTypes: LegislationType[] = [
       "Cap defense growth to fund demographic priorities",
     ],
   }),
-  spendingLaw({
+  buildExpanded2027SpendingLaw(CHAMBER, {
     id: "kr_nhis_health_funding",
     name: "National Health Insurance and Regional Care Act",
     description:
@@ -474,7 +362,7 @@ export const krLegislationTypes: LegislationType[] = [
       "Lower treasury share of NHIS funding",
     ],
   }),
-  spendingLaw({
+  buildExpanded2027SpendingLaw(CHAMBER, {
     id: "kr_education_rd_funding",
     name: "Education, Talent, and R&D Investment Act",
     description:
@@ -502,7 +390,7 @@ export const krLegislationTypes: LegislationType[] = [
       "Reduce public R&D and tuition subsidies",
     ],
   }),
-  spendingLaw({
+  buildExpanded2027SpendingLaw(CHAMBER, {
     id: "kr_national_pension_welfare",
     name: "Demographic Response and Social Welfare Act",
     description:
@@ -530,7 +418,7 @@ export const krLegislationTypes: LegislationType[] = [
       "Freeze non-contributory welfare expansion",
     ],
   }),
-  spendingLaw({
+  buildExpanded2027SpendingLaw(CHAMBER, {
     id: "kr_k_new_deal_infra",
     name: "Balanced Regional Transit and Grid Act",
     description: "Sets national capital spending for GTX rail, KTX lines, ports, and power grids",
@@ -557,7 +445,7 @@ export const krLegislationTypes: LegislationType[] = [
       "Limit outlays to core maintenance and safety",
     ],
   }),
-  spendingLaw({
+  buildExpanded2027SpendingLaw(CHAMBER, {
     id: "kr_state_administration",
     name: "K-Chips Semiconductor and Administration Act",
     description:
@@ -585,7 +473,7 @@ export const krLegislationTypes: LegislationType[] = [
       "Cut discretionary subsidies and operating expenses",
     ],
   }),
-  spendingLaw({
+  buildExpanded2027SpendingLaw(CHAMBER, {
     id: "kr_local_allocation_tax",
     name: "Local Allocation Tax Act",
     description: "Sets central equalization transfers to metropolitan cities and provinces",

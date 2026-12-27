@@ -1,137 +1,36 @@
-import type { LegislationType, LegislationTypePosition } from "@/lib/db/types/legislation";
+import type { LegislationType } from "@/lib/db/types/legislation";
 import {
-  policyOptions,
-  taxRateOptions,
-  withGdpFractionCosts,
-} from "@/lib/seeds/reference/policyOptionHelpers";
+  buildExpanded2027SpendingLaw,
+  buildExpanded2027TaxLaw,
+  type Expanded2027ChamberInfo,
+} from "@/lib/seeds/shared/expanded2027LegislationBuilder";
 
-function inPositions(domainLabel: string): LegislationTypePosition[] {
-  return [
-    {
-      positionId: "in_chair",
-      name: `Chair, Lok Sabha Committee on ${domainLabel}`,
-      chamber: "lokSabha",
-    },
-    {
-      positionId: "in_vice",
-      name: `Vice-Chair, Lok Sabha Committee on ${domainLabel}`,
-      chamber: "lokSabha",
-    },
-  ];
-}
-
-function spendingLaw(spec: {
-  id: string;
-  name: string;
-  description: string;
-  explanation: string;
-  policyDomain: string;
-  subCategory: string;
-  budgetCategory: string;
-  effectMetricCategory: string;
-  effectMetricId: string;
-  isGrant?: boolean;
-  gdpFractions: [number, number, number, number, number];
-  labels: [string, string, string, string, string];
-  explanations: [string, string, string, string, string];
-}): LegislationType {
-  return {
-    _id: spec.id,
-    countryScope: "in",
-    name: spec.name,
-    description: spec.description,
-    explanation: spec.explanation,
-    policyDomain: spec.policyDomain,
-    subCategory: spec.subCategory,
-    budgetCategory: spec.budgetCategory,
-    ...(spec.isGrant ? { isGrant: true } : {}),
-    nationalOnly: true,
-    effectTarget: {
-      metricCategoryId: spec.effectMetricCategory,
-      metricId: spec.effectMetricId,
-      scope: "national",
-    },
-    effectTargetsWeighted: [
-      { metricCategoryId: "governance", metricId: "budgetBalance", weight: -0.5 },
-      { metricCategoryId: "economic", metricId: "economicFreedom", weight: -0.2 },
-    ],
-    positions: inPositions(spec.subCategory),
-    policyOptions: withGdpFractionCosts(
-      policyOptions(
-        spec.id,
-        [
-          {
-            name: spec.labels[0],
-            explanation: spec.explanations[0],
-            stance: "left",
-            economic: -5,
-            social: 0,
-          },
-          {
-            name: spec.labels[1],
-            explanation: spec.explanations[1],
-            stance: "left",
-            economic: -2,
-            social: 0,
-          },
-          {
-            name: spec.labels[2],
-            explanation: spec.explanations[2],
-            stance: "center",
-            economic: 0,
-            social: 0,
-          },
-          {
-            name: spec.labels[3],
-            explanation: spec.explanations[3],
-            stance: "right",
-            economic: 2,
-            social: 0,
-          },
-          {
-            name: spec.labels[4],
-            explanation: spec.explanations[4],
-            stance: "right",
-            economic: 5,
-            social: 0,
-          },
-        ],
-        "economic"
-      ),
-      spec.gdpFractions
-    ),
-    source: "seed",
-    isPermanent: true,
-  };
-}
+const CHAMBER: Expanded2027ChamberInfo = {
+  countryScope: "in",
+  chamber: "lokSabha",
+  chamberLabel: "Lok Sabha",
+};
 
 /**
- * India's 2027 Union legislative catalog (pairs with `in_income_tax_rate`
- * in `expanded2027Legislation.ts` for 13 statutory levers total).
+ * India's 2027 Union legislative catalog (pairs with `in_income_tax_rate` in `expanded2027Legislation.ts` for 13 statutory levers total).
  */
 export const inLegislationTypes: LegislationType[] = [
-  {
-    _id: "in_corporate_tax",
-    countryScope: "in",
+  buildExpanded2027TaxLaw(CHAMBER, {
+    id: "in_corporate_tax",
     name: "Corporate Tax Schedule (Income Tax Act)",
     description: "Sets the effective domestic corporate income tax rate",
     explanation:
       "Concessional Section 115BAA and manufacturing tax rates governing Indian-incorporated enterprises.",
-    policyDomain: "tax",
     subCategory: "Business taxation",
-    nationalOnly: true,
-    effectTarget: {
-      metricCategoryId: "economic",
-      metricId: "smallBusinessFormation",
-      scope: "national",
-    },
-    effectTargetsWeighted: [
-      { metricCategoryId: "economic", metricId: "smallBusinessFormation", weight: 0.7 },
-      { metricCategoryId: "governance", metricId: "budgetBalance", weight: -0.4 },
-    ],
-    positions: inPositions("Finance"),
-    taxRateChange: { scope: "federal", taxType: "domesticCorporateTax" },
-    policyOptions: taxRateOptions("in_corporate_tax", [
+    committeeLabel: "Finance",
+    taxType: "domesticCorporateTax",
+    effectMetricCategory: "economic",
+    effectMetricId: "smallBusinessFormation",
+    weightedMetricCategory: "economic",
+    weightedMetricId: "smallBusinessFormation",
+    weightedMetricWeight: 0.7,
+    balanceWeight: -0.4,
+    options: [
       {
         rate: 10,
         name: "Pro-Investment Relief Act",
@@ -172,26 +71,24 @@ export const inLegislationTypes: LegislationType[] = [
         economic: -4,
         social: 0,
       },
-    ]),
-  },
-  {
-    _id: "in_foreign_corporate_tax",
-    countryScope: "in",
+    ],
+  }),
+  buildExpanded2027TaxLaw(CHAMBER, {
+    id: "in_foreign_corporate_tax",
     name: "Non-Resident Corporate Tax Act",
     description: "Sets the effective tax rate on foreign corporate branches in India",
     explanation:
       "Taxation of foreign multinationals operating in India, balancing FDI competitiveness with revenue.",
-    policyDomain: "tax",
     subCategory: "Business taxation",
-    nationalOnly: true,
-    effectTarget: { metricCategoryId: "economic", metricId: "exportDependency", scope: "national" },
-    effectTargetsWeighted: [
-      { metricCategoryId: "economic", metricId: "smallBusinessFormation", weight: 0.5 },
-      { metricCategoryId: "governance", metricId: "budgetBalance", weight: -0.35 },
-    ],
-    positions: inPositions("Finance"),
-    taxRateChange: { scope: "federal", taxType: "foreignCorporateTax" },
-    policyOptions: taxRateOptions("in_foreign_corporate_tax", [
+    committeeLabel: "Finance",
+    taxType: "foreignCorporateTax",
+    effectMetricCategory: "economic",
+    effectMetricId: "exportDependency",
+    weightedMetricCategory: "economic",
+    weightedMetricId: "smallBusinessFormation",
+    weightedMetricWeight: 0.5,
+    balanceWeight: -0.35,
+    options: [
       {
         rate: 12,
         name: "FDI Tax Holiday Act",
@@ -232,26 +129,24 @@ export const inLegislationTypes: LegislationType[] = [
         economic: -4,
         social: 0,
       },
-    ]),
-  },
-  {
-    _id: "in_gst_tax",
-    countryScope: "in",
+    ],
+  }),
+  buildExpanded2027TaxLaw(CHAMBER, {
+    id: "in_gst_tax",
     name: "Goods and Services Tax Act",
     description: "Sets the effective nationwide GST consumption tax rate",
     explanation:
       "Unified indirect tax administered through the GST Council across goods and services.",
-    policyDomain: "tax",
     subCategory: "Consumption taxation",
-    nationalOnly: true,
-    effectTarget: { metricCategoryId: "economic", metricId: "costOfLiving", scope: "national" },
-    effectTargetsWeighted: [
-      { metricCategoryId: "economic", metricId: "costOfLiving", weight: -0.6 },
-      { metricCategoryId: "governance", metricId: "budgetBalance", weight: -0.5 },
-    ],
-    positions: inPositions("Finance"),
-    taxRateChange: { scope: "federal", taxType: "salesTax" },
-    policyOptions: taxRateOptions("in_gst_tax", [
+    committeeLabel: "Finance",
+    taxType: "salesTax",
+    effectMetricCategory: "economic",
+    effectMetricId: "costOfLiving",
+    weightedMetricCategory: "economic",
+    weightedMetricId: "costOfLiving",
+    weightedMetricWeight: -0.6,
+    balanceWeight: -0.5,
+    options: [
       {
         rate: 5,
         name: "Essential Goods GST Floor",
@@ -292,30 +187,24 @@ export const inLegislationTypes: LegislationType[] = [
         economic: -4,
         social: 0,
       },
-    ]),
-  },
-  {
-    _id: "in_epfo_payroll_tax",
-    countryScope: "in",
+    ],
+  }),
+  buildExpanded2027TaxLaw(CHAMBER, {
+    id: "in_epfo_payroll_tax",
     name: "EPFO and Social Code Contributions Act",
     description: "Sets the effective employer and employee payroll contribution rate",
     explanation:
       "Statutory provident fund and social security contributions under the Code on Social Security.",
-    policyDomain: "tax",
     subCategory: "Payroll taxation",
-    nationalOnly: true,
-    effectTarget: {
-      metricCategoryId: "economic",
-      metricId: "laborParticipation",
-      scope: "national",
-    },
-    effectTargetsWeighted: [
-      { metricCategoryId: "economic", metricId: "unemploymentRate", weight: -0.4 },
-      { metricCategoryId: "governance", metricId: "budgetBalance", weight: -0.35 },
-    ],
-    positions: inPositions("Labour"),
-    taxRateChange: { scope: "federal", taxType: "payrollTax" },
-    policyOptions: taxRateOptions("in_epfo_payroll_tax", [
+    committeeLabel: "Labour",
+    taxType: "payrollTax",
+    effectMetricCategory: "economic",
+    effectMetricId: "laborParticipation",
+    weightedMetricCategory: "economic",
+    weightedMetricId: "unemploymentRate",
+    weightedMetricWeight: -0.4,
+    balanceWeight: -0.35,
+    options: [
       {
         rate: 2,
         name: "Informal Sector Relief",
@@ -356,26 +245,24 @@ export const inLegislationTypes: LegislationType[] = [
         economic: -4,
         social: 0,
       },
-    ]),
-  },
-  {
-    _id: "in_customs_tariff",
-    countryScope: "in",
+    ],
+  }),
+  buildExpanded2027TaxLaw(CHAMBER, {
+    id: "in_customs_tariff",
     name: "Customs Tariff Act",
     description: "Sets the average applied customs duty on imported goods",
     explanation:
       "Trade protection and Make in India import duties balancing domestic manufacturing and input costs.",
-    policyDomain: "tax",
     subCategory: "Trade taxation",
-    nationalOnly: true,
-    effectTarget: { metricCategoryId: "economic", metricId: "tradeBalance", scope: "national" },
-    effectTargetsWeighted: [
-      { metricCategoryId: "economic", metricId: "manufacturingCompetitiveness", weight: 0.4 },
-      { metricCategoryId: "governance", metricId: "budgetBalance", weight: -0.3 },
-    ],
-    positions: inPositions("Commerce"),
-    taxRateChange: { scope: "federal", taxType: "tariffs" },
-    policyOptions: taxRateOptions("in_customs_tariff", [
+    committeeLabel: "Commerce",
+    taxType: "tariffs",
+    effectMetricCategory: "economic",
+    effectMetricId: "tradeBalance",
+    weightedMetricCategory: "economic",
+    weightedMetricId: "manufacturingCompetitiveness",
+    weightedMetricWeight: 0.4,
+    balanceWeight: -0.3,
+    options: [
       {
         rate: 2,
         name: "Open Trade Tariff Schedule",
@@ -416,9 +303,10 @@ export const inLegislationTypes: LegislationType[] = [
         economic: -4,
         social: 0,
       },
-    ]),
-  },
-  spendingLaw({
+    ],
+  }),
+
+  buildExpanded2027SpendingLaw(CHAMBER, {
     id: "in_defence_modernisation",
     name: "Atmanirbhar Defence Modernisation Act",
     description:
@@ -446,7 +334,7 @@ export const inLegislationTypes: LegislationType[] = [
       "Minimal defensive budget focused on core deterrence",
     ],
   }),
-  spendingLaw({
+  buildExpanded2027SpendingLaw(CHAMBER, {
     id: "in_ayushman_bharat_health",
     name: "Ayushman Bharat Public Health Act",
     description: "Sets Union public healthcare, hospital expansion, and insurance funding",
@@ -473,7 +361,7 @@ export const inLegislationTypes: LegislationType[] = [
       "Shift health delivery primarily to private providers",
     ],
   }),
-  spendingLaw({
+  buildExpanded2027SpendingLaw(CHAMBER, {
     id: "in_nep_education_funding",
     name: "National Education Policy Funding Act",
     description: "Sets Union funding for schools, IITs, skill missions, and research",
@@ -500,7 +388,7 @@ export const inLegislationTypes: LegislationType[] = [
       "Shift primary school funding back to states and fees",
     ],
   }),
-  spendingLaw({
+  buildExpanded2027SpendingLaw(CHAMBER, {
     id: "in_mgnrega_social_protection",
     name: "MGNREGA and Food Security Act",
     description: "Sets Union rural employment, food subsidy, and welfare transfers",
@@ -527,7 +415,7 @@ export const inLegislationTypes: LegislationType[] = [
       "Substantially reduce food and employment subsidies",
     ],
   }),
-  spendingLaw({
+  buildExpanded2027SpendingLaw(CHAMBER, {
     id: "in_pm_gati_shakti_infra",
     name: "PM Gati Shakti Infrastructure Act",
     description: "Sets Union capital expenditure for railways, highways, ports, and power grids",
@@ -554,7 +442,7 @@ export const inLegislationTypes: LegislationType[] = [
       "Defer non-essential public works projects",
     ],
   }),
-  spendingLaw({
+  buildExpanded2027SpendingLaw(CHAMBER, {
     id: "in_union_administration",
     name: "Union Civil Administration and PLI Act",
     description:
@@ -582,7 +470,7 @@ export const inLegislationTypes: LegislationType[] = [
       "Cut industrial subsidies and central staff sharply",
     ],
   }),
-  spendingLaw({
+  buildExpanded2027SpendingLaw(CHAMBER, {
     id: "in_finance_commission_grants",
     name: "Finance Commission State Devolution Grants Act",
     description: "Sets Union fiscal transfers and equalization grants to Indian states",

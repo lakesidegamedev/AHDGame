@@ -1,137 +1,36 @@
-import type { LegislationType, LegislationTypePosition } from "@/lib/db/types/legislation";
+import type { LegislationType } from "@/lib/db/types/legislation";
 import {
-  policyOptions,
-  taxRateOptions,
-  withGdpFractionCosts,
-} from "@/lib/seeds/reference/policyOptionHelpers";
+  buildExpanded2027SpendingLaw,
+  buildExpanded2027TaxLaw,
+  type Expanded2027ChamberInfo,
+} from "@/lib/seeds/shared/expanded2027LegislationBuilder";
 
-function twPositions(domainLabel: string): LegislationTypePosition[] {
-  return [
-    {
-      positionId: "tw_chair",
-      name: `Chair, Legislative Yuan Committee on ${domainLabel}`,
-      chamber: "legislativeYuan",
-    },
-    {
-      positionId: "tw_vice",
-      name: `Vice-Chair, Legislative Yuan Committee on ${domainLabel}`,
-      chamber: "legislativeYuan",
-    },
-  ];
-}
-
-function spendingLaw(spec: {
-  id: string;
-  name: string;
-  description: string;
-  explanation: string;
-  policyDomain: string;
-  subCategory: string;
-  budgetCategory: string;
-  effectMetricCategory: string;
-  effectMetricId: string;
-  isGrant?: boolean;
-  gdpFractions: [number, number, number, number, number];
-  labels: [string, string, string, string, string];
-  explanations: [string, string, string, string, string];
-}): LegislationType {
-  return {
-    _id: spec.id,
-    countryScope: "tw",
-    name: spec.name,
-    description: spec.description,
-    explanation: spec.explanation,
-    policyDomain: spec.policyDomain,
-    subCategory: spec.subCategory,
-    budgetCategory: spec.budgetCategory,
-    ...(spec.isGrant ? { isGrant: true } : {}),
-    nationalOnly: true,
-    effectTarget: {
-      metricCategoryId: spec.effectMetricCategory,
-      metricId: spec.effectMetricId,
-      scope: "national",
-    },
-    effectTargetsWeighted: [
-      { metricCategoryId: "governance", metricId: "budgetBalance", weight: -0.5 },
-      { metricCategoryId: "economic", metricId: "economicFreedom", weight: -0.2 },
-    ],
-    positions: twPositions(spec.subCategory),
-    policyOptions: withGdpFractionCosts(
-      policyOptions(
-        spec.id,
-        [
-          {
-            name: spec.labels[0],
-            explanation: spec.explanations[0],
-            stance: "left",
-            economic: -5,
-            social: 0,
-          },
-          {
-            name: spec.labels[1],
-            explanation: spec.explanations[1],
-            stance: "left",
-            economic: -2,
-            social: 0,
-          },
-          {
-            name: spec.labels[2],
-            explanation: spec.explanations[2],
-            stance: "center",
-            economic: 0,
-            social: 0,
-          },
-          {
-            name: spec.labels[3],
-            explanation: spec.explanations[3],
-            stance: "right",
-            economic: 2,
-            social: 0,
-          },
-          {
-            name: spec.labels[4],
-            explanation: spec.explanations[4],
-            stance: "right",
-            economic: 5,
-            social: 0,
-          },
-        ],
-        "economic"
-      ),
-      spec.gdpFractions
-    ),
-    source: "seed",
-    isPermanent: true,
-  };
-}
+const CHAMBER: Expanded2027ChamberInfo = {
+  countryScope: "tw",
+  chamber: "legislativeYuan",
+  chamberLabel: "Legislative Yuan",
+};
 
 /**
- * Taiwan's 2027 Legislative Yuan catalog (pairs with `tw_income_tax_rate`
- * in `expanded2027Legislation.ts` for 13 statutory levers total).
+ * Taiwan's 2027 Legislative Yuan catalog (pairs with `tw_income_tax_rate` in `expanded2027Legislation.ts` for 13 statutory levers total).
  */
 export const twLegislationTypes: LegislationType[] = [
-  {
-    _id: "tw_corporate_income_tax",
-    countryScope: "tw",
+  buildExpanded2027TaxLaw(CHAMBER, {
+    id: "tw_corporate_income_tax",
     name: "Profit-Seeking Enterprise Income Tax Act",
     description: "Sets the headline corporate income tax rate for Taiwanese enterprises",
     explanation:
       "Standard 20% corporate rate complemented by Statute for Industrial Innovation R&D tax credits.",
-    policyDomain: "tax",
     subCategory: "Business taxation",
-    nationalOnly: true,
-    effectTarget: {
-      metricCategoryId: "economic",
-      metricId: "smallBusinessFormation",
-      scope: "national",
-    },
-    effectTargetsWeighted: [
-      { metricCategoryId: "economic", metricId: "smallBusinessFormation", weight: 0.7 },
-      { metricCategoryId: "governance", metricId: "budgetBalance", weight: -0.4 },
-    ],
-    positions: twPositions("Finance"),
-    taxRateChange: { scope: "federal", taxType: "domesticCorporateTax" },
-    policyOptions: taxRateOptions("tw_corporate_income_tax", [
+    committeeLabel: "Finance",
+    taxType: "domesticCorporateTax",
+    effectMetricCategory: "economic",
+    effectMetricId: "smallBusinessFormation",
+    weightedMetricCategory: "economic",
+    weightedMetricId: "smallBusinessFormation",
+    weightedMetricWeight: 0.7,
+    balanceWeight: -0.4,
+    options: [
       {
         rate: 12,
         name: "High-Tech Tax Cut Act",
@@ -172,26 +71,24 @@ export const twLegislationTypes: LegislationType[] = [
         economic: -4,
         social: 0,
       },
-    ]),
-  },
-  {
-    _id: "tw_foreign_corporate_tax",
-    countryScope: "tw",
+    ],
+  }),
+  buildExpanded2027TaxLaw(CHAMBER, {
+    id: "tw_foreign_corporate_tax",
     name: "Foreign Enterprise Branch Tax Act",
     description: "Sets the effective tax rate on foreign-owned corporations in Taiwan",
     explanation:
       "Tax regime for multinational semiconductor supply-chain, cloud, and financial firms in Taiwan.",
-    policyDomain: "tax",
     subCategory: "Business taxation",
-    nationalOnly: true,
-    effectTarget: { metricCategoryId: "economic", metricId: "exportDependency", scope: "national" },
-    effectTargetsWeighted: [
-      { metricCategoryId: "economic", metricId: "smallBusinessFormation", weight: 0.5 },
-      { metricCategoryId: "governance", metricId: "budgetBalance", weight: -0.35 },
-    ],
-    positions: twPositions("Finance"),
-    taxRateChange: { scope: "federal", taxType: "foreignCorporateTax" },
-    policyOptions: taxRateOptions("tw_foreign_corporate_tax", [
+    committeeLabel: "Finance",
+    taxType: "foreignCorporateTax",
+    effectMetricCategory: "economic",
+    effectMetricId: "exportDependency",
+    weightedMetricCategory: "economic",
+    weightedMetricId: "smallBusinessFormation",
+    weightedMetricWeight: 0.5,
+    balanceWeight: -0.35,
+    options: [
       {
         rate: 12,
         name: "Supply-Chain Hub Incentive",
@@ -232,26 +129,24 @@ export const twLegislationTypes: LegislationType[] = [
         economic: -4,
         social: 0,
       },
-    ]),
-  },
-  {
-    _id: "tw_business_vat_tax",
-    countryScope: "tw",
+    ],
+  }),
+  buildExpanded2027TaxLaw(CHAMBER, {
+    id: "tw_business_vat_tax",
     name: "Value-Added and Non-Value-Added Business Tax Act",
     description: "Sets Taiwan's national business VAT rate on goods and services",
     explanation:
       "Taiwan's low 5% uniform-invoice VAT system anchors consumption taxation with high compliance.",
-    policyDomain: "tax",
     subCategory: "Consumption taxation",
-    nationalOnly: true,
-    effectTarget: { metricCategoryId: "economic", metricId: "costOfLiving", scope: "national" },
-    effectTargetsWeighted: [
-      { metricCategoryId: "economic", metricId: "costOfLiving", weight: -0.6 },
-      { metricCategoryId: "governance", metricId: "budgetBalance", weight: -0.5 },
-    ],
-    positions: twPositions("Finance"),
-    taxRateChange: { scope: "federal", taxType: "salesTax" },
-    policyOptions: taxRateOptions("tw_business_vat_tax", [
+    committeeLabel: "Finance",
+    taxType: "salesTax",
+    effectMetricCategory: "economic",
+    effectMetricId: "costOfLiving",
+    weightedMetricCategory: "economic",
+    weightedMetricId: "costOfLiving",
+    weightedMetricWeight: -0.6,
+    balanceWeight: -0.5,
+    options: [
       {
         rate: 2,
         name: "Minimal Business Tax",
@@ -292,30 +187,24 @@ export const twLegislationTypes: LegislationType[] = [
         economic: -4,
         social: 0,
       },
-    ]),
-  },
-  {
-    _id: "tw_labor_insurance_payroll",
-    countryScope: "tw",
+    ],
+  }),
+  buildExpanded2027TaxLaw(CHAMBER, {
+    id: "tw_labor_insurance_payroll",
     name: "Labor and Health Insurance Contribution Act",
     description: "Sets the effective national payroll contribution for labor and health insurance",
     explanation:
       "Payroll contributions supporting Taiwan's Labor Insurance and National Health Insurance pools.",
-    policyDomain: "tax",
     subCategory: "Payroll taxation",
-    nationalOnly: true,
-    effectTarget: {
-      metricCategoryId: "economic",
-      metricId: "laborParticipation",
-      scope: "national",
-    },
-    effectTargetsWeighted: [
-      { metricCategoryId: "economic", metricId: "unemploymentRate", weight: -0.4 },
-      { metricCategoryId: "governance", metricId: "budgetBalance", weight: -0.35 },
-    ],
-    positions: twPositions("Social Welfare"),
-    taxRateChange: { scope: "federal", taxType: "payrollTax" },
-    policyOptions: taxRateOptions("tw_labor_insurance_payroll", [
+    committeeLabel: "Social Welfare",
+    taxType: "payrollTax",
+    effectMetricCategory: "economic",
+    effectMetricId: "laborParticipation",
+    weightedMetricCategory: "economic",
+    weightedMetricId: "unemploymentRate",
+    weightedMetricWeight: -0.4,
+    balanceWeight: -0.35,
+    options: [
       {
         rate: 3,
         name: "Employer Payroll Relief",
@@ -356,26 +245,24 @@ export const twLegislationTypes: LegislationType[] = [
         economic: -4,
         social: 0,
       },
-    ]),
-  },
-  {
-    _id: "tw_customs_tariff",
-    countryScope: "tw",
+    ],
+  }),
+  buildExpanded2027TaxLaw(CHAMBER, {
+    id: "tw_customs_tariff",
     name: "Customs Act",
     description: "Sets the average applied customs tariff on imported goods",
     explanation:
       "Open trade schedule tailored to Taiwan's export-oriented semiconductor and precision-machinery economy.",
-    policyDomain: "tax",
     subCategory: "Trade taxation",
-    nationalOnly: true,
-    effectTarget: { metricCategoryId: "economic", metricId: "tradeBalance", scope: "national" },
-    effectTargetsWeighted: [
-      { metricCategoryId: "economic", metricId: "manufacturingCompetitiveness", weight: 0.4 },
-      { metricCategoryId: "governance", metricId: "budgetBalance", weight: -0.3 },
-    ],
-    positions: twPositions("Economics"),
-    taxRateChange: { scope: "federal", taxType: "tariffs" },
-    policyOptions: taxRateOptions("tw_customs_tariff", [
+    committeeLabel: "Economics",
+    taxType: "tariffs",
+    effectMetricCategory: "economic",
+    effectMetricId: "tradeBalance",
+    weightedMetricCategory: "economic",
+    weightedMetricId: "manufacturingCompetitiveness",
+    weightedMetricWeight: 0.4,
+    balanceWeight: -0.3,
+    options: [
       {
         rate: 0.5,
         name: "Zero-Input Tariff Act",
@@ -416,9 +303,10 @@ export const twLegislationTypes: LegislationType[] = [
         economic: -4,
         social: 0,
       },
-    ]),
-  },
-  spendingLaw({
+    ],
+  }),
+
+  buildExpanded2027SpendingLaw(CHAMBER, {
     id: "tw_self_reliant_defense",
     name: "Self-Reliant Defense and Asymmetric Deterrence Act",
     description:
@@ -446,7 +334,7 @@ export const twLegislationTypes: LegislationType[] = [
       "Cap defense growth to preserve fiscal headroom",
     ],
   }),
-  spendingLaw({
+  buildExpanded2027SpendingLaw(CHAMBER, {
     id: "tw_nhi_health_funding",
     name: "National Health Insurance Sustainability Act",
     description:
@@ -474,7 +362,7 @@ export const twLegislationTypes: LegislationType[] = [
       "Hold central NHI transfers flat in real terms",
     ],
   }),
-  spendingLaw({
+  buildExpanded2027SpendingLaw(CHAMBER, {
     id: "tw_education_talent_funding",
     name: "Education and Semiconductor Talent Act",
     description:
@@ -502,7 +390,7 @@ export const twLegislationTypes: LegislationType[] = [
       "Reduce central grants for non-core campuses",
     ],
   }),
-  spendingLaw({
+  buildExpanded2027SpendingLaw(CHAMBER, {
     id: "tw_social_safety_net",
     name: "Social Safety Net and Labor Insurance Support Act",
     description:
@@ -530,7 +418,7 @@ export const twLegislationTypes: LegislationType[] = [
       "Limit treasury injections to statutory minimums",
     ],
   }),
-  spendingLaw({
+  buildExpanded2027SpendingLaw(CHAMBER, {
     id: "tw_forward_looking_infra",
     name: "Forward-Looking Grid and Infrastructure Act",
     description: "Sets central capex for power-grid resilience, rail, water, and offshore wind",
@@ -557,7 +445,7 @@ export const twLegislationTypes: LegislationType[] = [
       "Trim capital projects to lower central borrowing",
     ],
   }),
-  spendingLaw({
+  buildExpanded2027SpendingLaw(CHAMBER, {
     id: "tw_executive_yuan_admin",
     name: "Statute for Industrial Innovation and Administration",
     description:
@@ -585,7 +473,7 @@ export const twLegislationTypes: LegislationType[] = [
       "Cut central subsidies and operating expenditure",
     ],
   }),
-  spendingLaw({
+  buildExpanded2027SpendingLaw(CHAMBER, {
     id: "tw_local_tax_allocation",
     name: "Act Governing Allocation of Government Revenues",
     description: "Sets central equalization transfers to municipalities and counties",
