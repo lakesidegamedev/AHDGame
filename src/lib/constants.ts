@@ -299,6 +299,10 @@ export const PARTY_LOGOS: Record<string, string> = {
   "AU:ALP": "/party-logos/au-alp.png",
   "AU:LNP": "/party-logos/au-lnp.png",
   "AU:GRN": "/party-logos/au-grn.png",
+  "AU:PHON": "/party-logos/au-phon.png",
+  "AU:KAP": "/party-logos/au-kap.png",
+  "AU:CA": "/party-logos/au-ca.png",
+  "AU:JLN": "/party-logos/au-jln.png",
   "AU:IND": "/party-logos/au-ind.png",
   // FR parties (2027 Realpolitik Mode local PNGs)
   "FR:RN": "/party-logos/fr-rn.png",
@@ -316,6 +320,8 @@ export const PARTY_LOGOS: Record<string, string> = {
   "IN:DMK": "/party-logos/in-dmk.png",
   "IN:TDP": "/party-logos/in-tdp.png",
   "IN:JDU": "/party-logos/in-jdu.png",
+  "IN:AAP": "/party-logos/in-aap.png",
+  "IN:CPIM": "/party-logos/in-cpim.png",
   "IN:OTH": "/party-logos/in-oth.png",
   // IR parties (2027 Realpolitik Mode local PNGs)
   "IR:PRN": "/party-logos/ir-prn.png",
@@ -334,6 +340,9 @@ export const PARTY_LOGOS: Record<string, string> = {
   "KR:PPP": "/party-logos/kr-ppp.png",
   "KR:RKP": "/party-logos/kr-rkp.png",
   "KR:NRP": "/party-logos/kr-nrp.png",
+  "KR:PP": "/party-logos/kr-pp.png",
+  "KR:BIP": "/party-logos/kr-bip.png",
+  "KR:SDP": "/party-logos/kr-sdp.png",
   "KR:OTH": "/party-logos/kr-oth.png",
   // MX parties (2027 Realpolitik Mode local PNGs)
   "MX:MORENA": "/party-logos/mx-morena.png",
@@ -363,6 +372,9 @@ export const PARTY_LOGOS: Record<string, string> = {
   "TW:DPP": "/party-logos/tw-dpp.png",
   "TW:KMT": "/party-logos/tw-kmt.png",
   "TW:TPP": "/party-logos/tw-tpp.png",
+  "TW:NPP": "/party-logos/tw-npp.png",
+  "TW:TSP": "/party-logos/tw-tsp.png",
+  "TW:PFP": "/party-logos/tw-pfp.png",
   "TW:IND": "/party-logos/tw-ind.png",
   // UKR parties (2027 Realpolitik Mode local PNGs)
   "UKR:SN": "/party-logos/ukr-sn.png",
