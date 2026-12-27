@@ -19,7 +19,7 @@ import { RelevantLegislationPanel } from "./RelevantLegislationPanel";
 import { StatusBadge } from "./StatusBadge";
 import { scoreTone } from "./tones";
 import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";
-import { useWorldFlags } from "@/hooks/useWorldFlags";
+import { useWorldPreset } from "@/hooks/useWorldPreset";
 
 type PMMetric = PMCategory["metrics"][number];
 
@@ -53,7 +53,7 @@ export function MetricDetailView({
   onBackToCategory: () => void;
   onOpenMetric: (metricId: string) => void;
 }) {
-  const preset = useWorldFlags().preset;
+  const preset = useWorldPreset();
   const tone = scoreTone(metric.value);
   const related = category.metrics.filter((m) => m.id !== metric.id);
   const movement = movementSince(metric.value, metricAtSnapshot(metric, 0));

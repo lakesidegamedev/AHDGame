@@ -1,6 +1,6 @@
 import { currencySymbolSep } from "@/lib/currency/symbolSep";
 import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";
-import { useWorldFlags } from "@/hooks/useWorldFlags";
+import { useWorldPreset } from "@/hooks/useWorldPreset";
 import type { ResetMetricCountry, ResetMetricRow } from "./ResetMetricBoard";
 
 export type ResetMetricDetailResponse = Readonly<{
@@ -45,7 +45,7 @@ export function ResetMetricHistoryChart({
   metric: ResetMetricRow;
   history: Array<{ turn: number; value: number }>;
 }) {
-  const preset = useWorldFlags().preset;
+  const preset = useWorldPreset();
   if (history.length === 0) {
     return (
       <div className="flex h-48 items-center justify-center rounded-md border border-dashed border-card-border bg-card-muted text-body-sm italic text-muted">

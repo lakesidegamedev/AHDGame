@@ -2,7 +2,7 @@
 
 import type { Position } from "./types";
 
-export { usePartyCountryMoney as useFmt } from "@/hooks/useCountryCurrency";
+export { usePartyCountryMoney as useFmt } from "@/hooks/usePartyCountryMoney";
 
 // ─── Organization ─────────────────────────────────────────────────────────────
 

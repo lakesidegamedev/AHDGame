@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
-import { useCountryCurrencyPrefix, usePartyCountryMoney } from "./useCountryCurrency";
+import { useCountryCurrencyPrefix } from "./useCountryCurrency";
+import { usePartyCountryMoney } from "./usePartyCountryMoney";
 
 let preset = "2027-default";
-vi.mock("@/hooks/useWorldFlags", () => ({
-  useWorldFlags: () => ({ preset }),
+vi.mock("@/hooks/useWorldPreset", () => ({
+  useWorldPreset: () => preset,
 }));
 
 describe("useCountryCurrency", () => {

@@ -13,7 +13,7 @@ import { currencySymbolSep } from "@/lib/currency/symbolSep";
 import type { PrimaryMetricDefinition } from "@/lib/resetMetrics/catalog";
 import type { OpeningMetricObservation } from "@/lib/resetMetrics/rules/openingObservation";
 import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";
-import { useWorldFlags } from "@/hooks/useWorldFlags";
+import { useWorldPreset } from "@/hooks/useWorldPreset";
 
 import type { GovernanceStyleScore } from "@/lib/governanceStyle/score";
 import type { MetricLawState } from "@/lib/resetLegislation/rules/metricPolicyStatus";
@@ -424,7 +424,7 @@ export function MetricRow({
   metric: ResetMetricRow;
   onOpen: () => void;
 }) {
-  const preset = useWorldFlags().preset;
+  const preset = useWorldPreset();
   return (
     <article className="rounded-lg border border-card-border bg-card shadow-card transition-colors">
       <div
@@ -700,7 +700,7 @@ export function MetricDetail({
   onBack: () => void;
   onOpenMetric: (metric: ResetMetricRow) => void;
 }) {
-  const preset = useWorldFlags().preset;
+  const preset = useWorldPreset();
   const requestKey = JSON.stringify([board.countryId, board.regionId, metric.id]);
   const [result, setResult] = useState<{
     key: string;
