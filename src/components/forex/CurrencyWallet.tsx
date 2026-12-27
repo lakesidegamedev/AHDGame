@@ -16,7 +16,7 @@ import {
   formatCurrencyFaceAmount,
   formatSavingsAccrual,
 } from "@/lib/currency/formatCurrencyFaceAmount";
-import { currencyCentralBankUrl } from "@/lib/urls";
+import { currencyCentralBankUrl, forexUrl } from "@/lib/urls";
 
 /**
  * Currency → the country whose forex / central-bank page to link. This is the
@@ -179,6 +179,45 @@ export function CurrencyWallet({ wallet, variant, onSavingsUpdated }: Props) {
           </div>
         )}
       </div>
+
+      {(wallet.personal[wallet.homeCurrency] ?? 0) <= 0 &&
+        personalEntries.some(
+          ({ currency, balance }) => currency !== wallet.homeCurrency && balance > 0
+        ) && (
+          <div className="border-b border-primary/20 bg-primary/5 px-5 py-4">
+            <p className="text-body-sm font-semibold text-foreground">
+              Your cash is held in foreign currency
+            </p>
+            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+              {personalEntries
+                .filter(({ currency, balance }) => currency !== wallet.homeCurrency && balance > 0)
+                .map(({ currency, balance }) => {
+                  const homeEquivalent = hasLiveRates
+                    ? formatFundsCompact(
+                        Math.round(convertFrom(balance, currency)),
+                        CURRENCY_SYMBOLS[wallet.homeCurrency] ?? "$"
+                      )
+                    : null;
+                  const convertHref = `${forexUrl(CURRENCY_COUNTRY_MAP[currency] ?? "us")}?convert=1&from=${currency}&to=${wallet.homeCurrency}`;
+
+                  return (
+                    <div key={currency} className="flex flex-wrap items-center gap-2 text-body-sm">
+                      <span className="font-semibold tabular-nums text-foreground">
+                        {formatCurrencyFaceAmount(balance, currency)} {currency}
+                        {homeEquivalent && ` (about ${homeEquivalent})`}
+                      </span>
+                      <Link
+                        href={convertHref}
+                        className="rounded-md border border-primary/30 bg-card px-2.5 py-1 font-semibold text-primary transition-colors hover:bg-primary/10"
+                      >
+                        Convert to {wallet.homeCurrency}
+                      </Link>
+                    </div>
+                  );
+                })}
+            </div>
+          </div>
+        )}
 
       <div className="divide-y divide-card-border">
         {wallet.campaign > 0 && (
