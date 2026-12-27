@@ -18,6 +18,16 @@ export const TR_2027: CountryEraOverride = {
   preset: "2027-default",
   config: {
     currencyCode: "TRY",
+    exchangeName: "Borsa Istanbul",
+    exchangeKind: "market",
+    majorPartyIds: ["akp", "chp", "dem", "mhp", "iyi", "yrp"],
+    centralBank: {
+      name: "Central Bank of the Republic of Turkey",
+      abbreviation: "TCMB",
+      chairTitle: "Governor of the Central Bank of Turkey",
+      defaultPrimeRate: 30,
+      heroImage: "https://flagcdn.com/w640/tr.png",
+    },
     executiveTitle: "President",
     headOfStateTitle: "President",
     governmentType: "presidential",

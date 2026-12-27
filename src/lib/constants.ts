@@ -293,6 +293,8 @@ export const PARTY_LOGOS: Record<string, string> = {
   "RU:LDPR": "/party-logos/ru-ldpr.png",
   "RU:SRZP": "/party-logos/ru-srzp.png",
   "RU:NP": "/party-logos/ru-np.png",
+  "RU:YAB": "/party-logos/ru-yab.png",
+  "RU:ROD": "/party-logos/ru-rod.png",
   "RU:CPSU":
     "https://commons.wikimedia.org/wiki/Special:FilePath/Coat_of_arms_of_the_Soviet_Union_%281956%E2%80%931991%29.svg",
   // AU parties (2027 Realpolitik Mode local PNGs)
@@ -339,6 +341,8 @@ export const PARTY_LOGOS: Record<string, string> = {
   "IT:LEGA": "/party-logos/it-lega.png",
   "IT:FI": "/party-logos/it-fi.png",
   "IT:AVS": "/party-logos/it-avs.png",
+  "IT:AZ": "/party-logos/it-az.png",
+  "IT:IV": "/party-logos/it-iv.png",
   // KR parties (2027 Realpolitik Mode local PNGs)
   "KR:DPK": "/party-logos/kr-dpk.png",
   "KR:PPP": "/party-logos/kr-ppp.png",
@@ -377,6 +381,8 @@ export const PARTY_LOGOS: Record<string, string> = {
   "TR:YRP": "/party-logos/tr-yrp.png",
   "TR:CHP": "/party-logos/tr-chp.png",
   "TR:MHP": "/party-logos/tr-mhp.png",
+  "TR:ZP": "/party-logos/tr-zp.png",
+  "TR:TİP": "/party-logos/tr-tip.png",
   // TW parties (2027 Realpolitik Mode local PNGs)
   "TW:DPP": "/party-logos/tw-dpp.png",
   "TW:KMT": "/party-logos/tw-kmt.png",
@@ -391,6 +397,8 @@ export const PARTY_LOGOS: Record<string, string> = {
   "UKR:BAT": "/party-logos/ukr-bat.png",
   "UKR:HOLOS": "/party-logos/ukr-holos.png",
   "UKR:PZZH": "/party-logos/ukr-pzzh.png",
+  "UKR:ZM": "/party-logos/ukr-zm.png",
+  "UKR:DOV": "/party-logos/ukr-dov.png",
   // ZA parties (2027 Realpolitik Mode local PNGs)
   "ZA:ANC": "/party-logos/za-anc.png",
   "ZA:DA": "/party-logos/za-da.png",
