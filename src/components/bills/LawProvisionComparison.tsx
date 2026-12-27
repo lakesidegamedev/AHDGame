@@ -9,7 +9,6 @@
  */
 
 import { formatCurrencyCompactChip } from "@/lib/utils/formattersCore";
-import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";
 import { useCountryCurrencyPrefix } from "@/hooks/useCountryCurrency";
 import { getMetricDisplayName } from "@/lib/politicalMetrics/names";
 import { POLITICAL_METRIC_COUNTRY_IDS } from "@/lib/politicalMetrics/types";
