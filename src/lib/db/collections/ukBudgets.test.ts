@@ -73,7 +73,7 @@ function fakeDb(
 }
 
 const valid = {
-  taxRates: { "uk.tax.incomeTax": 25 },
+  taxRates: { "uk.tax.incomeTax__income_high": 25 },
   programLevels: { "uk.defense.armedForces.primary": 1 },
 };
 
