@@ -80,6 +80,7 @@ import {
   seedJpBudgets,
   seedDeBudgets,
   seedBRGovernmentFormation,
+  seedFRGovernmentFormation,
   seedBrBudgets,
   seedRUGovernmentFormation,
   seedCnBudgets,
@@ -653,7 +654,8 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
     // Formation docs must follow the executive seed so the Premier / President
     // NPP exists to link (RU starts FORMED; BR links the seeded PTB president).
     await seedRUGovernmentFormation(db, log, preset);
-    await seedBRGovernmentFormation(db, log);
+    await seedBRGovernmentFormation(db, log, preset);
+    await seedFRGovernmentFormation(db, log, preset);
   }
 
   // Econ-tier democracies (FR/IT/ES/SE/TR) run election cycles but have no

@@ -98,7 +98,31 @@
     "usdExchangeRate": 0.238
   },
   "eraOverrides": {
-    "2027-default": { "usdExchangeRate": 1.0869565217391304 },
+    "2027-default": {
+      "descriptor": "A semi-presidential republic: a directly-elected President leads alongside a Prime Minister answerable to the 577-seat National Assembly, with a 348-seat indirectly-elected Senate.",
+      "majorPartyIds": ["rn", "re", "lfi", "ps", "lr", "eelv", "pcf"],
+      "legislature": {
+        "name": "Parliament",
+        "path": "/country/fr/legislature",
+        "bicameral": true,
+        "lowerChamber": {
+          "key": "assembleeNationale",
+          "name": "National Assembly",
+          "shortName": "Assemblée",
+          "seats": 577,
+          "description": "577 deputies elected from single-member constituencies by two-round majority vote for five-year terms."
+        },
+        "upperChamber": {
+          "key": "senat",
+          "name": "Senate",
+          "shortName": "Sénat",
+          "seats": 348,
+          "description": "348 senators elected indirectly by an electoral college of local officials for nine-year terms.",
+          "elected": true
+        }
+      },
+      "usdExchangeRate": 1.0869565217391304
+    },
     "1991-default": { "usdExchangeRate": 0.17723844774567454 },
     "1953-default": {
       "executiveTitle": "President of the Council",

@@ -1,6 +1,6 @@
 /**
- * France (FR) Layer-1 demographic model — census-consuming rebuild (1979).
- * Single-era (France is 1979-preset-only here). Mirrors the CN/SU models.
+ * France (FR) Layer-1 demographic model — census-consuming rebuild (1979/2027).
+ * The 2027 era uses a continuity-calibrated modern census and position set.
  *
  * economicLean: -5 (statist/left) … +5 (market/right)
  * socialLean:   -5 (liberal/secular) … +5 (traditional/Catholic-conservative)
@@ -18,6 +18,7 @@ import {
   type FRRegionLayer1,
 } from "@/lib/countries/fr/data/frRegionCensusData";
 import { frRegionCensusData1953 } from "@/lib/countries/fr/data/frRegionCensusData1953";
+import { frRegionCensusData2027 } from "@/lib/countries/fr/data/frRegionCensusData2027";
 import type { EraId } from "@/lib/seeds/presetSelector";
 
 const FR_GROUP_IDS = [
@@ -186,11 +187,47 @@ const convertCensus = convertLayer1Census<FRRegionLayer1>;
 const ERA_CENSUS: Partial<Record<EraId, Record<string, FRRegionLayer1>>> = {
   "1953": frRegionCensusData1953,
   "1979": frRegionCensusData,
+  "2027": frRegionCensusData2027,
+};
+
+// 2027 — continuity calibration for the Fifth Republic's fragmented,
+// immigration-sceptic/left-populist vs centrist-liberal cleavage. A 2027
+// projection, not a 2024 observation record.
+const POSITIONS_2027: EraPositions = {
+  ethnicity: {
+    french: { economicLean: 0.5, socialLean: 1.5 },
+    european_immigrant: { economicLean: -0.5, socialLean: -1.0 },
+    north_african: { economicLean: -2.0, socialLean: -1.0 },
+    other: { economicLean: -0.5, socialLean: -0.5 },
+  },
+  age: {
+    young: { economicLean: -1.5, socialLean: -2.0 },
+    mid: { economicLean: 0.0, socialLean: 0.0 },
+    mature: { economicLean: 1.0, socialLean: 1.5 },
+    senior: { economicLean: 1.5, socialLean: 2.5 },
+  },
+  education: {
+    primary_or_below: { economicLean: -0.5, socialLean: 2.0 },
+    secondary: { economicLean: 0.0, socialLean: 0.5 },
+    vocational: { economicLean: 0.0, socialLean: 0.5 },
+    university: { economicLean: -0.5, socialLean: -2.0 },
+  },
+  income: {
+    low: { economicLean: -2.5, socialLean: -0.5 },
+    middle: { economicLean: 0.0, socialLean: 0.5 },
+    high: { economicLean: 2.5, socialLean: 1.0 },
+  },
+  urbanization: {
+    urban: { economicLean: -0.5, socialLean: -1.0 },
+    suburban: { economicLean: 0.5, socialLean: 0.5 },
+    rural: { economicLean: 1.5, socialLean: 2.5 },
+  },
 };
 
 const ERA_POSITIONS: Partial<Record<EraId, EraPositions>> = {
   "1953": POSITIONS_1953,
   "1979": POSITIONS_1979,
+  "2027": POSITIONS_2027,
 };
 
 export function getFrModel(era: EraId): CountryLayer1Model {
