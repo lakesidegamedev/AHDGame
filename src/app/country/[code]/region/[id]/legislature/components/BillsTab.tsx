@@ -29,6 +29,7 @@ const ProposeStateBillModal = dynamic(
 export function BillsTab({
   bills,
   canPropose,
+  hasActiveBill = false,
   legislationVersion,
   canProposeViaPartyNpp = false,
   partyNppUnavailable = false,
@@ -44,6 +45,7 @@ export function BillsTab({
 }: {
   bills: StateBillDisplay[];
   canPropose: boolean;
+  hasActiveBill?: boolean;
   legislationVersion: "v1" | "v2";
   canProposeViaPartyNpp?: boolean;
   partyNppUnavailable?: boolean;
@@ -119,6 +121,7 @@ export function BillsTab({
           partyNppUsesStateStrength={partyProposal && partyNppUsesStateStrength}
           stateId={stateId}
           countryId={countryId}
+          hasActiveBill={hasActiveBill}
           adminOverride={adminOverride && !canPropose && !partyProposal}
           blockedProvisions={blockedProvisions}
           onClose={() => setShowPropose(false)}
