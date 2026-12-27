@@ -85,6 +85,7 @@ export const POSITION_BY_ELECTION_TYPE: Readonly<Record<string, ElectionPosition
   nationalitiesDeputy: "upperChamber",
   mxSenate: "upperChamber",
   rajyaSabha: "upperChamber",
+  auSenate: "upperChamber",
   // sub-national chambers
   stateSenate: "subNationalChamber",
   regionalCouncil: "subNationalChamber",

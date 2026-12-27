@@ -110,6 +110,23 @@ export const AU_HOUSE_SPEC = defineChamberSpec({
   healLiveSeats: false,
 });
 
+/** Australia Senate: 6-year cycle (288 turns). */
+export const AU_SENATE_SPEC = defineChamberSpec({
+  chamberId: "auSenate",
+  countryId: "AU",
+  electionType: "auSenate",
+  constituencies: "regions",
+  seats: { kind: "stateField", field: "stateSenateSeats", enforce: "positive", missing: "throw" },
+  electoralSystem: "list",
+  cycle: { anchor: "auSenate", periodHours: 288 },
+  gate: "countryLive",
+  lateJoiners: "ownCycle",
+  openPrimaryImmediately: true,
+  byElections: "none",
+  snap: "none",
+  healLiveSeats: true,
+});
+
 /** South Korea National Assembly: 4-year cycle (192 turns). */
 export const KR_NATIONAL_ASSEMBLY_SPEC = defineChamberSpec({
   chamberId: "krNationalAssembly",
@@ -185,6 +202,7 @@ export const RP_2027_EXPANDED_CHAMBER_SPECS = [
   IN_LOK_SABHA_SPEC,
   IN_RAJYA_SABHA_SPEC,
   AU_HOUSE_SPEC,
+  AU_SENATE_SPEC,
   KR_NATIONAL_ASSEMBLY_SPEC,
   TW_LEGISLATIVE_YUAN_SPEC,
   SA_MAJLIS_AL_SHURA_SPEC,
@@ -279,6 +297,11 @@ export async function ensureINRajyaSabhaElections(now: Date, inFlightTurn?: numb
 /** AU House of Representatives spawner (3-year cycle, 144 turns). */
 export async function ensureAUHouseElections(now: Date, inFlightTurn?: number): Promise<void> {
   await ensureChamberElections(AU_HOUSE_SPEC, now, inFlightTurn);
+}
+
+/** AU Senate spawner (6-year cycle, 288 turns). */
+export async function ensureAUSenateElections(now: Date, inFlightTurn?: number): Promise<void> {
+  await ensureChamberElections(AU_SENATE_SPEC, now, inFlightTurn);
 }
 
 /** KR National Assembly spawner (4-year cycle, 192 turns). */

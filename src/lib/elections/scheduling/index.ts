@@ -58,6 +58,7 @@ export {
 } from "./countries/betaParliaments";
 export {
   ensureAUHouseElections,
+  ensureAUSenateElections,
   ensureINLokSabhaElections,
   ensureINRajyaSabhaElections,
   ensureIRMajlisElections,

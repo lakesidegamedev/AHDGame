@@ -116,6 +116,7 @@ import {
   ensureINLokSabhaElections,
   ensureINRajyaSabhaElections,
   ensureAUHouseElections,
+  ensureAUSenateElections,
   ensureKRNationalAssemblyElections,
   ensureKRPresidentialElection,
   ensureTWLegislativeYuanElections,
@@ -593,7 +594,10 @@ export const COUNTRY_ELECTION_PHASES: Partial<Record<CountryId, CountryElectionP
     { name: "inLokSabhaElections", fn: ensureINLokSabhaElections },
     { name: "inRajyaSabhaElections", fn: ensureINRajyaSabhaElections },
   ],
-  AU: [{ name: "auHouseElections", fn: ensureAUHouseElections }],
+  AU: [
+    { name: "auHouseElections", fn: ensureAUHouseElections },
+    { name: "auSenateElections", fn: ensureAUSenateElections },
+  ],
   KR: [
     { name: "krNationalAssemblyElections", fn: ensureKRNationalAssemblyElections },
     { name: "krPresidentialElection", fn: ensureKRPresidentialElection },

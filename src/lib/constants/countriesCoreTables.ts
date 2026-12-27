@@ -143,8 +143,20 @@ export type UsUkCountryId = Extract<CountryId, "US" | "UK">;
 
 export const US_UK_COUNTRY_IDS: readonly UsUkCountryId[] = ["US", "UK"];
 
-/** Countries participating in the Eurozone currency union. */
+/** Countries participating in the Eurozone currency union founding compact (1999). */
 export const EU_EUROZONE_MEMBERS: CountryId[] = ["DE", "IE"];
+
+/** Countries participating in the Eurozone in 2027-default. */
+export const EUROZONE_MEMBERS_2027: readonly CountryId[] = [
+  "DE",
+  "FR",
+  "IT",
+  "ES",
+  "GR",
+  "AT",
+  "FI",
+  "IE",
+];
 
 /**
  * Countries whose region `_id`s are country-prefixed (HU_BUD, FR_IDF, ...).

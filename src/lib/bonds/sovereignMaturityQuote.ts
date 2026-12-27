@@ -1,8 +1,9 @@
 import type { Db, Filter } from "mongodb";
 import type { Bond } from "@/lib/db/types/bond";
-import { getCountryConfig, type CountryId } from "@/lib/constants/countries";
+import type { CountryId } from "@/lib/constants/countries";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import { getBankId } from "@/lib/centralBank/helpers";
+import { getBankId, resolveDefaultPrimeRate } from "@/lib/centralBank/helpers";
+import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import { sovereignCredibilitySpread } from "@/lib/centralBank/marketEffects";
 import { sovereignCreditSpreadPp } from "@/lib/bonds/rules/sovereignCreditSpread";
 import { currentSovereignCreditRating } from "@/lib/budget/rules/sovereignRate";
@@ -45,6 +46,7 @@ async function loadMarketSovereignRolloverCoupon(
   countryId: CountryId,
   turn: number
 ): Promise<number> {
+  const preset = await getGameStatePresetOrDefault(db);
   const [budget, centralBank, democraticSpreadPp] = await Promise.all([
     federalBudgetCollection(db).findOne(
       { _id: getNationalBudgetId(countryId) },
@@ -59,13 +61,12 @@ async function loadMarketSovereignRolloverCoupon(
       }
     ),
     centralBanksCollection(db).findOne(
-      { _id: getBankId(countryId) },
+      { _id: getBankId(countryId, preset) },
       { projection: { primeRate: 1, chairInfamy: 1 } }
     ),
     loadDemocraticSovereignSpread(db, countryId),
   ]);
-  const primeRate =
-    centralBank?.primeRate ?? getCountryConfig(countryId).centralBank.defaultPrimeRate;
+  const primeRate = centralBank?.primeRate ?? resolveDefaultPrimeRate(countryId, preset);
   return getSovereignCouponRate(
     primeRate,
     FORCED_ROLLOVER_MATURITY,

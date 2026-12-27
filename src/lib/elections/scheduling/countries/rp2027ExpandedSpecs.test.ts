@@ -10,6 +10,7 @@ import { positionForElectionType } from "@/lib/elections/electionMethod";
 import { seatsForRegion } from "../chamberSpec";
 import {
   AU_HOUSE_SPEC,
+  AU_SENATE_SPEC,
   IN_LOK_SABHA_SPEC,
   IN_RAJYA_SABHA_SPEC,
   IR_MAJLIS_SPEC,
@@ -31,6 +32,7 @@ const EXPECTED_OFFICE_TYPES = [
   [IN_LOK_SABHA_SPEC, "lokSabhaMp", "lowerChamber", 240],
   [IN_RAJYA_SABHA_SPEC, "rajyaSabhaMp", "upperChamber", 288],
   [AU_HOUSE_SPEC, "mp", "lowerChamber", 144],
+  [AU_SENATE_SPEC, "senator", "upperChamber", 288],
   [KR_NATIONAL_ASSEMBLY_SPEC, "nationalAssemblyMp", "lowerChamber", 192],
   [TW_LEGISLATIVE_YUAN_SPEC, "legislativeYuanMp", "lowerChamber", 192],
   [SA_MAJLIS_AL_SHURA_SPEC, "majlisAlShuraMember", "lowerChamber", 192],

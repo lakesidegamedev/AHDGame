@@ -13,6 +13,7 @@ import {
   type LedgerBillInput,
 } from "@/lib/executive/actsLedger";
 import { getExecutiveSurface } from "@/lib/constants/executiveSurface";
+import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import type { GovernorExecutiveOrder } from "@/lib/db/types/governorExecutiveOrder";
 import type { Bill } from "@/lib/db/types/legislation";
 import type { CabinetMember, CabinetNomination } from "@/lib/db/types/cabinet";
@@ -148,7 +149,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
 
     // Desk instrument figure: bills awaiting executive action, or — for
     // orders-desk countries — national executive orders currently in force.
-    const surface = getExecutiveSurface(countryId);
+    const preset = await getGameStatePresetOrDefault(db);
+    const surface = getExecutiveSurface(countryId, preset);
     const deskCount =
       surface.deskKind === "bills"
         ? inputs.bills.filter(

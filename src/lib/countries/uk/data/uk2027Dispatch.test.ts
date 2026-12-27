@@ -45,13 +45,14 @@ describe("2027-default UK seed validity", () => {
       "Reform UK",
       "Democratic Unionist Party",
       "Sinn Féin",
+      "Ulster Unionist Party",
     ]) {
       expect(UK_2027_PARTY_NAMES, `${name} valid for 2027`).toContain(name);
     }
   });
 
   it("era-locked parties stay out of 2027", () => {
-    for (const name of ["Ulster Unionist Party", "Liberal Party"]) {
+    for (const name of ["Liberal Party"]) {
       expect(UK_2027_PARTY_NAMES, `${name} excluded from 2027`).not.toContain(name);
     }
   });
@@ -89,13 +90,12 @@ describe("calculateUKStatePartyOrgs, 2027 dispatch (2024 results)", () => {
     expect(org("NIR", "Sinn Féin")).toBeGreaterThan(org("NIR", "Democratic Unionist Party"));
   });
 
-  it("emits no UUP rows under 2027 (1991-only party not in the DB)", async () => {
+  it("emits UUP rows under 2027 so the seeded NI Commons seat has org data", async () => {
     seedParties(UK_2027_PARTY_NAMES);
     const rows = await calculateUKStatePartyOrgs(db as unknown as Db, "2027-default");
-    // UUP is absent from the DB under 2027, so its 2024-table key is skipped.
     expect(rows).toHaveLength(
       Object.values((await import("./ukRegionPolling2024")).UK_REGION_POLLING_2024).reduce(
-        (n, region) => n + Object.keys(region).filter((s) => s !== "uk_uup").length,
+        (n, region) => n + Object.keys(region).length,
         0
       )
     );

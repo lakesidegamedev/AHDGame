@@ -138,6 +138,7 @@ export const DEFAULT_DURATIONS: Record<
   lokSabha: { durationHours: 48, primaryDurationHours: 24, generalDurationHours: 24 },
   rajyaSabha: { durationHours: 48, primaryDurationHours: 24, generalDurationHours: 24 },
   auHouse: { durationHours: 48, primaryDurationHours: 24, generalDurationHours: 24 },
+  auSenate: { durationHours: 48, primaryDurationHours: 24, generalDurationHours: 24 },
   krNationalAssembly: { durationHours: 48, primaryDurationHours: 24, generalDurationHours: 24 },
   legislativeYuan: { durationHours: 48, primaryDurationHours: 24, generalDurationHours: 24 },
   majlisAlShura: { durationHours: 48, primaryDurationHours: 24, generalDurationHours: 24 },
