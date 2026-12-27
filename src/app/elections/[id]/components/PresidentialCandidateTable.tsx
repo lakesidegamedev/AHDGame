@@ -82,6 +82,7 @@ export function PresidentialCandidateTable({
   race,
 }: PresidentialCandidateTableProps) {
   const hasTurns = tally.turnSnapshots.length > 0;
+  const showElectoralVotes = electoralVotes !== undefined;
 
   return (
     <div className="rounded-xl border border-card-border bg-card overflow-hidden">
@@ -111,13 +112,15 @@ export function PresidentialCandidateTable({
               <th className="px-3 py-3">#</th>
               <th className="px-3 py-3">Candidate</th>
               <th className="hidden px-3 py-3 lg:table-cell">Running mate</th>
-              <th className="px-3 py-3 text-right">
-                <GlossaryTerm
-                  term="Electoral votes"
-                  label="Electoral votes"
-                  definition="Electoral votes won. A candidate needs a majority of the electoral college to win outright."
-                />
-              </th>
+              {showElectoralVotes && (
+                <th className="px-3 py-3 text-right">
+                  <GlossaryTerm
+                    term="Electoral votes"
+                    label="Electoral votes"
+                    definition="Electoral votes won. A candidate needs a majority of the electoral college to win outright."
+                  />
+                </th>
+              )}
               <th className="px-3 py-3 text-right">Vote share</th>
               <th className="px-3 py-3 text-right">Votes</th>
               <th className="hidden px-3 py-3 text-right lg:table-cell">
@@ -247,11 +250,13 @@ export function PresidentialCandidateTable({
                     {c.runningMateName ?? "—"}
                   </td>
 
-                  <td className="px-3 py-3 text-right">
-                    <span className="font-bold tabular-nums text-heading" style={{ color }}>
-                      {ev}
-                    </span>
-                  </td>
+                  {showElectoralVotes && (
+                    <td className="px-3 py-3 text-right">
+                      <span className="font-bold tabular-nums text-heading" style={{ color }}>
+                        {ev}
+                      </span>
+                    </td>
+                  )}
 
                   <td className="px-3 py-3 text-right">
                     <span className="font-semibold tabular-nums" style={{ color }}>
