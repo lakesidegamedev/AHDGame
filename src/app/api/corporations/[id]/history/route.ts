@@ -20,7 +20,9 @@ type CorporationHistoryChartRow = Pick<
   | "marketCap"
   | "liquidCapital"
   | "revenue"
+  | "storeGoodsCost"
   | "totalCosts"
+  | "costBreakdown"
   | "income"
   | "incomePreDividends"
   | "dividendPaidPerTurn"
@@ -192,7 +194,9 @@ export async function GET(request: Request, { params }: RouteParams) {
             marketCap: 1,
             liquidCapital: 1,
             revenue: 1,
+            storeGoodsCost: 1,
             totalCosts: 1,
+            costBreakdown: 1,
             income: 1,
             incomePreDividends: 1,
             dividendPaidPerTurn: 1,
