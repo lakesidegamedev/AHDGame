@@ -50,11 +50,11 @@ export function LawProvisionComparison({
   /** Selected level index; -1/undefined = nothing selected yet. */
   proposedIndex: number | undefined;
 }) {
+  const currencyPrefix = useCountryCurrencyPrefix();
   const estimates = lt.estimates;
   if (!estimates?.length || currentIndex === undefined) return null;
   const options = lt.policyOptions ?? [];
   const current = estimates[currentIndex];
-  const currencyPrefix = useCountryCurrencyPrefix();
   const currentName = options[currentIndex]?.name ?? `Level ${currentIndex}`;
   const prefix = currencyPrefix(countryId);
   const hasProposed =

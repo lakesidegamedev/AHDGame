@@ -3,11 +3,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { StrictMode } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { primaryMetricById } from "@/lib/resetMetrics/catalog";
+import { resetWorldFlagsStoreForTests } from "@/hooks/useWorldFlags";
 import { ResetMetricsPage } from "./ResetMetricsPage";
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  resetWorldFlagsStoreForTests();
 });
 
 function metric(id: string, value: number) {
@@ -44,7 +46,22 @@ function metric(id: string, value: number) {
 
 describe("v2 metrics page", () => {
   it("shows the world-bound national board in the established registry layout", async () => {
-    const fetchMock = vi.fn(async (input: string | URL | Request) => ({
+    const fetchMock = vi.fn(async (input: string | URL | Request) => {
+      if (String(input) === "/api/world/flags") {
+        return {
+          ok: true,
+          json: async () => ({
+            resetV2Countries: [],
+            resetSystemVersions: {
+              metrics: "v2",
+              legislation: "v2",
+              cabinet: "v2",
+              demographics: "v1",
+            },
+          }),
+        };
+      }
+      return {
       ok: true,
       json: async () =>
         String(input).includes("/02")
@@ -89,7 +106,8 @@ describe("v2 metrics page", () => {
               },
               metrics: [metric("02", 25_000), metric("07", 3)],
             },
-    }));
+      };
+    });
     vi.stubGlobal("fetch", fetchMock);
     render(<ResetMetricsPage country="US" />);
     expect(await screen.findByRole("heading", { name: "United States" })).toBeTruthy();
@@ -125,7 +143,7 @@ describe("v2 metrics page", () => {
     expect(screen.getByText("1991 household relief settlement")).toBeTruthy();
     expect(screen.getByText("At equilibrium")).toBeTruthy();
     expect(screen.getByText("Pennsylvania")).toBeTruthy();
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls.filter(([input]) => String(input) !== "/api/world/flags")).toHaveLength(2);
   });
 
   it.each([
