@@ -6,16 +6,59 @@
  */
 import type { HistoricalSeat } from "@/lib/seats/historicalSeat";
 
-type ZaPartySlug = "za_anc" | "za_da" | "za_mk" | "za_eff" | "za_ifp" | "za_pa";
+type ZaPartySlug =
+  "za_anc" | "za_da" | "za_mk" | "za_eff" | "za_ifp" | "za_pa" | "za_ffp" | "za_asa" | "za_udm";
 
 const NATIONAL_ASSEMBLY_BY_REGION_2027: Readonly<
   Record<string, Readonly<Partial<Record<ZaPartySlug, number>>>>
 > = {
-  ZA_GAU: { za_anc: 40, za_da: 31, za_mk: 11, za_eff: 15, za_ifp: 3, za_pa: 4 }, // 104
-  ZA_WCP: { za_anc: 10, za_da: 27, za_mk: 2, za_eff: 4, za_pa: 5 }, // 48
-  ZA_KZN: { za_anc: 18, za_da: 12, za_mk: 34, za_eff: 3, za_ifp: 13 }, // 80
-  ZA_ECP: { za_anc: 36, za_da: 9, za_mk: 3, za_eff: 7, za_pa: 2 }, // 57
-  ZA_NOR: { za_anc: 66, za_da: 14, za_mk: 12, za_eff: 15, za_ifp: 3, za_pa: 1 }, // 111
+  ZA_GAU: {
+    za_anc: 37,
+    za_da: 29,
+    za_mk: 11,
+    za_eff: 14,
+    za_ifp: 3,
+    za_pa: 3,
+    za_ffp: 2,
+    za_asa: 4,
+    za_udm: 1,
+  }, // 104
+  ZA_WCP: {
+    za_anc: 10,
+    za_da: 26,
+    za_mk: 2,
+    za_eff: 4,
+    za_pa: 4,
+    za_ffp: 1,
+    za_asa: 1,
+  }, // 48
+  ZA_KZN: {
+    za_anc: 18,
+    za_da: 11,
+    za_mk: 34,
+    za_eff: 3,
+    za_ifp: 13,
+    za_asa: 1,
+  }, // 80
+  ZA_ECP: {
+    za_anc: 34,
+    za_da: 9,
+    za_mk: 3,
+    za_eff: 6,
+    za_pa: 2,
+    za_ffp: 1,
+    za_udm: 2,
+  }, // 57
+  ZA_NOR: {
+    za_anc: 64,
+    za_da: 13,
+    za_mk: 12,
+    za_eff: 14,
+    za_ifp: 3,
+    za_pa: 1,
+    za_ffp: 2,
+    za_asa: 2,
+  }, // 111
 };
 
 function expandChamber(

@@ -21,7 +21,7 @@
     "centralGovernmentLabel": "National Budget",
     "exchangeName": "TSE",
     "financeMinisterCabinetId": "minister_of_economic_affairs_and_finance",
-    "majorPartyIds": ["ir_prin", "ir_ref"],
+    "majorPartyIds": ["PRN", "REF"],
     "partyCreationNPPs": { "statesRequired": 2, "lockHomeState": false, "nppsPerState": 1 },
     "legislature": {
       "name": "Majlis",
@@ -32,7 +32,7 @@
         "name": "Islamic Consultative Assembly",
         "shortName": "Majlis",
         "seats": 290,
-        "description": "290-member unicameral Islamic Consultative Assembly (Majlis) elected for four-year terms."
+        "description": "290-member unicameral Islamic Consultative Assembly (Majlis), including 5 seats reserved for recognized religious minorities, elected for four-year terms."
       }
     },
     "officeTypes": [

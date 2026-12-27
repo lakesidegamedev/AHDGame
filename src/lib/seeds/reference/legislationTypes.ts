@@ -29,6 +29,10 @@ import { balLegislationTypes } from "../bal/balLegislation";
 import { brLegislationTypes } from "@/lib/countries/br/data/brLegislationTypes";
 import { bankingSeparationLegislationTypes } from "../shared/bankingSeparationLegislation";
 import { expanded2027LegislationTypes } from "./expanded2027Legislation";
+import { saLegislationTypes } from "@/lib/countries/sa/data/saLegislationTypes";
+import { irLegislationTypes } from "@/lib/countries/ir/data/irLegislationTypes";
+import { mxLegislationTypes } from "@/lib/countries/mx/data/mxLegislationTypes";
+import { zaLegislationTypes } from "@/lib/countries/za/data/zaLegislationTypes";
 import { mechanicalLegislationTypes } from "@/lib/mechanicalLaws/legislation";
 import { modernEraLegislationTypes } from "../shared/modernEraLegislation";
 import { withLawAdministration } from "@/lib/governmentFinance/lawAdministrationCatalog";
@@ -90,6 +94,11 @@ const rawLegislationTypes: LegislationType[] = [
   ...successorTaxTypes,
   // Baseline income tax statutes for the 2027-default expanded NPP countries.
   ...expanded2027LegislationTypes,
+  // 2027 Realpolitik country-specific statute books (SA, IR, MX, ZA).
+  ...saLegislationTypes,
+  ...irLegislationTypes,
+  ...mxLegislationTypes,
+  ...zaLegislationTypes,
 ];
 
 /**

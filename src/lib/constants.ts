@@ -324,6 +324,10 @@ export const PARTY_LOGOS: Record<string, string> = {
   "IR:REF": "/party-logos/ir-ref.png",
   "IR:MOD": "/party-logos/ir-mod.png",
   "IR:IND": "/party-logos/ir-ind.png",
+  "IR:STB": "/party-logos/ir-stb.png",
+  "IR:ECP": "/party-logos/ir-ecp.png",
+  "IR:ICP": "/party-logos/ir-icp.png",
+  "IR:UJB": "/party-logos/ir-ujb.png",
   // IT parties (2027 Realpolitik Mode local PNGs)
   "IT:FDI": "/party-logos/it-fdi.png",
   "IT:PD": "/party-logos/it-pd.png",
@@ -346,6 +350,8 @@ export const PARTY_LOGOS: Record<string, string> = {
   "MX:MC": "/party-logos/mx-mc.png",
   "MX:PVEM": "/party-logos/mx-pvem.png",
   "MX:PT": "/party-logos/mx-pt.png",
+  "MX:PRD": "/party-logos/mx-prd.png",
+  "MX:FXM": "/party-logos/mx-fxm.png",
   // NG parties (2027 Realpolitik Mode local PNGs)
   "NG:APC": "/party-logos/ng-apc.png",
   "NG:PDP": "/party-logos/ng-pdp.png",
@@ -356,6 +362,9 @@ export const PARTY_LOGOS: Record<string, string> = {
   "SA:RCB": "/party-logos/sa-rcb.png",
   "SA:VTF": "/party-logos/sa-vtf.png",
   "SA:CCB": "/party-logos/sa-ccb.png",
+  "SA:EIF": "/party-logos/sa-eif.png",
+  "SA:HMC": "/party-logos/sa-hmc.png",
+  "SA:NDE": "/party-logos/sa-nde.png",
   // TR parties (2027 Realpolitik Mode local PNGs)
   "TR:AKP": "/party-logos/tr-akp.png",
   "TR:İYİ": "/party-logos/tr-iyi.png",
@@ -385,6 +394,9 @@ export const PARTY_LOGOS: Record<string, string> = {
   "ZA:EFF": "/party-logos/za-eff.png",
   "ZA:IFP": "/party-logos/za-ifp.png",
   "ZA:PA": "/party-logos/za-pa.png",
+  "ZA:FFP": "/party-logos/za-ffp.png",
+  "ZA:ASA": "/party-logos/za-asa.png",
+  "ZA:UDM": "/party-logos/za-udm.png",
   // DD — East Germany's National Front bloc (1953/1979 presets). All five
   // marks are the GDR-era parties, not their West German namesakes: DD:CDU
   // is the eastern bloc CDU, and DD:NDPD is the GDR National Democrats
