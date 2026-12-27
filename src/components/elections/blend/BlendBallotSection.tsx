@@ -12,6 +12,7 @@ import { useMemo } from "react";
 import { useGameClock } from "@/contexts/useGameClock";
 import { useActivePreset } from "@/contexts/RegisteredCountriesContext";
 import { resolveEntryAction } from "@/lib/elections/entryEligibility";
+import { isGeneralOnlyElection } from "@/lib/elections/rules/generalOnly";
 import {
   buildBlendRegionCards,
   type BlendTier,
@@ -148,7 +149,9 @@ export function BlendBallotSection({
               stateId: election.state,
               inThisRace: isInRace(election),
               inAnyRace,
-              primaryEnded: primaryTimer.urgency === "ended",
+              primaryEnded: isGeneralOnlyElection(election)
+                ? generalTimer.urgency === "ended"
+                : primaryTimer.urgency === "ended",
             })}
             entryLoading={actionLoading === election.id}
             onEnterRace={onEnterRace}

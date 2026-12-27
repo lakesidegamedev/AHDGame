@@ -118,6 +118,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
         (election.status === "upcoming" || election.status === "active") &&
         !isElectionTypeEntryBlocked(election.electionType),
       primaryEnded,
+      generalOnly,
       raceCountry,
       characterCountry,
       homeStateBlocked: homeStateBlocks({

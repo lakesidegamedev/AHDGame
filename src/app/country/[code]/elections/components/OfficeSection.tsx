@@ -19,6 +19,7 @@ import { getCountryOfficeConfig } from "@/lib/constants/countryOfficesClient";
 import type { CharacterBasic, ElectionDisplay } from "@/lib/db/types/display";
 import { buildElectionHref } from "@/app/elections/electionsHelpers";
 import { resolveEntryAction } from "@/lib/elections/entryEligibility";
+import { isGeneralOnlyElection } from "@/lib/elections/rules/generalOnly";
 import { OTHER_OFFICE_KEY, type OfficeSection as OfficeSectionModel } from "../electionsSelectors";
 import { DeadlineCell, FieldCell, PhaseCell, RaceActions, RegionCell } from "./ElectionRowCells";
 import { isPremierLabel, PREMIER_ELECTION_NOTE } from "@/lib/states/premierElectionNote";
@@ -144,8 +145,11 @@ export function OfficeSection({
     // The primary countdown comes from the game clock, not the server payload:
     // the elections API and the turn-status API are fetched separately and can
     // disagree for a few seconds after a turn.
-    const primaryTimer =
-      e.primaryEndTurn != null
+    const primaryTimer = isGeneralOnlyElection(e)
+      ? e.endTurn != null
+        ? clock.formatRemainingTurns(e.endTurn)
+        : clock.formatRemaining(e.endTime)
+      : e.primaryEndTurn != null
         ? clock.formatRemainingTurns(e.primaryEndTurn)
         : clock.formatRemaining(e.primaryEndTime);
     const action = resolveEntryAction({
