@@ -189,6 +189,8 @@ export interface PresetElectionYears {
   ruDuma?: number | null;
   /** Russian presidency (2027-default only; 6-year term from the 2024 election). */
   ruPresident?: number | null;
+  /** French presidency (2027-default only; 5-year quinquennat from the 2027 election). */
+  frPresident?: number | null;
   /**
    * CA House of Commons. Canada exists only in the 2027 world, so every other
    * preset leaves this unset. The 2025 election resets the four-year fixed-date
@@ -555,6 +557,7 @@ export const CANONICAL_REAL_ELECTION_YEARS_BY_PRESET: Record<string, PresetElect
     ruRepublicSoviet: null,
     ruDuma: 2031, // five-year term from the 2026 Duma election
     ruPresident: 2030, // six-year term from the 2024 presidential election
+    frPresident: 2032, // five-year quinquennat following the 2027 election
     ddVolkskammer: null,
     caCommons: 2029, // fixed-date term from the 2025 election
     qcAssembly: 2030, // fixed-date term from the October 2026 Quebec election
@@ -623,6 +626,8 @@ export interface CycleAnchors {
   ruDuma: number | null;
   /** `null` outside the 2027 preset. */
   ruPresident: number | null;
+  /** `null` outside the 2027 preset. */
+  frPresident: number | null;
   /** `null` = no CA election cycle in this era (Canada exists in 2027 only). */
   caCommons: number | null;
   /** `null` = no Quebec Assembly cycle in this era (Quebec can exist in 2027 only). */
@@ -705,6 +710,7 @@ export function getCycleAnchors(ctx: CycleAnchorContext): CycleAnchors {
       years.ruUnionCongress == null ? null : endOfYear(years.ruUnionCongress, sy, off),
     ruDuma: years.ruDuma == null ? null : endOfYear(years.ruDuma, sy, off),
     ruPresident: years.ruPresident == null ? null : endOfYear(years.ruPresident, sy, off),
+    frPresident: years.frPresident == null ? null : endOfYear(years.frPresident, sy, off),
     caCommons: years.caCommons == null ? null : endOfYear(years.caCommons, sy, off),
     qcAssembly: years.qcAssembly == null ? null : endOfYear(years.qcAssembly, sy, off),
     abAssembly: years.abAssembly == null ? null : endOfYear(years.abAssembly, sy, off),

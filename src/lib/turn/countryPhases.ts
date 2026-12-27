@@ -78,6 +78,7 @@ import {
   ensureWALElections,
   ensureFRElections,
   ensureFRSenateElections,
+  ensureFRPresidentialElection,
   ensureITElections,
   ensureITSenateElections,
   ensureESElections,
@@ -489,6 +490,7 @@ export const COUNTRY_ELECTION_PHASES: Partial<Record<CountryId, CountryElectionP
   FR: [
     { name: "frElections", fn: ensureFRElections },
     { name: "frSenateElections", fn: ensureFRSenateElections },
+    { name: "frPresidentialElection", fn: ensureFRPresidentialElection },
   ],
   IT: [
     { name: "itElections", fn: ensureITElections },

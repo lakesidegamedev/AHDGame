@@ -9,6 +9,7 @@ export const ELECTIONS_FEATURES = {
   cnElections: ["CN"],
   ddElections: ["DD"],
   deElections: ["DE"],
+  frElections: ["FR"],
   huElections: ["HU"],
   ieElections: ["IE"],
   jpElections: ["JP"],

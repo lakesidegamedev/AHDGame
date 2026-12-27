@@ -235,11 +235,15 @@ export async function seedBRBaselines(
   log(`Seeded ${brStateBaselines.length} BR baselines (preset: ${preset})`);
 }
 
-export async function seedBRGovernmentFormation(db: Db, log: (msg: string) => void) {
+export async function seedBRGovernmentFormation(
+  db: Db,
+  log: (msg: string) => void,
+  preset?: string
+) {
   const { buildBrGovernmentFormation } =
     await import("@/lib/countries/br/data/brGovernmentFormation");
   const now = new Date();
-  const doc = await buildBrGovernmentFormation(db, now);
+  const doc = await buildBrGovernmentFormation(db, now, preset);
   const { _id, ...formationData } = doc;
   await governmentFormationsCollection(db).updateOne(
     { _id },

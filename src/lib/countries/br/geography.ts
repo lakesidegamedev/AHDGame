@@ -4,11 +4,13 @@ import type { CountryGeography } from "../contract";
 import { brMetricPresets1953 } from "./data/brMetricPresets1953";
 import { brMetricPresets1979 } from "./data/brMetricPresets1979";
 import { brMetricPresets1991, brMetricPresets2019 } from "./data/brMetricPresets";
+import { brMetricPresets2027 } from "./data/brMetricPresets2027";
 import { brPopulationAnchors1991, brPopulationAnchors2019 } from "./data/brPopulationAnchors";
 import { brRegionCensusData } from "./data/brRegionCensusData";
 import { brRegionCensusData1953 } from "./data/brRegionCensusData1953";
 import { brRegionCensusData1979 } from "./data/brRegionCensusData1979";
 import { brRegionCensusData1991 } from "./data/brRegionCensusData1991";
+import { brRegionCensusData2027 } from "./data/brRegionCensusData2027";
 import { brRegions } from "./data/brRegions";
 import { brRegions1953 } from "./data/brRegions1953";
 import { brRegions1979 } from "./data/brRegions1979";
@@ -48,6 +50,7 @@ const censusBundles = {
   "1979-default": brRegionCensusData1979,
   "2019-default": brRegionCensusData,
   "1991-default": brRegionCensusData1991,
+  "2027-default": brRegionCensusData2027,
 };
 
 const metricPresetBundles = {
@@ -55,6 +58,7 @@ const metricPresetBundles = {
   "1991-default": brMetricPresets1991,
   "1979-default": brMetricPresets1979,
   "1953-default": brMetricPresets1953,
+  "2027-default": brMetricPresets2027,
 };
 
 const populationAnchors = {

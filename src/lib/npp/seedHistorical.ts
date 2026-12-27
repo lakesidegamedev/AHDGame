@@ -137,6 +137,14 @@ export const SLUG_TO_NAME: Record<string, string> = {
   ru_ldpr: "Liberal Democratic Party of Russia",
   ru_srzp: "A Just Russia - For Truth",
   ru_np: "New People",
+  // ── 2027 French Fifth Republic parties ────────────────────────────────────
+  fr_rn: "Rassemblement national",
+  fr_re: "Renaissance",
+  fr_lfi: "La France insoumise",
+  fr_lr: "Les Républicains",
+  fr_eelv: "Les Écologistes",
+  fr_ps: "Parti socialiste",
+  fr_pcf: "Parti communiste français",
   dd_sed: "Sozialistische Einheitspartei Deutschlands",
   dd_cdu: "Christlich-Demokratische Union (Ost)",
   dd_ldpd: "Liberal-Demokratische Partei Deutschlands",
@@ -379,6 +387,7 @@ export function buildOfficeType(seat: HistoricalSeat): OfficeType | null {
         type: "senate",
         state: seat.state,
         ...(seat.senateClass && { senateClass: seat.senateClass }),
+        ...(seat.seatsHeld != null && { seatsHeld: seat.seatsHeld }),
       };
     case "president":
       return { type: "president" };
@@ -824,7 +833,9 @@ export async function seedFromSeats(
       seat.officeType === "caCommons" ||
       // Russian Federation State Duma and Federation Council multi-seat blocs.
       seat.officeType === "dumaDeputy" ||
-      seat.officeType === "federationCouncilMember"
+      seat.officeType === "federationCouncilMember" ||
+      // Brazilian Federal Senate multi-seat macro-region blocs (2027-default).
+      (seat.officeType === "senate" && seat.seatsHeld != null)
     ) {
       official.seatsHeld = seat.seatsHeld ?? 1;
     }

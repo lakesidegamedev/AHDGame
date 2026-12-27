@@ -1,11 +1,12 @@
 import type { CountryGeography } from "../contract";
-import { modernRegionalPopulation2027 } from "@/lib/seeds/reference/modernRegionalPopulation2027";
 import { frMetricPresets1953 } from "./data/frMetricPresets1953";
 import { frRegionCensusData1953 } from "./data/frRegionCensusData1953";
 import { frRegionCensusData1979 } from "./data/frRegionCensusData1979";
+import { frRegionCensusData2027 } from "./data/frRegionCensusData2027";
 import { frRegions } from "./data/frRegions";
 import { frRegions1991 } from "./data/frRegions1991";
 import { frRegions1953 } from "./data/frRegions1953";
+import { frRegions2027 } from "./data/frRegions2027";
 import { frStateMetrics } from "./data/frStateMetrics";
 import {
   FR_ADJACENCY_MAP,
@@ -40,6 +41,7 @@ const regionNames: Record<string, string> = Object.fromEntries(
 const censusBundles = {
   "1953-default": frRegionCensusData1953,
   "1979-default": frRegionCensusData1979,
+  "2027-default": frRegionCensusData2027,
 };
 
 const metricPresetBundles = {
@@ -53,7 +55,7 @@ const regionBundles = {
   "1953-default": frRegions1953,
   "1979-default": frRegions,
   "2019-default": frRegions,
-  "2027-default": modernRegionalPopulation2027("FR", frRegions),
+  "2027-default": frRegions2027,
 };
 
 export const FR_GEOGRAPHY: CountryGeography = {

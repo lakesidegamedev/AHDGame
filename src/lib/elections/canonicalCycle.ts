@@ -469,6 +469,19 @@ export function canonicalTurnsForCycle(params: CanonicalCycleParams): CanonicalC
           startTurn: cycle === 1 ? 1 : endTurn - dur.durationHours,
         };
       }
+      if (countryHasFeature("frElections", countryId)) {
+        if (anchors.frPresident == null) return null;
+        const FR_PRESIDENT_CYCLE_TURNS = 240;
+        const endTurn =
+          cycle === 1
+            ? anchors.frPresident
+            : anchors.frPresident + (cycle - 1) * FR_PRESIDENT_CYCLE_TURNS;
+        return {
+          endTurn,
+          primaryEndTurn: endTurn - dur.generalDurationHours,
+          startTurn: cycle === 1 ? 1 : endTurn - dur.durationHours,
+        };
+      }
       // Presidential cycle = 192 turns (4 game-years), not dur.durationHours
       // (which is also 192 but this keeps the semantic explicit if anyone
       // retunes president durations).

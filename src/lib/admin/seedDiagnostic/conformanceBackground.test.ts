@@ -19,7 +19,7 @@ function emptyDb(): Db {
 
 it("checks no opening size for a 2027 background country", async () => {
   const checks = await checkSectors(emptyDb(), buildSeedExpectations("2027-default"));
-  for (const id of ["sectors.FR.openingSize", "sectors.PL.openingSize", "sectors.IE.openingSize"]) {
+  for (const id of ["sectors.PL.openingSize", "sectors.IE.openingSize"]) {
     expect(
       checks.find((check) => check.id === id),
       id
@@ -34,6 +34,8 @@ it("checks the opening size of a fully simulated 2027 country", async () => {
     "sectors.UK.openingSize",
     "sectors.DE.openingSize",
     "sectors.RU.openingSize",
+    "sectors.FR.openingSize",
+    "sectors.BR.openingSize",
   ]) {
     expect(checks.find((check) => check.id === id)?.severity, id).toBe("ok");
   }

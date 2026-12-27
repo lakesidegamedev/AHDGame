@@ -3,9 +3,11 @@ import type { CountryId } from "@/lib/constants/countriesCore";
 
 export const ADMIN_FEATURES = {
   bgAdmin: ["BG"],
+  brAdmin: ["BR"],
   cnAdmin: ["CN"],
   ddAdmin: ["DD"],
   deAdmin: ["DE"],
+  frAdmin: ["FR"],
   ieAdmin: ["IE"],
   plAdmin: ["PL"],
   roAdmin: ["RO"],
