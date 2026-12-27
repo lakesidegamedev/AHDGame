@@ -58,7 +58,7 @@ import { CURRENCY_SYMBOLS, getSeedCurrencyCode } from "@/lib/constants/currencie
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { CountryId } from "@/lib/constants/countries";
 import { isPrivateEnterpriseBlocked } from "@/lib/economy/queries/privateEnterpriseGate";
-import { checkInvestmentSanctions } from "@/lib/trade/queries/investmentSanctions";
+import { checkForeignInvestmentSanctions } from "@/lib/trade/queries/investmentSanctions";
 import {
   planEquityPrimaryPlacement,
   prepareEquityPrimaryPlacement,
@@ -205,29 +205,6 @@ async function foundCorporationInTransaction({
   const foundingGameState = await getGameState(db);
   const currentTurnAtFounding = foundingGameState?.currentTurn ?? 0;
 
-  if (headquartersState) {
-    const hqState = await statesCollection(db).findOne(
-      { _id: headquartersState },
-      { projection: { countryId: 1 } }
-    );
-    if (hqState?.countryId && hqState.countryId !== character.countryId) {
-      const yearAtCheck =
-        foundingGameState?.currentYear ??
-        (foundingGameState?.startingYear ?? STARTING_YEAR) +
-          Math.floor((Math.max(1, currentTurnAtFounding) - 1) / TURNS_PER_YEAR);
-      const sanctionsVerdict = await checkInvestmentSanctions(db, {
-        originCountryId: character.countryId,
-        targetCountryId: hqState.countryId,
-        currentTurn: currentTurnAtFounding,
-        currentYear: yearAtCheck,
-        preset: worldPreset,
-      });
-      if (sanctionsVerdict.blocked) {
-        return fail(403, sanctionsVerdict.message);
-      }
-    }
-  }
-
   const founderUser = await usersCollection(db).findOne(
     { _id: new ObjectId(userId) },
     { projection: { lastCorporationFoundedTurn: 1 } }
@@ -245,6 +222,21 @@ async function foundCorporationInTransaction({
   const homeCurrency = getHomeCurrency(character, worldPreset);
 
   const corpCountryId = character.countryId as CountryId;
+  const headquartersStateDoc = await statesCollection(db).findOne(
+    { _id: headquartersState },
+    { projection: { countryId: 1 } }
+  );
+  const hostCountryId = (headquartersStateDoc?.countryId ?? corpCountryId) as CountryId;
+  const investmentSanction = await checkForeignInvestmentSanctions(db, {
+    ownerCountryId: corpCountryId,
+    hostCountryId,
+    currentTurn: currentTurnAtFounding,
+    preset: foundingGameState?.preset,
+    year: foundingGameState?.currentYear,
+  });
+  if (!investmentSanction.allowed) {
+    return fail(403, investmentSanction.message);
+  }
   // Preset-aware: player corps founded in a 2027 euro member stamp EUR, so
   // they match NPP-spawned corps and the seeded EUR exchange rows.
   const corpHomeCurrency: CurrencyCode | undefined = forexEnabled

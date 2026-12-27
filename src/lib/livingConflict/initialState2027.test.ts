@@ -60,7 +60,7 @@ describe("fresh 2027 crisis opening", () => {
     expect(states.pacific_strait_crisis).toMatchObject({
       status: "active",
       phaseLevel: 1,
-      hasOpened: true,
+      openedYear: 2027,
       openingDisposition: "inherited",
       tracks: {
         brinkmanship: 32,
@@ -177,10 +177,10 @@ describe("fresh 2027 crisis opening", () => {
       expect(replay.events).toEqual([]);
       if (first.state.status === "closed") continue;
       expect(first.state.lastProcessedTurn).toBe(1249);
+      expect(first.events.every(({ fired }) => fired.phaseKey !== def.phases[0].key)).toBe(true);
       if (def.key === "pacific_strait_crisis") {
         expect(first.state.phaseLevel).toBe(1);
       } else {
-        expect(first.events.every(({ fired }) => fired.phaseKey !== def.phases[0].key)).toBe(true);
         expect(first.state.phaseLevel).toBeGreaterThan(1);
       }
       expect(stored.get(def.key)?.lastProcessedTurn).toBe(1249);

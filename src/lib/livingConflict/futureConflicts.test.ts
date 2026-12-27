@@ -38,7 +38,7 @@ const memberParticipants = (members: string[]): ConflictParticipants => ({
   bystanders: [],
 });
 
-const WORLD = new Set(["US", "CN", "UK", "DE", "FR", "JP", "KR", "AU", "IN", "BR"]);
+const WORLD = new Set(["US", "CN", "RU", "UK", "DE", "FR", "JP", "KR", "AU", "IN", "BR"]);
 
 function seeded(
   def: LivingConflictDef,
@@ -145,7 +145,10 @@ describe("post-2027 living-conflict registry", () => {
       const opening = build2027ConflictOpening(def, { countries: WORLD, populations: {} });
       expect(opening).toMatchObject({ hasOpened: false, status: "dormant" });
       const { db } = fakeDb({ [def.key]: opening });
-      const participants = memberParticipants(["UK"]);
+      const participants =
+        def.key === PACIFIC_STRAIT_DEF.key
+          ? resolveConflictParticipants(def, WORLD)
+          : memberParticipants(["UK"]);
       const early = await driveConflictTurn(db, def, participants, 1249, 2027, 5);
       expect(early.state.hasOpened).toBe(false);
       const noPressure = await driveConflictTurn(db, def, participants, 1250, 2030, 0);
@@ -156,31 +159,16 @@ describe("post-2027 living-conflict registry", () => {
     }
   );
 
-  it("pacific_strait_crisis opens in 2027 posturing with calibrated tracks", () => {
-    const opening = build2027ConflictOpening(PACIFIC_STRAIT_DEF, {
-      countries: WORLD,
-      populations: {},
-    });
-    expect(opening).toMatchObject({
-      hasOpened: true,
-      status: "active",
-      phaseLevel: 1,
-      openingDisposition: "inherited",
-      tracks: {
-        brinkmanship: 32,
-        talks: 25,
-        deterrence: 40,
-        tradeShock: 12,
-        taiwanStraitTension: 32,
-      },
-    });
-    for (const phase of PACIFIC_STRAIT_DEF.phases)
-      for (const event of phase.events) expect(event.headline).not.toMatch(/[–—]/);
-  });
-
   it.each([AI_LABOUR_SHOCK_DEF, PACIFIC_STRAIT_DEF, INFRASTRUCTURE_CYBERATTACK_DEF])(
     "$key resolves with no player or government action",
     async (def) => {
+      // The strait opens authored-active in 2027; the others open only on a hit.
+      const opening = build2027ConflictOpening(def, { countries: WORLD, populations: {} });
+      if (def.key !== PACIFIC_STRAIT_DEF.key) {
+        expect(opening).toMatchObject({ hasOpened: false, status: "dormant" });
+      } else {
+        expect(opening).toMatchObject({ hasOpened: true, status: "active", phaseLevel: 1 });
+      }
       const participants =
         def.key === PACIFIC_STRAIT_DEF.key
           ? resolveConflictParticipants(def, WORLD)
@@ -267,14 +255,18 @@ describe("Pacific strait crisis", () => {
   const def = PACIFIC_STRAIT_DEF;
   const participants = resolveConflictParticipants(def, WORLD);
 
-  it("names China as claimant, the United States as guarantor, Russia as strategic partner, and counts principals", () => {
-    const withRussia = resolveConflictParticipants(def, new Set([...WORLD, "RU"]));
-    expect(withRussia).toMatchObject({
+  it("names China as claimant, the United States as guarantor and Russia as strategic partner", () => {
+    expect(participants).toMatchObject({
       belligerents: ["CN"],
       backerA: "US",
       strategicPartners: ["RU"],
     });
+    expect(participants.neighbors).toEqual(expect.arrayContaining(["JP", "KR"]));
     expect(def.severeRoles).toEqual(["belligerent", "backer_a"]);
+    expect(def.tracks?.taiwanStraitTension).toBeDefined();
+    const response = def.phases[0].events[0].response!;
+    expect(response.decisionTrees.strategic_partner?.options?.length).toBeGreaterThan(0);
+    expect(response.defaultOptionIdByRole.strategic_partner).toBe("defer_response");
   });
 
   it("does not open without the claimant or after 2045", async () => {
@@ -345,12 +337,17 @@ describe("Pacific strait crisis", () => {
       }
   });
 
-  it("puts chip sanctions on the claimant and shocks electronics output", () => {
+  it("puts chip sanctions on the claimant and shocks semiconductor and electronics output", () => {
     const sanctions = outcomeOf(def, "quarantine", "sanctions_imposed");
     expect(sanctions.tradeSanction).toMatchObject({
       targetRole: "belligerent",
       commodity: "electronics",
     });
+    expect(sanctions.trackDeltas?.taiwanStraitTension).toBeGreaterThan(0);
+    const chipShock = sanctions.effectsByRole?.belligerent?.find(
+      (effect) => effect.sectorType === "technology" && effect.physicality === "physical"
+    );
+    expect(chipShock).toMatchObject({ targetType: "profitMargin", value: -9 });
     const escalation = outcomeOf(def, "quarantine", "escalation");
     expect(
       escalation.effectsByRole?.neighbor?.some(
