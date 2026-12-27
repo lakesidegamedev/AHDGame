@@ -100,6 +100,7 @@
   "eraOverrides": {
     "2027-default": {
       "descriptor": "A semi-presidential republic: a directly-elected President leads alongside a Prime Minister answerable to the 577-seat National Assembly, with a 348-seat indirectly-elected Senate.",
+      "currencyCode": "EUR",
       "majorPartyIds": ["rn", "re", "lfi", "ps", "lr", "eelv", "pcf"],
       "legislature": {
         "name": "Parliament",

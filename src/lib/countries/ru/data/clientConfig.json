@@ -135,6 +135,8 @@
       "governmentType": "presidential",
       "governmentTypeLabel": "Presidential Federation",
       "descriptor": "The President governs with a Prime Minister accountable to the 450-seat State Duma, elected by a mixed constituency and list vote, alongside the 178-member delegated Federation Council.",
+      "heroImage": "https://flagcdn.com/w640/ru.png",
+      "currencyCode": "RUB",
       "centralGovernmentLabel": "Federal Government",
       "exchangeName": "Moscow Exchange",
       "exchangeKind": "market",
@@ -206,6 +208,12 @@
         "headOfState": "fptp"
       },
       "lowerElectionSystem": { "snapElectionsAllowed": true },
+      "centralBank": {
+        "name": "Bank of Russia",
+        "abbreviation": "CBR",
+        "heroImage": "https://flagcdn.com/w640/ru.png",
+        "defaultPrimeRate": 16
+      },
       "usdExchangeRate": 0.01081
     },
     "1991-default": {

@@ -231,4 +231,41 @@ describe("the dock API matches the web dock", () => {
       expect(icon.grid.join("")).toContain("1");
     }
   });
+
+  it("labels single-region *_ALL RP home states as Region instead of duplicating country name", () => {
+    const t = createTranslator({
+      locale: "en",
+      messages: en,
+      namespace: "nav",
+    }) as unknown as NavTranslator;
+    const ukrHome = { id: "UKR_ALL", name: "Ukraine", countryId: "UKR" };
+    const menus = buildDesktopMenus({
+      t,
+      build: () => true,
+      showProfile: true,
+      pageCountry: "UKR",
+      userCountry: "UKR",
+      countryName: () => "Ukraine",
+      homeState: ukrHome,
+      nationalDetailSections: buildNationalDetailsSections("UKR", { homeState: ukrHome }),
+      staffSubItems: [],
+      stateLegislatureLabel: "State legislature",
+      showWiki: true,
+    });
+    const dock = buildMobileDock({
+      t,
+      pathname: "",
+      pageCountry: "UKR",
+      countryName: () => "Ukraine",
+      homeState: ukrHome,
+      isImperialMode: false,
+      singleplayer: false,
+      unreadCount: 0,
+      profileDisplayName: "viewer",
+      switchableCountries: ["UKR"],
+      menus,
+    });
+    expect(dock.tabs.find((tab) => tab.id === "state")?.label).toBe("Region");
+    expect(dock.tabs.find((tab) => tab.id === "nation")?.label).toBe("Ukraine");
+  });
 });

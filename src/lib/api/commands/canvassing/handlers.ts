@@ -21,6 +21,8 @@ import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { getHomeCurrency } from "@/lib/currency/characterFunds";
+import { getCachedGameStateCore } from "@/lib/gameState";
+import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { localCampaignBalance } from "@/lib/currency/campaignBalance";
 import { campaignLocalRate } from "@/lib/campaigns/campaignCurrency";
 import { getStateDemographicTurnoutCollection } from "@/lib/db/collections";
@@ -162,7 +164,10 @@ export async function GET(req: NextRequest) {
         targets: [...targets.values()],
         preview,
         fundsCost,
-        currency: getHomeCurrency(auth.user.character),
+        currency: getHomeCurrency(
+          auth.user.character,
+          (await getCachedGameStateCore(db))?.preset ?? DEFAULT_SEED_PRESET
+        ),
       },
       { headers: { "Cache-Control": "private, no-store" } }
     );

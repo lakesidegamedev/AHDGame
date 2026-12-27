@@ -21,11 +21,7 @@
     "centralGovernmentLabel": "National Budget",
     "financeMinisterCabinetId": "minister_of_economic_affairs_and_finance",
     "majorPartyIds": ["ir_prin", "ir_ref"],
-    "partyCreationNPPs": {
-      "statesRequired": 2,
-      "lockHomeState": false,
-      "nppsPerState": 1
-    },
+    "partyCreationNPPs": { "statesRequired": 2, "lockHomeState": false, "nppsPerState": 1 },
     "legislature": {
       "name": "Majlis",
       "path": "/country/ir/legislature",
@@ -68,17 +64,14 @@
       "headOfGovernment": "fptp",
       "headOfState": "fptp"
     },
-    "lowerElectionSystem": {
-      "snapElectionsAllowed": false
-    },
+    "lowerElectionSystem": { "snapElectionsAllowed": false },
     "centralBank": {
       "name": "Central Bank of Iran",
       "abbreviation": "CBI",
       "heroImage": "https://flagcdn.com/w640/ir.png",
       "defaultPrimeRate": 23
     },
-    "usdExchangeRate": 2.380952380952381e-5,
-    "exchangeName": "TSE"
+    "usdExchangeRate": 0.00002380952380952381
   },
   "nationalAddressName": "President's Address to the Majlis"
 }

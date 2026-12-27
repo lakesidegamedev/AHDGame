@@ -356,8 +356,41 @@ function installSchedule(
               }
 
               if (!currentState.isActive) {
-                logger.info("Cron", "Turn system is not active, skipping turn");
-                return "skipped";
+                const now = new Date();
+                const threshold = new Date(now.getTime() + 60_000);
+                const dueForScheduledLaunch =
+                  !currentState.pausedAt &&
+                  currentState.nextScheduledTurn instanceof Date &&
+                  currentState.nextScheduledTurn.getTime() <= threshold.getTime();
+                if (!dueForScheduledLaunch) {
+                  logger.info("Cron", "Turn system is not active, skipping turn");
+                  return "skipped";
+                }
+                const activated = await gameStateCollection(await getDb()).updateOne(
+                  {
+                    _id: "current",
+                    isActive: false,
+                    pausedAt: null,
+                    nextScheduledTurn: { $lte: threshold },
+                  },
+                  {
+                    $set: {
+                      isActive: true,
+                      lastResumedAt: now,
+                      lastTurnProcessed: now,
+                      pauseReason: null,
+                      pauseKind: null,
+                      updatedAt: now,
+                    },
+                  }
+                );
+                if (activated.modifiedCount !== 1) {
+                  logger.info("Cron", "Scheduled launch activation raced or cleared, skipping");
+                  return "skipped";
+                }
+                logger.info("Cron", "Scheduled launch time reached; activating turn system", {
+                  scheduledAt: currentState.nextScheduledTurn.toISOString(),
+                });
               }
 
               if (currentState.isProcessing) {

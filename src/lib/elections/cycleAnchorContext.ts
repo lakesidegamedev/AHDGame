@@ -36,6 +36,10 @@ export interface CycleAnchorContext {
    * Undefined/false on normal worlds → the canonical schedule is unchanged.
    */
   preIterationActive?: boolean;
+  /** Optional override for founding primary window (turns). Defaults to 24. */
+  foundingPrimaryHours?: number;
+  /** Optional override for founding general window (turns). Defaults to 24. */
+  foundingGeneralHours?: number;
 }
 
 /**
@@ -815,5 +819,11 @@ export function cycleAnchorContextFromGameState(
     preset: gameState.preset ?? DEFAULT_CYCLE_ANCHOR_CONTEXT.preset,
     preIterationTurns: gameState.preIterationTurns,
     preIterationActive: gameState.preIteration?.active,
+    ...(gameState.preIteration?.primaryHours !== undefined && {
+      foundingPrimaryHours: gameState.preIteration.primaryHours,
+    }),
+    ...(gameState.preIteration?.generalHours !== undefined && {
+      foundingGeneralHours: gameState.preIteration.generalHours,
+    }),
   };
 }

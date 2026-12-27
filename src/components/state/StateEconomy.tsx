@@ -11,7 +11,7 @@ import { useSearchParams } from "next/navigation";
 import { Skeleton } from "@/components/ui/Skeleton";
 
 import { useCurrency } from "@/contexts/CurrencyContext";
-import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
+import { getSeedCurrencyCode } from "@/lib/currency/rules/seedCurrencyCode";
 import type { CountryId } from "@/lib/constants/countriesCore";
 
 import type { ExtractableResource } from "@/lib/constants/commoditiesCore";
@@ -137,7 +137,7 @@ function useStateEconomyContext({ stateId, countryId }: { stateId: string; count
   // currency makes the underlying market size appear to drift turn-over-turn.
   // Costs the viewer pays (adjust-growth, attack, split) stay in viewer currency
   // since they come out of the viewer's corp treasury.
-  const sectorCurrency = COUNTRY_CURRENCY_MAP[(countryId ?? "US") as CountryId] ?? "USD";
+  const sectorCurrency = getSeedCurrencyCode((countryId ?? "US") as CountryId, preset);
   const marketCurrencyNote = `Shown in ${sectorCurrency}, the sector's home currency. Market totals track the underlying state economy and do not fluctuate with forex rate changes on your display preference.`;
   const fmtMarket = (v: number) => formatAmountIn(v, sectorCurrency);
   const fmtMarketChip = (v: number) => formatAmountChipIn(v, sectorCurrency);
@@ -417,6 +417,7 @@ function useStateEconomyContext({ stateId, countryId }: { stateId: string; count
       preset,
       roomToBuildNote,
       sector,
+      sectorCurrency,
       selectSector,
       selectedType,
       setAttackError,

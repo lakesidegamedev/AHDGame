@@ -29,6 +29,8 @@ import type { ImperialCharacter } from "@/lib/db/types/imperialCharacter";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { isPatreonActive, resolveVisibleProfileBorder } from "@/lib/db/types/patreon";
 import { getImperialTitle } from "@/lib/imperial";
+import { getCachedGameStateCore } from "@/lib/gameState";
+import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { getTotalPersonalLiquidWealth, getHomeCurrency } from "@/lib/currency/characterFunds";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { loadFxRatesRecord } from "@/lib/currency/corporationCapital";
@@ -498,7 +500,10 @@ export const GET = withNoStore(async () => {
                 homeState: character.homeState,
                 homeStateName,
                 countryId: character.countryId,
-                homeCurrency: getHomeCurrency(character),
+                homeCurrency: getHomeCurrency(
+                  character,
+                  (await getCachedGameStateCore(db))?.preset ?? DEFAULT_SEED_PRESET
+                ),
                 actions: character.actions,
                 // Both fields now expose the LOCAL home-currency balance —
                 // the canonical source of truth post-cf-inconsistency-fix.

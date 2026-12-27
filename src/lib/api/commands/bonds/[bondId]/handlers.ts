@@ -27,7 +27,9 @@ import {
   loadFxRatesRecord,
   resolveCorpLiquidCurrencyCode,
 } from "@/lib/currency/corporationCapital";
-import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
+import { getSeedCurrencyCode } from "@/lib/currency/rules/seedCurrencyCode";
+import { getCachedGameStateCore } from "@/lib/gameState";
+import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { CountryId } from "@/lib/constants/countries";
 import { calculateBondYieldToMaturityPercent } from "@/lib/constants/bonds";
@@ -140,7 +142,10 @@ export const GET = withNoStore(async function GET(_request: Request, { params }:
           myCashOnHand = getTotalPersonalLiquidWealth(imperial, forexEnabled, exchangeRates);
           if (forexEnabled && imperial.currencyBalances) {
             currencyBalances = imperial.currencyBalances as { personal: Record<string, number> };
-            homeCurrency = COUNTRY_CURRENCY_MAP[imperial.countryId as CountryId] ?? "USD";
+            homeCurrency = getSeedCurrencyCode(
+              imperial.countryId as CountryId,
+              (await getCachedGameStateCore(db))?.preset ?? DEFAULT_SEED_PRESET
+            );
             autoConvertEnabled = imperial.autoConvertEnabled ?? true;
           }
           const myHolding = bond.holders.find(
@@ -203,7 +208,10 @@ export const GET = withNoStore(async function GET(_request: Request, { params }:
           myCashOnHand = getTotalPersonalLiquidWealth(character, forexEnabled, exchangeRates);
           if (forexEnabled && character.currencyBalances) {
             currencyBalances = character.currencyBalances as { personal: Record<string, number> };
-            homeCurrency = COUNTRY_CURRENCY_MAP[character.countryId as CountryId] ?? "USD";
+            homeCurrency = getSeedCurrencyCode(
+              character.countryId as CountryId,
+              (await getCachedGameStateCore(db))?.preset ?? DEFAULT_SEED_PRESET
+            );
             autoConvertEnabled = character.autoConvertEnabled ?? true;
           }
           const myHolding = bond.holders.find(

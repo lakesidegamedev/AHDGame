@@ -66,7 +66,9 @@ export default function WorldClient({
   // are not in the game yet.
   const playableRows = allRows.filter((row) => row.availability.accessMode === "full");
   const econOnlyRows = allRows
-    .filter((row) => row.availability.accessMode === "econ-only")
+    .filter(
+      (row) => row.availability.accessMode === "econ-only" && !row.backgroundCountry
+    )
     .sort((a, b) => a.availability.sortOrder - b.availability.sortOrder);
   const hiddenRows = allRows.filter((row) => row.availability.accessMode === "hidden");
   const openRows = [...playableRows, ...econOnlyRows];
@@ -108,7 +110,7 @@ export default function WorldClient({
 
   return (
     <WorldMetricFilterProvider>
-      <div className="min-h-screen bg-background pb-20">
+      <div className="min-h-screen bg-background pb-36 sm:pb-24">
         <div className="mx-auto max-w-7xl space-y-8 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
           <header className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
             <div className="max-w-2xl">

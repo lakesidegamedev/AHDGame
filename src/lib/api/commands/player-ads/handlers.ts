@@ -9,6 +9,8 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { optimizeImage, IMAGE_PRESETS } from "@/lib/imageOptimize";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { getPersonalBalance, getHomeCurrency } from "@/lib/currency/characterFunds";
+import { getCachedGameStateCore } from "@/lib/gameState";
+import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 
 import { getPlayerBannerAdsCollection } from "@/lib/db/collections/playerBannerAds";
 
@@ -73,8 +75,9 @@ async function handleGET() {
 
     const db = await getDb();
     const forexEnabled = await isForexEnabled();
+    const worldPreset = (await getCachedGameStateCore(db))?.preset ?? DEFAULT_SEED_PRESET;
     const cost = await computeAverageCost(db, forexEnabled);
-    const homeCurrency = getHomeCurrency(character) as CurrencyCode;
+    const homeCurrency = getHomeCurrency(character, worldPreset) as CurrencyCode;
     const balance = getPersonalBalance(character, homeCurrency, forexEnabled);
 
     const dbUser = await usersCollection(db).findOne(
@@ -143,7 +146,8 @@ export async function POST(request: Request) {
 
     const db = await getDb();
     const forexEnabled = await isForexEnabled();
-    const homeCurrency = getHomeCurrency(character) as CurrencyCode;
+    const worldPreset = (await getCachedGameStateCore(db))?.preset ?? DEFAULT_SEED_PRESET;
+    const homeCurrency = getHomeCurrency(character, worldPreset) as CurrencyCode;
     const ads = await getPlayerBannerAdsCollection(db);
 
     const dbUser = await usersCollection(db).findOne(

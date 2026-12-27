@@ -2,6 +2,10 @@ import type { DemographicCategory, StateDemographics } from "@/lib/db/types/demo
 import type { StateDemographicTurnout } from "@/lib/db/types/stateDemographicTurnout";
 import { buildGranularElectorateSubstrate } from "@/lib/demographics/granularElectorate";
 import { electorateMeanLean, type ElectorateLean } from "./electorateLean";
+import { RP_MACRO_REGIONS, isRpRegionId } from "@/lib/world/rp/rpModeManifest";
+import { getCountryLayer1Model } from "@/lib/seeds/international";
+import { US_STATES } from "@/lib/constants/states";
+import { eraForPreset } from "@/lib/seeds/presetSelector";
 
 export interface CachedStateLeanContext {
   countryId: string;
@@ -13,10 +17,22 @@ export interface CachedStateLeanContext {
   startingYear?: number | null;
 }
 
+function macroRegionMemberIds(countryId: string, stateId: string, preset?: string | null): string[] {
+  const def = RP_MACRO_REGIONS[countryId]?.find((region) => region.id === stateId);
+  if (!def) return [];
+  if (def.members !== "*") return [...def.members];
+  if (countryId === "US") return US_STATES.map((state) => state.id);
+  const era = eraForPreset(preset ?? "2027-default");
+  const model = getCountryLayer1Model(countryId, era);
+  return model ? Object.keys(model.census) : [];
+}
+
 /**
  * The lean persisted on state cache documents, read from the region's census
- * electorate with the live drift and durable overlays folded in. Null when the
- * region has no census (background and economy-only countries).
+ * electorate with the live drift and durable overlays folded in. For RP
+ * macro-regions (`US_NE`, `UKR_ALL`, etc.), averages member-state census leans
+ * so every Realpolitik Mode region surfaces a coarse general voter lean.
+ * Null when the region has no census (background and economy-only countries).
  */
 export function censusCachedStateLean(
   demographics: StateDemographics,
@@ -34,8 +50,44 @@ export function censusCachedStateLean(
     startingYear: context.startingYear,
     enriched: [],
   });
-  if (!substrate) return null;
-  return electorateMeanLean(substrate.electorate);
+  if (substrate) return electorateMeanLean(substrate.electorate);
+
+  if (isRpRegionId(context.stateId)) {
+    const memberIds = macroRegionMemberIds(context.countryId, context.stateId, context.preset);
+    let econSum = 0;
+    let socialSum = 0;
+    let count = 0;
+    for (const memberId of memberIds) {
+      const memberSubstrate = buildGranularElectorateSubstrate({
+        countryId: context.countryId,
+        stateId: memberId,
+        preset: context.preset ?? undefined,
+        turnoutDoc: null,
+        statePopulation: 1,
+        demographics,
+        demographicDefaults: null,
+        year: context.year,
+        startingYear: context.startingYear,
+        enriched: [],
+      });
+      if (!memberSubstrate) continue;
+      const memberLean = electorateMeanLean(memberSubstrate.electorate);
+      if (!Number.isFinite(memberLean.economicLean) || !Number.isFinite(memberLean.socialLean)) {
+        continue;
+      }
+      econSum += memberLean.economicLean;
+      socialSum += memberLean.socialLean;
+      count += 1;
+    }
+    if (count > 0) {
+      return {
+        economicLean: Math.round((econSum / count) * 100) / 100,
+        socialLean: Math.round((socialSum / count) * 100) / 100,
+      };
+    }
+  }
+
+  return null;
 }
 
 /** Same lean, but a region without a census is an error rather than a null. */

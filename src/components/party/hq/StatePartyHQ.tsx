@@ -12,7 +12,10 @@ import { StateDrawer } from "./StateDrawer";
 import { StatePartyMap, countryHasMap, type MapColorBy } from "./StatePartyMap";
 import { sumBulkEstimate, type BulkMode, type BulkPreview } from "./bulkEstimate";
 import { orgTier, toneColor } from "./orgTier";
-import { COUNTRY_CURRENCY_MAP, CURRENCY_SYMBOLS } from "@/lib/constants/currencyCodes";
+import { CURRENCY_SYMBOLS } from "@/lib/constants/currencyCodes";
+import { getSeedCurrencyCode } from "@/lib/currency/rules/seedCurrencyCode";
+import { useWorldFlags } from "@/hooks/useWorldFlags";
+import type { CountryId } from "@/lib/constants/countriesCore";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { fmtMoney } from "./formatters";
 import { pillClass } from "@/components/ui/selectedState";
@@ -54,8 +57,8 @@ export interface StatePartyHQProps {
  * left alone here; new copy uses the party's real symbol rather than adding to
  * it.
  */
-function fmtLocalMoney(v: number, countryId: string): string {
-  const code = COUNTRY_CURRENCY_MAP[countryId.toUpperCase() as keyof typeof COUNTRY_CURRENCY_MAP];
+function fmtLocalMoney(v: number, countryId: string, preset: string): string {
+  const code = getSeedCurrencyCode(countryId.toUpperCase() as CountryId, preset);
   const symbol = CURRENCY_SYMBOLS[code as keyof typeof CURRENCY_SYMBOLS] ?? "$";
   if (v >= 1_000_000) return `${symbol}${(v / 1_000_000).toFixed(1)}M`;
   if (v >= 1_000) return `${symbol}${(v / 1_000).toFixed(0)}K`;
@@ -72,6 +75,7 @@ export function StatePartyHQ({
   onNationalPsSpent,
 }: StatePartyHQProps) {
   const { showToast } = useToast();
+  const worldFlags = useWorldFlags();
   const [rows, setRows] = useState<StatePartyRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<"table" | "map">("table");
@@ -289,7 +293,7 @@ export function StatePartyHQ({
     // come back refused — a half-done bulk with no warning up front.
     if (overBudget && estimate) {
       showToast(
-        `Not enough national funds: need ${fmtLocalMoney(estimate.totalCash, countryId)}, have ${fmtLocalMoney(natTreasury ?? 0, countryId)}`,
+        `Not enough national funds: need ${fmtLocalMoney(estimate.totalCash, countryId, worldFlags.preset)}, have ${fmtLocalMoney(natTreasury ?? 0, countryId, worldFlags.preset)}`,
         "error"
       );
       return;
@@ -342,7 +346,7 @@ export function StatePartyHQ({
         return;
       }
 
-      const cashPart = spentCash > 0 ? ` and ${fmtLocalMoney(spentCash, countryId)}` : "";
+      const cashPart = spentCash > 0 ? ` and ${fmtLocalMoney(spentCash, countryId, worldFlags.preset)}` : "";
       showToast(
         failed > 0
           ? `Built organization in ${done} states with national party PS${cashPart} · ${failed} incomplete${firstError ? `: ${firstError}` : ""}`
@@ -490,11 +494,11 @@ export function StatePartyHQ({
                 {estimate.totalCash > 0 ? (
                   <>
                     {" · "}
-                    <b className="tabular-nums">{fmtLocalMoney(estimate.totalCash, countryId)}</b>
+                    <b className="tabular-nums">{fmtLocalMoney(estimate.totalCash, countryId, worldFlags.preset)}</b>
                     {natTreasury !== undefined ? (
                       <span className="text-muted">
                         {" "}
-                        (have {fmtLocalMoney(natTreasury, countryId)})
+                        (have {fmtLocalMoney(natTreasury, countryId, worldFlags.preset)})
                       </span>
                     ) : null}
                   </>
@@ -535,7 +539,7 @@ export function StatePartyHQ({
                 >
                   {busy
                     ? "Working…"
-                    : `Confirm (${estimate.totalPS} national PS${estimate.totalCash > 0 ? ` · ${fmtLocalMoney(estimate.totalCash, countryId)}` : ""})`}
+                    : `Confirm (${estimate.totalPS} national PS${estimate.totalCash > 0 ? ` · ${fmtLocalMoney(estimate.totalCash, countryId, worldFlags.preset)}` : ""})`}
                 </button>
                 <button
                   className="text-muted hover:text-foreground"

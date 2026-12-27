@@ -59,6 +59,7 @@ export const FR_2027: CountryEraOverride = {
       headOfState: "fptp",
     },
     majorPartyIds: ["rn", "re", "lfi", "ps", "lr", "eelv", "pcf"],
+    currencyCode: "EUR",
     usdExchangeRate: 1 / 0.92,
     centralGovernmentLabel: "State Budget",
     executiveLabel: "Élysée",

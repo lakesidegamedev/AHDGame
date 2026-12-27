@@ -152,6 +152,10 @@ export interface ResetAndBootstrapOptions {
    * never spawn founding races and would pin the calendar to era start forever.
    */
   preIteration?: boolean;
+  /** Optional override for founding primary duration (turns). Defaults to 24. */
+  foundingPrimaryHours?: number;
+  /** Optional override for founding general duration (turns). Defaults to 24. */
+  foundingGeneralHours?: number;
   /** Skip the operator conformance audit for isolated local player worlds. */
   skipDiagnostic?: boolean;
   /**
@@ -358,6 +362,8 @@ export async function resetAndBootstrapGameWorld(
         startDate: options.startDate,
         versionSelectionSnapshot: selectedState,
         preIteration,
+        foundingPrimaryHours: options.foundingPrimaryHours,
+        foundingGeneralHours: options.foundingGeneralHours,
         startingParties,
         regionMode,
         log: collect,

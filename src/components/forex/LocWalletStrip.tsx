@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { CountryId } from "@/lib/constants/countriesCore";
-import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
+import { getSeedCurrencyCode } from "@/lib/currency/rules/seedCurrencyCode";
+import { useWorldFlags } from "@/hooks/useWorldFlags";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { centralBankUrl } from "@/lib/urls";
 
@@ -39,7 +40,8 @@ export function LocWalletStrip({ countryId }: { countryId: CountryId }) {
 
   if (!data) return null;
 
-  const ccy = COUNTRY_CURRENCY_MAP[countryId];
+  const worldFlags = useWorldFlags();
+  const ccy = getSeedCurrencyCode(countryId, worldFlags.preset);
   const href = `${centralBankUrl(countryId)}?tab=loc`;
   const primeLabel =
     typeof data.homePrimePercent === "number" ? `${data.homePrimePercent.toFixed(2)}%` : null;

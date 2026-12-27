@@ -906,9 +906,11 @@ export function pickNextCanonicalCycle(
   if (params.ctx?.preIterationActive) {
     const probe = canonicalTurnsForCycle({ ...params, cycle: 1 });
     if (!probe) return null;
+    const primaryHours = params.ctx.foundingPrimaryHours ?? FOUNDING_PRIMARY_HOURS;
+    const generalHours = params.ctx.foundingGeneralHours ?? FOUNDING_GENERAL_HOURS;
     const startTurn = currentTurn;
-    const primaryEndTurn = currentTurn + FOUNDING_PRIMARY_HOURS;
-    const endTurn = primaryEndTurn + FOUNDING_GENERAL_HOURS;
+    const primaryEndTurn = currentTurn + primaryHours;
+    const endTurn = primaryEndTurn + generalHours;
     return { cycle: 0, startTurn, primaryEndTurn, endTurn };
   }
 

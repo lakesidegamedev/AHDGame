@@ -204,15 +204,21 @@ export function buildMobileDock({
           activePrefixes: ["/market", "/stockmarket"],
         },
   ];
-  if (homeState && menus.state)
+  if (homeState && menus.state) {
+    const stateTabLabel =
+      homeState.id.endsWith("_ALL") &&
+      homeState.name.trim().toLowerCase() === nationName.trim().toLowerCase()
+        ? "Region"
+        : homeState.name;
     tabs.push({
       id: "state",
-      label: homeState.name,
+      label: stateTabLabel,
       icon: { kind: "pixel", name: "map" },
       sheet: "state",
       active: onState,
       activePrefixes: [stateHref!.split("?")[0]!],
     });
+  }
   tabs.push({
     id: "nation",
     label: nationName,

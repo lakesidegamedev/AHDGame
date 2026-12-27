@@ -21,11 +21,7 @@
     "centralGovernmentLabel": "Federal Budget",
     "financeMinisterCabinetId": "treasurer",
     "majorPartyIds": ["au_alp", "au_lnp"],
-    "partyCreationNPPs": {
-      "statesRequired": 2,
-      "lockHomeState": false,
-      "nppsPerState": 1
-    },
+    "partyCreationNPPs": { "statesRequired": 2, "lockHomeState": false, "nppsPerState": 1 },
     "legislature": {
       "name": "Parliament of Australia",
       "path": "/country/au/legislature",
@@ -92,17 +88,14 @@
       "headOfGovernment": "parliamentary",
       "headOfState": "ceremonial"
     },
-    "lowerElectionSystem": {
-      "snapElectionsAllowed": true
-    },
+    "lowerElectionSystem": { "snapElectionsAllowed": true },
     "centralBank": {
       "name": "Reserve Bank of Australia",
       "abbreviation": "RBA",
       "heroImage": "https://flagcdn.com/w640/au.png",
       "defaultPrimeRate": 3.5
     },
-    "usdExchangeRate": 0.6578947368421053,
-    "exchangeName": "ASX"
+    "usdExchangeRate": 0.6578947368421053
   },
   "nationalAddressName": "Governor-General's Speech"
 }

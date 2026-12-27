@@ -24,6 +24,10 @@ export interface ResetGameWorldOptions {
   versionSelectionSnapshot?: ResetVersionState | null;
   /** Seed vacant chambers for the founding election before the iteration begins. */
   preIteration?: boolean;
+  /** Optional override for founding primary duration (turns). Defaults to 24. */
+  foundingPrimaryHours?: number;
+  /** Optional override for founding general duration (turns). Defaults to 24. */
+  foundingGeneralHours?: number;
   /** Receives teardown progress tagged with [reset] to distinguish it from bootstrap. */
   log?: (msg: string) => void;
 }
