@@ -64,6 +64,20 @@ import {
   ensureSEElections,
   ensureTRElections,
   ensureTRSenateElections,
+  ensureMXDeputiesElections,
+  ensureMXSenateElections,
+  ensureMXPresidentialElection,
+  ensureZANationalAssemblyElections,
+  ensureINLokSabhaElections,
+  ensureINRajyaSabhaElections,
+  ensureAUHouseElections,
+  ensureKRNationalAssemblyElections,
+  ensureKRPresidentialElection,
+  ensureTWLegislativeYuanElections,
+  ensureTWPresidentialElection,
+  ensureSAMajlisAlShuraElections,
+  ensureIRMajlisElections,
+  ensureIRPresidentialElection,
   DEFAULT_DURATIONS,
   withElectionGameStateSnapshot,
 } from "@/lib/elections/scheduling";
@@ -321,7 +335,7 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
     { upsert: true }
   );
 
-  await seedStatePolicies(db, resetReference, log, preset);
+  await seedStatePolicies(db, resetReference, log, preset, regionMode);
   await guarded("seedBudgets", () => seedBudgets(db, resetReference, log, preset));
   await seedUkBudgets(db, resetReference, log, preset);
   await seedJpBudgets(db, resetReference, log, preset);
@@ -461,7 +475,7 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
   await guarded("reconcileCommandEconomySoes", async () => {
     await reconcileCommandEconomySoes(db, { preset, log });
   });
-  await guarded("seedUnions", () => seedUnions(db, log, preset, resetReference));
+  await guarded("seedUnions", () => seedUnions(db, log, preset, resetReference, regionMode));
   await seedIndexes(db, log);
   await seedCountyMapData(log);
   // Baseline commodity prices: one row per CommodityType at base price. Runs
@@ -505,7 +519,7 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
   // Idempotent; not gated on privateBankingEnabled (runtime flag gates policy).
   await guarded("seedNpcBanks", async () => {
     const { seedNpcBanks } = await import("@/lib/admin/seed/seedNpcBanks");
-    const r = await seedNpcBanks(db, log);
+    const r = await seedNpcBanks(db, log, regionMode);
     log(
       `NPC banks seeded: created=${r.created} existing=${r.skippedExisting} ` +
         `excludedNoState=${r.excludedMissingState.length}` +
@@ -644,7 +658,8 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
       db,
       preset,
       preIteration ? "priors" : "winners",
-      log
+      log,
+      regionMode
     );
     log(
       `Seeded ${preIteration ? "priors (candidate pool, vacant chambers) for" : "historical world:"} ${
@@ -1029,6 +1044,36 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
             await ensureTRElections(now);
             await ensureTRSenateElections(now);
           }),
+          forCountry("MX", async () => {
+            await ensureMXDeputiesElections(now);
+            await ensureMXSenateElections(now);
+            await ensureMXPresidentialElection(now);
+          }),
+          forCountry("ZA", async () => {
+            await ensureZANationalAssemblyElections(now);
+          }),
+          forCountry("IN", async () => {
+            await ensureINLokSabhaElections(now);
+            await ensureINRajyaSabhaElections(now);
+          }),
+          forCountry("AU", async () => {
+            await ensureAUHouseElections(now);
+          }),
+          forCountry("KR", async () => {
+            await ensureKRNationalAssemblyElections(now);
+            await ensureKRPresidentialElection(now);
+          }),
+          forCountry("TW", async () => {
+            await ensureTWLegislativeYuanElections(now);
+            await ensureTWPresidentialElection(now);
+          }),
+          forCountry("SA", async () => {
+            await ensureSAMajlisAlShuraElections(now);
+          }),
+          forCountry("IR", async () => {
+            await ensureIRMajlisElections(now);
+            await ensureIRPresidentialElection(now);
+          }),
         ].map((run) => run())
       );
     })
@@ -1160,7 +1205,12 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
     // `spawnFoundingElections` never writes it.
     await guarded("spawnFoundingElections", () =>
       withElectionGameStateSnapshot(db, async () => {
-        const result = await spawnFoundingElections(db, now, { skipRegionalCouncil, log, preset });
+        const result = await spawnFoundingElections(db, now, {
+          skipRegionalCouncil,
+          log,
+          preset,
+          regionMode,
+        });
         if (result.failed > 0) {
           throw new Error(`${result.failed} founding election family/families failed to spawn`);
         }

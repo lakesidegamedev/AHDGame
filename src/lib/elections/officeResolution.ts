@@ -56,6 +56,15 @@ const SPECIAL_TO_REGULAR: Readonly<Record<string, string>> = {
   special_caCommons: "caCommons",
 };
 
+const ELECTION_TYPE_TO_CHAMBER_ALIAS: Readonly<Record<string, string>> = {
+  mxDeputies: "chamberOfDeputies",
+  mxSenate: "senate",
+  zaNationalAssembly: "nationalAssembly",
+  auHouse: "houseOfRepresentatives",
+  krNationalAssembly: "nationalAssembly",
+  irMajlis: "majlis",
+};
+
 function chambersOf(countryId: CountryId): CountryOfficeChamberConfig[] {
   const config = COUNTRY_OFFICES[countryId];
   if (!config) return [];
@@ -126,9 +135,10 @@ export function resolveOfficeKeyForElectionType(
   const config = COUNTRY_OFFICES[countryId];
   if (!config) return null;
 
-  const type =
+  const rawType =
     SPECIAL_TO_REGULAR[electionType] ??
     (electionType.startsWith(SNAP_PREFIX) ? electionType.slice(SNAP_PREFIX.length) : electionType);
+  const type = ELECTION_TYPE_TO_CHAMBER_ALIAS[rawType] ?? rawType;
 
   const byOfficeKey = config.officeTypes.find((o) => o.key === type);
   if (byOfficeKey) return byOfficeKey.key;

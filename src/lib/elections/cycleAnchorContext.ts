@@ -233,6 +233,20 @@ export interface PresetElectionYears {
    * next regular election in 2031.
    */
   rcaAssembly?: number | null;
+  mxDeputies?: number | null;
+  mxSenate?: number | null;
+  mxPresident?: number | null;
+  zaNationalAssembly?: number | null;
+  inLokSabha?: number | null;
+  inRajyaSabha?: number | null;
+  auHouse?: number | null;
+  krNationalAssembly?: number | null;
+  krPresident?: number | null;
+  twLegislativeYuan?: number | null;
+  twPresident?: number | null;
+  saMajlisAlShura?: number | null;
+  irMajlis?: number | null;
+  irPresident?: number | null;
 }
 
 /**
@@ -574,6 +588,20 @@ export const CANONICAL_REAL_ELECTION_YEARS_BY_PRESET: Record<string, PresetElect
     rtxAssembly: 2031, // fixed-date term from the 2027 Texas election
     nenAssembly: 2031, // fixed-date term from the 2027 New England election
     rcaAssembly: 2031, // fixed-date term from the 2027 California election
+    mxDeputies: 2030,
+    mxSenate: 2030,
+    mxPresident: 2030,
+    zaNationalAssembly: 2029,
+    inLokSabha: 2029,
+    inRajyaSabha: 2028,
+    auHouse: 2028,
+    krNationalAssembly: 2028,
+    krPresident: 2030,
+    twLegislativeYuan: 2028,
+    twPresident: 2028,
+    saMajlisAlShura: 2028,
+    irMajlis: 2028,
+    irPresident: 2028,
   },
 };
 
@@ -655,6 +683,20 @@ export interface CycleAnchors {
   nenAssembly: number | null;
   /** `null` = no California Assembly cycle in this era (California can exist in 2027 only). */
   rcaAssembly: number | null;
+  mxDeputies: number | null;
+  mxSenate: number | null;
+  mxPresident: number | null;
+  zaNationalAssembly: number | null;
+  inLokSabha: number | null;
+  inRajyaSabha: number | null;
+  auHouse: number | null;
+  krNationalAssembly: number | null;
+  krPresident: number | null;
+  twLegislativeYuan: number | null;
+  twPresident: number | null;
+  saMajlisAlShura: number | null;
+  irMajlis: number | null;
+  irPresident: number | null;
 }
 
 /** End-of-LARP-year-Y anchor: `(Y − startingYear + 1) × TURNS_PER_YEAR (+ offset)`. */
@@ -735,6 +777,24 @@ export function getCycleAnchors(ctx: CycleAnchorContext): CycleAnchors {
     rtxAssembly: years.rtxAssembly == null ? null : endOfYear(years.rtxAssembly, sy, off),
     nenAssembly: years.nenAssembly == null ? null : endOfYear(years.nenAssembly, sy, off),
     rcaAssembly: years.rcaAssembly == null ? null : endOfYear(years.rcaAssembly, sy, off),
+    mxDeputies: years.mxDeputies == null ? null : endOfYear(years.mxDeputies, sy, off),
+    mxSenate: years.mxSenate == null ? null : endOfYear(years.mxSenate, sy, off),
+    mxPresident: years.mxPresident == null ? null : endOfYear(years.mxPresident, sy, off),
+    zaNationalAssembly:
+      years.zaNationalAssembly == null ? null : endOfYear(years.zaNationalAssembly, sy, off),
+    inLokSabha: years.inLokSabha == null ? null : endOfYear(years.inLokSabha, sy, off),
+    inRajyaSabha: years.inRajyaSabha == null ? null : endOfYear(years.inRajyaSabha, sy, off),
+    auHouse: years.auHouse == null ? null : endOfYear(years.auHouse, sy, off),
+    krNationalAssembly:
+      years.krNationalAssembly == null ? null : endOfYear(years.krNationalAssembly, sy, off),
+    krPresident: years.krPresident == null ? null : endOfYear(years.krPresident, sy, off),
+    twLegislativeYuan:
+      years.twLegislativeYuan == null ? null : endOfYear(years.twLegislativeYuan, sy, off),
+    twPresident: years.twPresident == null ? null : endOfYear(years.twPresident, sy, off),
+    saMajlisAlShura:
+      years.saMajlisAlShura == null ? null : endOfYear(years.saMajlisAlShura, sy, off),
+    irMajlis: years.irMajlis == null ? null : endOfYear(years.irMajlis, sy, off),
+    irPresident: years.irPresident == null ? null : endOfYear(years.irPresident, sy, off),
   };
 }
 

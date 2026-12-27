@@ -3,14 +3,16 @@
  * the 28 RP macro-regions and purges full-sim rows for CA, PL, and SE.
  * Called once in seedAllCountryData when regionMode === "rp".
  */
-import type { AnyBulkWriteOperation, Db } from "mongodb";
+import type { AnyBulkWriteOperation, Db, Document } from "mongodb";
 import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
 import { stateBaselinesCollection } from "@/lib/db/repositories/stateBaselines";
+import { stateBudgetsCollection } from "@/lib/db/repositories/stateBudgets";
 import { stateDemographicsCollection } from "@/lib/db/repositories/stateDemographics";
 import { stateDemographicTurnoutCollection } from "@/lib/db/repositories/stateDemographicTurnout";
 import { stateMetricsCollection } from "@/lib/db/repositories/stateMetrics";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
+import { statePoliciesCollection } from "@/lib/db/repositories/statePolicies";
 import { stateRegistrationPoolCollection } from "@/lib/db/repositories/stateRegistrationPool";
 import { stateResourceCapacityCollection } from "@/lib/db/repositories/stateResourceCapacity";
 import { statesCollection } from "@/lib/db/repositories/states";
@@ -147,6 +149,19 @@ export async function applyRpRegionRollup(
     stateResourceCapacityCollection(db).deleteMany({ countryId: { $in: demotedIds } }),
     stateSectorSpecializationsCollection(db).deleteMany({
       countryId: { $in: demotedIds as string[] },
+    }),
+    stateBudgetsCollection<Document>(db).deleteMany({
+      $or: [
+        { countryId: { $in: demotedIds } },
+        ...(demotedStateIds.length > 0 ? [{ stateId: { $in: demotedStateIds } }] : []),
+      ],
+    }),
+    statePoliciesCollection<Document>(db).deleteMany({
+      scope: "state",
+      $or: [
+        { countryId: { $in: demotedIds } },
+        ...(demotedStateIds.length > 0 ? [{ stateId: { $in: demotedStateIds } }] : []),
+      ],
     }),
     demotedStateIds.length > 0
       ? stateBaselinesCollection(db).deleteMany({ _id: { $in: demotedStateIds } })
@@ -408,6 +423,15 @@ export async function applyRpRegionRollup(
       countryId: { $in: countriesToRollUp },
       stateId: { $in: oldStateIds },
     }),
+    oldStateIds.length > 0
+      ? stateBudgetsCollection<Document>(db).deleteMany({ stateId: { $in: oldStateIds } })
+      : Promise.resolve(),
+    oldStateIds.length > 0
+      ? statePoliciesCollection<Document>(db).deleteMany({
+          scope: "state",
+          stateId: { $in: oldStateIds },
+        })
+      : Promise.resolve(),
   ]);
 
   await Promise.all([

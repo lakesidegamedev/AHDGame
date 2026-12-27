@@ -58,6 +58,7 @@ import {
   buildConfidenceDriverBreakdown,
   buildLegitimacyDriverBreakdown,
   canTriggerFactionLeadershipChallenge,
+  FACTION_CHALLENGE_CONFIDENCE_THRESHOLD,
   previewReformAction,
   REFORM_ACTION_BASE_SPEC,
   type OnePartyReformActionId,
@@ -235,28 +236,53 @@ export async function OnePartyExecutiveHub({ countryId }: { countryId: CountryId
       const activeBoostDelta = (runtime.popularBoostModifiers ?? [])
         .filter((b) => b.untilTurn >= executiveGameTime.currentTurn)
         .reduce((sum, b) => sum + b.perTurnDelta, 0);
-      const confidenceBreakdown = buildConfidenceDriverBreakdown({
-        popularBleedDelta: popularLegitimacyBleedIntoParty(popularLegitimacy),
-        otherDrivers:
-          latestConfidenceDelta !== 0
-            ? [
-                {
-                  label: state.confidenceHistory[0]?.reason ?? "Last recorded adjustment",
-                  delta: latestConfidenceDelta,
-                  detail: `Turn ${state.confidenceHistory[0]?.turn ?? executiveGameTime.currentTurn}`,
-                },
-              ]
-            : [],
-      });
+      const confidenceBreakdown = state.lastDriverBreakdown
+        ? {
+            totalDeltaPerTurn: state.lastDriverBreakdown.totalDelta,
+            drivers: state.lastDriverBreakdown.drivers,
+          }
+        : buildConfidenceDriverBreakdown({
+            popularBleedDelta: popularLegitimacyBleedIntoParty(popularLegitimacy),
+            otherDrivers:
+              latestConfidenceDelta !== 0
+                ? [
+                    {
+                      label: state.confidenceHistory[0]?.reason ?? "Last recorded adjustment",
+                      delta: latestConfidenceDelta,
+                      detail: `Turn ${state.confidenceHistory[0]?.turn ?? executiveGameTime.currentTurn}`,
+                    },
+                  ]
+                : [],
+          });
       const legitimacyBreakdown = buildLegitimacyDriverBreakdown({
         intraPartyBleedDelta: intraPartyCouplingBleed(state.partyConfidence),
         reformBoostDelta: activeBoostDelta,
         naturalRecoveryDelta: naturalRecoveryDrift(popularLegitimacy),
       });
-      const challengeEligibility = canTriggerFactionLeadershipChallenge(
+      const activeChallengeThreshold =
+        state.lastDriverBreakdown?.challengeThreshold ??
+        (regionMode === "rp" ? FACTION_CHALLENGE_CONFIDENCE_THRESHOLD : 15);
+      const rawChallengeEligibility = canTriggerFactionLeadershipChallenge(
         state.partyConfidence,
         viewerIsRulingPartyMember
       );
+      const roundedConfidence = Math.round(state.partyConfidence * 100) / 100;
+      const challengeEligibility =
+        activeChallengeThreshold === rawChallengeEligibility.threshold
+          ? rawChallengeEligibility
+          : {
+              allowed:
+                viewerIsRulingPartyMember &&
+                Number.isFinite(state.partyConfidence) &&
+                state.partyConfidence < activeChallengeThreshold,
+              threshold: activeChallengeThreshold,
+              reason:
+                !viewerIsRulingPartyMember || !Number.isFinite(state.partyConfidence)
+                  ? rawChallengeEligibility.reason
+                  : state.partyConfidence < activeChallengeThreshold
+                    ? `Confidence is ${roundedConfidence}, below the ${activeChallengeThreshold} threshold. A faction leadership challenge is unlocked.`
+                    : `Confidence is ${roundedConfidence}. A faction challenge unlocks strictly below ${activeChallengeThreshold}.`,
+            };
       const reformIds: OnePartyReformActionId[] = [
         "legalizeParty",
         "reduceVoteMultipliers",

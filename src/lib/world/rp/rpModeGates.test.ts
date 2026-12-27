@@ -1,3 +1,7 @@
+const ratifyCharterMock = vi.fn().mockResolvedValue({ partyId: "1" });
+vi.mock("@/lib/charters/ratifyCharter", () => ({
+  ratifyCharter: (...args: unknown[]) => ratifyCharterMock(...args),
+}));
 vi.mock("@/lib/db/sessionDb", () => ({
   withSessionDb: (db: unknown, work: (db: unknown) => unknown) => work(db),
   afterCommit: (_db: unknown, work: () => unknown) => work(),
@@ -17,6 +21,8 @@ function makeCharterDb(opts: {
   founderIds: ObjectId[];
   countryId?: string;
   homeState?: string;
+  activeHumanPlayers?: number;
+  liveStateCount?: number;
 }) {
   const countryId = opts.countryId ?? "UK";
   const homeState = opts.homeState ?? "UK_ALL";
@@ -30,11 +36,19 @@ function makeCharterDb(opts: {
   const collection = vi.fn().mockImplementation((name: string) => {
     if (name === "characters") {
       return {
+        countDocuments: vi
+          .fn()
+          .mockResolvedValue(opts.activeHumanPlayers ?? (opts.regionMode === "rp" ? 2 : 3)),
         find: () => ({
           project: () => ({
             toArray: vi.fn().mockResolvedValue(founderCharacters),
           }),
         }),
+      };
+    }
+    if (name === "states") {
+      return {
+        countDocuments: vi.fn().mockResolvedValue(opts.liveStateCount ?? 1),
       };
     }
     if (name === "politicalParties") {
@@ -65,11 +79,16 @@ function makeCharterDb(opts: {
 }
 
 describe("RP charter founder requirements", () => {
-  it("requires 2 founders in RP mode and 3 in full mode", () => {
+  it("requires 2 founders in RP mode, 1 in a 1-player RP nation, and 3 in full mode", () => {
     expect(requiredCharterFounders({ regionMode: "rp" })).toEqual({
       min: 2,
       max: 2,
       required: 2,
+    });
+    expect(requiredCharterFounders({ regionMode: "rp", activeHumanPlayers: 1 })).toEqual({
+      min: 1,
+      max: 1,
+      required: 1,
     });
     expect(requiredCharterFounders({ regionMode: "full" })).toEqual({
       min: 3,
@@ -81,6 +100,53 @@ describe("RP charter founder requirements", () => {
       max: 3,
       required: 3,
     });
+  });
+
+  it("accepts a 1-founder charter in RP mode when only 1 active human player is in the country", async () => {
+    ratifyCharterMock.mockClear();
+    const founderIds = [new ObjectId()];
+    const { db, insertOne } = makeCharterDb({
+      regionMode: "rp",
+      founderIds,
+      activeHumanPlayers: 1,
+      liveStateCount: 1,
+    });
+    const result = await draftCharter(
+      {
+        countryId: "UK",
+        proposedName: "Solo Civic",
+        proposedAbbr: "SCL",
+        platform: { economic: 0, social: 0 },
+        foundersCharacterIds: founderIds,
+        proposedBy: founderIds[0]!,
+      },
+      db
+    );
+    expect(result.ok).toBe(true);
+    expect(insertOne).toHaveBeenCalledTimes(1);
+    expect(ratifyCharterMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects a 2-founder charter in a 1-player RP nation with founders-not-1", async () => {
+    const founderIds = [new ObjectId(), new ObjectId()];
+    const { db } = makeCharterDb({
+      regionMode: "rp",
+      founderIds,
+      activeHumanPlayers: 1,
+      liveStateCount: 1,
+    });
+    const result = await draftCharter(
+      {
+        countryId: "UK",
+        proposedName: "Solo Civic",
+        proposedAbbr: "SCL",
+        platform: { economic: 0, social: 0 },
+        foundersCharacterIds: founderIds,
+        proposedBy: founderIds[0]!,
+      },
+      db
+    );
+    expect(result).toEqual({ ok: false, reason: "founders-not-1" });
   });
 
   it("accepts a 2-founder charter when gameState.regionMode === 'rp'", async () => {

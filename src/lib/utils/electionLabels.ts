@@ -89,6 +89,16 @@ export const ELECTION_TYPE_LABEL_MAP: Record<string, string> = {
   snap_caCommons: "Snap House of Commons",
   special_caCommons: "Commons By-Election",
   provincialLegislature: "Provincial Legislature",
+  mxDeputies: "Chamber of Deputies",
+  mxSenate: "Senate of the Republic",
+  zaNationalAssembly: "National Assembly",
+  lokSabha: "Lok Sabha",
+  rajyaSabha: "Rajya Sabha",
+  auHouse: "House of Representatives",
+  krNationalAssembly: "National Assembly",
+  legislativeYuan: "Legislative Yuan",
+  majlisAlShura: "Majlis al-Shura",
+  irMajlis: "Islamic Consultative Assembly",
 };
 
 /** Short labels used in win/loss notifications (space-constrained contexts). */
@@ -155,6 +165,16 @@ export const ELECTION_TYPE_SHORT_LABEL: Record<string, string> = {
   rtxAssembly: "Assembly",
   nenAssembly: "Assembly",
   rcaAssembly: "Assembly",
+  mxDeputies: "Deputies",
+  mxSenate: "Senate",
+  zaNationalAssembly: "Assembly",
+  lokSabha: "Lok Sabha",
+  rajyaSabha: "Rajya Sabha",
+  auHouse: "House",
+  krNationalAssembly: "Assembly",
+  legislativeYuan: "Yuan",
+  majlisAlShura: "Shura",
+  irMajlis: "Majlis",
 };
 
 /**
@@ -313,6 +333,16 @@ export const MULTI_SEAT_TYPES: ReadonlySet<string> = new Set([
   // DD Land assemblies — same multi-seat PR shape; without this each Land
   // would collapse to a single Landtag deputy.
   "landAssembly",
+  "mxDeputies",
+  "mxSenate",
+  "zaNationalAssembly",
+  "lokSabha",
+  "rajyaSabha",
+  "auHouse",
+  "krNationalAssembly",
+  "legislativeYuan",
+  "majlisAlShura",
+  "irMajlis",
 ]);
 
 /**
@@ -391,6 +421,16 @@ const CHAMBER_KEY_TO_OFFICE_TYPE: Readonly<Record<string, string>> = {
   grandNationalAssembly: "assemblyDeputy",
   chamberOfDeputies: "deputy",
   federalAssembly: "assemblyDelegate",
+  mxDeputies: "deputy",
+  mxSenate: "senate",
+  zaNationalAssembly: "nationalAssemblyMp",
+  lokSabha: "lokSabhaMp",
+  rajyaSabha: "rajyaSabhaMp",
+  auHouse: "mp",
+  krNationalAssembly: "nationalAssemblyMp",
+  legislativeYuan: "legislativeYuanMp",
+  majlisAlShura: "majlisAlShuraMember",
+  irMajlis: "majlisMp",
 };
 
 /**

@@ -8,6 +8,7 @@ import {
 import type { Db } from "mongodb";
 import { getMacroCountriesCollection } from "@/lib/db/collections/macroCountries";
 import { computeMacroContribution } from "./kernel";
+import { computeBackgroundOutlookModifiers } from "@/lib/antagonist/rules/backgroundOutlookEffects";
 import { ACTIVE_MACRO_COUNTRY_FILTER, isActiveMacroCountry } from "./retirement";
 import { isMacroTickTurn, MACRO_TICK_INTERVAL } from "./schedule";
 import { advanceMacroGrowth } from "./rules/growth";
@@ -147,11 +148,29 @@ export async function processMacroCountryTurn(
             country.entityId
           ) *
           russiaUkraineMacroMultiplier(crisis, country.entityId);
+        const outlookMods = computeBackgroundOutlookModifiers(
+          country.backgroundPolicyOutlook,
+          turn
+        );
+        const effectiveTrendGrowth =
+          country.trendGrowth !== undefined
+            ? country.trendGrowth + outlookMods.growthDelta
+            : outlookMods.growthDelta !== 0
+              ? outlookMods.growthDelta
+              : undefined;
+        const effectiveTradeExposure =
+          outlookMods.tradeExposureDelta !== 0
+            ? Math.min(0.95, Math.max(0.05, country.tradeExposure + outlookMods.tradeExposureDelta))
+            : country.tradeExposure;
+        const effectiveStability =
+          outlookMods.stabilityDelta !== 0
+            ? Math.min(0.95, Math.max(0.15, country.stability + outlookMods.stabilityDelta))
+            : country.stability;
         // Annual trend growth since the last tick (2027 background countries;
         // documents without a trend return null and keep their sectors).
         const trendSectors = advanceMacroGrowth({
           sectors: country.sectors,
-          trendGrowth: country.trendGrowth,
+          trendGrowth: effectiveTrendGrowth,
           shockModifier,
           lastTickTurn: country.lastMacroTickTurn,
           turn,
@@ -162,13 +181,13 @@ export async function processMacroCountryTurn(
         const tradeFactor = tradeCapacityFactorAtTick({
           fundedTrade: country.fundedTrade,
           lastTickTurn: country.lastMacroTickTurn,
-          tradeExposure: country.tradeExposure,
+          tradeExposure: effectiveTradeExposure,
         });
         const grownSectors =
           tradeFactor === 1
             ? trendSectors
             : scaleMacroCapacity(trendSectors ?? country.sectors, tradeFactor);
-        const outputFactor = realizedOutputFactor(country.stability, shockModifier);
+        const outputFactor = realizedOutputFactor(effectiveStability, shockModifier);
         const nation: BackgroundNationUpdate | null = nationContext
           ? advanceBackgroundNation(
               country,
@@ -184,7 +203,7 @@ export async function processMacroCountryTurn(
         const foreignPlan =
           foreignContext && isBackgroundNation(country)
             ? planBackgroundForeignPolicy(
-                country,
+                { ...country, tradeExposure: effectiveTradeExposure },
                 nation?.set.nationalPolitics ?? country.nationalPolitics,
                 foreignContext,
                 turn
@@ -201,6 +220,8 @@ export async function processMacroCountryTurn(
                   {
                     ...country,
                     ...(grownSectors ? { sectors: grownSectors } : {}),
+                    stability: effectiveStability,
+                    tradeExposure: effectiveTradeExposure,
                     shockModifier,
                   },
                   turn

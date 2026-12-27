@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   STAGE_THRESHOLDS,
   computeNextStage,
+  getStageThresholds,
   updateDwellCounters,
   type StageInputs,
   type DwellUpdateInputs,
@@ -289,5 +290,45 @@ describe("computeNextStage", () => {
         })
       )
     ).toBe("discontent");
+  });
+});
+
+describe("RP vs full regime escalation thresholds", () => {
+  it("returns tighter thresholds in rp mode and STAGE_THRESHOLDS in full mode", () => {
+    expect(getStageThresholds("full")).toBe(STAGE_THRESHOLDS);
+    expect(getStageThresholds()).toBe(STAGE_THRESHOLDS);
+
+    const rp = getStageThresholds("rp");
+    expect(rp.stage1.dwellTurns).toBe(8);
+    expect(rp.stage2.dwellSustained).toBe(18);
+    expect(rp.stage2.dwellCumulative).toBe(24);
+    expect(rp.stage3.entryPartyConfidence).toBe(50);
+    expect(rp.stage3.dwellTurns).toBe(12);
+    expect(rp.stage4.dwellTurns).toBe(36);
+  });
+
+  it("accumulates stage3 dwell below 50 in rp mode but not in full mode", () => {
+    const base: DwellUpdateInputs = {
+      previous: ZERO_DWELL,
+      popularLegitimacy: 80,
+      partyConfidence: 40,
+      currentStage: "stable",
+      conventionInProgress: false,
+      windowSizeTurns: 168,
+    };
+    expect(updateDwellCounters({ ...base, regionMode: "full" }).stage3).toBe(0);
+    expect(updateDwellCounters({ ...base, regionMode: "rp" }).stage3).toBe(1);
+  });
+
+  it("transitions to internalChallenge at confidence < 50 with 12 dwell in rp mode only", () => {
+    const base: StageInputs = {
+      popularLegitimacy: 80,
+      partyConfidence: 45,
+      dwellCounters: { ...ZERO_DWELL, stage3: 12 },
+      currentStage: "crisis",
+      conventionInProgress: false,
+    };
+    expect(computeNextStage({ ...base, regionMode: "rp" })).toBe("internalChallenge");
+    expect(computeNextStage({ ...base, regionMode: "full" })).toBe("crisis");
   });
 });

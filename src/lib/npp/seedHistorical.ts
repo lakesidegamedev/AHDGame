@@ -16,9 +16,11 @@ import type { NPP } from "@/lib/db/types/npp";
 import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { PoliticalParty } from "@/lib/db/types/party";
 import type { State } from "@/lib/db/types/state";
-import { getPresetSeats } from "@/lib/seats/rules/historicalSeats";
+import { getPresetSeats, seatGroupsFor } from "@/lib/seats/rules/historicalSeats";
 import type { HistoricalSeat } from "@/lib/constants/historicalSeatsTables";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
+import { isRpRegionId, RP_PRESET_ID, type RegionMode } from "@/lib/world/rp/rpModeManifest";
+import { remapCountrySeatsForRp } from "@/lib/world/rp/rpHistoricalSeats";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
@@ -465,6 +467,12 @@ export interface SeedFromSeatsOptions {
    * admin spawns keep generated names.
    */
   presetId?: string;
+
+  /** Region topology mode. In "rp" mode unknown foreign or RP IDs never fall back to "US". */
+  regionMode?: RegionMode;
+
+  /** Optional per-seat country ownership overrides for unambiguous group seeding. */
+  seatCountryOverrides?: ReadonlyMap<HistoricalSeat, CountryId>;
 }
 
 /**
@@ -720,16 +728,32 @@ export async function seedFromSeats(
   const nppsToInsert: NPP[] = [];
   const officialsToInsert: ElectedOfficial[] = [];
 
-  // Determine country from state. National offices (e.g. president) pass the
-  // country code itself as `state` (no sub-national state), so fall back to it
-  // when the state isn't a known sub-national region.
-  const countryForSeat = (seat: HistoricalSeat): CountryId =>
-    stateCountryMap.get(seat.state) ??
-    (seat.state in COUNTRY_CONFIGS ? (seat.state as CountryId) : "US");
+  // Determine country from state. National offices pass the country code as `state`.
+  // In RP mode or for RP macro-region IDs, never fall back unknown IDs to "US".
+  const countryForSeat = (seat: HistoricalSeat): CountryId | null => {
+    const override = options.seatCountryOverrides?.get(seat);
+    if (override) return override;
+    const fromState = stateCountryMap.get(seat.state);
+    if (fromState) return fromState;
+    if (isRpRegionId(seat.state)) {
+      const prefix = seat.state.slice(0, seat.state.indexOf("_"));
+      return prefix in COUNTRY_CONFIGS ? (prefix as CountryId) : null;
+    }
+    if (seat.state in COUNTRY_CONFIGS) {
+      return seat.state as CountryId;
+    }
+    if (options.regionMode === "rp") {
+      return null;
+    }
+    return "US";
+  };
 
-  // Already-seeded chamber → this is a re-run, not a fresh seed.
-  const isAlreadySeated = (seat: HistoricalSeat): boolean =>
-    seededChambers.has(`${countryForSeat(seat)}:${seat.officeType}`);
+  // Already-seeded chamber or unresolvable foreign/RP seat → skip before consuming ids.
+  const isAlreadySeated = (seat: HistoricalSeat): boolean => {
+    const cid = countryForSeat(seat);
+    if (!cid) return true;
+    return seededChambers.has(`${cid}:${seat.officeType}`);
+  };
 
   // One reservation instead of one round trip per seat. This predicate is the
   // SAME one the loop skips on below — deliberately a single function, because
@@ -754,14 +778,14 @@ export async function seedFromSeats(
   // (already-seated) chambers consume no ordinal, matching the id reservation
   // above which skips them too.
   const rosterOrdinals = new Map<string, number>();
-  const rosterFor = (seat: HistoricalSeat): HistoricalRosterEntry | undefined => {
+  const rosterFor = (seat: HistoricalSeat, cid: CountryId): HistoricalRosterEntry | undefined => {
     if (!options.presetId) return undefined;
-    const tuple = `${countryForSeat(seat)}|${seat.officeType}|${seat.state}|${seat.party}`;
+    const tuple = `${cid}|${seat.officeType}|${seat.state}|${seat.party}`;
     const ordinal = rosterOrdinals.get(tuple) ?? 0;
     rosterOrdinals.set(tuple, ordinal + 1);
     return getHistoricalRosterEntry(
       options.presetId,
-      countryForSeat(seat),
+      cid,
       seat.officeType,
       seat.state,
       seat.party,
@@ -774,14 +798,14 @@ export async function seedFromSeats(
 
     // Skip before any name/sequentialId is consumed so a no-op pass stays a
     // true no-op.
-    if (isAlreadySeated(seat)) {
+    if (!nppCountryId || isAlreadySeated(seat)) {
       seatsSkipped++;
       continue;
     }
 
     // Rostered seats take their authored (fictional) identity; everything else
     // generates one.
-    const rosterEntry = rosterFor(seat);
+    const rosterEntry = rosterFor(seat, nppCountryId);
     let rosterBirthYear: number | null = null;
 
     // Generate unique name (country-appropriate)
@@ -1000,31 +1024,42 @@ export async function seedHistoricalOfficials(
   db: Db,
   presetId: string = "2019-default",
   seedMode: SeedMode = "winners",
-  log: (message: string) => void = console.warn
+  log: (message: string) => void = console.warn,
+  regionMode: RegionMode = "full"
 ): Promise<SeedResult> {
-  const seats = getPresetSeats(presetId);
-  if (presetId === "1953-default" || presetId === "1979-default") {
-    const { countryGameStatesCollection } = await import("@/lib/db/repositories/countryGameStates");
-    const country = await countryGameStatesCollection<{
-      _id: string;
-      ruColdWarRepublicRegions?: boolean;
-    }>(db).findOne({ _id: "RU" }, { projection: { ruColdWarRepublicRegions: 1 } });
-    if (country?.ruColdWarRepublicRegions) {
-      const { buildColdWarRepublicHistoricalSeats } =
-        await import("@/lib/countries/ru/data/coldWarRepublicHistoricalSeats");
-      seats.push(...buildColdWarRepublicHistoricalSeats(presetId));
+  const seatCountryOverrides = new Map<HistoricalSeat, CountryId>();
+  let seats: HistoricalSeat[];
+  if (regionMode === "rp" && presetId === RP_PRESET_ID) {
+    seats = [];
+    for (const [rawCountryId, groupSeats] of Object.entries(seatGroupsFor(presetId))) {
+      if (!groupSeats || groupSeats.length === 0) continue;
+      const cid = rawCountryId as CountryId;
+      for (const seat of remapCountrySeatsForRp(cid, groupSeats)) {
+        seatCountryOverrides.set(seat, cid);
+        seats.push(seat);
+      }
+    }
+  } else {
+    seats = getPresetSeats(presetId);
+    if (presetId === "1953-default" || presetId === "1979-default") {
+      const { countryGameStatesCollection } =
+        await import("@/lib/db/repositories/countryGameStates");
+      const country = await countryGameStatesCollection<{
+        _id: string;
+        ruColdWarRepublicRegions?: boolean;
+      }>(db).findOne({ _id: "RU" }, { projection: { ruColdWarRepublicRegions: 1 } });
+      if (country?.ruColdWarRepublicRegions) {
+        const { buildColdWarRepublicHistoricalSeats } =
+          await import("@/lib/countries/ru/data/coldWarRepublicHistoricalSeats");
+        seats.push(...buildColdWarRepublicHistoricalSeats(presetId));
+      }
     }
   }
-  // Same idempotency contract as the econ-tier rosters: this seeds a country's
-  // authored FULL chamber, so a second pass must converge, not append. A full
-  // `resetGameWorld` wipes electedOfficials before this runs, making the guard a
-  // no-op there; it earns its keep on the seed-only / re-run paths
-  // (`bootstrapGameWorld({ seedOnly })`, the admin re-seed buttons) that do NOT
-  // wipe first.
-  // presetId flows through so rostered presets seat their authored identities.
   const result = await seedFromSeats(db, seats, seedMode, {
     skipAlreadySeatedChambers: true,
     presetId,
+    regionMode,
+    ...(seatCountryOverrides.size > 0 ? { seatCountryOverrides } : {}),
   });
 
   // RU governmentFormations doc links the Premier NPP just seeded from the SU
@@ -1049,8 +1084,10 @@ export async function seedHistoricalOfficials(
   const { seedFRGovernmentFormation } = await import("@/lib/admin/seed/seedFR");
   await seedFRGovernmentFormation(db, () => {}, presetId);
 
-  const { seedOpeningHouseHolders } = await import("@/lib/redistricting/seedOpeningHolders");
-  await seedOpeningHouseHolders(db, presetId, log);
+  if (regionMode !== "rp") {
+    const { seedOpeningHouseHolders } = await import("@/lib/redistricting/seedOpeningHolders");
+    await seedOpeningHouseHolders(db, presetId, log);
+  }
 
   return result;
 }

@@ -1,5 +1,11 @@
 import { ObjectId, type Db } from "mongodb";
 import { isBackgroundInPreset } from "@/lib/world/eraRoster";
+import {
+  isRpBackgroundCountry,
+  isRpMode,
+  RP_CAPITAL_STATES,
+  type RegionMode,
+} from "@/lib/world/rp/rpModeManifest";
 import type { Corporation } from "@/lib/db/types/corporation";
 import type { State } from "@/lib/db/types/state";
 import type { CountryId } from "@/lib/constants/countries";
@@ -46,6 +52,7 @@ import { IR_IDENTITY } from "@/lib/countries/ir/identity";
 import { MX_IDENTITY } from "@/lib/countries/mx/identity";
 import { ZA_IDENTITY } from "@/lib/countries/za/identity";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
 
 /** Provisional: how many NPP retail banks each eligible country seeds. */
@@ -221,8 +228,18 @@ function offsetsMatch(a: number, b: number): boolean {
 export async function seedNpcBanks(
   db: Db,
   log: (msg: string) => void = () => {},
-  options: { batchReads?: boolean } = {}
+  optionsOrRegionMode: { batchReads?: boolean; regionMode?: RegionMode } | RegionMode = {}
 ): Promise<SeedNpcBanksResult> {
+  const options =
+    typeof optionsOrRegionMode === "string"
+      ? { regionMode: optionsOrRegionMode }
+      : optionsOrRegionMode;
+  const resolvedRegionMode: RegionMode =
+    options.regionMode ??
+    ((await gameStateCollection(db).findOne({ _id: "current" }, { projection: { regionMode: 1 } }))
+      ?.regionMode === "rp"
+      ? "rp"
+      : "full");
   const result: SeedNpcBanksResult = {
     created: 0,
     skippedExisting: 0,
@@ -245,7 +262,10 @@ export async function seedNpcBanks(
   // the whole sweep against the same marketization-dial gate the spawn path
   // enforces.
   const blocked = await loadPrivateEnterpriseBlockedCountries(db);
-  const capitals = Object.values(NPP_CAPITAL_STATES).filter((id): id is string => !!id);
+  const capitalMap: Partial<Record<CountryId, string>> = isRpMode(resolvedRegionMode)
+    ? RP_CAPITAL_STATES
+    : NPP_CAPITAL_STATES;
+  const capitals = Object.values(capitalMap).filter((id): id is string => !!id);
   const batch = options.batchReads
     ? await Promise.all([
         statesCollection(db)
@@ -267,12 +287,14 @@ export async function seedNpcBanks(
   const requirements = new Map<CurrencyCode, number>();
 
   for (const countryId of ALL_COUNTRY_IDS) {
-    // Background countries (#5702) run no corporations, banks included.
-    if (isBackgroundInPreset(preset, countryId)) {
+    if (
+      isBackgroundInPreset(preset, countryId) ||
+      isRpBackgroundCountry(preset, countryId, resolvedRegionMode)
+    ) {
       result.skippedIneligible += NPC_BANKS_PER_COUNTRY;
       continue;
     }
-    const hqState = NPP_CAPITAL_STATES[countryId];
+    const hqState = capitalMap[countryId];
     if (!hqState) {
       result.skippedIneligible += NPC_BANKS_PER_COUNTRY;
       continue;

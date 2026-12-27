@@ -148,6 +148,18 @@ export function electionToLarpYear(
     }
     case "president":
     case "special_president":
+      if (countryHasFeature("mxElections", countryId)) {
+        return (years.mxPresident ?? years.president) + (cycle - 1) * 6;
+      }
+      if (countryHasFeature("krElections", countryId)) {
+        return (years.krPresident ?? years.president) + (cycle - 1) * 5;
+      }
+      if (countryHasFeature("twElections", countryId)) {
+        return (years.twPresident ?? years.president) + (cycle - 1) * 4;
+      }
+      if (countryHasFeature("irElections", countryId)) {
+        return (years.irPresident ?? years.president) + (cycle - 1) * 4;
+      }
       // 4-year cycles
       return years.president + (cycle - 1) * 4;
     case "governor":
@@ -264,6 +276,26 @@ export function electionToLarpYear(
       return (years.nenAssembly ?? years.governorStateSenate) + (cycle - 1) * 4;
     case "rcaAssembly":
       return (years.rcaAssembly ?? years.governorStateSenate) + (cycle - 1) * 4;
+    case "mxDeputies":
+      return (years.mxDeputies ?? years.governorStateSenate) + (cycle - 1) * 3;
+    case "mxSenate":
+      return (years.mxSenate ?? years.governorStateSenate) + (cycle - 1) * 6;
+    case "zaNationalAssembly":
+      return (years.zaNationalAssembly ?? years.governorStateSenate) + (cycle - 1) * 5;
+    case "lokSabha":
+      return (years.inLokSabha ?? years.governorStateSenate) + (cycle - 1) * 5;
+    case "rajyaSabha":
+      return (years.inRajyaSabha ?? years.governorStateSenate) + (cycle - 1) * 6;
+    case "auHouse":
+      return (years.auHouse ?? years.governorStateSenate) + (cycle - 1) * 3;
+    case "krNationalAssembly":
+      return (years.krNationalAssembly ?? years.governorStateSenate) + (cycle - 1) * 4;
+    case "legislativeYuan":
+      return (years.twLegislativeYuan ?? years.governorStateSenate) + (cycle - 1) * 4;
+    case "majlisAlShura":
+      return (years.saMajlisAlShura ?? years.governorStateSenate) + (cycle - 1) * 4;
+    case "irMajlis":
+      return (years.irMajlis ?? years.governorStateSenate) + (cycle - 1) * 4;
     default:
       return years.governorStateSenate + (cycle - 1) * 4;
   }

@@ -17,6 +17,7 @@ import type {
   PartyCharterPlatform,
 } from "@/lib/db/types/partyCharter";
 import type { CountryId } from "@/lib/constants/countries";
+import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
 import { clampPlatform } from "./overtonGuardrails";
 import { computeCharterDeadline, computeCharterDeadlineTurn } from "./charterDeadlines";
 import { adjacentStates } from "@/lib/constants/stateAdjacency";
@@ -30,6 +31,14 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { partyChartersCollection } from "@/lib/db/repositories/partyCharters";
+import { statesCollection } from "@/lib/db/repositories/states";
+import { isRpMode } from "@/lib/world/rp/rpModeManifest";
+import {
+  clampStatesRequired,
+  resolveRpFounderRequirement,
+} from "@/lib/world/rp/rpSmallCountryScaling";
+
+export { clampStatesRequired };
 
 /**
  * Names + abbreviations reserved for preset-gated default parties (e.g.
@@ -83,6 +92,8 @@ export interface DraftCharterInput {
   foundingCohort?: [FoundingCohortPick, FoundingCohortPick];
   /** Override world region mode (tests). Defaults to gameState.regionMode. */
   regionMode?: "full" | "rp";
+  /** Override active human player count in the country (tests). */
+  activeHumanPlayers?: number;
   now?: Date;
   /** Override the current game turn (tests). Defaults to gameState.currentTurn. */
   currentTurn?: number;
@@ -95,6 +106,7 @@ export type DraftCharterResult =
       reason:
         | "founders-not-3"
         | "founders-not-2"
+        | "founders-not-1"
         | "founders-not-unique"
         | "proposer-not-founder"
         | "founder-not-found"
@@ -110,16 +122,18 @@ export type DraftCharterResult =
 export function requiredCharterFounders(opts: {
   regionMode?: "full" | "rp";
   soloTesting?: boolean;
+  activeHumanPlayers?: number | null;
 }): { min: number; max: number; required: number } {
   if (opts.soloTesting) return { min: 1, max: 3, required: 3 };
-  if (opts.regionMode === "rp") return { min: 2, max: 2, required: 2 };
-  return { min: 3, max: 3, required: 3 };
-}
-
-/** Pure clamp so party-creation state requirements never exceed live country regions. */
-export function clampStatesRequired(statesRequired: number, liveCountryStateCount: number): number {
-  if (!Number.isFinite(liveCountryStateCount) || liveCountryStateCount <= 0) return statesRequired;
-  return Math.min(statesRequired, liveCountryStateCount);
+  const requirement = resolveRpFounderRequirement({
+    regionMode: opts.regionMode,
+    activeHumanPlayers: opts.activeHumanPlayers,
+  });
+  return {
+    min: requirement.minFounders,
+    max: requirement.minFounders,
+    required: requirement.minFounders,
+  };
 }
 
 export async function draftCharter(input: DraftCharterInput, db: Db): Promise<DraftCharterResult> {
@@ -156,15 +170,27 @@ async function draftCharterInTransaction(
           { projection: { regionMode: 1 } }
         )) as (GameState & { regionMode?: "full" | "rp" }) | null);
   const regionMode: "full" | "rp" | undefined = input.regionMode ?? gsModeDoc?.regionMode;
+  const activeHumanPlayers =
+    input.activeHumanPlayers !== undefined
+      ? input.activeHumanPlayers
+      : isRpMode(regionMode)
+        ? await charactersCollection(db).countDocuments({
+            countryId: input.countryId,
+            userId: { $exists: true, $type: "objectId" },
+          })
+        : null;
+  const founderRequirement = resolveRpFounderRequirement({
+    regionMode,
+    activeHumanPlayers,
+  });
   const founderReq = requiredCharterFounders({
     regionMode,
     soloTesting: isSoloCharterTestingEnabled(),
+    activeHumanPlayers,
   });
-  // Sandbox testers may found alone (1 to 3 founders) when the dedicated
-  // env flag is on; RP worlds require 2 unique founders; full worlds require 3.
   const founderCountOk = founders.length >= founderReq.min && founders.length <= founderReq.max;
   if (!founderCountOk) {
-    return { ok: false, reason: regionMode === "rp" ? "founders-not-2" : "founders-not-3" };
+    return { ok: false, reason: founderRequirement.reasonCode };
   }
   const seen = new Set<string>();
   for (const cid of founders) {
@@ -211,10 +237,18 @@ async function draftCharterInTransaction(
   // Skipped when the proposer has no homeState (legacy seed data), matching
   // the cohort fallback below. A co-founder with no homeState cannot be
   // placed and is rejected.
+  const effectiveStatesRequired = isRpMode(regionMode)
+    ? clampStatesRequired(
+        COUNTRY_CLIENT_CONFIGS[input.countryId]?.partyCreationNPPs.statesRequired ?? 1,
+        await statesCollection(db).countDocuments({ countryId: input.countryId })
+      )
+    : null;
   const proposer = founderCharacters.find((c) => c._id.equals(input.proposedBy));
   const proposerHomeState = proposer?.homeState || null;
   const allowedFounderStates = proposerHomeState
-    ? new Set<string>([proposerHomeState, ...adjacentStates(input.countryId, proposerHomeState)])
+    ? effectiveStatesRequired === 1
+      ? new Set<string>([proposerHomeState])
+      : new Set<string>([proposerHomeState, ...adjacentStates(input.countryId, proposerHomeState)])
     : null;
   if (allowedFounderStates) {
     for (const c of founderCharacters) {
