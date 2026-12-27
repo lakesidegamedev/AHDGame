@@ -302,10 +302,13 @@ export const mxLegislationTypes: LegislationType[] = [
     subCategory: "Universal pensions",
     nationalOnly: true,
     budgetCategory: "socialSecurity",
-    effectTarget: { metricCategoryId: "economic", metricId: "povertyRate", scope: "national" },
+    effectTarget: {
+      metricCategoryId: "governance",
+      metricId: "publicTrust",
+      scope: "national",
+    },
     effectTargetsWeighted: [
-      { metricCategoryId: "economic", metricId: "povertyRate", weight: -0.6 },
-      { metricCategoryId: "social", metricId: "socialCohesion", weight: 0.5 },
+      { metricCategoryId: "governance", metricId: "publicTrust", weight: 0.5 },
       { metricCategoryId: "economic", metricId: "economicFreedom", weight: -0.35 },
       { metricCategoryId: "governance", metricId: "budgetBalance", weight: -0.6 },
     ],
@@ -359,7 +362,7 @@ export const mxLegislationTypes: LegislationType[] = [
     },
     effectTargetsWeighted: [
       { metricCategoryId: "healthcare", metricId: "uninsuredRate", weight: -0.7 },
-      { metricCategoryId: "healthcare", metricId: "affordabilityIndex", weight: 0.5 },
+      { metricCategoryId: "healthcare", metricId: "publicHealthPreparedness", weight: 0.5 },
       { metricCategoryId: "economic", metricId: "economicFreedom", weight: -0.35 },
       { metricCategoryId: "governance", metricId: "budgetBalance", weight: -0.5 },
     ],

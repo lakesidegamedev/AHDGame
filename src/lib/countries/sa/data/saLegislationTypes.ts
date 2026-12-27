@@ -362,12 +362,12 @@ export const saLegislationTypes: LegislationType[] = [
     nationalOnly: true,
     budgetCategory: "defense",
     effectTarget: {
-      metricCategoryId: "governance",
-      metricId: "militaryReadiness",
+      metricCategoryId: "economic",
+      metricId: "rdIntensity",
       scope: "national",
     },
     effectTargetsWeighted: [
-      { metricCategoryId: "governance", metricId: "militaryReadiness", weight: 0.8 },
+      { metricCategoryId: "economic", metricId: "rdIntensity", weight: 0.6 },
       { metricCategoryId: "economic", metricId: "economicFreedom", weight: -0.3 },
       { metricCategoryId: "governance", metricId: "budgetBalance", weight: -0.6 },
     ],
@@ -420,7 +420,7 @@ export const saLegislationTypes: LegislationType[] = [
     },
     effectTargetsWeighted: [
       { metricCategoryId: "healthcare", metricId: "publicHealthPreparedness", weight: 0.7 },
-      { metricCategoryId: "healthcare", metricId: "affordabilityIndex", weight: 0.5 },
+      { metricCategoryId: "healthcare", metricId: "uninsuredRate", weight: -0.5 },
       { metricCategoryId: "economic", metricId: "economicFreedom", weight: -0.35 },
       { metricCategoryId: "governance", metricId: "budgetBalance", weight: -0.5 },
     ],
@@ -519,10 +519,13 @@ export const saLegislationTypes: LegislationType[] = [
     subCategory: "Cash transfers",
     nationalOnly: true,
     budgetCategory: "socialSecurity",
-    effectTarget: { metricCategoryId: "social", metricId: "foodInsecurity", scope: "national" },
+    effectTarget: {
+      metricCategoryId: "governance",
+      metricId: "publicTrust",
+      scope: "national",
+    },
     effectTargetsWeighted: [
-      { metricCategoryId: "social", metricId: "socialMobility", weight: 0.6 },
-      { metricCategoryId: "social", metricId: "foodInsecurity", weight: -0.5 },
+      { metricCategoryId: "governance", metricId: "publicTrust", weight: 0.5 },
       { metricCategoryId: "economic", metricId: "economicFreedom", weight: -0.35 },
       { metricCategoryId: "governance", metricId: "budgetBalance", weight: -0.6 },
     ],

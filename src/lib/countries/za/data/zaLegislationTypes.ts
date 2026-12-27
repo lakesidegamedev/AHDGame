@@ -196,13 +196,13 @@ export const zaLegislationTypes: LegislationType[] = [
     nationalOnly: true,
     budgetCategory: "infrastructure",
     effectTarget: {
-      metricCategoryId: "infrastructure",
-      metricId: "powerGridReliability",
+      metricCategoryId: "environment",
+      metricId: "renewableEnergy",
       scope: "national",
     },
     effectTargetsWeighted: [
-      { metricCategoryId: "infrastructure", metricId: "powerGridReliability", weight: 0.8 },
-      { metricCategoryId: "environment", metricId: "renewableEnergy", weight: 0.5 },
+      { metricCategoryId: "environment", metricId: "renewableEnergy", weight: 0.6 },
+      { metricCategoryId: "economic", metricId: "manufacturingCompetitiveness", weight: 0.5 },
       { metricCategoryId: "economic", metricId: "economicFreedom", weight: -0.35 },
       { metricCategoryId: "governance", metricId: "budgetBalance", weight: -0.6 },
     ],
@@ -255,7 +255,7 @@ export const zaLegislationTypes: LegislationType[] = [
     },
     effectTargetsWeighted: [
       { metricCategoryId: "healthcare", metricId: "uninsuredRate", weight: -0.7 },
-      { metricCategoryId: "healthcare", metricId: "affordabilityIndex", weight: 0.5 },
+      { metricCategoryId: "healthcare", metricId: "publicHealthPreparedness", weight: 0.5 },
       { metricCategoryId: "economic", metricId: "economicFreedom", weight: -0.35 },
       { metricCategoryId: "governance", metricId: "budgetBalance", weight: -0.6 },
     ],
@@ -300,10 +300,13 @@ export const zaLegislationTypes: LegislationType[] = [
     subCategory: "Social grants",
     nationalOnly: true,
     budgetCategory: "socialSecurity",
-    effectTarget: { metricCategoryId: "social", metricId: "foodInsecurity", scope: "national" },
+    effectTarget: {
+      metricCategoryId: "governance",
+      metricId: "publicTrust",
+      scope: "national",
+    },
     effectTargetsWeighted: [
-      { metricCategoryId: "social", metricId: "foodInsecurity", weight: -0.6 },
-      { metricCategoryId: "economic", metricId: "povertyRate", weight: -0.5 },
+      { metricCategoryId: "governance", metricId: "publicTrust", weight: 0.5 },
       { metricCategoryId: "economic", metricId: "economicFreedom", weight: -0.35 },
       { metricCategoryId: "governance", metricId: "budgetBalance", weight: -0.6 },
     ],
@@ -394,8 +397,8 @@ export const zaLegislationTypes: LegislationType[] = [
     nationalOnly: true,
     budgetCategory: "infrastructure",
     effectTarget: {
-      metricCategoryId: "infrastructure",
-      metricId: "roadCondition",
+      metricCategoryId: "economic",
+      metricId: "exportDependency",
       scope: "national",
     },
     effectTargetsWeighted: [
@@ -499,12 +502,12 @@ export const zaLegislationTypes: LegislationType[] = [
     nationalOnly: true,
     budgetCategory: "defense",
     effectTarget: {
-      metricCategoryId: "governance",
-      metricId: "militaryReadiness",
+      metricCategoryId: "economic",
+      metricId: "rdIntensity",
       scope: "national",
     },
     effectTargetsWeighted: [
-      { metricCategoryId: "governance", metricId: "militaryReadiness", weight: 0.8 },
+      { metricCategoryId: "economic", metricId: "rdIntensity", weight: 0.6 },
       { metricCategoryId: "economic", metricId: "economicFreedom", weight: -0.3 },
       { metricCategoryId: "governance", metricId: "budgetBalance", weight: -0.5 },
     ],
