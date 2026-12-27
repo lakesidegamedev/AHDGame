@@ -69,14 +69,27 @@ export function WireTransferCard({
     return [homeCurrency, ...currencies.filter((c) => c !== homeCurrency)];
   }, [forexEnabled, homeCurrency, personalBalances]);
 
-  const [currency, setCurrency] = useState<CurrencyCode | null>(
-    forexEnabled && homeCurrency ? homeCurrency : null
-  );
+  const defaultCurrency = useMemo<CurrencyCode | null>(() => {
+    if (!forexEnabled || !homeCurrency) return null;
+    if ((personalBalances?.[homeCurrency] ?? 0) > 0) return homeCurrency;
+    return (
+      FOREX_ACTIVE_CURRENCIES.find(
+        (code) => code !== homeCurrency && (personalBalances?.[code] ?? 0) > 0
+      ) ?? homeCurrency
+    );
+  }, [forexEnabled, homeCurrency, personalBalances]);
 
-  const activeCurrency: CurrencyCode | null = currency ?? homeCurrency ?? null;
+  const [currency, setCurrency] = useState<CurrencyCode | null>(null);
+
+  const activeCurrency: CurrencyCode | null = currency ?? defaultCurrency;
   const activeBalance =
     forexEnabled && activeCurrency ? (personalBalances?.[activeCurrency] ?? 0) : cashOnHand;
   const activeSymbol = activeCurrency ? (CURRENCY_SYMBOLS[activeCurrency] ?? "$") : "$";
+  const fundedCurrencies = forexEnabled
+    ? FOREX_ACTIVE_CURRENCIES.filter((code) => (personalBalances?.[code] ?? 0) > 0)
+    : [];
+  const alternateFundedCurrency = fundedCurrencies.find((code) => code !== activeCurrency);
+  const emptySelectionHasFunds = activeBalance <= 0 && alternateFundedCurrency !== undefined;
 
   async function handleSend() {
     setError(null);
@@ -142,6 +155,12 @@ export function WireTransferCard({
       </div>
 
       <div className="p-5 sm:p-6 space-y-4">
+        {forexEnabled && (
+          <p className="rounded-lg border border-card-border bg-card-elevated px-3 py-2 text-body-sm text-muted">
+            Wires keep the currency you select. For cross-border transfers, the recipient gets that
+            currency and can convert it in Forex.
+          </p>
+        )}
         {forexEnabled && availableCurrencies.length > 1 && (
           <div>
             <label className="block text-body-sm font-medium text-muted mb-1.5">Currency</label>
@@ -188,6 +207,20 @@ export function WireTransferCard({
               })}
             </div>
           </div>
+        )}
+
+        {forexEnabled && emptySelectionHasFunds && activeCurrency && alternateFundedCurrency && (
+          <p className="rounded-lg border border-warning/30 bg-warning/5 px-3 py-2 text-body-sm text-foreground">
+            No {activeCurrency} cash is available. You hold{" "}
+            <span className="font-semibold tabular-nums">
+              {formatBalance(
+                personalBalances?.[alternateFundedCurrency] ?? 0,
+                alternateFundedCurrency
+              )}{" "}
+              {alternateFundedCurrency}
+            </span>
+            . Select that currency to wire it, or convert it in Forex first.
+          </p>
         )}
 
         <div>
