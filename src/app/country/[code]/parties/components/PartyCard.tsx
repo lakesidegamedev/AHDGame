@@ -15,7 +15,7 @@ import {
   regimeStatusLabel,
 } from "@/components/party/partyPageStyles";
 import { Party } from "../partiesTypes";
-import { usePartyCountryMoney } from "@/hooks/useCountryCurrency";
+import { usePartyCountryMoney } from "@/hooks/usePartyCountryMoney";
 
 interface PartyCardProps {
   party: Party;

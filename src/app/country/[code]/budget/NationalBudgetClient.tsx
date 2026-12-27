@@ -30,7 +30,7 @@ import type { TreasuryIdentity } from "@/lib/constants/treasuryIdentity";
 import { budgetUsdEquivalentFromRate } from "@/lib/currency/budgetUsdEquivalentFromRate";
 import { currencySymbolSep } from "@/lib/currency/symbolSep";
 import { useWorldFlags } from "@/hooks/useWorldFlags";
-import { resolveCountryDisplayCurrency } from "@/lib/utils/formattersCore";
+import { resolveCountryDisplayCurrency } from "@/lib/currency/displayCurrency";
 import { budgetApiUrl } from "@/lib/urls";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";

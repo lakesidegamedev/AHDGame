@@ -3,8 +3,8 @@
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";
-import { useWorldFlags } from "@/hooks/useWorldFlags";
-import { resolveCountryDisplayCurrency } from "@/lib/utils/formattersCore";
+import { useWorldPreset } from "@/hooks/useWorldPreset";
+import { resolveCountryDisplayCurrency } from "@/lib/currency/displayCurrency";
 import { currencySymbolSep } from "@/lib/currency/symbolSep";
 import { useBudgetCurrencyFormat } from "./useBudgetCurrencyFormat";
 
@@ -26,7 +26,7 @@ export function BudgetSummaryCard({
   currencyCode,
   countryId,
 }: BudgetSummaryCardProps) {
-  const preset = useWorldFlags().preset;
+  const preset = useWorldPreset();
   const derivedCode =
     currencyCode ?? (countryId ? resolveCountryDisplayCurrency(countryId, preset) : undefined);
   const fallbackPrefix = getCurrencyPrefix(countryId, currencyCode, preset);

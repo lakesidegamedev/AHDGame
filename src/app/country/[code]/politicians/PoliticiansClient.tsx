@@ -12,7 +12,7 @@ import { Avatar } from "@/components/Avatar";
 import { CountryFlag } from "@/components/CountryFlag";
 import { StateFlag } from "@/components/StateFlag";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { usePartyCountryMoney } from "@/hooks/useCountryCurrency";
+import { usePartyCountryMoney } from "@/hooks/usePartyCountryMoney";
 import { formatPercent, formatScore } from "@/lib/ui/numbers";
 import { PartyChip } from "@/app/congress/components/CongressShared";
 import { countryUrl, politiciansApiUrl, regionUrl } from "@/lib/urls";

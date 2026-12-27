@@ -5,7 +5,7 @@ import { getPartyRoleLabel } from "@/lib/parties/partyRoleLabels";
 import type { PartyLeadershipTitles } from "@/lib/db/types/party";
 import type { NationalPosition } from "../../../../../../lib/parties/dto/partyView";
 
-export { usePartyCountryMoney as useFmt } from "@/hooks/useCountryCurrency";
+export { usePartyCountryMoney as useFmt } from "@/hooks/usePartyCountryMoney";
 
 export const US_STATES: [string, string][] = US_STATE_ID_NAME_PAIRS;
 
