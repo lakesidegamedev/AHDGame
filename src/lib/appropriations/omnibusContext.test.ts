@@ -233,4 +233,67 @@ describe("universal country omnibus fiscal context and reconciliation", () => {
       6
     );
   });
+
+  it("uses EUR instead of legacy ITL for IT in 2027-default across omnibusContext and subsidyBudgetCosts", async () => {
+    resetCorpFxRateCacheForTests();
+    const memory = createInMemoryDb();
+    const db = memory as unknown as Db;
+    const itCorpId = new ObjectId();
+    memory.seed("gameState", [
+      {
+        _id: "current",
+        currentTurn: 1,
+        currentYear: 2027,
+        preset: "2027-default",
+        universalTaxesEnabled: true,
+      },
+    ]);
+    memory.seed("exchangeRates", [{ _id: "DE", currencyCode: "EUR", rate: 0.92 }]);
+    memory.seed("federalBudget", [
+      {
+        _id: "IT",
+        countryId: "IT",
+        currencyCode: "EUR",
+        gdp: 2_390_000_000_000,
+        revenue: { total: 100_000_000_000 },
+        spending: { byCategory: {}, stateGrants: 0, debtInterest: 0, total: 100_000_000_000 },
+      },
+    ]);
+    memory.seed("corporations", [
+      { _id: itCorpId, countryId: "IT", headquartersState: "IT_ALL", liquidCurrencyCode: "EUR" },
+    ]);
+    memory.seed("corporateSectors", [
+      {
+        _id: new ObjectId(),
+        corporationId: itCorpId,
+        countryId: "IT",
+        stateId: "IT_ALL",
+        sectorType: "technology",
+        revenue: 10_000_000,
+      },
+    ]);
+    memory.seed("subsidies", [
+      {
+        _id: new ObjectId(),
+        countryId: "IT",
+        scope: "national",
+        scopeType: "economy_wide",
+        domesticOnly: false,
+        intensityPercent: 100,
+        active: true,
+      },
+    ]);
+
+    const [ctx, costMaps] = await Promise.all([
+      loadOmnibusFiscalContext(db, "IT", new Set()),
+      loadAnnualSubsidyCostMaps(db),
+    ]);
+    expect(ctx?.revenue.currencyCode).toBe("EUR");
+    const expected = annualSubsidyCostFromDailyRevenue(10_000_000);
+    expect(ctx?.subsidies.economyWide.annualCostAt100All).toBeCloseTo(expected, 2);
+    expect(costMaps.nationalCostByBudgetId.get(getNationalBudgetId("IT"))).toBeCloseTo(
+      expected,
+      2
+    );
+  });
 });

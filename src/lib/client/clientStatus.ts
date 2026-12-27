@@ -96,7 +96,7 @@ export async function handleClientStatus(request: Request) {
     const userId = auth.user.userId;
     const db = await getDb();
 
-    const [user, forexEnabled] = await Promise.all([
+    const [user, forexEnabled, preset] = await Promise.all([
       // Projected: only the character-selection fields below are read.
       usersCollection(db).findOne(
         { _id: new ObjectId(userId) },
@@ -112,6 +112,9 @@ export async function handleClientStatus(request: Request) {
         }
       ),
       isForexEnabled(),
+      gameStateCollection<{ _id: string; preset?: string }>(db)
+        .findOne({ _id: "current" }, { projection: { preset: 1 } })
+        .then((gs) => gs?.preset ?? DEFAULT_SEED_PRESET),
     ]);
     // A failed count leaves the widget fields out rather than failing the poll.
     const widgetExtras = includeWidgetExtras
@@ -349,8 +352,8 @@ export async function handleClientStatus(request: Request) {
           funds: 0,
           campaignFundsStored: 0,
           cashOnHand: getTotalPersonalLiquidWealth(imperial, forexEnabled, forexRates),
-          personalHomeLiquid: getTotalPersonalLiquidWealth(imperial, forexEnabled),
-          homeCurrency: getHomeCurrency(imperial),
+          personalHomeLiquid: getTotalPersonalLiquidWealth(imperial, forexEnabled, undefined, preset),
+          homeCurrency: getHomeCurrency(imperial, preset),
           projectedIncome: 0,
           campaignIncomeBreakdown: null,
           donorBaseLevel: 0,
@@ -421,8 +424,13 @@ export async function handleClientStatus(request: Request) {
           funds: character.currencyBalances?.campaign ?? character.funds ?? 0,
           campaignFundsStored: character.currencyBalances?.campaign ?? character.funds ?? 0,
           cashOnHand: getTotalPersonalLiquidWealth(character, forexEnabled, forexRates),
-          personalHomeLiquid: getTotalPersonalLiquidWealth(character, forexEnabled),
-          homeCurrency: getHomeCurrency(character),
+          personalHomeLiquid: getTotalPersonalLiquidWealth(
+            character,
+            forexEnabled,
+            undefined,
+            preset
+          ),
+          homeCurrency: getHomeCurrency(character, preset),
           projectedIncome: null,
           campaignIncomeBreakdown: null,
           donorBaseLevel: character.donorBaseLevel ?? 0,
@@ -604,7 +612,7 @@ export async function handleClientStatus(request: Request) {
     const statePopulation = homeState?.population ?? 0;
     const stateTaxRate = statePartyOrg?.stateTaxRate ?? 0;
     const nationalTaxRate = partyDoc?.nationalTaxRate ?? 0;
-    const preset = gameState?.preset ?? DEFAULT_SEED_PRESET;
+    const statusPreset = gameState?.preset ?? preset;
     const fundDistribution = calculateFullFundDistribution(
       statePopulation,
       character.donorBaseLevel ?? 0,
@@ -614,8 +622,8 @@ export async function handleClientStatus(request: Request) {
       homeState?.gdp,
       character.countryId,
       character.politicalInfluence ?? 0,
-      preset,
-      resolveCampaignPriceLevel(gameConfigDoc?.campaignEraPriceLevelEnabled, preset),
+      statusPreset,
+      resolveCampaignPriceLevel(gameConfigDoc?.campaignEraPriceLevelEnabled, statusPreset),
       homeState?.gdp === undefined
         ? undefined
         : await loadNationalGdpPerCapita(db, character.countryId ?? "US")
@@ -959,8 +967,8 @@ export async function handleClientStatus(request: Request) {
       funds: character.currencyBalances?.campaign ?? character.funds ?? 0,
       campaignFundsStored: character.currencyBalances?.campaign ?? character.funds ?? 0,
       cashOnHand: getTotalPersonalLiquidWealth(character, forexEnabled, forexRates),
-      personalHomeLiquid: getTotalPersonalLiquidWealth(character, forexEnabled),
-      homeCurrency: getHomeCurrency(character),
+      personalHomeLiquid: getTotalPersonalLiquidWealth(character, forexEnabled, undefined, preset),
+      homeCurrency: getHomeCurrency(character, preset),
       // Single source of truth: the same stat-scaled yield the execute shell
       // credits, so the projection can never understate what fundraising pays.
       projectedIncome: toCampaignLocal(fundraiseYieldAnchor(character)),

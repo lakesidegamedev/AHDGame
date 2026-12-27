@@ -941,7 +941,7 @@ async function settleCorporationTurnPayoutsWork(
       await runInLanes(regularDividendPayments, 8, async ([charIdStr, currMap]) => {
         const char = charById.get(charIdStr);
         if (!char) return;
-        const homeCurrency = getHomeCurrency(char);
+        const homeCurrency = getHomeCurrency(char, gameState?.preset);
         for (const [currency, amount] of currMap) {
           if (currency === homeCurrency || amount <= 0) continue;
           await executeMarketMakerTrade(db, {

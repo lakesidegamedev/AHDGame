@@ -2,7 +2,10 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import type { Db } from "mongodb";
 import { decodeSectorSnapshots, decodeCorporationSnapshots } from "@/lib/db/sectorSnapshot";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
+import { getSeedCurrencyCode } from "@/lib/constants/currencies";
+import type { CountryId } from "@/lib/constants/countries";
+import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { writeGovBudgetLocal } from "@/lib/currency/govBudgetFields";
 import { getActiveSubsidies, corpQualifiesForSubsidy } from "@/lib/subsidies/subsidyEffects";
 import {
@@ -56,7 +59,7 @@ export async function loadAnnualSubsidyCostMaps(db: Db): Promise<AnnualSubsidyCo
 
 async function computeAnnualSubsidyCostMaps(db: Db): Promise<AnnualSubsidyCostMaps> {
   const grants = getActiveSubsidies(db);
-  const [subsidies, corporations, sectors, fxByCurrency, marketMode] = await Promise.all([
+  const [subsidies, corporations, sectors, fxByCurrency, marketMode, gameState] = await Promise.all([
     grants,
     corporationsCollection(db)
       .find<Buffer>(
@@ -108,7 +111,16 @@ async function computeAnnualSubsidyCostMaps(db: Db): Promise<AnnualSubsidyCostMa
     }),
     loadFxRatesByCurrency(db),
     getMarketSystemModeForDb(db),
+    Promise.resolve()
+      .then(() => {
+        const col = gameStateCollection<{ _id: string; preset?: string }>(db);
+        return typeof col.findOne === "function"
+          ? col.findOne({ _id: "current" }, { projection: { preset: 1 } })
+          : null;
+      })
+      .catch(() => null),
   ]);
+  const preset = gameState?.preset ?? DEFAULT_SEED_PRESET;
   // P3.5: under plants, bill the subsidy off the basis its benefit lands on.
   const plantsEnabled = marketAtLeast(marketMode, "plants");
 
@@ -182,8 +194,7 @@ async function computeAnnualSubsidyCostMaps(db: Db): Promise<AnnualSubsidyCostMa
     // Budget spending fields are country-currency; a raw ₳ write would land
     // 1/fxRate of the true cost in weak-currency countries. Missing currency
     // or rate (forex off / unseeded) passes through unchanged.
-    const countryCurrency =
-      COUNTRY_CURRENCY_MAP[subsidy.countryId as keyof typeof COUNTRY_CURRENCY_MAP];
+    const countryCurrency = getSeedCurrencyCode(subsidy.countryId as CountryId, preset);
     const annualCost = writeGovBudgetLocal(
       annualCostAnchor,
       countryCurrency,

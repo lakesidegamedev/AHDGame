@@ -38,6 +38,8 @@ import {
   GRANULAR_CATEGORY_ID,
   type GranularSubstrateInput,
 } from "@/lib/demographics/granularElectorate";
+import { electorateUnitsByRegion } from "@/lib/demographics/electorateWeights";
+import { RP_MACRO_REGIONS } from "@/lib/world/rp/rpModeManifest";
 
 const ARCHETYPE_IDS = [
   "young_renters",
@@ -1027,5 +1029,43 @@ describe("campaign cells on the substrate", () => {
     expect(substrate.campaignCells).toBe(cells);
     expect(Object.keys(substrate)).toContain("campaignCells");
     expect({ ...substrate }.campaignCells).toBe(cells);
+  });
+});
+
+describe("RP macro-region electorate derivation", () => {
+  it("derives valid normalized units for all 28 RP macro-regions in 2027-default", () => {
+    let checked = 0;
+    for (const [countryId, regions] of Object.entries(RP_MACRO_REGIONS)) {
+      for (const region of regions) {
+        const derived = deriveGranularElectorateUnits(
+          countryId,
+          region.id,
+          "2027-default",
+          null
+        );
+        expect(derived, `${countryId}:${region.id} derived`).not.toBeNull();
+        expect(derived!.units.length, `${countryId}:${region.id} units`).toBeGreaterThan(0);
+        const shareSum = derived!.units.reduce((sum, u) => sum + u.share, 0);
+        expect(Math.abs(shareSum - 1), `${countryId}:${region.id} shareSum`).toBeLessThan(1e-6);
+        for (const u of derived!.units) {
+          expect(Number.isFinite(u.economicLean)).toBe(true);
+          expect(Number.isFinite(u.socialLean)).toBe(true);
+          expect(Number.isFinite(u.turnout)).toBe(true);
+        }
+        checked += 1;
+      }
+    }
+    expect(checked).toBe(28);
+  });
+
+  it("populates electorateUnitsByRegion for IN:IN_ALL (live approval weighting regression)", () => {
+    const groups = electorateUnitsByRegion(
+      [{ _id: "IN_ALL", countryId: "IN" }],
+      new Map(),
+      { preset: "2027-default" }
+    );
+    const inGroups = groups.get("IN:IN_ALL");
+    expect(inGroups).toBeDefined();
+    expect(inGroups!.length).toBeGreaterThan(0);
   });
 });
