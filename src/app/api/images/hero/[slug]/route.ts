@@ -75,7 +75,7 @@ const HERO_URLS: Record<string, string> = {
   "parliament-house-canberra":
     "https://commons.wikimedia.org/wiki/Special:FilePath/Parliament_House_at_dusk,_Canberra_ACT.jpg?width=1280",
   "blue-house-seoul":
-    "https://commons.wikimedia.org/wiki/Special:FilePath/Blue_House_in_Seoul.jpg?width=1280",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/05/20240720_cheongwadae_main_building_01.jpg/1280px-20240720_cheongwadae_main_building_01.jpg",
   "presidential-office-taipei":
     "https://commons.wikimedia.org/wiki/Special:FilePath/Taipei_Taiwan_Presidential-Office-Building-01.jpg?width=1280",
   "al-yamamah-palace":
@@ -83,7 +83,7 @@ const HERO_URLS: Record<string, string> = {
   "saadabad-palace":
     "https://commons.wikimedia.org/wiki/Special:FilePath/Mellat_Palace_Museum_02.jpg?width=1280",
   "national-palace-mexico":
-    "https://commons.wikimedia.org/wiki/Special:FilePath/Palacio_Nacional_M%C3%A9xico_City.jpg?width=1280",
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9d/Front_facade_of_Palacio_Nacional_from_southwest%2C_Mexico_City.jpg/1280px-Front_facade_of_Palacio_Nacional_from_southwest%2C_Mexico_City.jpg",
   "union-buildings": "https://upload.wikimedia.org/wikipedia/commons/6/6b/Uniegebou.jpg",
   "federal-reserve":
     "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f4/Federal_Reserve.jpg/960px-Federal_Reserve.jpg",

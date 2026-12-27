@@ -115,8 +115,9 @@ const ERA_ROSTER_LITERAL = {
       "RO",
       "BG",
       "YU",
+      "UKR",
     ],
-    npp: ["ES", "UKR"],
+    npp: ["ES"],
     // Seeded by the Warsaw-Pact pack (bootstrapGameWorld, behind the
     // isEasternBlocEra gate) but held out of COUNTRY_ORDER on purpose.
     latent: ["BLR", "BAL"],

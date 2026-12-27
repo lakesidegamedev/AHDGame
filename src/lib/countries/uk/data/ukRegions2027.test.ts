@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { UK_REGIONAL_COUNCIL_SEATS } from "@/lib/constants/states";
 import { ukRegions2027 } from "@/lib/countries/uk/data/ukRegions2027";
 import { ukRegions2023 } from "@/lib/countries/uk/data/ukRegions2023";
+import { UK_GEOGRAPHY } from "../geography";
 
 const ENGLAND_IDS = ["LON", "SEE", "SWE", "EAE", "EMI", "WMI", "YHU", "NWE", "NEE"];
 
@@ -69,5 +70,9 @@ describe("ukRegions2027", () => {
     const total = ukRegions2027.reduce((s, r) => s + r.population, 0);
     expect(total).toBeGreaterThan(69_000_000);
     expect(total).toBeLessThan(71_000_000);
+  });
+
+  it("is wired as the 2027 geography region roster", () => {
+    expect(UK_GEOGRAPHY.regionBundles["2027-default"]).toBe(ukRegions2027);
   });
 });

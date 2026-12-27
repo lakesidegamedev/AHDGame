@@ -26,6 +26,7 @@ import {
 } from "@/lib/auth/supportPreview";
 import { legacyStockMarketRedirectUrl } from "@/lib/market/legacyStockMarketRedirect";
 import { errorResponse } from "@/lib/api/errors";
+import { assertSameOrigin } from "@/lib/api/assertSameOrigin";
 import {
   ACQUISITION_COOKIE,
   ACQUISITION_COOKIE_MAX_AGE_SECONDS,
@@ -159,6 +160,20 @@ async function handleApiWriteGate(
   verifiedPayload?: UserPayload | null
 ): Promise<NextResponse> {
   const { pathname } = request.nextUrl;
+  const isAdminApiPath = pathname === "/api/admin" || pathname.startsWith("/api/admin/");
+  if (isAdminApiPath) {
+    const originError = assertSameOrigin(request);
+    if (originError) {
+      originError.headers.set("Cache-Control", "private, no-store");
+      return originError;
+    }
+    const fetchSite = request.headers.get("sec-fetch-site");
+    if (fetchSite && fetchSite !== "same-origin" && fetchSite !== "none") {
+      return errorResponse(403, "Cross-site admin request rejected.", {
+        headers: { "Cache-Control": "private, no-store" },
+      });
+    }
+  }
   if (!request.cookies.has(AUTH_COOKIE_NAME) || isVpnGateAllowedWritePath(pathname)) {
     return apiPassthrough(request);
   }

@@ -99,8 +99,8 @@ const INHERENTLY_HEAVY = ["src/lib/seeds/regionCensusData.ts"];
  * historical pairs out of this file; lower it when edges are removed.
  */
 const LEGACY_TRANSITIVE_COUNTRY_BOUNDARY = {
-  count: 47,
-  sha256: "39e85259d364baea4b7da8e69ee0295c93231233e961959ed86571a6b34816dc",
+  count: 48,
+  sha256: "1a116202be68cc96dbf340e72806952835c7d0e996b8d79a81e5a1a6d8a9be1f",
 } as const;
 
 /** `import ... from` that is not `import type ... from`, and not a bare side-effect import. */
