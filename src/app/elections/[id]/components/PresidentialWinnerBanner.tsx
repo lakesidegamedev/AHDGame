@@ -8,7 +8,7 @@ import { isContingentResolutionMode } from "@/lib/elections/presidentialResoluti
 interface PresidentialWinnerBannerProps {
   winner: CandidateDetail;
   winnerColor: string;
-  electoralVotes: Record<string, number>;
+  electoralVotes?: Record<string, number>;
   popularVotePct: number;
   resolutionMode?: PresidentialResolutionMode;
   contingentResult?: ContingentElectionDisplay;
@@ -22,13 +22,15 @@ export function PresidentialWinnerBanner({
   resolutionMode,
   contingentResult,
 }: PresidentialWinnerBannerProps) {
-  const isContingent = isContingentResolutionMode(resolutionMode);
-  const ev = electoralVotes[winner.id] ?? 0;
+  const isContingent = electoralVotes !== undefined && isContingentResolutionMode(resolutionMode);
+  const ev = electoralVotes?.[winner.id] ?? 0;
   const houseVotes = contingentResult?.houseVoteTotals[winner.id] ?? 0;
 
   const subtitle = isContingent
     ? `${houseVotes} state delegation vote${houseVotes === 1 ? "" : "s"} · ${ev} Electoral Votes · ${popularVotePct.toFixed(1)}% Popular Vote`
-    : `${ev} Electoral Votes · ${popularVotePct.toFixed(1)}% Popular Vote`;
+    : electoralVotes !== undefined
+      ? `${ev} Electoral Votes · ${popularVotePct.toFixed(1)}% Popular Vote`
+      : `${popularVotePct.toFixed(1)}% Popular Vote`;
 
   const headline = isContingent
     ? `${winner.characterName} Wins the Presidency (House Ballot)`
