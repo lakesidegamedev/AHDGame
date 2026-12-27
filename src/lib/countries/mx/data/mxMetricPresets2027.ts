@@ -1,33 +1,38 @@
 import type { MetricPresetBundle } from "@/lib/seeds/metricPresets";
+import { mxStateMetrics2027 } from "./mxStateMetrics2027";
 
 /**
- * Mexico 2027 metric presets (continuity calibration).
- * Debt ratio aligned to `MX_NATIONAL_BUDGET_2027` (51% of GDP).
+ * Mexico 2027 metric presets derived from `mxStateMetrics2027`.
+ * Covers economic, education, health, infrastructure, safety, environment,
+ * social, governance, population, and media indicators per macro-region.
  */
-export const mxMetricPresets2027: MetricPresetBundle = {
-  MX_CEN: {
-    "governance.debtToGdp": 51,
-    "economic.gdpGrowth": 2.2,
-    "economic.unemploymentRate": 2.9,
-  },
-  MX_NOR: {
-    "governance.debtToGdp": 51,
-    "economic.gdpGrowth": 3.0,
-    "economic.unemploymentRate": 2.5,
-  },
-  MX_OCC: {
-    "governance.debtToGdp": 51,
-    "economic.gdpGrowth": 2.3,
-    "economic.unemploymentRate": 2.8,
-  },
-  MX_SUR: {
-    "governance.debtToGdp": 51,
-    "economic.gdpGrowth": 1.5,
-    "economic.unemploymentRate": 3.5,
-  },
-  MX_PEN: {
-    "governance.debtToGdp": 51,
-    "economic.gdpGrowth": 2.0,
-    "economic.unemploymentRate": 3.1,
-  },
-};
+export const mxMetricPresets2027: MetricPresetBundle = Object.fromEntries(
+  mxStateMetrics2027.map((m) => [
+    String(m._id),
+    {
+      "governance.debtToGdp": m.governance.debtToGdp.value,
+      "governance.budgetBalance": m.governance.budgetBalance.value,
+      "governance.governmentTransparency": m.governance.governmentTransparency.value,
+      "governance.publicTrust": m.governance.publicTrust.value,
+      "economic.gdpGrowth": m.economic.gdpGrowth.value,
+      "economic.unemploymentRate": m.economic.unemploymentRate.value,
+      "economic.povertyRate": m.economic.povertyRate.value,
+      "economic.laborParticipation": m.economic.laborParticipation.value,
+      "economic.rdIntensity": m.economic.rdIntensity.value,
+      "economic.exportDependency": m.economic.exportDependency.value,
+      "economic.manufacturingCompetitiveness": m.economic.manufacturingCompetitiveness.value,
+      "education.literacyRate": m.education.literacyRate.value,
+      "education.workforceSkill": m.education.workforceSkill.value,
+      "healthcare.lifeExpectancy": m.healthcare.lifeExpectancy.value,
+      "healthcare.physicianRate": m.healthcare.physicianRate.value,
+      "infrastructure.powerGridReliability": m.infrastructure.powerGridReliability.value,
+      "infrastructure.broadbandAccess": m.infrastructure.broadbandAccess.value,
+      "publicSafety.violentCrimeRate": m.publicSafety.violentCrimeRate.value,
+      "environment.renewableEnergy": m.environment.renewableEnergy.value,
+      "environment.airQuality": m.environment.airQuality.value,
+      "social.incomeInequality": m.social.incomeInequality.value,
+      "population.urbanizationRate": m.population.urbanizationRate.value,
+      "mediaInformation.pressFreedom": m.mediaInformation.pressFreedom.value,
+    },
+  ])
+);

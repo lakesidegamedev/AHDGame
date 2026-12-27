@@ -21,7 +21,7 @@
     "centralGovernmentLabel": "Federal Budget",
     "exchangeName": "BMV",
     "financeMinisterCabinetId": "minister_of_finance",
-    "majorPartyIds": ["mx_morena", "mx_pan"],
+    "majorPartyIds": ["MORENA", "PAN"],
     "partyCreationNPPs": { "statesRequired": 2, "lockHomeState": false, "nppsPerState": 1 },
     "executiveTermLimit": {
       "officeKey": "president",

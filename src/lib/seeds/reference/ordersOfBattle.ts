@@ -62,6 +62,8 @@ export interface OrderOfBattleEntry {
   /** Must match a UNIT_TYPES archetype in that branch's domain. */
   type: string;
   count: number;
+  /** Optional real-world formation names aligned 1-to-1 with `count`. */
+  names?: readonly string[];
 }
 
 /**

@@ -528,6 +528,28 @@ export const STATE_RESOURCE_CAPACITY: Record<string, StateResourceCapacityEntry>
   "CA:CA_NT": { countryId: "CA", resources: { timber: 3000, rare_earth: 750, natural_gas: 3000 } }, // Nechalacho rare earths; Cameron Hills gas
   "CA:CA_NU": { countryId: "CA", resources: { iron: 70000 } }, // Mary River iron ore
 
+  // ── Saudi Arabia ──────────────────────────────────────────────────────
+  // 2027 opening. Ghawar/Safaniya hydrocarbons, Arabian Shield minerals & rare earths.
+  "SA:SA_EAS": { countryId: "SA", resources: { oil: 680000, natural_gas: 420000 } },
+  "SA:SA_RIY": { countryId: "SA", resources: { iron: 24000, rare_earth: 1200 } },
+  "SA:SA_MEK": { countryId: "SA", resources: { iron: 36000, rare_earth: 2400 } },
+  "SA:SA_MAD": {
+    countryId: "SA",
+    resources: { iron: 48000, rare_earth: 3200, natural_gas: 28000 },
+  },
+  "SA:SA_NOR": { countryId: "SA", resources: { oil: 95000, natural_gas: 165000, iron: 42000 } },
+
+  // ── Iran ──────────────────────────────────────────────────────────────
+  // 2027 opening. Khuzestan/South Pars oil & gas, Yazd/Kerman iron, Khorasan coal.
+  "IR:IR_KHU": { countryId: "IR", resources: { oil: 460000, natural_gas: 540000 } },
+  "IR:IR_ISF": {
+    countryId: "IR",
+    resources: { iron: 140000, rare_earth: 2800, natural_gas: 85000 },
+  },
+  "IR:IR_KHO": { countryId: "IR", resources: { coal: 68000, iron: 54000, natural_gas: 92000 } },
+  "IR:IR_TEH": { countryId: "IR", resources: { iron: 32000, coal: 24000, timber: 9000 } },
+  "IR:IR_AZE": { countryId: "IR", resources: { timber: 34000, iron: 42000, rare_earth: 1400 } },
+
   // ── Mexico ────────────────────────────────────────────────────────────
   // 2027 opening. Gulf offshore hydrocarbons, Coahuila coal/iron, Sierra timber.
   "MX:MX_PEN": { countryId: "MX", resources: { oil: 165000, natural_gas: 180000, timber: 18000 } },

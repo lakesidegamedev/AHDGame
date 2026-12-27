@@ -6,16 +6,62 @@
  */
 import type { HistoricalSeat } from "@/lib/seats/historicalSeat";
 
-type IrPartySlug = "ir_prin" | "ir_ref" | "ir_mod" | "ir_ind";
+type IrPartySlug =
+  "ir_prin" | "ir_ref" | "ir_mod" | "ir_ind" | "ir_stb" | "ir_ecp" | "ir_icp" | "ir_ujb";
 
 const MAJLIS_BY_REGION_2027: Readonly<
   Record<string, Readonly<Partial<Record<IrPartySlug, number>>>>
 > = {
-  IR_TEH: { ir_prin: 38, ir_ref: 24, ir_mod: 12, ir_ind: 6 }, // 80
-  IR_KHU: { ir_prin: 18, ir_ref: 10, ir_mod: 6, ir_ind: 4 }, // 38
-  IR_ISF: { ir_prin: 33, ir_ref: 15, ir_mod: 10, ir_ind: 4 }, // 62
-  IR_KHO: { ir_prin: 35, ir_ref: 9, ir_mod: 7, ir_ind: 5 }, // 56
-  IR_AZE: { ir_prin: 24, ir_ref: 14, ir_mod: 11, ir_ind: 5 }, // 54
+  IR_TEH: {
+    ir_prin: 22,
+    ir_ref: 16,
+    ir_mod: 8,
+    ir_ind: 4,
+    ir_stb: 11,
+    ir_ecp: 7,
+    ir_icp: 6,
+    ir_ujb: 6,
+  }, // 80
+  IR_KHU: {
+    ir_prin: 11,
+    ir_ref: 7,
+    ir_mod: 4,
+    ir_ind: 3,
+    ir_stb: 5,
+    ir_ecp: 3,
+    ir_icp: 2,
+    ir_ujb: 3,
+  }, // 38
+  IR_ISF: {
+    ir_prin: 20,
+    ir_ref: 10,
+    ir_mod: 7,
+    ir_ind: 3,
+    ir_stb: 8,
+    ir_ecp: 5,
+    ir_icp: 5,
+    ir_ujb: 4,
+  }, // 62
+  IR_KHO: {
+    ir_prin: 19,
+    ir_ref: 6,
+    ir_mod: 5,
+    ir_ind: 4,
+    ir_stb: 10,
+    ir_ecp: 3,
+    ir_icp: 5,
+    ir_ujb: 4,
+  }, // 56
+  IR_AZE: {
+    ir_prin: 14,
+    ir_ref: 10,
+    ir_mod: 7,
+    ir_ind: 4,
+    ir_stb: 6,
+    ir_ecp: 5,
+    ir_icp: 4,
+    ir_ujb: 4,
+  }, // 54
 };
 
 function expandChamber(

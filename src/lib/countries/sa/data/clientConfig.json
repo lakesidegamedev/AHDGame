@@ -23,7 +23,7 @@
     "financeMinisterCabinetId": "minister_of_finance",
     "rulingPartyId": 1,
     "hasLeaderConfidenceModel": true,
-    "majorPartyIds": ["sa_royal", "sa_tech"],
+    "majorPartyIds": ["RCB", "VTF"],
     "partyCreationNPPs": { "statesRequired": 2, "lockHomeState": false, "nppsPerState": 1 },
     "legislature": {
       "name": "Majlis al-Shura",
@@ -34,7 +34,7 @@
         "name": "Majlis al-Shura",
         "shortName": "Shura",
         "seats": 150,
-        "description": "150-member Consultative Assembly appointed by royal decree to advise the King and Council of Ministers."
+        "description": "150-member Consultative Assembly appointed by royal decree under the Shura Council Law (at least 20% seats reserved for women) to advise the King and Council of Ministers."
       }
     },
     "officeTypes": [
