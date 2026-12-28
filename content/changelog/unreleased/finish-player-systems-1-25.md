@@ -100,6 +100,16 @@ areas: [backend, frontend]
   between currencies, so sending yen to a dollar country no longer multiplies
   the money.
 
+## National goals
+
+- Every country now has three goals for the next two years, drawn from its own
+  figures. Two are its most pressing problems at home. The third is ending its
+  war, or improving relations with its natural partner.
+- Each goal reached earns the government 2 points of approval. New goals are set
+  when the time runs out.
+- The country page shows progress on each goal, and names the country's rival
+  and its natural partner with the reason for each.
+
 ## Fixes
 
 - Worlds with merged US regions no longer fail on the officials page, on field

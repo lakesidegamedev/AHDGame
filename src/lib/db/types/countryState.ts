@@ -151,6 +151,9 @@ export interface CountryState {
   flagEmojiOverride?: string | null;
 
   createdAt: Date;
+  /** Goals the government is working on, set and scored by the turn. */
+  nationalGoals?: import("@/lib/db/types/nationalGoals").NationalGoals;
+
   updatedAt: Date;
 }
 

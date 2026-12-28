@@ -8,6 +8,9 @@ import {
 import { snapshotApprovalsForTurn } from "@/lib/utils/approvalSnapshotRun";
 import { snapshotMetricHistory } from "@/lib/metricHistory";
 
+vi.mock("@/lib/nationalGoals/nationalGoals", () => ({
+  advanceNationalGoals: vi.fn(async () => ({ set: 0, met: 0 })),
+}));
 vi.mock("@/lib/banking/publishLoanInterest", () => ({
   publishBankLoanInterestHistory: vi.fn(async () => {}),
 }));
@@ -46,7 +49,6 @@ describe("closing telemetry context", () => {
       telemetry,
       false,
       0,
-      false,
       false
     );
     expect(snapshotMetricHistory).toHaveBeenCalledWith(context.db, 4);

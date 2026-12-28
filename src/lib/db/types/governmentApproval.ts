@@ -23,6 +23,8 @@ export interface GovernmentApproval {
   /** Durable additive decisions, kept separate from recomputed performance. */
   approvalAdjustment?: number;
   nationalCrisisApproval?: NationalCrisisApproval;
+  /** Turn national goals last paid approval; a repeated turn pays nothing. */
+  nationalGoalsPaidTurn?: number;
   /** Atomic country snapshot receipt; repeat runs do not advance smoothing. */
   lastSnapshotTurn?: number;
   /** Political base and regional contribution consumed by this snapshot. */

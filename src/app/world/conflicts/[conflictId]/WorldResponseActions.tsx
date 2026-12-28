@@ -94,7 +94,7 @@ export function WorldResponseActions({
 
   return (
     <div className="mt-4 border-t border-card-border pt-3">
-      <h3 className="text-body-sm font-semibold">What {actions.countryName} can do</h3>
+      <h3 className="font-semibold">What {actions.countryName} can do</h3>
       <div className="mt-2 grid gap-5 md:grid-cols-2">
         {actions.canNegotiate && (
           <Role

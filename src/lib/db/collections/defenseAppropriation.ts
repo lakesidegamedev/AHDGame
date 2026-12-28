@@ -32,9 +32,12 @@ function budgets(db: Db) {
  */
 function appropriationFrom(budget: FederalBudget | null): DefenseAppropriation {
   if (!budget) return { ...EMPTY };
-  if (isSeededAppropriation(budget.defenseAppropriation)) return budget.defenseAppropriation;
+  const stored = budget.defenseAppropriation;
+  // Copied before the check below, which narrows a partly filled account out of the type.
+  const partial: Partial<DefenseAppropriation> = { ...stored };
+  if (isSeededAppropriation(stored)) return stored;
   return {
-    ...budget.defenseAppropriation,
+    ...partial,
     balance: Math.round(resolveDefenseLineFrom(budget)),
     accruedThroughTurn: 0,
     arrearsRatio: 0,

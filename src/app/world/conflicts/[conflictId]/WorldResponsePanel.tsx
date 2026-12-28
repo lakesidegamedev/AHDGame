@@ -93,7 +93,7 @@ export function WorldResponsePanel({ view }: { view: WarResponseView }) {
 
       {view.mediations.length > 0 && (
         <div className="mt-4 space-y-3 border-t border-card-border pt-3">
-          <h3 className="text-body-sm font-semibold">Peace packages</h3>
+          <h3 className="font-semibold">Peace packages</h3>
           {view.mediations.map((m) => (
             <div key={m.id} className="text-body-sm">
               <p>

@@ -42,6 +42,7 @@ import type { ActiveModifier } from "@/lib/utils/approvalModifiers";
 import type { OverviewCounts } from "@/lib/country/overviewCounts";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import { NationalIdeologyBand, type NationalAxesData } from "./components/NationalIdeologyBand";
+import { NationalGoalsPanel, type NationalGoalsView } from "./components/NationalGoalsPanel";
 import { ExploreDirectory, type DirectoryGroup } from "./components/ExploreDirectory";
 import { EconomyAtAGlance } from "./components/EconomyAtAGlance";
 import { buildCountryDirectory } from "./components/countryDirectory";
@@ -398,10 +399,12 @@ export default function CountryOverviewClient({
   activePresidentElection,
   identity,
   reformedState,
+  nationalGoals,
 }: {
   countryId: CountryId;
   /** Head of state and public mood after a constitutional reform; null when there was none. */
   reformedState?: ReformedStateSummary | null;
+  nationalGoals?: NationalGoalsView | null;
   availability: CountryAvailability;
   activePresidentElection?: { id: string; seatId?: string; status: string } | null;
   /**
@@ -606,6 +609,10 @@ export default function CountryOverviewClient({
           title="Live signals"
           subtitle="Detected from current conditions — optional depending on strategy"
         />
+
+        {nationalGoals && (
+          <NationalGoalsPanel code={countryId.toLowerCase()} view={nationalGoals} />
+        )}
 
         {/* Explore directory, the reason the page exists. Everything a country
             contains is one tap from here, each entry carrying a live figure so

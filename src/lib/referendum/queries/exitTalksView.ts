@@ -1,7 +1,7 @@
 import type { Db, ObjectId } from "mongodb";
 import type { Referendum } from "@/lib/db/types/referendum";
 import { getCountryConfig } from "@/lib/constants/countries";
-import { CURRENCY_SYMBOLS } from "@/lib/constants/currencyCodes";
+import { CURRENCY_SYMBOLS, type CurrencyCode } from "@/lib/constants/currencyCodes";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { governorOfficeStateCollection } from "@/lib/db/repositories/governorOfficeState";
 import { statesCollection } from "@/lib/db/repositories/states";
@@ -74,7 +74,7 @@ export async function loadExitTalksView(
       states.find((state) => String(state._id) === ref.regionId)?.name ??
       ref.regionId,
     parentName: parent.name,
-    currencySymbol: CURRENCY_SYMBOLS[budget?.currencyCode ?? parent.currencyCode],
+    currencySymbol: CURRENCY_SYMBOLS[(budget?.currencyCode ?? parent.currencyCode) as CurrencyCode],
     currentTurn: viewer.currentTurn,
     sides: open
       ? [

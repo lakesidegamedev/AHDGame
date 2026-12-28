@@ -39,6 +39,7 @@ import { reconcilePartyMemberCounts } from "@/lib/turn/partyOrg/reconcileMemberC
 import { processTopSectorsRecompute } from "@/lib/turn/state/topSectorsRecompute";
 import type { PostLockReportingStep } from "@/simulation/engine/postLockReporting";
 import { getSnapshotCadencePredicate } from "./snapshotCadence";
+import { advanceNationalGoals } from "@/lib/nationalGoals/nationalGoals";
 import { snapshotApprovalsForTurn } from "@/lib/utils/approvalSnapshotRun";
 import { snapshotInterestRateHistory } from "@/lib/turn/interestRateSnapshot";
 import { publishBankLoanInterestHistory } from "@/lib/banking/publishLoanInterest";
@@ -190,6 +191,13 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
             context.config?.consumerInflationExpectationsEnabled === true
           );
           phaseResults.approvalSnapshot = { countriesProcessed: result?.countriesProcessed ?? 0 };
+          // Scored after the snapshot, so a goal is judged on this turn's approval.
+          await advanceNationalGoals(db, newTurn).catch((error: unknown) => {
+            Sentry.captureException(error, {
+              tags: { operation: "advance-national-goals" },
+              extra: { turn: newTurn },
+            });
+          });
         }),
         runtime.runPhase("interestRateSnapshot", () => snapshotInterestRateHistory(db, newTurn)),
         loanInterestP,

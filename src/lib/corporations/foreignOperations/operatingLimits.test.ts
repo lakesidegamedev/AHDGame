@@ -55,7 +55,6 @@ describe("legislated corporate operating limits", () => {
         hostCountryId: "US",
         sectorType: "energy",
         capacityPercent: 75,
-        capacityPercent: 75,
         startsTurn: 21,
         expiresTurn: 45,
       },

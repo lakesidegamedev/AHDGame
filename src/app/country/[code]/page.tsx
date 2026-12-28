@@ -8,10 +8,11 @@ import { COUNTRY_CONFIGS, getCountryConfig, type CountryId } from "@/lib/constan
 import { loadReformedStateSummary } from "@/lib/constitution/headOfState";
 import { getCountryState } from "@/lib/countryState";
 import { getCurrentTurn } from "@/lib/currentTurn";
-import { resolveCountryIdentity } from "@/lib/country/countryIdentity";
 import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { getDb } from "@/lib/mongodb";
 import { regionPartyUrl, regionUrl } from "@/lib/urls";
+import { loadNationalGoals } from "@/lib/nationalGoals/nationalGoals";
+import { loadCountryNameOverrides, resolveCountryIdentity } from "@/lib/country/countryIdentity";
 import CountryOverviewClient from "./CountryOverviewClient";
 import { electionsCollection } from "@/lib/db/repositories/elections";
 import { statesCollection } from "@/lib/db/repositories/states";
@@ -58,6 +59,23 @@ export default async function CountryPage({ params }: Props) {
   ]);
   const reformedState = await Promise.all([getCountryState(db, countryId), getCurrentTurn(db)])
     .then(([state, turn]) => loadReformedStateSummary(db, state, turn))
+    .catch(() => null);
+  const nationalGoals = await Promise.all([
+    loadNationalGoals(db, countryId),
+    loadCountryNameOverrides(db),
+    getCurrentTurn(db),
+  ])
+    .then(([found, names, currentTurn]) => {
+      if (!found) return null;
+      const nameOf = (id?: CountryId) =>
+        id ? (names[id] ?? getCountryConfig(id, preset).name) : null;
+      return {
+        ...found,
+        rivalName: nameOf(found.goals.rival?.countryId),
+        partnerName: nameOf(found.goals.partner?.countryId),
+        currentTurn,
+      };
+    })
     .catch(() => null);
   const singleAllRegion =
     countryStates.length === 1 && String(countryStates[0]!._id).endsWith("_ALL")
@@ -123,6 +141,7 @@ export default async function CountryPage({ params }: Props) {
         activePresidentElection={activePresidentElection}
         identity={identity}
         reformedState={reformedState}
+        nationalGoals={nationalGoals}
       />
     </>
   );
