@@ -18,6 +18,7 @@ import { ukRegions1991 } from "./data/ukRegions1991";
 import { ukRegions1999 } from "./data/ukRegions1999";
 import { ukRegions2007 } from "./data/ukRegions2007";
 import { ukRegions2023 } from "./data/ukRegions2023";
+import { ukRegions2027 } from "./data/ukRegions2027";
 import { ukStateMetrics } from "./data/ukStateMetrics";
 import {
   UK_ADJACENCY_MAP,
@@ -82,6 +83,7 @@ const regionBundles = {
   "2007-default": ukRegions2007,
   "2019-default": ukRegions,
   "2023-default": ukRegions2023,
+  "2027-default": ukRegions2027,
 };
 
 /** Base-era per-modifier threshold overrides and suppressions. */

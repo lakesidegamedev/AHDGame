@@ -74,9 +74,16 @@ export async function processRUBillLifecycle(
   const preset = context?.preset ?? state?.preset;
   const currentTurn = context?.currentTurn ?? state?.currentTurn ?? 1;
   if (preset !== "1991-default") {
-    const { processOnePartyBillLifecycleForCountry } =
-      await import("../../turn/onePartyBillLifecycle");
-    return processOnePartyBillLifecycleForCountry("RU", now, context);
+    const { getCountryState } = await import("@/lib/countryState");
+    const runtime = await getCountryState(db, "RU");
+    if (runtime.governmentType === "onePartyState") {
+      const { processOnePartyBillLifecycleForCountry } =
+        await import("../../turn/onePartyBillLifecycle");
+      return processOnePartyBillLifecycleForCountry("RU", now, context);
+    }
+    const { runBillLifecycleForConfiguredCountry } =
+      await import("../../turn/billLifecycle/dispatch");
+    return runBillLifecycleForConfiguredCountry("RU", now, context);
   }
   return processRussian1991Bills(db, now, currentTurn, context?.rng);
 }

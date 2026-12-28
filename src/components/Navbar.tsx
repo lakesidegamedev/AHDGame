@@ -27,6 +27,7 @@ import Link from "@/components/navbar/NavigationLink";
 import { HolidayBrandLogo } from "@/components/navbar/HolidayBrandLogo";
 import { HolidayLightsStrip } from "@/components/navbar/HolidayLightsStrip";
 import { usePathname } from "next/navigation";
+import { isSingleRegionHomeState } from "@/components/navbar/mobileDockBuilder";
 import { StateDropdown } from "./StateDropdown";
 import { SingleplayerEndTurnButton } from "@/components/singleplayer/SingleplayerEndTurnButton";
 import { StaffDropdown } from "./StaffDropdown";
@@ -360,7 +361,7 @@ export const Navbar = React.memo(function Navbar({
   return (
     <nav
       data-site-navbar
-      className="ahd-navbar-enter sticky top-0 z-50 border-b pt-[env(safe-area-inset-top,0px)] border-card-border/60 bg-card/50 shadow-panel backdrop-blur-xl"
+      className="ahd-navbar-enter sticky top-0 z-50 border-b pt-[env(safe-area-inset-top,0px)] border-card-border/60 bg-card/95 shadow-panel backdrop-blur-xl sm:bg-card/85"
       aria-label={t("common.mainNavigation")}
       data-feedback-ignore="true"
     >
@@ -461,7 +462,7 @@ export const Navbar = React.memo(function Navbar({
 
             {showProfile && !isImperialMode && <CampaignDropdown />}
 
-            {homeState && (
+            {homeState && !isSingleRegionHomeState(homeState) && (
               <StateDropdown
                 stateId={homeState.id}
                 stateName={homeState.name}

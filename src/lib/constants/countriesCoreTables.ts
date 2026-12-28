@@ -46,7 +46,16 @@ export type CountryId =
   | "AB"
   | "RTX"
   | "RCA"
-  | "NEN";
+  | "NEN"
+  | "IN"
+  | "AU"
+  | "KR"
+  | "TW"
+  | "SA"
+  | "IR"
+  | "MX"
+  | "ZA"
+  | "AR";
 
 /**
  * Discrete government system enum driving executive and election mechanics.
@@ -93,6 +102,16 @@ export const COUNTRY_ORDER: CountryId[] = [
   "FI",
   "DD",
   "CA",
+  "UKR",
+  "IN",
+  "AU",
+  "KR",
+  "TW",
+  "SA",
+  "IR",
+  "MX",
+  "ZA",
+  "AR",
 ];
 
 /**
@@ -110,6 +129,15 @@ export const COUNTRIES_WITH_BESPOKE_PRESIDENTIAL_ELECTIONS = new Set<CountryId>(
 export const COUNTRIES_WITH_PRESIDENTIAL_ELECTION_CYCLES = new Set<CountryId>([
   "US",
   "BR",
+  "MX",
+  "AR",
+  "IR",
+  "KR",
+  "TW",
+  "FR",
+  "RU",
+  "UKR",
+  "TR",
   ...COUNTRIES_WITH_BESPOKE_PRESIDENTIAL_ELECTIONS,
 ]);
 
@@ -150,17 +178,28 @@ export const PREFIXED_REGION_ID_COUNTRIES: ReadonlySet<CountryId> = new Set<Coun
   "BLR",
   "UKR",
   "BAL",
+  "IN",
+  "AU",
+  "KR",
+  "TW",
+  "SA",
+  "IR",
+  "MX",
+  "ZA",
+  "AR",
 ]);
 
 /** Vote-to-seat/office allocation method for one political position.
  *  See docs/superpowers/specs/2026-06-27-election-systems-field-design.md. */
 export type ElectionMethod =
   | "fptp" // single-seat plurality
+  | "irv" // ranked-choice / instant-runoff single-member plurality (AU House)
+  | "twoRound" // two-round majority runoff single-member (FR National Assembly)
   | "pr_hareQuota" // multi-seat Largest Remainder (Hare quota)
   | "pr_dhondt" // national highest-averages party allocation
   | "sntv" // candidate plurality in a multi-member constituency; at most one seat each
   | "pr_sainteLague" // odd-divisor proportional (DE Landtag)
-  | "ams" // additional-member system (DE Bundestag)
+  | "ams" // additional-member / mixed-member system (DE Bundestag, RU/IT/KR/TW/MX)
   | "electoralCollege" // per-unit FPTP aggregated to a majority (US President)
   | "parliamentary" // head of gov via coalition/confidence vote (no popular ballot)
   | "ceremonial"; // head of state not contested in-system (monarch / appointed)

@@ -59,6 +59,7 @@ import { getGovernmentFormationsCollection } from "@/lib/db/collections/governme
 import { canReshuffle, getReshuffleIdentity } from "@/lib/countries/uk/cabinet/reshuffleLimit";
 import { captureOfficeTransition } from "@/lib/analytics/officeTransitionAnalytics";
 import { charactersCollection } from "@/lib/db/repositories/characters";
+import { getCharacterByUserId } from "@/lib/db/characterLookup";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 
@@ -600,9 +601,7 @@ export async function resignCabinetMemberHandler(request: Request, countryId: Co
 
     const db = await getDb();
     return await withSessionDb(db, async (db) => {
-      const caller = await charactersCollection(db).findOne({
-        userId: new ObjectId(auth.user.userId),
-      });
+      const caller = await getCharacterByUserId(db, auth.user.userId);
       if (!caller) {
         throw forbidden("Only a sitting minister can resign from cabinet");
       }

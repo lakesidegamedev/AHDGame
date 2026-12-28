@@ -103,11 +103,14 @@ export function validateEarmarkRiderAddition(
       error: "A target state or region is required for an earmark rider.",
     };
   }
-  if (!normalizedCategory) {
+  if (
+    !normalizedCategory ||
+    !(EARMARK_ALLOWED_CATEGORIES as readonly string[]).includes(normalizedCategory.toLowerCase())
+  ) {
     return {
       ok: false,
       code: "INVALID_CATEGORY",
-      error: "An earmark spending category is required.",
+      error: `Earmark category must be one of: ${EARMARK_ALLOWED_CATEGORIES.join(", ")}.`,
     };
   }
   if (

@@ -9,7 +9,11 @@
 import { ObjectId, type Db } from "mongodb";
 import type { Corporation } from "@/lib/db/types/corporation";
 import { isCeoActor } from "@/lib/corporations/ceoActor";
-import { resolveControllingCorporateParent } from "@/lib/corporations/reservedCorporateHoldings";
+import {
+  loadReservedCorporatePositions,
+  resolveControllingCorporateParent,
+} from "@/lib/corporations/reservedCorporateHoldings";
+import { controllerTransferBarrierError } from "@/lib/corporations/commands/acquisitions/controllerTransferBarrier";
 import {
   anchorToCorpCapital,
   anchorToCorpLiquidCapital,
@@ -98,9 +102,10 @@ async function resolveParentAndQuote(
     );
   }
 
-  const [fxByCurrency, assetFloor] = await Promise.all([
+  const [fxByCurrency, assetFloor, reservedPositions] = await Promise.all([
     loadFxRatesByCurrency(db),
     referenceValuation(db, sub),
+    loadReservedCorporatePositions(db, sub._id),
   ]);
   const parentCurrency = resolveCorpLiquidCurrencyCode(parent) ?? "USD";
   const subCurrency = resolveCorpLiquidCurrencyCode(sub) ?? "USD";
@@ -137,9 +142,13 @@ async function resolveParentAndQuote(
     }
   }
 
-  const parentShares = (sub.shareholders ?? [])
+  const directParentShares = (sub.shareholders ?? [])
     .filter((holder) => holder.corporationId?.equals(parent._id))
     .reduce((sum, holder) => sum + Math.max(0, holder.shares), 0);
+  const reservedParentShares = reservedPositions
+    .filter((row) => row.corporationId.equals(parent._id))
+    .reduce((sum, row) => sum + Math.max(0, row.shares), 0);
+  const parentShares = directParentShares + reservedParentShares;
   const parentLiquidCapitalAnchor = corpLiquidCapitalToAnchor(
     parent.liquidCapital ?? 0,
     parent,
@@ -222,6 +231,11 @@ export async function executeSubsidiaryMinorityBuyout(
   const resolved = await resolveParentAndQuote(db, input.sub, input);
   if (!resolved.ok) return resolved;
   const { parent, preview } = resolved;
+
+  const barrierError = await controllerTransferBarrierError(db, parent, input.turn, input.now);
+  if (barrierError) {
+    return fail(barrierError, 403);
+  }
 
   if (!preview.eligible) {
     return fail(preview.reason ?? "This subsidiary is not eligible for a minority buyout.", 400);

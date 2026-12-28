@@ -64,6 +64,26 @@ export function renderSettingsPageContentView(context: SettingsPageContentViewCo
           </div>
         )}
 
+        {(rawUser as { worldAccess?: { gateEnabled?: boolean } } | null)?.worldAccess
+          ?.gateEnabled && (
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/10 px-5 py-4">
+            <div>
+              <p className="text-body font-semibold text-foreground">
+                Realpolitik Mode invite code
+              </p>
+              <p className="text-body-sm text-muted">
+                View your access status and share your personal invite link with another player.
+              </p>
+            </div>
+            <Link
+              href="/access"
+              className="inline-flex h-9 items-center rounded-lg bg-primary px-4 text-body-sm font-semibold text-primary-foreground transition-colors hover:bg-primary-dark"
+            >
+              Your invite code →
+            </Link>
+          </div>
+        )}
+
         {isLoading ? (
           <div className="flex min-h-[50vh] items-center justify-center">
             <div className="flex flex-col items-center gap-3">

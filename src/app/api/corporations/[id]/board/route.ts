@@ -4,8 +4,10 @@ import { errorResponse, handleRouteError } from "@/lib/api/errors";
 import { requireAuth } from "@/lib/api/requireAuth";
 import { getDb } from "@/lib/mongodb";
 import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
+import { shouldRedactCorporationForViewer } from "@/lib/corporations/reservedCorporateHoldings";
 import { getCachedGameStateCore } from "@/lib/gameState";
 import {
+  BOARD_TERM_TURNS,
   boardSeatCount,
   isEligibleForBoard,
   seatsUpForElection,
@@ -19,6 +21,11 @@ import {
   chairTermExpired,
   tallyChairVotes,
 } from "@/lib/corporations/board/rules";
+import {
+  boardModeEffects,
+  boardSeatsForMode,
+  resolveBoardMode,
+} from "@/lib/corporations/board/boardMode";
 import {
   boardIndependenceScore,
   ceoCompensationRecommendation,
@@ -134,17 +141,23 @@ export async function GET(request: Request, { params }: RouteParams) {
     const gameState = await getCachedGameStateCore(db);
     const currentTurn = gameState?.currentTurn ?? 0;
 
-    const seatCount = corporation.boardSeatCount ?? boardSeatCount(corporation.totalShares);
-    let board = corporation.boardOfDirectors ?? [];
-    // Migrate legacy corporations that predate creation-time board init: persist
-    // the generated roster once so subsequent requests don't re-derive it.
-    if (board.length !== seatCount) {
+    const boardMode = resolveBoardMode(corporation.boardMode);
+    const modeEffects = boardModeEffects({
+      mode: boardMode,
+      isPublic: (corporation.publicFloat ?? 0) > 0,
+    });
+    const seatCount =
+      boardMode === "none"
+        ? 0
+        : (corporation.boardSeatCount ?? boardSeatsForMode(boardMode, corporation.totalShares));
+    let board = boardMode === "none" ? [] : (corporation.boardOfDirectors ?? []);
+    if (boardMode !== "none" && board.length !== seatCount) {
       board = Array.from({ length: seatCount }, (_, i) => ({
         seat: i,
         directorCharacterId: null,
         directorName: null,
         termStartTurn: currentTurn,
-        termEndTurn: currentTurn + 48,
+        termEndTurn: currentTurn + BOARD_TERM_TURNS,
         votesReceived: 0,
         upForElection: false,
       }));
@@ -599,7 +612,17 @@ export async function GET(request: Request, { params }: RouteParams) {
       coverageAmount: doCoverage || 100000,
     });
 
+    const isRedacted = await shouldRedactCorporationForViewer(
+      db,
+      corporation,
+      auth.user.userId,
+      auth.user.isAdmin === true,
+      false,
+      auth.user.activeCharacterId?.toString() ?? null
+    );
+
     return NextResponse.json({
+      boardMode,
       seatCount,
       board: board.map((s) => ({
         seat: s.seat,
@@ -633,11 +656,11 @@ export async function GET(request: Request, { params }: RouteParams) {
         (corporation as { boardNppVoteStats?: Record<string, number> }).boardNppVoteStats ?? {},
       canVote,
       currentTurn,
-      totalVotingPower: totalVotingPower(corporation),
+      totalVotingPower: isRedacted ? null : totalVotingPower(corporation),
       effectiveness,
       committees,
       dividendRecommendation,
-      investmentThreshold,
+      investmentThreshold: isRedacted ? null : investmentThreshold,
       agenda,
       boardChairSeat: chairSeat,
       boardChairTermStartTurn: chairTermStartTurn,
@@ -660,10 +683,10 @@ export async function GET(request: Request, { params }: RouteParams) {
       auditScore,
       auditRiskLevel: auditRiskLevel(auditScore),
       auditFindings,
-      ceoCompensation: ceoComp,
-      ceoCompensationRecommendation: ceoCompRec,
-      doInsuranceCoverage: doCoverage,
-      doInsuranceCost: doCost,
+      ceoCompensation: isRedacted ? null : ceoComp,
+      ceoCompensationRecommendation: isRedacted ? null : ceoCompRec,
+      doInsuranceCoverage: isRedacted ? null : doCoverage,
+      doInsuranceCost: isRedacted ? null : doCost,
       poisonPillActive: Boolean((corporation as { poisonPillActive?: boolean }).poisonPillActive),
       goldenParachuteEnabled: Boolean(
         (corporation as { goldenParachuteEnabled?: boolean }).goldenParachuteEnabled
@@ -674,7 +697,10 @@ export async function GET(request: Request, { params }: RouteParams) {
       myResolutionVotes,
       myElectionVotes,
       myElectionOppositions,
-      sharePriceInfluence: sharePriceInfluence * reputationSharePriceMultiplier({ reputation }),
+      sharePriceInfluence:
+        sharePriceInfluence *
+        reputationSharePriceMultiplier({ reputation }) *
+        (1 + modeEffects.trustModifier),
       complianceScore: complianceScore({
         auditScore,
         meetingAttendance: effectiveness.attendance,

@@ -21,7 +21,7 @@ function formatValue(
   format: MetricFormat,
   currencySymbol: string
 ): string {
-  if (value === undefined) return "—";
+  if (value === undefined || !Number.isFinite(value)) return "—";
   switch (format) {
     case "percent":
       return `${value.toFixed(1)}%`;

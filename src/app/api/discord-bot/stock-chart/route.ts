@@ -29,7 +29,8 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
     const corpName = url.searchParams.get("corp");
     const country = url.searchParams.get("country")?.toLowerCase();
-    const limit = Math.min(Math.max(1, parseInt(url.searchParams.get("limit") ?? "100", 10)), 500);
+    const parsedLimit = parseInt(url.searchParams.get("limit") ?? "100", 10);
+    const limit = Number.isFinite(parsedLimit) ? Math.min(Math.max(1, parsedLimit), 500) : 100;
 
     const db = await getDb();
 

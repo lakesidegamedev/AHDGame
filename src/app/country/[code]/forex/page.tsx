@@ -117,14 +117,31 @@ function ForexPageInner({ params }: { params: Promise<{ code: string }> }) {
   const [countryAccess, setCountryAccess] = useState<Partial<
     Record<CountryId, ForexCountryAccess>
   > | null>(null);
+  const [conversionLinkDismissed, setConversionLinkDismissed] = useState(false);
 
-  const openTradeModal = (from: CurrencyCode, to: CurrencyCode) => {
+  const openTradeModal = useCallback((from: CurrencyCode, to: CurrencyCode) => {
     setTradeFrom(from);
     setTradeTo(to);
     setTradeOpen(true);
-  };
+  }, []);
 
   const defaultHomeCurrency = (wallet?.homeCurrency ?? "USD") as CurrencyCode;
+  const requestedFrom = searchParams.get("from") as CurrencyCode | null;
+  const requestedTo = searchParams.get("to") as CurrencyCode | null;
+  const conversionFrom =
+    requestedFrom && FOREX_ACTIVE_CURRENCIES.includes(requestedFrom) ? requestedFrom : undefined;
+  const conversionTo =
+    requestedTo && FOREX_ACTIVE_CURRENCIES.includes(requestedTo)
+      ? requestedTo
+      : conversionFrom
+        ? defaultHomeCurrency
+        : undefined;
+  const shouldOpenConversionLink =
+    searchParams.get("convert") === "1" &&
+    !conversionLinkDismissed &&
+    !loading &&
+    Boolean(enabled) &&
+    Boolean(conversionFrom && conversionTo && conversionFrom !== conversionTo);
 
   const activeRates = useMemo(
     () =>
@@ -522,12 +539,15 @@ function ForexPageInner({ params }: { params: Promise<{ code: string }> }) {
       </div>
 
       <CurrencyTradeModal
-        open={tradeOpen}
-        onClose={() => setTradeOpen(false)}
+        open={tradeOpen || shouldOpenConversionLink}
+        onClose={() => {
+          setTradeOpen(false);
+          setConversionLinkDismissed(true);
+        }}
         rates={rates}
         wallet={wallet}
-        initialFrom={tradeFrom}
-        initialTo={tradeTo}
+        initialFrom={tradeFrom ?? conversionFrom}
+        initialTo={tradeTo ?? conversionTo}
         onTradeComplete={fetchData}
       />
     </div>

@@ -27,7 +27,7 @@ export async function buildRuGovernmentFormation(
   const totalSeats = regions.reduce((sum, r) => sum + (r.houseDistricts ?? 0), 0);
   const majorityThreshold = Math.floor(totalSeats / 2) + 1;
 
-  if (preset === "1991-default" || preset === "2027-default") {
+  if (preset === "1991-default") {
     return {
       _id: "RU",
       countryId: "RU",
@@ -52,6 +52,53 @@ export async function buildRuGovernmentFormation(
       hosCharacterId: null,
       hosNppId: null,
       hosName: null,
+    };
+  }
+
+  if (preset === "2027-default") {
+    const [president, primeMinister, dumaRows] = await Promise.all([
+      electedOfficialsCollection(db).findOne({ countryId: "RU", officeType: "president" }),
+      electedOfficialsCollection(db).findOne({ countryId: "RU", officeType: "primeMinister" }),
+      electedOfficialsCollection(db).find({ countryId: "RU", officeType: "dumaDeputy" }).toArray(),
+    ]);
+    const seatsByParty: Record<string, number> = {};
+    for (const row of dumaRows) {
+      if (!row.party) continue;
+      seatsByParty[row.party] = (seatsByParty[row.party] ?? 0) + (row.seatsHeld ?? 1);
+    }
+    const hasPresident = president?.nppId != null;
+    const hasPm = primeMinister?.nppId != null;
+    const formed = hasPresident || hasPm;
+    const governingPartyId = formed ? (president?.party ?? primeMinister?.party) || null : null;
+    const totalSeatsSupporting = governingPartyId ? (seatsByParty[governingPartyId] ?? 0) : 0;
+
+    return {
+      _id: "RU",
+      countryId: "RU",
+      cycle: 1,
+      status: formed ? "formed" : "pending",
+      formationType: formed ? "majority" : null,
+      lostMajority: false,
+      pmCharacterId: null,
+      pmNppId: primeMinister?.nppId ?? null,
+      pmName: primeMinister?.characterName ?? president?.characterName ?? null,
+      presidentCharacterId: null,
+      presidentNppId: president?.nppId ?? null,
+      presidentName: president?.characterName ?? null,
+      governingPartyId,
+      coalitionId: null,
+      coalitionPartyIds: null,
+      totalSeatsSupporting,
+      majorityThreshold,
+      seatsByParty,
+      totalSeats,
+      activeVoteId: null,
+      formedAt: formed ? now : null,
+      formedTurn: formed ? 1 : null,
+      collapsedAt: null,
+      hosCharacterId: null,
+      hosNppId: president?.nppId ?? null,
+      hosName: president?.characterName ?? null,
     };
   }
 

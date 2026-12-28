@@ -68,7 +68,7 @@ export const PARLIAMENTARY_CABINET_CONFIGS: Record<
     description:
       "The Prime Minister appoints ministers to the Cabinet without parliamentary confirmation. Cabinet members lead government departments and collectively form the core of His Majesty's Government, including the Chancellor of the Exchequer, Foreign Secretary, Home Secretary, and Secretaries of State for major policy areas. Ministers serve at the pleasure of the PM and can be dismissed at any time, but each Cabinet post can only be filled once every 12 turns.",
     hero: {
-      src: getCountryFlagUrl("GB"),
+      src: "/static/heroes/countries/uk.webp",
       alt: "UK Government",
       tagline: "Ministers of the Crown · Appointed by the Prime Minister",
       titleFor: (possessive) => `${possessive} Cabinet`,

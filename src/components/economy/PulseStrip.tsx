@@ -2,7 +2,9 @@ import Link from "next/link";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { COUNTRY_REGION_LABELS } from "@/lib/country/countryRegionLabels";
 import { formatGDP, formatCurrencyCompactChip } from "@/lib/utils/formattersCore";
-import { COUNTRY_CURRENCY_MAP, CURRENCY_SYMBOLS } from "@/lib/constants/currencyCodes";
+import { getEraAwareCurrencySymbol } from "@/lib/constants/currencyCodes";
+import { getSeedCurrencyCode } from "@/lib/currency/rules/seedCurrencyCode";
+import { useWorldFlags } from "@/hooks/useWorldFlags";
 import { budgetUrl } from "@/lib/urls";
 import { Sparkline } from "@/components/metrics/Sparkline";
 
@@ -87,8 +89,10 @@ function Cell({
  * position as Budget's fiscal stat strip and Metrics' headline tiles.
  */
 export function PulseStrip({ countryId, pulse }: PulseStripProps) {
+  const worldFlags = useWorldFlags();
   const id = countryId.toUpperCase() as CountryId;
-  const prefix = CURRENCY_SYMBOLS[COUNTRY_CURRENCY_MAP[id] ?? "USD"];
+  const code = getSeedCurrencyCode(id, worldFlags.preset);
+  const prefix = getEraAwareCurrencySymbol(code, worldFlags.preset, worldFlags.eurozoneEnabled, id);
   const regionWord = (COUNTRY_REGION_LABELS[id]?.singular ?? "State").toLowerCase();
 
   const growth = pulse.gdpGrowth.value;

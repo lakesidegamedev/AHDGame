@@ -7,7 +7,10 @@ import type { OverviewViewModel } from "@/lib/states/overview/types";
 import { regionPartyApiUrl } from "@/lib/urls";
 import { usePsSpendScope } from "@/components/state/politics/orgActions/usePsSpendScope";
 import { useActionPreview } from "@/components/state/politics/orgActions/useActionPreview";
-import { COUNTRY_CURRENCY_MAP, CURRENCY_SYMBOLS } from "@/lib/constants/currencyCodes";
+import { CURRENCY_SYMBOLS } from "@/lib/constants/currencyCodes";
+import { getSeedCurrencyCode } from "@/lib/currency/rules/seedCurrencyCode";
+import { useWorldFlags } from "@/hooks/useWorldFlags";
+import type { CountryId } from "@/lib/constants/countriesCore";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { pillClass } from "@/components/ui/selectedState";
 
@@ -106,9 +109,12 @@ export function BuildOrgControl({
   // each spend so the next-click estimate refreshes (alongside router.refresh()
   // for the pie).
   const apiBase = viewerPartyId ? regionPartyApiUrl(vm.countryId, vm.stateId, viewerPartyId) : null;
+  const worldFlags = useWorldFlags();
   // Build Org bills a treasury denominated in the country's own currency.
-  const buildOrgCurrency =
-    COUNTRY_CURRENCY_MAP[vm.countryId.toUpperCase() as keyof typeof COUNTRY_CURRENCY_MAP] ?? "USD";
+  const buildOrgCurrency = getSeedCurrencyCode(
+    vm.countryId.toUpperCase() as CountryId,
+    worldFlags.preset
+  );
   const { preview: buildPreview } = useActionPreview<BuildOrgPreview>(
     apiBase ? `${apiBase}/build-org/preview` : null,
     { enabled: !!apiBase, refetchKey: bumpKey }

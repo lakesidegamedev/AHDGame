@@ -40,6 +40,6 @@ describe("market adjustment template", () => {
       ) ?? [];
     const transfer = options.find((o) => o.optionId === "household_transfer");
     expect(transfer?.action).toEqual({ kind: "financialCrisisResponse", response: "stimulus" });
-    expect(transfer?.treasuryCostPctGdp).toBeGreaterThan(0);
+    expect(transfer?.treasuryCostPctGdp).toBe(0.01);
   });
 });

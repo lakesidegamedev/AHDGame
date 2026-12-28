@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useBrowserPreferences } from "@/contexts/BrowserPreferencesContext";
 import { useHolidayEffectsActive } from "@/lib/ui/holidaySeason";
 
@@ -10,6 +10,40 @@ const MULTICOLOR_BULBS = [
   { fill: "#fbbf24", glow: "#fde047" },
   { fill: "#38bdf8", glow: "#7dd3fc" },
 ] as const;
+
+// Bulb spacing in rendered pixels. The SVG viewBox tracks the strip's measured
+// width 1:1 so bulbs keep their size instead of stretching on wide monitors.
+const BULB_PITCH_PX = 44;
+const FALLBACK_WIDTH_PX = 1280;
+
+function useStripWidth(enabled: boolean) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(FALLBACK_WIDTH_PX);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+
+    const measure = (w: number) => {
+      const next = Math.round(w);
+      if (next > 0) setWidth(next);
+    };
+
+    measure(el.getBoundingClientRect().width);
+
+    if (typeof ResizeObserver === "undefined") {
+      const onResize = () => measure(el.getBoundingClientRect().width);
+      window.addEventListener("resize", onResize);
+      return () => window.removeEventListener("resize", onResize);
+    }
+
+    const ro = new ResizeObserver(([entry]) => measure(entry.contentRect.width));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [enabled]);
+
+  return [ref, width] as const;
+}
 
 interface BulbSpec {
   id: number;
@@ -157,25 +191,25 @@ export function HolidayLightsStrip({
 }: HolidayLightsStripProps) {
   const seasonalActive = useHolidayEffectsActive();
   const { lowRam } = useBrowserPreferences();
-  const isWide = useMediaQuery(variant === "navbar" ? "(min-width: 1024px)" : "(min-width: 640px)");
   const prefersReducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const isHoliday = holidayActive ?? seasonalActive;
+  const [stripRef, stripWidth] = useStripWidth(isHoliday);
 
   if (!isHoliday) return null;
 
   const positionClass = position === "top" ? "top-0" : "top-[calc(100%-2px)]";
-  const bulbCount = variant === "navbar" ? (isWide ? 26 : 10) : isWide ? 20 : 9;
-  const viewBoxWidth = isWide ? 1280 : 420;
+  const bulbCount = Math.max(2, Math.round(stripWidth / BULB_PITCH_PX));
 
   return (
     <div
+      ref={stripRef}
       className={`pointer-events-none absolute inset-x-0 ${positionClass} z-[3] h-5 select-none overflow-visible`}
       aria-hidden="true"
       data-holiday-lights={variant}
     >
       <LightStrandSvg
         bulbCount={bulbCount}
-        viewBoxWidth={viewBoxWidth}
+        viewBoxWidth={stripWidth}
         animate={!lowRam && !prefersReducedMotion}
       />
     </div>

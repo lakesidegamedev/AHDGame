@@ -75,6 +75,7 @@ function countriesWithRegionBundle(): string[] {
  */
 const PENDING_BASELINE: readonly string[] = [
   "AT",
+  "AU",
   "BAL",
   "BG",
   "BLR",
@@ -85,7 +86,11 @@ const PENDING_BASELINE: readonly string[] = [
   "FR",
   "GR",
   "HU",
+  "IN",
+  "IR",
   "IT",
+  "KR",
+  "MX",
   "PL",
   "QC",
   "AB",
@@ -93,10 +98,13 @@ const PENDING_BASELINE: readonly string[] = [
   "NEN",
   "RCA",
   "RO",
+  "SA",
   "SE",
   "TR",
+  "TW",
   "UKR",
   "YU",
+  "ZA",
 ];
 
 describe("gdpBaseline coverage over region-seeding countries", () => {

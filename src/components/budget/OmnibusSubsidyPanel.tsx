@@ -17,6 +17,7 @@ import {
   formatSignedBudgetAmount,
   usesCompactBudgetScale,
 } from "./supplyMoneyFormat";
+import { useBudgetCurrencyFormat } from "./useBudgetCurrencyFormat";
 
 function SubsidyControlRow({
   line,
@@ -36,10 +37,12 @@ function SubsidyControlRow({
   onChange: (change: OmnibusSubsidyChange) => void;
 }) {
   const t = useTranslations("appropriations.subsidies");
-  const fmt = (v: number | null | undefined) => formatBudgetAmount(v, currencyCode, compact);
+  const budgetFmt = useBudgetCurrencyFormat(currencyCode);
+  const fmt = (v: number | null | undefined) =>
+    budgetFmt.formatCompact(v, { compactScale: compact });
   const fmtSigned = (v: number | null | undefined) =>
-    formatSignedBudgetAmount(v, currencyCode, compact);
-  const exact = (v: number | null | undefined) => formatExactCurrency(v, currencyCode);
+    budgetFmt.formatCompact(v, { compactScale: compact, signed: true });
+  const exact = (v: number | null | undefined) => budgetFmt.formatFull(v);
 
   const active = line.proposedPercent > 0;
   const changed =

@@ -12,6 +12,7 @@ import {
 import { NATION_DETAIL_ICONS } from "./nationDetailIcons";
 import { CollapsibleNavSection } from "./CollapsibleNavSection";
 import { useActivePresidentElection } from "@/hooks/useActivePresidentElection";
+import { useActivePreset } from "@/contexts/RegisteredCountriesContext";
 
 /** Active when the current path is the link target or nested under it. */
 function isActive(pathname: string, href: string): boolean {
@@ -36,8 +37,13 @@ export function MobileNationalDetails({
   const pathname = usePathname();
   // Scope the presidential-election quick-link to the viewed country (the global
   // opts value is the US race). The mobile menu only mounts when open, so fetch.
+  const activePreset = useActivePreset();
   const activePresidentElection = useActivePresidentElection(countryId, true);
-  const sections = buildNationalDetailsSections(countryId, { ...opts, activePresidentElection });
+  const sections = buildNationalDetailsSections(countryId, {
+    ...opts,
+    activePresidentElection,
+    preset: activePreset,
+  });
   // Map is a top-five destination, so it sits outside the collapsed groups
   // instead of hiding under "Other". A group left empty by that is dropped.
   const pinnedItems = sections.flatMap((section) => section.items.filter(isPinnedItem));

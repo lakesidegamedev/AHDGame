@@ -33,9 +33,9 @@ const populations = Object.fromEntries([...countries].map((id) => [id, 1_000_000
 const context = { countries, populations };
 
 describe("fresh 2027 crisis opening", () => {
-  it("authors exactly seven source-dated dispositions without replaying old opening phases", () => {
+  it("authors exactly eight source-dated dispositions without replaying old opening phases", () => {
     const defs = allLivingConflictDefs().filter((def) => AUTHORED_2027_FAMILIES.includes(def.key));
-    expect(defs).toHaveLength(7);
+    expect(defs).toHaveLength(8);
     const states = Object.fromEntries(
       defs.map((def) => [def.key, build2027ConflictOpening(def, context)])
     );
@@ -57,6 +57,19 @@ describe("fresh 2027 crisis opening", () => {
     expect(states.pandemic).toMatchObject({ status: "settled", phaseLevel: 5 });
     expect(states.arab_uprisings).toMatchObject({ status: "active", phaseLevel: 6 });
     expect(states.russia_ukraine_security).toMatchObject({ status: "active", phaseLevel: 5 });
+    expect(states.pacific_strait_crisis).toMatchObject({
+      status: "active",
+      phaseLevel: 1,
+      openedYear: 2027,
+      openingDisposition: "inherited",
+      tracks: {
+        brinkmanship: 32,
+        talks: 25,
+        deterrence: 40,
+        tradeShock: 12,
+        taiwanStraitTension: 32,
+      },
+    });
     expect(states.arab_uprisings.arabRegional?.origins.YE?.trajectory).toBe("civil_war");
     expect(states.arab_uprisings.arabRegional?.origins.SY?.trajectory).toBe("transition");
     expect(states.arab_uprisings.arabRegional?.origins.LY?.trajectory).toBe("frozen");
@@ -165,7 +178,11 @@ describe("fresh 2027 crisis opening", () => {
       if (first.state.status === "closed") continue;
       expect(first.state.lastProcessedTurn).toBe(1249);
       expect(first.events.every(({ fired }) => fired.phaseKey !== def.phases[0].key)).toBe(true);
-      expect(first.state.phaseLevel).toBeGreaterThan(1);
+      if (def.key === "pacific_strait_crisis") {
+        expect(first.state.phaseLevel).toBe(1);
+      } else {
+        expect(first.state.phaseLevel).toBeGreaterThan(1);
+      }
       expect(stored.get(def.key)?.lastProcessedTurn).toBe(1249);
     }
   });

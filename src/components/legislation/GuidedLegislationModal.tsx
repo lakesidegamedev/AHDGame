@@ -42,6 +42,8 @@ import {
   type TariffProvisionInput,
 } from "@/components/bills/tariffProvisionTypes";
 import { useEnabledCountryIds } from "@/lib/hooks/useEnabledCountryIds";
+import { useWorldFlags } from "@/hooks/useWorldFlags";
+import { getSeedCurrencyCode } from "@/lib/currency/rules/seedCurrencyCode";
 import { useCountryFiscalBaseline } from "./useCountryFiscalBaseline";
 import { calculateLiveFiscalImpactPreview } from "@/lib/legislature/rules/fiscalImpactPreview";
 
@@ -279,6 +281,8 @@ function useGuidedLegislationModalContext({
   onSuccess,
 }: GuidedLegislationModalProps) {
   const { showToast } = useToast();
+  const worldFlags = useWorldFlags();
+  const countryCurrencyCode = getSeedCurrencyCode(countryId, worldFlags.preset);
   const enabledCountryIds = useEnabledCountryIds();
   const canOfferTrade = scope === "national" && offerTrade && !queue;
   const canOfferTariffs = canOfferTrade && countryHasFeature("guidedTariffs", countryId);
@@ -884,6 +888,7 @@ function useGuidedLegislationModalContext({
       chamber,
       chambers,
       clearSelection,
+      countryCurrencyCode,
       countryId,
       domain,
       domains,

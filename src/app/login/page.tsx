@@ -10,7 +10,10 @@ import { computeIntakeStatus } from "@/lib/auth/intakeStatus";
 import { getEraConfig } from "@/components/landing/eraThemes";
 import { getCachedLandingData } from "@/lib/landing/cachedLandingData";
 import { getLoginImage } from "@/lib/images/staticCdnAssets";
+import { authConfig } from "@/lib/config/auth";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import type { RegionMode } from "@/lib/world/rp/rpModeManifest";
 
 type LoginPageProps = {
   searchParams: Promise<{ returnTo?: string | string[] }>;
@@ -39,17 +42,24 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
 
   try {
     const db = await getDb();
-    const config = await gameConfigCollection(db).findOne(
-      { _id: "default" },
-      { projection: { maintenanceMode: 1, registrationEnabled: 1, seedYear: 1 } }
-    );
+    const [config, gs] = await Promise.all([
+      gameConfigCollection(db).findOne(
+        { _id: "default" },
+        { projection: { maintenanceMode: 1, registrationEnabled: 1, seedYear: 1 } }
+      ),
+      gameStateCollection<{ _id: string; regionMode?: RegionMode }>(db).findOne(
+        { _id: "current" },
+        { projection: { regionMode: 1 } }
+      ),
+    ]);
+    const regionMode: RegionMode = gs?.regionMode === "rp" ? "rp" : "full";
 
     // The login page only ever needs "is maintenance active at all" — no
     // partial-specific copy here (MaintenancePartialBanner carries the
     // player-facing partial notice).
     maintenanceMode = normalizeMaintenanceMode(config?.maintenanceMode) !== "off";
     registrationOpen = computeIntakeStatus(config).registration.open;
-    const eraConfig = getEraConfig(config?.seedYear ?? 1979);
+    const eraConfig = getEraConfig(config?.seedYear ?? 1979, regionMode);
     wireframeColor = eraConfig.wireframeColor ?? undefined;
     eraLabel = eraConfig.label;
     eraTagline = eraConfig.loginTagline;
@@ -69,11 +79,16 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
     }
   }
 
+  const brokerSsoEnabled = authConfig.brokerSsoEnabled();
+  const brokerSsoOnly = authConfig.brokerSsoOnly();
+
   return (
     <LoginPageClient
       marginOfVictory={marginOfVictory}
       initialMaintenanceMode={maintenanceMode}
-      registrationOpen={registrationOpen}
+      registrationOpen={brokerSsoOnly ? false : registrationOpen}
+      brokerSsoEnabled={brokerSsoEnabled}
+      brokerSsoOnly={brokerSsoOnly}
       wireframeColor={wireframeColor}
       eraLabel={eraLabel}
       eraTagline={eraTagline}

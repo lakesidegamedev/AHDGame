@@ -2,8 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { CDN_HERO_ACTIONS_URL } from "@/lib/images/staticCdnAssets";
 
 const HERO_URLS: Record<string, string> = {
-  "white-house":
-    "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e1/White_House_Washington.JPG/1280px-White_House_Washington.JPG",
+  "white-house": "/static/heroes/countries/us.webp",
+  reichstag: "/static/heroes/countries/de.webp",
+  elysee: "/static/heroes/countries/fr.webp",
+  "palacio-do-planalto": "/static/heroes/countries/br.webp",
+  ukraine: "/static/heroes/countries/ukr.webp",
+  "palazzo-chigi": "/static/heroes/countries/it.webp",
+  "aso-rock": "/static/heroes/countries/ng.webp",
+  zhongnanhai: "/static/heroes/countries/cn.webp",
+  kantei: "/static/heroes/countries/jp.webp",
   cabinet:
     "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b7/President_Barack_Obama_meets_with_members_of_his_Cabinet_in_the_Cabinet_Room_at_the_White_House.jpg/1280px-President_Barack_Obama_meets_with_members_of_his_Cabinet_in_the_Cabinet_Room_at_the_White_House.jpg",
   actions: CDN_HERO_ACTIONS_URL,
@@ -12,8 +19,7 @@ const HERO_URLS: Record<string, string> = {
   parties: "https://upload.wikimedia.org/wikipedia/commons/5/5f/Floor_of_2012_RNC.jpg",
   "house-of-commons":
     "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b1/Palace_of_Westminster%2C_London_-_Feb_2007.jpg/1280px-Palace_of_Westminster%2C_London_-_Feb_2007.jpg",
-  "downing-street":
-    "https://upload.wikimedia.org/wikipedia/commons/thumb/d/d8/Larry_the_Cat_walking_towards_the_door_of_no10_downing_st.jpg/1280px-Larry_the_Cat_walking_towards_the_door_of_no10_downing_st.jpg",
+  "downing-street": "/static/heroes/countries/uk.webp",
   // Parliament Hill, Ottawa: the CA executive and Commons.
   "parliament-hill":
     "https://commons.wikimedia.org/wiki/Special:FilePath/Parliament_Hill,_Ottawa.jpg?width=1280",
@@ -43,8 +49,7 @@ const HERO_URLS: Record<string, string> = {
   holyrood:
     "https://commons.wikimedia.org/wiki/Special:FilePath/Scottish_Parliament,_Edinburgh.jpg?width=1280",
   // The Moscow Kremlin seen from the Bolshoy Kamenny Bridge — RU executive.
-  kremlin:
-    "https://commons.wikimedia.org/wiki/Special:FilePath/Moscow_Kremlin_from_Kamenny_bridge.jpg?width=1280",
+  kremlin: "/static/heroes/countries/ru.webp",
   // The Grand Kremlin Palace — where the Supreme Soviet convenes.
   "grand-kremlin-palace":
     "https://commons.wikimedia.org/wiki/Special:FilePath/Grand_Kremlin_Palace,_Moscow.jpg?width=1280",
@@ -58,8 +63,7 @@ const HERO_URLS: Record<string, string> = {
   baltics:
     "https://commons.wikimedia.org/wiki/Special:FilePath/Main_building_of_the_Saeima.jpg?width=1280",
   // Çankaya Mansion, Ankara — TR executive (era-appropriate colourised LOC photo).
-  cankaya:
-    "https://commons.wikimedia.org/wiki/Special:FilePath/Turkey._Ankara._Palace_of_Attaturk_(i.e.,_Ataturk)_LOC_matpc.16728_(Colourised).jpg?width=1280",
+  cankaya: "/static/heroes/countries/tr.webp",
   // Maximos Mansion, Athens — GR executive seat.
   "maximos-mansion":
     "https://commons.wikimedia.org/wiki/Special:FilePath/Maximos_Mansion_(Athens).jpg?width=1280",
@@ -69,6 +73,15 @@ const HERO_URLS: Record<string, string> = {
   // Government Palace (Valtioneuvoston linna), Helsinki — FI executive seat.
   "government-palace-helsinki":
     "https://commons.wikimedia.org/wiki/Special:FilePath/Valtioneuvoston_linna.jpg?width=1280",
+  // 2027-default expanded NPP executive seats.
+  "rashtrapati-bhavan": "/static/heroes/countries/in.webp",
+  "parliament-house-canberra": "/static/heroes/countries/au.webp",
+  "blue-house-seoul": "/static/heroes/countries/kr.webp",
+  "presidential-office-taipei": "/static/heroes/countries/tw.webp",
+  "al-yamamah-palace": "/static/heroes/countries/sa.webp",
+  "saadabad-palace": "/static/heroes/countries/ir.webp",
+  "national-palace-mexico": "/static/heroes/countries/mx.webp",
+  "union-buildings": "/static/heroes/countries/za.webp",
   "federal-reserve":
     "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f4/Federal_Reserve.jpg/960px-Federal_Reserve.jpg",
   // A wide view from Highway 244 (National Park Service, public domain): the
@@ -80,8 +93,6 @@ const HERO_URLS: Record<string, string> = {
     "https://upload.wikimedia.org/wikipedia/commons/thumb/9/99/DEC_VT100_terminal.jpg/1280px-DEC_VT100_terminal.jpg",
   "national-diet":
     "https://upload.wikimedia.org/wikipedia/commons/thumb/1/12/Diet_of_Japan_Kokkai_2009.jpg/1280px-Diet_of_Japan_Kokkai_2009.jpg",
-  kantei:
-    "https://upload.wikimedia.org/wikipedia/commons/thumb/4/4a/Kantei_PM_Japan_Residence.jpg/1280px-Kantei_PM_Japan_Residence.jpg",
   "bank-of-japan":
     "https://upload.wikimedia.org/wikipedia/commons/thumb/3/37/Bank_of_Japan_2010.jpg/1280px-Bank_of_Japan_2010.jpg",
   "bank-of-england":
@@ -91,8 +102,6 @@ const HERO_URLS: Record<string, string> = {
     "https://upload.wikimedia.org/wikipedia/commons/thumb/6/68/People%27s_Bank_of_China_HQ_%28cropped%29.jpg/960px-People%27s_Bank_of_China_HQ_%28cropped%29.jpg",
   "great-hall-of-the-people":
     "https://upload.wikimedia.org/wikipedia/commons/thumb/e/ef/China_Senate_House.jpg/1280px-China_Senate_House.jpg",
-  zhongnanhai:
-    "https://upload.wikimedia.org/wikipedia/commons/thumb/a/af/Xinhua_Gate.jpg/1280px-Xinhua_Gate.jpg",
   // The National Assembly Complex, Abuja — seat of Nigeria's bicameral legislature.
   "national-assembly":
     "https://commons.wikimedia.org/wiki/Special:FilePath/National%20Assembly%20Complex%2C%20Abuja.jpg?width=1280",

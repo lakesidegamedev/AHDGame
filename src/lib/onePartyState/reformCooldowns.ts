@@ -16,6 +16,7 @@ import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import { getCountryState, updateCountryState } from "@/lib/countryState";
 import type { ReformCooldownsMap } from "@/lib/db/types/countryState";
+import { reformCooldownTurns, type RegionMode } from "./rules/rpOnePartyRules";
 
 export type ReformActionId =
   | "legalizeParty"
@@ -69,7 +70,9 @@ export async function isActionAvailable(
 /**
  * Stamp the cooldown for an action. For everything except
  * `constitutionalAmendment`, the stored value is
- * `currentTurn + durationTurns` (turn-of-next-availability).
+ * `currentTurn + effectiveDuration` (turn-of-next-availability).
+ * When `regionMode` is supplied, duration is scaled through `reformCooldownTurns`
+ * (RP: 168t -> 36t, full: 168t -> 72t); omitted preserves exact legacy turns.
  * `constitutionalAmendment` ignores `durationTurns` and stores
  * `"used"`. `legalizeParty` writes into a partyId-keyed sub-map without
  * disturbing entries for other parties.
@@ -80,11 +83,14 @@ export async function setCooldown(
   action: ReformActionId,
   currentTurn: number,
   durationTurns: number,
-  scope: CooldownScope = {}
+  scope: CooldownScope = {},
+  regionMode?: RegionMode
 ): Promise<void> {
   const state = await getCountryState(db, countryId);
   const cd: ReformCooldownsMap = { ...(state.reformCooldowns ?? {}) };
-  const untilTurn = currentTurn + durationTurns;
+  const effectiveDuration =
+    regionMode !== undefined ? reformCooldownTurns(durationTurns, regionMode) : durationTurns;
+  const untilTurn = currentTurn + effectiveDuration;
 
   switch (action) {
     case "constitutionalAmendment":

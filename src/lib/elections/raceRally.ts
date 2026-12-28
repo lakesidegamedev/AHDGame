@@ -33,6 +33,7 @@ export interface RaceRallyCostInputs {
   countryId?: string;
   preset?: string;
   priceLevel?: number;
+  nationalGdpPerCapita?: number;
   fxRate?: number;
 }
 
@@ -68,7 +69,8 @@ export function quoteRaceRallyCost(inputs: RaceRallyCostInputs): RaceRallyCostQu
         pop,
         inputs.countryId ?? "US",
         inputs.preset,
-        priceLevel
+        priceLevel,
+        inputs.nationalGdpPerCapita
       )
     : priceLevel;
 

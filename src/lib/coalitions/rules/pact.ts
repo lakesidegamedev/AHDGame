@@ -85,7 +85,7 @@ export function evaluateRedLineBreach(
   pact: CoalitionPact | null | undefined,
   input: RedLineBreachInput
 ): CoalitionPactBreach | null {
-  if (!pact || pact.status === "broken") return null;
+  if (!pact || (pact.status !== "active" && pact.status !== "strained")) return null;
   if (!input.policyDomain || !input.governingPartyId) return null;
   if (input.governingPartyVote !== "for") return null;
 
@@ -160,18 +160,28 @@ export function applyPactBreach(
  *   - strained:          -0.02
  *   - active / absent:    0
  */
-export function pactSnapLegitimacyModifier(pact: CoalitionPact | null | undefined): number {
-  if (!pact) return 0;
-
+export function pactSnapLegitimacyModifier(
+  pact: CoalitionPact | null | undefined,
+  worstPactPenaltyInTerm?: number
+): number {
   let modifier = 0;
-  if (pact.status === "broken") {
-    if (pact.brokenBy === "partner") {
-      modifier = PACT_LEGITIMACY_PARTNER_BROKEN;
-    } else if (pact.brokenBy === "pm") {
-      modifier = PACT_LEGITIMACY_PM_BROKEN;
+  if (pact) {
+    if (pact.status === "broken") {
+      if (pact.brokenBy === "partner") {
+        modifier = PACT_LEGITIMACY_PARTNER_BROKEN;
+      } else if (pact.brokenBy === "pm") {
+        modifier = PACT_LEGITIMACY_PM_BROKEN;
+      }
+    } else if (pact.status === "strained") {
+      modifier = PACT_LEGITIMACY_STRAINED;
     }
-  } else if (pact.status === "strained") {
-    modifier = PACT_LEGITIMACY_STRAINED;
+  }
+  if (
+    typeof worstPactPenaltyInTerm === "number" &&
+    Number.isFinite(worstPactPenaltyInTerm) &&
+    worstPactPenaltyInTerm < 0
+  ) {
+    modifier = Math.min(modifier, worstPactPenaltyInTerm);
   }
 
   return Math.max(PACT_LEGITIMACY_PM_BROKEN, Math.min(PACT_LEGITIMACY_PARTNER_BROKEN, modifier));

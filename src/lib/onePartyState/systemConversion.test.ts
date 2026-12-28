@@ -83,6 +83,11 @@ describe("triggerSystemConversion", () => {
       );
     });
     expect(flipCall).toBeDefined();
+    const labelWrite = db.collectionMocks.countryState.updateOne.mock.calls.find((c) => {
+      const op = c[1] as { $set?: { governmentTypeLabelOverride?: string } };
+      return op.$set?.governmentTypeLabelOverride === "Parliamentary Republic";
+    });
+    expect(labelWrite).toBeDefined();
   });
 
   it("clears regimeStatus across every party in the country", async () => {

@@ -9,6 +9,7 @@ import {
 } from "@/lib/admin/seed/coreGameConfigUpdate";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { invalidateGameStatePresetCache } from "@/lib/db/collections/gameState";
 import {
   DEFAULT_GAME_STATE_FLAGS,
   FRESH_WORLD_GAME_CONFIG_FLAGS,
@@ -25,6 +26,7 @@ const RESET_SWITCH_EXCLUDED_GAME_STATE_FIELDS: ReadonlySet<string> = new Set([
   "isActive",
   "isProcessing",
   "startingPartiesMode",
+  "regionMode",
   "eurozoneEnabled",
 ]);
 
@@ -34,6 +36,7 @@ const TRACKED_GAME_STATE_SWITCHES: readonly string[] = [
     ...Object.keys(NON_GAMEPLAY_GAME_STATE_FIELDS),
     "corporationActionsPaused",
     "playerTransfersPaused",
+    "evilKeirConfig",
   ]),
 ].filter((name) => !RESET_SWITCH_EXCLUDED_GAME_STATE_FIELDS.has(name));
 
@@ -84,6 +87,7 @@ export async function resetGameState(
     rebuild.unset.length > 0 ? { $set: plan.set, $unset: rebuildUnset } : { $set: plan.set },
     { upsert: true }
   );
+  invalidateGameStatePresetCache(db.databaseName);
 
   const switchChanges = [
     ...diffSwitches(

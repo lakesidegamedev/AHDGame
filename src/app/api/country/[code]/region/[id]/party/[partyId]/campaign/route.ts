@@ -27,6 +27,7 @@ import { electionsCollection } from "@/lib/db/repositories/elections";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 import { congressionalDistrictsCollection } from "@/lib/db/repositories/congressionalDistricts";
+import { formatRaceRegion } from "@/lib/utils/raceLocationLabel";
 
 const BodySchema = z.object({
   districtIndex: z.number().int().min(1),
@@ -52,9 +53,10 @@ async function requireCampaignParty(
     partyId: canonicalPartyId,
   });
   if (!canSpendOnStateParty(party, spo, user)) {
+    const regionLabel = formatRaceRegion(stateId, countryId);
     throw new ApiError(
       403,
-      `Campaigning for ${party.name} draws on its party organisation, so it is limited to its officers. You need to be its chair, vice chair or campaigner in ${stateId}, or hold one of those roles nationally. A party leader can appoint you from the party's management page.`
+      `Campaigning for ${party.name} draws on its party organisation, so it is limited to its officers. You need to be its chair, vice chair or campaigner in ${regionLabel}, or hold one of those roles nationally. A party leader can appoint you from the party's management page.`
     );
   }
   return canonicalPartyId;

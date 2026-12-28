@@ -105,6 +105,9 @@ const FinancialLedgerAdminPanel = lazy(() =>
     (m) => m.FinancialLedgerAdminPanel
   )
 );
+const EconometricsLabPanel = lazy(() =>
+  import("@/components/admin/economy/EconometricsLabPanel").then((m) => m.EconometricsLabPanel)
+);
 
 /** Tools whose body is the moderator-context component for moderators. */
 function ModeratorTool({ id }: { id: string }) {
@@ -158,6 +161,7 @@ const SHARED_IDS = new Set([
   "site-controls",
   "tasks",
   "grants",
+  "econometrics",
   "position-editor",
 ]);
 
@@ -179,6 +183,8 @@ function SharedTool({ id, role }: { id: string; role: StaffRole }) {
       return <ModeratorSiteTab canChange={role === "admin"} />;
     case "grants":
       return <GrantsLedgerPanel />;
+    case "econometrics":
+      return <EconometricsLabPanel />;
     case "tasks":
       return <TasksPageClient />;
     case "position-editor":

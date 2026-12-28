@@ -1,5 +1,6 @@
 import type { Db } from "mongodb";
 import { isBackgroundInPreset } from "@/lib/world/eraRoster";
+import { isRpBackgroundCountry, type RegionMode } from "@/lib/world/rp/rpModeManifest";
 import { COUNTRY_ELECTION_PHASES } from "@/lib/turn/countryPhases";
 import { electionsCollection } from "@/lib/db/repositories/elections";
 import type { Document } from "mongodb";
@@ -51,14 +52,20 @@ export interface FoundingSpawnResult {
 export async function spawnFoundingElections(
   db: Db,
   now: Date,
-  options: { skipRegionalCouncil?: boolean; log?: (msg: string) => void; preset?: string } = {}
+  options: {
+    skipRegionalCouncil?: boolean;
+    log?: (msg: string) => void;
+    preset?: string;
+    regionMode?: RegionMode;
+  } = {}
 ): Promise<FoundingSpawnResult> {
   const log = options.log ?? (() => {});
   const skipRegionalCouncil = options.skipRegionalCouncil === true;
 
-  // Background countries (#5702) hold no full-engine elections.
   const countries = Object.entries(COUNTRY_ELECTION_PHASES).filter(
-    ([countryId]) => !isBackgroundInPreset(options.preset, countryId)
+    ([countryId]) =>
+      !isBackgroundInPreset(options.preset, countryId) &&
+      !isRpBackgroundCountry(options.preset, countryId, options.regionMode)
   );
   const perCountry = await Promise.all(
     countries.map(async ([countryId, entries]) => {

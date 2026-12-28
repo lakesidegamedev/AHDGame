@@ -4,6 +4,7 @@ import { isAnchorBalanced } from "@/lib/ledger/epsilon";
 import type { LedgerEntry, LedgerEntryInput } from "@/lib/ledger/types";
 import { resolveLedgerTurn } from "@/lib/ledger/ledgerTurn";
 import { ledgerEntriesCollection } from "@/lib/db/repositories/ledgerEntries";
+import { boundSession } from "@/lib/db/sessionDb";
 
 export const LEDGER_ENTRIES_COLLECTION = "ledgerEntries";
 
@@ -45,5 +46,8 @@ export async function emitLedgerEntries(
     Sentry.captureException(err, {
       extra: { phase: "emitLedgerEntries", count: inputs.length },
     });
+    if (options?.session || boundSession(db)) {
+      throw err;
+    }
   }
 }

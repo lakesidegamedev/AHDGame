@@ -122,4 +122,79 @@ describe("seedRUGovernmentFormation", () => {
     expect(upserts).toHaveLength(0);
     expect(log).toHaveBeenCalledWith(expect.stringContaining("skipped"));
   });
+
+  it("seeds a FORMED 2027 government linking President, PM, and Duma seats", async () => {
+    const presidentNppId = new ObjectId();
+    const pmNppId = new ObjectId();
+    const upserts: Array<{ filter: Doc; update: Doc }> = [];
+    const db = {
+      collection: vi.fn().mockImplementation((name: string) => {
+        if (name === "states") {
+          return {
+            find: vi.fn().mockReturnValue({
+              toArray: vi.fn().mockResolvedValue([{ _id: "CEN", houseDistricts: 450 }]),
+            }),
+          };
+        }
+        if (name === "electedOfficials") {
+          return {
+            findOne: vi.fn().mockImplementation((filter: Doc) => {
+              if (filter.officeType === "president") {
+                return Promise.resolve({
+                  countryId: "RU",
+                  officeType: "president",
+                  nppId: presidentNppId,
+                  characterName: "Test President",
+                  party: "1",
+                });
+              }
+              if (filter.officeType === "primeMinister") {
+                return Promise.resolve({
+                  countryId: "RU",
+                  officeType: "primeMinister",
+                  nppId: pmNppId,
+                  characterName: "Test PM",
+                  party: "1",
+                });
+              }
+              return Promise.resolve(null);
+            }),
+            find: vi.fn().mockReturnValue({
+              toArray: vi.fn().mockResolvedValue([
+                { party: "1", seatsHeld: 324 },
+                { party: "2", seatsHeld: 57 },
+              ]),
+            }),
+          };
+        }
+        if (name === "governmentFormations") {
+          return {
+            updateOne: vi.fn().mockImplementation((filter: Doc, update: Doc) => {
+              upserts.push({ filter, update });
+              return Promise.resolve({});
+            }),
+          };
+        }
+        return {};
+      }),
+    };
+    await seedRUGovernmentFormation(db as never, vi.fn(), "2027-default");
+    expect(upserts).toHaveLength(1);
+    const set = (upserts[0].update as { $set: Doc }).$set;
+    expect(set).toMatchObject({
+      status: "formed",
+      formationType: "majority",
+      presidentNppId,
+      presidentName: "Test President",
+      hosNppId: presidentNppId,
+      hosName: "Test President",
+      pmNppId,
+      pmName: "Test PM",
+      governingPartyId: "1",
+      totalSeats: 450,
+      majorityThreshold: 226,
+      totalSeatsSupporting: 324,
+      seatsByParty: { "1": 324, "2": 57 },
+    });
+  });
 });

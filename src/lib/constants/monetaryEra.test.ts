@@ -121,10 +121,10 @@ describe("getEraMonetaryBaseline", () => {
       expect(getEraMonetaryBaseline(countryId, 2015)).toBeUndefined();
       expect(getEraTrendGdpGrowth(countryId, 2015)).toBeUndefined();
     }
-    // A 2019-default world can never see a historical year: currentYear starts
-    // at 2019 and only advances, so resolution is always modern.
+    // A 2019-default world sees modern resolution in 2019 and enters the
+    // authored 2027+ macro arc (2% ECB target instead of the 1979 global fallback).
     expect(getEraMonetaryBaseline("IT", 2019)).toBeUndefined();
-    expect(getEraMonetaryBaseline("IT", 2067)).toBeUndefined();
+    expect(getEraMonetaryBaseline("IT", 2067)).toMatchObject({ targetInflation: 2 });
   });
 
   it("fail-safe: absent or non-finite years resolve modern", () => {

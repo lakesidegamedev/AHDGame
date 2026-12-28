@@ -19,12 +19,8 @@ import {
   formatBonusMagnitude,
   shortMetricLabel,
 } from "./BonusImpactPills";
-import {
-  formatBudgetAmount,
-  formatExactCurrency,
-  formatSignedBudgetAmount,
-  usesCompactBudgetScale,
-} from "./supplyMoneyFormat";
+import { usesCompactBudgetScale } from "./supplyMoneyFormat";
+import { useBudgetCurrencyFormat } from "./useBudgetCurrencyFormat";
 
 type StatementLine = SupplyStatement["lines"][number];
 type ScopeFilter = "all" | "editable" | "fixed" | "changed" | "cancelled";
@@ -150,12 +146,12 @@ export function SupplyStatementTable({
   const [forceExpandAll, setForceExpandAll] = useState<boolean | null>(null);
 
   const compactScale = usesCompactBudgetScale(statement.baselineTotal);
+  const budgetFmt = useBudgetCurrencyFormat(statement.currencyCode);
   const amount = (value: number | null | undefined) =>
-    formatBudgetAmount(value, statement.currencyCode, compactScale);
+    budgetFmt.formatCompact(value, { compactScale });
   const signed = (value: number | null | undefined) =>
-    formatSignedBudgetAmount(value, statement.currencyCode, compactScale);
-  const exact = (value: number | null | undefined) =>
-    formatExactCurrency(value, statement.currencyCode);
+    budgetFmt.formatCompact(value, { compactScale, signed: true });
+  const exact = (value: number | null | undefined) => budgetFmt.formatFull(value);
 
   const annualChange =
     statement.currentTotal === null || statement.proposedTotal === null
@@ -330,7 +326,7 @@ export function SupplyStatementTable({
                 : "",
             turn: plan.periodStart,
             basis: plan.packageId ? t("billAuthority") : t(`basis.${statement.basis}`),
-            currency: statement.currencyCode,
+            currency: budgetFmt.isConverted ? budgetFmt.displayCode : statement.currencyCode,
           })}
         </p>
       </div>

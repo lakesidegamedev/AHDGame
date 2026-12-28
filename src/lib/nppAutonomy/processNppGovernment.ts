@@ -86,6 +86,7 @@ import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+import { getCountryState } from "@/lib/countryState";
 
 /**
  * Routine agenda review interval, measured in game-calendar years (48 turns).
@@ -211,12 +212,12 @@ async function processNppGovernmentDomestic(
     };
   }
 
-  const config = getCountryConfig(countryId, preset);
+  const runtimeState = await getCountryState(db, countryId);
   const planned = isPlannedEconomy(countryId, currentYear, commandEconomyEnabled);
 
   // 1. Executive formation (presidential is the V1-new path).
   let seatedExecutive = false;
-  if (isPresidentialGovernmentType(config.governmentType)) {
+  if (isPresidentialGovernmentType(runtimeState.governmentType)) {
     seatedExecutive = await appointNppPresident(db, countryId, currentTurn, now, preset);
   }
 

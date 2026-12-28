@@ -56,6 +56,7 @@ import {
 
 import { discordGateReducer, initialDiscordGateState } from "./discordGateState";
 import { ACCOUNT_CHANGED_MESSAGE } from "@/lib/auth/rules/providerLinkSession";
+import { isRpRegionId } from "@/lib/world/rp/rpModeManifest";
 
 const JP_REGION_ID_SET = new Set(JP_REGIONS.map((r) => r.id));
 
@@ -84,12 +85,20 @@ function pick<T>(arr: readonly T[]): T {
 /** Upload budget for the optional portrait/header, in ms. */
 const IMAGE_UPLOAD_BUDGET_MS = 15_000;
 
-/** Region wording differs by country — the UK and Japan have no "states". */
-function regionNounFor(countryId: string): string {
-  return countryId === "uk" || countryId === "jp" ? "region" : "state";
+/** Region wording differs by country; UK, Japan, and RP macro-regions use "region". */
+function regionNounFor(countryId: string, states?: readonly { _id: string }[]): string {
+  return countryId === "uk" ||
+    countryId === "jp" ||
+    Boolean(states?.some((s) => isRpRegionId(s._id)))
+    ? "region"
+    : "state";
 }
 
-function useCreateCharacterClientContext() {
+function useCreateCharacterClientContext({
+  countryPlayerCounts = {},
+}: {
+  countryPlayerCounts?: Record<string, number>;
+} = {}) {
   const router = useRouter();
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
@@ -109,8 +118,18 @@ function useCreateCharacterClientContext() {
     userId: null as string | null,
     draftRestored: false,
     occupiedCountryIds: [] as string[],
+    secondProfileUnlockAt: null as string | null,
+    secondProfileCheckedAtMs: 0,
   });
-  const { authUnavailable, dataLoadFailed, userId, draftRestored, occupiedCountryIds } = loadState;
+  const {
+    authUnavailable,
+    dataLoadFailed,
+    userId,
+    draftRestored,
+    occupiedCountryIds,
+    secondProfileUnlockAt,
+    secondProfileCheckedAtMs,
+  } = loadState;
   const patchLoadState = useCallback(
     (patch: Partial<typeof loadState>) => setLoadState((prev) => ({ ...prev, ...patch })),
     []
@@ -253,6 +272,14 @@ function useCreateCharacterClientContext() {
     [country, states]
   );
 
+  // Auto-select the sole national region when a country has exactly 1 region
+  // (RP mode *_ALL), even before the player opens the region step.
+  useEffect(() => {
+    if (country && filteredStates.length === 1 && formData.homeState !== filteredStates[0]._id) {
+      setFormData((prev) => ({ ...prev, homeState: filteredStates[0]._id }));
+    }
+  }, [country, filteredStates, formData.homeState]);
+
   const parties = useMemo(
     () => (partyOptionsLoadedFor === country ? partyOptions : []),
     [partyOptionsLoadedFor, country, partyOptions]
@@ -371,6 +398,11 @@ function useCreateCharacterClientContext() {
           userId: typeof data.user.id === "string" ? data.user.id : null,
           draftRestored: true,
           occupiedCountryIds: occupied,
+          secondProfileUnlockAt:
+            typeof data.user.secondProfileUnlockAt === "string"
+              ? data.user.secondProfileUnlockAt
+              : null,
+          secondProfileCheckedAtMs: Date.now(),
         });
         patchLoadState({ authUnavailable: false });
         setAuthChecked(true);
@@ -551,6 +583,16 @@ function useCreateCharacterClientContext() {
       setError(ACCOUNT_CHANGED_MESSAGE);
       return;
     }
+    if (!isAdmin && secondProfileUnlockAt) {
+      const unlockMs = new Date(secondProfileUnlockAt).getTime();
+      if (!Number.isNaN(unlockMs) && unlockMs > Date.now()) {
+        const remainingHours = Math.max(1, Math.ceil((unlockMs - Date.now()) / 3_600_000));
+        setError(
+          `You can create a second character in another country in ${remainingHours} hour(s) (24 hours after your first character).`
+        );
+        return;
+      }
+    }
     setIsLoading(true);
     setError("");
     // Save what is being filed right now, ahead of the debounced autosave, so
@@ -578,7 +620,7 @@ function useCreateCharacterClientContext() {
     }
 
     if (!formData.homeState) {
-      setError(`Please select a home ${regionNounFor(country)}`);
+      setError(`Please select a home ${regionNounFor(country, filteredStates)}`);
       setIsLoading(false);
       return;
     }
@@ -692,7 +734,19 @@ function useCreateCharacterClientContext() {
     economic: formData.policyPositions.economic,
     social: formData.policyPositions.social,
   };
-  const regionNoun = regionNounFor(country);
+  const regionNoun = regionNounFor(country, filteredStates);
+  const secondProfileUnlockDate = useMemo(() => {
+    if (isAdmin || !secondProfileUnlockAt) return null;
+    const parsed = new Date(secondProfileUnlockAt);
+    if (Number.isNaN(parsed.getTime())) return null;
+    return parsed.getTime() > secondProfileCheckedAtMs ? parsed : null;
+  }, [isAdmin, secondProfileUnlockAt, secondProfileCheckedAtMs]);
+  const secondProfileRemainingHours = secondProfileUnlockDate
+    ? Math.max(
+        1,
+        Math.ceil((secondProfileUnlockDate.getTime() - secondProfileCheckedAtMs) / 3_600_000)
+      )
+    : 0;
   const selectedCountry = countryOptions?.find((o) => o.id === country) ?? null;
   const selectedState = filteredStates.find((s) => s._id === formData.homeState) ?? null;
 
@@ -770,6 +824,15 @@ function useCreateCharacterClientContext() {
 
   const statPointsLeft = pointsRemaining(stats);
   const requirements: CandidateFileRequirement[] = [
+    ...(secondProfileUnlockDate
+      ? [
+          {
+            key: "secondProfileCooldown",
+            label: `Wait ${secondProfileRemainingHours} hour${secondProfileRemainingHours === 1 ? "" : "s"} before creating a second character`,
+            met: false,
+          },
+        ]
+      : []),
     ...(discordAccountChanged
       ? [{ key: "account", label: "Reload your signed-in account", met: false }]
       : []),
@@ -801,6 +864,19 @@ function useCreateCharacterClientContext() {
   // a time through ConversationShell. Same components, same validation, same
   // submit handler either way, so the filed payload cannot drift between
   // flows.
+  const secondProfileCooldownBanner = secondProfileUnlockDate ? (
+    <div
+      role="status"
+      className="rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 text-body-sm text-foreground"
+    >
+      <p className="font-semibold">Second character cooldown active</p>
+      <p className="mt-1 text-muted">
+        You can create a second character in another country in {secondProfileRemainingHours}{" "}
+        hour(s) (24 hours after your first character). Unlocks at{" "}
+        {`${secondProfileUnlockDate.toISOString().slice(0, 16).replace("T", " ")} UTC`}.
+      </p>
+    </div>
+  ) : null;
   const errorBanner = error ? (
     <div
       ref={errorRef}
@@ -826,6 +902,7 @@ function useCreateCharacterClientContext() {
       countriesLoading,
       country,
       countryOptions,
+      countryPlayerCounts,
       creationInfo,
       dataLoadFailed,
       discordData,
@@ -835,6 +912,7 @@ function useCreateCharacterClientContext() {
       dispatchDiscord,
       electorate,
       errorBanner,
+      secondProfileCooldownBanner,
       filteredStates,
       formData,
       handleChatProgress,

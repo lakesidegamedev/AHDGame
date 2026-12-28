@@ -1,6 +1,7 @@
 import type { Db } from "mongodb";
 import { decodeSectorSnapshots } from "@/lib/db/sectorSnapshot";
 import { isBackgroundInPreset } from "@/lib/world/eraRoster";
+import { isRpBackgroundCountry, type RegionMode } from "@/lib/world/rp/rpModeManifest";
 import { ObjectId } from "mongodb";
 import type { AnyBulkWriteOperation } from "mongodb";
 import type { Character, CorporateSector } from "@/lib/db/types";
@@ -41,6 +42,7 @@ import type { FinancialTxLogEntry } from "@/lib/db/types/financialTxLog";
 import { processLabourRelationsTurn } from "./labourRelationsTurn";
 import { loadCollectiveAgreementEffects } from "@/lib/unions/collectiveAgreementEffects";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
@@ -172,6 +174,7 @@ export async function processUnionsTurn(db: Db, turn?: number): Promise<UnionsTu
   const setup = [
     unionsCollection(db).countDocuments({}),
     getGameStatePresetOrDefault(db),
+    gameStateCollection(db).findOne({ _id: "current" }, { projection: { regionMode: 1 } }),
     statesCollection(db).distinct("countryId", { _id: { $not: /^NATIONAL_/ } }),
     getBannedUnionCountryIds(db),
     federalBudgetCollection(db)
@@ -183,6 +186,7 @@ export async function processUnionsTurn(db: Db, turn?: number): Promise<UnionsTu
   const [
     unionCount,
     preset,
+    gameStateDoc,
     countries,
     bannedUnionCountryIds,
     enforcementBudgets,
@@ -191,8 +195,11 @@ export async function processUnionsTurn(db: Db, turn?: number): Promise<UnionsTu
     await Promise.allSettled(setup);
     throw error;
   });
+  const regionMode: RegionMode = gameStateDoc?.regionMode === "rp" ? "rp" : "full";
   const seededCountryIds = countries.filter(
-    (countryId) => !isBackgroundInPreset(preset, countryId)
+    (countryId) =>
+      !isBackgroundInPreset(preset, countryId) &&
+      !isRpBackgroundCountry(preset, countryId, regionMode)
   );
   const expectedUnionCount = seededCountryIds.length * OPERATING_SECTOR_TYPES.length;
   if (unionCount < expectedUnionCount) {
@@ -200,7 +207,7 @@ export async function processUnionsTurn(db: Db, turn?: number): Promise<UnionsTu
       unionCount,
       expectedUnionCount,
     });
-    await seedUnions(db, (msg) => logger.warn("unionsTurn", msg), preset, false);
+    await seedUnions(db, (msg) => logger.warn("unionsTurn", msg), preset, false, regionMode);
   }
 
   // Union strength decay. Unlike dues and pressure this runs for EVERY union,

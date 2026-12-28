@@ -40,7 +40,9 @@ import {
   processUKRBillLifecycle,
   processBLRBillLifecycle,
   processBALBillLifecycle,
+  processOnePartyBillLifecycleForCountry,
 } from "@/lib/turn/onePartyBillLifecycle";
+import { ensureTRPresidentialElection } from "@/lib/elections/scheduling/countries/rp2027ExpandedSpecs";
 import {
   ensureUKElections,
   ensureUKRegionalCouncilElections,
@@ -64,6 +66,8 @@ import {
   ensureRURepublicSovietElections,
   ensureRUGovernorElections,
   ensureRUUnionCongressElections,
+  ensureRUDumaElections,
+  ensureRUPresidentialElection,
   ensureDDVolkskammerElections,
   ensureDDLandAssemblyElections,
   ensureDDGovernorElections,
@@ -76,6 +80,7 @@ import {
   ensureWALElections,
   ensureFRElections,
   ensureFRSenateElections,
+  ensureFRPresidentialElection,
   ensureITElections,
   ensureITSenateElections,
   ensureESElections,
@@ -88,6 +93,7 @@ import {
   ensureTRSenateElections,
   ensurePLElections,
   ensurePLSenateElections,
+  ensurePLPresidentialElection,
   ensureCSElections,
   ensureCSNationsElections,
   ensureHUElections,
@@ -95,12 +101,31 @@ import {
   ensureBGElections,
   ensureYUElections,
   ensureUKRElections,
+  ensureUKRRadaElections,
+  ensureUKRPresidentialElection,
   ensureBLRElections,
   ensureBALElections,
   ensureSCOGovernorElections,
   ensureWALGovernorElections,
   ensureSCORegionalCouncilElections,
   ensureWALRegionalCouncilElections,
+  ensureMXDeputiesElections,
+  ensureMXSenateElections,
+  ensureMXPresidentialElection,
+  ensureZANationalAssemblyElections,
+  ensureARDeputiesElections,
+  ensureARSenateElections,
+  ensureARPresidentialElection,
+  ensureINLokSabhaElections,
+  ensureINRajyaSabhaElections,
+  ensureAUHouseElections,
+  ensureKRNationalAssemblyElections,
+  ensureKRPresidentialElection,
+  ensureTWLegislativeYuanElections,
+  ensureTWPresidentialElection,
+  ensureSAMajlisAlShuraElections,
+  ensureIRMajlisElections,
+  ensureIRPresidentialElection,
 } from "@/lib/elections/scheduling";
 import {
   getParliamentaryCountryIds,
@@ -174,7 +199,16 @@ export interface CountryBillPhaseEntry {
     | "fiBillLifecycle"
     | "grBillLifecycle"
     | "brBillLifecycle"
-    | "ngBillLifecycle";
+    | "ngBillLifecycle"
+    | "irBillLifecycle"
+    | "inBillLifecycle"
+    | "auBillLifecycle"
+    | "krBillLifecycle"
+    | "twBillLifecycle"
+    | "mxBillLifecycle"
+    | "zaBillLifecycle"
+    | "arBillLifecycle"
+    | "saBillLifecycle";
   fn: (deadlineNow: Date, context?: BillLifecycleRuntimeContext) => Promise<unknown>;
   emptyResult: Record<string, number | boolean>;
 }
@@ -353,6 +387,51 @@ export const COUNTRY_BILL_PHASES: Partial<Record<CountryId, CountryBillPhaseEntr
     fn: (now, context) => runBillLifecycleForConfiguredCountry("NG", now, context),
     emptyResult: { enacted: 0, failed: 0 },
   },
+  IR: {
+    phaseName: "irBillLifecycle",
+    fn: (now, context) => runBillLifecycleForConfiguredCountry("IR", now, context),
+    emptyResult: { enacted: 0, failed: 0 },
+  },
+  IN: {
+    phaseName: "inBillLifecycle",
+    fn: (now, context) => runBillLifecycleForConfiguredCountry("IN", now, context),
+    emptyResult: { enacted: 0, failed: 0 },
+  },
+  AU: {
+    phaseName: "auBillLifecycle",
+    fn: (now, context) => runBillLifecycleForConfiguredCountry("AU", now, context),
+    emptyResult: { enacted: 0, failed: 0 },
+  },
+  KR: {
+    phaseName: "krBillLifecycle",
+    fn: (now, context) => runBillLifecycleForConfiguredCountry("KR", now, context),
+    emptyResult: { enacted: 0, failed: 0 },
+  },
+  TW: {
+    phaseName: "twBillLifecycle",
+    fn: (now, context) => runBillLifecycleForConfiguredCountry("TW", now, context),
+    emptyResult: { enacted: 0, failed: 0 },
+  },
+  MX: {
+    phaseName: "mxBillLifecycle",
+    fn: (now, context) => runBillLifecycleForConfiguredCountry("MX", now, context),
+    emptyResult: { enacted: 0, failed: 0 },
+  },
+  ZA: {
+    phaseName: "zaBillLifecycle",
+    fn: (now, context) => runBillLifecycleForConfiguredCountry("ZA", now, context),
+    emptyResult: { enacted: 0, failed: 0 },
+  },
+  AR: {
+    phaseName: "arBillLifecycle",
+    fn: (now, context) => runBillLifecycleForConfiguredCountry("AR", now, context),
+    emptyResult: { enacted: 0, failed: 0 },
+  },
+  SA: {
+    phaseName: "saBillLifecycle",
+    fn: (now, context) => processOnePartyBillLifecycleForCountry("SA", now, context),
+    emptyResult: { enacted: 0, failed: 0 },
+  },
 };
 
 // ─── Election coverage registry ───────────────────────────────────────────────
@@ -425,6 +504,9 @@ export const COUNTRY_ELECTION_PHASES: Partial<Record<CountryId, CountryElectionP
     { name: "ruGovernorElections", fn: ensureRUGovernorElections },
     // 1991 Soviet Congress of People's Deputies; gated to the Union constitution.
     { name: "ruUnionCongressElections", fn: ensureRUUnionCongressElections },
+    // 2027 Russian Federation State Duma and direct presidential elections.
+    { name: "ruDumaElections", fn: ensureRUDumaElections },
+    { name: "ruPresidentialElection", fn: ensureRUPresidentialElection },
   ],
   // DD Volkskammer + Land assemblies + Land First Secretaries: status-gated,
   // era-gated (null anchor outside 1953/1979) like RU, per-game countryGameStates
@@ -442,6 +524,7 @@ export const COUNTRY_ELECTION_PHASES: Partial<Record<CountryId, CountryElectionP
   PL: [
     { name: "plSejmElections", fn: ensurePLElections },
     { name: "plSenateElections", fn: ensurePLSenateElections },
+    { name: "plPresidentialElection", fn: ensurePLPresidentialElection },
   ],
   CS: [
     { name: "csChamberOfThePeopleElections", fn: ensureCSElections },
@@ -453,7 +536,11 @@ export const COUNTRY_ELECTION_PHASES: Partial<Record<CountryId, CountryElectionP
   YU: [{ name: "yuFederalAssemblyElections", fn: ensureYUElections }],
   // Union republics - republican Supreme Soviets. Same registry shape as the
   // satellites, different canonical anchor (see ensureUKRElections).
-  UKR: [{ name: "ukrSupremeSovietElections", fn: ensureUKRElections }],
+  UKR: [
+    { name: "ukrSupremeSovietElections", fn: ensureUKRElections },
+    { name: "ukrRadaElections", fn: ensureUKRRadaElections },
+    { name: "ukrPresidentialElection", fn: ensureUKRPresidentialElection },
+  ],
   BLR: [{ name: "blrSupremeSovietElections", fn: ensureBLRElections }],
   BAL: [{ name: "balSupremeSovietElections", fn: ensureBALElections }],
   // NG phases are no-ops while NG is `coming-soon` (gated in each ensure fn);
@@ -484,6 +571,7 @@ export const COUNTRY_ELECTION_PHASES: Partial<Record<CountryId, CountryElectionP
   FR: [
     { name: "frElections", fn: ensureFRElections },
     { name: "frSenateElections", fn: ensureFRSenateElections },
+    { name: "frPresidentialElection", fn: ensureFRPresidentialElection },
   ],
   IT: [
     { name: "itElections", fn: ensureITElections },
@@ -497,15 +585,67 @@ export const COUNTRY_ELECTION_PHASES: Partial<Record<CountryId, CountryElectionP
   TR: [
     { name: "trElections", fn: ensureTRElections },
     { name: "trSenateElections", fn: ensureTRSenateElections },
+    { name: "trPresidentialElection", fn: ensureTRPresidentialElection },
   ],
   // Split out of TR's phase, where they had been piggybacking: unrelated
   // countries whose elections only ran while Turkey's phase ran.
   GR: [{ name: "grElections", fn: ensureGRElections }],
   AT: [{ name: "atElections", fn: ensureATElections }],
   FI: [{ name: "fiElections", fn: ensureFIElections }],
+  MX: [
+    { name: "mxDeputiesElections", fn: ensureMXDeputiesElections },
+    { name: "mxSenateElections", fn: ensureMXSenateElections },
+    { name: "mxPresidentialElection", fn: ensureMXPresidentialElection },
+  ],
+  ZA: [{ name: "zaNationalAssemblyElections", fn: ensureZANationalAssemblyElections }],
+  AR: [
+    { name: "arDeputiesElections", fn: ensureARDeputiesElections },
+    { name: "arSenateElections", fn: ensureARSenateElections },
+    { name: "arPresidentialElection", fn: ensureARPresidentialElection },
+  ],
+  IN: [
+    { name: "inLokSabhaElections", fn: ensureINLokSabhaElections },
+    { name: "inRajyaSabhaElections", fn: ensureINRajyaSabhaElections },
+  ],
+  AU: [{ name: "auHouseElections", fn: ensureAUHouseElections }],
+  KR: [
+    { name: "krNationalAssemblyElections", fn: ensureKRNationalAssemblyElections },
+    { name: "krPresidentialElection", fn: ensureKRPresidentialElection },
+  ],
+  TW: [
+    { name: "twLegislativeYuanElections", fn: ensureTWLegislativeYuanElections },
+    { name: "twPresidentialElection", fn: ensureTWPresidentialElection },
+  ],
+  SA: [{ name: "saMajlisAlShuraElections", fn: ensureSAMajlisAlShuraElections }],
+  IR: [
+    { name: "irMajlisElections", fn: ensureIRMajlisElections },
+    { name: "irPresidentialElection", fn: ensureIRPresidentialElection },
+  ],
 };
 
 // ─── Parliamentary government helpers ─────────────────────────────────────────
+
+const LOWER_CHAMBER_ELECTION_TYPE_OVERRIDES: Partial<Record<CountryId, string>> = {
+  IR: "irMajlis",
+  MX: "mxDeputies",
+  AU: "auHouse",
+  KR: "krNationalAssembly",
+  ZA: "zaNationalAssembly",
+  AR: "arDeputies",
+  UKR: "radaDeputy",
+  RU: "dumaDeputy",
+};
+
+function lowerChamberElectionTypesFor(
+  countryId: CountryId,
+  preset: string | undefined
+): { regular: string[]; snap: string[] } {
+  const key = getCountryConfig(countryId, preset).legislature.lowerChamber.key;
+  const override = LOWER_CHAMBER_ELECTION_TYPE_OVERRIDES[countryId];
+  const regular = override && override !== key ? [key, override] : [key];
+  const snap = regular.map((t) => `snap_${t}`);
+  return { regular, snap };
+}
 
 /**
  * Runs post-election government-formation phases for ALL parliamentary countries.
@@ -542,8 +682,8 @@ export async function runPostElectionGovernmentPhases(
     const electionTypes = [
       ...new Set(
         countryIds.flatMap((id) => {
-          const key = getCountryConfig(id, preset).legislature.lowerChamber.key;
-          return [key, `snap_${key}`];
+          const { regular, snap } = lowerChamberElectionTypesFor(id, preset);
+          return [...regular, ...snap];
         })
       ),
     ];
@@ -573,9 +713,9 @@ export async function runPostElectionGovernmentPhases(
     ]);
     const recentByCountry = new Map<CountryId, Election>();
     for (const election of recent) {
-      const lower = getCountryConfig(election.countryId, preset).legislature.lowerChamber.key;
+      const { regular, snap } = lowerChamberElectionTypesFor(election.countryId, preset);
       if (
-        (election.electionType === lower || election.electionType === `snap_${lower}`) &&
+        (regular.includes(election.electionType) || snap.includes(election.electionType)) &&
         !recentByCountry.has(election.countryId)
       )
         recentByCountry.set(election.countryId, election);
@@ -586,15 +726,15 @@ export async function runPostElectionGovernmentPhases(
 
     await runInLanes(countryIds, 8, async (countryId) => {
       const config = getCountryConfig(countryId, preset);
-      const lowerChamberKey = config.legislature.lowerChamber.key;
-      const snapKey = `snap_${lowerChamberKey}`;
+      const { snap } = lowerChamberElectionTypesFor(countryId, preset);
 
       const recentElection = recentByCountry.get(countryId);
       if (!recentElection) return;
+      const isSnap = snap.includes(recentElection.electionType);
       // A next-cycle staged race must not block completion of this slate.
       if (
-        recentElection.electionType === snapKey
-          ? liveSnaps.has(`${countryId}:${snapKey}:${recentElection.startTurn}`)
+        isSnap
+          ? liveSnaps.has(`${countryId}:${recentElection.electionType}:${recentElection.startTurn}`)
           : liveSlates.has(`${countryId}:${recentElection.electionType}:${recentElection.cycle}`)
       )
         return;
@@ -615,7 +755,7 @@ export async function runPostElectionGovernmentPhases(
         governmentFormed[countryId] = true;
         const completedTurn = currentTurn ?? recentElection.endTurn;
         if (
-          recentElection.electionType === snapKey &&
+          isSnap &&
           typeof recentElection.startTurn === "number" &&
           Number.isSafeInteger(recentElection.startTurn) &&
           recentElection.startTurn >= 0 &&

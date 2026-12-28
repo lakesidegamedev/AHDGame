@@ -40,7 +40,8 @@
         "name": "Senate",
         "shortName": "Senate",
         "seats": 105,
-        "description": "105 appointed senators, apportioned by region. Revises and delays legislation but rarely defeats the elected House."
+        "description": "105 appointed senators, apportioned by region. Revises and delays legislation but rarely defeats the elected House.",
+        "elected": false
       }
     },
     "subNationalChamber": {

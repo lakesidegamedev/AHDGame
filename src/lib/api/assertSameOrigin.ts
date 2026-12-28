@@ -21,8 +21,10 @@ import { runtimeConfig } from "@/lib/config/runtime";
  */
 function hostOf(headerValue: string | null): string | null {
   if (!headerValue) return null;
+  const trimmed = headerValue.trim();
+  if (!trimmed || trimmed.toLowerCase() === "null") return null;
   try {
-    return new URL(headerValue).host;
+    return new URL(trimmed).host.toLowerCase();
   } catch {
     return null;
   }
@@ -36,24 +38,49 @@ function allowedOriginHosts(): Set<string> {
     const trimmed = raw.trim();
     if (!trimmed) continue;
     // Accept either a bare host or a full URL.
-    hosts.add(hostOf(trimmed) ?? trimmed);
+    hosts.add((hostOf(trimmed) ?? trimmed).toLowerCase());
   }
   return hosts;
+}
+
+function rejectCrossOrigin(): NextResponse {
+  return NextResponse.json(forbidden("Cross-origin request rejected.").toJson(), { status: 403 });
+}
+
+export interface AssertSameOriginOptions {
+  /** Reject requests carrying neither Origin nor Referer unless Sec-Fetch-Site is same-origin. */
+  requireHeader?: boolean;
 }
 
 /**
  * Returns a 403 response if the request's Origin/Referer is cross-origin and
  * not allowlisted, or `null` if the request may proceed.
  */
-export function assertSameOrigin(request: Request): NextResponse | null {
-  const claimedHost =
-    hostOf(request.headers.get("origin")) ?? hostOf(request.headers.get("referer"));
-  if (!claimedHost) return null;
+export function assertSameOrigin(
+  request: Request,
+  options?: AssertSameOriginOptions
+): NextResponse | null {
+  const rawOrigin = request.headers.get("origin");
+  const rawReferer = request.headers.get("referer");
 
-  const host = request.headers.get("host");
+  let claimedHost: string | null = null;
+  if (rawOrigin !== null) {
+    claimedHost = hostOf(rawOrigin);
+    if (!claimedHost) return rejectCrossOrigin();
+  } else if (rawReferer !== null) {
+    claimedHost = hostOf(rawReferer);
+    if (!claimedHost) return rejectCrossOrigin();
+  } else if (options?.requireHeader) {
+    const fetchSite = request.headers.get("sec-fetch-site")?.toLowerCase();
+    return fetchSite === "same-origin" ? null : rejectCrossOrigin();
+  } else {
+    return null;
+  }
+
+  const host = request.headers.get("host")?.trim().toLowerCase();
   if (host && claimedHost === host) return null;
 
   if (allowedOriginHosts().has(claimedHost)) return null;
 
-  return NextResponse.json(forbidden("Cross-origin request rejected.").toJson(), { status: 403 });
+  return rejectCrossOrigin();
 }

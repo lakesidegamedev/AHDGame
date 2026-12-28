@@ -293,6 +293,16 @@ export const PRESERVED: CollectionEntry[] = [
       "Short-lived Lakeside session hop transactions expire through a TTL index and remain independent of game-world resets.",
   },
   {
+    name: "worldAccessCodes",
+    category: "preserved",
+    notes: "Access and invite-chain codes survive world resets.",
+  },
+  {
+    name: "worldAccessGrants",
+    category: "preserved",
+    notes: "Direct pre-login world access grants survive world resets.",
+  },
+  {
     name: "centralLoginShadowEvents",
     category: "preserved",
     notes: "Central account login shadow comparison events survive world resets.",

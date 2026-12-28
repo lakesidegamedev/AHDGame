@@ -8,6 +8,7 @@ import type { CreateCharacterClientViewContext } from "./CreateCharacterClient";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { formatCount } from "@/lib/ui/numbers";
 
 import { bypassNextImageOptimization } from "@/lib/images/bypassImageOptimization";
 import { ideologyLabel } from "@/lib/registration/alignment";
@@ -33,15 +34,45 @@ import { writeCreateCharacterDraft } from "./createCharacterDraft";
 function countryHeroUrl(id: string | null | undefined): string {
   switch (id?.toLowerCase()) {
     case "us":
-      return "/static/heroes/white-house.webp";
+      return "/static/heroes/countries/us.webp";
     case "uk":
-      return "/static/heroes/downing-street.webp";
+      return "/static/heroes/countries/uk.webp";
     case "de":
-      return "/static/heroes/reichstag.webp";
+      return "/static/heroes/countries/de.webp";
     case "jp":
-      return "/static/heroes/national-diet.webp";
+      return "/static/heroes/countries/jp.webp";
     case "cn":
-      return "/static/heroes/great-hall-of-the-people.webp";
+      return "/static/heroes/countries/cn.webp";
+    case "ru":
+      return "/static/heroes/countries/ru.webp";
+    case "fr":
+      return "/static/heroes/countries/fr.webp";
+    case "br":
+      return "/static/heroes/countries/br.webp";
+    case "in":
+      return "/static/heroes/countries/in.webp";
+    case "au":
+      return "/static/heroes/countries/au.webp";
+    case "ukr":
+      return "/static/heroes/countries/ukr.webp";
+    case "kr":
+      return "/static/heroes/countries/kr.webp";
+    case "tw":
+      return "/static/heroes/countries/tw.webp";
+    case "sa":
+      return "/static/heroes/countries/sa.webp";
+    case "ir":
+      return "/static/heroes/countries/ir.webp";
+    case "tr":
+      return "/static/heroes/countries/tr.webp";
+    case "it":
+      return "/static/heroes/countries/it.webp";
+    case "ng":
+      return "/static/heroes/countries/ng.webp";
+    case "mx":
+      return "/static/heroes/countries/mx.webp";
+    case "za":
+      return "/static/heroes/countries/za.webp";
     default:
       return "/static/actions/2027/hero.webp";
   }
@@ -63,6 +94,7 @@ export function renderCreateCharacterClientView(
     compassTouched,
     country,
     countryOptions,
+    countryPlayerCounts,
     creationInfo,
     dataLoadFailed,
     discordData,
@@ -72,6 +104,7 @@ export function renderCreateCharacterClientView(
     dispatchDiscord,
     electorate,
     errorBanner,
+    secondProfileCooldownBanner,
     filteredStates,
     formData,
     handleChatProgress,
@@ -186,6 +219,12 @@ export function renderCreateCharacterClientView(
                     </span>
                     <span className="mt-0.5 block truncate text-body-sm text-muted">
                       {option.desc}
+                    </span>
+                    <span className="mt-1 inline-flex items-center rounded-full border border-card-border bg-card-muted px-2 py-0.5 text-caption tabular-nums text-muted">
+                      {formatCount(countryPlayerCounts[option.id.toUpperCase()] ?? 0)}{" "}
+                      {(countryPlayerCounts[option.id.toUpperCase()] ?? 0) === 1
+                        ? "player"
+                        : "players"}
                     </span>
                   </span>
                   <span
@@ -735,6 +774,9 @@ export function renderCreateCharacterClientView(
         <div className="mx-auto grid max-w-7xl grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
           {/* ── Working column ──────────────────────────────────────────── */}
           <div className="min-w-0">
+            {secondProfileCooldownBanner && (
+              <div className="mb-4">{secondProfileCooldownBanner}</div>
+            )}
             {chatMode ? (
               <ConversationShell
                 steps={conversationSteps}

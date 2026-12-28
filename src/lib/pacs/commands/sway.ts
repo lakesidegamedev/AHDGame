@@ -419,9 +419,12 @@ export async function createSwayOffer(
   if (!isPoliticalGroupHead(group, character._id)) {
     throw forbidden("Only the lobby head can offer campaign funds to sway a bill.");
   }
-  if (input.idempotencyKey) {
+  const scopedIdempotencyKey = input.idempotencyKey
+    ? `${group._id.toHexString()}:${character._id.toHexString()}:${input.idempotencyKey}`
+    : undefined;
+  if (scopedIdempotencyKey) {
     const existing = await billSwayOffersCollection(db).findOne({
-      idempotencyKey: input.idempotencyKey,
+      idempotencyKey: scopedIdempotencyKey,
     });
     if (existing) return { offer: existing, duplicate: true };
   }
@@ -556,7 +559,7 @@ export async function createSwayOffer(
     resolvedTurn: null,
     // Omit the key when the caller supplied none: a stored null collides on
     // the sparse unique idempotencyKey index for the next unkeyed offer.
-    ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
+    ...(scopedIdempotencyKey ? { idempotencyKey: scopedIdempotencyKey } : {}),
     createdAt: now,
     updatedAt: now,
   };
@@ -579,6 +582,9 @@ export async function createSwayOffer(
   const groupFilter: Record<string, unknown> = {
     _id: group._id,
     actionBudget: { $gte: rules.swayActionCost },
+    scrutiny: group.scrutiny === undefined ? { $exists: false } : group.scrutiny,
+    restrictedUntilTurn:
+      group.restrictedUntilTurn === undefined ? { $exists: false } : group.restrictedUntilTurn,
     ...(totalTreasuryDebit > 0 ? { treasury: { $gte: totalTreasuryDebit } } : {}),
   };
 
@@ -710,9 +716,9 @@ export async function createSwayOffer(
     await runWithOptionalTransaction(run, () => run());
   } catch (error) {
     const code = (error as { code?: number } | undefined)?.code;
-    if (input.idempotencyKey && code === 11000) {
+    if (scopedIdempotencyKey && code === 11000) {
       const existing = await billSwayOffersCollection(db).findOne({
-        idempotencyKey: input.idempotencyKey,
+        idempotencyKey: scopedIdempotencyKey,
       });
       if (existing) return { offer: existing, duplicate: true };
     }

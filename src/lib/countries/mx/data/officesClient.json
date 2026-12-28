@@ -1,0 +1,59 @@
+{
+  "config": {
+    "governmentType": "presidential",
+    "regionLabel": "Macro-Region",
+    "legislature": {
+      "name": "Congress of the Union",
+      "lowerChamber": {
+        "key": "chamberOfDeputies",
+        "name": "Chamber of Deputies",
+        "shortName": "Deputies",
+        "seats": 500,
+        "description": "500-member Chamber of Deputies combining 300 single-member districts and 200 proportional seats for three-year terms."
+      },
+      "upperChamber": {
+        "key": "mxSenate",
+        "name": "Senate of the Republic",
+        "shortName": "Senate",
+        "seats": 128,
+        "description": "128-member Senate representing Mexico's states and proportional national lists for six-year terms.",
+        "elected": true
+      }
+    },
+    "officeTypes": [
+      {
+        "key": "president",
+        "label": "President",
+        "labelPlural": "Presidents",
+        "isExecutive": true,
+        "isSubNational": false,
+        "isHeadOfState": true
+      },
+      {
+        "key": "deputy",
+        "label": "Federal Deputy",
+        "labelPlural": "Federal Deputies",
+        "chamberKey": "chamberOfDeputies",
+        "isExecutive": false,
+        "isSubNational": false
+      },
+      {
+        "key": "mxSenate",
+        "label": "Senator",
+        "labelPlural": "Senators",
+        "chamberKey": "mxSenate",
+        "isExecutive": false,
+        "isSubNational": false
+      },
+      {
+        "key": "centralBankChair",
+        "label": "Governor of Banxico",
+        "labelPlural": "Governors of Banxico",
+        "isExecutive": false,
+        "isSubNational": false
+      }
+    ],
+    "lowerElectionSystem": { "snapElectionsAllowed": false },
+    "upperElectionSystem": { "snapElectionsAllowed": false }
+  }
+}

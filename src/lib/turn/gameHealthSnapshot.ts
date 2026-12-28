@@ -649,7 +649,16 @@ async function collectEconomyStats(db: Db): Promise<EconomyStats> {
       .find({}, { projection: { rate: 1, currencyCode: 1 } })
       .toArray(),
     (await getFederalBudgetCollection(db))
-      .find({}, { projection: { countryId: 1, "economicFactors.inflationRate": 1 } })
+      .find(
+        {},
+        {
+          projection: {
+            countryId: 1,
+            "economicFactors.inflationRate": 1,
+            "economicFactors.gdpGrowth": 1,
+          },
+        }
+      )
       .toArray(),
   ]);
   const centralBankMap = new Map(centralBanks.map((b) => [String(b.countryId ?? b._id), b]));
@@ -797,7 +806,13 @@ async function collectEconomyStats(db: Db): Promise<EconomyStats> {
 
   for (const [nationalId, countryId] of scoped) {
     const nationalMetrics = nationalId ? nationalMetricsMap.get(nationalId) : undefined;
-    const gdpGrowth = nationalMetrics?.economic?.gdpGrowth?.value ?? 0;
+    const budgetId = getNationalBudgetId(countryId as CountryId);
+    const budget = budgetMap.get(budgetId as string);
+    // Countries outside NATIONAL_SCOPE have no precomputed national macroMetrics
+    // doc, so read their live federalBudget.economicFactors.gdpGrowth instead of
+    // reporting a flat 0%.
+    const gdpGrowth =
+      nationalMetrics?.economic?.gdpGrowth?.value ?? budget?.economicFactors?.gdpGrowth ?? 0;
 
     const bank = centralBankMap.get(countryId);
     const interestRate = (bank?.primeRate as number) ?? 0;
@@ -825,8 +840,6 @@ async function collectEconomyStats(db: Db): Promise<EconomyStats> {
 
     const fundData = fundMap.get(countryId) ?? { avgFunds: 0, totalFunds: 0 };
 
-    const budgetId = getNationalBudgetId(countryId as CountryId);
-    const budget = budgetMap.get(budgetId as string);
     const inflationRate = budget?.economicFactors?.inflationRate ?? 0;
 
     byCountry[countryId as CountryId] = {

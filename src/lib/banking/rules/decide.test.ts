@@ -752,4 +752,21 @@ describe("lifecycle stage gate", () => {
       refusal: { code: "lifecycle" },
     });
   });
+
+  it("refuses inject_capital and upstream_cash when corporation treasury currency mismatches charter currency", () => {
+    const mismatched = snapshot({
+      currency: "USD",
+      corporationLiquidCurrency: "JPY",
+      corporationLiquidCapital: 1_500_000_000,
+      charter: retail({ cashReserves: 50_000_000, npcDeposits: 100_000_000 }),
+    });
+    expect(decide({ type: "inject_capital", amount: 1_000_000 }, mismatched)).toMatchObject({
+      allowed: false,
+      refusal: { code: "state", detail: "currency_mismatch" },
+    });
+    expect(decide({ type: "upstream_cash", amount: 1_000_000 }, mismatched)).toMatchObject({
+      allowed: false,
+      refusal: { code: "state", detail: "currency_mismatch" },
+    });
+  });
 });

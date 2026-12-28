@@ -1,6 +1,14 @@
 "use client";
 
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Toast, type ToastVariant } from "@/components/ui/Toast";
 
 interface ToastContextValue {
@@ -10,6 +18,7 @@ interface ToastContextValue {
 const ToastContext = createContext<ToastContextValue | null>(null);
 
 export function ToastProvider({ children }: { children: ReactNode }) {
+  const nextIdRef = useRef(0);
   const [toast, setToast] = useState<{
     id: number;
     message: string;
@@ -17,7 +26,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   } | null>(null);
 
   const showToast = useCallback((message: string, variant: ToastVariant = "success") => {
-    setToast({ id: Date.now(), message, variant });
+    nextIdRef.current += 1;
+    setToast({ id: nextIdRef.current, message, variant });
   }, []);
 
   const handleClose = useCallback(() => {

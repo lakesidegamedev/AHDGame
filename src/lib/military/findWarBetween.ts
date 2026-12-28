@@ -27,7 +27,7 @@ export async function findWarBetween(
   // confirms they are on OPPOSING rosters rather than side by side.
   const shared = await getConflictsCollection(db)
     .find({
-      status: { $ne: "resolved" },
+      status: { $nin: ["resolved", "terms_pending"] },
       $and: [
         { $or: [{ "sideA.countries": x }, { "sideB.countries": x }] },
         { $or: [{ "sideA.countries": y }, { "sideB.countries": y }] },

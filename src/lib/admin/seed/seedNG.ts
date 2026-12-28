@@ -353,7 +353,8 @@ export async function seedNGGovernors(
   db: Db,
   reset: boolean,
   log: (msg: string) => void,
-  preset: string
+  preset: string,
+  regionMode: "full" | "rp" = "full"
 ) {
   if (reset) {
     const officials = await electedOfficialsCollection(db)
@@ -377,6 +378,11 @@ export async function seedNGGovernors(
     log(
       `Reset: deleted ${officials.length} NG Governor NPP officials, retired ${nppIds.length} NPPs`
     );
+  }
+
+  if (regionMode === "rp") {
+    log(`Skipped NG Governors (${preset}): single-region RP mode`);
+    return;
   }
 
   // A background Nigeria (#5702) seats no NPP governors. The reset above still

@@ -3,12 +3,7 @@
 import FederationFinances from "./components/FederationFinances";
 import type { LegacyServiceSnapshot } from "@/lib/world/succession/legacyServiceSnapshot";
 import Link from "next/link";
-import {
-  TIER_ORDER,
-  TIER_LABELS,
-  TIER_COLORS,
-  TIER_STROKES,
-} from "@/components/landing/countryTiers";
+import { GLOBE_BORDER_PALETTE } from "./politicalMapColors";
 import dynamic from "next/dynamic";
 
 // The globe is the heaviest client surface on this page: d3-geo, topojson,
@@ -41,6 +36,8 @@ interface WorldClientProps {
   worldEntities: WorldEntityMapSnapshot;
   /** entityId → bloc, for the globe's Blocs mode. */
   blocMapData: BlocMapData;
+  /** Country/entity IDs currently involved in an active conflict. */
+  activeWarCountryIds?: string[];
 }
 
 /** The other world pages, each a heading, one link and a line on what is there. */
@@ -61,12 +58,13 @@ export default function WorldClient({
   worldEntities,
   blocMapData,
   legacyFinances = [],
+  activeWarCountryIds = [],
 }: WorldClientProps) {
   // Nations you can play, then nations you can only browse, then nations that
   // are not in the game yet.
   const playableRows = allRows.filter((row) => row.availability.accessMode === "full");
   const econOnlyRows = allRows
-    .filter((row) => row.availability.accessMode === "econ-only")
+    .filter((row) => row.availability.accessMode === "econ-only" && !row.backgroundCountry)
     .sort((a, b) => a.availability.sortOrder - b.availability.sortOrder);
   const hiddenRows = allRows.filter((row) => row.availability.accessMode === "hidden");
   const openRows = [...playableRows, ...econOnlyRows];
@@ -108,7 +106,7 @@ export default function WorldClient({
 
   return (
     <WorldMetricFilterProvider>
-      <div className="min-h-screen bg-background pb-20">
+      <div className="min-h-screen bg-background pb-36 sm:pb-24">
         <div className="mx-auto max-w-7xl space-y-8 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
           <header className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
             <div className="max-w-2xl">
@@ -150,25 +148,44 @@ export default function WorldClient({
               countryAccess={countryAccess}
               worldEntities={worldEntities}
               blocMapData={blocMapData}
+              activeWarCountryIds={activeWarCountryIds}
             />
             <div className="flex flex-wrap justify-center gap-x-6 gap-y-2 border-t border-card-border/60 pt-3 text-body-sm text-muted">
-              {TIER_ORDER.map((tier) => (
-                <div key={tier} className="flex items-center gap-2">
-                  <span
-                    className="h-3 w-3 rounded-full border"
-                    style={{
-                      backgroundColor: TIER_COLORS[tier],
-                      borderColor:
-                        tier === "background" ? TIER_STROKES.economic : TIER_STROKES[tier],
-                    }}
-                  />
-                  <span>{TIER_LABELS[tier]}</span>
-                </div>
-              ))}
+              <div className="flex items-center gap-2">
+                <span
+                  className="h-3.5 w-5 rounded-sm border-2 bg-card-elevated"
+                  style={{ borderColor: GLOBE_BORDER_PALETTE.playerPeace }}
+                />
+                <span>Player country</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span
+                  className="h-3.5 w-5 rounded-sm border-2 border-dashed bg-card-elevated"
+                  style={{ borderColor: GLOBE_BORDER_PALETTE.playerWar }}
+                />
+                <span>Player at war</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span
+                  className="h-3.5 w-5 rounded-sm border-2 border-dashed bg-card-elevated"
+                  style={{ borderColor: GLOBE_BORDER_PALETTE.aiWar }}
+                />
+                <span>Non-player at war</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span
+                  className="h-3.5 w-5 rounded-sm border"
+                  style={{
+                    backgroundColor: "#6698db",
+                    borderColor: GLOBE_BORDER_PALETTE.normal,
+                  }}
+                />
+                <span>Every country colored (including background)</span>
+              </div>
             </div>
             <p className="text-center text-body-sm text-muted">
-              Light borders identify background nations with aggregate data. Tap or click to inspect
-              them.
+              Click any playable, economy, or background nation to open its page. Use the filter
+              button on the map for Blocs, Party, Corporations, or Metric views.
             </p>
           </section>
 

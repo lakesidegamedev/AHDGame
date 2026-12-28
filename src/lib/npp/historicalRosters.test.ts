@@ -44,7 +44,9 @@ describe("2019 Irish president roster", () => {
 
 describe("2027 US executive roster", () => {
   const executive = getPresetSeats("2027-default").filter(
-    (seat) => seat.officeType === "president" || seat.officeType === "vicePresident"
+    (seat) =>
+      seat.state === "US" &&
+      (seat.officeType === "president" || seat.officeType === "vicePresident")
   );
 
   it("seats the January 2027 ticket rather than the 2020 placeholder", () => {

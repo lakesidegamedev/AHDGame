@@ -857,7 +857,13 @@ export interface LegislationTypePosition {
     | "federalAssembly"
     | "supremeSoviet"
     | "chamberOfThePeople" // Batch-A Eastern-bloc one-party lower chambers
-    | "chamber"; // BR Chamber of Deputies (lower house; added with 1953 Brazil legislation)
+    | "chamber" // BR Chamber of Deputies (lower house; added with 1953 Brazil legislation)
+    | "lokSabha"
+    | "houseOfReps"
+    | "legislativeYuan"
+    | "majlisAlShura"
+    | "majlis"
+    | "chamberOfDeputies"; // 2027-default expanded NPP lower chambers
 }
 
 /**
@@ -1173,7 +1179,16 @@ export interface LegislationType {
     | "ab"
     | "rtx"
     | "rca"
-    | "nen";
+    | "nen"
+    | "in"
+    | "au"
+    | "kr"
+    | "tw"
+    | "sa"
+    | "ir"
+    | "mx"
+    | "za"
+    | "ar";
 
   /**
    * Political-legislation v2 (spec §6): the typed law's metric targets,

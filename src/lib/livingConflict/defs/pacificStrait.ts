@@ -152,6 +152,32 @@ function trees(key: string): RoleDecisionTrees {
         defer(),
       ]
     ),
+    strategic_partner: choiceNode(
+      `${key}_russia`,
+      "Moscow weighs Pacific leverage",
+      "Russia can back the claimant with diplomatic and energy cover, call for restraint, or protect neutrality.",
+      [
+        responseOpt(
+          "ru_back_claimant",
+          "Back the claimant diplomatically",
+          "Offer energy supply assurances and joint exercises to signal alignment.",
+          { escalation: 3 }
+        ),
+        responseOpt(
+          "ru_mediate",
+          "Call for multilateral restraint",
+          "Urge both powers into talks.",
+          { talks: 2 }
+        ),
+        responseOpt(
+          "ru_trade_hedge",
+          "Preserve trade neutrality",
+          "Keep Pacific commodity lanes open while avoiding sanctions entanglement.",
+          { concession: 1 }
+        ),
+        defer(),
+      ]
+    ),
     bystander: choiceNode(
       `${key}_world`,
       "Shipping lanes at risk",
@@ -174,7 +200,7 @@ function outcomes(scale: number): GlobalResponseOutcome[] {
       description: "Enough governments back talks to open a channel between the powers.",
       priority: 70,
       conditions: [{ axis: "talks", min: 6 }],
-      trackDeltas: { talks: 25, brinkmanship: -12 },
+      trackDeltas: { talks: 25, brinkmanship: -12, taiwanStraitTension: -12 },
       tensionDelta: -4,
       wireMessage: "Crisis talks open over the Pacific strait.",
     },
@@ -184,7 +210,7 @@ function outcomes(scale: number): GlobalResponseOutcome[] {
       description: "Trade concessions buy a pause in deployments.",
       priority: 65,
       conditions: [{ axis: "concession", min: 4 }],
-      trackDeltas: { talks: 15, brinkmanship: -8, tradeShock: -10 },
+      trackDeltas: { talks: 15, brinkmanship: -8, tradeShock: -10, taiwanStraitTension: -8 },
       tensionDelta: -2,
       effectsByRole: {
         backer_a: [cfx("flat", "approval", "government", "overall", -0.005, "Trade concessions")],
@@ -197,7 +223,7 @@ function outcomes(scale: number): GlobalResponseOutcome[] {
       description: "Allied patrols make further pressure costly without closing the strait.",
       priority: 50,
       conditions: [{ axis: "deterrence", min: 6 }],
-      trackDeltas: { deterrence: 12, brinkmanship: -6 },
+      trackDeltas: { deterrence: 12, brinkmanship: -6, taiwanStraitTension: -6 },
       tensionDelta: 2,
       wireMessage: "Allied patrols hold the line in the Pacific strait.",
     },
@@ -207,7 +233,7 @@ function outcomes(scale: number): GlobalResponseOutcome[] {
       description: "Sanctioning governments cut electronics trade with the claimant.",
       priority: 45,
       conditions: [{ axis: "sanctions", min: 5 }],
-      trackDeltas: { tradeShock: 15, brinkmanship: 4 },
+      trackDeltas: { tradeShock: 15, brinkmanship: 4, taiwanStraitTension: 8 },
       tensionDelta: 3,
       tradeSanction: {
         participationAxis: "sanctions",
@@ -218,6 +244,7 @@ function outcomes(scale: number): GlobalResponseOutcome[] {
       effectsByRole: {
         belligerent: [electronicsShock(3 * scale, "Chip sanctions")],
         backer_a: [electronicsShock(1 * scale, "Chip supply disruption")],
+        strategic_partner: [electronicsShock(1 * scale, "Chip supply disruption")],
         neighbor: [electronicsShock(1 * scale, "Chip supply disruption")],
       },
       wireMessage: "Chip sanctions cut electronics trade across the Pacific.",
@@ -228,11 +255,12 @@ function outcomes(scale: number): GlobalResponseOutcome[] {
       description: "Shows of force push the confrontation up the ladder.",
       priority: 40,
       conditions: [{ axis: "escalation", min: 5 }],
-      trackDeltas: { brinkmanship: 15, tradeShock: 10 },
+      trackDeltas: { brinkmanship: 15, tradeShock: 10, taiwanStraitTension: 15 },
       tensionDelta: 6,
       effectsByRole: {
         belligerent: [electronicsShock(2 * scale, "Strait shipping disruption")],
         backer_a: [electronicsShock(2 * scale, "Strait shipping disruption")],
+        strategic_partner: [electronicsShock(1 * scale, "Strait shipping disruption")],
         neighbor: [
           electronicsShock(2 * scale, "Strait shipping disruption"),
           cfx("flat", "metric", "economy", "inflation", 0.002 * scale, "Shipping costs"),
@@ -247,7 +275,7 @@ function outcomes(scale: number): GlobalResponseOutcome[] {
       description: "No one takes the off-ramp, and the confrontation creeps upward.",
       priority: 0,
       conditions: [],
-      trackDeltas: { brinkmanship: 5, tradeShock: 3 },
+      trackDeltas: { brinkmanship: 5, tradeShock: 3, taiwanStraitTension: 5 },
       tensionDelta: 1,
       effectsByRole: {
         neighbor: [electronicsShock(1 * scale, "Strait shipping risk")],
@@ -265,7 +293,7 @@ const aftermathOutcomes: GlobalResponseOutcome[] = [
     description: "Hotlines and notification rules make the next confrontation slower to start.",
     priority: 50,
     conditions: [{ axis: "talks", min: 6 }],
-    trackDeltas: { brinkmanship: -10, talks: 10 },
+    trackDeltas: { brinkmanship: -10, talks: 10, taiwanStraitTension: -10 },
     tensionDelta: -3,
     wireMessage: "The powers agree confidence-building measures for the Pacific strait.",
   },
@@ -309,6 +337,7 @@ function responseEvent(
       defaultOptionIdByRole: {
         belligerent: "defer_response",
         backer_a: "defer_response",
+        strategic_partner: "defer_response",
         neighbor: "defer_response",
         bloc: "defer_response",
         bystander: "defer_response",
@@ -343,7 +372,7 @@ export const PACIFIC_STRAIT_DEF: LivingConflictDef = {
   key: PACIFIC_STRAIT_KEY,
   type: "geopolitical",
   name: "Pacific Strait Crisis",
-  fromYear: 2028,
+  fromYear: 2027,
   untilYear: 2045,
   autoOpen: true,
   minimumOpeningPressure: 1,
@@ -352,13 +381,15 @@ export const PACIFIC_STRAIT_DEF: LivingConflictDef = {
   participants: {
     belligerents: ["CN"],
     backerA: "US",
+    strategicPartners: ["RU"],
     neighbors: ["JP", "KR", "PH", "AU", "VN", "IN"],
     blocMembers: ["UK", "FR", "DE", "IT", "CA"],
-    bystanders: ["BR", "NG", "IE", "SE", "TR", "PL", "ES", "RU"],
+    bystanders: ["BR", "NG", "IE", "SE", "TR", "PL", "ES"],
   },
   roleResolver: defaultRoleResolver,
   tracks: {
     brinkmanship: { initial: 20 },
+    taiwanStraitTension: { initial: 20 },
     talks: { initial: 10 },
     deterrence: { initial: 30 },
     tradeShock: { initial: 0 },
@@ -372,13 +403,13 @@ export const PACIFIC_STRAIT_DEF: LivingConflictDef = {
       key: "brinkmanship_drift",
       everyTurns: 4,
       phaseKeys: ["posturing", "exclusion_zone", "quarantine"],
-      trackDeltas: { brinkmanship: 2 },
+      trackDeltas: { brinkmanship: 2, taiwanStraitTension: 2 },
     },
     {
       key: "quarantine_shipping",
       everyTurns: 4,
       phaseKeys: ["quarantine", "standoff"],
-      trackDeltas: { tradeShock: 3 },
+      trackDeltas: { tradeShock: 3, taiwanStraitTension: 1 },
     },
     {
       key: "standoff_alarm",
@@ -386,7 +417,12 @@ export const PACIFIC_STRAIT_DEF: LivingConflictDef = {
       phaseKeys: ["standoff"],
       trackDeltas: { talks: 2 },
     },
-    { key: "diplomatic_drift", everyTurns: 6, phaseKeys: LADDER, trackDeltas: { talks: 1 } },
+    {
+      key: "diplomatic_drift",
+      everyTurns: 6,
+      phaseKeys: LADDER,
+      trackDeltas: { talks: 1, taiwanStraitTension: -1 },
+    },
     { key: "exhaustion", everyTurns: 2, phaseKeys: ACTIVE, trackDeltas: { exhaustion: 1 } },
     {
       key: "talks_progress",
@@ -402,6 +438,7 @@ export const PACIFIC_STRAIT_DEF: LivingConflictDef = {
         recoveryTurns: 1,
         exhaustion: -1,
         brinkmanship: -1,
+        taiwanStraitTension: -1,
         tradeShock: -1,
         talks: -1,
       },
@@ -609,6 +646,7 @@ export const PACIFIC_STRAIT_DEF: LivingConflictDef = {
             defaultOptionIdByRole: {
               belligerent: "defer_response",
               backer_a: "defer_response",
+              strategic_partner: "defer_response",
               neighbor: "defer_response",
               bloc: "defer_response",
               bystander: "defer_response",

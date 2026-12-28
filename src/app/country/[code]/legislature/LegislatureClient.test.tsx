@@ -104,4 +104,40 @@ describe("1991 Russian legislature presentation", () => {
     expect(screen.queryByText(/In the 1991 world/)).toBeNull();
     expect(screen.queryByRole("main")).toBeNull();
   });
+
+  it("renders the modern Federal Assembly view instead of RUSupremeSovietPage for RU 2027", () => {
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+        <LegislatureClient
+          countryId="RU"
+          legislatureName="Federal Assembly"
+          generic={false}
+          lowerChamberKey="stateDuma"
+          ruModernConfig={{
+            governmentTypeLabel: "Presidential Federation",
+            descriptor:
+              "The President governs with a Prime Minister accountable to the 450-seat State Duma.",
+            lowerChamber: {
+              name: "State Duma",
+              seats: 450,
+              description: "450 deputies elected for five-year terms.",
+            },
+            upperChamber: {
+              name: "Federation Council",
+              seats: 178,
+              description: "178 members delegated two per federal subject.",
+              elected: false,
+            },
+          }}
+        />
+      </NextIntlClientProvider>
+    );
+    expect(screen.getByRole("heading", { level: 1, name: "Federal Assembly" })).toBeTruthy();
+    expect(screen.getByText("State Duma")).toBeTruthy();
+    expect(screen.getByText("Federation Council")).toBeTruthy();
+    expect(screen.queryByText("Dedicated legislature")).toBeNull();
+    expect(document.body.textContent).not.toContain("Supreme Soviet");
+    expect(document.body.textContent).not.toContain("Soviet of the Union");
+    expect(document.body.textContent).not.toContain("Chairman of the Presidium");
+  });
 });

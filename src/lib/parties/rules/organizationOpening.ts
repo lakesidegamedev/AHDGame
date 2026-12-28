@@ -1,20 +1,16 @@
-export const ORGANIZATION_OPENING_TURN = 49;
+export const ORGANIZATION_OPENING_TURN = 1;
 
-/** End turn (inclusive) of the early-iteration national org-building fairness window (Day 3). */
-export const ORGANIZATION_EARLY_CAP_END_TURN = 72;
+/** End turn (inclusive) of the early-iteration national org-building fairness window. */
+export const ORGANIZATION_EARLY_CAP_END_TURN = 0;
 
 /** Maximum national-pool org builds per party per turn during the early-iteration window. */
 export const ORGANIZATION_EARLY_WINDOW_NATIONAL_CLICK_CAP = 3;
 
-/** Every party opens at the same turn, after any founding elections are complete. */
+/** Party organization building is open immediately from turn 1 with no 48-turn wait. */
 export function organizationOpeningRefusal(
-  currentTurn: number | undefined,
-  foundingActive?: boolean
+  _currentTurn: number | undefined,
+  _foundingActive?: boolean
 ): string | undefined {
-  if (foundingActive) return "Party organization opens after the founding elections and turn 48.";
-  if (currentTurn != null && currentTurn < ORGANIZATION_OPENING_TURN) {
-    return `Party organization opens on turn ${ORGANIZATION_OPENING_TURN}.`;
-  }
   return undefined;
 }
 

@@ -27,6 +27,7 @@ import { type CountryId } from "@/lib/constants/countries";
 import { DEFAULT_DURATIONS } from "@/lib/constants/electionDurations";
 import { electionDurationsForCountry } from "@/lib/elections/rules/electionDurations";
 import { pickNextCanonicalCycle, turnToWallClock } from "@/lib/elections/canonicalCycle";
+import { isGeneralOnlyElection } from "@/lib/elections/rules/generalOnly";
 import {
   cycleAnchorContextFromGameState,
   type CycleAnchorContext,
@@ -99,6 +100,7 @@ export type TurnAndCtx = {
   currentTurn: number;
   currentYear: number;
   ctx: CycleAnchorContext;
+  regionMode?: "full" | "rp";
   usPresidentialAmendment?: RatifiedUsPresidentialAmendment;
 };
 
@@ -138,7 +140,8 @@ export async function withElectionGameStateSnapshot<T>(
 export async function readCurrentTurnAndCtx(
   db: Awaited<ReturnType<typeof import("@/lib/mongodb").getDb>>
 ): Promise<TurnAndCtx> {
-  const gs = await gameStateCollection(db).findOne({ _id: "current" });
+  const gs = (await gameStateCollection(db).findOne({ _id: "current" })) as
+    (import("@/lib/db/types/gameState").GameState & { regionMode?: "full" | "rp" }) | null;
   const ctx = cycleAnchorContextFromGameState(gs);
   return {
     currentTurn: gs?.currentTurn ?? 1,
@@ -147,6 +150,7 @@ export async function readCurrentTurnAndCtx(
     // accidentally admitting on a missing field.
     currentYear: gs?.currentYear ?? ctx.startingYear,
     ctx,
+    ...(gs?.regionMode && { regionMode: gs.regionMode }),
     ...(gs?.usPresidentialAmendment && { usPresidentialAmendment: gs.usPresidentialAmendment }),
   };
 }
@@ -284,9 +288,9 @@ export async function advanceElectionTimers(
       isUsPresidentialElection(election) &&
       hasElectionStarted(election, currentTurn, gameTime)
   );
-  const amendment = openingUsPresident
-    ? (await getCurrentTurnAndCtx(db)).usPresidentialAmendment
-    : undefined;
+  const openingCtx = openingUsPresident ? await getCurrentTurnAndCtx(db) : undefined;
+  const amendment = openingCtx?.usPresidentialAmendment;
+  const isRpMode = openingCtx?.regionMode === "rp";
 
   for (const election of elections) {
     const updates: Record<string, Date | string> = { updatedAt: now };
@@ -294,10 +298,9 @@ export async function advanceElectionTimers(
     if (election.status === "upcoming" && hasElectionStarted(election, currentTurn, gameTime)) {
       updates.status = "active";
       if (isUsPresidentialElection(election)) {
-        updates.usPresidentialMethod = usPresidentialMethodAtOpening(
-          amendment,
-          election.startTurn ?? currentTurn
-        );
+        updates.usPresidentialMethod = isRpMode
+          ? "national_plurality"
+          : usPresidentialMethodAtOpening(amendment, election.startTurn ?? currentTurn);
       }
     }
     if (isElectionEnded(election, currentTurn, gameTime)) updates.status = "completed";
@@ -495,18 +498,34 @@ export function buildCanonicalSpawn(params: {
   // A seceded standup's cycle-1 race uses a fixed-length window ending at the
   // canonical anchor, not the turn-1 game-start bootstrap (which it never lived
   // through). For cycle ≥2 the canonical startTurn is already endTurn − duration.
-  const canonicalStartTurn =
-    freshStandup && spawn.cycle === 1 ? spawn.endTurn - dur.durationHours : spawn.startTurn;
+  const isRpMode = ctx.regionMode === "rp";
+  const canonicalStartTurn = isRpMode
+    ? spawn.startTurn
+    : freshStandup && spawn.cycle === 1
+      ? spawn.endTurn - dur.durationHours
+      : spawn.startTurn;
 
   // When opening immediately, the primary starts at `currentTurn`/`now` and the
   // race is `active`; otherwise honor the (possibly standup-corrected) startTurn.
-  const openNow = openPrimaryImmediately === true;
+  // In RP general-only mode keep startTurn aligned with primaryEndTurn so the
+  // race opens with primaryDurationHours = 0 and a 12-turn general window.
+  const openNow = !isRpMode && openPrimaryImmediately === true;
   const startTurn = openNow ? currentTurn : canonicalStartTurn;
   const startTime = openNow ? now : turnToWallClock(canonicalStartTurn, now, currentTurn);
   const primaryEndTime = turnToWallClock(spawn.primaryEndTurn, now, currentTurn);
   const endTime = turnToWallClock(spawn.endTurn, now, currentTurn);
   const status: "active" | "upcoming" =
     openNow || canonicalStartTurn <= currentTurn ? "active" : "upcoming";
+  const isGeneralOnly = isGeneralOnlyElection({
+    startTurn,
+    primaryEndTurn: spawn.primaryEndTurn,
+  });
+  const primaryDurationHours = isRpMode
+    ? Math.max(0, spawn.primaryEndTurn - startTurn)
+    : isGeneralOnly
+      ? 0
+      : dur.durationHours - dur.generalDurationHours;
+  const durationHours = isRpMode ? Math.max(0, spawn.endTurn - startTurn) : dur.durationHours;
 
   const doc: Omit<Election, "_id"> = {
     electionType,
@@ -531,8 +550,8 @@ export function buildCanonicalSpawn(params: {
     startTurn,
     primaryEndTurn: spawn.primaryEndTurn,
     endTurn: spawn.endTurn,
-    durationHours: dur.durationHours,
-    primaryDurationHours: dur.durationHours - dur.generalDurationHours,
+    durationHours,
+    primaryDurationHours,
     // Rules freeze: the race keeps the ruleset it opened under for its whole
     // cycle, so mid-race deploys cannot change how it counts.
     ...(electionType === "president"
@@ -605,6 +624,7 @@ export async function ensurePerpetualElections(now: Date, currentTurn?: number):
     currentTurn: gsTurn,
     currentYear,
     ctx,
+    regionMode,
     usPresidentialAmendment,
   } = await getCurrentTurnAndCtx(db);
   const resolvedTurn = currentTurn ?? gsTurn;
@@ -612,28 +632,39 @@ export async function ensurePerpetualElections(now: Date, currentTurn?: number):
   // Scope perpetual elections to US-only regions.
   // UK constituencies run under different electoral rules (see ensureUKElections).
   const states = await statesCollection(db)
-    .find(US_STATE_FILTER, { projection: { _id: 1, admittedYear: 1, stateSenateSeats: 1 } })
+    .find(US_STATE_FILTER, {
+      projection: { _id: 1, admittedYear: 1, houseDistricts: 1, stateSenateSeats: 1 },
+    })
     .toArray();
+  const isUsRpMode =
+    regionMode === "rp" ||
+    (states.length > 0 && states.every((s) => (s._id as string).startsWith("US_")));
   // Seat counts for the stateSenate spawn below; avoids a per-state findOne
   // round-trip inside the state loop (N+1 across ~50 states per turn).
   const stateSenateSeatsById = new Map<string, number | undefined>(
     states.map((s) => [s._id as string, (s as State).stateSenateSeats])
   );
   // Only states in the opening roster or admitted since it was set elect all four offices.
+  // In RP mode the live US_* macro-regions are the complete US roster.
   const admittedIds = new Set(admittedStateIdsAsOf(states, currentYear));
-  const stateIds = states
-    .map((s) => s._id as string)
-    .filter((id) => isUsPoliticalState(id, ctx.preset, admittedIds));
+  const stateIds = isUsRpMode
+    ? states.map((s) => s._id as string)
+    : states
+        .map((s) => s._id as string)
+        .filter((id) => isUsPoliticalState(id, ctx.preset, admittedIds));
   const fullStateIds = new Set(stateIds);
   // Alaska and Hawaii are playable territories before statehood. They retain
   // the normal governor race machinery but no federal or state-legislative
   // elections until admission moves them into `stateIds` above.
-  const territorialGovernorStateIds = states
-    .map((s) => s._id as string)
-    .filter(
-      (id) =>
-        !fullStateIds.has(id) && TERRITORY_ADMISSIONS.some((territory) => territory.stateId === id)
-    );
+  const territorialGovernorStateIds = isUsRpMode
+    ? []
+    : states
+        .map((s) => s._id as string)
+        .filter(
+          (id) =>
+            !fullStateIds.has(id) &&
+            TERRITORY_ADMISSIONS.some((territory) => territory.stateId === id)
+        );
 
   // Existing worlds predate territorial governor seat seeding. Upsert the
   // deterministic rows here so deployment heals them on the next turn, while
@@ -748,6 +779,9 @@ export async function ensurePerpetualElections(now: Date, currentTurn?: number):
         toInsert.push(doc);
       }
     }
+
+    // ── Senate / Governor / State Senate (skipped in US RP 1A mode) ─────────
+    if (isUsRpMode) continue;
 
     // ── Senate (only the 2 classes that belong to this state) ────────────────
     const stateClasses = (SENATE_CLASSES[stateId] ?? [1, 2]) as [1 | 2 | 3, 1 | 2 | 3];
@@ -887,7 +921,9 @@ export async function ensurePerpetualElections(now: Date, currentTurn?: number):
       ctx,
     });
     if (doc) {
-      if (doc.status === "active") {
+      if (isUsRpMode) {
+        doc.usPresidentialMethod = "national_plurality";
+      } else if (doc.status === "active") {
         doc.usPresidentialMethod = usPresidentialMethodAtOpening(
           usPresidentialAmendment,
           doc.startTurn ?? resolvedTurn

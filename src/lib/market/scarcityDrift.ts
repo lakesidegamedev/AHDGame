@@ -243,15 +243,17 @@ function decayToward1(prev: number): number {
 
 /**
  * Funded market pricing. On a funded producer turn supply and demand in the
- * ledger are real, so the brakes above misread them: the integrator moves too
- * slowly and momentum reads a steady shortage as no signal. Applies the
- * funded reference rule to the multiplier: half the signed imbalance, capped
- * per turn, inside wide bounds so a deep shortage shows in the price.
+ * ledger are real, so the multiplier tracks a severity-proportional target
+ * derived from the signed imbalance rather than ratcheting indefinitely to the
+ * ceiling on minor chronic shortages. Moves are clamped per turn and never
+ * overshoot the target.
  */
 export const FUNDED_SCARCITY_MAX_MOVE = 0.06;
 const FUNDED_SCARCITY_IMBALANCE_GAIN = 0.5;
 export const FUNDED_SCARCITY_MIN = 0.25;
-export const FUNDED_SCARCITY_MAX = 10;
+// Cap default scarcity memory at 4x (down from 10x) so mild 5-15% shortages do
+// not compound into 2-4x scarcity multipliers on top of nominal inflation.
+export const FUNDED_SCARCITY_MAX = 4;
 
 export function updateScarcityMultiplierFunded(
   previous: number | null | undefined,
@@ -280,6 +282,18 @@ export function updateScarcityMultiplierFunded(
   // No market: hold, so a lane that pauses keeps its last real price.
   if (!(larger > 0)) return Math.max(FUNDED_SCARCITY_MIN, Math.min(ceiling, prev));
   const imbalance = (demand - supply) / larger;
-  const move = Math.max(-maxMove, Math.min(maxMove, FUNDED_SCARCITY_IMBALANCE_GAIN * imbalance));
-  return Math.max(FUNDED_SCARCITY_MIN, Math.min(ceiling, prev * (1 + move)));
+  const target = Math.max(
+    FUNDED_SCARCITY_MIN,
+    Math.min(
+      ceiling,
+      imbalance >= 0
+        ? 1 + (ceiling - 1) * imbalance
+        : 1 - (1 - FUNDED_SCARCITY_MIN) * Math.abs(imbalance)
+    )
+  );
+  const relativeGap = prev > 0 ? (target - prev) / prev : 0;
+  const move = Math.max(-maxMove, Math.min(maxMove, FUNDED_SCARCITY_IMBALANCE_GAIN * relativeGap));
+  const stepped = prev * (1 + move);
+  const bounded = prev <= target ? Math.min(target, stepped) : Math.max(target, stepped);
+  return Math.max(FUNDED_SCARCITY_MIN, Math.min(ceiling, bounded));
 }

@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import { authConfig } from "@/lib/config/auth";
 import { deploymentEnvironment } from "@/lib/config/deployment";
 import { serverEnv } from "@/lib/config/read";
 import { runtimeConfig } from "@/lib/config/runtime";
@@ -66,7 +67,7 @@ export async function getSessionCookieOptions({
   path = "/",
 }: { maxAge?: number; path?: string } = {}) {
   const local = isSingleplayer();
-  const domain = local ? undefined : await getCookieDomain();
+  const domain = local || authConfig.cookieHostOnly() ? undefined : await getCookieDomain();
 
   return {
     httpOnly: true,

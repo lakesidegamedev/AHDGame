@@ -1,4 +1,5 @@
 import { fundTradeCapabilities } from "./tradeCapabilities";
+import { isCeoActor } from "@/lib/corporations/ceoActor";
 /**
  * Corporations buy fund units with their own liquid capital and redeem at NAV.
  * Corporate cash uses the corporation's currency; fund cash and positions use
@@ -71,7 +72,7 @@ export async function tradeCorporationFund(
   const corporationId = new ObjectId(order.corporationId);
   const corporation = await corporationsCollection(db).findOne({ _id: corporationId });
   if (!corporation) return errorResponse(404, "Corporation not found");
-  if (corporation.userId?.toString() !== userId)
+  if (!isCeoActor(corporation, { userId, activeCharacterId: characterId.toString() }))
     return errorResponse(403, "Only the CEO can invest for a corporation");
   const command = await claimFundCommand(db, characterId, order.operationId, {
     fundId: fund._id.toHexString(),

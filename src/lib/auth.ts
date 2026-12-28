@@ -21,6 +21,7 @@ import { getValidatedEnv } from "@/lib/config/validatedEnv";
 import { AUTH_COOKIE_NAME } from "@/lib/authCookieName";
 import { getSessionCookieOptions } from "@/lib/auth/sessionCookie";
 import { CHARACTER_GATE_COOKIE } from "@/lib/auth/characterGate";
+import { WORLD_ACCESS_GATE_COOKIE } from "@/lib/auth/worldAccessGate";
 import { unifiedSessionIsCurrent } from "@/lib/auth/unifiedSession";
 import { authConfig } from "@/lib/config/auth";
 import { runtimeConfig } from "@/lib/config/runtime";
@@ -108,9 +109,10 @@ export async function clearAuthCookie(reason: string) {
     if (typeof cookieStore.set !== "function") return;
     const expired = await getSessionCookieOptions({ maxAge: 0 });
     cookieStore.set(AUTH_COOKIE_NAME, "", expired);
-    // Tear down the character-creation hint cookie alongside the session so a
-    // logged-out browser is never redirected to /create-character.
+    // Tear down the character-creation and world-access hint cookies alongside
+    // the session so a logged-out browser is never redirected on stale hints.
     cookieStore.set(CHARACTER_GATE_COOKIE, "", expired);
+    cookieStore.set(WORLD_ACCESS_GATE_COOKIE, "", expired);
   } catch {
     // Some tests and utility-only invocations run without an active request scope.
     // In those contexts we still want the auth guard to fail closed rather than
@@ -318,14 +320,33 @@ async function resolveUserDoc(db: Db, userId: string, payload: UserPayload): Pro
   const filter = { _id: new ObjectId(userId) };
 
   if (cached && !isStaffCandidate(payload, cached)) {
-    // Deletion reservations must take effect on every replica before cleanup begins.
+    // Deletion reservations, bans, revocations, role changes, and character
+    // switches must take effect on every replica immediately.
     const admission = await users.findOne(filter, {
-      projection: { accountDeletion: 1 },
+      projection: {
+        accountDeletion: 1,
+        isBanned: 1,
+        authRevokedAt: 1,
+        activeCharacterId: 1,
+        role: 1,
+        isAdmin: 1,
+      },
       readPreference: "primary",
     });
-    if (admission && !hasAccountDeletion(admission)) return cached;
+    if (
+      admission &&
+      !hasAccountDeletion(admission) &&
+      admission.isBanned !== true &&
+      (admission.authRevokedAt?.getTime() ?? null) === (cached.authRevokedAt?.getTime() ?? null) &&
+      (admission.activeCharacterId?.toString() ?? null) ===
+        (cached.activeCharacterId?.toString() ?? null) &&
+      (admission.role ?? null) === (cached.role ?? null) &&
+      (admission.isAdmin === true) === (cached.isAdmin === true)
+    ) {
+      return cached;
+    }
     invalidateCachedUser(userId);
-    return null;
+    if (!admission || hasAccountDeletion(admission) || admission.isBanned === true) return null;
   }
 
   const user = await users.findOne(filter, { readPreference: "primary" });

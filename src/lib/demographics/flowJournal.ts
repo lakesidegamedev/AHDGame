@@ -611,7 +611,8 @@ async function materializeReceipt(
   throw new Error(`Could not complete demographic flow receipt ${receipt._id}`);
 }
 
-const indexReadiness = new WeakMap<Db, Promise<void>>();
+import { createDbScopedCache } from "@/lib/db/clientScopedCache";
+const indexReadiness = createDbScopedCache<Promise<void>>();
 
 async function createJournalIndexes(db: Db): Promise<void> {
   await demographicFlowReceiptsCollection<Document>(db).createIndex(
@@ -625,7 +626,7 @@ async function createJournalIndexes(db: Db): Promise<void> {
 }
 
 async function ensureDemographicFlowJournalIndexes(db: Db): Promise<void> {
-  let pending = indexReadiness.get(db);
+  let pending = indexReadiness.peek(db);
   if (!pending) {
     pending = createJournalIndexes(db).catch((error) => {
       indexReadiness.delete(db);

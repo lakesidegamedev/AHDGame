@@ -29,6 +29,15 @@ import { IE_ECONOMY } from "@/lib/countries/ie/economy";
 import { BR_ECONOMY } from "@/lib/countries/br/economy";
 import { realRevenueGrowth } from "@/lib/metricEngine/rules/revenueGrowthSignal";
 import { CA_ECONOMY } from "@/lib/countries/ca/economy";
+import { IN_ECONOMY } from "@/lib/countries/in/economy";
+import { AU_ECONOMY } from "@/lib/countries/au/economy";
+import { KR_ECONOMY } from "@/lib/countries/kr/economy";
+import { TW_ECONOMY } from "@/lib/countries/tw/economy";
+import { SA_ECONOMY } from "@/lib/countries/sa/economy";
+import { IR_ECONOMY } from "@/lib/countries/ir/economy";
+import { MX_ECONOMY } from "@/lib/countries/mx/economy";
+import { ZA_ECONOMY } from "@/lib/countries/za/economy";
+import { AR_ECONOMY } from "@/lib/countries/ar/economy";
 
 /** Default growth rate of the background economy (regional output outside simulated plants) */
 export const DEFAULT_BACKGROUND_GROWTH_RATE = 0.5;
@@ -62,6 +71,15 @@ export const NEUTRAL_FEDERAL_SALES_TAX_BY_COUNTRY: Partial<Record<CountryId, num
   JP: JP_ECONOMY.tax.neutralFederalSalesTax,
   DE: DE_ECONOMY.tax.neutralFederalSalesTax,
   CA: CA_ECONOMY.tax.neutralFederalSalesTax,
+  IN: IN_ECONOMY.tax.neutralFederalSalesTax,
+  AU: AU_ECONOMY.tax.neutralFederalSalesTax,
+  KR: KR_ECONOMY.tax.neutralFederalSalesTax,
+  TW: TW_ECONOMY.tax.neutralFederalSalesTax,
+  SA: SA_ECONOMY.tax.neutralFederalSalesTax,
+  IR: IR_ECONOMY.tax.neutralFederalSalesTax,
+  MX: MX_ECONOMY.tax.neutralFederalSalesTax,
+  ZA: ZA_ECONOMY.tax.neutralFederalSalesTax,
+  AR: AR_ECONOMY.tax.neutralFederalSalesTax,
 };
 
 export const NEUTRAL_STATE_SALES_TAX_BY_COUNTRY: Partial<Record<CountryId, number>> = {
@@ -73,6 +91,15 @@ export const NEUTRAL_STATE_SALES_TAX_BY_COUNTRY: Partial<Record<CountryId, numbe
   BR: BR_ECONOMY.tax.neutralStateSalesTax,
   CN: CN_ECONOMY.tax.neutralStateSalesTax,
   CA: CA_ECONOMY.tax.neutralStateSalesTax,
+  IN: IN_ECONOMY.tax.neutralStateSalesTax,
+  AU: AU_ECONOMY.tax.neutralStateSalesTax,
+  KR: KR_ECONOMY.tax.neutralStateSalesTax,
+  TW: TW_ECONOMY.tax.neutralStateSalesTax,
+  SA: SA_ECONOMY.tax.neutralStateSalesTax,
+  IR: IR_ECONOMY.tax.neutralStateSalesTax,
+  MX: MX_ECONOMY.tax.neutralStateSalesTax,
+  ZA: ZA_ECONOMY.tax.neutralStateSalesTax,
+  AR: AR_ECONOMY.tax.neutralStateSalesTax,
 };
 
 // ── Unemployment (simplified Okun's law) ────────────────────────────

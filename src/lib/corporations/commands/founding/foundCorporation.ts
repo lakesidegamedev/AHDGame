@@ -23,7 +23,8 @@ import type { foundCorporationSchema } from "@/lib/api/schemas/corporations";
 import { randomBrandColor } from "@/lib/corporations/brandColor";
 import type { Character } from "@/lib/db/types/character";
 import type { Corporation } from "@/lib/db/types/corporation";
-import { boardSeatCount, initialBoardSeats } from "@/lib/corporations/board/rules";
+import { initialBoardSeats } from "@/lib/corporations/board/rules";
+import { boardSeatsForMode, resolveBoardMode } from "@/lib/corporations/board/boardMode";
 import { getNextSequentialId } from "@/lib/db/sequentialId";
 import { openCeoTenure } from "@/lib/corporations/ceoHistory";
 import {
@@ -58,6 +59,8 @@ import { CURRENCY_SYMBOLS, getSeedCurrencyCode } from "@/lib/constants/currencie
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { CountryId } from "@/lib/constants/countries";
 import { isPrivateEnterpriseBlocked } from "@/lib/economy/queries/privateEnterpriseGate";
+import { marketEntryMessage } from "@/lib/corporations/rules/marketEntry";
+import { checkForeignInvestmentSanctions } from "@/lib/trade/queries/investmentSanctions";
 import {
   planEquityPrimaryPlacement,
   prepareEquityPrimaryPlacement,
@@ -66,6 +69,7 @@ import {
 } from "@/lib/equities/primaryMarket";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";
+import { countryGameStatesCollection } from "@/lib/db/repositories/countryGameStates";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { usersCollection } from "@/lib/db/repositories/users";
 import { corporationCeoVotesCollection } from "@/lib/db/repositories/corporationCeoVotes";
@@ -221,6 +225,31 @@ async function foundCorporationInTransaction({
   const homeCurrency = getHomeCurrency(character, worldPreset);
 
   const corpCountryId = character.countryId as CountryId;
+  const headquartersStateDoc = await statesCollection(db).findOne(
+    { _id: headquartersState },
+    { projection: { countryId: 1 } }
+  );
+  const hostCountryId = (headquartersStateDoc?.countryId ?? corpCountryId) as CountryId;
+  const backgroundMatch = await countryGameStatesCollection(db).findOne(
+    {
+      _id: { $in: [...new Set([corpCountryId, hostCountryId])] },
+      backgroundCountry: true,
+    },
+    { projection: { _id: 1 } }
+  );
+  if (backgroundMatch) {
+    return fail(403, marketEntryMessage("background_country"));
+  }
+  const investmentSanction = await checkForeignInvestmentSanctions(db, {
+    ownerCountryId: corpCountryId,
+    hostCountryId,
+    currentTurn: currentTurnAtFounding,
+    preset: foundingGameState?.preset,
+    year: foundingGameState?.currentYear,
+  });
+  if (!investmentSanction.allowed) {
+    return fail(403, investmentSanction.message);
+  }
   // Preset-aware: player corps founded in a 2027 euro member stamp EUR, so
   // they match NPP-spawned corps and the seeded EUR exchange rows.
   const corpHomeCurrency: CurrencyCode | undefined = forexEnabled
@@ -534,6 +563,8 @@ async function foundCorporationInTransaction({
           } satisfies TransitionProjection;
         })()
       : undefined;
+  const boardMode = resolveBoardMode(request.boardMode);
+  const foundingSeatCount = boardSeatsForMode(boardMode, totalSharesAtFounding);
   const corporation: Omit<Corporation, "_id"> = {
     name,
     tickerSymbol,
@@ -557,8 +588,9 @@ async function foundCorporationInTransaction({
     logisticsStrength: 0,
     ceoSalary: 0,
     totalShares: totalSharesAtFounding,
-    boardSeatCount: boardSeatCount(totalSharesAtFounding),
-    boardOfDirectors: initialBoardSeats(boardSeatCount(totalSharesAtFounding), foundedAtTurn),
+    boardMode,
+    boardSeatCount: foundingSeatCount,
+    boardOfDirectors: initialBoardSeats(foundingSeatCount, foundedAtTurn),
     sharePrice: publicSharePriceAtFounding,
     shareholders: [
       {

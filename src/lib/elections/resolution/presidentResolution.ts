@@ -270,15 +270,19 @@ async function runPostFinalizeCleanup(
   await campaignsCollection<Document>(db).deleteMany({ electionId: election._id });
 
   // Half-up rounding via floor(x + 0.5) to match the previous Math.round behavior
-  // ($round would use banker's rounding).
-  const orgReset = await characterStateOrgCollection(db).updateMany({ level: { $gt: 0 } }, [
-    {
-      $set: {
-        level: { $floor: { $add: [{ $multiply: ["$level", 0.25] }, 0.5] } },
-        updatedAt: now,
+  // ($round would use banker's rounding). Scoped by countryId so a presidential
+  // resolution in one country does not decay state org across other nations.
+  const orgReset = await characterStateOrgCollection(db).updateMany(
+    { countryId: election.countryId ?? "US", level: { $gt: 0 } },
+    [
+      {
+        $set: {
+          level: { $floor: { $add: [{ $multiply: ["$level", 0.25] }, 0.5] } },
+          updatedAt: now,
+        },
       },
-    },
-  ]);
+    ]
+  );
   if (orgReset.modifiedCount > 0) {
     logger.info(
       "Turn",

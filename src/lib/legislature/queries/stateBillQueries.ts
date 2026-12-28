@@ -45,6 +45,7 @@ import { getGovernorOutreachOptions } from "@/lib/governorOffice/legislation/out
 
 export interface StateLegislatureBillsPage {
   blockedProvisions: { legislationTypeId: string; policyOptionId: string }[];
+  hasActiveBill: boolean;
   bills: StateBillDisplay[];
   budget: {
     totalBudget: number;
@@ -127,6 +128,7 @@ export async function listStateLegislatureBills(
 
   let myCharacterId: string | null = null;
   let myPolicies: AxisPositions | undefined;
+  let hasActiveBill = false;
   if (authUser) {
     const character = await charactersCollection(db).findOne(
       { userId: new ObjectId(authUser.userId) },
@@ -134,6 +136,16 @@ export async function listStateLegislatureBills(
     );
     myCharacterId = character?._id.toString() ?? null;
     myPolicies = character?.policies;
+    if (character?._id) {
+      // Mirrors proposeStateBill's one-active-bill-per-sponsor gate so the
+      // regional proposal form can warn and disable submit before a 403.
+      const activeBill = await stateBillsCollection(db).findOne({
+        $or: [{ sponsorId: character._id }, { proposalPayerId: character._id }],
+        stateId,
+        status: { $nin: STATE_TERMINAL_STATUSES },
+      });
+      hasActiveBill = !!activeBill;
+    }
   }
   // The viewer may vote on this chamber's bills only while they hold a seat in it.
   const viewerHoldsSeat =
@@ -211,6 +223,7 @@ export async function listStateLegislatureBills(
 
   return {
     blockedProvisions,
+    hasActiveBill,
     bills: bills.map((bill) => ({
       id: bill._id.toString(),
       title: bill.title,

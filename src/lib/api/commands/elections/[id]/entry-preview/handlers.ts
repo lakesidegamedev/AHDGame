@@ -20,11 +20,12 @@ import {
   senateClassBlock,
 } from "@/lib/elections/entryPreview";
 import { isSpecialCommonsElection, officeKeyForElectionType } from "@/lib/utils/electionLabels";
+import { formatRaceInRegion, formatRaceRegion } from "@/lib/utils/raceLocationLabel";
+import { isGeneralOnlyElection } from "@/lib/elections/rules/generalOnly";
 import { isBgFoundingCampaign } from "@/lib/countries/bg/rules/foundingCampaign1990";
 import { isHu1991AssemblyCampaign } from "@/lib/countries/hu/rules/assemblyCampaign1991";
 import { usesRussianDumaNationalElectorate } from "@/lib/countries/ru/dumaElectoratePreload";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
-import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
 import { getCountryState } from "@/lib/countryState";
 import { getGameTime } from "@/lib/time/gameTime";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
@@ -64,8 +65,10 @@ export async function GET(_request: Request, { params }: RouteParams) {
     const electionId: ObjectId = election._id;
 
     const { effectiveNow: now, currentTurn } = await getGameTime();
-    const primaryEnded =
-      typeof election.primaryEndTurn === "number"
+    const generalOnly = isGeneralOnlyElection(election);
+    const primaryEnded = generalOnly
+      ? currentTurn >= (election.endTurn ?? Number.POSITIVE_INFINITY)
+      : typeof election.primaryEndTurn === "number"
         ? currentTurn >= election.primaryEndTurn
         : Boolean(election.primaryEndTime && now > new Date(election.primaryEndTime));
     const raceCountry = (election.countryId ?? COUNTRY_CONFIGS.US.id) as CountryId;
@@ -115,6 +118,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
         (election.status === "upcoming" || election.status === "active") &&
         !isElectionTypeEntryBlocked(election.electionType),
       primaryEnded,
+      generalOnly,
       raceCountry,
       characterCountry,
       homeStateBlocked: homeStateBlocks({
@@ -123,8 +127,8 @@ export async function GET(_request: Request, { params }: RouteParams) {
         electionState: election.state,
         homeState: character.homeState,
       }),
-      homeState: displayCanadianRegionCode(character.homeState),
-      raceState: displayCanadianRegionCode(election.state),
+      homeState: formatRaceRegion(character.homeState, characterCountry),
+      raceState: formatRaceRegion(election.state, raceCountry),
       homeStateDeferred: ruRound,
       termLimitReached:
         isNationwideExecutive &&
@@ -145,7 +149,11 @@ export async function GET(_request: Request, { params }: RouteParams) {
       alreadyEntered: existing !== null,
       withdrew,
       otherRace: blocking
-        ? `${blocking.election.electionType} race in ${blocking.election.state}`
+        ? formatRaceInRegion(
+            blocking.election.electionType,
+            blocking.election.state,
+            (blocking.election.countryId ?? raceCountry) as CountryId
+          )
         : null,
       deferredRules,
     });

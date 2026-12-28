@@ -1,6 +1,7 @@
 import { getStateDisplayName } from "@/lib/commodity-map/commodityRegionMappings";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { COUNTRY_DISPLAY_LABELS } from "@/lib/constants/countryDisplayLabels";
+import { getCountryDisplayLabel } from "@/lib/countries/rules/countryDisplayLabels";
 import { isStateRegister } from "@/lib/stockExchange/rules/exchangeRegistry";
 import { importCoverage, stateImportsShare } from "@/lib/trade/postImportGap";
 import type { CommodityDetail, CorpVolume, SyntheticDemandSource } from "../types";
@@ -176,7 +177,8 @@ function allocateStateImports(
 export function buildCommodityMarketScope(
   data: CommodityDetail,
   activeCountry: CountryId | null,
-  activeState?: string | null
+  activeState?: string | null,
+  preset?: string
 ): CommodityMarketScope {
   const stateCountryMap = data.stateCountryMap ?? {};
 
@@ -302,9 +304,10 @@ export function buildCommodityMarketScope(
   // Only a real bourse names the commodity market. A command economy's state
   // register is a listing venue for its enterprises, not a price-setting
   // exchange, so it falls back to the country name ("Russia Market", not
-  // "GOSPLAN Market") — the same branch venue-less countries already took.
-  const activeCountryConfig = COUNTRY_DISPLAY_LABELS[activeCountry];
-  const marketVenue = isStateRegister(activeCountry)
+  // "GOSPLAN Market") - the same branch venue-less countries already took.
+  // In 2027-default, RU (MOEX) and UKR (PFTS) are tradable markets.
+  const activeCountryConfig = getCountryDisplayLabel(activeCountry, preset);
+  const marketVenue = isStateRegister(activeCountry, preset)
     ? undefined
     : activeCountryConfig?.exchangeName;
   const exchangeName = marketVenue ?? activeCountryConfig?.name ?? activeCountry;

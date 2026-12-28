@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Db } from "mongodb";
+import { BoundedLruMap, createDbScopedCache } from "@/lib/db/clientScopedCache";
 import { NextResponse } from "next/server";
 import { conditionalJson } from "@/lib/api/conditionalJson";
 import { parsePreviewRows, topStocksForPreview } from "@/lib/market/overviewPreview";
@@ -39,10 +40,14 @@ interface MemoizedSnapshotResponse {
   etag: string;
 }
 
-const stockExchangeCache = new WeakMap<Db, Map<string, Map<string, MemoizedSnapshotResponse>>>();
+const MAX_STOCK_EXCHANGE_BUCKETS = 32;
+const stockExchangeCache = createDbScopedCache(
+  () => new BoundedLruMap<string, Map<string, MemoizedSnapshotResponse>>(MAX_STOCK_EXCHANGE_BUCKETS)
+);
 
 export function resetStockExchangeCacheForTests(db?: Db): void {
   if (db) stockExchangeCache.delete(db);
+  else stockExchangeCache.clear();
 }
 
 function snapshotVersionKey(turn: number, createdAt: Date | string | null | undefined): string {
@@ -90,11 +95,7 @@ function sendMemoizedResponse(request: Request, entry: MemoizedSnapshotResponse)
 }
 
 function getExchangeBucket(db: Db, dbName: string, exchange: string) {
-  let dbCache = stockExchangeCache.get(db);
-  if (!dbCache) {
-    dbCache = new Map();
-    stockExchangeCache.set(db, dbCache);
-  }
+  const dbCache = stockExchangeCache.get(db);
   const bucketKey = `${dbName}:${exchange}`;
   let bucket = dbCache.get(bucketKey);
   if (!bucket) {

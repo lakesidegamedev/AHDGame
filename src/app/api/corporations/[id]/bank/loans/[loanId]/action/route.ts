@@ -12,6 +12,8 @@ import {
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { isPrivateBankingEnabled } from "@/lib/banking/featureFlag";
 import { performLoanAction } from "@/lib/banking/loanRecourseActions";
+import { withAtomicEconomicCommand } from "@/lib/api/withAtomicEconomicCommand";
+import { rejectDuringTurn } from "@/lib/api/rejectDuringTurn";
 
 interface RouteParams {
   params: Promise<{ id: string; loanId: string }>;
@@ -51,36 +53,45 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
 
     const db = await getDb();
-    const resolved = await resolveCorporation(db, id);
-    if (!resolved.ok) return resolved.response;
-    const { corporation } = resolved;
+    const turnGuard = await rejectDuringTurn(db);
+    if (turnGuard) return turnGuard;
 
-    const ceoAuth = await requireCeoOrDirectingParent(db, corporation, auth.user);
-    if (!ceoAuth.ok) return ceoAuth.response;
+    return await withAtomicEconomicCommand(db, async (txDb) => {
+      const resolved = await resolveCorporation(txDb, id);
+      if (!resolved.ok) return resolved.response;
+      const { corporation } = resolved;
 
-    const result = await performLoanAction(
-      db,
-      corporation._id,
-      new ObjectId(loanId),
-      parsed.data.action
-    );
-    if (!result.ok) {
-      return errorResponse(400, result.error);
-    }
+      const ceoAuth = await requireCeoOrDirectingParent(txDb, corporation, auth.user);
+      if (!ceoAuth.ok) return ceoAuth.response;
 
-    return NextResponse.json({
-      success: true,
-      status: result.status,
-      loan: {
-        id: result.loan._id.toHexString(),
-        status: result.loan.status,
-        outstanding: result.loan.outstanding,
-        termTurns: result.loan.termTurns,
-        arrearsTurns: result.loan.arrearsTurns ?? 0,
-        writtenOffAmount: result.loan.writtenOffAmount ?? null,
-        writtenOffAtTurn: result.loan.writtenOffAtTurn ?? null,
-        restructuredAtTurn: result.loan.restructuredAtTurn ?? null,
-      },
+      const result = await performLoanAction(
+        txDb,
+        corporation._id,
+        new ObjectId(loanId),
+        parsed.data.action,
+        {
+          userId: auth.user.userId,
+          activeCharacterId: auth.user.activeCharacterId ?? null,
+        }
+      );
+      if (!result.ok) {
+        return errorResponse(400, result.error);
+      }
+
+      return NextResponse.json({
+        success: true,
+        status: result.status,
+        loan: {
+          id: result.loan._id.toHexString(),
+          status: result.loan.status,
+          outstanding: result.loan.outstanding,
+          termTurns: result.loan.termTurns,
+          arrearsTurns: result.loan.arrearsTurns ?? 0,
+          writtenOffAmount: result.loan.writtenOffAmount ?? null,
+          writtenOffAtTurn: result.loan.writtenOffAtTurn ?? null,
+          restructuredAtTurn: result.loan.restructuredAtTurn ?? null,
+        },
+      });
     });
   } catch (error) {
     return handleRouteError(error);

@@ -4,6 +4,7 @@ import { getDb } from "@/lib/mongodb";
 import { errorResponse, handleRouteError } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import {
+  isAppleIapEnvironmentAllowed,
   validateAppleNotificationBundleId,
   verifyAppleSignedJwsPayload,
   verifyAppleSignedTransaction,
@@ -77,6 +78,14 @@ export async function POST(request: Request) {
       );
     }
 
+    const dataEnvironment =
+      data && typeof data.environment === "string" ? data.environment : "Production";
+    if (!isAppleIapEnvironmentAllowed(dataEnvironment)) {
+      return errorResponse(400, "Sandbox notifications are not accepted in production", {
+        extra: { ok: false, reason: "sandbox_not_allowed" },
+      });
+    }
+
     const inner = verifyAppleSignedTransaction(signedTx);
     if (!inner.ok) {
       return errorResponse(400, "Invalid Apple transaction signature", {
@@ -85,6 +94,11 @@ export async function POST(request: Request) {
     }
 
     const tx = inner.transaction;
+    if (!isAppleIapEnvironmentAllowed(tx.environment)) {
+      return errorResponse(400, "Sandbox transactions are not accepted in production", {
+        extra: { ok: false, reason: "sandbox_not_allowed" },
+      });
+    }
     const db = await getDb();
     let user = await usersCollection(db).findOne(
       { appleOriginalTransactionId: tx.originalTransactionId },

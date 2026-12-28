@@ -16,6 +16,7 @@ import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
 import { stateDemographicsCollection } from "@/lib/db/repositories/stateDemographics";
 import { stateDemographicTurnoutCollection } from "@/lib/db/repositories/stateDemographicTurnout";
 import { stateBaselinesCollection } from "@/lib/db/repositories/stateBaselines";
+import { governmentFormationsCollection } from "@/lib/db/repositories/governmentFormations";
 
 const FR_REGION_IDS = [
   "FR_IDF",
@@ -139,15 +140,18 @@ export async function seedFRStateMetrics(
     await macroMetricsCollection<Document>(db).deleteMany({ _id: { $in: FR_REGION_IDS } as never });
   }
   const { frStateMetrics } = await import("@/lib/countries/fr/data/frStateMetrics");
+  const { frStateMetrics2027 } = await import("@/lib/countries/fr/data/frStateMetrics2027");
   const { getRegionMetricPresets, applyMetricPresetToMetrics } =
     await import("@/lib/seeds/metricPresets");
   // 1991 has no income overlay, so the ~1979 base income is replaced
   // with its 1991 vintage in the same legacy currency as the 1991 GDP.
+  // 2027 carries its own continuity-calibrated EUR metrics bundle.
   const vintage1991 =
     preset === "1991-default"
       ? (await import("@/lib/seeds/reference/income1991")).apply1991IncomeVintage
       : null;
-  const base = vintage1991 ? frStateMetrics.map((m) => vintage1991("FR", m)) : frStateMetrics;
+  const sourceMetrics = preset === "2027-default" ? frStateMetrics2027 : frStateMetrics;
+  const base = vintage1991 ? sourceMetrics.map((m) => vintage1991("FR", m)) : sourceMetrics;
   const bundle = base.map((metric) => {
     const overlay = getRegionMetricPresets("FR", String(metric._id), preset);
     return overlay ? applyMetricPresetToMetrics(metric, overlay) : metric;
@@ -176,6 +180,7 @@ export async function seedFRBaselines(
     });
   }
   const { frStateBaselines } = await import("@/lib/countries/fr/data/frStateBaselines");
+  const { frStateBaselines2027 } = await import("@/lib/countries/fr/data/frStateBaselines2027");
   const { getRegionMetricPresets, applyMetricPresetToBaseline } =
     await import("@/lib/seeds/metricPresets");
   const is1953 = preset === "1953-default";
@@ -190,7 +195,8 @@ export async function seedFRBaselines(
     preset === "1991-default"
       ? (await import("@/lib/seeds/reference/income1991")).apply1991IncomeVintageBaseline
       : null;
-  for (const raw of frStateBaselines) {
+  const sourceBaselines = preset === "2027-default" ? frStateBaselines2027 : frStateBaselines;
+  for (const raw of sourceBaselines) {
     const adjusted = is1953
       ? applyEra1953BaselineAdjustments(raw)
       : is1979
@@ -204,5 +210,28 @@ export async function seedFRBaselines(
     const { _id, ...baselineData } = baseline;
     await stateBaselinesCollection(db).updateOne({ _id }, { $set: baselineData }, { upsert: true });
   }
-  log(`Seeded ${frStateBaselines.length} FR baselines (preset: ${preset})`);
+  log(`Seeded ${sourceBaselines.length} FR baselines (preset: ${preset})`);
+}
+
+/** Seed France's 2027 government formation doc (President + PM linked). */
+export async function seedFRGovernmentFormation(
+  db: Db,
+  log: (msg: string) => void,
+  preset: string
+) {
+  if (preset !== "2027-default") return;
+  const { buildFrGovernmentFormation } =
+    await import("@/lib/countries/fr/data/frGovernmentFormation");
+  const now = new Date();
+  const doc = await buildFrGovernmentFormation(db, now, preset);
+  const { _id, ...formationData } = doc;
+  await governmentFormationsCollection(db).updateOne(
+    { _id },
+    {
+      $set: { ...formationData, updatedAt: now },
+      $setOnInsert: { createdAt: now },
+    },
+    { upsert: true }
+  );
+  log(`Seeded FR government formation (${doc.status})`);
 }

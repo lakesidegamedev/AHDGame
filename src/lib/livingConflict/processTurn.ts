@@ -9,6 +9,7 @@ import type {
   GlobalResponseRole,
 } from "@/lib/db/types/crisis";
 import { createCrisisFromTemplate } from "@/lib/crises/createCrisisFromTemplate";
+import { applyTensionEvent } from "@/lib/coldwar/tension";
 import { logWireEvent } from "@/lib/wireEvent";
 import { listNuclearPrograms } from "@/lib/db/collections/nuclearPrograms";
 import { getMacroCountriesCollection } from "@/lib/db/collections/macroCountries";
@@ -426,6 +427,24 @@ export async function processLivingConflictsTurn(
       def.key === "northern_ireland"
     );
     campaigns.set(def.key, { def, state: result.state, participants });
+    if (result.resolutionEffect) {
+      const effect = result.resolutionEffect;
+      const announceResolution = async () => {
+        if (effect.tensionDelta !== 0) {
+          await applyTensionEvent(
+            db,
+            currentTurn,
+            effect.tensionDelta > 0 ? "escalation" : "detente",
+            effect.label,
+            effect.tensionDelta,
+            { eventId: `russia_ukraine:${effect.key}:${currentTurn}` }
+          );
+        }
+        await logWireEvent("crisis_outcome", effect.wireMessage);
+      };
+      if (deferSideEffect) deferSideEffect("livingConflict.resolution", announceResolution);
+      else await announceResolution();
+    }
     if (result.state.hasOpened && result.state.status === "active") {
       severe.push({
         defKey: def.key,

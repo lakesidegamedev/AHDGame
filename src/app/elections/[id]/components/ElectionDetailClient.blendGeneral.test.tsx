@@ -59,7 +59,9 @@ vi.mock("@/app/political-operations/components/StateOrganizationTab", () => ({
 vi.mock("../blend/PrimaryBlendView", () => ({
   PrimaryBlendView: () => <div data-testid="primary-stage" />,
 }));
-vi.mock("../blend/ResultsBlendView", () => ({ ResultsBlendView: () => null }));
+vi.mock("../blend/ResultsBlendView", () => ({
+  ResultsBlendView: () => <div data-testid="results-stage" />,
+}));
 
 vi.mock("@/app/campaign-manager/components/PublicPositions", () => ({
   PublicPositions: () => null,
@@ -145,5 +147,42 @@ describe("the Blend general page does not print the same standing twice", () => 
     for (const props of scheduleProps) {
       expect(props.showStatusStrip).not.toBe(false);
     }
+  });
+
+  it("keeps non-US presidential general races out of the US Blend view", async () => {
+    const { queryByTestId, findByTestId } = renderPage({ countryId: "IR", inPrimary: false });
+    expect(await findByTestId("general-phase")).toBeTruthy();
+    expect(queryByTestId("hero")).toBeNull();
+    expect(generalPhaseProps).toHaveLength(1);
+    expect(generalPhaseProps[0].tabbedDetail).not.toBe(true);
+    expect(generalPhaseProps[0].detailOnly).not.toBe(true);
+  });
+
+  it("keeps non-US presidential primary races out of the US Blend primary view", () => {
+    const { queryByTestId } = renderPage({ countryId: "IR", inPrimary: true });
+    expect(queryByTestId("primary-stage")).toBeNull();
+  });
+
+  it("keeps concluded non-US presidential races out of the US Blend results view", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          election: { id: "e1", electionType: "president", countryId: "IR", status: "resolved" },
+          candidates: [],
+          units: [],
+          national: null,
+          summary: { totalVotes: 0, unitsReporting: 0, totalUnits: 0, unitsCalled: 0 },
+        }),
+      })
+    );
+    const { queryByTestId, findByTestId } = renderPage({
+      countryId: "IR",
+      inPrimary: false,
+      isEnded: true,
+    });
+    expect(await findByTestId("general-phase")).toBeTruthy();
+    expect(queryByTestId("results-stage")).toBeNull();
   });
 });

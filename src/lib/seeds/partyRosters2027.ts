@@ -122,4 +122,11 @@ export const PARTY_ROSTERS_2027: Partial<Record<CountryId, PartySeed[]>> = {
     party("HU", 2, "Fidesz - Magyar Polgári Szövetség and KDNP", "FIDESZ-KDNP", "#F26722", 2, 4),
     party("HU", 3, "Mi Hazánk Mozgalom", "MI HAZÁNK", "#4E9A3D", -1, 5),
   ],
+  UKR: [
+    party("UKR", 1, "Servant of the People", "SN", "#009B4D", 1, -1),
+    party("UKR", 2, "European Solidarity", "ES", "#1E3A8A", 2, 0),
+    party("UKR", 3, "Batkivshchyna", "BAT", "#D90429", -2, 1),
+    party("UKR", 4, "Holos", "HOLOS", "#FF6B00", 2, -2),
+    party("UKR", 5, "Platform for Life and Peace", "PZZH", "#4B5563", -1, 2),
+  ],
 };

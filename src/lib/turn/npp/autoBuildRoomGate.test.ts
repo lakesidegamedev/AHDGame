@@ -118,6 +118,11 @@ describe("automatic build room gate", () => {
     const decision = run({ autopilot: true, room: 0, priceRatio: 2.0, saturation: 1.0 });
     expect(decision.reinvestments ?? []).toEqual([]);
   });
+
+  it("computer-run: preserves replacement during a moderate unsaturated shortage", () => {
+    const decision = run({ autopilot: false, room: 0, priceRatio: 1.25, saturation: 1.0 });
+    expect((decision.reinvestments ?? []).length).toBeGreaterThan(0);
+  });
 });
 
 describe("evaluateAutoBuildRoomGate", () => {

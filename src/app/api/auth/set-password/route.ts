@@ -1,4 +1,5 @@
 import { accountFieldsRefusal } from "@/lib/auth/accountFields/mode";
+import { assertSameOrigin } from "@/lib/api/assertSameOrigin";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { getDb } from "@/lib/mongodb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
@@ -16,6 +17,8 @@ import { applyPasswordUpdate } from "@/lib/auth/applyPasswordUpdate";
 // Errors: 400, 401, 404, 429
 export async function POST(request: Request) {
   try {
+    const originError = assertSameOrigin(request);
+    if (originError) return originError;
     const accountFieldsBlock = accountFieldsRefusal("password");
     if (accountFieldsBlock) return accountFieldsBlock;
 

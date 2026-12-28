@@ -570,12 +570,14 @@ export async function ensureRegionalGovernorElections(
   inFlightTurn?: number
 ): Promise<void> {
   const db = await getDb();
-  const { currentTurn: persistedTurn, ctx } = await getCurrentTurnAndCtx(db);
+  const { currentTurn: persistedTurn, ctx, regionMode } = await getCurrentTurnAndCtx(db);
   const currentTurn = inFlightTurn ?? persistedTurn;
 
   const states = await statesCollection(db)
     .find({ countryId }, { projection: { _id: 1 } })
     .toArray();
+  // Suppress redundant sub-national executive races on 1-region RP countries.
+  if (regionMode === "rp" && states.length <= 1) return;
   const stateIds = states
     .map((s) => s._id as string)
     .filter((id) => !allowedStateIds || allowedStateIds.has(id));

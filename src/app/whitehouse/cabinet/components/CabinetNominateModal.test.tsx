@@ -72,8 +72,8 @@ describe("CabinetNominateModal NPP nominees", () => {
       } as never)
     );
     expect(screen.getByText("NPP")).toBeTruthy();
-    const select = document.getElementById("cabinet-nominee-npp") as HTMLSelectElement;
-    expect(within(select).getByRole("option", { name: "NPP Nominee (1), VA" })).toBeTruthy();
+    expect(screen.getByText("NPP Nominee")).toBeTruthy();
+    expect(screen.getByPlaceholderText("Search by name, party, or ideology...")).toBeTruthy();
   });
 
   it("hides the NPP toggle for the acting flow", () => {

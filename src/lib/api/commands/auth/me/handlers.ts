@@ -18,12 +18,19 @@ import { clearAuthCookie, getTrackingCookieOptions, verifyAuth } from "@/lib/aut
 import { isAuthMigrationFenced } from "@/lib/auth/sourceFence";
 import { needsCharacterHint } from "@/lib/auth/characterGate";
 import { setCharacterGateCookie } from "@/lib/auth/characterGateCookie";
+import { authConfig } from "@/lib/config/auth";
+import { applyPendingWorldAccessGrant, isUserAdmittedToWorld } from "@/lib/auth/worldAccess";
+import { needsWorldAccessHint } from "@/lib/auth/worldAccessGate";
+import { setWorldAccessGateCookie } from "@/lib/auth/worldAccessGateCookie";
+import { worldAccessCodesCollection } from "@/lib/db/repositories/worldAccessCodes";
 import { AUTH_COOKIE_NAME } from "@/lib/authCookieName";
 import type { User } from "@/lib/db/types/user";
 import type { ImperialCharacter } from "@/lib/db/types/imperialCharacter";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { isPatreonActive, resolveVisibleProfileBorder } from "@/lib/db/types/patreon";
 import { getImperialTitle } from "@/lib/imperial";
+import { getCachedGameStateCore } from "@/lib/gameState";
+import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { getTotalPersonalLiquidWealth, getHomeCurrency } from "@/lib/currency/characterFunds";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { loadFxRatesRecord } from "@/lib/currency/corporationCapital";
@@ -46,6 +53,7 @@ import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import {
   canCreateAdditionalCharacter,
   requiresDistinctCountryForSecondProfile,
+  validateSecondProfileAgeGate,
 } from "@/lib/auth/rules/characterSlots";
 
 function getPatreonAdPreference(
@@ -347,16 +355,47 @@ export const GET = withNoStore(async () => {
         : null;
     const isTestMode = slotConfig?.testMode === true;
     const secondProfileEnabled = slotConfig?.secondProfileEnabled === true;
+    const worldGateEnabled = authConfig.worldAccessGateEnabled();
+    if (worldGateEnabled && !isPreview && user) {
+      user = await applyPendingWorldAccessGrant(db, user);
+    }
+    const worldAccessGranted = isUserAdmittedToWorld({
+      role: user?.role ?? "player",
+      isAdmin: !!isAdmin,
+      worldAccessGrantedAt: user?.worldAccessGrantedAt as Date | null | undefined,
+    });
+    if (worldGateEnabled && !isPreview) {
+      await setWorldAccessGateCookie(
+        cookieStore,
+        needsWorldAccessHint({
+          gateEnabled: true,
+          role: user?.role ?? "player",
+          isAdmin: !!isAdmin,
+          hasWorldAccess: worldAccessGranted,
+        })
+      );
+    }
+    let inviteCodeCount = 0;
+    if (worldGateEnabled && worldAccessGranted && user?._id) {
+      const codesCol = worldAccessCodesCollection(db);
+      if (typeof codesCol?.countDocuments === "function") {
+        inviteCodeCount = await codesCol.countDocuments({
+          kind: "invite",
+          ownerUserId: String(user._id),
+          revokedAt: null,
+        });
+      }
+    }
     const shouldInspectAllChars =
       isAdmin || isTestMode || secondProfileEnabled || (user?.activeCharacterCount ?? 0) > 1;
     const charsCol = charactersCollection(db);
     const ownedCharacters =
       shouldInspectAllChars && typeof charsCol?.find === "function"
         ? await charsCol
-            .find({ userId: new ObjectId(userId) }, { projection: { countryId: 1 } })
+            .find({ userId: new ObjectId(userId) }, { projection: { countryId: 1, createdAt: 1 } })
             .toArray()
         : character
-          ? [{ countryId: character.countryId }]
+          ? [{ countryId: character.countryId, createdAt: character.createdAt }]
           : [];
     const ownedCountryIds = ownedCharacters
       .map((c) => (typeof c.countryId === "string" ? c.countryId : ""))
@@ -367,6 +406,19 @@ export const GET = withNoStore(async () => {
       secondProfileEnabled,
       activeCharacterCount: ownedCharacters.length,
     });
+    const secondProfileAgeCheck = validateSecondProfileAgeGate({
+      isAdmin,
+      isTestMode,
+      secondProfileEnabled,
+      existingCharacterCreatedAts: ownedCharacters.map((c) =>
+        c.createdAt instanceof Date ? c.createdAt : null
+      ),
+      accountCreatedAt: user?.createdAt instanceof Date ? user.createdAt : null,
+      now: new Date(),
+    });
+    const secondProfileUnlockAt = secondProfileAgeCheck.ok
+      ? null
+      : secondProfileAgeCheck.unlockAt.toISOString();
     const occupiedCountryIds = requiresDistinctCountryForSecondProfile({
       isAdmin,
       isTestMode,
@@ -424,7 +476,17 @@ export const GET = withNoStore(async () => {
           hasCharacter: !!character || !!imperialCharacter,
           canCreateCharacter,
           secondProfileEnabled,
+          secondProfileUnlockAt,
           occupiedCountryIds,
+          ...(worldGateEnabled
+            ? {
+                worldAccess: {
+                  gateEnabled: true,
+                  granted: worldAccessGranted,
+                  inviteCodeCount,
+                },
+              }
+            : {}),
           isImperial: !!imperialCharacter && isImperialMode,
           forexEnabled,
           referralCount: user?.referralCount ?? 0,
@@ -453,7 +515,10 @@ export const GET = withNoStore(async () => {
                 homeState: character.homeState,
                 homeStateName,
                 countryId: character.countryId,
-                homeCurrency: getHomeCurrency(character),
+                homeCurrency: getHomeCurrency(
+                  character,
+                  (await getCachedGameStateCore(db))?.preset ?? DEFAULT_SEED_PRESET
+                ),
                 actions: character.actions,
                 // Both fields now expose the LOCAL home-currency balance —
                 // the canonical source of truth post-cf-inconsistency-fix.

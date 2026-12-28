@@ -8,20 +8,57 @@
  * enforced by query filter, not by TTL index, so no index bootstrap is
  * required for correctness.
  */
-import { createHash, randomBytes } from "crypto";
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from "crypto";
 import { ObjectId } from "mongodb";
+import { authConfig } from "@/lib/config/auth";
 import { getDb } from "@/lib/mongodb";
 import { passwordResetsCollection } from "@/lib/db/repositories/passwordResets";
 
 export const PASSWORD_RESETS_COLLECTION = "passwordResets";
 const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000;
 const TOKEN_PREFIX = "ahdr_";
+const RESET_DELIVERY_KEY_DOMAIN = "ahd-password-reset-delivery-key-v1";
+const RESET_DELIVERY_ENVELOPE_VERSION = "v1";
 
 export interface PasswordResetDiscordDelivery {
   discordId: string;
-  url: string;
+  /** AES-256-GCM sealed reset URL (preferred; cleared on delivery). */
+  encryptedUrl?: string;
+  /** @deprecated Legacy plaintext field retained only for 30-min rollout reads. */
+  url?: string;
   queuedAt: Date;
   deliveredAt: Date | null;
+}
+
+function resetDeliveryKey(): Buffer {
+  const secret = authConfig.authSecret();
+  if (!secret) throw new Error("passwordReset: AUTH_SECRET is not configured");
+  return createHmac("sha256", secret).update(RESET_DELIVERY_KEY_DOMAIN).digest();
+}
+
+export function sealPasswordResetDeliveryUrl(url: string): string {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", resetDeliveryKey(), iv, { authTagLength: 16 });
+  const ciphertext = Buffer.concat([cipher.update(url, "utf8"), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return [RESET_DELIVERY_ENVELOPE_VERSION, iv, ciphertext, tag]
+    .map((part) => (typeof part === "string" ? part : part.toString("base64url")))
+    .join(".");
+}
+
+export function openPasswordResetDeliveryUrl(sealed: string | null | undefined): string | null {
+  if (typeof sealed !== "string" || sealed.length === 0 || sealed.length > 4096) return null;
+  const parts = sealed.split(".");
+  if (parts.length !== 4 || parts[0] !== RESET_DELIVERY_ENVELOPE_VERSION) return null;
+  try {
+    const [, iv, ciphertext, tag] = parts.map((part) => Buffer.from(part, "base64url"));
+    if (iv.length !== 12 || tag.length !== 16) return null;
+    const decipher = createDecipheriv("aes-256-gcm", resetDeliveryKey(), iv, { authTagLength: 16 });
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString("utf8");
+  } catch {
+    return null;
+  }
 }
 
 export interface PasswordResetDoc {

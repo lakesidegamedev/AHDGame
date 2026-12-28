@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { Db } from "mongodb";
 import { callOllamaChat, parseJsonObjectFromText } from "@/lib/ai/ollamaClient";
 import { servicesConfig } from "@/lib/config/services";
+import { durableRateLimit } from "@/lib/api/rateLimit.mongo";
 import { textTranslationsCollection } from "@/lib/db/collections/textTranslations";
 import { TEXT_TRANSLATIONS_TTL_INDEX_NAME } from "@/lib/admin/seed/indexes/textTranslations";
 import {
@@ -15,9 +16,49 @@ import {
 } from "./rules";
 import type { TextTranslationDoc, TranslationResult } from "./types";
 
-const MAX_CACHE_MISS_TRANSLATIONS = 10;
+const MAX_CACHE_MISS_TRANSLATIONS = 5;
 const TRANSLATION_TIMEOUT_MS = 12_000;
+const TRANSLATION_REQUEST_DEADLINE_MS = 18_000;
 const TRANSLATION_CONCURRENCY = 4;
+const GLOBAL_MAX_CONCURRENT_CALLS = 8;
+const GLOBAL_MAX_QUEUED_CALLS = 16;
+const USER_MISS_LIMIT_PER_HOUR = 60;
+const USER_MISS_WINDOW_MS = 60 * 60 * 1000;
+
+let activeProviderCalls = 0;
+const providerWaitQueue: Array<() => void> = [];
+
+async function withGlobalTranslationSlot<T>(
+  deadlineMs: number,
+  fn: () => Promise<T>
+): Promise<T | null> {
+  if (Date.now() >= deadlineMs) return null;
+  if (activeProviderCalls >= GLOBAL_MAX_CONCURRENT_CALLS) {
+    if (providerWaitQueue.length >= GLOBAL_MAX_QUEUED_CALLS) return null;
+    const granted = await new Promise<boolean>((resolve) => {
+      const remaining = Math.max(0, deadlineMs - Date.now());
+      const timer = setTimeout(() => {
+        const idx = providerWaitQueue.indexOf(wake);
+        if (idx !== -1) providerWaitQueue.splice(idx, 1);
+        resolve(false);
+      }, remaining);
+      const wake = () => {
+        clearTimeout(timer);
+        resolve(true);
+      };
+      providerWaitQueue.push(wake);
+    });
+    if (!granted || Date.now() >= deadlineMs) return null;
+  }
+  activeProviderCalls += 1;
+  try {
+    return await fn();
+  } finally {
+    activeProviderCalls -= 1;
+    const next = providerWaitQueue.shift();
+    if (next) next();
+  }
+}
 
 const LANGUAGE_LABELS: Readonly<Record<string, string>> = {
   en: "English",
@@ -97,7 +138,8 @@ async function translateSingleViaProvider(
   targetLocale: string,
   apiKey: string,
   baseUrl: string,
-  model: string
+  model: string,
+  timeoutMs: number
 ): Promise<{
   doc: Omit<TextTranslationDoc, "_id" | "createdAt" | "expiresAt">;
 } | null> {
@@ -111,7 +153,7 @@ async function translateSingleViaProvider(
     includeReasoningEffort: isOllamaEndpoint(baseUrl),
     maxTokens,
     temperature: 0.1,
-    timeoutMs: TRANSLATION_TIMEOUT_MS,
+    timeoutMs,
     messages: [
       {
         role: "system",
@@ -147,6 +189,10 @@ async function translateSingleViaProvider(
   };
 }
 
+export interface TranslateTextsOptions {
+  userId?: string;
+}
+
 /**
  * Translates a bounded batch of texts into targetLocale with MongoDB caching.
  * Always falls back to the original text when unconfigured or on error.
@@ -154,7 +200,8 @@ async function translateSingleViaProvider(
 export async function translateTexts(
   db: Db,
   items: readonly string[],
-  targetLocale: string
+  targetLocale: string,
+  options?: TranslateTextsOptions
 ): Promise<TranslationResult[]> {
   const locale = baseLocaleCode(targetLocale) || "en";
   const sliced = items.slice(0, MAX_TRANSLATION_BATCH_SIZE);
@@ -216,22 +263,38 @@ export async function translateTexts(
   const apiKey = servicesConfig.translationApiKey();
   if (!apiKey) return results;
 
+  if (options?.userId) {
+    const budget = await durableRateLimit(
+      `translate:miss:${options.userId}`,
+      USER_MISS_LIMIT_PER_HOUR,
+      USER_MISS_WINDOW_MS
+    );
+    if (!budget.ok) return results;
+  }
+
   const baseUrl = servicesConfig.translationBaseUrl();
   const model = servicesConfig.translationModel();
   const expiresAt = new Date(now.getTime() + TRANSLATION_CACHE_TTL_MS);
+  const deadlineMs = Date.now() + TRANSLATION_REQUEST_DEADLINE_MS;
   const toPersist: TextTranslationDoc[] = [];
 
   for (let i = 0; i < misses.length; i += TRANSLATION_CONCURRENCY) {
+    if (Date.now() >= deadlineMs) break;
     const chunk = misses.slice(i, i + TRANSLATION_CONCURRENCY);
     const settled = await Promise.allSettled(
       chunk.map(async (miss) => {
-        const translated = await translateSingleViaProvider(
-          miss.normalized,
-          locale,
-          apiKey,
-          baseUrl,
-          model
-        );
+        const translated = await withGlobalTranslationSlot(deadlineMs, () => {
+          const remainingMs = Math.min(TRANSLATION_TIMEOUT_MS, deadlineMs - Date.now());
+          if (remainingMs <= 0) return Promise.resolve(null);
+          return translateSingleViaProvider(
+            miss.normalized,
+            locale,
+            apiKey,
+            baseUrl,
+            model,
+            remainingMs
+          );
+        });
         return { miss, translated };
       })
     );

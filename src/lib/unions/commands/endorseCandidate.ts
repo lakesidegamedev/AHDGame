@@ -220,12 +220,36 @@ export async function endorseElectionCandidate(
     updatedAt: now,
   };
 
+  const cooldownCutoff = currentTurn - UNION_ENDORSEMENT_COOLDOWN_TURNS;
+  const cooldownClaim = await unionsCollection(db).updateOne(
+    {
+      _id: union._id,
+      $or: [
+        { lastCandidateEndorsementTurn: { $exists: false } },
+        { lastCandidateEndorsementTurn: null },
+        { lastCandidateEndorsementTurn: { $lte: cooldownCutoff } },
+      ],
+    },
+    { $set: { lastCandidateEndorsementTurn: currentTurn, updatedAt: now } }
+  );
+  if (cooldownClaim.matchedCount !== 1) {
+    return {
+      ok: false,
+      status: 409,
+      error: "Union endorsement cooldown active. Please wait before issuing another endorsement.",
+    };
+  }
+
   const existingEndorsement = await unionEndorsementsCollection<Document>(db).findOneAndUpdate(
     { kind: "candidate", unionId: union._id, electionId: electionOid },
     { $setOnInsert: doc },
     { upsert: true, returnDocument: "before" }
   );
   if (existingEndorsement) {
+    await unionsCollection(db).updateOne(
+      { _id: union._id, lastCandidateEndorsementTurn: currentTurn },
+      { $unset: { lastCandidateEndorsementTurn: "" } }
+    );
     return {
       ok: false,
       status: 409,

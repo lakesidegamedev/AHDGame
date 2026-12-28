@@ -1,7 +1,10 @@
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import { accrueWarheads, productionCapFor } from "@/lib/military/nuclearProgram";
-import { getNuclearProgram, putNuclearProgram } from "@/lib/db/collections/nuclearPrograms";
+import {
+  getNuclearProgram,
+  getNuclearProgramsCollection,
+} from "@/lib/db/collections/nuclearPrograms";
 import {
   creditAppropriation,
   debitAppropriation,
@@ -26,7 +29,7 @@ export async function applyNuclearProduction(
   db: Db,
   countryId: CountryId,
   _year: number,
-  _turn: number,
+  turn: number,
   preloadedGameState?: { defenceProcurementPaused?: boolean; hasActiveProgram?: boolean }
 ): Promise<NuclearProductionResult> {
   if (preloadedGameState?.hasActiveProgram === false) return NOTHING;
@@ -54,7 +57,17 @@ export async function applyNuclearProduction(
   if (!paid) return NOTHING;
 
   try {
-    await putNuclearProgram(db, { ...program, warheads: program.warheads + built });
+    const updated = await getNuclearProgramsCollection(db).updateOne(
+      { _id: countryId, lastProcessedTurn: { $ne: turn } } as never,
+      {
+        $inc: { warheads: built },
+        $set: { lastProcessedTurn: turn, updatedAt: new Date() },
+      } as never
+    );
+    if (updated.modifiedCount !== 1) {
+      await creditAppropriation(db, countryId, cost);
+      return NOTHING;
+    }
   } catch (error) {
     await creditAppropriation(db, countryId, cost);
     throw error;

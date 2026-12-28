@@ -27,7 +27,7 @@ import type { ShadowCabinetAppointment } from "@/lib/db/types/party";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
 import { resolveOppositionLeaderForCountry } from "@/lib/parliament/oppositionLeader";
 import { getEligibleCabinetCharacters } from "@/lib/countries/uk/cabinetEligibility";
-import { charactersCollection } from "@/lib/db/repositories/characters";
+import { getCharacterByUserId } from "@/lib/db/characterLookup";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 
 const appointSchema = z.object({
@@ -64,9 +64,7 @@ async function authorizeOppositionLeader(
   const unauthorized = "Only the Leader of the Opposition may manage the shadow cabinet";
   if (!ObjectId.isValid(authUserId)) throw forbidden(unauthorized);
 
-  const callerCharacter = await charactersCollection(db).findOne({
-    userId: new ObjectId(authUserId),
-  });
+  const callerCharacter = await getCharacterByUserId(db, authUserId);
   if (!callerCharacter) throw forbidden(unauthorized);
 
   const opposition = await resolveOppositionLeaderForCountry(db, countryId);

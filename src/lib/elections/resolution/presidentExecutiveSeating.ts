@@ -382,9 +382,10 @@ export async function seatPresidentialExecutive(
   }
 
   const activePreset = await getGameStatePresetOrDefault(db);
+  const countryConfig = getCountryConfig(electionCountry, activePreset);
   const separatePrimeMinister =
-    getCountryConfig(electionCountry, activePreset).electionSystems.headOfGovernment ===
-    "parliamentary";
+    countryConfig.electionSystems.headOfGovernment === "parliamentary" ||
+    countryConfig.officeTypes.some((o) => o.key === "primeMinister" || o.key === "premier");
   // Keep the government record aligned with elected presidential handovers.
   // This includes background NPP governments created by the vacancy fallback.
   await governmentFormationsCollection<import("@/lib/db/types").GovernmentFormation>(db).updateOne(

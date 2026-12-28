@@ -22,7 +22,8 @@ export async function joinSide(
   currentTurn: number
 ): Promise<void> {
   const roster = side === "A" ? conflict.sideA.countries : conflict.sideB.countries;
-  if (roster.includes(countryId)) return;
+  const opposing = side === "A" ? conflict.sideB.countries : conflict.sideA.countries;
+  if (roster.includes(countryId) || opposing.includes(countryId)) return;
   roster.push(countryId);
 
   // Stamp WHEN this country entered and WHERE the front stood. Both halves

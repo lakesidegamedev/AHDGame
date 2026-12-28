@@ -82,14 +82,14 @@ export const MANUFACTURING_STRATEGIES: SectorStrategy[] = [
       "Retool the plant to make furniture, appliances and household items from plastics, timber, chemicals, electronics, steel and power.",
     supply: { consumer_goods: 0.5 },
     // Input value split: plastics 25%, timber 25%, chemicals 15%, electronics 15%, steel 10%,
-    // energy 10%, on the same 0.6 material budget as the other finished-goods methods.
+    // energy 10%, matching the funded advertising overlay non-ad total (0.425).
     demand: {
-      plastics: 0.15,
-      timber: 0.15,
-      chemicals: 0.09,
-      electronics: 0.09,
-      steel: 0.06,
-      energy: 0.06,
+      plastics: 0.106,
+      timber: 0.106,
+      chemicals: 0.064,
+      electronics: 0.064,
+      steel: 0.043,
+      energy: 0.042,
     },
   },
   {

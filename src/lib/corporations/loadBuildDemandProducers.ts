@@ -19,17 +19,19 @@ export interface BuildDemandScope {
   countries: Set<string>;
 }
 
+import { BoundedLruMap, createDbScopedCache } from "@/lib/db/clientScopedCache";
 const PRODUCER_CACHE_TTL_MS = 60_000;
-const producerCache = new WeakMap<
-  Db,
-  Map<
-    string,
-    {
-      expiresAt: number;
-      promise: Promise<ReturnType<typeof buildProducerPayload>>;
-    }
-  >
->();
+const MAX_PRODUCER_ENTRIES = 128;
+const producerCache = createDbScopedCache(
+  () =>
+    new BoundedLruMap<
+      string,
+      {
+        expiresAt: number;
+        promise: Promise<ReturnType<typeof buildProducerPayload>>;
+      }
+    >(MAX_PRODUCER_ENTRIES)
+);
 
 registerSectorCacheInvalidator((db) => {
   producerCache.delete(db);
@@ -166,11 +168,7 @@ export async function loadBuildDemandProducers(
   countryId?: string
 ) {
   const now = Date.now();
-  let dbCache = producerCache.get(db);
-  if (!dbCache) {
-    dbCache = new Map();
-    producerCache.set(db, dbCache);
-  }
+  const dbCache = producerCache.get(db);
   // Cache by producer sector-type set (not narrow state/country filter) so
   // toggling country chips or ownership filters reuses the same snapshot.
   // Single-country callers pass countryId to avoid scanning the whole world.
@@ -186,10 +184,11 @@ export async function loadBuildDemandProducers(
   if (cached && cached.expiresAt > now) {
     return filterProducerPayload(await cached.promise, scope);
   }
+  dbCache.prune((entry) => entry.expiresAt <= now);
 
   const promise = loadBuildDemandProducersUncached(db, types, countryId).catch((err) => {
-    if (producerCache.get(db)?.get(typesKey)?.promise === promise) {
-      producerCache.get(db)?.delete(typesKey);
+    if (producerCache.peek(db)?.get(typesKey)?.promise === promise) {
+      producerCache.peek(db)?.delete(typesKey);
     }
     throw err;
   });

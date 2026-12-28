@@ -10,7 +10,9 @@ import {
   BUILD_ORG_BASE_PS_COST,
   STATE_PS_CAP_DEFAULT,
 } from "@/lib/politicalStrength/strengthConstants";
-import { COUNTRY_CURRENCY_MAP, CURRENCY_SYMBOLS } from "@/lib/constants/currencyCodes";
+import { CURRENCY_SYMBOLS } from "@/lib/constants/currencyCodes";
+import { getSeedCurrencyCode } from "@/lib/currency/rules/seedCurrencyCode";
+import { useWorldFlags } from "@/hooks/useWorldFlags";
 import { orgBuildCashPrice } from "@/lib/politicalStrength/buildOrgFunding";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { EstimateBox } from "./EstimateBox";
@@ -109,9 +111,12 @@ export function BuildOrgPanel({
 
   const apiUrl = regionPartyApiUrl(countryCode, stateId, partyId);
   // Build Org bills the paying tier's treasury, which is denominated in the
+  const worldFlags = useWorldFlags();
   // country's own currency — never the anchor.
-  const currencyCode =
-    COUNTRY_CURRENCY_MAP[countryCode.toUpperCase() as keyof typeof COUNTRY_CURRENCY_MAP] ?? "USD";
+  const currencyCode = getSeedCurrencyCode(
+    countryCode.toUpperCase() as CountryId,
+    worldFlags.preset
+  );
   const { eligibleScopes, poolPS } = usePsSpendScope(
     countryCode,
     stateId,

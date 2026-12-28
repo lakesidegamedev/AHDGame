@@ -1,6 +1,10 @@
 import type { CountryElections } from "../contract";
 import type { CountryElectionPhaseEntry } from "@/lib/turn/countryPhases";
-import { ensureUKRElections } from "@/lib/elections/scheduling";
+import {
+  ensureUKRElections,
+  ensureUKRPresidentialElection,
+  ensureUKRRadaElections,
+} from "@/lib/elections/scheduling";
 
 /**
  * SERVER ONLY: spawners reach getDb.
@@ -11,6 +15,8 @@ import { ensureUKRElections } from "@/lib/elections/scheduling";
  */
 const phases: CountryElectionPhaseEntry[] = [
   { name: "ukrSupremeSovietElections", fn: ensureUKRElections },
+  { name: "ukrRadaElections", fn: ensureUKRRadaElections },
+  { name: "ukrPresidentialElection", fn: ensureUKRPresidentialElection },
 ];
 
 export const UKR_ELECTIONS: CountryElections = {

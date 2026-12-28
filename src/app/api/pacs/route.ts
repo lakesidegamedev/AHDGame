@@ -17,7 +17,7 @@ export async function GET(request: Request) {
   try {
     const requestedCountry = new URL(request.url).searchParams.get("country");
     const payload = await loadPacsPageData(requestedCountry);
-    return NextResponse.json(payload);
+    return NextResponse.json(payload, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     if (error instanceof InvalidPacCountryError) {
       return errorResponse(400, "Invalid country code");

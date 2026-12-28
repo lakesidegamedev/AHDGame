@@ -24,6 +24,7 @@ export const servicesConfig = {
 
   patreonCreatorToken: () => process.env.PATREON_CREATOR_TOKEN,
   patreonCampaignId: () => process.env.PATREON_CAMPAIGN_ID,
+  appleIapAllowSandbox: () => process.env.APPLE_IAP_ALLOW_SANDBOX === "1",
 
   resendApiKey: () => process.env.RESEND_API_KEY,
   emailFrom: () => process.env.EMAIL_FROM,
@@ -59,6 +60,24 @@ export const servicesConfig = {
   ollamaApiKey: () => process.env.OLLAMA_API_KEY?.trim() || undefined,
   ollamaBaseUrl: () => process.env.OLLAMA_BASE_URL?.trim() || "https://ollama.com/v1",
   ollamaSummaryModel: () => process.env.OLLAMA_SUMMARY_MODEL?.trim() || "deepseek-v4.1-flash:1214",
+
+  antagonistInternalToken: () => process.env.ANTAGONIST_INTERNAL_TOKEN?.trim() || undefined,
+  antagonistModel: () => process.env.ANTAGONIST_MODEL?.trim() || "muse-spark-open",
+  antagonistFallbackModels: (): string[] => {
+    const defaults = ["mistral-large-4", "gemma4:31b"];
+    const raw = process.env.ANTAGONIST_FALLBACK_MODELS?.trim();
+    if (!raw) return defaults;
+    const list = raw
+      .split(",")
+      .map((entry) => entry.trim())
+      .filter((entry) => entry.length > 0);
+    return list.length > 0 ? list : defaults;
+  },
+  antagonistAllowCnModels: () =>
+    process.env.ANTAGONIST_ALLOW_CN_MODELS?.trim().toLowerCase() === "true",
+  /** @deprecated Use antagonistAllowCnModels. */
+  antagonistAllowCnDeepseek: () =>
+    process.env.ANTAGONIST_ALLOW_CN_DEEPSEEK?.trim().toLowerCase() === "true",
 
   translationApiKey: () =>
     process.env.TRANSLATION_API_KEY?.trim() ||

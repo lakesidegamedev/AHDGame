@@ -5,6 +5,7 @@ import { handleRouteError } from "@/lib/api/errors";
 import type { MetricCategoryId, StateMetrics } from "@/lib/db/types/stateMetrics";
 import type { State } from "@/lib/db/types/state";
 import { NATIONAL_SCOPE } from "@/lib/constants/nationalScope";
+import { COUNTRY_TO_ISO_NUMERIC } from "@/lib/constants/countryIso";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { resolveGameYear } from "@/lib/era/era";
 import { isMetricActive } from "@/lib/era/metricCatalog";
@@ -14,13 +15,8 @@ import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
 
-/** Maps CountryId → ISO 3166-1 numeric code used by the world map */
-const COUNTRY_TO_ISO: Record<string, string> = {
-  US: "840",
-  UK: "826",
-  DE: "276",
-  JP: "392",
-};
+/** Maps CountryId → ISO 3166-1 numeric code used by the world map. */
+const COUNTRY_TO_ISO: Partial<Record<string, string>> = COUNTRY_TO_ISO_NUMERIC;
 
 const ALL_CATEGORIES: MetricCategoryId[] = [
   "economic",
@@ -66,7 +62,19 @@ export async function GET(request: Request) {
       startingYear?: number;
       incomeBandIndexByCountry?: Partial<Record<string, number>>;
       incomeStartVintages?: Partial<Record<string, string>>;
-    }>(db).findOne({ _id: "current" });
+    }>(db).findOne(
+      { _id: "current" },
+      {
+        projection: {
+          preset: 1,
+          currentYear: 1,
+          currentTurn: 1,
+          startingYear: 1,
+          incomeBandIndexByCountry: 1,
+          incomeStartVintages: 1,
+        },
+      }
+    );
     const preset = gameStateDoc?.preset ?? DEFAULT_SEED_PRESET;
     // Live year for era-aware score bands.
     const year = gameStateDoc ? resolveGameYear(gameStateDoc) : null;
@@ -282,7 +290,7 @@ export async function GET(request: Request) {
             regionTotalCount++;
           }
         }
-        countriesById[countryId] = {
+        const fallbackEntry: CountryMetricsEntry = {
           countryId,
           name: COUNTRY_CONFIGS[countryId as CountryId]?.name ?? countryId,
           hasData: Object.keys(regionCatData).length > 0,
@@ -291,6 +299,9 @@ export async function GET(request: Request) {
           overallScore:
             regionTotalCount > 0 ? Math.round(regionTotalScore / regionTotalCount) : null,
         };
+        countriesById[countryId] = fallbackEntry;
+        const isoCode = COUNTRY_TO_ISO[countryId];
+        if (isoCode) countries[isoCode] = fallbackEntry;
       }
     }
 

@@ -5,6 +5,7 @@ import { getTransitionMacroCountry } from "@/lib/world/transitions";
 import { getMacroCountriesCollection } from "@/lib/db/collections/macroCountries";
 import { buildBackgroundMacroCountry } from "./backgroundSeed";
 import { buildBackground2027MacroCountry, isAuthoredBackground2027 } from "./background2027";
+import { isRpMode, RP_DEMOTED_TO_BACKGROUND, type RegionMode } from "@/lib/world/rp/rpModeManifest";
 
 /**
  * Collections that must remain empty for a Tier-2 macro country.
@@ -32,7 +33,8 @@ export const MACRO_FORBIDDEN_SEED_COLLECTIONS = [
 export async function seedMacroCountries(
   db: Db,
   preset: string,
-  log: (msg: string) => void = () => {}
+  log: (msg: string) => void = () => {},
+  regionMode: RegionMode = "full"
 ): Promise<number> {
   const manifest = getWorldEntityPresetManifest(preset);
   const macroEntries = manifest.entries.filter(
@@ -99,6 +101,14 @@ export async function seedMacroCountries(
     }
 
     docs.push(doc);
+  }
+
+  if (isRpMode(regionMode) && preset === "2027-default") {
+    const existingIds = new Set(docs.map((d) => d.entityId));
+    for (const demotedId of RP_DEMOTED_TO_BACKGROUND) {
+      if (existingIds.has(demotedId)) continue;
+      docs.push(buildBackground2027MacroCountry(demotedId, now));
+    }
   }
 
   if (docs.length > 0) {

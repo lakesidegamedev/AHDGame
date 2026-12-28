@@ -1,0 +1,78 @@
+{
+  "config": {
+    "id": "ZA",
+    "name": "South Africa",
+    "code": "ZA",
+    "status": "coming-soon",
+    "flagEmoji": "🇿🇦",
+    "regionLabel": "Macro-Region",
+    "regionLabelPlural": "Macro-Regions",
+    "executiveTitle": "President",
+    "executiveRealmPhrase": "the Republic of South Africa",
+    "executiveLabel": "Pretoria",
+    "executivePath": "/country/za/executive",
+    "governmentType": "parliamentaryRepublic",
+    "governmentTypeLabel": "Parliamentary Republic",
+    "descriptor": "A parliamentary republic governed by a President elected by the unicameral 400-seat proportional National Assembly.",
+    "heroImage": "/static/heroes/countries/za.webp",
+    "overviewPath": "/country/za",
+    "mapPath": "/country/za/map",
+    "currencyCode": "ZAR",
+    "centralGovernmentLabel": "National Budget",
+    "exchangeName": "JSE",
+    "financeMinisterCabinetId": "minister_of_finance",
+    "majorPartyIds": ["za_anc", "za_da"],
+    "partyCreationNPPs": { "statesRequired": 2, "lockHomeState": false, "nppsPerState": 1 },
+    "legislature": {
+      "name": "Parliament of South Africa",
+      "path": "/country/za/legislature",
+      "bicameral": false,
+      "lowerChamber": {
+        "key": "nationalAssembly",
+        "name": "National Assembly",
+        "shortName": "Assembly",
+        "seats": 400,
+        "description": "400-member National Assembly elected by closed-list proportional representation for five-year terms, which also elects the President."
+      }
+    },
+    "officeTypes": [
+      {
+        "key": "president",
+        "label": "President",
+        "isExecutive": true,
+        "isSubNational": false,
+        "isHeadOfState": true,
+        "labelPlural": "Presidents"
+      },
+      {
+        "key": "nationalAssemblyMp",
+        "label": "Member of the National Assembly",
+        "chamberKey": "nationalAssembly",
+        "isExecutive": false,
+        "isSubNational": false,
+        "labelPlural": "Members of the National Assembly"
+      },
+      {
+        "key": "centralBankChair",
+        "label": "Governor of the SARB",
+        "isExecutive": false,
+        "isSubNational": false,
+        "labelPlural": "Governors of the SARB"
+      }
+    ],
+    "electionSystems": {
+      "lowerChamber": "pr_hareQuota",
+      "headOfGovernment": "parliamentary",
+      "headOfState": "parliamentary"
+    },
+    "lowerElectionSystem": { "snapElectionsAllowed": true },
+    "centralBank": {
+      "name": "South African Reserve Bank",
+      "abbreviation": "SARB",
+      "heroImage": "/static/heroes/countries/za.webp",
+      "defaultPrimeRate": 7.75
+    },
+    "usdExchangeRate": 0.054
+  },
+  "nationalAddressName": "State of the Nation Address"
+}

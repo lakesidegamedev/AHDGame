@@ -52,4 +52,14 @@ export const authConfig = {
   accountBridgeTimeoutMs: () => process.env.LAKESIDE_ACCOUNT_BRIDGE_TIMEOUT_MS,
   accountBridgeBreakerFailures: () => process.env.LAKESIDE_ACCOUNT_BRIDGE_BREAKER_FAILURES,
   accountBridgeBreakerOpenMs: () => process.env.LAKESIDE_ACCOUNT_BRIDGE_BREAKER_OPEN_MS,
+
+  cookieHostOnly: () => process.env.AHD_COOKIE_HOST_ONLY === "true",
+  brokerSsoEnabled: () => process.env.AHD_BROKER_SSO_ENABLED === "true",
+  brokerSsoOnly: () => process.env.AHD_BROKER_SSO_ONLY === "true",
+  brokerOrigin: () => process.env.AHD_BROKER_ORIGIN?.trim() || undefined,
+  brokerInternalUrl: () => process.env.AHD_BROKER_INTERNAL_URL?.trim() || undefined,
+  brokerInternalToken: () => process.env.AHD_BROKER_INTERNAL_TOKEN?.trim() || undefined,
+  brokerAdminUserIds: () => process.env.AHD_BROKER_ADMIN_USER_IDS?.trim() || undefined,
+  worldAccessGateEnabled: () => process.env.AHD_WORLD_ACCESS_GATE_ENABLED === "true",
+  worldAccessInternalToken: () => process.env.WORLD_ACCESS_INTERNAL_TOKEN?.trim() || undefined,
 } as const;

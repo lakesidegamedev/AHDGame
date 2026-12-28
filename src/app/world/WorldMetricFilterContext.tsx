@@ -70,6 +70,15 @@ const COUNTRY_ID_TO_ISO: Record<CountryId, string> = {
   DD: "278",
   SCO: "826", // shares GB code; not rendered until secession (absent from COUNTRY_ORDER)
   WAL: "826", // shares GB code; not rendered until secession (absent from COUNTRY_ORDER)
+  IN: "356",
+  AU: "036",
+  KR: "410",
+  TW: "158",
+  SA: "682",
+  IR: "364",
+  MX: "484",
+  ZA: "710",
+  AR: "032",
 };
 
 /** One nation as the world metrics API returns it. */

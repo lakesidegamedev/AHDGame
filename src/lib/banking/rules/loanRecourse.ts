@@ -11,6 +11,9 @@ export const LOAN_DEFAULT_CREDIT_PENALTY_TURNS = 96;
 /** Turns added to a loan's contract length when a CEO restructures it. */
 export const LOAN_RESTRUCTURE_EXTRA_TURNS = 24;
 
+/** Maximum contract term allowed after restructuring (matches named-loan cap). */
+export const LOAN_RESTRUCTURE_MAX_TERM_TURNS = 120;
+
 export type LoanAction = "restructure" | "write_off" | "forgive";
 
 export interface BorrowerCreditFlag {
@@ -76,11 +79,28 @@ export function decideLoanAction(
   const outstanding = Math.max(0, Number.isFinite(loan.outstanding) ? loan.outstanding : 0);
 
   if (action === "restructure") {
+    if (loan.status === "defaulted") {
+      return {
+        ok: false,
+        error:
+          "Defaulted loans cannot be restructured back to current without repayment. Have the borrower repay, or forgive/write off the balance.",
+      };
+    }
     if (outstanding <= 0) {
       return { ok: false, error: "Cannot restructure a loan with zero balance." };
     }
     const elapsed = Math.max(0, turn - (loan.originatedTurn ?? turn));
-    const nextTermTurns = Math.max(loan.termTurns ?? 0, elapsed) + LOAN_RESTRUCTURE_EXTRA_TURNS;
+    const currentTerm = Math.max(loan.termTurns ?? 0, elapsed);
+    if (currentTerm >= LOAN_RESTRUCTURE_MAX_TERM_TURNS) {
+      return {
+        ok: false,
+        error: `Loan term is already at the ${LOAN_RESTRUCTURE_MAX_TERM_TURNS}-turn maximum and cannot be extended further.`,
+      };
+    }
+    const nextTermTurns = Math.min(
+      LOAN_RESTRUCTURE_MAX_TERM_TURNS,
+      currentTerm + LOAN_RESTRUCTURE_EXTRA_TURNS
+    );
     return {
       ok: true,
       nextStatus: "current",
@@ -90,9 +110,8 @@ export function decideLoanAction(
         termTurns: nextTermTurns,
         restructuredAtTurn: turn,
       },
-      // Defaulted loans were already subtracted from totalLoans at default time.
-      totalLoansDelta: loan.status === "defaulted" ? outstanding : 0,
-      checkPenaltyClear: loan.status === "defaulted",
+      totalLoansDelta: 0,
+      checkPenaltyClear: false,
     };
   }
 

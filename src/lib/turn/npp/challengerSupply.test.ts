@@ -34,6 +34,7 @@ vi.mock("@/lib/npp/generator", () => {
 
 interface WorldFixture {
   currentTurn: number;
+  regionMode?: "rp" | "full" | "lite";
   /** Existing floor fixtures model AI countries, including AI-only US/JP sims. */
   playerEnabled?: boolean;
   countryAccessRows?: Record<string, unknown>[];
@@ -43,7 +44,7 @@ interface WorldFixture {
   freeNpps: NPP[];
   officials: { nppId: ObjectId }[];
   statePartyOrgs: StatePartyOrg[];
-  activeCandidateGroups?: { _id: { e: unknown; p: string }; nppIds: unknown[] }[];
+  activeCandidateGroups?: { _id: { e: unknown; p: string }; nppIds: unknown[]; count?: number }[];
 }
 
 function mountWorld(db: MockDb, w: WorldFixture) {
@@ -61,6 +62,7 @@ function mountWorld(db: MockDb, w: WorldFixture) {
   db.collection("gameState").findOne = vi.fn().mockResolvedValue({
     currentTurn: w.currentTurn,
     preIteration: { active: w.founding === true },
+    ...(w.regionMode ? { regionMode: w.regionMode } : {}),
   });
 
   db.collection("elections").find = vi
@@ -593,5 +595,176 @@ describe("getChallengerSupplyPolicy for the special presidential election", () =
     expect(
       getChallengerSupplyPolicy({ registered: true, enabledForPlayers: false }, "special_president")
     ).toEqual({ canReuse: true, canGenerate: true });
+  });
+});
+
+describe("processChallengerGeneration RP general-only supply", () => {
+  let db: MockDb;
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    db = createMockDb();
+    const { getDb } = await import("@/lib/mongodb");
+    vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
+  });
+
+  function countByParty(docs: Record<string, unknown>[]): Record<string, number> {
+    const out: Record<string, number> = {};
+    for (const d of docs) {
+      const p = String(d.party);
+      out[p] = (out[p] ?? 0) + 1;
+    }
+    return out;
+  }
+
+  it("queries open general-only races and projects primaryDurationHours and totalSeats", async () => {
+    mountWorld(db, {
+      currentTurn: 10,
+      regionMode: "rp",
+      elections: [],
+      parties: [],
+      freeNpps: [],
+      officials: [],
+      statePartyOrgs: [],
+    });
+
+    await processChallengerGeneration(new Date());
+
+    const [filter, options] = db.collection("elections").find.mock.calls[0] ?? [];
+    expect(filter.$or).toEqual(
+      expect.arrayContaining([{ primaryDurationHours: 0, endTurn: { $gt: 10 } }])
+    );
+    expect(options?.projection).toMatchObject({
+      primaryDurationHours: 1,
+      totalSeats: 1,
+    });
+  });
+
+  it("spawns 3 NPPs for large parties and 2 for small parties in multi-seat (>20) general-only RP chambers", async () => {
+    const chamber = {
+      _id: new ObjectId(),
+      electionType: "nationalAssembly",
+      state: "HU_BUD",
+      countryId: "HU",
+      cycle: 1,
+      status: "active",
+      totalSeats: 30,
+      primaryDurationHours: 0,
+      primaryEndTurn: 1,
+      endTurn: 24,
+      startTurn: 1,
+    } as unknown as Election;
+    const { insertedCandidates } = mountWorld(db, {
+      currentTurn: 5,
+      regionMode: "rp",
+      elections: [chamber],
+      parties: [
+        defaultParty("HU", 1),
+        defaultParty("HU", 2),
+        defaultParty("HU", 3),
+        {
+          ...defaultParty("HU", 4),
+          isDefault: false,
+          tier: "major",
+          nppElectionMatureAtTurn: 0,
+        } as PoliticalParty,
+      ],
+      freeNpps: [],
+      officials: [],
+      statePartyOrgs: [
+        { ...spo("HU_BUD", "1"), countryId: "HU" },
+        { ...spo("HU_BUD", "2"), countryId: "HU" },
+        { ...spo("HU_BUD", "3"), countryId: "HU" },
+        { ...spo("HU_BUD", "4"), countryId: "HU" },
+      ],
+    });
+
+    const filed = await processChallengerGeneration(new Date());
+
+    expect(filed).toBe(11);
+    expect(countByParty(insertedCandidates)).toEqual({
+      "1": 3,
+      "2": 3,
+      "3": 2,
+      "4": 3,
+    });
+  });
+
+  it("spawns 3 for large and 1 for small parties in smaller multi-seat (2..20) chambers, and 2/1 in single-seat races", async () => {
+    const smallChamber = {
+      _id: new ObjectId(),
+      electionType: "house",
+      state: "VT",
+      countryId: "US",
+      cycle: 1,
+      status: "active",
+      totalSeats: 10,
+      primaryDurationHours: 0,
+      primaryEndTurn: 1,
+      endTurn: 24,
+      startTurn: 1,
+    } as unknown as Election;
+    const president = {
+      _id: new ObjectId(),
+      electionType: "president",
+      state: "US",
+      countryId: "US",
+      cycle: 1,
+      status: "active",
+      totalSeats: 1,
+      primaryDurationHours: 0,
+      primaryEndTurn: 1,
+      endTurn: 24,
+      startTurn: 1,
+    } as unknown as Election;
+    const { insertedCandidates } = mountWorld(db, {
+      currentTurn: 5,
+      regionMode: "rp",
+      elections: [smallChamber, president],
+      parties: [defaultParty("US", 1), defaultParty("US", 2), defaultParty("US", 3)],
+      freeNpps: [],
+      officials: [],
+      statePartyOrgs: [spo("VT", "1"), spo("VT", "2"), spo("VT", "3")],
+      activeCandidateGroups: [{ _id: { e: president._id, p: "1" }, nppIds: [null], count: 1 }],
+    });
+
+    const filed = await processChallengerGeneration(new Date());
+
+    const chamberDocs = insertedCandidates.filter((d) => d.electionId === smallChamber._id);
+    const presDocs = insertedCandidates.filter((d) => d.electionId === president._id);
+    expect(countByParty(chamberDocs)).toEqual({ "1": 3, "2": 3, "3": 1 });
+    // Party 1 already has 1 active candidate in the presidential race, so it only adds 1 more.
+    expect(countByParty(presDocs)).toEqual({ "1": 1, "2": 2, "3": 1 });
+    expect(filed).toBe(11);
+  });
+
+  it("keeps the 1-per-party floor when regionMode is not rp", async () => {
+    const chamber = {
+      _id: new ObjectId(),
+      electionType: "nationalAssembly",
+      state: "HU_BUD",
+      countryId: "HU",
+      cycle: 1,
+      status: "active",
+      totalSeats: 30,
+      primaryDurationHours: 0,
+      primaryEndTurn: 1,
+      endTurn: 24,
+      startTurn: 1,
+    } as unknown as Election;
+    const { insertedCandidates } = mountWorld(db, {
+      currentTurn: 5,
+      regionMode: "full",
+      elections: [chamber],
+      parties: [defaultParty("HU", 1), defaultParty("HU", 2), defaultParty("HU", 3)],
+      freeNpps: [],
+      officials: [],
+      statePartyOrgs: [spo("HU_BUD", "1"), spo("HU_BUD", "2"), spo("HU_BUD", "3")],
+    });
+
+    const filed = await processChallengerGeneration(new Date());
+
+    expect(filed).toBe(2);
+    expect(countByParty(insertedCandidates)).toEqual({ "1": 1, "2": 1 });
   });
 });
