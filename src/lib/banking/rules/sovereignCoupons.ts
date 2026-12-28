@@ -128,10 +128,186 @@ export type SovereignCouponPayeeGroup = "player" | "market";
 
 const PLAYER_PAYEE_KINDS: ReadonlySet<string> = new Set(["character", "imperial", "corporation"]);
 
+export const SOVEREIGN_COUPON_PLAYER_HOLDER_KINDS: readonly FundedSovereignCouponClaim["holders"][number]["kind"][] =
+  ["character", "imperial", "corporation"];
+
+export const MIN_PARTIAL_SOVEREIGN_COUPON_LOCAL = 1;
+export const MIN_PARTIAL_SOVEREIGN_COUPON_SHARE = 1e-6;
+export const SOVEREIGN_COUPON_REMAINING_EPS = 1e-9;
+
 export function sovereignCouponPayeeGroup(
   kind: FundedSovereignCouponClaim["holders"][number]["kind"]
 ): SovereignCouponPayeeGroup {
   return PLAYER_PAYEE_KINDS.has(kind) ? "player" : "market";
+}
+
+export function sovereignCouponHasPlayerHolder(claim: {
+  holders: ReadonlyArray<{ kind: string }>;
+}): boolean {
+  return claim.holders.some((holder) => PLAYER_PAYEE_KINDS.has(holder.kind));
+}
+
+/**
+ * Settlement priority for funded sovereign coupons: claims carrying any
+ * player-money holder settle ahead of synthetic-only claims, oldest due turn
+ * first within each tier, preserving book order on ties.
+ */
+export function sovereignCouponSettlementOrder<
+  C extends { dueTurn: number; holders: ReadonlyArray<{ kind: string }> },
+>(claims: readonly C[]): C[] {
+  return [...claims].sort(
+    (a, b) =>
+      Number(sovereignCouponHasPlayerHolder(b)) - Number(sovereignCouponHasPlayerHolder(a)) ||
+      a.dueTurn - b.dueTurn
+  );
+}
+
+/** Unpaid local amount still owed on an open claim after any prior partial paydowns. */
+export function remainingSovereignCouponLocal(
+  claim: Pick<FundedSovereignCouponClaim, "amountLocal">,
+  alreadyPaidLocal: number | undefined
+): number {
+  const total = Number.isFinite(claim.amountLocal) ? Math.max(0, claim.amountLocal) : 0;
+  if (!(total > 0)) return 0;
+  const paid =
+    typeof alreadyPaidLocal === "number" && Number.isFinite(alreadyPaidLocal)
+      ? Math.max(0, Math.min(total, alreadyPaidLocal))
+      : 0;
+  const remaining = total - paid;
+  return remaining <= Math.max(SOVEREIGN_COUPON_REMAINING_EPS, total * 1e-12) ? 0 : remaining;
+}
+
+/** Unpaid share of an open claim in [0, 1], shared by settlement and arrears views. */
+export function remainingSovereignCouponFraction(
+  claim: Pick<FundedSovereignCouponClaim, "amountLocal">,
+  alreadyPaidLocal: number | undefined
+): number {
+  const total = Number.isFinite(claim.amountLocal) ? Math.max(0, claim.amountLocal) : 0;
+  if (!(total > 0)) return 0;
+  return remainingSovereignCouponLocal(claim, alreadyPaidLocal) / total;
+}
+
+export interface SovereignCouponInstallmentPlan {
+  /** Scaled claim carrying the exact holder legs and local total for this payout. */
+  installment: FundedSovereignCouponClaim;
+  /** Cumulative local amount paid after this payout lands. */
+  paidLocalAfter: number;
+  /** True when this payout retires the remaining balance and closes the claim. */
+  completesClaim: boolean;
+  /** True when this payout is a partial paydown that leaves the claim open. */
+  isPartial: boolean;
+}
+
+/**
+ * Plan a full payoff or pro-rata partial paydown against a frozen coupon claim.
+ * Cumulative-difference scaling keeps every installment double-entry balanced
+ * in native currency and anchor and retires 100% of the original frozen claim
+ * across installments without mutating the frozen quote.
+ */
+export function planSovereignCouponInstallment(input: {
+  claim: FundedSovereignCouponClaim;
+  alreadyPaidLocal: number | undefined;
+  availableCashLocal: number;
+  allowPartial: boolean;
+}): SovereignCouponInstallmentPlan | null {
+  const { claim, availableCashLocal, allowPartial } = input;
+  const totalLocal = Number.isFinite(claim.amountLocal) ? claim.amountLocal : 0;
+  if (!(totalLocal > 0) || !Number.isFinite(availableCashLocal) || !(availableCashLocal > 0))
+    return null;
+  const paidBefore =
+    typeof input.alreadyPaidLocal === "number" && Number.isFinite(input.alreadyPaidLocal)
+      ? Math.max(0, Math.min(totalLocal, input.alreadyPaidLocal))
+      : 0;
+  const remainingLocal = remainingSovereignCouponLocal(claim, paidBefore);
+  if (!(remainingLocal > 0)) return null;
+
+  const priorRatio = paidBefore / totalLocal;
+  const buildHolders = (nextRatio: number) =>
+    claim.holders.map((holder) => ({
+      ...holder,
+      amountLocal: holder.amountLocal * nextRatio - holder.amountLocal * priorRatio,
+      amountAnchor: holder.amountAnchor * nextRatio - holder.amountAnchor * priorRatio,
+    }));
+
+  if (
+    availableCashLocal + Math.max(SOVEREIGN_COUPON_REMAINING_EPS, totalLocal * 1e-12) >=
+    remainingLocal
+  ) {
+    if (paidBefore === 0) {
+      if (claim.amountLocal > availableCashLocal) return null;
+      return {
+        installment: claim,
+        paidLocalAfter: totalLocal,
+        completesClaim: true,
+        isPartial: false,
+      };
+    }
+    let holders = buildHolders(1);
+    let installmentLocal = holders.reduce((sum, holder) => sum + holder.amountLocal, 0);
+    if (installmentLocal > availableCashLocal) {
+      const capRatio = availableCashLocal / installmentLocal;
+      holders = holders.map((holder) => ({
+        ...holder,
+        amountLocal: holder.amountLocal * capRatio,
+        amountAnchor: holder.amountAnchor * capRatio,
+      }));
+      installmentLocal = holders.reduce((sum, holder) => sum + holder.amountLocal, 0);
+    }
+    if (!(installmentLocal > 0) || installmentLocal > availableCashLocal) return null;
+    if (
+      claim.holders.some(
+        (original, index) =>
+          original.amountLocal > 0 &&
+          (!(holders[index]!.amountLocal > 0) || !(holders[index]!.amountAnchor > 0))
+      )
+    )
+      return null;
+    return {
+      installment: { ...claim, amountLocal: installmentLocal, holders },
+      paidLocalAfter: totalLocal,
+      completesClaim: true,
+      isPartial: false,
+    };
+  }
+
+  if (!allowPartial) return null;
+  const minLocal =
+    totalLocal >= MIN_PARTIAL_SOVEREIGN_COUPON_LOCAL
+      ? MIN_PARTIAL_SOVEREIGN_COUPON_LOCAL
+      : totalLocal * 0.01;
+  if (
+    availableCashLocal < minLocal ||
+    availableCashLocal / totalLocal < MIN_PARTIAL_SOVEREIGN_COUPON_SHARE
+  )
+    return null;
+
+  const nextRatio = Math.min(1, (paidBefore + availableCashLocal) / totalLocal);
+  if (nextRatio <= priorRatio) return null;
+  let holders = buildHolders(nextRatio);
+  let installmentLocal = holders.reduce((sum, holder) => sum + holder.amountLocal, 0);
+  if (installmentLocal > availableCashLocal) {
+    const safeNextRatio = Math.min(1, (paidBefore + availableCashLocal * (1 - 1e-12)) / totalLocal);
+    if (safeNextRatio <= priorRatio) return null;
+    holders = buildHolders(safeNextRatio);
+    installmentLocal = holders.reduce((sum, holder) => sum + holder.amountLocal, 0);
+  }
+  if (!(installmentLocal > 0) || installmentLocal > availableCashLocal) return null;
+  if (
+    claim.holders.some(
+      (original, index) =>
+        original.amountLocal > 0 &&
+        (!(holders[index]!.amountLocal > 0) || !(holders[index]!.amountAnchor > 0))
+    )
+  )
+    return null;
+  const paidLocalAfter = Math.min(totalLocal, paidBefore + installmentLocal);
+  const completesClaim = remainingSovereignCouponLocal(claim, paidLocalAfter) === 0;
+  return {
+    installment: { ...claim, amountLocal: installmentLocal, holders },
+    paidLocalAfter: completesClaim ? totalLocal : paidLocalAfter,
+    completesClaim,
+    isPartial: !completesClaim,
+  };
 }
 
 /**

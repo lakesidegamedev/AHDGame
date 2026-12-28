@@ -153,12 +153,14 @@ describe("AHD-sovereign-coupon-arrears", () => {
     ]);
     const third = open(db)[2]!;
     (third as { pendingSettlementProjection?: unknown }).pendingSettlementProjection = { key: "k" };
+    const fourth = open(db)[3]!;
+    fourth.paidLocal = 1;
     const healPlan = await defect.plan(db as unknown as Db, ctx);
-    // Turn 1 keeps one lone market-only claim, already the folded shape.
+    // Turn 1 keeps one lone market-only claim (already folded) and one partially paid claim.
     expect(healPlan.affected).toBe(4);
     await defect.apply(db as unknown as Db, healPlan, ctx);
     const ids = open(db).map((row) => row._id);
-    expect(ids).toEqual(expect.arrayContaining([first!._id, second!._id, third._id]));
+    expect(ids).toEqual(expect.arrayContaining([first!._id, second!._id, third._id, fourth._id]));
   });
 
   it("aborts a group whose members moved after the plan", async () => {

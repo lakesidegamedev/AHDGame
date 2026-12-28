@@ -51,7 +51,7 @@ import {
 } from "@/lib/turn/npp/foundingCashLedger";
 import { ObjectId, type Db } from "mongodb";
 import { buildAutopilotProposalOps } from "./npp/autopilotProposals";
-import type { Corporation, CorporateSector, State } from "@/lib/db/types";
+import type { Corporation, CorporateSector } from "@/lib/db/types";
 import type { CorporationType } from "@/lib/constants/corporations";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { currencyForCountry } from "@/lib/currency/sectorFxSpread";
@@ -110,7 +110,7 @@ import type { BuildCapexTxInput } from "@/lib/corporations/capexTxLog";
 
 import { buildNppNationalShareResolver } from "@/lib/turn/npp/nationalDominancePricing";
 import { resolvePresetIdFromGameState } from "@/lib/world/presetId";
-import { buildNppPriceSignals } from "@/lib/turn/npp/priceSignals";
+import { buildNppPriceSignals, countryDemandResolver } from "@/lib/turn/npp/priceSignals";
 import type { RelocationPrimeBank } from "@/lib/corporations/issueRelocationBond";
 import { loadNppBankRateSnapshot } from "@/lib/turn/npp/bankRateSnapshot";
 import {
@@ -404,6 +404,7 @@ async function processNppCorporationDecisions(
             cutoverConvertedAtTurn: 1,
             effectiveProfitMargin: 1,
             parentDirectedStrategy: 1,
+            parentDirectedPricing: 1,
             otherOpexPerUnitAnchor: 1,
             capacityUtilization: 1,
             nppFoundedTurn: 1,
@@ -460,8 +461,8 @@ async function processNppCorporationDecisions(
   const trackRecordByNppId = new Map(
     ceoNpps.map((npp) => [npp._id.toString(), npp.ceoTrackRecord])
   );
-  const { priceRatioOf, statePriceRatioOf, stateDemandOf, stateInputAvailabilityOf } =
-    buildNppPriceSignals(priceByCommodity);
+  const priceSignals = buildNppPriceSignals(priceByCommodity);
+  const { priceRatioOf, statePriceRatioOf, stateDemandOf, stateInputAvailabilityOf } = priceSignals;
 
   // All independent cohort reads run together instead of three sequential waterfalls.
   const [placementSignals, openMarketPartition, nationalCorpIds, globalSectors, strategyGate] =
@@ -473,7 +474,8 @@ async function processNppCorporationDecisions(
         statePriceRatioOf,
         preloaded?.globalSectors,
         preloaded?.corporations,
-        preloaded?.fxByCurrency
+        preloaded?.fxByCurrency,
+        priceSignals.marketUnitPriceOf
       ),
       partitionOpenMarkets(db, states),
       preloaded
@@ -1471,29 +1473,5 @@ async function processNppCorporationDecisions(
     constructionFinanceBacklogCount,
     ...(foundingCashWitnesses.length ? { foundingCashWitnesses } : {}),
     ...(reinvestmentCashWitnesses.length ? { reinvestmentCashWitnesses } : {}),
-  };
-}
-
-/** Country demand per commodity: the sum of its states' demand, memoised per lookup. */
-function countryDemandResolver(
-  priceByCommodity: ReadonlyMap<string, { stateDemand?: Record<string, number> | null }>,
-  states: readonly Pick<State, "_id" | "countryId">[]
-): (commodity: string, countryId: string) => number | null {
-  const statesByCountry = new Map<string, string[]>();
-  for (const s of states) {
-    const list = statesByCountry.get(String(s.countryId)) ?? [];
-    list.push(String(s._id));
-    statesByCountry.set(String(s.countryId), list);
-  }
-  const memo = new Map<string, number | null>();
-  return (commodity, countryId) => {
-    const key = `${commodity}|${countryId}`;
-    if (memo.has(key)) return memo.get(key)!;
-    const byState = priceByCommodity.get(commodity)?.stateDemand;
-    const ids = statesByCountry.get(countryId) ?? [];
-    const value =
-      byState && ids.length ? ids.reduce((n, id) => n + (Number(byState[id]) || 0), 0) : null;
-    memo.set(key, value);
-    return value;
   };
 }

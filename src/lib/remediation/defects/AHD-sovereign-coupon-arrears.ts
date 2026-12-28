@@ -66,13 +66,14 @@ interface Payload {
   groups: ArrearsGroupPlan[];
 }
 
-/** Open per-bond claims, excluding the ones the journal still publishes to. */
+/** Open per-bond claims, excluding partially paid ones and ones the journal still publishes to. */
 function foldableFilter(owned: readonly string[]): Record<string, unknown> {
   return {
     settledTurn: { $exists: false },
     pendingSettlementProjection: { $exists: false },
     $and: [
       { _id: { $not: { $regex: "^sovereign-coupon:grp~" } } },
+      { $or: [{ paidLocal: { $exists: false } }, { paidLocal: { $lte: 0 } }] },
       ...(owned.length ? [{ _id: { $nin: [...owned] } }] : []),
     ],
   };

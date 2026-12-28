@@ -148,4 +148,59 @@ describe("loadSovereignCouponIssuerArrears", () => {
       })
     ).toEqual([]);
   });
+
+  it("reconciles remaining unpaid arrears after partial paydowns", async () => {
+    records.length = 0;
+    const corp = "6b114f2f0ee304cd1ab888ef";
+    const open = claim("partial-tr", "TR", 11, [
+      {
+        kind: "corporation",
+        id: corp,
+        amountLocal: 100,
+        amountAnchor: 2_000,
+        payeeCurrencyCode: "CAD",
+        payeeLocalPerAnchor: 1.5,
+      },
+    ]);
+    records.push(open);
+
+    const before = await loadSovereignCouponIssuerArrears({
+      db,
+      corporationId: corp,
+      currentTurn: 15,
+      displayCurrency: "CAD",
+      rates,
+    });
+    expect(before[0]?.amountUnpaid).toBe(3_000);
+
+    // After a 25% partial paydown (25 of 100 local paid -> 750 CAD received),
+    // remaining unpaid + paid === original 3,000 CAD.
+    open.paidLocal = 25;
+    const afterPartial = await loadSovereignCouponIssuerArrears({
+      db,
+      corporationId: corp,
+      currentTurn: 16,
+      displayCurrency: "CAD",
+      rates,
+    });
+    expect(afterPartial[0]).toMatchObject({
+      countryId: "TR",
+      amountUnpaid: 2_250,
+      unpaidTurns: 1,
+      oldestDueTurn: 11,
+      turnsOverdue: 5,
+    });
+    expect(750 + afterPartial[0]!.amountUnpaid).toBe(before[0]!.amountUnpaid);
+
+    // Once 100% paid, nothing remains in arrears.
+    open.paidLocal = 100;
+    const afterFull = await loadSovereignCouponIssuerArrears({
+      db,
+      corporationId: corp,
+      currentTurn: 17,
+      displayCurrency: "CAD",
+      rates,
+    });
+    expect(afterFull).toEqual([]);
+  });
 });
