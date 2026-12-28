@@ -7,6 +7,12 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { authorizeBattleAction, canActAtTheater } from "@/lib/api/battleAuthz";
 import { getConflict, getConflictsCollection } from "@/lib/db/collections/conflicts";
+import { getMilitaryFormations } from "@/lib/db/collections/militaryFormations";
+import { debitAppropriation } from "@/lib/db/collections/defenseAppropriation";
+import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { resolveDefenseLineFrom } from "@/lib/turn/defenseEnvelope";
+import { loadConflictFrontRegions } from "@/lib/military/queries/conflictFrontRegions";
+import { isAssignedTo } from "@/lib/military/assignments";
 import { loadMilitaryBlocs } from "@/lib/military/blocLookup";
 import { hostSideOf, sideOf } from "@/lib/military/occupation";
 import { summarizeSignedFront, toSignedControl } from "@/lib/military/rules/signedOccupation";
@@ -21,6 +27,7 @@ import { COMMANDER_TACTICS, isCommanderTactic } from "@/lib/military/rules/comma
 import {
   MAX_REGIONS_PER_FRONT,
   MAX_THEATER_FRONTS,
+  assignGeneralToFront,
   isFrontGeneralOrder,
   validateTheaterFronts,
 } from "@/lib/military/rules/theaterFronts";
@@ -52,8 +59,6 @@ const bodySchema = z.discriminatedUnion("action", [
           id: z.string().min(1).max(64),
           name: z.string().min(1).max(80),
           regionIds: z.array(z.string().min(1).max(32)).min(1).max(MAX_REGIONS_PER_FRONT),
-          terrain: z.string().min(1).max(40),
-          weight: z.number().positive(),
         })
       )
       .min(1)
@@ -152,6 +157,17 @@ export async function POST(request: Request, { params }: RouteParams) {
       }
       const level: ResistanceBudgetLevel = input.budgetLevel;
       const tier = RESISTANCE_FUNDING_TIERS[level];
+      if (
+        (conflict.occupationState?.fundedResistanceBySide?.[ownSide]?.expiresTurn ?? 0) >
+        currentTurn
+      ) {
+        return errorResponse(409, "Resistance cells are already funded. Wait for that to run out.");
+      }
+      const budget = await federalBudgetCollection(db).findOne({ countryId });
+      const cost = budget ? Math.round(resolveDefenseLineFrom(budget) * tier.treasuryShare) : 0;
+      if (!(cost > 0) || !(await debitAppropriation(db, countryId, cost))) {
+        return errorResponse(409, "The defense budget cannot cover this resistance funding.");
+      }
       const fundedEntry = {
         fundedTurn: currentTurn,
         expiresTurn: currentTurn + RESISTANCE_FUNDING_DURATION_TURNS,
@@ -176,6 +192,7 @@ export async function POST(request: Request, { params }: RouteParams) {
       return NextResponse.json({
         ok: true,
         tier: tier.label,
+        cost,
         occupationState: {
           resistanceLevel: conflict.occupationState?.resistanceLevel ?? 0,
           occupierPosture: conflict.occupationState?.occupierPosture ?? "garrison",
@@ -212,20 +229,44 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
 
     if (input.action === "configure_fronts") {
+      // The front plan is shared by both sides, so it is drawn once. Redrawing
+      // would let one belligerent erase the other's orders or reweight the war.
+      if (conflict.fronts?.length) {
+        return errorResponse(409, "The fronts in this war have already been drawn.");
+      }
+      const allowed = await loadConflictFrontRegions(db, conflict);
+      if (allowed.length === 0) {
+        return errorResponse(409, "This war has no mapped regions to divide into fronts.");
+      }
       const initialControlVal =
         conflict.occupationScale === "signed_100" ? signed : conflict.control;
       const check = validateTheaterFronts(
         input.fronts.map((f) => ({
           ...f,
-          control: conflict.fronts?.find((prev) => prev.id === f.id)?.control ?? initialControlVal,
-          assignedGeneralIds: conflict.fronts?.find((prev) => prev.id === f.id)?.assignedGeneralIds,
-          frontOrders: conflict.fronts?.find((prev) => prev.id === f.id)?.frontOrders,
-        }))
+          terrain: conflict.terrain,
+          weight: f.regionIds.length,
+          control: initialControlVal,
+        })),
+        new Set(allowed.map((region) => region.id.toUpperCase()))
       );
       if (!check.ok) {
         return errorResponse(400, check.error);
       }
-      await conflicts.updateOne({ _id: conflict._id }, { $set: { fronts: check.normalized } });
+      // Every region belongs to a front, up to the most five fronts can hold.
+      const required = Math.min(allowed.length, MAX_THEATER_FRONTS * MAX_REGIONS_PER_FRONT);
+      if (check.normalized.flatMap((f) => f.regionIds).length < required) {
+        return errorResponse(400, "Assign every region to a front.");
+      }
+      const drawn = await conflicts.updateOne(
+        {
+          _id: conflict._id,
+          $or: [{ fronts: { $exists: false } }, { fronts: { $size: 0 } }],
+        },
+        { $set: { fronts: check.normalized } }
+      );
+      if (drawn.modifiedCount === 0) {
+        return errorResponse(409, "The fronts in this war have already been drawn.");
+      }
       return NextResponse.json({ ok: true, fronts: check.normalized });
     }
 
@@ -234,26 +275,28 @@ export async function POST(request: Request, { params }: RouteParams) {
     if (idx < 0) {
       return errorResponse(404, "Front not found on this conflict");
     }
-    const target = fronts[idx];
-    const sideGenerals = new Set(target.assignedGeneralIds?.[ownSide] ?? []);
-    sideGenerals.add(input.generalId);
-    const updatedFront = {
-      ...target,
-      assignedGeneralIds: {
-        ...(target.assignedGeneralIds ?? {}),
-        [ownSide]: [...sideGenerals],
-      },
-      frontOrders: {
-        ...(target.frontOrders ?? {}),
-        [ownSide]: {
-          ...(target.frontOrders?.[ownSide] ?? {}),
-          [input.generalId]: input.order,
-        },
-      },
-    };
-    const nextFronts = fronts.map((f, i) => (i === idx ? updatedFront : f));
-    await conflicts.updateOne({ _id: conflict._id }, { $set: { fronts: nextFronts } });
-    return NextResponse.json({ ok: true, front: updatedFront });
+    const { conflictAssignments } = await getMilitaryFormations(db, countryId);
+    if (!isAssignedTo(conflictAssignments, input.generalId, input.theaterId)) {
+      return errorResponse(400, "That general is not posted to this war.");
+    }
+    const nextFronts = assignGeneralToFront(fronts, {
+      side: ownSide,
+      frontId: input.frontId,
+      generalId: input.generalId,
+      order: input.order,
+    });
+    await conflicts.updateOne(
+      { _id: conflict._id },
+      {
+        $set: Object.fromEntries(
+          nextFronts.flatMap((f, i) => [
+            [`fronts.${i}.assignedGeneralIds.${ownSide}`, f.assignedGeneralIds?.[ownSide] ?? []],
+            [`fronts.${i}.frontOrders.${ownSide}`, f.frontOrders?.[ownSide] ?? {}],
+          ])
+        ),
+      }
+    );
+    return NextResponse.json({ ok: true, front: nextFronts[idx] });
   } catch (error) {
     return handleRouteError(error);
   }

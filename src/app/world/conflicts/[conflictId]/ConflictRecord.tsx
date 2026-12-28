@@ -7,6 +7,7 @@ import { controlSplitDisplay } from "../controlDisplay";
 import type { ConflictTier } from "@/lib/military/conflictVisibility";
 import type { ForceRow, RecordBattleRow, SideForce } from "./conflictRecordView";
 import { ConflictActions } from "./ConflictActions";
+import { TheaterFrontsPanel, type FrontPlanView } from "./TheaterFrontsPanel";
 import { DictateTermsPanel, type DictateTermsView } from "./DictateTermsPanel";
 import { isConflictConcluded } from "@/lib/military/conflictLifecycle";
 import type { ConflictStatus } from "@/lib/db/types/conflict";
@@ -150,6 +151,8 @@ export interface ConflictRecordView {
     positionId: string;
     targets: string[];
     pendingTarget: string | null;
+    /** The front plan and who can be ordered to it. */
+    frontPlan: FrontPlanView;
   } | null;
   /**
    * The viewer nation's generals standing at this front, most senior posting
@@ -750,7 +753,15 @@ export function ConflictRecord({ conflict: c }: { conflict: ConflictRecordView }
                 and never on a resolved war. The routes enforce it again
                 server-side; where it is absent, the reason takes its place. */}
             {c.canAct && c.actions ? (
-              <ConflictActions {...c.actions} />
+              <>
+                <ConflictActions {...c.actions} />
+                <TheaterFrontsPanel
+                  theaterId={c.actions.theaterId}
+                  countryCode={c.actions.countryCode}
+                  positionId={c.actions.positionId}
+                  plan={c.actions.frontPlan}
+                />
+              </>
             ) : (
               c.chain?.locked && <CommandLockedPanel note={c.chain.locked} />
             )}

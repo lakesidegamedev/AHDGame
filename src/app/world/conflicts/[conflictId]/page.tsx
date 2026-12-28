@@ -17,6 +17,7 @@ import { getGameTime } from "@/lib/time/gameTime";
 import { toConflictView, yearOfTurn } from "../_coldwar/conflictView";
 import { regionCodesOfCountry } from "@/lib/maps/regionOwnership";
 import { staticZoneGeometry } from "@/lib/maps/staticZoneGeometry";
+import { loadConflictFrontRegions } from "@/lib/military/queries/conflictFrontRegions";
 import { hostEntitiesOf } from "@/lib/military/hostEntities";
 import { belligerentRoll } from "@/lib/military/belligerentRoll";
 import { getAuthUserWithCharacter } from "@/lib/auth";
@@ -403,6 +404,18 @@ export default async function ConflictRecordPage({
           positionId: defensePosition,
           targets: [...enemyCountries],
           pendingTarget: pendingDecl?.targetCountry ?? null,
+          frontPlan: {
+            regions: await loadConflictFrontRegions(db, doc),
+            generals: postingsHere.map((g) => ({ id: g.generalCharacterId, name: g.name })),
+            fronts: (doc.fronts ?? []).map((f) => ({
+              id: f.id,
+              name: f.name,
+              regionIds: f.regionIds,
+              weight: f.weight,
+              // Own side only: the enemy's orders are not public.
+              orders: (ownSide && f.frontOrders?.[ownSide]) || {},
+            })),
+          },
           declarationHistory: declarationHistory.map((d) => {
             // The report this declaration produced. A merged offensive writes ONE
             // report under its principal declarer, so an ally who joined someone

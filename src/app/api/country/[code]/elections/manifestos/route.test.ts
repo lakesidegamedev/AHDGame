@@ -170,6 +170,8 @@ describe("GET /api/country/[code]/elections/manifestos", () => {
             findOne: async () => null,
             find: () => toCursor(parties),
           };
+        if (name === "gameState") return { findOne: async () => ({ currentTurn: 90 }) };
+        if (name === "governmentApprovals") return { findOne: async () => null };
         throw new Error(`unexpected collection ${name}`);
       },
     });

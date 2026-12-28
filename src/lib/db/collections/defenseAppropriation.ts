@@ -8,6 +8,17 @@ import { emitTx } from "@/lib/financialTxLog/emit";
 
 const EMPTY: DefenseAppropriation = { balance: 0, accruedThroughTurn: 0, arrearsRatio: 0 };
 
+/**
+ * Whether a stored pot can be settled against. A sub-document holding only
+ * `arsenalSuppression` is not one: every settlement guard reads `balance` and
+ * `accruedThroughTurn`, so treating it as seeded refuses the write on every turn.
+ */
+export function isSeededAppropriation(
+  pot: Partial<DefenseAppropriation> | null | undefined
+): pot is DefenseAppropriation {
+  return Number.isFinite(pot?.balance) && Number.isFinite(pot?.accruedThroughTurn);
+}
+
 function budgets(db: Db) {
   return db.collection<FederalBudget>("federalBudget");
 }
@@ -21,8 +32,9 @@ function budgets(db: Db) {
  */
 function appropriationFrom(budget: FederalBudget | null): DefenseAppropriation {
   if (!budget) return { ...EMPTY };
-  if (budget.defenseAppropriation) return budget.defenseAppropriation;
+  if (isSeededAppropriation(budget.defenseAppropriation)) return budget.defenseAppropriation;
   return {
+    ...budget.defenseAppropriation,
     balance: Math.round(resolveDefenseLineFrom(budget)),
     accruedThroughTurn: 0,
     arrearsRatio: 0,
@@ -48,11 +60,17 @@ export async function getDefenseAppropriation(
 ): Promise<DefenseAppropriation> {
   const budget = await budgets(db).findOne({ countryId });
   if (!budget) return { ...EMPTY };
-  if (budget.defenseAppropriation) return budget.defenseAppropriation;
+  if (isSeededAppropriation(budget.defenseAppropriation)) return budget.defenseAppropriation;
 
   const seeded = appropriationFrom(budget);
   await budgets(db).updateOne(
-    { countryId, defenseAppropriation: { $exists: false } },
+    {
+      countryId,
+      $or: [
+        { "defenseAppropriation.balance": { $exists: false } },
+        { "defenseAppropriation.accruedThroughTurn": { $exists: false } },
+      ],
+    },
     { $set: { defenseAppropriation: seeded } }
   );
   return seeded;
