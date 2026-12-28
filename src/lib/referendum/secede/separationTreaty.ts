@@ -44,20 +44,24 @@ export async function applySeparationTreaty(
     const alliances = await organizationMembershipsCollection<Document>(db)
       .find({ countryId: fromCountryId, organizationId: { $in: [...BLOC_DESIGNATED_ORG_IDS] } })
       .toArray();
-    for (const { organizationId } of alliances) {
-      await organizationMembershipsCollection<Document>(db).updateOne(
-        { organizationId, countryId: toCountryId },
-        {
-          $setOnInsert: {
-            _id: new ObjectId(),
-            organizationId,
-            countryId: toCountryId,
-            status: "active",
-            joinedAt: now,
-            joinedTurn: currentTurn,
+    if (alliances.length > 0) {
+      await organizationMembershipsCollection<Document>(db).bulkWrite(
+        alliances.map(({ organizationId }) => ({
+          updateOne: {
+            filter: { organizationId, countryId: toCountryId },
+            update: {
+              $setOnInsert: {
+                _id: new ObjectId(),
+                organizationId,
+                countryId: toCountryId,
+                status: "active",
+                joinedAt: now,
+                joinedTurn: currentTurn,
+              },
+            },
+            upsert: true,
           },
-        },
-        { upsert: true }
+        }))
       );
     }
   }

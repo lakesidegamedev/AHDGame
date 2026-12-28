@@ -4,7 +4,7 @@ title: War fronts, exit talks and other 1.25 systems become playable
 summary: >-
   Several systems that arrived in 1.25 now have the screens, choices and
   consequences they were missing.
-tags: [military, elections]
+tags: [military, elections, corporations]
 badges: [minor]
 areas: [backend, frontend]
 ---
@@ -23,8 +23,33 @@ areas: [backend, frontend]
   pledges it did not deliver. Filing no new pledges does not avoid the loss.
 - The elections page shows which of the governing party's pledges are in force.
 
+## Presidential elections
+
+- France, Iran, Russia, Ukraine and Turkey now hold the runoff when nobody wins
+  half the vote. The runoff could not open, so the race ended with no president.
+- A counting failure no longer throws the race away. The result is certified
+  first and the next turn finishes from it.
+- Turkey's presidential ballots are counted. They were all counted as zero.
+- A politician who never stood can no longer be handed a presidency that voters
+  have a ballot for.
+- The Russian State Duma and Ukrainian Rada elect every regional seat. Each
+  region was electing one deputy.
+- A country that changes its system of government by law now fills its top
+  office by the rules of the new system.
+
+## Service funding and small sites
+
+- A government shutdown now costs approval: 5 points at first, up to 10. A
+  partial lapse costs 1.5, up to 4. A stopgap or carried-forward budget costs
+  nothing.
+- Sprawl counts each corporate site by its size, so small regional sites use as
+  little as a fifth of a slot. The sectors and budget pages show the slots used,
+  and the sprawl threshold they show now matches the one the turn charges.
+
 ## Fixes
 
+- Worlds with merged US regions no longer fail on the officials page, on field
+  offices or on county result maps.
 - A country whose defense account held only an arsenal order stopped every war
   from resolving. The account now repairs itself.
 

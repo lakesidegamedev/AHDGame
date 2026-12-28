@@ -305,6 +305,8 @@ export interface CorporationDetail {
   logisticsStrengthNetChange?: number;
   /** Management overhead applied last turn, margin points, measured on the whole control group. */
   managementOverheadPp?: number;
+  /** Size-weighted site slots sprawl was charged on last turn. */
+  sprawlSlots?: number;
   rdBudget: number;
   rdScore: number;
   /** Absent for outside viewers of a private corporation (redacted). */

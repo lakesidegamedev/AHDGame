@@ -25,6 +25,7 @@ import { defect as sovereignMaturityStrandedPayout } from "./defects/AHD-soverei
 import { defect as sovereignCouponArrears } from "./defects/AHD-sovereign-coupon-arrears";
 import { defect as sovereignRolloverWall } from "./defects/AHD-sovereign-rollover-wall";
 import { defect as wholePlantsConversion } from "./defects/AHD-whole-plants-conversion";
+import { defect as directPresidentRunoffs } from "./defects/AHD-direct-president-runoffs";
 import type { Defect } from "./types";
 
 export const DEFECTS: Defect[] = [
@@ -75,6 +76,8 @@ export const DEFECTS: Defect[] = [
   // Whole plants: one-time recount of every sector to whole plants before
   // gameConfig.wholePlantsStage is switched on; part-plants are credited.
   wholePlantsConversion,
+  // Two-round presidencies left empty because the runoff could not open.
+  directPresidentRunoffs,
 ];
 
 export function getDefect(id: string): Defect | undefined {

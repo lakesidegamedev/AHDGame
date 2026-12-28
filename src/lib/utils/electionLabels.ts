@@ -357,6 +357,10 @@ export const MULTI_SEAT_TYPES: ReadonlySet<string> = new Set([
   // DD Land assemblies — same multi-seat PR shape; without this each Land
   // would collapse to a single Landtag deputy.
   "landAssembly",
+  // RU State Duma and UKR Verkhovna Rada regional delegations. The 1991 Duma
+  // rounds are counted by their own resolver and never reach this path.
+  "dumaDeputy",
+  "radaDeputy",
   "mxDeputies",
   "mxSenate",
   "zaNationalAssembly",

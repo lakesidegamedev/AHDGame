@@ -34,48 +34,57 @@ export async function automatedExitSides(
   ];
 }
 
+/** One side's reply to the latest offer or crisis. Returns the referendum's status afterwards. */
+async function replyForSide(
+  db: Db,
+  ref: Referendum,
+  side: ExitSide,
+  currentTurn: number
+): Promise<Referendum["status"] | null> {
+  const referendumId = String(ref._id);
+  const live = await getReferendumCollection(db).findOne({ _id: ref._id });
+  if (!live) return null;
+  if (live.status === "negotiating") {
+    const talks = live.exitNegotiation;
+    const answered =
+      side === "national" ? talks?.acceptedBy.nationalRevision : talks?.acceptedBy.regionalRevision;
+    if (talks && answered === talks.revision) return live.status;
+    const reply = automatedExitReply(
+      side,
+      talks?.terms ?? DEFAULT_EXIT_TERMS,
+      talks?.revision ?? 0
+    );
+    const out = await negotiateExit(db, { referendumId, side, currentTurn, ...reply });
+    return out.body.status === "actuating" ? "actuating" : live.status;
+  }
+  const crisis = live.sovereigntyCrisis;
+  if (live.status !== "crisis" || !crisis) return live.status;
+  if (side === "national" ? crisis.nationalChoice : crisis.regionalChoice) return live.status;
+  const out = await respondSovereigntyCrisis(db, {
+    referendumId,
+    side,
+    choice: automatedCrisisChoice(side, crisis, live.exitNegotiation?.revision ?? 0),
+    actorCharacterId: null,
+    currentTurn,
+  });
+  return out.status === 200 ? (out.body.status as Referendum["status"]) : live.status;
+}
+
 /**
  * One turn of replies from sides without a player. Each side answers at most once
- * a turn, and only when the other side has moved since its last answer.
- * Returns the status the referendum holds afterwards.
+ * a turn, and only when the other side has moved since its last answer. The
+ * regional side answers second because it responds to what the capital just did.
  */
 export async function answerForAutomatedSides(
   db: Db,
   ref: Referendum,
   currentTurn: number
 ): Promise<Referendum["status"]> {
-  const referendumId = String(ref._id);
+  const sides = await automatedExitSides(db, ref);
   let status = ref.status;
-  for (const side of await automatedExitSides(db, ref)) {
-    const live = await getReferendumCollection(db).findOne({ _id: ref._id });
-    if (!live) return status;
-    status = live.status;
-    if (status === "negotiating") {
-      const talks = live.exitNegotiation;
-      const answered =
-        side === "national"
-          ? talks?.acceptedBy.nationalRevision
-          : talks?.acceptedBy.regionalRevision;
-      if (talks && answered === talks.revision) continue;
-      const reply = automatedExitReply(
-        side,
-        talks?.terms ?? DEFAULT_EXIT_TERMS,
-        talks?.revision ?? 0
-      );
-      const out = await negotiateExit(db, { referendumId, side, currentTurn, ...reply });
-      if (out.body.status === "actuating") status = "actuating";
-    } else if (status === "crisis" && live.sovereigntyCrisis) {
-      const crisis = live.sovereigntyCrisis;
-      if (side === "national" ? crisis.nationalChoice : crisis.regionalChoice) continue;
-      const out = await respondSovereigntyCrisis(db, {
-        referendumId,
-        side,
-        choice: automatedCrisisChoice(side, crisis, live.exitNegotiation?.revision ?? 0),
-        actorCharacterId: null,
-        currentTurn,
-      });
-      if (out.status === 200) status = out.body.status as Referendum["status"];
-    }
-  }
+  if (sides.includes("national"))
+    status = (await replyForSide(db, ref, "national", currentTurn)) ?? status;
+  if (sides.includes("regional"))
+    status = (await replyForSide(db, ref, "regional", currentTurn)) ?? status;
   return status;
 }

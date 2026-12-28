@@ -99,8 +99,8 @@ describe("getDefenseAppropriation", () => {
     });
   });
 
-  // An arsenal order can write its field before the pot exists. A half-built pot
-  // used to be taken as seeded, and the settlement then failed every turn.
+  // An arsenal order can write its field before the pot exists. Treating
+  // a half-built pot as seeded makes every later settlement fail.
   it("heals a pot that holds only an arsenal order, and keeps the order", async () => {
     const capture: Capture = { updates: [] };
     const db = stubDb(

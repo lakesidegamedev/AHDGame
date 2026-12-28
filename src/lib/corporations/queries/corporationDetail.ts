@@ -452,6 +452,7 @@ export async function loadCorporationDetailView(args: {
       marketingStrength: roundMarketingStrength(corporation.marketingStrength),
       // Size cost on the whole control group, in margin points, as applied last turn.
       managementOverheadPp: Math.round((corporation.managementOverheadPp ?? 0) * 100) / 100,
+      ...(corporation.sprawlSlots !== undefined ? { sprawlSlots: corporation.sprawlSlots } : {}),
       marketingStrengthGrowth: Math.round(income.marketingStrengthGrowth * 1000) / 1000,
       marketingDecayRate: income.marketingDecayRate,
       logisticsBudget: income.logisticsBudget,

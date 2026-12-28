@@ -187,8 +187,7 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
             longHorizonCtx ?? undefined,
             context.config?.privateBankingEnabled === true,
             context.config?.marketAdjustmentStage ?? 0,
-            context.config?.consumerInflationExpectationsEnabled === true,
-            context.config?.politicalEconomyV2Enabled === true
+            context.config?.consumerInflationExpectationsEnabled === true
           );
           phaseResults.approvalSnapshot = { countriesProcessed: result?.countriesProcessed ?? 0 };
         }),

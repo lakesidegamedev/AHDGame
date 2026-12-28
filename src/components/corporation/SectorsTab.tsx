@@ -13,6 +13,7 @@ import {
   SPRAWL_PENALTY_PER_PAIR,
   LOGISTICS_MAX_SPRAWL_EFFECT,
   getSprawlModifier,
+  sprawlLimits,
   isSprawlExemptSectorType,
 } from "@/lib/constants/corporations";
 import {
@@ -71,6 +72,8 @@ interface SectorsTabProps {
   countryId?: string | null;
   /** Corporation logistics strength — used for sprawl penalty display */
   logisticsStrength?: number | null;
+  /** Size-weighted slots sprawl is charged on; absent until a turn has recorded them. */
+  sprawlSlots?: number;
   onAbandonSector: (sectorId: string) => void;
   abandoningSectorId: string | null;
   /** Plants tier, CEO: mothball or reactivate a sector from its row menu. */
@@ -123,6 +126,7 @@ export default function SectorsTab({
   liquidCurrencyCode,
   countryId,
   logisticsStrength,
+  sprawlSlots,
   onAbandonSector,
   abandoningSectorId,
   onMothballSector,
@@ -221,17 +225,14 @@ export default function SectorsTab({
   // Logistics strength is hidden from some viewers, so it can be absent or NaN.
   const lsKnown = typeof logisticsStrength === "number" && Number.isFinite(logisticsStrength);
   const safeLogisticsStrength = lsKnown ? logisticsStrength : 0;
-  const lsFraction = Math.max(0, safeLogisticsStrength) / LOGISTICS_MAX_SPRAWL_EFFECT;
-  const effectiveThreshold = Math.round(
-    SPRAWL_SECTOR_THRESHOLD + SPRAWL_SECTOR_THRESHOLD * lsFraction
-  );
-  const effectivePenaltyPerPair =
-    SPRAWL_PENALTY_PER_PAIR * (hasSecondaryType ? 2 : 1) * Math.max(0.5, 1 - 0.5 * lsFraction);
+  const sprawl = sprawlLimits(safeLogisticsStrength, hasSecondaryType);
+  const effectiveThreshold = Math.round(sprawl.threshold);
+  const usedSlots = sprawlSlots ?? totalSectors;
   // Logistics sectors never pay sprawl, so an all-logistics corp carries none.
   const sprawlExposed = sectors.some((sector) => !isSprawlExemptSectorType(sector.sectorType));
   const currentSprawlPenalty =
     sprawlExposed && lsKnown
-      ? getSprawlModifier(totalSectors, safeLogisticsStrength, hasSecondaryType)
+      ? getSprawlModifier(usedSlots, safeLogisticsStrength, hasSecondaryType)
       : 0;
 
   // Stored money figures are daily (24-turn) rates; moneyTimescale owns the
@@ -296,7 +297,7 @@ export default function SectorsTab({
   );
   const metricContext: SectorTypeMetricContext = {
     plantsMode,
-    totalSectors,
+    totalSectors: usedSlots,
     logisticsStrength: safeLogisticsStrength,
     hasSecondaryType,
   };
@@ -476,7 +477,7 @@ export default function SectorsTab({
         }
       >
         {/* Logistics sprawl */}
-        {totalSectors >= SPRAWL_SECTOR_THRESHOLD - 2 && (
+        {usedSlots >= SPRAWL_SECTOR_THRESHOLD - 2 && (
           <p className="py-1.5 text-body-sm text-muted">
             <span className="font-medium text-foreground">Sprawl. </span>
             {currentSprawlPenalty < 0 ? (
@@ -485,16 +486,16 @@ export default function SectorsTab({
               </span>
             ) : !lsKnown ? null : !sprawlExposed ? (
               <span className="text-success">None: logistics sectors are exempt. </span>
-            ) : totalSectors >= SPRAWL_SECTOR_THRESHOLD ? (
+            ) : usedSlots >= SPRAWL_SECTOR_THRESHOLD ? (
               <span className="text-success">Offset by Logistics &amp; Operations. </span>
             ) : null}
-            The penalty begins at sector{" "}
-            {(lsKnown ? effectiveThreshold : SPRAWL_SECTOR_THRESHOLD) + 1}. Every 2 sectors over the
-            threshold reduce every non-logistics sector margin by{" "}
+            Each sector uses up to one slot, and small sites use less (never under 0.2). The penalty
+            begins past {lsKnown ? effectiveThreshold : SPRAWL_SECTOR_THRESHOLD} slots. Every 2
+            slots over the threshold reduce every non-logistics sector margin by{" "}
             {Math.abs(SPRAWL_PENALTY_PER_PAIR * (hasSecondaryType ? 2 : 1)).toFixed(1)}%
             {hasSecondaryType ? " (doubled because you have a secondary type)" : ""}. Logistics
-            &amp; Operations strength raises the threshold and cuts the rate (at most by half, at LS{" "}
-            {LOGISTICS_MAX_SPRAWL_EFFECT}+).
+            &amp; Operations strength raises the threshold and cuts the rate, up to LS{" "}
+            {LOGISTICS_MAX_SPRAWL_EFFECT}.
             {lsKnown && (
               <>
                 {" "}
@@ -504,10 +505,13 @@ export default function SectorsTab({
                 {effectiveThreshold > SPRAWL_SECTOR_THRESHOLD
                   ? `, plus ${effectiveThreshold - SPRAWL_SECTOR_THRESHOLD} from your Logistics & Operations strength`
                   : ", with no bonus from Logistics & Operations strength"}
-                ), with <span className={`${cellNum} text-foreground`}>{totalSectors}</span> owned,
-                and the rate is{" "}
+                ), with{" "}
                 <span className={`${cellNum} text-foreground`}>
-                  {Math.abs(effectivePenaltyPerPair).toFixed(2)}%
+                  {usedSlots.toLocaleString(undefined, { maximumFractionDigits: 1 })}
+                </span>{" "}
+                used by {totalSectors} sectors, and the rate is{" "}
+                <span className={`${cellNum} text-foreground`}>
+                  {Math.abs(sprawl.penaltyPerPair).toFixed(2)}%
                 </span>{" "}
                 per pair.
               </>

@@ -20,13 +20,12 @@ import {
   CORP_OVERHEAD_MAX_REVENUE_MULTIPLE,
   getSprawlModifier,
   LOGISTICS_DECAY_RATE,
-  LOGISTICS_MAX_SPRAWL_EFFECT,
+  sprawlLimits,
   MARKETING_DIMINISHING_THRESHOLD,
   RD_DECAY_RATE,
   RD_DIMINISHING_THRESHOLD,
   RD_INNOVATION_INTERVAL,
   RD_INNOVATION_SCORE_THRESHOLD,
-  SPRAWL_SECTOR_THRESHOLD,
 } from "@/lib/constants/corporations";
 import {
   marketingStrengthEquilibrium,
@@ -297,12 +296,11 @@ export default function CeoBudgetPanel({
   const anchorPerLocal = money.toAnchor(1);
   const rdRemainingCost =
     anchorPerLocal > 0 ? remainingDevelopmentAnchor(rdProjects) / anchorPerLocal : 0;
-  const sprawlCap =
-    SPRAWL_SECTOR_THRESHOLD +
-    SPRAWL_SECTOR_THRESHOLD * (Math.max(0, currentLs) / LOGISTICS_MAX_SPRAWL_EFFECT);
+  const sprawlCap = sprawlLimits(currentLs, Boolean(corporation.secondaryType)).threshold;
+  const sprawlSlots = corporation.sprawlSlots ?? sectorCount;
   const sprawlPenalty = allSectorsSprawlExempt
     ? 0
-    : getSprawlModifier(sectorCount, currentLs, Boolean(corporation.secondaryType));
+    : getSprawlModifier(sprawlSlots, currentLs, Boolean(corporation.secondaryType));
   const innovationPct = Math.min(1, Math.max(0, currentRd) / RD_INNOVATION_SCORE_THRESHOLD) * 100;
 
   const setters: Record<BudgetKey, (displayValue: number) => void> = {
@@ -540,13 +538,13 @@ export default function CeoBudgetPanel({
               {". "}
               <span
                 className={
-                  !allSectorsSprawlExempt && sectorCount > sprawlCap ? "text-warning" : undefined
+                  !allSectorsSprawlExempt && sprawlSlots > sprawlCap ? "text-warning" : undefined
                 }
               >
                 {allSectorsSprawlExempt
                   ? "Logistics sectors are exempt from sprawl"
-                  : `${sectorCount} of ${Math.floor(sprawlCap)} sectors before sprawl${
-                      sectorCount > sprawlCap ? `, margin penalty ${sprawlPenalty.toFixed(1)}%` : ""
+                  : `${sprawlSlots.toLocaleString(undefined, { maximumFractionDigits: 1 })} of ${Math.floor(sprawlCap)} size slots before sprawl${
+                      sprawlSlots > sprawlCap ? `, margin penalty ${sprawlPenalty.toFixed(1)}%` : ""
                     }`}
               </span>
             </>

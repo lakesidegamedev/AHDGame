@@ -536,7 +536,6 @@ export interface ApprovalSnapshotWorldReads {
   headRefByCountry?: ReadonlyMap<CountryId, LeaderReference | null>;
   presidentElectedAtByKey?: ReadonlyMap<string, Date | undefined>;
   consumerInflationExpectationsEnabled?: boolean;
-  politicalEconomyV2Enabled?: boolean;
 }
 
 async function snapshotApprovalHistoryInSession(
@@ -849,7 +848,7 @@ async function snapshotApprovalHistoryInSession(
       : null;
   const pledgeDeliveryMod = await manifestoDeliveryApproval(db, countryId, turn, tenure.key);
   const politicalEconomyMods: ActiveModifier[] = [];
-  if (world?.politicalEconomyV2Enabled === true) {
+  {
     const supplyStart = appropriationsStartTurn();
     if (unionBudget && supplyStart !== null && turn >= supplyStart) {
       const statusInfo = supplyStatus(

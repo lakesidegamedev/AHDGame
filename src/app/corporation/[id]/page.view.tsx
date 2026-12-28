@@ -507,6 +507,7 @@ export function renderCorporationDetailPageView(
                         liquidCurrencyCode={corporation.liquidCurrencyCode}
                         countryId={corporation.countryId}
                         logisticsStrength={corporation.logisticsStrength}
+                        sprawlSlots={corporation.sprawlSlots}
                         onAbandonSector={handleAbandonSector}
                         abandoningSectorId={abandoningSectorId}
                         onMothballSector={handleSectorMothball}
