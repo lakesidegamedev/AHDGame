@@ -4,12 +4,17 @@ import type { CountryGeography } from "../contract";
 import { modernRegionalPopulation2027 } from "@/lib/seeds/reference/modernRegionalPopulation2027";
 import { ieMetricPresets1953 } from "./data/ieMetricPresets1953";
 import { ieMetricPresets1979 } from "./data/ieMetricPresets1979";
-import { ieMetricPresets1991, ieMetricPresets2019 } from "./data/ieMetricPresets";
+import {
+  ieMetricPresets1991,
+  ieMetricPresets2019,
+  ieMetricPresets2027,
+} from "./data/ieMetricPresets";
 import { iePopulationAnchors1991, iePopulationAnchors2019 } from "./data/iePopulationAnchors";
 import { ieRegionCensusData } from "./data/ieRegionCensusData";
 import { ieRegionCensusData1953 } from "./data/ieRegionCensusData1953";
 import { ieRegionCensusData1979 } from "./data/ieRegionCensusData1979";
 import { ieRegionCensusData1991 } from "./data/ieRegionCensusData1991";
+import { ieRegionCensusData2023 } from "./data/ieRegionCensusData2023";
 import { ieRegions } from "./data/ieRegions";
 import { ieRegions1953 } from "./data/ieRegions1953";
 import { ieRegions1979 } from "./data/ieRegions1979";
@@ -54,11 +59,13 @@ const censusBundles = {
   "1953-default": ieRegionCensusData1953,
   "1979-default": ieRegionCensusData1979,
   "2019-default": ieRegionCensusData,
+  "2027-default": ieRegionCensusData2023,
   "1991-default": ieRegionCensusData1991,
 };
 
 const metricPresetBundles = {
   "2019-default": ieMetricPresets2019,
+  "2027-default": ieMetricPresets2027,
   "1991-default": ieMetricPresets1991,
   "1953-default": ieMetricPresets1953,
   "1979-default": ieMetricPresets1979,

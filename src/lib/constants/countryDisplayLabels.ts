@@ -374,6 +374,14 @@ export const COUNTRY_DISPLAY_LABELS: Record<CountryId, CountryDisplayLabel> = {
     regionLabel: "Macro-Region",
     regionLabelPlural: "Macro-Regions",
   },
+  AR: {
+    name: "Argentina",
+    exchangeName: "BYMA",
+    flagEmoji: "🇦🇷",
+    executiveLabel: "Casa Rosada",
+    regionLabel: "Macro-Region",
+    regionLabelPlural: "Macro-Regions",
+  },
 };
 
 /**

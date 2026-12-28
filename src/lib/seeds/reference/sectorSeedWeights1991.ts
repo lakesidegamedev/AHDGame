@@ -19,6 +19,7 @@ import { SA_ECONOMY } from "@/lib/countries/sa/economy";
 import { IR_ECONOMY } from "@/lib/countries/ir/economy";
 import { MX_ECONOMY } from "@/lib/countries/mx/economy";
 import { ZA_ECONOMY } from "@/lib/countries/za/economy";
+import { AR_ECONOMY } from "@/lib/countries/ar/economy";
 import { OPERATING_SECTOR_TYPES } from "@/lib/constants/corporations";
 import type { OperatingSectorType } from "@/lib/constants/corporations";
 import type { CountryId } from "@/lib/constants/countries";
@@ -106,6 +107,7 @@ export const COUNTRY_SECTOR_WEIGHTS_1991: Record<CountryId, SectorWeightMap> = {
   IR: IR_ECONOMY.sectorWeights.base,
   MX: MX_ECONOMY.sectorWeights.base,
   ZA: ZA_ECONOMY.sectorWeights.base,
+  AR: AR_ECONOMY.sectorWeights.base,
 };
 
 /**

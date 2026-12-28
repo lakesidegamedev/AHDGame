@@ -42,11 +42,18 @@ describe("marketedWorld", () => {
     expect(world.presentCountryCount).toBe(31);
     expect(world.playable.map(({ id }) => id).sort()).toEqual(["CA", "US"]);
     expect(world.simulatedNpp.map(({ id }) => id).sort()).toEqual([
+      "AT",
       "AU",
+      "BG",
       "BR",
       "CN",
       "DE",
+      "ES",
+      "FI",
       "FR",
+      "GR",
+      "HU",
+      "IE",
       "IN",
       "IR",
       "IT",
@@ -55,6 +62,7 @@ describe("marketedWorld", () => {
       "MX",
       "NG",
       "PL",
+      "RO",
       "RU",
       "SA",
       "SE",

@@ -9,6 +9,7 @@ import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { PlayerSelector } from "@/components/PlayerSelector";
+import { NppNomineePicker } from "@/components/politics/NppNomineePicker";
 import { CentralBankSection } from "./CentralBankSection";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { widenedCapSentence, type RateLimits } from "@/lib/centralBank/rateLimits";
@@ -132,6 +133,11 @@ export function FomcCommitteeTab({ countryId }: { countryId: CountryId }) {
   const [nomAlignment, setNomAlignment] = useState<"hawk" | "dove">("hawk");
   const [nomMakeChair, setNomMakeChair] = useState(false);
   const [nomStatus, setNomStatus] = useState<string | null>(null);
+  const [nppNomState, setNppNomState] = useState<{
+    mode: "character" | "npp";
+    npps: Array<{ _id: string; name: string; party: string; homeState: string }>;
+    selectedId: string | null;
+  }>({ mode: "character", npps: [], selectedId: null });
   const [motionChoice, setMotionChoice] = useState<"hike" | "cut" | "hold">("hold");
   const [motionSize, setMotionSize] = useState<string>("0.25");
   const [motionStatus, setMotionStatus] = useState<string | null>(null);
@@ -152,6 +158,17 @@ export function FomcCommitteeTab({ countryId }: { countryId: CountryId }) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (!state?.canNominate || nppNomState.mode !== "npp" || nppNomState.npps.length > 0) return;
+    fetch(`/api/whitehouse/cabinet/characters?country=${encodeURIComponent(countryId)}`)
+      .then((res) => (res.ok ? res.json() : { npps: [] }))
+      .then(
+        (json: { npps?: Array<{ _id: string; name: string; party: string; homeState: string }> }) =>
+          setNppNomState((prev) => ({ ...prev, npps: json.npps ?? [] }))
+      )
+      .catch(() => setNppNomState((prev) => ({ ...prev, npps: [] })));
+  }, [state?.canNominate, nppNomState.mode, nppNomState.npps.length, countryId]);
 
   const castVote = useCallback(
     async (vote: "hike" | "cut" | "hold") => {
@@ -231,7 +248,7 @@ export function FomcCommitteeTab({ countryId }: { countryId: CountryId }) {
   );
 
   const nominate = useCallback(
-    async (characterId: string) => {
+    async (nominee: { characterId?: string; nppId?: string }) => {
       const seatId = nomSeatId || state?.board[0]?.seatId;
       if (!seatId) return;
       setNomStatus(null);
@@ -246,7 +263,9 @@ export function FomcCommitteeTab({ countryId }: { countryId: CountryId }) {
             makeChair: isFedChairCountry(countryId)
               ? state?.board.find((seat) => seat.seatId === seatId)?.isChair === true
               : nomMakeChair,
-            nomineeCharacterId: characterId,
+            ...(nominee.nppId
+              ? { nomineeNppId: nominee.nppId }
+              : { nomineeCharacterId: nominee.characterId }),
           }),
         });
         if (!res.ok) {
@@ -254,6 +273,7 @@ export function FomcCommitteeTab({ countryId }: { countryId: CountryId }) {
           throw new Error(apiErrorText(body, "Nomination failed"));
         }
         setNomStatus("Nomination sent to the Senate for confirmation.");
+        setNppNomState((prev) => ({ ...prev, selectedId: null }));
         await load();
       } catch (e) {
         setError(e instanceof Error ? e.message : "Nomination failed");
@@ -716,11 +736,69 @@ export function FomcCommitteeTab({ countryId }: { countryId: CountryId }) {
               return null;
             })()}
 
-            <PlayerSelector
-              onSelect={(c) => void nominate(c.id)}
-              countryId={countryId}
-              placeholder="Search for a player to nominate…"
-            />
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setNppNomState((prev) => ({ ...prev, mode: "character" }))}
+                aria-pressed={nppNomState.mode === "character"}
+                className={`rounded-md border px-3 py-1.5 text-body-sm font-medium ${
+                  nppNomState.mode === "character"
+                    ? "border-primary/50 bg-primary/10 text-primary"
+                    : "border-card-border text-muted hover:bg-card-elevated"
+                }`}
+              >
+                Player character
+              </button>
+              <button
+                type="button"
+                onClick={() => setNppNomState((prev) => ({ ...prev, mode: "npp" }))}
+                aria-pressed={nppNomState.mode === "npp"}
+                className={`rounded-md border px-3 py-1.5 text-body-sm font-medium ${
+                  nppNomState.mode === "npp"
+                    ? "border-primary/50 bg-primary/10 text-primary"
+                    : "border-card-border text-muted hover:bg-card-elevated"
+                }`}
+              >
+                AI candidate (NPP)
+              </button>
+            </div>
+
+            {nppNomState.mode === "character" ? (
+              <PlayerSelector
+                onSelect={(c) => void nominate({ characterId: c.id })}
+                countryId={countryId}
+                placeholder="Search for a player to nominate…"
+              />
+            ) : (
+              <div className="space-y-3">
+                <NppNomineePicker
+                  title="Pick an AI candidate"
+                  candidates={nppNomState.npps.map((n) => ({
+                    id: n._id,
+                    name: n.name,
+                    party: n.party || "Independent",
+                    ideologyLabel: n.homeState || "NPP",
+                    competence: 60,
+                    confirmationOdds: 60,
+                  }))}
+                  selectedId={nppNomState.selectedId}
+                  onSelect={(id) => setNppNomState((prev) => ({ ...prev, selectedId: id }))}
+                  emptyMessage="No eligible AI candidates found."
+                />
+                <button
+                  type="button"
+                  disabled={!nppNomState.selectedId}
+                  onClick={() => {
+                    if (nppNomState.selectedId) {
+                      void nominate({ nppId: nppNomState.selectedId });
+                    }
+                  }}
+                  className="rounded-md bg-primary px-4 py-2 text-body-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:bg-card-border disabled:text-muted"
+                >
+                  Nominate selected candidate
+                </button>
+              </div>
+            )}
 
             {nomStatus && <p className="text-body-sm text-foreground">{nomStatus}</p>}
           </div>

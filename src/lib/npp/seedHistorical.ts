@@ -230,6 +230,11 @@ export const SLUG_TO_NAME: Record<string, string> = {
   za_eff: "Economic Freedom Fighters",
   za_ifp: "Inkatha Freedom Party",
   za_pa: "Patriotic Alliance",
+  // Argentina 2027 parties
+  ar_lla: "La Libertad Avanza",
+  ar_uxp: "Union por la Patria",
+  ar_pro: "Propuesta Republicana",
+  ar_ucr: "Union Civica Radical",
   dd_sed: "Sozialistische Einheitspartei Deutschlands",
   dd_cdu: "Christlich-Demokratische Union (Ost)",
   dd_ldpd: "Liberal-Demokratische Partei Deutschlands",

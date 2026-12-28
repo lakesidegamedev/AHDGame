@@ -23,7 +23,8 @@ import type { foundCorporationSchema } from "@/lib/api/schemas/corporations";
 import { randomBrandColor } from "@/lib/corporations/brandColor";
 import type { Character } from "@/lib/db/types/character";
 import type { Corporation } from "@/lib/db/types/corporation";
-import { boardSeatCount, initialBoardSeats } from "@/lib/corporations/board/rules";
+import { initialBoardSeats } from "@/lib/corporations/board/rules";
+import { boardSeatsForMode, resolveBoardMode } from "@/lib/corporations/board/boardMode";
 import { getNextSequentialId } from "@/lib/db/sequentialId";
 import { openCeoTenure } from "@/lib/corporations/ceoHistory";
 import {
@@ -562,6 +563,8 @@ async function foundCorporationInTransaction({
           } satisfies TransitionProjection;
         })()
       : undefined;
+  const boardMode = resolveBoardMode(request.boardMode);
+  const foundingSeatCount = boardSeatsForMode(boardMode, totalSharesAtFounding);
   const corporation: Omit<Corporation, "_id"> = {
     name,
     tickerSymbol,
@@ -585,8 +588,9 @@ async function foundCorporationInTransaction({
     logisticsStrength: 0,
     ceoSalary: 0,
     totalShares: totalSharesAtFounding,
-    boardSeatCount: boardSeatCount(totalSharesAtFounding),
-    boardOfDirectors: initialBoardSeats(boardSeatCount(totalSharesAtFounding), foundedAtTurn),
+    boardMode,
+    boardSeatCount: foundingSeatCount,
+    boardOfDirectors: initialBoardSeats(foundingSeatCount, foundedAtTurn),
     sharePrice: publicSharePriceAtFounding,
     shareholders: [
       {

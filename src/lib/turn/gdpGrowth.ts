@@ -37,6 +37,7 @@ import { SA_ECONOMY } from "@/lib/countries/sa/economy";
 import { IR_ECONOMY } from "@/lib/countries/ir/economy";
 import { MX_ECONOMY } from "@/lib/countries/mx/economy";
 import { ZA_ECONOMY } from "@/lib/countries/za/economy";
+import { AR_ECONOMY } from "@/lib/countries/ar/economy";
 
 /** Default growth rate of the background economy (regional output outside simulated plants) */
 export const DEFAULT_BACKGROUND_GROWTH_RATE = 0.5;
@@ -78,6 +79,7 @@ export const NEUTRAL_FEDERAL_SALES_TAX_BY_COUNTRY: Partial<Record<CountryId, num
   IR: IR_ECONOMY.tax.neutralFederalSalesTax,
   MX: MX_ECONOMY.tax.neutralFederalSalesTax,
   ZA: ZA_ECONOMY.tax.neutralFederalSalesTax,
+  AR: AR_ECONOMY.tax.neutralFederalSalesTax,
 };
 
 export const NEUTRAL_STATE_SALES_TAX_BY_COUNTRY: Partial<Record<CountryId, number>> = {
@@ -97,6 +99,7 @@ export const NEUTRAL_STATE_SALES_TAX_BY_COUNTRY: Partial<Record<CountryId, numbe
   IR: IR_ECONOMY.tax.neutralStateSalesTax,
   MX: MX_ECONOMY.tax.neutralStateSalesTax,
   ZA: ZA_ECONOMY.tax.neutralStateSalesTax,
+  AR: AR_ECONOMY.tax.neutralStateSalesTax,
 };
 
 // ── Unemployment (simplified Okun's law) ────────────────────────────

@@ -82,13 +82,13 @@ describe("board chair term turn resolution", () => {
     expect(mergedSet()).toMatchObject({
       boardChairSeat: 1,
       boardChairTermStartTurn: 24,
-      boardChairTermEndTurn: 48,
+      boardChairTermEndTurn: 96,
       boardChairVotes: {},
       boardChairVoteOpenedTurn: null,
     });
   });
 
-  it("keeps a chair vote open for six turns while a seated director has not voted", async () => {
+  it("keeps a chair vote open for three turns while a seated director has not voted", async () => {
     const corp: Record<string, unknown> = makeCorp({
       boardChairSeat: null,
       boardChairTermEndTurn: null,
@@ -99,14 +99,14 @@ describe("board chair term turn resolution", () => {
     corp.boardChairVotes = { [board[0].directorCharacterId.toString()]: 1 };
     corps = [corp];
 
-    await processBoardTurn({} as never, 24);
+    await processBoardTurn({} as never, 22);
     expect(mergedSet().boardChairSeat).toBeUndefined();
 
-    await processBoardTurn({} as never, 26);
+    await processBoardTurn({} as never, 23);
     expect(mergedSet()).toMatchObject({
       boardChairSeat: 1,
-      boardChairTermStartTurn: 26,
-      boardChairTermEndTurn: 50,
+      boardChairTermStartTurn: 23,
+      boardChairTermEndTurn: 95,
       boardChairVotes: {},
       boardChairVoteOpenedTurn: null,
     });
@@ -132,13 +132,13 @@ describe("board chair term turn resolution", () => {
     expect(mergedSet()).toMatchObject({
       boardChairSeat: 1,
       boardChairTermStartTurn: 21,
-      boardChairTermEndTurn: 45,
+      boardChairTermEndTurn: 93,
       boardChairVotes: {},
       boardChairVoteOpenedTurn: null,
     });
   });
 
-  it("elects a sole seated director at the next turn without waiting six turns", async () => {
+  it("elects a sole seated director at the next turn without waiting three turns", async () => {
     const soleDirector = new ObjectId();
     const corp: Record<string, unknown> = makeCorp({
       boardOfDirectors: [
@@ -162,13 +162,13 @@ describe("board chair term turn resolution", () => {
     expect(mergedSet()).toMatchObject({
       boardChairSeat: 0,
       boardChairTermStartTurn: 21,
-      boardChairTermEndTurn: 45,
+      boardChairTermEndTurn: 93,
       boardChairVotes: {},
       boardChairVoteOpenedTurn: null,
     });
   });
 
-  it("still waits six turns when a second director is seated", async () => {
+  it("still waits three turns when a second director is seated", async () => {
     const corp: Record<string, unknown> = makeCorp({
       boardChairSeat: null,
       boardChairTermEndTurn: null,

@@ -53,6 +53,7 @@ const COUNTRY_CODES: Record<CountryId, string> = {
   IR: "IR",
   MX: "MX",
   ZA: "ZA",
+  AR: "AR",
 };
 
 /** Short display code for a country, falling back to the id it was given. */

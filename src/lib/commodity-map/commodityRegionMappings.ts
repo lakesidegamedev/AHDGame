@@ -46,6 +46,7 @@ import { SA_IDENTITY } from "@/lib/countries/sa/identity";
 import { IR_IDENTITY } from "@/lib/countries/ir/identity";
 import { MX_IDENTITY } from "@/lib/countries/mx/identity";
 import { ZA_IDENTITY } from "@/lib/countries/za/identity";
+import { AR_IDENTITY } from "@/lib/countries/ar/identity";
 
 /**
  * Display names for state/region IDs, scoped by country.
@@ -68,6 +69,7 @@ export const STATE_DISPLAY_NAMES: Partial<Record<CountryId, Record<string, strin
   IR: IR_IDENTITY.stateDisplayNames,
   MX: MX_IDENTITY.stateDisplayNames,
   ZA: ZA_IDENTITY.stateDisplayNames,
+  AR: AR_IDENTITY.stateDisplayNames,
   BR: BR_IDENTITY.stateDisplayNames,
   CN: CN_IDENTITY.stateDisplayNames,
   RU: RU_REGION_NAMES,

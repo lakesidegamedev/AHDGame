@@ -298,6 +298,7 @@ const NATIONS_2027 = [
   n("IR", "Iran"),
   n("MX", "Mexico"),
   n("ZA", "South Africa"),
+  n("AR", "Argentina"),
   n("ES", "Spain"),
   n("AT", "Austria"),
   n("FI", "Finland"),

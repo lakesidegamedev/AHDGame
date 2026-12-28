@@ -9,8 +9,9 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { supremeCourtSeatsCollection } from "@/lib/db/repositories/supremeCourtSeats";
 import { scotusNominationsCollection } from "@/lib/db/repositories/scotusNominations";
+import { NPP_BILL_VOTING_DURATION_HOURS } from "@/lib/nppAutonomy/constants";
 
-const VOTING_DURATION_HOURS = 24;
+const VOTING_DURATION_HOURS = NPP_BILL_VOTING_DURATION_HOURS;
 const VOTING_DURATION_MS = VOTING_DURATION_HOURS * 60 * 60 * 1000;
 
 export interface NominateJusticeParams {
@@ -20,6 +21,8 @@ export interface NominateJusticeParams {
   proposedByPresidentName: string;
   /** Existing player character path (no eligibility restriction). */
   nomineeCharacterId?: ObjectId;
+  /** Existing NPP path (direct selection via searchable picker). */
+  nomineeNppId?: ObjectId;
   /**
    * Generated NPP "legal scholar" path (per #3598, no eligibility restriction).
    * Party affiliation is the president's choice — reuses the existing
@@ -81,6 +84,17 @@ export async function createJusticeNomination(
     nomineeName = nominee.name;
     nomineeParty = nominee.party;
     nomineeAvatarUrl = nominee.avatarUrl;
+  } else if (params.nomineeNppId) {
+    const npp = await nppsCollection(db).findOne({ _id: params.nomineeNppId });
+    if (!npp) return { ok: false, error: "Nominee NPP not found" };
+    if (npp.countryId !== params.countryId) {
+      return { ok: false, error: "Nominee NPP must belong to this country" };
+    }
+    nomineeMode = "npp";
+    nomineeNppId = npp._id;
+    nomineeName = npp.name;
+    nomineeParty = npp.party;
+    nomineeAvatarUrl = npp.avatarUrl;
   } else if (params.generateNppLegalScholar) {
     // Reuses the existing NPP-generation machinery as-is (party position +
     // random variance) — see src/lib/npp/generator.ts `generatePolicyPositions`.

@@ -10,6 +10,7 @@ import { NominationPageErrorBoundary } from "@/components/NominationPageErrorBou
 import { NominationDetailSkeleton } from "./components/NominationDetailSkeleton";
 import { WhippedBadge } from "@/components/bills/WhippedBadge";
 import { NominationVotingDeadline } from "./components/NominationVotingDeadline";
+import { WhyThisMoved, type DeltaReason } from "@/components/ui/WhyThisMoved";
 import { GameMonthTime } from "@/components/time/GameMonthTime";
 import { VoteTallyTable } from "@/app/congress/bills/[id]/components/VoteTallyTable";
 import { VoteListTable } from "@/app/congress/bills/[id]/components/VoteListTable";
@@ -348,6 +349,39 @@ function NominationDetailContent() {
             </p>
           )}
         </div>
+
+        <WhyThisMoved
+          title="Why this confirmation stands here"
+          summary="Net Senate margin based on counted ballots and party splits."
+          totalDelta={vFor - vAgainst}
+          unit=" votes"
+          reasons={((): DeltaReason[] => {
+            if (nom.voteByParty && nom.voteByParty.length > 0) {
+              return nom.voteByParty.map((row) => ({
+                label: row.partyName || row.party || "Independent",
+                delta: (row.for ?? 0) - (row.against ?? 0),
+                detail: `${row.for ?? 0} for, ${row.against ?? 0} against${row.abstain ? `, ${row.abstain} abstain` : ""}.`,
+              }));
+            }
+            return [
+              { label: "Votes for", delta: vFor, detail: "Senators backing confirmation." },
+              {
+                label: "Votes against",
+                delta: -vAgainst,
+                detail: "Senators opposing confirmation.",
+              },
+              ...(vAbs > 0
+                ? [
+                    {
+                      label: "Abstentions",
+                      delta: 0,
+                      detail: `${vAbs} senators abstained (not counted against).`,
+                    },
+                  ]
+                : []),
+            ];
+          })()}
+        />
 
         {((nom.voteByParty?.length ?? 0) > 0 || (nom.voters?.length ?? 0) > 0) && (
           <div className="rounded-xl border border-card-border bg-card shadow-panel p-5 space-y-5">
