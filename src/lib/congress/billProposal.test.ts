@@ -962,8 +962,12 @@ describe("constitutional reform provisions", () => {
       );
       expect(result.ok).toBe(true);
       if (result.ok) {
-        expect(result.constitutionalReformProvisions).toEqual([
-          { type: "constitutional_reform", targetGovernmentType: "parliamentaryRepublic" },
+        expect(result.constitutionalReformProvisions).toMatchObject([
+          {
+            type: "constitutional_reform",
+            targetGovernmentType: "parliamentaryRepublic",
+            fromGovernmentType: expect.any(String),
+          },
         ]);
       }
     }

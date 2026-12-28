@@ -28,6 +28,7 @@ import { AdvisoryStrip } from "@/components/country/AdvisoryStrip";
 import { SovereignCrisisDecisionPanel } from "@/components/country/SovereignCrisisDecisionPanel";
 import { SovereignRecoveryProgressPanel } from "@/components/country/SovereignRecoveryProgressPanel";
 import { RegimeStabilityPanel } from "@/components/country/RegimeStabilityPanel";
+import type { ReformedStateSummary } from "@/lib/constitution/headOfState";
 import ImperialHeadOfState from "@/components/imperial/ImperialHeadOfState";
 import {
   executiveApiUrl,
@@ -396,8 +397,11 @@ export default function CountryOverviewClient({
   availability,
   activePresidentElection,
   identity,
+  reformedState,
 }: {
   countryId: CountryId;
+  /** Head of state and public mood after a constitutional reform; null when there was none. */
+  reformedState?: ReformedStateSummary | null;
   availability: CountryAvailability;
   activePresidentElection?: { id: string; seatId?: string; status: string } | null;
   /**
@@ -550,7 +554,22 @@ export default function CountryOverviewClient({
                   head of state was vacant when its ruling party plainly had a
                   chair. */}
               {!isPresidential &&
-                (governmentType === "parliamentaryMonarchy" ? (
+                (reformedState?.headOfState ? (
+                  <HeaderStat label="Head of state">
+                    {reformedState.headOfState.href ? (
+                      <Link
+                        href={reformedState.headOfState.href}
+                        className="text-body-lg font-semibold text-foreground hover:text-primary hover:underline"
+                      >
+                        {reformedState.headOfState.title} {reformedState.headOfState.name}
+                      </Link>
+                    ) : (
+                      <span className="text-body-lg text-foreground">
+                        {reformedState.headOfState.name}
+                      </span>
+                    )}
+                  </HeaderStat>
+                ) : governmentType === "parliamentaryMonarchy" ? (
                   <ImperialHeadOfState countryId={countryId} />
                 ) : hasHeadOfStateOffice ? (
                   <LeaderStatItem
@@ -559,6 +578,14 @@ export default function CountryOverviewClient({
                     loading={leadershipLoading}
                   />
                 ) : null)}
+
+              {reformedState?.opposition && (
+                <HeaderStat label={reformedState.opposition.label}>
+                  <span className="text-body-lg text-foreground">
+                    {reformedState.opposition.percent}% want the change undone
+                  </span>
+                </HeaderStat>
+              )}
 
               <ApprovalStat
                 countryId={countryId}

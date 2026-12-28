@@ -39,6 +39,10 @@ export const CONSTITUTIONAL_REFORM_DESCRIPTIONS: Record<ConstitutionalReformTarg
     "A directly elected President shares executive authority with a Prime Minister accountable to parliament.",
 };
 
+/** What players should expect before they put the monarchy to a vote. */
+export const MONARCHY_CHANGE_NOTE =
+  "Ending or restoring a monarchy also changes the head of state. Approval moves at once, more against you in traditional countries, and the losing side keeps pressing to undo it for years.";
+
 export function isMonarchySystem(system: GovernmentType | undefined): boolean {
   return (
     system === "parliamentaryMonarchy" ||

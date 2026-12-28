@@ -36,6 +36,8 @@ import { enforcementApprovalModifier } from "@/lib/unions/enforcementCosts";
 import { computePriceStabilityApprovalModifier } from "@/lib/country/rules/priceStabilityApproval";
 import { appropriationsStartTurn } from "@/lib/appropriations/config";
 import { supplyStatus } from "@/lib/appropriations/rules";
+import { getCountryState } from "@/lib/countryState";
+import { transitionApprovalEffects } from "@/lib/constitution/rules/monarchyTransition";
 import { computeShutdownApprovalModifier } from "@/lib/politicalEconomy/rules/politicalAccountability";
 import { getInflationTarget } from "@/lib/budget/inflation";
 import type { StateApprovalHistory } from "@/lib/db/types/stateApproval";
@@ -893,6 +895,16 @@ async function snapshotApprovalHistoryInSession(
     }
   }
 
+  const { monarchyTransition } = await getCountryState(db, countryId);
+  const settlementMods: ActiveModifier[] = monarchyTransition
+    ? transitionApprovalEffects(monarchyTransition, turn).map((effect) => ({
+        ...effect,
+        marginEffect: 0,
+        source: "cabinet" as const,
+        sinceTurn: monarchyTransition.enactedTurn,
+      }))
+    : [];
+
   // The war block now contributes one modifier per term rather than one netted
   // total, so its positive terms compete for POSITIVE_MODIFIER_NET_CAP alongside
   // the address bump and any joint statements, where the netted block used to be
@@ -911,6 +923,7 @@ async function snapshotApprovalHistoryInSession(
     ...(priceStabilityMod ? [priceStabilityMod] : []),
     ...(pledgeDeliveryMod ? [pledgeDeliveryMod] : []),
     ...politicalEconomyMods,
+    ...settlementMods,
   ];
   const crisisApproval = nationalCrisisApprovalSnapshot(
     approvalDoc?.nationalCrisisApproval,

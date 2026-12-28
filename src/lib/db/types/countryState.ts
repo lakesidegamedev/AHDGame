@@ -33,6 +33,12 @@ export interface CountryState {
   /** Explicit runtime head-of-state mode after constitutional reform. */
   headOfStateMode?: "monarchical" | "republican";
 
+  /** Set when a law ended or restored the monarchy; drives public reaction. */
+  monarchyTransition?: import("@/lib/constitution/rules/monarchyTransition").MonarchyTransition;
+
+  /** Non-executive president of a republic created by reform. */
+  ceremonialHeadOfState?: CeremonialHeadOfState | null;
+
   /**
    * Human-readable label override written when constitutional reform or
    * system conversion changes `governmentType`. Null/absent = use config label.
@@ -146,6 +152,12 @@ export interface CountryState {
 
   createdAt: Date;
   updatedAt: Date;
+}
+
+export interface CeremonialHeadOfState {
+  nppId: import("mongodb").ObjectId;
+  name: string;
+  sinceTurn: number;
 }
 
 export interface ReformCooldownsMap {

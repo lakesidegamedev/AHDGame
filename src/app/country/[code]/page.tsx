@@ -5,6 +5,9 @@ import { getAuthUserWithCharacter } from "@/lib/auth";
 import { getCountryAccess } from "@/lib/countryAccess";
 import { resolveCountryAvailability } from "@/lib/countryAvailability";
 import { COUNTRY_CONFIGS, getCountryConfig, type CountryId } from "@/lib/constants/countries";
+import { loadReformedStateSummary } from "@/lib/constitution/headOfState";
+import { getCountryState } from "@/lib/countryState";
+import { getCurrentTurn } from "@/lib/currentTurn";
 import { resolveCountryIdentity } from "@/lib/country/countryIdentity";
 import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { getDb } from "@/lib/mongodb";
@@ -53,6 +56,9 @@ export default async function CountryPage({ params }: Props) {
       .catch(() => []),
     getAuthUserWithCharacter().catch(() => null),
   ]);
+  const reformedState = await Promise.all([getCountryState(db, countryId), getCurrentTurn(db)])
+    .then(([state, turn]) => loadReformedStateSummary(db, state, turn))
+    .catch(() => null);
   const singleAllRegion =
     countryStates.length === 1 && String(countryStates[0]!._id).endsWith("_ALL")
       ? { id: String(countryStates[0]!._id), name: String(countryStates[0]!.name ?? identity.name) }
@@ -116,6 +122,7 @@ export default async function CountryPage({ params }: Props) {
         availability={availability}
         activePresidentElection={activePresidentElection}
         identity={identity}
+        reformedState={reformedState}
       />
     </>
   );
