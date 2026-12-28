@@ -99,7 +99,7 @@ export function DirectBallotCandidates({
                       candidate.characterName
                     )}
                   </p>
-                  <p className="mt-0.5 flex items-center gap-1.5 text-body-sm text-muted">
+                  <div className="mt-0.5 flex items-center gap-1.5 text-body-sm text-muted">
                     <PartyLogo
                       partyId={candidate.party}
                       partyColor={candidate.partyColor || FALLBACK_COLOR}
@@ -107,7 +107,7 @@ export function DirectBallotCandidates({
                       countryId={countryId}
                     />
                     <span className="truncate">{candidate.partyName}</span>
-                  </p>
+                  </div>
                   {candidate.runningMateName && (
                     <p className="text-body-sm text-muted">
                       {t("runningMate", { name: candidate.runningMateName })}
@@ -139,7 +139,7 @@ export function DirectBallotCandidates({
                       className={`rounded-lg border px-3 py-2 text-body-sm font-medium transition-colors disabled:opacity-50 ${
                         endorsed
                           ? "border-success/40 bg-success/10 text-success hover:bg-success/20"
-                          : "border-card-border text-foreground hover:border-primary hover:text-primary"
+                          : "border-muted/50 text-foreground hover:border-primary hover:text-primary"
                       }`}
                     >
                       {t(endorsed ? "withdrawEndorsement" : "endorse")}

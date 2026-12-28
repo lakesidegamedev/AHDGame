@@ -1159,9 +1159,12 @@ export default function WorldMapSVG(...args: Parameters<typeof useWorldMapState>
       const id = String(feature.id ?? "");
       const lonLat = centroidsRef.current.get(id);
       if (!lonLat || !Number.isFinite(lonLat[0]) || !Number.isFinite(lonLat[1])) continue;
-      const props = (feature.properties ?? null) as { ownerCountryId?: CountryId; name?: string } | null;
+      const props = (feature.properties ?? null) as {
+        ownerCountryId?: CountryId;
+        name?: string;
+      } | null;
       const countryId = id.startsWith("bi:") ? props?.ownerCountryId : WORLD_COUNTRY_ISO_TO_ID[id];
-      const label = countryId ? countryName(countryId) : (props?.name?.trim() || "");
+      const label = countryId ? countryName(countryId) : props?.name?.trim() || "";
       if (!label) continue;
       const key = label.toLowerCase();
       if (seenLabels.has(key)) continue;

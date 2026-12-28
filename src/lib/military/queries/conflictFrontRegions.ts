@@ -28,6 +28,9 @@ export async function loadConflictFrontRegions(
     ...rows.map((row) => ({ id: String(row._id), name: row.name ?? String(row._id) })),
     ...hosts
       .filter((host) => !covered.has(host))
-      .map((host) => ({ id: String(host), name: COUNTRY_CONFIGS[host as CountryId]?.name ?? String(host) })),
+      .map((host) => ({
+        id: String(host),
+        name: COUNTRY_CONFIGS[host as CountryId]?.name ?? String(host),
+      })),
   ];
 }
