@@ -40,6 +40,7 @@ const ActionCardCompact = memo(function ActionCardCompact(
   } = useCurrency();
   // Self-funding requires confirmation of the Infamy cost.
   const [convertConfirming, setConvertConfirming] = useState(false);
+  const { preset: worldPreset } = useWorldFlags();
   if ("loading" in props) {
     return (
       <div data-coach={`action-${props.card.type}`} className={ROW_COLUMNS}>
@@ -100,7 +101,6 @@ const ActionCardCompact = memo(function ActionCardCompact(
   const personalAnchor = forexEnabled
     ? toInternalFrom(displayPersonalWealth, currencyCode)
     : displayPersonalWealth;
-  const { preset: worldPreset } = useWorldFlags();
   const politicalLocal = (amount: number) =>
     forexEnabled
       ? campaignAnchorToLocal(amount, character.countryId ?? "US", baseRates, worldPreset)
