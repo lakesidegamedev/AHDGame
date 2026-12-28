@@ -157,7 +157,9 @@
       "totalVotes": "Voti previsti",
       "votesUnit": "voti",
       "bucketsTitle": "Da dove arriva il consenso",
-      "recordedTurn": "Rilevato turno {turn}."
+      "recordedTurn": "Rilevato turno {turn}.",
+      "movedTitle": "Perché questa quota è cambiata",
+      "movedSummary": "Punti percentuali dal conteggio del turno precedente."
     },
     "registration": {
       "title": "Influenza registrazioni",

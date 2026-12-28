@@ -157,7 +157,9 @@
       "totalVotes": "Votos proyectados",
       "votesUnit": "votos",
       "bucketsTitle": "De dónde viene el apoyo",
-      "recordedTurn": "Leído en turno {turn}."
+      "recordedTurn": "Leído en turno {turn}.",
+      "movedTitle": "Por qué cambió este porcentaje",
+      "movedSummary": "Puntos porcentuales desde el recuento del turno anterior."
     },
     "registration": {
       "title": "Influencia del registro",

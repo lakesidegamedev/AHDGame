@@ -157,7 +157,9 @@
       "totalVotes": "Erwartete Stimmen",
       "votesUnit": "Stimmen",
       "bucketsTitle": "Woher die Unterstuetzung kommt",
-      "recordedTurn": "Stand von Runde {turn}."
+      "recordedTurn": "Stand von Runde {turn}.",
+      "movedTitle": "Warum sich dieser Anteil bewegt hat",
+      "movedSummary": "Prozentpunkte seit der Auszählung der letzten Runde."
     },
     "registration": {
       "title": "Registrierungseinfluss",

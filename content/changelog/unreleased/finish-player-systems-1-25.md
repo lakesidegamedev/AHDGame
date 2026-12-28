@@ -65,6 +65,12 @@ areas: [backend, frontend]
 - Law previews show an arrow for unemployment even where the rating is already
   at its best.
 
+## Why numbers moved
+
+- The approval page names what moved national approval since the last turn.
+- A company's Charts tab does the same for its share price and its profit.
+- Presidential races show why each candidate's share moved since the last count.
+
 ## Fixes
 
 - Worlds with merged US regions no longer fail on the officials page, on field

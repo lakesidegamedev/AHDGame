@@ -157,7 +157,9 @@
       "totalVotes": "Projected votes",
       "votesUnit": "votes",
       "bucketsTitle": "Where the support comes from",
-      "recordedTurn": "Read on turn {turn}."
+      "recordedTurn": "Read on turn {turn}.",
+      "movedTitle": "Why this share moved",
+      "movedSummary": "Share points since the last turn's count."
     },
     "registration": {
       "title": "Registration Influence",

@@ -1,16 +1,12 @@
 // Direct presidential races closed without a result.
 //
-// Opening a runoff inserted the finalists' new candidacies while their first
-// round rows were still active, which the one-active-candidacy index refuses.
-// The candidate sweep then closed the first round, and the retry read a race
-// with votes but no candidates as "no votes" and emptied the presidency. An
-// office weight of zero closed the Turkish race with no ballots counted at all.
+// A runoff could not open while the first round candidacies were active, and the
+// retry read a race with votes but no candidates as empty. An office weight of
+// zero closed the Turkish race with no ballots counted.
 //
-// Half A (code): certify the result before touching candidacies, close round one
-// before opening round two, and weigh ballots by the era's own office.
-// Half B (this heal): hand each race back to that resolver. A race with votes is
-// reopened with its certified result, so the next turn opens the runoff or seats
-// the winner. A race that counted no ballots is held again over the runoff window.
+// The resolver certifies the result before touching candidacies. This heal hands
+// each race back to it: a race with votes reopens with its certified result, and
+// a race that counted no ballots is held again over the runoff window.
 
 import { ObjectId, type Db } from "mongodb";
 import { MS_PER_TURN } from "@/lib/constants/turnTime";

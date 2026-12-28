@@ -33,6 +33,7 @@ export function applyFactorLedgerFogOfWar(
   return {
     recordedTurn: snapshot.recordedTurn,
     byCandidateNational,
+    ...(snapshot.shareMoves ? { shareMoves: snapshot.shareMoves } : {}),
     ...(snapshot.byCandidateUnit
       ? {
           byCandidateUnit: snapshot.byCandidateUnit.filter((u) =>

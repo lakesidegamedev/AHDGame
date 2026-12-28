@@ -157,7 +157,9 @@
       "totalVotes": "Votos projetados",
       "votesUnit": "votos",
       "bucketsTitle": "De onde vem o apoio",
-      "recordedTurn": "Lido no turno {turn}."
+      "recordedTurn": "Lido no turno {turn}.",
+      "movedTitle": "Por que esta parcela mudou",
+      "movedSummary": "Pontos percentuais desde a contagem do turno anterior."
     },
     "registration": {
       "title": "Influência do registro",

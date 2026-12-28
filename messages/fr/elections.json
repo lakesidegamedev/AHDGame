@@ -157,7 +157,9 @@
       "totalVotes": "Votes projetés",
       "votesUnit": "votes",
       "bucketsTitle": "Origine du soutien",
-      "recordedTurn": "Relevé au tour {turn}."
+      "recordedTurn": "Relevé au tour {turn}.",
+      "movedTitle": "Pourquoi cette part a bougé",
+      "movedSummary": "Points de pourcentage depuis le décompte du tour précédent."
     },
     "registration": {
       "title": "Influence des inscriptions",

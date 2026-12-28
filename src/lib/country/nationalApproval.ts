@@ -32,6 +32,8 @@ export interface NationalApprovalData {
   stateAverage: number;
   /** National adjustments applied after the state average; they reconcile to governmentApproval. */
   nationalAdjustments: ReturnType<typeof evaluateModifiers>;
+  /** Why the rating moved at the last turn, when two consecutive turns were recorded. */
+  lastMove: GovernmentApproval["lastMove"];
 }
 
 /**
@@ -125,5 +127,6 @@ export async function loadNationalApproval(
     modifiers,
     stateAverage,
     nationalAdjustments,
+    lastMove: approvalDoc?.lastMove ?? null,
   };
 }

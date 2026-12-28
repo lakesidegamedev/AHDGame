@@ -36,6 +36,7 @@ import { enforcementApprovalModifier } from "@/lib/unions/enforcementCosts";
 import { computePriceStabilityApprovalModifier } from "@/lib/country/rules/priceStabilityApproval";
 import { appropriationsStartTurn } from "@/lib/appropriations/config";
 import { supplyStatus } from "@/lib/appropriations/rules";
+import { explainApprovalMove } from "@/lib/approval/rules/approvalMove";
 import { getCountryState } from "@/lib/countryState";
 import { transitionApprovalEffects } from "@/lib/constitution/rules/monarchyTransition";
 import { computeShutdownApprovalModifier } from "@/lib/politicalEconomy/rules/politicalAccountability";
@@ -946,6 +947,19 @@ async function snapshotApprovalHistoryInSession(
   ];
   approval = applyModifiers(approval, allNationalMods);
 
+  const lastMove =
+    approvalDoc?.lastSnapshotTurn === turn - 1 && typeof approvalDoc.stateAverage === "number"
+      ? explainApprovalMove(
+          turn,
+          {
+            approval: approvalDoc.approvalRating,
+            regionalAverage: approvalDoc.stateAverage,
+            effects: approvalDoc.activeNationalModifiers ?? [],
+          },
+          { approval, regionalAverage: stateAverage, effects: allNationalMods }
+        )
+      : null;
+
   const nationalSmoothing = Math.round((stateAverage - rawStateAverage) * 10) / 10;
   const nationalWrite = await approvals.updateOne(
     approvalFilter,
@@ -998,6 +1012,7 @@ async function snapshotApprovalHistoryInSession(
         warExhaustion: war.exhaustion,
         warExhaustionConflictId: war.conflictId,
         activeNationalModifiers: allNationalMods,
+        lastMove,
         headOfGovernmentKey: tenure.key,
         headOfGovernmentSinceTurn: tenure.sinceTurn,
         updatedAt: new Date(),

@@ -110,5 +110,7 @@ export interface GovernmentApproval {
    * phase, not in a page render. Readers show these beside the stored rating.
    */
   activeNationalModifiers?: ActiveModifier[];
+  /** Why the rating moved at the last snapshot; null after a gap in snapshots. */
+  lastMove?: import("@/lib/approval/rules/approvalMove").TurnMove | null;
   updatedAt: Date;
 }
