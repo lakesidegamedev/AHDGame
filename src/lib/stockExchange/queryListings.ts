@@ -179,6 +179,7 @@ type ListingComparable = Pick<
   | "exchange"
   | "tickerSymbol"
   | "isNpp"
+  | "isNatcorp"
   | "marketCap"
   | "marketCapAnchor"
   | "sharePrice"
@@ -262,6 +263,16 @@ function compareListings(
   return sortDir === "desc" ? -cmp : cmp;
 }
 
+function isInactiveStateShell(listing: ListingComparable): boolean {
+  return (
+    listing.isNatcorp === true &&
+    listing.marketCap === 0 &&
+    (listing.publicFloat ?? 0) === 0 &&
+    (listing.totalRevenue ?? 0) === 0 &&
+    (listing.income ?? 0) === 0
+  );
+}
+
 /**
  * Filters, sorts, and slices stock exchange listings for paginated responses.
  * Uses anchor-normalized values so multi-currency rankings stay consistent.
@@ -278,8 +289,9 @@ export function queryStockExchangeListings<T extends ListingComparable>(
   nppCount: number;
   hasMore: boolean;
 } {
+  const activeListings = listings.filter((l) => !isInactiveStateShell(l));
   const searchMatched = options.search
-    ? listings.filter(
+    ? activeListings.filter(
         (l) =>
           l.name.toLowerCase().includes(options.search) ||
           l.typeLabel.toLowerCase().includes(options.search) ||
