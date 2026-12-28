@@ -16,6 +16,8 @@ const EDGE_TURN = CURRENT_TURN - PRODUCER_RECEIPT_RETENTION_TURNS;
 let db: Db;
 
 beforeEach(async () => {
+  // Test files share one process, so another file's queued work would look pending here.
+  await drainDeferredTurnWork();
   db = createInMemoryDb() as unknown as Db;
   await db
     .collection<{ _id: string }>("gameState")
