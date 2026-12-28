@@ -8,12 +8,19 @@ import {
   questionZone,
   type QuestionState,
 } from "./ladder";
+import { NATIONAL_QUESTIONS } from "./catalog";
 import {
-  NATIONAL_QUESTIONS_1953,
-  openingQuestion,
+  chapterFor,
+  heldTraits,
+  keepUpWithTheTimes,
+  openChapter,
   questionEffects,
-  traitsAfterSettlement,
-} from "./questions1953";
+  settleChapter,
+  type NationalQuestionState,
+  type QuestionChapterDef,
+} from "./chapters";
+import { ITALY_CHAPTERS } from "./countries/italy";
+import { POLAND_CHAPTERS } from "./countries/poland";
 
 const at = (position: number, over: Partial<QuestionState> = {}): QuestionState => ({
   position,
@@ -64,42 +71,94 @@ describe("the question's ladder", () => {
   });
 });
 
-describe.each(Object.entries(NATIONAL_QUESTIONS_1953))("the question of %s", (_id, def) => {
-  const traitIds = def.traits.map((trait) => trait.id);
+const elected = (year: number) => ({ year, onePartyState: false });
+const begin = (chapters: readonly QuestionChapterDef[], year: number): NationalQuestionState => {
+  const state = keepUpWithTheTimes(chapters, null, elected(year));
+  if (!state) throw new Error(`no chapter for ${year}`);
+  return state;
+};
 
-  it("gives both sides a case, a benefit and a cost", () => {
-    for (const side of [def.left, def.right]) {
-      expect(side.argument.length).toBeGreaterThan(0);
-      const values = Object.values(side.effects);
-      expect(values.some((value) => value > 0)).toBe(true);
-      expect(values.some((value) => value < 0)).toBe(true);
+describe("chapters through the eras", () => {
+  it("changes the question when its years have passed", () => {
+    const early = begin(ITALY_CHAPTERS, 1953);
+    expect(early.chapterId).toBe("it_center");
+    expect(keepUpWithTheTimes(ITALY_CHAPTERS, early, elected(1957))).toBe(early);
+    expect(keepUpWithTheTimes(ITALY_CHAPTERS, early, elected(1958))?.chapterId).toBe("it_opening");
+  });
+
+  it("finishes an open crisis before moving on", () => {
+    const early = begin(ITALY_CHAPTERS, 1953);
+    const busy = { ...early, crisis: { side: "left" as const, openedTurn: 5 } };
+    expect(keepUpWithTheTimes(ITALY_CHAPTERS, busy, elected(1970))).toBe(busy);
+  });
+
+  it("lets a settlement shape the next chapter and then fade", () => {
+    const [center, opening, strain] = ITALY_CHAPTERS;
+    const settled = settleChapter(center, openChapter(center, null), "left");
+    const next = openChapter(opening, settled);
+    expect(next.position).toBeLessThan(openChapter(opening, null).position);
+    const names = (state: NationalQuestionState) =>
+      heldTraits(ITALY_CHAPTERS, state).map((trait) => trait.id);
+    expect(names(next)).toContain("it_reform_center");
+    expect(names(next)).not.toContain("it_divided_south");
+    expect(names(openChapter(strain, next))).not.toContain("it_reform_center");
+  });
+
+  it("replaces one settlement of a chapter with the other", () => {
+    const [center] = ITALY_CHAPTERS;
+    const left = settleChapter(center, openChapter(center, null), "left");
+    const right = settleChapter(center, left, "right");
+    expect(right.settlements).toEqual([{ traitId: "it_order_center", chapterId: "it_center" }]);
+  });
+
+  it("follows the country's actual government, not the real calendar", () => {
+    expect(chapterFor(POLAND_CHAPTERS, 1995, true)?.id).toBe("pl_party_union");
+    expect(chapterFor(POLAND_CHAPTERS, 1960, false)?.id).toBe("pl_market_road");
+  });
+});
+
+describe.each(Object.entries(NATIONAL_QUESTIONS))("the chapters of %s", (_id, chapters) => {
+  const settlements = (chapter: QuestionChapterDef) => [
+    chapter.left.settlesInto,
+    chapter.right.settlesInto,
+  ];
+
+  it("has a chapter for every year under any government", () => {
+    for (const onePartyState of [true, false])
+      for (let year = 1950; year <= 2099; year++)
+        expect(chapterFor(chapters, year, onePartyState)).not.toBeNull();
+  });
+
+  it("never reuses a chapter, trait or event", () => {
+    const ids = chapters.flatMap((chapter) => [
+      chapter.id,
+      ...[...settlements(chapter), ...chapter.conditions, ...chapter.events].map(({ id }) => id),
+    ]);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("only inherits from settlements that exist", () => {
+    const known = chapters.flatMap(settlements).map((trait) => trait.id);
+    for (const chapter of chapters)
+      for (const id of Object.keys(chapter.legacy ?? {})) expect(known).toContain(id);
+  });
+
+  it.each(chapters.map((chapter) => [chapter.id, chapter] as const))(
+    "%s is balanced and complete",
+    (_chapterId, chapter) => {
+      for (const side of [chapter.left, chapter.right]) {
+        const values = Object.values(side.effects);
+        expect(values.some((value) => value > 0)).toBe(true);
+        expect(values.some((value) => value < 0)).toBe(true);
+      }
+      expect(chapter.basis.length).toBeGreaterThan(0);
+      expect(chapter.conditions.length).toBeGreaterThanOrEqual(2);
+      expect(chapter.events.length).toBeGreaterThanOrEqual(2);
+      for (const event of chapter.events)
+        expect(event.choices.map((choice) => choice.toward).sort()).toEqual(["left", "right"]);
+      expect(questionZone(openChapter(chapter, null).position)).not.toBe("extreme");
+      expect(questionEffects(chapter, 0)).toEqual({});
+      expect(questionEffects(chapter, -100)).toEqual(chapter.left.effects);
     }
-    expect(def.basis.length).toBeGreaterThan(0);
-  });
-
-  it("only refers to traits it defines, and says how each one changes", () => {
-    expect(new Set(traitIds).size).toBe(traitIds.length);
-    for (const id of [...def.startingTraits, def.left.settlesInto, def.right.settlesInto])
-      expect(traitIds).toContain(id);
-    for (const trait of def.traits) expect(trait.changedBy.length).toBeGreaterThan(0);
-  });
-
-  it("has events of its own that can pull either way", () => {
-    expect(def.events.length).toBeGreaterThanOrEqual(2);
-    for (const event of def.events)
-      expect(event.choices.map((choice) => choice.toward).sort()).toEqual(["left", "right"]);
-  });
-
-  it("opens short of the extremes, with no effect at the center", () => {
-    expect(questionZone(openingQuestion(def).position)).not.toBe("extreme");
-    expect(questionEffects(def, 0)).toEqual({});
-    expect(questionEffects(def, -100)).toEqual(def.left.effects);
-  });
-
-  it("replaces one settlement with the other", () => {
-    const left = traitsAfterSettlement(def, def.startingTraits, "left");
-    const right = traitsAfterSettlement(def, left, "right");
-    expect(right).toContain(def.right.settlesInto);
-    expect(right).not.toContain(def.left.settlesInto);
-  });
+  );
 });
