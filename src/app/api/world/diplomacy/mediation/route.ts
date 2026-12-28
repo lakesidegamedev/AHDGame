@@ -7,8 +7,8 @@ import { errorResponse, handleRouteError } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import type { PeaceTerm } from "@/lib/military/peaceTerm";
-import { gameStateCollection } from "@/lib/db/repositories/gameState";
-import { proposeMediationSummit } from "@/lib/diplomacy/commands/mediation";
+import { getCurrentTurn } from "@/lib/turn/currentTurn";
+import { proposeMediationSummit, respondToMediation } from "@/lib/diplomacy/commands/mediation";
 
 const countrySchema = z
   .string()
@@ -32,7 +32,14 @@ const bodySchema = z.object({
   mediatorCountry: countrySchema.optional(),
   conflictId: z.string().trim().min(1),
   clauses: z.array(clauseSchema).min(1).max(4),
+  demilitarises: countrySchema.optional(),
   summary: z.string().trim().min(4).max(600),
+});
+
+/** One of the two governments leading the war answers a package. */
+const respondSchema = z.object({
+  mediationId: z.string().trim().min(1),
+  action: z.enum(["accept", "reject"]),
 });
 
 export async function POST(request: Request) {
@@ -40,12 +47,14 @@ export async function POST(request: Request) {
     const auth = await requireAuthWithCharacter();
     if (!auth.ok) return auth.response;
 
-    const parsed = await parseJsonBody(request, bodySchema);
+    const parsed = await parseJsonBody(request, z.union([respondSchema, bodySchema]));
     if (!parsed.success) return errorResponse(parsed.status, parsed.error);
 
     const db = await getDb();
+    const body = parsed.data;
+    const homeCountry = auth.user.character.countryId as CountryId;
     const mediatorCountry =
-      parsed.data.mediatorCountry ?? (auth.user.character.countryId as CountryId);
+      "mediationId" in body ? homeCountry : (body.mediatorCountry ?? homeCountry);
     const perm = await requirePeaceNegotiator(
       db,
       mediatorCountry,
@@ -54,21 +63,29 @@ export async function POST(request: Request) {
     );
     if (!perm.ok) return perm.response;
 
-    const gs = await gameStateCollection<{ _id: string; currentTurn?: number }>(db).findOne(
-      { _id: "current" },
-      { projection: { currentTurn: 1 } }
-    );
+    const currentTurn = await getCurrentTurn(db);
+    if ("mediationId" in body) {
+      const answered = await respondToMediation(db, {
+        mediationId: body.mediationId,
+        countryId: homeCountry,
+        action: body.action,
+        currentTurn,
+      });
+      if (!answered.ok) return errorResponse(409, answered.error);
+      return NextResponse.json(answered);
+    }
     const res = await proposeMediationSummit(db, {
-      conflictId: parsed.data.conflictId,
+      conflictId: body.conflictId,
       mediatorCountry,
       actorId: auth.user.character._id.toString(),
       actorName: auth.user.character.name,
-      clauses: parsed.data.clauses as PeaceTerm[],
-      summary: parsed.data.summary,
-      currentTurn: gs?.currentTurn ?? 0,
+      clauses: body.clauses as PeaceTerm[],
+      demilitarises: body.demilitarises,
+      summary: body.summary,
+      currentTurn,
     });
     if (!res.ok) return errorResponse(400, res.error);
-    return NextResponse.json({ ok: true, mediation: res.mediation }, { status: 201 });
+    return NextResponse.json(res, { status: 201 });
   } catch (err) {
     return handleRouteError(err, { route: "POST /api/world/diplomacy/mediation" });
   }

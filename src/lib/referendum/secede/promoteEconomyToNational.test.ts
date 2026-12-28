@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import type { Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { promoteEconomyToNational } from "./promoteEconomyToNational";
+import { DEFAULT_EXIT_TERMS } from "@/lib/referendum/rules/exitNegotiation";
 import { sovereignDebtTerms } from "@/lib/bonds/sovereignPrincipal";
 
 const cursorOf = <T>(docs: T[]) => ({ toArray: vi.fn().mockResolvedValue(docs) });
@@ -99,6 +100,32 @@ describe("promoteEconomyToNational", () => {
     expect(newB.taxBases.income + (set.taxBases as { income: number }).income).toBeCloseTo(1000, 6);
     expect(newB.treasuryBalance + (set.treasuryBalance as number)).toBeCloseTo(-500, 6);
     expect(newB.debt.principal + (set["debt.principal"] as number)).toBeCloseTo(500, 6);
+  });
+
+  it("splits debt, cash and the economy by their own shares, and conserves each", async () => {
+    seedUkBudget();
+    const uk = await db.collection("federalBudget").findOne({ _id: "UK" });
+    db.collection("federalBudget").findOne.mockImplementation(async (q: { _id: string }) =>
+      q._id === "UK" ? { ...uk, treasuryBalance: 1000, treasuryCashLocal: 1000 } : null
+    );
+    await promoteEconomyToNational(db as unknown as Db, "UK", "SCO", 10, {
+      ...DEFAULT_EXIT_TERMS,
+      debtSharePct: 50,
+      treasuryAssetSplitPct: 150,
+      militaryBaseLease: "lease_5yr",
+      currencyTransition: "keep_union_peg",
+    });
+    const created = db.collectionMocks["federalBudget"]!.insertOne.mock.calls[0][0];
+    const set = db.collectionMocks["federalBudget"]!.updateOne.mock.calls[0][1].$set;
+    // Rent: 3% of 1000 GDP is the defense line, a fifth of it, 5% a year for five years.
+    const rent = Math.round(1000 * 0.03 * 0.2 * 0.05 * 5);
+    expect(created.gdp).toBeCloseTo(200, 6);
+    expect(created.debt.principal).toBeCloseTo(50, 6);
+    expect(created.treasuryCashLocal).toBeCloseTo(300 + rent, 6);
+    expect(created.treasuryCashLocal + set.treasuryCashLocal).toBeCloseTo(1000, 6);
+    expect(created.treasuryBalance + set.treasuryBalance).toBeCloseTo(1000, 6);
+    expect(created.debt.principal + set["debt.principal"]).toBeCloseTo(500, 6);
+    expect(created.investorConfidence).toBeLessThan(100);
   });
 
   it("carries issued debt without copying the UK's pending issuance or receipt witnesses", async () => {

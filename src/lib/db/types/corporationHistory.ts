@@ -34,6 +34,8 @@ export interface CorporationHistory {
   fxRateAtWrite?: number;
   /** Share price at snapshot time. */
   sharePrice: number;
+  /** What the fundamental price was made of, per share; absent on older rows. */
+  sharePriceParts?: import("@/lib/corporations/rules/lastTurnMoves").SharePriceParts;
   /** Total shares outstanding at snapshot time (for split-adjusted comparisons) */
   totalShares: number;
   /**

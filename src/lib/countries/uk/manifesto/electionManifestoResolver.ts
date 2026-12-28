@@ -76,19 +76,21 @@ export async function resolveElectionManifestoMultipliers(
       .filter((e): e is NonNullable<typeof e> => e?.countryId === args.countryId);
     if (entries.length > 0) pledgesByParty[m.party] = entries;
   }
-  if (Object.keys(pledgesByParty).length === 0) return undefined;
+  const penalties = Object.entries(args.priorDeliveryByParty ?? {})
+    .map(([party, delivery]) => [party, brokenPledgeElectionMultiplier(delivery)] as const)
+    .filter(([, penalty]) => penalty !== 1);
+  if (Object.keys(pledgesByParty).length === 0 && penalties.length === 0) return undefined;
 
   const multipliers = buildManifestoMultipliers(
     pledgesByParty as Record<string, NonNullable<ReturnType<typeof getPledgeCatalogEntry>>[]>,
     args.groups
   );
-  if (args.priorDeliveryByParty) {
-    for (const [party, byGroup] of Object.entries(multipliers)) {
-      const penalty = brokenPledgeElectionMultiplier(args.priorDeliveryByParty[party]);
-      if (penalty === 1) continue;
-      for (const groupId of Object.keys(byGroup)) {
-        byGroup[groupId] = Math.round(byGroup[groupId] * penalty * 10000) / 10000;
-      }
+  // Filing no new pledges does not erase the broken ones, so the penalty applies
+  // whether or not the party has a manifesto this time.
+  for (const [party, penalty] of penalties) {
+    const byGroup = (multipliers[party] ??= {});
+    for (const { id } of args.groups) {
+      byGroup[id] = Math.round((byGroup[id] ?? 1) * penalty * 10000) / 10000;
     }
   }
   return multipliers;

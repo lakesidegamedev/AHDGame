@@ -92,8 +92,26 @@ describe("getDefenseAppropriation", () => {
     expect(healed).toEqual({ balance: 480, accruedThroughTurn: 0, arrearsRatio: 0 });
     // Guarded so two concurrent readers cannot both seed it.
     expect(capture.updates[0].filter).toMatchObject({
-      defenseAppropriation: { $exists: false },
+      $or: [
+        { "defenseAppropriation.balance": { $exists: false } },
+        { "defenseAppropriation.accruedThroughTurn": { $exists: false } },
+      ],
     });
+  });
+
+  // An arsenal order can write its field before the pot exists. Treating
+  // a half-built pot as seeded makes every later settlement fail.
+  it("heals a pot that holds only an arsenal order, and keeps the order", async () => {
+    const capture: Capture = { updates: [] };
+    const db = stubDb(
+      { countryId: "PL", gdp: 1_000, defenseAppropriation: { arsenalSuppression: 0.25 } },
+      capture
+    );
+    expect(await getDefenseAppropriation(db, "PL")).toMatchObject({
+      balance: 30,
+      arsenalSuppression: 0.25,
+    });
+    expect(capture.updates).toHaveLength(1);
   });
 
   it("heals through the same cascade the envelope uses when nothing is enacted", async () => {

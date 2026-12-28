@@ -20,7 +20,8 @@ import { NextResponse } from "next/server";
 import { anchorHoldingPosition, positionHoldingTerms } from "@/lib/corporations/rules/holdingTerms";
 import { pendingStockTaxReceipt } from "@/lib/corporations/rules/stockTaxReceipt";
 import { recordCorporationExit } from "@/lib/corporations/exits/recordCorporationExit";
-import type { AnyBulkWriteOperation, ObjectId } from "mongodb";
+import { ObjectId, type AnyBulkWriteOperation } from "mongodb";
+import { financeTakeover } from "./takeoverFinancing";
 import { getDb } from "@/lib/mongodb";
 import { requireCorporationActionsEnabled } from "@/lib/api/requireCorporationActions";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
@@ -435,6 +436,22 @@ export async function runHostileTakeover(request: Request, { params }: RoutePara
         parent,
         parentFxPre
       );
+
+      let takeoverLoanId: ObjectId | undefined;
+      if (parsed.data.loan) {
+        const financed = await financeTakeover(db, {
+          buyer: parent,
+          targetId: target._id,
+          price: totalInParentCapital,
+          bankCorporationId: new ObjectId(parsed.data.loan.bankCorporationId),
+          principal: parsed.data.loan.principal,
+          termTurns: parsed.data.loan.termTurns,
+          turn: reviewTurn,
+        });
+        if (!financed.ok) return errorResponse(400, financed.error);
+        parent.liquidCapital = financed.liquidCapital;
+        takeoverLoanId = financed.loanId;
+      }
 
       if ((parent.liquidCapital ?? 0) + 1e-9 < totalInParentCapital) {
         return errorResponse(
@@ -1122,6 +1139,7 @@ export async function runHostileTakeover(request: Request, { params }: RoutePara
             success: true,
             mergedTargetId: target._id.toString(),
             parentCorporationId: parent._id.toString(),
+            ...(takeoverLoanId ? { loanId: takeoverLoanId.toString() } : {}),
             subsidiarySharesRetired: parentShares,
             bankCharterTransferred: bankTransfer.transferred,
             bankCharterCurrency: bankTransfer.currency,

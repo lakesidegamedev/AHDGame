@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  assignGeneralToFront,
+  shiftAllFronts,
+  suggestFronts,
+  type TheaterFront,
   resolveSideFrontOrderModifier,
   resolveStrategicMissionEffect,
   validateTheaterFronts,
@@ -59,5 +63,51 @@ describe("theaterFronts rules", () => {
     expect(strike.applied).toBe(true);
     expect(strike.capacityPenaltyPct).toBeLessThanOrEqual(0.15);
     expect(strike.durationTurns).toBe(12);
+  });
+});
+
+describe("front plan", () => {
+  const regions = ["A", "B", "C", "D", "E", "F", "G"].map((id) => ({ id, name: `Region ${id}` }));
+
+  it("covers every region once and never overfills a front", () => {
+    for (const count of [1, 2, 3, 5]) {
+      const fronts = suggestFronts(regions, count);
+      expect(fronts.flatMap((f) => f.regionIds).sort()).toEqual(regions.map((r) => r.id));
+      expect(fronts.every((f) => f.regionIds.length <= 5 && f.regionIds.length > 0)).toBe(true);
+    }
+    expect(suggestFronts([], 3)).toEqual([]);
+  });
+
+  it("moves a general instead of cloning them, and leaves the enemy's orders alone", () => {
+    const base = { terrain: "plains", weight: 0.5, control: 0, regionIds: ["A"] };
+    const start: TheaterFront[] = [
+      {
+        ...base,
+        id: "n",
+        name: "North",
+        assignedGeneralIds: { A: ["g"], B: ["e"] },
+        frontOrders: { A: { g: "spearhead" }, B: { e: "pin_flank" } },
+      },
+      { ...base, id: "s", name: "South", regionIds: ["B"] },
+    ];
+    const next = assignGeneralToFront(start, {
+      side: "A",
+      frontId: "s",
+      generalId: "g",
+      order: "hold_fortify",
+    });
+    expect(next[0].assignedGeneralIds).toEqual({ A: [], B: ["e"] });
+    expect(next[0].frontOrders).toEqual({ A: {}, B: { e: "pin_flank" } });
+    expect(next[1].frontOrders?.A).toEqual({ g: "hold_fortify" });
+  });
+
+  it("keeps the fronts and the war total equal when an offensive names no front", () => {
+    const fronts = [
+      { id: "n", name: "N", regionIds: ["A"], terrain: "plains", weight: 0.25, control: 98 },
+      { id: "s", name: "S", regionIds: ["B"], terrain: "plains", weight: 0.75, control: 10 },
+    ];
+    const moved = shiftAllFronts(fronts, 5, true);
+    expect(moved.map((f) => f.control)).toEqual([100, 15]);
+    expect(weightedConflictControl(moved)).toBe(36.25);
   });
 });

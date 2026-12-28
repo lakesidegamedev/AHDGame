@@ -18,7 +18,7 @@ describe("evilKeir config rules", () => {
       mode: "off",
       aggression: "opportunistic",
       countries: ["CN", "RU"],
-      dailyActionCap: 4,
+      dailyActionCap: 6,
       nukeLockoutTurn: 48,
       autoIncludeNppGoverned: true,
     });
@@ -90,7 +90,7 @@ describe("evilKeir config rules", () => {
 
 describe("antagonist guardrails", () => {
   it("scales action caps and cooldowns by aggression profile", () => {
-    const base = defaultEvilKeirConfig();
+    const base = { ...defaultEvilKeirConfig(), dailyActionCap: 4 };
     expect(effectiveDailyActionCap({ ...base, aggression: "cautious" })).toBe(3);
     expect(effectiveDailyActionCap({ ...base, aggression: "opportunistic" })).toBe(4);
     expect(effectiveDailyActionCap({ ...base, aggression: "hawkish" })).toBe(5);

@@ -22,6 +22,24 @@ export function isGeneralOnlyElection(election: GeneralOnlyElectionLike): boolea
   );
 }
 
+export interface RunoffRoundLike {
+  specialPresidentRound?: 1 | 2;
+  brazilPresidentialRound?: 1 | 2;
+  russianPresidentialRound?: { round?: number } | null;
+}
+
+/**
+ * True for a presidential runoff. Its ballot is fixed by the first round, so
+ * nobody may file even though it has no primary window.
+ */
+export function isPresidentialRunoff(election: RunoffRoundLike): boolean {
+  return (
+    election.specialPresidentRound === 2 ||
+    election.brazilPresidentialRound === 2 ||
+    election.russianPresidentialRound?.round === 2
+  );
+}
+
 /**
  * True when party primary elimination is disabled so every registered
  * candidate advances to the general ballot.

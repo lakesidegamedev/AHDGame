@@ -18,6 +18,7 @@ import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import { getSubdivisionMode } from "@/lib/maps/subdivisionConfig";
 import { loadSubdivisionFile } from "@/lib/maps/subdivisionData";
 import { loadCountyPopulationMap } from "@/lib/counties/queries";
+import { hasPopulationSubdivisionReference } from "@/lib/counties/subdivisionReference";
 import {
   primaryCandidateColor,
   projectSubunits,
@@ -71,6 +72,8 @@ export async function GET(
       return errorResponse(404, "Sub-unit map data is not available for this election");
 
     const populationCountryId = modeEntry.config.populationCountryId;
+    if (populationCountryId && !hasPopulationSubdivisionReference(regionId, populationCountryId))
+      return errorResponse(404, "Sub-unit map data not available for this region");
     const file = await loadSubdivisionFile(modeEntry.config.dataDir, regionId, {
       preset: await getGameStatePresetOrDefault(db),
       ...(populationCountryId &&

@@ -111,7 +111,8 @@ async function applyReferendumOutcomeInTransaction(
   if (claimed.modifiedCount === 0) return false;
 
   if (outcome.passed) {
-    if (ref.negotiationEnabled === true) {
+    // Reunification joins an existing country, whose own law sets the terms.
+    if (ref.negotiationEnabled === true && ref.kind === "independence") {
       const nextNeg = {
         status: "open" as const,
         revision: 1,

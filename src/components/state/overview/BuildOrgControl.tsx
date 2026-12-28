@@ -180,11 +180,9 @@ export function BuildOrgControl({
   // server-side — the route rejects with a clear message when the party has no
   // foothold, so we don't duplicate that check client-side.
   const openingDelayed = estimate?.ok === false && estimate.reason === "opening-delay";
-  const earlyCapped = estimate?.ok === false && estimate.reason === "early-cap";
   const buildOrgDisabled = !viewerPartyId || busy || openingDelayed;
-  const nationalBuildOrgDisabled = buildOrgDisabled || earlyCapped;
   const buildOrgTitle =
-    (openingDelayed || earlyCapped) && estimate?.ok === false && estimate.message
+    openingDelayed && estimate?.ok === false && estimate.message
       ? estimate.message
       : !viewerPartyId
         ? "Join a party to build organization here"
@@ -239,14 +237,12 @@ export function BuildOrgControl({
               <button
                 type="button"
                 onClick={() => handleBuildOrg("national")}
-                disabled={nationalBuildOrgDisabled}
+                disabled={buildOrgDisabled}
                 className={buttonClass}
                 title={
-                  earlyCapped && estimate?.ok === false && estimate.message
-                    ? estimate.message
-                    : poolPS
-                      ? `Spend the national party's PS (has ${poolPS.nationalPoolPS.toFixed(0)})`
-                      : buildOrgTitle
+                  poolPS
+                    ? `Spend the national party's PS (has ${poolPS.nationalPoolPS.toFixed(0)})`
+                    : buildOrgTitle
                 }
               >
                 {busy ? "Building…" : "Build Organization (national party PS)"}
@@ -257,7 +253,7 @@ export function BuildOrgControl({
           <button
             type="button"
             onClick={() => handleBuildOrg()}
-            disabled={nationalBuildOrgDisabled}
+            disabled={buildOrgDisabled}
             className={buttonClass}
             title={buildOrgTitle}
           >
@@ -321,7 +317,7 @@ export function BuildOrgControl({
             </span>
           ) : null}
         </div>
-      ) : estimate?.ok === false && estimate.message && (openingDelayed || earlyCapped) ? (
+      ) : estimate?.ok === false && estimate.message && openingDelayed ? (
         <p className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-body-sm text-warning">
           {estimate.message}
         </p>

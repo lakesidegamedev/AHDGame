@@ -157,7 +157,9 @@
       "totalVotes": "Voti previsti",
       "votesUnit": "voti",
       "bucketsTitle": "Da dove arriva il consenso",
-      "recordedTurn": "Rilevato turno {turn}."
+      "recordedTurn": "Rilevato turno {turn}.",
+      "movedTitle": "Perché questa quota è cambiata",
+      "movedSummary": "Punti percentuali dal conteggio del turno precedente."
     },
     "registration": {
       "title": "Influenza registrazioni",
@@ -411,6 +413,15 @@
         }
       }
     },
+    "presidentialRunoff": {
+      "title": "Ballottaggio: conteggio in diretta",
+      "finalTitle": "Risultato del ballottaggio",
+      "rules": "I due finalisti del primo turno. Chi ottiene più voti diventa presidente.",
+      "waiting": "Nessun voto contato. Il primo conteggio arriva al prossimo turno.",
+      "lead": "{name} è in testa di {votes, number} voti.",
+      "tied": "I finalisti sono in parità.",
+      "winner": "{name} vince il ballottaggio."
+    },
     "russianPresidential": {
       "title": "Elezione presidenziale russa",
       "winner": "{name} vince il voto certificato.",
@@ -419,7 +430,8 @@
       "counting": "Conteggio voti in corso. Nessun vincitore ancora.",
       "participation": "{participants, number} partecipanti su {registered, number} registrati.",
       "rules": "Un'elezione valida richiede almeno il 50% di affluenza.",
-      "votes": "{votes, number} voti ({share}%)",
+      "voteCount": "{votes, number} voti",
+      "winnerTag": "Vincitore",
       "endorse": "Sostieni",
       "withdrawEndorsement": "Ritira sostegno",
       "supportCampaign": "Sostieni campagna",

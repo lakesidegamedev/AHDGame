@@ -353,10 +353,17 @@ export function getMajorPartiesForRegion(
 /**
  * Returns the party-strength weight for a given office type within a country.
  * Replaces the hardcoded PARTY_STRENGTH_BY_OFFICE constant in electionEngine.ts.
- * Falls back to 0.9 if the office type is not found.
+ * Era configs can turn a ceremonial office into an elected one, so callers in a
+ * live world pass the preset. Falls back to 0.9 if the office type is not found.
  */
-export function getPartyStrengthWeight(countryId: CountryId, officeKey: string): number {
-  return getOfficeTypeConfig(countryId, officeKey)?.partyStrengthWeight ?? 0.9;
+export function getPartyStrengthWeight(
+  countryId: CountryId,
+  officeKey: string,
+  preset?: string
+): number {
+  // Zero marks an office nobody votes for in that era. This is only read for a
+  // race being counted, where zero would throw every ballot away.
+  return getOfficeTypeConfig(countryId, officeKey, preset)?.partyStrengthWeight || 0.9;
 }
 
 /**

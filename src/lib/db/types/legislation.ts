@@ -424,6 +424,10 @@ export type ConstitutionalReformTarget =
 export interface ConstitutionalReformProvision {
   type: "constitutional_reform";
   targetGovernmentType: ConstitutionalReformTarget;
+  /** System the country had when the bill was filed. */
+  fromGovernmentType?: import("@/lib/constants/countriesCoreTables").GovernmentType;
+  /** Public share, 0 to 1, that wanted an earlier monarchy law undone when the bill was filed. */
+  reversalSupport?: number;
 }
 
 /**
@@ -864,6 +868,7 @@ export interface LegislationTypePosition {
     | "majlisAlShura"
     | "majlis"
     | "chamberOfDeputies"
+    | "arDeputy"
     | "verkhovnaRada"; // 2027-default expanded NPP lower chambers
 }
 

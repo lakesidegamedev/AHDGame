@@ -739,10 +739,25 @@ describe("SectorsTab plants total reconciliation", () => {
         <SectorsTab {...baseProps} isCeo={false} sectors={manySectors} logisticsStrength={100} />
       );
       const text = container.textContent ?? "";
-      expect(text).toContain("threshold is now 23");
-      expect(text).toContain("the base of 15, plus 8 from your Logistics & Operations strength");
-      expect(text).toContain("with 16 owned");
+      expect(text).toContain("threshold is now 20");
+      expect(text).toContain("the base of 15, plus 5 from your Logistics & Operations strength");
+      expect(text).toContain("with 16 used by 16 sectors");
       expect(text).not.toContain("NaN");
+    });
+
+    it("charges small sites for the slots they use, not for one each", () => {
+      const { container } = render(
+        <SectorsTab
+          {...baseProps}
+          isCeo={false}
+          sectors={manySectors}
+          logisticsStrength={0}
+          sprawlSlots={13.4}
+        />
+      );
+      const text = container.textContent ?? "";
+      expect(text).toContain("with 13.4 used by 16 sectors");
+      expect(text).not.toContain("sector margin now");
     });
   });
 });

@@ -1,5 +1,4 @@
 import type { State } from "@/lib/db/types/state";
-import { apportionSeats } from "@/lib/seeds/reference/rules/apportionSeats";
 
 /**
  * Independent Ukraine macro-regions for 2027-default (wartime continuity
@@ -32,7 +31,18 @@ const UKR_2027_META: Record<string, { name: string; region: string }> = {
   UKR_SOU: { name: "Black Sea South", region: "South" },
 };
 
-const radaSeats = apportionSeats(450, UKR_2027_POPULATION);
+/**
+ * 450 seats shared by population. Written out because client pages import this
+ * table and must not pull in the apportionment code; a test holds the two equal.
+ */
+const radaSeats: Record<string, number> = {
+  UKR_KYI: 98,
+  UKR_WES: 101,
+  UKR_POD: 37,
+  UKR_DON: 58,
+  UKR_DNI: 98,
+  UKR_SOU: 58,
+};
 
 export const ukrRegions2027: State[] = Object.keys(UKR_2027_POPULATION).map((id) => ({
   _id: id,

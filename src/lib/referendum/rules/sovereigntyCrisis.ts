@@ -30,7 +30,7 @@ export interface SovereigntyCrisisState {
     side: "national" | "regional";
     choice: CrisisResponseChoice;
     turn: number;
-    actorCharacterId: string;
+    actorCharacterId: string | null;
   }>;
   resolvedOutcome?: CrisisOutcomeKind;
 }
@@ -59,6 +59,26 @@ export function isRegionalCrisisChoice(value: unknown): value is RegionalCrisisC
     value === "unilateral_declaration_vote" ||
     value === "call_general_strike_appeal"
   );
+}
+
+const MAX_AUTOMATED_ROUNDS = 5;
+
+/** A government run by the game looks for the way out that matches the other side. */
+export function automatedCrisisChoice(
+  side: "national" | "regional",
+  crisis: Pick<SovereigntyCrisisState, "escalationLevel" | "nationalChoice" | "regionalChoice">,
+  rounds: number
+): CrisisResponseChoice {
+  if (side === "national") {
+    if (crisis.regionalChoice === "accept_autonomy_settlement")
+      return "special_autonomy_settlement";
+    // Parliament has turned the deal down often enough that more talks will not help.
+    if (rounds > MAX_AUTOMATED_ROUNDS) return "special_autonomy_settlement";
+    return crisis.escalationLevel >= 70 ? "authorize_confirming_ballot" : "return_to_talks";
+  }
+  return crisis.nationalChoice === "special_autonomy_settlement"
+    ? "accept_autonomy_settlement"
+    : "return_to_talks";
 }
 
 export interface CrisisPairResolution {

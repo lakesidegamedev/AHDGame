@@ -434,7 +434,8 @@ async function prepareAccumulateVoteTurn(
   // same party-strength weight as commons -- same constituency, same office).
   const officeStrength = getPartyStrengthWeight(
     electionCountryId,
-    officeKeyForElectionType(election.electionType as string, electionCountryId)
+    officeKeyForElectionType(election.electionType as string, electionCountryId),
+    preset
   );
   const strengthMultiplier = officeStrength;
 

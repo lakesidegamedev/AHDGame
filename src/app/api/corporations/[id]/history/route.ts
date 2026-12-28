@@ -7,6 +7,7 @@ import { getAuthUser } from "@/lib/auth";
 import { shouldRedactCorporationForViewer } from "@/lib/corporations/reservedCorporateHoldings";
 import type { CorporationHistory } from "@/lib/db/types/corporationHistory";
 import { corporationHistoryCollection } from "@/lib/db/repositories/corporationHistory";
+import { explainProfitMove, explainSharePriceMove } from "@/lib/corporations/rules/lastTurnMoves";
 import { getCachedGameStateCore } from "@/lib/gameState";
 
 interface RouteParams {
@@ -239,6 +240,23 @@ export async function GET(request: Request, { params }: RouteParams) {
       }
     > = history.map(({ totalShares: _totalShares, createdAt: _createdAt, ...row }) => row);
 
+    // The charted rows may be thinned out, so the last two turns are read exactly.
+    const newest = await corporationHistoryCollection(db)
+      .find({ corporationId: corporation._id })
+      .sort({ turn: -1, createdAt: -1, _id: -1 })
+      .limit(4)
+      .toArray();
+    const after = newest[0];
+    const before = after && newest.find((row) => row.turn < after.turn);
+    const moves =
+      after && before
+        ? {
+            currencyCode: after.currencyCode ?? null,
+            sharePrice: explainSharePriceMove(before, after),
+            profit: explainProfitMove(before, after),
+          }
+        : null;
+
     // The live balance and turn let the Charts tab tell a reader when the
     // recorded history has stopped short of the current turn, instead of
     // presenting the last snapshot's cash as the latest figure.
@@ -254,7 +272,7 @@ export async function GET(request: Request, { params }: RouteParams) {
 
     return compressedJson(
       request,
-      { history: responseHistory, live },
+      { history: responseHistory, live, moves },
       {
         headers: {
           "Cache-Control": historyCacheControl,

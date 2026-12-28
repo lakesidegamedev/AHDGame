@@ -1,3 +1,4 @@
+import type { RefugeeReceptionOrder } from "@/lib/livingConflict/rules/refugeeReception";
 import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { RegionCode } from "@/lib/military/types";
 import type { WarGoal } from "@/lib/military/warGoals";
@@ -275,6 +276,10 @@ export interface ConflictDoc {
    * every tick.
    */
   postedWireEvents?: string[];
+  /** Refuge offered by countries outside the war, carried out by the demographics phase. */
+  refugeOrders?: RefugeeReceptionOrder[];
+  /** True while any refuge order is still to be carried out. */
+  refugeOrdersPending?: boolean;
   createdBy: "player" | "event" | "seed";
   startTurn: number;
   endTurn?: number;

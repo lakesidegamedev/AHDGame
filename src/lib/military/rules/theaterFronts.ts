@@ -186,6 +186,65 @@ export function validateTheaterFronts(
   return { ok: true, normalized };
 }
 
+/** Give a general one order at one front, clearing any order they held elsewhere in the war. */
+export function assignGeneralToFront(
+  fronts: readonly TheaterFront[],
+  args: { side: Side; frontId: string; generalId: string; order: FrontGeneralOrder }
+): TheaterFront[] {
+  return fronts.map((front) => {
+    const ids = (front.assignedGeneralIds?.[args.side] ?? []).filter((id) => id !== args.generalId);
+    const orders = { ...(front.frontOrders?.[args.side] ?? {}) };
+    delete orders[args.generalId];
+    if (front.id === args.frontId) {
+      ids.push(args.generalId);
+      orders[args.generalId] = args.order;
+    }
+    return {
+      ...front,
+      assignedGeneralIds: { ...front.assignedGeneralIds, [args.side]: ids },
+      frontOrders: { ...front.frontOrders, [args.side]: orders },
+    };
+  });
+}
+
+/** Split a war's regions into up to `count` contiguous-by-listing fronts of similar size. */
+export function suggestFronts(
+  regions: readonly { id: string; name: string }[],
+  count: number
+): { id: string; name: string; regionIds: string[] }[] {
+  if (regions.length === 0) return [];
+  const pool = regions.slice(0, MAX_THEATER_FRONTS * MAX_REGIONS_PER_FRONT);
+  const needed = Math.ceil(pool.length / MAX_REGIONS_PER_FRONT);
+  const n = Math.min(pool.length, MAX_THEATER_FRONTS, Math.max(1, needed, Math.trunc(count)));
+  return Array.from({ length: n }, (_, i) => {
+    const slice = pool.slice(
+      Math.floor((i * pool.length) / n),
+      Math.floor(((i + 1) * pool.length) / n)
+    );
+    return {
+      id: `front_${i + 1}`,
+      name: slice.length === 1 ? slice[0].name : `${slice[0].name} front`,
+      regionIds: slice.map((region) => region.id),
+    };
+  });
+}
+
+/**
+ * An offensive that names no front (an ally's standing order, or a government
+ * run by the game) pushes the whole line, so every front moves by the same step.
+ */
+export function shiftAllFronts(
+  fronts: readonly TheaterFront[],
+  delta: number,
+  signed: boolean
+): TheaterFront[] {
+  const floor = signed ? -100 : 0;
+  return fronts.map((front) => ({
+    ...front,
+    control: Math.max(floor, Math.min(100, front.control + delta)),
+  }));
+}
+
 /** Conflict-wide control equals the normalized weighted mean of front controls. */
 export function weightedConflictControl(
   fronts: readonly Pick<TheaterFront, "control" | "weight">[]

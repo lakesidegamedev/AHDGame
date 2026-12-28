@@ -41,6 +41,7 @@ import {
   assembleNationalLedger,
   type FactorLedgerSnapshot,
 } from "@/lib/elections/engine/factorLedger";
+import { withShareMoves } from "@/lib/elections/rules/factorShareMoves";
 import { type CountryId } from "@/lib/constants/countries";
 import { getCountryState } from "@/lib/countryState";
 import {
@@ -1236,7 +1237,10 @@ export async function accumulatePresidentVoteTurn(
   // guarded and simply omits the field on error.
   let factorLedger: FactorLedgerSnapshot | undefined;
   try {
-    factorLedger = assembleNationalLedger(ledgerSink, turnNumber);
+    factorLedger = withShareMoves(
+      assembleNationalLedger(ledgerSink, turnNumber),
+      tally.factorLedger
+    );
   } catch {
     factorLedger = undefined;
   }

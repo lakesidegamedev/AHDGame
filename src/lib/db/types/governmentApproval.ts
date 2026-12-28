@@ -23,6 +23,8 @@ export interface GovernmentApproval {
   /** Durable additive decisions, kept separate from recomputed performance. */
   approvalAdjustment?: number;
   nationalCrisisApproval?: NationalCrisisApproval;
+  /** Turn national goals last paid approval; a repeated turn pays nothing. */
+  nationalGoalsPaidTurn?: number;
   /** Atomic country snapshot receipt; repeat runs do not advance smoothing. */
   lastSnapshotTurn?: number;
   /** Political base and regional contribution consumed by this snapshot. */
@@ -110,5 +112,7 @@ export interface GovernmentApproval {
    * phase, not in a page render. Readers show these beside the stored rating.
    */
   activeNationalModifiers?: ActiveModifier[];
+  /** Why the rating moved at the last snapshot; null after a gap in snapshots. */
+  lastMove?: import("@/lib/approval/rules/approvalMove").TurnMove | null;
   updatedAt: Date;
 }

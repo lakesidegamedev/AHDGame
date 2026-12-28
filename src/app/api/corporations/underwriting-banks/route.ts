@@ -9,11 +9,6 @@ import type { CountryId } from "@/lib/constants/countries";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
-import {
-  computeCorporateEthicsScore,
-  evaluateLeveragedBuyout,
-  isLicenseBlockingEntry,
-} from "@/lib/corporations/governanceInsights";
 
 /** Same-currency eligible banks for founding an IPO; flag-off does not read bank corporations. */
 export async function GET(request: Request) {
@@ -40,34 +35,7 @@ export async function GET(request: Request) {
       ? getSeedCurrencyCode(countryId as CountryId, gameState?.preset ?? DEFAULT_SEED_PRESET)
       : "USD";
     const banks = await listPrimaryUnderwritingBanks(db, policy, currencyCode);
-    const params = new URL(request.url).searchParams;
-    const purchasePrice = Number(params.get("purchasePrice"));
-    const lboDecision =
-      Number.isFinite(purchasePrice) && purchasePrice > 0
-        ? evaluateLeveragedBuyout({
-            purchasePrice,
-            buyerEquityCash: Number(params.get("buyerEquityCash") ?? 0),
-            buyerAnnualEbitda: Number(params.get("buyerAnnualEbitda") ?? 0),
-            targetAnnualEbitda: Number(params.get("targetAnnualEbitda") ?? 0),
-            existingBuyerDebt: Number(params.get("existingBuyerDebt") ?? 0),
-            existingTargetDebt: Number(params.get("existingTargetDebt") ?? 0),
-            annualInterestRate: Number(params.get("annualInterestRate") ?? 0.08),
-          })
-        : null;
-    const enrichedBanks = banks.map((bank) => ({
-      ...bank,
-      ethics: computeCorporateEthicsScore({
-        corporationId: bank.corporationId,
-        name: bank.name,
-      }),
-      licenseClear: !isLicenseBlockingEntry({ status: "active", conditions: {} }, 0),
-    }));
-    return NextResponse.json({
-      enabled: true,
-      currencyCode,
-      banks: enrichedBanks,
-      ...(lboDecision ? { lboDecision } : {}),
-    });
+    return NextResponse.json({ enabled: true, currencyCode, banks });
   } catch (error) {
     return handleRouteError(error, { request, route: "/api/corporations/underwriting-banks" });
   }

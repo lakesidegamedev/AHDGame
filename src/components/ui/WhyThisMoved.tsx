@@ -21,6 +21,8 @@ export interface WhyThisMovedProps {
   reasons: readonly DeltaReason[];
   /** Number of reasons shown by default so screens stay simple and readable. */
   defaultVisible?: number;
+  /** Formats a signed value; replaces the default number plus `unit`. */
+  format?: (value: number) => string;
 }
 
 function formatSigned(value: number, unit: string): string {
@@ -40,6 +42,7 @@ export function WhyThisMoved({
   unit = "",
   reasons,
   defaultVisible = 3,
+  format = (value) => formatSigned(value, unit),
 }: WhyThisMovedProps) {
   const [expanded, setExpanded] = useState(false);
   const sorted = [...reasons].sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
@@ -63,7 +66,7 @@ export function WhyThisMoved({
                   : "border-card-border bg-card-muted text-muted"
             }`}
           >
-            {formatSigned(totalDelta, unit)}
+            {format(totalDelta)}
           </span>
         )}
       </div>
@@ -85,7 +88,7 @@ export function WhyThisMoved({
                     reason.label
                   )}
                 </div>
-                <p className="text-caption text-muted">{reason.detail}</p>
+                {reason.detail && <p className="text-caption text-muted">{reason.detail}</p>}
               </div>
               <span
                 className={`shrink-0 font-mono text-body-sm font-semibold tabular-nums ${
@@ -96,7 +99,7 @@ export function WhyThisMoved({
                       : "text-muted"
                 }`}
               >
-                {formatSigned(reason.delta, unit)}
+                {format(reason.delta)}
               </span>
             </li>
           ))}

@@ -12,7 +12,7 @@ interface CampaignReferendum {
   id: string;
   regionId: string;
   kind: "independence" | "reunification" | "peace_agreement";
-  status: "requested" | "granted" | "campaigning" | "actuating";
+  status: "requested" | "granted" | "campaigning" | "negotiating" | "crisis" | "actuating";
   campaignCloseTurn: number | null;
   yesShare: number;
 }

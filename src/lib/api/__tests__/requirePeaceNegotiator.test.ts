@@ -16,15 +16,33 @@ vi.mock("@/lib/db/collections/cabinetMembers", () => ({
   getCabinetMembersCollection: () => ({ findOne: async () => seatHolder }),
 }));
 
+let electedPresident: ObjectId | null = null;
+vi.mock("@/lib/db/repositories/electedOfficials", () => ({
+  electedOfficialsCollection: () => ({
+    findOne: async (filter: { countryId: string; officeType: string; characterId: ObjectId }) =>
+      filter.officeType === "president" && electedPresident?.equals(filter.characterId)
+        ? { _id: electedPresident }
+        : null,
+  }),
+}));
+
 const db = {} as Db;
 
 beforeEach(() => {
   vi.clearAllMocks();
   hogSpy.mockResolvedValue(HOG);
   seatHolder = { characterId: MINISTER };
+  electedPresident = null;
 });
 
 describe("requirePeaceNegotiator", () => {
+  it("accepts a directly elected president who is not the head of government", async () => {
+    const president = new ObjectId();
+    electedPresident = president;
+    const r = await requirePeaceNegotiator(db, "UKR", president);
+    expect(r).toEqual({ ok: true, via: "head_of_government" });
+  });
+
   it("accepts the head of government EVEN WHILE a player holds the foreign seat", async () => {
     // The whole point of the change. requireForeignMinister returns 403 here,
     // because it gives a seated minister exclusivity.

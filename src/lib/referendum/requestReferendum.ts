@@ -134,7 +134,6 @@ async function requestReferendumInTransaction(
 
   const kind: ReferendumKind = region.kind;
   const now = new Date();
-  // Add "negotiating" and "crisis" to active checks below via ACTIVE_STATUSES.
   const doc: Referendum = {
     countryId,
     regionId: regionKey,
@@ -153,7 +152,7 @@ async function requestReferendumInTransaction(
     dailBillId: null,
     result: null,
     cooldownReadyAtTurn: null,
-    negotiationEnabled: true,
+    negotiationEnabled: kind === "independence",
     createdAt: now,
     updatedAt: now,
   };

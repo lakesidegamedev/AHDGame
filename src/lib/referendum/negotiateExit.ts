@@ -8,6 +8,7 @@ import {
   DEFAULT_EXIT_TERMS,
   EXIT_NEGOTIATION_WINDOW_TURNS,
   validateExitTerms,
+  type ExitSide,
   type ExitNegotiationState,
   type ExitTerms,
 } from "@/lib/referendum/rules/exitNegotiation";
@@ -16,17 +17,19 @@ import {
   resolveCrisisPair,
   type NationalCrisisChoice,
   type RegionalCrisisChoice,
+  type SovereigntyCrisisState,
 } from "@/lib/referendum/rules/sovereigntyCrisis";
 import {
   createIndependenceConsentBill,
   createReunificationConsentBills,
 } from "@/lib/referendum/reunificationBills";
+import { applyCrisisConsequences } from "@/lib/referendum/crisisConsequences";
 import { recordWireEvent } from "@/lib/referendum/wire";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
 import type { MacroMetricsDoc } from "@/lib/db/types/macroMetrics";
 import { sovereigntyMemberRegionIds } from "@/lib/referendum/rules/sovereigntyRegions";
 
-export type ExitSide = "regional" | "national";
+export type { ExitSide };
 
 export interface NegotiateExitInput {
   referendumId: string;
@@ -34,6 +37,8 @@ export interface NegotiateExitInput {
   action: "propose" | "counter" | "accept" | "withdraw";
   expectedRevision?: number;
   terms?: ExitTerms;
+  /** Supplied by the turn processor, whose turn is ahead of the stored one. */
+  currentTurn?: number;
 }
 
 export async function negotiateExit(
@@ -56,7 +61,7 @@ async function negotiateExitInTx(
   if (ref.status !== "negotiating") {
     return { status: 409, body: { error: "Referendum is not in exit negotiations." } };
   }
-  const currentTurn = await getCurrentTurn(db);
+  const currentTurn = input.currentTurn ?? (await getCurrentTurn(db));
   const current = ref.exitNegotiation ?? {
     status: "open" as const,
     revision: 0,
@@ -153,6 +158,9 @@ async function negotiateExitInTx(
         conversionDeadlineTurn: deadline,
         westminsterBillId: bills.westminsterBillId,
         dailBillId: bills.dailBillId,
+        // A second round of consent votes is announced on its own.
+        westminsterBillAnnounced: false,
+        dailBillAnnounced: false,
         updatedAt: now,
       },
     }
@@ -172,7 +180,9 @@ export interface RespondCrisisInput {
   referendumId: string;
   side: ExitSide;
   choice: NationalCrisisChoice | RegionalCrisisChoice;
-  actorCharacterId: string;
+  /** Null when the government is run by the game. */
+  actorCharacterId: string | null;
+  currentTurn?: number;
 }
 
 export async function respondSovereigntyCrisis(
@@ -195,7 +205,7 @@ async function respondSovereigntyCrisisInTx(
   if (ref.status !== "crisis" || !ref.sovereigntyCrisis) {
     return { status: 409, body: { error: "Referendum is not in an active sovereignty crisis." } };
   }
-  const currentTurn = await getCurrentTurn(db);
+  const currentTurn = input.currentTurn ?? (await getCurrentTurn(db));
   const existing = ref.sovereigntyCrisis;
   const nationalChoice =
     input.side === "national" ? (input.choice as NationalCrisisChoice) : existing.nationalChoice;
@@ -207,10 +217,14 @@ async function respondSovereigntyCrisisInTx(
     currentEscalation: existing.escalationLevel,
   });
 
-  const nextCrisis = {
-    ...existing,
-    nationalChoice,
-    regionalChoice,
+  // A standoff that escalates starts a fresh round, so one stale answer cannot
+  // be matched against every later one.
+  const nextRound = resolution.outcome === "escalated";
+  const { nationalChoice: _national, regionalChoice: _regional, ...carried } = existing;
+  const nextCrisis: SovereigntyCrisisState = {
+    ...carried,
+    ...(!nextRound && nationalChoice ? { nationalChoice } : {}),
+    ...(!nextRound && regionalChoice ? { regionalChoice } : {}),
     escalationLevel: resolution.nextEscalation,
     resolvedOutcome: resolution.outcome,
     responses: [
@@ -225,6 +239,17 @@ async function respondSovereigntyCrisisInTx(
   };
 
   const now = new Date();
+  if (resolution.outcome !== "pending") {
+    await applyCrisisConsequences(db, ref, resolution, currentTurn);
+    await recordWireEvent(db, {
+      referendumId: ref._id!,
+      countryId: ref.countryId,
+      regionId: ref.regionId,
+      turn: currentTurn,
+      kind: "consent",
+      summary: resolution.summary,
+    }).catch(() => {});
+  }
   if (resolution.outcome === "reopen_negotiation") {
     const nextNeg: ExitNegotiationState = {
       status: "open",
@@ -280,9 +305,17 @@ async function respondSovereigntyCrisisInTx(
           campaignOpenTurn: currentTurn,
           campaignCloseTurn: currentTurn + 24,
           sovereigntyCrisis: nextCrisis,
+          // The count only runs on a ballot with no result, and the new vote
+          // needs its own talks and consent bills.
+          result: null,
+          westminsterBillId: null,
+          dailBillId: null,
+          conversionDeadlineTurn: null,
+          westminsterBillAnnounced: false,
+          dailBillAnnounced: false,
           updatedAt: now,
         },
-        $unset: { outcome: "" },
+        $unset: { exitNegotiation: "" },
       }
     );
     return {

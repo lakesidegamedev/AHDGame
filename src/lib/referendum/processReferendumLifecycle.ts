@@ -46,6 +46,7 @@ import {
   independenceCopy,
   sovereigntyMemberRegionIds,
 } from "@/lib/referendum/rules/sovereigntyRegions";
+import { answerForAutomatedSides } from "@/lib/referendum/automatedExitSides";
 import { loadBlocMembers } from "@/lib/referendum/blocMembers";
 import { poolCohorts } from "@/lib/referendum/rules/pooledElectorate";
 import { resolveWestminsterPolicy } from "@/lib/governorOffice/devolution/rules";
@@ -394,7 +395,7 @@ export async function processReferendumLifecycle(
         to: outcome.passed
           ? ref.kind === "peace_agreement"
             ? "completed"
-            : ref.negotiationEnabled
+            : ref.negotiationEnabled && ref.kind === "independence"
               ? "negotiating"
               : "actuating"
           : "settled",
@@ -403,6 +404,11 @@ export async function processReferendumLifecycle(
     }
 
     if (ref.status === "negotiating") {
+      const status = await answerForAutomatedSides(db, ref, currentTurn);
+      if (status !== "negotiating") {
+        transitions.push({ referendumId: id, from, to: status });
+        continue;
+      }
       if (
         ref.exitNegotiation?.deadlineTurn != null &&
         currentTurn >= ref.exitNegotiation.deadlineTurn
@@ -432,6 +438,11 @@ export async function processReferendumLifecycle(
     }
 
     if (ref.status === "crisis") {
+      const status = await answerForAutomatedSides(db, ref, currentTurn);
+      if (status !== "crisis") {
+        transitions.push({ referendumId: id, from, to: status });
+        continue;
+      }
       if (
         ref.sovereigntyCrisis?.deadlineTurn != null &&
         currentTurn >= ref.sovereigntyCrisis.deadlineTurn

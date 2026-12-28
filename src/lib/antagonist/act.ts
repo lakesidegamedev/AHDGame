@@ -1,6 +1,6 @@
 import { ObjectId, type Db } from "mongodb";
-import { z } from "zod";
-import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
+import type { GameState } from "@/lib/db/types/gameState";
+import { COUNTRY_CONFIGS, type CountryId, type GovernmentType } from "@/lib/constants/countries";
 import { COMMODITY_BASE_PRICES, type CommodityType } from "@/lib/constants/commodities";
 import { withSessionDb } from "@/lib/db/sessionDb";
 import { rejectDuringTurn } from "@/lib/api/rejectDuringTurn";
@@ -34,14 +34,20 @@ import {
 } from "./resolveHead";
 import { submitCrisisDecision } from "@/lib/crises/interactionEngine";
 import { acceptPeace } from "@/lib/military/acceptPeace";
-import { isOfferLive, maxIndemnityForGdp, validatePeaceOffer } from "@/lib/military/peaceOffer";
+import {
+  isOfferLive,
+  loadPartySequentialIds,
+  maxIndemnityForGdp,
+  validatePeaceOffer,
+} from "@/lib/military/peaceOffer";
+import { loadRegionCessionGeography } from "@/lib/military/regionCessionGeography";
+import { validateRegionCessionGeography } from "@/lib/military/rules/regionCession";
 import { createSystemNewsPost } from "@/lib/news";
 import { processAutonomousCyber } from "@/lib/nppAutonomy/autonomousCyber";
 import { applyCoalitionAgendaDirective } from "@/lib/nppAutonomy/governingAgenda";
 import { executeForeignPolicyChoice } from "@/lib/nppAutonomy/foreignPolicyActions";
 import { foreignPolicyStageFrom } from "@/lib/nppAutonomy/foreignPolicyRollout";
 import type {
-  ForeignPolicyActionType,
   ForeignPolicyChoice,
   PersistedForeignPolicyDecision,
 } from "@/lib/nppAutonomy/foreignPolicyShared";
@@ -49,17 +55,24 @@ import { RESET_V2_READY } from "@/lib/resetVersions/availability";
 import { resetSystemVersionsForCountry } from "@/lib/resetVersions/rules";
 import { logger } from "@/lib/observability/logger";
 import { imposeEmbargo, liftEmbargo } from "@/lib/trade/commands/embargoCommands";
-import { TRADE_EMBARGO_MAX_DURATION_TURNS } from "@/lib/trade/constants";
+import { type DiplomaticThreadIntent, type UltimatumConsequence } from "@/lib/db/types/diplomacy";
+import {
+  respondDiplomaticThread,
+  sendDiplomaticThread,
+} from "@/lib/diplomacy/commands/diplomaticThreads";
+import { executeLendLeaseTransfer } from "@/lib/diplomacy/commands/lendLease";
+import { type LendLeasePurpose } from "@/lib/diplomacy/rules/lendLease";
+import { type OrgActionKind } from "@/lib/db/types/orgEnhancements";
+import {
+  enactOrgEnforcementAction,
+  hostOrgSummit,
+  proposeOrgAmendment,
+  recordOrgVoteSpeech,
+} from "@/lib/internationalOrganizations/commands/orgEnhancements";
 import { logWireEvent } from "@/lib/wireEvent";
 import { saveAntagonistStrategicGoal, sendAntagonistDiplomaticNote } from "./diplomacy";
 import { isEvilKeirTargetedCountry, resolveEvilKeirConfig } from "./rules/config";
-import {
-  DEFAULT_DIPLOMATIC_NOTE_TTL_TURNS,
-  DIPLOMATIC_NOTE_KINDS,
-  MAX_DIPLOMATIC_NOTE_TTL_TURNS,
-  STRATEGIC_GOAL_KINDS,
-  STRATEGIC_GOAL_STATUSES,
-} from "./rules/diplomacy";
+import { DEFAULT_DIPLOMATIC_NOTE_TTL_TURNS } from "./rules/diplomacy";
 import {
   evaluateAntagonistGuardrails,
   type AntagonistActionKind,
@@ -67,255 +80,73 @@ import {
 } from "./rules/guardrails";
 import { sanitizeDiplomaticText } from "./rules/sanitizer";
 
-const countryCodeSchema = z
-  .string()
-  .trim()
-  .min(2)
-  .max(3)
-  .transform((v) => v.toUpperCase());
+import {
+  antagonistActSchema,
+  antagonistActionSchema,
+  buildForeignPolicyChoice,
+  buildPeaceTerm,
+  DOMAIN_FOREIGN_POLICY_ACTIONS,
+  extractTargetFields,
+  isDuplicateKeyError,
+  isValidCountry,
+  type AntagonistActInput,
+  type AntagonistActOutcome,
+} from "./actSchemas";
+export { antagonistActSchema, antagonistActionSchema };
+export type { AntagonistActInput, AntagonistActOutcome };
 
-const peaceTermInputSchema = z.object({
-  termKind: z.enum(["white_peace", "indemnity", "demilitarisation"]).default("white_peace"),
-  indemnityAmount: z.number().finite().positive().optional(),
-  indemnityPayer: countryCodeSchema.optional(),
-  demilitarisationTurns: z.number().int().min(1).max(240).optional(),
-  justification: z.string().trim().min(1).max(1000).optional(),
-});
-
-export const antagonistActionSchema = z.discriminatedUnion("type", [
-  z.object({
-    type: z.enum(["vote_org_yes", "vote_org_no"]),
-    pendingItemId: z.string().trim().min(1),
-    pendingKind: z.enum(["membership", "legislation", "leadership"]),
-    organizationId: z.string().trim().min(1).optional(),
-    targetCountryId: countryCodeSchema.optional(),
-  }),
-  z.object({
-    type: z.enum([
-      "propose_fta",
-      "propose_sanctions",
-      "propose_aid",
-      "endorse_country",
-      "condemn_country",
-      "support_war",
-      "join_war",
-    ]),
-    organizationId: z.string().trim().min(1),
-    targetCountryId: countryCodeSchema,
-    conflictId: z.string().trim().min(1).optional(),
-    conflictSide: z.enum(["A", "B"]).optional(),
-  }),
-  z.object({
-    type: z.enum(["raise_tariff", "lower_tariff"]),
-    targetCountryId: countryCodeSchema,
-  }),
-  z.object({
-    type: z.literal("impose_embargo"),
-    targetCountryId: countryCodeSchema,
-    commodity: z.string().trim().min(1).max(64).optional(),
-    direction: z.enum(["export", "import", "both"]).optional(),
-    durationTurns: z.number().int().min(1).max(TRADE_EMBARGO_MAX_DURATION_TURNS).optional(),
-  }),
-  z.object({
-    type: z.literal("lift_embargo"),
-    targetCountryId: countryCodeSchema,
-  }),
-  z.object({
-    type: z.enum(["conduct_war", "seek_peace"]),
-    conflictId: z.string().trim().min(1),
-    targetCountryId: countryCodeSchema.optional(),
-  }),
-  z.object({
-    type: z.literal("cyber_op"),
-  }),
-  z.object({
-    type: z.literal("crisis_lever"),
-    interactionId: z.string().trim().min(1),
-    optionId: z.string().trim().min(1),
-  }),
-  peaceTermInputSchema.extend({
-    type: z.literal("peace_offer_create"),
-    conflictId: z.string().trim().min(1),
-    targetCountryId: countryCodeSchema,
-  }),
-  z.object({
-    type: z.literal("peace_offer_accept"),
-    offerId: z.string().trim().min(1),
-  }),
-  z.object({
-    type: z.literal("peace_offer_reject"),
-    offerId: z.string().trim().min(1),
-  }),
-  peaceTermInputSchema.extend({
-    type: z.literal("peace_offer_counter"),
-    offerId: z.string().trim().min(1),
-  }),
-  z.object({
-    type: z.literal("state_announcement"),
-    title: z.string().trim().min(1).max(120),
-    message: z.string().trim().min(1).max(1200),
-  }),
-  z.object({
-    type: z.literal("wire_communique"),
-    headline: z.string().trim().min(1).max(180),
-    body: z.string().trim().min(1).max(1200).optional(),
-  }),
-  z.object({
-    type: z.literal("set_legislative_agenda"),
-    items: z
-      .array(
-        z.object({
-          domain: z.string().trim().min(1).max(48),
-          direction: z.enum(["raise", "lower", "hold"]),
-          priority: z.number().finite().min(0.1).max(1).optional(),
-          target: z.number().finite().min(0).max(100).optional(),
-        })
-      )
-      .min(1)
-      .max(5),
-    overrideAutoproposals: z.boolean().optional(),
-    durationTurns: z.number().int().min(1).max(192).optional(),
-  }),
-  z.object({
-    type: z.literal("set_strategic_goal"),
-    targetCountryId: countryCodeSchema,
-    kind: z.enum(STRATEGIC_GOAL_KINDS),
-    priority: z.number().int().min(1).max(5).optional(),
-    status: z.enum(STRATEGIC_GOAL_STATUSES).optional(),
-    note: z.string().trim().min(1).max(400),
-  }),
-  z.object({
-    type: z.literal("send_diplomatic_note"),
-    targetCountryId: countryCodeSchema,
-    kind: z.enum(DIPLOMATIC_NOTE_KINDS),
-    subject: z.string().trim().min(1).max(120),
-    message: z.string().trim().min(1).max(800),
-    ttlTurns: z.number().int().min(1).max(MAX_DIPLOMATIC_NOTE_TTL_TURNS).optional(),
-    organizationId: z.string().trim().min(1).optional(),
-    conflictId: z.string().trim().min(1).optional(),
-  }),
-  z.object({
-    type: z.literal("nationalize_foreign_asset"),
-    sectorId: z.string().trim().min(1).optional(),
-    targetSectorId: z.string().trim().min(1).optional(),
-    targetCorporationId: z.string().trim().min(1).optional(),
-    corporationId: z.string().trim().min(1).optional(),
-    targetCountryId: countryCodeSchema.optional(),
-    compensationTier: z.enum(["fair", "discounted", "seizure"]).optional(),
-  }),
-  z.object({
-    type: z.literal("nuclear_strike"),
-    targetCountryId: countryCodeSchema.optional(),
-  }),
-  z.object({
-    type: z.literal("no_action"),
-  }),
-]);
-
-export const antagonistActSchema = z.object({
-  action: antagonistActionSchema,
-  rationale: z.string().trim().min(1).max(1000),
-  policyGoals: z
-    .union([z.array(z.string().trim().min(1).max(160)).max(5), z.string().trim().min(1).max(400)])
-    .optional(),
-  modelUsed: z.string().trim().min(1).max(128).optional(),
-  fallbackUsed: z.boolean().optional(),
-  dryRun: z.boolean().optional(),
-});
-
-export type AntagonistActInput = z.infer<typeof antagonistActSchema>;
-
-export interface AntagonistActOutcome {
-  status: number;
-  body: Record<string, unknown>;
-}
-
-const DOMAIN_FOREIGN_POLICY_ACTIONS: ReadonlySet<string> = new Set([
-  "vote_org_yes",
-  "vote_org_no",
-  "propose_fta",
-  "propose_sanctions",
-  "propose_aid",
-  "endorse_country",
-  "condemn_country",
-  "raise_tariff",
-  "lower_tariff",
-  "support_war",
-  "join_war",
-  "conduct_war",
-  "seek_peace",
-]);
-
-function isDuplicateKeyError(err: unknown): boolean {
-  return (
-    typeof err === "object" &&
-    err !== null &&
-    "code" in err &&
-    (err as { code?: number }).code === 11000
-  );
-}
-
-function isValidCountry(code: string | undefined): code is CountryId {
-  return typeof code === "string" && code in COUNTRY_CONFIGS;
-}
-
-function extractTargetFields(action: AntagonistActInput["action"]): {
-  targetCountryId?: string;
-  conflictId?: string;
-  organizationId?: string;
-} {
-  const rec = action as Record<string, unknown>;
-  return {
-    targetCountryId: typeof rec.targetCountryId === "string" ? rec.targetCountryId : undefined,
-    conflictId: typeof rec.conflictId === "string" ? rec.conflictId : undefined,
-    organizationId: typeof rec.organizationId === "string" ? rec.organizationId : undefined,
-  };
-}
-
-function buildPeaceTerm(
-  input: z.infer<typeof peaceTermInputSchema>,
-  fallbackPayer: CountryId
-): { ok: true; term: PeaceTerm } | { ok: false; error: string } {
-  if (input.termKind === "white_peace") {
-    return { ok: true, term: { kind: "white_peace" } };
-  }
-  if (input.termKind === "demilitarisation") {
-    if (!input.demilitarisationTurns) {
-      return { ok: false, error: "demilitarisationTurns is required for demilitarisation terms." };
+async function loadPeaceTermValidationContext(
+  db: Db,
+  term: PeaceTerm,
+  targetCountry: CountryId
+): Promise<
+  | {
+      ok: true;
+      maxAmount?: number;
+      targetSystem?: GovernmentType;
+      targetPartyIds?: number[] | null;
     }
-    return { ok: true, term: { kind: "demilitarisation", turns: input.demilitarisationTurns } };
+  | { ok: false; error: string }
+> {
+  if (term.kind === "indemnity") {
+    const payerBudget = await federalBudgetCollection<{ gdp?: number }>(db).findOne(
+      { countryId: term.payer },
+      { projection: { gdp: 1 } }
+    );
+    const cap = maxIndemnityForGdp(payerBudget?.gdp);
+    if (cap === null) {
+      return { ok: false, error: "Payer GDP is unavailable to bound indemnity." };
+    }
+    return { ok: true, maxAmount: cap };
   }
-  if (!input.indemnityAmount) {
-    return { ok: false, error: "indemnityAmount is required for indemnity terms." };
+  if (term.kind === "region_cession") {
+    const geo = await loadRegionCessionGeography(db, term.cedingCountry, term.receivingCountry);
+    const geoCheck = validateRegionCessionGeography(
+      {
+        regionId: term.regionId,
+        cedingCountry: term.cedingCountry,
+        receivingCountry: term.receivingCountry,
+      },
+      {
+        regions: geo.regions,
+        capitalRegionId: geo.capitalRegionId,
+        borderingRegionIds: [...(geo.borders.get(term.regionId) ?? [])],
+      }
+    );
+    if (!geoCheck.ok) return { ok: false, error: geoCheck.error };
+    return { ok: true };
   }
-  const payer = input.indemnityPayer ?? fallbackPayer;
-  if (!isValidCountry(payer)) {
-    return { ok: false, error: "Invalid indemnity payer country." };
+  if (term.kind === "regime_change") {
+    const targetConfig = COUNTRY_CONFIGS[targetCountry];
+    const targetPartyIds =
+      term.rulingPartyId != null ? await loadPartySequentialIds(db, targetCountry) : null;
+    return {
+      ok: true,
+      targetSystem: targetConfig?.governmentType,
+      targetPartyIds,
+    };
   }
-  return { ok: true, term: { kind: "indemnity", payer, amount: input.indemnityAmount } };
-}
-
-function buildForeignPolicyChoice(action: AntagonistActInput["action"]): ForeignPolicyChoice {
-  const rec = action as Record<string, unknown>;
-  return {
-    type: action.type as ForeignPolicyActionType,
-    score: 100,
-    ...(isValidCountry(rec.targetCountryId as string | undefined)
-      ? { targetCountryId: rec.targetCountryId as CountryId }
-      : {}),
-    ...(typeof rec.organizationId === "string" ? { organizationId: rec.organizationId } : {}),
-    ...(typeof rec.conflictId === "string" ? { conflictId: rec.conflictId } : {}),
-    ...(rec.conflictSide === "A" || rec.conflictSide === "B"
-      ? { conflictSide: rec.conflictSide }
-      : {}),
-    ...(typeof rec.pendingItemId === "string" ? { pendingItemId: rec.pendingItemId } : {}),
-    ...(rec.pendingKind === "membership" ||
-    rec.pendingKind === "legislation" ||
-    rec.pendingKind === "leadership"
-      ? { pendingKind: rec.pendingKind }
-      : {}),
-    reasons: ["Project Evil Keir strategic action."],
-  };
+  return { ok: true };
 }
 
 interface RecordAuditInput {
@@ -1091,29 +922,24 @@ export async function executeAntagonistAction(
         note = termResult.error;
         executionStatus = "rejected";
       } else {
-        let maxAmount: number | undefined;
-        let gdpUnavailable = false;
-        if (termResult.term.kind === "indemnity") {
-          const payerBudget = await federalBudgetCollection<{ gdp?: number }>(db).findOne(
-            { countryId: termResult.term.payer },
-            { projection: { gdp: 1 } }
-          );
-          const cap = maxIndemnityForGdp(payerBudget?.gdp);
-          if (cap === null) {
-            gdpUnavailable = true;
-          } else {
-            maxAmount = cap;
-          }
-        }
-        const check = gdpUnavailable
-          ? { ok: false as const, error: "Payer GDP is unavailable to bound indemnity." }
+        const validationCtx = await loadPeaceTermValidationContext(
+          db,
+          termResult.term,
+          action.targetCountryId
+        );
+        const leaver: CountryId =
+          termResult.term.kind === "region_cession" ? termResult.term.cedingCountry : countryId;
+        const check = !validationCtx.ok
+          ? { ok: false as const, error: validationCtx.error }
           : validatePeaceOffer(
               conflict,
               countryId,
               action.targetCountryId,
               termResult.term,
-              countryId,
-              maxAmount
+              leaver,
+              validationCtx.maxAmount,
+              validationCtx.targetSystem,
+              validationCtx.targetPartyIds
             );
         if (!check.ok) {
           note = check.error;
@@ -1128,7 +954,7 @@ export async function executeAntagonistAction(
             conflictId: conflict._id,
             fromCountry: countryId,
             toCountry: action.targetCountryId,
-            leaver: countryId,
+            leaver,
             term: termResult.term,
             ...(sanitizedJustification ? { justification: sanitizedJustification } : {}),
             status: "pending",
@@ -1216,29 +1042,24 @@ export async function executeAntagonistAction(
           note = termResult.error;
           executionStatus = "rejected";
         } else {
-          let maxAmount: number | undefined;
-          let gdpUnavailable = false;
-          if (termResult.term.kind === "indemnity") {
-            const payerBudget = await federalBudgetCollection<{ gdp?: number }>(db).findOne(
-              { countryId: termResult.term.payer },
-              { projection: { gdp: 1 } }
-            );
-            const cap = maxIndemnityForGdp(payerBudget?.gdp);
-            if (cap === null) {
-              gdpUnavailable = true;
-            } else {
-              maxAmount = cap;
-            }
-          }
-          const check = gdpUnavailable
-            ? { ok: false as const, error: "Payer GDP is unavailable to bound indemnity." }
+          const validationCtx = await loadPeaceTermValidationContext(
+            db,
+            termResult.term,
+            existing.fromCountry
+          );
+          const leaver: CountryId =
+            termResult.term.kind === "region_cession" ? termResult.term.cedingCountry : countryId;
+          const check = !validationCtx.ok
+            ? { ok: false as const, error: validationCtx.error }
             : validatePeaceOffer(
                 conflict,
                 countryId,
                 existing.fromCountry,
                 termResult.term,
-                countryId,
-                maxAmount
+                leaver,
+                validationCtx.maxAmount,
+                validationCtx.targetSystem,
+                validationCtx.targetPartyIds
               );
           if (!check.ok) {
             note = check.error;
@@ -1260,7 +1081,7 @@ export async function executeAntagonistAction(
                 conflictId: conflict._id,
                 fromCountry: countryId,
                 toCountry: existing.fromCountry,
-                leaver: countryId,
+                leaver,
                 term: termResult.term,
                 ...(sanitizedJustification ? { justification: sanitizedJustification } : {}),
                 status: "pending",
@@ -1304,6 +1125,159 @@ export async function executeAntagonistAction(
     acted = true;
     note = "Published diplomatic wire communique.";
     executionStatus = "executed";
+  } else if (action.type === "send_diplomatic_thread") {
+    if (!isValidCountry(action.targetCountryId)) {
+      note = "Invalid diplomatic target country.";
+      executionStatus = "rejected";
+    } else {
+      const res = await sendDiplomaticThread(db, {
+        fromCountry: countryId,
+        toCountry: action.targetCountryId,
+        actorId: head._id.toString(),
+        actorName: head.name,
+        intent: action.intent as DiplomaticThreadIntent,
+        subject: action.subject,
+        body: action.body,
+        currentTurn,
+        deadlineTurns: action.deadlineTurns,
+        ultimatumConsequence: (action.ultimatumConsequence ?? null) as UltimatumConsequence | null,
+        now,
+      });
+      acted = res.ok;
+      note = res.ok ? `Opened diplomatic thread ${res.thread._id.toString()}.` : res.error;
+      executionStatus = acted ? "executed" : "rejected";
+    }
+  } else if (action.type === "respond_diplomatic_thread") {
+    const res = await respondDiplomaticThread(db, {
+      threadId: action.threadId,
+      responderCountry: countryId,
+      actorId: head._id.toString(),
+      actorName: head.name,
+      action: action.responseAction,
+      body: action.body,
+      currentTurn,
+      now,
+    });
+    acted = res.ok;
+    note = res.ok ? res.note : res.error;
+    executionStatus = acted ? "executed" : "rejected";
+  } else if (action.type === "propose_lend_lease") {
+    if (!isValidCountry(action.targetCountryId)) {
+      note = "Invalid Lend-Lease target country.";
+      executionStatus = "rejected";
+    } else {
+      const res = await executeLendLeaseTransfer(db, {
+        fromCountry: countryId,
+        toCountry: action.targetCountryId,
+        amountAnchor: action.amountAnchor,
+        purpose: action.purpose as LendLeasePurpose,
+        note: action.note,
+        actorId: head._id.toString(),
+        actorName: head.name,
+        currentTurn,
+        conflictId: action.conflictId,
+        now,
+      });
+      acted = res.ok;
+      note = res.ok ? `Issued Lend-Lease transfer ${res.transfer._id.toString()}.` : res.error;
+      executionStatus = acted ? "executed" : "rejected";
+    }
+  } else if (action.type === "impose_secondary_sanction") {
+    const commodity = action.commodity ?? "all";
+    if (!isValidCountry(action.targetCountryId)) {
+      note = "Invalid secondary sanction target country.";
+      executionStatus = "rejected";
+    } else if (
+      commodity !== "all" &&
+      !Object.prototype.hasOwnProperty.call(COMMODITY_BASE_PRICES, commodity)
+    ) {
+      note = "Invalid secondary sanction commodity.";
+      executionStatus = "rejected";
+    } else {
+      const res = await imposeEmbargo(db, {
+        sourceCountry: countryId,
+        targetCountry: action.targetCountryId,
+        commodity: commodity as CommodityType | "all",
+        direction: "both",
+        mode: "block",
+        durationTurns: action.durationTurns ?? 24,
+        currentTurn,
+        createdBy: head._id,
+      });
+      acted = res.ok;
+      note = res.ok ? `Imposed secondary sanction embargo ${res.embargoId.toString()}.` : res.error;
+      executionStatus = acted ? "executed" : "rejected";
+    }
+  } else if (action.type === "attach_vote_speech") {
+    const res = await recordOrgVoteSpeech(db, {
+      organizationId: action.organizationId,
+      ballotId: action.ballotId,
+      countryId,
+      actorId: head._id.toString(),
+      actorName: head.name,
+      stance: action.stance,
+      speech: action.speech,
+      currentTurn,
+      now,
+    });
+    acted = res.ok;
+    note = res.ok
+      ? `${res.record.isHardVeto ? "Hard veto" : "Vote speech"} recorded on ${action.ballotId}.`
+      : res.error;
+    executionStatus = acted ? "executed" : "rejected";
+  } else if (action.type === "propose_org_amendment") {
+    const res = await proposeOrgAmendment(db, {
+      organizationId: action.organizationId,
+      parentBallotId: action.parentBallotId,
+      countryId,
+      actorId: head._id.toString(),
+      actorName: head.name,
+      changeKind: action.changeKind,
+      summary: action.summary,
+      currentTurn,
+      now,
+    });
+    acted = res.ok;
+    note = res.ok ? `Tabled amendment ${res.amendment._id.toString()}.` : res.error;
+    executionStatus = acted ? "executed" : "rejected";
+  } else if (action.type === "org_enforcement_action") {
+    const targetCountryId = isValidCountry(action.targetCountryId)
+      ? action.targetCountryId
+      : undefined;
+    const res = await enactOrgEnforcementAction(db, {
+      organizationId: action.organizationId,
+      kind: action.kind as OrgActionKind,
+      proposedByCountry: countryId,
+      targetCountryId,
+      conflictId: action.conflictId,
+      title: action.title,
+      rationale: action.rationale,
+      durationTurns: action.durationTurns,
+      actorId: head._id.toString(),
+      actorName: head.name,
+      currentTurn,
+      now,
+    });
+    acted = res.ok;
+    note = res.ok ? `Enacted ${action.kind} (${res.action._id.toString()}).` : res.error;
+    executionStatus = acted ? "executed" : "rejected";
+  } else if (action.type === "host_org_summit") {
+    const attendees = (action.attendees ?? []).filter((c): c is CountryId => isValidCountry(c));
+    const res = await hostOrgSummit(db, {
+      organizationId: action.organizationId,
+      hostCountry: countryId,
+      theme: action.theme,
+      title: action.title,
+      communique: action.communique,
+      attendees,
+      actorId: head._id.toString(),
+      actorName: head.name,
+      currentTurn,
+      now,
+    });
+    acted = res.ok;
+    note = res.ok ? `Hosted summit ${res.summit._id.toString()}.` : res.error;
+    executionStatus = acted ? "executed" : "rejected";
   } else if (action.type === "set_legislative_agenda") {
     if (!government) {
       note = "No government formation exists for this country to hold a coalition agenda.";

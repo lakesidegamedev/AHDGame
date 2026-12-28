@@ -821,6 +821,8 @@ export interface Corporation {
    * basis when gameConfig.groupSizeCostsStage is on. Written by the turn.
    */
   managementOverheadPp?: number;
+  /** Size-weighted site slots the sprawl penalty was charged on last turn. Written by the turn. */
+  sprawlSlots?: number;
   /** Whether the CEO position is currently vacant (resigned or no CEO accepted yet) */
   ceoVacant?: boolean;
   /** Turn when the CEO position became vacant (for display in admin UI) */

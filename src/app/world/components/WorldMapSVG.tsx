@@ -29,6 +29,7 @@ import { VIETNAM_BASE_FEATURE_ID, VIETNAM_GEO_URL } from "@/lib/maps/vietnamGeom
 import { HISTORICAL_GEO_URL } from "@/lib/maps/historicalGeometry";
 import { simplifyForGlobe } from "@/lib/maps/simplifyForGlobe";
 import GlobeMetricPanel from "./GlobeMetricPanel";
+import AtlasJumpBar, { type AtlasJumpOption, type AtlasRegionPreset } from "./AtlasJumpBar";
 
 import {
   getCategoryAverageLabel,
@@ -1109,6 +1110,87 @@ export default function WorldMapSVG(...args: Parameters<typeof useWorldMapState>
     metricFilter.type !== "posture" &&
     metricFilter.type !== "governingStyle";
 
+  const focusGlobeTarget = useCallback(
+    (targetRotation: [number, number, number], targetZoom: number, highlightId?: string) => {
+      if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
+      if (viewModeRef.current !== "globe") {
+        viewModeRef.current = "globe";
+        setViewMode("globe");
+      }
+      const startRot = rotationRef.current;
+      const startZoom = zoomRef.current;
+      let deltaLon = ((targetRotation[0] - startRot[0] + 540) % 360) - 180;
+      if (deltaLon < -180) deltaLon += 360;
+      const deltaLat = targetRotation[1] - startRot[1];
+      const deltaZoom = targetZoom - startZoom;
+      const duration = 450;
+      const startTime = performance.now();
+      isAnimatingRef.current = true;
+      setIsAnimating(true);
+
+      const step = (now: number) => {
+        const progress = Math.min((now - startTime) / duration, 1);
+        const ease = easeInOutCubic(progress);
+        rotationRef.current = [startRot[0] + deltaLon * ease, startRot[1] + deltaLat * ease, 0];
+        zoomRef.current = startZoom + deltaZoom * ease;
+        imperativeUpdate();
+        if (progress < 1) {
+          animFrameRef.current = requestAnimationFrame(step);
+        } else {
+          isAnimatingRef.current = false;
+          setIsAnimating(false);
+          syncPathsState();
+          if (highlightId) {
+            hoveredRef.current = highlightId;
+            setHovered(highlightId);
+          }
+        }
+      };
+      animFrameRef.current = requestAnimationFrame(step);
+    },
+    [imperativeUpdate, setHovered, setIsAnimating, setViewMode, syncPathsState]
+  );
+
+  const atlasOptions = useMemo<AtlasJumpOption[]>(() => {
+    if (!isLoaded) return [];
+    const seenLabels = new Set<string>();
+    const options: AtlasJumpOption[] = [];
+    for (const feature of featuresRef.current) {
+      const id = String(feature.id ?? "");
+      const lonLat = centroidsRef.current.get(id);
+      if (!lonLat || !Number.isFinite(lonLat[0]) || !Number.isFinite(lonLat[1])) continue;
+      const props = (feature.properties ?? null) as {
+        ownerCountryId?: CountryId;
+        name?: string;
+      } | null;
+      const countryId = id.startsWith("bi:") ? props?.ownerCountryId : WORLD_COUNTRY_ISO_TO_ID[id];
+      const label = countryId ? countryName(countryId) : props?.name?.trim() || "";
+      if (!label) continue;
+      const key = label.toLowerCase();
+      if (seenLabels.has(key)) continue;
+      seenLabels.add(key);
+      const isPlayer = Boolean(countryId && countryAccess?.[countryId]?.enabledForPlayers);
+      const isAtWar = Boolean((countryId && activeWarSet.has(countryId)) || activeWarSet.has(id));
+      options.push({ id, label, lonLat, isPlayer, isAtWar });
+    }
+    return options;
+  }, [isLoaded, countryAccess, activeWarSet, countryName]);
+
+  const handleFocusRegion = useCallback(
+    (region: AtlasRegionPreset) => {
+      focusGlobeTarget(region.rotation, region.zoom);
+    },
+    [focusGlobeTarget]
+  );
+
+  const handleFocusNation = useCallback(
+    (option: AtlasJumpOption) => {
+      const [lon, lat] = option.lonLat;
+      focusGlobeTarget([-lon, -lat, 0], option.isPlayer ? 2.4 : 2.1, option.id);
+    },
+    [focusGlobeTarget]
+  );
+
   return (
     <>
       <div
@@ -1133,6 +1215,14 @@ export default function WorldMapSVG(...args: Parameters<typeof useWorldMapState>
         onTouchCancel={handleTouchEnd}
         style={{ cursor: isDragging ? "grabbing" : "grab", touchAction: "none" }}
       >
+        {isLoaded && (
+          <AtlasJumpBar
+            options={atlasOptions}
+            onFocusRegion={handleFocusRegion}
+            onFocusNation={handleFocusNation}
+          />
+        )}
+
         <MapControls
           viewMode={viewMode}
           isAnimating={isAnimating}
