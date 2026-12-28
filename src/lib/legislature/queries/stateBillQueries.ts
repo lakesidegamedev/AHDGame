@@ -34,6 +34,7 @@ import { resolvePolicyProvision } from "@/lib/legislature/provisionEnrichment/re
 import { directionLabel as directionFromEffect } from "@/lib/legislature/provisionEnrichment/optionLabel";
 import type { ProvisionDisplay } from "@/lib/legislature/provisionEnrichment/types";
 import { charactersCollection } from "@/lib/db/repositories/characters";
+import { getCharacterByUserId } from "@/lib/db/characterLookup";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
@@ -130,10 +131,7 @@ export async function listStateLegislatureBills(
   let myPolicies: AxisPositions | undefined;
   let hasActiveBill = false;
   if (authUser) {
-    const character = await charactersCollection(db).findOne(
-      { userId: new ObjectId(authUser.userId) },
-      { projection: { _id: 1, policies: 1 } }
-    );
+    const character = await getCharacterByUserId(db, authUser.userId);
     myCharacterId = character?._id.toString() ?? null;
     myPolicies = character?.policies;
     if (character?._id) {
