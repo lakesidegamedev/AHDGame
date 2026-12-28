@@ -5,16 +5,27 @@
  * during the turn that queued it. The turn runner drains the queue after it
  * releases the turn lock; a phase that needs the previous turn's deferred
  * output drains it first, so ordering across turns holds even if a drain was
- * missed. A failed job is logged and dropped, never retried.
+ * missed. Such a phase must drain through a mark it took before the turn queued
+ * anything it does not need: a full drain mid-turn runs this turn's own
+ * deferred work on the critical path. A failed job is logged and dropped, never
+ * retried.
  */
 
-type DeferredJob = { label: string; run: () => Promise<void> };
+type DeferredJob = { id: number; label: string; run: () => Promise<void> };
 
 const queue: DeferredJob[] = [];
 let draining: Promise<void> | null = null;
+let lastQueuedId = 0;
+/** The running drain stops after this job. Concurrent callers only raise it. */
+let drainThroughId = 0;
 
 export function deferAfterTurn(label: string, run: () => Promise<void>): void {
-  queue.push({ label, run });
+  queue.push({ id: ++lastQueuedId, label, run });
+}
+
+/** Marks the work queued so far, for {@link drainDeferredTurnWorkThrough}. */
+export function deferredTurnWorkMark(): number {
+  return lastQueuedId;
 }
 
 export function pendingDeferredTurnWork(): number {
@@ -23,10 +34,20 @@ export function pendingDeferredTurnWork(): number {
 
 /** Run every queued job in order. Concurrent callers share one drain. */
 export function drainDeferredTurnWork(): Promise<void> {
+  return drainDeferredTurnWorkThrough(Number.POSITIVE_INFINITY);
+}
+
+/** Run the jobs queued up to `mark`, in order, and leave later ones queued. */
+export function drainDeferredTurnWorkThrough(mark: number): Promise<void> {
+  drainThroughId = Math.max(drainThroughId, mark);
   if (draining) return draining;
-  if (queue.length === 0) return Promise.resolve();
+  const hasWork = () => queue.length > 0 && queue[0].id <= drainThroughId;
+  if (!hasWork()) {
+    drainThroughId = 0;
+    return Promise.resolve();
+  }
   draining = (async () => {
-    while (queue.length > 0) {
+    while (hasWork()) {
       const job = queue.shift()!;
       const started = Date.now();
       try {
@@ -36,9 +57,11 @@ export function drainDeferredTurnWork(): Promise<void> {
         console.warn(`[deferredTurnWork] ${job.label} failed:`, error);
       }
     }
-  })().finally(() => {
+    // Cleared in the same tick as the last check, so a caller arriving next
+    // starts a new drain instead of joining one that has already stopped.
     draining = null;
-  });
+    drainThroughId = 0;
+  })();
   return draining;
 }
 
