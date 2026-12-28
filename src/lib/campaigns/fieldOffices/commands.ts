@@ -1,5 +1,6 @@
 import { withSessionDb } from "@/lib/db/sessionDb";
 import { loadCountyPopulationMap } from "@/lib/counties/queries";
+import { hasPopulationSubdivisionReference } from "@/lib/counties/subdivisionReference";
 import { ObjectId, type Db } from "mongodb";
 import type { AuthUserWithCharacter } from "@/lib/auth";
 import { ApiError, badRequest, notFound } from "@/lib/api/errors";
@@ -238,6 +239,8 @@ async function resolvePlacement(
   electorateShare: number;
   yieldFactor: number;
 }> {
+  if (!hasPopulationSubdivisionReference(args.regionId, "US"))
+    throw badRequest("Field offices need counties, and this region has none");
   if (!args.subdivisionId) throw badRequest("Pick a county for the office");
   const [live, preset] = await Promise.all([
     loadLiveStateLean(db, args.countryId),

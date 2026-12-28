@@ -82,7 +82,7 @@ function StatRow({
     incomeStartVintages
   );
   const badge = score !== null ? getMetricBadge(score) : null;
-  const fmt = (v: number) => (def ? formatMetricValue(def, v, countryId) : v.toFixed(1));
+  const fmt = (v: number) => (def ? formatMetricValue(def, v, countryId, preset) : v.toFixed(1));
   const vsNational =
     nationalAverage != null && Number.isFinite(nationalAverage) ? value - nationalAverage : null;
   const vsGood = vsNational != null && (isHigherBetter ? vsNational >= 0 : vsNational <= 0);

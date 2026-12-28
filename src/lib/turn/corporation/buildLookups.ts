@@ -108,13 +108,12 @@ import { bondAccruesCoupon, perTurnCouponPayment } from "@/lib/constants/bonds";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import { isCorporateBond } from "@/lib/bonds/sovereign";
 import { bondPoolCurrency } from "@/lib/bonds/marketPool";
-import { withNationalBudgetCountry } from "@/lib/db/repositories/federalBudget";
 import { appropriationsStartTurn } from "@/lib/appropriations/config";
 import { universalTaxesEnabled } from "@/lib/appropriations/runtimeScope";
 import { loadRegionalSupplyBudgets } from "@/lib/appropriations/regionalSpendingInputs";
 import { fundedRegionalSpending } from "@/lib/appropriations/rules/regionalSpending";
-import { fiscalSupply, suppliedCategories } from "@/lib/appropriations/rules/programFunding";
-import { annualFundingOwners } from "@/lib/appropriations/nationalFunding";
+import { resolveLookupsSupplyBudgets } from "./buildLookupsSupply";
+import { computeCorpSprawlWeightById } from "@/lib/corporations/rules/corporationEconomy";
 import { sumStateWelfareSpending } from "@/lib/market/producerMarket/welfareTransferRules";
 import { sumStateTransportSpending } from "@/lib/market/producerMarket/rules/mobilityDemand";
 import { substepMarkerWithCpu } from "@/lib/observability/phaseSubsteps";
@@ -196,9 +195,6 @@ export async function buildCorporationLookups(
   const federalBudgetsRead =
     options?.federalBudgetsRead ??
     loadCorporationFederalBudgets(db, options?.politicalMediaMarketEnabled);
-  const annualOwnersRead = Promise.all([federalBudgetsRead, gameStateRead]).then(
-    ([storedBudgets, state]) => annualFundingOwners(db, storedBudgets, supplyStart, state)
-  );
   const mechLevelsRead = loadMechanicalLawLevelsForBudgets(db, federalBudgetsRead, supplyStart);
   const earlyAutomationPoliciesRead = gameStateRead.then((gs) =>
     presetUsesSocietyPressures(resolvePresetIdFromGameState(gs))
@@ -404,35 +400,11 @@ export async function buildCorporationLookups(
   ]);
   opening.mark("buildLookups.inputs");
   const supplyTurn = options?.productionTurn ?? embargoTurn;
-  const annualOwners = await annualOwnersRead;
-  const federalBudgets =
-    supplyStart === null
-      ? storedFederalBudgets
-      : storedFederalBudgets.map((stored) => {
-          const budget = withNationalBudgetCountry(stored);
-          const supply =
-            budget.countryId && annualOwners.has(budget.countryId)
-              ? undefined
-              : fiscalSupply(
-                  budget.countryId,
-                  budget.legislativeSupply,
-                  supplyTurn,
-                  supplyStart,
-                  "national"
-                );
-          if (!supply || !budget.spending) return budget;
-          return {
-            ...budget,
-            spending: {
-              ...budget.spending,
-              byCategory: suppliedCategories(
-                budget.spending.byCategory ?? {},
-                budget.spending.supplyPrograms,
-                supply
-              ),
-            },
-          };
-        });
+  const federalBudgets = resolveLookupsSupplyBudgets({
+    storedFederalBudgets,
+    supplyStart,
+    supplyTurn,
+  });
 
   // Only comprehensive blocks suppress foreign corporations' local production.
   const corporateEmbargoSuppression = new Set<string>();
@@ -986,6 +958,7 @@ export async function buildCorporationLookups(
   const conglomerateScopeByCorpId = isConglomerateScopeEnabled(overheadCfg)
     ? conglomerateScopeByCorp(sectorsByCorp, overheadCfg?.conglomerateScopeStage)
     : undefined;
+  const corpSectorSprawlWeightByCorpId = computeCorpSprawlWeightById(states, sectorsByCorp);
 
   // State-owned corporations: overhead and sprawl on the whole country's
   // holdings (gameConfig.soeSizeCostScale). Empty when off.
@@ -1346,6 +1319,7 @@ export async function buildCorporationLookups(
     marginLevelTrimPp: SECTOR_MARGIN_LEVEL_TRIM_PP,
     managementOverheadPpByCorpId,
     ...(conglomerateScopeByCorpId ? { conglomerateScopeByCorpId } : {}),
+    corpSectorSprawlWeightByCorpId,
     honestBalanceSheetsStage,
     corporateLoanDebtByCorpId,
     corporateLoanInterestAnchorByCorpId,

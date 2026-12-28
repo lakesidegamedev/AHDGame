@@ -64,7 +64,25 @@ export default function BackgroundMacroInspector({
           className="mt-4 space-y-3 text-body"
         >
           <div className="flex items-center justify-between gap-3">
-            <h3 className="font-bold text-body-lg">{selected.displayName}</h3>
+            <div className="flex items-center gap-3">
+              {summary.flagCode && (
+                <img
+                  src={`/api/flags/country/${encodeURIComponent(summary.flagCode)}`}
+                  alt={`${selected.displayName} flag`}
+                  className="h-7 w-10 shrink-0 rounded border border-card-border object-cover"
+                />
+              )}
+              <div>
+                <h3 className="font-bold text-body-lg leading-tight">{selected.displayName}</h3>
+                {(summary.capital || summary.currencyCode) && (
+                  <p className="text-caption text-muted">
+                    {summary.capital ? `Capital: ${summary.capital}` : ""}
+                    {summary.capital && summary.currencyCode ? " | " : ""}
+                    {summary.currencyCode ?? ""}
+                  </p>
+                )}
+              </div>
+            </div>
             <div className="flex items-center gap-2">
               <Link
                 href={`/world/nation/${encodeURIComponent(selected.entityId)}`}

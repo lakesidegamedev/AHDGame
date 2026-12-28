@@ -38,7 +38,7 @@ import { corporationPrivatizationVotesCollection } from "@/lib/db/repositories/c
 /** Maximum share of the pool's equity-liquidity allocation committed to one issue. */
 const EQUITY_PRIMARY_COMMIT_SHARE = 0.2;
 /** Portion of an approved issue that may be placed on any later turn. */
-const EQUITY_PENDING_PLACEMENT_SHARE_PER_TURN = 0.02;
+const EQUITY_PENDING_PLACEMENT_SHARE_PER_TURN = 0.2;
 /** Portion of spendable pool cash available to all pending placements each turn. */
 const EQUITY_PENDING_CASH_SHARE_PER_TURN = 0.1;
 /** Preserve half the target as secondary-market bid depth. */

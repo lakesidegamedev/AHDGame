@@ -227,6 +227,43 @@ describe("processChallengerGeneration — founding coverage (#2072)", () => {
     vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
   });
 
+  it.each([
+    ["FR", { specialPresidentRound: 2 }],
+    ["RU", { specialPresidentRound: 2 }],
+    ["BR", { brazilPresidentialRound: 2 }],
+    ["RU", { russianPresidentialRound: { round: 2 } }],
+  ])("never adds names to a %s presidential runoff %o", async (countryId, round) => {
+    const { getDb } = await import("@/lib/mongodb");
+    const db = createMockDb();
+    vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
+    const { insertedCandidates } = mountWorld(db, {
+      currentTurn: 20,
+      regionMode: "rp",
+      elections: [
+        {
+          _id: new ObjectId(),
+          electionType: "president",
+          state: countryId,
+          countryId,
+          cycle: 0,
+          status: "active",
+          totalSeats: 1,
+          startTurn: 18,
+          primaryEndTurn: 18,
+          endTurn: 24,
+          primaryDurationHours: 0,
+          ...round,
+        } as unknown as Election,
+      ],
+      parties: [defaultParty(countryId, 1), defaultParty(countryId, 2)],
+      freeNpps: [],
+      officials: [],
+      statePartyOrgs: [],
+    });
+    expect(await processChallengerGeneration(new Date())).toBe(0);
+    expect(insertedCandidates).toEqual([]);
+  });
+
   it("files candidates in a cycle-0 presidential race", async () => {
     const election = {
       ...cnPeoplesCongress("US"),

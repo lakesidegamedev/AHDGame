@@ -1,0 +1,93 @@
+{
+  "config": {
+    "id": "AR",
+    "name": "Argentina",
+    "code": "AR",
+    "status": "coming-soon",
+    "flagEmoji": "🇦🇷",
+    "regionLabel": "Macro-Region",
+    "regionLabelPlural": "Macro-Regions",
+    "executiveTitle": "President",
+    "executiveRealmPhrase": "the Argentine Republic",
+    "executiveLabel": "Casa Rosada",
+    "executivePath": "/country/ar/executive",
+    "governmentType": "presidential",
+    "governmentTypeLabel": "Presidential Federal Republic",
+    "descriptor": "A presidential federal republic led by a directly elected President serving four-year terms alongside a bicameral Congress of 257 deputies and 72 senators.",
+    "heroImage": "/static/heroes/countries/ar.webp",
+    "overviewPath": "/country/ar",
+    "mapPath": "/country/ar/map",
+    "currencyCode": "ARS",
+    "centralGovernmentLabel": "National Budget",
+    "exchangeName": "BYMA",
+    "financeMinisterCabinetId": "minister_of_finance",
+    "majorPartyIds": ["ar_lla", "ar_uxp"],
+    "partyCreationNPPs": { "statesRequired": 2, "lockHomeState": false, "nppsPerState": 1 },
+    "legislature": {
+      "name": "National Congress of Argentina",
+      "path": "/country/ar/legislature",
+      "bicameral": true,
+      "upperChamber": {
+        "key": "arSenate",
+        "name": "Senate of the Nation",
+        "shortName": "Senate",
+        "seats": 72,
+        "description": "72-member Senate giving three senators to each province and Buenos Aires City for six-year terms."
+      },
+      "lowerChamber": {
+        "key": "arDeputy",
+        "name": "Chamber of Deputies",
+        "shortName": "Deputies",
+        "seats": 257,
+        "description": "257-member Chamber of Deputies elected by proportional representation across the provinces for four-year terms."
+      }
+    },
+    "officeTypes": [
+      {
+        "key": "president",
+        "label": "President",
+        "isExecutive": true,
+        "isSubNational": false,
+        "isHeadOfState": true,
+        "labelPlural": "Presidents"
+      },
+      {
+        "key": "arDeputy",
+        "label": "National Deputy",
+        "chamberKey": "arDeputy",
+        "isExecutive": false,
+        "isSubNational": false,
+        "labelPlural": "National Deputies"
+      },
+      {
+        "key": "arSenate",
+        "label": "Senator",
+        "chamberKey": "arSenate",
+        "isExecutive": false,
+        "isSubNational": false,
+        "labelPlural": "Senators"
+      },
+      {
+        "key": "centralBankChair",
+        "label": "President of the BCRA",
+        "isExecutive": false,
+        "isSubNational": false,
+        "labelPlural": "Presidents of the BCRA"
+      }
+    ],
+    "electionSystems": {
+      "lowerChamber": "pr_dhondt",
+      "upperChamber": "pr_hareQuota",
+      "headOfState": "twoRound"
+    },
+    "lowerElectionSystem": { "snapElectionsAllowed": false },
+    "centralBank": {
+      "name": "Central Bank of the Argentine Republic",
+      "abbreviation": "BCRA",
+      "heroImage": "/static/heroes/countries/ar.webp",
+      "defaultPrimeRate": 28.0
+    },
+    "usdExchangeRate": 0.00087
+  },
+  "nationalAddressName": "Apertura de Sesiones Ordinarias"
+}

@@ -1,6 +1,7 @@
 import type { GlobalResponseOutcome } from "@/lib/db/types/crisis";
 import { choiceNode, responseOpt } from "../authoring";
 import { cfx } from "../effects";
+import { UKRAINE_REFUGEE_RECEPTION } from "../rules/refugeeReception";
 import { russiaUkraineResolutionTransitions } from "../rules/russiaUkraineOutcome";
 import type {
   ConflictEvent,
@@ -182,9 +183,10 @@ function historicalTrees(key: string): RoleDecisionTrees {
           "Receive refugees",
           "Fund shelter, services, and legal protection.",
           { aid: 4, cohesion: 2 },
-          [cfx("tick", "metric", "economy", "gdpGrowth", -0.002, "Refugee support")],
-          0.003,
+          [],
+          undefined,
           {
+            refugeeReception: UKRAINE_REFUGEE_RECEPTION,
             campaignCommitment: {
               kind: "humanitarian",
               scale: 12,
@@ -407,9 +409,10 @@ function broadWarTrees(key: string): RoleDecisionTrees {
           "Reinforce refugee and grid relief",
           "Sustain shelter, winterization aid, and cross-border power links.",
           { aid: 5, cohesion: 2 },
-          [cfx("tick", "metric", "economy", "gdpGrowth", -0.002, "Frontline relief")],
-          0.003,
+          [],
+          undefined,
           {
+            refugeeReception: UKRAINE_REFUGEE_RECEPTION,
             campaignCommitment: {
               kind: "humanitarian",
               scale: 12,

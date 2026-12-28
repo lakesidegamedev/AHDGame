@@ -139,6 +139,11 @@ const SUCCESSION_RULES: Readonly<Record<string, SuccessionRule>> = {
     ...LEGISLATURE_VOTE,
     actingLabel: "President of Congress",
   }),
+  "AR:presidential": rule("president", {
+    ...DIRECT_ELECTION,
+    actingOffice: "vicePresident",
+    actingLabel: "Vice President",
+  }),
   "RO:presidential": rule("president", {
     ...DIRECT_ELECTION,
     actingLabel: "President of the Senate",
@@ -203,6 +208,27 @@ const SUCCESSION_RULES: Readonly<Record<string, SuccessionRule>> = {
   "UKR:onePartyState": partyChief("generalSecretary", "Politburo secretary"),
 };
 
+/**
+ * A constitutional reform can move a country to a system it never had, such as
+ * a kingdom that votes for an elected president. Those countries follow the
+ * ordinary rule for their new system. One-party states keep needing an explicit
+ * entry because their leading office differs by country.
+ */
+const ELECTED_PRESIDENT = rule("president", {
+  ...DIRECT_ELECTION,
+  actingOffice: "primeMinister",
+  actingLabel: "Prime Minister",
+});
+
+const REFORMED_SYSTEM_RULES: Readonly<Record<string, SuccessionRule>> = {
+  presidential: ELECTED_PRESIDENT,
+  semiPresidential: ELECTED_PRESIDENT,
+  parliamentaryMonarchy: pm(),
+  semiConstitutionalMonarchy: pm(),
+  absoluteMonarchy: pm(),
+  parliamentaryRepublic: pm(),
+};
+
 export function successionRuleKey(countryId: string, governmentType: string): string {
   return `${countryId}:${governmentType}`;
 }
@@ -213,7 +239,9 @@ export function getSuccessionRuleKeys(): string[] {
 
 /** The rule for a country under a government type. Throws when none is defined. */
 export function getSuccessionRule(countryId: string, governmentType: string): SuccessionRule {
-  const found = SUCCESSION_RULES[successionRuleKey(countryId, governmentType)];
+  const found =
+    SUCCESSION_RULES[successionRuleKey(countryId, governmentType)] ??
+    REFORMED_SYSTEM_RULES[governmentType];
   if (!found) {
     throw new Error(`No executive succession rule for ${countryId} (${governmentType})`);
   }

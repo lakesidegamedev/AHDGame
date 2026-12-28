@@ -92,6 +92,8 @@ export const ELECTION_TYPE_LABEL_MAP: Record<string, string> = {
   mxDeputies: "Chamber of Deputies",
   mxSenate: "Senate of the Republic",
   zaNationalAssembly: "National Assembly",
+  arDeputies: "Chamber of Deputies",
+  arSenate: "Senate of the Nation",
   lokSabha: "Lok Sabha",
   rajyaSabha: "Rajya Sabha",
   auHouse: "House of Representatives",
@@ -169,6 +171,8 @@ export const ELECTION_TYPE_SHORT_LABEL: Record<string, string> = {
   mxDeputies: "Deputies",
   mxSenate: "Senate",
   zaNationalAssembly: "Assembly",
+  arDeputies: "Deputies",
+  arSenate: "Senate",
   lokSabha: "Lok Sabha",
   rajyaSabha: "Rajya Sabha",
   auHouse: "House",
@@ -353,9 +357,15 @@ export const MULTI_SEAT_TYPES: ReadonlySet<string> = new Set([
   // DD Land assemblies — same multi-seat PR shape; without this each Land
   // would collapse to a single Landtag deputy.
   "landAssembly",
+  // RU State Duma and UKR Verkhovna Rada regional delegations. The 1991 Duma
+  // rounds are counted by their own resolver and never reach this path.
+  "dumaDeputy",
+  "radaDeputy",
   "mxDeputies",
   "mxSenate",
   "zaNationalAssembly",
+  "arDeputies",
+  "arSenate",
   "lokSabha",
   "rajyaSabha",
   "auHouse",
@@ -445,6 +455,8 @@ const CHAMBER_KEY_TO_OFFICE_TYPE: Readonly<Record<string, string>> = {
   mxDeputies: "deputy",
   mxSenate: "mxSenate",
   zaNationalAssembly: "nationalAssemblyMp",
+  arDeputies: "arDeputy",
+  arSenate: "arSenate",
   lokSabha: "lokSabhaMp",
   rajyaSabha: "rajyaSabhaMp",
   auHouse: "mp",

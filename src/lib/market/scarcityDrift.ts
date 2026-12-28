@@ -251,7 +251,9 @@ function decayToward1(prev: number): number {
 export const FUNDED_SCARCITY_MAX_MOVE = 0.06;
 const FUNDED_SCARCITY_IMBALANCE_GAIN = 0.5;
 export const FUNDED_SCARCITY_MIN = 0.25;
-export const FUNDED_SCARCITY_MAX = 10;
+// Cap default scarcity memory at 4x (down from 10x) so mild 5-15% shortages do
+// not compound into 2-4x scarcity multipliers on top of nominal inflation.
+export const FUNDED_SCARCITY_MAX = 4;
 
 export function updateScarcityMultiplierFunded(
   previous: number | null | undefined,

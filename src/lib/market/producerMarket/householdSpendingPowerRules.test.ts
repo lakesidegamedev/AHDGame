@@ -95,6 +95,50 @@ describe("spendingPowerTopUps", () => {
     wageFactor: 1,
   });
 
+  it("guards a paid pension at 0/10/20/40/60% income tax rates without removing the ramp or filling a full wallet", () => {
+    const paid = 10000;
+    const taxCases = [
+      { incomeTaxPct: 0, multiplier: 1.15 },
+      { incomeTaxPct: 10, multiplier: 1.07 },
+      { incomeTaxPct: 20, multiplier: 1.0 },
+      { incomeTaxPct: 40, multiplier: 0.85 },
+      { incomeTaxPct: 60, multiplier: 0.7 },
+    ];
+    for (const { multiplier } of taxCases) {
+      const run = (pension: number, protect: boolean, opening = 0, rampTurns = 0) =>
+        spendingPowerTopUps({
+          ...base,
+          wallets: base.wallets.slice(0, 1),
+          rampTurns,
+          incomeByWallet: new Map([["w1", pension]]),
+          cashByWallet: new Map([["w1", opening + pension]]),
+          adjustments: new Map([
+            ["w1", { multiplier, protectedPension: protect ? pension : undefined }],
+          ]),
+        })[0]?.amount ?? 0;
+
+      const protectedDelta = run(paid, true) - run(0, true);
+      // Net cash change (paid + support delta) must never be negative.
+      expect(paid + protectedDelta).toBeGreaterThanOrEqual(-1e-6);
+      expect(run(paid, true, target * 3 - paid)).toBe(0);
+      expect(run(paid, true, target * 3 - paid - 12)).toBeCloseTo(12);
+    }
+    const runLow = (pension: number, protect: boolean, rampTurns = 0) =>
+      spendingPowerTopUps({
+        ...base,
+        wallets: base.wallets.slice(0, 1),
+        rampTurns,
+        incomeByWallet: new Map([["w1", pension]]),
+        cashByWallet: new Map([["w1", pension]]),
+        adjustments: new Map([
+          ["w1", { multiplier: 1.15, protectedPension: protect ? pension : undefined }],
+        ]),
+      })[0]?.amount ?? 0;
+    expect(runLow(paid, false) - runLow(0, false)).toBeCloseTo(-11500);
+    expect(runLow(paid, true) - runLow(0, true)).toBeCloseTo(-paid);
+    expect(runLow(paid, true, 144) - runLow(0, true, 144)).toBeCloseTo(-5750);
+  });
+
   it("tops up the gap between target and income, times the ramp", () => {
     const rows = spendingPowerTopUps({
       ...base,

@@ -1,4 +1,4 @@
-import { supplyPercent, type SupplyState } from "../rules";
+import { supplyPercent, supplyStatus, type SupplyState } from "../rules";
 import { nationalAnnualSecurityProgram } from "@/lib/countries/us/appropriations";
 import { usesNationalOmnibus } from "./countryBudgetProfile";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countriesTables";
@@ -337,6 +337,15 @@ export function suppliedCategories(
   supply: FiscalSupply | undefined
 ): Record<string, number> {
   if (!supply) return byCategory;
+  return deliveryCategories(byCategory, lines, supply);
+}
+
+// Group the plan and the current authority by the same service, including redirected programmes.
+function deliveryCategories(
+  byCategory: Readonly<Record<string, number>>,
+  lines: readonly SupplyBudgetLine[] | undefined,
+  supply?: FiscalSupply
+) {
   const remaining = residualSupplyCategories(byCategory, lines);
   const out: Record<string, number> = {};
   for (const line of lines ?? []) {
@@ -356,4 +365,65 @@ export function suppliedCategories(
     out.health = 0;
   }
   return out;
+}
+
+export interface EffectiveSpendingBudget {
+  countryId?: string;
+  spending?: { byCategory?: Record<string, number>; supplyPrograms?: SupplyBudgetLine[] };
+  authorizedSpending?: { byCategory?: Record<string, number>; supplyPrograms?: SupplyBudgetLine[] };
+  legislativeSupply?: SupplyState;
+  regionalProgramSettlements?: Record<string, RegionalSupplyRow>;
+}
+
+/**
+ * Single source of truth for effective category spending after legislative supply.
+ * Uses authorizedSpending (unmodified baseline) + supply programs whenever supply is active,
+ * falling back cleanly to booked spending.byCategory before appropriations activate.
+ */
+export function effectiveByCategory(
+  budget: EffectiveSpendingBudget,
+  turn: number,
+  start: number | null,
+  level: "national" | "regional" = "national"
+): Record<string, number> {
+  const booked = budget.spending?.byCategory ?? {};
+  const countryId = budget.countryId ?? (level === "regional" ? "US" : undefined);
+  const supply = fiscalSupply(countryId, budget.legislativeSupply, turn, start, level);
+  if (!supply) return booked;
+  const authorized = budget.authorizedSpending?.byCategory ?? booked;
+  const lines =
+    level === "regional" && budget.regionalProgramSettlements
+      ? Object.values(budget.regionalProgramSettlements).map(regionalSupplyLine)
+      : (budget.authorizedSpending?.supplyPrograms ?? budget.spending?.supplyPrograms);
+  return suppliedCategories(authorized, lines, supply);
+}
+
+/** Annual spending allowed by the vote. Cash paid is reported by the treasury separately. */
+export function nationalServiceFunding(
+  budget: EffectiveSpendingBudget,
+  turn: number,
+  start: number | null
+) {
+  const supply = fiscalSupply(budget.countryId, budget.legislativeSupply, turn, start, "national");
+  if (!supply || !budget.spending?.byCategory) return undefined;
+  const planned = deliveryCategories(
+    budget.authorizedSpending?.byCategory ?? budget.spending.byCategory,
+    budget.authorizedSpending?.supplyPrograms ?? budget.spending.supplyPrograms
+  );
+  const available = effectiveByCategory(budget, turn, start, "national");
+  const lines = Object.entries(planned)
+    .flatMap(([category, amount]) => {
+      const limit = available[category];
+      if (!(amount > 0) || !Number.isFinite(amount) || !Number.isFinite(limit) || limit < 0)
+        return [];
+      return [{ category, planned: amount, available: limit }];
+    })
+    .sort(
+      (a, b) =>
+        Math.abs(b.available - b.planned) - Math.abs(a.available - a.planned) ||
+        b.planned - a.planned
+    );
+  if (!lines.length) return undefined;
+  const { status } = supplyStatus(budget.legislativeSupply, turn, start, supply.fiscalStart);
+  return { turn, status, lines };
 }

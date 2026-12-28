@@ -53,6 +53,8 @@ export function LandingGlobe({
   navigationDisabled = false,
   allowBareZoom = false,
   eraYear,
+  preset,
+  activeWarCountryIds,
   onReady,
 }: {
   countryAccess?: LandingCountryAccess;
@@ -71,6 +73,10 @@ export function LandingGlobe({
   allowBareZoom?: boolean;
   /** Era year for pin labels. */
   eraYear?: number;
+  /** World preset for era-aware political colors (e.g. USSR red in 1953/1979). */
+  preset?: string;
+  /** Country/entity IDs currently in an active conflict for war borders. */
+  activeWarCountryIds?: readonly string[];
   /** Fires once, after the first frame is on the canvas. */
   onReady?: () => void;
 }) {
@@ -105,6 +111,7 @@ export function LandingGlobe({
     () => new Set(backgroundMacroFeatureIds ?? []),
     [backgroundMacroFeatureIds]
   );
+  const warIds = useMemo(() => new Set<string>(activeWarCountryIds ?? []), [activeWarCountryIds]);
   const kindOf = useCallback(
     (id: string) => {
       const tier = tiers.get(id) ?? "background";
@@ -155,7 +162,11 @@ export function LandingGlobe({
       dragging: draggingRef.current,
     };
     viewRef.current = view;
-    renderGlobe(ctx, scene, view, wireframeColor);
+    renderGlobe(ctx, scene, view, wireframeColor, {
+      preset,
+      countryIdOf: (id) => ISO_TO_COUNTRY_ID[id],
+      warIds,
+    });
 
     for (const [id, marker] of markers) {
       const chip = chipRefs.current[id];
@@ -170,7 +181,7 @@ export function LandingGlobe({
       firedRef.current = true;
       readyRef.current?.();
     }
-  }, [markers, wireframeColor]);
+  }, [markers, preset, warIds, wireframeColor]);
 
   const requestDraw = useCallback(() => {
     if (!frameRef.current) frameRef.current = requestAnimationFrame(draw);

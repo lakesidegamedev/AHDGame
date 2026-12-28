@@ -57,6 +57,14 @@ export function getMetricFilterHighlight(
     };
   }
 
+  if (filter.type === "wars") {
+    return { label: "Map layer", value: "Active belligerents" };
+  }
+
+  if (filter.type === "sanctions") {
+    return { label: "Map layer", value: "Sanctions & lockouts" };
+  }
+
   const country = getWorldMetricsCountry(worldMetrics, countryId, isoCode);
   if (!country?.hasData) return null;
 

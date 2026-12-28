@@ -75,10 +75,10 @@ describe("processMinisterialOrders span-scaled modifiers", () => {
 
     // A 0-100 metric keeps scale 1, so only the strength multiplier applies.
     expect(modifierSpanScale("publicSafety.publicSafetyConfidence")).toBeCloseTo(1, 10);
-    expect(0.02 * CABINET_EFFECT_STRENGTH).toBeCloseTo(0.035, 10);
+    expect(0.02 * CABINET_EFFECT_STRENGTH).toBeCloseTo(0.055, 10);
   });
 
-  it("scales the per-turn cap too (stacked crimeRate clamps to +/-0.14 x 95)", () => {
+  it("scales the per-turn cap too (stacked crimeRate clamps to +/-0.28 x 95)", () => {
     const cap = MAX_PER_METRIC_MODIFIER_PER_TURN * modifierSpanScale("publicSafety.crimeRate");
     expect(cap).toBeCloseTo(MAX_PER_METRIC_MODIFIER_PER_TURN * 95, 10);
     expect(
@@ -90,6 +90,6 @@ describe("processMinisterialOrders span-scaled modifiers", () => {
     // academicPressure has no THRESHOLDS entry - bounds spans (e.g. medianIncome
     // [1k,10M]) must NOT be used as a fallback scale.
     expect(modifierSpanScale("education.academicPressure")).toBeCloseTo(1, 10);
-    expect(0.03 * CABINET_EFFECT_STRENGTH).toBeCloseTo(0.0525, 10);
+    expect(0.03 * CABINET_EFFECT_STRENGTH).toBeCloseTo(0.0825, 10);
   });
 });

@@ -7,6 +7,8 @@ const META: Record<CampaignStatus, { label: string; tone: "yes" | "no" | "amber"
   granted: { label: "Opening", tone: "amber" },
   campaigning: { label: "Live", tone: "amber" },
   polling: { label: "Counting", tone: "amber" },
+  negotiating: { label: "Negotiating", tone: "amber" },
+  crisis: { label: "Crisis", tone: "no" },
   actuating: { label: "Converting", tone: "amber" },
   completed: { label: "Passed", tone: "yes" },
   settled: { label: "Failed", tone: "no" },

@@ -16,6 +16,7 @@ import { isSpecialCommonsElection, officeKeyForElectionType } from "@/lib/utils/
 import { formatRaceInRegion, formatRaceRegion } from "@/lib/utils/raceLocationLabel";
 import {
   isGeneralOnlyElection,
+  isPresidentialRunoff,
   isUnlimitedPartyCandidatesElection,
 } from "@/lib/elections/rules/generalOnly";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
@@ -34,7 +35,6 @@ import {
 } from "@/lib/turn/onePartyConstraints";
 import { getCountryState } from "@/lib/countryState";
 import { resolveElectionRouteParam } from "@/lib/elections/electionParamResolution";
-import { usesNationalUsPresidentialVote } from "@/lib/countries/us/elections/presidentialAmendment";
 import { findBlockingActiveCandidacy } from "@/lib/elections/activeCandidacy";
 import {
   fileUsDualCandidacy,
@@ -153,10 +153,7 @@ export async function POST(request: Request, { params }: RouteParams) {
     const electionObjectId = election._id;
     const generalOnly = isGeneralOnlyElection(election);
     let unlimitedPartyCandidates = generalOnly;
-    if (
-      election.specialPresidentRound === 2 &&
-      usesNationalUsPresidentialVote(election.usPresidentialMethod)
-    ) {
+    if (isPresidentialRunoff(election)) {
       return errorResponse(403, "Only the first round's finalists can enter the runoff.");
     }
 

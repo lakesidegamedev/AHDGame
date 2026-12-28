@@ -64,6 +64,8 @@ describe("antagonist runner prompts", () => {
         expect(prompt, `${countryId} missing ${actionType}`).toContain(`- ${actionType}:`);
       }
       expect(prompt).toContain("diplomatic_outreach");
+      expect(prompt).toContain("region_cession");
+      expect(prompt).toContain("regime_change");
       expect(prompt).toContain("no_action");
       expect(prompt).toContain("policyGoals");
       expect(prompt).toContain(ANTAGONIST_EXAMPLE_JSON);
@@ -78,7 +80,7 @@ describe("antagonist runner prompts", () => {
     expect(DOCTRINE_BY_COUNTRY.DE?.id).toBe("berlin-doctrine");
     expect(DOCTRINE_BY_COUNTRY.UK?.id).toBe("london-doctrine");
     expect(DOCTRINE_BY_COUNTRY.JP?.id).toBe("tokyo-doctrine");
-    for (const countryId of ["FR", "BR", "PL", "TR", "IT", "SE", "NG"]) {
+    for (const countryId of ["PL", "TR", "IT", "SE", "NG"]) {
       expect(DOCTRINE_BY_COUNTRY[countryId]?.id).toBe(
         `${countryId.toLowerCase()}-coalition-doctrine`
       );
@@ -87,6 +89,13 @@ describe("antagonist runner prompts", () => {
       );
       expect(buildAntagonistSystemPrompt(countryId)).toContain(countryId);
     }
+  });
+
+  it("gives FR and BR dedicated built-in doctrines", () => {
+    expect(DOCTRINE_BY_COUNTRY.FR?.id).toBe("paris-doctrine");
+    expect(DOCTRINE_BY_COUNTRY.FR?.stateFile).toBe("paris-doctrine.json");
+    expect(DOCTRINE_BY_COUNTRY.BR?.id).toBe("brasilia-doctrine");
+    expect(DOCTRINE_BY_COUNTRY.BR?.stateFile).toBe("brasilia-doctrine.json");
   });
 
   it("ships a valid JSON example matching antagonistActSchema", () => {

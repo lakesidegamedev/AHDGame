@@ -66,6 +66,11 @@ import {
   lastTurnStrengthChange,
   type StrengthHistoryRow,
 } from "@/lib/corporations/rules/strengthRealizedChange";
+import {
+  loadLicenceActions,
+  scoreCorporateEthics,
+  viewLicenceActions,
+} from "@/lib/corporations/corporateEthics";
 import { corporationHistoryCollection } from "@/lib/db/repositories/corporationHistory";
 import { loadLastTurnReconciliation } from "./corporationDetail/lastTurnReconciliation";
 import { loadArrearsView } from "./corporationDetail/arrears";
@@ -314,7 +319,7 @@ export async function loadCorporationDetailView(args: {
     ])
   );
 
-  const [income, arrears, sovereignCouponArrears] = await Promise.all([
+  const [income, arrears, sovereignCouponArrears, licenceRecords] = await Promise.all([
     computeIncomeStatement({
       db,
       corporation,
@@ -348,6 +353,7 @@ export async function loadCorporationDetailView(args: {
       displayCurrency: (resolveCorpLiquidCurrencyCode(corporation) ?? "USD") as CurrencyCode,
       rates: fxByCurrency,
     }),
+    loadLicenceActions(db, corporation, currentTurn),
   ]);
 
   const financials = {
@@ -452,6 +458,7 @@ export async function loadCorporationDetailView(args: {
       marketingStrength: roundMarketingStrength(corporation.marketingStrength),
       // Size cost on the whole control group, in margin points, as applied last turn.
       managementOverheadPp: Math.round((corporation.managementOverheadPp ?? 0) * 100) / 100,
+      ...(corporation.sprawlSlots !== undefined ? { sprawlSlots: corporation.sprawlSlots } : {}),
       marketingStrengthGrowth: Math.round(income.marketingStrengthGrowth * 1000) / 1000,
       marketingDecayRate: income.marketingDecayRate,
       logisticsBudget: income.logisticsBudget,
@@ -600,6 +607,8 @@ export async function loadCorporationDetailView(args: {
       insiderConcentrationActive: insiderConcentrationPenaltyApplies(corporation),
       parentCorporation: subsidiary.parentCorporationPayload,
       subsidiaries: subsidiary.subsidiariesPayload,
+      conduct: scoreCorporateEthics(corporation, licenceRecords),
+      licenceActions: viewLicenceActions(licenceRecords, gameState?.preset),
       hostileTakeoverEligibility: subsidiary.hostileTakeoverEligibility,
       isFormalizedSubsidiary: subsidiary.isFormalizedSub,
       canFormalizeAsSubsidiary: subsidiary.canFormalizeAsSubsidiary,

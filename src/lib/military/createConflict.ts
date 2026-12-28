@@ -126,6 +126,7 @@ export function buildConflict(input: BuildConflictInput): ConflictDoc {
   // The front opens at the host's own pole. A nation begins a war holding all of
   // its own soil. Only ground neither side owns starts genuinely split.
   const control = initialControl(input.hostCountry, input.sideA, input.sideB);
+  const useSignedScale = input.type === "interstate";
 
   return {
     _id: input.id,
@@ -154,6 +155,7 @@ export function buildConflict(input: BuildConflictInput): ConflictDoc {
     limitedWarSinceTurn: input.startTurn,
     control,
     controlStart: control,
+    ...(useSignedScale ? { occupationScale: "signed_100" as const, signedControl: 0 } : {}),
     status: "active",
     createdBy: input.createdBy,
     startTurn: input.startTurn,

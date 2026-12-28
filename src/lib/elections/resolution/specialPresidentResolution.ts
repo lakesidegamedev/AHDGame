@@ -148,7 +148,9 @@ export async function resolveSpecialPresidentElection(
   const candidates = await electionCandidatesCollection(db)
     .find({
       electionId: election._id,
-      ...(tally.finalized || tally.usPresidentialResult ? {} : { status: "active" }),
+      ...(tally.finalized || tally.usPresidentialResult || tally.directPresidentialResult
+        ? {}
+        : { status: "active" }),
     })
     .toArray();
   if (tally.finalized) {
@@ -163,7 +165,7 @@ export async function resolveSpecialPresidentElection(
   const round = election.specialPresidentRound ?? 1;
   const decision = isNationalUsVote
     ? (tally.usPresidentialResult ?? decideNationalUsPresident(method, round, votes))
-    : decideTwoRoundPresident(votes, round);
+    : (tally.directPresidentialResult ?? decideTwoRoundPresident(votes, round));
   if (decision.outcome === "no_votes") {
     if (!isNationalUsVote) return null;
     await vacatePresidency(db, election, now, "resolved with zero national votes", turn);
@@ -192,17 +194,24 @@ export async function resolveSpecialPresidentElection(
     );
   }
 
+  // Certified before any candidacy closes, so a retry reaches the same result.
+  if (!isNationalUsVote && !tally.directPresidentialResult) {
+    await electionVoteTalliesCollection(db).updateOne(
+      { electionId: election._id, directPresidentialResult: { $exists: false } },
+      { $set: { directPresidentialResult: decision, updatedAt: now } }
+    );
+  }
+
   if (decision.outcome === "runoff") {
     const finalists = decision.finalistIds.map((id) =>
       candidates.find((c) => String(c._id) === id)
     );
     if (finalists.some((c) => !c)) throw new Error("Special presidential runoff lost a finalist");
-    if (isNationalUsVote) {
-      await electionCandidatesCollection(db).updateMany(
-        { electionId: election._id, status: "active" },
-        { $set: { status: "withdrawn", withdrawnAt: now } }
-      );
-    }
+    // A person may hold one active candidacy, so round one closes before round two opens.
+    await electionCandidatesCollection(db).updateMany(
+      { electionId: election._id, status: "active" },
+      { $set: { status: "withdrawn", withdrawnAt: now } }
+    );
     await openRunoff(db, election, finalists as ElectionCandidate[], now, turn);
   } else {
     const winner = candidates.find((c) => String(c._id) === decision.winnerId);

@@ -461,7 +461,15 @@ export default async function GovernorOfficePage({ params }: Props) {
       const activeRef = await getReferendumCollection(db).findOne({
         regionId: regionKey,
         status: {
-          $in: ["requested", "granted", "campaigning", "polling", "actuating"],
+          $in: [
+            "requested",
+            "granted",
+            "campaigning",
+            "polling",
+            "negotiating",
+            "crisis",
+            "actuating",
+          ],
         },
       });
       const lastTerminal = await getReferendumCollection(db)

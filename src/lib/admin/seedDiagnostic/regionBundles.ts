@@ -43,6 +43,7 @@ import { SA_GEOGRAPHY } from "@/lib/countries/sa/geography";
 import { IR_GEOGRAPHY } from "@/lib/countries/ir/geography";
 import { MX_GEOGRAPHY } from "@/lib/countries/mx/geography";
 import { ZA_GEOGRAPHY } from "@/lib/countries/za/geography";
+import { AR_GEOGRAPHY } from "@/lib/countries/ar/geography";
 import { RU_GEOGRAPHY } from "@/lib/countries/ru/geography";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import {
@@ -86,6 +87,7 @@ export const FULL_ERA_REGION_BUNDLES: Partial<
   IR: IR_GEOGRAPHY.regionBundles,
   MX: MX_GEOGRAPHY.regionBundles,
   ZA: ZA_GEOGRAPHY.regionBundles,
+  AR: AR_GEOGRAPHY.regionBundles,
 };
 
 /**

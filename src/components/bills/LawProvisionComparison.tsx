@@ -9,7 +9,7 @@
  */
 
 import { formatCurrencyCompactChip } from "@/lib/utils/formattersCore";
-import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";
+import { useCountryCurrencyPrefix } from "@/hooks/useCountryCurrency";
 import { getMetricDisplayName } from "@/lib/politicalMetrics/names";
 import { POLITICAL_METRIC_COUNTRY_IDS } from "@/lib/politicalMetrics/types";
 import type { PoliticalMetricsCountryId, PoliticalMetricId } from "@/lib/politicalMetrics/types";
@@ -49,12 +49,13 @@ export function LawProvisionComparison({
   /** Selected level index; -1/undefined = nothing selected yet. */
   proposedIndex: number | undefined;
 }) {
+  const currencyPrefix = useCountryCurrencyPrefix();
   const estimates = lt.estimates;
   if (!estimates?.length || currentIndex === undefined) return null;
   const options = lt.policyOptions ?? [];
   const current = estimates[currentIndex];
   const currentName = options[currentIndex]?.name ?? `Level ${currentIndex}`;
-  const prefix = getCurrencyPrefix(countryId);
+  const prefix = currencyPrefix(countryId);
   const hasProposed =
     proposedIndex !== undefined && proposedIndex >= 0 && proposedIndex < estimates.length;
   const proposed = hasProposed ? estimates[proposedIndex] : undefined;
@@ -183,7 +184,8 @@ export function BillFiscalImpactStrip({
     proposedIndex: number | undefined;
   }>;
 }) {
-  const prefix = getCurrencyPrefix(countryId);
+  const currencyPrefix = useCountryCurrencyPrefix();
+  const prefix = currencyPrefix(countryId);
   const priced = rows.filter(
     (r) =>
       r.lt?.estimates?.length &&

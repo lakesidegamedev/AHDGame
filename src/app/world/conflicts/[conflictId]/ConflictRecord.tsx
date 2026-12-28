@@ -7,6 +7,9 @@ import { controlSplitDisplay } from "../controlDisplay";
 import type { ConflictTier } from "@/lib/military/conflictVisibility";
 import type { ForceRow, RecordBattleRow, SideForce } from "./conflictRecordView";
 import { ConflictActions } from "./ConflictActions";
+import { WorldResponsePanel } from "./WorldResponsePanel";
+import type { WarResponseView } from "@/lib/military/queries/warResponse";
+import { TheaterFrontsPanel, type FrontPlanView } from "./TheaterFrontsPanel";
 import { DictateTermsPanel, type DictateTermsView } from "./DictateTermsPanel";
 import { isConflictConcluded } from "@/lib/military/conflictLifecycle";
 import type { ConflictStatus } from "@/lib/db/types/conflict";
@@ -62,6 +65,16 @@ export interface ConflictRecordView {
   control: number;
   controlStart: number;
   partisanResistancePct?: number;
+  signedFrontSummary?: string;
+  activeResistanceLevel?: number;
+  occupierPosture?: string;
+  theaterFronts?: Array<{
+    id: string;
+    name: string;
+    regionIds: string[];
+    weight: number;
+    control: number;
+  }>;
   /** Every entity the war is fought over, anchor first — the conflict zone.
    *  Absent means "just the anchor", as it does on the document. */
   hostEntities?: string[];
@@ -133,6 +146,8 @@ export interface ConflictRecordView {
    * side never see it.
    */
   dictate: DictateTermsView | null;
+  /** What countries outside the war have done, and what the viewer may do. */
+  worldResponse?: WarResponseView;
   /** Everything ConflictActions needs; null when the viewer may not act here. */
   actions: {
     theaterId: string;
@@ -140,6 +155,8 @@ export interface ConflictRecordView {
     positionId: string;
     targets: string[];
     pendingTarget: string | null;
+    /** The front plan and who can be ordered to it. */
+    frontPlan: FrontPlanView;
   } | null;
   /**
    * The viewer nation's generals standing at this front, most senior posting
@@ -673,6 +690,30 @@ export function ConflictRecord({ conflict: c }: { conflict: ConflictRecordView }
                 {c.partisanResistancePct?.toFixed(1)}%.
               </p>
             )}
+            {c.signedFrontSummary && (
+              <p className="mt-1 text-body-sm text-muted">
+                Front line (signed -100% to +100%): {c.signedFrontSummary}
+                {c.activeResistanceLevel != null
+                  ? ` | Resistance: ${c.activeResistanceLevel.toFixed(1)}%`
+                  : ""}
+                {c.occupierPosture ? ` | Posture: ${c.occupierPosture.replace("_", " ")}` : ""}
+              </p>
+            )}
+            {c.theaterFronts && c.theaterFronts.length > 0 && (
+              <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {c.theaterFronts.map((f) => (
+                  <div
+                    key={f.id}
+                    className="rounded border border-card-border bg-card px-2.5 py-1.5 text-body-sm"
+                  >
+                    <span className="font-semibold text-foreground">{f.name}</span>{" "}
+                    <span className="text-muted">
+                      ({f.regionIds.join(", ")}) · {f.control.toFixed(1)}%
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
@@ -716,7 +757,15 @@ export function ConflictRecord({ conflict: c }: { conflict: ConflictRecordView }
                 and never on a resolved war. The routes enforce it again
                 server-side; where it is absent, the reason takes its place. */}
             {c.canAct && c.actions ? (
-              <ConflictActions {...c.actions} />
+              <>
+                <ConflictActions {...c.actions} />
+                <TheaterFrontsPanel
+                  theaterId={c.actions.theaterId}
+                  countryCode={c.actions.countryCode}
+                  positionId={c.actions.positionId}
+                  plan={c.actions.frontPlan}
+                />
+              </>
             ) : (
               c.chain?.locked && <CommandLockedPanel note={c.chain.locked} />
             )}
@@ -777,6 +826,8 @@ export function ConflictRecord({ conflict: c }: { conflict: ConflictRecordView }
             {publicOnly && <HowThisFrontMoves whoDeclares={c.whoDeclares} />}
           </div>
         </div>
+
+        {c.worldResponse && <WorldResponsePanel view={c.worldResponse} />}
 
         {c.battles.length === 0 && c.engagements === 0 && c.unopposedAdvances === 0 ? (
           <div

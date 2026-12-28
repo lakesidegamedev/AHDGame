@@ -64,6 +64,10 @@ function statusLine(ref: ReferendumSummary, currentTurn: number, stateId: string
         : "Campaign under way.";
     case "polling":
       return "The ballots are being counted.";
+    case "negotiating":
+      return "Carried at the ballot box. The two governments are negotiating the exit terms.";
+    case "crisis":
+      return "The exit has broken down. Both governments must choose how to respond.";
     case "actuating":
       return "Carried at the ballot box — the conversion is under way.";
     case "declined":
@@ -97,6 +101,8 @@ export function ReferendumPanel({ countryId, stateId, currentTurn, viewerCanMana
     "granted",
     "campaigning",
     "polling",
+    "negotiating",
+    "crisis",
     "actuating",
   ];
   const hasActiveReferendum = ref != null && ACTIVE_STATUSES.includes(ref.status);

@@ -13,6 +13,8 @@ export interface EntryRuleRace {
   viewerWithdrew?: boolean;
   primaryDurationHours?: number | null;
   isGeneralOnly?: boolean;
+  /** A runoff between finalists, closed to new candidates. */
+  isRunoff?: boolean;
 }
 
 /** Entry is open during the primary (or while a general-only race is active) to a character not already in the race. */
@@ -23,6 +25,7 @@ export function raceEntryBlock(e: EntryRuleRace, amInRace: boolean) {
   if (e.myCountryId && e.countryId && e.myCountryId.toUpperCase() !== e.countryId.toUpperCase()) {
     return "wrongCountry";
   }
+  if (e.isRunoff) return "nominationsUnavailable";
   if (!e.inPrimary && e.isGeneralOnly !== true && e.primaryDurationHours !== 0)
     return "nominationsUnavailable";
   if (e.myCharId === null) return "characterRequired";

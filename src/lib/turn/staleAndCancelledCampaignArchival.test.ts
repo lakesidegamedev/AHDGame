@@ -42,7 +42,9 @@ describe("stale / cancelled election sweeps — campaign archival", () => {
     db.collection("electionCandidates");
     db.collection("campaigns");
     db.collection("bgFoundingAssemblyCounts");
+    db.collection("electionVoteTallies");
     stubFind("bgFoundingAssemblyCounts", []);
+    stubFind("electionVoteTallies", []);
     db.collectionMocks.campaigns!.updateMany.mockResolvedValue({ modifiedCount: 1 });
 
     const { getDb } = await import("@/lib/mongodb");
@@ -76,6 +78,23 @@ describe("stale / cancelled election sweeps — campaign archival", () => {
 
     expect(db.collectionMocks.electionCandidates!.updateMany).not.toHaveBeenCalled();
     expect(db.collectionMocks.campaigns!.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("cleanupStaleElectionCandidates keeps the field of a race that failed to resolve", async () => {
+    const strandedId = new ObjectId();
+    const longAgo = new Date(NOW.getTime() - 48 * 3_600_000);
+    stubFind("elections", [
+      { _id: electionId, endTime: NOW },
+      { _id: strandedId, endTime: longAgo },
+    ]);
+    stubFind("electionVoteTallies", [{ electionId }]);
+    stubElectionCandidates(db, []);
+
+    const { cleanupStaleElectionCandidates } = await import("@/lib/elections/scheduling/engine");
+    await cleanupStaleElectionCandidates(NOW);
+
+    const [filter] = db.collectionMocks.electionCandidates!.updateMany.mock.calls[0];
+    expect(filter.electionId.$in.map(String)).toEqual([strandedId.toHexString()]);
   });
 
   // snapElection's cancellation sweep deliberately has no campaign archival:

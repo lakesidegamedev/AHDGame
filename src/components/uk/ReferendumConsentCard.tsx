@@ -10,7 +10,7 @@ export interface ConsentReferendum {
   id: string;
   regionId: string;
   kind: "independence" | "reunification";
-  status: "requested" | "granted" | "campaigning" | "actuating";
+  status: "requested" | "granted" | "campaigning" | "negotiating" | "crisis" | "actuating";
   campaignCloseTurn: number | null;
   conversionDeadlineTurn: number | null;
   dailConsentRequired: boolean;
@@ -205,6 +205,22 @@ export function ReferendumConsentCard({
                     className="inline-flex items-center gap-1 text-body-sm font-medium text-warning hover:text-warning/80"
                   >
                     View campaign →
+                  </Link>
+                </div>
+              )}
+
+              {(r.status === "negotiating" || r.status === "crisis") && (
+                <div className="mt-2 space-y-2">
+                  <p className="text-body text-muted">
+                    {r.status === "negotiating"
+                      ? "The region voted to leave. The two governments must agree the exit terms before parliament votes on them."
+                      : "The exit has broken down. Both governments must choose how to respond."}
+                  </p>
+                  <Link
+                    href={referendumDetailUrl(countryId, r.regionId)}
+                    className="inline-flex items-center gap-1 text-body-sm font-medium text-warning hover:text-warning/80"
+                  >
+                    {r.status === "negotiating" ? "Open the exit talks" : "Respond to the crisis"}
                   </Link>
                 </div>
               )}

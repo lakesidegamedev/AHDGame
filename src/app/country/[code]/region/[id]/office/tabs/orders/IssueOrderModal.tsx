@@ -16,6 +16,7 @@ import { BILL_CATEGORIES, STATE_BILL_CATEGORIES } from "@shared/constants/legisl
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { getExecutiveOrderName } from "@/lib/constants/countryClientConfig";
 import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";
+import { useCountryCurrencyPrefix } from "@/hooks/useCountryCurrency";
 import { formatCurrencyCompactChip } from "@/lib/utils/formattersCore";
 import {
   classifyPolicyShiftLean,
@@ -168,6 +169,7 @@ export function IssueOrderModal({
   onClose,
   onSuccess,
 }: Props) {
+  const currencyPrefix = useCountryCurrencyPrefix();
   // "custom" is a bill-only flavor category; it has no meaning as an order category.
   const categoryList = (scope === "national" ? BILL_CATEGORIES : STATE_BILL_CATEGORIES).filter(
     (c) => c !== "custom"
@@ -540,7 +542,7 @@ export function IssueOrderModal({
                       {taxRevenueDelta > 0 ? "+" : "−"}
                       {formatCurrencyCompactChip(
                         Math.abs(taxRevenueDelta),
-                        getCurrencyPrefix(upperCountryId)
+                        currencyPrefix(upperCountryId)
                       )}
                       /yr
                     </span>

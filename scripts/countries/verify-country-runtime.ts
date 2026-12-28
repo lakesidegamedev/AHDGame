@@ -552,6 +552,7 @@ const ABSENT_BY_REGISTRY: Array<[string, string, readonly string[]]> = [
       "SA",
       "IR",
       "MX",
+      "AR",
     ],
   ],
   [
@@ -1157,7 +1158,7 @@ const EXPANDED_2027_NPP_ABSENCES: Record<string, string> = {
     "no country-specific demographic category ids; the shared set applies",
 };
 
-for (const cc of ["IN", "AU", "KR", "TW", "SA", "IR", "MX", "ZA"]) {
+for (const cc of ["IN", "AU", "KR", "TW", "SA", "IR", "MX", "ZA", "AR"]) {
   ABSENT_UPSTREAM[cc] = {
     ...(ABSENT_UPSTREAM[cc] ?? {}),
     ...EXPANDED_2027_NPP_ABSENCES,
@@ -1201,7 +1202,7 @@ for (const cc of ["BR", ...ECONOMY_TIER, ...ECONOMY_TIER_NO_CENSUS]) {
     MECHANICS_BY_COUNTRY: "ECON_COUNTRY_CABINET_MECHANICS, shared by nine economy-tier countries",
   };
 }
-for (const cc of ["IN", "AU", "KR", "TW", "SA", "IR", "MX", "ZA"]) {
+for (const cc of ["IN", "AU", "KR", "TW", "SA", "IR", "MX", "ZA", "AR"]) {
   SHARED_UPSTREAM[cc] = {
     MECHANICS_BY_COUNTRY: "ECON_COUNTRY_CABINET_MECHANICS, shared by economy-tier countries",
     COUNTRY_SECTOR_WEIGHTS_1991:

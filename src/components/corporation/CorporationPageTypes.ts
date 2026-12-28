@@ -8,6 +8,8 @@ import type { ShareHoldingTerms } from "@/lib/corporations/rules/holdingTerms";
 import type { ShareOwnershipBalance } from "@/lib/corporations/queries/corporationDetail/shareholders";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { LoyaltyLabel } from "@/lib/market/brandLoyalty";
+import type { LicenceActionView } from "@/lib/corporations/corporateEthics";
+import type { EthicsScore } from "@/lib/corporations/rules/ethicsRanking";
 import type { FillRateBand } from "@/lib/corporations/financialFogOfWar";
 import type { BuildQueueSummary } from "@/lib/corporations/sectorBuildQueue";
 import type { CorpAutopilotAdvisoryKind, CorporateOfficerRole } from "@/lib/db/types/corporation";
@@ -305,6 +307,8 @@ export interface CorporationDetail {
   logisticsStrengthNetChange?: number;
   /** Management overhead applied last turn, margin points, measured on the whole control group. */
   managementOverheadPp?: number;
+  /** Size-weighted site slots sprawl was charged on last turn. */
+  sprawlSlots?: number;
   rdBudget: number;
   rdScore: number;
   /** Absent for outside viewers of a private corporation (redacted). */
@@ -338,6 +342,7 @@ export interface CorporationDetail {
   marketDepthShares?: number;
   totalShares: number;
   publicFloat: number;
+  boardMode?: "none" | "simplified" | "full";
   /** IPO shares issued but awaiting cash-backed market placement. */
   pendingIpoShares?: number;
   /** Approved post-IPO share issuance waiting for the next turn tick to start placing. */
@@ -421,6 +426,9 @@ export interface CorporationDetail {
   indexInclusionActive?: boolean;
   /** One-notch credit downgrade: a public company whose CEO holds over 65% of the shares. */
   insiderConcentrationActive?: boolean;
+  /** Conduct score built from public records, with every factor behind it. */
+  conduct?: EthicsScore;
+  licenceActions?: LicenceActionView[];
   /** Persisted smoothed composite score matching `creditRatingSnapshot`. */
   creditCompositeSnapshot?: number;
   /** Country owner ID for national corporations */
@@ -506,6 +514,10 @@ export interface CorporationDetail {
   }>;
   /** Logged-in CEO may merge if their corp holds >75% */
   hostileTakeoverEligibility?: {
+    /** Banks able to fund the squeeze-out in the buyer's treasury currency. */
+    lenders: { id: string; name: string }[];
+    estimatedCostLocal: number;
+    parentCashLocal: number;
     parentCorporationId: string;
     ownershipPct: number;
     outstandingBonds: number;

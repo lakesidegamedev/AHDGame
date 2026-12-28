@@ -68,6 +68,7 @@ import { SA_ECONOMY } from "@/lib/countries/sa/economy";
 import { IR_ECONOMY } from "@/lib/countries/ir/economy";
 import { MX_ECONOMY } from "@/lib/countries/mx/economy";
 import { ZA_ECONOMY } from "@/lib/countries/za/economy";
+import { AR_ECONOMY } from "@/lib/countries/ar/economy";
 
 /** Zod-compatible tuple for CurrencyCode validation */
 export const ZOD_CURRENCY_ENUM: [CurrencyCode, CurrencyCode, ...CurrencyCode[]] = [
@@ -110,6 +111,7 @@ export const ZOD_CURRENCY_ENUM: [CurrencyCode, CurrencyCode, ...CurrencyCode[]] 
   "IRR",
   "MXN",
   "ZAR",
+  "ARS",
 ];
 
 /**
@@ -166,6 +168,7 @@ export const ZOD_ACTIVE_CURRENCY_ENUM: [CurrencyCode, CurrencyCode, ...CurrencyC
   "IRR",
   "MXN",
   "ZAR",
+  "ARS",
 ];
 
 // ── Spread schedule ──────────────────────────────────────────────────────────
@@ -486,6 +489,7 @@ export const INITIAL_RATES_1953: Partial<Record<CountryId, number>> = {
   IR: 75.75,
   MX: 8.65,
   ZA: 0.357,
+  AR: 5.0,
 };
 
 /**
@@ -584,6 +588,7 @@ export const INITIAL_RATES_2027: Partial<Record<CountryId, number>> = {
   IR: 42000, // IRR/USD official continuity calibration
   MX: 20.0, // MXN/USD continuity calibration
   ZA: 18.52, // ZAR/USD continuity calibration
+  AR: 1150, // ARS/USD continuity calibration
 };
 
 /**
@@ -667,6 +672,7 @@ export const ECONOMIC_BASELINES: Partial<Record<CountryId, EconomicBaseline>> = 
   IR: IR_ECONOMY.economicBaseline,
   MX: MX_ECONOMY.economicBaseline,
   ZA: ZA_ECONOMY.economicBaseline,
+  AR: AR_ECONOMY.economicBaseline,
 };
 
 /**
@@ -721,6 +727,7 @@ export const MONETARY_BASELINES: Record<CountryId, MonetaryBaseline> = {
   IR: IR_ECONOMY.monetary.baseline,
   MX: MX_ECONOMY.monetary.baseline,
   ZA: ZA_ECONOMY.monetary.baseline,
+  AR: AR_ECONOMY.monetary.baseline,
 };
 
 // ── FX Intervention (chair standing policy) ─────────────────────────────────

@@ -3,6 +3,8 @@ import { financialAusteritySpending } from "@/lib/livingConflict/rules/financial
 import { computeHealthcareCoverageDemand } from "@/lib/market/producerMarket/healthcareCoverageRules";
 import { householdTransferFunding } from "@/lib/market/producerMarket/publicBuyerRules";
 import {
+  effectiveByCategory,
+  nationalServiceFunding,
   regionalSupplyLine,
   legacyProgramProtected,
   suppliedCategories,
@@ -127,5 +129,48 @@ describe("legislated cash reaching consumers", () => {
     });
     expect(suppliedCategories(annual, lines, undefined)).toEqual(annual);
     expect(annual.healthcare).toBe(1440);
+  });
+
+  it("applies 50/100/150% school votes once from authorizedSpending and reports plan vs allowed", () => {
+    const budgetBase = {
+      countryId: "US",
+      authorizedSpending: {
+        byCategory: { education: 48000 },
+        supplyPrograms: [
+          { programId: "schools", category: "education", annual: 48000, protected: false },
+        ],
+      },
+      spending: {
+        byCategory: { education: 12000 },
+        supplyPrograms: [
+          { programId: "schools", category: "education", annual: 48000, protected: false },
+        ],
+      },
+    };
+    const atPercent = (percent: number) => ({
+      ...budgetBase,
+      legislativeSupply: {
+        revision: 1,
+        grants: [
+          {
+            periodStart: 49,
+            kind: "annual" as const,
+            effectiveTurn: 50,
+            through: 96,
+            billId: `vote-${percent}`,
+            lines: [{ programId: "schools", percent }],
+          },
+        ],
+      },
+    });
+    expect(effectiveByCategory(atPercent(50), 50, 1, "national").education).toBe(24000);
+    expect(effectiveByCategory(atPercent(100), 50, 1, "national").education).toBe(48000);
+    expect(effectiveByCategory(atPercent(150), 50, 1, "national").education).toBe(72000);
+
+    const summary = nationalServiceFunding(atPercent(50), 50, 1);
+    expect(summary).toMatchObject({
+      turn: 50,
+      lines: [{ category: "education", planned: 48000, available: 24000 }],
+    });
   });
 });

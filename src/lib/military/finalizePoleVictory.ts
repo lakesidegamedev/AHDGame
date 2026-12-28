@@ -26,7 +26,9 @@ export async function finalizePoleVictory(
   const liveAtPole = {
     _id: conflict._id,
     status: { $nin: ["resolved", "terms_pending"] },
-    control: victor === "A" ? 0 : 100,
+    ...(conflict.occupationScale === "signed_100"
+      ? { signedControl: victor === "A" ? -100 : 100 }
+      : { control: victor === "A" ? 0 : 100 }),
     poleSide: victor,
     poleSinceTurn: { $ne: null },
   } as Filter<ConflictDoc>;

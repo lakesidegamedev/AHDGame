@@ -1,5 +1,6 @@
 import type { ObjectId } from "mongodb";
 import type { CountryId } from "@/lib/constants/countriesCoreTables";
+import type { SovereigntyConcession } from "@/lib/governorOffice/devolution/concessions";
 
 /**
  * Devolution Policy stance, chosen by UK First Ministers (SCO/WAL/NIR).
@@ -60,6 +61,12 @@ export interface GovernorOfficeState {
       }
     >
   >;
+  /** National office only: pre-ballot and campaign concession compacts. */
+  sovereigntyConcessions?: SovereigntyConcession[];
+  /** National office only: consecutive referendum declines per bid id. */
+  consecutiveDeclines?: Record<string, number>;
+  /** National office only: accumulated sovereignty standoff unrest (0..100). */
+  sovereigntyUnrest?: Record<string, number>;
 
   createdAt: Date;
   updatedAt: Date;

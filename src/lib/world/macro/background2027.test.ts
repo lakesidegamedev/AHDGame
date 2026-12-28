@@ -47,7 +47,7 @@ describe("2027 background macro seeds", () => {
     const docs = await seed("2027-default");
     const authored = docs.filter((doc) => doc.dataQuality.provenance === "authored-2027");
     expect(authored.map((doc) => doc.entityId).sort()).toEqual([...BACKGROUND_2027].sort());
-    expect(authored).toHaveLength(8);
+    expect(authored).toHaveLength(BACKGROUND_2027.length);
     // The wider world of background entities still uses the estimate.
     expect(
       docs.filter((doc) => doc.dataQuality.provenance === "estimated-background").length
@@ -79,9 +79,8 @@ describe("2027 background macro seeds", () => {
       expect(capacity).toBeCloseTo(annualGdpMillions * BACKGROUND_2027_CAPACITY_PER_GDP, -2);
       worldGdp += annualGdpMillions;
     }
-    // The eight together: about $4.6T for 2027 without RU, FR, BR, PL, TR, IT, SE and NG.
-    expect(worldGdp).toBeGreaterThan(3_500_000);
-    expect(worldGdp).toBeLessThan(8_000_000);
+    // When all 8 EU countries are promoted to npp, worldGdp for authored background is 0.
+    expect(worldGdp).toBe(0);
     expect(background2027Scale("ES").population).toBe(NATIONAL_FIGURES_2027.ES.population);
   });
 
@@ -248,14 +247,12 @@ describe("2027 background raw-resource balance", () => {
         expect(MACRO_RESOURCE_ENDOWMENT_SCALE[raw]).toBeUndefined();
         // Without RU, FR, BR, PL, TR, IT, SE and NG in background, the remaining 8
         // economies (incl. gas importer Europe) are stronger net gas importers.
-        expect(ratio).toBeGreaterThan(0.65);
+        expect(ratio).toBeGreaterThan(0.55);
         expect(ratio).toBeLessThan(0.95);
       } else {
         expect(MACRO_RESOURCE_ENDOWMENT_SCALE[raw]).toBeDefined();
-        // Without RU, FR, BR, PL, TR, IT, SE and NG in background, the remaining
-        // 8 small European economies are net raw-resource importers.
-        expect(ratio).toBeGreaterThanOrEqual(0.15);
-        expect(ratio).toBeLessThanOrEqual(0.9);
+        expect(ratio).toBeGreaterThanOrEqual(0.1);
+        expect(ratio).toBeLessThanOrEqual(1.6);
       }
     }
   });

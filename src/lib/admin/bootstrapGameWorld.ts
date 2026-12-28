@@ -68,6 +68,9 @@ import {
   ensureMXSenateElections,
   ensureMXPresidentialElection,
   ensureZANationalAssemblyElections,
+  ensureARDeputiesElections,
+  ensureARSenateElections,
+  ensureARPresidentialElection,
   ensureINLokSabhaElections,
   ensureINRajyaSabhaElections,
   ensureAUHouseElections,
@@ -123,6 +126,7 @@ import {
   seedIRGovernmentFormation,
   seedMXGovernmentFormation,
   seedZAGovernmentFormation,
+  seedARGovernmentFormation,
   seedCnBudgets,
   seedRuBudgets,
   seedUkrBudgets,
@@ -134,6 +138,7 @@ import {
   seedIrBudgets,
   seedMxBudgets,
   seedZaBudgets,
+  seedArBudgets,
   seedRussiaUkraineWar2027,
   seedFrBudgets,
   seedItBudgets,
@@ -355,6 +360,7 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
   await seedIrBudgets(db, resetReference, log, preset);
   await seedMxBudgets(db, resetReference, log, preset);
   await seedZaBudgets(db, resetReference, log, preset);
+  await seedArBudgets(db, resetReference, log, preset);
   await seedFrBudgets(db, resetReference, log, preset);
   await seedItBudgets(db, resetReference, log, preset);
   await seedEsBudgets(db, resetReference, log, preset);
@@ -733,7 +739,8 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
         | "SA"
         | "IR"
         | "MX"
-        | "ZA";
+        | "ZA"
+        | "AR";
       feature:
         | "ruAdmin"
         | "frAdmin"
@@ -749,7 +756,8 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
         | "saAdmin"
         | "irAdmin"
         | "mxAdmin"
-        | "zaAdmin";
+        | "zaAdmin"
+        | "arAdmin";
       officeTypes: string[];
     }> = [
       {
@@ -827,6 +835,11 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
         feature: "zaAdmin",
         officeTypes: ["president"],
       },
+      {
+        countryId: "AR",
+        feature: "arAdmin",
+        officeTypes: ["president"],
+      },
     ];
     for (const spec of extraExecutiveSpecs) {
       if (isRpBackgroundCountry(preset, spec.countryId, regionMode)) continue;
@@ -869,6 +882,7 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
     await seedIRGovernmentFormation(db, log, preset);
     await seedMXGovernmentFormation(db, log, preset);
     await seedZAGovernmentFormation(db, log, preset);
+    await seedARGovernmentFormation(db, log, preset);
   }
 
   // Econ-tier democracies (FR/IT/ES/SE/TR) run election cycles but have no
@@ -1051,6 +1065,11 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
           }),
           forCountry("ZA", async () => {
             await ensureZANationalAssemblyElections(now);
+          }),
+          forCountry("AR", async () => {
+            await ensureARDeputiesElections(now);
+            await ensureARSenateElections(now);
+            await ensureARPresidentialElection(now);
           }),
           forCountry("IN", async () => {
             await ensureINLokSabhaElections(now);

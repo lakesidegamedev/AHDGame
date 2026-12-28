@@ -37,6 +37,7 @@ import {
   STOCK_SPLIT_PREV_ANCHOR_MAX_RATIO,
 } from "@/lib/constants/corporations";
 import { IMF_BAILOUT_SHARE_PRICE_MULTIPLIER } from "@/lib/imf/constants";
+import type { SharePriceParts } from "@/lib/corporations/rules/lastTurnMoves";
 import { indexInclusionPriceMultiplier } from "@/lib/corporations/indexOwnership";
 
 /** Per-corp inputs to the share-price formula. All monetary fields are ₳ (anchor). */
@@ -169,11 +170,13 @@ export function quarterlyReportFactor(
 
 /**
  * Compute share prices for all corps. Returns corpId → price (₳, rounded to 2dp).
- * Pure: no DB writes, no mutation of inputs.
+ * Pure: no DB writes, no mutation of inputs. `partsByCorpId`, when given, receives
+ * the per-share components (₳) behind each price before the per-turn limit.
  */
 export function computeSharePrices(
   inputs: SharePriceInput[],
-  currentTurn: number
+  currentTurn: number,
+  partsByCorpId?: Map<string, SharePriceParts>
 ): Map<string, number> {
   const result = new Map<string, number>();
 
@@ -278,6 +281,30 @@ export function computeSharePrices(
     // (corp 44: M = 0.7011, ratio 0.9465 for 18 turns) until it fell to the
     // ₳1.00 limiter floor and snapped back to M x fundamental in one turn.
     const multipliedFundamental = fundamentalValue * concentrationMultiplier * inclusionMultiplier;
+
+    if (partsByCorpId && i.totalShares > 0) {
+      const scale =
+        subsidiarySprawlMultiplier(i.subsidiaryCount ?? 0) *
+        clampQuarterlyReportFactor(i.quarterlyReportFactor ?? 1) *
+        concentrationMultiplier *
+        inclusionMultiplier;
+      // Book value below zero adds nothing to the price, so neither do its parts.
+      const book =
+        tangibleBook > 0 ? (FUNDAMENTAL_TANGIBLE_BOOK_WEIGHT * scale) / i.totalShares : 0;
+      const income = scale * reliancePenalty;
+      partsByCorpId.set(i.corpId, {
+        cash: i.liquidCapitalAnchor * book,
+        sites: (i.sectorNPVAnchor + Math.max(0, i.constructionInProgressAnchor ?? 0)) * book,
+        holdings:
+          (BANK_EQUITY_VALUATION_WEIGHT * (i.bankEquityAnchor ?? 0) +
+            (i.techAssetValueAnchor ?? 0) +
+            BOND_INCOME_SHARE_PRICE_DISCOUNT * i.bondHoldingsAnchor) *
+          book,
+        debt: -i.issuedBondDebt * book,
+        earnings: FUNDAMENTAL_EARNINGS_POWER_WEIGHT * earningsPowerPerShare * income,
+        growth: FUNDAMENTAL_GROWTH_PREMIUM_WEIGHT * growthPremiumPerShare * income,
+      });
+    }
 
     const clampedPrev = clampSplitCooldownPrevAnchor(i.previousSharePrice, multipliedFundamental);
     const rawPrice = inSplitCooldown

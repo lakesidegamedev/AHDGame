@@ -72,6 +72,13 @@
       "newProgramsSlice": "Nouveaux programmes",
       "subsidiesSlice": "Subventions",
       "segments": {
+        "welfare": "Aide sociale",
+        "social": "Services sociaux",
+        "publicSafety": "Sécurité publique",
+        "transport": "Transport",
+        "housing": "Logement",
+        "other": "Autres",
+        "sectorSubsidies": "Subventions sectorielles",
         "healthcare": "Santé",
         "defense": "Défense",
         "economy": "Économie",
@@ -476,6 +483,13 @@
       "collectedFromCorpCashNote": "Prélevé directement sur la trésorerie des entreprises chaque tour",
       "backgroundEconomyNetted": "Économie de fond (nette)",
       "residualGdpBaseNote": "Base résiduelle du PIB après déduction de la base réelle"
+    },
+    "serviceFunding": {
+      "title": "Services publics au tour {turn}",
+      "note": "Comparez le plan annuel avec ce que chaque service peut dépenser selon la loi en vigueur. Le relevé du trésor indique les paiements effectifs.",
+      "service": "Service",
+      "planned": "Plan annuel",
+      "available": "Autorisé"
     }
   }
 }

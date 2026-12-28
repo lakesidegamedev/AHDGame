@@ -62,7 +62,8 @@ export type CurrencyCode =
   | "SAR"
   | "IRR"
   | "MXN"
-  | "ZAR";
+  | "ZAR"
+  | "ARS";
 
 /** Map country → home currency. Authoritative source for this mapping. */
 export const COUNTRY_CURRENCY_MAP: Record<CountryId, CurrencyCode> = {
@@ -112,6 +113,7 @@ export const COUNTRY_CURRENCY_MAP: Record<CountryId, CurrencyCode> = {
   IR: "IRR",
   MX: "MXN",
   ZA: "ZAR",
+  AR: "ARS",
 };
 
 /**
@@ -162,6 +164,7 @@ export const CURRENCY_ANCHOR_COUNTRY: Record<CurrencyCode, CountryId> = {
   IRR: "IR",
   MXN: "MX",
   ZAR: "ZA",
+  ARS: "AR",
 };
 
 /**
@@ -240,6 +243,7 @@ export const FOREX_ACTIVE_CURRENCIES: CurrencyCode[] = [
   "IRR",
   "MXN",
   "ZAR",
+  "ARS",
 ];
 
 /** Human-readable currency symbols for display */
@@ -283,6 +287,7 @@ export const CURRENCY_SYMBOLS: Record<CurrencyCode, string> = {
   IRR: "﷼",
   MXN: "MX$",
   ZAR: "R",
+  ARS: "AR$",
 };
 
 /** Presets where the Eurozone currency union had not yet been formed.
