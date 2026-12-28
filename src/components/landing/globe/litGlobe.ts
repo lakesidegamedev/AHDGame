@@ -219,7 +219,7 @@ export function renderGlobe(
   ctx.arc(cx, cy, radius, 0, Math.PI * 2);
   ctx.clip();
 
-  // Land in Paradox-style political colors when enabled, else by tier.
+  // Land in Omniatlas-style political colors when enabled, else by tier.
   for (const land of scene.land) {
     ctx.beginPath();
     path(land.geometry);
@@ -239,11 +239,11 @@ export function renderGlobe(
 
   // Borders under the shading so they dim with the night; coasts a touch brighter.
   ctx.lineJoin = "round";
-  ctx.lineWidth = hair;
+  ctx.lineWidth = hair * (political ? 1.15 : 1);
   ctx.strokeStyle = accent
     ? `${accent}66`
     : political
-      ? "rgba(15, 23, 42, 0.55)"
+      ? "rgba(15, 23, 42, 0.72)"
       : "rgba(205, 220, 240, 0.34)";
   ctx.beginPath();
   path(scene.borders);
