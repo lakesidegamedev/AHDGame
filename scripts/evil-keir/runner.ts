@@ -224,10 +224,6 @@ async function runCountryOnce(
   token: string,
   options: CliOptions
 ): Promise<{ configuredCountries: SupportedCountry[] }> {
-  const doctrine = doctrineForCountry(countryId);
-  const statePath = path.join(options.stateDir, doctrine.stateFile);
-  const state = await readState(statePath, countryId, doctrine.id);
-
   const briefRes = await fetch(`${options.baseUrl}/api/internal/antagonist/${countryId}/brief`, {
     headers: { Authorization: `Bearer ${token}` },
   });
@@ -237,6 +233,7 @@ async function runCountryOnce(
   }
   const brief = (await briefRes.json()) as {
     currentTurn?: number;
+    preset?: string | null;
     evilKeirConfig?: { enabled?: boolean; mode?: string; countries?: unknown };
     control?: { isTargeted?: boolean; skipReason?: string | null };
   };
@@ -254,6 +251,10 @@ async function runCountryOnce(
     console.log(`[evil-keir:${countryId}] skipped (${brief.control.skipReason ?? "not-targeted"})`);
     return { configuredCountries };
   }
+
+  const doctrine = doctrineForCountry(countryId, brief.preset);
+  const statePath = path.join(options.stateDir, doctrine.stateFile);
+  const state = await readState(statePath, countryId, doctrine.id);
 
   const llm = await callAntagonistLlm({
     countryId,

@@ -87,28 +87,21 @@ export interface EraRosterSpec {
 const ERA_ROSTER_LITERAL = {
   "1953-default": {
     default: "absent",
-    player: ["US", "UK", "RU", "DD"],
-    // The Warsaw Pact six are economy-preview here, NOT npp. Every spawner
-    // behind them (ensureEasternBlocAssemblyElections, BLOC_CHAMBERS_1953) is
-    // gated on countryGameStates.status in {beta, active}; demoting them to
-    // coming-soon makes all of it silently no-op, which is the pre-
-    // production bug. ES is absent from this list on purpose: the 1953 manifest
-    // demotes Franco's Spain to a US-sphere macro entity (outside the UN until
-    // 1955), so it is npp here and econ only from 1979.
-    econ: [
+    // 1953 is a European world: players and AI leaders run the states on both
+    // sides of the divide, and Washington is an AI-led superpower nobody joins.
+    player: [
+      "UK",
       "FR",
-      "IT",
-      "SE",
-      "TR",
       "DE",
-      "JP",
-      "CN",
-      "BR",
-      "NG",
+      "IT",
       "IE",
-      "AT",
+      "SE",
       "FI",
+      "AT",
       "GR",
+      "TR",
+      "RU",
+      "DD",
       "PL",
       "CS",
       "HU",
@@ -116,6 +109,11 @@ const ERA_ROSTER_LITERAL = {
       "BG",
       "YU",
     ],
+    // Fully simulated and visible, but not joinable. ES is absent from this
+    // list on purpose: the 1953 manifest demotes Franco's Spain to a US-sphere
+    // macro entity (outside the UN until 1955), so it is npp here and econ only
+    // from 1979.
+    econ: ["US", "JP", "CN", "BR", "NG"],
     npp: ["ES", "UKR"],
     // Seeded by the Warsaw-Pact pack (bootstrapGameWorld, behind the
     // isEasternBlocEra gate) but held out of COUNTRY_ORDER on purpose.

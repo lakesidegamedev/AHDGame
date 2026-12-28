@@ -47,7 +47,7 @@ describe("world entity map snapshot", () => {
       entityId: "IE",
       simulationTier: "full-autonomous",
       autonomousReady: true,
-      playerReady: false,
+      playerReady: true,
     });
     expect(snapshot.byFeatureId["616"]).toMatchObject({
       entityId: "PL",
@@ -56,14 +56,14 @@ describe("world entity map snapshot", () => {
     });
   });
 
-  it("maps re-promoted FR/IT/SE/TR as full-autonomous economy-preview", () => {
+  it("maps re-promoted FR/IT/SE/TR as full-autonomous and player-ready", () => {
     const snapshot = getWorldEntityMapSnapshot("1953-default");
     // France ISO 250; Italy 380; Sweden 752; Turkey 792
     expect(snapshot.byFeatureId["250"]).toMatchObject({
       entityId: "FR",
       simulationTier: "full-autonomous",
       autonomousReady: true,
-      playerReady: false,
+      playerReady: true,
     });
     expect(snapshot.byFeatureId["380"]).toMatchObject({
       entityId: "IT",

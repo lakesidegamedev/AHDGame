@@ -146,20 +146,20 @@ describe("1953 landing tiers", () => {
   const lookup = lookupFor("1953");
   const tierOf = (featureId: string): CountryTier => tierForFeature(lookup, featureId);
 
-  it("colours the four playable nations as Player Nations", () => {
-    expect(tierOf("840")).toBe("player"); // United States
+  it("colours the playable European nations as Player Nations", () => {
     expect(tierOf("826")).toBe("player"); // United Kingdom
     expect(tierOf("643")).toBe("player"); // Soviet Union
     expect(lookup.get("bi:DD")).toBe("player"); // East Germany overlay blob
+    expect(tierOf("616")).toBe("player"); // Poland
+    expect(tierOf("348")).toBe("player"); // Hungary
+    expect(tierOf("642")).toBe("player"); // Romania
+    expect(tierOf("100")).toBe("player"); // Bulgaria
+    expect(tierOf("250")).toBe("player"); // France
+    expect(tierOf("380")).toBe("player"); // Italy
   });
 
-  it("colours the Warsaw Pact bloc as Economic Powers, not just the West", () => {
-    expect(tierOf("616")).toBe("economic"); // Poland
-    expect(tierOf("348")).toBe("economic"); // Hungary
-    expect(tierOf("642")).toBe("economic"); // Romania
-    expect(tierOf("100")).toBe("economic"); // Bulgaria
-    // …alongside the Western economies.
-    expect(tierOf("250")).toBe("economic"); // France
+  it("colours the AI-led United States as an Economic Power nobody joins", () => {
+    expect(tierOf("840")).toBe("economic"); // United States
     expect(tierOf("392")).toBe("economic"); // Japan
   });
 

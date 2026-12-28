@@ -1,6 +1,6 @@
 # Project Evil Keir Standalone Runner
 
-Runs asynchronously outside `processTurn` as independent antagonist state brains for any full-simulation country configured in `evilKeirConfig.countries`. Built-in doctrines cover `RU`, `CN`, `DE`, `UK` and `JP`; any other country uses a clean coalition fallback doctrine.
+Runs asynchronously outside `processTurn` as independent antagonist state brains for any full-simulation country configured in `evilKeirConfig.countries`. Built-in doctrines cover `RU`, `CN`, `DE`, `UK` and `JP`; any other country uses a clean coalition fallback doctrine. A 1953 world uses its own doctrines (`src/lib/antagonist/rules/doctrines1953.ts`), including the AI-led United States.
 
 Each pass calls `GET /api/internal/antagonist/[code]/brief`, invokes Ollama Cloud through `src/lib/antagonist/llm.ts` (`callAntagonistLlm`), and submits the chosen action plus concise `policyGoals` to `POST /api/internal/antagonist/[code]/act`. Countries are processed with bounded concurrency.
 

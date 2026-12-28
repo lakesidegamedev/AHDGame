@@ -6,7 +6,9 @@ import {
   ANTAGONIST_EXAMPLE_JSON,
   DOCTRINE_BY_COUNTRY,
   buildAntagonistSystemPrompt,
+  doctrineForCountry,
 } from "./prompts";
+import { ERA_ROSTER } from "@/lib/world/eraRoster";
 
 function extractSchemaActionTypes(): string[] {
   const types = new Set<string>();
@@ -96,6 +98,21 @@ describe("antagonist runner prompts", () => {
     expect(DOCTRINE_BY_COUNTRY.FR?.stateFile).toBe("paris-doctrine.json");
     expect(DOCTRINE_BY_COUNTRY.BR?.id).toBe("brasilia-doctrine");
     expect(DOCTRINE_BY_COUNTRY.BR?.stateFile).toBe("brasilia-doctrine.json");
+  });
+
+  it("gives every 1953 government a doctrine of its era, with its own memory file", () => {
+    for (const countryId of [...ERA_ROSTER["1953-default"].player!, "US"]) {
+      const doctrine = doctrineForCountry(countryId, "1953-default");
+      expect(doctrine.id, countryId).toContain("1953");
+      expect(doctrine.stateFile, countryId).not.toBe(DOCTRINE_BY_COUNTRY[countryId]?.stateFile);
+      expect(doctrine.systemPrompt, countryId).toContain("- sponsor_european_treaty:");
+      for (const modern of ["semiconductor", "Ukraine theater", "chip supply", "NATO and EU"]) {
+        expect(doctrine.systemPrompt.includes(modern), `${countryId} ${modern}`).toBe(false);
+      }
+      expect(doctrine.systemPrompt.includes("\u2014")).toBe(false);
+    }
+    expect(doctrineForCountry("US", "1953-default").persona).toContain("superpower");
+    expect(doctrineForCountry("RU").id).toBe("moscow-doctrine");
   });
 
   it("ships a valid JSON example matching antagonistActSchema", () => {

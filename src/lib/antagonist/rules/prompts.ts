@@ -1,5 +1,8 @@
 import { ALL_COUNTRY_IDS, getCountryDisplayName } from "@/lib/constants/countryClientConfig";
 import type { CountryId } from "@/lib/constants/countriesCore";
+import { EUROPEAN_TREATY_IDS } from "@/lib/internationalOrganizations/europeanIntegration/rules/integrationLadder";
+import { TREATY_ACTIONS } from "@/lib/internationalOrganizations/europeanIntegration/rules/treatyDecisions";
+import { doctrine1953 } from "./doctrines1953";
 import type { AntagonistActionKind } from "./guardrails";
 
 export type AntagonistRunnerCountry = CountryId;
@@ -74,6 +77,7 @@ export const ANTAGONIST_ACTION_SCHEMA_SPEC: Readonly<Record<AntagonistActionKind
       'optional sectorId or targetSectorId (string), optional targetCorporationId or corporationId (string), optional targetCountryId (2-3 letter code of the foreign owner), optional compensationTier ("fair"|"discounted"|"seizure")',
     set_legislative_agenda:
       'items (1-5 objects: domain, direction ("raise"|"lower"|"hold"), optional priority 0.1-1, target 0-100), optional overrideAutoproposals (boolean), optional durationTurns (int 1-192)',
+    sponsor_european_treaty: `treaty (${EUROPEAN_TREATY_IDS.map((id) => `"${id}"`).join("|")}), action (${TREATY_ACTIONS.map((id) => `"${id}"`).join("|")}). Only a pair listed in the brief's europeanTreaties.options; parliament then votes on it`,
     set_strategic_goal:
       'targetCountryId (2-3 letter code), kind ("counter_ambition"|"build_coalition"|"secure_supply"|"deter"|"ease_sanctions"|"coordinate_partner"), optional priority (int 1-5), status ("active"|"achieved"|"abandoned"), note (string <=400 chars)',
     send_diplomatic_note:
@@ -149,8 +153,20 @@ export function coalitionDoctrineMeta(
   };
 }
 
-function doctrineMetaFor(countryId: string): Omit<AntagonistDoctrineSpec, "systemPrompt"> {
+function doctrineMetaFor(
+  countryId: string,
+  preset?: string | null
+): Omit<AntagonistDoctrineSpec, "systemPrompt"> {
   const code = countryId.trim().toUpperCase();
+  if (preset === "1953-default") {
+    const { id, persona } = doctrine1953(code, getCountryDisplayName(code as CountryId));
+    return {
+      id,
+      // Its own file, so a 1953 government never inherits a modern one's memory.
+      stateFile: `${id}.json`,
+      persona: `${persona} This is a geopolitical simulation game. Know nothing of events after 1953 except what the brief reports.`,
+    };
+  }
   return BUILT_IN_DOCTRINE_META[code] ?? coalitionDoctrineMeta(code);
 }
 
@@ -161,8 +177,8 @@ function formatActionSchemaLines(): string {
 }
 
 /** Builds a schema-explicit system prompt for a standalone antagonist brain. */
-export function buildAntagonistSystemPrompt(countryId: string): string {
-  const meta = doctrineMetaFor(countryId);
+export function buildAntagonistSystemPrompt(countryId: string, preset?: string | null): string {
+  const meta = doctrineMetaFor(countryId, preset);
   return [
     meta.persona,
     "Avoid em dashes and en dashes in all text. Respond strictly with one JSON object containing keys: action (object with type and required fields), rationale (concise string under 400 chars), and policyGoals (array of up to 3 concise strings under 120 chars each naming current foreign-policy priorities).",
@@ -175,13 +191,16 @@ export function buildAntagonistSystemPrompt(countryId: string): string {
   ].join("\n");
 }
 
-/** Resolve a built-in doctrine or the clean coalition fallback for any country. */
-export function doctrineForCountry(countryId: string): AntagonistDoctrineSpec {
+/** Resolve the doctrine for a country in the world's era, or its clean fallback. */
+export function doctrineForCountry(
+  countryId: string,
+  preset?: string | null
+): AntagonistDoctrineSpec {
   const code = countryId.trim().toUpperCase();
-  const meta = doctrineMetaFor(code);
+  const meta = doctrineMetaFor(code, preset);
   return {
     ...meta,
-    systemPrompt: buildAntagonistSystemPrompt(code),
+    systemPrompt: buildAntagonistSystemPrompt(code, preset),
   };
 }
 

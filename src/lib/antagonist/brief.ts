@@ -59,6 +59,7 @@ import {
   isEvilKeirTargetedCountry,
   resolveEvilKeirConfig,
 } from "./rules/config";
+import { loadEuropeanTreatyBrief, type EuropeanTreatyBrief } from "./europeanTreaties";
 import {
   summarizeEmergingTheaters,
   type AiCoordinationSummary,
@@ -205,6 +206,8 @@ export interface AntagonistBrief {
   /** Neutral transshipment channels around embargoes involving this country. */
   sanctionsEvasionChannels: SanctionsEvasionChannel[];
   coalitionAgenda: GoverningAgenda | null;
+  /** European treaties and what this country may decide; null outside treaty worlds. */
+  europeanTreaties: EuropeanTreatyBrief | null;
   strategicGoals: AntagonistStrategicGoal[];
   bilateralPostures: BilateralPostureSummary[];
   playerAmbitions: PlayerAmbitionSummary[];
@@ -550,7 +553,7 @@ export async function buildAntagonistBrief(db: Db, countryId: CountryId): Promis
     };
   });
 
-  const [diplomacySlice, cyberReadings] = await Promise.all([
+  const [diplomacySlice, cyberReadings, europeanTreaties] = await Promise.all([
     loadAntagonistDiplomacyBriefSlice(db, countryId, currentTurn, {
       ownStrategicGoals: countryState?.antagonistStrategicGoals ?? [],
       ownInboundNotes: countryState?.antagonistDiplomaticInbox ?? [],
@@ -561,6 +564,7 @@ export async function buildAntagonistBrief(db: Db, countryId: CountryId): Promis
       pendingLegislation,
     }),
     loadCyberResilience(db, [countryId]).catch(() => []),
+    loadEuropeanTreatyBrief(db, countryId),
   ]);
   const cyberResilience = cyberReadings[0]?.resilience ?? null;
   const emergingTheaters = summarizeEmergingTheaters(livingConflicts);
@@ -755,6 +759,7 @@ export async function buildAntagonistBrief(db: Db, countryId: CountryId): Promis
       currentTurn,
     }).filter((c) => c.enforcerCountry === countryId || c.intermediaryCountry === countryId),
     coalitionAgenda: government?.governingAgenda ?? null,
+    europeanTreaties,
     strategicGoals: diplomacySlice.strategicGoals,
     bilateralPostures: diplomacySlice.bilateralPostures,
     playerAmbitions: diplomacySlice.playerAmbitions,

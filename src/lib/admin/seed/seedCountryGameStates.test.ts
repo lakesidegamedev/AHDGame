@@ -17,11 +17,10 @@ describe("manifest-backed preset country enablement", () => {
       economyPreview: false,
       status: "active",
     });
-    // FR was re-promoted to economy-preview Tier 1 after false #3723 demotion.
     expect(getPresetEnablementTier("1953-default", "FR")).toEqual({
-      enabledForPlayers: false,
-      economyPreview: true,
-      status: "beta",
+      enabledForPlayers: true,
+      economyPreview: false,
+      status: "active",
     });
     expect(getPresetEnablementTier("1953-default", "JP")).toEqual({
       enabledForPlayers: false,
@@ -33,16 +32,15 @@ describe("manifest-backed preset country enablement", () => {
       economyPreview: true,
       status: "beta",
     });
-    // Ireland is non-playable but its Tier-1 sectors remain investable in 1953.
     expect(getPresetEnablementTier("1953-default", "IE")).toEqual({
-      enabledForPlayers: false,
-      economyPreview: true,
-      status: "beta",
+      enabledForPlayers: true,
+      economyPreview: false,
+      status: "active",
     });
     expect(getPresetEnablementTier("1953-default", "PL")).toEqual({
-      enabledForPlayers: false,
-      economyPreview: true,
-      status: "beta",
+      enabledForPlayers: true,
+      economyPreview: false,
+      status: "active",
     });
   });
 
@@ -56,19 +54,25 @@ describe("manifest-backed preset country enablement", () => {
    * `coming-soon` and every one of those spawners silently no-ops, exactly as
    * the pre-#3747 production world did. Assert all seven, not just PL.
    */
-  it("seeds the Warsaw Pact six + Nigeria at the beta tier that unblocks their spawners", () => {
+  it("seeds the Warsaw Pact six + Nigeria at a live status that unblocks their spawners", () => {
     for (const countryId of ["PL", "CS", "HU", "RO", "BG", "YU", "NG"] as const) {
-      expect(getPresetEnablementTier("1953-default", countryId), countryId).toEqual({
-        enabledForPlayers: false,
-        economyPreview: true,
-        status: "beta",
-      });
+      expect(["beta", "active"], countryId).toContain(
+        getPresetEnablementTier("1953-default", countryId)?.status
+      );
     }
   });
 
-  it("keeps US out of countryGameStates because it uses global GameState", () => {
-    expect(getPresetEnablementTier("1953-default", "US")).toBeNull();
-    expect(getPresetEnablementCountries("1953-default")).not.toContain("US");
+  it("keeps an open US out of the enablement map because it uses global GameState", () => {
+    expect(getPresetEnablementTier("2019-default", "US")).toBeNull();
+    expect(getPresetEnablementCountries("2019-default")).not.toContain("US");
+  });
+
+  it("closes the US to players in 1953 while keeping it simulated", () => {
+    expect(getPresetEnablementTier("1953-default", "US")).toEqual({
+      enabledForPlayers: false,
+      economyPreview: true,
+      status: "beta",
+    });
   });
 
   /**
@@ -112,7 +116,19 @@ describe("manifest-backed preset country enablement", () => {
     const playerWrites = db.collectionMocks.countryGameStates!.updateOne.mock.calls.filter(
       (call) => call[1].$set.enabledForPlayers === true
     );
-    expect(playerWrites.map((call) => call[0]._id).sort()).toEqual(["DD", "RU", "UK"]);
+    expect(playerWrites.map((call) => call[0]._id).sort()).toEqual(
+      ["AT", "BG", "CS", "DD", "DE", "FI", "FR", "GR", "HU"].concat([
+        "IE",
+        "IT",
+        "PL",
+        "RO",
+        "RU",
+        "SE",
+        "TR",
+        "UK",
+        "YU",
+      ])
+    );
   });
 });
 
@@ -126,10 +142,13 @@ describe("roster-driven enablement", () => {
       upsertedCount: 1,
     });
     const writes = () =>
-      db.collectionMocks.countryGameStates!.updateOne.mock.calls.map((call) => ({
-        id: String(call[0]._id),
-        set: call[1].$set as Record<string, unknown>,
-      }));
+      db.collectionMocks
+        .countryGameStates!.updateOne.mock.calls.map((call) => ({
+          id: String(call[0]._id),
+          set: call[1].$set as Record<string, unknown>,
+        }))
+        // An open US gets no row; the seeder only clears stale access fields.
+        .filter((row) => row.set !== undefined);
     return { db, writes };
   }
 
@@ -220,16 +239,16 @@ describe("roster-driven enablement", () => {
     }
   });
 
-  it("keeps the Warsaw Pact six at beta in 1953 so their spawners still fire", async () => {
+  it("keeps the Warsaw Pact six live in 1953 so their spawners still fire", async () => {
     // Regression lock, same as the manifest-era test above: every spawner behind
     // these is gated on status in {beta, active}.
     const { db, writes } = collectWrites();
     await seedCountryGameStates(db as unknown as Db, "1953-default", 1953);
     for (const id of ["PL", "CS", "HU", "RO", "BG", "YU"]) {
       expect(writes().find((w) => w.id === id)!.set, id).toMatchObject({
-        enabledForPlayers: false,
-        economyPreview: true,
-        status: "beta",
+        enabledForPlayers: true,
+        economyPreview: false,
+        status: "active",
       });
     }
   });
@@ -248,10 +267,28 @@ describe("roster-driven enablement", () => {
     });
   });
 
-  it("never writes a US row", async () => {
+  it("writes no US row where players may join it, and clears one an earlier era left", async () => {
     const { db, writes } = collectWrites();
     await seedCountryGameStates(db as unknown as Db, "1991-default", 1991);
     expect(writes().find((w) => w.id === "US")).toBeUndefined();
+    const cleared = db.collectionMocks.countryGameStates!.updateOne.mock.calls.find(
+      (call) => call[0]._id === "US"
+    );
+    expect(cleared?.[1]).toEqual({
+      $unset: { enabledForPlayers: "", economyPreview: "", status: "" },
+    });
+    expect(cleared?.[2]).toBeUndefined();
+  });
+
+  it("writes a US row that closes it in 1953", async () => {
+    const { db, writes } = collectWrites();
+    await seedCountryGameStates(db as unknown as Db, "1953-default", 1953);
+    expect(writes().find((w) => w.id === "US")!.set).toMatchObject({
+      enabledForPlayers: false,
+      status: "beta",
+      absentInEra: false,
+      backgroundCountry: false,
+    });
   });
 
   it("writes nothing for the presets that seed no era", async () => {

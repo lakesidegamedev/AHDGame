@@ -1,3 +1,5 @@
+import { EUROPEAN_TREATY_IDS } from "@/lib/internationalOrganizations/europeanIntegration/rules/integrationLadder";
+import { TREATY_ACTIONS } from "@/lib/internationalOrganizations/europeanIntegration/rules/treatyDecisions";
 import { z } from "zod";
 import { COUNTRY_CONFIGS, type CountryId, type GovernmentType } from "@/lib/constants/countries";
 import type { PeaceTerm } from "@/lib/military/peaceTerm";
@@ -213,6 +215,11 @@ export const antagonistActionSchema = z.discriminatedUnion("type", [
       .max(5),
     overrideAutoproposals: z.boolean().optional(),
     durationTurns: z.number().int().min(1).max(192).optional(),
+  }),
+  z.object({
+    type: z.literal("sponsor_european_treaty"),
+    treaty: z.enum(EUROPEAN_TREATY_IDS),
+    action: z.enum(TREATY_ACTIONS),
   }),
   z.object({
     type: z.literal("set_strategic_goal"),

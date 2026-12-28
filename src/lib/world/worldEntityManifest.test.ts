@@ -42,8 +42,8 @@ describe("world entity manifest", () => {
     });
     expect(getWorldEntityOrThrow("1953-default", "FR")).toMatchObject({
       simulationTier: "full-autonomous",
-      legacyAccess: "economy-preview",
-      readiness: { autonomous: "ready", player: "blocked" },
+      legacyAccess: "player",
+      readiness: { autonomous: "ready", player: "ready" },
     });
     expect(getWorldEntityOrThrow("1953-default", "FR").tierReclassification).toBeUndefined();
     expect(getWorldEntityOrThrow("1953-default", "NG")).toMatchObject({
@@ -69,12 +69,12 @@ describe("world entity manifest", () => {
     expect(getWorldEntityOrThrow("1979-default", "US").sphere.canSponsor).toBe(true);
   });
 
-  it("classifies Austria as full-autonomous economy-preview, keeping its occupation-era sphere flavor (#3791)", () => {
+  it("classifies Austria as full-autonomous and playable, keeping its occupation-era sphere flavor (#3791)", () => {
     // AT was originally a sphere-macro NPC oracle with no CountryId, but
     // bootstrapGameWorld/seedEconTierRosters build it out exactly like its
     // FR/IT/ES/SE/TR siblings (real states, parties, NPP incumbents) — the
     // manifest now matches that, so `countryGameStates.status` resolves to
-    // "beta" instead of silently freezing AT's legislature forever.
+    // "active" instead of silently freezing AT's legislature forever.
     const austria = getWorldEntityOrThrow("1953-default", "AT");
     expect(austria).toMatchObject({
       entityId: "AT",
@@ -82,9 +82,9 @@ describe("world entity manifest", () => {
       displayName: "Austria",
       simulationTier: "full-autonomous",
       economicArchetype: "market",
-      legacyAccess: "economy-preview",
-      legacyStatus: "beta",
-      readiness: { autonomous: "ready", player: "blocked" },
+      legacyAccess: "player",
+      legacyStatus: "active",
+      readiness: { autonomous: "ready", player: "ready" },
       sphere: { primarySphereId: "US", canSponsor: false },
     });
     // Occupation-era sphere flavor is preserved untouched by the promotion.
@@ -97,33 +97,32 @@ describe("world entity manifest", () => {
       countryId: "FI",
       simulationTier: "full-autonomous",
       economicArchetype: "market",
-      legacyAccess: "economy-preview",
-      legacyStatus: "beta",
+      legacyAccess: "player",
+      legacyStatus: "active",
     });
     expect(getWorldEntityOrThrow("1953-default", "GR")).toMatchObject({
       countryId: "GR",
       simulationTier: "full-autonomous",
       economicArchetype: "market",
-      legacyAccess: "economy-preview",
-      legacyStatus: "beta",
+      legacyAccess: "player",
+      legacyStatus: "active",
     });
-    // Ireland is non-playable, but its investable sectors require economy-preview access.
     expect(getWorldEntityOrThrow("1953-default", "IE")).toMatchObject({
       countryId: "IE",
       simulationTier: "full-autonomous",
       economicArchetype: "market",
-      legacyAccess: "economy-preview",
-      legacyStatus: "beta",
-      readiness: { autonomous: "ready", player: "blocked" },
+      legacyAccess: "player",
+      legacyStatus: "active",
+      readiness: { autonomous: "ready", player: "ready" },
     });
-    // FR/IT/SE/TR re-promoted to full-autonomous economy-preview (#3723).
+    // FR/IT/SE/TR re-promoted to full-autonomous (#3723) and open to players.
     for (const entityId of ["FR", "IT", "SE", "TR"] as const) {
       expect(getWorldEntityOrThrow("1953-default", entityId)).toMatchObject({
         countryId: entityId,
         simulationTier: "full-autonomous",
         economicArchetype: "market",
-        legacyAccess: "economy-preview",
-        readiness: { autonomous: "ready", player: "blocked" },
+        legacyAccess: "player",
+        readiness: { autonomous: "ready", player: "ready" },
       });
       expect(getWorldEntityOrThrow("1953-default", entityId).tierReclassification).toBeUndefined();
     }
@@ -142,13 +141,13 @@ describe("world entity manifest", () => {
       countryId: "PL",
       simulationTier: "full-autonomous",
       economicArchetype: "planned",
-      legacyAccess: "economy-preview",
+      legacyAccess: "player",
     });
     expect(getWorldEntityOrThrow("1953-default", "YU")).toMatchObject({
       countryId: "YU",
       simulationTier: "full-autonomous",
       economicArchetype: "planned",
-      legacyAccess: "economy-preview",
+      legacyAccess: "player",
     });
     // Sphere relationships preserved from #3717 on the full-country entries.
     expect(getWorldEntityOrThrow("1953-default", "PL").sphere).toMatchObject({
@@ -161,7 +160,7 @@ describe("world entity manifest", () => {
         countryId: entityId,
         simulationTier: "full-autonomous",
         economicArchetype: "planned",
-        legacyAccess: "economy-preview",
+        legacyAccess: "player",
       });
     }
   });

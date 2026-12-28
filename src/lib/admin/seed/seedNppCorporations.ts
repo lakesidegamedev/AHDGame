@@ -108,7 +108,7 @@ export function nppCorpSpawnPlan(
   if (!mapped) return [];
 
   // US runs off the global GameState and is excluded from the enablement map,
-  // but it is always the flagship player-enabled country.
+  // but every era simulates it in full.
   const usId = COUNTRY_CONFIGS.US.id;
   // Background countries run no corporations.
   const countries: CountryId[] = [usId, ...mapped].filter((countryId) =>
@@ -127,8 +127,13 @@ export function nppCorpSpawnPlan(
     } else {
       const tier = getPresetEnablementTier(preset, countryId);
       if (!tier) continue;
+      // 1953 opened most of Europe to players without shrinking the markets it
+      // shipped with; only the UK has always run one competitor there.
+      const keepsTwo = preset === "1953-default" && countryId !== COUNTRY_CONFIGS.UK.id;
       perSectorCount = tier.enabledForPlayers
-        ? 1
+        ? keepsTwo
+          ? 2
+          : 1
         : tier.economyPreview
           ? 2
           : spawnsRunCountryCompetitors(preset)

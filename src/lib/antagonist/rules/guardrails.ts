@@ -34,6 +34,7 @@ export const ANTAGONIST_ACTION_KINDS = [
   "host_org_summit",
   "nationalize_foreign_asset",
   "set_legislative_agenda",
+  "sponsor_european_treaty",
   "set_strategic_goal",
   "send_diplomatic_note",
   "nuclear_strike",
@@ -96,7 +97,7 @@ const BASE_COOLDOWN_TURNS: Readonly<Record<AntagonistActionKind, number>> = Obje
   propose_aid: 6,
   endorse_country: 6,
   condemn_country: 6,
-  seek_peace: 6,
+  seek_peace: 24,
   peace_offer_create: 6,
   peace_offer_counter: 6,
   crisis_lever: 4,
@@ -112,10 +113,17 @@ const BASE_COOLDOWN_TURNS: Readonly<Record<AntagonistActionKind, number>> = Obje
   host_org_summit: 12,
   nationalize_foreign_asset: 24,
   set_legislative_agenda: 6,
+  sponsor_european_treaty: 12,
   set_strategic_goal: 2,
   send_diplomatic_note: 2,
   nuclear_strike: 48,
 });
+
+/** Active war/crisis actions stay exempt from the diplomacy cap so notes cannot starve them. */
+const CAP_EXEMPT_ACTIONS: ReadonlySet<AntagonistActionKind> = new Set([
+  "conduct_war",
+  "crisis_lever",
+]);
 
 const WAR_ESCALATION_ACTIONS: ReadonlySet<AntagonistActionKind> = new Set([
   "join_war",
@@ -264,7 +272,7 @@ export function evaluateAntagonistGuardrails(
     };
   }
 
-  if (usedInWindow >= effectiveCap) {
+  if (usedInWindow >= effectiveCap && !CAP_EXEMPT_ACTIONS.has(input.actionKind)) {
     return {
       allowed: false,
       reason: "daily_action_cap_reached",

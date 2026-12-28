@@ -1,8 +1,8 @@
 /**
  * How the turn engine runs each country.
  *
- * - `player`: registered and open to players. The US is always here: it runs
- *   off the global game state and has no per-country row.
+ * - `player`: registered and open to players. The US is here unless a row
+ *   closes it: it runs off the global game state, so an open US has no row.
  * - `npp`: registered, run by the full simulation, not open to players.
  * - `background`: registered (country document, currency, exchange rate) but
  *   outside the full simulation. Every per-country turn phase skips it.
@@ -18,7 +18,7 @@ export interface CountryTierRow {
   backgroundCountry?: boolean;
 }
 
-/** The country that runs off the global game state and has no tier row. */
+/** The country that runs off the global game state and has no tier row while open to players. */
 export const GLOBAL_STATE_COUNTRY_ID = "US";
 
 /**
@@ -35,7 +35,8 @@ export function resolveCountryTier(
 ): CountryTier {
   if (!registered) return "absent";
   if (row?.backgroundCountry === true) return "background";
-  if (countryId === GLOBAL_STATE_COUNTRY_ID || row?.enabledForPlayers === true) return "player";
+  const openWithoutRow = countryId === GLOBAL_STATE_COUNTRY_ID;
+  if (row?.enabledForPlayers ?? openWithoutRow) return "player";
   return "npp";
 }
 

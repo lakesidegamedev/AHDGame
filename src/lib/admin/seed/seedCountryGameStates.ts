@@ -1,7 +1,12 @@
 import type { Db } from "mongodb";
 import { COUNTRY_CONFIGS, COUNTRY_ORDER, type CountryId } from "@/lib/constants/countries";
 import type { CountryStatus } from "@/lib/constants/countries";
-import { isShippingPreset, tierFor, type CountryEraTier } from "@/lib/world/eraRoster";
+import {
+  isShippingPreset,
+  tierFor,
+  type CountryEraTier,
+  type ShippingPreset,
+} from "@/lib/world/eraRoster";
 import {
   isRpActiveCountry,
   isRpBackgroundCountry,
@@ -23,7 +28,9 @@ import { countryGameStatesCollection } from "@/lib/db/repositories/countryGameSt
  * Leaving admin-managed rows to win across a reset is how 2019 drifted into six
  * player countries instead of three.
  *
- * US is omitted: it runs off the global GameState, not a CountryGameState row.
+ * The US runs off the global GameState, so it carries no row in an era that opens
+ * it to players. An era that closes it needs the row, because the access
+ * resolvers read a missing US row as "open".
  *
  * Player tiers are gated by the archetype-aware readiness contract: a legacy
  * `player` access with hard blockers fails loudly rather than shipping an
@@ -43,6 +50,11 @@ const ECON: Tier = { enabledForPlayers: false, economyPreview: true, status: "be
 // simulation while economyPreview=false keeps it out of expanded-economy UI.
 const NPP: Tier = { enabledForPlayers: false, economyPreview: false, status: "beta" };
 const GLOBAL_GAME_STATE_COUNTRY_ID = COUNTRY_CONFIGS.US.id;
+
+/** True when the era opens the US to players, which is what a missing US row means. */
+function runsWithoutRow(preset: ShippingPreset, countryId: CountryId): boolean {
+  return countryId === GLOBAL_GAME_STATE_COUNTRY_ID && tierFor(preset, countryId) === "player";
+}
 
 /** The row the roster says a country should carry in a given preset. */
 type RosterRow = Tier & { absentInEra: boolean; backgroundCountry: boolean };
@@ -112,8 +124,8 @@ export function getPresetEnablementCountries(preset: string): CountryId[] | null
  */
 export function getPresetEnablementTier(preset: string, countryId: CountryId): Tier | null {
   assertRecognisedPreset(preset);
-  if (countryId === GLOBAL_GAME_STATE_COUNTRY_ID) return null;
   if (!isShippingPreset(preset)) return null;
+  if (runsWithoutRow(preset, countryId)) return null;
   const tierId = tierFor(preset, countryId);
   if (tierId === "absent") return null;
   const row = TIER_ROWS[tierId];
@@ -141,8 +153,15 @@ export async function seedCountryGameStates(
   const now = new Date();
   let n = 0;
   for (const cid of COUNTRY_ORDER) {
-    // The US runs off the global GameState and has no countryGameStates row.
-    if (cid === GLOBAL_GAME_STATE_COUNTRY_ID) continue;
+    if (runsWithoutRow(preset, cid)) {
+      // A world moving 1953 -> 2027 must not keep the access fields that closed
+      // the US. Anything else stored on its row is left alone.
+      await countryGameStatesCollection(db).updateOne(
+        { _id: cid },
+        { $unset: { enabledForPlayers: "", economyPreview: "", status: "" } }
+      );
+      continue;
+    }
     const baseTier = TIER_ROWS[tierFor(preset, cid)];
     const tier = rpActive
       ? isRpActiveCountry(cid)

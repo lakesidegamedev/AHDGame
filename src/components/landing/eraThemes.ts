@@ -170,15 +170,27 @@ function tierCountsFor(
 
 /** Curated display roster for 1953: name and order only; tier is derived. */
 const NATIONS_1953 = [
-  n("US", "United States"),
   n("UK", "United Kingdom"),
-  n("RU", "Soviet Union"),
-  n("DE", "West Germany"),
-  n("JP", "Japan"),
-  n("IT", "Italy"),
   n("FR", "France"),
-  n("CN", "China"),
+  n("DE", "West Germany"),
+  n("IT", "Italy"),
+  n("RU", "Soviet Union"),
   n("DD", "East Germany"),
+  n("PL", "Poland"),
+  n("CS", "Czechoslovakia"),
+  n("HU", "Hungary"),
+  n("RO", "Romania"),
+  n("BG", "Bulgaria"),
+  n("YU", "Yugoslavia"),
+  n("AT", "Austria"),
+  n("GR", "Greece"),
+  n("TR", "Turkey"),
+  n("SE", "Sweden"),
+  n("FI", "Finland"),
+  n("IE", "Ireland"),
+  n("US", "United States"),
+  n("JP", "Japan"),
+  n("CN", "China"),
 ] as const;
 
 /** Curated display roster for 1979: name and order only; tier is derived. */

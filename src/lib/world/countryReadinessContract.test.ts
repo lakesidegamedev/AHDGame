@@ -39,6 +39,7 @@ function evidenceAllPresent(overrides: CapabilityEvidenceMap = {}): CapabilityEv
   }
   return { ...all, ...overrides };
 }
+import { ERA_ROSTER } from "./eraRoster";
 
 describe("resolveReadinessArchetypes", () => {
   it("maps presidential market countries to presidential + market", () => {
@@ -289,8 +290,8 @@ describe("assessCountryReadiness (static probes + inventory)", () => {
   });
 
   it("derives all three requirement levels from the era roster", () => {
-    expect(assessCountryReadiness("US", "1953-default").requirementLevel).toBe("player-enabled");
-    expect(assessCountryReadiness("PL", "1953-default").requirementLevel).toBe("economy-preview");
+    expect(assessCountryReadiness("PL", "1953-default").requirementLevel).toBe("player-enabled");
+    expect(assessCountryReadiness("US", "1953-default").requirementLevel).toBe("economy-preview");
     expect(assessCountryReadiness("ES", "1953-default").requirementLevel).toBe("background");
     expect(assessCountryReadiness("ES", "1953-default").backgroundMode).toBe("npp");
     expect(assessCountryReadiness("BLR", "1953-default").backgroundMode).toBe("latent");
@@ -365,10 +366,12 @@ describe("player-open gate", () => {
     expect(assertCanOpenCountryToPlayers("UK", "1953-default").player).toBe("ready");
   });
 
-  it("rejects FR 1953 which lacks mechanical player wiring", () => {
-    const result = canOpenCountryToPlayers("FR", "1953-default");
-    expect(result.ok).toBe(false);
-    expect(result.report.hardBlockers.length).toBeGreaterThan(0);
+  it("allows every country the 1953 roster opens", () => {
+    for (const countryId of ERA_ROSTER["1953-default"].player ?? []) {
+      const result = canOpenCountryToPlayers(countryId, "1953-default");
+      expect(result.report.hardBlockers, countryId).toEqual([]);
+      expect(result.ok, countryId).toBe(true);
+    }
   });
 });
 

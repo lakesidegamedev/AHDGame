@@ -6,13 +6,13 @@ describe("nppCorpSpawnPlan (1953-default)", () => {
   const plan = nppCorpSpawnPlan("1953-default", 1953);
   const byId = new Map(plan.map((p) => [p.countryId, p]));
 
-  it("gives player-enabled countries 1 corp per sector", () => {
+  it("gives the US and UK 1 corp per sector", () => {
     expect(byId.get("US")?.perSectorCount).toBe(1);
     expect(byId.get("UK")?.perSectorCount).toBe(1);
   });
 
-  it("gives econ-preview market democracies 2 corps per sector", () => {
-    const econPreview: CountryId[] = [
+  it("gives every other market democracy 2 corps per sector, playable or not", () => {
+    const marketDemocracies: CountryId[] = [
       "DE",
       "JP",
       "IE",
@@ -26,7 +26,7 @@ describe("nppCorpSpawnPlan (1953-default)", () => {
       "AT",
       "FI",
     ];
-    for (const c of econPreview) {
+    for (const c of marketDemocracies) {
       expect(byId.get(c)?.perSectorCount, `${c} should be 2/sector`).toBe(2);
     }
   });

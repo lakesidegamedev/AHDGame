@@ -76,8 +76,8 @@ export function registerPresetBootstrapChecks(preset: ShippingPreset) {
     const { db } = built;
     const wrong: string[] = [];
     for (const country of COUNTRY_ORDER) {
-      // The US runs off the global GameState and has no row by design.
-      if (country === GLOBAL_STATE_COUNTRY_ID) continue;
+      // An era that opens the US runs it off the global GameState, with no row.
+      if (country === GLOBAL_STATE_COUNTRY_ID && tierFor(preset, country) === "player") continue;
       const row = await db
         .collection<{ _id: string; enabledForPlayers?: boolean; absentInEra?: boolean }>(
           "countryGameStates"

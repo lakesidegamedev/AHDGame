@@ -31,7 +31,6 @@ import {
   getCountryDisplayName,
   type CountryId,
 } from "@/lib/constants/countries";
-import { formatCapabilityBlocker, tier1FollowUpIssue } from "@/lib/world/tier1Readiness1953Data";
 import { build1953Tier3Registry } from "./registry/assemble";
 import {
   AUTONOMY_BLOCKER,
@@ -226,18 +225,12 @@ function promoteEuropeanSphereMacroToFullAutonomous(
     ...entry,
     countryId,
     simulationTier: "full-autonomous",
-    legacyAccess: "economy-preview",
-    legacyStatus: "beta",
+    legacyAccess: "player",
+    legacyStatus: "active",
     readiness: {
       autonomous: "ready",
-      player: "blocked",
-      hardBlockers: [
-        formatCapabilityBlocker(
-          "adminDiagnostics",
-          "No COUNTRY_READINESS_EXPECTATIONS entry.",
-          tier1FollowUpIssue(countryId, "adminDiagnostics")
-        ),
-      ],
+      player: "ready",
+      hardBlockers: [],
       flavorGaps: ["bespokeEvents", "artAssets", "wikiMaterial"],
     },
   };

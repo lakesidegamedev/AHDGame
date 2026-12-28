@@ -124,32 +124,26 @@ describe("1953 Tier-1 readiness matrix (#3723)", () => {
     for (const entityId of ["FR", "IT", "SE", "TR"] as const) {
       const report = assessProposed1953Tier1Candidate(entityId);
       expect(report.autonomous).toBe("ready");
-      // FR alone carries an explicit deferred adminDiagnostics waiver; the
-      // other three now have country-keyed 2019/2027 readiness expectations.
-      const expectedPlayer = entityId === "FR" ? "blocked" : "ready";
-      const expectedBlockers = entityId === "FR" ? ["adminDiagnostics"] : [];
-      expect(report.player).toBe(expectedPlayer);
-      expect(report.hardBlockers.map((b) => b.capabilityId)).toEqual(expectedBlockers);
+      expect(report.player).toBe("ready");
+      expect(report.hardBlockers).toEqual([]);
 
       const row = matrix.rows.find((r) => r.entityId === entityId);
       expect(row).toMatchObject({
         autonomous: "ready",
-        player: expectedPlayer,
+        player: "ready",
         appliedTier: "full-autonomous",
         reclassification: null,
       });
 
       const manifest = getWorldEntityOrThrow("1953-default", entityId);
       expect(manifest.simulationTier).toBe("full-autonomous");
-      expect(manifest.legacyAccess).toBe("economy-preview");
+      expect(manifest.legacyAccess).toBe("player");
       expect(manifest.tierReclassification).toBeUndefined();
       expect(manifest.readiness).toMatchObject({
         autonomous: "ready",
-        player: "blocked",
+        player: "ready",
+        hardBlockers: [],
       });
-      expect(manifest.readiness.hardBlockers.some((b) => b.startsWith("adminDiagnostics"))).toBe(
-        true
-      );
     }
   });
 
@@ -239,7 +233,7 @@ describe("1953 Tier-1 readiness matrix (#3723)", () => {
       expect(manifest).toMatchObject({
         simulationTier: "full-autonomous",
         economicArchetype: "planned",
-        legacyAccess: "economy-preview",
+        legacyAccess: "player",
         readiness: { autonomous: "ready", player: "ready" },
       });
       expect(manifest.tierReclassification).toBeUndefined();
