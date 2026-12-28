@@ -1,7 +1,8 @@
 import { loadActiveCharacterNotificationClause } from "@/lib/notifications/activeScope";
 import type { Db } from "mongodb";
 import type { CurrencyCode } from "@/lib/constants/currencyCodes";
-import { COUNTRY_CURRENCY_MAP, getSeedCurrencyCode } from "@/lib/constants/currencyCodes";
+import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
+import { getSeedCurrencyCode } from "@/lib/currency/rules/seedCurrencyCode";
 import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import type { Notification } from "@/lib/db/types/notifications";
 import type { PortfolioHistory } from "@/lib/db/types/portfolioHistory";

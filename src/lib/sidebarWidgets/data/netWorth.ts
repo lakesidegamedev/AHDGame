@@ -1,11 +1,8 @@
 import { recordedPersonalNetWorth } from "@/lib/portfolio/rules/netWorth";
 import { ObjectId, type Db } from "mongodb";
 import type { PortfolioHistory } from "@/lib/db/types/portfolioHistory";
-import {
-  COUNTRY_CURRENCY_MAP,
-  getSeedCurrencyCode,
-  type CurrencyCode,
-} from "@/lib/constants/currencyCodes";
+import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencyCodes";
+import { getSeedCurrencyCode } from "@/lib/currency/rules/seedCurrencyCode";
 import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { usersCollection } from "@/lib/db/repositories/users";
