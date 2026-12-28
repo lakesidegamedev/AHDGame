@@ -17,6 +17,7 @@ import {
   FI_UN_MEMBER_SINCE,
   FI_WORLD_REGION,
 } from "./geographyFacts";
+import { FI_REGIONS_2019 } from "@/lib/seeds/reference/regions2019";
 
 /**
  * Where Finland is, and who lives there.
@@ -52,7 +53,7 @@ const populationAnchors = {};
 const regionBundles = {
   "1953-default": fiRegions1953,
   "1979-default": fiRegions,
-  "2019-default": fiRegions,
+  "2019-default": FI_REGIONS_2019,
   "2027-default": modernRegionalPopulation2027("FI", fiRegions),
 };
 

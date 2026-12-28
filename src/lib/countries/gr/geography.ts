@@ -17,6 +17,7 @@ import {
   GR_UN_MEMBER_SINCE,
   GR_WORLD_REGION,
 } from "./geographyFacts";
+import { GR_REGIONS_2019 } from "@/lib/seeds/reference/regions2019";
 
 /**
  * Where Greece is, and who lives there.
@@ -52,7 +53,7 @@ const populationAnchors = {};
 const regionBundles = {
   "1953-default": grRegions1953,
   "1979-default": grRegions,
-  "2019-default": grRegions,
+  "2019-default": GR_REGIONS_2019,
   "2027-default": modernRegionalPopulation2027("GR", grRegions),
 };
 

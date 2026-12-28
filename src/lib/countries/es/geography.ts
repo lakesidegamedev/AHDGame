@@ -19,6 +19,7 @@ import {
   ES_UN_MEMBER_SINCE,
   ES_WORLD_REGION,
 } from "./geographyFacts";
+import { ES_REGIONS_2019 } from "@/lib/seeds/reference/regions2019";
 
 /**
  * Where Spain is, and who lives there.
@@ -56,7 +57,7 @@ const regionBundles = {
   "1991-default": esRegions1991,
   "1953-default": esRegions1953,
   "1979-default": esRegions,
-  "2019-default": esRegions,
+  "2019-default": ES_REGIONS_2019,
   "2027-default": modernRegionalPopulation2027("ES", esRegions),
 };
 

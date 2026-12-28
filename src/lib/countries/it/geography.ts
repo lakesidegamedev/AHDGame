@@ -18,6 +18,7 @@ import {
   IT_UN_MEMBER_SINCE,
   IT_WORLD_REGION,
 } from "./geographyFacts";
+import { IT_REGIONS_2019 } from "@/lib/seeds/reference/regions2019";
 
 /**
  * Where Italy is, and who lives there.
@@ -53,7 +54,7 @@ const populationAnchors = {};
 const regionBundles = {
   "1953-default": itRegions1953,
   "1979-default": itRegions,
-  "2019-default": itRegions,
+  "2019-default": IT_REGIONS_2019,
   "2027-default": itRegions2027,
 };
 

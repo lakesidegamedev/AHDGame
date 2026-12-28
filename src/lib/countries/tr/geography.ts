@@ -24,6 +24,7 @@ import {
   TR_UN_MEMBER_SINCE,
   TR_WORLD_REGION,
 } from "./geographyFacts";
+import { TR_REGIONS_2019 } from "@/lib/seeds/reference/regions2019";
 
 /**
  * HEAVY: every era of census/metric/region data is a VALUE import.
@@ -71,7 +72,7 @@ const regionBundles = {
   // proxy. Name it explicitly so modern source weights do not leak backward.
   "1999-default": trRegions2013,
   "2007-default": trRegions2013,
-  "2019-default": trRegionsModern,
+  "2019-default": TR_REGIONS_2019,
   "2023-default": trRegionsModern,
   "2027-default": modernRegionalPopulation2027("TR", trRegionsModern),
 };

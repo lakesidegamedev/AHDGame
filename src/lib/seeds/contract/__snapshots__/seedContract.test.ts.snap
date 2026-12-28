@@ -208,7 +208,6 @@ exports[`seed contract per preset > 2023-default matches the recorded gap list 1
   "regions:JP duplicate",
   "regions:NG regionalGdp",
   "regions:SE missing",
-  "regions:TR duplicate",
   "regions:TR regionalGdp",
   "seatRoster missing",
 ]

@@ -181,17 +181,23 @@ export function registerPresetBootstrapChecks(preset: ShippingPreset) {
           ],
           [
             "regionDemographics",
-            await db.collection("regionDemographics").countDocuments({ _id: { $in: stateIds } }),
+            await db
+              .collection<{ _id: string }>("regionDemographics")
+              .countDocuments({ _id: { $in: stateIds } }),
             regions.length,
           ],
           [
             "macroMetrics",
-            await db.collection("macroMetrics").countDocuments({ _id: { $in: stateIds } }),
+            await db
+              .collection<{ _id: string }>("macroMetrics")
+              .countDocuments({ _id: { $in: stateIds } }),
             regions.length,
           ],
           [
             "stateBaselines",
-            await db.collection("stateBaselines").countDocuments({ _id: { $in: stateIds } }),
+            await db
+              .collection<{ _id: string }>("stateBaselines")
+              .countDocuments({ _id: { $in: stateIds } }),
             regions.length,
           ],
           ["federalBudget", await db.collection("federalBudget").countDocuments({ countryId }), 1],

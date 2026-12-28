@@ -4,6 +4,7 @@ import type { State } from "@/lib/db/types/state";
 import { seedTRRegions } from "@/lib/admin/seed/seedTR";
 import { TR_GEOGRAPHY } from "../geography";
 import { NATIONAL_FIGURES_2027 } from "@/lib/seeds/reference/nationalFigures2027";
+import { TR_REGIONS_2019 } from "@/lib/seeds/reference/regions2019";
 import { trRegions } from "./trRegions";
 import { trRegions1953 } from "./trRegions1953";
 import { trRegions1991 } from "./trRegions1991";
@@ -71,17 +72,20 @@ describe("Turkey modern regional population source and seed routes", () => {
     ]);
   });
 
-  it.each(["2019-default", "2023-default"])(
+  it.each([
+    ["2019-default", TR_REGIONS_2019],
+    ["2023-default", trRegionsModern],
+  ] as const)(
     "uses the same explicit modern geography in registry and seed writes for %s",
-    async (preset) => {
+    async (preset, expected) => {
       expect(TR_GEOGRAPHY.regionBundles[preset as keyof typeof TR_GEOGRAPHY.regionBundles]).toBe(
-        trRegionsModern
+        expected
       );
       const written = await writtenRows(preset);
-      expect(written).toHaveLength(trRegionsModern.length);
-      expect(written.map(({ id }) => id)).toEqual(trRegionsModern.map((region) => region._id));
+      expect(written).toHaveLength(expected.length);
+      expect(written.map(({ id }) => id)).toEqual(expected.map((region) => region._id));
       written.forEach(({ id, row }, index) => {
-        expect(row, `${preset}/${id}`).toEqual(rowWithoutId(trRegionsModern[index]!));
+        expect(row, `${preset}/${id}`).toEqual(rowWithoutId(expected[index]!));
       });
     }
   );
