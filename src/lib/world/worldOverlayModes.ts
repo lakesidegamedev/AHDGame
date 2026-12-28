@@ -1,16 +1,6 @@
 /**
- * Server loaders & pure classifiers for the `/world` globe's two cross-era
- * structural map modes (active in both A House Divided and A World Divided):
- *
- * 1. **Government Posture** (`peaceful` -> `neutral` -> `assertive` -> `aggressive`),
- *    derived from active conflicts, pending battle declarations, military unit
- *    posture, alliance alert posture, defense spending % GDP, tariffs, trade
- *    embargoes, nuclear buildup, and 2027 background countries' foreign policy
- *    hawkishness.
- * 2. **Governing Style** (`parliamentary`, `presidential`, `semiPresidential`,
- *    `hybrid`, `oneParty`, `authoritarian`, `absoluteMonarchy`, `theocracy`),
- *    derived from runtime `countryState` (read-only) overlaid on compiled
- *    era-resolved `COUNTRY_CONFIGS`.
+ * Cross-era structural map loaders and classifiers for Government Posture
+ * and Governing Style on the `/world` globe.
  */
 
 import type { Db } from "mongodb";

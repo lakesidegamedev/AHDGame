@@ -132,7 +132,7 @@ export function useWorldMapState({
     () => buildGoverningStyleLookup(governingStyleMapData),
     [governingStyleMapData]
   );
-  const activeOverlayPalette =
+  const activeOverlayPalette: Readonly<Record<string, MapBlocStyle>> =
     metricFilter.type === "posture"
       ? POSTURE_PALETTE
       : metricFilter.type === "governingStyle"
