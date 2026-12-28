@@ -197,5 +197,4 @@ export const ACKNOWLEDGED_OUTSIDE: ReadonlyArray<{
     country: "UKR",
     why: "Shared Ukraine Layer-1 demographic model is read by the international-model registry and Cold-War republic aggregation, and predates the UKR country-folder conversion; it is model wiring rather than duplicate UKR seed tables.",
   },
-
 ];
