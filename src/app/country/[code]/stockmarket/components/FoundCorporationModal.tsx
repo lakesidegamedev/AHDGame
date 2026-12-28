@@ -29,6 +29,7 @@ import {
   computeFoundingCosts,
   getFoundingConfidenceMultiplier,
 } from "@/lib/corporations/foundingCosts";
+import { boardModeEffects, type BoardMode } from "@/lib/corporations/board/boardMode";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import { useConfirmDialog } from "@/hooks/useConfirmDialog";
 import { formatCount, formatPercent, formatScore } from "@/lib/ui/numbers";
@@ -74,6 +75,7 @@ export function FoundCorporationModal({
     Math.round(CORPORATION_STARTING_CAPITAL * foundingRate)
   );
   const [foundingMode, setFoundingMode] = useState<"private" | "public">("private");
+  const [boardMode, setBoardMode] = useState<BoardMode>("simplified");
   const [floatPct, setFloatPct] = useState<number>(25);
   const [dualClass, setDualClass] = useState(false);
   const [superMultiplier, setSuperMultiplier] = useState<number>(SUPERSHARE_MAX_MULTIPLIER);
@@ -267,6 +269,7 @@ export function FoundCorporationModal({
           tickerSymbol,
           type: foundType,
           startingCapital,
+          boardMode,
           ...(secondaryType ? { secondaryType } : {}),
           ...(foundingMode === "public"
             ? {
@@ -287,6 +290,7 @@ export function FoundCorporationModal({
         setSecondaryType("");
         setTreasuryLocalInput(Math.round(eraBounds.baseline * foundingRate));
         setFoundingMode("private");
+        setBoardMode("simplified");
         setFloatPct(25);
         setDualClass(false);
         setSuperMultiplier(SUPERSHARE_MAX_MULTIPLIER);
@@ -373,6 +377,38 @@ export function FoundCorporationModal({
                 {foundingMode === "private"
                   ? "You own 100% of shares. Treasury, income, and other financials are hidden from non-CEO viewers."
                   : "Issue shares to the public float. Your ownership is reduced but you keep majority control. The float's proceeds flow into the treasury as those shares are bought by investors, not at founding."}
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-body-sm font-medium text-muted mb-1.5">
+                Board governance
+              </label>
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    { id: "none", label: "No board" },
+                    { id: "simplified", label: "Simplified" },
+                    { id: "full", label: "Full board" },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setBoardMode(opt.id)}
+                    aria-pressed={boardMode === opt.id}
+                    className={`rounded-lg border px-3 py-2 text-body-sm font-medium transition-colors ${
+                      boardMode === opt.id
+                        ? "border-primary bg-primary/10 text-foreground"
+                        : "border-card-border text-muted hover:bg-card-elevated"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-1.5 text-body-sm text-muted">
+                {boardModeEffects({ mode: boardMode, isPublic: foundingMode === "public" }).summary}
               </p>
             </div>
 

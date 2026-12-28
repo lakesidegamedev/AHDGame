@@ -91,6 +91,7 @@ export interface BoardAgendaItem {
   abstentions: number;
   voteMinTurns?: number;
   superShareMultiplier?: number | null;
+  targetBoardMode?: "none" | "simplified" | "full";
   targetCeoId?: string | null;
 }
 
@@ -137,6 +138,7 @@ interface BoardObserver {
 }
 
 export interface BoardData {
+  boardMode?: "none" | "simplified" | "full";
   seatCount: number;
   board: BoardSeat[];
   upForElection: number[];

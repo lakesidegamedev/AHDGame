@@ -10,6 +10,11 @@ import {
   tallyChairVotes,
 } from "@/lib/corporations/board/rules";
 import {
+  boardModeEffects,
+  resizeBoardForMode,
+  resolveBoardMode,
+} from "@/lib/corporations/board/boardMode";
+import {
   DEFAULT_CEO_ALIGNMENT,
   boardConfidenceVoteEffect,
 } from "@/lib/corporations/rules/subsidiaryGovernance";
@@ -753,6 +758,7 @@ export async function processBoardTurn(
             proposedTurn: number;
             rate?: number;
             superShareMultiplier?: number | null;
+            targetBoardMode?: "none" | "simplified" | "full" | null;
             targetCeoId?: string | null;
             votes?: Record<string, string> | null;
           }>;
@@ -826,6 +832,22 @@ export async function processBoardTurn(
       let shouldOustCeo = false;
       let structureConsentOpened: "common" | "weighted" | null = null;
       let structureTarget: VotingStructureMultiplier | null = null;
+      if (approved && item.type === "board_mode_change" && item.targetBoardMode) {
+        const resized = resizeBoardForMode({
+          existing: (corp.boardOfDirectors ?? []).map((seat) => ({
+            ...seat,
+            directorCharacterId: seat.directorCharacterId ?? null,
+            directorName: seat.directorName ?? null,
+            votesReceived: seat.votesReceived ?? 0,
+            upForElection: seat.upForElection ?? false,
+          })),
+          mode: item.targetBoardMode,
+          totalShares: corp.totalShares ?? 0,
+          currentTurn,
+        });
+        Object.assign(updateFields, resized);
+      }
+
       if (approved && item.type === "voting_structure_change") {
         const currentMultiplier = currentVotingStructureMultiplier(corp);
         const rawTarget = item.superShareMultiplier;
@@ -1225,6 +1247,37 @@ export async function processBoardTurn(
         },
       })
     );
+  }
+
+  const corpModeQuery = await corporationsCollection(db)
+    .find(
+      { boardMode: "none", publicFloat: { $gt: 0 } },
+      { projection: { _id: 1, name: 1, userId: 1, publicFloat: 1, boardMode: 1 } }
+    )
+    .toArray();
+  const riskPct = boardModeEffects({ mode: "none", isPublic: true }).regulatoryRiskPct;
+  for (const corp of corpModeQuery) {
+    if (!corp.userId) continue;
+    const seed = `${corp._id.toString()}:${turn}`;
+    let hash = 2166136261;
+    for (let i = 0; i < seed.length; i += 1) {
+      hash ^= seed.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    const bucket = (hash >>> 0) % 100;
+    if (bucket < riskPct) {
+      notifications.push({
+        userId: corp.userId,
+        type: "system",
+        title: `Regulatory notice: ${corp.name ?? "Corporation"}`,
+        message:
+          "Public companies operating without a board of directors face added regulatory scrutiny and reduced investor trust.",
+        metadata: {
+          corporationId: corp._id.toString(),
+          boardMode: resolveBoardMode(corp.boardMode),
+        },
+      });
+    }
   }
 
   if (ops.length > 0) {

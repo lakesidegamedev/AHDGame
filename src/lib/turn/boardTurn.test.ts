@@ -262,7 +262,7 @@ describe("board election cycle notification", () => {
     vi.mocked(getDb).mockResolvedValue(db as never);
 
     const { processBoardTurn } = await import("./boardTurn");
-    const early = await processBoardTurn(db as unknown as Db, 5);
+    const early = await processBoardTurn(db as unknown as Db, 2);
     expect(early.electionsResolved).toBe(0);
     type Op = { updateOne?: { update?: { $set?: Record<string, unknown> } } };
     const earlyOps = (db.collectionMocks.corporations!.bulkWrite.mock.calls.at(-1)?.[0] ??
@@ -272,7 +272,7 @@ describe("board election cycle notification", () => {
     ).toBe(false);
     expect(earlyOps.some((op) => op.updateOne?.update?.$set?.boardElectionVotes)).toBe(false);
 
-    const later = await processBoardTurn(db as unknown as Db, 6);
+    const later = await processBoardTurn(db as unknown as Db, 3);
     expect(later.electionsResolved).toBe(1);
     const laterOps = (db.collectionMocks.corporations!.bulkWrite.mock.calls.at(-1)?.[0] ??
       []) as Op[];
@@ -366,7 +366,7 @@ describe("board election cycle notification", () => {
     vi.mocked(getDb).mockResolvedValue(db as never);
 
     const { processBoardTurn } = await import("./boardTurn");
-    await processBoardTurn(db as unknown as Db, 25);
+    await processBoardTurn(db as unknown as Db, 22);
     type Op = { updateOne?: { update?: { $set?: Record<string, unknown> } } };
     const earlyOps = (db.collectionMocks.corporations!.bulkWrite.mock.calls.at(-1)?.[0] ??
       []) as Op[];
@@ -376,7 +376,7 @@ describe("board election cycle notification", () => {
     )?.[0] ?? []) as Array<{ type: string }>;
     expect(earlyNotifications.some((n) => n.type === "ceo_vote_offer")).toBe(false);
 
-    await processBoardTurn(db as unknown as Db, 26);
+    await processBoardTurn(db as unknown as Db, 23);
     const laterOps = (db.collectionMocks.corporations!.bulkWrite.mock.calls.at(-1)?.[0] ??
       []) as Op[];
     expect(
@@ -835,7 +835,7 @@ describe("board election cycle notification", () => {
     vi.mocked(getDb).mockResolvedValue(db as never);
 
     const { processBoardTurn } = await import("./boardTurn");
-    await processBoardTurn(db as unknown as Db, 5);
+    await processBoardTurn(db as unknown as Db, 2);
     type Op = { updateOne?: { update?: { $set?: Record<string, unknown> } } };
     const earlyOps = (db.collectionMocks.corporations!.bulkWrite.mock.calls.at(-1)?.[0] ??
       []) as Op[];
@@ -843,7 +843,7 @@ describe("board election cycle notification", () => {
       earlyOps.some((op) => op.updateOne?.update?.$set?.["boardAgenda.$.status"] !== undefined)
     ).toBe(false);
 
-    await processBoardTurn(db as unknown as Db, 6);
+    await processBoardTurn(db as unknown as Db, 3);
     const laterOps = (db.collectionMocks.corporations!.bulkWrite.mock.calls.at(-1)?.[0] ??
       []) as Op[];
     expect(
@@ -1012,14 +1012,14 @@ describe("board election cycle notification", () => {
       },
     };
 
-    await processBoardTurn(db as unknown as Db, 11);
+    await processBoardTurn(db as unknown as Db, 8);
     const earlyOps = (db.collectionMocks.corporations!.bulkWrite.mock.calls.at(-1)?.[0] ??
       []) as Op[];
     expect(earlyOps.some((op) => op.updateOne?.update?.$set?.votingStructureConsent === null)).toBe(
       false
     );
 
-    await processBoardTurn(db as unknown as Db, 12);
+    await processBoardTurn(db as unknown as Db, 9);
     const laterOps = (db.collectionMocks.corporations!.bulkWrite.mock.calls.at(-1)?.[0] ??
       []) as Op[];
     const consentOp = laterOps.find(
@@ -1094,7 +1094,7 @@ describe("board election cycle notification", () => {
     vi.mocked(getDb).mockResolvedValue(db as never);
 
     const { processBoardTurn } = await import("./boardTurn");
-    await processBoardTurn(db as unknown as Db, 5);
+    await processBoardTurn(db as unknown as Db, 2);
     type Op = {
       updateOne?: { update?: { $set?: Record<string, unknown>; $unset?: Record<string, string> } };
     };
@@ -1104,7 +1104,7 @@ describe("board election cycle notification", () => {
       false
     );
 
-    await processBoardTurn(db as unknown as Db, 6);
+    await processBoardTurn(db as unknown as Db, 3);
     const laterOps = (db.collectionMocks.corporations!.bulkWrite.mock.calls.at(-1)?.[0] ??
       []) as Op[];
     const consentOp = laterOps.find(
@@ -1218,7 +1218,7 @@ describe("board election cycle notification", () => {
             directorCharacterId: directorId,
             directorName: "Director",
             termStartTurn: 0,
-            termEndTurn: replacementElected ? 6 : 100,
+            termEndTurn: replacementElected ? 3 : 100,
           },
         ],
         boardAgenda: [],
@@ -1245,7 +1245,7 @@ describe("board election cycle notification", () => {
       vi.mocked(getDb).mockResolvedValue(db as never);
 
       const { processBoardTurn } = await import("./boardTurn");
-      await processBoardTurn(db as unknown as Db, 5);
+      await processBoardTurn(db as unknown as Db, 2);
       type Op = { updateOne?: { update?: { $set?: Record<string, unknown> } } };
       const earlyOps = (db.collectionMocks.corporations!.bulkWrite.mock.calls.at(-1)?.[0] ??
         []) as Op[];
@@ -1255,7 +1255,7 @@ describe("board election cycle notification", () => {
         )
       ).toBe(false);
 
-      const result = await processBoardTurn(db as unknown as Db, 6);
+      const result = await processBoardTurn(db as unknown as Db, 3);
       expect(result.electionsResolved).toBe(1);
       const laterOps = (db.collectionMocks.corporations!.bulkWrite.mock.calls.at(-1)?.[0] ??
         []) as Op[];
@@ -1418,7 +1418,7 @@ describe("board election cycle notification", () => {
     vi.mocked(getDb).mockResolvedValue(db as never);
 
     const { processBoardTurn } = await import("./boardTurn");
-    await processBoardTurn(db as unknown as Db, 15);
+    await processBoardTurn(db as unknown as Db, 12);
     type Op = { updateOne?: { update?: { $set?: Record<string, unknown> } } };
     const earlyOps = (db.collectionMocks.corporations!.bulkWrite.mock.calls.at(-1)?.[0] ??
       []) as Op[];
@@ -1426,7 +1426,7 @@ describe("board election cycle notification", () => {
       earlyOps.some((op) => op.updateOne?.update?.$set?.["boardAgenda.$.status"] !== undefined)
     ).toBe(false);
 
-    await processBoardTurn(db as unknown as Db, 16);
+    await processBoardTurn(db as unknown as Db, 13);
     const laterOps = (db.collectionMocks.corporations!.bulkWrite.mock.calls.at(-1)?.[0] ??
       []) as Op[];
     expect(
