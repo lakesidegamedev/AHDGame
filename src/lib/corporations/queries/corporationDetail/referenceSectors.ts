@@ -6,6 +6,7 @@ import {
   tariffRulesNeedSectorPresenceKeys,
 } from "@/lib/tariffs/tariffEffects";
 import { buildFtaCoverageLookup, type FtaCoverage } from "@/lib/tariffs/ftaOverrides";
+import { createDbScopedCache } from "@/lib/db/clientScopedCache";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 
@@ -22,19 +23,20 @@ interface SectorMirror {
 // These fields only change with the turn, so share one load per turn
 // across requests. The TTL bounds staleness for sectors founded between turns.
 const MIRROR_TTL_MS = 5 * 60_000;
-const mirrorCache = new WeakMap<
-  Db,
-  { turn: number; loadedAt: number; promise: Promise<SectorMirror> }
->();
+const mirrorCache = createDbScopedCache<{
+  turn: number;
+  loadedAt: number;
+  promise: Promise<SectorMirror>;
+}>();
 
 function getSectorMirror(db: Db, currentTurn: number): Promise<SectorMirror> {
   const now = Date.now();
-  const cached = mirrorCache.get(db);
+  const cached = mirrorCache.peek(db);
   if (cached && cached.turn === currentTurn && now - cached.loadedAt < MIRROR_TTL_MS) {
     return cached.promise;
   }
   const promise = loadSectorMirror(db).catch((err) => {
-    if (mirrorCache.get(db)?.promise === promise) mirrorCache.delete(db);
+    if (mirrorCache.peek(db)?.promise === promise) mirrorCache.delete(db);
     throw err;
   });
   mirrorCache.set(db, { turn: currentTurn, loadedAt: now, promise });

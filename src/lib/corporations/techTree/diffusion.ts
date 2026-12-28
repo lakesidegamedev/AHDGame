@@ -5,7 +5,7 @@
  * where each tiered method already runs.
  *
  * Four projected reads in parallel. Command and query paths pass the one
- * country they price; the NPP turn phases read every country at once and may
+ * country they price and share one operator scan a minute; the NPP turn phases read every country at once and may
  * pass the sector rows they already hold so the operator scan is free.
  */
 import type { Db, Filter } from "mongodb";
@@ -25,6 +25,9 @@ import {
 } from "@/lib/constants/techTree/diffusion";
 import { getDecadeById } from "@/lib/constants/techTree/decades";
 import type { StrategyDiffusionWorld } from "@/lib/constants/techTree/strategyAvailability";
+import { createDbScopedCache } from "@/lib/db/clientScopedCache";
+import { registerSectorCacheInvalidator } from "@/lib/corporations/sectorSnapshotCache";
+import { unwrapBoundDb } from "@/lib/db/sessionDbUnwrap";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
@@ -39,6 +42,42 @@ const TIERED_STRATEGY_IDS: readonly string[] = [
       .map((strategy) => strategy.id)
   ),
 ];
+
+interface MethodOperatorRow {
+  _id: { strategyId: string; countryId: string };
+}
+
+/** Which countries run each method moves slowly, and finding out scans every sector. */
+const OPERATORS_TTL_MS = 60_000;
+const operatorsCache = createDbScopedCache<{
+  expiresAt: number;
+  promise: Promise<MethodOperatorRow[]>;
+}>();
+registerSectorCacheInvalidator((db) => {
+  operatorsCache.delete(db);
+});
+
+function readMethodOperators(db: Db): Promise<MethodOperatorRow[]> {
+  return corporateSectorsCollection(db)
+    .aggregate<MethodOperatorRow>([
+      { $match: { strategyId: { $in: TIERED_STRATEGY_IDS }, mothballed: { $ne: true } } },
+      { $group: { _id: { strategyId: "$strategyId", countryId: "$countryId" } } },
+    ])
+    .toArray();
+}
+
+function loadSharedMethodOperators(db: Db): Promise<MethodOperatorRow[]> {
+  if (unwrapBoundDb(db) !== db) return readMethodOperators(db);
+  const now = Date.now();
+  const cached = operatorsCache.peek(db);
+  if (cached && cached.expiresAt > now) return cached.promise;
+  const promise = readMethodOperators(db).catch((err) => {
+    if (operatorsCache.peek(db)?.promise === promise) operatorsCache.delete(db);
+    throw err;
+  });
+  operatorsCache.set(db, { expiresAt: now + OPERATORS_TTL_MS, promise });
+  return promise;
+}
 
 type OperatorRow = Pick<CorporateSector, "strategyId" | "countryId" | "mothballed">;
 
@@ -67,17 +106,9 @@ export async function loadTechDiffusionSnapshot(
     ),
     options.sectors
       ? Promise.resolve(null)
-      : corporateSectorsCollection(db)
-          .aggregate<{ _id: { strategyId: string; countryId: string } }>([
-            {
-              $match: {
-                strategyId: { $in: TIERED_STRATEGY_IDS },
-                mothballed: { $ne: true },
-              },
-            },
-            { $group: { _id: { strategyId: "$strategyId", countryId: "$countryId" } } },
-          ])
-          .toArray(),
+      : options.countryIds
+        ? loadSharedMethodOperators(db)
+        : readMethodOperators(db),
   ]);
 
   const metricsById = new Map(metrics.map((doc) => [String(doc._id), doc]));
