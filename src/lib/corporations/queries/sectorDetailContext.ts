@@ -78,6 +78,7 @@ export async function loadSectorDetailContext({
           parentName: string;
           parentPathId: string;
           protectedUntilTurn: number | null;
+          pricingProtectedUntilTurn: number | null;
         } | null,
       };
     }
@@ -109,6 +110,7 @@ export async function loadSectorDetailContext({
           parentName: parentCorp.name,
           parentPathId: corporationPathIdFromDoc(parentCorp),
           protectedUntilTurn: sector.parentDirectedStrategy?.untilTurn ?? null,
+          pricingProtectedUntilTurn: sector.parentDirectedPricing?.untilTurn ?? null,
         },
       };
     }

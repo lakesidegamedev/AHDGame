@@ -1,5 +1,6 @@
 import type { CommodityType } from "@/lib/constants/commodities";
 import type { CommodityPrice } from "@/lib/db/types/commodityPrice";
+import type { State } from "@/lib/db/types";
 import type { CommodityPriceRatioFn } from "./marketSignals";
 import { shortfallAwareStateRatio } from "./rules/stateShortfallSignal";
 
@@ -8,6 +9,11 @@ export function buildNppPriceSignals(priceByCommodity: ReadonlyMap<string, Commo
   stateDemandOf: (commodity: CommodityType, stateId: string) => number | null;
   statePriceRatioOf: (commodity: CommodityType, stateId: string) => number | null;
   stateInputAvailabilityOf: (commodity: CommodityType, stateId: string) => number | null;
+  marketUnitPriceOf: (
+    commodity: CommodityType,
+    countryId: string,
+    stateId?: string
+  ) => number | null;
 } {
   const priceRatioOf: CommodityPriceRatioFn = (commodity, countryId) => {
     const doc = priceByCommodity.get(commodity);
@@ -52,5 +58,49 @@ export function buildNppPriceSignals(priceByCommodity: ReadonlyMap<string, Commo
     if (value === 0 && typeof demand === "number" && demand <= 0) return null;
     return value;
   };
-  return { priceRatioOf, statePriceRatioOf, stateDemandOf, stateInputAvailabilityOf };
+  const marketUnitPriceOf = (
+    commodity: CommodityType,
+    countryId: string,
+    stateId?: string
+  ): number | null => {
+    const doc = priceByCommodity.get(commodity);
+    if (!doc) return null;
+    const price =
+      (stateId ? doc.statePrices?.[stateId] : undefined) ??
+      doc.reachablePrices?.[countryId] ??
+      doc.nationalPrices?.[countryId] ??
+      doc.globalPrice;
+    return typeof price === "number" && Number.isFinite(price) && price > 0 ? price : null;
+  };
+  return {
+    priceRatioOf,
+    statePriceRatioOf,
+    stateDemandOf,
+    stateInputAvailabilityOf,
+    marketUnitPriceOf,
+  };
+}
+
+/** Country demand per commodity: the sum of its states' demand, memoised per lookup. */
+export function countryDemandResolver(
+  priceByCommodity: ReadonlyMap<string, { stateDemand?: Record<string, number> | null }>,
+  states: readonly Pick<State, "_id" | "countryId">[]
+): (commodity: string, countryId: string) => number | null {
+  const statesByCountry = new Map<string, string[]>();
+  for (const s of states) {
+    const list = statesByCountry.get(String(s.countryId)) ?? [];
+    list.push(String(s._id));
+    statesByCountry.set(String(s.countryId), list);
+  }
+  const memo = new Map<string, number | null>();
+  return (commodity, countryId) => {
+    const key = `${commodity}|${countryId}`;
+    if (memo.has(key)) return memo.get(key)!;
+    const byState = priceByCommodity.get(commodity)?.stateDemand;
+    const ids = statesByCountry.get(countryId) ?? [];
+    const value =
+      byState && ids.length ? ids.reduce((n, id) => n + (Number(byState[id]) || 0), 0) : null;
+    memo.set(key, value);
+    return value;
+  };
 }

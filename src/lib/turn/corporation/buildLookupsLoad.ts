@@ -473,6 +473,7 @@ const SECTOR_TURN_BASE_PROJECTION = {
   otherOpexPerUnitAnchor: 1,
   ownershipTransferKey: 1,
   parentDirectedStrategy: 1,
+  parentDirectedPricing: 1,
   pendingFundedNationalization: 1,
   plantCount: 1,
   plantCrewShare: 1,
