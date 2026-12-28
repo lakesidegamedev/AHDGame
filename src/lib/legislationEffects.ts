@@ -31,6 +31,7 @@ import { allianceBarBetween } from "@/lib/military/allianceBar";
 import { joinSide } from "@/lib/military/joinSide";
 import { prepareAutonomousWarEntry } from "@/lib/nppAutonomy/autonomousWarCommands";
 import { getConflict } from "@/lib/db/collections/conflicts";
+import { isConflictConcluded } from "@/lib/military/conflictLifecycle";
 import { applyPrivatizeProvision } from "@/lib/nationalization/legislativePrivatize";
 import { applyDesignateStrategicSectorProvision } from "@/lib/nationalization/legislativeDesignateStrategic";
 import { applyUnionLawProvision, isUnionsBanned } from "@/lib/labour/unionLaws";
@@ -305,7 +306,7 @@ export async function applyLegislationEffect(
           // tariff catch-all below, which would otherwise cast it to a
           // TariffProvision.
           const conflict = await getConflict(db, p.theaterId);
-          if (conflict && conflict.status !== "resolved") {
+          if (conflict && !isConflictConcluded(conflict.status)) {
             const opposing = p.side === "A" ? conflict.sideB.countries : conflict.sideA.countries;
             // Never switch a country's side: it can have been dragged onto the
             // other one by its own declaration while this bill was on the floor.

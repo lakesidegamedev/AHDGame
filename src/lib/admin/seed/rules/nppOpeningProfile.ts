@@ -9,6 +9,7 @@ import {
   NPV_ANNUAL_DISCOUNT_RATE,
   TURNS_PER_DAY,
   type CorporationType,
+  type OperatingSectorType,
 } from "@/lib/constants/corporations";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 
@@ -65,6 +66,93 @@ const PROFILE_SHAPES_2027: Partial<Record<CountryId, readonly SlotShape[]>> = {
     { sectorCount: 3, plantsPerSector: 2 },
     { sectorCount: 2, plantsPerSector: 2 },
   ],
+  RU: [
+    { sectorCount: 3, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 1 },
+  ],
+  // Compact footprint to keep 100–150 turn local worldsims fast.
+  UKR: [
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 1 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
+  FR: [
+    { sectorCount: 4, plantsPerSector: 3 },
+    { sectorCount: 4, plantsPerSector: 2 },
+    { sectorCount: 3, plantsPerSector: 2 },
+  ],
+  BR: [
+    { sectorCount: 3, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 2 },
+  ],
+  // Compact footprints (8–10 plants across 3 slots) keep 100–150 turn local worldsims fast.
+  PL: [
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 1 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
+  TR: [
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
+  IT: [
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
+  SE: [
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 1 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
+  NG: [
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 1 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
+  IN: [
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
+  AU: [
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 1 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
+  KR: [
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 1 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
+  TW: [
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 1 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
+  SA: [
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 1 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
+  IR: [
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 1 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
+  MX: [
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 1 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
+  ZA: [
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 1 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
 };
 
 const DEFAULT_PROFILE_SHAPES_2027: readonly SlotShape[] = [
@@ -89,6 +177,28 @@ export function nppOpeningSlotProfile2027(
       totalPlants * NPP_STARTING_CAPITAL_PER_PLANT_ANCHOR
     ),
   };
+}
+
+const OPENING_STRATEGIES_2027: Partial<Record<OperatingSectorType, readonly string[]>> = {
+  chemical_industries: ["pharmaceuticals", "plastics", "fertilizers"],
+  manufacturing: ["standard", "consumer_goods", "building_materials"],
+  construction: ["infrastructure", "standard", "infrastructure"],
+  energy: ["gas_fired", "standard", "gas_fired"],
+};
+
+/**
+ * Era-unlocked opening strategy per competitor slot for 2027-default so key
+ * downstream recipes (pharma, plastics, fertilizers, consumer goods, gas power)
+ * are staffed from Turn 1 instead of flooding default byproducts.
+ */
+export function nppOpeningStrategy2027(
+  lane: OperatingSectorType,
+  slotIndex: number
+): string | undefined {
+  const pool = OPENING_STRATEGIES_2027[lane];
+  if (!pool || pool.length === 0) return undefined;
+  const safeIndex = Number.isFinite(slotIndex) ? Math.max(0, Math.floor(slotIndex)) : 0;
+  return pool[safeIndex % pool.length];
 }
 
 /** Fraction of GDP-sorted regions eligible as opening multi-plant anchors. */

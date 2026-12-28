@@ -161,6 +161,7 @@ export const NON_GAMEPLAY_GAME_STATE_FIELDS: Readonly<Record<string, string>> = 
   isActive: "runtime state: the turn cron runs only after an admin starts the world",
   isProcessing: "runtime state: turn lock",
   startingPartiesMode: "reset option chosen per reset, not a feature",
+  regionMode: "reset option selecting full vs RP macro-region layout, not a feature toggle",
   wikiDisabled: "ops access gate for the wiki",
   corporationActionsPaused: "ops kill switch for corporate actions",
   playerTransfersPaused: "ops kill switch for player transfers",

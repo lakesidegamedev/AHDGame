@@ -14,7 +14,9 @@ import { getGameStateCollection } from "@/lib/db/collections/gameState";
 import type { Db } from "mongodb";
 import { getMacroTelemetryCollection } from "@/lib/db/collections/longHorizonTelemetry";
 import { buildWorldId } from "@/lib/telemetry/longHorizon/rules";
-import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
+import { type CountryId } from "@/lib/constants/countries";
+import { getSeedCurrencyCode } from "@/lib/constants/currencies";
+import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import {
   MACRO_GDP_METRIC,
   MACRO_POPULATION_METRIC,
@@ -54,7 +56,6 @@ export async function buildCountryMacroHistory(
   requestedUntil?: number | null
 ): Promise<CountryMacroHistory> {
   const turns = normalizeHistoryTurns(requestedTurns);
-  const currencyCode = COUNTRY_CONFIGS[countryId].currencyCode;
 
   const gameState = await (
     await getGameStateCollection(db)
@@ -64,6 +65,7 @@ export async function buildCountryMacroHistory(
       projection: { _id: 1, currentTurn: 1, preset: 1, iteration: 1 },
     }
   );
+  const currencyCode = getSeedCurrencyCode(countryId, gameState?.preset ?? DEFAULT_SEED_PRESET);
 
   const currentTurn =
     typeof gameState?.currentTurn === "number" && Number.isFinite(gameState.currentTurn)

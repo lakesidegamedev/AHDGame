@@ -80,6 +80,8 @@ export function FoundingCohortPicker({
     );
   }, [countryId, chairHomeState, stateNames]);
 
+  const isSingleRegion = dropdownOptions.length <= 1;
+
   const updateSlot = (slot: 0 | 1, patch: Partial<FoundingCohortPick>) => {
     const next: [FoundingCohortPick, FoundingCohortPick] = [{ ...value[0] }, { ...value[1] }];
     next[slot] = { ...next[slot], ...patch };
@@ -89,14 +91,14 @@ export function FoundingCohortPicker({
   return (
     <div className="space-y-3">
       <p className="text-body-sm text-muted">
-        Your party starts with 3 founding NPPs. The first always spawns in your home state with the
-        charter platform&apos;s positions. Place the other two anywhere your home state borders —
-        picking the same state twice concentrates both there.
+        {isSingleRegion
+          ? `Your party starts with 3 founding NPPs. Because your country has one region, all three spawn in ${stateNames[chairHomeState] ?? chairHomeState}.`
+          : "Your party starts with 3 founding NPPs. The first always spawns in your home state with the charter platform's positions. Place the other two anywhere your home state borders - picking the same state twice concentrates both there."}
       </p>
 
       <div className="rounded-md border border-card-border bg-card/40 p-3 text-body-sm">
         <span className="font-semibold">Fixed:</span>{" "}
-        <span>NPP 1 — {stateNames[chairHomeState] ?? chairHomeState}</span>
+        <span>NPP 1 - {stateNames[chairHomeState] ?? chairHomeState}</span>
         <span className="ml-2 text-muted">(your home, platform positions)</span>
       </div>
 
@@ -111,19 +113,25 @@ export function FoundingCohortPicker({
               <Label htmlFor={`cohort-state-${slot}`} className="text-body-sm w-16 shrink-0">
                 NPP {npcNumber}
               </Label>
-              <select
-                id={`cohort-state-${slot}`}
-                value={pick.stateId}
-                onChange={(e) => updateSlot(slot, { stateId: e.target.value })}
-                className="flex-1 rounded-md border border-card-border bg-background px-2 py-1 text-body"
-              >
-                {dropdownOptions.map((opt) => (
-                  <option key={opt.id} value={opt.id}>
-                    {opt.name}
-                    {opt.id === chairHomeState ? " (home)" : ""}
-                  </option>
-                ))}
-              </select>
+              {isSingleRegion ? (
+                <div className="flex-1 rounded-md border border-card-border bg-background/60 px-2 py-1 text-body text-muted">
+                  {stateNames[chairHomeState] ?? chairHomeState} (only region)
+                </div>
+              ) : (
+                <select
+                  id={`cohort-state-${slot}`}
+                  value={pick.stateId}
+                  onChange={(e) => updateSlot(slot, { stateId: e.target.value })}
+                  className="flex-1 rounded-md border border-card-border bg-background px-2 py-1 text-body"
+                >
+                  {dropdownOptions.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.name}
+                      {opt.id === chairHomeState ? " (home)" : ""}
+                    </option>
+                  ))}
+                </select>
+              )}
               <button
                 type="button"
                 onClick={() => setOpenSlots((p) => ({ ...p, [slot]: !p[slot] }))}

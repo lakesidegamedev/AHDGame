@@ -2245,7 +2245,7 @@
       "longBlocks": 0,
       "narrativeLines": 1
     },
-    "src/app/unions/[id]/page.tsx": {
+    "src/app/unions/[id]/UnionDashboardClient.tsx": {
       "longBlocks": 0,
       "narrativeLines": 3
     },

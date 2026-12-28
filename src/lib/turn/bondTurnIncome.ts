@@ -73,14 +73,15 @@ export async function convertBondIncome(
   turn: number,
   payments: Payments,
   characters: ReadonlyMap<string, Pick<Character, "_id" | "countryId">>,
-  quoteContext: ConversionQuoteContext | undefined
+  quoteContext: ConversionQuoteContext | undefined,
+  preset?: string
 ) {
   type Trade = Parameters<typeof executeCouponFxWave>[1][number];
   const rounds: Map<string, Trade[]>[] = [];
   for (const [id, amounts] of payments) {
     const char = characters.get(id);
     if (!char) continue;
-    const toCurrency = getHomeCurrency(char);
+    const toCurrency = getHomeCurrency(char, preset);
     let index = 0;
     for (const [fromCurrency, amount] of amounts) {
       if (fromCurrency === toCurrency || amount <= 0) continue;

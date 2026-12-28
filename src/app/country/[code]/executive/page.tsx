@@ -1,9 +1,10 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
+import { COUNTRY_CONFIGS, getCountryConfig, type CountryId } from "@/lib/constants/countries";
 import { getCountryState } from "@/lib/countryState";
 import { getExecutiveIdentity } from "@/lib/constants/institutionIdentity";
 import { getExecutiveTermLimit } from "@/lib/elections/executiveTermLimits";
+import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { getDb } from "@/lib/mongodb";
 import WhiteHouseClient from "@/app/whitehouse/WhiteHouseClient";
 import { LeaderLegacyPanel } from "@/components/government/LeaderLegacyPanel";
@@ -22,15 +23,13 @@ interface PageProps {
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { code } = await params;
   const id = code.toUpperCase() as CountryId;
-  const config = COUNTRY_CONFIGS[id];
-  if (!config) return { title: "Executive not found | A House Divided" };
-  // Runtime governmentType so a post-Stage-4 conversion shows the new
-  // title ("White House" appearing after a country converts to presidential).
+  if (!COUNTRY_CONFIGS[id]) return { title: "Executive not found | A House Divided" };
   const db = await getDb();
-  const runtime = await getCountryState(db, id);
+  const [runtime, preset] = await Promise.all([getCountryState(db, id), getGameStatePreset(db)]);
+  const config = getCountryConfig(id, preset);
   const title =
     runtime.governmentType === "presidential"
-      ? "White House"
+      ? config.executiveLabel || `${config.executiveTitle} & Government`
       : `${config.executiveTitle} & Government`;
   return {
     title: `${title} | A House Divided`,
@@ -54,14 +53,15 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 export default async function ExecutivePage({ params }: PageProps) {
   const { code } = await params;
   const countryId = code.toUpperCase() as CountryId;
-  const config = COUNTRY_CONFIGS[countryId];
-  if (!config) notFound();
+  if (!COUNTRY_CONFIGS[countryId]) notFound();
 
   const db = await getDb();
-  const [runtime, appropriationsStart] = await Promise.all([
+  const [runtime, appropriationsStart, preset] = await Promise.all([
     getCountryState(db, countryId),
     resolveAppropriationsStartTurn(db),
+    getGameStatePreset(db),
   ]);
+  const config = getCountryConfig(countryId, preset);
   const appropriationsEnabled = appropriationsStart !== null;
 
   if (

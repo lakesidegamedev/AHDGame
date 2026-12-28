@@ -16,6 +16,29 @@ import { isRealPoliticianName } from "./realPoliticianNames";
 import { namesForYear } from "./nameEra";
 import { CA_SURNAMES, CA_FIRST_NAMES_MALE, CA_FIRST_NAMES_FEMALE } from "./nameListsCa";
 import {
+  IN_FIRST_NAMES_MALE,
+  IN_FIRST_NAMES_FEMALE,
+  IN_SURNAMES,
+  KR_GIVEN_NAMES_MALE,
+  KR_GIVEN_NAMES_FEMALE,
+  KR_SURNAMES,
+  TW_GIVEN_NAMES_MALE,
+  TW_GIVEN_NAMES_FEMALE,
+  TW_SURNAMES,
+  SA_FIRST_NAMES_MALE,
+  SA_FIRST_NAMES_FEMALE,
+  SA_SURNAMES,
+  IR_FIRST_NAMES_MALE,
+  IR_FIRST_NAMES_FEMALE,
+  IR_SURNAMES,
+  MX_FIRST_NAMES_MALE,
+  MX_FIRST_NAMES_FEMALE,
+  MX_SURNAMES,
+  ZA_FIRST_NAMES_MALE,
+  ZA_FIRST_NAMES_FEMALE,
+  ZA_SURNAMES,
+} from "./nameListsExpansion";
+import {
   FIRST_NAMES_MALE,
   FIRST_NAMES_FEMALE,
   LAST_NAMES,
@@ -631,6 +654,56 @@ function generateUKRNameAndGender(): { name: string; gender: "male" | "female" }
   };
 }
 
+function generateINNameAndGender(): { name: string; gender: "male" | "female" } {
+  const isFemale = Math.random() < 0.5;
+  return {
+    name: `${pickName(isFemale ? IN_FIRST_NAMES_FEMALE : IN_FIRST_NAMES_MALE)} ${pickName(IN_SURNAMES)}`,
+    gender: isFemale ? "female" : "male",
+  };
+}
+function generateKRNameAndGender(): { name: string; gender: "male" | "female" } {
+  const isFemale = Math.random() < 0.5;
+  return {
+    name: `${pickName(KR_SURNAMES)} ${pickName(isFemale ? KR_GIVEN_NAMES_FEMALE : KR_GIVEN_NAMES_MALE)}`,
+    gender: isFemale ? "female" : "male",
+  };
+}
+function generateTWNameAndGender(): { name: string; gender: "male" | "female" } {
+  const isFemale = Math.random() < 0.5;
+  return {
+    name: `${pickName(TW_SURNAMES)} ${pickName(isFemale ? TW_GIVEN_NAMES_FEMALE : TW_GIVEN_NAMES_MALE)}`,
+    gender: isFemale ? "female" : "male",
+  };
+}
+function generateSANameAndGender(): { name: string; gender: "male" | "female" } {
+  const isFemale = Math.random() < 0.5;
+  return {
+    name: `${pickName(isFemale ? SA_FIRST_NAMES_FEMALE : SA_FIRST_NAMES_MALE)} ${pickName(SA_SURNAMES)}`,
+    gender: isFemale ? "female" : "male",
+  };
+}
+function generateIRNameAndGender(): { name: string; gender: "male" | "female" } {
+  const isFemale = Math.random() < 0.5;
+  return {
+    name: `${pickName(isFemale ? IR_FIRST_NAMES_FEMALE : IR_FIRST_NAMES_MALE)} ${pickName(IR_SURNAMES)}`,
+    gender: isFemale ? "female" : "male",
+  };
+}
+function generateMXNameAndGender(): { name: string; gender: "male" | "female" } {
+  const isFemale = Math.random() < 0.5;
+  return {
+    name: `${pickName(isFemale ? MX_FIRST_NAMES_FEMALE : MX_FIRST_NAMES_MALE)} ${pickName(MX_SURNAMES)}`,
+    gender: isFemale ? "female" : "male",
+  };
+}
+function generateZANameAndGender(): { name: string; gender: "male" | "female" } {
+  const isFemale = Math.random() < 0.5;
+  return {
+    name: `${pickName(isFemale ? ZA_FIRST_NAMES_FEMALE : ZA_FIRST_NAMES_MALE)} ${pickName(ZA_SURNAMES)}`,
+    gender: isFemale ? "female" : "male",
+  };
+}
+
 /**
  * Generate a random NPP name along with the gender used to produce it.
  * Use this when the gender is needed for downstream logic (e.g. image selection).
@@ -803,6 +876,37 @@ const COUNTRY_NAME_POOLS: Record<
     surnames: RU_UA_SURNAMES,
     firstNames: [...RU_UA_FIRST_NAMES_MALE, ...RU_UA_FIRST_NAMES_FEMALE],
   },
+  IN: {
+    surnames: IN_SURNAMES,
+    firstNames: [...IN_FIRST_NAMES_MALE, ...IN_FIRST_NAMES_FEMALE],
+  },
+  AU: { surnames: UK_SURNAMES, firstNames: [...UK_FIRST_NAMES_MALE, ...UK_FIRST_NAMES_FEMALE] },
+  KR: {
+    surnames: KR_SURNAMES,
+    firstNames: [...KR_GIVEN_NAMES_MALE, ...KR_GIVEN_NAMES_FEMALE],
+    surnameFirst: true,
+  },
+  TW: {
+    surnames: TW_SURNAMES,
+    firstNames: [...TW_GIVEN_NAMES_MALE, ...TW_GIVEN_NAMES_FEMALE],
+    surnameFirst: true,
+  },
+  SA: {
+    surnames: SA_SURNAMES,
+    firstNames: [...SA_FIRST_NAMES_MALE, ...SA_FIRST_NAMES_FEMALE],
+  },
+  IR: {
+    surnames: IR_SURNAMES,
+    firstNames: [...IR_FIRST_NAMES_MALE, ...IR_FIRST_NAMES_FEMALE],
+  },
+  MX: {
+    surnames: MX_SURNAMES,
+    firstNames: [...MX_FIRST_NAMES_MALE, ...MX_FIRST_NAMES_FEMALE],
+  },
+  ZA: {
+    surnames: ZA_SURNAMES,
+    firstNames: [...ZA_FIRST_NAMES_MALE, ...ZA_FIRST_NAMES_FEMALE],
+  },
   JP: {
     surnames: JP_SURNAMES,
     firstNames: [...JP_GIVEN_NAMES_MALE, ...JP_GIVEN_NAMES_FEMALE],
@@ -904,6 +1008,13 @@ const ALL_MALE_GIVEN_NAMES: readonly string[] = [
   ...AT_FIRST_NAMES_MALE,
   ...GR_FIRST_NAMES_MALE,
   ...FI_FIRST_NAMES_MALE,
+  ...IN_FIRST_NAMES_MALE,
+  ...KR_GIVEN_NAMES_MALE,
+  ...TW_GIVEN_NAMES_MALE,
+  ...SA_FIRST_NAMES_MALE,
+  ...IR_FIRST_NAMES_MALE,
+  ...MX_FIRST_NAMES_MALE,
+  ...ZA_FIRST_NAMES_MALE,
 ];
 
 const ALL_FEMALE_GIVEN_NAMES: readonly string[] = [
@@ -938,6 +1049,13 @@ const ALL_FEMALE_GIVEN_NAMES: readonly string[] = [
   ...AT_FIRST_NAMES_FEMALE,
   ...GR_FIRST_NAMES_FEMALE,
   ...FI_FIRST_NAMES_FEMALE,
+  ...IN_FIRST_NAMES_FEMALE,
+  ...KR_GIVEN_NAMES_FEMALE,
+  ...TW_GIVEN_NAMES_FEMALE,
+  ...SA_FIRST_NAMES_FEMALE,
+  ...IR_FIRST_NAMES_FEMALE,
+  ...MX_FIRST_NAMES_FEMALE,
+  ...ZA_FIRST_NAMES_FEMALE,
 ];
 
 /**
@@ -1020,6 +1138,14 @@ export function generateUniqueNPPNameAndGender(
     GR: generateGRNameAndGender,
     FI: generateFINameAndGender,
     UKR: generateUKRNameAndGender,
+    IN: generateINNameAndGender,
+    AU: generateUKNameAndGender,
+    KR: generateKRNameAndGender,
+    TW: generateTWNameAndGender,
+    SA: generateSANameAndGender,
+    IR: generateIRNameAndGender,
+    MX: generateMXNameAndGender,
+    ZA: generateZANameAndGender,
   };
   const generator = countryId ? NAME_GENERATORS[countryId.toUpperCase()] : generateNPPNameAndGender;
   if (!generator) throw new Error(`No NPP name pool for country ${countryId}`);

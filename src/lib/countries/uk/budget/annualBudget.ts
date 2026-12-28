@@ -18,6 +18,10 @@ import { applyEraRevenueCap } from "@/lib/budget/revenue";
 import { getEraContext } from "@/lib/era/context";
 import { programCostScaleForLaw } from "@/lib/politicalLegislation/programCostScale";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import {
+  LEGACY_INCOME_TAX_ERROR,
+  isLegacyIncomeTaxLever,
+} from "@/lib/countries/uk/budget/budgetValidation";
 
 export interface AnnualBudgetMeasures {
   /** Political-law id to the Chancellor's target effective rate. */
@@ -85,7 +89,10 @@ export async function buildAnnualBudgetProvisions(
   const provisions: BillProvision[] = [];
   for (const [lawId, targetRate] of Object.entries(measures.taxRates)) {
     const law = taxLaws.get(lawId);
-    if (!law?.taxPolicy) return { ok: false, error: `Unknown UK tax measure: ${lawId}.` };
+    if (!law?.taxPolicy) {
+      if (isLegacyIncomeTaxLever(lawId)) return { ok: false, error: LEGACY_INCOME_TAX_ERROR };
+      return { ok: false, error: `Unknown UK tax measure: ${lawId}.` };
+    }
     const tier = incomeTierForTaxKey(law.taxPolicy.taxType);
     const currentRate =
       tier && currentBudget?.taxRates

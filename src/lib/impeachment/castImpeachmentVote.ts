@@ -77,8 +77,11 @@ export async function castImpeachmentVote(
   }
 
   const now = new Date();
-  const weight = official.seatsHeld ?? 1;
   const voteKey = voter._id.toString();
+  // Weight the ballot by the seat the voter held in the chamber that opened
+  // this stage (frozen on the case), so the cached tally matches the verdict.
+  const chamberSnapshot = stage === "house" ? impeachment.houseChamber : impeachment.senateChamber;
+  const weight = chamberSnapshot?.weights[voteKey] ?? official.seatsHeld ?? 1;
   const voteField = stage === "house" ? "houseVotes" : "senateVotes";
   const tallyFieldByVote =
     stage === "house"

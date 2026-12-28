@@ -44,6 +44,7 @@ export type CurrencyCode =
   | "CSK"
   | "SUR"
   | "RUB"
+  | "UAH"
   | "FRF"
   | "ITL"
   | "ESP"
@@ -53,7 +54,15 @@ export type CurrencyCode =
   | "GRD"
   | "ATS"
   | "FIM"
-  | "DDM";
+  | "DDM"
+  | "INR"
+  | "AUD"
+  | "KRW"
+  | "TWD"
+  | "SAR"
+  | "IRR"
+  | "MXN"
+  | "ZAR";
 
 /** Map country → home currency. Authoritative source for this mapping. */
 export const COUNTRY_CURRENCY_MAP: Record<CountryId, CurrencyCode> = {
@@ -95,6 +104,14 @@ export const COUNTRY_CURRENCY_MAP: Record<CountryId, CurrencyCode> = {
   RTX: "USD", // shares the US dollar (anchor stays US)
   NEN: "USD", // shares the US dollar (anchor stays US)
   RCA: "USD", // shares the US dollar (anchor stays US)
+  IN: "INR",
+  AU: "AUD",
+  KR: "KRW",
+  TW: "TWD",
+  SA: "SAR",
+  IR: "IRR",
+  MX: "MXN",
+  ZA: "ZAR",
 };
 
 /**
@@ -126,6 +143,7 @@ export const CURRENCY_ANCHOR_COUNTRY: Record<CurrencyCode, CountryId> = {
   CSK: "CS",
   SUR: "RU", // Soviet ruble — anchor is the USSR/Russia entity (shared by RU + BY + BAL)
   RUB: "RU", // Modern Russian ruble — same RU anchor, active only in the 2027 preset (see getSeedCurrencyCode)
+  UAH: "UKR", // Modern Ukrainian hryvnia — active only in the 2027 preset (see getSeedCurrencyCode)
   FRF: "FR",
   ITL: "IT",
   ESP: "ES",
@@ -136,6 +154,14 @@ export const CURRENCY_ANCHOR_COUNTRY: Record<CurrencyCode, CountryId> = {
   ATS: "AT",
   FIM: "FI",
   DDM: "DD",
+  INR: "IN",
+  AUD: "AU",
+  KRW: "KR",
+  TWD: "TW",
+  SAR: "SA",
+  IRR: "IR",
+  MXN: "MX",
+  ZAR: "ZA",
 };
 
 /**
@@ -186,6 +212,7 @@ export const FOREX_ACTIVE_CURRENCIES: CurrencyCode[] = [
   "NGN",
   "SUR",
   "RUB",
+  "UAH",
   "DDM",
   "FRF",
   "ITL",
@@ -205,6 +232,14 @@ export const FOREX_ACTIVE_CURRENCIES: CurrencyCode[] = [
   "PLN",
   "RON",
   "BGN",
+  "INR",
+  "AUD",
+  "KRW",
+  "TWD",
+  "SAR",
+  "IRR",
+  "MXN",
+  "ZAR",
 ];
 
 /** Human-readable currency symbols for display */
@@ -229,6 +264,7 @@ export const CURRENCY_SYMBOLS: Record<CurrencyCode, string> = {
   CSK: "Kčs",
   SUR: "руб",
   RUB: "₽",
+  UAH: "₴",
   FRF: "₣",
   ITL: "₤",
   ESP: "₧",
@@ -239,6 +275,14 @@ export const CURRENCY_SYMBOLS: Record<CurrencyCode, string> = {
   ATS: "öS",
   FIM: "mk",
   DDM: "M",
+  INR: "₹",
+  AUD: "A$",
+  KRW: "₩",
+  TWD: "NT$",
+  SAR: "﷼",
+  IRR: "﷼",
+  MXN: "MX$",
+  ZAR: "R",
 };
 
 /** Presets where the Eurozone currency union had not yet been formed.

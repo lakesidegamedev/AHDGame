@@ -1,0 +1,56 @@
+{
+  "config": {
+    "governmentType": "presidential",
+    "regionLabel": "Macro-Region",
+    "legislature": {
+      "name": "Majlis",
+      "lowerChamber": {
+        "key": "majlis",
+        "name": "Islamic Consultative Assembly",
+        "shortName": "Majlis",
+        "seats": 290,
+        "description": "290-member unicameral Islamic Consultative Assembly (Majlis) elected for four-year terms."
+      }
+    },
+    "officeTypes": [
+      {
+        "key": "supremeLeader",
+        "label": "Supreme Leader",
+        "labelPlural": "Supreme Leaders",
+        "isExecutive": true,
+        "isSubNational": false,
+        "isHeadOfState": true
+      },
+      {
+        "key": "president",
+        "label": "President",
+        "labelPlural": "Presidents",
+        "isExecutive": true,
+        "isSubNational": false
+      },
+      {
+        "key": "guardianCouncil",
+        "label": "Guardian Council Member",
+        "labelPlural": "Guardian Council Members",
+        "isExecutive": false,
+        "isSubNational": false
+      },
+      {
+        "key": "majlisMp",
+        "label": "Member of the Majlis",
+        "labelPlural": "Members of the Majlis",
+        "chamberKey": "majlis",
+        "isExecutive": false,
+        "isSubNational": false
+      },
+      {
+        "key": "centralBankChair",
+        "label": "Governor of the CBI",
+        "labelPlural": "Governors of the CBI",
+        "isExecutive": false,
+        "isSubNational": false
+      }
+    ],
+    "lowerElectionSystem": { "snapElectionsAllowed": false }
+  }
+}

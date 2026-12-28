@@ -107,7 +107,7 @@ export function renderStateEconomyView(context: StateEconomyViewContext): ReactN
       <StateMacroHeader
         countryId={countryId}
         stateName={data.stateName}
-        gdpDisplay={formatGDP(data.stateGdp, getCurrencyPrefix(countryId))}
+        gdpDisplay={formatGDP(data.stateGdp, getCurrencyPrefix(countryId, context.sectorCurrency))}
         stateGdpGrowth={data.macro?.stateGdpGrowth ?? null}
         nationalGdpGrowth={data.macro?.nationalGdpGrowth ?? null}
         topSectorLabel={topSector?.label ?? null}
@@ -363,7 +363,7 @@ export function renderStateEconomyView(context: StateEconomyViewContext): ReactN
                 Owned revenue
               </span>
             </Tooltip>
-            <span className="text-body font-bold text-success tabular-nums">
+            <span className="mt-0.5 block text-body font-bold text-success tabular-nums">
               {fmtMarket(sector.ownedRevenue)}
               <span className="text-body-sm font-normal text-muted">/day</span>
             </span>
@@ -375,7 +375,7 @@ export function renderStateEconomyView(context: StateEconomyViewContext): ReactN
               </span>
             </Tooltip>
             <span
-              className="text-body font-bold text-foreground tabular-nums"
+              className="mt-0.5 block text-body font-bold text-foreground tabular-nums"
               title={
                 sector.roomToBuildUnits == null
                   ? undefined

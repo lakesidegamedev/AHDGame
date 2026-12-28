@@ -98,6 +98,14 @@ import { AB_NPP_CAPITAL_STATE } from "@/lib/countries/ab/geographyFacts";
 import { RTX_NPP_CAPITAL_STATE } from "@/lib/countries/rtx/geographyFacts";
 import { NEN_NPP_CAPITAL_STATE } from "@/lib/countries/nen/geographyFacts";
 import { RCA_NPP_CAPITAL_STATE } from "@/lib/countries/rca/geographyFacts";
+import { IN_NPP_CAPITAL_STATE } from "@/lib/countries/in/geographyFacts";
+import { AU_NPP_CAPITAL_STATE } from "@/lib/countries/au/geographyFacts";
+import { KR_NPP_CAPITAL_STATE } from "@/lib/countries/kr/geographyFacts";
+import { TW_NPP_CAPITAL_STATE } from "@/lib/countries/tw/geographyFacts";
+import { SA_NPP_CAPITAL_STATE } from "@/lib/countries/sa/geographyFacts";
+import { IR_NPP_CAPITAL_STATE } from "@/lib/countries/ir/geographyFacts";
+import { MX_NPP_CAPITAL_STATE } from "@/lib/countries/mx/geographyFacts";
+import { ZA_NPP_CAPITAL_STATE } from "@/lib/countries/za/geographyFacts";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
@@ -159,6 +167,14 @@ export const NPP_CAPITAL_STATES: Record<CountryId, string> = {
   RTX: RTX_NPP_CAPITAL_STATE, // latent: regions exist only after independence
   NEN: NEN_NPP_CAPITAL_STATE, // latent: regions exist only after independence
   RCA: RCA_NPP_CAPITAL_STATE, // latent: regions exist only after independence
+  IN: IN_NPP_CAPITAL_STATE,
+  AU: AU_NPP_CAPITAL_STATE,
+  KR: KR_NPP_CAPITAL_STATE,
+  TW: TW_NPP_CAPITAL_STATE,
+  SA: SA_NPP_CAPITAL_STATE,
+  IR: IR_NPP_CAPITAL_STATE,
+  MX: MX_NPP_CAPITAL_STATE,
+  ZA: ZA_NPP_CAPITAL_STATE,
 };
 
 export interface SpawnNppCorporationInput {

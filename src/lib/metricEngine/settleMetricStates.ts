@@ -79,6 +79,7 @@ import {
   crisisEconomicExposure,
   crisisParticipationMultiplier,
   crisisPotentialGrowthPenalty,
+  russiaUkraineEconomicImpact,
 } from "@/lib/livingConflict/rules/economicExposure";
 
 import { automationPolicyFor } from "@/lib/automationPolicy/policies";
@@ -342,7 +343,11 @@ export function buildMetricStateWrites(context: RunMetricEngineStageContext) {
     // ceiling. The output-gap path then carries that drag into realized GDP,
     // unemployment, tax bases, and every downstream macro consumer.
     potential -= context.democraticHealthDragByCountry.get(countryId) ?? 0;
-    potential -= crisisPotentialGrowthPenalty(crisisExposure);
+    const ruImpact = russiaUkraineEconomicImpact(context.armedConflicts, countryId);
+    potential -=
+      crisisPotentialGrowthPenalty(crisisExposure) +
+      ruImpact.potentialGrowthPenalty +
+      ruImpact.spilloverGrowthPenalty;
     // Measured-growth cutover (outputTrend.ts). Before the region's first run
     // on the measured headline, state.outputGap still holds the legacy
     // potential-anchored gap; afterwards that series lives in legacyOutputGap

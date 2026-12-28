@@ -11,6 +11,7 @@ import {
 } from "@/lib/constants/corporationsClient";
 import {
   BULK_BUILD_MAX_FACILITIES,
+  BULK_BUILD_MAX_PERCENT,
   BULK_BUILD_MAX_SECTORS,
   selectBulkBuildSectors,
   type BulkBuildRule,
@@ -315,7 +316,7 @@ export default function BulkBuildCapacityDialog({
       const n = wholeIn(facilities, 1, BULK_BUILD_MAX_FACILITIES);
       return n != null ? { kind: "facilities", count: n } : null;
     }
-    const p = wholeIn(percent, 1, 100);
+    const p = wholeIn(percent, 1, BULK_BUILD_MAX_PERCENT);
     return p != null ? { kind: "percent", percent: p } : null;
   }, [ruleKind, facilities, percent]);
 
@@ -506,7 +507,8 @@ export default function BulkBuildCapacityDialog({
       plantCount: sector.plantCount,
       capacityUnits: sector.capacityUnits,
     });
-    const est = Math.max(1, Math.ceil((plantsNow * rule.percent) / 100));
+    const rawEst = Math.ceil((plantsNow * rule.percent) / 100);
+    const est = Number.isFinite(rawEst) ? Math.max(1, rawEst) : Number.MAX_SAFE_INTEGER;
     return `+${formatCount(est)} (${rule.percent}%)`;
   }
 
@@ -680,7 +682,7 @@ export default function BulkBuildCapacityDialog({
                     setFacilities(e.target.value);
                     invalidate();
                   }}
-                  className="h-7 w-16 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2 text-center font-mono tabular-nums text-foreground"
+                  className="h-7 w-28 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2 text-center font-mono tabular-nums text-foreground"
                 />
               </>
             ) : (
@@ -713,7 +715,7 @@ export default function BulkBuildCapacityDialog({
                     setPercent(e.target.value);
                     invalidate();
                   }}
-                  className="h-7 w-16 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2 text-center font-mono tabular-nums text-foreground"
+                  className="h-7 w-20 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-2 text-center font-mono tabular-nums text-foreground"
                 />
                 <span className="text-muted">%</span>
               </>
@@ -734,8 +736,8 @@ export default function BulkBuildCapacityDialog({
             {!rule && (
               <p>
                 {ruleKind === "facilities"
-                  ? `Enter 1 to ${BULK_BUILD_MAX_FACILITIES} facilities.`
-                  : "Enter 1 to 100 percent."}
+                  ? "Enter a valid whole number of facilities (at least 1)."
+                  : "Enter a valid whole percentage (at least 1%)."}
               </p>
             )}
           </div>
@@ -1075,5 +1077,5 @@ function typeLabel(type: string): string {
 function wholeIn(raw: string, min: number, max: number): number | null {
   if (!/^\d+$/.test(raw)) return null;
   const n = Number(raw);
-  return n >= min && n <= max ? n : null;
+  return Number.isSafeInteger(n) && n >= min && n <= max ? n : null;
 }

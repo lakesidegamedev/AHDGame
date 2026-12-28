@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { MAX_BUILD_UNITS_PER_ORDER } from "@/lib/constants/capacityEconomy";
 import { plantSizeUnits } from "@/lib/constants/facilityQuantum";
 import { bulkBuildUnits, planBulkBuild, selectBulkBuildSectors } from "./bulkBuildCapacity";
 
@@ -75,6 +76,24 @@ describe("bulkBuildUnits", () => {
       per * 7 + 1
     );
     expect(units).toBe(per * 7);
+  });
+
+  it("doubles or triples multi-billion-unit sectors without clamping at 250M units", () => {
+    const capacityUnits = per * 800_000; // 5B units of energy
+    expect(
+      bulkBuildUnits(
+        { kind: "percent", percent: 100 },
+        { sectorType: "energy", capacityUnits },
+        MAX_BUILD_UNITS_PER_ORDER
+      )
+    ).toBe(capacityUnits);
+    expect(
+      bulkBuildUnits(
+        { kind: "percent", percent: 200 },
+        { sectorType: "energy", capacityUnits },
+        MAX_BUILD_UNITS_PER_ORDER
+      )
+    ).toBe(capacityUnits * 2);
   });
 });
 

@@ -33,6 +33,7 @@ const ALLOWLIST_PREFIXES = [
   // and the player has to be able to get back here afterwards.
   "/singleplayer",
   // Auth + session entry/exit.
+  "/access",
   "/login",
   "/register",
   "/logout",

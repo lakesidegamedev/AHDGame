@@ -106,6 +106,7 @@ function buildMockDb(options: {
       }
       if (name === "characters") {
         return {
+          countDocuments: vi.fn().mockResolvedValue(0),
           findOne: vi.fn().mockResolvedValue(null),
           insertOne: charactersInsertOne,
           updateOne: vi.fn().mockResolvedValue({ modifiedCount: 1 }),

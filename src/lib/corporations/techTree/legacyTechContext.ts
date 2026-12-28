@@ -1,5 +1,6 @@
 import type { Db } from "mongodb";
 import { STARTING_YEAR } from "@/lib/constants/turnTime";
+import { createDbScopedCache } from "@/lib/db/clientScopedCache";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import {
@@ -10,20 +11,23 @@ import {
 } from "@/lib/techTree/rules/legacyTech";
 
 const LEGACY_MODE_TTL_MS = 60_000;
-const legacyModeCache = new WeakMap<Db, { expiresAt: number; promise: Promise<LegacyTechMode> }>();
-const startingYearCache = new WeakMap<Db, { expiresAt: number; promise: Promise<number> }>();
+const legacyModeCache = createDbScopedCache<{
+  expiresAt: number;
+  promise: Promise<LegacyTechMode>;
+}>();
+const startingYearCache = createDbScopedCache<{ expiresAt: number; promise: Promise<number> }>();
 
 /** Read `gameConfig.legacyTechMode`: "baseline", or "off" when absent or anything else. */
 export async function loadLegacyTechMode(db: Db): Promise<LegacyTechMode> {
   const now = Date.now();
-  const cached = legacyModeCache.get(db);
+  const cached = legacyModeCache.peek(db);
   if (cached && cached.expiresAt > now) return cached.promise;
 
   const promise = gameConfigCollection<{ _id: string; legacyTechMode?: unknown }>(db)
     .findOne({ _id: "default" }, { projection: { legacyTechMode: 1 } })
     .then((cfg) => resolveLegacyTechMode(cfg?.legacyTechMode))
     .catch((err) => {
-      if (legacyModeCache.get(db)?.promise === promise) legacyModeCache.delete(db);
+      if (legacyModeCache.peek(db)?.promise === promise) legacyModeCache.delete(db);
       throw err;
     });
   legacyModeCache.set(db, { expiresAt: now + LEGACY_MODE_TTL_MS, promise });
@@ -32,14 +36,14 @@ export async function loadLegacyTechMode(db: Db): Promise<LegacyTechMode> {
 
 async function loadStartingYear(db: Db): Promise<number> {
   const now = Date.now();
-  const cached = startingYearCache.get(db);
+  const cached = startingYearCache.peek(db);
   if (cached && cached.expiresAt > now) return cached.promise;
 
   const promise = gameStateCollection(db)
     .findOne({ _id: "current" }, { projection: { startingYear: 1 } })
     .then((state) => state?.startingYear ?? STARTING_YEAR)
     .catch((err) => {
-      if (startingYearCache.get(db)?.promise === promise) startingYearCache.delete(db);
+      if (startingYearCache.peek(db)?.promise === promise) startingYearCache.delete(db);
       throw err;
     });
   startingYearCache.set(db, { expiresAt: now + LEGACY_MODE_TTL_MS, promise });

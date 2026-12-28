@@ -120,7 +120,20 @@ async function issueOrderInTransaction(db: Db, input: IssueOrderInput): Promise<
   // fixed the same class of bug on the bill path; this is the order path.
   // A type with no options ladder keeps the legacy 0–6 behaviour.
   const legType = await legislationTypesCollection(db).findOne({ _id: legislationTypeId });
-  if (legType && isLegacyIncomeTax(legType)) {
+  if (!legType) {
+    return { status: 400, body: { error: "Unknown legislation type." } };
+  }
+  if (legType.countryScope && legType.countryScope !== countryId.toLowerCase()) {
+    return { status: 400, body: { error: "This policy does not apply to this country." } };
+  }
+  if (
+    legType.allowedScope
+      ? legType.allowedScope !== "both" && legType.allowedScope !== scope
+      : legType.nationalOnly && scope !== "national"
+  ) {
+    return { status: 400, body: { error: "This policy cannot be ordered at this scope." } };
+  }
+  if (isLegacyIncomeTax(legType)) {
     return {
       status: 400,
       body: { error: "Choose a separate low, medium, or high income-tax policy." },

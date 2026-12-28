@@ -6,7 +6,7 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { requireBotToken } from "@/lib/api/requireBotToken";
 import { checkRateLimit, rateLimitResponse, BOT_READ_LIMITS } from "@/lib/api/rateLimit";
 import { parseJsonBody } from "@/lib/api/validate";
-import { type PasswordResetDoc } from "@/lib/passwordReset";
+import { openPasswordResetDeliveryUrl, type PasswordResetDoc } from "@/lib/passwordReset";
 import { passwordResetsCollection } from "@/lib/db/repositories/passwordResets";
 
 // GET /api/discord-bot/password-resets - Returns queued, undelivered, still-valid password reset links for the bot to DM.
@@ -39,12 +39,20 @@ export async function GET(request: Request) {
       .toArray();
 
     return NextResponse.json({
-      resets: docs.map((doc) => ({
-        id: doc._id.toString(),
-        discordId: doc.discordDelivery?.discordId,
-        url: doc.discordDelivery?.url,
-        expiresAt: doc.expiresAt,
-      })),
+      resets: docs.flatMap((doc) => {
+        const url = doc.discordDelivery?.encryptedUrl
+          ? openPasswordResetDeliveryUrl(doc.discordDelivery.encryptedUrl)
+          : (doc.discordDelivery?.url ?? null);
+        if (!url) return [];
+        return [
+          {
+            id: doc._id.toString(),
+            discordId: doc.discordDelivery?.discordId,
+            url,
+            expiresAt: doc.expiresAt,
+          },
+        ];
+      }),
     });
   } catch (error) {
     return handleRouteError(error);
@@ -85,7 +93,10 @@ export async function POST(request: Request) {
         _id: { $in: parsed.data.ids.map((id) => new ObjectId(id)) },
         "discordDelivery.deliveredAt": null,
       },
-      { $set: { "discordDelivery.deliveredAt": new Date() } }
+      {
+        $set: { "discordDelivery.deliveredAt": new Date() },
+        $unset: { "discordDelivery.encryptedUrl": "", "discordDelivery.url": "" },
+      }
     );
 
     return NextResponse.json({ marked: result.modifiedCount });

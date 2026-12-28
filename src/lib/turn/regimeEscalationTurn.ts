@@ -16,12 +16,14 @@ import type { LeaderReference } from "@/lib/government/leaderReference";
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import { getRegimeEscalationCollection } from "@/lib/db/collections/regimeEscalation";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import type { RegionMode } from "@/lib/onePartyState/rules/rpOnePartyRules";
 import type {
   DecisionKind,
   RegimeStage,
   StageTransitionEvent,
 } from "@/lib/db/types/regimeEscalation";
-import { computeNextStage, updateDwellCounters, STAGE_THRESHOLDS } from "./regimeEscalation";
+import { computeNextStage, getStageThresholds, updateDwellCounters } from "./regimeEscalation";
 import { expireDecisionsForTurn, offerDecision } from "@/lib/onePartyState/decisionQueue";
 import { recordCountryEvent } from "@/lib/turn/history/recordCountryEvent";
 import { fireFactionSplit } from "@/lib/onePartyState/factionSplit";
@@ -41,6 +43,20 @@ export interface EscalationTurnInputs {
   partyConfidence: number;
   rulingLeaderCharacterId: LeaderReference;
   currentTurn: number;
+  regionMode?: RegionMode;
+}
+
+async function resolveRegionMode(db: Db, explicit?: RegionMode): Promise<RegionMode> {
+  if (explicit === "rp" || explicit === "full") return explicit;
+  try {
+    const doc = await gameStateCollection<{ _id: string; regionMode?: RegionMode }>(db).findOne(
+      { _id: "current" },
+      { projection: { regionMode: 1 } }
+    );
+    return doc?.regionMode === "rp" ? "rp" : "full";
+  } catch {
+    return "full";
+  }
 }
 
 export interface EscalationTurnResult {
@@ -84,6 +100,9 @@ async function settleRegimeEscalation(
   if (!refreshed) throw new Error("Regime escalation state disappeared during resolution");
   state = refreshed;
 
+  const regionMode = await resolveRegionMode(inp.db, inp.regionMode);
+  const thresholds = getStageThresholds(regionMode);
+
   // 2. Update dwell counters from this turn's scalar values.
   const newDwell = updateDwellCounters({
     previous: state.dwellCounters,
@@ -91,7 +110,8 @@ async function settleRegimeEscalation(
     partyConfidence: inp.partyConfidence,
     currentStage: state.currentStage,
     conventionInProgress: state.conventionInProgress,
-    windowSizeTurns: STAGE_THRESHOLDS.stage2.windowTurns,
+    windowSizeTurns: thresholds.stage2.windowTurns,
+    regionMode,
   });
 
   // 3. Compute next stage from updated dwell + current scalars.
@@ -101,6 +121,7 @@ async function settleRegimeEscalation(
     dwellCounters: newDwell,
     currentStage: state.currentStage,
     conventionInProgress: state.conventionInProgress,
+    regionMode,
   });
 
   const fromStage = state.currentStage;

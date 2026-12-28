@@ -29,6 +29,8 @@ import {
 } from "@/lib/elections/engine/constants";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
+import type { CountryId } from "@/lib/constants/countriesCore";
+import { formatRaceRegion } from "@/lib/utils/raceLocationLabel";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -133,10 +135,14 @@ export async function POST(request: Request, { params }: RouteParams) {
     if (previousReceipt && previousReceipt.fingerprint !== fingerprint) {
       throw new MoneyFlowKeyConflictError(flowKey);
     }
+    const homeStateLabel = formatRaceRegion(
+      freshChar.homeState,
+      (freshChar.countryId ?? election.countryId ?? "US") as CountryId
+    );
     if (previousReceipt?.status === "completed") {
       return NextResponse.json({
         success: true,
-        message: `Home-state surge activated in ${freshChar.homeState}. You gain +${PRIMARY_HOME_SURGE_PCT}% of the vote there until the primary resolves.`,
+        message: `Home-state surge activated in ${homeStateLabel}. You gain +${PRIMARY_HOME_SURGE_PCT}% of the vote there until the primary resolves.`,
         homeState: freshChar.homeState,
         boostPct: PRIMARY_HOME_SURGE_PCT,
         cost: PRIMARY_HOME_SURGE_COST_FUNDS,
@@ -229,7 +235,7 @@ export async function POST(request: Request, { params }: RouteParams) {
 
     return NextResponse.json({
       success: true,
-      message: `Home-state surge activated in ${freshChar.homeState}. You gain +${PRIMARY_HOME_SURGE_PCT}% of the vote there until the primary resolves.`,
+      message: `Home-state surge activated in ${homeStateLabel}. You gain +${PRIMARY_HOME_SURGE_PCT}% of the vote there until the primary resolves.`,
       homeState: freshChar.homeState,
       boostPct: PRIMARY_HOME_SURGE_PCT,
       cost: PRIMARY_HOME_SURGE_COST_FUNDS,

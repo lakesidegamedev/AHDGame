@@ -157,6 +157,7 @@ export interface SnapLegitimacyInput {
   seatShare: number;
   majorityShare?: number;
   coalitionPact?: CoalitionPact | null;
+  worstPactPenaltyInTerm?: number;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -322,7 +323,7 @@ export function evaluateSnapLegitimacy(input: SnapLegitimacyInput): SnapLegitima
     rawModifier = 1 - (0.07 + ((25 - finalScore) / 25) * 0.05);
   }
 
-  const pactMod = pactSnapLegitimacyModifier(input.coalitionPact);
+  const pactMod = pactSnapLegitimacyModifier(input.coalitionPact, input.worstPactPenaltyInTerm);
   if (pactMod > 0) {
     factors.push({
       code: "pact_broken_by_partner",

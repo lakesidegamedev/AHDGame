@@ -41,6 +41,11 @@ describe("resolveCountryFlagCode", () => {
     expect(resolveCountryFlagCode("NIR")).toBe("GB-NIR");
   });
 
+  it("maps Belarus and Ukraine internal codes to flagcdn alpha-2 codes", () => {
+    expect(resolveCountryFlagCode("BLR")).toBe("BY");
+    expect(resolveCountryFlagCode("UKR")).toBe("UA");
+  });
+
   it("passes through an unmapped ISO code", () => {
     expect(resolveCountryFlagCode("ie")).toBe("IE");
   });
@@ -50,5 +55,10 @@ describe("getCountryFlagUrl", () => {
   it("builds a lowercase flagcdn URL for a devolved nation", () => {
     expect(getCountryFlagUrl("SCO")).toBe("https://flagcdn.com/w640/gb-sct.png");
     expect(getCountryFlagUrl("WAL")).toBe("https://flagcdn.com/w640/gb-wls.png");
+  });
+
+  it("builds a valid flagcdn URL for Ukraine and Russia", () => {
+    expect(getCountryFlagUrl("UKR")).toBe("https://flagcdn.com/w640/ua.png");
+    expect(getCountryFlagUrl("RU")).toBe("https://flagcdn.com/w640/ru.png");
   });
 });

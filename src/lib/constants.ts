@@ -198,13 +198,14 @@ export const STATE_MOTTOS: Record<string, string> = {
  * `/thumb` and any trailing `/<N>px-...` segment.
  */
 export const PARTY_LOGOS: Record<string, string> = {
-  // US parties
-  "US:DEM": "https://upload.wikimedia.org/wikipedia/commons/0/02/DemocraticLogo.svg",
-  "US:REP": "https://upload.wikimedia.org/wikipedia/commons/9/9b/Republicanlogo.svg",
-  "US:GRN":
-    "https://upload.wikimedia.org/wikipedia/commons/b/be/Green_Party_of_the_United_States_social_media_logo.svg",
-  "US:LIB":
-    "https://upload.wikimedia.org/wikipedia/en/5/5b/Libertarian_Party_%28United_States%29_Banner_Logo.svg",
+  // US parties (2027 Realpolitik Mode defaults use vendored local PNGs)
+  "US:DEM": "/party-logos/us-dem.png",
+  "US:REP": "/party-logos/us-rep.png",
+  "US:GRN": "/party-logos/us-grn.png",
+  "US:LIB": "/party-logos/us-lib.png",
+  "US:LSI": "/party-logos/us-lsi.png",
+  "US:BFI": "/party-logos/us-bfi.png",
+  "US:NEI": "/party-logos/us-nei.png",
   // Canadian defaults use their real federal identities, keyed independently of US abbreviations.
   "CA:LIB":
     "https://upload.wikimedia.org/wikipedia/commons/b/b9/Liberal_Party_of_Canada_red_symbol.svg",
@@ -213,48 +214,36 @@ export const PARTY_LOGOS: Record<string, string> = {
   "CA:NDP": "https://upload.wikimedia.org/wikipedia/commons/4/43/Orange_NDP_logo_English.svg",
   "CA:BQ": "https://upload.wikimedia.org/wikipedia/en/3/3b/BlocQuebecois_Logo2015.png",
   "CA:GRN": "https://upload.wikimedia.org/wikipedia/commons/6/68/GPCLogo2025_-_Green_Wordmark.svg",
-  // UK parties (2019-default + 1991-default)
-  "UK:LAB":
-    "https://assets.lbc.co.uk/2016/29/labour-party-logo---lbc-1468834582-editorial-long-form-0.jpg",
-  "UK:CON": "https://upload.wikimedia.org/wikipedia/en/a/a0/Conservatives_logo.svg",
-  "UK:LD":
-    "https://upload.wikimedia.org/wikipedia/commons/8/8a/British_party_Liberal_Democrats.svg",
-  "UK:SNP": "https://upload.wikimedia.org/wikipedia/commons/1/1b/Scottish_National_Party_Logo.svg",
-  "UK:PC": "https://upload.wikimedia.org/wikipedia/commons/3/39/British_party_Plaid_Cymru.svg",
-  "UK:GRN":
-    "https://upload.wikimedia.org/wikipedia/en/a/ab/Green_Party_of_England_and_Wales_logo.svg",
-  "UK:RUK": "https://upload.wikimedia.org/wikipedia/commons/6/68/Reform_UK_BBC_Logo.svg",
-  "UK:DUP":
-    "https://upload.wikimedia.org/wikipedia/commons/1/16/Democratic_Unionist_Party_wordmark.svg",
-  "UK:SF": "https://upload.wikimedia.org/wikipedia/commons/8/83/Sinn_F%C3%A9in_wordmark.svg",
+  // UK parties (2027 Realpolitik Mode local PNGs + 1991-only UUP)
+  "UK:LAB": "/party-logos/uk-lab.png",
+  "UK:CON": "/party-logos/uk-con.png",
+  "UK:LD": "/party-logos/uk-ld.png",
+  "UK:SNP": "/party-logos/uk-snp.png",
+  "UK:PC": "/party-logos/uk-pc.png",
+  "UK:GRN": "/party-logos/uk-grn.png",
+  "UK:RUK": "/party-logos/uk-ruk.png",
+  "UK:DUP": "/party-logos/uk-dup.png",
+  "UK:SF": "/party-logos/uk-sf.png",
   // 1991-only: UUP logo lives on English Wikipedia (fair-use), not Commons.
   "UK:UUP":
     "https://en.wikipedia.org/wiki/Special:FilePath/Ulster_Unionist_Party_logo_%282017%29.svg",
-  // DE parties (2019-default + 1991-default). Some reuse the official
-  // party flag SVG since the flag *is* the canonical brand asset on
-  // Wikimedia Commons.
-  "DE:SPD":
-    "https://upload.wikimedia.org/wikipedia/commons/d/df/Flag_of_the_Social_Democratic_Party_of_Germany.svg",
-  "DE:CDU": "https://upload.wikimedia.org/wikipedia/commons/9/97/Flag_of_CDU_2023.svg",
-  "DE:CSU":
-    "https://upload.wikimedia.org/wikipedia/commons/a/aa/Flag_of_the_Christian_Social_Union_in_Bavaria.svg",
-  "DE:GRN":
-    "https://upload.wikimedia.org/wikipedia/commons/5/51/B%C3%BCndnis_90_-_Die_Gr%C3%BCnen_Logo_%28transparent%29.svg",
-  "DE:FDP": "https://upload.wikimedia.org/wikipedia/commons/4/47/Logo_fdp_bundestagsfraktion.svg",
-  "DE:LNK": "https://commons.wikimedia.org/wiki/Special:FilePath/Logo_Die_Linke_%282023%29.svg",
-  "DE:AFD": "https://commons.wikimedia.org/wiki/Special:FilePath/AfD_Logo_2021.svg",
+  // DE parties (2027 Realpolitik Mode local PNGs + 1991-only PDS)
+  "DE:SPD": "/party-logos/de-spd.png",
+  "DE:CDU": "/party-logos/de-cdu.png",
+  "DE:CSU": "/party-logos/de-csu.png",
+  "DE:GRN": "/party-logos/de-grn.png",
+  "DE:FDP": "/party-logos/de-fdp.png",
+  "DE:LNK": "/party-logos/de-lnk.png",
+  "DE:AFD": "/party-logos/de-afd.png",
   // 1991-only: PDS (Partei des Demokratischen Sozialismus, 1989-2007 SED successor).
   "DE:PDS": "https://commons.wikimedia.org/wiki/Special:FilePath/PDS-Logo.svg",
-  // JP parties (2019-default + 1991-default)
-  "JP:LDP":
-    "https://commons.wikimedia.org/wiki/Special:FilePath/Liberal_Democratic_Party_%28Japan%29_Emblem.svg",
-  "JP:CDP":
-    "https://commons.wikimedia.org/wiki/Special:FilePath/%E6%96%B0%E3%83%BB%E7%AB%8B%E6%86%B2%E6%B0%91%E4%B8%BB%E5%85%9A_%E3%83%AD%E3%82%B4.svg",
-  "JP:KMT": "https://commons.wikimedia.org/wiki/Special:FilePath/Logo_of_Komeito.svg",
-  "JP:JCP": "https://commons.wikimedia.org/wiki/Special:FilePath/Flag_of_JCP.svg",
-  "JP:ISH": "https://commons.wikimedia.org/wiki/Special:FilePath/Nippon_Ishin_no_Kai-2021.svg",
-  "JP:DPFP":
-    "https://commons.wikimedia.org/wiki/Special:FilePath/Logo_of_Democratic_Party_For_the_People.svg",
+  // JP parties (2027 Realpolitik Mode local PNGs + 1991-only JSP/DSP)
+  "JP:LDP": "/party-logos/jp-ldp.png",
+  "JP:CDP": "/party-logos/jp-cdp.png",
+  "JP:KMT": "/party-logos/jp-kmt.png",
+  "JP:JCP": "/party-logos/jp-jcp.png",
+  "JP:ISH": "/party-logos/jp-ish.png",
+  "JP:DPFP": "/party-logos/jp-dpfp.png",
   // 1991-only: JSP (日本社会党) and DSP (民社党).
   "JP:JSP":
     "https://commons.wikimedia.org/wiki/Special:FilePath/%E6%97%A5%E6%9C%AC%E7%A4%BE%E4%BC%9A%E5%85%9A%E3%83%AD%E3%82%B4.svg",
@@ -271,14 +260,12 @@ export const PARTY_LOGOS: Record<string, string> = {
   "IE:WP": "https://en.wikipedia.org/wiki/Special:FilePath/Workers%27_Party_%28Ireland%29_logo.png",
   "IE:PD":
     "https://commons.wikimedia.org/wiki/Special:FilePath/Logo_of_the_Progressive_Democrats_%28Ireland%29%2C_circa_2000s.png",
-  // BR parties (2019-default + 1991-default)
-  "BR:PT": "https://commons.wikimedia.org/wiki/Special:FilePath/PT_%28Brazil%29_logo_2021.svg",
-  "BR:PL":
-    "https://commons.wikimedia.org/wiki/Special:FilePath/Partido_Liberal_%28Brazil%29_logo.svg",
-  "BR:MDB":
-    "https://commons.wikimedia.org/wiki/Special:FilePath/Brazilian_Democratic_Movement_logo.svg",
-  "BR:UNIÃO": "https://commons.wikimedia.org/wiki/Special:FilePath/Uni%C3%A3o_Brasil_logo.svg",
-  "BR:PSD": "https://commons.wikimedia.org/wiki/Special:FilePath/PSD_Brazil_logo.svg",
+  // BR parties (2027 Realpolitik Mode local PNGs + 1991-default roster)
+  "BR:PT": "/party-logos/br-pt.png",
+  "BR:PL": "/party-logos/br-pl.png",
+  "BR:MDB": "/party-logos/br-mdb.png",
+  "BR:UNIÃO": "/party-logos/br-uniao.png",
+  "BR:PSD": "/party-logos/br-psd.png",
   // 1991-only: post-redemocratization roster from the 1990 election. PSB
   // logo lives on English Wikipedia (fair-use); the rest are on Commons.
   // PMDB uses its 2000-2017 mark, the last era-stable PMDB asset before
@@ -296,16 +283,100 @@ export const PARTY_LOGOS: Record<string, string> = {
   "BR:PSB":
     "https://en.wikipedia.org/wiki/Special:FilePath/Logo_of_the_Brazilian_Socialist_Party.svg",
   "BR:PCDOB": "https://commons.wikimedia.org/wiki/Special:FilePath/PCdoB_logo.svg",
-  // CN — only CCP has a clean SVG on Commons. The minor united-front
-  // parties (CDL, CNDCA) don't have distinct logo SVGs available;
-  // they fall through to the colored-circle placeholder.
-  "CN:CCP":
-    "https://commons.wikimedia.org/wiki/Special:FilePath/Flag_of_the_Communist_Party_of_China.svg",
-  // RU (the USSR in 1979) — the CPSU has no distinct party-flag SVG on Commons
-  // separate from the state flag, so use the Soviet state emblem (its de facto
-  // party/regime mark in a one-party state). Distinct from the country flag.
+  // CN parties (2027 Realpolitik Mode local PNGs)
+  "CN:CCP": "/party-logos/cn-ccp.png",
+  "CN:CDL": "/party-logos/cn-cdl.png",
+  "CN:CNDCA": "/party-logos/cn-cndca.png",
+  // RU (2027 Realpolitik Mode local PNGs + 1979 USSR CPSU emblem)
+  "RU:ER": "/party-logos/ru-er.png",
+  "RU:KPRF": "/party-logos/ru-kprf.png",
+  "RU:LDPR": "/party-logos/ru-ldpr.png",
+  "RU:SRZP": "/party-logos/ru-srzp.png",
+  "RU:NP": "/party-logos/ru-np.png",
   "RU:CPSU":
     "https://commons.wikimedia.org/wiki/Special:FilePath/Coat_of_arms_of_the_Soviet_Union_%281956%E2%80%931991%29.svg",
+  // AU parties (2027 Realpolitik Mode local PNGs)
+  "AU:ALP": "/party-logos/au-alp.png",
+  "AU:LNP": "/party-logos/au-lnp.png",
+  "AU:GRN": "/party-logos/au-grn.png",
+  "AU:IND": "/party-logos/au-ind.png",
+  // FR parties (2027 Realpolitik Mode local PNGs)
+  "FR:RN": "/party-logos/fr-rn.png",
+  "FR:RE": "/party-logos/fr-re.png",
+  "FR:LFI": "/party-logos/fr-lfi.png",
+  "FR:LR": "/party-logos/fr-lr.png",
+  "FR:EELV": "/party-logos/fr-eelv.png",
+  "FR:PS": "/party-logos/fr-ps.png",
+  "FR:PCF": "/party-logos/fr-pcf.png",
+  // IN parties (2027 Realpolitik Mode local PNGs)
+  "IN:BJP": "/party-logos/in-bjp.png",
+  "IN:INC": "/party-logos/in-inc.png",
+  "IN:SP": "/party-logos/in-sp.png",
+  "IN:AITC": "/party-logos/in-aitc.png",
+  "IN:DMK": "/party-logos/in-dmk.png",
+  "IN:TDP": "/party-logos/in-tdp.png",
+  "IN:JDU": "/party-logos/in-jdu.png",
+  "IN:OTH": "/party-logos/in-oth.png",
+  // IR parties (2027 Realpolitik Mode local PNGs)
+  "IR:PRN": "/party-logos/ir-prn.png",
+  "IR:REF": "/party-logos/ir-ref.png",
+  "IR:MOD": "/party-logos/ir-mod.png",
+  "IR:IND": "/party-logos/ir-ind.png",
+  // IT parties (2027 Realpolitik Mode local PNGs)
+  "IT:FDI": "/party-logos/it-fdi.png",
+  "IT:PD": "/party-logos/it-pd.png",
+  "IT:M5S": "/party-logos/it-m5s.png",
+  "IT:LEGA": "/party-logos/it-lega.png",
+  "IT:FI": "/party-logos/it-fi.png",
+  "IT:AVS": "/party-logos/it-avs.png",
+  // KR parties (2027 Realpolitik Mode local PNGs)
+  "KR:DPK": "/party-logos/kr-dpk.png",
+  "KR:PPP": "/party-logos/kr-ppp.png",
+  "KR:RKP": "/party-logos/kr-rkp.png",
+  "KR:NRP": "/party-logos/kr-nrp.png",
+  "KR:OTH": "/party-logos/kr-oth.png",
+  // MX parties (2027 Realpolitik Mode local PNGs)
+  "MX:MORENA": "/party-logos/mx-morena.png",
+  "MX:PAN": "/party-logos/mx-pan.png",
+  "MX:PRI": "/party-logos/mx-pri.png",
+  "MX:MC": "/party-logos/mx-mc.png",
+  "MX:PVEM": "/party-logos/mx-pvem.png",
+  "MX:PT": "/party-logos/mx-pt.png",
+  // NG parties (2027 Realpolitik Mode local PNGs)
+  "NG:APC": "/party-logos/ng-apc.png",
+  "NG:PDP": "/party-logos/ng-pdp.png",
+  "NG:LP": "/party-logos/ng-lp.png",
+  "NG:NNPP": "/party-logos/ng-nnpp.png",
+  "NG:APGA": "/party-logos/ng-apga.png",
+  // SA parties (2027 Realpolitik Mode local PNGs)
+  "SA:RCB": "/party-logos/sa-rcb.png",
+  "SA:VTF": "/party-logos/sa-vtf.png",
+  "SA:CCB": "/party-logos/sa-ccb.png",
+  // TR parties (2027 Realpolitik Mode local PNGs)
+  "TR:AKP": "/party-logos/tr-akp.png",
+  "TR:İYİ": "/party-logos/tr-iyi.png",
+  "TR:DEM": "/party-logos/tr-dem.png",
+  "TR:YRP": "/party-logos/tr-yrp.png",
+  "TR:CHP": "/party-logos/tr-chp.png",
+  "TR:MHP": "/party-logos/tr-mhp.png",
+  // TW parties (2027 Realpolitik Mode local PNGs)
+  "TW:DPP": "/party-logos/tw-dpp.png",
+  "TW:KMT": "/party-logos/tw-kmt.png",
+  "TW:TPP": "/party-logos/tw-tpp.png",
+  "TW:IND": "/party-logos/tw-ind.png",
+  // UKR parties (2027 Realpolitik Mode local PNGs)
+  "UKR:SN": "/party-logos/ukr-sn.png",
+  "UKR:ES": "/party-logos/ukr-es.png",
+  "UKR:BAT": "/party-logos/ukr-bat.png",
+  "UKR:HOLOS": "/party-logos/ukr-holos.png",
+  "UKR:PZZH": "/party-logos/ukr-pzzh.png",
+  // ZA parties (2027 Realpolitik Mode local PNGs)
+  "ZA:ANC": "/party-logos/za-anc.png",
+  "ZA:DA": "/party-logos/za-da.png",
+  "ZA:MK": "/party-logos/za-mk.png",
+  "ZA:EFF": "/party-logos/za-eff.png",
+  "ZA:IFP": "/party-logos/za-ifp.png",
+  "ZA:PA": "/party-logos/za-pa.png",
   // DD — East Germany's National Front bloc (1953/1979 presets). All five
   // marks are the GDR-era parties, not their West German namesakes: DD:CDU
   // is the eastern bloc CDU, and DD:NDPD is the GDR National Democrats

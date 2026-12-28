@@ -11,27 +11,15 @@ import { redirect } from "next/navigation";
 import { downBallotRedirectTarget } from "@/lib/elections/downBallotRedirect";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { electionsCollection } from "@/lib/db/repositories/elections";
+import type { CountryId } from "@/lib/constants/countriesCore";
+import { getCountryDisplayName } from "@/lib/country/countryDisplayNames";
+import { formatElectionTypeLabel } from "@/lib/utils/electionLabels";
+import { formatRaceRegion } from "@/lib/utils/raceLocationLabel";
 
 interface LayoutProps {
   children: React.ReactNode;
   params: Promise<{ id: string; code: string; stateId: string }>;
 }
-
-const ELECTION_TYPE_LABELS: Record<string, string> = {
-  president: "Presidential Election",
-  senate: "Senate Election",
-  house: "House Election",
-  governor: "Governor Election",
-  stateSenate: "State Senate Election",
-  commons: "General Election",
-  primeMinister: "Prime Minister Election",
-  holyrood: "Holyrood Election",
-  senedd: "Senedd Election",
-  dail: "Dáil Éireann Election",
-  seanad: "Seanad Éireann Election",
-  uachtaran: "Uachtarán na hÉireann Election",
-  localCouncil: "Local Council Election",
-};
 
 export async function generateMetadata({
   params,
@@ -44,23 +32,25 @@ export async function generateMetadata({
   const db = await getDb();
   const election = await electionsCollection(db).findOne(
     { _id: new ObjectId(id) },
-    { projection: { electionType: 1, cycle: 1 } }
+    { projection: { electionType: 1, cycle: 1, countryId: 1 } }
   );
   if (!election) return {};
 
-  const typeLabel = ELECTION_TYPE_LABELS[election.electionType] ?? "Election";
-  // Resolve the region's display name — the raw param may be a compact code
+  // Resolve the region's display name - the raw param may be a compact code
   // (BUD) or a full prefixed id (HU_BUD), neither of which belongs in copy.
-  const countryId = code.toUpperCase();
+  const countryId = code.toUpperCase() as CountryId;
+  const electionCountry = (election.countryId ?? countryId) as CountryId;
+  const typeLabel = `${formatElectionTypeLabel(election.electionType, electionCountry)} Election`;
   // `states._id` is globally unique across countries, so the id alone is a
   // sufficient (and Filter<State>-typed) lookup for the raw URL param.
   const state = await statesCollection(db).findOne(
     { _id: canonicalRegionId(countryId, stateId.toUpperCase()) },
     { projection: { name: 1 } }
   );
-  const regionName = state?.name ?? stateId;
-  const title = `${typeLabel} — ${regionName} | A House Divided`;
-  const description = `Regional results for the ${typeLabel.toLowerCase()} in ${regionName}, ${countryId} — county / district breakdown.`;
+  const regionName = state?.name ?? formatRaceRegion(stateId.toUpperCase(), countryId);
+  const countryName = getCountryDisplayName(countryId);
+  const title = `${typeLabel} - ${regionName} | A House Divided`;
+  const description = `Regional results for the ${typeLabel.toLowerCase()} in ${regionName}, ${countryName} - county / district breakdown.`;
   const url = `${getSiteUrl()}${electionRegionUrl(id, code, stateId)}`;
 
   return {

@@ -14,6 +14,7 @@ import {
 } from "@/lib/constants/countries";
 import { getLowerChamberOfficeType } from "@/lib/legislature/chamberOfficeType";
 import { getExecutiveOfficialFilter } from "@/lib/elections/executiveOfficeFilters";
+import { snapshotImpeachmentChamber } from "./impeachmentTally";
 import { loadImpeachmentFilingWindow } from "./filingWindow";
 import { resolvePartyImpeachmentSponsor } from "./partySponsor";
 import { governorOfficialFilter, officialsCountryScope } from "@/lib/db/electedOfficialScope";
@@ -28,6 +29,7 @@ import {
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { impeachmentsCollection } from "@/lib/db/repositories/impeachments";
+import { getCountryState } from "@/lib/countryState";
 
 export interface FileImpeachmentOpts {
   /** "president" = national two-chamber; "governor" = single state-legislature vote. */
@@ -70,7 +72,8 @@ async function fileArticlesInTransaction(
 ): Promise<{ impeachmentId: string }> {
   const config = COUNTRY_CONFIGS[countryId];
   if (!config) throw badRequest("Unknown country");
-  if (config.governmentType !== "presidential") {
+  const runtimeState = await getCountryState(db, countryId);
+  if (runtimeState.governmentType !== "presidential") {
     throw badRequest(
       "Impeachment applies to presidential systems. Parliamentary governments use a vote of no confidence."
     );
@@ -296,6 +299,17 @@ async function fileArticlesInTransaction(
 
   const now = new Date();
   const isGovernor = opts.office === "governor";
+  // Freeze the chamber that opens this stage's voting, so an election that
+  // re-seats the chamber before the window closes cannot re-weight the ballots.
+  const openingChamberOffice = isGovernor
+    ? getSubNationalLegislatureKey(countryId)
+    : getLowerChamberOfficeType(countryId);
+  const openingChamber = await snapshotImpeachmentChamber(
+    db,
+    countryId,
+    openingChamberOffice,
+    isGovernor ? state : undefined
+  );
   const doc: Impeachment = {
     _id: new ObjectId(),
     countryId,
@@ -337,6 +351,7 @@ async function fileArticlesInTransaction(
     senateVotesAbstain: 0,
     senateVotes: {},
     senateVotingEndsOnTurn: isGovernor ? currentTurn + IMPEACHMENT_SENATE_VOTING_TURNS : null,
+    ...(isGovernor ? { senateChamber: openingChamber } : { houseChamber: openingChamber }),
     turnFiled: currentTurn,
     resolvedOnTurn: null,
     createdAt: now,

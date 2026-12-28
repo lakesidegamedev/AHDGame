@@ -397,3 +397,41 @@ it.each(["SCO", "WAL"] as const)(
     expect(getParliamentaryCountryIds()).toContain(country);
   }
 );
+
+it.each(["IR", "IN", "AU", "KR", "TW", "MX", "ZA", "SA"] as const)(
+  "registers %s bill lifecycle in COUNTRY_BILL_PHASES",
+  (country) => {
+    expect(COUNTRY_BILL_PHASES[country]?.phaseName).toBe(`${country.toLowerCase()}BillLifecycle`);
+    expect(typeof COUNTRY_BILL_PHASES[country]?.fn).toBe("function");
+    expect(COUNTRY_BILL_PHASES[country]?.emptyResult).toEqual({ enacted: 0, failed: 0 });
+  }
+);
+
+it("registers trPresidentialElection in COUNTRY_ELECTION_PHASES.TR", () => {
+  expect(COUNTRY_ELECTION_PHASES.TR?.map((entry) => entry.name)).toContain(
+    "trPresidentialElection"
+  );
+});
+
+it("dissolves in-progress bills when an overridden lower-chamber electionType resolves", async () => {
+  setupElectionQuery([{ countryId: "AU", electionType: "auHouse" }]);
+  db.collectionMocks["bills"] = {
+    ...db.collection("bills"),
+    updateMany: vi.fn().mockResolvedValue({ modifiedCount: 2 }),
+  } as MockDb["collectionMocks"][string];
+  db.collectionMocks["noConfidenceVotes"] = {
+    ...db.collection("noConfidenceVotes"),
+    updateMany: vi.fn().mockResolvedValue({ modifiedCount: 0 }),
+  } as MockDb["collectionMocks"][string];
+  db.collectionMocks["governmentFormations"] = {
+    ...db.collection("governmentFormations"),
+    findOne: vi.fn().mockResolvedValue(null),
+  } as MockDb["collectionMocks"][string];
+
+  await runPostElectionGovernmentPhases(db as unknown as Db, new Date(), 1);
+
+  expect(db.collectionMocks["bills"].updateMany).toHaveBeenCalledWith(
+    expect.objectContaining({ countryId: "AU" }),
+    expect.anything()
+  );
+});

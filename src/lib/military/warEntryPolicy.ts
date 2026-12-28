@@ -113,7 +113,7 @@ export async function loadCollectiveDefenseEntryBlocks(params: {
     getConflictsCollection(db)
       .find({
         ...(conflict ? { _id: { $ne: conflict._id } } : {}),
-        status: { $ne: "resolved" },
+        status: { $nin: ["resolved", "terms_pending"] },
         $and: [
           {
             $or: [

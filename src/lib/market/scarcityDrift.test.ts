@@ -192,7 +192,7 @@ describe("updateScarcityMultiplierMomentum (commodity treadmill fix stage 1)", (
 });
 
 describe("updateScarcityMultiplierFunded", () => {
-  it("rises at most 6% a turn on a steady real shortage, every turn it lasts", async () => {
+  it("rises at most 6% a turn toward a severity-scaled target on a real shortage", async () => {
     const { updateScarcityMultiplierFunded, FUNDED_SCARCITY_MAX_MOVE } =
       await import("./scarcityDrift");
     let m = 1;
@@ -200,9 +200,15 @@ describe("updateScarcityMultiplierFunded", () => {
     expect(m).toBeCloseTo((1 + FUNDED_SCARCITY_MAX_MOVE) ** 12, 6);
   });
 
-  it("moves by half the imbalance when that is under the cap, falls on a glut, and holds with no market", async () => {
+  it("converges to the severity target on minor shortages instead of pinning at the ceiling", async () => {
     const { updateScarcityMultiplierFunded } = await import("./scarcityDrift");
-    expect(updateScarcityMultiplierFunded(2, 100, 104)).toBeCloseTo(2 * (1 + 0.5 * (4 / 104)), 9);
+    let m = 1;
+    for (let t = 0; t < 80; t++) {
+      m = updateScarcityMultiplierFunded(m, 90, 100, { maxMultiplier: 3, scarcityMaxMove: 0.025 });
+    }
+    expect(m).toBeCloseTo(1.2, 4);
+    // A 2x multiplier on a tiny 4% shortage unwinds back toward 1.08 instead of climbing further.
+    expect(updateScarcityMultiplierFunded(2, 100, 104, { maxMultiplier: 3 })).toBeLessThan(2);
     expect(updateScarcityMultiplierFunded(2, 300, 100)).toBeCloseTo(2 * 0.94, 9);
     expect(updateScarcityMultiplierFunded(1.7, 0, 0)).toBe(1.7);
   });
@@ -211,8 +217,8 @@ describe("updateScarcityMultiplierFunded", () => {
     const { updateScarcityMultiplierFunded, FUNDED_SCARCITY_MAX, FUNDED_SCARCITY_MIN } =
       await import("./scarcityDrift");
     expect(updateScarcityMultiplierFunded(3, 1, 100)).toBeCloseTo(3.18, 9);
-    expect(updateScarcityMultiplierFunded(FUNDED_SCARCITY_MAX, 1, 100)).toBe(FUNDED_SCARCITY_MAX);
-    expect(updateScarcityMultiplierFunded(FUNDED_SCARCITY_MIN, 100, 1)).toBe(FUNDED_SCARCITY_MIN);
+    expect(updateScarcityMultiplierFunded(FUNDED_SCARCITY_MAX, 0, 100)).toBe(FUNDED_SCARCITY_MAX);
+    expect(updateScarcityMultiplierFunded(FUNDED_SCARCITY_MIN, 100, 0)).toBe(FUNDED_SCARCITY_MIN);
     expect(updateScarcityMultiplierFunded(undefined, 100, 100)).toBe(1);
   });
 });
@@ -221,7 +227,10 @@ describe("updateScarcityMultiplierFunded pace", () => {
   it("honours a slower per-turn move and a lower ceiling", async () => {
     const { updateScarcityMultiplierFunded } = await import("./scarcityDrift");
     expect(updateScarcityMultiplierFunded(1, 100, 200, { maxMove: 0.02 })).toBeCloseTo(1.02, 9);
-    expect(updateScarcityMultiplierFunded(2.99, 100, 200, { maxMultiplier: 3 })).toBe(3);
+    expect(updateScarcityMultiplierFunded(2.99, 1, 1000, { maxMultiplier: 3 })).toBeCloseTo(
+      2.998,
+      2
+    );
     expect(updateScarcityMultiplierFunded(1, 100, 200, { maxMove: 0 })).toBeCloseTo(1.06, 9);
   });
 
@@ -233,5 +242,30 @@ describe("updateScarcityMultiplierFunded pace", () => {
     expect(
       updateScarcityMultiplierFunded(2, 300, 100, { maxMove: 0.04, scarcityMaxMove: 0.025 })
     ).toBeCloseTo(2 * (1 - 0.025), 9);
+  });
+
+  it("remains bounded across 60 turns of moderate shortage and unwinds monotonically on recovery", async () => {
+    const { updateScarcityMultiplierFunded } = await import("./scarcityDrift");
+    const pace = { maxMultiplier: 3, scarcityMaxMove: 0.025 };
+    let moderate = 1;
+    for (let t = 0; t < 60; t++) {
+      moderate = updateScarcityMultiplierFunded(moderate, 85, 100, pace);
+    }
+    expect(moderate).toBeLessThanOrEqual(1.35);
+    expect(moderate).toBeGreaterThan(1.2);
+
+    let severe = 1;
+    for (let t = 0; t < 60; t++) {
+      severe = updateScarcityMultiplierFunded(severe, 50, 100, pace);
+    }
+    expect(severe).toBeLessThanOrEqual(2.05);
+
+    let prev = severe;
+    for (let t = 0; t < 60; t++) {
+      const next = updateScarcityMultiplierFunded(prev, 120, 100, pace);
+      expect(next).toBeLessThanOrEqual(prev);
+      prev = next;
+    }
+    expect(prev).toBeLessThan(1);
   });
 });

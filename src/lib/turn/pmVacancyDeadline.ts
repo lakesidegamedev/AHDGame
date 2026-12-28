@@ -37,11 +37,20 @@ export async function processPMVacancyDeadlines(
   // Full-simulation countries only: a background country (#5702) has no
   // politicians, government or legislature for this phase to run.
   const registered = new Set(await getFullSimulationCountryIds(db));
-  for (const countryId of getParliamentaryCountryIds(preset).filter((id) => registered.has(id))) {
-    const config = getCountryConfig(countryId, preset);
-    if (!supportsSnapElections(config)) continue;
+  const eligibleCountries = getParliamentaryCountryIds(preset).filter((id) => {
+    if (!registered.has(id)) return false;
+    const config = getCountryConfig(id, preset);
+    return supportsSnapElections(config);
+  });
+  if (eligibleCountries.length === 0) return { autoSnapsFired };
 
-    const gov = await getGovernmentFormationsCollection(db).findOne({ _id: countryId });
+  const govDocs = await getGovernmentFormationsCollection(db)
+    .find({ _id: { $in: eligibleCountries } })
+    .toArray();
+  const govByCountry = new Map(govDocs.map((doc) => [doc._id, doc]));
+
+  for (const countryId of eligibleCountries) {
+    const gov = govByCountry.get(countryId);
     if (!gov) continue;
     const statutory =
       supportsPrimeMinisterSuccessionLaw(countryId) && gov.pmSuccessionElectionRequired === true;

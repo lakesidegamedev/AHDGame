@@ -1,0 +1,102 @@
+{
+  "config": {
+    "id": "AU",
+    "name": "Australia",
+    "code": "AU",
+    "status": "coming-soon",
+    "flagEmoji": "🇦🇺",
+    "regionLabel": "State or Territory",
+    "regionLabelPlural": "States and Territories",
+    "executiveTitle": "Prime Minister",
+    "executiveRealmPhrase": "Australia",
+    "executiveLabel": "Canberra",
+    "executivePath": "/country/au/executive",
+    "governmentType": "parliamentaryMonarchy",
+    "governmentTypeLabel": "Constitutional Monarchy",
+    "descriptor": "A federal constitutional monarchy with a bicameral Parliament comprising the 151-seat House of Representatives and the 76-seat Senate.",
+    "heroImage": "/static/heroes/countries/au.webp",
+    "overviewPath": "/country/au",
+    "mapPath": "/country/au/map",
+    "currencyCode": "AUD",
+    "centralGovernmentLabel": "Federal Budget",
+    "exchangeName": "ASX",
+    "financeMinisterCabinetId": "treasurer",
+    "majorPartyIds": ["au_alp", "au_lnp"],
+    "partyCreationNPPs": { "statesRequired": 2, "lockHomeState": false, "nppsPerState": 1 },
+    "legislature": {
+      "name": "Parliament of Australia",
+      "path": "/country/au/legislature",
+      "bicameral": true,
+      "lowerChamber": {
+        "key": "houseOfRepresentatives",
+        "name": "House of Representatives",
+        "shortName": "House",
+        "seats": 151,
+        "description": "151-member House of Representatives elected in single-member divisions by preferential instant-runoff voting for three-year terms."
+      },
+      "upperChamber": {
+        "key": "auSenate",
+        "name": "Senate",
+        "shortName": "Senate",
+        "seats": 76,
+        "description": "76-member Senate with 12 senators from each of the six states and 2 from each mainland territory.",
+        "elected": true
+      }
+    },
+    "officeTypes": [
+      {
+        "key": "primeMinister",
+        "label": "Prime Minister",
+        "isExecutive": true,
+        "isSubNational": false,
+        "labelPlural": "Prime Ministers"
+      },
+      {
+        "key": "governorGeneral",
+        "label": "Governor-General",
+        "isExecutive": true,
+        "isSubNational": false,
+        "isHeadOfState": true,
+        "labelPlural": "Governors-General"
+      },
+      {
+        "key": "mp",
+        "label": "Member of Parliament",
+        "chamberKey": "houseOfRepresentatives",
+        "isExecutive": false,
+        "isSubNational": false,
+        "labelPlural": "Members of Parliament"
+      },
+      {
+        "key": "senator",
+        "label": "Senator",
+        "chamberKey": "auSenate",
+        "isExecutive": false,
+        "isSubNational": false,
+        "labelPlural": "Senators"
+      },
+      {
+        "key": "centralBankChair",
+        "label": "Governor of the RBA",
+        "isExecutive": false,
+        "isSubNational": false,
+        "labelPlural": "Governors of the RBA"
+      }
+    ],
+    "electionSystems": {
+      "lowerChamber": "irv",
+      "upperChamber": "pr_hareQuota",
+      "headOfGovernment": "parliamentary",
+      "headOfState": "ceremonial"
+    },
+    "lowerElectionSystem": { "snapElectionsAllowed": true },
+    "centralBank": {
+      "name": "Reserve Bank of Australia",
+      "abbreviation": "RBA",
+      "heroImage": "/static/heroes/countries/au.webp",
+      "defaultPrimeRate": 3.5
+    },
+    "usdExchangeRate": 0.6578947368421053
+  },
+  "nationalAddressName": "Governor-General's Speech"
+}

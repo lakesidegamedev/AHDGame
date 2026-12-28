@@ -13,7 +13,7 @@
  */
 
 import { COUNTRY_ORDER, type CountryId } from "./countriesCore";
-import { COUNTRY_DISPLAY_LABELS } from "./countryDisplayLabels";
+import { COUNTRY_DISPLAY_LABELS, ERA_COUNTRY_DISPLAY_LABELS } from "./countryDisplayLabels";
 
 export interface ExchangeInfo {
   countryId: CountryId;
@@ -77,14 +77,38 @@ export const ALL_EXCHANGES: ExchangeInfo[] = COUNTRY_ENTRIES.filter(
   (entry, index) => COUNTRY_ENTRIES.findIndex((e) => e.apiKey === entry.apiKey) === index
 );
 
-/** Set of valid lowercase API keys (for validation). Includes "global". */
+/** Per-country base exchange rows (used by era rule helpers in exchangeRegistry.ts). */
+export const BASE_COUNTRY_EXCHANGE_ENTRIES: readonly ExchangeInfo[] = COUNTRY_ENTRIES;
+
+/** Extra era-specific exchange venues (e.g. moex, pfts in 2027-default). */
+const EXTRA_ERA_EXCHANGES: ExchangeInfo[] = Object.values(ERA_COUNTRY_DISPLAY_LABELS)
+  .flatMap((overrides) =>
+    Object.entries(overrides)
+      .filter(([, override]) => Boolean(override?.exchangeName))
+      .map(([countryId, override]) => ({
+        countryId: countryId as CountryId,
+        exchangeName: override!.exchangeName!,
+        apiKey: toApiKey(override!.exchangeName!),
+        kind: override!.exchangeKind ?? ("market" as const),
+      }))
+  )
+  .filter((entry) => !ALL_EXCHANGES.some((base) => base.apiKey === entry.apiKey));
+
+const DEDUPED_EXTRA_ERA_EXCHANGES: ExchangeInfo[] = EXTRA_ERA_EXCHANGES.filter(
+  (entry, index) => EXTRA_ERA_EXCHANGES.findIndex((e) => e.apiKey === entry.apiKey) === index
+);
+
+/** Set of valid lowercase API keys (for validation). Includes "global" and era venues. */
 export const EXCHANGE_API_KEYS: Set<string> = new Set([
   "global",
   ...ALL_EXCHANGES.map((e) => e.apiKey),
+  ...DEDUPED_EXTRA_ERA_EXCHANGES.map((e) => e.apiKey),
 ]);
 
-/** Map: apiKey → ExchangeInfo (one venue per key) */
-export const BY_API_KEY = new Map(ALL_EXCHANGES.map((e) => [e.apiKey, e]));
+/** Map: apiKey → ExchangeInfo (one venue per key, including era venues such as moex/pfts) */
+export const BY_API_KEY = new Map(
+  [...ALL_EXCHANGES, ...DEDUPED_EXTRA_ERA_EXCHANGES].map((e) => [e.apiKey, e])
+);
 
 /** Map: countryId → ExchangeInfo (every configured country, shared venues included) */
 export const BY_COUNTRY = new Map(COUNTRY_ENTRIES.map((e) => [e.countryId, e]));

@@ -234,6 +234,30 @@ export const REGION_ROSTERS: Partial<Record<CountryId, Partial<Record<EraId, Ros
   RCA: {
     "2027": () => import("@/lib/countries/rca/data/rcaRegions").then((m) => m.rcaRegions),
   },
+  IN: {
+    "2027": () => import("@/lib/countries/in/data/inRegions2027").then((m) => m.inRegions2027),
+  },
+  AU: {
+    "2027": () => import("@/lib/countries/au/data/auRegions2027").then((m) => m.auRegions2027),
+  },
+  KR: {
+    "2027": () => import("@/lib/countries/kr/data/krRegions2027").then((m) => m.krRegions2027),
+  },
+  TW: {
+    "2027": () => import("@/lib/countries/tw/data/twRegions2027").then((m) => m.twRegions2027),
+  },
+  SA: {
+    "2027": () => import("@/lib/countries/sa/data/saRegions2027").then((m) => m.saRegions2027),
+  },
+  IR: {
+    "2027": () => import("@/lib/countries/ir/data/irRegions2027").then((m) => m.irRegions2027),
+  },
+  MX: {
+    "2027": () => import("@/lib/countries/mx/data/mxRegions2027").then((m) => m.mxRegions2027),
+  },
+  ZA: {
+    "2027": () => import("@/lib/countries/za/data/zaRegions2027").then((m) => m.zaRegions2027),
+  },
 };
 
 /** The region ids a country seeds for an era, via the same fallback as seeding. */

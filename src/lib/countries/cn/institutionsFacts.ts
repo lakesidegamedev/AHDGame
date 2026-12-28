@@ -442,7 +442,7 @@ export const CN_CONFIG: CountryConfig = {
     "The world's second-largest economy - seven geographic regions, a National People's Congress, and a central bank steering rapid development.",
   descriptor:
     "A unitary state governed by the Chinese Communist Party, where the Premier leads the State Council through confidence of the 2,980-seat National People's Congress across seven geographic regions.",
-  heroImage: "https://flagcdn.com/w640/cn.png",
+  heroImage: "/static/heroes/countries/cn.webp",
   entryPath: "/country/cn",
   overviewPath: "/country/cn",
   mapPath: "/country/cn/map",

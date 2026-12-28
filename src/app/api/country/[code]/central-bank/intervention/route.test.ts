@@ -7,6 +7,7 @@ vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/api/requireAuth", () => ({ requireAuth: vi.fn() }));
 vi.mock("@/lib/gameState", () => ({
   getGameState: vi.fn().mockResolvedValue({ currentTurn: 100 }),
+  getCachedGameStateCore: vi.fn().mockResolvedValue({ currentTurn: 100 }),
 }));
 
 let db: MockDb;

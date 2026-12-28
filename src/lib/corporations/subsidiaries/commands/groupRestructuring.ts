@@ -20,7 +20,7 @@ import {
   emitAcquisitionLegLedger,
   markAcquisitionApplied,
 } from "@/lib/corporations/commands/acquisitions/acquisitionSettlement";
-import { cleanupShareMarketActivityForCorporations } from "@/lib/corporations/cleanupShareMarketActivity";
+import { cleanupShareMarketActivityForCorporationTargets } from "@/lib/corporations/cleanupShareMarketActivity";
 import { assertMergerClearance } from "@/lib/corporations/mergerReview/gate";
 import { corporateCashEncumbered } from "@/lib/corporations/rules/discretionaryCash";
 import { wouldHoldingsTransferCreateControlCycle } from "@/lib/corporations/rules/investmentHoldingsTransfer";
@@ -413,6 +413,16 @@ export async function executeMinorityFreezeOutBuyout(
 ): Promise<SubsidiaryCommandResult<{ paidAnchor: number }>> {
   if (!(buyoutAnchor > 0)) return { ok: true, paidAnchor: 0 };
 
+  // Cancel open market activity targeting this subsidiary FIRST so escrowed
+  // sell orders and listings return to shareholders before the cap table is read.
+  const cleanupForexEnabled = await isForexEnabled();
+  await cleanupShareMarketActivityForCorporationTargets(db, [target._id], now, cleanupForexEnabled);
+  const refreshedTarget = await corporationsCollection(db).findOne({ _id: target._id });
+  if (!refreshedTarget) {
+    return fail("Target subsidiary was not found during buyout.", 404);
+  }
+  target = refreshedTarget;
+
   const parentShares = (target.shareholders ?? [])
     .filter((h) => h.corporationId?.equals(parent._id))
     .reduce((s, h) => s + Math.max(0, h.shares), 0);
@@ -603,8 +613,6 @@ export async function executeMinorityFreezeOutBuyout(
     bankCharterTransferred: false,
     outcome: "subsidiary",
   });
-
-  await cleanupShareMarketActivityForCorporations(db, [target._id], now, forexEnabled);
 
   const nextTotal = Math.max(1, target.totalShares || parentShares + minorityShares);
   await corporationsCollection(db).updateOne(
@@ -894,6 +902,7 @@ export async function startGroupMerge(
     upfrontFeeAnchor: quote.advisory.totalFeeAnchor,
     buyoutPaidAnchor: 0,
     advisoryPerTurnAnchor: quote.advisory.advisoryPerTurnAnchor,
+    feePaid: false,
     ...(design
       ? {
           design: {
@@ -1015,12 +1024,18 @@ export async function startGroupMerge(
     return feeRes;
   }
 
-  if (buyoutPaidAnchor > 0) {
-    await corps.updateOne(
-      { _id: parent._id, "pendingGroupTransitions.id": transitionId },
-      { $set: { "pendingGroupTransitions.$.buyoutPaidAnchor": buyoutPaidAnchor, updatedAt: now } }
-    );
-  }
+  await corps.updateOne(
+    { _id: parent._id, "pendingGroupTransitions.id": transitionId },
+    {
+      $set: {
+        "pendingGroupTransitions.$.feePaid": true,
+        ...(buyoutPaidAnchor > 0
+          ? { "pendingGroupTransitions.$.buyoutPaidAnchor": buyoutPaidAnchor }
+          : {}),
+        updatedAt: now,
+      },
+    }
+  );
 
   await corps.updateMany(
     { _id: { $in: [fromCorp._id, toCorp._id] } },
@@ -1312,7 +1327,19 @@ export async function changeSubsidiaryFocus(
   const updateDoc: Record<string, unknown> = { $set: updates };
   if (techUnset) updateDoc.$unset = techUnset;
   if (techInc) updateDoc.$inc = techInc;
-  await corps.updateOne({ _id: target._id }, updateDoc);
+  const focusWrite = await corps.updateOne(
+    {
+      _id: target._id,
+      $or: [
+        { typeSwitchCooldownUntilTurn: { $exists: false } },
+        { typeSwitchCooldownUntilTurn: { $lte: turn } },
+      ],
+    },
+    updateDoc
+  );
+  if (focusWrite.matchedCount !== 1) {
+    return fail("Specialization switch on cooldown.", 409);
+  }
 
   return { ok: true, cooldownUntilTurn: turn + quote.cooldownTurns };
 }

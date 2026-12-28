@@ -547,6 +547,10 @@ export function decideNppCapacityReinvestment({
       // for the output, or none measured, means neither leg is ordered. A
       // growth leg sized on a measured shortage, or a computer-run plant facing
       // a critical unsaturated shortage, passes.
+      const unsaturatedShortage =
+        !autopilot &&
+        peakStateShortage >= 1.15 &&
+        !isMarketSaturated(placementSignals?.marketSaturationOf?.(sector));
       const criticalShortageOverride =
         !autopilot &&
         criticalShortage &&
@@ -560,7 +564,9 @@ export function decideNppCapacityReinvestment({
         growthUnits = 0;
         observeReinvestCandidate(roomGate, sector, replacementUnits, null);
       }
-      const orderedReplacementUnits = roomGate ? 0 : replacementUnits;
+      // Keep replacement builds alive during an unsaturated shortage so worn
+      // capacity does not erode while prices are elevated.
+      const orderedReplacementUnits = roomGate && !unsaturatedShortage ? 0 : replacementUnits;
       const rawUnits = orderedReplacementUnits + growthUnits;
       // Whole plants: an NPP orders whole plants, at least one.
       const units =
@@ -623,10 +629,13 @@ export function decideNppCapacityReinvestment({
             ? { strategyId: candidate.sector.strategyId ?? null }
             : undefined
         );
-        if (paceRoom > 0 || !candidate.criticalShortageOverride) {
+        const plantUnits = plantSizeForSector(candidate.sector);
+        const roomBelowOneWholePlant =
+          plants?.wholePlants === true && plantUnits > 0 && paceRoom < plantUnits;
+        if ((paceRoom > 0 && !roomBelowOneWholePlant) || !candidate.criticalShortageOverride) {
           const paced = pacedCandidate(candidate, {
             roomUnits: paceRoom,
-            plantUnits: plantSizeForSector(candidate.sector),
+            plantUnits,
             wholePlants: plants?.wholePlants === true,
           });
           candidate.growthUnits = paced.growthUnits;

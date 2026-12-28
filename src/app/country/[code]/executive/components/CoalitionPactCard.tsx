@@ -28,6 +28,7 @@ const STATUS_BADGE_MAP: Record<
   CoalitionPact["status"],
   { label: string; color: "success" | "warning" | "error" }
 > = {
+  pending_signatures: { label: "Pending Signatures", color: "warning" },
   active: { label: "Active", color: "success" },
   strained: { label: "Strained", color: "warning" },
   broken: { label: "Broken", color: "error" },

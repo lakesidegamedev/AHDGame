@@ -78,6 +78,21 @@ function fixture(preset: string) {
 }
 
 describe("modeled preset v2 openings", () => {
+  it("keeps the United Kingdom and Japan in the 2027 opening countries", async () => {
+    for (const country of ["US", "UK", "JP", "CA"] as const) {
+      expect(modeledCensusGaps("2027-default", country), country).toEqual([]);
+    }
+    const { db } = fixture("2027-default");
+    const opening = await loadModeledOpening(db, "2027-default", "uk-jp-roster", 1);
+    expect(opening.countries).toEqual(expect.arrayContaining(["US", "UK", "JP", "CA"]));
+    expect(opening.unsupportedCountries).toEqual(
+      expect.not.arrayContaining([expect.objectContaining({ country: "UK" })])
+    );
+    expect(opening.unsupportedCountries).toEqual(
+      expect.not.arrayContaining([expect.objectContaining({ country: "JP" })])
+    );
+  });
+
   it("moves modeled outcomes across all thirteen Canadian regions using their own opening values", async () => {
     const { db } = fixture("2027-default");
     const opening = await loadModeledOpening(db, "2027-default", "canadian-response", 1);

@@ -10,10 +10,11 @@
  */
 
 import { MobileSelect } from "@/components/ui/MobileSelect";
+import { useActivePreset } from "@/contexts/RegisteredCountriesContext";
 import { type CountryId } from "@/lib/constants/countriesCore";
-import { COUNTRY_OFFICES } from "@/lib/constants/countryOfficesClient";
+import { getCountryOfficeConfig } from "@/lib/constants/countryOfficesClient";
 import { listCountryOffices } from "@/lib/elections/officeResolution";
-import { ELECTION_STATE_NAMES } from "@/app/elections/electionsHelpers";
+import { formatRaceRegion } from "@/lib/utils/raceLocationLabel";
 import type { ContestFilter, PrimaryFilter, RaceFilter } from "../electionsUrlState";
 import { CLOSE_RACE_RULE_TEXT } from "@/lib/elections/rules/closeRace";
 import { sortByRegionLabel } from "@/lib/regionOptions";
@@ -32,13 +33,13 @@ export interface RaceOption {
  * `regionElectedClasses`) expands into one option per class, preserving the
  * long-standing `?type=senate&class=N` deep links.
  */
-export function buildRaceOptions(countryId: CountryId): RaceOption[] {
-  const config = COUNTRY_OFFICES[countryId];
+export function buildRaceOptions(countryId: CountryId, preset?: string): RaceOption[] {
+  const config = getCountryOfficeConfig(countryId, preset);
   const classedUpperKey = config?.legislature?.upperChamber?.regionElectedClasses
     ? config.legislature.upperChamber.key
     : null;
 
-  return listCountryOffices(countryId).flatMap<RaceOption>((office) => {
+  return listCountryOffices(countryId, preset).flatMap<RaceOption>((office) => {
     if (classedUpperKey && office.key === classedUpperKey) {
       return CLASS_ROMAN.map((roman, i) => ({
         value: `${office.key}-${i + 1}`,
@@ -92,7 +93,8 @@ export function ElectionsControls({
   onContest,
   onView,
 }: ElectionsControlsProps) {
-  const raceOptions = buildRaceOptions(countryId);
+  const preset = useActivePreset();
+  const raceOptions = buildRaceOptions(countryId, preset);
 
   return (
     <div className="flex flex-wrap items-center gap-3">
@@ -126,7 +128,7 @@ export function ElectionsControls({
         options={[
           { value: "", label: `All ${regionLabelPlural}` },
           ...sortByRegionLabel(
-            availableRegions.map((r) => ({ value: r, label: ELECTION_STATE_NAMES[r] ?? r })),
+            availableRegions.map((r) => ({ value: r, label: formatRaceRegion(r, countryId) })),
             (option) => option.label
           ),
         ]}

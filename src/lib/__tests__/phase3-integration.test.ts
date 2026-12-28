@@ -35,10 +35,19 @@ describe("Phase 3 Integration - All configured countries", () => {
       "FI",
       "DD",
       "CA",
+      "UKR",
+      "IN",
+      "AU",
+      "KR",
+      "TW",
+      "SA",
+      "IR",
+      "MX",
+      "ZA",
     ]);
-    // 25, not 27: BLR and BAL are latent (constituent Soviet union republics,
+    // 34, not 36: BLR and BAL are latent (constituent Soviet union republics,
     // seeded as RU regions BEL/BLT), so they are configured but not ordered.
-    expect(COUNTRY_ORDER.length).toBe(25);
+    expect(COUNTRY_ORDER.length).toBe(34);
   });
 
   // `LegislatureConfig.upperChamber` is optional, so the per-country checks
@@ -49,7 +58,7 @@ describe("Phase 3 Integration - All configured countries", () => {
   // Bundesrat, IE Seanad) — omission means genuinely no second chamber.
   it("only genuinely unicameral countries omit an upper chamber", () => {
     const unicameral = COUNTRY_ORDER.filter((id) => !getCountryConfig(id).legislature.upperChamber);
-    expect(unicameral).toEqual(["GR", "FI"]);
+    expect(unicameral).toEqual(["GR", "FI", "KR", "TW", "SA", "IR", "ZA"]);
   });
 
   for (const countryId of COUNTRY_ORDER) {

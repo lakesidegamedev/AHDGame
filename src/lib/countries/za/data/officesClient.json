@@ -1,0 +1,42 @@
+{
+  "config": {
+    "governmentType": "parliamentaryRepublic",
+    "regionLabel": "Macro-Region",
+    "legislature": {
+      "name": "Parliament of South Africa",
+      "lowerChamber": {
+        "key": "nationalAssembly",
+        "name": "National Assembly",
+        "shortName": "Assembly",
+        "seats": 400,
+        "description": "400-member National Assembly elected by closed-list proportional representation for five-year terms, which also elects the President."
+      }
+    },
+    "officeTypes": [
+      {
+        "key": "president",
+        "label": "President",
+        "labelPlural": "Presidents",
+        "isExecutive": true,
+        "isSubNational": false,
+        "isHeadOfState": true
+      },
+      {
+        "key": "nationalAssemblyMp",
+        "label": "Member of the National Assembly",
+        "labelPlural": "Members of the National Assembly",
+        "chamberKey": "nationalAssembly",
+        "isExecutive": false,
+        "isSubNational": false
+      },
+      {
+        "key": "centralBankChair",
+        "label": "Governor of the SARB",
+        "labelPlural": "Governors of the SARB",
+        "isExecutive": false,
+        "isSubNational": false
+      }
+    ],
+    "lowerElectionSystem": { "snapElectionsAllowed": true }
+  }
+}

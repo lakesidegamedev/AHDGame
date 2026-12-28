@@ -4,7 +4,9 @@ import Link from "next/link";
 import { regionPartyUrl, regionPartyApiUrl } from "@/lib/urls";
 import { useActionPreview } from "./orgActions/useActionPreview";
 import { EstimateLine } from "./orgActions/EstimateLine";
-import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
+import { getSeedCurrencyCode } from "@/lib/currency/rules/seedCurrencyCode";
+import { useWorldFlags } from "@/hooks/useWorldFlags";
+import type { CountryId } from "@/lib/constants/countriesCore";
 
 /**
  * Quick Actions hub for the State Politics tab.
@@ -143,6 +145,7 @@ function OrgBuildEstimate({
   stateId: string;
   partyId: string;
 }) {
+  const worldFlags = useWorldFlags();
   const url = `${regionPartyApiUrl(countryCode, stateId, partyId)}/build-org/preview`;
   const { preview } = useActionPreview<OrgBuildPreview>(url, { enabled: true, refetchKey: 0 });
   if (!preview || !preview.ok) return null;
@@ -154,10 +157,10 @@ function OrgBuildEstimate({
           preview.cashPrice !== undefined
             ? {
                 amount: preview.cashPrice,
-                currencyCode:
-                  COUNTRY_CURRENCY_MAP[
-                    countryCode.toUpperCase() as keyof typeof COUNTRY_CURRENCY_MAP
-                  ] ?? "USD",
+                currencyCode: getSeedCurrencyCode(
+                  countryCode.toUpperCase() as CountryId,
+                  worldFlags.preset
+                ),
               }
             : undefined
         }

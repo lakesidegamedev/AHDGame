@@ -48,7 +48,8 @@ describe("background macro inspection", () => {
     expect(panel.textContent).toContain("350,000");
     expect(panel.textContent).toContain("Political play is unavailable");
     expect(panel.textContent).toContain("not historical statistics");
-    expect(screen.queryByRole("link")).toBeNull();
+    const nationLink = screen.getByRole("link", { name: "Open nation page" });
+    expect(nationLink.getAttribute("href")).toBe("/world/nation/CA");
     fireEvent.click(screen.getByRole("button", { name: "Close macro summary" }));
     expect(screen.queryByRole("complementary")).toBeNull();
   });

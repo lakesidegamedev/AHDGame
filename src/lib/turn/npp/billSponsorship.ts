@@ -837,6 +837,7 @@ export async function processNppBillSponsorship(ctx: NPPContext): Promise<number
       {
         projection: {
           currentYear: 1,
+          preset: 1,
           europeanIntegration: 1,
           eurozoneEnabled: 1,
           euroAdoptedCountries: 1,
@@ -952,7 +953,7 @@ export async function processNppBillSponsorship(ctx: NPPContext): Promise<number
         return 0;
       }
 
-      const lowerChamberOfficeType = getLowerChamberOfficeType(countryId);
+      const lowerChamberOfficeType = getLowerChamberOfficeType(countryId, cmdGameState?.preset);
 
       // ── Sponsor pool ─────────────────────────────────────────────────────────
 

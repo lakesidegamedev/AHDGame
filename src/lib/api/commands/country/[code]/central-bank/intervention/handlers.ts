@@ -20,7 +20,7 @@ import {
   RATE_CEILING_MULTIPLIER,
   INTERVENTION_POLICY_COOLDOWN_TURNS,
 } from "@/lib/constants/currencies";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore } from "@/lib/gameState";
 import {
   getBankId,
   getConfiguredSharedBankMemberCountries,
@@ -197,7 +197,7 @@ export async function POST(request: Request, context: RouteContext) {
       throw badRequest("A band already exists — use PATCH to adjust or DELETE to cancel.");
     }
 
-    const gameState = await getGameState();
+    const gameState = await getCachedGameStateCore(guard.db);
     const currentTurn = gameState?.currentTurn ?? 0;
     const policy: InterventionPolicy = {
       floor: parsed.data.floor,
@@ -261,7 +261,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     )
       throw badRequest("Band unchanged.");
 
-    const gameState = await getGameState();
+    const gameState = await getCachedGameStateCore(guard.db);
     const currentTurn = gameState?.currentTurn ?? 0;
     const budgetSafe =
       parsed.data.maxSpendPerTurn === existing.maxSpendPerTurn ||
@@ -330,7 +330,7 @@ export async function DELETE(_request: Request, context: RouteContext) {
     if (!existing) throw badRequest("No active band to cancel.");
 
     if (!guard.isAdmin) {
-      const gameState = await getGameState();
+      const gameState = await getCachedGameStateCore(guard.db);
       const currentTurn = gameState?.currentTurn ?? 0;
       const turnsSince = currentTurn - (existing.lastAdjustedAtTurn ?? 0);
       if (turnsSince < INTERVENTION_POLICY_COOLDOWN_TURNS) {

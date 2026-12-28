@@ -19,6 +19,14 @@ import { SE_INCOME_ANCHORS, SE_INCOME_START_VINTAGES } from "@/lib/countries/se/
 import { TR_INCOME_ANCHORS, TR_INCOME_START_VINTAGES } from "@/lib/countries/tr/geographyFacts";
 import { UK_INCOME_ANCHORS } from "@/lib/countries/uk/geographyFacts";
 import { US_INCOME_ANCHORS } from "@/lib/countries/us/geographyFacts";
+import { IN_INCOME_ANCHORS } from "@/lib/countries/in/geographyFacts";
+import { AU_INCOME_ANCHORS } from "@/lib/countries/au/geographyFacts";
+import { KR_INCOME_ANCHORS } from "@/lib/countries/kr/geographyFacts";
+import { TW_INCOME_ANCHORS } from "@/lib/countries/tw/geographyFacts";
+import { SA_INCOME_ANCHORS } from "@/lib/countries/sa/geographyFacts";
+import { IR_INCOME_ANCHORS } from "@/lib/countries/ir/geographyFacts";
+import { MX_INCOME_ANCHORS } from "@/lib/countries/mx/geographyFacts";
+import { ZA_INCOME_ANCHORS } from "@/lib/countries/za/geographyFacts";
 
 import { METRIC_BAND_CURVES, CORE5_NORMALS } from "./metricBandCurves";
 import type {
@@ -545,6 +553,14 @@ export const INCOME_ANCHORS: Partial<Record<CountryId, Array<{ year: number; val
   // sit near each country's seed income scale (see MEDIAN_INCOME_THRESHOLDS
   // derivation notes). Reviewed at dry-run before any flag flip.
   US: US_INCOME_ANCHORS,
+  IN: IN_INCOME_ANCHORS,
+  AU: AU_INCOME_ANCHORS,
+  KR: KR_INCOME_ANCHORS,
+  TW: TW_INCOME_ANCHORS,
+  SA: SA_INCOME_ANCHORS,
+  IR: IR_INCOME_ANCHORS,
+  MX: MX_INCOME_ANCHORS,
+  ZA: ZA_INCOME_ANCHORS,
   UK: UK_INCOME_ANCHORS,
   DE: DE_INCOME_ANCHORS,
   JP: JP_INCOME_ANCHORS,

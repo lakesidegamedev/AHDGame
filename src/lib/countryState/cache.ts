@@ -1,29 +1,23 @@
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import type { CountryState } from "@/lib/db/types/countryState";
+import { BoundedLruMap, createDbScopedCache } from "@/lib/db/clientScopedCache";
 
-/**
- * Per-Db-instance memo for CountryState reads. In serverless / per-request
- * DB connections each request gets its own Db handle and therefore its own
- * cache slot; GC cleans it up when the request ends.
- */
-const cache = new WeakMap<Db, Map<CountryId, CountryState>>();
+const MAX_COUNTRY_STATE_ENTRIES = 64;
+const cache = createDbScopedCache(
+  () => new BoundedLruMap<CountryId, CountryState>(MAX_COUNTRY_STATE_ENTRIES)
+);
 
 export function getCachedCountryState(db: Db, countryId: CountryId): CountryState | undefined {
-  return cache.get(db)?.get(countryId);
+  return cache.peek(db)?.get(countryId);
 }
 
 export function setCachedCountryState(db: Db, state: CountryState): void {
-  let bucket = cache.get(db);
-  if (!bucket) {
-    bucket = new Map();
-    cache.set(db, bucket);
-  }
-  bucket.set(state.countryId, state);
+  cache.get(db).set(state.countryId, state);
 }
 
 export function invalidateCachedCountryState(db: Db, countryId: CountryId): void {
-  cache.get(db)?.delete(countryId);
+  cache.peek(db)?.delete(countryId);
 }
 
 /** Test-only: nuke the cache for a Db instance. */

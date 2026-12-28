@@ -200,6 +200,15 @@ export function decideBankCommand(
     case "inject_capital": {
       const denied = requireCapability(snapshot, charter, "serviceLoanBook");
       if (denied) return denied;
+      if (
+        snapshot.corporationLiquidCurrency !== undefined &&
+        snapshot.corporationLiquidCurrency !== snapshot.currency
+      ) {
+        return refuse(
+          { code: "state", detail: "currency_mismatch" },
+          `Corporation treasury currency (${snapshot.corporationLiquidCurrency}) does not match the bank charter currency (${snapshot.currency}).`
+        );
+      }
       const amount = positiveAmount(command.amount);
       if (amount === null) return refuse({ code: "invalid_amount" }, INVALID_AMOUNT);
       const move = Math.round(amount);
@@ -241,6 +250,15 @@ export function decideBankCommand(
     case "upstream_cash": {
       const denied = requireCapability(snapshot, charter, "serviceLoanBook");
       if (denied) return denied;
+      if (
+        snapshot.corporationLiquidCurrency !== undefined &&
+        snapshot.corporationLiquidCurrency !== snapshot.currency
+      ) {
+        return refuse(
+          { code: "state", detail: "currency_mismatch" },
+          `Corporation treasury currency (${snapshot.corporationLiquidCurrency}) does not match the bank charter currency (${snapshot.currency}).`
+        );
+      }
       const amount = positiveAmount(command.amount);
       if (amount === null) return refuse({ code: "invalid_amount" }, INVALID_AMOUNT);
       const sheet = bankBalanceSheet({
@@ -867,14 +885,22 @@ export function decideBankCommand(
         command.borrower.type === "corporation"
           ? Math.max(1, command.borrower.smallBusinessCreditMultiplier ?? 1)
           : 1;
-      const incomeCap =
-        multiplier *
-        maxPrincipalFromIncome({
-          incomePerTurn: command.borrower.incomePerTurn,
-          committedPaymentPerTurn: command.borrower.committedPaymentPerTurn,
-          ratePercent: command.ratePercent,
-          termTurns: command.termTurns,
-        });
+      const rawIncomeCap = maxPrincipalFromIncome({
+        incomePerTurn: command.borrower.incomePerTurn,
+        committedPaymentPerTurn: command.borrower.committedPaymentPerTurn,
+        ratePercent: command.ratePercent,
+        termTurns: command.termTurns,
+      });
+      const riskTierAdjusted = applyRiskTierTerms({
+        baseRatePercent: command.ratePercent,
+        baseIncomeCap: multiplier * rawIncomeCap,
+        ...(command.borrower.equityCap !== undefined
+          ? { baseEquityCap: command.borrower.equityCap * multiplier }
+          : {}),
+        tier: command.borrower.creditTier,
+        policy: active!.riskTierPolicy,
+      });
+      const incomeCap = riskTierAdjusted.adjustedIncomeCap;
       if (principal > incomeCap) {
         return refuse(
           { code: "cap", cap: "income", max: incomeCap },
@@ -882,12 +908,12 @@ export function decideBankCommand(
         );
       }
       if (
-        command.borrower.equityCap !== undefined &&
-        principal > Math.max(0, command.borrower.equityCap * multiplier)
+        riskTierAdjusted.adjustedEquityCap !== undefined &&
+        principal > Math.max(0, riskTierAdjusted.adjustedEquityCap)
       ) {
         return refuse(
-          { code: "cap", cap: "equity", max: Math.max(0, command.borrower.equityCap * multiplier) },
-          `Principal exceeds corporate leverage limit (max ${Math.floor(Math.max(0, command.borrower.equityCap * multiplier))})`
+          { code: "cap", cap: "equity", max: Math.max(0, riskTierAdjusted.adjustedEquityCap) },
+          `Principal exceeds corporate leverage limit (max ${Math.floor(Math.max(0, riskTierAdjusted.adjustedEquityCap))})`
         );
       }
       const quote = quoteLoanOrigination(principal, snapshot.currency, command.originationFee ?? 0);

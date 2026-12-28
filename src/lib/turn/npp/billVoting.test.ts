@@ -853,7 +853,16 @@ describe("processBillVoting", () => {
                 { officeType: "chamber", countryId: "BR", party: "2", seatsHeld: 5 },
                 { officeType: "chamber", countryId: "BR", party: "3", seatsHeld: 40 },
               ]
-            : []
+            : name === "governmentFormations"
+              ? [
+                  {
+                    _id: "BR",
+                    status: "formed",
+                    governingPartyId: "1",
+                    seatsByParty: { "1": 60, "2": 500, "3": 1 },
+                  },
+                ]
+              : []
         ),
       })),
     }));
@@ -1552,13 +1561,23 @@ describe("processBillVoting — engine 6.7 government whip (v6)", () => {
           )
         ),
         find: vi.fn(() => ({
-          toArray: vi
-            .fn()
-            .mockResolvedValue(
-              name === "electedOfficials"
-                ? [{ officeType: "chamber", countryId: "BR", party: "1", seatsHeld: 60 }]
+          toArray: vi.fn().mockResolvedValue(
+            name === "electedOfficials"
+              ? [{ officeType: "chamber", countryId: "BR", party: "1", seatsHeld: 60 }]
+              : name === "governmentFormations"
+                ? [
+                    {
+                      _id: "BR",
+                      status: "formed",
+                      governingPartyId: "1",
+                      pmNppId: options.pmNppId === undefined ? new ObjectId() : options.pmNppId,
+                      governingGoals: {
+                        goals: [{ domain: "healthcare", status: "active", direction: "raise" }],
+                      },
+                    },
+                  ]
                 : []
-            ),
+          ),
         })),
       })),
     } as unknown as Db;
@@ -1734,7 +1753,9 @@ describe("processBillVoting — engine 6.11 opposition battles (v6)", () => {
                     seatsHeld: 100 - governingSeats,
                   },
                 ]
-              : []
+              : name === "governmentFormations"
+                ? [{ _id: "BR", status: "formed", governingPartyId: "1" }]
+                : []
           ),
         })),
       })),

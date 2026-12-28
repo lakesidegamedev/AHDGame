@@ -4,6 +4,7 @@ import { errorResponse, handleRouteError } from "@/lib/api/errors";
 import { requireAuth } from "@/lib/api/requireAuth";
 import { getDb } from "@/lib/mongodb";
 import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
+import { shouldRedactCorporationForViewer } from "@/lib/corporations/reservedCorporateHoldings";
 import { getCachedGameStateCore } from "@/lib/gameState";
 import {
   boardSeatCount,
@@ -599,6 +600,15 @@ export async function GET(request: Request, { params }: RouteParams) {
       coverageAmount: doCoverage || 100000,
     });
 
+    const isRedacted = await shouldRedactCorporationForViewer(
+      db,
+      corporation,
+      auth.user.userId,
+      auth.user.isAdmin === true,
+      false,
+      auth.user.activeCharacterId?.toString() ?? null
+    );
+
     return NextResponse.json({
       seatCount,
       board: board.map((s) => ({
@@ -633,11 +643,11 @@ export async function GET(request: Request, { params }: RouteParams) {
         (corporation as { boardNppVoteStats?: Record<string, number> }).boardNppVoteStats ?? {},
       canVote,
       currentTurn,
-      totalVotingPower: totalVotingPower(corporation),
+      totalVotingPower: isRedacted ? null : totalVotingPower(corporation),
       effectiveness,
       committees,
       dividendRecommendation,
-      investmentThreshold,
+      investmentThreshold: isRedacted ? null : investmentThreshold,
       agenda,
       boardChairSeat: chairSeat,
       boardChairTermStartTurn: chairTermStartTurn,
@@ -660,10 +670,10 @@ export async function GET(request: Request, { params }: RouteParams) {
       auditScore,
       auditRiskLevel: auditRiskLevel(auditScore),
       auditFindings,
-      ceoCompensation: ceoComp,
-      ceoCompensationRecommendation: ceoCompRec,
-      doInsuranceCoverage: doCoverage,
-      doInsuranceCost: doCost,
+      ceoCompensation: isRedacted ? null : ceoComp,
+      ceoCompensationRecommendation: isRedacted ? null : ceoCompRec,
+      doInsuranceCoverage: isRedacted ? null : doCoverage,
+      doInsuranceCost: isRedacted ? null : doCost,
       poisonPillActive: Boolean((corporation as { poisonPillActive?: boolean }).poisonPillActive),
       goldenParachuteEnabled: Boolean(
         (corporation as { goldenParachuteEnabled?: boolean }).goldenParachuteEnabled

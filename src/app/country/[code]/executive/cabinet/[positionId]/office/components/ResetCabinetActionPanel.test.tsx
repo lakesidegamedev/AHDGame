@@ -52,5 +52,41 @@ describe("Cabinet action availability", () => {
     expect((buttons[0] as HTMLButtonElement).disabled).toBe(true);
     expect((buttons[1] as HTMLButtonElement).disabled).toBe(false);
     expect(screen.getByText(/needs available department funds/)).toBeTruthy();
+    expect(screen.getAllByText("National")).toHaveLength(2);
+    expect(screen.getByText("No cash cost")).toBeTruthy();
+  });
+
+  it("renders a placeholder instead of NaN when strength or cost is non-finite", () => {
+    const { container } = render(
+      <ResetCabinetActionPanel
+        canAct
+        countryCode="us"
+        positionId="secretary_of_commerce"
+        currencySymbol="$"
+        onUpdate={vi.fn()}
+        model={{
+          charges: 2,
+          nextRechargeTurn: 20,
+          active: [],
+          actions: [
+            {
+              id: "bad-numbers",
+              title: "Export Mission",
+              target: "S:tradeGrowth",
+              targetNames: ["Trade activity"],
+              strength: Number.NaN,
+              costClass: "Ops",
+              operatingCost: Number.NaN,
+              scope: "Nat",
+              brief: "Test brief",
+              description: "Test details",
+              allowed: true,
+            },
+          ],
+        }}
+      />
+    );
+    expect(container.textContent).not.toContain("NaN");
+    expect(screen.getAllByText("—")).toHaveLength(2);
   });
 });

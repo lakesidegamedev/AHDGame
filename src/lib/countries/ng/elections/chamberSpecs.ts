@@ -60,7 +60,8 @@ export const NG_GOVERNOR_SPEC = defineChamberSpec({
   healLiveSeats: false,
 });
 
-/** State Houses of Assembly: multi-seat zones sized from the council seat table. */
+/** State Houses of Assembly: multi-seat zones sized from the council seat table.
+ *  Skipped automatically for 1-region NG_ALL in RP mode by chamberSpawner. */
 export const NG_REGIONAL_COUNCIL_SPEC = defineChamberSpec({
   chamberId: "regionalCouncil",
   countryId: "NG",

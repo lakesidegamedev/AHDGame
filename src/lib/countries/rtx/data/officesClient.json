@@ -58,8 +58,6 @@
         "isSubNational": false
       }
     ],
-    "lowerElectionSystem": {
-      "snapElectionsAllowed": true
-    }
+    "lowerElectionSystem": { "snapElectionsAllowed": true }
   }
 }

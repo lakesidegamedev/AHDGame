@@ -100,6 +100,37 @@ describe("exchangeRegistry", () => {
     }
   });
 
+  it("resolves MOEX and PFTS as market exchanges in 2027-default while keeping GOSPLAN in base/1991", () => {
+    expect(getExchangeForCountry("RU", "1991-default")).toBe("GOSPLAN");
+    expect(isStateRegister("RU", "1991-default")).toBe(true);
+    expect(getExchangeForCountry("UKR", "1991-default")).toBe("GOSPLAN URSR");
+    expect(isStateRegister("UKR", "1991-default")).toBe(true);
+
+    expect(getExchangeForCountry("RU", "2027-default")).toBe("MOEX");
+    expect(getExchangeApiKey("RU", "2027-default")).toBe("moex");
+    expect(getCountryForExchange("moex", "2027-default")).toBe("RU");
+    expect(getCountryForExchange("moex")).toBe("RU");
+    expect(isStateRegister("RU", "2027-default")).toBe(false);
+    expect(EXCHANGE_API_KEYS.has("moex")).toBe(true);
+
+    expect(getExchangeForCountry("UKR", "2027-default")).toBe("PFTS");
+    expect(getExchangeApiKey("UKR", "2027-default")).toBe("pfts");
+    expect(getCountryForExchange("pfts", "2027-default")).toBe("UKR");
+    expect(getCountryForExchange("pfts")).toBe("UKR");
+    expect(isStateRegister("UKR", "2027-default")).toBe(false);
+    expect(EXCHANGE_API_KEYS.has("pfts")).toBe(true);
+
+    expect(getExchangeForCountry("FR", "2027-default")).toBe("Euronext Paris");
+    expect(getExchangeApiKey("FR", "2027-default")).toBe("euronext-paris");
+    expect(EXCHANGE_API_KEYS.has("euronext-paris")).toBe(true);
+    expect(getExchangeForCountry("IT", "2027-default")).toBe("Borsa Italiana");
+    expect(getExchangeApiKey("IT", "2027-default")).toBe("borsa-italiana");
+    expect(EXCHANGE_API_KEYS.has("borsa-italiana")).toBe(true);
+    expect(getExchangeForCountry("TR", "2027-default")).toBe("Borsa Istanbul");
+    expect(getExchangeApiKey("TR", "2027-default")).toBe("borsa-istanbul");
+    expect(EXCHANGE_API_KEYS.has("borsa-istanbul")).toBe(true);
+  });
+
   it("leaves coming-soon market economies without a venue", () => {
     // FR/IT/ES/SE/TR/GR/AT/FI get real bourses when those countries are built.
     // Until then they must resolve to undefined, NOT to a fallback exchange.

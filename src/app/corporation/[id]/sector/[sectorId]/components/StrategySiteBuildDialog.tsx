@@ -53,10 +53,10 @@ export default function StrategySiteBuildDialog({
   const [quoteError, setQuoteError] = useState("");
   const [showBuildError, setShowBuildError] = useState(false);
   const facilitySize = plantSizeForSector({ sectorType, strategyId: strategy.id });
-  const maxQuantity = Math.floor(MAX_BUILD_UNITS_PER_ORDER / facilitySize);
+  const maxQuantity = Math.max(1, Math.floor(MAX_BUILD_UNITS_PER_ORDER / facilitySize));
   const count = Number(quantity);
   const units = count * facilitySize;
-  const validQuantity = Number.isInteger(count) && count > 0 && count <= maxQuantity;
+  const validQuantity = Number.isSafeInteger(count) && count > 0 && count <= maxQuantity;
   const busy = quoting || submitting;
 
   async function getQuote() {

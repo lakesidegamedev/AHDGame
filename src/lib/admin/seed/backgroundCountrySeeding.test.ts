@@ -8,13 +8,37 @@ import { getPresetEnablementTier, getPresetEnablementCountries } from "./seedCou
 describe("2027 background countries at bootstrap", () => {
   it("seats no politicians for background countries, and every seat elsewhere", () => {
     const seats = getPresetSeats("2027-default");
-    // Brazil and Ireland are the background countries with authored 2027 rows.
-    for (const countryId of ["BR", "IE"] as const) {
+    // Ireland is the background country with authored 2027 rows (BR is now NPP).
+    for (const countryId of ["IE"] as const) {
       const authored = seatsForCountry("2027-default", countryId);
       expect(authored.length, countryId).toBeGreaterThan(0);
       for (const seat of authored) expect(seats).not.toContain(seat);
     }
-    const full = ["US", "CA", "UK", "JP", "DE", "CN"] as const;
+    const full = [
+      "US",
+      "CA",
+      "UK",
+      "JP",
+      "DE",
+      "CN",
+      "RU",
+      "FR",
+      "BR",
+      "UKR",
+      "PL",
+      "TR",
+      "IT",
+      "SE",
+      "NG",
+      "IN",
+      "AU",
+      "KR",
+      "TW",
+      "SA",
+      "IR",
+      "MX",
+      "ZA",
+    ] as const;
     const expected = full.reduce((n, id) => n + seatsForCountry("2027-default", id).length, 0);
     expect(seats).toHaveLength(expected);
   });

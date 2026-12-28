@@ -20,6 +20,9 @@ import { resignExecutiveOffice } from "@/lib/elections/resignExecutiveOffice";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
+import type { CountryId } from "@/lib/constants/countriesCore";
+import { formatElectionTypeLabel } from "@/lib/utils/electionLabels";
+import { formatRaceRegion } from "@/lib/utils/raceLocationLabel";
 import type { Document } from "mongodb";
 
 // POST /api/officials/[id]/resign — Resigns the authenticated character (or any official for admins) from their elected office.
@@ -114,33 +117,35 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
         await notifyGovernorOfSenateVacancy(db, official.state, official.senateClass);
       }
 
+      const officialCountry = (official.countryId ?? "US") as CountryId;
+      const stateLabel = official.state ? formatRaceRegion(official.state, officialCountry) : "";
+      const officeDisplay =
+        official.officeType === "senate"
+          ? `US Senator for ${stateLabel}`
+          : official.officeType === "house"
+            ? `US Representative for ${stateLabel}-${official.district}`
+            : official.officeType === "governor"
+              ? `Governor of ${stateLabel}`
+              : official.officeType === "vicePresident"
+                ? "Vice President of the United States"
+                : official.officeType === "president"
+                  ? "President of the United States"
+                  : official.officeType === "stateSenate"
+                    ? `State Senator for ${stateLabel}`
+                    : official.officeType === "commons"
+                      ? `MP for ${stateLabel}`
+                      : official.officeType === "landtag"
+                        ? `Member of Landtag for ${stateLabel}`
+                        : official.officeType === "regionalCouncil"
+                          ? `Regional Councillor for ${stateLabel}`
+                          : official.officeType === "npcDelegate"
+                            ? `NPC Delegate for ${stateLabel}`
+                            : official.officeType === "peoplesCongress"
+                              ? `People's Congress Delegate for ${stateLabel}`
+                              : formatElectionTypeLabel(official.officeType, officialCountry);
+
       // Send resignation notification to character
       if (character.userId) {
-        const officeDisplay =
-          official.officeType === "senate"
-            ? `US Senator for ${official.state}`
-            : official.officeType === "house"
-              ? `US Representative for ${official.state}-${official.district}`
-              : official.officeType === "governor"
-                ? `Governor of ${official.state}`
-                : official.officeType === "vicePresident"
-                  ? "Vice President of the United States"
-                  : official.officeType === "president"
-                    ? "President of the United States"
-                    : official.officeType === "stateSenate"
-                      ? `State Senator for ${official.state}`
-                      : official.officeType === "commons"
-                        ? `MP for ${official.state}`
-                        : official.officeType === "landtag"
-                          ? `Member of Landtag for ${official.state}`
-                          : official.officeType === "regionalCouncil"
-                            ? `Regional Councillor for ${official.state}`
-                            : official.officeType === "npcDelegate"
-                              ? `NPC Delegate for ${official.state}`
-                              : official.officeType === "peoplesCongress"
-                                ? `People's Congress Delegate for ${official.state}`
-                                : official.officeType;
-
         await afterCommit(db, () =>
           createNotification({
             userId: character.userId,
@@ -155,7 +160,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
 
       return NextResponse.json({
         success: true,
-        message: `You have resigned from ${official.officeType === "senate" ? `US Senator for ${official.state}` : official.officeType}`,
+        message: `You have resigned from ${officeDisplay}`,
       });
     });
   } catch (error) {

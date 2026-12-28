@@ -8,12 +8,16 @@ import type { Db } from "mongodb";
 import type { GameState } from "@/lib/db/types";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { logger } from "@/lib/observability/logger";
+import { getProcessingLockState } from "@/lib/turn/processingLock";
 
 export type StartupResumeLockView = Pick<
   GameState,
   | "isActive"
   | "isProcessing"
   | "processingKind"
+  | "processingHolderId"
+  | "processingStartedAt"
+  | "processingHeartbeatAt"
   | "processingAbandonedAt"
   | "processingHoldReason"
   | "processingTargetTurn"
@@ -45,6 +49,9 @@ export async function resumeAbandonedTurnOnStartup(input: {
         isActive: 1,
         isProcessing: 1,
         processingKind: 1,
+        processingHolderId: 1,
+        processingStartedAt: 1,
+        processingHeartbeatAt: 1,
         processingAbandonedAt: 1,
         processingHoldReason: 1,
         processingTargetTurn: 1,
@@ -52,6 +59,38 @@ export async function resumeAbandonedTurnOnStartup(input: {
       },
     }
   );
+  if (
+    state &&
+    state.isProcessing === true &&
+    state.processingKind === "subhour" &&
+    !state.processingHoldReason &&
+    (state.processingAbandonedAt != null || getProcessingLockState(state).isStale)
+  ) {
+    const cleared = await gameStateCollection(input.db).updateOne(
+      {
+        _id: "current",
+        isProcessing: true,
+        processingKind: "subhour",
+        processingHolderId: state.processingHolderId ?? null,
+      },
+      {
+        $set: {
+          isProcessing: false,
+          processingKind: null,
+          processingHolderId: null,
+          processingStartedAt: null,
+          processingHeartbeatAt: null,
+          processingAbandonedAt: null,
+        },
+      }
+    );
+    if (cleared.modifiedCount === 1) {
+      logger.warn("Turn Worker", "Cleared abandoned/stale sub-hour lock on startup", {
+        holderId: state.processingHolderId ?? null,
+      });
+    }
+    return false;
+  }
   if (!shouldResumeAbandonedTurnOnStartup(state) || input.isStopping?.()) return false;
 
   logger.warn("Turn Worker", "Abandoned turn lock detected on startup; resuming immediately", {

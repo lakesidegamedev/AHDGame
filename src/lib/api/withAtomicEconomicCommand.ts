@@ -2,6 +2,7 @@ import { AtomicResultRefused } from "@/lib/db/withAtomicResult";
 import type { Db } from "mongodb";
 import { withSessionDb, boundSession } from "@/lib/db/sessionDb";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { isTurnProcessingNow } from "@/lib/turn/processingLock";
 import { errorResponse } from "./errors";
 
 class CommandRefused extends Error {
@@ -76,13 +77,17 @@ export async function fenceEconomicTurn(
         worldEpochId: 1,
         isProcessing: 1,
         processingKind: 1,
+        processingStartedAt: 1,
+        processingHeartbeatAt: 1,
+        processingAbandonedAt: 1,
+        processingHoldReason: 1,
         resetAdmissionId: 1,
       },
     }
   );
   if (
     !state ||
-    state.isProcessing ||
+    (state.isProcessing && (state.processingKind !== "subhour" || isTurnProcessingNow(state))) ||
     state.resetAdmissionId != null ||
     state.processingKind === "economyReset" ||
     state.processingKind === "stockTaxMigration"
@@ -95,7 +100,7 @@ export async function fenceEconomicTurn(
   const fence = await gameStateCollection(db).updateOne(
     {
       _id: "current",
-      isProcessing: { $ne: true },
+      ...(state.processingKind === "subhour" ? {} : { isProcessing: { $ne: true } }),
       resetAdmissionId: null,
       currentTurn: state.currentTurn,
       ...(state.worldEpochId != null

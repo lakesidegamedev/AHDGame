@@ -9,7 +9,7 @@ import { forgotPasswordBodySchema } from "@/lib/api/schemas/auth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { verifyTurnstileToken } from "@/lib/turnstile";
 import { recordAudit } from "@/lib/audit/recordAudit";
-import { createPasswordReset } from "@/lib/passwordReset";
+import { createPasswordReset, sealPasswordResetDeliveryUrl } from "@/lib/passwordReset";
 import { isAuthMigrationFenced } from "@/lib/auth/sourceFence";
 import type { PasswordResetDoc } from "@/lib/passwordReset";
 import { sendEmail } from "@/lib/email";
@@ -137,7 +137,7 @@ export async function POST(request: Request) {
           $set: {
             discordDelivery: {
               discordId: user.discordId,
-              url,
+              encryptedUrl: sealPasswordResetDeliveryUrl(url),
               queuedAt: new Date(),
               deliveredAt: null,
             },

@@ -1,0 +1,49 @@
+{
+  "config": {
+    "governmentType": "presidential",
+    "regionLabel": "Macro-Region",
+    "legislature": {
+      "name": "Legislative Yuan",
+      "lowerChamber": {
+        "key": "legislativeYuan",
+        "name": "Legislative Yuan",
+        "shortName": "Yuan",
+        "seats": 113,
+        "description": "113-member unicameral Legislative Yuan elected via parallel mixed-member voting for four-year terms."
+      }
+    },
+    "officeTypes": [
+      {
+        "key": "president",
+        "label": "President",
+        "labelPlural": "Presidents",
+        "isExecutive": true,
+        "isSubNational": false,
+        "isHeadOfState": true
+      },
+      {
+        "key": "premier",
+        "label": "Premier",
+        "labelPlural": "Premiers",
+        "isExecutive": true,
+        "isSubNational": false
+      },
+      {
+        "key": "legislativeYuanMp",
+        "label": "Member of the Legislative Yuan",
+        "labelPlural": "Members of the Legislative Yuan",
+        "chamberKey": "legislativeYuan",
+        "isExecutive": false,
+        "isSubNational": false
+      },
+      {
+        "key": "centralBankChair",
+        "label": "Governor of the CBC",
+        "labelPlural": "Governors of the CBC",
+        "isExecutive": false,
+        "isSubNational": false
+      }
+    ],
+    "lowerElectionSystem": { "snapElectionsAllowed": true }
+  }
+}

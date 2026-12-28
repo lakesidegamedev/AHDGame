@@ -33,7 +33,9 @@ export interface FundedPricePace {
 /** The multiplier band's upper bound the clamp enforces, in the base's own unit. */
 export function fundedPriceCeiling(nominalBase: number, pace: FundedPricePace = {}): number {
   const ceiling =
-    typeof pace.maxMultiplier === "number" && pace.maxMultiplier >= 1
+    typeof pace.maxMultiplier === "number" &&
+    Number.isFinite(pace.maxMultiplier) &&
+    pace.maxMultiplier >= 1
       ? pace.maxMultiplier
       : FUNDED_SCARCITY_MAX;
   return nominalBase * ceiling;
@@ -51,7 +53,9 @@ export function clampFundedPrice(
       ? pace.maxMove
       : FUNDED_SCARCITY_MAX_MOVE;
   const ceiling =
-    typeof pace.maxMultiplier === "number" && pace.maxMultiplier >= 1
+    typeof pace.maxMultiplier === "number" &&
+    Number.isFinite(pace.maxMultiplier) &&
+    pace.maxMultiplier >= 1
       ? pace.maxMultiplier
       : FUNDED_SCARCITY_MAX;
   // Soften the target, not the paced price: softening after the pace bound

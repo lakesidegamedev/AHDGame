@@ -4,11 +4,14 @@ import type { WorldResetReservation } from "../resetAdmission";
 import type { ResetStartDate } from "../resetStartDate";
 import type { StartingPartiesMode } from "../startingParties";
 import type { SwitchChange } from "../resetContract/rules/switchChanges";
+import type { RegionMode } from "@/lib/world/rp/rpModeManifest";
 
 export interface ResetGameWorldOptions {
   admission?: WorldResetReservation;
   /** 1991 only: leave political offices vacant for player-created parties. */
   startingParties?: StartingPartiesMode;
+  /** Regional resolution mode for the fresh world (default "full"). */
+  regionMode?: RegionMode;
   deleteProfiles: boolean;
   /** Required: a reset never assumes a preset. */
   preset: string;
@@ -21,6 +24,10 @@ export interface ResetGameWorldOptions {
   versionSelectionSnapshot?: ResetVersionState | null;
   /** Seed vacant chambers for the founding election before the iteration begins. */
   preIteration?: boolean;
+  /** Optional override for founding primary duration (turns). Defaults to 24. */
+  foundingPrimaryHours?: number;
+  /** Optional override for founding general duration (turns). Defaults to 24. */
+  foundingGeneralHours?: number;
   /** Receives teardown progress tagged with [reset] to distinguish it from bootstrap. */
   log?: (msg: string) => void;
 }

@@ -27,7 +27,7 @@ export const adminSuggestionMergeSchema = z.object({
 
 // admin/suggestions/bulk-delete POST
 export const adminSuggestionBulkDeleteSchema = z.object({
-  issueNumbers: z.array(z.number().int().min(1)).min(1),
+  issueNumbers: z.array(z.number().int().min(1)).min(1).max(100),
 });
 
 // admin/state/[id]/assign-seat POST

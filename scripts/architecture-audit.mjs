@@ -169,6 +169,8 @@ const SIZE_CAP_EXEMPT = [
   "src/lib/crises/templates.ts",
   // Pure-data tech-tree node declarations (NodeSpec records, no logic).
   "src/lib/constants/techTree/nodes.ts",
+  // Pure-data real-world corporation/bank names & logo tables per country.
+  "src/lib/corporations/names/realCompanies.ts",
 ];
 
 // Files currently over the size threshold whose decomposition is tracked in

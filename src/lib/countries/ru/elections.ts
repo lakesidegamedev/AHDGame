@@ -2,8 +2,10 @@ import type { CountryElections } from "../contract";
 import type { CountryElectionPhaseEntry } from "@/lib/turn/countryPhases";
 import { RU_NATIONALITIES_SEATS } from "@/lib/countries/ru/data/ruSeats";
 import {
+  ensureRUDumaElections,
   ensureRUGovernorElections,
   ensureRUNationalitiesElections,
+  ensureRUPresidentialElection,
   ensureRURepublicSovietElections,
   ensureRUSupremeSovietElections,
   ensureRUUnionCongressElections,
@@ -34,6 +36,8 @@ const phases: CountryElectionPhaseEntry[] = [
   { name: "ruRepublicSovietElections", fn: ensureRURepublicSovietElections },
   { name: "ruGovernorElections", fn: ensureRUGovernorElections },
   { name: "ruUnionCongressElections", fn: ensureRUUnionCongressElections },
+  { name: "ruDumaElections", fn: ensureRUDumaElections },
+  { name: "ruPresidentialElection", fn: ensureRUPresidentialElection },
 ];
 
 export const RU_ELECTIONS: CountryElections = {
@@ -49,8 +53,10 @@ export const RU_ELECTIONS: CountryElections = {
 };
 
 export {
+  ensureRUDumaElections,
   ensureRUGovernorElections,
   ensureRUNationalitiesElections,
+  ensureRUPresidentialElection,
   ensureRURepublicSovietElections,
   ensureRUSupremeSovietElections,
   ensureRUUnionCongressElections,

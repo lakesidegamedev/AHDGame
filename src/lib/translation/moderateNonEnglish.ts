@@ -10,7 +10,9 @@ import { translateTexts } from "./service";
  */
 export async function containsSlurInTextOrTranslation(db: Db, text: string): Promise<boolean> {
   if (containsSlur(text)) return true;
-  if (!text.trim() || likelyMatchesTargetLocale(text, "en")) return false;
+  if (!text.trim() || likelyMatchesTargetLocale(text, "en", { requireStopwordMatch: true })) {
+    return false;
+  }
 
   try {
     const [result] = await translateTexts(db, [text], "en");

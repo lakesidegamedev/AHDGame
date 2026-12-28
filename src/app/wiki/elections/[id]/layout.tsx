@@ -6,6 +6,8 @@ import type { Election } from "@/lib/db/types/election";
 import type { GameState } from "@/lib/db/types/gameState";
 import { resolveElectionYear } from "@/lib/utils/formatters";
 import { formatElectionTypeLabel } from "@/lib/utils/electionLabels";
+import { formatRaceRegion } from "@/lib/utils/raceLocationLabel";
+import type { CountryId } from "@/lib/constants/countriesCore";
 import { cycleAnchorContextFromGameState } from "@/lib/elections/cycleAnchorContext";
 import { getWikiSiteUrl } from "@/lib/siteMetadata";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
@@ -15,26 +17,6 @@ interface LayoutProps {
   children: React.ReactNode;
   params: Promise<{ id: string }>;
 }
-
-const ELECTION_TYPE_LABELS: Record<string, string> = {
-  president: "Presidential Election",
-  senate: "Senate Election",
-  house: "House Election",
-  governor: "Governor Election",
-  stateSenate: "State Senate Election",
-  snap_commons: "Snap Commons Election",
-  special_commons: "Commons By-Election",
-  snap_bundestag: "Snap Bundestag Election",
-  snap_shugiin: "Snap Shūgiin Election",
-  commons: "General Election",
-  primeMinister: "Prime Minister Election",
-  holyrood: "Holyrood Election",
-  senedd: "Senedd Election",
-  dail: "Dáil Éireann Election",
-  seanad: "Seanad Éireann Election",
-  uachtaran: "Uachtarán na hÉireann Election",
-  localCouncil: "Local Council Election",
-};
 
 export async function generateMetadata({
   params,
@@ -76,17 +58,16 @@ export async function generateMetadata({
         )
       : null;
 
-  const typeLabel =
-    ELECTION_TYPE_LABELS[election.electionType] ??
-    `${formatElectionTypeLabel(election.electionType, election.countryId)} Election`;
+  const countryId = (election.countryId ?? "US") as CountryId;
+  const typeLabel = `${formatElectionTypeLabel(election.electionType, countryId)} Election`;
   const year = resolveElectionYear(election, cycleAnchorContextFromGameState(gameState));
-  const stateStr =
-    election.state &&
-    !["president", "commons", "snap_commons", "primeMinister", "uachtaran"].includes(
+  const isNationwide =
+    !election.state ||
+    election.state.toUpperCase() === countryId.toUpperCase() ||
+    ["president", "commons", "snap_commons", "primeMinister", "uachtaran"].includes(
       election.electionType
-    )
-      ? `, ${election.state}`
-      : "";
+    );
+  const stateStr = isNationwide ? "" : `, ${formatRaceRegion(election.state, countryId)}`;
   const title = `${year} ${typeLabel}${stateStr} | Wiki | A House Divided`;
   const description = `Historical results, candidates, and analysis for the ${year} ${typeLabel.toLowerCase()}${stateStr}.`;
   const url = `${getWikiSiteUrl()}/elections/${id}`;

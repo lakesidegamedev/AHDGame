@@ -21,6 +21,8 @@ import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { getHomeCurrency } from "@/lib/currency/characterFunds";
+import { getCachedGameStateCore } from "@/lib/gameState";
+import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { localCampaignBalance } from "@/lib/currency/campaignBalance";
 import { campaignLocalRate } from "@/lib/campaigns/campaignCurrency";
 import { getStateDemographicTurnoutCollection } from "@/lib/db/collections";
@@ -41,6 +43,8 @@ import {
 import { getGameTime } from "@/lib/time/gameTime";
 import { electionsCollection } from "@/lib/db/repositories/elections";
 import { campaignsCollection } from "@/lib/db/repositories/campaigns";
+import type { CountryId } from "@/lib/constants/countriesCore";
+import { formatRaceRegion } from "@/lib/utils/raceLocationLabel";
 
 const COST_ACTIONS = 1;
 
@@ -162,7 +166,10 @@ export async function GET(req: NextRequest) {
         targets: [...targets.values()],
         preview,
         fundsCost,
-        currency: getHomeCurrency(auth.user.character),
+        currency: getHomeCurrency(
+          auth.user.character,
+          (await getCachedGameStateCore(db))?.preset ?? DEFAULT_SEED_PRESET
+        ),
       },
       { headers: { "Cache-Control": "private, no-store" } }
     );
@@ -383,12 +390,13 @@ export async function POST(req: NextRequest) {
       throw error;
     }
 
+    const regionLabel = formatRaceRegion(stateId, (user.character.countryId ?? "US") as CountryId);
     return NextResponse.json({
       success: true,
       message:
         count > 1
-          ? `Canvassed ${group} voters in ${stateId} ${count} times`
-          : `Canvassing ${group} voters in ${stateId}`,
+          ? `Canvassed ${group} voters in ${regionLabel} ${count} times`
+          : `Canvassing ${group} voters in ${regionLabel}`,
       count,
       ...(duplicate ? { duplicate: true } : {}),
       effect: {

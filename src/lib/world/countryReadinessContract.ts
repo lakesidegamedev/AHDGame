@@ -583,6 +583,13 @@ export const CAPABILITY_INVENTORY: Readonly<Record<string, CapabilityOverride | 
       present: true,
       evidence: "The ca-overview wiki page covers Parliament, provinces and Quebec.",
     },
+    "1953-default:FR:adminDiagnostics": {
+      present: false,
+      kind: "deferred",
+      reason:
+        "France 1953 remains an economy-preview opening; the modern 2027 world is the first player-parity readiness target.",
+      issue: null,
+    },
   });
 
 function inventoryKey(presetId: string, countryId: CountryId, capabilityId: CapabilityId): string {

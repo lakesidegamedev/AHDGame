@@ -46,6 +46,12 @@ export function shouldRecomputeGoverningAgenda(params: {
   const { agenda, currentTurn, intervalTurns, conditions, crisis, governmentChanged } = params;
   if (!agenda) return true;
   if (governmentChanged) return true;
+  if (
+    agenda.directive?.overrideAutoproposals === true &&
+    (agenda.directive.expiresTurn == null || currentTurn < agenda.directive.expiresTurn)
+  ) {
+    return false;
+  }
   // Existing persisted agendas have no baseline. Recompute once to establish it.
   if (!agenda.reviewSnapshot) return true;
   if (annualPerformanceReviewDue(agenda, currentTurn, intervalTurns)) return true;

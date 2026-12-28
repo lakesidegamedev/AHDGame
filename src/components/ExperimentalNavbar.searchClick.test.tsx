@@ -26,6 +26,7 @@ vi.mock("@/hooks/useActivePresidentElection", () => ({
   useActivePresidentElection: () => null,
 }));
 vi.mock("@/contexts/RegisteredCountriesContext", () => ({
+  useActivePreset: () => "2019-default",
   useEnabledCountries: () => ["US"],
   useCountryDisplayName: () => () => "United States",
 }));

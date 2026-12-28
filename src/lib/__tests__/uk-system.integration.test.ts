@@ -218,7 +218,7 @@ describe("UK Political System Integration Tests", () => {
 
       const json = await res.json();
       expect(json.success).toBe(true);
-      expect(json.message).toContain("commons");
+      expect(json.message).toContain("Parliamentary");
 
       // Verify candidate was inserted
       expect(candidatesInsertOne).toHaveBeenCalled();

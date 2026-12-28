@@ -3,7 +3,14 @@ import { ALIGNMENT_POLES, type AlignmentPoleId } from "@/lib/constants/alignment
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { type OrganizationCategory } from "@/lib/constants/orgCategory";
 import { NATIONAL_TERMINAL_STATUSES } from "@/lib/congress/billProposalLimits";
-import type { NppForeignPolicyStage } from "@/lib/db/types/gameState";
+import type { EvilKeirConfig, NppForeignPolicyStage } from "@/lib/db/types/gameState";
+import {
+  hasPlayerHeadOfGovernment,
+  isEvilKeirActiveForCountry,
+  isNppGovernedWithoutPlayerHead,
+  resolveEvilKeirConfig,
+} from "@/lib/antagonist/rules/config";
+import { countryGameStatesCollection } from "@/lib/db/repositories/countryGameStates";
 import type { BillStatus } from "@/lib/db/types/legislation";
 import { loadOrganizationDefWithPowers } from "@/lib/internationalOrganizations/service";
 import { buildActiveNationalBillFilter } from "@/lib/legislature/nationalBillScope";
@@ -275,6 +282,7 @@ function choiceOnCooldown(context: ForeignPolicyContext, choice: ForeignPolicyCh
   const cooldown = cooldownTurns(family);
   return context.recentDecisions.some((decision) => {
     const previous = decision.selected;
+    if (decision.source === "evil-keir") return false;
     if (!previous || decision.mode !== context.mode || decision.turn >= context.currentTurn) {
       return false;
     }
@@ -293,10 +301,76 @@ function choiceOnCooldown(context: ForeignPolicyContext, choice: ForeignPolicyCh
   });
 }
 
+export type SharedForeignPolicyWorldContext = Awaited<
+  ReturnType<typeof loadSharedForeignPolicyWorldContext>
+>;
+
+/** Load world-wide foreign-policy collections once per turn for multi-country loops. */
+export async function loadSharedForeignPolicyWorldContext(db: Db) {
+  const [
+    gameState,
+    alignments,
+    spheres,
+    memberships,
+    conflicts,
+    embargoes,
+    tariffs,
+    activeResolutions,
+    pendingMemberships,
+    pendingLegislation,
+    pendingLeadership,
+    tradeSnapshot,
+  ] = await Promise.all([
+    gameStateCollection<{
+      _id: string;
+      nppForeignPolicyMode?: ForeignPolicyMode;
+      nppForeignPolicyStage?: NppForeignPolicyStage;
+      evilKeirConfig?: Partial<EvilKeirConfig>;
+    }>(db).findOne(
+      { _id: "current" },
+      {
+        projection: {
+          nppForeignPolicyMode: 1,
+          nppForeignPolicyStage: 1,
+          evilKeirConfig: 1,
+        },
+      }
+    ),
+    countryAlignmentsCollection(db).find({}).toArray(),
+    sphereMembershipsCollection<PersistedSphereMembership>(db).find({}).toArray(),
+    organizationMembershipsCollection(db).find({}).toArray(),
+    conflictsCollection(db)
+      .find({ status: { $in: ["active", "escalating", "winding_down"] } })
+      .toArray(),
+    tradeEmbargoesCollection(db).find({}).toArray(),
+    tariffsCollection(db).find({}).toArray(),
+    organizationLegislationCollection(db).find({ status: "active" }).toArray(),
+    organizationMembershipProposalsCollection(db).find({ status: "pending" }).toArray(),
+    organizationLegislationCollection(db).find({ status: "pending" }).toArray(),
+    organizationLeadershipElectionsCollection(db).find({ status: "pending" }).toArray(),
+    tradeFlowSnapshotsCollection(db).findOne({}, { sort: { turn: -1 } }),
+  ]);
+  return {
+    gameState,
+    alignments,
+    spheres,
+    memberships,
+    conflicts,
+    embargoes,
+    tariffs,
+    activeResolutions,
+    pendingMemberships,
+    pendingLegislation,
+    pendingLeadership,
+    tradeSnapshot,
+  };
+}
+
 async function loadContext(
   db: Db,
   countryId: CountryId,
-  currentTurn: number
+  currentTurn: number,
+  sharedWorldContext?: SharedForeignPolicyWorldContext
 ): Promise<ForeignPolicyContext | null> {
   const government = await governmentFormationsCollection(db).findOne({ _id: countryId });
   if (!government || government.status !== "formed") return null;
@@ -317,19 +391,8 @@ async function loadContext(
   if (!head) return null;
 
   const [
-    gameState,
-    alignments,
-    spheres,
-    memberships,
-    conflicts,
-    embargoes,
-    tariffs,
+    world,
     pendingTariffBills,
-    activeResolutions,
-    pendingMemberships,
-    pendingLegislation,
-    pendingLeadership,
-    tradeSnapshot,
     budget,
     recentDecisions,
     militaryUnits,
@@ -337,19 +400,9 @@ async function loadContext(
     pendingBattleDeclarations,
     pendingPeaceOffers,
   ] = await Promise.all([
-    gameStateCollection<{
-      _id: string;
-      nppForeignPolicyMode?: ForeignPolicyMode;
-      nppForeignPolicyStage?: NppForeignPolicyStage;
-    }>(db).findOne({ _id: "current" }),
-    countryAlignmentsCollection(db).find({}).toArray(),
-    sphereMembershipsCollection<PersistedSphereMembership>(db).find({}).toArray(),
-    organizationMembershipsCollection(db).find({}).toArray(),
-    conflictsCollection(db)
-      .find({ status: { $in: ["active", "escalating", "winding_down"] } })
-      .toArray(),
-    tradeEmbargoesCollection(db).find({}).toArray(),
-    tariffsCollection(db).find({}).toArray(),
+    sharedWorldContext
+      ? Promise.resolve(sharedWorldContext)
+      : loadSharedForeignPolicyWorldContext(db),
     billsCollection(db)
       .find({
         ...buildActiveNationalBillFilter(countryId, NATIONAL_TERMINAL_STATUSES as BillStatus[]),
@@ -357,11 +410,6 @@ async function loadContext(
         "provisions.scopeType": "origin_country",
       })
       .toArray(),
-    organizationLegislationCollection(db).find({ status: "active" }).toArray(),
-    organizationMembershipProposalsCollection(db).find({ status: "pending" }).toArray(),
-    organizationLegislationCollection(db).find({ status: "pending" }).toArray(),
-    organizationLeadershipElectionsCollection(db).find({ status: "pending" }).toArray(),
-    tradeFlowSnapshotsCollection(db).findOne({}, { sort: { turn: -1 } }),
     federalBudgetCollection<{ countryId: CountryId; debtToGdpRatio?: number }>(db).findOne({
       countryId,
     }),
@@ -382,6 +430,20 @@ async function loadContext(
       .find({ fromCountry: countryId, status: "pending", expiresTurn: { $gt: currentTurn } })
       .toArray(),
   ]);
+  const {
+    gameState,
+    alignments,
+    spheres,
+    memberships,
+    conflicts,
+    embargoes,
+    tariffs,
+    activeResolutions,
+    pendingMemberships,
+    pendingLegislation,
+    pendingLeadership,
+    tradeSnapshot,
+  } = world;
 
   const organizationCategories = new Map<string, OrganizationCategory>();
   const poleLeaders = new Map<AlignmentPoleId, CountryId>();
@@ -427,11 +489,36 @@ async function loadContext(
       ? readyReserveUnits.reduce((sum, unit) => sum + unit.readiness, 0) / readyReserveUnits.length
       : 0;
 
+  const evilKeirConfig = resolveEvilKeirConfig(gameState?.evilKeirConfig);
+  const hasPlayerHead = hasPlayerHeadOfGovernment(government);
+  const isNppGoverned = isNppGovernedWithoutPlayerHead(government);
+  let externalControllerActive = false;
+  if (evilKeirConfig.enabled && evilKeirConfig.mode === "active" && !hasPlayerHead) {
+    externalControllerActive = isEvilKeirActiveForCountry(evilKeirConfig, countryId, null, {
+      hasPlayerHead,
+      isNppGoverned,
+    });
+    if (!externalControllerActive) {
+      const countryState = await countryGameStatesCollection(db).findOne(
+        { _id: countryId },
+        { projection: { externalForeignPolicyController: 1 } }
+      );
+      externalControllerActive = isEvilKeirActiveForCountry(
+        evilKeirConfig,
+        countryId,
+        countryState?.externalForeignPolicyController,
+        { hasPlayerHead, isNppGoverned }
+      );
+    }
+  }
+
   return {
     countryId,
     currentTurn,
     mode: foreignPolicyModeFrom(gameState?.nppForeignPolicyMode),
     stage: foreignPolicyStageFrom(gameState?.nppForeignPolicyStage),
+    playerLed: hasPlayerHead,
+    externalControllerActive,
     head,
     alignments,
     spheres,
@@ -471,7 +558,8 @@ export async function processAutonomousForeignPolicy(
   db: Db,
   countryId: CountryId,
   currentTurn: number,
-  now: Date
+  now: Date,
+  sharedWorldContext?: SharedForeignPolicyWorldContext
 ): Promise<ForeignPolicyResult> {
   if (!(await isNppAutonomyActive(db, countryId))) {
     return {
@@ -485,7 +573,7 @@ export async function processAutonomousForeignPolicy(
     };
   }
 
-  const context = await loadContext(db, countryId, currentTurn);
+  const context = await loadContext(db, countryId, currentTurn, sharedWorldContext);
   if (!context) {
     return {
       ran: false,
@@ -506,6 +594,28 @@ export async function processAutonomousForeignPolicy(
       choice: null,
       ballotsCast: 0,
       skipReason: "off",
+    };
+  }
+  if (context.playerLed) {
+    return {
+      ran: false,
+      mode: context.mode,
+      acted: false,
+      decisionRecorded: false,
+      choice: null,
+      ballotsCast: 0,
+      skipReason: "player-led",
+    };
+  }
+  if (context.externalControllerActive) {
+    return {
+      ran: false,
+      mode: context.mode,
+      acted: false,
+      decisionRecorded: false,
+      choice: null,
+      ballotsCast: 0,
+      skipReason: "external-controller",
     };
   }
 
@@ -547,6 +657,8 @@ export async function processAutonomousForeignPolicy(
           : ballots.length > 0
             ? `No choice cleared the action threshold; ${ballots.length} ballot(s) to cast.`
             : "No permitted choice cleared the action threshold.",
+    source: "deterministic",
+    deterministicKey: `${countryId}:${currentTurn}`,
     createdAt: now,
   };
   const decisions = nppForeignPolicyDecisionsCollection<PersistedForeignPolicyDecision>(db);

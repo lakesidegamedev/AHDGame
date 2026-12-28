@@ -52,13 +52,29 @@ function stubDb(opts: {
     findOne: vi.fn().mockResolvedValue({ _id: "current", currentTurn: opts.currentTurn }),
   } as MockDb["collectionMocks"][string];
 
-  // governmentFormations.findOne({ _id }) — per-country lookup
+  // governmentFormations.findOne({ _id }) / find({ _id: { $in } })
   db.collectionMocks["governmentFormations"] = {
     ...db.collection("governmentFormations"),
     findOne: vi.fn().mockImplementation((filter: Record<string, unknown>) => {
       const id = filter._id as string;
       const doc = opts.govByCountry[id] ?? null;
       return Promise.resolve(doc ? { _id: id, countryId: id, ...doc } : null);
+    }),
+    find: vi.fn().mockImplementation((filter: Record<string, unknown>) => {
+      const idFilter = filter._id as { $in?: string[] } | string | undefined;
+      const ids =
+        typeof idFilter === "string"
+          ? [idFilter]
+          : Array.isArray(idFilter?.$in)
+            ? idFilter.$in
+            : Object.keys(opts.govByCountry);
+      const rows = ids
+        .map((id) => {
+          const doc = opts.govByCountry[id];
+          return doc ? { _id: id, countryId: id, ...doc } : null;
+        })
+        .filter((d) => d !== null);
+      return { toArray: vi.fn().mockResolvedValue(rows) };
     }),
     updateOne: vi.fn().mockResolvedValue({ matchedCount: 1, modifiedCount: 1 }),
     findOneAndUpdate: vi.fn().mockImplementation(async (filter) => ({ _id: filter._id })),

@@ -171,7 +171,6 @@ export async function complyWithAntitrustOrder(
         {
           countryId: order.countryId as CountryId,
           sectorType: order.sectorType,
-          mothballed: { $ne: true },
         },
         {
           projection: {
@@ -183,41 +182,106 @@ export async function complyWithAntitrustOrder(
             capacityBookAnchor: 1,
             capitalStock: 1,
             nationalizationSiteKey: 1,
+            mothballed: 1,
+            constructionFinancing: 1,
+            constructionPropertyTransition: 1,
+            forSale: 1,
           },
         }
       )
       .toArray(),
   ]);
 
-  let industryTotalRevenue = 0;
-  let groupRevenue = 0;
-  const groupSectors: Array<
-    ExcessSectorRow & { oid: ObjectId; stateId: string; nationalizationSiteKey?: string }
-  > = [];
-
-  for (const s of marketSectors) {
-    const rev = sectorRevenueOf(s);
-    industryTotalRevenue += rev;
-    const ownerId = s.corporationId.toString();
-    if (controlledGroup.has(ownerId)) {
-      groupRevenue += rev;
-      const book =
-        typeof s.capacityBookAnchor === "number" && s.capacityBookAnchor > 0
-          ? s.capacityBookAnchor
-          : Math.max(1000, rev * 10);
-      groupSectors.push({
-        id: s._id.toString(),
-        oid: s._id,
-        stateId: s.stateId,
-        revenue: rev,
-        bookValueAnchor: book,
-        nationalizationSiteKey: s.nationalizationSiteKey,
-      });
+  const ownerIds = [...controlledGroup]
+    .filter((id) => ObjectId.isValid(id))
+    .map((id) => new ObjectId(id));
+  const groupCorps =
+    ownerIds.length > 0
+      ? await corporationsCollection(db)
+          .find(
+            { _id: { $in: ownerIds } },
+            { projection: { _id: 1, shareholders: 1, publicFloat: 1, bankCharter: 1 } }
+          )
+          .toArray()
+      : [];
+  const whollyOwnedOrSelfIds = new Set<string>([corporation._id.toString()]);
+  const activeBankIds = new Set<string>();
+  const groupFinancialCounts = new Map<string, number>();
+  for (const gc of groupCorps) {
+    const gcId = gc._id.toString();
+    if (gc.bankCharter?.status === "active") {
+      activeBankIds.add(gcId);
+    }
+    const nonParentShares = (gc.shareholders ?? []).filter(
+      (h) => h.shares > 0 && !h.corporationId?.equals(corporation._id)
+    );
+    if (nonParentShares.length === 0 && (gc.publicFloat ?? 0) === 0) {
+      whollyOwnedOrSelfIds.add(gcId);
     }
   }
 
+  let industryTotalRevenue = 0;
+  let groupRevenue = 0;
+  const groupSectors: Array<
+    ExcessSectorRow & {
+      oid: ObjectId;
+      stateId: string;
+      ownerId: string;
+      nationalizationSiteKey?: string;
+    }
+  > = [];
+
+  for (const s of marketSectors) {
+    const ownerId = s.corporationId.toString();
+    if (order.sectorType === "financial" && controlledGroup.has(ownerId)) {
+      groupFinancialCounts.set(ownerId, (groupFinancialCounts.get(ownerId) ?? 0) + 1);
+    }
+    const rev = sectorRevenueOf(s);
+    if (!s.mothballed) {
+      industryTotalRevenue += rev;
+      if (controlledGroup.has(ownerId)) {
+        groupRevenue += rev;
+      }
+    }
+    if (!controlledGroup.has(ownerId)) continue;
+    // Skip bank-collateralized construction sites, foreclosed/pledged listings,
+    // and (for destructive/spin-off modes) non-wholly-owned subsidiaries.
+    const isProtected =
+      Boolean(s.constructionFinancing) ||
+      Boolean(s.constructionPropertyTransition) ||
+      Boolean(s.forSale?.foreclosed) ||
+      Boolean(s.forSale?.pledged);
+    if (isProtected) continue;
+    if (mode !== "list_for_sale" && !whollyOwnedOrSelfIds.has(ownerId)) continue;
+    const book =
+      typeof s.capacityBookAnchor === "number" && s.capacityBookAnchor > 0
+        ? s.capacityBookAnchor
+        : Math.max(1000, rev * 10);
+    groupSectors.push({
+      id: s._id.toString(),
+      oid: s._id,
+      stateId: s.stateId,
+      ownerId,
+      revenue: s.mothballed ? 0 : rev,
+      bookValueAnchor: book,
+      nationalizationSiteKey: s.nationalizationSiteKey,
+    });
+  }
+
+  // Never strip the last financial sector from an active bank charter.
+  const eligibleGroupSectors =
+    order.sectorType === "financial"
+      ? groupSectors.filter((s) => {
+          if (!activeBankIds.has(s.ownerId)) return true;
+          const remaining = (groupFinancialCounts.get(s.ownerId) ?? 0) - 1;
+          if (remaining < 1) return false;
+          groupFinancialCounts.set(s.ownerId, remaining);
+          return true;
+        })
+      : groupSectors;
+
   const { selected, meetsThresholdAfter } = selectExcessSectorsForOrder({
-    corpSectors: groupSectors,
+    corpSectors: eligibleGroupSectors,
     groupRevenue,
     industryTotalRevenue,
     thresholdPercent: order.thresholdPercent,
@@ -257,7 +321,13 @@ export async function complyWithAntitrustOrder(
       const priceAnchor = Math.max(1, Math.round(row.bookValueAnchor * 0.85));
       return {
         updateOne: {
-          filter: { _id: oid },
+          filter: {
+            _id: oid,
+            constructionFinancing: { $exists: false },
+            constructionPropertyTransition: { $exists: false },
+            "forSale.foreclosed": { $ne: true },
+            "forSale.pledged": { $ne: true },
+          },
           update: {
             $set: {
               forSale: {
@@ -276,15 +346,32 @@ export async function complyWithAntitrustOrder(
     return { ok: true, mode, affectedCount: selected.length, cleared: false };
   }
 
+  const orderClaimFilter: Record<string, unknown> = {
+    _id: corporation._id,
+    "pendingDivestiture.countryId": order.countryId,
+    "pendingDivestiture.sectorType": order.sectorType,
+    "pendingDivestiture.dueTurn": order.dueTurn,
+  };
+
   if (mode === "abandon") {
-    await corporateSectorsCollection(db).deleteMany({
+    const del = await corporateSectorsCollection(db).deleteMany({
       _id: { $in: selectedIds },
+      constructionFinancing: { $exists: false },
+      constructionPropertyTransition: { $exists: false },
+      "forSale.foreclosed": { $ne: true },
+      "forSale.pledged": { $ne: true },
     });
+    if (del.deletedCount !== selectedIds.length) {
+      return {
+        ok: false,
+        status: 409,
+        error: "One or more divestiture sites changed concurrently. Refresh and retry.",
+      };
+    }
     if (meetsThresholdAfter) {
-      await corporationsCollection(db).updateOne(
-        { _id: corporation._id },
-        { $unset: { pendingDivestiture: "" } }
-      );
+      await corporationsCollection(db).updateOne(orderClaimFilter, {
+        $unset: { pendingDivestiture: "" },
+      });
       void sendDivestitureComplianceReceipt(corporation, order, {
         reason: selected.length >= groupSectors.length ? "no_sectors_held" : "below_threshold",
         sharePercent: 0,
@@ -297,6 +384,21 @@ export async function complyWithAntitrustOrder(
       affectedCount: selected.length,
       cleared: meetsThresholdAfter,
     };
+  }
+
+  // Claim the standing order atomically before creating the spin-off corp so
+  // concurrent spin_off_local_gov requests cannot mint duplicate public corps.
+  if (meetsThresholdAfter) {
+    const claimed = await corporationsCollection(db).updateOne(orderClaimFilter, {
+      $unset: { pendingDivestiture: "" },
+    });
+    if (claimed.matchedCount !== 1) {
+      return {
+        ok: false,
+        status: 409,
+        error: "This divestiture order was already updated concurrently. Refresh and retry.",
+      };
+    }
   }
 
   // mode === "spin_off_local_gov": create a standalone independent local corporation
@@ -389,7 +491,13 @@ export async function complyWithAntitrustOrder(
     if (siteKey !== undefined && claimedKeys.has(siteKey)) siteKey = row.id;
     if (siteKey !== undefined) claimedKeys.add(siteKey);
     await corporateSectorsCollection(db).updateOne(
-      { _id: row.oid },
+      {
+        _id: row.oid,
+        constructionFinancing: { $exists: false },
+        constructionPropertyTransition: { $exists: false },
+        "forSale.foreclosed": { $ne: true },
+        "forSale.pledged": { $ne: true },
+      },
       {
         $set: {
           corporationId: newCorpId,
@@ -402,10 +510,6 @@ export async function complyWithAntitrustOrder(
   }
 
   if (meetsThresholdAfter) {
-    await corporationsCollection(db).updateOne(
-      { _id: corporation._id },
-      { $unset: { pendingDivestiture: "" } }
-    );
     void sendDivestitureComplianceReceipt(corporation, order, {
       reason: selected.length >= groupSectors.length ? "no_sectors_held" : "below_threshold",
       sharePercent: 0,

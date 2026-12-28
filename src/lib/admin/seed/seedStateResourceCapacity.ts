@@ -5,7 +5,15 @@ import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import {
   getStateResourceCapacity,
   lookupStateResourceCapacity,
+  type StateResourceCapacityEntry,
 } from "@/lib/seeds/reference/stateResourceCapacity";
+import {
+  isRpActiveCountry,
+  isRpMode,
+  rpRegionIdForSource,
+  type RegionMode,
+} from "@/lib/world/rp/rpModeManifest";
+import { rollupResourceCapacityForRp } from "@/lib/world/rp/rpRegionRollup";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { stateResourceCapacityCollection } from "@/lib/db/repositories/stateResourceCapacity";
 import type { Document } from "mongodb";
@@ -29,7 +37,8 @@ export async function seedStateResourceCapacity(
   db: Db,
   reset: boolean,
   log: (msg: string) => void,
-  preset: string
+  preset: string,
+  regionMode: RegionMode = "full"
 ) {
   if (reset) {
     await stateResourceCapacityCollection<Document>(db)
@@ -51,6 +60,22 @@ export async function seedStateResourceCapacity(
   let emptyDefault = 0;
 
   const capacityMap = getStateResourceCapacity(preset);
+  const rpCapacityByCountry = new Map<string, Record<string, StateResourceCapacityEntry>>();
+  if (isRpMode(regionMode)) {
+    const activeInDb = new Set(states.map((s) => s.countryId).filter(isRpActiveCountry));
+    for (const cid of activeInDb) {
+      const filtered: Record<string, StateResourceCapacityEntry> = {};
+      for (const [key, entry] of Object.entries(capacityMap)) {
+        if (entry.countryId !== cid) continue;
+        const colonIdx = key.indexOf(":");
+        const stateId = colonIdx >= 0 ? key.slice(colonIdx + 1) : key;
+        // Skip historical-only keys (for example Cold-War Soviet SSRs on 2027 Russia).
+        if (!rpRegionIdForSource(cid, stateId)) continue;
+        filtered[key] = entry;
+      }
+      rpCapacityByCountry.set(cid, rollupResourceCapacityForRp(cid, filtered));
+    }
+  }
   const republicCapacity =
     preset === "1953-default" || preset === "1979-default"
       ? new Map(
@@ -76,7 +101,10 @@ export async function seedStateResourceCapacity(
     // state to the wrong country's resource budget. The lookup prefers the
     // live owner's key and falls back to a previous owner's (reunification
     // rescopes the region, not the geology); the doc keeps the live owner.
-    const entry = lookupStateResourceCapacity(capacityMap, state.countryId, state._id);
+    const rpMap = rpCapacityByCountry.get(state.countryId);
+    const entry = rpMap
+      ? rpMap[`${state.countryId}:${state._id}`]
+      : lookupStateResourceCapacity(capacityMap, state.countryId, state._id);
     const resources =
       (countryHasFeature("ruAdmin", state.countryId)
         ? republicCapacity.get(state._id)

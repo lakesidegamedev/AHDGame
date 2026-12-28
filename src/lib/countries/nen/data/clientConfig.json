@@ -23,11 +23,7 @@
     "financeMinisterCabinetId": "financeSecretary",
     "regionalBillAssentTitle": "Commissioner",
     "majorPartyIds": ["NEI"],
-    "partyCreationNPPs": {
-      "statesRequired": 2,
-      "lockHomeState": false,
-      "nppsPerState": 1
-    },
+    "partyCreationNPPs": { "statesRequired": 2, "lockHomeState": false, "nppsPerState": 1 },
     "legislature": {
       "name": "Assembly",
       "path": "/country/nen/legislature",
@@ -91,9 +87,7 @@
       "headOfGovernment": "parliamentary",
       "headOfState": "ceremonial"
     },
-    "lowerElectionSystem": {
-      "snapElectionsAllowed": true
-    },
+    "lowerElectionSystem": { "snapElectionsAllowed": true },
     "centralBank": {
       "name": "Federal Reserve",
       "abbreviation": "Fed",

@@ -27,6 +27,9 @@ function render(view: ReactElement) {
 }
 
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("@/hooks/useWorldFlags", () => ({
+  useWorldFlags: () => ({ preset: "1991-default", eurozoneEnabled: false, loaded: true }),
+}));
 vi.mock("next/link", () => ({
   default: ({ children, href, ...props }: ComponentProps<"a">) => (
     <a href={href} {...props}>

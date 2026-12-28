@@ -527,6 +527,22 @@ export const STATE_RESOURCE_CAPACITY: Record<string, StateResourceCapacityEntry>
   "CA:CA_YT": { countryId: "CA", resources: { timber: 3000, coal: 750 } }, // Southern Yukon forests; small coal seams
   "CA:CA_NT": { countryId: "CA", resources: { timber: 3000, rare_earth: 750, natural_gas: 3000 } }, // Nechalacho rare earths; Cameron Hills gas
   "CA:CA_NU": { countryId: "CA", resources: { iron: 70000 } }, // Mary River iron ore
+
+  // ── Mexico ────────────────────────────────────────────────────────────
+  // 2027 opening. Gulf offshore hydrocarbons, Coahuila coal/iron, Sierra timber.
+  "MX:MX_PEN": { countryId: "MX", resources: { oil: 165000, natural_gas: 180000, timber: 18000 } },
+  "MX:MX_NOR": { countryId: "MX", resources: { coal: 36000, iron: 45000, natural_gas: 65000 } },
+  "MX:MX_OCC": { countryId: "MX", resources: { iron: 36000, timber: 24000, rare_earth: 900 } },
+  "MX:MX_SUR": { countryId: "MX", resources: { timber: 30000, oil: 18000, rare_earth: 600 } },
+  "MX:MX_CEN": { countryId: "MX", resources: { timber: 9000 } },
+
+  // ── South Africa ──────────────────────────────────────────────────────
+  // 2027 opening. Highveld coal, Sishen/Bushveld iron & critical minerals.
+  "ZA:ZA_NOR": { countryId: "ZA", resources: { coal: 320000, iron: 140000, rare_earth: 3600 } },
+  "ZA:ZA_GAU": { countryId: "ZA", resources: { coal: 75000, iron: 27000 } },
+  "ZA:ZA_KZN": { countryId: "ZA", resources: { timber: 36000, coal: 24000 } },
+  "ZA:ZA_ECP": { countryId: "ZA", resources: { iron: 54000, rare_earth: 1800, timber: 18000 } },
+  "ZA:ZA_WCP": { countryId: "ZA", resources: { natural_gas: 18000, timber: 12000 } },
 };
 
 /**

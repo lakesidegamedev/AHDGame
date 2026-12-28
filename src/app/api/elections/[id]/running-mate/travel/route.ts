@@ -9,6 +9,8 @@ import {
 } from "@/lib/elections/executeStateFocusMove";
 import { isCampaignUpgradeGeneralPhase } from "@/lib/elections/phases";
 import { getGameTime } from "@/lib/time/gameTime";
+import type { CountryId } from "@/lib/constants/countriesCore";
+import { formatRaceRegion } from "@/lib/utils/raceLocationLabel";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -67,6 +69,7 @@ export async function POST(request: Request, { params }: RouteParams) {
       ? { runningMateTravelState: candidate.runningMateTravelState }
       : { runningMateTravelState: { $in: [null] } };
 
+    const stateLabel = formatRaceRegion(stateId, (election.countryId ?? "US") as CountryId);
     const campaigns = campaignsCollection(db);
     return await executePresidentialStateFocusMove({
       request,
@@ -80,9 +83,9 @@ export async function POST(request: Request, { params }: RouteParams) {
       stepName: "rm-travel-state",
       stateField: "runningMateTravelState",
       alreadyMessage: "The running mate is already campaigning in this state",
-      insufficientPrefix: `Not enough actions. Travel to ${stateId}`,
+      insufficientPrefix: `Not enough actions. Travel to ${stateLabel}`,
       conflictMessage: "The ticket's surrogate travel state changed. Please refresh and try again.",
-      successMessage: `Running mate now campaigning in ${stateId}`,
+      successMessage: `Running mate now campaigning in ${stateLabel}`,
       phase: "general",
       previousFilter,
       candidateSet: (now) => ({ runningMateTravelState: stateId, runningMateTraveledAt: now }),

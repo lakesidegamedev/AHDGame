@@ -3,6 +3,7 @@ import { getEnabledCountryIdsFromDb } from "@/lib/countryAccess";
 import type { GovernmentType } from "@/lib/constants/countries";
 import { buildGovernmentTypeMap } from "@/lib/landing/governmentTypeMap";
 import type { LaunchScheduleInput } from "@/lib/landing/rules/launchSchedule";
+import type { RegionMode } from "@/lib/world/rp/rpModeManifest";
 import { normalizeMaintenanceMode } from "@/lib/maintenanceStatus";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
@@ -13,6 +14,8 @@ export type LandingDataSnapshot = {
   seedYear: number;
   /** The world's in-game year now; equals `seedYear` until turns move it on. */
   currentYear: number;
+  /** Active region mode ("full" or "rp" for Realpolitik Mode). */
+  regionMode: RegionMode;
   playerCounts: Record<string, number>;
   governmentTypes: Record<string, GovernmentType>;
   /** Inputs for `resolveLaunchSchedule`; the page resolves them against its own clock. */
@@ -46,6 +49,7 @@ async function loadLandingData(): Promise<LandingDataSnapshot> {
           currentTurn: 1,
           isActive: 1,
           nextScheduledTurn: 1,
+          regionMode: 1,
         },
       }
     ),
@@ -64,6 +68,8 @@ async function loadLandingData(): Promise<LandingDataSnapshot> {
   const seedYear = config?.seedYear ?? gs?.startingYear ?? 1979;
   // A world never runs backwards; anything older than its seed is a stale row.
   const currentYear = Math.max(seedYear, gs?.currentYear ?? seedYear);
+  const regionMode: RegionMode =
+    (gs as { regionMode?: RegionMode } | null)?.regionMode === "rp" ? "rp" : "full";
 
   // Live player counts per playable country. Default every enabled country to 0
   // so a freshly-reset world still renders a marker that reads "0 playing".
@@ -84,7 +90,7 @@ async function loadLandingData(): Promise<LandingDataSnapshot> {
       nextTurn && !Number.isNaN(nextTurn.getTime()) ? nextTurn.toISOString() : null,
   };
 
-  return { seedYear, currentYear, playerCounts, governmentTypes, launch };
+  return { seedYear, currentYear, regionMode, playerCounts, governmentTypes, launch };
 }
 
 /**

@@ -131,4 +131,34 @@ describe("POST /api/webhooks/apple-iap", () => {
       })
     );
   });
+
+  it("rejects Sandbox webhook notifications in production", async () => {
+    const prevEnv = process.env.SENTRY_ENVIRONMENT;
+    const prevAllow = process.env.APPLE_IAP_ALLOW_SANDBOX;
+    try {
+      process.env.SENTRY_ENVIRONMENT = "production";
+      delete process.env.APPLE_IAP_ALLOW_SANDBOX;
+      mocks.verifyOuter.mockReturnValue({
+        ok: true,
+        payload: {
+          notificationType: "SUBSCRIBED",
+          notificationUUID: "uuid-sandbox",
+          signedDate: Date.now(),
+          data: {
+            bundleId: APPLE_IAP_BUNDLE_ID,
+            environment: "Sandbox",
+            signedTransactionInfo: "t".repeat(64),
+          },
+        },
+      });
+      const res = await POST(makeReq());
+      expect(res.status).toBe(400);
+      expect(mocks.verifyInner).not.toHaveBeenCalled();
+    } finally {
+      if (prevEnv === undefined) delete process.env.SENTRY_ENVIRONMENT;
+      else process.env.SENTRY_ENVIRONMENT = prevEnv;
+      if (prevAllow === undefined) delete process.env.APPLE_IAP_ALLOW_SANDBOX;
+      else process.env.APPLE_IAP_ALLOW_SANDBOX = prevAllow;
+    }
+  });
 });

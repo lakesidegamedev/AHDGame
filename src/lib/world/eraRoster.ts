@@ -116,10 +116,10 @@ const ERA_ROSTER_LITERAL = {
       "BG",
       "YU",
     ],
-    npp: ["ES"],
+    npp: ["ES", "UKR"],
     // Seeded by the Warsaw-Pact pack (bootstrapGameWorld, behind the
     // isEasternBlocEra gate) but held out of COUNTRY_ORDER on purpose.
-    latent: ["UKR", "BLR", "BAL"],
+    latent: ["BLR", "BAL"],
     vacantChambers: [
       "UK.commons",
       "JP.shugiin",
@@ -139,10 +139,10 @@ const ERA_ROSTER_LITERAL = {
     default: "absent",
     player: ["US", "UK", "RU", "DD"],
     econ: ["FR", "IT", "ES", "SE", "TR", "DE", "JP", "CN", "BR", "NG", "IE", "AT", "FI", "GR"],
-    npp: ["PL", "CS", "HU", "RO", "BG", "YU"],
+    npp: ["PL", "CS", "HU", "RO", "BG", "YU", "UKR"],
     // Seeded by the Warsaw-Pact pack (bootstrapGameWorld, behind the
     // isEasternBlocEra gate) but held out of COUNTRY_ORDER on purpose.
-    latent: ["UKR", "BLR", "BAL"],
+    latent: ["BLR", "BAL"],
     vacantChambers: [
       "US.house",
       "US.senate",
@@ -237,7 +237,7 @@ const ERA_ROSTER_LITERAL = {
    *
    * - player: the US and Canada, the countries players can join at launch.
    * - npp: full simulation run by NPPs; each can be opened to players later
-   *   via `enabledForPlayers` without a reseed.
+   *   via `enabledForPlayers` without a reseed (PL is starred player-eligible).
    * - background: outside the full simulation to avoid turning them.
    *
    * No `vacantSeats`: this is a future world with a full authored roster, so a
@@ -247,27 +247,33 @@ const ERA_ROSTER_LITERAL = {
   "2027-default": {
     default: "absent",
     player: ["US", "CA"],
-    npp: ["UK", "DE", "JP", "CN"],
+    // PL and KR are starred player-eligible via `enabledForPlayers` without a reseed.
+    npp: [
+      "UK",
+      "DE",
+      "JP",
+      "CN",
+      "RU",
+      "FR",
+      "BR",
+      "UKR",
+      "PL",
+      "TR",
+      "IT",
+      "SE",
+      "NG",
+      "IN",
+      "AU",
+      "KR",
+      "TW",
+      "SA",
+      "IR",
+      "MX",
+      "ZA",
+    ],
     // Canada's Premiers and provincial legislatures fill at their first elections.
     vacantChambers: ["CA.governor", "CA.provincialLegislature"],
-    background: [
-      "IE",
-      "BR",
-      "NG",
-      "RU",
-      "PL",
-      "HU",
-      "RO",
-      "BG",
-      "FR",
-      "IT",
-      "ES",
-      "SE",
-      "TR",
-      "AT",
-      "FI",
-      "GR",
-    ],
+    background: ["IE", "HU", "RO", "BG", "ES", "AT", "FI", "GR"],
   },
 } satisfies Record<ShippingPreset, EraRosterSpec>;
 

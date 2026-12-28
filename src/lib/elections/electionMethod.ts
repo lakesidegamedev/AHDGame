@@ -67,6 +67,14 @@ export const POSITION_BY_ELECTION_TYPE: Readonly<Record<string, ElectionPosition
   vouli: "lowerChamber",
   // BR Chamber of Deputies.
   chamber: "lowerChamber",
+  mxDeputies: "lowerChamber",
+  zaNationalAssembly: "lowerChamber",
+  lokSabha: "lowerChamber",
+  auHouse: "lowerChamber",
+  krNationalAssembly: "lowerChamber",
+  legislativeYuan: "lowerChamber",
+  majlisAlShura: "lowerChamber",
+  irMajlis: "lowerChamber",
   // upper chambers
   senate: "upperChamber",
   senat: "upperChamber",
@@ -75,6 +83,8 @@ export const POSITION_BY_ELECTION_TYPE: Readonly<Record<string, ElectionPosition
   senato: "upperChamber",
   senado: "upperChamber",
   nationalitiesDeputy: "upperChamber",
+  mxSenate: "upperChamber",
+  rajyaSabha: "upperChamber",
   // sub-national chambers
   stateSenate: "subNationalChamber",
   regionalCouncil: "subNationalChamber",

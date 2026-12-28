@@ -41,6 +41,24 @@ export const LEGACY_DYNAMIC_COLLECTION_SITES: readonly LegacyDynamicCollectionSi
     reason: "The admin route selects from the repository-owned election or index configuration.",
   },
   {
+    file: "src/app/api/internal/world-access/mutate/route.ts",
+    owner: "POST",
+    argument: "collection",
+    scopeHash: "da33af87e89792560393b07637381447480b7004387a7d54aadd3def7e8c0f57",
+    count: 1,
+    reason:
+      "Internal bearer-token-gated operator mutation endpoint (requireWorldAccessToken + worldAccessGateEnabled + blocked operator/field checks + adminLogs audit).",
+  },
+  {
+    file: "src/app/api/internal/world-access/query/route.ts",
+    owner: "POST",
+    argument: "collection",
+    scopeHash: "6621744e235a9be406a53cc392d8cec6b71f0dd9c5b6db0ad290b118c652eda8",
+    count: 1,
+    reason:
+      "Internal bearer-token-gated operator read endpoint (requireWorldAccessToken + worldAccessGateEnabled + blocked stage/key checks + sensitive-field stripping).",
+  },
+  {
     file: "src/lib/admin/resetContract/applyPreservedFieldContracts.ts",
     owner: "applyPreservedFieldContracts",
     argument: "name",

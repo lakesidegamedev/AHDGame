@@ -70,9 +70,6 @@ interface BuildCapacityDialogProps {
   onSubmit: (units: number, financing?: ConstructionFinanceRequest) => void;
 }
 
-/** Nobody builds this many at once; the cap only stops a stray paste locking the dialog. */
-const MAX_FACILITIES = 1_000_000;
-
 /**
  * Desktop accelerators for the +/- buttons and the arrow keys. Holding a
  * modifier multiplies whatever step the control already walks, so shift on the
@@ -149,10 +146,7 @@ export default function BuildCapacityDialog({
     sectorType,
     strategyId,
   });
-  const maxFacilities = Math.max(
-    1,
-    Math.min(MAX_FACILITIES, Math.floor(MAX_BUILD_UNITS_PER_ORDER / unitsPerFacility))
-  );
+  const maxFacilities = Math.max(1, Math.floor(MAX_BUILD_UNITS_PER_ORDER / unitsPerFacility));
 
   /** Set the count from a control (not from typing) and drop any in-flight draft. */
   function commitCount(next: number) {
@@ -240,7 +234,7 @@ export default function BuildCapacityDialog({
       tollRatio,
       tollLabel: tollModel?.label ?? null,
       workersNeeded,
-      affordable: total <= q.corpCapitalAnchor,
+      affordable: Number.isFinite(total) && total <= q.corpCapitalAnchor,
     };
   }, [count, unitsPerFacility, q, plants]);
 
@@ -286,14 +280,16 @@ export default function BuildCapacityDialog({
   });
   const automaticSizingBlocked = financingChoice !== null || !!q.financing?.pendingRequest;
   const blockedByMothball = plants.mothballed;
-  const affordable = financingChoice ? financingChoice.affordable : preview.affordable;
+  const activeTotal = financingChoice ? preview.financedTotal : preview.total;
+  const hasFiniteTotal = Number.isFinite(activeTotal);
+  const affordable =
+    hasFiniteTotal && (financingChoice ? financingChoice.affordable : preview.affordable);
   // Next turn's run once this build has taken its cash. A financed build only
   // spends the part the lender does not fund.
   const financedAnchor =
     financingChoice?.request && q.financing
       ? financingChoice.request.principal / (q.financing.localPerAnchor || 1)
       : 0;
-  const activeTotal = financingChoice ? preview.financedTotal : preview.total;
   const cashAfter = q.corpCapitalAnchor - Math.max(0, activeTotal - financedAnchor);
   const afterBuild =
     affordable && preview.safeCount > 0 && (q.runningBillsAnchor ?? 0) > 0
@@ -422,7 +418,9 @@ export default function BuildCapacityDialog({
                   const entered = raw.trim();
                   const next = /^\d+$/.test(entered) ? Number(entered) : 0;
                   setCountDraft(raw);
-                  setCount(next > 0 && next <= maxFacilities ? next : 0);
+                  setCount(
+                    Number.isSafeInteger(next) && next > 0 && next <= maxFacilities ? next : 0
+                  );
                 }}
                 aria-invalid={invalidCount}
                 aria-describedby={invalidCount ? "build-count-error" : undefined}
@@ -463,7 +461,7 @@ export default function BuildCapacityDialog({
           </div>
           {invalidCount && (
             <p id="build-count-error" className="mt-2 text-body-sm text-error">
-              {t("invalidBuildCount", { max: maxFacilities })}
+              {t("invalidBuildCount")}
             </p>
           )}
           {sectorType !== "logistics" && (
@@ -503,7 +501,7 @@ export default function BuildCapacityDialog({
         <dl className="grid grid-cols-2 gap-2 min-[480px]:grid-cols-4">
           <Stat
             label={t("buildTotal")}
-            value={preview.safeCount > 0 ? money(activeTotal) : t("notAvailable")}
+            value={preview.safeCount > 0 && hasFiniteTotal ? money(activeTotal) : t("notAvailable")}
             tone={affordable ? "default" : "error"}
           />
           <Stat
@@ -536,7 +534,7 @@ export default function BuildCapacityDialog({
           </p>
         )}
 
-        {preview.safeCount > 0 && (
+        {preview.safeCount > 0 && hasFiniteTotal && Number.isFinite(cashAfter) && (
           <p className="text-body-sm" data-testid="build-cash-after">
             <span className="text-muted">{cashAfter >= 0 ? t("cashLeft") : t("cashShort")}</span>{" "}
             <span

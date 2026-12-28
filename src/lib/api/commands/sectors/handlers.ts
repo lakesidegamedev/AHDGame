@@ -98,13 +98,17 @@ type PublicSectorsSnapshot = {
   sectorTypes: { value: OperatingSectorType; label: string }[];
 };
 
+import { BoundedLruMap, createDbScopedCache } from "@/lib/db/clientScopedCache";
 const PAGE_SIZE = 50;
 const SECTORS_SNAPSHOT_TTL_MS = 30_000;
+const MAX_SECTORS_SNAPSHOT_ENTRIES = 16;
 
-const sectorsSnapshotCache = new WeakMap<
-  Db,
-  Map<string, { expiresAt: number; promise: Promise<PublicSectorsSnapshot> }>
->();
+const sectorsSnapshotCache = createDbScopedCache(
+  () =>
+    new BoundedLruMap<string, { expiresAt: number; promise: Promise<PublicSectorsSnapshot> }>(
+      MAX_SECTORS_SNAPSHOT_ENTRIES
+    )
+);
 
 registerSectorCacheInvalidator((db) => {
   sectorsSnapshotCache.delete(db);
@@ -112,6 +116,7 @@ registerSectorCacheInvalidator((db) => {
 
 export function resetSectorsSnapshotCacheForTests(db?: Db): void {
   if (db) sectorsSnapshotCache.delete(db);
+  else sectorsSnapshotCache.clear();
 }
 
 async function loadPublicSectorsSnapshot(db: Db): Promise<PublicSectorsSnapshot> {
@@ -248,18 +253,14 @@ async function loadPublicSectorsSnapshot(db: Db): Promise<PublicSectorsSnapshot>
 function getPublicSectorsSnapshot(db: Db): Promise<PublicSectorsSnapshot> {
   const now = Date.now();
   const key = db.databaseName ?? "";
-  let dbCache = sectorsSnapshotCache.get(db);
-  if (!dbCache) {
-    dbCache = new Map();
-    sectorsSnapshotCache.set(db, dbCache);
-  }
+  const dbCache = sectorsSnapshotCache.get(db);
   const cached = dbCache.get(key);
   if (cached && cached.expiresAt > now) {
     return cached.promise;
   }
   const promise = loadPublicSectorsSnapshot(db).catch((err) => {
-    if (sectorsSnapshotCache.get(db)?.get(key)?.promise === promise) {
-      sectorsSnapshotCache.get(db)?.delete(key);
+    if (sectorsSnapshotCache.peek(db)?.get(key)?.promise === promise) {
+      sectorsSnapshotCache.peek(db)?.delete(key);
     }
     throw err;
   });

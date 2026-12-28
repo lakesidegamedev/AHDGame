@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { getStateLegislatureBillDetail, listStateLegislatureBills } from "./stateBillQueries";
+import { STATE_TERMINAL_STATUSES } from "@/lib/congress/billProposalLimits";
 
 describe("listStateLegislatureBills — regional budget gate", () => {
   let db: MockDb;
@@ -671,5 +672,89 @@ describe("voteShiftPreview — what Aye and Nay would do to the viewer", () => {
       authUser: { isAdmin: false, userId } as never,
     });
     expect(page.bills[0]!.voteShiftPreview ?? null).toBeNull();
+  });
+});
+
+describe("listStateLegislatureBills — viewer active state bill flag", () => {
+  const viewerId = new ObjectId();
+  const userId = new ObjectId().toString();
+  const cursorOf = (rows: unknown[]) => ({
+    toArray: vi.fn().mockResolvedValue(rows),
+    sort: vi.fn().mockReturnThis(),
+    project: vi.fn().mockReturnThis(),
+    limit: vi.fn().mockReturnThis(),
+    skip: vi.fn().mockReturnThis(),
+  });
+
+  function wire(db: MockDb, activeBill: unknown) {
+    db.collection("stateBills");
+    db.collectionMocks["stateBills"]!.find.mockReturnValue(cursorOf([]));
+    db.collectionMocks["stateBills"]!.findOne.mockResolvedValue(activeBill);
+    db.collection("politicalParties");
+    db.collectionMocks["politicalParties"]!.find.mockReturnValue(cursorOf([]));
+    db.collection("legislationTypes");
+    db.collectionMocks["legislationTypes"]!.find.mockReturnValue(cursorOf([]));
+    db.collection("characters");
+    db.collectionMocks["characters"]!.findOne.mockResolvedValue({
+      _id: viewerId,
+      policies: { economic: 0, social: 0 },
+    });
+    db.collection("electedOfficials");
+    db.collectionMocks["electedOfficials"]!.find.mockReturnValue(
+      cursorOf([
+        {
+          characterId: viewerId,
+          countryId: "US",
+          officeType: "stateSenate",
+          state: "FL",
+          seatsHeld: 1,
+        },
+      ])
+    );
+  }
+
+  it("flags a viewer with a passed bill still awaiting the governor", async () => {
+    const db = createMockDb();
+    wire(db, { _id: new ObjectId(), status: "passed" });
+
+    const page = await listStateLegislatureBills(db as unknown as Db, {
+      countryId: "US",
+      stateId: "FL",
+      authUser: { isAdmin: false, userId } as never,
+    });
+
+    expect(page.hasActiveBill).toBe(true);
+    expect(db.collectionMocks["stateBills"]!.findOne).toHaveBeenCalledWith({
+      $or: [{ sponsorId: viewerId }, { proposalPayerId: viewerId }],
+      stateId: "FL",
+      status: { $nin: STATE_TERMINAL_STATUSES },
+    });
+  });
+
+  it("does not flag a viewer with no in-flight bill", async () => {
+    const db = createMockDb();
+    wire(db, null);
+
+    const page = await listStateLegislatureBills(db as unknown as Db, {
+      countryId: "US",
+      stateId: "FL",
+      authUser: { isAdmin: false, userId } as never,
+    });
+
+    expect(page.hasActiveBill).toBe(false);
+  });
+
+  it("does not flag or query for an anonymous viewer", async () => {
+    const db = createMockDb();
+    wire(db, null);
+
+    const page = await listStateLegislatureBills(db as unknown as Db, {
+      countryId: "US",
+      stateId: "FL",
+      authUser: null,
+    });
+
+    expect(page.hasActiveBill).toBe(false);
+    expect(db.collectionMocks["stateBills"]!.findOne).not.toHaveBeenCalled();
   });
 });

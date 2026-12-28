@@ -21,6 +21,7 @@ import { getGovernmentFormationsCollection } from "@/lib/db/collections/governme
 import type { Character } from "@/lib/db/types/character";
 import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { charactersCollection } from "@/lib/db/repositories/characters";
+import { getCharacterByUserId } from "@/lib/db/characterLookup";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { parliamentaryGovernmentsCollection } from "@/lib/db/repositories/parliamentaryGovernments";
@@ -110,9 +111,7 @@ export async function requireCurrentPrimeMinister(
     throw forbidden(errorMessage);
   }
 
-  const pmCharacter = await charactersCollection(db).findOne({
-    userId: new ObjectId(authUserId),
-  });
+  const pmCharacter = await getCharacterByUserId(db, authUserId);
 
   if (!pmCharacter || !pmCharacter._id.equals(pmCharId)) {
     throw forbidden(errorMessage);

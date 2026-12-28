@@ -7,6 +7,11 @@ export interface ForeignPolicyLedgerDecision {
   acted: boolean;
   executionStatus: "planned" | "claimed" | "executed" | "rejected" | "no_action";
   executionNote: string;
+  source?: "deterministic" | "evil-keir";
+  modelUsed?: string | null;
+  fallbackUsed?: boolean;
+  guardrailBlockReason?: string | null;
+  antagonistActionKind?: string;
 }
 
 interface CountRow {
@@ -20,6 +25,16 @@ interface CountryRow {
   acted: number;
   rejected: number;
   noAction: number;
+}
+
+export interface ForeignPolicyEvilKeirAuditRow {
+  countryId: string;
+  turn: number;
+  action: string;
+  status: ForeignPolicyLedgerDecision["executionStatus"];
+  modelUsed: string | null;
+  fallbackUsed: boolean;
+  guardrailBlockReason: string | null;
 }
 
 export interface ForeignPolicyLedgerSummary {
@@ -37,6 +52,14 @@ export interface ForeignPolicyLedgerSummary {
   targets: CountRow[];
   rejectionReasons: CountRow[];
   noActionReasons: CountRow[];
+  evilKeir: {
+    decisions: number;
+    acted: number;
+    blocked: number;
+    shadowPlanned: number;
+    countries: string[];
+    recent: ForeignPolicyEvilKeirAuditRow[];
+  };
 }
 
 function increment(map: Map<string, number>, key: string): void {
@@ -63,6 +86,12 @@ export function summarizeForeignPolicyLedger(
   let pendingClaims = 0;
   let vetoes = 0;
   let warEntries = 0;
+  let evilKeirDecisions = 0;
+  let evilKeirActed = 0;
+  let evilKeirBlocked = 0;
+  let evilKeirShadowPlanned = 0;
+  const evilKeirCountries = new Set<string>();
+  const evilKeirRecent: ForeignPolicyEvilKeirAuditRow[] = [];
 
   for (const decision of decisions) {
     const country = countries.get(decision.countryId) ?? {
@@ -90,6 +119,25 @@ export function summarizeForeignPolicyLedger(
     }
     countries.set(decision.countryId, country);
 
+    if (decision.source === "evil-keir") {
+      evilKeirDecisions++;
+      evilKeirCountries.add(decision.countryId);
+      if (decision.acted) evilKeirActed++;
+      if (decision.guardrailBlockReason) evilKeirBlocked++;
+      if (decision.executionStatus === "planned") evilKeirShadowPlanned++;
+      if (evilKeirRecent.length < 10) {
+        evilKeirRecent.push({
+          countryId: decision.countryId,
+          turn: decision.turn,
+          action: decision.antagonistActionKind ?? decision.selected?.type ?? "no_action",
+          status: decision.executionStatus,
+          modelUsed: decision.modelUsed ?? null,
+          fallbackUsed: decision.fallbackUsed === true,
+          guardrailBlockReason: decision.guardrailBlockReason ?? null,
+        });
+      }
+    }
+
     const choice = decision.selected;
     if (!choice) continue;
     increment(actionMix, choice.type);
@@ -116,5 +164,13 @@ export function summarizeForeignPolicyLedger(
     targets: rows(targets),
     rejectionReasons: rows(rejectionReasons),
     noActionReasons: rows(noActionReasons),
+    evilKeir: {
+      decisions: evilKeirDecisions,
+      acted: evilKeirActed,
+      blocked: evilKeirBlocked,
+      shadowPlanned: evilKeirShadowPlanned,
+      countries: Array.from(evilKeirCountries).sort((a, b) => a.localeCompare(b)),
+      recent: evilKeirRecent,
+    },
   };
 }

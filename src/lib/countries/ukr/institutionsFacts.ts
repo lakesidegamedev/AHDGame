@@ -30,7 +30,7 @@ export const UKR_CONFIG: CountryConfig = {
   coalitionThreshold: 218,
   legislature: {
     name: "Supreme Soviet",
-    path: "/country/ua/legislature",
+    path: "/country/ukr/legislature",
     bicameral: false,
     upperChamber: {
       key: "presidium",
@@ -117,7 +117,7 @@ export const UKR_CONFIG: CountryConfig = {
     abbreviation: "Gosbank",
     chairTitle: "Gosbank Chair",
     defaultPrimeRate: 3,
-    heroImage: "https://flagcdn.com/w640/ukr.png",
+    heroImage: "/static/heroes/countries/ukr.webp",
   },
   exchangeName: "GOSPLAN URSR",
   exchangeKind: "stateRegister",
@@ -130,11 +130,11 @@ export const UKR_CONFIG: CountryConfig = {
     "The second republic of the Union - coal, steel and grain under the Communist Party of Ukraine.",
   descriptor:
     "A one-party Soviet republic governed by the Communist Party of Ukraine through its Supreme Soviet; the Union's second economy, built on Donbas coal, Dnieper metallurgy and the grain of the steppe.",
-  heroImage: "https://flagcdn.com/w640/ukr.png",
-  entryPath: "/country/ua",
-  overviewPath: "/country/ua",
-  mapPath: "/country/ua/map",
-  executivePath: "/country/ua/executive",
+  heroImage: "/static/heroes/countries/ukr.webp",
+  entryPath: "/country/ukr",
+  overviewPath: "/country/ukr",
+  mapPath: "/country/ukr/map",
+  executivePath: "/country/ukr/executive",
   executiveLabel: "Soviet",
   centralGovernmentLabel: "Central Plan",
 };

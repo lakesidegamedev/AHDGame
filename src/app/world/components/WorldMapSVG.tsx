@@ -1069,12 +1069,13 @@ export default function WorldMapSVG(...args: Parameters<typeof useWorldMapState>
   const showTooltipClickHint = compareMode
     ? Boolean(hoveredIsoCountryId)
     : Boolean(
-        hoveredMapped?.path &&
-        hoveredIsoCountryId &&
-        // Latent world-map countries (e.g. RU) render on the globe via
-        // WORLD_COUNTRY_ISO_TO_ID but are absent from the registered countryAccess
-        // map — guard so hovering them doesn't throw.
-        hoveredIsoCountryId in countryAccess
+        hoveredMacro ||
+        (hoveredMapped?.path &&
+          hoveredIsoCountryId &&
+          // Latent world-map countries (e.g. RU) render on the globe via
+          // WORLD_COUNTRY_ISO_TO_ID but are absent from the registered countryAccess
+          // map — guard so hovering them doesn't throw.
+          hoveredIsoCountryId in countryAccess)
       );
 
   // Only the DATA heatmaps count as an active filter. Blocs and Tiers are
@@ -1187,7 +1188,9 @@ export default function WorldMapSVG(...args: Parameters<typeof useWorldMapState>
                 : undefined
             }
             showClickHint={showTooltipClickHint}
-            clickHint={compareMode ? "Click to compare" : undefined}
+            clickHint={
+              compareMode ? "Click to compare" : hoveredMacro ? "Click to inspect" : undefined
+            }
           />
         )}
 

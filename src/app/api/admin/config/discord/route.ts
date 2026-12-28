@@ -5,6 +5,7 @@ import { errorResponse } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { z } from "zod";
 import { getCountryWebhookDescriptors } from "@/lib/discord/countryWebhooks";
+import { isAllowedDiscordWebhookUrl } from "@/lib/discordWebhooks";
 import { deploymentServiceSlug } from "@/lib/deploymentIdentity";
 import type { GameConfig } from "@/lib/db/types/gameConfig";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
@@ -19,7 +20,11 @@ const GENERAL_FIELDS = {
 
 type GeneralKey = keyof typeof GENERAL_FIELDS;
 
-const urlOrBlank = z.string().url().or(z.literal(""));
+const urlOrBlank = z
+  .string()
+  .url()
+  .refine(isAllowedDiscordWebhookUrl, "Must be an https://discord.com/api/webhooks/ URL")
+  .or(z.literal(""));
 
 const schema = z.object({
   general: z

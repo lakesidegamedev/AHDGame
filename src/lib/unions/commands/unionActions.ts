@@ -6,7 +6,6 @@ import { clampWageLevel } from "@/lib/labour/laborCost";
 import { isUnionsBanned, UNIONS_BANNED_MESSAGE } from "@/lib/labour/unionLaws";
 import { getGameState } from "@/lib/gameState";
 import { isTurnProcessingNow } from "@/lib/turn/processingLock";
-import { NATIONAL_TERMINAL_STATUSES } from "@/lib/congress/billProposalLimits";
 import { buildNationalBillCountryScopeFilter } from "@/lib/legislature/nationalBillScope";
 import {
   averageAnnualWage,
@@ -310,7 +309,7 @@ export async function endorseBill(
     {
       _id: billObjectId,
       ...buildNationalBillCountryScopeFilter(union.countryId),
-      status: { $nin: NATIONAL_TERMINAL_STATUSES },
+      status: { $in: ["proposed", "active"] },
     },
     { projection: { _id: 1 } }
   );
@@ -318,7 +317,7 @@ export async function endorseBill(
     return {
       ok: false,
       status: 404,
-      error: "Active bill not found in this union's country.",
+      error: "Open bill awaiting floor vote not found in this union's country.",
     };
   }
 

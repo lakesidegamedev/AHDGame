@@ -6,6 +6,7 @@ import {
   allowedOpeningPlantMultipliers,
   estimateOpeningEarningsBookValueAnchor,
   nppOpeningSlotProfile2027,
+  nppOpeningStrategy2027,
   OPENING_ANCHOR_TOP_SHARE_2027,
   selectOpeningAnchorState2027,
 } from "./nppOpeningProfile";
@@ -96,5 +97,29 @@ describe("nppOpeningSlotProfile2027", () => {
       }
     }
     expect(selectOpeningAnchorState2027([], 0, 3, 0)).toBeNull();
+  });
+
+  it("assigns balanced 2027 opening recipes for chemical, manufacturing, construction, and energy", () => {
+    expect([0, 1, 2].map((i) => nppOpeningStrategy2027("chemical_industries", i))).toEqual([
+      "pharmaceuticals",
+      "plastics",
+      "fertilizers",
+    ]);
+    expect([0, 1, 2].map((i) => nppOpeningStrategy2027("manufacturing", i))).toEqual([
+      "standard",
+      "consumer_goods",
+      "building_materials",
+    ]);
+    expect([0, 1, 2].map((i) => nppOpeningStrategy2027("construction", i))).toEqual([
+      "infrastructure",
+      "standard",
+      "infrastructure",
+    ]);
+    expect([0, 1, 2].map((i) => nppOpeningStrategy2027("energy", i))).toEqual([
+      "gas_fired",
+      "standard",
+      "gas_fired",
+    ]);
+    expect(nppOpeningStrategy2027("retail", 0)).toBeUndefined();
   });
 });

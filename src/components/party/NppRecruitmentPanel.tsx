@@ -10,7 +10,7 @@ import { NppSlotTierTable } from "@/components/influence/NppSlotTierTable";
 import { formatLocalFunds } from "@/lib/actions";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
-import { apiErrorText } from "@/lib/errors/catalog";
+import { toastErrorText } from "@/lib/errors/catalog";
 
 interface NppRecruitmentPanelProps {
   partyId: string;
@@ -108,13 +108,15 @@ export function NppRecruitmentPanel({
       const res = await fetch(statusUrl);
       if (!res.ok) {
         const body = await res.json().catch(() => null);
-        // 403 means not leadership — surface that, don't show an error toast
+        // 403 means not leadership - surface that, don't show an error toast
         if (res.status === 403) {
           setStatus(null);
           setLoading(false);
           return;
         }
-        throw new Error(apiErrorText(body, `Failed to load recruitment status (${res.status})`));
+        showToast(toastErrorText(body, "Failed to load recruitment status"), "error");
+        setLoading(false);
+        return;
       }
       const data: RecruitmentStatus = await res.json();
       setStatus(data);
@@ -126,8 +128,8 @@ export function NppRecruitmentPanel({
           setStatesData(sData);
         }
       }
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : "Failed to load recruitment data", "error");
+    } catch {
+      showToast("Failed to load recruitment data. Please try again.", "error");
     } finally {
       setLoading(false);
     }
@@ -165,7 +167,7 @@ export function NppRecruitmentPanel({
         showToast(`Successfully recruited ${data.npp?.name ?? "new NPP"}!`, "success");
         setSelectedStateId("");
       } else {
-        showToast(apiErrorText(data, "Recruitment failed"), "error");
+        showToast(toastErrorText(data, "Recruitment failed"), "error");
       }
       // Always refresh to show current state (funds, cooldown) regardless of outcome
       setRefreshKey((k) => k + 1);
@@ -188,7 +190,7 @@ export function NppRecruitmentPanel({
       showToast(
         res.ok
           ? `Successfully recruited ${d.npp?.name ?? "new NPP"}!`
-          : apiErrorText(d, "Recruitment failed"),
+          : toastErrorText(d, "Recruitment failed"),
         res.ok ? "success" : "error"
       );
       setRefreshKey((k) => k + 1);

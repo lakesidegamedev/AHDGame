@@ -46,10 +46,14 @@ describe("/api/ask-drawer/[...path]", () => {
         body: "{}",
         signal: controller.signal,
       });
-      vi.spyOn(request, "text").mockImplementation(async () => {
-        controller.abort();
-        throw error;
-      });
+      vi.spyOn(request, "body", "get").mockReturnValue(
+        new ReadableStream({
+          pull() {
+            controller.abort();
+            throw error;
+          },
+        })
+      );
       const response = await POST(request, ctx(["suggest-questions"]));
       expect(response.status).toBe(499);
       expect(fetchMock).not.toHaveBeenCalled();
@@ -69,10 +73,14 @@ describe("/api/ask-drawer/[...path]", () => {
       body: "{}",
       signal: controller.signal,
     });
-    vi.spyOn(request, "text").mockImplementation(async () => {
-      if (aborted) controller.abort();
-      throw error;
-    });
+    vi.spyOn(request, "body", "get").mockReturnValue(
+      new ReadableStream({
+        pull() {
+          if (aborted) controller.abort();
+          throw error;
+        },
+      })
+    );
     const response = await POST(request, ctx(["suggest-questions"]));
     expect(response.status).toBe(500);
     expect(handleRouteError).toHaveBeenCalledWith(error);

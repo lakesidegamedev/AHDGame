@@ -13,7 +13,7 @@ export function reserveExchangeQuote(
   )
     return null;
   const spreadFee = Math.max(1, Math.round(amount * MARKET_MAKER_SPREAD));
-  const receivedAmount = Math.round(((amount - spreadFee) / fromRate) * toRate);
+  const receivedAmount = Math.floor(((amount - spreadFee) / fromRate) * toRate);
   const revenueHome = Math.floor((spreadFee / 2 / fromRate) * homeRate);
   if (
     !Number.isSafeInteger(receivedAmount) ||

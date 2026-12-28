@@ -61,6 +61,11 @@ describe("Party chair regional proposal action", () => {
       expect.objectContaining({ proposeViaPartyNpp: true, adminOverride: false })
     );
   });
+  it("passes a pending active bill into the regional proposal composer", () => {
+    show({ canPropose: true, hasActiveBill: true });
+    fireEvent.click(screen.getByRole("button", { name: /^Propose$/ }));
+    expect(mocks.modal).toHaveBeenCalledWith(expect.objectContaining({ hasActiveBill: true }));
+  });
   it("keeps a seated player's direct proposal separate", () => {
     show({ canPropose: true });
     fireEvent.click(screen.getByRole("button", { name: /^Propose$/ }));

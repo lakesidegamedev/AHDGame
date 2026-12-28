@@ -24,7 +24,7 @@ const historicalPresets = [
   ["1999-default", trRegionCensusData],
   ["2007-default", trRegionCensusData],
 ] as const;
-const modernPresets = ["2019-default", "2023-default", "2027-default"] as const;
+const modernPresets = ["2019-default", "2023-default"] as const;
 
 function sum(values: object) {
   return Object.values(values).reduce((total, value) => total + Number(value), 0);

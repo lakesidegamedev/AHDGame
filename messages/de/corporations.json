@@ -282,7 +282,7 @@
       "demandEstimate": "Zählt nur offene bezahlte Bestellungen. Dies ist gemeinsamer Marktraum nach bekannter freier und geplanter Kapazität, nicht für dein Unternehmen reserviert. Unbekannte Kapazität macht automatische Dimensionierung nicht verfügbar.",
       "freightDemand": "Frachtbedarf vor dem Ausbau prüfen",
       "cancelBuild": "Abbrechen",
-      "invalidBuildCount": "Gib eine ganze Zahl zwischen 1 und {max, number} ein.",
+      "invalidBuildCount": "Gib eine gültige ganze Zahl ein (mindestens 1).",
       "reviewLoan": "Vervollständige die Kreditdetails und die Pfandzustimmung, um fortzufahren.",
       "paymentTitle": "Zahlungsart",
       "cashPayment": "Aus der Unternehmenskasse zahlen",

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
+import { getCountryConfig, type CountryId } from "@/lib/constants/countries";
 import { getAllCountryAccess } from "@/lib/countryAccess";
 import { getDb } from "@/lib/mongodb";
 import { getGameStatePreset } from "@/lib/db/collections/gameState";
@@ -20,7 +20,7 @@ export async function GET() {
   const preset = await getGameStatePreset(db);
   const identities = await resolveCountryIdentities(db, ids, preset);
   const countries = ids.map((id) => {
-    const c = COUNTRY_CONFIGS[id];
+    const c = getCountryConfig(id, preset);
     const access = accessMap[id];
     const identity = identities.get(id);
     return {

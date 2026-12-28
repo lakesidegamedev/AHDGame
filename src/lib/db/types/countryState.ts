@@ -34,6 +34,12 @@ export interface CountryState {
   headOfStateMode?: "monarchical" | "republican";
 
   /**
+   * Human-readable label override written when constitutional reform or
+   * system conversion changes `governmentType`. Null/absent = use config label.
+   */
+  governmentTypeLabelOverride?: string;
+
+  /**
    * Sequential ID of the currently ruling party. For one-party states this
    * is enforced; for other systems it tracks the seat-holding government
    * party (informational). Mutated by the admin regime-status flip

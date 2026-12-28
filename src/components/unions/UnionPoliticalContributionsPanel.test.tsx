@@ -6,6 +6,10 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { UnionPoliticalContributionsPanel } from "./UnionPoliticalContributionsPanel";
 import { MAX_POLITICAL_CONTRIBUTION_OF_FCF } from "@/lib/unions/unionPoliticalContributions";
 
+vi.mock("@/hooks/useWorldFlags", () => ({
+  useWorldFlags: () => ({ preset: "1991-default", eurozoneEnabled: false, loaded: true }),
+}));
+
 afterEach(() => vi.restoreAllMocks());
 
 function panel(

@@ -24,9 +24,10 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { conflictCapacityObligationsCollection } from "@/lib/db/repositories/conflictCapacityObligations";
 
-const indexReadiness = new WeakMap<Db, Promise<void>>();
+import { createDbScopedCache } from "@/lib/db/clientScopedCache";
+const indexReadiness = createDbScopedCache<Promise<void>>();
 async function ensureCapacityIndexes(db: Db): Promise<void> {
-  let ready = indexReadiness.get(db);
+  let ready = indexReadiness.peek(db);
   if (!ready) {
     ready = conflictCapacityObligationsCollection<ConflictCapacityObligation>(db)
       .createIndex({ status: 1, createdTurn: 1 }, { name: "capacity_status_turn" })

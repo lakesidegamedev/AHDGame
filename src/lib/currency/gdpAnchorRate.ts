@@ -23,6 +23,7 @@ import { getCountryConfig, type CountryId } from "@/lib/constants/countries";
 import { resolvePresetIdFromGameState } from "@/lib/world/presetId";
 import type { GameState } from "@/lib/db/types/gameState";
 import { getEraUnitScale } from "@/lib/constants/sectorSeedEra";
+import { BoundedLruMap, createDbScopedCache } from "@/lib/db/clientScopedCache";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 
 /**
@@ -59,8 +60,10 @@ export function gdpToAnchor(localMillions: number, countryId: CountryId, preset?
  * the whole phase, so a world reset cannot change the preset under it; a new
  * phase gets a new key. Kept to the last few phases so the map never grows.
  */
-const phasePresets = new WeakMap<Db, Map<string, Promise<string>>>();
 const PHASE_PRESET_ENTRIES = 8;
+const phasePresets = createDbScopedCache(
+  () => new BoundedLruMap<string, Promise<string>>(PHASE_PRESET_ENTRIES)
+);
 
 async function readWorldPreset(db: Db): Promise<string> {
   const gameState = await gameStateCollection(db).findOne(
@@ -86,8 +89,7 @@ async function readWorldPreset(db: Db): Promise<string> {
 export async function loadWorldPreset(db: Db): Promise<string> {
   const traceId = getAuditRequestContext()?.traceId;
   if (!traceId?.startsWith("turn:")) return readWorldPreset(db);
-  let byPhase = phasePresets.get(db);
-  if (!byPhase) phasePresets.set(db, (byPhase = new Map()));
+  const byPhase = phasePresets.get(db);
   const cached = byPhase.get(traceId);
   if (cached) return cached;
   const read = readWorldPreset(db);
@@ -96,7 +98,6 @@ export async function loadWorldPreset(db: Db): Promise<string> {
   read.catch(() => {
     if (byPhase.get(traceId) === read) byPhase.delete(traceId);
   });
-  while (byPhase.size > PHASE_PRESET_ENTRIES) byPhase.delete(byPhase.keys().next().value!);
   return read;
 }
 

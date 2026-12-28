@@ -15,7 +15,12 @@ export function posterBucket(at: Date): number {
   return Math.floor(at.getUTCHours() / POSTER_BUCKET_HOURS);
 }
 
-export function globePosterBase(eraId: string, at: Date): string | null {
+export function globePosterBase(
+  eraId: string,
+  at: Date,
+  regionMode?: "full" | "rp"
+): string | null {
+  if (regionMode === "rp") return null;
   return Object.hasOwn(GLOBE_POSTERS, eraId)
     ? `${GLOBE_POSTERS[eraId]}-h${posterBucket(at)}`
     : null;

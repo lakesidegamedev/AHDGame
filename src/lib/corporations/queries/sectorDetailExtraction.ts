@@ -17,6 +17,8 @@ import {
   getSectorHostFxRate,
   resolveSectorHostCurrencyCode,
 } from "@/lib/currency/corporationCapital";
+import { getSeedCurrencyCode } from "@/lib/constants/currencies";
+import type { CountryId } from "@/lib/constants/countries";
 import { readCorpEconomicAnchor } from "@/lib/currency/corpEconomyFields";
 import { EXTRACTABLE_RESOURCES } from "@/lib/constants/commodities";
 import { extractionDesiredUnits } from "@/lib/extraction/capacityHaircut";
@@ -153,6 +155,10 @@ export async function computeSectorExtractionCapacityContext(
     }
 
     if (effectiveCapDoc) {
+      const hostCorp = {
+        countryId: resolvedCountryId,
+        liquidCurrencyCode: getSeedCurrencyCode(resolvedCountryId as CountryId, preset),
+      };
       const [extractionContracts, allStateSectors, hostRate] = await Promise.all([
         extractionContractsCollection(db)
           .find({ stateId: sector.stateId, ...activeExtractionContractFilter() })
@@ -168,13 +174,13 @@ export async function computeSectorExtractionCapacityContext(
             extractionRebalanceBasisAppliedTurn: 1,
           })
           .toArray(),
-        getSectorHostFxRate(db, sector, null),
+        getSectorHostFxRate(db, sector, hostCorp),
       ]);
 
       // Sectors share the host state's currency; revenue is stored in that
       // currency. Normalize to the anchor unit (used by COMMODITY_BASE_PRICES
       // and the capacity allocator) at the host rate before per-resource output math.
-      const hostCode = resolveSectorHostCurrencyCode(sector, null);
+      const hostCode = resolveSectorHostCurrencyCode(sector, hostCorp);
       const revenueAnchorOf = (rev: number): number =>
         readCorpEconomicAnchor(rev, hostCode, hostRate);
 

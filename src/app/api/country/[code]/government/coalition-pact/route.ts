@@ -5,11 +5,14 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/lib/mongodb";
+import { assertSameOrigin } from "@/lib/api/assertSameOrigin";
 import { badRequest, errorResponse, handleRouteError } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { requireAuth, requireAuthWithCharacter } from "@/lib/api/requireAuth";
+import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { getParliamentaryCountryId } from "@/lib/government/parliamentaryCountry";
 import {
+  acceptCoalitionPact,
   getCoalitionPactView,
   signCoalitionPact,
   withdrawCoalitionPact,
@@ -32,11 +35,20 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
 
 export async function POST(request: Request, { params }: { params: Promise<{ code: string }> }) {
   try {
+    const originError = assertSameOrigin(request);
+    if (originError) return originError;
     const { code } = await params;
     const countryId = getParliamentaryCountryId(code);
 
     const auth = await requireAuthWithCharacter();
     if (!auth.ok) return auth.response;
+
+    const rateLimit = checkRateLimit(
+      `api/country/[code]/government/coalition-pact:${auth.user.userId}`,
+      15,
+      60_000
+    );
+    if (!rateLimit.ok) return rateLimitResponse(rateLimit.retryAfter);
 
     const parsed = await parseJsonBody(request, z.record(z.string(), z.unknown()));
     if (!parsed.success) {
@@ -56,6 +68,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
       );
     }
 
+    if (body.action === "accept") {
+      return NextResponse.json(await acceptCoalitionPact(db, countryId, auth.user.character));
+    }
+
     if (body.action === "withdraw") {
       return NextResponse.json(
         await withdrawCoalitionPact(db, countryId, auth.user.character, {
@@ -64,7 +80,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
       );
     }
 
-    throw badRequest("Invalid action. Expected 'sign' or 'withdraw'");
+    throw badRequest("Invalid action. Expected 'sign', 'accept', or 'withdraw'");
   } catch (error) {
     return handleRouteError(error);
   }

@@ -206,7 +206,7 @@ describe("Congressional Election Integration Tests", () => {
       const json = await res.json();
       expect(json.success).toBe(true);
       expect(json.message).toContain("entered");
-      expect(json.message).toContain("senate");
+      expect(json.message).toContain("Senate");
       expect(json).toHaveProperty("candidateId");
 
       // Verify candidate was inserted with correct data

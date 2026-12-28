@@ -25,6 +25,7 @@ import {
 import { resolveGameYear } from "@/lib/era/era";
 import { getNationalDocId } from "@/lib/constants/nationalScope";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
+import { getSeedCurrencyCode } from "@/lib/constants/currencies";
 import { aggregateNationalGdp } from "@/lib/utils/nationalGdp";
 import { populationWeightedAverage } from "@/lib/metrics/populationWeightedAverage";
 import { isMetricActive } from "@/lib/era/metricCatalog";
@@ -168,7 +169,7 @@ export async function loadNationalMetrics(
     totalPopulation,
     gdpMillions: 0,
     gdpPerCapita: 0,
-    currencyCode: COUNTRY_CONFIGS[countryId].currencyCode,
+    currencyCode: getSeedCurrencyCode(countryId, preset),
     tickRates: {},
     calculatedAt: new Date().toISOString(),
     governmentApproval: 0,

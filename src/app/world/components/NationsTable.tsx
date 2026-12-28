@@ -51,6 +51,7 @@ export interface NationRow {
   /** Resolved on the server from the country registry, one row at a time. */
   governmentTypeLabel: string;
   executiveTitle: string;
+  backgroundCountry?: boolean;
 }
 
 /**

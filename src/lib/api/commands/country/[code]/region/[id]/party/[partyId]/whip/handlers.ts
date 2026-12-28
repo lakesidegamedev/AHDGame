@@ -53,6 +53,7 @@ import type { Document } from "mongodb";
 import { stateBillsCollection } from "@/lib/db/repositories/stateBills";
 import { billWhipsCollection } from "@/lib/db/repositories/billWhips";
 import { impeachmentsCollection } from "@/lib/db/repositories/impeachments";
+import { formatRaceRegion } from "@/lib/utils/raceLocationLabel";
 
 interface RouteParams {
   params: Promise<{ code: string; id: string; partyId: string }>;
@@ -421,9 +422,10 @@ export async function POST(request: Request, { params }: RouteParams) {
     const ignoredFlavor = ["defied the whip", "remained unconvinced", "stood their ground"][
       Math.floor(Math.random() * 3)
     ];
+    const regionLabel = formatRaceRegion(stateId, countryId);
     const message =
       targetType === "bill" && mode === "soft"
-        ? `Soft whip directive issued (attempt ${attemptNumber}/2). This advisory pressure will feed into future NPP bill votes in ${stateId}.`
+        ? `Soft whip directive issued (attempt ${attemptNumber}/2). This advisory pressure will feed into future NPP bill votes in ${regionLabel}.`
         : `Whip directive issued (attempt ${attemptNumber}/2). ${fellInLine} NPPs fell in line. ${ignored} NPPs ${ignoredFlavor}.`;
 
     return NextResponse.json({

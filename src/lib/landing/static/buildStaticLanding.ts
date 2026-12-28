@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { getLocale, getTranslations } from "next-intl/server";
 import { getAuthUser } from "@/lib/auth";
+import { authConfig } from "@/lib/config/auth";
 import { publicPageMetadata, SITE_BRAND, DEFAULT_SITE_DESCRIPTION } from "@/lib/siteMetadata";
 import { getCachedLandingData } from "@/lib/landing/cachedLandingData";
 import { ANNOUNCED_2027_LAUNCH, resolveLaunchSchedule } from "@/lib/landing/rules/launchSchedule";
@@ -40,16 +41,18 @@ export async function buildStaticLandingHtml(now: Date = new Date()): Promise<st
   const translate: Translate = (key, values) => t(key as never, values as never);
   const seedYear = snapshot?.seedYear ?? 1979;
   const currentYear = snapshot?.currentYear ?? seedYear;
+  const regionMode = snapshot?.regionMode ?? "full";
+  const brokerSsoOnly = authConfig.brokerSsoOnly();
   const playerCounts = snapshot?.playerCounts ?? {};
   const governmentTypes = snapshot?.governmentTypes ?? buildGovernmentTypeMap();
   const eraId = toEraId(seedYear);
-  const era = getEraConfig(seedYear);
-  const macroIds = backgroundMacroFeatureIdsForPreset(`${eraId}-default`);
+  const era = getEraConfig(seedYear, regionMode);
+  const macroIds = backgroundMacroFeatureIdsForPreset(`${eraId}-default`, regionMode);
   const launch = snapshot
     ? resolveLaunchSchedule(
         snapshot.launch,
         now.getTime(),
-        eraId === "2027" ? ANNOUNCED_2027_LAUNCH : null
+        eraId === "2027" && regionMode !== "rp" ? ANNOUNCED_2027_LAUNCH : null
       )
     : null;
 
@@ -87,9 +90,10 @@ export async function buildStaticLandingHtml(now: Date = new Date()): Promise<st
       Object.entries(governmentTypes).map(([id, type]) => [id, type === "onePartyState"])
     ),
     discord: getCachedDiscordInviteStats(),
-    flavorCards: getEraFlavorCards(seedYear),
-    posterBase: globePosterBase(era.id, now),
-    globe: buildGlobeConfig(era, new Set(macroIds), playerCounts),
+    flavorCards: getEraFlavorCards(seedYear, regionMode),
+    posterBase: globePosterBase(era.id, now, regionMode),
+    globe: buildGlobeConfig(era, new Set(macroIds), playerCounts, regionMode),
+    brokerSsoOnly,
     meta: {
       title,
       description,

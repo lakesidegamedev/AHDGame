@@ -135,7 +135,9 @@ export async function applyEraCurrencyTopology(
           "EUR",
           fxByCurrency,
           new Date(),
-          true
+          true,
+          undefined,
+          { allowBankCharterRedenomination: true }
         );
         if (!result.ok && !result.debtCurrencyRetained)
           throw new Error(`Cannot redenominate ${countryId} corporation: ${result.error}`);

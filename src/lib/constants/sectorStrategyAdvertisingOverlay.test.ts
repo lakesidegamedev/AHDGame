@@ -56,4 +56,19 @@ describe("advertising input overlay", () => {
     );
     expect(off.demand).not.toEqual(ADVERTISING_INPUT_STANDARD_1991_DEMAND.agriculture);
   });
+
+  it("never drifts above base + advertising input for any variant recipe", () => {
+    const sum = (demand: object) =>
+      Object.values(demand).reduce<number>((acc, v) => acc + Number(v ?? 0), 0);
+    for (const [type, ids] of Object.entries(ADVERTISING_INPUT_VARIANT_DEMAND)) {
+      for (const [id, overlayDemand] of Object.entries(ids)) {
+        const base = SECTOR_STRATEGIES[type as keyof typeof SECTOR_STRATEGIES]?.find(
+          (s) => s.id === id
+        );
+        expect(base, `missing base recipe ${type}.${id}`).toBeDefined();
+        const diff = sum(overlayDemand) - sum(base!.demand);
+        expect(diff, `overlay drift in ${type}.${id}`).toBeLessThanOrEqual(0.07 + 1e-3);
+      }
+    }
+  });
 });

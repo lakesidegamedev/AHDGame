@@ -70,6 +70,22 @@ import abOffices from "./ab/data/officesClient.json";
 import rtxOffices from "./rtx/data/officesClient.json";
 import nenOffices from "./nen/data/officesClient.json";
 import rcaOffices from "./rca/data/officesClient.json";
+import inClient from "./in/data/clientConfig.json";
+import inOffices from "./in/data/officesClient.json";
+import auClient from "./au/data/clientConfig.json";
+import auOffices from "./au/data/officesClient.json";
+import krClient from "./kr/data/clientConfig.json";
+import krOffices from "./kr/data/officesClient.json";
+import twClient from "./tw/data/clientConfig.json";
+import twOffices from "./tw/data/officesClient.json";
+import saClient from "./sa/data/clientConfig.json";
+import saOffices from "./sa/data/officesClient.json";
+import irClient from "./ir/data/clientConfig.json";
+import irOffices from "./ir/data/officesClient.json";
+import mxClient from "./mx/data/clientConfig.json";
+import mxOffices from "./mx/data/officesClient.json";
+import zaClient from "./za/data/clientConfig.json";
+import zaOffices from "./za/data/officesClient.json";
 
 /**
  * Every configured country, in registry order. Includes the latent secession
@@ -111,6 +127,14 @@ export const CLIENT_COUNTRY_IDS: readonly CountryId[] = [
   "RTX",
   "NEN",
   "RCA",
+  "IN",
+  "AU",
+  "KR",
+  "TW",
+  "SA",
+  "IR",
+  "MX",
+  "ZA",
 ];
 
 function restoreClearedValue(value: unknown): unknown {
@@ -163,6 +187,14 @@ export const CLIENT_FILES = {
   RTX: rtxClient,
   NEN: nenClient,
   RCA: rcaClient,
+  IN: inClient,
+  AU: auClient,
+  KR: krClient,
+  TW: twClient,
+  SA: saClient,
+  IR: irClient,
+  MX: mxClient,
+  ZA: zaClient,
 } as Record<CountryId, CountryClientFile>;
 
 export const OFFICE_FILES = {
@@ -201,4 +233,12 @@ export const OFFICE_FILES = {
   RTX: rtxOffices,
   NEN: nenOffices,
   RCA: rcaOffices,
+  IN: inOffices,
+  AU: auOffices,
+  KR: krOffices,
+  TW: twOffices,
+  SA: saOffices,
+  IR: irOffices,
+  MX: mxOffices,
+  ZA: zaOffices,
 } as Record<CountryId, CountryOfficesFile>;

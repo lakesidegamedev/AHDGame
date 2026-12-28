@@ -9,8 +9,10 @@ import { plantSizeForSector, type PlantSizingSector } from "@/lib/constants/faci
 
 /** Most sectors one bulk request may price or build. Each one is a full single-sector build. */
 export const BULK_BUILD_MAX_SECTORS = 50;
-/** Most facilities per sector the "facilities" rule accepts. */
-export const BULK_BUILD_MAX_FACILITIES = 100;
+/** Exact-integer ceiling for the bulk "facilities" rule; each sector still respects `MAX_BUILD_UNITS_PER_ORDER`. */
+export const BULK_BUILD_MAX_FACILITIES = Number.MAX_SAFE_INTEGER;
+/** Exact-integer ceiling for the bulk "percent" rule; each sector still respects `MAX_BUILD_UNITS_PER_ORDER`. */
+export const BULK_BUILD_MAX_PERCENT = Number.MAX_SAFE_INTEGER;
 
 /**
  * How big each sector's order is.
@@ -80,7 +82,8 @@ export function bulkBuildUnits(
     facilities = Math.max(1, Math.ceil((capacity * rule.percent) / 100 / perFacility));
   }
   const maxFacilities = Math.max(1, Math.floor(maxUnitsPerOrder / perFacility));
-  return Math.min(facilities, maxFacilities) * perFacility;
+  const safeFacilities = Number.isFinite(facilities) ? facilities : maxFacilities;
+  return Math.min(safeFacilities, maxFacilities) * perFacility;
 }
 
 export type BulkBuildRowStatus = "ready" | "over_budget" | "blocked";

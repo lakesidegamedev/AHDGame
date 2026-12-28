@@ -290,12 +290,22 @@ describe("fusion and election integrity", () => {
 });
 
 describe("wave family definitions", () => {
-  it("registers every wave family as a post-2027 future conflict", () => {
+  it("registers every wave family as a future conflict with staggered 2028-2029+ openings", () => {
+    const staggeredYears: Record<string, number> = {
+      [CRITICAL_MINERALS_KEY]: 2028,
+      [ELECTION_INTEGRITY_KEY]: 2028,
+      [GRID_CASCADE_KEY]: 2029,
+      [ARCTIC_OPENING_KEY]: 2029,
+    };
     expect(WAVE_DEFS.length).toBe(waveFamilyKeys().length);
     for (const def of WAVE_DEFS) {
       expect(isFutureConflictFamily(def.key)).toBe(true);
       expect(FUTURE_CONFLICT_RESTING_PHASES[def.key]).toEqual(["rested"]);
-      expect(def.fromYear).toBeGreaterThanOrEqual(2028);
+      if (def.key in staggeredYears) {
+        expect(def.fromYear, def.key).toBe(staggeredYears[def.key]);
+      } else {
+        expect(def.fromYear, def.key).toBeGreaterThanOrEqual(2028);
+      }
       expect(allLivingConflictDefs()).toContain(def);
     }
   });

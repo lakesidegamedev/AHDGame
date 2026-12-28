@@ -25,6 +25,7 @@ import { csLegislationTypes } from "../cs/csLegislation";
 import { balLegislationTypes } from "../bal/balLegislation";
 import { brLegislationTypes } from "@/lib/countries/br/data/brLegislationTypes";
 import { bankingSeparationLegislationTypes } from "../shared/bankingSeparationLegislation";
+import { expanded2027LegislationTypes } from "./expanded2027Legislation";
 import { mechanicalLegislationTypes } from "@/lib/mechanicalLaws/legislation";
 import { modernEraLegislationTypes } from "../shared/modernEraLegislation";
 import { withLawAdministration } from "@/lib/governmentFinance/lawAdministrationCatalog";
@@ -81,6 +82,8 @@ const rawLegislationTypes: LegislationType[] = [
 
   // National tax instruments for independent Scotland and Wales.
   ...successorTaxTypes,
+  // Baseline income tax statutes for the 2027-default expanded NPP countries.
+  ...expanded2027LegislationTypes,
 ];
 
 /**

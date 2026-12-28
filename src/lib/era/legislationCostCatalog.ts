@@ -22,6 +22,14 @@ import { CN_ECONOMY } from "@/lib/countries/cn/economy";
 import { IE_ECONOMY } from "@/lib/countries/ie/economy";
 import { NG_ECONOMY } from "@/lib/countries/ng/economy";
 import { CA_ECONOMY } from "@/lib/countries/ca/economy";
+import { IN_ECONOMY } from "@/lib/countries/in/economy";
+import { AU_ECONOMY } from "@/lib/countries/au/economy";
+import { KR_ECONOMY } from "@/lib/countries/kr/economy";
+import { TW_ECONOMY } from "@/lib/countries/tw/economy";
+import { SA_ECONOMY } from "@/lib/countries/sa/economy";
+import { IR_ECONOMY } from "@/lib/countries/ir/economy";
+import { MX_ECONOMY } from "@/lib/countries/mx/economy";
+import { ZA_ECONOMY } from "@/lib/countries/za/economy";
 import { SAVED_WORLD_COST_CLASS } from "./savedWorldCostClasses";
 
 export type CostClass = "gdpFraction" | "perCapita" | "none";
@@ -61,6 +69,14 @@ export const LEGISLATION_COST_CLASS: Record<string, CostClass> = {
   br_general_administration: "perCapita",
   br_iap_contribution: "none",
   br_income_tax_rate: "none",
+  au_income_tax_rate: "none",
+  in_income_tax_rate: "none",
+  ir_income_tax_rate: "none",
+  kr_income_tax_rate: "none",
+  mx_income_tax_rate: "none",
+  sa_income_tax_rate: "none",
+  tw_income_tax_rate: "none",
+  za_income_tax_rate: "none",
   br_infrastructure_investment: "perCapita",
   br_ivc: "none",
   br_labor_law: "none",
@@ -592,6 +608,14 @@ export const REP_ECON: Partial<Record<string, { gdp: number; population: number 
   CA: CA_ECONOMY.repEcon,
   CN: CN_ECONOMY.repEcon,
   NG: NG_ECONOMY.repEcon,
+  IN: IN_ECONOMY.repEcon,
+  AU: AU_ECONOMY.repEcon,
+  KR: KR_ECONOMY.repEcon,
+  TW: TW_ECONOMY.repEcon,
+  SA: SA_ECONOMY.repEcon,
+  IR: IR_ECONOMY.repEcon,
+  MX: MX_ECONOMY.repEcon,
+  ZA: ZA_ECONOMY.repEcon,
 };
 
 /** incomeAnchor(2019) × population / GDP — the household-income-to-GDP ratio. */

@@ -6,10 +6,30 @@
 import { INBOX_ACTIONS_PATH } from "@/lib/inbox/limits";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { countryUrl, regionUrl } from "@/lib/urls";
+import { RP_MACRO_REGIONS } from "@/lib/world/rp/rpModeManifest";
 import type { DesktopNavLink, DesktopNavMenu } from "./desktopNavModel";
 import { makeDesktopLink, type NavTranslator } from "./dockMenus";
 import type { PixelNavIconName } from "./PixelNavIcon";
 import { buildCampaignNavMenu, isCampaignNavActive } from "./campaignNav";
+
+/**
+ * True when a player's home state is the single `*_ALL` macro-region wrapping
+ * an entire Realpolitik Mode country (so State and Country navigation merge
+ * into one unified Country tab/menu). Multi-region countries and full-mode
+ * worlds always return false.
+ */
+export function isSingleRegionHomeState(
+  homeState?: { id: string; countryId: string } | null
+): boolean {
+  if (!homeState || typeof homeState.id !== "string") return false;
+  if (!homeState.id.endsWith("_ALL")) return false;
+  const upperCountry = homeState.countryId.toUpperCase();
+  const regions = RP_MACRO_REGIONS[upperCountry];
+  if (regions) {
+    return regions.length === 1 && homeState.id === `${upperCountry}_ALL`;
+  }
+  return true;
+}
 
 export type DockSheetKey = "state" | "nation" | "campaign" | "more";
 
@@ -179,6 +199,7 @@ export function buildMobileDock({
   menus,
 }: MobileDockInput): MobileDockSpec {
   const link = makeDesktopLink(t);
+  const singleRegionCountry = isSingleRegionHomeState(homeState);
   const stateHref = homeState ? regionUrl(homeState.countryId, homeState.id) : null;
   const onState = !!stateHref && pathActive(pathname, stateHref);
   const companyHref = myCorporationId != null ? "/api/corporations/mine" : null;
@@ -204,7 +225,7 @@ export function buildMobileDock({
           activePrefixes: ["/market", "/stockmarket"],
         },
   ];
-  if (homeState && menus.state)
+  if (homeState && menus.state && !singleRegionCountry) {
     tabs.push({
       id: "state",
       label: homeState.name,
@@ -213,14 +234,20 @@ export function buildMobileDock({
       active: onState,
       activePrefixes: [stateHref!.split("?")[0]!],
     });
+  }
   tabs.push({
     id: "nation",
     label: nationName,
     shortLabel: t("dock.nation"),
     icon: { kind: "flag", country: pageCountry },
     sheet: "nation",
-    active: !onState && (pathActive(pathname, nationHref) || pathActive(pathname, "/pacs")),
-    activePrefixes: [nationHref.split("?")[0]!, "/pacs"],
+    active: singleRegionCountry
+      ? onState || pathActive(pathname, nationHref) || pathActive(pathname, "/pacs")
+      : !onState && (pathActive(pathname, nationHref) || pathActive(pathname, "/pacs")),
+    activePrefixes:
+      singleRegionCountry && stateHref
+        ? [nationHref.split("?")[0]!, stateHref.split("?")[0]!, "/pacs"]
+        : [nationHref.split("?")[0]!, "/pacs"],
   });
   // The Campaign tab keeps the Actions slot (and id) and opens a sheet with
   // Actions and the Campaign Manager.
@@ -264,7 +291,7 @@ export function buildMobileDock({
       switchLabel,
       sections: [{ id: "campaign", menu: buildCampaignNavMenu(t), shortcutsLabel }],
     };
-  if (homeState && menus.state)
+  if (homeState && menus.state && !singleRegionCountry)
     sheets.state = {
       title: homeState.name,
       switchLabel,
@@ -272,7 +299,55 @@ export function buildMobileDock({
         { id: "state", menu: dedupeDockMenu(menus.state, nationDropForState), shortcutsLabel },
       ],
     };
-  if (menus.nation)
+  if (menus.nation) {
+    const localLinksForSingleRegion: DesktopNavLink[] = [];
+    if (singleRegionCountry && homeState && stateHref) {
+      const stateMenuLinks = menus.state
+        ? [...menus.state.groups.flatMap((group) => group.items), ...menus.state.shortcuts]
+        : [];
+      const seenLocalHrefs = new Set<string>();
+      for (const item of stateMenuLinks) {
+        if (!item.href) continue;
+        if (item.id === "stateElections" || item.id === "elections") continue;
+        if (item.href.includes("sub=elections")) continue;
+        if (item.id === "overview" || item.id === "legislature") continue;
+        if (seenLocalHrefs.has(item.href)) continue;
+        seenLocalHrefs.add(item.href);
+        if (
+          item.id === "stateParty" ||
+          item.id === "economy" ||
+          item.id === "governorOffice" ||
+          item.id === "myElection" ||
+          item.href.includes("/party/") ||
+          item.href.includes("tab=economy")
+        ) {
+          localLinksForSingleRegion.push(
+            item.id === "economy" ? { ...item, label: "Local Market / Sectors" } : item
+          );
+        }
+      }
+      const economyHref = `${stateHref}?tab=economy`;
+      if (!seenLocalHrefs.has(economyHref)) {
+        localLinksForSingleRegion.unshift(
+          link("localEconomy", "Local Market / Sectors", economyHref)
+        );
+      }
+    }
+    const nationMenu = dedupeDockMenu(menus.nation);
+    const mergedNationMenu: DesktopNavMenu =
+      localLinksForSingleRegion.length > 0
+        ? {
+            ...nationMenu,
+            groups: [
+              ...nationMenu.groups,
+              {
+                id: "local",
+                label: "Local",
+                items: localLinksForSingleRegion,
+              },
+            ],
+          }
+        : nationMenu;
     sheets.nation = {
       title: nationName,
       switchLabel,
@@ -285,8 +360,9 @@ export function buildMobileDock({
               current: country === pageCountry,
             }))
           : undefined,
-      sections: [{ id: "nation", menu: dedupeDockMenu(menus.nation), shortcutsLabel }],
+      sections: [{ id: "nation", menu: mergedNationMenu, shortcutsLabel }],
     };
+  }
 
   // Profile, Notifications, Portfolio, Wallet and Settings live in the top
   // utility bar (bell + avatar menu) on both mobile web and the phone app.

@@ -99,12 +99,28 @@ import {
   CA_CONFIG,
   CA_REGIONAL_BILL_ASSENT_OFFICE_KEY,
 } from "@/lib/countries/ca/institutionsFacts";
+import { IN_CONFIG } from "@/lib/countries/in/institutionsFacts";
+import { AU_CONFIG } from "@/lib/countries/au/institutionsFacts";
+import { KR_CONFIG } from "@/lib/countries/kr/institutionsFacts";
+import { TW_CONFIG } from "@/lib/countries/tw/institutionsFacts";
+import { SA_CONFIG } from "@/lib/countries/sa/institutionsFacts";
+import { IR_CONFIG } from "@/lib/countries/ir/institutionsFacts";
+import { MX_CONFIG } from "@/lib/countries/mx/institutionsFacts";
+import { ZA_CONFIG } from "@/lib/countries/za/institutionsFacts";
 import { QC_CONFIG } from "@/lib/countries/qc/institutionsFacts";
 import { AB_CONFIG } from "@/lib/countries/ab/institutionsFacts";
 import { RTX_CONFIG } from "@/lib/countries/rtx/institutionsFacts";
 import { NEN_CONFIG } from "@/lib/countries/nen/institutionsFacts";
 import { RCA_CONFIG } from "@/lib/countries/rca/institutionsFacts";
 import { CA_IDENTITY } from "@/lib/countries/ca/identity";
+import { IN_IDENTITY } from "@/lib/countries/in/identity";
+import { AU_IDENTITY } from "@/lib/countries/au/identity";
+import { KR_IDENTITY } from "@/lib/countries/kr/identity";
+import { TW_IDENTITY } from "@/lib/countries/tw/identity";
+import { SA_IDENTITY } from "@/lib/countries/sa/identity";
+import { IR_IDENTITY } from "@/lib/countries/ir/identity";
+import { MX_IDENTITY } from "@/lib/countries/mx/identity";
+import { ZA_IDENTITY } from "@/lib/countries/za/identity";
 
 export const COUNTRY_CONFIGS: Record<CountryId, CountryConfig> = {
   US: US_CONFIG,
@@ -233,6 +249,14 @@ export const COUNTRY_CONFIGS: Record<CountryId, CountryConfig> = {
   RTX: RTX_CONFIG,
   NEN: NEN_CONFIG,
   RCA: RCA_CONFIG,
+  IN: IN_CONFIG,
+  AU: AU_CONFIG,
+  KR: KR_CONFIG,
+  TW: TW_CONFIG,
+  SA: SA_CONFIG,
+  IR: IR_CONFIG,
+  MX: MX_CONFIG,
+  ZA: ZA_CONFIG,
 };
 
 /**
@@ -347,6 +371,7 @@ export const ERA_COUNTRY_CONFIG_OVERRIDES: Record<
   // already EUR and IE converts at 1.0, so neither needs an entry.
   "2027-default": {
     US: US_ERAS["2027-default"]?.config,
+    CN: CN_ERAS["2027-default"]?.config,
     FR: FR_ERAS["2027-default"]?.config,
     IT: IT_ERAS["2027-default"]?.config,
     ES: ES_ERAS["2027-default"]?.config,
@@ -358,6 +383,8 @@ export const ERA_COUNTRY_CONFIG_OVERRIDES: Record<
     BG: BG_ERAS["2027-default"]?.config,
     PL: PL_ERAS["2027-default"]?.config,
     RU: RU_ERAS["2027-default"]?.config,
+    UKR: UKR_ERAS["2027-default"]?.config,
+    BR: BR_ERAS["2027-default"]?.config,
     // Modern lira: the 2027 budget and bonds seed in TRY.
     TR: TR_ERAS["2027-default"]?.config,
   },
@@ -505,6 +532,14 @@ export const NATIONAL_ADDRESS_NAME: Partial<Record<CountryId, string>> = {
   JP: JP_IDENTITY.addressNames?.national,
   IE: IE_IDENTITY.addressNames?.national,
   CA: CA_IDENTITY.addressNames?.national,
+  IN: IN_IDENTITY.addressNames?.national,
+  AU: AU_IDENTITY.addressNames?.national,
+  KR: KR_IDENTITY.addressNames?.national,
+  TW: TW_IDENTITY.addressNames?.national,
+  SA: SA_IDENTITY.addressNames?.national,
+  IR: IR_IDENTITY.addressNames?.national,
+  MX: MX_IDENTITY.addressNames?.national,
+  ZA: ZA_IDENTITY.addressNames?.national,
 };
 
 /**
