@@ -8,6 +8,7 @@ import { OPPORTUNITY_2027_TEMPLATES } from "@/lib/crises/opportunities2027";
 import { MODERN_2050S_CRISIS_TEMPLATES } from "@/lib/crises/templates2050s";
 import { OPPORTUNITY_2050S_TEMPLATES } from "@/lib/crises/opportunities2050s";
 import { VIETNAM_LADDER_SIDES } from "@/lib/crises/vietnamEscalation";
+import { EUROPE_1950S_CRISIS_TEMPLATES } from "@/lib/crises/europe1950sTemplates";
 import { WARSAW_PACT_BLOC_COUNTRY_IDS } from "@/lib/crises/warsawPactSatellites";
 import { getVietnamEscalationLevel } from "@/lib/crises/vietnamEscalationInterface";
 import {
@@ -5016,6 +5017,7 @@ export const ALL_CRISIS_TEMPLATES: Record<string, CrisisTemplate> = {
   campus_unrest: CAMPUS_UNREST_TEMPLATE,
   urban_riots: URBAN_RIOTS_TEMPLATE,
   antiwar_protest: ANTIWAR_PROTEST_TEMPLATE,
+  ...EUROPE_1950S_CRISIS_TEMPLATES,
   ...WAR_EMERGENCY_CRISIS_TEMPLATES,
   ...MARKET_ADJUSTMENT_CRISIS_TEMPLATES,
   ...MODERN_2027_CRISIS_TEMPLATES,
