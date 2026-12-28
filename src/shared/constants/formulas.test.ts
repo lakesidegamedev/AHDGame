@@ -165,8 +165,8 @@ describe("getFederalMultiplier — per-country tick scope", () => {
 });
 
 describe("nationalDecayScope — normalized national decay (#0962 balance pass)", () => {
-  it("NATIONAL_LAW_DECAY_MULTIPLIER is the calibrated ~4.5%/decade value", () => {
-    expect(NATIONAL_LAW_DECAY_MULTIPLIER).toBe(0.21);
+  it("NATIONAL_LAW_DECAY_MULTIPLIER is the calibrated 1.25 Statecraft & Steel value", () => {
+    expect(NATIONAL_LAW_DECAY_MULTIPLIER).toBe(0.35);
   });
 
   it("normalizes any diluted national scope (< 1) to the uniform decay multiplier", () => {

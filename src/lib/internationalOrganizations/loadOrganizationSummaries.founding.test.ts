@@ -58,7 +58,8 @@ describe("loadOrganizationSummaries — founding-year visibility", () => {
     const { loadOrganizationSummaries } = await import("./service");
     const summaries = await loadOrganizationSummaries(db as unknown as Db);
     // COMECON (1949–1991) shares the Warsaw Pact cold-war window — visible in
-    // 1980; the Non-Aligned Movement (founded 1961) is in-window there too.
+    // 1980; the Non-Aligned Movement (founded 1961), G7 (1975), and WHO (1948)
+    // are in-window there too.
     expect(summaries.map((s) => s.id)).toEqual([
       "NATO",
       "UN",
@@ -66,6 +67,8 @@ describe("loadOrganizationSummaries — founding-year visibility", () => {
       "WARSAW_PACT",
       "NON_ALIGNED",
       "COMECON",
+      "G7",
+      "WHO",
     ]);
   });
 
@@ -128,6 +131,14 @@ describe("loadOrganizationSummaries — founding-year visibility", () => {
       "AI_SAFETY_ACCORD",
       "ARCTIC_AGREEMENT",
       "SPACE_TRAFFIC_RULES",
+      "G7",
+      "BRICS",
+      "SCO",
+      "G20",
+      "WTO",
+      "WHO",
+      "REFUGEE_COMPACT",
+      "PARIS_ACCORD",
     ]);
   });
 });

@@ -938,7 +938,7 @@ function classify2027SeededCountries(
   entries: readonly WorldEntityManifestEntry[]
 ): WorldEntityManifestEntry[] {
   return entries.map((entry) =>
-    tierFor("2027-default", entry.entityId) === "npp" ||
+    (entry.countryId != null && tierFor("2027-default", entry.countryId) === "npp") ||
     countryHasFeature("ruAdmin", entry.entityId) ||
     countryHasFeature("frAdmin", entry.entityId) ||
     countryHasFeature("brAdmin", entry.entityId) ||

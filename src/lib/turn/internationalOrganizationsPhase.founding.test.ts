@@ -59,14 +59,15 @@ describe("foundDueOrganizations", () => {
 
   it("never auto-founds a dissolved org (1991 game reaching 2000)", async () => {
     gameState({ currentYear: 2000, preset: "1991-default" });
-    // Neither the calendar nor an empty membership list ratifies Maastricht.
-    const founded = await foundDueOrganizations(db as unknown as Db, 500);
-    expect(founded).toBe(0);
+    // Neither the calendar nor an empty membership list ratifies Maastricht or
+    // revives a dissolved bloc; newly historical forums (WTO 1995, G20 1999) may open.
+    await foundDueOrganizations(db as unknown as Db, 500);
     const rows = db.collectionMocks.organizationLeadership!.insertMany.mock.calls.flatMap(
       (c) => c[0] as { organizationId: string }[]
     );
     expect(rows.some((r) => r.organizationId === "WARSAW_PACT")).toBe(false);
     expect(rows.some((r) => r.organizationId === "COMMONWEALTH")).toBe(false); // seeded at reset
+    expect(rows.some((r) => r.organizationId === "EU")).toBe(false);
   });
 
   it("skips orgs the reset already seeded (2019 preset) and legacy gameState", async () => {

@@ -64,7 +64,15 @@ export type BuiltInInternationalOrganizationId =
   | "CLIMATE_ADAPTATION_PACT"
   | "AI_SAFETY_ACCORD"
   | "ARCTIC_AGREEMENT"
-  | "SPACE_TRAFFIC_RULES";
+  | "SPACE_TRAFFIC_RULES"
+  | "G7"
+  | "BRICS"
+  | "SCO"
+  | "G20"
+  | "WTO"
+  | "WHO"
+  | "REFUGEE_COMPACT"
+  | "PARIS_ACCORD";
 
 /**
  * Identifier for any international organization — either a built-in literal
@@ -333,6 +341,9 @@ const NATO_MODERN_2017: OrgMemberId[] = [...NATO_MODERN_2009, "ME"];
  * convened roughly every three years. 144 turns = 3 game years.
  */
 const NAM_CHAIR_TERM_TURNS = 144;
+
+/** Permanent five UN Security Council veto holders (human and AI/NPP alike). */
+export const UN_SECURITY_COUNCIL_P5: readonly CountryId[] = ["US", "UK", "FR", "RU", "CN"];
 
 export const INTERNATIONAL_ORGANIZATIONS: Record<
   BuiltInInternationalOrganizationId,
@@ -718,9 +729,8 @@ export const INTERNATIONAL_ORGANIZATIONS: Record<
       "Members coordinate national economic plans, specialise production across the community, and settle mutual trade through clearing arrangements under a common secretariat.",
     category: "economic",
   },
-  // Post-2027 treaty organisations. Each founds empty in its year and countries
-  // accede by choice. Their terms are a treaty directive (`orgDirectives.ts`)
-  // that lapses after five years unless the members renew it.
+  // Post-2027 treaty organisations (pulled forward for 2027 Statecraft & Steel
+  // Day-1 action while preserving empty default rosters for older presets).
   CRITICAL_MINERALS_CLUB: {
     id: "CRITICAL_MINERALS_CLUB",
     name: "Critical Minerals Club",
@@ -729,7 +739,10 @@ export const INTERNATIONAL_ORGANIZATIONS: Record<
       "A club of producer and consumer states that pool stockpiles of lithium, cobalt, rare earths and other critical minerals and guarantee supply to one another.",
     logoPath: "/orgs/critical-minerals-club.svg",
     foundingMembers: [],
-    foundedYear: 2028,
+    foundingMembersByEra: {
+      "2027-default": ["US", "CA", "UK", "DE", "FR", "JP", "AU"],
+    },
+    foundedYear: 2027,
     leadership: {
       title: "Secretary-General of the Minerals Club",
       termTurns: DEFAULT_LEADERSHIP_TERM_TURNS,
@@ -746,7 +759,10 @@ export const INTERNATIONAL_ORGANIZATIONS: Record<
       "A finance pact that pools money for sea walls, drainage, heat shelters and drought-proof farming in the member states most exposed to a warming climate.",
     logoPath: "/orgs/climate-adaptation-pact.svg",
     foundingMembers: [],
-    foundedYear: 2029,
+    foundingMembersByEra: {
+      "2027-default": ["US", "CA", "UK", "DE", "FR", "JP", "BR", "IN"],
+    },
+    foundedYear: 2027,
     leadership: {
       title: "Chair of the Adaptation Fund",
       termTurns: DEFAULT_LEADERSHIP_TERM_TURNS,
@@ -763,7 +779,10 @@ export const INTERNATIONAL_ORGANIZATIONS: Record<
       "An accord on the testing, incident reporting and limits of advanced artificial intelligence, with a shared evaluation body.",
     logoPath: "/orgs/ai-safety-accord.svg",
     foundingMembers: [],
-    foundedYear: 2030,
+    foundingMembersByEra: {
+      "2027-default": ["US", "CA", "UK", "DE", "FR", "JP"],
+    },
+    foundedYear: 2027,
     leadership: {
       title: "Director of the AI Safety Board",
       termTurns: DEFAULT_LEADERSHIP_TERM_TURNS,
@@ -806,6 +825,246 @@ export const INTERNATIONAL_ORGANIZATIONS: Record<
       "Members share tracking data, give notice of launches and manoeuvres, and refrain from tests that create lasting debris. Its terms run five years and lapse unless members renew them.",
     category: "economic",
   },
+  // Day-1 2027 Statecraft & Steel multilateral forums and rival blocs.
+  G7: {
+    id: "G7",
+    name: "Group of Seven",
+    shortName: "G7",
+    description:
+      "Advanced-democracy economic and sanctions coordination group aligning financial, energy, and chip export policy.",
+    logoPath: "/orgs/g7.svg",
+    foundingMembers: ["US", "UK", "CA", "DE", "FR", "JP", "IT"],
+    foundedYear: 1975,
+    leadership: {
+      title: "G7 Summit Chair",
+      termTurns: DEFAULT_LEADERSHIP_TERM_TURNS,
+    },
+    charter:
+      "Members coordinate macroeconomic policy, sovereign finance, strategic tech export controls, and sanctions enforcement against international aggressors.",
+    category: "economic",
+  },
+  BRICS: {
+    id: "BRICS",
+    name: "BRICS Economic Forum",
+    shortName: "BRICS",
+    description:
+      "Major emerging-power coalition building alternative trade settlement, commodity coordination, and diplomatic counterweight to Western blocs.",
+    logoPath: "/orgs/brics.svg",
+    foundingMembers: ["BR", "RU", "CN", "IN", "ZA"],
+    foundedYear: 2009,
+    leadership: {
+      title: "BRICS Rotating Chair",
+      termTurns: DEFAULT_LEADERSHIP_TERM_TURNS,
+    },
+    charter:
+      "Members expand non-dollar trade settlement, resist unilateral sanctions, coordinate commodity markets, and advocate multipolar governance.",
+    category: "economic",
+  },
+  SCO: {
+    id: "SCO",
+    name: "Shanghai Cooperation Organisation",
+    shortName: "SCO",
+    description:
+      "Eurasian security, energy, and counter-sanctions grouping anchoring continental cooperation among Russia, China, and partners.",
+    logoPath: "/orgs/sco.svg",
+    foundingMembers: ["RU", "CN", "IN", "PK"],
+    foundedYear: 2001,
+    leadership: {
+      title: "SCO Secretary-General",
+      termTurns: DEFAULT_LEADERSHIP_TERM_TURNS,
+    },
+    charter:
+      "Members coordinate regional security, cross-border energy pipelines, intelligence sharing, and joint exercises across Eurasia.",
+    category: "security",
+  },
+  G20: {
+    id: "G20",
+    name: "Group of Twenty",
+    shortName: "G20",
+    description:
+      "Global economic steering table where rival blocs negotiate debt relief, climate finance, AI rules, and crisis stabilization.",
+    logoPath: "/orgs/g20.svg",
+    foundingMembers: [
+      "US",
+      "CA",
+      "UK",
+      "DE",
+      "FR",
+      "IT",
+      "JP",
+      "CN",
+      "RU",
+      "BR",
+      "IN",
+      "AU",
+      "KR",
+      "TR",
+      "SA",
+      "MX",
+      "ID",
+      "ZA",
+    ],
+    foundedYear: 1999,
+    leadership: {
+      title: "G20 Presidency",
+      termTurns: DEFAULT_LEADERSHIP_TERM_TURNS,
+    },
+    charter:
+      "Members negotiate coordinated fiscal responses, global minimum standards, climate transition finance, and multilateral debt restructuring.",
+    category: "political",
+  },
+  WTO: {
+    id: "WTO",
+    name: "World Trade Organization",
+    shortName: "WTO",
+    description:
+      "Global trade rulebook governing tariff ceilings, supply-chain disputes, retaliatory rulings, and free-trade agreements.",
+    logoPath: "/orgs/wto.svg",
+    foundingMembers: [
+      "US",
+      "CA",
+      "UK",
+      "DE",
+      "FR",
+      "IT",
+      "ES",
+      "SE",
+      "FI",
+      "AT",
+      "GR",
+      "PL",
+      "IE",
+      "JP",
+      "KR",
+      "CN",
+      "BR",
+      "IN",
+      "AU",
+      "TR",
+      "NG",
+    ],
+    foundedYear: 1995,
+    leadership: {
+      title: "Director-General",
+      termTurns: DEFAULT_LEADERSHIP_TERM_TURNS,
+    },
+    charter:
+      "Members bind tariff schedules, resolve trade disputes, authorize retaliatory remedies against illegal dumping or embargoes, and lower barriers.",
+    category: "economic",
+  },
+  WHO: {
+    id: "WHO",
+    name: "World Health Organization",
+    shortName: "WHO",
+    description:
+      "Global health and pandemic-preparedness agency pooling vaccine funds, pathogen alerts, and emergency medical supply chains.",
+    logoPath: "/orgs/who.svg",
+    foundingMembers: [
+      "US",
+      "CA",
+      "UK",
+      "DE",
+      "FR",
+      "IT",
+      "ES",
+      "SE",
+      "FI",
+      "AT",
+      "GR",
+      "PL",
+      "IE",
+      "JP",
+      "CN",
+      "RU",
+      "BR",
+      "IN",
+      "AU",
+      "NG",
+      "TR",
+    ],
+    foundedYear: 1948,
+    leadership: {
+      title: "WHO Director-General",
+      termTurns: DEFAULT_LEADERSHIP_TERM_TURNS,
+    },
+    charter:
+      "Members coordinate pandemic alerts, pool emergency health funding, share vaccine stockpiles, and enforce travel/biosecurity protocols.",
+    category: "political",
+  },
+  REFUGEE_COMPACT: {
+    id: "REFUGEE_COMPACT",
+    name: "Global Refugee Compact",
+    shortName: "Refugee Compact",
+    description:
+      "Multilateral asylum and displacement treaty managing shared reception quotas, pooled housing funds, and resettlement across war and climate surges.",
+    logoPath: "/orgs/refugee-compact.svg",
+    foundingMembers: [
+      "US",
+      "CA",
+      "UK",
+      "DE",
+      "FR",
+      "IT",
+      "ES",
+      "SE",
+      "FI",
+      "AT",
+      "GR",
+      "PL",
+      "IE",
+      "JP",
+      "BR",
+      "AU",
+      "TR",
+    ],
+    foundedYear: 2018,
+    leadership: {
+      title: "High Commissioner for Refugees",
+      termTurns: DEFAULT_LEADERSHIP_TERM_TURNS,
+    },
+    charter:
+      "Members pledge reception quotas, pool emergency housing and integration finance, and coordinate humanitarian corridors during wars and climate shocks.",
+    category: "political",
+  },
+  PARIS_ACCORD: {
+    id: "PARIS_ACCORD",
+    name: "Paris Climate Accord",
+    shortName: "Paris Accord",
+    description:
+      "Binding global climate treaty tracking emissions pledges, pooled clean-transition finance, and carbon border adjustments against free-riders.",
+    logoPath: "/orgs/paris-accord.svg",
+    foundingMembers: [
+      "US",
+      "CA",
+      "UK",
+      "DE",
+      "FR",
+      "IT",
+      "ES",
+      "SE",
+      "FI",
+      "AT",
+      "GR",
+      "PL",
+      "IE",
+      "JP",
+      "CN",
+      "RU",
+      "BR",
+      "IN",
+      "AU",
+      "NG",
+      "TR",
+    ],
+    foundedYear: 2016,
+    leadership: {
+      title: "COP President",
+      termTurns: DEFAULT_LEADERSHIP_TERM_TURNS,
+    },
+    charter:
+      "Members submit emissions-cut commitments, fund green transition and adaptation transfers, and levy carbon border tariffs on non-compliant states.",
+    category: "economic",
+  },
 };
 
 export const INTERNATIONAL_ORGANIZATION_ORDER: BuiltInInternationalOrganizationId[] = [
@@ -821,6 +1080,14 @@ export const INTERNATIONAL_ORGANIZATION_ORDER: BuiltInInternationalOrganizationI
   "AI_SAFETY_ACCORD",
   "ARCTIC_AGREEMENT",
   "SPACE_TRAFFIC_RULES",
+  "G7",
+  "BRICS",
+  "SCO",
+  "G20",
+  "WTO",
+  "WHO",
+  "REFUGEE_COMPACT",
+  "PARIS_ACCORD",
 ];
 
 export function getOrganizationDef(

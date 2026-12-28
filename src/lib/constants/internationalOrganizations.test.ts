@@ -25,20 +25,28 @@ import {
 import { getStartingYearForPreset } from "./turnTime";
 
 describe("INTERNATIONAL_ORGANIZATIONS", () => {
-  it("has the cold war built-ins and the post-2027 treaty organisations", () => {
+  it("has the cold war built-ins, Day-1 2027 forums, and the post-2027 treaty organisations", () => {
     expect(Object.keys(INTERNATIONAL_ORGANIZATIONS).sort()).toEqual([
       "AI_SAFETY_ACCORD",
       "ARCTIC_AGREEMENT",
+      "BRICS",
       "CLIMATE_ADAPTATION_PACT",
       "COMECON",
       "COMMONWEALTH",
       "CRITICAL_MINERALS_CLUB",
       "EU",
+      "G20",
+      "G7",
       "NATO",
       "NON_ALIGNED",
+      "PARIS_ACCORD",
+      "REFUGEE_COMPACT",
+      "SCO",
       "SPACE_TRAFFIC_RULES",
       "UN",
       "WARSAW_PACT",
+      "WHO",
+      "WTO",
     ]);
   });
 
@@ -83,7 +91,7 @@ describe("INTERNATIONAL_ORGANIZATIONS", () => {
     });
   });
 
-  it("orders the post-2027 treaty organisations after the cold war built-ins", () => {
+  it("orders the post-2027 treaty and Day-1 2027 organisations after the cold war built-ins", () => {
     expect(INTERNATIONAL_ORGANIZATION_ORDER).toEqual([
       "EU",
       "NATO",
@@ -97,6 +105,14 @@ describe("INTERNATIONAL_ORGANIZATIONS", () => {
       "AI_SAFETY_ACCORD",
       "ARCTIC_AGREEMENT",
       "SPACE_TRAFFIC_RULES",
+      "G7",
+      "BRICS",
+      "SCO",
+      "G20",
+      "WTO",
+      "WHO",
+      "REFUGEE_COMPACT",
+      "PARIS_ACCORD",
     ]);
   });
 
@@ -317,7 +333,7 @@ describe("isBuiltInInternationalOrganizationId", () => {
 describe("isValidCustomOrganizationSlug", () => {
   it("accepts well-formed slugs", () => {
     expect(isValidCustomOrganizationSlug("asean")).toBe(true);
-    expect(isValidCustomOrganizationSlug("g7")).toBe(true);
+    expect(isValidCustomOrganizationSlug("nordic-council")).toBe(true);
     expect(isValidCustomOrganizationSlug("east-asia-pact")).toBe(true);
   });
 

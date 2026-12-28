@@ -30,6 +30,10 @@ export function metricFilterParam(filter: MetricFilter): string {
       return "corps";
     case "blocs":
       return "blocs";
+    case "wars":
+      return "wars";
+    case "sanctions":
+      return "sanctions";
     case "category":
       return `category:${filter.categoryId}`;
     case "metric":
@@ -44,6 +48,8 @@ export function parseMetricFilterParam(value: string | null | undefined): Metric
   if (value === "party") return { type: "party" };
   if (value === "corps") return { type: "corps" };
   if (value === "blocs") return { type: "blocs" };
+  if (value === "wars") return { type: "wars" };
+  if (value === "sanctions") return { type: "sanctions" };
 
   if (value.startsWith("category:")) {
     const categoryId = value.slice("category:".length);
