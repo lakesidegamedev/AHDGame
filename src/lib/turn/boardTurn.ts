@@ -9,7 +9,11 @@ import {
   resolveAgendaItem,
   tallyChairVotes,
 } from "@/lib/corporations/board/rules";
-import { boardModeEffects, resolveBoardMode } from "@/lib/corporations/board/boardMode";
+import {
+  boardModeEffects,
+  resizeBoardForMode,
+  resolveBoardMode,
+} from "@/lib/corporations/board/boardMode";
 import {
   DEFAULT_CEO_ALIGNMENT,
   boardConfidenceVoteEffect,
@@ -754,6 +758,7 @@ export async function processBoardTurn(
             proposedTurn: number;
             rate?: number;
             superShareMultiplier?: number | null;
+            targetBoardMode?: "none" | "simplified" | "full" | null;
             targetCeoId?: string | null;
             votes?: Record<string, string> | null;
           }>;
@@ -827,6 +832,22 @@ export async function processBoardTurn(
       let shouldOustCeo = false;
       let structureConsentOpened: "common" | "weighted" | null = null;
       let structureTarget: VotingStructureMultiplier | null = null;
+      if (approved && item.type === "board_mode_change" && item.targetBoardMode) {
+        const resized = resizeBoardForMode({
+          existing: (corp.boardOfDirectors ?? []).map((seat) => ({
+            ...seat,
+            directorCharacterId: seat.directorCharacterId ?? null,
+            directorName: seat.directorName ?? null,
+            votesReceived: seat.votesReceived ?? 0,
+            upForElection: seat.upForElection ?? false,
+          })),
+          mode: item.targetBoardMode,
+          totalShares: corp.totalShares ?? 0,
+          currentTurn,
+        });
+        Object.assign(updateFields, resized);
+      }
+
       if (approved && item.type === "voting_structure_change") {
         const currentMultiplier = currentVotingStructureMultiplier(corp);
         const rawTarget = item.superShareMultiplier;

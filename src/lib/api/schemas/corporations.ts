@@ -56,6 +56,7 @@ const ipoTermsSchema = z
       .string()
       .regex(/^[0-9a-fA-F]{24}$/)
       .optional(),
+    boardMode: z.enum(["none", "simplified", "full"]).optional(),
   })
   .refine((v) => v.floatPct <= IPO_MAX_FLOAT_PCT || v.superShareMultiplier !== undefined, {
     message: `Floating more than ${IPO_MAX_FLOAT_PCT}% requires a dual-class supershare structure`,

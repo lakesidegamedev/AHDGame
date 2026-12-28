@@ -91,6 +91,7 @@ export interface BoardAgendaItem {
   abstentions: number;
   voteMinTurns?: number;
   superShareMultiplier?: number | null;
+  targetBoardMode?: "none" | "simplified" | "full";
   targetCeoId?: string | null;
 }
 

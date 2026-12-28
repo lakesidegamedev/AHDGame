@@ -38,7 +38,8 @@ export type BoardAgendaType =
   | "ceo_confidence"
   | "policy_change"
   | "spinoff"
-  | "merger";
+  | "merger"
+  | "board_mode_change";
 
 /** Status of a board meeting agenda item. */
 export type AgendaStatus = "pending" | "approved" | "rejected" | "tabled";
@@ -61,6 +62,8 @@ export interface BoardAgendaItem {
   rate?: number;
   /** Bound CEO id (only for ceo_confidence items). */
   targetCeoId?: string | null;
+  /** Target board governance mode (only for board_mode_change items). */
+  targetBoardMode?: "none" | "simplified" | "full";
   resolvedTurn?: number;
 }
 

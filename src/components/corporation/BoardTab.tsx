@@ -44,6 +44,7 @@ export type BoardSubTab = "seats" | "ceo" | "agenda" | "audit" | "director";
 export default function BoardTab({
   corporation,
   corpId,
+  isCeo,
   myCharacterId,
   onRefresh,
   initialSubTab,
@@ -83,6 +84,7 @@ export default function BoardTab({
     proposing,
     setProposing,
     agendaWvrMultiplier,
+    agendaBoardMode,
     dividendRate,
     setDividendRate,
     submittingDividend,
@@ -250,6 +252,9 @@ export default function BoardTab({
     if (agendaType === "voting_structure_change") {
       payload.superShareMultiplier =
         agendaWvrMultiplier === "single" ? null : Number(agendaWvrMultiplier);
+    }
+    if (agendaType === "board_mode_change") {
+      payload.targetBoardMode = agendaBoardMode;
     }
     await postBoardAction(payload, {
       onSuccess: () => {
@@ -466,6 +471,34 @@ export default function BoardTab({
             <p className="text-caption text-warning">
               Public company without a board: regulators may flag governance concerns.
             </p>
+          )}
+          {isCeo && (
+            <div className="flex flex-wrap gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() =>
+                  void postBoardAction(
+                    { action: "change_board_mode", boardMode: "simplified" },
+                    { refreshCorp: true }
+                  )
+                }
+                className="rounded-lg border border-card-border bg-background px-3 py-1.5 text-body-sm font-medium text-foreground hover:bg-card-elevated"
+              >
+                Enable Simplified (3 seats)
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  void postBoardAction(
+                    { action: "change_board_mode", boardMode: "full" },
+                    { refreshCorp: true }
+                  )
+                }
+                className="rounded-lg bg-primary px-3 py-1.5 text-body-sm font-semibold text-primary-foreground hover:bg-primary/90"
+              >
+                Enable Full board (up to 5 seats)
+              </button>
+            </div>
           )}
         </section>
       </div>
@@ -711,6 +744,8 @@ export default function BoardTab({
           setAgendaDesc={setAgendaDesc}
           agendaWvrMultiplier={agendaWvrMultiplier}
           setAgendaWvrMultiplier={form.setAgendaWvrMultiplier}
+          agendaBoardMode={agendaBoardMode}
+          setAgendaBoardMode={form.setAgendaBoardMode}
           proposing={proposing}
           onProposeAgenda={() => void handleProposeAgenda()}
           onVoteAgenda={(id, vote) => void handleVoteAgenda(id, vote)}

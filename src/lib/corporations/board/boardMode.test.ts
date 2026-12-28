@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { boardModeEffects, boardSeatsForMode, resolveBoardMode } from "./boardMode";
+import {
+  boardModeEffects,
+  boardSeatsForMode,
+  resizeBoardForMode,
+  resolveBoardMode,
+} from "./boardMode";
 
 describe("boardMode", () => {
   it("defaults unknown values to simplified", () => {
@@ -29,5 +34,33 @@ describe("boardMode", () => {
       trustModifier: 0,
       regulatoryRiskPct: 0,
     });
+  });
+
+  it("resizes board seats cleanly when switching modes", () => {
+    const existing = [
+      {
+        seat: 0,
+        directorCharacterId: "d1",
+        directorName: "Alice",
+        termStartTurn: 0,
+        termEndTurn: 144,
+        votesReceived: 10,
+        upForElection: false,
+      },
+    ];
+    expect(
+      resizeBoardForMode({ existing, mode: "none", totalShares: 500_000, currentTurn: 20 })
+    ).toEqual({ boardMode: "none", boardSeatCount: 0, boardOfDirectors: [] });
+
+    const expanded = resizeBoardForMode({
+      existing,
+      mode: "full",
+      totalShares: 500_000,
+      currentTurn: 20,
+    });
+    expect(expanded.boardSeatCount).toBe(5);
+    expect(expanded.boardOfDirectors).toHaveLength(5);
+    expect(expanded.boardOfDirectors[0].directorName).toBe("Alice");
+    expect(expanded.boardOfDirectors[4].directorName).toBeNull();
   });
 });

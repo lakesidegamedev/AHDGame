@@ -1,4 +1,4 @@
-import { boardSeatCount } from "./rules";
+import { BOARD_TERM_TURNS, boardSeatCount } from "./rules";
 
 export type BoardMode = "none" | "simplified" | "full";
 
@@ -65,4 +65,46 @@ export function boardModeEffects(opts: { mode: BoardMode; isPublic: boolean }): 
     regulatoryRiskPct: 0,
     summary: "Balanced 3-seat board with longer terms and low upkeep (default).",
   };
+}
+
+export interface MinimalBoardSeat<TId = unknown> {
+  seat: number;
+  directorCharacterId: TId | null;
+  directorName: string | null;
+  termStartTurn: number;
+  termEndTurn: number;
+  votesReceived: number;
+  upForElection: boolean;
+}
+
+/** Resize a corporation's board roster cleanly when switching board mode. */
+export function resizeBoardForMode<T extends MinimalBoardSeat>(opts: {
+  existing: readonly T[];
+  mode: BoardMode;
+  totalShares: number;
+  currentTurn: number;
+}): {
+  boardMode: BoardMode;
+  boardSeatCount: number;
+  boardOfDirectors: Array<T | MinimalBoardSeat<null>>;
+} {
+  const { existing, mode, totalShares, currentTurn } = opts;
+  const seatCount = boardSeatsForMode(mode, totalShares);
+  if (seatCount === 0) {
+    return { boardMode: mode, boardSeatCount: 0, boardOfDirectors: [] };
+  }
+  const kept = existing.slice(0, seatCount).map((seat, idx) => ({ ...seat, seat: idx }));
+  const next: Array<T | MinimalBoardSeat<null>> = [...kept];
+  for (let i = kept.length; i < seatCount; i += 1) {
+    next.push({
+      seat: i,
+      directorCharacterId: null,
+      directorName: null,
+      termStartTurn: currentTurn,
+      termEndTurn: currentTurn + BOARD_TERM_TURNS,
+      votesReceived: 0,
+      upForElection: false,
+    });
+  }
+  return { boardMode: mode, boardSeatCount: seatCount, boardOfDirectors: next };
 }
