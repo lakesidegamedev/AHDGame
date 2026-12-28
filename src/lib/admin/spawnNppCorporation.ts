@@ -448,7 +448,7 @@ export async function createNppCorporationShell(
   // deflates with the era for the same reason `startingCapital` above does —
   // on a fixed 10M base a 1953 corp prices below MIN_SHARE_PRICE and floors.
   const totalIssuedShares = getEraFounderShares(CEO_INITIAL_SHARES, preset);
-  const nppShares = Math.floor(totalIssuedShares * 0.51);
+  const nppShares = Math.floor(totalIssuedShares * 0.3);
   const publicFloatShares = totalIssuedShares - nppShares;
 
   // Calculate initial share price based on starting capital
