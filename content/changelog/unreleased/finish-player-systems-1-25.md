@@ -4,7 +4,7 @@ title: War fronts, exit talks and other 1.25 systems become playable
 summary: >-
   Several systems that arrived in 1.25 now have the screens, choices and
   consequences they were missing.
-tags: [military, elections, corporations]
+tags: [military, elections, corporations, legislation]
 badges: [minor]
 areas: [backend, frontend]
 ---
@@ -45,6 +45,25 @@ areas: [backend, frontend]
 - Sprawl counts each corporate site by its size, so small regional sites use as
   little as a fifth of a slot. The sectors and budget pages show the slots used,
   and the sprawl threshold they show now matches the one the turn charges.
+
+## Ending or restoring a monarchy
+
+- A country that ends its monarchy now gets a head of state. Presidential and
+  semi-presidential republics elect one, and a parliamentary republic gets a
+  ceremonial president from outside government.
+- Approval reacts at once, worse in traditional countries. The losing side then
+  drags on approval and halves every two years. The country page shows its size.
+- Legislators feel that pressure on a bill that would undo the change.
+
+## Jobs laws
+
+- The employment and regional opportunity law now creates real jobs. It moved
+  no jobs in countries that use the newer law books.
+- A jobs guarantee cuts unemployment most, costs most and takes a year to roll
+  out. Enterprise zones are cheap and quick with a small effect. Prices rise
+  faster once unemployment is under 5%.
+- Law previews show an arrow for unemployment even where the rating is already
+  at its best.
 
 ## Fixes
 
