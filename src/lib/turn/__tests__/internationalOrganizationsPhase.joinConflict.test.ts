@@ -63,6 +63,15 @@ let applicantStillPending = true;
 let resolutionFixture: Record<string, unknown> | null = null;
 const { headlessCountries } = vi.hoisted(() => ({ headlessCountries: new Set<string>() }));
 
+vi.mock(
+  "@/lib/internationalOrganizations/europeanIntegration/ladderService",
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import("@/lib/internationalOrganizations/europeanIntegration/ladderService")
+    >()),
+    reconcileIntegrationLadder: vi.fn().mockResolvedValue(false),
+  })
+);
 vi.mock("@/lib/db/collections", () => ({
   getOrganizationLeadershipCollection: vi.fn(),
   getOrganizationLeadershipElectionsCollection: vi.fn(),

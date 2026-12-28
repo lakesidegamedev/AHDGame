@@ -67,6 +67,15 @@ let roster: string[] = [];
 const nppHeadId = new ObjectId("507f1f77bcf86cd799439093");
 const nppHeaded = new Set<string>();
 
+vi.mock(
+  "@/lib/internationalOrganizations/europeanIntegration/ladderService",
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import("@/lib/internationalOrganizations/europeanIntegration/ladderService")
+    >()),
+    reconcileIntegrationLadder: vi.fn().mockResolvedValue(false),
+  })
+);
 vi.mock("@/lib/db/collections", () => ({
   getOrganizationLeadershipCollection: vi.fn(),
   getOrganizationLeadershipElectionsCollection: vi.fn(),
