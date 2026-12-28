@@ -7,6 +7,7 @@ vi.mock("@/lib/scotus/nominateJustice", () => ({
   createJusticeNomination: vi.fn(),
 }));
 vi.mock("@/lib/notifications", () => ({ createNotifications: vi.fn() }));
+vi.mock("@/lib/audit/recordAudit", () => ({ recordAudit: vi.fn() }));
 
 const cursor = (rows: unknown[]) => ({
   toArray: vi.fn().mockResolvedValue(rows),
@@ -24,6 +25,8 @@ describe("processScotusNppNominations", () => {
     db.collection("electedOfficials");
     db.collection("scotusNominations");
     db.collection("characters");
+    db.collection("gameState");
+    db.collectionMocks.gameState!.findOne.mockResolvedValue({ regionMode: "full" });
     db.collectionMocks.characters!.findOne.mockResolvedValue({ userId: new ObjectId() });
     db.collectionMocks.scotusNominations!.find.mockReturnValue(cursor([]));
     const { createJusticeNomination } = await import("@/lib/scotus/nominateJustice");
@@ -67,6 +70,25 @@ describe("processScotusNppNominations", () => {
     expect(db.collectionMocks.supremeCourtSeats!.updateMany).toHaveBeenCalledWith(
       expect.anything(),
       { $set: { vacantSinceTurn: 500 } }
+    );
+  });
+
+  it("bypasses the 96-turn grace window in RP mode and writes an audit entry", async () => {
+    db.collectionMocks.gameState!.findOne.mockResolvedValue({ regionMode: "rp" });
+    db.collectionMocks.supremeCourtSeats!.find.mockReturnValue(
+      cursor([{ seatNumber: 2, vacantSinceTurn: 500 }])
+    );
+    db.collectionMocks.electedOfficials!.findOne.mockResolvedValue({
+      officeType: "president",
+      characterId: new ObjectId(),
+      characterName: "Player President",
+      party: "democrat",
+    });
+    const res = await run(500);
+    expect(res.nominated).toBe(1);
+    const { recordAudit } = await import("@/lib/audit/recordAudit");
+    expect(recordAudit).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "scotus.rp_instant_npp_nomination" })
     );
   });
 

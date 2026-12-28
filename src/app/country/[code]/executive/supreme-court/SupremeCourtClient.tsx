@@ -32,6 +32,7 @@ interface ScotusResponse {
   isSenator: boolean;
   isJustice: boolean;
   mySeatNumber: number | null;
+  rpMode?: boolean;
 }
 
 interface PartyOption {
@@ -86,10 +87,23 @@ export default function SupremeCourtClient({ countryId }: { countryId: CountryId
 
   const [nominateModal, setNominateModal] = useState(false);
   const [selectedSeatNumber, setSelectedSeatNumber] = useState<number | null>(null);
-  const [mode, setMode] = useState<NomineeMode>("character");
-  const [characters, setCharacters] = useState<NominateCharacterOption[]>([]);
-  const [selectedCharId, setSelectedCharId] = useState("");
-  const [selectedPartyId, setSelectedPartyId] = useState("");
+  const [nominateForm, setNominateForm] = useState<{
+    mode: NomineeMode;
+    characters: NominateCharacterOption[];
+    npps: NominateCharacterOption[];
+    selectedCharId: string;
+    selectedNppId: string;
+    selectedPartyId: string;
+    rpInstantConfirm: boolean;
+  }>({
+    mode: "character",
+    characters: [],
+    npps: [],
+    selectedCharId: "",
+    selectedNppId: "",
+    selectedPartyId: "",
+    rpInstantConfirm: false,
+  });
   const [submitting, setSubmitting] = useState(false);
   const [nominateError, setNominateError] = useState("");
   const [votingId, setVotingId] = useState<string | null>(null);
@@ -137,10 +151,18 @@ export default function SupremeCourtClient({ countryId }: { countryId: CountryId
     if (!nominateModal || !data?.isPresident) return;
     fetch(`/api/whitehouse/cabinet/characters${countryQuery}`)
       .then((res) => (res.ok ? res.json() : { characters: [] }))
-      .then((json: { characters?: NominateCharacterOption[] }) =>
-        setCharacters(json.characters ?? [])
+      .then(
+        (json: { characters?: NominateCharacterOption[]; npps?: NominateCharacterOption[] }) => {
+          setNominateForm((prev) => ({
+            ...prev,
+            characters: json.characters ?? [],
+            npps: json.npps ?? [],
+          }));
+        }
       )
-      .catch(() => setCharacters([]));
+      .catch(() => {
+        setNominateForm((prev) => ({ ...prev, characters: [], npps: [] }));
+      });
   }, [nominateModal, data?.isPresident, countryQuery]);
 
   const partyMap = useMemo(() => new Map(parties.map((p) => [p.id, p])), [parties]);
@@ -164,9 +186,14 @@ export default function SupremeCourtClient({ countryId }: { countryId: CountryId
 
   function openNominateModal(seatNumber?: number) {
     setSelectedSeatNumber(seatNumber ?? null);
-    setMode("character");
-    setSelectedCharId("");
-    setSelectedPartyId("");
+    setNominateForm((prev) => ({
+      ...prev,
+      mode: "character",
+      selectedCharId: "",
+      selectedNppId: "",
+      selectedPartyId: "",
+      rpInstantConfirm: false,
+    }));
     setNominateError("");
     setNominateModal(true);
   }
@@ -176,11 +203,15 @@ export default function SupremeCourtClient({ countryId }: { countryId: CountryId
       setNominateError("Select a seat");
       return;
     }
-    if (mode === "character" && !selectedCharId) {
+    if (nominateForm.mode === "character" && !nominateForm.selectedCharId) {
       setNominateError("Select a nominee");
       return;
     }
-    if (mode === "npp" && !selectedPartyId) {
+    if (nominateForm.mode === "existing-npp" && !nominateForm.selectedNppId) {
+      setNominateError("Select an AI candidate");
+      return;
+    }
+    if (nominateForm.mode === "npp" && !nominateForm.selectedPartyId) {
       setNominateError("Select a party");
       return;
     }
@@ -192,9 +223,12 @@ export default function SupremeCourtClient({ countryId }: { countryId: CountryId
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           seatNumber: selectedSeatNumber,
-          ...(mode === "character"
-            ? { nomineeCharacterId: selectedCharId }
-            : { nppLegalScholarParty: selectedPartyId }),
+          ...(data?.rpMode && nominateForm.rpInstantConfirm ? { rpInstantConfirm: true } : {}),
+          ...(nominateForm.mode === "character"
+            ? { nomineeCharacterId: nominateForm.selectedCharId }
+            : nominateForm.mode === "existing-npp"
+              ? { nomineeNppId: nominateForm.selectedNppId }
+              : { nppLegalScholarParty: nominateForm.selectedPartyId }),
         }),
       });
       const json = (await response.json()) as { message?: string; error?: string };
@@ -537,18 +571,26 @@ export default function SupremeCourtClient({ countryId }: { countryId: CountryId
           seatNumber: s.seatNumber,
           hasPendingNomination: nominationBySeat.has(s.seatNumber),
         }))}
-        characters={characters}
+        characters={nominateForm.characters}
+        npps={nominateForm.npps}
         parties={partyOptions}
         selectedSeatNumber={selectedSeatNumber}
-        mode={mode}
-        selectedCharId={selectedCharId}
-        selectedPartyId={selectedPartyId}
+        mode={nominateForm.mode}
+        selectedCharId={nominateForm.selectedCharId}
+        selectedNppId={nominateForm.selectedNppId}
+        selectedPartyId={nominateForm.selectedPartyId}
+        rpMode={data?.rpMode === true}
+        rpInstantConfirm={nominateForm.rpInstantConfirm}
         message={nominateError}
         submitting={submitting}
         onSeatChange={setSelectedSeatNumber}
-        onModeChange={setMode}
-        onCharChange={setSelectedCharId}
-        onPartyChange={setSelectedPartyId}
+        onModeChange={(next) => setNominateForm((prev) => ({ ...prev, mode: next }))}
+        onCharChange={(next) => setNominateForm((prev) => ({ ...prev, selectedCharId: next }))}
+        onNppChange={(next) => setNominateForm((prev) => ({ ...prev, selectedNppId: next }))}
+        onPartyChange={(next) => setNominateForm((prev) => ({ ...prev, selectedPartyId: next }))}
+        onRpInstantChange={(next) =>
+          setNominateForm((prev) => ({ ...prev, rpInstantConfirm: next }))
+        }
         onSubmit={handleNominate}
         onCancel={() => setNominateModal(false)}
       />

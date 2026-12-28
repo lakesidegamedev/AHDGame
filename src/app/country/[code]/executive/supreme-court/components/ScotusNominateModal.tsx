@@ -1,6 +1,7 @@
 "use client";
 
 import { Modal } from "@/components/ui/Modal";
+import { NppNomineePicker } from "@/components/politics/NppNomineePicker";
 
 export interface VacantSeatOption {
   seatNumber: number;
@@ -19,7 +20,7 @@ export interface NominatePartyOption {
   name: string;
 }
 
-export type NomineeMode = "character" | "npp";
+export type NomineeMode = "character" | "npp" | "existing-npp";
 
 /**
  * President-side SCOTUS nomination modal. Mirrors `CabinetNominateModal`
@@ -31,39 +32,56 @@ export function ScotusNominateModal({
   open,
   vacantSeats,
   characters,
+  npps = [],
   parties,
   selectedSeatNumber,
   mode,
   selectedCharId,
+  selectedNppId = "",
   selectedPartyId,
+  rpMode = false,
+  rpInstantConfirm = false,
   message,
   submitting,
   onSeatChange,
   onModeChange,
   onCharChange,
+  onNppChange,
   onPartyChange,
+  onRpInstantChange,
   onSubmit,
   onCancel,
 }: {
   open: boolean;
   vacantSeats: VacantSeatOption[];
   characters: NominateCharacterOption[];
+  npps?: NominateCharacterOption[];
   parties: NominatePartyOption[];
   selectedSeatNumber: number | null;
   mode: NomineeMode;
   selectedCharId: string;
+  selectedNppId?: string;
   selectedPartyId: string;
+  rpMode?: boolean;
+  rpInstantConfirm?: boolean;
   message: string;
   submitting: boolean;
   onSeatChange: (seatNumber: number) => void;
   onModeChange: (mode: NomineeMode) => void;
   onCharChange: (id: string) => void;
+  onNppChange?: (id: string) => void;
   onPartyChange: (id: string) => void;
+  onRpInstantChange?: (value: boolean) => void;
   onSubmit: () => void;
   onCancel: () => void;
 }) {
   const canSubmit =
-    selectedSeatNumber != null && (mode === "character" ? !!selectedCharId : !!selectedPartyId);
+    selectedSeatNumber != null &&
+    (mode === "character"
+      ? !!selectedCharId
+      : mode === "existing-npp"
+        ? !!selectedNppId
+        : !!selectedPartyId);
 
   return (
     <Modal open={open} title="Nominate a justice" onClose={onCancel}>
@@ -110,6 +128,20 @@ export function ScotusNominateModal({
           >
             Player character
           </button>
+          {npps.length > 0 && (
+            <button
+              type="button"
+              onClick={() => onModeChange("existing-npp")}
+              aria-pressed={mode === "existing-npp"}
+              className={`flex-1 rounded-lg border px-3 py-2 text-body font-medium transition-colors ${
+                mode === "existing-npp"
+                  ? "border-primary/50 bg-primary/10 text-primary"
+                  : "border-card-border bg-card text-muted hover:bg-card-elevated"
+              }`}
+            >
+              Pick AI (NPP)
+            </button>
+          )}
           <button
             type="button"
             onClick={() => onModeChange("npp")}
@@ -120,7 +152,7 @@ export function ScotusNominateModal({
                 : "border-card-border bg-card text-muted hover:bg-card-elevated"
             }`}
           >
-            Generate NPP legal scholar
+            Generate scholar
           </button>
         </div>
       </fieldset>
@@ -144,6 +176,24 @@ export function ScotusNominateModal({
             ))}
           </select>
         </>
+      ) : mode === "existing-npp" ? (
+        <div className="mb-4">
+          <NppNomineePicker
+            title="Pick an AI candidate"
+            candidates={npps.map((n) => ({
+              id: n._id,
+              name: n.name,
+              party: n.party || "Independent",
+              ideologyLabel: n.homeState || "NPP",
+              competence: 60,
+              confirmationOdds: 60,
+            }))}
+            selectedId={selectedNppId || null}
+            onSelect={(id) => onNppChange?.(id)}
+            rpInstantLabel={rpMode ? "RP instant slot available" : null}
+            emptyMessage="No eligible AI candidates found."
+          />
+        </div>
       ) : (
         <>
           <label htmlFor="scotus-nominee-party" className="block text-body font-medium mb-2">
@@ -168,6 +218,19 @@ export function ScotusNominateModal({
             ideology is computed from their own generated positions, not yours.
           </p>
         </>
+      )}
+
+      {rpMode && onRpInstantChange && (
+        <label className="mb-4 flex items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-body-sm text-foreground">
+          <input
+            type="checkbox"
+            checked={rpInstantConfirm}
+            onChange={(e) => onRpInstantChange(e.target.checked)}
+          />
+          <span>
+            RP mode: seat immediately without waiting for Senate vote (recorded in audit log).
+          </span>
+        </label>
       )}
 
       {message && (

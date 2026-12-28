@@ -5,6 +5,7 @@ import {
   isRenominationCoolingDown,
   SCOTUS_PLAYER_NOMINATION_GRACE_TURNS,
   playerNominationDeadlineTurn,
+  playerNominationGraceElapsed,
   vacancyReminderDue,
 } from "./nppNomination";
 
@@ -65,5 +66,16 @@ describe("playerNominationDeadlineTurn", () => {
   it("has no deadline before the clock starts", () => {
     expect(playerNominationDeadlineTurn(null)).toBeNull();
     expect(playerNominationDeadlineTurn(undefined)).toBeNull();
+  });
+});
+
+describe("playerNominationGraceElapsed", () => {
+  it("keeps standard multiplayer on the full 96-turn grace window", () => {
+    expect(playerNominationGraceElapsed(100, 195)).toBe(false);
+    expect(playerNominationGraceElapsed(100, 196)).toBe(true);
+  });
+  it("allows immediate fallback only when rpMode is explicitly true", () => {
+    expect(playerNominationGraceElapsed(100, 100, { rpMode: true })).toBe(true);
+    expect(playerNominationGraceElapsed(100, 100, { rpMode: false })).toBe(false);
   });
 });

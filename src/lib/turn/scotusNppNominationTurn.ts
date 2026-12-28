@@ -13,6 +13,8 @@ import { getDb } from "@/lib/mongodb";
 import { getElectedOfficialsCollection } from "@/lib/db/collections";
 import type { SupremeCourtSeat } from "@/lib/db/types/scotus";
 import { createJusticeNomination } from "@/lib/scotus/nominateJustice";
+import { getGameState } from "@/lib/gameState";
+import { recordAudit } from "@/lib/audit/recordAudit";
 import {
   chooseNppNominatingParty,
   isRenominationCoolingDown,
@@ -71,10 +73,12 @@ export async function processScotusNppNominations(
   }
   if (presidency.kind === "player" && president?.characterId)
     await remindPlayerPresident(database, president.characterId, vacantSeats, currentTurn);
+  const gameState = await getGameState(database);
+  const rpMode = gameState?.regionMode === "rp";
   const nominatableSeats =
     presidency.kind === "player"
       ? vacantSeats.filter((seat) =>
-          playerNominationGraceElapsed(seat.vacantSinceTurn, currentTurn)
+          playerNominationGraceElapsed(seat.vacantSinceTurn, currentTurn, { rpMode })
         )
       : vacantSeats;
   if (nominatableSeats.length === 0 && presidency.kind === "player") {
@@ -128,7 +132,26 @@ export async function processScotusNppNominations(
       proposedByPresidentName: president?.characterName ?? VACANT_PRESIDENCY_NAME,
       generateNppLegalScholar: { party },
     });
-    if (result.ok) return { nominated: 1 };
+    if (result.ok) {
+      if (rpMode && presidency.kind === "player") {
+        recordAudit({
+          source: "turn",
+          phase: "scotusNppNomination",
+          action: "scotus.rp_instant_npp_nomination",
+          category: "governance",
+          outcome: "ok",
+          actor: { kind: "system", name: "RP SCOTUS Slot" },
+          subject: {
+            type: "scotusSeat",
+            id: String(seat.seatNumber),
+            name: `Seat ${seat.seatNumber}`,
+          },
+          counterparty: { type: "npp", name: result.nomineeName },
+          delta: [{ field: "graceBypassed", before: false, after: true }],
+        });
+      }
+      return { nominated: 1 };
+    }
   }
   return { nominated: 0 };
 }
