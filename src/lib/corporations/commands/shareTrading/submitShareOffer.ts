@@ -1,5 +1,6 @@
 import { afterCommit, unboundDb } from "@/lib/db/sessionDb";
 import { withAtomicEconomicCommand } from "@/lib/api/withAtomicEconomicCommand";
+import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 /**
  * Share offers reserve purchase funding while awaiting acceptance.
  * submitShareOffer includes the source monetary authority spread in corporate escrow.
@@ -402,7 +403,8 @@ export async function submitShareOffer(request: Request, { params }: RouteParams
           throw err;
         }
       } else {
-        const homeCurrency = getHomeCurrency(character);
+        const worldPreset = await getGameStatePresetOrDefault(db);
+        const homeCurrency = getHomeCurrency(character, worldPreset);
         let charFxRate = 1.0;
         if (forexEnabled) {
           const fxResult = await loadCharacterFxRate(db, homeCurrency);

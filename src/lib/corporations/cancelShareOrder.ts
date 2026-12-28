@@ -4,6 +4,7 @@ import type { Character } from "@/lib/db/types/character";
 import type { Corporation, ShareOrder } from "@/lib/db/types/corporation";
 import type { ImperialCharacter } from "@/lib/db/types/imperialCharacter";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
+import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import {
   buildPersonalBalanceInc,
   getHomeCurrency,
@@ -187,7 +188,8 @@ async function cancelInTransaction(
 
     const owner = charDoc;
     const forexEnabled = await isForexEnabled();
-    const homeCurrency = getHomeCurrency(owner);
+    const worldPreset = await getGameStatePresetOrDefault(db);
+    const homeCurrency = getHomeCurrency(owner, worldPreset);
     let charFxRate = 1.0;
     if (forexEnabled) {
       const fxResult = await loadCharacterFxRate(db, homeCurrency);

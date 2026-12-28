@@ -14,8 +14,27 @@ import { UI_FEATURES } from "./features/ui";
 
 export const COUNTRY_FEATURES = {
   congressionalAppropriations: ["US"],
-  /** Seeded Commons MPs can lead the official opposition without a player chair. */
-  nppOppositionLeader: ["CA"],
+  /** Seeded lower-chamber NPPs can lead the official opposition without a player chair. */
+  nppOppositionLeader: [
+    "CA",
+    "UK",
+    "DE",
+    "IT",
+    "JP",
+    "AU",
+    "IN",
+    "ZA",
+    "FR",
+    "KR",
+    "TW",
+    "TR",
+    "BR",
+    "MX",
+    "NG",
+    "RU",
+    "UKR",
+    "IR",
+  ],
   guidedUnionLaw: ["CA"],
   guidedTariffs: ["US"],
   /** Seated lower-house members may independently nominate a prime minister. */

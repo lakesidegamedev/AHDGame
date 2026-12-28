@@ -97,17 +97,17 @@ export function AccessClient({
     <div className="mx-auto flex min-h-[calc(100svh-4rem)] max-w-2xl flex-col justify-center px-5 py-12">
       <div className="rounded-2xl border border-card-border bg-card p-6 shadow-sm sm:p-8">
         <p className="font-mono text-body-sm uppercase tracking-[0.16em] text-primary">
-          Realpolitik Mode · 2027
+          A World Divided · 2027
         </p>
         <h1 className="mt-2 text-display font-semibold tracking-tight text-foreground">
-          {!signedIn ? "Enter Realpolitik Mode" : granted ? "You are in" : "Redeem an access code"}
+          {!signedIn ? "Enter A World Divided" : granted ? "You are in" : "Redeem an access code"}
         </h1>
 
         {!signedIn ? (
           <div className="mt-4 space-y-5">
             <p className="text-body leading-relaxed text-muted">
-              Sign in with your existing A House Divided account to join the 2027 Realpolitik Mode
-              test world (20 playable nations, 28 macro-regions, hourly turns).
+              Sign in with your existing A House Divided account to join A World Divided (20
+              playable nations, 28 macro-regions, hourly turns).
             </p>
             {initialCode && (
               <div className="rounded-lg border border-primary/30 bg-primary/10 px-4 py-3 text-body-sm">

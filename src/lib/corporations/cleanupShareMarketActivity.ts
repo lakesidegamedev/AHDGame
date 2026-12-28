@@ -3,6 +3,7 @@ import { ObjectId, type Db } from "mongodb";
 import type { ShareOffer } from "@/lib/db/types/shareListings";
 import { cancelShareListingAndRefund } from "@/lib/corporations/cancelShareListing";
 import { cancelShareOrderAndRefund } from "@/lib/corporations/cancelShareOrder";
+import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import {
   buildPersonalBalanceInc,
   getHomeCurrency,
@@ -100,7 +101,8 @@ async function cancelOfferInTransaction(
   );
   if (!buyerChar) return false;
 
-  const buyerCurrency = getHomeCurrency(buyerChar);
+  const worldPreset = await getGameStatePresetOrDefault(db);
+  const buyerCurrency = getHomeCurrency(buyerChar, worldPreset);
   let buyerFxRate = 1.0;
   if (forexEnabled) {
     const fxResult = await loadCharacterFxRate(db, buyerCurrency);

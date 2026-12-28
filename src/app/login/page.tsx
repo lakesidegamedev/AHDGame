@@ -12,6 +12,8 @@ import { getCachedLandingData } from "@/lib/landing/cachedLandingData";
 import { getLoginImage } from "@/lib/images/staticCdnAssets";
 import { authConfig } from "@/lib/config/auth";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+import { getCachedWorldFlags } from "@/lib/world/loadWorldFlags";
+import { getSiteBrand } from "@/lib/branding";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import type { RegionMode } from "@/lib/world/rp/rpModeManifest";
 
@@ -26,9 +28,18 @@ function usesMarginOfVictoryBrand(returnTo?: string | string[]): boolean {
 export async function generateMetadata({ searchParams }: LoginPageProps): Promise<Metadata> {
   const t = await getTranslations("auth.login");
   const marginOfVictory = usesMarginOfVictoryBrand((await searchParams).returnTo);
-  return marginOfVictory
-    ? { title: { absolute: t("movTitle") }, description: t("movDescription") }
-    : { title: t("metaTitle"), description: t("metaDescription") };
+  if (marginOfVictory) {
+    return { title: { absolute: t("movTitle") }, description: t("movDescription") };
+  }
+  let siteBrand = getSiteBrand("full");
+  try {
+    const db = await getDb();
+    const worldFlags = await getCachedWorldFlags(db);
+    siteBrand = getSiteBrand(worldFlags.regionMode);
+  } catch {
+    // Keep default brand on transient DB hiccup.
+  }
+  return { title: `Login | ${siteBrand}`, description: t("metaDescription") };
 }
 
 export default async function LoginPage({ searchParams }: LoginPageProps) {

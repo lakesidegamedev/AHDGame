@@ -21,6 +21,7 @@ import { getHomeCurrency } from "@/lib/currency/characterFunds";
 import { getCorpFxRate, resolveCorpLiquidCurrencyCode } from "@/lib/currency/corporationCapital";
 
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
+import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import { assertCeoAcquisitionWithinCap } from "@/lib/corporations/ceoShareAcquisitionCap";
 
 import {
@@ -123,7 +124,8 @@ export async function prepareShareOrder(
   }
   const now = new Date();
   const forexEnabled = await isForexEnabled();
-  const homeCurrency = getHomeCurrency(character);
+  const worldPreset = await getGameStatePresetOrDefault(db);
+  const homeCurrency = getHomeCurrency(character, worldPreset);
 
   // sharePrice and user-supplied pricePerShare are both denominated in the
   // target corp's liquidCurrencyCode (v0.2.6). Normalize to ₳ here; every

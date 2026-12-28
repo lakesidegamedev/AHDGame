@@ -10,6 +10,7 @@ import type { CountryId } from "@/lib/constants/countries";
 import { getElectedOfficialsCollection } from "@/lib/db/collections/electedOfficials";
 import { getNppsCollection } from "@/lib/db/collections/npps";
 import { coalitionsCollection } from "@/lib/db/repositories/coalitions";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { selectNppOppositionLeader } from "@/lib/parliament/rules/nppOpposition";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { getLowerChamberOfficeType } from "@/lib/legislature/chamberOfficeType";
@@ -85,11 +86,15 @@ export async function resolveOppositionLeader(
   }
 
   if (countryHasFeature("nppOppositionLeader", countryId)) {
+    const gs = await gameStateCollection(db).findOne(
+      { _id: "current" },
+      { projection: { preset: 1 } }
+    );
     const members = await (
       await getElectedOfficialsCollection(db)
     )
       .find(
-        { countryId, officeType: getLowerChamberOfficeType(countryId), isNPP: true },
+        { countryId, officeType: getLowerChamberOfficeType(countryId, gs?.preset), isNPP: true },
         { projection: { nppId: 1, party: 1, seatsHeld: 1 } }
       )
       .toArray();

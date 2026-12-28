@@ -5,7 +5,7 @@ import { getCountryState } from "@/lib/countryState";
 import { getExecutiveIdentity } from "@/lib/constants/institutionIdentity";
 import { getExecutiveTermLimit } from "@/lib/elections/executiveTermLimits";
 import { getDb } from "@/lib/mongodb";
-import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
+import { getGameStatePreset, getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import WhiteHouseClient from "@/app/whitehouse/WhiteHouseClient";
 import { LeaderLegacyPanel } from "@/components/government/LeaderLegacyPanel";
 import { SupplyDocketLink } from "@/components/budget/SupplyDocketLink";

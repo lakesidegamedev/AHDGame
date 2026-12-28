@@ -20,6 +20,7 @@ import {
   resolveOppositionLeader,
 } from "@/lib/turn/parliamentaryGovernment";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { parliamentaryGovernmentsCollection } from "@/lib/db/repositories/parliamentaryGovernments";
 
@@ -79,7 +80,11 @@ export async function resolveOppositionLeaderForCountry(
   db: Db,
   countryId: CountryId
 ): Promise<ResolvedOppositionLeader | null> {
-  const lowerChamberKey = getLowerChamberOfficeType(countryId);
+  const gameState = await gameStateCollection(db).findOne(
+    { _id: "current" },
+    { projection: { preset: 1 } }
+  );
+  const lowerChamberKey = getLowerChamberOfficeType(countryId, gameState?.preset);
 
   const [govFormation, parlGov, lowerOfficials, partyDocs] = await Promise.all([
     getGovernmentFormationsCollection(db).findOne({ _id: countryId }),

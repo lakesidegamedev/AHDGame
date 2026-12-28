@@ -52,7 +52,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
       countryId,
       supported: false,
       positions: [],
-      message: `${config.name} cabinet page is coming soon.`,
+      message: `No cabinet positions are configured for ${config.name} in this world.`,
     });
   } catch (error) {
     return handleRouteError(error);
