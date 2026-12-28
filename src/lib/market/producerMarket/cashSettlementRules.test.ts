@@ -192,6 +192,38 @@ describe("closed producer cash settlement", () => {
     expect(checkBalancedTransfer(receipt.legs, receipt.key)).toEqual([]);
   });
 
+  // A company spending its whole 4.3M balance came out 2.4e-6 over from summing its trades.
+  const spendAll = (over: number) => {
+    const opening = 4323007.434996008;
+    const change = opening + over;
+    return producerCashTransition({
+      ...args(),
+      bindings: [{ ...bindings[0], openingCashLocal: opening * 2 }, bindings[1]],
+      opening: [
+        { id: "buyer", cash: opening },
+        { id: "seller", cash: 20 },
+      ],
+      closing: [
+        { id: "buyer", cash: 0 },
+        { id: "seller", cash: 20 + change },
+      ],
+      cashChanges: [
+        { accountId: "buyer", change: -change },
+        { accountId: "seller", change },
+      ],
+    });
+  };
+
+  it("spends exactly the balance when only rounding goes past it", () => {
+    const receipt = spendAll(2.393e-6);
+    expect(receipt.legs.find((leg) => leg.kind === "debit")?.amount).toBe(4323007.434996008 * 2);
+    expect(checkBalancedTransfer(receipt.legs, receipt.key)).toEqual([]);
+  });
+
+  it("still reports an overdraw larger than rounding", () => {
+    expect(() => spendAll(1e-3)).toThrow(ProducerCashOverdrawError);
+  });
+
   it("names every account a settlement would overdraw", () => {
     let caught: unknown;
     try {

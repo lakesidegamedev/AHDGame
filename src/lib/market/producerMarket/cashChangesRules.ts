@@ -120,7 +120,7 @@ export function closingProducerCash(
     if (change == null) throw new Error("Missing producer cash change witness");
     const openingBalance = openingCash.get(account.id)!;
     const cash = openingBalance + change;
-    if (!Number.isFinite(cash) || cash < -1e-7) {
+    if (!Number.isFinite(cash) || cash < -producerCashOverdrawTolerance(openingBalance)) {
       overdrawn.push({
         accountId: account.id,
         openingLocal: openingBalance,
@@ -153,6 +153,19 @@ export function producerCashSnapshotTolerance(a: number, b: number): number {
   return Math.max(
     PRODUCER_CASH_SNAPSHOT_MIN_TOLERANCE,
     magnitude > 0 ? 2 ** (Math.floor(Math.log2(magnitude)) - 51) : 0
+  );
+}
+
+/**
+ * How far past its opening balance rounding alone may take an account that
+ * spends everything. Grows with the balance, like the error it allows for: a
+ * 4.3M balance once came out 2.4e-6 over, which kept that company out of buying
+ * for a turn and cleared the whole market twice.
+ */
+export function producerCashOverdrawTolerance(opening: number): number {
+  return Math.min(
+    PRODUCER_CASH_SNAPSHOT_MIN_TOLERANCE,
+    Math.max(1e-7, Math.max(0, opening) * 1e-11)
   );
 }
 
