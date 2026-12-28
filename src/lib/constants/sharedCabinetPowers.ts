@@ -5,19 +5,15 @@
  * and the rest) use these seat ids. The tables name no country, so any of them
  * can show the text as it is. Effect sizes match the US and UK ministries.
  */
-import type {
-  CabinetPositionMechanics,
-  MinisterialOrderConfig,
-  TierOption,
-} from "./cabinetMechanicsTypes";
+import type { CabinetPositionMechanics, MinisterialOrderConfig } from "./cabinetMechanicsTypes";
 import { DEFAULT_ORDER_DURATION } from "./cabinetMechanicsTypes";
 
 type Effects = Record<string, number>;
-type Stance = readonly [id: string, label: string, description: string, effects: Effects];
+export type Stance = readonly [id: string, label: string, description: string, effects: Effects];
 type Action = readonly [name: string, description: string, effects: Effects];
 type Order = readonly [id: string, name: string, description: string, effects: Effects];
 
-interface SharedPowers {
+export interface SharedPowers {
   tier: readonly [name: string, description: string, first: Stance, second: Stance];
   region: Action;
   emergency: Action;
@@ -25,7 +21,7 @@ interface SharedPowers {
   bondProfile?: CabinetPositionMechanics["bondProfile"];
 }
 
-const POWERS: Record<string, SharedPowers> = {
+export const SHARED_CABINET_POWERS: Record<string, SharedPowers> = {
   secretary_to_government: {
     tier: [
       "Government Coordination",
@@ -719,65 +715,10 @@ const POWERS: Record<string, SharedPowers> = {
   },
 };
 
-const stance = ([id, label, description, effects]: Stance): TierOption => ({
-  id,
-  label,
-  description,
-  effects,
-});
-
-/** Add the shared powers to a seat's own department, metrics and name. */
-export function withSharedPowers(
-  mechanics: Record<string, CabinetPositionMechanics>
-): Record<string, CabinetPositionMechanics> {
-  return Object.fromEntries(
-    Object.entries(mechanics).map(([id, seat]) => {
-      const powers = POWERS[id];
-      if (!powers) return [id, seat];
-      const [name, description, first, second] = powers.tier;
-      // The defense budget reads this seat's stance by id and calls the middle one "standard".
-      const neutral = stance(
-        id === "minister_of_defence"
-          ? ["standard", "Standard", "Keep normal readiness. No extra effects.", {}]
-          : ["balanced", "Balanced", "Favor neither side. No extra effects.", {}]
-      );
-      const [regionName, regionDescription, regionEffects] = powers.region;
-      const [emergencyName, emergencyDescription, emergencyEffects] = powers.emergency;
-      return [
-        id,
-        {
-          ...seat,
-          regionalMetrics:
-            seat.regionalMetrics.length > 0 ? seat.regionalMetrics : seat.nationalMetrics,
-          tierSetting: {
-            name,
-            description,
-            defaultTier: neutral.id,
-            options: [stance(first), neutral, stance(second)],
-          },
-          regionalTarget: {
-            name: regionName,
-            description: regionDescription,
-            effects: regionEffects,
-          },
-          emergency: {
-            name: emergencyName,
-            description: emergencyDescription,
-            cost: 1,
-            duration: DEFAULT_ORDER_DURATION,
-            effects: emergencyEffects,
-          },
-          ...(powers.bondProfile ? { bondProfile: powers.bondProfile } : {}),
-        },
-      ];
-    })
-  );
-}
-
 /** Ministerial orders for every shared seat. */
 export const SHARED_MINISTERIAL_ORDERS: Record<string, MinisterialOrderConfig[]> =
   Object.fromEntries(
-    Object.entries(POWERS).map(([seatId, powers]) => [
+    Object.entries(SHARED_CABINET_POWERS).map(([seatId, powers]) => [
       seatId,
       powers.orders.map(([id, name, description, effects]) => ({
         id,

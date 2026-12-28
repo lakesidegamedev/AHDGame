@@ -6,7 +6,7 @@
  * real office instead of falling back to the head of government.
  */
 import { NG_BASE_CABINET_MECHANICS } from "@/lib/countries/ng/cabinet/ngCabinetMechanics";
-import { withSharedPowers } from "./sharedCabinetPowers";
+import { withSharedPowers } from "@/lib/cabinet/rules/sharedPowers";
 
 export const ECON_COUNTRY_CABINET_POSITIONS = [
   { id: "minister_of_finance", yearEnabled: 1775, name: "Minister of Finance", order: 0 },
