@@ -46,6 +46,7 @@ import {
   stateOrgBonusFraction,
 } from "./constants";
 import {
+  NATIONAL_BALLOT_ORG_EXPONENT,
   orgVoteWeight,
   personalOrgFloor,
   regBaselineMultiplier,
@@ -95,7 +96,9 @@ function appealWeight(
 
   const rawReachSource = options?.useNationalInfluenceForReach
     ? ec.nationalInfluence
-    : ec.politicalInfluence;
+    : options?.nationalPresidentialBallot
+      ? Math.max(ec.politicalInfluence, ec.nationalInfluence)
+      : ec.politicalInfluence;
   const rawReach = Math.max(0, rawReachSource * tenureRetention);
   const reach = applyVoteReachFloor(
     options?.useNationalInfluenceForReach && options?.presidentialPrimaryNationalReach
@@ -135,7 +138,11 @@ function appealWeight(
   // share ^ ORG_WEIGHT_EXPONENT), softening a dominant party's Org edge. No Org
   // data anywhere → neutral 1× rather than zeroing everyone (the personal-reach
   // floor below still applies on top).
-  let org = orgVoteWeight(partyOrgByParty, ec.party);
+  let org = orgVoteWeight(
+    partyOrgByParty,
+    ec.party,
+    options?.nationalPresidentialBallot ? NATIONAL_BALLOT_ORG_EXPONENT : undefined
+  );
 
   // Personal-reach floor: a candidate's own pull (reach × approval) guarantees
   // a small floor on effective org, so a genuinely-supported candidate is never
