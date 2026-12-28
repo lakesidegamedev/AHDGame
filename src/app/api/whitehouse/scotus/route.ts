@@ -16,7 +16,6 @@ import { getAuthUser } from "@/lib/auth"; // Optional auth — anyone can view; 
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { resolvePresidentialCountry } from "@/lib/executive/presidentialCountry";
 import { getScotusComposition } from "@/lib/scotus/queries";
-import { getGameState } from "@/lib/gameState";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { supremeCourtSeatsCollection } from "@/lib/db/repositories/supremeCourtSeats";
@@ -45,29 +44,27 @@ export async function GET(request: Request) {
     const db = await getDb();
     const authUser = await getAuthUser().catch(() => null);
 
-    const [seats, rawSeats, nominations, presidentOfficial, myCharacter, gameState] =
-      await Promise.all([
-        getScotusComposition(db, countryId),
-        supremeCourtSeatsCollection(db)
-          .find({ countryId }, { projection: { seatNumber: 1, justiceCharacterId: 1 } })
-          .toArray(),
-        scotusNominationsCollection(db)
-          .find({ countryId, status: "active" })
-          .sort({ proposedAt: -1 })
-          .toArray(),
-        electedOfficialsCollection(db).findOne({
-          countryId,
-          officeType: "president",
-          characterId: { $ne: null },
-        }),
-        authUser
-          ? charactersCollection(db).findOne(
-              { userId: new ObjectId(authUser.userId) },
-              { projection: { _id: 1 } }
-            )
-          : Promise.resolve(null),
-        getGameState(db),
-      ]);
+    const [seats, rawSeats, nominations, presidentOfficial, myCharacter] = await Promise.all([
+      getScotusComposition(db, countryId),
+      supremeCourtSeatsCollection(db)
+        .find({ countryId }, { projection: { seatNumber: 1, justiceCharacterId: 1 } })
+        .toArray(),
+      scotusNominationsCollection(db)
+        .find({ countryId, status: "active" })
+        .sort({ proposedAt: -1 })
+        .toArray(),
+      electedOfficialsCollection(db).findOne({
+        countryId,
+        officeType: "president",
+        characterId: { $ne: null },
+      }),
+      authUser
+        ? charactersCollection(db).findOne(
+            { userId: new ObjectId(authUser.userId) },
+            { projection: { _id: 1 } }
+          )
+        : Promise.resolve(null),
+    ]);
 
     const senatorOfficial = myCharacter
       ? await electedOfficialsCollection(db).findOne({
@@ -109,7 +106,6 @@ export async function GET(request: Request) {
       isSenator,
       isJustice: !!mySeat,
       mySeatNumber: mySeat?.seatNumber ?? null,
-      rpMode: gameState?.regionMode === "rp",
     });
   } catch (error) {
     return handleRouteError(error);

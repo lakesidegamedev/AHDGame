@@ -32,7 +32,6 @@ interface ScotusResponse {
   isSenator: boolean;
   isJustice: boolean;
   mySeatNumber: number | null;
-  rpMode?: boolean;
 }
 
 interface PartyOption {
@@ -94,7 +93,6 @@ export default function SupremeCourtClient({ countryId }: { countryId: CountryId
     selectedCharId: string;
     selectedNppId: string;
     selectedPartyId: string;
-    rpInstantConfirm: boolean;
   }>({
     mode: "character",
     characters: [],
@@ -102,7 +100,6 @@ export default function SupremeCourtClient({ countryId }: { countryId: CountryId
     selectedCharId: "",
     selectedNppId: "",
     selectedPartyId: "",
-    rpInstantConfirm: false,
   });
   const [submitting, setSubmitting] = useState(false);
   const [nominateError, setNominateError] = useState("");
@@ -192,7 +189,6 @@ export default function SupremeCourtClient({ countryId }: { countryId: CountryId
       selectedCharId: "",
       selectedNppId: "",
       selectedPartyId: "",
-      rpInstantConfirm: false,
     }));
     setNominateError("");
     setNominateModal(true);
@@ -223,7 +219,6 @@ export default function SupremeCourtClient({ countryId }: { countryId: CountryId
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           seatNumber: selectedSeatNumber,
-          ...(data?.rpMode && nominateForm.rpInstantConfirm ? { rpInstantConfirm: true } : {}),
           ...(nominateForm.mode === "character"
             ? { nomineeCharacterId: nominateForm.selectedCharId }
             : nominateForm.mode === "existing-npp"
@@ -579,8 +574,6 @@ export default function SupremeCourtClient({ countryId }: { countryId: CountryId
         selectedCharId={nominateForm.selectedCharId}
         selectedNppId={nominateForm.selectedNppId}
         selectedPartyId={nominateForm.selectedPartyId}
-        rpMode={data?.rpMode === true}
-        rpInstantConfirm={nominateForm.rpInstantConfirm}
         message={nominateError}
         submitting={submitting}
         onSeatChange={setSelectedSeatNumber}
@@ -588,9 +581,6 @@ export default function SupremeCourtClient({ countryId }: { countryId: CountryId
         onCharChange={(next) => setNominateForm((prev) => ({ ...prev, selectedCharId: next }))}
         onNppChange={(next) => setNominateForm((prev) => ({ ...prev, selectedNppId: next }))}
         onPartyChange={(next) => setNominateForm((prev) => ({ ...prev, selectedPartyId: next }))}
-        onRpInstantChange={(next) =>
-          setNominateForm((prev) => ({ ...prev, rpInstantConfirm: next }))
-        }
         onSubmit={handleNominate}
         onCancel={() => setNominateModal(false)}
       />

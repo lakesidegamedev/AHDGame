@@ -15,7 +15,6 @@ import { z } from "zod";
 import { createNotification } from "@/lib/notifications";
 import { CONGRESS_LIMITS, checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { createJusticeNomination } from "@/lib/scotus/nominateJustice";
-import { getGameState } from "@/lib/gameState";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 
@@ -24,7 +23,6 @@ const nominateSchema = z.object({
   nomineeCharacterId: schemas.objectId.optional(),
   nomineeNppId: schemas.objectId.optional(),
   nppLegalScholarParty: z.string().min(1).optional(),
-  rpInstantConfirm: z.boolean().optional(),
 });
 
 // POST /api/whitehouse/scotus/nominate — President nominates a player character or a generated NPP legal scholar for a vacant Court seat.
@@ -45,8 +43,7 @@ export async function POST(request: Request) {
 
     const parsed = await parseJsonBody(request, nominateSchema);
     if (!parsed.success) return errorResponse(parsed.status, parsed.error);
-    const { seatNumber, nomineeCharacterId, nomineeNppId, nppLegalScholarParty, rpInstantConfirm } =
-      parsed.data;
+    const { seatNumber, nomineeCharacterId, nomineeNppId, nppLegalScholarParty } = parsed.data;
 
     if (!nomineeCharacterId && !nomineeNppId && !nppLegalScholarParty) {
       return errorResponse(
@@ -56,11 +53,6 @@ export async function POST(request: Request) {
     }
 
     const db = await getDb();
-    const gameState = await getGameState(db);
-    const rpMode = gameState?.regionMode === "rp";
-    if (rpInstantConfirm && !rpMode) {
-      return errorResponse(403, "Instant Supreme Court seating is only enabled in RP mode");
-    }
 
     const presidentOfficial = await electedOfficialsCollection(db).findOne({
       countryId: "US",
@@ -84,7 +76,6 @@ export async function POST(request: Request) {
       seatNumber,
       proposedByPresidentId: presidentOfficial.characterId,
       proposedByPresidentName: myCharacter.name,
-      rpInstantConfirm: rpInstantConfirm === true && rpMode,
       ...(nomineeCharacterId
         ? { nomineeCharacterId: new ObjectId(nomineeCharacterId) }
         : nomineeNppId
@@ -94,15 +85,6 @@ export async function POST(request: Request) {
 
     if (!result.ok) {
       return errorResponse(400, result.error);
-    }
-
-    if (result.instantConfirmed) {
-      return NextResponse.json({
-        success: true,
-        nominationId: result.nominationId.toString(),
-        instantConfirmed: true,
-        message: `Seated ${result.nomineeName} on Supreme Court seat #${seatNumber} (RP instant slot, logged).`,
-      });
     }
 
     const senators = await electedOfficialsCollection(db)

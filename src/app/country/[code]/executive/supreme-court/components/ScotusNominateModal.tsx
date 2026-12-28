@@ -39,8 +39,6 @@ export function ScotusNominateModal({
   selectedCharId,
   selectedNppId = "",
   selectedPartyId,
-  rpMode = false,
-  rpInstantConfirm = false,
   message,
   submitting,
   onSeatChange,
@@ -48,7 +46,6 @@ export function ScotusNominateModal({
   onCharChange,
   onNppChange,
   onPartyChange,
-  onRpInstantChange,
   onSubmit,
   onCancel,
 }: {
@@ -62,8 +59,6 @@ export function ScotusNominateModal({
   selectedCharId: string;
   selectedNppId?: string;
   selectedPartyId: string;
-  rpMode?: boolean;
-  rpInstantConfirm?: boolean;
   message: string;
   submitting: boolean;
   onSeatChange: (seatNumber: number) => void;
@@ -71,7 +66,6 @@ export function ScotusNominateModal({
   onCharChange: (id: string) => void;
   onNppChange?: (id: string) => void;
   onPartyChange: (id: string) => void;
-  onRpInstantChange?: (value: boolean) => void;
   onSubmit: () => void;
   onCancel: () => void;
 }) {
@@ -190,7 +184,6 @@ export function ScotusNominateModal({
             }))}
             selectedId={selectedNppId || null}
             onSelect={(id) => onNppChange?.(id)}
-            rpInstantLabel={rpMode ? "RP instant slot available" : null}
             emptyMessage="No eligible AI candidates found."
           />
         </div>
@@ -218,19 +211,6 @@ export function ScotusNominateModal({
             ideology is computed from their own generated positions, not yours.
           </p>
         </>
-      )}
-
-      {rpMode && onRpInstantChange && (
-        <label className="mb-4 flex items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-body-sm text-foreground">
-          <input
-            type="checkbox"
-            checked={rpInstantConfirm}
-            onChange={(e) => onRpInstantChange(e.target.checked)}
-          />
-          <span>
-            RP mode: seat immediately without waiting for Senate vote (recorded in audit log).
-          </span>
-        </label>
       )}
 
       {message && (

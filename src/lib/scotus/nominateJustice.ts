@@ -9,11 +9,9 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { supremeCourtSeatsCollection } from "@/lib/db/repositories/supremeCourtSeats";
 import { scotusNominationsCollection } from "@/lib/db/repositories/scotusNominations";
-import { recordAudit } from "@/lib/audit/recordAudit";
-import { computeJusticeIdeology } from "@/lib/scotus/ideology";
-import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
+import { NPP_BILL_VOTING_DURATION_HOURS } from "@/lib/nppAutonomy/constants";
 
-const VOTING_DURATION_HOURS = 24;
+const VOTING_DURATION_HOURS = NPP_BILL_VOTING_DURATION_HOURS;
 const VOTING_DURATION_MS = VOTING_DURATION_HOURS * 60 * 60 * 1000;
 
 export interface NominateJusticeParams {
@@ -34,13 +32,10 @@ export interface NominateJusticeParams {
    * from the president's own position.
    */
   generateNppLegalScholar?: { party: string };
-  /** RP-mode only: immediately seats the nominee without a Senate wait, with audit log. */
-  rpInstantConfirm?: boolean;
 }
 
 export type NominateJusticeResult =
-  | { ok: true; nominationId: ObjectId; nomineeName: string; instantConfirmed?: boolean }
-  | { ok: false; error: string };
+  { ok: true; nominationId: ObjectId; nomineeName: string } | { ok: false; error: string };
 
 /**
  * Create a SCOTUS nomination for a vacant seat. Mirrors the cabinet-nomination
@@ -124,7 +119,6 @@ export async function createJusticeNomination(
   const votingEndsAt = new Date(gameTimeForVote.effectiveNow.getTime() + VOTING_DURATION_MS);
   const votingEndsOnTurn = gameTimeForVote.currentTurn + VOTING_DURATION_HOURS;
 
-  const status = params.rpInstantConfirm ? "confirmed" : "active";
   const nomination: Omit<ScotusNomination, "_id"> = {
     countryId: params.countryId,
     seatNumber: params.seatNumber,
@@ -135,15 +129,14 @@ export async function createJusticeNomination(
     nomineeParty,
     proposedByPresidentId: params.proposedByPresidentId,
     proposedByPresidentName: params.proposedByPresidentName,
-    status,
+    status: "active",
     votesFor: 0,
     votesAgainst: 0,
     votesAbstain: 0,
     votes: {},
     votingStartedAt: now,
-    votingEndsAt: params.rpInstantConfirm ? now : votingEndsAt,
-    votingEndsOnTurn: params.rpInstantConfirm ? gameTimeForVote.currentTurn : votingEndsOnTurn,
-    ...(params.rpInstantConfirm ? { confirmedAt: now } : {}),
+    votingEndsAt,
+    votingEndsOnTurn,
     proposedAt: now,
     createdAt: now,
     updatedAt: now,
@@ -154,90 +147,15 @@ export async function createJusticeNomination(
     ...nomination,
   } as ScotusNomination);
 
-  if (params.rpInstantConfirm) {
-    const personal = (await loadNomineePersonalPositions(db, nomination)) ?? {
-      economic: 0,
-      social: 0,
-    };
-    const partyDoc = nomineeParty
-      ? await politicalPartiesCollection(db).findOne(
-          { countryId: params.countryId, id: nomineeParty },
-          { projection: { economicPosition: 1, socialPosition: 1 } }
-        )
-      : null;
-    const ideology = computeJusticeIdeology(personal, {
-      economicPosition: partyDoc?.economicPosition ?? 0,
-      socialPosition: partyDoc?.socialPosition ?? 0,
-    });
-    await supremeCourtSeatsCollection(db).updateOne(
-      { _id: seat._id },
-      {
-        $set: {
-          justiceMode: nomineeMode,
-          justiceCharacterId: nomineeCharacterId,
-          justiceNppId: nomineeNppId,
-          justiceName: nomineeName,
-          justiceParty: nomineeParty ?? null,
-          economicLean: ideology.economicLean,
-          socialLean: ideology.socialLean,
-          seatedAt: now,
-          seatedAtTurn: gameTimeForVote.currentTurn,
-          vacantSinceTurn: null,
-          vacancyReminderStage: null,
-          isDivergent: true,
-          updatedAt: now,
-        },
-      }
-    );
-    recordAudit({
-      source: "api",
-      phase: "scotus.nominate",
-      action: "scotus.rp_instant_confirm",
-      category: "governance",
-      outcome: "ok",
-      actor: {
-        kind: "player",
-        characterId: params.proposedByPresidentId,
-        name: params.proposedByPresidentName,
-      },
-      subject: {
-        type: "scotusSeat",
-        id: String(params.seatNumber),
-        name: `Seat ${params.seatNumber}`,
-      },
-      counterparty: {
-        type: nomineeMode,
-        id: nomineeNppId ?? nomineeCharacterId ?? undefined,
-        name: nomineeName,
-      },
-      delta: [{ field: "justiceName", before: null, after: nomineeName }],
-    });
-  }
-
   sendCountryGameEvent("US", {
-    title: params.rpInstantConfirm ? "Supreme Court Appointment (RP)" : "Supreme Court Nomination",
-    description: params.rpInstantConfirm
-      ? `**${nomineeName}** was immediately seated on Seat ${params.seatNumber} of the Supreme Court by President ${params.proposedByPresidentName} (RP mode instant slot).`
-      : `**${nomineeName}** has been nominated for Seat ${params.seatNumber} of the Supreme Court by President ${params.proposedByPresidentName}.`,
+    title: "Supreme Court Nomination",
+    description: `**${nomineeName}** has been nominated for Seat ${params.seatNumber} of the Supreme Court by President ${params.proposedByPresidentName}.`,
     color: DISCORD_COLORS.scotusRuling,
-    fields: [
-      {
-        name: "Status",
-        value: params.rpInstantConfirm
-          ? "Seated (RP instant slot)"
-          : "Awaiting Senate confirmation",
-        inline: true,
-      },
-    ],
+    fields: [{ name: "Status", value: "Awaiting Senate confirmation", inline: true }],
     ...(nomineeAvatarUrl ? { thumbnail: { url: nomineeAvatarUrl } } : {}),
   }).catch(() => {});
 
-  return {
-    ok: true,
-    nominationId: result.insertedId,
-    nomineeName,
-    instantConfirmed: Boolean(params.rpInstantConfirm),
-  };
+  return { ok: true, nominationId: result.insertedId, nomineeName };
 }
 
 /** Fetch the nominee's personal PolicyPositions + party, for ideology computation at confirmation. */

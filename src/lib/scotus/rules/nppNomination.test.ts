@@ -70,12 +70,8 @@ describe("playerNominationDeadlineTurn", () => {
 });
 
 describe("playerNominationGraceElapsed", () => {
-  it("keeps standard multiplayer on the full 96-turn grace window", () => {
+  it("keeps the full 96-turn grace window before automatic fallback", () => {
     expect(playerNominationGraceElapsed(100, 195)).toBe(false);
     expect(playerNominationGraceElapsed(100, 196)).toBe(true);
-  });
-  it("allows immediate fallback only when rpMode is explicitly true", () => {
-    expect(playerNominationGraceElapsed(100, 100, { rpMode: true })).toBe(true);
-    expect(playerNominationGraceElapsed(100, 100, { rpMode: false })).toBe(false);
   });
 });

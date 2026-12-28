@@ -20,14 +20,12 @@ export function playerNominationDeadlineTurn(
   return vacantSinceTurn == null ? null : vacantSinceTurn + SCOTUS_PLAYER_NOMINATION_GRACE_TURNS;
 }
 
-/** True once a player President has had the whole grace window and nominated no one, or immediately in RP mode. */
+/** True once a player President has had the whole grace window and nominated no one. */
 export function playerNominationGraceElapsed(
   vacantSinceTurn: number | null | undefined,
-  currentTurn: number,
-  options?: { rpMode?: boolean }
+  currentTurn: number
 ): boolean {
   if (vacantSinceTurn == null) return false;
-  if (options?.rpMode === true) return true;
   return currentTurn >= vacantSinceTurn + SCOTUS_PLAYER_NOMINATION_GRACE_TURNS;
 }
 
