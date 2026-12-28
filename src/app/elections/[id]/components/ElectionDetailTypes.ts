@@ -298,6 +298,7 @@ export interface ElectionDetail {
   snapshotHistory: SnapshotPoint[];
   generalVotes: GeneralVotes | null;
   myCharId: string | null;
+  myCountryId?: string | null;
   myEndorsedCandidateId: string | null;
   /** The reader's party, set for presidential primaries only. */
   myPartyId?: string | null;
@@ -309,6 +310,7 @@ export interface ElectionDetail {
     pausedAt: string | null;
     lastTurnProcessed?: string | null;
     currentTurn?: number | null;
+    regionMode?: "full" | "rp";
   } | null;
 
   /**

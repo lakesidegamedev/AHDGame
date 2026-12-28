@@ -79,7 +79,7 @@ import {
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { billsCollection } from "@/lib/db/repositories/bills";
 import {
-  isUsHouseUnicameralRpRouting,
+  isRpUnicameralNationalRouting,
   shouldRouteUsHouseBillDirectlyToExecutive,
 } from "./rpChamberRouting";
 import { openPresidentialRatification } from "@/lib/countries/us/elections/presidentialRatification";
@@ -866,10 +866,10 @@ async function closeChamberVoteStage(
         }
       }
 
-      // RP-mode US congress is unicameral (no Senate seats): route passed House
-      // bills straight to Presidential assent/veto so they never stall.
+      // RP mode uses one combined national legislative chamber: route passed
+      // national lower-chamber bills directly past any suppressed upper chamber.
       if (
-        await isUsHouseUnicameralRpRouting(db, {
+        await isRpUnicameralNationalRouting(db, {
           configCountry: config.country,
           configLevel: config.level,
           billCountryId: bill.countryId,
@@ -880,7 +880,7 @@ async function closeChamberVoteStage(
         const execStage = config.stages.find(
           (s): s is ExecutiveActionStage => s.kind === "executiveAction"
         );
-        if (execStage) {
+        if (execStage && execStage.windowHours !== 0 && config.lordsRevisionFlavor == null) {
           await enterExecutive(
             db,
             bill,
@@ -892,8 +892,21 @@ async function closeChamberVoteStage(
             result,
             claimRevision
           );
-          return;
+        } else {
+          await enterSigned(
+            db,
+            config,
+            bill,
+            stage.status,
+            stage.voteField,
+            fields,
+            now,
+            currentTurn,
+            result,
+            claimRevision
+          );
         }
+        return;
       }
 
       const omnibusPlan = planOmnibusChamberPass(config, bill, now);

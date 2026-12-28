@@ -756,7 +756,33 @@ interface MaterializeType {
 const round5 = (n: number) => Math.round(n * 1e5) / 1e5;
 
 /** Types that carry their own per-option cost fractions and claim no domain share. */
-const HAND_PRICED_TYPE_IDS: ReadonlySet<string> = new Set(MODERN_ERA_TYPE_IDS);
+const HAND_PRICED_TYPE_IDS: ReadonlySet<string> = new Set([
+  ...MODERN_ERA_TYPE_IDS,
+  "it_2027_ai_digital_code",
+  "it_2027_building_efficiency",
+  "it_2027_demographic_support",
+  "it_2027_differentiated_autonomy",
+  "it_2027_energy_security",
+  "it_2027_eu_fiscal_pact",
+  "it_2027_pnrr_infrastructure",
+  "it_2027_transition_5_0",
+  "tr_2027_central_bank_mandate",
+  "tr_2027_defense_localization",
+  "tr_2027_digital_sovereignty",
+  "tr_2027_earthquake_resilience",
+  "tr_2027_energy_hub_act",
+  "tr_2027_industrial_corridor",
+  "tr_2027_inflation_stabilization",
+  "tr_2027_social_housing_program",
+  "ukr_2027_cyber_defense_shield",
+  "ukr_2027_drone_localization",
+  "ukr_2027_eu_judicial_reform",
+  "ukr_2027_grid_decentralization",
+  "ukr_2027_martial_mobilization",
+  "ukr_2027_reconstruction_fund",
+  "ukr_2027_veteran_reintegration",
+  "ukr_2027_war_risk_insurance",
+]);
 
 /** Group key for the per-domain type count: country scope + policy domain. */
 function domainKey(type: MaterializeType): string {

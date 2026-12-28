@@ -96,6 +96,7 @@ export function GeneralPhaseView({
   // by demographic reach (projected), while presidential / FPTP-per-seat
   // races show a running tally.
   const isUS = countryHasFeature("usUi", election.countryId);
+  const isRpMode = election.gameState?.regionMode === "rp";
   const isProjectedGeneral = !countryHasFeature("usUi", election.countryId);
 
   // The running-mate selector is offered for any president-with-VP-ticket
@@ -188,7 +189,7 @@ export function GeneralPhaseView({
 
   const detailPanes: RaceDetailPane[] = tabbedDetail
     ? [
-        ...(isUS && election.myCharId
+        ...(isUS && !isRpMode && election.myCharId
           ? [
               {
                 id: "presence",
@@ -203,7 +204,7 @@ export function GeneralPhaseView({
         ...(trends && (!localInPrimary || hasTrendData)
           ? [{ id: "trends", label: "Trends", content: trends }]
           : []),
-        ...(isUS && (!localInPrimary || hasStateVotes)
+        ...(isUS && !isRpMode && (!localInPrimary || hasStateVotes)
           ? [{ id: "drivers", label: "State drivers", content: stateDrivers }]
           : []),
         ...(participation
@@ -327,7 +328,7 @@ export function GeneralPhaseView({
             Renders null for races with no ledger. */}
         {!tabbedDetail && election.electionType === "president" && !localInPrimary && factorLedger}
 
-        {!tabbedDetail && isUS && election.electionType === "president" && !localInPrimary
+        {!tabbedDetail && isUS && !isRpMode && election.electionType === "president" && !localInPrimary
           ? stateDrivers
           : null}
 

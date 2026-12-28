@@ -52,6 +52,7 @@ import {
   ELECTION_SUMMARY_NPP_PROJECTION,
 } from "./electionSummaryProjections";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
+import { isElectionRouteSeatId } from "./electionParamResolution";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
@@ -89,12 +90,7 @@ export { _enrichElection } from "./enrichElection";
  * rather than a 24-character ObjectId hex string.
  */
 export function isSeatId(id: string): boolean {
-  if (isHexObjectIdString(id)) return false;
-  const parts = id.split("-");
-  if (parts.length < 2) return false;
-  // First segment must be a 2-letter country code
-  if (!/^[A-Z]{2}$/i.test(parts[0])) return false;
-  return true;
+  return isElectionRouteSeatId(id);
 }
 
 // ---------------------------------------------------------------------------

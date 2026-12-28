@@ -738,6 +738,61 @@ describe("processChallengerGeneration RP general-only supply", () => {
     expect(filed).toBe(11);
   });
 
+  it("reuses free regional NPPs for nationwide presidential races in RP mode", async () => {
+    const ukrPres = {
+      _id: new ObjectId(),
+      electionType: "president",
+      state: "UKR",
+      countryId: "UKR",
+      cycle: 0,
+      status: "active",
+      totalSeats: 1,
+      primaryDurationHours: 0,
+      primaryEndTurn: 1,
+      endTurn: 13,
+      startTurn: 1,
+    } as unknown as Election;
+    const free1 = {
+      _id: new ObjectId(),
+      name: "Olena Koval",
+      party: "1",
+      countryId: "UKR",
+      homeState: "UKR_ALL",
+      retiredAt: null,
+      isTechnocrat: false,
+    };
+    const free2 = {
+      _id: new ObjectId(),
+      name: "Andriy Bondar",
+      party: "2",
+      countryId: "UKR",
+      homeState: "UKR_ALL",
+      retiredAt: null,
+      isTechnocrat: false,
+    };
+    const { insertedCandidates } = mountWorld(db, {
+      currentTurn: 1,
+      regionMode: "rp",
+      elections: [ukrPres],
+      parties: [defaultParty("UKR", 1), defaultParty("UKR", 2)],
+      freeNpps: [free1 as never, free2 as never],
+      officials: [],
+      statePartyOrgs: [
+        { ...spo("UKR_ALL", "1"), countryId: "UKR" },
+        { ...spo("UKR_ALL", "2"), countryId: "UKR" },
+      ],
+    });
+
+    const filed = await processChallengerGeneration(new Date());
+
+    // Two large parties in a single-seat RP race target 2 candidates each (4 total),
+    // and both free UKR_ALL NPPs must be reused in the UKR-wide presidential contest.
+    expect(filed).toBe(4);
+    const names = insertedCandidates.map((d) => d.characterName);
+    expect(names).toContain("Andriy Bondar");
+    expect(names).toContain("Olena Koval");
+  });
+
   it("keeps the 1-per-party floor when regionMode is not rp", async () => {
     const chamber = {
       _id: new ObjectId(),

@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { STATE_FLAGS } from "@/lib/constants/flags";
+import { COUNTRY_CONFIGS } from "@/lib/constants/countriesTables";
+import { STATE_FLAGS, getCountryFlagUrl } from "@/lib/constants/flags";
 
-// GET /api/flags/[stateId] — Proxies state/regional flag images from Wikimedia.
+// GET /api/flags/[stateId] - Proxies state/regional flag images from Wikimedia.
 // Proxying instead of redirecting avoids browser hotlink blocks and lets us
 // set cache headers so Wikimedia is only hit once per flag per day.
 // Auth: public
@@ -15,6 +16,17 @@ export async function GET(
 
   const wikimediaUrl = STATE_FLAGS[id];
   if (!wikimediaUrl) {
+    if (id.endsWith("_ALL")) {
+      const countryCode = id.slice(0, -4);
+      if (Object.prototype.hasOwnProperty.call(COUNTRY_CONFIGS, countryCode)) {
+        return NextResponse.redirect(getCountryFlagUrl(countryCode), {
+          status: 307,
+          headers: {
+            "Cache-Control": "public, max-age=86400",
+          },
+        });
+      }
+    }
     return new NextResponse("Not Found", { status: 404 });
   }
 

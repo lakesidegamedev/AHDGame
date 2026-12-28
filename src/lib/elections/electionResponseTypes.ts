@@ -122,6 +122,7 @@ export interface GameStateData {
   lastTurnProcessed: Date | null;
   currentTurn: number;
   effectiveNow: string;
+  regionMode?: "full" | "rp";
 }
 
 export interface ElectionResponse {
@@ -245,6 +246,7 @@ export interface ElectionResponse {
   snapshotHistory: SnapshotEntry[] | null;
   generalVotes: GeneralVotesData | null;
   myCharId: string | null;
+  myCountryId?: string | null;
   myEndorsedCandidateId: string | null;
   /** The reader's party, set for presidential primaries only. */
   myPartyId?: string | null;

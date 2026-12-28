@@ -7,6 +7,8 @@ export interface EntryRuleRace {
   inPrimary: boolean;
   isEnded: boolean;
   myCharId: string | null;
+  countryId?: string | null;
+  myCountryId?: string | null;
   /** The viewer withdrew from this race and may not re-enter. */
   viewerWithdrew?: boolean;
   primaryDurationHours?: number | null;
@@ -18,6 +20,13 @@ export function raceEntryBlock(e: EntryRuleRace, amInRace: boolean) {
   if (e.isEnded) return "raceEnded";
   if (amInRace) return "alreadyEntered";
   if (e.viewerWithdrew) return "alreadyWithdrew";
+  if (
+    e.myCountryId &&
+    e.countryId &&
+    e.myCountryId.toUpperCase() !== e.countryId.toUpperCase()
+  ) {
+    return "wrongCountry";
+  }
   if (!e.inPrimary && e.isGeneralOnly !== true && e.primaryDurationHours !== 0)
     return "nominationsUnavailable";
   if (e.myCharId === null) return "characterRequired";

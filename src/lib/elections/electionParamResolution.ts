@@ -1,18 +1,18 @@
 import { ObjectId, type Db } from "mongodb";
+import { COUNTRY_CONFIGS } from "@/lib/constants/countriesTables";
 import type { Election } from "@/lib/db/types/election";
 import { isHexObjectIdString } from "@/lib/utils/objectIdHex";
 import { electionsCollection } from "@/lib/db/repositories/elections";
 
 /**
- * True when `id` is a seat slug (e.g. US-president), not a 24-char hex ObjectId.
+ * True when `id` is a seat slug (e.g. US-president, UKR-president), not a 24-char hex ObjectId.
  * Mirrors GET /api/elections/[id].
  */
 export function isElectionRouteSeatId(id: string): boolean {
   if (isHexObjectIdString(id)) return false;
   const parts = id.split("-");
   if (parts.length < 2) return false;
-  if (!/^[A-Z]{2}$/i.test(parts[0])) return false;
-  return true;
+  return Object.prototype.hasOwnProperty.call(COUNTRY_CONFIGS, parts[0].toUpperCase());
 }
 
 async function findElectionForSeatId(db: Db, seatId: string): Promise<Election | null> {

@@ -682,6 +682,7 @@ async function prepare_enrichElection(
   let snapshotHistory: SnapshotEntry[] | null = null;
   let generalVotes: GeneralVotesData | null = null;
   let myEndorsedCandidateId: string | null = null;
+  let myCountryId: string | null = null;
   let myPartyId: string | null = null;
   let myCampaignId: string | null = null;
   /** Read-through of the tally's economic-referendum snapshot (president only). */
@@ -772,6 +773,12 @@ async function prepare_enrichElection(
         myCampaignId = value;
       },
       myCharId,
+      get myCountryId() {
+        return myCountryId;
+      },
+      set myCountryId(value: typeof myCountryId) {
+        myCountryId = value;
+      },
       get myEndorsedCandidateId() {
         return myEndorsedCandidateId;
       },

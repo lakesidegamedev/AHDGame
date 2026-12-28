@@ -103,7 +103,7 @@ const executiveSurface: ExecutiveSurfaceConfig = {
   deskKind: "orders",
   deskLabel: "Directives",
   rosterTitle: "Council of Ministers",
-  heroImage: "/api/images/hero/ukraine",
+  heroImage: "/static/heroes/countries/ukr.webp",
   heroAlt: "Supreme Soviet, Kyiv",
 };
 
@@ -223,7 +223,7 @@ const executiveSurface2027: ExecutiveSurfaceConfig = {
   deskKind: "orders",
   deskLabel: "Decrees",
   rosterTitle: "Cabinet of Ministers",
-  heroImage: "/api/images/hero/ukraine",
+  heroImage: "/static/heroes/countries/ukr.webp",
   heroAlt: "Verkhovna Rada, Kyiv",
 };
 
