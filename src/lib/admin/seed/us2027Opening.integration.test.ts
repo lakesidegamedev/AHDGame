@@ -95,7 +95,6 @@ describe("real US 2027 opening pipeline", () => {
   });
   it("opens the UK, Japan, Germany and China close to balance and refits once", async () => {
     const { settlePendingProgramFits } = await import("@/lib/budget/openingProgramFit");
-    const { refreshNationalBudgetRevenue } = await import("@/lib/budget/revenue");
     const read = () =>
       db
         .collection("federalBudget")
@@ -110,7 +109,6 @@ describe("real US 2027 opening pipeline", () => {
     await db
       .collection("federalBudget")
       .updateMany({ countryId: "UK" }, { $mul: { "debt.interestRate": 1.5 } });
-    await refreshNationalBudgetRevenue(db, ["UK"]);
     await settlePendingProgramFits(db, 1);
     expect((await read()).every((b) => b.openingProgramFitPending)).toBe(true);
     await settlePendingProgramFits(db, 2);

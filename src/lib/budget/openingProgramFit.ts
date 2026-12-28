@@ -42,6 +42,8 @@ export async function fitOpeningProgramBook(
   refitLater = false
 ): Promise<boolean> {
   const budgetId = getNationalBudgetId(countryId);
+  // Coupons and grants booked since the last refresh would otherwise be missed.
+  if (!refitLater) await refreshNationalBudgetRevenue(db, [budgetId]);
   const budget = await federalBudgetCollection(db).findOne({ _id: budgetId });
   if (!budget?.revenue || !budget.spending) return false;
   const { items } = await calculateFederalLawAnnualCosts(db, budget);
