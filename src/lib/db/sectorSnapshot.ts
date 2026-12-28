@@ -11,7 +11,12 @@ import type { MacroMetricsDoc } from "./types/macroMetrics";
 import type { StateMetrics } from "./types/stateMetrics";
 
 type NppCashSnapshot = Pick<NPP, "_id" | "countryId" | "nppInvestmentCashAnchor">;
-type CouponSnapshot = { budgetId: string; claim: FundedSovereignCouponClaim };
+type CouponSnapshot = {
+  budgetId: string;
+  paidLocal?: number;
+  paidScale?: number;
+  claim: FundedSovereignCouponClaim;
+};
 
 type ProjectedSnapshot =
   | CorporateSector

@@ -1099,11 +1099,16 @@ describe("bounded open-claim load", () => {
     };
   }
 
-  it("loads affordable claims plus the claims a prior receipt or batch already owns", async () => {
+  it("loads affordable claims, oversized open player claims, and receipt-owned claims", async () => {
     const db = world(100);
+    const poolOver = claimRecord("sovereign-coupon:pool:11", 11, 500, 0);
+    poolOver.claim.holders = [
+      { kind: "publicFloat", amountLocal: 500, amountAnchor: 500, currencyCode: "USD" },
+    ];
     db.seed("sovereignCouponClaims", [
       claimRecord("sovereign-coupon:a:10", 10, 60, 0),
       claimRecord("sovereign-coupon:a:11", 11, 500, 0),
+      poolOver,
       claimRecord("sovereign-coupon:a:12", 12, 700, 0),
     ] as unknown as Array<Record<string, unknown>>);
     const owned = new Set(["sovereign-coupon:a:12"]);
@@ -1115,10 +1120,11 @@ describe("bounded open-claim load", () => {
     );
     expect(loaded.map((claim) => claim.id).sort()).toEqual([
       "sovereign-coupon:a:10",
+      "sovereign-coupon:a:11",
       "sovereign-coupon:a:12",
     ]);
     expect(await firstOpenSovereignCouponDueTurn(db as unknown as Db, "US")).toBe(10);
-    expect(await openSovereignCouponPoolCurrencies(db as unknown as Db, "US")).toEqual([]);
+    expect(await openSovereignCouponPoolCurrencies(db as unknown as Db, "US")).toEqual(["USD"]);
   });
 
   it("caps the oldest claims but always loads player and receipt-owned claims", async () => {
@@ -1279,8 +1285,9 @@ describe("coupon payee lock keys", () => {
     return keys;
   }
 
-  it("locks only the payees of claims the budget's cash can pay", async () => {
+  it("locks payees of affordable claims and oversized player claims, but skips oversized synthetic claims", async () => {
     const db = world(5_000);
+    const fundId = new ObjectId("650000000000000000000024");
     db.seed("sovereignCouponClaims", [
       seededClaim({
         id: "sovereign-coupon:c:8",
@@ -1294,6 +1301,24 @@ describe("coupon payee lock keys", () => {
         amountLocal: 9_000,
         holderId: arrearsPayeeId,
       }),
+      {
+        _id: "sovereign-coupon:f:9",
+        budgetId: "US",
+        order: 1,
+        createdAt: new Date(),
+        claim: {
+          id: "sovereign-coupon:f:9",
+          bondId: bondId.toHexString(),
+          dueTurn: 9,
+          countryId: "US",
+          currencyCode: "USD",
+          amountLocal: 9_000,
+          anchorRate: 1,
+          holders: [
+            { kind: "fund", id: fundId.toHexString(), amountLocal: 9_000, amountAnchor: 9_000 },
+          ],
+        },
+      },
     ] as unknown as Array<Record<string, unknown>>);
 
     const keys = await settleableSovereignCouponHolderKeys(
@@ -1301,7 +1326,12 @@ describe("coupon payee lock keys", () => {
       new Map([["US", 5_000]]),
       []
     );
-    expect([...(keys.get("US") ?? [])]).toEqual([`characters:${firstPayeeId.toHexString()}`]);
+    expect([...(keys.get("US") ?? [])].sort()).toEqual(
+      [
+        `characters:${firstPayeeId.toHexString()}`,
+        `characters:${arrearsPayeeId.toHexString()}`,
+      ].sort()
+    );
 
     // A Treasury with nothing to spend settles nothing, so it holds no payee
     // lock and no longer serialises the lanes of every country it shares one
@@ -1412,10 +1442,10 @@ describe("coupon payee lock keys", () => {
       priorPayouts: [],
     });
 
-    expect(savedBudget(db).treasuryCashLocal).toBe(500);
+    expect(savedBudget(db).treasuryCashLocal).toBe(0);
     expect(characterCash(db, firstPayeeId)).toBe(300);
     expect(characterCash(db, secondPayeeId)).toBe(200);
-    expect(characterCash(db, arrearsPayeeId)).toBe(0);
+    expect(characterCash(db, arrearsPayeeId)).toBe(500);
     const batch = db
       .collection("bankMoneyMoves")
       .docs.find((doc) => doc._id === couponBatchKey("US", 12)) as {
@@ -1434,8 +1464,297 @@ describe("coupon payee lock keys", () => {
     expect(moneyWrites.sort()).toEqual([
       "characters:650000000000000000000021",
       "characters:650000000000000000000022",
+      "characters:650000000000000000000023",
       "federalBudget:US",
     ]);
     for (const key of moneyWrites) expect(locked.has(key)).toBe(true);
+  });
+});
+
+describe("player-first priority and partial arrears paydowns", () => {
+  const corpId = new ObjectId("650000000000000000000081");
+  const fundId = new ObjectId("650000000000000000000082");
+
+  function turkeyWorld(treasuryCashLocal: number): InMemoryDb {
+    const db = createInMemoryDb();
+    db.seed("federalBudget", [
+      {
+        _id: "TR",
+        countryId: "TR",
+        treasuryBalance: 0,
+        treasuryCashLocal,
+        sovereignCouponFrozenThrough: { "btr-corp": 10, "btr-pool": 501 },
+      },
+    ]);
+    db.seed("corporations", [
+      { _id: corpId, countryId: "US", liquidCurrencyCode: "USD", liquidCapital: 0 },
+    ]);
+    db.seed("indexFunds", [{ _id: fundId, cashAnchor: 0 }]);
+    db.seed("bondMarketPools", [{ _id: "TRY", cashLocal: 0, lifetime: { couponsIn: 0 } }]);
+    return db;
+  }
+
+  function trCorpClaim(
+    dueTurn: number,
+    amountLocal: number,
+    fundShare = 0
+  ): SovereignCouponClaimRecord {
+    const rate = 40;
+    const usdPerAnchor = 0.8;
+    const id = `sovereign-coupon:tr-corp:${dueTurn}`;
+    const corpLocal = amountLocal * (1 - fundShare);
+    const fundLocal = amountLocal * fundShare;
+    const holders: FundedSovereignCouponClaim["holders"] = [
+      {
+        kind: "corporation",
+        id: corpId.toHexString(),
+        amountLocal: corpLocal,
+        amountAnchor: corpLocal / rate,
+        currencyCode: "TRY",
+        payeeCurrencyCode: "USD",
+        payeeLocalPerAnchor: usdPerAnchor,
+        payeeCountryId: "US",
+        payeeCurrencyFieldPresent: true,
+        payeeCurrencyFieldValue: "USD",
+        payeeCurrencyUsesCountryFallback: false,
+      },
+    ];
+    if (fundLocal > 0) {
+      holders.push({
+        kind: "fund",
+        id: fundId.toHexString(),
+        amountLocal: fundLocal,
+        amountAnchor: fundLocal / rate,
+      });
+    }
+    return {
+      _id: id,
+      budgetId: "TR",
+      order: 1,
+      createdAt: new Date(),
+      claim: {
+        id,
+        bondId: "tr-corp",
+        dueTurn,
+        countryId: "TR",
+        currencyCode: "TRY",
+        amountLocal,
+        anchorRate: rate,
+        holders,
+      },
+    };
+  }
+
+  function trPoolClaim(dueTurn: number, amountLocal: number): SovereignCouponClaimRecord {
+    const rate = 40;
+    const id = `sovereign-coupon:tr-pool:${dueTurn}`;
+    return {
+      _id: id,
+      budgetId: "TR",
+      order: 0,
+      createdAt: new Date(),
+      claim: {
+        id,
+        bondId: "tr-pool",
+        dueTurn,
+        countryId: "TR",
+        currencyCode: "TRY",
+        amountLocal,
+        anchorRate: rate,
+        holders: [
+          {
+            kind: "publicFloat",
+            amountLocal,
+            amountAnchor: amountLocal / rate,
+            currencyCode: "TRY",
+          },
+        ],
+      },
+    };
+  }
+
+  it("pays player corporate arrears ahead of older synthetic bond-pool arrears and blocks synthetic drain while player arrears remain", async () => {
+    const db = turkeyWorld(200_000);
+    db.seed("sovereignCouponClaims", [
+      trPoolClaim(500, 150_000),
+      trPoolClaim(501, 20_000),
+      trCorpClaim(570, 160_000),
+      trCorpClaim(571, 160_000),
+    ] as unknown as Array<Record<string, unknown>>);
+
+    const budget = db.collection("federalBudget").docs[0] as unknown as FederalBudget & {
+      treasuryCashLocal: number;
+    };
+    // fiscalScale is omitted (stage 0, matching live worlds).
+    await settleFundedSovereignCoupons(db as unknown as Db, budget, {
+      turn: 972,
+      bonds: [],
+      anchorRate: 40,
+      forexEnabled: true,
+      corporateQuotes: new Map(),
+      priorPayouts: await loadSovereignCouponPriorPayouts(db as unknown as Db, 972),
+    });
+
+    // 160k paid dueTurn 570 in full, and the remaining 40k partially paid
+    // dueTurn 571. Older synthetic bond-pool claims got zero while player
+    // arrears remained unpaid.
+    expect(budget.treasuryCashLocal).toBeCloseTo(0, 6);
+    expect(db.collection("bondMarketPools").docs[0].cashLocal).toBe(0);
+    // 200,000 TRY / 40 * 0.8 USD = 4,000 USD credited to the corporation.
+    expect(
+      (db.collection("corporations").docs[0] as { liquidCapital: number }).liquidCapital
+    ).toBeCloseTo(4_000, 6);
+    const records = db.collection("sovereignCouponClaims")
+      .docs as unknown as SovereignCouponClaimRecord[];
+    expect(records.find((row) => row._id === "sovereign-coupon:tr-corp:570")?.settledTurn).toBe(
+      972
+    );
+    expect(records.find((row) => row._id === "sovereign-coupon:tr-corp:571")).toMatchObject({
+      paidLocal: 40_000,
+      lastPartialTurn: 972,
+      lastPartialAmountLocal: 40_000,
+    });
+    expect(
+      records.find((row) => row._id === "sovereign-coupon:tr-corp:571")?.settledTurn
+    ).toBeUndefined();
+
+    // Next turn arrives with 250k: finishes the remaining 120k of dueTurn 571,
+    // leaving 130k which pays the 20k synthetic claim (150k is still > 130k).
+    budget.treasuryCashLocal = 250_000;
+    await settleFundedSovereignCoupons(db as unknown as Db, budget, {
+      turn: 973,
+      bonds: [],
+      anchorRate: 40,
+      forexEnabled: true,
+      corporateQuotes: new Map(),
+      priorPayouts: await loadSovereignCouponPriorPayouts(db as unknown as Db, 973),
+    });
+
+    // Corporation now has 100% of both 160k claims: 320,000 / 40 * 0.8 = 6,400 USD.
+    expect(
+      (db.collection("corporations").docs[0] as { liquidCapital: number }).liquidCapital
+    ).toBeCloseTo(6_400, 6);
+    // Once all player claims are settled, the 20k pool claim settles cleanly.
+    expect(db.collection("bondMarketPools").docs[0].cashLocal).toBeCloseTo(20_000, 6);
+    expect(budget.treasuryCashLocal).toBeCloseTo(110_000, 6);
+    expect(openClaims(db).map((row) => row.id)).toEqual(["sovereign-coupon:tr-pool:500"]);
+  });
+
+  it("pays down an oversized mixed-holder claim across multiple turns, stays idempotent on same-turn replay, and conserves cash", async () => {
+    const db = turkeyWorld(250);
+    db.seed("sovereignCouponClaims", [trCorpClaim(10, 1_000, 0.2)] as unknown as Array<
+      Record<string, unknown>
+    >);
+
+    const budget = db.collection("federalBudget").docs[0] as unknown as FederalBudget & {
+      treasuryCashLocal: number;
+    };
+    const settleTurn = (turn: number) =>
+      settleFundedSovereignCoupons(db as unknown as Db, budget, {
+        turn,
+        bonds: [],
+        anchorRate: 40,
+        forexEnabled: true,
+        corporateQuotes: new Map(),
+      });
+
+    // Turn 12: pays 250 / 1000 (25%).
+    await settleTurn(12);
+    expect(budget.treasuryCashLocal).toBeCloseTo(0, 6);
+    expect(
+      (db.collection("corporations").docs[0] as { liquidCapital: number }).liquidCapital
+    ).toBeCloseTo(4, 8);
+    expect((db.collection("indexFunds").docs[0] as { cashAnchor: number }).cashAnchor).toBeCloseTo(
+      1.25,
+      8
+    );
+
+    // Same-turn replay with fresh cash must NOT pay a second installment on turn 12.
+    budget.treasuryCashLocal = 350;
+    await settleTurn(12);
+    expect(budget.treasuryCashLocal).toBeCloseTo(350, 6);
+    expect(
+      (db.collection("corporations").docs[0] as { liquidCapital: number }).liquidCapital
+    ).toBeCloseTo(4, 8);
+
+    // Turn 13: pays 350 / 1000 (cumulative 600 / 1000).
+    await settleTurn(13);
+    expect(budget.treasuryCashLocal).toBeCloseTo(0, 6);
+    expect(
+      (db.collection("corporations").docs[0] as { liquidCapital: number }).liquidCapital
+    ).toBeCloseTo(9.6, 8);
+    expect((db.collection("indexFunds").docs[0] as { cashAnchor: number }).cashAnchor).toBeCloseTo(
+      3,
+      8
+    );
+
+    // Turn 14: arrives with 1,000 cash -> pays only the remaining 400 and closes the claim.
+    budget.treasuryCashLocal = 1_000;
+    await settleTurn(14);
+    expect(budget.treasuryCashLocal).toBeCloseTo(600, 6);
+    expect(
+      (db.collection("corporations").docs[0] as { liquidCapital: number }).liquidCapital
+    ).toBeCloseTo(16, 8);
+    expect((db.collection("indexFunds").docs[0] as { cashAnchor: number }).cashAnchor).toBeCloseTo(
+      5,
+      8
+    );
+    expect(openClaims(db)).toEqual([]);
+  });
+
+  it("resumes a crashed partial paydown without double-crediting and finishes remaining balance on the next turn", async () => {
+    const db = turkeyWorld(300);
+    db.seed("sovereignCouponClaims", [trCorpClaim(10, 1_000, 0)] as unknown as Array<
+      Record<string, unknown>
+    >);
+
+    const budget = db.collection("federalBudget").docs[0] as unknown as FederalBudget & {
+      treasuryCashLocal: number;
+    };
+    const crash = withInjectedCrash(db, {
+      collection: "corporations",
+      op: "updateOne",
+      onCall: 1,
+      afterWrite: true,
+    });
+    await expect(
+      settleFundedSovereignCoupons(crash.db, budget, {
+        turn: 12,
+        bonds: [],
+        anchorRate: 40,
+        forexEnabled: true,
+        corporateQuotes: new Map(),
+      })
+    ).rejects.toThrow("crash");
+
+    // Turn 13 resumes Turn 12's partial receipt and records paidLocal = 300 without double paying.
+    budget.treasuryCashLocal = 700;
+    await settleFundedSovereignCoupons(db as unknown as Db, budget, {
+      turn: 13,
+      bonds: [],
+      anchorRate: 40,
+      forexEnabled: true,
+      corporateQuotes: new Map(),
+      priorPayouts: await loadSovereignCouponPriorPayouts(db as unknown as Db, 13),
+    });
+    expect(
+      (db.collection("corporations").docs[0] as { liquidCapital: number }).liquidCapital
+    ).toBeCloseTo(6, 8);
+    expect(budget.treasuryCashLocal).toBeCloseTo(700, 6);
+
+    // Turn 14 settles the remaining 700 and retires the claim cleanly.
+    await settleFundedSovereignCoupons(db as unknown as Db, budget, {
+      turn: 14,
+      bonds: [],
+      anchorRate: 40,
+      forexEnabled: true,
+      corporateQuotes: new Map(),
+      priorPayouts: await loadSovereignCouponPriorPayouts(db as unknown as Db, 14),
+    });
+    expect(
+      (db.collection("corporations").docs[0] as { liquidCapital: number }).liquidCapital
+    ).toBeCloseTo(20, 8);
+    expect(budget.treasuryCashLocal).toBeCloseTo(0, 6);
+    expect(openClaims(db)).toEqual([]);
   });
 });

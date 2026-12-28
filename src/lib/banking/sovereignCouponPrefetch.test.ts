@@ -320,6 +320,7 @@ describe("settlement prefetch", () => {
       "owned",
       "first",
       "second",
+      "sovereign-coupon:q:10",
       "late",
     ]);
   });
