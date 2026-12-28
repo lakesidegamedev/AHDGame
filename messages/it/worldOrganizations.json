@@ -157,11 +157,11 @@
         "monetary_system": "I membri mantengono stabili le proprie valute quando le altre iniziano a fluttuare.",
         "single_market": "I membri comprano più facilmente gli uni dagli altri.",
         "common_currency": "I membri con una propria valuta condividono la politica monetaria a cambi fissi. La Germania deve partecipare e non si può uscire.",
-        "federal_constitution": "I membri con un governo attivo si difendono a vicenda quando uno è attaccato e non possono dichiararsi guerra né imporsi embarghi.",
+        "federal_constitution": "I membri con un governo attivo si difendono a vicenda quando uno è attaccato e non possono dichiararsi guerra né imporsi embarghi. Condividono un bilancio comune: ciascuno versa l'1% della propria economia all'anno e riceve in base alla popolazione, così i più ricchi sostengono i più poveri.",
         "mutual_assistance": "I membri non possono dichiararsi guerra né imporsi embarghi. Uscirne è una rottura con Mosca e pone fine anche all'appartenenza al Patto di Varsavia e al COMECON.",
         "joint_planning": "I membri comprano più facilmente gli uni dagli altri.",
         "economic_union": "I membri non possono imporsi dazi a vicenda.",
-        "socialist_commonwealth": "I membri con un governo attivo si difendono a vicenda quando uno è attaccato e non possono dichiararsi guerra."
+        "socialist_commonwealth": "I membri con un governo attivo si difendono a vicenda quando uno è attaccato e non possono dichiararsi guerra. Condividono un bilancio comune: ciascuno versa l'1% della propria economia all'anno e riceve in base alla popolazione, così i più ricchi sostengono i più poveri."
       },
       "application": "{country} ha chiesto di aderire: {agreed} membri su {needed} sono d’accordo, {turns, plural, one {# turno rimasto} other {# turni rimasti}}. Un solo rifiuto chiude la domanda.",
       "blocs": {

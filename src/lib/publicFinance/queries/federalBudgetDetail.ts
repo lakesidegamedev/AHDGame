@@ -35,6 +35,7 @@ import { nationalServiceFunding } from "@/lib/appropriations/rules/programFundin
 import { loadDefenseFunding } from "./defenseFunding";
 import { loadBudgetDisplayAccounts } from "./budgetDisplayAccounts";
 import { loadOrganizationContributions } from "./organizationContributions";
+import { loadFederalBudgetPosition } from "@/lib/internationalOrganizations/europeanIntegration/federalBudgetService";
 import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { isSovereignMarketLocked } from "@/lib/sovereignDefault/rules/marketAccess";
@@ -591,11 +592,14 @@ export async function loadFederalBudgetDetail(params: {
     // International organization dues or tribute debited directly from the
     // treasury. These are also read-only; the turn phase remains the sole writer.
     organizationContributions,
+    // Net share of a federal union's common budget, null outside one.
+    federalUnionBudget,
   ] = await Promise.all([
     estimateCountryOwnedBudgetNetLocal(db, budgetCountryId),
     readStateOwnershipConcentration(db, budgetCountryId),
     loadDefenseFunding(db, budgetCountryId, storedNationalBudget, preset, currentTurn),
     loadOrganizationContributions(db, budgetCountryId, preset),
+    loadFederalBudgetPosition(db, budgetCountryId, preset),
   ]);
 
   // Finance-Minister lens gate: only the seated finance-minister-equivalent sees
@@ -655,6 +659,7 @@ export async function loadFederalBudgetDetail(params: {
       stateOwnershipConcentration,
       defenseFunding,
       organizationContributions,
+      federalUnionBudget,
       // Keep the signed fiscal record for older clients. Funded payments use budget.treasuryCashLocal.
       treasuryReserve:
         resolvedNationalBudget.treasuryBalance ?? -(resolvedNationalBudget.debt?.principal ?? 0),

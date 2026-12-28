@@ -662,7 +662,21 @@ export function NationalBudgetClient({
     perTurn: true,
     soeLink: true,
   });
-  const revenueLinesFinal = soeNet > 0 ? [...revenueLines, soeLine(soeNet)] : revenueLines;
+  const unionNet = Math.round(data.federalUnionBudget?.perTurn ?? 0);
+  const unionLine: BreakdownLine = {
+    id: "federalUnionBudget",
+    label: "Federal union budget",
+    description:
+      `The ${data.federalUnionBudget?.bloc === "eastern" ? "Socialist Commonwealth" : "European federation"} collects 1% of each member's economy a year and shares it out by population. ` +
+      "This is the difference, moved directly through the treasury each turn and not included in annual totals.",
+    amount: Math.abs(unionNet),
+    perTurn: true,
+  };
+  const revenueLinesFinal = [
+    ...revenueLines,
+    ...(soeNet > 0 ? [soeLine(soeNet)] : []),
+    ...(unionNet > 0 ? [unionLine] : []),
+  ];
   const organizationContributionPerTurn = Math.round(data.organizationContributions?.perTurn ?? 0);
   const organizationNames = [
     ...new Set(
@@ -686,6 +700,7 @@ export function NationalBudgetClient({
   const spendingLinesFinal = [
     ...(soeNet < 0 ? [soeLine(Math.abs(soeNet))] : []),
     ...(organizationContributionPerTurn > 0 ? [organizationContributionLine] : []),
+    ...(unionNet < 0 ? [unionLine] : []),
     ...spendingLines,
   ];
 

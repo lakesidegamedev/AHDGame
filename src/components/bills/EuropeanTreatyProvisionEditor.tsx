@@ -35,6 +35,9 @@ export function EuropeanTreatyProvisionEditor({
           </option>
         ))}
       </select>
+      {selected && selected.treaty !== "maastricht" && (
+        <span className="mt-2 block text-muted">{t(`effects.${selected.treaty}`)}</span>
+      )}
     </label>
   );
 }

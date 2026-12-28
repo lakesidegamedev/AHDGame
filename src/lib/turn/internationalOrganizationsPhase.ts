@@ -14,6 +14,7 @@ import {
   ensureEuropeanIntegrationState,
   reconcileEuropeanTreatyLive,
 } from "@/lib/internationalOrganizations/europeanIntegration/service";
+import { settleFederalBudgets } from "@/lib/internationalOrganizations/europeanIntegration/federalBudgetService";
 import { reconcileIntegrationLadder } from "@/lib/internationalOrganizations/europeanIntegration/ladderService";
 import { withEuropeanInstitution } from "@/lib/internationalOrganizations/europeanIntegration/definition";
 import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
@@ -250,6 +251,7 @@ async function processOrganizations(db: Db, currentTurn: number) {
     }
   );
   const { duesCharged, tributeCharged } = await chargeAllOrganizationContributions(db, cashContext);
+  await settleFederalBudgets(db, currentTurn, cashContext?.preset);
   return {
     organizationsFounded,
     proposalsResolved,

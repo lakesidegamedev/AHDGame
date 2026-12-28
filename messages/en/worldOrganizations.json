@@ -157,11 +157,11 @@
         "monetary_system": "Members keep their currencies steady once other currencies begin to float.",
         "single_market": "Members buy more readily from each other.",
         "common_currency": "Members with their own currency share one monetary policy at fixed rates. Germany must take part, and there is no way out.",
-        "federal_constitution": "Members with an active government defend each other when one is attacked, and cannot declare war on or embargo each other.",
+        "federal_constitution": "Members with an active government defend each other when one is attacked, and cannot declare war on or embargo each other. They share a common budget: each pays in 1% of its economy a year and draws out by population, so richer members support poorer ones.",
         "mutual_assistance": "Members cannot declare war on or embargo each other. Leaving is a break with Moscow: it also ends membership of the Warsaw Pact and COMECON.",
         "joint_planning": "Members buy more readily from each other.",
         "economic_union": "Members cannot charge tariffs on each other.",
-        "socialist_commonwealth": "Members with an active government defend each other when one is attacked, and cannot declare war on each other."
+        "socialist_commonwealth": "Members with an active government defend each other when one is attacked, and cannot declare war on each other. They share a common budget: each pays in 1% of its economy a year and draws out by population, so richer members support poorer ones."
       },
       "application": "{country} has applied to join: {agreed} of {needed} members agree, {turns, plural, one {# turn} other {# turns}} left. One refusal ends the application.",
       "blocs": {

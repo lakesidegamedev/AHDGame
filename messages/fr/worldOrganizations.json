@@ -157,11 +157,11 @@
         "monetary_system": "Les membres gardent leurs monnaies stables lorsque les autres commencent à flotter.",
         "single_market": "Les membres achètent plus volontiers les uns aux autres.",
         "common_currency": "Les membres ayant leur propre monnaie partagent une politique monétaire à taux fixes. L'Allemagne doit participer et la sortie est impossible.",
-        "federal_constitution": "Les membres dotés d'un gouvernement actif se défendent mutuellement si l'un est attaqué et ne peuvent ni se déclarer la guerre ni s'imposer d'embargo.",
+        "federal_constitution": "Les membres dotés d'un gouvernement actif se défendent mutuellement si l'un est attaqué et ne peuvent ni se déclarer la guerre ni s'imposer d'embargo. Ils partagent un budget commun : chacun verse 1 % de son économie par an et reçoit selon sa population, si bien que les plus riches soutiennent les plus pauvres.",
         "mutual_assistance": "Les membres ne peuvent ni se déclarer la guerre ni s'imposer d'embargo. En sortir est une rupture avec Moscou et met aussi fin à l'appartenance au Pacte de Varsovie et au COMECON.",
         "joint_planning": "Les membres achètent plus volontiers les uns aux autres.",
         "economic_union": "Les membres ne peuvent pas s'imposer de droits de douane.",
-        "socialist_commonwealth": "Les membres dotés d'un gouvernement actif se défendent mutuellement si l'un est attaqué et ne peuvent pas se déclarer la guerre."
+        "socialist_commonwealth": "Les membres dotés d'un gouvernement actif se défendent mutuellement si l'un est attaqué et ne peuvent pas se déclarer la guerre. Ils partagent un budget commun : chacun verse 1 % de son économie par an et reçoit selon sa population, si bien que les plus riches soutiennent les plus pauvres."
       },
       "application": "{country} a demandé son adhésion : {agreed} membres sur {needed} sont d’accord, {turns, plural, one {# tour restant} other {# tours restants}}. Un seul refus met fin à la demande.",
       "blocs": {

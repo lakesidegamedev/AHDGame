@@ -2,6 +2,7 @@ import type { nationalServiceFunding } from "@/lib/appropriations/rules/programF
 import type { TreasurySettlementReceipt } from "@/lib/resetFinance/rules/treasurySnapshot";
 import type { DefenseFundingPosition } from "@/lib/publicFinance/queries/defenseFunding";
 import type { OrganizationContributionPosition } from "@/lib/publicFinance/queries/organizationContributions";
+import type { FederalBudgetPosition } from "@/lib/internationalOrganizations/europeanIntegration/federalBudgetService";
 import type { FederalBudget, EnactedLaw } from "@/lib/db/types/budget";
 import type {
   FyHistoryPoint,
@@ -44,6 +45,8 @@ export interface BudgetData {
   defenseFunding?: DefenseFundingPosition | null;
   /** Recurring organization dues or tribute debited directly from the treasury per turn. */
   organizationContributions?: OrganizationContributionPosition | null;
+  /** Net per-turn share of a federal union's common budget; negative pays in. */
+  federalUnionBudget?: FederalBudgetPosition | null;
   /** Live national GDP in base currency units, summed from every region this
    *  turn. `budget.gdp` is the fiscal-close snapshot and lags this. */
   liveGdpUnits?: number;

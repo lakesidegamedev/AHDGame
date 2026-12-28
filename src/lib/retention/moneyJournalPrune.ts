@@ -40,6 +40,7 @@ const PRUNABLE_MONEY_MOVE_KINDS: readonly string[] = Object.freeze([
   "loan_service",
   "insurance_premium",
   "organization_dues",
+  "federal_budget",
   "fund_float_buy",
   "fund_float_sell",
   "fund_queued_redemption",

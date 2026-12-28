@@ -157,11 +157,11 @@
         "monetary_system": "Mitglieder halten ihre Währungen stabil, sobald andere Währungen frei schwanken.",
         "single_market": "Mitglieder kaufen bevorzugt voneinander.",
         "common_currency": "Mitglieder mit eigener Währung teilen eine Geldpolitik zu festen Kursen. Deutschland muss teilnehmen, ein Austritt ist nicht möglich.",
-        "federal_constitution": "Mitglieder mit aktiver Regierung verteidigen einander bei einem Angriff und können einander weder den Krieg erklären noch ein Embargo verhängen.",
+        "federal_constitution": "Mitglieder mit aktiver Regierung verteidigen einander bei einem Angriff und können einander weder den Krieg erklären noch ein Embargo verhängen. Sie teilen einen gemeinsamen Haushalt: Jedes zahlt jährlich 1 % seiner Wirtschaftsleistung ein und erhält Mittel nach Bevölkerung, sodass reichere Mitglieder ärmere unterstützen.",
         "mutual_assistance": "Mitglieder können einander weder den Krieg erklären noch ein Embargo verhängen. Ein Austritt ist ein Bruch mit Moskau und beendet auch die Mitgliedschaft im Warschauer Pakt und im RGW.",
         "joint_planning": "Mitglieder kaufen bevorzugt voneinander.",
         "economic_union": "Mitglieder dürfen untereinander keine Zölle erheben.",
-        "socialist_commonwealth": "Mitglieder mit aktiver Regierung verteidigen einander bei einem Angriff und können einander nicht den Krieg erklären."
+        "socialist_commonwealth": "Mitglieder mit aktiver Regierung verteidigen einander bei einem Angriff und können einander nicht den Krieg erklären. Sie teilen einen gemeinsamen Haushalt: Jedes zahlt jährlich 1 % seiner Wirtschaftsleistung ein und erhält Mittel nach Bevölkerung, sodass reichere Mitglieder ärmere unterstützen."
       },
       "application": "{country} hat den Beitritt beantragt: {agreed} von {needed} Mitgliedern stimmen zu, noch {turns, plural, one {# Runde} other {# Runden}}. Eine Ablehnung beendet den Antrag.",
       "blocs": {

@@ -11,7 +11,7 @@ The 1953 world opens with Moscow bound to six people's republics by the Mutual A
 
 - Joint Planning Agreement: members buy more readily from each other.
 - Socialist Economic Union: no tariffs between members.
-- Socialist Commonwealth: members defend each other and cannot declare war on each other.
+- Socialist Commonwealth: members defend each other, cannot declare war on each other, and share a common budget in the same way as a western federation.
 
 A country can also leave the Mutual Assistance Treaties by law. That ends its membership of the Warsaw Pact and COMECON as well, and opens two crises. Its own leader chooses how to present the break. Moscow's leader either accepts it or blocks all trade with the country for 96 turns. The treaty no longer prevents a declaration of war.
 
