@@ -123,6 +123,7 @@ import { ukRegions2007 } from "@/lib/countries/uk/data/ukRegions2007";
 import { ukRegions2023 } from "@/lib/countries/uk/data/ukRegions2023";
 import { ukRegions2027 } from "@/lib/countries/uk/data/ukRegions2027";
 import { US_STATES_BY_PRESET } from "@/lib/admin/seed/seedStates";
+import { scaleRegions2019 } from "@/lib/seeds/shared/scaleRegions2019";
 
 export type RegionTable = Partial<Record<SeedPresetId, State[]>>;
 
@@ -220,7 +221,7 @@ export const REGION_TABLES: Readonly<Record<string, CountryRegionTable>> = {
       "1991-default": ngRegions1991,
       "1999-default": ngRegions1999,
       "2007-default": ngRegions2007,
-      "2019-default": ngRegions,
+      "2019-default": scaleRegions2019(ngRegions, 200_000_000, 144_000_000),
       "2023-default": ngRegions2023,
       "2027-default": NG_GEOGRAPHY.regionBundles["2027-default"],
     },
@@ -244,7 +245,7 @@ export const REGION_TABLES: Readonly<Record<string, CountryRegionTable>> = {
       "1953-default": frRegions1953,
       "1979-default": frRegions,
       "1991-default": frRegions1991,
-      "2019-default": frRegions,
+      "2019-default": scaleRegions2019(frRegions, 67_000_000, 11_700_000),
       "2027-default": FR_GEOGRAPHY.regionBundles["2027-default"],
     },
   },
@@ -254,7 +255,7 @@ export const REGION_TABLES: Readonly<Record<string, CountryRegionTable>> = {
       "1953-default": itRegions1953,
       "1979-default": itRegions,
       "1991-default": itRegions1991,
-      "2019-default": itRegions,
+      "2019-default": scaleRegions2019(itRegions, 60_400_000, 1_670_000_000),
       "2027-default": IT_GEOGRAPHY.regionBundles["2027-default"],
     },
   },
@@ -264,7 +265,7 @@ export const REGION_TABLES: Readonly<Record<string, CountryRegionTable>> = {
       "1953-default": esRegions1953,
       "1979-default": esRegions,
       "1991-default": esRegions1991,
-      "2019-default": esRegions,
+      "2019-default": scaleRegions2019(esRegions, 47_000_000, 93_400_000),
       "2027-default": ES_GEOGRAPHY.regionBundles["2027-default"],
     },
   },
@@ -274,7 +275,7 @@ export const REGION_TABLES: Readonly<Record<string, CountryRegionTable>> = {
       "1953-default": seRegions1953,
       "1979-default": seRegions,
       "1991-default": seRegions1991,
-      "2019-default": seRegions,
+      "2019-default": scaleRegions2019(seRegions, 10_300_000, 2_300_000),
       "2027-default": SE_GEOGRAPHY.regionBundles["2027-default"],
     },
   },
@@ -286,7 +287,7 @@ export const REGION_TABLES: Readonly<Record<string, CountryRegionTable>> = {
       "1991-default": trRegions1991,
       "1999-default": trRegions2013,
       "2007-default": trRegions2013,
-      "2019-default": trRegionsModern,
+      "2019-default": scaleRegions2019(trRegionsModern, 83_400_000, 26_200_000),
       "2023-default": trRegionsModern,
       "2027-default": TR_GEOGRAPHY.regionBundles["2027-default"],
     },
@@ -297,7 +298,7 @@ export const REGION_TABLES: Readonly<Record<string, CountryRegionTable>> = {
       "1953-default": grRegions1953,
       "1979-default": grRegions,
       "1991-default": grRegions1991,
-      "2019-default": grRegions,
+      "2019-default": scaleRegions2019(grRegions, 10_700_000, 5_600_000),
       "2027-default": GR_GEOGRAPHY.regionBundles["2027-default"],
     },
   },
@@ -307,7 +308,7 @@ export const REGION_TABLES: Readonly<Record<string, CountryRegionTable>> = {
       "1953-default": atRegions1953,
       "1979-default": atRegions,
       "1991-default": atRegions1991,
-      "2019-default": atRegions,
+      "2019-default": scaleRegions2019(atRegions, 8_900_000, 5_300_000),
       "2027-default": AT_GEOGRAPHY.regionBundles["2027-default"],
     },
   },
@@ -317,7 +318,7 @@ export const REGION_TABLES: Readonly<Record<string, CountryRegionTable>> = {
       "1953-default": fiRegions1953,
       "1979-default": fiRegions,
       "1991-default": fiRegions1991,
-      "2019-default": fiRegions,
+      "2019-default": scaleRegions2019(fiRegions, 5_500_000, 1_000_000),
       "2027-default": FI_GEOGRAPHY.regionBundles["2027-default"],
     },
   },
