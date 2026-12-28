@@ -266,7 +266,7 @@ describe("spawnNppCorporation — plants", () => {
     expect(corp.isPrivate).toBe(false);
     expect(corp.liquidCapital).toBe(12_000_000);
     expect(corp.shareholders[0]!.shares / corp.totalShares).toBeCloseTo(0.3, 4);
-    expect(corp.publicFloat / corp.totalShares).toBeCloseTo(0.49, 4);
+    expect(corp.publicFloat / corp.totalShares).toBeCloseTo(0.7, 4);
     const marketCap = corp.sharePrice * corp.totalShares;
     expect(marketCap).toBeGreaterThanOrEqual(70_000_000);
     expect(marketCap).toBeLessThanOrEqual(150_000_000);

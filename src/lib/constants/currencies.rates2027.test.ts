@@ -103,10 +103,10 @@ describe("2027 budgets on the new rate scale", () => {
         countryId === "TR"
           ? {
               taxableIncome: 0.16,
-              corporateProfits: 0.06,
-              wagesAndSalaries: 0.25,
-              importValue: 0.14,
-              taxableSales: 0.36,
+              corporateProfits: 0.05,
+              wagesAndSalaries: 0.24,
+              importValue: 0.12,
+              taxableSales: 0.35,
             }
           : legacy.taxBaseRatios
       );
