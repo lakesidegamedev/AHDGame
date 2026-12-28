@@ -107,7 +107,7 @@
     },
     "treaties": {
       "title": "European treaties",
-      "description": "National parliaments decide each treaty. A treaty can be proposed once the ones it builds on have been in force long enough.",
+      "description": "National parliaments decide each treaty. A treaty can be proposed once the ones it builds on have been in force long enough. The two halves of Europe integrate apart, and a country must leave one side before it can apply to the other.",
       "decision": "European treaty decision",
       "none": "No treaty decision",
       "members": "Members:",
@@ -142,7 +142,11 @@
         "monetary_system": "European Monetary System",
         "single_market": "European Single Market",
         "common_currency": "European Common Currency",
-        "federal_constitution": "European Federal Constitution"
+        "federal_constitution": "European Federal Constitution",
+        "mutual_assistance": "Mutual Assistance Treaties",
+        "joint_planning": "Joint Planning Agreement",
+        "economic_union": "Socialist Economic Union",
+        "socialist_commonwealth": "Socialist Commonwealth"
       },
       "effects": {
         "coal_steel": "Members charge each other no tariffs on coal, iron or steel.",
@@ -153,9 +157,17 @@
         "monetary_system": "Members keep their currencies steady once other currencies begin to float.",
         "single_market": "Members buy more readily from each other.",
         "common_currency": "Members with their own currency share one monetary policy at fixed rates. Germany must take part, and there is no way out.",
-        "federal_constitution": "Members with an active government defend each other when one is attacked, and cannot declare war on or embargo each other."
+        "federal_constitution": "Members with an active government defend each other when one is attacked, and cannot declare war on or embargo each other.",
+        "mutual_assistance": "Members cannot declare war on or embargo each other. Leaving is a break with Moscow: it also ends membership of the Warsaw Pact and COMECON.",
+        "joint_planning": "Members buy more readily from each other.",
+        "economic_union": "Members cannot charge tariffs on each other.",
+        "socialist_commonwealth": "Members with an active government defend each other when one is attacked, and cannot declare war on each other."
       },
-      "application": "{country} has applied to join: {agreed} of {needed} members agree, {turns, plural, one {# turn} other {# turns}} left. One refusal ends the application."
+      "application": "{country} has applied to join: {agreed} of {needed} members agree, {turns, plural, one {# turn} other {# turns}} left. One refusal ends the application.",
+      "blocs": {
+        "western": "Western treaties",
+        "eastern": "Eastern treaties"
+      }
     }
   }
 }

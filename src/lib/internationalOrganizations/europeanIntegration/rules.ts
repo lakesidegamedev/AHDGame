@@ -145,7 +145,8 @@ export interface BackgroundTreatyConditions {
 
 /** Why a background government would refuse a treaty. Undefined on unusable data. */
 export function backgroundTreatyObjections(
-  country: Omit<BackgroundTreatyConditions, "countryId" | "membershipId">
+  country: Omit<BackgroundTreatyConditions, "countryId" | "membershipId">,
+  market: "common" | "planned" = "common"
 ): string[] | undefined {
   if (
     ![country.stability, country.tradeExposure, country.fiscalCapacity].every(
@@ -154,8 +155,10 @@ export function backgroundTreatyObjections(
   )
     return undefined;
   const reasons: string[] = [];
-  if (country.economicSystem !== "market")
+  if (market === "common" && country.economicSystem !== "market")
     reasons.push("Economic institutions are not ready for the common market.");
+  if (market === "planned" && country.economicSystem === "market")
+    reasons.push("A market economy cannot take part in common planning.");
   if (country.stability < 0.35) reasons.push("Domestic instability prevents treaty commitments.");
   if (country.fiscalCapacity < 0.15)
     reasons.push("Fiscal capacity is too weak to implement treaty obligations.");

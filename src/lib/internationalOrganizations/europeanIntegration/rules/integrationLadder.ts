@@ -17,8 +17,14 @@ export const EUROPEAN_TREATY_IDS = [
   "single_market",
   "common_currency",
   "federal_constitution",
+  "mutual_assistance",
+  "joint_planning",
+  "economic_union",
+  "socialist_commonwealth",
 ] as const;
 export type EuropeanTreatyId = (typeof EUROPEAN_TREATY_IDS)[number];
+
+export const TREATY_BLOCS = ["western", "eastern"] as const;
 
 export const POOLED_POWERS = [
   "heavy_industry",
@@ -37,8 +43,14 @@ export type PooledPower = (typeof POOLED_POWERS)[number];
  */
 export type TreatyApproval = "unanimous" | "willing";
 
+/** The two halves of Europe integrate apart, and no country can belong to both. */
+export type TreatyBloc = (typeof TREATY_BLOCS)[number];
+
 export interface EuropeanTreatyDef {
   id: EuropeanTreatyId;
+  bloc: TreatyBloc;
+  /** The treaty is a pact with this country and ends when it leaves. */
+  guarantor?: string;
   /** Any one of these groups is enough; every treaty inside a group is needed. */
   prerequisites: readonly (readonly EuropeanTreatyId[])[];
   /** Turns every prerequisite in the group must have been in force. */
@@ -57,6 +69,7 @@ export const TREATY_DECISION_TURNS = 168;
 export const EUROPEAN_TREATIES: Readonly<Record<EuropeanTreatyId, EuropeanTreatyDef>> = {
   coal_steel: {
     id: "coal_steel",
+    bloc: "western",
     prerequisites: [[]],
     settledTurns: 0,
     approval: "unanimous",
@@ -65,6 +78,7 @@ export const EUROPEAN_TREATIES: Readonly<Record<EuropeanTreatyId, EuropeanTreaty
   },
   defence_community: {
     id: "defence_community",
+    bloc: "western",
     prerequisites: [["coal_steel"]],
     settledTurns: 0,
     approval: "unanimous",
@@ -73,6 +87,7 @@ export const EUROPEAN_TREATIES: Readonly<Record<EuropeanTreatyId, EuropeanTreaty
   },
   political_community: {
     id: "political_community",
+    bloc: "western",
     prerequisites: [["defence_community"]],
     settledTurns: 24,
     approval: "willing",
@@ -81,6 +96,7 @@ export const EUROPEAN_TREATIES: Readonly<Record<EuropeanTreatyId, EuropeanTreaty
   },
   economic_community: {
     id: "economic_community",
+    bloc: "western",
     prerequisites: [["coal_steel"]],
     settledTurns: 48,
     approval: "unanimous",
@@ -89,6 +105,7 @@ export const EUROPEAN_TREATIES: Readonly<Record<EuropeanTreatyId, EuropeanTreaty
   },
   customs_union: {
     id: "customs_union",
+    bloc: "western",
     prerequisites: [["economic_community"]],
     settledTurns: 48,
     approval: "unanimous",
@@ -97,6 +114,7 @@ export const EUROPEAN_TREATIES: Readonly<Record<EuropeanTreatyId, EuropeanTreaty
   },
   monetary_system: {
     id: "monetary_system",
+    bloc: "western",
     prerequisites: [["customs_union"]],
     settledTurns: 48,
     approval: "willing",
@@ -105,6 +123,7 @@ export const EUROPEAN_TREATIES: Readonly<Record<EuropeanTreatyId, EuropeanTreaty
   },
   single_market: {
     id: "single_market",
+    bloc: "western",
     prerequisites: [["customs_union"]],
     settledTurns: 96,
     approval: "unanimous",
@@ -113,6 +132,7 @@ export const EUROPEAN_TREATIES: Readonly<Record<EuropeanTreatyId, EuropeanTreaty
   },
   common_currency: {
     id: "common_currency",
+    bloc: "western",
     prerequisites: [["monetary_system", "single_market"]],
     settledTurns: 48,
     approval: "willing",
@@ -122,6 +142,7 @@ export const EUROPEAN_TREATIES: Readonly<Record<EuropeanTreatyId, EuropeanTreaty
   // Two roads: a political union built on a shared army, or on a shared currency.
   federal_constitution: {
     id: "federal_constitution",
+    bloc: "western",
     prerequisites: [
       ["political_community", "customs_union"],
       ["single_market", "common_currency"],
@@ -131,7 +152,47 @@ export const EUROPEAN_TREATIES: Readonly<Record<EuropeanTreatyId, EuropeanTreaty
     minimumParties: 2,
     powers: ["federal_budget", "foreign_policy", "defence"],
   },
+  mutual_assistance: {
+    id: "mutual_assistance",
+    bloc: "eastern",
+    guarantor: "RU",
+    prerequisites: [[]],
+    settledTurns: 0,
+    approval: "willing",
+    minimumParties: 2,
+    powers: ["foreign_policy"],
+  },
+  joint_planning: {
+    id: "joint_planning",
+    bloc: "eastern",
+    prerequisites: [["mutual_assistance"]],
+    settledTurns: 48,
+    approval: "willing",
+    minimumParties: 3,
+    powers: ["heavy_industry", "market_rules"],
+  },
+  economic_union: {
+    id: "economic_union",
+    bloc: "eastern",
+    prerequisites: [["joint_planning"]],
+    settledTurns: 48,
+    approval: "unanimous",
+    minimumParties: 3,
+    powers: ["tariffs"],
+  },
+  socialist_commonwealth: {
+    id: "socialist_commonwealth",
+    bloc: "eastern",
+    prerequisites: [["economic_union"]],
+    settledTurns: 96,
+    approval: "willing",
+    minimumParties: 2,
+    powers: ["federal_budget", "defence"],
+  },
 };
+
+/** Leaving this treaty is a break with the eastern bloc itself. */
+export const EASTERN_FOUNDATION: EuropeanTreatyId = "mutual_assistance";
 
 export interface TreatyDecision {
   approved: boolean;
@@ -163,8 +224,12 @@ export interface TreatyApplication {
 export type IntegrationLadder = Readonly<Partial<Record<EuropeanTreatyId, TreatyRecord>>>;
 
 const COAL_STEEL_SIX = ["BE", "DE", "FR", "IT", "LU", "NL"] as const;
+const EASTERN_SEVEN = ["BG", "CS", "DD", "HU", "PL", "RO", "RU"] as const;
 
-/** Early 1953: the coal and steel pool works, the shared army is signed but unratified. */
+/**
+ * Early 1953: the coal and steel pool works, the shared army is signed but
+ * unratified, and Moscow's treaties bind the people's republics to it.
+ */
 export function openingLadder1953(turn: number): IntegrationLadder {
   return {
     coal_steel: {
@@ -178,6 +243,13 @@ export function openingLadder1953(turn: number): IntegrationLadder {
       status: "open",
       openedTurn: turn,
       parties: [...COAL_STEEL_SIX],
+      decisions: {},
+    },
+    mutual_assistance: {
+      status: "in_force",
+      openedTurn: turn,
+      effectiveTurn: turn,
+      parties: [...EASTERN_SEVEN],
       decisions: {},
     },
   };
@@ -280,9 +352,10 @@ export function decideTreaty(
   return { ...ladder, [id]: resolve(EUROPEAN_TREATIES[id], decided, decision.turn) };
 }
 
-/** Countries that may ask to join later. The people's republics answer to another bloc. */
+/** Countries that may ask to join a treaty later, on either side. */
 const ACCESSION_COUNTRIES: ReadonlySet<string> = new Set([
   ...COAL_STEEL_SIX,
+  ...EASTERN_SEVEN,
   "UK",
   "IE",
   "SE",
@@ -327,6 +400,23 @@ export function accessionConsents(
   return [...new Set(entering.flatMap((treaty) => ladder[treaty]!.parties))].sort();
 }
 
+/** Whether a treaty of the other bloc, signed or in force, still holds this country. */
+export function boundToOtherBloc(
+  ladder: IntegrationLadder,
+  id: EuropeanTreatyId,
+  countryId: string
+): boolean {
+  return EUROPEAN_TREATY_IDS.some((other) => {
+    const record = ladder[other];
+    return (
+      EUROPEAN_TREATIES[other].bloc !== EUROPEAN_TREATIES[id].bloc &&
+      record !== undefined &&
+      record.status !== "failed" &&
+      record.parties.includes(countryId)
+    );
+  });
+}
+
 export function mayApply(
   ladder: IntegrationLadder,
   id: EuropeanTreatyId,
@@ -338,6 +428,7 @@ export function mayApply(
     ACCESSION_COUNTRIES.has(countryId) &&
     record?.status === "in_force" &&
     !record.application &&
+    !boundToOtherBloc(ladder, id, countryId) &&
     turn - (record.effectiveTurn ?? turn) >= ACCESSION_SETTLED_TURNS &&
     (accessionPackage(ladder, id, countryId)?.length ?? 0) > 0 &&
     !EUROPEAN_TREATY_IDS.some((other) => ladder[other]?.application?.countryId === countryId)
@@ -369,6 +460,7 @@ function settleApplication(
   const consents = accessionConsents(ladder, id, countryId);
   if (
     !entering?.length ||
+    boundToOtherBloc(ladder, id, countryId) ||
     turn - openedTurn >= TREATY_DECISION_TURNS ||
     consents.some((member) => decisions[member]?.approved === false)
   )
@@ -479,9 +571,11 @@ export function leaveTreaty(
     );
     if (parties.length === record.parties.length) continue;
     const reduced = { ...record, parties };
+    const { guarantor, minimumParties } = EUROPEAN_TREATIES[treatyId];
+    const abandoned = guarantor !== undefined && !parties.includes(guarantor);
     const holdsCurrency = parties.some((country) => boundByCurrency(ladder, treatyId, country));
     next[treatyId] =
-      parties.length < EUROPEAN_TREATIES[treatyId].minimumParties && !holdsCurrency
+      (parties.length < minimumParties || abandoned) && !holdsCurrency
         ? { ...reduced, status: "failed", failedTurn: turn }
         : record.status === "open"
           ? resolve(EUROPEAN_TREATIES[treatyId], reduced, turn)
@@ -504,14 +598,16 @@ export function treatyJoinTurns(
   );
 }
 
-/** Countries that have handed a power to a treaty, with the turn each did so. */
+/** Countries that have handed a power to one bloc's treaties, with the turn each did so. */
 export function poolingSince(
   ladder: IntegrationLadder,
-  power: PooledPower
+  power: PooledPower,
+  bloc: TreatyBloc
 ): Map<string, { treaty: EuropeanTreatyId; turn: number }> {
   const since = new Map<string, { treaty: EuropeanTreatyId; turn: number }>();
   for (const treaty of EUROPEAN_TREATY_IDS) {
-    if (!EUROPEAN_TREATIES[treaty].powers.includes(power)) continue;
+    const def = EUROPEAN_TREATIES[treaty];
+    if (def.bloc !== bloc || !def.powers.includes(power)) continue;
     for (const [country, turn] of treatyJoinTurns(ladder, treaty)) {
       const earlier = since.get(country);
       if (!earlier || turn < earlier.turn) since.set(country, { treaty, turn });

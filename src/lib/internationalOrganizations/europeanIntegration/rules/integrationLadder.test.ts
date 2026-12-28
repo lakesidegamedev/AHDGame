@@ -13,6 +13,7 @@ import {
   decideTreaty,
   eligibleSignatories,
   leaveTreaty,
+  mayApply,
   openTreaty,
   openingLadder1953,
   pooledPowers,
@@ -51,6 +52,38 @@ function customsUnionLadder() {
   ladder = pass(ladder, "customs_union", 97);
   return ladder;
 }
+
+describe("eastern treaties", () => {
+  const start = openingLadder1953(0);
+
+  it("keeps a people's republic out of western treaties until it breaks with Moscow", () => {
+    expect(mayApply(start, "coal_steel", "HU", 100)).toBe(false);
+    const free = leaveTreaty(start, "mutual_assistance", "HU", 100);
+    expect(free.mutual_assistance?.parties).not.toContain("HU");
+    expect(mayApply(free, "coal_steel", "HU", 100)).toBe(true);
+  });
+
+  it("closes the east to a country bound to the west", () => {
+    expect(mayApply(start, "mutual_assistance", "FR", 100)).toBe(false);
+    expect(mayApply(start, "mutual_assistance", "FI", 100)).toBe(true);
+  });
+
+  it("ends when Moscow leaves, taking the treaties above with it", () => {
+    const planned = pass(start, "joint_planning", 48);
+    expect(planned.joint_planning?.status).toBe("in_force");
+    const ended = leaveTreaty(planned, "mutual_assistance", "RU", 60);
+    expect(ended.mutual_assistance?.status).toBe("failed");
+    expect(ended.joint_planning?.status).toBe("failed");
+  });
+
+  it("never mixes the members of the two blocs", () => {
+    let ladder = pass(customsUnionLadder(), "joint_planning", 200);
+    ladder = pass(ladder, "economic_union", 248);
+    expect([...poolingSince(ladder, "tariffs", "western").keys()].sort()).toEqual(SIX);
+    expect(poolingSince(ladder, "tariffs", "eastern").has("PL")).toBe(true);
+    expect(poolingSince(ladder, "tariffs", "eastern").has("FR")).toBe(false);
+  });
+});
 
 describe("European integration ladder", () => {
   it("lists every treaty after the ones it can be built on", () => {
@@ -152,7 +185,7 @@ describe("European integration ladder", () => {
     expect(asked.customs_union?.application).toBeUndefined();
     expect(eligibleSignatories(asked, "monetary_system", start + 60)).toContain("UK");
     // A late member's obligations start when it joins, not when the treaty began.
-    expect(poolingSince(asked, "tariffs").get("UK")?.turn).toBe(start + 5);
+    expect(poolingSince(asked, "tariffs", "western").get("UK")?.turn).toBe(start + 5);
   });
 
   it("ends an application on one refusal or a missed deadline", () => {

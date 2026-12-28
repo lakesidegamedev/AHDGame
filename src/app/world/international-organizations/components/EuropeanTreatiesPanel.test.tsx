@@ -31,7 +31,7 @@ describe("European treaty screens", () => {
     expect(screen.getByText(/160 turns left to answer/)).toBeTruthy();
     expect(screen.getAllByText("ratified")).toHaveLength(1);
     expect(screen.getAllByText("awaiting decision")).toHaveLength(5);
-    expect(screen.getAllByText("Not yet proposed")).toHaveLength(7);
+    expect(screen.getAllByText("Not yet proposed")).toHaveLength(10);
   });
 
   it("offers a bill author exactly the decisions open to the country", () => {

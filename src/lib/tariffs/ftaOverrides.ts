@@ -1,6 +1,9 @@
 import { europeanCommonMarketPairs } from "@/lib/internationalOrganizations/europeanIntegration/rules";
 import { loadIntegrationLadder } from "@/lib/internationalOrganizations/europeanIntegration/ladderService";
-import { poolingSince } from "@/lib/internationalOrganizations/europeanIntegration/rules/integrationLadder";
+import {
+  TREATY_BLOCS,
+  poolingSince,
+} from "@/lib/internationalOrganizations/europeanIntegration/rules/integrationLadder";
 import type { OrganizationMembership } from "@/lib/db/types/internationalOrganization";
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
@@ -53,8 +56,10 @@ export async function loadActiveFtaPairs(
   );
   // A customs union is one market: its members cannot tariff each other.
   if (integration) {
-    const members = [...poolingSince(integration.ladder, "tariffs").keys()];
-    for (const pair of europeanCommonMarketPairs(members)) pairs.add(pair);
+    for (const bloc of TREATY_BLOCS) {
+      const members = [...poolingSince(integration.ladder, "tariffs", bloc).keys()];
+      for (const pair of europeanCommonMarketPairs(members)) pairs.add(pair);
+    }
   }
   for (const fta of active) {
     const parties = fta.parties as CountryId[];

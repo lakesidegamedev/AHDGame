@@ -77,6 +77,8 @@ export type CrisisOptionAction =
    *  (the `method: "executive"` nationalize path). Solvent player corps are
    *  rejected upstream, which is what forces the court fight or the bill. */
   | { kind: "executiveNationalize"; sectorType: string }
+  /** Block all trade with one country for a number of turns. */
+  | { kind: "tradeBoycott"; targetCountryId: string; durationTurns: number }
   /** Spawn a Supreme Court docket case reviewing an executive taking. If the
    *  sitting bench's economic lean diverges from the taking, the ruling reverts
    *  it. This is the bridge that makes an executive order contestable. */

@@ -107,7 +107,7 @@
     },
     "treaties": {
       "title": "Europäische Verträge",
-      "description": "Über jeden Vertrag entscheiden die nationalen Parlamente. Ein Vertrag kann vorgeschlagen werden, sobald seine Grundlagen lange genug in Kraft sind.",
+      "description": "Über jeden Vertrag entscheiden die nationalen Parlamente. Ein Vertrag kann vorgeschlagen werden, sobald seine Grundlagen lange genug in Kraft sind. Die beiden Hälften Europas gehen getrennte Wege. Ein Land muss die eine Seite verlassen, bevor es sich der anderen anschließen kann.",
       "decision": "Entscheidung über einen europäischen Vertrag",
       "none": "Keine Vertragsentscheidung",
       "members": "Mitglieder:",
@@ -142,7 +142,11 @@
         "monetary_system": "Europäisches Währungssystem",
         "single_market": "Europäischer Binnenmarkt",
         "common_currency": "Europäische Gemeinschaftswährung",
-        "federal_constitution": "Europäische Bundesverfassung"
+        "federal_constitution": "Europäische Bundesverfassung",
+        "mutual_assistance": "Beistandsverträge",
+        "joint_planning": "Abkommen über gemeinsame Planung",
+        "economic_union": "Sozialistische Wirtschaftsunion",
+        "socialist_commonwealth": "Sozialistische Gemeinschaft"
       },
       "effects": {
         "coal_steel": "Mitglieder erheben untereinander keine Zölle auf Kohle, Eisen und Stahl.",
@@ -153,9 +157,17 @@
         "monetary_system": "Mitglieder halten ihre Währungen stabil, sobald andere Währungen frei schwanken.",
         "single_market": "Mitglieder kaufen bevorzugt voneinander.",
         "common_currency": "Mitglieder mit eigener Währung teilen eine Geldpolitik zu festen Kursen. Deutschland muss teilnehmen, ein Austritt ist nicht möglich.",
-        "federal_constitution": "Mitglieder mit aktiver Regierung verteidigen einander bei einem Angriff und können einander weder den Krieg erklären noch ein Embargo verhängen."
+        "federal_constitution": "Mitglieder mit aktiver Regierung verteidigen einander bei einem Angriff und können einander weder den Krieg erklären noch ein Embargo verhängen.",
+        "mutual_assistance": "Mitglieder können einander weder den Krieg erklären noch ein Embargo verhängen. Ein Austritt ist ein Bruch mit Moskau und beendet auch die Mitgliedschaft im Warschauer Pakt und im RGW.",
+        "joint_planning": "Mitglieder kaufen bevorzugt voneinander.",
+        "economic_union": "Mitglieder dürfen untereinander keine Zölle erheben.",
+        "socialist_commonwealth": "Mitglieder mit aktiver Regierung verteidigen einander bei einem Angriff und können einander nicht den Krieg erklären."
       },
-      "application": "{country} hat den Beitritt beantragt: {agreed} von {needed} Mitgliedern stimmen zu, noch {turns, plural, one {# Runde} other {# Runden}}. Eine Ablehnung beendet den Antrag."
+      "application": "{country} hat den Beitritt beantragt: {agreed} von {needed} Mitgliedern stimmen zu, noch {turns, plural, one {# Runde} other {# Runden}}. Eine Ablehnung beendet den Antrag.",
+      "blocs": {
+        "western": "Westliche Verträge",
+        "eastern": "Östliche Verträge"
+      }
     }
   }
 }

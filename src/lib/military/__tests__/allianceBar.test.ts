@@ -101,7 +101,8 @@ describe("alliesOf", () => {
 
   it("never lists the country itself", async () => {
     const { mates } = alliesOf(await loadAllianceRoll(db()), "RU");
-    expect(mates).toEqual(["DD"]);
+    expect(mates).toContain("DD");
+    expect(mates).not.toContain("RU");
   });
 
   it("gives a non-aligned country no allies and no alliance", async () => {

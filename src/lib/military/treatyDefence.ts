@@ -27,7 +27,10 @@ import {
   loadCollectiveDefenseEntryBlocks,
 } from "@/lib/military/warEntryPolicy";
 import { readIntegrationLadder } from "@/lib/internationalOrganizations/europeanIntegration/ladderService";
-import { poolingSince } from "@/lib/internationalOrganizations/europeanIntegration/rules/integrationLadder";
+import {
+  TREATY_BLOCS,
+  poolingSince,
+} from "@/lib/internationalOrganizations/europeanIntegration/rules/integrationLadder";
 import { EUROPEAN_TREATY_NAMES } from "@/lib/internationalOrganizations/europeanIntegration/rules/treatyDecisions";
 import { announceTreatyEntries } from "@/lib/military/treatyEntryNotice";
 
@@ -147,13 +150,15 @@ async function loadMutualDefenceContext(db: Db): Promise<MutualDefenceContext> {
         .map((m) => [m.countryId as string, m.joinedTurn ?? 0])
     ),
   }));
-  // A shared European army is a standing pact, bound from the day it took effect.
+  // A shared army is a standing pact, bound from the day it took effect.
   const ladder = readIntegrationLadder(gs);
-  const sharedDefence = ladder ? poolingSince(ladder, "defence") : new Map();
-  if (sharedDefence.size > 0) {
+  for (const bloc of ladder ? TREATY_BLOCS : []) {
+    const sharedDefence = poolingSince(ladder!, "defence", bloc);
+    if (sharedDefence.size === 0) continue;
     pacts.push({
-      organizationId: "european_defence",
-      organizationName: EUROPEAN_TREATY_NAMES.defence_community,
+      organizationId: bloc === "western" ? "european_defence" : "socialist_defence",
+      organizationName:
+        EUROPEAN_TREATY_NAMES[bloc === "western" ? "defence_community" : "socialist_commonwealth"],
       basis: "charter",
       memberJoinedTurn: new Map([...sharedDefence].map(([id, { turn }]) => [id, turn])),
     });

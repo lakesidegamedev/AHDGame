@@ -5,6 +5,7 @@
  */
 import type { CommodityType } from "@/lib/constants/commodities";
 import {
+  TREATY_BLOCS,
   poolingSince,
   treatyJoinTurns,
   treatyMembers,
@@ -20,6 +21,7 @@ export interface EuropeanTradeTerms {
   coalSteel: ReadonlySet<string>;
   economicCommunity: ReadonlySet<string>;
   singleMarket: ReadonlySet<string>;
+  jointPlanning: ReadonlySet<string>;
 }
 
 export function europeanTradeTerms(ladder: IntegrationLadder): EuropeanTradeTerms {
@@ -27,6 +29,7 @@ export function europeanTradeTerms(ladder: IntegrationLadder): EuropeanTradeTerm
     coalSteel: new Set(treatyMembers(ladder, "coal_steel")),
     economicCommunity: new Set(treatyMembers(ladder, "economic_community")),
     singleMarket: new Set(treatyMembers(ladder, "single_market")),
+    jointPlanning: new Set(treatyMembers(ladder, "joint_planning")),
   };
 }
 
@@ -45,30 +48,34 @@ export function europeanTariffShare(
   return both(terms.economicCommunity, exporter, importer) ? COMMUNITY_TARIFF_SHARE : 1;
 }
 
-/** Single market members buy from each other as readily as members of one bloc. */
+/** Members of one market, common or planned, buy from each other as readily as one bloc. */
 export function sharesSingleMarket(
   terms: EuropeanTradeTerms | null | undefined,
   a: string,
   b: string
 ): boolean {
-  return !!terms && both(terms.singleMarket, a, b);
+  return !!terms && (both(terms.singleMarket, a, b) || both(terms.jointPlanning, a, b));
 }
 
 /** Countries that share defence or foreign policy may not fight each other. */
 export function europeanPartners(ladder: IntegrationLadder, countryId: string): string[] {
   const partners = new Set<string>();
-  for (const power of ["defence", "foreign_policy"] as const) {
-    const members = poolingSince(ladder, power);
-    if (!members.has(countryId)) continue;
-    for (const member of members.keys()) if (member !== countryId) partners.add(member);
+  for (const bloc of TREATY_BLOCS) {
+    for (const power of ["defence", "foreign_policy"] as const) {
+      const members = poolingSince(ladder, power, bloc);
+      if (!members.has(countryId)) continue;
+      for (const member of members.keys()) if (member !== countryId) partners.add(member);
+    }
   }
   return [...partners].sort();
 }
 
 /** A shared foreign policy leaves no room for an embargo between its members. */
 export function sharesForeignPolicy(ladder: IntegrationLadder, a: string, b: string): boolean {
-  const members = poolingSince(ladder, "foreign_policy");
-  return members.has(a) && members.has(b);
+  return TREATY_BLOCS.some((bloc) => {
+    const members = poolingSince(ladder, "foreign_policy", bloc);
+    return members.has(a) && members.has(b);
+  });
 }
 
 /** Turn each monetary system member began holding its currency steady. */

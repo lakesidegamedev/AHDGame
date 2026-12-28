@@ -107,7 +107,7 @@
     },
     "treaties": {
       "title": "Traités européens",
-      "description": "Les parlements nationaux décident de chaque traité. Un traité peut être proposé lorsque ceux sur lesquels il repose sont en vigueur depuis assez longtemps.",
+      "description": "Les parlements nationaux décident de chaque traité. Un traité peut être proposé lorsque ceux sur lesquels il repose sont en vigueur depuis assez longtemps. Les deux moitiés de l'Europe s'intègrent séparément, et un pays doit quitter un camp avant de demander à rejoindre l'autre.",
       "decision": "Décision sur un traité européen",
       "none": "Aucune décision sur les traités",
       "members": "Membres :",
@@ -142,7 +142,11 @@
         "monetary_system": "Système monétaire européen",
         "single_market": "Marché unique européen",
         "common_currency": "Monnaie commune européenne",
-        "federal_constitution": "Constitution fédérale européenne"
+        "federal_constitution": "Constitution fédérale européenne",
+        "mutual_assistance": "Traités d'assistance mutuelle",
+        "joint_planning": "Accord de planification commune",
+        "economic_union": "Union économique socialiste",
+        "socialist_commonwealth": "Communauté socialiste"
       },
       "effects": {
         "coal_steel": "Les membres ne s'imposent aucun droit de douane sur le charbon, le fer et l'acier.",
@@ -153,9 +157,17 @@
         "monetary_system": "Les membres gardent leurs monnaies stables lorsque les autres commencent à flotter.",
         "single_market": "Les membres achètent plus volontiers les uns aux autres.",
         "common_currency": "Les membres ayant leur propre monnaie partagent une politique monétaire à taux fixes. L'Allemagne doit participer et la sortie est impossible.",
-        "federal_constitution": "Les membres dotés d'un gouvernement actif se défendent mutuellement si l'un est attaqué et ne peuvent ni se déclarer la guerre ni s'imposer d'embargo."
+        "federal_constitution": "Les membres dotés d'un gouvernement actif se défendent mutuellement si l'un est attaqué et ne peuvent ni se déclarer la guerre ni s'imposer d'embargo.",
+        "mutual_assistance": "Les membres ne peuvent ni se déclarer la guerre ni s'imposer d'embargo. En sortir est une rupture avec Moscou et met aussi fin à l'appartenance au Pacte de Varsovie et au COMECON.",
+        "joint_planning": "Les membres achètent plus volontiers les uns aux autres.",
+        "economic_union": "Les membres ne peuvent pas s'imposer de droits de douane.",
+        "socialist_commonwealth": "Les membres dotés d'un gouvernement actif se défendent mutuellement si l'un est attaqué et ne peuvent pas se déclarer la guerre."
       },
-      "application": "{country} a demandé son adhésion : {agreed} membres sur {needed} sont d’accord, {turns, plural, one {# tour restant} other {# tours restants}}. Un seul refus met fin à la demande."
+      "application": "{country} a demandé son adhésion : {agreed} membres sur {needed} sont d’accord, {turns, plural, one {# tour restant} other {# tours restants}}. Un seul refus met fin à la demande.",
+      "blocs": {
+        "western": "Traités de l'Ouest",
+        "eastern": "Traités de l'Est"
+      }
     }
   }
 }

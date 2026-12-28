@@ -21,4 +21,4 @@ Each treaty changes what its members can do to and for each other:
 - Common Currency: members share one monetary policy at fixed rates, and cannot leave it or the treaties it rests on.
 - Federal Constitution: members defend each other, and cannot declare war on or embargo each other.
 
-Other western and neutral European countries, Yugoslavia included, can apply to join a treaty that has been in force for 96 turns. The applicant's parliament votes to apply, then every member's parliament votes to admit or refuse it. One refusal ends the application. Joining a later treaty also means joining the ones beneath it.
+Other European countries outside the eastern bloc, Yugoslavia included, can apply to join a treaty that has been in force for 96 turns. The applicant's parliament votes to apply, then every member's parliament votes to admit or refuse it. One refusal ends the application. Joining a later treaty also means joining the ones beneath it.

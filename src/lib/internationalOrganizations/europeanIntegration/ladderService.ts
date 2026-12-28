@@ -10,6 +10,7 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { macroCountriesCollection } from "@/lib/db/repositories/macroCountries";
 import { backgroundTreatyObjections } from "./rules";
 import {
+  EUROPEAN_TREATIES,
   EUROPEAN_TREATY_IDS,
   accessionConsents,
   decideApplication,
@@ -80,6 +81,7 @@ async function mutateLadder(
   throw new Error("European treaties changed concurrently; retry");
 }
 
+/** Resolves to whether the decision still applied and changed anything. */
 export async function recordEnactedTreatyAction(
   db: Db,
   countryId: string,
@@ -88,8 +90,8 @@ export async function recordEnactedTreatyAction(
   billId: string,
   turn: number,
   applicant?: string
-): Promise<void> {
-  await mutateLadder(db, (ladder) =>
+): Promise<boolean> {
+  return mutateLadder(db, (ladder) =>
     applyTreatyAction(ladder, treaty, countryId, action, billId, turn, applicant)
   );
 }
@@ -131,10 +133,11 @@ export async function reconcileIntegrationLadder(db: Db, turn: number): Promise<
   return mutateLadder(db, (ladder) => {
     let next = ladder;
     for (const government of governments) {
-      const objections = backgroundTreatyObjections(government);
-      if (!objections) continue;
       for (const id of EUROPEAN_TREATY_IDS) {
         if (!awaitedBy(next, id).includes(government.entityId)) continue;
+        const market = EUROPEAN_TREATIES[id].bloc === "eastern" ? "planned" : "common";
+        const objections = backgroundTreatyObjections(government, market);
+        if (!objections) continue;
         const answer = {
           approved: objections.length === 0,
           decisionId: `${id}:${government.entityId}:${turn}`,

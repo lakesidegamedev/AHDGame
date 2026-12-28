@@ -57,7 +57,7 @@ describe("what European treaties do", () => {
       ...inForce(["DE", "FR", "IT"], ["defence_community"], 5),
       ...inForce(["DE", "FR", "UK"], ["federal_constitution"], 90),
     };
-    const since = poolingSince(ladder, "defence");
+    const since = poolingSince(ladder, "defence", "western");
     expect(since.get("DE")?.turn).toBe(5);
     expect(since.get("UK")).toEqual({ treaty: "federal_constitution", turn: 90 });
   });

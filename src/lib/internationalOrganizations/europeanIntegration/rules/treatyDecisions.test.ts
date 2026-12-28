@@ -149,3 +149,20 @@ describe("European treaty decisions", () => {
     expect(choose(asked, "FR", NATIONALIST, 97)).toMatchObject({ action: "refuse" });
   });
 });
+
+describe("eastern decisions", () => {
+  const ladder = openingLadder1953(0);
+  const choose = (countryId: string, economic: number, social: number, turn = 100) =>
+    selectPartyTreatyAction({ ladder, countryId, policy: { economic, social }, turn });
+
+  it("has a planned-economy party deepen the bloc and a market party leave it", () => {
+    expect(choose("RU", -4, 2)).toMatchObject({ treaty: "joint_planning", action: "propose" });
+    expect(choose("HU", 3, 1)).toMatchObject({ treaty: "mutual_assistance", action: "leave" });
+    expect(choose("HU", 0, 0)).toBeNull();
+  });
+
+  it("leaves Finland outside both blocs unless its governing party is firmly for one", () => {
+    expect(choose("FI", -2, -1)?.treaty).not.toBe("mutual_assistance");
+    expect(choose("FI", 0, 1)).toBeNull();
+  });
+});

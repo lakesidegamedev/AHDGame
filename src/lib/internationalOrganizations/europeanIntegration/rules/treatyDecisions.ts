@@ -4,6 +4,7 @@
  * callers supply the ladder and the turn.
  */
 import {
+  EUROPEAN_TREATIES,
   EUROPEAN_TREATY_IDS,
   accessionConsents,
   boundByCurrency,
@@ -20,7 +21,11 @@ import {
 } from "./integrationLadder";
 import { getCountryDisplayName } from "@/lib/constants/countryClientConfig";
 import type { CountryId } from "@/lib/constants/countriesCore";
-import { europeanIntegrationSupport, type EuropeanPartyPolicy } from "./partySupport";
+import {
+  easternIntegrationSupport,
+  europeanIntegrationSupport,
+  type EuropeanPartyPolicy,
+} from "./partySupport";
 
 export const TREATY_ACTIONS = [
   "propose",
@@ -54,6 +59,10 @@ export const EUROPEAN_TREATY_NAMES: Readonly<Record<LegislatedTreatyId, string>>
   single_market: "European Single Market",
   common_currency: "European Common Currency",
   federal_constitution: "European Federal Constitution",
+  mutual_assistance: "Mutual Assistance Treaties",
+  joint_planning: "Joint Planning Agreement",
+  economic_union: "Socialist Economic Union",
+  socialist_commonwealth: "Socialist Commonwealth",
 };
 
 const ACTION_VERBS: Readonly<Record<TreatyAction, string>> = {
@@ -192,6 +201,10 @@ const SOVEREIGNTY_COST: Readonly<Record<EuropeanTreatyId, number>> = {
   political_community: 12,
   common_currency: 12,
   federal_constitution: 24,
+  mutual_assistance: 14,
+  joint_planning: 4,
+  economic_union: 8,
+  socialist_commonwealth: 16,
 };
 /** Extra conviction needed to start a treaty rather than answer one. */
 const PROPOSAL_MARGIN = 4;
@@ -200,9 +213,16 @@ const APPLICATION_MARGIN = 10;
 /** Party support runs from -20 to 40. Below this, a government leaves what it is in. */
 const WITHDRAWAL_SUPPORT = -10;
 
+/** How a party sees the side of Europe a treaty belongs to. */
+function blocSupport(treaty: LegislatedTreatyId, policy: EuropeanPartyPolicy): number {
+  return treaty !== "maastricht" && EUROPEAN_TREATIES[treaty].bloc === "eastern"
+    ? easternIntegrationSupport(policy)
+    : europeanIntegrationSupport(policy);
+}
+
 /** Support for the treaty itself, before any question of ratifying or leaving. */
 export function treatySupport(treaty: LegislatedTreatyId, policy: EuropeanPartyPolicy): number {
-  const support = europeanIntegrationSupport(policy);
+  const support = blocSupport(treaty, policy);
   return treaty === "maastricht" ? support : support - SOVEREIGNTY_COST[treaty];
 }
 
@@ -230,7 +250,7 @@ function decision(
     ...treatyOption(ladder, treaty, action),
     reasons: [
       inFavour
-        ? "The governing party favors shared European institutions over national discretion here."
+        ? "The governing party favors shared institutions over national discretion here."
         : "The governing party favors keeping these powers national.",
       "The decision remains subject to the ordinary parliamentary vote.",
     ],
@@ -255,10 +275,10 @@ export function selectPartyTreatyAction(input: {
     const answered = ladder[treaty]?.application?.decisions[countryId] !== undefined;
     if (!answered && may(treaty, answer)) return decision(ladder, treaty, answer);
   }
-  if (europeanIntegrationSupport(policy) < WITHDRAWAL_SUPPORT) {
-    const held = [...EUROPEAN_TREATY_IDS].reverse().find((treaty) => may(treaty, "leave"));
-    return held ? decision(ladder, held, "leave") : null;
-  }
+  const held = [...EUROPEAN_TREATY_IDS]
+    .reverse()
+    .find((treaty) => blocSupport(treaty, policy) < WITHDRAWAL_SUPPORT && may(treaty, "leave"));
+  if (held) return decision(ladder, held, "leave");
   for (const treaty of EUROPEAN_TREATY_IDS) {
     if (treatySupport(treaty, policy) > PROPOSAL_MARGIN && may(treaty, "propose"))
       return decision(ladder, treaty, "propose");

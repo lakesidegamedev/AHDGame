@@ -23,6 +23,8 @@ import { applyTariffProvision, fireTariffProvisionSentiment } from "@/lib/tariff
 import { applySubsidyProvision, applyEndSubsidyProvision } from "@/lib/subsidies/subsidyEffects";
 import { applyNationalizeProvision } from "@/lib/nationalization/legislativeNationalize";
 import { computeNationalizationProvisionDetail } from "@/lib/nationalization/billTargetPreview";
+import { breakWithEasternBloc } from "@/lib/internationalOrganizations/europeanIntegration/blocBreak";
+import { EASTERN_FOUNDATION } from "@/lib/internationalOrganizations/europeanIntegration/rules/integrationLadder";
 import { recordEnactedTreatyAction } from "@/lib/internationalOrganizations/europeanIntegration/ladderService";
 import { recordEnactedMaastricht } from "@/lib/internationalOrganizations/europeanIntegration/service";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
@@ -252,8 +254,8 @@ export async function applyLegislationEffect(
               String(bill._id),
               await enactmentTurn()
             );
-          else
-            await recordEnactedTreatyAction(
+          else {
+            const changed = await recordEnactedTreatyAction(
               db,
               countryId,
               p.treaty,
@@ -262,6 +264,9 @@ export async function applyLegislationEffect(
               await enactmentTurn(),
               p.applicant
             );
+            if (changed && p.action === "leave" && p.treaty === EASTERN_FOUNDATION)
+              await breakWithEasternBloc(db, countryId, await enactmentTurn());
+          }
         } else if (p.type === "international_organization") {
           // International-organization membership actions (Foreign Policy). Fund
           // moves treasury → org fund; leave/join effects land in later tasks.

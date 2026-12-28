@@ -51,6 +51,7 @@ import { ALL_CRISIS_TEMPLATES } from "@/lib/crises/templates";
 import { createCrisisFromTemplate } from "@/lib/crises/createCrisisFromTemplate";
 import { isTemplateAllowedInYear } from "@/lib/crises/crisisEraWindow";
 import { WARSAW_PACT_SATELLITE_COUNTRY_IDS } from "@/lib/crises/warsawPactSatellites";
+import { imposeCrisisBoycott } from "@/lib/crises/tradeBoycott";
 import { runUnionBanStrikeResponse } from "@/lib/crises/unionBanStrike";
 import { applyWarEmergencyResponse } from "@/lib/crises/warEmergencyResponse";
 import { applyFinancialCrisisBankResponse } from "@/lib/crises/financialCrisisBankResponse";
@@ -942,6 +943,16 @@ export async function runCrisisOptionAction(ctx: CrisisActionContext): Promise<C
     switch (action.kind) {
       case "executiveNationalize":
         await executiveNationalize(ctx, action.sectorType);
+        break;
+      case "tradeBoycott":
+        await imposeCrisisBoycott(ctx.db, {
+          crisisId: ctx.crisis._id,
+          characterId: ctx.characterId,
+          sourceCountry: ctx.countryId as CountryId,
+          targetCountry: action.targetCountryId as CountryId,
+          currentTurn: ctx.currentTurn,
+          durationTurns: action.durationTurns,
+        });
         break;
       case "scotusChallenge":
         await spawnNationalizationChallenge(ctx, {

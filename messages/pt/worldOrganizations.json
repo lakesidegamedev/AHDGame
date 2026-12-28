@@ -107,7 +107,7 @@
     },
     "treaties": {
       "title": "Tratados europeus",
-      "description": "Os parlamentos nacionais decidem cada tratado. Um tratado pode ser proposto quando aqueles em que se baseia estão em vigor há tempo suficiente.",
+      "description": "Os parlamentos nacionais decidem cada tratado. Um tratado pode ser proposto quando aqueles em que se baseia estão em vigor há tempo suficiente. As duas metades da Europa integram-se separadamente, e um país deve sair de um lado antes de pedir a entrada no outro.",
       "decision": "Decisão sobre um tratado europeu",
       "none": "Nenhuma decisão sobre tratados",
       "members": "Membros:",
@@ -142,7 +142,11 @@
         "monetary_system": "Sistema Monetário Europeu",
         "single_market": "Mercado Único Europeu",
         "common_currency": "Moeda Comum Europeia",
-        "federal_constitution": "Constituição Federal Europeia"
+        "federal_constitution": "Constituição Federal Europeia",
+        "mutual_assistance": "Tratados de Assistência Mútua",
+        "joint_planning": "Acordo de Planejamento Conjunto",
+        "economic_union": "União Econômica Socialista",
+        "socialist_commonwealth": "Comunidade Socialista"
       },
       "effects": {
         "coal_steel": "Os membros não cobram tarifas entre si sobre carvão, ferro e aço.",
@@ -153,9 +157,17 @@
         "monetary_system": "Os membros mantêm estáveis as suas moedas quando as outras começam a flutuar.",
         "single_market": "Os membros compram mais facilmente uns dos outros.",
         "common_currency": "Os membros com moeda própria partilham uma política monetária a taxas fixas. A Alemanha deve participar e não há saída.",
-        "federal_constitution": "Os membros com governo ativo defendem-se mutuamente quando um é atacado e não podem declarar guerra nem impor embargos uns aos outros."
+        "federal_constitution": "Os membros com governo ativo defendem-se mutuamente quando um é atacado e não podem declarar guerra nem impor embargos uns aos outros.",
+        "mutual_assistance": "Os membros não podem declarar guerra nem impor embargos uns aos outros. Sair é romper com Moscou e encerra também a participação no Pacto de Varsóvia e no COMECON.",
+        "joint_planning": "Os membros compram mais facilmente uns dos outros.",
+        "economic_union": "Os membros não podem cobrar tarifas entre si.",
+        "socialist_commonwealth": "Os membros com governo ativo defendem-se mutuamente quando um é atacado e não podem declarar guerra uns aos outros."
       },
-      "application": "{country} pediu a adesão: {agreed} de {needed} membros concordam, {turns, plural, one {resta # turno} other {restam # turnos}}. Uma única recusa encerra o pedido."
+      "application": "{country} pediu a adesão: {agreed} de {needed} membros concordam, {turns, plural, one {resta # turno} other {restam # turnos}}. Uma única recusa encerra o pedido.",
+      "blocs": {
+        "western": "Tratados ocidentais",
+        "eastern": "Tratados orientais"
+      }
     }
   }
 }
