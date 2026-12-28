@@ -416,7 +416,24 @@ const ABSENT_BY_REGISTRY: Array<[string, string, readonly string[]]> = [
   [
     "MONETARY_BASELINES_1971",
     "no 1971 monetary override; the country inherits its base baseline",
-    ["RO", "YU", "BG", "CS", "SCO", "WAL", "QC", "AB", "RTX", "RCA", "NEN", "BLR", "UKR", "BAL"],
+    [
+      "AT",
+      "FI",
+      "RO",
+      "YU",
+      "BG",
+      "CS",
+      "SCO",
+      "WAL",
+      "QC",
+      "AB",
+      "RTX",
+      "RCA",
+      "NEN",
+      "BLR",
+      "UKR",
+      "BAL",
+    ],
   ],
   [
     "MONETARY_BASELINES_1979",
@@ -424,6 +441,7 @@ const ABSENT_BY_REGISTRY: Array<[string, string, readonly string[]]> = [
     [
       "CN",
       "DD",
+      "GR",
       "AT",
       "FI",
       "PL",

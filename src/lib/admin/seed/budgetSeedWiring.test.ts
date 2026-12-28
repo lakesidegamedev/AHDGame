@@ -53,7 +53,7 @@ const fiscalBookFingerprints = {
   },
   "1979-default": {
     budgets: "a3d3acc4e771b727edebebceac34f360a8fe0af473c0e438afbe56454c0bc14c",
-    laws: "1ef0705ff7d381859d726c091bb8b89127833d2c3a1d26821834d3088d8c1554",
+    laws: "64351499a3f2c5b08ac14553e3bbf6bcc8e880757430ffefa31ec46ff20fee0c",
   },
   "1991-default": {
     budgets: "7838c28b5ea50a499eb930a71d6f59775b43f08fe13d2e7b09233c0bb5032cc3",
@@ -61,23 +61,23 @@ const fiscalBookFingerprints = {
   },
   "1999-default": {
     budgets: "fcf5880e58e4379dd759f573019b71f4bbe81e4079956bee9673708ab5378b93",
-    laws: "9d8671466c5b718835d94330f016c2f49706b35c50fb601021dcd80723418c36",
+    laws: "d7e1a307657bc5a2794a772054e84e1cb1dfcf33d740ca535e5fbb501e2852eb",
   },
   "2007-default": {
     budgets: "8fbd57bff0b3493c6c2caeba4025c0984b3da542a5571d0ffbd6ab2ec998d7ae",
-    laws: "f6d6cf35b8d82e6e98b0127965ef00d84e4cb1647fd124f5b4afe9a508badf63",
+    laws: "3b8bd070fd5508feccd2bf0773aac089f51e771c778f08ba5900c21de9c4715c",
   },
   "2019-default": {
     budgets: "583b28bd82c98ce6b76f5ab45d383934a6e8cb10128d5ec2e9d636eace6fd4f2",
-    laws: "d031fa9ee5ecf70fe7cf977e0e791f7d6dc4b11ec4ece1469e73f524ce2ae52c",
+    laws: "06d37df08c45cecf6c522bfd3ed27c770212ed703ea6925f5b4318c4273e691f",
   },
   "2023-default": {
     budgets: "e856438944df5c8043c0e71c682e7e4bdb9bf568eb87f95b1b1acd7768d88375",
-    laws: "df9cb2dc9e6d476881dfc47e59d95d3aa1d3d4d5e5861d98301941f26a6d5983",
+    laws: "d8457100682d1d501b0f0d76edd855155e9dedb3adfe56816946d1e828a50102",
   },
   "2027-default": {
-    budgets: "eb791e083397cc05e80551cb45bb39bce2e391680bc14ddf4ab6bd664a9a88d7",
-    laws: "5cc1494e78b822af7c42dae18eb6fd9c6d76ea8c9e40ea5000b72b6e89db7556",
+    budgets: "c6fe8d124dd43ad0792a9335886184f4704bd9c57e48de6076ab5c3e9d8c6fff",
+    laws: "3a4796cd9e55683b714b3947caab5004d3d5bd7d51afaf18cf066a6ba6e0e164",
   },
 };
 
