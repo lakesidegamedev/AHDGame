@@ -304,6 +304,8 @@ export interface FormulaGrant {
   formulaType: GrantFormulaType;
   matchRate?: number;
   hybridWeights?: { population: number; poverty: number };
+  /** National spending category this transfer pays for. */
+  budgetCategory: string;
 }
 
 export interface DebtCeilingCrisis {
