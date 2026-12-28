@@ -112,6 +112,10 @@ areas: [backend, frontend]
 
 ## Fixes
 
+- New 2027 worlds open with sound budgets in Germany, the UK, Japan and China.
+  Their laws were priced for an older era, so Germany began with a surplus of
+  more than a fifth of its economy. Each law now costs what that government
+  spends, and spending opens close to income.
 - Worlds with merged US regions no longer fail on the officials page, on field
   offices or on county result maps.
 - A country whose defense account held only an arsenal order stopped every war

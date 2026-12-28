@@ -93,4 +93,28 @@ describe("real US 2027 opening pipeline", () => {
     for (const [category, scale] of Object.entries(before!.programCostScaleByCategoryBaseline))
       expect(after!.programCostScaleByCategoryBaseline[category]).toBeCloseTo(scale as number, 8);
   });
+  it("opens the UK, Japan, Germany and China close to balance and refits once", async () => {
+    const { settlePendingProgramFits } = await import("@/lib/budget/openingProgramFit");
+    const read = () =>
+      db
+        .collection("federalBudget")
+        .find({ countryId: { $in: ["UK", "JP", "DE", "CN"] } })
+        .toArray();
+    const founding = await read();
+    expect(founding).toHaveLength(4);
+    for (const b of founding) {
+      expect(b.openingProgramFitPending).toBe(true);
+      expect(Math.abs(b.surplus / b.gdp)).toBeLessThan(0.02);
+    }
+    await db
+      .collection("federalBudget")
+      .updateMany({ countryId: "UK" }, { $mul: { "debt.interestRate": 1.5 } });
+    await settlePendingProgramFits(db, 1);
+    expect((await read()).every((b) => b.openingProgramFitPending)).toBe(true);
+    await settlePendingProgramFits(db, 2);
+    for (const b of await read()) {
+      expect(b.openingProgramFitPending).toBeUndefined();
+      expect(Math.abs(b.surplus / b.gdp)).toBeLessThan(0.02);
+    }
+  });
 });

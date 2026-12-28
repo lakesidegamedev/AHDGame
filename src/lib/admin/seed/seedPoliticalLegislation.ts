@@ -35,6 +35,7 @@ import {
 import { LAW_COUNTRY_IDS, type LawCountryId } from "@/lib/politicalLegislation/types";
 import { DD_LAND_STATE_IDS } from "@/lib/countries/dd/data/ddLandLaws";
 import { refreshNationalBudgetRevenue } from "@/lib/budget/revenue";
+import { fitFoundingProgramBooks } from "@/lib/budget/openingProgramFit";
 import { formulaGrantPool } from "@/lib/budget/rules/formulaGrants";
 import { formulaGrants } from "@/lib/seeds/reference/formulaGrants";
 import { openingNonLawResidual } from "@/lib/budget/rules/nonLawSpending";
@@ -305,6 +306,7 @@ export async function seedPoliticalLegislationBaseline(
     log(`Calibrated 1991 Russian non-law spending to ${targetSpending} SUR`);
   }
   if (year === 2027) await calibrateUS2027ProgramBook(db, log);
+  if (year === 2027) await fitFoundingProgramBooks(db, log);
 
   const residualCount = await seedPoliticalMetricsResiduals(db, year);
 
