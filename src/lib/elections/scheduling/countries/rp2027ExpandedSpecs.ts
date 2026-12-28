@@ -59,6 +59,40 @@ export const ZA_NATIONAL_ASSEMBLY_SPEC = defineChamberSpec({
   healLiveSeats: false,
 });
 
+/** Argentina Chamber of Deputies: 4-year cycle (192 turns). */
+export const AR_DEPUTIES_SPEC = defineChamberSpec({
+  chamberId: "arDeputies",
+  countryId: "AR",
+  electionType: "arDeputies",
+  constituencies: "regions",
+  seats: { kind: "stateField", field: "houseDistricts", missing: "throw" },
+  electoralSystem: "list",
+  cycle: { anchor: "arDeputies", periodHours: 192 },
+  gate: "countryLive",
+  lateJoiners: "ownCycle",
+  openPrimaryImmediately: true,
+  byElections: "none",
+  snap: "none",
+  healLiveSeats: true,
+});
+
+/** Argentina Senate of the Nation: 6-year cycle (288 turns). */
+export const AR_SENATE_SPEC = defineChamberSpec({
+  chamberId: "arSenate",
+  countryId: "AR",
+  electionType: "arSenate",
+  constituencies: "regions",
+  seats: { kind: "stateField", field: "stateSenateSeats", enforce: "positive", missing: "throw" },
+  electoralSystem: "list",
+  cycle: { anchor: "arSenate", periodHours: 288 },
+  gate: "countryLive",
+  lateJoiners: "ownCycle",
+  openPrimaryImmediately: true,
+  byElections: "none",
+  snap: "none",
+  healLiveSeats: true,
+});
+
 /** India Lok Sabha: 5-year cycle (240 turns). */
 export const IN_LOK_SABHA_SPEC = defineChamberSpec({
   chamberId: "lokSabha",
@@ -182,6 +216,8 @@ export const RP_2027_EXPANDED_CHAMBER_SPECS = [
   MX_DEPUTIES_SPEC,
   MX_SENATE_SPEC,
   ZA_NATIONAL_ASSEMBLY_SPEC,
+  AR_DEPUTIES_SPEC,
+  AR_SENATE_SPEC,
   IN_LOK_SABHA_SPEC,
   IN_RAJYA_SABHA_SPEC,
   AU_HOUSE_SPEC,
@@ -264,6 +300,24 @@ export async function ensureZANationalAssemblyElections(
   inFlightTurn?: number
 ): Promise<void> {
   await ensureChamberElections(ZA_NATIONAL_ASSEMBLY_SPEC, now, inFlightTurn);
+}
+
+/** AR Chamber of Deputies spawner (4-year cycle, 192 turns). */
+export async function ensureARDeputiesElections(now: Date, inFlightTurn?: number): Promise<void> {
+  await ensureChamberElections(AR_DEPUTIES_SPEC, now, inFlightTurn);
+}
+
+/** AR Senate of the Nation spawner (6-year cycle, 288 turns). */
+export async function ensureARSenateElections(now: Date, inFlightTurn?: number): Promise<void> {
+  await ensureChamberElections(AR_SENATE_SPEC, now, inFlightTurn);
+}
+
+/** AR direct presidential election spawner (4-year cycle, 192 turns). */
+export async function ensureARPresidentialElection(
+  now: Date,
+  inFlightTurn?: number
+): Promise<void> {
+  await ensureNationalPresidentElectionForCountry("AR", now, inFlightTurn);
 }
 
 /** IN Lok Sabha spawner (5-year cycle, 240 turns). */

@@ -41,6 +41,7 @@ import { SA_ISO_NUMERIC } from "@/lib/countries/sa/geographyFacts";
 import { IR_ISO_NUMERIC } from "@/lib/countries/ir/geographyFacts";
 import { MX_ISO_NUMERIC } from "@/lib/countries/mx/geographyFacts";
 import { ZA_ISO_NUMERIC } from "@/lib/countries/za/geographyFacts";
+import { AR_ISO_NUMERIC } from "@/lib/countries/ar/geographyFacts";
 
 /** Natural-Earth ISO-numeric (topojson feature id) → in-game CountryId. */
 export const ISO_NUMERIC_TO_COUNTRY: Record<string, CountryId> = {
@@ -80,6 +81,7 @@ export const ISO_NUMERIC_TO_COUNTRY: Record<string, CountryId> = {
   "364": "IR",
   "484": "MX",
   "710": "ZA",
+  "032": "AR",
 };
 
 /** Inverse of {@link ISO_NUMERIC_TO_COUNTRY}. */
@@ -127,6 +129,7 @@ export const COUNTRY_TO_ISO_NUMERIC: Record<CountryId, string> = {
   IR: IR_ISO_NUMERIC,
   MX: MX_ISO_NUMERIC,
   ZA: ZA_ISO_NUMERIC,
+  AR: AR_ISO_NUMERIC,
 };
 
 /** Resolve a topojson feature id (ISO-numeric string) to a CountryId, or undefined. */

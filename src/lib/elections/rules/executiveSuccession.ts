@@ -139,6 +139,11 @@ const SUCCESSION_RULES: Readonly<Record<string, SuccessionRule>> = {
     ...LEGISLATURE_VOTE,
     actingLabel: "President of Congress",
   }),
+  "AR:presidential": rule("president", {
+    ...DIRECT_ELECTION,
+    actingOffice: "vicePresident",
+    actingLabel: "Vice President",
+  }),
   "RO:presidential": rule("president", {
     ...DIRECT_ELECTION,
     actingLabel: "President of the Senate",

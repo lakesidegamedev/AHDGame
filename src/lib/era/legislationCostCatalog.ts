@@ -30,6 +30,7 @@ import { SA_ECONOMY } from "@/lib/countries/sa/economy";
 import { IR_ECONOMY } from "@/lib/countries/ir/economy";
 import { MX_ECONOMY } from "@/lib/countries/mx/economy";
 import { ZA_ECONOMY } from "@/lib/countries/za/economy";
+import { AR_ECONOMY } from "@/lib/countries/ar/economy";
 import { SAVED_WORLD_COST_CLASS } from "./savedWorldCostClasses";
 
 export type CostClass = "gdpFraction" | "perCapita" | "none";
@@ -616,6 +617,7 @@ export const REP_ECON: Partial<Record<string, { gdp: number; population: number 
   IR: IR_ECONOMY.repEcon,
   MX: MX_ECONOMY.repEcon,
   ZA: ZA_ECONOMY.repEcon,
+  AR: AR_ECONOMY.repEcon,
 };
 
 /** incomeAnchor(2019) × population / GDP — the household-income-to-GDP ratio. */

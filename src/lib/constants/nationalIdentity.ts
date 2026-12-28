@@ -42,6 +42,7 @@ import { SA_IDENTITY } from "@/lib/countries/sa/identity";
 import { IR_IDENTITY } from "@/lib/countries/ir/identity";
 import { MX_IDENTITY } from "@/lib/countries/mx/identity";
 import { ZA_IDENTITY } from "@/lib/countries/za/identity";
+import { AR_IDENTITY } from "@/lib/countries/ar/identity";
 
 /**
  * National-identity layer for state-owned / National Corporation surfaces.
@@ -151,6 +152,7 @@ export const NATIONAL_IDENTITY: Record<CountryId, NationalIdentity> = {
   IR: IR_IDENTITY.national,
   MX: MX_IDENTITY.national,
   ZA: ZA_IDENTITY.national,
+  AR: AR_IDENTITY.national,
 };
 
 export function getNationalIdentity(countryId: CountryId): NationalIdentity {

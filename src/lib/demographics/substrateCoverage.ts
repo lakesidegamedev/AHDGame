@@ -258,6 +258,9 @@ export const REGION_ROSTERS: Partial<Record<CountryId, Partial<Record<EraId, Ros
   ZA: {
     "2027": () => import("@/lib/countries/za/data/zaRegions2027").then((m) => m.zaRegions2027),
   },
+  AR: {
+    "2027": () => import("@/lib/countries/ar/data/arRegions2027").then((m) => m.arRegions2027),
+  },
 };
 
 /** The region ids a country seeds for an era, via the same fallback as seeding. */

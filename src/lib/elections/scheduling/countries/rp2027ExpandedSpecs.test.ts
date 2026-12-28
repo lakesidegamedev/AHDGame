@@ -9,6 +9,8 @@ import { resolveOfficeKeyForElectionType } from "@/lib/elections/officeResolutio
 import { positionForElectionType } from "@/lib/elections/electionMethod";
 import { seatsForRegion } from "../chamberSpec";
 import {
+  AR_DEPUTIES_SPEC,
+  AR_SENATE_SPEC,
   AU_HOUSE_SPEC,
   IN_LOK_SABHA_SPEC,
   IN_RAJYA_SABHA_SPEC,
@@ -28,6 +30,8 @@ const EXPECTED_OFFICE_TYPES = [
   [MX_DEPUTIES_SPEC, "deputy", "lowerChamber", 144],
   [MX_SENATE_SPEC, "mxSenate", "upperChamber", 288],
   [ZA_NATIONAL_ASSEMBLY_SPEC, "nationalAssemblyMp", "lowerChamber", 240],
+  [AR_DEPUTIES_SPEC, "arDeputy", "lowerChamber", 192],
+  [AR_SENATE_SPEC, "arSenate", "upperChamber", 288],
   [IN_LOK_SABHA_SPEC, "lokSabhaMp", "lowerChamber", 240],
   [IN_RAJYA_SABHA_SPEC, "rajyaSabhaMp", "upperChamber", 288],
   [AU_HOUSE_SPEC, "mp", "lowerChamber", 144],
@@ -117,6 +121,7 @@ describe("2027 RP expanded election spawners", () => {
       ["KR", 240],
       ["TW", 192],
       ["IR", 192],
+      ["AR", 192],
     ] as const;
 
     for (const [countryId, expectedPeriod] of expectedPeriods) {

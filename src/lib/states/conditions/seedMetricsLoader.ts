@@ -41,6 +41,7 @@ import { SA_GEOGRAPHY } from "@/lib/countries/sa/geography";
 import { IR_GEOGRAPHY } from "@/lib/countries/ir/geography";
 import { MX_GEOGRAPHY } from "@/lib/countries/mx/geography";
 import { ZA_GEOGRAPHY } from "@/lib/countries/za/geography";
+import { AR_GEOGRAPHY } from "@/lib/countries/ar/geography";
 
 // Seceded nations (SCO/WAL) have no static seed bundle — their metrics are
 // fanned out from the UK aggregate at secession — and UKR's regions are a
@@ -60,6 +61,7 @@ export const RAW_BUNDLES: Partial<Record<CountryId, StateMetrics[]>> = {
   IR: IR_GEOGRAPHY.rawMetrics,
   MX: MX_GEOGRAPHY.rawMetrics,
   ZA: ZA_GEOGRAPHY.rawMetrics,
+  AR: AR_GEOGRAPHY.rawMetrics,
   BR: BR_GEOGRAPHY.rawMetrics,
   CN: CN_GEOGRAPHY.rawMetrics,
   NG: NG_GEOGRAPHY.rawMetrics,

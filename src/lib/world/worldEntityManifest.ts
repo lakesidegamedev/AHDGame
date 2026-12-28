@@ -954,7 +954,8 @@ function classify2027SeededCountries(
     countryHasFeature("saAdmin", entry.entityId) ||
     countryHasFeature("irAdmin", entry.entityId) ||
     countryHasFeature("mxAdmin", entry.entityId) ||
-    countryHasFeature("zaAdmin", entry.entityId)
+    countryHasFeature("zaAdmin", entry.entityId) ||
+    countryHasFeature("arAdmin", entry.entityId)
       ? {
           ...entry,
           simulationTier: "full-autonomous" as const,
