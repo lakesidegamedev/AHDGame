@@ -19,8 +19,7 @@ import {
 import type { CountryId } from "@/lib/constants/countries";
 import type { CurrencyCode } from "@/lib/constants/currencyCodes";
 import { NATIONAL_SCOPE_IDS } from "@/lib/constants/nationalScope";
-import { getEraNominalScale } from "@/lib/constants/sectorSeedEra";
-import { eraPriceLevelFor } from "@/lib/campaigns/rules/priceLevel";
+import { getEraNominalScale, US_NATIONAL_SEED_GDP_BY_ERA } from "@/lib/constants/sectorSeedEra";
 import { shouldReconcileStateGdpForPreset } from "@/lib/admin/seed/reconcileStateGdp";
 import { getNationalBudgetSeedConfigsForPreset } from "@/lib/seeds/reference/budgets";
 import { GDP_DENOMINATION_1953 } from "@/lib/seeds/reference/gdpDenomination";
@@ -180,11 +179,12 @@ function scaleGaps(preset: SeedPresetId): SeedContractGap[] {
     }
   }
 
-  for (const finding of checkCommodityPriceLevel(
-    getEraNominalScale(preset),
-    eraPriceLevelFor(preset)
-  )) {
-    gaps.push({ dataset: "commodityPrices", detail: `${finding.check}: ${finding.detail}` });
+  const economy = configs.find((config) => config.countryId === "US")?.gdp;
+  const modernEconomy = US_NATIONAL_SEED_GDP_BY_ERA["2019"];
+  if (economy && modernEconomy) {
+    const findings = checkCommodityPriceLevel(getEraNominalScale(preset), economy / modernEconomy);
+    for (const finding of findings)
+      gaps.push({ dataset: "commodityPrices", detail: `${finding.check}: ${finding.detail}` });
   }
   return gaps;
 }

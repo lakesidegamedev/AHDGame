@@ -24,7 +24,7 @@ export const DOLLAR_INCOME_VS_US_BAND: Band = { min: 0.002, max: 3 };
 export const REGIONAL_GDP_BAND: Band = { min: 0.5, max: 2 };
 /** Sum of regional population over national population. */
 export const REGIONAL_POPULATION_BAND: Band = { min: 0.8, max: 1.25 };
-/** Commodity price scale over the era price level. */
+/** Commodity price scale over the size of the era economy, both relative to 2019. */
 export const COMMODITY_PRICE_LEVEL_BAND: Band = { min: 2 / 3, max: 1.5 };
 
 export function inBand(value: number, band: Band): boolean {
@@ -165,18 +165,22 @@ export function checkRegionalTotals(input: RegionalTotalsInput): ScaleFinding[] 
   return findings;
 }
 
-/** Commodity prices must follow the era's price level. */
+/**
+ * Commodity prices must shrink with the economy, so that goods keep the same
+ * share of it and modern unit counts still fit. Income per head is the wrong
+ * yardstick: it also carries how many people share that economy.
+ */
 export function checkCommodityPriceLevel(
   commodityScale: number,
-  eraPriceLevel: number
+  eraEconomy: number
 ): ScaleFinding[] {
-  const ratio = commodityScale / eraPriceLevel;
+  const ratio = commodityScale / eraEconomy;
   if (inBand(ratio, COMMODITY_PRICE_LEVEL_BAND)) return [];
   return [
     {
       countryId: "*",
       check: "commodityPriceLevel",
-      detail: `commodity prices are scaled ${commodityScale.toPrecision(3)} against an era price level of ${eraPriceLevel.toPrecision(3)}`,
+      detail: `commodity prices are scaled ${commodityScale.toPrecision(3)} in an economy ${eraEconomy.toPrecision(3)}x the size of 2019`,
     },
   ];
 }
