@@ -3,6 +3,7 @@
 import { apiErrorText } from "@/lib/errors/catalog";
 import { useState, useEffect } from "react";
 import { Modal } from "@/components/ui/Modal";
+import { NppNomineePicker } from "@/components/politics/NppNomineePicker";
 
 interface PMCandidate {
   _id: string;
@@ -110,19 +111,20 @@ export default function AppointPMModal({
         </p>
       ) : (
         <div className="mb-4">
-          <select
-            value={selectedId ?? ""}
-            onChange={(e) => setSelectedId(e.target.value || null)}
-            className="w-full rounded-lg border border-card-border bg-background px-4 py-3 text-body text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-          >
-            <option value="">Select a candidate…</option>
-            {candidates.map((c) => (
-              <option key={c._id} value={c._id}>
-                {c.name} — {c.partyName ?? "Independent"}
-                {c.nomineeMode === "npp" ? " (NPP)" : ""}
-              </option>
-            ))}
-          </select>
+          <NppNomineePicker
+            title={`Choose ${executiveTitle}`}
+            candidates={candidates.map((c) => ({
+              id: c._id,
+              name: c.name,
+              party: c.partyName ?? "Independent",
+              ideologyLabel: c.nomineeMode === "npp" ? "NPP" : "Player",
+              competence: 60,
+              confirmationOdds: 60,
+            }))}
+            selectedId={selectedId}
+            onSelect={(id) => setSelectedId(id)}
+            emptyMessage="No matching candidates found."
+          />
         </div>
       )}
 

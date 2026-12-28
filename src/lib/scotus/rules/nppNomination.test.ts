@@ -5,6 +5,7 @@ import {
   isRenominationCoolingDown,
   SCOTUS_PLAYER_NOMINATION_GRACE_TURNS,
   playerNominationDeadlineTurn,
+  playerNominationGraceElapsed,
   vacancyReminderDue,
 } from "./nppNomination";
 
@@ -65,5 +66,12 @@ describe("playerNominationDeadlineTurn", () => {
   it("has no deadline before the clock starts", () => {
     expect(playerNominationDeadlineTurn(null)).toBeNull();
     expect(playerNominationDeadlineTurn(undefined)).toBeNull();
+  });
+});
+
+describe("playerNominationGraceElapsed", () => {
+  it("keeps the full 96-turn grace window before automatic fallback", () => {
+    expect(playerNominationGraceElapsed(100, 195)).toBe(false);
+    expect(playerNominationGraceElapsed(100, 196)).toBe(true);
   });
 });
