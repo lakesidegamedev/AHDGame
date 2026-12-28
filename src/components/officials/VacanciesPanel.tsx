@@ -1,5 +1,6 @@
 "use client";
 import { displayCanadianRegionCode } from "@/lib/countries/ca/regionCodes";
+import { regionUrl } from "@/lib/urls";
 
 import { useState } from "react";
 import Link from "next/link";
@@ -11,10 +12,15 @@ interface SenateVacancy {
   senateClass: number;
 }
 
+interface GovernorVacancy {
+  state: string;
+  countryId?: string;
+}
+
 interface VacanciesPanelProps {
   senateVacancies: SenateVacancy[];
   houseVacancies: Array<{ state: string; district?: number }>;
-  governorVacancies: Array<{ state: string }>;
+  governorVacancies: GovernorVacancy[];
   isGovernor: boolean;
   governorState?: string;
 }
@@ -63,7 +69,7 @@ export default function VacanciesPanel({
                     className="flex items-center justify-between gap-2 rounded-lg border border-card-border bg-card-elevated px-3 py-2"
                   >
                     <Link
-                      href={`/country/us/region/${vacancy.state.toLowerCase()}`}
+                      href={regionUrl("US", vacancy.state)}
                       className="inline-flex items-center gap-2 text-body text-foreground transition-colors hover:text-primary hover:underline"
                     >
                       <StateFlag stateId={vacancy.state} size="sm" />
@@ -96,7 +102,7 @@ export default function VacanciesPanel({
                   className="rounded-lg border border-card-border bg-card-elevated px-3 py-2 text-body text-foreground"
                 >
                   <Link
-                    href={`/country/us/region/${vacancy.state.toLowerCase()}`}
+                    href={regionUrl("US", vacancy.state)}
                     className="inline-flex items-center gap-2 transition-colors hover:text-primary hover:underline"
                   >
                     <StateFlag stateId={vacancy.state} size="sm" />
@@ -121,7 +127,7 @@ export default function VacanciesPanel({
                   className="rounded-lg border border-card-border bg-card-elevated px-3 py-2 text-body text-foreground"
                 >
                   <Link
-                    href={`/country/us/region/${vacancy.state.toLowerCase()}`}
+                    href={regionUrl(vacancy.countryId ?? "US", vacancy.state)}
                     className="inline-flex items-center gap-2 transition-colors hover:text-primary hover:underline"
                   >
                     <StateFlag stateId={vacancy.state} size="sm" />
