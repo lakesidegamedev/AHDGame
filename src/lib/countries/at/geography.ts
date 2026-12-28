@@ -17,6 +17,7 @@ import {
   AT_UN_MEMBER_SINCE,
   AT_WORLD_REGION,
 } from "./geographyFacts";
+import { AT_REGIONS_2019 } from "@/lib/seeds/reference/regions2019";
 
 /**
  * Where Austria is, and who lives there.
@@ -52,8 +53,8 @@ const populationAnchors = {};
 const regionBundles = {
   "1953-default": atRegions1953,
   "1979-default": atRegions,
-  "2019-default": atRegions,
-  "2027-default": modernRegionalPopulation2027("AT", atRegions),
+  "2019-default": AT_REGIONS_2019,
+  "2027-default": modernRegionalPopulation2027("AT", AT_REGIONS_2019),
 };
 
 export const AT_GEOGRAPHY: CountryGeography = {

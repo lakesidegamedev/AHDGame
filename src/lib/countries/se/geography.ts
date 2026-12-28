@@ -18,6 +18,8 @@ import {
   SE_UN_MEMBER_SINCE,
   SE_WORLD_REGION,
 } from "./geographyFacts";
+import { seRegionCensusData2019 } from "./data/seRegionCensusData2019";
+import { SE_REGIONS_2019 } from "@/lib/seeds/reference/regions2019";
 
 /**
  * Where Sweden is, and who lives there.
@@ -41,7 +43,7 @@ const regionNames: Record<string, string> = Object.fromEntries(
 const censusBundles = {
   "1953-default": seRegionCensusData1953,
   "1979-default": seRegionCensusData,
-  "2019-default": seRegionCensusData,
+  "2019-default": seRegionCensusData2019,
   "2027-default": seRegionCensusData2027,
 };
 
@@ -55,8 +57,8 @@ const regionBundles = {
   "1991-default": seRegions1991,
   "1953-default": seRegions1953,
   "1979-default": seRegions,
-  "2019-default": seRegions,
-  "2027-default": modernRegionalPopulation2027("SE", seRegions),
+  "2019-default": SE_REGIONS_2019,
+  "2027-default": modernRegionalPopulation2027("SE", SE_REGIONS_2019),
 };
 
 export const SE_GEOGRAPHY: CountryGeography = {

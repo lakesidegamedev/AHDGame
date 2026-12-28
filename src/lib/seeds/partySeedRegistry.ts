@@ -112,7 +112,13 @@ export function partySeedsForPreset(countryId: CountryId, presetId: string): Par
     ...(presetId === "1991-default" ? (SUCCESSOR_PARTIES_1991[countryId] ?? []) : []),
     ...(presetId === "2019-default" ? (PARTY_ROSTERS_2019[countryId] ?? []) : []),
   ];
-  return seeds.filter((seed) => !seed.validForPresets || seed.validForPresets.includes(presetId));
+  const seen = new Set<PartySeed>();
+  return seeds.filter((seed) => {
+    if (seen.has(seed)) return false;
+    if (seed.validForPresets && !seed.validForPresets.includes(presetId)) return false;
+    seen.add(seed);
+    return true;
+  });
 }
 
 /** Comma-separated abbreviations, for readiness detail strings. */
