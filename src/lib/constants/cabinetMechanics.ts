@@ -15,7 +15,6 @@ import { JP_CABINET_MECHANICS } from "@/lib/countries/jp/cabinet/mechanics";
 import { IE_CABINET_MECHANICS } from "@/lib/countries/ie/cabinet/ieCabinetMechanics";
 import { DE_CABINET_MECHANICS } from "@/lib/countries/de/cabinet/deCabinetMechanics";
 import { CN_CABINET_MECHANICS } from "../countries/cn/cabinet/cnCabinetMechanics";
-import { NG_CABINET_MECHANICS } from "@/lib/countries/ng/cabinet/ngCabinetMechanics";
 import { RU_CABINET_MECHANICS } from "@/lib/countries/ru/cabinet/ruCabinetMechanics";
 import { DD_CABINET_MECHANICS } from "./ddCabinetMechanics";
 import {
@@ -26,7 +25,7 @@ import {
 } from "./easternBlocCabinet";
 import { SCO_CABINET_MECHANICS } from "./scoCabinet";
 import { WAL_CABINET_MECHANICS } from "./walCabinet";
-import { ECON_COUNTRY_CABINET_MECHANICS } from "./econCountryCabinet";
+import { ECON_COUNTRY_CABINET_MECHANICS, NG_CABINET_MECHANICS } from "./econCountryCabinet";
 import { CA_CABINET_MECHANICS } from "@/lib/countries/ca/cabinet/mechanics";
 import { QC_CABINET_SEATS } from "@/lib/countries/qc/data/qcCabinet";
 import { AB_CABINET_SEATS } from "@/lib/countries/ab/data/abCabinet";

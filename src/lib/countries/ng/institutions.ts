@@ -1,6 +1,6 @@
 import type { CountryInstitutions } from "../contract";
 import { NG_CABINET_POSITIONS } from "./cabinet/ngCabinet";
-import { NG_CABINET_MECHANICS } from "./cabinet/ngCabinetMechanics";
+import { NG_CABINET_MECHANICS } from "@/lib/constants/econCountryCabinet";
 import {
   NG_CABINET_GROUPS,
   NG_CABINET_SEAT_IDS,

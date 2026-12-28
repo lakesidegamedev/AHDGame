@@ -2,13 +2,12 @@
  * Nigeria Cabinet mechanics — drives each Federal Executive Council position's
  * Office page (national metrics shown, legislative domains). Kept lightweight:
  * every position ships with the national metrics most relevant to its
- * portfolio; richer tier-settings / regional targets can be layered later, as
- * they were for the CN State Council. Shared types live in
- * cabinetMechanicsTypes.ts.
+ * portfolio. NG_CABINET_MECHANICS in econCountryCabinet.ts adds the policy
+ * stances, regional focus and emergency actions. Shared types live in cabinetMechanicsTypes.ts.
  */
 import type { CabinetPositionMechanics } from "@/lib/constants/cabinetMechanicsTypes";
 
-export const NG_CABINET_MECHANICS: Record<string, CabinetPositionMechanics> = {
+export const NG_BASE_CABINET_MECHANICS: Record<string, CabinetPositionMechanics> = {
   secretary_to_government: {
     positionId: "secretary_to_government",
     department: "Presidency",

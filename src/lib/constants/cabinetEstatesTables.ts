@@ -661,6 +661,23 @@ export const ESTATE_CATALOG: Record<string, EstateArchetype[]> = {
   ],
 };
 
+/**
+ * Estates for the seat ids Nigeria and the shared cabinet list have in common.
+ * Environment runs power plants and Works runs transport projects, so neither
+ * is listed. Nigeria's Environment seat has no plants to run and has its orders
+ * and policy stance instead.
+ */
+const SHARED_CABINET_ESTATE_PORTFOLIO: Record<string, string> = {
+  minister_of_foreign_affairs: "foreign",
+  minister_of_interior: "homeland",
+  minister_of_justice: "justice",
+  minister_of_health: "health",
+  minister_of_education: "education",
+  minister_of_agriculture: "agriculture",
+  minister_of_trade_industry: "commerce",
+  minister_of_labour: "labor",
+};
+
 // ── Canonical portfolio per country seat ─────────────────────────────────────
 // Reserved/excluded (no entry → no estates, placeholder stays): finance, defense,
 // energy, transportation, and head-of-government / deputy / territorial seats.
@@ -680,6 +697,36 @@ export const ESTATE_PORTFOLIO_BY_COUNTRY: Partial<Record<CountryId, Record<strin
   // separately rather than aliased so a future divergence is a local edit.
   RU: RU_ESTATE_PORTFOLIO,
   DD: DD_ESTATE_PORTFOLIO,
+  // Bloc councils use the same seat ids as East Germany.
+  PL: DD_ESTATE_PORTFOLIO,
+  CS: DD_ESTATE_PORTFOLIO,
+  HU: DD_ESTATE_PORTFOLIO,
+  RO: DD_ESTATE_PORTFOLIO,
+  BG: DD_ESTATE_PORTFOLIO,
+  YU: DD_ESTATE_PORTFOLIO,
+  UKR: DD_ESTATE_PORTFOLIO,
+  BLR: DD_ESTATE_PORTFOLIO,
+  BAL: DD_ESTATE_PORTFOLIO,
+  // Nigeria and the shared cabinet list use the same seat ids.
+  NG: SHARED_CABINET_ESTATE_PORTFOLIO,
+  FR: SHARED_CABINET_ESTATE_PORTFOLIO,
+  IT: SHARED_CABINET_ESTATE_PORTFOLIO,
+  ES: SHARED_CABINET_ESTATE_PORTFOLIO,
+  SE: SHARED_CABINET_ESTATE_PORTFOLIO,
+  TR: SHARED_CABINET_ESTATE_PORTFOLIO,
+  AT: SHARED_CABINET_ESTATE_PORTFOLIO,
+  FI: SHARED_CABINET_ESTATE_PORTFOLIO,
+  GR: SHARED_CABINET_ESTATE_PORTFOLIO,
+  BR: SHARED_CABINET_ESTATE_PORTFOLIO,
+  IN: SHARED_CABINET_ESTATE_PORTFOLIO,
+  AU: SHARED_CABINET_ESTATE_PORTFOLIO,
+  KR: SHARED_CABINET_ESTATE_PORTFOLIO,
+  TW: SHARED_CABINET_ESTATE_PORTFOLIO,
+  SA: SHARED_CABINET_ESTATE_PORTFOLIO,
+  IR: SHARED_CABINET_ESTATE_PORTFOLIO,
+  MX: SHARED_CABINET_ESTATE_PORTFOLIO,
+  ZA: SHARED_CABINET_ESTATE_PORTFOLIO,
+  AR: SHARED_CABINET_ESTATE_PORTFOLIO,
 };
 
 /** Portfolio → federal-budget spending category; unmapped → gdp-fraction fallback. */

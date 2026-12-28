@@ -6,7 +6,7 @@ import { JP_CABINET_MECHANICS } from "@/lib/countries/jp/cabinet/mechanics";
 import { RU_CABINET_MECHANICS } from "@/lib/countries/ru/cabinet/ruCabinetMechanics";
 import { DD_CABINET_MECHANICS } from "@/lib/countries/dd/cabinet/ddCabinetMechanics";
 import { DE_CABINET_MECHANICS } from "@/lib/countries/de/cabinet/deCabinetMechanics";
-import { NG_CABINET_MECHANICS } from "@/lib/countries/ng/cabinet/ngCabinetMechanics";
+import { NG_CABINET_MECHANICS } from "@/lib/constants/econCountryCabinet";
 import { IE_CABINET_MECHANICS } from "@/lib/countries/ie/cabinet/ieCabinetMechanics";
 import type { CabinetPositionMechanics } from "./cabinetMechanicsTypes";
 import { resolveMetricPath } from "@/lib/cabinet/resolveMetricPath";

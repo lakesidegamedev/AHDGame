@@ -20,7 +20,7 @@
     "currencyCode": "AUD",
     "centralGovernmentLabel": "Federal Budget",
     "exchangeName": "ASX",
-    "financeMinisterCabinetId": "treasurer",
+    "financeMinisterCabinetId": "minister_of_finance",
     "majorPartyIds": ["au_alp", "au_lnp"],
     "partyCreationNPPs": { "statesRequired": 2, "lockHomeState": false, "nppsPerState": 1 },
     "legislature": {
