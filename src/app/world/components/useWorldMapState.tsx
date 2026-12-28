@@ -4,7 +4,12 @@ import { useRouter } from "next/navigation";
 import { MAP_COLORS } from "@/app/world/worldConstants";
 
 import { buildTierLookup, isTierInteractive } from "@/components/landing/countryTiers";
-import { buildBlocLookup, buildBlocPalette, hasBlocData } from "@/app/world/worldBlocs";
+import {
+  buildBlocLookup,
+  buildBlocPalette,
+  hasBlocData,
+  type MapBlocStyle,
+} from "@/app/world/worldBlocs";
 import {
   GOVERNING_STYLE_PALETTE,
   POSTURE_PALETTE,
