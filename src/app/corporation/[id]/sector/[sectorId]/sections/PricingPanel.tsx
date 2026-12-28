@@ -37,6 +37,8 @@ interface PricingPanelProps {
   corporationId: string;
   sectorId: string;
   isCeo: boolean;
+  /** Allows pricing overrides (e.g. controlling parent CEO) without unlocking CEO-only site rules. */
+  canEditPricing?: boolean;
   pricing: PricingData;
   /** Sector operating profit (negative = losing money on current run). */
   operatingProfit?: number | null;
@@ -46,6 +48,8 @@ interface PricingPanelProps {
   sellOutsideFirst?: boolean;
   inventory?: NonNullable<PlantsData["truth"]>["inventory"];
   sectorLabel?: string;
+  /** Called after a pricing save succeeds (carries parent protection turn if stamped). */
+  onPricingSaved?: (pricingProtectedUntilTurn?: number) => void;
 }
 
 /**
@@ -57,13 +61,16 @@ export default function PricingPanel({
   corporationId,
   sectorId,
   isCeo,
+  canEditPricing,
   pricing,
   operatingProfit,
   isMothballed,
   sellOutsideFirst,
   inventory,
   sectorLabel = "This sector",
+  onPricingSaved,
 }: PricingPanelProps) {
+  const allowPricingEdit = canEditPricing ?? isCeo;
   const supplyText = useTranslations("corporations.internalSupply");
   const costPlusText = useTranslations("corporations.costPlusPricing");
   const priorityText = useTranslations("corporations.sectorSupplyPriority");
@@ -127,6 +134,7 @@ export default function PricingPanel({
         pricingPosture?: number | null;
         pricingMode?: "market" | "costPlus";
         autoPricingStance?: AutoPricingStance;
+        pricingProtectedUntilTurn?: number;
       };
       if (!res.ok) {
         setIsError(true);
@@ -137,6 +145,7 @@ export default function PricingPanel({
       setPricingMode(data.pricingMode ?? mode);
       if (data.autoPricingStance) setAutoStance(data.autoPricingStance);
       else if (stance) setAutoStance(stance);
+      onPricingSaved?.(data.pricingProtectedUntilTurn);
       const activeStance = data.autoPricingStance ?? stance ?? autoStance;
       setMessage(
         data.pricingPosture == null
@@ -217,7 +226,7 @@ export default function PricingPanel({
           : null
       : null;
 
-  if (!isCeo) {
+  if (!allowPricingEdit) {
     return (
       <p className="text-body text-muted">
         {pricing.posture == null
@@ -315,7 +324,7 @@ export default function PricingPanel({
               : "Higher margin per unit sold, but rivals fill first."
             : "Matches market price in the queue.";
 
-  const showRulesFooter = sellOutsideFirst !== undefined || inventory !== undefined;
+  const showRulesFooter = isCeo && (sellOutsideFirst !== undefined || inventory !== undefined);
   const isStorableSector = inventory?.hasStorableOutput !== false;
   const projectionDisplayRows = (projection?.rows ?? []).map((r) => {
     const lastAskRow =
@@ -443,14 +452,27 @@ export default function PricingPanel({
           {canUseCostPlus && pricingMode !== "costPlus" ? (
             <>
               Switch to <span className="font-semibold">Cost-plus</span> above to quote above your
-              unit operating cost, or <span className="font-semibold">Mothball</span> this site from
-              the Overview tab to stop cash burn while keeping capacity intact.
+              unit operating cost
+              {isCeo ? (
+                <>
+                  , or <span className="font-semibold">Mothball</span> this site from the Overview
+                  tab to stop cash burn while keeping capacity intact.
+                </>
+              ) : (
+                "."
+              )}
             </>
           ) : (
             <>
               Raising your ask above market price may leave output unsold if rivals are
-              oversupplying this market. <span className="font-semibold">Mothball</span> this site
-              from the Overview tab to stop operating cash burn while keeping capacity intact.
+              oversupplying this market.
+              {isCeo ? (
+                <>
+                  {" "}
+                  <span className="font-semibold">Mothball</span> this site from the Overview tab to
+                  stop operating cash burn while keeping capacity intact.
+                </>
+              ) : null}
             </>
           )}
         </div>
