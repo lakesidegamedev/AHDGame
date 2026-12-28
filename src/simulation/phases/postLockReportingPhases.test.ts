@@ -40,7 +40,15 @@ describe("closing telemetry context", () => {
     await reports.execute(context as never, runtime as never);
 
     expect(resolveLongHorizonContext).toHaveBeenCalledExactlyOnceWith(context.db, 4);
-    expect(snapshotApprovalsForTurn).toHaveBeenCalledWith(context.db, 4, telemetry, false, 0);
+    expect(snapshotApprovalsForTurn).toHaveBeenCalledWith(
+      context.db,
+      4,
+      telemetry,
+      false,
+      0,
+      false,
+      false
+    );
     expect(snapshotMetricHistory).toHaveBeenCalledWith(context.db, 4);
     expect(appendMacroTelemetry).toHaveBeenCalledWith(context.db, telemetry, 4);
     expect(context.phaseResults).toMatchObject({

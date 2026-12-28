@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { resolveBackgroundNationProfile } from "@/lib/world/macro/nationProfiles";
 import type { WorldEntityMapSnapshot } from "@/lib/world/worldEntityMap";
 
 export default function BackgroundMacroInspector({
@@ -29,6 +30,7 @@ export default function BackgroundMacroInspector({
   if (!countries.length) return null;
   const selected = countries.find((item) => item.entityId === selectedEntityId);
   const summary = selected?.macroSummary;
+  const profile = selected ? resolveBackgroundNationProfile(selected.entityId) : null;
   const percent = (value: number) => `${Math.round(value * 100)}%`;
   return (
     <div
@@ -64,7 +66,23 @@ export default function BackgroundMacroInspector({
           className="mt-4 space-y-3 text-body"
         >
           <div className="flex items-center justify-between gap-3">
-            <h3 className="font-bold text-body-lg">{selected.displayName}</h3>
+            <div className="flex items-center gap-3">
+              {profile && (
+                <img
+                  src={`/api/flags/country/${encodeURIComponent(profile.flagCode)}`}
+                  alt={`${selected.displayName} flag`}
+                  className="h-7 w-10 shrink-0 rounded border border-card-border object-cover"
+                />
+              )}
+              <div>
+                <h3 className="font-bold text-body-lg leading-tight">{selected.displayName}</h3>
+                {profile && (
+                  <p className="text-caption text-muted">
+                    Capital: {profile.capital} | {profile.currencyCode}
+                  </p>
+                )}
+              </div>
+            </div>
             <div className="flex items-center gap-2">
               <Link
                 href={`/world/nation/${encodeURIComponent(selected.entityId)}`}

@@ -11,6 +11,7 @@ import { getGameStateCollection } from "@/lib/db/collections";
 import { getNationWorldSnapshots } from "@/lib/world/nationWorldSnapshots";
 import { publicPageMetadata } from "@/lib/siteMetadata";
 import { loadWorldEntityMapSnapshot } from "@/lib/world/worldEntityMapLoader";
+import { loadActiveWarCountryIds } from "@/lib/world/activeWarCountries";
 import { loadBlocMapData } from "@/lib/world/blocMembership";
 import { loadLegacyServiceSnapshots } from "@/lib/world/succession/legacyServiceSnapshot";
 import WorldClient from "./WorldClient";
@@ -46,14 +47,16 @@ export default async function WorldPage() {
   ]);
   const preset = gameState?.preset ?? DEFAULT_SEED_PRESET;
   // Four independent loaders run in parallel; the map is the client's slowest surface, so serialized round trips are costly.
-  const [nationSnapshots, worldEntities, blocMapData, legacyFinances] = await Promise.all([
-    getNationWorldSnapshots(db, preset),
-    loadWorldEntityMapSnapshot(db, preset, gameState?.regionMode),
-    // Bloc mode colours the globe from live membership, so the roll has to come
-    // down with the page rather than being re-derived from a static table.
-    loadBlocMapData(db, preset),
-    loadLegacyServiceSnapshots(db, preset),
-  ]);
+  const [nationSnapshots, worldEntities, blocMapData, legacyFinances, activeWarCountryIds] =
+    await Promise.all([
+      getNationWorldSnapshots(db, preset),
+      loadWorldEntityMapSnapshot(db, preset, gameState?.regionMode),
+      // Bloc mode colours the globe from live membership, so the roll has to come
+      // down with the page rather than being re-derived from a static table.
+      loadBlocMapData(db, preset),
+      loadLegacyServiceSnapshots(db, preset),
+      loadActiveWarCountryIds(db),
+    ]);
   // Availability depends on the full country registry. Resolve it here so the
   // client table receives plain values instead of shipping that registry.
   const rows: NationRow[] = (Object.keys(countryAccess) as CountryId[]).map((id) => {
@@ -75,6 +78,7 @@ export default async function WorldPage() {
       worldEntities={worldEntities}
       blocMapData={blocMapData}
       legacyFinances={legacyFinances}
+      activeWarCountryIds={activeWarCountryIds}
     />
   );
 }

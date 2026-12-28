@@ -46,6 +46,7 @@ export default function WorldMapSVG(...args: Parameters<typeof useWorldMapState>
   const {
     activeBlocLookup,
     activeTierLookup,
+    activeWarSet,
     blocLookup,
     blocLookupRef,
     blocPalette,
@@ -71,6 +72,8 @@ export default function WorldMapSVG(...args: Parameters<typeof useWorldMapState>
     partyData,
     pathRefsMap,
     paths,
+    politicalMode,
+    preset,
     router,
     selectedMacro,
     setCompareMode,
@@ -1173,6 +1176,9 @@ export default function WorldMapSVG(...args: Parameters<typeof useWorldMapState>
             worldEntities={worldEntities}
             biCoveredCountries={biCoveredRef.current}
             comparedCountryIds={comparedCountryIds}
+            politicalMode={politicalMode}
+            preset={preset}
+            activeWarCountryIds={activeWarSet}
           />
         )}
 
@@ -1191,6 +1197,10 @@ export default function WorldMapSVG(...args: Parameters<typeof useWorldMapState>
             clickHint={
               compareMode ? "Click to compare" : hoveredMacro ? "Click to inspect" : undefined
             }
+            isAtWar={Boolean(
+              (hoveredIsoCountryId && activeWarSet.has(hoveredIsoCountryId)) ||
+              (hoveredMacro?.entityId && activeWarSet.has(hoveredMacro.entityId))
+            )}
           />
         )}
 
