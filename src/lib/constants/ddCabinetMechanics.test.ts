@@ -53,7 +53,9 @@ describe("Eastern Bloc departments do not inherit GDR-specific names", () => {
         }
       }
       expect(mechanics.gosbank_liaison.department).toBe("State Bank");
-      expect(mechanics.gosbank_liaison.departmentByYear).toBeUndefined();
+      expect(mechanics.gosbank_liaison.departmentByYear).toEqual([
+        { from: 1992, name: "Central Bank" },
+      ]);
       expect(mechanics.minister_of_internal_affairs.department).toBe("Ministry of the Interior");
       expect(mechanics.director_of_intelligence.department).toBe("Security Service");
     }

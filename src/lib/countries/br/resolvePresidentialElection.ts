@@ -4,6 +4,7 @@ import { ObjectId, type Db } from "mongodb";
 import type { Election, ElectionCandidate } from "@/lib/db/types/election";
 import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
+import { resolveVpIds } from "@/lib/elections/resolution/resolveVpIds";
 import { seatPresidentialExecutive } from "@/lib/elections/resolution/presidentExecutiveSeating";
 import { captureElectionResultSnapshot } from "@/lib/elections/liveResults/captureResultSnapshot";
 import { initElectionVoteTally } from "@/lib/elections/engine/tallyManagement";
@@ -146,7 +147,7 @@ export async function resolveBrazilPresidentialElection(
     await seatPresidentialExecutive(db, {
       election,
       winnerCandidate: winner,
-      vpCharId: winner.runningMateId,
+      ...(await resolveVpIds(db, election, winner)),
       now,
       turn,
     });

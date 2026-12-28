@@ -250,7 +250,7 @@ export const defect: Defect = {
   id: "AHD-2027-opening-budgets",
   title: "2027 openings that spent far past their receipts",
   severity: "P2",
-  codeFix: { mergedTo: "development" },
+  codeFix: { pr: 10302, mergedTo: "development" },
   seedFix: {
     status: "fixed",
     files: [
