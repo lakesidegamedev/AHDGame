@@ -71,7 +71,10 @@ async function applyNppDirectActionInTransaction(
       }
     ),
     nppRelationshipsCollection(db).findOne({ _id: relationshipKey }),
-    gameStateCollection(db).findOne({ _id: "current" }, { projection: { currentTurn: 1 } }),
+    gameStateCollection(db).findOne(
+      { _id: "current" },
+      { projection: { currentTurn: 1, preset: 1 } }
+    ),
   ]);
 
   if (!npp) return { error: "NPP not found", status: 404 } as const;
@@ -88,7 +91,7 @@ async function applyNppDirectActionInTransaction(
   const useForexCampaignBalance =
     forexEnabled && typeof characterDoc.currencyBalances?.campaign === "number";
   const { rate: homeFxRate } = useForexCampaignBalance
-    ? await loadCharacterFxRate(db, getHomeCurrency(characterDoc))
+    ? await loadCharacterFxRate(db, getHomeCurrency(characterDoc, gameStateDoc?.preset))
     : { rate: 1 };
   // validateCapitalAction expects ANCHOR units (action plans are anchor-denominated).
   // Read the LOCAL stored balance and convert to anchor.
@@ -304,7 +307,7 @@ async function applyNppDirectActionInTransaction(
     applyDirectAction(session)
   );
 
-  const homeCurrency = getHomeCurrency(characterDoc);
+  const homeCurrency = getHomeCurrency(characterDoc, gameStateDoc?.preset);
   const currencySymbol = CURRENCY_SYMBOLS[homeCurrency] ?? "$";
 
   return {

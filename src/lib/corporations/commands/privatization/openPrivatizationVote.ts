@@ -10,6 +10,7 @@ import {
 } from "@/lib/constants/corporations";
 import { atomicallyDebitCharacterCash } from "@/lib/financialTxLog/atomicCashGuard";
 import { getHomeCurrency } from "@/lib/currency/characterFunds";
+import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { quotePrivatizationBuyout } from "./privatizationQuote";
 import { shareholderVotingPower, totalVotingPower } from "@/lib/corporations/superShares";
 import { executeFundOnlyBuyout, FundBuyoutRefusal } from "./fundOnlyBuyout";
@@ -196,7 +197,8 @@ async function openInTransaction(
   }
 
   const lockedCurrency = corporation.liquidCurrencyCode ?? "USD";
-  const ceoCurrency = getHomeCurrency(character);
+  const preset = await getGameStatePreset(db);
+  const ceoCurrency = getHomeCurrency(character, preset);
 
   const quote = await quotePrivatizationBuyout(db, corporation, ceoShares);
   const { lockedBuyoutPrice, totalReservedCash, bankNavFloorApplied } = quote;

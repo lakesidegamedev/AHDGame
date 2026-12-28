@@ -66,12 +66,13 @@ function titleInitials(title: string): string {
 }
 
 export function getParliamentaryExecutiveSurface(
-  countryId: CountryId
+  countryId: CountryId,
+  preset?: string
 ): ParliamentaryExecutiveSurface {
   const bespoke = SURFACES[countryId];
   if (bespoke) return bespoke;
 
-  const config = getCountryConfig(countryId);
+  const config = getCountryConfig(countryId, preset);
   const surface = getExecutiveSurface(countryId);
   const executiveTitle = config.executiveTitle ?? "Prime Minister";
   const chamberShort = config.legislature?.lowerChamber?.shortName ?? "Parliament";

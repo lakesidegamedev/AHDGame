@@ -1,7 +1,8 @@
 import { loadActiveCharacterNotificationClause } from "@/lib/notifications/activeScope";
 import type { Db } from "mongodb";
 import type { CurrencyCode } from "@/lib/constants/currencyCodes";
-import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
+import { COUNTRY_CURRENCY_MAP, getSeedCurrencyCode } from "@/lib/constants/currencyCodes";
+import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import type { Notification } from "@/lib/db/types/notifications";
 import type { PortfolioHistory } from "@/lib/db/types/portfolioHistory";
 import { categoryOf, type InboxCategory } from "@/lib/inbox/categories";
@@ -70,7 +71,7 @@ export async function loadSinceAway(
   if (!user) return null;
 
   const unreadScope = await loadActiveCharacterNotificationClause(db, user._id);
-  const [snapshots, unreadRows] = await Promise.all([
+  const [snapshots, unreadRows, preset] = await Promise.all([
     character
       ? portfolioHistoryCollection(db)
           .find({ characterId: character._id })
@@ -103,6 +104,7 @@ export async function loadSinceAway(
         { $group: { _id: "$type", count: { $sum: 1 } } },
       ])
       .toArray(),
+    getGameStatePreset(db),
   ]);
 
   const byCategory = new Map<InboxCategory, number>();
@@ -117,7 +119,11 @@ export async function loadSinceAway(
   const unreadTotal = unread.reduce((sum, row) => sum + row.count, 0);
 
   const [latest, previous] = snapshots;
-  const currencyCode = character ? (COUNTRY_CURRENCY_MAP[character.countryId] ?? null) : null;
+  const currencyCode = character
+    ? ((preset !== undefined
+        ? getSeedCurrencyCode(character.countryId, preset)
+        : COUNTRY_CURRENCY_MAP[character.countryId]) ?? null)
+    : null;
   // Snapshots are in anchor units; show them at the rate in effect that turn.
   const rate = (currencyCode ? latest?.exchangeRatesSnapshot?.[currencyCode] : undefined) ?? null;
   const local = (value: number) => (rate ? value * rate : null);

@@ -87,6 +87,8 @@ interface BudgetBreakdownPanelProps {
   sym: string;
   countryCode: CountryId;
   grantRecipientLabel: string;
+  /** World era preset so era-overridden national glyphs render correctly. */
+  preset?: string;
 }
 
 export function BudgetBreakdownPanel({
@@ -97,13 +99,14 @@ export function BudgetBreakdownPanel({
   sym,
   countryCode,
   grantRecipientLabel,
+  preset,
 }: BudgetBreakdownPanelProps) {
   const isRev = kind === "revenue";
   const [open, setOpen] = useState<string | null>(null);
   const [hover, setHover] = useState<StackSegment | null>(null);
   const money = (n: number) => formatFundsCompact(n, sym);
   const palette = isRev ? REV_COLORS : SPEND_COLORS;
-  const corpGlyph = getNationalIdentity(countryCode).glyph;
+  const corpGlyph = getNationalIdentity(countryCode, preset).glyph;
   // The country's nationalization hub (state enterprises + marketplace).
   const natCorpHref = `/country/${countryCode.toLowerCase()}/nationalization`;
   // The public State Ownership Register (country-wide takings + privatizations).

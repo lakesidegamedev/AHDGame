@@ -1,7 +1,12 @@
 import { recordedPersonalNetWorth } from "@/lib/portfolio/rules/netWorth";
 import { ObjectId, type Db } from "mongodb";
 import type { PortfolioHistory } from "@/lib/db/types/portfolioHistory";
-import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencyCodes";
+import {
+  COUNTRY_CURRENCY_MAP,
+  getSeedCurrencyCode,
+  type CurrencyCode,
+} from "@/lib/constants/currencyCodes";
+import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { usersCollection } from "@/lib/db/repositories/users";
 import { portfolioHistoryCollection } from "@/lib/db/repositories/portfolioHistory";
@@ -33,7 +38,7 @@ export async function loadNetWorth(db: Db, userId: string): Promise<NetWorthWidg
     { projection: { activeCharacterId: 1 } }
   );
   if (!user?.activeCharacterId) return null;
-  const [character, history] = await Promise.all([
+  const [character, history, preset] = await Promise.all([
     charactersCollection(db).findOne(
       { _id: user.activeCharacterId },
       { projection: { countryId: 1 } }
@@ -62,10 +67,13 @@ export async function loadNetWorth(db: Db, userId: string): Promise<NetWorthWidg
         exchangeRatesSnapshot: 1,
       })
       .toArray(),
+    getGameStatePreset(db),
   ]);
   if (history.length === 0) return null;
   const currencyCode = character?.countryId
-    ? (COUNTRY_CURRENCY_MAP[character.countryId] ?? null)
+    ? ((preset !== undefined
+        ? getSeedCurrencyCode(character.countryId, preset)
+        : COUNTRY_CURRENCY_MAP[character.countryId]) ?? null)
     : null;
   return {
     currencyCode,
