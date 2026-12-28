@@ -23,6 +23,7 @@ import { statesCollection } from "@/lib/db/repositories/states";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { shareRevenueOf } from "@/lib/corporations/rules/marketShareBasis";
+import { createDbScopedCache } from "@/lib/db/clientScopedCache";
 import { registerSectorCacheInvalidator } from "@/lib/corporations/sectorSnapshotCache";
 
 const NATIONAL_SHARE_CACHE_TTL_MS = 30_000;
@@ -31,10 +32,8 @@ interface NationalShareCacheEntry {
   countrySet: ReadonlySet<CountryId>;
   promise: Promise<Map<string, number>>;
 }
-const nationalShareCache = new WeakMap<
-  Db,
-  Map<CorporateSector["sectorType"], NationalShareCacheEntry[]>
->();
+const nationalShareCache =
+  createDbScopedCache<Map<CorporateSector["sectorType"], NationalShareCacheEntry[]>>();
 
 registerSectorCacheInvalidator((db) => {
   nationalShareCache.delete(db);
@@ -495,7 +494,7 @@ export async function fetchCorporationNationalSectorSharesByCountry(
   if (countryIds.length === 0) return result;
 
   const now = Date.now();
-  let bySectorType = nationalShareCache.get(db);
+  let bySectorType = nationalShareCache.peek(db);
   if (!bySectorType) {
     bySectorType = new Map();
     nationalShareCache.set(db, bySectorType);
@@ -547,9 +546,9 @@ export async function fetchCorporationNationalSectorSharesByCountry(
       return buildCorporationNationalRevenueShareByMarket(nationalSectors, countryByStateId);
     };
     const promise = load().catch((err) => {
-      const entries = nationalShareCache.get(db)?.get(inputs.sectorType);
+      const entries = nationalShareCache.peek(db)?.get(inputs.sectorType);
       if (entries) {
-        nationalShareCache.get(db)?.set(
+        nationalShareCache.peek(db)?.set(
           inputs.sectorType,
           entries.filter((entry) => entry.promise !== promise)
         );
