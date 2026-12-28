@@ -257,7 +257,9 @@ export async function updateCentralBanks(db: Db, preset: string): Promise<void> 
     })
   );
 
-  const includedBankIds = new Set(scope.centralBankCountries.map((countryId) => getBankId(countryId)));
+  const includedBankIds = new Set(
+    scope.centralBankCountries.map((countryId) => getBankId(countryId))
+  );
   const excludedBankIds = [
     ...new Set(
       scope.exclusions
