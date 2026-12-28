@@ -68,6 +68,7 @@ import { SA_2027_SEATS } from "@/lib/countries/sa/data/historicalSeats2027";
 import { IR_2027_SEATS } from "@/lib/countries/ir/data/historicalSeats2027";
 import { MX_2027_SEATS } from "@/lib/countries/mx/data/historicalSeats2027";
 import { ZA_2027_SEATS } from "@/lib/countries/za/data/historicalSeats2027";
+import { AR_2027_SEATS } from "@/lib/countries/ar/data/historicalSeats2027";
 import { UK_COMMONS_1987 } from "@/lib/countries/uk/data/historicalSeats1987";
 import {
   UK_FIRST_MINISTERS_1992,
@@ -506,6 +507,7 @@ export const SEAT_GROUPS_2027: SeatGroups = {
   ...(tierFor("2027-default", "IR") === "absent" ? {} : { IR: IR_2027_SEATS }),
   ...(tierFor("2027-default", "MX") === "absent" ? {} : { MX: MX_2027_SEATS }),
   ...(tierFor("2027-default", "ZA") === "absent" ? {} : { ZA: ZA_2027_SEATS }),
+  ...(tierFor("2027-default", "AR") === "absent" ? {} : { AR: AR_2027_SEATS }),
 };
 
 export const SEAT_GROUPS_1992: SeatGroups = {

@@ -543,6 +543,15 @@ export const STATE_RESOURCE_CAPACITY: Record<string, StateResourceCapacityEntry>
   "ZA:ZA_KZN": { countryId: "ZA", resources: { timber: 36000, coal: 24000 } },
   "ZA:ZA_ECP": { countryId: "ZA", resources: { iron: 54000, rare_earth: 1800, timber: 18000 } },
   "ZA:ZA_WCP": { countryId: "ZA", resources: { natural_gas: 18000, timber: 12000 } },
+
+  // Argentina (2027 opening): Vaca Muerta shale, lithium triangle, Patagonia timber/iron.
+  "AR:AR_PAT": { countryId: "AR", resources: { oil: 195000, natural_gas: 260000, timber: 28000 } },
+  "AR:AR_NOA": { countryId: "AR", resources: { rare_earth: 5200, iron: 28000, timber: 18000 } },
+  "AR:AR_CUY": { countryId: "AR", resources: { oil: 42000, iron: 22000, rare_earth: 1400 } },
+  "AR:AR_NEA": { countryId: "AR", resources: { timber: 48000 } },
+  "AR:AR_BA": { countryId: "AR", resources: { natural_gas: 16000, timber: 12000 } },
+  "AR:AR_COR": { countryId: "AR", resources: { timber: 10000 } },
+  "AR:AR_SFE": { countryId: "AR", resources: { timber: 16000 } },
 };
 
 /**

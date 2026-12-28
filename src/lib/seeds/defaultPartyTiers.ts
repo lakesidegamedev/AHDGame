@@ -15,6 +15,7 @@ import { SA_MAJOR_DEFAULT_PARTIES } from "@/lib/countries/sa/data/saParties";
 import { IR_MAJOR_DEFAULT_PARTIES } from "@/lib/countries/ir/data/irParties";
 import { MX_MAJOR_DEFAULT_PARTIES } from "@/lib/countries/mx/data/mxParties";
 import { ZA_MAJOR_DEFAULT_PARTIES } from "@/lib/countries/za/data/zaParties";
+import { AR_MAJOR_DEFAULT_PARTIES } from "@/lib/countries/ar/data/arParties";
 
 export interface MajorDefaultParty {
   abbr: string;
@@ -53,6 +54,7 @@ export const MAJOR_DEFAULT_PARTIES: Record<string, MajorDefaultParty[] | undefin
   IR: IR_MAJOR_DEFAULT_PARTIES,
   MX: MX_MAJOR_DEFAULT_PARTIES,
   ZA: ZA_MAJOR_DEFAULT_PARTIES,
+  AR: AR_MAJOR_DEFAULT_PARTIES,
 };
 
 /**

@@ -40,6 +40,8 @@ export interface HistoricalSeat {
     | "mp"
     | "auSenate"
     | "mxSenate"
+    | "arDeputy"
+    | "arSenate"
     | "nationalAssemblyMp"
     | "legislativeYuanMp"
     | "majlisAlShuraMember"

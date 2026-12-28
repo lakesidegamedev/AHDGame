@@ -135,6 +135,8 @@ export const DEFAULT_DURATIONS: Record<
   mxDeputies: { durationHours: 48, primaryDurationHours: 24, generalDurationHours: 24 },
   mxSenate: { durationHours: 48, primaryDurationHours: 24, generalDurationHours: 24 },
   zaNationalAssembly: { durationHours: 48, primaryDurationHours: 24, generalDurationHours: 24 },
+  arDeputies: { durationHours: 48, primaryDurationHours: 24, generalDurationHours: 24 },
+  arSenate: { durationHours: 48, primaryDurationHours: 24, generalDurationHours: 24 },
   lokSabha: { durationHours: 48, primaryDurationHours: 24, generalDurationHours: 24 },
   rajyaSabha: { durationHours: 48, primaryDurationHours: 24, generalDurationHours: 24 },
   auHouse: { durationHours: 48, primaryDurationHours: 24, generalDurationHours: 24 },

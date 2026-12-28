@@ -1187,7 +1187,8 @@ export interface LegislationType {
     | "sa"
     | "ir"
     | "mx"
-    | "za";
+    | "za"
+    | "ar";
 
   /**
    * Political-legislation v2 (spec §6): the typed law's metric targets,

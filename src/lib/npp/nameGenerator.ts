@@ -37,6 +37,9 @@ import {
   ZA_FIRST_NAMES_MALE,
   ZA_FIRST_NAMES_FEMALE,
   ZA_SURNAMES,
+  AR_FIRST_NAMES_MALE,
+  AR_FIRST_NAMES_FEMALE,
+  AR_SURNAMES,
 } from "./nameListsExpansion";
 import {
   FIRST_NAMES_MALE,
@@ -703,6 +706,13 @@ function generateZANameAndGender(): { name: string; gender: "male" | "female" } 
     gender: isFemale ? "female" : "male",
   };
 }
+function generateARNameAndGender(): { name: string; gender: "male" | "female" } {
+  const isFemale = Math.random() < 0.5;
+  return {
+    name: `${pickName(isFemale ? AR_FIRST_NAMES_FEMALE : AR_FIRST_NAMES_MALE)} ${pickName(AR_SURNAMES)}`,
+    gender: isFemale ? "female" : "male",
+  };
+}
 
 /**
  * Generate a random NPP name along with the gender used to produce it.
@@ -907,6 +917,10 @@ const COUNTRY_NAME_POOLS: Record<
     surnames: ZA_SURNAMES,
     firstNames: [...ZA_FIRST_NAMES_MALE, ...ZA_FIRST_NAMES_FEMALE],
   },
+  AR: {
+    surnames: AR_SURNAMES,
+    firstNames: [...AR_FIRST_NAMES_MALE, ...AR_FIRST_NAMES_FEMALE],
+  },
   JP: {
     surnames: JP_SURNAMES,
     firstNames: [...JP_GIVEN_NAMES_MALE, ...JP_GIVEN_NAMES_FEMALE],
@@ -1015,6 +1029,7 @@ const ALL_MALE_GIVEN_NAMES: readonly string[] = [
   ...IR_FIRST_NAMES_MALE,
   ...MX_FIRST_NAMES_MALE,
   ...ZA_FIRST_NAMES_MALE,
+  ...AR_FIRST_NAMES_MALE,
 ];
 
 const ALL_FEMALE_GIVEN_NAMES: readonly string[] = [
@@ -1056,6 +1071,7 @@ const ALL_FEMALE_GIVEN_NAMES: readonly string[] = [
   ...IR_FIRST_NAMES_FEMALE,
   ...MX_FIRST_NAMES_FEMALE,
   ...ZA_FIRST_NAMES_FEMALE,
+  ...AR_FIRST_NAMES_FEMALE,
 ];
 
 /**
@@ -1146,6 +1162,7 @@ export function generateUniqueNPPNameAndGender(
     IR: generateIRNameAndGender,
     MX: generateMXNameAndGender,
     ZA: generateZANameAndGender,
+    AR: generateARNameAndGender,
   };
   const generator = countryId ? NAME_GENERATORS[countryId.toUpperCase()] : generateNPPNameAndGender;
   if (!generator) throw new Error(`No NPP name pool for country ${countryId}`);

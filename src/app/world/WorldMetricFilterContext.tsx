@@ -78,6 +78,7 @@ const COUNTRY_ID_TO_ISO: Record<CountryId, string> = {
   IR: "364",
   MX: "484",
   ZA: "710",
+  AR: "032",
 };
 
 /** One nation as the world metrics API returns it. */

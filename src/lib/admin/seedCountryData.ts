@@ -449,6 +449,8 @@ export async function seedAllCountryData(
       await seedMX2027(db, resetReference, log, preset);
       const { seedZA2027 } = await import("./seed/seedZA2027");
       await seedZA2027(db, resetReference, log, preset);
+      const { seedAR2027 } = await import("./seed/seedAR2027");
+      await seedAR2027(db, resetReference, log, preset);
     })(),
     pack(async (log) => {
       const { seedCA2027 } = await import("./seed/seedCA2027");

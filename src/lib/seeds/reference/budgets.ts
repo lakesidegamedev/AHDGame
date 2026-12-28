@@ -72,6 +72,7 @@ import { SA_NATIONAL_BUDGET_2027 } from "@/lib/countries/sa/data/nationalBudget2
 import { IR_NATIONAL_BUDGET_2027 } from "@/lib/countries/ir/data/nationalBudget2027";
 import { MX_NATIONAL_BUDGET_2027 } from "@/lib/countries/mx/data/nationalBudget2027";
 import { ZA_NATIONAL_BUDGET_2027 } from "@/lib/countries/za/data/nationalBudget2027";
+import { AR_NATIONAL_BUDGET_2027 } from "@/lib/countries/ar/data/nationalBudget2027";
 import { US_NATIONAL_BUDGET_2007 } from "@/lib/countries/us/data/nationalBudget2007";
 import { US_NATIONAL_BUDGET_1999 } from "@/lib/countries/us/data/nationalBudget1999";
 import { US_NATIONAL_BUDGET_1991 } from "@/lib/countries/us/data/nationalBudget1991";
@@ -237,6 +238,12 @@ import {
   ZA_PUBLIC_SEQUENTIAL_ID,
 } from "@/lib/countries/za/data/zaCorporations";
 import {
+  AR_PUBLIC_CORPORATION_OID,
+  AR_PUBLIC_CEO_OID,
+  AR_PUBLIC_USER_OID,
+  AR_PUBLIC_SEQUENTIAL_ID,
+} from "@/lib/countries/ar/data/arCorporations";
+import {
   DD_PUBLIC_CORPORATION_OID,
   DD_PUBLIC_CEO_OID,
   DD_PUBLIC_USER_OID,
@@ -254,6 +261,7 @@ import { SA_ECONOMY } from "@/lib/countries/sa/economy";
 import { IR_ECONOMY } from "@/lib/countries/ir/economy";
 import { MX_ECONOMY } from "@/lib/countries/mx/economy";
 import { ZA_ECONOMY } from "@/lib/countries/za/economy";
+import { AR_ECONOMY } from "@/lib/countries/ar/economy";
 
 /**
  * Default legal structure stamped on each country's sovereign issuer corporation.
@@ -312,6 +320,7 @@ export const SOVEREIGN_CORP_LEGAL_STRUCTURE: Partial<Record<CountryId, LegalStru
   IR: IR_ECONOMY.sovereignCorpLegalStructure,
   MX: MX_ECONOMY.sovereignCorpLegalStructure,
   ZA: ZA_ECONOMY.sovereignCorpLegalStructure,
+  AR: AR_ECONOMY.sovereignCorpLegalStructure,
 };
 
 const budgetLegislationById = new Map(legislationTypes.map((type) => [type._id, type] as const));
@@ -352,7 +361,8 @@ type SupportedBudgetCountryId =
   | "SA"
   | "IR"
   | "MX"
-  | "ZA";
+  | "ZA"
+  | "AR";
 type SupportedNationalBudget = Omit<FederalBudget, "updatedAt">;
 
 export interface NationalBudgetSeedConfig {
@@ -408,7 +418,8 @@ export interface NationalBudgetSeedConfig {
     | "SAR"
     | "IRR"
     | "MXN"
-    | "ZAR";
+    | "ZAR"
+    | "ARS";
   economicFactors: SupportedNationalBudget["economicFactors"];
   taxBaseRatios: {
     taxableIncome: number;
@@ -2252,6 +2263,7 @@ export const NATIONAL_BUDGET_SEED_CONFIGS_2027: NationalBudgetSeedConfig[] = [
   IR_NATIONAL_BUDGET_2027,
   MX_NATIONAL_BUDGET_2027,
   ZA_NATIONAL_BUDGET_2027,
+  AR_NATIONAL_BUDGET_2027,
   ...MODERN_NATIONAL_BUDGETS_2027,
 ];
 
@@ -4152,6 +4164,15 @@ export function generateCountryOwnedSeedData(
             sequentialId: ZA_PUBLIC_SEQUENTIAL_ID,
             name: "South Africa",
             headquartersState: "ZA_GAU",
+          },
+          {
+            countryId: "AR" as const,
+            oid: AR_PUBLIC_CORPORATION_OID,
+            ceoOid: AR_PUBLIC_CEO_OID,
+            userOid: AR_PUBLIC_USER_OID,
+            sequentialId: AR_PUBLIC_SEQUENTIAL_ID,
+            name: "Argentina",
+            headquartersState: "AR_BA",
           },
         ]
       : []),

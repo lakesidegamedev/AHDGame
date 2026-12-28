@@ -232,22 +232,19 @@ describe("2027 landing tiers", () => {
     }
   });
 
-  it("leaves the eight background countries out of the named tiers", () => {
-    // Ireland, Hungary, Romania, Bulgaria, Spain, Austria, Finland, Greece.
-    const background = ["372", "348", "642", "100", "724", "040", "246", "300"];
-    expect(background).toHaveLength(8);
-    for (const id of background) {
-      expect(tierOf(id), id).toBe("background");
-      // The globe paints them as simulated land, apart from unsimulated grey.
-      expect(macro.has(id), id).toBe(true);
+  it("promotes the eight former EU background countries into economic powers", () => {
+    const promoted = ["372", "348", "642", "100", "724", "040", "246", "300"];
+    expect(promoted).toHaveLength(8);
+    for (const id of promoted) {
+      expect(tierOf(id), id).toBe("economic");
+      expect(macro.has(id), id).toBe(false);
     }
   });
 
-  it("names exactly two player, twenty-one economic and no battleground features", () => {
-    // bi: overlay keys duplicate their owners, so count real map features only.
+  it("names exactly two player, thirty economic and no battleground features", () => {
     const real = [...lookup.entries()].filter(([key]) => !key.startsWith("bi:"));
     expect(real.filter(([, tier]) => tier === "player")).toHaveLength(2);
-    expect(real.filter(([, tier]) => tier === "economic")).toHaveLength(21);
+    expect(real.filter(([, tier]) => tier === "economic")).toHaveLength(30);
     expect(real.filter(([, tier]) => tier === "battleground")).toHaveLength(0);
   });
 

@@ -16,6 +16,7 @@ describe("S1 — era roster totality", () => {
   it("runs the 2027 world as two player and twenty-nine NPP-run countries", () => {
     expect(countriesByTier("2027-default", "player")).toEqual(["US", "CA"]);
     expect([...countriesByTier("2027-default", "npp")].sort()).toEqual([
+      "AR",
       "AT",
       "AU",
       "BG",
@@ -79,7 +80,7 @@ describe("S1 — era roster totality", () => {
   });
 
   it("covers every CountryId across every shipping preset", () => {
-    expect(ALL).toHaveLength(43);
+    expect(ALL).toHaveLength(44);
     // Deliberate tripwires, not incidental. Adding a preset or a country should
     // fail here first, so whoever adds one is made to check that the roster
     // covers it rather than letting `tierFor` quietly answer "absent" forever.

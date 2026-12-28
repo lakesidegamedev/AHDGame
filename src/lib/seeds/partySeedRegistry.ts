@@ -46,6 +46,7 @@ import { saParties } from "@/lib/countries/sa/data/saParties";
 import { irParties } from "@/lib/countries/ir/data/irParties";
 import { mxParties } from "@/lib/countries/mx/data/mxParties";
 import { zaParties } from "@/lib/countries/za/data/zaParties";
+import { arParties } from "@/lib/countries/ar/data/arParties";
 import { PARTY_ROSTERS_2019 } from "@/lib/seeds/partyRosters2019";
 import { isShippingPreset, tierFor } from "@/lib/world/eraRoster";
 import { SUCCESSOR_PARTIES_1991 } from "@/lib/seeds/reference/successorParties1991";
@@ -90,6 +91,7 @@ export const PARTY_SEED_MODULES: Partial<Record<CountryId, readonly PartySeed[]>
   IR: irParties,
   MX: mxParties,
   ZA: zaParties,
+  AR: arParties,
 };
 
 /**

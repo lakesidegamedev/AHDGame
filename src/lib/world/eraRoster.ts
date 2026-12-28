@@ -270,6 +270,7 @@ const ERA_ROSTER_LITERAL = {
       "IR",
       "MX",
       "ZA",
+      "AR",
       "IE",
       "HU",
       "RO",

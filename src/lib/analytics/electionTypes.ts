@@ -91,6 +91,8 @@ export const ANALYTICS_ELECTION_TYPES: ReadonlySet<string> = new Set([
   "mxDeputies",
   "mxSenate",
   "zaNationalAssembly",
+  "arDeputies",
+  "arSenate",
   "lokSabha",
   "rajyaSabha",
   "auHouse",
