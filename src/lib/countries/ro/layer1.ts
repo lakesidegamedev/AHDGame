@@ -4,6 +4,7 @@ import type { EraId } from "@/lib/seeds/presetSelector";
 import { easternBlocEraKey, makeEasternBlocModel } from "@/lib/seeds/shared/easternBlocModel";
 import { roRegionCensusData } from "@/lib/seeds/ro/roRegionCensusData";
 import { roRegionCensusData1953 } from "@/lib/seeds/ro/roRegionCensusData1953";
+import { roRegionCensusData2027 } from "./data/roRegionCensusData2027";
 
 type Census = Record<string, Record<string, Record<string, number>>>;
 
@@ -155,7 +156,7 @@ const MODERN_POSITIONS: Record<string, Record<string, DemographicPosition>> = {
  * so keys resolve either way.
  */
 function getRoModernModel(): CountryLayer1Model {
-  const census = convertLayer1Census(roRegionCensusData);
+  const census = convertLayer1Census(roRegionCensusData2027);
   return {
     countryId: "RO",
     categoryId: "ro_voterGroups",

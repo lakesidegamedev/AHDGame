@@ -528,6 +528,63 @@ export const STATE_RESOURCE_CAPACITY: Record<string, StateResourceCapacityEntry>
   "CA:CA_NT": { countryId: "CA", resources: { timber: 3000, rare_earth: 750, natural_gas: 3000 } }, // Nechalacho rare earths; Cameron Hills gas
   "CA:CA_NU": { countryId: "CA", resources: { iron: 70000 } }, // Mary River iron ore
 
+  // ── India ─────────────────────────────────────────────────────────────
+  // 2027 opening. Jharkhand/Odisha/Chhattisgarh coal and iron, Assam hydrocarbons,
+  // Western offshore oil/gas, and southern rare-earth/timber belts.
+  "IN:IN_NOR": { countryId: "IN", resources: { timber: 18000, coal: 12000 } },
+  "IN:IN_WES": {
+    countryId: "IN",
+    resources: { oil: 65000, natural_gas: 95000, coal: 18000, rare_earth: 900 },
+  },
+  "IN:IN_SOU": { countryId: "IN", resources: { iron: 96000, rare_earth: 5400, timber: 27000 } },
+  "IN:IN_EAS": {
+    countryId: "IN",
+    resources: { coal: 420000, iron: 135000, rare_earth: 2100, timber: 15000 },
+  },
+  "IN:IN_CEN": { countryId: "IN", resources: { coal: 180000, iron: 72000, timber: 24000 } },
+  "IN:IN_NE": {
+    countryId: "IN",
+    resources: { oil: 42000, natural_gas: 36000, coal: 9000, timber: 45000 },
+  },
+
+  // ── Australia ─────────────────────────────────────────────────────────
+  // 2027 opening. Pilbara iron, Bowen/Sydney coal, North West Shelf gas, and
+  // Queensland rare earths; values scaled to Indian/US regional ceilings.
+  "AU:AU_WA": {
+    countryId: "AU",
+    resources: { iron: 420000, natural_gas: 360000, oil: 65000, rare_earth: 2400 },
+  },
+  "AU:AU_QLD": {
+    countryId: "AU",
+    resources: { coal: 360000, natural_gas: 240000, rare_earth: 3600, timber: 18000 },
+  },
+  "AU:AU_NSW": { countryId: "AU", resources: { coal: 210000, natural_gas: 45000, timber: 24000 } },
+  "AU:AU_VIC": { countryId: "AU", resources: { natural_gas: 65000, oil: 18000, timber: 18000 } },
+  "AU:AU_SA": {
+    countryId: "AU",
+    resources: { iron: 72000, rare_earth: 1800, natural_gas: 30000, timber: 9000 },
+  },
+  "AU:AU_TAS": { countryId: "AU", resources: { timber: 15000, iron: 9000 } },
+  "AU:AU_NT": { countryId: "AU", resources: { natural_gas: 95000, iron: 45000, rare_earth: 1200 } },
+  "AU:AU_ACT": { countryId: "AU", resources: {} },
+
+  // ── South Korea ───────────────────────────────────────────────────────
+  // Mineral-poor peninsula: modest Gangwon coal/iron and Chungcheong rare earths.
+  "KR:KR_SEO": { countryId: "KR", resources: {} },
+  "KR:KR_GYE": { countryId: "KR", resources: { timber: 3000 } },
+  "KR:KR_BUS": { countryId: "KR", resources: { timber: 6000, rare_earth: 300 } },
+  "KR:KR_JEO": { countryId: "KR", resources: { timber: 9000, rare_earth: 300 } },
+  "KR:KR_CHU": { countryId: "KR", resources: { coal: 7500, rare_earth: 900, timber: 6000 } },
+  "KR:KR_GAN": { countryId: "KR", resources: { coal: 12000, iron: 6000, timber: 12000 } },
+
+  // ── Taiwan ────────────────────────────────────────────────────────────
+  // Small island economy with limited forestry and offshore gas; no major mining.
+  "TW:TW_NOR": { countryId: "TW", resources: { natural_gas: 4500, timber: 1500 } },
+  "TW:TW_CEN": { countryId: "TW", resources: { timber: 6000, rare_earth: 300 } },
+  "TW:TW_SOU": { countryId: "TW", resources: { timber: 4500, natural_gas: 3000 } },
+  "TW:TW_EAS": { countryId: "TW", resources: { timber: 9000, rare_earth: 300 } },
+  "TW:TW_OFF": { countryId: "TW", resources: {} },
+
   // ── Saudi Arabia ──────────────────────────────────────────────────────
   // 2027 opening. Ghawar/Safaniya hydrocarbons, Arabian Shield minerals & rare earths.
   "SA:SA_EAS": { countryId: "SA", resources: { oil: 680000, natural_gas: 420000 } },

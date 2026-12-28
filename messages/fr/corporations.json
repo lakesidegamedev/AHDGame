@@ -282,7 +282,7 @@
       "demandEstimate": "Ne compte que les commandes payées non servies. C'est une marge partagée après déduction des capacités inutilisées connues et en file, pas une demande réservée. Une capacité inconnue rend le dimensionnement automatique indisponible.",
       "freightDemand": "Vérifiez la demande de fret avant d'agrandir",
       "cancelBuild": "Annuler",
-      "invalidBuildCount": "Saisissez un nombre entier entre 1 et {max, number}.",
+      "invalidBuildCount": "Saisissez un nombre entier valide (au moins 1).",
       "reviewLoan": "Complétez les détails du prêt et le consentement de garantie pour continuer.",
       "paymentTitle": "Mode de paiement",
       "cashPayment": "Payer par la trésorerie de l'entreprise",

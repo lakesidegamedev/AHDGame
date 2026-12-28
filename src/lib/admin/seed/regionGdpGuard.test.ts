@@ -20,7 +20,7 @@ import {
 const UNRECONCILED_OUT_OF_BAND: Readonly<Record<string, readonly string[]>> = {
   "1999-default": ["CN", "IE", "NG", "TR"],
   "2007-default": ["BR", "CN", "IE", "NG", "TR", "UK"],
-  "2019-default": ["AT", "ES", "FI", "FR", "GR", "IT", "NG", "SE", "TR"],
+  "2019-default": [],
   "2023-default": ["NG", "TR"],
 };
 

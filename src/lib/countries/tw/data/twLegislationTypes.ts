@@ -202,7 +202,7 @@ export const twLegislationTypes: LegislationType[] = [
     effectMetricId: "laborParticipation",
     weightedMetricCategory: "economic",
     weightedMetricId: "laborParticipation",
-    weightedMetricWeight: -0.4,
+    weightedMetricWeight: 0.4,
     balanceWeight: -0.35,
     options: [
       {

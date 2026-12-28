@@ -13,4 +13,8 @@ export type MetricFilter =
   | { type: "party" }
   | { type: "corps" }
   /** Treaty Blocs, including player-founded poles. See `worldBlocs.ts`. */
-  | { type: "blocs" };
+  | { type: "blocs" }
+  /** Government foreign/trade/war posture (peaceful → aggressive). */
+  | { type: "posture" }
+  /** Governing style (democracy, semi-presidential, one-party, monarchy, etc.). */
+  | { type: "governingStyle" };

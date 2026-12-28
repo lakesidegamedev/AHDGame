@@ -109,6 +109,12 @@
       "exchangeName": "Borsa Istanbul",
       "exchangeKind": "market",
       "majorPartyIds": ["AKP", "CHP", "MHP", "İYİ", "DEM", "YRP"],
+      "centralBank": {
+        "name": "Central Bank of the Republic of Turkey",
+        "abbreviation": "TCMB",
+        "heroImage": "https://flagcdn.com/w640/tr.png",
+        "defaultPrimeRate": 30
+      },
       "legislature": {
         "name": "Grand National Assembly",
         "path": "/country/tr/legislature",
@@ -151,13 +157,7 @@
         "headOfGovernment": "fptp",
         "headOfState": "fptp"
       },
-      "upperElectionSystem": null,
-      "centralBank": {
-        "name": "Central Bank of the Republic of Turkey",
-        "abbreviation": "TCMB",
-        "heroImage": "https://flagcdn.com/w640/tr.png",
-        "defaultPrimeRate": 30
-      }
+      "upperElectionSystem": null
     },
     "1991-default": { "usdExchangeRate": 0.00023970377407599706 },
     "1953-default": {

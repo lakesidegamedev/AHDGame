@@ -17,6 +17,7 @@ import {
   type ITRegionLayer1,
 } from "@/lib/countries/it/data/itRegionCensusData";
 import { itRegionCensusData1953 } from "@/lib/countries/it/data/itRegionCensusData1953";
+import { itRegionCensusData2027 } from "@/lib/countries/it/data/itRegionCensusData2027";
 import type { EraId } from "@/lib/seeds/presetSelector";
 
 const IT_GROUP_IDS = [
@@ -183,6 +184,7 @@ const convertCensus = convertLayer1Census<ITRegionLayer1>;
 const ERA_CENSUS: Partial<Record<EraId, Record<string, ITRegionLayer1>>> = {
   "1953": itRegionCensusData1953,
   "1979": itRegionCensusData,
+  "2027": itRegionCensusData2027,
 };
 
 const ERA_POSITIONS: Partial<Record<EraId, EraPositions>> = {

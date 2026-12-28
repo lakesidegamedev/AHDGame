@@ -7,7 +7,8 @@ import type { CountryId } from "@/lib/constants/countries";
 import type { State } from "@/lib/db/types/state";
 import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import { POLITICAL_METRIC_COUNTRY_IDS, type PoliticalMetricId } from "@/lib/politicalMetrics/types";
-import { getNonPlayableBoards } from "@/lib/politicalMetrics/seeds/nonPlayableBoards";
+import { COUNTRY_ORDER } from "@/lib/constants/countriesCoreTables";
+import { tierFor } from "@/lib/world/eraRoster";
 import { loadSeededStateMetrics } from "@/lib/states/conditions/seedMetricsLoader";
 import { deriveCountryBoard } from "@/lib/politicalMetrics/derive/deriveFamilies";
 import { countryLeanFromParties } from "@/lib/politicalMetrics/derive/countryLean";
@@ -41,8 +42,12 @@ async function main() {
     neutrals: {} as Record<string, number>,
     populations: {} as Record<string, Record<string, number>>,
   };
-  for (const country of Object.keys(getNonPlayableBoards()["2019-default"]) as CountryId[]) {
-    if ((POLITICAL_METRIC_COUNTRY_IDS as readonly string[]).includes(country)) continue;
+  const boardCountries = COUNTRY_ORDER.filter(
+    (id) =>
+      tierFor(preset, id) !== "absent" &&
+      !(POLITICAL_METRIC_COUNTRY_IDS as readonly string[]).includes(id)
+  );
+  for (const country of boardCountries) {
     const countryModule = seedRequire(
       resolve(`src/lib/countries/${country.toLowerCase()}/geography.ts`)
     ) as Record<string, CountryGeography>;
@@ -77,7 +82,8 @@ async function main() {
         year: 2027,
         lean,
       });
-      if (derived.unauthored.length) throw new Error(`Missing ${country} political inputs`);
+      if (derived.unauthored.length)
+        throw new Error(`Missing ${country} political inputs: ${derived.unauthored.join(", ")}`);
       const board = Object.fromEntries(
         Object.entries(derived.values).map(([key, family]) => [
           key,

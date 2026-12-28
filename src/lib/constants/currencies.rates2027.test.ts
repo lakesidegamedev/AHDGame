@@ -98,7 +98,18 @@ describe("2027 budgets on the new rate scale", () => {
       expect(modern.currencyCode).toBe(code);
       expect(modern.gdp).toBe(NATIONAL_FIGURES_2027[countryId].gdp);
       expect(modern.population).toBe(NATIONAL_FIGURES_2027[countryId].population);
-      expect(modern.taxBaseRatios).toEqual(legacy.taxBaseRatios);
+      // TR has an authored 2027 tax-base calibration; SE inherits its 2023 ratios.
+      expect(modern.taxBaseRatios).toEqual(
+        countryId === "TR"
+          ? {
+              taxableIncome: 0.16,
+              corporateProfits: 0.06,
+              wagesAndSalaries: 0.25,
+              importValue: 0.14,
+              taxableSales: 0.36,
+            }
+          : legacy.taxBaseRatios
+      );
     }
   );
 

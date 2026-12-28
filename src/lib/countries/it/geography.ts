@@ -3,6 +3,7 @@ import { itMetricPresets1953 } from "./data/itMetricPresets1953";
 import { itMetricPresets2027 } from "./data/itMetricPresets2027";
 import { itRegionCensusData } from "./data/itRegionCensusData";
 import { itRegionCensusData1953 } from "./data/itRegionCensusData1953";
+import { itRegionCensusData2027 } from "./data/itRegionCensusData2027";
 import { itRegions } from "./data/itRegions";
 import { itRegions1953 } from "./data/itRegions1953";
 import { itRegions2027 } from "./data/itRegions2027";
@@ -17,6 +18,7 @@ import {
   IT_UN_MEMBER_SINCE,
   IT_WORLD_REGION,
 } from "./geographyFacts";
+import { IT_REGIONS_2019 } from "@/lib/seeds/reference/regions2019";
 
 /**
  * Where Italy is, and who lives there.
@@ -39,6 +41,7 @@ const regionNames: Record<string, string> = Object.fromEntries(
 const censusBundles = {
   "1953-default": itRegionCensusData1953,
   "1979-default": itRegionCensusData,
+  "2027-default": itRegionCensusData2027,
 };
 
 const metricPresetBundles = {
@@ -51,7 +54,7 @@ const populationAnchors = {};
 const regionBundles = {
   "1953-default": itRegions1953,
   "1979-default": itRegions,
-  "2019-default": itRegions,
+  "2019-default": IT_REGIONS_2019,
   "2027-default": itRegions2027,
 };
 

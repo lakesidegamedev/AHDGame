@@ -221,7 +221,7 @@ export async function loadSovereignMaturityWave(
     loadBudgets(),
     centralBanksCollection<Pick<CentralBank, "_id" | "primeRate">>(db)
       .find(
-        { _id: { $in: countryIds.map((id) => getBankId(id)) } },
+        { _id: { $in: countryIds.map((countryId) => getBankId(countryId)) } },
         { projection: { primeRate: 1 } }
       )
       .toArray(),

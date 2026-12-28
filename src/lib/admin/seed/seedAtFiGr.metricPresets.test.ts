@@ -36,13 +36,10 @@ describe("seedATStateMetrics — 1953 metric-preset overlay", () => {
     expect(db.collectionMocks.stateMetrics?.updateOne.mock.calls ?? []).toHaveLength(0);
   });
 
-  it("leaves 2019-default AT on the base ~1979 bundle (lifeExpectancy 72)", async () => {
-    // Re-pointed at the baselines: this asserts the 1953 overlay is NOT applied
-    // for a 2019 world, which is the property that matters, and lifeExpectancy
-    // is the metric that distinguishes the two bundles.
+  it("applies the 2019 AT overlay instead of the 1953 bundle (lifeExpectancy 81.9)", async () => {
     const { seedATBaselines } = await import("@/lib/admin/seed/seedAT");
     await seedATBaselines(db as unknown as Db, true, () => {}, "2019-default");
-    expect(regionBaselineSet(db, "AT_VIE").baselines.healthcare.lifeExpectancy).toBe(72);
+    expect(regionBaselineSet(db, "AT_VIE").baselines.healthcare.lifeExpectancy).toBe(81.9);
   });
 });
 

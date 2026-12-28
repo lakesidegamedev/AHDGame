@@ -90,7 +90,7 @@ describe("calculateUKStatePartyOrgs, 2027 dispatch (2024 results)", () => {
     expect(org("NIR", "Sinn Féin")).toBeGreaterThan(org("NIR", "Democratic Unionist Party"));
   });
 
-  it("emits UUP rows under 2027 so the seeded NI Commons seat has org data", async () => {
+  it("emits UUP rows under 2027 from the 2024 polling table", async () => {
     seedParties(UK_2027_PARTY_NAMES);
     const rows = await calculateUKStatePartyOrgs(db as unknown as Db, "2027-default");
     expect(rows).toHaveLength(

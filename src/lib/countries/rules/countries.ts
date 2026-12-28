@@ -337,7 +337,7 @@ export function getMajorPartiesForRegion(
   if (countryId === "JP") {
     // Nippon Ishin dominates Kansai as the main opposition
     if (parentRegionId === "KNS") return new Set(["ishin", "ldp", "ISHIN", "LDP"]);
-    return expandMajorPartyIds(config.majorPartyIds);
+    return expandMajorPartyIds(getCountryConfig(countryId, preset).majorPartyIds);
   }
   if (countryId === "US") {
     // Legacy tests/fixtures use slug IDs, while production US candidates store
@@ -347,7 +347,7 @@ export function getMajorPartiesForRegion(
   }
   // All other countries: expand configured majorPartyIds (preset-aware) to
   // include both seed slugs and live party abbreviations.
-  return expandMajorPartyIds(config.majorPartyIds);
+  return expandMajorPartyIds(getCountryConfig(countryId, preset).majorPartyIds);
 }
 
 /**

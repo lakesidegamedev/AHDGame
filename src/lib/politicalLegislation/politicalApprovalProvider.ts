@@ -21,7 +21,7 @@ import {
 } from "@/lib/utils/governmentApprovalBase";
 import { loadElectorateGroups, weightingFor } from "@/lib/utils/governmentApprovalElectorate";
 import { POLITICAL_METRIC_COUNTRY_IDS } from "@/lib/politicalMetrics/types";
-import { NON_PLAYABLE_BOARD_COUNTRY_IDS } from "@/lib/politicalMetrics/seeds/nonPlayableBoardsSchema";
+import { ALL_BOARD_COUNTRY_IDS } from "@/lib/politicalMetrics/seeds/nonPlayableBoardsSchema";
 import { approvalComponent, approvalNeutralFor, electorateLean } from "./politicalApproval";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
@@ -38,7 +38,7 @@ import type { PoliticalMetricsDoc } from "@/lib/db/types/politicalMetrics";
  */
 const BOARD_COUNTRIES = new Set<string>([
   ...POLITICAL_METRIC_COUNTRY_IDS,
-  ...NON_PLAYABLE_BOARD_COUNTRY_IDS,
+  ...ALL_BOARD_COUNTRY_IDS,
 ]);
 
 /**
