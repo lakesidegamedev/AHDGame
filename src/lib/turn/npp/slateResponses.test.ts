@@ -1054,6 +1054,91 @@ describe("fileAcceptedSlateRows", () => {
     expect(candidatesByElection.get(oldElectionId.toString())?.[0].status).toBe("withdrawn");
   });
 
+  it("keeps a seated NPP in their current race when an auto-filled carry-forward row wants them elsewhere", async () => {
+    // A new snap race hydrates its slate board from a prior-cycle template. The
+    // carried row is autoFilled, so it is not a chair instruction and must not
+    // withdraw an active candidacy the chair filed in another open primary.
+    const npp = makeNPP({
+      name: "Isabelle Robertson",
+      homeState: "CA_AB",
+      countryId: "CA",
+      party: "23",
+    });
+    const provincialElectionId = new ObjectId();
+    const snapElectionId = new ObjectId();
+    const snapElection: Election = {
+      _id: snapElectionId,
+      countryId: "CA",
+      electionType: "snap_caCommons",
+      state: "CA_AB",
+      cycle: 6,
+      status: "active",
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    } as Election;
+
+    const carriedRow: SlateCandidate = {
+      _id: new ObjectId(),
+      slateId: new ObjectId(),
+      electionId: snapElectionId,
+      partyId: "23",
+      countryId: "CA",
+      candidateType: "npp",
+      candidateId: npp._id,
+      candidateName: npp.name,
+      homeState: npp.homeState,
+      status: "accepted",
+      fitScore: 90,
+      refusalReason: null,
+      autoFilled: true,
+      invitedAt: new Date(),
+      respondedAt: new Date(),
+      filedAt: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+
+    const provincialCandidate: ElectionCandidate = {
+      _id: new ObjectId(),
+      electionId: provincialElectionId,
+      characterId: npp._id,
+      characterName: npp.name,
+      party: "23",
+      status: "active",
+      isNPP: true,
+      nppId: npp._id,
+      enteredAt: new Date(),
+    };
+
+    const inserted: ElectionCandidate[] = [provincialCandidate];
+    const db = buildDb({
+      recruitmentSlates: [],
+      slateCandidates: [carriedRow],
+      nppRelationships: [],
+      elections: [snapElection],
+      electionCandidates: inserted,
+    });
+
+    const candidatesByElection = new Map<string, ElectionCandidate[]>([
+      [provincialElectionId.toString(), [provincialCandidate]],
+    ]);
+    const summary = await fileAcceptedSlateRows(
+      makeCtx(db, [npp], {
+        candidatesByElection,
+        nppCandidacies: new Set([npp._id.toString()]),
+      })
+    );
+
+    expect(summary.filed).toBe(0);
+    expect(summary.skipped).toBe(1);
+    expect(provincialCandidate.status).toBe("active");
+    expect(provincialCandidate.withdrawnAt).toBeUndefined();
+    expect(inserted).toHaveLength(1);
+    expect(carriedRow.status).toBe("withdrawn");
+    expect(carriedRow.refusalReason).toBe("in_other_race");
+    expect(candidatesByElection.get(provincialElectionId.toString())?.[0].status).toBe("active");
+  });
+
   it("adds the manual slate choice alongside a defending same-party incumbent", async () => {
     const incumbentNpp = makeNPP({ name: "Gregory Shah" });
     const slateNpp = makeNPP({ name: "Anthony Lewis" });
