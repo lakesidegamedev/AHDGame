@@ -212,6 +212,34 @@ describe("debt module", () => {
       expect(afterRecovery.creditRating).toBe("AAA");
     });
 
+    it("caps credit rating when inflation is elevated or extreme", async () => {
+      const baseBudget = {
+        debt: { principal: 100000, interestRate: 0.02, ceiling: 2000000 },
+        spending: { total: 500000 },
+        revenue: { total: 550000 },
+      };
+
+      const moderate = await processAnnualDebt(
+        mockDb,
+        { ...baseBudget, economicFactors: { inflationRate: 2.1 } } as FederalBudget,
+        5000000
+      );
+      const tenPct = await processAnnualDebt(
+        mockDb,
+        { ...baseBudget, economicFactors: { inflationRate: 10.32 } } as FederalBudget,
+        5000000
+      );
+      const twentyPct = await processAnnualDebt(
+        mockDb,
+        { ...baseBudget, economicFactors: { inflationRate: 20.55 } } as FederalBudget,
+        5000000
+      );
+
+      expect(moderate.creditRating).toBe("AAA");
+      expect(tenPct.creditRating).toBe("BBB");
+      expect(twentyPct.creditRating).toBe("BB");
+    });
+
     it("calculates interest payment correctly", async () => {
       const federalBudget = {
         debt: {
