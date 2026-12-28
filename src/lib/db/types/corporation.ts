@@ -1178,17 +1178,9 @@ export interface Corporation {
    * votes. Absent = single-class, one share one vote. See lib/corporations/superShares.
    */
   superShareMultiplier?: number;
-  /**
-   * Board of Directors seat count. Derived from corporation size (total shares /
-   * market cap tier). Absent ⇒ 3 seats (default). Governs how many directors
-   * shareholders may elect.
-   */
-  /**
-   * Board mode chosen at founding: "none" (0 seats), "simplified" (3 seats, default),
-   * or "full" (up to 5 seats). Public corps with "full" get a slight investor trust boost;
-   * public corps with "none" take a slight trust drag plus regulatory scrutiny risk.
-   */
+  /** Board mode: "none" (0 seats), "simplified" (3, default), or "full" (up to 5). */
   boardMode?: "none" | "simplified" | "full";
+  /** Board seat count (absent => 3). Governs how many directors shareholders elect. */
   boardSeatCount?: number;
 
   /**
