@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { Avatar } from "@/components/Avatar";
 import { PartyLogo } from "@/components/PartyLogo";
 import { formatPercent } from "@/lib/ui/numbers";
-import type { CountryId } from "@/lib/constants/countries";
+import type { CountryId } from "@/lib/constants/countriesCore";
 import type { CandidateDetail } from "./ElectionDetailTypes";
 
 export type DirectBallotCandidate = Pick<CandidateDetail, "id" | "characterName" | "partyName"> &
@@ -138,7 +138,7 @@ export function DirectBallotCandidates({
                       onClick={() => onEndorse(candidate.id)}
                       className={`rounded-lg border px-3 py-2 text-body-sm font-medium transition-colors disabled:opacity-50 ${
                         endorsed
-                          ? "border-success/40 bg-success/10 text-success hover:bg-success/20"
+                          ? "border-primary bg-primary/10 text-primary hover:bg-primary/15"
                           : "border-muted/50 text-foreground hover:border-primary hover:text-primary"
                       }`}
                     >
