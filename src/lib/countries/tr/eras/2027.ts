@@ -20,7 +20,6 @@ export const TR_2027: CountryEraOverride = {
     currencyCode: "TRY",
     exchangeName: "Borsa Istanbul",
     exchangeKind: "market",
-    majorPartyIds: ["akp", "chp", "dem", "mhp", "iyi", "yrp"],
     centralBank: {
       name: "Central Bank of the Republic of Turkey",
       abbreviation: "TCMB",

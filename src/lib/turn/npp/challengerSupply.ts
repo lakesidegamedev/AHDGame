@@ -408,7 +408,8 @@ export async function processChallengerGeneration(now: Date): Promise<number> {
       const country = String(primary.countryId ?? "US");
       const supply = getChallengerSupplyPolicy(
         countryAccess[country as CountryId],
-        primary.electionType
+        primary.electionType,
+        isRpMode
       );
       if (!supply.canReuse) continue;
       const state = primary.state;

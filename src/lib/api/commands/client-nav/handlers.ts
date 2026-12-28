@@ -392,7 +392,7 @@ export async function GET() {
       character?.countryId ||
       null;
     const viewerPresidentElection =
-      viewerCountryId && viewerCountryId !== "US"
+      viewerCountryId && viewerCountryId !== presidentElection?.state
         ? await electionsCollection(db).findOne(
             {
               electionType: "president",

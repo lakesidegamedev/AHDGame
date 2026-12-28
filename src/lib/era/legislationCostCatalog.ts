@@ -142,7 +142,6 @@ export const LEGISLATION_COST_CLASS: Record<string, CostClass> = {
   sa_healthcare_transformation: "gdpFraction",
   sa_education_reform: "gdpFraction",
   sa_citizen_account: "gdpFraction",
-  tw_income_tax_rate: "none",
   tw_corporate_income_tax: "none",
   tw_foreign_corporate_tax: "none",
   tw_business_vat_tax: "none",
