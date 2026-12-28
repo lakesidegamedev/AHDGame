@@ -490,6 +490,20 @@ export function leaveTreaty(
   return next;
 }
 
+/** Turn each member of a treaty in force joined it. */
+export function treatyJoinTurns(
+  ladder: IntegrationLadder,
+  id: EuropeanTreatyId
+): Map<string, number> {
+  const record = ladder[id];
+  return new Map(
+    treatyMembers(ladder, id).map((country) => [
+      country,
+      record?.joinedTurns?.[country] ?? record?.effectiveTurn ?? 0,
+    ])
+  );
+}
+
 /** Countries that have handed a power to a treaty, with the turn each did so. */
 export function poolingSince(
   ladder: IntegrationLadder,
@@ -498,9 +512,7 @@ export function poolingSince(
   const since = new Map<string, { treaty: EuropeanTreatyId; turn: number }>();
   for (const treaty of EUROPEAN_TREATY_IDS) {
     if (!EUROPEAN_TREATIES[treaty].powers.includes(power)) continue;
-    const record = ladder[treaty];
-    for (const country of treatyMembers(ladder, treaty)) {
-      const turn = record?.joinedTurns?.[country] ?? record?.effectiveTurn ?? 0;
+    for (const [country, turn] of treatyJoinTurns(ladder, treaty)) {
       const earlier = since.get(country);
       if (!earlier || turn < earlier.turn) since.set(country, { treaty, turn });
     }

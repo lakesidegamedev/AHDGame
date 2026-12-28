@@ -145,15 +145,15 @@
         "federal_constitution": "Europäische Bundesverfassung"
       },
       "effects": {
-        "coal_steel": "Keine direkte Wirkung. Ebnet den Weg zur Verteidigungs- und Wirtschaftsgemeinschaft.",
-        "defence_community": "Mitglieder mit aktiver Regierung verteidigen einander bei einem Angriff.",
-        "political_community": "Keine direkte Wirkung. Ein Weg zu einer Bundesverfassung.",
-        "economic_community": "Keine direkte Wirkung. Ebnet den Weg zur Zollunion.",
+        "coal_steel": "Mitglieder erheben untereinander keine Zölle auf Kohle, Eisen und Stahl.",
+        "defence_community": "Mitglieder mit aktiver Regierung verteidigen einander bei einem Angriff und können einander nicht den Krieg erklären.",
+        "political_community": "Mitglieder können einander weder den Krieg erklären noch ein Embargo verhängen.",
+        "economic_community": "Mitglieder erheben untereinander nur die Hälfte ihrer üblichen Zölle.",
         "customs_union": "Mitglieder dürfen untereinander keine Zölle erheben.",
-        "monetary_system": "Keine direkte Wirkung. Voraussetzung für die Gemeinschaftswährung.",
-        "single_market": "Keine direkte Wirkung. Voraussetzung für die Gemeinschaftswährung.",
+        "monetary_system": "Mitglieder halten ihre Währungen stabil, sobald andere Währungen frei schwanken.",
+        "single_market": "Mitglieder kaufen bevorzugt voneinander.",
         "common_currency": "Mitglieder mit eigener Währung teilen eine Geldpolitik zu festen Kursen. Deutschland muss teilnehmen, ein Austritt ist nicht möglich.",
-        "federal_constitution": "Mitglieder mit aktiver Regierung verteidigen einander bei einem Angriff."
+        "federal_constitution": "Mitglieder mit aktiver Regierung verteidigen einander bei einem Angriff und können einander weder den Krieg erklären noch ein Embargo verhängen."
       },
       "application": "{country} hat den Beitritt beantragt: {agreed} von {needed} Mitgliedern stimmen zu, noch {turns, plural, one {# Runde} other {# Runden}}. Eine Ablehnung beendet den Antrag."
     }

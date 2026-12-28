@@ -145,15 +145,15 @@
         "federal_constitution": "European Federal Constitution"
       },
       "effects": {
-        "coal_steel": "No direct effect. Opens the way to the defence and economic communities.",
-        "defence_community": "Members with an active government defend each other when one is attacked.",
-        "political_community": "No direct effect. One road to a federal constitution.",
-        "economic_community": "No direct effect. Opens the way to the customs union.",
+        "coal_steel": "Members charge each other no tariffs on coal, iron or steel.",
+        "defence_community": "Members with an active government defend each other when one is attacked, and cannot declare war on each other.",
+        "political_community": "Members cannot declare war on or embargo each other.",
+        "economic_community": "Members charge each other half their normal tariffs.",
         "customs_union": "Members cannot charge tariffs on each other.",
-        "monetary_system": "No direct effect. Needed for the common currency.",
-        "single_market": "No direct effect. Needed for the common currency.",
+        "monetary_system": "Members keep their currencies steady once other currencies begin to float.",
+        "single_market": "Members buy more readily from each other.",
         "common_currency": "Members with their own currency share one monetary policy at fixed rates. Germany must take part, and there is no way out.",
-        "federal_constitution": "Members with an active government defend each other when one is attacked."
+        "federal_constitution": "Members with an active government defend each other when one is attacked, and cannot declare war on or embargo each other."
       },
       "application": "{country} has applied to join: {agreed} of {needed} members agree, {turns, plural, one {# turn} other {# turns}} left. One refusal ends the application."
     }

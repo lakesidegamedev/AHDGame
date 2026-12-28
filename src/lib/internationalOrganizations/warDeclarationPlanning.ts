@@ -4,8 +4,7 @@ import type { ConflictDoc } from "@/lib/db/types/conflict";
 import type { Bill } from "@/lib/db/types/legislation";
 import { getAllCountryAccess, type CountryAccess } from "@/lib/countryAccess";
 import { hasBillLifecycle } from "@/lib/legislature/hasBillLifecycle";
-import { loadAllianceRoll, type AllianceRoll } from "@/lib/military/allianceBar";
-import { sharesBloc } from "@/lib/military/bloc";
+import { allianceBetween, loadAllianceRoll, type AllianceRoll } from "@/lib/military/allianceBar";
 import { getConflictsCollection } from "@/lib/db/collections/conflicts";
 import { opposedBelligerents } from "@/lib/military/occupation";
 import { getTrucesCollection, trucePairId } from "@/lib/military/truce";
@@ -116,7 +115,7 @@ export async function planOrganizationWarDeclarationFromDb(params: {
         hasLegislature: hasBillLifecycle(countryId),
         legallyEligible:
           targetEnabled &&
-          !sharesBloc(allianceRoll.blocs, countryId, targetCountryId) &&
+          !allianceBetween(allianceRoll, countryId, targetCountryId) &&
           !activeTrucePairIds.has(trucePairId(countryId, targetCountryId)) &&
           !alreadyAtWar.has(countryId) &&
           offCooldown,

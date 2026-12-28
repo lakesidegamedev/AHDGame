@@ -1,3 +1,7 @@
+import {
+  EMBARGO_BARRED_BY_TREATY,
+  embargoBarredByTreaty,
+} from "@/lib/internationalOrganizations/europeanIntegration/memberTermsService";
 import type { Collection, Db, ObjectId } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import type { CommodityType } from "@/lib/constants/commodities";
@@ -107,6 +111,10 @@ export async function imposeEmbargo(
       ok: false,
       error: `A ministerial embargo can last at most ${TRADE_EMBARGO_MAX_DURATION_TURNS} turns.`,
     };
+  }
+
+  if (await embargoBarredByTreaty(db, input.sourceCountry, input.targetCountry)) {
+    return { ok: false, error: EMBARGO_BARRED_BY_TREATY };
   }
 
   const col = tradeEmbargoesCollection<TradeEmbargo>(db);

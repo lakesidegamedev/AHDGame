@@ -145,15 +145,15 @@
         "federal_constitution": "Constitution fédérale européenne"
       },
       "effects": {
-        "coal_steel": "Aucun effet direct. Ouvre la voie aux communautés de défense et économique.",
-        "defence_community": "Les membres dotés d'un gouvernement actif se défendent mutuellement si l'un est attaqué.",
-        "political_community": "Aucun effet direct. Une voie vers une constitution fédérale.",
-        "economic_community": "Aucun effet direct. Ouvre la voie à l'union douanière.",
+        "coal_steel": "Les membres ne s'imposent aucun droit de douane sur le charbon, le fer et l'acier.",
+        "defence_community": "Les membres dotés d'un gouvernement actif se défendent mutuellement si l'un est attaqué et ne peuvent pas se déclarer la guerre.",
+        "political_community": "Les membres ne peuvent ni se déclarer la guerre ni s'imposer d'embargo.",
+        "economic_community": "Les membres s'appliquent la moitié de leurs droits de douane habituels.",
         "customs_union": "Les membres ne peuvent pas s'imposer de droits de douane.",
-        "monetary_system": "Aucun effet direct. Nécessaire à la monnaie commune.",
-        "single_market": "Aucun effet direct. Nécessaire à la monnaie commune.",
+        "monetary_system": "Les membres gardent leurs monnaies stables lorsque les autres commencent à flotter.",
+        "single_market": "Les membres achètent plus volontiers les uns aux autres.",
         "common_currency": "Les membres ayant leur propre monnaie partagent une politique monétaire à taux fixes. L'Allemagne doit participer et la sortie est impossible.",
-        "federal_constitution": "Les membres dotés d'un gouvernement actif se défendent mutuellement si l'un est attaqué."
+        "federal_constitution": "Les membres dotés d'un gouvernement actif se défendent mutuellement si l'un est attaqué et ne peuvent ni se déclarer la guerre ni s'imposer d'embargo."
       },
       "application": "{country} a demandé son adhésion : {agreed} membres sur {needed} sont d’accord, {turns, plural, one {# tour restant} other {# tours restants}}. Un seul refus met fin à la demande."
     }

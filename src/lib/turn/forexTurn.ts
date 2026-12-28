@@ -1,3 +1,4 @@
+import { loadSteadyCurrencies } from "@/lib/internationalOrganizations/europeanIntegration/memberTermsService";
 import { authoritativeCurrencyRates } from "@/lib/currency/rules/authoritativeCurrencyRates";
 import { effectiveInterventionPolicy } from "@/lib/currency/intervention/rules";
 import {
@@ -44,13 +45,7 @@ import {
   type RateUpdateResult,
   type VolumeInputs,
 } from "@/lib/currency/rateCalculation";
-import {
-  bandMultiplierFor,
-  BW_FLOATING_DRIFT_MULTIPLIER,
-  BW_PEGGED_BAND,
-  participatesInFloat,
-  resolveMonetaryRegime,
-} from "@/lib/monetary/brettonWoods";
+import { currencyFloatTerms } from "@/lib/monetary/brettonWoods";
 import { isCommandEconomy } from "@/lib/economy/rules/commandEconomy";
 import { MARKETIZATION_SCHEDULE } from "@/lib/constants/marketizationSchedule";
 import { rankReserveCurrencies } from "@/lib/centralBank/reserveCurrencyRanking";
@@ -161,6 +156,7 @@ export async function processForexTurn(
   const activeCountries = getPresetMonetaryScope(preset ?? DEFAULT_SEED_PRESET).forexCountries;
 
   const euroUnion = await reconcileEuroMonetaryUnion(db, currentTurn);
+  const steadyCurrencies = await loadSteadyCurrencies(db, preset);
 
   // Retain pending interventions so a failed publication can resume.
   const banks = await centralBanksCollection(db)
@@ -363,16 +359,14 @@ export async function processForexTurn(
     // never participate (`participatesInFloat` is the single gate) — they stay
     // on the hard peg above. An absent/pegged regime resolves to the pegged
     // band and unit drift, so flag-off worlds compute byte-identically.
-    const bwRegime = resolveMonetaryRegime(existingRate.monetaryRegime);
-    const bwFloats =
-      !hardPegActive && bwRegime !== "pegged" && participatesInFloat(countryId, commandActive);
-    const bwBand = bwFloats
-      ? bandMultiplierFor({
-          regime: bwRegime === "floating" ? "floating" : "suspended",
-          turnsSinceRegimeChange:
-            currentTurn - finiteOr(existingRate.monetaryRegimeSetAtTurn, currentTurn),
-        })
-      : BW_PEGGED_BAND;
+    const { band: bwBand, drift: bwDrift } = currencyFloatTerms({
+      regime: hardPegActive ? "pegged" : existingRate.monetaryRegime,
+      regimeSetAtTurn: existingRate.monetaryRegimeSetAtTurn,
+      turn: currentTurn,
+      countryId,
+      commandActive,
+      steadySince: steadyCurrencies.get(countryId),
+    });
 
     // A pegged follower publishes the anchor's rate and macro target with no
     // independent drift, volume/cycle pressure, or intervention — its
@@ -407,7 +401,7 @@ export async function processForexTurn(
               cyclePressure,
               currentYear,
               bwBand,
-              bwFloats ? BW_FLOATING_DRIFT_MULTIPLIER : 1
+              bwDrift
             );
 
     // Final sanity: if the pipeline still somehow produced NaN, fall back to the
@@ -429,7 +423,7 @@ export async function processForexTurn(
             initialRate: safeCurrentRate,
             noise,
             bwBand,
-            driftMultiplier: bwFloats ? BW_FLOATING_DRIFT_MULTIPLIER : 1,
+            driftMultiplier: bwDrift,
             macroTarget: update.macroTarget,
             baseRate,
             countryId,

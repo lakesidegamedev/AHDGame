@@ -1,3 +1,7 @@
+import {
+  EMBARGO_BARRED_BY_TREATY,
+  embargoBarredByTreaty,
+} from "@/lib/internationalOrganizations/europeanIntegration/memberTermsService";
 import { isLegacyIncomeTax } from "@/lib/budget/incomeTaxCatalog";
 import { loadEuroMonetaryUnion } from "@/lib/currency/euro/service";
 // src/lib/congress/billProposal.ts
@@ -510,6 +514,9 @@ export async function validateBillProvisions(
           direction: p.direction,
         });
       } else {
+        if (sourceCountry && (await embargoBarredByTreaty(db, sourceCountry, p.targetCountry))) {
+          return { ok: false, status: 400, error: EMBARGO_BARRED_BY_TREATY };
+        }
         const mode = p.mode ?? "block";
         if (mode === "cap" && !(typeof p.cap === "number" && p.cap >= 0)) {
           return {

@@ -2,6 +2,11 @@
  * Trade policy shapes foreign routes through tariffs, free-trade deals, blocs, embargoes, and blockades.
  * `buildTradeAffinity` exposes route weights, unit caps, and import cost multipliers.
  */
+import {
+  europeanTariffShare,
+  sharesSingleMarket,
+  type EuropeanTradeTerms,
+} from "@/lib/internationalOrganizations/europeanIntegration/rules/memberTerms";
 import type { CountryId } from "@/lib/constants/countries";
 import type { CommodityType } from "@/lib/constants/commodities";
 import type { Tariff } from "@/lib/db/types/tariff";
@@ -54,6 +59,8 @@ export interface TradeAffinityContext {
    * each other on the commodities it names (`rules/treatyTrade.ts`). Absent means none.
    */
   activeTreaties?: ReadonlySet<string>;
+  /** Terms between members of the European treaties. Absent means none are in force. */
+  europeanTrade?: EuropeanTradeTerms | null;
 }
 
 export interface TradeAffinityFns {
@@ -183,6 +190,7 @@ export function buildTradeAffinity(ctx: TradeAffinityContext): TradeAffinityFns 
     curtainedCountries,
     blockadeClosure,
     activeTreaties,
+    europeanTrade,
   } = ctx;
 
   const curtained = (a: string, b: string): boolean => {
@@ -212,7 +220,9 @@ export function buildTradeAffinity(ctx: TradeAffinityContext): TradeAffinityFns 
     return {
       exporterBlocs,
       importerBlocs,
-      sharedBloc: sharesBloc(exporterBlocs, importerBlocs),
+      sharedBloc:
+        sharesBloc(exporterBlocs, importerBlocs) ||
+        sharesSingleMarket(europeanTrade, exporter, importer),
       ftaCovered: isFtaActive(ftaPairs, exporter, importer),
       curtained: curtained(exporter, importer),
       closure: Math.max(blockadeClosure?.get(exporter) ?? 0, blockadeClosure?.get(importer) ?? 0),
@@ -245,7 +255,8 @@ export function buildTradeAffinity(ctx: TradeAffinityContext): TradeAffinityFns 
       const sectorType = PRIMARY_SECTOR_BY_COMMODITY[commodity];
       const rate =
         sectorType && !pair.ftaCovered && pair.tariffs.length
-          ? importerTariffOnFlow(pair.tariffs, ftaPairs, importer, exporter, sectorType)
+          ? importerTariffOnFlow(pair.tariffs, ftaPairs, importer, exporter, sectorType) *
+            europeanTariffShare(europeanTrade, commodity, exporter, importer)
           : 0;
       const treatyCost = treatyImportCostMultiplier(
         commodity,

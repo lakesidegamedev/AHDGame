@@ -1,3 +1,4 @@
+import { loadSteadyCurrencies } from "@/lib/internationalOrganizations/europeanIntegration/memberTermsService";
 import { isFedChairCountry } from "@/lib/centralBank/rules/fedChair";
 import { transmissionMultiplier } from "@/lib/centralBank/credibility";
 import {
@@ -1080,7 +1081,8 @@ export async function loadCountryCentralBankDetail(params: {
                 policyBank,
                 rateMap ?? {},
                 currentTurn,
-                gameState?.currentYear
+                gameState?.currentYear,
+                (await loadSteadyCurrencies(db, gameState?.preset)).get(countryId)
               )
             : null,
         fxRegime: policyFx?.fxRegime ?? (interventionPolicy ? "band" : "float"),

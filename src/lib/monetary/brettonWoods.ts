@@ -117,6 +117,29 @@ export function bandMultiplierFor(args: {
   return BW_PEGGED_BAND + (BW_FLOATING_BAND - BW_PEGGED_BAND) * t;
 }
 
+/**
+ * Band and drift for one currency. A monetary system member's band closes back
+ * to the pegged one as gradually as a float opens, and it does not drift faster.
+ */
+export function currencyFloatTerms(args: {
+  regime: unknown;
+  regimeSetAtTurn: number | null | undefined;
+  turn: number;
+  countryId: CountryId;
+  commandActive: boolean;
+  /** Turn this currency joined a monetary system, if it did. */
+  steadySince?: number;
+}): { band: number; drift: number } {
+  const regime = resolveMonetaryRegime(args.regime);
+  if (regime === "pegged" || !participatesInFloat(args.countryId, args.commandActive))
+    return { band: BW_PEGGED_BAND, drift: 1 };
+  const setAt = Number.isFinite(args.regimeSetAtTurn) ? args.regimeSetAtTurn! : args.turn;
+  const band = bandMultiplierFor({ regime, turnsSinceRegimeChange: args.turn - setAt });
+  if (args.steadySince === undefined) return { band, drift: BW_FLOATING_DRIFT_MULTIPLIER };
+  const closed = Math.min(1, Math.max(0, args.turn - args.steadySince) / BW_SUSPENSION_TURNS);
+  return { band: band + (BW_PEGGED_BAND - band) * closed, drift: 1 };
+}
+
 /** Whether a suspended currency has served its transition and should now float. */
 export function shouldFloat(args: {
   regime: MonetaryRegime;

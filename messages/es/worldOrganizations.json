@@ -145,15 +145,15 @@
         "federal_constitution": "Constitución Federal Europea"
       },
       "effects": {
-        "coal_steel": "Sin efecto directo. Abre el camino a las comunidades de defensa y económica.",
-        "defence_community": "Los miembros con gobierno activo se defienden entre sí cuando uno es atacado.",
-        "political_community": "Sin efecto directo. Un camino hacia una constitución federal.",
-        "economic_community": "Sin efecto directo. Abre el camino a la unión aduanera.",
+        "coal_steel": "Los miembros no se cobran aranceles sobre el carbón, el hierro ni el acero.",
+        "defence_community": "Los miembros con gobierno activo se defienden entre sí cuando uno es atacado y no pueden declararse la guerra.",
+        "political_community": "Los miembros no pueden declararse la guerra ni imponerse embargos entre sí.",
+        "economic_community": "Los miembros se cobran la mitad de sus aranceles habituales.",
         "customs_union": "Los miembros no pueden cobrarse aranceles entre sí.",
-        "monetary_system": "Sin efecto directo. Necesario para la moneda común.",
-        "single_market": "Sin efecto directo. Necesario para la moneda común.",
+        "monetary_system": "Los miembros mantienen estables sus monedas cuando las demás empiezan a flotar.",
+        "single_market": "Los miembros se compran entre sí con mayor facilidad.",
         "common_currency": "Los miembros con moneda propia comparten una política monetaria a tipos fijos. Alemania debe participar y no hay salida.",
-        "federal_constitution": "Los miembros con gobierno activo se defienden entre sí cuando uno es atacado."
+        "federal_constitution": "Los miembros con gobierno activo se defienden entre sí cuando uno es atacado y no pueden declararse la guerra ni imponerse embargos."
       },
       "application": "{country} ha solicitado la adhesión: {agreed} de {needed} miembros están de acuerdo, {turns, plural, one {queda # turno} other {quedan # turnos}}. Un solo rechazo pone fin a la solicitud."
     }

@@ -1,3 +1,4 @@
+import { loadEuropeanTradeTerms } from "@/lib/internationalOrganizations/europeanIntegration/memberTermsService";
 import { commodityPricingOpening } from "@/lib/turn/commodity/rules/pricingOpening";
 import type { CommodityPriceTurnResult } from "@/lib/turn/commodityPriceTurn";
 
@@ -108,6 +109,7 @@ export async function loadCommodityTradeContext(db: Db, turn: number) {
       )
       .toArray(),
     loadBlockadeClosure(db),
+    loadEuropeanTradeTerms(db),
   ] as const);
 }
 
@@ -345,11 +347,18 @@ export async function settleCommodityPrices(
         })
       : undefined;
 
-  const [ftaPairs, orgMembershipDocs, tariffDocs, embargoDocs, treatyTermDocs, blockadeClosure] =
-    await context.tradeContextRead.then((result) => {
-      if (result.status === "rejected") throw result.reason;
-      return result.value;
-    });
+  const [
+    ftaPairs,
+    orgMembershipDocs,
+    tariffDocs,
+    embargoDocs,
+    treatyTermDocs,
+    blockadeClosure,
+    europeanTrade,
+  ] = await context.tradeContextRead.then((result) => {
+    if (result.status === "rejected") throw result.reason;
+    return result.value;
+  });
   const activeTreaties = new Set(
     treatyTermDocs.flatMap((d) => {
       const org = d.directiveKey ? TREATY_TRADE_DIRECTIVE_KEYS[d.directiveKey] : undefined;
@@ -369,6 +378,7 @@ export async function settleCommodityPrices(
     curtainedCountries,
     blockadeClosure,
     activeTreaties,
+    europeanTrade,
   });
 
   // Build existing price map early: the sourcing pass uses LAST turn's stored
@@ -448,6 +458,7 @@ export async function settleCommodityPrices(
         ledgerEraUnitScale: context.ledgerEraUnitScale,
         tariffDocs,
         ftaPairs,
+        europeanTrade,
         affinityFor,
         demandUsesByState,
         ownRoutes,

@@ -1,3 +1,4 @@
+import { loadSteadyCurrencies } from "@/lib/internationalOrganizations/europeanIntegration/memberTermsService";
 import type { AnyBulkWriteOperation, Db } from "mongodb";
 import {
   CYCLE_PRESSURE_BY_REGIME,
@@ -19,13 +20,7 @@ import type { CentralBank } from "@/lib/db/types/centralBank";
 import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
 import type { GameConfig } from "@/lib/db/types/gameConfig";
 import type { GameState } from "@/lib/db/types/gameState";
-import {
-  BW_FLOATING_DRIFT_MULTIPLIER,
-  BW_PEGGED_BAND,
-  bandMultiplierFor,
-  participatesInFloat,
-  resolveMonetaryRegime,
-} from "@/lib/monetary/brettonWoods";
+import { currencyFloatTerms } from "@/lib/monetary/brettonWoods";
 import { getPresetMonetaryScope } from "@/lib/monetaryPolicy/presetMonetaryScope";
 import { extractMacroInputs } from "@/lib/turn/forexTurn";
 import { yearOfTurn } from "@/lib/utils/gameDate";
@@ -96,6 +91,8 @@ export interface ForexHalfStepInputs {
   banks: CentralBank[];
   volumes: Partial<CurrencyVolumeMap>;
   euroUnion?: EuroMonetaryUnion;
+  /** Turn each monetary system member began holding its currency steady. */
+  steadyCurrencies?: ReadonlyMap<string, number>;
   /** Test seam for the uniform jitter; omitted = Math.random noise. */
   noise?: () => number | undefined;
 }
@@ -194,14 +191,14 @@ export function planForexHalfStep(input: ForexHalfStepInputs): ForexHalfStepPlan
     const cyclePressure =
       regime != null && until != null && turn < until ? CYCLE_PRESSURE_BY_REGIME[regime] : 0;
 
-    const bwRegime = resolveMonetaryRegime(row.monetaryRegime);
-    const bwFloats = bwRegime !== "pegged" && participatesInFloat(countryId, commandActive);
-    const bwBand = bwFloats
-      ? bandMultiplierFor({
-          regime: bwRegime === "floating" ? "floating" : "suspended",
-          turnsSinceRegimeChange: turn - finiteOr(row.monetaryRegimeSetAtTurn, turn),
-        })
-      : BW_PEGGED_BAND;
+    const { band: bwBand, drift: bwDrift } = currencyFloatTerms({
+      regime: row.monetaryRegime,
+      regimeSetAtTurn: row.monetaryRegimeSetAtTurn,
+      turn,
+      countryId,
+      commandActive,
+      steadySince: input.steadyCurrencies?.get(countryId),
+    });
 
     const vol = input.volumes[currencyCode] ?? { buyVolume24: 0, sellVolume24: 0 };
     const update = computeFractionalRateUpdate(
@@ -222,7 +219,7 @@ export function planForexHalfStep(input: ForexHalfStepInputs): ForexHalfStepPlan
       cyclePressure,
       input.currentYear,
       bwBand,
-      bwFloats ? BW_FLOATING_DRIFT_MULTIPLIER : 1
+      bwDrift
     );
     if (!positive(update.rate) || !Number.isFinite(update.macroTarget)) continue;
 
@@ -399,6 +396,7 @@ export async function runForexHalfStep(
     banks,
     volumes,
     euroUnion,
+    steadyCurrencies: await loadSteadyCurrencies(db, preset),
   });
 
   const collection = exchangeRatesCollection(db);

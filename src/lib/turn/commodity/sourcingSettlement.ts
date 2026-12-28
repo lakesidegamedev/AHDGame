@@ -1,3 +1,7 @@
+import {
+  europeanTariffShare,
+  type EuropeanTradeTerms,
+} from "@/lib/internationalOrganizations/europeanIntegration/rules/memberTerms";
 import type { ElectricityNetwork } from "@/lib/electricityNetwork/rules/types";
 import type { Db } from "mongodb";
 import type { State } from "@/lib/db/types/state";
@@ -44,6 +48,7 @@ export interface FreightSettlementInputs {
   ledgerEraUnitScale: number;
   tariffDocs: Tariff[];
   ftaPairs: Parameters<typeof importerTariffOnFlow>[1];
+  europeanTrade?: EuropeanTradeTerms | null;
   affinityFor: (commodity: CommodityType, exporter: CountryId, importer: CountryId) => number;
   demandUsesByState?: DemandUsesByState;
   ownRoutes?: readonly SourcingOwnRoute[];
@@ -92,6 +97,7 @@ export async function runFreightSettlementPhase(
     ledgerEraUnitScale,
     tariffDocs,
     ftaPairs,
+    europeanTrade,
     affinityFor,
     demandUsesByState,
     ownRoutes,
@@ -142,7 +148,8 @@ export async function runFreightSettlementPhase(
         if (cached !== undefined) return cached;
         const sectorType = PRIMARY_SECTOR_BY_COMMODITY[commodity];
         const rate = sectorType
-          ? importerTariffOnFlow(tariffDocs, ftaPairs, importer, exporter, sectorType)
+          ? importerTariffOnFlow(tariffDocs, ftaPairs, importer, exporter, sectorType) *
+            europeanTariffShare(europeanTrade, commodity, exporter, importer)
           : 0;
         tariffCache.set(key, rate);
         return rate;

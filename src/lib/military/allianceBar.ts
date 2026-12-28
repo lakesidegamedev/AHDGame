@@ -11,6 +11,12 @@
  * nothing in the military system may look a bloc up globally; this is the DB boundary
  * that loads it, exactly as `loadMilitaryBlocs` is for the pure combat functions.
  */
+import {
+  LADDER_PROJECTION,
+  readIntegrationLadder,
+} from "@/lib/internationalOrganizations/europeanIntegration/ladderService";
+import { europeanPartners } from "@/lib/internationalOrganizations/europeanIntegration/rules/memberTerms";
+import type { IntegrationLadder } from "@/lib/internationalOrganizations/europeanIntegration/rules/integrationLadder";
 import type { Db } from "mongodb";
 import { getGameStateCollection } from "@/lib/db/collections";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
@@ -25,6 +31,19 @@ export interface AllianceRoll {
   /** The seed preset the roll was read for, which names the alliance. */
   preset: string;
   namesByBloc?: Record<string, string>;
+  /** European treaties in force, whose members may be outside any bloc. */
+  europeanTreaties?: IntegrationLadder | null;
+}
+
+const EUROPEAN_ALLIANCE_NAME = "European treaties";
+
+/** The alliance or treaty that stops these two fighting, or null when nothing does. */
+export function allianceBetween(roll: AllianceRoll, source: string, target: string): string | null {
+  if (sharesBloc(roll.blocs, source, target))
+    return nameForBloc(roll, blocOf(roll.blocs, source)) ?? "same alliance bloc";
+  return roll.europeanTreaties && europeanPartners(roll.europeanTreaties, source).includes(target)
+    ? EUROPEAN_ALLIANCE_NAME
+    : null;
 }
 
 function nameForBloc(roll: AllianceRoll, bloc: Bloc): string | null {
@@ -42,9 +61,13 @@ function nameForBloc(roll: AllianceRoll, bloc: Bloc): string | null {
  */
 export async function loadAllianceRoll(db: Db): Promise<AllianceRoll> {
   const col = await getGameStateCollection(db);
-  const gs = await col.findOne({ _id: "current" }, { projection: { preset: 1 } });
+  const gs = await col.findOne({ _id: "current" }, { projection: LADDER_PROJECTION });
   const preset = gs?.preset ?? DEFAULT_SEED_PRESET;
-  return { ...(await loadMilitaryBlocRollForPreset(db, preset)), preset };
+  return {
+    ...(await loadMilitaryBlocRollForPreset(db, preset)),
+    preset,
+    europeanTreaties: readIntegrationLadder(gs),
+  };
 }
 
 /**
@@ -59,11 +82,17 @@ export function alliesOf(
   source: string
 ): { alliance: string | null; mates: string[] } {
   const bloc = blocOf(roll.blocs, source);
-  if (bloc === "nonAligned") return { alliance: null, mates: [] };
+  const partners = roll.europeanTreaties ? europeanPartners(roll.europeanTreaties, source) : [];
+  const treaty = partners.length > 0 ? EUROPEAN_ALLIANCE_NAME : null;
+  if (bloc === "nonAligned") return { alliance: treaty, mates: partners };
   const mates = Object.keys(roll.blocs).filter(
     (c) => c !== source && sharesBloc(roll.blocs, source, c)
   );
-  return { alliance: nameForBloc(roll, bloc), mates };
+  const names = [nameForBloc(roll, bloc), treaty].filter((name) => name !== null);
+  return {
+    alliance: names.length > 0 ? names.join(" and ") : null,
+    mates: [...new Set([...mates, ...partners])],
+  };
 }
 
 /**
@@ -79,8 +108,5 @@ export async function allianceBarBetween(
   source: string,
   target: string
 ): Promise<string | null> {
-  const roll = await loadAllianceRoll(db);
-  if (!sharesBloc(roll.blocs, source, target)) return null;
-  const bloc = blocOf(roll.blocs, source);
-  return nameForBloc(roll, bloc) ?? "same alliance bloc";
+  return allianceBetween(await loadAllianceRoll(db), source, target);
 }

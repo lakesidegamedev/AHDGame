@@ -11,13 +11,7 @@ import {
 } from "@/lib/constants/currencies";
 import { computeRateUpdate } from "@/lib/currency/rateCalculation";
 import { interventionAdherenceMultiplier } from "@/lib/centralBank/marketEffects";
-import {
-  bandMultiplierFor,
-  BW_FLOATING_DRIFT_MULTIPLIER,
-  BW_PEGGED_BAND,
-  participatesInFloat,
-  resolveMonetaryRegime,
-} from "@/lib/monetary/brettonWoods";
+import { currencyFloatTerms } from "@/lib/monetary/brettonWoods";
 import { defenceLiquidity, defenceMarketDepth } from "./rules/defence";
 import type { DefencePreviewContext } from "./rules/preview";
 
@@ -26,19 +20,19 @@ export function buildDefencePreviewContext(
   bank: CentralBank,
   rates: Partial<Record<CurrencyCode, number>>,
   turn: number,
-  year?: number | null
+  year?: number | null,
+  steadySince?: number
 ): DefencePreviewContext | null {
   if (fx.hardPeg != null || !Number.isFinite(fx.rate) || fx.rate <= 0 || !(fx.baseRate > 0))
     return null;
-  const regime = resolveMonetaryRegime(fx.monetaryRegime);
-  const floating = regime !== "pegged" && participatesInFloat(fx.countryId, false);
-  const band = floating
-    ? bandMultiplierFor({
-        regime: regime === "floating" ? "floating" : "suspended",
-        turnsSinceRegimeChange: turn - (fx.monetaryRegimeSetAtTurn ?? turn),
-      })
-    : BW_PEGGED_BAND;
-  const drift = floating ? BW_FLOATING_DRIFT_MULTIPLIER : 1;
+  const { band, drift } = currencyFloatTerms({
+    regime: fx.monetaryRegime,
+    regimeSetAtTurn: fx.monetaryRegimeSetAtTurn,
+    turn,
+    countryId: fx.countryId,
+    commandActive: false,
+    steadySince,
+  });
   const finite = (n: number | undefined) => (Number.isFinite(n) ? n! : 0);
   const update = computeRateUpdate(
     fx.rate,

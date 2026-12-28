@@ -30,11 +30,16 @@ const LADDER_PRESET = "1953-default";
 
 export const LADDER_PROJECTION = { preset: 1, currentTurn: 1, europeanLadder: 1 } as const;
 
+/** Whether worlds of this preset integrate by treaty. */
+export function integratesByTreaty(preset: string | null | undefined): boolean {
+  return preset === LADDER_PRESET;
+}
+
 /** The world's ladder, or null where integration does not run on one. */
 export function readIntegrationLadder(
   world: Pick<GameState, "preset" | "europeanLadder"> | null | undefined
 ): IntegrationLadder | null {
-  if (world?.preset !== LADDER_PRESET) return null;
+  if (!world || !integratesByTreaty(world.preset)) return null;
   // The opening position is dated to turn 0, so it reads the same before and
   // after the first write.
   return world.europeanLadder?.treaties ?? openingLadder1953(0);

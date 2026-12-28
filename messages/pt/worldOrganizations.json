@@ -145,15 +145,15 @@
         "federal_constitution": "Constituição Federal Europeia"
       },
       "effects": {
-        "coal_steel": "Sem efeito direto. Abre caminho às comunidades de defesa e econômica.",
-        "defence_community": "Os membros com governo ativo defendem-se mutuamente quando um é atacado.",
-        "political_community": "Sem efeito direto. Um caminho para uma constituição federal.",
-        "economic_community": "Sem efeito direto. Abre caminho à união aduaneira.",
+        "coal_steel": "Os membros não cobram tarifas entre si sobre carvão, ferro e aço.",
+        "defence_community": "Os membros com governo ativo defendem-se mutuamente quando um é atacado e não podem declarar guerra uns aos outros.",
+        "political_community": "Os membros não podem declarar guerra nem impor embargos uns aos outros.",
+        "economic_community": "Os membros cobram entre si metade das tarifas habituais.",
         "customs_union": "Os membros não podem cobrar tarifas entre si.",
-        "monetary_system": "Sem efeito direto. Necessário para a moeda comum.",
-        "single_market": "Sem efeito direto. Necessário para a moeda comum.",
+        "monetary_system": "Os membros mantêm estáveis as suas moedas quando as outras começam a flutuar.",
+        "single_market": "Os membros compram mais facilmente uns dos outros.",
         "common_currency": "Os membros com moeda própria partilham uma política monetária a taxas fixas. A Alemanha deve participar e não há saída.",
-        "federal_constitution": "Os membros com governo ativo defendem-se mutuamente quando um é atacado."
+        "federal_constitution": "Os membros com governo ativo defendem-se mutuamente quando um é atacado e não podem declarar guerra nem impor embargos uns aos outros."
       },
       "application": "{country} pediu a adesão: {agreed} de {needed} membros concordam, {turns, plural, one {resta # turno} other {restam # turnos}}. Uma única recusa encerra o pedido."
     }

@@ -1,3 +1,4 @@
+import { loadEuropeanTradeTerms } from "@/lib/internationalOrganizations/europeanIntegration/memberTermsService";
 import { smallMarketRunningCostDiscounts } from "@/lib/corporations/plantCosts/smallMarketDiscount";
 import { resolveGroupRows } from "@/lib/corporations/groups/groupMembership";
 import { supplyGroupSnapshot } from "./groupSupplyTurn";
@@ -1031,7 +1032,7 @@ export async function buildCorporationLookups(
   let countryClearingBooks: ReturnType<typeof buildCountryClearingBooks> | null = null;
   let tradeRoutes: CorporationLookups["tradeRoutes"] = null;
   if (tradeScope.routes) {
-    const [countryInputs, blockadeClosure] = await Promise.all([
+    const [countryInputs, blockadeClosure, europeanTrade] = await Promise.all([
       tradeScope.countryBooks
         ? Promise.all([
             options?.gameConfig !== undefined
@@ -1044,6 +1045,7 @@ export async function buildCorporationLookups(
           ])
         : Promise.resolve(null),
       blockadeClosureRead,
+      loadEuropeanTradeTerms(db),
     ]);
     const blocsByCountry = new Map<string, Set<string>>();
     for (const m of orgMembershipDocs) {
@@ -1075,6 +1077,7 @@ export async function buildCorporationLookups(
       embargoes: activeEmbargoDocs,
       ...(curtainedCountries ? { curtainedCountries } : {}),
       ...(blockadeClosure && blockadeClosure.size > 0 ? { blockadeClosure } : {}),
+      europeanTrade,
     });
     tradeRoutes = { affinityFor, importCostMultiplierFor };
     if (tradeScope.countryBooks) {
