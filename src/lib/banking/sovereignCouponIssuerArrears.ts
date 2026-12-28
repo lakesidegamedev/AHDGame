@@ -11,6 +11,8 @@ import type { Db } from "mongodb";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { sovereignCouponClaimsCollection } from "@/lib/db/repositories/sovereignCouponClaims";
 import type { SovereignCouponClaimRecord } from "@/lib/banking/sovereignCouponPrefetch";
+import { remainingSovereignCouponFraction } from "@/lib/banking/rules/sovereignCoupons";
+import { claimAtFiscalScale } from "@/lib/budget/rules/fiscalScale";
 
 export interface SovereignCouponIssuerArrears {
   /** Issuing country code, e.g. "GR". */
@@ -57,8 +59,11 @@ export async function loadSovereignCouponIssuerArrears(args: {
       },
       {
         projection: {
+          paidLocal: 1,
+          paidScale: 1,
           "claim.countryId": 1,
           "claim.dueTurn": 1,
+          "claim.amountLocal": 1,
           "claim.anchorRate": 1,
           "claim.holders": 1,
         },
@@ -72,8 +77,16 @@ export async function loadSovereignCouponIssuerArrears(args: {
     if (!claim) continue;
     const countryId = claim.countryId;
     if (!countryId) continue;
+    const effectiveClaim =
+      typeof record.paidScale === "number" &&
+      Number.isFinite(record.paidScale) &&
+      record.paidScale > 0
+        ? claimAtFiscalScale(claim, record.paidScale)
+        : claim;
+    const unpaidFraction = remainingSovereignCouponFraction(effectiveClaim, record.paidLocal);
+    if (!(unpaidFraction > 0)) continue;
     let owed = 0;
-    for (const holder of claim.holders ?? []) {
+    for (const holder of effectiveClaim.holders ?? []) {
       if (holder.kind !== "corporation" || holder.id !== corporationId) continue;
       if (propBookOnly && holder.bankPropBook !== true) continue;
       const anchor = finite(holder.amountAnchor)
@@ -82,6 +95,7 @@ export async function loadSovereignCouponIssuerArrears(args: {
           ? holder.amountLocal / claim.anchorRate
           : 0;
       if (anchor <= 0) continue;
+      const remainingAnchor = anchor * unpaidFraction;
       // A quote frozen in the holder's own currency is the cash settlement
       // will actually credit; otherwise convert the anchor amount at today's rate.
       if (
@@ -89,9 +103,9 @@ export async function loadSovereignCouponIssuerArrears(args: {
         finite(holder.payeeLocalPerAnchor) &&
         holder.payeeLocalPerAnchor > 0
       ) {
-        owed += anchor * holder.payeeLocalPerAnchor;
+        owed += remainingAnchor * holder.payeeLocalPerAnchor;
       } else {
-        owed += anchor * displayRate;
+        owed += remainingAnchor * displayRate;
       }
     }
     if (owed <= 0) continue;

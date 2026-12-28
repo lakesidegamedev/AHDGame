@@ -26,8 +26,18 @@ export interface SovereignCouponClaimRecord {
   bondIds?: string[];
   bondAmountsAnchor?: Array<{ bondId: string; amountAnchor: number }>;
   createdAt: Date;
-  /** Set by the payout projection once the claim is paid. */
+  /** Set by the payout projection once the claim is paid in full. */
   settledTurn?: number;
+  /** Cumulative local cash paid so far via partial paydowns on this claim. */
+  paidLocal?: number;
+  /** Turn of the most recent partial paydown (distinct from settledTurn). */
+  lastPartialTurn?: number;
+  /** Local cash paid in the most recent partial paydown. */
+  lastPartialAmountLocal?: number;
+  /** Local cash paid in the final installment that settled a partially-paid claim. */
+  finalInstallmentLocal?: number;
+  /** Frozen fiscal scale locked when a claim begins partial paydowns under stage 3. */
+  paidScale?: number;
   /** Written by the settlement journal while it publishes to this record; never set here. */
   pendingSettlementProjection?: unknown;
 }
@@ -69,6 +79,12 @@ export function sovereignCouponClaimStore(db: Db) {
     store.createIndex(
       { "claim.holders.id": 1, settledTurn: 1 },
       { name: "sovereignCouponClaims_holder_settled", background: true }
+    ),
+    // Serves player-first settlement and partial paydowns on oversized player
+    // arrears without scanning synthetic-only market claims.
+    store.createIndex(
+      { budgetId: 1, settledTurn: 1, "claim.holders.kind": 1 },
+      { name: "sovereignCouponClaims_budget_settled_holder_kind", background: true }
     ),
   ]).catch((error) => {
     claimIndexReady = null;

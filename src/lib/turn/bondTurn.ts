@@ -211,9 +211,13 @@ function deferBondHistory({
         if (fundedCouponCash) {
           const rows = await sovereignCouponClaimsCollection<SovereignCouponClaimRecord>(tx)
             .find(
-              { settledTurn: turn },
+              { $or: [{ settledTurn: turn }, { lastPartialTurn: turn }] },
               {
                 projection: {
+                  settledTurn: 1,
+                  lastPartialTurn: 1,
+                  lastPartialAmountLocal: 1,
+                  finalInstallmentLocal: 1,
                   "claim.bondId": 1,
                   "claim.amountLocal": 1,
                   "claim.anchorRate": 1,
@@ -227,10 +231,18 @@ function deferBondHistory({
             const { claim } = row;
             if (!Number.isFinite(claim.anchorRate) || claim.anchorRate <= 0)
               throw new Error("Paid sovereign coupon valuation is invalid");
+            const paidThisTurnLocal =
+              row.settledTurn === turn
+                ? (row.finalInstallmentLocal ?? claim.amountLocal)
+                : row.lastPartialTurn === turn
+                  ? (row.lastPartialAmountLocal ?? 0)
+                  : 0;
+            if (!(paidThisTurnLocal > 0) || !(claim.amountLocal > 0)) continue;
+            const share = Math.min(1, paidThisTurnLocal / claim.amountLocal);
             for (const part of row.bondAmountsAnchor ?? [
               { bondId: claim.bondId, amountAnchor: claim.amountLocal / claim.anchorRate },
             ])
-              paid.set(part.bondId, (paid.get(part.bondId) ?? 0) + part.amountAnchor);
+              paid.set(part.bondId, (paid.get(part.bondId) ?? 0) + part.amountAnchor * share);
           }
         }
         return [...paid];
