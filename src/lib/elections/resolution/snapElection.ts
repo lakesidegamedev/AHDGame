@@ -508,7 +508,7 @@ async function triggerSnapElectionInTransaction(
         electionType: { $in: [lowerChamberKey, snapElectionType] },
         status: { $in: ["completed", "resolved"] },
       },
-      { projection: { state: 1, endTurn: 1, cycle: 1 } }
+      { projection: { state: 1, endTurn: 1, cycle: 1, totalSeats: 1 } }
     )
     .sort({ updatedAt: -1 })
     .toArray();
@@ -655,7 +655,9 @@ async function triggerSnapElectionInTransaction(
       ...(imposed && { imposedSnap: true }),
       ...(opts.reason === "pm-trigger" ? { snapLegitimacy } : {}),
       ...(opts.conversionTerms && { conversionTerms: opts.conversionTerms }),
-      totalSeats: japanRules?.totalSeats ?? seatsByRegion.get(regionId) ?? 1,
+      // Most countries have no seat registry of their own, so the last race for
+      // the region is what says how many seats it elects.
+      totalSeats: japanRules?.totalSeats ?? seatsByRegion.get(regionId) ?? prev?.totalSeats ?? 1,
       startTime: now,
       primaryEndTime: new Date(now.getTime() + snapDur.primaryDurationHours * 3_600_000),
       endTime: new Date(now.getTime() + snapDur.durationHours * 3_600_000),

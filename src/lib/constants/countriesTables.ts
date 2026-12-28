@@ -337,9 +337,9 @@ export const DEFAULT_LEGACY_COUNTRY_ID = COUNTRY_CONFIGS.US.id;
  * Italy as a $27M economy.
  *
  * HU/PL/RO/YU/BG/CS now have authored 1953 rates too. They stay
- * OUT of `FOREX_ACTIVE_COUNTRIES` — `seedExchangeRates` still writes no
- * `exchangeRates` row for them and they remain budget-only, non-convertible
- * economies. Only the config-side GDP→₳ normalization is authored, sourced from
+ * OUT of `FOREX_ACTIVE_COUNTRIES`, but `getPresetMonetaryScope` adds them in
+ * 1953 and 1991, so both worlds seed an exchange rate and a bank for each. The
+ * config-side GDP→₳ normalization is sourced from
  * `INITIAL_RATES_1953` like every entry above; the per-country reasoning (which
  * official parity each rate departs from, and why) lives on those constants.
  * Before this, the base config's 1979 rates read Bulgaria as a $40B economy —

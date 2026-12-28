@@ -59,8 +59,15 @@ export async function seedRUParties(
   preset: string
 ) {
   const { ruParties } = await import("@/lib/countries/ru/data/ruParties");
+  const { isPartyValidForPreset, prunePresetMismatchedDefaultParties } =
+    await import("@/lib/seeds/ensureDefaultParties");
+  // The roster also holds the modern Russian parties. Written into a Soviet
+  // world they took numbers 1 to 7, and the CPSU's regional branches, which are
+  // filed under party 1, were then deleted as another party's leftovers.
+  await prunePresetMismatchedDefaultParties(db, ruParties as PartySeed[], preset);
+  const roster = (ruParties as PartySeed[]).filter((party) => isPartyValidForPreset(party, preset));
   const now = new Date();
-  for (const party of ruParties as PartySeed[]) {
+  for (const party of roster) {
     const { seedOrder: _seedOrder, validForPresets: _validForPresets, ...partyData } = party;
     void _seedOrder;
     void _validForPresets;
@@ -88,7 +95,7 @@ export async function seedRUParties(
       await politicalPartiesCollection(db).insertOne(doc);
     }
   }
-  log(`Seeded ${ruParties.length} SU parties`);
+  log(`Seeded ${roster.length} SU parties`);
 }
 
 export async function seedRUDemographics(

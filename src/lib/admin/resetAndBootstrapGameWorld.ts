@@ -62,6 +62,7 @@ import {
   clearReferenceForRebuild,
   dropRetiredCollections,
 } from "@/lib/admin/seed/referenceRebuildClear";
+import { clearOutgoingParties } from "@/lib/admin/seed/clearOutgoingParties";
 import { runResidueScan } from "@/lib/admin/resetContract/residueScan";
 import { formatResidueViolation } from "@/lib/admin/resetContract/rules/residueScan";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
@@ -352,6 +353,7 @@ export async function resetAndBootstrapGameWorld(
       //
       //    `log` matters: its lines arrive tagged `[reset]` for the SSE stream.
       phaseReached = "teardown";
+      let earlyCustomPartiesDeleted = 0;
       const reset = await resetGameWorld(db, {
         admission,
         deleteProfiles,
@@ -401,6 +403,7 @@ export async function resetAndBootstrapGameWorld(
             .join(", ")}`
         );
         await dropRetiredCollections(db);
+        earlyCustomPartiesDeleted = await clearOutgoingParties(db, preset);
       }
       const bootstrap = await bootstrapGameWorld({
         db,
@@ -436,7 +439,8 @@ export async function resetAndBootstrapGameWorld(
       );
       if (finalized) {
         reset.details.demographicsReset = finalized.demographicsReset;
-        reset.details.customPartiesDeleted = finalized.customPartiesDeleted;
+        reset.details.customPartiesDeleted =
+          earlyCustomPartiesDeleted + finalized.customPartiesDeleted;
         reset.details.partyOrgRecordsDeleted = finalized.partyOrgRecordsDeleted;
         reset.details.budgetSeedLog = finalized.finalizeLog;
       }

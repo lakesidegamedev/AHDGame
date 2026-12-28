@@ -3,6 +3,7 @@
  * Do NOT duplicate numbers into new tables — read the seed modules.
  */
 
+import { isUnionRepublicIn } from "@/lib/countries/ru/data/coldWarRepublicAggregation";
 import { getOpeningPolicyRate } from "@/lib/centralBank/rules/openingPolicyRate";
 import type { CountryId } from "@/lib/constants/countries";
 import { COUNTRY_CONFIGS, DEFAULT_LEGACY_COUNTRY_ID } from "@/lib/constants/countries";
@@ -81,14 +82,15 @@ const LATENT_COUNTRY_IDS: ReadonlySet<string> = new Set(
 
 /**
  * Countries the active preset actually seeds as countries.
- * Always includes US. Excludes latent SSR republics (BLR/BAL).
+ * Always includes US. Excludes latent SSR republics (BLR/BAL) and any republic
+ * the preset seeds inside the USSR.
  */
 export function seededCountryIdsForPreset(preset: string): CountryId[] {
   const enabled = getPresetEnablementCountries(preset);
   const ids = new Set<CountryId>([DEFAULT_LEGACY_COUNTRY_ID]);
   if (enabled) {
     for (const id of enabled) {
-      if (!LATENT_COUNTRY_IDS.has(id)) ids.add(id);
+      if (!LATENT_COUNTRY_IDS.has(id) && !isUnionRepublicIn(preset, id)) ids.add(id);
     }
     return [...ids];
   }

@@ -1,3 +1,4 @@
+import { isUnionRepublicIn } from "@/lib/countries/ru/data/coldWarRepublicAggregation";
 import { beforeAll, expect, it, vi } from "vitest";
 import type { Db } from "mongodb";
 import { COUNTRY_ORDER, type CountryId } from "@/lib/constants/countries";
@@ -91,7 +92,9 @@ export function registerPresetBootstrapChecks(preset: ShippingPreset) {
       if (Boolean(row.enabledForPlayers) !== (tier === "player")) {
         wrong.push(`${country} enabledForPlayers=${row.enabledForPlayers} for tier ${tier}`);
       }
-      if (Boolean(row.absentInEra) !== (tier === "absent")) {
+      // A republic the world seeds inside the USSR has no country of its own.
+      const absent = tier === "absent" || isUnionRepublicIn(preset, country);
+      if (Boolean(row.absentInEra) !== absent) {
         wrong.push(`${country} absentInEra=${row.absentInEra} for tier ${tier}`);
       }
     }

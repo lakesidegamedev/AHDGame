@@ -289,6 +289,9 @@ describe("bootstrap contract: orchestrator wiring", () => {
     vi.doMock("@/lib/npp/seedHistorical", () => ({
       seedHistoricalOfficials: seedHistoricalOfficialsMock,
     }));
+    vi.doMock("@/lib/admin/seed/clearOutgoingParties", () => ({
+      clearOutgoingParties: vi.fn().mockResolvedValue(0),
+    }));
     vi.doMock("@/lib/maintenanceStatus", () => ({
       enableMaintenanceMode: enableMaintenanceModeMock,
     }));
@@ -350,6 +353,7 @@ describe("bootstrap contract: orchestrator wiring", () => {
     vi.doUnmock("@/lib/admin/bootstrapGameWorld");
     vi.doUnmock("@/lib/npp/seedHistorical");
     vi.doUnmock("@/lib/maintenanceStatus");
+    vi.doUnmock("@/lib/admin/seed/clearOutgoingParties");
     vi.doUnmock("@/lib/admin/finalizeResetGameWorld");
   });
 
@@ -372,6 +376,9 @@ describe("bootstrap contract: orchestrator wiring", () => {
     }));
     vi.doMock("@/lib/npp/seedHistorical", () => ({
       seedHistoricalOfficials: vi.fn().mockResolvedValue({ officialsCreated: 0, nppsCreated: 0 }),
+    }));
+    vi.doMock("@/lib/admin/seed/clearOutgoingParties", () => ({
+      clearOutgoingParties: vi.fn().mockResolvedValue(0),
     }));
     vi.doMock("@/lib/maintenanceStatus", () => ({
       enableMaintenanceMode: vi.fn().mockResolvedValue(undefined),
@@ -415,6 +422,7 @@ describe("bootstrap contract: orchestrator wiring", () => {
     vi.doUnmock("@/lib/admin/bootstrapGameWorld");
     vi.doUnmock("@/lib/npp/seedHistorical");
     vi.doUnmock("@/lib/maintenanceStatus");
+    vi.doUnmock("@/lib/admin/seed/clearOutgoingParties");
     vi.doUnmock("@/lib/admin/finalizeResetGameWorld");
   });
 
@@ -446,6 +454,9 @@ describe("bootstrap contract: orchestrator wiring", () => {
     }));
     vi.doMock("@/lib/npp/seedHistorical", () => ({
       seedHistoricalOfficials: vi.fn().mockResolvedValue({ officialsCreated: 0, nppsCreated: 0 }),
+    }));
+    vi.doMock("@/lib/admin/seed/clearOutgoingParties", () => ({
+      clearOutgoingParties: vi.fn().mockResolvedValue(0),
     }));
     vi.doMock("@/lib/maintenanceStatus", () => ({
       enableMaintenanceMode: enableMaintenanceModeMock,
@@ -501,6 +512,7 @@ describe("bootstrap contract: orchestrator wiring", () => {
     vi.doUnmock("@/lib/admin/bootstrapGameWorld");
     vi.doUnmock("@/lib/npp/seedHistorical");
     vi.doUnmock("@/lib/maintenanceStatus");
+    vi.doUnmock("@/lib/admin/seed/clearOutgoingParties");
     vi.doUnmock("@/lib/admin/finalizeResetGameWorld");
   });
 

@@ -1,3 +1,4 @@
+import { isUnionRepublicIn } from "@/lib/countries/ru/data/coldWarRepublicAggregation";
 import type { Db } from "mongodb";
 import { COUNTRY_CONFIGS, COUNTRY_ORDER, type CountryId } from "@/lib/constants/countries";
 import type { CountryStatus } from "@/lib/constants/countries";
@@ -215,7 +216,10 @@ export async function seedCountryGameStates(
           // Written true OR false on every reset, never only-when-true, so a
           // world moving 1991 -> 1953 brings East Germany back rather than
           // stranding a flag the previous era set.
-          absentInEra: tier.absentInEra,
+          // A republic seeded inside the Union has no country of its own to run.
+          absentInEra:
+            tier.absentInEra ||
+            (options?.resetColdWarRepublicRegions === true && isUnionRepublicIn(preset, cid)),
           // Same true-or-false rule, so a world moving 2027 -> 2019 puts a
           // background country back into the full simulation.
           backgroundCountry: tier.backgroundCountry,

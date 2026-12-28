@@ -72,6 +72,10 @@ export interface RehearsalWorld {
   localPerUsd: Record<string, number>;
   /** Absent when the preset has no reference table, which skips the check. */
   reference?: Record<string, ReferenceRange>;
+  /** Seats each country must hold at a fresh seed. Zero means elections fill them. */
+  seatMinByCountry?: Record<string, number>;
+  /** Highest believable median income over GDP per head. Omitted uses the modern limit. */
+  incomeRatioMax?: number;
 }
 
 export const ECB_ROW_ID = "ECB";
@@ -103,13 +107,23 @@ export function checkBudgets(world: RehearsalWorld): RehearsalFailure[] {
   return out;
 }
 
+/**
+ * A country's own bank. Germany's row carries the ECB id in every era, so in a
+ * world with no euro that row is simply Germany's national bank.
+ */
+function ownCentralBank(world: RehearsalWorld, id: string) {
+  const noEuro = world.euroMembers.length === 0;
+  return world.centralBanks.find(
+    (bank) => bank.countryId === id && (noEuro || bank.id !== ECB_ROW_ID)
+  );
+}
+
 export function checkCentralBanks(world: RehearsalWorld): RehearsalFailure[] {
   const out: RehearsalFailure[] = [];
   const euro = new Set(world.euroMembers);
   const ecb = world.centralBanks.find((b) => b.id === ECB_ROW_ID);
   const budgets = new Map(world.budgets.map((b) => [b.countryId, b]));
-  const ownRow = (id: string) =>
-    world.centralBanks.find((b) => b.id !== ECB_ROW_ID && b.countryId === id);
+  const ownRow = (id: string) => ownCentralBank(world, id);
 
   for (const id of world.rosterCountries) {
     const row = ownRow(id);
@@ -147,6 +161,7 @@ export function checkCentralBanks(world: RehearsalWorld): RehearsalFailure[] {
 }
 
 export function checkIncomePlausibility(world: RehearsalWorld): RehearsalFailure[] {
+  const ratioMax = world.incomeRatioMax ?? INCOME_RATIO_MAX;
   const out: RehearsalFailure[] = [];
   const budgets = new Map(world.budgets.map((b) => [b.countryId, b]));
   for (const id of world.rosterCountries) {
@@ -166,12 +181,12 @@ export function checkIncomePlausibility(world: RehearsalWorld): RehearsalFailure
       withIncome.reduce((s, r) => s + (r.medianIncome ?? 0) * r.population, 0) / incomePop;
     const gdpPerHead = budget.gdp / population;
     const ratio = weighted / gdpPerHead;
-    if (!(ratio >= INCOME_RATIO_MIN && ratio <= INCOME_RATIO_MAX))
+    if (!(ratio >= INCOME_RATIO_MIN && ratio <= ratioMax))
       out.push(
         fail(
           "income",
           id,
-          `median income ${fmt(weighted)} vs gdp per head ${fmt(gdpPerHead)}: ratio ${fmt(ratio)}, expected ${INCOME_RATIO_MIN} to ${INCOME_RATIO_MAX}`
+          `median income ${fmt(weighted)} vs gdp per head ${fmt(gdpPerHead)}: ratio ${fmt(ratio)}, expected ${INCOME_RATIO_MIN} to ${ratioMax}`
         )
       );
   }
@@ -235,6 +250,7 @@ export function checkStartingCompanies(world: RehearsalWorld): RehearsalFailure[
 export function checkSeats(world: RehearsalWorld): RehearsalFailure[] {
   const required = new Set([...world.playerEnabledCountries, ...world.nppRunCountries]);
   return [...required]
+    .filter((id) => (world.seatMinByCountry?.[id] ?? 1) > 0)
     .filter((id) => !((world.seatTotalByCountry[id] ?? 0) > 0))
     .map((id) => fail("seats", id, "no seats seeded"));
 }
@@ -322,7 +338,7 @@ export function checkReferenceFigures(world: RehearsalWorld): RehearsalFailure[]
           )
         );
     }
-    const own = world.centralBanks.find((b) => b.id !== ECB_ROW_ID && b.countryId === id);
+    const own = ownCentralBank(world, id);
     const prime = own ?? (euro.has(id) ? ecb : undefined);
     if (prime && outside(prime.primeRate, ref.primeRate))
       out.push(

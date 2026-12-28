@@ -24,26 +24,28 @@ describe("getPresetMonetaryScope", () => {
             "CS",
             "YU",
           ]
-        : preset === "2019-default"
-          ? [...FOREX_ACTIVE_COUNTRIES, "PL", "HU", "RO", "BG"]
-          : preset === "2027-default"
-            ? [
-                ...FOREX_ACTIVE_COUNTRIES.filter((countryId) => countryId !== "DD"),
-                "HU",
-                "PL",
-                "RO",
-                "BG",
-                "UKR",
-                "IN",
-                "AU",
-                "KR",
-                "TW",
-                "SA",
-                "IR",
-                "MX",
-                "ZA",
-              ]
-            : FOREX_ACTIVE_COUNTRIES;
+        : preset === "1953-default"
+          ? [...FOREX_ACTIVE_COUNTRIES, "PL", "HU", "RO", "BG", "CS", "YU"]
+          : preset === "2019-default"
+            ? [...FOREX_ACTIVE_COUNTRIES, "PL", "HU", "RO", "BG"]
+            : preset === "2027-default"
+              ? [
+                  ...FOREX_ACTIVE_COUNTRIES.filter((countryId) => countryId !== "DD"),
+                  "HU",
+                  "PL",
+                  "RO",
+                  "BG",
+                  "UKR",
+                  "IN",
+                  "AU",
+                  "KR",
+                  "TW",
+                  "SA",
+                  "IR",
+                  "MX",
+                  "ZA",
+                ]
+              : FOREX_ACTIVE_COUNTRIES;
     expect(scope.forexCountries).toEqual(expectedForex);
     expect(scope.centralBankCountries.every((countryId) => budgeted.has(countryId))).toBe(true);
     expect(
@@ -89,6 +91,13 @@ describe("getPresetMonetaryScope", () => {
     expect(scope.exclusions.map(({ countryId }) => countryId)).not.toEqual(
       expect.arrayContaining(["RU", "DD"])
     );
+  });
+
+  it("gives every playable 1953 bloc economy a currency and a bank", () => {
+    const bloc = ["PL", "HU", "RO", "BG", "CS", "YU"];
+    const scope = getPresetMonetaryScope("1953-default");
+    expect(scope.centralBankCountries).toEqual(expect.arrayContaining(bloc));
+    expect(scope.forexCountries).toEqual(expect.arrayContaining(bloc));
   });
 
   it.each(["1999-default", "2007-default", "2023-default"])(

@@ -96,7 +96,9 @@ export function getPresetMonetaryScope(preset: string): PresetMonetaryScope {
     }
   }
   const candidateForexCountries =
-    preset === "1991-default"
+    // Six socialist states run full economies in both worlds, so their companies
+    // need a currency that converts and a bank that sets a rate.
+    preset === "1991-default" || preset === "1953-default"
       ? ([...FOREX_ACTIVE_COUNTRIES, "PL", "HU", "RO", "BG", "CS", "YU"] as CountryId[])
       : preset === "2019-default"
         ? ([...FOREX_ACTIVE_COUNTRIES, "PL", "HU", "RO", "BG"] as CountryId[])

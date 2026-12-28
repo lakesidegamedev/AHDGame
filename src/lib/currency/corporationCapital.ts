@@ -336,8 +336,8 @@ export async function loadFxRatesByCurrency(db: Db): Promise<Map<CurrencyCode, n
  *
  * The distinction is not academic. `COUNTRY_CURRENCY_MAP` assigns a currency to
  * 28 countries and `FOREX_ACTIVE_COUNTRIES` lists 18; the six Warsaw-Pact
- * members in the gap are deliberately budget-only, so `seedExchangeRates` never
- * writes them a row — but their corporations still carry a real
+ * members in the gap get a row only in the worlds that opt them in
+ * (`getPresetMonetaryScope`), but everywhere their corporations still carry a real
  * `liquidCurrencyCode` and so take the convert path. MEASURED on a seeded 1953
  * world before this existed: 62 of the exchange's 136 listings were bloc-currency
  * and every one had `totalRevenueAnchor === totalRevenue`, i.e. converted at

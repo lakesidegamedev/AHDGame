@@ -35,6 +35,9 @@ vi.mock("@/lib/npp/seedPartylessFoundingCandidates", () => ({
 vi.mock("@/lib/npp/seedHistorical", () => ({
   seedHistoricalOfficials: vi.fn(async () => ({ officialsCreated: 0, nppsCreated: 0 })),
 }));
+vi.mock("@/lib/admin/seed/clearOutgoingParties", () => ({
+  clearOutgoingParties: vi.fn(async () => 0),
+}));
 vi.mock("@/lib/maintenanceStatus", () => ({ enableMaintenanceMode: vi.fn(async () => {}) }));
 vi.mock("@/lib/admin/finalizeResetGameWorld", () => ({
   finalizeResetGameWorld: vi.fn(async () => ({

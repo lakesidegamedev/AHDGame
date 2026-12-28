@@ -131,6 +131,29 @@ describe("rehearsal rules", () => {
     expect(checkStartingCompanies(w)).toHaveLength(2);
   });
 
+  it("accepts a chamber that elections fill later", () => {
+    const w = world({ seatTotalByCountry: {}, seatMinByCountry: { US: 0 } });
+    expect(checkSeats(w)).toEqual([]);
+    expect(checkSeats({ ...w, seatMinByCountry: { US: 535 } })).toHaveLength(1);
+  });
+
+  it("reads the ECB row as Germany's own bank only when there is no euro", () => {
+    const rows = { rosterCountries: ["US", "DE"] };
+    expect(checkCentralBanks(world({ ...rows, euroMembers: [] }))).toEqual([]);
+    expect(checkCentralBanks(world({ ...rows, euroMembers: ["IT"] })).map((f) => f.scope)).toEqual([
+      "DE",
+    ]);
+  });
+
+  it("uses the household limit when the seeds author household income", () => {
+    const regions = [
+      { id: "US_A", countryId: "US", population: 10, medianIncome: 200, gdpGrowth: 2 },
+    ];
+    const w = world({ rosterCountries: ["US"], regions });
+    expect(checkIncomePlausibility(w)).toHaveLength(1);
+    expect(checkIncomePlausibility({ ...w, incomeRatioMax: 3.2 })).toEqual([]);
+  });
+
   it("requires seats for player and NPP-run countries", () => {
     const w = world({ nppRunCountries: ["IT"] });
     expect(checkSeats(w).map((f) => f.scope)).toEqual(["IT"]);

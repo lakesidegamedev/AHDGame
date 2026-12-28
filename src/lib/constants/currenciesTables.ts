@@ -417,9 +417,9 @@ export const INITIAL_RATES_1953: Partial<Record<CountryId, number>> = {
 
   // Warsaw Pact / non-aligned satellites.
   //
-  // These six are NOT in FOREX_ACTIVE_COUNTRIES and `seedExchangeRates` never
-  // writes a row for them: they are budget-only economies. The entries exist so
-  // ERA_COUNTRY_CONFIG_OVERRIDES["1953-default"] derives its `usdExchangeRate`
+  // These six are NOT in FOREX_ACTIVE_COUNTRIES; `getPresetMonetaryScope` adds
+  // them for the 1953 world, which seeds their rows from here. The entries also
+  // mean ERA_COUNTRY_CONFIG_OVERRIDES["1953-default"] derives its `usdExchangeRate`
   // from one table and the two never drift apart.
   //
   // Uses the documented non-commercial/tourist rate, not the official parity.

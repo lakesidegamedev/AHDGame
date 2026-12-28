@@ -15,6 +15,9 @@ import type { Db } from "mongodb";
 import { getValidatedEnv } from "@/lib/config/validatedEnv";
 import { settingsFingerprint } from "@/lib/admin/resetRehearsal/gate";
 import { presetDefaultsToFoundingPhase } from "@/lib/seeds/presetSelector";
+import { COUNTRY_READINESS_EXPECTATIONS } from "@/lib/constants/countryReadinessExpectations";
+import { isUnionRepublicIn } from "@/lib/countries/ru/data/coldWarRepublicAggregation";
+import { PERSONS_PER_HOUSEHOLD } from "@/lib/moneySupply/rules/assemble";
 import { supportsNoStartingParties } from "@/lib/admin/startingPartiesPresets";
 import { assertResetDatabaseMatchesApplication } from "@/lib/admin/resetPreflight";
 import { getStartingYearForPreset } from "@/lib/constants/turnTime";
@@ -56,8 +59,8 @@ async function loadWorld(
   noStartingParties: boolean
 ): Promise<RehearsalWorld> {
   if (!isShippingPreset(preset)) throw new Error(`Unknown shipping preset: ${preset}`);
-  const rosterCountries = (Object.keys(COUNTRY_CONFIGS) as CountryId[]).filter((id) =>
-    isRegisteredTier(tierFor(preset, id))
+  const rosterCountries = (Object.keys(COUNTRY_CONFIGS) as CountryId[]).filter(
+    (id) => isRegisteredTier(tierFor(preset, id)) && !isUnionRepublicIn(preset, id)
   );
   const { getEnabledCountryIdsFromDb } = await import("@/lib/countryAccess");
   const enabled = new Set<string>(await getEnabledCountryIdsFromDb(db));
@@ -176,6 +179,12 @@ async function loadWorld(
     seatTotalByCountry: Object.fromEntries(seats.map((s) => [String(s._id), s.n as number])),
     localPerUsd,
     reference: REFERENCE_FIGURES[preset],
+    seatMinByCountry: Object.fromEntries(
+      Object.entries(COUNTRY_READINESS_EXPECTATIONS).map(([id, e]) => [id, e?.seatMin ?? 0])
+    ),
+    // The 1953 seeds author income per household, so a country can only be wrong
+    // once its households together earn more than the whole economy produces.
+    ...(preset === "1953-default" ? { incomeRatioMax: PERSONS_PER_HOUSEHOLD } : {}),
   };
 }
 
