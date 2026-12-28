@@ -16,7 +16,7 @@ import {
   getSeedCurrencyCode,
   INITIAL_RATES_BY_PRESET,
 } from "@/lib/constants/currencies";
-import type { CountryId } from "@/lib/constants/countries";
+import { DEFAULT_LEGACY_COUNTRY_ID, type CountryId } from "@/lib/constants/countries";
 import type { CurrencyCode } from "@/lib/constants/currencyCodes";
 import { NATIONAL_SCOPE_IDS } from "@/lib/constants/nationalScope";
 import { getEraNominalScale, US_NATIONAL_SEED_GDP_BY_ERA } from "@/lib/constants/sectorSeedEra";
@@ -179,7 +179,7 @@ function scaleGaps(preset: SeedPresetId): SeedContractGap[] {
     }
   }
 
-  const economy = configs.find((config) => config.countryId === "US")?.gdp;
+  const economy = configs.find((config) => config.countryId === DEFAULT_LEGACY_COUNTRY_ID)?.gdp;
   const modernEconomy = US_NATIONAL_SEED_GDP_BY_ERA["2019"];
   if (economy && modernEconomy) {
     const findings = checkCommodityPriceLevel(getEraNominalScale(preset), economy / modernEconomy);
