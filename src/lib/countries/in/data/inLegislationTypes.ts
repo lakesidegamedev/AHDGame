@@ -144,7 +144,7 @@ export const inLegislationTypes: LegislationType[] = [
     effectMetricId: "costOfLiving",
     weightedMetricCategory: "economic",
     weightedMetricId: "costOfLiving",
-    weightedMetricWeight: -0.6,
+    weightedMetricWeight: 0.6,
     balanceWeight: -0.5,
     options: [
       {
@@ -201,8 +201,8 @@ export const inLegislationTypes: LegislationType[] = [
     effectMetricCategory: "economic",
     effectMetricId: "laborParticipation",
     weightedMetricCategory: "economic",
-    weightedMetricId: "unemploymentRate",
-    weightedMetricWeight: -0.4,
+    weightedMetricId: "laborParticipation",
+    weightedMetricWeight: 0.4,
     balanceWeight: -0.35,
     options: [
       {
