@@ -5,6 +5,7 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { getMacroCountriesCollection } from "@/lib/db/collections/macroCountries";
 import { RP_PRESET_ID, isRpDemotedCountry, isRpMode, type RegionMode } from "./rp/rpModeManifest";
 import { getWorldEntityMapSnapshot, type WorldEntityMapSnapshot } from "./worldEntityMap";
+import { resolveBackgroundNationProfile } from "./macro/nationProfiles";
 import { loadRuntimeWorldEntities } from "./succession/runtimeEntities";
 
 const replacedRepublics = new Set<string>(
@@ -70,6 +71,7 @@ export async function loadWorldEntityMapSnapshot(
   for (const item of Object.values(snapshot.byEntityId ?? snapshot.byFeatureId)) {
     const row = byId.get(item.entityId);
     if (!row || item.status !== "sovereign" || item.simulationTier !== "background-macro") continue;
+    const profile = resolveBackgroundNationProfile(item.entityId);
     item.macroSummary = {
       population: row.population,
       economicSystem: row.economicSystem,
@@ -78,6 +80,13 @@ export async function loadWorldEntityMapSnapshot(
       lastMacroTickTurn: row.lastMacroTickTurn,
       contributionComputedOnTurn: row.contribution.computedOnTurn,
       provenance: row.dataQuality.provenance,
+      ...(profile
+        ? {
+            flagCode: profile.flagCode,
+            capital: profile.capital,
+            currencyCode: profile.currencyCode,
+          }
+        : {}),
     };
   }
   return snapshot;
