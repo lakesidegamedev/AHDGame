@@ -1136,9 +1136,7 @@ describe("fileAcceptedSlateRows", () => {
     expect(inserted).toHaveLength(1);
     expect(carriedRow.status).toBe("withdrawn");
     expect(carriedRow.refusalReason).toBe("in_other_race");
-    expect(candidatesByElection.get(provincialElectionId.toString())?.[0].status).toBe(
-      "active"
-    );
+    expect(candidatesByElection.get(provincialElectionId.toString())?.[0].status).toBe("active");
   });
 
   it("adds the manual slate choice alongside a defending same-party incumbent", async () => {
