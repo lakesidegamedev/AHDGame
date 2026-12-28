@@ -13,14 +13,21 @@ import {
 const ALL = Object.keys(COUNTRY_CONFIGS) as CountryId[];
 
 describe("S1 — era roster totality", () => {
-  it("runs the 2027 world as two player, twenty-one NPP-run and eight background countries", () => {
+  it("runs the 2027 world as two player and twenty-nine NPP-run countries", () => {
     expect(countriesByTier("2027-default", "player")).toEqual(["US", "CA"]);
     expect([...countriesByTier("2027-default", "npp")].sort()).toEqual([
+      "AT",
       "AU",
+      "BG",
       "BR",
       "CN",
       "DE",
+      "ES",
+      "FI",
       "FR",
+      "GR",
+      "HU",
+      "IE",
       "IN",
       "IR",
       "IT",
@@ -29,6 +36,7 @@ describe("S1 — era roster totality", () => {
       "MX",
       "NG",
       "PL",
+      "RO",
       "RU",
       "SA",
       "SE",
@@ -39,9 +47,7 @@ describe("S1 — era roster totality", () => {
       "ZA",
     ]);
     expect(countriesByTier("2027-default", "econ")).toEqual([]);
-    expect([...countriesByTier("2027-default", "background")].sort()).toEqual(
-      ["IE", "HU", "RO", "BG", "ES", "AT", "FI", "GR"].sort()
-    );
+    expect(countriesByTier("2027-default", "background")).toEqual([]);
     expect(isRegisteredTier("background")).toBe(true);
     expect(isBackgroundInPreset("2027-default", "FR")).toBe(false);
     expect(isBackgroundInPreset("2027-default", "BR")).toBe(false);
@@ -50,11 +56,11 @@ describe("S1 — era roster totality", () => {
     expect(isBackgroundInPreset("2027-default", "IT")).toBe(false);
     expect(isBackgroundInPreset("2027-default", "SE")).toBe(false);
     expect(isBackgroundInPreset("2027-default", "NG")).toBe(false);
-    expect(isBackgroundInPreset("2027-default", "ES")).toBe(true);
-    expect(isBackgroundInPreset("2027-default", "IE")).toBe(true);
+    expect(isBackgroundInPreset("2027-default", "ES")).toBe(false);
+    expect(isBackgroundInPreset("2027-default", "IE")).toBe(false);
     expect(isBackgroundInPreset("2027-default", "RU")).toBe(false);
     expect(isBackgroundInPreset("2027-default", "UK")).toBe(false);
-    expect(backgroundCountriesFor("2027-default")).toHaveLength(8);
+    expect(backgroundCountriesFor("2027-default")).toHaveLength(0);
   });
 
   it("leaves every other preset without background countries", () => {

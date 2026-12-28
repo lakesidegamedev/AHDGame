@@ -270,10 +270,18 @@ const ERA_ROSTER_LITERAL = {
       "IR",
       "MX",
       "ZA",
+      "IE",
+      "HU",
+      "RO",
+      "BG",
+      "ES",
+      "AT",
+      "FI",
+      "GR",
     ],
     // Canada's Premiers and provincial legislatures fill at their first elections.
     vacantChambers: ["CA.governor", "CA.provincialLegislature"],
-    background: ["IE", "HU", "RO", "BG", "ES", "AT", "FI", "GR"],
+    background: [],
   },
 } satisfies Record<ShippingPreset, EraRosterSpec>;
 
