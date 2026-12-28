@@ -1,3 +1,4 @@
+import { isPresidentialRunoff } from "@/lib/elections/rules/generalOnly";
 import { finishedPrimaryResults } from "@/lib/elections/finishedPrimaryResults";
 import { resolveElectionYear } from "@/lib/utils/formatters";
 
@@ -689,6 +690,7 @@ export async function enrichElectionResults(
       ? context.election.specialPresidentPredecessorId?.toString()
       : undefined,
     specialPresidentRound: context.election.specialPresidentRound,
+    isRunoff: isPresidentialRunoff(context.election),
     electionType: context.election.electionType,
     allocationMethod: context.election.allocationMethod,
     state: context.election.state,

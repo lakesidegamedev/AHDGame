@@ -69,6 +69,7 @@ export function ElectionHeader({
               inPrimary={localInPrimary}
               isEnded={localIsEnded}
               isUpcoming={localIsUpcoming}
+              isRunoff={election.isRunoff}
             />
           </div>
           {election.incumbent && election.incumbent.running === false && (

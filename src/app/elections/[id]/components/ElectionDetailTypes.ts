@@ -239,6 +239,8 @@ export interface ElectionDetail {
   usPresidentialRunoffId?: string;
   usPresidentialFirstRoundId?: string;
   specialPresidentRound?: 1 | 2;
+  /** Second round of a two-round presidential election, in any country. */
+  isRunoff?: boolean;
   state: string;
   countryId: string;
   hungarianModernByElection?: { districtId: string };

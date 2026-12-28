@@ -413,6 +413,15 @@
         }
       }
     },
+    "presidentialRunoff": {
+      "title": "Runoff: live count",
+      "finalTitle": "Runoff result",
+      "rules": "The two finalists from the first round. Whoever gets more votes becomes president.",
+      "waiting": "No votes counted yet. The first count arrives next turn.",
+      "lead": "{name} leads by {votes, number} votes.",
+      "tied": "The finalists are level.",
+      "winner": "{name} wins the runoff."
+    },
     "russianPresidential": {
       "title": "Russian presidential ballot",
       "winner": "{name} wins the certified ballot.",
@@ -421,7 +430,8 @@
       "counting": "Votes are accumulating. No winner is certified yet.",
       "participation": "{participants, number} participants out of {registered, number} registered voters.",
       "rules": "A valid election requires at least 50% turnout. The first round requires a majority of participating voters.",
-      "votes": "{votes, number} votes ({share}%)",
+      "voteCount": "{votes, number} votes",
+      "winnerTag": "Winner",
       "endorse": "Endorse",
       "withdrawEndorsement": "Withdraw endorsement",
       "supportCampaign": "Support campaign",

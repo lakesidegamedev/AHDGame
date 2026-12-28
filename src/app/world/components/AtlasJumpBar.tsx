@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 export interface AtlasJumpOption {
   id: string;
   label: string;
-  /** [lon, lat] centroid used to rotate the globe to center this nation. */
+  /** [lon, lat] centroid the globe turns to. */
   lonLat: [number, number];
   isPlayer: boolean;
   isAtWar: boolean;
@@ -38,11 +38,7 @@ interface AtlasJumpBarProps {
  * Compact top-left navigation bar for the /world globe atlas: one-click region
  * framing plus searchable jump-to-nation with player/war status dots.
  */
-export default function AtlasJumpBar({
-  options,
-  onFocusRegion,
-  onFocusNation,
-}: AtlasJumpBarProps) {
+export default function AtlasJumpBar({ options, onFocusRegion, onFocusNation }: AtlasJumpBarProps) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
 
@@ -105,13 +101,10 @@ export default function AtlasJumpBar({
                   <span className="truncate">{opt.label}</span>
                   <span className="flex shrink-0 items-center gap-1">
                     {opt.isPlayer && (
-                      <span
-                        className="h-2 w-2 rounded-full bg-amber-400"
-                        title="Player nation"
-                      />
+                      <span className="h-2 w-2 rounded-full bg-warning" title="Player nation" />
                     )}
                     {opt.isAtWar && (
-                      <span className="h-2 w-2 rounded-full bg-red-500" title="At war" />
+                      <span className="h-2 w-2 rounded-full bg-error" title="At war" />
                     )}
                   </span>
                 </button>

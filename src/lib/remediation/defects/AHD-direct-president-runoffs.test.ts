@@ -89,7 +89,7 @@ describe("direct presidential races closed without a result", () => {
     expect(await db.collection("elections").findOne({ _id: electionId })).toMatchObject({
       status: "active",
       startTurn: 15,
-      endTurn: 27,
+      endTurn: 21,
     });
     expect(await db.collection("electionCandidates").countDocuments({ status: "active" })).toBe(3);
   });

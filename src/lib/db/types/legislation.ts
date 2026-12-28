@@ -868,6 +868,7 @@ export interface LegislationTypePosition {
     | "majlisAlShura"
     | "majlis"
     | "chamberOfDeputies"
+    | "arDeputy"
     | "verkhovnaRada"; // 2027-default expanded NPP lower chambers
 }
 

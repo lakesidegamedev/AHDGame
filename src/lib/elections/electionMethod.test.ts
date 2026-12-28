@@ -217,6 +217,7 @@ describe("every configured position holds a valid method", () => {
     "irv",
     "twoRound",
     "pr_hareQuota",
+    "pr_dhondt",
     "pr_sainteLague",
     "ams",
     "electoralCollege",

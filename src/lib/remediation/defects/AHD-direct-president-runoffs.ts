@@ -17,7 +17,6 @@ import { electionCandidatesCollection } from "@/lib/db/repositories/electionCand
 import { electionVoteTalliesCollection } from "@/lib/db/repositories/electionVoteTallies";
 import type { Election, ElectionCandidate } from "@/lib/db/types/election";
 import {
-  DIRECT_PRESIDENT_RUNOFF_TURNS,
   DIRECT_TWO_ROUND_PRESIDENCIES,
   decideDirectNationalPresident,
 } from "@/lib/elections/resolution/directNationalPresidentResolution";
@@ -121,6 +120,9 @@ async function scan(db: Db): Promise<Scan> {
   return result;
 }
 
+/** A stranded race already ran its full campaign once, so its rerun is short. */
+const RERUN_TURNS = 6;
+
 const describeRace = (race: StrandedRace) =>
   `${race.countryId}: ${
     race.decision === null
@@ -207,14 +209,15 @@ async function apply(db: Db, healPlan: HealPlan, ctx: { now: Date }): Promise<He
         resolving: false,
         startTurn: turn,
         primaryEndTurn: turn,
-        endTurn: turn + DIRECT_PRESIDENT_RUNOFF_TURNS,
+        endTurn: turn + RERUN_TURNS,
         startTime: now,
         primaryEndTime: now,
-        endTime: new Date(now.getTime() + DIRECT_PRESIDENT_RUNOFF_TURNS * MS_PER_TURN),
-        durationHours: DIRECT_PRESIDENT_RUNOFF_TURNS,
-        primaryDurationHours: 0,
+        endTime: new Date(now.getTime() + RERUN_TURNS * MS_PER_TURN),
+        durationHours: RERUN_TURNS,
         updatedAt: now,
       },
+      // Left unset, not zero: zero reads as open for filing.
+      $unset: { primaryDurationHours: "" },
     }
   );
   return {

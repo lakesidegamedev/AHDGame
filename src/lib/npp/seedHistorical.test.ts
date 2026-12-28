@@ -43,6 +43,7 @@ import { krParties } from "@/lib/countries/kr/data/krParties";
 import { twParties } from "@/lib/countries/tw/data/twParties";
 import { saParties } from "@/lib/countries/sa/data/saParties";
 import { irParties } from "@/lib/countries/ir/data/irParties";
+import { arParties } from "@/lib/countries/ar/data/arParties";
 import { mxParties } from "@/lib/countries/mx/data/mxParties";
 import { zaParties } from "@/lib/countries/za/data/zaParties";
 import { isPartyValidForPreset } from "@/lib/seeds/ensureDefaultParties";
@@ -81,6 +82,7 @@ const ALL_PARTIES: PartySeed[] = [
   ...irParties,
   ...mxParties,
   ...zaParties,
+  ...arParties,
 ];
 
 function partyNamesForPreset(preset: string): Set<string> {

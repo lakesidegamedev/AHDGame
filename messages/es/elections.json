@@ -413,6 +413,15 @@
         }
       }
     },
+    "presidentialRunoff": {
+      "title": "Segunda vuelta: recuento en vivo",
+      "finalTitle": "Resultado de la segunda vuelta",
+      "rules": "Los dos finalistas de la primera vuelta. Quien obtenga más votos será presidente.",
+      "waiting": "Aún no hay votos contados. El primer recuento llega el próximo turno.",
+      "lead": "{name} lidera por {votes, number} votos.",
+      "tied": "Los finalistas están empatados.",
+      "winner": "{name} gana la segunda vuelta."
+    },
     "russianPresidential": {
       "title": "Elección presidencial rusa",
       "winner": "{name} gana la elección certificada.",
@@ -421,7 +430,8 @@
       "counting": "Se están contando votos. Sin ganador certificado aún.",
       "participation": "{participants, number} participantes de {registered, number} registrados.",
       "rules": "Una elección válida exige al menos 50% de participación. La primera vuelta exige mayoría.",
-      "votes": "{votes, number} votos ({share}%)",
+      "voteCount": "{votes, number} votos",
+      "winnerTag": "Ganador",
       "endorse": "Apoyar",
       "withdrawEndorsement": "Retirar apoyo",
       "supportCampaign": "Apoyar campaña",

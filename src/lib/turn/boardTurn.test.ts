@@ -1280,9 +1280,10 @@ describe("board election cycle notification", () => {
         boardRecallVoteSeat: null,
         boardRecallVoteOpenedTurn: null,
       });
-      const notifications = db.collectionMocks.notifications!.insertMany.mock.calls[0][0] as Array<{
-        type: string;
-      }>;
+      // Each settled matter may write its own batch, in no promised order.
+      const notifications = db.collectionMocks.notifications!.insertMany.mock.calls.flatMap(
+        (call) => call[0] as Array<{ type: string }>
+      );
       expect(notifications.some((n) => n.type === "board_recall_resolved")).toBe(
         !replacementElected
       );

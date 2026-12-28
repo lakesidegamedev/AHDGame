@@ -397,8 +397,7 @@ export function ElectionDetailClient({ id, initialElection }: ElectionDetailClie
   const amInRace = election.allCandidates.some((c) => c.isYou);
   // Entry is only open during the primary phase (shared rules, raceEntry/entryRules).
   const { canWithdraw } = raceEntry;
-  const canEnter =
-    raceEntry.canEnter && !(usesNationalVote && election.specialPresidentRound === 2);
+  const { canEnter } = raceEntry;
 
   // Election year = the year the general election takes place (voting year).
   // Prefers the baked `electionYear` on the doc (set at spawn under the active

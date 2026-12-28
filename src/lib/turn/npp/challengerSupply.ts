@@ -30,6 +30,7 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { nppsCollection } from "@/lib/db/repositories/npps";
+import { isPresidentialRunoff } from "@/lib/elections/rules/generalOnly";
 import { electionsCollection } from "@/lib/db/repositories/elections";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import type { Document } from "mongodb";
@@ -184,7 +185,7 @@ export async function processChallengerGeneration(now: Date): Promise<number> {
           { primaryDurationHours: 0, endTurn: { $gt: currentTurn } },
         ]
       : [{ primaryEndTime: { $gt: now } }, { primaryDurationHours: 0, endTime: { $gt: now } }];
-  const openPrimaries = await electionsCollection(db)
+  const openRaces = await electionsCollection(db)
     .find(
       founding
         ? {
@@ -205,10 +206,14 @@ export async function processChallengerGeneration(now: Date): Promise<number> {
           countryId: 1,
           primaryDurationHours: 1,
           totalSeats: 1,
+          specialPresidentRound: 1,
+          brazilPresidentialRound: 1,
+          russianPresidentialRound: 1,
         },
       }
     )
     .toArray();
+  const openPrimaries = openRaces.filter((race) => !isPresidentialRunoff(race));
   if (openPrimaries.length === 0) return 0;
   // Runtime access overrides matter: a country can be opened to players without
   // a deploy. Resolve once for the phase, never once per race or party.

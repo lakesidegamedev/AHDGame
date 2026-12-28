@@ -413,6 +413,15 @@
         }
       }
     },
+    "presidentialRunoff": {
+      "title": "Segundo turno: apuração ao vivo",
+      "finalTitle": "Resultado do segundo turno",
+      "rules": "Os dois finalistas do primeiro turno. Quem tiver mais votos será presidente.",
+      "waiting": "Nenhum voto apurado. A primeira apuração chega na próxima rodada.",
+      "lead": "{name} lidera por {votes, number} votos.",
+      "tied": "Os finalistas estão empatados.",
+      "winner": "{name} vence o segundo turno."
+    },
     "russianPresidential": {
       "title": "Eleição presidencial russa",
       "winner": "{name} vence a eleição certificada.",
@@ -421,7 +430,8 @@
       "counting": "Votos sendo apurados. Sem vencedor ainda.",
       "participation": "{participants, number} participantes de {registered, number} registrados.",
       "rules": "Eleição válida exige ao menos 50% de comparecimento.",
-      "votes": "{votes, number} votos ({share}%)",
+      "voteCount": "{votes, number} votos",
+      "winnerTag": "Eleito",
       "endorse": "Apoiar",
       "withdrawEndorsement": "Retirar apoio",
       "supportCampaign": "Apoiar campanha",

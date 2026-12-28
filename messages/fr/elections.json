@@ -413,6 +413,15 @@
         }
       }
     },
+    "presidentialRunoff": {
+      "title": "Second tour : décompte en direct",
+      "finalTitle": "Résultat du second tour",
+      "rules": "Les deux finalistes du premier tour. Celui qui obtient le plus de voix devient président.",
+      "waiting": "Aucun vote compté. Le premier décompte arrive au prochain tour de jeu.",
+      "lead": "{name} mène de {votes, number} voix.",
+      "tied": "Les finalistes sont à égalité.",
+      "winner": "{name} remporte le second tour."
+    },
     "russianPresidential": {
       "title": "Scrutin présidentiel russe",
       "winner": "{name} remporte le scrutin certifié.",
@@ -421,7 +430,8 @@
       "counting": "Les votes s'accumulent. Aucun vainqueur certifié encore.",
       "participation": "{participants, number} votants sur {registered, number} inscrits.",
       "rules": "Un scrutin valide exige au moins 50% de participation.",
-      "votes": "{votes, number} votes ({share}%)",
+      "voteCount": "{votes, number} votes",
+      "winnerTag": "Élu",
       "endorse": "Soutenir",
       "withdrawEndorsement": "Retirer soutien",
       "supportCampaign": "Soutenir campagne",

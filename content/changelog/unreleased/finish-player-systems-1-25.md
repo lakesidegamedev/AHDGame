@@ -27,6 +27,10 @@ areas: [backend, frontend]
 
 - France, Iran, Russia, Ukraine and Turkey now hold the runoff when nobody wins
   half the vote. The runoff could not open, so the race ended with no president.
+- A runoff has two names on the ballot. The hourly candidate job was adding
+  others, and players could still file.
+- Runoffs have a new page with both finalists' portraits, parties, shares and
+  the lead. It says when the first votes arrive instead of showing zeros.
 - A counting failure no longer throws the race away. The result is certified
   first and the next turn finishes from it.
 - Turkey's presidential ballots are counted. They were all counted as zero.
@@ -112,6 +116,8 @@ areas: [backend, frontend]
 
 ## Fixes
 
+- Argentina has its own laws on tax, pensions, energy subsidies, health,
+  schools, security and labor. Its legislature had none to vote on.
 - New 2027 worlds open with sound budgets in Germany, the UK, Japan and China.
   Their laws were priced for an older era, so Germany began with a surplus of
   more than a fifth of its economy. Each law now costs what that government

@@ -32,8 +32,15 @@ export function fittedLawTypes(countryId: LawCountryId) {
   return getCatalog(countryId, OPENING_YEAR).filter((law) => law.kind !== "tax");
 }
 
-/** Reprice one country's book. False when its budget cannot be fitted. */
-export async function fitOpeningProgramBook(db: Db, countryId: LawCountryId): Promise<boolean> {
+/**
+ * Reprice one country's book. False when its budget cannot be fitted.
+ * `refitLater` marks it for the refit after its first turn.
+ */
+export async function fitOpeningProgramBook(
+  db: Db,
+  countryId: LawCountryId,
+  refitLater = false
+): Promise<boolean> {
   const budgetId = getNationalBudgetId(countryId);
   const budget = await federalBudgetCollection(db).findOne({ _id: budgetId });
   if (!budget?.revenue || !budget.spending) return false;
@@ -94,8 +101,11 @@ export async function fitOpeningProgramBook(db: Db, countryId: LawCountryId): Pr
     await federalBudgetCollection(session).updateOne(
       { _id: budgetId },
       {
-        $set: { programCostScaleByCategoryBaseline: scales },
-        $unset: { openingProgramFitPending: "" },
+        $set: {
+          programCostScaleByCategoryBaseline: scales,
+          ...(refitLater ? { openingProgramFitPending: true } : {}),
+        },
+        ...(refitLater ? {} : { $unset: { openingProgramFitPending: "" as const } }),
       }
     );
   });
@@ -109,11 +119,7 @@ export async function fitFoundingProgramBooks(
   log: (message: string) => void
 ): Promise<void> {
   for (const countryId of FITTED_2027_COUNTRIES) {
-    if (!(await fitOpeningProgramBook(db, countryId))) continue;
-    await federalBudgetCollection(db).updateOne(
-      { _id: getNationalBudgetId(countryId) },
-      { $set: { openingProgramFitPending: true } }
-    );
+    if (!(await fitOpeningProgramBook(db, countryId, true))) continue;
     log(`Fitted 2027 ${countryId} program costs to its opening budget`);
   }
 }
