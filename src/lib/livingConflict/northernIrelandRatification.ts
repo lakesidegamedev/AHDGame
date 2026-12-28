@@ -90,7 +90,15 @@ export async function reconcileNorthernIrelandRatification(
         countryId: "UK",
         regionId: "NIR",
         status: {
-          $in: ["requested", "granted", "campaigning", "polling", "actuating"],
+          $in: [
+            "requested",
+            "granted",
+            "campaigning",
+            "polling",
+            "negotiating",
+            "crisis",
+            "actuating",
+          ],
         },
       },
       { projection: { _id: 1 } }

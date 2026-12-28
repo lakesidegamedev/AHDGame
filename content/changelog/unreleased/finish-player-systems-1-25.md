@@ -27,3 +27,15 @@ areas: [backend, frontend]
 
 - A country whose defense account held only an arsenal order stopped every war
   from resolving. The account now repairs itself.
+
+## Exit talks
+
+- When a region votes to leave, the two governments now negotiate on the
+  referendum page. Debt, treasury cash, trade, bases and the currency are set
+  separately, and each one takes effect on independence day.
+- A debt share no longer changes how much of the economy and tax base moves.
+- Governments without a player answer offers themselves, so talks no longer run
+  out of time in silence.
+- When talks or the consent vote fail, both governments choose a response.
+  Escalation raises borrowing costs, hurts approval in the region and can slow
+  its economy. A confirming ballot is now counted.

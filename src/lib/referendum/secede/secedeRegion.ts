@@ -76,7 +76,15 @@ async function secedeRegionInTransaction(
   }
 
   if (isSovereigntyBloc(entry))
-    return secedeBloc(db, originalDb, entry, toCountryId, fromCountryId, currentTurn);
+    return secedeBloc(
+      db,
+      originalDb,
+      entry,
+      toCountryId,
+      fromCountryId,
+      currentTurn,
+      args.exitTerms
+    );
 
   // Guard: the region's aggregate states doc must exist; bail if already expanded.
   const aggregate = await statesCollection(db).findOne({ _id: regionId });
@@ -128,6 +136,7 @@ async function secedeRegionInTransaction(
     fromCountryId,
     toCountryId,
     currentTurn,
+    exitTerms: args.exitTerms,
   });
 
   return {
