@@ -19,11 +19,11 @@ import { getStartingYearForPreset } from "@/lib/constants/turnTime";
 import { getReadinessExpectations } from "@/lib/constants/readinessExpectations";
 import { getCabinetPositions } from "@/lib/constants/cabinetMechanics";
 import { getPresetMonetaryScope } from "@/lib/monetaryPolicy/presetMonetaryScope";
+import { MARKETIZATION_SCHEDULE } from "@/lib/constants/marketizationSchedule";
 import {
   adjustEconomyForStartingYear,
   isPlannedInStartingYear,
-  MARKETIZATION_SCHEDULE,
-} from "@/lib/constants/marketizationSchedule";
+} from "@/lib/world/rules/marketizationScheduleRules";
 import { getNationalBudgetSeedConfigsForPreset } from "@/lib/seeds/reference/budgets";
 import { COUNTRY_BILL_PHASES, COUNTRY_ELECTION_PHASES } from "@/lib/turn/countryPhases";
 import {
