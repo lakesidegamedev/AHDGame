@@ -203,14 +203,12 @@ describe("CN — 1953 central-transfer-pool era override (fiscal-scale audit, 20
   it("1953-default scales the pool down so it can't blow past CN's own GDP", () => {
     const cn = getCountryConfig("CN", "1953-default");
     const base = getCountryConfig("CN");
-    // Flat 35/capita × CN 1953's 588M population = $20.58B — 62% of the
-    // $33.3B USD-anchored 1953 GDP in "central transfer grants" alone (the
-    // driver of CN's turn-26 64%-of-GDP deficit / debt-ceiling breach in a
-    // fresh 1953 world). The override matches CN's own already-authored 1953
-    // baselineStateGrants ($1.63B) instead.
-    expect(cn.onePartyRegionalBudget?.centralTransferPerCapita).toBeCloseTo(2.77, 2);
+    // Flat 35/capita across 588M people would be 20.6B yuan, a quarter of the
+    // 81.9B yuan 1953 GDP in "central transfer grants" alone. The override
+    // matches CN's own authored 1953 baselineStateGrants instead.
+    expect(cn.onePartyRegionalBudget?.centralTransferPerCapita).toBeCloseTo(6.81, 2);
     const pool1953 = (cn.onePartyRegionalBudget?.centralTransferPerCapita ?? 0) * 588_000_000;
-    expect(pool1953).toBeLessThan(0.1 * 33_300_000_000); // well under 10% of 1953 GDP
+    expect(pool1953).toBeLessThan(0.1 * 81_918_000_000); // well under 10% of 1953 GDP
     // Every other onePartyRegionalBudget knob is untouched — only the
     // currency-denominated per-capita constant needed era scaling; the
     // ratio-based EIT/resource/business-tax formulas already scale with GDP.

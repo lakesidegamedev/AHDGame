@@ -75,9 +75,8 @@ export const metricCategories: MetricCategory[] = [
         decimals: 0,
         // Values are nominal local-currency amounts that vary widely by country
         // AND era (UK GBP 24k-42k modern, US $40k-$90k, JP JPY 3.6M-5.8M, but
-        // also NG 1953 ~100–220 and CN 1953 ~320–480 on the USD-anchored seed
-        // scale). Floor at 1000 was a modern-USD assumption that snapped every
-        // low-income 1953 region up on turn 1 (NG NORTH_EAST 100). 0 still
+        // also NG 1953 in the tens and CN 1953 in the hundreds). Floor at 1000 was a modern-USD assumption that snapped every
+        // low-income 1953 region up on turn 1 (NG first). 0 still
         // bounds nonsense while leaving every historical value the eras author.
         // Ceiling 10M clipped 1991 Turkey, whose household medians are 10M-40M
         // pre-2005 lira. The bound is a clamp only: effect scaling reads

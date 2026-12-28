@@ -1,4 +1,5 @@
 import type { CountryEraOverride } from "../../contract";
+import { INITIAL_RATES_1953 } from "@/lib/constants/currencies";
 
 /**
  * CN, 1953.
@@ -15,12 +16,12 @@ import type { CountryEraOverride } from "../../contract";
 export const CN_1953: CountryEraOverride = {
   preset: "1953-default",
   config: {
-    usdExchangeRate: 1,
+    usdExchangeRate: 1 / INITIAL_RATES_1953.CN!,
     coalitionThreshold: 614,
     onePartyRegionalBudget: {
       localTaxRetentionShare: 0.4,
       corporateProfitRatio: 0.06,
-      centralTransferPerCapita: 2.77,
+      centralTransferPerCapita: 6.81,
       defaultTaxRate: 25,
       primaryTaxLegislationKey: "cn.tax.domesticCorporateTax",
       savedWorldPrimaryTaxLegislationKey: "cn_enterprise_income_tax",

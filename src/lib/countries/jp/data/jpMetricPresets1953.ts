@@ -19,8 +19,8 @@ const NATIONAL_1953: Record<string, number> = {
   "economic.tradeBalance": -2.0, // still running a trade deficit; Korea procurement helps
   "economic.productivityGrowth": 8.0, // extraordinary recovery growth (~10% GDP/yr)
   "economic.rdIntensity": 0.4, // virtually no civilian R&D
-  // USD-anchored median household income (INCOME_ANCHORS JP 1953; refs #3498)
-  "economic.medianIncome": 700,
+  // median household income in yen (INCOME_ANCHORS JP 1953)
+  "economic.medianIncome": 252_000,
   "economic.propertyValueIndex": 25,
   "economic.commercialValueIndex": 30,
   "economic.ruralRevitalization": 72, // Japan still majority rural
@@ -82,7 +82,7 @@ const NATIONAL_1953: Record<string, number> = {
 const TILTS_1953: Record<string, Record<string, number>> = {
   KAN: {
     // Kanto (Tokyo)
-    "economic.medianIncome": 900,
+    "economic.medianIncome": 324_000,
     "economic.manufacturingCompetitiveness": 70,
     "economic.exportDependency": 28,
     "economic.propertyValueIndex": 35,
@@ -97,7 +97,7 @@ const TILTS_1953: Record<string, Record<string, number>> = {
   },
   KNS: {
     // Kansai (Osaka/Kyoto/Kobe)
-    "economic.medianIncome": 850,
+    "economic.medianIncome": 306_000,
     "economic.manufacturingCompetitiveness": 72,
     "economic.exportDependency": 25,
     "infrastructure.transportEfficiency": 52,
@@ -108,7 +108,7 @@ const TILTS_1953: Record<string, Record<string, number>> = {
   },
   CHU: {
     // Chubu (Nagoya)
-    "economic.medianIncome": 780,
+    "economic.medianIncome": 280_800,
     "economic.manufacturingCompetitiveness": 68,
     "economic.rdIntensity": 0.5,
     "healthcare.lifeExpectancy": 63.5,
@@ -117,7 +117,7 @@ const TILTS_1953: Record<string, Record<string, number>> = {
   },
   TOH: {
     // Tohoku
-    "economic.medianIncome": 600,
+    "economic.medianIncome": 216_000,
     "economic.ruralRevitalization": 80,
     "social.childPoverty": 42,
     "governance.nationalPride": 52,
@@ -128,7 +128,7 @@ const TILTS_1953: Record<string, Record<string, number>> = {
   },
   HOK: {
     // Hokkaido
-    "economic.medianIncome": 620,
+    "economic.medianIncome": 223_200,
     "economic.ruralRevitalization": 82,
     "economic.foodSecurity": 75,
     "social.childPoverty": 40,
@@ -138,7 +138,7 @@ const TILTS_1953: Record<string, Record<string, number>> = {
   },
   KYU: {
     // Kyushu
-    "economic.medianIncome": 650,
+    "economic.medianIncome": 234_000,
     "economic.ruralRevitalization": 78,
     "social.childPoverty": 40,
     "healthcare.lifeExpectancy": 62.5,

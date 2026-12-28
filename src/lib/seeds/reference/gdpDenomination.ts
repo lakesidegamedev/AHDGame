@@ -33,9 +33,9 @@ import { BAL_ECONOMY } from "@/lib/countries/bal/economy";
  * pounds, the USSR in rubles, France in francs, etc. Cross-country GDP
  * comparison is invalid and that is accepted.
  *
- * However, a subset of 1953 countries have their GDP values stored in USD
- * (their `currencyCode` is display-only). This module makes that convention
- * machine-readable so any consumer can ask rather than assume.
+ * A country stored in USD would leave its government out of scale with its own
+ * companies, which trade in local currency. The marker lets any consumer ask
+ * rather than assume.
  *
  * The marker is pinned by a guard test (gdpDenomination1953.test.ts) that
  * fails if a country's denomination changes without the marker being updated.
@@ -48,7 +48,7 @@ import { BAL_ECONOMY } from "@/lib/countries/bal/economy";
  * | UK      | £14.4B        | GBP          | local        | |
  * | RU      | ₽1.4T         | SUR          | local        | |
  * | FR      | FFr 16,450B   | FRF          | local        | |
- * | IT      | $17B          | ITL          | usd          | Amounts are USD-anchored; ₤10.6T / 625 |
+ * | IT      | ₤10.6T        | ITL          | local        | |
  * | ES      | ₧198B         | ESP          | local        | |
  * | SE      | kr 36B        | SEK          | local        | |
  * | TR      | ₺24B          | TRL          | local        | |
@@ -56,11 +56,11 @@ import { BAL_ECONOMY } from "@/lib/countries/bal/economy";
  * | AT      | öS 85B        | ATS          | local        | |
  * | FI      | mk 790B       | FIM          | local        | |
  * | DE      | DM 138B       | EUR          | local        | EUR is game proxy for DM |
- * | JP      | $25.8B        | JPY          | usd          | Amounts are USD-anchored; ¥9.3T / 360 |
- * | CN      | $33.3B        | CNY          | usd          | Amounts are USD-anchored; ¥CNY 82B / 2.46 |
+ * | JP      | ¥9.3T         | JPY          | local        | |
+ * | CN      | ¥CNY 82B      | CNY          | local        | |
  * | BR      | Cr$ 330B      | BRL          | local        | BRL is game proxy for cruzeiro |
  * | IE      | £IR 340M      | IEP          | local        | |
- * | NG      | $3.4B         | NGN          | usd          | Amounts are USD-anchored; £1.2B WAP × $2.80 |
+ * | NG      | £1.2B WAP     | NGN          | local        | NGN is game proxy for the West African pound |
  * | DD      | DDM 50B       | DDM          | local        | |
  * | HU      | Ft 100B       | HUF          | local        | |
  * | PL      | zł 300B       | PLZ          | local        | |

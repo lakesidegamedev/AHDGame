@@ -144,11 +144,10 @@ const treasuryPsRate: { national: number; state: number } = {
  * because the reference is legal TypeScript; only running it fails.
  */
 /**
- * Denomination of Japan's 1953 GDP figures: "usd" means the authored series are
- * already USD, so the seeder must not convert at the JPY rate. Flipping this to
- * "local" would multiply 1953 GDP by roughly the yen rate. Applies to 1953 only.
+ * Denomination of Japan's 1953 GDP figures: "local" means the authored series are
+ * in yen, matching the companies and the exchange rate. Applies to 1953 only.
  */
-export const JP_GDP_DENOMINATION_1953 = "usd";
+export const JP_GDP_DENOMINATION_1953 = "local";
 
 export const JP_ECONOMY: CountryEconomy = {
   currencyCode,

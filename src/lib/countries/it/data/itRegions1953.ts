@@ -4,11 +4,11 @@ import type { State } from "@/lib/db/types/state";
  * Italy regions, 1953-era values (First Republic / Christian Democracy).
  *
  * SEED INDEPENDENCE: DO NOT DERIVE FROM ANOTHER ERA.
- * Values authored for 1953 directly: pop ~47.5M (1951 census), GDP ~$17B
- * USD-equivalent (625 ITL/USD at Bretton Woods).
+ * Values authored for 1953 directly: pop ~47.5M (1951 census), GDP ~₤10.6T
+ * ($17B at the 625 ITL/USD Bretton Woods rate).
  *
  * - `population`: 1951 census estimates.
- * - `gdp`: regional GDP in USD millions.
+ * - `gdp`: regional GDP in millions of lire.
  * - `houseDistricts`: Chamber of Deputies seats (1953; sum = 590, the Camera
  *   size in force 1948-1963 before the 630-seat reform).
  * - `stateSenateSeats`: Senate of the Republic seats.
@@ -21,7 +21,7 @@ export const itRegions1953: State[] = [
     regionType: "state",
     name: "Northwest",
     population: 11_500_000,
-    gdp: 5_609,
+    gdp: 3_505_625,
     houseDistricts: 167,
     stateSenateSeats: 79,
     region: "North",
@@ -33,7 +33,7 @@ export const itRegions1953: State[] = [
     regionType: "state",
     name: "Northeast",
     population: 8_500_000,
-    gdp: 3_505,
+    gdp: 2_190_625,
     houseDistricts: 104,
     stateSenateSeats: 49,
     region: "North",
@@ -45,7 +45,7 @@ export const itRegions1953: State[] = [
     regionType: "state",
     name: "Central Italy",
     population: 6_200_000,
-    gdp: 2_278,
+    gdp: 1_423_750,
     houseDistricts: 76,
     stateSenateSeats: 36,
     region: "Center",
@@ -57,7 +57,7 @@ export const itRegions1953: State[] = [
     regionType: "state",
     name: "Lazio",
     population: 4_000_000,
-    gdp: 1_928,
+    gdp: 1_205_000,
     houseDistricts: 50,
     stateSenateSeats: 24,
     region: "Center",
@@ -69,7 +69,7 @@ export const itRegions1953: State[] = [
     regionType: "state",
     name: "Campania",
     population: 5_000_000,
-    gdp: 1_227,
+    gdp: 766_875,
     houseDistricts: 58,
     stateSenateSeats: 28,
     region: "South",
@@ -81,7 +81,7 @@ export const itRegions1953: State[] = [
     regionType: "state",
     name: "Southern Italy",
     population: 5_800_000,
-    gdp: 1_227,
+    gdp: 766_875,
     houseDistricts: 67,
     stateSenateSeats: 32,
     region: "South",
@@ -93,7 +93,7 @@ export const itRegions1953: State[] = [
     regionType: "state",
     name: "Sicily",
     population: 4_500_000,
-    gdp: 964,
+    gdp: 602_500,
     houseDistricts: 53,
     stateSenateSeats: 25,
     region: "Islands",
@@ -105,7 +105,7 @@ export const itRegions1953: State[] = [
     regionType: "state",
     name: "Sardinia",
     population: 1_300_000,
-    gdp: 263,
+    gdp: 164_375,
     houseDistricts: 15,
     stateSenateSeats: 7,
     region: "Islands",

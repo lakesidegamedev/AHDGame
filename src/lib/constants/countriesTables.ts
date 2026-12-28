@@ -330,11 +330,8 @@ export const DEFAULT_LEGACY_COUNTRY_ID = COUNTRY_CONFIGS.US.id;
  * France read as a $3.9T economy and the USSR $1.9T against a $387B United
  * States, while Turkey read $0.7B and the UK $14.4B.
  *
- * IT/JP/CN/NG deliberately stay at 1.0: their 1953 regional GDP is authored in
- * **USD millions**, so
- * they are already ₳-denominated and a rate of 1.0 IS their era-correct
- * normalization. Do not "fix" them to 1/INITIAL_RATES_1953 — that would read
- * Italy as a $27M economy.
+ * IT/JP/CN/NG follow the same rule: a dollar seed at 1.0 would put their
+ * governments out of scale with companies trading in lire, yen, yuan and pounds.
  *
  * HU/PL/RO/YU/BG/CS now have authored 1953 rates too. They stay
  * OUT of `FOREX_ACTIVE_COUNTRIES`, but `getPresetMonetaryScope` adds them in

@@ -47,7 +47,7 @@ export const JP_ADJACENCY_MAP: Record<string, string[]> = {
 export const JP_INCOME_ANCHORS = [
   {
     year: 1953,
-    value: 700,
+    value: 252_000,
   },
   {
     year: 1979,

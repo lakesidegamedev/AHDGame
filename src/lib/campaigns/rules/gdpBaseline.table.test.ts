@@ -421,10 +421,10 @@ describe("gdpBaseline table derivation (issue #798)", () => {
     expect(table.JP["2019"]).toBe(4_172_222);
     expect(table.NG["2019"]).toBe(3_669_401);
     expect(table.CN["2019"]).toBe(98_268);
-    // 1953 anchors: JP/NG/CN seeds are USD-anchored, so double-digit dollars.
-    expect(table.JP["1953"]).toBe(277);
-    expect(table.NG["1953"]).toBe(113);
-    expect(table.CN["1953"]).toBe(57);
+    // 1953 anchors, each in that country's own 1953 currency.
+    expect(table.JP["1953"]).toBe(99_584);
+    expect(table.NG["1953"]).toBe(40);
+    expect(table.CN["1953"]).toBe(140);
     expect(table.US["1953"]).toBe(2_557);
     // Post-reconcile crush cells: oversized regional authoring scaled down to
     // the authored national GDP (calibration review required on any reseed).
@@ -445,13 +445,13 @@ describe("gdpBaseline table derivation (issue #798)", () => {
     expect(table.CN["2007"]).toBe(21_028);
     expect(table.CN["2023"]).toBe(98_268);
     expect(table.CN["2027"]).toBe(125_658);
-    // Scale assertion: the 1953 USD-anchored cell is three orders of magnitude
-    // below the modern yuan cells — mixing the denominations would pin every
-    // CN scalar to a clamp.
-    expect(table.CN["2019"] / table.CN["1953"]).toBeGreaterThan(1_000);
-    expect(table.CN["2027"] / table.CN["1953"]).toBeGreaterThan(1_000);
-    // Currency assertion: 1953 resolves the USD unit, everything modern is local.
-    expect(resolveCampaignGdpBaseline("CN", "1953-default").unit).toBe("usd");
+    // Scale assertion: the 1953 cell is hundreds of times below the modern
+    // cells, so reading one era's baseline in another would pin every CN scalar
+    // to a clamp.
+    expect(table.CN["2019"] / table.CN["1953"]).toBeGreaterThan(500);
+    expect(table.CN["2027"] / table.CN["1953"]).toBeGreaterThan(500);
+    // Currency assertion: every era is stored in local currency.
+    expect(resolveCampaignGdpBaseline("CN", "1953-default").unit).toBe("local");
     expect(resolveCampaignGdpBaseline("CN", "2019-default").unit).toBe("local");
     expect(resolveCampaignGdpBaseline("CN", "2027-default").unit).toBe("local");
     // CN wires an explicit 2027 bundle, so its bundle preset is era-native.
@@ -496,20 +496,20 @@ describe("gdpBaseline table derivation (issue #798)", () => {
         );
       }
     }
-    // 1953 USD-anchored seeds resolve "usd"; everything modern is local.
-    expect(resolveCampaignGdpBaseline("JP", "1953-default").unit).toBe("usd");
-    expect(resolveCampaignGdpBaseline("NG", "1953-default").unit).toBe("usd");
+    // Every seed is in local currency.
+    expect(resolveCampaignGdpBaseline("JP", "1953-default").unit).toBe("local");
+    expect(resolveCampaignGdpBaseline("NG", "1953-default").unit).toBe("local");
     expect(resolveCampaignGdpBaseline("JP", "2019-default").unit).toBe("local");
     expect(resolveCampaignGdpBaseline("IE", "1953-default").unit).toBe("local");
   });
 
-  it("covers JP and NG cross-era: 1953 baselines differ from modern by orders of magnitude", () => {
+  it("covers JP and NG cross-era: 1953 baselines sit far below modern ones", () => {
     for (const country of ["JP", "NG"] as GdpBaselineCountry[]) {
       const historic = resolveCampaignGdpBaseline(country, "1953-default");
       const modern = resolveCampaignGdpBaseline(country, "2019-default");
       expect(historic.era).toBe("1953");
       expect(modern.era).toBe("2019");
-      expect(modern.baseline / historic.baseline).toBeGreaterThan(1_000);
+      expect(modern.baseline / historic.baseline).toBeGreaterThan(20);
       // A 1953-scale income is neutral under its own era but pinned to the
       // clamp under the modern default — the era parameter is load-bearing.
       const pop = 10_000_000;

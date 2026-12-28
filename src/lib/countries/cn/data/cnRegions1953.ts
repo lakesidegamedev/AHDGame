@@ -6,7 +6,7 @@
  *
  * PRC macro-regions for the 1953-default preset.
  * The 7 game macro-regions are structurally stable; era-specific values are
- * 1953-census population (582M total), ~1953 regional GDP in **USD millions**,
+ * 1953-census population (582M total), ~1953 regional GDP in millions of yuan,
  * and an approximate seat distribution from the 1954 First NPC (1,226 deputies).
  *
  * NOTE: Tibet (XZ) and Xinjiang (XJ) are included in the XN/XB macro-regions;
@@ -22,7 +22,7 @@ export const cnRegions1953: State[] = [
     regionType: "state",
     name: "Dongbei (Northeast)",
     population: 42_000_000,
-    gdp: 7_619,
+    gdp: 18_743,
     houseDistricts: 88,
     stateSenateSeats: 270,
     region: "Northeast",
@@ -34,7 +34,7 @@ export const cnRegions1953: State[] = [
     regionType: "state",
     name: "Huabei (North China)",
     population: 61_000_000,
-    gdp: 4_762,
+    gdp: 11_715,
     houseDistricts: 129,
     stateSenateSeats: 395,
     region: "North",
@@ -46,7 +46,7 @@ export const cnRegions1953: State[] = [
     regionType: "state",
     name: "Huadong (East China)",
     population: 180_000_000,
-    gdp: 10_476,
+    gdp: 25_771,
     houseDistricts: 379,
     stateSenateSeats: 1_164,
     region: "East",
@@ -58,7 +58,7 @@ export const cnRegions1953: State[] = [
     regionType: "state",
     name: "Huazhong (Central China)",
     population: 105_000_000,
-    gdp: 3_333,
+    gdp: 8_199,
     houseDistricts: 215,
     stateSenateSeats: 678,
     region: "Central",
@@ -70,7 +70,7 @@ export const cnRegions1953: State[] = [
     regionType: "state",
     name: "Huanan (South China)",
     population: 56_000_000,
-    gdp: 2_857,
+    gdp: 7_028,
     houseDistricts: 118,
     stateSenateSeats: 362,
     region: "South",
@@ -82,7 +82,7 @@ export const cnRegions1953: State[] = [
     regionType: "state",
     name: "Xinan (Southwest)",
     population: 104_000_000,
-    gdp: 2_619,
+    gdp: 6_443,
     houseDistricts: 219,
     stateSenateSeats: 673,
     region: "Southwest",
@@ -94,7 +94,7 @@ export const cnRegions1953: State[] = [
     regionType: "state",
     name: "Xibei (Northwest)",
     population: 37_000_000,
-    gdp: 1_667,
+    gdp: 4_101,
     houseDistricts: 78,
     stateSenateSeats: 239,
     region: "Northwest",

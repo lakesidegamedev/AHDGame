@@ -233,7 +233,7 @@ export const CN_MAP_REGISTRY: CountryMapConfig = {
 export const CN_INCOME_ANCHORS: NormalAnchor[] = [
   {
     year: 1953,
-    value: 80,
+    value: 197,
   },
   {
     year: 1979,

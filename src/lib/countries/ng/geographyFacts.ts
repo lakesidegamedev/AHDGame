@@ -243,7 +243,7 @@ export const NG_MAP_REGISTRY: CountryMapConfig = {
 export const NG_INCOME_ANCHORS: NormalAnchor[] = [
   {
     year: 1953,
-    value: 150,
+    value: 54,
   },
   {
     year: 1979,

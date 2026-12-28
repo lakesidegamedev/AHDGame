@@ -1,4 +1,5 @@
 import type { CountryEraOverride } from "../../contract";
+import { INITIAL_RATES_1953 } from "@/lib/constants/currencies";
 
 /**
  * NG, 1953.
@@ -15,7 +16,7 @@ import type { CountryEraOverride } from "../../contract";
 export const NG_1953: CountryEraOverride = {
   preset: "1953-default",
   config: {
-    usdExchangeRate: 1,
+    usdExchangeRate: 1 / INITIAL_RATES_1953.NG!,
     coalitionThreshold: 69,
     legislature: {
       name: "National Assembly",

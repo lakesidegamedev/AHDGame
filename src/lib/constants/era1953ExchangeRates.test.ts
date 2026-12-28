@@ -23,15 +23,11 @@ const LOCAL_CURRENCY_1953: CountryId[] = [
   "FI",
   "BR",
   "RU",
+  "IT",
+  "JP",
+  "CN",
+  "NG",
 ];
-
-/**
- * Countries whose 1953 regional GDP is authored in USD millions
- * see the header of each `*Regions1953.ts`). They are already ₳-denominated, so
- * 1.0 IS their era-correct normalization; 1/INITIAL_RATES_1953 would read Italy
- * as a $27M economy.
- */
-const USD_ANCHORED_1953: CountryId[] = ["IT", "JP", "CN", "NG"];
 
 /** Soviet union republics: GDP authored in Soviet rubles, so they take RU's basis. */
 const SOVIET_RUBLE_1953: CountryId[] = ["UKR", "BLR", "BAL"];
@@ -79,12 +75,6 @@ describe("1953 era usdExchangeRate overrides", () => {
         getCountryConfig(countryId, "1953-default").usdExchangeRate,
         `${countryId} 1953 usdExchangeRate`
       ).toBe(1 / rate!);
-    }
-  });
-
-  it("keeps USD-anchored 1953 seeds at 1.0", () => {
-    for (const countryId of USD_ANCHORED_1953) {
-      expect(getCountryConfig(countryId, "1953-default").usdExchangeRate).toBe(1);
     }
   });
 

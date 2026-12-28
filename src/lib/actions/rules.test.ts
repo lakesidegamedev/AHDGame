@@ -720,11 +720,11 @@ describe("donor quote matches debit and result through one source", () => {
 // so a historical-world quote and its execution share one (country, era)
 // baseline. The tests below prove the preset is load-bearing in every quote
 // and that quote, effect and validation agree when it is threaded. A CN
-// 1953-scale region is the fixture: per-capita 57 USD-anchored resolves a
+// 1953-scale region is the fixture: per-capita 140 yuan resolves a
 // neutral scalar under its own era but pins to the 0.85 floor under the modern
 // default, so omitting the preset visibly misprices the quote.
 const CN_1953_POP = 10_000_000;
-const CN_1953_GDP_MILLIONS = (57 * CN_1953_POP) / 1_000_000;
+const CN_1953_GDP_MILLIONS = (140 * CN_1953_POP) / 1_000_000;
 
 function cn1953State(): State {
   return {

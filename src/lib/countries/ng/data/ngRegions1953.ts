@@ -6,7 +6,7 @@
  *
  * Nigeria regions for the 1953 preset (British colonial Nigeria, Macpherson
  * Constitution 1951). Population is the 1952-53 census (~30.4M official);
- * GDP is **USD millions**; houseDistricts is the 136-seat Federal House
+ * GDP is millions of West African pounds (NGN is the game proxy); houseDistricts is the 136-seat Federal House
  * allocation under the Lyttelton Constitution.
  */
 import type { State } from "@/lib/db/types/state";
@@ -18,7 +18,7 @@ export const ngRegions1953: State[] = [
     regionType: "state",
     name: "North West",
     population: 7_500_000,
-    gdp: 979,
+    gdp: 350,
     houseDistricts: 34,
     stateSenateSeats: 21,
     region: "North West",
@@ -30,7 +30,7 @@ export const ngRegions1953: State[] = [
     regionType: "state",
     name: "North East",
     population: 3_500_000,
-    gdp: 381,
+    gdp: 136,
     houseDistricts: 16,
     stateSenateSeats: 18,
     region: "North East",
@@ -42,7 +42,7 @@ export const ngRegions1953: State[] = [
     regionType: "state",
     name: "North Central",
     population: 5_800_000,
-    gdp: 571,
+    gdp: 204,
     houseDistricts: 26,
     stateSenateSeats: 18,
     region: "North Central",
@@ -54,7 +54,7 @@ export const ngRegions1953: State[] = [
     regionType: "state",
     name: "South West",
     population: 6_100_000,
-    gdp: 734,
+    gdp: 262,
     houseDistricts: 27,
     stateSenateSeats: 18,
     region: "South West",
@@ -66,7 +66,7 @@ export const ngRegions1953: State[] = [
     regionType: "state",
     name: "South South",
     population: 2_300_000,
-    gdp: 245,
+    gdp: 87,
     houseDistricts: 10,
     stateSenateSeats: 18,
     region: "South South",
@@ -78,7 +78,7 @@ export const ngRegions1953: State[] = [
     regionType: "state",
     name: "South East",
     population: 4_900_000,
-    gdp: 490,
+    gdp: 175,
     houseDistricts: 23,
     stateSenateSeats: 16,
     region: "South East",

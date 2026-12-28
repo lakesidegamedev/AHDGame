@@ -96,9 +96,7 @@ const FIXED_BREACHES: Array<{
   { path: "education.highSchoolGradRate", kind: "floor", oldBound: 55, extremeCountry: "NG" },
   { path: "healthcare.mentalHealthAccess", kind: "floor", oldBound: 5, extremeCountry: "NG" },
   { path: "healthcare.socialCareQuality", kind: "floor", oldBound: 10, extremeCountry: "NG" },
-  // CN, not NG: the #income-gdp-scale-audit re-anchored CN to a USD-anchored
-  // $80 against NG's $150, so CN now sits at the floor.
-  { path: "economic.medianIncome", kind: "floor", oldBound: 1000, extremeCountry: "CN" },
+  { path: "economic.medianIncome", kind: "floor", oldBound: 1000, extremeCountry: "NG" },
   { path: "economic.povertyRate", kind: "ceiling", oldBound: 35, extremeCountry: "TR" },
   { path: "economic.productivityGrowth", kind: "ceiling", oldBound: 6, extremeCountry: "JP" },
   { path: "economic.laborParticipation", kind: "floor", oldBound: 50, extremeCountry: "ES" },

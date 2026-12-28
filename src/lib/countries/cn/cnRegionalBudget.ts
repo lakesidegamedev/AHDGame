@@ -243,8 +243,8 @@ export async function processOnePartyRegionalBudgets(
   // Read budget knobs from CountryConfig. If absent (not a one-party country
   // or misconfigured), bail rather than fall back to magic numbers. `preset`
   // is threaded through so era-specific knobs apply; without it every era
-  // shares the modern/1991 CNY-calibrated constant, which is ~35x too large
-  // against the USD-anchored 1953 CN budget.
+  // shares the modern/1991 constant, which is far too large against the 1953
+  // yuan budget.
 
   const countryConfig = getCountryConfig(countryId, preset);
   const budgetKnobs = countryConfig.onePartyRegionalBudget;

@@ -127,9 +127,11 @@ export const IT_INCOME_ANCHORS: NormalAnchor[] = [
 /**
  * Income anchor for a world that STARTS in the given year. Used only at the
  * exact start year; never interpolated, so a 1953 world running forward keeps
- * its flat 1953 anchor. The 1953 point above is the 1953 overlay USD level.
+ * its flat 1953 anchor. The 1953 point above is a dollar figure that worlds of
+ * other eras still read; a 1953 world stores lire and uses the 1953 entry here.
  */
 export const IT_INCOME_START_VINTAGES: Record<number, IncomeStartVintage> = {
+  1953: { value: 343_750, id: "it-1953-lira" },
   1979: { value: 7_000_000, id: "it-1979-household-authored" },
   1991: { value: 38140233, id: "it-1991-household-r1" },
 };

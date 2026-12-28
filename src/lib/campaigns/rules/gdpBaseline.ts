@@ -7,8 +7,7 @@
  * Campaign income (`getIncomeGdpScalar`) and action costs (`getFundMultiplier`)
  * scale regional GDP per capita against a national baseline. The baseline must
  * be keyed by (country, era), not country alone: a country's `State.gdp`
- * denomination differs by era (e.g. JPY millions in the modern seed, USD-anchored
- * millions in 1953), so a single fixed per-country number pins the scalar to its
+ * scale differs by era (e.g. 1953 yen against modern yen), so a single fixed per-country number pins the scalar to its
  * clamp.
  *
  * WHAT THE NUMBERS ARE: for each playable country and era bundle, the
@@ -67,7 +66,7 @@ export interface GdpBaselineResolution {
   era: EraId;
   /** Preset id of the region bundle the value was derived from. */
   bundlePreset: string;
-  /** Denomination of `baseline`: "usd" only for USD-anchored 1953 seeds. */
+  /** Denomination of `baseline`: "usd" only for a 1953 seed authored in dollars; none is today. */
   unit: GdpBaselineUnit;
 }
 
@@ -114,8 +113,8 @@ const GDP_BASELINE_TABLE: Record<GdpBaselineCountry, Record<EraId, number>> = {
     "2027": 57_690,
   },
   JP: {
-    // Modern cells are yen (local); 1953 is USD-anchored (unit "usd").
-    "1953": 277,
+    // Modern cells are yen; 1953 is too, at the 360 par.
+    "1953": 99_584,
     "1979": 1_964_804,
     "1991": 3_789_956,
     "1999": 3_966_701,
@@ -136,11 +135,11 @@ const GDP_BASELINE_TABLE: Record<GdpBaselineCountry, Record<EraId, number>> = {
     "2027": 136_374,
   },
   NG: {
-    // Modern cells are naira (local); 1953 is USD-anchored (unit "usd").
+    // Modern cells are naira; 1953 is West African pounds.
     // 1979 inherits the seed-time reconcile of oversized regional authoring.
     // 1991 matches the corrected authored regional GDP basis (see module doc).
     // No 2027 region bundle: seeder falls back to 2019, mirrored here.
-    "1953": 113,
+    "1953": 40,
     "1979": 324,
     "1991": 6_630,
     "1999": 3_206_751,
@@ -150,12 +149,12 @@ const GDP_BASELINE_TABLE: Record<GdpBaselineCountry, Record<EraId, number>> = {
     "2027": 3_247_230,
   },
   CN: {
-    // Modern cells are yuan (local); 1953 is USD-anchored (unit "usd").
+    // Modern cells are yuan; so is 1953.
     // 1979 inherits the seed-time reconcile uplift (scalar ~1.38) of
     // undersized regional authoring against the authored national GDP —
     // calibration review required on any reseed. Unlike IE/NG, CN seeds an
     // explicit 2027 bundle, so every cell below is bundle-native.
-    "1953": 57,
+    "1953": 140,
     "1979": 568,
     // Re-derived after population reconciliation; regional GDP is unchanged.
     "1991": 1_865,

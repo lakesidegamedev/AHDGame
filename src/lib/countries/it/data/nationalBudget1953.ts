@@ -11,7 +11,7 @@ export const IT_NATIONAL_BUDGET_1953: NationalBudgetSeedConfig = {
   countryId: "IT",
   fiscalYear: 1953,
   population: 47_500_000,
-  gdp: 17_000_000_000, // ≈ $17B (₤10.6T / 625)
+  gdp: 10_625_000_000_000, // ≈ $17B (₤10.6T / 625)
   currencyCode: "ITL",
   economicFactors: {
     gdpGrowth: 6.5, // beginning of the Miracolo; rapid industrialisation
@@ -27,23 +27,23 @@ export const IT_NATIONAL_BUDGET_1953: NationalBudgetSeedConfig = {
     importValue: 0.18,
     taxableSales: 0.4,
   },
-  otherRevenue: 560_000_000, // was ₤350B → $560M
+  otherRevenue: 350_000_000_000, // was ₤350B → $560M
   debt: {
-    principal: 3_360_000_000, // ~20% GDP; relatively modest
+    principal: 2_100_000_000_000, // ~20% GDP; relatively modest
     interestRate: 0.05,
-    ceiling: 4_800_000_000,
+    ceiling: 3_000_000_000_000,
     ceilingLastRaisedYear: 1953,
   },
   creditRating: "AA",
   baselineSpendingByCategory: {
-    socialSecurity: 1_200_000_000, // INPS pensions + INAM health insurance
-    healthcare: 320_000_000, // mutualist system; no SSN until 1978
-    education: 560_000_000,
-    defense: 480_000_000, // NATO member; modest
-    infrastructure: 800_000_000, // Marshall Plan legacy reconstruction
-    other: 640_000_000,
+    socialSecurity: 750_000_000_000, // INPS pensions + INAM health insurance
+    healthcare: 200_000_000_000, // mutualist system; no SSN until 1978
+    education: 350_000_000_000,
+    defense: 300_000_000_000, // NATO member; modest
+    infrastructure: 500_000_000_000, // Marshall Plan legacy reconstruction
+    other: 400_000_000_000,
   },
-  baselineStateGrants: 400_000_000,
+  baselineStateGrants: 250_000_000_000,
   policyDefaults: COUNTRY_POLICY_CONFIGS_1953.it.defaults,
   policyOptionOverrides: COUNTRY_POLICY_CONFIGS_1953.it.optionIndexes,
   taxPolicyIds: {

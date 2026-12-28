@@ -308,7 +308,9 @@ describe("other start years keep their pre-#3316 anchors and bands", () => {
       expect(Object.keys(INCOME_START_VINTAGES[c]!)).toEqual(["1991"]);
     }
     for (const c of west) {
-      expect(Object.keys(INCOME_START_VINTAGES[c]!).sort()).toEqual(["1979", "1991"]);
+      expect(Object.keys(INCOME_START_VINTAGES[c]!).sort()).toEqual(
+        c === "IT" ? ["1953", "1979", "1991"] : ["1979", "1991"]
+      );
     }
   });
 

@@ -16,11 +16,10 @@ const CN_REGIONS = ["DB", "HB", "HD", "HZ", "HN", "XN", "XB"] as const;
 const NATIONAL_1953: Record<string, number> = {
   // ── Core paths (modern cnStateMetrics leaks without these — anti-anachronism) ──
   "economic.gdpGrowth": 6.0, // metricCatalog CORE5 CN 1953; 1st FYP reconstruction boom
-  // 1953 CN budget GDP is USD-anchored ($33.3B; 82B CNY / 2.46). This overlay
-  // uses the same USD convention: $80 national ratio ~1.45, plausible for 1953
+  // Yuan, like the 1953 CN budget (82B). National ratio to GDP per head ~1.45, plausible for 1953
   // China (among world's poorest at official exchange rates, nominal not PPP).
   // medianIncomeGdpScale1953.test.ts band is [0.8, 2.6].
-  "economic.medianIncome": 80,
+  "economic.medianIncome": 197,
   "economic.povertyRate": 30, // metricCatalog CORE5 CN 1953 (gameplay-scaled; absolute poverty higher)
   "economic.unemploymentRate": 4.5, // metricCatalog CORE5 CN 1953; open unemployment low under command
   "economic.smallBusinessFormation": 0.5, // private enterprise nationalised; residual peddlers only
@@ -103,7 +102,7 @@ const TILTS_1953: Record<string, Record<string, number>> = {
   DB: {
     // Dongbei (Manchuria) — industrial heartland (Soviet-pattern heavy industry)
     "economic.gdpGrowth": 7.5,
-    "economic.medianIncome": 92,
+    "economic.medianIncome": 226,
     "economic.povertyRate": 26,
     "economic.manufacturingCompetitiveness": 42,
     "economic.ruralRevitalization": 78,
@@ -119,7 +118,7 @@ const TILTS_1953: Record<string, Record<string, number>> = {
   HB: {
     // Huabei (North China / Beijing / Tianjin)
     "economic.gdpGrowth": 6.5,
-    "economic.medianIncome": 88,
+    "economic.medianIncome": 216,
     "economic.manufacturingCompetitiveness": 35,
     "education.literacyRate": 38,
     "education.universityEnrollment": 1.0, // Peking University etc.
@@ -133,7 +132,7 @@ const TILTS_1953: Record<string, Record<string, number>> = {
   HD: {
     // Huadong (East / Shanghai)
     "economic.gdpGrowth": 6.5,
-    "economic.medianIncome": 96,
+    "economic.medianIncome": 236,
     "economic.povertyRate": 25,
     "economic.manufacturingCompetitiveness": 40,
     "economic.exportDependency": 15,
@@ -148,7 +147,7 @@ const TILTS_1953: Record<string, Record<string, number>> = {
   },
   HZ: {
     // Huazhong (Central) — agrarian grain heartland
-    "economic.medianIncome": 72,
+    "economic.medianIncome": 177,
     "economic.povertyRate": 34,
     "education.literacyRate": 28,
     "population.urbanizationRate": 8,
@@ -157,7 +156,7 @@ const TILTS_1953: Record<string, Record<string, number>> = {
   },
   HN: {
     // Huanan (South) — pre-SEZ; Canton trade residue only
-    "economic.medianIncome": 84,
+    "economic.medianIncome": 207,
     "economic.povertyRate": 32,
     "education.literacyRate": 28,
     "population.urbanizationRate": 9,
@@ -167,7 +166,7 @@ const TILTS_1953: Record<string, Record<string, number>> = {
   XN: {
     // Xinan (Southwest / Sichuan / Yunnan / Guizhou)
     "economic.gdpGrowth": 5.0,
-    "economic.medianIncome": 64,
+    "economic.medianIncome": 157,
     "economic.povertyRate": 38,
     "economic.ruralRevitalization": 95,
     "education.literacyRate": 22,
@@ -183,7 +182,7 @@ const TILTS_1953: Record<string, Record<string, number>> = {
   XB: {
     // Xibei (Northwest / Xinjiang / Gansu / Qinghai)
     "economic.gdpGrowth": 5.0,
-    "economic.medianIncome": 68,
+    "economic.medianIncome": 167,
     "economic.povertyRate": 36,
     "economic.ruralRevitalization": 92,
     "education.literacyRate": 24,

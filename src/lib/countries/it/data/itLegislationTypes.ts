@@ -420,7 +420,7 @@ export const itLegislationTypes: LegislationType[] = [
 
   // ── Welfare / pensions ──────────────────────────────────────────────────────
   // socialSecurity budget line: INPS pensions. Default idx2 reconciles to
-  // 7.06% of GDP ($1.2B / $17B, USD-anchored per the IT budget config note).
+  // 7.06% of GDP (₤750B / ₤10.6T).
   {
     _id: "it_welfare_state",
     countryScope: "it",

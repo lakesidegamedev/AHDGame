@@ -1,4 +1,5 @@
 import type { CountryEraOverride } from "../../contract";
+import { INITIAL_RATES_1953 } from "@/lib/constants/currencies";
 
 /**
  * Differences only; unspecified fields come from base modules.
@@ -8,7 +9,7 @@ import type { CountryEraOverride } from "../../contract";
 export const JP_1953: CountryEraOverride = {
   preset: "1953-default",
   config: {
-    usdExchangeRate: 1,
+    usdExchangeRate: 1 / INITIAL_RATES_1953.JP!,
     majorPartyIds: ["ryo", "jsp"],
     coalitionThreshold: 234,
     legislature: {

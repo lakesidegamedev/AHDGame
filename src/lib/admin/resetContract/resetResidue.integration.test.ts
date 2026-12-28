@@ -299,9 +299,8 @@ describe("reset over a world holding every known leftover", () => {
     expect(await memory.collection("retiredCharacters").countDocuments()).toBe(1);
     expect(await memory.collection("activityLog").countDocuments({ type: "login" })).toBe(1);
     expect(await memory.collection("activityLog").countDocuments({ type: "turn_summary" })).toBe(0);
-    expect(await memory.collection("counters").findOne({ _id: "party_US" })).toMatchObject({
-      seq: 4,
-    });
+    // The fixture world has no parties left, so party numbering starts over.
+    expect(await memory.collection("counters").findOne({ _id: "party_US" })).toBeNull();
     expect(await memory.collection("counters").findOne({ _id: "characters" })).toBeNull();
 
     const config = (await memory.collection("gameConfig").findOne({ _id: "default" })) as Record<

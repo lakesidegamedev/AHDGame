@@ -541,7 +541,7 @@ export const INCOME_ANCHORS: Partial<Record<CountryId, Array<{ year: number; val
   // modelling the franc and markka redenominations against seeds that do not
   // exist. The band holds flat if such a world runs forward; revisit if these
   // countries gain a second era.
-  IT: IT_INCOME_ANCHORS, // USD-anchored, per itMetricPresets1953's header
+  IT: IT_INCOME_ANCHORS, // dollar figure for unstamped worlds; 1953 starts use the lira vintage
   FR: FR_INCOME_ANCHORS, // anciens francs
   ES: ES_INCOME_ANCHORS, // pesetas
   SE: SE_INCOME_ANCHORS, // kronor

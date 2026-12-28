@@ -1,10 +1,9 @@
 /**
- * Italy 1953 metric overlays: USD-anchored medianIncome.
+ * Italy 1953 metric overlays: medianIncome in lire.
  *
- * Modern `itStateMetrics` stores household income in lira millions; without an
+ * Modern `itStateMetrics` stores modern household income; without an
  * era overlay those magnitudes leak into 1953-default. These overlays pin
- * medianIncome to ~$400-900 USD (North richer than South), matching the US/DE
- * convention.
+ * medianIncome to 1953 lire worth ~$400-900 (North richer than South).
  */
 import type { MetricPresetBundle } from "@/lib/countries/ie/data/ieMetricPresets";
 
@@ -20,7 +19,7 @@ const IT_REGIONS = [
 ] as const;
 
 const NATIONAL_1953: Record<string, number> = {
-  "economic.medianIncome": 550, // ≈ national household income, USD
+  "economic.medianIncome": 343_750, // ≈ national household income, USD
   "economic.gdpGrowth": 6.5,
   "economic.unemploymentRate": 8.0,
   "infrastructure.powerGridReliability": 94, // % uptime; northern grid good, Mezzogiorno thin
@@ -42,47 +41,47 @@ const NATIONAL_1953: Record<string, number> = {
 const TILTS_1953: Record<string, Record<string, number>> = {
   IT_NW: {
     // Industrial triangle (Milan/Turin/Genoa)
-    "economic.medianIncome": 900,
+    "economic.medianIncome": 562_500,
     "economic.unemploymentRate": 5.0,
     "economic.povertyRate": 18,
     "population.urbanizationRate": 58,
   },
   IT_NE: {
-    "economic.medianIncome": 780,
+    "economic.medianIncome": 487_500,
     "economic.unemploymentRate": 6.0,
     "economic.povertyRate": 20,
     "population.urbanizationRate": 48,
   },
   IT_TUS: {
-    "economic.medianIncome": 650,
+    "economic.medianIncome": 406_250,
     "economic.unemploymentRate": 7.0,
     "economic.povertyRate": 24,
   },
   IT_LAZ: {
     // Rome / capital
-    "economic.medianIncome": 700,
+    "economic.medianIncome": 437_500,
     "economic.unemploymentRate": 6.5,
     "population.urbanizationRate": 55,
   },
   IT_CAM: {
-    "economic.medianIncome": 420,
+    "economic.medianIncome": 262_500,
     "economic.unemploymentRate": 12.0,
     "economic.povertyRate": 38,
     "population.urbanizationRate": 40,
   },
   IT_SUD: {
-    "economic.medianIncome": 380,
+    "economic.medianIncome": 237_500,
     "economic.unemploymentRate": 14.0,
     "economic.povertyRate": 42,
     "population.urbanizationRate": 32,
   },
   IT_SIC: {
-    "economic.medianIncome": 360,
+    "economic.medianIncome": 225_000,
     "economic.unemploymentRate": 15.0,
     "economic.povertyRate": 45,
   },
   IT_SAR: {
-    "economic.medianIncome": 340,
+    "economic.medianIncome": 212_500,
     "economic.unemploymentRate": 13.0,
     "economic.povertyRate": 40,
     "population.urbanizationRate": 28,

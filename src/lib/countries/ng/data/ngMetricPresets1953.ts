@@ -25,8 +25,8 @@ const NATIONAL_1953: Record<string, number> = {
   "economic.tradeBalance": 0.5, // colonial export surplus (groundnuts/palm oil)
   "economic.productivityGrowth": 2.0, // subsistence base; modest export growth
   "economic.rdIntensity": 0.0,
-  // USD-anchored colonial median household income (INCOME_ANCHORS NG 1953; refs #3498)
-  "economic.medianIncome": 150,
+  // colonial median household income in West African pounds (INCOME_ANCHORS NG 1953)
+  "economic.medianIncome": 54,
   "economic.propertyValueIndex": 5,
   "economic.commercialValueIndex": 5,
   "economic.ruralRevitalization": 92, // overwhelmingly rural subsistence
@@ -85,7 +85,7 @@ const NATIONAL_1953: Record<string, number> = {
 const TILTS_1953: Record<string, Record<string, number>> = {
   SOUTH_WEST: {
     // Lagos / Yorubaland — most developed; NCNC/AG nationalist politics
-    "economic.medianIncome": 220,
+    "economic.medianIncome": 79,
     "economic.manufacturingCompetitiveness": 12,
     "economic.exportDependency": 38, // cocoa export
     "infrastructure.transportEfficiency": 22,
@@ -99,7 +99,7 @@ const TILTS_1953: Record<string, Record<string, number>> = {
   },
   SOUTH_SOUTH: {
     // Niger Delta / oil-bearing — Ijaw, Urhobo, Efik; colonial exploitation
-    "economic.medianIncome": 140,
+    "economic.medianIncome": 50,
     "economic.exportDependency": 35,
     "environment.floodRisk": 30,
     "social.childPoverty": 80,
@@ -109,7 +109,7 @@ const TILTS_1953: Record<string, Record<string, number>> = {
   },
   SOUTH_EAST: {
     // Igboland / Eastern Region — NCNC base; Zik
-    "economic.medianIncome": 170,
+    "economic.medianIncome": 61,
     "education.highSchoolGradRate": 8,
     "social.childPoverty": 75,
     "governance.nationalPride": 68,
@@ -119,7 +119,7 @@ const TILTS_1953: Record<string, Record<string, number>> = {
   },
   NORTH_WEST: {
     // Kano / Sokoto — Islamic Hausa-Fulani; NPC; groundnuts
-    "economic.medianIncome": 120,
+    "economic.medianIncome": 43,
     "economic.ruralRevitalization": 95,
     "economic.exportDependency": 30, // groundnut pyramids
     "social.genderEquality": 5, // purdah; near-complete female seclusion
@@ -132,7 +132,7 @@ const TILTS_1953: Record<string, Record<string, number>> = {
   },
   NORTH_EAST: {
     // Bornu / Bauchi — remote; subsistence
-    "economic.medianIncome": 100,
+    "economic.medianIncome": 36,
     "economic.ruralRevitalization": 96,
     "social.childPoverty": 88,
     "infrastructure.transportEfficiency": 10,
@@ -143,7 +143,7 @@ const TILTS_1953: Record<string, Record<string, number>> = {
   },
   NORTH_CENTRAL: {
     // Plateau / Benue / Kwara — tin mining; mixed
-    "economic.medianIncome": 130,
+    "economic.medianIncome": 46,
     "economic.manufacturingCompetitiveness": 8, // Jos tin mining
     "economic.ruralRevitalization": 90,
     "social.childPoverty": 83,

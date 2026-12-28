@@ -48,8 +48,8 @@ describe("US budget seed wiring", () => {
 
 const fiscalBookFingerprints = {
   "1953-default": {
-    budgets: "5287a83870d12c28a79e6dcfe913cf8a21c0083b5f206572e218ab3d24e669fb",
-    laws: "65291be0b823cace1f372863c0d3c2094e03c29228e7e2b0ba376a8473eb9f40",
+    budgets: "4929e053aae15ddc23210ae84665d34eca7b9d15777ecf5e68290b8707ce4895",
+    laws: "4e6139c64ab236d069798c9562348ba09c78491857ea97cb6bddf87053d3b79c",
   },
   "1979-default": {
     budgets: "a3d3acc4e771b727edebebceac34f360a8fe0af473c0e438afbe56454c0bc14c",

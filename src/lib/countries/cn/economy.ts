@@ -70,7 +70,7 @@ const treasuryPsRate = {
  * ⚠ 1953 ONLY. `GDP_DENOMINATION_1953` is an era table and holds no other
  * preset, so this says nothing about any later era.
  */
-const CN_GDP_DENOMINATION_1953 = "usd";
+const CN_GDP_DENOMINATION_1953 = "local";
 
 export const CN_ECONOMY: CountryEconomy = {
   currencyCode,

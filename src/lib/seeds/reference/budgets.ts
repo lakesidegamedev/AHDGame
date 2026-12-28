@@ -2575,9 +2575,7 @@ function makeEasternBlocBudget1953(
 /**
  * 1953 preset national-budget seed configs.
  *
- * GDP is normally in local currency; cross-country comparison is invalid.
- * A few countries (IT, JP, CN, NG) store GDP in USD with `currencyCode`
- * display-only. The authoritative marker is `GDP_DENOMINATION_1953` in
+ * GDP is in local currency; cross-country comparison is invalid. The authoritative marker is `GDP_DENOMINATION_1953` in
  * `gdpDenomination.ts`, pinned by a guard test; update both together.
  */
 export const NATIONAL_BUDGET_SEED_CONFIGS_1953: NationalBudgetSeedConfig[] = [

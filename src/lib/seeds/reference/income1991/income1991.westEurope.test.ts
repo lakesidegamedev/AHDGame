@@ -184,11 +184,14 @@ describe("#3393 seed writers and loader", { timeout: 60_000 }, () => {
       }
     });
 
-    it(`${c}: 1953 and 2019 seeds are not touched and clear the stamp`, async () => {
+    it(`${c}: 1953 and 2019 seeds are not touched and carry only their own stamp`, async () => {
       for (const preset of ["1953-default", "2019-default"]) {
         const { metrics, stamps } = await seededIncome(c, preset);
-        expect(stamps).toEqual([{ $unset: { [`incomeStartVintages.${c}`]: "" } }]);
-        expect(seededIncomeVintageId(c, preset)).toBeNull();
+        // Italy's 1953 incomes are in lire while its shared anchor is not.
+        const own = c === "IT" && preset === "1953-default" ? "it-1953-lira" : null;
+        const field = `incomeStartVintages.${c}`;
+        expect(stamps).toEqual([own ? { $set: { [field]: own } } : { $unset: { [field]: "" } }]);
+        expect(seededIncomeVintageId(c, preset)).toBe(own);
         const hits = [...metrics].filter(([id, v]) => INCOME_1991_REGIONAL[c][id] === v);
         expect(hits).toHaveLength(0);
       }

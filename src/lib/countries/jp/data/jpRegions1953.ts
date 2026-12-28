@@ -3,8 +3,8 @@
  * self-contained; type-only imports are allowed.
  *
  * Japan regions for the 1953-default preset (26th Shugiin election, April 1953).
- * Values: 1950-census population, ~1953 regional GDP in USD millions (USD-anchored
- * like US/DE; 9.3T JPY national at 360 JPY/USD ~ $25.8B), and the 466-seat
+ * Values: 1950-census population, ~1953 regional GDP in millions of yen
+ * (9.3T JPY national, $25.8B at 360 JPY/USD), and the 466-seat
  * Shugiin distribution of the 1953 election. Okinawa was under US occupation
  * until 1972 but is included for structural model integrity.
  */
@@ -17,7 +17,7 @@ export const jpRegions1953: State[] = [
     regionType: "region",
     name: "Hokkaido",
     population: 4_773_000,
-    gdp: 1_321, // USD millions; share of $25.8B national
+    gdp: 475_560, // yen millions; share of ¥9.3T national
     houseDistricts: 21,
     stateSenateSeats: 100,
     region: "Hokkaido",
@@ -29,7 +29,7 @@ export const jpRegions1953: State[] = [
     regionType: "region",
     name: "Tohoku",
     population: 12_984_000,
-    gdp: 2_017,
+    gdp: 726_120,
     houseDistricts: 66,
     stateSenateSeats: 299,
     region: "Tohoku",
@@ -41,7 +41,7 @@ export const jpRegions1953: State[] = [
     regionType: "region",
     name: "Kanto",
     population: 19_607_000,
-    gdp: 8_343,
+    gdp: 3_003_480,
     houseDistricts: 109,
     stateSenateSeats: 581,
     region: "Kanto",
@@ -53,7 +53,7 @@ export const jpRegions1953: State[] = [
     regionType: "region",
     name: "Chubu",
     population: 15_833_000,
-    gdp: 3_337,
+    gdp: 1_201_320,
     houseDistricts: 78,
     stateSenateSeats: 483,
     region: "Chubu",
@@ -65,7 +65,7 @@ export const jpRegions1953: State[] = [
     regionType: "region",
     name: "Kansai",
     population: 16_742_000,
-    gdp: 5_841,
+    gdp: 2_102_760,
     houseDistricts: 84,
     stateSenateSeats: 414,
     region: "Kansai",
@@ -77,7 +77,7 @@ export const jpRegions1953: State[] = [
     regionType: "region",
     name: "Chugoku",
     population: 5_758_000,
-    gdp: 1_460,
+    gdp: 525_600,
     houseDistricts: 31,
     stateSenateSeats: 238,
     region: "Chugoku",
@@ -89,7 +89,7 @@ export const jpRegions1953: State[] = [
     regionType: "region",
     name: "Shikoku",
     population: 3_323_000,
-    gdp: 765,
+    gdp: 275_400,
     houseDistricts: 18,
     stateSenateSeats: 163,
     region: "Shikoku",
@@ -101,7 +101,7 @@ export const jpRegions1953: State[] = [
     regionType: "region",
     name: "Kyushu & Okinawa",
     population: 14_234_000,
-    gdp: 2_712,
+    gdp: 976_320,
     houseDistricts: 59,
     stateSenateSeats: 401,
     region: "Kyushu",

@@ -58,12 +58,12 @@ describe("era country config overrides", () => {
 
   it("gives the 1953 Diet its era chamber sizes", () => {
     // 466 Shugiin (pre-1996 multi-member districts) and 248 Sangiin. The 1953
-    // override also carries usdExchangeRate 1.0, majorPartyIds and a
+    // override also carries its own usdExchangeRate, majorPartyIds and a
     // coalitionThreshold of 234, none of which any test watched before.
     const jp = getCountryConfig("JP", "1953-default");
     expect(jp.legislature.lowerChamber.seats).toBe(466);
     expect(jp.legislature.upperChamber?.seats).toBe(248);
-    expect(jp.usdExchangeRate).toBe(1.0);
+    expect(jp.usdExchangeRate).toBe(1 / 360);
     expect(jp.majorPartyIds).toEqual(["ryo", "jsp"]);
     expect(jp.coalitionThreshold).toBe(234);
   });

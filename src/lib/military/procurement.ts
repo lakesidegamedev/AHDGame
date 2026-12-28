@@ -54,8 +54,7 @@ export function militaryPriceAnchor(
  * from the budget row's `gdp`).
  *
  * Priced as a share of national GDP, not via FX: some countries have no rate
- * doc, some have USD-anchored GDP with local codes, and a converted price is
- * still GDP-blind. A GDP share is denomination-agnostic.
+ * doc, and a converted price is still GDP-blind. A GDP share is denomination-agnostic.
  *
  * MILITARY_COUNTRY_SCALE is a cost multiplier, not size: it scales upkeep,
  * kept symmetric here. Force size comes from the authored OOB.

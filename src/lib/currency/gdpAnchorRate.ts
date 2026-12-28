@@ -4,8 +4,8 @@
  * `CountryConfig.usdExchangeRate` is NOT an FX quote: it converts `State.gdp`
  * and the national budget seed (authored in each era's seed-file unit) into
  * ₳. It equals FX only when the seed happens to be in true local currency
- * (JP 2019 agrees; UK 2019 seeds in dollars so 1.0 is correct, not 0.75; IT/JP/CN/NG
- * 1953 seeds in USD millions so their rate is 1.0).
+ * (JP 2019 agrees; UK 2019 seeds in dollars so 1.0 is correct, not 0.75; every
+ * 1953 seed is in true local currency).
  *
  * The `exchangeRates` collection is NOT a drop-in replacement; market FX here
  * would silently rescale every world's GDP. What was genuinely duplicated is
