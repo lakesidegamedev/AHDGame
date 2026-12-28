@@ -29,8 +29,10 @@ export function PolicyMasthead({
   view,
   onViewChange,
   scopeLabel,
+  preset,
 }: {
   countryId: CountryId;
+  preset?: string;
   statuteCount: number;
   /** Tariff and subsidy records sit in the titles but are not statutes. */
   tariffSubsidyCount?: number;
@@ -49,7 +51,7 @@ export function PolicyMasthead({
    */
   scopeLabel?: string;
 }) {
-  const nationalIdentity = getPolicyIdentity(countryId);
+  const nationalIdentity = getPolicyIdentity(countryId, preset);
   const identity = scopeLabel
     ? {
         ...nationalIdentity,

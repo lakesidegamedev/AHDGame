@@ -34,7 +34,8 @@ export function CountryFlag({
   const finalHeight = height ?? dims.height;
   // Pass the active preset so era-dependent flags (RU → Soviet flag in 1979)
   // resolve correctly; the preset is in the URL so the CDN cache stays per-era.
-  const flagUrl = `/api/flags/country/${country}?era=${encodeURIComponent(preset)}`;
+  // Version bump busts Cloudflare's cached 24h redirect for pre-fix UKR flags.
+  const flagUrl = `/api/flags/country/${country}?era=${encodeURIComponent(preset)}&v=2`;
 
   return (
     <Image

@@ -1,5 +1,6 @@
 import type { CountryGeography } from "../contract";
 import { huRegionCensusData1953 } from "@/lib/seeds/hu/huRegionCensusData1953";
+import { huRegionCensusData2027 } from "./data/huRegionCensusData2027";
 import { huRegions } from "./data/huRegions";
 import { huRegions1953 } from "./data/huRegions1953";
 import { huRegions1991 } from "./data/huRegions1991";
@@ -35,6 +36,7 @@ const regionNames: Record<string, string> = Object.fromEntries(
 
 const censusBundles = {
   "1953-default": huRegionCensusData1953,
+  "2027-default": huRegionCensusData2027,
 };
 
 const metricPresetBundles = {};

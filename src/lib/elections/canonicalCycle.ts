@@ -136,6 +136,7 @@ const BETA_PARLIAMENT_CYCLES: Record<
       | "inLokSabha"
       | "inRajyaSabha"
       | "auHouse"
+      | "auSenate"
       | "krNationalAssembly"
       | "twLegislativeYuan"
       | "saMajlisAlShura"
@@ -195,6 +196,7 @@ const BETA_PARLIAMENT_CYCLES: Record<
   lokSabha: { anchor: "inLokSabha", periodHours: 240 },
   rajyaSabha: { anchor: "inRajyaSabha", periodHours: 288 },
   auHouse: { anchor: "auHouse", periodHours: 144 },
+  auSenate: { anchor: "auSenate", periodHours: 288 },
   krNationalAssembly: { anchor: "krNationalAssembly", periodHours: 192 },
   legislativeYuan: { anchor: "twLegislativeYuan", periodHours: 192 },
   majlisAlShura: { anchor: "saMajlisAlShura", periodHours: 192 },

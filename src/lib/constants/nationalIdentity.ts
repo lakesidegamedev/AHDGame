@@ -155,6 +155,12 @@ export const NATIONAL_IDENTITY: Record<CountryId, NationalIdentity> = {
   AR: AR_IDENTITY.national,
 };
 
-export function getNationalIdentity(countryId: CountryId): NationalIdentity {
-  return NATIONAL_IDENTITY[countryId] ?? NATIONAL_IDENTITY.US;
+import { getEraCountryIdentity } from "@/lib/countries/eraIdentities";
+
+export function getNationalIdentity(countryId: CountryId, preset?: string): NationalIdentity {
+  return (
+    getEraCountryIdentity(countryId, preset)?.national ??
+    NATIONAL_IDENTITY[countryId] ??
+    NATIONAL_IDENTITY.US
+  );
 }

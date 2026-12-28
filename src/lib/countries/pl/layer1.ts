@@ -4,6 +4,7 @@ import type { EraId } from "@/lib/seeds/presetSelector";
 import { easternBlocEraKey, makeEasternBlocModel } from "@/lib/seeds/shared/easternBlocModel";
 import { plRegionCensusData } from "@/lib/countries/pl/data/plRegionCensusData";
 import { plRegionCensusData1953 } from "@/lib/countries/pl/data/plRegionCensusData1953";
+import { plRegionCensusData2027 } from "@/lib/countries/pl/data/plRegionCensusData2027";
 
 type Census = Record<string, Record<string, Record<string, number>>>;
 
@@ -150,13 +151,11 @@ const MODERN_POSITIONS: Record<string, Record<string, DemographicPosition>> = {
  * Poland Layer-1 model for the 2027 democratic world: Third-Republic voter
  * groups (the PiS-rural vs KO-urban cleavage, PSL agrarian centre, Lewica
  * progressives, Konfederacja libertarian-nationalists, Silesian/German
- * minority) over the 1979-texture census. Reusing the 1979 census as the 2027
- * texture is a deliberate first-pass fallback (same as HU, whose modern era
- * reuses its 1980 texture) until a modern PL census is authored — the 2027
- * retrofit keeps the same eight region ids, so keys resolve either way.
+ * minority) over the authored 2027 census. The 2027 retrofit keeps the same
+ * eight region ids, so keys resolve directly.
  */
 function getPlModernModel(): CountryLayer1Model {
-  const census = convertLayer1Census(plRegionCensusData);
+  const census = convertLayer1Census(plRegionCensusData2027);
   return {
     countryId: "PL",
     categoryId: "pl_voterGroups",

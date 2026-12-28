@@ -6,6 +6,7 @@ import type { Corporation } from "@/lib/db/types/corporation";
 import type { ShareListing, ShareOffer } from "@/lib/db/types/shareListings";
 import { creditShares, creditSharesToCorp } from "@/lib/corporations/shareholderOps";
 import { buildPersonalBalanceInc, getHomeCurrency } from "@/lib/currency/characterFunds";
+import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import {
   anchorToCorpLiquidCapital,
   corpLiquidCapitalToAnchor,
@@ -206,7 +207,8 @@ async function cancelListingInTransaction(
       await restoreListingOpen(db, listing._id, now);
       return { ok: false, error: "Buyer character not found" };
     }
-    const homeCurrency = getHomeCurrency(buyerChar);
+    const worldPreset = await getGameStatePresetOrDefault(db);
+    const homeCurrency = getHomeCurrency(buyerChar, worldPreset);
     if (forexEnabled && (!fxByCurrency || !(Number(fxByCurrency.get(homeCurrency)) > 0))) {
       await restoreListingOpen(db, listing._id, now);
       return {

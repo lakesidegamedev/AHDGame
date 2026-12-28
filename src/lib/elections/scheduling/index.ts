@@ -61,6 +61,7 @@ export {
   ensureARPresidentialElection,
   ensureARSenateElections,
   ensureAUHouseElections,
+  ensureAUSenateElections,
   ensureINLokSabhaElections,
   ensureINRajyaSabhaElections,
   ensureIRMajlisElections,

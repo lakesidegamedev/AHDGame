@@ -8,9 +8,11 @@ import { ieLegislationTypes } from "@/lib/countries/ie/data/ieLegislationTypes";
 import { ngLegislationTypes } from "@/lib/countries/ng/data/ngLegislationTypes";
 import { frLegislationTypes } from "@/lib/countries/fr/data/frLegislationTypes";
 import { itLegislationTypes } from "@/lib/countries/it/data/itLegislationTypes";
+import { itLegislation2027 } from "@/lib/countries/it/data/itLegislation2027";
 import { esLegislationTypes } from "@/lib/countries/es/data/esLegislationTypes";
 import { seLegislationTypes } from "@/lib/countries/se/data/seLegislationTypes";
 import { trLegislationTypes } from "@/lib/countries/tr/data/trLegislationTypes";
+import { trLegislation2027 } from "@/lib/countries/tr/data/trLegislation2027";
 import { grLegislationTypes } from "@/lib/countries/gr/data/grLegislationTypes";
 import { atLegislationTypes } from "@/lib/countries/at/data/atLegislationTypes";
 import { fiLegislationTypes } from "@/lib/countries/fi/data/fiLegislationTypes";
@@ -20,12 +22,21 @@ import { roLegislationTypes } from "../ro/roLegislation";
 import { yuLegislationTypes } from "../yu/yuLegislation";
 import { bgLegislationTypes } from "../bg/bgLegislation";
 import { uaLegislationTypes } from "../ua/uaLegislation";
+import { ukrLegislation2027 } from "@/lib/countries/ukr/data/ukrLegislation2027";
 import { blrLegislationTypes } from "../blr/blrLegislation";
 import { csLegislationTypes } from "../cs/csLegislation";
 import { balLegislationTypes } from "../bal/balLegislation";
 import { brLegislationTypes } from "@/lib/countries/br/data/brLegislationTypes";
 import { bankingSeparationLegislationTypes } from "../shared/bankingSeparationLegislation";
 import { expanded2027LegislationTypes } from "./expanded2027Legislation";
+import { inLegislationTypes } from "@/lib/countries/in/data/inLegislationTypes";
+import { auLegislationTypes } from "@/lib/countries/au/data/auLegislationTypes";
+import { krLegislationTypes } from "@/lib/countries/kr/data/krLegislationTypes";
+import { twLegislationTypes } from "@/lib/countries/tw/data/twLegislationTypes";
+import { saLegislationTypes } from "@/lib/countries/sa/data/saLegislationTypes";
+import { irLegislationTypes } from "@/lib/countries/ir/data/irLegislationTypes";
+import { mxLegislationTypes } from "@/lib/countries/mx/data/mxLegislationTypes";
+import { zaLegislationTypes } from "@/lib/countries/za/data/zaLegislationTypes";
 import { mechanicalLegislationTypes } from "@/lib/mechanicalLaws/legislation";
 import { modernEraLegislationTypes } from "../shared/modernEraLegislation";
 import { withLawAdministration } from "@/lib/governmentFinance/lawAdministrationCatalog";
@@ -51,12 +62,14 @@ const rawLegislationTypes: LegislationType[] = [
   ...frLegislationTypes,
   // ── Italy legislation types (First Republic; IRI/ENI state holdings) ──
   ...itLegislationTypes,
+  ...itLegislation2027,
   // ── Spain legislation types (Transition; INI state holdings) ──
   ...esLegislationTypes,
   // ── Sweden legislation types (Swedish model; wage-earner funds) ──
   ...seLegislationTypes,
   // ── Turkey legislation types (étatism; KİT state enterprises) ──
   ...trLegislationTypes,
+  ...trLegislation2027,
   ...grLegislationTypes,
   // ── Austria legislation types (ÖIAG nationalised sector; Sozialpartnerschaft) ──
   ...atLegislationTypes,
@@ -70,6 +83,7 @@ const rawLegislationTypes: LegislationType[] = [
   ...yuLegislationTypes,
   ...bgLegislationTypes,
   ...uaLegislationTypes,
+  ...ukrLegislation2027,
   ...blrLegislationTypes,
   ...csLegislationTypes,
   ...balLegislationTypes,
@@ -84,6 +98,16 @@ const rawLegislationTypes: LegislationType[] = [
   ...successorTaxTypes,
   // Baseline income tax statutes for the 2027-default expanded NPP countries.
   ...expanded2027LegislationTypes,
+  // 2027 statutory tax, spending, and transfer catalogs for IN, AU, KR, TW.
+  ...inLegislationTypes,
+  ...auLegislationTypes,
+  ...krLegislationTypes,
+  ...twLegislationTypes,
+  // 2027 Realpolitik country-specific statute books (SA, IR, MX, ZA).
+  ...saLegislationTypes,
+  ...irLegislationTypes,
+  ...mxLegislationTypes,
+  ...zaLegislationTypes,
 ];
 
 /**

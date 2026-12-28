@@ -17,9 +17,15 @@ interface PolicyClientProps {
   initialRecords?: PolicyRecordResponse[];
   /** Server-seeded record payload (null when the server load failed). */
   initialRecordPayload?: RecordPayload | null;
+  /** Active world preset so era-aware policy mastheads render accurately. */
+  preset?: string;
 }
 
-export default function PolicyClient({ initialRecords, initialRecordPayload }: PolicyClientProps) {
+export default function PolicyClient({
+  initialRecords,
+  initialRecordPayload,
+  preset,
+}: PolicyClientProps) {
   const { code } = useParams<{ code: string }>();
   const router = useRouter();
   const pathname = usePathname();
@@ -99,6 +105,7 @@ export default function PolicyClient({ initialRecords, initialRecordPayload }: P
         <PolicyBook
           countryId={countryId}
           scope="national"
+          preset={preset}
           records={records}
           recordPayload={recordPayload}
           socialAxisPosition={socialAxis}

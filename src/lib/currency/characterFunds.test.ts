@@ -287,7 +287,10 @@ describe("loadCharacterFxRate", () => {
     };
     const result = await loadCharacterFxRate(mockDb as unknown as Db, "USD");
     expect(result).toEqual({ rate: 1.1377, ok: true });
-    expect(findOneMock).toHaveBeenCalledWith({ currencyCode: "USD" }, { projection: { rate: 1 } });
+    expect(findOneMock).toHaveBeenCalledWith(
+      { _id: "US", currencyCode: "USD" },
+      { projection: { rate: 1 } }
+    );
   });
 
   it("returns the live rate for a non-USD currency", async () => {
@@ -297,7 +300,10 @@ describe("loadCharacterFxRate", () => {
     };
     const result = await loadCharacterFxRate(mockDb as unknown as Db, "JPY");
     expect(result).toEqual({ rate: 106.0, ok: true });
-    expect(findOneMock).toHaveBeenCalledWith({ currencyCode: "JPY" }, { projection: { rate: 1 } });
+    expect(findOneMock).toHaveBeenCalledWith(
+      { _id: "JP", currencyCode: "JPY" },
+      { projection: { rate: 1 } }
+    );
   });
 
   it("returns { rate: 1.0, ok: false } when the rate document is not found", async () => {

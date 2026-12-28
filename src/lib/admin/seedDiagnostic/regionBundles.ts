@@ -25,6 +25,24 @@ import { RO_GEOGRAPHY } from "@/lib/countries/ro/geography";
 import { HU_GEOGRAPHY } from "@/lib/countries/hu/geography";
 import { CS_GEOGRAPHY } from "@/lib/countries/cs/geography";
 import { PL_GEOGRAPHY } from "@/lib/countries/pl/geography";
+import { CA_GEOGRAPHY } from "@/lib/countries/ca/geography";
+import { FR_GEOGRAPHY } from "@/lib/countries/fr/geography";
+import { IT_GEOGRAPHY } from "@/lib/countries/it/geography";
+import { ES_GEOGRAPHY } from "@/lib/countries/es/geography";
+import { SE_GEOGRAPHY } from "@/lib/countries/se/geography";
+import { TR_GEOGRAPHY } from "@/lib/countries/tr/geography";
+import { GR_GEOGRAPHY } from "@/lib/countries/gr/geography";
+import { AT_GEOGRAPHY } from "@/lib/countries/at/geography";
+import { FI_GEOGRAPHY } from "@/lib/countries/fi/geography";
+import { UKR_GEOGRAPHY } from "@/lib/countries/ukr/geography";
+import { IN_GEOGRAPHY } from "@/lib/countries/in/geography";
+import { AU_GEOGRAPHY } from "@/lib/countries/au/geography";
+import { KR_GEOGRAPHY } from "@/lib/countries/kr/geography";
+import { TW_GEOGRAPHY } from "@/lib/countries/tw/geography";
+import { SA_GEOGRAPHY } from "@/lib/countries/sa/geography";
+import { IR_GEOGRAPHY } from "@/lib/countries/ir/geography";
+import { MX_GEOGRAPHY } from "@/lib/countries/mx/geography";
+import { ZA_GEOGRAPHY } from "@/lib/countries/za/geography";
 import { RU_GEOGRAPHY } from "@/lib/countries/ru/geography";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import {
@@ -50,6 +68,24 @@ export const FULL_ERA_REGION_BUNDLES: Partial<
   RO: RO_GEOGRAPHY.regionBundles,
   BG: BG_GEOGRAPHY.regionBundles,
   YU: YU_GEOGRAPHY.regionBundles,
+  CA: CA_GEOGRAPHY.regionBundles,
+  FR: FR_GEOGRAPHY.regionBundles,
+  IT: IT_GEOGRAPHY.regionBundles,
+  ES: ES_GEOGRAPHY.regionBundles,
+  SE: SE_GEOGRAPHY.regionBundles,
+  TR: TR_GEOGRAPHY.regionBundles,
+  GR: GR_GEOGRAPHY.regionBundles,
+  AT: AT_GEOGRAPHY.regionBundles,
+  FI: FI_GEOGRAPHY.regionBundles,
+  UKR: UKR_GEOGRAPHY.regionBundles,
+  IN: IN_GEOGRAPHY.regionBundles,
+  AU: AU_GEOGRAPHY.regionBundles,
+  KR: KR_GEOGRAPHY.regionBundles,
+  TW: TW_GEOGRAPHY.regionBundles,
+  SA: SA_GEOGRAPHY.regionBundles,
+  IR: IR_GEOGRAPHY.regionBundles,
+  MX: MX_GEOGRAPHY.regionBundles,
+  ZA: ZA_GEOGRAPHY.regionBundles,
 };
 
 /**

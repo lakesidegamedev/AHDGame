@@ -17,7 +17,7 @@ import type { Character } from "@/lib/db/types/character";
 import type { Election, ElectionCandidate } from "@/lib/db/types/election";
 import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { User } from "@/lib/db/types/user";
-import { isHexObjectIdString } from "@/lib/utils/objectIdHex";
+import { isElectionRouteSeatId } from "@/lib/elections/electionParamResolution";
 import { COUNTRY_CONFIGS, getCountryConfig, type CountryId } from "@/lib/constants/countries";
 import { getExecutiveOfficialFilter } from "@/lib/elections/executiveOfficeFilters";
 import { hasReachedExecutiveTermLimit } from "@/lib/elections/executiveTermLimits";
@@ -39,11 +39,7 @@ interface RouteParams {
  * Determines if the given ID is a seatId (e.g., "US-president") or an ObjectId.
  */
 function isSeatId(id: string): boolean {
-  if (isHexObjectIdString(id)) return false;
-  const parts = id.split("-");
-  if (parts.length < 2) return false;
-  if (!/^[A-Z]{2}$/i.test(parts[0])) return false;
-  return true;
+  return isElectionRouteSeatId(id);
 }
 
 // POST /api/elections/[id]/running-mate — Sets or clears the running mate for the authenticated presidential candidate.

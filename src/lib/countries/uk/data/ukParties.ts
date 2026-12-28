@@ -243,7 +243,7 @@ export const ukParties: PartySeed[] = [
     treasurerId: null,
     committeeIds: [],
     createdBy: null,
-    validForPresets: ["1991-default"],
+    validForPresets: ["1991-default", "2027-default"],
   },
   {
     // 1953-only: the historic Liberal Party — the third party of the early

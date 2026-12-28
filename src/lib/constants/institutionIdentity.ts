@@ -139,7 +139,18 @@ export const EXECUTIVE_TEXT: Record<CountryId, IdentityText> = {
   AR: AR_IDENTITY.executiveText,
 };
 
-export function getExecutiveIdentity(countryId: CountryId): InstitutionIdentity {
+import { getEraCountryIdentity } from "@/lib/countries/eraIdentities";
+
+export function getExecutiveIdentity(countryId: CountryId, preset?: string): InstitutionIdentity {
+  const era = getEraCountryIdentity(countryId, preset);
+  if (era) {
+    return {
+      ...era.executiveText,
+      palette: era.national.palette,
+      accent: era.national.accent,
+      accentSoft: era.national.accentSoft,
+    };
+  }
   return composeFromNational(countryId, EXECUTIVE_TEXT[countryId] ?? EXECUTIVE_TEXT.US);
 }
 
@@ -192,7 +203,16 @@ export const POLICY_TEXT: Record<CountryId, IdentityText> = {
   AR: AR_IDENTITY.policyText,
 };
 
-export function getPolicyIdentity(countryId: CountryId): InstitutionIdentity {
+export function getPolicyIdentity(countryId: CountryId, preset?: string): InstitutionIdentity {
+  const era = getEraCountryIdentity(countryId, preset);
+  if (era) {
+    return {
+      ...era.policyText,
+      palette: era.national.palette,
+      accent: era.national.accent,
+      accentSoft: era.national.accentSoft,
+    };
+  }
   return composeFromNational(countryId, POLICY_TEXT[countryId] ?? POLICY_TEXT.US);
 }
 

@@ -7,6 +7,7 @@ import type { RegionDemographics } from "@/lib/db/types/regionDemographics";
 import { NATIONAL_SCOPE_IDS } from "@/lib/constants/nationalScope";
 import { cohortAgeShares1991 } from "@/lib/seeds/rules/cohortAgeShares1991";
 import { getRegionCensusData } from "@/lib/seeds/regionCensusData";
+import { isRpRegionId } from "@/lib/world/rp/rpModeManifest";
 import { presetUsesDemographicPaths } from "@/lib/demographics/rules/demographicPaths";
 import { synthesizeAgeSexVector } from "@/lib/demographics/seedSynthesis";
 import { wholePopulation } from "@/lib/demographics/rules/wholePopulation";
@@ -119,6 +120,43 @@ export async function seedCohortVectors(
 
   const metricsById = new Map(metricsDocs.map((m) => [String(m._id), m]));
   const realStates = states.filter((s) => !NATIONAL_SCOPE_IDS.has(String(s._id)));
+
+  // RP consolidated regions have their own macro IDs; build their age profile
+  // by population-weighting the full-resolution member regions' census.
+  const rpAgeByState = new Map<string, Record<string, number>>();
+  if (realStates.some((s) => isRpRegionId(String(s._id)))) {
+    const { REGION_TABLES } = await import("@/lib/seeds/contract/regionTables");
+    for (const state of realStates) {
+      const id = String(state._id);
+      if (!isRpRegionId(id)) continue;
+      const sources =
+        REGION_TABLES[state.countryId]?.table[
+          preset as keyof (typeof REGION_TABLES)[string]["table"]
+        ] ?? [];
+      const totals: Record<string, number> = {};
+      let weightSum = 0;
+      for (const source of sources) {
+        const census = getRegionCensusData(state.countryId, String(source._id), preset) as {
+          age?: Record<string, number>;
+        } | null;
+        if (!census?.age) continue;
+        const weight =
+          typeof source.population === "number" && source.population > 0 ? source.population : 1;
+        weightSum += weight;
+        for (const [key, value] of Object.entries(census.age)) {
+          if (typeof value === "number" && Number.isFinite(value)) {
+            totals[key] = (totals[key] ?? 0) + value * weight;
+          }
+        }
+      }
+      if (weightSum > 0) {
+        rpAgeByState.set(
+          id,
+          Object.fromEntries(Object.entries(totals).map(([key, value]) => [key, value / weightSum]))
+        );
+      }
+    }
+  }
   const existingDemographicIds = onlyMissing
     ? new Set(
         (
@@ -157,7 +195,8 @@ export async function seedCohortVectors(
     // other census dimensions or relabel 1979 census data as 1991 observations.
     const proxyAge = cohortAgeShares1991(state.countryId, id, preset);
     const census = proxyAge ? null : getRegionCensusData(state.countryId, id, preset);
-    const age = proxyAge ?? (census as { age: Record<string, number> } | null)?.age;
+    const age =
+      proxyAge ?? rpAgeByState.get(id) ?? (census as { age: Record<string, number> } | null)?.age;
     if (!age || !(population > 0)) {
       stats.skipped.push(
         `${id} (${state.countryId}): ${!(population > 0) ? "no population" : "no census"}`

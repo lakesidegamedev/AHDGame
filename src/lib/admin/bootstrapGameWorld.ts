@@ -74,6 +74,7 @@ import {
   ensureINLokSabhaElections,
   ensureINRajyaSabhaElections,
   ensureAUHouseElections,
+  ensureAUSenateElections,
   ensureKRNationalAssemblyElections,
   ensureKRPresidentialElection,
   ensureTWLegislativeYuanElections,
@@ -1076,6 +1077,7 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
           }),
           forCountry("AU", async () => {
             await ensureAUHouseElections(now);
+            await ensureAUSenateElections(now);
           }),
           forCountry("KR", async () => {
             await ensureKRNationalAssemblyElections(now);

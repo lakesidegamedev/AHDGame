@@ -104,7 +104,11 @@ export const EXECUTIVE_SEALS: Partial<Record<CountryId, ExecutiveSeal>> = {
   AR: AR_IDENTITY.executiveSeal,
 };
 
+import { getEraCountryIdentity } from "@/lib/countries/eraIdentities";
+
 /** Real-world executive seal for a country, or null when none is configured. */
-export function getExecutiveSeal(countryId: CountryId): ExecutiveSeal | null {
-  return EXECUTIVE_SEALS[countryId] ?? null;
+export function getExecutiveSeal(countryId: CountryId, preset?: string): ExecutiveSeal | null {
+  return (
+    getEraCountryIdentity(countryId, preset)?.executiveSeal ?? EXECUTIVE_SEALS[countryId] ?? null
+  );
 }

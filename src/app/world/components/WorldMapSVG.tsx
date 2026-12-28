@@ -51,6 +51,8 @@ export default function WorldMapSVG(...args: Parameters<typeof useWorldMapState>
     blocLookupRef,
     blocPalette,
     blocsAvailable,
+    postureMapData,
+    governingStyleMapData,
     cardRef,
     compareCountryIds,
     compareMode,
@@ -1044,22 +1046,39 @@ export default function WorldMapSVG(...args: Parameters<typeof useWorldMapState>
   // In bloc mode the tooltip answers the question the map is asking — whose
   // side is this? — rather than a metric value.
   const hoveredBloc = hovered ? blocLookup.get(hovered) : undefined;
+  const hoveredPosture = hoveredIsoCountryId
+    ? postureMapData?.byCountry[hoveredIsoCountryId]
+    : undefined;
+  const hoveredGoverningStyle = hoveredIsoCountryId
+    ? governingStyleMapData?.byCountry[hoveredIsoCountryId]
+    : undefined;
 
   const tooltipFilterHighlight =
     metricFilter.type === "blocs"
       ? hoveredBloc
         ? { label: "Bloc", value: blocPalette[hoveredBloc]?.label ?? hoveredBloc }
         : null
-      : hoveredIsoCountryId && metricFilter.type !== "none"
-        ? getMetricFilterHighlight(
-            metricFilter,
-            hoveredIsoCountryId,
-            countryIdToIso(hoveredIsoCountryId),
-            worldMetrics,
-            partyData,
-            corpsData
-          )
-        : null;
+      : metricFilter.type === "posture"
+        ? hoveredPosture
+          ? {
+              label: "Posture",
+              value: `${blocPalette[hoveredPosture.tier]?.label ?? hoveredPosture.tier} (${hoveredPosture.score}) · ${hoveredPosture.summary}`,
+            }
+          : null
+        : metricFilter.type === "governingStyle"
+          ? hoveredGoverningStyle
+            ? { label: "Government", value: hoveredGoverningStyle.label }
+            : null
+          : hoveredIsoCountryId && metricFilter.type !== "none"
+            ? getMetricFilterHighlight(
+                metricFilter,
+                hoveredIsoCountryId,
+                countryIdToIso(hoveredIsoCountryId),
+                worldMetrics,
+                partyData,
+                corpsData
+              )
+            : null;
 
   const mergedTooltipHighlight =
     metricFilter.type === "category" && tooltipFilterHighlight
@@ -1081,9 +1100,14 @@ export default function WorldMapSVG(...args: Parameters<typeof useWorldMapState>
           hoveredIsoCountryId in countryAccess)
       );
 
-  // Only the DATA heatmaps count as an active filter. Blocs and Tiers are
-  // structural views handled by tierLookup/blocLookup, not by getCountryColor.
-  const hasActiveFilter = metricFilter.type !== "none" && metricFilter.type !== "blocs";
+  // Only the DATA heatmaps count as an active filter. Tiers, Blocs, Posture,
+  // and Governing Style are structural views handled by tierLookup/blocLookup,
+  // not by getCountryColor.
+  const hasActiveFilter =
+    metricFilter.type !== "none" &&
+    metricFilter.type !== "blocs" &&
+    metricFilter.type !== "posture" &&
+    metricFilter.type !== "governingStyle";
 
   return (
     <>

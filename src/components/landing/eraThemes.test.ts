@@ -100,7 +100,7 @@ describe("2027 era config", () => {
   it("switches to Realpolitik Mode when regionMode is rp while keeping full 2027 unchanged", () => {
     const rp = getEraConfig(2027, "rp");
     expect(rp.label).toBe("Realpolitik Mode · 2027");
-    expect(rp.heroHeadline).toContain("Realpolitik Mode");
+    expect(rp.heroHeadline).toContain("A World Divided.");
     expect(rp.nations.filter((n) => n.tier === "player")).toHaveLength(20);
     expect(rp.nations.filter((n) => n.tier === "background")).toHaveLength(11);
     expect(rp.nations.filter((n) => n.tier === "npp")).toHaveLength(0);

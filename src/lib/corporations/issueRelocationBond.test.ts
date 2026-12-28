@@ -80,8 +80,9 @@ function makeDb(opts: { heldBondUnits?: number } = {}): Db {
       ),
     },
     corporateSectors: { find: vi.fn(() => makeCursor([RICH_NPV_THIN_BOOK])) },
-    centralBanks: { find: vi.fn(() => makeCursor([{ countryId: "US", primeRate: 5 }])) },
+    centralBanks: { find: vi.fn(() => makeCursor([{ _id: "US", countryId: "US", primeRate: 5 }])) },
     corporationHistory: { findOne: vi.fn().mockResolvedValue({ income: 1_000_000 }) },
+    gameState: { findOne: vi.fn().mockResolvedValue(null) },
   };
   return {
     collection: vi.fn((name: string) => collections[name] ?? { find: vi.fn(() => makeCursor([])) }),

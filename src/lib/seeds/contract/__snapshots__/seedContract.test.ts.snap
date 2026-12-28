@@ -139,7 +139,6 @@ exports[`seed contract per preset > 2019-default matches the recorded gap list 1
 [
   "budget:NG budgetSpending",
   "census:NG duplicate",
-  "census:SE duplicate",
   "currency:AT ATS was not legal tender in 2019",
   "currency:ES ESP was not legal tender in 2019",
   "currency:FI FIM was not legal tender in 2019",
@@ -148,24 +147,6 @@ exports[`seed contract per preset > 2019-default matches the recorded gap list 1
   "currency:IE IEP was not legal tender in 2019",
   "currency:IT ITL was not legal tender in 2019",
   "currency:TR TRL was not legal tender in 2019",
-  "regions:AT duplicate",
-  "regions:AT regionalGdp",
-  "regions:ES duplicate",
-  "regions:ES regionalGdp",
-  "regions:ES regionalPopulation",
-  "regions:FI duplicate",
-  "regions:FI regionalGdp",
-  "regions:FR duplicate",
-  "regions:FR regionalGdp",
-  "regions:FR regionalPopulation",
-  "regions:GR duplicate",
-  "regions:GR regionalGdp",
-  "regions:IT duplicate",
-  "regions:IT regionalGdp",
-  "regions:NG regionalGdp",
-  "regions:SE duplicate",
-  "regions:SE regionalGdp",
-  "regions:TR regionalGdp",
 ]
 `;
 
@@ -227,7 +208,6 @@ exports[`seed contract per preset > 2023-default matches the recorded gap list 1
   "regions:JP duplicate",
   "regions:NG regionalGdp",
   "regions:SE missing",
-  "regions:TR duplicate",
   "regions:TR regionalGdp",
   "seatRoster missing",
 ]

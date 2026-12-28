@@ -39,7 +39,6 @@ function expandChamber(
 
 export const TR_EXECUTIVE_2027: HistoricalSeat[] = [
   { state: "TR", officeType: "president", party: "tr_akp" },
-  { state: "TR", officeType: "primeMinister", party: "tr_akp" },
 ];
 
 export const TR_DEPUTIES_2027: HistoricalSeat[] = expandChamber(DEPUTIES_BY_REGION_2027);

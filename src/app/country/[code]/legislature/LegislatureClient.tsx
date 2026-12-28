@@ -106,6 +106,13 @@ interface Props {
   romanianElectoralDecision?: boolean;
   bulgarianConstitutionalDecision?: boolean;
   ruColdWarSeats?: number;
+  preset?: string;
+  overviewConfig?: {
+    governmentTypeLabel?: string;
+    descriptor?: string;
+    lowerChamber: { name: string; seats: number; description?: string };
+    upperChamber?: { name: string; seats: number; description?: string };
+  };
 }
 
 export default function LegislatureClient({
@@ -114,13 +121,16 @@ export default function LegislatureClient({
   generic,
   lowerChamberKey,
   ruModernConfig,
+  overviewConfig,
   hungarianElectoralDecisions,
   romanianElectoralDecision,
   bulgarianConstitutionalDecision,
   ruColdWarSeats,
+  preset,
 }: Props) {
   const t = useTranslations("worldConflicts.russianLegislature");
-  const displayedName = legislatureName ?? getCountryOfficeConfig(countryId).legislature.name;
+  const displayedName =
+    legislatureName ?? getCountryOfficeConfig(countryId, preset).legislature.name;
   const isRuNonSoviet =
     countryHasFeature("ruUi", countryId) &&
     lowerChamberKey !== undefined &&
@@ -226,15 +236,65 @@ export default function LegislatureClient({
         <HungarianElectoralDecisionPanel kind="system2011" />
       </div>
     );
+  const fallbackOverview = overviewConfig ?? ruModernConfig;
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center">
-      <div className="text-center">
-        <p data-coach="nav-legislature" className="text-heading font-bold text-foreground">
-          {displayedName}
-        </p>
-        <p className="mt-2 text-muted">
-          {getCountryDisplayName(countryId)} legislature coming soon.
-        </p>
+    <div className="min-h-screen bg-background px-4 py-6 text-foreground sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-4xl space-y-6">
+        <header className="space-y-2 rounded-xl border border-card-border bg-card p-5 sm:p-6">
+          {fallbackOverview?.governmentTypeLabel && (
+            <p className="text-body-sm font-medium text-muted">
+              {fallbackOverview.governmentTypeLabel}
+            </p>
+          )}
+          <h1 data-coach="nav-legislature" className="text-heading font-bold text-foreground">
+            {displayedName}
+          </h1>
+          {fallbackOverview?.descriptor ? (
+            <p className="text-body leading-relaxed text-muted">{fallbackOverview.descriptor}</p>
+          ) : (
+            <p className="text-body leading-relaxed text-muted">
+              National legislature of {getCountryDisplayName(countryId, preset)}.
+            </p>
+          )}
+        </header>
+        {fallbackOverview && (
+          <div
+            className={`grid gap-4 ${fallbackOverview.upperChamber ? "sm:grid-cols-2" : "sm:grid-cols-1"}`}
+          >
+            <section className="space-y-2 rounded-xl border border-card-border bg-card p-5">
+              <div className="flex items-baseline justify-between gap-3">
+                <h2 className="text-body-lg font-semibold text-foreground">
+                  {fallbackOverview.lowerChamber.name}
+                </h2>
+                <span className="text-body-sm font-semibold tabular-nums text-muted">
+                  {fallbackOverview.lowerChamber.seats} seats
+                </span>
+              </div>
+              {fallbackOverview.lowerChamber.description && (
+                <p className="text-body-sm leading-relaxed text-muted">
+                  {fallbackOverview.lowerChamber.description}
+                </p>
+              )}
+            </section>
+            {fallbackOverview.upperChamber && (
+              <section className="space-y-2 rounded-xl border border-card-border bg-card p-5">
+                <div className="flex items-baseline justify-between gap-3">
+                  <h2 className="text-body-lg font-semibold text-foreground">
+                    {fallbackOverview.upperChamber.name}
+                  </h2>
+                  <span className="text-body-sm font-semibold tabular-nums text-muted">
+                    {fallbackOverview.upperChamber.seats} seats
+                  </span>
+                </div>
+                {fallbackOverview.upperChamber.description && (
+                  <p className="text-body-sm leading-relaxed text-muted">
+                    {fallbackOverview.upperChamber.description}
+                  </p>
+                )}
+              </section>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

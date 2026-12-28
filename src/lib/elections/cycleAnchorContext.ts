@@ -252,6 +252,7 @@ export interface PresetElectionYears {
   inLokSabha?: number | null;
   inRajyaSabha?: number | null;
   auHouse?: number | null;
+  auSenate?: number | null;
   krNationalAssembly?: number | null;
   krPresident?: number | null;
   twLegislativeYuan?: number | null;
@@ -611,6 +612,7 @@ export const CANONICAL_REAL_ELECTION_YEARS_BY_PRESET: Record<string, PresetElect
     inLokSabha: 2029,
     inRajyaSabha: 2028,
     auHouse: 2028,
+    auSenate: 2028,
     krNationalAssembly: 2028,
     krPresident: 2030,
     twLegislativeYuan: 2028,
@@ -711,6 +713,7 @@ export interface CycleAnchors {
   inLokSabha: number | null;
   inRajyaSabha: number | null;
   auHouse: number | null;
+  auSenate: number | null;
   krNationalAssembly: number | null;
   krPresident: number | null;
   twLegislativeYuan: number | null;
@@ -810,6 +813,7 @@ export function getCycleAnchors(ctx: CycleAnchorContext): CycleAnchors {
     inLokSabha: years.inLokSabha == null ? null : endOfYear(years.inLokSabha, sy, off),
     inRajyaSabha: years.inRajyaSabha == null ? null : endOfYear(years.inRajyaSabha, sy, off),
     auHouse: years.auHouse == null ? null : endOfYear(years.auHouse, sy, off),
+    auSenate: years.auSenate == null ? null : endOfYear(years.auSenate, sy, off),
     krNationalAssembly:
       years.krNationalAssembly == null ? null : endOfYear(years.krNationalAssembly, sy, off),
     krPresident: years.krPresident == null ? null : endOfYear(years.krPresident, sy, off),

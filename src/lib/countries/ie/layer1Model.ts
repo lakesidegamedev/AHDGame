@@ -16,6 +16,7 @@ import { ieRegionCensusData1991 } from "@/lib/countries/ie/data/ieRegionCensusDa
 import { ieRegionCensusData1999 } from "@/lib/countries/ie/data/ieRegionCensusData1999";
 import { ieRegionCensusData2007 } from "@/lib/countries/ie/data/ieRegionCensusData2007";
 import { ieRegionCensusData2023 } from "@/lib/countries/ie/data/ieRegionCensusData2023";
+import { ieRegionCensusData2027 } from "@/lib/countries/ie/data/ieRegionCensusData2027";
 import type { IERegionLayer1 } from "@/lib/countries/ie/data/ieRegionCensusData";
 import type { EraId } from "@/lib/seeds/presetSelector";
 
@@ -483,7 +484,7 @@ const ERA_CENSUS: Record<EraId, Record<string, IERegionLayer1>> = {
   "2007": ieRegionCensusData2007,
   "2019": ieRegionCensusData, // CSO Census 2022 base, used for 2019 era
   "2023": ieRegionCensusData2023,
-  "2027": ieRegionCensusData2023,
+  "2027": ieRegionCensusData2027,
 };
 
 // ── Public API ────────────────────────────────────────────────────────────────

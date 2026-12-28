@@ -63,6 +63,9 @@ import { US_NATIONAL_BUDGET_2027 } from "@/lib/countries/us/data/nationalBudget2
 import { HU_NATIONAL_BUDGET_2027 } from "@/lib/countries/hu/data/nationalBudget2027";
 import { BG_NATIONAL_BUDGET_2027 } from "@/lib/countries/bg/data/nationalBudget2027";
 import { CA_NATIONAL_BUDGET_2027 } from "@/lib/countries/ca/data/nationalBudget2027";
+import { TR_NATIONAL_BUDGET_2027 } from "@/lib/countries/tr/data/nationalBudget2027";
+import { IT_NATIONAL_BUDGET_2027 } from "@/lib/countries/it/data/nationalBudget2027";
+import { RU_NATIONAL_BUDGET_2027 } from "@/lib/countries/ru/data/nationalBudget2027";
 import { UKR_NATIONAL_BUDGET_2027 } from "@/lib/countries/ukr/data/nationalBudget2027";
 import { IN_NATIONAL_BUDGET_2027 } from "@/lib/countries/in/data/nationalBudget2027";
 import { AU_NATIONAL_BUDGET_2027 } from "@/lib/countries/au/data/nationalBudget2027";
@@ -2254,6 +2257,9 @@ export const NATIONAL_BUDGET_SEED_CONFIGS_2027: NationalBudgetSeedConfig[] = [
   HU_NATIONAL_BUDGET_2027,
   BG_NATIONAL_BUDGET_2027,
   CA_NATIONAL_BUDGET_2027,
+  TR_NATIONAL_BUDGET_2027,
+  IT_NATIONAL_BUDGET_2027,
+  RU_NATIONAL_BUDGET_2027,
   UKR_NATIONAL_BUDGET_2027,
   IN_NATIONAL_BUDGET_2027,
   AU_NATIONAL_BUDGET_2027,

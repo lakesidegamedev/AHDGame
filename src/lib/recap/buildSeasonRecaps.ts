@@ -409,7 +409,7 @@ export async function buildSeasonRecaps(
   }
   const symbolFor = (c: Character) =>
     getEraAwareCurrencySymbol(
-      getHomeCurrency(c),
+      getHomeCurrency(c, era?.preset),
       era?.preset ?? DEFAULT_SEED_PRESET,
       era?.eurozoneEnabled === true
     );
@@ -448,7 +448,7 @@ export async function buildSeasonRecaps(
       countryName: Object.hasOwn(COUNTRY_CONFIGS, c.countryId)
         ? COUNTRY_CONFIGS[c.countryId as CountryId].name
         : c.countryId,
-      currency: getHomeCurrency(c),
+      currency: getHomeCurrency(c, era?.preset),
       currencySymbol: symbolFor(c),
       partyColor: partyColorMap.get(partyKey) ?? null,
       ...(story?.perCharacter.get(id) ?? {}),

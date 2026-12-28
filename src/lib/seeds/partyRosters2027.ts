@@ -63,6 +63,8 @@ export const PARTY_ROSTERS_2027: Partial<Record<CountryId, PartySeed[]>> = {
     party("RU", 3, "Liberal Democratic Party of Russia", "LDPR", "#2862B3", 1, 4),
     party("RU", 4, "A Just Russia - For Truth", "SRZP", "#E8B600", -2, 2),
     party("RU", 5, "New People", "NP", "#19B6B2", 2, -1),
+    party("RU", 6, "Yabloko", "YAB", "#008A3D", 1, -4),
+    party("RU", 7, "Rodina", "ROD", "#B31B1B", -1, 5),
   ],
   FR: [
     party("FR", 1, "Rassemblement national", "RN", "#1A2E5A", 1, 4),
@@ -78,6 +80,8 @@ export const PARTY_ROSTERS_2027: Partial<Record<CountryId, PartySeed[]>> = {
     party("IT", 4, "Lega", "LEGA", "#1B8C3A", 2, 4),
     party("IT", 5, "Forza Italia", "FI", "#0087DC", 3, 2),
     party("IT", 6, "Alleanza Verdi e Sinistra", "AVS", "#5BAF45", -3, -4),
+    party("IT", 7, "Azione", "AZ", "#0039AA", 2, -2),
+    party("IT", 8, "Italia Viva", "IV", "#D81B60", 3, -2),
   ],
   ES: [
     party("ES", 1, "Vox", "VOX", "#63BE21", 3, 5),
@@ -96,6 +100,8 @@ export const PARTY_ROSTERS_2027: Partial<Record<CountryId, PartySeed[]>> = {
     party("TR", 3, "İYİ Parti", "İYİ", "#00AEEF", 2, 3),
     party("TR", 5, "Halkların Eşitlik ve Demokrasi Partisi", "DEM", "#7B2D8E", -3, -4),
     party("TR", 6, "Yeniden Refah Partisi", "YRP", "#1F7A33", 0, 5),
+    party("TR", 7, "Zafer Partisi", "ZP", "#D61F26", 1, 5),
+    party("TR", 8, "Türkiye İşçi Partisi", "TİP", "#A61C20", -5, -4),
   ],
   GR: [
     party("GR", 2, "SYRIZA - Progressive Alliance", "SYRIZA", "#E83E4D", -4, -3),
@@ -128,5 +134,7 @@ export const PARTY_ROSTERS_2027: Partial<Record<CountryId, PartySeed[]>> = {
     party("UKR", 3, "Batkivshchyna", "BAT", "#D90429", -2, 1),
     party("UKR", 4, "Holos", "HOLOS", "#FF6B00", 2, -2),
     party("UKR", 5, "Platform for Life and Peace", "PZZH", "#4B5563", -1, 2),
+    party("UKR", 6, "For the Future", "ZM", "#6D28D9", 0, 1),
+    party("UKR", 7, "Dovira", "DOV", "#0F766E", 0, 1),
   ],
 };

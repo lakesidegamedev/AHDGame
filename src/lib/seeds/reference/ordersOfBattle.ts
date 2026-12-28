@@ -63,6 +63,8 @@ export interface OrderOfBattleEntry {
   /** Must match a UNIT_TYPES archetype in that branch's domain. */
   type: string;
   count: number;
+  /** Optional real-world formation names aligned 1-to-1 with `count`. */
+  names?: readonly string[];
 }
 
 /**
@@ -822,8 +824,10 @@ export const ORDERS_OF_BATTLE_BY_ERA: Partial<
       { branchId: "rocket", type: "Strategic Deterrent Force", count: 1 },
       { branchId: "space", type: "Orbital Surveillance Delta", count: 1 },
       { branchId: "space", type: "Space Defense Squadron", count: 1 },
+      { branchId: "airborne", type: "Mechanized Brigade", count: 2 },
+      { branchId: "airborne", type: "Special Forces Group", count: 1 },
     ],
-    /** Armed Forces of Ukraine 2027 (wartime continuity calibration: Ground, Air, Naval). */
+    /** Armed Forces of Ukraine 2027 (wartime continuity calibration: Ground, Air, Naval, Air Assault). */
     UKR: [
       { branchId: "ground", type: "Infantry Division", count: 5 },
       { branchId: "ground", type: "Armored Division", count: 1 },
@@ -831,6 +835,8 @@ export const ORDERS_OF_BATTLE_BY_ERA: Partial<
       { branchId: "ground", type: "Artillery Regiment", count: 3 },
       { branchId: "ground", type: "Air Defense Battalion", count: 2 },
       { branchId: "ground", type: "Counter-Drone Battalion", count: 2 },
+      { branchId: "airassault", type: "Mechanized Brigade", count: 2 },
+      { branchId: "airassault", type: "Special Forces Group", count: 1 },
       { branchId: "navy", type: "Frigate Squadron", count: 1 },
       { branchId: "airforce", type: "Fighter Wing", count: 2 },
       { branchId: "airforce", type: "Air Defense Wing", count: 2 },

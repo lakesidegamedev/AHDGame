@@ -21,6 +21,7 @@ export const krRegions2027: State[] = [
     stateSenateSeats: 0,
     region: "Capital",
     votingSystem: "fptp",
+    sectorSpecializations: { primary: "financial", secondary: "media" },
   },
   {
     _id: "KR_GYE",
@@ -33,6 +34,7 @@ export const krRegions2027: State[] = [
     stateSenateSeats: 0,
     region: "Capital",
     votingSystem: "fptp",
+    sectorSpecializations: { primary: "technology", secondary: "manufacturing" },
   },
   {
     _id: "KR_BUS",
@@ -45,6 +47,7 @@ export const krRegions2027: State[] = [
     stateSenateSeats: 0,
     region: "Southeast",
     votingSystem: "fptp",
+    sectorSpecializations: { primary: "manufacturing", secondary: "logistics" },
   },
   {
     _id: "KR_JEO",
@@ -57,6 +60,7 @@ export const krRegions2027: State[] = [
     stateSenateSeats: 0,
     region: "Southwest",
     votingSystem: "fptp",
+    sectorSpecializations: { primary: "energy", secondary: "agriculture" },
   },
   {
     _id: "KR_CHU",
@@ -69,6 +73,7 @@ export const krRegions2027: State[] = [
     stateSenateSeats: 0,
     region: "Central",
     votingSystem: "fptp",
+    sectorSpecializations: { primary: "chemical_industries", secondary: "technology" },
   },
   {
     _id: "KR_GAN",
@@ -81,6 +86,7 @@ export const krRegions2027: State[] = [
     stateSenateSeats: 0,
     region: "Northeast",
     votingSystem: "fptp",
+    sectorSpecializations: { primary: "defense", secondary: "healthcare" },
   },
 ];
 

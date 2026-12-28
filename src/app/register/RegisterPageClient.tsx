@@ -6,6 +6,7 @@ import { CDN_LOGO_URL, CDN_HERO_LINCOLN_URL } from "@/lib/images/staticCdnAssets
 import { useState, useEffect, useRef } from "react";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { useSiteBrand } from "@/contexts/RegisteredCountriesContext";
 import {
   OAUTH_DEVICE_KEY_COOKIE,
   OAUTH_FINGERPRINT_COOKIE,
@@ -39,6 +40,7 @@ export default function RegisterPageClient({
   initialDiscordLinkRequired?: boolean | null;
 }) {
   const t = useTranslations("auth.register");
+  const siteBrand = useSiteBrand();
   const searchParams = useSearchParams();
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
@@ -262,7 +264,7 @@ export default function RegisterPageClient({
               className="object-contain shrink-0"
             />
             <span className="hidden sm:inline text-body-lg font-semibold tracking-tight">
-              A House Divided
+              {siteBrand}
             </span>
           </Link>
           <Link

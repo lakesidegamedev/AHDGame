@@ -35,6 +35,14 @@ describe("entryRules", () => {
     );
   });
 
+  it("blocks viewers from a different country", () => {
+    expect(raceEntryBlock({ ...race, countryId: "US", myCountryId: "UKR" }, false)).toBe(
+      "wrongCountry"
+    );
+    expect(canEnter({ ...race, countryId: "US", myCountryId: "UKR" }, false)).toBe(false);
+    expect(canEnter({ ...race, countryId: "UKR", myCountryId: "ukr" }, false)).toBe(true);
+  });
+
   it("never offers Enter after a withdrawal", () => {
     expect(canEnter({ ...race, viewerWithdrew: true }, false)).toBe(false);
   });

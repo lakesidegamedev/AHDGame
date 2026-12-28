@@ -18,6 +18,7 @@ import {
   FR_UN_MEMBER_SINCE,
   FR_WORLD_REGION,
 } from "./geographyFacts";
+import { FR_REGIONS_2019 } from "@/lib/seeds/reference/regions2019";
 
 /**
  * Where France is, and who lives there.
@@ -55,7 +56,7 @@ const regionBundles = {
   "1991-default": frRegions1991,
   "1953-default": frRegions1953,
   "1979-default": frRegions,
-  "2019-default": frRegions,
+  "2019-default": FR_REGIONS_2019,
   "2027-default": frRegions2027,
 };
 

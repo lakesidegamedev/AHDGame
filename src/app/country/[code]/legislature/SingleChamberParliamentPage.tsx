@@ -380,8 +380,13 @@ export function SingleChamberParliamentPage({ countryId }: { countryId: CountryI
 
   if (!meta) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <p className="text-muted">{config.name} legislature coming soon.</p>
+      <div className="min-h-screen bg-background flex items-center justify-center px-4">
+        <div className="max-w-lg rounded-xl border border-card-border bg-card p-6 text-center">
+          <h1 className="text-heading font-bold text-foreground">{config.legislature.name}</h1>
+          <p className="mt-2 text-body-sm text-muted">
+            {config.name} legislative overview — {config.legislature.lowerChamber.seats} seats.
+          </p>
+        </div>
       </div>
     );
   }

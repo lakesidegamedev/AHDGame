@@ -71,6 +71,7 @@ import {
 import { distributeConversionSpread } from "@/lib/currency/marketMaker";
 import { notifyHostileTakeoverThresholdIfEligible } from "@/lib/corporations/hostileTakeoverNotifications";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
+import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import { assertCeoAcquisitionWithinCap } from "@/lib/corporations/ceoShareAcquisitionCap";
 import { CURRENCY_SYMBOLS } from "@/lib/constants/currencies";
 import type { CurrencyCode } from "@/lib/constants/currencies";
@@ -290,7 +291,8 @@ export async function fillShareOrder(request: Request, { params }: RouteParams) 
     const totalLocal = shares * order.pricePerShare;
     const total = corpLiquidCapitalToAnchor(totalLocal, corporation, targetFxRate);
     const forexEnabled = await isForexEnabled();
-    const fillerHomeCurrency = getHomeCurrency({ countryId: fillerCountryId });
+    const worldPreset = await getGameStatePresetOrDefault(db);
+    const fillerHomeCurrency = getHomeCurrency({ countryId: fillerCountryId }, worldPreset);
     const currentTurn = await getCurrentTurn(db);
     const sellerFund =
       order.type === "sell" && order.placerFundId
@@ -465,7 +467,9 @@ export async function fillShareOrder(request: Request, { params }: RouteParams) 
           { projection: { countryId: 1, name: 1 } }
         );
         pinnedSellerName = seller?.name ?? "Unknown character";
-        pinnedSellerCurrency = seller ? getHomeCurrency(seller as Character) : fillerHomeCurrency;
+        pinnedSellerCurrency = seller
+          ? getHomeCurrency(seller as Character, worldPreset)
+          : fillerHomeCurrency;
         let sellerFxRate = 1.0;
         if (forexEnabled) {
           const sellerFxResult = await loadCharacterFxRate(db, pinnedSellerCurrency);

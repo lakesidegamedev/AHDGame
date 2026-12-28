@@ -3,7 +3,8 @@ import { after } from "next/server";
 import { getLocale, getTranslations } from "next-intl/server";
 import { getAuthUser } from "@/lib/auth";
 import { authConfig } from "@/lib/config/auth";
-import { publicPageMetadata, SITE_BRAND, DEFAULT_SITE_DESCRIPTION } from "@/lib/siteMetadata";
+import { publicPageMetadata, SITE_SUBTITLE, DEFAULT_SITE_DESCRIPTION } from "@/lib/siteMetadata";
+import { getSiteBrand } from "@/lib/branding";
 import { getCachedLandingData } from "@/lib/landing/cachedLandingData";
 import { ANNOUNCED_2027_LAUNCH, resolveLaunchSchedule } from "@/lib/landing/rules/launchSchedule";
 import { formatNationList, nationKeywords, toEraId } from "@/lib/marketing/marketedWorld";
@@ -56,7 +57,8 @@ export async function buildStaticLandingHtml(now: Date = new Date()): Promise<st
       )
     : null;
 
-  const title = t("landing.metaTitle");
+  const siteBrand = getSiteBrand(regionMode);
+  const title = regionMode === "rp" ? `${siteBrand} | ${SITE_SUBTITLE}` : t("landing.metaTitle");
   const description = t("landing.metaDescription", { countries: formatNationList(world.playable) });
   const metadata = publicPageMetadata({ title, description, pathname: "/" });
   const keywords = [
@@ -99,12 +101,12 @@ export async function buildStaticLandingHtml(now: Date = new Date()): Promise<st
       description,
       keywords,
       canonical: String(metadata.alternates?.canonical ?? ""),
-      siteName: SITE_BRAND,
+      siteName: siteBrand,
       ogImage: CDN_LOGO_URL,
       jsonLd: JSON.stringify({
         "@context": "https://schema.org",
         "@type": "WebApplication",
-        name: SITE_BRAND,
+        name: siteBrand,
         description: DEFAULT_SITE_DESCRIPTION,
         applicationCategory: "Game",
         operatingSystem: "Web",

@@ -1,5 +1,6 @@
 import { SupplyExpirationBanner } from "@/components/budget/SupplyExpirationBanner";
 import { getDb } from "@/lib/mongodb";
+import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import { loadNationalSupplyExpirationSummary } from "@/lib/appropriations/expiration";
 import { resolveAppropriationsStartTurn } from "@/lib/appropriations/runtimeFlag";
 import type { Metadata } from "next";
@@ -39,10 +40,13 @@ export default async function NationalBudgetPage({ params }: PageProps) {
   const labelsKey = Object.hasOwn(COUNTRY_LABELS, countryId)
     ? (countryId as keyof typeof COUNTRY_LABELS)
     : "US";
+  const db = await getDb();
+  const [preset, appropriationsStart] = await Promise.all([
+    getGameStatePresetOrDefault(db),
+    resolveAppropriationsStartTurn(),
+  ]);
   const expiration =
-    (await resolveAppropriationsStartTurn()) !== null
-      ? await loadNationalSupplyExpirationSummary(await getDb(), countryId)
-      : null;
+    appropriationsStart !== null ? await loadNationalSupplyExpirationSummary(db, countryId) : null;
   return (
     <>
       {expiration && (
@@ -54,7 +58,7 @@ export default async function NationalBudgetPage({ params }: PageProps) {
         useVotingDocket={expiration != null}
         countryId={countryId}
         labels={COUNTRY_LABELS[labelsKey]}
-        treasuryIdentity={getTreasuryIdentity(countryId)}
+        treasuryIdentity={getTreasuryIdentity(countryId, preset)}
         executiveLabel={COUNTRY_DISPLAY_LABELS[countryId].executiveLabel}
       />
     </>

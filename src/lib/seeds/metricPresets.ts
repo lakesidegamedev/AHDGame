@@ -80,6 +80,25 @@ export const METRIC_PRESET_BUNDLES: Partial<Record<CountryId, PresetBundles>> = 
   AR: AR_GEOGRAPHY.metricPresets,
 };
 
+import { frMetricPresets2019 } from "@/lib/countries/fr/data/frMetricPresets2019";
+import { itMetricPresets2019 } from "@/lib/countries/it/data/itMetricPresets2019";
+import { esMetricPresets2019 } from "@/lib/countries/es/data/esMetricPresets2019";
+import { seMetricPresets2019 } from "@/lib/countries/se/data/seMetricPresets2019";
+import { grMetricPresets2019 } from "@/lib/countries/gr/data/grMetricPresets2019";
+import { atMetricPresets2019 } from "@/lib/countries/at/data/atMetricPresets2019";
+import { fiMetricPresets2019 } from "@/lib/countries/fi/data/fiMetricPresets2019";
+
+/** 2019-default metric overlays for countries whose base metrics are another era. */
+const METRIC_PRESETS_2019_EXTRA: Partial<Record<CountryId, MetricPresetBundle>> = {
+  FR: frMetricPresets2019,
+  IT: itMetricPresets2019,
+  ES: esMetricPresets2019,
+  SE: seMetricPresets2019,
+  GR: grMetricPresets2019,
+  AT: atMetricPresets2019,
+  FI: fiMetricPresets2019,
+};
+
 /**
  * Per-region metric-value overlay for a reset preset; null when the preset has no overlay
  * for the country or the region has no entry.
@@ -90,9 +109,14 @@ export function getRegionMetricPresets(
   regionId: string,
   preset: string | undefined
 ): Record<string, number> | null {
+  const resolvedPreset = preset ?? DEFAULT_SEED_PRESET;
+  if (resolvedPreset === "2019-default") {
+    const extra = METRIC_PRESETS_2019_EXTRA[countryId];
+    if (extra) return extra[regionId] ?? null;
+  }
   const byPreset = METRIC_PRESET_BUNDLES[countryId];
   if (!byPreset) return null;
-  const bundle = selectPresetBundleOptional(preset ?? DEFAULT_SEED_PRESET, byPreset);
+  const bundle = selectPresetBundleOptional(resolvedPreset, byPreset);
   return bundle?.[regionId] ?? null;
 }
 

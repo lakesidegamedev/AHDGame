@@ -36,12 +36,10 @@ describe("seedFRStateMetrics — 1953 metric-preset overlay", () => {
     expect(db.collectionMocks.stateMetrics?.updateOne.mock.calls ?? []).toHaveLength(0);
   });
 
-  it("leaves 2019-default FR on the base ~1979 bundle (lifeExpectancy 73.5)", async () => {
-    // No 2019 FR overlay registered → getRegionMetricPresets returns null → base
-    // seed. Asserted through the baselines, which still carry political paths.
+  it("applies the 2019 FR overlay instead of the 1953 bundle (lifeExpectancy 82.7)", async () => {
     const { seedFRBaselines } = await import("@/lib/admin/seed/seedFR");
     await seedFRBaselines(db as unknown as Db, true, () => {}, "2019-default");
-    expect(regionBaselineSet(db, "FR_IDF").baselines.healthcare.lifeExpectancy).toBe(73.5);
+    expect(regionBaselineSet(db, "FR_IDF").baselines.healthcare.lifeExpectancy).toBe(82.7);
   });
 });
 

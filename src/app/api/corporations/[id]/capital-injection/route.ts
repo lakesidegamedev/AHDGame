@@ -10,6 +10,7 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { getHomeCurrency, getPersonalBalance } from "@/lib/currency/characterFunds";
@@ -115,8 +116,8 @@ export async function POST(request: Request, { params }: RouteParams) {
       const barrier = await newCharacterTransferBarrierResponse(character);
       if (barrier) return barrier;
 
-      const forexEnabled = await isForexEnabled();
-      const homeCurrency = getHomeCurrency(character);
+      const [forexEnabled, preset] = await Promise.all([isForexEnabled(), getGameStatePreset(db)]);
+      const homeCurrency = getHomeCurrency(character, preset);
       const currentBalance = getPersonalBalance(character, homeCurrency, forexEnabled);
 
       if (currentBalance < amount) {

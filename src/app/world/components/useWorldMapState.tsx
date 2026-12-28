@@ -4,8 +4,20 @@ import { useRouter } from "next/navigation";
 import { MAP_COLORS } from "@/app/world/worldConstants";
 
 import { buildTierLookup, isTierInteractive } from "@/components/landing/countryTiers";
-import { buildBlocLookup, buildBlocPalette, hasBlocData } from "@/app/world/worldBlocs";
+import {
+  buildBlocLookup,
+  buildBlocPalette,
+  hasBlocData,
+  type MapBlocStyle,
+} from "@/app/world/worldBlocs";
+import {
+  GOVERNING_STYLE_PALETTE,
+  POSTURE_PALETTE,
+  buildGoverningStyleLookup,
+  buildPostureLookup,
+} from "@/app/world/worldOverlayModes";
 import type { BlocMapData } from "@/lib/world/blocMembership";
+import type { GoverningStyleMapData, PostureMapData } from "@/lib/world/worldOverlayModes";
 
 import type { CountryAccessMap } from "@/app/world/page";
 import { useWorldMetricFilter } from "@/app/world/WorldMetricFilterContext";
@@ -21,11 +33,15 @@ export function useWorldMapState({
   worldEntities,
   blocMapData,
   activeWarCountryIds = [],
+  postureMapData,
+  governingStyleMapData,
 }: {
   countryAccess: CountryAccessMap;
   worldEntities: WorldEntityMapSnapshot;
   blocMapData: BlocMapData;
   activeWarCountryIds?: readonly string[];
+  postureMapData?: PostureMapData;
+  governingStyleMapData?: GoverningStyleMapData;
 }) {
   const router = useRouter();
   const activeWarSet = useMemo(() => new Set<string>(activeWarCountryIds), [activeWarCountryIds]);
@@ -120,17 +136,38 @@ export function useWorldMapState({
     () => buildBlocPalette(blocMapData.customBlocs, blocMapData.membership),
     [blocMapData]
   );
+  const postureLookup = useMemo(() => buildPostureLookup(postureMapData), [postureMapData]);
+  const governingStyleLookup = useMemo(
+    () => buildGoverningStyleLookup(governingStyleMapData),
+    [governingStyleMapData]
+  );
+  const activeOverlayPalette: Readonly<Record<string, MapBlocStyle>> =
+    metricFilter.type === "posture"
+      ? POSTURE_PALETTE
+      : metricFilter.type === "governingStyle"
+        ? GOVERNING_STYLE_PALETTE
+        : blocPalette;
 
   /**
    * Default view (metricFilter.type === "none") uses Paradox-style political
    * coloring with every country (including background nations) individually
-   * painted and border-highlighted by player/war status. Blocs mode keeps the
-   * merged tier-rendering path.
+   * painted and border-highlighted by player/war status. Structural overlay
+   * modes (Blocs, Posture, Governing Style) use the merged tier-rendering path.
    */
   const politicalMode = metricFilter.type === "none";
-  const useTierRendering = metricFilter.type === "blocs";
+  const useTierRendering =
+    metricFilter.type === "blocs" ||
+    metricFilter.type === "posture" ||
+    metricFilter.type === "governingStyle";
   const activeTierLookup = useTierRendering ? tierLookup : undefined;
-  const activeBlocLookup = metricFilter.type === "blocs" ? blocLookup : undefined;
+  const activeBlocLookup =
+    metricFilter.type === "blocs"
+      ? blocLookup
+      : metricFilter.type === "posture"
+        ? postureLookup
+        : metricFilter.type === "governingStyle"
+          ? governingStyleLookup
+          : undefined;
   const tierLookupRef = useRef(activeTierLookup);
   useEffect(() => {
     tierLookupRef.current = activeTierLookup;
@@ -277,8 +314,10 @@ export function useWorldMapState({
       activeWarSet,
       blocLookup,
       blocLookupRef,
-      blocPalette,
+      blocPalette: activeOverlayPalette,
       blocsAvailable,
+      postureMapData,
+      governingStyleMapData,
       cardRef,
       compareMode,
       compareCountryIds,

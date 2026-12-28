@@ -2,37 +2,16 @@ import type { NationalBudgetSeedConfig } from "./budgets";
 import type { State } from "@/lib/db/types/state";
 import { plRegions2027 } from "@/lib/countries/pl/data/plRegions2027";
 import { roRegions2027 } from "@/lib/countries/ro/data/roRegions2027";
-import { ruRegions2027 } from "@/lib/countries/ru/data/ruRegions2027";
 import { easternBlocPolicyConfig } from "@/lib/seeds/shared/easternBlocLegislation";
 
 /**
- * 2027 fiscal books for Russia, Poland and Romania. Population and GDP are
- * summed from the authored regions. The ratios, growth, inflation, tax rates
- * and spending split are authored estimates and game calibrations, not
- * sourced projections.
+ * 2027 fiscal books for Poland and Romania. Population and GDP are
+ * summed from the authored regions. Russia now has its own authored book at
+ * `src/lib/countries/ru/data/nationalBudget2027.ts`. The ratios, growth,
+ * inflation, tax rates and spending split are authored estimates and game
+ * calibrations, not sourced projections.
  */
-const RU_TAX_POLICY_IDS = {
-  incomeTax: "ru.tax.incomeTax",
-  domesticCorporateTax: "ru.tax.domesticCorporateTax",
-  foreignCorporateTax: "ru.tax.foreignCorporateTax",
-  payrollTax: "ru.tax.payrollTax",
-  tariffs: "ru.tax.tariffs",
-  salesTax: "ru.tax.salesTax",
-};
-
 const FISCAL = {
-  RU: {
-    regions: ruRegions2027,
-    currencyCode: "RUB",
-    revenue: 35.0,
-    expenditure: 37.3,
-    debtRatio: 23.5,
-    interest: 0.11,
-    growth: 1.1,
-    inflation: 4.6,
-    rating: "BB",
-    taxPolicyIds: RU_TAX_POLICY_IDS,
-  },
   PL: {
     regions: plRegions2027,
     currencyCode: "PLN",

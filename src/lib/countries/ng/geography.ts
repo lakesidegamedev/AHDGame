@@ -30,6 +30,7 @@ import {
   NG_UN_MEMBER_SINCE,
   NG_WORLD_REGION,
 } from "./geographyFacts";
+import { NG_REGIONS_2019 } from "@/lib/seeds/reference/regions2019";
 
 /**
  * ⚠ HEAVY. Every era of census, metric and region data is imported as a
@@ -71,7 +72,7 @@ const regionBundles = {
   "1991-default": ngRegions1991,
   "1999-default": ngRegions1999,
   "2007-default": ngRegions2007,
-  "2019-default": ngRegions,
+  "2019-default": NG_REGIONS_2019,
   "2023-default": ngRegions2023,
   "2027-default": modernRegionalPopulation2027("NG", ngRegions2023),
 };

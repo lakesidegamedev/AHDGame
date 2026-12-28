@@ -147,6 +147,17 @@ export const TREASURY_IDENTITY: Record<CountryId, TreasuryIdentity> = Object.fro
   })
 ) as Record<CountryId, TreasuryIdentity>;
 
-export function getTreasuryIdentity(c: CountryId): TreasuryIdentity {
+import { getEraCountryIdentity } from "@/lib/countries/eraIdentities";
+
+export function getTreasuryIdentity(c: CountryId, preset?: string): TreasuryIdentity {
+  const era = getEraCountryIdentity(c, preset);
+  if (era) {
+    return {
+      ...era.treasuryText,
+      palette: era.national.palette,
+      accent: era.national.accent,
+      accentSoft: era.national.accentSoft,
+    };
+  }
   return TREASURY_IDENTITY[c] ?? TREASURY_IDENTITY.US;
 }

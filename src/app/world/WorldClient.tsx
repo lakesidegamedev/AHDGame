@@ -25,6 +25,7 @@ import type { CountryAccessMap } from "./page";
 import { WorldMetricFilterProvider } from "./WorldMetricFilterContext";
 import type { WorldEntityMapSnapshot } from "@/lib/world/worldEntityMap";
 import type { BlocMapData } from "@/lib/world/blocMembership";
+import type { GoverningStyleMapData, PostureMapData } from "@/lib/world/worldOverlayModes";
 
 interface WorldClientProps {
   /** Server-resolved availability and labels, one entry per registered nation. */
@@ -38,6 +39,10 @@ interface WorldClientProps {
   blocMapData: BlocMapData;
   /** Country/entity IDs currently involved in an active conflict. */
   activeWarCountryIds?: string[];
+  /** countryId → posture score/tier, for the globe's Government Posture mode. */
+  postureMapData?: PostureMapData;
+  /** countryId → governing style, for the globe's Governing Style mode. */
+  governingStyleMapData?: GoverningStyleMapData;
 }
 
 /** The other world pages, each a heading, one link and a line on what is there. */
@@ -57,6 +62,8 @@ export default function WorldClient({
   countryAccess,
   worldEntities,
   blocMapData,
+  postureMapData,
+  governingStyleMapData,
   legacyFinances = [],
   activeWarCountryIds = [],
 }: WorldClientProps) {
@@ -156,6 +163,8 @@ export default function WorldClient({
               worldEntities={worldEntities}
               blocMapData={blocMapData}
               activeWarCountryIds={activeWarCountryIds}
+              postureMapData={postureMapData}
+              governingStyleMapData={governingStyleMapData}
             />
             <div className="flex flex-wrap justify-center gap-x-6 gap-y-2 border-t border-card-border/60 pt-3 text-body-sm text-muted">
               <div className="flex items-center gap-2">

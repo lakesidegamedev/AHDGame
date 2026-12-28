@@ -54,7 +54,7 @@ export function StocksPanel({
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [showNpp, setShowNpp] = useState(false);
+  const [ownerFilter, setOwnerFilter] = useState<"all" | "npp" | "player">("all");
 
   if (prevExchange !== exchange) {
     setPrevExchange(exchange);
@@ -76,7 +76,7 @@ export function StocksPanel({
     sortField === "marketCap" &&
     sortDir === "desc" &&
     debouncedSearch === "" &&
-    !showNpp &&
+    ownerFilter === "all" &&
     (!initialData.exchange || initialData.exchange.toLowerCase() === exchange.toLowerCase());
 
   const {
@@ -93,7 +93,7 @@ export function StocksPanel({
           sortDir,
           timeframe: "24h",
           search: debouncedSearch,
-          includeNpp: showNpp,
+          owner: ownerFilter,
         }),
     { keepPreviousData: true }
   );
@@ -107,7 +107,12 @@ export function StocksPanel({
   const initialLoading = loading && !matchingData;
   const all = matchingData?.listings ?? [];
   const nppCount = matchingData?.nppCount ?? all.filter((l) => l.isNpp).length;
-  const visible = showNpp ? all : all.filter((l) => !l.isNpp);
+  const visible =
+    ownerFilter === "all"
+      ? all
+      : ownerFilter === "npp"
+        ? all.filter((l) => l.isNpp)
+        : all.filter((l) => !l.isNpp);
   const totalCount = matchingData?.totalCount ?? visible.length;
   const totalPages =
     matchingData?.totalPages ?? Math.max(1, Math.ceil(totalCount / STOCKS_PAGE_SIZE));
@@ -122,18 +127,38 @@ export function StocksPanel({
       emptyText="No listed corporations yet."
     >
       {nppCount > 0 && (
-        <label className="mb-3 flex cursor-pointer items-center justify-end gap-2 text-body text-muted">
-          <input
-            type="checkbox"
-            className="accent-primary"
-            checked={showNpp}
-            onChange={(e) => {
-              setShowNpp(e.target.checked);
-              setPage(1);
-            }}
-          />
-          Show NPP corporations ({nppCount})
-        </label>
+        <div className="mb-3 flex justify-end">
+          <div
+            role="group"
+            aria-label="Corporation ownership filter"
+            className="inline-flex rounded-lg border border-card-border bg-card-muted p-0.5 text-body-sm"
+          >
+            {(
+              [
+                { id: "all", label: "All" },
+                { id: "npp", label: `NPP only (${nppCount})` },
+                { id: "player", label: "Player only" },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={ownerFilter === opt.id}
+                onClick={() => {
+                  setOwnerFilter(opt.id);
+                  setPage(1);
+                }}
+                className={`rounded-md px-3 py-1 font-medium transition-colors ${
+                  ownerFilter === opt.id
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted hover:text-foreground"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
       )}
       <StockList
         listings={visible}

@@ -11,7 +11,7 @@ import { loadNationalSupplyExpirationSummary } from "@/lib/appropriations/expira
 import { loadCongressLeaders } from "@/lib/congress/queries/loadCongressLeaders";
 import { loadCongressMembers } from "@/lib/congress/queries/loadCongressMembers";
 import { getAuthUser } from "@/lib/auth";
-import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
+import { COUNTRY_CONFIGS, getCountryConfig, type CountryId } from "@/lib/constants/countries";
 import { getDb } from "@/lib/mongodb";
 import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { getLiveLowerChamberSeats } from "@/lib/legislature/lowerChamberSeats";
@@ -112,25 +112,26 @@ async function ruLegislaturePresentation(): Promise<{
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { code } = await params;
   const id = code.toUpperCase() as CountryId;
-  const config = COUNTRY_CONFIGS[id];
-  if (!config) return { title: "Legislature not found | A House Divided" };
+  if (!COUNTRY_CONFIGS[id]) return { title: "Legislature not found" };
+  const preset = await getGameStatePreset(await getDb()).catch(() => undefined);
+  const config = getCountryConfig(id, preset);
   if (countryHasFeature("bgUi", id)) {
     const { name, seats } = await bgLegislaturePresentation();
     return {
-      title: `${name} | A House Divided`,
+      title: name,
       description: `Bulgaria ${name}, ${seats} deputies`,
     };
   }
   if (countryHasFeature("ruUi", id)) {
     const { name, seats } = await ruLegislaturePresentation();
     return {
-      title: `${name} | A House Divided`,
+      title: name,
       description: `Russia ${name}, ${seats} lower-chamber seats`,
     };
   }
   return {
-    title: `${config.legislature.name} | A House Divided`,
-    description: `${config.name} ${config.legislature.name} — ${config.legislature.lowerChamber.seats} ${config.regionLabelPlural}`,
+    title: config.legislature.name,
+    description: `${config.name} ${config.legislature.name} — ${config.legislature.lowerChamber.seats} seats`,
   };
 }
 
@@ -142,10 +143,9 @@ export default async function LegislaturePage({ params, searchParams }: PageProp
     ? (await bgLegislaturePresentation()).name
     : undefined;
   const ru = countryHasFeature("ruUi", id) ? await ruLegislaturePresentation() : undefined;
-  const needsPreset =
-    countryHasFeature("huUi", id) || countryHasFeature("bgUi", id) || countryHasFeature("roUi", id);
   const db = await getDb();
-  const preset = needsPreset ? await getGameStatePreset(db) : null;
+  const preset = await getGameStatePreset(db);
+  const runtimeConfig = getCountryConfig(id, preset);
   const hungarianElectoralDecisions = countryHasFeature("huUi", id) && preset === "1991-default";
   const showUsCongress = countryHasFeature("usUi", id);
   const requestedChamber = showUsCongress ? (await searchParams).chamber : undefined;
@@ -193,7 +193,7 @@ export default async function LegislaturePage({ params, searchParams }: PageProp
             <BillDiscussionPanel
               general
               apiBase={`/api/congress/bills/floor-${id}`}
-              chamberLabel={ru?.name ?? bgName ?? COUNTRY_CONFIGS[id].legislature.name}
+              chamberLabel={ru?.name ?? bgName ?? runtimeConfig.legislature.name}
             />
           </div>
         </details>
@@ -207,7 +207,24 @@ export default async function LegislaturePage({ params, searchParams }: PageProp
       ) : (
         <LegislatureClient
           countryId={id}
-          legislatureName={ru?.name ?? bgName}
+          preset={preset ?? undefined}
+          legislatureName={ru?.name ?? bgName ?? runtimeConfig.legislature.name}
+          overviewConfig={{
+            governmentTypeLabel: runtimeConfig.governmentTypeLabel,
+            descriptor: runtimeConfig.descriptor,
+            lowerChamber: {
+              name: runtimeConfig.legislature.lowerChamber.name,
+              seats: runtimeConfig.legislature.lowerChamber.seats,
+              description: runtimeConfig.legislature.lowerChamber.description,
+            },
+            upperChamber: runtimeConfig.legislature.upperChamber
+              ? {
+                  name: runtimeConfig.legislature.upperChamber.name,
+                  seats: runtimeConfig.legislature.upperChamber.seats,
+                  description: runtimeConfig.legislature.upperChamber.description,
+                }
+              : undefined,
+          }}
           ruColdWarSeats={ru?.ruColdWarRepublicRegions ? ru.seats : undefined}
           generic={ru?.generic}
           lowerChamberKey={ru?.lowerChamberKey}

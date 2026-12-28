@@ -25,6 +25,7 @@ vi.mock("@/contexts/RegisteredCountriesContext", () => ({
   useActivePreset: () => "2019-default",
   useEnabledCountries: () => ["US"],
   useCountryDisplayName: () => () => "United States",
+  useSiteBrand: () => "A House Divided",
 }));
 vi.mock("@/components/CountryFlag", () => ({ CountryFlag: () => null }));
 vi.mock("./UniversalSearch", () => ({ UniversalSearch: () => null }));

@@ -42,6 +42,9 @@ export const zaParties: PartySeed[] = [
   zaParty(4, "Economic Freedom Fighters", "EFF", "#B91C1C", -4, 0, 1_600_000),
   zaParty(5, "Inkatha Freedom Party", "IFP", "#DC2626", 0, 3, 1_100_000),
   zaParty(6, "Patriotic Alliance", "PA", "#2563EB", 1, 2, 900_000),
+  zaParty(7, "Freedom Front Plus", "FFP", "#EA580C", 3, 3, 750_000),
+  zaParty(8, "ActionSA", "ASA", "#65A30D", 2, 0, 700_000),
+  zaParty(9, "United Democratic Movement", "UDM", "#CA8A04", -1, 1, 450_000),
 ];
 
 export const ZA_MAJOR_DEFAULT_PARTIES: MajorDefaultParty[] = [

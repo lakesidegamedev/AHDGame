@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { COUNTRY_CONFIGS, getCountryConfig, type CountryId } from "@/lib/constants/countries";
 import { isCountryEnabledForPlayers } from "@/lib/countryAccess";
 import { getDb } from "@/lib/mongodb";
+import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { getSiteUrl } from "@/lib/siteMetadata";
 
 interface LayoutProps {
@@ -20,9 +21,10 @@ export async function generateMetadata({
   if (!COUNTRY_CONFIGS[countryId]) return {};
   const db = await getDb();
   if (!(await isCountryEnabledForPlayers(db, countryId))) return {};
-  const country = getCountryConfig(countryId);
+  const preset = await getGameStatePreset(db).catch(() => undefined);
+  const country = getCountryConfig(countryId, preset);
 
-  const title = `${country.name} Policy | A House Divided`;
+  const title = `${country.name} Policy`;
   const description = `Active policies and regulatory settings shaping ${country.name}'s economy and society.`;
   const url = `${getSiteUrl()}/country/${code}/policy`;
 
@@ -35,7 +37,7 @@ export async function generateMetadata({
       description,
       type: "website",
       url,
-      images: [{ url: CDN_LOGO_URL, width: 512, height: 512, alt: "A House Divided" }],
+      images: [{ url: CDN_LOGO_URL, width: 512, height: 512, alt: country.name }],
     },
     twitter: { card: "summary", title, description, images: [CDN_LOGO_URL] },
   };

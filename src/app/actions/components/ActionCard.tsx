@@ -6,6 +6,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { campaignAnchorToLocal } from "@/lib/campaigns/rules/currency";
 import { useCurrency } from "@/contexts/CurrencyContext";
+import { useWorldFlags } from "@/hooks/useWorldFlags";
 import { formatCurrencyFaceAmount } from "@/lib/currency/formatCurrencyFaceAmount";
 import { bypassNextImageOptimization } from "@/lib/images/bypassImageOptimization";
 import {
@@ -113,6 +114,7 @@ const ActionCard = memo(function ActionCard(props: ActionCardProps | LoadingActi
   } = useCurrency();
   // Self-funding requires confirmation of the Infamy cost.
   const [convertConfirming, setConvertConfirming] = useState(false);
+  const { preset: worldPreset } = useWorldFlags();
   if ("loading" in props) {
     return (
       <div data-coach={`action-${props.card.type}`} className={CARD_FRAME}>
@@ -166,7 +168,9 @@ const ActionCard = memo(function ActionCard(props: ActionCardProps | LoadingActi
     ? toInternalFrom(displayPersonalWealth, currencyCode)
     : displayPersonalWealth;
   const politicalLocal = (amount: number) =>
-    forexEnabled ? campaignAnchorToLocal(amount, character.countryId ?? "US", baseRates) : amount;
+    forexEnabled
+      ? campaignAnchorToLocal(amount, character.countryId ?? "US", baseRates, worldPreset)
+      : amount;
   const isCampaign = card.type === "campaign";
   const isAdvertise = card.type === "advertise";
   const isFundraise = card.type === "fundraise";

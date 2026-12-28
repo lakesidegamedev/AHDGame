@@ -4,15 +4,43 @@ import { activeEuroPolicyBankId } from "@/lib/currency/euro/rules";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { Db } from "mongodb";
 import { COUNTRY_ORDER, type CountryId } from "@/lib/constants/countriesCore";
-import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
+import {
+  COUNTRY_CLIENT_CONFIGS,
+  getCountryClientConfig,
+} from "@/lib/constants/countryClientConfig";
+import { getEraSharedBankId } from "@/lib/countries/eraSharedBanks";
 import { INTERNATIONAL_ORGANIZATIONS } from "@/lib/constants/internationalOrganizations";
 import type { CentralBank } from "@/lib/db/types/centralBank";
 import type { OrganizationMembership } from "@/lib/db/types/internationalOrganization";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { organizationMembershipsCollection } from "@/lib/db/repositories/organizationMemberships";
 
-export function getBankId(countryId: CountryId): string {
-  return COUNTRY_CLIENT_CONFIGS[countryId]?.centralBank.sharedBankId ?? countryId;
+function startingYearForPreset(preset?: string): number | undefined {
+  if (preset === "2027-default") return 2027;
+  if (preset === "1991-default") return 1991;
+  return undefined;
+}
+
+export function getBankId(countryId: CountryId, preset?: string): string {
+  return (
+    getEraSharedBankId(countryId, preset) ??
+    COUNTRY_CLIENT_CONFIGS[countryId]?.centralBank.sharedBankId ??
+    countryId
+  );
+}
+
+/**
+ * Resolve the active preset's default policy rate, consulting the 2027/1991
+ * opening-rate tables so FR and IT use the 2% ECB rate in 2027-default even
+ * when falling back without a live centralBanks document.
+ */
+export function resolveDefaultPrimeRate(countryId: CountryId, preset?: string): number {
+  const config = getCountryClientConfig(countryId, preset);
+  return getOpeningPolicyRate(
+    countryId,
+    startingYearForPreset(preset),
+    config.centralBank.defaultPrimeRate
+  );
 }
 
 /**
@@ -59,7 +87,8 @@ export async function vacateFomcChairSeat(
 export function buildPrimeRateByCountry(
   banks: ReadonlyArray<
     Pick<CentralBank, "countryId" | "primeRate" | "monetaryAuthorityId"> & { _id: string }
-  >
+  >,
+  preset?: string
 ): Map<CountryId, number> {
   const rateByBankId = new Map(banks.map((bank) => [String(bank._id), bank.primeRate]));
   const authorityByBankId = new Map(
@@ -67,7 +96,7 @@ export function buildPrimeRateByCountry(
   );
   const map = new Map<CountryId, number>();
   for (const countryId of COUNTRY_ORDER) {
-    const bankId = getBankId(countryId);
+    const bankId = getBankId(countryId, preset);
     const rate = rateByBankId.get(authorityByBankId.get(bankId) ?? bankId);
     if (typeof rate === "number" && Number.isFinite(rate)) map.set(countryId, rate);
   }

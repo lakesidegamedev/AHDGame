@@ -14,6 +14,10 @@ import { loadWorldEntityMapSnapshot } from "@/lib/world/worldEntityMapLoader";
 import { loadActiveWarCountryIds } from "@/lib/world/activeWarCountries";
 import { loadCountryPlayerCounts } from "@/lib/world/countryPlayerCounts";
 import { loadBlocMapData } from "@/lib/world/blocMembership";
+import {
+  loadWorldGoverningStyleData,
+  loadWorldPostureMapData,
+} from "@/lib/world/worldOverlayModes";
 import { loadLegacyServiceSnapshots } from "@/lib/world/succession/legacyServiceSnapshot";
 import WorldClient from "./WorldClient";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
@@ -52,6 +56,8 @@ export default async function WorldPage() {
     nationSnapshots,
     worldEntities,
     blocMapData,
+    postureMapData,
+    governingStyleMapData,
     legacyFinances,
     activeWarCountryIds,
     countryPlayerCounts,
@@ -61,6 +67,8 @@ export default async function WorldPage() {
     // Bloc mode colours the globe from live membership, so the roll has to come
     // down with the page rather than being re-derived from a static table.
     loadBlocMapData(db, preset),
+    loadWorldPostureMapData(db, preset),
+    loadWorldGoverningStyleData(db, preset),
     loadLegacyServiceSnapshots(db, preset),
     loadActiveWarCountryIds(db),
     loadCountryPlayerCounts(db),
@@ -86,6 +94,8 @@ export default async function WorldPage() {
       countryAccess={countryAccess}
       worldEntities={worldEntities}
       blocMapData={blocMapData}
+      postureMapData={postureMapData}
+      governingStyleMapData={governingStyleMapData}
       legacyFinances={legacyFinances}
       activeWarCountryIds={activeWarCountryIds}
     />

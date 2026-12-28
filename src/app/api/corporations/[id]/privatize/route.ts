@@ -138,9 +138,9 @@ export async function GET(_request: Request, { params }: RouteParams) {
       corporation.shareholders.find(
         (s) => s.characterId?.toString() === corporation.ceoId.toString()
       )?.shares ?? 0;
-    const forexEnabled = await isForexEnabled();
+    const [forexEnabled, gameState] = await Promise.all([isForexEnabled(), getGameState()]);
     const quote = await quotePrivatizationBuyout(db, corporation, ceoShares);
-    const ceoCurrency = getHomeCurrency(character);
+    const ceoCurrency = getHomeCurrency(character, gameState?.preset);
     const crossCurrency = forexEnabled && quote.currency !== ceoCurrency;
     const personalCash = getPersonalBalance(
       character,

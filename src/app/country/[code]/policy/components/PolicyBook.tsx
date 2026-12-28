@@ -23,6 +23,7 @@ import { groupByDomain, type RecordPayload } from "./policyView";
 export interface PolicyBookProps {
   countryId: CountryId;
   scope: "national" | "state";
+  preset?: string;
   /** Region id and display name. Required when scope is "state". */
   region?: { id: string; name: string };
   records: PolicyRecordResponse[];
@@ -45,6 +46,7 @@ export interface PolicyBookProps {
 export function PolicyBook({
   countryId,
   scope,
+  preset,
   region,
   records,
   recordPayload,
@@ -107,6 +109,7 @@ export function PolicyBook({
       <div className="mb-6">
         <PolicyMasthead
           countryId={countryId}
+          preset={preset}
           statuteCount={statuteCount}
           tariffSubsidyCount={tariffSubsidyCount}
           titleCount={domains.length}

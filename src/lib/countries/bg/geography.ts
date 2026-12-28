@@ -1,5 +1,6 @@
 import type { CountryGeography } from "../contract";
 import { bgRegionCensusData1953 } from "@/lib/seeds/bg/bgRegionCensusData1953";
+import { bgRegionCensusData2027 } from "./data/bgRegionCensusData2027";
 import { bgRegions } from "./data/bgRegions";
 import { bgRegions1953 } from "./data/bgRegions1953";
 import { bgRegions1991 } from "./data/bgRegions1991";
@@ -27,6 +28,7 @@ const regionNames: Record<string, string> = Object.fromEntries(
 
 const censusBundles = {
   "1953-default": bgRegionCensusData1953,
+  "2027-default": bgRegionCensusData2027,
 };
 
 const metricPresetBundles = {};

@@ -129,6 +129,16 @@ export default function GlobeMetricPanel({
             onClick={() => onFilterChange({ type: "none" })}
           />
           <FilterChip
+            label="Posture"
+            active={filter.type === "posture"}
+            onClick={() => onFilterChange({ type: "posture" })}
+          />
+          <FilterChip
+            label="Government"
+            active={filter.type === "governingStyle"}
+            onClick={() => onFilterChange({ type: "governingStyle" })}
+          />
+          <FilterChip
             label="Overall"
             active={filter.type === "overall"}
             onClick={() => onFilterChange({ type: "overall" })}
@@ -193,11 +203,14 @@ export default function GlobeMetricPanel({
           </div>
         )}
 
-        {/* Legend for the two structural modes — the metric heatmaps carry their
+        {/* Legend for the structural modes — the metric heatmaps carry their
             own meaning in the tooltip and don't need a key. */}
-        {(filter.type === "blocs" || filter.type === "none") && (
+        {(filter.type === "blocs" ||
+          filter.type === "none" ||
+          filter.type === "posture" ||
+          filter.type === "governingStyle") && (
           <div className="flex items-center gap-3 px-3 py-2 overflow-x-auto scrollbar-none">
-            {(filter.type === "blocs"
+            {(filter.type !== "none"
               ? Object.entries(blocPalette).map(([key, style]) => ({
                   key,
                   label: style.label,
@@ -217,7 +230,7 @@ export default function GlobeMetricPanel({
                 <span className="whitespace-nowrap text-body-sm text-muted">{entry.label}</span>
               </span>
             ))}
-            {filter.type === "blocs" && (
+            {filter.type !== "none" && (
               <span className="flex items-center gap-1.5 shrink-0">
                 <span
                   className="w-2.5 h-2.5 rounded-sm border border-card-border"

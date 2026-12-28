@@ -64,6 +64,9 @@ import { IR_GEOGRAPHY } from "@/lib/countries/ir/geography";
 import { MX_GEOGRAPHY } from "@/lib/countries/mx/geography";
 import { ZA_GEOGRAPHY } from "@/lib/countries/za/geography";
 import { AR_GEOGRAPHY } from "@/lib/countries/ar/geography";
+import { GR_GEOGRAPHY } from "@/lib/countries/gr/geography";
+import { AT_GEOGRAPHY } from "@/lib/countries/at/geography";
+import { FI_GEOGRAPHY } from "@/lib/countries/fi/geography";
 
 export const CENSUS_BUNDLES: Partial<Record<CountryId, PresetBundles>> = {
   PL: PL_GEOGRAPHY.censusBundles,
@@ -92,6 +95,9 @@ export const CENSUS_BUNDLES: Partial<Record<CountryId, PresetBundles>> = {
   SE: SE_GEOGRAPHY.censusBundles,
   TR: TR_GEOGRAPHY.censusBundles,
   FR: FR_GEOGRAPHY.censusBundles,
+  GR: GR_GEOGRAPHY.censusBundles,
+  AT: AT_GEOGRAPHY.censusBundles,
+  FI: FI_GEOGRAPHY.censusBundles,
   // IT/ES/SU/DD have no authored 1979 census yet; route 1979 to the 1953 bundle as the
   // nearest-era proxy. Without an explicit 1979 entry selectPresetBundle would throw for
   // these (no 2019-default fallback exists), aborting the 1979 reset in seedCohortVectors.
@@ -125,6 +131,33 @@ export const CENSUS_BUNDLES: Partial<Record<CountryId, PresetBundles>> = {
   AR: AR_GEOGRAPHY.censusBundles,
 };
 
+import { frRegionCensusData2019 } from "@/lib/countries/fr/data/frRegionCensusData2019";
+import { itRegionCensusData2019 } from "@/lib/countries/it/data/itRegionCensusData2019";
+import { esRegionCensusData2019 } from "@/lib/countries/es/data/esRegionCensusData2019";
+import { grRegionCensusData2019 } from "@/lib/countries/gr/data/grRegionCensusData2019";
+import { atRegionCensusData2019 } from "@/lib/countries/at/data/atRegionCensusData2019";
+import { fiRegionCensusData2019 } from "@/lib/countries/fi/data/fiRegionCensusData2019";
+import { ruRegionCensusData2019 } from "@/lib/countries/ru/data/ruRegionCensusData2019";
+import { plRegionCensusData2019 } from "@/lib/countries/pl/data/plRegionCensusData2019";
+import { huRegionCensusData2019 } from "@/lib/countries/hu/data/huRegionCensusData2019";
+import { roRegionCensusData2019 } from "@/lib/countries/ro/data/roRegionCensusData2019";
+import { bgRegionCensusData2019 } from "@/lib/countries/bg/data/bgRegionCensusData2019";
+
+/** 2019-default census bundles for countries whose base census was authored for another era. */
+const CENSUS_BUNDLES_2019_EXTRA: Partial<Record<CountryId, Record<string, RegionCensus>>> = {
+  FR: frRegionCensusData2019 as Record<string, RegionCensus>,
+  IT: itRegionCensusData2019 as Record<string, RegionCensus>,
+  ES: esRegionCensusData2019 as Record<string, RegionCensus>,
+  GR: grRegionCensusData2019 as Record<string, RegionCensus>,
+  AT: atRegionCensusData2019 as Record<string, RegionCensus>,
+  FI: fiRegionCensusData2019 as Record<string, RegionCensus>,
+  RU: ruRegionCensusData2019 as Record<string, RegionCensus>,
+  PL: plRegionCensusData2019 as Record<string, RegionCensus>,
+  HU: huRegionCensusData2019 as Record<string, RegionCensus>,
+  RO: roRegionCensusData2019 as Record<string, RegionCensus>,
+  BG: bgRegionCensusData2019 as Record<string, RegionCensus>,
+};
+
 /**
  * Preset-aware Layer-1 census lookup for a region. Returns the per-state record
  * or null (no bundle for the country, or no entry for the state).
@@ -134,11 +167,16 @@ export function getRegionCensusData(
   stateId: string,
   preset: string | undefined
 ): RegionCensus | null {
+  const resolvedPreset = preset ?? DEFAULT_SEED_PRESET;
+  if (resolvedPreset === "2019-default") {
+    const extra = CENSUS_BUNDLES_2019_EXTRA[countryId];
+    if (extra) return extra[stateId] ?? null;
+  }
   const byPreset = CENSUS_BUNDLES[countryId];
   if (!byPreset) return null;
   // Optional on purpose: a country with no census for this preset returns null
   // and seedCohortVectors skips it. The seed contract reports that gap; another
   // preset's census is never substituted.
-  const bundle = selectPresetBundleOptional(preset ?? DEFAULT_SEED_PRESET, byPreset);
+  const bundle = selectPresetBundleOptional(resolvedPreset, byPreset);
   return bundle?.[stateId] ?? null;
 }

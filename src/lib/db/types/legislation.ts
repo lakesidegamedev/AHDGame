@@ -863,7 +863,8 @@ export interface LegislationTypePosition {
     | "legislativeYuan"
     | "majlisAlShura"
     | "majlis"
-    | "chamberOfDeputies"; // 2027-default expanded NPP lower chambers
+    | "chamberOfDeputies"
+    | "verkhovnaRada"; // 2027-default expanded NPP lower chambers
 }
 
 /**

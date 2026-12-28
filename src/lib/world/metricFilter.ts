@@ -17,4 +17,8 @@ export type MetricFilter =
   /** Active belligerent overlay powered by `/api/world/diplomacy/map-overlay`. */
   | { type: "wars" }
   /** Active trade embargoes and 2027 investment lockouts overlay. */
-  | { type: "sanctions" };
+  | { type: "sanctions" }
+  /** Government foreign/trade/war posture (peaceful → aggressive). */
+  | { type: "posture" }
+  /** Governing style (democracy, semi-presidential, one-party, monarchy, etc.). */
+  | { type: "governingStyle" };

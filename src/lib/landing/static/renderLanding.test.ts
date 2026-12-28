@@ -164,7 +164,7 @@ describe("renderLandingHtml", () => {
         },
       })
     );
-    expect(rpHtml).toContain("Realpolitik Mode");
+    expect(rpHtml).toContain("A World Divided.");
     expect(rpHtml).toContain("/api/auth/broker/login");
     expect(rpHtml).toContain("Enter invite code");
     expect(rpHtml).toContain('"label":"Russia"');

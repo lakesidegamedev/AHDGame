@@ -3,7 +3,9 @@ import { krRegions2027 } from "./krRegions2027";
 
 /**
  * 2027 Republic of Korea national fiscal book (continuity calibration, KRW).
- * Population and GDP sum directly from `krRegions2027`.
+ * Population and GDP sum directly from `krRegions2027`. Spending lines align
+ * with the 13 statutory levers in `krLegislationTypes.ts` and
+ * `expanded2027Legislation.ts` via `calibratedSpendingBaseline`.
  */
 const population = krRegions2027.reduce((sum, r) => sum + (r.population ?? 0), 0);
 const gdp = krRegions2027.reduce((sum, r) => sum + (r.gdp ?? 0), 0) * 1_000_000;
@@ -29,6 +31,8 @@ export const KR_NATIONAL_BUDGET_2027: NationalBudgetSeedConfig = {
     importValue: 0.34,
     taxableSales: 0.48,
   },
+  // Non-tax central receipts: SOE dividends (KEPCO/Korea Development Bank),
+  // property/securities transaction levies, and user fees (~3.0% of GDP).
   otherRevenue: Math.round(gdp * 0.03),
   debt: {
     principal: Math.round(gdp * 0.54),
@@ -46,9 +50,23 @@ export const KR_NATIONAL_BUDGET_2027: NationalBudgetSeedConfig = {
     other: Math.round(gdp * 0.028),
   },
   baselineStateGrants: Math.round(gdp * 0.022),
+  calibratedSpendingBaseline: true,
   policyDefaults: {},
-  policyOptionOverrides: {},
-  skipLegacyLegislation: true,
+  policyOptionOverrides: {
+    kr_income_tax_rate: 2,
+    kr_corporate_tax: 2,
+    kr_foreign_corporate_tax: 2,
+    kr_vat_tax: 2,
+    kr_national_pension_payroll: 2,
+    kr_customs_tariff: 2,
+    kr_defense_reform_funding: 2,
+    kr_nhis_health_funding: 2,
+    kr_education_rd_funding: 2,
+    kr_national_pension_welfare: 2,
+    kr_k_new_deal_infra: 2,
+    kr_state_administration: 2,
+    kr_local_allocation_tax: 2,
+  },
   seedTaxRatesOverride: {
     incomeTax: 18,
     domesticCorporateTax: 21,
@@ -57,5 +75,12 @@ export const KR_NATIONAL_BUDGET_2027: NationalBudgetSeedConfig = {
     tariffs: 3.5,
     salesTax: 10,
   },
-  taxPolicyIds: {},
+  taxPolicyIds: {
+    incomeTax: "kr_income_tax_rate",
+    domesticCorporateTax: "kr_corporate_tax",
+    foreignCorporateTax: "kr_foreign_corporate_tax",
+    payrollTax: "kr_national_pension_payroll",
+    tariffs: "kr_customs_tariff",
+    salesTax: "kr_vat_tax",
+  },
 };

@@ -1,8 +1,10 @@
 import type { CountryGeography } from "../contract";
 import { modernRegionalPopulation2027 } from "@/lib/seeds/reference/modernRegionalPopulation2027";
 import { esMetricPresets1953 } from "./data/esMetricPresets1953";
+import { esMetricPresets2027 } from "./data/esMetricPresets2027";
 import { esRegionCensusData } from "@/lib/seeds/es/esRegionCensusData";
 import { esRegionCensusData1953 } from "@/lib/seeds/es/esRegionCensusData1953";
+import { esRegionCensusData2027 } from "./data/esRegionCensusData2027";
 import { esRegions } from "./data/esRegions";
 import { esRegions1991 } from "./data/esRegions1991";
 import { esRegions1953 } from "./data/esRegions1953";
@@ -17,6 +19,7 @@ import {
   ES_UN_MEMBER_SINCE,
   ES_WORLD_REGION,
 } from "./geographyFacts";
+import { ES_REGIONS_2019 } from "@/lib/seeds/reference/regions2019";
 
 /**
  * Where Spain is, and who lives there.
@@ -40,10 +43,12 @@ const regionNames: Record<string, string> = Object.fromEntries(
 const censusBundles = {
   "1953-default": esRegionCensusData1953,
   "1979-default": esRegionCensusData,
+  "2027-default": esRegionCensusData2027,
 };
 
 const metricPresetBundles = {
   "1953-default": esMetricPresets1953,
+  "2027-default": esMetricPresets2027,
 };
 
 const populationAnchors = {};
@@ -52,8 +57,8 @@ const regionBundles = {
   "1991-default": esRegions1991,
   "1953-default": esRegions1953,
   "1979-default": esRegions,
-  "2019-default": esRegions,
-  "2027-default": modernRegionalPopulation2027("ES", esRegions),
+  "2019-default": ES_REGIONS_2019,
+  "2027-default": modernRegionalPopulation2027("ES", ES_REGIONS_2019),
 };
 
 export const ES_GEOGRAPHY: CountryGeography = {
