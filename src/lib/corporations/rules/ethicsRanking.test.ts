@@ -1,37 +1,39 @@
 import { describe, expect, it } from "vitest";
-import { computeCorporateEthicsScore, rankCorporationsByEthics } from "./ethicsRanking";
+import { computeCorporateEthicsScore } from "./ethicsRanking";
 
-describe("ethicsRanking", () => {
-  it("rewards high board reputation and penalizes scandals, antitrust, dilution, and restrictions", () => {
-    const clean = computeCorporateEthicsScore({
-      corporationId: "c1",
-      name: "Civic Electric",
-      boardReputation: 85,
-    });
-    const predatory = computeCorporateEthicsScore({
-      corporationId: "c2",
-      name: "Shadow Holdings",
-      boardReputation: 15,
-      boardScandals: 3,
-      hasActiveAntitrustCase: true,
-      hasAntitrustDivestiture: true,
-      dilutiveIssuances: 3,
-      shareBuybackAbuseCount: 2,
-      operatingRestrictions: 2,
-    });
+const clean = {
+  hasAntitrustCase: false,
+  hasDivestitureOrder: false,
+  loanDefaults: 0,
+  licenceActions: [],
+};
 
-    expect(clean.tier).toBe("exemplary");
-    expect(clean.score).toBe(89);
-    expect(predatory.tier).toBe("predatory");
-    expect(predatory.score).toBe(0);
+describe("corporate conduct score", () => {
+  it("starts a company with no record at the baseline", () => {
+    expect(computeCorporateEthicsScore(clean)).toEqual({ score: 75, tier: "sound", factors: [] });
   });
 
-  it("ranks corporations deterministically by score then name", () => {
-    const ranked = rankCorporationsByEthics([
-      { corporationId: "b", name: "Beta", boardReputation: 50 },
-      { corporationId: "a", name: "Alpha", boardReputation: 50 },
-      { corporationId: "c", name: "Gamma", boardReputation: 75 },
+  it("lists factors that add up to the score", () => {
+    const result = computeCorporateEthicsScore({
+      boardReputation: 30,
+      hasAntitrustCase: true,
+      hasDivestitureOrder: false,
+      loanDefaults: 2,
+      licenceActions: ["sanctions", "commercial"],
+    });
+    expect(result.factors).toEqual([
+      { label: "Board reputation", points: -8 },
+      { label: "Open competition case", points: -10 },
+      { label: "Defaulted bank loans", points: -20 },
+      { label: "Foreign licence actions", points: -7 },
     ]);
-    expect(ranked.map((r) => r.name)).toEqual(["Gamma", "Alpha", "Beta"]);
+    expect(result.score).toBe(30);
+    expect(result.tier).toBe("predatory");
+  });
+
+  it("does not blame a company for a ban signed for commercial reasons", () => {
+    expect(
+      computeCorporateEthicsScore({ ...clean, licenceActions: ["commercial", "commercial"] }).score
+    ).toBe(75);
   });
 });

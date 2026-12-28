@@ -54,6 +54,8 @@ describe("legislated corporate operating limits", () => {
         corporationId: company.toHexString(),
         hostCountryId: "US",
         sectorType: "energy",
+        capacityPercent: 75,
+        capacityPercent: 75,
         startsTurn: 21,
         expiresTurn: 45,
       },
@@ -81,6 +83,7 @@ describe("legislated corporate operating limits", () => {
       corporationId: company.toHexString(),
       hostCountryId: "US",
       sectorType: "energy" as const,
+      capacityPercent: 75,
       startsTurn: 21,
       expiresTurn: 45,
     };
@@ -125,5 +128,36 @@ describe("legislated corporate operating limits", () => {
       ok: false,
       status: 400,
     });
+  });
+
+  it("halves a revoked licence's sites during notice, then idles them", async () => {
+    const memory = createInMemoryDb();
+    const db = memory as unknown as Db;
+    memory.seed("foreignOperationsRestrictions", [
+      {
+        _id: `US:energy:${company.toHexString()}`,
+        hostCountryId: "US",
+        corporationId: company,
+        sectorType: "energy",
+        createdTurn: 10,
+        expiresTurn: 59,
+        action: "revoke",
+      },
+    ]);
+    const capacityAt = async (turn: number) => {
+      const running = site();
+      const limits = await loadCorporateOperatingLimits(db, turn, "US");
+      applyCorporateOperatingLimits(
+        [running],
+        [{ _id: company, countryId: "UK" } as Corporation],
+        new Map([["ca", "US"]]),
+        limits,
+        turn
+      );
+      return activeCapacityFraction(running);
+    };
+    expect(await Promise.all([10, 11, 22, 23, 58, 59].map(capacityAt))).toEqual([
+      1, 0.5, 0.5, 0, 0, 1,
+    ]);
   });
 });

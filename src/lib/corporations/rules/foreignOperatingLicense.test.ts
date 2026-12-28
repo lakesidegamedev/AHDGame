@@ -1,66 +1,53 @@
 import { describe, expect, it } from "vitest";
 import {
   computeCompanyBanInfamyDelta,
-  evaluateLicenseBreaches,
-  isLicenseBlockingEntry,
-  LICENSE_REVOCATION_FREEZE_TURNS,
-  LICENSE_REVOCATION_REENTRY_BAN_TURNS,
-  revokeOperatingLicense,
-  suspendOperatingLicense,
+  licenceCapacityPhases,
+  licenceExpiryTurn,
+  supportedJustification,
 } from "./foreignOperatingLicense";
 
-describe("foreignOperatingLicense", () => {
-  it("clamps suspensions to 12-24 turns and sets 12/48 revocation windows", () => {
-    const active = { status: "active" as const, conditions: {} };
-    const suspended = suspendOperatingLicense(active, 100, 6);
-    expect(suspended.suspendedUntilTurn).toBe(112);
-    expect(isLicenseBlockingEntry(suspended, 111)).toBe(true);
-    expect(isLicenseBlockingEntry(suspended, 112)).toBe(false);
+const none = { atWar: false, embargoed: false, antitrustRecord: false };
 
-    const revoked = revokeOperatingLicense(active, 100);
-    expect(revoked.freezeEndsTurn).toBe(100 + LICENSE_REVOCATION_FREEZE_TURNS);
-    expect(revoked.reentryBanUntilTurn).toBe(100 + LICENSE_REVOCATION_REENTRY_BAN_TURNS);
-    expect(isLicenseBlockingEntry(revoked, 147)).toBe(true);
-    expect(isLicenseBlockingEntry(revoked, 148)).toBe(false);
+describe("licence actions", () => {
+  it("leaves running sites alone under a plain restriction", () => {
+    expect(licenceCapacityPhases("restrict", 100)).toEqual([]);
+    expect(licenceExpiryTurn("restrict", 100)).toBeUndefined();
   });
 
-  it("reports breaches across market share, reinvestment, wage floor, and disclosure", () => {
-    expect(
-      evaluateLicenseBreaches(
-        {
-          marketShareCapPct: 30,
-          reinvestmentFloorPct: 15,
-          minimumWageFloor: 20,
-          requireFinancialDisclosure: true,
-        },
-        {
-          marketSharePct: 35,
-          reinvestmentPct: 10,
-          sectorWage: 18,
-          disclosesFinancials: false,
-        }
-      )
-    ).toEqual([
-      "market_share_cap",
-      "reinvestment_floor",
-      "minimum_wage_floor",
-      "financial_disclosure",
+  it("halves capacity for 24 turns when suspended", () => {
+    expect(licenceCapacityPhases("suspend", 100)).toEqual([
+      { capacityPercent: 50, startsTurn: 101, expiresTurn: 125 },
     ]);
   });
 
-  it("prices infamy differently for national-security vs commercial company bans", () => {
-    const natSecForeign = computeCompanyBanInfamyDelta({
-      justification: "national_security",
-      targetIsForeign: true,
-      targetEthicsScore: 30,
-    });
-    const commercialClean = computeCompanyBanInfamyDelta({
-      justification: "commercial",
-      targetIsForeign: false,
-      targetEthicsScore: 85,
-      enactedByStateLevel: true,
-    });
-    expect(natSecForeign).toBe(0);
-    expect(commercialClean).toBe(9);
+  it("gives a revoked company 12 turns of notice before its sites go idle", () => {
+    expect(licenceCapacityPhases("revoke", 100)).toEqual([
+      { capacityPercent: 50, startsTurn: 101, expiresTurn: 113 },
+      { capacityPercent: 0, startsTurn: 113, expiresTurn: 149 },
+    ]);
+    expect(licenceExpiryTurn("revoke", 100)).toBe(149);
+  });
+});
+
+describe("ban justification", () => {
+  it("treats a claim with nothing behind it as commercial", () => {
+    expect(supportedJustification("national_security", none)).toBe("commercial");
+    expect(supportedJustification("sanctions", { ...none, atWar: true })).toBe("commercial");
+    expect(supportedJustification("national_security", { ...none, atWar: true })).toBe(
+      "national_security"
+    );
+    expect(supportedJustification("sanctions", { ...none, embargoed: true })).toBe("sanctions");
+    expect(supportedJustification("antitrust", { ...none, antitrustRecord: true })).toBe(
+      "antitrust"
+    );
+  });
+
+  it("charges more for banning a clean company than a predatory one", () => {
+    const at = (targetEthicsScore: number) =>
+      computeCompanyBanInfamyDelta({ justification: "commercial", targetEthicsScore });
+    expect([at(30), at(60), at(90)]).toEqual([5, 6, 8]);
+    expect(
+      computeCompanyBanInfamyDelta({ justification: "antitrust", targetEthicsScore: 20 })
+    ).toBe(0);
   });
 });

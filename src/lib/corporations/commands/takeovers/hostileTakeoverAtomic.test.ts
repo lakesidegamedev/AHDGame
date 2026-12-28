@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { withInjectedCrash } from "@/lib/test-utils/faultyDb";
@@ -257,4 +257,97 @@ it("refuses a hostile takeover when another corporation holds a transition cover
   const response = await runHostileTakeover(f.request(), { params: Promise.resolve({ id: "1" }) });
   expect(response.status, JSON.stringify(await response.clone().json())).toBe(409);
   expect(f.memory.collection("corporations").docs).toHaveLength(3);
+});
+
+describe("bank financed takeover", () => {
+  function financed(options: { parentCash?: number; targetIncome?: number } = {}) {
+    const f = fixture();
+    const bankId = new ObjectId();
+    f.memory.seed("gameConfig", [{ _id: "default", privateBankingEnabled: true }]);
+    f.memory.seed("centralBanks", [{ _id: "US", countryId: "US", primeRate: 5 }]);
+    f.memory.collection("corporations").docs.push({
+      _id: bankId,
+      sequentialId: 9,
+      name: "Synthetic bank",
+      countryId: "US",
+      liquidCurrencyCode: "USD",
+      liquidCapital: 0,
+      totalShares: 100,
+      sharePrice: 1,
+      publicFloat: 0,
+      shareholders: [],
+      bankCharter: {
+        type: "retail",
+        status: "active",
+        currency: "USD",
+        charteredTurn: 1,
+        postedCapital: 100000,
+        cashReserves: 100000,
+        depositOffset: 0,
+        lendingOffset: 1,
+        npcDeposits: 100000,
+        totalLoans: 0,
+        blacklist: {},
+      },
+    });
+    const parent = f.memory
+      .collection("corporations")
+      .docs.find((corp) => (corp._id as ObjectId).equals(f.parentId))!;
+    parent.liquidCapital = options.parentCash ?? 50;
+    f.memory.seed("corporationHistory", [
+      { _id: new ObjectId(), corporationId: f.parentId, turn: 10, income: 1 },
+      {
+        _id: new ObjectId(),
+        corporationId: f.targetId,
+        turn: 10,
+        income: options.targetIncome ?? 100,
+      },
+    ]);
+    vi.mocked(getDb).mockResolvedValue(f.db);
+    const run = (principal: number) =>
+      runHostileTakeover(
+        new Request("http://localhost/api/corporations/1/hostile-takeover", {
+          method: "POST",
+          body: JSON.stringify({
+            parentCorporationId: f.parentId.toHexString(),
+            overrideOperatingReserve: true,
+            loan: { bankCorporationId: bankId.toHexString(), principal, termTurns: 60 },
+          }),
+        }),
+        { params: Promise.resolve({ id: "1" }) }
+      );
+    const cash = async (id: ObjectId) =>
+      (await f.db.collection("corporations").findOne({ _id: id }))!.liquidCapital;
+    const vault = async () =>
+      (await f.db.collection("corporations").findOne({ _id: bankId }))!.bankCharter.cashReserves;
+    return { ...f, run, cash, vault };
+  }
+
+  it("lends against both companies' earnings and leaves the buyer owing the loan", async () => {
+    const f = financed();
+    const response = await f.run(100);
+    expect(await response.json()).toMatchObject({ success: true, loanId: expect.any(String) });
+    const [loan] = f.memory.collection("bankLoans").docs;
+    expect(loan).toMatchObject({ principal: 100, borrowerId: f.parentId, status: "current" });
+    // 50 cash, 99 of loan proceeds and the target's 1000, less the 125 paid to the holder.
+    expect(await f.cash(f.parentId)).toBe(1024);
+    expect((await f.db.collection("characters").findOne({ _id: f.holderId }))!.cashOnHand).toBe(
+      125
+    );
+  });
+
+  it.each([
+    ["the buyer puts in too little", { parentCash: 50 }, 120, "at least 15%"],
+    ["joint earnings cannot carry it", { targetIncome: 0 }, 100, "The bank refused"],
+    ["the loan still leaves a gap", { parentCash: 10 }, 100, "Insufficient liquid capital"],
+  ])("keeps every balance and writes no loan when %s", async (_name, options, principal, text) => {
+    const f = financed(options);
+    const before = [await f.cash(f.parentId), await f.vault()];
+    const response = await f.run(principal);
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toContain(text);
+    expect(f.memory.collection("bankLoans").docs).toHaveLength(0);
+    expect([await f.cash(f.parentId), await f.vault()]).toEqual(before);
+    expect(f.memory.collection("corporations").docs).toHaveLength(3);
+  });
 });

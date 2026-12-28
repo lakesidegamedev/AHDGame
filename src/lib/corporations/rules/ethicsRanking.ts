@@ -1,94 +1,55 @@
 /**
- * Pure corporate ethics scoring and ranking rules (S#173).
+ * Corporate conduct score from public records.
  * Portable: no database, clock, rng, env, or network access.
  */
+import type { BanJustification } from "./foreignOperatingLicense";
 
 export type EthicsTier = "exemplary" | "sound" | "questionable" | "predatory";
 
+export const ETHICS_BASELINE = 75;
+
 export interface EthicsInputs {
-  corporationId: string;
-  name: string;
-  boardReputation?: number | null;
-  boardScandals?: number | null;
-  hasActiveAntitrustCase?: boolean;
-  hasAntitrustDivestiture?: boolean;
-  dilutiveIssuances?: number | null;
-  operatingRestrictions?: number | null;
-  shareBuybackAbuseCount?: number | null;
+  /** 0 to 100, set by boardroom events; absent on companies without any. */
+  boardReputation?: number;
+  hasAntitrustCase: boolean;
+  hasDivestitureOrder: boolean;
+  /** Bank loans the company has defaulted on. */
+  loanDefaults: number;
+  /** Supported reasons behind live licence actions, one per host country. */
+  licenceActions: readonly BanJustification[];
+}
+
+export interface EthicsFactor {
+  label: string;
+  points: number;
 }
 
 export interface EthicsScore {
-  corporationId: string;
-  name: string;
   score: number;
   tier: EthicsTier;
-  penalties: {
-    scandals: number;
-    antitrust: number;
-    dilutionAndBuybacks: number;
-    restrictions: number;
-    reputationAdjustment: number;
-  };
-}
-
-function safeNonNeg(value: number | null | undefined): number {
-  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return 0;
-  return value;
+  /** Everything that moved the score away from the baseline. */
+  factors: EthicsFactor[];
 }
 
 export function ethicsTierFor(score: number): EthicsTier {
   if (score >= 80) return "exemplary";
   if (score >= 60) return "sound";
-  if (score >= 35) return "questionable";
+  if (score >= 40) return "questionable";
   return "predatory";
 }
 
-/**
- * Scores a corporation's ethics on a 0..100 scale starting from 75 baseline,
- * adjusted by board reputation and penalized for scandals, antitrust actions,
- * dilutive/manipulative equity actions, and host-country operating restrictions.
- */
+/** A ban signed for commercial reasons says nothing about the company, so it does not count. */
 export function computeCorporateEthicsScore(input: EthicsInputs): EthicsScore {
-  const repRaw =
-    typeof input.boardReputation === "number" && Number.isFinite(input.boardReputation)
-      ? Math.max(0, Math.min(100, input.boardReputation))
-      : 50;
-  const reputationAdjustment = Math.round((repRaw - 50) * 0.4 * 10) / 10;
-  const scandals = Math.min(35, Math.round(safeNonNeg(input.boardScandals) * 8 * 10) / 10);
-  const antitrust =
-    (input.hasActiveAntitrustCase ? 10 : 0) + (input.hasAntitrustDivestiture ? 15 : 0);
-  const dilutionAndBuybacks = Math.min(
-    25,
-    Math.round(
-      (safeNonNeg(input.dilutiveIssuances) * 4 + safeNonNeg(input.shareBuybackAbuseCount) * 6) * 10
-    ) / 10
-  );
-  const restrictions = Math.min(
-    20,
-    Math.round(safeNonNeg(input.operatingRestrictions) * 7 * 10) / 10
-  );
-
-  const raw = 75 + reputationAdjustment - scandals - antitrust - dilutionAndBuybacks - restrictions;
-  const score = Math.max(0, Math.min(100, Math.round(raw * 10) / 10));
-
-  return {
-    corporationId: input.corporationId,
-    name: input.name,
-    score,
-    tier: ethicsTierFor(score),
-    penalties: {
-      scandals,
-      antitrust,
-      dilutionAndBuybacks,
-      restrictions,
-      reputationAdjustment,
-    },
-  };
-}
-
-/** Ranks corporations from highest ethics score to lowest (name tie-break). */
-export function rankCorporationsByEthics(items: readonly EthicsInputs[]): EthicsScore[] {
-  return items
-    .map(computeCorporateEthicsScore)
-    .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+  const reputation = Math.max(0, Math.min(100, input.boardReputation ?? 50));
+  const sanctioned = input.licenceActions.filter((reason) => reason !== "commercial").length;
+  const factors = [
+    { label: "Board reputation", points: Math.round((reputation - 50) * 0.4) },
+    { label: "Open competition case", points: input.hasAntitrustCase ? -10 : 0 },
+    { label: "Ordered to sell off holdings", points: input.hasDivestitureOrder ? -15 : 0 },
+    { label: "Defaulted bank loans", points: -Math.min(30, Math.max(0, input.loanDefaults) * 10) },
+    { label: "Foreign licence actions", points: -Math.min(21, sanctioned * 7) },
+  ].filter((factor) => factor.points !== 0);
+  const total = factors.reduce((sum, factor) => sum + factor.points, ETHICS_BASELINE);
+  const score = Math.max(0, Math.min(100, total));
+  return { score, tier: ethicsTierFor(score), factors };
 }

@@ -300,6 +300,7 @@
     "src/lib/remediation/defects/AHD-1910-greenbaum-bank-restoration.ts",
     "src/lib/remediation/defects/AHD-951-orphan-null-party-seats.ts",
     "src/lib/remediation/defects/AHD-command-economy-private-sector-ownership.ts",
+    "src/lib/remediation/defects/AHD-direct-president-runoffs.ts",
     "src/lib/remediation/defects/AHD-sovereign-coupon-arrears.ts",
     "src/lib/remediation/defects/AHD-sovereign-maturity-stranded-payout.ts",
     "src/lib/remediation/defects/AHD-sovereign-rollover-wall.ts",

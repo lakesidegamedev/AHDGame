@@ -71,6 +71,20 @@ areas: [backend, frontend]
 - A company's Charts tab does the same for its share price and its profit.
 - Presidential races show why each candidate's share moved since the last count.
 
+## Corporate power
+
+- A trade minister can now suspend or revoke a foreign company's licence, in one
+  industry or in all of them. A suspension holds its sites to 50% capacity for
+  24 turns. A revocation gives 12 turns of notice at 50%, then idles them for 36
+  more. The company keeps its sites and can sell them at any time.
+- Every suspension or revocation needs a stated reason. If the record does not
+  support the reason, the ban counts as commercial and costs far more infamy.
+- A buyer that holds over 75% of a company can borrow the rest of the price from
+  a bank. The bank judges both companies together, and the buyer must put in at
+  least 15%. If the takeover fails, no loan is made.
+- Company pages show a conduct score out of 100 with each reason behind it:
+  board reputation, competition cases, defaulted loans and licence orders.
+
 ## Fixes
 
 - Worlds with merged US regions no longer fail on the officials page, on field

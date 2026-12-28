@@ -373,6 +373,9 @@ export function renderCorporationDetailPageView(
               parentLiquidCurrencyCode={
                 corporation.hostileTakeoverEligibility.parentLiquidCurrencyCode
               }
+              lenders={corporation.hostileTakeoverEligibility.lenders}
+              estimatedCostLocal={corporation.hostileTakeoverEligibility.estimatedCostLocal}
+              parentCashLocal={corporation.hostileTakeoverEligibility.parentCashLocal}
               mergeBlockedByPendingGroupTransition={
                 corporation.hostileTakeoverEligibility.mergeBlockedByPendingGroupTransition === true
               }

@@ -26,6 +26,7 @@ export const PAGE_ALERT_TYPES = new Set<NotificationType>([
   "government_contract_opened",
   "defence_contract_offered",
   "corp_nationalization_notice",
+  "corp_licence_action",
   "union_leader_offer",
   "bargaining_ratification_open",
   "system",
