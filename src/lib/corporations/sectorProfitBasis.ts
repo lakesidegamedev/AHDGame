@@ -199,10 +199,11 @@ export function sectorConstructionInProgressAnchor(
 
 /** Σ outstanding CIP across sectors, in ₳. */
 export function sumConstructionInProgressAnchor(
-  sectors: readonly SectorCapexFields[] | undefined | null
+  sectors: readonly SectorCapexFields[] | undefined | null,
+  currentTurn?: number | null
 ): number {
   let total = 0;
-  for (const s of sectors ?? []) total += sectorConstructionInProgressAnchor(s);
+  for (const s of sectors ?? []) total += sectorConstructionInProgressAnchor(s, currentTurn);
   return total;
 }
 
