@@ -6,14 +6,9 @@ import { getPresetEnablementTier, getPresetEnablementCountries } from "./seedCou
 
 /** Bootstrap gating for the 2027 background tier (#5702), at unit level. */
 describe("2027 background countries at bootstrap", () => {
-  it("seats no politicians for background countries, and every seat elsewhere", () => {
+  it("seats every country in 2027-default now that all 8 EU countries and AR are promoted", () => {
     const seats = getPresetSeats("2027-default");
-    // Ireland is the background country with authored 2027 rows (BR is now NPP).
-    for (const countryId of ["IE"] as const) {
-      const authored = seatsForCountry("2027-default", countryId);
-      expect(authored.length, countryId).toBeGreaterThan(0);
-      for (const seat of authored) expect(seats).not.toContain(seat);
-    }
+    expect(backgroundCountriesFor("2027-default")).toEqual([]);
     const full = [
       "US",
       "CA",
@@ -38,6 +33,14 @@ describe("2027 background countries at bootstrap", () => {
       "IR",
       "MX",
       "ZA",
+      "IE",
+      "HU",
+      "RO",
+      "BG",
+      "ES",
+      "AT",
+      "FI",
+      "GR",
       "AR",
     ] as const;
     const expected = full.reduce((n, id) => n + seatsForCountry("2027-default", id).length, 0);
