@@ -18,10 +18,7 @@ import { isCorporateOfficer } from "@/lib/corporations/rules/corporateOfficers";
 import { buildSectorDetailPlantsTier } from "./sectorDetailPlantsTier";
 import { RUN_REPORT_STAGE_PROJECTION } from "./sectorRunReport";
 import { loadCorporateOperatingLimits } from "@/lib/corporations/foreignOperations/operatingLimits";
-import {
-  CORPORATE_OPERATING_LIMIT_PERCENT,
-  operatingLimitForSite,
-} from "@/lib/corporations/rules/corporateOperatingLimits";
+import { operatingLimitForSite } from "@/lib/corporations/rules/corporateOperatingLimits";
 
 interface RouteParams {
   params: Promise<{ id: string; sectorId: string }>;
@@ -251,8 +248,8 @@ export async function loadCorporationSectorDetailPayload(
   );
   if (plantsTier.plants && operatingLimit) {
     plantsTier.plants.operatingLimit = {
-      billId: operatingLimit.billId,
-      percent: CORPORATE_OPERATING_LIMIT_PERCENT,
+      ...(operatingLimit.billId ? { billId: operatingLimit.billId } : {}),
+      percent: operatingLimit.capacityPercent,
       expiresTurn: operatingLimit.expiresTurn,
     };
   }

@@ -12,6 +12,16 @@ const CAMPAIGNS: Readonly<
     nationalSlate: true,
     nationalCampaign: true,
   },
+  DE: {
+    electionTypes: ["bundestag", "snap_bundestag"],
+    nationalSlate: true,
+    nationalCampaign: true,
+  },
+  JP: {
+    electionTypes: ["shugiin", "snap_shugiin"],
+    nationalSlate: true,
+    nationalCampaign: true,
+  },
 };
 
 export function supportsManifestos(countryId: string): boolean {

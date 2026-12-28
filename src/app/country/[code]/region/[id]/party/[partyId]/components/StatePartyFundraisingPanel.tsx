@@ -20,7 +20,7 @@ import {
 import type { StateTreasuryInsights } from "@/lib/treasury/partyTreasuryInsights";
 import { regionPartyApiUrl } from "@/lib/urls";
 import type { StatePartyFundraisingPanelProps } from "./fundraisingTypes";
-import { fmt } from "./helpers";
+import { useFmt } from "./helpers";
 import { FundraisingManagementSection } from "./FundraisingManagementSection";
 import { TreasuryOverviewSection } from "./TreasuryOverviewSection";
 
@@ -82,6 +82,7 @@ export function StatePartyFundraisingPanel({
   donating,
   handleDonate,
 }: StatePartyFundraisingPanelProps) {
+  const fmt = useFmt();
   const partyApiBase = regionPartyApiUrl(
     stateParty.countryId,
     stateParty.stateId,

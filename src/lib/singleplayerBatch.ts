@@ -127,6 +127,7 @@ const CRISES = note(
   "impeachment_filed",
   "corp_sector_attacked",
   "corp_nationalization_notice",
+  "corp_licence_action",
   "corp_nationalization_risk"
 );
 const OFFERS = note(

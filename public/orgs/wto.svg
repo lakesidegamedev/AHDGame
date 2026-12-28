@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="WTO">
+  <rect width="64" height="64" rx="12" fill="#0e6ba8"/>
+  <ellipse cx="32" cy="24" rx="16" ry="5" fill="none" stroke="#97c6e4" stroke-width="2.5"/>
+  <ellipse cx="32" cy="32" rx="19" ry="5" fill="none" stroke="#ffffff" stroke-width="2.5"/>
+  <ellipse cx="32" cy="40" rx="16" ry="5" fill="none" stroke="#97c6e4" stroke-width="2.5"/>
+</svg>

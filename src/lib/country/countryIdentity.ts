@@ -38,8 +38,11 @@ export interface CountryIdentity {
  */
 const GOVERNMENT_TYPE_TITLES: Record<GovernmentType, string> = {
   presidential: "Presidential Republic",
+  semiPresidential: "Semi-Presidential Republic",
   parliamentaryRepublic: "Parliamentary Republic",
   parliamentaryMonarchy: "Parliamentary Monarchy",
+  semiConstitutionalMonarchy: "Semi-Constitutional Monarchy",
+  absoluteMonarchy: "Absolute Monarchy",
   onePartyState: "One Party State",
 };
 

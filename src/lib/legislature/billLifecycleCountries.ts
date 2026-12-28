@@ -71,5 +71,6 @@ export const BILL_LIFECYCLE_COUNTRY_IDS: ReadonlySet<CountryId> = new Set<Countr
   "IR",
   "MX",
   "ZA",
+  "AR",
   "US",
 ]);

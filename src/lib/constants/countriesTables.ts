@@ -107,6 +107,7 @@ import { SA_CONFIG } from "@/lib/countries/sa/institutionsFacts";
 import { IR_CONFIG } from "@/lib/countries/ir/institutionsFacts";
 import { MX_CONFIG } from "@/lib/countries/mx/institutionsFacts";
 import { ZA_CONFIG } from "@/lib/countries/za/institutionsFacts";
+import { AR_CONFIG } from "@/lib/countries/ar/institutionsFacts";
 import { QC_CONFIG } from "@/lib/countries/qc/institutionsFacts";
 import { AB_CONFIG } from "@/lib/countries/ab/institutionsFacts";
 import { RTX_CONFIG } from "@/lib/countries/rtx/institutionsFacts";
@@ -121,6 +122,7 @@ import { SA_IDENTITY } from "@/lib/countries/sa/identity";
 import { IR_IDENTITY } from "@/lib/countries/ir/identity";
 import { MX_IDENTITY } from "@/lib/countries/mx/identity";
 import { ZA_IDENTITY } from "@/lib/countries/za/identity";
+import { AR_IDENTITY } from "@/lib/countries/ar/identity";
 
 export const COUNTRY_CONFIGS: Record<CountryId, CountryConfig> = {
   US: US_CONFIG,
@@ -257,6 +259,7 @@ export const COUNTRY_CONFIGS: Record<CountryId, CountryConfig> = {
   IR: IR_CONFIG,
   MX: MX_CONFIG,
   ZA: ZA_CONFIG,
+  AR: AR_CONFIG,
 };
 
 /**
@@ -540,6 +543,7 @@ export const NATIONAL_ADDRESS_NAME: Partial<Record<CountryId, string>> = {
   IR: IR_IDENTITY.addressNames?.national,
   MX: MX_IDENTITY.addressNames?.national,
   ZA: ZA_IDENTITY.addressNames?.national,
+  AR: AR_IDENTITY.addressNames?.national,
 };
 
 /**

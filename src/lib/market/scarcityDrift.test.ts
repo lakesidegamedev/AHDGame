@@ -220,6 +220,10 @@ describe("updateScarcityMultiplierFunded", () => {
     expect(updateScarcityMultiplierFunded(FUNDED_SCARCITY_MAX, 0, 100)).toBe(FUNDED_SCARCITY_MAX);
     expect(updateScarcityMultiplierFunded(FUNDED_SCARCITY_MIN, 100, 0)).toBe(FUNDED_SCARCITY_MIN);
     expect(updateScarcityMultiplierFunded(undefined, 100, 100)).toBe(1);
+    // With the 4x default cap, a 14% shortage settles around 1.42x rather than 2.26x.
+    let mild = 1;
+    for (let t = 0; t < 120; t++) mild = updateScarcityMultiplierFunded(mild, 86, 100);
+    expect(mild).toBeCloseTo(1.42, 2);
   });
 });
 

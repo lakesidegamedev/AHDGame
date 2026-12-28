@@ -682,6 +682,7 @@
         "corp_sector_sold": "Corporation sector sold",
         "corp_sector_attacked": "Corporation sector attacked",
         "corp_nationalization_notice": "Corporation nationalization notice",
+        "corp_licence_action": "Company licence action",
         "corp_nationalization_cancelled": "Corporation nationalization cancelled",
         "corp_nationalization_risk": "Corporation nationalization risk",
         "corp_privatization_offered": "Corporation privatization offered",

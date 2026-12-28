@@ -7,8 +7,10 @@ import { useTranslations } from "next-intl";
 import { useGameEvents } from "@/hooks/useGameEvents";
 import { TreasuryMasthead, type BudgetLens } from "@/components/budget/treasury/TreasuryMasthead";
 import { TreasurySettlement } from "@/components/budget/treasury/TreasurySettlement";
+import { ServiceFunding } from "@/components/budget/treasury/ServiceFunding";
 import { FiscalStatStrip } from "@/components/budget/treasury/FiscalStatStrip";
 import { AdvisoryStrip } from "@/components/country/AdvisoryStrip";
+import { WhyThisMoved, type DeltaReason } from "@/components/ui/WhyThisMoved";
 import { buildBudgetAdvisories } from "./budgetAdvisories";
 import { displayRevenueEntries } from "@/components/budget/treasury/displayRevenue";
 import { explainSovereignRate } from "@/lib/budget/rules/sovereignRate";
@@ -28,6 +30,7 @@ import type { TreasuryIdentity } from "@/lib/constants/treasuryIdentity";
 import { budgetUsdEquivalentFromRate } from "@/lib/currency/budgetUsdEquivalentFromRate";
 import { currencySymbolSep } from "@/lib/currency/symbolSep";
 import { useWorldFlags } from "@/hooks/useWorldFlags";
+import { resolveCountryDisplayCurrency } from "@/lib/currency/displayCurrency";
 import { budgetApiUrl } from "@/lib/urls";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";
@@ -173,7 +176,7 @@ export function NationalBudgetClient({
   executiveLabel: string;
 }) {
   const tBreakdown = useTranslations("appropriations.budgetBreakdown");
-  const { loaded: worldFlagsLoaded } = useWorldFlags();
+  const { loaded: worldFlagsLoaded, preset } = useWorldFlags();
 
   const [data, setData] = useState<BudgetData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -208,8 +211,9 @@ export function NationalBudgetClient({
     };
   }, [countryId, selectedFY, reloadNonce]);
 
-  const nativeCurrencyCode = data?.budget.currencyCode ?? COUNTRY_CURRENCY_MAP[countryId];
-  const fallbackPrefix = getCurrencyPrefix(countryId, data?.budget.currencyCode);
+  const nativeCurrencyCode =
+    data?.budget.currencyCode ?? resolveCountryDisplayCurrency(countryId, preset);
+  const fallbackPrefix = getCurrencyPrefix(countryId, data?.budget.currencyCode, preset);
   const budgetFmt = useBudgetCurrencyFormat(nativeCurrencyCode, fallbackPrefix);
   const moneyPrefix = budgetFmt.displaySymbol;
   const scaleMoney = (n: number) => budgetFmt.convertLocalToDisplay(n);
@@ -904,11 +908,77 @@ export function NationalBudgetClient({
           subtitle="Detected from live treasury state — optional if running deliberate policy"
         />
 
+        {(() => {
+          const gdpBase = Math.max(resolveRatioGdp(budget), 1);
+          const toGdpPct = (amount: number) => Math.round((amount / gdpBase) * 1000) / 10;
+          const balance = budget.revenue.total - budget.spending.total;
+          const topRev = [...revenueLines].sort((a, b) => b.amount - a.amount)[0];
+          const topSpend = [...spendingLines].sort((a, b) => b.amount - a.amount)[0];
+          const debtInterest = budget.spending.debtInterest ?? 0;
+          const fiscalReasons: DeltaReason[] = [
+            ...(topRev
+              ? [
+                  {
+                    label: topRev.label,
+                    delta: toGdpPct(topRev.amount),
+                    detail: `Largest revenue line (${formatMoney(topRev.amount)}).`,
+                  },
+                ]
+              : []),
+            ...(topSpend
+              ? [
+                  {
+                    label: topSpend.label,
+                    delta: -toGdpPct(topSpend.amount),
+                    detail: `Largest spending line (${formatMoney(topSpend.amount)}).`,
+                  },
+                ]
+              : []),
+            ...(debtInterest > 0
+              ? [
+                  {
+                    label: "Debt interest",
+                    delta: -toGdpPct(debtInterest),
+                    detail: `Annual interest paid on government debt (${formatMoney(debtInterest)}).`,
+                  },
+                ]
+              : []),
+            ...(data.stateEnterpriseNet != null && data.stateEnterpriseNet !== 0
+              ? [
+                  {
+                    label: "State-owned companies",
+                    delta: toGdpPct(data.stateEnterpriseNet * TURNS_PER_YEAR),
+                    detail: "Annualized profit or loss from state enterprises.",
+                  },
+                ]
+              : []),
+          ];
+          return fiscalReasons.length > 0 ? (
+            <WhyThisMoved
+              title="Why the budget balance moved"
+              summary="Biggest revenue and spending drivers as a share of GDP."
+              totalDelta={toGdpPct(balance)}
+              unit="% GDP"
+              reasons={fiscalReasons}
+            />
+          ) : null;
+        })()}
+
         {isLive && scaledLastSettlement && budget.treasuryCashLocal != null && (
           <TreasurySettlement
             receipt={scaledLastSettlement}
             cash={scaleMoney(budget.treasuryCashLocal)}
             sym={moneyPrefix}
+          />
+        )}
+
+        {isLive && data.serviceFunding && (
+          <ServiceFunding
+            funding={data.serviceFunding}
+            sym={moneyPrefix}
+            label={(key) =>
+              labels.spendingLabels[key as keyof typeof labels.spendingLabels] ?? humanizeKey(key)
+            }
           />
         )}
 

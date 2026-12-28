@@ -318,7 +318,7 @@ function nationRows(input: DirectoryInput, config: CountryClientConfig): Directo
  */
 export function buildCountryDirectory(input: DirectoryInput): DirectoryGroup[] {
   const config = getCountryClientConfig(input.countryId, input.preset ?? undefined);
-  const currencyPrefix = getCurrencyPrefix(input.countryId);
+  const currencyPrefix = getCurrencyPrefix(input.countryId, undefined, input.preset);
   return [
     { label: "Politics", rows: politicsRows(input) },
     { label: "Government", rows: governmentRows(input, config) },

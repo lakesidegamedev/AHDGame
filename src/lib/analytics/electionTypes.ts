@@ -77,6 +77,8 @@ export const ANALYTICS_ELECTION_TYPES: ReadonlySet<string> = new Set([
   "nationalitiesDeputy",
   "unionCongressDeputy",
   "republicSupremeSoviet",
+  "dumaDeputy",
+  "radaDeputy",
   // Eastern bloc and successor assemblies
   "volkskammerDeputy",
   "landAssembly",
@@ -91,6 +93,8 @@ export const ANALYTICS_ELECTION_TYPES: ReadonlySet<string> = new Set([
   "mxDeputies",
   "mxSenate",
   "zaNationalAssembly",
+  "arDeputies",
+  "arSenate",
   "lokSabha",
   "rajyaSabha",
   "auHouse",

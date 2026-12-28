@@ -94,7 +94,11 @@ function regionNounFor(countryId: string, states?: readonly { _id: string }[]): 
     : "state";
 }
 
-function useCreateCharacterClientContext() {
+function useCreateCharacterClientContext({
+  countryPlayerCounts = {},
+}: {
+  countryPlayerCounts?: Record<string, number>;
+} = {}) {
   const router = useRouter();
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
@@ -898,6 +902,7 @@ function useCreateCharacterClientContext() {
       countriesLoading,
       country,
       countryOptions,
+      countryPlayerCounts,
       creationInfo,
       dataLoadFailed,
       discordData,

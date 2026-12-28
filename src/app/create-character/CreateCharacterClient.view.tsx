@@ -8,6 +8,7 @@ import type { CreateCharacterClientViewContext } from "./CreateCharacterClient";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { formatCount } from "@/lib/ui/numbers";
 
 import { bypassNextImageOptimization } from "@/lib/images/bypassImageOptimization";
 import { ideologyLabel } from "@/lib/registration/alignment";
@@ -93,6 +94,7 @@ export function renderCreateCharacterClientView(
     compassTouched,
     country,
     countryOptions,
+    countryPlayerCounts,
     creationInfo,
     dataLoadFailed,
     discordData,
@@ -217,6 +219,12 @@ export function renderCreateCharacterClientView(
                     </span>
                     <span className="mt-0.5 block truncate text-body-sm text-muted">
                       {option.desc}
+                    </span>
+                    <span className="mt-1 inline-flex items-center rounded-full border border-card-border bg-card-muted px-2 py-0.5 text-caption tabular-nums text-muted">
+                      {formatCount(countryPlayerCounts[option.id.toUpperCase()] ?? 0)}{" "}
+                      {(countryPlayerCounts[option.id.toUpperCase()] ?? 0) === 1
+                        ? "player"
+                        : "players"}
                     </span>
                   </span>
                   <span

@@ -21,6 +21,9 @@ vi.mock("@/lib/auth/intakeStatus", () => ({
     return mocks.intake;
   },
 }));
+vi.mock("@/lib/world/countryPlayerCounts", () => ({
+  loadCountryPlayerCounts: async () => ({ US: 12 }),
+}));
 vi.mock("./CreateCharacterClient", () => ({ default: () => <div>creation form</div> }));
 vi.mock("@/components/intake/IntakeBlockedBeacon", () => ({ IntakeBlockedBeacon: () => null }));
 

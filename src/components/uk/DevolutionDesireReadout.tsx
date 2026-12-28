@@ -8,6 +8,7 @@ import {
 } from "@/lib/referendum/rules/sovereigntyRegions";
 import type { DevolutionPolicy } from "@/lib/db/types/governorOfficeState";
 import type { IndependenceDesireDriftPerRegion } from "@/lib/governorOffice/devolution/rules";
+import { WhyThisMoved, type DeltaReason } from "@/components/ui/WhyThisMoved";
 import {
   forecastIndependenceDesire,
   MEAN_REVERSION_TARGET,
@@ -82,8 +83,25 @@ export function DevolutionDesireReadout({ data }: { data: DesireReadoutData }) {
     ],
     [t("recovery", { value: MEAN_REVERSION_TARGET }), data.drivers.meanReversion],
   ] as const;
+  const whyReasons: DeltaReason[] = rows.map(([label, delta]) => ({
+    label,
+    delta,
+    detail:
+      delta > 0
+        ? "Pushes desire upward this turn."
+        : delta < 0
+          ? "Pulls desire downward this turn."
+          : "No push this turn.",
+  }));
   return (
     <div className="space-y-6">
+      <WhyThisMoved
+        title="Why sovereignty desire moved"
+        summary="Top factors changing regional desire this turn."
+        totalDelta={data.delta}
+        unit=" pts"
+        reasons={whyReasons}
+      />
       <section className="rounded-xl border border-card-border bg-card p-6">
         <h2 className="text-body text-muted">{t(keys.desire)}</h2>
         <div className="mt-2 text-display font-bold tabular-nums">{data.previous.toFixed(2)}</div>

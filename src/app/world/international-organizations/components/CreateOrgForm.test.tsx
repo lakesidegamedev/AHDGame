@@ -63,7 +63,7 @@ describe("CreateOrgForm", () => {
     fireEvent.click(screen.getByText("Found organization"));
     expect(
       screen.getByText(
-        /not match a built-in org \(EU, NATO, UN, Commonwealth, Warsaw Pact, Non-Aligned, COMECON, Minerals Club, Adaptation Pact, AI Accord, Arctic, Space Traffic\)/
+        /not match a built-in org \(EU, NATO, UN, Commonwealth, Warsaw Pact, Non-Aligned, COMECON, Minerals Club, Adaptation Pact, AI Accord, Arctic, Space Traffic, G7, BRICS, SCO, G20, WTO, WHO, Refugee Compact, Paris Accord\)/
       )
     ).toBeTruthy();
   });

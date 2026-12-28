@@ -1,10 +1,16 @@
 "use client";
 
+import { useState } from "react";
 import type { ManpowerView, MilitaryUnitView } from "../../useCabinetOffice";
 import { ManpowerPanel } from "./ManpowerPanel";
 import { POSTURES } from "@/lib/constants/military";
 import { RESERVE_THEATER_ID } from "@/lib/military/theaters";
 import { Badge } from "../dossier/Badge";
+import {
+  COMMANDER_TACTICS,
+  COMMANDER_TACTIC_LABELS,
+  type CommanderTactic,
+} from "@/lib/military/rules/commanderTactics";
 
 /** A unit's location label. Conflicts are dynamic now, so a non-reserve location is
  *  the conflict id itself (its display name is threaded in by the conflict board). */
@@ -26,6 +32,44 @@ export function MilitaryOperationsTab({
   canWrite?: boolean;
 }) {
   const forward = units.filter((u) => u.posture === "forward" || u.posture === "alert");
+  const [templateId, setTemplateId] = useState("peer_armored");
+  const [playerTactic, setPlayerTactic] = useState<CommanderTactic>("standard");
+  const [exerciseMsg, setExerciseMsg] = useState<string | null>(null);
+  const [exerciseErr, setExerciseErr] = useState<string | null>(null);
+  const [running, setRunning] = useState(false);
+
+  async function runWargame(commit: boolean) {
+    if (!countryCode || !positionId || running) return;
+    setRunning(true);
+    setExerciseErr(null);
+    setExerciseMsg(null);
+    try {
+      const res = await fetch(
+        `/api/country/${countryCode}/executive/cabinet/${positionId}/military/wargame`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ templateId, playerTactic, reconLevel: 1, commit }),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setExerciseErr(typeof data?.error === "string" ? data.error : "Exercise failed.");
+        return;
+      }
+      const ex = data.exercise;
+      setExerciseMsg(
+        `${ex.templateLabel}: ${ex.oddsPct}% odds (+/-${ex.uncertaintyBandPct}%), ${ex.result.verdict}. ${ex.tacticMatchup.note}` +
+          (data.committed
+            ? ` Committed: +${data.readinessPulse} readiness, +${data.generalXpPulse} general XP.`
+            : " Dry run only (no live changes).")
+      );
+    } catch {
+      setExerciseErr("Could not reach the wargame endpoint.");
+    } finally {
+      setRunning(false);
+    }
+  }
 
   return (
     <div className="space-y-4">
@@ -66,6 +110,58 @@ export function MilitaryOperationsTab({
               </Badge>
             ))}
           </div>
+        </div>
+      )}
+
+      {countryCode && positionId && (
+        <div className="gov-panel space-y-3 rounded-xl p-4">
+          <div className="dossier-label text-muted">Peacetime Wargames</div>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Wargame scenario"
+              value={templateId}
+              onChange={(e) => setTemplateId(e.target.value)}
+              className="rounded border border-card-border bg-card px-2.5 py-1.5 text-body-sm text-foreground"
+            >
+              <option value="peer_armored">Peer Armored Corps</option>
+              <option value="mountain_defense">Highland Defense</option>
+              <option value="littoral_amphib">Coastal Amphibious</option>
+              <option value="air_heavy_blitz">Air-Land Blitz</option>
+              <option value="insurgency_hold">Protracted Insurgency</option>
+            </select>
+            <select
+              aria-label="Wargame tactic"
+              value={playerTactic}
+              onChange={(e) => setPlayerTactic(e.target.value as CommanderTactic)}
+              className="rounded border border-card-border bg-card px-2.5 py-1.5 text-body-sm text-foreground"
+            >
+              {COMMANDER_TACTICS.map((t) => (
+                <option key={t} value={t}>
+                  {COMMANDER_TACTIC_LABELS[t]}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              disabled={running}
+              onClick={() => runWargame(false)}
+              className="rounded border border-card-border bg-card px-3 py-1.5 text-body-sm font-medium text-foreground"
+            >
+              Run Dry Sim
+            </button>
+            {canWrite && (
+              <button
+                type="button"
+                disabled={running}
+                onClick={() => runWargame(true)}
+                className="rounded border border-card-border bg-card px-3 py-1.5 text-body-sm font-semibold text-foreground"
+              >
+                Conduct Exercise
+              </button>
+            )}
+          </div>
+          {exerciseErr && <p className="text-body-sm text-error">{exerciseErr}</p>}
+          {exerciseMsg && <p className="text-body-sm text-muted">{exerciseMsg}</p>}
         </div>
       )}
 

@@ -3,7 +3,7 @@ import { useTranslations } from "next-intl";
 import { REG_DRIVE_MAX_BOOST_PER_STATE } from "@/lib/parties/registrationDrive";
 import type { PartyData } from "../../../../../../lib/parties/dto/partyView";
 import type { TreasuryAction } from "./treasuryReducer";
-import { fmt } from "./helpers";
+import { useFmt } from "./helpers";
 
 interface TreasuryRegistrationControlProps {
   party: PartyData;
@@ -21,6 +21,7 @@ export function TreasuryRegistrationControl({
   dispatch,
   onSave,
 }: TreasuryRegistrationControlProps) {
+  const fmt = useFmt();
   const t = useTranslations("parties.registrationPresence");
   const registrationSpend = Math.floor(
     party.expectedHourlyIncome * (registrationForm.percent / 100)

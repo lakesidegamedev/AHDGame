@@ -9,13 +9,19 @@ import type { ConstitutionalReformTarget } from "@/lib/db/types/legislation";
 export const CONSTITUTIONAL_REFORM_TARGETS: readonly ConstitutionalReformTarget[] = [
   "parliamentaryRepublic",
   "parliamentaryMonarchy",
+  "semiConstitutionalMonarchy",
+  "absoluteMonarchy",
   "presidential",
+  "semiPresidential",
 ] as const;
 
 export const CONSTITUTIONAL_REFORM_LABELS: Record<ConstitutionalReformTarget, string> = {
   parliamentaryRepublic: "Parliamentary Republic",
   parliamentaryMonarchy: "Constitutional Monarchy",
+  semiConstitutionalMonarchy: "Semi-Constitutional Monarchy",
+  absoluteMonarchy: "Absolute Monarchy",
   presidential: "Presidential Republic",
+  semiPresidential: "Semi-Presidential Republic",
 };
 
 export const CONSTITUTIONAL_REFORM_DESCRIPTIONS: Record<ConstitutionalReformTarget, string> = {
@@ -23,16 +29,48 @@ export const CONSTITUTIONAL_REFORM_DESCRIPTIONS: Record<ConstitutionalReformTarg
     "A head of government holds power by legislative confidence alongside a ceremonial President.",
   parliamentaryMonarchy:
     "A head of government holds power by legislative confidence beneath a constitutional monarch.",
+  semiConstitutionalMonarchy:
+    "A monarch shares executive authority and veto powers alongside an elected parliament and cabinet.",
+  absoluteMonarchy:
+    "A monarch exercises full sovereign executive authority without legislative confidence votes.",
   presidential:
     "A directly elected President leads the executive independently of legislative confidence.",
+  semiPresidential:
+    "A directly elected President shares executive authority with a Prime Minister accountable to parliament.",
 };
+
+/** What players should expect before they put the monarchy to a vote. */
+export const MONARCHY_CHANGE_NOTE =
+  "Ending or restoring a monarchy also changes the head of state. Approval moves at once, more against you in traditional countries, and the losing side keeps pressing to undo it for years.";
+
+export function isMonarchySystem(system: GovernmentType | undefined): boolean {
+  return (
+    system === "parliamentaryMonarchy" ||
+    system === "semiConstitutionalMonarchy" ||
+    system === "absoluteMonarchy"
+  );
+}
+
+export function isRepublicanSystem(system: GovernmentType | undefined): boolean {
+  return (
+    system === "parliamentaryRepublic" || system === "presidential" || system === "semiPresidential"
+  );
+}
 
 export function isConstitutionalReformTarget(value: unknown): value is ConstitutionalReformTarget {
   return (
     value === "parliamentaryRepublic" ||
     value === "parliamentaryMonarchy" ||
-    value === "presidential"
+    value === "semiConstitutionalMonarchy" ||
+    value === "absoluteMonarchy" ||
+    value === "presidential" ||
+    value === "semiPresidential"
   );
+}
+
+/** Required supermajority fraction for a constitutional reform target. */
+export function constitutionalReformThreshold(target: ConstitutionalReformTarget): number {
+  return target === "absoluteMonarchy" ? 0.75 : 2 / 3;
 }
 
 /** True when any provision on a bill proposes a constitutional reform. */
@@ -56,17 +94,22 @@ export function constitutionalReformAlignment(
     // Reform-minded legislators back democratic transition; hardliners resist.
     return Math.max(-1, Math.min(1, -clampedSocial * 0.4 + 0.2));
   }
-  if (targetSystem === "parliamentaryMonarchy") {
-    // Social conservatives lean toward constitutional monarchy; progressives prefer republican forms.
+  if (targetSystem === "absoluteMonarchy") {
+    return clampedSocial * 0.85 - 0.25;
+  }
+  if (targetSystem === "parliamentaryMonarchy" || targetSystem === "semiConstitutionalMonarchy") {
+    // Social conservatives lean toward monarchical continuity; progressives prefer republican forms.
     return clampedSocial * 0.6;
   }
-  if (currentSystem === "parliamentaryMonarchy") {
+  if (isMonarchySystem(currentSystem) && isRepublicanSystem(targetSystem)) {
     // Disestablishing a monarchy draws progressive support and conservative opposition.
     return -clampedSocial * 0.6;
   }
   if (targetSystem === "presidential") {
-    // Presidential concentration appeals modestly right of center vs parliamentary dispersion.
     return clampedSocial * 0.3;
+  }
+  if (targetSystem === "semiPresidential") {
+    return clampedSocial * 0.15;
   }
   return -clampedSocial * 0.3;
 }

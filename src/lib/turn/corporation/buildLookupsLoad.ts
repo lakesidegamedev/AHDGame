@@ -55,6 +55,7 @@ import { manufacturingProductProjectsV2Collection } from "@/lib/db/repositories/
 
 type CorporationTurnOmittedField =
   | "groupSupplyBasis"
+  | "sprawlSlots"
   | "description"
   | "bankUnderwritingReceipts"
   | "editorialStance"
@@ -137,6 +138,7 @@ const CORPORATION_TURN_BASE_PROJECTION = {
   boardNppVoteStats: 1,
   boardReputation: 1,
   boardScandals: 1,
+  boardMode: 1,
   boardSeatCount: 1,
   ceoCompensation: 1,
   doInsuranceCoverage: 1,

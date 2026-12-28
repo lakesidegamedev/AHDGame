@@ -42,6 +42,7 @@ import { SA_ECONOMY } from "@/lib/countries/sa/economy";
 import { IR_ECONOMY } from "@/lib/countries/ir/economy";
 import { MX_ECONOMY } from "@/lib/countries/mx/economy";
 import { ZA_ECONOMY } from "@/lib/countries/za/economy";
+import { AR_ECONOMY } from "@/lib/countries/ar/economy";
 
 /**
  * Mapping from country to the "stateId" used in collections like statePolicies
@@ -94,6 +95,7 @@ export const NATIONAL_POLICY_STATE_IDS: Record<CountryId, string> = {
   IR: IR_ECONOMY.nationalPolicyStateId,
   MX: MX_ECONOMY.nationalPolicyStateId,
   ZA: ZA_ECONOMY.nationalPolicyStateId,
+  AR: AR_ECONOMY.nationalPolicyStateId,
 };
 
 export function getNationalStateId(countryId: CountryId): string {

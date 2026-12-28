@@ -22,7 +22,6 @@ import { partyStrengthPressureCollection } from "@/lib/db/repositories/partyStre
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import type { GameState } from "@/lib/db/types/gameState";
 import { organizationOpeningRefusal } from "@/lib/parties/rules/organizationOpening";
-import { checkEarlyNationalOrgCap } from "@/lib/parties/checkEarlyOrgCap";
 
 /**
  * Canonical Build Org projection, shared by the
@@ -75,7 +74,7 @@ export type BuildOrgPreviewResult =
     }
   | {
       ok: false;
-      reason: "no-presence" | "auth" | "insufficient-funds" | "opening-delay" | "early-cap";
+      reason: "no-presence" | "auth" | "insufficient-funds" | "opening-delay";
       message: string;
     };
 
@@ -213,16 +212,6 @@ export async function computeBuildOrgPreview(
     };
   }
   const scope = resolveBuildOrgScope(spenderParty, spenderRow, authUser, preferredScope);
-  const earlyCapRefusal = await checkEarlyNationalOrgCap(db, {
-    countryId,
-    partyId: String(spenderParty.sequentialId),
-    scope,
-    currentTurn: clock?.currentTurn,
-  });
-  if (earlyCapRefusal) {
-    return { ok: false, reason: "early-cap", message: earlyCapRefusal };
-  }
-
   const pressureRow = await partyStrengthPressureCollection(db).findOne({
     _id: `${countryId}_${spenderParty.sequentialId}_${upperRegionId}`,
   });

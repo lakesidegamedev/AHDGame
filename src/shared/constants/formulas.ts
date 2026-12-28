@@ -160,18 +160,17 @@ export function calculateNetNationalInfluencePerTurn(
  */
 export function getLegislationEffectDelta(effectDirection: number): number {
   if (effectDirection === 0) return 0;
-  const magnitude = 0.5; // Small fixed magnitude per signed bill
+  const magnitude = 1.0; // Direct pulse per signed bill
   return effectDirection > 0 ? magnitude : -magnitude;
 }
 
 // Policy Effect Constants
-export const POLICY_TAU = 139; // Time constant for metric decay (turns) - ~96 turn half-life (2 in-game years)
+export const POLICY_TAU = 72; // Time constant for metric decay (turns) - ~50 turn half-life (~1 in-game year)
 export const REACTION_HALF_LIFE = 12; // Turns until policy reaction is 50%
 export const VOTE_IMPACT_HALF_LIFE = 24; // Turns until vote impact is 50%
-// Max decay-path points one law can move a metric (before scope multiplier). Kept at
-// 12 so STATE/regional laws (scope 1) stay modest; NATIONAL laws get their
-// extra reach via a raised, normalized federal multiplier (below).
-export const MAX_EFFECT_PER_LAW = 12;
+// Max decay-path points one law can move a metric (before scope multiplier).
+// Tuned for Statecraft & Steel (1.25) so enacted laws move the needle clearly.
+export const MAX_EFFECT_PER_LAW = 18;
 
 /**
  * Convexity of the intensity→magnitude curve. gamma < 1 makes the
@@ -240,7 +239,7 @@ export function getFederalMultiplier(countryId: string): number {
  * against the balance simulation (educationSpending, medianIncome ≈ 4.4%). Applied ONLY
  * to the decay path — the tick path keeps its per-country {@link getFederalMultiplier}.
  */
-export const NATIONAL_LAW_DECAY_MULTIPLIER = 0.21;
+export const NATIONAL_LAW_DECAY_MULTIPLIER = 0.35;
 
 /**
  * The scope a policy's DECAY contribution should use: state/regional laws (scope 1) keep

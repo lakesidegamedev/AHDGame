@@ -87,6 +87,7 @@ describe("region metrics route — approvalHistory", () => {
       modifiers: [],
       stateAverage: 63,
       nationalAdjustments: [],
+      lastMove: null,
     });
     const { GET } = await import("./route");
     const response = await GET(

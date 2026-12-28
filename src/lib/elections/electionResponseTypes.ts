@@ -134,6 +134,8 @@ export interface ElectionResponse {
   usPresidentialRunoffId?: string;
   usPresidentialFirstRoundId?: string;
   specialPresidentRound?: 1 | 2;
+  /** Second round of a two-round presidential election, in any country. */
+  isRunoff?: boolean;
   allocationMethod?: import("@/lib/constants/countries").ElectionMethod;
   state: string;
   countryId: string;

@@ -96,16 +96,16 @@ export const CLIMATE_MIGRATION_DEF = buildWaveFamilyDef({
     {
       category: "social",
       field: "socialCohesion",
-      swing: -0.02,
+      swing: -0.05,
       label: "Tension over housing and services",
     },
     {
       category: "economic",
       field: "unemploymentRate",
-      swing: 0.003,
+      swing: 0.012,
       label: "Job competition at the margins",
     },
-    { category: "society", field: "democraticHealth", swing: -0.01, label: "Polarised politics" },
+    { category: "society", field: "democraticHealth", swing: -0.03, label: "Polarised politics" },
   ],
-  approvalSwing: -0.01,
+  approvalSwing: -0.035,
 });

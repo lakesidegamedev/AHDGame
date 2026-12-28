@@ -49,6 +49,7 @@ import { SA_MAP_REGISTRY } from "@/lib/countries/sa/geographyFacts";
 import { IR_MAP_REGISTRY } from "@/lib/countries/ir/geographyFacts";
 import { MX_MAP_REGISTRY } from "@/lib/countries/mx/geographyFacts";
 import { ZA_MAP_REGISTRY } from "@/lib/countries/za/geographyFacts";
+import { AR_MAP_REGISTRY } from "@/lib/countries/ar/geographyFacts";
 
 export interface CountryMapConfig {
   /** Country ID */
@@ -139,6 +140,7 @@ export const COUNTRY_MAP_REGISTRY: Record<CountryId, CountryMapConfig> = {
   IR: IR_MAP_REGISTRY,
   MX: MX_MAP_REGISTRY,
   ZA: ZA_MAP_REGISTRY,
+  AR: AR_MAP_REGISTRY,
 };
 
 /**

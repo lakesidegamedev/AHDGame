@@ -11,6 +11,8 @@ import { getGameStateCollection } from "@/lib/db/collections";
 import { getNationWorldSnapshots } from "@/lib/world/nationWorldSnapshots";
 import { publicPageMetadata } from "@/lib/siteMetadata";
 import { loadWorldEntityMapSnapshot } from "@/lib/world/worldEntityMapLoader";
+import { loadActiveWarCountryIds } from "@/lib/world/activeWarCountries";
+import { loadCountryPlayerCounts } from "@/lib/world/countryPlayerCounts";
 import { loadBlocMapData } from "@/lib/world/blocMembership";
 import {
   loadWorldGoverningStyleData,
@@ -57,6 +59,8 @@ export default async function WorldPage() {
     postureMapData,
     governingStyleMapData,
     legacyFinances,
+    activeWarCountryIds,
+    countryPlayerCounts,
   ] = await Promise.all([
     getNationWorldSnapshots(db, preset),
     loadWorldEntityMapSnapshot(db, preset, gameState?.regionMode),
@@ -66,6 +70,8 @@ export default async function WorldPage() {
     loadWorldPostureMapData(db, preset),
     loadWorldGoverningStyleData(db, preset),
     loadLegacyServiceSnapshots(db, preset),
+    loadActiveWarCountryIds(db),
+    loadCountryPlayerCounts(db),
   ]);
   // Availability depends on the full country registry. Resolve it here so the
   // client table receives plain values instead of shipping that registry.
@@ -77,6 +83,7 @@ export default async function WorldPage() {
       snapshot: nationSnapshots[id],
       governmentTypeLabel: config.governmentTypeLabel,
       executiveTitle: config.executiveTitle,
+      playerCount: countryPlayerCounts[id] ?? 0,
       backgroundCountry: isRpBackgroundCountry(preset, id, gameState?.regionMode),
     };
   });
@@ -90,6 +97,7 @@ export default async function WorldPage() {
       postureMapData={postureMapData}
       governingStyleMapData={governingStyleMapData}
       legacyFinances={legacyFinances}
+      activeWarCountryIds={activeWarCountryIds}
     />
   );
 }

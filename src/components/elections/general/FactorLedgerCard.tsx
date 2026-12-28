@@ -15,6 +15,7 @@
 
 import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
+import { WhyThisMoved } from "@/components/ui/WhyThisMoved";
 import { bucketLabel } from "@/lib/demographics/bucketLabels";
 import type {
   FactorLedgerSnapshot,
@@ -159,6 +160,7 @@ export function FactorLedgerCard({
 
   if (!data || national.length === 0) return null;
 
+  const move = data.shareMoves?.find((row) => row.candidateId === focus?.candidateId);
   const focusDisplay = focus ? candidateById.get(focus.candidateId) : undefined;
   const positiveColor = focusDisplay?.color ?? "#22c55e";
   const focusName = focusDisplay?.name ?? t("factorLedger.candidateFallback");
@@ -197,6 +199,16 @@ export function FactorLedgerCard({
               {t("factorLedger.baseline")}: {Math.round(focus.nominalWeight).toLocaleString()}
             </span>
           </div>
+          {move && move.reasons.length > 0 && (
+            <div className="mb-3">
+              <WhyThisMoved
+                title={t("factorLedger.movedTitle")}
+                summary={t("factorLedger.movedSummary")}
+                totalDelta={move.total}
+                reasons={move.reasons.map((reason) => ({ ...reason, detail: "" }))}
+              />
+            </div>
+          )}
           <div className="flex flex-col gap-2">
             {focus.factors.map((f) => (
               <FactorRow key={f.key} factor={f} maxAbs={maxAbs} positiveColor={positiveColor} />

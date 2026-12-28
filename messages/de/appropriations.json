@@ -72,6 +72,13 @@
       "newProgramsSlice": "Neue Programme",
       "subsidiesSlice": "Subventionen",
       "segments": {
+        "welfare": "Sozialhilfe",
+        "social": "Soziale Dienste",
+        "publicSafety": "Öffentliche Sicherheit",
+        "transport": "Verkehr",
+        "housing": "Wohnungswesen",
+        "other": "Sonstiges",
+        "sectorSubsidies": "Branchensubventionen",
         "healthcare": "Gesundheit",
         "defense": "Verteidigung",
         "economy": "Wirtschaft",
@@ -476,6 +483,13 @@
       "collectedFromCorpCashNote": "Direkt pro Runde aus den Unternehmensmitteln eingezogen",
       "backgroundEconomyNetted": "Hintergrundwirtschaft (saldiert)",
       "residualGdpBaseNote": "Verbleibende BIP-Bemessungsgrundlage nach Abzug erfasster Unternehmensbasen"
+    },
+    "serviceFunding": {
+      "title": "Öffentliche Leistungen in Runde {turn}",
+      "note": "Der Jahresplan und die aktuell bewilligten Ausgaben stehen hier im Vergleich. Die tatsächlichen Zahlungen sind im Kassenbericht aufgeführt.",
+      "service": "Bereich",
+      "planned": "Jahresplan",
+      "available": "Bewilligt"
     }
   }
 }

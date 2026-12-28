@@ -5,6 +5,7 @@ import { RegionalMetricCard } from "@/components/metrics/RegionalMetricCard";
 import type { MetricCategoryId, StateMetricValue } from "@/lib/db/types/stateMetrics";
 import { regionMetricUrl } from "@/lib/urls";
 import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";
+import { useCountryCurrencyPrefix } from "@/hooks/useCountryCurrency";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { getCountryRegionLabels } from "@/lib/country/countryRegionLabels";
 import {
@@ -45,6 +46,7 @@ export function MetricsCategoryDisplay({
   stateId,
   countryId,
 }: MetricsCategoryDisplayProps) {
+  const currencyPrefix = useCountryCurrencyPrefix();
   const allDefinitions = METRIC_DEFS_BY_CATEGORY[categoryId];
 
   if (!allDefinitions) {
@@ -103,9 +105,7 @@ export function MetricsCategoryDisplay({
           {renderList.map(({ key, def, value: metricValue }) => {
             const natAvg = nationalAverages?.[key];
             const prefix =
-              def.formatPrefix === "$" && countryId
-                ? getCurrencyPrefix(countryId)
-                : def.formatPrefix;
+              def.formatPrefix === "$" && countryId ? currencyPrefix(countryId) : def.formatPrefix;
             return (
               <MetricCard
                 key={key}

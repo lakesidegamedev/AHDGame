@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import { getCountryFlagUrlForEra, resolveCountryFlagCode } from "@/lib/constants/flags";
+import { getSupportedBackgroundFlagCodes } from "@/lib/world/macro/nationProfiles";
 
 /** ISO 3166-1 alpha-2 codes we support (flagcdn uses lowercase). */
 const CONFIG_CODES = new Set(
@@ -8,7 +9,11 @@ const CONFIG_CODES = new Set(
 );
 // Countries not yet in COUNTRY_CONFIGS but needed for flag display
 const EXTRA_CODES = ["RU", "CN", "AU", "EU"];
-const SUPPORTED_CODES = new Set([...CONFIG_CODES, ...EXTRA_CODES]);
+const SUPPORTED_CODES = new Set([
+  ...CONFIG_CODES,
+  ...EXTRA_CODES,
+  ...getSupportedBackgroundFlagCodes(),
+]);
 
 // GET /api/flags/country/[code] — Redirects to the Flagcdn country flag image by ISO 3166-1 alpha-2 code.
 // Using a redirect instead of proxying eliminates function execution time and prevents timeouts.

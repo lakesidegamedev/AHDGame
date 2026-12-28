@@ -2,7 +2,7 @@
  * Timing and tally rules for formal board votes. Pure data in, plain data out.
  */
 
-export const BOARD_VOTE_MIN_TURNS = 6;
+export const BOARD_VOTE_MIN_TURNS = 3;
 export const BOARD_REMOVAL_VOTE_COOLDOWN_TURNS = 24;
 export const BOARD_REMOVAL_VOTE_PASS_PCT = 60;
 

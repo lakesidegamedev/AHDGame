@@ -79,7 +79,7 @@ export default function MetricDetailPage({
 
   const fmt = (val: number) => {
     if (!def) return String(val);
-    return formatMetricValue(def, val, countryId);
+    return formatMetricValue(def, val, countryId, preset);
   };
 
   if (loading) {

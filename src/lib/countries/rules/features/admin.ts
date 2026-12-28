@@ -2,6 +2,7 @@
 import type { CountryId } from "@/lib/constants/countriesCore";
 
 export const ADMIN_FEATURES = {
+  arAdmin: ["AR"],
   auAdmin: ["AU"],
   bgAdmin: ["BG"],
   brAdmin: ["BR"],

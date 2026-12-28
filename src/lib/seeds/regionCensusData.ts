@@ -63,6 +63,7 @@ import { SA_GEOGRAPHY } from "@/lib/countries/sa/geography";
 import { IR_GEOGRAPHY } from "@/lib/countries/ir/geography";
 import { MX_GEOGRAPHY } from "@/lib/countries/mx/geography";
 import { ZA_GEOGRAPHY } from "@/lib/countries/za/geography";
+import { AR_GEOGRAPHY } from "@/lib/countries/ar/geography";
 import { GR_GEOGRAPHY } from "@/lib/countries/gr/geography";
 import { AT_GEOGRAPHY } from "@/lib/countries/at/geography";
 import { FI_GEOGRAPHY } from "@/lib/countries/fi/geography";
@@ -127,6 +128,7 @@ export const CENSUS_BUNDLES: Partial<Record<CountryId, PresetBundles>> = {
   IR: IR_GEOGRAPHY.censusBundles,
   MX: MX_GEOGRAPHY.censusBundles,
   ZA: ZA_GEOGRAPHY.censusBundles,
+  AR: AR_GEOGRAPHY.censusBundles,
 };
 
 import { frRegionCensusData2019 } from "@/lib/countries/fr/data/frRegionCensusData2019";
