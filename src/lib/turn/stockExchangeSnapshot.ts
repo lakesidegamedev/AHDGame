@@ -69,8 +69,8 @@ import type { CountryId } from "@/lib/constants/countries";
 import {
   getExchangeForCountry,
   getExchangeNamesMap,
+  getExchangesForPreset,
 } from "@/lib/stockExchange/rules/exchangeRegistry";
-import { ALL_EXCHANGES } from "@/lib/constants/exchangeRegistryTables";
 import { getControllingCorporateParent } from "@/lib/corporations/corporateOwnership";
 import { sectorEconomicRevenue } from "@/lib/corporations/sectorRevenueBasis";
 import { corpLevelDailyCosts } from "./corpLevelDailyCosts";
@@ -386,6 +386,7 @@ export async function generateStockExchangeSnapshots(
               currentYear: 1,
               currentTurn: 1,
               startingYear: 1,
+              preset: 1,
             },
           }
         ),
@@ -827,13 +828,20 @@ export async function generateStockExchangeSnapshots(
 
       const corpNameById = new Map(corporations.map((corp) => [corp._id.toString(), corp.name]));
 
+      const activePreset =
+        typeof eraGameState?.preset === "string" ? eraGameState.preset : undefined;
+      const presetExchanges = getExchangesForPreset(activePreset);
+      const presetExchangeNames = getExchangeNamesMap(activePreset);
+
       function getExchange(corp: Corporation): string | null {
         // No fallback. A corp whose country has no configured venue gets null and
         // is filtered out of every per-venue snapshot below; it still appears in
         // `global`, which lists everything. The previous `?? "NYSE"` silently put
         // Soviet, East German and French state enterprises on the New York
         // exchange.
-        return corp.countryId ? (getExchangeForCountry(corp.countryId) ?? null) : null;
+        return corp.countryId
+          ? (getExchangeForCountry(corp.countryId, activePreset) ?? null)
+          : null;
       }
 
       function buildListing(corp: Corporation): StockExchangeListing {
@@ -1031,7 +1039,7 @@ export async function generateStockExchangeSnapshots(
       let totalPrivateCorpCount = 0;
       for (const row of privateCorpRows) {
         totalPrivateCorpCount += row.count;
-        const exchangeName = row._id ? getExchangeForCountry(row._id) : undefined;
+        const exchangeName = row._id ? getExchangeForCountry(row._id, activePreset) : undefined;
         if (exchangeName) {
           privateCorpCountByExchange.set(
             exchangeName,
@@ -1040,8 +1048,8 @@ export async function generateStockExchangeSnapshots(
         }
       }
 
-      // Build per-exchange snapshots dynamically from registry
-      const snapshots: StockExchangeSnapshot[] = ALL_EXCHANGES.map((ex) => ({
+      // Build per-exchange snapshots dynamically from registry for the active preset.
+      const snapshots: StockExchangeSnapshot[] = presetExchanges.map((ex) => ({
         _id: ex.apiKey,
         turn: currentTurn,
         exchangeName: ex.exchangeName,
@@ -1053,7 +1061,7 @@ export async function generateStockExchangeSnapshots(
       snapshots.push({
         _id: "global",
         turn: currentTurn,
-        exchangeName: EXCHANGE_NAMES.global ?? "Global Markets",
+        exchangeName: presetExchangeNames.global ?? EXCHANGE_NAMES.global ?? "Global Markets",
         listings: allListings,
         unlistedPrivateCount: totalPrivateCorpCount,
         createdAt: now,

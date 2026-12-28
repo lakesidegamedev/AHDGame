@@ -10,7 +10,7 @@ export interface ActionCard {
   flavor: string;
   actionCost: number;
   fundCost: (char: Character) => number | null;
-  fundLabel: (char: Character) => string;
+  fundLabel: (char: Character, preset?: string) => string;
   effect: string;
   /**
    * One plain sentence explaining what makes the effect vary, for effects whose

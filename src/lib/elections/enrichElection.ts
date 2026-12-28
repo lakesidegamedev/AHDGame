@@ -74,6 +74,7 @@ import { projectDistrictedSeats } from "@/lib/redistricting/districtedHouseResol
 import { buildPrimaryShareMap } from "@/lib/elections/resolution/generalResolutionHelpers";
 import { selectEndedDisplayCandidates } from "@/lib/elections/endedResultsCandidates";
 import { selectGeneralPhaseDisplayCandidates } from "@/lib/elections/generalPhaseCandidates";
+import { isUnlimitedPartyCandidatesElection } from "@/lib/elections/rules/generalOnly";
 
 import { loadApportionment } from "@/lib/elections/apportionment";
 
@@ -416,7 +417,11 @@ async function prepare_enrichElection(
   // resolution, and multi-advance races. Always include the current user's
   // candidate even if they lost the primary.
   let displayCandidates: EnrichedCandidate[] = primaryCandidates;
-  if (!inPrimary && !isEnded) {
+  if (
+    !inPrimary &&
+    !isEnded &&
+    !isUnlimitedPartyCandidatesElection(election, gameState?.regionMode)
+  ) {
     displayCandidates = selectGeneralPhaseDisplayCandidates(enrichedWithYou, primaryAdvanceCount);
   } else if (isEnded) {
     // Final results show the field that actually contested the general. Ended
@@ -682,6 +687,7 @@ async function prepare_enrichElection(
   let snapshotHistory: SnapshotEntry[] | null = null;
   let generalVotes: GeneralVotesData | null = null;
   let myEndorsedCandidateId: string | null = null;
+  let myCountryId: string | null = null;
   let myPartyId: string | null = null;
   let myCampaignId: string | null = null;
   /** Read-through of the tally's economic-referendum snapshot (president only). */
@@ -772,6 +778,12 @@ async function prepare_enrichElection(
         myCampaignId = value;
       },
       myCharId,
+      get myCountryId() {
+        return myCountryId;
+      },
+      set myCountryId(value: typeof myCountryId) {
+        myCountryId = value;
+      },
       get myEndorsedCandidateId() {
         return myEndorsedCandidateId;
       },

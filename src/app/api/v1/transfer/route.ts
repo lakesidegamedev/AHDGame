@@ -7,6 +7,7 @@ import { parseJsonBody, schemas } from "@/lib/api/validate";
 import { requireUserApiKey } from "@/lib/api/userApiAuth";
 import { requirePlayerTransfersEnabled } from "@/lib/api/requirePlayerTransfers";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
+import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import { getHomeCurrency, loadCharacterFxRate } from "@/lib/currency/characterFunds";
 import {
   executeCharacterTransfer,
@@ -81,7 +82,8 @@ export async function POST(request: Request) {
       return errorResponse(400, "You need a character to transfer funds");
     }
 
-    const senderCurrency = getHomeCurrency(sender);
+    const worldPreset = await getGameStatePresetOrDefault(db);
+    const senderCurrency = getHomeCurrency(sender, worldPreset);
     const { rate: homeFxRate } = forexEnabled
       ? await loadCharacterFxRate(db, senderCurrency)
       : { rate: 1 };

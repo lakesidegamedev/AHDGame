@@ -8,6 +8,7 @@ import {
 import { pendingStockTaxReceipt } from "@/lib/corporations/rules/stockTaxReceipt";
 import { ObjectId, type Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
+import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import { requireCorporationActionsEnabled } from "@/lib/api/requireCorporationActions";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
@@ -217,7 +218,8 @@ export async function settleListingOffer(
         { projection: { countryId: 1, name: 1 } }
       )
     : null;
-  const sellerCurrency = sellerChar ? getHomeCurrency(sellerChar) : "USD";
+  const worldPreset = await getGameStatePresetOrDefault(db);
+  const sellerCurrency = sellerChar ? getHomeCurrency(sellerChar, worldPreset) : "USD";
   let sellerFxRate = 1.0;
   if (!listing.sellerCorporationId && forexEnabled) {
     const fxResult = await loadCharacterFxRate(db, sellerCurrency);
@@ -233,7 +235,9 @@ export async function settleListingOffer(
         { projection: { countryId: 1, name: 1 } }
       )
     : null;
-  const buyerCurrency = buyerCharForRefund ? getHomeCurrency(buyerCharForRefund) : "USD";
+  const buyerCurrency = buyerCharForRefund
+    ? getHomeCurrency(buyerCharForRefund, worldPreset)
+    : "USD";
   let buyerFxRate = 1.0;
   if (refund > 0 && !offer.buyerCorporationId && forexEnabled) {
     const fxResult = await loadCharacterFxRate(db, buyerCurrency);

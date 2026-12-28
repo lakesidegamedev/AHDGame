@@ -249,8 +249,8 @@ export function BankingHubClient() {
   const lenders = target ? participatingBanks(data, target) : [];
   const primary = data.centralBanks.find((b) => b.isPrimary);
   const primaryCountryName =
-    primary?.countryName ??
     data.privateBanks.find((b) => b.countryId === data.primaryCountryId)?.countryName ??
+    primary?.countryName ??
     data.primaryCountryId;
   const resolvedTab: HubTab = data.privateBankingEnabled ? activeTab : "central";
   const arrearsLoans = (data.loans ?? []).filter(

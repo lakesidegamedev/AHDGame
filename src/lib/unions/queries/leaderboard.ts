@@ -2,7 +2,7 @@ import type { Db } from "mongodb";
 import type { CorporateSector } from "@/lib/db/types/corporation";
 import { OPERATING_SECTOR_TYPE_LABELS } from "@/lib/constants/corporations";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
+import { COUNTRY_CURRENCY_MAP, getSeedCurrencyCode } from "@/lib/constants/currencies";
 import { loadCampaignCurrencyRates } from "@/lib/campaigns/campaignCurrency";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
@@ -145,7 +145,10 @@ export async function loadUnionsLeaderboard(
         demandedWageLevel: u.demandedWageLevel,
         // Budget ban flag is authoritative even for unions seeded after enactment.
         suspended: u.suspended === true || bannedCountryIds.has(u.countryId),
-        currency: COUNTRY_CURRENCY_MAP[u.countryId] ?? "USD",
+        currency:
+          preset !== undefined
+            ? getSeedCurrencyCode(u.countryId, preset)
+            : (COUNTRY_CURRENCY_MAP[u.countryId] ?? "USD"),
       };
     })
     .sort(

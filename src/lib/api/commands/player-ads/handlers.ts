@@ -38,7 +38,7 @@ const RATE_LIMITS = {
 
 const WEALTH_PERCENTAGE = 0.02; // 2% of average wealth
 
-async function computeAverageCost(db: Db, forexEnabled: boolean): Promise<number> {
+async function computeAverageCost(db: Db, forexEnabled: boolean, preset?: string): Promise<number> {
   if (forexEnabled) {
     const chars = await charactersCollection(db)
       .find({}, { projection: { countryId: 1, currencyBalances: 1, cashOnHand: 1 } })
@@ -47,7 +47,7 @@ async function computeAverageCost(db: Db, forexEnabled: boolean): Promise<number
     let total = 0;
     let count = 0;
     for (const char of chars) {
-      const home = getHomeCurrency(char) as CurrencyCode;
+      const home = getHomeCurrency(char, preset) as CurrencyCode;
       const bal = getPersonalBalance(char, home, true);
       if (bal > 0) {
         total += bal;
@@ -76,7 +76,7 @@ async function handleGET() {
     const db = await getDb();
     const forexEnabled = await isForexEnabled();
     const worldPreset = (await getCachedGameStateCore(db))?.preset ?? DEFAULT_SEED_PRESET;
-    const cost = await computeAverageCost(db, forexEnabled);
+    const cost = await computeAverageCost(db, forexEnabled, worldPreset);
     const homeCurrency = getHomeCurrency(character, worldPreset) as CurrencyCode;
     const balance = getPersonalBalance(character, homeCurrency, forexEnabled);
 
@@ -183,7 +183,7 @@ export async function POST(request: Request) {
       });
     }
 
-    const cost = await computeAverageCost(db, forexEnabled);
+    const cost = await computeAverageCost(db, forexEnabled, worldPreset);
     const balance = getPersonalBalance(character, homeCurrency, forexEnabled);
     const isFree = canUseFree;
     if (!isFree && balance < cost) {

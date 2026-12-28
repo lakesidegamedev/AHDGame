@@ -48,7 +48,10 @@ export function buildNationalCorporationDoc(
     isPrivate: false,
     headquartersState: "",
     liquidCapital: 0,
-    liquidCurrencyCode: COUNTRY_CURRENCY_MAP[countryId],
+    liquidCurrencyCode:
+      preset !== undefined
+        ? getSeedCurrencyCode(countryId, preset)
+        : COUNTRY_CURRENCY_MAP[countryId],
     marketingBudget: 0,
     marketingStrength: 0,
     logisticsBudget: 0,

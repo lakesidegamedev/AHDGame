@@ -18,6 +18,7 @@ import { nppsCollection } from "@/lib/db/repositories/npps";
 import { electionsCollection } from "@/lib/db/repositories/elections";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import { nppRelationshipsCollection } from "@/lib/db/repositories/nppRelationships";
+import { getGameStatePreset } from "@/lib/db/collections/gameState";
 
 interface EndorsementRequestEvaluation {
   relationshipRequirement: number;
@@ -57,7 +58,7 @@ export async function getNppDirectActionView(
     nppId: ObjectId;
   }
 ) {
-  const forexEnabled = await isForexEnabled();
+  const [forexEnabled, preset] = await Promise.all([isForexEnabled(), getGameStatePreset(db)]);
   const relationshipKey = `${characterId.toString()}_${nppId.toString()}`;
   const [npp, characterDoc, relationship] = await Promise.all([
     nppsCollection(db).findOne({ _id: nppId }),
@@ -88,7 +89,7 @@ export async function getNppDirectActionView(
   const useForexCampaignBalance =
     forexEnabled && typeof characterDoc.currencyBalances?.campaign === "number";
   const { rate: homeFxRate } = useForexCampaignBalance
-    ? await loadCharacterFxRate(db, getHomeCurrency(characterDoc))
+    ? await loadCharacterFxRate(db, getHomeCurrency(characterDoc, preset))
     : { rate: 1 };
   // Stored balance in LOCAL home-currency — what the player actually sees.
   const currentFundsStored = characterDoc.currencyBalances?.campaign ?? characterDoc.funds ?? 0;
@@ -96,7 +97,7 @@ export async function getNppDirectActionView(
   const currentFunds = useForexCampaignBalance
     ? currentFundsStored / homeFxRate
     : currentFundsStored;
-  const homeCurrency = getHomeCurrency(characterDoc);
+  const homeCurrency = getHomeCurrency(characterDoc, preset);
   const currencySymbol = CURRENCY_SYMBOLS[homeCurrency] ?? "$";
   const currentRelationship = relationship?.relationshipScore ?? 0;
   const isRetired = !!npp.retiredAt;

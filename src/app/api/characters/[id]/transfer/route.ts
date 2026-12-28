@@ -8,6 +8,7 @@ import { characterTransferSchema } from "@/lib/api/schemas/settings";
 import { getCharacterByUserId } from "@/lib/db/characterLookup";
 import { requirePlayerTransfersEnabled } from "@/lib/api/requirePlayerTransfers";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
+import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { getHomeCurrency, loadCharacterFxRate } from "@/lib/currency/characterFunds";
 import {
   executeCharacterTransfer,
@@ -41,9 +42,10 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
 
     const db = await getDb();
-    const [transferGuard, forexEnabled] = await Promise.all([
+    const [transferGuard, forexEnabled, preset] = await Promise.all([
       requirePlayerTransfersEnabled(db),
       isForexEnabled(),
+      getGameStatePreset(db),
     ]);
     if (transferGuard) return transferGuard;
 
@@ -52,7 +54,7 @@ export async function POST(request: Request, { params }: RouteParams) {
       return errorResponse(400, "You need a character to transfer funds");
     }
 
-    const senderCurrency = getHomeCurrency(sender);
+    const senderCurrency = getHomeCurrency(sender, preset);
     const { rate: homeFxRate } = forexEnabled
       ? await loadCharacterFxRate(db, senderCurrency)
       : { rate: 1 };

@@ -66,7 +66,15 @@ export function wordmarkFrame(current: WordmarkRun | null, now: number): Wordmar
   };
 }
 
-export function Wordmark({ typed = false, className }: { typed?: boolean; className?: string }) {
+export function Wordmark({
+  typed = false,
+  className,
+  brand = WORDMARK,
+}: {
+  typed?: boolean;
+  className?: string;
+  brand?: string;
+}) {
   // Before hydration finishes no run exists, so this matches the server's
   // empty field; a copy mounted later starts where the run is.
   const [frame, setFrame] = useState(() => lastFrame);
@@ -96,13 +104,13 @@ export function Wordmark({ typed = false, className }: { typed?: boolean; classN
     return () => cancelAnimationFrame(handle);
   }, [typed]);
 
-  if (!typed || reduced) return <span className={className}>{WORDMARK}</span>;
+  if (!typed || reduced) return <span className={className}>{brand}</span>;
 
   const { keys, cursor } = frame;
   return (
     <span className={className}>
-      <span className="sr-only">{WORDMARK}</span>
-      <span aria-hidden="true">{WORDMARK.slice(0, keys)}</span>
+      <span className="sr-only">{brand}</span>
+      <span aria-hidden="true">{brand.slice(0, keys)}</span>
       {cursor !== "gone" && (
         <span
           aria-hidden="true"
@@ -111,7 +119,7 @@ export function Wordmark({ typed = false, className }: { typed?: boolean; classN
       )}
       {/* The untyped rest holds the name's full width, so nothing beside it moves. */}
       <span aria-hidden="true" className="invisible">
-        {WORDMARK.slice(keys)}
+        {brand.slice(keys)}
       </span>
     </span>
   );

@@ -110,11 +110,11 @@ export async function POST() {
       const resolved = new Set<string>();
       for (const p of dbParties) {
         if (
-          (p.sequentialId && majorTokens.has(String(p.sequentialId))) ||
+          (p.sequentialId != null && majorTokens.has(String(p.sequentialId))) ||
           (p.abbreviation && majorTokens.has(p.abbreviation)) ||
           (p.abbreviation && majorTokens.has(p.abbreviation.toUpperCase()))
         ) {
-          if (p.sequentialId) resolved.add(String(p.sequentialId));
+          if (p.sequentialId != null) resolved.add(String(p.sequentialId));
           else if (p.abbreviation) resolved.add(p.abbreviation);
         }
       }

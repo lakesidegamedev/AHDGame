@@ -45,9 +45,9 @@ describe("ExploreDirectory", () => {
     expect(container.textContent).not.toContain("›");
   });
 
-  it("reads Coming soon for an unavailable row and does not link it", () => {
+  it("reads Unavailable for an unavailable row and does not link it", () => {
     render(<ExploreDirectory groups={GROUPS} />);
-    expect(screen.getByText("Coming soon")).toBeTruthy();
+    expect(screen.getByText("Unavailable")).toBeTruthy();
     expect(screen.queryByRole("link", { name: /Archive/ })).toBeNull();
   });
 });

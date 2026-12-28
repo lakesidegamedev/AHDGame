@@ -107,12 +107,12 @@ interface Props {
 
 export function CentralBankLoanTab({ countryId }: Props) {
   const config = getCountryClientConfig(countryId);
-  const cbCurrency = COUNTRY_CURRENCY_MAP[countryId];
-  const sym = CURRENCY_SYMBOLS[cbCurrency] ?? "$";
   const { formatAmount } = useCurrency();
   const { showToast } = useToast();
   const { user: authUser } = useAuthMe();
   const [data, setData] = useState<LocApiResponse | null>(null);
+  const cbCurrency = data?.currencyCode ?? COUNTRY_CURRENCY_MAP[countryId];
+  const sym = CURRENCY_SYMBOLS[cbCurrency] ?? "$";
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

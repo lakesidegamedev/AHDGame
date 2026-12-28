@@ -86,11 +86,11 @@ export const CARDS: ActionCard[] = [
     // (quoteConvertCashAction). Renders live here, so read the const directly.
     actionCost: CONVERT_CASH_ACTION_COST,
     fundCost: () => null,
-    fundLabel: (c) => {
+    fundLabel: (c, preset) => {
       // Post-Phase-8 (cashOnHand removed): read the home-currency personal
       // balance from currencyBalances. Fall back to the legacy field for
       // any test fixture that hasn't been migrated.
-      const code = getHomeCurrency(c);
+      const code = getHomeCurrency(c, preset);
       const cash = c.currencyBalances?.personal?.[code] ?? c.cashOnHand ?? 0;
       return cash > 0 ? `${formatFundsCompact(cash)} available` : "No cash";
     },

@@ -33,10 +33,10 @@ export const TR_NATIONAL_BUDGET_2027: NationalBudgetSeedConfig = {
   },
   taxBaseRatios: {
     taxableIncome: 0.16,
-    corporateProfits: 0.06,
-    wagesAndSalaries: 0.25,
-    importValue: 0.14,
-    taxableSales: 0.36,
+    corporateProfits: 0.05,
+    wagesAndSalaries: 0.24,
+    importValue: 0.12,
+    taxableSales: 0.35,
   },
   // Special consumption tax (OTV), stamp duties, state dividends, and fees.
   otherRevenue: Math.round(gdp * 0.118),

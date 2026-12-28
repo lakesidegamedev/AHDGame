@@ -186,8 +186,8 @@ function SeatCard({
 
           {m.comingSoon ? (
             <p className="mt-3 rounded-md border border-card-border bg-card-elevated/55 p-3 text-body text-muted">
-              This seat&apos;s active mechanics are coming soon. It still tracks the metrics above
-              and counts as a full cabinet appointment.
+              This seat tracks the metrics above and counts as a full cabinet appointment. Active
+              office controls are not enabled yet.
             </p>
           ) : (
             <div className="mt-3 space-y-2">

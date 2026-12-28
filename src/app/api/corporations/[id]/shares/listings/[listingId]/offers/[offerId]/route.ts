@@ -2,6 +2,7 @@ import { withAtomicEconomicCommand } from "@/lib/api/withAtomicEconomicCommand";
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
+import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
@@ -151,7 +152,8 @@ export async function DELETE(_request: Request, { params }: RouteParams) {
           throw error;
         }
       } else {
-        const homeCurrency = getHomeCurrency(character);
+        const worldPreset = await getGameStatePresetOrDefault(db);
+        const homeCurrency = getHomeCurrency(character, worldPreset);
         let charFxRate = 1.0;
         if (forexEnabled) {
           const fxResult = await loadCharacterFxRate(db, homeCurrency);

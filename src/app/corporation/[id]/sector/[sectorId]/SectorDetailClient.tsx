@@ -18,6 +18,7 @@ import { regionApiSubUrl, regionUrl } from "@/lib/urls";
 import { MAX_GROWTH_RATE, MIN_GROWTH_RATE } from "@/lib/constants/corporationsClient";
 import { useToast } from "@/contexts/ToastContext";
 import { useCurrency } from "@/contexts/CurrencyContext";
+import { useActivePreset } from "@/contexts/RegisteredCountriesContext";
 import { TURNS_PER_DAY } from "@/lib/constants/corporationsClient";
 import { useSectorPageState, type SectorDetailPayload } from "./useSectorPageState";
 import { submitSectorPurchase } from "./lib/sectorBuyQuote";
@@ -69,7 +70,6 @@ import {
   NpcSectorOfferPanel,
   StrandedPlantBanner,
   RetoolHintBanner,
-  MarketRewardBanner,
 } from "./components/sectorLazyPanels";
 
 type StrategySiteActions = import("./components/StrategySiteBuildDialog").StrategySiteActions;
@@ -125,6 +125,7 @@ function SectorDetailPageBody({ initialSectorData }: SectorDetailClientProps) {
 
   const [state, dispatch] = useSectorPageState(seeded);
   const { showToast } = useToast();
+  const activePreset = useActivePreset();
   const {
     sector,
     corporation,
@@ -758,7 +759,9 @@ function SectorDetailPageBody({ initialSectorData }: SectorDetailClientProps) {
   const stateHref = regionUrl(sectorCountryId, sector.stateId);
   // A country with no configured venue links to the global market rather than
   // claiming a NYSE listing it does not have.
-  const exchangeName = sector.countryId ? getExchangeForCountry(sector.countryId) : undefined;
+  const exchangeName = sector.countryId
+    ? getExchangeForCountry(sector.countryId, activePreset)
+    : undefined;
   const exchange = exchangeName ? sector.countryId! : "global";
   const exchangeLabel = exchangeName ?? "Global";
   const corpHref = `/corporation/${corporation.sequentialId ?? corporation._id}`;
@@ -1068,10 +1071,6 @@ function SectorDetailPageBody({ initialSectorData }: SectorDetailClientProps) {
                   ? ` The AI manager keeps your choice until turn ${parentDirection.protectedUntilTurn}.`
                   : ` The AI manager keeps a strategy you choose for ${PARENT_DIRECTED_STRATEGY_PROTECTION_TURNS} turns.`}
               </p>
-            )}
-
-            {(pricing || capital) && (
-              <MarketRewardBanner hasPricing={!!pricing} hasCapital={!!capital} />
             )}
 
             {plants?.truth && (

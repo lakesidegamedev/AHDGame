@@ -49,7 +49,8 @@ async function loadInitialStocks(exchangeParam?: string): Promise<ExchangeData |
     sortDir: "desc",
     timeframe: "24h",
     search: "",
-    includeNpp: false,
+    includeNpp: true,
+    owner: "all",
   });
 
   return {

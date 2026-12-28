@@ -14,6 +14,7 @@ import { COUNTRY_CONFIGS, getCountryConfig, type CountryId } from "@/lib/constan
 import { DEFENSE_POSITION_BY_COUNTRY } from "@/lib/constants/military";
 import { getGameStateCollection } from "@/lib/db/collections/gameState";
 import { getHeadOfGovernmentCharacterId } from "@/lib/api/headOfGovernment";
+import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { validateDeclareWar } from "@/lib/military/validateDeclareWar";
 import {
   WAR_DECLARATION_VOTE_WINDOW_TURNS,
@@ -79,6 +80,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
       // exact failure this spec set out to avoid.
       const hog = await getHeadOfGovernmentCharacterId(db, countryId);
       const isHog = !!hog && hog.toString() === character._id.toString();
+      // In semi-presidential systems (UKR, FR, RU, RO) getHeadOfGovernmentCharacterId
+      // resolves the PM; also allow the directly elected President to declare war.
+      const isPresident =
+        !isHog &&
+        !!(await electedOfficialsCollection(db).findOne(
+          { countryId, officeType: "president", characterId: character._id },
+          { projection: { _id: 1 } }
+        ));
       const defenceSeat = DEFENSE_POSITION_BY_COUNTRY[countryId];
       const isDefence =
         !!defenceSeat &&
@@ -87,7 +96,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
           positionId: defenceSeat,
           characterId: character._id,
         }));
-      if (!auth.user.isAdmin && !isHog && !isDefence) {
+      if (!auth.user.isAdmin && !isHog && !isPresident && !isDefence) {
         return errorResponse(
           403,
           "Only the head of government or the defence minister may declare war."

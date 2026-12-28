@@ -17,6 +17,8 @@ interface NationalSealProps {
   serif?: "cjk" | "mono";
   /** Override the ring motif; defaults to the national identity's. */
   motif?: SealMotif;
+  /** World era preset so era-overridden national identities render correctly. */
+  preset?: string;
   className?: string;
 }
 
@@ -214,9 +216,10 @@ export function NationalSeal({
   glyph,
   serif,
   motif,
+  preset,
   className = "",
 }: NationalSealProps) {
-  const id = getNationalIdentity(country);
+  const id = getNationalIdentity(country, preset);
   const sealGlyph = glyph ?? id.glyph;
   const isCjk = (serif ?? id.serif) === "cjk";
   const ring = MOTIF[motif ?? id.motif](id.accent, id.accentSoft);

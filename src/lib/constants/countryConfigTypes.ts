@@ -684,5 +684,6 @@ export type EraCountryConfigOverride = Partial<
     | "onePartyRegionalBudget"
     | "federalEqualizationGrantPerCapita"
     | "priorityProfile"
+    | "popularMoodProfile"
   >
 >;

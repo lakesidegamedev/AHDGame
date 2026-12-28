@@ -174,7 +174,8 @@ async function processNppGovernmentDomestic(
   now: Date,
   currentYear?: number | null,
   commandEconomyEnabled?: boolean,
-  preset?: string
+  preset?: string,
+  preIterationActive = false
 ): Promise<DomesticGovernmentOutcome> {
   if (!(await nppAutonomyAtLeast(db, countryId, "v1"))) {
     return { result: INACTIVE, foreignPolicyDue: false };
@@ -188,10 +189,13 @@ async function processNppGovernmentDomestic(
   }
 
   // Player-enabled countries: humans own country-level strategy. Do not also
-  // run NPP policy, appointments, sector orders, diplomacy, or sphere logic.
+  // run NPP policy, appointments, sector orders, diplomacy, or sphere logic
+  // outside the pre-iteration founding window (while cycle-0 elections are
+  // still running and no human-elected government exists yet).
   // Caretakers provide technical continuity only; player-appointed caretakers
   // may still steer seats the player staffed.
-  if (await isCountryEnabledForPlayers(db, countryId)) {
+  const playerEnabled = await isCountryEnabledForPlayers(db, countryId);
+  if (playerEnabled && !preIterationActive) {
     if (caretakerDecisionAllowed("strategic") || caretakerDecisionAllowed("sphere")) {
       throw new Error("Handoff caretaker must refuse strategic and sphere decisions");
     }
@@ -261,7 +265,7 @@ async function processNppGovernmentDomestic(
       ministerialOrdersIssued: ministerial.ordersIssued + caretaker.ordersIssued,
       foreignPolicyDecisionRecorded: false,
     },
-    foreignPolicyDue: true,
+    foreignPolicyDue: !playerEnabled,
   };
 }
 
@@ -515,9 +519,10 @@ export async function runNppGovernmentPhases(gameNow: Date, currentTurn: number)
   // Flag default OFF: omitted/false → isPlannedEconomy is false everywhere.
   const gameState = await gameStateCollection(db).findOne(
     { _id: "current" },
-    { projection: { currentYear: 1, preset: 1 } }
+    { projection: { currentYear: 1, preset: 1, preIteration: 1 } }
   );
   const currentYear = gameState?.currentYear;
+  const preIterationActive = gameState?.preIteration?.active === true;
   const gameConfig = await gameConfigCollection(db).findOne(
     { _id: "default" },
     { projection: { commandEconomyEnabled: 1 } }
@@ -569,7 +574,8 @@ export async function runNppGovernmentPhases(gameNow: Date, currentTurn: number)
             gameNow,
             currentYear,
             commandEconomyEnabled,
-            gameState?.preset
+            gameState?.preset,
+            preIterationActive
           ),
         };
       } catch (error) {

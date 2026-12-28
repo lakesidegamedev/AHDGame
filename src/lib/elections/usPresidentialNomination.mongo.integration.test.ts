@@ -574,6 +574,44 @@ describe.skipIf(!uri)("US presidential nomination on isolated Mongo", () => {
     await db.collection("elections").updateOne({ _id: senate }, { $set: { endTurn: 11 } });
     await expect(fileUsDualCandidacy(db, candidate, 9)).resolves.toHaveProperty("insertedId");
   });
+  it("permits a general-only presidential race whose seed still stamps a primary boundary", async () => {
+    const db = client.db(name),
+      person = new ObjectId(),
+      president = new ObjectId();
+    await db.collection("gameState").insertOne({
+      _id: "current" as never,
+      currentTurn: 2,
+      isProcessing: false,
+      usDualCandidacyEnabled: true,
+    });
+    await db.collection("elections").insertOne({
+      _id: president,
+      countryId: "US",
+      electionType: "president",
+      status: "active",
+      primaryDurationHours: 0,
+      primaryEndTurn: 1,
+      primaryEndTime: new Date("2026-12-28T01:30:00.000Z"),
+      endTurn: 13,
+    });
+    const candidate = {
+      electionId: president,
+      countryId: "US",
+      characterId: person,
+      characterName: "Candidate",
+      party: "1",
+      status: "active",
+      enteredAt: new Date(),
+      candidacyException: "us_presidential_primary",
+    } as Omit<ElectionCandidate, "_id">;
+    await expect(fileUsDualCandidacy(db, candidate, 2)).resolves.toHaveProperty("insertedId");
+    await db
+      .collection("elections")
+      .updateOne({ _id: president }, { $set: { endTurn: 2 } });
+    await expect(
+      fileUsDualCandidacy(db, { ...candidate, characterId: new ObjectId() }, 2)
+    ).rejects.toThrow();
+  });
   it("retries against a forced primary close that races the actual filing transaction", async () => {
     const db = client.db(name),
       senate = new ObjectId(),

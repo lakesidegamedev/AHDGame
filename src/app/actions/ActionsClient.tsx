@@ -6,6 +6,7 @@ import { useState, useCallback, useMemo, useSyncExternalStore } from "react";
 import { calculatePoliticalInfluenceDecay } from "@shared/constants/formulas";
 import { getHomeCurrency } from "@/lib/currency/rules/characterFunds";
 import { useCurrency } from "@/contexts/CurrencyContext";
+import { useWorldFlags } from "@/hooks/useWorldFlags";
 import { campaignAnchorToLocal } from "@/lib/campaigns/rules/currency";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import { ACTION_HOARDING_THRESHOLD } from "@/lib/actions/recommendationsConstants";
@@ -70,6 +71,7 @@ export default function ActionsClient({ initialHero }: { initialHero: InitialAct
   }, []);
   const controller = useActionsController({ viewMode, onStoredViewMode: adoptStoredViewMode });
   const { baseRates } = useCurrency();
+  const worldFlags = useWorldFlags();
   const { character, actionCosts, era, countryId, eraLabel } = controller;
   const turnProcessing = useGameTurnStatus()?.isProcessing === true;
 
@@ -118,7 +120,7 @@ export default function ActionsClient({ initialHero }: { initialHero: InitialAct
       .filter((cost) => cost > 0)
       .map((cost) =>
         controller.forexEnabled
-          ? campaignAnchorToLocal(cost, character.countryId ?? "US", baseRates)
+          ? campaignAnchorToLocal(cost, character.countryId ?? "US", baseRates, worldFlags.preset)
           : cost
       );
     const lowestPaidActionCost = paidCosts.length > 0 ? Math.min(...paidCosts) : null;
@@ -137,6 +139,7 @@ export default function ActionsClient({ initialHero }: { initialHero: InitialAct
     character,
     baseRates,
     infamy,
+    worldFlags.preset,
   ]);
   const controls = (
     <div className="flex items-end justify-between gap-4 border-b border-card-border">
@@ -171,13 +174,14 @@ export default function ActionsClient({ initialHero }: { initialHero: InitialAct
     ? {
         level: character.donorBaseLevel ?? 0,
         fundraiseYield: actionCosts.fundraiseAmount,
-        currency: getHomeCurrency(character),
+        currency: controller.homeCurrency,
         // Same local face value the Build Donor Network card shows.
         upgradeCost: controller.forexEnabled
           ? campaignAnchorToLocal(
               actionCosts.donorUpgradeCost,
               character.countryId ?? "US",
-              baseRates
+              baseRates,
+              worldFlags.preset
             )
           : actionCosts.donorUpgradeCost,
       }
@@ -202,7 +206,7 @@ export default function ActionsClient({ initialHero }: { initialHero: InitialAct
             imageUrl={heroImage}
             eraLabel={eraLabel}
             campaignFundsDisplay={controller.displayCampaignFundsStored}
-            campaignFundsCurrency={getHomeCurrency(character)}
+            campaignFundsCurrency={controller.homeCurrency}
             influence={influence}
             infamy={infamy}
             influenceDecay={influenceDecay}

@@ -61,13 +61,13 @@ describe("error catalog", () => {
 });
 
 describe("apiErrorText", () => {
-  it("appends the code, and the ref only for server faults", () => {
+  it("returns the clean player-facing message without leaking codes or refs", () => {
     expect(apiErrorText({ error: "Not enough cash", code: "BAD_REQUEST", ref: "r1" }, "x")).toBe(
-      "Not enough cash (BAD_REQUEST)"
+      "Not enough cash"
     );
     expect(
       apiErrorText({ error: "Oops", code: "INTERNAL_ERROR", ref: "0123456789abcdef" }, "x")
-    ).toBe("Oops (INTERNAL_ERROR, ref 01234567)");
+    ).toBe("Oops");
   });
   it("uses the fallback when the body has no message and tolerates codeless bodies", () => {
     expect(apiErrorText({}, "Failed to save")).toBe("Failed to save");
