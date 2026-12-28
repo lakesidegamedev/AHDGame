@@ -23,6 +23,7 @@ import { applyTariffProvision, fireTariffProvisionSentiment } from "@/lib/tariff
 import { applySubsidyProvision, applyEndSubsidyProvision } from "@/lib/subsidies/subsidyEffects";
 import { applyNationalizeProvision } from "@/lib/nationalization/legislativeNationalize";
 import { computeNationalizationProvisionDetail } from "@/lib/nationalization/billTargetPreview";
+import { recordEnactedTreatyAction } from "@/lib/internationalOrganizations/europeanIntegration/ladderService";
 import { recordEnactedMaastricht } from "@/lib/internationalOrganizations/europeanIntegration/service";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { declareWar } from "@/lib/military/declareWar";
@@ -243,13 +244,23 @@ export async function applyLegislationEffect(
         } else if (p.type === "european_treaty") {
           if (getNonPolicyProvisionScope(bill.stateId) !== "national")
             throw new Error("European treaties require national legislation");
-          await recordEnactedMaastricht(
-            db,
-            countryId,
-            p.action === "ratify",
-            String(bill._id),
-            await enactmentTurn()
-          );
+          if (p.treaty === "maastricht")
+            await recordEnactedMaastricht(
+              db,
+              countryId,
+              p.action === "ratify",
+              String(bill._id),
+              await enactmentTurn()
+            );
+          else
+            await recordEnactedTreatyAction(
+              db,
+              countryId,
+              p.treaty,
+              p.action,
+              String(bill._id),
+              await enactmentTurn()
+            );
         } else if (p.type === "international_organization") {
           // International-organization membership actions (Foreign Policy). Fund
           // moves treasury → org fund; leave/join effects land in later tasks.

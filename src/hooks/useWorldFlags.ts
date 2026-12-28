@@ -1,3 +1,4 @@
+import type { EuropeanTreatyOption } from "@/lib/internationalOrganizations/europeanIntegration/rules/treatyDecisions";
 import type { EuroMonetaryUnion } from "@/lib/currency/euro/rules";
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { useGameEvents } from "@/hooks/useGameEvents";
@@ -8,7 +9,7 @@ import type { ResetSystem, ResetSystemVersion } from "@/lib/resetVersions/rules"
 import type { WorldFlagsPayload } from "@/lib/world/loadWorldFlags";
 
 export interface WorldFlags {
-  maastrichtEligibleCountries?: string[];
+  europeanTreatyOptions?: Record<string, EuropeanTreatyOption[]>;
   preset: string;
   campaignPriceLevel: number;
   /** Live national GDP per capita by country: the baseline campaign cost scalars measure regions against. */

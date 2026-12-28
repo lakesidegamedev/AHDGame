@@ -12,7 +12,8 @@
  * multiplied by the same policy alignment as ideology).
  */
 import { complianceFromPersonality } from "./complianceRules";
-import { europeanIntegrationSupport } from "@/lib/internationalOrganizations/europeanIntegration/rules/nationalDecisions";
+import { europeanIntegrationSupport } from "@/lib/internationalOrganizations/europeanIntegration/rules/partySupport";
+import { treatySupport } from "@/lib/internationalOrganizations/europeanIntegration/rules/treatyDecisions";
 import { applyCabinetWhipPressure } from "@/lib/resetCabinet/rules/gameplay";
 import type {
   Bill,
@@ -222,11 +223,13 @@ export function computeIdeologyForce(
     (provision) => provision.type === "european_treaty" || provision.type === "euro_adoption"
   );
   if (european) {
-    const support = europeanIntegrationSupport({
+    const policy = {
       economic: npp.policies?.economic ?? 0,
       social: npp.policies?.social ?? 0,
-    });
-    return european.type === "european_treaty" && european.action === "reject" ? -support : support;
+    };
+    if (european.type !== "european_treaty") return europeanIntegrationSupport(policy);
+    const support = clamp100(treatySupport(european.treaty, policy));
+    return european.action === "reject" || european.action === "leave" ? -support : support;
   }
   // Economic system reform: a market-right legislator backs liberalization and
   // a command-left one backs the plan, in proportion to how far the law moves.

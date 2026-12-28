@@ -45,7 +45,7 @@ export function renderLegacyProposeLegislationModalView(
     availableCategories,
     billChamber,
     blockedProvisionKeys,
-    canDecideTreaty,
+    treatyOptions,
     canProposeEuro,
     canProposeJapanShugiinReform,
     canReformEconomicSystem,
@@ -109,7 +109,7 @@ export function renderLegacyProposeLegislationModalView(
     setTariffRows,
     setTitle,
     setTradeSubType,
-    setTreatyAction,
+    setTreatyDecision,
     setUnionLawAction,
     setUnionLawBias,
     stimulusChecks,
@@ -123,7 +123,7 @@ export function renderLegacyProposeLegislationModalView(
     tariffRows,
     title,
     tradeSubType,
-    treatyAction,
+    treatyDecision,
     unionLawAction,
     unionLawBias,
     updateElectoralLaw,
@@ -706,8 +706,12 @@ export function renderLegacyProposeLegislationModalView(
             </label>
           )}
           {/* Central bank independence — economy bills only. */}
-          {canDecideTreaty && (
-            <EuropeanTreatyProvisionEditor action={treatyAction} onChange={setTreatyAction} />
+          {treatyOptions.length > 0 && (
+            <EuropeanTreatyProvisionEditor
+              options={treatyOptions}
+              selected={treatyDecision}
+              onChange={setTreatyDecision}
+            />
           )}
           {canReformEconomicSystem && (
             <EconomicSystemReformEditor

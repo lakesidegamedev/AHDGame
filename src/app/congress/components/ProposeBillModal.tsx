@@ -1,4 +1,5 @@
 "use client";
+import type { EuropeanTreatyOption } from "@/lib/internationalOrganizations/europeanIntegration/rules/treatyDecisions";
 import {
   operatingLimitPayload,
   type CorporateOperatingLimitDraft,
@@ -230,11 +231,10 @@ function useLegacyProposeBillModalContext({
   const isStimulusChecksCat = STIMULUS_CHECKS_BILL_CATEGORIES.has(cat as BillCategory);
   // Custom (flavor/roleplay) bills carry no provisions and have no in-game effect.
   const isCustomCat = cat === "custom";
-  const { maastrichtEligibleCountries } = useWorldFlags();
-  const [treatyAction, setTreatyAction] = useState<"" | "ratify" | "reject">("");
-  const canDecideTreaty =
-    cat === "foreign policy" && maastrichtEligibleCountries?.includes(countryId) === true;
-  const includeTreaty = canDecideTreaty && treatyAction !== "";
+  const { europeanTreatyOptions } = useWorldFlags();
+  const treatyOptions = cat === "foreign policy" ? (europeanTreatyOptions?.[countryId] ?? []) : [];
+  const [treatyDecision, setTreatyDecision] = useState<EuropeanTreatyOption | null>(null);
+  const includeTreaty = treatyOptions.length > 0 && treatyDecision !== null;
   const [natRows, setNatRows] = useState<NatProvisionInput[]>([{ type: "nationalize" }]);
 
   const [tariffRows, setTariffRows] = useState<TariffProvisionInput[]>([
@@ -664,8 +664,7 @@ function useLegacyProposeBillModalContext({
       if (includeTreaty)
         provisionPayload.push({
           type: "european_treaty",
-          treaty: "maastricht",
-          action: treatyAction,
+          ...treatyDecision,
         });
       // Electoral law rides alongside the policy provisions of a social bill.
       // Each axis is opt-in separately so a franchise bill does not silently
@@ -755,7 +754,7 @@ function useLegacyProposeBillModalContext({
       budgetError,
       canAfford,
       canAffordActions,
-      canDecideTreaty,
+      treatyOptions,
       cat,
       categoriesError,
       constitutionalReformTarget,
@@ -814,7 +813,7 @@ function useLegacyProposeBillModalContext({
       setTariffRows,
       setTitle,
       setTradeSubType,
-      setTreatyAction,
+      setTreatyDecision,
       setUnionLawAction,
       setUnionLawBias,
       setVotingAge,
@@ -827,7 +826,7 @@ function useLegacyProposeBillModalContext({
       title,
       totalCost,
       tradeSubType,
-      treatyAction,
+      treatyDecision,
       typesError,
       unionLawAction,
       unionLawBias,

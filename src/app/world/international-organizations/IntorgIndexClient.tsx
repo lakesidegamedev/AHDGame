@@ -1,5 +1,6 @@
 "use client";
 
+import { EuropeanTreatiesPanel } from "./components/EuropeanTreatiesPanel";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
@@ -183,6 +184,12 @@ export default function IntorgIndexClient() {
             {view === "all" && (
               <>
                 <OrgWorldMap orgs={orgs} />
+                {data.europeanLadder && (
+                  <EuropeanTreatiesPanel
+                    ladder={data.europeanLadder}
+                    currentTurn={data.currentTurn}
+                  />
+                )}
                 <CreateOrgForm viewer={viewer} onCreated={(id) => router.push(orgHref({ id }))} />
               </>
             )}

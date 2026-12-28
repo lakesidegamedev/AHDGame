@@ -285,8 +285,8 @@ export interface InternationalOrganizationProvision {
 
 export interface EuropeanTreatyProvision {
   type: "european_treaty";
-  treaty: "maastricht";
-  action: "ratify" | "reject";
+  treaty: import("@/lib/internationalOrganizations/europeanIntegration/rules/treatyDecisions").LegislatedTreatyId;
+  action: import("@/lib/internationalOrganizations/europeanIntegration/rules/treatyDecisions").TreatyAction;
 }
 
 export interface EuroAdoptionProvision {

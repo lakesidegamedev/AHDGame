@@ -10,6 +10,7 @@ import {
   ORG_PROPOSAL_VOTING_TURNS,
   orgTributeRateAnnual,
 } from "@/lib/constants/internationalOrganizations";
+import { loadIntegrationLadder } from "@/lib/internationalOrganizations/europeanIntegration/ladderService";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { COUNTRY_CONFIGS, getCountryConfig, type CountryId } from "@/lib/constants/countries";
 import { getGdpAnchorRate, loadWorldPreset } from "@/lib/currency/gdpAnchorRate";
@@ -46,9 +47,10 @@ export { loadUsdGdpByCountry };
 
 export async function loadWorldOrganizationsView(db: Db) {
   await ensureFoundingMembershipsAndLeadership(db);
-  const [summaries, currentTurn] = await Promise.all([
+  const [summaries, currentTurn, integration] = await Promise.all([
     loadOrganizationSummaries(db),
     getCurrentTurn(db),
+    loadIntegrationLadder(db),
   ]);
 
   // Derived metrics are GDP-weighted across the WHOLE membership, not just the
@@ -221,6 +223,7 @@ export async function loadWorldOrganizationsView(db: Db) {
     organizations,
     definitions: INTERNATIONAL_ORGANIZATIONS,
     currentTurn,
+    ...(integration ? { europeanLadder: integration.ladder } : {}),
     proposalVotingWindowTurns: ORG_PROPOSAL_VOTING_TURNS,
   };
 }

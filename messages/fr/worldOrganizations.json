@@ -68,9 +68,6 @@
       "rejected": "Rejeté",
       "pending": "En attente de décision",
       "turn": "Tour {turn}",
-      "include": "Inclure une décision sur le traité de Maastricht",
-      "ratify": "Ratifier Maastricht",
-      "reject": "Rejeter Maastricht",
       "commonMarket": "Les membres actuels partagent un accès au marché sans droits de douane. Cela continue si Maastricht est rejeté et prend fin à la sortie."
     },
     "cyber": {
@@ -107,6 +104,43 @@
       "noOperations": "Aucune opération pour l'instant.",
       "byYou": "Tour {turn} : votre opération contre {country} {result, select, success {a réussi} other {a été repoussée}}{attributed, select, yes {, et votre gouvernement a été nommé} other {}}.",
       "againstYou": "Tour {turn} : une opération contre votre pays {result, select, success {a réussi} other {a été repoussée}}. {country, select, unknown {Personne n'a pu en identifier l'auteur.} other {Elle a été attribuée à {name}.}}"
+    },
+    "treaties": {
+      "title": "Traités européens",
+      "description": "Les parlements nationaux décident de chaque traité. Un traité peut être proposé lorsque ceux sur lesquels il repose sont en vigueur depuis assez longtemps.",
+      "decision": "Décision sur un traité européen",
+      "none": "Aucune décision sur les traités",
+      "members": "Membres :",
+      "deadline": "{turns, plural, one {# tour restant} other {# tours restants}} pour répondre. L'absence de réponse vaut refus.",
+      "actions": {
+        "propose": "Proposer : {treaty}",
+        "ratify": "Ratifier : {treaty}",
+        "reject": "Rejeter : {treaty}",
+        "leave": "Quitter : {treaty}"
+      },
+      "status": {
+        "unopened": "Pas encore proposé",
+        "open": "Ouvert à la ratification",
+        "in_force": "En vigueur",
+        "failed": "Échoué"
+      },
+      "answers": {
+        "pending": "en attente de décision",
+        "approved": "ratifié",
+        "rejected": "rejeté"
+      },
+      "names": {
+        "maastricht": "Traité de Maastricht",
+        "coal_steel": "Communauté du charbon et de l'acier",
+        "defence_community": "Communauté européenne de défense",
+        "political_community": "Communauté politique européenne",
+        "economic_community": "Communauté économique européenne",
+        "customs_union": "Union douanière européenne",
+        "monetary_system": "Système monétaire européen",
+        "single_market": "Marché unique européen",
+        "common_currency": "Monnaie commune européenne",
+        "federal_constitution": "Constitution fédérale européenne"
+      }
     }
   }
 }

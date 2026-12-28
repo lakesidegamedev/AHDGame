@@ -21,6 +21,10 @@ import { validateBillProvisions } from "@/lib/congress/billProposal";
 import { getCountryState } from "@/lib/countryState";
 import { isBannedParty } from "@/lib/turn/onePartyConstraints";
 import { NPP_BILL_VOTING_DURATION_HOURS } from "./constants";
+import {
+  treatyDecisionLabel,
+  type NationalTreatyDecision,
+} from "@/lib/internationalOrganizations/europeanIntegration/rules/treatyDecisions";
 import type { NationalEuropeanDecision } from "@/lib/internationalOrganizations/europeanIntegration/rules/nationalDecisions";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { billsCollection } from "@/lib/db/repositories/bills";
@@ -30,7 +34,7 @@ export async function proposeNppEuropeanBill(
   countryId: CountryId,
   npp: Pick<NPP, "_id" | "name" | "party">,
   official: Pick<ElectedOfficial, "countryId" | "nppId" | "officeType">,
-  decision: NationalEuropeanDecision,
+  decision: NationalEuropeanDecision | NationalTreatyDecision,
   currentTurn: number,
   now: Date
 ): Promise<boolean> {
@@ -49,9 +53,13 @@ export async function proposeNppEuropeanBill(
     if (isBannedParty({ governmentType: runtime.governmentType }, party)) return false;
   }
   const provision: NonNullable<Bill["provisions"]>[number] =
-    decision.kind === "maastricht"
-      ? { type: "european_treaty", treaty: "maastricht", action: decision.action }
-      : { type: "euro_adoption" };
+    decision.kind === "euro"
+      ? { type: "euro_adoption" }
+      : {
+          type: "european_treaty",
+          treaty: decision.kind === "treaty" ? decision.treaty : "maastricht",
+          action: decision.action,
+        };
   const category = decision.kind === "euro" ? "economy" : "foreign policy";
   const validation = await validateBillProvisions(db, [provision], category, countryId);
   if (!validation.ok) return false;
@@ -61,7 +69,10 @@ export async function proposeNppEuropeanBill(
   );
   const existing = await billsCollection(db).findOne(
     {
-      "provisions.type": provision.type,
+      // Each ladder treaty is its own question; answering one never blocks another.
+      ...(provision.type === "european_treaty" && provision.treaty !== "maastricht"
+        ? { provisions: { $elemMatch: { type: provision.type, treaty: provision.treaty } } }
+        : { "provisions.type": provision.type }),
       $or: [activeScope, { countryId, proposedTurn: { $gte: currentTurn - 48 } }],
     },
     { projection: { _id: 1 } }
@@ -76,9 +87,11 @@ export async function proposeNppEuropeanBill(
     title:
       decision.kind === "euro"
         ? "Euro Accession Authorization"
-        : decision.action === "ratify"
-          ? "Maastricht Treaty Ratification"
-          : "Maastricht Treaty Rejection",
+        : decision.kind === "treaty"
+          ? `${treatyDecisionLabel(decision)} Act`
+          : decision.action === "ratify"
+            ? "Maastricht Treaty Ratification"
+            : "Maastricht Treaty Rejection",
     summary: decision.reasons.join(" "),
     category,
     provisions: [provision],

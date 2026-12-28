@@ -68,9 +68,6 @@
       "rejected": "Abgelehnt",
       "pending": "Entscheidung ausstehend",
       "turn": "Runde {turn}",
-      "include": "Eine Entscheidung zum Vertrag von Maastricht einbeziehen",
-      "ratify": "Maastricht ratifizieren",
-      "reject": "Maastricht ablehnen",
       "commonMarket": "Aktuelle Mitglieder teilen sich einen zollfreien Marktzugang. Dieser bleibt bei einer Ablehnung von Maastricht bestehen und endet mit der Mitgliedschaft."
     },
     "cyber": {
@@ -107,6 +104,43 @@
       "noOperations": "Noch keine Operationen.",
       "byYou": "Runde {turn}: deine Operation gegen {country} {result, select, success {drang durch} other {wurde abgewehrt}}{attributed, select, yes {, und deine Regierung wurde benannt} other {}}.",
       "againstYou": "Runde {turn}: eine Operation gegen dein Land {result, select, success {drang durch} other {wurde abgewehrt}}. {country, select, unknown {Niemand konnte sagen, wer dahintersteckte.} other {Sie wurde zu {name} zurückverfolgt.}}"
+    },
+    "treaties": {
+      "title": "Europäische Verträge",
+      "description": "Über jeden Vertrag entscheiden die nationalen Parlamente. Ein Vertrag kann vorgeschlagen werden, sobald seine Grundlagen lange genug in Kraft sind.",
+      "decision": "Entscheidung über einen europäischen Vertrag",
+      "none": "Keine Vertragsentscheidung",
+      "members": "Mitglieder:",
+      "deadline": "Noch {turns, plural, one {# Runde} other {# Runden}} für eine Antwort. Keine Antwort gilt als Ablehnung.",
+      "actions": {
+        "propose": "Vorschlagen: {treaty}",
+        "ratify": "Ratifizieren: {treaty}",
+        "reject": "Ablehnen: {treaty}",
+        "leave": "Verlassen: {treaty}"
+      },
+      "status": {
+        "unopened": "Noch nicht vorgeschlagen",
+        "open": "Zur Ratifizierung offen",
+        "in_force": "In Kraft",
+        "failed": "Gescheitert"
+      },
+      "answers": {
+        "pending": "Entscheidung ausstehend",
+        "approved": "ratifiziert",
+        "rejected": "abgelehnt"
+      },
+      "names": {
+        "maastricht": "Vertrag von Maastricht",
+        "coal_steel": "Gemeinschaft für Kohle und Stahl",
+        "defence_community": "Europäische Verteidigungsgemeinschaft",
+        "political_community": "Europäische Politische Gemeinschaft",
+        "economic_community": "Europäische Wirtschaftsgemeinschaft",
+        "customs_union": "Europäische Zollunion",
+        "monetary_system": "Europäisches Währungssystem",
+        "single_market": "Europäischer Binnenmarkt",
+        "common_currency": "Europäische Gemeinschaftswährung",
+        "federal_constitution": "Europäische Bundesverfassung"
+      }
     }
   }
 }

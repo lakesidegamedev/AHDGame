@@ -143,6 +143,27 @@ export interface BackgroundTreatyConditions {
   economicSystem: "market" | "planned";
 }
 
+/** Why a background government would refuse a treaty. Undefined on unusable data. */
+export function backgroundTreatyObjections(
+  country: Omit<BackgroundTreatyConditions, "countryId" | "membershipId">
+): string[] | undefined {
+  if (
+    ![country.stability, country.tradeExposure, country.fiscalCapacity].every(
+      (value) => Number.isFinite(value) && value >= 0 && value <= 1
+    )
+  )
+    return undefined;
+  const reasons: string[] = [];
+  if (country.economicSystem !== "market")
+    reasons.push("Economic institutions are not ready for the common market.");
+  if (country.stability < 0.35) reasons.push("Domestic instability prevents treaty commitments.");
+  if (country.fiscalCapacity < 0.15)
+    reasons.push("Fiscal capacity is too weak to implement treaty obligations.");
+  if (country.tradeExposure < 0.15)
+    reasons.push("Limited trade exposure leaves insufficient support for integration.");
+  return reasons;
+}
+
 /**
  * Background governments review Maastricht once per game year. Consent depends
  * on economic openness and institutional capacity; calendar time alone cannot
@@ -168,20 +189,8 @@ export function decideBackgroundMaastricht(input: {
     )
       return undefined;
   }
-  if (
-    ![country.stability, country.tradeExposure, country.fiscalCapacity].every(
-      (value) => Number.isFinite(value) && value >= 0 && value <= 1
-    )
-  )
-    return undefined;
-  const reasons: string[] = [];
-  if (country.economicSystem !== "market")
-    reasons.push("Economic institutions are not ready for the common market.");
-  if (country.stability < 0.35) reasons.push("Domestic instability prevents treaty commitments.");
-  if (country.fiscalCapacity < 0.15)
-    reasons.push("Fiscal capacity is too weak to implement treaty obligations.");
-  if (country.tradeExposure < 0.15)
-    reasons.push("Limited trade exposure leaves insufficient support for integration.");
+  const reasons = backgroundTreatyObjections(country);
+  if (!reasons) return undefined;
   const approved = reasons.length === 0;
   if (approved) reasons.push("Trade integration and stable institutions support ratification.");
   return {

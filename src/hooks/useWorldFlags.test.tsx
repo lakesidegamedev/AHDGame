@@ -92,7 +92,7 @@ describe("shared world flags", () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     const seed = {
-      maastrichtEligibleCountries: [],
+      europeanTreatyOptions: {},
       preset: "1953-default",
       campaignPriceLevel: 1,
       nationalGdpPerCapita: {},

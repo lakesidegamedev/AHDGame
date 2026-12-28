@@ -4,6 +4,13 @@ import { loadEuroMonetaryUnion } from "@/lib/currency/euro/service";
 // Provision validation for bill proposals. Called by the congress/bills POST route.
 // Returns a typed result (ok/error) to preserve the route's logRequest pattern.
 
+import { loadIntegrationLadder } from "@/lib/internationalOrganizations/europeanIntegration/ladderService";
+import {
+  EUROPEAN_TREATY_NAMES,
+  isLadderTreaty,
+  isTreatyAction,
+  mayTakeTreatyAction,
+} from "@/lib/internationalOrganizations/europeanIntegration/rules/treatyDecisions";
 import { loadEuropeanTreatyContext } from "@/lib/internationalOrganizations/europeanIntegration/service";
 import { canRatifyMaastricht } from "@/lib/internationalOrganizations/europeanIntegration/rules";
 import { validateElectoralLawProvision } from "@/lib/elections/electoralLaws";
@@ -313,24 +320,53 @@ export async function validateBillProvisions(
       const provision = rawP as Partial<EuropeanTreatyProvision>;
       if (
         category !== "foreign policy" ||
-        provision.treaty !== "maastricht" ||
-        (provision.action !== "ratify" && provision.action !== "reject")
+        !isTreatyAction(provision.action) ||
+        (provision.treaty !== "maastricht" && !isLadderTreaty(provision.treaty)) ||
+        (provision.treaty === "maastricht" &&
+          provision.action !== "ratify" &&
+          provision.action !== "reject")
       )
         return {
           ok: false,
           status: 400,
           error:
-            "Maastricht decisions require a foreign policy bill with a ratify or reject action.",
+            "European treaty decisions require a foreign policy bill, a known treaty and an action it allows.",
         };
       if (validatedEuropeanTreatyProvisions.length)
         return {
           ok: false,
           status: 400,
-          error: "A bill can contain only one Maastricht decision.",
+          error: "A bill can contain only one European treaty decision.",
         };
+      const integration = await loadIntegrationLadder(db);
+      if (isLadderTreaty(provision.treaty)) {
+        if (
+          !sourceCountry ||
+          !integration ||
+          !mayTakeTreatyAction(
+            integration.ladder,
+            provision.treaty,
+            sourceCountry,
+            provision.action,
+            integration.turn
+          )
+        )
+          return {
+            ok: false,
+            status: 400,
+            error: `This country cannot ${provision.action} the ${EUROPEAN_TREATY_NAMES[provision.treaty]} right now.`,
+          };
+        validatedEuropeanTreatyProvisions.push({
+          type: "european_treaty",
+          treaty: provision.treaty,
+          action: provision.action,
+        });
+        continue;
+      }
       const context = await loadEuropeanTreatyContext(db);
       if (
         !sourceCountry ||
+        integration ||
         !context ||
         !context.members.includes(sourceCountry) ||
         !canRatifyMaastricht(context.date, context.state.stage)

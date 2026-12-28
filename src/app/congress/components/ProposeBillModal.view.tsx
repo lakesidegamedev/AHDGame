@@ -43,7 +43,7 @@ export function renderLegacyProposeBillModalView(
     budgetError,
     canAfford,
     canAffordActions,
-    canDecideTreaty,
+    treatyOptions,
     cat,
     categoriesError,
     constitutionalReformTarget,
@@ -103,7 +103,7 @@ export function renderLegacyProposeBillModalView(
     setTariffRows,
     setTitle,
     setTradeSubType,
-    setTreatyAction,
+    setTreatyDecision,
     setUnionLawAction,
     setUnionLawBias,
     setVotingAge,
@@ -116,7 +116,7 @@ export function renderLegacyProposeBillModalView(
     title,
     totalCost,
     tradeSubType,
-    treatyAction,
+    treatyDecision,
     typesError,
     unionLawAction,
     unionLawBias,
@@ -242,8 +242,12 @@ export function renderLegacyProposeBillModalView(
           </div>
 
           <div>
-            {canDecideTreaty && (
-              <EuropeanTreatyProvisionEditor action={treatyAction} onChange={setTreatyAction} />
+            {treatyOptions.length > 0 && (
+              <EuropeanTreatyProvisionEditor
+                options={treatyOptions}
+                selected={treatyDecision}
+                onChange={setTreatyDecision}
+              />
             )}
             {isCustomCat ? (
               /* ── Custom (flavor) bill: no provisions, no in-game effect ── */

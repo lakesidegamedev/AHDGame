@@ -68,9 +68,6 @@
       "rejected": "Respinto",
       "pending": "In attesa di decisione",
       "turn": "Turno {turn}",
-      "include": "Includi una decisione sul trattato di Maastricht",
-      "ratify": "Ratifica Maastricht",
-      "reject": "Respingi Maastricht",
       "commonMarket": "I membri attuali condividono l'accesso al mercato senza dazi. Questo continua se Maastricht è respinto e termina con l'uscita."
     },
     "cyber": {
@@ -107,6 +104,43 @@
       "noOperations": "Nessuna operazione ancora.",
       "byYou": "Turno {turn}: la tua operazione contro {country} {result, select, success {è riuscita} other {è stata respinta}}{attributed, select, yes {, e hanno indicato il tuo governo} other {}}.",
       "againstYou": "Turno {turn}: un'operazione contro il tuo paese {result, select, success {è riuscita} other {è stata respinta}}. {country, select, unknown {Nessuno ha potuto identificarne l'autore.} other {È stata ricondotta a {name}.}}"
+    },
+    "treaties": {
+      "title": "Trattati europei",
+      "description": "I parlamenti nazionali decidono su ogni trattato. Un trattato può essere proposto quando quelli su cui si basa sono in vigore da abbastanza tempo.",
+      "decision": "Decisione su un trattato europeo",
+      "none": "Nessuna decisione sui trattati",
+      "members": "Membri:",
+      "deadline": "{turns, plural, one {Resta # turno} other {Restano # turni}} per rispondere. Nessuna risposta equivale a un rifiuto.",
+      "actions": {
+        "propose": "Proponi: {treaty}",
+        "ratify": "Ratifica: {treaty}",
+        "reject": "Respingi: {treaty}",
+        "leave": "Lascia: {treaty}"
+      },
+      "status": {
+        "unopened": "Non ancora proposto",
+        "open": "Aperto alla ratifica",
+        "in_force": "In vigore",
+        "failed": "Fallito"
+      },
+      "answers": {
+        "pending": "in attesa di decisione",
+        "approved": "ratificato",
+        "rejected": "respinto"
+      },
+      "names": {
+        "maastricht": "Trattato di Maastricht",
+        "coal_steel": "Comunità del Carbone e dell'Acciaio",
+        "defence_community": "Comunità Europea di Difesa",
+        "political_community": "Comunità Politica Europea",
+        "economic_community": "Comunità Economica Europea",
+        "customs_union": "Unione Doganale Europea",
+        "monetary_system": "Sistema Monetario Europeo",
+        "single_market": "Mercato Unico Europeo",
+        "common_currency": "Moneta Comune Europea",
+        "federal_constitution": "Costituzione Federale Europea"
+      }
     }
   }
 }

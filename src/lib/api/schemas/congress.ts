@@ -4,6 +4,8 @@ import { US_APPROPRIATIONS } from "@/lib/countries/us/appropriations";
 import { containsBlockedName, containsSlur } from "@/lib/moderation";
 import { ZOD_COUNTRY_ENUM } from "@/lib/constants/countries";
 import { OPERATING_SECTOR_TYPES } from "@/lib/constants/corporations";
+import { EUROPEAN_TREATY_IDS } from "@/lib/internationalOrganizations/europeanIntegration/rules/integrationLadder";
+import { TREATY_ACTIONS } from "@/lib/internationalOrganizations/europeanIntegration/rules/treatyDecisions";
 import { COMMODITY_TYPES } from "@/lib/constants/commodities";
 import { schemas } from "../validate";
 import { BILL_CATEGORIES, MAX_PROVISIONS } from "@shared/constants/legislation";
@@ -325,8 +327,8 @@ export function moderatedBillText(base: z.ZodString) {
 
 const europeanTreatyProvisionSchema = z.object({
   type: z.literal("european_treaty"),
-  treaty: z.literal("maastricht"),
-  action: z.enum(["ratify", "reject"]),
+  treaty: z.enum(["maastricht", ...EUROPEAN_TREATY_IDS]),
+  action: z.enum(TREATY_ACTIONS),
 });
 
 const supplyEscalationSchema = z.discriminatedUnion("mode", [

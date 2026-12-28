@@ -1,6 +1,11 @@
 import type { Db } from "mongodb";
 import { loadNationalGdpPerCapitaIndex } from "@/lib/campaigns/nationalGdpBasis";
 import { loadEuropeanTreatyContext } from "@/lib/internationalOrganizations/europeanIntegration/service";
+import { readIntegrationLadder } from "@/lib/internationalOrganizations/europeanIntegration/ladderService";
+import {
+  treatyOptions,
+  type EuropeanTreatyOption,
+} from "@/lib/internationalOrganizations/europeanIntegration/rules/treatyDecisions";
 import { canRatifyMaastricht } from "@/lib/internationalOrganizations/europeanIntegration/rules";
 import { loadCampaignPriceLevel } from "@/lib/campaigns/campaignCurrency";
 import type { GameState } from "@/lib/db/types/gameState";
@@ -27,7 +32,8 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import type { RegionMode } from "@/lib/world/rp/rpModeManifest";
 
 export interface WorldFlagsPayload {
-  maastrichtEligibleCountries: string[];
+  /** What each country's legislature may currently decide about European treaties. */
+  europeanTreatyOptions: Record<string, EuropeanTreatyOption[]>;
   preset: string;
   campaignPriceLevel: number;
   nationalGdpPerCapita: Record<string, number>;
@@ -88,6 +94,7 @@ export async function loadWorldFlags(db: Db): Promise<WorldFlagsPayload> {
       {
         projection: {
           preset: 1,
+          europeanLadder: 1,
           eurozoneEnabled: 1,
           euroAdoptedCountries: 1,
           euroMonetaryUnion: 1,
@@ -114,8 +121,20 @@ export async function loadWorldFlags(db: Db): Promise<WorldFlagsPayload> {
     loadNationalGdpPerCapitaIndex(db),
   ]);
 
-  const maastrichtEligibleCountries =
-    treaty && canRatifyMaastricht(treaty.date, treaty.state.stage) ? treaty.members : [];
+  const ladder = readIntegrationLadder(gs);
+  const europeanTreatyOptions: Record<string, EuropeanTreatyOption[]> = {};
+  if (ladder) {
+    for (const countryId of COUNTRY_ORDER) {
+      const options = treatyOptions(ladder, countryId, gs?.currentTurn ?? 0);
+      if (options.length > 0) europeanTreatyOptions[countryId] = options;
+    }
+  } else if (treaty && canRatifyMaastricht(treaty.date, treaty.state.stage)) {
+    for (const member of treaty.members)
+      europeanTreatyOptions[member] = [
+        { treaty: "maastricht", action: "ratify" },
+        { treaty: "maastricht", action: "reject" },
+      ];
+  }
   const euroState = { ...gs, eurozoneEnabled: gs?.eurozoneEnabled ?? true };
   const euroAdoptionEligibleCountries = COUNTRY_ORDER.filter(
     (countryId) =>
@@ -141,7 +160,7 @@ export async function loadWorldFlags(db: Db): Promise<WorldFlagsPayload> {
     euroMemberCurrencies: euroMemberCurrencies(euroState),
     euroMonetaryUnion: gs?.euroMonetaryUnion,
     euroAdoptionEligibleCountries,
-    maastrichtEligibleCountries,
+    europeanTreatyOptions,
     currentYear: gs?.currentYear ?? null,
     currentEraId: gs?.currentEraId ?? null,
     startingYear: gs?.startingYear ?? null,

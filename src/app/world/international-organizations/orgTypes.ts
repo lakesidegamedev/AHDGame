@@ -1,3 +1,4 @@
+import type { IntegrationLadder } from "@/lib/internationalOrganizations/europeanIntegration/rules/integrationLadder";
 import type { EuropeanIntegrationState } from "@/lib/internationalOrganizations/europeanIntegration/rules";
 import type { InternationalOrganizationId } from "@/lib/constants/internationalOrganizations";
 import type { OrgMemberId } from "@/lib/db/types/internationalOrganization";
@@ -128,6 +129,8 @@ export interface OrgSummary {
 export interface OrgWorldResponse {
   organizations: OrgSummary[];
   currentTurn: number;
+  /** Present only in worlds where European integration runs on the treaty ladder. */
+  europeanLadder?: IntegrationLadder;
   proposalVotingWindowTurns: number;
 }
 

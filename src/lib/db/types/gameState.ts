@@ -158,6 +158,8 @@ export interface GameState {
     marketSystemMode: import("@/lib/market/modes").MarketSystemMode;
     commandEconomyEnabled: boolean;
   };
+  /** Treaty ladder of a 1953 world; absent until the first treaty decision. */
+  europeanLadder?: import("@/lib/internationalOrganizations/europeanIntegration/ladderService").StoredIntegrationLadder;
   europeanIntegration?: import("@/lib/internationalOrganizations/europeanIntegration/rules").EuropeanIntegrationState;
   /** Enacted per-country PAC / campaign-finance contribution laws. */
   pacContributionLawsByCountry?: Record<

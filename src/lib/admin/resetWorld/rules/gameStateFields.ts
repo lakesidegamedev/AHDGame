@@ -131,6 +131,7 @@ export const STALE_PROGRESS_GAME_STATE_UNSET: Readonly<Record<string, "">> = Obj
   ukCommonsSpeaker: "",
   usPresidentialAmendment: "",
   europeanIntegration: "",
+  europeanLadder: "",
   eurozoneEnabled: "",
   euroAdoptedCountries: "",
   euroAdoptionAuthorizations: "",

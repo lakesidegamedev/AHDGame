@@ -96,6 +96,7 @@ import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParti
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { billsCollection } from "@/lib/db/repositories/bills";
 import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
+import { treatyDecisionLabel } from "@/lib/internationalOrganizations/europeanIntegration/rules/treatyDecisions";
 import type { Document } from "mongodb";
 import { billWhipsCollection } from "@/lib/db/repositories/billWhips";
 
@@ -531,7 +532,7 @@ export async function listNationalLegislatureBills(
                           ? "Fund Organization"
                           : "Leave Organization"
                       : provision.type === "european_treaty"
-                        ? "Maastricht Treaty"
+                        ? treatyDecisionLabel(provision)
                         : provision.type === "euro_adoption"
                           ? "Currency Adoption"
                           : provision.type === "union_law"

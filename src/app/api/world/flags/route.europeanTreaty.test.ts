@@ -29,6 +29,6 @@ describe("Maastricht availability in world flags", () => {
       },
     });
     const response = await GET();
-    expect((await response.json()).maastrichtEligibleCountries).toEqual(expected);
+    expect(Object.keys((await response.json()).europeanTreatyOptions)).toEqual(expected);
   });
 });

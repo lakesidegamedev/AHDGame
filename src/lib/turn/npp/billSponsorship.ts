@@ -10,6 +10,9 @@
  * advances its own counter-agenda (V1.7 rival bills).
  */
 import { logger } from "@/lib/observability/logger";
+import { readIntegrationLadder } from "@/lib/internationalOrganizations/europeanIntegration/ladderService";
+import type { IntegrationLadder } from "@/lib/internationalOrganizations/europeanIntegration/rules/integrationLadder";
+import { selectPartyTreatyAction } from "@/lib/internationalOrganizations/europeanIntegration/rules/treatyDecisions";
 import { loadEuropeanTreatyContext } from "@/lib/internationalOrganizations/europeanIntegration/service";
 import { selectNationalEuropeanDecision } from "@/lib/internationalOrganizations/europeanIntegration/rules/nationalDecisions";
 import { euroConsentedCountries } from "@/lib/currency/euro/rules";
@@ -524,6 +527,7 @@ async function loadNationalLegislationTypes(
 
 interface PartySponsorshipAttempt {
   europeanContext?: Awaited<ReturnType<typeof loadEuropeanTreatyContext>>;
+  integrationLadder?: IntegrationLadder | null;
   europeanGovernmentParty?: string;
   euroState?: GameState | null;
   parties?: NPPContext["partyByCompositeKey"];
@@ -642,6 +646,32 @@ async function attemptPartySponsorship(a: PartySponsorshipAttempt): Promise<numb
       `${countryId} (${tag}): throttled - cooldown not elapsed (${currentTurn - lastTurn} < ${effectiveCooldown})`
     );
     return 0;
+  }
+
+  if (tag === "gov" && party === a.europeanGovernmentParty && a.integrationLadder) {
+    const platform = a.parties?.get(`${countryId}:${party}`);
+    const treatyDecision = selectPartyTreatyAction({
+      ladder: a.integrationLadder,
+      countryId,
+      policy: {
+        economic: platform?.economicPosition ?? npp.policies?.economic ?? 0,
+        social: platform?.socialPosition ?? npp.policies?.social ?? 0,
+      },
+      turn: currentTurn,
+    });
+    if (
+      treatyDecision &&
+      (await proposeNppEuropeanBill(
+        db,
+        countryId,
+        npp,
+        sponsorOfficial,
+        treatyDecision,
+        currentTurn,
+        a.now
+      ))
+    )
+      return 1;
   }
 
   if (tag === "gov" && party === a.europeanGovernmentParty && a.europeanContext && a.euroState) {
@@ -839,6 +869,7 @@ export async function processNppBillSponsorship(ctx: NPPContext): Promise<number
           currentYear: 1,
           preset: 1,
           europeanIntegration: 1,
+          europeanLadder: 1,
           eurozoneEnabled: 1,
           euroAdoptedCountries: 1,
           euroMonetaryUnion: 1,
@@ -863,9 +894,11 @@ export async function processNppBillSponsorship(ctx: NPPContext): Promise<number
         })
       )
     : true;
-  const europeanContext = cmdGameState?.europeanIntegration
-    ? await loadEuropeanTreatyContext(db, currentTurn)
-    : null;
+  const integrationLadder = readIntegrationLadder(cmdGameState);
+  const europeanContext =
+    cmdGameState?.europeanIntegration && !integrationLadder
+      ? await loadEuropeanTreatyContext(db, currentTurn)
+      : null;
 
   // v3+: scale the deterministic sponsor's cooldown by their own
   // legislativeActivityMult (see PartySponsorshipAttempt.v3Active). Below v3,
@@ -1109,6 +1142,7 @@ export async function processNppBillSponsorship(ctx: NPPContext): Promise<number
         whipCount,
         bicameralWhip,
         europeanContext,
+        integrationLadder,
         europeanGovernmentParty: directives.europeanGovernmentParty,
         euroState: cmdGameState,
         parties: ctx.partyByCompositeKey,

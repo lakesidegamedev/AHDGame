@@ -68,9 +68,6 @@
       "rejected": "Rejected",
       "pending": "Awaiting decision",
       "turn": "Turn {turn}",
-      "include": "Include a Maastricht treaty decision",
-      "ratify": "Ratify Maastricht",
-      "reject": "Reject Maastricht",
       "commonMarket": "Current members share tariff-free market access. This continues if Maastricht is rejected and ends when membership ends."
     },
     "cyber": {
@@ -107,6 +104,43 @@
       "noOperations": "No operations yet.",
       "byYou": "Turn {turn}: your operation against {country} {result, select, success {got through} other {was repelled}}{attributed, select, yes {, and they named your government} other {}}.",
       "againstYou": "Turn {turn}: an operation against your country {result, select, success {got through} other {was repelled}}. {country, select, unknown {Nobody could say who ran it.} other {It was traced to {name}.}}"
+    },
+    "treaties": {
+      "title": "European treaties",
+      "description": "National parliaments decide each treaty. A treaty can be proposed once the ones it builds on have been in force long enough.",
+      "decision": "European treaty decision",
+      "none": "No treaty decision",
+      "members": "Members:",
+      "deadline": "{turns, plural, one {# turn} other {# turns}} left to answer. No answer counts as a refusal.",
+      "actions": {
+        "propose": "Propose the {treaty}",
+        "ratify": "Ratify the {treaty}",
+        "reject": "Reject the {treaty}",
+        "leave": "Leave the {treaty}"
+      },
+      "status": {
+        "unopened": "Not yet proposed",
+        "open": "Open for ratification",
+        "in_force": "In force",
+        "failed": "Failed"
+      },
+      "answers": {
+        "pending": "awaiting decision",
+        "approved": "ratified",
+        "rejected": "rejected"
+      },
+      "names": {
+        "maastricht": "Maastricht Treaty",
+        "coal_steel": "Coal and Steel Community",
+        "defence_community": "European Defence Community",
+        "political_community": "European Political Community",
+        "economic_community": "European Economic Community",
+        "customs_union": "European Customs Union",
+        "monetary_system": "European Monetary System",
+        "single_market": "European Single Market",
+        "common_currency": "European Common Currency",
+        "federal_constitution": "European Federal Constitution"
+      }
     }
   }
 }

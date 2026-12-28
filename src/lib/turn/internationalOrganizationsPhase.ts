@@ -14,6 +14,7 @@ import {
   ensureEuropeanIntegrationState,
   reconcileEuropeanTreatyLive,
 } from "@/lib/internationalOrganizations/europeanIntegration/service";
+import { reconcileIntegrationLadder } from "@/lib/internationalOrganizations/europeanIntegration/ladderService";
 import { withEuropeanInstitution } from "@/lib/internationalOrganizations/europeanIntegration/definition";
 import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
 import {
@@ -208,7 +209,9 @@ async function processOrganizations(db: Db, currentTurn: number) {
   // Auto-found orgs whose founding year has arrived BEFORE any vote/proposal
   // handling, so a newly founded org exists for this turn's steps.
   const openingWork = [
-    reconcileEuropeanTreatyLive(db, currentTurn).then(() => foundDueOrganizations(db, currentTurn)),
+    reconcileIntegrationLadder(db, currentTurn)
+      .then(() => reconcileEuropeanTreatyLive(db, currentTurn))
+      .then(() => foundDueOrganizations(db, currentTurn)),
     loadOrganizationCashContext(db, currentTurn),
     loadCountryTiers(db),
   ] as const;

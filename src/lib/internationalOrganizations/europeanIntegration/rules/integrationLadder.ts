@@ -51,6 +51,9 @@ export interface EuropeanTreatyDef {
 /** Turns before a failed treaty can be put to the members again. */
 export const FAILED_TREATY_RETRY_TURNS = 48;
 
+/** Turns signatories have to answer. Silence at the deadline counts as refusal. */
+export const TREATY_DECISION_TURNS = 168;
+
 export const EUROPEAN_TREATIES: Readonly<Record<EuropeanTreatyId, EuropeanTreatyDef>> = {
   coal_steel: {
     id: "coal_steel",
@@ -265,6 +268,21 @@ export function decideTreaty(
     return ladder;
   const decided = { ...record, decisions: { ...record.decisions, [countryId]: decision } };
   return { ...ladder, [id]: resolve(EUROPEAN_TREATIES[id], decided, decision.turn) };
+}
+
+/** Close every open treaty past its deadline, reading missing answers as refusals. */
+export function expireTreaties(ladder: IntegrationLadder, turn: number): IntegrationLadder {
+  let next = ladder;
+  for (const id of EUROPEAN_TREATY_IDS) {
+    const record = next[id];
+    if (record?.status !== "open" || turn - record.openedTurn < TREATY_DECISION_TURNS) continue;
+    const decisions = { ...record.decisions };
+    for (const party of record.parties) {
+      decisions[party] ??= { approved: false, decisionId: `${id}:${party}:expired`, turn };
+    }
+    next = { ...next, [id]: resolve(EUROPEAN_TREATIES[id], { ...record, decisions }, turn) };
+  }
+  return next;
 }
 
 /** A newcomer joins a treaty in force once it and every current member agree. */

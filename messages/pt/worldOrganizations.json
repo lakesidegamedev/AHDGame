@@ -68,9 +68,6 @@
       "rejected": "Rejeitado",
       "pending": "Aguardando decisão",
       "turn": "Turno {turn}",
-      "include": "Incluir uma decisão sobre o Tratado de Maastricht",
-      "ratify": "Ratificar Maastricht",
-      "reject": "Rejeitar Maastricht",
       "commonMarket": "Os membros atuais compartilham acesso ao mercado livre de tarifas. Isso continua se Maastricht for rejeitado e termina ao sair."
     },
     "cyber": {
@@ -107,6 +104,43 @@
       "noOperations": "Nenhuma operação ainda.",
       "byYou": "Turno {turn}: sua operação contra {country} {result, select, success {passou} other {foi repelida}}{attributed, select, yes {, e apontaram seu governo} other {}}.",
       "againstYou": "Turno {turn}: uma operação contra seu país {result, select, success {passou} other {foi repelida}}. {country, select, unknown {Ninguém soube dizer quem executou.} other {Foi rastreada até {name}.}}"
+    },
+    "treaties": {
+      "title": "Tratados europeus",
+      "description": "Os parlamentos nacionais decidem cada tratado. Um tratado pode ser proposto quando aqueles em que se baseia estão em vigor há tempo suficiente.",
+      "decision": "Decisão sobre um tratado europeu",
+      "none": "Nenhuma decisão sobre tratados",
+      "members": "Membros:",
+      "deadline": "{turns, plural, one {Resta # turno} other {Restam # turnos}} para responder. A falta de resposta conta como recusa.",
+      "actions": {
+        "propose": "Propor: {treaty}",
+        "ratify": "Ratificar: {treaty}",
+        "reject": "Rejeitar: {treaty}",
+        "leave": "Sair: {treaty}"
+      },
+      "status": {
+        "unopened": "Ainda não proposto",
+        "open": "Aberto à ratificação",
+        "in_force": "Em vigor",
+        "failed": "Fracassado"
+      },
+      "answers": {
+        "pending": "aguardando decisão",
+        "approved": "ratificado",
+        "rejected": "rejeitado"
+      },
+      "names": {
+        "maastricht": "Tratado de Maastricht",
+        "coal_steel": "Comunidade do Carvão e do Aço",
+        "defence_community": "Comunidade Europeia de Defesa",
+        "political_community": "Comunidade Política Europeia",
+        "economic_community": "Comunidade Econômica Europeia",
+        "customs_union": "União Aduaneira Europeia",
+        "monetary_system": "Sistema Monetário Europeu",
+        "single_market": "Mercado Único Europeu",
+        "common_currency": "Moeda Comum Europeia",
+        "federal_constitution": "Constituição Federal Europeia"
+      }
     }
   }
 }

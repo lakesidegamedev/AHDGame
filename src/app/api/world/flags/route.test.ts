@@ -87,7 +87,7 @@ it("does not offer euro adoption in an unratified Community after 1999", async (
   });
   const flags = await (await GET()).json();
   expect(flags.euroAdoptionEligibleCountries).toEqual([]);
-  expect(flags.maastrichtEligibleCountries).toContain("UK");
+  expect(flags.europeanTreatyOptions.UK).toHaveLength(2);
 });
 
 describe("world campaign pricing flag", () => {

@@ -1,3 +1,7 @@
+import {
+  EUROPEAN_TREATY_NAMES,
+  treatyDecisionLabel,
+} from "@/lib/internationalOrganizations/europeanIntegration/rules/treatyDecisions";
 import { resolveResetLawProvision } from "@/lib/legislature/provisionEnrichment/resetLaw";
 import { describeElectoralLaw } from "@/lib/elections/electoralLaws";
 import { describePacContributionLawProvision } from "@/lib/pacs/rules/contributionLaws";
@@ -499,10 +503,8 @@ export async function resolveBillProvisions(
 
         if (provision.type === "european_treaty") {
           provisionsResolved.push({
-            legislationTypeName: "Maastricht Treaty",
-            proposed: {
-              name: provision.action === "ratify" ? "Ratify Maastricht" : "Reject Maastricht",
-            },
+            legislationTypeName: EUROPEAN_TREATY_NAMES[provision.treaty],
+            proposed: { name: treatyDecisionLabel(provision) },
             effectDirection: 0,
             directionLabel: "Center",
           });

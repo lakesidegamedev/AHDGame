@@ -1,4 +1,5 @@
 "use client";
+import type { EuropeanTreatyOption } from "@/lib/internationalOrganizations/europeanIntegration/rules/treatyDecisions";
 import {
   operatingLimitPayload,
   type CorporateOperatingLimitDraft,
@@ -183,11 +184,10 @@ function useLegacyProposeLegislationModalContext({
   const [summary, setSummary] = useState("");
   const [cat, setCat] = useState(BILL_CATEGORIES[0] as string);
   const worldFlags = useWorldFlags();
-  const { maastrichtEligibleCountries } = worldFlags;
-  const [treatyAction, setTreatyAction] = useState<"" | "ratify" | "reject">("");
-  const canDecideTreaty =
-    cat === "foreign policy" && maastrichtEligibleCountries?.includes(countryId) === true;
-  const includeTreaty = canDecideTreaty && treatyAction !== "";
+  const { europeanTreatyOptions } = worldFlags;
+  const treatyOptions = cat === "foreign policy" ? (europeanTreatyOptions?.[countryId] ?? []) : [];
+  const [treatyDecision, setTreatyDecision] = useState<EuropeanTreatyOption | null>(null);
+  const includeTreaty = treatyOptions.length > 0 && treatyDecision !== null;
   const [billChamber, setBillChamber] = useState<string>(
     defaultChamber ?? chambers[0]?.value ?? ""
   );
@@ -505,8 +505,7 @@ function useLegacyProposeLegislationModalContext({
       if (includeTreaty)
         provisionsPayload.push({
           type: "european_treaty",
-          treaty: "maastricht",
-          action: treatyAction,
+          ...treatyDecision,
         });
       if (isCentralBankCat && includeCbIndependence) {
         provisionsPayload.push({
@@ -630,7 +629,7 @@ function useLegacyProposeLegislationModalContext({
       availableCategories,
       billChamber,
       blockedProvisionKeys,
-      canDecideTreaty,
+      treatyOptions,
       canProposeEuro,
       canProposeJapanShugiinReform,
       canReformEconomicSystem,
@@ -693,7 +692,7 @@ function useLegacyProposeLegislationModalContext({
       setTariffRows,
       setTitle,
       setTradeSubType,
-      setTreatyAction,
+      setTreatyDecision,
       setUnionLawAction,
       setUnionLawBias,
       stimulusChecks,
@@ -707,7 +706,7 @@ function useLegacyProposeLegislationModalContext({
       tariffRows,
       title,
       tradeSubType,
-      treatyAction,
+      treatyDecision,
       unionLawAction,
       unionLawBias,
       updateElectoralLaw,

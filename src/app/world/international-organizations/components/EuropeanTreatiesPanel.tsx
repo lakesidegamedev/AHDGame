@@ -1,0 +1,77 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+import {
+  EUROPEAN_TREATY_IDS,
+  TREATY_DECISION_TURNS,
+  type IntegrationLadder,
+} from "@/lib/internationalOrganizations/europeanIntegration/rules/integrationLadder";
+import { useEntityName } from "../useEntityName";
+
+/** Every European treaty in the order they build on each other, and who has answered. */
+export function EuropeanTreatiesPanel({
+  ladder,
+  currentTurn,
+}: {
+  ladder: IntegrationLadder;
+  currentTurn: number;
+}) {
+  const t = useTranslations("worldOrganizations.treaties");
+  const nameOf = useEntityName();
+  return (
+    <section
+      aria-labelledby="european-treaties-heading"
+      className="rounded-xl border border-card-border bg-card p-4"
+    >
+      <h2 id="european-treaties-heading" className="text-heading font-semibold">
+        {t("title")}
+      </h2>
+      <p className="mt-1 max-w-3xl text-body text-muted">{t("description")}</p>
+      <ol className="mt-4 divide-y divide-card-border">
+        {EUROPEAN_TREATY_IDS.map((id) => {
+          const record = ladder[id];
+          return (
+            <li key={id} className="py-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <h3 className="text-body-lg font-semibold">{t(`names.${id}`)}</h3>
+                <span className="text-body text-muted">
+                  {t(`status.${record?.status ?? "unopened"}`)}
+                </span>
+              </div>
+              {record?.status === "open" && (
+                <>
+                  <p className="mt-1 text-body text-muted">
+                    {t("deadline", {
+                      turns: Math.max(0, record.openedTurn + TREATY_DECISION_TURNS - currentTurn),
+                    })}
+                  </p>
+                  <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-body">
+                    {record.parties.map((party) => {
+                      const decision = record.decisions[party];
+                      return (
+                        <li key={party}>
+                          <span className="font-medium">{nameOf(party)}</span>{" "}
+                          <span className="text-muted">
+                            {t(
+                              `answers.${!decision ? "pending" : decision.approved ? "approved" : "rejected"}`
+                            )}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </>
+              )}
+              {record?.status === "in_force" && (
+                <p className="mt-1 text-body">
+                  <span className="text-muted">{t("members")}</span>{" "}
+                  {record.parties.map(nameOf).join(", ")}
+                </p>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
