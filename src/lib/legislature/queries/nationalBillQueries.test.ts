@@ -556,3 +556,119 @@ describe("Russian runtime bill tallies", () => {
     });
   });
 });
+
+describe("getNationalBillDetail — active character for multi-character accounts (#2060)", () => {
+  it("shows vote controls for the active UK MP rather than the account's older character", async () => {
+    const userId = new ObjectId();
+    const oldCharId = new ObjectId();
+    const mpId = new ObjectId();
+    const billId = new ObjectId();
+    const bill = {
+      _id: billId,
+      countryId: "UK",
+      title: "Budget 2045",
+      summary: "Spending",
+      status: "active",
+      originChamber: "commons",
+      currentChamber: "commons",
+      sponsorId: new ObjectId(),
+      sponsorName: "Jo",
+      sponsorParty: "1",
+      coSponsors: [],
+      votesFor: 0,
+      votesAgainst: 0,
+      votesAbstain: 0,
+      votes: {},
+      proposedAt: new Date("2026-12-20T00:00:00Z"),
+    };
+
+    const db = createMockDb();
+    db.collection("bills");
+    db.collectionMocks["bills"]!.findOne.mockResolvedValue(bill);
+    const emptyCursor = () => ({
+      toArray: async () => [],
+      project: () => ({
+        toArray: async () => [],
+        sort: () => ({ skip: () => ({ limit: () => ({ toArray: async () => [] }) }) }),
+      }),
+      sort: () => ({ toArray: async () => [], limit: () => ({ toArray: async () => [] }) }),
+      limit: () => ({ toArray: async () => [] }),
+    });
+    db.collectionMocks["bills"]!.find.mockReturnValue(emptyCursor());
+    for (const name of [
+      "politicalParties",
+      "legislationTypes",
+      "billWhips",
+      "npps",
+      "gameState",
+      "governmentFormations",
+      "cabinetMembers",
+      "electedOfficials",
+    ]) {
+      db.collection(name);
+      db.collectionMocks[name]!.find.mockReturnValue(emptyCursor());
+    }
+    db.collection("users");
+    db.collectionMocks["users"]!.findOne.mockResolvedValue({
+      _id: userId,
+      activeCharacterId: mpId,
+    });
+    db.collection("characters");
+    // A userId-only lookup would land on the older US character; only the
+    // active-character query returns the seated UK MP.
+    const olderCharacter = {
+      _id: oldCharId,
+      userId,
+      name: "John A. Macdonald",
+      party: "2",
+      countryId: "US",
+      homeState: "LA",
+      policies: { economic: 0.5, social: -0.5 },
+    };
+    const mpCharacter = {
+      _id: mpId,
+      userId,
+      name: "Eleanor Whitmore",
+      party: "50",
+      countryId: "UK",
+      homeState: "LON",
+      policies: { economic: -0.25, social: 0.25 },
+    };
+    db.collectionMocks["characters"]!.findOne.mockImplementation(
+      async (query: { _id?: ObjectId }) =>
+        query._id?.toString() === mpId.toString() ? mpCharacter : olderCharacter
+    );
+    db.collectionMocks["characters"]!.find.mockReturnValue({
+      project: () => ({ toArray: async () => [mpCharacter] }),
+      toArray: async () => [mpCharacter],
+    });
+    db.collectionMocks["electedOfficials"]!.findOne.mockResolvedValue(null);
+    const mpOfficial = {
+      characterId: mpId,
+      nppId: null,
+      countryId: "UK",
+      officeType: "commons",
+      seatsHeld: 1,
+    };
+    db.collectionMocks["electedOfficials"]!.find.mockImplementation(
+      (filter: { characterId?: ObjectId }) => {
+        const rows = filter.characterId?.toString() === mpId.toString() ? [mpOfficial] : [];
+        return {
+          toArray: async () => rows,
+          project: () => ({ toArray: async () => rows }),
+        };
+      }
+    );
+
+    const detail = await getNationalBillDetail(db as unknown as Db, billId.toString(), {
+      isAdmin: false,
+      userId: userId.toString(),
+      activeCharacterId: mpId.toString(),
+    } as never);
+
+    expect(detail).not.toBeNull();
+    expect(detail!.canVoteOrigin).toBe(true);
+    // The viewer is the active MP, not the older US character.
+    expect(detail!.voteShiftPreview?.current).toEqual({ economic: -0.25, social: 0.25 });
+  });
+});
