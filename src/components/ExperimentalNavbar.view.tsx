@@ -41,7 +41,7 @@ import { NavMailLink } from "@/components/navbar/NavMailLink";
 import { MobileDock } from "@/components/navbar/MobileDock";
 import { isCampaignNavActive } from "@/components/navbar/campaignNav";
 
-import { Wordmark, WORDMARK } from "@/components/Wordmark";
+import { Wordmark } from "@/components/Wordmark";
 
 export function renderExperimentalNavbarView(context: ExperimentalNavbarViewContext): ReactNode {
   const {
@@ -109,6 +109,7 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
     setSearchOpen,
     showProfile,
     showWiki,
+    siteBrand,
     staffMenu,
     staffSubItems,
     stateLegislatureLabel,
@@ -186,6 +187,7 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
               <HolidayBrandLogo size={30} />
               <Wordmark
                 typed={typedWordmark}
+                brand={siteBrand}
                 className={`whitespace-nowrap text-body-lg font-bold tracking-tight text-foreground ${
                   typedWordmark ? "font-mono" : ""
                 }`}
@@ -560,9 +562,10 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
           {/* ── Mobile bar ───────────────────────────────────────────────── */}
           <div className="mx-auto flex h-14 items-center gap-2.5 px-3.5 lg:hidden">
             <Link href="/profile" className="flex min-w-0 items-center gap-2.5">
-              <HolidayBrandLogo size={28} alt="A House Divided" />
+              <HolidayBrandLogo size={28} alt={siteBrand} />
               <Wordmark
                 typed={typedWordmark}
+                brand={siteBrand}
                 className={`min-w-0 truncate text-body font-bold tracking-tight text-foreground ${
                   typedWordmark ? "font-mono" : ""
                 }`}
@@ -770,7 +773,7 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
                       typedWordmark ? "font-mono" : ""
                     }`}
                   >
-                    {WORDMARK}
+                    {siteBrand}
                   </span>
                   <button
                     type="button"

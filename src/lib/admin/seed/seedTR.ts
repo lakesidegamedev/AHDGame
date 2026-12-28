@@ -204,7 +204,7 @@ export async function seedTRGovernmentFormation(
   const { buildTrGovernmentFormation } =
     await import("@/lib/countries/tr/data/trGovernmentFormation");
   const now = new Date();
-  const doc = await buildTrGovernmentFormation(db, now);
+  const doc = await buildTrGovernmentFormation(db, now, preset);
   const { _id, ...formationData } = doc;
   await governmentFormationsCollection(db).updateOne(
     { _id },

@@ -135,6 +135,7 @@ describe("getCountryForCurrency", () => {
     expect(getCountryForCurrency("PLN")).toBe("PL");
     expect(getCountryForCurrency("RON")).toBe("RO");
     expect(getCountryForCurrency("BGN")).toBe("BG");
+    expect(getCountryForCurrency("UAH")).toBe("UKR");
   });
 
   it("returns null for a currency no country uses, keeping the trade guard", () => {

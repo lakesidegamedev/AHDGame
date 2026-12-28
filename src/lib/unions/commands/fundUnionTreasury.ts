@@ -18,6 +18,7 @@ import { fenceEconomicTurn } from "@/lib/api/withAtomicEconomicCommand";
 import type { Db } from "mongodb";
 import type { Character } from "@/lib/db/types/character";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
+import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import { getHomeCurrency } from "@/lib/currency/characterFunds";
 import { resolveOwnedUnion } from "./unionActions";
 import type { UnionActionResult } from "./unionActions";
@@ -75,7 +76,8 @@ async function runInTransaction(
   const contribution = Math.floor(amount);
 
   const forexEnabled = await isForexEnabled();
-  const homeCurrency = getHomeCurrency(character);
+  const preset = await getGameStatePresetOrDefault(db);
+  const homeCurrency = getHomeCurrency(character, preset);
   // Campaign funds live in `currencyBalances.campaign` post-forex and on the
   // legacy `funds` field before it, the same resolution `directAction` does.
   const useForexCampaignBalance =

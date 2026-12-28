@@ -24,6 +24,14 @@ export const STOCK_EXCHANGE_TIMEFRAMES = [
   "48h",
 ] as const satisfies readonly PriceChangeTimeframe[];
 
+export type StockOwnerFilter = "all" | "npp" | "player";
+
+export const STOCK_OWNER_FILTERS = [
+  "all",
+  "npp",
+  "player",
+] as const satisfies readonly StockOwnerFilter[];
+
 export interface StockExchangeQueryOptions {
   page: number;
   pageSize: number;
@@ -32,6 +40,7 @@ export interface StockExchangeQueryOptions {
   timeframe: PriceChangeTimeframe;
   search: string;
   includeNpp: boolean;
+  owner?: StockOwnerFilter;
 }
 
 export type ParsedStockExchangeQuery =
@@ -67,6 +76,7 @@ const PAGINATED_PARAM_KEYS = [
   "dir",
   "search",
   "includeNpp",
+  "owner",
 ] as const;
 
 /**
@@ -142,12 +152,23 @@ export function parseStockExchangeQuery(searchParams: URLSearchParams): ParsedSt
     return { ok: false, error: "Invalid includeNpp parameter" };
   }
 
+  const ownerRaw = searchParams.get("owner");
+  const owner: StockOwnerFilter | undefined =
+    ownerRaw === null
+      ? undefined
+      : (STOCK_OWNER_FILTERS as readonly string[]).includes(ownerRaw.toLowerCase())
+        ? (ownerRaw.toLowerCase() as StockOwnerFilter)
+        : ("" as StockOwnerFilter);
+  if (ownerRaw !== null && !owner) {
+    return { ok: false, error: "Invalid owner parameter" };
+  }
+
   const search = (searchParams.get("search") ?? "").trim().toLowerCase();
 
   return {
     ok: true,
     mode: "paginated",
-    options: { page, pageSize, sort, sortDir, timeframe, search, includeNpp },
+    options: { page, pageSize, sort, sortDir, timeframe, search, includeNpp, owner },
   };
 }
 
@@ -158,6 +179,7 @@ type ListingComparable = Pick<
   | "exchange"
   | "tickerSymbol"
   | "isNpp"
+  | "isNatcorp"
   | "marketCap"
   | "marketCapAnchor"
   | "sharePrice"
@@ -241,6 +263,16 @@ function compareListings(
   return sortDir === "desc" ? -cmp : cmp;
 }
 
+function isInactiveStateShell(listing: ListingComparable): boolean {
+  return (
+    listing.isNatcorp === true &&
+    listing.marketCap === 0 &&
+    (listing.publicFloat ?? 0) === 0 &&
+    (listing.totalRevenue ?? 0) === 0 &&
+    (listing.income ?? 0) === 0
+  );
+}
+
 /**
  * Filters, sorts, and slices stock exchange listings for paginated responses.
  * Uses anchor-normalized values so multi-currency rankings stay consistent.
@@ -257,8 +289,9 @@ export function queryStockExchangeListings<T extends ListingComparable>(
   nppCount: number;
   hasMore: boolean;
 } {
+  const activeListings = listings.filter((l) => !isInactiveStateShell(l));
   const searchMatched = options.search
-    ? listings.filter(
+    ? activeListings.filter(
         (l) =>
           l.name.toLowerCase().includes(options.search) ||
           l.typeLabel.toLowerCase().includes(options.search) ||
@@ -272,7 +305,13 @@ export function queryStockExchangeListings<T extends ListingComparable>(
     if (listing.isNpp) nppCount += 1;
   }
 
-  const filtered = options.includeNpp ? [...searchMatched] : searchMatched.filter((l) => !l.isNpp);
+  const effectiveOwner: StockOwnerFilter = options.owner ?? (options.includeNpp ? "all" : "player");
+  const filtered =
+    effectiveOwner === "all"
+      ? [...searchMatched]
+      : effectiveOwner === "npp"
+        ? searchMatched.filter((l) => Boolean(l.isNpp))
+        : searchMatched.filter((l) => !l.isNpp);
 
   filtered.sort((a, b) => compareListings(a, b, options.sort, options.sortDir, options.timeframe));
 

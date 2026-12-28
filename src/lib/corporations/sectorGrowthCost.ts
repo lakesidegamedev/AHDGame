@@ -1,9 +1,9 @@
 import type { Db } from "mongodb";
 import type { CentralBank } from "@/lib/db/types/centralBank";
 import { calculateDailyGrowthCost, GROWTH_RATE_TURNS_PER_YEAR } from "@/lib/constants/corporations";
-import { getCountryConfig } from "@/lib/constants/countries";
-import { getBankId } from "@/lib/centralBank/helpers";
 import type { CountryId } from "@/lib/constants/countries";
+import { getBankId, resolveDefaultPrimeRate } from "@/lib/centralBank/helpers";
+import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import { NEUTRAL_STAT } from "@/lib/stats/statsConstants";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 
@@ -29,18 +29,26 @@ export function growthCostFor(
 }
 
 /**
- * Resolve a country's prime rate, falling back to its configured default. Used
+ * Resolve a country's prime rate, falling back to its active preset default. Used
  * once per bulk action so a whole sector type shares a single lookup.
  */
-export async function resolveCountryPrimeRate(db: Db, countryId: CountryId): Promise<number> {
-  // getBankId: shared-bank members (IE → ECB) have no doc under their own id.
-  const centralBank = await centralBanksCollection(db).findOne({ _id: getBankId(countryId) });
-  return centralBank?.primeRate ?? getCountryConfig(countryId).centralBank.defaultPrimeRate;
+export async function resolveCountryPrimeRate(
+  db: Db,
+  countryId: CountryId,
+  preset?: string
+): Promise<number> {
+  const activePreset = preset ?? (await getGameStatePresetOrDefault(db));
+  // getBankId: shared-bank members (FR/IT in 2027 -> ECB) share the ECB doc.
+  const centralBank = await centralBanksCollection(db).findOne({
+    _id: getBankId(countryId, activePreset),
+  });
+  return centralBank?.primeRate ?? resolveDefaultPrimeRate(countryId, activePreset);
 }
 
 export function resolveCountryPrimeRatesFromBanks(
   countryIds: readonly CountryId[],
-  banks: readonly Pick<CentralBank, "_id" | "primeRate">[]
+  banks: readonly Pick<CentralBank, "_id" | "primeRate">[],
+  preset?: string
 ): Map<CountryId, number> {
   const uniqueCountryIds = [...new Set(countryIds)];
   if (uniqueCountryIds.length === 0) return new Map();
@@ -49,8 +57,8 @@ export function resolveCountryPrimeRatesFromBanks(
   return new Map(
     uniqueCountryIds.map((countryId) => [
       countryId,
-      primeRateByBankId.get(String(getBankId(countryId))) ??
-        getCountryConfig(countryId).centralBank.defaultPrimeRate,
+      primeRateByBankId.get(String(getBankId(countryId, preset))) ??
+        resolveDefaultPrimeRate(countryId, preset),
     ])
   );
 }
@@ -58,15 +66,19 @@ export function resolveCountryPrimeRatesFromBanks(
 /** Resolve prime rates for several countries with one central-bank read. */
 export async function resolveCountryPrimeRates(
   db: Db,
-  countryIds: readonly CountryId[]
+  countryIds: readonly CountryId[],
+  preset?: string
 ): Promise<Map<CountryId, number>> {
   const uniqueCountryIds = [...new Set(countryIds)];
   if (uniqueCountryIds.length === 0) return new Map();
 
-  const bankIds = [...new Set(uniqueCountryIds.map((countryId) => getBankId(countryId)))];
+  const activePreset = preset ?? (await getGameStatePresetOrDefault(db));
+  const bankIds = [
+    ...new Set(uniqueCountryIds.map((countryId) => getBankId(countryId, activePreset))),
+  ];
   const banks = await centralBanksCollection(db)
     .find({ _id: { $in: bankIds } })
     .project<Pick<CentralBank, "_id" | "primeRate">>({ _id: 1, primeRate: 1 })
     .toArray();
-  return resolveCountryPrimeRatesFromBanks(uniqueCountryIds, banks);
+  return resolveCountryPrimeRatesFromBanks(uniqueCountryIds, banks, activePreset);
 }

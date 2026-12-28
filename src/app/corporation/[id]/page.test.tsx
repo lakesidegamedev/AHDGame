@@ -268,9 +268,7 @@ describe("corporation load errors", () => {
     );
     render(<CorporationDetailPage />);
     expect(
-      await screen.findByText(
-        "The service is temporarily unavailable. Try again shortly. (SERVICE_UNAVAILABLE)"
-      )
+      await screen.findByText("The service is temporarily unavailable. Try again shortly.")
     ).toBeTruthy();
     expect(captureClientExceptionWithId).not.toHaveBeenCalled();
   });

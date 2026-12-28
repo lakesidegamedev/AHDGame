@@ -10,6 +10,8 @@ import {
   prunePresetMismatchedDefaultParties,
 } from "@/lib/seeds/ensureDefaultParties";
 import { saRegions2027 } from "@/lib/countries/sa/data/saRegions2027";
+import { SA_MAJLIS_AL_SHURA_2027 } from "@/lib/countries/sa/data/historicalSeats2027";
+import { buildOpeningOrgByPartyKey, openingOrgForParty } from "./openingOrgFromSeats";
 import { saParties } from "@/lib/countries/sa/data/saParties";
 import { saStateMetrics2027 } from "@/lib/countries/sa/data/saStateMetrics2027";
 import { metricsToBaselines } from "./seedModernTransitionCountries";
@@ -76,16 +78,18 @@ export async function seedSA2027(
   const parties = await politicalPartiesCollection(db)
     .find({ countryId: "SA", isDefault: true })
     .toArray();
+  const openingOrg = buildOpeningOrgByPartyKey(SA_MAJLIS_AL_SHURA_2027, "sa");
   for (const region of saRegions2027) {
     for (const party of parties) {
       const partyId = String(party.sequentialId);
       const _id = `${String(region._id)}_${partyId}`;
+      const org = openingOrgForParty(openingOrg, party.abbreviation);
       const data: Omit<StatePartyOrg, "_id" | "createdAt" | "updatedAt"> = {
         countryId: "SA",
         stateId: String(region._id),
         partyId,
-        organization: 50,
-        registration: 50,
+        organization: org,
+        registration: org,
         chairId: null,
         viceChairId: null,
         treasurerId: null,

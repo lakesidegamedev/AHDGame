@@ -478,7 +478,7 @@ export const ACTIONS: Record<ActionType, ActionDefinition> = {
       "Convert personal cash on hand into campaign funds at a 50% rate (infamy scales with amount)",
     baseCost: CONVERT_CASH_ACTION_COST,
     requiresState: false,
-    effect: (character: Character) => {
+    effect: (character: Character, _state?: ActionStateEconomics, ctx?: ActionEffectContext) => {
       // Default effect uses all cash; execute route overrides with convertAmount.
       // Post-Phase-8: prefer the per-currency personal balance in the home
       // currency; fall back to the legacy cashOnHand for un-migrated fixtures.
@@ -488,7 +488,7 @@ export const ACTIONS: Record<ActionType, ActionDefinition> = {
       // because a zero home-bucket balance is not a quotable amount but must
       // still price (canPerformAction probes this effect for its funds check
       // after the zero-wealth gate).
-      const homeCode = getHomeCurrency(character);
+      const homeCode = getHomeCurrency(character, ctx?.preset);
       const cash = character.currencyBalances?.personal?.[homeCode] ?? character.cashOnHand ?? 0;
       const converted = convertCashConversion(cash);
       const infamy = calculateConvertCashInfamy(cash);
@@ -778,7 +778,7 @@ export function canPerformAction(
     const usingForex = forexEnabled && !!character.currencyBalances;
     const requiredLocal = usingForex ? costAnchor * (homeFxRate ?? 1) : costAnchor;
     if (balanceLocal < requiredLocal) {
-      const homeCurrency = getHomeCurrency(character);
+      const homeCurrency = getHomeCurrency(character, options?.preset);
       return {
         canPerform: false,
         code: "not_enough_funds",
@@ -850,7 +850,7 @@ function applyEffectToCharacter(
   }
   if (effect.cashOnHandChange != null) {
     if (forexEnabled && c.currencyBalances) {
-      const code = getHomeCurrency(c);
+      const code = getHomeCurrency(c, pricing.preset);
       c.currencyBalances = {
         ...c.currencyBalances,
         personal: {
@@ -1005,7 +1005,7 @@ export function getBatchAffordability(
       pricing
     );
     const haveFunds = character.currencyBalances?.campaign ?? character.funds ?? 0;
-    const currency = getHomeCurrency(character);
+    const currency = getHomeCurrency(character, pricing?.preset);
     const first =
       count > 1
         ? projectBatchRequirement(

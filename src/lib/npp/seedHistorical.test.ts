@@ -220,7 +220,7 @@ describe("seedHistorical slug resolution", () => {
     ).toEqual([]);
   });
 
-  it("2027-default: every party slug resolves except the unseeded Ulster Unionists", () => {
+  it("2027-default: every party slug resolves cleanly including Ulster Unionists", () => {
     const validNames = partyNamesForPreset("2027-default");
     const unresolved: string[] = [];
     for (const slug of slugsInPreset("2027-default")) {
@@ -234,9 +234,7 @@ describe("seedHistorical slug resolution", () => {
       if (name === "Independent" || name === "Speaker") continue;
       if (!validNames.has(name)) unresolved.push(slug);
     }
-    // The 2027 UK roster seeds no UUP, so its one Commons seat folds to
-    // independent. Reform UK's five seats used to fold with it.
-    expect(unresolved).toEqual(["uk_uup"]);
+    expect(unresolved).toEqual([]);
   });
 
   // 1999, 2007 and 2023 have no authored chamber rosters, so seating them

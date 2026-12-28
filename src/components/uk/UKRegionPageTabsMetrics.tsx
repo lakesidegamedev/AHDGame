@@ -146,10 +146,10 @@ export function UKRegionPageTabsMetrics({ regionId }: { regionId: string }) {
               d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
             />
           </svg>
-          <p className="font-medium">Regional metrics coming soon</p>
+          <p className="font-medium">No regional metrics recorded yet</p>
           <p className="text-body mt-1">
-            Economic, education, healthcare, and other metrics for UK regions will be available when
-            the UK metrics dataset is seeded.
+            Economic, education, healthcare, and other metrics for UK regions will appear once
+            recorded for this world.
           </p>
         </div>
       </div>

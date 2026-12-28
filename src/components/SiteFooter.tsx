@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { CookieSettingsLink } from "@/components/CookieSettingsLink";
+import { useSiteBrand } from "@/contexts/RegisteredCountriesContext";
 
 // Only show the footer on long-content public pages where a footer at the
 // bottom of scroll is natural. Game pages have min-h-screen containers that
@@ -41,6 +42,7 @@ const FOOTER_PATH_PREFIXES = [
 export function SiteFooter({ displayMode }: { displayMode?: "focused" | "classic" }) {
   const t = useTranslations("nav");
   const pathname = usePathname();
+  const siteBrand = useSiteBrand();
   if (displayMode === "focused") return null;
   if (!FOOTER_PATH_PREFIXES.some((prefix) => pathname.startsWith(prefix))) return null;
 
@@ -49,7 +51,7 @@ export function SiteFooter({ displayMode }: { displayMode?: "focused" | "classic
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-4 sm:px-6">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <p className="text-body-sm text-muted">
-            A House Divided <span className="text-muted/70">|</span> {t("footer.tagline")}
+            {siteBrand} <span className="text-muted/70">|</span> {t("footer.tagline")}
           </p>
           <a
             href="https://lakesidegames.net"

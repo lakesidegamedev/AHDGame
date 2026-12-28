@@ -5,12 +5,13 @@
  */
 export function getChallengerSupplyPolicy(
   access: { registered: boolean; enabledForPlayers: boolean } | undefined,
-  electionType: string
+  electionType: string,
+  isRpMode = false
 ): { canReuse: boolean; canGenerate: boolean } {
   if (!access?.registered) return { canReuse: false, canGenerate: false };
   if (access.enabledForPlayers) {
     return {
-      canReuse: electionType !== "president" && electionType !== "special_president",
+      canReuse: isRpMode || (electionType !== "president" && electionType !== "special_president"),
       canGenerate: false,
     };
   }

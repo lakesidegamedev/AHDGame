@@ -44,7 +44,9 @@ export const inParties: PartySeed[] = [
   inParty(5, "Dravida Munnetra Kazhagam", "DMK", "#B91C1C", -3, -2, 800_000),
   inParty(6, "Telugu Desam Party", "TDP", "#EAB308", 2, 0, 700_000),
   inParty(7, "Janata Dal (United)", "JDU", "#15803D", -1, 1, 600_000),
-  inParty(8, "Other Parties & Independents", "OTH", "#64748B", 0, 0, 400_000),
+  inParty(8, "Aam Aadmi Party", "AAP", "#0066B3", -2, -1, 620_000),
+  inParty(9, "Communist Party of India (Marxist)", "CPIM", "#991B1B", -5, -2, 480_000),
+  inParty(10, "Other Parties & Independents", "OTH", "#64748B", 0, 0, 400_000),
 ];
 
 export const IN_MAJOR_DEFAULT_PARTIES: MajorDefaultParty[] = [

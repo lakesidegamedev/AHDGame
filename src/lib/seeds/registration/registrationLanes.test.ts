@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { buildAllRegistrationSeeds, validateSeed } from "./registrationLanes";
 import { build1991RegistrationSeeds } from "./registrationLanes1991";
-import { build2027RegistrationSeeds } from "@/lib/countries/us/data/usRegistrationLanes2027";
+import { build2027RegistrationSeeds } from "./registrationLanes2027";
+import { build2019RegistrationSeeds } from "./registrationLanes2019";
 import { generateStatePartyOrg } from "@/lib/countries/us/data/usStatePartyOrg";
 import { states as usStates } from "@/lib/countries/us/data/usStates";
 import { ukRegions } from "@/lib/countries/uk/data/ukRegions";
@@ -187,14 +188,17 @@ describe("1991 registration bootstrap seeds", () => {
 });
 
 describe("2027 registration bootstrap seeds", () => {
-  it("covers all 50 states plus DC and every referenced party organization", () => {
+  it("covers all 50 states plus DC and every referenced state party organization", () => {
     const seeds = build2027RegistrationSeeds();
     const orgIds = new Set(generateStatePartyOrg("2027-default").map((org) => org._id));
     const missing: string[] = [];
+    const usSeeds = seeds.filter((row) => row.countryId === "US");
 
-    expect(seeds).toHaveLength(51);
+    expect(usSeeds).toHaveLength(51);
     for (const row of seeds) {
       expect(validateSeed(row), `invalid 2027 registration row for ${row.stateId}`).toBeNull();
+    }
+    for (const row of usSeeds) {
       for (const share of row.parties) {
         const partyId = share.abbr === "DEM" ? "1" : share.abbr === "REP" ? "2" : undefined;
         if (!partyId || !orgIds.has(`${row.stateId}_${partyId}`)) {
@@ -206,5 +210,45 @@ describe("2027 registration bootstrap seeds", () => {
     expect(orgIds.has("DC_1")).toBe(true);
     expect(orgIds.has("DC_2")).toBe(true);
     expect(missing).toEqual([]);
+
+    const countries = new Set(seeds.map((row) => row.countryId));
+    expect(countries.has("FR")).toBe(true);
+    expect(countries.has("UKR")).toBe(true);
+    expect(countries.has("IN")).toBe(true);
+    expect(countries.has("ZA")).toBe(true);
+  });
+});
+
+describe("2019 registration bootstrap seeds", () => {
+  it("covers every 2019-enabled country with valid pool sums", () => {
+    const seeds = build2019RegistrationSeeds();
+    const countries = new Set(seeds.map((row) => row.countryId));
+    expect([...countries].sort()).toEqual(
+      [
+        "US",
+        "UK",
+        "JP",
+        "DE",
+        "IE",
+        "BR",
+        "CN",
+        "NG",
+        "HU",
+        "PL",
+        "RO",
+        "BG",
+        "RU",
+        "FR",
+        "IT",
+        "ES",
+        "SE",
+        "TR",
+        "GR",
+        "AT",
+        "FI",
+      ].sort()
+    );
+    const bad = seeds.map((row) => ({ row, error: validateSeed(row) })).filter((x) => x.error);
+    expect(bad.map((x) => `${x.row.countryId}/${x.row.stateId}: ${x.error}`)).toEqual([]);
   });
 });

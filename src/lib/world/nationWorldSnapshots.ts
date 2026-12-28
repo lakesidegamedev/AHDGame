@@ -43,27 +43,27 @@ export type NationWorldSnapshot = {
   legislatureParty: NationLegislaturePartySnapshot | null;
 };
 
-async function resolvePresidentExecutive(db: Db): Promise<NationExecutiveSnapshot> {
-  // World snapshot's "President" branch is invoked only for US per
-  // snapshotForCountry's countryId === usId guard. The lookup is scoped
-  // explicitly so it cannot resolve to CN's ceremonial President row
-  // (auto-populated from CCP.chairId) or any other future country's
-  // president officeType.
+const VACANT_EXECUTIVE: NationExecutiveSnapshot = {
+  name: "Vacant",
+  avatarUrl: null,
+  borderKey: null,
+  tintColor: null,
+  isNpp: false,
+  sequentialId: null,
+  nppSequentialId: null,
+  isVacant: true,
+};
+
+async function resolvePresidentExecutive(
+  db: Db,
+  countryId: CountryId = "US"
+): Promise<NationExecutiveSnapshot> {
   const official = await electedOfficialsCollection(db).findOne({
-    countryId: "US",
+    countryId,
     officeType: "president",
   });
   if (!official?.characterId && !(official?.isNPP && official.nppId)) {
-    return {
-      name: "Vacant",
-      avatarUrl: null,
-      borderKey: null,
-      tintColor: null,
-      isNpp: false,
-      sequentialId: null,
-      nppSequentialId: null,
-      isVacant: true,
-    };
+    return VACANT_EXECUTIVE;
   }
 
   if (official.characterId) {
@@ -98,16 +98,7 @@ async function resolvePresidentExecutive(db: Db): Promise<NationExecutiveSnapsho
     }
   }
 
-  return {
-    name: "Vacant",
-    avatarUrl: null,
-    borderKey: null,
-    tintColor: null,
-    isNpp: false,
-    sequentialId: null,
-    nppSequentialId: null,
-    isVacant: true,
-  };
+  return VACANT_EXECUTIVE;
 }
 
 async function resolveParliamentaryExecutive(
@@ -120,46 +111,50 @@ async function resolveParliamentaryExecutive(
     govDoc !== undefined
       ? govDoc
       : await getGovernmentFormationsCollection(db).findOne({ _id: countryId });
-  if (!gov?.pmCharacterId) {
-    return {
-      name: "Vacant",
-      avatarUrl: null,
-      borderKey: null,
-      tintColor: null,
-      isNpp: false,
-      sequentialId: null,
-      nppSequentialId: null,
-      isVacant: true,
-    };
+  if (gov?.pmCharacterId) {
+    const char = await charactersCollection(db).findOne(
+      { _id: gov.pmCharacterId },
+      { projection: { name: 1, avatarUrl: 1, borderKey: 1, tintColor: 1, sequentialId: 1 } }
+    );
+    if (char) {
+      return {
+        name: gov.pmName ?? char.name,
+        avatarUrl: char.avatarUrl ?? null,
+        borderKey: char.borderKey ?? null,
+        tintColor: char.tintColor ?? null,
+        isNpp: false,
+        sequentialId: char.sequentialId ?? null,
+        nppSequentialId: null,
+        isVacant: false,
+      };
+    }
+    return { ...VACANT_EXECUTIVE, name: gov.pmName ?? "Vacant" };
   }
 
-  const char = await charactersCollection(db).findOne(
-    { _id: gov.pmCharacterId },
-    { projection: { name: 1, avatarUrl: 1, borderKey: 1, tintColor: 1, sequentialId: 1 } }
-  );
-  if (!char) {
-    return {
-      name: gov.pmName ?? "Vacant",
-      avatarUrl: null,
-      borderKey: null,
-      tintColor: null,
-      isNpp: false,
-      sequentialId: null,
-      nppSequentialId: null,
-      isVacant: true,
-    };
+  if (gov?.pmNppId) {
+    const npp = await nppsCollection(db).findOne(
+      { _id: gov.pmNppId },
+      { projection: { name: 1, avatarUrl: 1, borderKey: 1, tintColor: 1, sequentialId: 1 } }
+    );
+    if (npp) {
+      return {
+        name: gov.pmName ?? npp.name,
+        avatarUrl: npp.avatarUrl ?? null,
+        borderKey: npp.borderKey ?? null,
+        tintColor: npp.tintColor ?? null,
+        isNpp: true,
+        sequentialId: null,
+        nppSequentialId: npp.sequentialId ?? null,
+        isVacant: false,
+      };
+    }
   }
 
-  return {
-    name: gov.pmName ?? char.name,
-    avatarUrl: char.avatarUrl ?? null,
-    borderKey: char.borderKey ?? null,
-    tintColor: char.tintColor ?? null,
-    isNpp: false,
-    sequentialId: char.sequentialId ?? null,
-    nppSequentialId: null,
-    isVacant: false,
-  };
+  if (gov?.pmName) {
+    return { ...VACANT_EXECUTIVE, name: gov.pmName, isVacant: false };
+  }
+
+  return VACANT_EXECUTIVE;
 }
 
 async function legislaturePartyFromSequentialId(
@@ -232,19 +227,21 @@ async function snapshotForCountry(
     return { executive, legislatureParty };
   }
 
-  return {
-    executive: {
-      name: "—",
-      avatarUrl: null,
-      borderKey: null,
-      tintColor: null,
-      isNpp: false,
-      sequentialId: null,
-      nppSequentialId: null,
-      isVacant: true,
-    },
-    legislatureParty: null,
-  };
+  const [presidentExec, govDoc] = await Promise.all([
+    resolvePresidentExecutive(db, countryId),
+    govOverride !== undefined
+      ? Promise.resolve(govOverride)
+      : getGovernmentFormationsCollection(db).findOne({ _id: countryId }),
+  ]);
+  const executive = presidentExec.isVacant
+    ? await resolveParliamentaryExecutive(db, countryId, govDoc)
+    : presidentExec;
+  const legislatureParty = await legislaturePartyFromSequentialId(
+    db,
+    countryId,
+    govDoc?.governingPartyId ?? null
+  );
+  return { executive, legislatureParty };
 }
 
 /** Head of government names for background nations, from the same record their country page reads. */

@@ -8,7 +8,10 @@ vi.mock("next/image", () => ({
   default: ({ src }: { src: string }) => <span data-image={src} />,
 }));
 vi.mock("@/contexts/CurrencyContext", () => ({ useCurrency: () => ({ baseRates: {} }) }));
-vi.mock("@/hooks/useGameEvents", () => ({ useGameTurnStatus: () => null }));
+vi.mock("@/hooks/useGameEvents", () => ({
+  useGameTurnStatus: () => null,
+  useGameEvents: () => {},
+}));
 vi.mock("./useActionsController", async () => {
   const { CARDS } = await import("./actionsConstants");
   return {

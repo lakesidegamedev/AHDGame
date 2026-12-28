@@ -24,6 +24,7 @@ import {
 } from "@/lib/resetVersions/rules";
 import { FOUNDING_GENERAL_HOURS, FOUNDING_PRIMARY_HOURS } from "@/lib/elections/canonicalCycle";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import type { RegionMode } from "@/lib/world/rp/rpModeManifest";
 
 export interface WorldFlagsPayload {
   maastrichtEligibleCountries: string[];
@@ -43,6 +44,7 @@ export interface WorldFlagsPayload {
   resetSystemVersions: Record<ResetSystem, ResetSystemVersion>;
   startingPartiesMode: "default" | "none" | "no-npps";
   foundingRound: { primaryEndTurn: number; generalEndTurn: number } | null;
+  regionMode?: RegionMode;
 }
 
 const WORLD_FLAGS_CACHE_TTL_MS = 30_000;
@@ -103,6 +105,7 @@ export async function loadWorldFlags(db: Db): Promise<WorldFlagsPayload> {
           resetVersionSeeds: 1,
           startingPartiesMode: 1,
           preIteration: 1,
+          regionMode: 1,
         },
       }
     ),
@@ -148,6 +151,7 @@ export async function loadWorldFlags(db: Db): Promise<WorldFlagsPayload> {
     resetSystemVersions,
     startingPartiesMode: gs?.startingPartiesMode ?? "default",
     foundingRound: foundingRound(gs),
+    regionMode: gs?.regionMode === "rp" ? "rp" : "full",
   };
 }
 

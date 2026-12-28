@@ -116,10 +116,14 @@ export function getOfficeLabel(office: OfficeLike | null, countryId?: CountryId)
         : "";
       return `${member} (${office.state}${cls}, ${seats} seat${seats > 1 ? "s" : ""})`;
     }
-    case "president":
-      return "President of the United States";
-    case "vicePresident":
-      return "Vice President of the United States";
+    case "president": {
+      const presRealm = realm ?? "the United States";
+      return `President of ${presRealm}`;
+    }
+    case "vicePresident": {
+      const vpRealm = realm ?? "the United States";
+      return `Vice President of ${vpRealm}`;
+    }
     case "primeMinister": {
       const pmRealm = realm ?? "the United Kingdom";
       return `Prime Minister of ${pmRealm}`;

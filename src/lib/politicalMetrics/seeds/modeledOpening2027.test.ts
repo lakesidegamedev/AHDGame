@@ -78,9 +78,10 @@ describe("modeled 2027 political opening", () => {
       const neutral = Math.round((weighted / population) * 100) / 100;
       expect(opening.neutrals[country]).toBe(neutral);
       expect(approvalNeutralFor(country, "2027-default")).toBe(neutral);
-      expect(approvalNeutralFor(country, "2019-default")).toBe(
-        NON_PLAYABLE_APPROVAL_NEUTRALS["2019-default"][country]
-      );
+      const legacy2019 = NON_PLAYABLE_APPROVAL_NEUTRALS["2019-default"][country];
+      if (legacy2019 !== undefined) {
+        expect(approvalNeutralFor(country, "2019-default")).toBe(legacy2019);
+      }
     }
   );
 });

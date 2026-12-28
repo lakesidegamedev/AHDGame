@@ -410,7 +410,7 @@ async function executeCharacterActionImpl(
       politicalMediaOrderId = randomUUID();
       const payerLocalPerAnchor = forexEnabled ? campaignRate : 1;
       const payerCurrencyCode = forexEnabled
-        ? getCampaignCurrency(current.countryId ?? "US")
+        ? getCampaignCurrency(current.countryId ?? "US", gameState?.preset)
         : homeCurrency;
       const funding = await fundPoliticalMediaOrder(db, {
         orderId: politicalMediaOrderId,

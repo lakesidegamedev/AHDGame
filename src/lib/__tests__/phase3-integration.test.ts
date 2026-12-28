@@ -58,7 +58,7 @@ describe("Phase 3 Integration - All configured countries", () => {
   // Bundesrat, IE Seanad) — omission means genuinely no second chamber.
   it("only genuinely unicameral countries omit an upper chamber", () => {
     const unicameral = COUNTRY_ORDER.filter((id) => !getCountryConfig(id).legislature.upperChamber);
-    expect(unicameral).toEqual(["GR", "FI", "KR", "TW", "SA", "IR", "ZA"]);
+    expect(unicameral).toEqual(["GR", "FI", "KR", "TW", "SA", "IR"]);
   });
 
   for (const countryId of COUNTRY_ORDER) {

@@ -3,6 +3,7 @@
  * balances. Euro settlement fixes internal rates and uses common external quotes.
  */
 import { charactersCollection } from "@/lib/db/repositories/characters";
+import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import { imperialCharactersCollection } from "@/lib/db/repositories/imperialCharacters";
 import { resolveEuroConversionQuotes } from "./euro/quotes";
 import { euroLedgerCrossRate } from "./euro/rules";
@@ -253,7 +254,8 @@ export async function autoConvertForPurchase(
 ): Promise<AutoConvertResult> {
   let { character } = params;
   const { requiredCurrency, requiredAmount, turn, forexEnabled } = params;
-  const homeCurrency = getHomeCurrency(character);
+  const worldPreset = await getGameStatePresetOrDefault(db);
+  const homeCurrency = getHomeCurrency(character, worldPreset);
   let topUpFromTotal = 0;
   let topUpSpreadTotal = 0;
 

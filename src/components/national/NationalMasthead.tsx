@@ -19,6 +19,8 @@ interface NationalMastheadProps {
    * visually identical to the primary National Corporation. Omit for the primary.
    */
   divisionName?: string;
+  /** World era preset so era-overridden national identities render correctly. */
+  preset?: string;
   className?: string;
 }
 
@@ -36,9 +38,10 @@ export function NationalMasthead({
   statStrip,
   children,
   divisionName,
+  preset,
   className = "",
 }: NationalMastheadProps) {
-  const id = getNationalIdentity(country);
+  const id = getNationalIdentity(country, preset);
   const bannerBg = `linear-gradient(135deg, ${id.palette[0]} 0%, ${id.palette[1]} 46%, ${id.palette[2]} 100%)`;
 
   return (
@@ -51,7 +54,7 @@ export function NationalMasthead({
         style={{ background: bannerBg }}
       >
         <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center">
-          <NationalSeal country={country} size={76} />
+          <NationalSeal country={country} size={76} preset={preset} />
 
           <div className="min-w-0 flex-1">
             <div

@@ -1,5 +1,6 @@
 import type { PartySeed } from "@/lib/seeds/reference/politicalParties";
 import { PARTY_ROSTERS_2027 } from "@/lib/seeds/partyRosters2027";
+import { PARTY_ROSTERS_2019 } from "@/lib/seeds/partyRosters2019";
 
 /**
  * Turkey default political parties.
@@ -239,6 +240,7 @@ export const trParties: PartySeed[] = [
     committeeIds: [],
     createdBy: null,
   },
+  ...(PARTY_ROSTERS_2019.TR ?? []),
 ];
 
 export default trParties;

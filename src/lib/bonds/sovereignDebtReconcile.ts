@@ -2,8 +2,9 @@ import { ObjectId, type Db } from "mongodb";
 import { emitTx } from "@/lib/financialTxLog/emit";
 import { withSessionDb } from "@/lib/db/sessionDb";
 import { BOND_UNIT_FACE_VALUE, type Bond, type BondMaturityTurns } from "@/lib/db/types/bond";
-import { getCountryConfig, type CountryId } from "@/lib/constants/countries";
-import { getBankId } from "@/lib/centralBank/helpers";
+import type { CountryId } from "@/lib/constants/countries";
+import { getBankId, resolveDefaultPrimeRate } from "@/lib/centralBank/helpers";
+import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import { sovereignCredibilitySpread } from "@/lib/centralBank/marketEffects";
 import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
@@ -74,23 +75,26 @@ export async function reconcileSovereignDebt(
     const treasuryCashLedgerEnabled = config?.treasuryCashLedgerEnabled === true;
 
     const budgetId = getNationalBudgetId(countryId);
-    const [budget, centralBank, countryCorporation, democraticSpreadPp] = await Promise.all([
-      federalBudgetCollection(db).findOne({ _id: budgetId }),
-      centralBanksCollection(db).findOne(
-        { _id: getBankId(countryId) },
-        {
-          projection: {
-            primeRate: 1,
-            chairInfamy: 1,
-            chairMode: 1,
-            chairControlsLocked: 1,
-            chairCharacterId: 1,
-          },
-        }
-      ),
-      findPrimaryNationalCorporation(db, countryId),
-      loadDemocraticSovereignSpread(db, countryId),
-    ]);
+    const [budget, centralBank, countryCorporation, democraticSpreadPp, preset] = await Promise.all(
+      [
+        federalBudgetCollection(db).findOne({ _id: budgetId }),
+        centralBanksCollection(db).findOne(
+          { _id: getBankId(countryId, await getGameStatePresetOrDefault(db)) },
+          {
+            projection: {
+              primeRate: 1,
+              chairInfamy: 1,
+              chairMode: 1,
+              chairControlsLocked: 1,
+              chairCharacterId: 1,
+            },
+          }
+        ),
+        findPrimaryNationalCorporation(db, countryId),
+        loadDemocraticSovereignSpread(db, countryId),
+        getGameStatePresetOrDefault(db),
+      ]
+    );
     if (!budget) return null;
     const issueCurrency = resolveCountryCurrencyCode({
       countryId,
@@ -99,8 +103,7 @@ export async function reconcileSovereignDebt(
     if (!issueCurrency)
       throw new Error("Sovereign reconciliation requires an authoritative budget currency");
 
-    const primeRate =
-      centralBank?.primeRate ?? getCountryConfig(countryId).centralBank.defaultPrimeRate;
+    const primeRate = centralBank?.primeRate ?? resolveDefaultPrimeRate(countryId, preset);
     // B4 credibility spread, same rule as scheduled issuance: no bank, no spread.
     const credibilitySpreadPp = centralBank
       ? sovereignCredibilitySpread(centralBank.chairInfamy ?? 0)

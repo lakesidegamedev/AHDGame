@@ -4,6 +4,7 @@ import { CampaignDropdown } from "@/components/navbar/CampaignDropdown";
 import React, { useEffect, useRef, useCallback, useState } from "react";
 import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
+import { useSiteBrand } from "@/contexts/RegisteredCountriesContext";
 import { useClickOutside } from "@/hooks/useClickOutside";
 import { UNIVERSAL_SEARCH_DROPDOWN_SELECTOR } from "./universalSearchDom";
 import { fetchJson } from "@/lib/observability/fetchJson";
@@ -358,6 +359,7 @@ export const Navbar = React.memo(function Navbar({
     dispatch({ type: "CLOSE_ALL_DROPDOWNS" });
   };
 
+  const siteBrand = useSiteBrand();
   return (
     <nav
       data-site-navbar
@@ -370,7 +372,7 @@ export const Navbar = React.memo(function Navbar({
         {/* Logo */}
         <Link
           href="/profile"
-          aria-label="A House Divided"
+          aria-label={siteBrand}
           className="flex items-center gap-2 transition-opacity hover:opacity-80 shrink-0"
           onClick={closeMobileMenu}
         >
@@ -383,7 +385,7 @@ export const Navbar = React.memo(function Navbar({
             className={`text-body-lg font-semibold tracking-tight hidden sm:inline transition-opacity duration-300 ${searchOpen ? "opacity-0 md:opacity-100" : "opacity-100"} ${typedWordmark ? "font-mono" : ""}`}
             aria-hidden={searchOpen ? "true" : undefined}
           >
-            <Wordmark typed={typedWordmark} />
+            <Wordmark typed={typedWordmark} brand={siteBrand} />
           </span>
         </Link>
 

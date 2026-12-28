@@ -315,6 +315,7 @@ export async function processChallengerGeneration(now: Date): Promise<number> {
     )
     .toArray();
   const freeByBucket = new Map<string, NPP[]>();
+  const freeByCountryParty = new Map<string, NPP[]>();
   // Generated challengers take their positions from the party rows read
   // above instead of one party read each. Rows without a stored countryId
   // are left out: the per-NPP read matches on countryId and would miss them.
@@ -329,14 +330,16 @@ export async function processChallengerGeneration(now: Date): Promise<number> {
   for (const n of freeNpps) {
     const id = String(n._id);
     if (incumbentNppIds.has(id) || nppsInActiveCandidacy.has(id)) continue;
-    const k = `${n.countryId ?? "US"}:${n.party}:${n.homeState ?? ""}`;
+    const countryKey = n.countryId ?? "US";
+    const k = `${countryKey}:${n.party}:${n.homeState ?? ""}`;
     (freeByBucket.get(k) ?? freeByBucket.set(k, []).get(k)!).push(n);
+    const cp = `${countryKey}:${n.party}`;
+    (freeByCountryParty.get(cp) ?? freeByCountryParty.set(cp, []).get(cp)!).push(n);
   }
 
   // Same order as a plain pop(), but a term-limited NPP is never fielded for
   // the nationwide executive (executiveTermLimits.ts).
-  const takeFree = (bucket: string, primary: Election): NPP | undefined => {
-    const pool = freeByBucket.get(bucket);
+  const takeFromPool = (pool: NPP[] | undefined, primary: Election): NPP | undefined => {
     if (!pool) return undefined;
     const country = (primary.countryId ?? "US") as CountryId;
     const executive = isNationwideDirectExecutiveElection(
@@ -345,11 +348,38 @@ export async function processChallengerGeneration(now: Date): Promise<number> {
       country
     );
     for (let i = pool.length - 1; i >= 0; i--) {
-      if (executive && hasReachedExecutiveTermLimit(pool[i]!, country)) continue;
-      return pool.splice(i, 1)[0];
+      const candidate = pool[i]!;
+      if (nppsInActiveCandidacy.has(String(candidate._id))) continue;
+      if (executive && hasReachedExecutiveTermLimit(candidate, country)) continue;
+      pool.splice(i, 1);
+      nppsInActiveCandidacy.add(String(candidate._id));
+      return candidate;
     }
     return undefined;
   };
+  const takeFreeForRace = (
+    country: string,
+    party: string,
+    state: string,
+    primary: Election
+  ): NPP | undefined => {
+    const exact = takeFromPool(freeByBucket.get(`${country}:${party}:${state}`), primary);
+    if (exact) return exact;
+    if (state === country) {
+      return takeFromPool(freeByCountryParty.get(`${country}:${party}`), primary);
+    }
+    return undefined;
+  };
+
+  // Prioritize nationwide races (e.g. UKR-president, US-president) so a per-turn
+  // cap never starves direct executive contests, and give RP founding passes
+  // enough headroom to populate all active races in one sweep.
+  const orderedPrimaries = [...openPrimaries].sort((a, b) => {
+    const aNational = a.state === String(a.countryId ?? "US") ? 0 : 1;
+    const bNational = b.state === String(b.countryId ?? "US") ? 0 : 1;
+    return aNational - bNational;
+  });
+  const challengerCap = isRpMode && founding ? 600 : MAX_CHALLENGERS_PER_TURN;
 
   // statePartyOrg presence + org (for the challenger's quality bonus).
   const spoRows = await statePartyOrgCollection(db)
@@ -373,12 +403,13 @@ export async function processChallengerGeneration(now: Date): Promise<number> {
   const nppBatch = openNppCreationBatch(db, majorsByCountry);
   let filed = 0;
   try {
-    for (const primary of openPrimaries) {
-      if (filed >= MAX_CHALLENGERS_PER_TURN) break;
+    for (const primary of orderedPrimaries) {
+      if (filed >= challengerCap) break;
       const country = String(primary.countryId ?? "US");
       const supply = getChallengerSupplyPolicy(
         countryAccess[country as CountryId],
-        primary.electionType
+        primary.electionType,
+        isRpMode
       );
       if (!supply.canReuse) continue;
       const state = primary.state;
@@ -387,7 +418,7 @@ export async function processChallengerGeneration(now: Date): Promise<number> {
       const totalSeats = primary.totalSeats ?? 1;
       let raceHasCandidate = electionsWithCandidate.has(String(primary._id));
       for (const party of countryParties) {
-        if (filed >= MAX_CHALLENGERS_PER_TURN) break;
+        if (filed >= challengerCap) break;
         const partyKey = `${country}:${party}`;
         if (!rpGeneralOnly && !standardPartyKeys.has(partyKey)) continue;
         const isLargeParty = largePartyKeys.has(partyKey);
@@ -423,9 +454,8 @@ export async function processChallengerGeneration(now: Date): Promise<number> {
         // Reuse a free NPP from this (country,party,state) bucket if available,
         // else generate one only in a non-player country. Paid recruitment and
         // roster limits must not be bypassed by empty races in player countries.
-        while (currentCount < targetCount && filed < MAX_CHALLENGERS_PER_TURN) {
-          const bucket = `${country}:${party}:${state}`;
-          let npp = takeFree(bucket, primary);
+        while (currentCount < targetCount && filed < challengerCap) {
+          let npp = takeFreeForRace(country, party, state, primary);
           const reused = npp !== undefined;
           if (!npp) {
             if (!supply.canGenerate) break;
@@ -477,7 +507,7 @@ export async function processChallengerGeneration(now: Date): Promise<number> {
       // wholly-empty founding race one fallback candidate from the country's first
       // default party. This also covers national executive races, whose state is
       // the country code and therefore has no statePartyOrg row by design.
-      if (founding && supply.canGenerate && !raceHasCandidate && filed < MAX_CHALLENGERS_PER_TURN) {
+      if (founding && supply.canGenerate && !raceHasCandidate && filed < challengerCap) {
         const party = countryParties.find((id) =>
           partyDocs.some(
             (p) =>
@@ -487,8 +517,7 @@ export async function processChallengerGeneration(now: Date): Promise<number> {
           )
         );
         if (party) {
-          const bucket = `${country}:${party}:${state}`;
-          let npp = takeFree(bucket, primary);
+          let npp = takeFreeForRace(country, party, state, primary);
           if (!npp) {
             npp = await nppBatch.create(
               { state, party, countryId: country as CountryId, quality: 0 },

@@ -5,6 +5,7 @@ import type { CountryId } from "@/lib/constants/countries";
 import { FOREIGN_AFFAIRS_POSITION_BY_COUNTRY } from "@/lib/constants/internationalOrganizations";
 import { getCabinetMembersCollection } from "@/lib/db/collections/cabinetMembers";
 import { getHeadOfGovernmentCharacterId } from "@/lib/api/headOfGovernment";
+import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 
 export type PeaceNegotiatorResult =
   | { ok: true; via: "head_of_government" | "foreign_minister" | "admin" }
@@ -41,6 +42,14 @@ export async function requirePeaceNegotiator(
   // bug that stopped the US President declaring war.
   const hog = await getHeadOfGovernmentCharacterId(db, countryId);
   if (hog && hog.toString() === actor) return { ok: true, via: "head_of_government" };
+
+  // In semi-presidential systems (UKR, FR, RU, RO) getHeadOfGovernmentCharacterId
+  // resolves the PM; also allow the directly elected President to negotiate peace.
+  const electedPresident = await electedOfficialsCollection(db).findOne(
+    { countryId, officeType: "president", characterId: actorCharacterId },
+    { projection: { _id: 1 } }
+  );
+  if (electedPresident) return { ok: true, via: "head_of_government" };
 
   const seat = FOREIGN_AFFAIRS_POSITION_BY_COUNTRY[countryId];
   if (seat) {

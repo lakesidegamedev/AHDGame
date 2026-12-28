@@ -55,6 +55,7 @@ import { buildGoogleAnalyticsBootstrapScript } from "@/lib/googleAnalyticsBootst
 import { DeferredAnalytics } from "@/components/DeferredAnalytics";
 import { CDN_LOGO_URL } from "@/lib/images/cdnStaticUrls";
 import { SITE_BRAND, SITE_SUBTITLE, buildSiteDescription, getSiteUrl } from "@/lib/siteMetadata";
+import { getSiteBrand } from "@/lib/branding";
 import { nationKeywords } from "@/lib/marketing/marketedWorld";
 import { getMarketedWorldSafe } from "@/lib/marketing/marketedWorldServer";
 import { getAuthUser, verifyAuth } from "@/lib/auth";
@@ -150,6 +151,15 @@ export const viewport: Viewport = {
  */
 export async function generateMetadata(): Promise<Metadata> {
   const world = await getMarketedWorldSafe();
+  let siteBrand = SITE_BRAND;
+  try {
+    const db = await getDb();
+    const worldFlags = await getCachedWorldFlags(db);
+    siteBrand = getSiteBrand(worldFlags.regionMode);
+  } catch {
+    // Keep default brand on transient DB hiccup.
+  }
+  const documentTitle = `${siteBrand} | ${SITE_SUBTITLE}`;
   const description = buildSiteDescription(world);
   const keywords = [
     "political simulation game",
@@ -164,16 +174,16 @@ export async function generateMetadata(): Promise<Metadata> {
   ].join(", ");
 
   return {
-    title: defaultDocumentTitle,
+    title: documentTitle,
     // Icons are automatically picked up from icon.png and apple-icon.png in app directory
     description,
     manifest: "/manifest.webmanifest",
     metadataBase: new URL(siteUrl),
     openGraph: {
-      title: defaultDocumentTitle,
+      title: documentTitle,
       description,
       type: "website",
-      siteName: SITE_BRAND,
+      siteName: siteBrand,
       url: siteUrl,
       locale: "en_US",
       images: [
@@ -181,13 +191,13 @@ export async function generateMetadata(): Promise<Metadata> {
           url: CDN_LOGO_URL,
           width: 256,
           height: 256,
-          alt: SITE_BRAND,
+          alt: siteBrand,
         },
       ],
     },
     twitter: {
       card: "summary_large_image",
-      title: defaultDocumentTitle,
+      title: documentTitle,
       description,
       images: [CDN_LOGO_URL],
     },
@@ -407,10 +417,11 @@ export default async function RootLayout({
           id="ld-json"
           type="application/ld+json"
           dangerouslySetInnerHTML={{
-            __html: JSON.stringify({ ...jsonLd, description: buildSiteDescription(world) }).replace(
-              /</g,
-              "\\u003c"
-            ),
+            __html: JSON.stringify({
+              ...jsonLd,
+              name: getSiteBrand(initialWorldFlags?.regionMode),
+              description: buildSiteDescription(world),
+            }).replace(/</g, "\\u003c"),
           }}
         />
         <Script
@@ -454,6 +465,7 @@ export default async function RootLayout({
               enabled: enabledCountries,
               preset: activePreset,
               nameOverrides: countryNameOverrides,
+              regionMode: initialWorldFlags?.regionMode ?? "full",
             }}
           >
             <AppInterfaceProvider initialMode={interfaceMode} initialHasSession={hasSessionCookie}>

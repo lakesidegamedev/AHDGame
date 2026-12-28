@@ -1,10 +1,13 @@
 import type { CountryElections } from "../contract";
-import { ensureAUHouseElections } from "@/lib/elections/scheduling";
+import { ensureAUHouseElections, ensureAUSenateElections } from "@/lib/elections/scheduling";
 import { AU_MAJOR_DEFAULT_PARTIES } from "./data/auParties";
 
 export const AU_ELECTIONS: CountryElections = {
   majorDefaultParties: AU_MAJOR_DEFAULT_PARTIES,
-  electionPhases: [{ name: "auHouseElections", fn: ensureAUHouseElections }],
+  electionPhases: [
+    { name: "auHouseElections", fn: ensureAUHouseElections },
+    { name: "auSenateElections", fn: ensureAUSenateElections },
+  ],
   seats: {
     byChamber: {
       houseOfRepresentatives: {

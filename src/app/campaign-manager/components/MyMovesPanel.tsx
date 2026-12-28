@@ -131,7 +131,7 @@ export function MyMovesPanel({
           actions: character.actions ?? 0,
           funds: formatCurrencyFaceAmount(
             controller.displayCampaignFundsStored,
-            getHomeCurrency(character)
+            controller.homeCurrency
           ),
         })}
       </p>

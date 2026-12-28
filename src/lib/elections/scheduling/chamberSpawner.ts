@@ -26,12 +26,20 @@ type StateSeatFields = Pick<
   "name" | "houseDistricts" | "stateSenateSeats" | "population" | "regionalAccession"
 >;
 
-const SUPPRESSED_SINGLE_REGION_OFFICES: ReadonlySet<string> = new Set([
+const RP_SUPPRESSED_SECONDARY_OFFICES: ReadonlySet<string> = new Set([
+  "senate",
+  "senat",
+  "senato",
+  "sangiin",
+  "rajyaSabha",
+  "mxSenate",
+  "auSenate",
   "governor",
   "stateSenate",
   "regionalCouncil",
   "landtag",
   "ministerPresident",
+  "peoplesCongress",
 ]);
 
 function isRpFallbackRegionId(regionId: string): boolean {
@@ -137,6 +145,9 @@ export async function ensureChamberElections(
   const db = await getDb();
   if (spec.gate === "countryLive" && !(await countryElectionsLive(db, spec.countryId))) return [];
   const { currentTurn: persistedTurn, ctx, regionMode } = await getCurrentTurnAndCtx(db);
+  if (regionMode === "rp" && RP_SUPPRESSED_SECONDARY_OFFICES.has(spec.electionType)) {
+    return [];
+  }
   const currentTurn = inFlightTurn ?? persistedTurn;
   const { countryId } = spec;
 
@@ -162,14 +173,6 @@ export async function ensureChamberElections(
       stateDocs.set(state._id as string, state as StateSeatFields);
     }
     if (regionIds.length === 0) return [];
-    // Suppress redundant sub-national offices on 1-region RP countries (e.g. DE_ALL, NG_ALL).
-    if (
-      regionMode === "rp" &&
-      regionIds.length === 1 &&
-      SUPPRESSED_SINGLE_REGION_OFFICES.has(spec.electionType)
-    ) {
-      return [];
-    }
   } else {
     regionIds.push(countryId);
   }

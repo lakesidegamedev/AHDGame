@@ -193,12 +193,8 @@ export function parseErrorBody(body: unknown): ParsedErrorBody {
  * `setError(apiErrorText(data, "Failed to save"))`.
  */
 export function apiErrorText(body: unknown, fallback: string): string {
-  const { message, code, ref } = parseErrorBody(body);
-  const text = message ?? fallback;
-  if (!code) return text;
-  const serverFault = isErrorCode(code) && ERROR_CATALOG[code].status >= 500;
-  const shortRef = ref && ref.length > 12 ? ref.slice(0, 8) : ref;
-  return serverFault && shortRef ? `${text} (${code}, ref ${shortRef})` : `${text} (${code})`;
+  const { message } = parseErrorBody(body);
+  return message ?? fallback;
 }
 
 /**

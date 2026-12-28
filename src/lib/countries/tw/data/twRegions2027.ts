@@ -21,6 +21,7 @@ export const twRegions2027: State[] = [
     stateSenateSeats: 0,
     region: "North",
     votingSystem: "fptp",
+    sectorSpecializations: { primary: "technology", secondary: "financial" },
   },
   {
     _id: "TW_CEN",
@@ -33,6 +34,7 @@ export const twRegions2027: State[] = [
     stateSenateSeats: 0,
     region: "Central",
     votingSystem: "fptp",
+    sectorSpecializations: { primary: "manufacturing", secondary: "agriculture" },
   },
   {
     _id: "TW_SOU",
@@ -45,6 +47,7 @@ export const twRegions2027: State[] = [
     stateSenateSeats: 0,
     region: "South",
     votingSystem: "fptp",
+    sectorSpecializations: { primary: "logistics", secondary: "chemical_industries" },
   },
   {
     _id: "TW_EAS",
@@ -57,6 +60,7 @@ export const twRegions2027: State[] = [
     stateSenateSeats: 0,
     region: "East",
     votingSystem: "fptp",
+    sectorSpecializations: { primary: "agriculture", secondary: "energy" },
   },
   {
     _id: "TW_OFF",
@@ -69,6 +73,7 @@ export const twRegions2027: State[] = [
     stateSenateSeats: 0,
     region: "Offshore",
     votingSystem: "fptp",
+    sectorSpecializations: { primary: "logistics", secondary: "retail" },
   },
 ];
 

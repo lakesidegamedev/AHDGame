@@ -25,6 +25,7 @@ import { emitBankingAuditEvent } from "@/lib/banking/auditEvents";
 import { loadBankingPolicy } from "@/lib/banking/policy";
 import { runSavingsCommand } from "@/lib/savings/accountsShell";
 import { charactersCollection } from "@/lib/db/repositories/characters";
+import { getGameStatePreset } from "@/lib/db/collections/gameState";
 
 const withdrawSchema = z.object({
   currency: z.enum(ZOD_ACTIVE_CURRENCY_ENUM),
@@ -67,14 +68,17 @@ export async function POST(request: Request) {
       parsed.data.requestId,
       { currency: c, amount: normalized },
       async (db) => {
-        const forexEnabled = await isForexEnabled();
+        const [forexEnabled, preset] = await Promise.all([
+          isForexEnabled(),
+          getGameStatePreset(db),
+        ]);
 
         const character = await getCharacterByUserId(db, auth.user.userId);
         if (!character) {
           return NextResponse.json(badRequest("Character not found").toJson(), { status: 400 });
         }
 
-        if (!forexEnabled && c !== getHomeCurrency(character)) {
+        if (!forexEnabled && c !== getHomeCurrency(character, preset)) {
           return NextResponse.json(
             badRequest("Foreign-currency savings require the forex system").toJson(),
             { status: 400 }

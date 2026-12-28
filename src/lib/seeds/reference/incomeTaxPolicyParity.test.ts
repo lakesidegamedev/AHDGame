@@ -5,7 +5,7 @@ import { getInitialNationalBudgetsForPreset } from "./budgets";
 import { legislationTypes } from "./legislationTypes";
 
 describe("Brazil and Nigeria income-tax seed parity", () => {
-  it.each(["1953-default", "1979-default", "1991-default", "2019-default"])(
+  it.each(["1953-default", "1979-default", "1991-default", "2019-default", "2027-default"])(
     "keeps policy rates equal to budget rates in %s",
     async (preset) => {
       const policies = await getBasePolicies(preset);
@@ -28,7 +28,7 @@ describe("Brazil and Nigeria income-tax seed parity", () => {
       }
     }
   );
-  it.each(["1999-default", "2007-default", "2023-default", "2027-default"])(
+  it.each(["1999-default", "2007-default", "2023-default"])(
     "does not invent missing country policy seeds in %s",
     async (preset) => {
       const policies = await getBasePolicies(preset);

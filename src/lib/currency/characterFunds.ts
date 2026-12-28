@@ -1,5 +1,6 @@
 import type { Db, ObjectId } from "mongodb";
 import type { CurrencyCode } from "@/lib/constants/currencyCodes";
+import { CURRENCY_ANCHOR_COUNTRY } from "@/lib/constants/currencyCodes";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 import {
   buildPersonalBalanceInc,
@@ -119,10 +120,18 @@ export async function loadCharacterFxRate(
   db: Db,
   homeCurrency: CurrencyCode
 ): Promise<{ rate: number; ok: boolean }> {
-  const rateDoc = await exchangeRatesCollection(db).findOne(
-    { currencyCode: homeCurrency },
-    { projection: { rate: 1 } }
-  );
+  const anchorCountry = CURRENCY_ANCHOR_COUNTRY[homeCurrency];
+  const rateDoc =
+    (anchorCountry
+      ? await exchangeRatesCollection(db).findOne(
+          { _id: anchorCountry, currencyCode: homeCurrency },
+          { projection: { rate: 1 } }
+        )
+      : null) ??
+    (await exchangeRatesCollection(db).findOne(
+      { currencyCode: homeCurrency },
+      { projection: { rate: 1 } }
+    ));
   if (!rateDoc || !Number.isFinite(rateDoc.rate) || rateDoc.rate <= 0) {
     return { rate: 1.0, ok: false };
   }

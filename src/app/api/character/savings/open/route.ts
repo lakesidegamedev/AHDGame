@@ -54,8 +54,11 @@ export async function POST(request: Request) {
       return NextResponse.json(badRequest("Character not found").toJson(), { status: 400 });
     }
 
+    const gameState = await getGameState();
+    const turn = gameState?.currentTurn ?? 0;
+
     if (!forexEnabled) {
-      const home = getHomeCurrency(character);
+      const home = getHomeCurrency(character, gameState?.preset);
       if (currency !== home) {
         return NextResponse.json(
           badRequest("Savings in foreign currency require the forex system").toJson(),
@@ -63,9 +66,6 @@ export async function POST(request: Request) {
         );
       }
     }
-
-    const gameState = await getGameState();
-    const turn = gameState?.currentTurn ?? 0;
     const policy = await loadBankingPolicy(db);
     // Authoritative accounts must exist as soon as the opening flag is visible,
     // including a retry after an older opening created only the legacy flag.

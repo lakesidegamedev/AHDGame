@@ -53,3 +53,35 @@ export async function isUsHouseUnicameralRpRouting(
     regionMode: gsMode?.regionMode,
   });
 }
+
+/**
+ * Returns true when a passed national lower-chamber bill in Realpolitik mode
+ * should bypass any suppressed upper chamber and route straight to executive
+ * action (or enactment if the country has no separate executive window).
+ */
+export async function isRpUnicameralNationalRouting(
+  db: Db,
+  params: {
+    configCountry: string;
+    configLevel: string;
+    billCountryId?: string;
+    currentChamber?: string;
+    voteField: "votes" | "otherChamberVotes";
+  }
+): Promise<boolean> {
+  if (params.configLevel !== "national") return false;
+  if (params.voteField !== "votes") return false;
+
+  const gsMode = await gameStateCollection<{ _id: string; regionMode?: "full" | "rp" }>(db).findOne(
+    { _id: "current" },
+    { projection: { regionMode: 1 } }
+  );
+
+  if (gsMode?.regionMode === "rp") return true;
+  return shouldRouteUsHouseBillDirectlyToExecutive({
+    countryId: params.billCountryId ?? params.configCountry,
+    currentChamber: params.currentChamber,
+    voteField: params.voteField,
+    regionMode: gsMode?.regionMode,
+  });
+}

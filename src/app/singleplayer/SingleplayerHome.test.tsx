@@ -68,7 +68,7 @@ describe("SingleplayerHome new-game rules", () => {
     render(<SingleplayerHome status={emptyStatus} />);
 
     expect(screen.getByText("Upcoming eras")).toBeTruthy();
-    expect(screen.getAllByText("Coming soon")).toHaveLength(7);
+    expect(screen.getAllByText("Not available")).toHaveLength(7);
 
     const era2027 = screen.getByDisplayValue("2027-default") as HTMLInputElement;
     expect(era2027.disabled).toBe(false);
@@ -100,7 +100,7 @@ describe("SingleplayerHome new-game rules", () => {
     expect(era1991.disabled).toBe(false);
     fireEvent.click(era1991);
     expect(era1991.checked).toBe(true);
-    expect(screen.getAllByText("Coming soon")).toHaveLength(6);
+    expect(screen.getAllByText("Not available")).toHaveLength(6);
 
     fireEvent.click(screen.getByRole("button", { name: "Start" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());

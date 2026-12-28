@@ -7,15 +7,24 @@
 import type { HistoricalSeat } from "@/lib/seats/historicalSeat";
 
 type InPartySlug =
-  "in_bjp" | "in_inc" | "in_sp" | "in_aitc" | "in_dmk" | "in_tdp" | "in_jdu" | "in_other";
+  | "in_bjp"
+  | "in_inc"
+  | "in_sp"
+  | "in_aitc"
+  | "in_dmk"
+  | "in_tdp"
+  | "in_jdu"
+  | "in_aap"
+  | "in_cpim"
+  | "in_other";
 
 const LOK_SABHA_BY_REGION_2027: Readonly<
   Record<string, Readonly<Partial<Record<InPartySlug, number>>>>
 > = {
-  IN_NOR: { in_bjp: 76, in_inc: 28, in_sp: 37, in_other: 10 }, // 151
+  IN_NOR: { in_bjp: 76, in_inc: 28, in_sp: 37, in_aap: 3, in_other: 7 }, // 151
   IN_WES: { in_bjp: 40, in_inc: 15, in_other: 21 }, // 76
-  IN_SOU: { in_bjp: 28, in_inc: 35, in_dmk: 22, in_tdp: 16, in_other: 28 }, // 129
-  IN_EAS: { in_bjp: 47, in_inc: 8, in_aitc: 29, in_jdu: 12, in_other: 26 }, // 122
+  IN_SOU: { in_bjp: 28, in_inc: 35, in_dmk: 22, in_tdp: 16, in_cpim: 3, in_other: 25 }, // 129
+  IN_EAS: { in_bjp: 47, in_inc: 8, in_aitc: 29, in_jdu: 12, in_cpim: 1, in_other: 25 }, // 122
   IN_CEN: { in_bjp: 37, in_inc: 3 }, // 40
   IN_NE: { in_bjp: 12, in_inc: 10, in_other: 3 }, // 25
 };
@@ -23,10 +32,10 @@ const LOK_SABHA_BY_REGION_2027: Readonly<
 const RAJYA_SABHA_BY_REGION_2027: Readonly<
   Record<string, Readonly<Partial<Record<InPartySlug, number>>>>
 > = {
-  IN_NOR: { in_bjp: 38, in_inc: 8, in_sp: 4, in_other: 18 }, // 68
+  IN_NOR: { in_bjp: 38, in_inc: 8, in_sp: 4, in_aap: 10, in_other: 8 }, // 68
   IN_WES: { in_bjp: 17, in_inc: 5, in_other: 12 }, // 34
-  IN_SOU: { in_bjp: 9, in_inc: 7, in_dmk: 10, in_tdp: 2, in_other: 30 }, // 58
-  IN_EAS: { in_bjp: 16, in_inc: 3, in_aitc: 13, in_jdu: 4, in_other: 17 }, // 53
+  IN_SOU: { in_bjp: 9, in_inc: 7, in_dmk: 10, in_tdp: 2, in_cpim: 2, in_other: 28 }, // 58
+  IN_EAS: { in_bjp: 16, in_inc: 3, in_aitc: 13, in_jdu: 4, in_cpim: 2, in_other: 15 }, // 53
   IN_CEN: { in_bjp: 12, in_inc: 4, in_other: 2 }, // 18
   IN_NE: { in_bjp: 6, in_inc: 1, in_other: 7 }, // 14
 };

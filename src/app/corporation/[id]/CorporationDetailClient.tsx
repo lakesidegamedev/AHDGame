@@ -22,6 +22,7 @@ import { ErrorRef } from "@/components/ui/ErrorRef";
 import BackButton from "@/components/BackButton";
 import { useToast } from "@/contexts/ToastContext";
 import { useOptionalAuthMe } from "@/contexts/AuthDataContext";
+import { useActivePreset } from "@/contexts/RegisteredCountriesContext";
 import { getExchangeForCountry } from "@/lib/stockExchange/rules/exchangeRegistry";
 import { MONEY_PERIODS, type MoneyPeriod } from "@/lib/constants/moneyTimescale";
 
@@ -175,6 +176,7 @@ function useCorporationDetailPageContext(
   const searchParams = useSearchParams();
   const pathname = usePathname();
   const { showToast } = useToast();
+  const activePreset = useActivePreset();
   const authCtx = useOptionalAuthMe();
   const id = params.id as string;
   const seeded = doesInitialCorpMatchId(initialCorpData, id) ? initialCorpData : null;
@@ -1080,7 +1082,7 @@ function useCorporationDetailPageContext(
   // A country with no configured venue links to the global market rather than
   // claiming a NYSE listing it does not have.
   const exchangeName = corporation.countryId
-    ? getExchangeForCountry(corporation.countryId)
+    ? getExchangeForCountry(corporation.countryId, activePreset)
     : undefined;
   const exchange = exchangeName ? corporation.countryId! : "global";
   const exchangeLabel = exchangeName ?? "Global";

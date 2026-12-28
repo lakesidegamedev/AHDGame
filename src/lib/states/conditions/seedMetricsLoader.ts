@@ -41,10 +41,31 @@ import { SA_GEOGRAPHY } from "@/lib/countries/sa/geography";
 import { IR_GEOGRAPHY } from "@/lib/countries/ir/geography";
 import { MX_GEOGRAPHY } from "@/lib/countries/mx/geography";
 import { ZA_GEOGRAPHY } from "@/lib/countries/za/geography";
+import { frStateMetrics2027 } from "@/lib/countries/fr/data/frStateMetrics2027";
+import { plStateMetrics2027 } from "@/lib/countries/pl/data/plStateMetrics2027";
+import { ruStateMetrics2027 } from "@/lib/countries/ru/data/ruStateMetrics2027";
+import { seStateMetrics2027 } from "@/lib/countries/se/data/seStateMetrics2027";
+import { huStateMetrics2027 } from "@/lib/countries/hu/data/huStateMetrics2027";
+import { roStateMetrics2027 } from "@/lib/countries/ro/data/roStateMetrics2027";
+import { bgStateMetrics2027 } from "@/lib/countries/bg/data/bgStateMetrics2027";
+import { ukrStateMetrics2027 } from "@/lib/countries/ukr/data/ukrStateMetrics2027";
 
 // Seceded nations (SCO/WAL) have no static seed bundle — their metrics are
 // fanned out from the UK aggregate at secession — and UKR's regions are a
 // deferred build, so this is a partial map.
+
+/** Countries whose 2027 opening is authored as a direct metrics bundle, not a base+overlay. */
+const RAW_BUNDLES_2027: Partial<Record<CountryId, StateMetrics[]>> = {
+  FR: frStateMetrics2027,
+  PL: plStateMetrics2027,
+  RU: ruStateMetrics2027,
+  SE: seStateMetrics2027,
+  UKR: ukrStateMetrics2027,
+  BG: bgStateMetrics2027,
+  RO: roStateMetrics2027,
+  HU: huStateMetrics2027,
+};
+
 export const RAW_BUNDLES: Partial<Record<CountryId, StateMetrics[]>> = {
   US: US_GEOGRAPHY.rawMetrics,
   UK: UK_GEOGRAPHY.rawMetrics,
@@ -94,7 +115,10 @@ export function loadSeededStateMetrics(countryId: CountryId, preset: string): St
   if (countryId === DEFAULT_LEGACY_COUNTRY_ID) {
     bundle = is1991 ? stateMetrics1991 : stateMetrics;
   } else {
-    const raw = RAW_BUNDLES[countryId] ?? [];
+    const raw =
+      (preset === "2027-default" ? RAW_BUNDLES_2027[countryId] : undefined) ??
+      RAW_BUNDLES[countryId] ??
+      [];
     bundle = is1991
       ? raw.map((m) => apply1991IncomeVintage(countryId, applyEra1991Adjustments(m)))
       : raw;

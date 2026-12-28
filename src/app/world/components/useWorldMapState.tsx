@@ -4,8 +4,20 @@ import { useRouter } from "next/navigation";
 import { MAP_COLORS } from "@/app/world/worldConstants";
 
 import { buildTierLookup, isTierInteractive } from "@/components/landing/countryTiers";
-import { buildBlocLookup, buildBlocPalette, hasBlocData } from "@/app/world/worldBlocs";
+import {
+  buildBlocLookup,
+  buildBlocPalette,
+  hasBlocData,
+  type MapBlocStyle,
+} from "@/app/world/worldBlocs";
+import {
+  GOVERNING_STYLE_PALETTE,
+  POSTURE_PALETTE,
+  buildGoverningStyleLookup,
+  buildPostureLookup,
+} from "@/app/world/worldOverlayModes";
 import type { BlocMapData } from "@/lib/world/blocMembership";
+import type { GoverningStyleMapData, PostureMapData } from "@/lib/world/worldOverlayModes";
 
 import type { CountryAccessMap } from "@/app/world/page";
 import { useWorldMetricFilter } from "@/app/world/WorldMetricFilterContext";
@@ -20,10 +32,14 @@ export function useWorldMapState({
   countryAccess,
   worldEntities,
   blocMapData,
+  postureMapData,
+  governingStyleMapData,
 }: {
   countryAccess: CountryAccessMap;
   worldEntities: WorldEntityMapSnapshot;
   blocMapData: BlocMapData;
+  postureMapData?: PostureMapData;
+  governingStyleMapData?: GoverningStyleMapData;
 }) {
   const router = useRouter();
   const [selectedMacro, setSelectedMacro] = useState<string | null>(null);
@@ -116,15 +132,38 @@ export function useWorldMapState({
     () => buildBlocPalette(blocMapData.customBlocs, blocMapData.membership),
     [blocMapData]
   );
+  const postureLookup = useMemo(() => buildPostureLookup(postureMapData), [postureMapData]);
+  const governingStyleLookup = useMemo(
+    () => buildGoverningStyleLookup(governingStyleMapData),
+    [governingStyleMapData]
+  );
+  const activeOverlayPalette: Readonly<Record<string, MapBlocStyle>> =
+    metricFilter.type === "posture"
+      ? POSTURE_PALETTE
+      : metricFilter.type === "governingStyle"
+        ? GOVERNING_STYLE_PALETTE
+        : blocPalette;
 
   /**
-   * Tier rendering owns the map in the two "structural" modes. The data
-   * heatmaps (overall / category / metric / party / corps) still need every
-   * feature individually paintable, so they fall back to the legacy path.
+   * Tier rendering owns the map in the structural modes (Tiers, Blocs, Posture,
+   * Governing Style). The data heatmaps (overall / category / metric / party /
+   * corps) still need every feature individually paintable, so they fall back
+   * to the legacy path.
    */
-  const useTierRendering = metricFilter.type === "none" || metricFilter.type === "blocs";
+  const useTierRendering =
+    metricFilter.type === "none" ||
+    metricFilter.type === "blocs" ||
+    metricFilter.type === "posture" ||
+    metricFilter.type === "governingStyle";
   const activeTierLookup = useTierRendering ? tierLookup : undefined;
-  const activeBlocLookup = metricFilter.type === "blocs" ? blocLookup : undefined;
+  const activeBlocLookup =
+    metricFilter.type === "blocs"
+      ? blocLookup
+      : metricFilter.type === "posture"
+        ? postureLookup
+        : metricFilter.type === "governingStyle"
+          ? governingStyleLookup
+          : undefined;
   const tierLookupRef = useRef(activeTierLookup);
   useEffect(() => {
     tierLookupRef.current = activeTierLookup;
@@ -247,8 +286,10 @@ export function useWorldMapState({
       activeTierLookup,
       blocLookup,
       blocLookupRef,
-      blocPalette,
+      blocPalette: activeOverlayPalette,
       blocsAvailable,
+      postureMapData,
+      governingStyleMapData,
       cardRef,
       compareMode,
       compareCountryIds,
