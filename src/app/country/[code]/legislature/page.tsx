@@ -11,7 +11,7 @@ import { loadNationalSupplyExpirationSummary } from "@/lib/appropriations/expira
 import { loadCongressLeaders } from "@/lib/congress/queries/loadCongressLeaders";
 import { loadCongressMembers } from "@/lib/congress/queries/loadCongressMembers";
 import { getAuthUser } from "@/lib/auth";
-import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
+import { COUNTRY_CONFIGS, getCountryConfig, type CountryId } from "@/lib/constants/countries";
 import { getDb } from "@/lib/mongodb";
 import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { getLiveLowerChamberSeats } from "@/lib/legislature/lowerChamberSeats";

@@ -6,6 +6,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { campaignAnchorToLocal } from "@/lib/campaigns/rules/currency";
 import { useCurrency } from "@/contexts/CurrencyContext";
+import { useWorldFlags } from "@/hooks/useWorldFlags";
 import { formatCurrencyFaceAmount } from "@/lib/currency/formatCurrencyFaceAmount";
 import { bypassNextImageOptimization } from "@/lib/images/bypassImageOptimization";
 import {
@@ -165,8 +166,11 @@ const ActionCard = memo(function ActionCard(props: ActionCardProps | LoadingActi
   const personalAnchor = forexEnabled
     ? toInternalFrom(displayPersonalWealth, currencyCode)
     : displayPersonalWealth;
+  const { preset: worldPreset } = useWorldFlags();
   const politicalLocal = (amount: number) =>
-    forexEnabled ? campaignAnchorToLocal(amount, character.countryId ?? "US", baseRates) : amount;
+    forexEnabled
+      ? campaignAnchorToLocal(amount, character.countryId ?? "US", baseRates, worldPreset)
+      : amount;
   const isCampaign = card.type === "campaign";
   const isAdvertise = card.type === "advertise";
   const isFundraise = card.type === "fundraise";

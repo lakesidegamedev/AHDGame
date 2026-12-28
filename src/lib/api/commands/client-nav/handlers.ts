@@ -387,19 +387,6 @@ export async function GET() {
       tintColor?: string | null;
     } | null = null;
     const missingDemographics = character ? !character.demographics : false;
-    const viewerCountryId =
-      (isImperialMode && activeImperialCharacterForUser?.countryId) || character?.countryId || null;
-    const viewerPresidentElection =
-      viewerCountryId && viewerCountryId !== presidentElection?.state
-        ? await electionsCollection(db).findOne(
-            {
-              electionType: "president",
-              state: viewerCountryId,
-              status: { $in: ["active", "upcoming"] },
-            },
-            { projection: { _id: 1, seatId: 1 } }
-          )
-        : presidentElection;
 
     const activeScope = character ? await loadActiveCharacterScope(db, userOid) : null;
     const unreadScope = characterScopeClause(userOid, activeScope);
@@ -652,6 +639,20 @@ export async function GET() {
       myCorporationId = imperialCorporation?.sequentialId ?? null;
       myCorporationObjectId = imperialCorporation?._id ?? null;
     }
+
+    const viewerCountryId =
+      (isImperialMode && activeImperialCharacterForUser?.countryId) || character?.countryId || null;
+    const viewerPresidentElection =
+      viewerCountryId && viewerCountryId !== presidentElection?.state
+        ? await electionsCollection(db).findOne(
+            {
+              electionType: "president",
+              state: viewerCountryId,
+              status: { $in: ["active", "upcoming"] },
+            },
+            { projection: { _id: 1, seatId: 1 } }
+          )
+        : presidentElection;
 
     const myCorporationHasGroup = await resolveMySubsidiaryGroupNav(
       db,

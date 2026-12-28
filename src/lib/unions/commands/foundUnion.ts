@@ -128,7 +128,7 @@ async function foundUnionInTransaction(
   const forexEnabled = await isForexEnabled();
   const preset = await getGameStatePresetOrDefault(db);
   const campaignRates = forexEnabled ? await loadCampaignCurrencyRates(db) : undefined;
-  const homeCurrency = getHomeCurrency(character);
+  const homeCurrency = getHomeCurrency(character, preset);
   const costLocal = unionFoundingCostLocal({
     preset,
     countryId: input.countryId,

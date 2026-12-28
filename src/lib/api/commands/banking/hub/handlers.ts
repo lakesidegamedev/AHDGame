@@ -9,6 +9,7 @@ import { COUNTRY_CONFIGS, getCountryDisplayName, type CountryId } from "@/lib/co
 import {
   COUNTRY_CURRENCY_MAP,
   getCountryIdForCurrency,
+  getSeedCurrencyCode,
   type CurrencyCode,
 } from "@/lib/constants/currencies";
 import { currencyCentralBankUrl } from "@/lib/urls";
@@ -168,15 +169,19 @@ async function handleGET() {
     const countryName = (id: CountryId) =>
       nameOverrides[id] ?? getCountryDisplayName(id, gameState?.preset);
 
+    const countryCurrency = (id: CountryId): CurrencyCode =>
+      gameState?.preset !== undefined
+        ? getSeedCurrencyCode(id, gameState.preset)
+        : (COUNTRY_CURRENCY_MAP[id] ?? "USD");
     const privateEnabled = policy.privateBanking;
     const character = auth.user.character as Character | null | undefined;
     const primaryCountryId = (character?.countryId ?? "US") as CountryId;
-    const primaryCurrency = COUNTRY_CURRENCY_MAP[primaryCountryId] ?? "USD";
+    const primaryCurrency = countryCurrency(primaryCountryId);
 
     // One hub row per unique currency that a registered country uses.
     const currencies = new Set<CurrencyCode>();
     for (const id of registered) {
-      const code = COUNTRY_CURRENCY_MAP[id];
+      const code = countryCurrency(id);
       if (code) currencies.add(code);
     }
 
@@ -218,7 +223,7 @@ async function handleGET() {
       const anchor = getCountryIdForCurrency(currency);
       if (
         !registered.includes(anchor) &&
-        !registered.some((id) => COUNTRY_CURRENCY_MAP[id] === currency)
+        !registered.some((id) => countryCurrency(id) === currency)
       ) {
         continue;
       }
@@ -256,7 +261,11 @@ async function handleGET() {
     const personalCash: Partial<Record<CurrencyCode, number>> = {
       ...(character?.currencyBalances?.personal ?? {}),
     };
-    if (character && personalCash[primaryCurrency] == null) {
+    if (
+      character &&
+      personalCash[primaryCurrency] == null &&
+      !character.currencyBalances?.personal
+    ) {
       personalCash[primaryCurrency] = character.cashOnHand ?? 0;
     }
     const savingsBalances: Partial<Record<CurrencyCode, number>> = {

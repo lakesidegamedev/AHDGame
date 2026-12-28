@@ -36,6 +36,7 @@ export interface StocksUrlOptions {
   timeframe?: "1h" | "24h" | "48h";
   search?: string;
   includeNpp?: boolean;
+  owner?: "all" | "npp" | "player";
 }
 
 export const stocksUrl = (exchange: string, options?: StocksUrlOptions) => {
@@ -47,7 +48,12 @@ export const stocksUrl = (exchange: string, options?: StocksUrlOptions) => {
   if (options.sort) params.set("sort", options.sort);
   if (options.sortDir) params.set("sortDir", options.sortDir);
   if (options.timeframe) params.set("timeframe", options.timeframe);
-  if (options.includeNpp !== undefined) params.set("includeNpp", options.includeNpp ? "1" : "0");
+  if (options.owner !== undefined) {
+    params.set("owner", options.owner);
+    params.set("includeNpp", options.owner === "player" ? "0" : "1");
+  } else if (options.includeNpp !== undefined) {
+    params.set("includeNpp", options.includeNpp ? "1" : "0");
+  }
   const trimmed = options.search?.trim();
   if (trimmed) params.set("search", trimmed);
   const qs = params.toString();

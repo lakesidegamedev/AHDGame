@@ -12,6 +12,7 @@ import {
 } from "@/lib/elections/candidateEnrichment";
 import { getPrimaryWinnersForElection, type CountryId } from "@/lib/constants/countries";
 import { selectGeneralPhaseDisplayCandidates } from "@/lib/elections/generalPhaseCandidates";
+import { isUnlimitedPartyCandidatesElection } from "@/lib/elections/rules/generalOnly";
 import { getOrCreateVoteTally } from "@/lib/elections/voteTallyService";
 import { computeElectoralVotes } from "@/lib/elections/electoralVoteService";
 import { buildCharacterHref, buildNppHref } from "@/lib/utils/profileUrls";
@@ -210,7 +211,7 @@ export async function GET(request: Request) {
     // primary-winner cap for this race (US=1, UK=3, JP=3; single-winner
     // governor/president races always 1).
     let displayCandidates: EnrichedCandidate[] = enrichedCandidates;
-    if (!phase.inPrimary) {
+    if (!phase.inPrimary && !isUnlimitedPartyCandidatesElection(election, gameState?.regionMode)) {
       const maxPerParty = getPrimaryWinnersForElection(
         (election.countryId ?? "US") as CountryId,
         election.electionType
