@@ -366,6 +366,14 @@ export interface NPPGenerationContext {
   legislationTypes?: LegislationType[];
 }
 
+/** Live NPP names for a bulk caller, read once instead of once per generated NPP. */
+export async function loadNppNameContext(db: Db): Promise<NPPGenerationContext> {
+  const rows = await nppsCollection(db)
+    .find({ retiredAt: null }, { projection: { name: 1 } })
+    .toArray();
+  return { existingNames: new Set(rows.map((row) => row.name)) };
+}
+
 /**
  * Generate a random number within a range
  */

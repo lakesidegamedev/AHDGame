@@ -92,18 +92,17 @@ describe("1953 Tier-1 readiness matrix (#3723)", () => {
 
   it("demotes Spain to sphere-macro for 1953 by policy decision, not a readiness gap (owner call, 2026-07-28)", () => {
     const report = assessProposed1953Tier1Candidate("ES");
-    // The era-aware config marks Franco's Spain as a one-party state, so the
-    // readiness contract keeps autonomous-ready but blocks player parity on
-    // the missing one-party popularMoodProfile. The demotion below remains a
-    // deliberate product decision layered on top, not a readiness failure.
+    // The era-aware config marks Franco's Spain as a one-party state and authors
+    // its popularMoodProfile, so the contract finds no gap for either scope. The
+    // demotion below is a product decision layered on top, not a readiness failure.
     expect(report.autonomous).toBe("ready");
-    expect(report.player).toBe("blocked");
-    expect(report.hardBlockers.map((b) => b.capabilityId)).toEqual(["onePartyMood"]);
+    expect(report.player).toBe("ready");
+    expect(report.hardBlockers).toEqual([]);
 
     const row = matrix.rows.find((r) => r.entityId === "ES");
     expect(row).toMatchObject({
       autonomous: "ready",
-      player: "blocked",
+      player: "ready",
       appliedTier: "sphere-macro",
       hasCountryConfig: true,
     });

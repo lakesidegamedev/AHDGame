@@ -102,7 +102,7 @@ import {
 } from "@/lib/extraction/rules/extractionRebalance";
 import {
   getSeededStateResources,
-  loadSlidingDepositRuntimeInputs,
+  loadSharedSlidingDepositRuntimeInputs,
 } from "@/lib/extraction/slidingDepositContext";
 
 const COMMODITY_DETAIL_SECTOR_PROJECTION = {
@@ -996,7 +996,9 @@ export async function getCommodityDetailData(
       );
       const slidingRuntime =
         rebalanceShare > 0
-          ? await loadSlidingDepositRuntimeInputs(db, worldPreset).catch(() => null)
+          ? await loadSharedSlidingDepositRuntimeInputs(db, worldPreset, currentTurn).catch(
+              () => null
+            )
           : null;
       const resourceHeat =
         slidingRuntime?.marketHeatByResource[resource] ??

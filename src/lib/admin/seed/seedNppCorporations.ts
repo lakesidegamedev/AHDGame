@@ -30,6 +30,7 @@ import {
 } from "@/lib/admin/seed/seedCountryGameStates";
 import { scheduledMarketizationLevel } from "@/lib/economy/rules/commandEconomy";
 import { DUAL_TRACK_CEILING } from "@/lib/constants/commandEconomyTables";
+import { loadNppNameContext } from "@/lib/npp/generator";
 import { batchSpawnNppCorporations, NPP_CAPITAL_STATES } from "@/lib/admin/spawnNppCorporation";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { stateResourceCapacityCollection } from "@/lib/db/repositories/stateResourceCapacity";
@@ -173,6 +174,7 @@ export async function seedNppCorporations(
   const rpActive = isRpMode(regionMode);
   const byCountry: Record<string, number> = {};
   let totalSpawned = 0;
+  const nppContext = await loadNppNameContext(db);
 
   // One market per operating lane, stored under its canonical identity.
   const sectorMarkets = OPERATING_SECTOR_TYPES.map((lane) => {
@@ -317,6 +319,7 @@ export async function seedNppCorporations(
       const spawned = await batchSpawnNppCorporations(db, countryId, {
         perSectorCount: missing,
         sectorMarkets: [market],
+        nppContext,
         ...(headquartersPlans ? { headquartersPlans } : {}),
         ...(market.type === "extraction" && extractionSite
           ? {

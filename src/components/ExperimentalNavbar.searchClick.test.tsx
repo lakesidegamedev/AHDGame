@@ -27,6 +27,7 @@ vi.mock("@/hooks/useActivePresidentElection", () => ({
 }));
 vi.mock("@/contexts/RegisteredCountriesContext", () => ({
   useActivePreset: () => "2019-default",
+  useSiteBrand: () => "A House Divided",
   useEnabledCountries: () => ["US"],
   useCountryDisplayName: () => () => "United States",
 }));
