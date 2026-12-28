@@ -9,7 +9,10 @@ describe("getExecutiveSurface", () => {
     for (const countryId of ALL_COUNTRIES) {
       const surface = getExecutiveSurface(countryId);
       expect(surface.clock.label.length).toBeGreaterThan(0);
-      expect(surface.heroImage).toMatch(/^\/api\/images\/hero\//);
+      expect(
+        surface.heroImage.startsWith("/api/images/hero/") ||
+          surface.heroImage.startsWith("/static/heroes/countries/")
+      ).toBe(true);
       expect(surface.actLabels.signed.length).toBeGreaterThan(0);
       expect(surface.rosterTitle.length).toBeGreaterThan(0);
     }

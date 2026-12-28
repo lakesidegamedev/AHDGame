@@ -388,9 +388,7 @@ export async function GET() {
     } | null = null;
     const missingDemographics = character ? !character.demographics : false;
     const viewerCountryId =
-      (isImperialMode && activeImperialCharacterForUser?.countryId) ||
-      character?.countryId ||
-      null;
+      (isImperialMode && activeImperialCharacterForUser?.countryId) || character?.countryId || null;
     const viewerPresidentElection =
       viewerCountryId && viewerCountryId !== presidentElection?.state
         ? await electionsCollection(db).findOne(

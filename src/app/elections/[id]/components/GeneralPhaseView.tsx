@@ -328,7 +328,11 @@ export function GeneralPhaseView({
             Renders null for races with no ledger. */}
         {!tabbedDetail && election.electionType === "president" && !localInPrimary && factorLedger}
 
-        {!tabbedDetail && isUS && !isRpMode && election.electionType === "president" && !localInPrimary
+        {!tabbedDetail &&
+        isUS &&
+        !isRpMode &&
+        election.electionType === "president" &&
+        !localInPrimary
           ? stateDrivers
           : null}
 

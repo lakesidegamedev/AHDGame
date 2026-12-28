@@ -11,8 +11,7 @@ export function getChallengerSupplyPolicy(
   if (!access?.registered) return { canReuse: false, canGenerate: false };
   if (access.enabledForPlayers) {
     return {
-      canReuse:
-        isRpMode || (electionType !== "president" && electionType !== "special_president"),
+      canReuse: isRpMode || (electionType !== "president" && electionType !== "special_president"),
       canGenerate: false,
     };
   }

@@ -839,7 +839,9 @@ export async function generateStockExchangeSnapshots(
         // `global`, which lists everything. The previous `?? "NYSE"` silently put
         // Soviet, East German and French state enterprises on the New York
         // exchange.
-        return corp.countryId ? (getExchangeForCountry(corp.countryId, activePreset) ?? null) : null;
+        return corp.countryId
+          ? (getExchangeForCountry(corp.countryId, activePreset) ?? null)
+          : null;
       }
 
       function buildListing(corp: Corporation): StockExchangeListing {

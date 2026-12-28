@@ -20,11 +20,7 @@ export function raceEntryBlock(e: EntryRuleRace, amInRace: boolean) {
   if (e.isEnded) return "raceEnded";
   if (amInRace) return "alreadyEntered";
   if (e.viewerWithdrew) return "alreadyWithdrew";
-  if (
-    e.myCountryId &&
-    e.countryId &&
-    e.myCountryId.toUpperCase() !== e.countryId.toUpperCase()
-  ) {
+  if (e.myCountryId && e.countryId && e.myCountryId.toUpperCase() !== e.countryId.toUpperCase()) {
     return "wrongCountry";
   }
   if (!e.inPrimary && e.isGeneralOnly !== true && e.primaryDurationHours !== 0)
