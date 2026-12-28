@@ -13,11 +13,12 @@ import type { EraConfig } from "@/components/landing/eraThemes";
 
 const KIND_LETTER = { player: "p", economic: "e", battleground: "b" } as const;
 
-/** Tiers, click targets and markers for the globe island, as plain JSON. */
+/** Tiers, political colors, click targets and markers for the globe island, as plain JSON. */
 export function buildGlobeConfig(
   era: EraConfig,
   macro: ReadonlySet<string>,
   playerCounts: Record<string, number>,
+  activeWarCountryIds: readonly string[] = [],
   regionMode?: "full" | "rp"
 ) {
   const tiers = buildTierLookup(
@@ -54,6 +55,9 @@ export function buildGlobeConfig(
     geoUrl: CDN_WORLD_GEO_URL,
     rotation: era.initialRotation ?? [48, -30, 0],
     zoom: 1.05,
+    preset: `${era.id}-default`,
+    countryIds: ISO_TO_COUNTRY_ID,
+    warIds: activeWarCountryIds,
     kinds,
     nav,
     markers,

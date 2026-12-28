@@ -22,6 +22,12 @@ interface GlobeConfig {
   zoom: number;
   /** Feature id to kind letter: p player, e economic, b battleground, m macro. */
   kinds: Record<string, string>;
+  /** World preset for era-aware political colors (e.g. USSR red in 1953/1979). */
+  preset?: string;
+  /** Natural Earth feature id to game country id, for political fill colors. */
+  countryIds?: Record<string, string>;
+  /** Country/entity ids currently in an active conflict for war borders. */
+  warIds?: string[];
   /** Feature id to the page a click opens. */
   nav: Record<string, string>;
   markers: {
@@ -78,6 +84,7 @@ async function start(host: HTMLElement, cfg: GlobeConfig) {
   });
   host.appendChild(layer);
 
+  const warIds = new Set(cfg.warIds ?? []);
   let rotation = [...cfg.rotation] as [number, number, number];
   let sun = subsolarPoint(new Date());
   let view: GlobeView | null = null;
@@ -105,7 +112,11 @@ async function start(host: HTMLElement, cfg: GlobeConfig) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, side, side);
     view = { rotation, radius, cx: side / 2, cy: side / 2, dpr, sun, dragging };
-    renderGlobe(ctx, scene, view);
+    renderGlobe(ctx, scene, view, undefined, {
+      preset: cfg.preset,
+      countryIdOf: (id) => cfg.countryIds?.[id],
+      warIds,
+    });
     for (const { marker, chip } of chips) {
       const at = projectPoint(view, marker.lonLat);
       chip.style.display = at ? "" : "none";
