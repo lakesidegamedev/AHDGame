@@ -328,7 +328,7 @@ it("warns how much of next turn's run the build would cut before the confirm but
   );
 });
 
-it.each(["-5", "1.5", "1e2", "9999"])(
+it.each(["-5", "1.5", "1e2", "99999999999999999999"])(
   "keeps invalid facilities %s without changing the build request",
   (raw) => {
     const onRequest = vi.fn<BulkBuildRequestFn>();
@@ -356,6 +356,56 @@ it.each(["-5", "1.5", "1e2", "9999"])(
     expect(onRequest).not.toHaveBeenCalled();
   }
 );
+
+it("quotes large facility counts and percentages above 100% without arbitrary caps", async () => {
+  const onRequest = vi.fn<BulkBuildRequestFn>(async () => ({
+    ok: true,
+    data: {
+      mode: "preview",
+      cashLocal: 1e12,
+      readyCount: 3,
+      readyCostLocal: 1000,
+      cashAfterLocal: 1e12 - 1000,
+      rows: [
+        row("s1", "US-AL", "ready", 300),
+        row("s2", "US-CA", "ready", 300),
+        row("s3", "GB-ENG", "ready", 400),
+      ],
+    },
+  }));
+  render(
+    <BulkBuildCapacityDialog
+      open
+      onClose={() => {}}
+      sectors={sectors}
+      homeCountry="US"
+      countryLabel={(c) => c}
+      fmt={(n) => `$${n}`}
+      cashLocal={1e12}
+      onRequest={onRequest}
+      onApplied={() => {}}
+    />
+  );
+  fireEvent.click(screen.getByRole("button", { name: "All visible (3)" }));
+  fireEvent.change(screen.getByLabelText("Facilities per sector"), {
+    target: { value: "500000" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Quote 3 sectors" }));
+  await waitFor(() => expect(onRequest).toHaveBeenCalledTimes(1));
+  expect(onRequest).toHaveBeenLastCalledWith(
+    expect.objectContaining({ rule: { kind: "facilities", count: 500_000 } })
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "+ % capacity" }));
+  fireEvent.change(screen.getByLabelText("Percent of current capacity"), {
+    target: { value: "200" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Quote 3 sectors" }));
+  await waitFor(() => expect(onRequest).toHaveBeenCalledTimes(2));
+  expect(onRequest).toHaveBeenLastCalledWith(
+    expect.objectContaining({ rule: { kind: "percent", percent: 200 } })
+  );
+});
 
 it("shows a forecast reason per sector when the sector has no result to project from", async () => {
   const { rowForecast } = await import("./BulkBuildCapacityDialog");
