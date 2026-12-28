@@ -7,6 +7,7 @@ import { configureGroupSupply } from "./groupSupplyTurn";
 import { claimProducerPath, loadProducerPath } from "@/lib/market/producerMarket/liveMode";
 import { producerStageEnv, runFundedProducerTurn } from "./fundedProducerTurn";
 import { registerFundedContractPairs } from "./settleFundedProducerTurn";
+import { deferredTurnWorkMark } from "@/lib/turn/deferredTurnWork";
 import { TurnMustStopError } from "@/lib/turn/turnMustStop";
 import type { ProducerPhysicalEnv } from "./producerPhysicalPreparation";
 import { makeLabourDemandByState } from "@/lib/labour/labourMarket";
@@ -131,6 +132,7 @@ async function processCorporationTurnWithProducts(
   const db = await getDb();
   const now = new Date();
   const phaseStartedAt = Date.now();
+  const priorDeferredWorkMark = deferredTurnWorkMark();
 
   const timer = createCorporationTurnTimer();
   const mark = timer.mark;
@@ -1132,12 +1134,14 @@ async function processCorporationTurnWithProducts(
     funded
   );
   mark("processSectors(CPU)");
-  // The previous turn's deferred shadow must land before this one reads it.
+  // The previous turn's deferred shadow must land before this one reads it, but
+  // work this turn deferred (the trade receipt archive) must stay deferred.
   const { nppNewSectors } = await runCorporationTurnSideEffects({
     db,
     funded,
     marketGovernorConfig,
     phaseStartedAt,
+    priorDeferredWorkMark,
     turn,
     gameState,
     lookups,

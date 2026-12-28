@@ -142,7 +142,9 @@ describe("company supply-chain receipt query", () => {
     expect(sectors.mock.calls[0][0]).toEqual({ corporationId: company });
     expect(await loadCompanySupplyChain(db as never, company.toString())).toBe(result);
     expect(sectors).toHaveBeenCalledTimes(2);
-    expect(read).toHaveBeenCalledTimes(3);
+    // Two loads of a receipt without an archive: newest turn and its predecessor
+    // each time, plus one read of the receipt itself.
+    expect(read).toHaveBeenCalledTimes(5);
     expect(read.mock.calls[0][0]).toEqual({
       worldEpoch: "world",
       status: "settled",
@@ -183,6 +185,58 @@ describe("company supply-chain receipt query", () => {
       turn: null,
       flows: [],
     });
+  });
+  it("keeps showing the previous turn until the newest turn's trades are archived", async () => {
+    const { db, turns, frozen } = await setup();
+    const archive = encodeReceipt({
+      version: 1,
+      worldEpoch: "world",
+      turn: 4,
+      createdAt: frozen.createdAt,
+      targets: frozen.targets,
+      tradeReceipt: frozen.result.tradeReceipt,
+    });
+    await turns.updateOne(
+      { _id: "world:4" },
+      { $set: { tradeReceiptPayload: archive.payload, tradeReceiptDigest: archive.digest } }
+    );
+    const complete = await loadCompanySupplyChain(db as never, company.toString());
+    expect(complete.flows.length).toBeGreaterThan(0);
+
+    await db.collection("gameState").updateOne({ _id: "current" }, { $set: { currentTurn: 5 } });
+    const stripped = encodeReceipt({
+      ...frozen,
+      turn: 5,
+      result: {
+        ...frozen.result,
+        tradeReceipt: { ...frozen.result.tradeReceipt, turn: 5, offers: [], orders: [], fills: [] },
+      },
+    });
+    await turns.insertOne({
+      _id: "world:5",
+      worldEpoch: "world",
+      turn: 5,
+      status: "settled",
+      digest: stripped.digest,
+      payload: stripped.payload,
+    });
+    const pending = await loadCompanySupplyChain(db as never, company.toString());
+    expect(pending.turn).toBe(4);
+    expect(pending.flows).toEqual(complete.flows);
+
+    const landed = encodeReceipt({
+      version: 1,
+      worldEpoch: "world",
+      turn: 5,
+      createdAt: frozen.createdAt,
+      targets: frozen.targets,
+      tradeReceipt: { ...frozen.result.tradeReceipt, turn: 5 },
+    });
+    await turns.updateOne(
+      { _id: "world:5" },
+      { $set: { tradeReceiptPayload: landed.payload, tradeReceiptDigest: landed.digest } }
+    );
+    expect((await loadCompanySupplyChain(db as never, company.toString())).turn).toBe(5);
   });
   it("rejects a receipt with a mismatched frozen identity", async () => {
     const { db, turns, frozen } = await setup();
