@@ -12,10 +12,7 @@ import {
   prepareCompatibleLegacyCandidacy,
 } from "@/lib/elections/activeCandidacy";
 import { isGeneralOnlyElection } from "@/lib/elections/rules/generalOnly";
-import {
-  isUsCandidacyFilingOpen,
-  usCandidacyKind,
-} from "@/lib/countries/us/rules/dualCandidacy";
+import { isUsCandidacyFilingOpen, usCandidacyKind } from "@/lib/countries/us/rules/dualCandidacy";
 
 export class UsCandidacyAdmissionError extends Error {}
 
@@ -90,8 +87,7 @@ export async function fileUsDualCandidacy(
     const now = state.pausedAt ? new Date(state.pausedAt) : new Date();
     const currentTurn = Math.max(state.currentTurn, observedTurn);
     const generalOnly = isGeneralOnlyElection(election);
-    if (!isUsCandidacyFilingOpen(election, currentTurn, now))
-      throw new UsCandidacyAdmissionError();
+    if (!isUsCandidacyFilingOpen(election, currentTurn, now)) throw new UsCandidacyAdmissionError();
     if (enabled && election.electionType === "president" && !generalOnly) {
       const primaryOpen =
         typeof election.primaryEndTurn === "number"
