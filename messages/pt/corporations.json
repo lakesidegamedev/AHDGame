@@ -282,7 +282,7 @@
       "demandEstimate": "Conta apenas pedidos pagos não atendidos. É espaço compartilhado de mercado após descontar capacidade não usada conhecida e obras na fila, não demanda reservada para sua empresa. Capacidade desconhecida impede o dimensionamento automático.",
       "freightDemand": "Verifique a demanda de frete antes de expandir",
       "cancelBuild": "Cancelar",
-      "invalidBuildCount": "Informe um número inteiro entre 1 e {max, number}.",
+      "invalidBuildCount": "Informe um número inteiro válido (pelo menos 1).",
       "reviewLoan": "Conclua os detalhes do empréstimo e o consentimento de garantia para continuar.",
       "paymentTitle": "Como pagar",
       "cashPayment": "Pagar com caixa da empresa",
