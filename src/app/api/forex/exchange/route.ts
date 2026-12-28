@@ -56,7 +56,7 @@ export async function GET() {
     const db = await getDb();
 
     // Rates, reserve holdings, and gameState are independent - read in one batch.
-    const [rates, banks, gs] = await Promise.all([
+    const [rates, banks, gs, gameConfig] = await Promise.all([
       exchangeRatesCollection(db)
         .find(
           {},
@@ -79,7 +79,14 @@ export async function GET() {
       centralBanksCollection(db)
         .find({}, { projection: { spreadFeeReserveBalances: 1 } })
         .toArray(),
-      gameStateCollection(db).findOne({ _id: "current" }, { projection: { currentTurn: 1 } }),
+      gameStateCollection(db).findOne(
+        { _id: "current" },
+        { projection: { currentTurn: 1, currentYear: 1 } }
+      ),
+      gameConfigCollection(db).findOne(
+        { _id: "default" },
+        { projection: { commandEconomyEnabled: 1 } }
+      ),
     ]);
     const rateMap = Object.fromEntries(rates.map((r) => [r.currencyCode, r.rate])) as Partial<
       Record<CurrencyCode, number>
@@ -133,6 +140,14 @@ export async function GET() {
             macroTarget: r.macroTarget,
             buyVolume24: r.buyVolume24,
             sellVolume24: r.sellVolume24,
+            // False for a planned economy's money: it has an official rate, and
+            // every trade route refuses it.
+            tradable:
+              nonConvertibleTradeCurrency(
+                [r.currencyCode],
+                gs?.currentYear,
+                gameConfig?.commandEconomyEnabled === true
+              ) === null,
             rateHistory: r.rateHistory,
             // Public band info only — reserves and per-intervention history stay chair-only.
             interventionBand: policy

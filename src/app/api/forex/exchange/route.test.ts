@@ -55,3 +55,18 @@ it("rejects manual exchange while the game is paused", async () => {
   expect(db.collectionMocks.characters?.updateOne).toBeUndefined();
   expect(db.collectionMocks.tradeHistory?.insertOne).toBeUndefined();
 });
+
+it("marks a planned economy's money as not tradable", async () => {
+  const db = createMockDb();
+  mocks.getDb.mockResolvedValue(db);
+  db.collection("gameState").findOne.mockResolvedValue({ currentTurn: 1, currentYear: 1953 });
+  db.collection("gameConfig").findOne.mockResolvedValue({ commandEconomyEnabled: true });
+  db.collection("exchangeRates")
+    .find()
+    .toArray.mockResolvedValue([
+      { countryId: "US", currencyCode: "USD", rate: 1, baseRate: 1 },
+      { countryId: "PL", currencyCode: "PLZ", rate: 4, baseRate: 4 },
+    ]);
+  const body = await (await GET()).json();
+  expect(body.rates.map((r: { tradable: boolean }) => r.tradable)).toEqual([true, false]);
+});

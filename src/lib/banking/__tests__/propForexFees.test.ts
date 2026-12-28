@@ -210,3 +210,20 @@ describe("funded forex prop fees", () => {
     expect(memory.collection("bankMoneyMoves").docs).toHaveLength(0);
   });
 });
+
+describe("planned economy currencies", () => {
+  it.each(["PLZ", "HUF", "ROL", "BGL", "CSK", "YUD"])("refuses to buy %s in 1953", async (ref) => {
+    const memory = world();
+    memory.collection("gameConfig").docs[0].commandEconomyEnabled = true;
+    memory.collection("gameState").docs[0].currentYear = 1953;
+    memory.collection("exchangeRates").docs.push({ currencyCode: ref, rate: 4 });
+    const result = await openPosition(memory as unknown as Db, BANK, {
+      asset: "forex",
+      ref,
+      units: 1_000,
+    });
+    expect(result).toMatchObject({ ok: false, error: expect.stringContaining("non-convertible") });
+    expect(bank(memory).bankCharter!.cashReserves).toBe(1_000_000);
+    expect(memory.collection("bankMoneyMoves").docs).toHaveLength(0);
+  });
+});

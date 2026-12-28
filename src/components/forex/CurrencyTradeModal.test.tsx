@@ -39,3 +39,30 @@ it("previews the whole-unit credit the market maker can settle", () => {
   expect(receipt).not.toBeNull();
   expect(within(receipt!).getByText("¥1")).toBeTruthy();
 });
+
+it("never offers a planned economy's money for trade", () => {
+  const quote = (countryId: "US" | "UK" | "PL", currencyCode: "USD" | "GBP" | "PLZ") => ({
+    countryId,
+    currencyCode,
+    rate: 1,
+    baseRate: 1,
+    rateHistory: [],
+    strengthVsBase: 0,
+    tradable: currencyCode !== "PLZ",
+  });
+  render(
+    <CurrencyTradeModal
+      open
+      rates={[quote("US", "USD"), quote("UK", "GBP"), quote("PL", "PLZ")]}
+      wallet={{ homeCurrency: "PLZ", campaign: 0, personal: { PLZ: 100 } }}
+      initialFrom="PLZ"
+      initialTo="USD"
+      onClose={vi.fn()}
+      onTradeComplete={vi.fn()}
+    />
+  );
+  expect(screen.queryByRole("option", { name: "PLZ" })).toBeNull();
+  const [from, to] = screen.getAllByRole("combobox") as HTMLSelectElement[];
+  expect(from.value).toBe("GBP");
+  expect(to.value).toBe("USD");
+});

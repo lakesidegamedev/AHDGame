@@ -62,15 +62,31 @@ export function CurrencyTradeModal({
   onTradeComplete,
 }: Props) {
   const { dialogProps, titleId } = useDialogA11y(onClose);
-  const available = FOREX_ACTIVE_CURRENCIES.filter((c) => rates.some((r) => r.currencyCode === c));
+  const available = FOREX_ACTIVE_CURRENCIES.filter((c) =>
+    rates.some((r) => r.currencyCode === c && r.tradable !== false)
+  );
+  const isBlocked = (code: CurrencyCode) =>
+    rates.some((r) => r.currencyCode === code && r.tradable === false);
 
-  const defaultFrom = initialFrom ?? wallet?.homeCurrency ?? available[0] ?? "USD";
-  const defaultTo = initialTo ?? available.find((c) => c !== defaultFrom) ?? "GBP";
+  const openingPair = (): { from: CurrencyCode; to: CurrencyCode } => {
+    const wantedFrom = initialFrom ?? wallet?.homeCurrency ?? available[0] ?? "USD";
+    // A planned economy's money cannot be traded, so never open on it.
+    const openFrom = isBlocked(wantedFrom)
+      ? (available.find((c) => c !== initialTo) ?? "USD")
+      : wantedFrom;
+    const wantedTo = initialTo ?? available.find((c) => c !== openFrom) ?? "GBP";
+    const openTo =
+      wantedTo === openFrom || isBlocked(wantedTo)
+        ? (available.find((c) => c !== openFrom) ?? "GBP")
+        : wantedTo;
+    return { from: openFrom, to: openTo };
+  };
+  const initialPair = openingPair();
 
   const idBase = useId();
   const [method, setMethod] = useState<TradeMethod>("market");
-  const [from, setFrom] = useState<CurrencyCode>(defaultFrom as CurrencyCode);
-  const [to, setTo] = useState<CurrencyCode>(defaultTo as CurrencyCode);
+  const [from, setFrom] = useState<CurrencyCode>(initialPair.from);
+  const [to, setTo] = useState<CurrencyCode>(initialPair.to);
   const [amount, setAmount] = useState("");
   const [limitRate, setLimitRate] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -80,19 +96,9 @@ export function CurrencyTradeModal({
   // Reset when opened with new pair
   useEffect(() => {
     if (open) {
-      const newFrom = (initialFrom ??
-        wallet?.homeCurrency ??
-        available[0] ??
-        "USD") as CurrencyCode;
-      const candidateTo = (initialTo ??
-        available.find((c) => c !== newFrom) ??
-        "GBP") as CurrencyCode;
-      const newTo =
-        candidateTo === newFrom
-          ? ((available.find((c) => c !== newFrom) ?? "GBP") as CurrencyCode)
-          : candidateTo;
-      setFrom(newFrom);
-      setTo(newTo);
+      const pair = openingPair();
+      setFrom(pair.from);
+      setTo(pair.to);
       setAmount("");
       setLimitRate("");
       setError("");

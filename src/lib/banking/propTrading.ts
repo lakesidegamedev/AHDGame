@@ -29,6 +29,12 @@ import { addPropForexVolume } from "./rules/propForexFees";
 import { loadBankingPolicy } from "./policy";
 import { allowedPropOpeningAssets } from "./rules/propAssets";
 import { savingsReadsAuthoritative } from "./rules/policy";
+import {
+  nonConvertibleCurrencyMessage,
+  nonConvertibleTradeCurrency,
+} from "@/lib/economy/rules/commandEconomy";
+import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 
 /**
  * Leverage math lives in the rules zone (`rules/propLeverage.ts`) so
@@ -63,6 +69,32 @@ export type OpenPositionInput = {
   maxCost?: number;
   minProceeds?: number;
 };
+
+/**
+ * Why a bank may not buy `foreign` with `home`, or null when it may. A planned
+ * economy's money has a fixed rate and no open market, so a bank desk is refused
+ * exactly where the player exchange is. Only new positions are checked: a
+ * position already held can always be closed.
+ */
+async function nonConvertiblePositionError(
+  db: Db,
+  home: CurrencyCode,
+  foreign: CurrencyCode
+): Promise<string | null> {
+  const [gameState, gameConfig] = await Promise.all([
+    gameStateCollection(db).findOne({ _id: "current" }, { projection: { currentYear: 1 } }),
+    gameConfigCollection(db).findOne(
+      { _id: "default" },
+      { projection: { commandEconomyEnabled: 1 } }
+    ),
+  ]);
+  const blocked = nonConvertibleTradeCurrency(
+    [home, foreign],
+    gameState?.currentYear,
+    gameConfig?.commandEconomyEnabled === true
+  );
+  return blocked ? nonConvertibleCurrencyMessage(blocked) : null;
+}
 
 /** Read-only cash preview; the execution checks the player's accepted cash bound. */
 export async function quoteForexPosition(
@@ -487,6 +519,14 @@ export async function openPosition(
   }
 
   const homeCurrency = charter.currency as CurrencyCode;
+  if (positionInput.asset === "forex") {
+    const blocked = await nonConvertiblePositionError(
+      db,
+      homeCurrency,
+      positionInput.ref as CurrencyCode
+    );
+    if (blocked) return { ok: false, error: blocked };
+  }
   let markCost = await markPositionValue(
     db,
     { asset: positionInput.asset, ref: positionInput.ref, units: positionInput.units },

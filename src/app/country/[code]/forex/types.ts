@@ -26,6 +26,8 @@ export interface ExchangeRateDisplay {
   strengthVsBase: number;
   buyVolume24?: number;
   sellVolume24?: number;
+  /** False when the currency has a fixed official rate and cannot be traded. Absent means tradable. */
+  tradable?: boolean;
   interventionBand?: PublicInterventionBand | null;
 }
 

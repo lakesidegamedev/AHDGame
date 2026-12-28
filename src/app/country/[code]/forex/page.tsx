@@ -265,6 +265,7 @@ function ForexPageInner({ params }: { params: Promise<{ code: string }> }) {
             : 0,
           buyVolume24: r.buyVolume24 as number | undefined,
           sellVolume24: r.sellVolume24 as number | undefined,
+          tradable: r.tradable !== false,
           interventionBand: r.interventionBand as ExchangeRateDisplay["interventionBand"],
         })
       );

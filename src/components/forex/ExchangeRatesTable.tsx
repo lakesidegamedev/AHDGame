@@ -137,15 +137,24 @@ function RateRow({
       </td>
 
       <td className="px-2.5 py-2.5 text-right sm:px-4 sm:py-3">
-        <button
-          onClick={(e) => {
-            e.preventDefault();
-            onOpenTradeForCurrency?.(code);
-          }}
-          className="rounded-md border border-primary/30 bg-primary/10 px-3 py-1 text-body-sm font-medium text-primary hover:bg-primary/20 transition-colors"
-        >
-          Trade
-        </button>
+        {rate.tradable === false ? (
+          <span
+            className="text-body-sm text-muted"
+            title="A planned economy's money has a fixed official rate and cannot be traded."
+          >
+            Fixed rate
+          </span>
+        ) : (
+          <button
+            onClick={(e) => {
+              e.preventDefault();
+              onOpenTradeForCurrency?.(code);
+            }}
+            className="rounded-md border border-primary/30 bg-primary/10 px-3 py-1 text-body-sm font-medium text-primary hover:bg-primary/20 transition-colors"
+          >
+            Trade
+          </button>
+        )}
       </td>
     </tr>
   );

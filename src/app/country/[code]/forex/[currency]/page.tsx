@@ -120,6 +120,7 @@ function CurrencyDetailInner({ params }: { params: Promise<{ code: string; curre
             : 0,
           buyVolume24: r.buyVolume24 as number | undefined,
           sellVolume24: r.sellVolume24 as number | undefined,
+          tradable: r.tradable !== false,
         })
       );
       setRates(mappedRates);
@@ -277,7 +278,7 @@ function CurrencyDetailInner({ params }: { params: Promise<{ code: string; curre
                   fallbackLabel="Back"
                   fallbackHref={`/country/${countryCode}/forex`}
                 />
-                {!loading && enabled && (
+                {!loading && enabled && rateEntry?.tradable !== false && (
                   <button
                     type="button"
                     onClick={() => setTradeOpen(true)}
@@ -359,12 +360,18 @@ function CurrencyDetailInner({ params }: { params: Promise<{ code: string; curre
                   </span>
                 </div>
               </div>
-              <button
-                onClick={() => setTradeOpen(true)}
-                className="rounded-lg bg-primary px-4 py-1.5 text-body-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
-              >
-                Trade {currencyCode}
-              </button>
+              {rateEntry.tradable === false ? (
+                <p className="text-body-sm text-muted">
+                  Fixed official rate. A planned economy&apos;s money cannot be traded.
+                </p>
+              ) : (
+                <button
+                  onClick={() => setTradeOpen(true)}
+                  className="rounded-lg bg-primary px-4 py-1.5 text-body-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
+                >
+                  Trade {currencyCode}
+                </button>
+              )}
             </div>
           )}
 
