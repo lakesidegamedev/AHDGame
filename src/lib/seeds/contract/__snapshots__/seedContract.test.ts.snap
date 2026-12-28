@@ -171,7 +171,6 @@ exports[`seed contract per preset > 2023-default matches the recorded gap list 1
   "census:BR missing",
   "census:CN missing",
   "census:DE missing",
-  "census:IE missing",
   "census:JP missing",
   "census:NG missing",
   "census:SE missing",

@@ -1,7 +1,8 @@
 "use client";
 
 import type { MetricCategoryId } from "@/lib/db/types/stateMetrics";
-import { TIER_COLORS, TIER_LABELS, TIER_ORDER } from "@/components/landing/countryTiers";
+import { TIER_COLORS, TIER_LABELS } from "@/components/landing/countryTiers";
+import { GLOBE_BORDER_PALETTE } from "../politicalMapColors";
 import { buildBlocPalette, type MapBlocStyle } from "../worldBlocs";
 
 const DEFAULT_BLOC_PALETTE = buildBlocPalette([]);
@@ -124,7 +125,7 @@ export default function GlobeMetricPanel({
             />
           )}
           <FilterChip
-            label="Tiers"
+            label="Political"
             active={filter.type === "none"}
             onClick={() => onFilterChange({ type: "none" })}
           />
@@ -210,26 +211,55 @@ export default function GlobeMetricPanel({
           filter.type === "posture" ||
           filter.type === "governingStyle") && (
           <div className="flex items-center gap-3 px-3 py-2 overflow-x-auto scrollbar-none">
-            {(filter.type !== "none"
-              ? Object.entries(blocPalette).map(([key, style]) => ({
-                  key,
-                  label: style.label,
-                  color: style.fill,
-                }))
-              : TIER_ORDER.map((tier) => ({
-                  key: tier,
-                  label: TIER_LABELS[tier],
-                  color: TIER_COLORS[tier],
-                }))
-            ).map((entry) => (
-              <span key={entry.key} className="flex items-center gap-1.5 shrink-0">
-                <span
-                  className="w-2.5 h-2.5 rounded-sm border border-card-border"
-                  style={{ backgroundColor: entry.color }}
-                />
-                <span className="whitespace-nowrap text-body-sm text-muted">{entry.label}</span>
-              </span>
-            ))}
+            {filter.type === "none" ? (
+              <>
+                <span className="flex items-center gap-1.5 shrink-0">
+                  <span
+                    className="w-3.5 h-2.5 rounded-sm border-2 bg-card-elevated"
+                    style={{ borderColor: GLOBE_BORDER_PALETTE.playerPeace }}
+                  />
+                  <span className="whitespace-nowrap text-body-sm text-muted">Player</span>
+                </span>
+                <span className="flex items-center gap-1.5 shrink-0">
+                  <span
+                    className="w-3.5 h-2.5 rounded-sm border-2 border-dashed bg-card-elevated"
+                    style={{ borderColor: GLOBE_BORDER_PALETTE.playerWar }}
+                  />
+                  <span className="whitespace-nowrap text-body-sm text-muted">Player at war</span>
+                </span>
+                <span className="flex items-center gap-1.5 shrink-0">
+                  <span
+                    className="w-3.5 h-2.5 rounded-sm border-2 border-dashed bg-card-elevated"
+                    style={{ borderColor: GLOBE_BORDER_PALETTE.aiWar }}
+                  />
+                  <span className="whitespace-nowrap text-body-sm text-muted">
+                    Non-player at war
+                  </span>
+                </span>
+                <span className="flex items-center gap-1.5 shrink-0">
+                  <span
+                    className="w-2.5 h-2.5 rounded-sm border"
+                    style={{
+                      backgroundColor: "#6698db",
+                      borderColor: GLOBE_BORDER_PALETTE.normal,
+                    }}
+                  />
+                  <span className="whitespace-nowrap text-body-sm text-muted">
+                    Political colors
+                  </span>
+                </span>
+              </>
+            ) : (
+              Object.entries(blocPalette).map(([key, style]) => (
+                <span key={key} className="flex items-center gap-1.5 shrink-0">
+                  <span
+                    className="w-2.5 h-2.5 rounded-sm border border-card-border"
+                    style={{ backgroundColor: style.fill }}
+                  />
+                  <span className="whitespace-nowrap text-body-sm text-muted">{style.label}</span>
+                </span>
+              ))
+            )}
             {filter.type !== "none" && (
               <span className="flex items-center gap-1.5 shrink-0">
                 <span

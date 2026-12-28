@@ -5,11 +5,7 @@ import { modernRegionalPopulation2027 } from "@/lib/seeds/reference/modernRegion
 import { ieMetricPresets1953 } from "./data/ieMetricPresets1953";
 import { ieMetricPresets2027 } from "./data/ieMetricPresets2027";
 import { ieMetricPresets1979 } from "./data/ieMetricPresets1979";
-import {
-  ieMetricPresets1991,
-  ieMetricPresets2019,
-  ieMetricPresets2027,
-} from "./data/ieMetricPresets";
+import { ieMetricPresets1991, ieMetricPresets2019 } from "./data/ieMetricPresets";
 import { iePopulationAnchors1991, iePopulationAnchors2019 } from "./data/iePopulationAnchors";
 import { ieRegionCensusData } from "./data/ieRegionCensusData";
 import { ieRegionCensusData2027 } from "./data/ieRegionCensusData2027";
@@ -61,14 +57,13 @@ const censusBundles = {
   "1953-default": ieRegionCensusData1953,
   "1979-default": ieRegionCensusData1979,
   "2019-default": ieRegionCensusData,
-  "2027-default": ieRegionCensusData2023,
+  "2023-default": ieRegionCensusData2023,
   "1991-default": ieRegionCensusData1991,
   "2027-default": ieRegionCensusData2027,
 };
 
 const metricPresetBundles = {
   "2019-default": ieMetricPresets2019,
-  "2027-default": ieMetricPresets2027,
   "1991-default": ieMetricPresets1991,
   "1953-default": ieMetricPresets1953,
   "1979-default": ieMetricPresets1979,

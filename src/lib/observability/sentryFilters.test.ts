@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   isBrowserRequestAbort,
   isBrowserRequestAbortEvent,
+  isFramelessChunkSyntaxError,
   isValuelessNonErrorRejection,
   isMarketPollingTeardown,
 } from "./sentryFilters";
@@ -105,5 +106,55 @@ describe("browser abort signatures", () => {
     }
     expect(isBrowserRequestAbortEvent({})).toBe(false);
     expect(isBrowserRequestAbortEvent({ exception: { values: [] } })).toBe(false);
+  });
+});
+
+describe("isFramelessChunkSyntaxError", () => {
+  it("drops frame-less stale-chunk SyntaxErrors", () => {
+    expect(
+      isFramelessChunkSyntaxError({
+        exception: { values: [{ type: "SyntaxError", value: "Unexpected end of input" }] },
+      })
+    ).toBe(true);
+    expect(
+      isFramelessChunkSyntaxError({
+        exception: {
+          values: [
+            {
+              type: "SyntaxError",
+              value: "Invalid or unexpected token",
+              stacktrace: { frames: [] },
+            },
+          ],
+        },
+      })
+    ).toBe(true);
+  });
+
+  it("keeps SyntaxErrors with stack frames or other messages/types", () => {
+    expect(
+      isFramelessChunkSyntaxError({
+        exception: {
+          values: [
+            {
+              type: "SyntaxError",
+              value: "Unexpected end of input",
+              stacktrace: { frames: [{ filename: "app.js", function: "parseJson", in_app: true }] },
+            },
+          ],
+        },
+      })
+    ).toBe(false);
+    expect(
+      isFramelessChunkSyntaxError({
+        exception: { values: [{ type: "SyntaxError", value: "Unexpected token < in JSON" }] },
+      })
+    ).toBe(false);
+    expect(
+      isFramelessChunkSyntaxError({
+        exception: { values: [{ type: "TypeError", value: "Unexpected end of input" }] },
+      })
+    ).toBe(false);
+    expect(isFramelessChunkSyntaxError({})).toBe(false);
   });
 });

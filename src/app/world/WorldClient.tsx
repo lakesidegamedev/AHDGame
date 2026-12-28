@@ -201,7 +201,8 @@ export default function WorldClient({
             </div>
             <p className="text-center text-body-sm text-muted">
               Click any playable, economy, or background nation to open its page. Use the filter
-              button on the map for Blocs, Party, Corporations, or Metric views.
+              button on the map for Blocs, Posture, Government, Wars, Sanctions, Party,
+              Corporations, or Metric views.
             </p>
           </section>
 

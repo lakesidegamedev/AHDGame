@@ -1,6 +1,7 @@
 "use client";
 
 import { useWorldFlagsSeed } from "@/contexts/WorldFlagsSeedContext";
+import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 
 /**
  * The world's reset preset id (e.g. "2027-default") from the server-seeded flags.
@@ -11,5 +12,5 @@ import { useWorldFlagsSeed } from "@/contexts/WorldFlagsSeedContext";
  */
 export function useWorldPreset(): string {
   const { initialFlags } = useWorldFlagsSeed();
-  return initialFlags?.preset ?? "2019-default";
+  return initialFlags?.preset ?? DEFAULT_SEED_PRESET;
 }
