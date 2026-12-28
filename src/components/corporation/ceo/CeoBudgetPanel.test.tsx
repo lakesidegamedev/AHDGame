@@ -72,6 +72,7 @@ function renderBudget(
     corpId?: string;
     myCharacterId?: string | null;
     onOpenBoard?: (sub: "seats" | "director") => void;
+    onRefresh?: () => void;
   } = {}
 ) {
   const corporation = { ...baseCorporation, ...(overrides.corporation ?? {}) } as never;
@@ -100,6 +101,7 @@ function renderBudget(
         corpId={overrides.corpId}
         myCharacterId={overrides.myCharacterId}
         onOpenBoard={overrides.onOpenBoard}
+        onRefresh={overrides.onRefresh}
       />
     );
   }
@@ -232,6 +234,69 @@ describe("CeoBudgetPanel: CEO pay route hint (ticket #2023)", () => {
     expect(await screen.findByText(/No one is board chair yet/)).toBeTruthy();
     expect(screen.getByText(/To vote, run for a seat there first/)).toBeTruthy();
     expect(screen.getByText(/closes at turn 700/)).toBeTruthy();
+  });
+});
+
+describe("CeoBudgetPanel: owner-CEO sets own salary (ticket #2063)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  function stubBoard(
+    data: Record<string, unknown>,
+    onPost?: (url: string, body: Record<string, unknown>) => void
+  ) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method === "POST") {
+          onPost?.(String(url), JSON.parse(String(init.body)) as Record<string, unknown>);
+        }
+        return { ok: true, json: async () => data };
+      })
+    );
+  }
+
+  const ownerBoard = {
+    boardChairSeat: null,
+    board: [{ seat: 0, directorCharacterId: "me", directorName: "Tex Muskington" }],
+    maySetOwnSalary: true,
+  };
+
+  it("offers a salary input on a 100%-private single-owner corporation and saves it", async () => {
+    const posts: Array<{ url: string; body: Record<string, unknown> }> = [];
+    stubBoard(ownerBoard, (url, body) => posts.push({ url, body }));
+    const onRefresh = vi.fn();
+    renderBudget({
+      corpId: "1922",
+      myCharacterId: "me",
+      corporation: { ceoSalary: 240 },
+      financials: { totalRevenue: 10_000 },
+      onRefresh,
+    });
+    const input = (await screen.findByLabelText(/CEO salary budget/)) as HTMLInputElement;
+    // 400/turn = 9,600/day, matching the stored daily salary basis.
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: "400" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save salary" }));
+    expect(await screen.findByText("CEO salary saved.")).toBeTruthy();
+    expect(posts).toHaveLength(1);
+    expect(posts[0]!.url).toBe("/api/corporations/1922/board");
+    expect(posts[0]!.body).toEqual({ action: "approve_ceo_compensation", salary: 9_600 });
+    expect(onRefresh).toHaveBeenCalled();
+  });
+
+  it("keeps the board-chair route and no input when the corporation has a board", async () => {
+    stubBoard({
+      boardChairSeat: 1,
+      board: [
+        { seat: 0, directorCharacterId: "me", directorName: "Tex Muskington" },
+        { seat: 1, directorCharacterId: "other", directorName: "Dana Reed" },
+      ],
+      maySetOwnSalary: false,
+    });
+    renderBudget({ corpId: "1922", myCharacterId: "me" });
+    expect(await screen.findByText(/The board chair, Dana Reed, sets the pay/)).toBeTruthy();
+    expect(screen.queryByLabelText(/CEO salary budget/)).toBeNull();
+    expect(screen.getByText(/Set by the board/)).toBeTruthy();
   });
 });
 

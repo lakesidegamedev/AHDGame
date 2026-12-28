@@ -42,6 +42,7 @@ import {
 import { CURRENCY_SYMBOLS, type CurrencyCode } from "@/lib/constants/currencyCodes";
 import { computeIncomeStatementWaterfall } from "@/lib/corporations/rules/incomeStatementWaterfall";
 import { fetchJson } from "@/lib/observability/fetchJson";
+import { apiErrorText } from "@/lib/errors/catalog";
 import type { CorporationDetail, Financials } from "../CorporationPageTypes";
 import {
   bondCouponNote,
@@ -119,6 +120,8 @@ interface CeoBudgetPanelProps {
   myCharacterId?: string | null;
   /** Opens the Board tab at the seats or Director desk sub-tab. */
   onOpenBoard?: (sub: "seats" | "director") => void;
+  /** Re-reads the corporation after the owner-CEO sets their own salary. */
+  onRefresh?: () => void;
 }
 
 /** The slice of the board payload needed to point the CEO at the pay control. */
@@ -130,6 +133,8 @@ interface BoardPayRoute {
     directorName: string | null;
   }>;
   boardChairVoteResolvesTurn?: number | null;
+  /** True when the viewer is the CEO of a corporation with no board chrome. */
+  maySetOwnSalary?: boolean;
 }
 
 const PERIOD_OPTIONS = MONEY_PERIODS.map((p) => ({ value: p, label: MONEY_PERIOD_LABEL[p] }));
@@ -160,9 +165,13 @@ export default function CeoBudgetPanel({
   corpId,
   myCharacterId,
   onOpenBoard,
+  onRefresh,
 }: CeoBudgetPanelProps) {
   const [periodView, setPeriodView] = useState<MoneyPeriod>("turn");
   const [boardPayRoute, setBoardPayRoute] = useState<BoardPayRoute | null>(null);
+  const [salaryDraft, setSalaryDraft] = useState<string | null>(null);
+  const [salarySaving, setSalarySaving] = useState(false);
+  const [salaryStatus, setSalaryStatus] = useState<{ error?: string; success?: string }>({});
 
   useEffect(() => {
     if (!corpId) return;
@@ -212,6 +221,10 @@ export default function CeoBudgetPanel({
     rd: corporation.rdBudget ?? 0,
   };
   const ceoSalary = Math.max(0, corporation.ceoSalary ?? 0);
+  // A 100%-private single-owner corporation shows no Board tab, so it has no
+  // chair to approve pay: its CEO edits the salary here.
+  const maySetOwnSalary = boardPayRoute?.maySetOwnSalary === true;
+  const salaryDisplay = String(scale(ceoSalary));
   const viewerCharacterId = myCharacterId ?? corporation.ceoCharacterId ?? null;
   const chairSeatRow =
     boardPayRoute?.boardChairSeat != null
@@ -329,6 +342,39 @@ export default function CeoBudgetPanel({
     setEditMarketingBudget(String(stored.marketing));
     setEditLogisticsBudget(String(stored.logistics));
     setEditRdBudget(String(stored.rd));
+  }
+
+  async function saveOwnSalary() {
+    if (salarySaving || !corpId) return;
+    const typed = salaryDraft ?? salaryDisplay;
+    const daily = Math.max(0, Math.round(unscaleMoney(parseDisplayDigits(typed), periodView)));
+    if (daily > maxCeoSalary) {
+      setSalaryStatus({
+        error: `CEO salary is capped at 1.25x revenue (${money.fmt(scale(maxCeoSalary))}${suffix})`,
+      });
+      return;
+    }
+    setSalarySaving(true);
+    setSalaryStatus({});
+    try {
+      const res = await fetch(`/api/corporations/${corpId}/board`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "approve_ceo_compensation", salary: daily }),
+      });
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (res.ok) {
+        setSalaryDraft(null);
+        setSalaryStatus({ success: "CEO salary saved." });
+        onRefresh?.();
+      } else {
+        setSalaryStatus({ error: apiErrorText(data, "Failed to save CEO salary") });
+      }
+    } catch {
+      setSalaryStatus({ error: "Network error" });
+    } finally {
+      setSalarySaving(false);
+    }
   }
 
   function budgetInput(key: BudgetKey, label: string) {
@@ -579,23 +625,66 @@ export default function CeoBudgetPanel({
         <StatementLine
           indent
           label="CEO salary"
-          amount={cost(ceoSalary)}
+          amount={
+            maySetOwnSalary ? (
+              <span className="inline-flex items-center gap-1">
+                <span className="text-body-sm text-muted">{symbol}</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  aria-label={`CEO salary budget ${suffix}`}
+                  placeholder="0"
+                  value={salaryDraft ?? salaryDisplay}
+                  onFocus={() => setSalaryDraft((prev) => prev ?? salaryDisplay)}
+                  onChange={(e) => setSalaryDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                  }}
+                  className={`h-7 w-32 rounded-md border bg-background px-2 text-right text-body-sm tabular-nums text-foreground focus:border-foreground focus:outline-none ${
+                    salaryDraft != null && salaryDraft !== salaryDisplay
+                      ? "border-foreground/70"
+                      : "border-card-border"
+                  }`}
+                />
+              </span>
+            ) : (
+              cost(ceoSalary)
+            )
+          }
           pct={pctOfRevenue(ceoSalary)}
-          note={`Set by the board. Capped at 1.25x revenue (${money.fmt(scale(maxCeoSalary))}${suffix})`}
+          note={
+            maySetOwnSalary
+              ? `You own all of this private company, so you set your own pay. Capped at 1.25x revenue (${money.fmt(scale(maxCeoSalary))}${suffix})`
+              : `Set by the board. Capped at 1.25x revenue (${money.fmt(scale(maxCeoSalary))}${suffix})`
+          }
         />
         <tr>
           <td
             colSpan={4}
             className="border-b border-card-border/60 py-2 pl-4 pr-2 text-body-sm text-muted"
           >
-            <div className="flex flex-wrap items-center gap-2">
-              <span>{ceoPayRouteNote}</span>
-              {onOpenBoard && (
-                <SmallButton onClick={() => onOpenBoard(viewerIsChair ? "director" : "seats")}>
-                  {viewerIsChair ? "Open Director desk" : "Open Seats & elections"}
+            {maySetOwnSalary ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <span>
+                  There is no board chair on a company you own outright, so you set your salary
+                  here. It is paid from company cash each turn.
+                </span>
+                <SmallButton onClick={saveOwnSalary} disabled={salarySaving}>
+                  {salarySaving ? "Saving..." : "Save salary"}
                 </SmallButton>
-              )}
-            </div>
+                <InlineStatus message={salaryStatus.error} tone="error" />
+                <InlineStatus message={salaryStatus.success} tone="success" />
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                <span>{ceoPayRouteNote}</span>
+                {onOpenBoard && (
+                  <SmallButton onClick={() => onOpenBoard(viewerIsChair ? "director" : "seats")}>
+                    {viewerIsChair ? "Open Director desk" : "Open Seats & elections"}
+                  </SmallButton>
+                )}
+              </div>
+            )}
           </td>
         </tr>
         <StatementLine
