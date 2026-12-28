@@ -3,13 +3,12 @@ import Link from "next/link";
 import { getAuthUserWithCharacter } from "@/lib/auth";
 import { getDb } from "@/lib/mongodb";
 import VacanciesPanel from "@/components/officials/VacanciesPanel";
-import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { publicPageMetadata } from "@/lib/siteMetadata";
 import { canAppointToSenateSeat } from "@/lib/governors/senateVacancy";
 import { US_SENATE_2020 } from "@/lib/constants/historicalSeatsTables";
 import { statesCollection } from "@/lib/db/repositories/states";
-import type { Document } from "mongodb";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
+import { buildGovernorVacancies } from "@/lib/officials/governorVacancies";
 
 export const metadata: Metadata = {
   ...publicPageMetadata({
@@ -48,8 +47,8 @@ export default async function OfficialsPage() {
   // Get Senate officials, states, and Governor officials in one round
   const [senateOfficials, states, governorOfficials] = await Promise.all([
     officialsCollection.find({ officeType: "senate" }).toArray(),
-    statesCollection<Document>(db)
-      .find({ countryId: "US" }, { projection: { abbreviation: 1 } })
+    statesCollection<{ _id: string; countryId?: string }>(db)
+      .find({}, { projection: { _id: 1, countryId: 1 } })
       .toArray(),
     officialsCollection.find({ officeType: "governor" }).toArray(),
   ]);
@@ -64,10 +63,9 @@ export default async function OfficialsPage() {
 
   // Worlds with merged regions have no fifty-state roster, so only offices for
   // states this world really has can be vacant.
-  const stateAbbreviations = states.flatMap((s) =>
-    typeof s.abbreviation === "string" && s.abbreviation ? [s.abbreviation as string] : []
+  const existingStates = new Set(
+    states.filter((state) => state.countryId === "US").map((state) => state._id)
   );
-  const existingStates = new Set(stateAbbreviations);
 
   // Check for Senate vacancies
   const senateVacancies: Array<{ state: string; senateClass: number }> = [];
@@ -84,11 +82,8 @@ export default async function OfficialsPage() {
     }
   });
 
-  // Get Governor vacancies
-  const governorStates = new Set(governorOfficials.map((g) => g.state));
-  const governorVacancies = stateAbbreviations
-    .filter((state) => !governorStates.has(state))
-    .map((state) => ({ state }));
+  // The region code is `states._id`; the collection has no `abbreviation` field.
+  const governorVacancies = buildGovernorVacancies(states, governorOfficials);
 
   // House vacancies would require a districts table - skip for now
   const houseVacancies: Array<{ state: string; district?: number }> = [];
