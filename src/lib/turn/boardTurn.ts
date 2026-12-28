@@ -9,6 +9,7 @@ import {
   resolveAgendaItem,
   tallyChairVotes,
 } from "@/lib/corporations/board/rules";
+import { boardModeEffects, resolveBoardMode } from "@/lib/corporations/board/boardMode";
 import {
   DEFAULT_CEO_ALIGNMENT,
   boardConfidenceVoteEffect,
@@ -1225,6 +1226,37 @@ export async function processBoardTurn(
         },
       })
     );
+  }
+
+  const corpModeQuery = await corporationsCollection(db)
+    .find(
+      { boardMode: "none", publicFloat: { $gt: 0 } },
+      { projection: { _id: 1, name: 1, userId: 1, publicFloat: 1, boardMode: 1 } }
+    )
+    .toArray();
+  const riskPct = boardModeEffects({ mode: "none", isPublic: true }).regulatoryRiskPct;
+  for (const corp of corpModeQuery) {
+    if (!corp.userId) continue;
+    const seed = `${corp._id.toString()}:${turn}`;
+    let hash = 2166136261;
+    for (let i = 0; i < seed.length; i += 1) {
+      hash ^= seed.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    const bucket = (hash >>> 0) % 100;
+    if (bucket < riskPct) {
+      notifications.push({
+        userId: corp.userId,
+        type: "system",
+        title: `Regulatory notice: ${corp.name ?? "Corporation"}`,
+        message:
+          "Public companies operating without a board of directors face added regulatory scrutiny and reduced investor trust.",
+        metadata: {
+          corporationId: corp._id.toString(),
+          boardMode: resolveBoardMode(corp.boardMode),
+        },
+      });
+    }
   }
 
   if (ops.length > 0) {

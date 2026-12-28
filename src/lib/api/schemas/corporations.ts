@@ -91,6 +91,7 @@ export const foundCorporationSchema = z.object({
     .positive("Starting capital must be a positive amount")
     .optional(),
   secondaryType: z.enum(OPERATING_SECTOR_TYPES).optional(),
+  boardMode: z.enum(["none", "simplified", "full"]).optional(),
   ipo: ipoTermsSchema.optional(),
 });
 

@@ -10,6 +10,7 @@ import type { ToastVariant } from "@/components/ui/Toast";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import { formatScore } from "@/lib/ui/numbers";
 import { boardHelp } from "@/lib/corporations/board/helpText";
+import { boardModeEffects, resolveBoardMode } from "@/lib/corporations/board/boardMode";
 import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
 import { useCorpMoney } from "./dense/DenseKit";
 import { TEXT_TONE, gradeTone } from "./dense/InlineViz";
@@ -445,6 +446,30 @@ export default function BoardTab({
 
   if (!boardData) {
     return <p className="py-2 text-body-sm text-muted">{t("loadError")}</p>;
+  }
+
+  const effectiveBoardMode = resolveBoardMode(boardData.boardMode ?? corporation.boardMode);
+  if (effectiveBoardMode === "none") {
+    const isPublicCorp = (corporation.publicFloat ?? 0) > 0;
+    const fx = boardModeEffects({ mode: "none", isPublic: isPublicCorp });
+    return (
+      <div className="space-y-4">
+        {toast && (
+          <Toast message={toast.message} variant={toast.variant} onClose={() => setToast(null)} />
+        )}
+        <section className="rounded-xl border border-card-border bg-card p-6 space-y-2">
+          <h3 className="text-body-lg font-semibold text-foreground">
+            No board (direct CEO control)
+          </h3>
+          <p className="text-body-sm text-muted">{fx.summary}</p>
+          {isPublicCorp && (
+            <p className="text-caption text-warning">
+              Public company without a board: regulators may flag governance concerns.
+            </p>
+          )}
+        </section>
+      </div>
+    );
   }
 
   const myShareholder = corporation.shareholders.find((sh) => sh.characterId === myCharacterId);

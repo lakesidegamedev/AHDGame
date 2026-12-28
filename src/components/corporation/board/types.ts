@@ -137,6 +137,7 @@ interface BoardObserver {
 }
 
 export interface BoardData {
+  boardMode?: "none" | "simplified" | "full";
   seatCount: number;
   board: BoardSeat[];
   upForElection: number[];
