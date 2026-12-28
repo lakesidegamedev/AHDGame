@@ -112,5 +112,76 @@ export async function seedInternationalOrganizationIndexes(db: Db, log: (msg: st
     log
   );
 
+  await ensureIndex(
+    db,
+    "bilateralPacts",
+    { countryA: 1, countryB: 1, expiresTurn: -1 },
+    { name: "bilateralPacts_pair_expires" },
+    log
+  );
+  await ensureIndex(
+    db,
+    "bilateralStanding",
+    { countryA: 1, countryB: 1 },
+    { name: "bilateralStanding_pair" },
+    log
+  );
+  await ensureIndex(
+    db,
+    "diplomaticMediations",
+    { conflictId: 1 },
+    { name: "diplomaticMediations_conflict" },
+    log
+  );
+  await ensureIndex(
+    db,
+    "diplomaticThreads",
+    { fromCountry: 1, toCountry: 1 },
+    { name: "diplomaticThreads_pair" },
+    log
+  );
+  await ensureIndex(
+    db,
+    "lendLeaseTransfers",
+    { fromCountry: 1, toCountry: 1 },
+    { name: "lendLeaseTransfers_pair" },
+    log
+  );
+  await ensureIndex(
+    db,
+    "orgActionRecords",
+    { organizationId: 1, kind: 1 },
+    { name: "orgActionRecords_org_kind" },
+    log
+  );
+  await ensureIndex(
+    db,
+    "orgAmendments",
+    { organizationId: 1, parentBallotId: 1 },
+    { name: "orgAmendments_org_ballot" },
+    log
+  );
+  await ensureIndex(
+    db,
+    "orgCompliance",
+    { organizationId: 1, countryId: 1 },
+    { unique: true, name: "orgCompliance_org_country" },
+    log
+  );
+  await ensureIndex(
+    db,
+    "orgSummits",
+    { organizationId: 1, hostCountry: 1 },
+    { name: "orgSummits_org_host" },
+    log
+  );
+  await ensureIndex(
+    db,
+    "orgVoteSpeeches",
+    { organizationId: 1, ballotId: 1 },
+    { name: "orgVoteSpeeches_org_ballot" },
+    log
+  );
+
   log("International organization indexes ensured");
 }
