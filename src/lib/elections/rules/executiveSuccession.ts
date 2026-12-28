@@ -4,9 +4,16 @@
  * Plain data in, plain data out: callers pass the vacancy turn and read the
  * resulting deadlines. One entry per country and government type, because an
  * era can change who leads the executive (RU is a presidium state in 1953 and a
- * presidency in 2027). A missing entry throws so a new country cannot ship
- * without a decision.
+ * presidency in 2027).
+ *
+ * The table holds the deliberate per-country choices. A country can also change
+ * system at runtime (a constitutional reform bill, a regime-change peace term, a
+ * convention out of a one-party state), which makes any (country, system) pair
+ * reachable, so a pair the table does not name falls back to the rule for its
+ * system. An unknown system key still throws so bad data cannot pass silently.
  */
+
+import type { GovernmentType } from "@/lib/constants/countries";
 
 export type SuccessionFill =
   /** The deputy takes the office for the rest of the term. */
@@ -211,13 +218,28 @@ export function getSuccessionRuleKeys(): string[] {
   return Object.keys(SUCCESSION_RULES);
 }
 
-/** The rule for a country under a government type. Throws when none is defined. */
+/**
+ * The rule for a system of government, used when the table has no entry for the
+ * country under that system. A converted country has no country-specific choice
+ * left to make: it follows the system it adopted.
+ */
+const DEFAULT_RULES: Readonly<Record<GovernmentType, SuccessionRule>> = {
+  presidential: rule("president", DIRECT_ELECTION),
+  parliamentaryMonarchy: pm(),
+  parliamentaryRepublic: pm(),
+  onePartyState: partyChief("generalSecretary", "Politburo secretary"),
+};
+
+function isKnownGovernmentType(value: string): value is GovernmentType {
+  return Object.prototype.hasOwnProperty.call(DEFAULT_RULES, value);
+}
+
+/** The rule for a country under a government type. */
 export function getSuccessionRule(countryId: string, governmentType: string): SuccessionRule {
   const found = SUCCESSION_RULES[successionRuleKey(countryId, governmentType)];
-  if (!found) {
-    throw new Error(`No executive succession rule for ${countryId} (${governmentType})`);
-  }
-  return found;
+  if (found) return found;
+  if (isKnownGovernmentType(governmentType)) return DEFAULT_RULES[governmentType];
+  throw new Error(`No executive succession rule for ${countryId} (${governmentType})`);
 }
 
 /** Turns the unavailable-deputy fallback waits for a special election to be called. */

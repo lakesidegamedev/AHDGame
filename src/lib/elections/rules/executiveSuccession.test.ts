@@ -18,8 +18,33 @@ describe("succession table", () => {
     }
   });
 
-  it("throws for a country and government type with no entry", () => {
-    expect(() => getSuccessionRule("UK", "presidential")).toThrow(/No executive succession rule/);
+  it("falls back to the system default for a country that changed system at runtime", () => {
+    expect(getSuccessionRule("CA", "presidential")).toMatchObject({
+      office: "president",
+      actingOffice: null,
+      fill: "direct_election",
+    });
+    expect(getSuccessionRule("CN", "parliamentaryRepublic")).toMatchObject({
+      office: "primeMinister",
+      fill: "government_formation",
+    });
+    expect(getSuccessionRule("UK", "onePartyState").fill).toBe("party_vote");
+  });
+
+  it("still throws for a government type that is not a system at all", () => {
+    expect(() => getSuccessionRule("UK", "monarchy")).toThrow(/No executive succession rule/);
+  });
+
+  it("gives every system default a fill deadline at or after the acting period", () => {
+    for (const type of [
+      "presidential",
+      "parliamentaryMonarchy",
+      "parliamentaryRepublic",
+      "onePartyState",
+    ] as const) {
+      const rule = getSuccessionRule("CA", type);
+      expect(rule.fillWithinTurns, type).toBeGreaterThanOrEqual(rule.actingTurns);
+    }
   });
 
   it("never lets the fill deadline come before the acting period ends", () => {

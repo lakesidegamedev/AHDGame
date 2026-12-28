@@ -13,7 +13,7 @@ const { govFind, govFindOne, govBulkWrite, govUpdateOne, officialFind, promote, 
 );
 
 vi.mock("@/lib/country/countryTier", () => ({
-  getFullSimulationCountryIds: vi.fn().mockResolvedValue(["FR", "UK", "US"]),
+  getFullSimulationCountryIds: vi.fn().mockResolvedValue(["FR", "UK", "US", "CA"]),
 }));
 vi.mock("@/lib/db/collections/gameState", () => ({
   getGameStatePreset: vi.fn().mockResolvedValue(undefined),
@@ -39,6 +39,20 @@ vi.mock("@/lib/elections/resolution/successionNews", () => ({ postSuccessionNews
 vi.mock("@/lib/turn/presidentialSuccession", () => ({
   processPresidentialSuccession: promote,
 }));
+// A runtime government type (a constitutional reform or a peace term) is what
+// the watcher must survive, so the lookup is stubbed rather than left to return
+// the compiled config.
+const runtimeTypes = vi.hoisted(() => new Map<string, string>());
+vi.mock("@/lib/countryState", async () => {
+  const { COUNTRY_CONFIGS } = await import("@/lib/constants/countries");
+  return {
+    getCountryState: vi.fn(async (_db: unknown, id: string) => ({
+      governmentType:
+        runtimeTypes.get(id) ?? COUNTRY_CONFIGS[id as keyof typeof COUNTRY_CONFIGS].governmentType,
+    })),
+    primeCountryStates: vi.fn().mockResolvedValue(undefined),
+  };
+});
 
 import { processExecutiveSuccession } from "./executiveSuccession";
 
@@ -156,6 +170,26 @@ describe("processExecutiveSuccession", () => {
     );
     await processExecutiveSuccession(db, 337, now);
     expect(news).toHaveBeenCalledWith("FR", expect.objectContaining({ event: "overdue" }));
+  });
+
+  it("keeps a country that changed system at runtime under succession", async () => {
+    runtimeTypes.set("CA", "presidential");
+    try {
+      world(
+        [{ _id: "CA", status: "formed" }],
+        [{ officeType: "president", countryId: "CA", characterId: null, nppId: null }]
+      );
+      const runtimeDb = { collection: () => ({}) } as never;
+      const result = await processExecutiveSuccession(runtimeDb, 100, now);
+      expect(result.opened).toBe(1);
+      expect(writes()[0]!.updateOne.update.$set.succession).toMatchObject({
+        office: "president",
+        fill: "direct_election",
+        vacatedTurn: 100,
+      });
+    } finally {
+      runtimeTypes.delete("CA");
+    }
   });
 
   it("opens one for a pending UK government with no prime minister", async () => {
