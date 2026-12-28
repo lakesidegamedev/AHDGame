@@ -70,7 +70,6 @@ import {
   NpcSectorOfferPanel,
   StrandedPlantBanner,
   RetoolHintBanner,
-  MarketRewardBanner,
 } from "./components/sectorLazyPanels";
 
 type StrategySiteActions = import("./components/StrategySiteBuildDialog").StrategySiteActions;
@@ -1072,10 +1071,6 @@ function SectorDetailPageBody({ initialSectorData }: SectorDetailClientProps) {
                   ? ` The AI manager keeps your choice until turn ${parentDirection.protectedUntilTurn}.`
                   : ` The AI manager keeps a strategy you choose for ${PARENT_DIRECTED_STRATEGY_PROTECTION_TURNS} turns.`}
               </p>
-            )}
-
-            {(pricing || capital) && (
-
             )}
 
             {plants?.truth && (
