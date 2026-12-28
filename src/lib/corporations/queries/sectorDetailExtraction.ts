@@ -32,7 +32,7 @@ import { extractionCapacityRebased } from "@/lib/extraction/rules/extractionCapa
 import {
   buildSlidingDepositContextForState,
   getSeededStateResources,
-  loadSlidingDepositRuntimeInputs,
+  loadSharedSlidingDepositRuntimeInputs,
 } from "@/lib/extraction/slidingDepositContext";
 import type { GameConfig } from "@/lib/db/types/gameConfig";
 import type { ExtractableResource } from "@/lib/constants/commodities";
@@ -121,7 +121,7 @@ export async function computeSectorExtractionCapacityContext(
     ]);
     const slidingRuntime =
       rebalanceShare > 0
-        ? await loadSlidingDepositRuntimeInputs(db, preset).catch(() => null)
+        ? await loadSharedSlidingDepositRuntimeInputs(db, preset, currentTurn).catch(() => null)
         : null;
     const resolvedCountryId = capDoc?.countryId ?? sector.countryId ?? "";
     countryEconScale = resolvedCountryId
