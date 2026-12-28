@@ -106,9 +106,7 @@ export default function AiDiplomacyInspectorClient() {
               </Link>{" "}
               / AI Diplomacy Inspector
             </div>
-            <h1 className="mt-1 text-heading-lg font-bold text-foreground">
-              AI Diplomacy Inspector
-            </h1>
+            <h1 className="mt-1 text-heading font-bold text-foreground">AI Diplomacy Inspector</h1>
             <p className="mt-0.5 text-body-sm text-muted">
               Audit ledger for Evil Keir and autonomous NPP foreign-policy decisions.
             </p>

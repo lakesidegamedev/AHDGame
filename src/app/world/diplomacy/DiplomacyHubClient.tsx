@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -10,8 +10,14 @@ import { Figure } from "@/components/ui/Figure";
 import LongTermCrisesStrip from "@/components/world/LongTermCrisesStrip";
 import type { DiplomacyHubSnapshot } from "@/lib/diplomacy/queries/loadDiplomacyHub";
 import type { DiplomacyPreviewResult } from "@/lib/diplomacy/rules/diplomacyPreview";
-
-type HubTab = "situation" | "threads" | "relations" | "wars" | "sanctions" | "orgs";
+import {
+  ORG_ACTION_OPTIONS,
+  THREAD_INTENT_OPTIONS,
+  ULTIMATUM_CONSEQUENCE_OPTIONS,
+  useDiplomacyHubState,
+  type HubTab,
+} from "./useDiplomacyHubState";
+import { KpiCell, OrgsBallotsAndWire } from "./DiplomacyHubWidgets";
 
 const TABS: ReadonlyArray<{ id: HubTab; label: string }> = [
   { id: "situation", label: "Situation Room" },
@@ -22,26 +28,6 @@ const TABS: ReadonlyArray<{ id: HubTab; label: string }> = [
   { id: "orgs", label: "Orgs & Wire" },
 ];
 
-const THREAD_INTENT_OPTIONS = [
-  "note",
-  "assurance",
-  "protest",
-  "ultimatum",
-  "ceasefire_proposal",
-  "non_aggression_pact",
-  "bilateral_defense_pact",
-  "sanctions_relief_offer",
-  "mediation_offer",
-] as const;
-
-const ULTIMATUM_CONSEQUENCE_OPTIONS = [
-  "embargo_all",
-  "embargo_commodity",
-  "raise_tariff",
-  "condemn_on_wire",
-  "war_escalation_warning",
-] as const;
-
 const STATUS_BADGE_COLOR = {
   war: "error",
   sanctioned: "warning",
@@ -49,16 +35,6 @@ const STATUS_BADGE_COLOR = {
   allied: "success",
   neutral: "default",
 } as const;
-
-const ORG_ACTION_OPTIONS = [
-  "peacekeeping_mission",
-  "arms_embargo",
-  "financial_sanctions",
-  "ceasefire_demand",
-  "joint_exercise",
-  "suspend_member",
-  "expel_member",
-] as const;
 
 const SANCTION_KIND_LABELS: Record<string, string> = {
   bilateral_embargo: "Bilateral embargo",
@@ -68,45 +44,65 @@ const SANCTION_KIND_LABELS: Record<string, string> = {
 };
 
 export default function DiplomacyHubClient({ initialData }: { initialData: DiplomacyHubSnapshot }) {
-  const [data, setData] = useState<DiplomacyHubSnapshot>(initialData);
-  const [tab, setTab] = useState<HubTab>("situation");
-  const [search, setSearch] = useState("");
-  const [refreshing, setRefreshing] = useState(false);
-
-  const [previewAction, setPreviewAction] = useState<"declare_war" | "impose_embargo">(
-    "declare_war"
-  );
-  const [previewActor, setPreviewActor] = useState(initialData.countryIds[0] ?? "US");
-  const defaultTarget =
-    initialData.countryIds.find((c) => c !== initialData.countryIds[0]) ??
-    initialData.countryIds[1] ??
-    "RU";
-  const [previewTarget, setPreviewTarget] = useState(defaultTarget);
-  const [previewLoading, setPreviewLoading] = useState(false);
-  const [previewError, setPreviewError] = useState<string | null>(null);
-  const [previewResult, setPreviewResult] = useState<DiplomacyPreviewResult | null>(null);
-  const [threadTo, setThreadTo] = useState(defaultTarget);
-  const [threadIntent, setThreadIntent] = useState<(typeof THREAD_INTENT_OPTIONS)[number]>("note");
-  const [threadSubject, setThreadSubject] = useState("");
-  const [threadBody, setThreadBody] = useState("");
-  const [ultimatumTurns, setUltimatumTurns] = useState(24);
-  const [ultimatumConsequence, setUltimatumConsequence] =
-    useState<(typeof ULTIMATUM_CONSEQUENCE_OPTIONS)[number]>("embargo_all");
-  const [actionBusy, setActionBusy] = useState(false);
-  const [actionFeedback, setActionFeedback] = useState<{
-    tone: "success" | "error";
-    text: string;
-  } | null>(null);
-  const [speechOrg, setSpeechOrg] = useState("UN");
-  const [speechBallot, setSpeechBallot] = useState("");
-  const [speechStance, setSpeechStance] = useState<"yes" | "no" | "abstain" | "veto">("yes");
-  const [speechText, setSpeechText] = useState("");
-  const [orgActionId, setOrgActionId] = useState("UN");
-  const [orgActionKind, setOrgActionKind] =
-    useState<(typeof ORG_ACTION_OPTIONS)[number]>("peacekeeping_mission");
-  const [orgActionTitle, setOrgActionTitle] = useState("");
-  const [orgActionRationale, setOrgActionRationale] = useState("");
-  const [orgActionTarget, setOrgActionTarget] = useState("");
+  const { state, patch } = useDiplomacyHubState(initialData);
+  const {
+    data,
+    tab,
+    search,
+    refreshing,
+    previewAction,
+    previewActor,
+    previewTarget,
+    previewLoading,
+    previewError,
+    previewResult,
+    threadTo,
+    threadIntent,
+    threadSubject,
+    threadBody,
+    ultimatumTurns,
+    ultimatumConsequence,
+    actionBusy,
+    actionFeedback,
+    speechOrg,
+    speechBallot,
+    speechStance,
+    speechText,
+    orgActionId,
+    orgActionKind,
+    orgActionTitle,
+    orgActionRationale,
+    orgActionTarget,
+  } = state;
+  const setData = (v: DiplomacyHubSnapshot) => patch({ data: v });
+  const setTab = (v: HubTab) => patch({ tab: v });
+  const setSearch = (v: string) => patch({ search: v });
+  const setRefreshing = (v: boolean) => patch({ refreshing: v });
+  const setPreviewAction = (v: "declare_war" | "impose_embargo") => patch({ previewAction: v });
+  const setPreviewActor = (v: string) => patch({ previewActor: v });
+  const setPreviewTarget = (v: string) => patch({ previewTarget: v });
+  const setPreviewLoading = (v: boolean) => patch({ previewLoading: v });
+  const setPreviewError = (v: string | null) => patch({ previewError: v });
+  const setPreviewResult = (v: DiplomacyPreviewResult | null) => patch({ previewResult: v });
+  const setThreadTo = (v: string) => patch({ threadTo: v });
+  const setThreadIntent = (v: (typeof THREAD_INTENT_OPTIONS)[number]) => patch({ threadIntent: v });
+  const setThreadSubject = (v: string) => patch({ threadSubject: v });
+  const setThreadBody = (v: string) => patch({ threadBody: v });
+  const setUltimatumTurns = (v: number) => patch({ ultimatumTurns: v });
+  const setUltimatumConsequence = (v: (typeof ULTIMATUM_CONSEQUENCE_OPTIONS)[number]) =>
+    patch({ ultimatumConsequence: v });
+  const setActionBusy = (v: boolean) => patch({ actionBusy: v });
+  const setActionFeedback = (v: { tone: "success" | "error"; text: string } | null) =>
+    patch({ actionFeedback: v });
+  const setSpeechOrg = (v: string) => patch({ speechOrg: v });
+  const setSpeechBallot = (v: string) => patch({ speechBallot: v });
+  const setSpeechStance = (v: "yes" | "no" | "abstain" | "veto") => patch({ speechStance: v });
+  const setSpeechText = (v: string) => patch({ speechText: v });
+  const setOrgActionId = (v: string) => patch({ orgActionId: v });
+  const setOrgActionKind = (v: (typeof ORG_ACTION_OPTIONS)[number]) => patch({ orgActionKind: v });
+  const setOrgActionTitle = (v: string) => patch({ orgActionTitle: v });
+  const setOrgActionRationale = (v: string) => patch({ orgActionRationale: v });
+  const setOrgActionTarget = (v: string) => patch({ orgActionTarget: v });
 
   const filteredRelations = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -1440,99 +1436,10 @@ export default function DiplomacyHubClient({ initialData }: { initialData: Diplo
               </Card>
             </div>
 
-            <div className="grid gap-6 lg:grid-cols-2">
-              <Card
-                title="Pending organization ballots"
-                action={
-                  <Link
-                    href="/world/international-organizations"
-                    className="text-body-sm text-primary hover:underline"
-                  >
-                    All orgs →
-                  </Link>
-                }
-              >
-                {data.pendingBallots.length === 0 ? (
-                  <EmptyState
-                    title="No pending ballots"
-                    description="International organizations currently have no open votes."
-                  />
-                ) : (
-                  <div className="space-y-2">
-                    {data.pendingBallots.map((b) => (
-                      <Link
-                        key={b.id}
-                        href={`/world/international-organizations/${b.organizationId}/overview`}
-                        className="flex items-center justify-between rounded-lg border border-card-border bg-card-muted px-3 py-2.5 hover:border-primary/40"
-                      >
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <Badge color="info">{b.organizationId}</Badge>
-                            <span className="truncate font-medium text-foreground">{b.title}</span>
-                          </div>
-                          <div className="mt-0.5 text-body-sm text-muted">
-                            {b.kind} · {b.voteCount} votes
-                            {b.closesOnTurn !== null ? ` · closes turn ${b.closesOnTurn}` : ""}
-                          </div>
-                        </div>
-                        <span className="text-muted">→</span>
-                      </Link>
-                    ))}
-                  </div>
-                )}
-              </Card>
-              <Card title="Diplomatic wire">
-                {data.wire.length === 0 ? (
-                  <EmptyState
-                    title="No diplomatic bulletins"
-                    description="Official statements, embargoes, and conflict updates will appear here."
-                  />
-                ) : (
-                  <div className="space-y-3">
-                    {data.wire.map((item) => (
-                      <div
-                        key={item.id}
-                        className="border-b border-card-border pb-3 last:border-b-0 last:pb-0"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-medium text-foreground">{item.title}</span>
-                          <Badge color="default">{item.category}</Badge>
-                        </div>
-                        <p className="mt-1 text-body-sm text-muted">{item.excerpt}</p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </Card>
-            </div>
+            <OrgsBallotsAndWire pendingBallots={data.pendingBallots} wire={data.wire} />
           </div>
         )}
       </div>
-    </div>
-  );
-}
-
-function KpiCell({
-  label,
-  value,
-  tone = "default",
-}: {
-  label: string;
-  value: string;
-  tone?: "default" | "success" | "warning" | "error";
-}) {
-  const toneClass =
-    tone === "error"
-      ? "text-error"
-      : tone === "warning"
-        ? "text-warning"
-        : tone === "success"
-          ? "text-success"
-          : "text-foreground";
-  return (
-    <div className="bg-card px-4 py-2.5">
-      <div className="text-body-sm font-medium text-muted">{label}</div>
-      <div className={`font-mono text-body-lg font-bold tabular-nums ${toneClass}`}>{value}</div>
     </div>
   );
 }

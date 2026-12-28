@@ -124,6 +124,7 @@ describe("admin autonomous foreign policy ledger", () => {
       mode: "shadow",
       aggression: "hawkish",
       countries: ["CN", "RU"],
+      autoIncludeNppGoverned: true,
       dailyActionCap: 6,
       nukeLockoutTurn: 48,
     });
