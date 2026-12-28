@@ -487,7 +487,7 @@ export const SEAT_GROUPS_2027: SeatGroups = {
     ...CN_GOVERNORS_2020,
   ],
   BR: [...BR_2027_SEATS, ...modeledBrMacroregionGovernors("2027-default")],
-  IE: modeledIeRegionalOffices("2027-default"),
+  IE: [...IE_DAIL_2020, ...IE_SEANAD_2020, ...modeledIeRegionalOffices("2027-default")],
   // Canada seats its Commons only once the roster includes it.
   ...(tierFor("2027-default", "CA") === "absent" ? {} : { CA: CA_COMMONS_2027 }),
   ...(tierFor("2027-default", "RU") === "absent" ? {} : { RU: RU_2027_SEATS }),

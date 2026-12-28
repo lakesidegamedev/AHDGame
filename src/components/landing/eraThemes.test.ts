@@ -25,7 +25,7 @@ describe("2027 era config", () => {
     expect(playable).toEqual(["CA", "US"]);
   });
 
-  it("lists two player nations, twenty-one computer-run simulations and eight background", () => {
+  it("lists two player nations, twenty-nine computer-run simulations and no background", () => {
     const byTier = (tier: string) =>
       config.nations
         .filter((nation) => nation.tier === tier)
@@ -33,11 +33,18 @@ describe("2027 era config", () => {
         .sort();
     expect(byTier("player")).toEqual(["CA", "US"]);
     expect(byTier("npp")).toEqual([
+      "AT",
       "AU",
+      "BG",
       "BR",
       "CN",
       "DE",
+      "ES",
+      "FI",
       "FR",
+      "GR",
+      "HU",
+      "IE",
       "IN",
       "IR",
       "IT",
@@ -46,6 +53,7 @@ describe("2027 era config", () => {
       "MX",
       "NG",
       "PL",
+      "RO",
       "RU",
       "SA",
       "SE",
@@ -55,7 +63,7 @@ describe("2027 era config", () => {
       "UKR",
       "ZA",
     ]);
-    expect(byTier("background")).toHaveLength(8);
+    expect(byTier("background")).toHaveLength(0);
     expect(config.nations).toHaveLength(31);
     expect(new Set(config.nations.map((nation) => nation.id)).size).toBe(31);
   });

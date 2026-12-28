@@ -46,9 +46,7 @@ describe("2027 worldsim readiness", () => {
   it("includes the five successor countries in the effective world", async () => {
     const manifest = getWorldEntityPresetManifest("2027-default");
     for (const countryId of ["HU", "RO", "BG"]) {
-      // Background since #5702: registered and seeded as countries, outside
-      // the full simulation.
-      expect(tierFor("2027-default", countryId as "HU"), countryId).toBe("background");
+      expect(tierFor("2027-default", countryId as "HU"), countryId).toBe("npp");
       const entry = manifest.entries.find((row) => row.countryId === countryId);
       expect(entry?.legacyAccess, countryId).toBe("hidden");
       expect(entry?.status, countryId).not.toBe("dissolved");
