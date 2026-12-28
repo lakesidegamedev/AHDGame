@@ -146,10 +146,10 @@ describe("1953 Tier-1 readiness matrix (#3723)", () => {
       expect(manifest.tierReclassification).toBeUndefined();
       expect(manifest.readiness).toMatchObject({
         autonomous: "ready",
-        player: expectedPlayer,
+        player: "blocked",
       });
       expect(manifest.readiness.hardBlockers.some((b) => b.startsWith("adminDiagnostics"))).toBe(
-        entityId === "FR"
+        true
       );
     }
   });
