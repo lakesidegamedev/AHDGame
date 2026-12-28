@@ -253,13 +253,16 @@ export function enrichElectionCandidates(deps: EnrichmentDependencies): Enriched
     const cid = c._id.toString();
     // Ballot / primary mechanics use the candidate row (entry-time party).
     // In-progress races: labels follow current character/NPP party so UI matches
-    // profile after leaving/joining a party. Ended races: keep the ballot
-    // party so historical maps/results are not recoloured by later switches.
+    // profile after leaving/joining a party. An NPP whose profile has no party
+    // keeps the ballot party, because that party's Org still counts for them.
+    // Ended races: keep the ballot party so historical maps/results are not
+    // recoloured by later switches.
     const charForDisplay = !c.isNPP ? charMap.get(c.characterId.toString()) : undefined;
     const nppForDisplay = c.isNPP && c.nppId ? nppMap.get(c.nppId.toString()) : undefined;
+    const nppLiveParty = nppForDisplay?.party === "independent" ? undefined : nppForDisplay?.party;
     const displayPartyKey = preferBallotParty
       ? c.party
-      : (charForDisplay?.party ?? nppForDisplay?.party ?? c.party);
+      : (charForDisplay?.party ?? nppLiveParty ?? c.party);
 
     const party = partyMap.get(c.party);
     const partyEcon = party?.economicPosition ?? 0;

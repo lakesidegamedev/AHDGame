@@ -4,6 +4,7 @@
  * it does not rewrite ballots already counted or reveal rivals' ad purchases.
  */
 
+import { usesLegacyPresidentialCampaign } from "@/lib/countries/ru/rules/presidentialCampaign";
 import { COUNTRIES_WITH_BESPOKE_PRESIDENTIAL_ELECTIONS } from "@/lib/constants/countries";
 import {
   calcPrimaryScore,
@@ -171,6 +172,10 @@ export async function projectCampaignPoll(
     );
   }
 
+  // A president elected by one nationwide ballot is counted by the national
+  // vote settlement, so the poll uses that settlement's rules.
+  const directNationalBallot =
+    presidential && !inPrimary && !usesLegacyPresidentialCampaign(election);
   const distribute = inPrimary ? distributeVotesByGroupLevelAllocation : distributeVotesBySwingFlow;
   const result = distribute(
     substrate.enriched,
@@ -184,12 +189,13 @@ export async function projectCampaignPoll(
       currentStateId: character.homeState,
       countryId: character.countryId,
       liveTurnouts,
-      useAveragedPositions: presidential && !inPrimary,
-      partyPositionWeight: presidential ? 1 / 3 : undefined,
-      useNationalInfluenceForReach: presidential,
+      useAveragedPositions: presidential && !inPrimary && !directNationalBallot,
+      partyPositionWeight: presidential && !directNationalBallot ? 1 / 3 : undefined,
+      useNationalInfluenceForReach: presidential && !directNationalBallot,
+      nationalPresidentialBallot: directNationalBallot,
       presidentialPrimaryNationalReach: presidential && inPrimary,
       hasPlayerInRace: true,
-      votingSystem: presidential ? "rcv" : audience.context.votingSystem,
+      votingSystem: presidential && !directNationalBallot ? "rcv" : audience.context.votingSystem,
     }
   );
   return { ...base, votes: result.votesPerCandidate };
