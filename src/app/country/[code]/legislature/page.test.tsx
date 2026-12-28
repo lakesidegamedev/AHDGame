@@ -5,7 +5,7 @@ import LegislaturePage from "./page";
 vi.mock("@/lib/mongodb", () => ({
   getDb: vi.fn().mockResolvedValue({}),
 }));
-vi.mock("@/lib/gameState", () => ({
+vi.mock("@/lib/db/collections/gameState", () => ({
   getGameStatePreset: vi.fn().mockResolvedValue("2019-default"),
 }));
 vi.mock("@/lib/congress/queries/loadCongressMembers", () => ({
