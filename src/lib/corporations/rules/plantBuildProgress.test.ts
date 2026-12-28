@@ -60,6 +60,30 @@ describe("plantBuildProgress", () => {
     const built = (s: typeof caughtUp) => plantBuildProgress(s?.orderUnits ?? [], 100).built;
     expect(built(lagging)).toBeLessThan(built(caughtUp));
   });
+
+  it("uses each order's stamped plantUnits when present (pre-1.24 orders on a 25x sector)", () => {
+    const p = plantBuildProgress(
+      [
+        { unitsOrdered: 100, unitsDelivered: 25, plantUnits: 25 },
+        { unitsOrdered: 1_250, unitsDelivered: 625, plantUnits: 625 },
+      ],
+      625
+    );
+    expect(p).toEqual({ ordered: 6, built: 2, building: 4 });
+  });
+
+  it("falls back to the sector size when plantUnits is missing or invalid", () => {
+    expect(
+      plantBuildProgress(
+        [
+          { unitsOrdered: 1_250, unitsDelivered: 625 },
+          { unitsOrdered: 625, unitsDelivered: 0, plantUnits: 0 },
+          { unitsOrdered: 625, unitsDelivered: 625, plantUnits: Number.NaN },
+        ],
+        625
+      )
+    ).toEqual({ ordered: 4, built: 2, building: 2 });
+  });
 });
 
 describe("wholeBuiltPlantCount", () => {
@@ -72,5 +96,11 @@ describe("wholeBuiltPlantCount", () => {
   });
   it("leaves the count alone with no open orders", () => {
     expect(wholeBuiltPlantCount(12, [], 100)).toBe(12);
+  });
+  it("keeps counting partial rounding in the sector's current plant size for pre-1.24 orders", () => {
+    // A 12.5-unit partial delivery on a legacy 25-unit order is negligible vs a 625-unit plant.
+    expect(
+      wholeBuiltPlantCount(4, [{ unitsOrdered: 25, unitsDelivered: 12.5, plantUnits: 25 }], 625)
+    ).toBe(4);
   });
 });
