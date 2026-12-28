@@ -18,10 +18,12 @@ import { requireAdmin } from "@/lib/api/requireAdmin";
 import { handleRouteError } from "@/lib/api/errors";
 import type { Election, ElectionCandidate } from "@/lib/db/types/election";
 import type { NPP } from "@/lib/db/types/npp";
-import { getCountryConfig } from "@/lib/constants/countries";
+import { getCountryConfig, getMajorPartiesForRegion } from "@/lib/constants/countries";
+import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { electionsCollection } from "@/lib/db/repositories/elections";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
+import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 
 /** Minimum candidates per party per race. Races below this get filled. */
 const MIN_CANDIDATES_PER_PARTY = 1;
@@ -36,6 +38,7 @@ export async function POST() {
 
     const db = await getDb();
     const now = new Date();
+    const preset = await getGameStatePresetOrDefault(db);
 
     // All active elections (including general phase). Presidential races are
     // excluded — NPPs are barred from presidential elections by design, so even
@@ -82,16 +85,47 @@ export async function POST() {
       nppsByStateParty.get(key)!.push(npp);
     }
 
+    // Resolve country majorPartyIds (slugs or abbreviations) against live
+    // PoliticalParty sequentialIds so fill-npps matches live NPPs and candidates.
+    const electionCountryIds = [...new Set(elections.map((e) => e.countryId || "US"))];
+    const partiesDocs = await politicalPartiesCollection(db)
+      .find(
+        { countryId: { $in: electionCountryIds } },
+        { projection: { countryId: 1, sequentialId: 1, abbreviation: 1 } }
+      )
+      .toArray();
+    const partiesByCountry = new Map<string, typeof partiesDocs>();
+    for (const party of partiesDocs) {
+      const cid = party.countryId ?? "US";
+      const list = partiesByCountry.get(cid) ?? [];
+      list.push(party);
+      partiesByCountry.set(cid, list);
+    }
+
     // Determine which parties should be in each election based on country config
     function getPartiesForElection(election: Election): string[] {
-      const config = getCountryConfig(election.countryId || "US");
-      return config.majorPartyIds;
+      const countryId = election.countryId || "US";
+      const majorTokens = getMajorPartiesForRegion(countryId, undefined, preset);
+      const dbParties = partiesByCountry.get(countryId) ?? [];
+      const resolved = new Set<string>();
+      for (const p of dbParties) {
+        if (
+          (p.sequentialId && majorTokens.has(String(p.sequentialId))) ||
+          (p.abbreviation && majorTokens.has(p.abbreviation)) ||
+          (p.abbreviation && majorTokens.has(p.abbreviation.toUpperCase()))
+        ) {
+          if (p.sequentialId) resolved.add(String(p.sequentialId));
+          else if (p.abbreviation) resolved.add(p.abbreviation);
+        }
+      }
+      if (resolved.size > 0) return [...resolved];
+      return getCountryConfig(countryId, preset).majorPartyIds;
     }
 
     // For national elections (president, PM), NPPs can come from any state in that country
     function isNationalElection(election: Election): boolean {
       if (!election.countryId) return false;
-      const config = getCountryConfig(election.countryId);
+      const config = getCountryConfig(election.countryId, preset);
       const officeConfig = config.officeTypes.find((o) => o.key === election.electionType);
       return !!officeConfig?.isExecutive && !officeConfig.isSubNational;
     }

@@ -7,6 +7,7 @@
 import { convertLayer1Census } from "@/lib/seeds/international/convertLayer1Census";
 import type { CountryLayer1Model, DemographicPosition } from "@/lib/seeds/international/types";
 import { grRegionCensusData, type GRRegionLayer1 } from "@/lib/seeds/gr/grRegionCensusData";
+import { grRegionCensusData2027 } from "./data/grRegionCensusData2027";
 import { grRegionCensusData1953 } from "@/lib/seeds/gr/grRegionCensusData1953";
 import type { EraId } from "@/lib/seeds/presetSelector";
 
@@ -193,7 +194,7 @@ const ERA_CENSUS: Partial<Record<EraId, Record<string, GRRegionLayer1>>> = {
   "2007": grRegionCensusData,
   "2019": grRegionCensusData,
   "2023": grRegionCensusData,
-  "2027": grRegionCensusData,
+  "2027": grRegionCensusData2027,
 };
 
 const convertCensus = convertLayer1Census<GRRegionLayer1>;

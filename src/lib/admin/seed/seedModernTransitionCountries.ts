@@ -1,6 +1,5 @@
 import { ObjectId, type Db } from "mongodb";
 import { writeSplitMetricsBulk } from "@/lib/macroMetrics/split";
-import type { StateDemographics } from "@/lib/db/types/demographics";
 import type { PoliticalParty } from "@/lib/db/types/party";
 import type { State } from "@/lib/db/types/state";
 import type { StateMetrics, StateMetricValue } from "@/lib/db/types/stateMetrics";
@@ -11,7 +10,6 @@ import type { PartySeed } from "@/lib/seeds/reference/politicalParties";
 import { getNextSequentialId } from "@/lib/db/sequentialId";
 import { resolveSeedPartyTier } from "@/lib/seeds/defaultPartyTiers";
 import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
-import { withUniformMetricSet } from "@/lib/seeds/shared/uniformStateMetrics";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { statesCollection } from "@/lib/db/repositories/states";
 import type { Document } from "mongodb";
@@ -187,115 +185,6 @@ export async function seedModernTransitionDemographics(
   log(`[${countryId}] Seeded ${regionDemographics.length} region demographics (era ${era})`);
 }
 
-function mv(value: number, trend?: number): StateMetricValue {
-  return trend !== undefined ? { value, trend } : { value };
-}
-
-/**
- * Poland transitional metrics fallback. No authored plStateMetrics2027 bundle
- * exists yet (national gap — see handoff), so each region gets a neutral
- * democratic baseline with medianIncome derived from its own authored 2027
- * GDP and population (0.55 labor-share fallback factor). These are gameplay
- * fallbacks, not GUS observations, except where the region GDP/population
- * anchor flows through. Replaced 1:1 once the authored bundle lands.
- */
-function buildPlTransitionalMetrics(regions: State[]): StateMetrics[] {
-  return regions.map((region) => {
-    const gdpPerCapita = ((region.gdp ?? 0) * 1_000_000) / Math.max(1, region.population ?? 1);
-    const medianIncome = Math.round((gdpPerCapita * 0.55) / 1000) * 1000;
-    return withUniformMetricSet({
-      _id: String(region._id),
-      countryId: "PL",
-      economic: {
-        unemploymentRate: mv(5),
-        medianIncome: mv(medianIncome),
-        gdpGrowth: mv(3),
-        povertyRate: mv(region._id === "PL_EAS" ? 20 : 14),
-        costOfLiving: mv(region._id === "PL_MAZ" ? 120 : 100),
-        smallBusinessFormation: mv(6),
-        laborParticipation: mv(63),
-        matchingFriction: mv(6),
-        tradeBalance: mv(-1),
-        productivityGrowth: mv(2),
-        rdIntensity: mv(1.4),
-        exportDependency: mv(55),
-        manufacturingCompetitiveness: mv(62),
-      },
-      education: {
-        highSchoolGradRate: mv(84),
-        testPerformance: mv(78),
-        educationSpending: mv(1400),
-        literacyRate: mv(99),
-        workforceSkill: mv(62),
-        apprenticeshipRate: mv(8),
-      },
-      healthcare: {
-        uninsuredRate: mv(8),
-        affordabilityIndex: mv(58),
-        physicianRate: mv(3.4),
-        lifeExpectancy: mv(region._id === "PL_EAS" ? 77 : 78),
-        preventableMortality: mv(380),
-        publicHealthPreparedness: mv(58),
-      },
-      infrastructure: {
-        roadCondition: mv(66),
-        broadbandAccess: mv(92),
-        publicTransit: mv(62),
-        waterQuality: mv(74),
-        powerGridReliability: mv(99),
-        infrastructureInvestmentGap: mv(26),
-      },
-      publicSafety: {
-        crimeRate: mv(2200),
-        violentCrimeRate: mv(80),
-        policePerCapita: mv(2.6),
-        incarcerationRate: mv(190),
-        recidivismRate: mv(38),
-        publicSafetyConfidence: mv(54),
-      },
-      environment: {
-        airQuality: mv(region._id === "PL_SLK" ? 55 : 62),
-        renewableEnergy: mv(18),
-        carbonEmissions: mv(7.5),
-        recyclingRate: mv(34),
-        climateResilience: mv(52),
-        protectedLand: mv(12),
-      },
-      social: {
-        socialMobility: mv(52),
-        incomeInequality: mv(44),
-        homelessnessRate: mv(2),
-        foodInsecurity: mv(7),
-        civicParticipation: mv(48),
-        socialCohesion: mv(56),
-        housingSupplyGrowth: mv(2),
-      },
-      governance: {
-        governmentTransparency: mv(48),
-        budgetBalance: mv(-5.5),
-        debtToGdp: mv(55),
-        corruptionIndex: mv(52),
-        voterTurnout: mv(74),
-        publicTrust: mv(44),
-        coDeterminationQuality: mv(40),
-      },
-      population: {
-        populationGrowth: mv(-0.4),
-        urbanizationRate: mv(region._id === "PL_EAS" ? 46 : 60),
-        medianAge: mv(42),
-        migrationRate: mv(0.2),
-      },
-      mediaInformation: {
-        mediaPolarization: mv(62),
-        disinformationRisk: mv(42),
-        pressFreedom: mv(52),
-        socialMediaSentiment: mv(0),
-        newsTrust: mv(40),
-      },
-    } as StateMetrics);
-  });
-}
-
 async function loadMetricsBundle(
   countryId: ModernTransitionCountryId,
   preset: string
@@ -323,9 +212,8 @@ async function loadMetricsBundle(
       return overlay ? applyMetricPresetToMetrics(metric, overlay) : metric;
     });
   }
-  const regions = await loadRegionBundle("PL");
-  const bundle = buildPlTransitionalMetrics(regions);
-  return bundle.map((metric) => {
+  const { plStateMetrics2027 } = await import("@/lib/countries/pl/data/plStateMetrics2027");
+  return plStateMetrics2027.map((metric) => {
     const overlay = getRegionMetricPresets("PL", String(metric._id), preset);
     return overlay ? applyMetricPresetToMetrics(metric, overlay) : metric;
   });

@@ -178,8 +178,51 @@ export const DEFENSE_BOARDS_1953: Record<string, DefenseBoard> = {
  * The table exists so that authoring is a pure DATA change: add a year key,
  * fill in the countries, done. No caller changes.
  */
+
+/**
+ * Authored 2027 defense boards for every non-playable country enabled in the
+ * 2027-default world. Scores are positions on the same axes as 1953, updated
+ * for the contemporary force posture: European rearmament and NATO membership,
+ * Ukraine's wartime mobilisation, Indo-Pacific build-ups, Gulf/Iranian missile
+ * and drone capabilities, and the standing of middle powers.
+ */
+export const DEFENSE_BOARDS_2027: Record<string, DefenseBoard> = {
+  // ── Western and Central Europe ────────────────────────────────────────
+  FR: board(78, 82, 82, 75, 82, 78, 72),
+  IT: board(68, 70, 76, 62, 64, 62, 38),
+  ES: board(66, 72, 68, 60, 50, 56, 32),
+  AT: board(68, 72, 62, 56, 38, 34, 10),
+  SE: board(74, 76, 70, 68, 76, 62, 24),
+  FI: board(70, 74, 62, 82, 52, 74, 18),
+  IE: board(72, 70, 56, 42, 12, 18, 6),
+  GR: board(62, 68, 56, 68, 28, 62, 20),
+  PL: board(72, 76, 54, 78, 58, 78, 34),
+  BG: board(58, 64, 40, 54, 28, 48, 14),
+  HU: board(62, 68, 48, 56, 34, 48, 12),
+  RO: board(62, 68, 46, 64, 34, 60, 18),
+  // ── Americas ──────────────────────────────────────────────────────────
+  CA: board(76, 82, 72, 62, 42, 52, 30),
+  BR: board(64, 62, 62, 58, 54, 60, 28),
+  MX: board(60, 62, 54, 48, 28, 44, 12),
+  // ── Africa ────────────────────────────────────────────────────────────
+  NG: board(48, 50, 42, 40, 16, 44, 10),
+  ZA: board(62, 64, 54, 46, 34, 44, 14),
+  // ── Middle East and South Asia ────────────────────────────────────────
+  TR: board(66, 62, 62, 70, 72, 82, 48),
+  SA: board(62, 60, 48, 62, 36, 64, 30),
+  IR: board(38, 40, 54, 66, 64, 74, 48),
+  IN: board(72, 72, 68, 68, 64, 82, 46),
+  // ── East Asia and Pacific ─────────────────────────────────────────────
+  AU: board(72, 76, 64, 58, 46, 54, 38),
+  KR: board(66, 68, 74, 74, 76, 80, 34),
+  TW: board(36, 32, 58, 72, 54, 66, 22),
+  // ── Eastern Europe ────────────────────────────────────────────────────
+  UKR: board(62, 68, 66, 74, 58, 82, 26),
+};
+
 const DEFENSE_BOARDS_BY_YEAR: Record<number, Record<string, DefenseBoard>> = {
   1953: DEFENSE_BOARDS_1953,
+  2027: DEFENSE_BOARDS_2027,
 };
 
 /** Every (countryId, requestedYear) that fell back to another era's board. */

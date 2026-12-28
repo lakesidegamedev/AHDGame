@@ -35,8 +35,7 @@ import {
   TURNS_PER_DAY,
 } from "@/lib/constants/corporations";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
-import { getCountryConfig } from "@/lib/constants/countries";
-import { buildPrimeRateByCountry } from "@/lib/centralBank/helpers";
+import { buildPrimeRateByCountry, resolveDefaultPrimeRate } from "@/lib/centralBank/helpers";
 import {
   calculateCreditScore,
   getBondCouponRate,
@@ -68,6 +67,8 @@ export function computeSectorNpvSum(
      * so the growth-cost deduction is a phantom charge. Defaults to false (legacy).
      */
     plantsEnabled?: boolean;
+    /** Active world preset for fallback prime rates (e.g. FR/IT -> 2% ECB in 2027-default). */
+    preset?: string;
   }
 ): number {
   const code = corp ? resolveCorpLiquidCurrencyCode(corp) : undefined;
@@ -79,7 +80,7 @@ export function computeSectorNpvSum(
     if (!sectorCountryId) continue;
     const primeRate =
       primeRateByCountry.get(sectorCountryId) ??
-      getCountryConfig(sectorCountryId).centralBank.defaultPrimeRate;
+      resolveDefaultPrimeRate(sectorCountryId, options?.preset);
     // Realized-preferring basis shared with sumCorporateSectorNpv via
     // sectorProfitBasis: a corp must be rated and settled on one revenue.
     const { dailyProfitAnchor } = sectorDailyProfitAnchor(s, {

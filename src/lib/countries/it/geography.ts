@@ -1,7 +1,9 @@
 import type { CountryGeography } from "../contract";
 import { itMetricPresets1953 } from "./data/itMetricPresets1953";
+import { itMetricPresets2027 } from "./data/itMetricPresets2027";
 import { itRegionCensusData } from "./data/itRegionCensusData";
 import { itRegionCensusData1953 } from "./data/itRegionCensusData1953";
+import { itRegionCensusData2027 } from "./data/itRegionCensusData2027";
 import { itRegions } from "./data/itRegions";
 import { itRegions1953 } from "./data/itRegions1953";
 import { itRegions2027 } from "./data/itRegions2027";
@@ -38,10 +40,12 @@ const regionNames: Record<string, string> = Object.fromEntries(
 const censusBundles = {
   "1953-default": itRegionCensusData1953,
   "1979-default": itRegionCensusData,
+  "2027-default": itRegionCensusData2027,
 };
 
 const metricPresetBundles = {
   "1953-default": itMetricPresets1953,
+  "2027-default": itMetricPresets2027,
 };
 
 const populationAnchors = {};

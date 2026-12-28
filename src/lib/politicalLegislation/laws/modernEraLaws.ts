@@ -161,6 +161,8 @@ const sharedBand = (country: "RU" | "DD"): PoliticalLaw[] =>
     buildLaw(spec, country)
   );
 
-export const RU_MODERN_ERA_LAWS: PoliticalLaw[] = sharedBand("RU");
+export const RU_MODERN_ERA_LAWS: PoliticalLaw[] = MODERN_ERA_LAW_SPECS.map((spec) =>
+  buildLaw(spec, "RU")
+);
 
 export const DD_MODERN_ERA_LAWS: PoliticalLaw[] = sharedBand("DD");

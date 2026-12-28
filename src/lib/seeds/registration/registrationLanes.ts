@@ -24,8 +24,10 @@ export interface SeedShare {
   reg: number;
 }
 
+import type { CountryId } from "@/lib/constants/countries";
+
 export interface StateRegistrationSeed {
-  countryId: "US" | "UK" | "JP" | "DE" | "BR" | "IE" | "CN" | "RU" | "DD";
+  countryId: CountryId;
   stateId: string;
   parties: SeedShare[];
   independent: number;

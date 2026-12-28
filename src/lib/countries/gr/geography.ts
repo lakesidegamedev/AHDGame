@@ -1,10 +1,12 @@
 import type { CountryGeography } from "../contract";
 import { modernRegionalPopulation2027 } from "@/lib/seeds/reference/modernRegionalPopulation2027";
 import { grMetricPresets1953 } from "./data/grMetricPresets1953";
+import { grMetricPresets2027 } from "./data/grMetricPresets2027";
 import { grMetricPresets1991 } from "./data/grMetricPresets1991";
 import { grRegions } from "./data/grRegions";
 import { grRegions1953 } from "./data/grRegions1953";
 import { grStateMetrics } from "./data/grStateMetrics";
+import { grRegionCensusData2027 } from "./data/grRegionCensusData2027";
 import {
   GR_ADJACENCY_MAP,
   GR_INCOME_ANCHORS,
@@ -35,11 +37,14 @@ const regionNames: Record<string, string> = Object.fromEntries(
   grRegions.map((region) => [region._id, region.name])
 );
 
-const censusBundles = {};
+const censusBundles = {
+  "2027-default": grRegionCensusData2027,
+};
 
 const metricPresetBundles = {
   "1953-default": grMetricPresets1953,
   "1991-default": grMetricPresets1991,
+  "2027-default": grMetricPresets2027,
 };
 
 const populationAnchors = {};

@@ -25,9 +25,10 @@ export function isStateOwned(
  */
 export function buildNationalCorporationDoc(
   countryId: CountryId,
-  overrides: Partial<Corporation> = {}
+  overrides: Partial<Corporation> = {},
+  preset?: string
 ): Omit<Corporation, "_id"> {
-  const identity = getNationalIdentity(countryId);
+  const identity = getNationalIdentity(countryId, preset);
   const now = new Date();
   return {
     name: identity.name,
@@ -133,11 +134,15 @@ async function createPrimaryNationalCorporation(
     gameState?.preset && gameState.preset.trim().length > 0
       ? gameState.preset
       : DEFAULT_SEED_PRESET;
-  const doc = buildNationalCorporationDoc(countryId, {
-    isPrimaryNationalCorporation: true,
-    assignedSectorTypes: [],
-    liquidCurrencyCode: getSeedCurrencyCode(countryId, preset),
-  });
+  const doc = buildNationalCorporationDoc(
+    countryId,
+    {
+      isPrimaryNationalCorporation: true,
+      assignedSectorTypes: [],
+      liquidCurrencyCode: getSeedCurrencyCode(countryId, preset),
+    },
+    preset
+  );
   const result = await corps.insertOne(doc as Corporation);
   return { ...(doc as Corporation), _id: result.insertedId };
 }

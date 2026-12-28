@@ -1,10 +1,12 @@
 import type { CountryGeography } from "../contract";
 import { modernRegionalPopulation2027 } from "@/lib/seeds/reference/modernRegionalPopulation2027";
 import { atMetricPresets1953 } from "./data/atMetricPresets1953";
+import { atMetricPresets2027 } from "./data/atMetricPresets2027";
 import { atMetricPresets1991 } from "./data/atMetricPresets1991";
 import { atRegions } from "./data/atRegions";
 import { atRegions1953 } from "./data/atRegions1953";
 import { atStateMetrics } from "./data/atStateMetrics";
+import { atRegionCensusData2027 } from "./data/atRegionCensusData2027";
 import {
   AT_ADJACENCY_MAP,
   AT_INCOME_ANCHORS,
@@ -35,11 +37,14 @@ const regionNames: Record<string, string> = Object.fromEntries(
   atRegions.map((region) => [region._id, region.name])
 );
 
-const censusBundles = {};
+const censusBundles = {
+  "2027-default": atRegionCensusData2027,
+};
 
 const metricPresetBundles = {
   "1953-default": atMetricPresets1953,
   "1991-default": atMetricPresets1991,
+  "2027-default": atMetricPresets2027,
 };
 
 const populationAnchors = {};

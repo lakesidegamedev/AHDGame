@@ -94,6 +94,16 @@ import { ruRegions2027 } from "@/lib/countries/ru/data/ruRegions2027";
 import { plRegions2027 } from "@/lib/countries/pl/data/plRegions2027";
 import { roRegions2027 } from "@/lib/countries/ro/data/roRegions2027";
 import { bgRegions2027 } from "@/lib/countries/bg/data/bgRegions2027";
+import { caRegions2027 } from "@/lib/countries/ca/data/caRegions2027";
+import { ukrRegions2027 } from "@/lib/countries/ukr/data/ukrRegions2027";
+import { inRegions2027 } from "@/lib/countries/in/data/inRegions2027";
+import { auRegions2027 } from "@/lib/countries/au/data/auRegions2027";
+import { krRegions2027 } from "@/lib/countries/kr/data/krRegions2027";
+import { twRegions2027 } from "@/lib/countries/tw/data/twRegions2027";
+import { saRegions2027 } from "@/lib/countries/sa/data/saRegions2027";
+import { irRegions2027 } from "@/lib/countries/ir/data/irRegions2027";
+import { mxRegions2027 } from "@/lib/countries/mx/data/mxRegions2027";
+import { zaRegions2027 } from "@/lib/countries/za/data/zaRegions2027";
 import { seRegions } from "@/lib/countries/se/data/seRegions";
 import { seRegions1953 } from "@/lib/countries/se/data/seRegions1953";
 import { seRegions1991 } from "@/lib/countries/se/data/seRegions1991";
@@ -315,6 +325,16 @@ export const REGION_TABLES: Readonly<Record<string, CountryRegionTable>> = {
     seededIn: MODERN_2027,
     table: { "2027-default": huRegions2027 },
   },
+  CA: { seededIn: MODERN_2027, table: { "2027-default": caRegions2027 } },
+  UKR: { seededIn: MODERN_2027, table: { "2027-default": ukrRegions2027 } },
+  IN: { seededIn: MODERN_2027, table: { "2027-default": inRegions2027 } },
+  AU: { seededIn: MODERN_2027, table: { "2027-default": auRegions2027 } },
+  KR: { seededIn: MODERN_2027, table: { "2027-default": krRegions2027 } },
+  TW: { seededIn: MODERN_2027, table: { "2027-default": twRegions2027 } },
+  SA: { seededIn: MODERN_2027, table: { "2027-default": saRegions2027 } },
+  IR: { seededIn: MODERN_2027, table: { "2027-default": irRegions2027 } },
+  MX: { seededIn: MODERN_2027, table: { "2027-default": mxRegions2027 } },
+  ZA: { seededIn: MODERN_2027, table: { "2027-default": zaRegions2027 } },
   RU: {
     seededIn: [...COLD_WAR_PRESETS, ...MODERN_2027],
     table: {

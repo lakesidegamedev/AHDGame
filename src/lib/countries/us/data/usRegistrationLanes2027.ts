@@ -227,9 +227,9 @@ function buildUSSeeds2027(): StateRegistrationSeed[] {
 }
 
 /**
- * Returns the US 2027-default registration / org seed bundle.
- * US-only: non-US countries fall back to their existing era data.
+ * Returns the US 2027-default registration / org seed rows. Cross-country
+ * composition lives in `registrationLanes2027.ts`.
  */
-export function build2027RegistrationSeeds(): StateRegistrationSeed[] {
+export function buildUSRegistrationSeeds2027(): StateRegistrationSeed[] {
   return buildUSSeeds2027();
 }
