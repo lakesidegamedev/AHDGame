@@ -10,6 +10,8 @@ import {
   prunePresetMismatchedDefaultParties,
 } from "@/lib/seeds/ensureDefaultParties";
 import { auRegions2027 } from "@/lib/countries/au/data/auRegions2027";
+import { AU_HOUSE_2027 } from "@/lib/countries/au/data/historicalSeats2027";
+import { buildOpeningOrgByPartyKey, openingOrgForParty } from "./openingOrgFromSeats";
 import { auParties } from "@/lib/countries/au/data/auParties";
 import { auStateMetrics2027 } from "@/lib/countries/au/data/auStateMetrics2027";
 import { metricsToBaselines } from "./seedModernTransitionCountries";
@@ -76,16 +78,18 @@ export async function seedAU2027(
   const parties = await politicalPartiesCollection(db)
     .find({ countryId: "AU", isDefault: true })
     .toArray();
+  const openingOrg = buildOpeningOrgByPartyKey(AU_HOUSE_2027, "au");
   for (const region of auRegions2027) {
     for (const party of parties) {
       const partyId = String(party.sequentialId);
       const _id = `${String(region._id)}_${partyId}`;
+      const org = openingOrgForParty(openingOrg, party.abbreviation);
       const data: Omit<StatePartyOrg, "_id" | "createdAt" | "updatedAt"> = {
         countryId: "AU",
         stateId: String(region._id),
         partyId,
-        organization: 50,
-        registration: 50,
+        organization: org,
+        registration: org,
         chairId: null,
         viceChairId: null,
         treasurerId: null,

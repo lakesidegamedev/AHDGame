@@ -340,6 +340,8 @@ export interface CorporationDetail {
   publicFloat: number;
   /** IPO shares issued but awaiting cash-backed market placement. */
   pendingIpoShares?: number;
+  /** Approved post-IPO share issuance waiting for the next turn tick to start placing. */
+  pendingShareIssuanceShares?: number;
   shareholders: ShareholderInfo[];
   shareOwnership?: ShareOwnershipBalance;
   /** Dual-class supershare vote multiplier; absent = one share one vote. */

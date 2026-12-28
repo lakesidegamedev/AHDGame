@@ -10,6 +10,8 @@ import {
   prunePresetMismatchedDefaultParties,
 } from "@/lib/seeds/ensureDefaultParties";
 import { zaRegions2027 } from "@/lib/countries/za/data/zaRegions2027";
+import { ZA_NATIONAL_ASSEMBLY_2027 } from "@/lib/countries/za/data/historicalSeats2027";
+import { buildOpeningOrgByPartyKey, openingOrgForParty } from "./openingOrgFromSeats";
 import { zaParties } from "@/lib/countries/za/data/zaParties";
 import { zaStateMetrics2027 } from "@/lib/countries/za/data/zaStateMetrics2027";
 import { metricsToBaselines } from "./seedModernTransitionCountries";
@@ -76,16 +78,18 @@ export async function seedZA2027(
   const parties = await politicalPartiesCollection(db)
     .find({ countryId: "ZA", isDefault: true })
     .toArray();
+  const openingOrg = buildOpeningOrgByPartyKey(ZA_NATIONAL_ASSEMBLY_2027, "za");
   for (const region of zaRegions2027) {
     for (const party of parties) {
       const partyId = String(party.sequentialId);
       const _id = `${String(region._id)}_${partyId}`;
+      const org = openingOrgForParty(openingOrg, party.abbreviation);
       const data: Omit<StatePartyOrg, "_id" | "createdAt" | "updatedAt"> = {
         countryId: "ZA",
         stateId: String(region._id),
         partyId,
-        organization: 50,
-        registration: 50,
+        organization: org,
+        registration: org,
         chairId: null,
         viceChairId: null,
         treasurerId: null,

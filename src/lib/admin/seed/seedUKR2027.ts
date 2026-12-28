@@ -10,6 +10,8 @@ import {
   prunePresetMismatchedDefaultParties,
 } from "@/lib/seeds/ensureDefaultParties";
 import { ukrRegions2027 } from "@/lib/countries/ukr/data/ukrRegions2027";
+import { UKR_RADA_2027 } from "@/lib/countries/ukr/data/historicalSeats2027";
+import { buildOpeningOrgByPartyKey, openingOrgForParty } from "./openingOrgFromSeats";
 import { ukrParties2027 } from "@/lib/countries/ukr/data/ukrParties2027";
 import { ukrStateMetrics2027 } from "@/lib/countries/ukr/data/ukrStateMetrics2027";
 import { metricsToBaselines } from "./seedModernTransitionCountries";
@@ -77,16 +79,18 @@ export async function seedUKR2027(
   const parties = await politicalPartiesCollection(db)
     .find({ countryId: "UKR", isDefault: true })
     .toArray();
+  const openingOrg = buildOpeningOrgByPartyKey(UKR_RADA_2027, "ukr");
   for (const region of ukrRegions2027) {
     for (const party of parties) {
       const partyId = String(party.sequentialId);
       const _id = `${String(region._id)}_${partyId}`;
+      const org = openingOrgForParty(openingOrg, party.abbreviation);
       const data: Omit<StatePartyOrg, "_id" | "createdAt" | "updatedAt"> = {
         countryId: "UKR",
         stateId: String(region._id),
         partyId,
-        organization: 50,
-        registration: 50,
+        organization: org,
+        registration: org,
         chairId: null,
         viceChairId: null,
         treasurerId: null,
