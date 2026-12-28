@@ -1,6 +1,10 @@
 import { withTurnValueSettlement } from "./withTurnValueSettlement";
 import { afterCommit, unboundDb } from "@/lib/db/sessionDb";
-import { deferAfterTurn, drainDeferredTurnWork } from "./deferredTurnWork";
+import {
+  deferAfterTurn,
+  deferredTurnWorkMark,
+  drainDeferredTurnWorkThrough,
+} from "./deferredTurnWork";
 import type { AnyBulkWriteOperation, Db, ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import type { Character, GameConfig } from "@/lib/db/types";
@@ -164,7 +168,7 @@ export async function preloadActionRefresh(
     .map((c) => c._id);
   // Only accountability and formation reads depend on the earlier turn's repairs.
   const pendingAccountability = accountabilityBarrier;
-  if (pendingAccountability) void drainDeferredTurnWork();
+  if (pendingAccountability) void drainDeferredTurnWorkThrough(deferredTurnWorkMark());
   const gamePromise = gameStateCollection(db).findOne(
     { _id: "current" },
     { projection: { currentTurn: 1, preset: 1, resetWorldId: 1, worldEpochId: 1 } }
