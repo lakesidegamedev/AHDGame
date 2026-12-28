@@ -116,7 +116,10 @@
         "propose": "Proponer: {treaty}",
         "ratify": "Ratificar: {treaty}",
         "reject": "Rechazar: {treaty}",
-        "leave": "Abandonar: {treaty}"
+        "leave": "Abandonar: {treaty}",
+        "join": "Solicitar la adhesión: {treaty}",
+        "admit": "Admitir a {country}: {treaty}",
+        "refuse": "Rechazar la entrada de {country}: {treaty}"
       },
       "status": {
         "unopened": "Aún sin proponer",
@@ -151,7 +154,8 @@
         "single_market": "Sin efecto directo. Necesario para la moneda común.",
         "common_currency": "Los miembros con moneda propia comparten una política monetaria a tipos fijos. Alemania debe participar y no hay salida.",
         "federal_constitution": "Los miembros con gobierno activo se defienden entre sí cuando uno es atacado."
-      }
+      },
+      "application": "{country} ha solicitado la adhesión: {agreed} de {needed} miembros están de acuerdo, {turns, plural, one {queda # turno} other {quedan # turnos}}. Un solo rechazo pone fin a la solicitud."
     }
   }
 }

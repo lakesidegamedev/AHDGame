@@ -116,7 +116,10 @@
         "propose": "Propose the {treaty}",
         "ratify": "Ratify the {treaty}",
         "reject": "Reject the {treaty}",
-        "leave": "Leave the {treaty}"
+        "leave": "Leave the {treaty}",
+        "join": "Apply to join the {treaty}",
+        "admit": "Admit {country} to the {treaty}",
+        "refuse": "Refuse {country} entry to the {treaty}"
       },
       "status": {
         "unopened": "Not yet proposed",
@@ -151,7 +154,8 @@
         "single_market": "No direct effect. Needed for the common currency.",
         "common_currency": "Members with their own currency share one monetary policy at fixed rates. Germany must take part, and there is no way out.",
         "federal_constitution": "Members with an active government defend each other when one is attacked."
-      }
+      },
+      "application": "{country} has applied to join: {agreed} of {needed} members agree, {turns, plural, one {# turn} other {# turns}} left. One refusal ends the application."
     }
   }
 }

@@ -13,7 +13,10 @@
  */
 import { complianceFromPersonality } from "./complianceRules";
 import { europeanIntegrationSupport } from "@/lib/internationalOrganizations/europeanIntegration/rules/partySupport";
-import { treatySupport } from "@/lib/internationalOrganizations/europeanIntegration/rules/treatyDecisions";
+import {
+  favoursTreaty,
+  treatySupport,
+} from "@/lib/internationalOrganizations/europeanIntegration/rules/treatyDecisions";
 import { applyCabinetWhipPressure } from "@/lib/resetCabinet/rules/gameplay";
 import type {
   Bill,
@@ -229,7 +232,7 @@ export function computeIdeologyForce(
     };
     if (european.type !== "european_treaty") return europeanIntegrationSupport(policy);
     const support = clamp100(treatySupport(european.treaty, policy));
-    return european.action === "reject" || european.action === "leave" ? -support : support;
+    return favoursTreaty(european.action) ? support : -support;
   }
   // Economic system reform: a market-right legislator backs liberalization and
   // a command-left one backs the plan, in proportion to how far the law moves.

@@ -116,7 +116,10 @@
         "propose": "Vorschlagen: {treaty}",
         "ratify": "Ratifizieren: {treaty}",
         "reject": "Ablehnen: {treaty}",
-        "leave": "Verlassen: {treaty}"
+        "leave": "Verlassen: {treaty}",
+        "join": "Beitritt beantragen: {treaty}",
+        "admit": "{country} aufnehmen: {treaty}",
+        "refuse": "{country} die Aufnahme verweigern: {treaty}"
       },
       "status": {
         "unopened": "Noch nicht vorgeschlagen",
@@ -151,7 +154,8 @@
         "single_market": "Keine direkte Wirkung. Voraussetzung für die Gemeinschaftswährung.",
         "common_currency": "Mitglieder mit eigener Währung teilen eine Geldpolitik zu festen Kursen. Deutschland muss teilnehmen, ein Austritt ist nicht möglich.",
         "federal_constitution": "Mitglieder mit aktiver Regierung verteidigen einander bei einem Angriff."
-      }
+      },
+      "application": "{country} hat den Beitritt beantragt: {agreed} von {needed} Mitgliedern stimmen zu, noch {turns, plural, one {# Runde} other {# Runden}}. Eine Ablehnung beendet den Antrag."
     }
   }
 }

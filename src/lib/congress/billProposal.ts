@@ -10,6 +10,7 @@ import {
   isLadderTreaty,
   isTreatyAction,
   mayTakeTreatyAction,
+  treatyOption,
 } from "@/lib/internationalOrganizations/europeanIntegration/rules/treatyDecisions";
 import { loadEuropeanTreatyContext } from "@/lib/internationalOrganizations/europeanIntegration/service";
 import { canRatifyMaastricht } from "@/lib/internationalOrganizations/europeanIntegration/rules";
@@ -358,8 +359,7 @@ export async function validateBillProvisions(
           };
         validatedEuropeanTreatyProvisions.push({
           type: "european_treaty",
-          treaty: provision.treaty,
-          action: provision.action,
+          ...treatyOption(integration.ladder, provision.treaty, provision.action),
         });
         continue;
       }

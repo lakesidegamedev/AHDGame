@@ -148,6 +148,16 @@ export interface TreatyRecord {
   decisions: Readonly<Record<string, TreatyDecision>>;
   effectiveTurn?: number;
   failedTurn?: number;
+  /** When each later member joined; founders joined on the effective turn. */
+  joinedTurns?: Readonly<Record<string, number>>;
+  /** One country at a time may ask to join a treaty in force. */
+  application?: TreatyApplication;
+}
+
+export interface TreatyApplication {
+  countryId: string;
+  openedTurn: number;
+  decisions: Readonly<Record<string, TreatyDecision>>;
 }
 
 export type IntegrationLadder = Readonly<Partial<Record<EuropeanTreatyId, TreatyRecord>>>;
@@ -270,10 +280,137 @@ export function decideTreaty(
   return { ...ladder, [id]: resolve(EUROPEAN_TREATIES[id], decided, decision.turn) };
 }
 
-/** Close every open treaty past its deadline, reading missing answers as refusals. */
+/** Countries that may ask to join later. The people's republics answer to another bloc. */
+const ACCESSION_COUNTRIES: ReadonlySet<string> = new Set([
+  ...COAL_STEEL_SIX,
+  "UK",
+  "IE",
+  "SE",
+  "FI",
+  "AT",
+  "GR",
+  "TR",
+  "ES",
+  "YU",
+]);
+/** A new community settles between its own members before it takes in another. */
+export const ACCESSION_SETTLED_TURNS = 96;
+
+/**
+ * What joining a treaty means for a country: that treaty and everything beneath
+ * it the country does not hold yet, bottom up. Null when any of it is not in force.
+ */
+export function accessionPackage(
+  ladder: IntegrationLadder,
+  id: EuropeanTreatyId,
+  countryId: string
+): EuropeanTreatyId[] | null {
+  const record = ladder[id];
+  if (record?.status !== "in_force") return null;
+  if (record.parties.includes(countryId)) return [];
+  for (const group of EUROPEAN_TREATIES[id].prerequisites) {
+    const beneath = group.map((need) => accessionPackage(ladder, need, countryId));
+    if (beneath.some((part) => part === null)) continue;
+    const wanted = new Set([...beneath.flatMap((part) => part ?? []), id]);
+    return EUROPEAN_TREATY_IDS.filter((treaty) => wanted.has(treaty));
+  }
+  return null;
+}
+
+/** Every member of every treaty the applicant would enter has to agree. */
+export function accessionConsents(
+  ladder: IntegrationLadder,
+  id: EuropeanTreatyId,
+  countryId: string
+): string[] {
+  const entering = accessionPackage(ladder, id, countryId) ?? [];
+  return [...new Set(entering.flatMap((treaty) => ladder[treaty]!.parties))].sort();
+}
+
+export function mayApply(
+  ladder: IntegrationLadder,
+  id: EuropeanTreatyId,
+  countryId: string,
+  turn: number
+): boolean {
+  const record = ladder[id];
+  return (
+    ACCESSION_COUNTRIES.has(countryId) &&
+    record?.status === "in_force" &&
+    !record.application &&
+    turn - (record.effectiveTurn ?? turn) >= ACCESSION_SETTLED_TURNS &&
+    (accessionPackage(ladder, id, countryId)?.length ?? 0) > 0 &&
+    !EUROPEAN_TREATY_IDS.some((other) => ladder[other]?.application?.countryId === countryId)
+  );
+}
+
+export function openApplication(
+  ladder: IntegrationLadder,
+  id: EuropeanTreatyId,
+  countryId: string,
+  turn: number
+): IntegrationLadder {
+  if (!mayApply(ladder, id, countryId, turn)) return ladder;
+  const application = { countryId, openedTurn: turn, decisions: {} };
+  return { ...ladder, [id]: { ...ladder[id]!, application } };
+}
+
+/** Settle one application: a refusal or a missed deadline ends it, full consent admits. */
+function settleApplication(
+  ladder: IntegrationLadder,
+  id: EuropeanTreatyId,
+  turn: number
+): IntegrationLadder {
+  const record = ladder[id];
+  if (!record?.application) return ladder;
+  const { application, ...closed } = record;
+  const { countryId, decisions, openedTurn } = application;
+  const entering = accessionPackage(ladder, id, countryId);
+  const consents = accessionConsents(ladder, id, countryId);
+  if (
+    !entering?.length ||
+    turn - openedTurn >= TREATY_DECISION_TURNS ||
+    consents.some((member) => decisions[member]?.approved === false)
+  )
+    return { ...ladder, [id]: closed };
+  if (!consents.every((member) => decisions[member]?.approved)) return ladder;
+  const next: Partial<Record<EuropeanTreatyId, TreatyRecord>> = { ...ladder, [id]: closed };
+  for (const treaty of entering) {
+    const entered = next[treaty]!;
+    next[treaty] = {
+      ...entered,
+      parties: [...entered.parties, countryId],
+      joinedTurns: { ...entered.joinedTurns, [countryId]: turn },
+    };
+  }
+  return next;
+}
+
+export function decideApplication(
+  ladder: IntegrationLadder,
+  id: EuropeanTreatyId,
+  memberId: string,
+  decision: TreatyDecision
+): IntegrationLadder {
+  const record = ladder[id];
+  const application = record?.application;
+  if (!application || !accessionConsents(ladder, id, application.countryId).includes(memberId))
+    return ladder;
+  if (application.decisions[memberId]?.decisionId === decision.decisionId) return ladder;
+  const decisions = { ...application.decisions, [memberId]: decision };
+  return settleApplication(
+    { ...ladder, [id]: { ...record, application: { ...application, decisions } } },
+    id,
+    decision.turn
+  );
+}
+
+/** Close treaties and applications past their deadline; a missing answer is a refusal. */
 export function expireTreaties(ladder: IntegrationLadder, turn: number): IntegrationLadder {
   let next = ladder;
   for (const id of EUROPEAN_TREATY_IDS) {
+    // Members may have left since they were asked, so this also settles those.
+    next = settleApplication(next, id, turn);
     const record = next[id];
     if (record?.status !== "open" || turn - record.openedTurn < TREATY_DECISION_TURNS) continue;
     const decisions = { ...record.decisions };
@@ -283,25 +420,6 @@ export function expireTreaties(ladder: IntegrationLadder, turn: number): Integra
     next = { ...next, [id]: resolve(EUROPEAN_TREATIES[id], { ...record, decisions }, turn) };
   }
   return next;
-}
-
-/** A newcomer joins a treaty in force once it and every current member agree. */
-export function accedeToTreaty(
-  ladder: IntegrationLadder,
-  id: EuropeanTreatyId,
-  countryId: string,
-  consenting: readonly string[]
-): IntegrationLadder {
-  const record = ladder[id];
-  if (record?.status !== "in_force" || record.parties.includes(countryId)) return ladder;
-  if (![countryId, ...record.parties].every((country) => consenting.includes(country)))
-    return ladder;
-  // Members of an upper treaty must already carry the obligations beneath it.
-  const grounded = EUROPEAN_TREATIES[id].prerequisites.some((group) =>
-    group.every((need) => ladder[need]?.parties.includes(countryId))
-  );
-  if (!grounded) return ladder;
-  return { ...ladder, [id]: { ...record, parties: [...record.parties, countryId] } };
 }
 
 /** Every treaty beneath this one on any road up to it, itself included. */
@@ -380,8 +498,9 @@ export function poolingSince(
   const since = new Map<string, { treaty: EuropeanTreatyId; turn: number }>();
   for (const treaty of EUROPEAN_TREATY_IDS) {
     if (!EUROPEAN_TREATIES[treaty].powers.includes(power)) continue;
-    const turn = ladder[treaty]?.effectiveTurn ?? 0;
+    const record = ladder[treaty];
     for (const country of treatyMembers(ladder, treaty)) {
+      const turn = record?.joinedTurns?.[country] ?? record?.effectiveTurn ?? 0;
       const earlier = since.get(country);
       if (!earlier || turn < earlier.turn) since.set(country, { treaty, turn });
     }

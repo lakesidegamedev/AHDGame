@@ -114,4 +114,38 @@ describe("European treaty decisions", () => {
       "Propose the European Customs Union"
     );
   });
+
+  it("carries consent only to the applicant the bill named", () => {
+    const asked = applyTreatyAction(openingLadder1953(0), "coal_steel", "UK", "join", "b", 96);
+    expect(asked.coal_steel?.application?.countryId).toBe("UK");
+    const admit = treatyOptions(asked, "FR", 97).find((option) => option.action === "admit");
+    expect(admit).toEqual({ treaty: "coal_steel", action: "admit", applicant: "UK" });
+    expect(treatyDecisionLabel(admit!)).toBe(
+      "Admit United Kingdom to the Coal and Steel Community"
+    );
+    const vote = (applicant?: string) =>
+      applyTreatyAction(asked, "coal_steel", "FR", "admit", "bill", 98, applicant);
+    expect(vote("IE")).toBe(asked);
+    expect(vote()).toBe(asked);
+    expect(vote("UK").coal_steel?.application?.decisions.FR.approved).toBe(true);
+    expect(treatyOptions(asked, "UK", 97)).toEqual([]);
+  });
+
+  it("lets committed outsiders apply and members answer by conviction", () => {
+    const opening = openingLadder1953(0);
+    const choose = (
+      ladder: IntegrationLadder,
+      countryId: string,
+      policy: typeof MODERATE,
+      turn: number
+    ) => selectPartyTreatyAction({ ladder, countryId, policy, turn });
+    expect(choose(opening, "UK", FEDERALIST, 95)).toBeNull();
+    expect(choose(opening, "UK", FEDERALIST, 96)).toMatchObject({ action: "join" });
+    expect(choose(opening, "UK", NATIONALIST, 96)).toBeNull();
+    // With the army question answered, the application is the next question.
+    const settled = applyTreatyAction(opening, "defence_community", "FR", "reject", "b", 5);
+    const asked = applyTreatyAction(settled, "coal_steel", "UK", "join", "b", 96);
+    expect(choose(asked, "FR", FEDERALIST, 97)).toMatchObject({ action: "admit", applicant: "UK" });
+    expect(choose(asked, "FR", NATIONALIST, 97)).toMatchObject({ action: "refuse" });
+  });
 });

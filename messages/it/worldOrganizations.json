@@ -116,7 +116,10 @@
         "propose": "Proponi: {treaty}",
         "ratify": "Ratifica: {treaty}",
         "reject": "Respingi: {treaty}",
-        "leave": "Lascia: {treaty}"
+        "leave": "Lascia: {treaty}",
+        "join": "Chiedere l’adesione: {treaty}",
+        "admit": "Ammettere {country}: {treaty}",
+        "refuse": "Rifiutare l’ingresso di {country}: {treaty}"
       },
       "status": {
         "unopened": "Non ancora proposto",
@@ -151,7 +154,8 @@
         "single_market": "Nessun effetto diretto. Necessario per la moneta comune.",
         "common_currency": "I membri con una propria valuta condividono la politica monetaria a cambi fissi. La Germania deve partecipare e non si può uscire.",
         "federal_constitution": "I membri con un governo attivo si difendono a vicenda quando uno è attaccato."
-      }
+      },
+      "application": "{country} ha chiesto di aderire: {agreed} membri su {needed} sono d’accordo, {turns, plural, one {# turno rimasto} other {# turni rimasti}}. Un solo rifiuto chiude la domanda."
     }
   }
 }

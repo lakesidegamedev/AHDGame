@@ -1,5 +1,6 @@
 "use client";
 import { useTranslations } from "next-intl";
+import { useEntityName } from "@/app/world/international-organizations/useEntityName";
 import type { EuropeanTreatyOption } from "@/lib/internationalOrganizations/europeanIntegration/rules/treatyDecisions";
 
 export function EuropeanTreatyProvisionEditor({
@@ -12,6 +13,7 @@ export function EuropeanTreatyProvisionEditor({
   onChange: (option: EuropeanTreatyOption | null) => void;
 }) {
   const t = useTranslations("worldOrganizations.treaties");
+  const nameOf = useEntityName();
   const index = options.findIndex(
     (option) => option.treaty === selected?.treaty && option.action === selected.action
   );
@@ -26,7 +28,10 @@ export function EuropeanTreatyProvisionEditor({
         <option value={-1}>{t("none")}</option>
         {options.map((option, position) => (
           <option key={`${option.treaty}:${option.action}`} value={position}>
-            {t(`actions.${option.action}`, { treaty: t(`names.${option.treaty}`) })}
+            {t(`actions.${option.action}`, {
+              treaty: t(`names.${option.treaty}`),
+              country: option.applicant ? nameOf(option.applicant) : "",
+            })}
           </option>
         ))}
       </select>

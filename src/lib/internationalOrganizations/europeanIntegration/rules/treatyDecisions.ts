@@ -5,18 +5,32 @@
  */
 import {
   EUROPEAN_TREATY_IDS,
+  accessionConsents,
   boundByCurrency,
+  decideApplication,
   decideTreaty,
   eligibleSignatories,
   leaveTreaty,
+  mayApply,
+  openApplication,
   openTreaty,
   treatyRefusal,
   type EuropeanTreatyId,
   type IntegrationLadder,
 } from "./integrationLadder";
+import { getCountryDisplayName } from "@/lib/constants/countryClientConfig";
+import type { CountryId } from "@/lib/constants/countriesCore";
 import { europeanIntegrationSupport, type EuropeanPartyPolicy } from "./partySupport";
 
-export const TREATY_ACTIONS = ["propose", "ratify", "reject", "leave"] as const;
+export const TREATY_ACTIONS = [
+  "propose",
+  "ratify",
+  "reject",
+  "leave",
+  "join",
+  "admit",
+  "refuse",
+] as const;
 export type TreatyAction = (typeof TREATY_ACTIONS)[number];
 
 /** Maastricht is decided under its own dated rules, outside the ladder. */
@@ -25,6 +39,8 @@ export type LegislatedTreatyId = "maastricht" | EuropeanTreatyId;
 export interface EuropeanTreatyOption {
   treaty: LegislatedTreatyId;
   action: TreatyAction;
+  /** The country asking to join, for `admit` and `refuse`. */
+  applicant?: string;
 }
 
 export const EUROPEAN_TREATY_NAMES: Readonly<Record<LegislatedTreatyId, string>> = {
@@ -45,10 +61,19 @@ const ACTION_VERBS: Readonly<Record<TreatyAction, string>> = {
   ratify: "Ratify",
   reject: "Reject",
   leave: "Leave",
+  join: "Join",
+  admit: "Admit",
+  refuse: "Refuse",
 };
 
 export function treatyDecisionLabel(option: EuropeanTreatyOption): string {
-  return `${ACTION_VERBS[option.action]} the ${EUROPEAN_TREATY_NAMES[option.treaty]}`;
+  const name = `the ${EUROPEAN_TREATY_NAMES[option.treaty]}`;
+  const verb = ACTION_VERBS[option.action];
+  if (option.action !== "admit" && option.action !== "refuse") return `${verb} ${name}`;
+  const applicant = option.applicant
+    ? getCountryDisplayName(option.applicant as CountryId)
+    : "the applicant";
+  return `${verb} ${applicant} ${option.action === "admit" ? "to" : "entry to"} ${name}`;
 }
 
 export function isLadderTreaty(treaty: unknown): treaty is EuropeanTreatyId {
@@ -76,6 +101,17 @@ export function mayTakeTreatyAction(
       );
     case "leave":
       return record?.status === "in_force" && isParty && !boundByCurrency(ladder, id, countryId);
+    case "join":
+      return mayApply(ladder, id, countryId, turn);
+    case "admit":
+    case "refuse": {
+      const application = record?.application;
+      return (
+        application !== undefined &&
+        accessionConsents(ladder, id, application.countryId).includes(countryId) &&
+        application.decisions[countryId]?.approved !== (action === "admit")
+      );
+    }
     default:
       return (
         record?.status === "open" &&
@@ -83,6 +119,17 @@ export function mayTakeTreatyAction(
         record.decisions[countryId]?.approved !== (action === "ratify")
       );
   }
+}
+
+/** The option as a bill states it, naming the applicant it is about. */
+export function treatyOption(
+  ladder: IntegrationLadder,
+  treaty: EuropeanTreatyId,
+  action: TreatyAction
+): EuropeanTreatyOption & { treaty: EuropeanTreatyId } {
+  const applicant =
+    action === "admit" || action === "refuse" ? ladder[treaty]?.application?.countryId : undefined;
+  return { treaty, action, ...(applicant ? { applicant } : {}) };
 }
 
 export function treatyOptions(
@@ -93,7 +140,7 @@ export function treatyOptions(
   return EUROPEAN_TREATY_IDS.flatMap((treaty) =>
     TREATY_ACTIONS.filter((action) =>
       mayTakeTreatyAction(ladder, treaty, countryId, action, turn)
-    ).map((action) => ({ treaty, action }))
+    ).map((action) => treatyOption(ladder, treaty, action))
   );
 }
 
@@ -108,8 +155,19 @@ export function applyTreatyAction(
   countryId: string,
   action: TreatyAction,
   decisionId: string,
-  turn: number
+  turn: number,
+  applicant?: string
 ): IntegrationLadder {
+  if (action === "join") return openApplication(ladder, id, countryId, turn);
+  if (action === "admit" || action === "refuse") {
+    // The bill was about one country. Consent never carries over to the next.
+    if (!applicant || ladder[id]?.application?.countryId !== applicant) return ladder;
+    return decideApplication(ladder, id, countryId, {
+      approved: action === "admit",
+      decisionId,
+      turn,
+    });
+  }
   if (action === "leave") {
     return mayTakeTreatyAction(ladder, id, countryId, action, turn)
       ? leaveTreaty(ladder, id, countryId, turn)
@@ -137,6 +195,8 @@ const SOVEREIGNTY_COST: Readonly<Record<EuropeanTreatyId, number>> = {
 };
 /** Extra conviction needed to start a treaty rather than answer one. */
 const PROPOSAL_MARGIN = 4;
+/** Conviction an outsider needs before it asks to come in. */
+const APPLICATION_MARGIN = 10;
 /** Party support runs from -20 to 40. Below this, a government leaves what it is in. */
 const WITHDRAWAL_SUPPORT = -10;
 
@@ -146,19 +206,28 @@ export function treatySupport(treaty: LegislatedTreatyId, policy: EuropeanPartyP
   return treaty === "maastricht" ? support : support - SOVEREIGNTY_COST[treaty];
 }
 
+/** Whether an action takes European integration further. */
+export function favoursTreaty(action: TreatyAction): boolean {
+  return action !== "reject" && action !== "leave" && action !== "refuse";
+}
+
 export interface NationalTreatyDecision {
   kind: "treaty";
   treaty: EuropeanTreatyId;
   action: TreatyAction;
+  applicant?: string;
   reasons: string[];
 }
 
-function decision(treaty: EuropeanTreatyId, action: TreatyAction): NationalTreatyDecision {
-  const inFavour = action === "propose" || action === "ratify";
+function decision(
+  ladder: IntegrationLadder,
+  treaty: EuropeanTreatyId,
+  action: TreatyAction
+): NationalTreatyDecision {
+  const inFavour = favoursTreaty(action);
   return {
     kind: "treaty",
-    treaty,
-    action,
+    ...treatyOption(ladder, treaty, action),
     reasons: [
       inFavour
         ? "The governing party favors shared European institutions over national discretion here."
@@ -181,15 +250,22 @@ export function selectPartyTreatyAction(input: {
   // An open question first, then withdrawal from the top down, then something new.
   for (const treaty of EUROPEAN_TREATY_IDS) {
     const action = treatySupport(treaty, policy) > 0 ? "ratify" : "reject";
-    if (may(treaty, action)) return decision(treaty, action);
+    if (may(treaty, action)) return decision(ladder, treaty, action);
+    const answer = treatySupport(treaty, policy) > 0 ? "admit" : "refuse";
+    const answered = ladder[treaty]?.application?.decisions[countryId] !== undefined;
+    if (!answered && may(treaty, answer)) return decision(ladder, treaty, answer);
   }
   if (europeanIntegrationSupport(policy) < WITHDRAWAL_SUPPORT) {
     const held = [...EUROPEAN_TREATY_IDS].reverse().find((treaty) => may(treaty, "leave"));
-    return held ? decision(held, "leave") : null;
+    return held ? decision(ladder, held, "leave") : null;
   }
   for (const treaty of EUROPEAN_TREATY_IDS) {
     if (treatySupport(treaty, policy) > PROPOSAL_MARGIN && may(treaty, "propose"))
-      return decision(treaty, "propose");
+      return decision(ladder, treaty, "propose");
+  }
+  for (const treaty of EUROPEAN_TREATY_IDS) {
+    if (treatySupport(treaty, policy) > APPLICATION_MARGIN && may(treaty, "join"))
+      return decision(ladder, treaty, "join");
   }
   return null;
 }

@@ -18,7 +18,9 @@ import {
 import {
   EUROPEAN_TREATY_NAMES,
   mayTakeTreatyAction,
+  treatyOption,
   treatyOptions,
+  type EuropeanTreatyOption,
   type TreatyAction,
 } from "@/lib/internationalOrganizations/europeanIntegration/rules/treatyDecisions";
 import { proposeNppEuropeanBill } from "@/lib/nppAutonomy/proposeNppEuropeanBill";
@@ -30,9 +32,10 @@ export interface EuropeanTreatyBrief {
     status: string;
     parties: string[];
     approvedBy: string[];
+    applicant: string | null;
   }>;
   /** Decisions this country's parliament could be asked to take now. */
-  options: Array<{ treaty: string; action: TreatyAction }>;
+  options: EuropeanTreatyOption[];
 }
 
 /** Null where European integration does not run on treaties. */
@@ -56,6 +59,7 @@ export async function loadEuropeanTreatyBrief(
           approvedBy: Object.entries(record.decisions)
             .filter(([, decision]) => decision.approved)
             .map(([id]) => id),
+          applicant: record.application?.countryId ?? null,
         },
       ];
     }),
@@ -106,7 +110,7 @@ export async function sponsorEuropeanTreaty(
     countryId,
     sponsor,
     seat,
-    { kind: "treaty", treaty, action, reasons: [input.reason] },
+    { kind: "treaty", ...treatyOption(world.ladder, treaty, action), reasons: [input.reason] },
     turn,
     input.now
   );

@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import {
   EUROPEAN_TREATY_IDS,
   TREATY_DECISION_TURNS,
+  accessionConsents,
   type IntegrationLadder,
 } from "@/lib/internationalOrganizations/europeanIntegration/rules/integrationLadder";
 import { useEntityName } from "../useEntityName";
@@ -67,6 +68,20 @@ export function EuropeanTreatiesPanel({
                 <p className="mt-1 text-body">
                   <span className="text-muted">{t("members")}</span>{" "}
                   {record.parties.map(nameOf).join(", ")}
+                </p>
+              )}
+              {record?.application && (
+                <p className="mt-1 text-body">
+                  {t("application", {
+                    country: nameOf(record.application.countryId),
+                    agreed: Object.values(record.application.decisions).filter((d) => d.approved)
+                      .length,
+                    needed: accessionConsents(ladder, id, record.application.countryId).length,
+                    turns: Math.max(
+                      0,
+                      record.application.openedTurn + TREATY_DECISION_TURNS - currentTurn
+                    ),
+                  })}
                 </p>
               )}
             </li>

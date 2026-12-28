@@ -116,7 +116,10 @@
         "propose": "Proposer : {treaty}",
         "ratify": "Ratifier : {treaty}",
         "reject": "Rejeter : {treaty}",
-        "leave": "Quitter : {treaty}"
+        "leave": "Quitter : {treaty}",
+        "join": "Demander l’adhésion : {treaty}",
+        "admit": "Admettre {country} : {treaty}",
+        "refuse": "Refuser l’entrée de {country} : {treaty}"
       },
       "status": {
         "unopened": "Pas encore proposé",
@@ -151,7 +154,8 @@
         "single_market": "Aucun effet direct. Nécessaire à la monnaie commune.",
         "common_currency": "Les membres ayant leur propre monnaie partagent une politique monétaire à taux fixes. L'Allemagne doit participer et la sortie est impossible.",
         "federal_constitution": "Les membres dotés d'un gouvernement actif se défendent mutuellement si l'un est attaqué."
-      }
+      },
+      "application": "{country} a demandé son adhésion : {agreed} membres sur {needed} sont d’accord, {turns, plural, one {# tour restant} other {# tours restants}}. Un seul refus met fin à la demande."
     }
   }
 }

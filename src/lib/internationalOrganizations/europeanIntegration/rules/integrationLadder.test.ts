@@ -3,7 +3,12 @@ import {
   EUROPEAN_TREATIES,
   EUROPEAN_TREATY_IDS,
   FAILED_TREATY_RETRY_TURNS,
-  accedeToTreaty,
+  ACCESSION_SETTLED_TURNS,
+  TREATY_DECISION_TURNS,
+  decideApplication,
+  openApplication,
+  expireTreaties,
+  poolingSince,
   centralization,
   decideTreaty,
   eligibleSignatories,
@@ -126,16 +131,57 @@ describe("European integration ladder", () => {
     expect(ladder.monetary_system?.status).toBe("failed");
   });
 
-  it("admits a newcomer only with everyone's consent and the treaties beneath", () => {
+  it("admits a newcomer to a treaty and everything beneath it once every member agrees", () => {
     const ladder = customsUnionLadder();
-    const everyone = [...SIX, "UK"];
-    expect(accedeToTreaty(ladder, "customs_union", "UK", everyone)).toBe(ladder);
-    expect(accedeToTreaty(ladder, "coal_steel", "UK", ["UK", "DE"])).toBe(ladder);
-    let joined = accedeToTreaty(ladder, "coal_steel", "UK", everyone);
-    joined = accedeToTreaty(joined, "economic_community", "UK", everyone);
-    joined = accedeToTreaty(joined, "customs_union", "UK", everyone);
-    expect(pooledPowers(joined, "UK")).toEqual(["heavy_industry", "tariffs", "market_rules"]);
-    expect(eligibleSignatories(joined, "monetary_system", 145)).toContain("UK");
+    const start = 97 + ACCESSION_SETTLED_TURNS + 100;
+    expect(openApplication(ladder, "customs_union", "UK", 100)).toBe(ladder);
+    expect(openApplication(ladder, "customs_union", "US", start)).toBe(ladder);
+    expect(openApplication(ladder, "customs_union", "PL", start)).toBe(ladder);
+    let asked = openApplication(ladder, "customs_union", "UK", start);
+    expect(openApplication(asked, "customs_union", "IE", start)).toBe(asked);
+    expect(openApplication(asked, "coal_steel", "UK", start)).toBe(asked);
+    for (const country of SIX) {
+      expect(asked.customs_union?.parties).not.toContain("UK");
+      asked = decideApplication(asked, "customs_union", country, {
+        approved: true,
+        decisionId: country,
+        turn: start + 5,
+      });
+    }
+    expect(pooledPowers(asked, "UK")).toEqual(["heavy_industry", "tariffs", "market_rules"]);
+    expect(asked.customs_union?.application).toBeUndefined();
+    expect(eligibleSignatories(asked, "monetary_system", start + 60)).toContain("UK");
+    // A late member's obligations start when it joins, not when the treaty began.
+    expect(poolingSince(asked, "tariffs").get("UK")?.turn).toBe(start + 5);
+  });
+
+  it("ends an application on one refusal or a missed deadline", () => {
+    const start = 400;
+    const asked = openApplication(customsUnionLadder(), "coal_steel", "UK", start);
+    const refused = decideApplication(asked, "coal_steel", "FR", {
+      approved: false,
+      decisionId: "veto",
+      turn: start + 1,
+    });
+    expect(refused.coal_steel?.application).toBeUndefined();
+    expect(refused.coal_steel?.parties).not.toContain("UK");
+    const waiting = expireTreaties(asked, start + TREATY_DECISION_TURNS - 1);
+    expect(waiting.coal_steel).toBe(asked.coal_steel);
+    const lapsed = expireTreaties(asked, start + TREATY_DECISION_TURNS);
+    expect(lapsed.coal_steel?.application).toBeUndefined();
+    expect(lapsed.coal_steel?.parties).not.toContain("UK");
+  });
+
+  it("stops waiting for a member that has left", () => {
+    let asked = openApplication(customsUnionLadder(), "coal_steel", "UK", 400);
+    for (const country of SIX.filter((id) => id !== "IT"))
+      asked = decideApplication(asked, "coal_steel", country, {
+        approved: true,
+        decisionId: country,
+        turn: 401,
+      });
+    asked = expireTreaties(leaveTreaty(asked, "coal_steel", "IT", 402), 402);
+    expect(asked.coal_steel?.parties).toContain("UK");
   });
 
   it("takes a leaver out of everything built on the treaty it left", () => {

@@ -77,7 +77,7 @@ export const ANTAGONIST_ACTION_SCHEMA_SPEC: Readonly<Record<AntagonistActionKind
       'optional sectorId or targetSectorId (string), optional targetCorporationId or corporationId (string), optional targetCountryId (2-3 letter code of the foreign owner), optional compensationTier ("fair"|"discounted"|"seizure")',
     set_legislative_agenda:
       'items (1-5 objects: domain, direction ("raise"|"lower"|"hold"), optional priority 0.1-1, target 0-100), optional overrideAutoproposals (boolean), optional durationTurns (int 1-192)',
-    sponsor_european_treaty: `treaty (${EUROPEAN_TREATY_IDS.map((id) => `"${id}"`).join("|")}), action (${TREATY_ACTIONS.map((id) => `"${id}"`).join("|")}). Only a pair listed in the brief's europeanTreaties.options; parliament then votes on it`,
+    sponsor_european_treaty: `treaty (${EUROPEAN_TREATY_IDS.map((id) => `"${id}"`).join("|")}), action (${TREATY_ACTIONS.map((id) => `"${id}"`).join("|")}). join asks to enter a treaty in force; admit and refuse answer the current applicant. Only a pair listed in the brief's europeanTreaties.options; parliament then votes on it`,
     set_strategic_goal:
       'targetCountryId (2-3 letter code), kind ("counter_ambition"|"build_coalition"|"secure_supply"|"deter"|"ease_sanctions"|"coordinate_partner"), optional priority (int 1-5), status ("active"|"achieved"|"abandoned"), note (string <=400 chars)',
     send_diplomatic_note:

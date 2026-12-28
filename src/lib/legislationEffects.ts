@@ -259,7 +259,8 @@ export async function applyLegislationEffect(
               p.treaty,
               p.action,
               String(bill._id),
-              await enactmentTurn()
+              await enactmentTurn(),
+              p.applicant
             );
         } else if (p.type === "international_organization") {
           // International-organization membership actions (Foreign Policy). Fund

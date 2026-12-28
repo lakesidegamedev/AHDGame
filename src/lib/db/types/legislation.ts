@@ -287,6 +287,8 @@ export interface EuropeanTreatyProvision {
   type: "european_treaty";
   treaty: import("@/lib/internationalOrganizations/europeanIntegration/rules/treatyDecisions").LegislatedTreatyId;
   action: import("@/lib/internationalOrganizations/europeanIntegration/rules/treatyDecisions").TreatyAction;
+  /** Set by the server for `admit` and `refuse`: the country the law is about. */
+  applicant?: string;
 }
 
 export interface EuroAdoptionProvision {

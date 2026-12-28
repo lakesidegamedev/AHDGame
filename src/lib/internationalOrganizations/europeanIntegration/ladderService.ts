@@ -11,6 +11,8 @@ import { macroCountriesCollection } from "@/lib/db/repositories/macroCountries";
 import { backgroundTreatyObjections } from "./rules";
 import {
   EUROPEAN_TREATY_IDS,
+  accessionConsents,
+  decideApplication,
   decideTreaty,
   expireTreaties,
   openingLadder1953,
@@ -79,10 +81,22 @@ export async function recordEnactedTreatyAction(
   treaty: EuropeanTreatyId,
   action: TreatyAction,
   billId: string,
-  turn: number
+  turn: number,
+  applicant?: string
 ): Promise<void> {
   await mutateLadder(db, (ladder) =>
-    applyTreatyAction(ladder, treaty, countryId, action, billId, turn)
+    applyTreatyAction(ladder, treaty, countryId, action, billId, turn, applicant)
+  );
+}
+
+/** Countries whose answer a treaty, or an application to join it, still waits for. */
+function awaitedBy(ladder: IntegrationLadder, id: EuropeanTreatyId): string[] {
+  const record = ladder[id];
+  if (record?.status === "open") return record.parties.filter((party) => !record.decisions[party]);
+  const application = record?.application;
+  if (!application) return [];
+  return accessionConsents(ladder, id, application.countryId).filter(
+    (member) => !application.decisions[member]
   );
 }
 
@@ -92,9 +106,7 @@ export async function reconcileIntegrationLadder(db: Db, turn: number): Promise<
   if (!current) return false;
   const undecided = new Set<string>();
   for (const id of EUROPEAN_TREATY_IDS) {
-    const record = current.ladder[id];
-    if (record?.status !== "open") continue;
-    for (const party of record.parties) if (!record.decisions[party]) undecided.add(party);
+    for (const party of awaitedBy(current.ladder, id)) undecided.add(party);
   }
   if (undecided.size === 0) return mutateLadder(db, (ladder) => expireTreaties(ladder, turn));
   const governments = await macroCountriesCollection<MacroCountryState>(db)
@@ -117,12 +129,16 @@ export async function reconcileIntegrationLadder(db: Db, turn: number): Promise<
       const objections = backgroundTreatyObjections(government);
       if (!objections) continue;
       for (const id of EUROPEAN_TREATY_IDS) {
-        if (next[id]?.status !== "open" || next[id].decisions[government.entityId]) continue;
-        next = decideTreaty(next, id, government.entityId, {
+        if (!awaitedBy(next, id).includes(government.entityId)) continue;
+        const answer = {
           approved: objections.length === 0,
           decisionId: `${id}:${government.entityId}:${turn}`,
           turn,
-        });
+        };
+        next =
+          next[id]?.status === "open"
+            ? decideTreaty(next, id, government.entityId, answer)
+            : decideApplication(next, id, government.entityId, answer);
       }
     }
     return expireTreaties(next, turn);

@@ -59,6 +59,9 @@ export async function proposeNppEuropeanBill(
           type: "european_treaty",
           treaty: decision.kind === "treaty" ? decision.treaty : "maastricht",
           action: decision.action,
+          ...(decision.kind === "treaty" && decision.applicant
+            ? { applicant: decision.applicant }
+            : {}),
         };
   const category = decision.kind === "euro" ? "economy" : "foreign policy";
   const validation = await validateBillProvisions(db, [provision], category, countryId);
