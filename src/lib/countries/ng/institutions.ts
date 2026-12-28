@@ -1,6 +1,6 @@
 import type { CountryInstitutions } from "../contract";
 import { NG_CABINET_POSITIONS } from "./cabinet/ngCabinet";
-import { NG_CABINET_MECHANICS } from "@/lib/constants/econCountryCabinet";
+import { FULL_MINISTRY_MECHANICS } from "@/lib/constants/econCountryCabinet";
 import {
   NG_CABINET_GROUPS,
   NG_CABINET_SEAT_IDS,
@@ -32,7 +32,7 @@ export const NG_INSTITUTIONS: CountryInstitutions = {
   },
   cabinet: {
     positions: NG_CABINET_POSITIONS,
-    mechanics: NG_CABINET_MECHANICS,
+    mechanics: FULL_MINISTRY_MECHANICS,
     groups: NG_CABINET_GROUPS,
   },
 };

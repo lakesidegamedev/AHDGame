@@ -6,7 +6,7 @@ import { JP_CABINET_MECHANICS } from "@/lib/countries/jp/cabinet/mechanics";
 import { RU_CABINET_MECHANICS } from "@/lib/countries/ru/cabinet/ruCabinetMechanics";
 import { DD_CABINET_MECHANICS } from "@/lib/countries/dd/cabinet/ddCabinetMechanics";
 import { DE_CABINET_MECHANICS } from "@/lib/countries/de/cabinet/deCabinetMechanics";
-import { NG_CABINET_MECHANICS } from "@/lib/constants/econCountryCabinet";
+import { FULL_MINISTRY_MECHANICS } from "@/lib/constants/econCountryCabinet";
 import { IE_CABINET_MECHANICS } from "@/lib/countries/ie/cabinet/ieCabinetMechanics";
 import type { CabinetPositionMechanics } from "./cabinetMechanicsTypes";
 import { resolveMetricPath } from "@/lib/cabinet/resolveMetricPath";
@@ -27,7 +27,7 @@ const FAMILIES: Record<string, Record<string, CabinetPositionMechanics>> = {
   RU: RU_CABINET_MECHANICS,
   DD: DD_CABINET_MECHANICS,
   DE: DE_CABINET_MECHANICS,
-  NG: NG_CABINET_MECHANICS,
+  NG: FULL_MINISTRY_MECHANICS,
   IE: IE_CABINET_MECHANICS,
 };
 

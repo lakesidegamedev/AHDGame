@@ -25,7 +25,7 @@ import {
 } from "./easternBlocCabinet";
 import { SCO_CABINET_MECHANICS } from "./scoCabinet";
 import { WAL_CABINET_MECHANICS } from "./walCabinet";
-import { ECON_COUNTRY_CABINET_MECHANICS, NG_CABINET_MECHANICS } from "./econCountryCabinet";
+import { ECON_COUNTRY_CABINET_MECHANICS, FULL_MINISTRY_MECHANICS } from "./econCountryCabinet";
 import { CA_CABINET_MECHANICS } from "@/lib/countries/ca/cabinet/mechanics";
 import { QC_CABINET_SEATS } from "@/lib/countries/qc/data/qcCabinet";
 import { AB_CABINET_SEATS } from "@/lib/countries/ab/data/abCabinet";
@@ -49,7 +49,7 @@ export const MECHANICS_BY_COUNTRY: Record<string, Record<string, CabinetPosition
   IE: IE_CABINET_MECHANICS,
   DE: DE_CABINET_MECHANICS,
   CN: CN_CABINET_MECHANICS,
-  NG: NG_CABINET_MECHANICS,
+  NG: FULL_MINISTRY_MECHANICS,
   RU: RU_CABINET_MECHANICS,
   DD: DD_CABINET_MECHANICS,
   // Eastern bloc Tier-1 — DD/RU Council of Ministers shape (1953 promotion).
