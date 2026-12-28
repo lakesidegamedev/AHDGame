@@ -1,16 +1,12 @@
 /**
  * Pure succession rules for national executives other than the US presidency.
+ * One entry per country and government type, because an era can change who
+ * leads the executive (RU is a presidium state in 1953 and a presidency in 2027).
  *
- * Plain data in, plain data out: callers pass the vacancy turn and read the
- * resulting deadlines. One entry per country and government type, because an
- * era can change who leads the executive (RU is a presidium state in 1953 and a
- * presidency in 2027).
- *
- * The table holds the deliberate per-country choices. A country can also change
- * system at runtime (a constitutional reform bill, a regime-change peace term, a
- * convention out of a one-party state), which makes any (country, system) pair
- * reachable, so a pair the table does not name falls back to the rule for its
- * system. An unknown system key still throws so bad data cannot pass silently.
+ * A country can also change system at runtime (constitutional reform, a
+ * regime-change peace term, a convention out of a one-party state), so a pair
+ * the table does not name falls back to the rule for its system. An unknown
+ * system key still throws so bad data cannot pass silently.
  */
 
 import type { GovernmentType } from "@/lib/constants/countries";
