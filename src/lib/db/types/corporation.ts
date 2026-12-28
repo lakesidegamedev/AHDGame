@@ -1183,6 +1183,12 @@ export interface Corporation {
    * market cap tier). Absent ⇒ 3 seats (default). Governs how many directors
    * shareholders may elect.
    */
+  /**
+   * Board mode chosen at founding: "none" (0 seats), "simplified" (3 seats, default),
+   * or "full" (up to 5 seats). Public corps with "full" get a slight investor trust boost;
+   * public corps with "none" take a slight trust drag plus regulatory scrutiny risk.
+   */
+  boardMode?: "none" | "simplified" | "full";
   boardSeatCount?: number;
 
   /**

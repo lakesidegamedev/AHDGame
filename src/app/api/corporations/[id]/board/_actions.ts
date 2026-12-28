@@ -12,6 +12,11 @@ import { appointCorporateOfficer } from "@/lib/corporations/commands/appointCorp
 import { CORPORATE_OFFICER_ROLES } from "@/lib/corporations/rules/corporateOfficers";
 import { chairTermExpired } from "@/lib/corporations/board/rules";
 import {
+  boardModeEffects,
+  resizeBoardForMode,
+  resolveBoardMode,
+} from "@/lib/corporations/board/boardMode";
+import {
   UNCONTESTED_BOARD_VOTE_TURNS,
   boardVoteUncontested,
   chairVoteMinTurns,
@@ -88,10 +93,16 @@ const BoardActionSchema = z.discriminatedUnion("action", [
       "spinoff",
       "merger",
       "voting_structure_change",
+      "board_mode_change",
     ]),
     title: z.string().min(1).max(120),
     description: z.string().min(1).max(500),
     superShareMultiplier: z.union([z.number().int().min(2).max(10), z.null()]).optional(),
+    targetBoardMode: z.enum(["none", "simplified", "full"]).optional(),
+  }),
+  z.object({
+    action: z.literal("change_board_mode"),
+    boardMode: z.enum(["none", "simplified", "full"]),
   }),
   z.object({
     action: z.literal("vote_agenda"),
@@ -568,6 +579,14 @@ export async function handleBoardPost(
         }
         targetStructureMultiplier = normalized;
       }
+      if (body.type === "board_mode_change") {
+        if (!body.targetBoardMode) {
+          return errorResponse(400, "Choose a target board mode (none, simplified, or full)");
+        }
+        if (resolveBoardMode(corporation.boardMode) === body.targetBoardMode) {
+          return errorResponse(400, "The board mode is already set to that value");
+        }
+      }
       const proposerSeat =
         (corporation.boardOfDirectors ?? []).find(
           (s) =>
@@ -589,6 +608,9 @@ export async function handleBoardPost(
         abstentions: 0,
         ...(targetStructureMultiplier !== undefined
           ? { superShareMultiplier: targetStructureMultiplier }
+          : {}),
+        ...(body.type === "board_mode_change" && body.targetBoardMode
+          ? { targetBoardMode: body.targetBoardMode }
           : {}),
         ...(body.type === "ceo_confidence" ? { targetCeoId } : {}),
       };
@@ -1148,6 +1170,40 @@ export async function handleBoardPost(
         { $set: { ceoSalary: body.salary, updatedAt: new Date() } }
       );
       return NextResponse.json({ ok: true, message: `CEO salary set to ${body.salary} per day.` });
+    }
+
+    if (body.action === "change_board_mode") {
+      if (!isCeo) {
+        return errorResponse(403, "Only the CEO can enable a board when none exists");
+      }
+      const currentMode = resolveBoardMode(corporation.boardMode);
+      if (currentMode !== "none") {
+        return errorResponse(
+          400,
+          "A board is already active; propose a board mode change vote on the Agenda tab"
+        );
+      }
+      if (body.boardMode === "none") {
+        return errorResponse(400, "The corporation already has no board");
+      }
+      const resized = resizeBoardForMode({
+        existing: [],
+        mode: body.boardMode,
+        totalShares: corporation.totalShares,
+        currentTurn,
+      });
+      await corporationsCollection(db).updateOne(
+        { _id: corporation._id },
+        { $set: { ...resized, updatedAt: new Date() } }
+      );
+      const fx = boardModeEffects({
+        mode: body.boardMode,
+        isPublic: (corporation.publicFloat ?? 0) > 0,
+      });
+      return NextResponse.json({
+        ok: true,
+        message: `Board switched to ${body.boardMode}. ${fx.summary}`,
+      });
     }
 
     if (body.action === "purchase_do_insurance") {

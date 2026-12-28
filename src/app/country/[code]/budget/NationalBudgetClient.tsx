@@ -10,6 +10,7 @@ import { TreasurySettlement } from "@/components/budget/treasury/TreasurySettlem
 import { ServiceFunding } from "@/components/budget/treasury/ServiceFunding";
 import { FiscalStatStrip } from "@/components/budget/treasury/FiscalStatStrip";
 import { AdvisoryStrip } from "@/components/country/AdvisoryStrip";
+import { WhyThisMoved, type DeltaReason } from "@/components/ui/WhyThisMoved";
 import { buildBudgetAdvisories } from "./budgetAdvisories";
 import { displayRevenueEntries } from "@/components/budget/treasury/displayRevenue";
 import { explainSovereignRate } from "@/lib/budget/rules/sovereignRate";
@@ -904,6 +905,62 @@ export function NationalBudgetClient({
           title="Fiscal signals"
           subtitle="Detected from live treasury state — optional if running deliberate policy"
         />
+
+        {(() => {
+          const gdpBase = Math.max(resolveRatioGdp(budget), 1);
+          const toGdpPct = (amount: number) => Math.round((amount / gdpBase) * 1000) / 10;
+          const balance = budget.revenue.total - budget.spending.total;
+          const topRev = [...revenueLines].sort((a, b) => b.amount - a.amount)[0];
+          const topSpend = [...spendingLines].sort((a, b) => b.amount - a.amount)[0];
+          const debtInterest = budget.spending.debtInterest ?? 0;
+          const fiscalReasons: DeltaReason[] = [
+            ...(topRev
+              ? [
+                  {
+                    label: topRev.label,
+                    delta: toGdpPct(topRev.amount),
+                    detail: `Largest revenue line (${formatMoney(topRev.amount)}).`,
+                  },
+                ]
+              : []),
+            ...(topSpend
+              ? [
+                  {
+                    label: topSpend.label,
+                    delta: -toGdpPct(topSpend.amount),
+                    detail: `Largest spending line (${formatMoney(topSpend.amount)}).`,
+                  },
+                ]
+              : []),
+            ...(debtInterest > 0
+              ? [
+                  {
+                    label: "Debt interest",
+                    delta: -toGdpPct(debtInterest),
+                    detail: `Annual interest paid on government debt (${formatMoney(debtInterest)}).`,
+                  },
+                ]
+              : []),
+            ...(data.stateEnterpriseNet != null && data.stateEnterpriseNet !== 0
+              ? [
+                  {
+                    label: "State-owned companies",
+                    delta: toGdpPct(data.stateEnterpriseNet * TURNS_PER_YEAR),
+                    detail: "Annualized profit or loss from state enterprises.",
+                  },
+                ]
+              : []),
+          ];
+          return fiscalReasons.length > 0 ? (
+            <WhyThisMoved
+              title="Why the budget balance moved"
+              summary="Biggest revenue and spending drivers as a share of GDP."
+              totalDelta={toGdpPct(balance)}
+              unit="% GDP"
+              reasons={fiscalReasons}
+            />
+          ) : null;
+        })()}
 
         {isLive && scaledLastSettlement && budget.treasuryCashLocal != null && (
           <TreasurySettlement

@@ -48,7 +48,7 @@ export default function WorldMapTooltip({
       <div className="flex items-center justify-between gap-2">
         <span className="text-body font-semibold">{countryLabel}</span>
         {isAtWar && (
-          <span className="rounded-full border border-danger/50 bg-danger/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-danger">
+          <span className="rounded-full border border-danger/50 bg-danger/15 px-1.5 py-0.5 text-body-sm font-semibold uppercase tracking-wide text-danger">
             At war
           </span>
         )}

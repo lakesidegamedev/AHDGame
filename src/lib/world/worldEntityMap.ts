@@ -15,6 +15,9 @@ export interface BackgroundMacroSummary {
   lastMacroTickTurn: number | null;
   contributionComputedOnTurn: number;
   provenance: "authored-1953" | "estimated-background";
+  flagCode?: string;
+  capital?: string;
+  currencyCode?: string;
 }
 
 export interface WorldEntityMapItem {
