@@ -21,7 +21,7 @@ const NATIONAL_PLEDGES: readonly PolicyPledge[] = [
   {
     key: "skills",
     law: "education.adultSkills",
-    level: 3,
+    level: 4,
     label: "Expand vocational and adult training",
     blurb: "Increase access to retraining and skills programs for adults.",
     policyDomain: "education",
@@ -32,7 +32,7 @@ const NATIONAL_PLEDGES: readonly PolicyPledge[] = [
   {
     key: "preventive-health",
     law: "health.prevention",
-    level: 3,
+    level: 4,
     label: "Invest in preventive healthcare",
     blurb: "Build a broader network for screening, vaccination, and prevention.",
     policyDomain: "health",
@@ -65,7 +65,7 @@ const NATIONAL_PLEDGES: readonly PolicyPledge[] = [
   {
     key: "fiscal-discipline",
     law: "economy.fiscal",
-    level: 3,
+    level: 4,
     label: "Strengthen fiscal discipline",
     blurb: "Set a stronger national framework for managing deficits and debt.",
     policyDomain: "economy",

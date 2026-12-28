@@ -33,6 +33,15 @@ describe("getPresetMonetaryScope", () => {
                 "PL",
                 "RO",
                 "BG",
+                "UKR",
+                "IN",
+                "AU",
+                "KR",
+                "TW",
+                "SA",
+                "IR",
+                "MX",
+                "ZA",
               ]
             : FOREX_ACTIVE_COUNTRIES;
     expect(scope.forexCountries).toEqual(expectedForex);

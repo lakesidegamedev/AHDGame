@@ -19,6 +19,8 @@ import type { State } from "@/lib/db/types/state";
 import type { StockExchangeSnapshot } from "@/lib/db/types/stockExchangeSnapshot";
 import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
+import { getSeedCurrencyCode } from "@/lib/constants/currencies";
+import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { getExchangeApiKey } from "@/lib/stockExchange/rules/exchangeRegistry";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { getMonetaryPolicyScope } from "@/lib/centralBank/helpers";
@@ -370,7 +372,7 @@ async function computeCountryEconomyOutlook(
 
   return {
     countryId,
-    currencyCode: COUNTRY_CONFIGS[countryId].currencyCode,
+    currencyCode: getSeedCurrencyCode(countryId, gameState?.preset ?? DEFAULT_SEED_PRESET),
     currentTurn,
     pulse: {
       gdpMillions: gdp.gdpMillions,

@@ -210,7 +210,19 @@ export async function processOnePartyBillLifecycleForCountry(
         failed: result.transitionedTo.failed ?? 0,
       };
     }
-    return { enacted: 0, failed: 0 };
+    const state = await countryGameStatesCollection(db).findOne(
+      { _id: countryId },
+      { projection: { dissolvedTurn: 1 } }
+    );
+    if (state?.dissolvedTurn != null) return { enacted: 0, failed: 0 };
+    const { runBillLifecycleForConfiguredCountry } =
+      await import("@/lib/turn/billLifecycle/dispatch");
+    return runBillLifecycleForConfiguredCountry(countryId, now, {
+      ...context,
+      db,
+      currentTurn,
+      preset,
+    });
   }
   // Era-resolved, not the flat table: legislature SHAPE is preset-dependent, and this
   // config decides `upperKey` - and therefore `originChambers`, which every stage's

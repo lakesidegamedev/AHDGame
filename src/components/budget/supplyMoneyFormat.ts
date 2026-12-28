@@ -39,7 +39,7 @@ export function formatExactCurrency(
   }).format(roundedCents / 100);
 }
 
-function formatScaledMagnitude(abs: number, sym: string): string {
+export function formatScaledMagnitude(abs: number, sym: string): string {
   if (abs >= 1_000_000_000_000) {
     const t = abs / 1_000_000_000_000;
     return `${sym}${t.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}T`;

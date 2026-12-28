@@ -206,10 +206,17 @@ const ALLOWED_DISCORD_WEBHOOK_HOSTS = new Set([
 export function isAllowedDiscordWebhookUrl(raw: string): boolean {
   try {
     const parsed = new URL(raw);
+    const segments = parsed.pathname.split("/");
     return (
       parsed.protocol === "https:" &&
+      (parsed.port === "" || parsed.port === "443") &&
+      !parsed.username &&
+      !parsed.password &&
+      !parsed.search &&
+      !parsed.hash &&
       ALLOWED_DISCORD_WEBHOOK_HOSTS.has(parsed.hostname.toLowerCase()) &&
-      parsed.pathname.startsWith("/api/webhooks/")
+      parsed.pathname.startsWith("/api/webhooks/") &&
+      !segments.includes("..")
     );
   } catch {
     return false;

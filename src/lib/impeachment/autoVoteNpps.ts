@@ -296,6 +296,10 @@ export async function autoVoteNppsForImpeachmentStage(
   const written: Array<{ nppKey: string; choice: ImpeachmentVoteValue }> = [];
   const now = new Date();
   const seenNppIds = new Set<string>();
+  // NPP blocs are weighted by the chamber frozen on the case when the stage
+  // opened, matching the tally that decides the stage.
+  const chamberSnapshot =
+    impeachment.stage === "house" ? impeachment.houseChamber : impeachment.senateChamber;
   for (const official of officials) {
     if (!official.nppId) continue;
     const nppId = official.nppId.toString();
@@ -320,7 +324,7 @@ export async function autoVoteNppsForImpeachmentStage(
     });
     if (previousVote === choice) continue;
 
-    const weight = official.seatsHeld ?? 1;
+    const weight = chamberSnapshot?.weights[nppKey] ?? official.seatsHeld ?? 1;
     ops.push({
       updateOne: previousVote
         ? {

@@ -911,5 +911,23 @@ describe("US presidential general window", () => {
       ctx: { ...ctx, preIterationActive: true },
     });
     expect(founding).toMatchObject({ cycle: 0, startTurn: 5, primaryEndTurn: 29, endTurn: 53 });
+    const customFounding = pickNextCanonicalCycle({
+      countryId: "US",
+      electionType: "president",
+      prevCycle: 0,
+      currentTurn: 1,
+      ctx: {
+        ...ctx,
+        preIterationActive: true,
+        foundingPrimaryHours: 12,
+        foundingGeneralHours: 12,
+      },
+    });
+    expect(customFounding).toMatchObject({
+      cycle: 0,
+      startTurn: 1,
+      primaryEndTurn: 13,
+      endTurn: 25,
+    });
   });
 });

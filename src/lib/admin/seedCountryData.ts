@@ -60,6 +60,7 @@ import {
   seedFRDemographics,
   seedFRStateMetrics,
   seedFRBaselines,
+  seedFRGovernmentFormation,
   seedITRegions,
   seedITParties,
   seedITDemographics,
@@ -139,7 +140,8 @@ export async function seedAllCountryData(
   preset: string,
   /** See `BootstrapOptions.run`. Absent => today's abort-on-anything behaviour. */
   run?: ResetRunRecord,
-  includeColdWarRepublics = false
+  includeColdWarRepublics = false,
+  regionMode: "full" | "rp" = "full"
 ) {
   // `includeRegionDerived: false` — the region-derived seeders run once from
   // `runRegionDerivedStage` below, after every country has its regions. Running
@@ -219,7 +221,7 @@ export async function seedAllCountryData(
       await seedBRStatePartyOrg(db, resetReference, log, preset);
       await seedBRStateMetrics(db, resetReference, log, preset);
       await seedBRBaselines(db, resetReference, log, preset);
-      await seedBRGovernmentFormation(db, log);
+      await seedBRGovernmentFormation(db, log, preset);
     })(),
 
     // CN and RU share one chain on purpose. `seedRuStatePartyOrg` sits between
@@ -270,6 +272,7 @@ export async function seedAllCountryData(
       await seedFRDemographics(db, resetReference, log, preset);
       await seedFRStateMetrics(db, resetReference, log, preset);
       await seedFRBaselines(db, resetReference, log, preset);
+      await seedFRGovernmentFormation(db, log, preset);
     })(),
 
     pack(async (log) => {
@@ -428,6 +431,26 @@ export async function seedAllCountryData(
       await seedModernTransitionCountry(db, resetReference, log, preset, "RU");
       const { seedBG2027 } = await import("./seed/seedBG2027");
       await seedBG2027(db, resetReference, log, preset);
+      const { seedUKR2027 } = await import("./seed/seedUKR2027");
+      await seedUKR2027(db, resetReference, log, preset);
+      const { seedIN2027 } = await import("./seed/seedIN2027");
+      await seedIN2027(db, resetReference, log, preset);
+      const { seedAU2027 } = await import("./seed/seedAU2027");
+      await seedAU2027(db, resetReference, log, preset);
+      const { seedKR2027 } = await import("./seed/seedKR2027");
+      await seedKR2027(db, resetReference, log, preset);
+      const { seedTW2027 } = await import("./seed/seedTW2027");
+      await seedTW2027(db, resetReference, log, preset);
+      const { seedSA2027 } = await import("./seed/seedSA2027");
+      await seedSA2027(db, resetReference, log, preset);
+      const { seedIR2027 } = await import("./seed/seedIR2027");
+      await seedIR2027(db, resetReference, log, preset);
+      const { seedMX2027 } = await import("./seed/seedMX2027");
+      await seedMX2027(db, resetReference, log, preset);
+      const { seedZA2027 } = await import("./seed/seedZA2027");
+      await seedZA2027(db, resetReference, log, preset);
+      const { seedAR2027 } = await import("./seed/seedAR2027");
+      await seedAR2027(db, resetReference, log, preset);
     })(),
     pack(async (log) => {
       const { seedCA2027 } = await import("./seed/seedCA2027");
@@ -473,9 +496,17 @@ export async function seedAllCountryData(
   const { ensureDemographicBaselines } = await import("./seed/ensureDemographicBaselines");
   await ensureDemographicBaselines(db, log);
 
-  const { reconcileModernRegionPopulation } =
-    await import("./seed/reconcileModernRegionPopulation");
-  await reconcileModernRegionPopulation(db, preset, log);
+  if (regionMode === "rp" && preset === "2027-default") {
+    const { applyRpRegionRollup } = await import("@/lib/world/rp/applyRpRegionRollup");
+    const rpResult = await applyRpRegionRollup(db, log);
+    log(
+      `[rp] Collapsed regions into ${rpResult.statesAfter} active regions across ${rpResult.countriesRolledUp.length} countries`
+    );
+  } else {
+    const { reconcileModernRegionPopulation } =
+      await import("./seed/reconcileModernRegionPopulation");
+    await reconcileModernRegionPopulation(db, preset, log);
+  }
 
   // Stand up the per-region age/sex cohort vectors (the demographic SSOT the turn
   // engine evolves) and stamp turn-0 derived population metrics (sexRatio /
@@ -498,6 +529,6 @@ export async function seedAllCountryData(
   const { runRegionDerivedStage } = await import("./seed/runCoreSeed");
   // Contained: a failure here leaves the region-derived collections short,
   // which the diagnostic's coverage checks now report rather than hide.
-  const stage = () => runRegionDerivedStage(db, { preset, log, reset: resetReference });
+  const stage = () => runRegionDerivedStage(db, { preset, log, reset: resetReference, regionMode });
   await (run ? run.step("build", "runRegionDerivedStage", stage) : stage());
 }

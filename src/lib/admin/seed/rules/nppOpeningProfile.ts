@@ -71,6 +71,133 @@ const PROFILE_SHAPES_2027: Partial<Record<CountryId, readonly SlotShape[]>> = {
     { sectorCount: 2, plantsPerSector: 2 },
     { sectorCount: 2, plantsPerSector: 1 },
   ],
+  // Compact footprint to keep 100–150 turn local worldsims fast.
+  UKR: [
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 1 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
+  FR: [
+    { sectorCount: 4, plantsPerSector: 3 },
+    { sectorCount: 4, plantsPerSector: 2 },
+    { sectorCount: 3, plantsPerSector: 2 },
+  ],
+  BR: [
+    { sectorCount: 3, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 2 },
+  ],
+  // Compact footprints (8–10 plants across 3 slots) keep 100–150 turn local worldsims fast.
+  PL: [
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 1 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
+  TR: [
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
+  IT: [
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
+  SE: [
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 1 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
+  NG: [
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 1 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
+  IN: [
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
+  AU: [
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 1 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
+  KR: [
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 1 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
+  TW: [
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 1 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
+  SA: [
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 1 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
+  IR: [
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 1 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
+  MX: [
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 1 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
+  ZA: [
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 1 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
+  AR: [
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 1 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
+  ES: [
+    { sectorCount: 3, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 1 },
+  ],
+  IE: [
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 1 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
+  AT: [
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 1 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
+  FI: [
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 1 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
+  GR: [
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 1 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
+  HU: [
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 1 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
+  RO: [
+    { sectorCount: 2, plantsPerSector: 2 },
+    { sectorCount: 2, plantsPerSector: 1 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
+  BG: [
+    { sectorCount: 2, plantsPerSector: 1 },
+    { sectorCount: 2, plantsPerSector: 1 },
+    { sectorCount: 1, plantsPerSector: 2 },
+  ],
 };
 
 const DEFAULT_PROFILE_SHAPES_2027: readonly SlotShape[] = [

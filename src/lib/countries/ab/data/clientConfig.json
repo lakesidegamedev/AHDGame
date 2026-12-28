@@ -23,11 +23,7 @@
     "financeMinisterCabinetId": "financeSecretary",
     "regionalBillAssentTitle": "Commissioner",
     "majorPartyIds": ["ASP"],
-    "partyCreationNPPs": {
-      "statesRequired": 2,
-      "lockHomeState": false,
-      "nppsPerState": 1
-    },
+    "partyCreationNPPs": { "statesRequired": 2, "lockHomeState": false, "nppsPerState": 1 },
     "legislature": {
       "name": "Legislative Assembly",
       "path": "/country/ab/legislature",
@@ -91,9 +87,7 @@
       "headOfGovernment": "parliamentary",
       "headOfState": "ceremonial"
     },
-    "lowerElectionSystem": {
-      "snapElectionsAllowed": true
-    },
+    "lowerElectionSystem": { "snapElectionsAllowed": true },
     "centralBank": {
       "name": "Bank of Canada",
       "abbreviation": "BoC",

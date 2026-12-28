@@ -16,6 +16,7 @@ import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
 import { stateDemographicsCollection } from "@/lib/db/repositories/stateDemographics";
 import { stateDemographicTurnoutCollection } from "@/lib/db/repositories/stateDemographicTurnout";
 import { stateBaselinesCollection } from "@/lib/db/repositories/stateBaselines";
+import { governmentFormationsCollection } from "@/lib/db/repositories/governmentFormations";
 
 const TR_REGION_IDS = [
   "TR_IST",
@@ -192,4 +193,23 @@ export async function seedTRBaselines(
     await stateBaselinesCollection(db).updateOne({ _id }, { $set: baselineData }, { upsert: true });
   }
   log(`Seeded ${trStateBaselines.length} TR baselines (preset: ${preset})`);
+}
+
+export async function seedTRGovernmentFormation(
+  db: Db,
+  log: (msg: string) => void,
+  preset?: string
+) {
+  if (preset !== "2027-default") return;
+  const { buildTrGovernmentFormation } =
+    await import("@/lib/countries/tr/data/trGovernmentFormation");
+  const now = new Date();
+  const doc = await buildTrGovernmentFormation(db, now);
+  const { _id, ...formationData } = doc;
+  await governmentFormationsCollection(db).updateOne(
+    { _id },
+    { $set: { ...formationData, createdAt: now, updatedAt: now } },
+    { upsert: true }
+  );
+  log(`Seeded TR government formation (${doc.status})`);
 }

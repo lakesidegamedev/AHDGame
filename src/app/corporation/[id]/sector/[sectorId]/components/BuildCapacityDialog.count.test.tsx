@@ -598,26 +598,57 @@ describe("BuildCapacityDialog count control", () => {
     expect(screen.getByRole("button", { name: /^Build 0 /i })).toHaveProperty("disabled", true);
   });
 
-  it.each(["", "0", "-5", "1000001"])("does not replace an invalid count %j on blur", (value) => {
-    const { input } = renderDialog();
-    fireEvent.change(input, { target: { value } });
-    fireEvent.blur(input);
-    expect(input.value).toBe(value);
-    expect(screen.getByRole("button", { name: /^Build 0 /i })).toHaveProperty("disabled", true);
-    expect(screen.getByText("Build total").nextElementSibling?.textContent).toBe("n/a");
-    expect(screen.queryByTestId("build-cash-after")).toBeNull();
-  });
+  it.each(["", "0", "-5", "99999999999999999999"])(
+    "does not replace an invalid count %j on blur",
+    (value) => {
+      const { input } = renderDialog();
+      fireEvent.change(input, { target: { value } });
+      fireEvent.blur(input);
+      expect(input.value).toBe(value);
+      expect(screen.getByRole("button", { name: /^Build 0 /i })).toHaveProperty("disabled", true);
+      expect(screen.getByText("Build total").nextElementSibling?.textContent).toBe("n/a");
+      expect(screen.queryByTestId("build-cash-after")).toBeNull();
+    }
+  );
 
-  it("submits large energy orders within MAX_BUILD_UNITS_PER_ORDER without hitting a client/server mismatch", () => {
+  it("submits multi-million facility orders across high-quantum sectors without an arbitrary cap", () => {
     const energySize = plantSizeUnits("energy");
-    const maxPlants = Math.min(50_000, Math.floor(MAX_BUILD_UNITS_PER_ORDER / energySize));
-    const formatted = maxPlants.toLocaleString("en-US");
-    const { input, onSubmit } = renderDialog(vi.fn(), plants, "energy");
-    fireEvent.change(input, { target: { value: String(maxPlants) } });
-    fireEvent.click(screen.getByRole("button", { name: new RegExp(`^Build ${formatted} `, "i") }));
-    expect(onSubmit).toHaveBeenCalledTimes(1);
-    expect(onSubmit).toHaveBeenCalledWith(maxPlants * energySize, undefined);
-    expect(maxPlants * energySize).toBeLessThanOrEqual(MAX_BUILD_UNITS_PER_ORDER);
+    const mfgSize = plantSizeUnits("manufacturing");
+    const richPlants = {
+      ...plants,
+      buildQuote: {
+        ...plants.buildQuote,
+        corpCapitalAnchor: 1e14,
+        maxAffordableUnits: 1e14,
+      },
+    } as unknown as PlantsData;
+
+    const energyOrder = 2_000_000;
+    const { input: energyInput, onSubmit: onEnergySubmit } = renderDialog(
+      vi.fn(),
+      richPlants,
+      "energy"
+    );
+    fireEvent.change(energyInput, { target: { value: String(energyOrder) } });
+    fireEvent.click(screen.getByRole("button", { name: /^Build 2,000,000 /i }));
+    expect(onEnergySubmit).toHaveBeenCalledTimes(1);
+    expect(onEnergySubmit).toHaveBeenCalledWith(energyOrder * energySize, undefined);
+    expect(Number.isSafeInteger(energyOrder * energySize)).toBe(true);
+    expect(energyOrder * energySize).toBeLessThanOrEqual(MAX_BUILD_UNITS_PER_ORDER);
+
+    cleanup();
+
+    const mfgOrder = 2_500_000;
+    const { input: mfgInput, onSubmit: onMfgSubmit } = renderDialog(
+      vi.fn(),
+      richPlants,
+      "manufacturing"
+    );
+    fireEvent.change(mfgInput, { target: { value: String(mfgOrder) } });
+    fireEvent.click(screen.getByRole("button", { name: /^Build 2,500,000 /i }));
+    expect(onMfgSubmit).toHaveBeenCalledTimes(1);
+    expect(onMfgSubmit).toHaveBeenCalledWith(mfgOrder * mfgSize, undefined);
+    expect(Number.isSafeInteger(mfgOrder * mfgSize)).toBe(true);
   });
 
   it("cannot submit while the field is empty", () => {

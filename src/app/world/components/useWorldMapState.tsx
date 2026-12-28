@@ -20,12 +20,15 @@ export function useWorldMapState({
   countryAccess,
   worldEntities,
   blocMapData,
+  activeWarCountryIds = [],
 }: {
   countryAccess: CountryAccessMap;
   worldEntities: WorldEntityMapSnapshot;
   blocMapData: BlocMapData;
+  activeWarCountryIds?: readonly string[];
 }) {
   const router = useRouter();
+  const activeWarSet = useMemo(() => new Set<string>(activeWarCountryIds), [activeWarCountryIds]);
   const [selectedMacro, setSelectedMacro] = useState<string | null>(null);
   const inspectableFeatureIds = useMemo(
     () => backgroundMacroFeatureIds(worldEntities),
@@ -119,11 +122,13 @@ export function useWorldMapState({
   );
 
   /**
-   * Tier rendering owns the map in the two "structural" modes. The data
-   * heatmaps (overall / category / metric / party / corps) still need every
-   * feature individually paintable, so they fall back to the legacy path.
+   * Default view (metricFilter.type === "none") uses Paradox-style political
+   * coloring with every country (including background nations) individually
+   * painted and border-highlighted by player/war status. Blocs mode keeps the
+   * merged tier-rendering path.
    */
-  const useTierRendering = metricFilter.type === "none" || metricFilter.type === "blocs";
+  const politicalMode = metricFilter.type === "none";
+  const useTierRendering = metricFilter.type === "blocs";
   const activeTierLookup = useTierRendering ? tierLookup : undefined;
   const activeBlocLookup = metricFilter.type === "blocs" ? blocLookup : undefined;
   const tierLookupRef = useRef(activeTierLookup);
@@ -269,6 +274,7 @@ export function useWorldMapState({
     context: {
       activeBlocLookup,
       activeTierLookup,
+      activeWarSet,
       blocLookup,
       blocLookupRef,
       blocPalette,
@@ -294,6 +300,8 @@ export function useWorldMapState({
       partyData,
       pathRefsMap,
       paths,
+      politicalMode,
+      preset,
       router,
       selectedMacro,
       setCompareMode,

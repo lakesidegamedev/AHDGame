@@ -19,6 +19,15 @@ import { DE_IDENTITY } from "@/lib/countries/de/identity";
 import { CN_IDENTITY } from "@/lib/countries/cn/identity";
 import { IE_IDENTITY } from "@/lib/countries/ie/identity";
 import { CA_IDENTITY } from "@/lib/countries/ca/identity";
+import { IN_IDENTITY } from "@/lib/countries/in/identity";
+import { AU_IDENTITY } from "@/lib/countries/au/identity";
+import { KR_IDENTITY } from "@/lib/countries/kr/identity";
+import { TW_IDENTITY } from "@/lib/countries/tw/identity";
+import { SA_IDENTITY } from "@/lib/countries/sa/identity";
+import { IR_IDENTITY } from "@/lib/countries/ir/identity";
+import { MX_IDENTITY } from "@/lib/countries/mx/identity";
+import { ZA_IDENTITY } from "@/lib/countries/za/identity";
+import { AR_IDENTITY } from "@/lib/countries/ar/identity";
 
 export interface StatsAccent {
   /** Accent gold/brass. */
@@ -62,6 +71,15 @@ export const NATIONAL_STATS_IDENTITY: Partial<Record<CountryId, StatsIdentity>> 
   JP: JP_IDENTITY.stats,
   IE: IE_IDENTITY.stats,
   CA: CA_IDENTITY.stats,
+  IN: IN_IDENTITY.stats,
+  AU: AU_IDENTITY.stats,
+  KR: KR_IDENTITY.stats,
+  TW: TW_IDENTITY.stats,
+  SA: SA_IDENTITY.stats,
+  IR: IR_IDENTITY.stats,
+  MX: MX_IDENTITY.stats,
+  ZA: ZA_IDENTITY.stats,
+  AR: AR_IDENTITY.stats,
 };
 
 /** Neutral fallback for countries without a bespoke identity (e.g. BR, NG). */

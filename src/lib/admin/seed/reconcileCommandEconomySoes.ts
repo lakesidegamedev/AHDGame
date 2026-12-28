@@ -27,6 +27,7 @@ import { loadWorldPreset } from "@/lib/currency/gdpAnchorRate";
 import { NUMERIC_BSON_TYPE } from "@/lib/db/queryHelpers";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { rpRegionIdForSource } from "@/lib/world/rp/rpModeManifest";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
@@ -73,10 +74,9 @@ export async function reconcileCommandEconomySoes(
       { _id: "default" },
       { projection: { commandEconomyEnabled: 1 } }
     ),
-    gameStateCollection(db).findOne(
-      { _id: "current" as never },
-      { projection: { currentYear: 1 } }
-    ),
+    gameStateCollection<{ _id: string; currentYear?: number; regionMode?: "full" | "rp" }>(
+      db
+    ).findOne({ _id: "current" }, { projection: { currentYear: 1, regionMode: 1 } }),
     opts.preset ? Promise.resolve(opts.preset) : loadWorldPreset(db),
   ]);
 
@@ -88,6 +88,9 @@ export async function reconcileCommandEconomySoes(
 
   const preset = opts.preset ?? presetFromDb;
   const year = resolveSeedYear(preset, gameState?.currentYear ?? null);
+  const isRpMode = gameState?.regionMode === "rp";
+  const remapStateId = (countryId: string, stateId: string) =>
+    isRpMode ? (rpRegionIdForSource(countryId, stateId) ?? stateId) : stateId;
 
   const states = await statesCollection(db)
     .find({ _id: { $not: /^NATIONAL_/ } })
@@ -117,9 +120,24 @@ export async function reconcileCommandEconomySoes(
       countryId: s.countryId as CountryId,
     }));
 
-  const seedEntries = generateCountryOwnedSeedData(statesForSeed, preset, true).filter(
-    (e) => e.corporation.soe && commandCountries.includes(e.corporation.countryOwnerId as CountryId)
-  );
+  const seedEntries = generateCountryOwnedSeedData(statesForSeed, preset, true)
+    .filter(
+      (e) =>
+        e.corporation.soe && commandCountries.includes(e.corporation.countryOwnerId as CountryId)
+    )
+    .map((entry) => {
+      if (!isRpMode) return entry;
+      const countryId = entry.corporation.countryOwnerId as string;
+      const headquartersState = remapStateId(countryId, entry.corporation.headquartersState);
+      return {
+        ...entry,
+        corporation: { ...entry.corporation, headquartersState },
+        sectors: entry.sectors.map((sector) => ({
+          ...sector,
+          stateId: remapStateId(countryId, sector.stateId),
+        })),
+      };
+    });
 
   let soesCreated = 0;
   let soesReused = 0;

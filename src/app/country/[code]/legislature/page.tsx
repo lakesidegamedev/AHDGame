@@ -56,6 +56,17 @@ async function ruLegislaturePresentation(): Promise<{
   seats: number;
   generic: boolean;
   ruColdWarRepublicRegions: boolean;
+  lowerChamberKey: string;
+  lowerChamberName: string;
+  lowerChamberDescription: string;
+  upperChamber?: {
+    name: string;
+    seats: number;
+    description: string;
+    elected?: boolean;
+  };
+  governmentTypeLabel: string;
+  descriptor: string;
 }> {
   const db = await getDb();
   const [preset, country] = await Promise.all([
@@ -82,6 +93,19 @@ async function ruLegislaturePresentation(): Promise<{
     ruColdWarRepublicRegions:
       country?.ruColdWarRepublicRegions === true &&
       (preset === "1953-default" || preset === "1979-default"),
+    lowerChamberKey: config.legislature.lowerChamber.key,
+    lowerChamberName: config.legislature.lowerChamber.name,
+    lowerChamberDescription: config.legislature.lowerChamber.description,
+    upperChamber: config.legislature.upperChamber
+      ? {
+          name: config.legislature.upperChamber.name,
+          seats: config.legislature.upperChamber.seats,
+          description: config.legislature.upperChamber.description,
+          elected: config.legislature.upperChamber.elected,
+        }
+      : undefined,
+    governmentTypeLabel: config.governmentTypeLabel,
+    descriptor: config.descriptor,
   };
 }
 
@@ -186,6 +210,21 @@ export default async function LegislaturePage({ params, searchParams }: PageProp
           legislatureName={ru?.name ?? bgName}
           ruColdWarSeats={ru?.ruColdWarRepublicRegions ? ru.seats : undefined}
           generic={ru?.generic}
+          lowerChamberKey={ru?.lowerChamberKey}
+          ruModernConfig={
+            ru && ru.lowerChamberKey !== "sovietOfTheUnion" && !ru.generic
+              ? {
+                  governmentTypeLabel: ru.governmentTypeLabel,
+                  descriptor: ru.descriptor,
+                  lowerChamber: {
+                    name: ru.lowerChamberName,
+                    seats: ru.seats,
+                    description: ru.lowerChamberDescription,
+                  },
+                  upperChamber: ru.upperChamber,
+                }
+              : undefined
+          }
           hungarianElectoralDecisions={hungarianElectoralDecisions}
           bulgarianConstitutionalDecision={
             countryHasFeature("bgUi", id) && preset === "1991-default"

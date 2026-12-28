@@ -173,11 +173,14 @@ export function USMapWithModes({
   mapData,
   config,
   onRegionClick,
+  regionMode,
 }: {
   mapData: MapOverviewResponse | null;
   config: CountryMapViewConfig;
   onRegionClick: (id: string) => void;
+  regionMode?: "full" | "rp";
 }) {
+  const isRpMode = regionMode === "rp";
   const t = useTranslations("elections.atlas");
   const [section, setSection] = useState<"politics" | "metrics">("politics");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -796,7 +799,7 @@ export function USMapWithModes({
                     <>
                       <div className={styles.mapStage}>
                         <RegionalGeoMap
-                          sourceUrl={USA_GEO_URL}
+                          sourceUrl={isRpMode ? "/usa-rp-regions.json" : USA_GEO_URL}
                           regionCodes={liveUSCodes}
                           regionData={
                             mode === "momentum"
@@ -809,16 +812,20 @@ export function USMapWithModes({
                           barData={mode === "momentum" ? momentum.derived.barData : undefined}
                           barScaleMax={mode === "momentum" ? momentum.derived.scaleMax : undefined}
                           labelOverrides={
-                            mode === "electoralAllocation"
-                              ? {
-                                  ...US_LABEL_OVERRIDES,
-                                  ...Object.fromEntries(
-                                    Object.entries(mapData?.electoralVotesByState ?? {}).map(
-                                      ([id, value]) => [id, `${id} ${value}`]
-                                    )
-                                  ),
-                                }
-                              : US_LABEL_OVERRIDES
+                            isRpMode
+                              ? Object.fromEntries(
+                                  (mapData?.regions ?? []).map((r) => [r.id, r.name])
+                                )
+                              : mode === "electoralAllocation"
+                                ? {
+                                    ...US_LABEL_OVERRIDES,
+                                    ...Object.fromEntries(
+                                      Object.entries(mapData?.electoralVotesByState ?? {}).map(
+                                        ([id, value]) => [id, `${id} ${value}`]
+                                      )
+                                    ),
+                                  }
+                                : US_LABEL_OVERRIDES
                           }
                           projection="geoAlbersUsa"
                           projectionConfig={{ scale: 1000 }}
@@ -832,8 +839,8 @@ export function USMapWithModes({
                           // Tiny north-east states drop their label until zoomed in
                           // instead of piling codes on top of each other; hover still
                           // names them.
-                          hideCrowdedLabels
-                          callouts={US_NORTHEAST_CALLOUTS}
+                          hideCrowdedLabels={!isRpMode}
+                          callouts={isRpMode ? undefined : US_NORTHEAST_CALLOUTS}
                           splitMode={senateSplitMode}
                           splitData={splitData}
                           highlightColor="var(--primary)"

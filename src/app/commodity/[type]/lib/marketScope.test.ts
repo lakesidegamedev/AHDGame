@@ -302,6 +302,14 @@ describe("buildCommodityMarketScope", () => {
     expect(scope.marketLabel).toBe("Russia Market");
     expect(scope.marketLabel).not.toContain("GOSPLAN");
   });
+
+  it("names Russia and Ukraine commodity markets after MOEX and PFTS in 2027-default", () => {
+    const data = makeCommodityDetail();
+    const ru2027 = buildCommodityMarketScope(data, "RU", null, "2027-default");
+    const ukr2027 = buildCommodityMarketScope(data, "UKR", null, "2027-default");
+    expect(ru2027.marketLabel).toBe("MOEX Market");
+    expect(ukr2027.marketLabel).toBe("PFTS Market");
+  });
 });
 
 describe("marketing budget scope", () => {

@@ -1,0 +1,100 @@
+{
+  "config": {
+    "id": "MX",
+    "name": "Mexico",
+    "code": "MX",
+    "status": "coming-soon",
+    "flagEmoji": "🇲🇽",
+    "regionLabel": "Macro-Region",
+    "regionLabelPlural": "Macro-Regions",
+    "executiveTitle": "President",
+    "executiveRealmPhrase": "the United Mexican States",
+    "executiveLabel": "Palacio Nacional",
+    "executivePath": "/country/mx/executive",
+    "governmentType": "presidential",
+    "governmentTypeLabel": "Presidential Federal Republic",
+    "descriptor": "A federal presidential republic led by a President serving a single six-year sexenio alongside a bicameral Congress of 500 deputies and 128 senators.",
+    "heroImage": "/static/heroes/countries/mx.webp",
+    "overviewPath": "/country/mx",
+    "mapPath": "/country/mx/map",
+    "currencyCode": "MXN",
+    "centralGovernmentLabel": "Federal Budget",
+    "exchangeName": "BMV",
+    "financeMinisterCabinetId": "minister_of_finance",
+    "majorPartyIds": ["mx_morena", "mx_pan"],
+    "partyCreationNPPs": { "statesRequired": 2, "lockHomeState": false, "nppsPerState": 1 },
+    "executiveTermLimit": {
+      "officeKey": "president",
+      "maxTermsPerCharacter": 1,
+      "blocksRunningMateSelection": false
+    },
+    "legislature": {
+      "name": "Congress of the Union",
+      "path": "/country/mx/legislature",
+      "bicameral": true,
+      "lowerChamber": {
+        "key": "chamberOfDeputies",
+        "name": "Chamber of Deputies",
+        "shortName": "Deputies",
+        "seats": 500,
+        "description": "500-member Chamber of Deputies combining 300 single-member districts and 200 proportional seats for three-year terms."
+      },
+      "upperChamber": {
+        "key": "mxSenate",
+        "name": "Senate of the Republic",
+        "shortName": "Senate",
+        "seats": 128,
+        "description": "128-member Senate representing Mexico's states and proportional national lists for six-year terms.",
+        "elected": true
+      }
+    },
+    "officeTypes": [
+      {
+        "key": "president",
+        "label": "President",
+        "isExecutive": true,
+        "isSubNational": false,
+        "isHeadOfState": true,
+        "labelPlural": "Presidents"
+      },
+      {
+        "key": "deputy",
+        "label": "Federal Deputy",
+        "chamberKey": "chamberOfDeputies",
+        "isExecutive": false,
+        "isSubNational": false,
+        "labelPlural": "Federal Deputies"
+      },
+      {
+        "key": "mxSenate",
+        "label": "Senator",
+        "chamberKey": "mxSenate",
+        "isExecutive": false,
+        "isSubNational": false,
+        "labelPlural": "Senators"
+      },
+      {
+        "key": "centralBankChair",
+        "label": "Governor of Banxico",
+        "isExecutive": false,
+        "isSubNational": false,
+        "labelPlural": "Governors of Banxico"
+      }
+    ],
+    "electionSystems": {
+      "lowerChamber": "ams",
+      "upperChamber": "pr_hareQuota",
+      "headOfState": "fptp"
+    },
+    "lowerElectionSystem": { "snapElectionsAllowed": false },
+    "upperElectionSystem": { "snapElectionsAllowed": false },
+    "centralBank": {
+      "name": "Banco de Mexico",
+      "abbreviation": "Banxico",
+      "heroImage": "/static/heroes/countries/mx.webp",
+      "defaultPrimeRate": 9
+    },
+    "usdExchangeRate": 0.05
+  },
+  "nationalAddressName": "Informe Presidencial"
+}

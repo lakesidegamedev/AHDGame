@@ -49,6 +49,7 @@ import {
   LANDING_TRAY_LINKS,
 } from "@/lib/landing/publicLinks";
 import type { GovernmentType } from "@/lib/constants/countriesCore";
+import type { RegionMode } from "@/lib/world/rp/rpModeManifest";
 import type { EraNation, EraTileKey } from "@/components/landing/eraThemes";
 import type { DiscordInviteStats } from "@/lib/discord/inviteStats";
 
@@ -271,17 +272,22 @@ function LandingListItem({
 export function SandboxHome({
   isSignedIn,
   era = "1979",
+  regionMode = "full",
+  brokerSsoOnly = false,
   playerCounts = {},
   governmentTypes = {},
   discordStats = null,
   world,
   backgroundMacroFeatureIds,
+  activeWarCountryIds = [],
   currentYear,
   launch,
   renderedAt,
 }: {
   isSignedIn: boolean;
   era?: string | number;
+  regionMode?: RegionMode;
+  brokerSsoOnly?: boolean;
   playerCounts?: Record<string, number>;
   /** Live-or-static governmentType per country id (from countryState + COUNTRY_CONFIGS). */
   governmentTypes?: Record<string, GovernmentType>;
@@ -299,6 +305,8 @@ export function SandboxHome({
    * this bundle. The globe draws them apart from unsimulated grey.
    */
   backgroundMacroFeatureIds?: readonly string[];
+  /** Country/entity IDs currently in an active conflict for war borders. */
+  activeWarCountryIds?: readonly string[];
   /** The world's in-game year now. The broadcast headline rolls up to it. */
   currentYear?: number;
   /** Doors open and first turn, resolved on the server. Absent once the world is running. */
@@ -307,12 +315,12 @@ export function SandboxHome({
   renderedAt: string;
 }) {
   const t = useTranslations("auth");
-  const eraConfig = getEraConfig(era);
+  const eraConfig = getEraConfig(era, regionMode);
   const [hoveredBloc, setHoveredBloc] = useState<string | null>(null);
   // Non-null only while the promo countdown is still running.
   const countdown = useCrtCountdown();
   const globeBoxRef = useRef<HTMLDivElement>(null);
-  const posterBase = globePosterBase(eraConfig.id, new Date(renderedAt));
+  const posterBase = globePosterBase(eraConfig.id, new Date(renderedAt), regionMode);
   const globeReady = useGlobeActivation(globeBoxRef, posterBase !== null);
   const [globeDrawn, setGlobeDrawn] = useState(false);
   const markGlobeDrawn = useCallback(() => setGlobeDrawn(true), []);
@@ -370,7 +378,7 @@ export function SandboxHome({
   // Sphere / conflict / crisis theatres for this era, mirroring the world
   // entity manifest. Stable module-level array, so the globe memoises on it.
   const battlegroundFeatureIds = battlegroundFeatureIdsForEra(eraConfig.id);
-  const economicPowerFeatureIds = economicPowerFeatureIdsForEra(eraConfig.id);
+  const economicPowerFeatureIds = economicPowerFeatureIdsForEra(eraConfig.id, regionMode);
   // Czechoslovakia and Yugoslavia drawn over their successors where the era names them.
 
   return (
@@ -426,6 +434,9 @@ export function SandboxHome({
                 economicPowerFeatureIds={economicPowerFeatureIds}
                 backgroundMacroFeatureIds={backgroundMacroFeatureIds}
                 markersFromSm={Boolean(broadcast)}
+                eraYear={eraConfig.year}
+                preset={`${eraConfig.id}-default`}
+                activeWarCountryIds={activeWarCountryIds}
               />
             </div>
           ) : null}
@@ -484,6 +495,16 @@ export function SandboxHome({
                   {t("landing.backToDashboard")}
                   <span aria-hidden="true">→</span>
                 </Link>
+              ) : brokerSsoOnly ? (
+                <>
+                  <a href="/api/auth/broker/login" className={PRIMARY_BUTTON_CLASSES}>
+                    Sign in with A House Divided
+                    <span aria-hidden="true">→</span>
+                  </a>
+                  <Link href="/access" className={SECONDARY_BUTTON_CLASSES}>
+                    Enter invite code
+                  </Link>
+                </>
               ) : (
                 <>
                   <Link href="/register" className={PRIMARY_BUTTON_CLASSES}>
@@ -517,6 +538,7 @@ export function SandboxHome({
                 hidden={false}
                 backgroundIsSimulated={Boolean(backgroundMacroFeatureIds?.length)}
                 counts={broadcast.tierCounts}
+                politicalStyle
               />
             </div>
           </div>
@@ -591,7 +613,11 @@ export function SandboxHome({
             </p>
             <div
               className={`mt-6 grid gap-x-12 gap-y-8 ${
-                byTier ? "lg:grid-cols-[1fr_1fr_2fr]" : "lg:grid-cols-2"
+                byTier
+                  ? rosterGroups.length === 2
+                    ? "lg:grid-cols-[2fr_1fr]"
+                    : "lg:grid-cols-[1fr_1fr_2fr]"
+                  : "lg:grid-cols-2"
               }`}
             >
               {rosterGroups.map(({ id: groupId, label, countries }) => {
@@ -657,13 +683,13 @@ export function SandboxHome({
           <div className="mx-auto max-w-7xl px-5 py-12 sm:px-8 sm:py-16">
             <LandingSectionHeading>
               {t(
-                getEraFlavorCards(era).some((card) => card.kind === "brief")
+                getEraFlavorCards(era, regionMode).some((card) => card.kind === "brief")
                   ? "landing.eraFeatures"
                   : "landing.eraLeaders"
               )}
             </LandingSectionHeading>
             <div className="mt-6">
-              <FlavorCardCarousel staticCards={getEraFlavorCards(era)} />
+              <FlavorCardCarousel staticCards={getEraFlavorCards(era, regionMode)} />
             </div>
             <Link href="/world/crises" className="mt-4 inline-block text-primary hover:underline">
               {t("landing.liveCrises")}
@@ -702,10 +728,22 @@ export function SandboxHome({
             </h2>
             <p className="mx-auto mt-3 max-w-xl text-body-lg text-muted">{eraConfig.closingDek}</p>
             <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-              <Link href={l.closing} className={PRIMARY_BUTTON_CLASSES}>
-                {isSignedIn ? t("landing.backToDashboard") : eraConfig.closingCta}
-                <span aria-hidden="true">→</span>
-              </Link>
+              {isSignedIn ? (
+                <Link href={l.closing} className={PRIMARY_BUTTON_CLASSES}>
+                  {t("landing.backToDashboard")}
+                  <span aria-hidden="true">→</span>
+                </Link>
+              ) : brokerSsoOnly ? (
+                <a href="/api/auth/broker/login" className={PRIMARY_BUTTON_CLASSES}>
+                  Sign in with A House Divided
+                  <span aria-hidden="true">→</span>
+                </a>
+              ) : (
+                <Link href={l.closing} className={PRIMARY_BUTTON_CLASSES}>
+                  {eraConfig.closingCta}
+                  <span aria-hidden="true">→</span>
+                </Link>
+              )}
               {/* Moved out of the hero: the Android build is for people already
                   sold on the game, so it belongs at the bottom of the read. */}
               <a

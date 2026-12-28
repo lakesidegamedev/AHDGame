@@ -136,7 +136,7 @@ export const IT_CONFIG: CountryConfig = {
     abbreviation: "BdI",
     chairTitle: "Governor of the Banca d'Italia",
     defaultPrimeRate: 12,
-    heroImage: "https://flagcdn.com/w640/it.png",
+    heroImage: "/static/heroes/countries/it.webp",
   },
   usdExchangeRate: 0.0012,
   currencyCode: "ITL",
@@ -147,7 +147,7 @@ export const IT_CONFIG: CountryConfig = {
     "The First Republic - a ceremonial President and a fragile Prime Minister governing through a powerful bicameral Parliament, with Europe's largest Communist party in opposition.",
   descriptor:
     "A parliamentary republic where a Prime Minister governs at the confidence of a 630-seat Chamber and a 315-seat Senate, amid the unstable DC-led coalitions of the historic-compromise era.",
-  heroImage: "https://flagcdn.com/w640/it.png",
+  heroImage: "/static/heroes/countries/it.webp",
   entryPath: "/country/it",
   overviewPath: "/country/it",
   mapPath: "/country/it/map",

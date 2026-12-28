@@ -13,7 +13,64 @@ import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { emitBankingAuditEvent } from "@/lib/banking/auditEvents";
-import { getControllingCorporateParent } from "@/lib/corporations/corporateOwnership";
+import { resolveControllingCorporateParent } from "@/lib/corporations/reservedCorporateHoldings";
+import type { Corporation } from "@/lib/db/types/corporation";
+
+export interface LoanActionCaller {
+  userId?: string | ObjectId | null;
+  activeCharacterId?: string | ObjectId | null;
+}
+
+const OWNERSHIP_PROJECTION = {
+  _id: 1,
+  userId: 1,
+  ceoId: 1,
+  ceoType: 1,
+  ceoVacant: 1,
+  countryOwnerId: 1,
+  subsidiaryFormalizedAtTurn: 1,
+  shareholders: 1,
+  totalShares: 1,
+  superShareMultiplier: 1,
+  publicFloat: 1,
+  pendingShareIssuance: 1,
+  pendingIpoShares: 1,
+} as const;
+
+function idHexOf(id: string | ObjectId | null | undefined): string | null {
+  if (!id) return null;
+  return typeof id === "string" ? id : id.toHexString();
+}
+
+async function loadCorporationOwnership(db: Db, id: ObjectId): Promise<Corporation | null> {
+  return corporationsCollection(db).findOne({ _id: id }, { projection: OWNERSHIP_PROJECTION });
+}
+
+async function collectControllingAncestors(
+  db: Db,
+  startCorp: Corporation
+): Promise<{ corpIds: Set<string>; userIds: Set<string>; ceoIds: Set<string> }> {
+  const corpIds = new Set<string>();
+  const userIds = new Set<string>();
+  const ceoIds = new Set<string>();
+  let current: Corporation | null = startCorp;
+
+  for (let depth = 0; depth < 8 && current; depth += 1) {
+    const corpHex = current._id.toHexString();
+    if (corpIds.has(corpHex)) break;
+    corpIds.add(corpHex);
+    if (current.userId) userIds.add(current.userId.toHexString());
+    if (current.ceoId) ceoIds.add(current.ceoId.toHexString());
+
+    const parentRef = await resolveControllingCorporateParent(db, current);
+    if (!parentRef) break;
+    const parentHex = parentRef.corporationId.toHexString();
+    if (corpIds.has(parentHex)) break;
+    current = await loadCorporationOwnership(db, parentRef.corporationId);
+  }
+
+  return { corpIds, userIds, ceoIds };
+}
 
 export type PerformLoanActionResult =
   { ok: true; loan: BankLoan; status: BankLoan["status"] } | { ok: false; error: string };
@@ -65,17 +122,15 @@ export async function performLoanAction(
   db: Db,
   bankCorporationId: ObjectId,
   loanId: ObjectId,
-  action: LoanAction
+  action: LoanAction,
+  caller?: LoanActionCaller
 ): Promise<PerformLoanActionResult> {
   const [bankCorp, loan] = await Promise.all([
     corporationsCollection(db).findOne(
       { _id: bankCorporationId },
       {
         projection: {
-          _id: 1,
-          userId: 1,
-          ceoId: 1,
-          shareholders: 1,
+          ...OWNERSHIP_PROJECTION,
           bankCharter: 1,
         },
       }
@@ -116,15 +171,22 @@ export async function performLoanAction(
   if (!decision.ok) return decision;
 
   if (action === "forgive" && loan.borrowerId) {
+    const bankAncestors = await collectControllingAncestors(db, bankCorp);
+    const callerUserHex = idHexOf(caller?.userId);
+    const callerCharHex = idHexOf(caller?.activeCharacterId);
+
     if (loan.borrowerType === "character") {
       const borrowerChar = await charactersCollection(db).findOne(
         { _id: loan.borrowerId },
         { projection: { _id: 1, userId: 1 } }
       );
-      const sameOwnerUser = Boolean(
-        bankCorp.userId && borrowerChar?.userId && bankCorp.userId.equals(borrowerChar.userId)
-      );
-      const sameCeo = Boolean(bankCorp.ceoId && bankCorp.ceoId.equals(loan.borrowerId));
+      const borrowerUserHex = borrowerChar?.userId?.toHexString() ?? null;
+      const borrowerCharHex = loan.borrowerId.toHexString();
+      const sameOwnerUser =
+        borrowerUserHex !== null &&
+        (bankAncestors.userIds.has(borrowerUserHex) || borrowerUserHex === callerUserHex);
+      const sameCeo =
+        bankAncestors.ceoIds.has(borrowerCharHex) || borrowerCharHex === callerCharHex;
       if (sameOwnerUser || sameCeo) {
         return {
           ok: false,
@@ -134,23 +196,23 @@ export async function performLoanAction(
     } else if (loan.borrowerType === "corporation") {
       const borrowerCorp = await corporationsCollection(db).findOne(
         { _id: loan.borrowerId },
-        { projection: { _id: 1, userId: 1, ceoId: 1, shareholders: 1 } }
+        { projection: OWNERSHIP_PROJECTION }
       );
-      const sameOwnerUser = Boolean(
-        bankCorp.userId && borrowerCorp?.userId && bankCorp.userId.equals(borrowerCorp.userId)
-      );
-      const sameCeo = Boolean(
-        bankCorp.ceoId && borrowerCorp?.ceoId && bankCorp.ceoId.equals(borrowerCorp.ceoId)
-      );
-      const bankParent = getControllingCorporateParent(bankCorp);
-      const borrowerParent = borrowerCorp ? getControllingCorporateParent(borrowerCorp) : null;
-      const relatedCorp =
-        (bankParent && borrowerCorp && bankParent.corporationId.equals(borrowerCorp._id)) ||
-        (borrowerParent && borrowerParent.corporationId.equals(bankCorp._id)) ||
-        (bankParent &&
-          borrowerParent &&
-          bankParent.corporationId.equals(borrowerParent.corporationId));
-      if (sameOwnerUser || sameCeo || relatedCorp) {
+      const borrowerAncestors = borrowerCorp
+        ? await collectControllingAncestors(db, borrowerCorp)
+        : null;
+      const sharedCorp =
+        borrowerAncestors !== null &&
+        [...borrowerAncestors.corpIds].some((id) => bankAncestors.corpIds.has(id));
+      const sharedUser =
+        borrowerAncestors !== null &&
+        ([...borrowerAncestors.userIds].some((id) => bankAncestors.userIds.has(id)) ||
+          (callerUserHex !== null && borrowerAncestors.userIds.has(callerUserHex)));
+      const sharedCeo =
+        borrowerAncestors !== null &&
+        ([...borrowerAncestors.ceoIds].some((id) => bankAncestors.ceoIds.has(id)) ||
+          (callerCharHex !== null && borrowerAncestors.ceoIds.has(callerCharHex)));
+      if (sharedCorp || sharedUser || sharedCeo) {
         return {
           ok: false,
           error:

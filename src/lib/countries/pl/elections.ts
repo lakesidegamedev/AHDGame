@@ -1,5 +1,7 @@
 import type { CountryElections } from "../contract";
 import type { CountryElectionPhaseEntry } from "@/lib/turn/countryPhases";
+import { ensurePLPresidentialElection } from "./elections/perpetual";
+export { ensurePLPresidentialElection };
 import {
   easternBlocElectionsLive,
   ensureEasternBlocAssemblyElections,
@@ -41,6 +43,7 @@ export async function ensurePLSenateElections(now: Date, inFlightTurn?: number):
 const phases: CountryElectionPhaseEntry[] = [
   { name: "plSejmElections", fn: ensurePLElections },
   { name: "plSenateElections", fn: ensurePLSenateElections },
+  { name: "plPresidentialElection", fn: ensurePLPresidentialElection },
 ];
 
 export const PL_ELECTIONS: CountryElections = {

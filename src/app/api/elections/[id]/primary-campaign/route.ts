@@ -6,6 +6,8 @@ import {
 } from "@/lib/elections/executeStateFocusMove";
 import { isPrimaryEnded } from "@/lib/elections/phases";
 import { getGameTime } from "@/lib/time/gameTime";
+import type { CountryId } from "@/lib/constants/countriesCore";
+import { formatRaceRegion } from "@/lib/utils/raceLocationLabel";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -45,6 +47,7 @@ export async function POST(request: Request, { params }: RouteParams) {
       ? { primaryCampaignState: candidate.primaryCampaignState }
       : { primaryCampaignState: { $exists: false } };
 
+    const stateLabel = formatRaceRegion(stateId, (election.countryId ?? "US") as CountryId);
     return await executePresidentialStateFocusMove({
       request,
       db,
@@ -57,9 +60,9 @@ export async function POST(request: Request, { params }: RouteParams) {
       stepName: "primary-campaign-state",
       stateField: "primaryCampaignState",
       alreadyMessage: "You are already campaigning in this state",
-      insufficientPrefix: `Not enough actions. Primary campaigning in ${stateId}`,
+      insufficientPrefix: `Not enough actions. Primary campaigning in ${stateLabel}`,
       conflictMessage: "Your primary campaign state changed. Please refresh and try again.",
-      successMessage: `Now campaigning in ${stateId} during the primary`,
+      successMessage: `Now campaigning in ${stateLabel} during the primary`,
       phase: "primary",
       previousFilter,
       // Reset ticks when moving so in-state accumulation restarts cleanly.

@@ -110,9 +110,22 @@ export async function POST(request: Request) {
           }
         }
 
+        const currentCountryId = auth.character.countryId ?? "US";
+        const isChangingCountry = targetState.countryId !== currentCountryId;
+        if (!isChangingCountry) {
+          const liveRegionCount = await statesCollection(db).countDocuments({
+            countryId: currentCountryId,
+          });
+          if (liveRegionCount <= 1) {
+            return errorResponse(
+              409,
+              "Your country has only one region in this world, so relocation is unavailable."
+            );
+          }
+        }
         if (
           auth.character.homeState === normalizedTarget &&
-          (auth.character.countryId ?? "US") === targetState.countryId
+          currentCountryId === targetState.countryId
         ) {
           return errorResponse(400, "Already in this state/region");
         }
@@ -134,8 +147,6 @@ export async function POST(request: Request) {
           );
         }
 
-        const currentCountryId = auth.character.countryId ?? "US";
-        const isChangingCountry = targetState.countryId !== currentCountryId;
         if (isChangingCountry && auth.isAdmin !== true) {
           const { enabledForPlayers } = await getCountryAccess(targetState.countryId);
           if (!enabledForPlayers) {

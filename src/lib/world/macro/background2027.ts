@@ -47,28 +47,6 @@ export const BACKGROUND_2027_PROFILES: Readonly<Record<string, Background2027Pro
     trendGrowth: 0.03,
     rationale: "Small open economy built on multinational exports; low tax take on a large base.",
   },
-  BR: {
-    fiscalCapacity: 0.33,
-    stability: 0.6,
-    tradeExposure: 0.25,
-    trendGrowth: 0.02,
-    rationale: "Large, fairly closed economy; commodity exporter with polarised politics.",
-  },
-  NG: {
-    fiscalCapacity: 0.1,
-    stability: 0.45,
-    tradeExposure: 0.35,
-    trendGrowth: 0.03,
-    rationale: "Oil-led exports, very thin tax base, security problems in several regions.",
-  },
-  PL: {
-    fiscalCapacity: 0.38,
-    stability: 0.75,
-    tradeExposure: 0.55,
-    trendGrowth: 0.03,
-    rationale: "Fast-converging EU manufacturing hub tied into German supply chains.",
-    scale: { population: 36_260_000, gdpBillions: 1_207 },
-  },
   HU: {
     fiscalCapacity: 0.43,
     stability: 0.7,
@@ -91,40 +69,12 @@ export const BACKGROUND_2027_PROFILES: Readonly<Record<string, Background2027Pro
     trendGrowth: 0.025,
     rationale: "Small open economy joining the euro; frequent snap elections.",
   },
-  FR: {
-    fiscalCapacity: 0.52,
-    stability: 0.72,
-    tradeExposure: 0.35,
-    trendGrowth: 0.011,
-    rationale: "High-tax services economy with slow growth and a fragmented parliament.",
-  },
-  IT: {
-    fiscalCapacity: 0.48,
-    stability: 0.68,
-    tradeExposure: 0.35,
-    trendGrowth: 0.007,
-    rationale: "Manufacturing exporter with high public debt and weak trend growth.",
-  },
   ES: {
     fiscalCapacity: 0.41,
     stability: 0.72,
     tradeExposure: 0.38,
     trendGrowth: 0.018,
     rationale: "Services and tourism led recovery, among the faster large euro economies.",
-  },
-  SE: {
-    fiscalCapacity: 0.48,
-    stability: 0.82,
-    tradeExposure: 0.5,
-    trendGrowth: 0.017,
-    rationale: "Stable, trade-heavy industrial economy with strong public finances.",
-  },
-  TR: {
-    fiscalCapacity: 0.3,
-    stability: 0.5,
-    tradeExposure: 0.35,
-    trendGrowth: 0.03,
-    rationale: "Large manufacturing base held back by high inflation and currency stress.",
   },
   AT: {
     fiscalCapacity: 0.49,
@@ -146,6 +96,49 @@ export const BACKGROUND_2027_PROFILES: Readonly<Record<string, Background2027Pro
     tradeExposure: 0.4,
     trendGrowth: 0.017,
     rationale: "Shipping and tourism economy still carrying very high public debt.",
+  },
+  CA: {
+    fiscalCapacity: 0.41,
+    stability: 0.84,
+    tradeExposure: 0.56,
+    trendGrowth: 0.016,
+    rationale: "Resource and services federation deeply integrated with North American trade.",
+  },
+  PL: {
+    fiscalCapacity: 0.43,
+    stability: 0.74,
+    tradeExposure: 0.58,
+    trendGrowth: 0.03,
+    rationale: "Industrial EU growth economy linking Central European manufacturing and defense.",
+  },
+  SE: {
+    fiscalCapacity: 0.51,
+    stability: 0.86,
+    tradeExposure: 0.52,
+    trendGrowth: 0.015,
+    rationale: "High-tax Nordic export economy anchored in engineering, forestry, and technology.",
+  },
+};
+
+const BACKGROUND_2027_SECTOR_WEIGHT_FALLBACKS: Readonly<
+  Record<string, MacroCountrySeedSpec["sectorWeights"]>
+> = {
+  CA: {
+    real_estate: 13,
+    technology: 7,
+    healthcare: 8,
+    financial: 9,
+    manufacturing: 10,
+    retail: 7,
+    construction: 7,
+    logistics: 6,
+    chemical_industries: 4,
+    defense: 2,
+    media: 5,
+    telecommunications: 4,
+    energy: 7,
+    agriculture: 4,
+    extraction: 7,
   },
 };
 
@@ -213,7 +206,8 @@ export function background2027Resources(
 export function buildBackground2027MacroSpec(countryId: string): MacroCountrySeedSpec {
   const profile = BACKGROUND_2027_PROFILES[countryId];
   if (!profile) throw new Error(`No authored 2027 background profile for ${countryId}.`);
-  const sectorWeights = COUNTRY_SECTOR_WEIGHTS_2027[countryId];
+  const sectorWeights =
+    COUNTRY_SECTOR_WEIGHTS_2027[countryId] ?? BACKGROUND_2027_SECTOR_WEIGHT_FALLBACKS[countryId];
   if (!sectorWeights) throw new Error(`No 2027 sector weights for ${countryId}.`);
   const { population, annualGdpMillions } = background2027Scale(countryId);
   return {

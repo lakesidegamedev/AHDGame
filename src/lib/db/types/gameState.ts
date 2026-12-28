@@ -231,6 +231,8 @@ export interface GameState {
   preset?: string;
   /** Starting parties mode; missing means default. */
   startingPartiesMode?: "default" | "none" | "no-npps";
+  /** Per-world regional resolution mode. Absent reads as "full". */
+  regionMode?: "full" | "rp";
   /**
    * On for fresh worlds (`DEFAULT_GAME_STATE_FLAGS`) since the state GDP unit fix.
    * The commodity ledger then reads each state's GDP in anchor terms (stored
@@ -255,6 +257,10 @@ export interface GameState {
     startedTurn: number;
     /** Raw `currentTurn` at which the founding phase completed. */
     completedTurn?: number;
+    /** Optional override for founding primary duration (turns); defaults to 24. */
+    primaryHours?: number;
+    /** Optional override for founding general duration (turns); defaults to 24. */
+    generalHours?: number;
   };
   /**
    * Additive turn offset that decouples the displayed calendar from the raw

@@ -10,13 +10,13 @@
     "executiveTitle": "First Secretary",
     "executiveRealmPhrase": "Ukraine",
     "executiveLabel": "Soviet",
-    "executivePath": "/country/ua/executive",
+    "executivePath": "/country/ukr/executive",
     "governmentType": "onePartyState",
     "governmentTypeLabel": "One Party State",
     "descriptor": "A one-party Soviet republic governed by the Communist Party of Ukraine through its Supreme Soviet; the Union's second economy, built on Donbas coal, Dnieper metallurgy and the grain of the steppe.",
-    "heroImage": "https://flagcdn.com/w640/ukr.png",
-    "overviewPath": "/country/ua",
-    "mapPath": "/country/ua/map",
+    "heroImage": "/static/heroes/countries/ukr.webp",
+    "overviewPath": "/country/ukr",
+    "mapPath": "/country/ukr/map",
     "currencyCode": "SUR",
     "centralGovernmentLabel": "Central Plan",
     "exchangeName": "GOSPLAN URSR",
@@ -27,7 +27,7 @@
     "partyCreationNPPs": { "statesRequired": 1, "lockHomeState": true, "nppsPerState": 2 },
     "legislature": {
       "name": "Supreme Soviet",
-      "path": "/country/ua/legislature",
+      "path": "/country/ukr/legislature",
       "bicameral": false,
       "lowerChamber": {
         "key": "supremeSoviet",
@@ -86,10 +86,82 @@
     "centralBank": {
       "name": "State Bank (Gosbank)",
       "abbreviation": "Gosbank",
-      "heroImage": "https://flagcdn.com/w640/ukr.png",
+      "heroImage": "/static/heroes/countries/ukr.webp",
       "defaultPrimeRate": 3
     },
     "usdExchangeRate": 1.35
   },
-  "eraOverrides": { "1953-default": { "usdExchangeRate": 0.1111111111111111 } }
+  "eraOverrides": {
+    "2027-default": {
+      "executiveTitle": "President",
+      "executiveLabel": "Presidential Office (Bankova)",
+      "governmentType": "presidential",
+      "governmentTypeLabel": "Semi-Presidential Republic",
+      "descriptor": "A semi-presidential republic governed by the President and Cabinet of Ministers alongside the unicameral 450-seat Verkhovna Rada.",
+      "currencyCode": "UAH",
+      "centralGovernmentLabel": "Cabinet of Ministers",
+      "exchangeName": "PFTS",
+      "exchangeKind": "market",
+      "rulingPartyId": null,
+      "hasLeaderConfidenceModel": false,
+      "majorPartyIds": ["sn", "es", "bat", "holos", "pzzh"],
+      "legislature": {
+        "name": "Verkhovna Rada",
+        "path": "/country/ukr/legislature",
+        "bicameral": false,
+        "lowerChamber": {
+          "key": "verkhovnaRada",
+          "name": "Verkhovna Rada",
+          "shortName": "Rada",
+          "seats": 450,
+          "description": "The unicameral 450-seat parliament of Ukraine, operating under wartime continuity."
+        }
+      },
+      "officeTypes": [
+        {
+          "key": "president",
+          "label": "President",
+          "isExecutive": true,
+          "isSubNational": false,
+          "isHeadOfState": true,
+          "labelPlural": "Presidents"
+        },
+        {
+          "key": "primeMinister",
+          "label": "Prime Minister",
+          "isExecutive": true,
+          "isSubNational": false,
+          "labelPlural": "Prime Ministers"
+        },
+        {
+          "key": "radaDeputy",
+          "label": "People's Deputy",
+          "chamberKey": "verkhovnaRada",
+          "isExecutive": false,
+          "isSubNational": false,
+          "labelPlural": "People's Deputies"
+        },
+        {
+          "key": "centralBankChair",
+          "label": "Governor of the National Bank of Ukraine",
+          "isExecutive": false,
+          "isSubNational": false,
+          "labelPlural": "Governors of the National Bank of Ukraine"
+        }
+      ],
+      "electionSystems": {
+        "lowerChamber": "pr_dhondt",
+        "headOfGovernment": "parliamentary",
+        "headOfState": "fptp"
+      },
+      "centralBank": {
+        "name": "National Bank of Ukraine",
+        "abbreviation": "NBU",
+        "heroImage": "/static/heroes/countries/ukr.webp",
+        "defaultPrimeRate": 13.5
+      },
+      "usdExchangeRate": 0.024096385542168676
+    },
+    "1953-default": { "usdExchangeRate": 0.1111111111111111 }
+  }
 }

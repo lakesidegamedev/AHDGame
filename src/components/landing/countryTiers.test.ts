@@ -203,46 +203,48 @@ describe("2027 landing tiers", () => {
   });
 
   it("colours the computer-run full simulations as Economic Powers", () => {
-    expect(tierOf("826")).toBe("economic"); // United Kingdom
-    expect(tierOf("276")).toBe("economic"); // Germany
-    expect(tierOf("392")).toBe("economic"); // Japan
-    expect(tierOf("156")).toBe("economic"); // China
-    expect(tierOf("643")).toBe("economic"); // Russia
-  });
-
-  it("leaves the fifteen background countries out of the named tiers", () => {
-    // Ireland, Brazil, Nigeria, Poland, Hungary, Romania, Bulgaria, France,
-    // Italy, Spain, Sweden, Turkey, Austria, Finland, Greece.
-    const background = [
-      "372",
-      "076",
-      "566",
-      "616",
-      "348",
-      "642",
-      "100",
+    // UK, DE, JP, CN, RU, FR, BR, UKR, PL, TR, IT, SE, NG, IN, AU, KR, TW, SA, IR, MX, ZA.
+    const expectedEconomicIds = [
+      "826",
+      "276",
+      "392",
+      "156",
+      "643",
       "250",
-      "380",
-      "724",
-      "752",
+      "076",
+      "804",
+      "616",
       "792",
-      "040",
-      "246",
-      "300",
+      "380",
+      "752",
+      "566",
+      "356",
+      "036",
+      "410",
+      "158",
+      "682",
+      "364",
+      "484",
+      "710",
     ];
-    expect(background).toHaveLength(15);
-    for (const id of background) {
-      expect(tierOf(id), id).toBe("background");
-      // The globe paints them as simulated land, apart from unsimulated grey.
-      expect(macro.has(id), id).toBe(true);
+    for (const id of expectedEconomicIds) {
+      expect(tierOf(id), id).toBe("economic");
     }
   });
 
-  it("names exactly two player, five economic and no battleground features", () => {
-    // bi: overlay keys duplicate their owners, so count real map features only.
+  it("promotes the eight former EU background countries into economic powers", () => {
+    const promoted = ["372", "348", "642", "100", "724", "040", "246", "300"];
+    expect(promoted).toHaveLength(8);
+    for (const id of promoted) {
+      expect(tierOf(id), id).toBe("economic");
+      expect(macro.has(id), id).toBe(false);
+    }
+  });
+
+  it("names exactly two player, thirty economic and no battleground features", () => {
     const real = [...lookup.entries()].filter(([key]) => !key.startsWith("bi:"));
     expect(real.filter(([, tier]) => tier === "player")).toHaveLength(2);
-    expect(real.filter(([, tier]) => tier === "economic")).toHaveLength(5);
+    expect(real.filter(([, tier]) => tier === "economic")).toHaveLength(30);
     expect(real.filter(([, tier]) => tier === "battleground")).toHaveLength(0);
   });
 

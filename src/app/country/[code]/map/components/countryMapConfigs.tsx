@@ -150,6 +150,8 @@ export interface CountryMapConfig {
     regionCodes?: string[];
     /** Shared atlas controls: zoom, labels, selection highlight and hover card. */
     mapProps?: MapViewProps;
+    /** World region mode ("rp" selects macro-region shards where available). */
+    regionMode?: "full" | "rp";
   }) => ReactNode;
   /** Computes the per-region color/label/tooltip table for the chosen mode. */
   buildRegionData: (args: BuildRegionDataArgs) => Record<string, MapRegionCell>;
@@ -919,11 +921,17 @@ export const COUNTRY_MAP_CONFIGS: Record<ParliamentaryMapCountryId, CountryMapCo
     })),
     regionListHeading: "All regions",
     headerSubtitle: `${cnRegions.length} regions · ${totalNpcSeats} NPC seats`,
-    renderPaths: ({ regionData, onRegionClick, regionCodes, gameTime, mapProps }) => (
+    renderPaths: ({ regionData, onRegionClick, regionCodes, gameTime, mapProps, regionMode }) => (
       <RegionalGeoMap
         zoomable
         {...mapProps}
-        sourceUrl={isPreHKHandover(gameTime) ? CHINA_GEO_URL_PRE_HANDOVER : CHINA_GEO_URL}
+        sourceUrl={
+          regionMode === "rp"
+            ? "/cn-rp-regions.json"
+            : isPreHKHandover(gameTime)
+              ? CHINA_GEO_URL_PRE_HANDOVER
+              : CHINA_GEO_URL
+        }
         regionCodes={regionCodes ?? [...CN_REGION_CODES]}
         regionData={regionData}
         onRegionClick={onRegionClick}

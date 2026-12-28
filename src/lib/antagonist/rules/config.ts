@@ -22,7 +22,7 @@ export const DEFAULT_EVIL_KEIR_CONFIG: Readonly<EvilKeirConfig> = Object.freeze(
   mode: "off",
   aggression: "opportunistic",
   countries: ["CN", "RU"] as CountryId[],
-  dailyActionCap: 4,
+  dailyActionCap: 6,
   nukeLockoutTurn: 48,
   autoIncludeNppGoverned: true,
 });
@@ -114,7 +114,9 @@ export function hasPlayerHeadOfGovernment(
 ): boolean {
   if (seatedExecutiveHasPlayerCharacter) return true;
   if (!government) return false;
-  return Boolean(government.pmCharacterId ?? government.presidentCharacterId);
+  return Boolean(
+    government.pmCharacterId ?? government.presidentCharacterId ?? government.hosCharacterId
+  );
 }
 
 /** True when a country is governed by an NPP head with no human player character. */

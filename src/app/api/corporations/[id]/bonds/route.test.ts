@@ -53,6 +53,9 @@ vi.mock("@/lib/db/sessionDb", async (original) => ({
   ...(await original<typeof import("@/lib/db/sessionDb")>()),
   withSessionDb: (db: unknown, work: (db: unknown) => unknown) => work(db),
 }));
+vi.mock("@/lib/api/withAtomicEconomicCommand", () => ({
+  withAtomicEconomicCommand: (db: unknown, work: (db: unknown) => unknown) => work(db),
+}));
 vi.mock("@/lib/corporations/redaction", () => ({
   shouldRedactCorporation: vi.fn().mockReturnValue(false),
 }));

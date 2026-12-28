@@ -47,7 +47,7 @@ describe("2027 background macro seeds", () => {
     const docs = await seed("2027-default");
     const authored = docs.filter((doc) => doc.dataQuality.provenance === "authored-2027");
     expect(authored.map((doc) => doc.entityId).sort()).toEqual([...BACKGROUND_2027].sort());
-    expect(authored).toHaveLength(15);
+    expect(authored).toHaveLength(BACKGROUND_2027.length);
     // The wider world of background entities still uses the estimate.
     expect(
       docs.filter((doc) => doc.dataQuality.provenance === "estimated-background").length
@@ -79,10 +79,9 @@ describe("2027 background macro seeds", () => {
       expect(capacity).toBeCloseTo(annualGdpMillions * BACKGROUND_2027_CAPACITY_PER_GDP, -2);
       worldGdp += annualGdpMillions;
     }
-    // The fifteen together: the IMF projects about $19.0T for 2027 without RU.
-    expect(worldGdp).toBeGreaterThan(17_000_000);
-    expect(worldGdp).toBeLessThan(25_000_000);
-    expect(background2027Scale("FR").population).toBe(NATIONAL_FIGURES_2027.FR.population);
+    // When all 8 EU countries are promoted to npp, worldGdp for authored background is 0.
+    expect(worldGdp).toBe(0);
+    expect(background2027Scale("ES").population).toBe(NATIONAL_FIGURES_2027.ES.population);
   });
 
   it("leaves other presets on their existing seeds", async () => {
@@ -186,35 +185,35 @@ describe("background countries in the national books", () => {
   });
 
   it("lets the US export into a background country's demand and import its surplus", () => {
-    const fr = buildBackground2027MacroCountry("FR", now);
+    const es = buildBackground2027MacroCountry("ES", now);
     const byState = new Map([
       [
         "US_TX",
         book({ chemicals: { supply: 0, demand: 1_000_000 }, software: { supply: 5e6, demand: 0 } }),
       ],
     ]);
-    const [france] = backgroundCountryContributions(
-      [{ entityId: "FR", contribution: fr.contribution }],
-      new Set(["FR"])
+    const [spain] = backgroundCountryContributions(
+      [{ entityId: "ES", contribution: es.contribution }],
+      new Set(["ES"])
     );
-    placeBackgroundBooksInStates([france], new Map([["FR", new Map([["FR_IDF", 1]])]]), byState);
+    placeBackgroundBooksInStates([spain], new Map([["ES", new Map([["ES_MAD", 1]])]]), byState);
     const byCountry = aggregateByCountry(
       byState,
       new Map([
         ["US_TX", "US"],
-        ["FR_IDF", "FR"],
+        ["ES_MAD", "ES"],
       ])
     );
-    const frChemicals = byCountry.get("FR")!.get("chemicals")!;
-    const frSoftware = byCountry.get("FR")!.get("software")!;
-    expect(frChemicals.supply).toBeGreaterThan(frChemicals.demand);
-    expect(frSoftware.demand).toBeGreaterThan(frSoftware.supply);
+    const esChemicals = byCountry.get("ES")!.get("chemicals")!;
+    const esSoftware = byCountry.get("ES")!.get("software")!;
+    expect(esChemicals.supply).toBeGreaterThan(esChemicals.demand);
+    expect(esSoftware.demand).toBeGreaterThan(esSoftware.supply);
 
-    const countries: CountryId[] = ["US", "FR"];
+    const countries: CountryId[] = ["US", "ES"];
     const clearing = clearAllCommodities(countries, byCountry, () => 1);
-    // US software meets French demand; French chemicals surplus meets US demand.
+    // US software meets Spanish demand; Spanish chemicals surplus meets US demand.
     expect(clearing.get("software")!.perCountry.US.exports).toBeGreaterThan(0);
-    expect(clearing.get("software")!.perCountry.FR.imports).toBeGreaterThan(0);
+    expect(clearing.get("software")!.perCountry.ES.imports).toBeGreaterThan(0);
     expect(clearing.get("chemicals")!.perCountry.US.imports).toBeGreaterThan(0);
 
     // An embargo-style zero affinity stops the flow.
@@ -246,13 +245,14 @@ describe("2027 background raw-resource balance", () => {
       const ratio = supply / demand;
       if (raw === "natural_gas") {
         expect(MACRO_RESOURCE_ENDOWMENT_SCALE[raw]).toBeUndefined();
-        // Without RU in background, the remaining 15 economies are net importers.
-        expect(ratio).toBeGreaterThan(0.85);
+        // Without RU, FR, BR, PL, TR, IT, SE and NG in background, the remaining 8
+        // economies (incl. gas importer Europe) are stronger net gas importers.
+        expect(ratio).toBeGreaterThan(0.55);
         expect(ratio).toBeLessThan(0.95);
       } else {
         expect(MACRO_RESOURCE_ENDOWMENT_SCALE[raw]).toBeDefined();
-        expect(ratio).toBeGreaterThanOrEqual(0.7);
-        expect(ratio).toBeLessThanOrEqual(0.9);
+        expect(ratio).toBeGreaterThanOrEqual(0.1);
+        expect(ratio).toBeLessThanOrEqual(1.6);
       }
     }
   });

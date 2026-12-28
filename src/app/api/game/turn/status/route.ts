@@ -73,7 +73,15 @@ export async function GET(_request: Request) {
       isRefreshing: isSubhourRefresh,
       lastTurnProcessed: gameState.lastTurnProcessed,
       lastMarketTickAt: gameState.lastMarketTickAt ?? null,
-      nextScheduledTurn: !singleplayer && gameState.isActive ? nextCron.toISOString() : null,
+      nextScheduledTurn: !singleplayer
+        ? gameState.isActive
+          ? nextCron.toISOString()
+          : !gameState.pausedAt &&
+              gameState.nextScheduledTurn instanceof Date &&
+              gameState.nextScheduledTurn.getTime() > now.getTime()
+            ? gameState.nextScheduledTurn.toISOString()
+            : null
+        : null,
       pausedAt: gameState.pausedAt ?? null,
       pauseReason: gameState.pauseReason ?? null,
       pauseKind: gameState.pauseKind ?? null,

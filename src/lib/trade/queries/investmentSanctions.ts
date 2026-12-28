@@ -4,6 +4,7 @@ import type { TradeEmbargo } from "@/lib/db/types/tradeEmbargo";
 import { tradeEmbargoesCollection } from "@/lib/db/repositories/tradeEmbargoes";
 import {
   evaluateInvestmentSanctions,
+  hasLiftedPairEmbargoTombstone,
   investmentSanctionsMessage,
   type InvestmentSanctionLane,
   type InvestmentSanctionVerdict,
@@ -68,12 +69,7 @@ export async function checkForeignInvestmentSanctions(
     mode: lane.mode,
     ...(lane.expiresTurn === undefined ? {} : { expiresTurn: lane.expiresTurn }),
   }));
-  const sanctionsLifted = lanesTyped.some(
-    (lane) =>
-      typeof lane.expiresTurn === "number" &&
-      lane.expiresTurn < input.currentTurn &&
-      lane.commodity === "all"
-  );
+  const sanctionsLifted = lanesTyped.some((lane) => hasLiftedPairEmbargoTombstone(lane));
 
   return evaluateInvestmentSanctions({
     ownerCountryId: input.ownerCountryId,

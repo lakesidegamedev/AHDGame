@@ -1,0 +1,49 @@
+{
+  "config": {
+    "governmentType": "presidential",
+    "regionLabel": "Macro-Region",
+    "legislature": {
+      "name": "National Assembly",
+      "lowerChamber": {
+        "key": "nationalAssembly",
+        "name": "National Assembly",
+        "shortName": "Assembly",
+        "seats": 300,
+        "description": "300-member unicameral National Assembly elected via parallel mixed-member representation for four-year terms."
+      }
+    },
+    "officeTypes": [
+      {
+        "key": "president",
+        "label": "President",
+        "labelPlural": "Presidents",
+        "isExecutive": true,
+        "isSubNational": false,
+        "isHeadOfState": true
+      },
+      {
+        "key": "primeMinister",
+        "label": "Prime Minister",
+        "labelPlural": "Prime Ministers",
+        "isExecutive": true,
+        "isSubNational": false
+      },
+      {
+        "key": "nationalAssemblyMp",
+        "label": "Member of the National Assembly",
+        "labelPlural": "Members of the National Assembly",
+        "chamberKey": "nationalAssembly",
+        "isExecutive": false,
+        "isSubNational": false
+      },
+      {
+        "key": "centralBankChair",
+        "label": "Governor of the BOK",
+        "labelPlural": "Governors of the BOK",
+        "isExecutive": false,
+        "isSubNational": false
+      }
+    ],
+    "lowerElectionSystem": { "snapElectionsAllowed": false }
+  }
+}

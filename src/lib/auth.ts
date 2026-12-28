@@ -21,6 +21,7 @@ import { getValidatedEnv } from "@/lib/config/validatedEnv";
 import { AUTH_COOKIE_NAME } from "@/lib/authCookieName";
 import { getSessionCookieOptions } from "@/lib/auth/sessionCookie";
 import { CHARACTER_GATE_COOKIE } from "@/lib/auth/characterGate";
+import { WORLD_ACCESS_GATE_COOKIE } from "@/lib/auth/worldAccessGate";
 import { unifiedSessionIsCurrent } from "@/lib/auth/unifiedSession";
 import { authConfig } from "@/lib/config/auth";
 import { runtimeConfig } from "@/lib/config/runtime";
@@ -108,9 +109,10 @@ export async function clearAuthCookie(reason: string) {
     if (typeof cookieStore.set !== "function") return;
     const expired = await getSessionCookieOptions({ maxAge: 0 });
     cookieStore.set(AUTH_COOKIE_NAME, "", expired);
-    // Tear down the character-creation hint cookie alongside the session so a
-    // logged-out browser is never redirected to /create-character.
+    // Tear down the character-creation and world-access hint cookies alongside
+    // the session so a logged-out browser is never redirected on stale hints.
     cookieStore.set(CHARACTER_GATE_COOKIE, "", expired);
+    cookieStore.set(WORLD_ACCESS_GATE_COOKIE, "", expired);
   } catch {
     // Some tests and utility-only invocations run without an active request scope.
     // In those contexts we still want the auth guard to fail closed rather than

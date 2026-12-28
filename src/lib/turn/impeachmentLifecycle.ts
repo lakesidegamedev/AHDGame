@@ -13,6 +13,7 @@ import { getExecutiveOfficialFilter } from "@/lib/elections/executiveOfficeFilte
 import { governorOfficialFilter } from "@/lib/db/electedOfficialScope";
 import {
   tallyImpeachmentChamber,
+  snapshotImpeachmentChamber,
   passesHouseImpeachment,
   passesSenateConviction,
 } from "@/lib/impeachment/impeachmentTally";
@@ -181,7 +182,8 @@ async function processImpeachmentLifecycleInTransaction(
         imp.countryId,
         stateChamber,
         stageVotes,
-        imp.state
+        imp.state,
+        imp.senateChamber
       );
       if (passesSenateConviction(tally)) {
         if (await claim(imp, "convicted")) {
@@ -218,9 +220,17 @@ async function processImpeachmentLifecycleInTransaction(
         db,
         imp.countryId,
         getLowerChamberOfficeType(imp.countryId),
-        stageVotes
+        stageVotes,
+        undefined,
+        imp.houseChamber
       );
       if (passesHouseImpeachment(tally)) {
+        // Freeze the upper chamber that opens the Senate stage, so a later
+        // election cannot re-weight the trial's ballots.
+        const upperChamberOffice = getUpperChamberOfficeType(imp.countryId);
+        const senateChamber = upperChamberOffice
+          ? await snapshotImpeachmentChamber(db, imp.countryId, upperChamberOffice)
+          : undefined;
         stageAdvances.push({
           updateOne: {
             filter: { _id: imp._id, stage: "house" },
@@ -228,6 +238,7 @@ async function processImpeachmentLifecycleInTransaction(
               $set: {
                 stage: "senate",
                 senateVotingEndsOnTurn: currentTurn + IMPEACHMENT_SENATE_VOTING_TURNS,
+                ...(senateChamber ? { senateChamber } : {}),
                 updatedAt: now,
               },
               // whippedFromVote is a single map shared by both stages, so a
@@ -249,7 +260,14 @@ async function processImpeachmentLifecycleInTransaction(
     if (imp.senateVotingEndsOnTurn == null || currentTurn < imp.senateVotingEndsOnTurn) continue;
     const upperOffice = getUpperChamberOfficeType(imp.countryId);
     const tally = upperOffice
-      ? await tallyImpeachmentChamber(db, imp.countryId, upperOffice, stageVotes)
+      ? await tallyImpeachmentChamber(
+          db,
+          imp.countryId,
+          upperOffice,
+          stageVotes,
+          undefined,
+          imp.senateChamber
+        )
       : { for: 0, against: 0, seats: 0 };
 
     if (upperOffice && passesSenateConviction(tally)) {

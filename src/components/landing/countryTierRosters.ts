@@ -38,7 +38,6 @@ export const ECONOMIC_POWER_FEATURE_IDS_BY_PRESET: Readonly<Record<string, reado
     "642", // RO
     "752", // SE
     "792", // TR
-    "804", // UKR
   ],
   "1979-default": [
     "040", // AT
@@ -114,13 +113,38 @@ export const ECONOMIC_POWER_FEATURE_IDS_BY_PRESET: Readonly<Record<string, reado
     "276", // DE
     "372", // IE
   ],
-  // UK, DE, JP, CN and RU are NPP-run full simulations in 2027. The 15 background countries, Ireland included, are background-macro economies in the manifest, not economic powers. Re-derived from the manifest by countryTiers.test.ts.
+  // All 29 NPP-run full simulations plus AR in 2027 (30 economic powers). Re-derived from the manifest by countryTiers.test.ts.
   "2027-default": [
-    "156", // CN
-    "276", // DE
-    "392", // JP
-    "643", // RU
-    "826", // UK
+    "032",
+    "036",
+    "040",
+    "076",
+    "100",
+    "156",
+    "158",
+    "246",
+    "250",
+    "276",
+    "300",
+    "348",
+    "356",
+    "364",
+    "372",
+    "380",
+    "392",
+    "410",
+    "484",
+    "566",
+    "616",
+    "642",
+    "643",
+    "682",
+    "710",
+    "724",
+    "752",
+    "792",
+    "804",
+    "826",
   ],
   "2019-default": [
     "156", // CN
@@ -186,7 +210,11 @@ export const BATTLEGROUND_FEATURE_IDS_BY_PRESET: Readonly<Record<string, readonl
 };
 
 /** Economic-Power feature ids for a landing era id (e.g. "1953"). */
-export function economicPowerFeatureIdsForEra(eraId: string): readonly string[] {
+export function economicPowerFeatureIdsForEra(
+  eraId: string,
+  regionMode?: "full" | "rp"
+): readonly string[] {
+  if (eraId === "2027" && regionMode === "rp") return [];
   return ECONOMIC_POWER_FEATURE_IDS_BY_PRESET[`${eraId}-default`] ?? [];
 }
 

@@ -283,7 +283,7 @@ async function executeCharacterActionImpl(
       // Check against home-currency liquid — same bucket the deduct targets.
       // Old check summed savings into "cash on hand" and let savings-heavy
       // players pass, then sent liquid balance negative on deduct.
-      const homeCcy = getHomeCurrency(current);
+      const homeCcy = getHomeCurrency(current, gameState?.preset);
       const cash = getPersonalBalance(current, homeCcy, forexEnabled);
       if (!convertAmount || convertAmount <= 0) {
         return {

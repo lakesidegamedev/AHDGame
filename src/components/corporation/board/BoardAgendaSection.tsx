@@ -34,6 +34,8 @@ interface BoardAgendaSectionProps {
   setAgendaDesc: (val: string) => void;
   agendaWvrMultiplier: string;
   setAgendaWvrMultiplier: (val: string) => void;
+  agendaBoardMode?: "none" | "simplified" | "full";
+  setAgendaBoardMode?: (val: "none" | "simplified" | "full") => void;
   proposing: boolean;
   onProposeAgenda: () => void;
   onVoteAgenda: (agendaId: string, vote: "yes" | "no" | "abstain") => void;
@@ -77,6 +79,8 @@ export default function BoardAgendaSection({
   setAgendaDesc,
   agendaWvrMultiplier,
   setAgendaWvrMultiplier,
+  agendaBoardMode = "simplified",
+  setAgendaBoardMode,
   proposing,
   onProposeAgenda,
   onVoteAgenda,
@@ -134,6 +138,8 @@ export default function BoardAgendaSection({
         return t("typeMerger");
       case "voting_structure_change":
         return t("typeVotingStructureChange");
+      case "board_mode_change":
+        return "Change board mode";
       default:
         return type.replaceAll("_", " ");
     }
@@ -276,6 +282,7 @@ export default function BoardAgendaSection({
                     <option value="voting_structure_change">
                       {t("typeVotingStructureChange")}
                     </option>
+                    <option value="board_mode_change">Change board mode</option>
                   </select>
                 </label>
                 <label className="block text-body-sm text-muted">
@@ -290,6 +297,22 @@ export default function BoardAgendaSection({
                   />
                 </label>
               </div>
+              {agendaType === "board_mode_change" && setAgendaBoardMode && (
+                <label className="block text-body-sm text-muted">
+                  Target board mode
+                  <select
+                    value={agendaBoardMode}
+                    onChange={(e) =>
+                      setAgendaBoardMode(e.target.value as "none" | "simplified" | "full")
+                    }
+                    className={`mt-1 ${BOARD_INPUT_CLASS}`}
+                  >
+                    <option value="none">No board (0 seats)</option>
+                    <option value="simplified">Simplified (3 seats)</option>
+                    <option value="full">Full board (up to 5 seats)</option>
+                  </select>
+                </label>
+              )}
               {agendaType === "voting_structure_change" && (
                 <label className="block text-body-sm text-muted">
                   {t("agendaWvrLabel")}

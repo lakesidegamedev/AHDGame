@@ -43,6 +43,7 @@ async function resetGameWorldInScope(
   assertKnownSeedPreset(options.preset);
   const preset = options.preset;
   const startingParties = resolveStartingPartiesMode(preset, options.startingParties);
+  const regionMode = options.regionMode === "rp" ? "rp" : "full";
   const seedHistorical = startingParties !== "none" && options.seedHistorical !== false;
   const preIteration = options.preIteration === true;
   const now = new Date();
@@ -138,12 +139,15 @@ async function resetGameWorldInScope(
     {
       preset,
       startingParties,
+      regionMode,
       resetDate,
       now,
       selectedVersions,
       iteration: options.iteration,
       iterationHistory: outgoing?.iterationHistory,
       preIteration,
+      foundingPrimaryHours: options.foundingPrimaryHours,
+      foundingGeneralHours: options.foundingGeneralHours,
     },
     configBefore,
     log

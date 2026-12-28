@@ -12,6 +12,7 @@
 
 import { STARTING_YEAR, TURNS_PER_YEAR } from "@/lib/constants/calendar";
 import type { GameState } from "@/lib/db/types/gameState";
+import type { RegionMode } from "@/lib/world/rp/rpModeManifest";
 import { missingPresetEntry } from "@/lib/seeds/contract/seedContractError";
 import { dataPresetFor } from "@/lib/seeds/presetSelector";
 
@@ -36,6 +37,12 @@ export interface CycleAnchorContext {
    * Undefined/false on normal worlds → the canonical schedule is unchanged.
    */
   preIterationActive?: boolean;
+  /** Optional override for founding primary window (turns). Defaults to 24. */
+  foundingPrimaryHours?: number;
+  /** Optional override for founding general window (turns). Defaults to 24. */
+  foundingGeneralHours?: number;
+  /** `GameState.regionMode`: RP mode runs 12-turn general-only races. */
+  regionMode?: RegionMode;
 }
 
 /**
@@ -176,6 +183,8 @@ export interface PresetElectionYears {
   ddVolkskammer: number | null;
   /** First free Polish Sejm election after the Contract Sejm. */
   plSejm?: number | null;
+  /** Polish presidency (2027-default only; 5-year term from the 2025 election). */
+  plPresident?: number | null;
   /** Successor parliamentary elections. Null outside the 1991 preset. */
   csFederalAssembly?: number | null;
   huNationalAssembly?: number | null;
@@ -189,6 +198,14 @@ export interface PresetElectionYears {
   ruDuma?: number | null;
   /** Russian presidency (2027-default only; 6-year term from the 2024 election). */
   ruPresident?: number | null;
+  /** Turkish presidency (2027-default only; 5-year term from the 2023 election). */
+  trPresident?: number | null;
+  /** French presidency (2027-default only; 5-year quinquennat from the 2027 election). */
+  frPresident?: number | null;
+  /** Ukrainian Verkhovna Rada (2027-default only; wartime deferral past 2027 opening). */
+  ukrRada?: number | null;
+  /** Ukrainian presidency (2027-default only; wartime deferral past 2027 opening). */
+  ukrPresident?: number | null;
   /**
    * CA House of Commons. Canada exists only in the 2027 world, so every other
    * preset leaves this unset. The 2025 election resets the four-year fixed-date
@@ -225,6 +242,23 @@ export interface PresetElectionYears {
    * next regular election in 2031.
    */
   rcaAssembly?: number | null;
+  mxDeputies?: number | null;
+  mxSenate?: number | null;
+  mxPresident?: number | null;
+  zaNationalAssembly?: number | null;
+  arDeputies?: number | null;
+  arSenate?: number | null;
+  arPresident?: number | null;
+  inLokSabha?: number | null;
+  inRajyaSabha?: number | null;
+  auHouse?: number | null;
+  krNationalAssembly?: number | null;
+  krPresident?: number | null;
+  twLegislativeYuan?: number | null;
+  twPresident?: number | null;
+  saMajlisAlShura?: number | null;
+  irMajlis?: number | null;
+  irPresident?: number | null;
 }
 
 /**
@@ -555,6 +589,11 @@ export const CANONICAL_REAL_ELECTION_YEARS_BY_PRESET: Record<string, PresetElect
     ruRepublicSoviet: null,
     ruDuma: 2031, // five-year term from the 2026 Duma election
     ruPresident: 2030, // six-year term from the 2024 presidential election
+    trPresident: 2028, // five-year term from the 2023 presidential election
+    frPresident: 2032, // five-year quinquennat following the 2027 election
+    plPresident: 2030, // five-year term following the 2025 Polish presidential election
+    ukrRada: 2029, // deferred wartime cycle past 2027 opening
+    ukrPresident: 2029, // deferred wartime cycle past 2027 opening
     ddVolkskammer: null,
     caCommons: 2029, // fixed-date term from the 2025 election
     qcAssembly: 2030, // fixed-date term from the October 2026 Quebec election
@@ -562,6 +601,23 @@ export const CANONICAL_REAL_ELECTION_YEARS_BY_PRESET: Record<string, PresetElect
     rtxAssembly: 2031, // fixed-date term from the 2027 Texas election
     nenAssembly: 2031, // fixed-date term from the 2027 New England election
     rcaAssembly: 2031, // fixed-date term from the 2027 California election
+    mxDeputies: 2030,
+    mxSenate: 2030,
+    mxPresident: 2030,
+    zaNationalAssembly: 2029,
+    arDeputies: 2029,
+    arSenate: 2029,
+    arPresident: 2027,
+    inLokSabha: 2029,
+    inRajyaSabha: 2028,
+    auHouse: 2028,
+    krNationalAssembly: 2028,
+    krPresident: 2030,
+    twLegislativeYuan: 2028,
+    twPresident: 2028,
+    saMajlisAlShura: 2028,
+    irMajlis: 2028,
+    irPresident: 2028,
   },
 };
 
@@ -623,6 +679,16 @@ export interface CycleAnchors {
   ruDuma: number | null;
   /** `null` outside the 2027 preset. */
   ruPresident: number | null;
+  /** `null` outside the 2027 preset. */
+  trPresident: number | null;
+  /** `null` outside the 2027 preset. */
+  frPresident: number | null;
+  /** `null` outside the 2027 preset. */
+  plPresident: number | null;
+  /** `null` outside the 2027 preset. */
+  ukrRada: number | null;
+  /** `null` outside the 2027 preset. */
+  ukrPresident: number | null;
   /** `null` = no CA election cycle in this era (Canada exists in 2027 only). */
   caCommons: number | null;
   /** `null` = no Quebec Assembly cycle in this era (Quebec can exist in 2027 only). */
@@ -635,6 +701,23 @@ export interface CycleAnchors {
   nenAssembly: number | null;
   /** `null` = no California Assembly cycle in this era (California can exist in 2027 only). */
   rcaAssembly: number | null;
+  mxDeputies: number | null;
+  mxSenate: number | null;
+  mxPresident: number | null;
+  zaNationalAssembly: number | null;
+  arDeputies: number | null;
+  arSenate: number | null;
+  arPresident: number | null;
+  inLokSabha: number | null;
+  inRajyaSabha: number | null;
+  auHouse: number | null;
+  krNationalAssembly: number | null;
+  krPresident: number | null;
+  twLegislativeYuan: number | null;
+  twPresident: number | null;
+  saMajlisAlShura: number | null;
+  irMajlis: number | null;
+  irPresident: number | null;
 }
 
 /** End-of-LARP-year-Y anchor: `(Y − startingYear + 1) × TURNS_PER_YEAR (+ offset)`. */
@@ -705,12 +788,38 @@ export function getCycleAnchors(ctx: CycleAnchorContext): CycleAnchors {
       years.ruUnionCongress == null ? null : endOfYear(years.ruUnionCongress, sy, off),
     ruDuma: years.ruDuma == null ? null : endOfYear(years.ruDuma, sy, off),
     ruPresident: years.ruPresident == null ? null : endOfYear(years.ruPresident, sy, off),
+    trPresident: years.trPresident == null ? null : endOfYear(years.trPresident, sy, off),
+    frPresident: years.frPresident == null ? null : endOfYear(years.frPresident, sy, off),
+    plPresident: years.plPresident == null ? null : endOfYear(years.plPresident, sy, off),
+    ukrRada: years.ukrRada == null ? null : endOfYear(years.ukrRada, sy, off),
+    ukrPresident: years.ukrPresident == null ? null : endOfYear(years.ukrPresident, sy, off),
     caCommons: years.caCommons == null ? null : endOfYear(years.caCommons, sy, off),
     qcAssembly: years.qcAssembly == null ? null : endOfYear(years.qcAssembly, sy, off),
     abAssembly: years.abAssembly == null ? null : endOfYear(years.abAssembly, sy, off),
     rtxAssembly: years.rtxAssembly == null ? null : endOfYear(years.rtxAssembly, sy, off),
     nenAssembly: years.nenAssembly == null ? null : endOfYear(years.nenAssembly, sy, off),
     rcaAssembly: years.rcaAssembly == null ? null : endOfYear(years.rcaAssembly, sy, off),
+    mxDeputies: years.mxDeputies == null ? null : endOfYear(years.mxDeputies, sy, off),
+    mxSenate: years.mxSenate == null ? null : endOfYear(years.mxSenate, sy, off),
+    mxPresident: years.mxPresident == null ? null : endOfYear(years.mxPresident, sy, off),
+    zaNationalAssembly:
+      years.zaNationalAssembly == null ? null : endOfYear(years.zaNationalAssembly, sy, off),
+    arDeputies: years.arDeputies == null ? null : endOfYear(years.arDeputies, sy, off),
+    arSenate: years.arSenate == null ? null : endOfYear(years.arSenate, sy, off),
+    arPresident: years.arPresident == null ? null : endOfYear(years.arPresident, sy, off),
+    inLokSabha: years.inLokSabha == null ? null : endOfYear(years.inLokSabha, sy, off),
+    inRajyaSabha: years.inRajyaSabha == null ? null : endOfYear(years.inRajyaSabha, sy, off),
+    auHouse: years.auHouse == null ? null : endOfYear(years.auHouse, sy, off),
+    krNationalAssembly:
+      years.krNationalAssembly == null ? null : endOfYear(years.krNationalAssembly, sy, off),
+    krPresident: years.krPresident == null ? null : endOfYear(years.krPresident, sy, off),
+    twLegislativeYuan:
+      years.twLegislativeYuan == null ? null : endOfYear(years.twLegislativeYuan, sy, off),
+    twPresident: years.twPresident == null ? null : endOfYear(years.twPresident, sy, off),
+    saMajlisAlShura:
+      years.saMajlisAlShura == null ? null : endOfYear(years.saMajlisAlShura, sy, off),
+    irMajlis: years.irMajlis == null ? null : endOfYear(years.irMajlis, sy, off),
+    irPresident: years.irPresident == null ? null : endOfYear(years.irPresident, sy, off),
   };
 }
 
@@ -721,7 +830,10 @@ export function getCycleAnchors(ctx: CycleAnchorContext): CycleAnchors {
  */
 export function cycleAnchorContextFromGameState(
   gameState:
-    | Pick<GameState, "startingYear" | "preset" | "preIterationTurns" | "preIteration">
+    | Pick<
+        GameState,
+        "startingYear" | "preset" | "preIterationTurns" | "preIteration" | "regionMode"
+      >
     | null
     | undefined
 ): CycleAnchorContext {
@@ -731,5 +843,12 @@ export function cycleAnchorContextFromGameState(
     preset: gameState.preset ?? DEFAULT_CYCLE_ANCHOR_CONTEXT.preset,
     preIterationTurns: gameState.preIterationTurns,
     preIterationActive: gameState.preIteration?.active,
+    ...(gameState.regionMode ? { regionMode: gameState.regionMode } : {}),
+    ...(gameState.preIteration?.primaryHours !== undefined && {
+      foundingPrimaryHours: gameState.preIteration.primaryHours,
+    }),
+    ...(gameState.preIteration?.generalHours !== undefined && {
+      foundingGeneralHours: gameState.preIteration.generalHours,
+    }),
   };
 }

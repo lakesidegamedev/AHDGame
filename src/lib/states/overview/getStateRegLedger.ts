@@ -39,14 +39,19 @@ export interface StateRegLedgerPreloaded {
   parties?: PoliticalParty[];
 }
 
+import { BoundedLruMap, createDbScopedCache } from "@/lib/db/clientScopedCache";
 const STATE_REG_LEDGER_CACHE_TTL_MS = 30_000;
-const stateRegLedgerCache = new WeakMap<
-  Db,
-  Map<string, { expiresAt: number; promise: Promise<StateRegLedgerResult> }>
->();
+const MAX_STATE_REG_LEDGER_ENTRIES = 256;
+const stateRegLedgerCache = createDbScopedCache(
+  () =>
+    new BoundedLruMap<string, { expiresAt: number; promise: Promise<StateRegLedgerResult> }>(
+      MAX_STATE_REG_LEDGER_ENTRIES
+    )
+);
 
 export function resetStateRegLedgerCacheForTests(db?: Db): void {
   if (db) stateRegLedgerCache.delete(db);
+  else stateRegLedgerCache.clear();
 }
 
 export async function getStateRegLedger(
@@ -62,17 +67,13 @@ export async function getStateRegLedger(
   }
   const key = `${dbName}:${args.countryId}:${args.stateId}:${lookback}`;
   const now = Date.now();
-  let dbCache = stateRegLedgerCache.get(db);
-  if (!dbCache) {
-    dbCache = new Map();
-    stateRegLedgerCache.set(db, dbCache);
-  }
+  const dbCache = stateRegLedgerCache.get(db);
   const cached = dbCache.get(key);
   if (cached && cached.expiresAt > now) {
     return cached.promise;
   }
   const promise = loadStateRegLedger(db, args, lookback, preloaded).catch((err) => {
-    const cur = stateRegLedgerCache.get(db);
+    const cur = stateRegLedgerCache.peek(db);
     if (cur?.get(key)?.promise === promise) cur.delete(key);
     throw err;
   });

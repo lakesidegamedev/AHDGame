@@ -57,7 +57,6 @@ function seedPendingCnWorld(db: MockDb, evilKeirConfig: Record<string, unknown>)
     "militaryUnits",
     "conflicts",
     "livingConflicts",
-    "crises",
     "crisisInteractions",
     "tradeEmbargoes",
     "tariffs",
@@ -68,9 +67,6 @@ function seedPendingCnWorld(db: MockDb, evilKeirConfig: Record<string, unknown>)
     "organizationMembershipProposals",
     "organizationLeadershipElections",
     "newsPosts",
-    "diplomaticThreads",
-    "bilateralPacts",
-    "bilateralStanding",
     "nppForeignPolicyDecisions",
     "electedOfficials",
     "countryGameStates",
@@ -378,7 +374,6 @@ describe("antagonist CN pending-government head resolution", () => {
     expect(outcome.body).toMatchObject({ ok: true, executed: false, executionStatus: "rejected" });
     expect(nationalizeSectorMock).not.toHaveBeenCalled();
   });
-
   it("persists coalition agenda directives via set_legislative_agenda and v2 tariff fallback", async () => {
     seedPendingCnWorld(db, {
       enabled: true,

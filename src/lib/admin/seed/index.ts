@@ -125,6 +125,27 @@ export {
 } from "./seedCN";
 export { seedCnBudgets } from "./seedCnBudgets";
 export { seedRuBudgets } from "@/lib/countries/ru/seedRuBudgets";
+export { seedUkrBudgets } from "./seedUkrBudgets";
+export { seedUKR2027, seedUKRGovernmentFormation } from "./seedUKR2027";
+export { seedInBudgets } from "./seedInBudgets";
+export { seedIN2027, seedINGovernmentFormation } from "./seedIN2027";
+export { seedAuBudgets } from "./seedAuBudgets";
+export { seedAU2027, seedAUGovernmentFormation } from "./seedAU2027";
+export { seedKrBudgets } from "./seedKrBudgets";
+export { seedKR2027, seedKRGovernmentFormation } from "./seedKR2027";
+export { seedTwBudgets } from "./seedTwBudgets";
+export { seedTW2027, seedTWGovernmentFormation } from "./seedTW2027";
+export { seedSaBudgets } from "./seedSaBudgets";
+export { seedSA2027, seedSAGovernmentFormation } from "./seedSA2027";
+export { seedIrBudgets } from "./seedIrBudgets";
+export { seedIR2027, seedIRGovernmentFormation } from "./seedIR2027";
+export { seedMxBudgets } from "./seedMxBudgets";
+export { seedMX2027, seedMXGovernmentFormation } from "./seedMX2027";
+export { seedZaBudgets } from "./seedZaBudgets";
+export { seedZA2027, seedZAGovernmentFormation } from "./seedZA2027";
+export { seedArBudgets } from "./seedArBudgets";
+export { seedAR2027, seedARGovernmentFormation } from "./seedAR2027";
+export { seedRussiaUkraineWar2027 } from "./seedRussiaUkraineWar2027";
 export { seedFrBudgets } from "./seedFrBudgets";
 export { seedItBudgets } from "./seedItBudgets";
 export { seedEsBudgets } from "./seedEsBudgets";
@@ -137,6 +158,7 @@ export { seedDdBudgets } from "./seedDdBudgets";
 export { seedCaBudgets } from "./seedCaBudgets";
 export { seedCNWiki } from "./seedCNWiki";
 export { seedNGWiki } from "./seedNGWiki";
+export { seedPLGovernmentFormation } from "./seedModernTransitionCountries";
 
 export {
   seedRURegions,
@@ -155,6 +177,7 @@ export {
   seedFRDemographics,
   seedFRStateMetrics,
   seedFRBaselines,
+  seedFRGovernmentFormation,
 } from "./seedFR";
 export {
   seedITRegions,
@@ -162,6 +185,7 @@ export {
   seedITDemographics,
   seedITStateMetrics,
   seedITBaselines,
+  seedITGovernmentFormation,
 } from "./seedIT";
 export {
   seedESRegions,
@@ -176,6 +200,7 @@ export {
   seedSEDemographics,
   seedSEStateMetrics,
   seedSEBaselines,
+  seedSEGovernmentFormation,
 } from "./seedSE";
 export {
   seedTRRegions,
@@ -183,6 +208,7 @@ export {
   seedTRDemographics,
   seedTRStateMetrics,
   seedTRBaselines,
+  seedTRGovernmentFormation,
 } from "./seedTR";
 export {
   seedGRRegions,

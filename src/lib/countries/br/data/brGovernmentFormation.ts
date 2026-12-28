@@ -1,7 +1,7 @@
 import type { Db } from "mongodb";
 import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";
 import type { ElectedOfficial } from "@/lib/db/types/officials";
-import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
+import { getCountryConfig } from "@/lib/constants/countries";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 
 /**
@@ -21,9 +21,10 @@ import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficia
  */
 export async function buildBrGovernmentFormation(
   db: Db,
-  now: Date
+  now: Date,
+  preset: string
 ): Promise<Omit<GovernmentFormation, "createdAt" | "updatedAt">> {
-  const config = COUNTRY_CONFIGS.BR;
+  const config = getCountryConfig("BR", preset);
   const totalSeats = config.legislature.lowerChamber.seats;
   const majorityThreshold = config.coalitionThreshold;
 

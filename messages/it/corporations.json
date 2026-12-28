@@ -282,7 +282,7 @@
       "demandEstimate": "Conta solo gli ordini pagati inevasi. È spazio di mercato condiviso al netto della capacità inutilizzata nota e in coda, non domanda riservata alla tua società. Capacità sconosciuta rende indisponibile il dimensionamento automatico.",
       "freightDemand": "Controlla la domanda di trasporto merci prima di espandere",
       "cancelBuild": "Annulla",
-      "invalidBuildCount": "Inserisci un numero intero tra 1 e {max, number}.",
+      "invalidBuildCount": "Inserisci un numero intero valido (almeno 1).",
       "reviewLoan": "Completa i dettagli del prestito e il consenso di garanzia per continuare.",
       "paymentTitle": "Come pagare",
       "cashPayment": "Paga con liquidità aziendale",

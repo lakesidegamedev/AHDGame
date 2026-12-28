@@ -26,6 +26,7 @@ const RESET_SWITCH_EXCLUDED_GAME_STATE_FIELDS: ReadonlySet<string> = new Set([
   "isActive",
   "isProcessing",
   "startingPartiesMode",
+  "regionMode",
   "eurozoneEnabled",
 ]);
 

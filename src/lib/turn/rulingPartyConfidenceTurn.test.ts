@@ -332,5 +332,10 @@ describe("processRulingPartyConfidenceTurn", () => {
     expect(state?.leaderCharacterId).toBeNull();
     expect(state?.leaderNppId?.equals(nppId)).toBe(true);
     expect(leaderDocs.has(`CN_${nppId}`)).toBe(false);
+    expect(state?.lastDriverBreakdown).toEqual(result?.lastDriverBreakdown);
+    expect(result?.lastDriverBreakdown.turn).toBe(currentTurn);
+    expect(result?.lastDriverBreakdown.totalDelta).toBe(-7);
+    expect(result?.lastDriverBreakdown.regionMode).toBe("full");
+    expect(result?.lastDriverBreakdown.challengeThreshold).toBe(15);
   });
 });

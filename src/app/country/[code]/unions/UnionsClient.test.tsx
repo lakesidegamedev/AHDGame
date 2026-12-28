@@ -9,6 +9,9 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), back: vi.fn(), replace: vi.fn() }),
   useParams: () => ({ code: "us" }),
 }));
+vi.mock("@/hooks/useWorldFlags", () => ({
+  useWorldFlags: () => ({ preset: "1991-default", eurozoneEnabled: false, loaded: true }),
+}));
 
 // The component names its country through the override-aware hook now, so the
 // stub has to answer as well — otherwise the mock hides the whole module. It

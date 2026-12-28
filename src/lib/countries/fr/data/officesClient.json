@@ -64,6 +64,26 @@
     "upperElectionSystem": { "snapElectionsAllowed": false }
   },
   "eraOverrides": {
+    "2027-default": {
+      "legislature": {
+        "name": "Parliament",
+        "lowerChamber": {
+          "key": "assembleeNationale",
+          "name": "National Assembly",
+          "shortName": "Assemblée",
+          "seats": 577,
+          "description": "577 deputies elected from single-member constituencies by two-round majority vote for five-year terms."
+        },
+        "upperChamber": {
+          "key": "senat",
+          "name": "Senate",
+          "shortName": "Sénat",
+          "seats": 348,
+          "description": "348 senators elected indirectly by an electoral college of local officials for nine-year terms.",
+          "elected": true
+        }
+      }
+    },
     "1953-default": {
       "governmentType": "parliamentaryRepublic",
       "legislature": {

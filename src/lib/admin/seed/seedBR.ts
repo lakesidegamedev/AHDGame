@@ -163,10 +163,12 @@ export async function seedBRStateMetrics(
     });
   }
   const { brStateMetrics } = await import("@/lib/countries/br/data/brStateMetrics");
+  const { brStateMetrics2027 } = await import("@/lib/countries/br/data/brStateMetrics2027");
   const { applyEra1991Adjustments } = await import("@/lib/countries/us/data/usStateMetrics1991");
   const { getRegionMetricPresets, applyMetricPresetToMetrics } =
     await import("@/lib/seeds/metricPresets");
   const { applyEra1953Adjustments } = await import("@/lib/countries/us/data/usStateMetricsEra1953");
+  const sourceMetrics = preset === "2027-default" ? brStateMetrics2027 : brStateMetrics;
   const transformed =
     preset === "1991-default"
       ? brStateMetrics.map(applyEra1991Adjustments)
@@ -177,7 +179,7 @@ export async function seedBRStateMetrics(
           // were not, so each country also spent hundreds of turns gliding down
           // toward a target it never started near.
           brStateMetrics.map(applyEra1953Adjustments)
-        : brStateMetrics;
+        : sourceMetrics;
   // Overlay the per-region/era authored values for the new ROOT metrics (both eras authored).
   const bundle = transformed.map((metric) => {
     const overlay = getRegionMetricPresets("BR", String(metric._id), preset);
@@ -204,6 +206,7 @@ export async function seedBRBaselines(
     });
   }
   const { brStateBaselines } = await import("@/lib/countries/br/data/brStateBaselines");
+  const { brStateBaselines2027 } = await import("@/lib/countries/br/data/brStateBaselines2027");
   const { getRegionMetricPresets, applyMetricPresetToBaseline } =
     await import("@/lib/seeds/metricPresets");
   const is1991 = preset === "1991-default";
@@ -218,7 +221,8 @@ export async function seedBRBaselines(
   const { applyEra1979BaselineAdjustments } = is1979
     ? await import("@/lib/countries/us/data/usStateBaselines1979")
     : { applyEra1979BaselineAdjustments: <T>(x: T): T => x };
-  for (const raw of brStateBaselines) {
+  const sourceBaselines = preset === "2027-default" ? brStateBaselines2027 : brStateBaselines;
+  for (const raw of sourceBaselines) {
     const adjusted = is1991
       ? applyEra1991BaselineAdjustments(raw)
       : is1953
@@ -232,14 +236,18 @@ export async function seedBRBaselines(
     const { _id, ...baselineData } = baseline;
     await stateBaselinesCollection(db).updateOne({ _id }, { $set: baselineData }, { upsert: true });
   }
-  log(`Seeded ${brStateBaselines.length} BR baselines (preset: ${preset})`);
+  log(`Seeded ${sourceBaselines.length} BR baselines (preset: ${preset})`);
 }
 
-export async function seedBRGovernmentFormation(db: Db, log: (msg: string) => void) {
+export async function seedBRGovernmentFormation(
+  db: Db,
+  log: (msg: string) => void,
+  preset: string
+) {
   const { buildBrGovernmentFormation } =
     await import("@/lib/countries/br/data/brGovernmentFormation");
   const now = new Date();
-  const doc = await buildBrGovernmentFormation(db, now);
+  const doc = await buildBrGovernmentFormation(db, now, preset);
   const { _id, ...formationData } = doc;
   await governmentFormationsCollection(db).updateOne(
     { _id },

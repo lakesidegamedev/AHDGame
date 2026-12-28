@@ -163,16 +163,14 @@ export function hasComprehensiveBilateralBlock(
 function isSanctionLiftForPair(
   lanes: readonly InvestmentSanctionLane[],
   countryA: string,
-  countryB: string,
-  currentTurn: number
+  countryB: string
 ): boolean {
   return lanes.some((lane) => {
-    if (lane.commodity !== "all" || lane.mode !== "block") return false;
-    const samePair =
+    if (!hasLiftedPairEmbargoTombstone(lane)) return false;
+    return (
       (lane.sourceCountry === countryA && lane.targetCountry === countryB) ||
-      (lane.sourceCountry === countryB && lane.targetCountry === countryA);
-    if (!samePair) return false;
-    return typeof lane.expiresTurn === "number" && lane.expiresTurn < currentTurn;
+      (lane.sourceCountry === countryB && lane.targetCountry === countryA)
+    );
   });
 }
 
@@ -189,8 +187,7 @@ export function isRussia2027InvestmentLockout(input: {
   if (input.sanctionsLifted === true) return false;
   if (
     input.lanes &&
-    typeof input.currentTurn === "number" &&
-    isSanctionLiftForPair(input.lanes, input.ownerCountryId, input.hostCountryId, input.currentTurn)
+    isSanctionLiftForPair(input.lanes, input.ownerCountryId, input.hostCountryId)
   ) {
     return false;
   }
@@ -219,7 +216,11 @@ export function isComprehensiveEmbargoActive(
   return embargo.expiresTurn === undefined || embargo.expiresTurn >= currentTurn;
 }
 
-export function hasLiftedPairEmbargoTombstone(embargo: InvestmentSanctionsEmbargoFact): boolean {
+export function hasLiftedPairEmbargoTombstone(
+  embargo: Pick<InvestmentSanctionsEmbargoFact, "commodity" | "mode"> & {
+    expiresTurn?: number | null;
+  }
+): boolean {
   return embargo.commodity === "all" && embargo.mode === "block" && embargo.expiresTurn === -1;
 }
 

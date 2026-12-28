@@ -7,9 +7,12 @@ import {
 } from "@/lib/constants/countries";
 import type { NPP } from "@/lib/db/types/npp";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { governmentFormationsCollection } from "@/lib/db/repositories/governmentFormations";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
+import { isBackgroundInPreset } from "@/lib/world/eraRoster";
+import { isRpBackgroundCountry, type RegionMode } from "@/lib/world/rp/rpModeManifest";
 import {
   hasPlayerHeadOfGovernment,
   isEvilKeirTargetedCountry,
@@ -234,9 +237,24 @@ export async function inspectGovernmentHeadOwnership(
 export async function listEligibleAntagonistCountries(
   db: Db,
   config: EvilKeirConfig,
-  preset?: string | null
+  preset?: string | null,
+  regionMode?: RegionMode
 ): Promise<CountryId[]> {
   if (!config.enabled || config.mode === "off") return [];
+  let resolvedRegionMode = regionMode;
+  let resolvedPreset = preset;
+  if (resolvedRegionMode === undefined || resolvedPreset == null) {
+    const gs = await gameStateCollection(db).findOne(
+      { _id: "current" },
+      { projection: { regionMode: 1, preset: 1 } }
+    );
+    if (resolvedRegionMode === undefined) {
+      resolvedRegionMode = gs?.regionMode === "rp" ? "rp" : "full";
+    }
+    if (resolvedPreset == null) {
+      resolvedPreset = gs?.preset ?? null;
+    }
+  }
   const candidates = new Set<CountryId>(config.countries);
 
   if (config.autoIncludeNppGoverned !== false) {
@@ -264,6 +282,8 @@ export async function listEligibleAntagonistCountries(
     for (const gov of formations) {
       const id = gov._id as CountryId;
       if (!(id in COUNTRY_CONFIGS)) continue;
+      if (isBackgroundInPreset(resolvedPreset, id)) continue;
+      if (isRpBackgroundCountry(resolvedPreset, id, resolvedRegionMode)) continue;
       if (hasPlayerHeadOfGovernment(gov)) {
         candidates.delete(id);
         continue;
@@ -272,10 +292,41 @@ export async function listEligibleAntagonistCountries(
         candidates.add(id);
       }
     }
+
+    // Presidential systems (notably US) often record the seated head only on
+    // `electedOfficials` rather than on `governmentFormations`, so discover
+    // NPP-led executives there too while still yielding to player heads and
+    // respecting RP background exclusions.
+    const officialHeads = await electedOfficialsCollection<{
+      countryId?: string;
+      characterId?: ObjectId | null;
+      nppId?: ObjectId | null;
+    }>(db)
+      .find(
+        {
+          officeType: { $in: [...EXECUTIVE_FALLBACK_OFFICE_TYPES] },
+          $or: [{ nppId: { $ne: null } }, { characterId: { $ne: null } }],
+        },
+        { projection: { countryId: 1, characterId: 1, nppId: 1 } }
+      )
+      .limit(200)
+      .toArray();
+    for (const row of officialHeads) {
+      const id = row.countryId as CountryId | undefined;
+      if (!id || !(id in COUNTRY_CONFIGS)) continue;
+      if (isBackgroundInPreset(resolvedPreset, id)) continue;
+      if (isRpBackgroundCountry(resolvedPreset, id, resolvedRegionMode)) continue;
+      if (row.characterId != null) continue;
+      if (row.nppId != null && !candidates.has(id)) {
+        candidates.add(id);
+      }
+    }
   }
 
   const eligible: CountryId[] = [];
   for (const countryId of [...candidates].sort()) {
+    if (isBackgroundInPreset(resolvedPreset, countryId)) continue;
+    if (isRpBackgroundCountry(resolvedPreset, countryId, resolvedRegionMode)) continue;
     const gov = await governmentFormationsCollection<
       GovernmentHeadOwnership & { _id: string; status?: string }
     >(db).findOne(
@@ -292,7 +343,7 @@ export async function listEligibleAntagonistCountries(
         },
       }
     );
-    const ownership = await inspectGovernmentHeadOwnership(db, countryId, gov, preset);
+    const ownership = await inspectGovernmentHeadOwnership(db, countryId, gov, resolvedPreset);
     if (isEvilKeirTargetedCountry(config, countryId, null, ownership)) {
       eligible.push(countryId);
     }

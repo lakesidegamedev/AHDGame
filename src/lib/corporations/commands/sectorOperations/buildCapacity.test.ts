@@ -720,20 +720,21 @@ describe("buildCapacity — build", () => {
     expect(db.collectionMocks.corporateSectors.updateOne).not.toHaveBeenCalled();
   });
 
-  it("rejects non-positive and absurd unit counts while accepting large energy orders within the cap", async () => {
+  it("rejects non-positive and unsafe unit counts while accepting multi-billion-unit previews", async () => {
     await wireMocks(sectorDoc());
     expect((await buildCapacity(request({ action: "build", units: 0 }), { params })).status).toBe(
       400
     );
     expect(
-      (await buildCapacity(request({ action: "build", units: 250_000_001 }), { params })).status
-    ).toBe(400);
-    expect(
-      (await buildCapacity(request({ action: "build", units: 1e15 }), { params })).status
+      (
+        await buildCapacity(request({ action: "build", units: Number.MAX_SAFE_INTEGER + 1 }), {
+          params,
+        })
+      ).status
     ).toBe(400);
     expect(
       (
-        await buildCapacity(request({ action: "build", units: 12_500_000, preview: true }), {
+        await buildCapacity(request({ action: "build", units: 12_500_000_000, preview: true }), {
           params,
         })
       ).status
@@ -1229,5 +1230,29 @@ describe("buildCapacity — material-gated capex (Phase 2)", () => {
     expect(res.status).toBe(403);
     expect(db.collectionMocks.corporations.updateOne).not.toHaveBeenCalled();
     expect(db.collectionMocks.corporateSectors.updateOne).not.toHaveBeenCalled();
+  });
+
+  it("accepts multi-billion-unit build orders above the legacy 250M cap when affordable", async () => {
+    const energySize = plantSizeUnits("energy");
+    const units = 2_000_000 * energySize; // 12.5B units = 2,000,000 energy facilities
+    await wireMocks(sectorDoc({ sectorType: "energy", capitalStock: units }));
+    const { resolveCorporation } = await import("@/lib/api/corporations/resolveQuery");
+    vi.mocked(resolveCorporation).mockResolvedValue({
+      ok: true,
+      corporation: { ...corporation, liquidCapital: 1e16 },
+    } as never);
+    const previewRes = await buildCapacity(request({ action: "build", units, preview: true }), {
+      params,
+    });
+    expect(previewRes.status).toBe(200);
+    const previewBody = (await previewRes.json()) as { units: number; affordable: boolean };
+    expect(previewBody.units).toBe(units);
+    expect(previewBody.affordable).toBe(true);
+
+    const buildRes = await buildCapacity(request({ action: "build", units }), { params });
+    expect(buildRes.status).toBe(201);
+    const queue = sectorSet().buildQueue as Array<Record<string, unknown>>;
+    expect(queue).toHaveLength(1);
+    expect(queue[0].unitsOrdered).toBe(units);
   });
 });

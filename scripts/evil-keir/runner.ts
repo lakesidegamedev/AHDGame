@@ -3,7 +3,8 @@
  * Standalone Project Evil Keir runner.
  *
  * Runs strictly outside processTurn as independent state brains for any
- * full-simulation country configured in `evilKeirConfig.countries`.
+ * full-simulation country configured in `evilKeirConfig.countries` or
+ * discovered via `--auto` from `/api/internal/antagonist/eligible`.
  * Built-in doctrines cover RU, CN, DE, UK and JP; other countries get a
  * coalition fallback doctrine.
  *
@@ -24,7 +25,7 @@ type SupportedCountry = AntagonistRunnerCountry;
 
 interface RunnerState {
   doctrineId: string;
-  countryId: SupportedCountry;
+  countryId: CountryId;
   lastTurn: number | null;
   lastRunAt: string | null;
   lastAction: string | null;
@@ -46,7 +47,7 @@ interface CliOptions {
   concurrency: number;
 }
 
-const MAX_CONCURRENCY = 18;
+const MAX_CONCURRENCY = 20;
 
 function isSupportedCountry(value: string): value is SupportedCountry {
   return ALL_COUNTRY_IDS.includes(value as CountryId);
@@ -127,7 +128,7 @@ function parseCliArgs(argv: string[]): CliOptions {
   };
 }
 
-function emptyState(countryId: SupportedCountry, doctrineId: string): RunnerState {
+function emptyState(countryId: CountryId, doctrineId: string): RunnerState {
   return {
     doctrineId,
     countryId,
@@ -144,7 +145,7 @@ function emptyState(countryId: SupportedCountry, doctrineId: string): RunnerStat
 
 async function readState(
   filePath: string,
-  countryId: SupportedCountry,
+  countryId: CountryId,
   doctrineId: string
 ): Promise<RunnerState> {
   try {
@@ -219,7 +220,7 @@ function parseConfiguredCountries(brief: {
 }
 
 async function runCountryOnce(
-  countryId: SupportedCountry,
+  countryId: CountryId,
   token: string,
   options: CliOptions
 ): Promise<{ configuredCountries: SupportedCountry[] }> {
@@ -255,7 +256,7 @@ async function runCountryOnce(
   }
 
   const llm = await callAntagonistLlm({
-    countryId: countryId as CountryId,
+    countryId,
     messages: [
       { role: "system", content: doctrine.systemPrompt },
       {
@@ -264,6 +265,7 @@ async function runCountryOnce(
           doctrine: doctrine.id,
           policyGoals: state.policyGoals,
           recentMemory: state.recentMemory.slice(-5),
+          lastPolicyGoals: state.lastPolicyGoals,
           brief,
         }),
       },
@@ -349,7 +351,7 @@ async function main(): Promise<void> {
   }
 
   const options = parseCliArgs(process.argv.slice(2));
-  const resolvePassCountries = async (): Promise<CountryId[]> => {
+  const resolveInitialCountries = async (): Promise<SupportedCountry[]> => {
     if (!options.auto) return options.countries;
     const res = await fetch(`${options.baseUrl}/api/internal/antagonist/eligible`, {
       headers: { Authorization: `Bearer ${token}` },
@@ -365,8 +367,7 @@ async function main(): Promise<void> {
     return discovered.length > 0 ? discovered : options.countries;
   };
   const runPass = async () => {
-    const seedCountries = await resolvePassCountries();
-    let queue: SupportedCountry[] = [...seedCountries];
+    let queue: SupportedCountry[] = [...(await resolveInitialCountries())];
     const scheduled = new Set<SupportedCountry>(queue);
     for (let wave = 0; wave < 3 && queue.length > 0; wave += 1) {
       const batch = queue;

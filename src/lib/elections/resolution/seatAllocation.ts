@@ -260,8 +260,13 @@ export function allocateSeats(
   // `getHouseSeats(preset)` to allocate with the active preset's apportionment
   // (e.g. the 1990 census for a 1991 game). Commons likewise: pass
   // `getUkCommonsSeats(preset)` so 1953 worlds do not seat the modern 650 map.
-  const authoritativeSeats =
-    electionType === "house"
+  // RP macro-regions and *_ALL national regions are absent from legacy seat maps,
+  // so always trust the live election doc's totalSeats for them.
+  const isRpRegion =
+    typeof state === "string" && (/_ALL$/.test(state) || /^(US|CN|RU)_/.test(state));
+  const authoritativeSeats = isRpRegion
+    ? totalSeats
+    : electionType === "house"
       ? (houseSeats[state!] ?? totalSeats)
       : electionType === "commons" || electionType === "snap_commons"
         ? (commonsSeats[state!] ?? totalSeats)

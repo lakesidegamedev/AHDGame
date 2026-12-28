@@ -248,4 +248,126 @@ describe("successor-country profile server rendering", () => {
       expect(html).not.toContain("Infinity");
     }
   );
+
+  it.each([
+    ["UKR", "UKR_ALL", "Ukraine", null, null],
+    ["AU", "AU_ALL", "Australia", 4.5, -3.2],
+  ] as const)(
+    "loads and renders 2027 RP profile %s / %s (econ=%s, social=%s)",
+    async (countryId, homeState, name, cachedEconomicLean, cachedSocialLean) => {
+      const userId = new ObjectId();
+      const characterId = new ObjectId();
+      const { getAuthUser } = await import("@/lib/auth");
+      vi.mocked(getAuthUser).mockResolvedValue({
+        userId: userId.toHexString(),
+        username: "rp-profile-test",
+        isAdmin: false,
+      } as never);
+      const { getDb } = await import("@/lib/mongodb");
+      vi.mocked(getDb).mockResolvedValue(
+        profileDb({
+          users: [
+            { _id: userId, activeCharacterId: characterId, createdAt: new Date("2026-12-27") },
+          ],
+          characters: [
+            {
+              _id: characterId,
+              userId,
+              sequentialId: 200,
+              name: `${countryId} RP Profile Test`,
+              countryId,
+              homeState,
+              party: "independent",
+              policies: { economic: 1, social: -1 },
+              donorBaseLevel: 1,
+              politicalInfluence: 0,
+              nationalInfluence: 0,
+              favorability: 50,
+              actions: 20,
+              funds: 1000,
+              cashOnHand: 500,
+              currentOffice: null,
+              careerHistory: [],
+              onboardingDismissed: true,
+              createdAt: new Date("2026-12-27"),
+            },
+          ],
+          states: [
+            {
+              _id: homeState,
+              countryId,
+              name,
+              population: 37500000,
+              gdp: 8300000,
+              cachedEconomicLean,
+              cachedSocialLean,
+            },
+          ],
+          gameState: [
+            {
+              _id: "current",
+              preset: "2027-default",
+              regionMode: "rp",
+              startingYear: 2027,
+              currentYear: 2027,
+              currentTurn: 1,
+              lastTurnProcessed: new Date("2026-12-27T18:00:00Z"),
+              conflictsEnabled: true,
+              onboardingChecklistEnabled: false,
+              rpgStatsEnabled: false,
+            },
+          ],
+          gameConfig: [
+            { _id: "default", baseActionsPerTurn: 4, campaignLiveGdpBasisEnabled: true },
+          ],
+          politicalParties: [],
+        })
+      );
+
+      async function resolveAsyncComponents(node: ReactNode): Promise<ReactNode> {
+        if (Array.isArray(node)) {
+          return Promise.all(node.map(resolveAsyncComponents));
+        }
+        if (!isValidElement<{ children?: ReactNode }>(node)) {
+          return node;
+        }
+        if (typeof node.type === "function" && node.type.constructor.name === "AsyncFunction") {
+          const fn = node.type as (props: Record<string, unknown>) => Promise<ReactNode>;
+          const resolved = await fn(node.props);
+          return resolveAsyncComponents(resolved);
+        }
+        const nextProps: Record<string, unknown> = {};
+        for (const [key, value] of Object.entries(node.props)) {
+          if (key === "children") {
+            nextProps.children = await resolveAsyncComponents(value as ReactNode);
+          } else if (isValidElement(value)) {
+            nextProps[key] = await resolveAsyncComponents(value);
+          } else {
+            nextProps[key] = value;
+          }
+        }
+        return cloneElement(node as ReactElement<Record<string, unknown>>, nextProps);
+      }
+
+      const page = await resolveAsyncComponents(await ProfilePage());
+      const html = renderToStaticMarkup(
+        <NextIntlClientProvider
+          locale="en"
+          timeZone="UTC"
+          messages={{ ...messages, ...tutorialMessages }}
+        >
+          {page}
+        </NextIntlClientProvider>
+      );
+      expect(html).toContain(`${countryId} RP Profile Test`);
+      expect(html).toContain(name);
+      expect(html).not.toContain("NaN");
+      expect(html).not.toContain("Infinity");
+      if (cachedEconomicLean === null) {
+        expect(html).not.toContain("State lean");
+      } else {
+        expect(html).toContain("State lean");
+      }
+    }
+  );
 });

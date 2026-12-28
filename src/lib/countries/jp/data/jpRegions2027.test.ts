@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { jpRegions2027 } from "./jpRegions2027";
 import { jpRegions2023 } from "./jpRegions2023";
+import { JP_GEOGRAPHY } from "../geography";
 
 const EXPECTED_IDS = ["HOK", "TOH", "KAN", "CHU", "KNS", "CGK", "SHI", "KYU"];
 const EXPECTED_SHUGIIN_TOTAL = 465;
@@ -53,5 +54,9 @@ describe("jpRegions2027 seed", () => {
       return r.population !== base.population || r.gdp !== base.gdp;
     });
     expect(changed.length).toBeGreaterThan(0);
+  });
+
+  it("is wired as the 2027 geography region roster", () => {
+    expect(JP_GEOGRAPHY.regionBundles["2027-default"]).toBe(jpRegions2027);
   });
 });

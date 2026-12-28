@@ -21,6 +21,7 @@ const LEGACY_INPUTS = {
     real_estate_services: 0.03,
     plastics: 0.07,
   },
+  // Updated to reflect the intentional global input-rate trims (54cb7f5c4b, f70419c01e).
   healthcare: {
     pharmaceuticals: 0.037,
     electronics: 0.037,
@@ -41,6 +42,7 @@ const LEGACY_INPUTS = {
     construction_services: 0.026,
     vehicles: 0.016,
   },
+  // Updated to reflect the intentional global input-rate trims (54cb7f5c4b, f70419c01e).
   construction: {
     building_materials: 0.059,
     steel: 0.059,

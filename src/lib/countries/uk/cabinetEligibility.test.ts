@@ -5,9 +5,49 @@ import {
   getCabinetEligibleChamberKeys,
   getCabinetEligibleChamberLabel,
   getEligibleCabinetCharacters,
+  requireCurrentPrimeMinister,
 } from "@/lib/countries/uk/cabinetEligibility";
 
 describe("cabinetEligibility", () => {
+  it("resolves the active character for a multi-character UK PM account", async () => {
+    const db = createMockDb();
+    const userId = new ObjectId();
+    const pmId = new ObjectId();
+    const senatorId = new ObjectId();
+
+    db.collection("governmentFormations");
+    db.collectionMocks.governmentFormations.findOne.mockResolvedValue({
+      _id: "UK",
+      pmCharacterId: pmId,
+    });
+    db.collection("users");
+    db.collectionMocks.users.findOne.mockImplementation(async (query: Record<string, unknown>) =>
+      String(query._id) === userId.toString() ? { _id: userId, activeCharacterId: pmId } : null
+    );
+    db.collection("characters");
+    db.collectionMocks.characters.findOne.mockImplementation(
+      async (query: Record<string, unknown>) => {
+        if (query._id) {
+          return String(query._id) === pmId.toString() && String(query.userId) === userId.toString()
+            ? { _id: pmId, name: "PM", userId }
+            : null;
+        }
+        if (query.userId) return { _id: senatorId, name: "Senator", userId };
+        return null;
+      }
+    );
+
+    const result = await requireCurrentPrimeMinister(
+      db as never,
+      "UK",
+      userId.toString(),
+      "Only the Prime Minister can do this"
+    );
+
+    expect(result.pmCharacterId.equals(pmId)).toBe(true);
+    expect(result.pmCharacter._id.equals(pmId)).toBe(true);
+  });
+
   it("uses the Commons for UK parliamentary records", () => {
     expect(getCabinetEligibleChamberKeys("UK")).toEqual(["commons"]);
     expect(getCabinetEligibleChamberLabel("UK")).toBe("House of Commons");

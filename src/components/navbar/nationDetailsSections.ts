@@ -20,6 +20,7 @@ import {
   politicalMetricsUrl,
   politiciansUrl,
   referendumsUrl,
+  regionUrl,
   scotusUrl,
   unionsUrl,
 } from "@/lib/urls";
@@ -44,7 +45,8 @@ export type NationDetailItemId =
   | "centralBank"
   | "metrics"
   | "unions"
-  | "map";
+  | "map"
+  | "homeRegion";
 
 export interface NationDetailItem {
   id: NationDetailItemId;
@@ -58,7 +60,7 @@ export interface NationDetailItem {
 }
 
 export interface NationDetailSection {
-  title: "Government" | "Politics" | "Economy" | "Other";
+  title: "Government" | "Politics" | "Economy" | "Regions & Map" | "Other";
   /** Message id under the "nav" namespace for the section header. */
   titleKey: string;
   items: NationDetailItem[];
@@ -75,15 +77,17 @@ export interface NationDetailsOpts {
   charters?: { href: string; label: string } | null;
   /** True when a referendum is campaigning in this country. */
   hasActiveReferendumCampaign?: boolean;
-  /** True when the unions feature is enabled — adds the Unions link to the Economy group. */
+  /** True when the unions feature is enabled - adds the Unions link to the Economy group. */
   unionsEnabled?: boolean;
+  /** Active world preset so era-overridden legislature/executive labels resolve accurately. */
+  preset?: string;
 }
 
 export function buildNationalDetailsSections(
   countryId: CountryId,
   opts: NationDetailsOpts = {}
 ): NationDetailSection[] {
-  const config = getCountryNavLabels(countryId);
+  const config = getCountryNavLabels(countryId, opts.preset);
 
   // Traffic-ordered: election pages outdraw party pages, which outdraw the
   // politician roster (see the share breakdown above `sections` below).
@@ -195,22 +199,30 @@ export function buildNationalDetailsSections(
   // Map outranks every Government and Economy link and no longer sits last.
   // Its section title is still "Other" which undersells a top destination;
   // renaming or pinning it is a separate structural decision.
+  const regionsItems: NationDetailItem[] = [
+    {
+      id: "map",
+      label: "Regions & Map",
+      labelKey: "menus.nation.map",
+      href: getCountryMapPath(countryId),
+    },
+  ];
+  if (
+    opts.homeState?.id?.trim() &&
+    opts.homeState.countryId.toUpperCase() === countryId.toUpperCase()
+  ) {
+    regionsItems.unshift({
+      id: "homeRegion",
+      label: `Your Region (${displayCanadianRegionCode(opts.homeState.id)})`,
+      href: regionUrl(countryId, opts.homeState.id),
+    });
+  }
   const sections: NationDetailSection[] = [
     { title: "Politics", titleKey: "menus.nation.sections.politics", items: politics },
-    // Map outranks every Government and Economy link but still sits under
-    // the "Other" section title, which undersells a top-five destination.
-    // Renaming or pinning it is a separate structural decision.
     {
-      title: "Other",
+      title: "Regions & Map",
       titleKey: "menus.nation.sections.other",
-      items: [
-        {
-          id: "map",
-          label: "Map",
-          labelKey: "menus.nation.map",
-          href: getCountryMapPath(countryId),
-        },
-      ],
+      items: regionsItems,
     },
     {
       title: "Government",

@@ -18,5 +18,36 @@ export const TR_2027: CountryEraOverride = {
   preset: "2027-default",
   config: {
     currencyCode: "TRY",
+    exchangeName: "Borsa Istanbul",
+    exchangeKind: "market",
+    executiveTitle: "President",
+    headOfStateTitle: "President",
+    governmentType: "presidential",
+    governmentTypeLabel: "Presidential Republic",
+    coalitionThreshold: 301,
+    legislature: {
+      name: "Grand National Assembly",
+      path: "/country/tr/legislature",
+      bicameral: false,
+      lowerChamber: {
+        key: "milletMeclisi",
+        name: "Grand National Assembly",
+        shortName: "TBMM",
+        seats: 600,
+        description:
+          "600 deputies elected by proportional representation across multi-member districts to five-year terms (2018 constitutional reform).",
+        elected: true,
+      },
+    },
+    electionSystems: {
+      lowerChamber: "pr_dhondt",
+      headOfGovernment: "fptp",
+      headOfState: "fptp",
+    },
+    tagline:
+      "A Eurasian G20 republic balancing a large industrial base, persistent inflation, and regional security commitments.",
+    executiveLabel: "Presidential Complex",
+    descriptor:
+      "A presidential republic anchored by a directly elected President and the unicameral 600-seat Grand National Assembly (TBMM), following the 2023 general election roster.",
   },
 };

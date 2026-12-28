@@ -37,6 +37,15 @@ import { AB_CABINET_SEAT_IDS } from "@/lib/countries/ab/institutionsFacts";
 import { RTX_CABINET_SEAT_IDS } from "@/lib/countries/rtx/institutionsFacts";
 import { NEN_CABINET_SEAT_IDS } from "@/lib/countries/nen/institutionsFacts";
 import { RCA_CABINET_SEAT_IDS } from "@/lib/countries/rca/institutionsFacts";
+import { IN_CABINET_SEAT_IDS } from "@/lib/countries/in/institutionsFacts";
+import { AU_CABINET_SEAT_IDS } from "@/lib/countries/au/institutionsFacts";
+import { KR_CABINET_SEAT_IDS } from "@/lib/countries/kr/institutionsFacts";
+import { TW_CABINET_SEAT_IDS } from "@/lib/countries/tw/institutionsFacts";
+import { SA_CABINET_SEAT_IDS } from "@/lib/countries/sa/institutionsFacts";
+import { IR_CABINET_SEAT_IDS } from "@/lib/countries/ir/institutionsFacts";
+import { MX_CABINET_SEAT_IDS } from "@/lib/countries/mx/institutionsFacts";
+import { ZA_CABINET_SEAT_IDS } from "@/lib/countries/za/institutionsFacts";
+import { AR_CABINET_SEAT_IDS } from "@/lib/countries/ar/institutionsFacts";
 
 /**
  * The built-in organizations seeded at game start. Player-created orgs use
@@ -569,7 +578,19 @@ export const INTERNATIONAL_ORGANIZATIONS: Record<
       // legacy list. A test pins each roster to the preset's seeded countries.
       "2019-default": MODERN_UN_ROSTER,
       "2023-default": MODERN_UN_ROSTER,
-      "2027-default": [...MODERN_UN_ROSTER, "CA"],
+      "2027-default": [
+        ...MODERN_UN_ROSTER,
+        "CA",
+        "UKR",
+        "IN",
+        "AU",
+        "KR",
+        "TW",
+        "SA",
+        "IR",
+        "MX",
+        "ZA",
+      ],
     },
     leadership: {
       title: "Secretary-General",
@@ -1153,6 +1174,15 @@ export const FOREIGN_AFFAIRS_POSITION_BY_COUNTRY: Record<CountryId, string | nul
   RTX: RTX_CABINET_SEAT_IDS.foreignAffairs,
   NEN: NEN_CABINET_SEAT_IDS.foreignAffairs,
   RCA: RCA_CABINET_SEAT_IDS.foreignAffairs,
+  IN: IN_CABINET_SEAT_IDS.foreignAffairs,
+  AU: AU_CABINET_SEAT_IDS.foreignAffairs,
+  KR: KR_CABINET_SEAT_IDS.foreignAffairs,
+  TW: TW_CABINET_SEAT_IDS.foreignAffairs,
+  SA: SA_CABINET_SEAT_IDS.foreignAffairs,
+  IR: IR_CABINET_SEAT_IDS.foreignAffairs,
+  MX: MX_CABINET_SEAT_IDS.foreignAffairs,
+  ZA: ZA_CABINET_SEAT_IDS.foreignAffairs,
+  AR: AR_CABINET_SEAT_IDS.foreignAffairs,
 };
 
 /**
@@ -1201,4 +1231,13 @@ export const TRADE_MINISTER_POSITION_BY_COUNTRY: Record<CountryId, string | null
   RTX: RTX_CABINET_SEAT_IDS.tradeMinister,
   NEN: NEN_CABINET_SEAT_IDS.tradeMinister,
   RCA: RCA_CABINET_SEAT_IDS.tradeMinister,
+  IN: IN_CABINET_SEAT_IDS.tradeMinister,
+  AU: AU_CABINET_SEAT_IDS.tradeMinister,
+  KR: KR_CABINET_SEAT_IDS.tradeMinister,
+  TW: TW_CABINET_SEAT_IDS.tradeMinister,
+  SA: SA_CABINET_SEAT_IDS.tradeMinister,
+  IR: IR_CABINET_SEAT_IDS.tradeMinister,
+  MX: MX_CABINET_SEAT_IDS.tradeMinister,
+  ZA: ZA_CABINET_SEAT_IDS.tradeMinister,
+  AR: AR_CABINET_SEAT_IDS.tradeMinister,
 };

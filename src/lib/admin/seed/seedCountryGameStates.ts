@@ -2,6 +2,12 @@ import type { Db } from "mongodb";
 import { COUNTRY_CONFIGS, COUNTRY_ORDER, type CountryId } from "@/lib/constants/countries";
 import type { CountryStatus } from "@/lib/constants/countries";
 import { isShippingPreset, tierFor, type CountryEraTier } from "@/lib/world/eraRoster";
+import {
+  isRpActiveCountry,
+  isRpBackgroundCountry,
+  isRpMode,
+  type RegionMode,
+} from "@/lib/world/rp/rpModeManifest";
 import { isKnownPreset } from "@/lib/seeds/presetSelector";
 import { assertCanOpenCountryToPlayers } from "@/lib/world/countryReadinessContract";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
@@ -123,26 +129,37 @@ export async function seedCountryGameStates(
   preset: string,
   startingYear: number,
   log: (msg: string) => void = () => {},
-  options?: { resetColdWarRepublicRegions?: boolean }
+  options?: { resetColdWarRepublicRegions?: boolean; regionMode?: RegionMode }
 ) {
   assertRecognisedPreset(preset);
   if (!isShippingPreset(preset)) {
     log(`[countryGameStates] ${preset} seeds no era — no enablement rows written`);
     return;
   }
+  const regionMode: RegionMode = options?.regionMode ?? "full";
+  const rpActive = isRpMode(regionMode) && preset === "2027-default";
   const now = new Date();
   let n = 0;
   for (const cid of COUNTRY_ORDER) {
     // The US runs off the global GameState and has no countryGameStates row.
     if (cid === GLOBAL_GAME_STATE_COUNTRY_ID) continue;
-    const tier = TIER_ROWS[tierFor(preset, cid)];
+    const baseTier = TIER_ROWS[tierFor(preset, cid)];
+    const tier = rpActive
+      ? isRpActiveCountry(cid)
+        ? TIER_ROWS.player
+        : isRpBackgroundCountry(preset, cid, regionMode)
+          ? TIER_ROWS.background
+          : baseTier
+      : baseTier;
     if (!tier) {
       throw new Error(
         `${cid} is latent in ${preset} but present in COUNTRY_ORDER — the roster and the ` +
           `registered set disagree. Fix the roster or COUNTRY_ORDER; do not write a row.`
       );
     }
-    if (tier.enabledForPlayers) {
+    // 2027 Realpolitik Mode intentionally opens all 20 RP_ACTIVE_COUNTRIES per
+    // rpModeManifest.ts; full-mode worlds keep enforcing the readiness gate.
+    if (tier.enabledForPlayers && !rpActive) {
       assertCanOpenCountryToPlayers(cid, preset);
     }
     const unsetFields: Record<string, ""> = {

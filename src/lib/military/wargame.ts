@@ -1,4 +1,5 @@
 import { ObjectId } from "mongodb";
+import { COUNTRY_ORDER, type CountryId } from "@/lib/constants/countriesCoreTables";
 import {
   battleForecast,
   hashStr,
@@ -281,8 +282,8 @@ export function runWargameExercise(args: {
 
   // Use a real non-player CountryId placeholder so CombatUnit stays strictly typed
   // without casts; exerciseId isolates the dry-run theater and never touches Mongo.
-  const DEFAULT_OPFOR_BY_COUNTRY: Partial<Record<string, "US" | "CN">> = { CN: "US" };
-  const opforCountryId: "US" | "CN" = DEFAULT_OPFOR_BY_COUNTRY[args.countryId] ?? "CN";
+  const opforCountryId: CountryId =
+    COUNTRY_ORDER.find((c) => c !== args.countryId) ?? COUNTRY_ORDER[0];
   const opforUnits: CombatUnit[] = tpl.units.map((u) => ({
     _id: new ObjectId(),
     countryId: opforCountryId,

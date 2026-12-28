@@ -9,7 +9,9 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { COUNTRY_REGION_LABELS } from "@/lib/country/countryRegionLabels";
-import { COUNTRY_CURRENCY_MAP, CURRENCY_SYMBOLS } from "@/lib/constants/currencyCodes";
+import { getEraAwareCurrencySymbol } from "@/lib/constants/currencyCodes";
+import { getSeedCurrencyCode } from "@/lib/currency/rules/seedCurrencyCode";
+import { useWorldFlags } from "@/hooks/useWorldFlags";
 import type { EconomyIdentity } from "@/lib/constants/economyIdentity";
 import { deriveEconomicOutlook } from "@/lib/economy/outlook";
 import type { CountryEconomyOutlook } from "@/lib/economy/queries/countryEconomyOutlook";
@@ -87,9 +89,15 @@ export function EconomyOutlookClient({
   const loading = status === "loading";
   const error = status === "error";
 
+  const worldFlags = useWorldFlags();
   const { formatAmountChipIn } = useCurrency();
-  const homeCurrency = COUNTRY_CURRENCY_MAP[countryId] ?? "USD";
-  const prefix = CURRENCY_SYMBOLS[homeCurrency];
+  const homeCurrency = getSeedCurrencyCode(countryId, worldFlags.preset);
+  const prefix = getEraAwareCurrencySymbol(
+    homeCurrency,
+    worldFlags.preset,
+    worldFlags.eurozoneEnabled,
+    countryId
+  );
   const regionLabelPlural = COUNTRY_REGION_LABELS[countryId].plural;
   const outlook = data
     ? deriveEconomicOutlook({

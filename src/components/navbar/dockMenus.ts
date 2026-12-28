@@ -22,6 +22,7 @@ import type { NationDetailSection } from "./nationDetailsSections";
 import { visibleWorldNavItems } from "./worldNavItems";
 import type { StaffNavItem } from "./staffNavItems";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
+import { isRpRegionId } from "@/lib/world/rp/rpModeManifest";
 import {
   centralBankOfficeLabelKey,
   type CentralBankOfficeNavEntry,
@@ -257,7 +258,23 @@ export function buildDesktopMenus({
     };
   }
   if (buildMenu("state") && homeState) {
+    const isSingleRegionRp = isRpRegionId(homeState.id) && homeState.id.endsWith("_ALL");
     const region = regionUrl(homeState.countryId, homeState.id);
+    const govItems = [
+      ...(isSingleRegionRp
+        ? []
+        : [
+            desktopLink(
+              "legislature",
+              stateLegislatureLabel,
+              regionLegislatureUrl(homeState.countryId, homeState.id)
+            ),
+          ]),
+      ...(governorOffice?.stateId === homeState.id &&
+      governorOffice.countryCode.toLowerCase() === homeState.countryId.toLowerCase()
+        ? [desktopLink("governorOffice", t("state.governorOffice"), `${region}/office`)]
+        : []),
+    ];
     desktopMenus.state = {
       title: homeState.name,
       overview: desktopLink("overview", homeState.name, region),
@@ -282,21 +299,15 @@ export function buildDesktopMenus({
             ),
           ],
         },
-        {
-          id: "government",
-          label: t("menus.nation.sections.government"),
-          items: [
-            desktopLink(
-              "legislature",
-              stateLegislatureLabel,
-              regionLegislatureUrl(homeState.countryId, homeState.id)
-            ),
-            ...(governorOffice?.stateId === homeState.id &&
-            governorOffice.countryCode.toLowerCase() === homeState.countryId.toLowerCase()
-              ? [desktopLink("governorOffice", t("state.governorOffice"), `${region}/office`)]
-              : []),
-          ],
-        },
+        ...(govItems.length > 0
+          ? [
+              {
+                id: "government",
+                label: t("menus.nation.sections.government"),
+                items: govItems,
+              },
+            ]
+          : []),
         {
           id: "economy",
           label: t("menus.nation.sections.economy"),

@@ -35,15 +35,15 @@ vi.mock("@/lib/financialTxLog/emit", () => ({
 
 function fixture() {
   const db = createInMemoryDb();
-  const country = buildBackground2027MacroCountry("FR");
+  const country = buildBackground2027MacroCountry("ES");
   // Start before the first tick so the first tick fixes the baselines.
   country.lastMacroTickTurn = null;
   db.seed("macroCountries", [country as unknown as Record<string, unknown>]);
   db.seed("gameState", [{ _id: "current", currentYear: 2027, resetWorldId: "w-test" }]);
   db.seed("federalBudget", [
     {
-      _id: "FR",
-      countryId: "FR",
+      _id: "ES",
+      countryId: "ES",
       currencyCode: "EUR",
       gdp: 3_200_000_000_000,
       economicFactors: { inflationRate: 2.2 },
@@ -59,7 +59,7 @@ function fixture() {
     ].map(([name, abbreviation, economicPosition, socialPosition, politicalStrength], i) => ({
       _id: new ObjectId(),
       sequentialId: i + 1,
-      countryId: "FR",
+      countryId: "ES",
       name,
       abbreviation,
       color: "#123456",
@@ -68,7 +68,7 @@ function fixture() {
       politicalStrength,
     }))
   );
-  const firstTick = macroTickBucket("FR") + 1;
+  const firstTick = macroTickBucket("ES") + 1;
   return { db, firstTick };
 }
 
@@ -80,11 +80,11 @@ describe("background country national state on the kernel tick", () => {
     await processMacroCountryTurn(d, firstTick);
     const after = (await db
       .collection("macroCountries")
-      .findOne({ _id: "FR" })) as unknown as MacroCountryState;
+      .findOne({ _id: "ES" })) as unknown as MacroCountryState;
     const politics = after.nationalPolitics!;
     expect(politics.parties).toHaveLength(4);
     expect(politics.parties.reduce((s, p) => s + p.seats, 0)).toBe(
-      BACKGROUND_CONSTITUTIONS.FR.seats
+      BACKGROUND_CONSTITUTIONS.ES.seats
     );
     expect(politics.governmentPartyIds.length).toBeGreaterThan(0);
     expect(politics.head.name.length).toBeGreaterThan(3);
@@ -94,13 +94,13 @@ describe("background country national state on the kernel tick", () => {
     // The national index is an ordinary active index fund in the country's currency.
     const fund = (await db
       .collection("indexFunds")
-      .findOne({ "nationalIndex.entityId": "FR" })) as unknown as IndexFund;
+      .findOne({ "nationalIndex.entityId": "ES" })) as unknown as IndexFund;
     expect(fund).toMatchObject({
-      slug: "fr_national",
-      tickerSymbol: "FRNX",
+      slug: "es_national",
+      tickerSymbol: "ESNX",
       kind: "broad",
       scope: "country",
-      countryId: "FR",
+      countryId: "ES",
       anchorCurrencyCode: "EUR",
       status: "active",
       quotedNav: INDEX_FUND_INITIAL_NAV,
@@ -153,29 +153,29 @@ describe("background country national state on the kernel tick", () => {
     await processMacroCountryTurn(d, firstTick);
 
     const sources = await loadBackgroundBudgetSources(d);
-    const fr = sources.get("FR")!;
+    const fr = sources.get("ES")!;
     expect(fr).toBeDefined();
     const derived = backgroundBudgetDocuments(fr, 90_000_000_000)!;
     expect(derived.gdp).toBeCloseTo(3_200_000_000_000, -3);
-    expect(derived.revenue.total).toBeCloseTo(derived.gdp * 0.52, -3);
-    // FR opens with a 3% primary deficit plus interest: the scheduled sovereign
-    // issue (which US players buy through the ordinary bond market) is non-zero.
+    expect(derived.revenue.total).toBeCloseTo(derived.gdp * 0.41, -3);
+    // ES opens with a small primary surplus that debt interest turns into a
+    // deficit: the scheduled sovereign issue US players buy is non-zero.
     const deficit = derived.spending.total - derived.revenue.total;
-    expect(deficit / derived.gdp).toBeGreaterThan(0.03);
+    expect(deficit / derived.gdp).toBeGreaterThan(0.02);
     expect(calculateQuarterlyIssuanceAmount(deficit)).toBeGreaterThan(0);
   });
 
   it("leaves every other macro country alone", async () => {
     const db = createInMemoryDb();
-    const country = buildBackground2027MacroCountry("FR");
+    const country = buildBackground2027MacroCountry("ES");
     country.dataQuality = { ...country.dataQuality, provenance: "estimated-background" };
     country.lastMacroTickTurn = null;
     db.seed("macroCountries", [country as unknown as Record<string, unknown>]);
     db.seed("gameState", [{ _id: "current", currentYear: 2027 }]);
-    await processMacroCountryTurn(db as unknown as Db, macroTickBucket("FR") + 1);
+    await processMacroCountryTurn(db as unknown as Db, macroTickBucket("ES") + 1);
     const after = (await db
       .collection("macroCountries")
-      .findOne({ _id: "FR" })) as unknown as MacroCountryState;
+      .findOne({ _id: "ES" })) as unknown as MacroCountryState;
     expect(after.nationalPolitics).toBeUndefined();
     expect(after.nationalIndex).toBeUndefined();
     expect(await db.collection("indexFunds").countDocuments({})).toBe(0);

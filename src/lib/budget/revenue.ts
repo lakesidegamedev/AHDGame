@@ -359,7 +359,8 @@ export async function calculateFederalRevenue(
   // rate, the convention used by `anchorToCorpCapital`).
   let tariffs: number;
   if (sourcedImports) {
-    const fxCode = COUNTRY_CONFIGS[netTariffCountryId]?.currencyCode;
+    const fxCode = (federalBudget?.currencyCode ??
+      COUNTRY_CONFIGS[netTariffCountryId]?.currencyCode) as CurrencyCode | undefined;
     const fxRate = (fxCode && hoistedFxByCurrency?.get(fxCode)) || 1.0;
     const annualizedSourcedImportValueLocal =
       sourcedImports.importValueAnchor * TURNS_PER_YEAR * fxRate;

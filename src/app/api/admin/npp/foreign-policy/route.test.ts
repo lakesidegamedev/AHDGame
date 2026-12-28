@@ -79,7 +79,7 @@ describe("admin autonomous foreign policy ledger", () => {
         mode: "off",
         aggression: "opportunistic",
         countries: ["CN", "RU"],
-        dailyActionCap: 4,
+        dailyActionCap: 6,
         nukeLockoutTurn: 48,
       },
       summary: { totals: { decisions: 1, acted: 1, vetoes: 1 } },
@@ -97,7 +97,7 @@ describe("admin autonomous foreign policy ledger", () => {
         mode: "off",
         aggression: "opportunistic",
         countries: ["CN", "RU"],
-        dailyActionCap: 4,
+        dailyActionCap: 6,
         nukeLockoutTurn: 48,
       },
     });
@@ -123,8 +123,8 @@ describe("admin autonomous foreign policy ledger", () => {
       enabled: true,
       mode: "shadow",
       aggression: "hawkish",
-      countries: ["CN", "RU"],
       autoIncludeNppGoverned: true,
+      countries: ["CN", "RU"],
       dailyActionCap: 6,
       nukeLockoutTurn: 48,
     });

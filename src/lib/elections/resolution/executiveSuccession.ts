@@ -34,6 +34,7 @@ import {
 import { postSuccessionNews } from "@/lib/elections/resolution/successionNews";
 import { processPresidentialSuccession } from "@/lib/turn/presidentialSuccession";
 import { logger } from "@/lib/observability/logger";
+import { getCountryState, primeCountryStates } from "@/lib/countryState";
 
 export interface ExecutiveSuccessionResult {
   opened: number;
@@ -55,10 +56,19 @@ export async function processExecutiveSuccession(
   if (gameState?.preIteration?.active) return result;
 
   const preset = await getGameStatePreset(db);
+  const fullSimCountryIds = await getFullSimulationCountryIds(db);
+  await primeCountryStates(db, fullSimCountryIds);
   const rules = new Map<CountryId, { rule: SuccessionRule; config: CountryConfig }>();
-  for (const countryId of await getFullSimulationCountryIds(db)) {
+  for (const countryId of fullSimCountryIds) {
     try {
-      const config = getCountryConfig(countryId, preset);
+      const staticConfig = getCountryConfig(countryId, preset);
+      const runtime =
+        typeof (db as { collection?: unknown }).collection === "function"
+          ? await getCountryState(db, countryId)
+          : null;
+      const config = runtime
+        ? { ...staticConfig, governmentType: runtime.governmentType }
+        : staticConfig;
       rules.set(countryId, { rule: getSuccessionRule(countryId, config.governmentType), config });
     } catch (err) {
       logger.error("Turn", `Executive succession has no rule for ${countryId}`, err);

@@ -9,6 +9,7 @@ import { getCachedPublicViewingMode, isPublicApiReadBypassPath } from "@/lib/pub
 import { AUTH_COOKIE_NAME } from "@/lib/authCookieName";
 import { getSessionCookieOptions } from "@/lib/auth/sessionCookie";
 import { CHARACTER_GATE_COOKIE, isCharacterGatedPath } from "@/lib/auth/characterGate";
+import { WORLD_ACCESS_GATE_COOKIE, isWorldAccessGatedPath } from "@/lib/auth/worldAccessGate";
 import {
   isSingleplayer,
   SINGLEPLAYER_USER_ID,
@@ -26,6 +27,7 @@ import {
 } from "@/lib/auth/supportPreview";
 import { legacyStockMarketRedirectUrl } from "@/lib/market/legacyStockMarketRedirect";
 import { errorResponse } from "@/lib/api/errors";
+import { assertSameOrigin } from "@/lib/api/assertSameOrigin";
 import {
   ACQUISITION_COOKIE,
   ACQUISITION_COOKIE_MAX_AGE_SECONDS,
@@ -159,6 +161,24 @@ async function handleApiWriteGate(
   verifiedPayload?: UserPayload | null
 ): Promise<NextResponse> {
   const { pathname } = request.nextUrl;
+  const isAdminApiPath = pathname === "/api/admin" || pathname.startsWith("/api/admin/");
+  if (isAdminApiPath) {
+    const requireHeader =
+      request.cookies.has(AUTH_COOKIE_NAME) &&
+      !request.headers.has("x-api-key") &&
+      !request.headers.has("authorization");
+    const originError = assertSameOrigin(request, { requireHeader });
+    if (originError) {
+      originError.headers.set("Cache-Control", "private, no-store");
+      return originError;
+    }
+    const fetchSite = request.headers.get("sec-fetch-site")?.toLowerCase();
+    if (fetchSite && fetchSite !== "same-origin" && fetchSite !== "none") {
+      return errorResponse(403, "Cross-site admin request rejected.", {
+        headers: { "Cache-Control": "private, no-store" },
+      });
+    }
+  }
   if (!request.cookies.has(AUTH_COOKIE_NAME) || isVpnGateAllowedWritePath(pathname)) {
     return apiPassthrough(request);
   }
@@ -433,6 +453,13 @@ export async function proxy(request: NextRequest) {
   // every page load (so reset/retired/game-event character loss self-heals).
   // This is a UX redirect only — real data access stays guarded per route.
   const hasAuth = request.cookies.has(AUTH_COOKIE_NAME);
+  const needsWorldAccess = request.cookies.get(WORLD_ACCESS_GATE_COOKIE)?.value === "1";
+  if (hasAuth && needsWorldAccess && isWorldAccessGatedPath(pathname)) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/access";
+    url.search = "";
+    return privateAuthResponse(NextResponse.redirect(url));
+  }
   const needsCharacter = request.cookies.get(CHARACTER_GATE_COOKIE)?.value === "1";
   if (hasAuth && needsCharacter && isCharacterGatedPath(pathname)) {
     const url = request.nextUrl.clone();

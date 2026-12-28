@@ -8,6 +8,10 @@
  * across the threshold. Only an explicit decision-event action moves it back.
  */
 import type { DwellCounters, RegimeStage } from "@/lib/db/types/regimeEscalation";
+import {
+  FACTION_CHALLENGE_CONFIDENCE_THRESHOLD,
+  type RegionMode,
+} from "@/lib/onePartyState/rules/rpOnePartyRules";
 
 export const STAGE_THRESHOLDS = {
   stage1: {
@@ -40,6 +44,32 @@ export const STAGE_THRESHOLDS = {
   },
 } as const;
 
+const RP_STAGE_THRESHOLDS = {
+  stage1: {
+    entryPopular: STAGE_THRESHOLDS.stage1.entryPopular,
+    dwellTurns: 8,
+  },
+  stage2: {
+    entryPopular: STAGE_THRESHOLDS.stage2.entryPopular,
+    dwellSustained: 18,
+    dwellCumulative: 24,
+    windowTurns: STAGE_THRESHOLDS.stage2.windowTurns,
+  },
+  stage3: {
+    entryPartyConfidence: FACTION_CHALLENGE_CONFIDENCE_THRESHOLD,
+    dwellTurns: 12,
+  },
+  stage4: {
+    entryPopular: STAGE_THRESHOLDS.stage4.entryPopular,
+    dwellTurns: 36,
+  },
+} as const;
+
+/** Return stage entry and dwell thresholds for the active region mode. */
+export function getStageThresholds(regionMode: RegionMode = "full") {
+  return regionMode === "rp" ? RP_STAGE_THRESHOLDS : STAGE_THRESHOLDS;
+}
+
 // ── Dwell counter update ────────────────────────────────────────────────────
 
 export interface DwellUpdateInputs {
@@ -53,6 +83,7 @@ export interface DwellUpdateInputs {
    * Pulled in from the caller (test ergonomics + future tunability).
    */
   windowSizeTurns: number;
+  regionMode?: RegionMode;
 }
 
 /**
@@ -66,6 +97,7 @@ export interface DwellUpdateInputs {
  * (Phase 6 suspends collapse during the negotiated transition).
  */
 export function updateDwellCounters(inp: DwellUpdateInputs): DwellCounters {
+  const thresholds = getStageThresholds(inp.regionMode);
   const next: DwellCounters = {
     stage1: inp.previous.stage1,
     stage2: {
@@ -76,15 +108,15 @@ export function updateDwellCounters(inp: DwellUpdateInputs): DwellCounters {
     stage4: inp.previous.stage4,
   };
 
-  // Stage 1 — popular ≤ 60
-  if (inp.popularLegitimacy <= STAGE_THRESHOLDS.stage1.entryPopular) {
+  // Stage 1 — popular ≤ entryPopular
+  if (inp.popularLegitimacy <= thresholds.stage1.entryPopular) {
     next.stage1 = inp.previous.stage1 + 1;
   } else {
     next.stage1 = Math.max(0, inp.previous.stage1 - 1);
   }
 
-  // Stage 2 — popular ≤ 35 (both sustained + cumulative counters)
-  if (inp.popularLegitimacy <= STAGE_THRESHOLDS.stage2.entryPopular) {
+  // Stage 2 — popular ≤ entryPopular (both sustained + cumulative counters)
+  if (inp.popularLegitimacy <= thresholds.stage2.entryPopular) {
     next.stage2.sustained = inp.previous.stage2.sustained + 1;
     next.stage2.cumulativeIn168 = Math.min(
       inp.previous.stage2.cumulativeIn168 + 1,
@@ -99,19 +131,19 @@ export function updateDwellCounters(inp: DwellUpdateInputs): DwellCounters {
     }
   }
 
-  // Stage 3 — partyConfidence < 15
-  if (inp.partyConfidence < STAGE_THRESHOLDS.stage3.entryPartyConfidence) {
+  // Stage 3 — partyConfidence < entryPartyConfidence
+  if (inp.partyConfidence < thresholds.stage3.entryPartyConfidence) {
     next.stage3 = inp.previous.stage3 + 1;
   } else {
     next.stage3 = Math.max(0, inp.previous.stage3 - 1);
   }
 
-  // Stage 4 — popular < 15 AND already at internalChallenge/collapse,
+  // Stage 4 — popular < entryPopular AND already at internalChallenge/collapse,
   // AND no convention freezing the counter.
   if (inp.conventionInProgress) {
     next.stage4 = inp.previous.stage4; // frozen
   } else if (
-    inp.popularLegitimacy < STAGE_THRESHOLDS.stage4.entryPopular &&
+    inp.popularLegitimacy < thresholds.stage4.entryPopular &&
     (inp.currentStage === "internalChallenge" || inp.currentStage === "collapse")
   ) {
     next.stage4 = inp.previous.stage4 + 1;
@@ -130,6 +162,7 @@ export interface StageInputs {
   dwellCounters: DwellCounters;
   currentStage: RegimeStage;
   conventionInProgress: boolean;
+  regionMode?: RegionMode;
 }
 
 /**
@@ -142,12 +175,13 @@ export interface StageInputs {
  */
 export function computeNextStage(inp: StageInputs): RegimeStage {
   if (inp.currentStage === "collapse") return "collapse";
+  const thresholds = getStageThresholds(inp.regionMode);
 
   // Stage 4: only reachable from internalChallenge; suspended by convention.
   if (
     !inp.conventionInProgress &&
-    inp.popularLegitimacy < STAGE_THRESHOLDS.stage4.entryPopular &&
-    inp.dwellCounters.stage4 >= STAGE_THRESHOLDS.stage4.dwellTurns &&
+    inp.popularLegitimacy < thresholds.stage4.entryPopular &&
+    inp.dwellCounters.stage4 >= thresholds.stage4.dwellTurns &&
     inp.currentStage === "internalChallenge"
   ) {
     return "collapse";
@@ -155,29 +189,29 @@ export function computeNextStage(inp: StageInputs): RegimeStage {
 
   // Stage 3: independent of popular; gates only on partyConfidence dwell.
   if (
-    inp.partyConfidence < STAGE_THRESHOLDS.stage3.entryPartyConfidence &&
-    inp.dwellCounters.stage3 >= STAGE_THRESHOLDS.stage3.dwellTurns &&
+    inp.partyConfidence < thresholds.stage3.entryPartyConfidence &&
+    inp.dwellCounters.stage3 >= thresholds.stage3.dwellTurns &&
     rank(inp.currentStage) < rank("internalChallenge")
   ) {
     return "internalChallenge";
   }
   if (inp.currentStage === "internalChallenge") return "internalChallenge";
 
-  // Stage 2: popular ≤ 35 with either sustained OR cumulative dwell trigger.
+  // Stage 2: popular ≤ entryPopular with either sustained OR cumulative dwell trigger.
   if (
-    inp.popularLegitimacy <= STAGE_THRESHOLDS.stage2.entryPopular &&
-    (inp.dwellCounters.stage2.sustained >= STAGE_THRESHOLDS.stage2.dwellSustained ||
-      inp.dwellCounters.stage2.cumulativeIn168 >= STAGE_THRESHOLDS.stage2.dwellCumulative) &&
+    inp.popularLegitimacy <= thresholds.stage2.entryPopular &&
+    (inp.dwellCounters.stage2.sustained >= thresholds.stage2.dwellSustained ||
+      inp.dwellCounters.stage2.cumulativeIn168 >= thresholds.stage2.dwellCumulative) &&
     rank(inp.currentStage) < rank("crisis")
   ) {
     return "crisis";
   }
   if (inp.currentStage === "crisis") return "crisis";
 
-  // Stage 1: popular ≤ 60 sustained for 12 turns.
+  // Stage 1: popular ≤ entryPopular sustained for stage1 dwellTurns.
   if (
-    inp.popularLegitimacy <= STAGE_THRESHOLDS.stage1.entryPopular &&
-    inp.dwellCounters.stage1 >= STAGE_THRESHOLDS.stage1.dwellTurns &&
+    inp.popularLegitimacy <= thresholds.stage1.entryPopular &&
+    inp.dwellCounters.stage1 >= thresholds.stage1.dwellTurns &&
     rank(inp.currentStage) < rank("discontent")
   ) {
     return "discontent";

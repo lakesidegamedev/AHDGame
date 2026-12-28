@@ -8,29 +8,49 @@
 import type { CountryConfig } from "@/lib/constants/countries";
 import { DEFAULT_OPS_VOTE_MULTIPLIERS } from "@/lib/constants/countries";
 import type { PoliticalParty } from "@/lib/db/types";
+import type { CountryState } from "@/lib/db/types/countryState";
 
 type ConfigShape = Pick<CountryConfig, "governmentType">;
+type RuntimeStateShape = Pick<CountryState, "governmentType"> | null | undefined;
+type RuntimeMultiplierShape =
+  Pick<CountryState, "governmentType" | "opsVoteMultipliers"> | null | undefined;
 type PartyShape = Pick<PoliticalParty, "regimeStatus"> | null;
 
-function isOnePartyState(config: ConfigShape): boolean {
-  return config.governmentType === "onePartyState";
+function effectiveGovernmentType(config: ConfigShape, runtimeState?: RuntimeStateShape) {
+  return runtimeState?.governmentType ?? config.governmentType;
+}
+
+function isOnePartyState(config: ConfigShape, runtimeState?: RuntimeStateShape): boolean {
+  return effectiveGovernmentType(config, runtimeState) === "onePartyState";
 }
 
 // ── Predicates ─────────────────────────────────────────────────────────────
 
 /** True when this party is the ruling party in a one-party state. */
-export function isRulingParty(config: ConfigShape, party: PartyShape): boolean {
-  return isOnePartyState(config) && party?.regimeStatus === "ruling";
+export function isRulingParty(
+  config: ConfigShape,
+  party: PartyShape,
+  runtimeState?: RuntimeStateShape
+): boolean {
+  return isOnePartyState(config, runtimeState) && party?.regimeStatus === "ruling";
 }
 
 /** True when this party is an approved (tolerated) party in a one-party state. */
-export function isApprovedParty(config: ConfigShape, party: PartyShape): boolean {
-  return isOnePartyState(config) && party?.regimeStatus === "approved";
+export function isApprovedParty(
+  config: ConfigShape,
+  party: PartyShape,
+  runtimeState?: RuntimeStateShape
+): boolean {
+  return isOnePartyState(config, runtimeState) && party?.regimeStatus === "approved";
 }
 
 /** True when this party is banned in a one-party state. Banned parties are inert. */
-export function isBannedParty(config: ConfigShape, party: PartyShape): boolean {
-  return isOnePartyState(config) && party?.regimeStatus === "banned";
+export function isBannedParty(
+  config: ConfigShape,
+  party: PartyShape,
+  runtimeState?: RuntimeStateShape
+): boolean {
+  return isOnePartyState(config, runtimeState) && party?.regimeStatus === "banned";
 }
 
 // ── Gates ──────────────────────────────────────────────────────────────────
@@ -39,8 +59,12 @@ export function isBannedParty(config: ConfigShape, party: PartyShape): boolean {
  * In a one-party state, only the ruling party may form government.
  * For non-one-party countries, always returns true.
  */
-export function canFormGovernment(config: ConfigShape, party: PartyShape): boolean {
-  if (!isOnePartyState(config)) return true;
+export function canFormGovernment(
+  config: ConfigShape,
+  party: PartyShape,
+  runtimeState?: RuntimeStateShape
+): boolean {
+  if (!isOnePartyState(config, runtimeState)) return true;
   return party?.regimeStatus === "ruling";
 }
 
@@ -49,8 +73,12 @@ export function canFormGovernment(config: ConfigShape, party: PartyShape): boole
  * VONC pathway is also skipped via `confidenceVoteMechanism: false`, but
  * this gate is the defence-in-depth check at the action surface.
  */
-export function canTriggerNoConfidence(config: ConfigShape, moverParty: PartyShape): boolean {
-  if (!isOnePartyState(config)) return true;
+export function canTriggerNoConfidence(
+  config: ConfigShape,
+  moverParty: PartyShape,
+  runtimeState?: RuntimeStateShape
+): boolean {
+  if (!isOnePartyState(config, runtimeState)) return true;
   return moverParty?.regimeStatus === "ruling";
 }
 
@@ -59,8 +87,11 @@ export function canTriggerNoConfidence(config: ConfigShape, moverParty: PartySha
  * coalition-loss logic. Crisis-triggered transitions are a future
  * mechanic; this gate locks the standard path.
  */
-export function canCollapseGovernment(config: ConfigShape): boolean {
-  if (!isOnePartyState(config)) return true;
+export function canCollapseGovernment(
+  config: ConfigShape,
+  runtimeState?: RuntimeStateShape
+): boolean {
+  if (!isOnePartyState(config, runtimeState)) return true;
   return false;
 }
 
@@ -76,9 +107,10 @@ export function canCollapseGovernment(config: ConfigShape): boolean {
 export function canFieldExecutiveCandidate(
   config: ConfigShape,
   party: PartyShape,
-  officeType: string
+  officeType: string,
+  runtimeState?: RuntimeStateShape
 ): boolean {
-  if (!isOnePartyState(config)) return true;
+  if (!isOnePartyState(config, runtimeState)) return true;
   const isExecutiveOffice =
     officeType === "premier" || officeType === "president" || officeType === "npcPremier";
   if (isExecutiveOffice) {
@@ -92,8 +124,12 @@ export function canFieldExecutiveCandidate(
  * In a one-party state, only the ruling party may invite others to a
  * coalition. For non-one-party countries, always returns true.
  */
-export function canInviteToCoalition(config: ConfigShape, invitingParty: PartyShape): boolean {
-  if (!isOnePartyState(config)) return true;
+export function canInviteToCoalition(
+  config: ConfigShape,
+  invitingParty: PartyShape,
+  runtimeState?: RuntimeStateShape
+): boolean {
+  if (!isOnePartyState(config, runtimeState)) return true;
   return invitingParty?.regimeStatus === "ruling";
 }
 
@@ -106,8 +142,12 @@ export function canInviteToCoalition(config: ConfigShape, invitingParty: PartySh
  *
  * Non-OPS countries always return true (no gate).
  */
-export function canFieldLegislativeCandidate(config: ConfigShape, party: PartyShape): boolean {
-  if (!isOnePartyState(config)) return true;
+export function canFieldLegislativeCandidate(
+  config: ConfigShape,
+  party: PartyShape,
+  runtimeState?: RuntimeStateShape
+): boolean {
+  if (!isOnePartyState(config, runtimeState)) return true;
   if (!party) return false;
   return party.regimeStatus === "ruling" || party.regimeStatus === "approved";
 }
@@ -124,10 +164,12 @@ export function canFieldLegislativeCandidate(config: ConfigShape, party: PartySh
  */
 export function resolveRegimeMultiplier(
   config: Pick<CountryConfig, "governmentType" | "opsVoteMultipliers">,
-  party: Pick<PoliticalParty, "regimeStatus"> | null
+  party: Pick<PoliticalParty, "regimeStatus"> | null,
+  runtimeState?: RuntimeMultiplierShape
 ): number {
-  if (config.governmentType !== "onePartyState") return 1.0;
-  const mults = config.opsVoteMultipliers ?? DEFAULT_OPS_VOTE_MULTIPLIERS;
+  if (effectiveGovernmentType(config, runtimeState) !== "onePartyState") return 1.0;
+  const mults =
+    runtimeState?.opsVoteMultipliers ?? config.opsVoteMultipliers ?? DEFAULT_OPS_VOTE_MULTIPLIERS;
   if (!party) return mults.independent;
   switch (party.regimeStatus) {
     case "ruling":

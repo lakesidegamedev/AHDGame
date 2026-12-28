@@ -26,6 +26,23 @@ type StateSeatFields = Pick<
   "name" | "houseDistricts" | "stateSenateSeats" | "population" | "regionalAccession"
 >;
 
+const SUPPRESSED_SINGLE_REGION_OFFICES: ReadonlySet<string> = new Set([
+  "governor",
+  "stateSenate",
+  "regionalCouncil",
+  "landtag",
+  "ministerPresident",
+]);
+
+function isRpFallbackRegionId(regionId: string): boolean {
+  return (
+    regionId.endsWith("_ALL") ||
+    regionId.startsWith("US_") ||
+    regionId.startsWith("CN_") ||
+    regionId.startsWith("RU_")
+  );
+}
+
 function enforcedSeats(spec: ChamberSpec, seats: number): number | undefined {
   if (spec.seats.kind === "single") return spec.seats.forceSeat ? 1 : undefined;
   if (spec.seats.enforce === "positive") return seats > 0 ? seats : undefined;
@@ -65,7 +82,13 @@ function buildSnapShiftedSpawn(
   });
   if (!plan) return null;
   const { spawn } = plan;
-  const startTurn = spec.openPrimaryImmediately ? currentTurn : spawn.startTurn;
+  const isRpMode = ctx.regionMode === "rp";
+  const openNow = !isRpMode && spec.openPrimaryImmediately;
+  const startTurn = openNow ? currentTurn : spawn.startTurn;
+  const primaryDurationHours = isRpMode
+    ? Math.max(0, spawn.primaryEndTurn - startTurn)
+    : dur.durationHours - dur.generalDurationHours;
+  const durationHours = isRpMode ? Math.max(0, spawn.endTurn - startTurn) : dur.durationHours;
   return {
     countryId,
     electionType,
@@ -78,14 +101,14 @@ function buildSnapShiftedSpawn(
     }),
     status: startTurn <= currentTurn ? "active" : "upcoming",
     totalSeats: prev?.totalSeats ?? seats,
-    startTime: spec.openPrimaryImmediately ? now : turnToWallClock(startTurn, now, currentTurn),
+    startTime: openNow ? now : turnToWallClock(startTurn, now, currentTurn),
     primaryEndTime: turnToWallClock(spawn.primaryEndTurn, now, currentTurn),
     endTime: turnToWallClock(spawn.endTurn, now, currentTurn),
     startTurn,
     primaryEndTurn: spawn.primaryEndTurn,
     endTurn: spawn.endTurn,
-    durationHours: dur.durationHours,
-    primaryDurationHours: dur.durationHours - dur.generalDurationHours,
+    durationHours,
+    primaryDurationHours,
     createdAt: now,
     updatedAt: now,
   };
@@ -113,14 +136,21 @@ export async function ensureChamberElections(
 ): Promise<Omit<Election, "_id">[]> {
   const db = await getDb();
   if (spec.gate === "countryLive" && !(await countryElectionsLive(db, spec.countryId))) return [];
-  const { currentTurn: persistedTurn, ctx } = await getCurrentTurnAndCtx(db);
+  const { currentTurn: persistedTurn, ctx, regionMode } = await getCurrentTurnAndCtx(db);
   const currentTurn = inFlightTurn ?? persistedTurn;
   const { countryId } = spec;
 
   const regionIds: string[] = [];
   const stateDocs = new Map<string, StateSeatFields>();
   if (spec.constituencies === "regions") {
-    const projection: Record<string, 1> = { _id: 1, name: 1, population: 1, regionalAccession: 1 };
+    const projection: Record<string, 1> = {
+      _id: 1,
+      name: 1,
+      population: 1,
+      regionalAccession: 1,
+      houseDistricts: 1,
+      stateSenateSeats: 1,
+    };
     if (spec.seats.kind === "stateField") projection[spec.seats.field] = 1;
     const states = await (
       await getStatesCollection(db)
@@ -132,6 +162,14 @@ export async function ensureChamberElections(
       stateDocs.set(state._id as string, state as StateSeatFields);
     }
     if (regionIds.length === 0) return [];
+    // Suppress redundant sub-national offices on 1-region RP countries (e.g. DE_ALL, NG_ALL).
+    if (
+      regionMode === "rp" &&
+      regionIds.length === 1 &&
+      SUPPRESSED_SINGLE_REGION_OFFICES.has(spec.electionType)
+    ) {
+      return [];
+    }
   } else {
     regionIds.push(countryId);
   }
@@ -234,7 +272,12 @@ async function ensureClass(
     if (justResolvedInSameTurn(prev, now, currentTurn)) continue;
 
     const customCycle1EndTurn = spec.regionAnchor?.(region.id, ctx.preset, ctx);
-    if (spec.regionAnchor && customCycle1EndTurn === undefined && !region.accession) {
+    if (
+      spec.regionAnchor &&
+      customCycle1EndTurn === undefined &&
+      !region.accession &&
+      !isRpFallbackRegionId(region.id)
+    ) {
       throw new Error(
         `Chamber ${countryId}/${spec.chamberId} has no cycle anchor for ${region.id}`
       );

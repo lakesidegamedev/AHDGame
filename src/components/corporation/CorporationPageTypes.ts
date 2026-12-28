@@ -338,6 +338,7 @@ export interface CorporationDetail {
   marketDepthShares?: number;
   totalShares: number;
   publicFloat: number;
+  boardMode?: "none" | "simplified" | "full";
   /** IPO shares issued but awaiting cash-backed market placement. */
   pendingIpoShares?: number;
   shareholders: ShareholderInfo[];

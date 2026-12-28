@@ -775,10 +775,15 @@ const POST_COLD_WAR_ECONOMY: CountryId[] = [
 function accessMap(
   player: readonly CountryId[],
   economy: readonly CountryId[],
-  hidden: readonly CountryId[] = []
+  hidden: readonly CountryId[] = [],
+  presetId?: string
 ): Partial<Record<CountryId, LegacyCountryAccess>> {
   const classified = new Set<CountryId>([...player, ...economy, ...hidden]);
-  const remaining = COUNTRY_ORDER.filter((countryId) => !classified.has(countryId));
+  const remaining = COUNTRY_ORDER.filter(
+    (countryId) =>
+      !classified.has(countryId) &&
+      (!presetId || !isShippingPreset(presetId) || tierFor(presetId, countryId) !== "absent")
+  );
   return Object.fromEntries([
     ...player.map((countryId) => [countryId, "player"] as const),
     ...economy.map((countryId) => [countryId, "economy-preview"] as const),
@@ -928,12 +933,30 @@ function classify1991SeededCountries(
   );
 }
 
-/** Russia runs as a full-autonomous market simulation in 2027-default. */
+/** Russia, France, Brazil, Ukraine, Poland, Turkey, Italy, Sweden, Nigeria, India, Australia, South Korea, Taiwan, Saudi Arabia, Iran, Mexico, South Africa, Argentina, and promoted EU NPP countries run as full-autonomous market simulations in 2027-default. */
 function classify2027SeededCountries(
   entries: readonly WorldEntityManifestEntry[]
 ): WorldEntityManifestEntry[] {
   return entries.map((entry) =>
-    countryHasFeature("ruAdmin", entry.entityId)
+    (entry.countryId != null && tierFor("2027-default", entry.countryId) === "npp") ||
+    countryHasFeature("ruAdmin", entry.entityId) ||
+    countryHasFeature("frAdmin", entry.entityId) ||
+    countryHasFeature("brAdmin", entry.entityId) ||
+    countryHasFeature("ukrAdmin", entry.entityId) ||
+    countryHasFeature("plAdmin", entry.entityId) ||
+    countryHasFeature("trAdmin", entry.entityId) ||
+    countryHasFeature("itAdmin", entry.entityId) ||
+    countryHasFeature("seAdmin", entry.entityId) ||
+    countryHasFeature("ngAdmin", entry.entityId) ||
+    countryHasFeature("inAdmin", entry.entityId) ||
+    countryHasFeature("auAdmin", entry.entityId) ||
+    countryHasFeature("krAdmin", entry.entityId) ||
+    countryHasFeature("twAdmin", entry.entityId) ||
+    countryHasFeature("saAdmin", entry.entityId) ||
+    countryHasFeature("irAdmin", entry.entityId) ||
+    countryHasFeature("mxAdmin", entry.entityId) ||
+    countryHasFeature("zaAdmin", entry.entityId) ||
+    countryHasFeature("arAdmin", entry.entityId)
       ? {
           ...entry,
           simulationTier: "full-autonomous" as const,
@@ -950,7 +973,15 @@ export const WORLD_ENTITY_MANIFESTS: Readonly<Record<string, WorldEntityPresetMa
       expandManifestWithBackgroundCountries({
         presetId: "1953-default",
         entries: apply1953Tier1MatrixAdjustments([
-          ...entriesFromAccess("1953-default", accessMap(COLD_WAR_PLAYER, COLD_WAR_ECONOMY)),
+          ...entriesFromAccess(
+            "1953-default",
+            accessMap(
+              COLD_WAR_PLAYER,
+              COLD_WAR_ECONOMY.filter((id) => tierFor("1953-default", id) !== "npp"),
+              COLD_WAR_ECONOMY.filter((id) => tierFor("1953-default", id) === "npp"),
+              "1953-default"
+            )
+          ),
           ...europeanSphereMacroEntries("1953-default"),
           ...asianMiddleEastSphereMacroEntries("1953-default"),
           ...africaAmericasSphereMacroEntries("1953-default"),

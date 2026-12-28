@@ -1232,7 +1232,8 @@ async function processBondTurnInScope(
           .toArray();
   const charById = new Map(couponChars.map((char) => [char._id.toString(), char]));
   for (const [id, char] of charById) charNameById.set(id, char.name);
-  if (forexEnabled) await convertBondIncome(db, turn, charPayments, charById, quoteContext);
+  if (forexEnabled)
+    await convertBondIncome(db, turn, charPayments, charById, quoteContext, gameState?.preset);
 
   steps.mark("couponAndMaturityCredits");
 

@@ -6,17 +6,40 @@ import { NextResponse } from "next/server";
 // Errors: 400, 404
 export async function GET(_request: Request, { params }: { params: Promise<{ path: string[] }> }) {
   const { path: segments } = await params;
-  const relativePath = segments.join("/");
-
-  // Basic path traversal protection
-  if (relativePath.includes("..") || relativePath.startsWith("/")) {
+  if (
+    segments.length === 0 ||
+    segments.some(
+      (seg) =>
+        !seg ||
+        seg === "." ||
+        seg === ".." ||
+        seg.includes("/") ||
+        seg.includes("\\") ||
+        seg.includes("\0")
+    )
+  ) {
     return errorResponse(400, "Invalid path");
   }
+  const relativePath = segments.join("/");
 
   const fs = await import("fs/promises");
   const pathModule = await import("path");
 
-  const filePath = pathModule.join(process.cwd(), "uploads", relativePath);
+  let filePath: string;
+  try {
+    const baseDir = await fs.realpath(pathModule.resolve(process.cwd(), "uploads"));
+    const candidate = pathModule.resolve(baseDir, relativePath);
+    if (!candidate.startsWith(baseDir + pathModule.sep)) {
+      return errorResponse(400, "Invalid path");
+    }
+    const resolvedFile = await fs.realpath(candidate);
+    if (!resolvedFile.startsWith(baseDir + pathModule.sep)) {
+      return errorResponse(400, "Invalid path");
+    }
+    filePath = resolvedFile;
+  } catch {
+    return errorResponse(404, "Not found");
+  }
 
   try {
     const stat = await fs.stat(filePath);

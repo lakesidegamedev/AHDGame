@@ -156,6 +156,28 @@ describe("post-2027 living-conflict registry", () => {
     }
   );
 
+  it("pacific_strait_crisis opens in 2027 posturing with calibrated tracks", () => {
+    const opening = build2027ConflictOpening(PACIFIC_STRAIT_DEF, {
+      countries: WORLD,
+      populations: {},
+    });
+    expect(opening).toMatchObject({
+      hasOpened: true,
+      status: "active",
+      phaseLevel: 1,
+      openingDisposition: "inherited",
+      tracks: {
+        brinkmanship: 32,
+        talks: 25,
+        deterrence: 40,
+        tradeShock: 12,
+        taiwanStraitTension: 32,
+      },
+    });
+    for (const phase of PACIFIC_STRAIT_DEF.phases)
+      for (const event of phase.events) expect(event.headline).not.toMatch(/[–—]/);
+  });
+
   it.each([AI_LABOUR_SHOCK_DEF, PACIFIC_STRAIT_DEF, INFRASTRUCTURE_CYBERATTACK_DEF])(
     "$key resolves with no player or government action",
     async (def) => {

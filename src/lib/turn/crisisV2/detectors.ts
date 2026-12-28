@@ -38,17 +38,18 @@ interface StreakDoc extends StreakRecord {
   key: string;
 }
 
+import { createDbScopedCache } from "@/lib/db/clientScopedCache";
 interface DetectorWorld {
   inputs: CrisisInputContext;
   countryByState: ReadonlyMap<string, string>;
   allStateIds: readonly string[];
 }
 
-const worldCache = new WeakMap<Db, { turn: number; world: Promise<DetectorWorld> }>();
-const expectationsFlagCache = new WeakMap<Db, { turn: number; enabled: Promise<boolean> }>();
+const worldCache = createDbScopedCache<{ turn: number; world: Promise<DetectorWorld> }>();
+const expectationsFlagCache = createDbScopedCache<{ turn: number; enabled: Promise<boolean> }>();
 
 function loadConsumerExpectationsFlag(db: Db, turn: number): Promise<boolean> {
-  const cached = expectationsFlagCache.get(db);
+  const cached = expectationsFlagCache.peek(db);
   if (cached?.turn === turn) return cached.enabled;
   const enabled = (async (): Promise<boolean> => {
     const col = gameConfigCollection(db) as {
@@ -75,7 +76,7 @@ function loadConsumerExpectationsFlag(db: Db, turn: number): Promise<boolean> {
 
 /** Every country and region, read once per turn and shared by all detectors. */
 export function loadDetectorWorld(db: Db, turn: number): Promise<DetectorWorld> {
-  const cached = worldCache.get(db);
+  const cached = worldCache.peek(db);
   if (cached?.turn === turn) return cached.world;
   const world = (async (): Promise<DetectorWorld> => {
     const states = await (
@@ -108,14 +109,14 @@ export function loadDetectorWorld(db: Db, turn: number): Promise<DetectorWorld> 
   return world;
 }
 
-const streakCache = new WeakMap<
-  Db,
-  { turn: number; byDetector: Promise<Map<string, StreakDoc[]>> }
->();
+const streakCache = createDbScopedCache<{
+  turn: number;
+  byDetector: Promise<Map<string, StreakDoc[]>>;
+}>();
 
 /** Every detector's streaks, read once per turn and split by detector. */
 function loadStreaksByDetector(db: Db, turn: number): Promise<Map<string, StreakDoc[]>> {
-  const cached = streakCache.get(db);
+  const cached = streakCache.peek(db);
   if (cached?.turn === turn) return cached.byDetector;
   const byDetector = (async () => {
     const docs = await crisisDetectorStreaksCollection<StreakDoc>(db).find({}).toArray();

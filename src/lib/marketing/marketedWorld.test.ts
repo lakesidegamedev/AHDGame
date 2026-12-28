@@ -37,11 +37,41 @@ describe("marketedWorld", () => {
     expect(roster.econ).not.toContain("US");
   });
 
-  it("describes the current 22-country world by default", () => {
+  it("describes the current 31-country world by default", () => {
     const world = fallbackMarketedWorld();
-    expect(world.presentCountryCount).toBe(22);
+    expect(world.presentCountryCount).toBe(31);
     expect(world.playable.map(({ id }) => id).sort()).toEqual(["CA", "US"]);
-    expect(world.simulatedNpp.map(({ id }) => id).sort()).toEqual(["CN", "DE", "JP", "RU", "UK"]);
+    expect(world.simulatedNpp.map(({ id }) => id).sort()).toEqual([
+      "AT",
+      "AU",
+      "BG",
+      "BR",
+      "CN",
+      "DE",
+      "ES",
+      "FI",
+      "FR",
+      "GR",
+      "HU",
+      "IE",
+      "IN",
+      "IR",
+      "IT",
+      "JP",
+      "KR",
+      "MX",
+      "NG",
+      "PL",
+      "RO",
+      "RU",
+      "SA",
+      "SE",
+      "TR",
+      "TW",
+      "UK",
+      "UKR",
+      "ZA",
+    ]);
   });
 
   it("names countries for the era, not for the present day", () => {

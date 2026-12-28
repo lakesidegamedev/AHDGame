@@ -6,6 +6,7 @@ import { Avatar } from "@/components/Avatar";
 import { PartyLogo } from "@/components/PartyLogo";
 import { CountryFlag } from "@/components/CountryFlag";
 import { Badge } from "@/components/ui/Badge";
+import { formatCount } from "@/lib/ui/numbers";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { getCountryFlagUrlForEra } from "@/lib/constants/flags";
 import { bypassNextImageOptimization } from "@/lib/images/bypassImageOptimization";
@@ -51,6 +52,8 @@ export interface NationRow {
   /** Resolved on the server from the country registry, one row at a time. */
   governmentTypeLabel: string;
   executiveTitle: string;
+  playerCount?: number;
+  backgroundCountry?: boolean;
 }
 
 /**
@@ -98,6 +101,9 @@ export function NationsTable({ rows }: { rows: NationRow[] }) {
             </th>
             <th scope="col" className={`${TH} hidden md:table-cell`}>
               Leading party
+            </th>
+            <th scope="col" className={`${TH} hidden text-right md:table-cell`}>
+              Players
             </th>
             {highlightLabel && (
               <th scope="col" className={`${TH} hidden text-right md:table-cell`}>
@@ -153,6 +159,12 @@ export function NationsTable({ rows }: { rows: NationRow[] }) {
                   </div>
                   <div className="mt-1.5 space-y-1 text-body-sm text-muted md:hidden">
                     <p>{row.governmentTypeLabel}</p>
+                    {row.playerCount !== undefined && (
+                      <p className="tabular-nums">
+                        {formatCount(row.playerCount)}{" "}
+                        {row.playerCount === 1 ? "player" : "players"}
+                      </p>
+                    )}
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span>{row.executiveTitle}:</span>
                       {executiveHref ? (
@@ -323,6 +335,11 @@ export function NationsTable({ rows }: { rows: NationRow[] }) {
                   ) : (
                     <span className="text-muted">Vacant</span>
                   )}
+                </td>
+                <td
+                  className={`${TD} hidden text-right tabular-nums text-foreground md:table-cell`}
+                >
+                  {formatCount(row.playerCount ?? 0)}
                 </td>
                 {highlightLabel && (
                   <td className={`${TD} hidden text-right tabular-nums md:table-cell`}>

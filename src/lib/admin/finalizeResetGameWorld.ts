@@ -45,6 +45,7 @@ import { regionDemographicsCollection } from "@/lib/db/repositories/regionDemogr
 export interface FinalizeResetOptions {
   /** 1991 only: leave political offices vacant for player-created parties. */
   startingParties?: StartingPartiesMode;
+  regionMode?: "full" | "rp";
   preset: string;
   /** Teardown counts from `resetGameWorld`, folded into `adminDetails`. */
   teardown: ResetGameWorldResult["details"];
@@ -106,21 +107,23 @@ export async function finalizeResetGameWorld(
     await reconcileCaDefaultPartyIdentities(db, preset);
     await ensureDefaultParties(db, preset);
     await ensureUSMinorPartyOrgs(db, preset, true);
-    // Mirror for statePartyOrg: insert rows for newly-added defaults so they
-    // show up on the region Party Organizations page. Non-destructive — never
-    // overwrites existing rows.
-    const { ensureMissingUKStatePartyOrgRows } = await import("@/lib/admin/seed/seedUK");
-    await ensureMissingUKStatePartyOrgRows(db, log, preset);
-    const { ensureMissingDEStatePartyOrgRows } = await import("@/lib/admin/seed/seedDE");
-    await ensureMissingDEStatePartyOrgRows(db, log, preset);
-    const { ensureMissingJPStatePartyOrgRows } = await import("@/lib/admin/seed/seedJP");
-    await ensureMissingJPStatePartyOrgRows(db, log, preset);
-    const { ensureMissingBRStatePartyOrgRows } = await import("@/lib/admin/seed/seedBR");
-    await ensureMissingBRStatePartyOrgRows(db, log, preset);
-    const { ensureMissingIEStatePartyOrgRows } = await import("@/lib/admin/seed/seedIE");
-    await ensureMissingIEStatePartyOrgRows(db, log, preset);
-    const { seedCnStatePartyOrg } = await import("@/lib/admin/seed/seedCnStatePartyOrg");
-    await seedCnStatePartyOrg(db, false, log, preset);
+    if (options.regionMode !== "rp") {
+      // Mirror for statePartyOrg: insert rows for newly-added defaults so they
+      // show up on the region Party Organizations page. Non-destructive — never
+      // overwrites existing rows.
+      const { ensureMissingUKStatePartyOrgRows } = await import("@/lib/admin/seed/seedUK");
+      await ensureMissingUKStatePartyOrgRows(db, log, preset);
+      const { ensureMissingDEStatePartyOrgRows } = await import("@/lib/admin/seed/seedDE");
+      await ensureMissingDEStatePartyOrgRows(db, log, preset);
+      const { ensureMissingJPStatePartyOrgRows } = await import("@/lib/admin/seed/seedJP");
+      await ensureMissingJPStatePartyOrgRows(db, log, preset);
+      const { ensureMissingBRStatePartyOrgRows } = await import("@/lib/admin/seed/seedBR");
+      await ensureMissingBRStatePartyOrgRows(db, log, preset);
+      const { ensureMissingIEStatePartyOrgRows } = await import("@/lib/admin/seed/seedIE");
+      await ensureMissingIEStatePartyOrgRows(db, log, preset);
+      const { seedCnStatePartyOrg } = await import("@/lib/admin/seed/seedCnStatePartyOrg");
+      await seedCnStatePartyOrg(db, false, log, preset);
+    }
   }
 
   let demographicsReset = 0;

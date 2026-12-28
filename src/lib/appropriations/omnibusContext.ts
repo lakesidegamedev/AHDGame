@@ -367,7 +367,7 @@ export async function loadOmnibusFiscalContext(
       .map((c) => c._id.toString())
   );
   const corpById = new Map(corporations.map((c) => [c._id.toString(), c]));
-  const countryCurrencyCode = COUNTRY_CONFIGS[countryId].currencyCode;
+  const countryCurrencyCode = currencyCode;
   const countryFxRaw = fxByCurrency.get(countryCurrencyCode) ?? 0;
 
   const estimatedSlices: Record<UniversalTaxKey, OmnibusRealEconomyTaxSlice> = {

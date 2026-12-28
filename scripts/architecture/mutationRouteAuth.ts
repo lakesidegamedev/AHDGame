@@ -46,6 +46,8 @@ export const GUARD_CALLEES = new Set([
   "requireSupportPreviewServiceAuth",
   // Dedicated scoped bearer token for the internal Project Evil Keir bridge.
   "requireAntagonistToken",
+  // Dedicated bearer token for internal world-access grant/mint/revoke APIs.
+  "requireWorldAccessToken",
   // Third-party callbacks verified by signature.
   "parseAndVerifyPatreonWebhook",
 ]);

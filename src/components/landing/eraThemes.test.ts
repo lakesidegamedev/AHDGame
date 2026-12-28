@@ -25,17 +25,47 @@ describe("2027 era config", () => {
     expect(playable).toEqual(["CA", "US"]);
   });
 
-  it("lists two player nations, five computer-run simulations and fifteen background", () => {
+  it("lists two player nations, twenty-nine computer-run simulations and no background", () => {
     const byTier = (tier: string) =>
       config.nations
         .filter((nation) => nation.tier === tier)
         .map((nation) => nation.id)
         .sort();
     expect(byTier("player")).toEqual(["CA", "US"]);
-    expect(byTier("npp")).toEqual(["CN", "DE", "JP", "RU", "UK"]);
-    expect(byTier("background")).toHaveLength(15);
-    expect(config.nations).toHaveLength(22);
-    expect(new Set(config.nations.map((nation) => nation.id)).size).toBe(22);
+    expect(byTier("npp")).toEqual([
+      "AT",
+      "AU",
+      "BG",
+      "BR",
+      "CN",
+      "DE",
+      "ES",
+      "FI",
+      "FR",
+      "GR",
+      "HU",
+      "IE",
+      "IN",
+      "IR",
+      "IT",
+      "JP",
+      "KR",
+      "MX",
+      "NG",
+      "PL",
+      "RO",
+      "RU",
+      "SA",
+      "SE",
+      "TR",
+      "TW",
+      "UK",
+      "UKR",
+      "ZA",
+    ]);
+    expect(byTier("background")).toHaveLength(0);
+    expect(config.nations).toHaveLength(31);
+    expect(new Set(config.nations.map((nation) => nation.id)).size).toBe(31);
   });
 
   it("keeps background countries out of the access map, so the globe does not name them", () => {
@@ -51,12 +81,35 @@ describe("2027 era config", () => {
   it("does not use the 2019 roster", () => {
     const ids = config.nations.map((nation) => nation.id);
     expect(ids).toContain("CA");
-    expect(ids).not.toContain("IN");
+    expect(ids).toContain("IN");
+    expect(ids).toContain("AU");
+    expect(ids).toContain("KR");
+    expect(ids).toContain("TW");
+    expect(ids).toContain("SA");
+    expect(ids).toContain("IR");
+    expect(ids).toContain("MX");
+    expect(ids).toContain("ZA");
+    expect(ids).toHaveLength(31);
   });
 
   it("groups its country list by tier, not by Cold War bloc", () => {
     expect(config.rosterGrouping).toBe("tier");
     expect(ERA_CONFIGS["1991"].rosterGrouping).toBeUndefined();
+  });
+
+  it("switches to Realpolitik Mode when regionMode is rp while keeping full 2027 unchanged", () => {
+    const rp = getEraConfig(2027, "rp");
+    expect(rp.label).toBe("Realpolitik Mode · 2027");
+    expect(rp.heroHeadline).toContain("Realpolitik Mode");
+    expect(rp.nations.filter((n) => n.tier === "player")).toHaveLength(20);
+    expect(rp.nations.filter((n) => n.tier === "background")).toHaveLength(11);
+    expect(rp.nations.filter((n) => n.tier === "npp")).toHaveLength(0);
+    expect(rp.broadcast?.tierCounts).toEqual({ player: 20, background: 11 });
+    expect(rp.accessMap.CA).toBeUndefined();
+    expect(rp.accessMap.PL).toBeUndefined();
+    expect(rp.accessMap.SE).toBeUndefined();
+    expect(rp.accessMap.CN?.enabledForPlayers).toBe(true);
+    expect(getEraConfig(2027, "full")).toBe(config);
   });
 
   it("names Canada's institutions in the feature tiles", () => {

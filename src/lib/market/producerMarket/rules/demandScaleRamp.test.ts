@@ -1624,3 +1624,85 @@ it("measures fill and shortage telemetry against funded demand so unfunded order
   expect(realShortStep.tripwireReason).toBe("physical_supply_wall");
   expect(realShortStep.brakeHeat).toBeGreaterThan(0.5);
 });
+
+it("tolerates trace sub-0.15 brakeHeat on plateau unlocks, decays amber caution by 1, and resets on tripwires", () => {
+  const cfg = normalizeDemandScaleRampConfig({
+    demandScaleRampStage: 2,
+    demandScaleRampHoldTurns: 12,
+    demandScaleRampPlateaus: [0.01, 0.05, 0.1],
+    demandScaleRampMax: 0.1,
+  });
+  let state: DemandScaleRampCountryState = {
+    demandScale: 0.05,
+    plateauIndex: 1,
+    greenStreakAtPlateau: 0,
+    turn: 874,
+    medianPriceEma: 1.5,
+    p90PriceEma: 2.5,
+    maxPriceEma: 3.1,
+    shortageShareEma: 0.08,
+  };
+
+  // Trace brakeHeat (~0.01 from a single resource at 94.4% fill while overall fill is 99%)
+  // must still count as green and unlock the 10% plateau after 12 turns.
+  const traceNoiseTel: DemandScaleRampTelemetry = {
+    ...CALM_TELEMETRY,
+    activeCapacityGdpShare: 0.16,
+    medianPriceRatio: 1.45,
+    p90PriceRatio: 2.5,
+    maxPriceRatio: 3.1,
+    marketFillRate: 0.99,
+    profitableSectorShare: 0.84,
+    laborTightness: 0.74,
+    laborCoverage: 1,
+    extractionCeilingFactor: 0.8,
+    extractableFillRate: 0.985,
+    worstExtractableFillRate: 0.944,
+  };
+  for (let i = 0; i < 6; i++) {
+    const step = stepDemandScaleRamp(state, traceNoiseTel, cfg, 875 + i);
+    expect(step.brakeHeat).toBeGreaterThan(0);
+    expect(step.brakeHeat).toBeLessThanOrEqual(0.15);
+    expect(step.tripwireReason).toBeNull();
+    state = step.nextState;
+  }
+  expect(state.plateauIndex).toBe(1);
+  expect(state.greenStreakAtPlateau).toBe(6);
+
+  // Mild sub-tripwire amber caution (0.15 < brakeHeat < 0.50) steps the streak back by 1
+  // instead of wiping all accumulated progress to 0.
+  const amberTel: DemandScaleRampTelemetry = {
+    ...traceNoiseTel,
+    extractionCeilingFactor: 0.76,
+    worstExtractableFillRate: 0.89,
+  };
+  const amberStep = stepDemandScaleRamp(state, amberTel, cfg, 881);
+  expect(amberStep.brakeHeat).toBeGreaterThan(0.15);
+  expect(amberStep.brakeHeat).toBeLessThan(0.5);
+  expect(amberStep.tripwireReason).toBeNull();
+  expect(amberStep.nextState.greenStreakAtPlateau).toBe(5);
+
+  // Completing the remaining 7 calm turns unlocks the 10% plateau cleanly.
+  state = amberStep.nextState;
+  for (let i = 0; i < 7; i++) {
+    state = stepDemandScaleRamp(state, traceNoiseTel, cfg, 882 + i).nextState;
+  }
+  expect(state.plateauIndex).toBe(2);
+  expect(state.greenStreakAtPlateau).toBe(0);
+
+  // Real tripwire (brakeHeat >= 0.50) still hard-resets an in-progress streak to 0.
+  const tripwireTel: DemandScaleRampTelemetry = {
+    ...traceNoiseTel,
+    extractionCeilingFactor: 0.7,
+    worstExtractableFillRate: 0.8,
+  };
+  const tripped = stepDemandScaleRamp(
+    { ...state, plateauIndex: 1, greenStreakAtPlateau: 9, turn: 890 },
+    tripwireTel,
+    cfg,
+    891
+  );
+  expect(tripped.tripwireReason).toBe("physical_supply_wall");
+  expect(tripped.brakeHeat).toBeGreaterThanOrEqual(0.5);
+  expect(tripped.nextState.greenStreakAtPlateau).toBe(0);
+});

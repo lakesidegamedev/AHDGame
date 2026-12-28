@@ -483,7 +483,7 @@ describe("resolvePresidentElection", () => {
       Record<string, unknown>,
       Array<{ $set: Record<string, unknown> }>,
     ];
-    expect(filter).toEqual({ level: { $gt: 0 } });
+    expect(filter).toEqual({ countryId: "US", level: { $gt: 0 } });
     expect(Array.isArray(pipeline)).toBe(true);
     expect(pipeline[0].$set.level).toEqual({
       $floor: { $add: [{ $multiply: ["$level", 0.25] }, 0.5] },

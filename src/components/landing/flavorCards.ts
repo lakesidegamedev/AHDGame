@@ -360,8 +360,26 @@ export const ERA_FLAVOR_CARDS: Record<string, FlavorCard[]> = {
 
 ERA_FLAVOR_CARDS["2027"] = BRIEFS_2027;
 
-/** Get flavor cards for an era, falling back to 1979. */
-export function getEraFlavorCards(year: number | string): FlavorCard[] {
+/** Get flavor cards for an era and optional region mode, falling back to 1979. */
+export function getEraFlavorCards(year: number | string, regionMode?: "full" | "rp"): FlavorCard[] {
   const key = String(year);
+  if (key === "2027" && regionMode === "rp") {
+    return BRIEFS_2027.map((card) =>
+      card.id === "brief-2027-canada"
+        ? {
+            id: "brief-2027-realpolitik",
+            kind: "brief",
+            name: "Realpolitik Mode",
+            title: "20 open powers, 28 macro-regions",
+            country: "Global",
+            countryCode: "",
+            quote:
+              "All twenty major powers are open directly to players across twenty-eight macro-regions, including democracies, parliaments, and one-party states. Bilateral diplomacy, sanctions, state-owned enterprises, and global crises play out simultaneously.",
+            imageSlug: "",
+            year: "2027",
+          }
+        : card
+    );
+  }
   return ERA_FLAVOR_CARDS[key] ?? ERA_FLAVOR_CARDS["1979"];
 }

@@ -1,7 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencyCodes";
+import { type CurrencyCode } from "@/lib/constants/currencyCodes";
+import { getSeedCurrencyCode } from "@/lib/currency/rules/seedCurrencyCode";
+import { useWorldFlags } from "@/hooks/useWorldFlags";
+import type { CountryId } from "@/lib/constants/countriesCore";
 import { formatLocalAmountFull } from "@/lib/utils/formattersCore";
 import { apiErrorText } from "@/lib/errors/catalog";
 
@@ -37,8 +40,8 @@ export function UnionFundTreasuryPanel({
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const currency = (COUNTRY_CURRENCY_MAP[countryId as keyof typeof COUNTRY_CURRENCY_MAP] ??
-    "USD") as CurrencyCode;
+  const worldFlags = useWorldFlags();
+  const currency = getSeedCurrencyCode(countryId as CountryId, worldFlags.preset);
   /** Money reads as money: symbol and grouping, not a bare number with a code stuck on the end. */
   const money = (value: number) => formatLocalAmountFull(value, currency);
   const amount = Number(amountDraft);

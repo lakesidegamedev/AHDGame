@@ -150,6 +150,9 @@ export async function POST(req: Request) {
     let crisis: Omit<Crisis, "_id">;
 
     if ("templateKey" in body) {
+      if (!Object.hasOwn(ALL_CRISIS_TEMPLATES, body.templateKey)) {
+        return errorResponse(400, "Unknown template");
+      }
       const template = ALL_CRISIS_TEMPLATES[body.templateKey];
       if (!template) {
         return errorResponse(400, "Unknown template");

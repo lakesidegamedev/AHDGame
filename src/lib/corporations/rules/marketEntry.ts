@@ -30,6 +30,7 @@ import {
 export type MarketEntryBlockReason =
   | "actions_paused"
   | "player_control_required"
+  | "background_country"
   | "command_economy"
   | "foreign_restricted"
   | "already_operating"
@@ -41,6 +42,8 @@ export interface MarketEntryFacts {
   actionsPausedMessage: string | null;
   /** The corporation is run by its non-player management (ceoType "npp"). */
   nppControlled: boolean;
+  /** The host country runs as a background economy (no private sector construction). */
+  isBackgroundCountry?: boolean;
   /** The host country runs production through the state. */
   commandEconomy: boolean;
   /** The host restricts this company or a controlling parent in this industry. */
@@ -82,6 +85,8 @@ export function marketEntryMessage(
       return facts.actionsPausedMessage ?? "Corporation actions are currently paused.";
     case "player_control_required":
       return "Resume player control of this corporation in its settings, then try again.";
+    case "background_country":
+      return "This country runs as a background economy; private sector construction is unavailable here.";
     case "command_economy":
       return "This market is state-controlled under a command economy and is closed to private companies. Pick a state with a market economy.";
     case "foreign_restricted":
@@ -103,6 +108,7 @@ export function evaluateMarketEntry(facts: MarketEntryFacts): MarketEntryVerdict
   const order: [boolean, MarketEntryBlockReason][] = [
     [facts.actionsPausedMessage != null, "actions_paused"],
     [facts.nppControlled, "player_control_required"],
+    [facts.isBackgroundCountry === true, "background_country"],
     [facts.commandEconomy, "command_economy"],
     [facts.foreignRestricted === true, "foreign_restricted"],
     [facts.alreadyOperating, "already_operating"],

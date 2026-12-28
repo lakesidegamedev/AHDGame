@@ -40,24 +40,25 @@ export interface TurnReferenceData {
 // scope: Fluid Compute reuses function instances across concurrent requests, so
 // a burst of requests in the same turn shares one DB round-trip while separate
 // test DB instances stay isolated.
-const cache = new WeakMap<Db, { turn: number; promise: Promise<TurnReferenceData> }>();
+import { createDbScopedCache } from "@/lib/db/clientScopedCache";
+const cache = createDbScopedCache<{ turn: number; promise: Promise<TurnReferenceData> }>();
 
 export function peekTurnReferenceData(
   db: Db,
   currentTurn: number
 ): Promise<TurnReferenceData> | null {
-  const existing = cache.get(db);
+  const existing = cache.peek(db);
   return existing && existing.turn === currentTurn ? existing.promise : null;
 }
 
 export function getTurnReferenceData(db: Db, currentTurn: number): Promise<TurnReferenceData> {
-  const existing = cache.get(db);
+  const existing = cache.peek(db);
   if (existing && existing.turn === currentTurn) return existing.promise;
 
   const promise = loadTurnReferenceData(db).catch((err) => {
     // Drop the failed promise so the next request re-attempts the load instead
     // of serving the rejection forever.
-    if (cache.get(db)?.promise === promise) cache.delete(db);
+    if (cache.peek(db)?.promise === promise) cache.delete(db);
     throw err;
   });
   cache.set(db, { turn: currentTurn, promise });

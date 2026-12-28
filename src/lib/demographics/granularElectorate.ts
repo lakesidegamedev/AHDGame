@@ -174,6 +174,8 @@ import {
 } from "./v2/calibration";
 import { eligibleRegionalDimensions, retainRegionalRepresentation } from "./rules/regionalCoverage";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
+import { RP_MACRO_REGIONS, isRpRegionId } from "@/lib/world/rp/rpModeManifest";
+import { US_STATES } from "@/lib/countries/us/usStateCodes";
 
 /**
  * Live-clock context for Layer-1 derivation. `year` null means "the era system
@@ -459,6 +461,111 @@ function buildUsTurnoutRates(
   return rates;
 }
 
+/** Aggregate granular electorate cells across an RP macro-region's member states. */
+function deriveRpMacroRegionCells(
+  countryId: string,
+  stateId: string,
+  preset: string | undefined,
+  turnoutDoc: StateDemographicTurnout | null | undefined,
+  positionOverlay?: Layer1PositionOverlay | null,
+  turnoutOverlay?: Layer1TurnoutOverlay | null,
+  yearCtx?: EraYearContext,
+  liveAgeMarginals?: Record<"young" | "mid" | "mature" | "senior", number> | null
+): {
+  cells: GenericGranularCell[];
+  positions: Record<string, Record<string, Position>>;
+} | null {
+  const def = RP_MACRO_REGIONS[countryId]?.find((region) => region.id === stateId);
+  if (!def) return null;
+  let rawMemberIds: string[];
+  if (def.members !== "*") {
+    rawMemberIds = [...def.members];
+  } else if (countryHasFeature("usLib", countryId)) {
+    rawMemberIds = [...US_STATES];
+  } else {
+    const era: EraId = eraForPreset(preset ?? DEFAULT_SEED_PRESET);
+    const model = getCountryLayer1Model(countryId, era);
+    rawMemberIds = model ? Object.keys(model.census) : [];
+  }
+  const memberIds = rawMemberIds.filter((id) => !isRpRegionId(id));
+  const validMembers: Array<{
+    memberId: string;
+    cells: GenericGranularCell[];
+    memberShareSum: number;
+    positions: Record<string, Record<string, Position>>;
+  }> = [];
+  for (const memberId of memberIds) {
+    const derived = deriveCellsForState(
+      countryId,
+      memberId,
+      preset,
+      turnoutDoc,
+      positionOverlay,
+      turnoutOverlay,
+      yearCtx,
+      liveAgeMarginals
+    );
+    if (!derived || derived.cells.length === 0) continue;
+    let memberShareSum = 0;
+    for (const cell of derived.cells) {
+      if (Number.isFinite(cell.share) && cell.share > 0) memberShareSum += cell.share;
+    }
+    if (memberShareSum <= 0) continue;
+    validMembers.push({
+      memberId,
+      cells: derived.cells,
+      memberShareSum,
+      positions: derived.positions,
+    });
+  }
+  if (validMembers.length === 0) return null;
+
+  const memberWeight = 1 / validMembers.length;
+  const combinedCells: GenericGranularCell[] = [];
+  const positionAcc: Record<
+    string,
+    Record<string, { econSum: number; socialSum: number; count: number }>
+  > = {};
+
+  for (const member of validMembers) {
+    const scale = memberWeight / member.memberShareSum;
+    for (const cell of member.cells) {
+      if (!Number.isFinite(cell.share) || cell.share <= 0) continue;
+      combinedCells.push({
+        ...cell,
+        id: `${member.memberId}:${cell.id}`,
+        share: cell.share * scale,
+      });
+    }
+    for (const [dim, byBucket] of Object.entries(member.positions)) {
+      const dimAcc = (positionAcc[dim] ??= {});
+      for (const [bucket, pos] of Object.entries(byBucket)) {
+        if (!Number.isFinite(pos.economicLean) || !Number.isFinite(pos.socialLean)) continue;
+        const entry = (dimAcc[bucket] ??= { econSum: 0, socialSum: 0, count: 0 });
+        entry.econSum += pos.economicLean;
+        entry.socialSum += pos.socialLean;
+        entry.count += 1;
+      }
+    }
+  }
+
+  if (combinedCells.length === 0) return null;
+  const combinedPositions: Record<string, Record<string, Position>> = {};
+  for (const [dim, byBucket] of Object.entries(positionAcc)) {
+    const dimOut: Record<string, Position> = {};
+    for (const [bucket, entry] of Object.entries(byBucket)) {
+      if (entry.count > 0) {
+        dimOut[bucket] = {
+          economicLean: entry.econSum / entry.count,
+          socialLean: entry.socialSum / entry.count,
+        };
+      }
+    }
+    combinedPositions[dim] = dimOut;
+  }
+  return { cells: combinedCells, positions: combinedPositions };
+}
+
 /** Derive pruned granular cells for a state, or null when no census exists. */
 function deriveCellsForState(
   countryId: string,
@@ -473,6 +580,18 @@ function deriveCellsForState(
   cells: GenericGranularCell[];
   positions: Record<string, Record<string, Position>>;
 } | null {
+  if (isRpRegionId(stateId)) {
+    return deriveRpMacroRegionCells(
+      countryId,
+      stateId,
+      preset,
+      turnoutDoc,
+      positionOverlay,
+      turnoutOverlay,
+      yearCtx,
+      liveAgeMarginals
+    );
+  }
   const era: EraId = eraForPreset(preset ?? DEFAULT_SEED_PRESET);
   const year = yearCtx?.year ?? null;
 

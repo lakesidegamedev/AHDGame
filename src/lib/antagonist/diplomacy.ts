@@ -225,7 +225,7 @@ export async function loadAntagonistDiplomacyBriefSlice(
               { countryId: { $in: playerCountryIds } },
               { projection: { countryId: 1, title: 1, status: 1, category: 1 } }
             )
-            .sort({ createdAt: -1 })
+            .sort({ proposedAt: -1 })
             .limit(PLAYER_AMBITION_BILL_LIMIT)
             .toArray(),
           tariffsCollection<Pick<Tariff, "countryId" | "targetOriginCountryId" | "rate">>(db)

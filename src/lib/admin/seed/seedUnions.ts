@@ -1,5 +1,6 @@
 import type { AnyBulkWriteOperation, Db } from "mongodb";
 import { isBackgroundInPreset } from "@/lib/world/eraRoster";
+import { isRpBackgroundCountry, type RegionMode } from "@/lib/world/rp/rpModeManifest";
 import type { State } from "@/lib/db/types/state";
 import type { CorporateSector } from "@/lib/db/types/corporation";
 import type { Union } from "@/lib/db/types/union";
@@ -48,7 +49,8 @@ export async function seedUnions(
   db: Db,
   log: (msg: string) => void,
   preset: string,
-  reset = false
+  reset = false,
+  regionMode: RegionMode = "full"
 ): Promise<number> {
   if (reset) {
     await Promise.all([
@@ -59,10 +61,13 @@ export async function seedUnions(
     ]);
   }
 
-  // Background countries (#5702) run no sectors, so they get no unions.
   const countryIds = (
     await statesCollection(db).distinct("countryId", { _id: { $not: /^NATIONAL_/ } })
-  ).filter((countryId) => !isBackgroundInPreset(preset, countryId));
+  ).filter(
+    (countryId) =>
+      !isBackgroundInPreset(preset, countryId) &&
+      !isRpBackgroundCountry(preset, countryId, regionMode)
+  );
 
   const now = new Date();
   let upserted = 0;

@@ -42,6 +42,7 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 import { adminLogsCollection } from "@/lib/db/repositories/adminLogs";
 import { activityLogCollection } from "@/lib/db/repositories/activityLog";
+import { formatRaceRegion } from "@/lib/utils/raceLocationLabel";
 import type { Document } from "mongodb";
 
 interface RouteParams {
@@ -233,6 +234,7 @@ export async function POST(request: Request, { params }: RouteParams) {
 
       await runWithDbSession(db, applySendInTransaction);
 
+      const regionLabel = formatRaceRegion(stateId, countryId);
       // Log the action
       const adminLog: AdminLog = {
         _id: new ObjectId(),
@@ -241,7 +243,7 @@ export async function POST(request: Request, { params }: RouteParams) {
         action: "funds_transferred",
         username: targetCharacter.name,
         adminUsername: authUser.username,
-        details: `Sent $${sendAmount.toLocaleString()} from ${stateId} ${party.name} treasury to ${targetCharacter.name}${reserveWarning ? ` (${reserveWarning})` : ""}`,
+        details: `Sent $${sendAmount.toLocaleString()} from ${regionLabel} ${party.name} treasury to ${targetCharacter.name}${reserveWarning ? ` (${reserveWarning})` : ""}`,
       };
       await adminLogsCollection(db).insertOne(adminLog);
 
@@ -299,7 +301,7 @@ export async function POST(request: Request, { params }: RouteParams) {
           amount: sendAmount,
           currencyCode: COUNTRY_CURRENCY_MAP[countryId] ?? "USD",
           fromId: party._id, // statePartyOrg has no ObjectId; use national party _id as proxy
-          fromName: `${stateId} ${party.name}`,
+          fromName: `${regionLabel} ${party.name}`,
           fromType: "party",
           toId: targetCharacterOid,
           toName: targetCharacter.name,

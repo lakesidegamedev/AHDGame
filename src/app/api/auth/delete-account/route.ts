@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { assertSameOrigin } from "@/lib/api/assertSameOrigin";
 import { conflict, handleRouteError, errorResponse } from "@/lib/api/errors";
 import { ObjectId, type Db, type Document } from "mongodb";
 import { randomUUID } from "node:crypto";
@@ -65,8 +66,12 @@ const deletionCommandSchema = z
 const accountChanged = "Your account changed during this request. Please sign in and try again.";
 const deletionInProgress = "Account deletion is already in progress. Please try again.";
 
-export const DELETE = withNoStore(async () => {
+export const DELETE = withNoStore(async (request?: Request) => {
   try {
+    if (request) {
+      const originError = assertSameOrigin(request);
+      if (originError) return originError;
+    }
     // Deletion retries validate the signed session directly. The reservation
     // blocks normal auth, and its audit metadata grants no access.
     const payload = await verifyAuth();

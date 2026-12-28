@@ -184,6 +184,7 @@ export async function hasAntagonistPressure(
       {
         $and: [
           { $or: [{ sourceCountry: countryId }, { targetCountry: countryId }] },
+          { mode: "block" },
           { $or: [{ expiresTurn: { $exists: false } }, { expiresTurn: { $gte: currentTurn } }] },
         ],
       },

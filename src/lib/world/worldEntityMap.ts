@@ -1,4 +1,5 @@
 import { WORLD_COUNTRY_ISO_TO_ID } from "@/lib/worldCountryRegistry";
+import { RP_PRESET_ID, isRpDemotedCountry, isRpMode, type RegionMode } from "./rp/rpModeManifest";
 import {
   getWorldEntityPresetManifest,
   type WorldEntityManifestEntry,
@@ -14,6 +15,9 @@ export interface BackgroundMacroSummary {
   lastMacroTickTurn: number | null;
   contributionComputedOnTurn: number;
   provenance: "authored-1953" | "estimated-background";
+  flagCode?: string;
+  capital?: string;
+  currencyCode?: string;
 }
 
 export interface WorldEntityMapItem {
@@ -112,18 +116,27 @@ const backgroundMacroByPreset = new Map<string, readonly string[]>();
  * nothing simulates. An unknown preset has none rather than borrowing another
  * era's roster.
  */
-export function backgroundMacroFeatureIdsForPreset(presetId: string): readonly string[] {
-  const cached = backgroundMacroByPreset.get(presetId);
+export function backgroundMacroFeatureIdsForPreset(
+  presetId: string,
+  regionMode?: RegionMode
+): readonly string[] {
+  const rpActive = isRpMode(regionMode) && presetId === RP_PRESET_ID;
+  const cacheKey = rpActive ? `${presetId}:rp` : presetId;
+  const cached = backgroundMacroByPreset.get(cacheKey);
   if (cached) return cached;
   let ids: readonly string[] = [];
   try {
     ids = Object.entries(getWorldEntityMapSnapshot(presetId).byFeatureId)
-      .filter(([, item]) => item.simulationTier === "background-macro")
+      .filter(
+        ([, item]) =>
+          item.simulationTier === "background-macro" ||
+          (rpActive && isRpDemotedCountry(item.entityId))
+      )
       .map(([featureId]) => featureId)
       .sort();
   } catch {
     ids = [];
   }
-  backgroundMacroByPreset.set(presetId, ids);
+  backgroundMacroByPreset.set(cacheKey, ids);
   return ids;
 }

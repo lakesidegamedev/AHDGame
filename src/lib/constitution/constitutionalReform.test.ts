@@ -72,6 +72,7 @@ describe("legislative constitutional reform across government forms", () => {
     expect(updated.governmentType).toBe("parliamentaryRepublic");
     expect(updated.monarchyAbolished).toBe(true);
     expect(updated.headOfStateMode).toBe("republican");
+    expect(updated.governmentTypeLabelOverride).toBe("Parliamentary Republic");
     expect(updated.pendingPostConversionElection).toEqual({
       atTurn: 252,
       legacyReservation: 0,

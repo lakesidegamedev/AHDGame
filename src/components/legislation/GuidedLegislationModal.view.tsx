@@ -7,7 +7,6 @@ import { LiveFiscalImpactPreviewPanel } from "./LiveFiscalImpactPreviewPanel";
 import { changeClass, metricDirectionClass, money } from "./guidedLegislationFormat";
 
 import type { CountryId } from "@/lib/constants/countriesCore";
-import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
 import { formatLocalAmount } from "@/lib/utils/formattersCore";
 
 import {
@@ -78,6 +77,7 @@ export function renderGuidedLegislationModalView(
     chamber,
     chambers,
     clearSelection,
+    countryCurrencyCode,
     countryId,
     domain,
     domains,
@@ -363,7 +363,7 @@ export function renderGuidedLegislationModalView(
                     <GuidedStimulusChecksEditor
                       initial={stimulusChecks?.provision}
                       gdpLocal={catalog?.nationalGdpLocal}
-                      currencyCode={COUNTRY_CURRENCY_MAP[countryId]}
+                      currencyCode={countryCurrencyCode}
                       onAdd={addStimulusChecksToDraft}
                     />
                   ) : path === "domain" && domain === TRADE_DOMAIN && canOfferTrade ? (
@@ -700,10 +700,7 @@ export function renderGuidedLegislationModalView(
                         className={`text-body font-medium ${taxRevenueDelta > 0 ? "text-success" : "text-error"}`}
                       >
                         Projected annual revenue change: {taxRevenueDelta > 0 ? "+" : "−"}
-                        {formatLocalAmount(
-                          Math.abs(taxRevenueDelta),
-                          COUNTRY_CURRENCY_MAP[countryId]
-                        )}
+                        {formatLocalAmount(Math.abs(taxRevenueDelta), countryCurrencyCode)}
                         /yr
                       </p>
                     )}
@@ -712,7 +709,7 @@ export function renderGuidedLegislationModalView(
                   )}
                   <LiveFiscalImpactPreviewPanel
                     preview={liveTaxStepPreview}
-                    currencyCode={COUNTRY_CURRENCY_MAP[countryId]}
+                    currencyCode={countryCurrencyCode}
                   />
                   <div className="flex gap-2">
                     <button
@@ -919,10 +916,7 @@ export function renderGuidedLegislationModalView(
                           className={`mt-1 text-body font-medium ${taxRevenueDelta > 0 ? "text-success" : "text-error"}`}
                         >
                           Projected annual revenue change: {taxRevenueDelta > 0 ? "+" : "−"}
-                          {formatLocalAmount(
-                            Math.abs(taxRevenueDelta),
-                            COUNTRY_CURRENCY_MAP[countryId]
-                          )}
+                          {formatLocalAmount(Math.abs(taxRevenueDelta), countryCurrencyCode)}
                           /yr
                         </p>
                       ) : null}
@@ -1066,7 +1060,7 @@ export function renderGuidedLegislationModalView(
                                           : provision.kind === "stimulus_checks"
                                             ? (() => {
                                                 const gdp = catalog?.nationalGdpLocal;
-                                                const ccy = COUNTRY_CURRENCY_MAP[countryId];
+                                                const ccy = countryCurrencyCode;
                                                 if (typeof gdp === "number" && gdp > 0) {
                                                   const total = Math.round(
                                                     gdp * (provision.provision.gdpPercent / 100)
@@ -1099,7 +1093,7 @@ export function renderGuidedLegislationModalView(
                   </div>
                   <LiveFiscalImpactPreviewPanel
                     preview={liveDraftFiscalPreview}
-                    currencyCode={COUNTRY_CURRENCY_MAP[countryId]}
+                    currencyCode={countryCurrencyCode}
                   />
                   <div className="grid gap-4 sm:grid-cols-2">
                     <label className="text-body-sm text-muted">

@@ -1,5 +1,14 @@
 import type { ObjectId } from "mongodb";
 import type { CountryId } from "@/lib/constants/countriesCoreTables";
+import type { DriverRow, RegionMode } from "@/lib/onePartyState/rules/rpOnePartyRules";
+
+export interface PersistedConfidenceDriverBreakdown {
+  turn: number;
+  totalDelta: number;
+  drivers: DriverRow[];
+  regionMode: RegionMode;
+  challengeThreshold: number;
+}
 
 /**
  * Per-country leader state for country-specific leader mechanics.
@@ -87,6 +96,8 @@ export interface CountryLeaderState {
     stage2: { sustained: number; cumulativeIn168: number };
     stage4: number;
   };
+  /** Latest reconciled confidence driver breakdown written by the turn engine. */
+  lastDriverBreakdown?: PersistedConfidenceDriverBreakdown;
 
   createdAt: Date;
   updatedAt: Date;

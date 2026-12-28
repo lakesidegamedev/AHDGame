@@ -53,5 +53,52 @@
       }
     ],
     "lowerElectionSystem": { "snapElectionsAllowed": false }
+  },
+  "eraOverrides": {
+    "2027-default": {
+      "governmentType": "presidential",
+      "legislature": {
+        "name": "Verkhovna Rada",
+        "lowerChamber": {
+          "key": "verkhovnaRada",
+          "name": "Verkhovna Rada",
+          "shortName": "Rada",
+          "seats": 450,
+          "description": "The unicameral 450-seat parliament of Ukraine, operating under wartime continuity."
+        }
+      },
+      "officeTypes": [
+        {
+          "key": "president",
+          "label": "President",
+          "labelPlural": "Presidents",
+          "isExecutive": true,
+          "isSubNational": false,
+          "isHeadOfState": true
+        },
+        {
+          "key": "primeMinister",
+          "label": "Prime Minister",
+          "labelPlural": "Prime Ministers",
+          "isExecutive": true,
+          "isSubNational": false
+        },
+        {
+          "key": "radaDeputy",
+          "label": "People's Deputy",
+          "labelPlural": "People's Deputies",
+          "chamberKey": "verkhovnaRada",
+          "isExecutive": false,
+          "isSubNational": false
+        },
+        {
+          "key": "centralBankChair",
+          "label": "Governor of the National Bank of Ukraine",
+          "labelPlural": "Governors of the National Bank of Ukraine",
+          "isExecutive": false,
+          "isSubNational": false
+        }
+      ]
+    }
   }
 }
