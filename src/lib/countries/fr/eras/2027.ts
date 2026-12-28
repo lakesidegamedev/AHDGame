@@ -54,7 +54,7 @@ export const FR_2027: CountryEraOverride = {
       snapElectionsAllowed: false,
     },
     electionSystems: {
-      lowerChamber: "pr_hareQuota",
+      lowerChamber: "twoRound",
       upperChamber: "pr_hareQuota",
       headOfGovernment: "parliamentary",
       headOfState: "fptp",
@@ -62,8 +62,18 @@ export const FR_2027: CountryEraOverride = {
     majorPartyIds: ["rn", "re", "lfi", "ps", "lr", "eelv", "pcf"],
     currencyCode: "EUR",
     usdExchangeRate: 1 / 0.92,
+    exchangeName: "Euronext Paris",
+    exchangeKind: "market",
+    centralBank: {
+      name: "European Central Bank",
+      abbreviation: "ECB",
+      chairTitle: "President of the ECB",
+      defaultPrimeRate: 2.75,
+      sharedBankId: "ECB",
+      heroImage: "/api/images/hero/ecb",
+    },
     centralGovernmentLabel: "State Budget",
-    executiveLabel: "Élysée",
+    executiveLabel: "Élysée Palace",
     tagline: "The Fifth Republic - a semi-presidential power following the 2024 election.",
     descriptor:
       "A semi-presidential republic: a directly-elected President leads alongside a Prime Minister answerable to the 577-seat National Assembly, with a 348-seat indirectly-elected Senate.",

@@ -291,7 +291,7 @@ export async function getSimpleInfluenceInfo(
 ): Promise<{ info?: SimpleInfluenceInfo; error?: { message: string; status: number } }> {
   const gameState = await getGameState(db);
   const homeFxRate = forexEnabled
-    ? (await loadCharacterFxRate(db, getHomeCurrency(myCharacter))).rate
+    ? (await loadCharacterFxRate(db, getHomeCurrency(myCharacter, gameState?.preset))).rate
     : 1;
   // Parse target ID
   let targetObjectId: ObjectId;
@@ -402,7 +402,7 @@ async function executeSimpleInfluenceInTransaction(
     return { error: { message: "The game is currently paused.", status: 409 } };
   }
 
-  const homeCurrency = getHomeCurrency(myCharacter);
+  const homeCurrency = getHomeCurrency(myCharacter, gameState?.preset);
   const homeFxRate = forexEnabled ? (await loadCharacterFxRate(db, homeCurrency)).rate : 1;
   // Parse target ID
   let targetObjectId: ObjectId;

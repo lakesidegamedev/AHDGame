@@ -126,13 +126,18 @@ export async function POST(request: Request, { params }: RouteParams) {
 
       // Pre-forex: legacy single-pool cashOnHand. Reject explicit currency selection since
       // there are no per-currency buckets to draw from.
-      if (!forexEnabled && requestedCurrency && requestedCurrency !== getHomeCurrency(sender)) {
+      if (
+        !forexEnabled &&
+        requestedCurrency &&
+        requestedCurrency !== getHomeCurrency(sender, gameState.preset)
+      ) {
         return errorResponse(400, "Foreign-currency transfers are not available");
       }
 
       // Transfer currency: default to sender's home. When forex is on, the sender may also
       // wire any foreign currency they hold — recipient receives it in the same currency.
-      const transferCurrency: CurrencyCode = requestedCurrency ?? getHomeCurrency(sender);
+      const transferCurrency: CurrencyCode =
+        requestedCurrency ?? getHomeCurrency(sender, gameState.preset);
 
       const senderBalance = getPersonalBalance(sender, transferCurrency, forexEnabled);
       if (senderBalance < amount) {

@@ -1,5 +1,5 @@
 import { getDb } from "@/lib/mongodb";
-import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
+import { COUNTRY_CONFIGS, getCountryConfig, type CountryId } from "@/lib/constants/countries";
 import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { State } from "@/lib/db/types/state";
 import type { EnactedLaw } from "@/lib/db/types/budget";
@@ -34,9 +34,10 @@ export interface PolicyProvenance {
 
 async function resolveCurrentEra(
   db: Awaited<ReturnType<typeof getDb>>,
-  countryId: CountryId
+  countryId: CountryId,
+  preset?: string
 ): Promise<{ label: string; sinceDate: string | null; sinceTurn: number | null } | null> {
-  const config = COUNTRY_CONFIGS[countryId];
+  const config = getCountryConfig(countryId, preset);
   if (config.governmentType === "presidential") {
     const presidentOfficial = await electedOfficialsCollection(db).findOne({
       countryId,
@@ -72,7 +73,7 @@ async function resolveCurrentEra(
 export async function loadPolicyRecordPayload(countryId: CountryId) {
   const db = await getDb();
 
-  const [types, laws, budget, states, era, eraCtx, nationalMedianIncome] = await Promise.all([
+  const [types, laws, budget, states, eraCtx, nationalMedianIncome] = await Promise.all([
     loadCountryLegislationTypes(db, countryId),
     enactedLawsCollection(db)
       .find({
@@ -88,12 +89,12 @@ export async function loadPolicyRecordPayload(countryId: CountryId) {
     statesCollection(db)
       .find({ countryId }, { projection: { population: 1 } })
       .toArray(),
-    resolveCurrentEra(db, countryId),
     // Era context + game income so the fiscal chips use the same era cost forms
     // the budget page does (flag-off ⇒ year null ⇒ legacy costs, unchanged).
     getEraContext(db),
     resolveNationalMedianIncome(db, countryId),
   ]);
+  const era = await resolveCurrentEra(db, countryId, eraCtx.preset ?? undefined);
 
   const axisEvents = buildAxisEvents(laws, (id) =>
     getLegislationTypeById(types.legislationTypeMap, id)

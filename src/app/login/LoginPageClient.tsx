@@ -7,6 +7,7 @@ import { CDN_LOGO_URL } from "@/lib/images/staticCdnAssets";
 import { useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { useSiteBrand } from "@/contexts/RegisteredCountriesContext";
 import {
   OAUTH_DEVICE_KEY_COOKIE,
   OAUTH_FINGERPRINT_COOKIE,
@@ -98,6 +99,7 @@ export default function LoginPageClient({
 }: LoginPageClientProps) {
   const t = useTranslations("auth.login");
   const router = useRouter();
+  const siteBrand = useSiteBrand();
   const searchParams = useSearchParams();
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
@@ -281,7 +283,7 @@ export default function LoginPageClient({
         height={36}
         className="object-contain"
       />
-      <span className="text-body-lg font-semibold tracking-tight text-white">A House Divided</span>
+      <span className="text-body-lg font-semibold tracking-tight text-white">{siteBrand}</span>
     </Link>
   );
 

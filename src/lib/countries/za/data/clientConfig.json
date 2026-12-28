@@ -14,14 +14,14 @@
     "governmentType": "parliamentaryRepublic",
     "governmentTypeLabel": "Parliamentary Republic",
     "descriptor": "A parliamentary republic governed by a President elected by the unicameral 400-seat proportional National Assembly.",
-    "heroImage": "https://flagcdn.com/w640/za.png",
+    "heroImage": "/static/heroes/countries/za.webp",
     "overviewPath": "/country/za",
     "mapPath": "/country/za/map",
     "currencyCode": "ZAR",
     "centralGovernmentLabel": "National Budget",
     "exchangeName": "JSE",
     "financeMinisterCabinetId": "minister_of_finance",
-    "majorPartyIds": ["za_anc", "za_da"],
+    "majorPartyIds": ["ANC", "DA"],
     "partyCreationNPPs": { "statesRequired": 2, "lockHomeState": false, "nppsPerState": 1 },
     "legislature": {
       "name": "Parliament of South Africa",
@@ -32,7 +32,15 @@
         "name": "National Assembly",
         "shortName": "Assembly",
         "seats": 400,
-        "description": "400-member National Assembly elected by closed-list proportional representation for five-year terms, which also elects the President."
+        "description": "400-member National Assembly elected by closed-list proportional representation (200 regional, 200 national compensatory) for five-year terms, which also elects the President."
+      },
+      "upperChamber": {
+        "key": "ncop",
+        "name": "National Council of Provinces",
+        "shortName": "NCOP",
+        "seats": 90,
+        "description": "90-member upper chamber comprising 10 delegates (6 permanent, 4 special) appointed by each of South Africa's 9 provincial legislatures.",
+        "elected": false
       }
     },
     "officeTypes": [
@@ -69,7 +77,7 @@
     "centralBank": {
       "name": "South African Reserve Bank",
       "abbreviation": "SARB",
-      "heroImage": "https://flagcdn.com/w640/za.png",
+      "heroImage": "/static/heroes/countries/za.webp",
       "defaultPrimeRate": 7.75
     },
     "usdExchangeRate": 0.054

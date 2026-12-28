@@ -29,6 +29,7 @@ describe("loadNetWorth", () => {
           users: { findOne: vi.fn().mockResolvedValue({ activeCharacterId: characterId }) },
           characters: { findOne: vi.fn().mockResolvedValue({ countryId: "UK" }) },
           portfolioHistory: { find },
+          gameState: { findOne: vi.fn().mockResolvedValue(null) },
         })[name],
     } as unknown as Db;
     const data = await loadNetWorth(db, userId);
@@ -54,6 +55,7 @@ describe("loadNetWorth", () => {
           users: { findOne: vi.fn().mockResolvedValue({ activeCharacterId: characterId }) },
           characters: { findOne: vi.fn().mockResolvedValue(null) },
           portfolioHistory: { find: () => cursor([]) },
+          gameState: { findOne: vi.fn().mockResolvedValue(null) },
         })[name],
     } as unknown as Db;
     expect(await loadNetWorth(noHistory, userId)).toBeNull();

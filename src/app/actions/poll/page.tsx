@@ -8,6 +8,7 @@ import { notifyCharacterStatsUpdated } from "@/lib/characterStatsSync";
 import { getHomeCurrency, getTotalPersonalLiquidWealth } from "@/lib/currency/rules/characterFunds";
 import { formatCurrencyFaceAmount } from "@/lib/currency/formatCurrencyFaceAmount";
 import { useToast } from "@/contexts/ToastContext";
+import { useWorldFlags } from "@/hooks/useWorldFlags";
 import { PageLoader } from "@/components/ui/PageLoader";
 import { PageError, type PageErrorCode } from "@/components/ui/PageError";
 import { formatNum } from "./pollHelpers";
@@ -27,6 +28,7 @@ const recentPollsKey = (characterId: string) => `recentPolls:${characterId}`;
 
 export default function PollPage() {
   const { showToast } = useToast();
+  const worldFlags = useWorldFlags();
   const [character, setCharacter] = useState<Character | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [pollData, setPollData] = useState<PollData | null>(null);
@@ -162,7 +164,9 @@ export default function PollPage() {
             data.character.currencyBalances?.campaign ?? data.character.funds ?? 0,
           personalHomeLiquid: getTotalPersonalLiquidWealth(
             data.character,
-            !!data.character.currencyBalances
+            !!data.character.currencyBalances,
+            undefined,
+            worldFlags.preset
           ),
         });
         setPollCommissioned(true);
@@ -245,7 +249,7 @@ export default function PollPage() {
   // Server-quoted from the same rules quote execution debits: flat AP cost
   // per tier plus the intellect-scaled fund cost, already converted to LOCAL
   // at the frozen campaign rate POST charges.
-  const homeCurrency = getHomeCurrency(character);
+  const homeCurrency = getHomeCurrency(character, worldFlags.preset);
   const tierLoading = pollData.pollType !== selectedTier;
   const priceAvailable = pollData.priceAvailable !== false;
   const fundCostLocal =

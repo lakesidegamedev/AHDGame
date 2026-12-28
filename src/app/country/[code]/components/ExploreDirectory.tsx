@@ -21,7 +21,7 @@ export interface DirectoryGroup {
  * The country's directory: four plain columns (politics, government, economy,
  * nation), each a sentence-case heading over a list of links. A row's live
  * figure sits on the right in body type; a row without one is just its link,
- * and an unavailable row reads "Coming soon".
+ * and an unavailable row reads "Unavailable".
  *
  * One column on a phone (most players are on one), two on a tablet, and one
  * per group on a wide screen. Rows keep a 44px tap target at every width, so
@@ -61,7 +61,7 @@ export function ExploreDirectory({ groups }: { groups: DirectoryGroup[] }) {
                 ) : (
                   <div className="flex min-h-[44px] items-center justify-between gap-3 py-2">
                     <span className="truncate text-body font-medium text-muted">{row.label}</span>
-                    <span className="shrink-0 text-body-sm text-muted">Coming soon</span>
+                    <span className="shrink-0 text-body-sm text-muted">Unavailable</span>
                   </div>
                 )}
               </li>

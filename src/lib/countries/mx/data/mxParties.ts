@@ -42,6 +42,8 @@ export const mxParties: PartySeed[] = [
   mxParty(4, "Movimiento Ciudadano", "MC", "#F97316", 1, -2, 1_800_000),
   mxParty(5, "PVEM", "PVEM", "#16A34A", -1, 0, 1_600_000),
   mxParty(6, "PT", "PT", "#DC2626", -3, -1, 1_400_000),
+  mxParty(7, "PRD Legacy Coalition", "PRD", "#EAB308", -2, -2, 650_000),
+  mxParty(8, "Fuerza por Mexico", "FXM", "#DB2777", 0, -1, 500_000),
 ];
 
 export const MX_MAJOR_DEFAULT_PARTIES: MajorDefaultParty[] = [

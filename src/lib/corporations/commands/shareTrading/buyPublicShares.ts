@@ -38,6 +38,7 @@ import {
 import { recordShareTrade } from "@/lib/corporations/shareTradeHistory";
 import { logEconomicAction } from "@/lib/corporations/economicActionLog";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
+import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { getHomeCurrency, loadCharacterFxRate } from "@/lib/currency/characterFunds";
@@ -547,7 +548,8 @@ export async function buyPublicShares(request: Request, { params }: RouteParams)
           return errorResponse(ceoCapImp.status, ceoCapImp.error);
         }
         // Convert cost from ₳ to imperial character's home currency
-        const imperialHomeCurrency = getHomeCurrency(imperial);
+        const worldPreset = await getGameStatePresetOrDefault(db);
+        const imperialHomeCurrency = getHomeCurrency(imperial, worldPreset);
         let imperialFxRate = 1.0;
         if (forexEnabled) {
           const fxResult = await loadCharacterFxRate(db, imperialHomeCurrency);
@@ -795,7 +797,8 @@ export async function buyPublicShares(request: Request, { params }: RouteParams)
       }
 
       // Cost is in ₳; convert to character's home currency before deducting.
-      const homeCurrency = getHomeCurrency(charDoc);
+      const worldPreset = await getGameStatePresetOrDefault(db);
+      const homeCurrency = getHomeCurrency(charDoc, worldPreset);
       let charFxRate = 1.0;
       if (forexEnabled) {
         const fxResult = await loadCharacterFxRate(db, homeCurrency);

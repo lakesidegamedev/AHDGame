@@ -9,17 +9,31 @@
         "name": "Islamic Consultative Assembly",
         "shortName": "Majlis",
         "seats": 290,
-        "description": "290-member unicameral Islamic Consultative Assembly (Majlis) elected for four-year terms."
+        "description": "290-member unicameral Islamic Consultative Assembly (Majlis), including 5 seats reserved for recognized religious minorities, elected for four-year terms."
       }
     },
     "officeTypes": [
+      {
+        "key": "supremeLeader",
+        "label": "Supreme Leader",
+        "labelPlural": "Supreme Leaders",
+        "isExecutive": true,
+        "isSubNational": false,
+        "isHeadOfState": true
+      },
       {
         "key": "president",
         "label": "President",
         "labelPlural": "Presidents",
         "isExecutive": true,
-        "isSubNational": false,
-        "isHeadOfState": true
+        "isSubNational": false
+      },
+      {
+        "key": "guardianCouncil",
+        "label": "Guardian Council Member",
+        "labelPlural": "Guardian Council Members",
+        "isExecutive": false,
+        "isSubNational": false
       },
       {
         "key": "majlisMp",

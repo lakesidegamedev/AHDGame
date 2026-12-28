@@ -170,12 +170,12 @@ export const NG_CONFIG: CountryConfig = {
     "Africa's most populous democracy — a federal presidential republic of six geopolitical zones, governed by a directly elected President and a bicameral National Assembly.",
   descriptor:
     "A federal presidential republic where a directly elected President governs alongside a bicameral National Assembly — a 109-seat Senate and a 360-seat House of Representatives — across six geopolitical zones spanning the Nigerian federation.",
-  heroImage: "https://flagcdn.com/w640/ng.png",
+  heroImage: "/static/heroes/countries/ng.webp",
   entryPath: "/country/ng",
   overviewPath: "/country/ng",
   mapPath: "/country/ng/map",
   executivePath: "/country/ng/executive",
-  executiveLabel: "Aso Rock",
+  executiveLabel: "Aso Rock Villa",
   centralGovernmentLabel: "Federal Allocations",
 };
 

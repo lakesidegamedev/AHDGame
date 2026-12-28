@@ -73,7 +73,14 @@ export interface MarketMakerTradeResult {
 /** Modern currencies whose anchor country still maps to its predecessor in the
  * era-blind identity table (RU→SUR, TR→TRL, PL→PLZ, RO→ROL, BG→BGL). The live
  * exchangeRates doc is keyed by country, so the shared anchor backs both codes. */
-const MODERN_SHARED_ANCHOR_CURRENCIES = new Set<CurrencyCode>(["RUB", "TRY", "PLN", "RON", "BGN"]);
+const MODERN_SHARED_ANCHOR_CURRENCIES = new Set<CurrencyCode>([
+  "RUB",
+  "TRY",
+  "PLN",
+  "RON",
+  "BGN",
+  "UAH",
+]);
 
 /**
  * Look up the anchor countryId whose exchangeRates doc backs a currency.

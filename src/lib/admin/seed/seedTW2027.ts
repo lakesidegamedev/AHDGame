@@ -10,6 +10,8 @@ import {
   prunePresetMismatchedDefaultParties,
 } from "@/lib/seeds/ensureDefaultParties";
 import { twRegions2027 } from "@/lib/countries/tw/data/twRegions2027";
+import { TW_LEGISLATIVE_YUAN_2027 } from "@/lib/countries/tw/data/historicalSeats2027";
+import { buildOpeningOrgByPartyKey, openingOrgForParty } from "./openingOrgFromSeats";
 import { twParties } from "@/lib/countries/tw/data/twParties";
 import { twStateMetrics2027 } from "@/lib/countries/tw/data/twStateMetrics2027";
 import { metricsToBaselines } from "./seedModernTransitionCountries";
@@ -76,16 +78,18 @@ export async function seedTW2027(
   const parties = await politicalPartiesCollection(db)
     .find({ countryId: "TW", isDefault: true })
     .toArray();
+  const openingOrg = buildOpeningOrgByPartyKey(TW_LEGISLATIVE_YUAN_2027, "tw");
   for (const region of twRegions2027) {
     for (const party of parties) {
       const partyId = String(party.sequentialId);
       const _id = `${String(region._id)}_${partyId}`;
+      const org = openingOrgForParty(openingOrg, party.abbreviation);
       const data: Omit<StatePartyOrg, "_id" | "createdAt" | "updatedAt"> = {
         countryId: "TW",
         stateId: String(region._id),
         partyId,
-        organization: 50,
-        registration: 50,
+        organization: org,
+        registration: org,
         chairId: null,
         viceChairId: null,
         treasurerId: null,

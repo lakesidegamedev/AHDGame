@@ -92,6 +92,7 @@ export default function MarketOverviewPanel({
   const sorted = corporation.shareholders.slice().sort(compareHoldersByShares);
   const hasFloat = (corporation.publicFloat ?? 0) > 0;
   const pendingIpo = corporation.pendingIpoShares ?? 0;
+  const pendingIssuance = corporation.pendingShareIssuanceShares ?? 0;
   const pageCount = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
   const pageRows = sorted.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
   // The same slices as the Overview ring: top holders, the rest totalled, and
@@ -145,6 +146,14 @@ export default function MarketOverviewPanel({
                 label="Issuer shares on offer"
                 value={pendingIpo.toLocaleString("en-US")}
                 title="The company receives the proceeds as these shares are bought."
+              />
+            )}
+            {pendingIssuance > 0 && (
+              <KVRow
+                label="Pending share issuance"
+                value={pendingIssuance.toLocaleString("en-US")}
+                hint="places on next turn"
+                title="Approved share issuance waiting for the next turn tick to start placing onto the market."
               />
             )}
           </KVList>

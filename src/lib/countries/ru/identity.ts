@@ -165,3 +165,100 @@ export const RU_IDENTITY: CountryIdentity = {
   executiveSeal,
   executiveSurface,
 };
+
+/** Modern Russian Federation identity used in 2027-default worlds. */
+const cabinet2027: CabinetIdentity = {
+  glyph: "РФ",
+  serif: "mono",
+  gov: "#c9a857",
+  govSoft: "#e0c783",
+  g0: "#1e3a5f",
+  g1: "#142740",
+  g2: "#0b1626",
+};
+
+const national2027: NationalIdentity = {
+  glyph: "РФ",
+  serif: "mono",
+  motif: "gearStar",
+  name: "Russian State Enterprise",
+  native: "Государственное предприятие РФ",
+  registry: "Russian Federation · State Asset Registry",
+  ministry: "FEDERAL PROPERTY AGENCY",
+  publicSeal: "PUBLIC REGISTER",
+  hqCity: "Moscow",
+  palette: ["#1e3a5f", "#142740", "#0b1626"],
+  accent: "#c9a857",
+  accentSoft: "#e0c783",
+  accentName: "Russian blue & gold",
+};
+
+const treasuryText2027: Omit<TreasuryIdentity, "palette" | "accent" | "accentSoft"> = {
+  glyph: "РФ",
+  serif: "mono",
+  budgetTitle: "Federal Budget",
+  ministry: "MINISTRY OF FINANCE",
+  publicSeal: "PUBLIC RECORD",
+  registry: "Russian Federation · Ministry of Finance",
+  native: "Российская Федерация · Министерство финансов",
+};
+
+const executiveText2027: IdentityText = {
+  glyph: "РФ",
+  serif: "mono",
+  registry: "Russian Federation · Office of the President",
+  title: "The Kremlin",
+};
+
+const policyText2027: IdentityText = {
+  glyph: "§",
+  serif: "mono",
+  registry: "Code of Law · Russian Federation",
+  title: "National Policy",
+};
+
+const executiveSeal2027: ExecutiveSeal = {
+  src: "https://upload.wikimedia.org/wikipedia/commons/thumb/f/f2/Coat_of_Arms_of_the_Russian_Federation.svg/330px-Coat_of_Arms_of_the_Russian_Federation.svg.png",
+  alt: "Coat of Arms of the Russian Federation",
+};
+
+const executiveSurface2027: ExecutiveSurfaceConfig = {
+  clock: {
+    kind: "election",
+    label: "Term Clock",
+    countdownNoun: "next presidential election",
+  },
+  actLabels: {
+    signed: "SIGNED",
+    vetoed: "VETOED",
+    onDesk: "ON DESK",
+    order: "DECREE",
+    confirmed: "CONFIRMED",
+    nominated: "NOMINATED",
+    acting: "ACTING",
+  },
+  deskKind: "orders",
+  deskLabel: "Decrees",
+  rosterTitle: "Government of Russia",
+  heroImage: "/api/images/hero/kremlin",
+  heroAlt: "The Kremlin, Moscow",
+};
+
+const commandFlavor2027: CountryCommandFlavor = {
+  glyph: "RU",
+  command: "GENERAL STAFF",
+  strip: "ACTIVE THEATERS",
+  acc: "#7ea8d8",
+};
+
+export const RU_IDENTITY_2027: CountryIdentity = {
+  commandFlavor: commandFlavor2027,
+  displayName: "Russia",
+  cabinet: cabinet2027,
+  national: national2027,
+  treasuryText: treasuryText2027,
+  executiveText: executiveText2027,
+  policyText: policyText2027,
+  executiveSeal: executiveSeal2027,
+  executiveSurface: executiveSurface2027,
+};

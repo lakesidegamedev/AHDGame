@@ -8,9 +8,12 @@ import {
   plantsFromUnitsForSector,
 } from "./facilityQuantum";
 import { SECTOR_STRATEGIES } from "./sectorStrategies";
-import { revenuePerCapacityUnitForStrategy } from "./capacityEconomy";
+import {
+  MAX_BUILD_UNITS_PER_ORDER,
+  revenuePerCapacityUnit,
+  revenuePerCapacityUnitForStrategy,
+} from "./capacityEconomy";
 import { CORPORATION_TYPES } from "./corporations";
-import { revenuePerCapacityUnit } from "./capacityEconomy";
 
 describe("plantSizeUnits", () => {
   it("is a positive integer for every sector type", () => {
@@ -102,5 +105,14 @@ describe("plantSizeForSector", () => {
         default: 625,
       },
     });
+  });
+
+  it("allows multi-million facility orders across every sector within MAX_BUILD_UNITS_PER_ORDER", () => {
+    for (const type of CORPORATION_TYPES) {
+      const size = plantSizeUnits(type);
+      const maxFacilities = Math.floor(MAX_BUILD_UNITS_PER_ORDER / size);
+      expect(maxFacilities).toBeGreaterThanOrEqual(1_000_000_000);
+      expect(Number.isSafeInteger(maxFacilities * size)).toBe(true);
+    }
   });
 });

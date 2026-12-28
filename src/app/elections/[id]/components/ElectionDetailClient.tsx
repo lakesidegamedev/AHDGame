@@ -146,18 +146,24 @@ export function ElectionDetailClient({ id, initialElection }: ElectionDetailClie
       const res = await fetch(url);
       if (!res.ok) {
         if (res.status === 404) {
-          // Try to find the current active presidential election and redirect to it
-          try {
-            const presRes = await fetch("/api/elections/active-president");
-            if (presRes.ok) {
-              const presData = await presRes.json();
-              if (presData.id && presData.id !== id) {
-                router.replace(`/elections/${presData.id}`);
-                return;
+          // Only redirect when the route param itself names a presidential seat slug,
+          // and always scope the lookup to that country so non-US races never jump to US.
+          const parts = id.split("-");
+          if (parts.length === 2 && parts[1].toLowerCase() === "president" && parts[0].length > 0) {
+            try {
+              const presRes = await fetch(
+                `/api/elections/active-president?country=${encodeURIComponent(parts[0].toUpperCase())}`
+              );
+              if (presRes.ok) {
+                const presData = await presRes.json();
+                if (presData.id && presData.id !== id) {
+                  router.replace(`/elections/${presData.id}`);
+                  return;
+                }
               }
+            } catch {
+              // non-fatal - fall through to error display
             }
-          } catch {
-            // non-fatal — fall through to error display
           }
           setError("Election not found");
         } else {
@@ -478,8 +484,11 @@ export function ElectionDetailClient({ id, initialElection }: ElectionDetailClie
       !localIsUpcoming &&
       raceEntry.entryBlock === "nominationsUnavailable" ? (
       <p className="text-body-sm text-muted">
-        {closedFilingLine(election.primaryEndTurn)} Open races in your home region are listed under
-        your country&apos;s elections.
+        {closedFilingLine(election.primaryEndTurn, {
+          generalOnly: election.primaryDurationHours === 0,
+          endTurn: election.endTurn,
+        })}{" "}
+        Open races in your home region are listed under your country&apos;s elections.
       </p>
     ) : null;
   const hasInvitation =
@@ -815,6 +824,7 @@ export function ElectionDetailClient({ id, initialElection }: ElectionDetailClie
                 this only reaches the upcoming page (you invest between
                 cycles). */}
             {countryHasFeature("usUi", election.countryId) &&
+              election.gameState?.regionMode !== "rp" &&
               election.electionType === "president" &&
               !!election.myCharId && (
                 <section id="state-org" className="mt-6 scroll-mt-6">

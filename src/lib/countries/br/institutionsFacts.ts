@@ -166,7 +166,7 @@ export const BR_CONFIG: CountryConfig = {
     "South America's largest democracy - a federal presidential republic with fragmented multi-party politics and a dynamic emerging-market economy.",
   descriptor:
     "A federal presidential republic where the directly elected President governs alongside a National Congress of 513 deputies and 81 senators across five macro-regions.",
-  heroImage: "https://flagcdn.com/w640/br.png",
+  heroImage: "/static/heroes/countries/br.webp",
   entryPath: "/country/br",
   overviewPath: "/country/br",
   mapPath: "/country/br/map",

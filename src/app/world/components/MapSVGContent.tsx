@@ -155,7 +155,7 @@ interface MapSVGContentProps {
    * alongside `tierLookup`: it recolors the interactive tiers and leaves the
    * merged Background layer alone. Absent means plain tier coloring.
    */
-  blocLookup?: ReadonlyMap<string, MapBlocId>;
+  blocLookup?: ReadonlyMap<string, string>;
   blocPalette?: Readonly<Record<string, MapBlocStyle>>;
   /**
    * Countries picked in the two-nation comparison, keyed by country id. Each is

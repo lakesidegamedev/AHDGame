@@ -29,6 +29,7 @@ import { resolveCorpLiquidCurrencyCode } from "@/lib/currency/corporationCapital
 import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import {
   BULK_BUILD_MAX_FACILITIES,
+  BULK_BUILD_MAX_PERCENT,
   BULK_BUILD_MAX_SECTORS,
   bulkBuildUnits,
   planBulkBuild,
@@ -63,7 +64,10 @@ const bulkBuildCapacitySchema = z.object({
       kind: z.literal("facilities"),
       count: z.number().int().min(1).max(BULK_BUILD_MAX_FACILITIES),
     }),
-    z.object({ kind: z.literal("percent"), percent: z.number().int().min(1).max(100) }),
+    z.object({
+      kind: z.literal("percent"),
+      percent: z.number().int().min(1).max(BULK_BUILD_MAX_PERCENT),
+    }),
   ]),
   mode: z.enum(["preview", "apply"]),
   /**

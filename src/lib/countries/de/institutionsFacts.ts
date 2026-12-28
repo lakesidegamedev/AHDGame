@@ -164,7 +164,7 @@ export const DE_CONFIG: CountryConfig = {
     "Federal parliamentary republic with mixed-member proportional representation across 16 Länder.",
   descriptor:
     "A federal parliamentary republic where the Chancellor leads government through a Bundestag majority, elected via mixed-member proportional representation.",
-  heroImage: "https://flagcdn.com/w640/de.png",
+  heroImage: "/static/heroes/countries/de.webp",
   entryPath: "/country/de",
   overviewPath: "/country/de",
   mapPath: "/country/de/map",

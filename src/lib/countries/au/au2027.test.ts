@@ -116,4 +116,75 @@ describe("Australia (AU) 2027-default full-sim NPP country", () => {
     expect(new Set(oids).size).toBe(3);
     expect(AU_PUBLIC_SEQUENTIAL_ID).toBe(900_034);
   });
+
+  it("ships rich 2027 laws, reconciled budgets, full presets, sector specializations, and named units", async () => {
+    const { existsSync } = await import("node:fs");
+    const path = await import("node:path");
+    const { PARTY_LOGOS } = await import("@/lib/constants");
+    const { legislationTypes } = await import("@/lib/seeds/reference/legislationTypes");
+    const { generateDefaultEnactedLaws } = await import("@/lib/seeds/reference/budgets");
+    const { auMetricPresets2027 } = await import("./data/auMetricPresets2027");
+    const { auStateMetrics2027 } = await import("./data/auStateMetrics2027");
+    const { realBankNamesFor, realCompanyLogoUrl, realCompanyNamesFor } =
+      await import("@/lib/corporations/names/realNames");
+    const { OPERATING_SECTOR_TYPES } = await import("@/lib/constants/corporations");
+
+    expect(auParties.length).toBe(8);
+    for (const p of auParties) {
+      const url = PARTY_LOGOS[`AU:${p.abbreviation}`];
+      expect(url, p.abbreviation).toBeDefined();
+      expect(existsSync(path.join("public", url)), url).toBe(true);
+    }
+
+    const auLaws = legislationTypes.filter((lt) => lt.countryScope === "au");
+    expect(auLaws.length).toBe(19);
+    for (const id of Object.values(AU_NATIONAL_BUDGET_2027.taxPolicyIds)) {
+      expect(
+        auLaws.some((lt) => lt._id === id),
+        id
+      ).toBe(true);
+    }
+
+    const enacted = generateDefaultEnactedLaws("2027-default").filter((l) => l.countryId === "AU");
+    expect(enacted.length).toBe(19);
+    const grantsTotal = enacted
+      .filter((l) => l.isGrant)
+      .reduce((s, l) => s + (l.gdpPerCapitaMultiplier ?? 0) * AU_NATIONAL_BUDGET_2027.gdp, 0);
+    expect(Math.round(grantsTotal)).toBe(AU_NATIONAL_BUDGET_2027.baselineStateGrants);
+    for (const [cat, target] of Object.entries(
+      AU_NATIONAL_BUDGET_2027.baselineSpendingByCategory
+    )) {
+      const catTotal = enacted
+        .filter((l) => !l.isGrant && l.rate === undefined && l.budgetCategory === cat)
+        .reduce((s, l) => s + (l.gdpPerCapitaMultiplier ?? 0) * AU_NATIONAL_BUDGET_2027.gdp, 0);
+      expect(Math.round(catTotal), cat).toBe(target);
+    }
+
+    for (const r of auRegions2027) {
+      expect(r.sectorSpecializations?.primary).toBeDefined();
+      expect(r.sectorSpecializations?.secondary).toBeDefined();
+      expect(Object.keys(auMetricPresets2027[String(r._id)] ?? {}).length).toBeGreaterThanOrEqual(
+        60
+      );
+    }
+    const crimeRates = new Set(auStateMetrics2027.map((m) => m.publicSafety.crimeRate.value));
+    expect(crimeRates.size).toBe(auRegions2027.length);
+
+    const roster = buildCountryRoster("AU", ["AU_ACT"], 1, "2027", 2027);
+    expect(new Set(roster.map((u) => u.name)).size).toBe(roster.length);
+    for (const u of roster) {
+      expect(u.name.includes("(") && u.name.includes(")"), u.name).toBe(true);
+    }
+
+    const corpNames = [
+      ...OPERATING_SECTOR_TYPES.flatMap((lane) => realCompanyNamesFor("AU", lane)),
+      ...realBankNamesFor("AU"),
+    ];
+    expect(corpNames.length).toBeGreaterThanOrEqual(80);
+    for (const name of corpNames) {
+      const logo = realCompanyLogoUrl(name);
+      expect(logo, name).toBeDefined();
+      expect(existsSync(path.join("public", logo!)), logo).toBe(true);
+    }
+  });
 });

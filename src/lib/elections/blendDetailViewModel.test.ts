@@ -17,14 +17,14 @@ function candidate(id: string, name: string, party: string) {
   };
 }
 
-/** A 10-seat US House race under pr_hareQuota. 100k votes → quota 10,000. */
+/** A 10-seat US multi-seat race under pr_hareQuota (stateSenate). 100k votes -> quota 10,000. */
 function houseInput(over: Partial<BlendDetailInput> = {}): BlendDetailInput {
   return {
     candidates: [candidate("c1", "Ada Wren", "1"), candidate("c2", "Bo Marsh", "2")],
     totalVotes: { c1: 62_000, c2: 38_000 },
     seatsEstimate: { c1: 6, c2: 4 },
     totalSeats: 10,
-    electionType: "house",
+    electionType: "stateSenate",
     countryId: "US",
     isEnded: false,
     regionName: "Georgia",

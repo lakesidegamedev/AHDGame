@@ -167,20 +167,23 @@ export async function processChallengerGeneration(now: Date): Promise<number> {
 
   const gs = await gameStateCollection(db).findOne(
     { _id: "current" },
-    { projection: { currentTurn: 1, preIteration: 1 } }
+    { projection: { currentTurn: 1, preIteration: 1, regionMode: 1 } }
   );
   const currentTurn = gs?.currentTurn;
   const founding = gs?.preIteration?.active === true;
+  const isRpMode = gs?.regionMode === "rp";
 
   // Open covered primaries: active AND still in the primary window
-  // (turn-first, drift-immune — mirrors loadNPPContext's electionFilter).
+  // (turn-first, drift-immune, mirrors loadNPPContext's electionFilter).
+  // General-only races (primaryDurationHours: 0) stay open for filing until end.
   const primaryOpen =
     typeof currentTurn === "number"
       ? [
           { primaryEndTurn: { $gt: currentTurn } },
           { primaryEndTurn: { $exists: false }, primaryEndTime: { $gt: now } },
+          { primaryDurationHours: 0, endTurn: { $gt: currentTurn } },
         ]
-      : [{ primaryEndTime: { $gt: now } }];
+      : [{ primaryEndTime: { $gt: now } }, { primaryDurationHours: 0, endTime: { $gt: now } }];
   const openPrimaries = await electionsCollection(db)
     .find(
       founding
@@ -194,7 +197,16 @@ export async function processChallengerGeneration(now: Date): Promise<number> {
             electionType: { $in: [...CONTESTABLE] },
             $or: primaryOpen,
           },
-      { projection: { _id: 1, electionType: 1, state: 1, countryId: 1 } }
+      {
+        projection: {
+          _id: 1,
+          electionType: 1,
+          state: 1,
+          countryId: 1,
+          primaryDurationHours: 1,
+          totalSeats: 1,
+        },
+      }
     )
     .toArray();
   if (openPrimaries.length === 0) return 0;
@@ -225,33 +237,54 @@ export async function processChallengerGeneration(now: Date): Promise<number> {
   const eligibleKeys = buildNppElectionEligiblePartyKeys(partyDocs, now, currentTurn);
   const defaultsByCountry = new Map<string, number>();
   const majorsByCountry = new Map<string, string[]>();
+  const largePartyKeys = new Set<string>();
+  const standardPartyKeys = new Set<string>();
   for (const p of partyDocs) {
     const cty = String(p.countryId ?? "US");
     const list = majorsByCountry.get(cty) ?? [];
     // Founding: field the country's WHOLE default roster so the chamber it
     // seats reflects the era's real party system. Steady state: top-2 only,
-    // which is all a single-seat race needs to become a contest.
+    // which is all a single-seat race needs to become a contest. RP
+    // general-only races also consider every eligible party.
     const defaultCount = defaultsByCountry.get(cty) ?? 0;
-    if (!eligibleKeys.has(`${cty}:${p.sequentialId}`)) continue;
-    if (!p.isDefault || founding || defaultCount < 2) {
+    const partyKey = `${cty}:${p.sequentialId}`;
+    if (!eligibleKeys.has(partyKey)) continue;
+    const isTopTwoDefault = Boolean(p.isDefault && defaultCount < 2);
+    if (isTopTwoDefault || p.tier === "major") {
+      largePartyKeys.add(partyKey);
+    }
+    const inStandardRoster = !p.isDefault || founding || defaultCount < 2;
+    if (inStandardRoster) {
+      standardPartyKeys.add(partyKey);
+    }
+    if (inStandardRoster || isRpMode) {
       if (p.isDefault) defaultsByCountry.set(cty, defaultCount + 1);
       list.push(String(p.sequentialId));
       majorsByCountry.set(cty, list);
     }
   }
 
-  // (election, party) pairs that already have an active candidate — don't double-file.
+  // Count active candidates per (election, party) so standard races keep a
+  // 1-candidate floor and RP general-only races fill up to their party target.
   const cands = await electionCandidatesCollection<Document>(db)
-    .aggregate<{ _id: { e: unknown; p: string }; nppIds: unknown[] }>([
+    .aggregate<{ _id: { e: unknown; p: string }; nppIds: unknown[]; count?: number }>([
       { $match: { status: "active" } },
-      { $group: { _id: { e: "$electionId", p: "$party" }, nppIds: { $addToSet: "$nppId" } } },
+      {
+        $group: {
+          _id: { e: "$electionId", p: "$party" },
+          nppIds: { $addToSet: "$nppId" },
+          count: { $sum: 1 },
+        },
+      },
     ])
     .toArray();
-  const hasCandidate = new Set<string>();
+  const candidateCountByKey = new Map<string, number>();
   const electionsWithCandidate = new Set<string>();
   const nppsInActiveCandidacy = new Set<string>();
   for (const c of cands) {
-    hasCandidate.add(`${String(c._id.e)}_${c._id.p}`);
+    const key = `${String(c._id.e)}_${c._id.p}`;
+    const groupCount = typeof c.count === "number" ? c.count : Math.max(1, c.nppIds.length);
+    candidateCountByKey.set(key, (candidateCountByKey.get(key) ?? 0) + groupCount);
     electionsWithCandidate.add(String(c._id.e));
     for (const id of c.nppIds) if (id != null) nppsInActiveCandidacy.add(String(id));
   }
@@ -282,6 +315,7 @@ export async function processChallengerGeneration(now: Date): Promise<number> {
     )
     .toArray();
   const freeByBucket = new Map<string, NPP[]>();
+  const freeByCountryParty = new Map<string, NPP[]>();
   // Generated challengers take their positions from the party rows read
   // above instead of one party read each. Rows without a stored countryId
   // are left out: the per-NPP read matches on countryId and would miss them.
@@ -296,14 +330,16 @@ export async function processChallengerGeneration(now: Date): Promise<number> {
   for (const n of freeNpps) {
     const id = String(n._id);
     if (incumbentNppIds.has(id) || nppsInActiveCandidacy.has(id)) continue;
-    const k = `${n.countryId ?? "US"}:${n.party}:${n.homeState ?? ""}`;
+    const countryKey = n.countryId ?? "US";
+    const k = `${countryKey}:${n.party}:${n.homeState ?? ""}`;
     (freeByBucket.get(k) ?? freeByBucket.set(k, []).get(k)!).push(n);
+    const cp = `${countryKey}:${n.party}`;
+    (freeByCountryParty.get(cp) ?? freeByCountryParty.set(cp, []).get(cp)!).push(n);
   }
 
   // Same order as a plain pop(), but a term-limited NPP is never fielded for
   // the nationwide executive (executiveTermLimits.ts).
-  const takeFree = (bucket: string, primary: Election): NPP | undefined => {
-    const pool = freeByBucket.get(bucket);
+  const takeFromPool = (pool: NPP[] | undefined, primary: Election): NPP | undefined => {
     if (!pool) return undefined;
     const country = (primary.countryId ?? "US") as CountryId;
     const executive = isNationwideDirectExecutiveElection(
@@ -312,11 +348,38 @@ export async function processChallengerGeneration(now: Date): Promise<number> {
       country
     );
     for (let i = pool.length - 1; i >= 0; i--) {
-      if (executive && hasReachedExecutiveTermLimit(pool[i]!, country)) continue;
-      return pool.splice(i, 1)[0];
+      const candidate = pool[i]!;
+      if (nppsInActiveCandidacy.has(String(candidate._id))) continue;
+      if (executive && hasReachedExecutiveTermLimit(candidate, country)) continue;
+      pool.splice(i, 1);
+      nppsInActiveCandidacy.add(String(candidate._id));
+      return candidate;
     }
     return undefined;
   };
+  const takeFreeForRace = (
+    country: string,
+    party: string,
+    state: string,
+    primary: Election
+  ): NPP | undefined => {
+    const exact = takeFromPool(freeByBucket.get(`${country}:${party}:${state}`), primary);
+    if (exact) return exact;
+    if (state === country) {
+      return takeFromPool(freeByCountryParty.get(`${country}:${party}`), primary);
+    }
+    return undefined;
+  };
+
+  // Prioritize nationwide races (e.g. UKR-president, US-president) so a per-turn
+  // cap never starves direct executive contests, and give RP founding passes
+  // enough headroom to populate all active races in one sweep.
+  const orderedPrimaries = [...openPrimaries].sort((a, b) => {
+    const aNational = a.state === String(a.countryId ?? "US") ? 0 : 1;
+    const bNational = b.state === String(b.countryId ?? "US") ? 0 : 1;
+    return aNational - bNational;
+  });
+  const challengerCap = isRpMode && founding ? 600 : MAX_CHALLENGERS_PER_TURN;
 
   // statePartyOrg presence + org (for the challenger's quality bonus).
   const spoRows = await statePartyOrgCollection(db)
@@ -340,20 +403,39 @@ export async function processChallengerGeneration(now: Date): Promise<number> {
   const nppBatch = openNppCreationBatch(db, majorsByCountry);
   let filed = 0;
   try {
-    for (const primary of openPrimaries) {
-      if (filed >= MAX_CHALLENGERS_PER_TURN) break;
+    for (const primary of orderedPrimaries) {
+      if (filed >= challengerCap) break;
       const country = String(primary.countryId ?? "US");
       const supply = getChallengerSupplyPolicy(
         countryAccess[country as CountryId],
-        primary.electionType
+        primary.electionType,
+        isRpMode
       );
       if (!supply.canReuse) continue;
       const state = primary.state;
       const countryParties = majorsByCountry.get(country) ?? [];
+      const rpGeneralOnly = isRpMode && primary.primaryDurationHours === 0;
+      const totalSeats = primary.totalSeats ?? 1;
       let raceHasCandidate = electionsWithCandidate.has(String(primary._id));
       for (const party of countryParties) {
-        if (filed >= MAX_CHALLENGERS_PER_TURN) break;
-        if (hasCandidate.has(`${String(primary._id)}_${party}`)) continue; // party already contesting
+        if (filed >= challengerCap) break;
+        const partyKey = `${country}:${party}`;
+        if (!rpGeneralOnly && !standardPartyKeys.has(partyKey)) continue;
+        const isLargeParty = largePartyKeys.has(partyKey);
+        const targetCount = rpGeneralOnly
+          ? isLargeParty
+            ? totalSeats > 1
+              ? 3
+              : 2
+            : totalSeats > 1
+              ? totalSeats > 20
+                ? 2
+                : 1
+              : 1
+          : 1;
+        const candKey = `${String(primary._id)}_${party}`;
+        let currentCount = candidateCountByKey.get(candKey) ?? 0;
+        if (currentCount >= targetCount) continue;
         const spo = spoByKey.get(`${country}:${state}:${party}`);
         const partyDoc = partyDocs.find(
           (p) => String(p.countryId ?? "US") === country && String(p.sequentialId) === party
@@ -372,44 +454,50 @@ export async function processChallengerGeneration(now: Date): Promise<number> {
         // Reuse a free NPP from this (country,party,state) bucket if available,
         // else generate one only in a non-player country. Paid recruitment and
         // roster limits must not be bypassed by empty races in player countries.
-        const bucket = `${country}:${party}:${state}`;
-        let npp = takeFree(bucket, primary);
-        if (!npp) {
-          if (!supply.canGenerate) continue;
-          npp = await nppBatch.create(
-            {
-              state,
-              party,
-              countryId: country as CountryId,
-              quality: calculateQualityBonus(spo?.organization ?? 0),
-            },
-            generationContext
-          );
-        }
+        while (currentCount < targetCount && filed < challengerCap) {
+          let npp = takeFreeForRace(country, party, state, primary);
+          const reused = npp !== undefined;
+          if (!npp) {
+            if (!supply.canGenerate) break;
+            npp = await nppBatch.create(
+              {
+                state,
+                party,
+                countryId: country as CountryId,
+                quality: calculateQualityBonus(spo?.organization ?? 0),
+              },
+              generationContext
+            );
+          }
 
-        const candidateDoc: Omit<ElectionCandidate, "_id"> = {
-          electionId: primary._id,
-          countryId: (primary.countryId ?? npp.countryId ?? "US") as ElectionCandidate["countryId"],
-          characterId: npp._id,
-          characterName: npp.name,
-          party: npp.party,
-          status: "active",
-          support: DEFAULT_CANDIDATE_SUPPORT,
-          enteredAt: now,
-          isNPP: true,
-          nppId: npp._id,
-        };
-        try {
-          await electionCandidatesCollection(db).insertOne(candidateDoc as ElectionCandidate);
-          hasCandidate.add(`${String(primary._id)}_${party}`);
-          electionsWithCandidate.add(String(primary._id));
-          nppsInActiveCandidacy.add(String(npp._id));
-          raceHasCandidate = true;
-          filed++;
-        } catch (error) {
-          // Partial unique index: one active candidacy per character. A reused free
-          // NPP that was claimed elsewhere this pass just gets skipped for this race.
-          if (!isActiveElectionCandidateDuplicateKey(error)) throw error;
+          const candidateDoc: Omit<ElectionCandidate, "_id"> = {
+            electionId: primary._id,
+            countryId: (primary.countryId ??
+              npp.countryId ??
+              "US") as ElectionCandidate["countryId"],
+            characterId: npp._id,
+            characterName: npp.name,
+            party: npp.party,
+            status: "active",
+            support: DEFAULT_CANDIDATE_SUPPORT,
+            enteredAt: now,
+            isNPP: true,
+            nppId: npp._id,
+          };
+          try {
+            await electionCandidatesCollection(db).insertOne(candidateDoc as ElectionCandidate);
+            currentCount++;
+            candidateCountByKey.set(candKey, currentCount);
+            electionsWithCandidate.add(String(primary._id));
+            nppsInActiveCandidacy.add(String(npp._id));
+            raceHasCandidate = true;
+            filed++;
+          } catch (error) {
+            // Partial unique index: one active candidacy per character. A reused free
+            // NPP that was claimed elsewhere this pass just gets skipped for this race.
+            if (!isActiveElectionCandidateDuplicateKey(error)) throw error;
+            if (!reused) break;
+          }
         }
       }
 
@@ -419,7 +507,7 @@ export async function processChallengerGeneration(now: Date): Promise<number> {
       // wholly-empty founding race one fallback candidate from the country's first
       // default party. This also covers national executive races, whose state is
       // the country code and therefore has no statePartyOrg row by design.
-      if (founding && supply.canGenerate && !raceHasCandidate && filed < MAX_CHALLENGERS_PER_TURN) {
+      if (founding && supply.canGenerate && !raceHasCandidate && filed < challengerCap) {
         const party = countryParties.find((id) =>
           partyDocs.some(
             (p) =>
@@ -429,8 +517,7 @@ export async function processChallengerGeneration(now: Date): Promise<number> {
           )
         );
         if (party) {
-          const bucket = `${country}:${party}:${state}`;
-          let npp = takeFree(bucket, primary);
+          let npp = takeFreeForRace(country, party, state, primary);
           if (!npp) {
             npp = await nppBatch.create(
               { state, party, countryId: country as CountryId, quality: 0 },
@@ -453,7 +540,8 @@ export async function processChallengerGeneration(now: Date): Promise<number> {
           };
           try {
             await electionCandidatesCollection(db).insertOne(candidateDoc as ElectionCandidate);
-            hasCandidate.add(`${String(primary._id)}_${party}`);
+            const candKey = `${String(primary._id)}_${party}`;
+            candidateCountByKey.set(candKey, (candidateCountByKey.get(candKey) ?? 0) + 1);
             electionsWithCandidate.add(String(primary._id));
             nppsInActiveCandidacy.add(String(npp._id));
             filed++;

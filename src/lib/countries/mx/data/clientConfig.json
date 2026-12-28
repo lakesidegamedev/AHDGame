@@ -9,19 +9,19 @@
     "regionLabelPlural": "Macro-Regions",
     "executiveTitle": "President",
     "executiveRealmPhrase": "the United Mexican States",
-    "executiveLabel": "Mexico City",
+    "executiveLabel": "Palacio Nacional",
     "executivePath": "/country/mx/executive",
     "governmentType": "presidential",
     "governmentTypeLabel": "Presidential Federal Republic",
     "descriptor": "A federal presidential republic led by a President serving a single six-year sexenio alongside a bicameral Congress of 500 deputies and 128 senators.",
-    "heroImage": "https://flagcdn.com/w640/mx.png",
+    "heroImage": "/static/heroes/countries/mx.webp",
     "overviewPath": "/country/mx",
     "mapPath": "/country/mx/map",
     "currencyCode": "MXN",
     "centralGovernmentLabel": "Federal Budget",
     "exchangeName": "BMV",
     "financeMinisterCabinetId": "minister_of_finance",
-    "majorPartyIds": ["mx_morena", "mx_pan"],
+    "majorPartyIds": ["MORENA", "PAN"],
     "partyCreationNPPs": { "statesRequired": 2, "lockHomeState": false, "nppsPerState": 1 },
     "executiveTermLimit": {
       "officeKey": "president",
@@ -82,7 +82,7 @@
       }
     ],
     "electionSystems": {
-      "lowerChamber": "pr_hareQuota",
+      "lowerChamber": "ams",
       "upperChamber": "pr_hareQuota",
       "headOfState": "fptp"
     },
@@ -91,7 +91,7 @@
     "centralBank": {
       "name": "Banco de Mexico",
       "abbreviation": "Banxico",
-      "heroImage": "https://flagcdn.com/w640/mx.png",
+      "heroImage": "/static/heroes/countries/mx.webp",
       "defaultPrimeRate": 9
     },
     "usdExchangeRate": 0.05

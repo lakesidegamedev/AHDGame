@@ -2,6 +2,8 @@
 import { createContext, useCallback, useContext, type ReactNode } from "react";
 import { COUNTRY_ORDER, type CountryId } from "@/lib/constants/countriesCoreTables";
 import { getCountryDisplayName } from "@/lib/country/countryDisplayNames";
+import { getSiteBrand } from "@/lib/branding";
+import type { RegionMode } from "@/lib/world/rp/rpModeManifest";
 
 /**
  * The two runtime country sets, resolved server-side and hydrated into the client
@@ -30,6 +32,7 @@ export interface CountrySets {
    * compiled name — see `useCountryDisplayName`.
    */
   nameOverrides: Partial<Record<CountryId, string>>;
+  regionMode?: RegionMode;
 }
 
 const RegisteredCountriesContext = createContext<CountrySets>({
@@ -37,6 +40,7 @@ const RegisteredCountriesContext = createContext<CountrySets>({
   enabled: COUNTRY_ORDER,
   preset: "2019-default",
   nameOverrides: {},
+  regionMode: "full",
 });
 
 export function RegisteredCountriesProvider({
@@ -102,4 +106,14 @@ export function useCountryDisplayName(): (id: CountryId) => string {
     (id: CountryId) => nameOverrides[id] ?? getCountryDisplayName(id, preset),
     [preset, nameOverrides]
   );
+}
+
+/** Active world region mode ("rp" for A World Divided, "full" for A House Divided). */
+export function useRegionMode(): RegionMode {
+  return useContext(RegisteredCountriesContext).regionMode === "rp" ? "rp" : "full";
+}
+
+/** Player-facing site brand name for the active world. */
+export function useSiteBrand(): string {
+  return getSiteBrand(useRegionMode());
 }

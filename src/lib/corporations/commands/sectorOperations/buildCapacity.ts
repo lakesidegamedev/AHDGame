@@ -34,7 +34,6 @@ import { currencyForCountry } from "@/lib/currency/sectorFxSpread";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { NextResponse } from "next/server";
 import { ObjectId, type Db } from "mongodb";
-import { z } from "zod";
 import { getDb } from "@/lib/mongodb";
 import { requireCorporationActionsEnabled } from "@/lib/api/requireCorporationActions";
 import { withAtomicEconomicCommand } from "@/lib/api/withAtomicEconomicCommand";
@@ -103,9 +102,9 @@ import {
   CAPACITY_BUILD_CANCEL_REFUND,
   CAPACITY_BUILD_TURNS,
   techBuildTurns,
-  MAX_BUILD_UNITS_PER_ORDER,
   computeBuildCost,
 } from "@/lib/constants/capacityEconomy";
+import { buildCapacitySchema, type BuildCapacityBody } from "./buildCapacitySchema";
 import {
   dominanceDensityFactor,
   getDominanceGrowthCostMultiplier,
@@ -147,69 +146,6 @@ import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
 interface RouteParams {
   params: Promise<{ id: string; sectorId: string }>;
 }
-
-/**
- * Body schema is local to this command rather than in
- * `lib/api/schemas/corporations.ts`: that file is shared with concurrently
- * developed commands this phase, and there is nothing here another route reads.
- */
-const buildCapacitySchema = z.discriminatedUnion("action", [
-  z.object({
-    action: z.literal("build"),
-    /**
-     * Capacity units (output units/day) to order. INTEGER and at least 1: a
-     * fractional `units` costs effectively nothing (`computeBuildCost` has no
-     * floor), so `units: 1e-9` would append a free queue entry — 20/min, for
-     * ever, against one unbounded array on one document. It also persists as an
-     * order every user-facing string then renders as "0 units".
-     */
-    units: z.number().int().min(1).max(MAX_BUILD_UNITS_PER_ORDER),
-    /** Price-only: compute and return the cost without charging or queueing. */
-    preview: z.boolean().optional(),
-    newSite: z
-      .object({
-        strategyId: z.string().min(1).max(80),
-        requestId: z.string().uuid(),
-        maximumCostAnchor: z.number().finite().positive().optional(),
-      })
-      .optional(),
-    /** The CEO confirmed building past the operating reserve (operatingReserve.ts). */
-    overrideOperatingReserve: z.literal(true).optional(),
-    financing: z
-      .object({
-        bankId: z.string().regex(/^[0-9a-fA-F]{24}$/),
-        requestId: z.string().regex(/^[A-Za-z0-9_-]{1,80}$/),
-        principal: z.number().finite().positive(),
-        termTurns: z.number().int().min(4).max(120),
-        maximumCostLocal: z.number().finite().positive(),
-        maximumRatePercent: z.number().finite().min(0).max(100),
-        pledgeConsent: z.literal(true),
-      })
-      .optional(),
-  }),
-  z.object({
-    action: z.literal("cancel"),
-    /** Index into the sector's outstanding `buildQueue`. */
-    orderIndex: z.number().int().min(0).max(1000),
-    constructionClaimId: z.string().min(1).max(120).optional(),
-  }),
-  z.object({
-    action: z.literal("topUp"),
-    /** Index into the sector's outstanding `buildQueue`. */
-    orderIndex: z.number().int().min(0).max(1000),
-    /** Cash to add to the order's material escrow, in the corporation's liquid currency. */
-    amountLocal: z.number().finite().positive().max(1e15),
-  }),
-  z.object({ action: z.literal("withdraw_financing"), claimId: z.string().min(1).max(120) }),
-  z.object({
-    action: z.literal("retire"),
-    plants: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
-    snapshot: z.string().min(1).max(240),
-  }),
-  z.object({ action: z.literal("resize"), activePercent: z.number().int().min(1).max(100) }),
-  z.object({ action: z.literal("mothball") }),
-  z.object({ action: z.literal("reactivate") }),
-]);
 
 /**
  * Most outstanding build orders one sector may hold. `buildQueue` lives inline
@@ -688,7 +624,6 @@ export async function buildCapacity(request: Request, { params }: RouteParams) {
   }
 }
 
-type BuildCapacityBody = z.infer<typeof buildCapacitySchema>;
 /** The optional construction-loan request a single build may carry. */
 export type CapacityBuildFinancing = NonNullable<
   Extract<BuildCapacityBody, { action: "build" }>["financing"]
@@ -1145,6 +1080,18 @@ export async function placeCapacityBuild(
   const corpFxRate = await getCorpFxRate(db, corporation);
   const spread = corpToSectorCountrySpread(corporation, countryId, orderCostAnchor);
   const totalCostAnchor = orderCostAnchor + spread.spreadAnchor;
+  const totalCostLocal = anchorToCorpLiquidCapital(totalCostAnchor, corporation, corpFxRate);
+  const collateralCostLocal = anchorToCorpLiquidCapital(cost.totalAnchor, corporation, corpFxRate);
+  if (
+    ![
+      orderCostAnchor,
+      totalCostAnchor,
+      cost.totalAnchor,
+      totalCostLocal,
+      collateralCostLocal,
+    ].every(Number.isFinite)
+  )
+    return fail(400, "blocked", "Order size exceeds computable build cost.");
   if (newSite?.maximumCostAnchor != null && totalCostAnchor > newSite.maximumCostAnchor) {
     return fail(409, "concurrent_change", "The build price changed. Get a new quote.");
   }
@@ -1237,8 +1184,8 @@ export async function placeCapacityBuild(
       costAnchor: Math.round(orderCostAnchor),
       totalCostAnchor,
       affordable: corpCapitalAnchor >= totalCostAnchor,
-      totalCostLocal: anchorToCorpLiquidCapital(totalCostAnchor, corporation, corpFxRate),
-      collateralCostLocal: anchorToCorpLiquidCapital(cost.totalAnchor, corporation, corpFxRate),
+      totalCostLocal,
+      collateralCostLocal,
       currency: corpCurrencyCode,
       unitPriceAnchor: Math.round(cost.unitPriceAnchor * 100) / 100,
       dominanceMultiplier: Math.round(cost.dominanceMultiplier * 1000) / 1000,
@@ -1319,8 +1266,8 @@ export async function placeCapacityBuild(
       termTurns: input.financing.termTurns,
       maximumCostLocal: input.financing.maximumCostLocal,
       maximumRatePercent: input.financing.maximumRatePercent,
-      constructionCostLocal: anchorToCorpLiquidCapital(totalCostAnchor, corporation, corpFxRate),
-      collateralCostLocal: anchorToCorpLiquidCapital(cost.totalAnchor, corporation, corpFxRate),
+      constructionCostLocal: totalCostLocal,
+      collateralCostLocal,
       order,
       buildContext: {
         destinationCurrency: currencyForCountry(countryId),
@@ -1356,7 +1303,7 @@ export async function placeCapacityBuild(
       "insufficient_cash",
       insufficientCapitalMessage(
         "This build",
-        anchorToCorpLiquidCapital(totalCostAnchor, corporation, corpFxRate),
+        totalCostLocal,
         corporation.liquidCapital,
         resolveCorpLiquidCurrencyCode(corporation)
       )
@@ -1369,7 +1316,7 @@ export async function placeCapacityBuild(
       status: 409,
       code: "operating_reserve",
       error: operatingReserveMessage({
-        costLocal: anchorToCorpLiquidCapital(totalCostAnchor, corporation, corpFxRate),
+        costLocal: totalCostLocal,
         cashLocal: corporation.liquidCapital,
         reserveLocal: reserveQuote.operatingReserveLocal,
         maxAffordableLocal: reserveQuote.maxAffordableLocal,
@@ -1386,7 +1333,7 @@ export async function placeCapacityBuild(
   // above races: two concurrent builds both read the same starting balance,
   // both pass, and both $inc down through zero. `$gte` makes the loser's
   // write match nothing.
-  const costInCorpCapital = anchorToCorpLiquidCapital(totalCostAnchor, corporation, corpFxRate);
+  const costInCorpCapital = totalCostLocal;
   const recordPurchase = async (tx: Db) => {
     await emitBuildCapexTx(
       tx,

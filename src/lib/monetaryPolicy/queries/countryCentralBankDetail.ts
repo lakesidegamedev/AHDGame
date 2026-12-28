@@ -428,7 +428,10 @@ export async function loadCountryCentralBankDetail(params: {
   const currentTurn = gameState?.currentTurn ?? 0;
 
   const nationalDocId = getNationalDocId(countryId);
-  const fxCurrencyCode = COUNTRY_CURRENCY_MAP[countryId];
+  const fxCurrencyCode =
+    gameState?.preset !== undefined
+      ? getSeedCurrencyCode(countryId, gameState.preset)
+      : COUNTRY_CURRENCY_MAP[countryId];
   const fxAnchorCountryId = fxCurrencyCode ? getCountryIdForCurrency(fxCurrencyCode) : countryId;
   const [
     gameConfig,

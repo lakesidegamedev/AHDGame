@@ -13,6 +13,10 @@ describe("electionParamResolution", () => {
       expect(isElectionRouteSeatId("US-president")).toBe(true);
     });
 
+    it("returns true for 3-letter country seat slugs like UKR-president", () => {
+      expect(isElectionRouteSeatId("UKR-president")).toBe(true);
+    });
+
     it("returns false for garbage strings", () => {
       expect(isElectionRouteSeatId("not-valid-id")).toBe(false);
     });

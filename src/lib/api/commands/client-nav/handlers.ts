@@ -640,6 +640,20 @@ export async function GET() {
       myCorporationObjectId = imperialCorporation?._id ?? null;
     }
 
+    const viewerCountryId =
+      (isImperialMode && activeImperialCharacterForUser?.countryId) || character?.countryId || null;
+    const viewerPresidentElection =
+      viewerCountryId && viewerCountryId !== presidentElection?.state
+        ? await electionsCollection(db).findOne(
+            {
+              electionType: "president",
+              state: viewerCountryId,
+              status: { $in: ["active", "upcoming"] },
+            },
+            { projection: { _id: 1, seatId: 1 } }
+          )
+        : presidentElection;
+
     const myCorporationHasGroup = await resolveMySubsidiaryGroupNav(
       db,
       myCorporationId != null ? myCorporationObjectId : null
@@ -799,7 +813,7 @@ export async function GET() {
       getOwnedCharacterIds,
       isAdmin: authUser.isAdmin ?? false,
       characterCountryId: character?.countryId ?? null,
-      presidentElectionIds: presidentElection ? [presidentElection._id] : [],
+      presidentElectionIds: viewerPresidentElection ? [viewerPresidentElection._id] : [],
     });
 
     // Count actionable charters bound to any of the caller's characters
@@ -947,8 +961,10 @@ export async function GET() {
         justiceOffice,
         centralBankOffice,
         governorOffice,
-        activePresidentElectionId: presidentElection ? presidentElection._id.toString() : null,
-        activePresidentElectionSeatId: presidentElection?.seatId ?? null,
+        activePresidentElectionId: viewerPresidentElection
+          ? viewerPresidentElection._id.toString()
+          : null,
+        activePresidentElectionSeatId: viewerPresidentElection?.seatId ?? null,
         missingDemographics,
         adminCharacters,
         canCreateSecondProfile,

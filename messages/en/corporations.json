@@ -282,7 +282,7 @@
       "demandEstimate": "Counts only unfilled paid orders. This is shared market room after allowing for known unused capacity and queued builds, not demand reserved for your company. Unknown capacity makes automatic sizing unavailable.",
       "freightDemand": "Check freight demand before expanding",
       "cancelBuild": "Cancel",
-      "invalidBuildCount": "Enter a whole number between 1 and {max, number}.",
+      "invalidBuildCount": "Enter a valid whole number (at least 1).",
       "reviewLoan": "Complete the loan details and pledge consent to continue.",
       "paymentTitle": "How to pay",
       "cashPayment": "Pay from company cash",

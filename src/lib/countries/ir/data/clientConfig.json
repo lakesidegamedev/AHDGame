@@ -9,19 +9,19 @@
     "regionLabelPlural": "Macro-Regions",
     "executiveTitle": "President",
     "executiveRealmPhrase": "the Islamic Republic of Iran",
-    "executiveLabel": "Tehran",
+    "executiveLabel": "Presidential Office",
     "executivePath": "/country/ir/executive",
     "governmentType": "presidential",
     "governmentTypeLabel": "Islamic Republic",
-    "descriptor": "An Islamic Republic with an elected President and cabinet facing the unicameral 290-seat Majlis (Islamic Consultative Assembly).",
-    "heroImage": "https://flagcdn.com/w640/ir.png",
+    "descriptor": "An Islamic Republic where the Supreme Leader serves as head of state alongside the Guardian Council, an elected President and cabinet, and the unicameral 290-seat Majlis (Islamic Consultative Assembly).",
+    "heroImage": "/static/heroes/countries/ir.webp",
     "overviewPath": "/country/ir",
     "mapPath": "/country/ir/map",
     "currencyCode": "IRR",
     "centralGovernmentLabel": "National Budget",
     "exchangeName": "TSE",
     "financeMinisterCabinetId": "minister_of_economic_affairs_and_finance",
-    "majorPartyIds": ["ir_prin", "ir_ref"],
+    "majorPartyIds": ["PRN", "REF"],
     "partyCreationNPPs": { "statesRequired": 2, "lockHomeState": false, "nppsPerState": 1 },
     "legislature": {
       "name": "Majlis",
@@ -32,17 +32,31 @@
         "name": "Islamic Consultative Assembly",
         "shortName": "Majlis",
         "seats": 290,
-        "description": "290-member unicameral Islamic Consultative Assembly (Majlis) elected for four-year terms."
+        "description": "290-member unicameral Islamic Consultative Assembly (Majlis), including 5 seats reserved for recognized religious minorities, elected for four-year terms."
       }
     },
     "officeTypes": [
+      {
+        "key": "supremeLeader",
+        "label": "Supreme Leader",
+        "isExecutive": true,
+        "isSubNational": false,
+        "isHeadOfState": true,
+        "labelPlural": "Supreme Leaders"
+      },
       {
         "key": "president",
         "label": "President",
         "isExecutive": true,
         "isSubNational": false,
-        "isHeadOfState": true,
         "labelPlural": "Presidents"
+      },
+      {
+        "key": "guardianCouncil",
+        "label": "Guardian Council Member",
+        "isExecutive": false,
+        "isSubNational": false,
+        "labelPlural": "Guardian Council Members"
       },
       {
         "key": "majlisMp",
@@ -63,13 +77,13 @@
     "electionSystems": {
       "lowerChamber": "fptp",
       "headOfGovernment": "fptp",
-      "headOfState": "fptp"
+      "headOfState": "ceremonial"
     },
     "lowerElectionSystem": { "snapElectionsAllowed": false },
     "centralBank": {
       "name": "Central Bank of Iran",
       "abbreviation": "CBI",
-      "heroImage": "https://flagcdn.com/w640/ir.png",
+      "heroImage": "/static/heroes/countries/ir.webp",
       "defaultPrimeRate": 23
     },
     "usdExchangeRate": 0.00002380952380952381

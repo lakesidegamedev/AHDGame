@@ -47,7 +47,7 @@ import { metricCategories, getMetricDefinition } from "@/lib/constants/metricDef
 import { MIRROR_CONTROLLED_METRIC_IDS } from "@/lib/metricEngine/fiscalMirror";
 import { DRIFT_OWNED_METRICS } from "@/lib/constants/devolution";
 import { POLITICAL_METRIC_COUNTRY_IDS } from "@/lib/politicalMetrics/types";
-import { NON_PLAYABLE_BOARD_COUNTRY_IDS } from "@/lib/politicalMetrics/seeds/nonPlayableBoardsSchema";
+import { ALL_BOARD_COUNTRY_IDS } from "@/lib/politicalMetrics/seeds/nonPlayableBoardsSchema";
 import { isMetricActive, getEraBand } from "@/lib/era/metricCatalog";
 import { resolveGameYear } from "@/lib/era/era";
 import { findMergedRegionMetrics, findMergedRegionMetricsMany } from "@/lib/macroMetrics/merge";
@@ -555,7 +555,7 @@ async function applyStatePolicyEffects(
   const gameStateProjection = { currentYear: 1, currentTurn: 1, startingYear: 1 };
   const boardCountryIds = new Set<string>([
     ...POLITICAL_METRIC_COUNTRY_IDS,
-    ...NON_PLAYABLE_BOARD_COUNTRY_IDS,
+    ...ALL_BOARD_COUNTRY_IDS,
   ]);
   // Process both legacy regions (all macro metrics) and playable/board regions
   // (only PLAYABLE_MACRO_ROOT_METRICS) so economic root laws actually bite.

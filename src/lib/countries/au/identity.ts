@@ -139,7 +139,7 @@ const parliamentarySurface: ParliamentaryExecutiveSurface = {
     emptyText: "No MPs elected yet.",
   },
   hero: {
-    image: "https://flagcdn.com/w640/au.png",
+    image: "/static/heroes/countries/au.webp",
     alt: "Flag of Australia",
     title: "Australian Government",
     tagline: "Office of the Prime Minister · Cabinet and the House of Representatives",

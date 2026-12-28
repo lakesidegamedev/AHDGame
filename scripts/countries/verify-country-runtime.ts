@@ -240,11 +240,6 @@ const ECONOMY_TIER_ABSENCES: Record<string, string> = {
   SPAWN_ELECTIONS_REGISTRY: "spawns through COUNTRY_ELECTION_PHASES, not this registry",
 };
 
-/** The three economy-tier countries that also author no census bundles. */
-const NO_CENSUS = {
-  CENSUS_BUNDLES: "no census bundle is authored for any era",
-};
-
 /**
  * The Warsaw Pact tier: the economy tier's profile, plus no NPC bank names.
  *
@@ -652,28 +647,7 @@ const ABSENT_BY_REGISTRY: Array<[string, string, readonly string[]]> = [
   [
     "FULL_ERA_REGION_BUNDLES",
     "no row in the seed-diagnostic registry; the seed runner is the authority",
-    [
-      "US",
-      "DD",
-      "FR",
-      "IT",
-      "ES",
-      "SE",
-      "TR",
-      "GR",
-      "AT",
-      "FI",
-      "SCO",
-      "WAL",
-      "QC",
-      "AB",
-      "RTX",
-      "RCA",
-      "NEN",
-      "BLR",
-      "UKR",
-      "BAL",
-    ],
+    ["US", "DD", "SCO", "WAL", "QC", "AB", "RTX", "RCA", "NEN", "BLR", "BAL"],
   ],
   [
     "MAJOR_DEFAULT_PARTIES",
@@ -1057,7 +1031,7 @@ for (const cc of BALTIC) {
 for (const cc of DEVOLVED_NATIONS) ABSENT_UPSTREAM[cc] = { ...DEVOLVED_ABSENCES };
 
 for (const cc of ECONOMY_TIER_NO_CENSUS) {
-  ABSENT_UPSTREAM[cc] = { ...ECONOMY_TIER_ABSENCES, ...NO_CENSUS };
+  ABSENT_UPSTREAM[cc] = { ...ECONOMY_TIER_ABSENCES };
 }
 
 /*
@@ -1079,8 +1053,6 @@ for (const [registry, why, countries] of ABSENT_BY_REGISTRY) {
  */
 ABSENT_UPSTREAM.CA = {
   ...(ABSENT_UPSTREAM.CA ?? {}),
-  FULL_ERA_REGION_BUNDLES:
-    "no row in the seed-diagnostic registry; the seed runner is the authority",
   POPULATION_ANCHOR_BUNDLES: "no population anchors are authored for any era",
   COUNTRY_MODIFIER_PATCHES: "no per-modifier override; the global and era defs apply unpatched",
   COUNTRY_ERA1991_PATCHES: "Canada is absent from the 1991 world",
@@ -1176,8 +1148,6 @@ const EXPANDED_2027_NPP_ABSENCES: Record<string, string> = {
   COUNTRY_MODIFIER_PATCHES: "no per-modifier override; the global and era defs apply unpatched",
   DOMAIN_BUCKET_AFFINITIES: "no country-specific domain bucket affinity override is authored",
   POPULATION_ANCHOR_BUNDLES: "no population anchors are authored for any era",
-  FULL_ERA_REGION_BUNDLES:
-    "no row in the seed-diagnostic registry; the seed runner is the authority",
   REGION_NAME_MAPS: "no legacy seedSeats region-name map is authored",
   REGIONAL_BILL_ASSENT_OFFICE_KEY: "no regional bill assent office key is authored",
   TARGETS: "no calibration targets are authored",

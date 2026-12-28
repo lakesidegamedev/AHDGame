@@ -14,7 +14,7 @@
     "governmentType": "presidential",
     "governmentTypeLabel": "Presidential Republic",
     "descriptor": "A federal presidential republic with 50 states and the District of Columbia, a bicameral Congress, and a directly elected President who serves as both head of state and government.",
-    "heroImage": "https://flagcdn.com/w640/us.png",
+    "heroImage": "/static/heroes/countries/us.webp",
     "overviewHeroImage": "/api/images/hero/us-overview-mount-rushmore",
     "overviewPath": "/country/us",
     "mapPath": "/country/us/map",
@@ -116,7 +116,7 @@
       }
     ],
     "electionSystems": {
-      "lowerChamber": "pr_hareQuota",
+      "lowerChamber": "fptp",
       "upperChamber": "fptp",
       "subNationalChamber": "pr_hareQuota",
       "subNationalExecutive": "fptp",

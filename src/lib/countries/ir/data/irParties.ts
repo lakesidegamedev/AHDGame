@@ -42,6 +42,10 @@ export const irParties: PartySeed[] = [
   irParty(2, "Reformist Front", "REF", "#0D9488", -1, -1, 1_200_000),
   irParty(3, "Moderate & Development Bloc", "MOD", "#D97706", 1, 1, 900_000),
   irParty(4, "Independents & Minorities", "IND", "#64748B", 0, 1, 400_000),
+  irParty(5, "Stability Front", "STB", "#312E81", -1, 5, 1_100_000),
+  irParty(6, "Executives of Construction", "ECP", "#0284C7", 2, -1, 800_000),
+  irParty(7, "Islamic Coalition Party", "ICP", "#166534", 2, 4, 700_000),
+  irParty(8, "Unity & Justice Bloc", "UJB", "#7C2D12", -2, 3, 600_000),
 ];
 
 export const IR_MAJOR_DEFAULT_PARTIES: MajorDefaultParty[] = [

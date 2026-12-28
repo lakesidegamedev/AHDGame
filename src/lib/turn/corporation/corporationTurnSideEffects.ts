@@ -11,7 +11,7 @@ import type { ActionAuditInput } from "@/lib/db/types/actionAuditLog";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { PoliticalMediaOrderForClearing } from "@/lib/politicalMedia/journal";
 import { type CommodityType, eraScaledBasePrices } from "@/lib/constants/commodities";
-import { drainDeferredTurnWork, deferAfterTurn } from "@/lib/turn/deferredTurnWork";
+import { deferAfterTurn, drainDeferredTurnWorkThrough } from "@/lib/turn/deferredTurnWork";
 import { runProducerMarketShadowPhase, shadowFitsPhaseBudget } from "./producerMarketShadowPhase";
 import { PHASE_TIMEOUT_MS } from "@/lib/turn/processingLock";
 import { processNppCorporationDecisions } from "@/lib/turn/nppCorporationBehavior";
@@ -492,6 +492,8 @@ type CorporationTurnSideEffectInputs = {
   funded: Awaited<ReturnType<typeof runFundedProducerTurn>> | undefined;
   marketGovernorConfig: WithId<GameConfig> | null;
   phaseStartedAt: number;
+  /** Deferred work queued before this phase began: the previous turn's leftovers. */
+  priorDeferredWorkMark: number;
   turn: number | undefined;
   gameState: GameState | null;
   lookups: CorporationLookups;
@@ -560,6 +562,7 @@ async function runCorporationTurnSideEffectsWork(
     funded,
     marketGovernorConfig,
     phaseStartedAt,
+    priorDeferredWorkMark,
     turn,
     gameState,
     lookups,
@@ -618,7 +621,8 @@ async function runCorporationTurnSideEffectsWork(
       )
     );
   }
-  await drainDeferredTurnWork();
+  await drainDeferredTurnWorkThrough(priorDeferredWorkMark);
+  mark("priorDeferredWork");
   const dividendFundIds = new Map<string, ObjectId>();
   if (workerConfig.batchFundDividends() !== "off") {
     for (const snapshot of corpSnapshots) {

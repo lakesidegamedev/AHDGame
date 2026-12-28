@@ -14,7 +14,7 @@
     "governmentType": "parliamentaryRepublic",
     "governmentTypeLabel": "Parliamentary Republic",
     "descriptor": "A parliamentary republic where a Prime Minister governs at the confidence of a 450-seat National Assembly and a 184-seat Senate, amid the unstable AP/CHP coalitions of the late 1970s.",
-    "heroImage": "https://flagcdn.com/w640/tr.png",
+    "heroImage": "/static/heroes/countries/tr.webp",
     "overviewPath": "/country/tr",
     "mapPath": "/country/tr/map",
     "currencyCode": "TRL",
@@ -93,7 +93,7 @@
     "centralBank": {
       "name": "Central Bank of the Republic of Turkey",
       "abbreviation": "TCMB",
-      "heroImage": "https://flagcdn.com/w640/tr.png",
+      "heroImage": "/static/heroes/countries/tr.webp",
       "defaultPrimeRate": 20
     },
     "usdExchangeRate": 0.029
@@ -101,10 +101,20 @@
   "eraOverrides": {
     "2027-default": {
       "executiveTitle": "President",
+      "executiveLabel": "Presidential Complex",
       "governmentType": "presidential",
       "governmentTypeLabel": "Presidential Republic",
       "descriptor": "A presidential republic anchored by a directly elected President and the unicameral 600-seat Grand National Assembly (TBMM), following the 2023 general election roster.",
       "currencyCode": "TRY",
+      "exchangeName": "Borsa Istanbul",
+      "exchangeKind": "market",
+      "majorPartyIds": ["AKP", "CHP", "MHP", "İYİ", "DEM", "YRP"],
+      "centralBank": {
+        "name": "Central Bank of the Republic of Turkey",
+        "abbreviation": "TCMB",
+        "heroImage": "https://flagcdn.com/w640/tr.png",
+        "defaultPrimeRate": 30
+      },
       "legislature": {
         "name": "Grand National Assembly",
         "path": "/country/tr/legislature",
@@ -117,11 +127,37 @@
           "description": "600 deputies elected by proportional representation across multi-member districts to five-year terms (2018 constitutional reform)."
         }
       },
+      "officeTypes": [
+        {
+          "key": "president",
+          "label": "President",
+          "isExecutive": true,
+          "isSubNational": false,
+          "isHeadOfState": true,
+          "labelPlural": "Presidents"
+        },
+        {
+          "key": "deputy",
+          "label": "Deputy",
+          "chamberKey": "milletMeclisi",
+          "isExecutive": false,
+          "isSubNational": false,
+          "labelPlural": "Deputies"
+        },
+        {
+          "key": "centralBankChair",
+          "label": "Governor of the Central Bank of Turkey",
+          "isExecutive": false,
+          "isSubNational": false,
+          "labelPlural": "Governors of the Central Bank of Turkey"
+        }
+      ],
       "electionSystems": {
         "lowerChamber": "pr_dhondt",
         "headOfGovernment": "fptp",
         "headOfState": "fptp"
-      }
+      },
+      "upperElectionSystem": null
     },
     "1991-default": { "usdExchangeRate": 0.00023970377407599706 },
     "1953-default": {

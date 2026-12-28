@@ -3,7 +3,9 @@ import { twRegions2027 } from "./twRegions2027";
 
 /**
  * 2027 Taiwan central government fiscal book (continuity calibration, TWD).
- * Population and GDP sum directly from `twRegions2027`.
+ * Population and GDP sum directly from `twRegions2027`. Spending lines align
+ * with the 13 statutory levers in `twLegislationTypes.ts` and
+ * `expanded2027Legislation.ts` via `calibratedSpendingBaseline`.
  */
 const population = twRegions2027.reduce((sum, r) => sum + (r.population ?? 0), 0);
 const gdp = twRegions2027.reduce((sum, r) => sum + (r.gdp ?? 0), 0) * 1_000_000;
@@ -29,6 +31,8 @@ export const TW_NATIONAL_BUDGET_2027: NationalBudgetSeedConfig = {
     importValue: 0.45,
     taxableSales: 0.52,
   },
+  // Non-tax central receipts: CBC surplus transfer, SOE dividends, securities
+  // transaction fees, and spectrum auctions (~2.5% of GDP).
   otherRevenue: Math.round(gdp * 0.025),
   debt: {
     principal: Math.round(gdp * 0.31),
@@ -46,9 +50,23 @@ export const TW_NATIONAL_BUDGET_2027: NationalBudgetSeedConfig = {
     other: Math.round(gdp * 0.028),
   },
   baselineStateGrants: Math.round(gdp * 0.018),
+  calibratedSpendingBaseline: true,
   policyDefaults: {},
-  policyOptionOverrides: {},
-  skipLegacyLegislation: true,
+  policyOptionOverrides: {
+    tw_income_tax_rate: 2,
+    tw_corporate_income_tax: 2,
+    tw_foreign_corporate_tax: 2,
+    tw_business_vat_tax: 2,
+    tw_labor_insurance_payroll: 2,
+    tw_customs_tariff: 2,
+    tw_self_reliant_defense: 2,
+    tw_nhi_health_funding: 2,
+    tw_education_talent_funding: 2,
+    tw_social_safety_net: 2,
+    tw_forward_looking_infra: 2,
+    tw_executive_yuan_admin: 2,
+    tw_local_tax_allocation: 2,
+  },
   seedTaxRatesOverride: {
     incomeTax: 14,
     domesticCorporateTax: 20,
@@ -57,5 +75,12 @@ export const TW_NATIONAL_BUDGET_2027: NationalBudgetSeedConfig = {
     tariffs: 2.5,
     salesTax: 5,
   },
-  taxPolicyIds: {},
+  taxPolicyIds: {
+    incomeTax: "tw_income_tax_rate",
+    domesticCorporateTax: "tw_corporate_income_tax",
+    foreignCorporateTax: "tw_foreign_corporate_tax",
+    payrollTax: "tw_labor_insurance_payroll",
+    tariffs: "tw_customs_tariff",
+    salesTax: "tw_business_vat_tax",
+  },
 };

@@ -124,8 +124,14 @@ export const EXECUTIVE_SURFACE: Record<CountryId, ExecutiveSurfaceConfig> = {
   ZA: ZA_IDENTITY.executiveSurface,
 };
 
-export function getExecutiveSurface(countryId: CountryId): ExecutiveSurfaceConfig {
-  return EXECUTIVE_SURFACE[countryId] ?? EXECUTIVE_SURFACE.US;
+import { getEraCountryIdentity } from "@/lib/countries/eraIdentities";
+
+export function getExecutiveSurface(countryId: CountryId, preset?: string): ExecutiveSurfaceConfig {
+  return (
+    getEraCountryIdentity(countryId, preset)?.executiveSurface ??
+    EXECUTIVE_SURFACE[countryId] ??
+    EXECUTIVE_SURFACE.US
+  );
 }
 
 /**

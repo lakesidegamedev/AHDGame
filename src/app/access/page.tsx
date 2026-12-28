@@ -11,14 +11,26 @@ import {
   type PublicInviteCode,
 } from "@/lib/auth/worldAccess";
 import { logger } from "@/lib/observability/logger";
+import { getSiteBrand } from "@/lib/branding";
+import { getCachedWorldFlags } from "@/lib/world/loadWorldFlags";
 import { AccessClient } from "./AccessClient";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Access & Invite Codes | A House Divided",
-  description: "Redeem your Realpolitik Mode access or invite code and share your personal invite.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  let siteBrand = getSiteBrand("rp");
+  try {
+    const db = await getDb();
+    const worldFlags = await getCachedWorldFlags(db);
+    siteBrand = getSiteBrand(worldFlags.regionMode);
+  } catch {
+    // Default to A World Divided on the /access route.
+  }
+  return {
+    title: `Access & Invite Codes | ${siteBrand}`,
+    description: "Redeem your access or invite code and share your personal invite.",
+  };
+}
 
 export default async function AccessPage({
   searchParams,

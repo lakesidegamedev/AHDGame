@@ -483,13 +483,28 @@ describe("MarketHub", () => {
     expect(stockRequest).toContain("pageSize=50");
     expect(stockRequest).toContain("sort=marketCap");
     expect(stockRequest).toContain("sortDir=desc");
-    expect(stockRequest).toContain("includeNpp=0");
+    expect(stockRequest).toContain("owner=all");
+    expect(stockRequest).toContain("includeNpp=1");
 
-    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Player only" }));
     await waitFor(() =>
       expect(
         calls.some(
-          (u) => u.startsWith("/api/stock-exchange?exchange=global") && u.includes("includeNpp=1")
+          (u) =>
+            u.startsWith("/api/stock-exchange?exchange=global") &&
+            u.includes("owner=player") &&
+            u.includes("includeNpp=0")
+        )
+      ).toBe(true)
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: (content) => content.startsWith("NPP only") })
+    );
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (u) => u.startsWith("/api/stock-exchange?exchange=global") && u.includes("owner=npp")
         )
       ).toBe(true)
     );

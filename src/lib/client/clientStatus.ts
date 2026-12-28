@@ -638,7 +638,7 @@ export async function handleClientStatus(request: Request) {
     // world-seeded currency basis (same conversion the turn processor deposits), so
     // the tooltip matches the credited amount. Face-formatted client-side (no forex).
     const toCampaignLocal = (anchor: number) =>
-      campaignAnchorToLocal(anchor, character.countryId ?? "US", campaignRates);
+      campaignAnchorToLocal(anchor, character.countryId ?? "US", campaignRates, statusPreset);
     const campaignIncomeBreakdown = {
       populationTier,
       baseGen: toCampaignLocal(fundDistribution.baseGeneration),

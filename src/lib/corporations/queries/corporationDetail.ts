@@ -484,6 +484,12 @@ export async function loadCorporationDetailView(args: {
       totalShares: income.totalShares,
       publicFloat: corporation.publicFloat ?? 0,
       pendingIpoShares: unplacedIpoShares(corporation),
+      pendingShareIssuanceShares:
+        corporation.pendingShareIssuance &&
+        corporation.pendingShareIssuance.remainingShares > 0 &&
+        corporation.pendingShareIssuance.source !== "ipo"
+          ? corporation.pendingShareIssuance.remainingShares
+          : 0,
       shareholders,
       shareOwnership,
       superShareMultiplier: corporation.superShareMultiplier ?? undefined,

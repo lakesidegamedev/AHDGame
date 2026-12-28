@@ -120,19 +120,17 @@ export async function enrichElectionResults(
       );
     }
 
-    // The reader's party, so a primary screen offers endorsement only for
-    // own-party candidates. Presidential primaries only.
-    if (
-      context.myCharId &&
-      context.isPresident &&
-      context.inPrimary &&
-      ObjectId.isValid(context.myCharId)
-    ) {
+    // The viewer's country (for gating Enter race) and, in presidential primaries,
+    // their party (for own-party endorsement checks).
+    if (context.isFull && context.myCharId && ObjectId.isValid(context.myCharId)) {
       const me = await charactersCollection(context.db).findOne(
         { _id: new ObjectId(context.myCharId) },
-        { projection: { party: 1 } }
+        { projection: { party: 1, countryId: 1 } }
       );
-      context.myPartyId = me?.party ?? null;
+      context.myCountryId = me?.countryId ?? null;
+      if (context.isPresident && context.inPrimary) {
+        context.myPartyId = me?.party ?? null;
+      }
     }
 
     // Vote tally
@@ -796,6 +794,7 @@ export async function enrichElectionResults(
     snapshotHistory: context.isFull ? context.snapshotHistory : null,
     generalVotes: context.isFull ? context.generalVotes : null,
     myCharId: context.isFull ? context.myCharId : null,
+    myCountryId: context.isFull ? context.myCountryId : null,
     myEndorsedCandidateId: context.isFull ? context.myEndorsedCandidateId : null,
     myPartyId: context.isFull ? context.myPartyId : null,
     myCampaignId: context.isFull ? context.myCampaignId : null,
@@ -808,6 +807,7 @@ export async function enrichElectionResults(
             lastTurnProcessed: context.gameState.lastTurnProcessed ?? null,
             currentTurn: context.gameState.currentTurn,
             effectiveNow: context.gameTime.effectiveNow.toISOString(),
+            ...(context.gameState.regionMode ? { regionMode: context.gameState.regionMode } : {}),
           }
         : null,
 

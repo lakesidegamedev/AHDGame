@@ -38,7 +38,8 @@ describe("DD Land regional sidecar", () => {
 
   it("keeps RU catalog free of regional sidecars", () => {
     expect(getRegionalCatalog("RU")).toHaveLength(0);
-    expect(getCatalog("RU")).toHaveLength(123);
+    // 110 core + 3 capital + 38 modern/later-era (expanded from 2045-2050 to full 2027-2050 band).
+    expect(getCatalog("RU")).toHaveLength(151);
     expect(getCatalog("RU").filter((law) => law.id.includes("__capital_"))).toHaveLength(3);
   });
 });

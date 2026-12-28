@@ -31,8 +31,10 @@ vi.mock("@/hooks/useActivePresidentElection", () => ({
   useActivePresidentElection: () => ({ id: "president", seatId: "US-president" }),
 }));
 vi.mock("@/contexts/RegisteredCountriesContext", () => ({
+  useActivePreset: () => "2019-default",
   useEnabledCountries: () => ["US", "UK"],
   useCountryDisplayName: () => (id: string) => (id === "UK" ? "United Kingdom" : "United States"),
+  useSiteBrand: () => "A House Divided",
 }));
 vi.mock("@/components/CountryFlag", () => ({ CountryFlag: () => null }));
 vi.mock("@/components/UniversalSearch", () => ({ UniversalSearch: () => null }));

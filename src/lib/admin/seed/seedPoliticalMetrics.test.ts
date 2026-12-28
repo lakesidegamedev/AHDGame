@@ -69,6 +69,26 @@ describe("seedPoliticalMetrics", () => {
     }
   });
 
+  it("aggregates a 2027 board onto a consolidated RP macro-region", async () => {
+    db.collection("states")
+      .find()
+      .toArray.mockResolvedValue([
+        { _id: "IN_ALL", countryId: "IN", name: "India", population: 1_450_000_000 },
+      ]);
+    const result = await seedPoliticalMetrics(
+      db as unknown as Db,
+      false,
+      () => {},
+      2027,
+      "2027-default"
+    );
+    expect(result.regionsSeeded).toBe(1);
+    const ops = bulkOps(db.collectionMocks.politicalMetrics!.bulkWrite);
+    const doc = (ops[0]![1] as { $set: PoliticalMetricsDoc }).$set;
+    expect(Object.keys(doc.values)).toHaveLength(63);
+    expect(doc.values["defense.armedForces"]).toBeGreaterThan(0);
+  });
+
   it("upserts one doc per US/UK/RU/DD region with base+modifier values", async () => {
     const { regionsSeeded } = await seedPoliticalMetrics(
       db as unknown as Db,

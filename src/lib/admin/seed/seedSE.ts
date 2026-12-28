@@ -1,10 +1,7 @@
 import { ObjectId, type Db } from "mongodb";
 import { writeSplitMetricsBulk } from "@/lib/macroMetrics/split";
-import type { StateDemographics } from "@/lib/db/types/demographics";
 import type { PoliticalParty } from "@/lib/db/types/party";
-import type { State } from "@/lib/db/types/state";
 import type { StateMetrics } from "@/lib/db/types/stateMetrics";
-import type { StateMetricBaseline } from "@/lib/db/types/statePolicy";
 import type { PartySeed } from "@/lib/seeds/reference/politicalParties";
 import { getNextSequentialId } from "@/lib/db/sequentialId";
 import { resolveSeedPartyTier } from "@/lib/seeds/defaultPartyTiers";
@@ -130,6 +127,7 @@ export async function seedSEStateMetrics(
     await macroMetricsCollection<Document>(db).deleteMany({ _id: { $in: SE_REGION_IDS } as never });
   }
   const { seStateMetrics } = await import("@/lib/countries/se/data/seStateMetrics");
+  const { seStateMetrics2027 } = await import("@/lib/countries/se/data/seStateMetrics2027");
   const { getRegionMetricPresets, applyMetricPresetToMetrics } =
     await import("@/lib/seeds/metricPresets");
   // 1991 has no income overlay, so the ~1979 base income is replaced
@@ -138,7 +136,8 @@ export async function seedSEStateMetrics(
     preset === "1991-default"
       ? (await import("@/lib/seeds/reference/income1991")).apply1991IncomeVintage
       : null;
-  const base = vintage1991 ? seStateMetrics.map((m) => vintage1991("SE", m)) : seStateMetrics;
+  const sourceMetrics = preset === "2027-default" ? seStateMetrics2027 : seStateMetrics;
+  const base = vintage1991 ? sourceMetrics.map((m) => vintage1991("SE", m)) : sourceMetrics;
   const bundle = base.map((metric) => {
     const overlay = getRegionMetricPresets("SE", String(metric._id), preset);
     return overlay ? applyMetricPresetToMetrics(metric, overlay) : metric;
@@ -167,6 +166,7 @@ export async function seedSEBaselines(
     });
   }
   const { seStateBaselines } = await import("@/lib/seeds/se/seStateBaselines");
+  const { seStateBaselines2027 } = await import("@/lib/countries/se/data/seStateBaselines2027");
   const { getRegionMetricPresets, applyMetricPresetToBaseline } =
     await import("@/lib/seeds/metricPresets");
   const is1953 = preset === "1953-default";
@@ -181,7 +181,8 @@ export async function seedSEBaselines(
     preset === "1991-default"
       ? (await import("@/lib/seeds/reference/income1991")).apply1991IncomeVintageBaseline
       : null;
-  for (const raw of seStateBaselines) {
+  const sourceBaselines = preset === "2027-default" ? seStateBaselines2027 : seStateBaselines;
+  for (const raw of sourceBaselines) {
     const adjusted = is1953
       ? applyEra1953BaselineAdjustments(raw)
       : is1979
@@ -195,7 +196,7 @@ export async function seedSEBaselines(
     const { _id, ...baselineData } = baseline;
     await stateBaselinesCollection(db).updateOne({ _id }, { $set: baselineData }, { upsert: true });
   }
-  log(`Seeded ${seStateBaselines.length} SE baselines (preset: ${preset})`);
+  log(`Seeded ${sourceBaselines.length} SE baselines (preset: ${preset})`);
 }
 
 export async function seedSEGovernmentFormation(

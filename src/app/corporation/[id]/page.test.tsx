@@ -224,7 +224,7 @@ describe("corporation load errors", () => {
       )
     );
     render(<CorporationDetailPage />);
-    expect(await screen.findByText("Invalid corporation ID (BAD_REQUEST)")).toBeTruthy();
+    expect(await screen.findByText("Invalid corporation ID")).toBeTruthy();
     expect(screen.getByTitle("Click to copy: request-1234567890")).toBeTruthy();
     expect(captureClientExceptionWithId).not.toHaveBeenCalled();
   });
@@ -237,9 +237,7 @@ describe("corporation load errors", () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(error));
     render(<CorporationDetailPage />);
     expect(
-      await screen.findByText(
-        "Could not reach the server. Check your connection and try again. (NETWORK_ERROR)"
-      )
+      await screen.findByText("Could not reach the server. Check your connection and try again.")
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
     expect(screen.queryByTitle(/Click to copy/)).toBeNull();
@@ -268,9 +266,7 @@ describe("corporation load errors", () => {
     );
     render(<CorporationDetailPage />);
     expect(
-      await screen.findByText(
-        "The service is temporarily unavailable. Try again shortly. (SERVICE_UNAVAILABLE)"
-      )
+      await screen.findByText("The service is temporarily unavailable. Try again shortly.")
     ).toBeTruthy();
     expect(captureClientExceptionWithId).not.toHaveBeenCalled();
   });
@@ -294,7 +290,7 @@ describe("corporation load errors", () => {
 
       expect(
         await screen.findByRole("heading", {
-          name: "This page hit an unexpected problem and could not finish loading. (CLIENT_ERROR)",
+          name: "This page hit an unexpected problem and could not finish loading.",
         })
       ).toBeTruthy();
       expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
@@ -347,7 +343,7 @@ describe("corporation load errors", () => {
     await waitFor(() => expect(toast).toHaveBeenCalled());
     expect(screen.getAllByText("Alder Works").length).toBeGreaterThan(0);
     expect(toast).toHaveBeenCalledWith(
-      "This page hit an unexpected problem and could not finish loading. (CLIENT_ERROR)",
+      "This page hit an unexpected problem and could not finish loading.",
       "error"
     );
   });
@@ -357,9 +353,7 @@ describe("corporation load errors", () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(error));
     render(<CorporationDetailPage />);
     expect(
-      await screen.findByText(
-        "Could not reach the server. Check your connection and try again. (NETWORK_ERROR)"
-      )
+      await screen.findByText("Could not reach the server. Check your connection and try again.")
     ).toBeTruthy();
   });
 
@@ -377,9 +371,7 @@ describe("corporation load errors", () => {
     );
     render(<CorporationDetailPage />);
     expect(
-      await screen.findByText(
-        "Could not reach the server. Check your connection and try again. (NETWORK_ERROR)"
-      )
+      await screen.findByText("Could not reach the server. Check your connection and try again.")
     ).toBeTruthy();
   });
 
@@ -400,9 +392,7 @@ describe("corporation load errors", () => {
       );
       render(<CorporationDetailPage />);
       expect(
-        await screen.findByText(
-          "Could not reach the server. Check your connection and try again. (NETWORK_ERROR)"
-        )
+        await screen.findByText("Could not reach the server. Check your connection and try again.")
       ).toBeTruthy();
       expect(captureClientExceptionWithId).not.toHaveBeenCalled();
     }
@@ -448,10 +438,10 @@ describe("corporation load errors", () => {
     await waitFor(() => expect(toast).toHaveBeenCalled());
     expect(screen.getAllByText("Alder Works").length).toBeGreaterThan(0);
     expect(toast).toHaveBeenCalledWith(
-      "Could not reach the server. Check your connection and try again. (NETWORK_ERROR)",
+      "Could not reach the server. Check your connection and try again.",
       "error"
     );
-    expect(toast).not.toHaveBeenCalledWith(expect.stringContaining("(CLIENT_ERROR)"), "error");
+    expect(toast).not.toHaveBeenCalledWith(expect.stringContaining("unexpected problem"), "error");
   });
 });
 

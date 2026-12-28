@@ -267,7 +267,7 @@ describe("full 2027 driver", () => {
     expect(regions).toHaveLength(10);
     expect(regions.reduce((s, r) => s + r.updateOne.update.$set.houseDistricts, 0)).toBe(450);
     expect(regions.reduce((s, r) => s + r.updateOne.update.$set.stateSenateSeats, 0)).toBe(178);
-    expect(collections["politicalParties"]!.insertOne).toHaveBeenCalledTimes(5);
+    expect(collections["politicalParties"]!.insertOne).toHaveBeenCalledTimes(7);
     expect(collections["macroMetrics"]!.bulkWrite).toHaveBeenCalledTimes(1);
     expect(collections["stateBaselines"]!.updateOne).toHaveBeenCalledTimes(10);
     expect(collections["statePartyOrg"]!.updateOne).toHaveBeenCalledTimes(10);

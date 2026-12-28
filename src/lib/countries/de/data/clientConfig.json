@@ -13,7 +13,7 @@
     "governmentType": "parliamentaryRepublic",
     "governmentTypeLabel": "Parliamentary Republic",
     "descriptor": "A federal parliamentary republic where the Chancellor leads government through a Bundestag majority, elected via mixed-member proportional representation.",
-    "heroImage": "https://flagcdn.com/w640/de.png",
+    "heroImage": "/static/heroes/countries/de.webp",
     "overviewPath": "/country/de",
     "mapPath": "/country/de/map",
     "currencyCode": "EUR",

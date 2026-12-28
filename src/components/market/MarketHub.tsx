@@ -19,7 +19,11 @@ import {
 import { DEFAULT_OFFER_VIEW } from "@/lib/corporations/supplyExchange/offerOrdering";
 import type { MarketOverviewPreviews } from "@/lib/market/loadOverviewPreviews";
 import { useMarketJson } from "./useMarketJson";
-import { useEnabledCountries, useCountryDisplayName } from "@/contexts/RegisteredCountriesContext";
+import {
+  useEnabledCountries,
+  useCountryDisplayName,
+  useActivePreset,
+} from "@/contexts/RegisteredCountriesContext";
 import { useHasSession } from "@/contexts/AuthDataContext";
 import { buildRuntimeExchangeMeta } from "@/app/country/[code]/stockmarket/stockMarketRouting";
 import {
@@ -162,9 +166,10 @@ export function MarketHub({
   const [focusedTab, setFocusedTab] = useState<MarketTab | null>(null);
   const enabledCountries = useEnabledCountries();
   const countryName = useCountryDisplayName();
+  const activePreset = useActivePreset();
   const exchangeMeta = useMemo(
-    () => buildRuntimeExchangeMeta(new Set(enabledCountries), countryName),
-    [enabledCountries, countryName]
+    () => buildRuntimeExchangeMeta(new Set(enabledCountries), countryName, activePreset),
+    [enabledCountries, countryName, activePreset]
   );
   const selectedExchange = searchParams.get("exchange")?.toUpperCase() ?? "global";
   const exchangeFilter = exchangeMeta[selectedExchange] ? selectedExchange : "global";
@@ -271,7 +276,9 @@ export function MarketHub({
   };
 
   const exchangeApi =
-    exchangeFilter === "global" ? "global" : (getExchangeApiKey(exchangeFilter) ?? "global");
+    exchangeFilter === "global"
+      ? "global"
+      : (getExchangeApiKey(exchangeFilter, activePreset) ?? "global");
 
   const panels: Record<MarketTab, ReactNode> = {
     overview: (

@@ -124,6 +124,9 @@ export default function BondsTab({
   const [bondActionError, setBondActionError] = useState("");
   const [bondActionSuccess, setBondActionSuccess] = useState("");
   const [bondActionLoading, setBondActionLoading] = useState(false);
+  // A request larger than the pool's upfront slice is confirmed twice: the
+  // first click shows exactly what funds now and what waits.
+  const [confirmOverCapacity, setConfirmOverCapacity] = useState(false);
 
   async function issueBond() {
     setBondActionError("");
@@ -143,11 +146,12 @@ export default function BondsTab({
         setBondActionSuccess(
           `${
             typeof data.unitsUnsold === "number" && data.unitsUnsold > 0
-              ? `Bond issued: ${fmtMoney(data.faceValue)} at ${data.couponRate}% coupon. The market took ${Math.round((data.fillRatio ?? 0) * 100)}% up front; ${data.unitsUnsold.toLocaleString("en-US")} units are still placing and will fund as they sell.`
-              : `Bond issued: ${fmtMoney(data.faceValue)} at ${data.couponRate}% coupon`
+              ? `Bond issued: ${formatAmount(data.faceValue, liquidCode)} at ${data.couponRate}% coupon. The market took ${Math.round((data.fillRatio ?? 0) * 100)}% up front; ${data.unitsUnsold.toLocaleString("en-US")} units are still placing and will fund as they sell.`
+              : `Bond issued: ${formatAmount(data.faceValue, liquidCode)} at ${data.couponRate}% coupon`
           }${typeof data.underwritingFeeLocal === "number" ? ` Gross funded ${fmtMoney(data.grossPlacedLocal)}, fee ${fmtMoney(data.underwritingFeeLocal)}, net proceeds ${fmtMoney(data.issuerNetLocal)}.` : ""}`
         );
         setBondIssueFaceValue(0);
+        setConfirmOverCapacity(false);
         onRefresh();
       } else {
         setBondActionError(bondIssueRefusalText(data, "Failed to issue bond"));
@@ -328,9 +332,20 @@ export default function BondsTab({
           const singleIssueSharePct = Math.round(
             (bondInfo.primaryMarket?.singleIssueShare ?? 0.2) * 100
           );
-          const placementSharePct = Math.round(
-            (bondInfo.primaryMarket?.unsoldPlacementSharePerTurn ?? 0) * 100
-          );
+          const placementShare = bondInfo.primaryMarket?.unsoldPlacementSharePerTurn ?? 0;
+          const placementSharePct = Math.round(placementShare * 100);
+          // What lands at issuance and what is left to place, in ₳.
+          const upfrontFunded =
+            fundableNow === null ? parsedFaceValue : Math.min(parsedFaceValue, fundableNow);
+          const upfrontShortfall =
+            fundableNow !== null && parsedFaceValue > fundableNow
+              ? parsedFaceValue - fundableNow
+              : 0;
+          const placementPerTurn = placementShare > 0 ? parsedFaceValue * placementShare : 0;
+          const turnsToPlace =
+            upfrontShortfall > 0 && placementPerTurn > 0
+              ? Math.ceil(upfrontShortfall / placementPerTurn)
+              : null;
           // parsedFaceValue is ₳; formatAmountIn takes anchor and formats in a specific currency.
           const inLiquid = (anchor: number) =>
             liquidCode ? formatAmountIn(anchor, liquidCode) : formatFull(anchor);
@@ -424,6 +439,7 @@ export default function BondsTab({
                         onChange={(e) => {
                           setBondIssueFaceValue(Number(e.target.value));
                           setBondActionError("");
+                          setConfirmOverCapacity(false);
                         }}
                         aria-valuetext={nativeDisplay}
                         disabled={sliderDisabled}
@@ -433,12 +449,34 @@ export default function BondsTab({
                         <span>0</span>
                         <span>{inLiquid(sliderMax)}</span>
                       </span>
+                      {fundableNow !== null &&
+                        fundableNow > 0 &&
+                        sliderMax > 0 &&
+                        fundableNow < sliderMax && (
+                          <span
+                            aria-hidden="true"
+                            title={`The pool funds up to ${inLiquid(fundableNow)} at issuance`}
+                            className="relative block h-4"
+                          >
+                            <span
+                              className="absolute -top-1 -translate-x-1/2 text-body-sm text-warning"
+                              style={{
+                                left: `${Math.min(100, (fundableNow / sliderMax) * 100)}%`,
+                              }}
+                            >
+                              ▴
+                            </span>
+                          </span>
+                        )}
                     </label>
                     <label className="flex flex-col gap-1 text-body-sm text-muted">
                       Maturity
                       <select
                         value={bondIssueMaturity}
-                        onChange={(e) => setBondIssueMaturity(Number(e.target.value))}
+                        onChange={(e) => {
+                          setBondIssueMaturity(Number(e.target.value));
+                          setConfirmOverCapacity(false);
+                        }}
                         className="h-7 rounded-md border border-card-border bg-background px-2 text-body-sm text-foreground focus:border-foreground focus:outline-none"
                       >
                         {MATURITIES.map((m) => {
@@ -454,12 +492,56 @@ export default function BondsTab({
                     </label>
                     <SmallButton
                       tone="primary"
-                      onClick={() => void issueBond()}
-                      disabled={bondActionLoading || cooldown > 0 || !isValidInput}
+                      onClick={() => {
+                        if (upfrontShortfall > 0 && !confirmOverCapacity) {
+                          setConfirmOverCapacity(true);
+                          return;
+                        }
+                        void issueBond();
+                      }}
+                      disabled={
+                        bondActionLoading || cooldown > 0 || !isValidInput || confirmOverCapacity
+                      }
                     >
                       {bondActionLoading ? "Issuing..." : "Issue bonds"}
                     </SmallButton>
                   </div>
+
+                  {confirmOverCapacity && upfrontShortfall > 0 && fundableNow !== null && (
+                    <div className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-body-sm">
+                      <p className="text-foreground">
+                        <span className="font-semibold text-warning">
+                          This issue is larger than the market will fund now.
+                        </span>{" "}
+                        You would receive{" "}
+                        <span className="font-mono tabular-nums">{both(upfrontFunded)}</span> at
+                        issuance, and{" "}
+                        <span className="font-mono tabular-nums">{both(upfrontShortfall)}</span>{" "}
+                        would stay unsold and place over later turns
+                        {turnsToPlace !== null
+                          ? `, about ${turnsToPlace} turns if the pool stays liquid`
+                          : ""}
+                        . The cooldown starts now either way.
+                      </p>
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        <SmallButton
+                          tone="primary"
+                          onClick={() => void issueBond()}
+                          disabled={bondActionLoading}
+                        >
+                          {bondActionLoading
+                            ? "Issuing..."
+                            : `Issue anyway, ${inLiquid(upfrontFunded)} now`}
+                        </SmallButton>
+                        <SmallButton
+                          onClick={() => setConfirmOverCapacity(false)}
+                          disabled={bondActionLoading}
+                        >
+                          Cancel
+                        </SmallButton>
+                      </div>
+                    </div>
+                  )}
 
                   {bondsUnavailable ? (
                     <p className="text-body-sm text-error">
@@ -481,6 +563,46 @@ export default function BondsTab({
                     </p>
                   ) : null}
 
+                  {fundableNow !== null && !bondsUnavailable && parsedFaceValue > 0 && (
+                    <div
+                      className={`rounded-lg border p-3 text-body-sm ${
+                        upfrontShortfall > 0
+                          ? "border-warning/40 bg-warning/10"
+                          : "border-card-border/80 bg-muted-bg/25"
+                      }`}
+                    >
+                      <p className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                        <span className="text-muted">Funded at issuance</span>
+                        <span className="font-mono font-semibold tabular-nums text-foreground">
+                          {both(upfrontFunded)}
+                        </span>
+                        {upfrontShortfall > 0 && (
+                          <>
+                            <span className="text-muted">Places over later turns</span>
+                            <span className="font-mono font-semibold tabular-nums text-warning">
+                              {both(upfrontShortfall)}
+                            </span>
+                          </>
+                        )}
+                      </p>
+                      {upfrontShortfall > 0 && (
+                        <p className="mt-1 text-foreground">
+                          At your credit rating the pool funds at most{" "}
+                          <span className="font-mono tabular-nums">{inLiquid(fundableNow)}</span> of
+                          one issue up front. The unsold part sells at up to {placementSharePct}% of
+                          the face value,{" "}
+                          <span className="font-mono tabular-nums">
+                            {inLiquid(placementPerTurn)}
+                          </span>{" "}
+                          a turn
+                          {turnsToPlace !== null ? `, about ${turnsToPlace} turns` : ""} while the
+                          pool has cash. Unsold units pay no coupon and are not debt until they
+                          sell.
+                        </p>
+                      )}
+                    </div>
+                  )}
+
                   {fundableNow !== null && !bondsUnavailable && (
                     <p className="text-body-sm text-muted">
                       {poolCashNow !== null ? (
@@ -498,18 +620,6 @@ export default function BondsTab({
                           The bond market pool, shared by every issuer, can fund up to{" "}
                           <span className="font-mono tabular-nums">{inLiquid(fundableNow)}</span> of
                           this issue up front. That is a market limit, not your borrowing limit.
-                        </>
-                      )}
-                      {parsedFaceValue > fundableNow && (
-                        <>
-                          {" "}
-                          The remaining{" "}
-                          <span className="font-mono tabular-nums">
-                            {inLiquid(parsedFaceValue - fundableNow)}
-                          </span>{" "}
-                          stays unsold and places at up to {placementSharePct}% of the face value
-                          per turn while the pool has cash, so it arrives over later turns. The
-                          cooldown starts now either way.
                         </>
                       )}
                     </p>

@@ -6,16 +6,17 @@
  */
 import type { HistoricalSeat } from "@/lib/seats/historicalSeat";
 
-type AuPartySlug = "au_alp" | "au_lnp" | "au_grn" | "au_ind";
+type AuPartySlug =
+  "au_alp" | "au_lnp" | "au_grn" | "au_phon" | "au_kap" | "au_ca" | "au_jln" | "au_ind";
 
 const HOUSE_BY_REGION_2027: Readonly<
   Record<string, Readonly<Partial<Record<AuPartySlug, number>>>>
 > = {
   AU_NSW: { au_alp: 26, au_lnp: 15, au_ind: 6 }, // 47
   AU_VIC: { au_alp: 24, au_lnp: 10, au_grn: 1, au_ind: 4 }, // 39
-  AU_QLD: { au_alp: 6, au_lnp: 21, au_grn: 3 }, // 30
+  AU_QLD: { au_alp: 6, au_lnp: 20, au_grn: 3, au_kap: 1 }, // 30
   AU_WA: { au_alp: 9, au_lnp: 5, au_ind: 1 }, // 15
-  AU_SA: { au_alp: 6, au_lnp: 3, au_ind: 1 }, // 10
+  AU_SA: { au_alp: 6, au_lnp: 2, au_ca: 1, au_ind: 1 }, // 10
   AU_TAS: { au_alp: 2, au_lnp: 3 }, // 5
   AU_ACT: { au_alp: 3 }, // 3
   AU_NT: { au_alp: 2 }, // 2
@@ -26,10 +27,10 @@ const SENATE_BY_REGION_2027: Readonly<
 > = {
   AU_NSW: { au_alp: 4, au_lnp: 5, au_grn: 2, au_ind: 1 }, // 12
   AU_VIC: { au_alp: 4, au_lnp: 5, au_grn: 2, au_ind: 1 }, // 12
-  AU_QLD: { au_alp: 3, au_lnp: 6, au_grn: 2, au_ind: 1 }, // 12
+  AU_QLD: { au_alp: 3, au_lnp: 5, au_grn: 2, au_phon: 2 }, // 12
   AU_WA: { au_alp: 4, au_lnp: 5, au_grn: 2, au_ind: 1 }, // 12
   AU_SA: { au_alp: 5, au_lnp: 5, au_grn: 1, au_ind: 1 }, // 12
-  AU_TAS: { au_alp: 4, au_lnp: 4, au_grn: 2, au_ind: 2 }, // 12
+  AU_TAS: { au_alp: 4, au_lnp: 4, au_grn: 2, au_jln: 1, au_ind: 1 }, // 12
   AU_ACT: { au_alp: 1, au_ind: 1 }, // 2
   AU_NT: { au_alp: 1, au_lnp: 1 }, // 2
 };

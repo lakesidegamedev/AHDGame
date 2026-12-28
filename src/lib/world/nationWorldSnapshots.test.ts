@@ -26,7 +26,8 @@ describe("getNationWorldSnapshots", () => {
     const snaps = await getNationWorldSnapshots(mem as unknown as Db);
 
     expect(snaps.UK?.legislatureParty?.partySequentialId).toBe("2");
-    expect(snaps.UK?.executive.isVacant).toBe(true);
+    expect(snaps.UK?.executive.isVacant).toBe(false);
+    expect(snaps.UK?.executive.name).toBe("Test PM");
     expect(snaps.DE?.executive.isVacant).toBe(true);
   });
 });

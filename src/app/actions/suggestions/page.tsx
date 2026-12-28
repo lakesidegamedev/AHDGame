@@ -289,7 +289,7 @@ export default function SuggestedActionsPage() {
                   <span className="text-body-lg font-bold tabular-nums text-success">
                     {formatCurrencyFaceAmount(
                       character.currencyBalances?.campaign ?? character.funds ?? 0,
-                      getHomeCurrency(character)
+                      getHomeCurrency(character, worldFlags.preset)
                     )}
                   </span>
                 </div>

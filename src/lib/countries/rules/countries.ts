@@ -229,13 +229,97 @@ export function getOfficeTypeConfig(
  * by `getRegionalExecutive` in `src/lib/states/regionalExecutive.ts`.
  */
 /**
- * Returns the set of major party IDs for FPTP spoiler modelling.
+ * Maps configured party slugs (and accent-stripped slugs) to the exact live
+ * `PoliticalParty.abbreviation` strings seeded in the database, so FPTP
+ * spoiler modelling and `fill-npps` match live candidates instead of falling
+ * back to "top two by weight".
+ */
+const MAJOR_PARTY_SLUG_TO_ABBR: Readonly<Record<string, readonly string[]>> = {
+  in_bjp: ["BJP"],
+  in_inc: ["INC"],
+  au_alp: ["ALP"],
+  au_lnp: ["LNP"],
+  kr_dpk: ["DPK"],
+  kr_ppp: ["PPP"],
+  tw_dpp: ["DPP"],
+  tw_kmt: ["KMT"],
+  sa_royal: ["RCB"],
+  sa_tech: ["VTF"],
+  ir_prin: ["PRN"],
+  ir_ref: ["REF"],
+  mx_morena: ["MORENA"],
+  mx_pan: ["PAN"],
+  za_anc: ["ANC"],
+  za_da: ["DA"],
+  tr_akp: ["AKP"],
+  tr_ap: ["AP"],
+  tr_chp: ["CHP"],
+  tr_mhp: ["MHP"],
+  tr_iyi: ["İYİ"],
+  tr_dem: ["DEM"],
+  tr_yrp: ["YRP"],
+  uniao: ["UNIÃO", "UNIAO"],
+  pt: ["PT"],
+  pl: ["PL"],
+  mdb: ["MDB"],
+  psd: ["PSD"],
+  er: ["ER"],
+  kprf: ["KPRF"],
+  ldpr: ["LDPR"],
+  srzp: ["SRZP"],
+  np: ["NP"],
+  sn: ["SN"],
+  es: ["ES"],
+  bat: ["BAT"],
+  holos: ["HOLOS"],
+  pzzh: ["PZZH"],
+  rn: ["RN"],
+  re: ["RE"],
+  lfi: ["LFI"],
+  ps: ["PS"],
+  lr: ["LR"],
+  eelv: ["EELV"],
+  pcf: ["PCF"],
+  it_dc: ["DC"],
+  it_pci: ["PCI"],
+  it_fdi: ["FDI"],
+  it_pd: ["PD"],
+  it_m5s: ["M5S"],
+  it_lega: ["LEGA"],
+  it_fi: ["FI"],
+  it_avs: ["AVS"],
+  spd: ["SPD"],
+  cdu: ["CDU"],
+  apc: ["APC"],
+  pdp: ["PDP"],
+  lp: ["LP"],
+  nnpp: ["NNPP"],
+};
+
+function expandMajorPartyIds(ids: readonly string[]): Set<string> {
+  const result = new Set<string>();
+  for (const id of ids) {
+    result.add(id);
+    const mapped = MAJOR_PARTY_SLUG_TO_ABBR[id];
+    if (mapped) {
+      for (const abbr of mapped) result.add(abbr);
+    } else {
+      result.add(id.toUpperCase());
+    }
+  }
+  return result;
+}
+
+/**
+ * Returns the set of major party IDs (both seed slugs and live abbreviations)
+ * for FPTP spoiler modelling and admin NPP filling.
  * For the UK, the set is region-dependent (SNP/Labour in Scotland, etc.).
  * The `parentRegionId` corresponds to UK_NATIONS (ENG, SCO, WAL, NIR).
  */
 export function getMajorPartiesForRegion(
   countryId: CountryId,
-  parentRegionId?: string
+  parentRegionId?: string,
+  preset?: string
 ): Set<string> {
   // Live candidates store `party` as the party's sequentialId string, and the
   // enrichment pass adds `partyAbbr`. The sets below therefore carry BOTH the
@@ -249,22 +333,21 @@ export function getMajorPartiesForRegion(
     // England and national fallback
     return new Set(["uk_labour", "uk_conservative", "LAB", "CON"]);
   }
+  const config = getCountryConfig(countryId, preset);
   if (countryId === "JP") {
     // Nippon Ishin dominates Kansai as the main opposition
     if (parentRegionId === "KNS") return new Set(["ishin", "ldp", "ISHIN", "LDP"]);
-    return new Set([
-      ...COUNTRY_CONFIGS[countryId].majorPartyIds,
-      ...COUNTRY_CONFIGS[countryId].majorPartyIds.map((id) => id.toUpperCase()),
-    ]);
+    return expandMajorPartyIds(getCountryConfig(countryId, preset).majorPartyIds);
   }
   if (countryId === "US") {
     // Legacy tests/fixtures use slug IDs, while production US candidates store
     // PoliticalParty.sequentialId strings. Treat both encodings as major-party
     // IDs so FPTP spoiler modelling works in live sequential-ID elections.
-    return new Set([...COUNTRY_CONFIGS.US.majorPartyIds, "1", "2"]);
+    return new Set([...config.majorPartyIds, "1", "2"]);
   }
-  // All other countries: use their configured majorPartyIds
-  return new Set(COUNTRY_CONFIGS[countryId].majorPartyIds);
+  // All other countries: expand configured majorPartyIds (preset-aware) to
+  // include both seed slugs and live party abbreviations.
+  return expandMajorPartyIds(getCountryConfig(countryId, preset).majorPartyIds);
 }
 
 /**

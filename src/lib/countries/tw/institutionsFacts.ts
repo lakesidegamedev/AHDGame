@@ -42,7 +42,7 @@ export const TW_CONFIG: CountryConfig = {
     snapElectionsAllowed: true,
   },
   electionSystems: {
-    lowerChamber: "pr_hareQuota",
+    lowerChamber: "ams",
     headOfGovernment: "fptp",
     headOfState: "fptp",
   },
@@ -101,7 +101,7 @@ export const TW_CONFIG: CountryConfig = {
     abbreviation: "CBC",
     chairTitle: "Governor of the CBC",
     defaultPrimeRate: 2.0,
-    heroImage: "https://flagcdn.com/w640/tw.png",
+    heroImage: "/static/heroes/countries/tw.webp",
   },
   usdExchangeRate: 1 / 32.0,
   currencyCode: "TWD",
@@ -112,12 +112,12 @@ export const TW_CONFIG: CountryConfig = {
     "A vibrant East Asian democracy anchoring the global semiconductor supply chain while sustaining resilient cross-strait deterrence.",
   descriptor:
     "A semi-presidential republic with a directly elected President, an appointed Premier, and the unicameral 113-seat Legislative Yuan.",
-  heroImage: "https://flagcdn.com/w640/tw.png",
+  heroImage: "/static/heroes/countries/tw.webp",
   entryPath: "/country/tw",
   overviewPath: "/country/tw",
   mapPath: "/country/tw/map",
   executivePath: "/country/tw/executive",
-  executiveLabel: "Taipei",
+  executiveLabel: "Presidential Office",
   centralGovernmentLabel: "Central Government Budget",
 };
 

@@ -82,7 +82,6 @@ function characterHref(character: Character): string {
  * White House surface; CN (onePartyState) keeps its dedicated hub.
  */
 export async function ParliamentaryExecutiveHub({ countryId }: { countryId: CountryId }) {
-  const surface = getParliamentaryExecutiveSurface(countryId);
   const [user, db, executiveGameTime] = await Promise.all([
     getAuthUserWithCharacter(),
     getDb(),
@@ -98,6 +97,7 @@ export async function ParliamentaryExecutiveHub({ countryId }: { countryId: Coun
     getGameStatePreset(db),
     processParliamentaryGovernmentVotes(db, countryId, executiveGameTime.effectiveNow),
   ]);
+  const surface = getParliamentaryExecutiveSurface(countryId, preset);
   const config = getCountryConfig(countryId, preset);
   const lowerChamberKey = getLowerChamberOfficeType(countryId, preset);
   const isUK = countryHasFeature("ukUi", countryId);
@@ -656,7 +656,7 @@ export async function ParliamentaryExecutiveHub({ countryId }: { countryId: Coun
           {/* B office plaques (locked composite). */}
           <OfficePlaques
             countryId={countryId}
-            identity={getExecutiveIdentity(countryId)}
+            identity={getExecutiveIdentity(countryId, preset)}
             gridClassName={leftPlaques.length > 1 ? "grid gap-3.5 sm:grid-cols-2" : "grid"}
             plaques={leftPlaques}
           />
@@ -665,7 +665,7 @@ export async function ParliamentaryExecutiveHub({ countryId }: { countryId: Coun
               the two columns even. */}
           <OfficePlaques
             countryId={countryId}
-            identity={getExecutiveIdentity(countryId)}
+            identity={getExecutiveIdentity(countryId, preset)}
             gridClassName="grid"
             plaques={[
               plaqueFor(
@@ -854,6 +854,7 @@ export async function ParliamentaryExecutiveHub({ countryId }: { countryId: Coun
       }}
       quickLinksMode="hub"
       countryId={countryId}
+      preset={preset}
     >
       <ExecutiveTabsClient
         countryId={countryId}

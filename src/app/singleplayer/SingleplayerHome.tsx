@@ -209,7 +209,7 @@ export function SingleplayerHome({
                       <span className="flex items-center justify-between gap-2">
                         <span className="text-heading font-bold">{era.label}</span>
                         <span className="rounded border border-card-border px-2 py-0.5 text-caption font-medium text-muted">
-                          Coming soon
+                          Not available
                         </span>
                       </span>
                       <span className="block text-body-sm text-muted">{era.blurb}</span>

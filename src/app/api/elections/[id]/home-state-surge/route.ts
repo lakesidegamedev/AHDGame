@@ -9,6 +9,7 @@ import { getGameTime } from "@/lib/time/gameTime";
 import { isPrimaryEnded } from "@/lib/elections/phases";
 import { getHomeCurrency, loadCharacterFxRate } from "@/lib/currency/characterFunds";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
+import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { runWithOptionalTransaction } from "@/lib/db/runWithOptionalTransaction";
 import { randomUUID } from "node:crypto";
 import type { ClientSession } from "mongodb";
@@ -105,9 +106,9 @@ export async function POST(request: Request, { params }: RouteParams) {
     if (!freshChar.homeState) {
       return errorResponse(400, "You must have a home state to surge it");
     }
-    const forexEnabled = await isForexEnabled();
+    const [forexEnabled, preset] = await Promise.all([isForexEnabled(), getGameStatePreset(db)]);
     const { rate: homeFxRate } = forexEnabled
-      ? await loadCharacterFxRate(db, getHomeCurrency(freshChar))
+      ? await loadCharacterFxRate(db, getHomeCurrency(freshChar, preset))
       : { rate: 1 };
     // PRIMARY_HOME_SURGE_COST_FUNDS is an ANCHOR-denominated constant. Convert
     // to LOCAL at the boundary so the gate and the $inc both operate in local

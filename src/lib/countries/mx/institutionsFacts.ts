@@ -56,7 +56,7 @@ export const MX_CONFIG: CountryConfig = {
     snapElectionsAllowed: false,
   },
   electionSystems: {
-    lowerChamber: "pr_hareQuota",
+    lowerChamber: "ams",
     upperChamber: "pr_hareQuota",
     headOfState: "fptp",
   },
@@ -105,7 +105,7 @@ export const MX_CONFIG: CountryConfig = {
       partyStrengthWeight: 0,
     },
   ],
-  majorPartyIds: ["mx_morena", "mx_pan"],
+  majorPartyIds: ["MORENA", "PAN"],
   partyCreationNPPs: {
     statesRequired: 2,
     lockHomeState: false,
@@ -121,7 +121,7 @@ export const MX_CONFIG: CountryConfig = {
     abbreviation: "Banxico",
     chairTitle: "Governor of Banxico",
     defaultPrimeRate: 9.0,
-    heroImage: "https://flagcdn.com/w640/mx.png",
+    heroImage: "/static/heroes/countries/mx.webp",
   },
   exchangeName: "BMV",
   usdExchangeRate: 0.05,
@@ -133,31 +133,107 @@ export const MX_CONFIG: CountryConfig = {
     "North America's industrial nearshoring hub balancing USMCA trade ties, energy sovereignty, and welfare-state politics.",
   descriptor:
     "A federal presidential republic led by a President serving a single six-year sexenio alongside a bicameral Congress of 500 deputies and 128 senators.",
-  heroImage: "https://flagcdn.com/w640/mx.png",
+  heroImage: "/static/heroes/countries/mx.webp",
   entryPath: "/country/mx",
   overviewPath: "/country/mx",
   mapPath: "/country/mx/map",
   executivePath: "/country/mx/executive",
-  executiveLabel: "Mexico City",
+  executiveLabel: "Palacio Nacional",
   centralGovernmentLabel: "Federal Budget",
 };
 
 export const MX_ORDERS_OF_BATTLE: OrderOfBattleEntry[] = [
-  { branchId: "army", type: "Infantry Division", count: 5 },
-  { branchId: "army", type: "Mechanized Brigade", count: 3 },
-  { branchId: "army", type: "Armored Division", count: 1 },
-  { branchId: "army", type: "Artillery Regiment", count: 2 },
-  { branchId: "army", type: "Special Forces Group", count: 2 },
-  { branchId: "navy", type: "Frigate Squadron", count: 3 },
-  { branchId: "navy", type: "Amphibious Group", count: 2 },
-  { branchId: "airforce", type: "Fighter Wing", count: 2 },
-  { branchId: "airforce", type: "Airlift Wing", count: 2 },
-  { branchId: "airforce", type: "Air Defense Wing", count: 1 },
+  {
+    branchId: "army",
+    type: "Infantry Division",
+    count: 4,
+    names: [
+      "I Military Region Infantry Corps (CDMX)",
+      "IV Military Region Division (Monterrey)",
+      "V Military Region Division (Guadalajara)",
+      "VII Military Region Division (Chiapas)",
+    ],
+  },
+  {
+    branchId: "army",
+    type: "Mechanized Brigade",
+    count: 3,
+    names: [
+      "1st Motorized Cavalry Brigade",
+      "2nd Independent Cavalry Brigade",
+      "3rd Paratrooper Rifle Brigade (BFP)",
+    ],
+  },
+  {
+    branchId: "army",
+    type: "Armored Division",
+    count: 1,
+    names: ["1st Armored Brigade Group (SEDENA)"],
+  },
+  {
+    branchId: "army",
+    type: "Artillery Regiment",
+    count: 2,
+    names: ["1st Field Artillery Regiment", "2nd Anti-Tank & Howitzer Regiment"],
+  },
+  {
+    branchId: "army",
+    type: "Special Forces Group",
+    count: 2,
+    names: ["Cuerpo de Fuerzas Especiales (1st Battalion)", "Fuerza Especial de Reaccion (FER)"],
+  },
+  {
+    branchId: "gn",
+    type: "Infantry Division",
+    count: 2,
+    names: ["National Guard Central Command", "National Guard Northern Border Command"],
+  },
+  {
+    branchId: "navy",
+    type: "Frigate Squadron",
+    count: 3,
+    names: [
+      "Gulf Naval Force Reformador Squadron (SEMAR)",
+      "Pacific Naval Force Frigate Group (Manzanillo)",
+      "Caribbean Patrol Squadron (Cozumel)",
+    ],
+  },
+  {
+    branchId: "navy",
+    type: "Amphibious Group",
+    count: 2,
+    names: ["Infanteria de Marina Gulf Brigade", "Infanteria de Marina Pacific Amphibious Group"],
+  },
+  {
+    branchId: "airforce",
+    type: "Fighter Wing",
+    count: 2,
+    names: ["401st Fighter Squadron (Santa Lucia)", "202nd Air Group (Ixtepec)"],
+  },
+  {
+    branchId: "airforce",
+    type: "Airlift Wing",
+    count: 2,
+    names: ["301st Transport Squadron (FAM)", "302nd Heavy Airlift Group (Santa Lucia)"],
+  },
+  {
+    branchId: "airforce",
+    type: "Air Defense Wing",
+    count: 1,
+    names: ["FAM Airspace Surveillance & Interceptor Wing"],
+  },
 ];
 
 export const MX_MILITARY_BRANCHES: Branch[] = [
-  { id: "army", name: "Mexican Army", abbr: "EM", domain: "ground" },
-  { id: "navy", name: "Mexican Navy", abbr: "ARM", domain: "naval" },
+  { id: "army", name: "Mexican Army (SEDENA)", abbr: "SEDENA", domain: "ground" },
+  {
+    id: "gn",
+    name: "National Guard of Mexico",
+    abbr: "GN",
+    domain: "ground",
+    establishedYear: 2019,
+  },
+  { id: "navy", name: "Mexican Navy (SEMAR)", abbr: "SEMAR", domain: "naval" },
   { id: "airforce", name: "Mexican Air Force", abbr: "FAM", domain: "air" },
 ];
 

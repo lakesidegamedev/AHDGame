@@ -55,7 +55,7 @@ import { boardSeatCount, initialBoardSeats } from "@/lib/corporations/board/rule
 import { nppOpeningUnits } from "@/lib/admin/seed/rules/nppOpeningSize";
 import { estimateOpeningEarningsBookValueAnchor } from "@/lib/admin/seed/rules/nppOpeningProfile";
 import { seedPlantLedger } from "@/lib/corporations/plantLedger";
-import { createNPP } from "@/lib/npp/generator";
+import { createNPP, loadNppNameContext, type NPPGenerationContext } from "@/lib/npp/generator";
 import {
   generateTickerSymbol,
   insertCorporationWithTickerRetry,
@@ -229,6 +229,8 @@ export interface SpawnNppCorporationInput {
   foundedAtTurn?: number;
   /** Initial operating strategy for the founding sector. Defaults to standard. */
   initialStrategyId?: string;
+  /** Live NPP names shared by a batch, so a new CEO does not rescan every NPP. */
+  nppContext?: NPPGenerationContext;
 }
 
 /**
@@ -294,6 +296,8 @@ export interface CreateNppCorporationShellInput {
   additionalBookValueLocal?: number;
   /** Extra fields written on the corporation document at insert. */
   extraFields?: Partial<Corporation>;
+  /** Live NPP names shared by a bulk caller; read per CEO when omitted. */
+  nppContext?: NPPGenerationContext;
   now: Date;
 }
 
@@ -381,12 +385,15 @@ export async function createNppCorporationShell(
   // the chosen existing NPP vanished between gather and fetch (defensive). Either
   // way `choice.party` holds the affiliation the balancer settled on.
   if (!npp) {
-    npp = await createNPP({
-      state: headquartersState,
-      party: choice.party,
-      countryId,
-      targetOffice: null,
-    });
+    npp = await createNPP(
+      {
+        state: headquartersState,
+        party: choice.party,
+        countryId,
+        targetOffice: null,
+      },
+      input.nppContext
+    );
   }
 
   // Determine starting capital. Two normalizations, both on the default only
@@ -444,11 +451,11 @@ export async function createNppCorporationShell(
   // Generate ticker if not provided
   const tickerSymbol = customTicker ?? (await generateTickerSymbol(db, name));
 
-  // Share allocation: NPP CEO gets 51%, public float gets 49%. The share base
+  // Share allocation: NPP CEO gets 30%, public float gets 70%. The share base
   // deflates with the era for the same reason `startingCapital` above does —
   // on a fixed 10M base a 1953 corp prices below MIN_SHARE_PRICE and floors.
   const totalIssuedShares = getEraFounderShares(CEO_INITIAL_SHARES, preset);
-  const nppShares = Math.floor(totalIssuedShares * 0.51);
+  const nppShares = Math.floor(totalIssuedShares * 0.3);
   const publicFloatShares = totalIssuedShares - nppShares;
 
   // Calculate initial share price based on starting capital
@@ -641,7 +648,7 @@ async function grantNppSector(
  *
  * - Generates a new NPP character to serve as CEO.
  * - Creates a corporation with the NPP as ceoId and ceoType="npp".
- * - Allocates shares: 51% to NPP CEO, 49% to public float (purchasable by players).
+ * - Allocates shares: 30% to NPP CEO, 70% to public float (purchasable by players).
  * - Creates one initial sector in the HQ state matching the corp type.
  * - Opens at the standard size for its lane, the same in every country.
  * - Does NOT charge founding costs — admin-spawned, no player wallet involved.
@@ -801,6 +808,7 @@ export async function spawnNppCorporation(
       realName: input.realName,
       nppPartyId,
       foundedAtTurn: input.foundedAtTurn,
+      nppContext: input.nppContext,
       now,
     });
 
@@ -899,6 +907,8 @@ export async function batchSpawnNppCorporations(
      * intra-sector competition.
      */
     perSectorCount?: number;
+    /** Live NPP names shared across several batches. Loaded here when omitted. */
+    nppContext?: NPPGenerationContext;
   }
 ): Promise<SpawnNppCorporationResult[]> {
   const defaultHq = NPP_CAPITAL_STATES[countryId];
@@ -934,6 +944,7 @@ export async function batchSpawnNppCorporations(
     });
   const perSectorCount = Math.max(1, Math.floor(options?.perSectorCount ?? 1));
   const results: SpawnNppCorporationResult[] = [];
+  const nppContext = options?.nppContext ?? (await loadNppNameContext(db));
   const existingNames = (
     await corporationsCollection(db)
       .find({ countryId })
@@ -974,6 +985,7 @@ export async function batchSpawnNppCorporations(
             : {}),
           ...(planEntry?.priceOpeningEarnings ? { priceOpeningEarnings: true } : {}),
           startingCapital: options?.startingCapital,
+          nppContext,
           initialStrategyId: planEntry?.initialStrategyId ?? options?.initialStrategyId,
           maximumStartingRevenue:
             planEntry?.maximumStartingRevenue ?? options?.maximumStartingRevenue,

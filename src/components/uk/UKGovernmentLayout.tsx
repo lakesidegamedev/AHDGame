@@ -7,7 +7,10 @@ import { CountryFlag } from "@/components/CountryFlag";
 import { PartyChip } from "@/app/congress/components/CongressShared";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import { type CountryId } from "@/lib/constants/countriesCore";
-import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
+import {
+  COUNTRY_CLIENT_CONFIGS,
+  getCountryClientConfig,
+} from "@/lib/constants/countryClientConfig";
 import {
   approvalApiUrl,
   approvalUrl,
@@ -67,6 +70,8 @@ export interface UKGovernmentLayoutProps {
   quickLinksMode?: "default" | "hub";
   /** Country override — defaults to UK for backwards compat */
   countryId?: CountryId;
+  /** World era preset so era-overridden names/identities render correctly. */
+  preset?: string;
   children: React.ReactNode;
 }
 
@@ -78,6 +83,7 @@ export function UKGovernmentLayout({
   hero: heroOverrides,
   quickLinksMode = "default",
   countryId: countryIdProp,
+  preset,
   children,
 }: UKGovernmentLayoutProps) {
   const [approval, setApproval] = useState<number | null>(null);
@@ -100,7 +106,7 @@ export function UKGovernmentLayout({
     };
   }, [cid]);
   const imperialPossessive = useImperialPossessive(cid);
-  const config = COUNTRY_CLIENT_CONFIGS[cid];
+  const config = getCountryClientConfig(cid, preset);
   const lowerChamberShort = config?.legislature?.lowerChamber?.shortName ?? "Commons";
   const legislatureName = config?.legislature?.name ?? "Parliament";
   const defaultHero = {
@@ -120,7 +126,7 @@ export function UKGovernmentLayout({
   const seatsChip = commonsLine.isPending
     ? `${commonsLine.threshold} ${lowerChamberShort} seats needed for a majority`
     : `${commonsLine.seatsSupporting} supporting · ${commonsLine.threshold} needed for a majority`;
-  const identity = getExecutiveIdentity(cid);
+  const identity = getExecutiveIdentity(cid, preset);
 
   return (
     <div className="min-h-screen bg-background pb-16">
@@ -130,7 +136,7 @@ export function UKGovernmentLayout({
           <InstitutionMasthead
             countryId={cid}
             identity={identity}
-            sealImage={getExecutiveSeal(cid)}
+            sealImage={getExecutiveSeal(cid, preset)}
             heroImage={{ src: hero.image, alt: hero.alt }}
             chips={
               <>

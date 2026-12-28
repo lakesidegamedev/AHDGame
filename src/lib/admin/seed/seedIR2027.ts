@@ -10,6 +10,8 @@ import {
   prunePresetMismatchedDefaultParties,
 } from "@/lib/seeds/ensureDefaultParties";
 import { irRegions2027 } from "@/lib/countries/ir/data/irRegions2027";
+import { IR_MAJLIS_2027 } from "@/lib/countries/ir/data/historicalSeats2027";
+import { buildOpeningOrgByPartyKey, openingOrgForParty } from "./openingOrgFromSeats";
 import { irParties } from "@/lib/countries/ir/data/irParties";
 import { irStateMetrics2027 } from "@/lib/countries/ir/data/irStateMetrics2027";
 import { metricsToBaselines } from "./seedModernTransitionCountries";
@@ -76,16 +78,18 @@ export async function seedIR2027(
   const parties = await politicalPartiesCollection(db)
     .find({ countryId: "IR", isDefault: true })
     .toArray();
+  const openingOrg = buildOpeningOrgByPartyKey(IR_MAJLIS_2027, "ir");
   for (const region of irRegions2027) {
     for (const party of parties) {
       const partyId = String(party.sequentialId);
       const _id = `${String(region._id)}_${partyId}`;
+      const org = openingOrgForParty(openingOrg, party.abbreviation);
       const data: Omit<StatePartyOrg, "_id" | "createdAt" | "updatedAt"> = {
         countryId: "IR",
         stateId: String(region._id),
         partyId,
-        organization: 50,
-        registration: 50,
+        organization: org,
+        registration: org,
         chairId: null,
         viceChairId: null,
         treasurerId: null,

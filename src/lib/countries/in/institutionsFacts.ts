@@ -122,7 +122,7 @@ export const IN_CONFIG: CountryConfig = {
     abbreviation: "RBI",
     chairTitle: "Governor of the RBI",
     defaultPrimeRate: 6.5,
-    heroImage: "https://flagcdn.com/w640/in.png",
+    heroImage: "/static/heroes/countries/in.webp",
   },
   usdExchangeRate: 1 / 83.5,
   currencyCode: "INR",
@@ -133,7 +133,7 @@ export const IN_CONFIG: CountryConfig = {
     "The world's most populous democracy balancing rapid industrial growth, federal coalition politics, and strategic autonomy across the Indo-Pacific.",
   descriptor:
     "A federal parliamentary republic with a bicameral Parliament led by the 543-seat Lok Sabha and the 245-seat Rajya Sabha.",
-  heroImage: "https://flagcdn.com/w640/in.png",
+  heroImage: "/static/heroes/countries/in.webp",
   entryPath: "/country/in",
   overviewPath: "/country/in",
   mapPath: "/country/in/map",

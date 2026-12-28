@@ -1,6 +1,6 @@
 import { clamp } from "@/lib/numeric/rules";
 import type { CountryId } from "@/lib/constants/countries";
-import { COUNTRY_CONFIGS, getMajorPartiesForRegion } from "@/lib/constants/countries";
+import { getCountryConfig, getMajorPartiesForRegion } from "@/lib/constants/countries";
 import { FPTP_SPOILER_RATE } from "@/lib/elections/engine/constants";
 import { partitionMajorParties } from "@/lib/elections/engine/majorParties";
 
@@ -14,6 +14,7 @@ interface SpoilerCandidate {
 export interface SpoilerTransferOptions {
   countryId?: CountryId;
   parentRegionId?: string;
+  preset?: string;
   spoilerRate?: number;
   useOrgAwareSpoiler?: boolean;
 }
@@ -22,6 +23,7 @@ export interface SpoilerGateOptions {
   votingSystem?: string;
   isOnePartyState?: boolean;
   countryId?: CountryId;
+  preset?: string;
 }
 
 /**
@@ -37,7 +39,7 @@ export function shouldApplyFptpSpoiler(options: SpoilerGateOptions = {}): boolea
   const isOnePartyState =
     options.isOnePartyState ??
     (options.countryId != null &&
-      COUNTRY_CONFIGS[options.countryId]?.governmentType === "onePartyState");
+      getCountryConfig(options.countryId, options.preset)?.governmentType === "onePartyState");
   return !isOnePartyState;
 }
 
@@ -54,7 +56,11 @@ export function applyFptpSpoilerTransfers(
   partyOrganization: ReadonlyMap<string, number>,
   options: SpoilerTransferOptions = {}
 ): void {
-  const majorPartySet = getMajorPartiesForRegion(options.countryId ?? "US", options.parentRegionId);
+  const majorPartySet = getMajorPartiesForRegion(
+    options.countryId ?? "US",
+    options.parentRegionId,
+    options.preset
+  );
   const { major, third } = partitionMajorParties(
     candidates,
     majorPartySet,

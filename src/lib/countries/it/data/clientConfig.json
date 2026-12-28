@@ -14,7 +14,7 @@
     "governmentType": "parliamentaryRepublic",
     "governmentTypeLabel": "Parliamentary Republic",
     "descriptor": "A parliamentary republic where a Prime Minister governs at the confidence of a 630-seat Chamber and a 315-seat Senate, amid the unstable DC-led coalitions of the historic-compromise era.",
-    "heroImage": "https://flagcdn.com/w640/it.png",
+    "heroImage": "/static/heroes/countries/it.webp",
     "overviewPath": "/country/it",
     "mapPath": "/country/it/map",
     "currencyCode": "ITL",
@@ -93,13 +93,53 @@
     "centralBank": {
       "name": "Banca d'Italia",
       "abbreviation": "BdI",
-      "heroImage": "https://flagcdn.com/w640/it.png",
+      "heroImage": "/static/heroes/countries/it.webp",
       "defaultPrimeRate": 12
     },
     "usdExchangeRate": 0.0012
   },
   "eraOverrides": {
-    "2027-default": { "currencyCode": "EUR", "usdExchangeRate": 1.0869565217391304 },
+    "2027-default": {
+      "descriptor": "A parliamentary republic where a Prime Minister governs at the confidence of a 400-seat Chamber and a 200-seat Senate following the 2020 constitutional reform.",
+      "currencyCode": "EUR",
+      "exchangeName": "Borsa Italiana",
+      "exchangeKind": "market",
+      "majorPartyIds": ["fdi", "pd", "m5s", "lega", "fi", "avs"],
+      "legislature": {
+        "name": "Parliament",
+        "path": "/country/it/legislature",
+        "bicameral": true,
+        "lowerChamber": {
+          "key": "cameraDeputati",
+          "name": "Chamber of Deputies",
+          "shortName": "Camera",
+          "seats": 400,
+          "description": "400 deputies elected under a mixed-member system for five-year terms following the 2020 constitutional reform."
+        },
+        "upperChamber": {
+          "key": "senato",
+          "name": "Senate of the Republic",
+          "shortName": "Senato",
+          "seats": 200,
+          "description": "200 elected senators (plus senators-for-life), elected on a regional basis for five-year terms following the 2020 constitutional reform.",
+          "elected": true
+        }
+      },
+      "electionSystems": {
+        "lowerChamber": "ams",
+        "upperChamber": "ams",
+        "headOfGovernment": "parliamentary",
+        "headOfState": "ceremonial"
+      },
+      "centralBank": {
+        "name": "European Central Bank",
+        "abbreviation": "ECB",
+        "heroImage": "/api/images/hero/ecb",
+        "defaultPrimeRate": 2.75,
+        "sharedBankId": "ECB"
+      },
+      "usdExchangeRate": 1.0869565217391304
+    },
     "1991-default": { "usdExchangeRate": 0.0008060529200610472 },
     "1953-default": {
       "legislature": {

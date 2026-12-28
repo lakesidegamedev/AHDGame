@@ -40,6 +40,7 @@ import {
 import { resolveOppositionLeader } from "@/lib/turn/parliamentary/oppositionLeader";
 import { computeParliamentaryGovernmentTally } from "@/lib/congress/governmentVoteBreakdown";
 import { getGameTime } from "@/lib/time/gameTime";
+import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { getCountryLeaderStatesCollection } from "@/lib/db/collections/countryLeaderState";
 import {
   getLowerChamberOfficeType,
@@ -123,11 +124,12 @@ function confidenceBandBarClasses(band: ReturnType<typeof classifyConfidenceBand
  * without a bespoke hub. Rendered at `/country/[code]/executive`.
  */
 export async function OnePartyExecutiveHub({ countryId }: { countryId: CountryId }) {
-  const surface = getOnePartyExecutiveSurface(countryId);
   const user = await getAuthUserWithCharacter();
   const db = await getDb();
-  const config = getCountryConfig(countryId);
-  const lowerChamberKey = getLowerChamberOfficeType(countryId);
+  const preset = await getGameStatePreset(db);
+  const surface = getOnePartyExecutiveSurface(countryId, preset);
+  const config = getCountryConfig(countryId, preset);
+  const lowerChamberKey = getLowerChamberOfficeType(countryId, preset);
   // Runtime governmentType so a post-Stage-4 conversion hides the OPS
   // Regime Health / Admin tabs immediately. Hard-coding `true` would
   // leak the diagnostic surfaces on a country that is no longer a
@@ -375,7 +377,7 @@ export async function OnePartyExecutiveHub({ countryId }: { countryId: CountryId
     const hosVotes = await getPMAppointmentVotesCollection(db)
       .find({ countryId, status: "active", office: "headOfState" })
       .toArray();
-    const jointOfficeTypes = getJointSittingOfficeTypes(countryId);
+    const jointOfficeTypes = getJointSittingOfficeTypes(countryId, preset);
     const hosPayloads = await Promise.all(
       hosVotes.map(async (vote) => {
         const tally = await computeParliamentaryGovernmentTally(
@@ -473,7 +475,7 @@ export async function OnePartyExecutiveHub({ countryId }: { countryId: CountryId
       const jointSeat = await electedOfficialsCollection(db).findOne({
         characterId: user.character._id,
         countryId,
-        officeType: { $in: getJointSittingOfficeTypes(countryId) },
+        officeType: { $in: getJointSittingOfficeTypes(countryId, preset) },
       });
       viewerIsJointDeputy = jointSeat != null;
     }
@@ -713,7 +715,7 @@ export async function OnePartyExecutiveHub({ countryId }: { countryId: CountryId
               seal chips; vacancy treatment carries each office's selection rule. */}
           <OfficePlaques
             countryId={countryId}
-            identity={getExecutiveIdentity(countryId)}
+            identity={getExecutiveIdentity(countryId, preset)}
             gridClassName="grid gap-3.5 sm:grid-cols-2"
             plaques={[
               {
@@ -1160,6 +1162,7 @@ export async function OnePartyExecutiveHub({ countryId }: { countryId: CountryId
       hero={surface.hero}
       quickLinksMode="hub"
       countryId={countryId}
+      preset={preset}
     >
       <ExecutiveStatusBanner
         status={executiveStatusPayload(govFormation, executiveGameTime.currentTurn)}

@@ -15,6 +15,7 @@ import { renderExperimentalNavbarView } from "./ExperimentalNavbar.view";
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { useTranslations } from "next-intl";
+import { useSiteBrand } from "@/contexts/RegisteredCountriesContext";
 
 import { usePathname } from "next/navigation";
 import { useCountryContext } from "@/hooks/useCountryContext";
@@ -27,7 +28,11 @@ import { UNIVERSAL_SEARCH_DROPDOWN_SELECTOR } from "./universalSearchDom";
 
 import { type CountryId } from "@/lib/constants/countriesCore";
 
-import { useEnabledCountries, useCountryDisplayName } from "@/contexts/RegisteredCountriesContext";
+import {
+  useActivePreset,
+  useEnabledCountries,
+  useCountryDisplayName,
+} from "@/contexts/RegisteredCountriesContext";
 import {
   countryUrl,
   partyUrl,
@@ -198,6 +203,7 @@ function useExperimentalNavbarContext({
   playerSurveyAvailable = false,
 }: ExperimentalNavbarProps) {
   const t = useTranslations("nav");
+  const siteBrand = useSiteBrand();
   const experimentVariant = navigationVariant === "b" ? "test" : "control";
   const pathname = usePathname();
   const { pageCountry, userCountry } = useCountryContext(
@@ -488,6 +494,7 @@ function useExperimentalNavbarContext({
     );
   }
 
+  const activePreset = useActivePreset();
   const charterEntry =
     activeCharters && activeCharters.length > 0
       ? {
@@ -505,6 +512,7 @@ function useExperimentalNavbarContext({
     charters: charterEntry,
     hasActiveReferendumCampaign,
     unionsEnabled,
+    preset: activePreset,
   });
 
   const worldSubItems = visibleWorldNavItems({
@@ -1147,6 +1155,7 @@ function useExperimentalNavbarContext({
       setSearchOpen,
       showProfile,
       showWiki,
+      siteBrand,
       staffMenu,
       staffSubItems,
       stateLegislatureLabel,

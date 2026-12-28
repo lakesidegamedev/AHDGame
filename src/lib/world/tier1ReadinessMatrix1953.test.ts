@@ -92,18 +92,17 @@ describe("1953 Tier-1 readiness matrix (#3723)", () => {
 
   it("demotes Spain to sphere-macro for 1953 by policy decision, not a readiness gap (owner call, 2026-07-28)", () => {
     const report = assessProposed1953Tier1Candidate("ES");
-    // The readiness contract still reports Spain exactly like FR/IT/SE/TR —
-    // autonomous-ready, player-blocked only on adminDiagnostics. The demotion
-    // below is a deliberate product decision layered on top, not evidence
-    // that these probes missed something.
+    // The era-aware config marks Franco's Spain as a one-party state and authors
+    // its popularMoodProfile, so the contract finds no gap for either scope. The
+    // demotion below is a product decision layered on top, not a readiness failure.
     expect(report.autonomous).toBe("ready");
-    expect(report.player).toBe("blocked");
-    expect(report.hardBlockers.map((b) => b.capabilityId)).toEqual(["adminDiagnostics"]);
+    expect(report.player).toBe("ready");
+    expect(report.hardBlockers).toEqual([]);
 
     const row = matrix.rows.find((r) => r.entityId === "ES");
     expect(row).toMatchObject({
       autonomous: "ready",
-      player: "blocked",
+      player: "ready",
       appliedTier: "sphere-macro",
       hasCountryConfig: true,
     });
@@ -125,13 +124,17 @@ describe("1953 Tier-1 readiness matrix (#3723)", () => {
     for (const entityId of ["FR", "IT", "SE", "TR"] as const) {
       const report = assessProposed1953Tier1Candidate(entityId);
       expect(report.autonomous).toBe("ready");
-      expect(report.player).toBe("blocked");
-      expect(report.hardBlockers.map((b) => b.capabilityId)).toEqual(["adminDiagnostics"]);
+      // FR alone carries an explicit deferred adminDiagnostics waiver; the
+      // other three now have country-keyed 2019/2027 readiness expectations.
+      const expectedPlayer = entityId === "FR" ? "blocked" : "ready";
+      const expectedBlockers = entityId === "FR" ? ["adminDiagnostics"] : [];
+      expect(report.player).toBe(expectedPlayer);
+      expect(report.hardBlockers.map((b) => b.capabilityId)).toEqual(expectedBlockers);
 
       const row = matrix.rows.find((r) => r.entityId === entityId);
       expect(row).toMatchObject({
         autonomous: "ready",
-        player: "blocked",
+        player: expectedPlayer,
         appliedTier: "full-autonomous",
         reclassification: null,
       });

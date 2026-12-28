@@ -143,8 +143,20 @@ export type UsUkCountryId = Extract<CountryId, "US" | "UK">;
 
 export const US_UK_COUNTRY_IDS: readonly UsUkCountryId[] = ["US", "UK"];
 
-/** Countries participating in the Eurozone currency union. */
+/** Countries participating in the Eurozone currency union founding compact (1999). */
 export const EU_EUROZONE_MEMBERS: CountryId[] = ["DE", "IE"];
+
+/** Countries participating in the Eurozone in 2027-default. */
+export const EUROZONE_MEMBERS_2027: readonly CountryId[] = [
+  "DE",
+  "FR",
+  "IT",
+  "ES",
+  "GR",
+  "AT",
+  "FI",
+  "IE",
+];
 
 /**
  * Countries whose region `_id`s are country-prefixed (HU_BUD, FR_IDF, ...).
@@ -183,11 +195,13 @@ export const PREFIXED_REGION_ID_COUNTRIES: ReadonlySet<CountryId> = new Set<Coun
  *  See docs/superpowers/specs/2026-06-27-election-systems-field-design.md. */
 export type ElectionMethod =
   | "fptp" // single-seat plurality
+  | "irv" // ranked-choice / instant-runoff single-member plurality (AU House)
+  | "twoRound" // two-round majority runoff single-member (FR National Assembly)
   | "pr_hareQuota" // multi-seat Largest Remainder (Hare quota)
   | "pr_dhondt" // national highest-averages party allocation
   | "sntv" // candidate plurality in a multi-member constituency; at most one seat each
   | "pr_sainteLague" // odd-divisor proportional (DE Landtag)
-  | "ams" // additional-member system (DE Bundestag)
+  | "ams" // additional-member / mixed-member system (DE Bundestag, RU/IT/KR/TW/MX)
   | "electoralCollege" // per-unit FPTP aggregated to a majority (US President)
   | "parliamentary" // head of gov via coalition/confidence vote (no popular ballot)
   | "ceremonial"; // head of state not contested in-system (monarch / appointed)

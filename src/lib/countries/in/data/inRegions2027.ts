@@ -22,6 +22,7 @@ export const inRegions2027: State[] = [
     stateSenateSeats: 68,
     region: "North",
     votingSystem: "fptp",
+    sectorSpecializations: { primary: "agriculture", secondary: "construction" },
   },
   {
     _id: "IN_WES",
@@ -34,6 +35,7 @@ export const inRegions2027: State[] = [
     stateSenateSeats: 34,
     region: "West",
     votingSystem: "fptp",
+    sectorSpecializations: { primary: "financial", secondary: "chemical_industries" },
   },
   {
     _id: "IN_SOU",
@@ -46,6 +48,7 @@ export const inRegions2027: State[] = [
     stateSenateSeats: 58,
     region: "South",
     votingSystem: "fptp",
+    sectorSpecializations: { primary: "technology", secondary: "manufacturing" },
   },
   {
     _id: "IN_EAS",
@@ -58,6 +61,7 @@ export const inRegions2027: State[] = [
     stateSenateSeats: 53,
     region: "East",
     votingSystem: "fptp",
+    sectorSpecializations: { primary: "extraction", secondary: "agriculture" },
   },
   {
     _id: "IN_CEN",
@@ -70,6 +74,7 @@ export const inRegions2027: State[] = [
     stateSenateSeats: 18,
     region: "Central",
     votingSystem: "fptp",
+    sectorSpecializations: { primary: "agriculture", secondary: "energy" },
   },
   {
     _id: "IN_NE",
@@ -82,6 +87,7 @@ export const inRegions2027: State[] = [
     stateSenateSeats: 14,
     region: "Northeast",
     votingSystem: "fptp",
+    sectorSpecializations: { primary: "energy", secondary: "agriculture" },
   },
 ];
 

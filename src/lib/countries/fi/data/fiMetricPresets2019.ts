@@ -1,0 +1,221 @@
+import type { StateMetrics } from "@/lib/db/types/stateMetrics";
+import type { MetricPresetBundle } from "@/lib/seeds/metricPresets";
+import { buildMetricPreset } from "@/lib/seeds/shared/modernMetricPreset";
+
+/**
+ * FI 2019-default metric-preset overlay (continuity calibration).
+ *
+ * Anchored to observed 2019 national structure and the legacy game currency
+ * used by the 2019 budget, with regional deviations projected from the authored
+ * modern regional profile. Values are gameplay projections, not official 2019
+ * regional observations.
+ */
+const mv = (value: number) => ({ value });
+
+const NATIONAL_2019: Omit<StateMetrics, "_id" | "lastUpdated"> = {
+  economic: {
+    commercialValueIndex: mv(100),
+    costOfLiving: mv(97.83),
+    economicFreedom: mv(47),
+    exportDependency: mv(40),
+    foodSecurity: mv(55),
+    gdpGrowth: mv(1.2),
+    laborParticipation: mv(72),
+    manufacturingCompetitiveness: mv(82),
+    matchingFriction: mv(6),
+    medianIncome: mv(178000),
+    povertyRate: mv(12),
+    productivityGrowth: mv(1),
+    propertyValueIndex: mv(100),
+    rdIntensity: mv(2.8),
+    regulatoryBurden: mv(50),
+    ruralRevitalization: mv(51.7),
+    smallBusinessFormation: mv(6),
+    tradeBalance: mv(0),
+    tradeGrowth: mv(2.94),
+    unemploymentRate: mv(6.7),
+    wageGrowth: mv(2.34),
+  },
+  education: {
+    academicPressure: mv(50),
+    apprenticeshipRate: mv(5),
+    educationSpending: mv(12500),
+    gcseAttainment: mv(61.1),
+    highSchoolGradRate: mv(88),
+    literacyRate: mv(99),
+    testPerformance: mv(94),
+    universityEnrollment: mv(55),
+    workforceSkill: mv(70),
+  },
+  environment: {
+    airQuality: mv(50),
+    carbonEmissions: mv(4.2),
+    climateResilience: mv(60),
+    energyTransitionProgress: mv(65),
+    floodRisk: mv(10.8),
+    naturalDisasterPreparedness: mv(60),
+    nuclearSafety: mv(65),
+    protectedLand: mv(15),
+    recyclingRate: mv(55),
+    renewableEnergy: mv(40),
+  },
+  governance: {
+    borderSecurity: mv(55),
+    budgetBalance: mv(-1),
+    civilLiberties: mv(66.42),
+    coDeterminationQuality: mv(50),
+    corruptionIndex: mv(12),
+    debtToGdp: mv(59.3),
+    devolutionSatisfaction: mv(62),
+    governmentTransparency: mv(76),
+    militaryReadiness: mv(50),
+    nationalPride: mv(49.8),
+    publicTrust: mv(62),
+    roboticsAdoption: mv(82),
+    voterTurnout: mv(72),
+  },
+  healthcare: {
+    affordabilityIndex: mv(72),
+    elderCareQuality: mv(63.4),
+    lifeExpectancy: mv(82),
+    mentalHealthAccess: mv(50),
+    nhsWaitingTime: mv(18),
+    physicianRate: mv(4.4),
+    preventableMortality: mv(220),
+    publicHealthPreparedness: mv(68),
+    socialCareQuality: mv(55),
+    uninsuredRate: mv(1),
+  },
+  infrastructure: {
+    broadbandAccess: mv(89),
+    infrastructureInvestmentGap: mv(25),
+    powerGridReliability: mv(99.4),
+    publicTransit: mv(65),
+    roadCondition: mv(75),
+    transportEfficiency: mv(65),
+    waterQuality: mv(82),
+  },
+  mediaInformation: {
+    bbcTrust: mv(45),
+    disinformationRisk: mv(35),
+    mediaPolarization: mv(35),
+    newsTrust: mv(45),
+    pressFreedom: mv(86),
+    socialMediaSentiment: mv(0),
+    stateMediaControl: mv(12.6),
+  },
+  population: {
+    birthRate: mv(43.5),
+    demographicDecline: mv(47.3),
+    medianAge: mv(43.1),
+    migrationRate: mv(2.5),
+    populationGrowth: mv(0.2),
+    urbanizationRate: mv(83.44),
+  },
+  publicSafety: {
+    antiSocialBehaviourRate: mv(3.75),
+    crimeRate: mv(3000),
+    firearmRights: mv(30),
+    incarcerationRate: mv(100),
+    knifeCrimeRate: mv(0.6),
+    policePerCapita: mv(3),
+    publicSafetyConfidence: mv(58),
+    recidivismRate: mv(40),
+    violentCrimeRate: mv(60),
+  },
+  social: {
+    childPoverty: mv(13.8),
+    civicParticipation: mv(55),
+    foodInsecurity: mv(6),
+    foreignWorkerIntegration: mv(56),
+    genderEquality: mv(72),
+    homelessnessRate: mv(2),
+    housingAffordability: mv(33.6),
+    housingSupplyGrowth: mv(2),
+    incomeInequality: mv(28),
+    roughSleeping: mv(0.4),
+    socialCohesion: mv(55),
+    socialMobility: mv(62),
+    workLifeBalance: mv(62.2),
+  },
+};
+
+const REGION_IDS = ["FI_UUS", "FI_SW", "FI_HAM", "FI_EAS", "FI_OST", "FI_LAP"] as const;
+
+const TILTS_2019: Record<string, Record<string, number>> = {
+  FI_UUS: {
+    "economic.costOfLiving": 112,
+    "economic.gdpGrowth": 1.7,
+    "economic.medianIncome": 233791,
+    "economic.povertyRate": 9.33,
+    "economic.rdIntensity": 3.3,
+    "economic.unemploymentRate": 4.45,
+    "population.medianAge": 38.6,
+    "population.migrationRate": 6.68,
+    "population.urbanizationRate": 100,
+  },
+  FI_SW: {
+    "economic.costOfLiving": 101,
+    "economic.gdpGrowth": 1.3,
+    "economic.medianIncome": 185970,
+    "economic.povertyRate": 9.33,
+    "economic.rdIntensity": 2.7,
+    "economic.unemploymentRate": 5.95,
+    "population.medianAge": 42.6,
+    "population.migrationRate": 2.78,
+    "population.urbanizationRate": 91.33,
+  },
+  FI_HAM: {
+    "economic.costOfLiving": 98,
+    "economic.medianIncome": 175343,
+    "economic.povertyRate": 11.33,
+    "economic.rdIntensity": 2.7,
+    "economic.unemploymentRate": 6.45,
+    "population.medianAge": 42.6,
+    "population.migrationRate": 2.38,
+    "population.urbanizationRate": 87.33,
+  },
+  FI_EAS: {
+    "economic.costOfLiving": 90,
+    "economic.gdpGrowth": 0.9,
+    "economic.medianIncome": 148776,
+    "economic.povertyRate": 15.33,
+    "economic.rdIntensity": 2.7,
+    "economic.unemploymentRate": 8.45,
+    "population.medianAge": 46.6,
+    "population.migrationRate": 0.78,
+    "population.urbanizationRate": 73.33,
+  },
+  FI_OST: {
+    "economic.costOfLiving": 92,
+    "economic.gdpGrowth": 1.1,
+    "economic.medianIncome": 159403,
+    "economic.povertyRate": 13.33,
+    "economic.rdIntensity": 2.7,
+    "economic.unemploymentRate": 7.25,
+    "population.medianAge": 43.6,
+    "population.migrationRate": 1.38,
+    "population.urbanizationRate": 75.33,
+  },
+  FI_LAP: {
+    "economic.costOfLiving": 94,
+    "economic.gdpGrowth": 1,
+    "economic.medianIncome": 164716,
+    "economic.povertyRate": 13.33,
+    "economic.rdIntensity": 2.7,
+    "economic.unemploymentRate": 7.65,
+    "population.medianAge": 44.6,
+    "population.migrationRate": 0.98,
+    "population.urbanizationRate": 73.33,
+  },
+};
+
+export const fiMetricPresets2019: MetricPresetBundle = buildMetricPreset(
+  "FI",
+  REGION_IDS,
+  NATIONAL_2019,
+  TILTS_2019,
+  2019
+);
+
+export default fiMetricPresets2019;

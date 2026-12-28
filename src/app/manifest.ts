@@ -1,9 +1,22 @@
 import type { MetadataRoute } from "next";
+import { getDb } from "@/lib/mongodb";
+import { getSiteBrand, getSiteShortBrand } from "@/lib/branding";
+import { getCachedWorldFlags } from "@/lib/world/loadWorldFlags";
 
-export default function manifest(): MetadataRoute.Manifest {
+export default async function manifest(): Promise<MetadataRoute.Manifest> {
+  let name = getSiteBrand("full");
+  let shortName = getSiteShortBrand("full");
+  try {
+    const db = await getDb();
+    const worldFlags = await getCachedWorldFlags(db);
+    name = getSiteBrand(worldFlags.regionMode);
+    shortName = getSiteShortBrand(worldFlags.regionMode);
+  } catch {
+    // Keep default manifest metadata if DB is unavailable.
+  }
   return {
-    name: "A House Divided",
-    short_name: "AHD",
+    name,
+    short_name: shortName,
     description: "Political simulation game — run for office, pass legislation, shape the nation.",
     start_url: "/dashboard",
     display: "standalone",

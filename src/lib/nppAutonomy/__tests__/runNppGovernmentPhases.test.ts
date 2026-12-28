@@ -131,6 +131,23 @@ describe("runNppGovernmentPhases", () => {
     expect(foreignPolicyMock.mock.calls.map((c) => c[1])).toEqual([registeredA]);
   });
 
+  it("runs domestic AI governance for player-enabled countries during pre-iteration founding without foreign policy", async () => {
+    const [player] = ORDER;
+    registeredMock.mockResolvedValue([player]);
+    enabledForPlayersMock.mockResolvedValue(true);
+    db.collection("gameState").findOne.mockResolvedValue({
+      currentYear: 2027,
+      preset: "2027-default",
+      preIteration: { active: true, startedTurn: 1, primaryHours: 0, generalHours: 12 },
+    });
+
+    await runNppGovernmentPhases(now, 1);
+
+    expect(formCabinetMock).toHaveBeenCalledWith(db, player, now, 1);
+    expect(ministerialMock).toHaveBeenCalledWith(db, player, 1, now);
+    expect(foreignPolicyMock).not.toHaveBeenCalled();
+  });
+
   it("on a failure, runs foreign policy only for countries ordered before it, then rethrows", async () => {
     const failing = ORDER[NPP_GOVERNMENT_LANES + 1]!;
     ministerialMock.mockImplementation(async (_db: unknown, countryId: string) => {

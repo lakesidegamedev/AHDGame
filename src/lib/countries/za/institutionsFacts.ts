@@ -24,13 +24,22 @@ export const ZA_CONFIG: CountryConfig = {
     name: "Parliament of South Africa",
     path: "/country/za/legislature",
     bicameral: false,
+    upperChamber: {
+      key: "ncop",
+      name: "National Council of Provinces",
+      shortName: "NCOP",
+      seats: 90,
+      description:
+        "90-member upper chamber comprising 10 delegates (6 permanent, 4 special) appointed by each of South Africa's 9 provincial legislatures.",
+      elected: false,
+    },
     lowerChamber: {
       key: "nationalAssembly",
       name: "National Assembly",
       shortName: "Assembly",
       seats: 400,
       description:
-        "400-member National Assembly elected by closed-list proportional representation for five-year terms, which also elects the President.",
+        "400-member National Assembly elected by closed-list proportional representation (200 regional, 200 national compensatory) for five-year terms, which also elects the President.",
       elected: true,
     },
   },
@@ -79,7 +88,7 @@ export const ZA_CONFIG: CountryConfig = {
       partyStrengthWeight: 0,
     },
   ],
-  majorPartyIds: ["za_anc", "za_da"],
+  majorPartyIds: ["ANC", "DA"],
   partyCreationNPPs: {
     statesRequired: 2,
     lockHomeState: false,
@@ -90,7 +99,7 @@ export const ZA_CONFIG: CountryConfig = {
     abbreviation: "SARB",
     chairTitle: "Governor of the SARB",
     defaultPrimeRate: 7.75,
-    heroImage: "https://flagcdn.com/w640/za.png",
+    heroImage: "/static/heroes/countries/za.webp",
   },
   exchangeName: "JSE",
   usdExchangeRate: 0.054,
@@ -102,7 +111,7 @@ export const ZA_CONFIG: CountryConfig = {
     "Africa's most industrialized democracy navigating coalition governance, critical-minerals exports, and power-grid reform.",
   descriptor:
     "A parliamentary republic governed by a President elected by the unicameral 400-seat proportional National Assembly.",
-  heroImage: "https://flagcdn.com/w640/za.png",
+  heroImage: "/static/heroes/countries/za.webp",
   entryPath: "/country/za",
   overviewPath: "/country/za",
   mapPath: "/country/za/map",
@@ -112,21 +121,66 @@ export const ZA_CONFIG: CountryConfig = {
 };
 
 export const ZA_ORDERS_OF_BATTLE: OrderOfBattleEntry[] = [
-  { branchId: "army", type: "Infantry Division", count: 2 },
-  { branchId: "army", type: "Mechanized Brigade", count: 2 },
-  { branchId: "army", type: "Armored Division", count: 1 },
-  { branchId: "army", type: "Artillery Regiment", count: 1 },
-  { branchId: "army", type: "Special Forces Group", count: 1 },
-  { branchId: "navy", type: "Frigate Squadron", count: 1 },
-  { branchId: "navy", type: "Attack Submarine", count: 1 },
-  { branchId: "airforce", type: "Fighter Wing", count: 1 },
-  { branchId: "airforce", type: "Airlift Wing", count: 1 },
+  {
+    branchId: "army",
+    type: "Infantry Division",
+    count: 2,
+    names: ["43 South African Brigade (SANDF)", "44 Parachute Regiment Group"],
+  },
+  {
+    branchId: "army",
+    type: "Mechanized Brigade",
+    count: 2,
+    names: ["46 South African Brigade (Mechanized)", "1 South African Infantry Battalion Group"],
+  },
+  {
+    branchId: "army",
+    type: "Armored Division",
+    count: 1,
+    names: ["South African Armour Formation (Bloemfontein)"],
+  },
+  {
+    branchId: "army",
+    type: "Artillery Regiment",
+    count: 1,
+    names: ["4 Artillery Regiment (Potchefstroom)"],
+  },
+  {
+    branchId: "army",
+    type: "Special Forces Group",
+    count: 1,
+    names: ["South African Special Forces Brigade (Recces)"],
+  },
+  {
+    branchId: "navy",
+    type: "Frigate Squadron",
+    count: 1,
+    names: ["Valour-Class Frigate Squadron (Simon's Town)"],
+  },
+  {
+    branchId: "navy",
+    type: "Attack Submarine",
+    count: 1,
+    names: ["Heroine-Class Submarine Squadron (SAN)"],
+  },
+  {
+    branchId: "airforce",
+    type: "Fighter Wing",
+    count: 1,
+    names: ["2 Squadron Gripen Fighter Wing (Makhado)"],
+  },
+  {
+    branchId: "airforce",
+    type: "Airlift Wing",
+    count: 1,
+    names: ["28 Squadron Airlift Wing (Waterkloof)"],
+  },
 ];
 
 export const ZA_MILITARY_BRANCHES: Branch[] = [
-  { id: "army", name: "South African Army", abbr: "SAA", domain: "ground" },
-  { id: "navy", name: "South African Navy", abbr: "SAN", domain: "naval" },
-  { id: "airforce", name: "South African Air Force", abbr: "SAAF", domain: "air" },
+  { id: "army", name: "South African Army (SANDF)", abbr: "SAA", domain: "ground" },
+  { id: "navy", name: "South African Navy (SANDF)", abbr: "SAN", domain: "naval" },
+  { id: "airforce", name: "South African Air Force (SANDF)", abbr: "SAAF", domain: "air" },
 ];
 
 export const ZA_CABINET_SEAT_IDS = {
