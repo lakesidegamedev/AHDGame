@@ -14,24 +14,33 @@ export function maxLendLeaseForGdp(gdp: number | null | undefined): number {
   return Math.max(5_000_000, Math.round(gdp * LEND_LEASE_MAX_GDP_SHARE));
 }
 
+/** Arms money lands in the recipient's defence account; a general grant in its treasury. */
+export function lendLeaseDestination(purpose: LendLeasePurpose): "defence" | "treasury" {
+  return purpose === "expeditionary_grant" ? "treasury" : "defence";
+}
+
+/** Every figure is in the donor's own currency, the unit its treasury and GDP are kept in. */
 export function validateLendLeaseAmount(params: {
-  amountAnchor: number;
+  amountLocal: number;
   donorGdp?: number | null;
   donorSpendableCash?: number | null;
 }): { ok: true } | { ok: false; error: string } {
-  if (!Number.isFinite(params.amountAnchor) || params.amountAnchor <= 0) {
+  if (!Number.isFinite(params.amountLocal) || params.amountLocal <= 0) {
     return { ok: false, error: "Lend-Lease transfer amount must be positive." };
   }
   const cap = maxLendLeaseForGdp(params.donorGdp);
-  if (params.amountAnchor > cap) {
-    return { ok: false, error: `Transfer exceeds single-grant GDP cap (${cap}).` };
+  if (params.amountLocal > cap) {
+    return {
+      ok: false,
+      error: `A single transfer cannot exceed 2% of your GDP (${cap.toLocaleString("en-US")} in your currency).`,
+    };
   }
   if (
     typeof params.donorSpendableCash === "number" &&
     Number.isFinite(params.donorSpendableCash) &&
-    params.amountAnchor > params.donorSpendableCash
+    params.amountLocal > params.donorSpendableCash
   ) {
-    return { ok: false, error: "Insufficient spendable Treasury cash for this Lend-Lease grant." };
+    return { ok: false, error: "Your treasury does not hold enough cash for this transfer." };
   }
   return { ok: true };
 }

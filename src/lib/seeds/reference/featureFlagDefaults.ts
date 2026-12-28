@@ -102,12 +102,8 @@ export const FRESH_WORLD_GAME_CONFIG_FLAGS = {
   productLinesV2Enabled: true,
   // Opt-in Retail V2 (stock-holding stores, format freight, scope surcharge, routed wholesale): starts off until toggled by an admin.
   retailV2Enabled: false,
-  // Opt-in Political Economy V2 (single-applied appropriations, shutdown duration approval, tax demand scaling): starts off on existing worlds.
-  politicalEconomyV2Enabled: false,
   // Safeguard capping household spending-support loss from paid private pensions at the pension received.
   pensionSupportGuardEnabled: true,
-  // Opt-in size-weighted sprawl scoring for small-region corporate sites (S#213).
-  sprawlSizeWeightedEnabled: false,
   mediaProductSlatesEnabled: true,
   mediaEditorialEnabled: true,
   mediaOperatingModelsEnabled: true,

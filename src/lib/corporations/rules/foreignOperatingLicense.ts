@@ -1,130 +1,125 @@
 /**
- * Pure foreign operating license conditions and national-security ban rules (S#263, S#57).
+ * A host country's licence actions against a named foreign company.
  * Portable: no database, clock, rng, env, or network access.
  */
 
-export type OperatingLicenseStatus = "active" | "suspended" | "revoked";
+/** Restrict stops new sites; suspend also slows the running ones; revoke winds them down. */
+export const LICENCE_ACTIONS = ["restrict", "suspend", "revoke"] as const;
+export type LicenceAction = (typeof LICENCE_ACTIONS)[number];
 
-export type BanJustification = "national_security" | "sanctions" | "antitrust" | "commercial";
+export const BAN_JUSTIFICATIONS = [
+  "national_security",
+  "sanctions",
+  "antitrust",
+  "commercial",
+] as const;
+export type BanJustification = (typeof BAN_JUSTIFICATIONS)[number];
 
-export const LICENSE_REVOCATION_FREEZE_TURNS = 12;
-export const LICENSE_REVOCATION_REENTRY_BAN_TURNS = 48;
-export const LICENSE_SUSPENSION_MIN_TURNS = 12;
-export const LICENSE_SUSPENSION_MAX_TURNS = 24;
+export const LICENCE_SUSPENSION_TURNS = 24;
+export const LICENCE_SUSPENDED_CAPACITY_PERCENT = 50;
+/** Turns a revoked company may keep selling output while it finds buyers for its sites. */
+export const LICENCE_REVOCATION_NOTICE_TURNS = 12;
+export const LICENCE_REVOCATION_TURNS = 48;
 
-export interface OperatingLicenseConditions {
-  marketShareCapPct?: number;
-  reinvestmentFloorPct?: number;
-  minimumWageFloor?: number;
-  requireFinancialDisclosure?: boolean;
+export interface LicenceCapacityPhase {
+  capacityPercent: number;
+  startsTurn: number;
+  /** Exclusive. */
+  expiresTurn: number;
 }
 
-export interface OperatingLicenseState {
-  status: OperatingLicenseStatus;
-  conditions: OperatingLicenseConditions;
-  suspendedUntilTurn?: number;
-  freezeEndsTurn?: number;
-  reentryBanUntilTurn?: number;
+/** Capacity phases of one action. The turn after it is signed is the first one affected. */
+export function licenceCapacityPhases(
+  action: LicenceAction,
+  createdTurn: number
+): LicenceCapacityPhase[] {
+  if (action === "restrict") return [];
+  const startsTurn = createdTurn + 1;
+  if (action === "suspend")
+    return [
+      {
+        capacityPercent: LICENCE_SUSPENDED_CAPACITY_PERCENT,
+        startsTurn,
+        expiresTurn: startsTurn + LICENCE_SUSPENSION_TURNS,
+      },
+    ];
+  const idleFrom = startsTurn + LICENCE_REVOCATION_NOTICE_TURNS;
+  return [
+    { capacityPercent: LICENCE_SUSPENDED_CAPACITY_PERCENT, startsTurn, expiresTurn: idleFrom },
+    {
+      capacityPercent: 0,
+      startsTurn: idleFrom,
+      expiresTurn: startsTurn + LICENCE_REVOCATION_TURNS,
+    },
+  ];
 }
 
-export function suspendOperatingLicense(
-  current: OperatingLicenseState,
-  currentTurn: number,
-  durationTurns: number
-): OperatingLicenseState {
-  const clamped = Math.max(
-    LICENSE_SUSPENSION_MIN_TURNS,
-    Math.min(LICENSE_SUSPENSION_MAX_TURNS, Math.trunc(durationTurns))
-  );
+/** First turn the company may enter again. A plain restriction stands until lifted. */
+export function licenceExpiryTurn(action: LicenceAction, createdTurn: number): number | undefined {
+  return licenceCapacityPhases(action, createdTurn).at(-1)?.expiresTurn;
+}
+
+const REASON_TEXT: Record<BanJustification, string> = {
+  national_security: "national security",
+  sanctions: "sanctions",
+  antitrust: "competition law",
+  commercial: "commercial reasons",
+};
+
+/** Public notice of a suspension or revocation, plus what the company can do about it. */
+export function licenceNotice(input: {
+  action: Exclude<LicenceAction, "restrict">;
+  hostName: string;
+  companyName: string;
+  industry: string;
+  reason: BanJustification;
+}): { title: string; message: string; advice: string } {
+  const scope = `${input.companyName} in ${input.industry}`;
+  if (input.action === "suspend")
+    return {
+      title: `${input.hostName} suspends ${input.companyName}`,
+      message: `${input.hostName} has suspended the licence of ${scope}, citing ${REASON_TEXT[input.reason]}. Its sites there run at up to ${LICENCE_SUSPENDED_CAPACITY_PERCENT}% for ${LICENCE_SUSPENSION_TURNS} turns.`,
+      advice: "You can still sell sites. New sites are blocked until the suspension ends.",
+    };
   return {
-    ...current,
-    status: "suspended",
-    suspendedUntilTurn: currentTurn + clamped,
+    title: `${input.hostName} revokes the licence of ${input.companyName}`,
+    message: `${input.hostName} has revoked the licence of ${scope}, citing ${REASON_TEXT[input.reason]}. Its sites there run at up to ${LICENCE_SUSPENDED_CAPACITY_PERCENT}% for ${LICENCE_REVOCATION_NOTICE_TURNS} turns, then stand idle. It may return after ${LICENCE_REVOCATION_TURNS} turns.`,
+    advice: "You keep the sites and can sell them at any time.",
   };
 }
 
-export function revokeOperatingLicense(
-  current: OperatingLicenseState,
-  currentTurn: number
-): OperatingLicenseState {
-  return {
-    ...current,
-    status: "revoked",
-    freezeEndsTurn: currentTurn + LICENSE_REVOCATION_FREEZE_TURNS,
-    reentryBanUntilTurn: currentTurn + LICENSE_REVOCATION_REENTRY_BAN_TURNS,
-  };
+export interface BanEvidence {
+  /** The host and the company's home country are at war. */
+  atWar: boolean;
+  /** The host already embargoes the company's home country. */
+  embargoed: boolean;
+  /** A competition authority has a case or a divestiture order against the company. */
+  antitrustRecord: boolean;
 }
 
-/** True when a foreign corporation is barred from opening/acquiring sites on `turn`. */
-export function isLicenseBlockingEntry(state: OperatingLicenseState, turn: number): boolean {
-  if (state.status === "suspended") {
-    return state.suspendedUntilTurn == null || turn < state.suspendedUntilTurn;
-  }
-  if (state.status === "revoked") {
-    return state.reentryBanUntilTurn == null || turn < state.reentryBanUntilTurn;
-  }
-  return false;
+/** A stated reason with nothing behind it is judged as a commercial ban. */
+export function supportedJustification(
+  stated: BanJustification,
+  evidence: BanEvidence
+): BanJustification {
+  if (stated === "national_security" && (evidence.atWar || evidence.embargoed)) return stated;
+  if (stated === "sanctions" && evidence.embargoed) return stated;
+  if (stated === "antitrust" && evidence.antitrustRecord) return stated;
+  return "commercial";
 }
 
-/** Checks active license conditions against a corporation's local metrics. */
-export function evaluateLicenseBreaches(
-  conditions: OperatingLicenseConditions,
-  metrics: {
-    marketSharePct?: number;
-    reinvestmentPct?: number;
-    sectorWage?: number;
-    disclosesFinancials?: boolean;
-  }
-): string[] {
-  const breaches: string[] = [];
-  if (
-    conditions.marketShareCapPct != null &&
-    metrics.marketSharePct != null &&
-    metrics.marketSharePct > conditions.marketShareCapPct
-  ) {
-    breaches.push("market_share_cap");
-  }
-  if (
-    conditions.reinvestmentFloorPct != null &&
-    metrics.reinvestmentPct != null &&
-    metrics.reinvestmentPct < conditions.reinvestmentFloorPct
-  ) {
-    breaches.push("reinvestment_floor");
-  }
-  if (
-    conditions.minimumWageFloor != null &&
-    metrics.sectorWage != null &&
-    metrics.sectorWage < conditions.minimumWageFloor
-  ) {
-    breaches.push("minimum_wage_floor");
-  }
-  if (conditions.requireFinancialDisclosure && metrics.disclosesFinancials === false) {
-    breaches.push("financial_disclosure");
-  }
-  return breaches;
-}
+const BAN_INFAMY: Record<BanJustification, number> = {
+  national_security: 1,
+  sanctions: 1.5,
+  antitrust: 0.5,
+  commercial: 6,
+};
 
-/**
- * Infamy impact on the banning leader (President/Governor) depending on stated
- * justification and whether the target is a hostile-state actor or clean company.
- */
+/** Infamy the signing minister takes, by supported reason and the company's conduct. */
 export function computeCompanyBanInfamyDelta(input: {
   justification: BanJustification;
-  targetIsForeign: boolean;
-  targetEthicsScore?: number;
-  enactedByStateLevel?: boolean;
+  targetEthicsScore: number;
 }): number {
-  const base: Record<BanJustification, number> = {
-    national_security: input.targetIsForeign ? 1 : 4,
-    sanctions: input.targetIsForeign ? 1.5 : 5,
-    antitrust: 0.5,
-    commercial: 6,
-  };
-  let delta = base[input.justification];
-  if (typeof input.targetEthicsScore === "number" && Number.isFinite(input.targetEthicsScore)) {
-    if (input.targetEthicsScore < 40) delta -= 1;
-    else if (input.targetEthicsScore >= 80) delta += 2;
-  }
-  if (input.enactedByStateLevel) delta += 1;
-  return Math.max(0, Math.round(delta * 10) / 10);
+  const conduct = input.targetEthicsScore < 40 ? -1 : input.targetEthicsScore >= 80 ? 2 : 0;
+  return Math.max(0, BAN_INFAMY[input.justification] + conduct);
 }

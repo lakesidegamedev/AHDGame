@@ -20,33 +20,40 @@ type Context = { params: Promise<{ code: string; refId: string }> };
 const termsSchema = z.object({
   debtSharePct: z.number().min(0).max(200),
   treasuryAssetSplitPct: z.number().min(0).max(150),
-  currencyTransition: z.enum(["new_currency", "keep_union_peg", "shared_currency_2yr"]),
+  currencyTransition: z.enum(["keep_union_peg", "shared_currency_2yr"]),
   militaryBaseLease: z.enum(["evacuate", "lease_5yr", "joint_command"]),
   tradeRegime: z.enum(["customs_union", "fta", "standard_border"]),
   transitionTurns: z.union([z.literal(12), z.literal(24), z.literal(48)]),
 });
 
+const sideSchema = z.enum(["regional", "national"]).optional();
+
 const bodySchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("propose"),
+    side: sideSchema,
     expectedRevision: z.number().int().min(0).optional(),
     terms: termsSchema,
   }),
   z.object({
     action: z.literal("counter"),
+    side: sideSchema,
     expectedRevision: z.number().int().min(0).optional(),
     terms: termsSchema,
   }),
   z.object({
     action: z.literal("accept"),
+    side: sideSchema,
     expectedRevision: z.number().int().min(0).optional(),
   }),
   z.object({
     action: z.literal("withdraw"),
+    side: sideSchema,
     expectedRevision: z.number().int().min(0).optional(),
   }),
   z.object({
     action: z.literal("crisis_response"),
+    side: sideSchema,
     choice: z.string().min(1).max(64),
   }),
 ]);
@@ -84,7 +91,16 @@ export async function POST(request: Request, { params }: Context) {
         "Only the sitting head of government or regional executive can negotiate this exit."
       );
     }
-    const side = isNational ? "national" : "regional";
+    // Someone who holds both offices says which one they are speaking for.
+    const asked = parsed.data.side;
+    const canSpeakFor = {
+      national: isNational || auth.user.isAdmin === true,
+      regional: isRegional || auth.user.isAdmin === true,
+    };
+    if (asked && !canSpeakFor[asked]) {
+      return errorResponse(403, "You do not hold that side's office.");
+    }
+    const side = asked ?? (isNational ? "national" : "regional");
 
     if (parsed.data.action === "crisis_response") {
       const choice = parsed.data.choice;

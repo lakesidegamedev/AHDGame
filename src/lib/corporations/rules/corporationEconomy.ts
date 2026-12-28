@@ -802,6 +802,22 @@ export function effectiveSprawlSectorWeight(siteScale: number, medianScale: numb
   return Math.min(1, Math.max(SPRAWL_MIN_SITE_WEIGHT, Math.sqrt(siteScale / medianScale)));
 }
 
+/** Site slots a corporation runs before sprawl starts, and the margin points each pair past it costs. */
+export function sprawlLimits(
+  logisticsStrength?: number,
+  hasSecondaryType?: boolean
+): { threshold: number; penaltyPerPair: number } {
+  const lsFraction = Math.min(1, Math.max(0, logisticsStrength ?? 0) / LOGISTICS_MAX_SPRAWL_EFFECT);
+  // Slope relief is capped so mega-conglomerates still feel sprawl drag.
+  return {
+    threshold: SPRAWL_SECTOR_THRESHOLD + LOGISTICS_SPRAWL_MAX_THRESHOLD_BONUS * lsFraction,
+    penaltyPerPair:
+      SPRAWL_PENALTY_PER_PAIR *
+      (hasSecondaryType ? 2 : 1) *
+      (1 - LOGISTICS_SPRAWL_MAX_SLOPE_RELIEF * lsFraction),
+  };
+}
+
 /**
  * Computes total size-weighted sprawl slots per corporation using each site's
  * regional GDP times plant count relative to the world median positive site scale.
@@ -850,20 +866,9 @@ export function getSprawlModifier(
   logisticsStrength?: number,
   hasSecondaryType?: boolean
 ): number {
-  const lsFraction = Math.min(1, Math.max(0, logisticsStrength ?? 0) / LOGISTICS_MAX_SPRAWL_EFFECT);
-
-  // Base penalty is doubled when secondary type is active
-  const basePenalty = hasSecondaryType ? SPRAWL_PENALTY_PER_PAIR * 2 : SPRAWL_PENALTY_PER_PAIR;
-
-  // Threshold scales with logistics up to +10 extra sectors (15 -> 25 at LS 200)
-  const effectiveThreshold =
-    SPRAWL_SECTOR_THRESHOLD + LOGISTICS_SPRAWL_MAX_THRESHOLD_BONUS * lsFraction;
-  // Slope relief caps at 35% so mega-conglomerates still feel sprawl drag
-  const effectivePenalty = basePenalty * (1 - LOGISTICS_SPRAWL_MAX_SLOPE_RELIEF * lsFraction);
-
-  if (totalSectors <= effectiveThreshold) return 0;
-  const excess = totalSectors - effectiveThreshold;
-  return Math.floor(excess / 2) * effectivePenalty;
+  const { threshold, penaltyPerPair } = sprawlLimits(logisticsStrength, hasSecondaryType);
+  if (totalSectors <= threshold) return 0;
+  return Math.floor((totalSectors - threshold) / 2) * penaltyPerPair;
 }
 
 /**

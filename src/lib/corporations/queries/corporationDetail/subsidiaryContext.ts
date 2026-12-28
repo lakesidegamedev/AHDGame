@@ -4,6 +4,7 @@ import type { Corporation } from "@/lib/db/types/corporation";
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import {
   acquirerOwnershipPercent,
+  HOSTILE_TAKEOVER_PREMIUM_RATE,
   getControllingCorporateParent,
   HOSTILE_TAKEOVER_OWNERSHIP_THRESHOLD_PERCENT,
   SUBSIDIARY_OWNERSHIP_THRESHOLD_PERCENT,
@@ -19,6 +20,7 @@ import {
   isFormalizedSubsidiary as isFormalizedSubsidiaryHelper,
 } from "@/lib/corporations/subsidiaries/helpers";
 import {
+  anchorToCorpLiquidCapital,
   corpLiquidCapitalToAnchor,
   fxRateForCorpFromMap,
   loadValuationFxRates,
@@ -34,6 +36,7 @@ import {
   strengthUpkeepActive,
 } from "@/lib/corporations/strengthUpkeep";
 import { spinOffCooldownTurnsRemaining } from "@/lib/corporations/subsidiaries/constants";
+import { loadTakeoverLenders } from "@/lib/corporations/commands/takeovers/takeoverFinancing";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { hasPendingGroupTransitionBetween } from "@/lib/corporations/subsidiaries/groupTransitionGuard";
@@ -95,7 +98,24 @@ async function buildHostileTakeoverEligibility(
         ? await hasPendingGroupTransitionBetween(db, parentCorp, corporation)
         : false;
 
+      const lenders =
+        parentCorp && !mergeBlockedByPendingGroupTransition
+          ? await loadTakeoverLenders(db, parentCorp, corporation._id)
+          : [];
+      const outsideShares = (corporation.shareholders ?? [])
+        .filter((holder) => !holder.corporationId?.equals(mc._id))
+        .reduce((sum, holder) => sum + Math.max(0, holder.shares ?? 0), 0);
+      const costAnchor = corpLiquidCapitalToAnchor(
+        outsideShares * corporation.sharePrice * (1 + HOSTILE_TAKEOVER_PREMIUM_RATE),
+        corporation,
+        fxRateForCorpFromMap(corporation, fxByCurrency)
+      );
+
       return {
+        lenders,
+        /** Before any floor a bank's or the balance sheet's book value sets. */
+        estimatedCostLocal: Math.ceil(anchorToCorpLiquidCapital(costAnchor, parentCorp, parentFx)),
+        parentCashLocal: parentCorp?.liquidCapital ?? 0,
         parentCorporationId: mc._id.toString(),
         ownershipPct: Math.round(acqPct * 100) / 100,
         outstandingBonds: outstandingBonds.length,

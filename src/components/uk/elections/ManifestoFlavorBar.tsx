@@ -101,8 +101,29 @@ export function ManifestoFlavorBar({
     </dl>
   ) : null;
 
+  const record = data.governingRecord;
+  const recordPanel = record ? (
+    <div className="space-y-1 border-t border-card-border pt-3 text-body-sm">
+      <p className="font-semibold text-foreground">
+        {record.partyName} kept {record.kept} of {record.total} pledges from the last election
+      </p>
+      <ul className="text-muted">
+        {record.pledges.map(({ id, kept }) => (
+          <li key={id}>
+            {kept ? "In force" : "Not delivered"}: {pledgeLabels.get(id) ?? id}
+          </li>
+        ))}
+      </ul>
+      <p className="text-muted">
+        {record.voteLossPct > 0
+          ? `Undelivered pledges reduce the party's appeal by ${record.voteLossPct}% at the next election. Passing them into law before polling day removes the loss.`
+          : "Every pledge is in force, so the party faces no loss at the next election."}
+      </p>
+    </div>
+  ) : null;
+
   if (!data.isPartyLeader) {
-    if (data.published && !publishedPledges) return null;
+    if (data.published && !publishedPledges && !recordPanel) return null;
     return (
       <div className="rounded-2xl border border-card-border bg-card p-5 shadow-card">
         <h3 className="text-body-lg font-semibold text-muted">Election manifesto</h3>
@@ -113,6 +134,7 @@ export function ManifestoFlavorBar({
             </p>
           )}
         </div>
+        {recordPanel && <div className="mt-3">{recordPanel}</div>}
       </div>
     );
   }
@@ -185,6 +207,7 @@ export function ManifestoFlavorBar({
 
       {error ? <p className="text-body-sm text-danger">{error}</p> : null}
       {publishedPledges}
+      {recordPanel}
 
       {!locked && !authoringClosed && (
         <div className="flex items-center gap-2 pt-1">

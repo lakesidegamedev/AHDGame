@@ -90,10 +90,10 @@ describe("evilKeir config rules", () => {
 
 describe("antagonist guardrails", () => {
   it("scales action caps and cooldowns by aggression profile", () => {
-    const base = defaultEvilKeirConfig();
-    expect(effectiveDailyActionCap({ ...base, aggression: "cautious" })).toBe(5);
-    expect(effectiveDailyActionCap({ ...base, aggression: "opportunistic" })).toBe(6);
-    expect(effectiveDailyActionCap({ ...base, aggression: "hawkish" })).toBe(8);
+    const base = { ...defaultEvilKeirConfig(), dailyActionCap: 4 };
+    expect(effectiveDailyActionCap({ ...base, aggression: "cautious" })).toBe(3);
+    expect(effectiveDailyActionCap({ ...base, aggression: "opportunistic" })).toBe(4);
+    expect(effectiveDailyActionCap({ ...base, aggression: "hawkish" })).toBe(5);
 
     expect(cooldownTurnsForAction("impose_embargo", "cautious")).toBe(18);
     expect(cooldownTurnsForAction("impose_embargo", "opportunistic")).toBe(12);

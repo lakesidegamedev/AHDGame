@@ -306,12 +306,8 @@ export type ProducerPhysicalEnv = Pick<
   wholePlants?: boolean;
   /** gameConfig.retailV2Enabled: true activates Retail V2 stock-holding stores (false = off). */
   retailV2Enabled?: boolean;
-  /** gameConfig.politicalEconomyV2Enabled: enables V2 appropriations, shutdown approval, and tax demand scaling. */
-  politicalEconomyV2Enabled?: boolean;
   /** gameConfig.pensionSupportGuardEnabled: caps pension-induced spending-support loss at pension received. */
   pensionSupportGuardEnabled?: boolean;
-  /** gameConfig.sprawlSizeWeightedEnabled: weights sprawl slots by relative site scale (floor 0.20). */
-  sprawlSizeWeightedEnabled?: boolean;
   conglomerateScopeStage?: number;
   /** Last settled funded producer turn when missed turns leave it behind the previous turn. */
   producerOpeningTurn?: number;

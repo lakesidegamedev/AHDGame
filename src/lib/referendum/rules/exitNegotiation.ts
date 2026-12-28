@@ -2,7 +2,11 @@
  * Bilateral exit negotiation terms, fiscal split previews, and consent-vote
  * modifiers for passed independence or reunification referendums. Pure.
  */
-export type CurrencyTransition = "new_currency" | "keep_union_peg" | "shared_currency_2yr";
+/**
+ * Every successor keeps using its parent's money, so the choice is who stands
+ * behind it: a formal union the parent backs, or use of the currency without one.
+ */
+export type CurrencyTransition = "keep_union_peg" | "shared_currency_2yr";
 export type MilitaryBaseLease = "evacuate" | "lease_5yr" | "joint_command";
 export type TradeRegime = "customs_union" | "fta" | "standard_border";
 
@@ -27,6 +31,8 @@ export interface ExitNegotiationState {
     nationalRevision?: number;
   };
   terms: ExitTerms;
+  /** Turn independence took effect on these terms. */
+  effectiveTurn?: number;
 }
 
 export const EXIT_NEGOTIATION_WINDOW_TURNS = 24;
@@ -54,7 +60,6 @@ export function validateExitTerms(
     return { ok: false, error: "Treasury asset split must be between 0% and 150% of pro-rata." };
   }
   if (
-    terms.currencyTransition !== "new_currency" &&
     terms.currencyTransition !== "keep_union_peg" &&
     terms.currencyTransition !== "shared_currency_2yr"
   ) {
@@ -82,6 +87,77 @@ export function validateExitTerms(
     return { ok: false, error: "Transition period must be 12, 24, or 48 turns." };
   }
   return { ok: true, terms };
+}
+
+/** Opening investor confidence lost by a new country with nobody behind its currency. */
+export const UNBACKED_CURRENCY_CONFIDENCE_LOSS = 12;
+const BASE_LEASE_YEARS = 5;
+/** Yearly rent as a share of the region's pro rata slice of the parent's defense budget. */
+const BASE_RENT_SHARE = 0.05;
+
+/** The three shares a split uses. Only the economy itself always follows GDP. */
+export function exitSplitWeights(
+  gdpShare: number,
+  terms?: ExitTerms
+): { economy: number; debt: number; cash: number } {
+  const scaled = (pct: number) => Math.max(0, Math.min(0.95, gdpShare * (pct / 100)));
+  return {
+    economy: gdpShare,
+    debt: terms ? scaled(terms.debtSharePct) : gdpShare,
+    cash: terms ? scaled(terms.treasuryAssetSplitPct) : gdpShare,
+  };
+}
+
+/** Five years of base rent, paid on independence out of cash the parent has left. */
+export function baseLeasePayment(args: {
+  terms?: ExitTerms;
+  parentDefenseLine: number;
+  gdpShare: number;
+  parentCash: number;
+}): number {
+  if (args.terms?.militaryBaseLease !== "lease_5yr") return 0;
+  const rent = args.parentDefenseLine * args.gdpShare * BASE_RENT_SHARE * BASE_LEASE_YEARS;
+  return Math.round(Math.max(0, Math.min(rent, args.parentCash)));
+}
+
+export type ExitSide = "regional" | "national";
+
+/** How good the terms are for one side, in percentage points of a pro rata share. */
+export function exitTermsScore(side: ExitSide, terms: ExitTerms): number {
+  const money = terms.debtSharePct - 100 - (terms.treasuryAssetSplitPct - 100);
+  const bases =
+    terms.militaryBaseLease === "joint_command"
+      ? 5
+      : terms.militaryBaseLease === "evacuate"
+        ? -5
+        : 0;
+  const trade = terms.tradeRegime === "customs_union" ? 4 : terms.tradeRegime === "fta" ? 2 : -6;
+  return (side === "national" ? money + bases : -money - bases) + trade;
+}
+
+/**
+ * What a government run by the game does with the terms on the table: accept a
+ * fair offer, otherwise meet halfway. It gives a little more ground each round,
+ * so talks end in a deal or a deliberate refusal and never in silence.
+ */
+export function automatedExitReply(
+  side: ExitSide,
+  terms: ExitTerms,
+  revision: number
+): { action: "accept" } | { action: "counter"; terms: ExitTerms } {
+  const tolerance = Math.min(40, 8 + 4 * Math.max(0, revision));
+  if (exitTermsScore(side, terms) >= -tolerance) return { action: "accept" };
+  const ideal = side === "national" ? { debt: 110, cash: 90 } : { debt: 90, cash: 110 };
+  const halfway = (value: number, goal: number) => Math.round((value + goal) / 2 / 5) * 5;
+  return {
+    action: "counter",
+    terms: {
+      ...terms,
+      debtSharePct: halfway(terms.debtSharePct, ideal.debt),
+      treasuryAssetSplitPct: halfway(terms.treasuryAssetSplitPct, ideal.cash),
+      tradeRegime: terms.tradeRegime === "standard_border" ? "fta" : terms.tradeRegime,
+    },
+  };
 }
 
 export interface ExitFiscalPreview {

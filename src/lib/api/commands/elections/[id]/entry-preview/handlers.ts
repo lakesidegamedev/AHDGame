@@ -21,7 +21,7 @@ import {
 } from "@/lib/elections/entryPreview";
 import { isSpecialCommonsElection, officeKeyForElectionType } from "@/lib/utils/electionLabels";
 import { formatRaceInRegion, formatRaceRegion } from "@/lib/utils/raceLocationLabel";
-import { isGeneralOnlyElection } from "@/lib/elections/rules/generalOnly";
+import { isGeneralOnlyElection, isPresidentialRunoff } from "@/lib/elections/rules/generalOnly";
 import { isBgFoundingCampaign } from "@/lib/countries/bg/rules/foundingCampaign1990";
 import { isHu1991AssemblyCampaign } from "@/lib/countries/hu/rules/assemblyCampaign1991";
 import { usesRussianDumaNationalElectorate } from "@/lib/countries/ru/dumaElectoratePreload";
@@ -116,7 +116,8 @@ export async function GET(_request: Request, { params }: RouteParams) {
     const checks = evaluateEntryChecks({
       open:
         (election.status === "upcoming" || election.status === "active") &&
-        !isElectionTypeEntryBlocked(election.electionType),
+        !isElectionTypeEntryBlocked(election.electionType) &&
+        !isPresidentialRunoff(election),
       primaryEnded,
       generalOnly,
       raceCountry,

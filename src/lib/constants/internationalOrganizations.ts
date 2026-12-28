@@ -590,6 +590,7 @@ export const INTERNATIONAL_ORGANIZATIONS: Record<
         "IR",
         "MX",
         "ZA",
+        "AR",
       ],
     },
     leadership: {

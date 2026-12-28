@@ -288,19 +288,21 @@ export function GeneralPhaseView({
 
         {/* Names the tally table it introduces, so it is dropped alongside it
             rather than left heading a section with no tally under it. */}
-        {showCollegeSummary && (
+        {showCollegeSummary && !(election.isRunoff && !isUS) && (
           <div>
             <h2 className="text-heading font-semibold">
               {localIsEnded
                 ? "Final election results"
-                : isProjectedGeneral
+                : isProjectedGeneral && election.electionType !== "president"
                   ? "General election — Live projection"
                   : "General election — Live tally"}
             </h2>
             <p className="text-body-sm text-muted mt-0.5">
-              {isProjectedGeneral
-                ? "Seats projected by demographic reach and regional support each turn."
-                : "Votes allocated by demographic reach each turn. Final 4 turns = 25%; earlier turns = 75%."}
+              {isProjectedGeneral && election.electionType === "president"
+                ? "Votes counted by demographic reach and regional support each turn."
+                : isProjectedGeneral
+                  ? "Seats projected by demographic reach and regional support each turn."
+                  : "Votes allocated by demographic reach each turn. Final 4 turns = 25%; earlier turns = 75%."}
             </p>
           </div>
         )}
@@ -347,6 +349,7 @@ export function GeneralPhaseView({
             myEndorsedCandidateId={election.myEndorsedCandidateId}
             countryId={(election.countryId ?? "US") as "US" | "UK" | "DE"}
             showCollegeSummary={showCollegeSummary}
+            isRunoff={election.isRunoff}
             showTrends={!tabbedDetail}
           />
         ) : (

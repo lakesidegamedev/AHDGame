@@ -64,6 +64,8 @@ export const NOTIFICATION_TYPES = [
   "corp_sector_sold",
   "corp_sector_attacked",
   "corp_nationalization_notice",
+  /** A host government suspended or revoked this company's licence. */
+  "corp_licence_action",
   "corp_nationalization_cancelled",
   "corp_nationalization_risk",
   "corp_privatization_offered",

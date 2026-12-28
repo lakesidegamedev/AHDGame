@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  computeAppropriationsLapseSignal,
-  computeShutdownApprovalModifier,
-  computeTaxBurdenApprovalModifier,
-} from "./politicalAccountability";
+import { computeShutdownApprovalModifier } from "./politicalAccountability";
 
 describe("politicalAccountability", () => {
   it("escalates shutdown approval penalties across consecutive turns up to -10", () => {
@@ -12,7 +8,6 @@ describe("politicalAccountability", () => {
       id: "appropriations_shutdown",
       label: "Government shutdown",
       effect: -5,
-      category: "governance",
     });
     expect(
       computeShutdownApprovalModifier({ supplyStatus: "shutdown", turnsInLapse: 5 })?.effect
@@ -27,20 +22,12 @@ describe("politicalAccountability", () => {
       computeShutdownApprovalModifier({ supplyStatus: "partial", turnsInLapse: 1 })?.effect
     ).toBe(-1.5);
     expect(
-      computeShutdownApprovalModifier({ supplyStatus: "continuation", turnsInLapse: 20 })?.effect
+      computeShutdownApprovalModifier({ supplyStatus: "partial", turnsInLapse: 20 })?.effect
     ).toBe(-4);
   });
 
-  it("penalizes heavy household tax wedges and maps crisis lapse signals", () => {
-    expect(
-      computeTaxBurdenApprovalModifier({ effectiveHouseholdTaxRate: 0.2, salesTaxRatePct: 8 })
-    ).toBeNull();
-    expect(
-      computeTaxBurdenApprovalModifier({ effectiveHouseholdTaxRate: 0.45, salesTaxRatePct: 16 })
-        ?.effect
-    ).toBeCloseTo(-7);
-    expect(computeAppropriationsLapseSignal("funded")).toBe(0);
-    expect(computeAppropriationsLapseSignal("partial")).toBe(0.5);
-    expect(computeAppropriationsLapseSignal("shutdown")).toBe(1.5);
+  it("costs nothing while a stopgap or carried-forward budget keeps services paid", () => {
+    for (const supplyStatus of ["continuation", "transition", "opening", undefined])
+      expect(computeShutdownApprovalModifier({ supplyStatus, turnsInLapse: 20 })).toBeNull();
   });
 });

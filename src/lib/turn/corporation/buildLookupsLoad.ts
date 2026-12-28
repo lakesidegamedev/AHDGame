@@ -55,6 +55,7 @@ import { manufacturingProductProjectsV2Collection } from "@/lib/db/repositories/
 
 type CorporationTurnOmittedField =
   | "groupSupplyBasis"
+  | "sprawlSlots"
   | "description"
   | "bankUnderwritingReceipts"
   | "editorialStance"

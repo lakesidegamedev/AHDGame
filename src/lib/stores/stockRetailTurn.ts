@@ -10,10 +10,7 @@ import { supplyAgreementsCollection } from "@/lib/db/repositories/supplyAgreemen
 import type { CorporateSector } from "@/lib/db/types/corporation";
 import type { SupplyAgreement } from "@/lib/db/types/supplyAgreement";
 import type { StoreSales } from "@/lib/market/producerMarket/storeSalesRules";
-import {
-  CORPORATE_OPERATING_LIMIT_PERCENT,
-  type CorporateOperatingLimit,
-} from "@/lib/corporations/rules/corporateOperatingLimits";
+import type { CorporateOperatingLimit } from "@/lib/corporations/rules/corporateOperatingLimits";
 import { activeCapacityFraction } from "@/lib/corporations/investment/rules";
 import {
   applyStockRetailTurn,
@@ -168,8 +165,7 @@ export async function runStockRetailTurn(input: {
       const corpId = s.corporationId.toString();
       const sectorId = s._id.toString();
       const limit = input.operatingLimitsBySite?.get(sectorId);
-      const operatingCap =
-        limit?.corporationId === corpId ? CORPORATE_OPERATING_LIMIT_PERCENT / 100 : 1;
+      const operatingCap = limit?.corporationId === corpId ? limit.capacityPercent / 100 : 1;
       const activeFrac = Math.min(operatingCap, activeCapacityFraction(s));
       return {
         sectorId,

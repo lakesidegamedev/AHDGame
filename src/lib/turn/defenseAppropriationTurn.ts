@@ -19,6 +19,7 @@ import { resolveDefenseLineFrom } from "./defenseEnvelope";
 import type { MilitaryUnit } from "@/lib/db/types/militaryUnit";
 import {
   getDefenseAppropriation,
+  isSeededAppropriation,
   applyAppropriationSettlementWithOverdraft,
 } from "@/lib/db/collections/defenseAppropriation";
 import { applyReadinessDrift, planReadinessDrift } from "./militaryForceEffects";
@@ -102,7 +103,7 @@ export async function applyDefenseAppropriation(
     if (!budget) return null;
     // An unmigrated budget must be seeded before settling. The seed is idempotent;
     // reload so the CAS includes the persisted pot value.
-    if (!budget.defenseAppropriation) {
+    if (!isSeededAppropriation(budget.defenseAppropriation)) {
       await getDefenseAppropriation(db, countryId);
       continue;
     }

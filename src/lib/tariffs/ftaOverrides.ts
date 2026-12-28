@@ -6,6 +6,8 @@ import {
 } from "@/lib/internationalOrganizations/europeanIntegration/rules/integrationLadder";
 import type { OrganizationMembership } from "@/lib/db/types/internationalOrganization";
 import type { Db } from "mongodb";
+import { getCurrentTurn } from "@/lib/currentTurn";
+import { loadSeparationTradePairs } from "@/lib/referendum/secede/separationTreaty";
 import type { CountryId } from "@/lib/constants/countries";
 import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import { getOrganizationLegislationCollection } from "@/lib/db/collections";
@@ -69,6 +71,8 @@ export async function loadActiveFtaPairs(
       }
     }
   }
+  for (const [parent, successor] of await loadSeparationTradePairs(db, () => getCurrentTurn(db)))
+    pairs.add(ftaPairKey(parent, successor));
   return pairs;
 }
 

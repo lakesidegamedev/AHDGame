@@ -74,6 +74,7 @@ function countriesWithRegionBundle(): string[] {
  * review happens, not in bulk.
  */
 const PENDING_BASELINE: readonly string[] = [
+  "AR",
   "AT",
   "AU",
   "BAL",

@@ -162,11 +162,19 @@ export default function PlantPanel({
       {/* Header */}
       {plants.operatingLimit && (
         <p className="mb-4 rounded-lg border border-warning/40 px-3 py-2 text-body-sm">
-          This site can use up to {plants.operatingLimit.percent}% of its installed capacity until
-          turn {plants.operatingLimit.expiresTurn}.{" "}
-          <Link className="underline" href={`/congress/bills/${plants.operatingLimit.billId}`}>
-            View operating limit bill
-          </Link>
+          {plants.operatingLimit.billId ? (
+            <>
+              This site can use up to {plants.operatingLimit.percent}% of its installed capacity
+              until turn {plants.operatingLimit.expiresTurn}.{" "}
+              <Link className="underline" href={`/congress/bills/${plants.operatingLimit.billId}`}>
+                View operating limit bill
+              </Link>
+            </>
+          ) : plants.operatingLimit.percent > 0 ? (
+            `The host government acted on your licence here. This site can use up to ${plants.operatingLimit.percent}% of its installed capacity until turn ${plants.operatingLimit.expiresTurn}. You can still sell it.`
+          ) : (
+            `The host government revoked your licence here. This site stands idle until turn ${plants.operatingLimit.expiresTurn}. You still own it and can sell it.`
+          )}
         </p>
       )}
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">

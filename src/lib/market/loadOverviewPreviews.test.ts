@@ -35,7 +35,7 @@ describe("initial Market overview", () => {
         { _id: new ObjectId(), sequentialId: 2, name: "NPP", isNpp: true, marketCap: 500 },
       ],
     });
-    readCommodities.mockResolvedValue([{ commodity: "oil", basePrice: 10, globalPrice: 50 }]);
+    readCommodities.mockResolvedValue([{ commodity: "oil", basePrice: 10, globalPrice: 30 }]);
 
     const previews = await loadOverviewPreviews();
     expect(previews.stocks).toEqual([
@@ -44,7 +44,7 @@ describe("initial Market overview", () => {
     expect(previews.movers?.[0]).toMatchObject({
       commodity: "oil",
       basePrice: 10,
-      globalPrice: 50,
+      globalPrice: 30,
     });
     expect(previews.movers).toHaveLength(5);
   });
@@ -75,13 +75,13 @@ describe("initial Market overview", () => {
 
   it("keeps price movers and stock data when cap config rejects", async () => {
     readCapConfig.mockRejectedValue(new Error("config unavailable"));
-    readCommodities.mockResolvedValue([{ commodity: "oil", basePrice: 10, globalPrice: 50 }]);
+    readCommodities.mockResolvedValue([{ commodity: "oil", basePrice: 10, globalPrice: 30 }]);
 
     const previews = await loadOverviewPreviews();
 
     expect(previews.stocks).toEqual([]);
     expect(previews.capped).toEqual([]);
-    expect(previews.movers?.[0]).toMatchObject({ commodity: "oil", globalPrice: 50 });
+    expect(previews.movers?.[0]).toMatchObject({ commodity: "oil", globalPrice: 30 });
     expect(previews.movers?.[0]).not.toHaveProperty("priceCeiling");
     expect(previews.movers?.[0]).not.toHaveProperty("priceCapBasis");
   });

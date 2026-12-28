@@ -67,6 +67,7 @@ import { stepOccupationResistance } from "@/lib/military/rules/occupationResista
 import {
   resolveSideFrontOrderModifier,
   resolveStrategicMissionEffect,
+  shiftAllFronts,
   weightedConflictControl,
 } from "@/lib/military/rules/theaterFronts";
 import { resolveTacticMatchup } from "@/lib/military/rules/commanderTactics";
@@ -273,6 +274,10 @@ async function applyOccupation(
         turnsElapsed: currentTurn - conflict.startTurn,
         resistancePenalty: opts?.resistancePenalty,
       });
+      if (conflict.fronts?.length) {
+        nextFronts = shiftAllFronts(conflict.fronts, nextSigned - prevSigned, true);
+        nextSigned = weightedConflictControl(nextFronts);
+      }
     }
     control = signedToLegacyControl(nextSigned, hostSide);
   } else {
@@ -292,6 +297,10 @@ async function applyOccupation(
         control = weightedConflictControl(nextFronts);
         nextSigned = toSignedControl({ control, hostSide });
       }
+    } else if (conflict.fronts?.length) {
+      nextFronts = shiftAllFronts(conflict.fronts, control - conflict.control, false);
+      control = weightedConflictControl(nextFronts);
+      nextSigned = toSignedControl({ control, hostSide });
     }
   }
 
@@ -752,7 +761,8 @@ export async function resolveBattleDeclarations(
         off.enemySide ? frontObj?.frontOrders?.[off.enemySide] : undefined
       );
       const defTacticEntry = off.enemySide
-        ? conflict.pendingDefensiveTactics?.[off.enemySide]?.[frontKey]
+        ? (conflict.pendingDefensiveTactics?.[off.enemySide]?.[frontKey] ??
+          conflict.pendingDefensiveTactics?.[off.enemySide]?._main)
         : undefined;
       const tacticMatchup = resolveTacticMatchup(
         principal.tactic ?? "standard",

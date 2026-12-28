@@ -667,7 +667,7 @@ const ERA_2027_REALPOLITIK: EraConfig = {
   nations: NATIONS_2027_REALPOLITIK,
   initialRotation: [-15, -24, 0],
   broadcast: {
-    tierCounts: { player: 20, background: 11 },
+    tierCounts: { player: 20, background: 12 },
   },
   rosterGrouping: "tier",
 };

@@ -115,7 +115,6 @@ import { loadRegionalSupplyBudgets } from "@/lib/appropriations/regionalSpending
 import { fundedRegionalSpending } from "@/lib/appropriations/rules/regionalSpending";
 import { resolveLookupsSupplyBudgets } from "./buildLookupsSupply";
 import { computeCorpSprawlWeightById } from "@/lib/corporations/rules/corporationEconomy";
-import { annualFundingOwners } from "@/lib/appropriations/nationalFunding";
 import { sumStateWelfareSpending } from "@/lib/market/producerMarket/welfareTransferRules";
 import { sumStateTransportSpending } from "@/lib/market/producerMarket/rules/mobilityDemand";
 import { substepMarkerWithCpu } from "@/lib/observability/phaseSubsteps";
@@ -197,9 +196,6 @@ export async function buildCorporationLookups(
   const federalBudgetsRead =
     options?.federalBudgetsRead ??
     loadCorporationFederalBudgets(db, options?.politicalMediaMarketEnabled);
-  const annualOwnersRead = Promise.all([federalBudgetsRead, gameStateRead]).then(
-    ([storedBudgets, state]) => annualFundingOwners(db, storedBudgets, supplyStart, state)
-  );
   const mechLevelsRead = loadMechanicalLawLevelsForBudgets(db, federalBudgetsRead, supplyStart);
   const earlyAutomationPoliciesRead = gameStateRead.then((gs) =>
     presetUsesSocietyPressures(resolvePresetIdFromGameState(gs))
@@ -237,8 +233,6 @@ export async function buildCorporationLookups(
           producerExtractionRebalanceStartTurn?: number;
           producerExtractionCapacityRebasedTurn?: number;
           retailV2Enabled?: boolean;
-          politicalEconomyV2Enabled?: boolean;
-          sprawlSizeWeightedEnabled?: boolean;
           conglomerateScopeStage?: number;
           treasuryCashLedgerEnabled?: boolean;
         }>(db).findOne(
@@ -269,8 +263,6 @@ export async function buildCorporationLookups(
               producerExtractionRebalanceStartTurn: 1,
               producerExtractionCapacityRebasedTurn: 1,
               retailV2Enabled: 1,
-              politicalEconomyV2Enabled: 1,
-              sprawlSizeWeightedEnabled: 1,
               conglomerateScopeStage: 1,
               treasuryCashLedgerEnabled: 1,
             },
@@ -409,15 +401,10 @@ export async function buildCorporationLookups(
   ]);
   opening.mark("buildLookups.inputs");
   const supplyTurn = options?.productionTurn ?? embargoTurn;
-  const politicalEconomyV2Enabled = overheadCfg?.politicalEconomyV2Enabled === true;
-  const sprawlSizeWeightedEnabled = overheadCfg?.sprawlSizeWeightedEnabled === true;
-  const annualOwners = politicalEconomyV2Enabled ? undefined : await annualOwnersRead;
   const federalBudgets = resolveLookupsSupplyBudgets({
     storedFederalBudgets,
     supplyStart,
     supplyTurn,
-    politicalEconomyV2Enabled,
-    annualOwners,
   });
 
   // Only comprehensive blocks suppress foreign corporations' local production.
@@ -972,9 +959,7 @@ export async function buildCorporationLookups(
   const conglomerateScopeByCorpId = isConglomerateScopeEnabled(overheadCfg)
     ? conglomerateScopeByCorp(sectorsByCorp, overheadCfg?.conglomerateScopeStage)
     : undefined;
-  const corpSectorSprawlWeightByCorpId = sprawlSizeWeightedEnabled
-    ? computeCorpSprawlWeightById(states, sectorsByCorp)
-    : undefined;
+  const corpSectorSprawlWeightByCorpId = computeCorpSprawlWeightById(states, sectorsByCorp);
 
   // State-owned corporations: overhead and sprawl on the whole country's
   // holdings (gameConfig.soeSizeCostScale). Empty when off.
@@ -1337,9 +1322,7 @@ export async function buildCorporationLookups(
     marginLevelTrimPp: SECTOR_MARGIN_LEVEL_TRIM_PP,
     managementOverheadPpByCorpId,
     ...(conglomerateScopeByCorpId ? { conglomerateScopeByCorpId } : {}),
-    ...(politicalEconomyV2Enabled ? { politicalEconomyV2Enabled: true } : {}),
-    ...(sprawlSizeWeightedEnabled ? { sprawlSizeWeightedEnabled: true } : {}),
-    ...(corpSectorSprawlWeightByCorpId ? { corpSectorSprawlWeightByCorpId } : {}),
+    corpSectorSprawlWeightByCorpId,
     honestBalanceSheetsStage,
     corporateLoanDebtByCorpId,
     corporateLoanInterestAnchorByCorpId,

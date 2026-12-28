@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evaluateLeveragedBuyout } from "./leveragedBuyout";
+import { evaluateLeveragedBuyout, suggestedTakeoverLoan } from "./leveragedBuyout";
 
 describe("leveragedBuyout", () => {
   it("approves a disciplined bank-backed buyout within equity, leverage, and coverage limits", () => {
@@ -34,5 +34,11 @@ describe("leveragedBuyout", () => {
       "leverage_cap_exceeded",
       "insufficient_interest_coverage",
     ]);
+  });
+
+  it("suggests the shortfall, never more than a bank will fund", () => {
+    expect(suggestedTakeoverLoan(1000, 600)).toBe(408);
+    expect(suggestedTakeoverLoan(1000, 0)).toBe(850);
+    expect(suggestedTakeoverLoan(1000, 5000)).toBe(850);
   });
 });

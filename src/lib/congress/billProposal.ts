@@ -89,6 +89,7 @@ import {
   CONSTITUTIONAL_REFORM_TARGETS,
   isConstitutionalReformTarget,
 } from "@/lib/constitution/constitutionalReformRules";
+import { constitutionalReformContext } from "@/lib/constitution/constitutionalReformContext";
 import { validateCorporateOperatingLimit } from "@/lib/corporations/foreignOperations/validateOperatingLimit";
 import { validateStimulusChecksInput } from "@/lib/stimulusChecks/rules";
 import { checkStimulusChecksProposalEligibility } from "@/lib/stimulusChecks/enactment";
@@ -708,6 +709,9 @@ export async function validateBillProvisions(
       validatedConstitutionalReformProvisions.push({
         type: "constitutional_reform",
         targetGovernmentType: p.targetGovernmentType,
+        ...(sourceCountry
+          ? await constitutionalReformContext(db, sourceCountry, p.targetGovernmentType)
+          : {}),
       });
       continue;
     }

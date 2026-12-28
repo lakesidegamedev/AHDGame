@@ -1033,7 +1033,7 @@ export default function DiplomacyHubClient({ initialData }: { initialData: Diplo
                 {data.mediations.length === 0 ? (
                   <EmptyState
                     title="No active mediation summits"
-                    description="Neutral third parties can broker multi-clause peace deals on live wars."
+                    description="A country outside a war can propose peace from that war's page."
                   />
                 ) : (
                   <div className="space-y-2">
@@ -1049,6 +1049,7 @@ export default function DiplomacyHubClient({ initialData }: { initialData: Diplo
                           <Badge color="info">{m.clauseCount} clauses</Badge>
                         </div>
                         <p className="mt-1 text-muted">{m.summary}</p>
+                        <WarPageLink wars={data.wars} conflictId={m.conflictId} />
                       </div>
                     ))}
                   </div>
@@ -1058,7 +1059,7 @@ export default function DiplomacyHubClient({ initialData }: { initialData: Diplo
                 {data.lendLease.length === 0 ? (
                   <EmptyState
                     title="No Lend-Lease transfers"
-                    description="Treasury-backed defense financing grants appear here once executed."
+                    description="Countries outside a war can send money or arms from that war's page."
                   />
                 ) : (
                   <div className="space-y-2">
@@ -1441,5 +1442,21 @@ export default function DiplomacyHubClient({ initialData }: { initialData: Diplo
         )}
       </div>
     </div>
+  );
+}
+
+function WarPageLink({
+  wars,
+  conflictId,
+}: {
+  wars: { id: string; conflictNumber: number | null }[];
+  conflictId: string;
+}) {
+  const number = wars.find((war) => war.id === conflictId)?.conflictNumber;
+  if (number == null) return null;
+  return (
+    <Link href={`/world/conflicts/${number}`} className="mt-1 inline-block underline">
+      Open the war page
+    </Link>
   );
 }

@@ -63,13 +63,14 @@ export const OCCUPIER_POSTURE_CONFIG: Record<
   },
 };
 
+/** `treasuryShare` is the slice of the annual defense line each funding round costs. */
 export const RESISTANCE_FUNDING_TIERS: Record<
   ResistanceBudgetLevel,
-  { label: string; apCost: number; treasuryShare: number; monthlyBoost: number }
+  { label: string; treasuryShare: number; monthlyBoost: number }
 > = {
-  1: { label: "Light Arms Cells", apCost: 1, treasuryShare: 0.002, monthlyBoost: 2.5 },
-  2: { label: "Coordinated Underground", apCost: 2, treasuryShare: 0.005, monthlyBoost: 5.0 },
-  3: { label: "Full Partisan Network", apCost: 3, treasuryShare: 0.01, monthlyBoost: 8.0 },
+  1: { label: "Light Arms Cells", treasuryShare: 0.002, monthlyBoost: 2.5 },
+  2: { label: "Coordinated Underground", treasuryShare: 0.005, monthlyBoost: 5.0 },
+  3: { label: "Full Partisan Network", treasuryShare: 0.01, monthlyBoost: 8.0 },
 };
 
 function clamp(v: number, lo: number, hi: number): number {

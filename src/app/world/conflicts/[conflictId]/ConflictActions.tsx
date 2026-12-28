@@ -8,7 +8,10 @@ import {
   COMMANDER_TACTIC_LABELS,
   type CommanderTactic,
 } from "@/lib/military/rules/commanderTactics";
-import type { OccupierPosture } from "@/lib/military/rules/occupationResistance";
+import {
+  RESISTANCE_FUNDING_TIERS,
+  type OccupierPosture,
+} from "@/lib/military/rules/occupationResistance";
 import type { StrategicMissionKind } from "@/lib/military/rules/theaterFronts";
 
 const mono = MIL_FONT.mono;
@@ -61,6 +64,7 @@ export function ConflictActions({
   declarationHistory = [],
   ownSpectrum = "west",
   autoJoin = false,
+  frontPlan,
 }: {
   theaterId: string;
   countryCode: string;
@@ -75,7 +79,10 @@ export function ConflictActions({
   ownSpectrum?: "west" | "east" | "neutral";
   /** Whether this nation already holds a standing order to join allied offensives here. */
   autoJoin?: boolean;
+  /** Fronts already drawn in this war; an offensive can be aimed at one of them. */
+  frontPlan?: { fronts: { id: string; name: string }[] };
 }) {
+  const [frontId, setFrontId] = useState("");
   const [target, setTarget] = useState<string>(targets[0] ?? "");
   const [tactic, setTactic] = useState<CommanderTactic>("standard");
   const [reconLevel, setReconLevel] = useState<0 | 1 | 2>(0);
@@ -286,6 +293,7 @@ export function ConflictActions({
         body: JSON.stringify({
           theaterId,
           targetCountry: target,
+          ...(frontId ? { frontId } : {}),
           ...(tactic !== "standard" ? { tactic } : {}),
           ...(reconLevel > 0 ? { reconLevel } : {}),
           ...(missionKind !== "standard" ? { targetMission: { kind: missionKind } } : {}),
@@ -463,6 +471,28 @@ export function ConflictActions({
                 </option>
               ))}
             </select>
+            {frontPlan && frontPlan.fronts.length > 0 && (
+              <select
+                aria-label="Front to attack"
+                value={frontId}
+                onChange={(e) => setFrontId(e.target.value)}
+                style={{
+                  border: `1px solid ${MIL_COLOR.border}`,
+                  background: MIL_COLOR.inset,
+                  color: MIL_COLOR.text,
+                  borderRadius: 8,
+                  padding: "6px 10px",
+                  font: `500 11px ${mono}`,
+                }}
+              >
+                <option value="">Whole line</option>
+                {frontPlan.fronts.map((front) => (
+                  <option key={front.id} value={front.id}>
+                    {front.name}
+                  </option>
+                ))}
+              </select>
+            )}
             <button onClick={declare} style={btn("gold")}>
               Declare offensive
             </button>
@@ -536,7 +566,7 @@ export function ConflictActions({
               type="button"
               onClick={() =>
                 sendOccupationAction(
-                  { action: "set_tactic", tactic, reconLevel },
+                  { action: "set_tactic", tactic, reconLevel, ...(frontId ? { frontId } : {}) },
                   `Defensive tactic set to ${COMMANDER_TACTIC_LABELS[tactic]}.`
                 )
               }
@@ -594,7 +624,8 @@ export function ConflictActions({
               }
               style={btn("plain")}
             >
-              Fund resistance
+              Fund resistance ({Math.round(RESISTANCE_FUNDING_TIERS[2].treasuryShare * 1000) / 10}%
+              of the yearly defense budget)
             </button>
           </div>
 

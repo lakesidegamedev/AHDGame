@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  POSITION_BY_ELECTION_TYPE,
   positionForElectionType,
   isMultiSeatMethod,
   isListTierMethod,
@@ -29,6 +30,17 @@ describe("positionForElectionType", () => {
     ]) {
       expect(positionForElectionType(t)).toBe("lowerChamber");
     }
+  });
+
+  it("counts every national chamber race as a multi-seat race", () => {
+    const chambers = Object.entries(POSITION_BY_ELECTION_TYPE)
+      .filter(([, position]) => position === "lowerChamber" || position === "upperChamber")
+      .map(([type]) => type)
+      // US Senate classes elect one senator a state; larger senates pass a seat total.
+      .filter((type) => type !== "senate");
+    expect(chambers).toContain("dumaDeputy");
+    expect(chambers).toContain("radaDeputy");
+    expect(chambers.filter((type) => !MULTI_SEAT_TYPES.has(type))).toEqual([]);
   });
 
   it("maps upper-chamber types", () => {
@@ -205,6 +217,7 @@ describe("every configured position holds a valid method", () => {
     "irv",
     "twoRound",
     "pr_hareQuota",
+    "pr_dhondt",
     "pr_sainteLague",
     "ams",
     "electoralCollege",

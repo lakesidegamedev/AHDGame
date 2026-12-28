@@ -7,6 +7,24 @@ export const LBO_MIN_BUYER_EQUITY_SHARE = 0.15;
 export const LBO_MAX_DEBT_TO_EBITDA = 6.0;
 export const LBO_MIN_INTEREST_COVERAGE = 1.5;
 
+export type LboRejection =
+  | "invalid_purchase_price"
+  | "insufficient_equity_share"
+  | "leverage_cap_exceeded"
+  | "insufficient_interest_coverage";
+
+/** New debt two companies can carry between them on their joint yearly earnings. */
+export function leveragedBuyoutDebtRoom(annualEarnings: number, existingDebt: number): number {
+  return Math.max(0, Math.max(0, annualEarnings) * LBO_MAX_DEBT_TO_EBITDA - existingDebt);
+}
+
+/** Opening loan offer: the cash shortfall, kept inside the share a bank will fund. */
+export function suggestedTakeoverLoan(price: number, cash: number): number {
+  const ceiling = price * (1 - LBO_MIN_BUYER_EQUITY_SHARE);
+  const shortfall = price - Math.max(0, cash);
+  return Math.floor(Math.min(ceiling, shortfall > 0 ? shortfall * 1.02 : ceiling));
+}
+
 export interface LboUnderwritingInput {
   purchasePrice: number;
   buyerEquityCash: number;
@@ -25,11 +43,11 @@ export interface LboUnderwritingDecision {
   proFormaDebtToEbitda: number;
   interestCoverage: number;
   maxDebtSupported: number;
-  rejectionReasons: string[];
+  rejectionReasons: LboRejection[];
 }
 
 /**
- * Evaluates a bank commitment letter request for a leveraged buyout using
+ * Judges the loan behind a leveraged buyout on the
  * buyer equity floor (>= 15%), pro-forma leverage (<= 6.0x EBITDA), and
  * interest coverage (>= 1.5x).
  */
@@ -61,12 +79,9 @@ export function evaluateLeveragedBuyout(input: LboUnderwritingInput): LboUnderwr
   const annualDebtInterest = totalProFormaDebt * rate;
   const interestCoverage =
     annualDebtInterest > 0 ? combinedAnnualEbitda / annualDebtInterest : Infinity;
-  const maxDebtSupported = Math.max(
-    0,
-    combinedAnnualEbitda * LBO_MAX_DEBT_TO_EBITDA - existingDebt
-  );
+  const maxDebtSupported = leveragedBuyoutDebtRoom(combinedAnnualEbitda, existingDebt);
 
-  const rejectionReasons: string[] = [];
+  const rejectionReasons: LboRejection[] = [];
   if (price <= 0) rejectionReasons.push("invalid_purchase_price");
   if (equityShare < LBO_MIN_BUYER_EQUITY_SHARE) rejectionReasons.push("insufficient_equity_share");
   if (proFormaDebtToEbitda > LBO_MAX_DEBT_TO_EBITDA) rejectionReasons.push("leverage_cap_exceeded");

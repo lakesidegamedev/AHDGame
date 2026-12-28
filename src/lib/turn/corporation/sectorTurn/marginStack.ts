@@ -249,9 +249,7 @@ function sectorSizeMargins(input: MarginStackInput, stateOwned: boolean) {
   // With gameConfig.soeSizeCostScale on, an SOE pays sprawl on its country's
   // total state sector count instead.
   const effectiveSprawlCount =
-    lookups.sprawlSizeWeightedEnabled === true
-      ? (lookups.corpSectorSprawlWeightByCorpId?.get(corpId) ?? corpSectorCount)
-      : corpSectorCount;
+    lookups.corpSectorSprawlWeightByCorpId?.get(corpId) ?? corpSectorCount;
   const rawSprawlMod = isSprawlExemptSectorType(operatingSectorType)
     ? 0
     : stateOwned

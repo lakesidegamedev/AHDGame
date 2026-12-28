@@ -67,6 +67,8 @@ export const POSITION_BY_ELECTION_TYPE: Readonly<Record<string, ElectionPosition
   vouli: "lowerChamber",
   // BR Chamber of Deputies.
   chamber: "lowerChamber",
+  dumaDeputy: "lowerChamber",
+  radaDeputy: "lowerChamber",
   mxDeputies: "lowerChamber",
   zaNationalAssembly: "lowerChamber",
   arDeputies: "lowerChamber",
