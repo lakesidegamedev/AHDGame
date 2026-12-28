@@ -115,8 +115,12 @@ export interface DiplomaticMediationDoc {
   sideACountry: CountryId;
   sideBCountry: CountryId;
   clauses: PeaceTerm[];
+  /** The principal a demilitarisation clause binds. Set whenever that clause is present. */
+  demilitarises?: CountryId;
   summary: string;
   status: "pending" | "accepted" | "rejected" | "expired";
+  /** The principal that turned the package down. */
+  rejectedBy?: CountryId;
   sideAAccepted: boolean;
   sideBAccepted: boolean;
   createdTurn: number;
@@ -131,7 +135,12 @@ export interface LendLeaseTransferDoc {
   fromCountry: CountryId;
   toCountry: CountryId;
   conflictId?: string;
+  /** Value in dollars, the unit the donor chose. */
   amountAnchor: number;
+  /** What left the donor's treasury, in its own currency. */
+  debitedLocal: number;
+  /** What the recipient received, in its own currency. */
+  creditedLocal: number;
   purpose: "defense_procurement" | "materiel_support" | "expeditionary_grant";
   note: string;
   actorId: string;

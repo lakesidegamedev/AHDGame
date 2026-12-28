@@ -60,6 +60,7 @@ import { ConflictRecord, type ConflictRecordView } from "./ConflictRecord";
 import { conflictToFront } from "@/lib/military/createConflict";
 import { getTheaterState } from "@/lib/db/collections/theaterState";
 import { loadTermSettlement } from "@/lib/settlement/queries/termSettlement";
+import { loadWarResponse } from "@/lib/military/queries/warResponse";
 import { loadCountryNameOverrides } from "@/lib/country/countryIdentity";
 
 /** How many engagements the record lists, newest first. */
@@ -824,6 +825,19 @@ export default async function ConflictRecordPage({
     chain: viewerCharacterId ? chain : null,
     actions,
     dictate,
+    worldResponse: await loadWarResponse(
+      db,
+      doc,
+      currentTurn,
+      countryNameOf,
+      viewerCountry && authUser?.character
+        ? {
+            countryId: viewerCountry as CountryId,
+            characterId: authUser.character._id,
+            characterName: authUser.character.name,
+          }
+        : null
+    ),
     postedHere,
     employ,
     whoDeclares,

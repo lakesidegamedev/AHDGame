@@ -7,6 +7,8 @@ import { controlSplitDisplay } from "../controlDisplay";
 import type { ConflictTier } from "@/lib/military/conflictVisibility";
 import type { ForceRow, RecordBattleRow, SideForce } from "./conflictRecordView";
 import { ConflictActions } from "./ConflictActions";
+import { WorldResponsePanel } from "./WorldResponsePanel";
+import type { WarResponseView } from "@/lib/military/queries/warResponse";
 import { TheaterFrontsPanel, type FrontPlanView } from "./TheaterFrontsPanel";
 import { DictateTermsPanel, type DictateTermsView } from "./DictateTermsPanel";
 import { isConflictConcluded } from "@/lib/military/conflictLifecycle";
@@ -144,6 +146,8 @@ export interface ConflictRecordView {
    * side never see it.
    */
   dictate: DictateTermsView | null;
+  /** What countries outside the war have done, and what the viewer may do. */
+  worldResponse?: WarResponseView;
   /** Everything ConflictActions needs; null when the viewer may not act here. */
   actions: {
     theaterId: string;
@@ -822,6 +826,8 @@ export function ConflictRecord({ conflict: c }: { conflict: ConflictRecordView }
             {publicOnly && <HowThisFrontMoves whoDeclares={c.whoDeclares} />}
           </div>
         </div>
+
+        {c.worldResponse && <WorldResponsePanel view={c.worldResponse} />}
 
         {c.battles.length === 0 && c.engagements === 0 && c.unopposedAdvances === 0 ? (
           <div

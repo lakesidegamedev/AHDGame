@@ -470,7 +470,7 @@ export async function loadDiplomacyHub(db: Db): Promise<DiplomacyHubSnapshot> {
       .toArray(),
     bilateralStandingCollection<BilateralStandingDoc>(db).find({}).limit(200).toArray(),
     diplomaticMediationsCollection<DiplomaticMediationDoc>(db)
-      .find({ status: "pending" })
+      .find({ status: "pending", expiresTurn: { $gt: currentTurn } })
       .sort({ createdAt: -1 })
       .limit(30)
       .toArray(),

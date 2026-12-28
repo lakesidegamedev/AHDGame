@@ -85,6 +85,21 @@ areas: [backend, frontend]
 - Company pages show a conduct score out of 100 with each reason behind it:
   board reputation, competition cases, defaulted loans and licence orders.
 
+## The world's part in a war
+
+- Every war page now shows what other countries have done about it: money and
+  arms sent, embargoes, refugees taken in and peace proposals.
+- A country outside a war, such as the one in Ukraine, can act from that page. It
+  can fund a side, take in refugees, embargo a side or offer to mediate.
+- A mediated peace now works. Both governments leading the war must sign, and
+  then the war ends on those terms. Governments without a player answer at once.
+  Tired and losing governments are the most likely to sign.
+- Refugees are real people who move between regions, within migration limits and
+  asylum law. The host pays for their services for 24 turns.
+- Arms money goes to the recipient's defense account. Transfers are converted
+  between currencies, so sending yen to a dollar country no longer multiplies
+  the money.
+
 ## Fixes
 
 - Worlds with merged US regions no longer fail on the officials page, on field
