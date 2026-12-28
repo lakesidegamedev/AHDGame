@@ -859,7 +859,7 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
       {isCombinedPolicyView && (
         <CentralBankCombinedView
           countryId={countryId}
-          currency={COUNTRY_CURRENCY_MAP[countryId]}
+          currency={data.currencyCode ?? COUNTRY_CURRENCY_MAP[countryId]}
           bankApiBasePath={bankApiBasePath}
           data={data}
           executiveLabel={executiveLabel}
@@ -938,7 +938,7 @@ export default function CentralBankClient({ countryId, apiBasePath, members, chr
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <CentralBankSupervisionTab
             countryId={countryId}
-            currency={COUNTRY_CURRENCY_MAP[countryId]}
+            currency={data.currencyCode ?? COUNTRY_CURRENCY_MAP[countryId]}
             policyTools={data.policyTools}
             onChanged={fetchData}
           />
