@@ -39,6 +39,35 @@ const rateOf = (id: string) => getGdpAnchorRate(id as never, "1953-default");
 const worldPreset = (db: MockDb, preset: string) =>
   db.collection("gameState").findOne.mockResolvedValue({ _id: "current", preset });
 
+describe("quoteFundedOrganizationTribute", () => {
+  it("bills the payer in its own money at the rate the game trades it", async () => {
+    const { quoteFundedOrganizationTribute } = await import("./tribute");
+    // Francs per anchor. Dividing by this instead of multiplying billed France
+    // about a hundred-thousandth of what it owed.
+    const francs = 350;
+    const context = {
+      turn: 3,
+      preset: "1953-default",
+      budgetCurrencies: new Map([["FR", "FRF"]]),
+      rates: new Map([
+        ["FRF", francs],
+        ["USD", 1],
+      ]),
+    };
+    const move = quoteFundedOrganizationTribute(
+      context as never,
+      "NATO",
+      "FR",
+      "US",
+      ONE_TRILLION_IN_USD_MILLIONS,
+      0.005
+    );
+    const owed = perTurnUsd(ONE_TRILLION_IN_USD_MILLIONS);
+    expect(move?.source.amount).toBe(Math.round(owed * francs));
+    expect(move?.destination.amount).toBeCloseTo(owed, 0);
+  });
+});
+
 describe("chargeOrganizationTribute", () => {
   let db: MockDb;
   let budgetUpdateOne = vi.fn<(...args: unknown[]) => void>();

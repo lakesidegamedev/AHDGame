@@ -98,7 +98,7 @@ export function quoteFundedOrganizationTribute(
 ): OrganizationFundedCashMove | undefined {
   const owedUsd = tributeOwedUsd(gdpUsdMillions, rateAnnual);
   if (!(Math.round(owedUsd / getGdpAnchorRate(currencyCountryId, context.preset)) > 0)) return;
-  const owedLocal = Math.round(owedUsd / organizationTreasuryLocalPerAnchor(context, payer));
+  const owedLocal = Math.round(owedUsd * organizationTreasuryLocalPerAnchor(context, payer));
   if (!(owedLocal > 0)) return;
   return organizationContributionMove(
     context,
