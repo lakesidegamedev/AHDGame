@@ -1,0 +1,342 @@
+/**
+ * The European integration ladder: treaties open when the ones beneath them have
+ * been in force long enough, never on a calendar date, so a world can integrate
+ * earlier, later, in another order or not at all.
+ *
+ * Every treaty needs national decisions. This module only decides what may open,
+ * what those decisions add up to, and which powers members have pooled; it never
+ * reads the clock or the database.
+ */
+export const EUROPEAN_TREATY_IDS = [
+  "coal_steel",
+  "defence_community",
+  "political_community",
+  "economic_community",
+  "customs_union",
+  "monetary_system",
+  "single_market",
+  "common_currency",
+  "federal_constitution",
+] as const;
+export type EuropeanTreatyId = (typeof EUROPEAN_TREATY_IDS)[number];
+
+export const POOLED_POWERS = [
+  "heavy_industry",
+  "defence",
+  "foreign_policy",
+  "tariffs",
+  "market_rules",
+  "monetary_policy",
+  "federal_budget",
+] as const;
+export type PooledPower = (typeof POOLED_POWERS)[number];
+
+/**
+ * - `unanimous`: one rejection fails the treaty for everyone.
+ * - `willing`: once all have decided, those in favour go ahead without the rest.
+ */
+export type TreatyApproval = "unanimous" | "willing";
+
+export interface EuropeanTreatyDef {
+  id: EuropeanTreatyId;
+  /** Any one of these groups is enough; every treaty inside a group is needed. */
+  prerequisites: readonly (readonly EuropeanTreatyId[])[];
+  /** Turns every prerequisite in the group must have been in force. */
+  settledTurns: number;
+  approval: TreatyApproval;
+  minimumParties: number;
+  powers: readonly PooledPower[];
+}
+
+/** Turns before a failed treaty can be put to the members again. */
+export const FAILED_TREATY_RETRY_TURNS = 48;
+
+export const EUROPEAN_TREATIES: Readonly<Record<EuropeanTreatyId, EuropeanTreatyDef>> = {
+  coal_steel: {
+    id: "coal_steel",
+    prerequisites: [[]],
+    settledTurns: 0,
+    approval: "unanimous",
+    minimumParties: 2,
+    powers: ["heavy_industry"],
+  },
+  defence_community: {
+    id: "defence_community",
+    prerequisites: [["coal_steel"]],
+    settledTurns: 0,
+    approval: "unanimous",
+    minimumParties: 3,
+    powers: ["defence"],
+  },
+  political_community: {
+    id: "political_community",
+    prerequisites: [["defence_community"]],
+    settledTurns: 24,
+    approval: "willing",
+    minimumParties: 3,
+    powers: ["foreign_policy"],
+  },
+  economic_community: {
+    id: "economic_community",
+    prerequisites: [["coal_steel"]],
+    settledTurns: 48,
+    approval: "unanimous",
+    minimumParties: 3,
+    powers: ["market_rules"],
+  },
+  customs_union: {
+    id: "customs_union",
+    prerequisites: [["economic_community"]],
+    settledTurns: 48,
+    approval: "unanimous",
+    minimumParties: 3,
+    powers: ["tariffs"],
+  },
+  monetary_system: {
+    id: "monetary_system",
+    prerequisites: [["customs_union"]],
+    settledTurns: 48,
+    approval: "willing",
+    minimumParties: 3,
+    powers: [],
+  },
+  single_market: {
+    id: "single_market",
+    prerequisites: [["customs_union"]],
+    settledTurns: 96,
+    approval: "unanimous",
+    minimumParties: 3,
+    powers: ["market_rules"],
+  },
+  common_currency: {
+    id: "common_currency",
+    prerequisites: [["monetary_system", "single_market"]],
+    settledTurns: 48,
+    approval: "willing",
+    minimumParties: 2,
+    powers: ["monetary_policy"],
+  },
+  // Two roads: a political union built on a shared army, or on a shared currency.
+  federal_constitution: {
+    id: "federal_constitution",
+    prerequisites: [
+      ["political_community", "customs_union"],
+      ["single_market", "common_currency"],
+    ],
+    settledTurns: 48,
+    approval: "willing",
+    minimumParties: 2,
+    powers: ["federal_budget", "foreign_policy", "defence"],
+  },
+};
+
+export interface TreatyDecision {
+  approved: boolean;
+  /** The bill or government act that decided. A replay of it changes nothing. */
+  decisionId: string;
+  turn: number;
+}
+
+export interface TreatyRecord {
+  status: "open" | "in_force" | "failed";
+  openedTurn: number;
+  /** Signatories while open; members once in force. */
+  parties: readonly string[];
+  decisions: Readonly<Record<string, TreatyDecision>>;
+  effectiveTurn?: number;
+  failedTurn?: number;
+}
+
+export type IntegrationLadder = Readonly<Partial<Record<EuropeanTreatyId, TreatyRecord>>>;
+
+const COAL_STEEL_SIX = ["BE", "DE", "FR", "IT", "LU", "NL"] as const;
+
+/** Early 1953: the coal and steel pool works, the shared army is signed but unratified. */
+export function openingLadder1953(turn: number): IntegrationLadder {
+  return {
+    coal_steel: {
+      status: "in_force",
+      openedTurn: turn,
+      effectiveTurn: turn,
+      parties: [...COAL_STEEL_SIX],
+      decisions: {},
+    },
+    defence_community: {
+      status: "open",
+      openedTurn: turn,
+      parties: [...COAL_STEEL_SIX],
+      decisions: {},
+    },
+  };
+}
+
+function settledGroup(
+  ladder: IntegrationLadder,
+  def: EuropeanTreatyDef,
+  turn: number
+): readonly EuropeanTreatyId[] | undefined {
+  return def.prerequisites.find((group) =>
+    group.every((id) => {
+      const record = ladder[id];
+      return (
+        record?.status === "in_force" && turn - (record.effectiveTurn ?? turn) >= def.settledTurns
+      );
+    })
+  );
+}
+
+/** Countries bound by every treaty in the group that unlocks this one. */
+export function eligibleSignatories(
+  ladder: IntegrationLadder,
+  id: EuropeanTreatyId,
+  turn: number
+): string[] {
+  const group = settledGroup(ladder, EUROPEAN_TREATIES[id], turn);
+  if (!group || group.length === 0) return [];
+  const [first, ...rest] = group.map((need) => ladder[need]!.parties);
+  return first.filter((country) => rest.every((parties) => parties.includes(country)));
+}
+
+export type TreatyRefusal =
+  | "already_open"
+  | "already_in_force"
+  | "recently_failed"
+  | "prerequisites_unmet"
+  | "too_few_signatories";
+
+export function treatyRefusal(
+  ladder: IntegrationLadder,
+  id: EuropeanTreatyId,
+  turn: number
+): TreatyRefusal | null {
+  const def = EUROPEAN_TREATIES[id];
+  const record = ladder[id];
+  if (record?.status === "open") return "already_open";
+  if (record?.status === "in_force") return "already_in_force";
+  if (record?.status === "failed" && turn - record.failedTurn! < FAILED_TREATY_RETRY_TURNS)
+    return "recently_failed";
+  if (!settledGroup(ladder, def, turn)) return "prerequisites_unmet";
+  if (eligibleSignatories(ladder, id, turn).length < def.minimumParties)
+    return "too_few_signatories";
+  return null;
+}
+
+export function openTreaty(
+  ladder: IntegrationLadder,
+  id: EuropeanTreatyId,
+  turn: number
+): IntegrationLadder {
+  if (treatyRefusal(ladder, id, turn)) return ladder;
+  return {
+    ...ladder,
+    [id]: {
+      status: "open",
+      openedTurn: turn,
+      parties: eligibleSignatories(ladder, id, turn),
+      decisions: {},
+    },
+  };
+}
+
+/** Add up the decisions so far. Undecided signatories keep the treaty open. */
+function resolve(def: EuropeanTreatyDef, record: TreatyRecord, turn: number): TreatyRecord {
+  const approving = record.parties.filter((country) => record.decisions[country]?.approved);
+  const rejecting = record.parties.filter(
+    (country) => record.decisions[country]?.approved === false
+  );
+  const failed = { ...record, status: "failed" as const, failedTurn: turn };
+  if (record.parties.length < def.minimumParties) return failed;
+  if (def.approval === "unanimous" && rejecting.length > 0) return failed;
+  if (record.parties.length - rejecting.length < def.minimumParties) return failed;
+  if (approving.length + rejecting.length < record.parties.length) return record;
+  return { ...record, status: "in_force", parties: approving, effectiveTurn: turn };
+}
+
+export function decideTreaty(
+  ladder: IntegrationLadder,
+  id: EuropeanTreatyId,
+  countryId: string,
+  decision: TreatyDecision
+): IntegrationLadder {
+  const record = ladder[id];
+  if (record?.status !== "open" || !record.parties.includes(countryId)) return ladder;
+  const previous = record.decisions[countryId];
+  if (previous && (previous.decisionId === decision.decisionId || previous.turn > decision.turn))
+    return ladder;
+  const decided = { ...record, decisions: { ...record.decisions, [countryId]: decision } };
+  return { ...ladder, [id]: resolve(EUROPEAN_TREATIES[id], decided, decision.turn) };
+}
+
+/** A newcomer joins a treaty in force once it and every current member agree. */
+export function accedeToTreaty(
+  ladder: IntegrationLadder,
+  id: EuropeanTreatyId,
+  countryId: string,
+  consenting: readonly string[]
+): IntegrationLadder {
+  const record = ladder[id];
+  if (record?.status !== "in_force" || record.parties.includes(countryId)) return ladder;
+  if (![countryId, ...record.parties].every((country) => consenting.includes(country)))
+    return ladder;
+  // Members of an upper treaty must already carry the obligations beneath it.
+  const grounded = EUROPEAN_TREATIES[id].prerequisites.some((group) =>
+    group.every((need) => ladder[need]?.parties.includes(countryId))
+  );
+  if (!grounded) return ladder;
+  return { ...ladder, [id]: { ...record, parties: [...record.parties, countryId] } };
+}
+
+function stillGrounded(ladder: IntegrationLadder, id: EuropeanTreatyId, countryId: string) {
+  return EUROPEAN_TREATIES[id].prerequisites.some((group) =>
+    group.every(
+      (need) => ladder[need]?.status === "in_force" && ladder[need].parties.includes(countryId)
+    )
+  );
+}
+
+/**
+ * Leaving a treaty also leaves everything built on it. A treaty left with too
+ * few members lapses, which can in turn bring down the ones above it.
+ */
+export function leaveTreaty(
+  ladder: IntegrationLadder,
+  id: EuropeanTreatyId,
+  countryId: string,
+  turn: number
+): IntegrationLadder {
+  if (!ladder[id]?.parties.includes(countryId)) return ladder;
+  const next: Partial<Record<EuropeanTreatyId, TreatyRecord>> = { ...ladder };
+  // Treaty ids are listed bottom up, so one pass settles every dependant.
+  for (const treatyId of EUROPEAN_TREATY_IDS) {
+    const record = next[treatyId];
+    if (!record || record.status === "failed") continue;
+    const parties = record.parties.filter(
+      (country) =>
+        !(treatyId === id && country === countryId) && stillGrounded(next, treatyId, country)
+    );
+    if (parties.length === record.parties.length) continue;
+    const reduced = { ...record, parties };
+    next[treatyId] =
+      parties.length < EUROPEAN_TREATIES[treatyId].minimumParties
+        ? { ...reduced, status: "failed", failedTurn: turn }
+        : record.status === "open"
+          ? resolve(EUROPEAN_TREATIES[treatyId], reduced, turn)
+          : reduced;
+  }
+  return next;
+}
+
+export function pooledPowers(ladder: IntegrationLadder, countryId: string): PooledPower[] {
+  const held = new Set<PooledPower>();
+  for (const id of EUROPEAN_TREATY_IDS) {
+    const record = ladder[id];
+    if (record?.status !== "in_force" || !record.parties.includes(countryId)) continue;
+    for (const power of EUROPEAN_TREATIES[id].powers) held.add(power);
+  }
+  return POOLED_POWERS.filter((power) => held.has(power));
+}
+
+/** Share of the poolable powers a country has handed over, 0 to 100. */
+export function centralization(ladder: IntegrationLadder, countryId: string): number {
+  return Math.round((pooledPowers(ladder, countryId).length / POOLED_POWERS.length) * 100);
+}

@@ -1,0 +1,172 @@
+import { describe, expect, it } from "vitest";
+import {
+  EUROPEAN_TREATIES,
+  EUROPEAN_TREATY_IDS,
+  FAILED_TREATY_RETRY_TURNS,
+  accedeToTreaty,
+  centralization,
+  decideTreaty,
+  eligibleSignatories,
+  leaveTreaty,
+  openTreaty,
+  openingLadder1953,
+  pooledPowers,
+  treatyRefusal,
+  type EuropeanTreatyId,
+  type IntegrationLadder,
+} from "./integrationLadder";
+
+const SIX = ["BE", "DE", "FR", "IT", "LU", "NL"];
+
+function decideAll(
+  ladder: IntegrationLadder,
+  id: EuropeanTreatyId,
+  turn: number,
+  against: string[] = []
+): IntegrationLadder {
+  return ladder[id]!.parties.reduce(
+    (state, country) =>
+      decideTreaty(state, id, country, {
+        approved: !against.includes(country),
+        decisionId: `${id}:${country}:${turn}`,
+        turn,
+      }),
+    ladder
+  );
+}
+
+/** Pass a treaty at the first turn it can open. */
+function pass(ladder: IntegrationLadder, id: EuropeanTreatyId, turn: number, against?: string[]) {
+  expect(treatyRefusal(ladder, id, turn)).toBeNull();
+  return decideAll(openTreaty(ladder, id, turn), id, turn, against);
+}
+
+function customsUnionLadder() {
+  let ladder = pass(openingLadder1953(1), "economic_community", 49);
+  ladder = pass(ladder, "customs_union", 97);
+  return ladder;
+}
+
+describe("European integration ladder", () => {
+  it("lists every treaty after the ones it can be built on", () => {
+    EUROPEAN_TREATY_IDS.forEach((id, index) => {
+      for (const need of EUROPEAN_TREATIES[id].prerequisites.flat())
+        expect(EUROPEAN_TREATY_IDS.indexOf(need)).toBeLessThan(index);
+    });
+  });
+
+  it("opens 1953 with coal and steel pooled and the shared army undecided", () => {
+    const ladder = openingLadder1953(1);
+    expect(pooledPowers(ladder, "FR")).toEqual(["heavy_industry"]);
+    expect(pooledPowers(ladder, "UK")).toEqual([]);
+    expect(treatyRefusal(ladder, "defence_community", 1)).toBe("already_open");
+    expect(treatyRefusal(ladder, "common_currency", 1)).toBe("prerequisites_unmet");
+  });
+
+  it("follows history when France rejects the shared army, and allows another try later", () => {
+    const failed = decideTreaty(openingLadder1953(1), "defence_community", "FR", {
+      approved: false,
+      decisionId: "bill-1",
+      turn: 80,
+    });
+    expect(failed.defence_community?.status).toBe("failed");
+    expect(treatyRefusal(failed, "defence_community", 81)).toBe("recently_failed");
+    expect(treatyRefusal(failed, "defence_community", 80 + FAILED_TREATY_RETRY_TURNS)).toBeNull();
+    // The economic road stays open.
+    expect(treatyRefusal(failed, "economic_community", 81)).toBeNull();
+  });
+
+  it("reaches a federation through the shared army without a common currency", () => {
+    let ladder = decideAll(openingLadder1953(1), "defence_community", 10);
+    ladder = pass(ladder, "political_community", 34);
+    ladder = pass(ladder, "economic_community", 49);
+    ladder = pass(ladder, "customs_union", 97);
+    ladder = pass(ladder, "federal_constitution", 145);
+    expect(ladder.common_currency).toBeUndefined();
+    expect(pooledPowers(ladder, "DE")).toEqual([
+      "heavy_industry",
+      "defence",
+      "foreign_policy",
+      "tariffs",
+      "market_rules",
+      "federal_budget",
+    ]);
+    expect(centralization(ladder, "DE")).toBe(86);
+  });
+
+  it("waits for every signatory and ignores outsiders and replays", () => {
+    const start = openingLadder1953(1);
+    const vote = { approved: true, decisionId: "a", turn: 5 };
+    const one = decideTreaty(start, "defence_community", "DE", vote);
+    expect(one.defence_community?.status).toBe("open");
+    expect(decideTreaty(one, "defence_community", "UK", vote)).toBe(one);
+    expect(decideTreaty(one, "defence_community", "DE", { ...vote, approved: false })).toBe(one);
+    expect(
+      decideTreaty(one, "defence_community", "DE", { ...vote, decisionId: "b", turn: 4 })
+    ).toBe(one);
+  });
+
+  it("lets the willing go ahead with a currency and leaves the others outside", () => {
+    let ladder = pass(customsUnionLadder(), "monetary_system", 145);
+    ladder = pass(ladder, "single_market", 193);
+    ladder = pass(ladder, "common_currency", 241, ["IT"]);
+    expect(ladder.common_currency?.status).toBe("in_force");
+    expect(pooledPowers(ladder, "IT")).not.toContain("monetary_policy");
+    expect(pooledPowers(ladder, "FR")).toContain("monetary_policy");
+  });
+
+  it("fails a treaty for the willing as soon as too few could remain", () => {
+    let ladder = openTreaty(customsUnionLadder(), "monetary_system", 145);
+    for (const country of SIX.slice(0, 4))
+      ladder = decideTreaty(ladder, "monetary_system", country, {
+        approved: false,
+        decisionId: country,
+        turn: 146,
+      });
+    expect(ladder.monetary_system?.status).toBe("failed");
+  });
+
+  it("admits a newcomer only with everyone's consent and the treaties beneath", () => {
+    const ladder = customsUnionLadder();
+    const everyone = [...SIX, "UK"];
+    expect(accedeToTreaty(ladder, "customs_union", "UK", everyone)).toBe(ladder);
+    expect(accedeToTreaty(ladder, "coal_steel", "UK", ["UK", "DE"])).toBe(ladder);
+    let joined = accedeToTreaty(ladder, "coal_steel", "UK", everyone);
+    joined = accedeToTreaty(joined, "economic_community", "UK", everyone);
+    joined = accedeToTreaty(joined, "customs_union", "UK", everyone);
+    expect(pooledPowers(joined, "UK")).toEqual(["heavy_industry", "tariffs", "market_rules"]);
+    expect(eligibleSignatories(joined, "monetary_system", 145)).toContain("UK");
+  });
+
+  it("takes a leaver out of everything built on the treaty it left", () => {
+    const left = leaveTreaty(customsUnionLadder(), "coal_steel", "FR", 200);
+    for (const id of ["coal_steel", "economic_community", "customs_union"] as const) {
+      expect(left[id]?.status).toBe("in_force");
+      expect(left[id]?.parties).not.toContain("FR");
+    }
+    expect(centralization(left, "FR")).toBe(0);
+    expect(centralization(left, "DE")).toBeGreaterThan(0);
+  });
+
+  it("lapses upper treaties when the base no longer has enough members", () => {
+    let ladder = customsUnionLadder();
+    for (const country of ["FR", "IT", "BE", "NL"])
+      ladder = leaveTreaty(ladder, "economic_community", country, 200);
+    expect(ladder.economic_community?.status).toBe("failed");
+    expect(ladder.customs_union?.status).toBe("failed");
+    expect(ladder.coal_steel?.status).toBe("in_force");
+    expect(pooledPowers(ladder, "DE")).toEqual(["heavy_industry"]);
+  });
+
+  it("settles an open treaty when the last undecided signatory leaves", () => {
+    let ladder = openTreaty(customsUnionLadder(), "monetary_system", 145);
+    for (const country of SIX.filter((c) => c !== "LU"))
+      ladder = decideTreaty(ladder, "monetary_system", country, {
+        approved: true,
+        decisionId: country,
+        turn: 146,
+      });
+    ladder = leaveTreaty(ladder, "customs_union", "LU", 147);
+    expect(ladder.monetary_system).toMatchObject({ status: "in_force", effectiveTurn: 147 });
+  });
+});
