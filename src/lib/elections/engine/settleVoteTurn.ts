@@ -302,6 +302,10 @@ export async function settleVoteTurn(context: AccumulateVoteTurnStageContext): P
     {
       includeInfluenceInAppeal: false,
       useNationalInfluenceForReach: false,
+      nationalPresidentialBallot:
+        context.isGeneralElection &&
+        context.stateId === context.electionCountryId &&
+        context.election.electionType === "president",
       votingSystem: context.state.votingSystem ?? "fptp",
       isGeneralElection: context.isGeneralElection,
       isOnePartyState,
