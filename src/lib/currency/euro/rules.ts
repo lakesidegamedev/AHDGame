@@ -87,12 +87,20 @@ export function planEuroSettlement(input: {
   consentedCountries: readonly CountryId[];
   rates: Partial<Record<CurrencyCode, number>>;
   existing?: EuroMonetaryUnion;
+  /** Members of a common currency treaty in force. It replaces the date, roster and founders. */
+  treatyMembers?: readonly string[];
   /** Preserve an enabled old save as an already-authorized settlement. */
   legacyEnabled?: boolean;
 }): { union: EuroMonetaryUnion | undefined; addedCountries: CountryId[]; pending: boolean } {
-  const consent = [...new Set(input.consentedCountries)];
+  const treaty = input.treatyMembers;
+  const issuers = new Set<string>(Object.keys(COUNTRY_CURRENCY_MAP));
+  const consent = treaty
+    ? treaty.filter((country): country is CountryId => issuers.has(country))
+    : [...new Set(input.consentedCountries)];
+  // The anchor's currency carries the union, so it cannot start without the anchor.
+  const founders = treaty ? EU_EUROZONE_MEMBERS.slice(0, 1) : EU_EUROZONE_MEMBERS;
   const legacy = input.legacyEnabled === true && !input.existing;
-  if (!legacy && input.europeanStage === "community") {
+  if (!legacy && !treaty && input.europeanStage === "community") {
     return {
       union: input.existing,
       addedCountries: [],
@@ -100,19 +108,18 @@ export function planEuroSettlement(input: {
     };
   }
   const candidates = legacy ? [...new Set([...EU_EUROZONE_MEMBERS, ...consent])] : consent;
-  const available = legacy || (Number.isFinite(input.year) && input.year >= 1999);
+  const available =
+    legacy || treaty !== undefined || (Number.isFinite(input.year) && input.year >= 1999);
   const eligible = candidates.filter(
     (country) =>
       available &&
-      (legacy || input.europeanMembers.includes(country)) &&
+      (legacy || treaty !== undefined || input.europeanMembers.includes(country)) &&
       getCountryIdForCurrency(COUNTRY_CURRENCY_MAP[country]) === country
   );
   if (
     !input.existing &&
     !legacy &&
-    (input.year < 1999 ||
-      !Number.isFinite(input.year) ||
-      !EU_EUROZONE_MEMBERS.every((country) => eligible.includes(country)))
+    (!available || !founders.every((country) => eligible.includes(country)))
   ) {
     return { union: undefined, addedCountries: [], pending: true };
   }
@@ -155,7 +162,7 @@ export function planEuroSettlement(input: {
     addedCountries.push(countryId);
   }
   // Never publish a partly materialized founding compact because a rate was missing.
-  if (!input.existing && !EU_EUROZONE_MEMBERS.every((country) => union.members[country])) {
+  if (!input.existing && !founders.every((country) => union.members[country])) {
     return { union: undefined, addedCountries: [], pending: true };
   }
   if (addedCountries.length > 0) union.revision += 1;

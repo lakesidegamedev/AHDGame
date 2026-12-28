@@ -140,6 +140,17 @@
         "single_market": "European Single Market",
         "common_currency": "European Common Currency",
         "federal_constitution": "European Federal Constitution"
+      },
+      "effects": {
+        "coal_steel": "No direct effect. Opens the way to the defence and economic communities.",
+        "defence_community": "Members with an active government defend each other when one is attacked.",
+        "political_community": "No direct effect. One road to a federal constitution.",
+        "economic_community": "No direct effect. Opens the way to the customs union.",
+        "customs_union": "Members cannot charge tariffs on each other.",
+        "monetary_system": "No direct effect. Needed for the common currency.",
+        "single_market": "No direct effect. Needed for the common currency.",
+        "common_currency": "Members with their own currency share one monetary policy at fixed rates. Germany must take part, and there is no way out.",
+        "federal_constitution": "Members with an active government defend each other when one is attacked."
       }
     }
   }

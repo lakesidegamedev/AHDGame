@@ -304,6 +304,32 @@ export function accedeToTreaty(
   return { ...ladder, [id]: { ...record, parties: [...record.parties, countryId] } };
 }
 
+/** Every treaty beneath this one on any road up to it, itself included. */
+function foundations(id: EuropeanTreatyId): Set<EuropeanTreatyId> {
+  const found = new Set<EuropeanTreatyId>([id]);
+  for (const need of EUROPEAN_TREATIES[id].prerequisites.flat())
+    for (const below of foundations(need)) found.add(below);
+  return found;
+}
+const CURRENCY_FOUNDATIONS = foundations("common_currency");
+
+/** Converted money cannot be unconverted, so a currency member keeps what it rests on. */
+export function boundByCurrency(
+  ladder: IntegrationLadder,
+  id: EuropeanTreatyId,
+  countryId: string
+): boolean {
+  return (
+    CURRENCY_FOUNDATIONS.has(id) && treatyMembers(ladder, "common_currency").includes(countryId)
+  );
+}
+
+/** Countries currently bound by a treaty in force. */
+export function treatyMembers(ladder: IntegrationLadder, id: EuropeanTreatyId): readonly string[] {
+  const record = ladder[id];
+  return record?.status === "in_force" ? record.parties : [];
+}
+
 function stillGrounded(ladder: IntegrationLadder, id: EuropeanTreatyId, countryId: string) {
   return EUROPEAN_TREATIES[id].prerequisites.some((group) =>
     group.every(
@@ -322,7 +348,8 @@ export function leaveTreaty(
   countryId: string,
   turn: number
 ): IntegrationLadder {
-  if (!ladder[id]?.parties.includes(countryId)) return ladder;
+  if (!ladder[id]?.parties.includes(countryId) || boundByCurrency(ladder, id, countryId))
+    return ladder;
   const next: Partial<Record<EuropeanTreatyId, TreatyRecord>> = { ...ladder };
   // Treaty ids are listed bottom up, so one pass settles every dependant.
   for (const treatyId of EUROPEAN_TREATY_IDS) {
@@ -334,14 +361,32 @@ export function leaveTreaty(
     );
     if (parties.length === record.parties.length) continue;
     const reduced = { ...record, parties };
+    const holdsCurrency = parties.some((country) => boundByCurrency(ladder, treatyId, country));
     next[treatyId] =
-      parties.length < EUROPEAN_TREATIES[treatyId].minimumParties
+      parties.length < EUROPEAN_TREATIES[treatyId].minimumParties && !holdsCurrency
         ? { ...reduced, status: "failed", failedTurn: turn }
         : record.status === "open"
           ? resolve(EUROPEAN_TREATIES[treatyId], reduced, turn)
           : reduced;
   }
   return next;
+}
+
+/** Countries that have handed a power to a treaty, with the turn each did so. */
+export function poolingSince(
+  ladder: IntegrationLadder,
+  power: PooledPower
+): Map<string, { treaty: EuropeanTreatyId; turn: number }> {
+  const since = new Map<string, { treaty: EuropeanTreatyId; turn: number }>();
+  for (const treaty of EUROPEAN_TREATY_IDS) {
+    if (!EUROPEAN_TREATIES[treaty].powers.includes(power)) continue;
+    const turn = ladder[treaty]?.effectiveTurn ?? 0;
+    for (const country of treatyMembers(ladder, treaty)) {
+      const earlier = since.get(country);
+      if (!earlier || turn < earlier.turn) since.set(country, { treaty, turn });
+    }
+  }
+  return since;
 }
 
 export function pooledPowers(ladder: IntegrationLadder, countryId: string): PooledPower[] {

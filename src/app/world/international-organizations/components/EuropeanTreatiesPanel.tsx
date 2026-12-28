@@ -38,6 +38,7 @@ export function EuropeanTreatiesPanel({
                   {t(`status.${record?.status ?? "unopened"}`)}
                 </span>
               </div>
+              <p className="mt-1 text-body text-muted">{t(`effects.${id}`)}</p>
               {record?.status === "open" && (
                 <>
                   <p className="mt-1 text-body text-muted">

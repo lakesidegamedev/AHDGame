@@ -1,4 +1,6 @@
 import { europeanCommonMarketPairs } from "@/lib/internationalOrganizations/europeanIntegration/rules";
+import { loadIntegrationLadder } from "@/lib/internationalOrganizations/europeanIntegration/ladderService";
+import { poolingSince } from "@/lib/internationalOrganizations/europeanIntegration/rules/integrationLadder";
 import type { OrganizationMembership } from "@/lib/db/types/internationalOrganization";
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
@@ -31,7 +33,7 @@ export async function loadActiveFtaPairs(
   membershipDocs?: readonly Pick<OrganizationMembership, "countryId" | "organizationId">[]
 ): Promise<Set<string>> {
   const col = await getOrganizationLegislationCollection(db);
-  const [active, communityMembers] = await Promise.all([
+  const [active, communityMembers, integration] = await Promise.all([
     col
       .find({ type: "free_trade_agreement", status: "active" }, { projection: { parties: 1 } })
       .toArray(),
@@ -40,6 +42,7 @@ export async function loadActiveFtaPairs(
       : organizationMembershipsCollection(db)
           .find({ organizationId: "EU" }, { projection: { countryId: 1 } })
           .toArray(),
+    loadIntegrationLadder(db),
   ]);
 
   // The Community's common market is a membership obligation, not a second
@@ -48,6 +51,11 @@ export async function loadActiveFtaPairs(
   const pairs = new Set(
     europeanCommonMarketPairs(communityMembers.map((member) => member.countryId))
   );
+  // A customs union is one market: its members cannot tariff each other.
+  if (integration) {
+    const members = [...poolingSince(integration.ladder, "tariffs").keys()];
+    for (const pair of europeanCommonMarketPairs(members)) pairs.add(pair);
+  }
   for (const fta of active) {
     const parties = fta.parties as CountryId[];
     for (let i = 0; i < parties.length; i++) {

@@ -140,6 +140,17 @@
         "single_market": "Europäischer Binnenmarkt",
         "common_currency": "Europäische Gemeinschaftswährung",
         "federal_constitution": "Europäische Bundesverfassung"
+      },
+      "effects": {
+        "coal_steel": "Keine direkte Wirkung. Ebnet den Weg zur Verteidigungs- und Wirtschaftsgemeinschaft.",
+        "defence_community": "Mitglieder mit aktiver Regierung verteidigen einander bei einem Angriff.",
+        "political_community": "Keine direkte Wirkung. Ein Weg zu einer Bundesverfassung.",
+        "economic_community": "Keine direkte Wirkung. Ebnet den Weg zur Zollunion.",
+        "customs_union": "Mitglieder dürfen untereinander keine Zölle erheben.",
+        "monetary_system": "Keine direkte Wirkung. Voraussetzung für die Gemeinschaftswährung.",
+        "single_market": "Keine direkte Wirkung. Voraussetzung für die Gemeinschaftswährung.",
+        "common_currency": "Mitglieder mit eigener Währung teilen eine Geldpolitik zu festen Kursen. Deutschland muss teilnehmen, ein Austritt ist nicht möglich.",
+        "federal_constitution": "Mitglieder mit aktiver Regierung verteidigen einander bei einem Angriff."
       }
     }
   }

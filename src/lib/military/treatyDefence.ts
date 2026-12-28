@@ -26,6 +26,9 @@ import {
   hostSideOf,
   loadCollectiveDefenseEntryBlocks,
 } from "@/lib/military/warEntryPolicy";
+import { readIntegrationLadder } from "@/lib/internationalOrganizations/europeanIntegration/ladderService";
+import { poolingSince } from "@/lib/internationalOrganizations/europeanIntegration/rules/integrationLadder";
+import { EUROPEAN_TREATY_NAMES } from "@/lib/internationalOrganizations/europeanIntegration/rules/treatyDecisions";
 import { announceTreatyEntries } from "@/lib/military/treatyEntryNotice";
 
 /**
@@ -81,7 +84,10 @@ export interface MutualDefenceContext {
 async function loadMutualDefenceContext(db: Db): Promise<MutualDefenceContext> {
   const gs = await (
     await getGameStateCollection(db)
-  ).findOne({ _id: "current" }, { projection: { preset: 1, coldWarEndedTurn: 1 } });
+  ).findOne(
+    { _id: "current" },
+    { projection: { preset: 1, coldWarEndedTurn: 1, europeanLadder: 1 } }
+  );
   const preset = gs?.preset;
   const coldWarEnded = gs?.coldWarEndedTurn != null;
 
@@ -141,6 +147,17 @@ async function loadMutualDefenceContext(db: Db): Promise<MutualDefenceContext> {
         .map((m) => [m.countryId as string, m.joinedTurn ?? 0])
     ),
   }));
+  // A shared European army is a standing pact, bound from the day it took effect.
+  const ladder = readIntegrationLadder(gs);
+  const sharedDefence = ladder ? poolingSince(ladder, "defence") : new Map();
+  if (sharedDefence.size > 0) {
+    pacts.push({
+      organizationId: "european_defence",
+      organizationName: EUROPEAN_TREATY_NAMES.defence_community,
+      basis: "charter",
+      memberJoinedTurn: new Map([...sharedDefence].map(([id, { turn }]) => [id, turn])),
+    });
+  }
   const enabled = new Set<string>(
     Object.entries(access)
       .filter(([, row]) => row.enabledForPlayers === true)

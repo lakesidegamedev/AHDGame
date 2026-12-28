@@ -140,6 +140,17 @@
         "single_market": "Mercato Unico Europeo",
         "common_currency": "Moneta Comune Europea",
         "federal_constitution": "Costituzione Federale Europea"
+      },
+      "effects": {
+        "coal_steel": "Nessun effetto diretto. Apre la strada alle comunità di difesa ed economica.",
+        "defence_community": "I membri con un governo attivo si difendono a vicenda quando uno è attaccato.",
+        "political_community": "Nessun effetto diretto. Una strada verso una costituzione federale.",
+        "economic_community": "Nessun effetto diretto. Apre la strada all'unione doganale.",
+        "customs_union": "I membri non possono imporsi dazi a vicenda.",
+        "monetary_system": "Nessun effetto diretto. Necessario per la moneta comune.",
+        "single_market": "Nessun effetto diretto. Necessario per la moneta comune.",
+        "common_currency": "I membri con una propria valuta condividono la politica monetaria a cambi fissi. La Germania deve partecipare e non si può uscire.",
+        "federal_constitution": "I membri con un governo attivo si difendono a vicenda quando uno è attaccato."
       }
     }
   }

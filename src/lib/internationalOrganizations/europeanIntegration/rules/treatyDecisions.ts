@@ -5,6 +5,7 @@
  */
 import {
   EUROPEAN_TREATY_IDS,
+  boundByCurrency,
   decideTreaty,
   eligibleSignatories,
   leaveTreaty,
@@ -74,7 +75,7 @@ export function mayTakeTreatyAction(
         eligibleSignatories(ladder, id, turn).includes(countryId)
       );
     case "leave":
-      return record?.status === "in_force" && isParty;
+      return record?.status === "in_force" && isParty && !boundByCurrency(ladder, id, countryId);
     default:
       return (
         record?.status === "open" &&

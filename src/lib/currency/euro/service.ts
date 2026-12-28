@@ -3,6 +3,12 @@
  * denomination. reconcileEuroMonetaryUnion publishes fixed conversion once and
  * refreshes the policy read caches used by national lending and savings books.
  */
+import { COUNTRY_CURRENCY_MAP, getCountryIdForCurrency } from "@/lib/constants/currencies";
+import { readIntegrationLadder } from "@/lib/internationalOrganizations/europeanIntegration/ladderService";
+import {
+  treatyMembers as membersOf,
+  type IntegrationLadder,
+} from "@/lib/internationalOrganizations/europeanIntegration/rules/integrationLadder";
 import type { AnyBulkWriteOperation, Db, Filter } from "mongodb";
 import { type CountryId, EU_EUROZONE_MEMBERS } from "@/lib/constants/countriesCore";
 import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
@@ -111,12 +117,22 @@ export async function syncActiveEuroMonetaryPolicy(db: Db, authorityId?: string)
   await syncEuroMonetaryPolicyMembers(db, scope.authorityId, scope.memberCountries);
 }
 
+/** Treaty members that issue their own currency; the rest already use someone else's. */
+function currencyTreatyMembers(ladder: IntegrationLadder): CountryId[] {
+  return (Object.keys(COUNTRY_CURRENCY_MAP) as CountryId[]).filter(
+    (country) =>
+      membersOf(ladder, "common_currency").includes(country) &&
+      getCountryIdForCurrency(COUNTRY_CURRENCY_MAP[country]) === country
+  );
+}
+
 /** Optimistic locking preserves an accession's first conversion quote under retries. */
 export async function reconcileEuroMonetaryUnion(
   db: Db,
   turn: number
 ): Promise<EuroMonetaryUnion | undefined> {
   const states = gameStateCollection(db);
+  // bounded-cas-retry(maxAttempts=3): Retry only when another accession settled the one stored union first.
   for (let attempt = 0; attempt < 3; attempt++) {
     const state = await states.findOne(
       { _id: "current" },
@@ -126,6 +142,7 @@ export async function reconcileEuroMonetaryUnion(
           euroAdoptedCountries: 1,
           euroMonetaryUnion: 1,
           europeanIntegration: 1,
+          europeanLadder: 1,
           preset: 1,
           currentYear: 1,
           currentTurn: 1,
@@ -135,7 +152,11 @@ export async function reconcileEuroMonetaryUnion(
     );
     if (!state) return undefined;
     const consent = state.euroAdoptedCountries ?? [];
+    const ladder = readIntegrationLadder(state);
+    const treatyMembers = ladder ? currencyTreatyMembers(ladder) : undefined;
+    if (treatyMembers?.length === 0 && !state.euroMonetaryUnion) return undefined;
     if (
+      !treatyMembers &&
       !state.euroMonetaryUnion &&
       !state.eurozoneEnabled &&
       !EU_EUROZONE_MEMBERS.every((country) => consent.includes(country))
@@ -143,7 +164,7 @@ export async function reconcileEuroMonetaryUnion(
       return undefined;
     if (
       state.euroMonetaryUnion &&
-      consent.every((country) => state.euroMonetaryUnion?.members[country])
+      (treatyMembers ?? consent).every((country) => state.euroMonetaryUnion?.members[country])
     ) {
       await syncEuroMonetaryPolicy(db, state.euroMonetaryUnion);
       return state.euroMonetaryUnion;
@@ -166,6 +187,7 @@ export async function reconcileEuroMonetaryUnion(
       europeanMembers: members.map((member) => member.countryId),
       europeanStage: state?.europeanIntegration?.stage,
       consentedCountries: consent,
+      treatyMembers,
       rates: Object.fromEntries(rates.map((rate) => [rate.currencyCode, rate.rate])),
       existing: state.euroMonetaryUnion,
       legacyEnabled: state.eurozoneEnabled,
