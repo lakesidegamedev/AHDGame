@@ -11,6 +11,7 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { producerEconomyTurnChunksCollection } from "@/lib/db/repositories/producerEconomyTurnChunks";
 import { producerEconomyTurnsCollection } from "@/lib/db/repositories/producerEconomyTurns";
 import { decodeReceiptPayload } from "@/lib/market/producerMarket/receiptChunks";
+import { pendingDeferredTurnWork } from "@/lib/turn/deferredTurnWork";
 
 /** Keep 72 turns (3 days at hourly cadence) of full chunked receipts live. */
 export const PRODUCER_RECEIPT_RETENTION_TURNS = 72;
@@ -108,7 +109,9 @@ export async function pruneProducerReceipts(
   }
 
   const cutoff = currentTurn - retentionTurns;
-  if (state?.isProcessing) {
+  // A receipt archived after the turn stages its chunks before any turn row
+  // points at them, so they look orphaned until that job finishes.
+  if (state?.isProcessing || pendingDeferredTurnWork() > 0) {
     return { skipped: "turn-processing", cutoff, prunedTurns: 0, deletedChunks: 0 };
   }
   if (cutoff <= 0) {
@@ -192,7 +195,11 @@ export async function pruneProducerReceipts(
     { _id: "current" },
     { projection: { currentTurn: 1, isProcessing: 1 } }
   );
-  if (latestState?.isProcessing || latestState?.currentTurn !== currentTurn) {
+  if (
+    latestState?.isProcessing ||
+    latestState?.currentTurn !== currentTurn ||
+    pendingDeferredTurnWork() > 0
+  ) {
     return { skipped: "turn-processing", cutoff, prunedTurns, deletedChunks: 0 };
   }
 
