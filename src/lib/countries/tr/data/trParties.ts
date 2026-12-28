@@ -17,7 +17,6 @@ import { PARTY_ROSTERS_2019 } from "@/lib/seeds/partyRosters2019";
  */
 export const trParties: PartySeed[] = [
   ...(PARTY_ROSTERS_2027.TR ?? []),
-  ...(PARTY_ROSTERS_2019.TR ?? []),
   // ─── 1953 DP era ───────────────────────────────────────────────────────
   {
     seedOrder: 10,
@@ -241,6 +240,7 @@ export const trParties: PartySeed[] = [
     committeeIds: [],
     createdBy: null,
   },
+  ...(PARTY_ROSTERS_2019.TR ?? []),
 ];
 
 export default trParties;

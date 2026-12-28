@@ -18,7 +18,6 @@ import { PARTY_ROSTERS_2019 } from "@/lib/seeds/partyRosters2019";
  */
 export const seParties: PartySeed[] = [
   ...(PARTY_ROSTERS_2027.SE ?? []),
-  ...(PARTY_ROSTERS_2019.SE ?? []),
   {
     seedOrder: 1,
     countryId: "SE",
@@ -258,6 +257,7 @@ export const seParties: PartySeed[] = [
     committeeIds: [],
     createdBy: null,
   },
+  ...(PARTY_ROSTERS_2019.SE ?? []),
 ];
 
 export default seParties;

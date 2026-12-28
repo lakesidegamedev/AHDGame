@@ -74,7 +74,7 @@ const regionBundles = {
   "2007-default": trRegions2013,
   "2019-default": TR_REGIONS_2019,
   "2023-default": trRegionsModern,
-  "2027-default": modernRegionalPopulation2027("TR", trRegionsModern),
+  "2027-default": modernRegionalPopulation2027("TR", TR_REGIONS_2019),
 };
 
 export const TR_GEOGRAPHY: CountryGeography = {

@@ -9,7 +9,6 @@ import { PARTY_ROSTERS_2019 } from "@/lib/seeds/partyRosters2019";
  */
 export const grParties: PartySeed[] = [
   ...(PARTY_ROSTERS_2027.GR ?? []),
-  ...(PARTY_ROSTERS_2019.GR ?? []),
   // ─── 1979 Third Republic (continuous into 1991) ────────────────────────
   {
     seedOrder: 1,
@@ -138,6 +137,7 @@ export const grParties: PartySeed[] = [
     committeeIds: [],
     createdBy: null,
   },
+  ...(PARTY_ROSTERS_2019.GR ?? []),
 ];
 
 export default grParties;

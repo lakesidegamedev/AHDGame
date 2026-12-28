@@ -9,7 +9,6 @@ import { PARTY_ROSTERS_2019 } from "@/lib/seeds/partyRosters2019";
  */
 export const fiParties: PartySeed[] = [
   ...(PARTY_ROSTERS_2027.FI ?? []),
-  ...(PARTY_ROSTERS_2019.FI ?? []),
   // ─── 1979 late Kekkonen era (continuous into 1991) ─────────────────────
   {
     seedOrder: 1,
@@ -204,6 +203,7 @@ export const fiParties: PartySeed[] = [
     committeeIds: [],
     createdBy: null,
   },
+  ...(PARTY_ROSTERS_2019.FI ?? []),
 ];
 
 export default fiParties;

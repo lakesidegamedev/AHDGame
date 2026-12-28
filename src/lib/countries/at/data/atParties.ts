@@ -16,7 +16,6 @@ import { PARTY_ROSTERS_2019 } from "@/lib/seeds/partyRosters2019";
  */
 export const atParties: PartySeed[] = [
   ...(PARTY_ROSTERS_2027.AT ?? []),
-  ...(PARTY_ROSTERS_2019.AT ?? []),
   // ─── 1979 Kreisky era (continuous into 1991) ───────────────────────────
   {
     seedOrder: 1,
@@ -192,6 +191,7 @@ export const atParties: PartySeed[] = [
     committeeIds: [],
     createdBy: null,
   },
+  ...(PARTY_ROSTERS_2019.AT ?? []),
 ];
 
 export default atParties;

@@ -54,7 +54,7 @@ const regionBundles = {
   "1953-default": fiRegions1953,
   "1979-default": fiRegions,
   "2019-default": FI_REGIONS_2019,
-  "2027-default": modernRegionalPopulation2027("FI", fiRegions),
+  "2027-default": modernRegionalPopulation2027("FI", FI_REGIONS_2019),
 };
 
 export const FI_GEOGRAPHY: CountryGeography = {

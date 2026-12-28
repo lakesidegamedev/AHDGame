@@ -17,7 +17,6 @@ import { PARTY_ROSTERS_2019 } from "@/lib/seeds/partyRosters2019";
  */
 export const esParties: PartySeed[] = [
   ...(PARTY_ROSTERS_2027.ES ?? []),
-  ...(PARTY_ROSTERS_2019.ES ?? []),
   // ─── 1953 Franco dictatorship ──────────────────────────────────────────
   {
     seedOrder: 10,
@@ -217,6 +216,7 @@ export const esParties: PartySeed[] = [
     committeeIds: [],
     createdBy: null,
   },
+  ...(PARTY_ROSTERS_2019.ES ?? []),
 ];
 
 export default esParties;

@@ -58,7 +58,7 @@ const regionBundles = {
   "1953-default": seRegions1953,
   "1979-default": seRegions,
   "2019-default": SE_REGIONS_2019,
-  "2027-default": modernRegionalPopulation2027("SE", seRegions),
+  "2027-default": modernRegionalPopulation2027("SE", SE_REGIONS_2019),
 };
 
 export const SE_GEOGRAPHY: CountryGeography = {

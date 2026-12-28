@@ -16,7 +16,6 @@ import { PARTY_ROSTERS_2019 } from "@/lib/seeds/partyRosters2019";
  */
 export const frParties: PartySeed[] = [
   ...(PARTY_ROSTERS_2027.FR ?? []),
-  ...(PARTY_ROSTERS_2019.FR ?? []),
   // ─── 1953 Fourth Republic ──────────────────────────────────────────────
   {
     seedOrder: 10,
@@ -213,6 +212,7 @@ export const frParties: PartySeed[] = [
     committeeIds: [],
     createdBy: null,
   },
+  ...(PARTY_ROSTERS_2019.FR ?? []),
 ];
 
 export default frParties;
