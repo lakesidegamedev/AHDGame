@@ -20,7 +20,7 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { createTurnRetryController, type TurnRetryAttempt } from "@/lib/turn/turnRetry";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { resolveTurnResilienceStage } from "@/lib/turn/rules/staleLock";
-import { tryFastStaleLockTakeover } from "@/lib/turn/turnLockHolder";
+import { releaseDeadSubhourLock, tryFastStaleLockTakeover } from "@/lib/turn/turnLockHolder";
 import { deploymentServiceSlug } from "@/lib/deploymentIdentity";
 import { sweepPlayerRandomEventsRealtime } from "@/lib/events/pree/driver";
 import { persistApiAbuseScan } from "@/lib/api/abuseDetection";
@@ -691,6 +691,14 @@ function installSchedule(
           envStage: workerConfig.turnResilienceStage(),
         });
         if (stage < 1) return;
+        if (await releaseDeadSubhourLock(db, stage)) {
+          logger.warn("Cron", "Released a between-turn lock left by a dead process");
+          alertOps(new Error("Dead between-turn lock released by watchdog"), {
+            level: "warning",
+            tags: { component: "stale-lock-watchdog" },
+          });
+          return;
+        }
         if (!(await tryFastStaleLockTakeover(db, stage))) return;
         logger.warn("Cron", "Stale-lock watchdog took over a turn lock; resuming the turn");
         alertOps(new Error("Stale turn lock taken over by watchdog"), {
