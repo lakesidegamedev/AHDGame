@@ -6,6 +6,7 @@ import { getCharacterCommission } from "@/lib/db/collections/characterGenerals";
 import { getMilitaryCommands } from "@/lib/db/collections/militaryCommands";
 import { resolveGeneralEra } from "@/lib/military/currentGeneralEra";
 import { getDb } from "@/lib/mongodb";
+import { MAX_DONOR_BASE_LEVEL } from "@/lib/utils/fundGeneration";
 import { resolveGameYear } from "@/lib/era/era";
 import type { Filter } from "mongodb";
 import type { Character } from "@/lib/db/types/character";
@@ -195,7 +196,6 @@ export async function getCharacterById(characterId: string) {
       homeState,
       gameConfig,
       topNPI,
-      topDonor,
       party,
       activeOrUpcomingCandidacies,
       careerParties,
@@ -211,12 +211,6 @@ export async function getCharacterById(characterId: string) {
         .sort({ nationalInfluence: -1 })
         .limit(1)
         .project({ nationalInfluence: 1 })
-        .toArray(),
-      charactersCollection(db)
-        .find({ isBanned: { $ne: true } })
-        .sort({ donorBaseLevel: -1 })
-        .limit(1)
-        .project({ donorBaseLevel: 1 })
         .toArray(),
       partyQuery,
       activeOrUpcomingCandidaciesPromise,
@@ -250,7 +244,7 @@ export async function getCharacterById(characterId: string) {
     ]);
 
     const maxNPI = Math.max(1, topNPI[0]?.nationalInfluence ?? 1);
-    const maxDonorLevel = Math.max(1, topDonor[0]?.donorBaseLevel ?? 1);
+    const maxDonorLevel = MAX_DONOR_BASE_LEVEL;
 
     const electionIds = activeOrUpcomingCandidacies.map((c) => c.electionId);
     const elections = electionIds.length
