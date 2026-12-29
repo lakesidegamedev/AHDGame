@@ -3,7 +3,7 @@ date: 2026-12-28
 title: Client states pay the tribute they owe
 summary: Tribute to NATO and the Warsaw Pact in 1953 worlds is now billed at the right exchange rate.
 tags: [economy]
-badges: [fix]
+badges: [patch]
 areas: [backend]
 ---
 

@@ -1,7 +1,7 @@
 /**
  * Chapters of the National Question. Each country faces a series of dilemmas,
- * one per era; the year decides which one is live, and how the last was settled
- * shifts where the next begins.
+ * one for each fifteen years; the year decides which one is live, and what the last
+ * was settled into lasts through the next.
  *
  * Content rules: describe institutions, laws and circumstances, never a
  * people's character; give each side its strongest honest case and a real cost;
@@ -18,32 +18,118 @@ import {
   type QuestionState,
 } from "./ladder";
 
-export type NationalEffectKey = "approval" | "investorConfidence" | "productivityGrowth";
+export type NationalEffectKey = "approval" | "investorConfidence";
+/** Points of government approval and of investor confidence. */
 export type NationalEffects = Partial<Record<NationalEffectKey, number>>;
+
+/** A level of a law, counted from 0 at its first option. Exactly one bound is set. */
+interface LawLevel {
+  atLeast?: number;
+  atMost?: number;
+}
+
+export type QuestionSymbol =
+  | "anchor"
+  | "arrow"
+  | "ballot"
+  | "book"
+  | "bridge"
+  | "chip"
+  | "coin"
+  | "column"
+  | "crane"
+  | "cross"
+  | "crown"
+  | "cut"
+  | "eye"
+  | "factory"
+  | "gear"
+  | "globe"
+  | "hands"
+  | "house"
+  | "jet"
+  | "key"
+  | "link"
+  | "map"
+  | "mill"
+  | "people"
+  | "plane"
+  | "pound"
+  | "scale"
+  | "shield"
+  | "ship"
+  | "star"
+  | "train"
+  | "turbine"
+  | "wheat";
+
+export type QuestionScene =
+  | "airfleet"
+  | "bank"
+  | "capital"
+  | "city"
+  | "crowd"
+  | "factory"
+  | "farm"
+  | "hall"
+  | "jet"
+  | "market"
+  | "port"
+  | "school"
+  | "suburb"
+  | "train"
+  | "turbine"
+  | "viaduct";
 
 export interface NationalTraitDef {
   id: string;
   name: string;
   description: string;
+  symbol: QuestionSymbol;
   effects: NationalEffects;
+  /** The law that ends the trait early. */
+  endsWhen?: LawLevel & { lawId: string; text: string };
 }
 
 export interface QuestionSideDef {
   name: string;
-  /** The best case its supporters make. */
-  argument: string;
+  /** Completes "Leaning toward ...". */
+  toward: string;
+  symbol: QuestionSymbol;
+  scene: QuestionScene;
   /** Felt in full only at the far end. */
   effects: NationalEffects;
   /** Trait gained when a crisis at this end is settled. Lasts through the next chapter. */
   settlesInto: NationalTraitDef;
 }
 
-/** A country's own event. Every choice pulls the question one way or the other. */
+/** A national law that pulls while it stands at one of these levels. */
+export interface QuestionLawDef {
+  lawId: string;
+  name: string;
+  left?: LawLevel & { text: string };
+  right?: LawLevel & { text: string };
+}
+
+/** A minister whose own policy setting pulls. */
+export interface QuestionMinisterDef {
+  positionId: string;
+  left: { setting: string; text: string };
+  right: { setting: string; text: string };
+}
+
+export interface QuestionChoiceDef {
+  label: string;
+  effects: NationalEffects;
+}
+
+/** A country's own event. Each choice pulls the question its own way. */
 export interface QuestionEventDef {
   id: string;
   title: string;
   description: string;
-  choices: readonly { label: string; toward: QuestionSide; effects: NationalEffects }[];
+  left: QuestionChoiceDef;
+  right: QuestionChoiceDef;
 }
 
 export interface QuestionChapterDef {
@@ -54,13 +140,13 @@ export interface QuestionChapterDef {
   title: string;
   prompt: string;
   opening: number;
-  /** Shift to the opening position for each earlier settlement still held, by trait id. */
-  legacy?: Readonly<Record<string, number>>;
   left: QuestionSideDef;
   right: QuestionSideDef;
   /** Treaties that pull toward a side while the country belongs to them. */
   treatyPull?: Partial<Record<EuropeanTreatyId, QuestionSide>>;
-  /** Circumstances of the time. They pass when the chapter does. */
+  laws: readonly QuestionLawDef[];
+  ministers: readonly QuestionMinisterDef[];
+  /** Circumstances of the time. They pass when the chapter does, or when their law ends them. */
   conditions: readonly NationalTraitDef[];
   events: readonly QuestionEventDef[];
   basis: string;
@@ -74,10 +160,15 @@ export interface HeldSettlement {
 export interface NationalQuestionState extends QuestionState {
   chapterId: string;
   settlements: readonly HeldSettlement[];
+  /** Conditions of this chapter a law has already ended. */
+  endedTraits: readonly string[];
+  event: { id: string; openedTurn: number } | null;
+  lastEventId: string | null;
+  nextEventTurn: number;
 }
 
-/** Furthest an earlier settlement can push a new chapter's opening. */
-const OPENING_LIMIT = 70;
+/** Turns after a chapter opens before its first event. */
+const FIRST_EVENT_TURNS = 12;
 
 /** The latest chapter that has begun and fits the country's government. */
 export function chapterFor(
@@ -99,19 +190,23 @@ export function chapterFor(
 /** Starts a chapter, keeping only what the chapter just ended was settled into. */
 export function openChapter(
   chapter: QuestionChapterDef,
-  previous: NationalQuestionState | null
+  previous: NationalQuestionState | null,
+  turn: number
 ): NationalQuestionState {
   const settlements = previous
     ? previous.settlements.filter((held) => held.chapterId === previous.chapterId)
     : [];
-  const shift = settlements.reduce((sum, held) => sum + (chapter.legacy?.[held.traitId] ?? 0), 0);
   return {
     chapterId: chapter.id,
-    position: Math.max(-OPENING_LIMIT, Math.min(OPENING_LIMIT, chapter.opening + shift)),
+    position: chapter.opening,
     turnsAtEnd: 0,
     crisis: null,
     quietUntilTurn: previous?.quietUntilTurn ?? 0,
     settlements,
+    endedTraits: [],
+    event: null,
+    lastEventId: null,
+    nextEventTurn: turn + FIRST_EVENT_TURNS,
   };
 }
 
@@ -119,12 +214,12 @@ export function openChapter(
 export function keepUpWithTheTimes(
   chapters: readonly QuestionChapterDef[],
   state: NationalQuestionState | null,
-  now: { year: number; onePartyState: boolean }
+  now: { year: number; onePartyState: boolean; turn: number }
 ): NationalQuestionState | null {
   if (state?.crisis) return state;
   const chapter = chapterFor(chapters, now.year, now.onePartyState);
   if (!chapter || chapter.id === state?.chapterId) return state;
-  return openChapter(chapter, state);
+  return openChapter(chapter, state, now.turn);
 }
 
 /** Records a settled crisis. A later settlement of the same chapter replaces it. */
@@ -161,5 +256,12 @@ export function heldTraits(
     );
   });
   const current = chapters.find((chapter) => chapter.id === state.chapterId);
-  return [...(current?.conditions ?? []), ...settled];
+  const live = (current?.conditions ?? []).filter((trait) => !state.endedTraits.includes(trait.id));
+  return [...live, ...settled];
+}
+
+export function lawAtLevel(range: LawLevel | undefined, level: number | undefined): boolean {
+  if (!range || level === undefined) return false;
+  if (range.atLeast !== undefined) return level >= range.atLeast;
+  return range.atMost !== undefined && level <= range.atMost;
 }

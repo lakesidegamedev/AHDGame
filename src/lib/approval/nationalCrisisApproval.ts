@@ -35,6 +35,29 @@ export async function writeCrisisApprovalPressure(
   );
 }
 
+const NATIONAL_QUESTION_SOURCE = "national_question";
+
+/** Standing effect of a country's national question, renewed every turn. */
+export async function writeNationalQuestionApproval(
+  db: Db,
+  countryId: CountryId,
+  turn: number,
+  delta: number
+): Promise<void> {
+  const field = `nationalCrisisApproval.${NATIONAL_QUESTION_SOURCE}`;
+  await governmentApprovalsCollection(db).updateOne(
+    { _id: countryId },
+    delta === 0
+      ? { $unset: { [field]: "" } }
+      : { $set: { [field]: [{ delta, startsAtTurn: turn, expiresAtTurn: turn + 2 }] } }
+  );
+}
+
+function pressureLabel(source: string): string {
+  if (source === NATIONAL_QUESTION_SOURCE) return "National question and traits";
+  return source.startsWith("settlement_") ? "Crisis response record" : "Ongoing crisis pressure";
+}
+
 export function nationalCrisisApprovalSnapshot(
   effects: NationalCrisisApproval | undefined,
   turn: number,
@@ -60,9 +83,7 @@ export function nationalCrisisApprovalSnapshot(
     if (effect === 0) continue;
     modifiers.push({
       id: `crisis_approval_${source}`,
-      label: source.startsWith("settlement_")
-        ? "Crisis response record"
-        : "Ongoing crisis pressure",
+      label: pressureLabel(source),
       effect,
       marginEffect: 0,
       source: "metric",

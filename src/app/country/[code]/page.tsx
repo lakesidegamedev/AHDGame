@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/nextjs";
 import { type Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -12,6 +13,7 @@ import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { getDb } from "@/lib/mongodb";
 import { regionPartyUrl, regionUrl } from "@/lib/urls";
 import { loadNationalGoals } from "@/lib/nationalGoals/nationalGoals";
+import { loadNationalQuestion } from "@/lib/nationalQuestion/view";
 import { loadCountryNameOverrides, resolveCountryIdentity } from "@/lib/country/countryIdentity";
 import CountryOverviewClient from "./CountryOverviewClient";
 import { electionsCollection } from "@/lib/db/repositories/elections";
@@ -77,6 +79,12 @@ export default async function CountryPage({ params }: Props) {
       };
     })
     .catch(() => null);
+  const nationalQuestion = await getCurrentTurn(db)
+    .then((turn) => loadNationalQuestion(db, countryId, turn, auth?.character?._id ?? null))
+    .catch((error: unknown) => {
+      Sentry.captureException(error, { tags: { operation: "load-national-question" } });
+      return null;
+    });
   const singleAllRegion =
     countryStates.length === 1 && String(countryStates[0]!._id).endsWith("_ALL")
       ? { id: String(countryStates[0]!._id), name: String(countryStates[0]!.name ?? identity.name) }
@@ -142,6 +150,7 @@ export default async function CountryPage({ params }: Props) {
         identity={identity}
         reformedState={reformedState}
         nationalGoals={nationalGoals}
+        nationalQuestion={nationalQuestion}
       />
     </>
   );

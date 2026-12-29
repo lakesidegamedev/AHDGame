@@ -40,6 +40,10 @@ import { processTopSectorsRecompute } from "@/lib/turn/state/topSectorsRecompute
 import type { PostLockReportingStep } from "@/simulation/engine/postLockReporting";
 import { getSnapshotCadencePredicate } from "./snapshotCadence";
 import { advanceNationalGoals } from "@/lib/nationalGoals/nationalGoals";
+import { advanceNationalQuestions } from "@/lib/nationalQuestion/nationalQuestion";
+import { getCountryConfig } from "@/lib/constants/countries";
+import { loadCountryNameOverrides } from "@/lib/country/countryIdentity";
+import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { snapshotApprovalsForTurn } from "@/lib/utils/approvalSnapshotRun";
 import { snapshotInterestRateHistory } from "@/lib/turn/interestRateSnapshot";
 import { publishBankLoanInterestHistory } from "@/lib/banking/publishLoanInterest";
@@ -131,7 +135,7 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
       "topSectorsRecompute",
     ],
     async execute(context, runtime) {
-      const { db, newTurn, gameNow, phaseResults } = context;
+      const { db, newTurn, currentYear, gameNow, phaseResults } = context;
       let longHorizonContextP: ReturnType<typeof resolveLongHorizonContext> | undefined;
       const getLongHorizonContext = () =>
         (longHorizonContextP ??= resolveLongHorizonContext(db, newTurn));
@@ -198,6 +202,21 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
               extra: { turn: newTurn },
             });
           });
+          await Promise.all([loadCountryNameOverrides(db), getGameStatePreset(db)])
+            .then(([names, preset]) =>
+              advanceNationalQuestions(
+                db,
+                newTurn,
+                currentYear,
+                (id) => names[id] ?? getCountryConfig(id, preset).name
+              )
+            )
+            .catch((error: unknown) => {
+              Sentry.captureException(error, {
+                tags: { operation: "advance-national-questions" },
+                extra: { turn: newTurn },
+              });
+            });
         }),
         runtime.runPhase("interestRateSnapshot", () => snapshotInterestRateHistory(db, newTurn)),
         loanInterestP,

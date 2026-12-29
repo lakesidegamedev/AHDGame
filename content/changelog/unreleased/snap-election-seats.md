@@ -3,7 +3,7 @@ date: 2026-12-28
 title: Snap elections fill the whole chamber
 summary: Snap elections now elect the same number of seats per region as the last regular election in every country.
 tags: [politics]
-badges: [fix]
+badges: [patch]
 areas: [backend]
 ---
 
