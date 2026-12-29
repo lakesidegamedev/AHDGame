@@ -22,6 +22,7 @@ import { getNppsCollection } from "@/lib/db/collections/npps";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { ukCabinetCooldownsCollection } from "@/lib/db/repositories/ukCabinetCooldowns";
 import { restoreParliamentarySeats } from "@/lib/parliament/restoreParliamentarySeats";
+import { getOfficeLabel } from "@/lib/utils/officeTitle";
 import { vacateCommonsSpeakerForPrimeMinister } from "@/lib/countries/uk/speaker/election";
 
 /**
@@ -176,9 +177,9 @@ export async function appointPrimeMinister(
     const pmCareer: CareerEvent = {
       type: "appointed",
       office: pmOffice,
-      officeLabel: offices.config.executiveTitle,
+      officeLabel: getOfficeLabel(pmOffice, countryId),
       date: now,
-      ...(char?.party ? { party: char.party } : {}),
+      ...(char?.party ? { party: char.party, partyCountryId: countryId } : {}),
     };
     await (
       await getCharactersCollection(db)

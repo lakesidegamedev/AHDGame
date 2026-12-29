@@ -53,6 +53,7 @@ import {
 import type { CongressionalDistrict } from "@/lib/db/types";
 import { governmentApprovalsCollection } from "@/lib/db/repositories/governmentApprovals";
 import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
+import { getPoliticalCabinetContributionCollection } from "@/lib/db/collections/politicalCabinetContribution";
 import {
   federalBudgetCollection,
   withNationalBudgetCountry,
@@ -122,6 +123,7 @@ export async function snapshotApprovalsForTurn(
     redistrictPolicies,
     presidents,
     stimulusPrograms,
+    cabinetApproval,
   ] = await Promise.all([
     getConflictsCollection(db)
       .find(
@@ -313,6 +315,9 @@ export async function snapshotApprovalsForTurn(
         }
       )
       .toArray(),
+    getPoliticalCabinetContributionCollection(db)
+      .find({}, { projection: { approvalPoints: 1, turn: 1 } })
+      .toArray(),
   ]);
 
   const fiscalConsolidation = new Map<string, FiscalConsolidationEffect>();
@@ -410,6 +415,7 @@ export async function snapshotApprovalsForTurn(
     formationsByCountry,
     approvalsByCountry: new Map(documentedDocs.map((doc) => [doc._id, doc])),
     cabinetsByCountry: groupByCountry(cabinetMembers),
+    cabinetApprovalByCountry: new Map(cabinetApproval.map((doc) => [doc._id, doc])),
     unionBudgetsByCountry: groupByCountry(budgets.map(withNationalBudgetCountry)),
     regionalHistoryByCountry: groupByCountry(regionalHistory),
     orgStatementModifiersByCountry,

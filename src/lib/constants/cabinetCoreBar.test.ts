@@ -52,20 +52,6 @@ const COUNTRIES_ON_SHARED_ORDERS = [
   "ZA",
 ];
 
-/** Orders cannot move approval yet, so an order that lists nothing else does nothing. */
-const UNROUTED = "governmentApproval";
-const ORDERS_THAT_DO_NOTHING = [
-  "DE:defense_minister:de_national_defence_review",
-  "UK:chief_whip:whip_panic_bill_support",
-  "UK:defence_secretary:national_defence_review",
-  "UK:deputy_prime_minister:government_coordination_drive",
-  "UK:foreign_secretary:emergency_humanitarian_response",
-  "UK:levelling_secretary:community_regeneration_fund",
-  "UK:northern_ireland:ni_community_relations_initiative",
-  "UK:scotland:scotland_community_initiative",
-  "UK:wales:wales_community_initiative",
-];
-
 /** Runs its own console with agents and operations instead of orders. */
 const OWN_CONSOLE = "director_of_intelligence";
 
@@ -94,14 +80,12 @@ describe("core country cabinets", () => {
     expect(missing.sort()).toEqual(SEATS_WITHOUT_A_SETTING);
   });
 
-  it("gives every order an effect that lands, apart from the known list", () => {
+  it("gives every order an effect that lands", () => {
     // cabinetPowersCoverage.test.ts already proves each routed effect reaches a metric.
     const idle = seats.flatMap(({ label, orders }) =>
-      orders
-        .filter((o) => !o.effects.some((e) => e.modifier !== 0 && e.metric !== UNROUTED))
-        .map((o) => `${label}:${o.id}`)
+      orders.filter((o) => !o.effects.some((e) => e.modifier !== 0)).map((o) => `${label}:${o.id}`)
     );
-    expect(idle.sort()).toEqual(ORDERS_THAT_DO_NOTHING);
+    expect(idle).toEqual([]);
   });
 
   it("never repeats an order id inside a country", () => {

@@ -76,8 +76,8 @@ const fiscalBookFingerprints = {
     laws: "d8457100682d1d501b0f0d76edd855155e9dedb3adfe56816946d1e828a50102",
   },
   "2027-default": {
-    budgets: "874d6d91dca50d8dd4f9ae691d85b85c5bc9ff8baef451a20f436995b7122430",
-    laws: "f4a21b2accb4f234b68f3729c81e51352b84cee24457c2a286cfd6b6e6296915",
+    budgets: "423a8fececf0ae7c279c5b977a86857ea6e6ead309eba108442debc7978752a4",
+    laws: "66a93632ec9cfd678f4d7e510a72b7b50e7ab38ced4cd2380204604c5b1280f5",
   },
 };
 

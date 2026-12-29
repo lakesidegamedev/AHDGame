@@ -52,6 +52,7 @@ import type { User } from "@/lib/db/types/user";
 import { getAuthUser } from "@/lib/auth";
 import { isHallOfFameCachedTop10 } from "@/lib/achievements/hallOfFame";
 import { getOfficeLabel } from "@/lib/utils/officeTitle";
+import { resolveCareerHistoryLabels } from "@/lib/utils/careerOfficeCountry";
 import { gameDateAnchorFromState } from "@/lib/utils/gameDate";
 import {
   calculateFullFundDistribution,
@@ -778,11 +779,7 @@ export default async function ProfilePage({
   const stateLabel = homeState?.name ?? character.homeState;
 
   // Resolved server-side where the country registry is loaded, so the career card does not ship cabinet tables to the browser.
-  const careerHistory = (character.careerHistory ?? []).map((event) =>
-    event.office
-      ? { ...event, officeLabel: getOfficeLabel(event.office, character.countryId) }
-      : event
-  );
+  const careerHistory = resolveCareerHistoryLabels(character.careerHistory, character.countryId);
   const currentOfficeLabel = getOfficeLabel(character.currentOffice, character.countryId);
   const profileAdvisories = buildProfileAdvisories({
     actions: character.actions,
