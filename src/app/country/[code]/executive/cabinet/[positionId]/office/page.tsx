@@ -36,7 +36,6 @@ import {
   isCompetitionSeat,
   type CabinetTabId,
 } from "./cabinetTabs";
-import { FOREIGN_AFFAIRS_POSITION_BY_COUNTRY } from "@/lib/constants/internationalOrganizations";
 import {
   getCabinetMechanics,
   getCabinetPositions,
@@ -307,15 +306,11 @@ export default function CabinetOfficePage() {
     allocationsAvailable,
   });
   const isFinance = isFinanceMinister(countryId, positionId);
-  const isForeign = isForeignMinister(positionId);
+  const isForeign = isForeignMinister(countryId, positionId);
   const isTrade = TRADE_MINISTER_POSITION_BY_COUNTRY[countryId as CountryId] === positionId;
   const flagshipLabel = tabs.find((t) => t.id === "flagship")?.label ?? "Programs";
   const isDefense = isDefenseMinister(positionId);
   const isIntelligence = isIntelligenceMinister(positionId);
-  // The foreign PORTFOLIO, which every country with a foreign ministry has — not
-  // `isForeign`, which gates the Foreign Relations tab and is capped at US/UK/JP.
-  const holdsForeignPortfolio =
-    FOREIGN_AFFAIRS_POSITION_BY_COUNTRY[countryId as CountryId] === positionId;
   const hasForce = isDefense && Boolean(data.forceSummary);
   const regions = data.regionData.map((r) => ({ id: r.regionId, name: r.regionName }));
   const estatePortfolio = resolveEstatePortfolio(countryId, positionId);
@@ -693,7 +688,7 @@ export default function CabinetOfficePage() {
                 </>
               )}
 
-              {activeTab === "overview" && holdsForeignPortfolio && (
+              {activeTab === "overview" && isForeign && (
                 <div className="mb-4">
                   <PeacePanel
                     countryCode={countryCode}
