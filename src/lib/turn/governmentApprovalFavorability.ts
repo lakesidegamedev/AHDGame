@@ -1,12 +1,12 @@
-import type { Db, Filter, ObjectId } from "mongodb";
+import type { Db, ObjectId } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import { getHeadOfGovernmentCharacterId } from "@/lib/api/headOfGovernment";
-import { getCountryState } from "@/lib/countryState";
-import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";
-import type { ParliamentaryGovernment } from "@/lib/db/types/parliamentaryGovernment";
-import type { ElectedOfficial } from "@/lib/db/types/officials";
+import { getHeadOfGovernmentCharacterIds } from "@/lib/api/headOfGovernment";
+import { getCountryState, primeCountryStates } from "@/lib/countryState";
+import { getGameStatePreset } from "@/lib/db/collections/gameState";
+import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { governmentFormationsCollection } from "@/lib/db/repositories/governmentFormations";
+import { nppsCollection } from "@/lib/db/repositories/npps";
 import { parliamentaryGovernmentsCollection } from "@/lib/db/repositories/parliamentaryGovernments";
 export {
   governmentApprovalFavorabilityDrain,
@@ -33,9 +33,11 @@ export async function loadRulingExecutiveParties(db: Db): Promise<Map<CountryId,
     ...parliamentary.map((row) => row.countryId),
     ...presidents.flatMap((row) => (row.countryId ? [row.countryId] : [])),
   ]);
+  const countryIdList = [...countryIds];
+  await primeCountryStates(db, countryIdList);
   const runtimeTypes = new Map<CountryId, string>(
     await Promise.all(
-      [...countryIds].map(
+      countryIdList.map(
         async (countryId) =>
           [countryId, (await getCountryState(db, countryId)).governmentType] as const
       )
@@ -46,39 +48,44 @@ export async function loadRulingExecutiveParties(db: Db): Promise<Map<CountryId,
     ...parliamentary.map((row) => row.pmCharacterId),
     ...presidents.map((row) => row.characterId),
   ].filter((id): id is ObjectId => id != null);
-  const headCharacterByCountry = new Map<CountryId, ObjectId>();
   const nppIds = [
     ...formations.flatMap((f) => [f.pmNppId, f.presidentNppId]),
     ...parliamentary.map((g) => g.pmNppId),
     ...presidents.map((p) => p.nppId),
   ].filter((id): id is ObjectId => id != null);
-  for (const countryId of countryIds) {
-    const id = await getHeadOfGovernmentCharacterId(db, countryId);
-    if (id) {
-      charIds.push(id);
-      headCharacterByCountry.set(countryId, id);
-    }
+  const hasPresidential = [...runtimeTypes.values()].includes("presidential");
+  const preset = hasPresidential ? await getGameStatePreset(db) : undefined;
+  const formationsByCountry = new Map(formations.map((row) => [row._id, row]));
+  const headCharacterByCountry = await getHeadOfGovernmentCharacterIds(db, countryIdList, {
+    preset,
+    formations: formationsByCountry,
+    presidents,
+  });
+  for (const id of headCharacterByCountry.values()) {
+    if (id) charIds.push(id);
   }
-  type PartyRow = { _id: ObjectId; countryId?: CountryId; party?: string };
-  const loadParties = async (collectionName: string, ids: ObjectId[]): Promise<PartyRow[]> => {
-    if (ids.length === 0) return [];
-    return db
-      .collection<PartyRow>(collectionName)
-      .find({ _id: { $in: ids } } as Filter<PartyRow>)
-      .toArray();
-  };
+  const uniqueCharIds = [...new Map(charIds.map((id) => [String(id), id])).values()];
+  const uniqueNppIds = [...new Map(nppIds.map((id) => [String(id), id])).values()];
   const [pmCharacters, pmNpps] = await Promise.all([
-    loadParties("characters", charIds),
-    loadParties("npps", nppIds),
+    uniqueCharIds.length
+      ? charactersCollection(db)
+          .find({ _id: { $in: uniqueCharIds } }, { projection: { _id: 1, countryId: 1, party: 1 } })
+          .toArray()
+      : Promise.resolve([]),
+    uniqueNppIds.length
+      ? nppsCollection(db)
+          .find({ _id: { $in: uniqueNppIds } }, { projection: { _id: 1, countryId: 1, party: 1 } })
+          .toArray()
+      : Promise.resolve([]),
   ]);
   const charsById = new Map(pmCharacters.map((c) => [`${c.countryId}:${c._id}`, c.party]));
   const nppsById = new Map(pmNpps.map((n) => [`${n.countryId}:${n._id}`, n.party]));
   const parties = new Map<CountryId, string>();
 
-  for (const countryId of countryIds) {
+  for (const countryId of countryIdList) {
     const presidential = runtimeTypes.get(countryId) === "presidential";
     const president = presidents.find((row) => row.countryId === countryId);
-    const formation = formations.find((row) => row._id === countryId);
+    const formation = formationsByCountry.get(countryId);
     const legacy = formation ? undefined : parliamentary.find((row) => row.countryId === countryId);
     const key = (id: ObjectId) => `${countryId}:${id}`;
     const characterId =

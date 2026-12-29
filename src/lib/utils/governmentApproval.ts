@@ -541,6 +541,10 @@ export interface ApprovalSnapshotWorldReads {
   fairnessByCountry?: ReadonlyMap<string, FairnessGapPreload>;
   headRefByCountry?: ReadonlyMap<CountryId, LeaderReference | null>;
   presidentElectedAtByKey?: ReadonlyMap<string, Date | undefined>;
+  manifestoDeliveryByCountry?: ReadonlyMap<
+    CountryId,
+    { leaderKey: string | null; modifier: ActiveModifier | null }
+  >;
   consumerInflationExpectationsEnabled?: boolean;
 }
 
@@ -863,7 +867,11 @@ async function snapshotApprovalHistoryInSession(
           offTargetInflationStreak: unionBudget.economicFactors.offTargetInflationStreak,
         })
       : null;
-  const pledgeDeliveryMod = await manifestoDeliveryApproval(db, countryId, turn, tenure.key);
+  const preloadedManifesto = world?.manifestoDeliveryByCountry?.get(countryId);
+  const pledgeDeliveryMod =
+    preloadedManifesto && preloadedManifesto.leaderKey === tenure.key
+      ? preloadedManifesto.modifier
+      : await manifestoDeliveryApproval(db, countryId, turn, tenure.key);
   const politicalEconomyMods: ActiveModifier[] = [];
   {
     const supplyStart = appropriationsStartTurn();
@@ -1075,7 +1083,8 @@ async function snapshotApprovalHistoryInSession(
         })
       : stateApprovalOps;
     const regionalWrite = await stateApprovalHistoryCollection(db).bulkWrite(
-      ops as AnyBulkWriteOperation<StateApprovalHistory>[]
+      ops as AnyBulkWriteOperation<StateApprovalHistory>[],
+      { ordered: false }
     );
     if (canonicalRows && regionalWrite.matchedCount + regionalWrite.upsertedCount !== ops.length) {
       throw STALE_APPROVAL_READS;

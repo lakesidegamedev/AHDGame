@@ -220,7 +220,7 @@ describe("cleanupEmptyParties", () => {
     db.collectionMocks["statePartyElections"]!.find.mockReturnValue(makeCursor([]));
     db.collectionMocks["nationalPartyElections"]!.find.mockReturnValue(makeCursor([]));
     db.collectionMocks["nationalCommitteeElections"]!.find.mockReturnValue(makeCursor([]));
-    db.collectionMocks["coalitions"]!.findOne.mockResolvedValue(null);
+    db.collectionMocks["coalitions"]!.find.mockReturnValue(makeCursor([]));
 
     const { cleanupEmptyParties } = await import("./emptyPartyCleanup");
     const result = await cleanupEmptyParties();
@@ -315,7 +315,10 @@ describe("cleanupEmptyParties", () => {
 
     // States for country scoping
     db.collectionMocks["states"]!.find.mockReturnValue(
-      makeCursor([{ _id: "US-CA" }, { _id: "US-TX" }])
+      makeCursor([
+        { _id: "US-CA", countryId: "US" },
+        { _id: "US-TX", countryId: "US" },
+      ])
     );
 
     // Election lookups return empty (no elections to cascade)
@@ -333,7 +336,7 @@ describe("cleanupEmptyParties", () => {
     db.collectionMocks["statePartyOrg"]!.deleteMany.mockResolvedValue({ deletedCount: 3 });
     db.collectionMocks["partyBudget"]!.deleteMany.mockResolvedValue({ deletedCount: 1 });
     db.collectionMocks["billWhips"]!.deleteMany.mockResolvedValue({ deletedCount: 2 });
-    db.collectionMocks["coalitions"]!.findOne.mockResolvedValue(null);
+    db.collectionMocks["coalitions"]!.find.mockReturnValue(makeCursor([]));
 
     const { cleanupEmptyParties } = await import("./emptyPartyCleanup");
     const result = await cleanupEmptyParties();
@@ -375,7 +378,9 @@ describe("cleanupEmptyParties", () => {
 
     db.collectionMocks["politicalParties"]!.find.mockReturnValue(makeCursor([party]));
     setupEmptyMemberCounts(db);
-    db.collectionMocks["states"]!.find.mockReturnValue(makeCursor([{ _id: "US-CA" }]));
+    db.collectionMocks["states"]!.find.mockReturnValue(
+      makeCursor([{ _id: "US-CA", countryId: "US" }])
+    );
 
     // Existing elections
     db.collectionMocks["statePartyElections"]!.find.mockReturnValue(
@@ -401,7 +406,7 @@ describe("cleanupEmptyParties", () => {
     db.collectionMocks["statePartyOrg"]!.deleteMany.mockResolvedValue({ deletedCount: 0 });
     db.collectionMocks["partyBudget"]!.deleteMany.mockResolvedValue({ deletedCount: 0 });
     db.collectionMocks["billWhips"]!.deleteMany.mockResolvedValue({ deletedCount: 0 });
-    db.collectionMocks["coalitions"]!.findOne.mockResolvedValue(null);
+    db.collectionMocks["coalitions"]!.find.mockReturnValue(makeCursor([]));
 
     const { cleanupEmptyParties } = await import("./emptyPartyCleanup");
     const result = await cleanupEmptyParties();
@@ -442,7 +447,7 @@ describe("cleanupEmptyParties", () => {
     db.collectionMocks["statePartyOrg"]!.deleteMany.mockResolvedValue({ deletedCount: 2 });
     db.collectionMocks["partyBudget"]!.deleteMany.mockResolvedValue({ deletedCount: 2 });
     db.collectionMocks["billWhips"]!.deleteMany.mockResolvedValue({ deletedCount: 0 });
-    db.collectionMocks["coalitions"]!.findOne.mockResolvedValue(null);
+    db.collectionMocks["coalitions"]!.find.mockReturnValue(makeCursor([]));
 
     const { cleanupEmptyParties } = await import("./emptyPartyCleanup");
     const result = await cleanupEmptyParties();
@@ -500,7 +505,7 @@ describe("cleanupEmptyParties", () => {
     db.collectionMocks["statePartyOrg"]!.deleteMany.mockResolvedValue({ deletedCount: 0 });
     db.collectionMocks["partyBudget"]!.deleteMany.mockResolvedValue({ deletedCount: 0 });
     db.collectionMocks["billWhips"]!.deleteMany.mockResolvedValue({ deletedCount: 0 });
-    db.collectionMocks["coalitions"]!.findOne.mockResolvedValue(null);
+    db.collectionMocks["coalitions"]!.find.mockReturnValue(makeCursor([]));
 
     const { cleanupEmptyParties } = await import("./emptyPartyCleanup");
     const result = await cleanupEmptyParties();
@@ -521,9 +526,11 @@ describe("cleanupEmptyParties", () => {
     db.collectionMocks["politicalParties"]!.find.mockReturnValue(makeCursor([ukParty]));
     setupEmptyMemberCounts(db);
 
-    // States lookup — only UK states returned
+    // States lookup - only UK states returned
     const ukStateId = "LON";
-    db.collectionMocks["states"]!.find.mockReturnValue(makeCursor([{ _id: ukStateId }]));
+    db.collectionMocks["states"]!.find.mockReturnValue(
+      makeCursor([{ _id: ukStateId, countryId: "UK" }])
+    );
     db.collectionMocks["statePartyElections"]!.find.mockReturnValue(makeCursor([]));
     db.collectionMocks["nationalPartyElections"]!.find.mockReturnValue(makeCursor([]));
     db.collectionMocks["nationalCommitteeElections"]!.find.mockReturnValue(makeCursor([]));
@@ -535,15 +542,15 @@ describe("cleanupEmptyParties", () => {
     db.collectionMocks["statePartyOrg"]!.deleteMany.mockResolvedValue({ deletedCount: 0 });
     db.collectionMocks["partyBudget"]!.deleteMany.mockResolvedValue({ deletedCount: 0 });
     db.collectionMocks["billWhips"]!.deleteMany.mockResolvedValue({ deletedCount: 0 });
-    db.collectionMocks["coalitions"]!.findOne.mockResolvedValue(null);
+    db.collectionMocks["coalitions"]!.find.mockReturnValue(makeCursor([]));
 
     const { cleanupEmptyParties } = await import("./emptyPartyCleanup");
     await cleanupEmptyParties();
 
-    // The states.find should have been called with UK countryId to scope state election lookup
+    // The states.find should have been called with UK countryId in $in to scope state election lookup
     const statesFindCalls = db.collectionMocks["states"]!.find.mock.calls;
     expect(statesFindCalls.length).toBeGreaterThan(0);
-    expect(statesFindCalls[0][0]).toMatchObject({ countryId: "UK" });
+    expect(statesFindCalls[0][0]).toMatchObject({ countryId: { $in: ["UK"] } });
 
     // statePartyElections.find filter should include the UK stateId
     const speFindCalls = db.collectionMocks["statePartyElections"]!.find.mock.calls;
@@ -586,16 +593,16 @@ describe("cleanupEmptyParties", () => {
     db.collectionMocks["billWhips"]!.deleteMany.mockResolvedValue({ deletedCount: 0 });
 
     // Coalition contains only this party
-    db.collectionMocks["coalitions"]!.findOne.mockResolvedValue(coalition);
+    db.collectionMocks["coalitions"]!.find.mockReturnValue(makeCursor([coalition]));
 
     const { cleanupEmptyParties } = await import("./emptyPartyCleanup");
     await cleanupEmptyParties();
 
-    // Should delete the coalition entirely (last member)
-    expect(db.collectionMocks["coalitions"]!.deleteOne).toHaveBeenCalledWith({
-      _id: coalitionId,
-    });
-    expect(db.collectionMocks["coalitions"]!.updateOne).not.toHaveBeenCalled();
+    // Should delete the coalition entirely (last member) via bulkWrite
+    expect(db.collectionMocks["coalitions"]!.bulkWrite).toHaveBeenCalledWith(
+      [{ deleteOne: { filter: { _id: coalitionId } } }],
+      { ordered: false }
+    );
   });
 
   // ── Coalition cascade: non-chair member removed ───────────────────────────
@@ -629,19 +636,25 @@ describe("cleanupEmptyParties", () => {
     db.collectionMocks["statePartyOrg"]!.deleteMany.mockResolvedValue({ deletedCount: 0 });
     db.collectionMocks["partyBudget"]!.deleteMany.mockResolvedValue({ deletedCount: 0 });
     db.collectionMocks["billWhips"]!.deleteMany.mockResolvedValue({ deletedCount: 0 });
-    db.collectionMocks["coalitions"]!.findOne.mockResolvedValue(coalition);
+    db.collectionMocks["coalitions"]!.find.mockReturnValue(makeCursor([coalition]));
 
     const { cleanupEmptyParties } = await import("./emptyPartyCleanup");
     await cleanupEmptyParties();
 
-    // Coalition should be updated (not deleted), removing the member
-    expect(db.collectionMocks["coalitions"]!.deleteOne).not.toHaveBeenCalled();
-    expect(db.collectionMocks["coalitions"]!.updateOne).toHaveBeenCalledWith(
-      { _id: coalitionId },
-      expect.objectContaining({
-        $pull: { members: { partyId: memberPartyId } },
-        $set: expect.objectContaining({ updatedAt: expect.any(Date) }),
-      })
+    // Coalition should be updated (not deleted), removing the member via bulkWrite
+    expect(db.collectionMocks["coalitions"]!.bulkWrite).toHaveBeenCalledWith(
+      [
+        {
+          updateOne: {
+            filter: { _id: coalitionId },
+            update: {
+              $pull: { members: { partyId: memberPartyId } },
+              $set: { updatedAt: expect.any(Date) },
+            },
+          },
+        },
+      ],
+      { ordered: false }
     );
   });
 
@@ -688,29 +701,40 @@ describe("cleanupEmptyParties", () => {
     db.collectionMocks["statePartyOrg"]!.deleteMany.mockResolvedValue({ deletedCount: 0 });
     db.collectionMocks["partyBudget"]!.deleteMany.mockResolvedValue({ deletedCount: 0 });
     db.collectionMocks["billWhips"]!.deleteMany.mockResolvedValue({ deletedCount: 0 });
-    db.collectionMocks["coalitions"]!.findOne.mockResolvedValue(coalition);
+    db.collectionMocks["coalitions"]!.find.mockReturnValue(makeCursor([coalition]));
 
     // The successor party has a chairId (character leading it)
-    db.collectionMocks["politicalParties"]!.findOne.mockResolvedValue({
-      _id: nextChairPartyId,
-      chairId: nextChairCharId,
-    });
+    db.collectionMocks["politicalParties"]!.find.mockReturnValueOnce(makeCursor([party]));
+    db.collectionMocks["politicalParties"]!.find.mockReturnValueOnce(
+      makeCursor([
+        {
+          _id: nextChairPartyId,
+          chairId: nextChairCharId,
+        },
+      ])
+    );
 
     const { cleanupEmptyParties } = await import("./emptyPartyCleanup");
     await cleanupEmptyParties();
 
-    // Coalition should be updated with new chairPartyId and chairCharacterId
-    expect(db.collectionMocks["coalitions"]!.deleteOne).not.toHaveBeenCalled();
-    expect(db.collectionMocks["coalitions"]!.updateOne).toHaveBeenCalledWith(
-      { _id: coalitionId },
-      expect.objectContaining({
-        $pull: { members: { partyId: deletedPartyId } },
-        $set: expect.objectContaining({
-          chairPartyId: nextChairPartyId,
-          chairCharacterId: nextChairCharId,
-          updatedAt: expect.any(Date),
-        }),
-      })
+    // Coalition should be updated with new chairPartyId and chairCharacterId via bulkWrite
+    expect(db.collectionMocks["coalitions"]!.bulkWrite).toHaveBeenCalledWith(
+      [
+        {
+          updateOne: {
+            filter: { _id: coalitionId },
+            update: {
+              $pull: { members: { partyId: deletedPartyId } },
+              $set: {
+                chairPartyId: nextChairPartyId,
+                chairCharacterId: nextChairCharId,
+                updatedAt: expect.any(Date),
+              },
+            },
+          },
+        },
+      ],
+      { ordered: false }
     );
   });
 
@@ -732,12 +756,95 @@ describe("cleanupEmptyParties", () => {
     db.collectionMocks["partyBudget"]!.deleteMany.mockResolvedValue({ deletedCount: 0 });
     db.collectionMocks["billWhips"]!.deleteMany.mockResolvedValue({ deletedCount: 0 });
     // No coalition found for this party
-    db.collectionMocks["coalitions"]!.findOne.mockResolvedValue(null);
+    db.collectionMocks["coalitions"]!.find.mockReturnValue(makeCursor([]));
 
     const { cleanupEmptyParties } = await import("./emptyPartyCleanup");
     await cleanupEmptyParties();
 
+    expect(db.collectionMocks["coalitions"]!.bulkWrite).not.toHaveBeenCalled();
     expect(db.collectionMocks["coalitions"]!.deleteOne).not.toHaveBeenCalled();
     expect(db.collectionMocks["coalitions"]!.updateOne).not.toHaveBeenCalled();
+  });
+
+  it("batches state lookups and coalition updates across multiple countries and deleted parties", async () => {
+    const usPartyId = new ObjectId();
+    const ukPartyId = new ObjectId();
+    const survivingPartyId = new ObjectId();
+    const survivingChairId = new ObjectId();
+    const multiCoalitionId = new ObjectId();
+    const soloCoalitionId = new ObjectId();
+
+    const parties = [
+      { _id: usPartyId, sequentialId: 90, countryId: "US", isDefault: false },
+      { _id: ukPartyId, sequentialId: 91, countryId: "UK", isDefault: false },
+    ];
+    const multiCoalition = makeCoalition({
+      _id: multiCoalitionId,
+      chairPartyId: usPartyId,
+      members: [
+        { partyId: usPartyId, partySequentialId: 90, joinedAt: new Date("2024-01-01") },
+        { partyId: ukPartyId, partySequentialId: 91, joinedAt: new Date("2024-02-01") },
+        { partyId: survivingPartyId, partySequentialId: 92, joinedAt: new Date("2024-03-01") },
+      ],
+    });
+    const soloCoalition = makeCoalition({
+      _id: soloCoalitionId,
+      chairPartyId: ukPartyId,
+      members: [{ partyId: ukPartyId, partySequentialId: 91, joinedAt: new Date("2024-02-01") }],
+    });
+
+    db.collectionMocks["politicalParties"]!.find.mockReturnValueOnce(makeCursor(parties));
+    db.collectionMocks["politicalParties"]!.find.mockReturnValueOnce(
+      makeCursor([{ _id: survivingPartyId, chairId: survivingChairId }])
+    );
+    setupEmptyMemberCounts(db);
+    db.collectionMocks["states"]!.find.mockReturnValue(
+      makeCursor([
+        { _id: "US-CA", countryId: "US" },
+        { _id: "LON", countryId: "UK" },
+      ])
+    );
+    db.collectionMocks["statePartyElections"]!.find.mockReturnValue(makeCursor([]));
+    db.collectionMocks["nationalPartyElections"]!.find.mockReturnValue(makeCursor([]));
+    db.collectionMocks["nationalCommitteeElections"]!.find.mockReturnValue(makeCursor([]));
+    db.collectionMocks["statePartyElections"]!.deleteMany.mockResolvedValue({ deletedCount: 0 });
+    db.collectionMocks["nationalPartyElections"]!.deleteMany.mockResolvedValue({ deletedCount: 0 });
+    db.collectionMocks["nationalCommitteeElections"]!.deleteMany.mockResolvedValue({
+      deletedCount: 0,
+    });
+    db.collectionMocks["statePartyOrg"]!.deleteMany.mockResolvedValue({ deletedCount: 0 });
+    db.collectionMocks["partyBudget"]!.deleteMany.mockResolvedValue({ deletedCount: 0 });
+    db.collectionMocks["billWhips"]!.deleteMany.mockResolvedValue({ deletedCount: 0 });
+    db.collectionMocks["coalitions"]!.find.mockReturnValue(
+      makeCursor([multiCoalition, soloCoalition])
+    );
+
+    const { cleanupEmptyParties } = await import("./emptyPartyCleanup");
+    await cleanupEmptyParties();
+
+    expect(db.collectionMocks["states"]!.find).toHaveBeenCalledTimes(1);
+    expect(db.collectionMocks["states"]!.find).toHaveBeenCalledWith({
+      countryId: { $in: ["US", "UK"] },
+    });
+    expect(db.collectionMocks["coalitions"]!.find).toHaveBeenCalledTimes(1);
+    expect(db.collectionMocks["coalitions"]!.bulkWrite).toHaveBeenCalledWith(
+      [
+        { deleteOne: { filter: { _id: soloCoalitionId } } },
+        {
+          updateOne: {
+            filter: { _id: multiCoalitionId },
+            update: {
+              $pull: { members: { partyId: { $in: [usPartyId, ukPartyId] } } },
+              $set: {
+                chairPartyId: survivingPartyId,
+                chairCharacterId: survivingChairId,
+                updatedAt: expect.any(Date),
+              },
+            },
+          },
+        },
+      ],
+      { ordered: false }
+    );
   });
 });

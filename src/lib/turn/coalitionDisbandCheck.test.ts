@@ -12,7 +12,7 @@ vi.mock("@/lib/notifications", () => ({
 }));
 
 vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn().mockResolvedValue({ currentTurn: 100 }),
+  getGameStateCore: vi.fn().mockResolvedValue({ currentTurn: 100 }),
 }));
 
 import { getDb } from "@/lib/mongodb";
@@ -24,18 +24,25 @@ describe("coalitionDisbandCheck", () => {
   let mockUpdateOne: ReturnType<typeof vi.fn>;
   let mockUpdateMany: ReturnType<typeof vi.fn>;
   let mockDeleteOne: ReturnType<typeof vi.fn>;
+  let mockDeleteMany: ReturnType<typeof vi.fn>;
   let mockBulkWrite: ReturnType<typeof vi.fn>;
 
   const createMockChain = (result: any[]) => ({
     find: vi.fn().mockReturnThis(),
     project: vi.fn().mockReturnThis(),
     toArray: vi.fn().mockResolvedValue(result),
+    updateOne: mockUpdateOne,
+    updateMany: mockUpdateMany,
+    deleteOne: mockDeleteOne,
+    deleteMany: mockDeleteMany,
+    bulkWrite: mockBulkWrite,
   });
 
   beforeEach(() => {
     mockUpdateOne = vi.fn();
     mockUpdateMany = vi.fn();
     mockDeleteOne = vi.fn();
+    mockDeleteMany = vi.fn();
     mockBulkWrite = vi.fn();
     mockCollection = vi.fn().mockImplementation(() => ({
       find: vi.fn().mockReturnThis(),
@@ -44,6 +51,7 @@ describe("coalitionDisbandCheck", () => {
       updateOne: mockUpdateOne,
       updateMany: mockUpdateMany,
       deleteOne: mockDeleteOne,
+      deleteMany: mockDeleteMany,
       bulkWrite: mockBulkWrite,
     }));
 
@@ -116,75 +124,39 @@ describe("coalitionDisbandCheck", () => {
       });
 
       // Call 1: find expired coalitions
-      mockCollection.mockReturnValueOnce({
-        find: vi.fn().mockReturnThis(),
-        project: vi.fn().mockReturnThis(),
-        toArray: vi.fn().mockResolvedValue([coalition]),
-        updateOne: mockUpdateOne,
-        updateMany: mockUpdateMany,
-        deleteOne: mockDeleteOne,
-        bulkWrite: mockBulkWrite,
-      });
-      // Call 2: updateMany on parties (clear coalitionId)
-      mockCollection.mockReturnValueOnce({
-        find: vi.fn().mockReturnThis(),
-        project: vi.fn().mockReturnThis(),
-        toArray: vi.fn(),
-        updateOne: mockUpdateOne,
-        updateMany: mockUpdateMany,
-        deleteOne: mockDeleteOne,
-        bulkWrite: mockBulkWrite,
-      });
-      // Call 3: find parties for notification
-      mockCollection.mockReturnValueOnce({
-        find: vi.fn().mockReturnThis(),
-        project: vi.fn().mockReturnThis(),
-        toArray: vi
-          .fn()
-          .mockResolvedValue([createParty(party1Id, chair1Id), createParty(party2Id, chair2Id)]),
-        updateOne: mockUpdateOne,
-        updateMany: mockUpdateMany,
-        deleteOne: mockDeleteOne,
-        bulkWrite: mockBulkWrite,
-      });
-      // Call 4: find characters for chairs
-      mockCollection.mockReturnValueOnce({
-        find: vi.fn().mockReturnThis(),
-        project: vi.fn().mockReturnThis(),
-        toArray: vi
-          .fn()
-          .mockResolvedValue([
-            createCharacter(chair1Id, "user-1"),
-            createCharacter(chair2Id, "user-2"),
-          ]),
-        updateOne: mockUpdateOne,
-        updateMany: mockUpdateMany,
-        deleteOne: mockDeleteOne,
-        bulkWrite: mockBulkWrite,
-      });
-      // Call 5: deleteOne on coalition
-      mockCollection.mockReturnValueOnce({
-        find: vi.fn().mockReturnThis(),
-        project: vi.fn().mockReturnThis(),
-        toArray: vi.fn(),
-        updateOne: mockUpdateOne,
-        updateMany: mockUpdateMany,
-        deleteOne: mockDeleteOne,
-        bulkWrite: mockBulkWrite,
-      });
+      mockCollection.mockReturnValueOnce(createMockChain([coalition]));
+      // Call 2: find member parties for notification
+      mockCollection.mockReturnValueOnce(
+        createMockChain([createParty(party1Id, chair1Id), createParty(party2Id, chair2Id)])
+      );
+      // Call 3: find characters for chairs
+      mockCollection.mockReturnValueOnce(
+        createMockChain([createCharacter(chair1Id, "user-1"), createCharacter(chair2Id, "user-2")])
+      );
+      // Call 4: bulkWrite clear coalitionId on member parties
+      mockCollection.mockReturnValueOnce(createMockChain([]));
+      // Call 5: deleteMany disbanded coalitions
+      mockCollection.mockReturnValueOnce(createMockChain([]));
 
       const result = await resolveExpiredDisbandVotes();
 
       expect(result).toEqual({ resolved: 1, disbanded: 1 });
 
       // Coalition should be deleted
-      expect(mockDeleteOne).toHaveBeenCalledWith({ _id: coalition._id });
+      expect(mockDeleteMany).toHaveBeenCalledWith({ _id: { $in: [coalition._id] } });
 
-      // updateMany clears coalitionId only on parties whose coalitionId actually
+      // bulkWrite clears coalitionId only on parties whose coalitionId actually
       // points at this coalition (defensive against pre-fix data corruption).
-      expect(mockUpdateMany).toHaveBeenCalledWith(
-        { _id: { $in: [party1Id, party2Id] }, coalitionId: coalition._id },
-        { $set: { coalitionId: null } }
+      expect(mockBulkWrite).toHaveBeenCalledWith(
+        [
+          {
+            updateMany: {
+              filter: { _id: { $in: [party1Id, party2Id] }, coalitionId: coalition._id },
+              update: { $set: { coalitionId: null } },
+            },
+          },
+        ],
+        { ordered: false }
       );
 
       // Notifications should be created for both chairs (single batched call)
@@ -216,26 +188,18 @@ describe("coalitionDisbandCheck", () => {
         },
       });
 
-      mockCollection.mockReturnValueOnce({
-        find: vi.fn().mockReturnThis(),
-        project: vi.fn().mockReturnThis(),
-        toArray: vi.fn().mockResolvedValue([coalition]),
-        updateOne: mockUpdateOne,
-        updateMany: mockUpdateMany,
-        deleteOne: mockDeleteOne,
-        bulkWrite: mockBulkWrite,
-      });
+      mockCollection.mockReturnValueOnce(createMockChain([coalition]));
 
       const result = await resolveExpiredDisbandVotes();
 
       expect(result).toEqual({ resolved: 1, disbanded: 0 });
 
-      // disbandVote should be cleared, coalition remains
-      expect(mockUpdateOne).toHaveBeenCalledWith(
-        { _id: coalition._id },
+      // disbandVote should be cleared in a batch updateMany, coalition remains
+      expect(mockUpdateMany).toHaveBeenCalledWith(
+        { _id: { $in: [coalition._id] } },
         { $set: { disbandVote: null, updatedAt: expect.any(Date) } }
       );
-      expect(mockDeleteOne).not.toHaveBeenCalled();
+      expect(mockDeleteMany).not.toHaveBeenCalled();
     });
 
     it("handles tie vote (no majority for disband)", async () => {
@@ -257,22 +221,14 @@ describe("coalitionDisbandCheck", () => {
         },
       });
 
-      mockCollection.mockReturnValueOnce({
-        find: vi.fn().mockReturnThis(),
-        project: vi.fn().mockReturnThis(),
-        toArray: vi.fn().mockResolvedValue([coalition]),
-        updateOne: mockUpdateOne,
-        updateMany: mockUpdateMany,
-        deleteOne: mockDeleteOne,
-        bulkWrite: mockBulkWrite,
-      });
+      mockCollection.mockReturnValueOnce(createMockChain([coalition]));
 
       const result = await resolveExpiredDisbandVotes();
 
       // 2 yes votes out of 4 members, majority threshold is 3 (floor(4/2) + 1)
       expect(result).toEqual({ resolved: 1, disbanded: 0 });
-      expect(mockUpdateOne).toHaveBeenCalledWith(
-        { _id: coalition._id },
+      expect(mockUpdateMany).toHaveBeenCalledWith(
+        { _id: { $in: [coalition._id] } },
         { $set: { disbandVote: null, updatedAt: expect.any(Date) } }
       );
     });
@@ -328,74 +284,34 @@ describe("coalitionDisbandCheck", () => {
       });
 
       // Call 1: find expired coalitions
-      mockCollection.mockReturnValueOnce({
-        find: vi.fn().mockReturnThis(),
-        project: vi.fn().mockReturnThis(),
-        toArray: vi.fn().mockResolvedValue([coalition]),
-        updateOne: mockUpdateOne,
-        updateMany: mockUpdateMany,
-        deleteOne: mockDeleteOne,
-        bulkWrite: mockBulkWrite,
-      });
-      // Call 2: updateMany on parties
-      mockUpdateMany.mockResolvedValue({ modifiedCount: 1 });
-      mockCollection.mockReturnValueOnce({
-        find: vi.fn().mockReturnThis(),
-        project: vi.fn().mockReturnThis(),
-        toArray: vi.fn(),
-        updateOne: mockUpdateOne,
-        updateMany: mockUpdateMany,
-        deleteOne: mockDeleteOne,
-        bulkWrite: mockBulkWrite,
-      });
-      // Call 3: find parties for notification
-      mockCollection.mockReturnValueOnce({
-        find: vi.fn().mockReturnThis(),
-        project: vi.fn().mockReturnThis(),
-        toArray: vi
-          .fn()
-          .mockResolvedValue([
-            createParty(party1Id, chair1Id),
-            createParty(party2Id, chair2Id),
-            createParty(party3Id, chair3Id),
-          ]),
-        updateOne: mockUpdateOne,
-        updateMany: mockUpdateMany,
-        deleteOne: mockDeleteOne,
-        bulkWrite: mockBulkWrite,
-      });
-      // Call 4: find characters
-      mockCollection.mockReturnValueOnce({
-        find: vi.fn().mockReturnThis(),
-        project: vi.fn().mockReturnThis(),
-        toArray: vi
-          .fn()
-          .mockResolvedValue([
-            createCharacter(chair1Id, "user-1"),
-            createCharacter(chair2Id, "user-2"),
-            createCharacter(chair3Id, "user-3"),
-          ]),
-        updateOne: mockUpdateOne,
-        updateMany: mockUpdateMany,
-        deleteOne: mockDeleteOne,
-        bulkWrite: mockBulkWrite,
-      });
-      // Call 5: deleteOne on coalition
-      mockCollection.mockReturnValueOnce({
-        find: vi.fn().mockReturnThis(),
-        project: vi.fn().mockReturnThis(),
-        toArray: vi.fn(),
-        updateOne: mockUpdateOne,
-        updateMany: mockUpdateMany,
-        deleteOne: mockDeleteOne,
-        bulkWrite: mockBulkWrite,
-      });
+      mockCollection.mockReturnValueOnce(createMockChain([coalition]));
+      // Call 2: find parties for notification
+      mockCollection.mockReturnValueOnce(
+        createMockChain([
+          createParty(party1Id, chair1Id),
+          createParty(party2Id, chair2Id),
+          createParty(party3Id, chair3Id),
+        ])
+      );
+      // Call 3: find characters
+      mockCollection.mockReturnValueOnce(
+        createMockChain([
+          createCharacter(chair1Id, "user-1"),
+          createCharacter(chair2Id, "user-2"),
+          createCharacter(chair3Id, "user-3"),
+        ])
+      );
+      // Call 4: bulkWrite on parties
+      mockBulkWrite.mockResolvedValue({ modifiedCount: 1 });
+      mockCollection.mockReturnValueOnce(createMockChain([]));
+      // Call 5: deleteMany on coalitions
+      mockCollection.mockReturnValueOnce(createMockChain([]));
 
       const result = await resolveExpiredDisbandVotes();
 
       // 2 yes votes out of 3 members, majority threshold is 2 (floor(3/2) + 1)
       expect(result).toEqual({ resolved: 1, disbanded: 1 });
-      expect(mockDeleteOne).toHaveBeenCalledWith({ _id: coalition._id });
+      expect(mockDeleteMany).toHaveBeenCalledWith({ _id: { $in: [coalition._id] } });
     });
 
     it("handles coalition where some members didnt vote", async () => {
@@ -414,22 +330,14 @@ describe("coalitionDisbandCheck", () => {
         },
       });
 
-      mockCollection.mockReturnValueOnce({
-        find: vi.fn().mockReturnThis(),
-        project: vi.fn().mockReturnThis(),
-        toArray: vi.fn().mockResolvedValue([coalition]),
-        updateOne: mockUpdateOne,
-        updateMany: mockUpdateMany,
-        deleteOne: mockDeleteOne,
-        bulkWrite: mockBulkWrite,
-      });
+      mockCollection.mockReturnValueOnce(createMockChain([coalition]));
 
       const result = await resolveExpiredDisbandVotes();
 
       // 1 yes vote out of 3 members, majority threshold is 2
       expect(result).toEqual({ resolved: 1, disbanded: 0 });
-      expect(mockUpdateOne).toHaveBeenCalledWith(
-        { _id: coalition._id },
+      expect(mockUpdateMany).toHaveBeenCalledWith(
+        { _id: { $in: [coalition._id] } },
         { $set: { disbandVote: null, updatedAt: expect.any(Date) } }
       );
     });
@@ -451,71 +359,35 @@ describe("coalitionDisbandCheck", () => {
       });
 
       // Call 1: find expired coalitions
-      mockCollection.mockReturnValueOnce({
-        find: vi.fn().mockReturnThis(),
-        project: vi.fn().mockReturnThis(),
-        toArray: vi.fn().mockResolvedValue([coalition]),
-        updateOne: mockUpdateOne,
-        updateMany: mockUpdateMany,
-        deleteOne: mockDeleteOne,
-        bulkWrite: mockBulkWrite,
-      });
-      // Call 2: updateMany on parties
-      mockUpdateMany.mockResolvedValue({ modifiedCount: 1 });
-      mockCollection.mockReturnValueOnce({
-        find: vi.fn().mockReturnThis(),
-        project: vi.fn().mockReturnThis(),
-        toArray: vi.fn(),
-        updateOne: mockUpdateOne,
-        updateMany: mockUpdateMany,
-        deleteOne: mockDeleteOne,
-        bulkWrite: mockBulkWrite,
-      });
-      // Call 3: find parties for notification
-      mockCollection.mockReturnValueOnce({
-        find: vi.fn().mockReturnThis(),
-        project: vi.fn().mockReturnThis(),
-        toArray: vi
-          .fn()
-          .mockResolvedValue([createParty(party1Id, chair1Id), createParty(party2Id, chair2Id)]),
-        updateOne: mockUpdateOne,
-        updateMany: mockUpdateMany,
-        deleteOne: mockDeleteOne,
-        bulkWrite: mockBulkWrite,
-      });
-      // Call 4: find characters
-      mockCollection.mockReturnValueOnce({
-        find: vi.fn().mockReturnThis(),
-        project: vi.fn().mockReturnThis(),
-        toArray: vi
-          .fn()
-          .mockResolvedValue([
-            createCharacter(chair1Id, "user-1"),
-            createCharacter(chair2Id, "user-2"),
-          ]),
-        updateOne: mockUpdateOne,
-        updateMany: mockUpdateMany,
-        deleteOne: mockDeleteOne,
-        bulkWrite: mockBulkWrite,
-      });
-      // Call 5: deleteOne on coalition
-      mockCollection.mockReturnValueOnce({
-        find: vi.fn().mockReturnThis(),
-        project: vi.fn().mockReturnThis(),
-        toArray: vi.fn(),
-        updateOne: mockUpdateOne,
-        updateMany: mockUpdateMany,
-        deleteOne: mockDeleteOne,
-        bulkWrite: mockBulkWrite,
-      });
+      mockCollection.mockReturnValueOnce(createMockChain([coalition]));
+      // Call 2: find parties for notification
+      mockCollection.mockReturnValueOnce(
+        createMockChain([createParty(party1Id, chair1Id), createParty(party2Id, chair2Id)])
+      );
+      // Call 3: find characters
+      mockCollection.mockReturnValueOnce(
+        createMockChain([createCharacter(chair1Id, "user-1"), createCharacter(chair2Id, "user-2")])
+      );
+      // Call 4: bulkWrite on parties
+      mockBulkWrite.mockResolvedValue({ modifiedCount: 1 });
+      mockCollection.mockReturnValueOnce(createMockChain([]));
+      // Call 5: deleteMany on coalitions
+      mockCollection.mockReturnValueOnce(createMockChain([]));
 
       await resolveExpiredDisbandVotes();
 
-      // Should clear coalitionId on member parties via updateMany — only for parties
+      // Should clear coalitionId on member parties via bulkWrite - only for parties
       // whose coalitionId actually points at this coalition.
-      expect(mockUpdateMany).toHaveBeenCalledWith(
-        { _id: { $in: [party1Id, party2Id] }, coalitionId: coalition._id },
-        { $set: { coalitionId: null } }
+      expect(mockBulkWrite).toHaveBeenCalledWith(
+        [
+          {
+            updateMany: {
+              filter: { _id: { $in: [party1Id, party2Id] }, coalitionId: coalition._id },
+              update: { $set: { coalitionId: null } },
+            },
+          },
+        ],
+        { ordered: false }
       );
     });
 
@@ -532,60 +404,18 @@ describe("coalitionDisbandCheck", () => {
       });
 
       // Call 1: coalitions.find() - find expired coalitions
-      mockCollection.mockReturnValueOnce({
-        find: vi.fn().mockReturnThis(),
-        project: vi.fn().mockReturnThis(),
-        toArray: vi.fn().mockResolvedValue([coalition]),
-        updateOne: mockUpdateOne,
-        updateMany: vi.fn().mockResolvedValue({ modifiedCount: 1 }),
-        deleteOne: vi.fn().mockResolvedValue({ deletedCount: 1 }),
-        bulkWrite: mockBulkWrite,
-      });
-      // Call 2: parties.updateMany() - clear coalitionId
-      mockCollection.mockReturnValueOnce({
-        find: vi.fn().mockReturnThis(),
-        project: vi.fn().mockReturnThis(),
-        toArray: vi.fn(),
-        updateOne: mockUpdateOne,
-        updateMany: vi.fn().mockResolvedValue({ modifiedCount: 1 }),
-        deleteOne: vi.fn().mockResolvedValue({ deletedCount: 1 }),
-        bulkWrite: mockBulkWrite,
-      });
-      // Call 3: parties.find().project().toArray() - get parties for notification
-      mockCollection.mockReturnValueOnce({
-        find: vi.fn().mockReturnThis(),
-        project: vi.fn().mockReturnThis(),
-        toArray: vi.fn().mockResolvedValue([createParty(party1Id, undefined)]),
-        updateOne: mockUpdateOne,
-        updateMany: vi.fn().mockResolvedValue({ modifiedCount: 1 }),
-        deleteOne: vi.fn().mockResolvedValue({ deletedCount: 1 }),
-        bulkWrite: mockBulkWrite,
-      });
-      // Call 4: characters.find().project().toArray() - get characters
-      mockCollection.mockReturnValueOnce({
-        find: vi.fn().mockReturnThis(),
-        project: vi.fn().mockReturnThis(),
-        toArray: vi.fn().mockResolvedValue([]),
-        updateOne: mockUpdateOne,
-        updateMany: vi.fn().mockResolvedValue({ modifiedCount: 1 }),
-        deleteOne: vi.fn().mockResolvedValue({ deletedCount: 1 }),
-        bulkWrite: mockBulkWrite,
-      });
-      // Call 5: coalitions.deleteOne() - delete coalition
-      mockCollection.mockReturnValueOnce({
-        find: vi.fn().mockReturnThis(),
-        project: vi.fn().mockReturnThis(),
-        toArray: vi.fn(),
-        updateOne: mockUpdateOne,
-        updateMany: vi.fn().mockResolvedValue({ modifiedCount: 1 }),
-        deleteOne: vi.fn().mockResolvedValue({ deletedCount: 1 }),
-        bulkWrite: mockBulkWrite,
-      });
+      mockCollection.mockReturnValueOnce(createMockChain([coalition]));
+      // Call 2: parties.find().project().toArray() - get parties for notification
+      mockCollection.mockReturnValueOnce(createMockChain([createParty(party1Id, undefined)]));
+      // Call 3: parties.bulkWrite() - clear coalitionId (no chair ids -> skip characters.find)
+      mockCollection.mockReturnValueOnce(createMockChain([]));
+      // Call 4: coalitions.deleteMany() - delete coalition
+      mockCollection.mockReturnValueOnce(createMockChain([]));
 
       const result = await resolveExpiredDisbandVotes();
 
       expect(result).toEqual({ resolved: 1, disbanded: 1 });
-      // Should not crash when party has no chair — batch flushes with []
+      // Should not crash when party has no chair - batch flushes with []
       const batched = vi.mocked(createNotifications).mock.calls[0]?.[0] ?? [];
       expect(batched).toEqual([]);
     });
@@ -614,70 +444,28 @@ describe("coalitionDisbandCheck", () => {
       });
 
       // Call 1: find expired coalitions
-      mockCollection.mockReturnValueOnce({
-        find: vi.fn().mockReturnThis(),
-        project: vi.fn().mockReturnThis(),
-        toArray: vi.fn().mockResolvedValue([coalition1, coalition2]),
-        updateOne: mockUpdateOne,
-        updateMany: mockUpdateMany,
-        deleteOne: mockDeleteOne,
-        bulkWrite: mockBulkWrite,
-      });
-      // Call 2: updateMany for coalition1
-      mockCollection.mockReturnValueOnce({
-        find: vi.fn().mockReturnThis(),
-        project: vi.fn().mockReturnThis(),
-        toArray: vi.fn(),
-        updateOne: mockUpdateOne,
-        updateMany: mockUpdateMany,
-        deleteOne: mockDeleteOne,
-        bulkWrite: mockBulkWrite,
-      });
-      // Call 3: parties for coalition1 (disband)
-      mockCollection.mockReturnValueOnce({
-        find: vi.fn().mockReturnThis(),
-        project: vi.fn().mockReturnThis(),
-        toArray: vi.fn().mockResolvedValue([createParty(party1Id, chair1Id)]),
-        updateOne: mockUpdateOne,
-        updateMany: mockUpdateMany,
-        deleteOne: mockDeleteOne,
-        bulkWrite: mockBulkWrite,
-      });
-      // Call 4: characters for coalition1
-      mockCollection.mockReturnValueOnce({
-        find: vi.fn().mockReturnThis(),
-        project: vi.fn().mockReturnThis(),
-        toArray: vi.fn().mockResolvedValue([createCharacter(chair1Id, "user-1")]),
-        updateOne: mockUpdateOne,
-        updateMany: mockUpdateMany,
-        deleteOne: mockDeleteOne,
-        bulkWrite: mockBulkWrite,
-      });
-      // Call 5: deleteOne for coalition1
-      mockCollection.mockReturnValueOnce({
-        find: vi.fn().mockReturnThis(),
-        project: vi.fn().mockReturnThis(),
-        toArray: vi.fn(),
-        updateOne: mockUpdateOne,
-        updateMany: mockUpdateMany,
-        deleteOne: mockDeleteOne,
-        bulkWrite: mockBulkWrite,
-      });
-      // Call 6: updateOne for coalition2 (vote failed)
-      mockCollection.mockReturnValueOnce({
-        find: vi.fn().mockReturnThis(),
-        project: vi.fn().mockReturnThis(),
-        toArray: vi.fn(),
-        updateOne: mockUpdateOne,
-        updateMany: mockUpdateMany,
-        deleteOne: mockDeleteOne,
-        bulkWrite: mockBulkWrite,
-      });
+      mockCollection.mockReturnValueOnce(createMockChain([coalition1, coalition2]));
+      // Call 2: parties for disbanded coalitions
+      mockCollection.mockReturnValueOnce(createMockChain([createParty(party1Id, chair1Id)]));
+      // Call 3: characters for chairs
+      mockCollection.mockReturnValueOnce(createMockChain([createCharacter(chair1Id, "user-1")]));
+      // Call 4: bulkWrite clear coalitionId for disbanded coalitions
+      mockCollection.mockReturnValueOnce(createMockChain([]));
+      // Call 5: deleteMany for disbanded coalitions
+      mockCollection.mockReturnValueOnce(createMockChain([]));
+      // Call 6: updateMany for kept coalitions (vote failed)
+      mockCollection.mockReturnValueOnce(createMockChain([]));
 
       const result = await resolveExpiredDisbandVotes();
 
       expect(result.resolved).toBe(2);
       expect(result.disbanded).toBe(1); // Only coalition1 disbanded
+      expect(mockDeleteMany).toHaveBeenCalledWith({ _id: { $in: [coalition1._id] } });
+      expect(mockUpdateMany).toHaveBeenCalledWith(
+        { _id: { $in: [coalition2._id] } },
+        { $set: { disbandVote: null, updatedAt: expect.any(Date) } }
+      );
+      expect(mockBulkWrite).toHaveBeenCalledTimes(1);
     });
 
     it("uses correct notification metadata", async () => {
@@ -696,56 +484,16 @@ describe("coalitionDisbandCheck", () => {
       });
 
       // Call 1: find expired coalitions
-      mockCollection.mockReturnValueOnce({
-        find: vi.fn().mockReturnThis(),
-        project: vi.fn().mockReturnThis(),
-        toArray: vi.fn().mockResolvedValue([coalition]),
-        updateOne: mockUpdateOne,
-        updateMany: mockUpdateMany,
-        deleteOne: mockDeleteOne,
-        bulkWrite: mockBulkWrite,
-      });
-      // Call 2: updateMany on parties
-      mockUpdateMany.mockResolvedValue({ modifiedCount: 1 });
-      mockCollection.mockReturnValueOnce({
-        find: vi.fn().mockReturnThis(),
-        project: vi.fn().mockReturnThis(),
-        toArray: vi.fn(),
-        updateOne: mockUpdateOne,
-        updateMany: mockUpdateMany,
-        deleteOne: mockDeleteOne,
-        bulkWrite: mockBulkWrite,
-      });
-      // Call 3: find parties for notification
-      mockCollection.mockReturnValueOnce({
-        find: vi.fn().mockReturnThis(),
-        project: vi.fn().mockReturnThis(),
-        toArray: vi.fn().mockResolvedValue([createParty(party1Id, chairId)]),
-        updateOne: mockUpdateOne,
-        updateMany: mockUpdateMany,
-        deleteOne: mockDeleteOne,
-        bulkWrite: mockBulkWrite,
-      });
-      // Call 4: find characters
-      mockCollection.mockReturnValueOnce({
-        find: vi.fn().mockReturnThis(),
-        project: vi.fn().mockReturnThis(),
-        toArray: vi.fn().mockResolvedValue([createCharacter(chairId, "user-1")]),
-        updateOne: mockUpdateOne,
-        updateMany: mockUpdateMany,
-        deleteOne: mockDeleteOne,
-        bulkWrite: mockBulkWrite,
-      });
-      // Call 5: deleteOne on coalition
-      mockCollection.mockReturnValueOnce({
-        find: vi.fn().mockReturnThis(),
-        project: vi.fn().mockReturnThis(),
-        toArray: vi.fn(),
-        updateOne: mockUpdateOne,
-        updateMany: mockUpdateMany,
-        deleteOne: mockDeleteOne,
-        bulkWrite: mockBulkWrite,
-      });
+      mockCollection.mockReturnValueOnce(createMockChain([coalition]));
+      // Call 2: find parties for notification
+      mockCollection.mockReturnValueOnce(createMockChain([createParty(party1Id, chairId)]));
+      // Call 3: find characters
+      mockCollection.mockReturnValueOnce(createMockChain([createCharacter(chairId, "user-1")]));
+      // Call 4: bulkWrite on parties
+      mockBulkWrite.mockResolvedValue({ modifiedCount: 1 });
+      mockCollection.mockReturnValueOnce(createMockChain([]));
+      // Call 5: deleteMany on coalitions
+      mockCollection.mockReturnValueOnce(createMockChain([]));
 
       await resolveExpiredDisbandVotes();
 

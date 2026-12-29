@@ -442,16 +442,14 @@
       "untyped": 5
     },
     "src/lib/retention/archive.ts": {
-      "dynamic": 1,
-      "untyped": 1
+      "dynamic": 1
     },
     "src/lib/retention/moneyJournalPrune.ts": {
       "dynamic": 1,
       "untyped": 1
     },
     "src/lib/retention/retention.ts": {
-      "dynamic": 2,
-      "untyped": 2
+      "dynamic": 1
     },
     "src/lib/sidebarWidgets/dueSoon/politics.ts": {
       "dynamic": 1
@@ -472,9 +470,6 @@
       "dynamic": 1
     },
     "src/lib/turn/crisisV2/spillover.ts": {
-      "dynamic": 1
-    },
-    "src/lib/turn/governmentApprovalFavorability.ts": {
       "dynamic": 1
     },
     "src/lib/turn/history/freezeOfficeHistoryIterations.ts": {

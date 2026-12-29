@@ -321,7 +321,7 @@ export async function appendApprovalTelemetry(
     };
   });
   if (ops.length > 0) {
-    await getApprovalTelemetryCollection(db).bulkWrite(ops);
+    await getApprovalTelemetryCollection(db).bulkWrite(ops, { ordered: false });
   }
   return { pointsWritten: points.length };
 }

@@ -101,7 +101,7 @@ export async function processGovernorAddressExpiry(
             });
           }
           if (ops.length > 0) {
-            await stateDemographicTurnoutCollection(db).bulkWrite(ops);
+            await stateDemographicTurnoutCollection(db).bulkWrite(ops, { ordered: false });
             turnoutReverted += ops.length;
           }
         } else {

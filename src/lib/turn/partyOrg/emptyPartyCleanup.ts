@@ -1,33 +1,10 @@
 // src/lib/turn/partyOrg/emptyPartyCleanup.ts
 import { getDb } from "@/lib/mongodb";
-import type {
-  PoliticalParty,
-  StatePartyOrg,
-  PartyBudget,
-  StatePartyElection,
-  StatePartyCandidate,
-  StatePartyVote,
-  NationalPartyElection,
-  NationalPartyCandidate,
-  NationalPartyVote,
-  NationalCommitteeElection,
-  NationalCommitteeCandidate,
-  NationalCommitteeVote,
-  BillWhip,
-  NPP,
-  ElectedOfficial,
-  Caucus,
-  CaucusMembership,
-  CaucusPolicyPosition,
-  RecruitmentSlate,
-  SlateCandidate,
-  TreasuryTransaction,
-  PartyCharter,
-} from "@/lib/db/types";
+import { logger } from "@/lib/observability/logger";
+import type { AnyBulkWriteOperation, Document } from "mongodb";
 import type { Coalition } from "@/lib/db/types/coalition";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";
-import type { Document } from "mongodb";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { nppsCollection } from "@/lib/db/repositories/npps";
@@ -209,23 +186,26 @@ export async function cleanupEmptyParties(): Promise<EmptyPartyCleanupResult> {
     countryId: p.countryId ?? "US",
     partyId: String(p.sequentialId),
   }));
-  console.log(
-    `[EmptyPartyCleanup] Found ${partySeqIds.length} empty parties to delete: ${partySeqIds.join(", ")}`
+  logger.info(
+    "EmptyPartyCleanup",
+    `Found ${partySeqIds.length} empty parties to delete: ${partySeqIds.join(", ")}`
   );
 
   // 1. Get election IDs before deleting (needed for candidate/vote cleanup)
-  // StatePartyElection doesn't have countryId — resolve state IDs per country
+  // StatePartyElection doesn't have countryId - resolve state IDs per country
   const uniqueCountries = [...new Set(partyCountryPairs.map((p) => p.countryId))];
   const stateIdsByCountry = new Map<string, string[]>();
-  for (const cid of uniqueCountries) {
+  if (uniqueCountries.length > 0) {
     const states = await statesCollection<Document>(db)
-      .find({ countryId: cid })
-      .project({ _id: 1 })
+      .find({ countryId: { $in: uniqueCountries } })
+      .project({ _id: 1, countryId: 1 })
       .toArray();
-    stateIdsByCountry.set(
-      cid,
-      states.map((s) => s._id as string)
-    );
+    for (const s of states) {
+      const cid = String(s.countryId);
+      const ids = stateIdsByCountry.get(cid) ?? [];
+      ids.push(s._id as string);
+      stateIdsByCountry.set(cid, ids);
+    }
   }
   const stateElectionFilters = partyCountryPairs.map(({ countryId, partyId }) => {
     const stateIds = stateIdsByCountry.get(countryId) ?? [];
@@ -355,48 +335,87 @@ export async function cleanupEmptyParties(): Promise<EmptyPartyCleanupResult> {
   }
 
   // 6c. Remove deleted parties from any coalition memberships
-  for (const party of emptyParties) {
-    const partyOid = party._id;
+  if (partyIds.length > 0) {
+    const affectedCoalitions = await coalitionsCollection(db)
+      .find({ "members.partyId": { $in: partyIds } })
+      .toArray();
+    if (affectedCoalitions.length > 0) {
+      const deletedPartyIdSet = new Set(partyIds.map((id) => id.toString()));
+      const pendingUpdates: Array<{
+        coalition: Coalition;
+        removedIds: Coalition["members"][number]["partyId"][];
+        nextChairMember: Coalition["members"][number] | null;
+      }> = [];
+      const coalitionOps: AnyBulkWriteOperation<Coalition>[] = [];
+      const nextChairPartyIds: Coalition["members"][number]["partyId"][] = [];
 
-    const coalition = await coalitionsCollection(db).findOne({
-      "members.partyId": partyOid,
-    });
+      for (const coalition of affectedCoalitions) {
+        const remainingMembers = coalition.members.filter(
+          (m) => !deletedPartyIdSet.has(m.partyId.toString())
+        );
+        if (remainingMembers.length === 0) {
+          coalitionOps.push({ deleteOne: { filter: { _id: coalition._id } } });
+          continue;
+        }
+        const removedIds = coalition.members
+          .filter((m) => deletedPartyIdSet.has(m.partyId.toString()))
+          .map((m) => m.partyId);
+        const needsNewChair = deletedPartyIdSet.has(coalition.chairPartyId.toString());
+        const nextChairMember = needsNewChair
+          ? ([...remainingMembers].sort((a, b) => a.joinedAt.getTime() - b.joinedAt.getTime())[0] ??
+            null)
+          : null;
+        if (nextChairMember) nextChairPartyIds.push(nextChairMember.partyId);
+        pendingUpdates.push({ coalition, removedIds, nextChairMember });
+      }
 
-    if (coalition) {
-      const remainingMembers = coalition.members.filter((m) => !m.partyId.equals(partyOid));
+      const uniqueNextChairIds = [
+        ...new Map(nextChairPartyIds.map((id) => [id.toString(), id])).values(),
+      ];
+      const nextParties = uniqueNextChairIds.length
+        ? await politicalPartiesCollection(db)
+            .find({ _id: { $in: uniqueNextChairIds } })
+            .project({ _id: 1, chairId: 1 })
+            .toArray()
+        : [];
+      const chairByPartyId = new Map(
+        nextParties.map((party) => [party._id.toString(), party.chairId ?? null])
+      );
+      const updatedAt = new Date();
 
-      if (remainingMembers.length === 0) {
-        // Last member — delete coalition entirely
-        await coalitionsCollection(db).deleteOne({ _id: coalition._id });
-      } else if (coalition.chairPartyId.equals(partyOid)) {
-        // Chair's party is being deleted — pass to next most senior member
-        const nextMember = [...remainingMembers].sort(
-          (a, b) => a.joinedAt.getTime() - b.joinedAt.getTime()
-        )[0]!;
-        const nextParty = await politicalPartiesCollection(db).findOne({ _id: nextMember.partyId });
-
-        const newChairCharacterId = nextParty?.chairId ?? null;
-
-        await coalitionsCollection(db).updateOne(
-          { _id: coalition._id },
-          {
-            $pull: { members: { partyId: partyOid } },
-            $set: {
-              chairPartyId: nextMember.partyId,
-              ...(newChairCharacterId ? { chairCharacterId: newChairCharacterId } : {}),
-              updatedAt: new Date(),
+      for (const { coalition, removedIds, nextChairMember } of pendingUpdates) {
+        const pullFilter = removedIds.length === 1 ? removedIds[0] : { $in: removedIds };
+        if (nextChairMember) {
+          const newChairCharacterId =
+            chairByPartyId.get(nextChairMember.partyId.toString()) ?? null;
+          coalitionOps.push({
+            updateOne: {
+              filter: { _id: coalition._id },
+              update: {
+                $pull: { members: { partyId: pullFilter } },
+                $set: {
+                  chairPartyId: nextChairMember.partyId,
+                  ...(newChairCharacterId ? { chairCharacterId: newChairCharacterId } : {}),
+                  updatedAt,
+                },
+              },
             },
-          }
-        );
-      } else {
-        // Non-chair member deleted — just remove from members list
-        await coalitionsCollection(db).updateOne(
-          { _id: coalition._id },
-          {
-            $pull: { members: { partyId: partyOid } },
-            $set: { updatedAt: new Date() },
-          }
-        );
+          });
+        } else {
+          coalitionOps.push({
+            updateOne: {
+              filter: { _id: coalition._id },
+              update: {
+                $pull: { members: { partyId: pullFilter } },
+                $set: { updatedAt },
+              },
+            },
+          });
+        }
+      }
+
+      if (coalitionOps.length > 0) {
+        await coalitionsCollection(db).bulkWrite(coalitionOps, { ordered: false });
       }
     }
   }
@@ -420,8 +439,9 @@ export async function cleanupEmptyParties(): Promise<EmptyPartyCleanupResult> {
     deletedBillWhips: whipResult.deletedCount,
   };
 
-  console.log(
-    `[EmptyPartyCleanup] Deleted ${partyIds.length} empty parties and associated data:`,
+  logger.info(
+    "EmptyPartyCleanup",
+    `Deleted ${partyIds.length} empty parties and associated data`,
     result
   );
 

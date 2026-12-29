@@ -1,8 +1,6 @@
 import { getDb } from "@/lib/mongodb";
 import { createNotifications, type NotificationInput } from "@/lib/notifications";
-import type { Coalition } from "@/lib/db/types/coalition";
-import type { PoliticalParty } from "@/lib/db/types/party";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { coalitionsCollection } from "@/lib/db/repositories/coalitions";
@@ -13,7 +11,7 @@ export async function resolveExpiredDisbandVotes(referenceNow = new Date()): Pro
 }> {
   const db = await getDb();
   const now = new Date(referenceNow);
-  const gameState = await getGameState(db);
+  const gameState = await getGameStateCore(db);
   const currentTurn = gameState?.currentTurn ?? 0;
 
   // Find coalitions with expired disband votes. Prefer the game-clock turn
@@ -31,40 +29,76 @@ export async function resolveExpiredDisbandVotes(referenceNow = new Date()): Pro
     })
     .toArray();
 
-  let resolved = 0;
-  let disbanded = 0;
-  const notifications: NotificationInput[] = [];
+  const toDisband: Array<{
+    coalition: (typeof expiredCoalitions)[number];
+    yesVotes: number;
+    totalMembers: number;
+    memberPartyIds: (typeof expiredCoalitions)[number]["members"][number]["partyId"][];
+  }> = [];
+  const toKeepIds: (typeof expiredCoalitions)[number]["_id"][] = [];
 
   for (const coalition of expiredCoalitions) {
     if (!coalition.disbandVote) continue;
-    resolved++;
 
     const yesVotes = coalition.disbandVote.votes.filter((v) => v.vote === "yes").length;
     const totalMembers = coalition.members.length;
     const majorityThreshold = Math.floor(totalMembers / 2) + 1;
 
     if (yesVotes >= majorityThreshold) {
-      // Disband: clear coalitionId on all member parties whose coalitionId actually
-      // points at *this* coalition. Pre-fix data could have a party listed here while
-      // their coalitionId points elsewhere — unconditional clear would orphan them.
-      const memberPartyIds = coalition.members.map((m) => m.partyId);
-      await politicalPartiesCollection(db).updateMany(
-        { _id: { $in: memberPartyIds }, coalitionId: coalition._id },
-        { $set: { coalitionId: null } }
-      );
+      toDisband.push({
+        coalition,
+        yesVotes,
+        totalMembers,
+        memberPartyIds: coalition.members.map((m) => m.partyId),
+      });
+    } else {
+      toKeepIds.push(coalition._id);
+    }
+  }
 
-      // Notify all member chairs
-      const memberParties = await politicalPartiesCollection(db)
-        .find({ _id: { $in: memberPartyIds } })
-        .project({ chairId: 1 })
-        .toArray();
-      const chairCharIds = memberParties.map((p) => p.chairId).filter(Boolean);
-      const chairChars = await charactersCollection(db)
-        .find({ _id: { $in: chairCharIds } })
-        .project({ _id: 1, userId: 1 })
-        .toArray();
+  const resolved = toDisband.length + toKeepIds.length;
+  const disbanded = toDisband.length;
+  const notifications: NotificationInput[] = [];
 
-      for (const chairChar of chairChars) {
+  if (toDisband.length > 0) {
+    const allMemberPartyIds = [
+      ...new Map(
+        toDisband.flatMap((entry) => entry.memberPartyIds.map((id) => [String(id), id] as const))
+      ).values(),
+    ];
+    const memberParties = allMemberPartyIds.length
+      ? await politicalPartiesCollection(db)
+          .find({ _id: { $in: allMemberPartyIds } })
+          .project({ _id: 1, chairId: 1 })
+          .toArray()
+      : [];
+    const partyById = new Map(memberParties.map((party) => [String(party._id), party]));
+    const allChairIds = [
+      ...new Map(
+        memberParties
+          .map((party) => party.chairId)
+          .filter((id): id is NonNullable<typeof id> => Boolean(id))
+          .map((id) => [String(id), id] as const)
+      ).values(),
+    ];
+    const chairChars = allChairIds.length
+      ? await charactersCollection(db)
+          .find({ _id: { $in: allChairIds } })
+          .project({ _id: 1, userId: 1 })
+          .toArray()
+      : [];
+    const charById = new Map(chairChars.map((char) => [String(char._id), char]));
+
+    for (const { coalition, yesVotes, totalMembers, memberPartyIds } of toDisband) {
+      const seenChairs = new Set<string>();
+      for (const partyId of memberPartyIds) {
+        const chairId = partyById.get(String(partyId))?.chairId;
+        if (!chairId) continue;
+        const chairKey = String(chairId);
+        if (seenChairs.has(chairKey)) continue;
+        seenChairs.add(chairKey);
+        const chairChar = charById.get(chairKey);
+        if (!chairChar) continue;
         notifications.push({
           userId: chairChar.userId,
           type: "coalition_disbanded",
@@ -78,16 +112,32 @@ export async function resolveExpiredDisbandVotes(referenceNow = new Date()): Pro
           },
         });
       }
-
-      await coalitionsCollection(db).deleteOne({ _id: coalition._id });
-      disbanded++;
-    } else {
-      // Vote failed — clear the disbandVote
-      await coalitionsCollection(db).updateOne(
-        { _id: coalition._id },
-        { $set: { disbandVote: null, updatedAt: now } }
-      );
     }
+
+    // Clear coalitionId only on parties whose coalitionId still points at the
+    // coalition being disbanded so pre-fix mismatched links are never cleared.
+    const partyClearOps = toDisband
+      .filter((entry) => entry.memberPartyIds.length > 0)
+      .map((entry) => ({
+        updateMany: {
+          filter: { _id: { $in: entry.memberPartyIds }, coalitionId: entry.coalition._id },
+          update: { $set: { coalitionId: null } },
+        },
+      }));
+    if (partyClearOps.length > 0) {
+      await politicalPartiesCollection(db).bulkWrite(partyClearOps, { ordered: false });
+    }
+
+    await coalitionsCollection(db).deleteMany({
+      _id: { $in: toDisband.map((entry) => entry.coalition._id) },
+    });
+  }
+
+  if (toKeepIds.length > 0) {
+    await coalitionsCollection(db).updateMany(
+      { _id: { $in: toKeepIds } },
+      { $set: { disbandVote: null, updatedAt: now } }
+    );
   }
 
   await createNotifications(notifications);

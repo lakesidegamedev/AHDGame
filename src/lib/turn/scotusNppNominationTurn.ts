@@ -180,6 +180,6 @@ async function remindPlayerPresident(
       updateOne: { filter: { _id: seat._id }, update: { $set: { vacancyReminderStage: stage } } },
     });
   }
-  await supremeCourtSeatsCollection(database).bulkWrite(stageWrites);
+  await supremeCourtSeatsCollection(database).bulkWrite(stageWrites, { ordered: false });
   await createNotifications(notifications);
 }
