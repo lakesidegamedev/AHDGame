@@ -18,6 +18,7 @@ import {
 } from "@/lib/constants/currencies";
 import { DEFAULT_LEGACY_COUNTRY_ID, type CountryId } from "@/lib/constants/countries";
 import type { CurrencyCode } from "@/lib/constants/currencyCodes";
+import { tierFor } from "@/lib/world/eraRoster";
 import { NATIONAL_SCOPE_IDS } from "@/lib/constants/nationalScope";
 import { getEraNominalScale, US_NATIONAL_SEED_GDP_BY_ERA } from "@/lib/constants/sectorSeedEra";
 import { shouldReconcileStateGdpForPreset } from "@/lib/admin/seed/reconcileStateGdp";
@@ -37,6 +38,10 @@ import {
   type BudgetScaleInput,
   type ScaleFinding,
 } from "./rules/scale";
+import { checkAgainstSource, checkCopiedCountries } from "./rules/sources";
+import { KNOWN_FIGURE_DIFFERENCES } from "@/lib/world/knownFigureDifferences";
+import { CORE_COUNTRIES } from "@/lib/world/eraReadiness";
+import { countriesWithoutFigures, worldFigure } from "@/lib/world/macro/worldFigures";
 import { CURRENCY_UNIT_EXCEPTIONS, isCurrencyValidAt } from "./rules/currencyValidity";
 
 function isEmpty(value: unknown): boolean {
@@ -114,6 +119,37 @@ export function stateFigureGaps(
   return gaps;
 }
 
+/**
+ * Core country figures against their published source, and against each other.
+ * 1953 is skipped: the imported series start in 1960 or later.
+ */
+function sourceGaps(preset: SeedPresetId, inputs: readonly BudgetScaleInput[]): SeedContractGap[] {
+  const unsourced = countriesWithoutFigures(preset);
+  if (!unsourced) return [];
+  const core = inputs
+    .filter(({ countryId }) => (CORE_COUNTRIES as readonly string[]).includes(countryId))
+    .filter(({ countryId }) => tierFor(preset, countryId as CountryId) !== "absent")
+    .map(({ countryId, population, gdp, lcuPerUsd }) => ({
+      countryId,
+      population,
+      gdpUsd: gdp / (lcuPerUsd ?? Number.NaN),
+    }));
+  const known = KNOWN_FIGURE_DIFFERENCES[preset] ?? [];
+  const sourceOf = (countryId: string) => {
+    const figure = worldFigure(preset, countryId);
+    return figure && { population: figure.population, gdpUsd: figure.gdpMillionsUsd * 1_000_000 };
+  };
+  const findings = core.flatMap((row) => {
+    const source = sourceOf(row.countryId);
+    // The importer lists the places no dataset covers in this year.
+    if (!source && unsourced.includes(row.countryId)) return [];
+    return checkAgainstSource(row, source, known);
+  });
+  return [...findings, ...checkCopiedCountries(core, sourceOf)].map((finding) =>
+    scaleGap("figures", finding)
+  );
+}
+
 function scaleGaps(preset: SeedPresetId): SeedContractGap[] {
   const gaps: SeedContractGap[] = [];
   const startingYear = getStartingYearForPreset(preset);
@@ -144,6 +180,7 @@ function scaleGaps(preset: SeedPresetId): SeedContractGap[] {
     for (const finding of checkBudgetScale(input)) gaps.push(scaleGap("budget", finding));
   }
   for (const finding of checkDollarIncome(inputs)) gaps.push(scaleGap("budget", finding));
+  gaps.push(...sourceGaps(preset, inputs));
 
   for (const config of configs) {
     const countryId = config.countryId as string;
