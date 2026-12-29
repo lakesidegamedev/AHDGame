@@ -37,7 +37,10 @@
           "politicalStats",
           "baselines",
           "budget",
-          "companies"
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
         ]
       },
       "AU": {
@@ -51,7 +54,10 @@
           "politicalStats",
           "baselines",
           "budget",
-          "companies"
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
         ]
       },
       "UKR": {
@@ -65,7 +71,10 @@
           "politicalStats",
           "baselines",
           "budget",
-          "companies"
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
         ]
       },
       "KR": {
@@ -79,7 +88,10 @@
           "politicalStats",
           "baselines",
           "budget",
-          "companies"
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
         ]
       },
       "TW": {
@@ -93,7 +105,10 @@
           "politicalStats",
           "baselines",
           "budget",
-          "companies"
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
         ]
       },
       "SA": {
@@ -107,7 +122,10 @@
           "politicalStats",
           "baselines",
           "budget",
-          "companies"
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
         ]
       },
       "IR": {
@@ -121,7 +139,10 @@
           "politicalStats",
           "baselines",
           "budget",
-          "companies"
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
         ]
       },
       "TR": {
@@ -144,7 +165,10 @@
           "politicalStats",
           "baselines",
           "budget",
-          "companies"
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
         ]
       },
       "ZA": {
@@ -158,7 +182,10 @@
           "politicalStats",
           "baselines",
           "budget",
-          "companies"
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
         ]
       }
     }
@@ -201,7 +228,10 @@
           "politicalStats",
           "baselines",
           "budget",
-          "companies"
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
         ]
       },
       "AU": {
@@ -215,7 +245,10 @@
           "politicalStats",
           "baselines",
           "budget",
-          "companies"
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
         ]
       },
       "UKR": {
@@ -229,7 +262,10 @@
           "politicalStats",
           "baselines",
           "budget",
-          "companies"
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
         ]
       },
       "KR": {
@@ -243,7 +279,10 @@
           "politicalStats",
           "baselines",
           "budget",
-          "companies"
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
         ]
       },
       "TW": {
@@ -257,7 +296,10 @@
           "politicalStats",
           "baselines",
           "budget",
-          "companies"
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
         ]
       },
       "SA": {
@@ -271,7 +313,10 @@
           "politicalStats",
           "baselines",
           "budget",
-          "companies"
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
         ]
       },
       "IR": {
@@ -285,7 +330,10 @@
           "politicalStats",
           "baselines",
           "budget",
-          "companies"
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
         ]
       },
       "TR": {
@@ -308,7 +356,10 @@
           "politicalStats",
           "baselines",
           "budget",
-          "companies"
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
         ]
       },
       "ZA": {
@@ -322,7 +373,10 @@
           "politicalStats",
           "baselines",
           "budget",
-          "companies"
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
         ]
       }
     }
@@ -365,7 +419,10 @@
           "politicalStats",
           "baselines",
           "budget",
-          "companies"
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
         ]
       },
       "AU": {
@@ -379,7 +436,10 @@
           "politicalStats",
           "baselines",
           "budget",
-          "companies"
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
         ]
       },
       "UKR": {
@@ -393,7 +453,10 @@
           "politicalStats",
           "baselines",
           "budget",
-          "companies"
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
         ]
       },
       "KR": {
@@ -407,7 +470,10 @@
           "politicalStats",
           "baselines",
           "budget",
-          "companies"
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
         ]
       },
       "TW": {
@@ -421,7 +487,10 @@
           "politicalStats",
           "baselines",
           "budget",
-          "companies"
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
         ]
       },
       "SA": {
@@ -435,7 +504,10 @@
           "politicalStats",
           "baselines",
           "budget",
-          "companies"
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
         ]
       },
       "IR": {
@@ -449,7 +521,10 @@
           "politicalStats",
           "baselines",
           "budget",
-          "companies"
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
         ]
       },
       "TR": {
@@ -472,7 +547,10 @@
           "politicalStats",
           "baselines",
           "budget",
-          "companies"
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
         ]
       },
       "ZA": {
@@ -486,7 +564,10 @@
           "politicalStats",
           "baselines",
           "budget",
-          "companies"
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
         ]
       }
     }
@@ -511,7 +592,7 @@
         "missing": []
       },
       "RU": {
-        "missing": []
+        "missing": ["elections"]
       },
       "UK": {
         "missing": []
@@ -539,7 +620,10 @@
           "politicalStats",
           "baselines",
           "budget",
-          "companies"
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
         ]
       },
       "AU": {
@@ -553,7 +637,10 @@
           "politicalStats",
           "baselines",
           "budget",
-          "companies"
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
         ]
       },
       "UKR": {
@@ -567,7 +654,10 @@
           "politicalStats",
           "baselines",
           "budget",
-          "companies"
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
         ]
       },
       "KR": {
@@ -581,7 +671,10 @@
           "politicalStats",
           "baselines",
           "budget",
-          "companies"
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
         ]
       },
       "TW": {
@@ -595,7 +688,10 @@
           "politicalStats",
           "baselines",
           "budget",
-          "companies"
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
         ]
       },
       "SA": {
@@ -609,7 +705,10 @@
           "politicalStats",
           "baselines",
           "budget",
-          "companies"
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
         ]
       },
       "IR": {
@@ -623,7 +722,10 @@
           "politicalStats",
           "baselines",
           "budget",
-          "companies"
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
         ]
       },
       "TR": {
@@ -646,7 +748,10 @@
           "politicalStats",
           "baselines",
           "budget",
-          "companies"
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
         ]
       },
       "ZA": {
@@ -660,7 +765,10 @@
           "politicalStats",
           "baselines",
           "budget",
-          "companies"
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
         ]
       }
     }
