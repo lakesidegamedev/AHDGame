@@ -1428,6 +1428,10 @@ for (const cc of [
 
 /* Affinities forward the same way, for the same reason: a client component reads
  * the table and each country's block is a thousand numbers. */
+for (const cc of ["IN", "AU", "KR", "TW", "SA", "IR", "MX", "ZA"]) {
+  delete ABSENT_UPSTREAM[cc]?.COUNTRY_BUCKET_LABELS;
+}
+
 for (const cc of ["US", "UK", "IE", "JP", "DE", "CN"]) {
   FOLDER_MODULE_FORWARD[cc] = {
     ...(FOLDER_MODULE_FORWARD[cc] ?? {}),

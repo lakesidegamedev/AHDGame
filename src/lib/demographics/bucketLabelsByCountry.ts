@@ -28,14 +28,17 @@ import { BLR_BUCKET_LABELS } from "@/lib/countries/blr/data/blrBucketLabels";
 import { SCO_BUCKET_LABELS } from "@/lib/countries/sco/data/scoBucketLabels";
 import { WAL_BUCKET_LABELS } from "@/lib/countries/wal/data/walBucketLabels";
 import { CA_BUCKET_LABELS } from "@/lib/countries/ca/data/caBucketLabels";
-import { ZA_BUCKET_LABELS } from "@/lib/countries/za/data/zaBucketLabels";
-import { MX_BUCKET_LABELS } from "@/lib/countries/mx/data/mxBucketLabels";
-import { IR_BUCKET_LABELS } from "@/lib/countries/ir/data/irBucketLabels";
-import { SA_BUCKET_LABELS } from "@/lib/countries/sa/data/saBucketLabels";
-import { TW_BUCKET_LABELS } from "@/lib/countries/tw/data/twBucketLabels";
-import { KR_BUCKET_LABELS } from "@/lib/countries/kr/data/krBucketLabels";
-import { AU_BUCKET_LABELS } from "@/lib/countries/au/data/auBucketLabels";
-import { IN_BUCKET_LABELS } from "@/lib/countries/in/data/inBucketLabels";
+import {
+  AU_BUCKET_LABELS,
+  IN_BUCKET_LABELS,
+  IR_BUCKET_LABELS,
+  KR_BUCKET_LABELS,
+  MX_BUCKET_LABELS,
+  SA_BUCKET_LABELS,
+  TW_BUCKET_LABELS,
+  ZA_BUCKET_LABELS,
+} from "./newCountriesBucketLabels";
+
 /**
  * Player-facing bucket names, in each country's own language.
  *
