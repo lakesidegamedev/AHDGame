@@ -10,6 +10,7 @@ import type { BootstrapMode } from "@/lib/admin/bootstrapGameWorld";
 import { resetAndBootstrapGameWorld } from "@/lib/admin/resetAndBootstrapGameWorld";
 import { isKnownPreset } from "@/lib/seeds/presetSelector";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
+import { eraReadiness } from "@/lib/world/eraReadiness";
 import { RESET_DATE_MAX_YEAR, RESET_DATE_MIN_YEAR } from "@/lib/admin/resetStartDate";
 
 const resetSchema = z.object({
@@ -29,6 +30,8 @@ const resetSchema = z.object({
    * for any historical bootstrap, `false` forces it off.
    */
   preIteration: z.boolean().optional(),
+  /** Set after the administrator was told why this era is unfinished. */
+  confirmUnfinishedEra: z.boolean().optional(),
   iteration: z
     .object({
       type: z.enum(["Alpha", "Beta", "Iteration"]),
@@ -42,6 +45,13 @@ const resetSchema = z.object({
     })
     .optional(),
 });
+
+/** Why this start is refused, or null when the era is finished or was confirmed. */
+function unfinishedEraRefusal(preset: string, confirmed: boolean | undefined): string | null {
+  const { reason } = eraReadiness(preset);
+  if (!reason || confirmed === true) return null;
+  return `${reason} Confirm the unfinished era to start it anyway.`;
+}
 
 /**
  * Resolve the caller's founding-phase intent, preserving the difference between
@@ -104,6 +114,8 @@ export async function POST(request: Request) {
     if (regionMode === "rp" && preset !== "2027-default") {
       return errorResponse(400, "RP mode is available only for the 2027-default preset");
     }
+    const refusal = unfinishedEraRefusal(preset, body.confirmUnfinishedEra);
+    if (refusal) return errorResponse(409, refusal);
     const skipRegionalCouncil = body.skipRegionalCouncil === true;
     const iteration = body.iteration;
     const startDate = body.startDate;
@@ -208,6 +220,8 @@ async function handleStreamingReset(
       { status: 400, headers: { "Content-Type": "text/event-stream" } }
     );
   }
+  const refusal = unfinishedEraRefusal(preset, body.confirmUnfinishedEra);
+  if (refusal) return errorResponse(409, refusal);
   const { admin } = auth;
 
   const stream = new ReadableStream({

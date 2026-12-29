@@ -4,7 +4,7 @@ import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { seedMoneySupplyBaselines } from "./seed";
 
 describe("monetary baseline denomination", () => {
-  it("keeps 1953 Italian GDP in its seeded lira basis", async () => {
+  it("sizes 1953 Italian money from the GDP authored in lira", async () => {
     const db = createInMemoryDb();
     db.seed("centralBanks", [{ _id: "IT", countryId: "IT" }]);
     db.seed("federalBudget", [{ _id: "IT", gdp: 10_625_000_000_000 }]);
@@ -26,7 +26,7 @@ describe("monetary baseline denomination", () => {
         monetaryOperations: [{ type: "qe", amount: 45 }],
       },
     ]);
-    db.seed("federalBudget", [{ _id: "IT", gdp: 17_000_000_000 }]);
+    db.seed("federalBudget", [{ _id: "IT", gdp: 10_625_000_000_000 }]);
     db.seed("exchangeRates", [{ _id: "IT", currencyCode: "ITL", baseRate: 625 }]);
     await seedMoneySupplyBaselines(db as unknown as Db, "1953-default");
     expect(db.collection("centralBanks").docs[0]).toMatchObject({

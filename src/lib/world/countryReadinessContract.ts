@@ -532,8 +532,16 @@ export function evaluateCountryReadiness(input: {
  */
 export const CAPABILITY_INVENTORY: Readonly<Record<string, CapabilityOverride | undefined>> =
   Object.freeze({
-    // Japan 1953 has autonomous and player wiring; only flavor content is still
-    // tracked as debt.
+    // Japan 1953 is the reference autonomous-ok / player-blocked case: Diet and
+    // economy wiring exist for NPP autonomy, but player-parity validation and
+    // flavor content are incomplete.
+    "1953-default:JP:adminDiagnostics": {
+      present: false,
+      kind: "deferred",
+      reason:
+        "Japan 1953 lacks established-player-country parity validation for its Diet and cabinet surface.",
+      issue: null,
+    },
     "1953-default:JP:bespokeEvents": {
       present: false,
       kind: "deferred",

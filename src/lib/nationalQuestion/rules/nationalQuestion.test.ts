@@ -1,5 +1,3 @@
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { resolveCabinetRoster } from "@/lib/cabinet/rosterEra";
 import { getAllCabinetMechanics } from "@/lib/constants/cabinetMechanics";
@@ -19,8 +17,8 @@ import {
   type NationalQuestionState,
   type QuestionChapterDef,
 } from "./chapters";
-import { ITALY_CHAPTERS } from "./countries/italy";
-import { POLAND_CHAPTERS } from "./countries/poland";
+import { ITALY_CHAPTERS } from "@/lib/countries/it/nationalQuestion";
+import { POLAND_CHAPTERS } from "@/lib/countries/pl/nationalQuestion";
 import {
   EVENT_RESPONSE_TURNS,
   answerCrisis,
@@ -316,8 +314,6 @@ describe.each(Object.entries(NATIONAL_QUESTIONS))("the chapters of %s", (id, cha
         const values = Object.values(chapter[side].effects);
         expect(values.some((value) => value > 0)).toBe(true);
         expect(values.some((value) => value < 0)).toBe(true);
-        const file = `public/static/national-question/${chapter[side].scene}-${side}.webp`;
-        expect(existsSync(join(process.cwd(), file)), file).toBe(true);
       }
       const ended = chapter.conditions.flatMap((trait) => trait.endsWhen?.lawId ?? []);
       for (const lawId of [...chapter.laws.map((law) => law.lawId), ...ended])

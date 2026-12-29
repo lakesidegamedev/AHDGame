@@ -4,10 +4,10 @@
  * was settled into lasts through the next.
  *
  * Content rules: describe institutions, laws and circumstances, never a
- * people's character; give each side its strongest honest case and a real cost;
- * name no living or historical politician; use only words, laws and conditions
- * that fit the chapter's years; never assume a real outcome the world may have
- * avoided; `basis` records the history relied on.
+ * people's character; give each side an honest case and a real cost; name no
+ * real politician; fit the chapter's years; never state what the game decides
+ * (majorities, debt, prices, wars, treaties) or a real outcome it may avoid;
+ * `basis` records the history relied on.
  */
 import type { EuropeanTreatyId } from "@/lib/internationalOrganizations/europeanIntegration/rules/integrationLadder";
 import {
@@ -28,64 +28,10 @@ interface LawLevel {
   atMost?: number;
 }
 
-export type QuestionSymbol =
-  | "anchor"
-  | "arrow"
-  | "ballot"
-  | "book"
-  | "bridge"
-  | "chip"
-  | "coin"
-  | "column"
-  | "crane"
-  | "cross"
-  | "crown"
-  | "cut"
-  | "eye"
-  | "factory"
-  | "gear"
-  | "globe"
-  | "hands"
-  | "house"
-  | "jet"
-  | "key"
-  | "link"
-  | "map"
-  | "mill"
-  | "people"
-  | "plane"
-  | "pound"
-  | "scale"
-  | "shield"
-  | "ship"
-  | "star"
-  | "train"
-  | "turbine"
-  | "wheat";
-
-export type QuestionScene =
-  | "airfleet"
-  | "bank"
-  | "capital"
-  | "city"
-  | "crowd"
-  | "factory"
-  | "farm"
-  | "hall"
-  | "jet"
-  | "market"
-  | "port"
-  | "school"
-  | "suburb"
-  | "train"
-  | "turbine"
-  | "viaduct";
-
 export interface NationalTraitDef {
   id: string;
   name: string;
   description: string;
-  symbol: QuestionSymbol;
   effects: NationalEffects;
   /** The law that ends the trait early. */
   endsWhen?: LawLevel & { lawId: string; text: string };
@@ -95,8 +41,6 @@ export interface QuestionSideDef {
   name: string;
   /** Completes "Leaning toward ...". */
   toward: string;
-  symbol: QuestionSymbol;
-  scene: QuestionScene;
   /** Felt in full only at the far end. */
   effects: NationalEffects;
   /** Trait gained when a crisis at this end is settled. Lasts through the next chapter. */

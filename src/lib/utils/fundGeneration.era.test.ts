@@ -107,7 +107,7 @@ describe("fund totals era parameter (issue #798)", () => {
 // stream by the same era value the cost math uses, while preserving the #798
 // within-era regional variance.
 describe("era price level scales income (issue #2119)", () => {
-  // JP 1953-neutral region: per-capita == the 1953 JP baseline (99_584), so the
+  // JP 1953-neutral region: per-capita == the 1953 JP baseline (99,584 yen), so the
   // within-era GDP scalar is exactly 1 and any movement is the price level.
   const neutralJp1953 = {
     population: 5_000_000,

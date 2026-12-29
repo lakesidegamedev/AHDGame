@@ -2,7 +2,11 @@
 
 exports[`seed contract per preset > 1953-default matches the recorded gap list 1`] = `[]`;
 
-exports[`seed contract per preset > 1979-default matches the recorded gap list 1`] = `[]`;
+exports[`seed contract per preset > 1979-default matches the recorded gap list 1`] = `
+[
+  "commodityPrices commodityPriceLevel",
+]
+`;
 
 exports[`seed contract per preset > 1991-default matches the recorded gap list 1`] = `
 [

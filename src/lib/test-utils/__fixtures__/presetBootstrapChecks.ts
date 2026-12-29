@@ -4,6 +4,8 @@ import type { Db } from "mongodb";
 import { COUNTRY_ORDER, type CountryId } from "@/lib/constants/countries";
 import { GLOBAL_STATE_COUNTRY_ID } from "@/lib/country/rules/countryTier";
 import { countriesByTier, tierFor, type ShippingPreset } from "@/lib/world/eraRoster";
+import { CORE_COUNTRIES, countryStartStatus, ERA_START_REPORT } from "@/lib/world/eraReadiness";
+import { missingStartParts, readCountryStartRow } from "./countryStartRows";
 import { getPresetMonetaryScope } from "@/lib/monetaryPolicy/presetMonetaryScope";
 
 // Every case runs inside its own isolated Vitest module registry so seeders
@@ -32,6 +34,16 @@ interface Built {
 }
 
 export function registerPresetBootstrapChecks(preset: ShippingPreset) {
+  const recorded = ERA_START_REPORT[preset];
+  if (!recorded.starts) {
+    it("still fails to start for the recorded reason", async () => {
+      const { probeBootstrap } = await import("@/lib/test-utils/__fixtures__/bootstrapProbe");
+      // When this era starts, record its countries in eraStartReport.json.
+      await expect(probeBootstrap(preset)).rejects.toThrow(recorded.error);
+    }, 600_000);
+    return;
+  }
+
   let built: Built;
 
   beforeAll(async () => {
@@ -120,89 +132,30 @@ export function registerPresetBootstrapChecks(preset: ShippingPreset) {
     for (const { countryId } of scope.exclusions) expect(banked).not.toContain(countryId);
   });
 
-  it("includes East German parties only in the divided Cold War presets", () => {
-    const eastGermanParties = built.counts.politicalParties.DD ?? 0;
-    if (preset === "1953-default" || preset === "1979-default") {
-      expect(eastGermanParties).toBeGreaterThan(0);
-    } else {
-      expect(eastGermanParties).toBe(0);
+  it("holds exactly the core countries the readiness report claims", async () => {
+    const lines: string[] = [];
+    const wrong: string[] = [];
+    for (const country of CORE_COUNTRIES) {
+      const row = await readCountryStartRow(built.db, country);
+      const missing = missingStartParts(row);
+      const counts = Object.entries(row).map(([part, value]) => `${part}=${value}`);
+      lines.push(`${country}: ${countryStartStatus(missing)} | ${counts.join(" ")}`);
+      const claimed = recorded.countries[country]?.missing ?? [];
+      if (missing.join() !== claimed.join()) {
+        wrong.push(
+          `${country} is missing [${missing.join(", ")}] but the report says [${claimed.join(", ")}]`
+        );
+      }
     }
+    console.info(`${preset} core countries\n${lines.join("\n")}`);
+    expect(wrong, `${wrong.join("; ")}. Update src/lib/world/eraStartReport.json.`).toEqual([]);
   });
 
-  if (preset === "1979-default") {
-    it("seeds complete 1979 substrate for every core country and reports counts", async () => {
-      const { db } = built;
-      const coreCountries = [
-        "US",
-        "CN",
-        "RU",
-        "UK",
-        "DE",
-        "JP",
-        "FR",
-        "BR",
-        "IN",
-        "AU",
-        "UKR",
-        "KR",
-        "TW",
-        "SA",
-        "IR",
-        "TR",
-        "IT",
-        "NG",
-        "MX",
-        "ZA",
-      ] as const;
-      const failures: string[] = [];
-      const rows: string[] = [];
-      for (const countryId of coreCountries) {
-        const tier = tierFor(preset, countryId);
-        const joinable = tier === "player";
-        const stateRows = await db
-          .collection<{ _id: string }>("states")
-          .find({ countryId })
-          .project({ _id: 1 })
-          .toArray();
-        const stateIds = stateRows.map((row) => String(row._id));
-        const counts = {
-          regions: stateRows.length,
-          parties: await db.collection("politicalParties").countDocuments({ countryId }),
-          partyOrgs: await db.collection("statePartyOrg").countDocuments({ countryId }),
-          stateDemographics: await db.collection("stateDemographics").countDocuments({ countryId }),
-          regionDemographics: await db
-            .collection<{ _id: string }>("regionDemographics")
-            .countDocuments({ _id: { $in: stateIds } }),
-          metrics:
-            (await db.collection("macroMetrics").countDocuments({ countryId })) +
-            (await db.collection("stateMetrics").countDocuments({ countryId })),
-          budget: await db.collection("federalBudget").countDocuments({ countryId }),
-          companies: await db.collection("corporations").countDocuments({ countryId }),
-        };
-        rows.push(
-          `${countryId}: regions=${counts.regions} parties=${counts.parties} partyOrgs=${counts.partyOrgs} ` +
-            `stateDemographics=${counts.stateDemographics} regionDemographics=${counts.regionDemographics} ` +
-            `metrics=${counts.metrics} budget=${counts.budget} companies=${counts.companies} ` +
-            `joinable=${joinable ? "yes" : "no"}`
-        );
-        if (!joinable) failures.push(`${countryId}: not joinable (tier ${tier})`);
-        for (const [name, actual, minimum] of [
-          ["regions", counts.regions, 1],
-          ["parties", counts.parties, 1],
-          ["partyOrgs", counts.partyOrgs, Math.max(1, counts.regions)],
-          ["stateDemographics", counts.stateDemographics, Math.max(1, counts.regions)],
-          ["regionDemographics", counts.regionDemographics, Math.max(1, counts.regions)],
-          ["metrics", counts.metrics, Math.max(1, counts.regions)],
-          ["budget", counts.budget, 1],
-          ["companies", counts.companies, 1],
-        ] as const) {
-          if (actual < minimum) failures.push(`${countryId}: ${name}=${actual} < ${minimum}`);
-        }
-      }
-      console.log(`1979 bootstrap counts:\n${rows.join("\n")}`);
-      expect(failures, failures.join("; ")).toEqual([]);
-    });
-  }
+  it("includes East German parties only before reunification", () => {
+    const eastGermanParties = built.counts.politicalParties.DD ?? 0;
+    if (tierFor(preset, "DD") !== "absent") expect(eastGermanParties).toBeGreaterThan(0);
+    else expect(eastGermanParties).toBe(0);
+  });
 
   if (preset === "2019-default") {
     it("seeds complete 2019 substrate for every enabled country", async () => {

@@ -94,8 +94,7 @@ export function NationalGoalsPanel({ code, view }: { code: string; view: Nationa
       action={<span className="text-body-sm text-muted">{formatTurns(left)} left</span>}
     >
       <p className="text-body-sm text-muted">
-        Each goal the government reaches earns {NATIONAL_GOAL_APPROVAL} points of approval. New
-        goals are set when the time runs out.
+        Each goal reached adds {NATIONAL_GOAL_APPROVAL} points of approval.
       </p>
       <ul className="mt-3 grid gap-4 md:grid-cols-3">
         {goals.goals.map((goal, index) => {

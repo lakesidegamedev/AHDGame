@@ -13,13 +13,7 @@ import { buildCharacterHref, buildNppHref } from "@/lib/utils/profileUrls";
 import { questionYear } from "./nationalQuestion";
 import { readQuestionInputs, type OfficeHolder } from "./reading";
 import { NATIONAL_QUESTIONS } from "./rules/catalog";
-import {
-  heldTraits,
-  type NationalEffects,
-  type QuestionScene,
-  type QuestionSideDef,
-  type QuestionSymbol,
-} from "./rules/chapters";
+import { heldTraits, type NationalEffects, type QuestionSideDef } from "./rules/chapters";
 import { EVENT_RESPONSE_TURNS, SETTLE_APPROVAL, openEventIn } from "./rules/decisions";
 import {
   CRISIS_RESPONSE_TURNS,
@@ -50,10 +44,10 @@ export interface MoverView {
 }
 
 interface SideView {
+  /** Felt more the further the country goes this way. */
+  effects: NationalEffects;
   name: string;
   toward: string;
-  symbol: QuestionSymbol;
-  scene: QuestionScene;
 }
 
 interface ChoiceView {
@@ -72,13 +66,13 @@ export interface NationalQuestionView {
   pull: number;
   turnsToCrisis: number | null;
   movers: MoverView[];
+  /** Laws and offices that could pull but do not now. */
+  idle: string[];
   traits: {
     id: string;
     name: string;
     description: string;
     ending: string | null;
-    symbol: QuestionSymbol;
-    helps: boolean;
     effects: NationalEffects;
   }[];
   standing: Required<NationalEffects>;
@@ -152,11 +146,10 @@ async function loadPortraits(
   };
 }
 
-const sideView = ({ name, toward, symbol, scene }: QuestionSideDef): SideView => ({
+const sideView = ({ name, toward, effects }: QuestionSideDef): SideView => ({
+  effects,
   name,
   toward,
-  symbol,
-  scene,
 });
 
 export async function loadNationalQuestion(
@@ -242,13 +235,20 @@ export async function loadNationalQuestion(
         href: `${page}/policy`,
       };
     }),
+    idle: [
+      ...chapter.laws.map((law) => ({ source: law.lawId, name: law.name })),
+      ...chapter.ministers.map(({ positionId }) => ({
+        source: positionId,
+        name: seats.get(positionId) ?? "Minister",
+      })),
+    ]
+      .filter(({ source }) => !movers.some((mover) => mover.source === source))
+      .map(({ name }) => name),
     traits: heldTraits(chapters, state).map((trait) => ({
       id: trait.id,
       name: trait.name,
       description: trait.description,
       ending: trait.endsWhen?.text ?? null,
-      symbol: trait.symbol,
-      helps: (trait.effects.approval ?? 0) + (trait.effects.investorConfidence ?? 0) >= 0,
       effects: trait.effects,
     })),
     standing: standingEffects(chapters, state),

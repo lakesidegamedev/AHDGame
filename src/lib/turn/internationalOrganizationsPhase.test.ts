@@ -33,8 +33,7 @@ const stubDb = (preset = "2019-default") =>
 // Treaty answers have their own suite; these bare stubs hold no countries to give them.
 vi.mock("@/lib/internationalOrganizations/europeanIntegration/ladderService", () => ({
   reconcileIntegrationLadder: vi.fn().mockResolvedValue(false),
-  integratesByTreaty: vi.fn().mockReturnValue(true),
-  loadIntegrationLadder: vi.fn().mockResolvedValue(null),
+  integratesByTreaty: () => false,
 }));
 
 vi.mock("@/lib/db/collections", () => ({

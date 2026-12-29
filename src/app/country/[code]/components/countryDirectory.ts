@@ -220,7 +220,7 @@ function economyRows(input: DirectoryInput, currencyPrefix: string): DirectoryRo
       available: true,
     },
     {
-      label: getCountryClientConfig(countryId, input.preset ?? undefined).centralBank.abbreviation,
+      label: "Central bank",
       href: centralBankUrl(countryId),
       available: true,
       figure: counts?.primeRate != null ? `${counts.primeRate.toFixed(2)}%` : null,

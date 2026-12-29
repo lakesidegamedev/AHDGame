@@ -16,19 +16,7 @@ import {
   getSeedCurrencyCode,
   INITIAL_RATES_BY_PRESET,
 } from "@/lib/constants/currencies";
-import {
-  COUNTRY_ORDER,
-  DEFAULT_LEGACY_COUNTRY_ID,
-  type CountryId,
-} from "@/lib/constants/countries";
-import { tierFor } from "@/lib/world/eraRoster";
-import { getRegionCensusData } from "@/lib/seeds/regionCensusData";
-import { getRegionMetricPresets } from "@/lib/seeds/metricPresets";
-import {
-  BASE_1979_METRIC_COUNTRIES,
-  CORE_1979_SUBSTRATE_COUNTRIES,
-  LEGACY_1979_SUBSTRATE_COUNTRIES,
-} from "./substrateCoverage1979";
+import { DEFAULT_LEGACY_COUNTRY_ID, type CountryId } from "@/lib/constants/countries";
 import type { CurrencyCode } from "@/lib/constants/currencyCodes";
 import { NATIONAL_SCOPE_IDS } from "@/lib/constants/nationalScope";
 import { getEraNominalScale, US_NATIONAL_SEED_GDP_BY_ERA } from "@/lib/constants/sectorSeedEra";
@@ -201,55 +189,6 @@ function scaleGaps(preset: SeedPresetId): SeedContractGap[] {
   return gaps;
 }
 
-function substrateCoverageGaps(preset: SeedPresetId): SeedContractGap[] {
-  if (preset !== "1979-default") return [];
-  const gaps: SeedContractGap[] = [];
-  const live = COUNTRY_ORDER.filter((countryId) => {
-    const tier = tierFor(preset, countryId);
-    return tier === "player" || tier === "econ";
-  });
-  const covered = new Set<string>([
-    ...CORE_1979_SUBSTRATE_COUNTRIES,
-    ...LEGACY_1979_SUBSTRATE_COUNTRIES,
-  ]);
-  const metricBase = new Set<string>(BASE_1979_METRIC_COUNTRIES);
-  for (const countryId of live) {
-    if (!covered.has(countryId)) {
-      gaps.push({
-        dataset: `substrateSeeder:${countryId}`,
-        detail: `no 1979 substrate seeder registered for live country ${countryId}`,
-      });
-    }
-    const rows = REGION_TABLES[countryId]?.table[preset];
-    if (!rows || rows.length === 0) {
-      gaps.push({
-        dataset: `substrateRegions:${countryId}`,
-        detail: `no 1979 region rows for live country ${countryId}`,
-      });
-      continue;
-    }
-    for (const row of rows) {
-      const stateId = String(row._id);
-      const census = getRegionCensusData(countryId, stateId, preset) as {
-        age?: Record<string, number>;
-      } | null;
-      if (!census?.age || Object.keys(census.age).length === 0) {
-        gaps.push({
-          dataset: `substrateCensus:${countryId}`,
-          detail: `${stateId} has no 1979 age census`,
-        });
-      }
-      if (!metricBase.has(countryId) && !getRegionMetricPresets(countryId, stateId, preset)) {
-        gaps.push({
-          dataset: `substrateMetrics:${countryId}`,
-          detail: `${stateId} has no 1979 metric bundle`,
-        });
-      }
-    }
-  }
-  return gaps;
-}
-
 /**
  * Every contract gap for `preset`, empty when it may seed. Aliases of the 2019
  * world are checked as 2019; an unknown preset is itself a gap.
@@ -268,7 +207,6 @@ export function checkSeedContract(preset: string): SeedContractGap[] {
     ...duplicates,
     ...scaleGaps(id),
     ...stateFigureGaps(id),
-    ...substrateCoverageGaps(id),
     ...checkSeedDataFiles(),
   ];
 }

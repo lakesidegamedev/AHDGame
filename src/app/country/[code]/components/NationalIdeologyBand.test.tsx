@@ -64,7 +64,7 @@ describe("NationalIdeologyBand", () => {
     expect(screen.getByText("Economic axis")).toBeTruthy();
     expect(screen.getByText("Social axis")).toBeTruthy();
     expect(screen.getByText(/23 national policy positions/)).toBeTruthy();
-    expect(screen.getByText("Recently moved the needle")).toBeTruthy();
+    expect(screen.getByText("Recent laws that shifted it")).toBeTruthy();
     expect(screen.getByText("Public Health Insurance Expansion")).toBeTruthy();
     expect(screen.getByText(/Average -1\.1 → -1\.2/)).toBeTruthy();
     expect(screen.getByText("Drifting left")).toBeTruthy();
@@ -125,7 +125,7 @@ describe("NationalIdeologyBand", () => {
       />
     );
     expect(screen.getByText("No positions yet")).toBeTruthy();
-    expect(screen.queryByText("Recently moved the needle")).toBeNull();
+    expect(screen.queryByText("Recent laws that shifted it")).toBeNull();
   });
 
   it("shows the band-level empty state when no law carries any axis", () => {

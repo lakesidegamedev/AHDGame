@@ -56,7 +56,7 @@ describe("buildCountryAdvisories", () => {
     });
     expect(atThreshold).toHaveLength(1);
     expect(atThreshold[0].summary).toContain("-3.0% of GDP");
-    expect(atThreshold[0].detail).toContain("Optional:");
+    expect(atThreshold[0].detail).toContain("Raise taxes");
     expect(atThreshold[0].href).toBe("/country/de/budget");
 
     const aboveThreshold = buildCountryAdvisories({
