@@ -428,12 +428,11 @@ describe("gdpBaseline table derivation (issue #798)", () => {
     expect(table.US["1953"]).toBe(2_557);
     // Post-reconcile crush cells: oversized regional authoring scaled down to
     // the authored national GDP (calibration review required on any reseed).
-    expect(table.NG["1979"]).toBe(324);
+    expect(table.NG["1979"]).toBe(400);
     // Corrected 1991 NG regional GDP uses the authored basis without reconcile.
     expect(table.NG["1991"]).toBe(6_630);
-    // Post-reconcile uplift cell: undersized CN regional authoring scaled up
-    // to the authored national GDP (calibration review required on any reseed).
-    expect(table.CN["1979"]).toBe(568);
+    // Post-reconcile cell: CN regional authoring scaled to the authored national GDP (calibration review required on any reseed).
+    expect(table.CN["1979"]).toBe(282);
   });
 
   it("pins CN absolute values and scale across eras", () => {

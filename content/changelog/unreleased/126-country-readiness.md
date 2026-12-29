@@ -21,7 +21,7 @@ areas: [backend]
 - Fixed the 1979 commodity price scale and Nigeria's 1979 party-organization vote table. Ukraine now seeds as its own 1979 country.
 - Nine countries that started 1979 with no elections now have them scheduled, with their parliaments at 1979 size.
 - Every 1979 country now converts money at its 1979 exchange rate. Before this, Iran, Nigeria and China were valued far too low in dollars.
-- Corrected 1979 GDP for Britain, West Germany, China, Brazil, Turkey, Nigeria and the Soviet republics to published figures.
+- Corrected 1979 GDP for Britain, West Germany, Italy, China, Brazil, Turkey, Nigeria and the Soviet republics to published figures.
 - Brazil opens 1979 with its two legal parties, ARENA and MDB. Nigeria opens with the governors elected in 1979.
 - Byelorussia and the Baltics are back inside the 1979 Soviet Union. Ukraine is a separate country with its own Supreme Soviet, and shares the ruble bank.
 - India, Australia, South Korea, Taiwan, Saudi Arabia, Iran, Mexico and South Africa now start 1979 with political ratings for every region. Their defence ratings are estimates.
