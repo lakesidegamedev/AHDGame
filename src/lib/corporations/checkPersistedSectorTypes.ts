@@ -6,7 +6,6 @@ import type { Db } from "mongodb";
 import type { CorporateSector } from "@/lib/db/types/corporation";
 import { SECTOR_STRATEGIES } from "@/lib/constants/sectorStrategies";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
-import { logger } from "@/lib/observability/logger";
 
 export async function checkPersistedSectorTypes(db: Db): Promise<void> {
   const unknownTypes = await corporateSectorsCollection(db)
@@ -18,6 +17,6 @@ export async function checkPersistedSectorTypes(db: Db): Promise<void> {
     .toArray();
 
   if (unknownTypes.length > 0) {
-    logger.warn("sector-types", "unknown persisted types in corporateSectors", { unknownTypes });
+    console.error("[sector-types] unknown persisted types in corporateSectors:", unknownTypes);
   }
 }
