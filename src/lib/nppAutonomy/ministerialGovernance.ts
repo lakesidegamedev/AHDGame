@@ -98,7 +98,10 @@ export function scoreLeverAlignment(
 ): number {
   let score = 0;
   for (const { metric, modifier } of effects) {
-    const config = positionMetrics.find((m) => m.metricId === metric);
+    const config = positionMetrics.find(
+      // Tables may write a metric bare ("gdpGrowth") or in full ("economic.gdpGrowth").
+      (m) => m.metricId === metric || `${m.category}.${m.metricId}` === metric
+    );
     if (!config) continue; // inflation-pressure keys & unknowns don't map to a domain
     const domain = domainForMetric(config.category, config.metricId);
     if (!domain) continue;

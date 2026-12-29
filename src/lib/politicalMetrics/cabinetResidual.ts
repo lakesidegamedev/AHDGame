@@ -209,8 +209,71 @@ export const CABINET_KEY_TO_POLITICAL: Partial<
   ],
   devolutionSatisfaction: [{ id: "governance.localAutonomy", weight: 1 }],
 
+  // — keys used by cabinet effects that have no closer family above —
+  civilLiberties: [
+    { id: "order.dueProcess", weight: 0.6 },
+    { id: "governance.openness", weight: 0.4 },
+  ],
+  nationalPride: [
+    { id: "society.tradition", weight: 0.5 },
+    { id: "society.civicLife", weight: 0.5 },
+  ],
+  voterTurnout: [{ id: "governance.participation", weight: 1 }],
+  socialCreditCoverage: [{ id: "governance.centralAuthority", weight: 1 }],
+  publicSafety: [{ id: "order.safety", weight: 1 }],
+  borderSecurity: [{ id: "defense.security", weight: 1 }],
+  militaryReadiness: [{ id: "defense.armedForces", weight: 1 }],
+  beltAndRoadEngagement: [
+    { id: "defense.softPower", weight: 0.5 },
+    { id: "defense.diplomacy", weight: 0.5 },
+  ],
+  literacyRate: [
+    { id: "education.universalSchooling", weight: 0.5 },
+    { id: "education.attainment", weight: 0.5 },
+  ],
+  academicPressure: [
+    { id: "society.familyStability", weight: -0.5 },
+    { id: "education.choice", weight: -0.5 },
+  ],
+  healthcareQuality: [
+    { id: "health.outcomes", weight: 0.5 },
+    { id: "health.systemEfficiency", weight: 0.5 },
+  ],
+  hseWaitingListMonths: [{ id: "health.systemEfficiency", weight: -1 }],
+  elderCareQuality: [
+    { id: "health.universalCare", weight: 0.5 },
+    { id: "health.outcomes", weight: 0.5 },
+  ],
+  mentalHealthAccess: [
+    { id: "health.universalCare", weight: 0.5 },
+    { id: "health.prevention", weight: 0.5 },
+  ],
+  workLifeBalance: [
+    { id: "society.familyStability", weight: 0.5 },
+    { id: "economy.workerSecurity", weight: 0.5 },
+  ],
+  transportEfficiency: [
+    { id: "infrastructure.transit", weight: 0.5 },
+    { id: "infrastructure.highways", weight: 0.5 },
+  ],
+  housingCompletionsRate: [
+    { id: "infrastructure.publicHousing", weight: 0.5 },
+    { id: "infrastructure.development", weight: 0.5 },
+  ],
+  housingSupplyGrowth: [
+    { id: "infrastructure.publicHousing", weight: 0.5 },
+    { id: "infrastructure.development", weight: 0.5 },
+  ],
+  naturalDisasterPreparedness: [
+    { id: "environment.stewardship", weight: 0.5 },
+    { id: "infrastructure.condition", weight: 0.5 },
+  ],
+  nuclearSafety: [{ id: "environment.energySecurity", weight: 1 }],
+  roboticsAdoption: [{ id: "economy.productivity", weight: 1 }],
+
   // Deliberately unmapped (outcome/monetary, no clean political driver):
   //   governmentApproval (an outcome, not a lever), interestRate, inflationPressure.
+  // cabinetPowersCoverage.test.ts fails if a cabinet effect uses a key that lands nowhere.
 };
 
 /** dotted "category.metricId" (optionally ".value") → bare metricId. */

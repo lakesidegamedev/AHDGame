@@ -69,7 +69,10 @@ describe("resolveEnergyPosition + collisions", () => {
         cc === "AB" ||
         cc === "RTX" ||
         cc === "RCA" ||
-        cc === "NEN"
+        cc === "NEN" ||
+        // Shared and Nigerian cabinets: a dedicated seat with plants and no estates.
+        seat === "minister_of_environment" ||
+        seat === "minister_of_power"
       )
         continue;
       expect(
