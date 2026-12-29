@@ -109,22 +109,24 @@ export async function detectPreIterationComplete(
       .toArray();
     const candidatesByElectionId = new Map<
       string,
-      Array<{ status?: unknown; withdrawnAt?: unknown }>
+      Array<{ status?: unknown; withdrawnAt?: Date | null }>
     >();
     for (const candidate of missingCandidates) {
       const key = String((candidate as Document).electionId);
       const list = candidatesByElectionId.get(key) ?? [];
-      list.push(candidate as { status?: unknown; withdrawnAt?: unknown });
+      list.push(candidate as { status?: unknown; withdrawnAt?: Date | null });
       candidatesByElectionId.set(key, list);
     }
     for (const election of missingTallyElections) {
       if (election.status !== "resolved") continue;
+      if (!election.primaryEndTime) continue;
       const primaryEndMs = new Date(election.primaryEndTime).getTime();
       if (!Number.isFinite(primaryEndMs)) continue;
       const candidates = candidatesByElectionId.get(String(election._id)) ?? [];
       if (candidates.length === 0) continue;
       const allWithdrawnBeforeGeneral = candidates.every((candidate) => {
         if (candidate.status !== "withdrawn") return false;
+        if (!candidate.withdrawnAt) return false;
         const withdrawnMs = new Date(candidate.withdrawnAt).getTime();
         return Number.isFinite(withdrawnMs) && withdrawnMs <= primaryEndMs + 60_000;
       });
