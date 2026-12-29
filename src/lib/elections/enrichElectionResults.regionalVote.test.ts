@@ -40,18 +40,18 @@ async function racePage(countryId: string, round: 1 | 2) {
     })
   );
   const memory = createInMemoryDb();
-  memory.seed("elections", [election]);
-  memory.seed("npps", npps);
-  memory.seed("electionCandidates", candidates);
-  memory.seed("politicalParties", [makeParty({ sequentialId: 1 }), makeParty({ sequentialId: 2 })]);
-  memory.seed("states", [
-    { _id: `${countryId}_ALL`, countryId, name: countryId, population: 1_000_000 },
-  ]);
-  memory.seed("gameState", [
+  const seed = (name: string, docs: object[]) =>
+    memory.seed(name, docs as Parameters<typeof memory.seed>[1]);
+  seed("elections", [election]);
+  seed("npps", npps);
+  seed("electionCandidates", candidates);
+  seed("politicalParties", [makeParty({ sequentialId: 1 }), makeParty({ sequentialId: 2 })]);
+  seed("states", [{ _id: `${countryId}_ALL`, countryId, name: countryId, population: 1_000_000 }]);
+  seed("gameState", [
     { _id: "current", preset: "2027-default", startingYear: 2027, currentYear: 2027 },
   ]);
   const ids = candidates.map((c) => String(c._id));
-  memory.seed("electionVoteTallies", [
+  seed("electionVoteTallies", [
     {
       _id: new ObjectId(),
       electionId: election._id,
