@@ -159,9 +159,11 @@ const FALLS: Partial<Record<NationalQuestionView["governmentType"], string>> = {
 /** The dilemma dividing the country: who is pulling it, and what the leader must decide. */
 export function NationalQuestionPanel({
   countryId,
+  countryName,
   view,
 }: {
   countryId: CountryId;
+  countryName: string;
   view: NationalQuestionView;
 }) {
   const router = useRouter();
@@ -193,41 +195,28 @@ export function NationalQuestionPanel({
   );
   const settling = crisis ? 0 : view.pull - pulled;
   return (
-    <Card title="National question">
-      <h3 className="text-body-lg font-semibold text-foreground">{view.title}</h3>
-      <p className="mt-0.5 text-body text-muted">{view.prompt}</p>
+    <Card title={`What divides ${countryName}`}>
+      <h3 className="text-body-lg font-semibold text-foreground">{view.prompt}</h3>
+      <p className="mt-1 text-body-sm text-muted">
+        Laws and ministers pull the country one way or the other. If it stays at either end, a
+        national crisis follows.
+      </p>
 
-      <div className="mt-5 flex justify-between gap-4 text-body font-medium">
-        <span className={TINT.left.text}>{view.left.name}</span>
-        <span className={`text-right ${TINT.right.text}`}>{view.right.name}</span>
+      <div className="mt-4 flex justify-between gap-6">
+        {SIDES.map((side) => (
+          <div key={side} className={side === "right" ? "text-right" : ""}>
+            <p className={`text-body font-semibold ${TINT[side].text}`}>{view[side].name}</p>
+            <p className="text-body-sm text-muted">{inWords(view[side].effects)}</p>
+          </div>
+        ))}
       </div>
-      <div className="mt-2">
+      <div className="mt-2.5">
         <BalanceBar view={view} />
       </div>
-      <p className="mt-3 text-body text-muted">
+      <p className="mt-2.5 text-body text-muted">
         <span className="font-medium text-foreground">{stageText(view)}.</span>{" "}
         {crisis ? `${formatTurns(crisis.turnsLeft)} left to answer.` : forecast(view)}
       </p>
-
-      {view.movers.length > 0 && (
-        <div className="mt-4 grid gap-x-8 gap-y-3 border-t border-card-border pt-4 sm:grid-cols-2">
-          {SIDES.map((side) => {
-            const movers = view.movers.filter((mover) => mover.side === side);
-            return (
-              <div key={side}>
-                <p className="text-body-sm text-muted">Pulling toward {view[side].toward}</p>
-                {movers.length > 0 ? (
-                  movers.map((mover) => (
-                    <Mover key={mover.key} mover={mover} countryId={countryId} />
-                  ))
-                ) : (
-                  <p className="py-1.5 text-body text-muted">Nobody</p>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
 
       {(crisis || event) && (
         <div className="mt-4 border-t border-card-border pt-4">
@@ -291,17 +280,46 @@ export function NationalQuestionPanel({
         </div>
       )}
 
+      <div className="mt-4 border-t border-card-border pt-4">
+        <h4 className="text-body font-semibold text-foreground">Who is pulling</h4>
+        <div className="mt-2 grid gap-x-8 gap-y-3 sm:grid-cols-2">
+          {SIDES.map((side) => {
+            const movers = view.movers.filter((mover) => mover.side === side);
+            return (
+              <div key={side}>
+                <p className="text-body-sm text-muted">Toward {view[side].toward}</p>
+                {movers.length > 0 ? (
+                  movers.map((mover) => (
+                    <Mover key={mover.key} mover={mover} countryId={countryId} />
+                  ))
+                ) : (
+                  <p className="py-1.5 text-body text-muted">Nobody yet</p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        {view.idle.length > 0 && (
+          <p className="mt-2 text-body-sm text-muted">
+            Not pulling now, but could: {view.idle.join(", ")}.
+          </p>
+        )}
+      </div>
+
       {view.traits.length > 0 && (
-        <dl className="mt-4 grid gap-x-8 gap-y-3 border-t border-card-border pt-4 sm:grid-cols-2">
-          {view.traits.map((trait) => (
-            <div key={trait.id}>
-              <dt className="text-body font-medium text-foreground">{trait.name}</dt>
-              <dd className="text-body-sm text-muted">
-                {trait.description} {inWords(trait.effects)}. {trait.ending}
-              </dd>
-            </div>
-          ))}
-        </dl>
+        <div className="mt-4 border-t border-card-border pt-4">
+          <h4 className="text-body font-semibold text-foreground">Also affecting {countryName}</h4>
+          <dl className="mt-2 grid gap-x-8 gap-y-3 sm:grid-cols-2">
+            {view.traits.map((trait) => (
+              <div key={trait.id}>
+                <dt className="text-body font-medium text-foreground">{trait.name}</dt>
+                <dd className="text-body-sm text-muted">
+                  {trait.description} {inWords(trait.effects)}. {trait.ending}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
       )}
 
       <details className="mt-4 border-t border-card-border pt-3 text-body-sm text-muted">

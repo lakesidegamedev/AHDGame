@@ -97,7 +97,8 @@ export const FRANCE_CHAPTERS: readonly QuestionChapterDef[] = [
     id: "fr_rank_or_partnership",
     fromYear: 1964,
     title: "Rank or Partnership",
-    prompt: "France can stand alone among the great powers, or share the load with friends.",
+    prompt:
+      "Should France rely on its own army and industry, or work through its allies and neighbors?",
     opening: -10,
     left: {
       name: "Stand alone",

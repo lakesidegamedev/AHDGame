@@ -5,7 +5,8 @@ export const UNITED_KINGDOM_CHAPTERS: readonly QuestionChapterDef[] = [
     id: "uk_commonwealth_or_continent",
     fromYear: 1949,
     title: "Commonwealth or Continent",
-    prompt: "Britain's trade runs to the Commonwealth. Its neighbors are building something new.",
+    prompt:
+      "Should Britain keep trading mostly with the Commonwealth, or tie itself to its European neighbors?",
     opening: -20,
     left: {
       name: "Look to the Commonwealth",
@@ -281,7 +282,8 @@ export const UNITED_KINGDOM_CHAPTERS: readonly QuestionChapterDef[] = [
     id: "uk_four_nations_one_state",
     fromYear: 1994,
     title: "Four Nations, One State",
-    prompt: "Scotland, Wales and Northern Ireland want more say. How much?",
+    prompt:
+      "Scotland, Wales and Northern Ireland want more say. Give them power, or keep it in London?",
     opening: -5,
     left: {
       name: "Hand down power",
@@ -372,7 +374,7 @@ export const UNITED_KINGDOM_CHAPTERS: readonly QuestionChapterDef[] = [
     id: "uk_terms_with_europe",
     fromYear: 2009,
     title: "Terms with Europe",
-    prompt: "The neighbors are bound closely together. How close should Britain stand?",
+    prompt: "Should Britain tie itself closely to its European neighbors, or keep its distance?",
     opening: 0,
     left: {
       name: "Stand close",

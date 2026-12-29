@@ -2,10 +2,11 @@ import type { QuestionChapterDef } from "../chapters";
 
 export const ITALY_CHAPTERS: readonly QuestionChapterDef[] = [
   {
-    id: "it_where_the_center_leans",
+    id: "it_reform_or_tight_money",
     fromYear: 1949,
-    title: "Where the Center Leans",
-    prompt: "No party can govern alone. Which way should the center look for friends?",
+    title: "Reform or Tight Money",
+    prompt:
+      "No party can govern alone. Should the coalition spend on the poor south, or keep money tight and the streets calm?",
     opening: 0,
     left: {
       name: "Open to reform",

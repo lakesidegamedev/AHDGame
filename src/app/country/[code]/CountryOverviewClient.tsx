@@ -8,7 +8,6 @@ import BackButton from "@/components/BackButton";
 import { CountryFlag } from "@/components/CountryFlag";
 import { HeroImage } from "@/components/HeroImage";
 import { Avatar } from "@/components/Avatar";
-import { Badge } from "@/components/ui/Badge";
 import type { CountryAvailability, CountryAvailabilityState } from "@/lib/countryAvailability";
 import {
   type CountryId,
@@ -330,11 +329,7 @@ function LeaderStatItem({
           <span className="max-w-[180px] truncate text-body-lg font-semibold text-foreground underline-offset-4 group-hover:text-primary group-hover:underline">
             {leader.characterName}
           </span>
-          {leader.isNPP && (
-            <Badge color="default" variant="tag">
-              NPP
-            </Badge>
-          )}
+          {leader.isNPP && <span className="text-body-sm text-muted">NPP</span>}
         </Link>
       ) : (
         <div className="flex items-center gap-2">
@@ -348,11 +343,7 @@ function LeaderStatItem({
           <span className="max-w-[180px] truncate text-body-lg font-semibold text-foreground">
             {leader.characterName}
           </span>
-          {leader.isNPP && (
-            <Badge color="default" variant="tag">
-              NPP
-            </Badge>
-          )}
+          {leader.isNPP && <span className="text-body-sm text-muted">NPP</span>}
         </div>
       )}
     </HeaderStat>
@@ -536,12 +527,10 @@ export default function CountryOverviewClient({
               <p className="mt-1 text-body text-muted">
                 {governmentTypeLabel} · {STATUS_WORD[availability.displayState]}
               </p>
-              <p className="mt-2 max-w-3xl text-body text-muted">{config.descriptor}</p>
             </div>
 
-            {/* Leadership and approval. One row that scrolls sideways on a
-                phone, so the header stays short there. */}
-            <div className="mt-5 flex gap-x-10 gap-y-4 overflow-x-auto border-t border-card-border px-5 py-4 sm:flex-wrap sm:overflow-visible sm:px-6">
+            {/* Leadership and approval. Wraps on a phone so nothing is cut off. */}
+            <div className="mt-5 flex flex-wrap gap-x-10 gap-y-4 border-t border-card-border px-5 py-4 sm:px-6">
               <LeaderStatItem
                 label={executiveTitle}
                 leader={
@@ -629,12 +618,7 @@ export default function CountryOverviewClient({
             everything below it should be read. */}
         {availability.displayState === "beta-access" && <BetaBanner countryName={name} />}
 
-        {/* Live non-blocking signals derived from already-loaded figures. */}
-        <AdvisoryStrip
-          items={advisories}
-          title="Live signals"
-          subtitle="Detected from current conditions — optional depending on strategy"
-        />
+        <AdvisoryStrip items={advisories} title="Happening now" subtitle="" />
 
         {/* Both render only while the country is in or leaving a debt crisis. */}
         <SovereignCrisisDecisionPanel countryCode={countryId} />
@@ -645,7 +629,11 @@ export default function CountryOverviewClient({
         <div className="grid gap-6 lg:grid-cols-3 lg:grid-rows-[auto_1fr]">
           <div className="min-w-0 space-y-6 lg:col-span-2">
             {nationalQuestion && (
-              <NationalQuestionPanel countryId={countryId} view={nationalQuestion} />
+              <NationalQuestionPanel
+                countryId={countryId}
+                countryName={name}
+                view={nationalQuestion}
+              />
             )}
             {nationalGoals && (
               <NationalGoalsPanel code={countryId.toLowerCase()} view={nationalGoals} />
@@ -673,11 +661,10 @@ export default function CountryOverviewClient({
               compact
               liveGdpMillions={counts?.gdpMillions ?? null}
             />
+            {/* National ideology: equal-weight axes over implemented national laws */}
+            <NationalIdeologyBand countryId={countryId} data={axesData} loading={axesLoading} />
           </div>
         </div>
-
-        {/* National ideology: equal-weight axes over implemented national laws */}
-        <NationalIdeologyBand countryId={countryId} data={axesData} loading={axesLoading} />
 
         {/* One-party-state regime stability. Renders nothing for countries
             whose runtime governmentType isn't onePartyState. */}

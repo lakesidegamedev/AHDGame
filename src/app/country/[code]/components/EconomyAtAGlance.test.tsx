@@ -11,8 +11,8 @@ afterEach(() => {
 });
 
 it.each([
-  [2.9, "+2.9% of GDP", "Budget surplus"],
-  [-2.9, "-2.9% of GDP", "Budget deficit"],
+  [2.9, "+2.9% of GDP", "takes in more"],
+  [-2.9, "-2.9% of GDP", "spends more"],
 ])(
   "shows the signed budget balance %s and fractional debt ratio correctly",
   async (balance, label, status) => {
