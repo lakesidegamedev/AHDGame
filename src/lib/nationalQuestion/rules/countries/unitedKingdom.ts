@@ -6,7 +6,7 @@ export const UNITED_KINGDOM_CHAPTERS: readonly QuestionChapterDef[] = [
     fromYear: 1949,
     title: "Commonwealth or Continent",
     prompt:
-      "Should Britain keep trading mostly with the Commonwealth, or tie itself to its European neighbors?",
+      "Should Britain build its trade around the Commonwealth, or around its European neighbors?",
     opening: -20,
     left: {
       name: "Look to the Commonwealth",
@@ -99,7 +99,7 @@ export const UNITED_KINGDOM_CHAPTERS: readonly QuestionChapterDef[] = [
     id: "uk_growth_or_a_sound_pound",
     fromYear: 1964,
     title: "Growth or a Sound Pound",
-    prompt: "Britain wants faster growth and a steady currency. Which gives way?",
+    prompt: "Should Britain put faster growth first, or a steady pound?",
     opening: -10,
     left: {
       name: "Grow by plan",
@@ -159,7 +159,7 @@ export const UNITED_KINGDOM_CHAPTERS: readonly QuestionChapterDef[] = [
       {
         id: "uk_fragile_balance",
         name: "Fragile Balance",
-        description: "Each boom sucks in imports and strains the reserves.",
+        description: "Britain depends on food and materials bought abroad.",
         effects: { investorConfidence: -2 },
         endsWhen: {
           lawId: "uk.sec.exportCreditsEnterprise",
@@ -170,11 +170,11 @@ export const UNITED_KINGDOM_CHAPTERS: readonly QuestionChapterDef[] = [
     ],
     events: [
       {
-        id: "uk_sellers_circle_sterling",
-        title: "Sellers Circle Sterling",
-        description: "Foreign holders are selling pounds by the hour.",
-        left: { label: "Let it slide a little", effects: { approval: 1, investorConfidence: -1 } },
-        right: { label: "Raise interest rates", effects: { approval: -1, investorConfidence: 1 } },
+        id: "uk_what_is_a_pound_worth",
+        title: "What Is a Pound Worth?",
+        description: "Exporters want a cheaper pound. Lenders want a stronger one.",
+        left: { label: "Side with exporters", effects: { approval: 1, investorConfidence: -1 } },
+        right: { label: "Side with lenders", effects: { approval: -1, investorConfidence: 1 } },
       },
       {
         id: "uk_a_new_town_on_the_map",
@@ -191,21 +191,21 @@ export const UNITED_KINGDOM_CHAPTERS: readonly QuestionChapterDef[] = [
     id: "uk_public_or_private",
     fromYear: 1979,
     title: "Public or Private",
-    prompt: "The state runs coal, steel, rail and phones. Keep them, or sell them?",
+    prompt: "Should coal, steel, rail and phones belong to the state, or to private owners?",
     opening: 10,
     left: {
-      name: "Keep it public",
+      name: "Public ownership",
       toward: "public ownership",
       effects: { approval: 2, investorConfidence: -3 },
       settlesInto: {
         id: "uk_common_property",
         name: "Common Property",
-        description: "The great industries still belong to everyone.",
+        description: "The great industries belong to everyone.",
         effects: { approval: 1, investorConfidence: -1 },
       },
     },
     right: {
-      name: "Sell it off",
+      name: "Private ownership",
       toward: "private ownership",
       effects: { approval: -2, investorConfidence: 4 },
       settlesInto: {
@@ -232,8 +232,8 @@ export const UNITED_KINGDOM_CHAPTERS: readonly QuestionChapterDef[] = [
     ministers: [
       {
         positionId: "business_secretary",
-        left: { setting: "protectionist", text: "Is propping up state firms" },
-        right: { setting: "free_trade", text: "Is preparing firms for sale" },
+        left: { setting: "protectionist", text: "Is shielding home industry" },
+        right: { setting: "free_trade", text: "Is opening industry to buyers" },
       },
       {
         positionId: "work_secretary",
@@ -262,11 +262,11 @@ export const UNITED_KINGDOM_CHAPTERS: readonly QuestionChapterDef[] = [
     ],
     events: [
       {
-        id: "uk_the_phones_are_for_sale",
-        title: "The Phones Are for Sale",
-        description: "Buyers are ready for the telephone company.",
-        left: { label: "Keep it", effects: { approval: 1, investorConfidence: -1 } },
-        right: { label: "Sell shares", effects: { approval: -1, investorConfidence: 1 } },
+        id: "uk_who_should_run_the_phones",
+        title: "Who Should Run the Phones?",
+        description: "Investors offer to run the telephone network.",
+        left: { label: "Keep it public", effects: { approval: 1, investorConfidence: -1 } },
+        right: { label: "Let them run it", effects: { approval: -1, investorConfidence: 1 } },
       },
       {
         id: "uk_tenants_want_to_buy",
@@ -283,7 +283,7 @@ export const UNITED_KINGDOM_CHAPTERS: readonly QuestionChapterDef[] = [
     fromYear: 1994,
     title: "Four Nations, One State",
     prompt:
-      "Scotland, Wales and Northern Ireland want more say. Give them power, or keep it in London?",
+      "Should each nation of the United Kingdom run more of its own affairs, or should London decide?",
     opening: -5,
     left: {
       name: "Hand down power",
@@ -335,9 +335,9 @@ export const UNITED_KINGDOM_CHAPTERS: readonly QuestionChapterDef[] = [
     ],
     conditions: [
       {
-        id: "uk_the_city_booms",
-        name: "The City Booms",
-        description: "London's banks draw money from everywhere.",
+        id: "uk_londons_banks",
+        name: "London's Banks",
+        description: "Banks in London serve customers around the world.",
         effects: { investorConfidence: 2 },
       },
       {
@@ -435,7 +435,7 @@ export const UNITED_KINGDOM_CHAPTERS: readonly QuestionChapterDef[] = [
       {
         id: "uk_stretched_services",
         name: "Stretched Services",
-        description: "Councils cut libraries and care.",
+        description: "Councils struggle to keep libraries and care homes open.",
         effects: { approval: -2 },
         endsWhen: {
           lawId: "uk.economy.mobility.primary",
@@ -455,8 +455,8 @@ export const UNITED_KINGDOM_CHAPTERS: readonly QuestionChapterDef[] = [
       {
         id: "uk_one_rulebook_or_two",
         title: "One Rulebook or Two?",
-        description: "Exporters ask to keep the same safety rules as the neighbors.",
-        left: { label: "Keep them matched", effects: { approval: -1, investorConfidence: 1 } },
+        description: "Exporters ask for the same safety rules as the neighbors.",
+        left: { label: "Match them", effects: { approval: -1, investorConfidence: 1 } },
         right: { label: "Write our own", effects: { approval: 1, investorConfidence: -1 } },
       },
     ],
@@ -464,11 +464,10 @@ export const UNITED_KINGDOM_CHAPTERS: readonly QuestionChapterDef[] = [
       "Britain's relationship with its neighbors was contested before and after 2016. No outcome is assumed.",
   },
   {
-    id: "uk_growth_for_whom",
+    id: "uk_build_or_save",
     fromYear: 2024,
-    title: "Growth for Whom?",
-    prompt:
-      "London prospers and services are stretched. Build everywhere, or repair the finances first?",
+    title: "Build or Save",
+    prompt: "Should Britain borrow to build in every region, or keep borrowing low?",
     opening: -5,
     left: {
       name: "Build everywhere",
@@ -482,13 +481,13 @@ export const UNITED_KINGDOM_CHAPTERS: readonly QuestionChapterDef[] = [
       },
     },
     right: {
-      name: "Repair the finances",
-      toward: "repairing the finances",
+      name: "Keep borrowing low",
+      toward: "low borrowing",
       effects: { approval: -2, investorConfidence: 4 },
       settlesInto: {
         id: "uk_sound_finances",
         name: "Sound Finances",
-        description: "Borrowing falls and lenders ask for less.",
+        description: "The state borrows little, and lenders trust it.",
         effects: { approval: -1, investorConfidence: 2 },
       },
     },
@@ -541,7 +540,7 @@ export const UNITED_KINGDOM_CHAPTERS: readonly QuestionChapterDef[] = [
       {
         id: "uk_a_railway_for_the_north",
         title: "A Railway for the North",
-        description: "The new line costs more than promised.",
+        description: "Engineers propose a new line between the northern cities.",
         left: { label: "Build it all", effects: { approval: 1, investorConfidence: -1 } },
         right: { label: "Build a shorter line", effects: { approval: -1, investorConfidence: 1 } },
       },

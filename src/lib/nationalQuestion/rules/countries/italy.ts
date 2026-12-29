@@ -6,16 +6,16 @@ export const ITALY_CHAPTERS: readonly QuestionChapterDef[] = [
     fromYear: 1949,
     title: "Reform or Tight Money",
     prompt:
-      "No party can govern alone. Should the coalition spend on the poor south, or keep money tight and the streets calm?",
+      "Should Italy spend more on land reform and the poor south, or put steady money and public order first?",
     opening: 0,
     left: {
       name: "Open to reform",
       toward: "reform",
       effects: { approval: 2, investorConfidence: -3 },
       settlesInto: {
-        id: "it_reforming_center",
-        name: "Reforming Center",
-        description: "Land and housing reform holds the coalition together.",
+        id: "it_land_and_homes",
+        name: "Land and Homes",
+        description: "Land and housing reform reaches the poorest regions.",
         effects: { approval: 1, investorConfidence: -1 },
       },
     },
@@ -24,8 +24,8 @@ export const ITALY_CHAPTERS: readonly QuestionChapterDef[] = [
       toward: "order",
       effects: { approval: -2, investorConfidence: 3 },
       settlesInto: {
-        id: "it_party_of_order",
-        name: "Party of Order",
+        id: "it_order_first",
+        name: "Order First",
         description: "Steady money and firm policing come first.",
         effects: { approval: -1, investorConfidence: 2 },
       },
@@ -84,14 +84,11 @@ export const ITALY_CHAPTERS: readonly QuestionChapterDef[] = [
         right: { label: "Clear the estates", effects: { approval: -1, investorConfidence: 1 } },
       },
       {
-        id: "it_one_seat_short",
-        title: "One Seat Short",
-        description: "A small party offers its votes, at a price.",
-        left: { label: "Turn to the reformers", effects: { approval: 1, investorConfidence: -1 } },
-        right: {
-          label: "Turn to the conservatives",
-          effects: { approval: -1, investorConfidence: 1 },
-        },
+        id: "it_a_road_to_the_village",
+        title: "A Road to the Village",
+        description: "A southern mayor asks for a paved road and clean water.",
+        left: { label: "Pay for both", effects: { approval: 1, investorConfidence: -1 } },
+        right: { label: "Hold the money back", effects: { approval: -1, investorConfidence: 1 } },
       },
     ],
     basis:
@@ -101,7 +98,7 @@ export const ITALY_CHAPTERS: readonly QuestionChapterDef[] = [
     id: "it_reform_or_order",
     fromYear: 1964,
     title: "Reform or Order",
-    prompt: "Factories and universities are full and restless. Change the rules, or restore calm?",
+    prompt: "Should workers and students get more say, or should order and production come first?",
     opening: -5,
     left: {
       name: "Reform now",
@@ -115,7 +112,7 @@ export const ITALY_CHAPTERS: readonly QuestionChapterDef[] = [
       },
     },
     right: {
-      name: "Restore order",
+      name: "Keep order",
       toward: "order",
       effects: { approval: -2, investorConfidence: 3 },
       settlesInto: {
@@ -147,15 +144,15 @@ export const ITALY_CHAPTERS: readonly QuestionChapterDef[] = [
       },
       {
         positionId: "minister_of_interior",
-        left: { setting: "relaxed", text: "Lets the marches go ahead" },
-        right: { setting: "strict", text: "Is breaking up the marches" },
+        left: { setting: "relaxed", text: "Is policing protests lightly" },
+        right: { setting: "strict", text: "Is policing protests firmly" },
       },
     ],
     conditions: [
       {
-        id: "it_the_miracle_years",
-        name: "The Miracle Years",
-        description: "Scooters, fridges and small cars fill the shops.",
+        id: "it_scooters_and_fridges",
+        name: "Scooters and Fridges",
+        description: "New goods are changing daily life.",
         effects: { investorConfidence: 2 },
       },
       {
@@ -186,10 +183,10 @@ export const ITALY_CHAPTERS: readonly QuestionChapterDef[] = [
       "Industrial growth, migration to the north and labor and student protest marked the 1960s and early 1970s.",
   },
   {
-    id: "it_the_price_of_growth",
+    id: "it_pay_and_prices",
     fromYear: 1979,
-    title: "The Price of Growth",
-    prompt: "Prices rise and wages chase them. Protect pay, or stop the spiral?",
+    title: "Pay and Prices",
+    prompt: "Should pay rise whenever prices do, or be held back to keep prices steady?",
     opening: -5,
     left: {
       name: "Protect pay",
@@ -203,13 +200,13 @@ export const ITALY_CHAPTERS: readonly QuestionChapterDef[] = [
       },
     },
     right: {
-      name: "Stop the spiral",
-      toward: "stopping the spiral",
+      name: "Keep prices steady",
+      toward: "steady prices",
       effects: { approval: -2, investorConfidence: 4 },
       settlesInto: {
-        id: "it_the_spiral_broken",
-        name: "The Spiral Broken",
-        description: "Pay deals look ahead, and prices settle.",
+        id: "it_steady_prices",
+        name: "Steady Prices",
+        description: "Pay deals look ahead, and prices hold.",
         effects: { approval: -1, investorConfidence: 2 },
       },
     },
@@ -230,13 +227,13 @@ export const ITALY_CHAPTERS: readonly QuestionChapterDef[] = [
     ministers: [
       {
         positionId: "minister_of_labour",
-        left: { setting: "worker_rights", text: "Is defending automatic pay rises" },
+        left: { setting: "worker_rights", text: "Is backing higher pay" },
         right: { setting: "flexible", text: "Is loosening pay deals" },
       },
       {
         positionId: "minister_of_finance",
         left: { setting: "expansion", text: "Is spending freely" },
-        right: { setting: "austerity", text: "Is cutting the deficit" },
+        right: { setting: "austerity", text: "Is holding spending down" },
       },
     ],
     conditions: [
@@ -247,9 +244,9 @@ export const ITALY_CHAPTERS: readonly QuestionChapterDef[] = [
         effects: { investorConfidence: 2 },
       },
       {
-        id: "it_debts_come_due",
-        name: "Debts Come Due",
-        description: "Interest eats a growing share of the budget.",
+        id: "it_costly_subsidies",
+        name: "Costly Subsidies",
+        description: "Old subsidies use money that could go elsewhere.",
         effects: { investorConfidence: -2 },
         endsWhen: {
           lawId: "it_economic_subsidies",
@@ -270,9 +267,9 @@ export const ITALY_CHAPTERS: readonly QuestionChapterDef[] = [
         right: { label: "Hear them out", effects: { approval: -1, investorConfidence: 1 } },
       },
       {
-        id: "it_bread_up_again",
-        title: "Bread Up Again",
-        description: "Shop prices have jumped for the third time this year.",
+        id: "it_the_price_of_bread",
+        title: "The Price of Bread",
+        description: "Bakers want to charge more, and shoppers want help.",
         left: { label: "Raise pay to match", effects: { approval: 1, investorConfidence: -1 } },
         right: { label: "Hold pay steady", effects: { approval: -1, investorConfidence: 1 } },
       },
@@ -284,7 +281,7 @@ export const ITALY_CHAPTERS: readonly QuestionChapterDef[] = [
     id: "it_rome_and_the_regions",
     fromYear: 1994,
     title: "Rome and the Regions",
-    prompt: "The north pays, the south waits, and Rome decides. Who should hold the purse?",
+    prompt: "Should Rome control public money, or should the regions?",
     opening: 5,
     left: {
       name: "Hold it in Rome",
@@ -379,7 +376,7 @@ export const ITALY_CHAPTERS: readonly QuestionChapterDef[] = [
     id: "it_room_to_spend",
     fromYear: 2009,
     title: "Room to Spend",
-    prompt: "Debt is high and growth is slow. Spend to grow, or save to be trusted?",
+    prompt: "Should Italy borrow and spend to grow, or save to keep the trust of lenders?",
     opening: 10,
     left: {
       name: "Spend to grow",
@@ -422,7 +419,7 @@ export const ITALY_CHAPTERS: readonly QuestionChapterDef[] = [
       {
         positionId: "minister_of_finance",
         left: { setting: "expansion", text: "Is spending to grow" },
-        right: { setting: "austerity", text: "Is cutting the deficit" },
+        right: { setting: "austerity", text: "Is holding spending down" },
       },
       {
         positionId: "minister_of_works_housing",
@@ -458,9 +455,9 @@ export const ITALY_CHAPTERS: readonly QuestionChapterDef[] = [
         right: { label: "Stay in budget", effects: { approval: -1, investorConfidence: 1 } },
       },
       {
-        id: "it_lenders_want_an_answer",
-        title: "Lenders Want an Answer",
-        description: "Interest on the debt has climbed all week.",
+        id: "it_lenders_ask_for_a_plan",
+        title: "Lenders Ask for a Plan",
+        description: "Buyers of government bonds want to know what comes next.",
         left: { label: "Promise growth", effects: { approval: 1, investorConfidence: -1 } },
         right: { label: "Promise cuts", effects: { approval: -1, investorConfidence: 1 } },
       },
@@ -471,7 +468,7 @@ export const ITALY_CHAPTERS: readonly QuestionChapterDef[] = [
     id: "it_who_will_do_the_work",
     fromYear: 2024,
     title: "Who Will Do the Work?",
-    prompt: "The country is growing older. Welcome newcomers, or help families have more children?",
+    prompt: "Should Italy welcome more workers from abroad, or help families have more children?",
     opening: 5,
     left: {
       name: "Welcome newcomers",

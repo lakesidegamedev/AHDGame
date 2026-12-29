@@ -5,7 +5,7 @@ export const FRANCE_CHAPTERS: readonly QuestionChapterDef[] = [
     id: "fr_assembly_or_executive",
     fromYear: 1949,
     title: "Assembly or Executive",
-    prompt: "Governments fall every few months. Should parliament rule, or a stronger leader?",
+    prompt: "Should parliament have the last word, or should France have a stronger leader?",
     opening: 0,
     left: {
       name: "Parliament rules",
@@ -64,30 +64,30 @@ export const FRANCE_CHAPTERS: readonly QuestionChapterDef[] = [
         effects: { investorConfidence: 2 },
       },
       {
-        id: "fr_wars_far_away",
-        name: "Wars Far Away",
-        description: "Fighting overseas costs lives and money.",
+        id: "fr_a_costly_army",
+        name: "A Costly Army",
+        description: "Military spending leaves less for homes and schools.",
         effects: { approval: -2, investorConfidence: -1 },
         endsWhen: {
           lawId: "fr_defense_appropriations",
           atMost: 0,
-          text: "Ending the overseas war ends this.",
+          text: "Cutting defense spending to its lowest level ends this.",
         },
       },
     ],
     events: [
       {
-        id: "fr_another_government_wobbles",
-        title: "Another Government Wobbles",
-        description: "The deputies want a vote on the cabinet's future.",
-        left: { label: "Let them vote", effects: { approval: 1, investorConfidence: -1 } },
-        right: { label: "Stare them down", effects: { approval: -1, investorConfidence: 1 } },
+        id: "fr_questions_in_the_assembly",
+        title: "Questions in the Assembly",
+        description: "Deputies want more power to question ministers.",
+        left: { label: "Grant it", effects: { approval: 1, investorConfidence: -1 } },
+        right: { label: "Refuse it", effects: { approval: -1, investorConfidence: 1 } },
       },
       {
-        id: "fr_the_budget_is_late_again",
-        title: "The Budget Is Late Again",
-        description: "The assembly cannot agree on a single tax.",
-        left: { label: "Keep debating", effects: { approval: 1, investorConfidence: -1 } },
+        id: "fr_who_writes_the_budget",
+        title: "Who Writes the Budget?",
+        description: "Deputies want to rewrite the government's tax plans.",
+        left: { label: "Let them", effects: { approval: 1, investorConfidence: -1 } },
         right: { label: "Decide by decree", effects: { approval: -1, investorConfidence: 1 } },
       },
     ],
@@ -151,9 +151,9 @@ export const FRANCE_CHAPTERS: readonly QuestionChapterDef[] = [
     ],
     conditions: [
       {
-        id: "fr_the_good_years",
-        name: "The Good Years",
-        description: "Wages rise and new towns spread.",
+        id: "fr_new_towns",
+        name: "New Towns",
+        description: "Apartment blocks and highways are changing the country.",
         effects: { approval: 1, investorConfidence: 1 },
       },
       {
@@ -172,9 +172,9 @@ export const FRANCE_CHAPTERS: readonly QuestionChapterDef[] = [
       {
         id: "fr_foreign_bases",
         title: "Foreign Bases",
-        description: "Allied troops have been on French soil for years.",
-        left: { label: "Ask them to leave", effects: { approval: 1, investorConfidence: -1 } },
-        right: { label: "Let them stay", effects: { approval: -1, investorConfidence: 1 } },
+        description: "Allies ask to station troops on French soil.",
+        left: { label: "Turn them away", effects: { approval: 1, investorConfidence: -1 } },
+        right: { label: "Agree", effects: { approval: -1, investorConfidence: 1 } },
       },
       {
         id: "fr_whose_computer",
@@ -191,10 +191,10 @@ export const FRANCE_CHAPTERS: readonly QuestionChapterDef[] = [
     id: "fr_the_state_in_business",
     fromYear: 1979,
     title: "The State in Business",
-    prompt: "Should the state own the great companies, or set them free?",
+    prompt: "Should the great companies belong to the state, or to private shareholders?",
     opening: -5,
     left: {
-      name: "Own the giants",
+      name: "Public ownership",
       toward: "public ownership",
       effects: { approval: 2, investorConfidence: -4 },
       settlesInto: {
@@ -205,13 +205,13 @@ export const FRANCE_CHAPTERS: readonly QuestionChapterDef[] = [
       },
     },
     right: {
-      name: "Set them free",
+      name: "Private ownership",
       toward: "free enterprise",
       effects: { approval: -2, investorConfidence: 4 },
       settlesInto: {
         id: "fr_private_champions",
         name: "Private Champions",
-        description: "Former state firms answer to shareholders.",
+        description: "The biggest firms answer to shareholders.",
         effects: { approval: -1, investorConfidence: 2 },
       },
     },
@@ -233,7 +233,7 @@ export const FRANCE_CHAPTERS: readonly QuestionChapterDef[] = [
       {
         positionId: "minister_of_finance",
         left: { setting: "expansion", text: "Is spending to protect jobs" },
-        right: { setting: "austerity", text: "Is cutting the deficit" },
+        right: { setting: "austerity", text: "Is holding spending down" },
       },
       {
         positionId: "minister_of_trade_industry",
@@ -262,11 +262,11 @@ export const FRANCE_CHAPTERS: readonly QuestionChapterDef[] = [
     ],
     events: [
       {
-        id: "fr_the_franc_under_pressure",
-        title: "The Franc Under Pressure",
-        description: "Money is leaving the country.",
-        left: { label: "Close the exits", effects: { approval: 1, investorConfidence: -1 } },
-        right: { label: "Win back lenders", effects: { approval: -1, investorConfidence: 1 } },
+        id: "fr_money_at_the_border",
+        title: "Money at the Border",
+        description: "Banks want to move money abroad more freely.",
+        left: { label: "Keep limits", effects: { approval: 1, investorConfidence: -1 } },
+        right: { label: "Let it move", effects: { approval: -1, investorConfidence: 1 } },
       },
       {
         id: "fr_one_more_furnace",
@@ -282,7 +282,8 @@ export const FRANCE_CHAPTERS: readonly QuestionChapterDef[] = [
     id: "fr_the_social_model",
     fromYear: 1994,
     title: "The Social Model",
-    prompt: "Protections are prized and expensive. Guard them, or rebuild them?",
+    prompt:
+      "Should France keep strong pensions and job protections, or loosen the rules to lower costs?",
     opening: -10,
     left: {
       name: "Guard the protections",
@@ -355,8 +356,8 @@ export const FRANCE_CHAPTERS: readonly QuestionChapterDef[] = [
       {
         id: "fr_the_trains_stop",
         title: "The Trains Stop",
-        description: "Rail and metro staff strike over their pensions.",
-        left: { label: "Withdraw the plan", effects: { approval: 1, investorConfidence: -1 } },
+        description: "Rail and metro staff strike for better pensions.",
+        left: { label: "Meet their demands", effects: { approval: 1, investorConfidence: -1 } },
         right: { label: "Hold firm", effects: { approval: -1, investorConfidence: 1 } },
       },
       {
@@ -373,8 +374,7 @@ export const FRANCE_CHAPTERS: readonly QuestionChapterDef[] = [
     id: "fr_paris_and_the_rest",
     fromYear: 2009,
     title: "Paris and the Rest",
-    prompt:
-      "Paris thrives while small towns feel forgotten. Spread the wealth, or back the winners?",
+    prompt: "Should public money go first to small towns, or to the biggest cities?",
     opening: -5,
     left: {
       name: "Spread it out",
@@ -466,7 +466,8 @@ export const FRANCE_CHAPTERS: readonly QuestionChapterDef[] = [
     id: "fr_today_or_tomorrow",
     fromYear: 2024,
     title: "Today or Tomorrow",
-    prompt: "Bills today, or investments that pay off in twenty years?",
+    prompt:
+      "Should public money help families with their bills now, or build things that pay off in twenty years?",
     opening: 0,
     left: {
       name: "Help people now",
@@ -524,9 +525,9 @@ export const FRANCE_CHAPTERS: readonly QuestionChapterDef[] = [
         effects: { investorConfidence: 2 },
       },
       {
-        id: "fr_a_hung_assembly",
-        name: "A Hung Assembly",
-        description: "No group in parliament can pass a budget alone.",
+        id: "fr_drafty_buildings",
+        name: "Drafty Buildings",
+        description: "Old homes and schools waste heat and cost a lot to run.",
         effects: { approval: -1, investorConfidence: -1 },
       },
     ],

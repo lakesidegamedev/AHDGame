@@ -6,8 +6,7 @@ export const POLAND_CHAPTERS: readonly QuestionChapterDef[] = [
     fromYear: 1949,
     government: "one_party",
     title: "Steel or Bread",
-    prompt:
-      "The plan puts steel mills first. Should families get more bread, shoes and meat instead?",
+    prompt: "Should the plan put steel mills first, or bread, shoes and meat?",
     opening: -15,
     left: {
       name: "Steel first",
@@ -106,7 +105,7 @@ export const POLAND_CHAPTERS: readonly QuestionChapterDef[] = [
     fromYear: 1964,
     government: "one_party",
     title: "Moscow's Line or Our Own",
-    prompt: "Should Poland follow Moscow, or choose its own policies inside the eastern bloc?",
+    prompt: "Should Poland follow Moscow, or choose its own policies?",
     opening: -10,
     left: {
       name: "Keep to the line",
@@ -207,7 +206,7 @@ export const POLAND_CHAPTERS: readonly QuestionChapterDef[] = [
     fromYear: 1979,
     government: "one_party",
     title: "The Party and the Workers",
-    prompt: "Workers want a voice outside the party. Refuse them, or share power?",
+    prompt: "Should the party decide alone, or share power with unions and the Church?",
     opening: -5,
     left: {
       name: "The party decides",
@@ -291,9 +290,9 @@ export const POLAND_CHAPTERS: readonly QuestionChapterDef[] = [
         right: { label: "Approve it", effects: { approval: 1, investorConfidence: -1 } },
       },
       {
-        id: "pl_the_debt_to_western_banks",
-        title: "The Debt to Western Banks",
-        description: "Interest is due and the shops are half empty.",
+        id: "pl_meat_for_export",
+        title: "Meat for Export",
+        description: "Foreign buyers will pay well for food that shops at home want.",
         left: { label: "Export the food", effects: { approval: -1, investorConfidence: 1 } },
         right: { label: "Keep the food home", effects: { approval: 1, investorConfidence: -1 } },
       },
@@ -305,7 +304,7 @@ export const POLAND_CHAPTERS: readonly QuestionChapterDef[] = [
     fromYear: 1949,
     government: "elected",
     title: "Out of the Plan",
-    prompt: "The command economy is over. Leap to the market, or step down slowly?",
+    prompt: "Should Poland move to a free market step by step, or all at once?",
     opening: 5,
     left: {
       name: "Step down slowly",
@@ -398,8 +397,7 @@ export const POLAND_CHAPTERS: readonly QuestionChapterDef[] = [
     fromYear: 1994,
     government: "one_party",
     title: "One Party, Many Voices",
-    prompt:
-      "The party still rules, but shops, faith and foreign news are everywhere. Clamp down, or loosen up?",
+    prompt: "Should the party keep full control, or let other voices in?",
     opening: 0,
     left: {
       name: "Close ranks",
@@ -491,7 +489,7 @@ export const POLAND_CHAPTERS: readonly QuestionChapterDef[] = [
     fromYear: 2009,
     government: "elected",
     title: "Whose Rules?",
-    prompt: "Money and rules flow in from Europe. Follow them, or write our own?",
+    prompt: "Should Poland follow common European rules, or write its own?",
     opening: -5,
     left: {
       name: "Follow the common rules",
@@ -544,9 +542,9 @@ export const POLAND_CHAPTERS: readonly QuestionChapterDef[] = [
     ],
     conditions: [
       {
-        id: "pl_catching_up",
-        name: "Catching Up",
-        description: "Wages and roads improve every year.",
+        id: "pl_new_highways",
+        name: "New Highways",
+        description: "Fast roads link the big cities for the first time.",
         effects: { approval: 1, investorConfidence: 1 },
       },
       {
@@ -583,7 +581,7 @@ export const POLAND_CHAPTERS: readonly QuestionChapterDef[] = [
     id: "pl_shield_or_paycheck",
     fromYear: 2024,
     title: "Shield or Paycheck",
-    prompt: "The army and people's wages both need money. Which comes first?",
+    prompt: "Should public money go first to the army, or to pay and pensions?",
     opening: -10,
     left: {
       name: "Build the shield",
@@ -592,7 +590,7 @@ export const POLAND_CHAPTERS: readonly QuestionChapterDef[] = [
       settlesInto: {
         id: "pl_fortress_east",
         name: "Fortress East",
-        description: "The army is among the largest in Europe.",
+        description: "A large, modern army guards the country.",
         effects: { approval: -1, investorConfidence: 2 },
       },
     },
@@ -643,7 +641,7 @@ export const POLAND_CHAPTERS: readonly QuestionChapterDef[] = [
       {
         id: "pl_an_uneasy_border",
         name: "An Uneasy Border",
-        description: "Trouble next door keeps people awake.",
+        description: "People worry about how well the long border is guarded.",
         effects: { approval: -1, investorConfidence: -1 },
         endsWhen: {
           lawId: "pl_defense_appropriations",

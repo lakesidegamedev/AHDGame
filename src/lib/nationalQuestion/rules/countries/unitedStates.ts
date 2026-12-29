@@ -5,7 +5,7 @@ export const UNITED_STATES_CHAPTERS: readonly QuestionChapterDef[] = [
     id: "us_guns_or_butter",
     fromYear: 1949,
     title: "Guns or Butter",
-    prompt: "America defends half the world. Pay for it, or spend the money at home?",
+    prompt: "Should America spend more on defending its allies, or on life at home?",
     opening: -10,
     left: {
       name: "Lead the alliance",
@@ -56,9 +56,9 @@ export const UNITED_STATES_CHAPTERS: readonly QuestionChapterDef[] = [
     ],
     conditions: [
       {
-        id: "us_postwar_boom",
-        name: "Postwar Boom",
-        description: "Suburbs and cars keep factories busy.",
+        id: "us_suburbs_spread",
+        name: "Suburbs Spread",
+        description: "New suburbs and cars are changing daily life.",
         effects: { approval: 1, investorConfidence: 1 },
       },
       {
@@ -82,11 +82,11 @@ export const UNITED_STATES_CHAPTERS: readonly QuestionChapterDef[] = [
         right: { label: "Build the schools", effects: { approval: 1, investorConfidence: -1 } },
       },
       {
-        id: "us_allies_ask_for_more",
-        title: "Allies Ask for More",
-        description: "Friendly governments want another year of American support.",
-        left: { label: "Renew it in full", effects: { approval: -1, investorConfidence: 1 } },
-        right: { label: "Trim it", effects: { approval: 1, investorConfidence: -1 } },
+        id: "us_allies_ask_for_help",
+        title: "Allies Ask for Help",
+        description: "Friendly governments ask for American support.",
+        left: { label: "Give it in full", effects: { approval: -1, investorConfidence: 1 } },
+        right: { label: "Offer less", effects: { approval: 1, investorConfidence: -1 } },
       },
     ],
     basis:
@@ -189,7 +189,7 @@ export const UNITED_STATES_CHAPTERS: readonly QuestionChapterDef[] = [
     id: "us_the_size_of_government",
     fromYear: 1979,
     title: "The Size of Government",
-    prompt: "Should Washington keep its programs, or cut them along with taxes?",
+    prompt: "Should Washington do more for people, or cut taxes and do less?",
     opening: 10,
     left: {
       name: "Protect the programs",
@@ -209,7 +209,7 @@ export const UNITED_STATES_CHAPTERS: readonly QuestionChapterDef[] = [
       settlesInto: {
         id: "us_lighter_government",
         name: "Lighter Government",
-        description: "Lower taxes and fewer rules, with a larger deficit.",
+        description: "Lower taxes and fewer rules.",
         effects: { approval: -1, investorConfidence: 2 },
       },
     },
@@ -262,7 +262,7 @@ export const UNITED_STATES_CHAPTERS: readonly QuestionChapterDef[] = [
       {
         id: "us_federal_workers_walk_out",
         title: "Federal Workers Walk Out",
-        description: "Key services have stopped, although the law forbids the strike.",
+        description: "Key services have stopped while staff strike for better pay.",
         left: { label: "Keep talking", effects: { approval: 1, investorConfidence: -1 } },
         right: { label: "Dismiss the strikers", effects: { approval: -1, investorConfidence: 1 } },
       },
@@ -281,7 +281,7 @@ export const UNITED_STATES_CHAPTERS: readonly QuestionChapterDef[] = [
     id: "us_the_open_economy",
     fromYear: 1994,
     title: "The Open Economy",
-    prompt: "Goods, money and jobs cross every border. Open further, or shield workers at home?",
+    prompt: "Should America open its markets to foreign goods, or shield workers at home?",
     opening: -10,
     left: {
       name: "Open the markets",
@@ -339,8 +339,8 @@ export const UNITED_STATES_CHAPTERS: readonly QuestionChapterDef[] = [
         effects: { investorConfidence: 2 },
       },
       {
-        id: "us_left_out_of_the_boom",
-        name: "Left Out of the Boom",
+        id: "us_left_behind",
+        name: "Left Behind",
         description: "Old factory towns see little of the new money.",
         effects: { approval: -2 },
         endsWhen: {
@@ -373,7 +373,8 @@ export const UNITED_STATES_CHAPTERS: readonly QuestionChapterDef[] = [
     id: "us_who_carries_the_risk",
     fromYear: 2009,
     title: "Who Carries the Risk?",
-    prompt: "Jobs, homes and health can vanish overnight. Should the public share the risk?",
+    prompt:
+      "When people lose a job, a home or their health, should the public help pay, or should they rely on themselves?",
     opening: -5,
     left: {
       name: "Share the risk",
@@ -464,7 +465,7 @@ export const UNITED_STATES_CHAPTERS: readonly QuestionChapterDef[] = [
     id: "us_one_rule_or_fifty",
     fromYear: 2024,
     title: "One Rule or Fifty?",
-    prompt: "States pull in different directions. Should Washington set one rule?",
+    prompt: "Should Washington set one rule for the whole country, or let each state choose?",
     opening: 0,
     left: {
       name: "One national rule",
