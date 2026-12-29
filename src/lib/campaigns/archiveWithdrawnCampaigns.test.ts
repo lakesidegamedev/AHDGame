@@ -15,7 +15,10 @@ describe("archiveCampaignsForCandidates", () => {
   });
 
   it("archives active campaigns for the withdrawn candidates", async () => {
-    db.collectionMocks.campaigns!.updateMany.mockResolvedValue({ modifiedCount: 2 });
+    db.collectionMocks.campaigns!.find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([]),
+    });
+    db.collectionMocks.campaigns!.bulkWrite.mockResolvedValue({ modifiedCount: 2 });
 
     const { archiveCampaignsForCandidates } = await import("./archiveWithdrawnCampaigns");
     const electionId = new ObjectId();
@@ -30,8 +33,10 @@ describe("archiveCampaignsForCandidates", () => {
     });
 
     expect(archived).toBe(2);
-    expect(db.collectionMocks.campaigns!.updateMany).toHaveBeenCalledTimes(1);
-    const [filter, update] = db.collectionMocks.campaigns!.updateMany.mock.calls[0];
+    expect(db.collectionMocks.campaigns!.bulkWrite).toHaveBeenCalledTimes(1);
+    const ops = db.collectionMocks.campaigns!.bulkWrite.mock.calls[0][0];
+    expect(ops).toHaveLength(1);
+    const { filter, update } = ops[0].updateMany;
     expect(filter.electionId).toBe(electionId);
     // NPP rows match by character id AND npp id (campaigns key either).
     expect(filter.candidateId.$in).toHaveLength(3);
@@ -42,7 +47,10 @@ describe("archiveCampaignsForCandidates", () => {
   });
 
   it("fans out one update per election and no-ops on an empty batch", async () => {
-    db.collectionMocks.campaigns!.updateMany.mockResolvedValue({ modifiedCount: 1 });
+    db.collectionMocks.campaigns!.find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([]),
+    });
+    db.collectionMocks.campaigns!.bulkWrite.mockResolvedValue({ modifiedCount: 2 });
 
     const { archiveCampaignsForCandidates } = await import("./archiveWithdrawnCampaigns");
     const archived = await archiveCampaignsForCandidates({
@@ -56,7 +64,8 @@ describe("archiveCampaignsForCandidates", () => {
     });
 
     expect(archived).toBe(2);
-    expect(db.collectionMocks.campaigns!.updateMany).toHaveBeenCalledTimes(2);
+    expect(db.collectionMocks.campaigns!.bulkWrite).toHaveBeenCalledTimes(1);
+    expect(db.collectionMocks.campaigns!.bulkWrite.mock.calls[0][0]).toHaveLength(2);
 
     const empty = await archiveCampaignsForCandidates({
       db: db as unknown as Db,
@@ -65,6 +74,6 @@ describe("archiveCampaignsForCandidates", () => {
       now: NOW,
     });
     expect(empty).toBe(0);
-    expect(db.collectionMocks.campaigns!.updateMany).toHaveBeenCalledTimes(2);
+    expect(db.collectionMocks.campaigns!.bulkWrite).toHaveBeenCalledTimes(1);
   });
 });

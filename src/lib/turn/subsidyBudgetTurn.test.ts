@@ -188,10 +188,12 @@ describe("processSubsidyBudget", () => {
     const result = await processSubsidyBudget(db as unknown as Db);
 
     expect(result).toBe(1);
-    const federalUpdateOne = db.collectionMocks["federalBudget"]!.updateOne;
-    expect(federalUpdateOne).toHaveBeenCalledOnce();
+    const federalBulk = db.collectionMocks["federalBudget"]!.bulkWrite;
+    expect(federalBulk).toHaveBeenCalledOnce();
 
-    const [filter, update] = (federalUpdateOne as ReturnType<typeof vi.fn>).mock.calls[0];
+    const ops = (federalBulk as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(ops).toHaveLength(1);
+    const { filter, update } = ops[0].updateOne;
     expect(filter._id).toBe("federal");
     const expectedCost = annualSubsidyCostFromDailyRevenue(1_000_000);
     expect(update.$set.spending.byCategory.sectorSubsidies).toBe(expectedCost);
@@ -214,10 +216,12 @@ describe("processSubsidyBudget", () => {
     const result = await processSubsidyBudget(db as unknown as Db);
 
     expect(result).toBe(1);
-    const stateUpdateOne = db.collectionMocks["stateBudgets"]!.updateOne;
-    expect(stateUpdateOne).toHaveBeenCalledOnce();
+    const stateBulk = db.collectionMocks["stateBudgets"]!.bulkWrite;
+    expect(stateBulk).toHaveBeenCalledOnce();
 
-    const [filter, update] = (stateUpdateOne as ReturnType<typeof vi.fn>).mock.calls[0];
+    const ops = (stateBulk as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(ops).toHaveLength(1);
+    const { filter, update } = ops[0].updateOne;
     expect(filter._id).toBe("CA");
     const expectedCost = annualSubsidyCostFromDailyRevenue(500_000);
     expect(update.$set.spending.byCategory.sectorSubsidies).toBe(expectedCost);
@@ -296,9 +300,9 @@ describe("processSubsidyBudget", () => {
     const result = await processSubsidyBudget(db as unknown as Db);
     expect(result).toBe(1);
 
-    const federalUpdateOne = db.collectionMocks["federalBudget"]!.updateOne;
-    expect(federalUpdateOne).toHaveBeenCalledOnce();
-    const [, update] = (federalUpdateOne as ReturnType<typeof vi.fn>).mock.calls[0];
+    const federalBulk = db.collectionMocks["federalBudget"]!.bulkWrite;
+    expect(federalBulk).toHaveBeenCalledOnce();
+    const { update } = (federalBulk as ReturnType<typeof vi.fn>).mock.calls[0][0][0].updateOne;
     expect(update.$set.spending.byCategory.sectorSubsidies).toBe(0);
     expect(update.$set.spending.total).toBe(2_750_000);
     expect(update.$set.surplus).toBe(5_000_000_000 - 2_750_000);
@@ -335,8 +339,9 @@ describe("processSubsidyBudget", () => {
     const result = await processSubsidyBudget(db as unknown as Db);
 
     expect(result).toBe(1);
-    const federalUpdateOne = db.collectionMocks["federalBudget"]!.updateOne;
-    const [filter, update] = (federalUpdateOne as ReturnType<typeof vi.fn>).mock.calls[0];
+    const federalBulk = db.collectionMocks["federalBudget"]!.bulkWrite;
+    const { filter, update } = (federalBulk as ReturnType<typeof vi.fn>).mock.calls[0][0][0]
+      .updateOne;
     expect(filter._id).toBe("UK");
     const expectedCost = annualSubsidyCostFromDailyRevenue(250_000);
     expect(update.$set.spending.byCategory.sectorSubsidies).toBe(expectedCost);
@@ -376,8 +381,9 @@ describe("processSubsidyBudget", () => {
     const result = await processSubsidyBudget(db as unknown as Db);
 
     expect(result).toBe(1);
-    const federalUpdateOne = db.collectionMocks["federalBudget"]!.updateOne;
-    const [filter, update] = (federalUpdateOne as ReturnType<typeof vi.fn>).mock.calls[0];
+    const federalBulk = db.collectionMocks["federalBudget"]!.bulkWrite;
+    const { filter, update } = (federalBulk as ReturnType<typeof vi.fn>).mock.calls[0][0][0]
+      .updateOne;
     expect(filter._id).toBe("UK");
     // 250k GBP daily host revenue -> 312.5k ₳/day -> annualized ₳ cost -> x0.8 GBP = same GBP scale.
     const expectedCost = annualSubsidyCostFromDailyRevenue(250_000);

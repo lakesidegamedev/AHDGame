@@ -165,21 +165,50 @@ describe("processNppMortality", () => {
 
     expect(result).toMatchObject({ deaths: 1, retirements: 0, replacements: 1 });
     const npps = db.collectionMocks["npps"];
-    expect(npps.insertOne).toHaveBeenCalledTimes(1);
-    expect(npps.updateOne).toHaveBeenCalledWith(
-      { _id: dead._id },
+    const insertedDocs = npps.insertMany.mock.calls.flatMap(
+      (call: unknown[]) => call[0] as Array<Record<string, unknown>>
+    );
+    expect(insertedDocs).toHaveLength(1);
+    const nppOps = npps.bulkWrite.mock.calls.flatMap(
+      (call: unknown[]) =>
+        call[0] as Array<{
+          updateOne?: {
+            filter: Record<string, unknown>;
+            update: { $set: Record<string, unknown> };
+          };
+        }>
+    );
+    const retiredOp = nppOps.find(
+      (op) => op.updateOne && String(op.updateOne.filter._id) === String(dead._id)
+    )?.updateOne;
+    expect(retiredOp?.update).toEqual(
       expect.objectContaining({ $set: expect.objectContaining({ currentOffice: null }) })
     );
-    const retiredSet = npps.updateOne.mock.calls[0][1].$set;
+    const retiredSet = retiredOp!.update.$set;
     expect(retiredSet.retiredAt).toBeInstanceOf(Date);
     const officials = db.collectionMocks["electedOfficials"];
-    expect(officials.updateMany).toHaveBeenCalledWith(
-      { nppId: dead._id },
-      expect.objectContaining({
-        $set: expect.objectContaining({ characterName: "Replacement Person" }),
-      })
+    const officialOps = officials.bulkWrite.mock.calls.flatMap(
+      (call: unknown[]) =>
+        call[0] as Array<{
+          updateMany?: {
+            filter: Record<string, unknown>;
+            update: { $set: Record<string, unknown> };
+          };
+        }>
     );
-    const inserted = npps.insertOne.mock.calls[0][0];
+    expect(officialOps).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          updateMany: expect.objectContaining({
+            filter: { nppId: dead._id },
+            update: expect.objectContaining({
+              $set: expect.objectContaining({ characterName: "Replacement Person" }),
+            }),
+          }),
+        }),
+      ])
+    );
+    const inserted = insertedDocs[0];
     expect(inserted.birthYear).toBe(1975);
   });
 
@@ -216,20 +245,35 @@ describe("processNppMortality", () => {
     });
 
     const formations = db.collectionMocks["governmentFormations"];
-    expect(formations.updateMany).toHaveBeenCalledTimes(3);
+    const formationOps = formations.bulkWrite.mock.calls.flatMap(
+      (call: unknown[]) =>
+        call[0] as Array<{
+          updateMany?: {
+            filter: Record<string, unknown>;
+            update: { $set: Record<string, unknown> };
+          };
+        }>
+    );
+    expect(formationOps).toHaveLength(3);
     for (const [field, nameField] of [
       ["pmNppId", "pmName"],
       ["presidentNppId", "presidentName"],
       ["hosNppId", "hosName"],
     ]) {
-      expect(formations.updateMany).toHaveBeenCalledWith(
-        { [field]: dead._id },
-        expect.objectContaining({
-          $set: expect.objectContaining({
-            [field]: expect.any(ObjectId),
-            [nameField]: "Replacement Person",
+      expect(formationOps).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            updateMany: expect.objectContaining({
+              filter: { [field]: dead._id },
+              update: expect.objectContaining({
+                $set: expect.objectContaining({
+                  [field]: expect.any(ObjectId),
+                  [nameField]: "Replacement Person",
+                }),
+              }),
+            }),
           }),
-        })
+        ])
       );
     }
   });
@@ -306,7 +350,7 @@ describe("processNppMortality", () => {
     });
 
     expect(db.collectionMocks["electionCandidates"]!.updateMany).toHaveBeenCalledWith(
-      { nppId: dead._id, status: "active" },
+      { nppId: { $in: [dead._id] }, status: "active" },
       { $set: { status: "withdrawn", withdrawnAt: expect.any(Date) } }
     );
   });
@@ -463,15 +507,38 @@ describe("processNppMortality", () => {
 
       expect(result).toMatchObject({ deaths: 0, retirements: 1, replacements: 1 });
       expect(mint).toHaveBeenCalledTimes(1);
-      expect(db.collectionMocks["npps"].updateOne).toHaveBeenCalledWith(
-        { _id: old._id },
-        {
-          $set: expect.objectContaining({ retiredAt: expect.any(Date), currentOffice: null }),
-        }
+      const nppOps = db.collectionMocks["npps"].bulkWrite.mock.calls.flatMap(
+        (call: unknown[]) =>
+          call[0] as Array<{
+            updateOne?: { filter: Record<string, unknown>; update: Record<string, unknown> };
+          }>
       );
-      expect(db.collectionMocks["electedOfficials"]!.updateMany).toHaveBeenCalledWith(
-        { nppId: old._id },
-        expect.anything()
+      expect(nppOps).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            updateOne: expect.objectContaining({
+              filter: { _id: old._id },
+              update: {
+                $set: expect.objectContaining({ retiredAt: expect.any(Date), currentOffice: null }),
+              },
+            }),
+          }),
+        ])
+      );
+      const officialOps = db.collectionMocks["electedOfficials"]!.bulkWrite.mock.calls.flatMap(
+        (call: unknown[]) =>
+          call[0] as Array<{
+            updateMany?: { filter: Record<string, unknown>; update: Record<string, unknown> };
+          }>
+      );
+      expect(officialOps).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            updateMany: expect.objectContaining({
+              filter: { nppId: old._id },
+            }),
+          }),
+        ])
       );
     });
 

@@ -58,6 +58,20 @@ export async function notifyAndRestoreClearedHolders(
   );
 
   const now = new Date();
+  const charOps: Array<
+    | {
+        updateOne: {
+          filter: { _id: ObjectId };
+          update: { $set: { currentOffice: OfficeType; updatedAt: Date } };
+        };
+      }
+    | {
+        updateOne: {
+          filter: { _id: ObjectId };
+          update: { $unset: { currentOffice: "" }; $set: { updatedAt: Date } };
+        };
+      }
+  > = [];
   for (const c of chars) {
     // Only ex-ministers still flagged as cabinet get reset — don't clobber a
     // holder whose office already moved on (e.g. re-seated elsewhere).
@@ -75,16 +89,23 @@ export async function notifyAndRestoreClearedHolders(
             }
           : {}),
       } as OfficeType;
-      await charactersCollection(db).updateOne(
-        { _id: c._id },
-        { $set: { currentOffice: restoreOffice, updatedAt: now } }
-      );
+      charOps.push({
+        updateOne: {
+          filter: { _id: c._id },
+          update: { $set: { currentOffice: restoreOffice, updatedAt: now } },
+        },
+      });
     } else {
-      await charactersCollection(db).updateOne(
-        { _id: c._id },
-        { $unset: { currentOffice: "" }, $set: { updatedAt: now } }
-      );
+      charOps.push({
+        updateOne: {
+          filter: { _id: c._id },
+          update: { $unset: { currentOffice: "" }, $set: { updatedAt: now } },
+        },
+      });
     }
+  }
+  if (charOps.length > 0) {
+    await charactersCollection(db).bulkWrite(charOps, { ordered: false });
   }
 
   const notifications: NotificationInput[] = chars

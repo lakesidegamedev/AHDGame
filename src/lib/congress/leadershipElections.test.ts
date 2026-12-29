@@ -162,10 +162,19 @@ describe("triggerLeadershipElectionsAfterChamberVote", () => {
     await triggerLeadershipElectionsAfterChamberVote(db as unknown as Db, "senate", new Date());
 
     // The race itself reopens...
-    expect(db.collectionMocks["senateLeadershipElections"]!.updateOne).toHaveBeenCalledWith(
-      { _id: "pro_tempore" },
-      expect.objectContaining({ $set: expect.objectContaining({ status: "voting" }) }),
-      { upsert: true }
+    expect(db.collectionMocks["senateLeadershipElections"]!.bulkWrite).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        expect.objectContaining({
+          updateOne: expect.objectContaining({
+            filter: { _id: "pro_tempore" },
+            update: expect.objectContaining({
+              $set: expect.objectContaining({ status: "voting" }),
+            }),
+            upsert: true,
+          }),
+        }),
+      ]),
+      { ordered: false }
     );
     // ...but the ineligible incumbent is not put on the ballot.
     const proTemNominations = db.collectionMocks[
@@ -243,12 +252,19 @@ describe("triggerLeadershipElectionsAfterChamberVote", () => {
     const { triggerLeadershipElectionsAfterChamberVote } = await import("./leadershipElections");
     await triggerLeadershipElectionsAfterChamberVote(db as unknown as Db, "senate", new Date());
 
-    expect(db.collectionMocks["senateLeadershipElections"]!.updateOne).toHaveBeenCalledWith(
-      { _id: "majority_leader" },
-      expect.objectContaining({
-        $set: expect.objectContaining({ _id: "majority_leader", status: "voting" }),
-      }),
-      { upsert: true }
+    expect(db.collectionMocks["senateLeadershipElections"]!.bulkWrite).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        expect.objectContaining({
+          updateOne: expect.objectContaining({
+            filter: { _id: "majority_leader" },
+            update: expect.objectContaining({
+              $set: expect.objectContaining({ _id: "majority_leader", status: "voting" }),
+            }),
+            upsert: true,
+          }),
+        }),
+      ]),
+      { ordered: false }
     );
   });
 
@@ -304,12 +320,19 @@ describe("triggerLeadershipElectionsAfterChamberVote", () => {
     const { triggerLeadershipElectionsAfterChamberVote } = await import("./leadershipElections");
     await triggerLeadershipElectionsAfterChamberVote(db as unknown as Db, "house", new Date());
 
-    expect(db.collectionMocks["houseLeadershipElections"]!.updateOne).toHaveBeenCalledWith(
-      { _id: "minority_leader" },
-      expect.objectContaining({
-        $set: expect.objectContaining({ _id: "minority_leader", status: "voting" }),
-      }),
-      { upsert: true }
+    expect(db.collectionMocks["houseLeadershipElections"]!.bulkWrite).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        expect.objectContaining({
+          updateOne: expect.objectContaining({
+            filter: { _id: "minority_leader" },
+            update: expect.objectContaining({
+              $set: expect.objectContaining({ _id: "minority_leader", status: "voting" }),
+            }),
+            upsert: true,
+          }),
+        }),
+      ]),
+      { ordered: false }
     );
   });
 });

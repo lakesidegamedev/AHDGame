@@ -267,6 +267,25 @@ export async function processNppMortality(
   let replacements = 0;
   const deadIds: ObjectId[] = [];
   const successions: Array<{ deadId: ObjectId; successor: NPP }> = [];
+  const replacementsToInsert: NPP[] = [];
+  const retireOps: Array<{
+    updateOne: {
+      filter: { _id: ObjectId };
+      update: { $set: { retiredAt: Date; currentOffice: null; updatedAt: Date } };
+    };
+  }> = [];
+  const officialOps: Array<{
+    updateMany: {
+      filter: { nppId: ObjectId };
+      update: { $set: { nppId: ObjectId; characterName: string; updatedAt: Date } };
+    };
+  }> = [];
+  const formationOps: Array<{
+    updateMany: {
+      filter: Record<string, ObjectId>;
+      update: { $set: Record<string, unknown> };
+    };
+  }> = [];
 
   for (const npp of candidates) {
     // Belt-and-braces with the query filter above. The pure eligibility rule
@@ -309,27 +328,28 @@ export async function processNppMortality(
     const replacement = await mint(npp as NPP, year);
     replacement.createdAt = now;
     replacement.updatedAt = now;
-    await nppsCollection(db).insertOne(replacement);
+    const deadId = npp._id as ObjectId;
+    const successorId = replacement._id as ObjectId;
+    replacementsToInsert.push(replacement);
 
-    await nppsCollection(db).updateOne(
-      { _id: npp._id },
-      { $set: { retiredAt: now, currentOffice: null, updatedAt: now } }
-    );
-    await electedOfficialsCollection(db).updateMany(
-      { nppId: npp._id },
-      {
-        $set: {
-          nppId: replacement._id as ObjectId,
-          characterName: replacement.name,
-          updatedAt: now,
+    retireOps.push({
+      updateOne: {
+        filter: { _id: deadId },
+        update: { $set: { retiredAt: now, currentOffice: null, updatedAt: now } },
+      },
+    });
+    officialOps.push({
+      updateMany: {
+        filter: { nppId: deadId },
+        update: {
+          $set: {
+            nppId: successorId,
+            characterName: replacement.name,
+            updatedAt: now,
+          },
         },
-      }
-    );
-
-    await electionCandidatesCollection(db).updateMany(
-      { nppId: npp._id, status: "active" },
-      { $set: { status: "withdrawn", withdrawnAt: now } }
-    );
+      },
+    });
 
     // Head-of-government succession: the successor inherits the office, so a
     // government formed under the dead NPP continues under them rather than
@@ -345,17 +365,32 @@ export async function processNppMortality(
         idField === "presidentNppId"
           ? { presidentName: replacement.name, pmName: replacement.name }
           : { [nameField]: replacement.name };
-      await governmentFormationsCollection(db).updateMany(
-        { [idField]: npp._id },
-        { $set: { ...succession, ...nameUpdates, [idField]: replacement._id } }
-      );
+      formationOps.push({
+        updateMany: {
+          filter: { [idField]: deadId },
+          update: { $set: { ...succession, ...nameUpdates, [idField]: successorId } },
+        },
+      });
     }
 
-    successions.push({ deadId: npp._id as ObjectId, successor: replacement });
-    deadIds.push(npp._id as ObjectId);
+    successions.push({ deadId, successor: replacement });
+    deadIds.push(deadId);
     if (dies) deaths += 1;
     else retirements += 1;
     replacements += 1;
+  }
+
+  if (replacementsToInsert.length > 0) {
+    await nppsCollection(db).insertMany(replacementsToInsert, { ordered: false });
+    await Promise.all([
+      nppsCollection(db).bulkWrite(retireOps, { ordered: false }),
+      electedOfficialsCollection(db).bulkWrite(officialOps, { ordered: false }),
+      electionCandidatesCollection(db).updateMany(
+        { nppId: { $in: deadIds }, status: "active" },
+        { $set: { status: "withdrawn", withdrawnAt: now } }
+      ),
+      governmentFormationsCollection(db).bulkWrite(formationOps, { ordered: false }),
+    ]);
   }
 
   if (successions.length > 0) await seatSuccessors(db, successions, now, opts.turn);

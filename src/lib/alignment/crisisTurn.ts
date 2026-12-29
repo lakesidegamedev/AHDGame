@@ -46,9 +46,9 @@ export async function closeDueCrises(
     .find({ status: "open", closesTurn: { $lte: params.currentTurn } })
     .toArray();
 
-  for (const crisis of due) {
-    await crises.updateOne(
-      { _id: crisis._id },
+  if (due.length > 0) {
+    await crises.updateMany(
+      { _id: { $in: due.map((crisis) => crisis._id) } },
       { $set: { status: "resolved", resolvedTurn: params.currentTurn } }
     );
   }
@@ -82,7 +82,7 @@ export async function openDueCrises(
   const poles = params.poles ?? polesForYear(params.year);
 
   const open = await crises.find({ status: "open" }).toArray();
-  let slots = MAX_OPEN_CRISES - open.length;
+  const slots = MAX_OPEN_CRISES - open.length;
   if (slots <= 0) return { crisesOpened: 0 };
 
   const spokenFor = new Set(open.map((c) => c.targetEntityId as string));
@@ -168,13 +168,14 @@ export async function openDueCrises(
     spokenFor.add(row.entityId);
   }
 
-  let crisesOpened = 0;
   const now = new Date();
-  for (const candidate of candidates) {
-    if (slots <= 0) break;
-    await crises.insertOne({ _id: new ObjectId(), ...candidate, createdAt: now });
-    slots--;
-    crisesOpened++;
+  const toOpen = candidates.slice(0, Math.max(0, slots)).map((candidate) => ({
+    _id: new ObjectId(),
+    ...candidate,
+    createdAt: now,
+  }));
+  if (toOpen.length > 0) {
+    await crises.insertMany(toOpen, { ordered: false });
   }
-  return { crisesOpened };
+  return { crisesOpened: toOpen.length };
 }

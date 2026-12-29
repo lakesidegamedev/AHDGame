@@ -231,6 +231,8 @@ export async function processForexTurn(
   const deDoc = rateMap.get(euroAnchorCountry);
   const deDocRate = deDoc && Number.isFinite(deDoc.rate) && deDoc.rate > 0 ? deDoc.rate : null;
 
+  const ratesToInsert: ExchangeRate[] = [];
+  const rateUpdateOps: AnyBulkWriteOperation<ExchangeRate>[] = [];
   // Update rates for each active country
   for (const countryId of activeCountries) {
     // Member units follow the common quote in a second pass. They cannot drift
@@ -302,7 +304,7 @@ export async function processForexTurn(
         sellVolume24: 0,
         updatedAt: now,
       };
-      await exchangeRatesCollection(db).insertOne(existingRate);
+      ratesToInsert.push(existingRate);
     }
 
     const macro = extractMacroInputs(bank);
@@ -529,13 +531,15 @@ export async function processForexTurn(
       for (const key of ["rate", "macroTarget", "rateHistory", "interventionPolicy"])
         delete setFields[key];
     }
-    await exchangeRatesCollection(db).updateOne(
-      { _id: countryId },
-      {
-        $set: setFields,
-        ...(Object.keys(unsetFields).length > 0 ? { $unset: unsetFields } : {}),
-      }
-    );
+    rateUpdateOps.push({
+      updateOne: {
+        filter: { _id: countryId },
+        update: {
+          $set: setFields,
+          ...(Object.keys(unsetFields).length > 0 ? { $unset: unsetFields } : {}),
+        },
+      },
+    });
 
     // Monetary settlement is already durable. Notifications do not debit funds.
     if (interventionOutcome) {
@@ -545,6 +549,12 @@ export async function processForexTurn(
     if (euroUnion && countryId === euroUnion.anchorCountryId)
       ratesByCurrency[currencyCode] = update.rate;
     countriesUpdated++;
+  }
+  if (ratesToInsert.length > 0) {
+    await exchangeRatesCollection(db).insertMany(ratesToInsert, { ordered: false });
+  }
+  if (rateUpdateOps.length > 0) {
+    await exchangeRatesCollection(db).bulkWrite(rateUpdateOps, { ordered: false });
   }
 
   const linkedWrites: AnyBulkWriteOperation<ExchangeRate>[] = [];

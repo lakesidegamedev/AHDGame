@@ -235,6 +235,64 @@ export async function processNppMonetaryOperations(
         turn
       )
     : null;
+  const bankCountryIds = [...new Set(banks.map((b) => b.countryId as CountryId))];
+  const bankCurrencyCodes = [
+    ...new Set(
+      bankCountryIds.map((cid) =>
+        union?.members[cid]
+          ? "EUR"
+          : getSeedCurrencyCode(cid, gameState?.preset ?? DEFAULT_SEED_PRESET)
+      )
+    ),
+  ];
+  const [prefetchedBonds, prefetchedSnapshots] = await Promise.all([
+    bankCountryIds.length > 0
+      ? bondsCollection(db)
+          .find({
+            issuerType: "sovereign",
+            countryId: { $in: bankCountryIds },
+            matured: false,
+            defaulted: false,
+            $or: [{ publicFloat: { $gt: 0 } }, { centralBankHoldings: { $gt: 0 } }],
+          })
+          .sort({ maturityTurn: -1 })
+          .toArray()
+      : Promise.resolve([]),
+    bankCurrencyCodes.length > 0
+      ? moneySupplySnapshotsCollection<MoneySupplySnapshot>(db)
+          .find(
+            { currencyCode: { $in: bankCurrencyCodes }, turn: { $lte: turn } },
+            {
+              sort: { turn: -1 },
+              projection: {
+                currencyCode: 1,
+                turn: 1,
+                accountingVersion: 1,
+                annualizedM2GrowthPct: 1,
+              },
+            }
+          )
+          .toArray()
+      : Promise.resolve([]),
+  ]);
+  const bondByCountry = new Map<string, (typeof prefetchedBonds)[number]>();
+  for (const row of prefetchedBonds) {
+    if (row.countryId && !bondByCountry.has(row.countryId)) {
+      bondByCountry.set(row.countryId, row);
+    }
+  }
+  const latestSnapshotByCurrency = new Map<string, MoneySupplySnapshot>();
+  for (const row of prefetchedSnapshots) {
+    if (row.currencyCode && !latestSnapshotByCurrency.has(row.currencyCode)) {
+      latestSnapshotByCurrency.set(row.currencyCode, row);
+    }
+  }
+  const evalOps: Array<{
+    updateOne: {
+      filter: { _id: (typeof banks)[number]["_id"] };
+      update: { $set: { lastMonetaryPolicyEvaluation: MonetaryPolicyEvaluation } };
+    };
+  }> = [];
   let banksProcessed = 0;
   let operationsExecuted = 0;
   let evaluationsRecorded = 0;
@@ -270,25 +328,8 @@ export async function processNppMonetaryOperations(
       ? "EUR"
       : getSeedCurrencyCode(countryId, gameState?.preset ?? DEFAULT_SEED_PRESET);
     const budget = budgetById.get(getNationalBudgetId(countryId));
-    const [bond, moneySupply] = await Promise.all([
-      bondsCollection(db)
-        .find({
-          issuerType: "sovereign",
-          countryId,
-          matured: false,
-          defaulted: false,
-          $or: [{ publicFloat: { $gt: 0 } }, { centralBankHoldings: { $gt: 0 } }],
-        })
-        .sort({ maturityTurn: -1 })
-        .limit(1)
-        .next(),
-      member
-        ? Promise.resolve(null)
-        : moneySupplySnapshotsCollection<MoneySupplySnapshot>(db).findOne(
-            { currencyCode, turn: { $lte: turn } },
-            { sort: { turn: -1 }, projection: { accountingVersion: 1, annualizedM2GrowthPct: 1 } }
-          ),
-    ]);
+    const bond = bondByCountry.get(countryId) ?? null;
+    const moneySupply = member ? null : (latestSnapshotByCurrency.get(currencyCode) ?? null);
     if (!budget) continue;
     const inflation =
       (member ? common?.inflationRate : budget.economicFactors?.inflationRate) ??
@@ -366,11 +407,16 @@ export async function processNppMonetaryOperations(
         });
       }
     }
-    await centralBanksCollection(db).updateOne(
-      { _id: bank._id },
-      { $set: { lastMonetaryPolicyEvaluation: evaluation } }
-    );
+    evalOps.push({
+      updateOne: {
+        filter: { _id: bank._id },
+        update: { $set: { lastMonetaryPolicyEvaluation: evaluation } },
+      },
+    });
     evaluationsRecorded++;
+  }
+  if (evalOps.length > 0) {
+    await centralBanksCollection(db).bulkWrite(evalOps, { ordered: false });
   }
   return { banksProcessed, evaluationsRecorded, operationsExecuted };
 }

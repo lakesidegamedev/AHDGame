@@ -69,7 +69,7 @@ describe("processExpiredBannedShareholders", () => {
       toArray: vi.fn().mockResolvedValue([{ _id: characterId, userId }]),
     });
     db.collection("corporations").find.mockReturnValue({
-      toArray: vi.fn().mockResolvedValue([{ _id: ceoCorpId }]),
+      toArray: vi.fn().mockResolvedValue([{ _id: ceoCorpId, ceoId: characterId }]),
     });
     db.collection("corporations")
       .updateMany.mockResolvedValueOnce({ modifiedCount: 1 } as never)
@@ -94,8 +94,8 @@ describe("processExpiredBannedShareholders", () => {
       listingsCancelled: 3,
       offersCancelled: 3,
     });
-    expect(db.collection("users").updateOne).toHaveBeenCalledWith(
-      { _id: userId, isBanned: true },
+    expect(db.collection("users").updateMany).toHaveBeenCalledWith(
+      { _id: { $in: [userId] }, isBanned: true },
       {
         $set: expect.objectContaining({ bannedShareReleaseProcessedAt: expect.any(Date) }),
         $unset: { bannedShareReleaseCorporationIds: "" },

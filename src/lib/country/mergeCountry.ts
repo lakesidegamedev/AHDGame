@@ -6,7 +6,7 @@ import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
  * regions come first so re-running recovers any partial run idempotently).
  */
 import { recordCorporationExit } from "@/lib/corporations/exits/recordCorporationExit";
-import { ObjectId, type Db } from "mongodb";
+import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
 import type { Corporation } from "@/lib/db/types/corporation";
 import type { BillStatus } from "@/lib/db/types/legislation";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
@@ -589,6 +589,7 @@ async function repointShareholderEntries(
   const corps = corporationsCollection<Document>(db);
   const issuers = await corps.find({ "shareholders.corporationId": fromCorpId }).toArray();
 
+  const issuerOps: AnyBulkWriteOperation<Document>[] = [];
   for (const issuer of issuers) {
     const entries = (issuer.shareholders ?? []) as Array<{
       corporationId?: unknown;
@@ -618,10 +619,15 @@ async function repointShareholderEntries(
     };
     const kept = entries.filter((e) => !isFrom(e) && !isTo(e));
 
-    await corps.updateOne(
-      { _id: issuer._id },
-      { $set: { shareholders: [...kept, merged], updatedAt: now } }
-    );
+    issuerOps.push({
+      updateOne: {
+        filter: { _id: issuer._id },
+        update: { $set: { shareholders: [...kept, merged], updatedAt: now } },
+      },
+    });
+  }
+  if (issuerOps.length > 0) {
+    await corps.bulkWrite(issuerOps, { ordered: false });
   }
 }
 

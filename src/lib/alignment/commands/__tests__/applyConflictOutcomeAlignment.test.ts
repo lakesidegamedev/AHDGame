@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
-import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
+import { createMockDb, bulkOps, type MockDb } from "@/lib/test-utils/mockDb";
 import { applyConflictOutcomeAlignment } from "../applyConflictOutcomeAlignment";
 
 /** 1953-era row: WEST/EAST vocabulary, already locked to the West. */
@@ -20,12 +20,14 @@ describe("applyConflictOutcomeAlignment", () => {
   const seed = (row: unknown = lockedWest) => {
     db = createMockDb();
     db.collection("countryAlignments");
-    db.collectionMocks.countryAlignments.findOne.mockResolvedValue(row);
+    db.collectionMocks.countryAlignments.find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue(row ? [row] : []),
+    });
     return db;
   };
 
   const written = () =>
-    (db.collectionMocks.countryAlignments.updateOne.mock.calls[0]?.[1] as {
+    (bulkOps(db.collectionMocks.countryAlignments.bulkWrite)[0]?.[1] as {
       $set: { shares: Record<string, number>; nonAligned: number };
     }) ?? null;
 
@@ -104,6 +106,6 @@ describe("applyConflictOutcomeAlignment", () => {
     });
 
     expect(res.moved).toBe(0);
-    expect(db.collectionMocks.countryAlignments.updateOne).not.toHaveBeenCalled();
+    expect(db.collectionMocks.countryAlignments.bulkWrite).not.toHaveBeenCalled();
   });
 });

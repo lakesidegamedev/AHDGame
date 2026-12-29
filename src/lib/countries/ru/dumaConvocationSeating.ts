@@ -548,9 +548,9 @@ export async function materializeRussianDumaConvocationSeating(input: {
       const key = `${row.isNpc ? "npc" : "player"}:${row.ownerId}`;
       owners.set(key, { ...row, seatsHeld: (owners.get(key)?.seatsHeld ?? 0) + row.seatsHeld });
     }
-  for (const isNpc of [false, true]) {
+  const syncDumaOwners = async (isNpc: boolean): Promise<void> => {
     const selected = [...owners.values()].filter((row) => row.isNpc === isNpc);
-    if (!selected.length) continue;
+    if (!selected.length) return;
     const operations = selected.map((row) => ({
       updateOne: {
         filter: { _id: new ObjectId(row.ownerId), countryId: "RU" as const },
@@ -588,7 +588,9 @@ export async function materializeRussianDumaConvocationSeating(input: {
       : await charactersCollection(db).bulkWrite(operations, { session });
     if (result.matchedCount !== selected.length)
       throw new Error("Duma owner changed during seating");
-  }
+  };
+  await syncDumaOwners(false);
+  await syncDumaOwners(true);
   const formation = await governmentFormationsCollection(db).findOne(
     { _id: "RU" },
     { session, projection: { coalitionPartyIds: 1, governingPartyId: 1 } }

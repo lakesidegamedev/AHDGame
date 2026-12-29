@@ -141,9 +141,16 @@ describe("mergeRegion", () => {
 
     await run();
 
-    const inserted = db.collectionMocks["statePartyOrg"].insertOne.mock.calls[0]?.[0];
+    const ops = db.collectionMocks["statePartyOrg"].bulkWrite.mock.calls.flatMap(
+      (call: unknown[]) =>
+        call[0] as Array<{
+          insertOne?: { document: Record<string, unknown> };
+          deleteOne?: { filter: Record<string, unknown> };
+        }>
+    );
+    const inserted = ops.find((op) => op.insertOne)?.insertOne?.document;
     expect(inserted).toMatchObject({ _id: "BE_7", stateId: "BE", partyId: "7", treasury: 500 });
-    expect(db.collectionMocks["statePartyOrg"].deleteOne).toHaveBeenCalledWith({ _id: "BEO_7" });
+    expect(ops.some((op) => op.deleteOne?.filter._id === "BEO_7")).toBe(true);
   });
 
   it("leaves an already-correct key alone rather than churning it", async () => {
@@ -170,11 +177,16 @@ describe("mergeRegion", () => {
 
     await run();
 
-    const inc = db.collectionMocks["statePartyOrg"].updateOne.mock.calls.find(
-      (c) => c[0]._id === "org-dst"
+    const ops = db.collectionMocks["statePartyOrg"].bulkWrite.mock.calls.flatMap(
+      (call: unknown[]) =>
+        call[0] as Array<{
+          updateOne?: { filter: { _id: string }; update: { $inc: { treasury: number } } };
+          deleteOne?: { filter: { _id: string } };
+        }>
     );
-    expect(inc?.[1].$inc.treasury).toBe(500);
-    expect(db.collectionMocks["statePartyOrg"].deleteOne).toHaveBeenCalledWith({ _id: "org-src" });
+    const inc = ops.find((op) => op.updateOne?.filter._id === "org-dst")?.updateOne;
+    expect(inc?.update.$inc.treasury).toBe(500);
+    expect(ops.some((op) => op.deleteOne?.filter._id === "org-src")).toBe(true);
   });
 
   it("re-points the region party ledgers wholesale", async () => {
@@ -218,14 +230,18 @@ describe("mergeRegion", () => {
       { name: "_id_", key: { _id: 1 } },
       { name: "uniq", key: { stateId: 1, partyId: 1, characterId: 1 }, unique: true },
     ]);
-    cands.find.mockReturnValue(cursorOf([{ _id: row, stateId: "BEO", partyId: 3 }]));
-    cands.findOne.mockResolvedValue({ _id: new ObjectId(), stateId: "BE", partyId: 3 });
+    cands.find.mockReturnValue(
+      cursorOf([
+        { _id: row, stateId: "BEO", partyId: 3 },
+        { _id: new ObjectId(), stateId: "BE", partyId: 3 },
+      ])
+    );
 
     await run();
 
     // Two regions become one, so both rows want the same key. A blind re-point
     // throws E11000 half way through a merge that has already moved a country.
-    expect(cands.deleteOne).toHaveBeenCalledWith({ _id: row });
+    expect(cands.deleteMany).toHaveBeenCalledWith({ _id: { $in: [row] } });
   });
 
   it("keeps a row a PARTIAL unique index never constrained", async () => {
@@ -260,10 +276,10 @@ describe("mergeRegion", () => {
     );
     expect(scan?.[0]).toEqual({
       status: "active",
-      stateId: "BEO",
+      stateId: { $in: ["BEO", "BE"] },
       partyId: { $exists: true },
     });
-    expect(cands.deleteOne).not.toHaveBeenCalled();
+    expect(cands.deleteMany).not.toHaveBeenCalled();
   });
 
   it("refuses a cross-border fuse rather than seating officials in a foreign region", async () => {

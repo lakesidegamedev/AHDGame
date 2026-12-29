@@ -358,9 +358,9 @@ export async function materializeRussianAssemblyVacancySeating(input: {
       { $set: { currentOffice: null, updatedAt: now } },
       { session }
     );
-  for (const isNpc of [false, true]) {
+  const syncVacancyOwners = async (isNpc: boolean): Promise<void> => {
     const selected = [...owners.values()].filter((row) => row.isNpc === isNpc);
-    if (!selected.length) continue;
+    if (!selected.length) return;
     const operations = selected.map((row) => ({
       updateOne: {
         filter: { _id: new ObjectId(row.ownerId), countryId: "RU" as const },
@@ -401,7 +401,9 @@ export async function materializeRussianAssemblyVacancySeating(input: {
       : await charactersCollection(db).bulkWrite(operations, { session });
     if (updated.matchedCount !== selected.length)
       throw new Error("Assembly vacancy owner changed during seating");
-  }
+  };
+  await syncVacancyOwners(false);
+  await syncVacancyOwners(true);
   const formations = governmentFormationsCollection(db);
   const formation = await formations.findOne(
     { _id: "RU" },

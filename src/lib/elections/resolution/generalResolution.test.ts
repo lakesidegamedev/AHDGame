@@ -1184,9 +1184,10 @@ describe("resolveOneGeneralElection", () => {
     });
 
     // Loser: office vacated if they currently hold it
-    const loserVacateCall = charUpdateCalls.find(
+    const loserVacateCall = db.collectionMocks["characters"]!.updateMany.mock.calls.find(
       (c) =>
-        c[0]?._id?.toString() === loserId.toString() && c[0]?.["currentOffice.type"] === "senate"
+        (c[0]?._id?.$in ?? []).some((id: unknown) => id?.toString() === loserId.toString()) &&
+        c[0]?.["currentOffice.type"] === "senate"
     );
     expect(loserVacateCall).toBeDefined();
     expect(loserVacateCall![1].$set.currentOffice).toBeNull();
@@ -1435,8 +1436,15 @@ describe("resolveOneGeneralElection", () => {
     );
 
     // lost_election pushed to career history
-    const charUpdateCalls = db.collectionMocks["characters"]!.updateOne.mock.calls;
-    const careerPush = charUpdateCalls.find(
+    const charBulkCalls = db.collectionMocks["characters"]!.bulkWrite.mock.calls.flatMap(
+      (call: unknown[]) =>
+        (
+          call[0] as Array<{
+            updateOne?: { filter: Record<string, any>; update: Record<string, any> };
+          }>
+        ).flatMap((op) => (op.updateOne ? [[op.updateOne.filter, op.updateOne.update]] : []))
+    );
+    const careerPush = charBulkCalls.find(
       (c) =>
         c[0]?._id?.toString() === loserId.toString() &&
         c[1]?.$push?.careerHistory?.type === "lost_election"
@@ -2366,6 +2374,22 @@ describe("resolveOneGeneralElection", () => {
           careerPushes.push(`${filter._id}:${entry.type}`);
         }
         return { modifiedCount: 1, matchedCount: 1 };
+      }
+    );
+    db.collectionMocks["characters"]!.bulkWrite.mockImplementation(
+      async (
+        ops: Array<{ updateOne?: { filter: Record<string, any>; update: Record<string, any> } }>
+      ) => {
+        for (const op of ops) {
+          if (!op.updateOne) continue;
+          const { filter, update } = op.updateOne;
+          const entry = update.$push?.careerHistory;
+          if (entry) {
+            characters.find((c) => c._id.equals(filter._id))!.careerHistory.push(entry);
+            careerPushes.push(`${filter._id}:${entry.type}`);
+          }
+        }
+        return { modifiedCount: ops.length, matchedCount: ops.length };
       }
     );
 

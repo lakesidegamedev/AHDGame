@@ -45,8 +45,30 @@ export async function processSubsidyBudget(db: Db): Promise<number> {
   );
 
   const now = new Date();
-  let updatedCount = 0;
-  const writes: Promise<unknown>[] = [];
+  const federalOps: Array<{
+    updateOne: {
+      filter: { _id: (typeof federalBudgets)[number]["_id"] };
+      update: {
+        $set: {
+          spending: ReturnType<typeof normalizeFederalSpending>;
+          surplus: number;
+          updatedAt: Date;
+        };
+      };
+    };
+  }> = [];
+  const stateOps: Array<{
+    updateOne: {
+      filter: { _id: (typeof stateBudgets)[number]["_id"] };
+      update: {
+        $set: {
+          spending: ReturnType<typeof normalizeStateSpending>;
+          surplus: number;
+          updatedAt: Date;
+        };
+      };
+    };
+  }> = [];
 
   for (const budget of federalBudgets) {
     const cost = nationalCostByBudgetId.get(budget._id) ?? 0;
@@ -67,13 +89,12 @@ export async function processSubsidyBudget(db: Db): Promise<number> {
       continue;
     }
 
-    writes.push(
-      federalBudgetCollection(db)
-        .updateOne({ _id: budget._id }, { $set: { spending, surplus, updatedAt: now } })
-        .then(() => {
-          updatedCount++;
-        })
-    );
+    federalOps.push({
+      updateOne: {
+        filter: { _id: budget._id },
+        update: { $set: { spending, surplus, updatedAt: now } },
+      },
+    });
   }
 
   for (const budget of stateBudgets) {
@@ -98,15 +119,21 @@ export async function processSubsidyBudget(db: Db): Promise<number> {
       continue;
     }
 
-    writes.push(
-      stateBudgetsCollection(db)
-        .updateOne({ _id: budget._id }, { $set: { spending, surplus, updatedAt: now } })
-        .then(() => {
-          updatedCount++;
-        })
-    );
+    stateOps.push({
+      updateOne: {
+        filter: { _id: budget._id },
+        update: { $set: { spending, surplus, updatedAt: now } },
+      },
+    });
   }
 
-  await Promise.all(writes);
-  return updatedCount;
+  await Promise.all([
+    federalOps.length > 0
+      ? federalBudgetCollection(db).bulkWrite(federalOps, { ordered: false })
+      : Promise.resolve(),
+    stateOps.length > 0
+      ? stateBudgetsCollection(db).bulkWrite(stateOps, { ordered: false })
+      : Promise.resolve(),
+  ]);
+  return federalOps.length + stateOps.length;
 }

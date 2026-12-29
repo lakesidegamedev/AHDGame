@@ -64,12 +64,31 @@ export async function applyConflictOutcomeAlignment(
   if (!target) return { moved: 0 };
 
   const col = await getCountryAlignmentsCollection(db);
-  let moved = 0;
+  const existingRows =
+    entityIds.length > 0
+      ? await col.find({ entityId: { $in: entityIds } } as Filter<CountryAlignment>).toArray()
+      : [];
+  const rowByEntity = new Map<string, (typeof existingRows)[number]>(
+    existingRows.map((row) => [String(row.entityId), row])
+  );
+  const ops: Array<{
+    updateOne: {
+      filter: { _id: (typeof existingRows)[number]["_id"] };
+      update: {
+        $set: {
+          shares: ReturnType<typeof normalizeShares>["shares"];
+          nonAligned: number;
+          previous: { shares: CountryAlignment["shares"]; nonAligned: number };
+          turn: number;
+        };
+      };
+    };
+  }> = [];
 
   for (const entityId of entityIds) {
     // The row is keyed by entity, and a proxy war's hosts are world entities that
     // are not playable countries — the alignment seed carries them all the same.
-    const row = await col.findOne({ entityId } as Filter<CountryAlignment>);
+    const row = rowByEntity.get(entityId);
     if (!row) continue;
 
     const raw: Partial<Record<AlignmentPoleId, number>> = { ...row.shares };
@@ -81,19 +100,23 @@ export async function applyConflictOutcomeAlignment(
     // `nonAligned` here instead would be a second, divergent copy of that rule.
     const { shares, nonAligned } = normalizeShares(raw, poles);
 
-    await col.updateOne(
-      { _id: row._id },
-      {
-        $set: {
-          shares,
-          nonAligned,
-          previous: { shares: row.shares, nonAligned: row.nonAligned },
-          turn,
+    ops.push({
+      updateOne: {
+        filter: { _id: row._id },
+        update: {
+          $set: {
+            shares,
+            nonAligned,
+            previous: { shares: row.shares, nonAligned: row.nonAligned },
+            turn,
+          },
         },
-      }
-    );
-    moved++;
+      },
+    });
+  }
+  if (ops.length > 0) {
+    await col.bulkWrite(ops, { ordered: false });
   }
 
-  return { moved };
+  return { moved: ops.length };
 }

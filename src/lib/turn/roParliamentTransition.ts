@@ -230,7 +230,7 @@ async function materializeRoParliamentTransition(
     new Set(players.map((row) => row.characterId!.toHexString())).size !== players.length
   )
     throw new Error("A Romanian player cannot hold duplicate parliamentary seats");
-  for (const isNpc of [true, false]) {
+  const syncOwners = async (isNpc: boolean): Promise<void> => {
     const ids = [
       ...new Set(
         revised.flatMap((row) => {
@@ -239,7 +239,7 @@ async function materializeRoParliamentTransition(
         })
       ),
     ].map((id) => new ObjectId(id));
-    if (!ids.length) continue;
+    if (!ids.length) return;
     const owners = isNpc
       ? await nppsCollection(db)
           .find(
@@ -281,7 +281,9 @@ async function materializeRoParliamentTransition(
     });
     if (isNpc) await nppsCollection(db).bulkWrite(ops, { session });
     else await charactersCollection(db).bulkWrite(ops, { session });
-  }
+  };
+  await syncOwners(true);
+  await syncOwners(false);
   await governmentFormationsCollection(db).updateOne(
     { _id: "RO" },
     {

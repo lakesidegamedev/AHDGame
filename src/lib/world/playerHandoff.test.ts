@@ -241,12 +241,12 @@ describe("exitCountryForPlayers", () => {
         isNPP: { $ne: true },
       })
     );
-    expect(db.collectionMocks["electedOfficials"]!.deleteOne).toHaveBeenCalledWith({
-      _id: playerOfficialId,
+    expect(db.collectionMocks["electedOfficials"]!.deleteMany).toHaveBeenCalledWith({
+      _id: { $in: [playerOfficialId] },
     });
-    expect(db.collectionMocks["electedOfficials"]!.deleteOne).toHaveBeenCalledTimes(1);
-    expect(db.collectionMocks["cabinetMembers"]!.deleteOne).toHaveBeenCalledWith({
-      _id: cabinetId,
+    expect(db.collectionMocks["electedOfficials"]!.deleteMany).toHaveBeenCalledTimes(1);
+    expect(db.collectionMocks["cabinetMembers"]!.deleteMany).toHaveBeenCalledWith({
+      _id: { $in: [cabinetId] },
     });
 
     // Player PM cleared → pending formation with vacancy clock (no NPP seated).
