@@ -5,6 +5,10 @@ import type { MilitaryCommand } from "../types";
 import type { ConflictAssignment } from "../assignments";
 import { severFromChainOfCommand } from "../severFromChainOfCommand";
 
+vi.mock("@/lib/db/sessionDb", async () =>
+  (await import("@/lib/test-utils/atomicDomainMock")).atomicDomainMock()
+);
+
 function command(over: Partial<MilitaryCommand> = {}): MilitaryCommand {
   return {
     id: "cmd1",
