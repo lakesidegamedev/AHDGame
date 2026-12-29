@@ -13,13 +13,7 @@ import { buildCharacterHref, buildNppHref } from "@/lib/utils/profileUrls";
 import { questionYear } from "./nationalQuestion";
 import { readQuestionInputs, type OfficeHolder } from "./reading";
 import { NATIONAL_QUESTIONS } from "./rules/catalog";
-import {
-  heldTraits,
-  type NationalEffects,
-  type QuestionScene,
-  type QuestionSideDef,
-  type QuestionSymbol,
-} from "./rules/chapters";
+import { heldTraits, type NationalEffects, type QuestionSideDef } from "./rules/chapters";
 import { EVENT_RESPONSE_TURNS, SETTLE_APPROVAL, openEventIn } from "./rules/decisions";
 import {
   CRISIS_RESPONSE_TURNS,
@@ -52,8 +46,6 @@ export interface MoverView {
 interface SideView {
   name: string;
   toward: string;
-  symbol: QuestionSymbol;
-  scene: QuestionScene;
 }
 
 interface ChoiceView {
@@ -77,8 +69,6 @@ export interface NationalQuestionView {
     name: string;
     description: string;
     ending: string | null;
-    symbol: QuestionSymbol;
-    helps: boolean;
     effects: NationalEffects;
   }[];
   standing: Required<NationalEffects>;
@@ -152,11 +142,9 @@ async function loadPortraits(
   };
 }
 
-const sideView = ({ name, toward, symbol, scene }: QuestionSideDef): SideView => ({
+const sideView = ({ name, toward }: QuestionSideDef): SideView => ({
   name,
   toward,
-  symbol,
-  scene,
 });
 
 export async function loadNationalQuestion(
@@ -247,8 +235,6 @@ export async function loadNationalQuestion(
       name: trait.name,
       description: trait.description,
       ending: trait.endsWhen?.text ?? null,
-      symbol: trait.symbol,
-      helps: (trait.effects.approval ?? 0) + (trait.effects.investorConfidence ?? 0) >= 0,
       effects: trait.effects,
     })),
     standing: standingEffects(chapters, state),
