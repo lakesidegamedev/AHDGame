@@ -32,9 +32,9 @@ export interface FundraiseActor {
 /**
  * Per-use fundraising yield in ANCHOR units, before the fundraising stat
  * multiplier.
- * $50K floor + $2K per donor base level (calibrated for 0-75 range),
+ * $50K floor + $2K per donor base level (calibrated for the 0–250 range),
  * scaled by state influence multiplier (1.0x at 0% to 2.0x at 100%).
- * L0/0%: $50K, L50/50%: $225K, L75/100%: $400K.
+ * L0/0%: $50K, L50/50%: $225K, L75/100%: $400K, L250/100%: $1.1M.
  *
  * `priceLevel` is the between-era deflator resolved at the shell
  * from the world's era; it defaults to 1, so a caller that omits it, such as
@@ -485,11 +485,11 @@ export const BUILD_DONOR_BASE_FUND_PER_LEVEL = 1_500;
 export const BUILD_DONOR_BASE_LEVEL_GAIN = 1;
 
 /**
- * Fund cost for the BuildDonorBase action (0–75 level range).
+ * Fund cost for the BuildDonorBase action (0–250 level range).
  * Linear base: $3K + $1.5K/level, scaled by state GDP per capita (0.85–2.0×) vs
  * country baseline and (when threaded) the world-era price level.
- * Early levels are cheap (~$3K); L75 costs ~$116K (before GDP scaling).
- * Total 0→75 ≈ $4.4M at national-average GDP.
+ * Early levels are cheap (~$3K); L250 costs ~$378K (before GDP scaling).
+ * Total 0→250 ≈ $47.4M at national-average GDP.
  */
 export function getBuildDonorBaseFundCost(
   donorBaseLevel: number,
@@ -511,13 +511,15 @@ export function getBuildDonorBaseFundCost(
 }
 
 /**
- * Action-point cost for the BuildDonorBase action (0–75 level range).
- * Power curve from 4 AP (L0) to 20 AP (L75), notable high-end.
- *   Formula: min(20, round(4 + (level/75)^1.4 × 16))
- *   L0=4  L10=5  L25=8  L50=13  L65=17  L75=20
+ * Action-point cost for the BuildDonorBase action (0–250 level range).
+ * Power curve from 4 AP (L0) to 20 AP (L250), notable high-end; same shape as
+ * the 0–75 calibration, stretched across the new range so the average AP per
+ * level is unchanged.
+ *   Formula: min(20, round(4 + (level/250)^1.4 × 16))
+ *   L0=4  L25=5  L50=6  L75=7  L125=10  L200=16  L250=20
  */
 export function getBuildDonorBaseActionCost(donorBaseLevel: number): number {
-  return Math.min(20, Math.round(4 + Math.pow(donorBaseLevel / 75, 1.4) * 16));
+  return Math.min(20, Math.round(4 + Math.pow(donorBaseLevel / MAX_DONOR_BASE_LEVEL, 1.4) * 16));
 }
 
 /**
