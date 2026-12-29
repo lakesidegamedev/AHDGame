@@ -28,7 +28,7 @@ export const DE_NATIONAL_BUDGET_1979: NationalBudgetSeedConfig = {
   },
   otherRevenue: 17_600_000_000,
   debt: {
-    principal: 188_000_000_000, // ~26% GDP — very low by later standards
+    principal: 188_000_000_000, // ~26% GDP, very low by later standards
     interestRate: 0.08,
     ceiling: 235_000_000_000,
     ceilingLastRaisedYear: 1979,

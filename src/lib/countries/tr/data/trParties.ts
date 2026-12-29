@@ -8,7 +8,7 @@ import { PARTY_ROSTERS_2019 } from "@/lib/seeds/partyRosters2019";
  *  - 1953: Demokrat Parti (DP, Menderes government since 1950) + CHP.
  *  - 1979: AP, CHP, MSP, MHP — late-1970s deadlock before the 1980 coup.
  *  - 1991 and 1999: the 1980 coup banned every pre-coup party and its
- *    leadership, so the 1991 election was contested by post-1983 vehicles —
+ *    leadership, so the 1991 election was contested by post-1983 vehicles:
  *    DYP / ANAP / SHP / RP / DSP. SHP later merged into CHP and RP was shut
  *    down in 1998, so the 1999 roster keeps only the continuing and refounded
  *    parties: DYP / ANAP / DSP / CHP / MHP. None of these are the same legal

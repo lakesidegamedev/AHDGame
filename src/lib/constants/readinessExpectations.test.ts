@@ -59,7 +59,7 @@ describe("getReadinessExpectations", () => {
         );
 
         // Everything else is judgment, not a count, and passes through
-        // untouched — except where an era override records that the authored
+        // untouched, except where an era override records that the authored
         // entry assumes another era's chambers or an empty opening chamber.
         const jp1953 = preset === "1953-default" && id === "JP";
         const seatOverride = preset === "1991-default" && id === "JP";
