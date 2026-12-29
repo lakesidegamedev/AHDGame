@@ -7,21 +7,39 @@ import { Avatar } from "@/components/Avatar";
 import { CountryFlag } from "@/components/CountryFlag";
 import { Card } from "@/components/ui/Card";
 import type { CountryId } from "@/lib/constants/countriesCore";
-import type { MoverView, NationalQuestionView } from "@/lib/nationalQuestion/view";
-import type { NationalEffects } from "@/lib/nationalQuestion/rules/chapters";
+import type {
+  MoverView,
+  NationalQuestionView,
+  PastQuestionView,
+} from "@/lib/nationalQuestion/view";
+import {
+  BAD_APPROVAL,
+  GOOD_APPROVAL,
+  type ChapterVerdict,
+  type NationalEffects,
+} from "@/lib/nationalQuestion/rules/chapters";
 import type { QuestionSide } from "@/lib/nationalQuestion/rules/ladder";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import { formatScore, formatTurns } from "@/lib/ui/numbers";
 
 const TINT: Record<
   QuestionSide,
-  { text: string; fill: string; end: string; ring: string; tile: string; color: string }
+  {
+    text: string;
+    fill: string;
+    end: string;
+    ring: string;
+    edge: string;
+    tile: string;
+    color: string;
+  }
 > = {
   left: {
     text: "text-info",
     fill: "bg-info",
     end: "bg-info/50",
     ring: "ring-info",
+    edge: "border-info",
     tile: "border-info/40 bg-info/10",
     color: "var(--info)",
   },
@@ -30,6 +48,7 @@ const TINT: Record<
     fill: "bg-warning",
     end: "bg-warning/50",
     ring: "ring-warning",
+    edge: "border-warning",
     tile: "border-warning/40 bg-warning/10",
     color: "var(--warning)",
   },
@@ -41,6 +60,12 @@ const STAGE = {
   leaning: "Leaning toward",
   committed: "Set on",
   extreme: "All in on",
+};
+
+const VERDICT: Record<ChapterVerdict, { ended: string; going: string; text: string }> = {
+  good: { ended: "Ended well", going: "going well", text: "text-success" },
+  mixed: { ended: "Mixed result", going: "mixed", text: "text-foreground" },
+  bad: { ended: "Ended badly", going: "going badly", text: "text-error" },
 };
 
 /** Each side's color washes in from its own edge, stronger on the side now ahead. */
@@ -195,6 +220,62 @@ function Decider({ view }: { view: NationalQuestionView }) {
         </span>
       </span>
     </Link>
+  );
+}
+
+function pastText({ toward, settledAs }: PastQuestionView): string {
+  if (settledAs) return `Made permanent as ${settledAs}`;
+  return toward ? `Leaned toward ${toward}` : "Stayed near the center";
+}
+
+/** How this question is going, and how each earlier one ended. */
+function Story({ view, countryName }: { view: NationalQuestionView; countryName: string }) {
+  const { next, past } = view;
+  if (!next && past.length === 0) return null;
+  return (
+    <div className="mt-4 border-t border-card-border pt-4">
+      {next && (
+        <>
+          <h4 className="text-body font-semibold text-foreground">
+            The next question comes in {next.year}
+          </h4>
+          <p className="mt-1 text-body-sm text-muted">
+            It depends on how {countryName} does on this one. So far it is{" "}
+            <span className={`font-medium ${VERDICT[next.verdict].text}`}>
+              {VERDICT[next.verdict].going}
+            </span>
+            , with average approval of {formatScore(next.approval, 0)}%. An average of{" "}
+            {GOOD_APPROVAL}% ends well. Below {BAD_APPROVAL}%, or a government brought down by the
+            crisis, ends badly.
+          </p>
+        </>
+      )}
+      {past.length > 0 && (
+        <>
+          <h4 className={`text-body font-semibold text-foreground ${next ? "mt-4" : ""}`}>
+            Earlier questions
+          </h4>
+          <ol className="mt-2 space-y-2">
+            {past.map((item) => (
+              <li
+                key={item.id}
+                className={`flex flex-wrap items-baseline justify-between gap-x-4 border-l-4 pl-3 ${item.side ? TINT[item.side].edge : "border-card-border"}`}
+              >
+                <div>
+                  <p className="text-body font-medium text-foreground">{item.title}</p>
+                  <p className="text-body-sm text-muted">
+                    {item.years}. {pastText(item)}.
+                  </p>
+                </div>
+                <p className={`text-body-sm font-medium ${VERDICT[item.verdict].text}`}>
+                  {VERDICT[item.verdict].ended}
+                </p>
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -376,6 +457,8 @@ export function NationalQuestionPanel({
           </dl>
         </div>
       )}
+
+      <Story view={view} countryName={countryName} />
 
       <details className="mt-4 border-t border-card-border pt-3 text-body-sm text-muted">
         <summary className="cursor-pointer font-medium">Exact figures</summary>

@@ -1,4 +1,5 @@
-import type { QuestionChapterDef } from "../chapters";
+import type { QuestionChapterDef } from "@/lib/nationalQuestion/rules/chapters";
+import { UNITED_STATES_OPENINGS } from "./nationalQuestionOpenings";
 
 export const UNITED_STATES_CHAPTERS: readonly QuestionChapterDef[] = [
   {
@@ -182,6 +183,7 @@ export const UNITED_STATES_CHAPTERS: readonly QuestionChapterDef[] = [
         right: { label: "Tell them to raise it", effects: { approval: -1, investorConfidence: 1 } },
       },
     ],
+    after: UNITED_STATES_OPENINGS.us_the_great_promise,
     basis:
       "Federal health, education and anti-poverty programs grew quickly in the 1960s and drew lasting debate over the role of the states.",
   },
@@ -274,6 +276,7 @@ export const UNITED_STATES_CHAPTERS: readonly QuestionChapterDef[] = [
         right: { label: "Let it close", effects: { approval: -1, investorConfidence: 1 } },
       },
     ],
+    after: UNITED_STATES_OPENINGS.us_the_size_of_government,
     basis:
       "Taxes, regulation and spending were the center of American politics from the late 1970s through the 1980s.",
   },
@@ -366,6 +369,7 @@ export const UNITED_STATES_CHAPTERS: readonly QuestionChapterDef[] = [
         right: { label: "Tax it", effects: { approval: 1, investorConfidence: -1 } },
       },
     ],
+    after: UNITED_STATES_OPENINGS.us_the_open_economy,
     basis:
       "Trade agreements, imports and the technology boom shaped American economic debate in the 1990s and 2000s.",
   },
@@ -459,6 +463,7 @@ export const UNITED_STATES_CHAPTERS: readonly QuestionChapterDef[] = [
         right: { label: "Hold them to it", effects: { approval: -1, investorConfidence: 1 } },
       },
     ],
+    after: UNITED_STATES_OPENINGS.us_who_carries_the_risk,
     basis: "Health coverage, housing and household security dominated the period after 2009.",
   },
   {
@@ -553,6 +558,7 @@ export const UNITED_STATES_CHAPTERS: readonly QuestionChapterDef[] = [
         right: { label: "Respect its answer", effects: { approval: 1, investorConfidence: -1 } },
       },
     ],
+    after: UNITED_STATES_OPENINGS.us_one_rule_or_fifty,
     basis:
       "Differences between state laws were a central theme of the 2020s. Later content is invented.",
   },
