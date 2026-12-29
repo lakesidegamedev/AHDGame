@@ -7,6 +7,17 @@
 /** A dataset this close to another preset's is treated as copied. */
 export const DUPLICATE_SIMILARITY_THRESHOLD = 0.95;
 
+/** Values this close count as the same, so a copy nudged by 1% is still a copy. */
+export const NEAR_COPY_TOLERANCE = 0.02;
+
+/** Calendar years sit within 2% of each other whatever the era, so they compare exactly. */
+const isYear = (value: number) => Number.isInteger(value) && value >= 1900 && value <= 2100;
+
+const sameValue = (a: number, b: number) =>
+  a === b ||
+  (!(isYear(a) && isYear(b)) &&
+    Math.abs(a - b) <= NEAR_COPY_TOLERANCE * Math.max(Math.abs(a), Math.abs(b)));
+
 /**
  * Every finite number in `value`, keyed by its path. Array elements carrying an
  * `_id` or `countryId` are keyed by it, so a reordered roster still lines up.
@@ -39,7 +50,7 @@ export function numericLeaves(
 }
 
 /**
- * Share of numeric leaves that are equal in both datasets, over the larger of
+ * Share of numeric leaves within 2% of each other in both datasets, over the larger of
  * the two leaf sets. 0 when either has no numbers to compare.
  */
 export function numericSimilarity(a: unknown, b: unknown): number {
@@ -49,7 +60,8 @@ export function numericSimilarity(a: unknown, b: unknown): number {
   if (left.size === 0 || right.size === 0) return 0;
   let equal = 0;
   for (const [path, value] of left) {
-    if (right.get(path) === value) equal++;
+    const other = right.get(path);
+    if (other !== undefined && sameValue(value, other)) equal++;
   }
   return equal / size;
 }
