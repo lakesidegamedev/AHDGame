@@ -61,11 +61,12 @@ describe("getDonorActionCost", () => {
     expect(getDonorActionCost(50, "fundraise")).toBe(3);
     expect(getDonorActionCost(75, "fundraise")).toBe(3);
   });
-  it("buildDonorBase: scales from 4 at L0 to 20 at L250", () => {
+  it("buildDonorBase: scales from 4 at L0 to 20 at L75", () => {
     expect(getDonorActionCost(0, "buildDonorBase")).toBe(4);
-    expect(getDonorActionCost(75, "buildDonorBase")).toBe(7);
-    expect(getDonorActionCost(125, "buildDonorBase")).toBe(10);
-    expect(getDonorActionCost(250, "buildDonorBase")).toBe(20);
+    expect(getDonorActionCost(10, "buildDonorBase")).toBe(5);
+    expect(getDonorActionCost(25, "buildDonorBase")).toBe(7);
+    expect(getDonorActionCost(50, "buildDonorBase")).toBe(13);
+    expect(getDonorActionCost(75, "buildDonorBase")).toBe(20);
   });
 });
 
@@ -198,7 +199,7 @@ describe("canPerformAction — tiered costs", () => {
   });
 
   it("buildDonorBase blocked at high donor level when AP insufficient", () => {
-    const char = makeCharacter({ actions: 12, donorBaseLevel: 249, funds: 1_000_000 }); // L249 needs 20
+    const char = makeCharacter({ actions: 12, donorBaseLevel: 74, funds: 1_000_000 }); // L74 needs 20
     // Neutral fundraising (pivot 5.5 → 1.0x), average-GDP state and an
     // explicit country basis: the donor quote requires all three, rejecting
     // neutral fallbacks instead.

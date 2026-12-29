@@ -35,6 +35,7 @@ export {
   FUNDRAISE_NO_DONOR_ERROR,
   calculateFundraisingAmount,
   fundraiseYieldAnchor,
+  isDonorNetworkMaxed,
   isFundraiseEligible,
   quoteFundraiseAction,
   type FundraiseActor,
@@ -212,13 +213,13 @@ export function calculateInfluenceAccrual(_currentInfluence: number): number {
 }
 
 /**
- * Action-point cost for Fundraise and BuildDonorBase actions (0–250 level range).
+ * Action-point cost for Fundraise and BuildDonorBase actions (0–75 level range).
  *
  * Fundraise: flat 3 AP at every level — no escalating penalty for a large network.
  *
- * BuildDonorBase: power-curve from 4 AP (L0) to 20 AP (L250), notable high-end.
- *   Formula: min(20, round(4 + (level/250)^1.4 × 16))
- *   L0=4  L25=5  L50=6  L75=7  L125=10  L200=16  L250=20
+ * BuildDonorBase: power-curve from 4 AP (L0) to 20 AP (L75), notable high-end.
+ *   Formula: min(20, round(4 + (level/75)^1.4 × 16))
+ *   L0=4  L10=5  L25=8  L50=13  L65=17  L75=20
  */
 export function getDonorActionCost(
   donorBaseLevel: number,
