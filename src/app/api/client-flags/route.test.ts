@@ -12,7 +12,7 @@ afterEach(() => {
 });
 
 describe("GET /api/client-flags", () => {
-  it("defaults world and sandbox flags to disabled", async () => {
+  it("defaults World Divided on and sandbox off, matching the client", async () => {
     delete process.env.CLIENT_WORLD_ENABLED;
     delete process.env.CLIENT_SANDBOX_ENABLED;
 
@@ -24,7 +24,7 @@ describe("GET /api/client-flags", () => {
       version: 1,
       features: {
         world: {
-          enabled: false,
+          enabled: true,
           url: "https://world.ahousedividedgame.com",
           label: "World Divided",
         },

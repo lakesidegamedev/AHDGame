@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readEnv } from "@/lib/config/read";
 
 export const dynamic = "force-dynamic";
 
@@ -19,8 +20,9 @@ export interface ClientFlagsResponse {
   };
 }
 
-function readEnvFlag(name: string): boolean {
-  const raw = process.env[name]?.trim().toLowerCase();
+function readFlag(name: string, fallback: boolean): boolean {
+  const raw = readEnv(name)?.trim().toLowerCase();
+  if (!raw) return fallback;
   return raw === "true" || raw === "1" || raw === "on";
 }
 
@@ -29,12 +31,12 @@ export async function GET(): Promise<NextResponse<ClientFlagsResponse>> {
     version: 1,
     features: {
       world: {
-        enabled: readEnvFlag("CLIENT_WORLD_ENABLED"),
+        enabled: readFlag("CLIENT_WORLD_ENABLED", true),
         url: WORLD_URL,
         label: "World Divided",
       },
       sandbox: {
-        enabled: readEnvFlag("CLIENT_SANDBOX_ENABLED"),
+        enabled: readFlag("CLIENT_SANDBOX_ENABLED", false),
         url: SANDBOX_URL,
         label: "Sandbox",
       },
