@@ -238,11 +238,9 @@ export async function processNppMonetaryOperations(
   const bankCountryIds = [...new Set(banks.map((b) => b.countryId as CountryId))];
   const bankCurrencyCodes = [
     ...new Set(
-      bankCountryIds.map((cid) =>
-        union?.members[cid]
-          ? "EUR"
-          : getSeedCurrencyCode(cid, gameState?.preset ?? DEFAULT_SEED_PRESET)
-      )
+      bankCountryIds
+        .filter((cid) => !union?.members[cid])
+        .map((cid) => getSeedCurrencyCode(cid, gameState?.preset ?? DEFAULT_SEED_PRESET))
     ),
   ];
   const [prefetchedBonds, prefetchedSnapshots] = await Promise.all([

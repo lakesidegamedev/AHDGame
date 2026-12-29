@@ -203,13 +203,16 @@ describe("cascadeCharacterDeletion", () => {
     stubElectionCandidates(db, [
       { _id: new ObjectId(), electionId, characterId: charId, status: "active" },
     ]);
-    db.collection("campaigns").updateMany.mockResolvedValue({ modifiedCount: 1 } as never);
+    db.collection("campaigns").find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([]),
+    });
+    db.collection("campaigns").bulkWrite.mockResolvedValue({ modifiedCount: 1 } as never);
 
     const { cascadeCharacterDeletion } = await import("./cascadeCharacterDeletion");
     await cascadeCharacterDeletion(db as unknown as Db, charId);
 
-    expect(db.collection("campaigns").updateMany).toHaveBeenCalled();
-    const [filter, update] = db.collection("campaigns").updateMany.mock.calls[0];
+    expect(db.collection("campaigns").bulkWrite).toHaveBeenCalled();
+    const { filter, update } = db.collection("campaigns").bulkWrite.mock.calls[0][0][0].updateMany;
     expect(filter.electionId).toEqual(electionId);
     expect(filter.candidateId.$in.map(String)).toContain(charId.toString());
     expect(update.$set.status).toBe("archived");

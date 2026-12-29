@@ -101,10 +101,20 @@ function seed(rows: unknown[], banks: CentralBank[] = BANKS) {
 }
 
 function turnSet(countryId: string) {
-  const call = db.collectionMocks.exchangeRates.updateOne.mock.calls.find(
+  const direct = db.collectionMocks.exchangeRates.updateOne.mock.calls.find(
     (call: unknown[]) => (call[0] as { _id: string })._id === countryId
   );
-  return call![1].$set as Record<string, unknown>;
+  if (direct) return direct[1].$set as Record<string, unknown>;
+  const ops = db.collectionMocks.exchangeRates.bulkWrite.mock.calls
+    .filter(([, opts]) => opts?.ordered === false)
+    .flatMap(
+      (call: unknown[]) =>
+        call[0] as Array<{
+          updateOne?: { filter: { _id: string }; update: { $set: Record<string, unknown> } };
+        }>
+    );
+  const op = ops.find((entry) => entry.updateOne?.filter._id === countryId)?.updateOne;
+  return op!.update.$set;
 }
 
 function planRows(rows: ReturnType<typeof row>[]): ForexHalfStepRow[] {

@@ -91,7 +91,10 @@ describe("electionCandidacy — campaign archival on withdrawal", () => {
     ]) {
       stubFind(c, []);
     }
-    db.collectionMocks.campaigns!.updateMany.mockResolvedValue({ modifiedCount: 1 });
+    db.collectionMocks.campaigns!.find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([]),
+    });
+    db.collectionMocks.campaigns!.bulkWrite.mockResolvedValue({ modifiedCount: 1 });
     db.collectionMocks.electionCandidates!.updateMany.mockResolvedValue({ modifiedCount: 1 });
 
     const { getDb } = await import("@/lib/mongodb");
@@ -100,8 +103,9 @@ describe("electionCandidacy — campaign archival on withdrawal", () => {
 
   /** Assert the campaign for `characterId` in `electionId` was archived. */
   function expectCampaignArchived(reason: string) {
-    expect(db.collectionMocks.campaigns!.updateMany).toHaveBeenCalled();
-    const [filter, update] = db.collectionMocks.campaigns!.updateMany.mock.calls[0];
+    expect(db.collectionMocks.campaigns!.bulkWrite).toHaveBeenCalled();
+    const { filter, update } =
+      db.collectionMocks.campaigns!.bulkWrite.mock.calls[0][0][0].updateMany;
     expect(filter.electionId).toEqual(electionId);
     expect(filter.candidateId.$in.map(String)).toContain(characterId.toString());
     expect(filter.status).toEqual({ $ne: "archived" });
@@ -146,7 +150,7 @@ describe("electionCandidacy — campaign archival on withdrawal", () => {
     const { sweepPartyMismatchedCandidates } = await import("./electionCandidacy");
     await sweepPartyMismatchedCandidates();
 
-    expect(db.collectionMocks.campaigns!.updateMany).not.toHaveBeenCalled();
+    expect(db.collectionMocks.campaigns!.bulkWrite).not.toHaveBeenCalled();
   });
 
   it("withdrawNPPFromMismatchedPrimaries archives the campaign of an NPP party switcher", async () => {
@@ -160,8 +164,9 @@ describe("electionCandidacy — campaign archival on withdrawal", () => {
     const result = await withdrawNPPFromMismatchedPrimaries(nppId, "1");
 
     expect(result.withdrawnCount).toBe(1);
-    expect(db.collectionMocks.campaigns!.updateMany).toHaveBeenCalled();
-    const [filter, update] = db.collectionMocks.campaigns!.updateMany.mock.calls[0];
+    expect(db.collectionMocks.campaigns!.bulkWrite).toHaveBeenCalled();
+    const { filter, update } =
+      db.collectionMocks.campaigns!.bulkWrite.mock.calls[0][0][0].updateMany;
     // NPP campaigns key `candidateId` by the NPP id.
     expect(filter.candidateId.$in.map(String)).toContain(nppId.toString());
     expect(update.$set.status).toBe("archived");

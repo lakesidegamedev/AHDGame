@@ -45,7 +45,10 @@ describe("stale / cancelled election sweeps — campaign archival", () => {
     db.collection("electionVoteTallies");
     stubFind("bgFoundingAssemblyCounts", []);
     stubFind("electionVoteTallies", []);
-    db.collectionMocks.campaigns!.updateMany.mockResolvedValue({ modifiedCount: 1 });
+    db.collectionMocks.campaigns!.find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([]),
+    });
+    db.collectionMocks.campaigns!.bulkWrite.mockResolvedValue({ modifiedCount: 1 });
 
     const { getDb } = await import("@/lib/mongodb");
     vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
@@ -58,8 +61,9 @@ describe("stale / cancelled election sweeps — campaign archival", () => {
     const { cleanupStaleElectionCandidates } = await import("@/lib/elections/scheduling/engine");
     await cleanupStaleElectionCandidates(NOW);
 
-    expect(db.collectionMocks.campaigns!.updateMany).toHaveBeenCalled();
-    const [filter, update] = db.collectionMocks.campaigns!.updateMany.mock.calls[0];
+    expect(db.collectionMocks.campaigns!.bulkWrite).toHaveBeenCalled();
+    const { filter, update } =
+      db.collectionMocks.campaigns!.bulkWrite.mock.calls[0][0][0].updateMany;
     expect(filter.electionId).toEqual(electionId);
     expect(filter.candidateId.$in.map(String)).toContain(characterId.toString());
     expect(update.$set.status).toBe("archived");
@@ -77,7 +81,7 @@ describe("stale / cancelled election sweeps — campaign archival", () => {
     await cleanupStaleElectionCandidates(NOW);
 
     expect(db.collectionMocks.electionCandidates!.updateMany).not.toHaveBeenCalled();
-    expect(db.collectionMocks.campaigns!.updateMany).not.toHaveBeenCalled();
+    expect(db.collectionMocks.campaigns!.bulkWrite).not.toHaveBeenCalled();
   });
 
   it("cleanupStaleElectionCandidates keeps the field of a race that failed to resolve", async () => {
