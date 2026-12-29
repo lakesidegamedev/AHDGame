@@ -62,7 +62,9 @@ export function AdvisoryStrip({
       {(title || subtitle || items.length > 1) && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-card-border bg-card-elevated/40 px-3.5 py-2">
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <span className="text-body font-semibold text-foreground">{title ?? DEFAULT_TITLE}</span>
+            <span className="text-body font-semibold text-foreground">
+              {title ?? DEFAULT_TITLE}
+            </span>
             {subtitle && <span className="text-body-sm text-muted">{subtitle}</span>}
           </div>
           {hasHidden && (
