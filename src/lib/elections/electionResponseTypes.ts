@@ -1,3 +1,4 @@
+import type { RegionalVote } from "@/lib/elections/rules/nationalVoteByRegion";
 import type { CampaignCell } from "@/lib/campaignTargeting/rules";
 import type { Campaign } from "@/lib/db/types/campaign";
 import type { Character } from "@/lib/db/types/character";
@@ -73,6 +74,8 @@ export interface GeneralVotesData {
    */
   candidateColors: Record<string, string>;
   finalized: boolean;
+  /** Presidents elected by one national vote: that vote spread over the country's regions. */
+  regionalVotes?: RegionalVote[];
   seatsEstimate: Record<string, number> | null;
   /** Live proportional races: votes to gain the next seat / cushion before losing one. */
   seatMargins?: Record<string, import("@/lib/elections/seatMargins").SeatMargin>;

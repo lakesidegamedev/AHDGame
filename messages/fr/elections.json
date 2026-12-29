@@ -747,6 +747,15 @@
         "turnout": "Participation {pct}% des {basis, select, eligible {électeurs éligibles} other {résidents}} ({ballots} bulletins)",
         "howGeneralMoves": "Comment les votes bougent : l'inscription fixe la base. Dans la part mobile comptent affinité, influence, sympathie, dépenses et organisation."
       }
+    },
+    "regionalVote": {
+      "title": "Résultats par région",
+      "note": "Le président est élu au vote national. Voici d'où viennent ces voix, selon les électeurs de chaque région.",
+      "region": "Région",
+      "leader": "En tête",
+      "share": "Part",
+      "margin": "Écart",
+      "votes": "Voix"
     }
   }
 }

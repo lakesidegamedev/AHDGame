@@ -747,6 +747,15 @@
         "turnout": "Wahlbeteiligung {pct}% der {basis, select, eligible {Wahlberechtigten} other {Einwohner}} ({ballots} Stimmzettel)",
         "howGeneralMoves": "Wie sich Stimmen hier bewegen: Die Parteiregistrierung bildet die Basis und bindet einen Teil der Stimmen jeder Partei. Innerhalb des beweglichen Anteils hängt die Zugkraft vor allem von der politischen Übereinstimmung mit den Wählern, der Reichweite (Einfluss), der Beliebtheit, den jüngsten Ausgaben und der Parteiorganisation ab."
       }
+    },
+    "regionalVote": {
+      "title": "Ergebnisse nach Region",
+      "note": "Der Präsident wird durch die landesweite Abstimmung gewählt. Hier siehst du, woher diese Stimmen kamen, ausgehend von der Wählerschaft jeder Region.",
+      "region": "Region",
+      "leader": "In Führung",
+      "share": "Anteil",
+      "margin": "Vorsprung",
+      "votes": "Stimmen"
     }
   }
 }

@@ -14,6 +14,7 @@ import { NationalMoodGauge } from "@/components/elections/general/NationalMoodGa
 import { DemocraticHealthGauge } from "@/components/elections/general/DemocraticHealthGauge";
 import { FactorLedgerCard } from "@/components/elections/general/FactorLedgerCard";
 import { ParticipationLedgerCard } from "@/components/elections/general/ParticipationLedgerCard";
+import { RegionalVotePanel } from "./RegionalVotePanel";
 import { RaceDetailTabs, type RaceDetailPane } from "./RaceDetailTabs";
 import { StateOrganizationTab } from "@/app/political-operations/components/StateOrganizationTab";
 import { GeneralVoteCharts, type LineSeries } from "./ElectionDetailCharts";
@@ -337,6 +338,20 @@ export function GeneralPhaseView({
         !localInPrimary
           ? stateDrivers
           : null}
+
+        {!localInPrimary && (election.generalVotes?.regionalVotes?.length ?? 0) > 1 && (
+          <RegionalVotePanel
+            regions={election.generalVotes!.regionalVotes!}
+            candidates={(() => {
+              const colors = buildGeneralColors(election.allCandidates);
+              return election.allCandidates.map((c) => ({
+                id: c.id,
+                name: c.characterName,
+                color: colors.get(c.id) ?? c.partyColor,
+              }));
+            })()}
+          />
+        )}
 
         {election.generalVotes ? (
           <GeneralElectionPanel

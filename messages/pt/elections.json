@@ -747,6 +747,15 @@
         "turnout": "Comparecimento {pct}% de {basis, select, eligible {eleitores elegíveis} other {residentes}} ({ballots} cédulas)",
         "howGeneralMoves": "Como os votos se movem: o registro define a base. Na fatia móvel contam afinidade, alcance, favorabilidade, gasto e organização."
       }
+    },
+    "regionalVote": {
+      "title": "Resultados por região",
+      "note": "O presidente é eleito pelo voto nacional. Aqui se vê de onde vieram esses votos, com base nos eleitores de cada região.",
+      "region": "Região",
+      "leader": "Na frente",
+      "share": "Percentual",
+      "margin": "Vantagem",
+      "votes": "Votos"
     }
   }
 }
