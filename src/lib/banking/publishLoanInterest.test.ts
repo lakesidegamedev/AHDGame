@@ -2,6 +2,8 @@ import { expect, it } from "vitest";
 import { ObjectId } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { publishBankLoanInterestHistory } from "./publishLoanInterest";
+import { settledFinancialDisplay } from "@/lib/corporations/rules/settledFinancialDisplay";
+import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
 import type { Db } from "mongodb";
 const mongoDb = (value: unknown): Db => value as Db;
 it.each([
@@ -60,16 +62,43 @@ it.each([
   );
   expect(memory.collection("corporations").docs[0].liquidCapital).toBe(5000);
 });
-it("skips history rows when no eligible loans exist, without changing cash", async () => {
+it("publishes zero for a corporation with no bank loan, without changing cash", async () => {
   const memory = createInMemoryDb(),
     corp = new ObjectId();
   memory.seed("corporationHistory", [
     { _id: new ObjectId(), corporationId: corp, turn: 10, currencyCode: "USD" },
   ]);
   memory.seed("corporations", [{ _id: corp, liquidCapital: 5000 }]);
-  expect(await publishBankLoanInterestHistory(mongoDb(memory), 10)).toBe(0);
-  expect(
-    memory.collection("corporationHistory").docs[0].settledBankLoanInterestPaid
-  ).toBeUndefined();
+  expect(await publishBankLoanInterestHistory(mongoDb(memory), 10)).toBe(1);
+  expect(memory.collection("corporationHistory").docs[0].settledBankLoanInterestPaid).toBe(0);
   expect(memory.collection("corporations").docs[0].liquidCapital).toBe(5000);
+});
+it("keeps a non-borrower's settled history readable for the exchange listing", async () => {
+  const memory = createInMemoryDb(),
+    corp = new ObjectId();
+  memory.seed("corporationHistory", [
+    {
+      _id: new ObjectId(),
+      corporationId: corp,
+      turn: 10,
+      currencyCode: "USD",
+      income: 1000,
+      revenue: 5000,
+    },
+  ]);
+  memory.seed("corporations", [{ _id: corp, liquidCapital: 5000 }]);
+  await publishBankLoanInterestHistory(mongoDb(memory), 10);
+  const row = memory.collection("corporationHistory").docs[0];
+  expect(
+    settledFinancialDisplay(
+      {
+        income: row.income,
+        revenue: row.revenue,
+        currencyCode: row.currencyCode,
+        settledBankLoanInterestPaid: row.settledBankLoanInterestPaid,
+      },
+      "USD",
+      1
+    ).income
+  ).toBe(1000 * TURNS_PER_DAY);
 });
