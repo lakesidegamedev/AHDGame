@@ -15,6 +15,45 @@ export function formulaGrantPool(revenue: number, programs: readonly FormulaGran
   return programs.reduce((sum, p) => sum + (revenue * p.poolPercentage) / 100, 0);
 }
 
+/** Most of a category that grants may take; national programs keep the rest. */
+export const MAX_GRANT_SHARE_OF_CATEGORY = 0.8;
+
+/**
+ * National program costs left once the grants inside each category are booked on
+ * their own line. A federal outlay total already includes aid to the regions, so
+ * the pool comes out of the categories it pays for; what a category cannot give
+ * up comes out of the rest in proportion.
+ */
+export function programCostsNetOfGrants(
+  byCategory: Readonly<Record<string, number>>,
+  grantPool: number,
+  programs: readonly FormulaGrant[]
+): Record<string, number> {
+  const net: Record<string, number> = { ...byCategory };
+  const totalShare = programs.reduce((sum, p) => sum + p.poolPercentage, 0);
+  if (!(grantPool > 0) || !(totalShare > 0)) return net;
+  let unplaced = 0;
+  for (const program of programs) {
+    const grant = (grantPool * program.poolPercentage) / totalShare;
+    const before = Math.max(0, byCategory[program.budgetCategory] ?? 0);
+    const floor = before * (1 - MAX_GRANT_SHARE_OF_CATEGORY);
+    const taken = Math.min(grant, Math.max(0, (net[program.budgetCategory] ?? 0) - floor));
+    if (taken > 0) net[program.budgetCategory] -= taken;
+    unplaced += grant - taken;
+  }
+  const rooms = Object.entries(net).map(([category, amount]) => ({
+    category,
+    room: Math.max(
+      0,
+      amount - Math.max(0, byCategory[category] ?? 0) * (1 - MAX_GRANT_SHARE_OF_CATEGORY)
+    ),
+  }));
+  const room = rooms.reduce((sum, r) => sum + r.room, 0);
+  const placed = Math.min(unplaced, room);
+  if (placed > 0) for (const r of rooms) net[r.category] -= (placed * r.room) / room;
+  return net;
+}
+
 /** Regional receipts retain the fiscal year's appropriation until annual repricing. */
 export function annualFormulaGrantPool(
   booked: number | undefined,

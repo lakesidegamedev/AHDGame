@@ -9,6 +9,7 @@ import type { State } from "@/lib/db/types/state";
 import type { MacroMetricsDoc } from "@/lib/db/types/macroMetrics";
 import {
   allocateFormulaGrants,
+  programCostsNetOfGrants,
   formulaGrantPool,
   grantPovertyRate,
 } from "@/lib/budget/rules/formulaGrants";
@@ -322,13 +323,16 @@ export async function checkUS2027Opening(db: Db, preset: string): Promise<SeedDi
     countryHasFeature("usSeeds", b.countryId)
   )!;
   if (budget) {
-    const expectedTotal = Object.values(authored.spending.byCategory).reduce(
-      (sum, n) => sum + n,
-      0
+    // Program costs sit beside the grants line, so the expected mix excludes the pool.
+    const programs = programCostsNetOfGrants(
+      authored.spending.byCategory,
+      grantPool,
+      formulaGrants
     );
+    const expectedTotal = Object.values(programs).reduce((sum, n) => sum + n, 0);
     const actualTotal = Object.values(budget.spending.byCategory).reduce((sum, n) => sum + n, 0);
     for (const category of ["defense", "healthcare", "socialSecurity", "education"]) {
-      const expected = (authored.spending.byCategory[category] ?? 0) / expectedTotal;
+      const expected = (programs[category] ?? 0) / expectedTotal;
       const actual = (budget.spending.byCategory[category] ?? 0) / actualTotal;
       assert(
         `composition-${category}`,

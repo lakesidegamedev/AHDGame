@@ -36,7 +36,7 @@ import { LAW_COUNTRY_IDS, type LawCountryId } from "@/lib/politicalLegislation/t
 import { DD_LAND_STATE_IDS } from "@/lib/countries/dd/data/ddLandLaws";
 import { refreshNationalBudgetRevenue } from "@/lib/budget/revenue";
 import { fitFoundingProgramBooks } from "@/lib/budget/openingProgramFit";
-import { formulaGrantPool } from "@/lib/budget/rules/formulaGrants";
+import { formulaGrantPool, programCostsNetOfGrants } from "@/lib/budget/rules/formulaGrants";
 import { formulaGrants } from "@/lib/seeds/reference/formulaGrants";
 import { openingNonLawResidual } from "@/lib/budget/rules/nonLawSpending";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
@@ -367,15 +367,17 @@ async function calibratePlayerOpeningPrograms(
             .getInitialNationalBudgetsForPreset("2027-default")
             .find((b) => b.countryId === countryId)
         : undefined;
-    const authored =
-      modeledBudget?.spending.byCategory ?? getAuthoredNationalSpending(countryId, year);
+    const grantPool = formulaGrantPool(budget.revenue.total, formulaGrants);
+    const authored = modeledBudget
+      ? programCostsNetOfGrants(modeledBudget.spending.byCategory, grantPool, formulaGrants)
+      : getAuthoredNationalSpending(countryId, year);
     // Retain the authored operating envelope plus the actual coupon ledger.
     const maximumDeficitGdpShare = modeledBudget
       ? modeledOpeningDeficitShare(
           modeledBudget.spending.total -
             modeledBudget.spending.debtInterest +
             budget.spending.debtInterest +
-            formulaGrantPool(budget.revenue.total, formulaGrants),
+            grantPool,
           budget.revenue.total,
           budget.gdp
         )
@@ -388,7 +390,7 @@ async function calibratePlayerOpeningPrograms(
       annualRevenue: budget.revenue.total,
       annualDebtService: budget.spending.debtInterest,
       fixedOperatingCost: modeledBudget
-        ? formulaGrantPool(budget.revenue.total, formulaGrants)
+        ? grantPool
         : Math.max(0, budget.spending.total - budget.spending.debtInterest - bookProgramCost),
       programCost: bookProgramCost,
       maximumDeficitGdpShare,
@@ -414,16 +416,20 @@ async function calibratePlayerOpeningPrograms(
         // Replaying after v2 activation can change the raw pricing base. That
         // difference is not a fixed expense; the modeled grant pool is.
         fixedOperatingCost: modeledBudget
-          ? formulaGrantPool(budget.revenue.total, formulaGrants)
+          ? grantPool
           : Math.max(0, budget.spending.total - budget.spending.debtInterest - programCost),
         programCostByCategory,
         targetByCategory: authored,
-        maximumDeficitGdpShare,
+        // The authored outlays already contain the pool, so it opens no extra gap.
+        maximumDeficitGdpShare: modeledBudget
+          ? maximumDeficitGdpShare - grantPool / budget.gdp
+          : maximumDeficitGdpShare,
       });
       scaleFor = (category) => scales[category] ?? bookScale;
       scaleSet = {
         programCostScaleBaseline: bookScale,
         programCostScaleByCategoryBaseline: scales,
+        ...(modeledBudget ? { programCostsExcludeGrants: true } : {}),
       };
       scaleNote = Object.entries(scales)
         .map(([category, scale]) => `${category}=${scale.toFixed(4)}`)

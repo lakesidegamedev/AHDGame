@@ -1,6 +1,7 @@
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import type { FederalBudget } from "@/lib/db/types/budget";
+import { loadBackgroundBudgetSources } from "@/lib/budget/backgroundBudget";
 import { calculateFederalRevenue, loadLatestSourcedImportAggregates } from "@/lib/budget/revenue";
 import { normalizeFederalSpending } from "@/lib/budget/spending";
 import { loadFxRatesByCurrency } from "@/lib/currency/corporationCapital";
@@ -13,6 +14,9 @@ export async function loadBudgetDisplayAccounts(
   currentTurn: number,
   interstateMoneyWiring: boolean
 ) {
+  // The macro economy already wrote a background country's receipts.
+  if ((await loadBackgroundBudgetSources(db)).has(countryId) && budget.revenue)
+    return { revenue: budget.revenue, spending: normalizeFederalSpending(budget.spending) };
   const sourcedImports = interstateMoneyWiring
     ? (await loadLatestSourcedImportAggregates(db, currentTurn)).get(countryId)
     : undefined;
