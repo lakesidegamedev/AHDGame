@@ -39,7 +39,6 @@ describe("regional view of a national presidential vote", () => {
         (r) => r.votesByCandidate.a / (r.votesByCandidate.a + r.votesByCandidate.b)
       );
       expect(Math.max(...shares) - Math.min(...shares)).toBeGreaterThan(0.005);
-      console.log(countryId, shares.map((s) => s.toFixed(3)).join(" "));
     }
   );
 

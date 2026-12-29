@@ -5,6 +5,7 @@ import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import type { RegionalVote } from "@/lib/elections/rules/nationalVoteByRegion";
 import { useRegionGeometry } from "@/lib/maps/useRegionGeometry";
+import { formatPercent, formatPercentagePoints } from "@/lib/ui/numbers";
 import { formatVotes } from "./ElectionDetailHelpers";
 
 const RegionalGeoMap = dynamic(
@@ -77,7 +78,7 @@ export function RegionalVotePanel({ regions, candidates }: RegionalVotePanelProp
                       tooltip: row.ranked
                         .filter((c) => c.votes > 0)
                         .slice(0, 4)
-                        .map((c) => `${c.name}: ${c.pct.toFixed(1)}%`),
+                        .map((c) => `${c.name}: ${formatPercent(c.pct)}`),
                     },
                   ])
                 )}
@@ -122,9 +123,11 @@ export function RegionalVotePanel({ regions, candidates }: RegionalVotePanelProp
                         {first.name}
                       </span>
                     </td>
-                    <td className="py-2 pr-3 text-right tabular-nums">{first.pct.toFixed(1)}%</td>
                     <td className="py-2 pr-3 text-right tabular-nums">
-                      +{(first.pct - (second?.pct ?? 0)).toFixed(1)}
+                      {formatPercent(first.pct)}
+                    </td>
+                    <td className="py-2 pr-3 text-right tabular-nums">
+                      {formatPercentagePoints(first.pct - (second?.pct ?? 0))}
                     </td>
                     <td className="py-2 text-right tabular-nums text-muted">
                       {formatVotes(row.total)}

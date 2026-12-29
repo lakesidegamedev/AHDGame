@@ -40,7 +40,7 @@ export async function loadNationalVoteByRegion(
       id: String(row._id),
       name: row.name,
       population: row.population ?? 0,
-      groups:
+      groups: (
         deriveGranularElectorateUnits(
           input.countryId,
           String(row._id),
@@ -49,7 +49,13 @@ export async function loadNationalVoteByRegion(
           undefined,
           undefined,
           { year: null, startingYear: input.startingYear ?? null }
-        )?.units ?? [],
+        )?.units ?? []
+      ).map((unit) => ({
+        populationPct: unit.share * 100,
+        economicLean: unit.economicLean,
+        socialLean: unit.socialLean,
+        turnout: unit.turnout,
+      })),
     })),
   });
 }
