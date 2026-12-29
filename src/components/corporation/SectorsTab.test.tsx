@@ -711,6 +711,19 @@ describe("SectorsTab plants total reconciliation", () => {
     expect(screen.queryByTestId("sector-total-reconciliation")).toBeNull();
   });
 
+  describe("single-industry credit", () => {
+    it.each([
+      [1, true],
+      [2, false],
+      [undefined, false],
+    ])("with %s active industries shows the credit: %s", (count, shown) => {
+      const { container } = render(
+        <SectorsTab {...baseProps} isCeo={false} activeIndustryCount={count} />
+      );
+      expect((container.textContent ?? "").includes("Running costs are 12% lower")).toBe(shown);
+    });
+  });
+
   describe("sprawl rules sentence", () => {
     const manySectors = Array.from({ length: 16 }, (_, i) =>
       sector({ _id: `s${i}`, sectorType: "manufacturing", displayName: `Plant ${i}` })
