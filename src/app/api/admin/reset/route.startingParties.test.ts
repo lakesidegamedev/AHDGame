@@ -16,7 +16,8 @@ vi.mock("@/lib/api/errors", async (importOriginal) => ({
 vi.mock("@/lib/admin/resetAndBootstrapGameWorld", () => ({
   resetAndBootstrapGameWorld: mocks.reset,
 }));
-vi.mock("@/lib/seeds/presetSelector", () => ({
+vi.mock("@/lib/seeds/presetSelector", async (original) => ({
+  ...(await original<typeof import("@/lib/seeds/presetSelector")>()),
   isKnownPreset: (preset: string) =>
     ["2027-default", "1991-default", "2019-default", "2019-no-parties"].includes(preset),
 }));

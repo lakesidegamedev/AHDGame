@@ -1,4 +1,5 @@
 import { getValidatedEnv, type Env } from "@/lib/config/validatedEnv";
+import { resolveOpenCountries } from "@/lib/world/openCountries";
 import { supportsNoStartingParties } from "@/lib/admin/startingPartiesPresets";
 import type { ResetAndBootstrapOptions } from "@/lib/admin/resetAndBootstrapGameWorld";
 import { assertResetDatabaseMatchesApplication } from "@/lib/admin/resetPreflight";
@@ -106,11 +107,19 @@ export async function runResetAndBootstrapCli(
     mode === "historical" &&
     (preIteration ?? presetDefaultsToFoundingPhase(preset, startingParties ?? "default"));
 
+  // Checked here as well as in the reset, so a bad list is refused before any database opens.
+  const openCountries = resolveOpenCountries(
+    preset,
+    "full",
+    getArgValue(args, "--open")?.split(",")
+  );
+
   const settings = settingsFingerprint({
     preset,
     mode,
     startingParties: startingParties ?? "default",
     foundingPhase: foundingEffective,
+    openCountries,
   });
   const isRehearsalTarget = databaseName.startsWith("rehearsal-");
   // Rehearsals exist to try unfinished eras, so only real targets are refused.
@@ -195,6 +204,7 @@ export async function runResetAndBootstrapCli(
       mode,
       preset,
       startingParties,
+      openCountries,
       skipRegionalCouncil,
       resetReference,
       deleteProfiles: false,

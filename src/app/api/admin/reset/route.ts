@@ -10,6 +10,7 @@ import type { BootstrapMode } from "@/lib/admin/bootstrapGameWorld";
 import { resetAndBootstrapGameWorld } from "@/lib/admin/resetAndBootstrapGameWorld";
 import { isKnownPreset } from "@/lib/seeds/presetSelector";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
+import { resolveOpenCountries } from "@/lib/world/openCountries";
 import { eraReadiness } from "@/lib/world/eraReadiness";
 import { RESET_DATE_MAX_YEAR, RESET_DATE_MIN_YEAR } from "@/lib/admin/resetStartDate";
 
@@ -19,6 +20,8 @@ const resetSchema = z.object({
   startingParties: z.enum(["default", "none", "no-npps"]).optional(),
   rpMode: z.boolean().optional(),
   regionMode: z.enum(["full", "rp"]).optional(),
+  /** Countries players may join in this world. Omit for the era's default. */
+  openCountries: z.array(z.string()).max(60).optional(),
   skipRegionalCouncil: z.boolean().optional(),
   /**
    * Start the world in a live pre-iteration "founding" phase (chambers vacant +
@@ -45,6 +48,20 @@ const resetSchema = z.object({
     })
     .optional(),
 });
+
+/** Why this choice of open countries is refused, or null when the world can start with it. */
+function openCountriesRefusal(
+  preset: string,
+  regionMode: "full" | "rp",
+  requested: string[] | undefined
+): string | null {
+  try {
+    resolveOpenCountries(preset, regionMode, requested);
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error.message : "Those countries cannot be opened";
+  }
+}
 
 /** Why this start is refused, or null when the era is finished or was confirmed. */
 function unfinishedEraRefusal(preset: string, confirmed: boolean | undefined): string | null {
@@ -116,6 +133,8 @@ export async function POST(request: Request) {
     }
     const refusal = unfinishedEraRefusal(preset, body.confirmUnfinishedEra);
     if (refusal) return errorResponse(409, refusal);
+    const closed = openCountriesRefusal(preset, regionMode, body.openCountries);
+    if (closed) return errorResponse(400, closed);
     const skipRegionalCouncil = body.skipRegionalCouncil === true;
     const iteration = body.iteration;
     const startDate = body.startDate;
@@ -132,6 +151,7 @@ export async function POST(request: Request) {
       preset,
       startingParties: body.startingParties,
       regionMode,
+      openCountries: body.openCountries,
       skipRegionalCouncil,
       resetReference: true,
       deleteProfiles,
@@ -222,6 +242,8 @@ async function handleStreamingReset(
   }
   const refusal = unfinishedEraRefusal(preset, body.confirmUnfinishedEra);
   if (refusal) return errorResponse(409, refusal);
+  const closed = openCountriesRefusal(preset, regionMode, body.openCountries);
+  if (closed) return errorResponse(400, closed);
   const { admin } = auth;
 
   const stream = new ReadableStream({
@@ -243,6 +265,7 @@ async function handleStreamingReset(
           preset,
           startingParties: body.startingParties,
           regionMode,
+          openCountries: body.openCountries,
           skipRegionalCouncil,
           resetReference: true,
           deleteProfiles,
