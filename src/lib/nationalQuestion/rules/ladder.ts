@@ -10,7 +10,7 @@ export const QUESTION_LIMIT = 100;
 export const QUESTION_MAX_STEP = 2;
 const LEANING_FROM = 20;
 const COMMITTED_FROM = 50;
-const EXTREME_FROM = 80;
+export const EXTREME_FROM = 80;
 /** Turns in a row at one end before a national crisis opens. */
 export const TURNS_BEFORE_CRISIS = 24;
 /** Turns the government has to answer. Silence counts as failure. */
@@ -20,7 +20,8 @@ export const CRISIS_COOLDOWN_TURNS = 96;
 
 export type QuestionSide = "left" | "right";
 export type QuestionZone = "balanced" | "leaning" | "committed" | "extreme";
-export type CrisisAnswer = "settled" | "failed";
+/** Settling keeps the course for good; stepping back returns to the center. */
+export type CrisisAnswer = "settled" | "stepped_back" | "failed";
 
 export interface QuestionState {
   /** From -100 (all the way left) to 100 (all the way right). */
@@ -34,6 +35,7 @@ export interface QuestionState {
 export type QuestionEvent =
   | { kind: "crisis_opened"; side: QuestionSide }
   | { kind: "crisis_settled"; side: QuestionSide }
+  | { kind: "crisis_defused"; side: QuestionSide }
   | { kind: "government_falls"; side: QuestionSide };
 
 export function questionSide(position: number): QuestionSide | null {
@@ -59,14 +61,20 @@ const clamp = (value: number, limit: number) => Math.max(-limit, Math.min(limit,
 
 /** Where the position comes to rest once a crisis has ended. */
 function afterCrisis(side: QuestionSide, answer: CrisisAnswer, turn: number): QuestionState {
-  const distance = answer === "settled" ? COMMITTED_FROM : LEANING_FROM;
+  const distance = answer === "settled" ? COMMITTED_FROM : answer === "failed" ? LEANING_FROM : 0;
   return {
-    position: side === "left" ? -distance : distance,
+    position: distance === 0 ? 0 : side === "left" ? -distance : distance,
     turnsAtEnd: 0,
     crisis: null,
     quietUntilTurn: turn + CRISIS_COOLDOWN_TURNS,
   };
 }
+
+const EVENT_OF = {
+  settled: "crisis_settled",
+  stepped_back: "crisis_defused",
+  failed: "government_falls",
+} as const satisfies Record<CrisisAnswer, QuestionEvent["kind"]>;
 
 /** One turn of the question. `pull` is the sum of everything that moved it. */
 export function advanceQuestion(
@@ -80,7 +88,7 @@ export function advanceQuestion(
     if (!result) return { state, event: null };
     return {
       state: afterCrisis(side, result, turn),
-      event: { kind: result === "settled" ? "crisis_settled" : "government_falls", side },
+      event: { kind: EVENT_OF[result], side },
     };
   }
   const pull = Number.isFinite(input.pull) ? input.pull : 0;

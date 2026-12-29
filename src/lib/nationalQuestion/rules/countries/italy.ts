@@ -2,503 +2,608 @@ import type { QuestionChapterDef } from "../chapters";
 
 export const ITALY_CHAPTERS: readonly QuestionChapterDef[] = [
   {
-    id: "it_center",
-    fromYear: 1950,
-    title: "The Shrinking Center",
-    prompt:
-      "The center parties are short of a safe majority. Reform with their small partners, or lean on the monarchists?",
+    id: "it_where_the_center_leans",
+    fromYear: 1949,
+    title: "Where the Center Leans",
+    prompt: "No party can govern alone. Which way should the center look for friends?",
+    opening: 0,
+    left: {
+      name: "Open to reform",
+      toward: "reform",
+      symbol: "people",
+      scene: "farm",
+      effects: { approval: 2, investorConfidence: -3 },
+      settlesInto: {
+        id: "it_reforming_center",
+        name: "Reforming Center",
+        description: "Land and housing reform holds the coalition together.",
+        symbol: "people",
+        effects: { approval: 1, investorConfidence: -1 },
+      },
+    },
+    right: {
+      name: "Hold for order",
+      toward: "order",
+      symbol: "shield",
+      scene: "capital",
+      effects: { approval: -2, investorConfidence: 3 },
+      settlesInto: {
+        id: "it_party_of_order",
+        name: "Party of Order",
+        description: "Steady money and firm policing come first.",
+        symbol: "shield",
+        effects: { approval: -1, investorConfidence: 2 },
+      },
+    },
+    laws: [
+      {
+        lawId: "it_infrastructure_investment",
+        name: "Southern development law",
+        left: { atLeast: 3, text: "Pays for roads and farms in the south" },
+        right: { atMost: 1, text: "Spends little on the south" },
+      },
+      {
+        lawId: "it_welfare_state",
+        name: "Welfare law",
+        left: { atLeast: 3, text: "Widens help for poor families" },
+        right: { atMost: 1, text: "Keeps welfare small" },
+      },
+    ],
+    ministers: [
+      {
+        positionId: "minister_of_interior",
+        left: { setting: "relaxed", text: "Is easing police controls" },
+        right: { setting: "strict", text: "Is keeping a firm hand on protests" },
+      },
+      {
+        positionId: "minister_of_works_housing",
+        left: { setting: "homes", text: "Is building homes for workers" },
+        right: { setting: "roads", text: "Is putting roads before homes" },
+      },
+    ],
+    conditions: [
+      {
+        id: "it_rebuilding",
+        name: "Rebuilding",
+        description: "Workshops and rail yards are coming back to life.",
+        symbol: "gear",
+        effects: { investorConfidence: 2 },
+      },
+      {
+        id: "it_two_italies",
+        name: "Two Italies",
+        description: "Southern villages lack water, roads and work.",
+        symbol: "map",
+        effects: { approval: -2 },
+        endsWhen: {
+          lawId: "it_infrastructure_investment",
+          atLeast: 3,
+          text: "Larger southern investment ends this.",
+        },
+      },
+    ],
+    events: [
+      {
+        id: "it_idle_land_idle_hands",
+        title: "Idle Land, Idle Hands",
+        description: "Farm workers have moved onto unused estates.",
+        left: { label: "Divide the land", effects: { approval: 1, investorConfidence: -1 } },
+        right: { label: "Clear the estates", effects: { approval: -1, investorConfidence: 1 } },
+      },
+      {
+        id: "it_one_seat_short",
+        title: "One Seat Short",
+        description: "A small party offers its votes, at a price.",
+        left: { label: "Turn to the reformers", effects: { approval: 1, investorConfidence: -1 } },
+        right: {
+          label: "Turn to the conservatives",
+          effects: { approval: -1, investorConfidence: 1 },
+        },
+      },
+    ],
+    basis:
+      "Coalition arithmetic, land reform and southern development dominated the early 1950s. The 1953 election left no secure majority.",
+  },
+  {
+    id: "it_reform_or_order",
+    fromYear: 1964,
+    title: "Reform or Order",
+    prompt: "Factories and universities are full and restless. Change the rules, or restore calm?",
+    opening: -5,
+    left: {
+      name: "Reform now",
+      toward: "reform",
+      symbol: "hands",
+      scene: "crowd",
+      effects: { approval: 2, investorConfidence: -3 },
+      settlesInto: {
+        id: "it_rights_at_work",
+        name: "Rights at Work",
+        description: "New protections reach the factory floor.",
+        symbol: "hands",
+        effects: { approval: 1, investorConfidence: -1 },
+      },
+    },
+    right: {
+      name: "Restore order",
+      toward: "order",
+      symbol: "shield",
+      scene: "factory",
+      effects: { approval: -2, investorConfidence: 3 },
+      settlesInto: {
+        id: "it_calm_restored",
+        name: "Calm Restored",
+        description: "Production comes first and protest is contained.",
+        symbol: "shield",
+        effects: { approval: -1, investorConfidence: 2 },
+      },
+    },
+    laws: [
+      {
+        lawId: "it_labor_law",
+        name: "Labor law",
+        left: { atLeast: 3, text: "Strengthens workers' rights" },
+        right: { atMost: 1, text: "Leaves employers a free hand" },
+      },
+      {
+        lawId: "it_education_funding",
+        name: "Schools law",
+        left: { atLeast: 3, text: "Opens universities to many more" },
+        right: { atMost: 1, text: "Holds education spending down" },
+      },
+    ],
+    ministers: [
+      {
+        positionId: "minister_of_labour",
+        left: { setting: "worker_rights", text: "Is siding with the unions" },
+        right: { setting: "flexible", text: "Is siding with employers" },
+      },
+      {
+        positionId: "minister_of_interior",
+        left: { setting: "relaxed", text: "Lets the marches go ahead" },
+        right: { setting: "strict", text: "Is breaking up the marches" },
+      },
+    ],
+    conditions: [
+      {
+        id: "it_the_miracle_years",
+        name: "The Miracle Years",
+        description: "Scooters, fridges and small cars fill the shops.",
+        symbol: "gear",
+        effects: { investorConfidence: 2 },
+      },
+      {
+        id: "it_trains_going_north",
+        name: "Trains Going North",
+        description: "Whole villages leave for factory cities with no homes for them.",
+        symbol: "train",
+        effects: { approval: -1 },
+        endsWhen: { lawId: "it_welfare_state", atLeast: 3, text: "Wider welfare ends this." },
+      },
+    ],
+    events: [
+      {
+        id: "it_the_assembly_line_stops",
+        title: "The Assembly Line Stops",
+        description: "Workers want a say in the speed of the line.",
+        left: { label: "Back the workers", effects: { approval: 1, investorConfidence: -1 } },
+        right: { label: "Back the managers", effects: { approval: -1, investorConfidence: 1 } },
+      },
+      {
+        id: "it_students_hold_the_faculty",
+        title: "Students Hold the Faculty",
+        description: "Lecture halls are occupied, and exams are in doubt.",
+        left: { label: "Negotiate", effects: { approval: 1, investorConfidence: -1 } },
+        right: { label: "Clear the halls", effects: { approval: -1, investorConfidence: 1 } },
+      },
+    ],
+    basis:
+      "Industrial growth, migration to the north and labor and student protest marked the 1960s and early 1970s.",
+  },
+  {
+    id: "it_the_price_of_growth",
+    fromYear: 1979,
+    title: "The Price of Growth",
+    prompt: "Prices rise and wages chase them. Protect pay, or stop the spiral?",
+    opening: -5,
+    left: {
+      name: "Protect pay",
+      toward: "protecting pay",
+      symbol: "people",
+      scene: "crowd",
+      effects: { approval: 2, investorConfidence: -4 },
+      settlesInto: {
+        id: "it_wages_keep_pace",
+        name: "Wages Keep Pace",
+        description: "Pay rises whenever prices do.",
+        symbol: "people",
+        effects: { approval: 1, investorConfidence: -2 },
+      },
+    },
+    right: {
+      name: "Stop the spiral",
+      toward: "stopping the spiral",
+      symbol: "cut",
+      scene: "bank",
+      effects: { approval: -2, investorConfidence: 4 },
+      settlesInto: {
+        id: "it_the_spiral_broken",
+        name: "The Spiral Broken",
+        description: "Pay deals look ahead, and prices settle.",
+        symbol: "cut",
+        effects: { approval: -1, investorConfidence: 2 },
+      },
+    },
+    laws: [
+      {
+        lawId: "it_labor_law",
+        name: "Labor law",
+        left: { atLeast: 3, text: "Strengthens workers' rights" },
+        right: { atMost: 1, text: "Leaves employers a free hand" },
+      },
+      {
+        lawId: "it_state_holdings",
+        name: "State companies law",
+        left: { atLeast: 3, text: "Keeps jobs safe in state firms" },
+        right: { atMost: 1, text: "Sells state firms" },
+      },
+    ],
+    ministers: [
+      {
+        positionId: "minister_of_labour",
+        left: { setting: "worker_rights", text: "Is defending automatic pay rises" },
+        right: { setting: "flexible", text: "Is loosening pay deals" },
+      },
+      {
+        positionId: "minister_of_finance",
+        left: { setting: "expansion", text: "Is spending freely" },
+        right: { setting: "austerity", text: "Is cutting the deficit" },
+      },
+    ],
+    conditions: [
+      {
+        id: "it_small_workshops_big_exports",
+        name: "Small Workshops, Big Exports",
+        description: "Family firms sell shoes, tiles and machines abroad.",
+        symbol: "gear",
+        effects: { investorConfidence: 2 },
+      },
+      {
+        id: "it_debts_come_due",
+        name: "Debts Come Due",
+        description: "Interest eats a growing share of the budget.",
+        symbol: "scale",
+        effects: { investorConfidence: -2 },
+        endsWhen: {
+          lawId: "it_economic_subsidies",
+          atMost: 0,
+          text: "Ending most subsidies ends this.",
+        },
+      },
+    ],
+    events: [
+      {
+        id: "it_the_march_of_the_white_collars",
+        title: "The March of the White Collars",
+        description: "Office staff march against the strikers.",
+        left: {
+          label: "Stand with the strikers",
+          effects: { approval: 1, investorConfidence: -1 },
+        },
+        right: { label: "Hear them out", effects: { approval: -1, investorConfidence: 1 } },
+      },
+      {
+        id: "it_bread_up_again",
+        title: "Bread Up Again",
+        description: "Shop prices have jumped for the third time this year.",
+        left: { label: "Raise pay to match", effects: { approval: 1, investorConfidence: -1 } },
+        right: { label: "Hold pay steady", effects: { approval: -1, investorConfidence: 1 } },
+      },
+    ],
+    basis:
+      "Wage indexation and inflation were central disputes from the late 1970s to the mid 1980s.",
+  },
+  {
+    id: "it_rome_and_the_regions",
+    fromYear: 1994,
+    title: "Rome and the Regions",
+    prompt: "The north pays, the south waits, and Rome decides. Who should hold the purse?",
     opening: 5,
     left: {
-      name: "Center and reform",
-      argument: "Land, housing and jobs are what keep voters loyal to the republic.",
-      effects: { approval: 0.03, investorConfidence: -0.03 },
+      name: "Hold it in Rome",
+      toward: "Rome",
+      symbol: "column",
+      scene: "capital",
+      effects: { approval: -1, investorConfidence: 3 },
       settlesInto: {
-        id: "it_reform_center",
-        name: "Reforming Center",
-        description: "The center parties govern together on a program of land and housing.",
-        effects: { approval: 0.02, investorConfidence: -0.01 },
+        id: "it_one_purse",
+        name: "One Purse",
+        description: "Rome shares the money out so no region falls behind.",
+        symbol: "column",
+        effects: { approval: -1, investorConfidence: 1 },
       },
     },
     right: {
-      name: "Center and order",
-      argument: "Monarchist votes give a steady majority without changing the cabinet's course.",
-      effects: { approval: -0.03, investorConfidence: 0.03 },
+      name: "Give it to the regions",
+      toward: "the regions",
+      symbol: "map",
+      scene: "city",
+      effects: { approval: 2, investorConfidence: -2 },
       settlesInto: {
-        id: "it_order_center",
-        name: "Center of Order",
-        description: "Conservative votes keep the cabinet safe, and the unions outside.",
-        effects: { approval: -0.01, investorConfidence: 0.02 },
+        id: "it_regions_in_charge",
+        name: "Regions in Charge",
+        description: "Each region raises and spends its own money.",
+        symbol: "map",
+        effects: { approval: 1, investorConfidence: -1 },
       },
     },
-    conditions: [
+    laws: [
       {
-        id: "it_divided_south",
-        name: "Divided South",
-        description: "Industry, roads and schools are concentrated in the north.",
-        effects: { productivityGrowth: -0.2 },
+        lawId: "it_local_grants",
+        name: "Local finance law",
+        left: { atMost: 1, text: "Keeps money in Rome" },
+        right: { atLeast: 3, text: "Sends more money to the regions" },
       },
       {
-        id: "it_fragile_majorities",
-        name: "Fragile Majorities",
-        description: "Cabinets depend on small partners who can each walk out.",
-        effects: { investorConfidence: -0.01 },
+        lawId: "it_infrastructure_investment",
+        name: "Southern development law",
+        left: { atLeast: 3, text: "Pays for works in the south" },
+        right: { atMost: 1, text: "Spends little on the south" },
+      },
+    ],
+    ministers: [
+      {
+        positionId: "minister_of_interior",
+        left: { setting: "strict", text: "Is keeping local councils in line" },
+        right: { setting: "relaxed", text: "Is giving councils room" },
+      },
+      {
+        positionId: "minister_of_health",
+        left: { setting: "treatment", text: "Runs hospitals to one standard" },
+        right: { setting: "prevention", text: "Lets each region run its clinics" },
+      },
+    ],
+    conditions: [
+      {
+        id: "it_made_in_italy",
+        name: "Made in Italy",
+        description: "Fashion, food and design sell everywhere.",
+        symbol: "star",
+        effects: { investorConfidence: 2 },
+      },
+      {
+        id: "it_offices_that_take_bribes",
+        name: "Offices That Take Bribes",
+        description: "Contracts often go to friends of the people signing them.",
+        symbol: "coin",
+        effects: { approval: -2 },
+        endsWhen: {
+          lawId: "it_local_grants",
+          atMost: 0,
+          text: "Cutting the money officials hand out ends this.",
+        },
       },
     ],
     events: [
       {
-        id: "it_land_occupations",
-        title: "Farmhands Occupy Idle Estates",
-        description: "Laborers in the south have begun farming land its owners left empty.",
-        choices: [
-          {
-            label: "Speed up land reform",
-            toward: "left",
-            effects: { approval: 0.02, investorConfidence: -0.01 },
-          },
-          {
-            label: "Protect the owners",
-            toward: "right",
-            effects: { approval: -0.01, investorConfidence: 0.02 },
-          },
-        ],
+        id: "it_the_north_withholds",
+        title: "The North Withholds",
+        description: "Northern mayors threaten to keep their taxes at home.",
+        left: { label: "Remind them of the law", effects: { approval: -1, investorConfidence: 1 } },
+        right: { label: "Offer them more", effects: { approval: 1, investorConfidence: -1 } },
       },
       {
-        id: "it_cave_dwellings",
-        title: "Families Still Living in Caves",
-        description:
-          "Inspectors report thousands of families in Matera's cave dwellings without water or light.",
-        choices: [
-          {
-            label: "Build new quarters now",
-            toward: "left",
-            effects: { approval: 0.02, investorConfidence: -0.01 },
-          },
-          {
-            label: "Wait for a balanced budget",
-            toward: "right",
-            effects: { approval: -0.01, investorConfidence: 0.01 },
-          },
-        ],
+        id: "it_a_bridge_to_the_island",
+        title: "A Bridge to the Island",
+        description: "Engineers say it can be built. Accountants say it cannot.",
+        left: { label: "Rome will build it", effects: { approval: 1, investorConfidence: -1 } },
+        right: {
+          label: "Let the regions decide",
+          effects: { approval: -1, investorConfidence: 1 },
+        },
       },
     ],
     basis:
-      "In June 1953 the center coalition won 49.9 percent, just short of its majority bonus; the cabinet formed that August relied on outside support that included the monarchists. Land reform and the southern fund date from 1950, the Matera rehousing law from 1952.",
+      "Regional autonomy and public corruption reshaped Italian politics in the 1990s and 2000s.",
   },
   {
-    id: "it_opening",
-    fromYear: 1958,
-    title: "The Opening",
-    prompt:
-      "Factories are booming and the center needs partners. Should it open to the socialists?",
-    opening: 0,
-    legacy: { it_reform_center: -15, it_order_center: 15 },
-    left: {
-      name: "Opening to the left",
-      argument: "Bringing in the socialists gives workers a stake in the boom they built.",
-      effects: { approval: 0.03, investorConfidence: -0.03 },
-      settlesInto: {
-        id: "it_reform_coalition",
-        name: "Center-Left Coalition",
-        description: "A majority with a mandate for schools, public power and planning.",
-        effects: { approval: 0.02, investorConfidence: -0.01 },
-      },
-    },
-    right: {
-      name: "Keep the center closed",
-      argument: "The boom rests on confidence, and new partners will want to spend it.",
-      effects: { approval: -0.03, investorConfidence: 0.03 },
-      settlesInto: {
-        id: "it_closed_center",
-        name: "Closed Center",
-        description: "The old majority holds, and business knows what to expect.",
-        effects: { approval: -0.01, investorConfidence: 0.02 },
-      },
-    },
-    conditions: [
-      {
-        id: "it_economic_miracle",
-        name: "Economic Miracle",
-        description: "Cars, refrigerators and scooters pour out of northern plants.",
-        effects: { productivityGrowth: 0.2 },
-      },
-      {
-        id: "it_trains_north",
-        name: "The Trains North",
-        description: "Southern families leave for northern cities faster than homes can be built.",
-        effects: { approval: -0.01 },
-      },
-    ],
-    events: [
-      {
-        id: "it_public_power",
-        title: "Who Should Own the Power Stations?",
-        description:
-          "Private electric companies charge rural districts more, and reformers want one public grid.",
-        choices: [
-          {
-            label: "Take power into public hands",
-            toward: "left",
-            effects: { approval: 0.02, investorConfidence: -0.02 },
-          },
-          {
-            label: "Regulate the companies",
-            toward: "right",
-            effects: { approval: -0.01, investorConfidence: 0.01 },
-          },
-        ],
-      },
-      {
-        id: "it_middle_school",
-        title: "One School for Every Child",
-        description:
-          "A bill would end the split between academic and vocational schooling at eleven.",
-        choices: [
-          {
-            label: "Create a single middle school",
-            toward: "left",
-            effects: { approval: 0.02, investorConfidence: -0.01 },
-          },
-          {
-            label: "Keep the two tracks",
-            toward: "right",
-            effects: { approval: -0.01, investorConfidence: 0.01 },
-          },
-        ],
-      },
-    ],
-    basis:
-      "The boom ran from about 1958 to 1963. Electricity was nationalized and the single middle school created in 1962; socialists entered the cabinet in 1963.",
-  },
-  {
-    id: "it_strain",
-    fromYear: 1968,
-    title: "Years of Strain",
-    prompt:
-      "Strikes, protest and political violence test the state. Answer with reform or with emergency powers?",
-    opening: -5,
-    legacy: { it_reform_coalition: -15, it_closed_center: 15 },
-    left: {
-      name: "Answer with reform",
-      argument: "Rights at work and in the family give people reasons to defend the state.",
-      effects: { approval: 0.03, productivityGrowth: -0.2 },
-      settlesInto: {
-        id: "it_rights_settlement",
-        name: "Rights Settlement",
-        description: "New rights at work and at home have the force of law.",
-        effects: { approval: 0.02, investorConfidence: -0.01 },
-      },
-    },
-    right: {
-      name: "Answer with order",
-      argument: "No reform can take root while citizens are afraid to go out.",
-      effects: { approval: -0.03, investorConfidence: 0.03 },
-      settlesInto: {
-        id: "it_emergency_laws",
-        name: "Emergency Laws",
-        description: "Police and courts hold wider powers than in ordinary times.",
-        effects: { approval: -0.01, investorConfidence: 0.02 },
-      },
-    },
-    conditions: [
-      {
-        id: "it_hot_factories",
-        name: "Restless Factories",
-        description: "Strikes break out plant by plant, often ahead of the unions.",
-        effects: { productivityGrowth: -0.2 },
-      },
-      {
-        id: "it_political_violence",
-        name: "Political Violence",
-        description: "Armed groups of rival extremes attack public life.",
-        effects: { investorConfidence: -0.01, approval: -0.01 },
-      },
-    ],
-    events: [
-      {
-        id: "it_factory_councils",
-        title: "Factory Councils Ask for a Voice",
-        description: "Elected delegates in the northern plants want a say over pace and layoffs.",
-        choices: [
-          {
-            label: "Recognize the councils",
-            toward: "left",
-            effects: { approval: 0.02, productivityGrowth: -0.1 },
-          },
-          {
-            label: "Leave it to the employers",
-            toward: "right",
-            effects: { approval: -0.01, productivityGrowth: 0.1 },
-          },
-        ],
-      },
-      {
-        id: "it_family_law",
-        title: "A Vote on Family Law",
-        description:
-          "Campaigners on both sides fill the squares over whether divorce should be legal.",
-        choices: [
-          {
-            label: "Defend the right to divorce",
-            toward: "left",
-            effects: { approval: 0.01, investorConfidence: -0.01 },
-          },
-          {
-            label: "Back repeal",
-            toward: "right",
-            effects: { approval: -0.01, investorConfidence: 0.01 },
-          },
-        ],
-      },
-    ],
-    basis:
-      "Factory councils replaced the older internal commissions after the 1969 strikes; the workers' statute dates from 1970, the divorce referendum from 1974, and special public-order laws from 1975.",
-  },
-  {
-    id: "it_wages",
-    fromYear: 1980,
-    title: "The Price of Growth",
-    prompt: "Pay rises with prices and debt rises with both. Protect wages or break the spiral?",
-    opening: -20,
-    legacy: { it_rights_settlement: -10, it_emergency_laws: 10 },
-    left: {
-      name: "Protect the pay packet",
-      argument: "Workers did not cause inflation and should not pay for ending it.",
-      effects: { approval: 0.03, investorConfidence: -0.03 },
-      settlesInto: {
-        id: "it_indexed_wages",
-        name: "Indexed Wages",
-        description: "Pay still follows prices by right.",
-        effects: { approval: 0.02, investorConfidence: -0.01 },
-      },
-    },
-    right: {
-      name: "Break the spiral",
-      argument: "Every automatic raise feeds the next price rise.",
-      effects: { approval: -0.03, investorConfidence: 0.03 },
-      settlesInto: {
-        id: "it_wage_restraint",
-        name: "Wage Restraint",
-        description: "Unions and employers settle pay ahead of inflation.",
-        effects: { approval: -0.01, investorConfidence: 0.02 },
-      },
-    },
-    conditions: [
-      {
-        id: "it_third_italy",
-        name: "Workshop Districts",
-        description: "Small family firms in the center and northeast sell to the world.",
-        effects: { productivityGrowth: 0.2 },
-      },
-      {
-        id: "it_party_patronage",
-        name: "Jobs for the Parties",
-        description: "Posts in state firms and broadcasting are shared out between parties.",
-        effects: { investorConfidence: -0.02 },
-      },
-    ],
-    events: [
-      {
-        id: "it_wage_points",
-        title: "Cutting the Cost-of-Living Raise",
-        description: "The treasury proposes trimming this year's automatic pay increase.",
-        choices: [
-          {
-            label: "Leave it whole",
-            toward: "left",
-            effects: { approval: 0.02, investorConfidence: -0.02 },
-          },
-          {
-            label: "Trim it by decree",
-            toward: "right",
-            effects: { approval: -0.02, investorConfidence: 0.02 },
-          },
-        ],
-      },
-      {
-        id: "it_managers_march",
-        title: "Office Staff March to End a Strike",
-        description: "Thousands of supervisors demand that a long car plant strike end.",
-        choices: [
-          {
-            label: "Back the strikers",
-            toward: "left",
-            effects: { approval: 0.01, investorConfidence: -0.01 },
-          },
-          {
-            label: "Call for a return to work",
-            toward: "right",
-            effects: { approval: -0.01, investorConfidence: 0.02 },
-          },
-        ],
-      },
-    ],
-    basis:
-      "A car plant dispute in Turin ended after a march by supervisors in October 1980. The wage index was cut by decree in February 1984, and voters upheld the cut in June 1985.",
-  },
-  {
-    id: "it_regions",
-    fromYear: 1992,
-    title: "Rome and the Regions",
-    prompt:
-      "Old loyalties are breaking up. Should Rome hold the money, or the regions that raise it?",
-    opening: 0,
-    legacy: { it_indexed_wages: -10, it_wage_restraint: 10 },
-    left: {
-      name: "One national purse",
-      argument: "A child in Calabria deserves the same school as one in Lombardy.",
-      effects: { approval: 0.02, investorConfidence: -0.02 },
-      settlesInto: {
-        id: "it_solidarity_republic",
-        name: "Shared Purse",
-        description: "Rome evens out services between rich and poor regions.",
-        effects: { approval: 0.02, investorConfidence: -0.01 },
-      },
-    },
-    right: {
-      name: "Fiscal federalism",
-      argument: "Regions that spend their own taxes spend them with more care.",
-      effects: { approval: -0.02, investorConfidence: 0.03 },
-      settlesInto: {
-        id: "it_federal_republic",
-        name: "Federal Turn",
-        description: "Regions raise and spend much more of their own money.",
-        effects: { approval: -0.01, investorConfidence: 0.02 },
-      },
-    },
-    conditions: [
-      {
-        id: "it_clean_hands",
-        name: "Trials in Public Life",
-        description: "Corruption cases have emptied the front rows of the old parties.",
-        effects: { approval: -0.01, investorConfidence: -0.01 },
-      },
-      {
-        id: "it_heavy_debt",
-        name: "Heavy Public Debt",
-        description: "Interest takes a large bite of every budget.",
-        effects: { investorConfidence: -0.01 },
-      },
-    ],
-    events: [
-      {
-        id: "it_hospital_money",
-        title: "Hospitals Run Out by November",
-        description: "Southern health authorities ask Rome to cover another shortfall.",
-        choices: [
-          {
-            label: "Cover it",
-            toward: "left",
-            effects: { approval: 0.02, investorConfidence: -0.02 },
-          },
-          {
-            label: "Make regions balance",
-            toward: "right",
-            effects: { approval: -0.02, investorConfidence: 0.02 },
-          },
-        ],
-      },
-      {
-        id: "it_northern_taxes",
-        title: "Northern Mayors Withhold a Transfer",
-        description: "Town halls say too little of what they send to Rome comes back.",
-        choices: [
-          {
-            label: "Insist on the transfer",
-            toward: "left",
-            effects: { approval: -0.01, investorConfidence: -0.01 },
-          },
-          {
-            label: "Let them keep a share",
-            toward: "right",
-            effects: { approval: 0.01, investorConfidence: 0.01 },
-          },
-        ],
-      },
-    ],
-    basis:
-      "Corruption inquiries from 1992 broke the governing parties. A 2001 constitutional reform widened regional powers, and fiscal federalism was enacted in 2009.",
-  },
-  {
-    id: "it_budget_rules",
-    fromYear: 2010,
+    id: "it_room_to_spend",
+    fromYear: 2009,
     title: "Room to Spend",
     prompt: "Debt is high and growth is slow. Spend to grow, or save to be trusted?",
-    opening: 5,
-    legacy: { it_solidarity_republic: -10, it_federal_republic: 10 },
+    opening: 10,
     left: {
       name: "Spend to grow",
-      argument: "An economy that shrinks can never pay down its debt.",
-      effects: { approval: 0.03, investorConfidence: -0.03 },
+      toward: "spending to grow",
+      symbol: "crane",
+      scene: "viaduct",
+      effects: { approval: 2, investorConfidence: -4 },
       settlesInto: {
         id: "it_growth_first",
         name: "Growth First",
-        description: "Public investment comes before the deficit target.",
-        effects: { approval: 0.02, investorConfidence: -0.01 },
+        description: "Public works come before the deficit target.",
+        symbol: "crane",
+        effects: { approval: 1, investorConfidence: -2 },
       },
     },
     right: {
       name: "Save to be trusted",
-      argument: "Lower borrowing costs free more money than any deficit can.",
-      effects: { approval: -0.03, investorConfidence: 0.03 },
+      toward: "saving to be trusted",
+      symbol: "coin",
+      scene: "bank",
+      effects: { approval: -2, investorConfidence: 4 },
       settlesInto: {
         id: "it_trusted_borrower",
         name: "Trusted Borrower",
         description: "Lenders ask for less because budgets hold.",
-        effects: { approval: -0.01, investorConfidence: 0.02 },
+        symbol: "coin",
+        effects: { approval: -1, investorConfidence: 2 },
       },
     },
-    treatyPull: { common_currency: "right" },
-    conditions: [
+    treatyPull: { common_currency: "right", federal_constitution: "left" },
+    laws: [
       {
-        id: "it_ageing",
-        name: "An Ageing Country",
-        description: "Fewer workers support more pensions each year.",
-        effects: { productivityGrowth: -0.1 },
+        lawId: "it_infrastructure_investment",
+        name: "Public works law",
+        left: { atLeast: 3, text: "Pays for roads, rail and schools" },
+        right: { atMost: 1, text: "Puts new works on hold" },
       },
       {
-        id: "it_young_leave",
+        lawId: "it_welfare_state",
+        name: "Welfare law",
+        left: { atLeast: 3, text: "Widens help for families" },
+        right: { atMost: 1, text: "Trims pensions and benefits" },
+      },
+    ],
+    ministers: [
+      {
+        positionId: "minister_of_finance",
+        left: { setting: "expansion", text: "Is spending to grow" },
+        right: { setting: "austerity", text: "Is cutting the deficit" },
+      },
+      {
+        positionId: "minister_of_works_housing",
+        left: { setting: "homes", text: "Is starting new projects" },
+        right: { setting: "roads", text: "Is only repairing what exists" },
+      },
+    ],
+    conditions: [
+      {
+        id: "it_an_aging_country",
+        name: "An Aging Country",
+        description: "Fewer workers support more pensions each year.",
+        symbol: "people",
+        effects: { investorConfidence: -1 },
+      },
+      {
+        id: "it_graduates_leave",
         name: "Graduates Leave",
         description: "Many young people build careers abroad.",
-        effects: { productivityGrowth: -0.1 },
+        symbol: "jet",
+        effects: { approval: -1, investorConfidence: -1 },
+        endsWhen: {
+          lawId: "it_education_funding",
+          atLeast: 3,
+          text: "Investing in schools and universities ends this.",
+        },
       },
     ],
     events: [
       {
-        id: "it_pension_age",
-        title: "The Pension Age Again",
-        description: "A plan to raise the retirement age has filled the squares.",
-        choices: [
-          {
-            label: "Leave it alone",
-            toward: "left",
-            effects: { approval: 0.02, investorConfidence: -0.02 },
-          },
-          {
-            label: "Raise it",
-            toward: "right",
-            effects: { approval: -0.02, investorConfidence: 0.02 },
-          },
-        ],
+        id: "it_bridges_past_their_years",
+        title: "Bridges Past Their Years",
+        description: "Hundreds of road bridges need urgent work.",
+        left: { label: "Borrow and rebuild", effects: { approval: 1, investorConfidence: -1 } },
+        right: { label: "Stay in budget", effects: { approval: -1, investorConfidence: 1 } },
       },
       {
-        id: "it_old_bridges",
-        title: "Bridges Past Their Years",
-        description: "Engineers list hundreds of road bridges that need urgent work.",
-        choices: [
-          {
-            label: "Borrow and rebuild",
-            toward: "left",
-            effects: { approval: 0.02, investorConfidence: -0.01 },
-          },
-          {
-            label: "Repair within the budget",
-            toward: "right",
-            effects: { approval: -0.01, investorConfidence: 0.01 },
-          },
-        ],
+        id: "it_lenders_want_an_answer",
+        title: "Lenders Want an Answer",
+        description: "Interest on the debt has climbed all week.",
+        left: { label: "Promise growth", effects: { approval: 1, investorConfidence: -1 } },
+        right: { label: "Promise cuts", effects: { approval: -1, investorConfidence: 1 } },
+      },
+    ],
+    basis: "Debt, low growth and infrastructure framed Italian politics after 2009.",
+  },
+  {
+    id: "it_who_will_do_the_work",
+    fromYear: 2024,
+    title: "Who Will Do the Work?",
+    prompt: "The country is growing older. Welcome newcomers, or help families have more children?",
+    opening: 5,
+    left: {
+      name: "Welcome newcomers",
+      toward: "welcoming newcomers",
+      symbol: "globe",
+      scene: "port",
+      effects: { approval: -2, investorConfidence: 4 },
+      settlesInto: {
+        id: "it_a_country_of_arrivals",
+        name: "A Country of Arrivals",
+        description: "New workers keep farms, wards and factories open.",
+        symbol: "globe",
+        effects: { approval: -1, investorConfidence: 2 },
+      },
+    },
+    right: {
+      name: "Back families",
+      toward: "backing families",
+      symbol: "house",
+      scene: "suburb",
+      effects: { approval: 2, investorConfidence: -3 },
+      settlesInto: {
+        id: "it_room_for_children",
+        name: "Room for Children",
+        description: "Parents get time, money and nursery places.",
+        symbol: "house",
+        effects: { approval: 1, investorConfidence: -1 },
+      },
+    },
+    laws: [
+      {
+        lawId: "it_labor_law",
+        name: "Labor law",
+        left: { atMost: 1, text: "Makes hiring simple" },
+        right: { atLeast: 3, text: "Makes jobs secure for parents" },
+      },
+      {
+        lawId: "it_welfare_state",
+        name: "Welfare law",
+        left: { atMost: 1, text: "Keeps family payments low" },
+        right: { atLeast: 3, text: "Pays families generously" },
+      },
+    ],
+    ministers: [
+      {
+        positionId: "minister_of_labour",
+        left: { setting: "flexible", text: "Is making it easy to hire" },
+        right: { setting: "worker_rights", text: "Is protecting working parents" },
+      },
+      {
+        positionId: "minister_of_interior",
+        left: { setting: "relaxed", text: "Is granting work permits" },
+        right: { setting: "strict", text: "Is tightening the border" },
+      },
+    ],
+    conditions: [
+      {
+        id: "it_sun_and_wind",
+        name: "Sun and Wind",
+        description: "The south sells clean power to the north.",
+        symbol: "turbine",
+        effects: { investorConfidence: 2 },
+      },
+      {
+        id: "it_villages_without_children",
+        name: "Villages Without Children",
+        description: "Schools close for lack of pupils.",
+        symbol: "book",
+        effects: { approval: -1 },
+        endsWhen: {
+          lawId: "it_education_funding",
+          atLeast: 3,
+          text: "Investing in schools ends this.",
+        },
+      },
+    ],
+    events: [
+      {
+        id: "it_empty_houses_for_one_euro",
+        title: "Empty Houses for One Euro",
+        description: "A mountain town offers homes to anyone who will stay.",
+        left: { label: "Invite the world", effects: { approval: -1, investorConfidence: 1 } },
+        right: { label: "Local couples first", effects: { approval: 1, investorConfidence: -1 } },
+      },
+      {
+        id: "it_no_one_to_pick_the_fruit",
+        title: "No One to Pick the Fruit",
+        description: "Growers need hands by the end of the month.",
+        left: { label: "Issue permits", effects: { approval: -1, investorConfidence: 1 } },
+        right: { label: "Raise farm wages", effects: { approval: 1, investorConfidence: -1 } },
       },
     ],
     basis:
-      "The 2011 debt crisis brought a major pension reform and, in 2012, a balanced-budget clause in the constitution. A motorway bridge collapse in 2018 put maintenance at the center of debate.",
+      "Population aging and migration framed Italian debate in the 2020s. Later content is invented.",
   },
 ];

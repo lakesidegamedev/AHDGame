@@ -43,6 +43,8 @@ import type { OverviewCounts } from "@/lib/country/overviewCounts";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import { NationalIdeologyBand, type NationalAxesData } from "./components/NationalIdeologyBand";
 import { NationalGoalsPanel, type NationalGoalsView } from "./components/NationalGoalsPanel";
+import { NationalQuestionPanel } from "./components/NationalQuestionPanel";
+import type { NationalQuestionView } from "@/lib/nationalQuestion/view";
 import { ExploreDirectory, type DirectoryGroup } from "./components/ExploreDirectory";
 import { EconomyAtAGlance } from "./components/EconomyAtAGlance";
 import { buildCountryDirectory } from "./components/countryDirectory";
@@ -401,11 +403,13 @@ export default function CountryOverviewClient({
   identity,
   reformedState,
   nationalGoals,
+  nationalQuestion,
 }: {
   countryId: CountryId;
   /** Head of state and public mood after a constitutional reform; null when there was none. */
   reformedState?: ReformedStateSummary | null;
   nationalGoals?: NationalGoalsView | null;
+  nationalQuestion: NationalQuestionView | null;
   availability: CountryAvailability;
   activePresidentElection?: { id: string; seatId?: string; status: string } | null;
   /**
@@ -629,6 +633,10 @@ export default function CountryOverviewClient({
           title="Live signals"
           subtitle="Detected from current conditions — optional depending on strategy"
         />
+
+        {nationalQuestion && (
+          <NationalQuestionPanel countryId={countryId} view={nationalQuestion} />
+        )}
 
         {nationalGoals && (
           <NationalGoalsPanel code={countryId.toLowerCase()} view={nationalGoals} />

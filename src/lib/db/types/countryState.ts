@@ -170,6 +170,8 @@ export interface CountryState {
   createdAt: Date;
   /** Goals the government is working on, set and scored by the turn. */
   nationalGoals?: import("@/lib/db/types/nationalGoals").NationalGoals;
+  /** The dilemma dividing the country, moved by its laws, ministers and events. */
+  nationalQuestion?: import("@/lib/db/types/nationalQuestion").StoredNationalQuestion;
 
   updatedAt: Date;
 }
