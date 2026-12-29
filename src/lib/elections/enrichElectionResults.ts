@@ -28,6 +28,8 @@ import { applyFactorLedgerFogOfWar } from "@/lib/elections/factorLedgerFog";
 import { getOrCreateVoteTally } from "@/lib/elections/voteTallyService";
 import { usesNationalUsPresidentialVote } from "@/lib/countries/us/elections/presidentialAmendment";
 
+import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
+import { loadNationalVoteByRegion } from "@/lib/elections/queries/nationalVoteByRegion";
 import { computeElectoralVotes } from "@/lib/elections/electoralVoteService";
 import { getIncumbentSeatShareByParty } from "@/lib/elections/engine/incumbentSeatShare";
 import { capIncumbentSeatShares } from "@/lib/parties/rules/partyRenewal";
@@ -384,6 +386,20 @@ export async function enrichElectionResults(
           ? { executiveSeatingPending: true }
           : {}),
       };
+
+      if (
+        context.isPresident &&
+        (!countryHasFeature("usLib", context.election.countryId) ||
+          usesNationalUsPresidentialVote(context.election.usPresidentialMethod))
+      ) {
+        context.generalVotes.regionalVotes = await loadNationalVoteByRegion(context.db, {
+          countryId: (context.election.countryId ?? "US") as CountryId,
+          preset: context.gameState?.preset,
+          startingYear: context.gameState?.startingYear,
+          votes: context.generalVotes.totalVotes,
+          candidates: context.enrichedWithYou,
+        });
+      }
 
       // No projected EV majority: run the contingent ballot against the
       // Congress that would cast it, so the risk banner names who wins it.

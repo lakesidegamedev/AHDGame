@@ -747,6 +747,15 @@
         "turnout": "Affluenza {pct}% di {basis, select, eligible {elettori idonei} other {residenti}} ({ballots} schede)",
         "howGeneralMoves": "Come si muovono i voti: la registrazione fissa la base. Nella quota mobile contano affinità, portata, gradimento, spesa e organizzazione."
       }
+    },
+    "regionalVote": {
+      "title": "Risultati per regione",
+      "note": "Il presidente è eletto con il voto nazionale. Qui si vede da dove arrivano quei voti, in base agli elettori di ogni regione.",
+      "region": "Regione",
+      "leader": "In testa",
+      "share": "Quota",
+      "margin": "Vantaggio",
+      "votes": "Voti"
     }
   }
 }

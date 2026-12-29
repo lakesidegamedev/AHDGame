@@ -1,3 +1,4 @@
+import type { RegionalVote } from "@/lib/elections/rules/nationalVoteByRegion";
 import type { SeatMargin } from "@/lib/elections/seatMargins";
 import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import type { CountryId } from "@/lib/constants/countries";
@@ -167,6 +168,8 @@ export interface GeneralVotes {
   /** candidateId → party hex colour, resolved server-side from the countryId-scoped party lookup. */
   candidateColors: Record<string, string>;
   finalized: boolean;
+  /** Presidents elected by one national vote: that vote spread over the country's regions. */
+  regionalVotes?: RegionalVote[];
   seatsEstimate: Record<string, number> | null;
   /** Live proportional races: votes to the next seat and cushion before losing one. */
   seatMargins?: Record<string, SeatMargin>;

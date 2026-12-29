@@ -30,6 +30,7 @@ import { RO_GEO_URL, RO_REGION_CODES } from "@/lib/countries/ro/data/roGeometry"
 import { UA_GEO_URL, UA_REGION_CODES } from "./uaGeometry";
 import { BLR_GEO_URL, BLR_REGION_CODES } from "@/lib/countries/blr/data/blrGeometry";
 import { BAL_GEO_URL, BAL_REGION_CODES } from "@/lib/countries/bal/data/balGeometry";
+import { DIRECT_PRESIDENT_SHARDS } from "./directPresidentGeometry";
 import { COLD_WAR_REPUBLIC_SOURCES } from "@/lib/countries/ru/data/coldWarRepublicAggregation";
 
 export interface RegionShard {
@@ -274,6 +275,8 @@ export const REGION_SHARDS: readonly RegionShard[] = [
     codes: BAL_REGION_CODES,
     baseCountryIds: ["BAL", "233", "428", "440"],
   },
+  // Drawn on results maps only: the world map keeps these countries' base outline.
+  ...DIRECT_PRESIDENT_SHARDS.map((shard) => ({ ...shard, worldOverlay: false })),
 ];
 
 // Lookup-only until the region selection and world overlays switch together.
