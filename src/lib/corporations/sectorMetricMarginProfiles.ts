@@ -706,7 +706,7 @@ export function normalizedMetricQuality(
 ): number {
   if (metricId === "medianIncome") {
     // Normalize to USD so all countries score against the same thresholds
-    const usdValue = toUsd(value, countryId ?? "");
+    const usdValue = toUsd(value, countryId ?? "", year);
     const low = 5_000;
     const high = 90_000;
     const normalized =
@@ -725,11 +725,14 @@ function metricBaseModifier(
   signal: MetricMarginSignal,
   value: number,
   definition: MetricDefinition,
-  countryId?: string | null
+  countryId?: string | null,
+  year?: number | null
 ): number {
+  // Only income needs the year here, to pick its currency; other ranges stay era-free.
+  const incomeYear = signal.metricId === "medianIncome" ? year : undefined;
   if (signal.legacyFormula) return signal.legacyFormula(value);
   return (
-    normalizedMetricQuality(value, definition, signal.metricId, countryId) *
+    normalizedMetricQuality(value, definition, signal.metricId, countryId, incomeYear) *
     STATE_METRIC_PER_METRIC_CAP
   );
 }
@@ -928,7 +931,8 @@ function resolveStateMetricSignals(input: StateMetricMarginInput): ResolvedMetri
               signal,
               storedValue,
               definition,
-              input.countryId ?? input.stateMetrics.countryId
+              input.countryId ?? input.stateMetrics.countryId,
+              input.year
             )
           : overlay!.modifier;
       if (baseModifier === 0) continue;

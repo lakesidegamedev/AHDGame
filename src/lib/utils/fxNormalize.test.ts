@@ -37,6 +37,12 @@ describe("toUsd", () => {
     }
   });
 
+  it("leaves currencies that changed since alone in older worlds", () => {
+    expect(toUsd(13_800, "RU", 1953)).toBe(13_800);
+    expect(toUsd(106, "JP", 1953)).toBeCloseTo(1);
+    expect(toUsd(92.5, "RU", 2027)).toBeCloseTo(1);
+  });
+
   it("passes zero and negative values through the same conversion", () => {
     expect(toUsd(0, "JP")).toBe(0);
     expect(toUsd(-212, "JP")).toBeCloseTo(-2);
