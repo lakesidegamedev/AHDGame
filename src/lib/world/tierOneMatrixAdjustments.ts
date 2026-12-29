@@ -204,7 +204,7 @@ function apply1953Tier1MatrixAdjustments(
     });
   }
 
-  // FR/IT/SE/TR: contract-proven autonomous-ready and player-ready, and open to
+  // FR/IT/SE/TR: contract-proven autonomous-ready and player-ready, and all but SE open to
   // players in the European 1953 world.
   // Do not demote via hand-authored blocker lists.
   // ES is deliberately excluded: it is a policy demotion, not a readiness

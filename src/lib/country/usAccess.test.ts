@@ -24,7 +24,8 @@ describe("whether players may join the United States", () => {
     });
     const open = await getEnabledCountryIdsFromDb(db);
     expect(open).not.toContain("US");
-    expect(open).toEqual(expect.arrayContaining(["UK", "FR", "DE", "PL", "YU"]));
+    expect(open).not.toContain("PL");
+    expect(open).toEqual(expect.arrayContaining(["UK", "FR", "DE", "IT", "RU", "TR"]));
     expect(await getSimulatedCountryIds(db)).toContain("US");
     expect(await getCountryTier(db, "US")).toBe("npp");
   });

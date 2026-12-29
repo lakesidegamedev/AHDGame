@@ -406,7 +406,7 @@ describe("European 1953 Tier-2 roster (#3719)", () => {
       expect(getWorldEntityOrThrow("1953-default", entityId)).toMatchObject({
         simulationTier: "full-autonomous",
         economicArchetype: "planned",
-        legacyAccess: "player",
+        legacyAccess: "economy-preview",
       });
     }
   });
@@ -451,10 +451,10 @@ describe("European 1953 Tier-2 roster (#3719)", () => {
     }
   });
 
-  it("opens Ireland to players in 1953", () => {
+  it("keeps Ireland simulated but closed to players in 1953", () => {
     const ireland = getWorldEntityOrThrow("1953-default", "IE");
     expect(ireland.simulationTier).toBe("full-autonomous");
-    expect(ireland.legacyAccess).toBe("player");
+    expect(ireland.legacyAccess).toBe("economy-preview");
     expect(ireland.economicArchetype).toBe("market");
 
     // The 1979 preset still treats Ireland as economy-preview.

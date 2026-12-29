@@ -33,14 +33,14 @@ describe("manifest-backed preset country enablement", () => {
       status: "beta",
     });
     expect(getPresetEnablementTier("1953-default", "IE")).toEqual({
-      enabledForPlayers: true,
-      economyPreview: false,
-      status: "active",
+      enabledForPlayers: false,
+      economyPreview: true,
+      status: "beta",
     });
     expect(getPresetEnablementTier("1953-default", "PL")).toEqual({
-      enabledForPlayers: true,
-      economyPreview: false,
-      status: "active",
+      enabledForPlayers: false,
+      economyPreview: true,
+      status: "beta",
     });
   });
 
@@ -116,19 +116,14 @@ describe("manifest-backed preset country enablement", () => {
     const playerWrites = db.collectionMocks.countryGameStates!.updateOne.mock.calls.filter(
       (call) => call[1].$set.enabledForPlayers === true
     );
-    expect(playerWrites.map((call) => call[0]._id).sort()).toEqual(
-      ["AT", "BG", "CS", "DD", "DE", "FI", "FR", "GR", "HU"].concat([
-        "IE",
-        "IT",
-        "PL",
-        "RO",
-        "RU",
-        "SE",
-        "TR",
-        "UK",
-        "YU",
-      ])
-    );
+    expect(playerWrites.map((call) => call[0]._id).sort()).toEqual([
+      "DE",
+      "FR",
+      "IT",
+      "RU",
+      "TR",
+      "UK",
+    ]);
   });
 });
 
@@ -204,7 +199,8 @@ describe("roster-driven enablement", () => {
     await seedCountryGameStates(b.db as unknown as Db, "1953-default", 1953);
     expect(b.writes().find((w) => w.id === "DD")!.set).toMatchObject({
       absentInEra: false,
-      enabledForPlayers: true,
+      enabledForPlayers: false,
+      economyPreview: true,
     });
   });
 
@@ -246,9 +242,9 @@ describe("roster-driven enablement", () => {
     await seedCountryGameStates(db as unknown as Db, "1953-default", 1953);
     for (const id of ["PL", "CS", "HU", "RO", "BG", "YU"]) {
       expect(writes().find((w) => w.id === id)!.set, id).toMatchObject({
-        enabledForPlayers: true,
-        economyPreview: false,
-        status: "active",
+        enabledForPlayers: false,
+        economyPreview: true,
+        status: "beta",
       });
     }
   });

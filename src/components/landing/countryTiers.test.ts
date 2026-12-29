@@ -149,13 +149,17 @@ describe("1953 landing tiers", () => {
   it("colours the playable European nations as Player Nations", () => {
     expect(tierOf("826")).toBe("player"); // United Kingdom
     expect(tierOf("643")).toBe("player"); // Soviet Union
-    expect(lookup.get("bi:DD")).toBe("player"); // East Germany overlay blob
-    expect(tierOf("616")).toBe("player"); // Poland
-    expect(tierOf("348")).toBe("player"); // Hungary
-    expect(tierOf("642")).toBe("player"); // Romania
-    expect(tierOf("100")).toBe("player"); // Bulgaria
     expect(tierOf("250")).toBe("player"); // France
     expect(tierOf("380")).toBe("player"); // Italy
+  });
+
+  it("colours the smaller and eastern European nations as Economic Powers nobody joins", () => {
+    expect(lookup.get("bi:DD")).toBe("economic"); // East Germany overlay blob
+    expect(tierOf("616")).toBe("economic"); // Poland
+    expect(tierOf("348")).toBe("economic"); // Hungary
+    expect(tierOf("642")).toBe("economic"); // Romania
+    expect(tierOf("100")).toBe("economic"); // Bulgaria
+    expect(tierOf("752")).toBe("economic"); // Sweden
   });
 
   it("colours the AI-led United States as an Economic Power nobody joins", () => {
