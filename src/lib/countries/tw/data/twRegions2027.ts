@@ -6,7 +6,7 @@ import type { State } from "@/lib/db/types/state";
  *
  * Totals:
  * - Population: 23,300,000
- * - Nominal GDP: 26,800,000 million TWD (~$837.5B USD at 32.0 TWD/USD)
+ * - Nominal GDP: 35,045,920 million TWD ($1.10T at 32.0 TWD/USD; IMF WEO 2027 projection)
  * - Legislative Yuan: 113 seats (unicameral)
  */
 export const twRegions2027: State[] = [
@@ -16,7 +16,7 @@ export const twRegions2027: State[] = [
     regionType: "state",
     name: "Northern Taiwan",
     population: 10_700_000,
-    gdp: 14_800_000,
+    gdp: 19_353_920,
     houseDistricts: 52,
     stateSenateSeats: 0,
     region: "North",
@@ -29,7 +29,7 @@ export const twRegions2027: State[] = [
     regionType: "state",
     name: "Central Taiwan",
     population: 5_800_000,
-    gdp: 5_600_000,
+    gdp: 7_323_000,
     houseDistricts: 28,
     stateSenateSeats: 0,
     region: "Central",
@@ -42,7 +42,7 @@ export const twRegions2027: State[] = [
     regionType: "state",
     name: "Southern Taiwan",
     population: 5_700_000,
-    gdp: 5_500_000,
+    gdp: 7_192_000,
     houseDistricts: 26,
     stateSenateSeats: 0,
     region: "South",
@@ -55,7 +55,7 @@ export const twRegions2027: State[] = [
     regionType: "state",
     name: "Eastern Taiwan",
     population: 850_000,
-    gdp: 680_000,
+    gdp: 889_000,
     houseDistricts: 5,
     stateSenateSeats: 0,
     region: "East",
@@ -68,7 +68,7 @@ export const twRegions2027: State[] = [
     regionType: "state",
     name: "Offshore Islands",
     population: 250_000,
-    gdp: 220_000,
+    gdp: 288_000,
     houseDistricts: 2,
     stateSenateSeats: 0,
     region: "Offshore",

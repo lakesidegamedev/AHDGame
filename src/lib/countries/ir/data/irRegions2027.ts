@@ -6,7 +6,7 @@ import type { State } from "@/lib/db/types/state";
  *
  * Totals:
  * - Population: 90,000,000
- * - Nominal GDP: 17,640,000,000 million IRR (~$420B USD at 42,000 IRR/USD)
+ * - Nominal GDP: 13,331,808,000 million IRR ($317B at 42,000 IRR/USD; IMF WEO 2027 projection)
  * - Majlis (Islamic Consultative Assembly): 290 seats (unicameral)
  */
 export const irRegions2027: State[] = [
@@ -16,7 +16,7 @@ export const irRegions2027: State[] = [
     regionType: "state",
     name: "Tehran & Alborz",
     population: 24_000_000,
-    gdp: 6_300_000_000,
+    gdp: 4_761_808_000,
     houseDistricts: 80,
     stateSenateSeats: 0,
     region: "Capital",
@@ -28,7 +28,7 @@ export const irRegions2027: State[] = [
     regionType: "state",
     name: "Khuzestan & Gulf",
     population: 12_000_000,
-    gdp: 4_200_000_000,
+    gdp: 3_174_000_000,
     houseDistricts: 38,
     stateSenateSeats: 0,
     region: "Southwest",
@@ -40,7 +40,7 @@ export const irRegions2027: State[] = [
     regionType: "state",
     name: "Isfahan & Fars",
     population: 19_000_000,
-    gdp: 3_150_000_000,
+    gdp: 2_381_000_000,
     houseDistricts: 62,
     stateSenateSeats: 0,
     region: "Central",
@@ -52,7 +52,7 @@ export const irRegions2027: State[] = [
     regionType: "state",
     name: "Khorasan & East",
     population: 18_000_000,
-    gdp: 2_100_000_000,
+    gdp: 1_587_000_000,
     houseDistricts: 56,
     stateSenateSeats: 0,
     region: "East",
@@ -64,7 +64,7 @@ export const irRegions2027: State[] = [
     regionType: "state",
     name: "Azerbaijan & Caspian",
     population: 17_000_000,
-    gdp: 1_890_000_000,
+    gdp: 1_428_000_000,
     houseDistricts: 54,
     stateSenateSeats: 0,
     region: "Northwest",

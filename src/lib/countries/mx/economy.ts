@@ -37,14 +37,14 @@ const sectorWeightsBase: Partial<Record<OperatingSectorType, number>> = {
   defense: 1,
 };
 const repEcon = {
-  gdp: 37_500_000_000_000,
+  gdp: 46_290_360_000_000,
   population: 131_500_000,
 };
 const costScaleAnchors = {
   gdpLow: 6_000_000_000_000,
   popLow: 30_000_000,
   scaleLow: 0.55,
-  gdpHigh: 37_500_000_000_000,
+  gdpHigh: 46_290_360_000_000,
   popHigh: 131_500_000,
   scaleHigh: 1.25,
 };
