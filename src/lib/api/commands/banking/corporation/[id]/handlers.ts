@@ -51,7 +51,7 @@ import {
   upstreamCapacity,
 } from "@/lib/banking/bankCash";
 import { buildRiskReadout } from "@/lib/banking/rules/riskReadout";
-import { bankBalanceSheet, explainBankCaps } from "@/lib/banking/balanceSheet";
+import { bankBalanceSheet, explainBankCaps } from "@/lib/banking/rules/balanceSheet";
 import { buildBankOutlook } from "@/lib/banking/outlook";
 import { isDepositTakingCharter } from "@/lib/banking/charterKinds";
 import { charterMay } from "@/lib/banking/rules/capabilities";

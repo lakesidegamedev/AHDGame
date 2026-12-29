@@ -192,15 +192,18 @@ export function enactedLaw(
   law: LegislationType,
   opts: { effectDirection: -1 | 0 | 1; policyOptionId?: string; enactedTurn?: number }
 ): { policy: ActivePolicy; legTypeMap: LegTypeMap } {
-  const policy = {
-    _id: `sim_${law._id}`,
+  const policy: ActivePolicy = {
     stateId: "federal",
     legislationTypeId: law._id,
-    effectDirection: opts.effectDirection,
-    policyOptionId: opts.policyOptionId,
+    policyOptionId: opts.policyOptionId ?? "",
+    policyOptionIndex: 0,
+    enactedAt: new Date(0),
     enactedTurn: opts.enactedTurn ?? 0,
+    economic: 0,
+    social: 0,
+    effectDirection: opts.effectDirection,
     scopeMultiplier: 1,
-  } as unknown as ActivePolicy;
+  };
   return { policy, legTypeMap: new Map([[law._id, law]]) };
 }
 

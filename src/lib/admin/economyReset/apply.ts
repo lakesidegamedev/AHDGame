@@ -671,7 +671,7 @@ async function runPhase(
       return {};
     }
     case "reseedNpcBanks": {
-      const { seedNpcBanks } = await import("@/lib/admin/seed/seedNpcBanks");
+      const { seedNpcBanks } = await import("@/lib/banking/npcBanks");
       const result = await seedNpcBanks(db, log);
       log(`Economy reset: ${result.created} NPC banks`);
       return {};

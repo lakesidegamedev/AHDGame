@@ -461,9 +461,9 @@ export default async function ConflictRecordPage({
   const navairPanelInput = await (async () => {
     if (!ownSide) return {};
     const channels = await loadNavairChannels(db);
-    const navairUnits = (await getMilitaryUnitsCollection(db)
-      .find({ domain: { $in: ["naval", "air"] } })
-      .toArray()) as unknown as NavairUnit[];
+    const navairUnits = await getMilitaryUnitsCollection(db)
+      .find<NavairUnit>({ domain: { $in: ["naval", "air"] } })
+      .toArray();
     const own = ownSide === "A" ? doc.sideA.countries : doc.sideB.countries;
     const foe = ownSide === "A" ? doc.sideB.countries : doc.sideA.countries;
     // Every region the war is fought across, not just the one it is named after: a war

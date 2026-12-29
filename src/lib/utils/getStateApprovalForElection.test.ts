@@ -150,7 +150,7 @@ describe("getAllStateApprovalsForElection", () => {
   // base — the region with the better political board wins.
   it("playable-country election approval tracks the political board (SP4)", async () => {
     const { POLITICAL_METRIC_FAMILIES } = await import("@/lib/politicalMetrics/families");
-    const { APPROVAL_NEUTRAL_SCORE } = await import("@/lib/politicalLegislation/politicalApproval");
+    const { APPROVAL_NEUTRAL_SCORE } = await import("@/lib/politicalLegislation/rules/approval");
     const uniform = (v: number) =>
       Object.fromEntries(POLITICAL_METRIC_FAMILIES.map((f) => [f.id, v]));
     const states = [

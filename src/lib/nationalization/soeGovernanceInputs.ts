@@ -11,7 +11,7 @@
  * copies make two views of the same corp's income disagree.
  */
 import type { Db } from "mongodb";
-import type { StateMetrics } from "@/lib/db/types/stateMetrics";
+import type { SoeGovernanceMetrics } from "@/lib/budget/publicEnterpriseRevenue";
 import type { PoliticalMetricsDoc } from "@/lib/db/types/politicalMetrics";
 import { politicalSoeInputs } from "@/lib/politicalLegislation/marginAdapter";
 import { politicalMetricsCollection } from "@/lib/db/repositories/politicalMetrics";
@@ -24,8 +24,8 @@ import { politicalMetricsCollection } from "@/lib/db/repositories/politicalMetri
 export async function loadSoeGovernanceInputs(
   db: Db,
   stateIds: string[]
-): Promise<Map<string, StateMetrics>> {
-  const byId = new Map<string, StateMetrics>();
+): Promise<Map<string, SoeGovernanceMetrics>> {
+  const byId = new Map<string, SoeGovernanceMetrics>();
   if (stateIds.length === 0) return byId;
   const boards = await politicalMetricsCollection(db)
     .find({ _id: { $in: stateIds } })
@@ -34,12 +34,11 @@ export async function loadSoeGovernanceInputs(
     const id = String(doc._id);
     const soe = politicalSoeInputs(doc.values);
     byId.set(id, {
-      _id: id,
       governance: {
         corruptionIndex: { value: soe.corruptionIndex },
         governmentTransparency: { value: soe.governmentTransparency },
       },
-    } as unknown as StateMetrics);
+    });
   }
   return byId;
 }

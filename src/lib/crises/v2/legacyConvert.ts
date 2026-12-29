@@ -164,7 +164,7 @@ export function optionAnsweredByLever(
 export interface ConvertTemplateInput {
   /** Registry key, or `AD_HOC_TEMPLATE_KEY`. */
   key: string;
-  template: CrisisTemplate;
+  template: Pick<CrisisTemplate, "name" | "scope" | "interactionDefinition" | "globalResponse">;
   /** Authored length for the scope this definition is generated for. */
   durationTurns: number | null;
   /** Reach to record on the definition. Defaults to the template's own scope. */

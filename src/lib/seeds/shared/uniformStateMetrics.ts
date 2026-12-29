@@ -1,20 +1,11 @@
-import type { StateMetrics, StateMetricValue } from "@/lib/db/types/stateMetrics";
+import type { MetricCategoryId, StateMetrics, StateMetricValue } from "@/lib/db/types/stateMetrics";
 import type { StateMetricBaseline } from "@/lib/db/types/statePolicy";
 
-type StateMetricCategoryId = Exclude<keyof StateMetrics, "_id" | "countryId" | "lastUpdated">;
-
-const STATE_METRIC_CATEGORY_IDS: readonly StateMetricCategoryId[] = [
-  "economic",
-  "education",
-  "healthcare",
-  "infrastructure",
-  "publicSafety",
-  "environment",
-  "social",
-  "governance",
-  "population",
-  "mediaInformation",
-];
+type UniformMetricView = {
+  [C in MetricCategoryId]: {
+    [K in keyof StateMetrics[C]]?: StateMetricValue;
+  };
+};
 
 function mv(value: number): StateMetricValue {
   return { value };
@@ -88,7 +79,7 @@ export const UNIFORM_METRIC_PATHS = [
 
 export type UniformMetricPath = (typeof UNIFORM_METRIC_PATHS)[number];
 
-export function uniformMetricDefault(metrics: StateMetrics, path: UniformMetricPath): number {
+export function uniformMetricDefault(metrics: UniformMetricView, path: UniformMetricPath): number {
   const econ = metrics.economic;
   const education = metrics.education;
   const healthcare = metrics.healthcare;
@@ -282,20 +273,29 @@ export function withUniformMetricSet(metrics: StateMetrics): StateMetrics {
   return defaults;
 }
 
-function metricLikeFromBaselines(baseline: StateMetricBaseline): StateMetrics {
-  const doc: Record<string, unknown> = {
-    _id: baseline._id,
-    lastUpdated: new Date(0),
+function categoryFromBaseline(
+  baseline: StateMetricBaseline,
+  category: MetricCategoryId
+): Record<string, StateMetricValue> {
+  const values = baseline.baselines[category] ?? {};
+  return Object.fromEntries(
+    Object.entries(values).map(([metricId, value]) => [metricId, mv(value)])
+  );
+}
+
+function metricLikeFromBaselines(baseline: StateMetricBaseline): UniformMetricView {
+  return {
+    economic: categoryFromBaseline(baseline, "economic"),
+    education: categoryFromBaseline(baseline, "education"),
+    healthcare: categoryFromBaseline(baseline, "healthcare"),
+    infrastructure: categoryFromBaseline(baseline, "infrastructure"),
+    publicSafety: categoryFromBaseline(baseline, "publicSafety"),
+    environment: categoryFromBaseline(baseline, "environment"),
+    social: categoryFromBaseline(baseline, "social"),
+    governance: categoryFromBaseline(baseline, "governance"),
+    population: categoryFromBaseline(baseline, "population"),
+    mediaInformation: categoryFromBaseline(baseline, "mediaInformation"),
   };
-
-  for (const category of STATE_METRIC_CATEGORY_IDS) {
-    const values = baseline.baselines[category] ?? {};
-    doc[category] = Object.fromEntries(
-      Object.entries(values).map(([metricId, value]) => [metricId, mv(value)])
-    );
-  }
-
-  return doc as unknown as StateMetrics;
 }
 
 export function withUniformMetricBaselines(baseline: StateMetricBaseline): StateMetricBaseline {
@@ -303,15 +303,12 @@ export function withUniformMetricBaselines(baseline: StateMetricBaseline): State
   const baselineMetricLike = metricLikeFromBaselines({ ...baseline, baselines: categories });
 
   for (const path of UNIFORM_METRIC_PATHS) {
-    const [category, metricId] = path.split(".") as [string, string];
+    const [category, metricId] = path.split(".") as [MetricCategoryId, string];
     categories[category] = { ...(categories[category] ?? {}) };
     if (categories[category][metricId] == null) {
       const value = uniformMetricDefault(baselineMetricLike, path);
       categories[category][metricId] = value;
-      const categoryDoc = baselineMetricLike[category as StateMetricCategoryId] as Record<
-        string,
-        StateMetricValue
-      >;
+      const categoryDoc = baselineMetricLike[category] as Record<string, StateMetricValue>;
       categoryDoc[metricId] = mv(value);
     }
   }

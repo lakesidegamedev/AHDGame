@@ -9,7 +9,7 @@
  * HU/RO/BG/CS keep DD's `generalSecretary`).
  */
 import type { CabinetPositionMechanics } from "./cabinetMechanicsTypes";
-import { DD_CABINET_MECHANICS } from "./ddCabinetMechanics";
+import { DD_CABINET_MECHANICS } from "@/lib/countries/dd/cabinet/ddCabinetMechanics";
 import { DD_CABINET_POSITIONS } from "@/lib/countries/dd/cabinet/ddCabinet";
 import {
   withPostCommandDepartment,

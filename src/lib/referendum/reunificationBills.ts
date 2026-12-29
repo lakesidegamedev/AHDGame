@@ -52,7 +52,7 @@ async function createConsentBill(
     sponsorId: null,
     sponsorName: args.sponsorName,
     adminProposed: true,
-    status: "active",
+    status: "active" as const,
     votesFor: 0,
     votesAgainst: 0,
     votesAbstain: 0,
@@ -82,7 +82,7 @@ async function createConsentBill(
     votingEndsOnTurn: args.currentTurn + CONVERSION_WINDOW_TURNS,
     createdAt: now,
     updatedAt: now,
-  } as unknown as Bill;
+  };
   await insertOpenBill(db, bill);
   return billId;
 }

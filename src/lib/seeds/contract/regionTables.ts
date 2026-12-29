@@ -131,7 +131,7 @@ import { SE_GEOGRAPHY } from "@/lib/countries/se/geography";
 import { trRegions } from "@/lib/countries/tr/data/trRegions";
 import { trRegions1953 } from "@/lib/countries/tr/data/trRegions1953";
 import { trRegions1991 } from "@/lib/countries/tr/data/trRegions1991";
-import { trRegions2013 } from "@/lib/countries/tr/data/trRegions2013";
+import { trRegions2019 as trRegions2013 } from "@/lib/countries/tr/data/trRegions2019";
 import { trRegionsModern } from "@/lib/countries/tr/data/trRegionsModern";
 import { TR_GEOGRAPHY } from "@/lib/countries/tr/geography";
 import { ukRegions } from "@/lib/countries/uk/data/ukRegions";

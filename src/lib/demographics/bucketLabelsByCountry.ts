@@ -25,8 +25,8 @@ import { BAL_BUCKET_LABELS } from "@/lib/countries/bal/data/balBucketLabels";
 import { BG_BUCKET_LABELS } from "@/lib/countries/bg/data/bgBucketLabels";
 import { UKR_BUCKET_LABELS } from "@/lib/countries/ukr/data/ukrBucketLabels";
 import { BLR_BUCKET_LABELS } from "@/lib/countries/blr/data/blrBucketLabels";
-import { SCO_BUCKET_LABELS } from "@/lib/countries/sco/data/scoBucketLabels";
-import { WAL_BUCKET_LABELS } from "@/lib/countries/wal/data/walBucketLabels";
+import { UK_BUCKET_LABELS as SCO_BUCKET_LABELS } from "@/lib/countries/uk/data/ukBucketLabels";
+import { UK_BUCKET_LABELS as WAL_BUCKET_LABELS } from "@/lib/countries/uk/data/ukBucketLabels";
 import { CA_BUCKET_LABELS } from "@/lib/countries/ca/data/caBucketLabels";
 import {
   AU_BUCKET_LABELS,

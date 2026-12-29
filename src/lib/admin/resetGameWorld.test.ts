@@ -62,11 +62,11 @@ vi.mock("@/lib/admin/seed/seedBudgets", () => ({
   seedBudgets: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock("@/lib/admin/seed/seedUkBudgets", () => ({
+vi.mock("@/lib/countries/uk/seedBudgets", () => ({
   seedUkBudgets: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock("@/lib/admin/seed/seedJpBudgets", () => ({
+vi.mock("@/lib/countries/jp/seedBudgets", () => ({
   seedJpBudgets: vi.fn().mockResolvedValue(undefined),
 }));
 

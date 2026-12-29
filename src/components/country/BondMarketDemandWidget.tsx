@@ -2,20 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { Skeleton } from "@/components/ui/Skeleton";
-import type { SovereignDemandResult, SovereignDemandSnapshot } from "@/lib/sovereignDefault/types";
-import type { DsaResult } from "@/lib/sovereignDefault/debtSustainability";
 import type { SovereignCrisisState } from "@/lib/db/types/federalBudget";
-import { fetchSovereignStatus } from "./sovereignStatusRequest";
-
-interface SovereignStatusResponse {
-  countryCode: string;
-  currentTurn: number;
-  snapshot: SovereignDemandSnapshot;
-  demand: SovereignDemandResult;
-  dsa?: DsaResult;
-  crisisState?: SovereignCrisisState;
-  consecutiveFailedAuctions?: number;
-}
+import { fetchSovereignStatus, type SovereignStatusPayload } from "./sovereignStatusRequest";
 
 const CRISIS_STATUS: Record<SovereignCrisisState, string> = {
   normal: "No active debt crisis",
@@ -33,7 +21,7 @@ interface Props {
 
 type State =
   | { kind: "loading" }
-  | { kind: "ready"; data: SovereignStatusResponse }
+  | { kind: "ready"; data: SovereignStatusPayload }
   | { kind: "error"; message: string };
 
 export function BondMarketDemandWidget({ countryCode, countryLabel }: Props) {
@@ -50,8 +38,7 @@ export function BondMarketDemandWidget({ countryCode, countryLabel }: Props) {
         setState({ kind: "error", message: result.error || "Demand signal not available" });
         return;
       }
-      const data = result.data as unknown as SovereignStatusResponse;
-      setState({ kind: "ready", data });
+      setState({ kind: "ready", data: result.data });
     }
     void load();
     return () => {

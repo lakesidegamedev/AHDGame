@@ -168,11 +168,18 @@ async function readCountryGdp(db: Db, countryId: CountryId): Promise<number> {
  * the corp's home currency. We normalize each via its own FX rate before the
  * arithmetic. Sectors/corps with no resolvable currency passthrough at rate=1.0.
  */
+export interface SoeGovernanceMetrics {
+  governance?: {
+    corruptionIndex?: { value?: number };
+    governmentTransparency?: { value?: number };
+  };
+}
+
 export function estimateNationalizedOperatingIncome(
   corporation: Corporation,
   sectors: CorporateSector[],
   fxByCurrency: ReadonlyMap<CurrencyCode, number>,
-  stateMetricsById: ReadonlyMap<string, StateMetrics>,
+  stateMetricsById: ReadonlyMap<string, SoeGovernanceMetrics>,
   concentrationMultiplier: number = 1,
   /**
    * Under the plants tier the per-sector capital charge switches from the (now

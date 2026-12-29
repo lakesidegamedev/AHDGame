@@ -8,7 +8,7 @@ import { TR_REGIONS_2019 } from "@/lib/seeds/reference/regions2019";
 import { trRegions } from "./trRegions";
 import { trRegions1953 } from "./trRegions1953";
 import { trRegions1991 } from "./trRegions1991";
-import { trRegions2013 } from "./trRegions2013";
+import { trRegions2019 as trRegions2013 } from "./trRegions2019";
 import {
   TR_2023_OBSERVED_POPULATION,
   TR_2023_SOURCE_POPULATION,

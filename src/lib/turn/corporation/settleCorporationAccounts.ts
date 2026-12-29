@@ -25,7 +25,7 @@ import { readCorpEconomicAnchor, writeCorpEconomicLocal } from "@/lib/currency/c
 import { resolveWageIndex, resolveAutomationIndex } from "@/lib/labour/laborCost";
 
 import { createTechAssetValuation } from "@/lib/corporations/techAssetValue";
-import { bankEquity } from "@/lib/banking/balanceSheet";
+import { bankEquity } from "@/lib/banking/rules/balanceSheet";
 import { bankNpvFromPerTurnIncome } from "@/lib/banking/valuation";
 import { bankIncomeIncludingUnbookedSovereignAssets } from "@/lib/banking/rules/sovereignClaims";
 

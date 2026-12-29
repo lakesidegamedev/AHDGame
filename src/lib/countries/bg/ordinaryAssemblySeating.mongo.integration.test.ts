@@ -7,7 +7,7 @@ import {
   readBgOrdinaryElectionPlan,
   BG_ORDINARY_PLANS_COLLECTION,
 } from "@/lib/elections/resolution/bgOrdinaryEligibility";
-import { resolveGeneralElections } from "@/lib/turn/electionResolution";
+import { resolveGeneralElections } from "@/lib/elections/resolution/electionResolution";
 import { getDb, getMongoClient } from "@/lib/mongodb";
 
 vi.mock("@/lib/news", () => ({ generateElectionNews: vi.fn().mockResolvedValue(undefined) }));

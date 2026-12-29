@@ -149,23 +149,6 @@ const additiveTopLevelFields = [
   "soldUnits",
 ] as const;
 
-const additivePnlFields = [
-  "revenue",
-  "inventoryRevenue",
-  "inventoryCarry",
-  "inputs",
-  "labour",
-  "upkeep",
-  "compliance",
-  "otherOpex",
-  "otherOpexUncapped",
-  "financialLegs",
-  "policyCredit",
-  "operatingCost",
-  "totalCost",
-  "profit",
-] as const;
-
 type AdministrativeSectorInput = Partial<CorporateSector> & Pick<CorporateSector, "sectorType">;
 
 function finite(value: unknown): number {
@@ -177,16 +160,36 @@ function mergePlantsPnl(
   source: AdministrativeSectorInput
 ): CorporateSector["plantsPnl"] | undefined {
   if (!survivor.plantsPnl && !source.plantsPnl) return undefined;
-  const merged: Record<string, number> = {};
-  for (const field of additivePnlFields) {
-    merged[field] = finite(survivor.plantsPnl?.[field]) + finite(source.plantsPnl?.[field]);
-  }
-  merged.turn = Math.max(finite(survivor.plantsPnl?.turn), finite(source.plantsPnl?.turn));
-  merged.policyPp = merged.revenue > 0 ? (merged.policyCredit / merged.revenue) * 100 : 0;
+  const revenue = finite(survivor.plantsPnl?.revenue) + finite(source.plantsPnl?.revenue);
+  const policyCredit =
+    finite(survivor.plantsPnl?.policyCredit) + finite(source.plantsPnl?.policyCredit);
   const otherOpexCreditCapped =
     survivor.plantsPnl?.otherOpexCreditCapped === true ||
     source.plantsPnl?.otherOpexCreditCapped === true;
-  return { ...merged, otherOpexCreditCapped } as unknown as CorporateSector["plantsPnl"];
+  return {
+    revenue,
+    inventoryRevenue:
+      finite(survivor.plantsPnl?.inventoryRevenue) + finite(source.plantsPnl?.inventoryRevenue),
+    inventoryCarry:
+      finite(survivor.plantsPnl?.inventoryCarry) + finite(source.plantsPnl?.inventoryCarry),
+    inputs: finite(survivor.plantsPnl?.inputs) + finite(source.plantsPnl?.inputs),
+    labour: finite(survivor.plantsPnl?.labour) + finite(source.plantsPnl?.labour),
+    upkeep: finite(survivor.plantsPnl?.upkeep) + finite(source.plantsPnl?.upkeep),
+    compliance: finite(survivor.plantsPnl?.compliance) + finite(source.plantsPnl?.compliance),
+    otherOpex: finite(survivor.plantsPnl?.otherOpex) + finite(source.plantsPnl?.otherOpex),
+    otherOpexUncapped:
+      finite(survivor.plantsPnl?.otherOpexUncapped) + finite(source.plantsPnl?.otherOpexUncapped),
+    financialLegs:
+      finite(survivor.plantsPnl?.financialLegs) + finite(source.plantsPnl?.financialLegs),
+    policyCredit,
+    operatingCost:
+      finite(survivor.plantsPnl?.operatingCost) + finite(source.plantsPnl?.operatingCost),
+    totalCost: finite(survivor.plantsPnl?.totalCost) + finite(source.plantsPnl?.totalCost),
+    profit: finite(survivor.plantsPnl?.profit) + finite(source.plantsPnl?.profit),
+    turn: Math.max(finite(survivor.plantsPnl?.turn), finite(source.plantsPnl?.turn)),
+    policyPp: revenue > 0 ? (policyCredit / revenue) * 100 : 0,
+    otherOpexCreditCapped,
+  };
 }
 
 export interface AdministrativeSectorMergeUpdate {

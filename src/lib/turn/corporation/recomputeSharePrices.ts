@@ -54,7 +54,7 @@ import { corporateCashArrearsAnchor, isCorporateIssuerBond } from "@/lib/bonds/c
 import { getMarketSystemMode, marketAtLeast } from "@/lib/market/featureFlag";
 import { sumConstructionInProgressAnchor } from "@/lib/corporations/sectorProfitBasis";
 import { ceoOwnershipFraction } from "@/lib/corporations/ceoOwnership";
-import { bankEquity } from "@/lib/banking/balanceSheet";
+import { bankEquity } from "@/lib/banking/rules/balanceSheet";
 import { bankNpvFromPerTurnIncome } from "@/lib/banking/valuation";
 import { bankIncomeIncludingUnbookedSovereignAssets } from "@/lib/banking/rules/sovereignClaims";
 import {

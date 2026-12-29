@@ -86,9 +86,9 @@ export default async function NavairCommandPage({ params }: { params: Promise<{ 
     );
   }
 
-  const units = (await getMilitaryUnitsCollection(db)
-    .find({ countryId, domain: { $in: ["naval", "air"] } })
-    .toArray()) as unknown as NavairUnit[];
+  const units = await getMilitaryUnitsCollection(db)
+    .find<NavairUnit>({ countryId, domain: { $in: ["naval", "air"] } })
+    .toArray();
 
   // What this force is actually achieving. Without it the page is a list of objects with
   // dropdowns, and a commander cannot tell what problem they are being asked to solve.

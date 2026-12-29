@@ -156,7 +156,7 @@ function toAuditEntry(doc: TreasuryTransaction): ActionAuditInput {
 
 export async function emitTreasuryTransaction(
   args: EmitTreasuryTransactionArgs
-): Promise<TreasuryTransaction> {
+): Promise<TreasuryTransaction | null> {
   const fallbackTurn = await resolveFallbackTurn(args.db, [args]);
   const currencies = await resolveBudgetCurrencies(args.db, [args]);
   const doc = buildTreasuryTransactionDoc(
@@ -166,7 +166,7 @@ export async function emitTreasuryTransaction(
     currencies.get(args.countryId)
   );
   if (!doc) {
-    return null as unknown as TreasuryTransaction;
+    return null;
   }
 
   await treasuryTransactionsCollection(args.db).insertOne(doc);

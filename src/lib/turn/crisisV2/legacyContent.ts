@@ -16,10 +16,13 @@ import {
 
 let keysByTemplate: Map<object, string> | null = null;
 
-const AD_HOC_TEMPLATE = {
+const AD_HOC_TEMPLATE: Pick<
+  CrisisTemplate,
+  "name" | "scope" | "interactionDefinition" | "globalResponse"
+> = {
   name: "Crisis",
   scope: "country",
-} as unknown as CrisisTemplate;
+};
 
 /** Default length a registered template definition reports, before a crisis overrides it. */
 function defaultDuration(template: CrisisTemplate): number | null {

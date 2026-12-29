@@ -1,7 +1,7 @@
 import type { Db } from "mongodb";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
-import { seedUkBudgets } from "./seedUkBudgets";
+import { seedUkBudgets } from "@/lib/countries/uk/seedBudgets";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 

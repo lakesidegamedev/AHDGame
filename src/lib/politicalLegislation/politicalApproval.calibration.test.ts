@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { NATIONAL_BASELINES_1953 } from "@/lib/politicalMetrics/seeds/nationalBaselines1953";
 import { POLITICAL_METRIC_COUNTRY_IDS, type PoliticalMetricId } from "@/lib/politicalMetrics/types";
-import { APPROVAL_POINTS_PER_SCORE, approvalComponent } from "./politicalApproval";
+import {
+  APPROVAL_POINTS_PER_SCORE,
+  approvalComponent,
+} from "@/lib/politicalLegislation/rules/approval";
 
 function baselineBoard(cc: (typeof POLITICAL_METRIC_COUNTRY_IDS)[number]) {
   const board = {} as Record<PoliticalMetricId, number>;

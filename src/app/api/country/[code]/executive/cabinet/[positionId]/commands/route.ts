@@ -16,7 +16,6 @@ import { getMilitaryCommandsCollection } from "@/lib/db/collections/militaryComm
 import { DEFENSE_POSITION_BY_COUNTRY } from "@/lib/constants/military";
 import { STRATEGIC_REGIONS } from "@/lib/military/regions";
 import { listCountryGenerals } from "@/lib/db/collections/characterGenerals";
-import type { MilitaryCommand } from "@/lib/military/types";
 import { createNotifications, type NotificationInput } from "@/lib/notifications";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 
@@ -25,17 +24,38 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 const commandSchema = z.object({
   id: z.string(),
   name: z.string(),
-  type: z.string(),
+  type: z.enum(["HOMELAND_DEFENSE", "REGIONAL", "LOGISTICS"]),
   commanderIds: z.array(z.string()),
   commandingGeneralId: z.string().nullable(),
   regionIds: z.array(z.string()),
   spec: z.string(),
-  posture: z.string(),
-  supply: z.string(),
-  readiness: z.string(),
+  posture: z.enum([
+    "Defensive",
+    "Deterrence",
+    "Expeditionary",
+    "Counterinsurgency",
+    "Invasion Prep",
+    "Occupation",
+    "Sea Control",
+    "Sea Denial",
+    "Air Defense",
+    "Strategic Strike",
+    "Rapid Response",
+    "Training / Reserve",
+  ]),
+  supply: z.enum(["Normal", "High", "Emergency"]),
+  readiness: z.enum([
+    "Peacetime",
+    "Alert",
+    "Deployed",
+    "Wartime",
+    "Exhausted",
+    "Rebuilding",
+    "Forming",
+  ]),
   cap: z.number(),
   base: z.number(),
-  political: z.string(),
+  political: z.enum(["Low", "Medium", "High", "Critical"]),
   branchFocus: z.string(),
   unitIds: z.array(z.string()),
   role: z.string(),
@@ -159,9 +179,7 @@ export async function PUT(request: Request, { params }: RouteParams) {
 
     await getMilitaryCommandsCollection(db).updateOne(
       { countryId },
-      // Zod validates the shape loosely (string enums); referential integrity is
-      // checked above. Narrow to the domain type for storage.
-      { $set: { commands: commands as unknown as MilitaryCommand[] }, $setOnInsert: { countryId } },
+      { $set: { commands }, $setOnInsert: { countryId } },
       { upsert: true }
     );
 

@@ -14,7 +14,7 @@ import {
   APPROVAL_NEUTRAL_SCORE,
   APPROVAL_POINTS_PER_SCORE,
   approvalComponent,
-} from "./politicalApproval";
+} from "@/lib/politicalLegislation/rules/approval";
 import {
   isPoliticalApprovalCountry,
   loadPoliticalApprovalBases,

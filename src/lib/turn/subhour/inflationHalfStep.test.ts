@@ -6,7 +6,7 @@ import { calculateInflationWithBreakdown, type InflationInputs } from "@/lib/bud
 import {
   advanceHouseholdPriceIndex,
   householdPriceTurnFactor,
-} from "@/lib/economy/householdPriceIndex";
+} from "@/lib/economy/rules/householdPriceIndex";
 import { runInflationRecalc } from "@/lib/turn/inflationRecalc";
 import { runInflationHalfStep } from "./inflationHalfStep";
 

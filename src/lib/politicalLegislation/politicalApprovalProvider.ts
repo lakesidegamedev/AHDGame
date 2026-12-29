@@ -22,7 +22,11 @@ import {
 import { loadElectorateGroups, weightingFor } from "@/lib/utils/governmentApprovalElectorate";
 import { POLITICAL_METRIC_COUNTRY_IDS } from "@/lib/politicalMetrics/types";
 import { ALL_BOARD_COUNTRY_IDS } from "@/lib/politicalMetrics/seeds/nonPlayableBoardsSchema";
-import { approvalComponent, approvalNeutralFor, electorateLean } from "./politicalApproval";
+import {
+  approvalComponent,
+  approvalNeutralFor,
+  electorateLean,
+} from "@/lib/politicalLegislation/rules/approval";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { politicalMetricsCollection } from "@/lib/db/repositories/politicalMetrics";

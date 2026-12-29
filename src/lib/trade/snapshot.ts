@@ -11,7 +11,7 @@ import type {
   CommodityTradeFlows,
   NationalTradeRollup,
 } from "@/lib/db/types/tradeFlowSnapshot";
-import { clearCommodity } from "./clearing";
+import { clearCommodity } from "@/lib/trade/rules/clearCommodity";
 import type { ClearingResult } from "./types";
 
 export type ByCountryBalances = Map<string, Map<CommodityType, { supply: number; demand: number }>>;

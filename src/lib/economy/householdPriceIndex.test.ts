@@ -5,7 +5,7 @@ import {
   householdPriceAdjustedValue,
   householdPriceTurnFactor,
   HOUSEHOLD_PRICE_INFLATION_PASSTHROUGH,
-} from "./householdPriceIndex";
+} from "./rules/householdPriceIndex";
 
 /** Run the real per-turn advance over a sequence of annual CPI observations. */
 function accumulate(annualRates: readonly (number | null | undefined)[], start = 1): number {

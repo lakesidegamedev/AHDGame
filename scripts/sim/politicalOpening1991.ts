@@ -18,7 +18,7 @@ async function main() {
   const NON_PLAYABLE_BOARDS = (
     await import("@/lib/politicalMetrics/seeds/nonPlayableBoards")
   ).getNonPlayableBoards();
-  const { approvalComponent } = await import("@/lib/politicalLegislation/politicalApproval");
+  const { approvalComponent } = await import("@/lib/politicalLegislation/rules/approval");
   const { evaluateModifiers, applyModifiers } = await import("@/lib/utils/approvalModifiers");
   const { getCatalog, baselineLevelFor } = await import("@/lib/politicalLegislation/catalog");
   const { lawTargets, composeTarget, structuralResidual, driftStep } =

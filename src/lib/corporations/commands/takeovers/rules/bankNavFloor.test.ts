@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bankEquity } from "@/lib/banking/balanceSheet";
+import { bankEquity } from "@/lib/banking/rules/balanceSheet";
 import { applyBankNavFloor, bankNavFloorPerShareAnchor, takeoverBankNav } from "./bankNavFloor";
 
 function charter(overrides: Record<string, number> = {}) {

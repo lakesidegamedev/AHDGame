@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 const createInMemoryDb = () => createTransactionalMemoryDb().memory;
-import { bankBalanceSheet } from "@/lib/banking/balanceSheet";
+import { bankBalanceSheet } from "@/lib/banking/rules/balanceSheet";
 import { executeMonetaryOperation } from "./operations";
 
 describe("liquidity injections reach the bank balance sheet", () => {

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { deriveRegionalTexture1991 } from "../derive/opening1991";
 import { getRegionalTexture1991 } from "./regionalTexture1991";
 import { NATIONAL_BASELINES_1991, OPENING_POLITICAL_APPROVAL_1991 } from "./nationalBaselines1991";
-import { approvalComponent } from "@/lib/politicalLegislation/politicalApproval";
+import { approvalComponent } from "@/lib/politicalLegislation/rules/approval";
 import { getCatalog, baselineLevelFor } from "@/lib/politicalLegislation/catalog";
 import { BASELINE_LEVEL_OVERRIDES_1991 } from "@/lib/politicalLegislation/seeds/baselineLevels1991";
 import { US_GEOGRAPHY } from "@/lib/countries/us/geography";

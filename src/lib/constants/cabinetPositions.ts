@@ -26,8 +26,8 @@ import {
   YU_CABINET_POSITIONS,
   UNION_REPUBLIC_CABINET_POSITIONS,
 } from "./easternBlocCabinet";
-import { SCO_CABINET_POSITIONS } from "./scoCabinet";
-import { WAL_CABINET_POSITIONS } from "./walCabinet";
+import { SCO_CABINET_POSITIONS } from "@/lib/countries/sco/data/scoCabinet";
+import { WAL_CABINET_POSITIONS } from "@/lib/countries/wal/data/walCabinet";
 import { CABINET_POSITIONS } from "../countries/us/cabinet/positions";
 import { ECON_COUNTRY_CABINET_POSITIONS } from "./econCountryCabinet";
 import { CA_CABINET_POSITIONS } from "@/lib/countries/ca/cabinet/positions";

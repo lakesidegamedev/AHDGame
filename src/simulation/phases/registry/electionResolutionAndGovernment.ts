@@ -6,7 +6,7 @@ import { TurnLockLostError } from "@/lib/turn/turnLockHolder";
 import { processPlayerIncomeTax } from "@/lib/budget/playerIncomeTax";
 
 import { processCampaignSpendReset } from "@/lib/elections/campaigns/campaignSpendReset";
-import { resolveGeneralElections } from "@/lib/turn/electionResolution";
+import { resolveGeneralElections } from "@/lib/elections/resolution/electionResolution";
 import { closeDueContingentHouseVotes } from "@/lib/elections/resolution/contingentHouseVoteClose";
 import { processPostConversionElections } from "@/lib/turn/postConversionElections";
 import {

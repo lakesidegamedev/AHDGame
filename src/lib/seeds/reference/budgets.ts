@@ -45,7 +45,7 @@ import {
 import { COMMAND_CEILING } from "@/lib/constants/commandEconomyTables";
 import { getEraTrendGdpGrowth } from "@/lib/constants/monetaryEra";
 import { makeSeedSoeState } from "@/lib/economy/soe";
-import { HOUSEHOLD_PRICE_INDEX_BASELINE } from "@/lib/economy/householdPriceIndex";
+import { HOUSEHOLD_PRICE_INDEX_BASELINE } from "@/lib/economy/rules/householdPriceIndex";
 import {
   COUNTRY_POLICY_CONFIGS,
   NATIONAL_DEFAULT_OPTION_INDEXES,

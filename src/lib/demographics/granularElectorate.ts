@@ -432,12 +432,12 @@ function buildUsTurnoutRates(
   turnoutOverlay?: Layer1TurnoutOverlay | null,
   yearCtx?: EraYearContext
 ): Record<GranularDim, Record<string, number>> {
-  let eraRates: Record<string, Record<string, number>> | null = null;
+  let eraRates: ReturnType<typeof getUsTurnoutRatesForYear> | null = null;
   if (yearCtx?.year != null) {
     try {
       eraRates = getUsTurnoutRatesForYear(stateId, yearCtx.year, {
         startingYear: yearCtx.startingYear ?? null,
-      }) as unknown as Record<string, Record<string, number>>;
+      });
     } catch (err) {
       recordEraInterpolationFallback(
         `turnoutRates:US/${stateId}`,
@@ -448,8 +448,7 @@ function buildUsTurnoutRates(
 
   const rates = {} as Record<GranularDim, Record<string, number>>;
   for (const dim of GRANULAR_DIMENSIONS) {
-    const baselines = (eraRates?.[dim] ??
-      (DEMOGRAPHIC_TURNOUT_RATES[dim] as Record<string, number>)) as Record<string, number>;
+    const baselines: Record<string, number> = eraRates?.[dim] ?? DEMOGRAPHIC_TURNOUT_RATES[dim];
     // Legacy dim-keyed modifiers (`modifiers.race.white`) apply natively.
     const dimModifiers = turnoutDoc?.modifiers?.[dim] ?? {};
     const out: Record<string, number> = {};

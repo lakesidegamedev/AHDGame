@@ -8,7 +8,7 @@ import { certifyHu1991FirstCount, HU_1991_COUNTS_COLLECTION } from "./assemblyCo
 import { seatHu1991Assembly } from "./assemblySeating1991";
 
 import { openHu1991Runoff, certifyHu1991Runoff } from "./assemblyRunoff1991";
-import { resolveGeneralElections } from "@/lib/turn/electionResolution";
+import { resolveGeneralElections } from "@/lib/elections/resolution/electionResolution";
 import { registerHu1991PlayerFiling, HU_1991_FILING_LOCKS_COLLECTION } from "./playerFiling1991";
 import {
   openHu1991ByElections,

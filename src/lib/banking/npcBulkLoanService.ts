@@ -22,7 +22,7 @@ import { oid, type TransitionLeg, type TransitionProjection } from "@/lib/bankin
 import { emitTx, type TxInput } from "@/lib/financialTxLog/emit";
 import type { TxThresholds } from "@/lib/db/types/financialTxLog";
 
-import { getCashReserves } from "@/lib/banking/balanceSheet";
+import { getCashReserves } from "@/lib/banking/rules/balanceSheet";
 import {
   BankStageBatchGuardMiss,
   insertBankStageAliases,

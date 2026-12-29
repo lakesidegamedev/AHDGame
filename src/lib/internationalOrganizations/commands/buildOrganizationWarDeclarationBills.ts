@@ -112,7 +112,7 @@ export async function buildOrganizationWarDeclarationBills(params: {
       proposedTurn: currentTurn,
       createdAt: now,
       updatedAt: now,
-    } as unknown as Bill;
+    };
     newBills.push(bill);
     result.set(sponsor.countryId, billId);
   }
