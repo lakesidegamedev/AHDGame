@@ -55,6 +55,7 @@ import { AR_IDENTITY } from "@/lib/countries/ar/identity";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
+import { logger } from "@/lib/observability/logger";
 
 /** Provisional: how many NPP retail banks each eligible country seeds. */
 export const NPC_BANKS_PER_COUNTRY = 2;
@@ -525,7 +526,7 @@ export async function processNpcBankPolicyTurn(
   try {
     banksSeeded = (await seedNpcBanks(db, undefined, { batchReads: true })).created;
   } catch (err) {
-    console.error("[npcBanks] seeding market-economy banks failed", err);
+    logger.warn("npcBanks", "seeding market-economy banks failed", { error: err });
   }
   return { ...(await runNpcBankPolicy(db, turn)), ...(banksSeeded > 0 ? { banksSeeded } : {}) };
 }

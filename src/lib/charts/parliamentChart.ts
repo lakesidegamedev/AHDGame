@@ -14,6 +14,7 @@ import { getOfficeTypeForChamber } from "@/lib/legislature/chamberOfficeType";
 import { officialsCountryScope } from "@/lib/db/electedOfficialScope";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
+import { logger } from "@/lib/observability/logger";
 
 export interface PartySeatsData {
   party: string;
@@ -300,7 +301,7 @@ export async function saveChartAsPNG(svgContent: string, filename: string): Prom
       return `/api/uploads/charts/${fullFilename}`;
     }
   } catch (err) {
-    console.error("[Charts] Failed to save chart as PNG:", err);
+    logger.warn("Charts", "Failed to save chart as PNG", { error: err });
     return null;
   }
 }

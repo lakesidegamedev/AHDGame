@@ -7,6 +7,7 @@ import { buildCorporationExit, type CorporationExitSnapshot } from "./rules";
 import { usersCollection } from "@/lib/db/repositories/users";
 import { corporationHistoryCollection } from "@/lib/db/repositories/corporationHistory";
 import { corporationExitsCollection } from "@/lib/db/repositories/corporationExits";
+import { logger } from "@/lib/observability/logger";
 
 /**
  * Write the exit row for a corporation that has just been deleted. Call it
@@ -72,6 +73,6 @@ export async function recordCorporationExit(
     }
   } catch (error) {
     if (params.strict) throw error;
-    console.error(`[corporation-exit] failed to record exit of ${corporation._id}`, error);
+    logger.error("corporation-exit", `failed to record exit of ${corporation._id}`, error);
   }
 }

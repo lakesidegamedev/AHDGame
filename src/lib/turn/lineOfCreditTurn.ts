@@ -38,6 +38,7 @@ import { corporationsCollection } from "@/lib/db/repositories/corporations";
 
 import { savingsAccountsCollection } from "@/lib/db/repositories/savingsAccounts";
 import { KeyedQueue, runInLanes } from "./settlementLanes";
+import { logger } from "@/lib/observability/logger";
 
 const DEFAULT_PRIME = 2.5;
 
@@ -350,8 +351,9 @@ export async function processLineOfCreditTurn(
   });
 
   if (charactersProcessed > 0) {
-    console.log(
-      `[loc-turn] turn ${turn} summary: processed=${charactersProcessed} ` +
+    logger.info(
+      "loc-turn",
+      `turn ${turn} summary: processed=${charactersProcessed} ` +
         `interestAccrued=${formatNumberForLog(totalInterestAccruedInternal)} internal ` +
         `paymentsApplied=${formatNumberForLog(paymentsInternal)} internal ` +
         `distressedPostTurn=${distressedAfterTurn} ` +

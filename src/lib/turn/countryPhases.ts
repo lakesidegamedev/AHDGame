@@ -157,6 +157,7 @@ import { NEN_ELECTIONS } from "@/lib/countries/nen/elections";
 import { RCA_ELECTIONS } from "@/lib/countries/rca/elections";
 import { JP_BILL_PHASE_SHAPE } from "@/lib/countries/jp/elections/billLifecycle";
 import { getElectionsCollection } from "@/lib/db/collections/elections";
+import { logger } from "@/lib/observability/logger";
 
 /** Countries that need a custom updateGovernmentSeats wrapper (e.g. for legacy seed). */
 const SEAT_UPDATE_OVERRIDES: Partial<Record<CountryId, (currentTurn?: number) => Promise<void>>> = {
@@ -809,8 +810,9 @@ export async function runParliamentaryGovernmentPhases(
     try {
       await runParliamentaryCountry(db, countryId, gameNow, currentTurn, preset);
     } catch (error) {
-      console.error(
-        `[countryPhases] parliamentary phases failed for ${countryId}: ${
+      logger.error(
+        "countryPhases",
+        `parliamentary phases failed for ${countryId}: ${
           error instanceof Error ? error.message : String(error)
         }`
       );

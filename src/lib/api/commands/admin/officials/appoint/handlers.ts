@@ -13,6 +13,7 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import type { Document } from "mongodb";
 import { usersCollection } from "@/lib/db/repositories/users";
+import { logger } from "@/lib/observability/logger";
 
 // POST /api/admin/officials/appoint — Appoints or vacates a character in an elected office position, with admin logging.
 // Auth: requireAdmin
@@ -359,7 +360,7 @@ export async function POST(request: Request) {
         const { checkOfficeHeldAchievements } = await import("@/lib/achievements/triggers");
         await checkOfficeHeldAchievements(character.userId, characterObjectId, official.officeType);
       } catch (e) {
-        console.error("Achievement check failed:", e);
+        logger.warn("handlers", "Achievement check failed", { error: e });
       }
 
       if (official.officeType === "president" || official.officeType === "vicePresident") {

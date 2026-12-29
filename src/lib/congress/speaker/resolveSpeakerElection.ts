@@ -15,6 +15,7 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { congressLeadersCollection } from "@/lib/db/repositories/congressLeaders";
 import { speakerElectionsCollection } from "@/lib/db/repositories/speakerElections";
 import { speakerNominationsCollection } from "@/lib/db/repositories/speakerNominations";
+import { logger } from "@/lib/observability/logger";
 
 export async function resolveSpeakerElection(
   db: Db,
@@ -103,7 +104,7 @@ async function resolveSpeakerElectionInTransaction(
   );
   await afterCommit(db, () =>
     markCongressLeadershipHeld(unboundDb(db), winner.nomineeId.toString(), now).catch((err) =>
-      console.error("[Speaker] Failed to mark congress leadership:", err)
+      logger.warn("Speaker", "Failed to mark congress leadership", { error: err })
     )
   );
   // Atomically claim the close so a concurrent resolver (turn phase racing a

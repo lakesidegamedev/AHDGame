@@ -43,6 +43,7 @@ import type {
 } from "../types";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { logger } from "@/lib/observability/logger";
 
 export const DEFECT_ID = "AHD-sovereign-rollover-wall";
 
@@ -392,8 +393,9 @@ async function applySeries(
     );
     return true;
   } catch (error) {
-    console.error(
-      `[rollover-wall] series ${row.countryId} t${row.maturityTurn} (${row.members.length}) failed:`,
+    logger.error(
+      "rollover-wall",
+      `series ${row.countryId} t${row.maturityTurn} (${row.members.length}) failed`,
       error
     );
     return false;

@@ -14,6 +14,7 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { congressLeadersCollection } from "@/lib/db/repositories/congressLeaders";
 import { bundestagspraesidentNominationsCollection } from "@/lib/db/repositories/bundestagspraesidentNominations";
 import { bundestagspraesidentElectionsCollection } from "@/lib/db/repositories/bundestagspraesidentElections";
+import { logger } from "@/lib/observability/logger";
 
 /**
  * Resolve the open Bundestagspräsident election. Mirrors
@@ -91,7 +92,7 @@ async function resolveBundestagspraesidentElectionInTransaction(
   );
   await afterCommit(db, () =>
     markCongressLeadershipHeld(unboundDb(db), winner.nomineeId.toString(), now).catch((err) =>
-      console.error("[Bundestagspräsident] Failed to mark congress leadership:", err)
+      logger.warn("Bundestagspräsident", "Failed to mark congress leadership", { error: err })
     )
   );
   // Atomically claim the close so a concurrent resolver cannot also announce.

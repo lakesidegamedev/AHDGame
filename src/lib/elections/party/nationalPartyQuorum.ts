@@ -13,6 +13,7 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { nationalPartyElectionsCollection } from "@/lib/db/repositories/nationalPartyElections";
 import { nationalPartyVotesCollection } from "@/lib/db/repositories/nationalPartyVotes";
+import { logger } from "@/lib/observability/logger";
 
 // ─── Quorum Acceleration ─────────────────────────────────────────────────────
 
@@ -211,8 +212,9 @@ export async function applyQuorumAcceleration(
 
   await nationalPartyElectionsCollection(db).bulkWrite(bulkOps);
 
-  console.log(
-    `[NationalPartyElections] Quorum acceleration applied to ${acceleratedIds.length} chair election(s) ` +
+  logger.info(
+    "NationalPartyElections",
+    `Quorum acceleration applied to ${acceleratedIds.length} chair election(s) ` +
       `(>50% members voted, chair seat vacant, timer halved)`
   );
 

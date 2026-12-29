@@ -7,6 +7,7 @@ import {
   type CompletedLedgerTurn,
   ledgerTurnoverByTurnCollection,
 } from "@/lib/db/repositories/ledgerTurnoverByTurn";
+import { logger } from "@/lib/observability/logger";
 
 /**
  * Per-turn, per-account primary-leg turnover for completed turns, so the
@@ -234,7 +235,7 @@ async function loadCompletedTurns(
     );
     await cache.deleteMany({ _id: { $lt: windowStart } });
   } catch (error) {
-    console.warn("[economicVitalSigns] ledger turnover cache write failed:", error);
+    logger.warn("economicVitalSigns", "ledger turnover cache write failed", { error: error });
   }
   return [...byTurn.values()];
 }

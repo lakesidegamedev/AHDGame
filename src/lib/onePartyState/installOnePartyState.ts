@@ -16,6 +16,7 @@ import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficia
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import type { Document } from "mongodb";
+import { logger } from "@/lib/observability/logger";
 
 /**
  * Turn a country into a one-party state.
@@ -149,7 +150,9 @@ export async function installOnePartyState(
     eventType: "regime_escalation",
     title: `${COUNTRY_CONFIGS[countryId]?.name ?? countryId} is reconstituted as a one-party state`,
     details: { subtype: "conversion", path: "forced", targetSystem: "onePartyState" },
-  }).catch((err) => console.error(`${countryId} install history write failed:`, err));
+  }).catch((err) =>
+    logger.warn("installOnePartyState", `${countryId} install history write failed`, { error: err })
+  );
 }
 
 /**

@@ -25,6 +25,7 @@ import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParti
 import { coalitionsCollection } from "@/lib/db/repositories/coalitions";
 import { congressLeadersCollection } from "@/lib/db/repositories/congressLeaders";
 import { partyChartersCollection } from "@/lib/db/repositories/partyCharters";
+import { logger } from "@/lib/observability/logger";
 
 export interface StripPartyMembershipResult {
   charactersUpdated: number;
@@ -63,13 +64,11 @@ async function vacateCongressionalLeadershipForCharacters(
       now
     );
   } catch (err) {
-    console.error(
-      JSON.stringify({
-        error: "congress_leadership_vacate_failed",
-        operation: "strip_party_membership_for_banned_user",
-        details: err instanceof Error ? err.message : "Unknown error",
-      })
-    );
+    logger.warn("stripPartyMembershipForBannedUser", "congress_leadership_vacate_failed", {
+      operation: "strip_party_membership_for_banned_user",
+      details: err instanceof Error ? err.message : "Unknown error",
+      error: err,
+    });
   }
 }
 

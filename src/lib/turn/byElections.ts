@@ -13,6 +13,7 @@ import {
 import { turnToWallClock } from "@/lib/elections/canonicalCycle";
 import { getElectionsCollection } from "@/lib/db/collections/elections";
 import { getElectedOfficialsCollection } from "@/lib/db/collections/electedOfficials";
+import { logger } from "@/lib/observability/logger";
 
 /**
  * By-elections: fill a seat that goes VACANT MID-TERM (resignation, retirement,
@@ -241,7 +242,7 @@ export async function processByElectionWatcher(
   }
 
   if (spawned > 0) {
-    console.log(`[Turn] Spawned ${spawned} governor by-election(s)`);
+    logger.info("Turn", `Spawned ${spawned} governor by-election(s)`);
   }
   return { spawned };
 }

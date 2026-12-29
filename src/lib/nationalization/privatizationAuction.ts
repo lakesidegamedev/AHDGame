@@ -53,6 +53,7 @@ import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { nationalizationAuctionsCollection } from "@/lib/db/repositories/nationalizationAuctions";
+import { logger } from "@/lib/observability/logger";
 
 /**
  * Witness escrow cash that landed on a bidder: a bid moves it into escrow, and a
@@ -682,10 +683,7 @@ export async function processNationalizationAuctions(
       if (r === "sold") sold++;
       else passedIn++;
     } catch (err) {
-      console.error(
-        `[nationalizationAuction] failed to resolve ${auction._id.toString()}:`,
-        err instanceof Error ? err.message : err
-      );
+      logger.error("nationalizationAuction", `failed to resolve ${auction._id.toString()}`, err);
     }
   }
   return { sold, passedIn };

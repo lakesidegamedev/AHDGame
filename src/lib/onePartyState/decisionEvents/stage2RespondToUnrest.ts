@@ -15,6 +15,7 @@ import {
   setStage3Block,
 } from "@/lib/onePartyState/escalationStateMutators";
 import { recordCountryEvent } from "@/lib/turn/history/recordCountryEvent";
+import { logger } from "@/lib/observability/logger";
 
 const openDialogue: DecisionOption = {
   id: "openDialogue",
@@ -87,7 +88,11 @@ const selectiveConcession: DecisionOption = {
         subtype: "selective_concession",
         bannedPartyId: partyId,
       },
-    }).catch((err) => console.error(`${ctx.countryId} selective_concession history failed:`, err));
+    }).catch((err) =>
+      logger.warn("stage2RespondToUnrest", `${ctx.countryId} selective_concession history failed`, {
+        error: err,
+      })
+    );
   },
 };
 

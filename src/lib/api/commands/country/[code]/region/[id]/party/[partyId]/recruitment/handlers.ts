@@ -38,6 +38,7 @@ import {
 import { statesCollection } from "@/lib/db/repositories/states";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
+import { logger } from "@/lib/observability/logger";
 
 // GET /api/country/[code]/region/[id]/party/[partyId]/recruitment — Return NPP recruitment status and slot info for state leadership
 // Auth: requireAuthWithCharacter
@@ -419,8 +420,9 @@ export async function POST(
         await nppsCollection(db).insertOne(npp, { session });
       });
 
-      console.log(
-        `[NPP Recruitment] State leadership ${auth.character.name} recruited ${name} in ${state.name} for ${party.name}`
+      logger.info(
+        "NPP Recruitment",
+        `State leadership ${auth.character.name} recruited ${name} in ${state.name} for ${party.name}`
       );
 
       return NextResponse.json({

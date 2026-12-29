@@ -87,6 +87,7 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { getCountryState } from "@/lib/countryState";
+import { logger } from "@/lib/observability/logger";
 
 /**
  * Routine agenda review interval, measured in game-calendar years (48 turns).
@@ -345,8 +346,9 @@ async function computeAndPersistGoverningAgenda(
         performance.favorabilityDelta,
         now
       );
-      console.log(
-        `[nppAutonomy] ${countryId}: performance ${performance.score.toFixed(2)} → favorability ${performance.favorabilityDelta >= 0 ? "+" : ""}${performance.favorabilityDelta.toFixed(1)} across ${nudged} NPP(s)`
+      logger.info(
+        "nppAutonomy",
+        `${countryId}: performance ${performance.score.toFixed(2)} → favorability ${performance.favorabilityDelta >= 0 ? "+" : ""}${performance.favorabilityDelta.toFixed(1)} across ${nudged} NPP(s)`
       );
     }
   }
@@ -434,9 +436,9 @@ async function computeAndPersistGoverningAgenda(
   if (commitment && review) {
     agenda.items = commitment.agenda;
     const { achieved, revised, failed, active } = review.verdicts;
-    console.log(
-      `[nppAutonomy] ${countryId}: V5 goals — ${commitment.goals.length} committed ` +
-        `(achieved ${achieved}, revised ${revised}, failed ${failed}, held ${active})`
+    logger.info(
+      "nppAutonomy",
+      `${countryId}: V5 goals: ${commitment.goals.length} committed (achieved ${achieved}, revised ${revised}, failed ${failed}, held ${active})`
     );
   }
 

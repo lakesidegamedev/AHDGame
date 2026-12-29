@@ -311,10 +311,13 @@ export async function applyGeneralElectionAftermath({
       logger.error("Turn", "Failed to update politician pages", err)
     );
 
-  console.log(
-    `[Turn] Election ${election._id} (${election.electionType}/${election.state}) resolved — ` +
-      `${winnerCandidateIds.size} winner(s), ${candidateIds.length - winnerCandidateIds.size} loser(s)`
-  );
+  logger.info("Turn", "Election resolved", {
+    electionId: String(election._id),
+    electionType: election.electionType,
+    state: election.state,
+    winners: winnerCandidateIds.size,
+    losers: candidateIds.length - winnerCandidateIds.size,
+  });
 
   if (election.electionType === "house") {
     await spawnHouseElection(db, election, now);

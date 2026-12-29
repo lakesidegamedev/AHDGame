@@ -1,4 +1,5 @@
 import { servicesConfig } from "@/lib/config/services";
+import { logger } from "@/lib/observability/logger";
 
 export type PlatformEventType = "turn:completed" | "turn:failed";
 
@@ -39,6 +40,6 @@ export async function publishPlatformEvent(
       // The existing turn result remains authoritative when the optional bus is down.
     }
   }
-  console.warn("[platform-events] delivery failed", { type: event.type, id: event.id, attempts });
+  logger.warn("platform-events", "delivery failed", { type: event.type, id: event.id, attempts });
   return false;
 }

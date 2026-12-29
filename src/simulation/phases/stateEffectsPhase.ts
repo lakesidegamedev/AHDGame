@@ -82,6 +82,7 @@ import { RESET_V2_READY } from "@/lib/resetVersions/availability";
 import { RESET_V2_COUNTRIES, resetSystemVersionsForCountry } from "@/lib/resetVersions/rules";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { legislationTypesCollection } from "@/lib/db/repositories/legislationTypes";
+import { logger } from "@/lib/observability/logger";
 
 function resolveDriftCadence(configured: string | undefined, simSandbox: boolean): number {
   if (simSandbox) return 1;
@@ -99,7 +100,7 @@ async function runEraCheckpointsTurnSafe(
       ? processEraCheckpointsTurn(db, turn, "US")
       : processEraCheckpointsTurn(db, turn, "US", legTypes));
   } catch (err) {
-    console.error("[eraCheckpoints] turn processing failed:", err);
+    logger.warn("eraCheckpoints", "turn processing failed", { error: err });
   }
 }
 
@@ -608,8 +609,9 @@ export async function executeStateEffectsAndNationalAggregation(
       charactersProcessed: bucketDecayResult.charactersProcessed,
       nppsProcessed: bucketDecayResult.nppsProcessed,
     };
-    console.log(
-      `[Turn] Bucket approval decay: ${bucketDecayResult.charactersProcessed} characters, ${bucketDecayResult.nppsProcessed} NPPs`
+    logger.info(
+      "Turn",
+      `Bucket approval decay: ${bucketDecayResult.charactersProcessed} characters, ${bucketDecayResult.nppsProcessed} NPPs`
     );
   }
 

@@ -2,6 +2,7 @@ import type { Db, ObjectId } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import { createNotifications, type NotificationInput } from "@/lib/notifications";
 import { charactersCollection } from "@/lib/db/repositories/characters";
+import { logger } from "@/lib/observability/logger";
 
 /**
  * Broadcast one in-game notification to every resident *player* of a country —
@@ -30,6 +31,6 @@ export async function notifyCountryResidents(
     }
     await createNotifications([...userIds.values()].map((userId) => ({ ...input, userId })));
   } catch (err) {
-    console.error("[notifyCountryResidents] broadcast failed:", err);
+    logger.warn("notifyCountryResidents", "broadcast failed", { error: err });
   }
 }

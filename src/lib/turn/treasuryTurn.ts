@@ -97,6 +97,7 @@ import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+import { logger } from "@/lib/observability/logger";
 
 /** Concurrent country settlements; a shared payee or pool still orders them. */
 const TREASURY_LANES = 12;
@@ -749,9 +750,9 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     let current = b.treasuryBalance;
     if (current == null) {
       current = 0;
-      console.warn(
-        `[treasuryTurn] ${String(b._id)} had null treasuryBalance; ` +
-          `initializing to 0 (cash unknown; bond stock untouched). Seed/backfill missed this budget.`
+      logger.warn(
+        "treasuryTurn",
+        `${String(b._id)} had null treasuryBalance; initializing to 0 (cash unknown; bond stock untouched). Seed or backfill missed this budget.`
       );
     }
 

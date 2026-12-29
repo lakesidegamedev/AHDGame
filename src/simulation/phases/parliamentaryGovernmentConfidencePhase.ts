@@ -8,6 +8,7 @@ import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { getParliamentaryCountryIds } from "@/lib/turn/parliamentaryGovernment";
 import { tickParliamentaryGovernmentConfidence } from "@/lib/countries/uk/confidence/confidenceGaugeStore";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
+import { logger } from "@/lib/observability/logger";
 
 /** Tick shared confidence after the parliamentary government has been resolved. */
 export async function runParliamentaryGovernmentConfidencePhase(
@@ -27,7 +28,7 @@ export async function runParliamentaryGovernmentConfidencePhase(
   try {
     await tickParliamentaryGovernmentConfidence(db, { countryIds, now, turn, preset });
   } catch (error) {
-    console.error("[turn] parliamentary government confidence tick failed:", error);
+    logger.warn("turn", "parliamentary government confidence tick failed", { error: error });
   }
   // UK's legacy gauge and every shared tick have already run. End the election turn at 50.
   await resetCompletedSnapConfidence(db, completedSnaps, now);

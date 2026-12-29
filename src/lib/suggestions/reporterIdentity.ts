@@ -5,6 +5,7 @@ import { getDiscordAvatarUrl, toAbsoluteUploadUrl } from "@/lib/discord";
 import { discordSubmitPrimaryLabel } from "@/lib/suggestions/discordSubmitAttribution";
 import { loadReporterDisplayMap } from "@/lib/suggestions/reporterDisplay";
 import { usersCollection } from "@/lib/db/repositories/users";
+import { logger } from "@/lib/observability/logger";
 
 /** Name and avatar shown as the author line of a suggestion's Discord post. */
 export interface SuggestionReporterIdentity {
@@ -65,7 +66,7 @@ export async function resolveSuggestionReporterIdentity(
       }
     }
   } catch (err) {
-    console.error("[Suggestions] Reporter identity lookup failed:", err);
+    logger.warn("Suggestions", "Reporter identity lookup failed", { error: err });
   }
   return undefined;
 }

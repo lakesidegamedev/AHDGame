@@ -22,6 +22,7 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { governmentApprovalsCollection } from "@/lib/db/repositories/governmentApprovals";
 import { militaryUnitsCollection } from "@/lib/db/repositories/militaryUnits";
 import { battleDeclarationsCollection } from "@/lib/db/repositories/battleDeclarations";
+import { logger } from "@/lib/observability/logger";
 
 export interface AutonomousWarCommandResult {
   acted: boolean;
@@ -192,7 +193,7 @@ export async function prepareAutonomousWarEntry(
     try {
       approvalRating = await recomputeNationalApproval(db, countryId);
     } catch (err) {
-      console.error(`[warEntry] could not measure ${countryId} approval:`, err);
+      logger.error("warEntry", `could not measure ${countryId} approval`, err);
       return { ready: false, deployedUnits: 0, reason: "Public approval could not be measured." };
     }
   }
@@ -200,7 +201,7 @@ export async function prepareAutonomousWarEntry(
   // is FALSE, so a malformed metric poisoning the population-weighted average
   // would wave the country into the war instead of holding it out.
   if (!Number.isFinite(approvalRating)) {
-    console.error(`[warEntry] ${countryId} approval measured as ${approvalRating}`);
+    logger.error("warEntry", `${countryId} approval measured as ${approvalRating}`);
     return { ready: false, deployedUnits: 0, reason: "Public approval could not be measured." };
   }
   if (approvalRating < ENTRY_MIN_APPROVAL) {

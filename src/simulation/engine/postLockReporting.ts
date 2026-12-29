@@ -3,6 +3,7 @@ import type { TurnLog, TurnPhaseTelemetryMap } from "@/lib/db/types";
 import { createTurnPhaseRuntime } from "@/simulation/engine/turnPhaseRuntime";
 import type { TurnExecutionContext, TurnPhaseRuntime } from "@/simulation/engine/types";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { logger } from "@/lib/observability/logger";
 
 /**
  * Reporting phases that run after the turn commits and releases its lock.
@@ -114,7 +115,7 @@ export async function runPostLockReporting(input: {
     }
     if (!current) {
       reason ??= `a newer turn started before ${step.key} ran`;
-      console.warn(`[post-lock] turn ${turn}: ${reason}; skipping the remaining reporting phases`);
+      logger.warn("post-lock", `turn ${turn}: ${reason}; skipping the remaining reporting phases`);
       for (const remaining of steps.slice(index)) {
         for (const phase of remaining.phases) {
           await runtime.markPhaseSkipped(phase, "conditional", NEWER_TURN_STARTED_MESSAGE);
@@ -128,7 +129,7 @@ export async function runPostLockReporting(input: {
       // runPhase already isolates phase failures; this only catches a step's
       // own glue code. A reporting step must never fail a committed turn.
       const message = error instanceof Error ? error.message : String(error);
-      console.error(`[post-lock] turn ${turn}: ${step.key} failed: ${message}`, error);
+      logger.error("post-lock", `turn ${turn}: ${step.key} failed: ${message}`, error);
       warnings.push(`${step.key}: ${message}`);
     }
   }

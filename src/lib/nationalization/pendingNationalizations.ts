@@ -22,6 +22,7 @@ import {
   SpecialEconomicZoneProtectionError,
   ZONE_NATIONALIZATION_ERROR,
 } from "./specialEconomicZone";
+import { logger } from "@/lib/observability/logger";
 
 export async function processPendingNationalizations(
   db: Db,
@@ -44,10 +45,7 @@ export async function processPendingNationalizations(
       // Isolate failures (e.g. a fair-tier taking the treasury cannot afford):
       // leave the pending in place to retry next turn rather than aborting the
       // whole sweep / corp turn. Mirrors the per-item resilience of the vote sweep.
-      console.error(
-        `[pendingNationalization] failed to resolve ${pending._id.toString()}:`,
-        err instanceof Error ? err.message : err
-      );
+      logger.error("pendingNationalization", `failed to resolve ${pending._id.toString()}`, err);
     }
   }
 

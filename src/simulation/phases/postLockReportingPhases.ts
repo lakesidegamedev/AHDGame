@@ -316,7 +316,7 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
             appendCountryTurnTelemetry(db, longHorizonCtx, newTurn, observedAt),
             appendSecurityTelemetry(db, longHorizonCtx, newTurn, observedAt),
           ]).catch((error) => {
-            console.error("[researchTelemetry] write failed", error);
+            logger.warn("researchTelemetry", "write failed", { error: error });
           });
         }),
         runSnapshot("portfolioSnapshot", () =>

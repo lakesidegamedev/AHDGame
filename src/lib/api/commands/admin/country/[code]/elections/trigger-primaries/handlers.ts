@@ -50,6 +50,7 @@ import {
   findUsPresidentialPairIds,
   hasUnfinishedUsNominations,
 } from "@/lib/countries/us/usPresidentialNomination";
+import { logger } from "@/lib/observability/logger";
 
 export async function POST(request: Request, { params }: { params: Promise<{ code: string }> }) {
   try {
@@ -343,8 +344,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
         );
     }
 
-    console.log(
-      `[Admin] Triggered primaries for ${inPrimary.length} election(s), ` +
+    logger.info(
+      "Admin",
+      `Triggered primaries for ${inPrimary.length} election(s), ` +
         `${snapshotCount} snapshots recorded, ${totalEliminated} losers removed`
     );
 

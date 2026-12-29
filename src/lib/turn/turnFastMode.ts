@@ -1,7 +1,7 @@
-import * as Sentry from "@sentry/nextjs";
 import { getDb } from "@/lib/mongodb";
 import { getGameStateCollection } from "@/lib/db/collections";
 import { getGameState, invalidateGameStateCache } from "@/lib/gameState";
+import { logger } from "@/lib/observability/logger";
 
 // ─── Fast mode toggle ─────────────────────────────────────────────────────────
 
@@ -33,7 +33,7 @@ export async function toggleFastMode(): Promise<{
     const { restartCronWithSchedule } = await import("@/lib/cron");
     const restarted = await restartCronWithSchedule();
 
-    console.log(`[Turn System] Fast mode ${newFastModeState ? "enabled" : "disabled"}`);
+    logger.info("Turn System", `Fast mode ${newFastModeState ? "enabled" : "disabled"}`);
     return {
       success: true,
       message:
@@ -42,8 +42,7 @@ export async function toggleFastMode(): Promise<{
       fastMode: newFastModeState,
     };
   } catch (error) {
-    console.error("[Turn System] Error toggling fast mode:", error);
-    Sentry.captureException(error, { tags: { component: "turnSystem", op: "toggleFastMode" } });
+    logger.error("turnSystem", "Error toggling fast mode", error, { op: "toggleFastMode" });
     return {
       success: false,
       message: `Failed to toggle fast mode: ${error instanceof Error ? error.message : "Unknown error"}`,

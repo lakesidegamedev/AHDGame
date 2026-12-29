@@ -1,4 +1,5 @@
 import { serverEnv } from "@/lib/config/read";
+import { logger } from "@/lib/observability/logger";
 
 /**
  * Which minute of the hour (UTC) a world takes its turn.
@@ -23,7 +24,7 @@ export function resolveTurnCronMinute(env: NodeJS.ProcessEnv = serverEnv()): Tur
   if (!raw) return 0;
   if (raw === "0" || raw === "00") return 0;
   if (raw === "30") return 30;
-  console.warn(`[Cron] TURN_CRON_MINUTE=${raw} is not 0 or 30; using 0`);
+  logger.warn("Cron", `TURN_CRON_MINUTE=${raw} is not 0 or 30; using 0`);
   return 0;
 }
 

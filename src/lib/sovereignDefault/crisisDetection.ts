@@ -37,6 +37,7 @@ import { applyPopulistSurgeOnCrisis } from "./political/applyPopulistSurge";
 import { getCountryAccessFromDb } from "@/lib/countryAccess";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { sovereignCrisisDecisionsCollection } from "@/lib/db/repositories/sovereignCrisisDecisions";
+import { logger } from "@/lib/observability/logger";
 
 const MS_PER_HOUR = 60 * 60 * 1000;
 
@@ -222,7 +223,9 @@ async function evaluateSovereignAuctionWork(
         realtimeMs,
       });
     } catch (err) {
-      console.error("npcExecutiveAutoPropose threw at crisis-fire", err);
+      logger.warn("crisisDetection", "npcExecutiveAutoPropose threw at crisis-fire", {
+        error: err,
+      });
     }
 
     await applyPopulistSurgeOnCrisis(db, countryCode);

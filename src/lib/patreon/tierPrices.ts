@@ -5,6 +5,7 @@ import {
   type PaidPatreonTier,
   type PatreonTierPrice,
 } from "@/lib/patreon/tierPriceFormat";
+import { logger } from "@/lib/observability/logger";
 
 export { FALLBACK_TIER_PRICES, formatMonthlyPrice };
 export type { PaidPatreonTier, PatreonTierPrice };
@@ -57,7 +58,7 @@ async function refresh(): Promise<void> {
   } catch (error) {
     // Keep the last known prices; retry on the next request after a short wait.
     c.at = Date.now() - TTL_MS + 5 * 60 * 1000;
-    console.warn("[patreon] tier price refresh failed", error);
+    logger.warn("patreon", "tier price refresh failed", { error: error });
   }
 }
 

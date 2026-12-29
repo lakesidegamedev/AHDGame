@@ -16,6 +16,7 @@ import { getCharactersCollection } from "@/lib/db/collections/characters";
 import { getNppsCollection } from "@/lib/db/collections/npps";
 import { getGameStateCollection } from "@/lib/db/collections/gameState";
 import { getElectionsCollection } from "@/lib/db/collections/elections";
+import { logger } from "@/lib/observability/logger";
 
 /** Current game turn, or null when game state is unreadable. */
 async function readCurrentTurn(db: Db): Promise<number | null> {
@@ -132,8 +133,9 @@ export async function processPresidentialSuccession(
     );
     if (!vpCharacter) return false;
     if (hasReachedExecutiveTermLimit(vpCharacter, usCountryId)) {
-      console.warn(
-        `[Turn] Presidential succession blocked: VP ${vpRecord.characterId.toString()} has already reached the presidential term limit in ${countryId}`
+      logger.warn(
+        "Turn",
+        `Presidential succession blocked: VP ${vpRecord.characterId.toString()} has already reached the presidential term limit in ${countryId}`
       );
       return false;
     }
@@ -199,7 +201,7 @@ export async function processPresidentialSuccession(
       const { checkOfficeHeldAchievements } = await import("@/lib/achievements/triggers");
       await checkOfficeHeldAchievements(vpCharacter.userId, vpRecord.characterId, "president");
     } catch (e) {
-      console.error("President achievement check failed:", e);
+      logger.warn("presidentialSuccession", "President achievement check failed", { error: e });
     }
 
     await createNotifications([

@@ -11,6 +11,7 @@ import { DECOLONIZATION_ROSTER_RULE_IDS, runTransition } from "@/lib/world/trans
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { appliedWorldTransitionsCollection } from "@/lib/db/repositories/appliedWorldTransitions";
 import type { Document } from "mongodb";
+import { logger } from "@/lib/observability/logger";
 
 /** Collection recording which transitions have already fired, for idempotency. */
 
@@ -81,10 +82,9 @@ export async function processDecolonizationTurn(
     } catch (error) {
       // One rule failing must not stop the rest of the roster — the same
       // per-item isolation the parliamentary country loop needed.
-      console.error(
-        `[decolonization] rule ${ruleId} failed: ${
-          error instanceof Error ? error.message : String(error)
-        }`
+      logger.error(
+        "decolonization",
+        `rule ${ruleId} failed: ${error instanceof Error ? error.message : String(error)}`
       );
     }
   }

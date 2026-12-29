@@ -15,6 +15,7 @@ import { campaignsCollection } from "@/lib/db/repositories/campaigns";
 import type { Document } from "mongodb";
 import { slateCandidatesCollection } from "@/lib/db/repositories/slateCandidates";
 import { recruitmentSlatesCollection } from "@/lib/db/repositories/recruitmentSlates";
+import { logger } from "@/lib/observability/logger";
 
 export interface SlateOverrideMaps {
   /** `${partyId}:${electionId}` for every race a chair is actively slating. */
@@ -206,8 +207,9 @@ export async function reconcileSlateMoves(
 
   for (const { cand, npp } of toWithdraw) {
     ctx.nppCandidacies.delete(npp._id.toString());
-    console.log(
-      `[Turn] Slate move: withdrew ${npp.name} from ${cand.electionId.toString()} (chair moved to a slated race)`
+    logger.info(
+      "Turn",
+      `Slate move: withdrew ${npp.name} from ${cand.electionId.toString()} (chair moved to a slated race)`
     );
   }
 

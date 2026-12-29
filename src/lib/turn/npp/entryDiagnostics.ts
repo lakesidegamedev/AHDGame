@@ -16,6 +16,7 @@ import type {
 } from "@/lib/db/types/marketFormation";
 import { NPP_MARKET_ENTRY_FUNNEL_RETENTION_TURNS } from "./entryFunnelSnapshot";
 import { nppMarketEntryFunnelsCollection } from "@/lib/db/repositories/nppMarketEntryFunnels";
+import { logger } from "@/lib/observability/logger";
 
 export type {
   NppMarketEntryDiagnostic,
@@ -317,7 +318,7 @@ export async function persistNppMarketEntryFunnelBestEffort(
   try {
     await persistNppMarketEntryFunnel(db, turn, now, diagnostics);
   } catch (error) {
-    console.warn("[npp-entry-funnel] Failed to persist diagnostic snapshot", error);
+    logger.warn("npp-entry-funnel", "Failed to persist diagnostic snapshot", { error: error });
   }
 }
 

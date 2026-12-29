@@ -26,6 +26,7 @@ import { nationalPartyCandidatesCollection } from "@/lib/db/repositories/nationa
 import { nationalCommitteeCandidatesCollection } from "@/lib/db/repositories/nationalCommitteeCandidates";
 import { statePartyElectionsCollection } from "@/lib/db/repositories/statePartyElections";
 import { nationalCommitteeElectionsCollection } from "@/lib/db/repositories/nationalCommitteeElections";
+import { logger } from "@/lib/observability/logger";
 
 /**
  * Move an Independent player's live governmental candidacies onto the party
@@ -517,14 +518,11 @@ export async function cleanupPartyPositionsOnSwitch(
     } catch (err) {
       // A failure to open the follow-up election must not roll back the party
       // switch itself, which has already been applied by the caller.
-      console.error(
-        JSON.stringify({
-          error: "leadership_election_open_failed",
-          operation: "cleanup_party_positions_on_switch",
-          characterId: characterId.toString(),
-          details: err instanceof Error ? err.message : "Unknown error",
-        })
-      );
+      logger.warn("electionCandidacy", "leadership_election_open_failed", {
+        operation: "cleanup_party_positions_on_switch",
+        characterId: characterId.toString(),
+        error: err,
+      });
     }
   }
 
@@ -676,8 +674,9 @@ export async function sweepPartyMismatchedCandidates(): Promise<number> {
   });
 
   if (toWithdraw.length > 0) {
-    console.log(
-      `[Turn] sweepPartyMismatchedCandidates: withdrew ${toWithdraw.length} stale-party candidacies`
+    logger.info(
+      "Turn",
+      `sweepPartyMismatchedCandidates: withdrew ${toWithdraw.length} stale-party candidacies`
     );
   }
 

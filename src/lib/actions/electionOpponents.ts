@@ -27,6 +27,7 @@ import { statesCollection } from "@/lib/db/repositories/states";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { electionsCollection } from "@/lib/db/repositories/elections";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
+import { logger } from "@/lib/observability/logger";
 
 /** A rival candidate as the poll and the opponent summary see them. */
 export interface OpponentForShare {
@@ -270,7 +271,7 @@ export async function getElectionOpponents(
 
     return null;
   } catch (err) {
-    console.error("[getElectionOpponents]", err);
+    logger.warn("getElectionOpponents", "", { error: err });
     return null;
   }
 }

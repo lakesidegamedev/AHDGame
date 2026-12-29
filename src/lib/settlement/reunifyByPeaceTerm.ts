@@ -21,6 +21,7 @@ import type { SettlementCrisisDoc } from "@/lib/db/types/settlementCrisis";
 import { getSettlementCrisesCollection } from "@/lib/db/collections";
 import { actuateSettlementOutcome } from "@/lib/settlement/actuate";
 import { emitSettlementWire } from "@/lib/settlement/emitWire";
+import { logger } from "@/lib/observability/logger";
 
 export interface ReunifyByTermResult {
   actuated: boolean;
@@ -104,9 +105,11 @@ export async function reunifyByPeaceTerm(
   // whose caller discards the outcome. The settlement is not lost -- no completion
   // was stamped, so the next sweep resumes it and announces it then -- but that is
   // an hour away and invisible until it happens, so the attempt is logged now.
-  console.error(
-    `[Settlement] reunification by peace term did not complete for ${conflictId}:`,
-    result.error ?? "no reason given"
+  logger.error(
+    "Settlement",
+    `reunification by peace term did not complete for ${conflictId}`,
+    undefined,
+    { reason: result.error ?? "no reason given" }
   );
   return { actuated: false, deferred: true, error: result.error };
 }

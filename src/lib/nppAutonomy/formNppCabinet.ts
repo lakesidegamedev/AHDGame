@@ -39,6 +39,7 @@ import { governingArchetypeModifiers } from "./governingArchetype";
 import { nppAutonomyAtLeast } from "./featureFlag";
 import { tallySeatsByParty } from "@/lib/turn/parliamentaryGovernment";
 import { nppsCollection } from "@/lib/db/repositories/npps";
+import { logger } from "@/lib/observability/logger";
 
 /** Economic/social ideology axis half-range (~-5..+5), matching governingAgenda. */
 const POLICY_SCALE = 5;
@@ -356,8 +357,9 @@ export async function formNppCabinet(
   }
 
   if (assigned.length > 0) {
-    console.log(
-      `[nppAutonomy] ${countryId}: NPP government filled ${assigned.length} cabinet post(s) (bloc lead ${governingPartyId})`
+    logger.info(
+      "nppAutonomy",
+      `${countryId}: NPP government filled ${assigned.length} cabinet post(s) (bloc lead ${governingPartyId})`
     );
   }
 

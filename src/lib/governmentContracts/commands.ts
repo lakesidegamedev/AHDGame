@@ -59,6 +59,7 @@ import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { stateResourceCapacityCollection } from "@/lib/db/repositories/stateResourceCapacity";
 import type { Document } from "mongodb";
 import { extractionContractsCollection } from "@/lib/db/repositories/extractionContracts";
+import { logger } from "@/lib/observability/logger";
 
 /**
  * When live plant floors rise past a frozen open-tender maximum (yen-scale GDP drift or
@@ -269,10 +270,9 @@ export async function publishTender(
       await notifyTenderBidders(db, { ...t, status: "open" }, turn, now);
     } catch (notificationError) {
       // Discovery is a non-fatal side effect after the tender is durably open.
-      console.error(
-        "[government-contract-opportunities] Notification delivery failed:",
-        notificationError
-      );
+      logger.warn("government-contract-opportunities", "Notification delivery failed", {
+        error: notificationError,
+      });
     }
     return t._id;
   } catch (error) {

@@ -23,6 +23,7 @@ import { withBondPoolLedgerSnapshot } from "@/lib/bonds/marketPoolLedger";
 import { recoverAllQueuedPayouts, loadQueuedPayoutAuditContext } from "./queuedPayoutSettlement";
 import { recoverAllFundFloatSettlements } from "./fundFloatSettlement";
 import { type FloatAuditContext } from "./fundFloatTradePlan";
+import { logger } from "@/lib/observability/logger";
 export { executeFundShareBuy, type FundShareBuyBatch } from "./fundFloatBuyExecution";
 import {
   processQueuedRedemptions,
@@ -1438,7 +1439,7 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
 
   if (timingOn) {
     const total = passTimings.reduce((s, [, ms]) => s + ms, 0);
-    console.log(`[indexfund-timing] total=${total}ms ${JSON.stringify(passTimings)}`);
+    logger.info("indexfund-timing", `total=${total}ms ${JSON.stringify(passTimings)}`);
   }
 
   return result;

@@ -18,6 +18,7 @@ import { usersCollection } from "@/lib/db/repositories/users";
 import { conflictsCollection } from "@/lib/db/repositories/conflicts";
 import { wealthListSnapshotsCollection } from "@/lib/db/repositories/wealthListSnapshots";
 import { analyticsRecordsCollection } from "@/lib/db/repositories/analyticsRecords";
+import { logger } from "@/lib/observability/logger";
 
 type WorldEventType = "election" | "war" | "bill_passed" | "crisis" | "record_wealth";
 
@@ -180,6 +181,6 @@ export async function captureTurnPosthog(input: {
     await captureWorldDepthPosthog({ db, turn, iteration: input.iteration });
     await flushServerPosthog();
   } catch (error) {
-    console.warn("[PostHog] Turn telemetry failed", error);
+    logger.warn("PostHog", "Turn telemetry failed", { error: error });
   }
 }

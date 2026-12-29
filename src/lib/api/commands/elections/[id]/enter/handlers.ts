@@ -80,6 +80,7 @@ import { electionCandidatesCollection } from "@/lib/db/repositories/electionCand
 import { campaignsCollection } from "@/lib/db/repositories/campaigns";
 import { slateCandidatesCollection } from "@/lib/db/repositories/slateCandidates";
 import { boundSession, withSessionDb } from "@/lib/db/sessionDb";
+import { logger } from "@/lib/observability/logger";
 
 const hu1991EntryBody = z
   .object({
@@ -767,7 +768,7 @@ export async function POST(request: Request, { params }: RouteParams) {
       const { checkElectionEntryAchievements } = await import("@/lib/achievements/triggers");
       await checkElectionEntryAchievements(new ObjectId(user.userId), character._id, election);
     } catch (e) {
-      console.error("Achievement check failed:", e);
+      logger.warn("handlers", "Achievement check failed", { error: e });
     }
 
     const raceLabel = formatRaceInRegion(election.electionType, election.state, electionCountry);

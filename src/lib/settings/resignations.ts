@@ -44,6 +44,7 @@ import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
 import { congressLeadersCollection } from "@/lib/db/repositories/congressLeaders";
 import { statePartyCandidatesCollection } from "@/lib/db/repositories/statePartyCandidates";
 import { parliamentaryGovernmentsCollection } from "@/lib/db/repositories/parliamentaryGovernments";
+import { logger } from "@/lib/observability/logger";
 
 const PARTY_LEADERSHIP_FIELDS = ["chairId", "viceChairId", "treasurerId"] as const;
 type PartyLeadershipField = (typeof PARTY_LEADERSHIP_FIELDS)[number];
@@ -862,7 +863,7 @@ async function resignAllPositionsInTransaction(
     };
   }
 
-  console.log(`[Settings] ${freshCharacter.name} resigned all positions:`, resigned);
+  logger.info("Settings", `${freshCharacter.name} resigned all positions`, { resigned });
   return {
     message: `Successfully resigned from ${resigned.length} position(s).`,
     resigned,

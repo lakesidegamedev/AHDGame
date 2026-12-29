@@ -45,6 +45,7 @@ import { electionsCollection } from "@/lib/db/repositories/elections";
 import { campaignsCollection } from "@/lib/db/repositories/campaigns";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { formatRaceRegion } from "@/lib/utils/raceLocationLabel";
+import { logger } from "@/lib/observability/logger";
 
 const COST_ACTIONS = 1;
 
@@ -451,7 +452,7 @@ async function checkActiveCampaignSeason(stateId: string, countryId?: string): P
 
     return activeElection !== null;
   } catch (error) {
-    console.error("[Canvassing API] Error checking campaign season:", error);
+    logger.warn("Canvassing API", "Error checking campaign season", { error: error });
     return false;
   }
 }

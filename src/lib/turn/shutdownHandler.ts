@@ -47,7 +47,7 @@ export function installGracefulShutdown(deps: GracefulShutdownDeps = {}): void {
   const handle = (signal: NodeJS.Signals): Promise<void> => {
     if (shuttingDown) return Promise.resolve();
     shuttingDown = true;
-    console.log(`[shutdown] ${signal} received — stopping cron and releasing turn lock`);
+    logger.info("shutdown", `${signal} received, stopping cron and releasing turn lock`);
 
     return (async () => {
       try {

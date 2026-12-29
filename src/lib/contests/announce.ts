@@ -8,6 +8,7 @@ import type { ContestKind, ContestStanding, ContestWinner } from "@/lib/db/types
 import { createSystemNewsPost } from "@/lib/news";
 import { createNotifications, type NotificationInput } from "@/lib/notifications";
 import { CONTEST_KIND_TITLES } from "./prize";
+import { logger } from "@/lib/observability/logger";
 
 export interface SettledRoundResult {
   kind: ContestKind;
@@ -118,7 +119,7 @@ export async function announceContestResults(
       title: "Weekly contest results",
     });
   } catch (err) {
-    console.error("[contests] results post failed", err);
+    logger.warn("contests", "results post failed", { error: err });
   }
   await createNotifications(contestResultNotifications(results, userIdByCharacter));
 }

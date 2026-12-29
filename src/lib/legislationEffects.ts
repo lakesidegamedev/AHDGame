@@ -55,6 +55,7 @@ import { billsCollection } from "@/lib/db/repositories/bills";
 import type { Document } from "mongodb";
 import { legislationTypesCollection } from "@/lib/db/repositories/legislationTypes";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
+import { logger } from "@/lib/observability/logger";
 
 /** National pseudo-state ids (federal, uk_national, …) vs real sub-national regions (XB, TX, …). */
 function getNonPolicyProvisionScope(stateId: string | undefined): "national" | "state" {
@@ -214,7 +215,7 @@ export async function applyLegislationEffect(
               );
             }
           } catch (err) {
-            console.error("[legislationEffects] nationalization snapshot failed:", err);
+            logger.warn("legislationEffects", "nationalization snapshot failed", { error: err });
           }
           // Legislative nationalization (spec §9.2): passage IS the authorization.
           await applyNationalizeProvision(db, countryId, p);
@@ -300,8 +301,9 @@ export async function applyLegislationEffect(
             // Logged because the divergence is otherwise invisible: the bill is still
             // marked passed and still announces itself as passed, and only the absence
             // of a conflict would say the war never opened.
-            console.warn(
-              `[legislationEffects] declaration ${String(bill._id)} dropped: ${
+            logger.warn(
+              "legislationEffects",
+              `declaration ${String(bill._id)} dropped: ${
                 alliedNow
                   ? `${countryId} and ${p.targetCountry} are now both in ${alliedNow}`
                   : `${p.targetCountry} has no active territory`
@@ -342,8 +344,9 @@ export async function applyLegislationEffect(
                 // Idempotent: joinSide returns early if the roster already has it.
                 await joinSide(db, conflict, countryId, p.side, currentTurn);
               } else {
-                console.warn(
-                  `[legislationEffects] NPP war entry ${String(bill._id)} halted: ${preparation.reason}`
+                logger.warn(
+                  "legislationEffects",
+                  `NPP war entry ${String(bill._id)} halted: ${preparation.reason}`
                 );
               }
             }

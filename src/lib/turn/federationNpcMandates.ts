@@ -14,6 +14,7 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { billsCollection } from "@/lib/db/repositories/bills";
 import { federationSettlementApplicationsCollection } from "@/lib/db/repositories/federationSettlementApplications";
 import { federationPoliticalProposalsCollection } from "@/lib/db/repositories/federationPoliticalProposals";
+import { logger } from "@/lib/observability/logger";
 
 const SOURCES = ["CS", "YU", "RU"] as const;
 
@@ -139,7 +140,7 @@ export async function processFederationNpcMandates(
     } catch (error) {
       // One country's mandate must not fail government formation for every
       // country; it is retried next turn.
-      console.warn(`[federationNpcMandates] ${source}: mandate not opened`, error);
+      logger.warn("federationNpcMandates", `${source}: mandate not opened`, { error: error });
     }
   }
   return opened;

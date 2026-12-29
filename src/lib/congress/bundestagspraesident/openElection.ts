@@ -30,6 +30,7 @@ import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficia
 import { congressLeadersCollection } from "@/lib/db/repositories/congressLeaders";
 import { bundestagspraesidentNominationsCollection } from "@/lib/db/repositories/bundestagspraesidentNominations";
 import { bundestagspraesidentElectionsCollection } from "@/lib/db/repositories/bundestagspraesidentElections";
+import { logger } from "@/lib/observability/logger";
 
 const ELECTION_DURATION_MS = 24 * 60 * 60 * 1000; // 24 hours — parity with US Speaker
 
@@ -120,7 +121,8 @@ export async function triggerBundestagspraesidentElectionAfterReconcile(
     }
   }
 
-  console.log(
-    `[Turn] Bundestagspräsident election opened after AMS reconciliation (ends ${endsAt.toISOString()})`
+  logger.info(
+    "Turn",
+    `Bundestagspräsident election opened after AMS reconciliation (ends ${endsAt.toISOString()})`
   );
 }

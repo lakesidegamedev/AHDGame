@@ -74,6 +74,7 @@ import {
   US_PRESIDENTIAL_METHOD_LABELS,
   type UsPresidentialAmendmentMethod,
 } from "@/lib/countries/us/elections/presidentialAmendment";
+import { logger } from "@/lib/observability/logger";
 
 const VOTING_DURATION_HOURS = 24;
 const VOTING_DURATION_MS = VOTING_DURATION_HOURS * 60 * 60 * 1000;
@@ -1029,13 +1030,9 @@ async function awardBillSponsored(userId: string, characterId: ObjectId): Promis
     const { checkBillSponsoredAchievements } = await import("@/lib/achievements/triggers");
     await checkBillSponsoredAchievements(new ObjectId(userId), characterId);
   } catch (error) {
-    console.error(
-      JSON.stringify({
-        error: "achievement_check_failed",
-        operation: "bill_sponsored_achievement",
-        timestamp: new Date().toISOString(),
-        details: error instanceof Error ? error.message : "Unknown error",
-      })
-    );
+    logger.error("proposeNationalBill", "achievement_check_failed", error, {
+      operation: "bill_sponsored_achievement",
+      timestamp: new Date().toISOString(),
+    });
   }
 }

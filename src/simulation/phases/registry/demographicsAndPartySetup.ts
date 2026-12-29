@@ -29,6 +29,7 @@ import { resolveExpiredDisbandVotes } from "@/lib/turn/coalitionDisbandCheck";
 
 import { runParallelPhases } from "@/simulation/engine/turnPhaseRuntime";
 import type { TurnPhaseAdapter } from "@/simulation/engine/types";
+import { logger } from "@/lib/observability/logger";
 export function getDemographicsAndPartySetupPhases(): TurnPhaseAdapter[] {
   return [
     {
@@ -120,8 +121,9 @@ export function getDemographicsAndPartySetupPhases(): TurnPhaseAdapter[] {
         };
 
         if (decayedStates && gotvResults) {
-          console.log(
-            `[Turn] Demographic turnout processed: ${decayedStates.length} states decayed, ${gotvResults.budgets.length} party budgets processed`
+          logger.info(
+            "Turn",
+            `Demographic turnout processed: ${decayedStates.length} states decayed, ${gotvResults.budgets.length} party budgets processed`
           );
         }
 

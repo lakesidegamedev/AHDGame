@@ -39,6 +39,7 @@ import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficia
 import { electionsCollection } from "@/lib/db/repositories/elections";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { getCountryState } from "@/lib/countryState";
+import { logger } from "@/lib/observability/logger";
 
 /**
  * Seat an NPP president for `countryId` when the office is vacant. Returns true
@@ -192,8 +193,9 @@ export async function appointNppPresident(
     );
   }
 
-  console.log(
-    `[nppAutonomy] ${countryId}: seated NPP president ${president.name} (party ${president.party})`
+  logger.info(
+    "nppAutonomy",
+    `${countryId}: seated NPP president ${president.name} (party ${president.party})`
   );
   return true;
 }

@@ -3,6 +3,7 @@ import type { AdminLogCategory, AdminLogAction } from "@/lib/db/types/adminLog";
 import { recordAudit } from "@/lib/audit/recordAudit";
 import { adminLogsCollection } from "@/lib/db/repositories/adminLogs";
 import type { Document } from "mongodb";
+import { logger } from "@/lib/observability/logger";
 
 interface CreateAdminLogParams {
   category: AdminLogCategory;
@@ -55,6 +56,6 @@ export async function createAdminLog(params: CreateAdminLogParams): Promise<void
     });
   } catch (error) {
     // Log but don't throw - we don't want logging failures to break main functionality
-    console.error("Failed to create admin log:", error);
+    logger.warn("adminLog", "Failed to create admin log", { error: error });
   }
 }

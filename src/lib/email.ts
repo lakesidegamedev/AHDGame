@@ -1,5 +1,6 @@
 import { servicesConfig } from "@/lib/config/services";
 import { sendSmtp } from "@/lib/emailSmtp";
+import { logger } from "@/lib/observability/logger";
 
 /**
  * Transactional email.
@@ -52,13 +53,13 @@ export async function sendEmail({
       body: JSON.stringify({ from, to, subject, html, text }),
     });
     if (!res.ok) {
-      console.error(`sendEmail: Resend responded ${res.status}`);
+      logger.error("sendEmail", `Resend responded ${res.status}`);
       return { sent: false, reason: "send-failed" };
     }
     const data = (await res.json().catch(() => ({}))) as { id?: string };
     return { sent: true, id: data.id };
   } catch (error) {
-    console.error("sendEmail: request or mail relay failed", error);
+    logger.error("email", "sendEmail: request or mail relay failed", error);
     return { sent: false, reason: "send-failed" };
   }
 }

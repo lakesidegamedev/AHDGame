@@ -10,6 +10,7 @@
  * deferred work on the critical path. A failed job is logged and dropped, never
  * retried.
  */
+import { logger } from "@/lib/observability/logger";
 
 type DeferredJob = { id: number; label: string; run: () => Promise<void> };
 
@@ -52,9 +53,9 @@ export function drainDeferredTurnWorkThrough(mark: number): Promise<void> {
       const started = Date.now();
       try {
         await job.run();
-        console.log(`[deferredTurnWork] ${job.label} finished in ${Date.now() - started}ms`);
+        logger.info("deferredTurnWork", `${job.label} finished in ${Date.now() - started}ms`);
       } catch (error) {
-        console.warn(`[deferredTurnWork] ${job.label} failed:`, error);
+        logger.warn("deferredTurnWork", `${job.label} failed`, { error: error });
       }
     }
     // Cleared in the same tick as the last check, so a caller arriving next

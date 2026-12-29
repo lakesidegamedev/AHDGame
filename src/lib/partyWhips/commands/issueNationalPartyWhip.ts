@@ -64,6 +64,7 @@ import { speakerElectionsCollection } from "@/lib/db/repositories/speakerElectio
 import { leadershipElectionsCollection } from "@/lib/db/repositories/leadershipElections";
 import { impeachmentsCollection } from "@/lib/db/repositories/impeachments";
 import { speakerVacateMotionsCollection } from "@/lib/db/repositories/speakerVacateMotions";
+import { logger } from "@/lib/observability/logger";
 
 export const nationalPartyWhipSchema = z
   .object({
@@ -603,7 +604,7 @@ async function issuePlayerWhip(
     );
     mailedCount = charDocs.length;
   } catch (err) {
-    console.warn("[player-whip] Failed to notify recipients", err);
+    logger.warn("player-whip", "Failed to notify recipients", { error: err });
   }
 
   return {

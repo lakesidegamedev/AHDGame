@@ -31,6 +31,7 @@ import { getChallengerSupplyPolicy } from "@/lib/turn/npp/rules/challengerSupply
 import { processByElectionWatcher } from "@/lib/turn/byElections";
 import { SPECIAL_COMMONS_TYPES } from "@/lib/elections/rules/commonsByElectionChambers";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
+import { logger } from "@/lib/observability/logger";
 
 const SPECIAL_GOVERNOR = "special_governor";
 const SPECIAL_PRESIDENT = "special_president";
@@ -231,7 +232,7 @@ export async function fillUncontestedByElections(
   } catch (error) {
     if (!isActiveElectionCandidateDuplicateKey(error)) throw error;
   }
-  console.log(`[Turn] Filed ${docs.length} fallback by-election candidate(s)`);
+  logger.info("Turn", `Filed ${docs.length} fallback by-election candidate(s)`);
   return docs.length;
 }
 

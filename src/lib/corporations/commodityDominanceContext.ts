@@ -40,6 +40,7 @@ import { statesCollection } from "@/lib/db/repositories/states";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { commodityPricesCollection } from "@/lib/db/repositories/commodityPrices";
+import { logger } from "@/lib/observability/logger";
 
 /** gameConfig.groupSizeCostsStage at which the commodity toll reads the whole control group. */
 export const GROUP_DOMINANCE_TOLL_STAGE = 2;
@@ -290,7 +291,7 @@ export async function loadCommodityDominanceContext(
       commandEconomyEnabled,
     };
   } catch (err) {
-    console.error("[commodityDominance] context load failed", err);
+    logger.warn("commodityDominance", "context load failed", { error: err });
     return null;
   }
 }

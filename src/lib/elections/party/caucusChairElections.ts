@@ -18,6 +18,7 @@ import { caucusChairVotesCollection } from "@/lib/db/repositories/caucusChairVot
 import { caucusMembershipsCollection } from "@/lib/db/repositories/caucusMemberships";
 import { caucusChairElectionsCollection } from "@/lib/db/repositories/caucusChairElections";
 import { caucusChairCandidatesCollection } from "@/lib/db/repositories/caucusChairCandidates";
+import { logger } from "@/lib/observability/logger";
 
 const CAUCUS_ELECTION_LABEL = "Caucus Chair";
 
@@ -393,7 +394,7 @@ export async function processCaucusChairElections(currentTurn: number): Promise<
     const electionsCreated = await createMissingCaucusChairElections(currentTurn);
     return { electionsCreated, electionsCompleted };
   } catch (error) {
-    console.error("[CaucusChairElections] Error:", error);
+    logger.warn("CaucusChairElections", "Error", { error: error });
     return { electionsCreated: 0, electionsCompleted: 0 };
   }
 }

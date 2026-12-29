@@ -5,6 +5,7 @@ import {
   type CapacityDecisionObservation,
 } from "./rules";
 import { capacityDecisionFunnelsCollection } from "@/lib/db/repositories/capacityDecisionFunnels";
+import { logger } from "@/lib/observability/logger";
 
 export const CAPACITY_DECISION_COLLECTION = "capacityDecisionFunnels";
 export const CAPACITY_DECISION_RETENTION_TURNS = 48;
@@ -64,6 +65,6 @@ export async function recordCapacityDecisionBulkBestEffort(
       turn: { $lt: Math.max(0, turn - CAPACITY_DECISION_RETENTION_TURNS + 1) },
     });
   } catch (error) {
-    console.warn("[capacity-decision-telemetry] Failed to record observations", error);
+    logger.warn("capacity-decision-telemetry", "Failed to record observations", { error: error });
   }
 }

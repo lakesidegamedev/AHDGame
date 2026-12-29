@@ -55,6 +55,7 @@ import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { activeSpecialEconomicZone, isProtectedZoneSite } from "./specialEconomicZone";
+import { logger } from "@/lib/observability/logger";
 export { SECTOR_SCOPE_LABELS, type SectorScope };
 
 export interface NationalizeSectorWideParams {
@@ -697,7 +698,7 @@ export async function nationalizeSectorWide(
       turn: params.consequence.turn,
     });
   } catch (err) {
-    console.error("[nationalizationLedger] sector-wide ledger write failed:", err);
+    logger.warn("nationalizationLedger", "sector-wide ledger write failed", { error: err });
   }
 
   return {
