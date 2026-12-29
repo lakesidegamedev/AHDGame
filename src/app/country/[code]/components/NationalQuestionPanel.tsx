@@ -5,18 +5,34 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Avatar } from "@/components/Avatar";
 import { CountryFlag } from "@/components/CountryFlag";
-import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import type { CountryId } from "@/lib/constants/countriesCore";
-import type { HolderView, MoverView, NationalQuestionView } from "@/lib/nationalQuestion/view";
+import type { MoverView, NationalQuestionView } from "@/lib/nationalQuestion/view";
 import type { NationalEffects } from "@/lib/nationalQuestion/rules/chapters";
 import type { QuestionSide } from "@/lib/nationalQuestion/rules/ladder";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import { formatScore, formatTurns } from "@/lib/ui/numbers";
 
-const TINT: Record<QuestionSide, { text: string; fill: string }> = {
-  left: { text: "text-info", fill: "bg-info" },
-  right: { text: "text-gold", fill: "bg-gold" },
+const TINT: Record<
+  QuestionSide,
+  { text: string; fill: string; end: string; ring: string; tile: string; color: string }
+> = {
+  left: {
+    text: "text-info",
+    fill: "bg-info",
+    end: "bg-info/50",
+    ring: "ring-info",
+    tile: "border-info/40 bg-info/10",
+    color: "var(--info)",
+  },
+  right: {
+    text: "text-warning",
+    fill: "bg-warning",
+    end: "bg-warning/50",
+    ring: "ring-warning",
+    tile: "border-warning/40 bg-warning/10",
+    color: "var(--warning)",
+  },
 };
 const SIDES = ["left", "right"] as const;
 
@@ -26,6 +42,13 @@ const STAGE = {
   committed: "Set on",
   extreme: "All in on",
 };
+
+/** Each side's color washes in from its own edge, stronger on the side now ahead. */
+function wash(ahead: QuestionSide | null): string {
+  const from = (side: QuestionSide) =>
+    `radial-gradient(ellipse 65% 120% at ${side} bottom, color-mix(in srgb, ${TINT[side].color} ${side === ahead ? 34 : 14}%, transparent), transparent)`;
+  return SIDES.map(from).join(", ");
+}
 
 /** Effects in words. The exact figures sit under "Exact figures". */
 function inWords({ approval = 0, investorConfidence = 0 }: NationalEffects): string {
@@ -64,9 +87,16 @@ function Mover({ mover, countryId }: { mover: MoverView; countryId: CountryId })
       className="group flex items-center gap-3 rounded-md py-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
     >
       {mover.holder ? (
-        <Avatar url={mover.holder.avatarUrl} name={mover.holder.name} size="h-9 w-9" />
+        <Avatar
+          url={mover.holder.avatarUrl}
+          name={mover.holder.name}
+          size="h-11 w-11"
+          className={`ring-2 ${TINT[mover.side].ring}`}
+        />
       ) : (
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center">
+        <span
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-card-muted ring-2 ${TINT[mover.side].ring}`}
+        >
           <CountryFlag country={countryId} size="lg" />
         </span>
       )}
@@ -82,7 +112,7 @@ function Mover({ mover, countryId }: { mover: MoverView; countryId: CountryId })
   );
 }
 
-function BalanceBar({ view }: { view: NationalQuestionView }) {
+function BalanceBar({ view, countryId }: { view: NationalQuestionView; countryId: CountryId }) {
   const at = 50 + view.position / 2;
   return (
     <div
@@ -92,13 +122,21 @@ function BalanceBar({ view }: { view: NationalQuestionView }) {
       aria-valuemax={100}
       aria-valuenow={Math.round(view.position)}
       aria-valuetext={stageText(view)}
-      className="relative h-2 rounded-full bg-card-muted"
+      className="relative h-4 rounded-full bg-track"
     >
+      <span className={`absolute inset-y-0 left-0 w-[10%] rounded-l-full ${TINT.left.end}`} />
+      <span className={`absolute inset-y-0 right-0 w-[10%] rounded-r-full ${TINT.right.end}`} />
       <span
-        className={`absolute inset-y-0 rounded-full ${TINT[view.side ?? "left"].fill}`}
+        className={`absolute inset-y-0 ${TINT[view.side ?? "left"].fill}`}
         style={{ left: `${Math.min(50, at)}%`, width: `${Math.abs(at - 50)}%` }}
       />
-      <span className="absolute -inset-y-1 left-1/2 w-px bg-muted" />
+      <span className="absolute -inset-y-1 left-1/2 w-0.5 -translate-x-1/2 bg-foreground/60" />
+      <span
+        className="absolute top-1/2 flex h-9 w-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-foreground bg-card shadow-md"
+        style={{ left: `clamp(1.125rem, ${at}%, calc(100% - 1.125rem))` }}
+      >
+        <CountryFlag country={countryId} size="md" />
+      </span>
     </div>
   );
 }
@@ -112,26 +150,35 @@ function stageText(view: NationalQuestionView): string {
 function Choice({
   label,
   note,
+  side,
   disabled = false,
   onChoose,
 }: {
   label: string;
   note: string;
+  /** The side this choice favors. Absent when it favors neither. */
+  side?: QuestionSide;
   disabled?: boolean;
   /** Null when the viewer does not lead the country. */
   onChoose: (() => void) | null;
 }) {
+  const tile = `block w-full rounded-lg border px-4 py-3 text-left ${side ? TINT[side].tile : "border-card-border bg-card-muted"}`;
+  const text = (
+    <>
+      <span className="block text-body font-semibold text-foreground">{label}</span>
+      <span className="block text-body-sm text-muted">{note}</span>
+    </>
+  );
+  if (!onChoose) return <div className={tile}>{text}</div>;
   return (
-    <div>
-      {onChoose ? (
-        <Button variant="secondary" className="w-full" disabled={disabled} onClick={onChoose}>
-          {label}
-        </Button>
-      ) : (
-        <p className="text-body font-medium text-foreground">{label}</p>
-      )}
-      <p className={`text-body-sm text-muted ${onChoose ? "mt-1.5 text-center" : ""}`}>{note}</p>
-    </div>
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onChoose}
+      className={`${tile} transition hover:brightness-125 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50 disabled:hover:brightness-100`}
+    >
+      {text}
+    </button>
   );
 }
 
@@ -196,30 +243,34 @@ export function NationalQuestionPanel({
   const settling = crisis ? 0 : view.pull - pulled;
   return (
     <Card title={`What divides ${countryName}`}>
-      <h3 className="text-body-lg font-semibold text-foreground">{view.prompt}</h3>
-      <p className="mt-1 text-body-sm text-muted">
-        Laws and ministers pull the country one way or the other. If it stays at either end, a
-        national crisis follows.
-      </p>
-
-      <div className="mt-4 flex justify-between gap-6">
-        {SIDES.map((side) => (
-          <div key={side} className={side === "right" ? "text-right" : ""}>
-            <p className={`text-body font-semibold ${TINT[side].text}`}>{view[side].name}</p>
-            <p className="text-body-sm text-muted">{inWords(view[side].effects)}</p>
-          </div>
-        ))}
+      <div
+        className="-mx-4 -mt-4 border-b border-card-border px-4 pb-4 pt-5 sm:-mx-5 sm:-mt-5 sm:px-5"
+        style={{ backgroundImage: wash(view.side) }}
+      >
+        <h3 className="text-body-lg font-semibold text-foreground">{view.prompt}</h3>
+        <p className="mt-1 text-body-sm text-muted">
+          Laws and ministers pull the country one way or the other. If it stays in a shaded end, a
+          national crisis follows.
+        </p>
+        <div className="mt-5 flex justify-between gap-6">
+          {SIDES.map((side) => (
+            <div key={side} className={side === "right" ? "text-right" : ""}>
+              <p className={`text-body-lg font-semibold ${TINT[side].text}`}>{view[side].name}</p>
+              <p className="text-body-sm text-muted">{inWords(view[side].effects)}</p>
+            </div>
+          ))}
+        </div>
+        <div className="my-5">
+          <BalanceBar view={view} countryId={countryId} />
+        </div>
+        <p className="text-body text-muted">
+          <span className="font-semibold text-foreground">{stageText(view)}.</span>{" "}
+          {crisis ? `${formatTurns(crisis.turnsLeft)} left to answer.` : forecast(view)}
+        </p>
       </div>
-      <div className="mt-2.5">
-        <BalanceBar view={view} />
-      </div>
-      <p className="mt-2.5 text-body text-muted">
-        <span className="font-medium text-foreground">{stageText(view)}.</span>{" "}
-        {crisis ? `${formatTurns(crisis.turnsLeft)} left to answer.` : forecast(view)}
-      </p>
 
       {(crisis || event) && (
-        <div className="mt-4 border-t border-card-border pt-4">
+        <div className="mt-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0 flex-1 basis-64">
               <h4 className="text-body font-semibold text-foreground">
@@ -237,6 +288,7 @@ export function NationalQuestionPanel({
             {crisis ? (
               <>
                 <Choice
+                  side={crisis.side}
                   label={`Make it permanent: ${crisis.trait}`}
                   note={
                     crisis.canSettle
@@ -262,6 +314,7 @@ export function NationalQuestionPanel({
               SIDES.map((side) => (
                 <Choice
                   key={side}
+                  side={side}
                   label={event[side].label}
                   note={inWords(event[side].effects)}
                   disabled={busy}
@@ -280,14 +333,16 @@ export function NationalQuestionPanel({
         </div>
       )}
 
-      <div className="mt-4 border-t border-card-border pt-4">
+      <div className={crisis || event ? "mt-4 border-t border-card-border pt-4" : "mt-4"}>
         <h4 className="text-body font-semibold text-foreground">Who is pulling</h4>
         <div className="mt-2 grid gap-x-8 gap-y-3 sm:grid-cols-2">
           {SIDES.map((side) => {
             const movers = view.movers.filter((mover) => mover.side === side);
             return (
               <div key={side}>
-                <p className="text-body-sm text-muted">Toward {view[side].toward}</p>
+                <p className={`mb-1 text-body font-medium ${TINT[side].text}`}>
+                  Toward {view[side].toward}
+                </p>
                 {movers.length > 0 ? (
                   movers.map((mover) => (
                     <Mover key={mover.key} mover={mover} countryId={countryId} />
