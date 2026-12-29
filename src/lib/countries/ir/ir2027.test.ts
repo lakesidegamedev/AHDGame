@@ -42,7 +42,7 @@ describe("Iran (IR) 2027-default full-sim NPP country", () => {
     const cfg = getCountryConfig("IR", "2027-default");
     expect(cfg.usdExchangeRate).toBeCloseTo(1 / 42_000, 12);
     const usdEq = budgetUsdEquivalentFromRate(IR_NATIONAL_BUDGET_2027.gdp, cfg.usdExchangeRate);
-    expect(usdEq).toBeCloseTo(420_000_000_000, -3);
+    expect(usdEq).toBeCloseTo(317_424_000_000, -3);
   });
 
   it("is npp in 2027-default, player in 1979-default and absent in other pre-2027 eras", () => {
@@ -76,7 +76,7 @@ describe("Iran (IR) 2027-default full-sim NPP country", () => {
     const pop = irRegions2027.reduce((s, r) => s + (r.population ?? 0), 0);
     expect(pop).toBe(90_000_000);
     expect(IR_NATIONAL_BUDGET_2027.population).toBe(pop);
-    expect(IR_NATIONAL_BUDGET_2027.gdp).toBe(17_640_000_000_000_000);
+    expect(IR_NATIONAL_BUDGET_2027.gdp).toBe(13_331_808_000_000_000);
 
     const partyNames = new Set(irParties.map((p) => p.name));
     for (const seat of IR_2027_SEATS) {

@@ -22,6 +22,18 @@ test("either one alone passes, and tests may travel with data", () => {
   );
 });
 
+test("region wiring counts as country data", () => {
+  const wiring = "src/lib/seeds/contract/regionTables.ts";
+  assert.deepEqual(guardProblems([wiring, DATA], null, {}), []);
+  assert.equal(guardProblems([wiring, CHECK], null, {}).length, 1);
+});
+
+test("a newly counted part is not a loss", () => {
+  const counted = (part) => part !== "elections";
+  assert.deepEqual(reportRegressions(report([]), report(["elections"]), counted), []);
+  assert.equal(reportRegressions(report([]), report(["budget"]), counted).length, 1);
+});
+
 test("the report can improve but never get worse", () => {
   assert.deepEqual(reportRegressions(report(["budget"]), report([])), []);
   assert.deepEqual(reportRegressions(report([]), report(["budget"])), [

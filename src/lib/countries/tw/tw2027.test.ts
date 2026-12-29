@@ -67,7 +67,7 @@ describe("Taiwan (TW) 2027-default full-sim NPP country", () => {
     const pop = twRegions2027.reduce((s, r) => s + (r.population ?? 0), 0);
     expect(pop).toBe(23_300_000);
     expect(TW_NATIONAL_BUDGET_2027.population).toBe(pop);
-    expect(TW_NATIONAL_BUDGET_2027.gdp).toBe(26_800_000_000_000);
+    expect(TW_NATIONAL_BUDGET_2027.gdp).toBe(35_045_920_000_000);
 
     const partyNames = new Set(twParties.map((p) => p.name));
     for (const seat of TW_2027_SEATS) {

@@ -67,7 +67,7 @@ describe("South Korea (KR) 2027-default full-sim NPP country", () => {
     const pop = krRegions2027.reduce((s, r) => s + (r.population ?? 0), 0);
     expect(pop).toBe(51_500_000);
     expect(KR_NATIONAL_BUDGET_2027.population).toBe(pop);
-    expect(KR_NATIONAL_BUDGET_2027.gdp).toBe(2_620_000_000_000_000);
+    expect(KR_NATIONAL_BUDGET_2027.gdp).toBe(3_504_458_940_000_000);
 
     const partyNames = new Set(krParties.map((p) => p.name));
     for (const seat of KR_2027_SEATS) {

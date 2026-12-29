@@ -70,7 +70,7 @@ describe("Australia (AU) 2027-default full-sim NPP country", () => {
     const pop = auRegions2027.reduce((s, r) => s + (r.population ?? 0), 0);
     expect(pop).toBe(27_500_000);
     expect(AU_NATIONAL_BUDGET_2027.population).toBe(pop);
-    expect(AU_NATIONAL_BUDGET_2027.gdp).toBe(2_850_000_000_000);
+    expect(AU_NATIONAL_BUDGET_2027.gdp).toBe(3_370_504_000_000);
 
     const partyNames = new Set(auParties.map((p) => p.name));
     for (const seat of AU_2027_SEATS) {

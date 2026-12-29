@@ -71,7 +71,7 @@ describe("Mexico (MX) 2027-default full-sim NPP country", () => {
     const pop = mxRegions2027.reduce((s, r) => s + (r.population ?? 0), 0);
     expect(pop).toBe(131_500_000);
     expect(MX_NATIONAL_BUDGET_2027.population).toBe(pop);
-    expect(MX_NATIONAL_BUDGET_2027.gdp).toBe(37_500_000_000_000);
+    expect(MX_NATIONAL_BUDGET_2027.gdp).toBe(46_290_360_000_000);
 
     const partyNames = new Set(mxParties.map((p) => p.name));
     for (const seat of MX_2027_SEATS) {

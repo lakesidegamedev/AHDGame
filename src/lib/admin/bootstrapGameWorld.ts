@@ -48,6 +48,7 @@ import {
   ensureRUGovernorElections,
   ensureRUDumaElections,
   ensureRUPresidentialElection,
+  ensureRUUnionCongressElections,
   ensureDDVolkskammerElections,
   ensureDDGovernorElections,
   ensureFRElections,
@@ -1030,7 +1031,7 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
             await ensureCNPeoplesCongressElections(now);
             await ensureCNGovernorElections(now);
           }),
-          // RU (status+era gated: Soviet families run in 1953/1979; Duma/President in 2027).
+          // RU (status+era gated: Soviet families run in 1953/1979, the Union Congress in 1991, Duma/President in 2027).
           forCountry("RU", async () => {
             await ensureRUSupremeSovietElections(now);
             await ensureRUNationalitiesElections(now);
@@ -1038,6 +1039,7 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
             await ensureRUGovernorElections(now);
             await ensureRUDumaElections(now);
             await ensureRUPresidentialElection(now);
+            await ensureRUUnionCongressElections(now);
           }),
           // DD (status+era gated — no-ops unless the preset enables East Germany).
           forCountry("DD", async () => {
