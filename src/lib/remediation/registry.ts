@@ -26,6 +26,7 @@ import { defect as sovereignCouponArrears } from "./defects/AHD-sovereign-coupon
 import { defect as sovereignRolloverWall } from "./defects/AHD-sovereign-rollover-wall";
 import { defect as wholePlantsConversion } from "./defects/AHD-whole-plants-conversion";
 import { defect as directPresidentRunoffs } from "./defects/AHD-direct-president-runoffs";
+import { defect as openingBudgets2027 } from "./defects/AHD-2027-opening-budgets";
 import { defect as openingProgramFit } from "./defects/AHD-2027-opening-program-fit";
 import type { Defect } from "./types";
 
@@ -79,6 +80,7 @@ export const DEFECTS: Defect[] = [
   wholePlantsConversion,
   // Two-round presidencies left empty because the runoff could not open.
   directPresidentRunoffs,
+  openingBudgets2027,
   openingProgramFit,
 ];
 

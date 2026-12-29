@@ -7,6 +7,7 @@ import { initializeCapitalGainsTaxRates } from "@/lib/budget/rules/capitalGainsT
 import { NG_1991_NOMINAL_GDP_NGN } from "@/lib/countries/ng/data/ngGdp1991";
 import { rebaseBudgetNominals } from "./rules/rebaseBudgetNominals";
 import { anchorBudget1991 } from "./rules/anchorBudget1991";
+import { capOpeningDeficit } from "./rules/capOpeningDeficit";
 import { projectBudget2027 } from "./rules/projectBudget2027";
 import { NATIONAL_FIGURES_2027 } from "./nationalFigures2027";
 import { calibrateOpeningInflation1991 } from "./openingInflation1991";
@@ -2840,9 +2841,23 @@ export function getAuthoredNationalSpending(
  */
 const AUTHORED_MIX_OPENING_1991 = new Set(["BR"]);
 
+/** Without a law book to reprice, the authored spending is the only thing that can fit receipts. */
+function capLawlessOpening2027(config: NationalBudgetSeedConfig): NationalBudgetSeedConfig {
+  const hasProgramLaws =
+    isPoliticalLegislationCountry(config.countryId) ||
+    Object.keys(config.policyDefaults).length > 0;
+  if (hasProgramLaws) return config;
+  const { revenue, spending } = buildNationalBudgetSeed(config);
+  return capOpeningDeficit(config, {
+    annualRevenue: revenue.total,
+    annualDebtService: spending.debtInterest,
+  });
+}
+
 /** 1991 player budgets resize active programs while preserving receipts and historic debt. */
 export function getNationalBudgetSeedConfigsForPreset(preset: string): NationalBudgetSeedConfig[] {
   const configs = getUncalibratedNationalBudgetSeedConfigsForPreset(preset);
+  if (preset === "2027-default") return configs.map(capLawlessOpening2027);
   if (preset !== "1991-default") return configs;
   return configs.map(calibrateOpeningInflation1991).map((config) => {
     if (AUTHORED_MIX_OPENING_1991.has(config.countryId)) {

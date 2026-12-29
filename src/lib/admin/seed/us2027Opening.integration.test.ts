@@ -76,9 +76,12 @@ describe("real US 2027 opening pipeline", () => {
     for (let n = 0; n < 2; n++) await refreshNationalBudgetRevenue(db, ["federal"]);
     const budget = await db.collection("federalBudget").findOne({ _id: "federal" as never });
     expect(budget!.spending.total - budget!.spending.debtInterest).toBeCloseTo(
-      authored.spending.total - authored.spending.debtInterest + budget!.spending.stateGrants,
+      // The authored outlays already contain the aid booked on the grants line.
+      authored.spending.total - authored.spending.debtInterest,
       0
     );
+    expect(budget!.spending.stateGrants).toBeGreaterThan(0);
+    expect(budget!.programCostsExcludeGrants).toBe(true);
     const checks = await checkUS2027Opening(db, "2027-default");
     expect(checks.filter((c) => c.severity === "critical")).toEqual([]);
   });
@@ -92,6 +95,18 @@ describe("real US 2027 opening pipeline", () => {
       expect(after!.spending.byCategory[category]).toBeCloseTo(amount as number, 0);
     for (const [category, scale] of Object.entries(before!.programCostScaleByCategoryBaseline))
       expect(after!.programCostScaleByCategoryBaseline[category]).toBeCloseTo(scale as number, 8);
+  });
+  it("opens Greece and Ukraine on their authored debt service without a runaway gap", async () => {
+    for (const countryId of ["GR", "UKR"]) {
+      const budget = await db.collection("federalBudget").findOne({ countryId });
+      const authored = getInitialNationalBudgetsForPreset("2027-default").find(
+        (b) => b.countryId === countryId
+      )!;
+      const bonds = await db.collection("bonds").find({ countryId, matured: false }).toArray();
+      const coupon = bonds.reduce((sum, b) => sum + (b.totalIssued * b.couponRate) / 100, 0);
+      expect(coupon / authored.spending.debtInterest).toBeCloseTo(1, 2);
+      expect((budget!.revenue.total - budget!.spending.total) / budget!.gdp).toBeGreaterThan(-0.06);
+    }
   });
   it("opens the UK, Japan, Germany and China close to balance and refits once", async () => {
     const { settlePendingProgramFits } = await import("@/lib/budget/openingProgramFit");
