@@ -8,6 +8,8 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { getCabinetMechanics } from "@/lib/constants/cabinetMechanics";
 import { officeActionPool } from "@/lib/resetCabinet/actionPool";
+import { mechanicsForYear, ordersForYear } from "@/lib/cabinet/rules/postCommandCabinet";
+import { resolveGameYear } from "@/lib/era/era";
 import { getMinisterialOrders } from "@/lib/constants/cabinetOrders";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { resolveMetricPath } from "@/lib/cabinet/resolveMetricPath";
@@ -129,6 +131,15 @@ export async function POST(request: Request, { params }: RouteParams) {
       return errorResponse(409, "This order is already active for this position");
     }
 
+    // Store the name the minister saw, which depends on the year in some countries.
+    const year = gameState ? resolveGameYear(gameState) : null;
+    const orderName =
+      orderConfig.id === emergencyOrderId
+        ? (mechanicsForYear(countryId, mechanics, year).emergency?.name ?? orderConfig.name)
+        : (ordersForYear(countryId, positionId, availableOrders, year).find(
+            (order) => order.id === orderConfig.id
+          )?.name ?? orderConfig.name);
+
     // Create the order
     const effects = orderConfig.effects.map((e) => ({
       ...e,
@@ -148,7 +159,7 @@ export async function POST(request: Request, { params }: RouteParams) {
         positionId,
         characterId: member!.characterId,
         orderId: orderConfig.id,
-        orderName: orderConfig.name,
+        orderName,
         effects,
         issuedAt: new Date(),
         issuedTurn: currentTurn,

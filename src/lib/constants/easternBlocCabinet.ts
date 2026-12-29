@@ -11,6 +11,10 @@
 import type { CabinetPositionMechanics } from "./cabinetMechanicsTypes";
 import { DD_CABINET_MECHANICS } from "./ddCabinetMechanics";
 import { DD_CABINET_POSITIONS } from "@/lib/countries/dd/cabinet/ddCabinet";
+import {
+  withPostCommandDepartment,
+  withPostCommandNames,
+} from "@/lib/cabinet/rules/postCommandCabinet";
 import { PERPETUAL_YEAR } from "@/lib/cabinet/rosterEra";
 
 /** Local mirror of CabinetPositionDef to avoid a circular import with cabinetMechanics. */
@@ -60,7 +64,7 @@ function neutralizeBlocDepartment(mech: CabinetPositionMechanics): CabinetPositi
   // Drop DD's era band along with the name: it encodes the GDR's 1968
   // Notenbank → Staatsbank rename, which did not happen in these countries.
   const { departmentByYear: _dropped, ...rest } = mech;
-  return { ...rest, department };
+  return withPostCommandDepartment({ ...rest, department });
 }
 
 function blocMechanics(
@@ -74,7 +78,11 @@ function blocMechanics(
 function withHeadOfGovernmentMechanics(hogId: string): Record<string, CabinetPositionMechanics> {
   const { generalSecretary, ...shared } = DD_CABINET_MECHANICS;
   return blocMechanics({
-    [hogId]: { ...generalSecretary, positionId: hogId },
+    [hogId]: withPostCommandDepartment({
+      ...generalSecretary,
+      positionId: hogId,
+      departmentByYear: undefined,
+    }),
     ...shared,
   });
 }
@@ -113,11 +121,11 @@ function withNeutralSecurityService(
   );
 }
 
-/** Both GDR-specific seat overrides, applied together. */
+/** GDR-specific seat overrides and the 1992 titles, applied together. */
 function withBlocSeatOverrides(
   positions: ReadonlyArray<EasternBlocCabinetPosition>
 ): ReadonlyArray<EasternBlocCabinetPosition> {
-  return withNeutralSecurityService(withPerpetualDefence(positions));
+  return withPostCommandNames(withNeutralSecurityService(withPerpetualDefence(positions)));
 }
 
 /** HU / RO / BG / CS — General Secretary head of government (DD shape). */

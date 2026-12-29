@@ -33,9 +33,9 @@ vi.mock("@/lib/elections/resolution/presidentialTenureLedger", () => ({
   recordPresidentialTenure: m.recordTenure,
 }));
 vi.mock("@/lib/elections/resolution/presidentResolution", () => ({
-  resolveVpIds: m.resolveVp,
   vacatePresidency: m.vacate,
 }));
+vi.mock("@/lib/elections/resolution/resolveVpIds", () => ({ resolveVpIds: m.resolveVp }));
 vi.mock("@/lib/elections/liveResults/captureResultSnapshot", () => ({
   captureElectionResultSnapshot: m.snapshot,
 }));

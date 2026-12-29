@@ -45,7 +45,7 @@ import { indexFundPositionsCollection } from "@/lib/db/repositories/indexFundPos
 // These are approximate 2024 GDP per capita figures used to determine NPP
 // investable budgets.
 
-const GDP_PER_CAPITA_ANCHOR: Record<string, number> = {
+const GDP_PER_CAPITA_ANCHOR: Record<CountryId, number> = {
   US: 80000,
   UK: 46000,
   JP: JP_NPP_INVESTING_MINIMUM,
@@ -54,6 +54,42 @@ const GDP_PER_CAPITA_ANCHOR: Record<string, number> = {
   BR: 9000,
   CN: 12500,
   NG: 2200,
+  FR: 46000,
+  IT: 40000,
+  ES: 35000,
+  SE: 57000,
+  TR: 15500,
+  GR: 24500,
+  AT: 57000,
+  FI: 53000,
+  RU: 14500,
+  UKR: 5300,
+  BLR: 8000,
+  BAL: 25500,
+  PL: 25000,
+  CS: 27500,
+  HU: 23000,
+  RO: 20000,
+  BG: 17500,
+  YU: 13000,
+  DD: 38000,
+  CA: 54000,
+  QC: 48000,
+  AB: 69000,
+  SCO: 45000,
+  WAL: 34000,
+  RTX: 86000,
+  NEN: 92000,
+  RCA: 104000,
+  IN: 2700,
+  AU: 64500,
+  KR: 36000,
+  TW: 34000,
+  SA: 35000,
+  IR: 4800,
+  MX: 14000,
+  ZA: 6300,
+  AR: 13800,
 };
 
 const TURNS_PER_YEAR = 48;
@@ -77,7 +113,7 @@ export const NPP_WEALTH_SATURATION_YEARS = 2;
 
 /** Annual personal income (₳) backing an NPP's accrual, by home country. */
 export function nppAnnualIncomeAnchor(countryId: string | undefined): number {
-  return GDP_PER_CAPITA_ANCHOR[countryId ?? "US"] ?? GDP_PER_CAPITA_ANCHOR.US;
+  return GDP_PER_CAPITA_ANCHOR[(countryId ?? "US") as CountryId] ?? GDP_PER_CAPITA_ANCHOR.US;
 }
 
 /**

@@ -47,7 +47,7 @@ async function main() {
       tierFor(preset, id) !== "absent" &&
       !(POLITICAL_METRIC_COUNTRY_IDS as readonly string[]).includes(id)
   );
-  for (const country of boardCountries) {
+  countries: for (const country of boardCountries) {
     const countryModule = seedRequire(
       resolve(`src/lib/countries/${country.toLowerCase()}/geography.ts`)
     ) as Record<string, CountryGeography>;
@@ -82,8 +82,11 @@ async function main() {
         year: 2027,
         lean,
       });
-      if (derived.unauthored.length)
-        throw new Error(`Missing ${country} political inputs: ${derived.unauthored.join(", ")}`);
+      // A country without authored inputs gets no invented board.
+      if (derived.unauthored.length) {
+        console.warn(`Skipping ${country}: missing ${derived.unauthored.join(", ")}`);
+        continue countries;
+      }
       const board = Object.fromEntries(
         Object.entries(derived.values).map(([key, family]) => [
           key,

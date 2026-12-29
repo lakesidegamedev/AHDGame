@@ -21,6 +21,7 @@ import { electionCandidatesCollection } from "@/lib/db/repositories/electionCand
 import { electionVoteTalliesCollection } from "@/lib/db/repositories/electionVoteTallies";
 import { initElectionVoteTally } from "@/lib/elections/engine/tallyInitialization";
 import { captureElectionResultSnapshot } from "@/lib/elections/liveResults/captureResultSnapshot";
+import { resolveVpIds } from "@/lib/elections/resolution/resolveVpIds";
 import { seatPresidentialExecutive } from "@/lib/elections/resolution/presidentExecutiveSeating";
 import { vacatePresidency } from "@/lib/elections/resolution/presidentResolution";
 import { recordPresidentialTenure } from "@/lib/elections/resolution/presidentialTenureLedger";
@@ -226,7 +227,7 @@ export async function resolveDirectNationalPresidentElection(
     await seatPresidentialExecutive(db, {
       election,
       winnerCandidate: winner,
-      vpCharId: winner.runningMateId,
+      ...(await resolveVpIds(db, election, winner)),
       now,
       turn,
     });
