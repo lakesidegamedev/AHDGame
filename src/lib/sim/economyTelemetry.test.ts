@@ -76,7 +76,7 @@ describe("collectEconomyTelemetry on an empty world", () => {
     expect(t.eraCosts.available).toBe(true);
     expect(t.eraCosts.referenceCosts.actionPoints.campaign).toEqual([1, 2, 3, 4, 5]);
     expect(t.eraCosts.referenceCosts.actionPoints.advertise).toEqual([5, 5, 6, 7, 8]);
-    expect(t.eraCosts.referenceCosts.actionPoints.donorBuild).toEqual([4, 6, 10, 20]);
+    expect(t.eraCosts.referenceCosts.actionPoints.donorBuild).toEqual([4, 7, 13, 20]);
     const again = await collectEconomyTelemetry(db);
     expect(again.eraCosts.referenceCosts).toEqual(t.eraCosts.referenceCosts);
   });

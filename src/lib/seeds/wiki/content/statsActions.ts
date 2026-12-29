@@ -14,7 +14,7 @@ The stats are set at [character creation](/wiki/create-a-character) and scale ac
 | National Influence (NPI) | 0 | no cap | decays 1% per turn, gains a PI term and a position bonus |
 | Favorability | 50 | 0 to 100 | +1 to 3 per ad, drifts down above 60 |
 | Infamy | 0 | 0 to 100 | +2 per Attack, decays 5% per turn |
-| Donor Base level | 1 | 0 to 250 (hard cap) | +1 per Build Donor Network |
+| Donor Base level | 1 | 0 to 75 (hard cap) | +1 per Build Donor Network |
 | Campaign Funds | ₳250,000 at 2019 prices (about ₳345,000 in a 2027 world) | none | Fundraise, per-turn income, spending |
 | Cash on Hand | ₳1,000,000, ₳2,500,000 or ₳5,000,000 | none | by wealth background, dividends, coupons |
 | Actions | 25 | cap 200 to 250 | +4 base per turn plus bonuses |
@@ -69,7 +69,7 @@ Two axes, economic and social, each from -5 to +5, set at creation. You can also
 
 ## Donor Base level
 
-Donor level raises both your income and your Fundraise yield (see [Fundraising & Ads](/wiki/fundraising-ads), where Fundraise yield and ad costs come from these rules). Build Donor Network costs actions that rise with level (4 at level 0, 7 at level 75, 10 at level 125, 20 at level 250) and funds of ₳3,000 plus ₳1,500 per current level, scaled by state GDP per person (0.85 to 2.0 times), rounded to the nearest ₳1,000 and lowered by your Fundraising stat. At average GDP and a neutral stat, level 1 to 2 costs about ₳5,000 and level 249 to 250 costs about ₳377,000. The ladder stops at level 250. Income per level per turn depends on the state's population: ₳100 (under 2 million), ₳200 (2 to 8 million), ₳400 (8 to 20 million) or ₳800 (over 20 million). If a move or event resets you to level 0, Fundraise is locked until you build one level.
+Donor level raises both your income and your Fundraise yield (see [Fundraising & Ads](/wiki/fundraising-ads), where Fundraise yield and ad costs come from these rules). Build Donor Network costs actions that rise with level (4 at level 0 to 6, 13 at level 50, 20 at level 75) and funds of ₳3,000 plus ₳1,500 per current level, scaled by state GDP per person (0.85 to 2.0 times), rounded to the nearest ₳1,000 and lowered by your Fundraising stat. At average GDP and a neutral stat, level 1 to 2 costs about ₳5,000 and level 74 to 75 costs about ₳114,000. The ladder stops at level 75, and a higher level earned before the cap pays the same as level 75. Income per level per turn depends on the state's population: ₳100 (under 2 million), ₳200 (2 to 8 million), ₳400 (8 to 20 million) or ₳800 (over 20 million). If a move or event resets you to level 0, Fundraise is locked until you build one level.
 
 \`\`\`wiki-chart
 donor-base-costs

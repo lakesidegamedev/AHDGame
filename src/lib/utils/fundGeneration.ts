@@ -21,19 +21,18 @@ const FUND_GENERATION_RATES = {
   mega: 40_000, // >20M population
 } as const;
 
-// Hard ceiling of the donor network's calibrated 0–250 level range.
-export const MAX_DONOR_BASE_LEVEL = 250;
+// Hard ceiling matching the documented 0–75 donor network calibration.
+export const MAX_DONOR_BASE_LEVEL = 75;
 
 // Donor base level bonus per hour, scaled by population tier.
-// Every level pays the same as under the 0–75 calibration (the old 0–5 income
-// ceiling spread over 75 levels), so existing levels are unchanged and the
-// ladder now runs to 250: small +$25k, medium +$50k, large +$100k, mega +$200k
-// per hour at the cap, before the state influence multiplier.
+// Calibrated for a 0–75 level range: the same income ceiling as the old
+// 0–5 system (small+$7.5k, mega+$60k at max) spread over 75 levels.
+// Each level adds a modest amount; the base rate is a floor.
 export const DONOR_BASE_BONUS_PER_LEVEL = {
-  small: 100, // +$100/hr per level in small states  (L250 cap: +$25,000/hr)
-  medium: 200, // +$200/hr per level in medium states (L250 cap: +$50,000/hr)
-  large: 400, // +$400/hr per level in large states  (L250 cap: +$100,000/hr)
-  mega: 800, // +$800/hr per level in mega states   (L250 cap: +$200,000/hr)
+  small: 100, // +$100/hr per level in small states  (L75 cap: +$7,500/hr)
+  medium: 200, // +$200/hr per level in medium states (L75 cap: +$15,000/hr)
+  large: 400, // +$400/hr per level in large states  (L75 cap: +$30,000/hr)
+  mega: 800, // +$800/hr per level in mega states   (L75 cap: +$60,000/hr)
 } as const;
 
 // Flat fund generation bonuses for holding office (per hour).

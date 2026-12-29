@@ -185,7 +185,7 @@ const nationalInfluenceGainChart: WikiChartBuilder = (): WikiChartSpec => ({
 });
 
 const donorBaseChart: WikiChartBuilder = (): WikiChartSpec => {
-  const levels = range(0, MAX_DONOR_BASE_LEVEL, 5);
+  const levels = range(0, MAX_DONOR_BASE_LEVEL);
   const baseline = getGdpBaseline("US");
   const population = 1_000_000;
   const averageGdpMillions = baseline; // GDP per person equals the country baseline

@@ -454,7 +454,11 @@ export function FinancialStrip({
       {/* The ceiling is the donor network's top level, not a 10-point stat. */}
       <span
         className="ml-1 text-body font-normal text-muted"
-        title={`Donor network levels run up to ${maxDonorLevel}.`}
+        title={
+          donorLevel > maxDonorLevel
+            ? `Pays the same as level ${maxDonorLevel}, the top donor network level.`
+            : `Donor network levels run up to ${maxDonorLevel}.`
+        }
       >
         / {maxDonorLevel} max
       </span>

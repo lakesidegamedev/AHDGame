@@ -609,7 +609,7 @@ async function collectEraCosts(db: Db): Promise<EraCostTelemetry> {
   const influences = [0, 20, 40, 60, 80];
   const campaign = influences.map((i) => getCampaignActionCost(i));
   const advertise = influences.map((i) => getAdvertiseActionCost(i));
-  const donorBuild = [0, 50, 125, 250].map((l) => getDonorActionCost(l, "buildDonorBase"));
+  const donorBuild = [0, 25, 50, 75].map((l) => getDonorActionCost(l, "buildDonorBase"));
   return {
     available: true,
     note: "Reference costs use the world preset and authoritative configuration flag at national-average GDP.",
