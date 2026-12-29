@@ -16,7 +16,7 @@ import {
   notifyPlayerEventResolved,
 } from "@/lib/events/pree/notifications";
 import { resolveCountryEventDeciderCharacterId } from "@/lib/events/worldEvents/officeRouting";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import type { CountryId } from "@/lib/constants/countries";
 import type { EventDefinition, EventEffect } from "@/lib/db/types/events";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
@@ -108,7 +108,7 @@ export async function POST(request: Request, { params }: RouteParams) {
       throw badRequest("This event is not a decidable country-scope event.");
     }
 
-    const gameState = await getGameState();
+    const gameState = await getGameStateCore();
     const currentTurn = gameState?.currentTurn ?? instance.offeredAtTurn;
 
     let tierLabel = "";

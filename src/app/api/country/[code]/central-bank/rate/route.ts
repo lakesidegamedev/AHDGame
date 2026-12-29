@@ -11,7 +11,7 @@ import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { sendMultiCountryGameEvent } from "@/lib/discordWebhooks";
 import { buildPrimeRateChangeEmbed } from "@/lib/centralBankWebhook";
 import { getBankId, getConfiguredSharedBankMemberCountries } from "@/lib/centralBank/helpers";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { getDb } from "@/lib/mongodb";
 import { updatePrimeRate } from "@/lib/monetaryPolicy/commands/updatePrimeRate";
 import { PRIME_RATE_CEILING, PRIME_RATE_STEP } from "@/lib/db/types/centralBank";
@@ -53,7 +53,7 @@ export async function POST(request: Request, context: RouteContext) {
     }
 
     const db = await getDb();
-    const gameState = await getGameState();
+    const gameState = await getGameStateCore();
     const result = await updatePrimeRate({
       db,
       countryId,

@@ -10,9 +10,10 @@ vi.mock("@/lib/db/sessionDb", async (original) => ({
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/api/requireAuth", () => ({ requireAuth: vi.fn() }));
-vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn().mockResolvedValue({ currentTurn: 100 }),
-}));
+vi.mock("@/lib/gameState", () => {
+  const getGameState = vi.fn().mockResolvedValue({ currentTurn: 100 });
+  return { getGameState, getGameStateCore: getGameState };
+});
 vi.mock("@/lib/discordWebhooks", () => ({
   sendMultiCountryGameEvent: vi.fn().mockResolvedValue(undefined),
   DISCORD_COLORS: { primeRateCut: 0x57f287, primeRateHike: 0xed4245 },
@@ -313,8 +314,8 @@ describe("POST /api/country/[code]/central-bank/rate", () => {
     // A government-controlled bank's committee is dormant — fomcMeetingTurn
     // already skips it — so a leftover board doc must not send the Chancellor to
     // a committee tab the UI hides for exactly these banks (#1250).
-    const { getGameState } = await import("@/lib/gameState");
-    vi.mocked(getGameState).mockResolvedValue({
+    const { getGameStateCore } = await import("@/lib/gameState");
+    vi.mocked(getGameStateCore).mockResolvedValue({
       currentTurn: 100,
       startingYear: 1953,
     } as never);
@@ -338,7 +339,7 @@ describe("POST /api/country/[code]/central-bank/rate", () => {
     );
 
     expect(res.status).toBe(200);
-    vi.mocked(getGameState).mockResolvedValue({ currentTurn: 100 } as never);
+    vi.mocked(getGameStateCore).mockResolvedValue({ currentTurn: 100 } as never);
   });
 
   it("lets the chair set the rate directly when no governors are seated", async () => {
@@ -580,8 +581,8 @@ describe("POST /api/country/[code]/central-bank/rate", () => {
         bank: makeMockBank({ _id: "RU", countryId: "RU", governmentControlled: false }),
         user: makeMockUser({ isAdmin }),
       });
-      const { getGameState } = await import("@/lib/gameState");
-      vi.mocked(getGameState).mockResolvedValueOnce({
+      const { getGameStateCore } = await import("@/lib/gameState");
+      vi.mocked(getGameStateCore).mockResolvedValueOnce({
         currentTurn: 100,
         currentYear: 1953,
       } as never);

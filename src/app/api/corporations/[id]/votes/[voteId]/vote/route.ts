@@ -11,7 +11,7 @@ import {
   resolveCorporationVoteIfReady,
 } from "@/lib/corporations/votes/voteService";
 import { notifyVoteEvent } from "@/lib/corporations/votes/voteNotifications";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { shareholderVotingPower, totalVotingPower } from "@/lib/corporations/superShares";
 
 import type { Corporation } from "@/lib/db/types/corporation";
@@ -132,7 +132,7 @@ export async function POST(request: Request, { params }: RouteParams) {
     // any share issuance or governance change by an arbitrary amount of time.
     const updatedVote = await corporationVotesCollection(db).findOne({ _id: vote._id });
     if (updatedVote && updatedVote.status === "open") {
-      const gameState = await getGameState();
+      const gameState = await getGameStateCore();
       const currentTurn = gameState?.currentTurn ?? 0;
       const { outcome, claimed } = await resolveCorporationVoteIfReady({
         db,

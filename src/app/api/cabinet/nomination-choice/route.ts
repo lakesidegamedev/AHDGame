@@ -6,7 +6,7 @@ import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { parseJsonBody, schemas } from "@/lib/api/validate";
-import { getCachedGameStateCore, getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore, getGameStateCore } from "@/lib/gameState";
 import { getCabinetPositionById } from "@/lib/constants";
 import {
   describeBankOfficeConflict,
@@ -66,7 +66,7 @@ export async function POST(request: Request) {
     if (!parsed.success) return errorResponse(parsed.status, parsed.error);
 
     const db = await getDb();
-    const gameState = await getGameState();
+    const gameState = await getGameStateCore();
     const currentTurn = gameState?.currentTurn ?? 0;
 
     const result = await resolveCabinetNominationChoice(db, {

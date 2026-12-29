@@ -19,7 +19,7 @@ import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
 import { respondToContract } from "@/lib/db/collections/defenceContracts";
 
 import { resolveFillEligibility, FILL_REASON_TEXT } from "@/lib/military/defenceFillEligibility";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { STARTING_YEAR, TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { isProcurementBlocked } from "@/lib/military/procurementGate";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
@@ -86,7 +86,7 @@ export async function POST(request: Request, { params }: RouteParams) {
       if (!sector) {
         return errorResponse(409, "This contract's plant no longer exists.");
       }
-      const gameState = await getGameState();
+      const gameState = await getGameStateCore(db);
       const currentTurn = gameState?.currentTurn ?? 1;
       const fill = resolveFillEligibility({
         corp,
@@ -100,16 +100,13 @@ export async function POST(request: Request, { params }: RouteParams) {
       if (!fill.eligible) {
         return errorResponse(409, FILL_REASON_TEXT[fill.reason ?? "no_materiel_line"]);
       }
-    }
-    // Accepting turns a pending offer into a live, billing order - a NEW obligation, so it is
-    // frozen with awards. Declining only closes an offer and stays open, so a CEO can still
-    // clear their board while procurement is paused.
-    if (accept) {
+      // Accepting turns a pending offer into a live, billing order - a NEW obligation, so it is
+      // frozen with awards. Declining only closes an offer and stays open, so a CEO can still
+      // clear their board while procurement is paused.
       // Barred by the world kill switch, or by a peace settlement that named the
       // BUYING country: a settlement bars a government from ordering, not a firm
       // from trading.
-      const gateState = await getGameState();
-      const gate = await isProcurementBlocked(db, contract.countryId, gateState?.currentTurn ?? 0);
+      const gate = await isProcurementBlocked(db, contract.countryId, gameState?.currentTurn ?? 0);
       if (gate.blocked) {
         return errorResponse(409, gate.reason);
       }

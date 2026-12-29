@@ -8,7 +8,7 @@ import { bondDefaultRefinanceSchema } from "@/lib/api/schemas/bondDefault";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import type { BondMaturityTurns } from "@/lib/db/types/bond";
 import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { executeCorporationBondRefinance } from "@/lib/bonds/executeCorporationBondRefinance";
 import { MAX_BOND_DEFAULT_REFINANCES } from "@/lib/constants/bonds";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
@@ -79,7 +79,7 @@ export async function POST(request: Request, { params }: RouteParams) {
       // bond_issuance ledger row's `turn`. Hoisted up above the expensive
       // bond/sector/FX lookups so a missing game state aborts the route fast
       // instead of paying for a dozen DB round-trips.
-      const gameState = await getGameState(db);
+      const gameState = await getGameStateCore(db);
       const currentTurn = gameState?.currentTurn ?? 0;
       if (currentTurn <= 0) {
         return errorResponse(503, "Game state unavailable; refinance cannot be processed.");

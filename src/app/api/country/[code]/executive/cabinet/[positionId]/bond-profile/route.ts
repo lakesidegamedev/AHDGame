@@ -11,7 +11,7 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getCabinetMembersCollection } from "@/lib/db/collections/cabinetMembers";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import type { BondMaturityTurns } from "@/lib/db/types/bond";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import {
@@ -89,7 +89,7 @@ export async function POST(request: Request, { params }: RouteParams) {
       if (actingDenied) return actingDenied;
     }
 
-    const gameState = await getGameState();
+    const gameState = await getGameStateCore();
     const currentTurn = gameState?.currentTurn ?? 1;
     const allowed = sovereignIssuanceMaturities(presetUsesLongSovereignTenors(gameState?.preset));
     const disallowed = Object.entries(parsed.data).some(

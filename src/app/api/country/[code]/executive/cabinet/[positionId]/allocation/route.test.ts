@@ -4,11 +4,11 @@ import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/api/requireAuth", () => ({ requireAuth: vi.fn() }));
-vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn() }));
+vi.mock("@/lib/gameState", () => ({ getGameStateCore: vi.fn() }));
 
 const { getDb } = await import("@/lib/mongodb");
 const { requireAuth } = await import("@/lib/api/requireAuth");
-const { getGameState } = await import("@/lib/gameState");
+const { getGameStateCore } = await import("@/lib/gameState");
 
 describe("POST /api/country/[code]/executive/cabinet/[positionId]/allocation", () => {
   let db: MockDb;
@@ -24,7 +24,7 @@ describe("POST /api/country/[code]/executive/cabinet/[positionId]/allocation", (
         character: { _id: "char_1" },
       },
     } as never);
-    vi.mocked(getGameState).mockResolvedValue({ currentTurn: 42 } as never);
+    vi.mocked(getGameStateCore).mockResolvedValue({ currentTurn: 42 } as never);
 
     db.collection("cabinetMembers");
     db.collection("cabinetSettings");

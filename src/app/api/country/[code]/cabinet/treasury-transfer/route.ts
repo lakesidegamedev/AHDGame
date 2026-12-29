@@ -15,7 +15,7 @@ import {
   TreasuryReserveTransferRejected,
 } from "@/lib/budget/treasuryReserveTransfer";
 import { getCabinetMembersCollection } from "@/lib/db/collections/cabinetMembers";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 
 interface RouteContext {
   params: Promise<{ code: string }>;
@@ -68,7 +68,7 @@ export async function POST(request: Request, context: RouteContext) {
       }
     }
 
-    const gameState = await getGameState();
+    const gameState = await getGameStateCore();
     const record = await executeTreasuryReserveTransfer(db, {
       operationId: parsed.data.operationId ?? new ObjectId().toHexString(),
       countryId,

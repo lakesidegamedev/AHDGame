@@ -12,7 +12,7 @@ import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getCabinetMembersCollection } from "@/lib/db/collections/cabinetMembers";
 import { getCabinetSettingsCollection } from "@/lib/db/collections/cabinetSettings";
 import { getEnabledCountryIds } from "@/lib/countryAccess";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import {
   SETTING_CHANGE_COOLDOWN_TURNS,
   blockedSettingChange,
@@ -82,7 +82,7 @@ export async function POST(request: Request, { params }: RouteParams) {
       const actingDenied = requireConfirmedSecretary(member, "stance", !!isAdmin);
       if (actingDenied) return actingDenied;
 
-      const gameState = await getGameState(db);
+      const gameState = await getGameStateCore(db);
       const currentTurn = gameState?.currentTurn ?? 1;
       const settingsCol = getCabinetSettingsCollection(db);
       const existing = await settingsCol.findOne({ _id: `${countryId}_${positionId}` });

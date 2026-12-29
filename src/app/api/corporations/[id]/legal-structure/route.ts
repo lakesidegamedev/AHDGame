@@ -7,7 +7,7 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { withAtomicEconomicCommand } from "@/lib/api/withAtomicEconomicCommand";
 import { getDb } from "@/lib/mongodb";
 import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { LEGAL_STRUCTURES } from "@/lib/constants/legalStructures";
 import type { LegalStructureId } from "@/lib/constants/legalStructures";
 import { isListedOnlyStructure } from "@/lib/corporations/legalStructure";
@@ -50,7 +50,7 @@ export async function POST(request: Request, { params }: RouteParams) {
         return errorResponse(parsed.status, parsed.error);
       }
       const { legalStructure } = parsed.data;
-      const gameState = await getGameState(db);
+      const gameState = await getGameStateCore(db);
       const currentTurn = gameState?.currentTurn ?? 0;
 
       if (

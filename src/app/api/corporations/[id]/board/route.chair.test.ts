@@ -17,7 +17,7 @@ vi.mock("@/lib/corporations/validateOperatingBudgets", () => ({
 }));
 vi.mock("@/lib/gameState", () => {
   const getGameState = vi.fn().mockResolvedValue({ currentTurn: 532 });
-  return { getGameState, getCachedGameStateCore: getGameState };
+  return { getGameState, getGameStateCore: getGameState, getCachedGameStateCore: getGameState };
 });
 
 const voter = new ObjectId();

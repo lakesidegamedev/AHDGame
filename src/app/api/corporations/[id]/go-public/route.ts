@@ -8,7 +8,7 @@ import { goPublicSchema } from "@/lib/api/schemas/corporations";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
 import { subsidiaryIssuanceBlockReason } from "@/lib/corporations/subsidiaries/issuanceGuard";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { goPublic } from "@/lib/corporations/commands/capitalOperations/goPublic";
 import { logWireEvent, wireHeadlineCorpIpo } from "@/lib/wireEvent";
 import { loadBankingPolicy } from "@/lib/banking/policy";
@@ -58,7 +58,7 @@ export async function POST(request: Request, { params }: RouteParams) {
     const subBlock = subsidiaryIssuanceBlockReason(corporation);
     if (subBlock) return errorResponse(403, subBlock);
 
-    const gameState = await getGameState();
+    const gameState = await getGameStateCore();
     const currentTurn = gameState?.currentTurn ?? 0;
     const underwriting = corporation.primaryUnderwritingMandate
       ? await resolvePrimaryUnderwritingOffer(

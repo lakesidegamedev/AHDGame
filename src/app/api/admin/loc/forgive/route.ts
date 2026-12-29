@@ -13,7 +13,7 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { ZOD_ACTIVE_CURRENCY_ENUM, FOREX_ACTIVE_CURRENCIES } from "@/lib/constants/currencies";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { insertLocLedgerEntry } from "@/lib/lineOfCredit/ledger";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 
 const bodySchema = z.object({
@@ -49,7 +49,7 @@ export async function POST(request: Request) {
       }
 
       const loc = character.lineOfCredit;
-      const gameState = await getGameState(db);
+      const gameState = await getGameStateCore(db);
       const turn = gameState?.currentTurn ?? 0;
 
       if (action === "forgive_arrears") {

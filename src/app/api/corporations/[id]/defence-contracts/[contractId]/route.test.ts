@@ -4,11 +4,11 @@ import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/api/requireAuth", () => ({ requireAuth: vi.fn() }));
-vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn() }));
+vi.mock("@/lib/gameState", () => ({ getGameStateCore: vi.fn() }));
 
 const { getDb } = await import("@/lib/mongodb");
 const { requireAuth } = await import("@/lib/api/requireAuth");
-const { getGameState } = await import("@/lib/gameState");
+const { getGameStateCore } = await import("@/lib/gameState");
 
 const ROUTE = "@/app/api/corporations/[id]/defence-contracts/[contractId]/route";
 
@@ -40,7 +40,10 @@ describe("POST corporations/[id]/defence-contracts/[contractId]", () => {
       user: { userId: CEO_USER_ID, isAdmin: false },
     } as never);
 
-    vi.mocked(getGameState).mockResolvedValue({ currentTurn: 5, preset: "1953-default" } as never);
+    vi.mocked(getGameStateCore).mockResolvedValue({
+      currentTurn: 5,
+      preset: "1953-default",
+    } as never);
 
     db.collection("corporations");
     db.collectionMocks.corporations.findOne.mockResolvedValue({

@@ -14,7 +14,7 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
-import { getCachedGameStateCore, getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore, getGameStateCore } from "@/lib/gameState";
 import { withAtomicEconomicCommand } from "@/lib/api/withAtomicEconomicCommand";
 import { rejectDuringTurn } from "@/lib/api/rejectDuringTurn";
 import {
@@ -97,7 +97,7 @@ export async function POST(request: Request, { params }: RouteParams): Promise<R
         return NextResponse.json(complyResult);
       });
     }
-    const gameState = await getGameState(db);
+    const gameState = await getGameStateCore(db);
     const result = await decideAntitrustCase(
       db,
       resolved.corporation,

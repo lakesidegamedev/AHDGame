@@ -18,7 +18,7 @@ vi.mock("@/lib/api/rateLimit", () => ({
 }));
 vi.mock("@/lib/currency/featureFlag", () => ({ isForexEnabled: vi.fn(async () => true) }));
 
-vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn(async () => ({ currentTurn: 5 })) }));
+vi.mock("@/lib/gameState", () => ({ getGameStateCore: vi.fn(async () => ({ currentTurn: 5 })) }));
 const request = () =>
   new Request("http://localhost/api/character/loc/open", {
     method: "POST",

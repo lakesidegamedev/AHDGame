@@ -4,7 +4,10 @@ import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ getAuthUser: vi.fn() }));
-vi.mock("@/lib/gameState", () => ({ getCachedGameStateCore: vi.fn(), getGameState: vi.fn() }));
+vi.mock("@/lib/gameState", () => ({
+  getCachedGameStateCore: vi.fn(),
+  getGameStateCore: vi.fn(),
+}));
 vi.mock("@/lib/db/characterLookup", () => ({
   getCharacterByUserId: vi.fn(),
   bulkFetchCharacterNames: vi.fn(),
@@ -59,9 +62,9 @@ beforeEach(async () => {
 
   const { getDb } = await import("@/lib/mongodb");
   vi.mocked(getDb).mockResolvedValue(db as never);
-  const { getCachedGameStateCore, getGameState } = await import("@/lib/gameState");
+  const { getCachedGameStateCore, getGameStateCore } = await import("@/lib/gameState");
   vi.mocked(getCachedGameStateCore).mockResolvedValue({ currentTurn: 5 } as never);
-  vi.mocked(getGameState).mockResolvedValue({ currentTurn: 5 } as never);
+  vi.mocked(getGameStateCore).mockResolvedValue({ currentTurn: 5 } as never);
   const { getAuthUser } = await import("@/lib/auth");
   vi.mocked(getAuthUser).mockResolvedValue(null);
   const { getCharacterByUserId, bulkFetchCharacterNames } =
@@ -112,9 +115,9 @@ describe("POST /api/elections/[id]/forecast", () => {
   it("rejects a forecast once the race closes", async () => {
     const { getAuthUser } = await import("@/lib/auth");
     vi.mocked(getAuthUser).mockResolvedValue({ userId: new ObjectId().toHexString() } as never);
-    const { getCachedGameStateCore, getGameState } = await import("@/lib/gameState");
+    const { getCachedGameStateCore, getGameStateCore } = await import("@/lib/gameState");
     vi.mocked(getCachedGameStateCore).mockResolvedValue({ currentTurn: 10 } as never);
-    vi.mocked(getGameState).mockResolvedValue({ currentTurn: 10 } as never);
+    vi.mocked(getGameStateCore).mockResolvedValue({ currentTurn: 10 } as never);
     const { POST } = await import("./route");
     const response = await POST(
       request({ probabilities: { [aliceId.toHexString()]: 0.7, [bobId.toHexString()]: 0.3 } }),

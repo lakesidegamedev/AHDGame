@@ -5,7 +5,7 @@ import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { getDb } from "@/lib/mongodb";
 import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
-import { getCachedGameStateCore, getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore, getGameStateCore } from "@/lib/gameState";
 import { resolveMergerAuthority } from "@/lib/corporations/mergerReview/authority";
 import {
   fileListingPetition,
@@ -144,7 +144,7 @@ export async function POST(request: Request, { params }: RouteParams) {
       return errorResponse(parsed.status, parsed.error);
     }
 
-    const gameState = await getGameState();
+    const gameState = await getGameStateCore();
     const result = await fileListingPetition({
       db,
       corporation,

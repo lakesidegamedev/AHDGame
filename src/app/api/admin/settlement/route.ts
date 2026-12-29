@@ -5,7 +5,7 @@ import { withAdminRoute } from "@/lib/api/withAdminAuth";
 import { errorResponse } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { getDb } from "@/lib/mongodb";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { createAdminLog } from "@/lib/adminLog";
 import { getSettlementCrisesCollection } from "@/lib/db/collections";
 import type { SettlementCrisisDoc } from "@/lib/db/types/settlementCrisis";
@@ -48,7 +48,7 @@ export const POST = withAdminRoute(async (auth, request: Request) => {
   if (!parsed.success) return errorResponse(parsed.status, parsed.error);
 
   const db = await getDb();
-  const gameState = await getGameState(db);
+  const gameState = await getGameStateCore(db);
   const turn = gameState?.currentTurn ?? 1;
   const adminUsername = auth.admin.username;
 

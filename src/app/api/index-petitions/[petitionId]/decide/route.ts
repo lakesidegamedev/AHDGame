@@ -5,7 +5,7 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { getDb } from "@/lib/mongodb";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { resolveMergerAuthority } from "@/lib/corporations/mergerReview/authority";
 import { decideListingPetition } from "@/lib/indexFunds/petitions/service";
 import type { IndexListingPetition } from "@/lib/db/types/indexListingPetition";
@@ -44,7 +44,7 @@ export async function POST(request: Request, { params }: RouteParams) {
     });
     if (!petition) return errorResponse(404, "Petition not found");
 
-    const gameState = await getGameState();
+    const gameState = await getGameStateCore();
     const authority = await resolveMergerAuthority(
       db,
       petition.countryId,

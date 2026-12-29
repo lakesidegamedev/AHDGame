@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { requireAdmin } from "@/lib/api/requireAdmin";
 import { handleRouteError } from "@/lib/api/errors";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore, getGameStateCore } from "@/lib/gameState";
 import {
   generateStockExchangeSnapshots,
   generateInvestorRankingSnapshot,
@@ -65,7 +65,7 @@ export async function GET() {
     if (!auth.ok) return auth.response;
 
     const db = await getDb();
-    const gameState = await getGameState();
+    const gameState = await getCachedGameStateCore();
 
     // Count documents in relevant collections
     const [corpCount, sectorCount, snapshotCount, investorSnapshotCount] = await Promise.all([
@@ -143,7 +143,7 @@ export async function POST() {
     if (!auth.ok) return auth.response;
 
     const db = await getDb();
-    const gameState = await getGameState();
+    const gameState = await getGameStateCore();
     const currentTurn = gameState?.currentTurn ?? 1;
 
     let generationError: string | undefined;

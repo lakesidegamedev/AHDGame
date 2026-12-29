@@ -5,7 +5,7 @@ import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { forbidden, notFound, errorResponse } from "@/lib/api/errors";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import type { Character } from "@/lib/db/types/character";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { getCentralBankScope } from "@/lib/centralBank/helpers";
 
@@ -43,7 +43,7 @@ export async function loadChairSelectionContext(
   if (!memberCountries.includes(character.countryId as CountryId)) {
     return { ok: false, response: NextResponse.json(forbidden().toJson(), { status: 403 }) };
   }
-  const gameState = await getGameState();
+  const gameState = await getGameStateCore();
   const currentTurn = gameState?.currentTurn ?? 0;
 
   return { ok: true, db, countryId, character, currentTurn };

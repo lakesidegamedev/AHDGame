@@ -8,7 +8,7 @@ import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQu
 import { executeCorporationBondRestructure } from "@/lib/bonds/executeCorporationBondRestructure";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { withCorporationSettlementLock } from "@/lib/corporations/settlementLock";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -53,7 +53,7 @@ export async function POST(_request: Request, { params }: RouteParams) {
 
       // The cure stamp's curedAtTurn and the bond_maturity ledger rows derive from
       // currentTurn; fail explicitly rather than leaking a turn=0 sentinel.
-      const gameState = await getGameState(db);
+      const gameState = await getGameStateCore(db);
       const cureTurn = gameState?.currentTurn ?? 0;
       if (cureTurn <= 0) {
         return errorResponse(503, "Game state unavailable; restructuring cannot be processed.");

@@ -12,7 +12,7 @@ import {
   resolveCorporation,
   requireCeoOrDirectingParent,
 } from "@/lib/api/corporations/resolveQuery";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import {
   CORPORATION_RENAME_COST,
   CORPORATION_RENAME_MS_PENALTY,
@@ -69,7 +69,7 @@ export async function POST(request: Request, { params }: RouteParams) {
       return errorResponse(400, "New name is the same as the current name");
     }
 
-    const gameState = await getGameState();
+    const gameState = await getGameStateCore();
     const currentTurn = gameState?.currentTurn ?? 0;
 
     // Enforce cooldown

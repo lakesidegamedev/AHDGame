@@ -9,7 +9,7 @@ import { parseJsonBody } from "@/lib/api/validate";
 import type { MergerReview } from "@/lib/db/types/mergerReview";
 import { resolveMergerAuthority } from "@/lib/corporations/mergerReview/authority";
 import { decideMergerReview } from "@/lib/corporations/mergerReview/lifecycle";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";
@@ -51,7 +51,7 @@ export async function POST(request: Request, { params }: RouteParams) {
     });
     if (!review) return errorResponse(404, "Review not found");
 
-    const gameState = await getGameState(db);
+    const gameState = await getGameStateCore(db);
     const authority = await resolveMergerAuthority(
       db,
       review.countryId,

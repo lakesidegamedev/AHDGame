@@ -14,7 +14,7 @@ import { z } from "zod";
 import { getDb } from "@/lib/mongodb";
 import { getAuthUser } from "@/lib/auth";
 import { bulkFetchCharacterNames, getCharacterByUserId } from "@/lib/db/characterLookup";
-import { getCachedGameStateCore, getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore, getGameStateCore } from "@/lib/gameState";
 import { errorResponse, handleRouteError } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
@@ -185,7 +185,7 @@ export async function POST(request: Request, { params }: Params) {
       { projection: { forecastLeague: 1, status: 1, endTurn: 1, electionType: 1 } }
     );
     if (!election) return errorResponse(404, "Election not found");
-    const game = await getGameState(db);
+    const game = await getGameStateCore(db);
     const currentTurn = game?.currentTurn ?? 0;
     if (isLocked(election, currentTurn)) {
       return errorResponse(409, "Forecasts are locked once the race closes");

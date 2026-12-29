@@ -15,7 +15,7 @@ vi.mock("@/lib/api/requireAuth", () => ({
   requireHumanSessionWithCharacter: vi.fn(),
 }));
 vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn().mockResolvedValue({ currentTurn: 12 }),
+  getGameStateCore: vi.fn().mockResolvedValue({ currentTurn: 12 }),
 }));
 vi.mock("@/lib/api/headOfGovernment", () => ({
   getHeadOfGovernmentCharacterId: vi.fn(),

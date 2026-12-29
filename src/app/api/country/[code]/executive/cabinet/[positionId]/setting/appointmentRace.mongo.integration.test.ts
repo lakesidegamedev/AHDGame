@@ -21,7 +21,7 @@ vi.mock("@/lib/api/requireAuth", () => ({
   }),
 }));
 vi.mock("@/lib/gameState", () => ({
-  getGameState: async () => {
+  getGameStateCore: async () => {
     await mocks.pause();
     return { currentTurn: 100 };
   },

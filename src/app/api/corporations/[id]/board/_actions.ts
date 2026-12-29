@@ -7,7 +7,7 @@ import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { getDb } from "@/lib/mongodb";
 import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { appointCorporateOfficer } from "@/lib/corporations/commands/appointCorporateOfficer";
 import { CORPORATE_OFFICER_ROLES } from "@/lib/corporations/rules/corporateOfficers";
 import { chairTermExpired } from "@/lib/corporations/board/rules";
@@ -223,7 +223,7 @@ export async function handleBoardPost(
       );
     }
 
-    const gameState = await getGameState();
+    const gameState = await getGameStateCore();
     const currentTurn = gameState?.currentTurn ?? 0;
 
     const body = parsed.data;
@@ -841,7 +841,7 @@ export async function handleBoardPost(
         if (!isDirector)
           return errorResponse(403, "Insufficient ownership to propose a resolution");
       }
-      const gameState = await getGameState();
+      const gameState = await getGameStateCore();
       const currentTurn = gameState?.currentTurn ?? 0;
       const resolution = {
         id: new ObjectId().toString(),
@@ -1132,7 +1132,7 @@ export async function handleBoardPost(
           "Shareholder does not meet the 5% ownership threshold for observer status"
         );
       }
-      const gameState = await getGameState();
+      const gameState = await getGameStateCore();
       const currentTurn = gameState?.currentTurn ?? 0;
       const observer = createObserver({
         characterId: body.characterId,
