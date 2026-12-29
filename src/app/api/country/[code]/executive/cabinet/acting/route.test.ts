@@ -19,9 +19,10 @@ vi.mock("@/lib/api/rateLimit", () => ({
   rateLimitResponse: vi.fn(),
   CONGRESS_LIMITS: { maxRequests: 30, windowMs: 60_000 },
 }));
-vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn().mockResolvedValue({ currentTurn: 400 }),
-}));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn().mockResolvedValue({ currentTurn: 400 });
+  return { getGameState: read, getGameStateCore: read };
+});
 vi.mock("@/lib/cabinet/liveGameYear", () => ({
   getLiveGameYear: vi.fn().mockResolvedValue(1953),
   getManuallyEnabledSeats: vi.fn().mockResolvedValue(new Set<string>()),

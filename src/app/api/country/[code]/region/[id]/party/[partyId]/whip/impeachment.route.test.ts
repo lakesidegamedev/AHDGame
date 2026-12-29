@@ -22,7 +22,10 @@ vi.mock("@/lib/congress/applyWhipVotes", () => ({
 vi.mock("@/lib/parties/antiAbuseGuards", () => ({
   getPartyNppControlStatus: vi.fn().mockResolvedValue({ ok: true }),
 }));
-vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn() }));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn();
+  return { getGameState: read, getGameStateCore: read };
+});
 
 function makeCursor(docs: unknown[]) {
   return {

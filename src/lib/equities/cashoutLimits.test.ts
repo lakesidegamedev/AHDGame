@@ -15,9 +15,10 @@ import {
 } from "./primaryMarket";
 import { primaryPlacementNotice } from "./cashoutLimits";
 
-vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn().mockResolvedValue({ currentYear: 2000, currentTurn: 100 }),
-}));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn().mockResolvedValue({ currentYear: 2000, currentTurn: 100 });
+  return { getGameState: read, getGameStateCore: read };
+});
 
 vi.mock("@/lib/currency/gdpAnchorRate", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/currency/gdpAnchorRate")>()),
