@@ -187,6 +187,12 @@ export default async function MacroNationPage({
             </div>
           )}
         </dl>
+        {data.provenance === "sourced-scale" && (
+          <p className="mt-3 text-body-sm text-muted">
+            The opening population and economy come from public data. The other values are
+            estimates.
+          </p>
+        )}
         {data.provenance === "estimated-background" && (
           <p className="mt-3 text-body-sm text-muted">
             Values are coarse simulation estimates for world trade and diplomacy.

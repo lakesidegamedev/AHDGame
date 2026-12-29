@@ -1,37 +1,54 @@
 import { describe, expect, it } from "vitest";
 import { getWorldEntityPresetManifest } from "@/lib/world/worldEntityManifest";
 import { buildBackgroundMacroCountry } from "./backgroundSeed";
+import { countriesWithoutFigures, worldFigure } from "./worldFigures";
 import { backgroundSeedUnit, buildBackgroundMacroSpec } from "./rules/backgroundProfile";
 import { buildSectorsFromSpec } from "./seedBuilder";
 import { computeMacroContribution } from "./kernel";
 
 const now = new Date("1991-01-20T00:00:00Z");
 
-describe("background macro population distribution", () => {
+describe("background country size", () => {
   it.each(["1979-default", "1991-default", "1999-default", "2019-default", "2027-default"])(
-    "uses the population range across the actual %s roster",
+    "uses sourced figures across the actual %s roster",
     (preset) => {
       const entries = getWorldEntityPresetManifest(preset).entries.filter(
         (entry) => entry.simulationTier === "background-macro" && entry.status === "sovereign"
       );
-      const countries = entries.map((entry) => buildBackgroundMacroCountry(entry, preset, now));
-      const populations = countries.map((country) => country.population);
-      expect(countries.length).toBeGreaterThan(100);
-      expect(new Set(populations).size).toBeGreaterThan(countries.length * 0.9);
-      expect(populations.filter((population) => population < 400_000).length).toBeLessThan(
-        countries.length * 0.1
-      );
-      expect(Math.max(...populations)).toBeGreaterThan(80_000_000);
-      expect(Math.min(...populations)).toBeLessThan(1_000_000);
-      for (const country of countries) {
-        expect(country.population).toBeGreaterThanOrEqual(350_000);
-        expect(country.population).toBeLessThanOrEqual(95_350_000);
-        expect(country.dataQuality.provenance).toBe("estimated-background");
+      expect(entries.length).toBeGreaterThan(100);
+      const missing = countriesWithoutFigures(preset) ?? [];
+      for (const entry of entries) {
+        const country = buildBackgroundMacroCountry(entry, preset, now);
+        const figure = worldFigure(preset, entry.entityId);
+        // A new country must be imported, or listed as having no source.
+        expect(figure !== undefined, `${entry.entityId} in ${preset}`).toBe(
+          !missing.includes(entry.entityId)
+        );
+        expect(country.dataQuality.provenance).toBe(
+          figure ? "sourced-scale" : "estimated-background"
+        );
+        if (figure) expect(country.population).toBe(figure.population);
         expect(country.dataQuality.missingFields).toEqual([]);
         expect(country.dataQuality.fallbackFields).toEqual([]);
       }
     }
   );
+
+  it("puts countries in the right order of size", () => {
+    const population = (id: string) => worldFigure("2027-default", id)?.population ?? 0;
+    expect(population("ID")).toBeGreaterThan(250_000_000);
+    expect(population("NL")).toBeGreaterThan(15_000_000);
+    expect(population("GD")).toBeLessThan(200_000);
+    expect(population("TV")).toBeLessThan(20_000);
+  });
+
+  it("lists East Timor once", () => {
+    const names = getWorldEntityPresetManifest("2027-default").entries.map(
+      (entry) => entry.displayName
+    );
+    expect(names).toContain("Timor-Leste");
+    expect(names).not.toContain("East Timor");
+  });
 });
 
 describe("background sampler and economic reconciliation", () => {
@@ -70,12 +87,17 @@ describe("background sampler and economic reconciliation", () => {
       (entry) => entry.simulationTier === "background-macro" && entry.status === "sovereign"
     );
     for (const entry of entries) {
-      const spec = buildBackgroundMacroSpec(
+      const estimate = buildBackgroundMacroSpec(
         entry.entityId,
         entry.displayName,
         entry.economicArchetype,
         1991
       );
+      const gdp = worldFigure("1991-default", entry.entityId)?.gdpMillionsUsd;
+      const spec = {
+        ...estimate,
+        annualGdpGameUnits: gdp === undefined ? estimate.annualGdpGameUnits : Math.max(1, gdp),
+      };
       const country = buildBackgroundMacroCountry(entry, "1991-default", now);
       expect(country.sectors).toEqual(buildSectorsFromSpec(spec));
       expect(country.contribution).toEqual(computeMacroContribution(country, 1));
