@@ -107,14 +107,25 @@ describe("era money scale — cash and founding move together", () => {
     expect(getWealthBonus("low", "1991-default")).toBe(5 * WEALTH_BONUS.low);
   });
 
-  it("is a strict no-op for 1979, aliases, unknown and absent presets", () => {
-    for (const preset of ["1979-default", "empty", "unknown-preset", undefined]) {
+  it("is a strict no-op for aliases, unknown and absent presets", () => {
+    for (const preset of ["empty", "unknown-preset", undefined]) {
       expect(getWealthBonus("low", preset)).toBe(WEALTH_BONUS.low);
       expect(getEraFoundingBounds(preset, MODERN)).toEqual(MODERN);
       expect(
         computeFoundingCosts({ startingCapitalAnchor: MODERN.baseline, foundingRate: 1, preset })
       ).toEqual(computeFoundingCosts({ startingCapitalAnchor: MODERN.baseline, foundingRate: 1 }));
     }
+  });
+
+  it("deflates 1979 founding numbers and wealth bonus by the same shared scale", () => {
+    const bounds = getEraFoundingBounds("1979-default", MODERN);
+    expect(bounds.fee).toBe(getEraNominalAmount(MODERN.fee, "1979-default"));
+    expect(bounds.baseline).toBe(getEraNominalAmount(MODERN.baseline, "1979-default"));
+    expect(bounds.min).toBe(getEraNominalAmount(MODERN.min, "1979-default"));
+    expect(bounds.max).toBe(getEraNominalAmount(MODERN.max, "1979-default"));
+    expect(getWealthBonus("low", "1979-default")).toBe(
+      getEraNominalAmount(WEALTH_BONUS.low, "1979-default")
+    );
   });
 
   it("deflates every founding number by the same shared scale", () => {

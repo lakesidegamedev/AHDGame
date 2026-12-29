@@ -38,12 +38,18 @@ describe("getEraUnitScale", () => {
       "1999-default",
       "2007-default",
       "2023-default",
-      "1979-default",
       "empty",
       "no-such-preset",
     ]) {
       expect(getEraUnitScale(preset)).toBe(1);
     }
+  });
+
+  it("is the reciprocal of the nominal scale for 1979 (~10x)", () => {
+    const nominal = getEraNominalScale("1979-default");
+    expect(getEraUnitScale("1979-default")).toBeCloseTo(1 / nominal, 10);
+    expect(getEraUnitScale("1979-default")).toBeGreaterThan(9);
+    expect(getEraUnitScale("1979-default")).toBeLessThan(11);
   });
 
   it("is the reciprocal of the nominal scale for 1953 (~70x)", () => {

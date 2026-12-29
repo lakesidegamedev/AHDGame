@@ -7,6 +7,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ObjectId } from "mongodb";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { CORPORATION_STARTING_CAPITAL } from "@/lib/constants/corporations";
+import { getEraNominalAmount } from "@/lib/constants/sectorSeedEra";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/currency/featureFlag", () => ({ isForexEnabled: vi.fn().mockResolvedValue(true) }));
@@ -76,7 +77,9 @@ describe("POST /api/corporations — forex enabled", () => {
     const inserted = corpInsertOne.mock.calls[0][0];
     expect(inserted.liquidCurrencyCode).toBe("JPY");
     // INITIAL_RATES.JP = 106 ; exact assertion, not sanity check
-    expect(inserted.liquidCapital).toBe(CORPORATION_STARTING_CAPITAL * 106);
+    expect(inserted.liquidCapital).toBe(
+      getEraNominalAmount(CORPORATION_STARTING_CAPITAL, "1979-default") * 106
+    );
   });
 
   it("uses the world base rate for both founding charge and corporate capital", async () => {
@@ -107,7 +110,9 @@ describe("POST /api/corporations — forex enabled", () => {
     const inserted = corpInsertOne.mock.calls[0][0];
     expect(inserted.liquidCurrencyCode).toBe("JPY");
     // Stored base is 360; the live quote of 106 must not price founding.
-    expect(inserted.liquidCapital).toBe(CORPORATION_STARTING_CAPITAL * 360);
+    expect(inserted.liquidCapital).toBe(
+      getEraNominalAmount(CORPORATION_STARTING_CAPITAL, "1979-default") * 360
+    );
   });
 
   it("US corp: liquidCurrencyCode=USD and starting capital unchanged (rate=1.0)", async () => {
@@ -138,7 +143,9 @@ describe("POST /api/corporations — forex enabled", () => {
     const inserted = corpInsertOne.mock.calls[0][0];
     expect(inserted.liquidCurrencyCode).toBe("USD");
     // INITIAL_RATES.US = 1.0 → capital unchanged
-    expect(inserted.liquidCapital).toBe(CORPORATION_STARTING_CAPITAL);
+    expect(inserted.liquidCapital).toBe(
+      getEraNominalAmount(CORPORATION_STARTING_CAPITAL, "1979-default")
+    );
     // ticket #1056 — onboarding hasCompany matches ceoType:"character"
     expect(inserted.ceoType).toBe("character");
   });
