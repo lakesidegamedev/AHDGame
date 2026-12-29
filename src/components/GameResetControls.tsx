@@ -1,5 +1,7 @@
 "use client";
 
+import { OpenCountriesPicker } from "@/components/OpenCountriesPicker";
+import type { OpenableCountry } from "@/lib/world/openCountries";
 import { supportsNoStartingParties } from "@/lib/admin/startingPartiesPresets";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -20,6 +22,8 @@ interface ResetPreset {
   countries: string[];
   /** Why this era is not finished. Absent or null when it is. */
   unfinishedReason?: string | null;
+  openable?: OpenableCountry[];
+  openableRp?: OpenableCountry[];
 }
 
 /**
@@ -168,6 +172,7 @@ export function GameResetControls() {
   const [selectedPreset, setSelectedPreset] = useState("2027-default");
   const [startingParties, setStartingParties] = useState<"default" | "none" | "no-npps">("default");
   const [rpMode, setRpMode] = useState(false);
+  const [openCountries, setOpenCountries] = useState<string[] | null>(null);
   const [startYear, setStartYear] = useState(2027);
   const [startWeek, setStartWeek] = useState(1);
   // In-progress text in the year/week fields; null shows the committed date.
@@ -242,6 +247,7 @@ export function GameResetControls() {
       "",
       `Starting conditions: ${presetName}${startingParties === "no-npps" ? " (No political NPPs in player countries)" : ""}${selectedPreset === "2027-default" && rpMode ? " [RP Mode: 28 regions, 20 open nations]" : ""}`,
       `Reset date: ${startYear}, week ${startWeek}`,
+      ...(openCountries ? [`Players can join: ${openCountries.join(", ")}`] : []),
       ...(unfinishedReason ? ["", `This era is not finished. ${unfinishedReason}`] : []),
       "",
       "Continue to typed confirmation?",
@@ -282,6 +288,7 @@ export function GameResetControls() {
             ? { rpMode: true, regionMode: "rp" as const }
             : { regionMode: "full" as const }),
           ...(unfinishedReason ? { confirmUnfinishedEra: true } : {}),
+          ...(openCountries ? { openCountries } : {}),
           iteration,
           startDate: { year: startYear, week: startWeek },
         }),
@@ -368,6 +375,10 @@ export function GameResetControls() {
   const variants = [...new Set([...sortedPresets.map(presetVariant), "No NPPs", "No Parties"])];
   const selectedYear = selectedPresetData ? presetStartYear(selectedPresetData) : null;
   const noStartingParties = supportsNoStartingParties(selectedPreset) && startingParties === "none";
+  const openable =
+    selectedPreset === "2027-default" && rpMode
+      ? selectedPresetData?.openableRp
+      : selectedPresetData?.openable;
   const noStartingNpps = selectedPreset === "2027-default" && startingParties === "no-npps";
   const selectedVariant = noStartingParties
     ? "No Parties"
@@ -386,6 +397,7 @@ export function GameResetControls() {
 
   const selectConditions = (preset: ResetPreset, variant: string | null) => {
     setSelectedPreset(preset.id);
+    if (preset.id !== selectedPreset) setOpenCountries(null);
     if (preset.id !== "2027-default") setRpMode(false);
     setStartingParties(
       supportsNoStartingParties(preset.id) && variant === "No Parties"
@@ -605,7 +617,10 @@ export function GameResetControls() {
             <input
               type="checkbox"
               checked={rpMode}
-              onChange={(event) => setRpMode(event.target.checked)}
+              onChange={(event) => {
+                setRpMode(event.target.checked);
+                setOpenCountries(null);
+              }}
               disabled={loading !== null}
               className="mt-0.5 h-4 w-4 accent-primary"
             />
@@ -619,6 +634,15 @@ export function GameResetControls() {
               </span>
             </span>
           </label>
+        )}
+
+        {openable && openable.length > 0 && (
+          <OpenCountriesPicker
+            countries={openable}
+            open={openCountries}
+            onChange={setOpenCountries}
+            disabled={loading !== null}
+          />
         )}
 
         {selectedPresetData && (

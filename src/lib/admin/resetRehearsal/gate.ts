@@ -11,6 +11,8 @@ export interface ResetSettings {
   mode: string;
   startingParties: "default" | "none";
   foundingPhase: boolean;
+  /** Absent when the world uses the era's default countries. */
+  openCountries?: readonly string[];
 }
 
 /** Key order and spacing are fixed so equal settings always give equal text. */
@@ -20,6 +22,7 @@ export function settingsFingerprint(settings: ResetSettings): string {
     mode: settings.mode,
     preset: settings.preset,
     startingParties: settings.startingParties,
+    ...(settings.openCountries ? { openCountries: [...settings.openCountries].sort() } : {}),
   });
 }
 

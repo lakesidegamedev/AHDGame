@@ -9,9 +9,11 @@ import { legislationTypes } from "@/lib/seeds/reference/legislationTypes";
 import { NATIONAL_QUESTIONS } from "./catalog";
 import {
   chapterFor,
+  chapterVerdict,
   heldTraits,
   keepUpWithTheTimes,
   openChapter,
+  openingAfter,
   questionEffects,
   settleChapter,
   type NationalQuestionState,
@@ -111,7 +113,7 @@ const begin = (chapters: readonly QuestionChapterDef[], year: number): NationalQ
 };
 const [firstItalian, secondItalian, thirdItalian] = ITALY_CHAPTERS;
 const italy = (over: Partial<NationalQuestionState> = {}): NationalQuestionState => ({
-  ...openChapter(firstItalian, null, 1),
+  ...openChapter(ITALY_CHAPTERS, firstItalian, null, { turn: 1, year: 1953 }),
   ...over,
 });
 
@@ -135,10 +137,20 @@ describe("chapters through the eras", () => {
     const traitId = firstItalian.left.settlesInto.id;
     const names = (state: NationalQuestionState) =>
       heldTraits(ITALY_CHAPTERS, state).map((trait) => trait.id);
-    const next = openChapter(secondItalian, settleChapter(firstItalian, italy(), "left"), 2);
+    const next = openChapter(
+      ITALY_CHAPTERS,
+      secondItalian,
+      settleChapter(firstItalian, italy(), "left"),
+      {
+        turn: 2,
+        year: 1964,
+      }
+    );
     expect(names(next)).toContain(traitId);
     expect(names(next)).not.toContain(firstItalian.conditions[0]!.id);
-    expect(names(openChapter(thirdItalian, next, 3))).not.toContain(traitId);
+    expect(
+      names(openChapter(ITALY_CHAPTERS, thirdItalian, next, { turn: 3, year: 1979 }))
+    ).not.toContain(traitId);
   });
 
   it("replaces one settlement of a chapter with the other", () => {
@@ -146,6 +158,48 @@ describe("chapters through the eras", () => {
     const right = settleChapter(firstItalian, left, "right");
     expect(right.settlements).toEqual([
       { traitId: firstItalian.right.settlesInto.id, chapterId: firstItalian.id },
+    ]);
+  });
+
+  const after = (over: Partial<NationalQuestionState>) =>
+    openChapter(ITALY_CHAPTERS, secondItalian, italy(over), { turn: 2, year: 1964 });
+  const popular = { approvalTotal: 600, approvalTurns: 10 };
+  const disliked = { approvalTotal: 200, approvalTurns: 10 };
+
+  it("asks the next question according to the side taken and how it went", () => {
+    const { left, right } = secondItalian.after!;
+    expect(openingAfter(secondItalian, after({ position: -60, ...popular }).history)).toBe(
+      left.good
+    );
+    expect(openingAfter(secondItalian, after({ position: -60, ...disliked }).history)).toBe(
+      left.bad
+    );
+    const angry = after({ position: 60, ...disliked });
+    expect(openingAfter(secondItalian, angry.history)).toBe(right.bad);
+    expect(angry.position).toBe(right.bad.opening);
+    expect(heldTraits(ITALY_CHAPTERS, angry)).toContain(right.bad.leaves);
+  });
+
+  it("keeps the plain question after a mixed result or no clear side", () => {
+    const mixed = after({ position: -60, approvalTotal: 420, approvalTurns: 10 });
+    expect(openingAfter(secondItalian, mixed.history)).toBeNull();
+    expect(openingAfter(secondItalian, after({ position: 5, ...popular }).history)).toBeNull();
+    expect(mixed.position).toBe(secondItalian.opening);
+  });
+
+  it("ends badly when the government fell, unless a side was settled afterwards", () => {
+    const fallen = italy({ fell: true, ...popular });
+    expect(chapterVerdict(fallen)).toBe("bad");
+    expect(chapterVerdict(settleChapter(firstItalian, fallen, "left"))).toBe("good");
+  });
+
+  it("records every finished chapter with the side it was settled on", () => {
+    const settled = settleChapter(firstItalian, italy({ position: 30, ...popular }), "left");
+    const second = openChapter(ITALY_CHAPTERS, secondItalian, settled, { turn: 2, year: 1964 });
+    const third = openChapter(ITALY_CHAPTERS, thirdItalian, second, { turn: 3, year: 1979 });
+    expect(third.history).toEqual([
+      expect.objectContaining({ chapterId: firstItalian.id, side: "left", settled: true }),
+      expect.objectContaining({ chapterId: secondItalian.id, fromYear: 1964, toYear: 1979 }),
     ]);
   });
 
@@ -249,6 +303,9 @@ describe("events and crises", () => {
   });
 });
 
+const openings = ({ after }: QuestionChapterDef) =>
+  after ? [after.left.good, after.left.bad, after.right.good, after.right.bad] : [];
+
 const lawIds = new Set(legislationTypes.map((type) => type._id));
 const presets = await Promise.all(
   (
@@ -283,6 +340,7 @@ describe.each(Object.entries(NATIONAL_QUESTIONS))("the chapters of %s", (id, cha
         chapter.right.settlesInto,
         ...chapter.conditions,
         ...chapter.events,
+        ...openings(chapter).map((opening) => opening.leaves),
       ].map((item) => item.id),
     ]);
     expect(new Set(ids).size).toBe(ids.length);
@@ -330,6 +388,12 @@ describe.each(Object.entries(NATIONAL_QUESTIONS))("the chapters of %s", (id, cha
       expect(chapter.conditions.length).toBeGreaterThanOrEqual(2);
       expect(chapter.events.length).toBeGreaterThanOrEqual(2);
       expect(questionZone(chapter.opening)).not.toBe("extreme");
+      for (const { opening, prompt } of openings(chapter)) {
+        expect(["balanced", "leaning"]).toContain(questionZone(opening));
+        expect(prompt.length).toBeLessThanOrEqual(150);
+      }
+      const answered = chapter.after && chapters.find(({ id }) => id === chapter.after?.chapterId);
+      expect(chapter.after === undefined || answered!.fromYear < chapter.fromYear).toBe(true);
       expect(questionEffects(chapter, 0)).toEqual({});
       expect(questionEffects(chapter, -100)).toEqual(chapter.left.effects);
     }

@@ -28,6 +28,7 @@ import {
 } from "./startingParties";
 import type { Db } from "mongodb";
 import { withWorldResetAdmission } from "./resetAdmission";
+import { resolveOpenCountries } from "@/lib/world/openCountries";
 import { resetGameWorld, type ResetGameWorldResult } from "@/lib/admin/resetGameWorld";
 import { bootstrapGameWorld, type BootstrapMode } from "@/lib/admin/bootstrapGameWorld";
 import { finalizeResetGameWorld } from "@/lib/admin/finalizeResetGameWorld";
@@ -114,6 +115,8 @@ export interface ResetAndBootstrapOptions {
   startingParties?: StartingPartiesMode;
   /** Regional resolution mode for 2027-default (default "full"). */
   regionMode?: RegionMode;
+  /** Countries players may join in this world. Absent uses the era's default. */
+  openCountries?: readonly string[];
   db: Db;
   /** "historical" populates real-world officials/NPPs; "vacant" leaves seats empty. */
   mode?: BootstrapMode;
@@ -230,6 +233,7 @@ export async function resetAndBootstrapGameWorld(
   const startingParties = resolveStartingPartiesMode(preset, options.startingParties);
   const regionMode: RegionMode =
     options.regionMode === "rp" && preset === "2027-default" ? "rp" : "full";
+  const openCountries = resolveOpenCountries(preset, regionMode, options.openCountries);
   const foundingEligible = !seedOnly && mode === "historical";
   const atPresetAnchor = isPresetAnchorDate(preset, options.startDate);
   if (options.preIteration === true && !atPresetAnchor) {
@@ -247,6 +251,7 @@ export async function resetAndBootstrapGameWorld(
   };
 
   collect(`Starting parties: ${startingParties}`);
+  collect(`Open to players: ${openCountries?.join(", ") ?? "this era's default countries"}`);
   if (regionMode === "rp") {
     collect("Region mode: rp (28 macro-regions, 20 open nations)");
   }
@@ -416,6 +421,7 @@ export async function resetAndBootstrapGameWorld(
         preIteration,
         startingParties,
         regionMode,
+        openCountries,
         log: collect,
         run,
       });

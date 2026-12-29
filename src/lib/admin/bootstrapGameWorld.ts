@@ -162,7 +162,7 @@ import {
 import { runMigrations } from "@/lib/migrations/runner";
 import { MIGRATIONS } from "@/lib/migrations/registry";
 import { saveFiscalYearSnapshot } from "@/lib/budget/fiscalYear";
-import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
+import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { reconcileSignedTariffBills } from "@/lib/tariffs/reconcileTariffs";
 import { seedOfficeStates } from "@/lib/governorOffice/seedOfficeStates";
 import { easternBlocCountryIds, seedEasternBlocBudget } from "@/lib/admin/seed/seedEasternBloc";
@@ -222,6 +222,8 @@ export interface BootstrapOptions {
   startingParties?: StartingPartiesMode;
   /** World region granularity: `"rp"` compresses active nations to 28 macro/single regions. */
   regionMode?: "full" | "rp";
+  /** Countries players may join in this world. Absent uses the era's default. */
+  openCountries?: readonly CountryId[];
   db: Db;
   /**
    * The reset run's failure record. When present, the RECOVERABLE blocks below
@@ -455,8 +457,12 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
     getStartingYearForPreset(preset),
     log,
     options.freshWorld || !existingRegion
-      ? { resetColdWarRepublicRegions: includeColdWarRepublics, regionMode }
-      : { regionMode }
+      ? {
+          resetColdWarRepublicRegions: includeColdWarRepublics,
+          regionMode,
+          openCountries: options.openCountries,
+        }
+      : { regionMode, openCountries: options.openCountries }
   );
   await worldEntityStatesCollection<Document>(db).deleteMany({});
   await federationSettlementApplicationsCollection<Document>(db).deleteMany({});

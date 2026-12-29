@@ -54,7 +54,12 @@ export function stepQuestion(
     (trait) =>
       trait.endsWhen && lawAtLevel(trait.endsWhen, reading.lawLevels.get(trait.endsWhen.lawId))
   );
-  state = { ...state, endedTraits: ended.map((trait) => trait.id) };
+  state = {
+    ...state,
+    endedTraits: ended.map((trait) => trait.id),
+    approvalTotal: state.approvalTotal + approval,
+    approvalTurns: state.approvalTurns + 1,
+  };
 
   const once: NationalEffects[] = [];
   const aiLed = Boolean(reading.leader?.nppId && !reading.leader.characterId);
@@ -76,7 +81,8 @@ export function stepQuestion(
   }
   const pull = netPull(questionMovers(chapter, reading), state.position);
   const moved = advanceQuestion(state, { turn, pull });
-  state = openNextEvent(chapter, { ...state, ...moved.state }, turn);
+  const fell = state.fell || moved.event?.kind === "government_falls";
+  state = openNextEvent(chapter, { ...state, ...moved.state, fell }, turn);
   return { chapter, state, once, event: moved.event };
 }
 

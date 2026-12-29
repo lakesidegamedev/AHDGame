@@ -14,6 +14,7 @@ import {
   isRpMode,
   type RegionMode,
 } from "@/lib/world/rp/rpModeManifest";
+import { startingTier } from "@/lib/world/openCountries";
 import { isKnownPreset } from "@/lib/seeds/presetSelector";
 import { assertCanOpenCountryToPlayers } from "@/lib/world/countryReadinessContract";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
@@ -142,7 +143,12 @@ export async function seedCountryGameStates(
   preset: string,
   startingYear: number,
   log: (msg: string) => void = () => {},
-  options?: { resetColdWarRepublicRegions?: boolean; regionMode?: RegionMode }
+  options?: {
+    resetColdWarRepublicRegions?: boolean;
+    regionMode?: RegionMode;
+    /** This world's own list of joinable countries. Absent uses the era's default. */
+    openCountries?: readonly CountryId[];
+  }
 ) {
   assertRecognisedPreset(preset);
   if (!isShippingPreset(preset)) {
@@ -154,7 +160,14 @@ export async function seedCountryGameStates(
   const now = new Date();
   let n = 0;
   for (const cid of COUNTRY_ORDER) {
-    if (runsWithoutRow(preset, cid)) {
+    const eraTier = tierFor(preset, cid);
+    const rpTier = isRpActiveCountry(cid)
+      ? "player"
+      : isRpBackgroundCountry(preset, cid, regionMode)
+        ? "background"
+        : eraTier;
+    const tierId = startingTier(rpActive ? rpTier : eraTier, cid, options?.openCountries);
+    if (cid === GLOBAL_GAME_STATE_COUNTRY_ID && tierId === "player") {
       // A world moving 1953 -> 2027 must not keep the access fields that closed
       // the US. Anything else stored on its row is left alone.
       await countryGameStatesCollection(db).updateOne(
@@ -163,14 +176,7 @@ export async function seedCountryGameStates(
       );
       continue;
     }
-    const baseTier = TIER_ROWS[tierFor(preset, cid)];
-    const tier = rpActive
-      ? isRpActiveCountry(cid)
-        ? TIER_ROWS.player
-        : isRpBackgroundCountry(preset, cid, regionMode)
-          ? TIER_ROWS.background
-          : baseTier
-      : baseTier;
+    const tier = TIER_ROWS[tierId];
     if (!tier) {
       throw new Error(
         `${cid} is latent in ${preset} but present in COUNTRY_ORDER — the roster and the ` +

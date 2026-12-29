@@ -13,7 +13,16 @@ import { buildCharacterHref, buildNppHref } from "@/lib/utils/profileUrls";
 import { questionYear } from "./nationalQuestion";
 import { readQuestionInputs, type OfficeHolder } from "./reading";
 import { NATIONAL_QUESTIONS } from "./rules/catalog";
-import { heldTraits, type NationalEffects, type QuestionSideDef } from "./rules/chapters";
+import {
+  averageApproval,
+  chapterFor,
+  chapterVerdict,
+  heldTraits,
+  openingAfter,
+  type ChapterVerdict,
+  type NationalEffects,
+  type QuestionSideDef,
+} from "./rules/chapters";
 import { EVENT_RESPONSE_TURNS, SETTLE_APPROVAL, openEventIn } from "./rules/decisions";
 import {
   CRISIS_RESPONSE_TURNS,
@@ -48,6 +57,18 @@ interface SideView {
   effects: NationalEffects;
   name: string;
   toward: string;
+}
+
+/** A finished question and how the country came out of it. */
+export interface PastQuestionView {
+  id: string;
+  title: string;
+  years: string;
+  side: QuestionSide | null;
+  toward: string | null;
+  /** What it was made permanent as, if it was. */
+  settledAs: string | null;
+  verdict: ChapterVerdict;
 }
 
 interface ChoiceView {
@@ -93,6 +114,10 @@ export interface NationalQuestionView {
     canSettle: boolean;
     turnsLeft: number;
   } | null;
+  /** Newest first. */
+  past: PastQuestionView[];
+  /** When the next question comes and how this one is going. Null when no other follows. */
+  next: { year: number; verdict: ChapterVerdict; approval: number } | null;
   governmentType: GovernmentType;
   canDecide: boolean;
 }
@@ -195,10 +220,17 @@ export async function loadNationalQuestion(
   const pull = netPull(movers, state.position);
   const event = openEventIn(chapter, state);
   const { crisis } = state;
+  const opening = openingAfter(chapter, state.history);
+  const oneParty = governmentType === "onePartyState";
+  const nextYear = chapters
+    .map((candidate) => candidate.fromYear)
+    .filter((from) => from > year && chapterFor(chapters, from, oneParty)?.fromYear === from)
+    .sort((a, b) => a - b)[0];
+  const approvalSoFar = averageApproval(state);
 
   return {
-    title: chapter.title,
-    prompt: chapter.prompt,
+    title: opening?.title ?? chapter.title,
+    prompt: opening?.prompt ?? chapter.prompt,
     left: sideView(chapter.left),
     right: sideView(chapter.right),
     position: state.position,
@@ -274,6 +306,28 @@ export async function loadNationalQuestion(
           turnsLeft: Math.max(0, CRISIS_RESPONSE_TURNS - (currentTurn - crisis.openedTurn)),
         }
       : null,
+    past: state.history
+      .flatMap((outcome, index): PastQuestionView[] => {
+        const past = chapters.find((candidate) => candidate.id === outcome.chapterId);
+        if (!past) return [];
+        const side = outcome.side && past[outcome.side];
+        return [
+          {
+            id: outcome.chapterId,
+            title: openingAfter(past, state.history.slice(0, index))?.title ?? past.title,
+            years: `${outcome.fromYear} to ${outcome.toYear}`,
+            side: outcome.side,
+            toward: side ? side.toward : null,
+            settledAs: outcome.settled && side ? side.settlesInto.name : null,
+            verdict: outcome.verdict,
+          },
+        ];
+      })
+      .reverse(),
+    next:
+      nextYear === undefined || approvalSoFar === null
+        ? null
+        : { year: nextYear, verdict: chapterVerdict(state), approval: approvalSoFar },
     governmentType,
     canDecide: viewerCharacterId ? await isSittingLeader(db, countryId, viewerCharacterId) : false,
   };

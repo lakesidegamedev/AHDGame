@@ -149,12 +149,12 @@ describe("1953 landing tiers", () => {
   it("colours the playable European nations as Player Nations", () => {
     expect(tierOf("826")).toBe("player"); // United Kingdom
     expect(tierOf("643")).toBe("player"); // Soviet Union
+    expect(lookup.get("bi:DD")).toBe("player"); // East Germany overlay blob
     expect(tierOf("250")).toBe("player"); // France
     expect(tierOf("380")).toBe("player"); // Italy
   });
 
   it("colours the smaller and eastern European nations as Economic Powers nobody joins", () => {
-    expect(lookup.get("bi:DD")).toBe("economic"); // East Germany overlay blob
     expect(tierOf("616")).toBe("economic"); // Poland
     expect(tierOf("348")).toBe("economic"); // Hungary
     expect(tierOf("642")).toBe("economic"); // Romania

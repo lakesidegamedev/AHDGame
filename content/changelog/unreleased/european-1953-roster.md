@@ -1,12 +1,12 @@
 ---
 date: 2026-12-28
 title: The 1953 world moves to Europe
-summary: Six European powers are open to players in the 1953 world, and the United States becomes a computer-led superpower.
+summary: Seven European countries are open to players in the 1953 world, and the United States becomes a computer-led superpower.
 tags: [politics, world]
 badges: [minor]
 areas: [backend, frontend]
 ---
 
-New 1953 worlds open the United Kingdom, France, West Germany, Italy, Turkey and the Soviet Union to players. The smaller European countries and the eastern bloc are run by the computer. The United States keeps its full economy, elections and foreign policy but nobody can join it.
+New 1953 worlds open the United Kingdom, France, West Germany, Italy, Turkey, the Soviet Union and East Germany to players. The smaller European countries and the rest of the eastern bloc are run by the computer. The United States keeps its full economy, elections and foreign policy but nobody can join it.
 
 Computer-led governments in 1953 now act on the interests they had that year instead of modern ones. A leader can also ask parliament to propose, ratify, reject or leave a European treaty. Parliament still votes on it.

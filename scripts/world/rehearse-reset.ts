@@ -18,6 +18,7 @@ import { presetDefaultsToFoundingPhase } from "@/lib/seeds/presetSelector";
 import { COUNTRY_READINESS_EXPECTATIONS } from "@/lib/constants/countryReadinessExpectations";
 import { isUnionRepublicIn } from "@/lib/countries/ru/data/coldWarRepublicAggregation";
 import { PERSONS_PER_HOUSEHOLD } from "@/lib/moneySupply/rules/assemble";
+import { resolveOpenCountries } from "@/lib/world/openCountries";
 import { supportsNoStartingParties } from "@/lib/admin/startingPartiesPresets";
 import { assertResetDatabaseMatchesApplication } from "@/lib/admin/resetPreflight";
 import { getStartingYearForPreset } from "@/lib/constants/turnTime";
@@ -215,6 +216,7 @@ async function main(): Promise<CheckResult[]> {
       mode: "historical",
       preset,
       startingParties: noStartingParties ? "none" : undefined,
+      openCountries: openCountriesFlag(),
       preIteration,
       resetReference: true,
       deleteProfiles: false,
@@ -344,12 +346,17 @@ function foundingPhaseFor(): boolean {
   );
 }
 
+function openCountriesFlag() {
+  return resolveOpenCountries(value("--preset") ?? "", "full", value("--open")?.split(","));
+}
+
 function recordFingerprint(): string {
   return settingsFingerprint({
     preset: value("--preset") ?? "",
     mode: "historical",
     startingParties: flag("--no-starting-parties") ? "none" : "default",
     foundingPhase: foundingPhaseFor(),
+    openCountries: openCountriesFlag(),
   });
 }
 
