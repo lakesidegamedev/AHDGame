@@ -8,7 +8,10 @@ vi.mock("@/lib/api/rateLimit", () => ({
   checkRateLimit: () => ({ ok: true }),
   rateLimitResponse: vi.fn(),
 }));
-vi.mock("@/lib/gameState", () => ({ getGameState: async () => ({ currentTurn: 100 }) }));
+vi.mock("@/lib/gameState", () => ({
+  getGameState: async () => ({ currentTurn: 100 }),
+  getGameStateCore: async () => ({ currentTurn: 100 }),
+}));
 vi.mock("@/lib/wireEvent", () => ({ logWireEvent: vi.fn() }));
 vi.mock("@/lib/currency/corporationCapital", async (original) => ({
   ...(await original<typeof import("@/lib/currency/corporationCapital")>()),

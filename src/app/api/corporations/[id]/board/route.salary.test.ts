@@ -10,7 +10,7 @@ vi.mock("@/lib/api/requireAuth", () => ({
 vi.mock("@/lib/api/corporations/resolveQuery", () => ({ resolveCorporation: vi.fn() }));
 vi.mock("@/lib/gameState", () => {
   const getGameState = vi.fn().mockResolvedValue({ currentTurn: 532 });
-  return { getGameState, getCachedGameStateCore: getGameState };
+  return { getGameState, getGameStateCore: getGameState, getCachedGameStateCore: getGameState };
 });
 vi.mock("@/lib/corporations/validateOperatingBudgets", () => ({
   validateOperatingBudgets: vi.fn(),

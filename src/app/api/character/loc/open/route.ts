@@ -12,7 +12,7 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { z } from "zod";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { loadBankingPolicy } from "@/lib/banking/policy";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { insertLocLedgerEntry } from "@/lib/lineOfCredit/ledger";
 import { ZOD_ACTIVE_CURRENCY_ENUM } from "@/lib/constants/currencies";
 import type { CurrencyCode } from "@/lib/constants/currencies";
@@ -115,7 +115,7 @@ export async function POST(request: Request) {
       if (opened.matchedCount !== 1)
         return errorResponse(409, "Credit account is busy or already open; refresh and retry");
 
-      const gameState = await getGameState(db);
+      const gameState = await getGameStateCore(db);
       const turn = gameState?.currentTurn ?? 0;
       const after = await charactersCollection(db).findOne(
         { _id: character._id },

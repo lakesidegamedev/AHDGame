@@ -26,7 +26,7 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { getDb } from "@/lib/mongodb";
 import { withAtomicEconomicCommand } from "@/lib/api/withAtomicEconomicCommand";
 import { parseJsonBody } from "@/lib/api/validate";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { SOVEREIGN_RECONCILE_DISTRIBUTION } from "@/lib/bonds/sovereign";
 import { reconcileSovereignDebt } from "@/lib/bonds/sovereignDebtReconcile";
 import { countryIdSchema } from "@/lib/api/schemas/country";
@@ -74,7 +74,7 @@ export const POST = withAdminAuth(async (_auth, request: Request) => {
 
     const db = await getDb();
     return await withAtomicEconomicCommand(db, async (db) => {
-      const gameState = await getGameState(db);
+      const gameState = await getGameStateCore(db);
       const currentTurn = gameState?.currentTurn ?? 1;
 
       const result = await reconcileSovereignDebt(db, {

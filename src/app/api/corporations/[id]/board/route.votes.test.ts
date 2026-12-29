@@ -10,7 +10,7 @@ vi.mock("@/lib/api/requireAuth", () => ({
 vi.mock("@/lib/api/corporations/resolveQuery", () => ({ resolveCorporation: vi.fn() }));
 vi.mock("@/lib/gameState", () => {
   const getGameState = vi.fn().mockResolvedValue({ currentTurn: 5 });
-  return { getGameState, getCachedGameStateCore: getGameState };
+  return { getGameState, getGameStateCore: getGameState, getCachedGameStateCore: getGameState };
 });
 
 let db: MockDb;

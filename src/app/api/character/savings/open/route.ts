@@ -16,7 +16,7 @@ import {
 import { loadBankingPolicy } from "@/lib/banking/policy";
 import { ensureSavingsAccount } from "@/lib/savings/accountsShell";
 import { insertSavingsLedgerEntry } from "@/lib/savings/ledger";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { ZOD_ACTIVE_CURRENCY_ENUM } from "@/lib/constants/currencies";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { charactersCollection } from "@/lib/db/repositories/characters";
@@ -54,7 +54,7 @@ export async function POST(request: Request) {
       return NextResponse.json(badRequest("Character not found").toJson(), { status: 400 });
     }
 
-    const gameState = await getGameState();
+    const gameState = await getGameStateCore();
     const turn = gameState?.currentTurn ?? 0;
 
     if (!forexEnabled) {

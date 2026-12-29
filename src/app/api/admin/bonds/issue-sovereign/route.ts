@@ -4,7 +4,7 @@ import { withAdminAuth } from "@/lib/api/withAdminAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { getDb } from "@/lib/mongodb";
 import { parseJsonBody } from "@/lib/api/validate";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { issueAdminSovereignBondSeries } from "@/lib/bonds/sovereign";
 import { SOVEREIGN_BOND_MATURITY_ADMIN_OPTIONS } from "@/lib/db/types/bond";
 import { countryIdSchema } from "@/lib/api/schemas/country";
@@ -31,7 +31,7 @@ export const POST = withAdminAuth(async (_auth, request: Request) => {
 
     const { countryId, faceValue, maturityTurns, useQuarterDeficit } = parsed.data;
     const db = await getDb();
-    const gameState = await getGameState();
+    const gameState = await getGameStateCore();
     const currentTurn = gameState?.currentTurn ?? 1;
 
     const result = await issueAdminSovereignBondSeries(db, {

@@ -7,7 +7,7 @@ import { requireCorporationActionsEnabled } from "@/lib/api/requireCorporationAc
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import {
   evaluateEscrowWithdrawal,
@@ -69,7 +69,7 @@ export async function POST(request: Request, { params }: RouteParams) {
       const ceoCheck = requireCeo(corporation, auth.user);
       if (ceoCheck) return ceoCheck;
 
-      const gameState = await getGameState(db);
+      const gameState = await getGameStateCore(db);
       const currentTurn = gameState?.currentTurn ?? 0;
       const escrowBalance = corporation.shareEscrowBalance ?? 0;
 

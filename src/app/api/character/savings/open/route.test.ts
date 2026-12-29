@@ -12,7 +12,7 @@ vi.mock("@/lib/api/rateLimit", () => ({
   SAVINGS_WALLET_LIMITS: { maxRequests: 10, windowMs: 1000 },
 }));
 vi.mock("@/lib/currency/featureFlag", () => ({ isForexEnabled: async () => true }));
-vi.mock("@/lib/gameState", () => ({ getGameState: async () => ({ currentTurn: 50 }) }));
+vi.mock("@/lib/gameState", () => ({ getGameStateCore: async () => ({ currentTurn: 50 }) }));
 vi.mock("@/lib/audit/recordAudit", () => ({ recordAudit: vi.fn(), recordAuditBulk: vi.fn() }));
 
 const USER = new ObjectId();

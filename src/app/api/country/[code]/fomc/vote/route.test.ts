@@ -12,7 +12,7 @@ vi.mock("@/lib/monetaryGovernance/jurisdiction", () => ({
   resolveJurisdiction: async () => ({ institutionId: "US" }),
 }));
 vi.mock("@/lib/gameState", () => ({
-  getGameState: async () => ({ currentTurn: 109, currentYear: 1960 }),
+  getGameStateCore: async () => ({ currentTurn: 109, currentYear: 1960 }),
 }));
 vi.mock("@/lib/turn/fomcMeetingTurn", () => ({ castFomcBallot: mocks.cast }));
 import { POST } from "./route";

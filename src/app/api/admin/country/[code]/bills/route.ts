@@ -12,7 +12,7 @@ import { errorResponse } from "@/lib/api/errors";
 import { forceSignBill } from "@/lib/legislature/commands/forceSignBill";
 
 import { notifyPresidentBillAwaitingSignature } from "@/lib/billLifecycle";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 
 import { isPolicyProvision } from "@/lib/db/types/legislation";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
@@ -173,7 +173,7 @@ export const POST = withAdminRoute(
       }
       const nextChamber = origin === "house" ? "senate" : "house";
       const otherEndsAt = new Date(now.getTime() + VOTING_DURATION_MS);
-      const advanceGameState = await getGameState(db);
+      const advanceGameState = await getGameStateCore(db);
       const otherEndsOnTurn = (advanceGameState?.currentTurn ?? 0) + VOTING_DURATION_HOURS;
       await billsCollection(db).updateOne(
         { _id: bill._id },
@@ -200,7 +200,7 @@ export const POST = withAdminRoute(
     if (action === "reset") {
       // Reset to active with fresh voting window (useful for testing)
       const votingEndsAt = new Date(now.getTime() + VOTING_DURATION_MS);
-      const resetGameState = await getGameState(db);
+      const resetGameState = await getGameStateCore(db);
       const votingEndsOnTurn = (resetGameState?.currentTurn ?? 0) + VOTING_DURATION_HOURS;
       const origin = bill.originChamber as "house" | "senate" | "joint";
       const currentChamber = origin === "joint" ? "house" : origin;

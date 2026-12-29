@@ -11,7 +11,10 @@ vi.mock("@/lib/api/rateLimit", () => ({
 vi.mock("@/lib/centralBank/helpers", () => ({
   getCentralBankScope: vi.fn(async () => ({ bankId: "US", memberCountries: ["US"] })),
 }));
-vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn(async () => ({ currentTurn: 100 })) }));
+vi.mock("@/lib/gameState", () => ({
+  getGameState: vi.fn(async () => ({ currentTurn: 100 })),
+  getGameStateCore: vi.fn(async () => ({ currentTurn: 100 })),
+}));
 vi.mock("@/lib/centralBankChairEvents", () => ({
   notifyCbExecutiveNominationDiscord: vi.fn(async () => {}),
 }));

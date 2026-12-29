@@ -11,6 +11,7 @@ vi.mock("@/lib/db/sessionDb", async (importOriginal) => ({
 }));
 vi.mock("@/lib/gameState", () => ({
   getGameState: vi.fn().mockResolvedValue({ currentTurn: 400 }),
+  getGameStateCore: vi.fn().mockResolvedValue({ currentTurn: 400 }),
 }));
 
 let db: MockDb;

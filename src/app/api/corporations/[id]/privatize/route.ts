@@ -5,7 +5,7 @@ import { requireCorporationActionsEnabled } from "@/lib/api/requireCorporationAc
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
-import { getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore, getGameStateCore } from "@/lib/gameState";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { openPrivatizationVote } from "@/lib/corporations/commands/privatization/openPrivatizationVote";
 import {
@@ -62,7 +62,7 @@ export async function POST(_request: Request, { params }: RouteParams) {
       return errorResponse(404, "CEO character not found");
     }
 
-    const gameState = await getGameState();
+    const gameState = await getGameStateCore();
     const currentTurn = gameState?.currentTurn ?? 0;
     const forexEnabled = await isForexEnabled();
 
@@ -138,7 +138,10 @@ export async function GET(_request: Request, { params }: RouteParams) {
       corporation.shareholders.find(
         (s) => s.characterId?.toString() === corporation.ceoId.toString()
       )?.shares ?? 0;
-    const [forexEnabled, gameState] = await Promise.all([isForexEnabled(), getGameState()]);
+    const [forexEnabled, gameState] = await Promise.all([
+      isForexEnabled(),
+      getCachedGameStateCore(),
+    ]);
     const quote = await quotePrivatizationBuyout(db, corporation, ceoShares);
     const ceoCurrency = getHomeCurrency(character, gameState?.preset);
     const crossCurrency = forexEnabled && quote.currency !== ceoCurrency;

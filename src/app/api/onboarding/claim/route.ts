@@ -3,7 +3,7 @@ import { getDb } from "@/lib/mongodb";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { loadOnboardingChecklist } from "@/lib/onboarding/checklist";
 import { grantOnboardingReward } from "@/lib/onboarding/reward";
 
@@ -19,7 +19,7 @@ export async function POST() {
     const rateLimit = checkRateLimit(`onboarding-claim:${auth.user.userId}`, 5, 60000);
     if (!rateLimit.ok) return rateLimitResponse(rateLimit.retryAfter);
 
-    const gameState = await getGameState();
+    const gameState = await getGameStateCore();
     if (character.onboarding?.rewardGrantedAt !== undefined) {
       return NextResponse.json({ success: true, alreadyClaimed: true, amount: 0 });
     }

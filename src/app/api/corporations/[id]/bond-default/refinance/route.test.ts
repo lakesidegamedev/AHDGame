@@ -45,7 +45,7 @@ vi.mock("@/lib/wireEvent", () => ({
   wireHeadlineBond: vi.fn().mockReturnValue("Bond issued"),
 }));
 vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn().mockResolvedValue({ currentTurn: 444 }),
+  getGameStateCore: vi.fn().mockResolvedValue({ currentTurn: 444 }),
 }));
 vi.mock("@/lib/financialTxLog/emit", () => ({
   emitTx: vi.fn().mockResolvedValue(undefined),

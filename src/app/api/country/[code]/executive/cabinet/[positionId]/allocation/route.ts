@@ -10,7 +10,7 @@ import { getCabinetMechanics } from "@/lib/constants/cabinetMechanics";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getCabinetMembersCollection } from "@/lib/db/collections/cabinetMembers";
 import { getCabinetSettingsCollection } from "@/lib/db/collections/cabinetSettings";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { z } from "zod";
 
 const allocationRecordSchema = z.record(z.string(), z.number().min(0).max(100));
@@ -70,7 +70,7 @@ export async function POST(request: Request, { params }: RouteParams) {
       return errorResponse(403, "Only the cabinet holder or admin can set allocations");
     }
 
-    const gameState = await getGameState();
+    const gameState = await getGameStateCore();
     const currentTurn = gameState?.currentTurn ?? 1;
 
     // Rate limit: once per turn (separate from tier-setting cooldown)

@@ -13,7 +13,7 @@ import { emitTreasuryTransaction } from "@/lib/treasury/emit";
 import { emitPartyCampaignFunds } from "@/lib/financialTxLog/partyCampaignFunds";
 import { COUNTRY_CURRENCY_MAP, getSeedCurrencyCode } from "@/lib/constants/currencies";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { requirePlayerTransfersEnabled } from "@/lib/api/requirePlayerTransfers";
 import { newCharacterTransferBarrierResponse } from "@/lib/api/newCharacterTransferBarrier";
@@ -209,7 +209,7 @@ export async function POST(request: Request, { params }: RouteParams) {
         },
         now,
       });
-      const gameState = await getGameState().catch(() => null);
+      const gameState = await getGameStateCore().catch(() => null);
       await emitPartyCampaignFunds(db, {
         characterId: authUser.character._id,
         characterName: character.name,

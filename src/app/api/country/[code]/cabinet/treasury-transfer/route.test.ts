@@ -9,7 +9,7 @@ import { POST } from "./route";
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/api/requireAuth", () => ({ requireAuth: vi.fn() }));
 vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn().mockResolvedValue({ currentTurn: 100 }),
+  getGameStateCore: vi.fn().mockResolvedValue({ currentTurn: 100 }),
 }));
 vi.mock("@/lib/budget/treasuryReserveTransfer", () => ({
   executeTreasuryReserveTransfer: vi.fn(),
@@ -31,8 +31,8 @@ const request = (body: Record<string, unknown>) =>
   });
 const context = (code = "US") => ({ params: Promise.resolve({ code }) });
 async function setup(admin = false, member = true) {
-  const { getGameState } = await import("@/lib/gameState");
-  vi.mocked(getGameState).mockResolvedValue({ currentTurn: 100 } as never);
+  const { getGameStateCore } = await import("@/lib/gameState");
+  vi.mocked(getGameStateCore).mockResolvedValue({ currentTurn: 100 } as never);
   const db = createMockDb();
   db.collection("cabinetMembers").findOne.mockResolvedValue(member ? { characterId: actor } : null);
   const { getDb } = await import("@/lib/mongodb");

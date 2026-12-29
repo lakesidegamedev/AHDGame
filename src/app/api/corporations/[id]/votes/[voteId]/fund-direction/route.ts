@@ -9,7 +9,7 @@ import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
 import { resolveCorporationVoteIfReady } from "@/lib/corporations/votes/voteService";
 import { notifyVoteEvent } from "@/lib/corporations/votes/voteNotifications";
 import { directableFundsFor } from "@/lib/corporations/votes/fundStewardship";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { totalVotingPower } from "@/lib/corporations/superShares";
 import type { Db } from "mongodb";
 import type { Corporation } from "@/lib/db/types/corporation";
@@ -206,7 +206,7 @@ async function resolveIfReady(db: Db, voteId: ObjectId, corporation: Corporation
   const updated = await corporationVotesCollection(db).findOne({ _id: voteId });
   if (!updated || updated.status !== "open") return;
 
-  const gameState = await getGameState();
+  const gameState = await getGameStateCore();
   const currentTurn = gameState?.currentTurn ?? 0;
   const { outcome, claimed } = await resolveCorporationVoteIfReady({
     db,

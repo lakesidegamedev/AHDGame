@@ -16,7 +16,7 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { requireAdmin } from "@/lib/api/requireAdmin";
 import { handleRouteError } from "@/lib/api/errors";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { openVietnamChain } from "@/lib/crises/crisisChain";
 import {
   rungForLevel,
@@ -30,7 +30,7 @@ export async function POST() {
     if (!auth.ok) return auth.response;
 
     const db = await getDb();
-    const gameState = await getGameState(db);
+    const gameState = await getGameStateCore(db);
     const result = await openVietnamChain(db, gameState?.currentTurn ?? 1, gameState?.currentYear);
 
     if (!result.started) {

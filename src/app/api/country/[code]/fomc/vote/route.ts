@@ -13,7 +13,7 @@ import { handleRouteError, badRequest, forbidden, notFound, errorResponse } from
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { resolveJurisdiction } from "@/lib/monetaryGovernance/jurisdiction";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { castFomcBallot } from "@/lib/turn/fomcMeetingTurn";
 
 interface RouteContext {
@@ -41,7 +41,7 @@ export async function POST(request: Request, context: RouteContext) {
 
     const db = await getDb();
     const { institutionId: bankId } = await resolveJurisdiction(db, countryId);
-    const gameState = await getGameState();
+    const gameState = await getGameStateCore();
     const currentTurn = gameState?.currentTurn ?? 0;
 
     const outcome = await castFomcBallot(

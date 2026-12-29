@@ -9,7 +9,7 @@ import { parseJsonBody, schemas } from "@/lib/api/validate";
 import { handleRouteError, forbidden, badRequest, notFound, errorResponse } from "@/lib/api/errors";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { isNominationWindowOpen } from "@/lib/turn/centralBankChairSelection";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { notifyCbExecutiveNominationDiscord } from "@/lib/centralBankChairEvents";
 import { getCentralBankScope } from "@/lib/centralBank/helpers";
@@ -119,7 +119,7 @@ export async function POST(request: Request, context: RouteContext) {
 
     // Check nomination window
     if (!recovering) {
-      const gameState = await getGameState();
+      const gameState = await getGameStateCore();
       const currentTurn = gameState?.currentTurn ?? 0;
       if (!isNominationWindowOpen(bank, currentTurn))
         return NextResponse.json(

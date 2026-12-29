@@ -4,7 +4,7 @@ import { createMockDb, type MockCollection, type MockDb } from "@/lib/test-utils
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/api/requireAdmin", () => ({ requireAdmin: vi.fn() }));
-vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn() }));
+vi.mock("@/lib/gameState", () => ({ getGameStateCore: vi.fn() }));
 vi.mock("@/lib/adminLog", () => ({ createAdminLog: vi.fn() }));
 vi.mock("@/lib/settlement/attachToWar", () => ({
   describeQualifyingWar: vi.fn(),
@@ -40,8 +40,8 @@ describe("/api/admin/settlement", () => {
       ok: true,
       admin: { userId: new ObjectId().toString(), username: "admin" },
     } as never);
-    const { getGameState } = await import("@/lib/gameState");
-    vi.mocked(getGameState).mockResolvedValue({ _id: "current", currentTurn: 412 } as never);
+    const { getGameStateCore } = await import("@/lib/gameState");
+    vi.mocked(getGameStateCore).mockResolvedValue({ _id: "current", currentTurn: 412 } as never);
     crises(db).findOne.mockResolvedValue(null);
     const { describeQualifyingWar, warFreezeNotice } = await import("@/lib/settlement/attachToWar");
     vi.mocked(describeQualifyingWar).mockResolvedValue(null as never);

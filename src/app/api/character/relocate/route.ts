@@ -29,7 +29,7 @@ import { getPartyFrontier } from "@/lib/parties/partyFrontier";
 import { PartyTerritoryError } from "@/lib/parties/relocationTerritory";
 import { withPartyTerritoryMutation } from "@/lib/parties/territoryMutation";
 import { getCountryAccess } from "@/lib/countryAccess";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { getGameTime } from "@/lib/time/gameTime";
 import { getCorpFxRate, corpLiquidCapitalToAnchor } from "@/lib/currency/corporationCapital";
 import { computeCorpRelocationCost } from "@/lib/corporations/relocationCost";
@@ -258,7 +258,7 @@ async function handleGET() {
     } | null = null;
 
     if (ceoCorp) {
-      const gameState = await getGameState();
+      const gameState = await getGameStateCore();
       const currentTurn = gameState?.currentTurn ?? 1;
       const corpFxRate = await getCorpFxRate(db, ceoCorp);
       const liquidAnchor = corpLiquidCapitalToAnchor(ceoCorp.liquidCapital, ceoCorp, corpFxRate);

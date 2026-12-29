@@ -10,7 +10,7 @@ import { createNotification } from "@/lib/notifications";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import type { CentralBank } from "@/lib/db/types/centralBank";
 import { CHAIR_TERM_TURNS } from "@/lib/turn/centralBankChairSelection";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { getBankId } from "@/lib/centralBank/helpers";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { charactersCollection } from "@/lib/db/repositories/characters";
@@ -78,7 +78,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
 
     if (parsed.data.characterId === null) {
       // Vacate only — next chair selection phase may propose a replacement (same as player resign)
-      const currentTurn = (await getGameState(db))?.currentTurn ?? 0;
+      const currentTurn = (await getGameStateCore(db))?.currentTurn ?? 0;
       await centralBanks.updateOne(
         { _id: bankId },
         {
@@ -121,7 +121,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
     // actionRefresh.ts.
 
     // Update bank document
-    const gameState = await getGameState();
+    const gameState = await getGameStateCore();
     const currentTurn = gameState?.currentTurn ?? 0;
 
     await centralBanks.updateOne(

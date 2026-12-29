@@ -18,7 +18,7 @@ import { requireCorporationActionsEnabled } from "@/lib/api/requireCorporationAc
 import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
 import { recordAudit } from "@/lib/audit/recordAudit";
 import { getDb } from "@/lib/mongodb";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { OPERATING_SECTOR_TYPES } from "@/lib/constants/corporationsClient";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { formalizeSubsidiary } from "@/lib/corporations/subsidiaries/commands/formalizeSubsidiary";
@@ -148,7 +148,7 @@ export async function POST(request: Request, { params }: Context) {
 
     const parent = resolved.corporation;
     const parentHex = parent._id.toString();
-    const gameState = await getGameState(db);
+    const gameState = await getGameStateCore(db);
     const turn = gameState?.currentTurn ?? 0;
     const now = new Date();
     const actor = {
@@ -166,7 +166,7 @@ export async function POST(request: Request, { params }: Context) {
         const [current, state] = await Promise.all([
           // full-read(corporations): passed to group-restructuring helper reading full corporation state
           corporationsCollection(tx).findOne({ _id: parent._id }),
-          getGameState(tx),
+          getGameStateCore(tx),
         ]);
         if (!current || !state || state.currentTurn !== turn) {
           return errorResponse(409, "The company or turn changed. Refresh and try again.");
@@ -227,7 +227,7 @@ export async function POST(request: Request, { params }: Context) {
             },
           }
         );
-        const state = await getGameState(tx);
+        const state = await getGameStateCore(tx);
         if (!current || !state || state.currentTurn !== turn)
           return errorResponse(409, "The company or turn changed. Refresh and try again.");
         const res = await cancelGroupSectorTransfer(tx, {
@@ -256,7 +256,7 @@ export async function POST(request: Request, { params }: Context) {
         const [current, state] = await Promise.all([
           // full-read(corporations): passed to group-restructuring helper reading full corporation state
           corporationsCollection(tx).findOne({ _id: parent._id }),
-          getGameState(tx),
+          getGameStateCore(tx),
         ]);
         if (!current || !state || state.currentTurn !== turn) {
           return errorResponse(409, "The company or turn changed. Refresh and try again.");
@@ -297,7 +297,7 @@ export async function POST(request: Request, { params }: Context) {
         const [current, state] = await Promise.all([
           // full-read(corporations): passed to group-restructuring helper reading full corporation state
           corporationsCollection(tx).findOne({ _id: parent._id }),
-          getGameState(tx),
+          getGameStateCore(tx),
         ]);
         if (!current || !state || state.currentTurn !== turn) {
           return errorResponse(409, "The company or turn changed. Refresh and try again.");
@@ -340,7 +340,7 @@ export async function POST(request: Request, { params }: Context) {
         const [current, state] = await Promise.all([
           // full-read(corporations): passed to group-restructuring helper reading full corporation state
           corporationsCollection(tx).findOne({ _id: parent._id }),
-          getGameState(tx),
+          getGameStateCore(tx),
         ]);
         if (!current || !state || state.currentTurn !== turn) {
           return errorResponse(409, "The company or turn changed. Refresh and try again.");
@@ -379,7 +379,7 @@ export async function POST(request: Request, { params }: Context) {
         const [current, state] = await Promise.all([
           // full-read(corporations): passed to group-restructuring helper reading full corporation state
           corporationsCollection(tx).findOne({ _id: parent._id }),
-          getGameState(tx),
+          getGameStateCore(tx),
         ]);
         if (!current || !state || state.currentTurn !== turn) {
           return errorResponse(409, "The company or turn changed. Refresh and try again.");

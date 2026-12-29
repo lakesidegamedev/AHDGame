@@ -15,7 +15,7 @@ vi.mock("@/lib/api/corporations/resolveQuery", () => ({
   requireCeo: () => null,
 }));
 vi.mock("@/lib/gameState", () => ({
-  getGameState: (db: import("mongodb").Db) =>
+  getGameStateCore: (db: import("mongodb").Db) =>
     db.collection("gameState").findOne({ _id: "current" } as never),
 }));
 beforeEach(() => vi.clearAllMocks());

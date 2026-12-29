@@ -6,7 +6,7 @@ import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { parseJsonBody } from "@/lib/api/validate";
 import { canFundForCountry, isCeoOf } from "@/lib/frontierRaces/access";
 import { fundFrontierRace } from "@/lib/frontierRaces/service";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { getDb } from "@/lib/mongodb";
 
 const fundSchema = z.discriminatedUnion("kind", [
@@ -41,7 +41,7 @@ export async function POST(request: Request) {
 
     const db = await getDb();
     const actor = { userId: auth.user.userId, character: auth.user.character };
-    const gameState = await getGameState();
+    const gameState = await getGameStateCore();
     const turn = gameState?.currentTurn ?? 1;
 
     let entityId: string;
