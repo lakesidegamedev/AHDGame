@@ -384,7 +384,6 @@ export async function cleanupEmptyParties(): Promise<EmptyPartyCleanupResult> {
       const updatedAt = new Date();
 
       for (const { coalition, removedIds, nextChairMember } of pendingUpdates) {
-        const pullFilter = removedIds.length === 1 ? removedIds[0] : { $in: removedIds };
         if (nextChairMember) {
           const newChairCharacterId =
             chairByPartyId.get(nextChairMember.partyId.toString()) ?? null;
@@ -392,7 +391,7 @@ export async function cleanupEmptyParties(): Promise<EmptyPartyCleanupResult> {
             updateOne: {
               filter: { _id: coalition._id },
               update: {
-                $pull: { members: { partyId: pullFilter } },
+                $pull: { members: { partyId: { $in: removedIds } } },
                 $set: {
                   chairPartyId: nextChairMember.partyId,
                   ...(newChairCharacterId ? { chairCharacterId: newChairCharacterId } : {}),
@@ -406,7 +405,7 @@ export async function cleanupEmptyParties(): Promise<EmptyPartyCleanupResult> {
             updateOne: {
               filter: { _id: coalition._id },
               update: {
-                $pull: { members: { partyId: pullFilter } },
+                $pull: { members: { partyId: { $in: removedIds } } },
                 $set: { updatedAt },
               },
             },
@@ -439,11 +438,9 @@ export async function cleanupEmptyParties(): Promise<EmptyPartyCleanupResult> {
     deletedBillWhips: whipResult.deletedCount,
   };
 
-  logger.info(
-    "EmptyPartyCleanup",
-    `Deleted ${partyIds.length} empty parties and associated data`,
-    result
-  );
+  logger.info("EmptyPartyCleanup", `Deleted ${partyIds.length} empty parties and associated data`, {
+    ...result,
+  });
 
   return result;
 }

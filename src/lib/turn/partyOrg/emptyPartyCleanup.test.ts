@@ -648,7 +648,7 @@ describe("cleanupEmptyParties", () => {
           updateOne: {
             filter: { _id: coalitionId },
             update: {
-              $pull: { members: { partyId: memberPartyId } },
+              $pull: { members: { partyId: { $in: [memberPartyId] } } },
               $set: { updatedAt: expect.any(Date) },
             },
           },
@@ -724,7 +724,7 @@ describe("cleanupEmptyParties", () => {
           updateOne: {
             filter: { _id: coalitionId },
             update: {
-              $pull: { members: { partyId: deletedPartyId } },
+              $pull: { members: { partyId: { $in: [deletedPartyId] } } },
               $set: {
                 chairPartyId: nextChairPartyId,
                 chairCharacterId: nextChairCharId,
