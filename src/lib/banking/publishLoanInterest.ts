@@ -12,6 +12,21 @@ const REPORT_BATCH_SIZE = 5_000;
  * bank loan paid zero, so its settled income is never read as missing evidence.
  */
 export async function publishBankLoanInterestHistory(db: Db, turn: number): Promise<number> {
+  const rows = await corporationHistoryCollection(db)
+    .find(
+      { turn, settledBankLoanInterestPaid: { $exists: false } },
+      { batchSize: REPORT_BATCH_SIZE, projection: { corporationId: 1, currencyCode: 1 } }
+    )
+    .toArray();
+  if (!rows.length) return 0;
+  const idsByKey = new Map<string, ObjectId>();
+  for (const row of rows) {
+    if (row.corporationId == null) continue;
+    idsByKey.set(String(row.corporationId), row.corporationId);
+  }
+  if (!idsByKey.size) return 0;
+  const ids = [...idsByKey.values()];
+  // Both projections are keyed by the corporations the history rows name.
   const [loans, corps] = await Promise.all([
     bankLoansCollection(db)
       .find(
@@ -27,7 +42,7 @@ export async function publishBankLoanInterestHistory(db: Db, turn: number): Prom
       .toArray(),
     corporationsCollection(db)
       .find(
-        {},
+        { _id: { $in: ids } },
         {
           batchSize: REPORT_BATCH_SIZE,
           projection: {
@@ -47,19 +62,6 @@ export async function publishBankLoanInterestHistory(db: Db, turn: number): Prom
     if (group) group.push(loan);
     else loansById.set(id, [loan]);
   }
-  if (!corps.length) return 0;
-  const ids: ObjectId[] = corps.map((corp) => corp._id);
-  const rows = await corporationHistoryCollection(db)
-    .find(
-      {
-        turn,
-        corporationId: { $in: ids },
-        settledBankLoanInterestPaid: { $exists: false },
-      },
-      { batchSize: REPORT_BATCH_SIZE, projection: { corporationId: 1, currencyCode: 1 } }
-    )
-    .toArray();
-  if (!rows.length) return 0;
   const corpById = new Map(corps.map((corp) => [corp._id.toString(), corp]));
   const updates = rows.flatMap((row) => {
     const id = row.corporationId.toString(),

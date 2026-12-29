@@ -2,7 +2,10 @@ import { expect, it } from "vitest";
 import { ObjectId } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { publishBankLoanInterestHistory } from "./publishLoanInterest";
-import { settledFinancialDisplay } from "@/lib/corporations/rules/settledFinancialDisplay";
+import {
+  settledFinancialDisplay,
+  type SettledFinancialRow,
+} from "@/lib/corporations/rules/settledFinancialDisplay";
 import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
 import type { Db } from "mongodb";
 const mongoDb = (value: unknown): Db => value as Db;
@@ -88,17 +91,6 @@ it("keeps a non-borrower's settled history readable for the exchange listing", a
   ]);
   memory.seed("corporations", [{ _id: corp, liquidCapital: 5000 }]);
   await publishBankLoanInterestHistory(mongoDb(memory), 10);
-  const row = memory.collection("corporationHistory").docs[0];
-  expect(
-    settledFinancialDisplay(
-      {
-        income: row.income,
-        revenue: row.revenue,
-        currencyCode: row.currencyCode,
-        settledBankLoanInterestPaid: row.settledBankLoanInterestPaid,
-      },
-      "USD",
-      1
-    ).income
-  ).toBe(1000 * TURNS_PER_DAY);
+  const row = memory.collection("corporationHistory").docs[0] as unknown as SettledFinancialRow;
+  expect(settledFinancialDisplay(row, "USD", 1).income).toBe(1000 * TURNS_PER_DAY);
 });
