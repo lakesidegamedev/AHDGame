@@ -24,7 +24,10 @@ vi.mock("@/lib/notifications", () => ({
 vi.mock("@/lib/legislationEffects", () => ({
   applyLegislationEffect: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn() }));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn();
+  return { getGameState: read, getGameStateCore: read };
+});
 vi.mock("@/lib/achievements", () => ({
   awardAchievement: vi.fn(),
   resolveUserIdFromCharacter: vi.fn().mockResolvedValue(new ObjectId()),

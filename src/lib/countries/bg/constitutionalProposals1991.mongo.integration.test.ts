@@ -21,7 +21,10 @@ import { bgRegions1991 } from "./data/bgRegions1991";
 import { BG_ORDINARY_ASSEMBLY_SEATS } from "./rules/assemblyTransition";
 import { BG_FOUNDING_COUNTS_COLLECTION } from "./foundingCount1990";
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn(), getMongoClient: vi.fn() }));
-vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn() }));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn();
+  return { getGameState: read, getGameStateCore: read };
+});
 vi.mock("@/lib/notifications", () => ({ createNotifications: vi.fn() }));
 vi.mock("@/lib/legislationEffects", () => ({
   applyLegislationEffect: vi.fn().mockResolvedValue(undefined),

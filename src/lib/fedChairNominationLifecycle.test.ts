@@ -3,7 +3,10 @@ import { ObjectId } from "mongodb";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
-vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn(async () => ({ currentTurn: 10 })) }));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn(async () => ({ currentTurn: 10 }));
+  return { getGameState: read, getGameStateCore: read };
+});
 vi.mock("@/lib/cabinet/officeCompatibility", () => ({
   getIncompatibleOfficeHolders: vi.fn(async () => new Set()),
 }));

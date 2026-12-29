@@ -15,7 +15,7 @@ import {
   requireCeo,
   requireCeoOrDirectingParent,
 } from "@/lib/api/corporations/resolveQuery";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import {
   TYPE_SWITCH_COOLDOWN_TURNS,
   TYPE_SWITCH_PENALTY_TURNS,
@@ -122,7 +122,7 @@ export async function updateCorporationSettings(request: Request, { params }: Ro
         (secondaryType !== undefined && secondaryType !== (corporation.secondaryType ?? null));
 
       if (isTypeChange) {
-        const gameState = await getGameState();
+        const gameState = await getGameStateCore();
         const currentTurn = gameState?.currentTurn ?? 0;
 
         // Enforce cooldown

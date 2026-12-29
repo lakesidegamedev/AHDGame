@@ -5,7 +5,7 @@
  */
 import type { Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { loadRuntimeCountryOffices } from "@/lib/countries/runtimeOffices";
 import { buildConfiguredCountryBillLifecycle } from "../../turn/billLifecycle/configs/configuredCountry";
 import { runBillLifecycle } from "../../turn/billLifecycle/engine";
@@ -70,7 +70,7 @@ export async function processRUBillLifecycle(
   context?: BillLifecycleRuntimeContext
 ): Promise<{ enacted: number; failed: number }> {
   const db = context?.db ?? (await getDb());
-  const state = context ? null : await getGameState(db);
+  const state = context ? null : await getGameStateCore(db);
   const preset = context?.preset ?? state?.preset;
   const currentTurn = context?.currentTurn ?? state?.currentTurn ?? 1;
   if (preset !== "1991-default") {

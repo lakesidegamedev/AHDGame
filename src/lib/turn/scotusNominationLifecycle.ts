@@ -21,7 +21,7 @@ import {
   type NominationTurnPreload,
 } from "@/lib/congress/nominationTurnPreload";
 import { nppCabinetVote } from "@/lib/cabinetNominationLifecycle";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import type { Character } from "@/lib/db/types";
 import type { ScotusNomination, SupremeCourtSeat } from "@/lib/db/types/scotus";
 import { computeJusticeIdeology } from "@/lib/scotus/ideology";
@@ -154,7 +154,7 @@ async function processScotusNominationsInTransaction(
   now: Date,
   database: Db
 ): Promise<ScotusNominationLifecycleResult> {
-  const gameState = await getGameState();
+  const gameState = await getGameStateCore();
   const currentTurn = gameState?.currentTurn ?? 1;
 
   const activeNominations = await scotusNominationsCollection(database)

@@ -1,4 +1,4 @@
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { loadCampaignCurrencyRates } from "@/lib/campaigns/campaignCurrency";
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
@@ -36,7 +36,7 @@ export async function POST(request: Request) {
 
     const db = await getDb();
     const forexEnabled = await isForexEnabled();
-    const preset = (await getGameState(db))?.preset;
+    const preset = (await getGameStateCore(db))?.preset;
     const campaignRates = forexEnabled && funds ? await loadCampaignCurrencyRates(db) : {};
 
     const setStage: Record<string, unknown> = {

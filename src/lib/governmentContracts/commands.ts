@@ -16,7 +16,7 @@ import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import type { CountryId } from "@/lib/constants/countries";
 import { DEFENSE_POSITION_BY_COUNTRY } from "@/lib/constants/military";
 import { ensureFederalBudget } from "@/lib/turn/ensureFederalBudget";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { maxTechTierForPreset } from "@/lib/admin/seed/seedMilitaryUnits";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { resolveDefenseLineFrom } from "@/lib/turn/defenseEnvelope";
@@ -74,7 +74,7 @@ export async function raiseOpenDefenceTenderToLiveFloor(
     if (!current) return t;
     t = current;
     if (t.status !== "open" || t.terms.type !== "defence") return t;
-    const state = await getGameState(db);
+    const state = await getGameStateCore(db);
     const budget = await ensureFederalBudget(db, t.countryId, state?.preset ?? DEFAULT_SEED_PRESET);
     if (!budget) return t;
     const anchor = lotPrice(
@@ -172,7 +172,7 @@ export async function publishTender(
   if (input.terms.type === "defence") {
     const gate = await isProcurementBlocked(db, countryId, turn);
     if (gate.blocked) throw new ContractError(gate.reason ?? "Procurement is paused.");
-    const state = await getGameState(db);
+    const state = await getGameStateCore(db);
     if (input.terms.grade > maxTechTierForPreset(state?.preset ?? DEFAULT_SEED_PRESET))
       throw new ContractError("This equipment grade is not available in the current world.", 400);
     const budget = await ensureFederalBudget(db, countryId, state?.preset ?? DEFAULT_SEED_PRESET);

@@ -14,7 +14,7 @@ import { getCentralBankScope, vacateFomcChairSeat } from "@/lib/centralBank/help
 import { createSystemNewsPost } from "@/lib/news";
 import { createNotification } from "@/lib/notifications";
 import { recordAudit } from "@/lib/audit/recordAudit";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { DISMISSAL_SCRUTINY, scrutinyAfterDismissal } from "@/lib/centralBank/independence";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 
@@ -72,7 +72,7 @@ export async function POST(_request: Request, context: RouteContext) {
     const chairName = bank.chairCharacterName ?? "The chair";
     const newScrutiny = scrutinyAfterDismissal(bank);
     const gameNow = new Date();
-    const currentTurn = (await getGameState(db))?.currentTurn ?? 0;
+    const currentTurn = (await getGameStateCore(db))?.currentTurn ?? 0;
 
     // Claim the seat first: whoever wins the transition does the rest, so two
     // executives (or a dismissal racing a resignation) cannot both dismiss.

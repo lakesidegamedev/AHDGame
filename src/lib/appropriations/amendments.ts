@@ -17,7 +17,7 @@ import { nppsCollection } from "@/lib/db/repositories/npps";
 import { stateDemographicsCollection } from "@/lib/db/repositories/stateDemographics";
 import { afterCommit, unboundDb } from "@/lib/db/sessionDb";
 import type { Bill, BillWhip, Character, FiledSupplyPlan, WhipIssuerRole } from "@/lib/db/types";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { isVotingDeadlinePassed } from "@/lib/legislature/billVotingWindow";
 import { getOfficeTypeForChamber } from "@/lib/legislature/chamberOfficeType";
 import type { LegislatureCommandResult } from "@/lib/legislature/commands/types";
@@ -339,7 +339,7 @@ export async function amendNationalOmnibusBill(
     };
   }
   const now = new Date();
-  const gameState = await getGameState(db);
+  const gameState = await getGameStateCore(db);
   const currentTurn = gameState?.currentTurn ?? 0;
   const preset = gameState?.preset;
   const { config } = await loadRuntimeCountryOffices(db, countryId, preset);

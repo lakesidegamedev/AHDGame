@@ -15,7 +15,10 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/api/requireAuth", () => ({ requireAuth: mocks.requireAuth }));
 vi.mock("@/lib/mongodb", () => ({ getDb: mocks.getDb }));
-vi.mock("@/lib/gameState", () => ({ getGameState: mocks.getGameState }));
+vi.mock("@/lib/gameState", () => ({
+  getGameState: mocks.getGameState,
+  getGameStateCore: mocks.getGameState,
+}));
 vi.mock("@/lib/moneySupply/operations", () => ({
   DIRECT_ADVANCE_GDP_CAP: 0.005,
   LIQUIDITY_INJECTION_GDP_CAP: 0.01,

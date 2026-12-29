@@ -24,7 +24,7 @@ import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { getExchangeApiKey } from "@/lib/stockExchange/rules/exchangeRegistry";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { getMonetaryPolicyScope } from "@/lib/centralBank/helpers";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { getInflationTarget, getNeutralPrimeRate } from "@/lib/budget/inflation";
 import { federalSurplus } from "@/lib/budget/federalSurplus";
 import { loadBudgetDisplayAccounts } from "@/lib/publicFinance/queries/budgetDisplayAccounts";
@@ -243,7 +243,7 @@ async function computeCountryEconomyOutlook(
           population: 1,
         })
         .toArray(),
-      getGameState(db),
+      getGameStateCore(db),
       exchangeRatesCollection(db).findOne({ _id: countryId }, { projection: { rate: 1 } }),
       exchangeApiKey
         ? stockExchangeSnapshotsCollection(db).findOne(

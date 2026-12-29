@@ -9,7 +9,7 @@ import { billsCollection } from "@/lib/db/repositories/bills";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import type { Bill } from "@/lib/db/types";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { isVotingDeadlinePassed } from "@/lib/legislature/billVotingWindow";
 import { getOfficeTypeForChamber } from "@/lib/legislature/chamberOfficeType";
 import { checkOmnibusFloorAmendmentAuthority } from "./amendments";
@@ -36,7 +36,7 @@ export async function loadNationalSupplyExpirationSummary(
   const startTurn = await resolveAppropriationsStartTurn(db);
   if (startTurn === null || !usesNationalOmnibus({ countryId })) return null;
   const [world, budget, activeBill, cycle] = await Promise.all([
-    currentTurnOverride === undefined || presetOverride === undefined ? getGameState(db) : null,
+    currentTurnOverride === undefined || presetOverride === undefined ? getGameStateCore(db) : null,
     federalBudgetCollection<{ _id: string; legislativeSupply?: SupplyState }>(db).findOne(
       { _id: getNationalBudgetId(countryId) },
       { projection: { legislativeSupply: 1 } }
@@ -129,7 +129,7 @@ export async function resolveOmnibusBillDetailExtras(
   if (!usesNationalOmnibus({ countryId }) || !isNationalOmnibusBill(bill)) {
     return { canAmendOmnibus: false, amendOmnibusBlockedReason: null, supplyExpiration: null };
   }
-  const world = await getGameState(db);
+  const world = await getGameStateCore(db);
   const preset = world?.preset;
   const { config } = await loadRuntimeCountryOffices(db, countryId, preset);
   const profile = resolveNationalBudgetProfile(countryId, config);

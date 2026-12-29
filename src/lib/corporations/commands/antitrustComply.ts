@@ -29,7 +29,7 @@ import {
 } from "@/lib/corporations/mergerReview/divestiture";
 import { ensurePrimaryNationalCorporation } from "@/lib/nationalization/nationalCorporation";
 import { getNextSequentialId } from "@/lib/db/sequentialId";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import { getEraFounderShares } from "@/lib/constants/sectorSeedEra";
 import { autoGrantedNodeIds } from "@/lib/techTree/rules/selectors";
@@ -405,7 +405,7 @@ export async function complyWithAntitrustOrder(
   // in order.countryId with a 20% local government stake and 80% public float.
   const hostCountry = order.countryId as CountryId;
   const hostCurrency = (COUNTRY_CURRENCY_MAP[hostCountry] ?? "USD") as CurrencyCode;
-  const gameState = await getGameState(db);
+  const gameState = await getGameStateCore(db);
   const preset = await getGameStatePresetOrDefault(db);
   const year = resolveGameYear(gameState ?? {}) ?? STARTING_YEAR;
   const totalShares = getEraFounderShares(CEO_INITIAL_SHARES, preset);

@@ -21,7 +21,10 @@ import { bulkOps, createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import { DIVERGENT_TENURE_FLOOR_TURNS } from "@/lib/scotus/tenure";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
-vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn() }));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn();
+  return { getGameState: read, getGameStateCore: read };
+});
 vi.mock("@/lib/notifications", () => ({ createNotifications: vi.fn() }));
 vi.mock("@/lib/achievements", () => ({ awardAchievement: vi.fn().mockResolvedValue(true) }));
 vi.mock("@/lib/congress/governmentVoteBreakdown", () => {

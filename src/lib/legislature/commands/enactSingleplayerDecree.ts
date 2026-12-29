@@ -1,7 +1,7 @@
 import { withSessionDb, afterCommit } from "@/lib/db/sessionDb";
 import type { Bill } from "@/lib/db/types/legislation";
 import { applyEnactedBillEffects } from "@/lib/legislature/commands/applyEnactedBillEffects";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import type { Db } from "mongodb";
 import { captureBillStatusChanged } from "@/lib/analytics/billStatusAnalytics";
 import { flushServerPosthog } from "@/lib/analytics/serverPosthog";
@@ -32,7 +32,7 @@ async function enactSingleplayerDecreeInTransaction(db: Db, bill: Bill): Promise
   );
   if (claimed.modifiedCount !== 1) return false;
   const enacted = { ...bill, status: "signed", presidentAction: "signed", enactedAt: now } as Bill;
-  const turn = (await getGameState(db))?.currentTurn ?? 0;
+  const turn = (await getGameStateCore(db))?.currentTurn ?? 0;
   await captureBillStatusChanged({
     db,
     billId: bill._id.toString(),

@@ -29,7 +29,10 @@ vi.mock("@/lib/cabinet/ministerialActionPool", () => ({
   spendMinisterialAction: mocks.spend,
   refundMinisterialAction: mocks.refund,
 }));
-vi.mock("@/lib/gameState", () => ({ getGameState: async () => null }));
+vi.mock("@/lib/gameState", () => ({
+  getGameState: async () => null,
+  getGameStateCore: async () => null,
+}));
 vi.mock("@/lib/turn/currentTurn", () => ({ getCurrentTurn: async () => 5 }));
 vi.mock("@/lib/trade/commands/embargoCommands", () => ({
   imposeEmbargo: mocks.impose,

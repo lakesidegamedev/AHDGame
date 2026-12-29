@@ -3,7 +3,7 @@ import { ObjectId, type Db, type Filter } from "mongodb";
 import type { AuthUserWithCharacter } from "@/lib/auth";
 import { managementAuthority } from "./authority";
 import { ensureFederalBudget } from "@/lib/turn/ensureFederalBudget";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { resolveDefenseLineFrom } from "@/lib/turn/defenseEnvelope";
 import { defenceContractLotCaps } from "@/lib/military/defenceContractLimits";
@@ -70,7 +70,7 @@ export async function tenderView(
             await contractCurrencyQuotes(
               db,
               t.countryId,
-              (await getGameState(db))?.preset ?? DEFAULT_SEED_PRESET
+              (await getGameStateCore(db))?.preset ?? DEFAULT_SEED_PRESET
             )
           ).government,
           capacityQuote: (await contractCapacityQuotes(db, t.countryId, [t])).get(t._id) ?? null,
@@ -103,7 +103,7 @@ export async function tenderView(
       : [];
     let tranche = 0;
     if (t.terms.type === "defence" && corporations.length) {
-      const game = await getGameState(db);
+      const game = await getGameStateCore(db);
       const budget = await ensureFederalBudget(
         db,
         t.countryId,
@@ -232,7 +232,7 @@ export async function listGovernmentTenders(
         await contractCurrencyQuotes(
           db,
           countryId as GovernmentTender["countryId"],
-          (await getGameState(db))?.preset ?? DEFAULT_SEED_PRESET
+          (await getGameStateCore(db))?.preset ?? DEFAULT_SEED_PRESET
         )
       ).government
     : null;
@@ -380,7 +380,7 @@ export async function awardedBoardSummary(
         await contractCurrencyQuotes(
           db,
           countryId as GovernmentTender["countryId"],
-          (await getGameState(db))?.preset ?? DEFAULT_SEED_PRESET
+          (await getGameStateCore(db))?.preset ?? DEFAULT_SEED_PRESET
         )
       ).government
     : null;

@@ -12,7 +12,10 @@ import { createMockDb } from "@/lib/test-utils/mockDb";
 import { getGameState } from "@/lib/gameState";
 import { adminAppointPrimeMinister } from "./appointments";
 
-vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn() }));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn();
+  return { getGameState: read, getGameStateCore: read };
+});
 vi.mock("@/lib/adminLog", () => ({ createAdminLog: vi.fn() }));
 vi.mock("@/lib/notifications", () => ({ createNotification: vi.fn() }));
 vi.mock("@/lib/utils/politics", () => ({ getOfficeLabel: vi.fn(() => "Prime Minister") }));

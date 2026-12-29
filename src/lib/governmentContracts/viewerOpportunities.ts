@@ -6,7 +6,7 @@ import type { CorporateSector } from "@/lib/db/types/corporation";
 import type { DefenceContract } from "@/lib/db/types/defenceContract";
 import { isNppOwned } from "@/lib/corporations/nppOwned";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { resolveGameYear } from "@/lib/era/era";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { getStartingYearForPreset, TURNS_PER_YEAR } from "@/lib/constants/turnTime";
@@ -71,7 +71,7 @@ export async function viewerTenderIds(
   const defence = rows.filter((r) => r.terms.type === "defence");
   const [game, budget, ratios, allocations, contracts, gate] = defence.length
     ? await Promise.all([
-        getGameState(db),
+        getGameStateCore(db),
         federalBudgetCollection(db).findOne(
           { countryId },
           {

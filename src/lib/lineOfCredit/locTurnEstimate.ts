@@ -26,7 +26,7 @@ import { roundSavingsAmount } from "@/lib/currency/rules/savingsInterest";
 import { getCountryIdForCurrency } from "@/lib/constants/currencies";
 import { getBankId } from "@/lib/centralBank/helpers";
 import { getCurrentTurn } from "@/lib/currentTurn";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import {
   loadCentralBankPricingAdjustment,
   resolveCentralBankPricingAdjustment,
@@ -62,7 +62,7 @@ export async function estimateTurnsToPayOffLocIdealized(
     return primeByCountryId.get(bankId) ?? DEFAULT_PRIME;
   };
 
-  const gameState = await getGameState(db);
+  const gameState = await getGameStateCore(db);
   const home = getHomeCurrency(character, gameState?.preset);
 
   const {

@@ -37,7 +37,7 @@ import {
   spreadPercentPointsFromComposite,
 } from "@/lib/lineOfCredit/creditMath";
 import { getBankId } from "@/lib/centralBank/helpers";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";
@@ -125,7 +125,7 @@ export async function loadAdminLoanTracker(params: { db: Db; countryId: CountryI
   if (!COUNTRY_CONFIGS[countryId]) {
     return { ok: false as const, status: 404, error: "Country not found" };
   }
-  const gameState = await getGameState(db);
+  const gameState = await getGameStateCore(db);
   if (
     !getPresetMonetaryScope(gameState?.preset ?? DEFAULT_SEED_PRESET).forexCountries.includes(
       countryId

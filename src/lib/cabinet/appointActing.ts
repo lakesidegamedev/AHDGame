@@ -16,7 +16,7 @@ import { CONGRESS_LIMITS, checkRateLimit, rateLimitResponse } from "@/lib/api/ra
 import { getCabinetPositions } from "@/lib/constants/cabinetMechanics";
 import { isSeatActive } from "@/lib/cabinet/rosterEra";
 import { getLiveGameYear, getManuallyEnabledSeats } from "@/lib/cabinet/liveGameYear";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { type CountryId } from "@/lib/constants/countries";
 import { actingAppointmentsEnabled } from "./actingEligibility";
 import { ACTING_TENURE_TURNS } from "./actingScope";
@@ -177,7 +177,7 @@ export async function appointActingCabinetMember(
         );
       }
 
-      const gameState = await getGameState();
+      const gameState = await getGameStateCore();
       const currentTurn = gameState?.currentTurn ?? 1;
 
       const fenced = await electedOfficialsCollection(db).updateOne(

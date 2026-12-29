@@ -41,7 +41,7 @@ import {
 } from "@/lib/bonds/corporateBondDefault";
 import { getBankId } from "@/lib/centralBank/helpers";
 import { getMarketSystemModeForDb, marketAtLeast } from "@/lib/market/featureFlag";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { sumSectorBookValueAnchor } from "@/lib/corporations/sectorProfitBasis";
 import { writeGovBudgetLocal } from "@/lib/currency/govBudgetFields";
 import {
@@ -250,7 +250,7 @@ async function settleInTransaction(
   const plantsEnabled = marketAtLeast(await getMarketSystemModeForDb(db), "plants");
   // Only read the year on the path that prices capacity — the legacy NPV path
   // must not take a dependency (or an extra query) it never had.
-  const dissolveGameState = plantsEnabled ? await getGameState(db) : null;
+  const dissolveGameState = plantsEnabled ? await getGameStateCore(db) : null;
   const sectorNpv = computeSectorNpvSum(sectors, primeMap, refreshedCorporation, fxByCurrency, {
     plantsEnabled,
   });

@@ -3,7 +3,10 @@ import { MongoClient, ObjectId, type Db } from "mongodb";
 import { appointSenator } from "@/lib/government/commands/appointments";
 import { buildVoterPartyAndWeightMaps } from "@/lib/congress/governmentVoteBreakdown";
 
-vi.mock("@/lib/gameState", () => ({ getGameState: async () => ({ currentTurn: 100 }) }));
+vi.mock("@/lib/gameState", () => ({
+  getGameState: async () => ({ currentTurn: 100 }),
+  getGameStateCore: async () => ({ currentTurn: 100 }),
+}));
 vi.mock("@/lib/notifications", () => ({ createNotification: vi.fn(async () => {}) }));
 vi.mock("@/lib/analytics/officeTransitionAnalytics", () => ({
   captureOfficeTransition: vi.fn(async () => {}),

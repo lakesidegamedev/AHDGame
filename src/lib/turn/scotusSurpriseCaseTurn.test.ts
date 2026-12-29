@@ -15,7 +15,10 @@ import {
 } from "@/lib/scotus/surpriseCaseSpawn";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
-vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn() }));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn();
+  return { getGameState: read, getGameStateCore: read };
+});
 vi.mock("@/lib/billEnactment", () => ({ onBillEnacted: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/lib/scotus/scotusNews", () => ({
   generateScotusSurpriseNews: vi.fn().mockResolvedValue(undefined),

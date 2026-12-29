@@ -20,7 +20,7 @@ import { getEraFounderShares } from "@/lib/constants/sectorSeedEra";
 import { autoGrantedNodeIds } from "@/lib/techTree/rules/selectors";
 import { STARTING_YEAR } from "@/lib/constants/turnTime";
 import { resolveGameYear } from "@/lib/era/era";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import {
   generateTickerSymbol,
   insertCorporationWithTickerRetry,
@@ -243,7 +243,7 @@ async function spinOffInTransaction(
   // Cost: base spin-off cost + per-sector transfer fee (₳), converted to the
   // parent's local currency. Scales with the number of sectors being moved.
   const parentFx = await getCorpFxRate(db, parent);
-  const gameState = await getGameState(db);
+  const gameState = await getGameStateCore(db);
   const currentYear = resolveGameYear(gameState ?? {}) ?? STARTING_YEAR;
   const costLocal = Math.round(
     anchorToCorpLiquidCapital(spinOffCostAnchor(sectors.length), parent, parentFx)

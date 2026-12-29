@@ -18,7 +18,7 @@ import {
 
 import type { Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import {
   COUNTRY_CONFIGS,
   getCountryConfig,
@@ -95,7 +95,7 @@ export async function processOnePartyBillLifecycleForCountry(
   if (!COUNTRY_CONFIGS[countryId]) return { enacted: 0, failed: 0 };
   const db = context?.db ?? (await getDb());
   const runtime = await getCountryState(db, countryId);
-  const gameState = context ? null : await getGameState();
+  const gameState = context ? null : await getGameStateCore();
   const currentTurn = context?.currentTurn ?? gameState?.currentTurn ?? 1;
   const preset =
     context?.preset ?? (typeof gameState?.preset === "string" ? gameState.preset : undefined);
@@ -246,7 +246,7 @@ export async function processOnePartyBillLifecycle(now: Date): Promise<{
   failed: number;
 }> {
   const db = await getDb();
-  const gameState = await getGameState();
+  const gameState = await getGameStateCore();
   const currentTurn = gameState?.currentTurn ?? 1;
 
   const onePartyStates = await getCountryStateCollection(db)

@@ -13,7 +13,7 @@ import { capturePrimaryUnderwritingCurrencySnapshot } from "@/lib/banking/underw
 import { resolveCorpLiquidCurrencyCode } from "@/lib/currency/corporationCapital";
 import { getDb } from "@/lib/mongodb";
 import type { Corporation } from "@/lib/db/types/corporation";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 
 interface RouteParams {
@@ -81,7 +81,7 @@ export async function PUT(request: Request, { params }: RouteParams) {
     const turnBlock = await rejectDuringTurn(db);
     if (turnBlock) return turnBlock;
 
-    const nowTurn = (await getGameState(db))?.currentTurn ?? 1;
+    const nowTurn = (await getGameStateCore(db))?.currentTurn ?? 1;
     const now = new Date();
     const issuerCurrencySnapshot = capturePrimaryUnderwritingCurrencySnapshot(corporation);
     const revisionFilter =

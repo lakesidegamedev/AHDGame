@@ -6,7 +6,10 @@ import type { HorizontalReviewBasis } from "@/lib/mechanicalLaws/guards";
 vi.mock("@/lib/db/sessionDb", () => ({ afterCommit: vi.fn() }));
 vi.mock("@/lib/notifications", () => ({ createNotification: vi.fn() }));
 vi.mock("./authority", () => ({ resolveMergerAuthority: vi.fn() }));
-vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn() }));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn();
+  return { getGameState: read, getGameStateCore: read };
+});
 vi.mock("@/lib/economy/queries/commandEconomyMarketGate", () => ({
   loadCommandEconomyBlockedCountries: vi.fn(),
 }));

@@ -8,9 +8,10 @@ vi.mock("@/lib/market/featureFlag", () => ({
   getMarketSystemModeForDb: vi.fn().mockResolvedValue("plants"),
   marketAtLeast: vi.fn().mockReturnValue(true),
 }));
-vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn().mockResolvedValue({ currentYear: 1956 }),
-}));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn().mockResolvedValue({ currentYear: 1956 });
+  return { getGameState: read, getGameStateCore: read };
+});
 vi.mock("@/lib/currency/gdpAnchorRate", () => ({
   loadWorldEraUnitScale: vi.fn().mockResolvedValue(1),
 }));

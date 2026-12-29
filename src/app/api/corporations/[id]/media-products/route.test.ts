@@ -11,7 +11,10 @@ const { getDbMock, getGameStateMock, getCurrentTurnMock, requireBasicAuthMock, r
   }));
 
 vi.mock("@/lib/mongodb", () => ({ getDb: getDbMock }));
-vi.mock("@/lib/gameState", () => ({ getGameState: getGameStateMock }));
+vi.mock("@/lib/gameState", () => ({
+  getGameState: getGameStateMock,
+  getGameStateCore: getGameStateMock,
+}));
 vi.mock("@/lib/currentTurn", () => ({ getCurrentTurn: getCurrentTurnMock }));
 vi.mock("@/lib/api/requireAuth", () => ({ requireBasicAuth: requireBasicAuthMock }));
 vi.mock("@/lib/api/corporations/resolveQuery", () => ({

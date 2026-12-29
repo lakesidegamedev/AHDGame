@@ -11,7 +11,7 @@ import type { PoliticalParty } from "@/lib/db/types/party";
 import type { CountryId } from "@/lib/constants/countries";
 import { getSeedCurrencyCode } from "@/lib/constants/currencies";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { emitTreasuryTransaction } from "@/lib/treasury/emit";
 import { emitPartyCampaignFunds } from "@/lib/financialTxLog/partyCampaignFunds";
@@ -143,7 +143,7 @@ async function executeSendToMemberAtomic(
 
   await runWithDbSession(db, applyInTransaction);
 
-  const state = await getGameState(db);
+  const state = await getGameStateCore(db);
   const txCurrency = getSeedCurrencyCode(countryId, state?.preset ?? DEFAULT_SEED_PRESET);
   const adminLog: AdminLog = {
     _id: new ObjectId(),

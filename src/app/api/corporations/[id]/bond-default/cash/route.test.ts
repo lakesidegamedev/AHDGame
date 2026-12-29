@@ -54,9 +54,10 @@ vi.mock("@/lib/financialTxLog/emit", () => ({
   emitTxBulk: vi.fn().mockResolvedValue(undefined),
   loadTxThresholds: vi.fn().mockResolvedValue({}),
 }));
-vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn().mockResolvedValue({ currentTurn: 444 }),
-}));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn().mockResolvedValue({ currentTurn: 444 });
+  return { getGameState: read, getGameStateCore: read };
+});
 
 let db: MockDb;
 let endSessionMock: ReturnType<typeof vi.fn>;

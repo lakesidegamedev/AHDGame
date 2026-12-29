@@ -9,9 +9,10 @@ import { describe, it, expect, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { planCaOpeningGovernment } from "./rules/openingGovernment";
-vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn().mockResolvedValue({ preset: "2027-default", currentTurn: 40 }),
-}));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn().mockResolvedValue({ preset: "2027-default", currentTurn: 40 });
+  return { getGameState: read, getGameStateCore: read };
+});
 vi.mock("@/lib/time/gameTime", () => ({
   getGameTime: vi.fn().mockResolvedValue({ effectiveNow: new Date("2027-01-01"), currentTurn: 40 }),
 }));

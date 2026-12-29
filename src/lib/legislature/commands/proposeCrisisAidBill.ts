@@ -3,7 +3,7 @@ import { insertOpenBill } from "@/lib/legislature/commands/insertOpenBill";
 import { getNationalDocId } from "@/lib/constants/nationalScope";
 import { ObjectId, type Db } from "mongodb";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import type { Bill, BillChamber } from "@/lib/db/types/legislation";
 
 const VOTING_DURATION_HOURS = 24;
@@ -35,7 +35,7 @@ export async function proposeCrisisAidBill(
   const config = COUNTRY_CONFIGS[input.countryId];
   const chamberKey = config.legislature.lowerChamber.key as BillChamber;
   const now = new Date();
-  const gameState = await getGameState(db);
+  const gameState = await getGameStateCore(db);
   const currentTurn = gameState?.currentTurn ?? 0;
   const stateId = getNationalDocId(input.countryId) ?? `${input.countryId.toLowerCase()}_national`;
 

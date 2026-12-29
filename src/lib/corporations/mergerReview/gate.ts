@@ -14,7 +14,7 @@ import { controllingRoot } from "@/lib/mechanicalLaws/guards";
 import { ObjectId, type Db } from "mongodb";
 import type { Corporation } from "@/lib/db/types/corporation";
 import type { MergerReview, MergerReviewTrigger } from "@/lib/db/types/mergerReview";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { getMarketSystemModeForDb, marketAtLeast } from "@/lib/market/featureFlag";
 import { getEnactedLevel } from "@/lib/politicalLegislation/enactedLevels";
 import { carriedLawIdFor } from "@/lib/politicalLegislation/carriedLaw";
@@ -177,7 +177,7 @@ export async function assertMergerClearance(
   const threshold = thresholdForLevel(level);
   if (threshold == null && !screening) return { ok: true };
 
-  const gameState = await getGameState(db);
+  const gameState = await getGameStateCore(db);
   const authority = await resolveMergerAuthority(
     db,
     target.countryId,

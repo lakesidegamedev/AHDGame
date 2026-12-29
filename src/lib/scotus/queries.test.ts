@@ -6,7 +6,10 @@ import {
   DIVERGENT_TENURE_HAZARD_PER_TURN,
 } from "@/lib/scotus/tenure";
 
-vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn() }));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn();
+  return { getGameState: read, getGameStateCore: read };
+});
 
 describe("getScotusComposition", () => {
   let db: MockDb;

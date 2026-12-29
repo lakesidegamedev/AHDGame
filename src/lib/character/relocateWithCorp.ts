@@ -24,7 +24,7 @@ import { relocationLeavesParty, PARTY_DEPARTURE_WARNING } from "@/lib/character/
 import { PartyTerritoryError } from "@/lib/parties/relocationTerritory";
 import { withPartyTerritoryMutation } from "@/lib/parties/territoryMutation";
 import { getCountryAccessFromDb } from "@/lib/countryAccess";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { getGameTime } from "@/lib/time/gameTime";
 import { logWireEvent } from "@/lib/wireEvent";
 import { formatFundsCompact } from "@/lib/utils/formatters";
@@ -215,7 +215,7 @@ export async function handleRelocateWithCorp(request: Request) {
             return errorResponse(400, "Imperial-free payment only valid for imperial CEOs.");
           }
 
-          const gameState = await getGameState(db);
+          const gameState = await getGameStateCore(db);
           const existingBondLease = corp.headquartersRelocationBondFunding;
           if (
             existingBondLease &&

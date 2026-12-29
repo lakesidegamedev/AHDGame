@@ -6,6 +6,7 @@ import { proposeNationalBill } from "./proposeNationalBill";
 import { proposeStateBill } from "./proposeStateBill";
 vi.mock("@/lib/gameState", () => ({
   getGameState: async () => ({ currentTurn: 5, preset: "1953-default", currentYear: 1953 }),
+  getGameStateCore: async () => ({ currentTurn: 5, preset: "1953-default", currentYear: 1953 }),
 }));
 vi.mock("@/lib/countryState", () => ({
   getCountryState: async () => ({ governmentType: "onePartyState" }),

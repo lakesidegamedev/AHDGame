@@ -20,7 +20,7 @@ import { DEFAULT_LOAN_FUNDING_SOURCE } from "@/lib/lineOfCredit/fundingSource";
 import { getBankId } from "@/lib/centralBank/helpers";
 import { buildPersonalBalanceInc } from "@/lib/currency/characterFunds";
 import { normalizeSavingsMutationAmount } from "@/lib/api/savings/savingsAmount";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { loadLocSettlement, settleLocPlan } from "@/lib/lineOfCredit/settlement";
 
 import { getCountryIdForCurrency, ZOD_ACTIVE_CURRENCY_ENUM } from "@/lib/constants/currencies";
@@ -155,7 +155,7 @@ export async function POST(request: Request) {
     const personalInc = buildPersonalBalanceInc(normalized, c, true);
     const now = new Date();
 
-    const turn = (await getGameState())?.currentTurn ?? 0;
+    const turn = (await getGameStateCore())?.currentTurn ?? 0;
     const locAfter = {
       ...loc,
       balances: { ...loc.balances, [c]: (loc.balances?.[c] ?? 0) + normalized },

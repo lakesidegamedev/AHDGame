@@ -55,7 +55,10 @@ function mockParticipantRead(db: MockDb) {
 }
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
-vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn(), getCachedGameStateCore: vi.fn() }));
+vi.mock("@/lib/gameState", () => {
+  const core = vi.fn();
+  return { getGameState: core, getGameStateCore: core, getCachedGameStateCore: core };
+});
 vi.mock("@/lib/notifications", () => ({ createNotifications: vi.fn() }));
 vi.mock("@/lib/congress/governmentVoteBreakdown", () => {
   const computeCabinetNominationTally = vi.fn();

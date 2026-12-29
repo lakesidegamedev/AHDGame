@@ -30,7 +30,7 @@ import {
 } from "@/lib/lineOfCredit/netWorth";
 import { estimatePerTurnCurrencyIncomeHomeFace } from "@/lib/lineOfCredit/currencyIncomeEstimate";
 import { getHomeCurrency } from "@/lib/currency/characterFunds";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { loadCentralBankPricingAdjustment } from "@/lib/monetaryPolicy/centralBankPricing";
 import { equityCashoutLimitsOn, loadEquityCashoutLimitsStage } from "@/lib/equities/cashoutLimits";
 import {
@@ -161,7 +161,7 @@ export async function buildLocSnapshot(
   const debtToAssetsRatio =
     grossInternal > 0 ? locDebtInternal / grossInternal : locDebtInternal > 0 ? 1 : 0;
 
-  const gameState = await getGameState(db);
+  const gameState = await getGameStateCore(db);
   const home = getHomeCurrency(character, gameState?.preset);
   const homeRate = rates[home] ?? 1;
   const pool = poolCurrency ?? home;

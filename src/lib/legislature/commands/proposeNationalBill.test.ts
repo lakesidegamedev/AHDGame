@@ -13,9 +13,10 @@ import { RESET_V2_SEED_REVISION } from "@/lib/resetVersions/rules";
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 const checkBillSponsoredAchievements = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 vi.mock("@/lib/achievements/triggers", () => ({ checkBillSponsoredAchievements }));
-vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn().mockResolvedValue({ currentTurn: 5 }),
-}));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn().mockResolvedValue({ currentTurn: 5 });
+  return { getGameState: read, getGameStateCore: read };
+});
 vi.mock("@/lib/countryState", () => ({
   getCountryState: vi.fn().mockResolvedValue({ governmentType: "onePartyState" }),
 }));

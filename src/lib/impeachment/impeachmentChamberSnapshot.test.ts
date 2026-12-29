@@ -5,7 +5,10 @@ import { fileArticlesOfImpeachment } from "./fileArticles";
 import { tallyImpeachmentChamber, passesSenateConviction } from "./impeachmentTally";
 import { processImpeachmentLifecycle } from "@/lib/turn/impeachmentLifecycle";
 
-vi.mock("@/lib/gameState", () => ({ getGameState: async () => ({ currentTurn: 100 }) }));
+vi.mock("@/lib/gameState", () => ({
+  getGameState: async () => ({ currentTurn: 100 }),
+  getGameStateCore: async () => ({ currentTurn: 100 }),
+}));
 vi.mock("@/lib/impeachment/autoVoteNpps", () => ({
   autoVoteNppsForImpeachmentStage: async (
     _db: unknown,

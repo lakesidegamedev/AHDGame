@@ -22,7 +22,7 @@ import {
   loadReservedCorporatePositions,
 } from "@/lib/corporations/reservedCorporateHoldings";
 import { executeParentBondPayoff } from "@/lib/corporations/subsidiaries/commands/payoffSubsidiaryBonds";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 
 interface RouteParams {
@@ -103,7 +103,7 @@ export async function POST(request: Request, { params }: RouteParams) {
         );
       }
 
-      const gameStateForCure = await getGameState(db);
+      const gameStateForCure = await getGameStateCore(db);
       const cureTurn = gameStateForCure?.currentTurn ?? 0;
       if (cureTurn <= 0) {
         return errorResponse(

@@ -10,9 +10,10 @@ import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import type { Db } from "mongodb";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
-vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn().mockResolvedValue({ currentTurn: 50, startingYear: 1991 }),
-}));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn().mockResolvedValue({ currentTurn: 50, startingYear: 1991 });
+  return { getGameState: read, getGameStateCore: read };
+});
 vi.mock("@/lib/countries/uk/confidence/confidenceGaugeStore", () => ({
   getUkConfidenceErosionScale: vi.fn().mockReturnValue(1),
   tickConfidenceForGov: vi.fn().mockResolvedValue({

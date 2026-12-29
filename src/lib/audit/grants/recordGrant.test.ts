@@ -2,7 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 
-vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn(async () => ({ currentTurn: 12 })) }));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn(async () => ({ currentTurn: 12 }));
+  return { getGameState: read, getGameStateCore: read };
+});
 vi.mock("@/lib/db/collections/gameState", () => ({
   getGameStatePresetOrDefault: vi.fn(async () => "2027"),
 }));

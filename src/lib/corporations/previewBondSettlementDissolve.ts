@@ -24,7 +24,7 @@ import {
 } from "@/lib/bonds/corporateBondDefault";
 import { selfHeldBondUnits } from "@/lib/bonds/payInstitutionalBondHolders";
 import { getMarketSystemModeForDb, marketAtLeast } from "@/lib/market/featureFlag";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { sumSectorBookValueAnchor } from "@/lib/corporations/sectorProfitBasis";
 import { loadWorldEraUnitScale } from "@/lib/currency/gdpAnchorRate";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
@@ -76,7 +76,7 @@ export async function previewBondSettlementDissolve(
   const sectorBookAnchor = plantsEnabled
     ? sumSectorBookValueAnchor(
         sectors,
-        (await getGameState(db))?.currentYear,
+        (await getGameStateCore(db))?.currentYear,
         await loadWorldEraUnitScale(db)
       )
     : 0;

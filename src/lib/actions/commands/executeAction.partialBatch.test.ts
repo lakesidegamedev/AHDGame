@@ -6,9 +6,10 @@ import type { Character } from "@/lib/db/types/character";
 // A batch commits one iteration at a time. When AP runs out partway, the
 // earlier iterations are already paid, so the run must report a partial
 // success (the client only refreshes the character on a 2xx).
-vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn().mockResolvedValue({ currentTurn: 1, preset: undefined }),
-}));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn().mockResolvedValue({ currentTurn: 1, preset: undefined });
+  return { getGameState: read, getGameStateCore: read };
+});
 vi.mock("@/lib/currency/featureFlag", () => ({
   isForexEnabled: vi.fn().mockResolvedValue(false),
 }));

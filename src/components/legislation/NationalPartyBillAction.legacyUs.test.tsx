@@ -6,7 +6,10 @@ import { NationalPartyBillAction } from "./NationalPartyBillAction";
 const mocks = vi.hoisted(() => ({ db: vi.fn(), auth: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ getAuthUserWithCharacter: mocks.auth }));
 vi.mock("@/lib/mongodb", () => ({ getDb: mocks.db }));
-vi.mock("@/lib/gameState", () => ({ getGameState: async () => ({ preset: "1997-default" }) }));
+vi.mock("@/lib/gameState", () => ({
+  getGameState: async () => ({ preset: "1997-default" }),
+  getGameStateCore: async () => ({ preset: "1997-default" }),
+}));
 vi.mock("@/lib/countries/runtimeOffices", async () => {
   const { getCountryConfig } = await import("@/lib/constants/countries");
   return { loadRuntimeCountryOffices: async () => ({ config: getCountryConfig("US") }) };

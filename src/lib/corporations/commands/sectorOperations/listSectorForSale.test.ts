@@ -20,7 +20,10 @@ vi.mock("@/lib/api/corporations/resolveQuery", () => ({
   }),
   requireCeo: () => null,
 }));
-vi.mock("@/lib/gameState", () => ({ getGameState: async () => ({ currentTurn: 100 }) }));
+vi.mock("@/lib/gameState", () => ({
+  getGameState: async () => ({ currentTurn: 100 }),
+  getGameStateCore: async () => ({ currentTurn: 100 }),
+}));
 vi.mock("@/lib/market/featureFlag", () => ({
   getMarketSystemModeForDb: async () => "plants",
   marketAtLeast: () => true,

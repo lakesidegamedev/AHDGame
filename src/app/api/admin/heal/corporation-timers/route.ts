@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getDb } from "@/lib/mongodb";
 import { requireAdmin } from "@/lib/api/requireAdmin";
 import { handleRouteError } from "@/lib/api/errors";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { TYPE_SWITCH_PENALTY_TURNS } from "@/lib/constants/corporations";
 import { parseJsonBody } from "@/lib/api/validate";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
@@ -22,7 +22,7 @@ export async function GET() {
     if (!auth.ok) return auth.response;
 
     const db = await getDb();
-    const currentTurn = (await getGameState())?.currentTurn ?? 0;
+    const currentTurn = (await getGameStateCore())?.currentTurn ?? 0;
 
     const corps = await corporationsCollection(db)
       .find(
@@ -72,7 +72,7 @@ export async function POST(request: Request) {
     const forceAll = body.forceAll === true;
 
     const db = await getDb();
-    const currentTurn = (await getGameState())?.currentTurn ?? 0;
+    const currentTurn = (await getGameStateCore())?.currentTurn ?? 0;
 
     const corps = await corporationsCollection(db)
       .find(

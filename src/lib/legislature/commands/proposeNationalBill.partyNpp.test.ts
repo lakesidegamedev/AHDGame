@@ -13,9 +13,10 @@ vi.mock("../queries/nationalPartyNppAccess", () => ({ resolveNationalPartyNppAcc
 vi.mock("@/lib/countryState", () => ({
   getCountryState: vi.fn().mockResolvedValue({ governmentType: "democracy" }),
 }));
-vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn().mockResolvedValue({ currentTurn: 100 }),
-}));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn().mockResolvedValue({ currentTurn: 100 });
+  return { getGameState: read, getGameStateCore: read };
+});
 vi.mock("@/lib/countryAccess", () => ({ getEnabledCountryIds: vi.fn().mockResolvedValue(["US"]) }));
 describe("National chair proposal command", () => {
   let db: ReturnType<typeof createMockDb>;

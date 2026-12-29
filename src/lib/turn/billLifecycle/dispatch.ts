@@ -1,5 +1,5 @@
 import { getDb } from "@/lib/mongodb";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { runBillLifecycle } from "./engine";
 import { JP_NATIONAL_CONFIG } from "../../countries/jp/elections/billLifecycle";
 import { buildConfiguredCountryBillLifecycle } from "./configs/configuredCountry";
@@ -21,7 +21,7 @@ export async function runBillLifecycleForCountry(
   context?: BillLifecycleRuntimeContext
 ): Promise<{ enacted: number; failed: number }> {
   const db = context?.db ?? (await getDb());
-  const currentTurn = context?.currentTurn ?? (await getGameState())?.currentTurn ?? 1;
+  const currentTurn = context?.currentTurn ?? (await getGameStateCore())?.currentTurn ?? 1;
   const result = await runBillLifecycle(
     db,
     config,
@@ -44,7 +44,7 @@ export async function runBillLifecycleForJP(
   context?: BillLifecycleRuntimeContext
 ): Promise<{ enacted: number; failed: number; overrides: number; cabinetPassed: number }> {
   const db = context?.db ?? (await getDb());
-  const currentTurn = context?.currentTurn ?? (await getGameState())?.currentTurn ?? 1;
+  const currentTurn = context?.currentTurn ?? (await getGameStateCore())?.currentTurn ?? 1;
   const t = (
     await runBillLifecycle(db, JP_NATIONAL_CONFIG, now, currentTurn, context?.preset, context?.rng)
   ).transitionedTo;
@@ -63,7 +63,7 @@ export async function runBillLifecycleForConfiguredCountry(
   context?: BillLifecycleRuntimeContext
 ): Promise<{ enacted: number; failed: number }> {
   const db = context?.db ?? (await getDb());
-  const gameState = context ? null : await getGameState();
+  const gameState = context ? null : await getGameStateCore();
   const currentTurn = context?.currentTurn ?? gameState?.currentTurn ?? 1;
   const config = buildConfiguredCountryBillLifecycle(
     countryId,

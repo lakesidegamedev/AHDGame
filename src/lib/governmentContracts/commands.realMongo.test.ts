@@ -17,6 +17,7 @@ import { lotProductionCost, lotPriceBand } from "@/lib/military/defenceLotEconom
 vi.mock("@/lib/notifications", () => ({ createNotifications: vi.fn() }));
 vi.mock("@/lib/gameState", () => ({
   getGameState: async () => ({ currentTurn: 1, preset: "1953-default" }),
+  getGameStateCore: async () => ({ currentTurn: 1, preset: "1953-default" }),
 }));
 vi.mock("@/lib/turn/ensureFederalBudget", () => ({
   ensureFederalBudget: async (db: Db, countryId: string) =>

@@ -17,9 +17,10 @@ vi.mock("@/lib/api/rateLimit", () => ({
   checkRateLimit: vi.fn(),
   rateLimitResponse: vi.fn(),
 }));
-vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn().mockResolvedValue({ currentTurn: 100 }),
-}));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn().mockResolvedValue({ currentTurn: 100 });
+  return { getGameState: read, getGameStateCore: read };
+});
 
 let db: MockDb;
 const corpId = new ObjectId();

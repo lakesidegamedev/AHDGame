@@ -25,9 +25,10 @@ vi.mock("@/lib/currency/corporationCapital", async (original) => ({
     c.liquidCurrencyCode === "GBP" ? 2 : c.liquidCurrencyCode === "JPY" ? 100 : 1
   ),
 }));
-vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn().mockResolvedValue({ currentTurn: 200, currentYear: 2000 }),
-}));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn().mockResolvedValue({ currentTurn: 200, currentYear: 2000 });
+  return { getGameState: read, getGameStateCore: read };
+});
 vi.mock("@/lib/currency/gdpAnchorRate", () => ({
   loadWorldEraUnitScale: vi.fn().mockResolvedValue(1),
 }));

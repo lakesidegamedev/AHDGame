@@ -7,7 +7,10 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/auth", () => ({ getAuthUserWithCharacter: mocks.auth }));
 vi.mock("@/lib/mongodb", () => ({ getDb: async () => ({}) }));
-vi.mock("@/lib/gameState", () => ({ getGameState: async () => ({}) }));
+vi.mock("@/lib/gameState", () => ({
+  getGameState: async () => ({}),
+  getGameStateCore: async () => ({}),
+}));
 vi.mock("@/lib/countries/runtimeOffices", () => ({
   loadRuntimeCountryOffices: async () => ({
     config: {

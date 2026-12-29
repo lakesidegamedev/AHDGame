@@ -1,7 +1,7 @@
 /** Country-scoped route plumbing keeps all tender reads and writes within their buying government. */
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getCountryAccess } from "@/lib/countryAccess";
 import { errorResponse, handleRouteError } from "@/lib/api/errors";
@@ -13,7 +13,7 @@ export async function contractContext(code: string, id?: string) {
   const access = await getCountryAccess(countryId);
   if (!access.registered) throw new ContractError("Unknown country.", 404);
   const db = await getDb();
-  const game = await getGameState(db);
+  const game = await getGameStateCore(db);
   const turn = game?.currentTurn ?? 1;
   const tender = id
     ? await tenders(db).findOne({ _id: id, countryId, status: { $ne: "publishing" } })

@@ -11,9 +11,10 @@ vi.mock("@/lib/api/rateLimit", () => ({
   checkRateLimit: vi.fn(() => ({ ok: true })),
   rateLimitResponse: vi.fn(),
 }));
-vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn(() => Promise.resolve({ currentTurn: 200 })),
-}));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn(() => Promise.resolve({ currentTurn: 200 }));
+  return { getGameState: read, getGameStateCore: read };
+});
 vi.mock("@/lib/notifications", () => ({
   createNotification: vi.fn(() => Promise.resolve()),
 }));

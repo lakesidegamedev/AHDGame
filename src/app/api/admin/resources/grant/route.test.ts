@@ -9,7 +9,10 @@ vi.mock("@/lib/financialTxLog/emit", () => ({
   emitTxBulk: vi.fn(),
   loadTxThresholds: vi.fn(),
 }));
-vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn(async () => ({ currentTurn: 7 })) }));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn(async () => ({ currentTurn: 7 }));
+  return { getGameState: read, getGameStateCore: read };
+});
 vi.mock("@/lib/db/collections/gameState", () => ({
   getGameStatePresetOrDefault: vi.fn(async () => "2027"),
 }));
