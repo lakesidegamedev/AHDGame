@@ -21,6 +21,9 @@ export const COUNTRY_START_PARTS = [
   "baselines",
   "budget",
   "companies",
+  "politicians",
+  "elections",
+  "centralBank",
 ] as const;
 export type CountryStartPart = (typeof COUNTRY_START_PARTS)[number];
 
