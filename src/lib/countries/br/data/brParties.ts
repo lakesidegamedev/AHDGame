@@ -3,13 +3,9 @@ import type { PartySeed } from "@/lib/seeds/reference/politicalParties";
 /**
  * Brazil default political parties.
  *
- * Preset rosters:
- *   - 1953-default: PSD (1945 party, not the 2011 one) / UDN / PTB.
- *   - 1991-default: PMDB / PFL / PDT / PDS / PTB / PRN / PSB / PCdoB + PT / PSD.
- *   - 2019-default: PT / PL / MDB / UNIAO / PSD.
- *
- * Seeded as `isDefault: true` and cannot be deleted.
- * seedOrder determines sequentialId assignment within BR.
+ * Preset rosters: 1953 PSD/UDN/PTB; 1979 ARENA/MDB; 1991 and 1999 PMDB/PFL/PDT/PTB/PRN/PSB/PCdoB
+ * plus PT; 2019 PT/PL/MDB/UNIAO/PSD. PDS stays 1991-only and modern PSD stays
+ * out of 1999. Seeded as `isDefault: true`.
  */
 export const brParties: PartySeed[] = [
   // ─── 1953 Vargas-era Second Republic ───────────────────────────────────
@@ -76,9 +72,51 @@ export const brParties: PartySeed[] = [
     createdBy: null,
     validForPresets: ["1953-default"],
   },
+  // ─── 1979 two-party system of the military government ──────────────────
   {
-    // Founded 1980 — not present in 1953. Kept on 1979+ so Cold-War BR
-    // continue to see the workers' party that later dominates 1991/2019.
+    // Government party 1966-1979, succeeded by the PDS.
+    seedOrder: 23,
+    countryId: "BR",
+    name: "Aliança Renovadora Nacional",
+    abbreviation: "ARENA",
+    color: "#1F4E9E",
+    economicPosition: 2,
+    socialPosition: 3,
+    memberCount: 0,
+    isDefault: true,
+    treasury: 1_500_000,
+    nationalTaxRate: 0,
+    politicalStrength: 0,
+    chairId: null,
+    viceChairId: null,
+    treasurerId: null,
+    committeeIds: [],
+    createdBy: null,
+    validForPresets: ["1979-default"],
+  },
+  {
+    // The only legal opposition 1966-1979, succeeded by the PMDB.
+    seedOrder: 24,
+    countryId: "BR",
+    name: "Movimento Democrático Brasileiro",
+    abbreviation: "MDB",
+    color: "#36A9E0",
+    economicPosition: -1,
+    socialPosition: -1,
+    memberCount: 0,
+    isDefault: true,
+    treasury: 1_000_000,
+    nationalTaxRate: 0,
+    politicalStrength: 0,
+    chairId: null,
+    viceChairId: null,
+    treasurerId: null,
+    committeeIds: [],
+    createdBy: null,
+    validForPresets: ["1979-default"],
+  },
+  {
+    // Founded February 1980, so it enters with the 1991 roster.
     seedOrder: 1,
     countryId: "BR",
     name: "Partido dos Trabalhadores",
@@ -96,7 +134,7 @@ export const brParties: PartySeed[] = [
     treasurerId: null,
     committeeIds: [],
     createdBy: null,
-    validForPresets: ["1979-default", "1991-default", "2019-default", "2027-default"],
+    validForPresets: ["1991-default", "1999-default", "2019-default", "2027-default"],
   },
   {
     // Modern-only: PL in its post-2006 incarnation is Bolsonaro's vehicle.
@@ -184,11 +222,11 @@ export const brParties: PartySeed[] = [
     treasurerId: null,
     committeeIds: [],
     createdBy: null,
-    validForPresets: ["1979-default", "1991-default", "2019-default", "2027-default"],
+    validForPresets: ["1991-default", "2019-default", "2027-default"],
   },
-  // ─── 1991-only defaults ────────────────────────────────────────────────
+  // ─── 1991 and 1999 defaults ─────────────────────────────────────────────
   {
-    // 1991-only: PMDB was the dominant catch-all centrist party 1980-2017,
+    // 1991 and 1999: PMDB was the dominant catch-all centrist party 1980-2017,
     // descending from the MDB tolerated-opposition of the military era.
     // 109 Câmara seats after the 1990 election. Dropped the "P" in 2017
     // (see MDB, seedOrder 3).
@@ -209,10 +247,10 @@ export const brParties: PartySeed[] = [
     treasurerId: null,
     committeeIds: [],
     createdBy: null,
-    validForPresets: ["1991-default"],
+    validForPresets: ["1991-default", "1999-default"],
   },
   {
-    // 1991-only: PFL (Partido da Frente Liberal), 1985-2007. Sarney's
+    // 1991 and 1999: PFL (Partido da Frente Liberal), 1985-2007. Sarney's
     // post-ARENA conservative party; held the second-largest Câmara
     // bloc in 1991 (84 seats). Renamed Democratas (DEM) in 2007, which
     // later merged into União Brasil.
@@ -233,10 +271,10 @@ export const brParties: PartySeed[] = [
     treasurerId: null,
     committeeIds: [],
     createdBy: null,
-    validForPresets: ["1991-default"],
+    validForPresets: ["1991-default", "1999-default"],
   },
   {
-    // 1991-only: PDT (Partido Democrático Trabalhista). Leonel Brizola's
+    // 1991 and 1999: PDT (Partido Democrático Trabalhista). Leonel Brizola's
     // labourist/social-democratic party, founded 1980; 46 Câmara seats
     // in 1991. Still active in 2025 but much smaller.
     seedOrder: 12,
@@ -256,7 +294,7 @@ export const brParties: PartySeed[] = [
     treasurerId: null,
     committeeIds: [],
     createdBy: null,
-    validForPresets: ["1991-default"],
+    validForPresets: ["1991-default", "1999-default"],
   },
   {
     // 1991-only: PDS (Partido Democrático Social), 1980-1993. ARENA
@@ -282,7 +320,7 @@ export const brParties: PartySeed[] = [
     validForPresets: ["1991-default"],
   },
   {
-    // 1991-only: PTB (Partido Trabalhista Brasileiro), Vargas-tradition
+    // 1991 and 1999: PTB (Partido Trabalhista Brasileiro), Vargas-tradition
     // labourist (centre-right by 1991). 38 Câmara seats. Active in
     // modern Brazil too, but extremely diminished.
     seedOrder: 14,
@@ -302,10 +340,10 @@ export const brParties: PartySeed[] = [
     treasurerId: null,
     committeeIds: [],
     createdBy: null,
-    validForPresets: ["1991-default"],
+    validForPresets: ["1991-default", "1999-default"],
   },
   {
-    // 1991-only: PRN (Partido da Reconstrução Nacional). Fernando
+    // 1991 and 1999: PRN (Partido da Reconstrução Nacional). Fernando
     // Collor's 1989 presidential vehicle; held 40 Câmara seats after
     // 1990. Disintegrated post-impeachment; renamed PTC in 2000.
     seedOrder: 15,
@@ -325,10 +363,10 @@ export const brParties: PartySeed[] = [
     treasurerId: null,
     committeeIds: [],
     createdBy: null,
-    validForPresets: ["1991-default"],
+    validForPresets: ["1991-default", "1999-default"],
   },
   {
-    // 1991-only: PSB (Partido Socialista Brasileiro), democratic-
+    // 1991 and 1999: PSB (Partido Socialista Brasileiro), democratic-
     // socialist, ~11 Câmara seats in 1991. Still active.
     seedOrder: 16,
     countryId: "BR",
@@ -347,10 +385,10 @@ export const brParties: PartySeed[] = [
     treasurerId: null,
     committeeIds: [],
     createdBy: null,
-    validForPresets: ["1991-default"],
+    validForPresets: ["1991-default", "1999-default"],
   },
   {
-    // 1991-only: PCdoB (Partido Comunista do Brasil). Maoist-origin
+    // 1991 and 1999: PCdoB (Partido Comunista do Brasil). Maoist-origin
     // communist party; 5 Câmara seats in 1991. Still active in 2025,
     // typically in PT-led alliances.
     seedOrder: 17,
@@ -370,6 +408,6 @@ export const brParties: PartySeed[] = [
     treasurerId: null,
     committeeIds: [],
     createdBy: null,
-    validForPresets: ["1991-default"],
+    validForPresets: ["1991-default", "1999-default"],
   },
 ];

@@ -8,7 +8,8 @@ function zaParty(
   color: string,
   economicPosition: number,
   socialPosition: number,
-  treasury: number
+  treasury: number,
+  presets: PartySeed["validForPresets"] = ["2027-default"]
 ): PartySeed {
   return {
     seedOrder,
@@ -28,7 +29,7 @@ function zaParty(
     treasurerId: null,
     committeeIds: [],
     createdBy: null,
-    validForPresets: ["2027-default"],
+    validForPresets: presets,
   };
 }
 
@@ -45,11 +46,17 @@ export const zaParties: PartySeed[] = [
   zaParty(7, "Freedom Front Plus", "FFP", "#EA580C", 3, 3, 750_000),
   zaParty(8, "ActionSA", "ASA", "#65A30D", 2, 0, 700_000),
   zaParty(9, "United Democratic Movement", "UDM", "#CA8A04", -1, 1, 450_000),
+  zaParty(21, "National Party", "NP", "#15803D", 2, 3, 1_400_000, ["1979-default"]),
+  zaParty(22, "Progressive Federal Party", "PFP", "#2563EB", 2, -2, 700_000, ["1979-default"]),
+  zaParty(23, "New Republic Party", "NRP", "#0EA5E9", 1, 1, 400_000, ["1979-default"]),
+  zaParty(24, "Herstigte Nasionale Party", "HNP", "#B45309", 3, 4, 250_000, ["1979-default"]),
 ];
 
 export const ZA_MAJOR_DEFAULT_PARTIES: MajorDefaultParty[] = [
   { abbr: "ANC", presets: ["2027-default"] },
   { abbr: "DA", presets: ["2027-default"] },
+  { abbr: "NP", presets: ["1979-default"] },
+  { abbr: "PFP", presets: ["1979-default"] },
 ];
 
 export default zaParties;

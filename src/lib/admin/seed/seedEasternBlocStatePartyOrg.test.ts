@@ -65,15 +65,17 @@ function makeDb() {
 }
 
 describe("seedEasternBlocStatePartyOrg", () => {
-  it.each(["1953-default", "1979-default"])(
-    "does not seed separate republic party rows in unified %s",
-    async (preset) => {
+  it.each([
+    ["1953-default", 38, []],
+    ["1979-default", 44, ["UKR"]],
+  ])(
+    "seeds party rows in unified %s only for republics outside the Union",
+    async (preset, rows, separate) => {
       const { db, upserts } = makeDb();
       await seedEasternBlocStatePartyOrg(db, false, () => {}, preset, true);
-      expect(upserts).toHaveLength(38);
-      expect(upserts.some((row) => ["UKR", "BLR", "BAL"].includes(String(row.doc.countryId)))).toBe(
-        false
-      );
+      expect(upserts).toHaveLength(rows);
+      const owners = new Set(upserts.map((row) => String(row.doc.countryId)));
+      expect(["UKR", "BLR", "BAL"].filter((id) => owners.has(id))).toEqual(separate);
     }
   );
   it.each(["1953-default", "1979-default"])(

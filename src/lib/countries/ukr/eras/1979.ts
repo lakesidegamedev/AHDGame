@@ -1,14 +1,13 @@
 import type { CountryEraOverride } from "../../contract";
 
-/*
- * UKR, 1979. GENERATED from `__snapshots__/ukr.pre-move.json`. Regenerate with:
- *
- *     npx tsx scripts/countries/gen-country-eras.ts UKR --force
- *
- * DIFFERENCES ONLY. Omitted fields fall back to base modules. `config` is
- * absent rather than {} because `getCountryConfig` merges shallowly and {} reads
- * as an override supplying nothing.
+/**
+ * UKR, 1979. Differences only: every other field comes from the base modules.
+ * The rate is the reciprocal of INITIAL_RATES_1979, so stored local GDP
+ * converts at the 1979 rate instead of the modern one.
  */
 export const UKR_1979: CountryEraOverride = {
   preset: "1979-default",
+  config: {
+    usdExchangeRate: 1 / 2.22,
+  },
 };

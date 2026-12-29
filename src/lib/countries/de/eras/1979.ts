@@ -1,19 +1,13 @@
 import type { CountryEraOverride } from "../../contract";
 
 /**
- * DE, 1979.
- *
- * GENERATED from `__snapshots__/de.pre-move.json`. Regenerate with:
- *
- *     npx tsx scripts/countries/gen-country-eras.ts DE --force
- *
- * DIFFERENCES ONLY. Everything not named here comes from the base modules.
- *
- * config must stay ABSENT, not `{}`: `getCountryConfig` merges shallowly, so
- * `config: {}` reads as an override that supplies nothing.
- *
- * ordersOfBattle falls back to the base set; do not add an empty one.
+ * DE, 1979. Differences only: every other field comes from the base modules.
+ * The rate is the reciprocal of INITIAL_RATES_1979, so stored local GDP
+ * converts at the 1979 rate instead of the modern one.
  */
 export const DE_1979: CountryEraOverride = {
   preset: "1979-default",
+  config: {
+    usdExchangeRate: 1 / 0.936,
+  },
 };

@@ -96,5 +96,30 @@
     },
     "usdExchangeRate": 0.05
   },
+  "eraOverrides": {
+    "1979-default": {
+      "legislature": {
+        "name": "Congress of the Union",
+        "path": "/country/mx/legislature",
+        "bicameral": true,
+        "lowerChamber": {
+          "key": "chamberOfDeputies",
+          "name": "Chamber of Deputies",
+          "shortName": "Deputies",
+          "seats": 400,
+          "description": "400-member Chamber of Deputies combining 300 single-member districts and 100 proportional seats for three-year terms."
+        },
+        "upperChamber": {
+          "key": "mxSenate",
+          "name": "Senate of the Republic",
+          "shortName": "Senate",
+          "seats": 64,
+          "description": "64-member Senate with two senators for each state and the Federal District, elected for six-year terms.",
+          "elected": true
+        }
+      },
+      "usdExchangeRate": 0.043859649122807015
+    }
+  },
   "nationalAddressName": "Informe Presidencial"
 }

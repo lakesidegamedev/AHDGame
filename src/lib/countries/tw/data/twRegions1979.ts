@@ -1,0 +1,67 @@
+import type { State } from "@/lib/db/types/state";
+
+/** TW 1979 regions, re-anchored to countryeconomy.com Taiwan 1979 GDP per capita $1,957 and population 17,306,700; 36 TWD/USD official rate. */
+export const twRegions1979: State[] = [
+  {
+    _id: "TW_NOR",
+    countryId: "TW",
+    regionType: "state",
+    name: "Northern Taiwan",
+    population: 7318262,
+    gdp: 585260,
+    houseDistricts: 45,
+    stateSenateSeats: 0,
+    region: "North",
+    votingSystem: "fptp",
+  },
+  {
+    _id: "TW_CEN",
+    countryId: "TW",
+    regionType: "state",
+    name: "Central Taiwan",
+    population: 3856921,
+    gdp: 243858,
+    houseDistricts: 24,
+    stateSenateSeats: 0,
+    region: "Central",
+    votingSystem: "fptp",
+  },
+  {
+    _id: "TW_SOU",
+    countryId: "TW",
+    regionType: "state",
+    name: "Southern Taiwan",
+    population: 4845876,
+    gdp: 304823,
+    houseDistricts: 22,
+    stateSenateSeats: 0,
+    region: "South",
+    votingSystem: "fptp",
+  },
+  {
+    _id: "TW_EAS",
+    countryId: "TW",
+    regionType: "state",
+    name: "Eastern Taiwan",
+    population: 543925,
+    gdp: 36579,
+    houseDistricts: 4,
+    stateSenateSeats: 0,
+    region: "East",
+    votingSystem: "fptp",
+  },
+  {
+    _id: "TW_OFF",
+    countryId: "TW",
+    regionType: "state",
+    name: "Offshore Islands",
+    population: 741716,
+    gdp: 48772,
+    houseDistricts: 2,
+    stateSenateSeats: 0,
+    region: "Offshore",
+    votingSystem: "fptp",
+  },
+];
+
+export default twRegions1979;

@@ -90,6 +90,11 @@ export const SLUG_TO_NAME: Record<string, string> = {
   ng_ncnc: "National Council of Nigeria and the Cameroons",
   ng_ag: "Action Group",
   ng_npc: "Northern People's Congress",
+  ng_npn: "National Party of Nigeria",
+  ng_upn: "Unity Party of Nigeria",
+  ng_npp: "Nigerian Peoples Party",
+  ng_gnpp: "Great Nigeria Peoples Party",
+  ng_prp: "Peoples Redemption Party",
   ng_independent: "Independent",
   // DE
   de_spd: "Sozialdemokratische Partei Deutschlands",
@@ -110,6 +115,8 @@ export const SLUG_TO_NAME: Record<string, string> = {
   br_psd: "PSD",
   br_independent: "Independent",
   // BR 1991-only defaults
+  br_arena: "Aliança Renovadora Nacional", // 1979
+  br_mdb1966: "Movimento Democrático Brasileiro", // 1979
   br_pmdb: "Partido do Movimento Democrático Brasileiro",
   br_pfl: "Partido da Frente Liberal",
   br_pdt: "Partido Democrático Trabalhista",
@@ -138,6 +145,8 @@ export const SLUG_TO_NAME: Record<string, string> = {
   fr_re: "Renaissance",
   fr_lfi: "La France insoumise",
   fr_ps: "Parti socialiste",
+  fr_rpr: "Rassemblement pour la République",
+  fr_udf: "Union pour la démocratie française",
   fr_lr: "Les Républicains",
   fr_eelv: "Les Écologistes",
   fr_pcf: "Parti communiste français",
@@ -204,6 +213,9 @@ export const SLUG_TO_NAME: Record<string, string> = {
   au_ind: "Crossbench & Independents",
   // ── 2027 Republic of Korea parties ────────────────────────────────────────
   kr_dpk: "Democratic Party of Korea",
+  kr_drp: "Democratic Republican Party",
+  kr_ndp: "New Democratic Party",
+  kr_dup: "Democratic Unification Party",
   kr_ppp: "People Power Party",
   kr_rkp: "Rebuilding Korea Party",
   kr_nrp: "New Reform Party",
@@ -230,6 +242,10 @@ export const SLUG_TO_NAME: Record<string, string> = {
   ir_prin: "Principlist Coalition",
   ir_ref: "Reformist Front",
   ir_mod: "Moderate & Development Bloc",
+  ir_irp: "Islamic Republican Party",
+  ir_fmi: "Freedom Movement of Iran",
+  ir_nf: "National Front",
+  ir_tudeh: "Tudeh Party",
   ir_ind: "Independents & Minorities",
   ir_stb: "Stability Front",
   ir_ecp: "Executives of Construction",
@@ -264,6 +280,7 @@ export const SLUG_TO_NAME: Record<string, string> = {
   dd_ldpd: "Liberal-Demokratische Partei Deutschlands",
   dd_ndpd: "National-Demokratische Partei Deutschlands",
   dd_dbd: "Demokratische Bauernpartei Deutschlands",
+  ua_kpu: "Communist Party of Ukraine", // 1979
   hu_mszmp: "Magyar Szocialista Munkáspárt", // 1979 (Kádár)
   hu_mdp: "Magyar Dolgozók Pártja", // 1953 (Rákosi) — MSZMP didn't exist until 1956
   pl_pzpr: "Polska Zjednoczona Partia Robotnicza",
@@ -385,6 +402,8 @@ function generateDefaultPolicies(party: string): { economic: number; social: num
   if (party === "br_uniao") return { economic: 1, social: 1 };
   if (party === "br_psd") return { economic: 1, social: 0 };
   // BR 1991-only defaults — positions match 1989-91 Brazilian political map
+  if (party === "br_arena") return { economic: 2, social: 3 }; // military government party
+  if (party === "br_mdb1966") return { economic: -1, social: -1 }; // tolerated opposition
   if (party === "br_pmdb") return { economic: 0, social: 0 }; // catch-all centrist
   if (party === "br_pfl") return { economic: 2, social: 2 }; // post-Sarney conservatives
   if (party === "br_pdt") return { economic: -2, social: -1 }; // Brizola's labourists
@@ -582,6 +601,9 @@ export function buildOfficeType(seat: HistoricalSeat): OfficeType | null {
     case "chamber":
       // BR Chamber of Deputies — multi-seat proportional chamber. seatsHeld varies per region.
       return { type: "chamber", state: seat.state, seatsHeld: seat.seatsHeld ?? 1 };
+    case "sovietDeputy":
+      // Union-republic Supreme Soviet, one single-list delegation per region.
+      return { type: "sovietDeputy", state: seat.state, seatsHeld: seat.seatsHeld ?? 1 };
     case "volkskammerDeputy":
       // DD Volkskammer — single-list National Front chamber (multi-seat per
       // region, seatsHeld-backed), the GDR analog of the RU Supreme Soviet.
@@ -975,6 +997,7 @@ export async function seedFromSeats(
       seat.officeType === "localCouncil" ||
       seat.officeType === "chamber" ||
       seat.officeType === "volkskammerDeputy" ||
+      seat.officeType === "sovietDeputy" ||
       seat.officeType === "supremeSovietDeputy" ||
       seat.officeType === "nationalitiesDeputy" ||
       // RU republic Supreme Soviets — multi-seat sub-national delegation office

@@ -73,7 +73,7 @@ describe("reset and bootstrap CLI preflight", () => {
       runResetAndBootstrapCli(
         [
           "--expect-db=fixture-world",
-          "--preset=1979-default",
+          "--preset=1991-default",
           "--skip-rehearsal-gate=fixture world",
         ],
         { validateEnvironment: () => validEnv, connectDb }

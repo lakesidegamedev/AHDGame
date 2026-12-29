@@ -20,6 +20,7 @@ import { overallScore } from "@/lib/politicalMetrics/aggregate";
 import { POLITICAL_METRIC_FAMILIES } from "@/lib/politicalMetrics/families";
 import type { PoliticalLean, PoliticalMetricId } from "@/lib/politicalMetrics/types";
 import { NON_PLAYABLE_APPROVAL_NEUTRALS } from "@/lib/politicalMetrics/seeds/approvalNeutrals";
+import modeledNeutrals1979 from "@/lib/politicalMetrics/seeds/modeledApprovalNeutrals1979.json";
 import modeledNeutrals2027 from "@/lib/politicalMetrics/seeds/modeledApprovalNeutrals2027.json";
 
 export const APPROVAL_OBJECTIVE_WEIGHT = 0.7;
@@ -71,7 +72,10 @@ export function approvalNeutralFor(countryId: string, presetId?: string | null):
     presetId === "2027-default"
       ? (modeledNeutrals2027 as Readonly<Record<string, number>>)[countryId]
       : presetId
-        ? NON_PLAYABLE_APPROVAL_NEUTRALS[presetId]?.[countryId]
+        ? (NON_PLAYABLE_APPROVAL_NEUTRALS[presetId]?.[countryId] ??
+          (presetId === "1979-default"
+            ? (modeledNeutrals1979 as Readonly<Record<string, number>>)[countryId]
+            : undefined))
         : undefined;
   if (Number.isFinite(derived)) return derived as number;
   throw new Error(

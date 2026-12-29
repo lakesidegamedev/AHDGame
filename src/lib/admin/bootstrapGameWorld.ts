@@ -54,6 +54,7 @@ import {
   ensureFRElections,
   ensureFRSenateElections,
   ensureFRPresidentialElection,
+  ensureUKRElections,
   ensureUKRRadaElections,
   ensureUKRPresidentialElection,
   ensureBRSenateElections,
@@ -166,6 +167,10 @@ import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { reconcileSignedTariffBills } from "@/lib/tariffs/reconcileTariffs";
 import { seedOfficeStates } from "@/lib/governorOffice/seedOfficeStates";
 import { easternBlocCountryIds, seedEasternBlocBudget } from "@/lib/admin/seed/seedEasternBloc";
+import {
+  seedCore1979Budgets,
+  seedCore1979GovernmentFormations,
+} from "@/lib/admin/seed/seedCore1979";
 
 import { seedCountryGameStates } from "@/lib/admin/seed/seedCountryGameStates";
 import { seedMacroCountries } from "@/lib/world/macro";
@@ -305,7 +310,7 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
 
   if (options.freshWorld && includeColdWarRepublics) {
     const { purgeColdWarRepublicCountries } = await import("./seed/purgeColdWarRepublicCountries");
-    await purgeColdWarRepublicCountries(db);
+    await purgeColdWarRepublicCountries(db, preset);
   }
 
   await seedAllCountryData(
@@ -363,6 +368,7 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
   await seedIrBudgets(db, resetReference, log, preset);
   await seedMxBudgets(db, resetReference, log, preset);
   await seedZaBudgets(db, resetReference, log, preset);
+  await seedCore1979Budgets(db, resetReference, log, preset);
   await seedArBudgets(db, resetReference, log, preset);
   await seedFrBudgets(db, resetReference, log, preset);
   await seedItBudgets(db, resetReference, log, preset);
@@ -382,7 +388,7 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
   // Baltics are full countries with their own `states` rows, so they need the
   // same federalBudget + enactedLaws treatment as the satellites.
   if (isEasternBlocEra(preset)) {
-    for (const cid of easternBlocCountryIds(includeColdWarRepublics)) {
+    for (const cid of easternBlocCountryIds(preset, includeColdWarRepublics)) {
       await guarded(`seedEasternBlocBudget:${cid}`, () =>
         seedEasternBlocBudget(db, resetReference, log, preset, cid)
       );
@@ -889,6 +895,7 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
     await seedIRGovernmentFormation(db, log, preset);
     await seedMXGovernmentFormation(db, log, preset);
     await seedZAGovernmentFormation(db, log, preset);
+    await seedCore1979GovernmentFormations(db, log, preset);
     await seedARGovernmentFormation(db, log, preset);
   }
 
@@ -1048,6 +1055,7 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
             await ensureFRPresidentialElection(now);
           }),
           forCountry("UKR", async () => {
+            await ensureUKRElections(now);
             await ensureUKRRadaElections(now);
             await ensureUKRPresidentialElection(now);
           }),

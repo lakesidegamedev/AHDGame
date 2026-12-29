@@ -77,5 +77,22 @@
     },
     "usdExchangeRate": 0.03125
   },
+  "eraOverrides": {
+    "1979-default": {
+      "legislature": {
+        "name": "Legislative Yuan",
+        "path": "/country/tw/legislature",
+        "bicameral": false,
+        "lowerChamber": {
+          "key": "legislativeYuan",
+          "name": "Legislative Yuan",
+          "shortName": "Yuan",
+          "seats": 97,
+          "description": "97 seats of the Legislative Yuan open to election. Members elected on the mainland in 1948 keep the rest and do not stand again."
+        }
+      },
+      "usdExchangeRate": 0.027777777777777776
+    }
+  },
   "nationalAddressName": "President's Address to the Legislative Yuan"
 }

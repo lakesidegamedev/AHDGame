@@ -6,6 +6,7 @@
  * -> the readiness contract, which reaches back for a region count. Nothing
  * here needs any of that, so both sides can depend on this module.
  */
+import { unionRepublicsIn } from "@/lib/countries/ru/data/coldWarRepublicAggregation";
 import type { CountryId } from "@/lib/constants/countries";
 import { DEFAULT_LEGACY_COUNTRY_ID } from "@/lib/constants/countries";
 import { NATIONAL_SCOPE_IDS } from "@/lib/constants/nationalScope";
@@ -122,7 +123,10 @@ export function expectedRegionCount(
     (preset === "1953-default" || preset === "1979-default")
   ) {
     const rows = RU_GEOGRAPHY.regionBundles[preset];
-    return rows ? rows.filter((row) => !NATIONAL_SCOPE_IDS.has(String(row._id))).length + 5 : null;
+    return rows
+      ? rows.filter((row) => !NATIONAL_SCOPE_IDS.has(String(row._id))).length +
+          unionRepublicsIn(preset).length
+      : null;
   }
   if (preset === "2019-default" && countryId in MODERN_2019_NATIONALS)
     return modernRegions2019(countryId as Modern2019CountryId).length;

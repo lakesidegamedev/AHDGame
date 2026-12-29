@@ -12,9 +12,10 @@ import { buildColdWarEconomicSnapshot } from "./coldWarEconomicSnapshot";
 import { buildAuthoredColdWarEconomicSnapshot } from "./coldWarAuthoredEconomicSnapshot";
 
 describe.each([
-  ["1953-default", 1_400_000_000_000, 200_100_000],
-  ["1979-default", 2_184_500_000_000, 260_800_000],
-] as const)("%s economic snapshot", (preset, nationalGdp, expectedPopulation) => {
+  ["1953-default", 1_400_000_000_000, 200_100_000, ["RU", "UKR", "BLR", "BAL"]],
+  // Ukraine is a country of its own in 1979.
+  ["1979-default", 1_764_900_000_000, 211_000_000, ["RU", "BLR", "BAL"]],
+] as const)("%s economic snapshot", (preset, nationalGdp, expectedPopulation, members) => {
   const budgets = getNationalBudgetSeedConfigsForPreset(preset);
   const national = getInitialNationalBudgetsForPreset(preset);
   const price = (id: string) =>
@@ -55,12 +56,9 @@ describe.each([
   const snapshot = buildAuthoredColdWarEconomicSnapshot(preset);
   it("keeps reconciled source GDP in the shared SUR denomination", () => {
     expect(snapshot.currencyCode).toBe("SUR");
-    expect(snapshot.sourceBudgets.map((budget) => budget.currencyCode)).toEqual([
-      "SUR",
-      "SUR",
-      "SUR",
-      "SUR",
-    ]);
+    expect(snapshot.sourceBudgets.map((budget) => budget.currencyCode)).toEqual(
+      members.map(() => "SUR")
+    );
     expect(snapshot.nationalGdp).toBe(nationalGdp);
     expect(snapshot.regions.reduce((sum, region) => sum + region.gdp, 0) * 1_000_000).toBeCloseTo(
       nationalGdp,
@@ -75,11 +73,13 @@ describe.each([
     expect(
       new Set(snapshot.sourceBudgets.map((budget) => budget.debt.interestRate)).size
     ).toBeGreaterThan(1);
-    expect(snapshot.sourceDetails).toEqual(details);
+    expect(snapshot.sourceDetails).toEqual(
+      Object.fromEntries(members.map((id) => [id, details[id]]))
+    );
     expect(buildAuthoredColdWarEconomicSnapshot(preset)).toEqual(snapshot);
-    expect(Object.values(snapshot.sourceDetails).map((source) => source.metrics.length)).toEqual([
-      14, 6, 6, 3,
-    ]);
+    expect(Object.values(snapshot.sourceDetails).map((source) => source.metrics.length)).toEqual(
+      preset === "1953-default" ? [14, 6, 6, 3] : [14, 6, 3]
+    );
     expect(
       Object.values(snapshot.sourceDetails).every((source) => source.householdPriceIndex > 0)
     ).toBe(true);
@@ -88,18 +88,18 @@ describe.each([
     expect(() =>
       buildColdWarEconomicSnapshot(
         preset,
-        budgets.filter((budget) => budget.countryId !== "UKR"),
+        budgets.filter((budget) => budget.countryId !== "BLR"),
         details
       )
-    ).toThrow(/UKR/);
+    ).toThrow(/BLR/);
     expect(() =>
       buildColdWarEconomicSnapshot(
         preset,
         budgets.map((budget) =>
-          budget.countryId === "UKR" ? { ...budget, currencyCode: "USD" } : budget
+          budget.countryId === "BLR" ? { ...budget, currencyCode: "USD" } : budget
         ),
         details
       )
-    ).toThrow(/UKR/);
+    ).toThrow(/BLR/);
   });
 });

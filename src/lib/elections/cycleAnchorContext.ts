@@ -499,6 +499,22 @@ export const CANONICAL_REAL_ELECTION_YEARS_BY_PRESET: Record<string, PresetElect
     // DD: the real Mar 1979 Volkskammer election is pre-start-adjacent (same skip
     // as ukCommons/seRiksdag here), so the next (June 1981) anchors.
     ddVolkskammer: 1981,
+    inLokSabha: 1980, // January 1980, Gandhi returns
+    inRajyaSabha: 1980,
+    auHouse: 1980, // October 1980
+    auSenate: 1980,
+    krNationalAssembly: 1981, // first Fifth Republic assembly
+    krPresident: 1981,
+    twLegislativeYuan: 1980, // December 1980 supplementary election
+    twPresident: 1984,
+    // No Shura sat in 1979. The first renewal falls one four-year term in.
+    saMajlisAlShura: 1983,
+    irMajlis: 1980, // first Majlis of the Islamic Republic
+    irPresident: 1980,
+    mxDeputies: 1982, // July 1979 is start-adjacent
+    mxSenate: 1982,
+    mxPresident: 1982,
+    zaNationalAssembly: 1981, // April 1981
   },
   // 2023-default = era starting Jan 2023 (118th US Congress just seated). Like
   // the 1953/1979 entries, this closes the silent 2019-fallback gap for the

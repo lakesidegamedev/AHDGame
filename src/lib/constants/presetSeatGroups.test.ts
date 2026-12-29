@@ -141,7 +141,7 @@ const SOURCE_1953 =
   BLOC_CHAMBERS_1953.length;
 
 const SOURCE_1979 =
-  SU_SUPREME_SOVIET_1979.length + DD_VOLKSKAMMER_1979.length + BLOC_CHAMBERS_1979.length;
+  SU_SUPREME_SOVIET_1979.length + DD_VOLKSKAMMER_1979.length + BLOC_CHAMBERS_1979.length + 9; // 1979 presidents + vice presidents for BR, FR, NG, KR, TW, IR and MX
 
 describe("preset seat groups", () => {
   /**
@@ -245,7 +245,18 @@ describe("lower-chamber rosters match their chamber", () => {
     // The one-party bloc assemblies seat through the shared bloc chamber
     // rows, and Brazil's 1953 and 2019 chambers start vacant.
     "1953-default": { BR: 0, ...Object.fromEntries(BLOC.map((id) => [id, 0])) },
-    "1979-default": Object.fromEntries(BLOC.map((id) => [id, 0])),
+    "1979-default": {
+      ...Object.fromEntries(BLOC.map((id) => [id, 0])),
+      // These player countries author only their 1979 executive; lower-chamber
+      // historical maps remain a follow-up.
+      BR: 0,
+      FR: 0,
+      NG: 0,
+      KR: 0,
+      TW: 0,
+      IR: 0,
+      MX: 0,
+    },
     // 1990 Bundestag with overhang; Brazil's 1991 chamber short ten seats.
     "1991-default": { DE: 672, BR: 503 },
     // The US House carries five vacancies awaiting special elections. The

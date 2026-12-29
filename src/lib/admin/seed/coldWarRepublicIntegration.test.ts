@@ -8,8 +8,12 @@ import { reconcileStateGdpWithNationalSeeds } from "./reconcileStateGdp";
 import { purgeColdWarRepublicCountries } from "./purgeColdWarRepublicCountries";
 import { seedRuBudgets } from "@/lib/countries/ru/seedRuBudgets";
 
-describe.each(["1953-default", "1979-default"] as const)("%s Union seed integration", (preset) => {
-  it("writes five canonical RU regions only when the new world mode is selected", async () => {
+describe.each([
+  ["1953-default", ["SU_UKR", "SU_BLR", "SU_EE", "SU_LV", "SU_LT"]],
+  // Ukraine is a country of its own in 1979.
+  ["1979-default", ["SU_BLR", "SU_EE", "SU_LV", "SU_LT"]],
+] as const)("%s Union seed integration", (preset, republics) => {
+  it("writes the canonical RU regions only when the new world mode is selected", async () => {
     for (const enabled of [false, true]) {
       const db = createMockDb();
       await seedRURegions(db as unknown as Db, false, () => {}, preset, enabled);
@@ -17,10 +21,8 @@ describe.each(["1953-default", "1979-default"] as const)("%s Union seed integrat
       const ids = operations.map(
         (operation: { updateOne: { filter: { _id: string } } }) => operation.updateOne.filter._id
       );
-      expect(ids.filter((id: string) => id.startsWith("SU_"))).toEqual(
-        enabled ? ["SU_UKR", "SU_BLR", "SU_EE", "SU_LV", "SU_LT"] : []
-      );
-      expect(ids).toHaveLength(enabled ? 19 : 14);
+      expect(ids.filter((id: string) => id.startsWith("SU_"))).toEqual(enabled ? republics : []);
+      expect(ids).toHaveLength(14 + (enabled ? republics.length : 0));
     }
   });
   it("seeds metrics and baseline targets for every new republic", async () => {
@@ -28,12 +30,12 @@ describe.each(["1953-default", "1979-default"] as const)("%s Union seed integrat
     await seedRUStateMetrics(db as unknown as Db, false, () => {}, preset, true);
     await seedRUBaselines(db as unknown as Db, false, () => {}, preset, true);
     const updateBaseline = db.collectionMocks.stateBaselines.updateOne;
-    for (const id of ["SU_UKR", "SU_BLR", "SU_EE", "SU_LV", "SU_LT"]) {
+    for (const id of republics) {
       expect(updateBaseline).toHaveBeenCalledWith({ _id: id }, expect.any(Object), {
         upsert: true,
       });
     }
-    expect(db.collection("macroMetrics").bulkWrite).toHaveBeenCalledTimes(19);
+    expect(db.collection("macroMetrics").bulkWrite).toHaveBeenCalledTimes(14 + republics.length);
   });
   it("does not re-scale the combined regions back to the old RU GDP", async () => {
     const db = createMockDb();
@@ -68,9 +70,17 @@ describe.each(["1953-default", "1979-default"] as const)("%s Union seed integrat
   });
 });
 
+it("keeps Ukraine when it is a country of its own", async () => {
+  const db = createMockDb();
+  await purgeColdWarRepublicCountries(db as unknown as Db, "1979-default");
+  expect(db.collection("federalBudget").deleteMany).toHaveBeenCalledWith({
+    countryId: { $in: ["BLR", "BAL"] },
+  });
+});
+
 it("purges only the replaced countries and their old source region records", async () => {
   const db = createMockDb();
-  await purgeColdWarRepublicCountries(db as unknown as Db);
+  await purgeColdWarRepublicCountries(db as unknown as Db, "1953-default");
   expect(db.collection("federalBudget").deleteMany).toHaveBeenCalledWith({
     countryId: { $in: ["UKR", "BLR", "BAL"] },
   });

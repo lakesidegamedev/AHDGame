@@ -2,7 +2,7 @@ import type { StateMetrics, StateMetricValue } from "@/lib/db/types/stateMetrics
 import { getUaSeedConfig } from "@/lib/countries/ukr/data/uaSeed";
 import { getBlrSeedConfig } from "@/lib/countries/blr/data/blrSeed";
 import { getBalSeedConfig } from "@/lib/countries/bal/data/balSeed";
-import { COLD_WAR_REPUBLIC_SOURCES } from "./coldWarRepublicAggregation";
+import { unionRepublicsIn } from "./coldWarRepublicAggregation";
 import type { ColdWarRepublicPreset } from "./coldWarRepublicPresets";
 
 const CATEGORIES = [
@@ -25,7 +25,7 @@ export function buildColdWarRepublicMetrics(preset: ColdWarRepublicPreset): Stat
     BLR: getBlrSeedConfig(preset),
     BAL: getBalSeedConfig(preset),
   };
-  return COLD_WAR_REPUBLIC_SOURCES.map((republic) => {
+  return unionRepublicsIn(preset).map((republic) => {
     const config = configs[republic.countryId];
     const sources = republic.regions.map((id) => {
       const state = config.regions.find((row) => row._id === id);

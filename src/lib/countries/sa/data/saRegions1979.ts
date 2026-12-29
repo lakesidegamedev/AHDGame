@@ -1,0 +1,67 @@
+import type { State } from "@/lib/db/types/state";
+
+/** SA 1979 regions, re-anchored to World Bank WDI NY.GDP.MKTP.CD, SP.POP.TOTL and PA.NUS.FCRF, 1979. */
+export const saRegions1979: State[] = [
+  {
+    _id: "SA_RIY",
+    countryId: "SA",
+    regionType: "state",
+    name: "Riyadh Region",
+    population: 1140740,
+    gdp: 81284,
+    houseDistricts: 16,
+    stateSenateSeats: 0,
+    region: "Riyadh",
+    votingSystem: "fptp",
+  },
+  {
+    _id: "SA_MEK",
+    countryId: "SA",
+    regionType: "state",
+    name: "Makkah & Western",
+    population: 1425925,
+    gdp: 40642,
+    houseDistricts: 14,
+    stateSenateSeats: 0,
+    region: "Makkah",
+    votingSystem: "fptp",
+  },
+  {
+    _id: "SA_EAS",
+    countryId: "SA",
+    regionType: "state",
+    name: "Eastern Province",
+    population: 1069443,
+    gdp: 216757,
+    houseDistricts: 11,
+    stateSenateSeats: 0,
+    region: "Eastern",
+    votingSystem: "fptp",
+  },
+  {
+    _id: "SA_MAD",
+    countryId: "SA",
+    regionType: "state",
+    name: "Madinah & Hejaz",
+    population: 998147,
+    gdp: 16257,
+    houseDistricts: 10,
+    stateSenateSeats: 0,
+    region: "Madinah",
+    votingSystem: "fptp",
+  },
+  {
+    _id: "SA_NOR",
+    countryId: "SA",
+    regionType: "state",
+    name: "Northern Provinces",
+    population: 1069443,
+    gdp: 20998,
+    houseDistricts: 9,
+    stateSenateSeats: 0,
+    region: "Northern",
+    votingSystem: "fptp",
+  },
+];
+
+export default saRegions1979;

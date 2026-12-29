@@ -8,9 +8,8 @@ import { PARTY_ROSTERS_2019 } from "@/lib/seeds/partyRosters2019";
  *  - 1953 (Fourth Republic): SFIO, MRP, RGR, RPF, PCF — the early-1950s
  *    Assembly landscape under unstable coalition cabinets.
  *  - 1979 (Fifth Republic, Giscard): RPR, UDF, PS, PCF.
- *  - 1991 (Fifth Republic, Mitterrand's second term, Rocard/Cresson
- *    government): same RPR/UDF/PS/PCF core plus the Front National, which
- *    broke through nationally from 1984 onward.
+ *  - 1991 and 1999 (Mitterrand/Chirac-era Fifth Republic): RPR, UDF, PS, PCF
+ *    plus the Front National, which broke through nationally from 1984 onward.
  *
  * Positions on -5..+5. Each entry is gated via `validForPresets`.
  */
@@ -112,7 +111,7 @@ export const frParties: PartySeed[] = [
     socialPosition: 2, // national-conservative
     memberCount: 0,
     isDefault: true,
-    validForPresets: ["1979-default", "1991-default"],
+    validForPresets: ["1979-default", "1991-default", "1999-default"],
     regimeStatus: "approved",
     treasury: 800_000,
     nationalTaxRate: 0,
@@ -133,7 +132,7 @@ export const frParties: PartySeed[] = [
     socialPosition: 0, // centrist, socially liberal-ish
     memberCount: 0,
     isDefault: true,
-    validForPresets: ["1979-default", "1991-default"],
+    validForPresets: ["1979-default", "1991-default", "1999-default"],
     regimeStatus: "approved",
     treasury: 800_000,
     nationalTaxRate: 0,
@@ -154,7 +153,7 @@ export const frParties: PartySeed[] = [
     socialPosition: -1,
     memberCount: 0,
     isDefault: true,
-    validForPresets: ["1979-default", "1991-default", "2027-default"],
+    validForPresets: ["1979-default", "1991-default", "1999-default", "2027-default"],
     regimeStatus: "approved",
     treasury: 700_000,
     nationalTaxRate: 0,
@@ -175,8 +174,14 @@ export const frParties: PartySeed[] = [
     socialPosition: -1,
     memberCount: 0,
     isDefault: true,
-    // PCF continuous from Fourth → Fifth Republic; also valid in 1953/1991.
-    validForPresets: ["1953-default", "1979-default", "1991-default", "2027-default"],
+    // PCF continuous from Fourth → Fifth Republic; also valid in 1953/1979/1991/1999.
+    validForPresets: [
+      "1953-default",
+      "1979-default",
+      "1991-default",
+      "1999-default",
+      "2027-default",
+    ],
     regimeStatus: "approved",
     treasury: 600_000,
     nationalTaxRate: 0,
@@ -201,7 +206,7 @@ export const frParties: PartySeed[] = [
     socialPosition: 4,
     memberCount: 0,
     isDefault: true,
-    validForPresets: ["1991-default"],
+    validForPresets: ["1991-default", "1999-default"],
     regimeStatus: "approved",
     treasury: 250_000,
     nationalTaxRate: 0,

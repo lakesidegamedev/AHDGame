@@ -135,9 +135,33 @@ const ERA_ROSTER_LITERAL = {
   },
   "1979-default": {
     default: "absent",
-    player: ["US", "UK", "RU", "DD"],
-    econ: ["FR", "IT", "ES", "SE", "TR", "DE", "JP", "CN", "BR", "NG", "IE", "AT", "FI", "GR"],
-    npp: ["PL", "CS", "HU", "RO", "BG", "YU", "UKR"],
+    // All 20 core countries are player-joinable, plus East Germany. The six
+    // remaining European economies stay economy-preview.
+    player: [
+      "US",
+      "UK",
+      "RU",
+      "DD",
+      "CN",
+      "DE",
+      "JP",
+      "FR",
+      "BR",
+      "IN",
+      "AU",
+      "UKR",
+      "KR",
+      "TW",
+      "SA",
+      "IR",
+      "TR",
+      "IT",
+      "NG",
+      "MX",
+      "ZA",
+    ],
+    econ: ["ES", "SE", "IE", "AT", "FI", "GR"],
+    npp: ["PL", "CS", "HU", "RO", "BG", "YU"],
     // Seeded by the Warsaw-Pact pack (bootstrapGameWorld, behind the
     // isEasternBlocEra gate) but held out of COUNTRY_ORDER on purpose.
     latent: ["BLR", "BAL"],

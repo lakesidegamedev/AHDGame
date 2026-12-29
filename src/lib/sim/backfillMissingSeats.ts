@@ -62,6 +62,7 @@ const SEATS_HELD_OFFICE_TYPES = new Set([
   "localCouncil",
   "chamber",
   "volkskammerDeputy",
+  "sovietDeputy",
   "landAssembly",
   "supremeSovietDeputy",
   "nationalitiesDeputy",

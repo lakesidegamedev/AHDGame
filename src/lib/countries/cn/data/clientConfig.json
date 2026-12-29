@@ -118,6 +118,7 @@
     "usdExchangeRate": 0.138
   },
   "eraOverrides": {
+    "1979-default": { "usdExchangeRate": 0.6451612903225806 },
     "2027-default": {
       "descriptor": "A unitary state led by the General Secretary of the Chinese Communist Party, serving concurrently as President alongside the Premier, State Council, and 2,980-seat National People's Congress.",
       "officeTypes": [

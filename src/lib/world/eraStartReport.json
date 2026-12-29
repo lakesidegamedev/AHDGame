@@ -218,123 +218,25 @@
         "missing": []
       },
       "IN": {
-        "missing": [
-          "regions",
-          "parties",
-          "partyBranches",
-          "voters",
-          "regionProfiles",
-          "economyStats",
-          "politicalStats",
-          "baselines",
-          "budget",
-          "companies",
-          "politicians",
-          "elections",
-          "centralBank"
-        ]
+        "missing": []
       },
       "AU": {
-        "missing": [
-          "regions",
-          "parties",
-          "partyBranches",
-          "voters",
-          "regionProfiles",
-          "economyStats",
-          "politicalStats",
-          "baselines",
-          "budget",
-          "companies",
-          "politicians",
-          "elections",
-          "centralBank"
-        ]
+        "missing": []
       },
       "UKR": {
-        "missing": [
-          "regions",
-          "parties",
-          "partyBranches",
-          "voters",
-          "regionProfiles",
-          "economyStats",
-          "politicalStats",
-          "baselines",
-          "budget",
-          "companies",
-          "politicians",
-          "elections",
-          "centralBank"
-        ]
+        "missing": []
       },
       "KR": {
-        "missing": [
-          "regions",
-          "parties",
-          "partyBranches",
-          "voters",
-          "regionProfiles",
-          "economyStats",
-          "politicalStats",
-          "baselines",
-          "budget",
-          "companies",
-          "politicians",
-          "elections",
-          "centralBank"
-        ]
+        "missing": []
       },
       "TW": {
-        "missing": [
-          "regions",
-          "parties",
-          "partyBranches",
-          "voters",
-          "regionProfiles",
-          "economyStats",
-          "politicalStats",
-          "baselines",
-          "budget",
-          "companies",
-          "politicians",
-          "elections",
-          "centralBank"
-        ]
+        "missing": []
       },
       "SA": {
-        "missing": [
-          "regions",
-          "parties",
-          "partyBranches",
-          "voters",
-          "regionProfiles",
-          "economyStats",
-          "politicalStats",
-          "baselines",
-          "budget",
-          "companies",
-          "politicians",
-          "elections",
-          "centralBank"
-        ]
+        "missing": []
       },
       "IR": {
-        "missing": [
-          "regions",
-          "parties",
-          "partyBranches",
-          "voters",
-          "regionProfiles",
-          "economyStats",
-          "politicalStats",
-          "baselines",
-          "budget",
-          "companies",
-          "politicians",
-          "elections",
-          "centralBank"
-        ]
+        "missing": []
       },
       "TR": {
         "missing": []
@@ -343,41 +245,13 @@
         "missing": []
       },
       "NG": {
-        "missing": ["partyBranches"]
+        "missing": []
       },
       "MX": {
-        "missing": [
-          "regions",
-          "parties",
-          "partyBranches",
-          "voters",
-          "regionProfiles",
-          "economyStats",
-          "politicalStats",
-          "baselines",
-          "budget",
-          "companies",
-          "politicians",
-          "elections",
-          "centralBank"
-        ]
+        "missing": []
       },
       "ZA": {
-        "missing": [
-          "regions",
-          "parties",
-          "partyBranches",
-          "voters",
-          "regionProfiles",
-          "economyStats",
-          "politicalStats",
-          "baselines",
-          "budget",
-          "companies",
-          "politicians",
-          "elections",
-          "centralBank"
-        ]
+        "missing": []
       }
     }
   },

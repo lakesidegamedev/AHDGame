@@ -1,14 +1,16 @@
 import type { ShippingPreset } from "@/lib/world/eraRoster";
 import type { CountryEraOverride } from "../../contract";
+import { SA_1979 } from "./1979";
 
 /**
  * SA's per-era overrides, one per shipping preset. Saudi Arabia is authored as a
- * full-sim NPP country in `2027-default` only; pre-2027 eras declare no
- * override and the era roster marks it absent there.
+ * full-sim NPP country in `1979-default` and
+ * `2027-default`. The other eras declare no override and the era roster marks it
+ * absent there.
  */
 export const SA_ERAS: Record<ShippingPreset, CountryEraOverride> = {
   "1953-default": { preset: "1953-default" },
-  "1979-default": { preset: "1979-default" },
+  "1979-default": SA_1979,
   "1991-default": { preset: "1991-default" },
   "1999-default": { preset: "1999-default" },
   "2007-default": { preset: "2007-default" },

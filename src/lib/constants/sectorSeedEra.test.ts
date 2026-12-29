@@ -16,7 +16,6 @@ import { getNationalBudgetSeedConfigsForPreset } from "@/lib/seeds/reference/bud
  * seeder's own default parameter path.
  */
 const UNCHANGED_PRESETS = [
-  "1979-default",
   "1991-default",
   "1999-default",
   "2007-default",
@@ -77,6 +76,13 @@ describe("getEraNominalScale", () => {
     }
     expect(getEraNominalScale()).toBe(1);
     expect(getEraNominalScale("2019-default")).toBe(1);
+  });
+
+  it("deflates 1979 by the US nominal-GDP ratio", () => {
+    const expected = US_NATIONAL_SEED_GDP_BY_ERA["1979"]! / US_NATIONAL_SEED_GDP_BY_ERA["2019"]!;
+    expect(getEraNominalScale("1979-default")).toBe(expected);
+    expect(getEraNominalScale("1979-default")).toBeGreaterThan(0.05);
+    expect(getEraNominalScale("1979-default")).toBeLessThan(0.15);
   });
 
   it("deflates 1953 by the US nominal-GDP ratio the floor is derived from", () => {

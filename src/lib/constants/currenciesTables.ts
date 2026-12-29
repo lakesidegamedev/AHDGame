@@ -534,6 +534,14 @@ export const INITIAL_RATES_1979: Partial<Record<CountryId, number>> = {
   BLR: 2.22, // SUR: same administered basis as RU
   UKR: 2.22, // SUR: same administered basis as RU
   BAL: 2.22, // SUR: same administered basis as RU
+  IN: 8.12579094635689, // INR/USD, World Bank PA.NUS.FCRF 1979
+  AU: 0.894640915666666, // AUD/USD, World Bank PA.NUS.FCRF 1979
+  KR: 484, // KRW/USD, World Bank PA.NUS.FCRF 1979
+  TW: 36.0, // TWD/USD 1979 official rate
+  SA: 3.36083666566666, // SAR/USD, World Bank PA.NUS.FCRF 1979
+  IR: 70.4920309761581, // IRR/USD, World Bank PA.NUS.FCRF 1979
+  MX: 22.8, // 1979 Mexican pesos (MXP) per USD; current MXN is 1/1000
+  ZA: 0.842022601934943, // ZAR/USD, World Bank PA.NUS.FCRF 1979
 };
 
 /**

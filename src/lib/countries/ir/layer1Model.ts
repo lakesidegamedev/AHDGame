@@ -1,6 +1,7 @@
 import type { CountryLayer1Model, DemographicPosition } from "@/lib/seeds/international/types";
 import type { EraId } from "@/lib/seeds/presetSelector";
 import { irRegionCensusData2027 } from "./data/irRegionCensusData2027";
+import { irRegionCensusData1979 } from "./data/irRegionCensusData1979";
 
 const IR_GROUP_IDS = [
   "tehran_urban_reformists",
@@ -157,7 +158,7 @@ function irCensus(): CountryLayer1Model["census"] {
 
 /** Iran joins the full simulation in 2027. */
 export function getIrModel(era: EraId): CountryLayer1Model | null {
-  if (era !== "2027") return null;
+  if (era !== "2027" && era !== "1979") return null;
   return {
     countryId: "IR",
     categoryId: "ir_voterGroups",
@@ -167,6 +168,6 @@ export function getIrModel(era: EraId): CountryLayer1Model | null {
     positions: POSITIONS_2027,
     composition: COMPOSITION,
     defaultLeans: DEFAULT_LEANS,
-    census: irCensus(),
+    census: era === "1979" ? irRegionCensusData1979 : irCensus(),
   };
 }

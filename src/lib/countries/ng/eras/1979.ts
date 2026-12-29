@@ -1,11 +1,13 @@
 import type { CountryEraOverride } from "../../contract";
 
 /**
- * NG, 1979. Generated; see scripts/countries/gen-country-eras.ts.
- *
- * Differences only: omitted fields come from base modules.
- * `config` is absent, not `{}`, since shallow merge treats `{}` as an override.
+ * NG, 1979. Differences only: every other field comes from the base modules.
+ * The rate is the reciprocal of INITIAL_RATES_1979, so stored local GDP
+ * converts at the 1979 rate instead of the modern one.
  */
 export const NG_1979: CountryEraOverride = {
   preset: "1979-default",
+  config: {
+    usdExchangeRate: 1 / 0.6,
+  },
 };

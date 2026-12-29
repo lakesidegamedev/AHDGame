@@ -1,6 +1,7 @@
 import type { CountryLayer1Model, DemographicPosition } from "@/lib/seeds/international/types";
 import type { EraId } from "@/lib/seeds/presetSelector";
 import { auRegionCensusData2027 } from "./data/auRegionCensusData2027";
+import { auRegionCensusData1979 } from "./data/auRegionCensusData1979";
 
 const AU_GROUP_IDS = [
   "suburban_families",
@@ -156,7 +157,7 @@ function auCensus(): CountryLayer1Model["census"] {
 
 /** Australia joins the full simulation in 2027. */
 export function getAuModel(era: EraId): CountryLayer1Model | null {
-  if (era !== "2027") return null;
+  if (era !== "2027" && era !== "1979") return null;
   return {
     countryId: "AU",
     categoryId: "au_voterGroups",
@@ -166,6 +167,6 @@ export function getAuModel(era: EraId): CountryLayer1Model | null {
     positions: POSITIONS_2027,
     composition: COMPOSITION,
     defaultLeans: DEFAULT_LEANS,
-    census: auCensus(),
+    census: era === "1979" ? auRegionCensusData1979 : auCensus(),
   };
 }

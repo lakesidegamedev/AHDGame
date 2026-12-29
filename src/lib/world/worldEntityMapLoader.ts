@@ -1,5 +1,5 @@
 import type { Db } from "mongodb";
-import { COLD_WAR_REPUBLIC_SOURCES } from "@/lib/countries/ru/data/coldWarRepublicAggregation";
+import { isUnionRepublicIn } from "@/lib/countries/ru/data/coldWarRepublicAggregation";
 import { countryGameStatesCollection } from "@/lib/db/repositories/countryGameStates";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { getMacroCountriesCollection } from "@/lib/db/collections/macroCountries";
@@ -7,10 +7,6 @@ import { RP_PRESET_ID, isRpDemotedCountry, isRpMode, type RegionMode } from "./r
 import { getWorldEntityMapSnapshot, type WorldEntityMapSnapshot } from "./worldEntityMap";
 import { resolveBackgroundNationProfile } from "./macro/nationProfiles";
 import { loadRuntimeWorldEntities } from "./succession/runtimeEntities";
-
-const replacedRepublics = new Set<string>(
-  COLD_WAR_REPUBLIC_SOURCES.map((republic) => republic.countryId)
-);
 
 /** Attach only active aggregate data from the same world preset. */
 export async function loadWorldEntityMapSnapshot(
@@ -34,7 +30,7 @@ export async function loadWorldEntityMapSnapshot(
   ]);
   const effectiveRegionMode = regionMode ?? gsMode?.regionMode;
   const filteredEntries = union?.ruColdWarRepublicRegions
-    ? entries.filter((entry) => !replacedRepublics.has(entry.entityId))
+    ? entries.filter((entry) => !isUnionRepublicIn(presetId, entry.entityId))
     : entries;
   const resolvedEntries =
     isRpMode(effectiveRegionMode) && presetId === RP_PRESET_ID

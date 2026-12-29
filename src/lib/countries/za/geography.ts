@@ -1,7 +1,10 @@
 import type { CountryGeography } from "../contract";
 import { zaMetricPresets2027 } from "./data/zaMetricPresets2027";
+import { zaMetricPresets1979 } from "./data/zaMetricPresets1979";
 import { zaRegionCensusData2027 } from "./data/zaRegionCensusData2027";
+import { zaRegionCensusData1979 } from "./data/zaRegionCensusData1979";
 import { zaRegions2027 } from "./data/zaRegions2027";
+import { zaRegions1979 } from "./data/zaRegions1979";
 import { zaStateMetrics2027 } from "./data/zaStateMetrics2027";
 import {
   ZA_ADJACENCY_MAP,
@@ -23,10 +26,10 @@ export const ZA_GEOGRAPHY: CountryGeography = {
   nppCapitalState: ZA_NPP_CAPITAL_STATE,
   adjacency: ZA_ADJACENCY_MAP,
   regionNames: ZA_REGION_NAMES,
-  censusBundles: { "2027-default": zaRegionCensusData2027 },
+  censusBundles: { "1979-default": zaRegionCensusData1979, "2027-default": zaRegionCensusData2027 },
   populationAnchors: {},
-  metricPresets: { "2027-default": zaMetricPresets2027 },
-  regionBundles: { "2027-default": zaRegions2027 },
+  metricPresets: { "1979-default": zaMetricPresets1979, "2027-default": zaMetricPresets2027 },
+  regionBundles: { "1979-default": zaRegions1979, "2027-default": zaRegions2027 },
   rawMetrics: zaStateMetrics2027,
   mapRegistry: ZA_MAP_REGISTRY,
   incomeAnchors: ZA_INCOME_ANCHORS,

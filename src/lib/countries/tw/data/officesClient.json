@@ -45,5 +45,19 @@
       }
     ],
     "lowerElectionSystem": { "snapElectionsAllowed": true }
+  },
+  "eraOverrides": {
+    "1979-default": {
+      "legislature": {
+        "name": "Legislative Yuan",
+        "lowerChamber": {
+          "key": "legislativeYuan",
+          "name": "Legislative Yuan",
+          "shortName": "Yuan",
+          "seats": 97,
+          "description": "97 seats of the Legislative Yuan open to election. Members elected on the mainland in 1948 keep the rest and do not stand again."
+        }
+      }
+    }
   }
 }

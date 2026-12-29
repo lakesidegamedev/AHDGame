@@ -33,6 +33,9 @@ const BR_PARTY_SLUG_TO_NAME: Record<string, string> = {
   // party from the modern `psd` (founded 2011), so it needs its own slug.
   psd1945: "Partido Social Democrático",
   udn: "União Democrática Nacional",
+  // 1979 two-party system. The modern `mdb` is a different, 2017 name.
+  arena: "Aliança Renovadora Nacional",
+  mdb1966: "Movimento Democrático Brasileiro",
 };
 
 /**
@@ -90,6 +93,19 @@ export const BR_REGION_VOTE_SHARES_1953: Record<string, Record<string, number>> 
 };
 
 /**
+ * Estimated November 1978 Câmara vote split by macro-region (%). ARENA won 231
+ * of 420 seats on close to half the valid vote: dominant in the Nordeste and
+ * the interior, behind MDB in the industrial Sudeste.
+ */
+export const BR_REGION_VOTE_SHARES_1979: Record<string, Record<string, number>> = {
+  NORTE: { arena: 56, mdb1966: 44 },
+  NORDESTE: { arena: 70, mdb1966: 30 },
+  CENTRO_OESTE: { arena: 58, mdb1966: 42 },
+  SUDESTE: { arena: 41, mdb1966: 59 },
+  SUL: { arena: 50, mdb1966: 50 },
+};
+
+/**
  * Resolve each BR party slug to the matching `sequentialId` in the DB.
  * Robust to preset filtering — only returns mappings for parties that
  * actually exist under the active preset.
@@ -111,7 +127,8 @@ export async function buildBRPartySlugToSeqId(db: Db): Promise<Record<string, st
 /**
  * Generate all BR state party org entries from vote share estimates.
  * `preset` selects the polling table: `1953-default` uses
- * `BR_REGION_VOTE_SHARES_1953`; `1991-default` uses
+ * `BR_REGION_VOTE_SHARES_1953`; `1979-default` uses
+ * `BR_REGION_VOTE_SHARES_1979`; `1991-default` uses
  * `BR_REGION_VOTE_SHARES_1991`; anything else (including the default
  * `2019-default`) uses the 2019 dataset.
  */
@@ -124,9 +141,11 @@ export async function calculateBRStatePartyOrgs(
   const voteShares =
     preset === "1953-default"
       ? BR_REGION_VOTE_SHARES_1953
-      : preset === "1991-default"
-        ? BR_REGION_VOTE_SHARES_1991
-        : BR_REGION_VOTE_SHARES_2019;
+      : preset === "1979-default"
+        ? BR_REGION_VOTE_SHARES_1979
+        : preset === "1991-default"
+          ? BR_REGION_VOTE_SHARES_1991
+          : BR_REGION_VOTE_SHARES_2019;
 
   for (const [regionId, partyVotes] of Object.entries(voteShares)) {
     for (const [partySlug, voteShare] of Object.entries(partyVotes)) {

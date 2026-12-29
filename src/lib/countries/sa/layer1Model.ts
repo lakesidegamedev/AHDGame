@@ -1,6 +1,7 @@
 import type { CountryLayer1Model, DemographicPosition } from "@/lib/seeds/international/types";
 import type { EraId } from "@/lib/seeds/presetSelector";
 import { saRegionCensusData2027 } from "./data/saRegionCensusData2027";
+import { saRegionCensusData1979 } from "./data/saRegionCensusData1979";
 
 const SA_GROUP_IDS = [
   "riyadh_urban_youth",
@@ -157,7 +158,7 @@ function saCensus(): CountryLayer1Model["census"] {
 
 /** Saudi Arabia joins the full simulation in 2027. */
 export function getSaModel(era: EraId): CountryLayer1Model | null {
-  if (era !== "2027") return null;
+  if (era !== "2027" && era !== "1979") return null;
   return {
     countryId: "SA",
     categoryId: "sa_voterGroups",
@@ -167,6 +168,6 @@ export function getSaModel(era: EraId): CountryLayer1Model | null {
     positions: POSITIONS_2027,
     composition: COMPOSITION,
     defaultLeans: DEFAULT_LEANS,
-    census: saCensus(),
+    census: era === "1979" ? saRegionCensusData1979 : saCensus(),
   };
 }

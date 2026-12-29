@@ -1,0 +1,67 @@
+import type { State } from "@/lib/db/types/state";
+
+/** MX 1979 regions, re-anchored to World Bank WDI NY.GDP.MKTP.CD and SP.POP.TOTL, 1979; 22.8 old pesos (MXP) per USD. */
+export const mxRegions1979: State[] = [
+  {
+    _id: "MX_CEN",
+    countryId: "MX",
+    regionType: "state",
+    name: "Central & CDMX",
+    population: 18552940,
+    gdp: 1176235,
+    houseDistricts: 114,
+    stateSenateSeats: 16,
+    region: "Central",
+    votingSystem: "fptp",
+  },
+  {
+    _id: "MX_NOR",
+    countryId: "MX",
+    regionType: "state",
+    name: "Northern Border",
+    population: 9990045,
+    gdp: 676335,
+    houseDistricts: 75,
+    stateSenateSeats: 12,
+    region: "North",
+    votingSystem: "fptp",
+  },
+  {
+    _id: "MX_OCC",
+    countryId: "MX",
+    regionType: "state",
+    name: "Bajio & West",
+    population: 11892910,
+    gdp: 551360,
+    houseDistricts: 90,
+    stateSenateSeats: 14,
+    region: "Bajio",
+    votingSystem: "fptp",
+  },
+  {
+    _id: "MX_SUR",
+    countryId: "MX",
+    regionType: "state",
+    name: "South & Pacific",
+    population: 14271492,
+    gdp: 294059,
+    houseDistricts: 67,
+    stateSenateSeats: 12,
+    region: "South",
+    votingSystem: "fptp",
+  },
+  {
+    _id: "MX_PEN",
+    countryId: "MX",
+    regionType: "state",
+    name: "Gulf & Yucatan",
+    population: 10941478,
+    gdp: 369338,
+    houseDistricts: 54,
+    stateSenateSeats: 10,
+    region: "Gulf",
+    votingSystem: "fptp",
+  },
+];
+
+export default mxRegions1979;

@@ -13,26 +13,16 @@ export const KNOWN_FIGURE_DIFFERENCES: Partial<Record<SeedPresetId, readonly Kno
     {
       countryId: "RU",
       field: "population",
-      difference: -0.308,
+      difference: -0.263,
       reason:
-        "Ukraine, Belarus and the Baltics are separate countries in this era. The source counts the whole Soviet Union.",
+        "Counts 14 regions. Belarus and the Baltics join when the world is built, and Ukraine is a separate country. The source counts the whole Soviet Union.",
     },
     {
       countryId: "RU",
       field: "gdp",
-      difference: -0.78,
-      reason: "Too small even without the separate republics. Not corrected yet.",
+      difference: -0.175,
+      reason: "The same split: the source counts the whole Soviet Union.",
     },
-    { countryId: "TR", field: "gdp", difference: -0.288, reason: "Not corrected yet." },
-    { countryId: "UK", field: "gdp", difference: 0.187, reason: "Not corrected yet." },
-    { countryId: "CN", field: "gdp", difference: 1.02, reason: "Not corrected yet." },
-    {
-      countryId: "BR",
-      field: "gdp",
-      difference: 7.584,
-      reason: "More than eight times too large. Not corrected yet.",
-    },
-    { countryId: "NG", field: "gdp", difference: -0.189, reason: "Not corrected yet." },
   ],
   "1991-default": [
     {

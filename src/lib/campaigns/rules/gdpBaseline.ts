@@ -94,7 +94,7 @@ const GDP_BASELINE_TABLE: Record<GdpBaselineCountry, Record<EraId, number>> = {
   },
   UK: {
     "1953": 274,
-    "1979": 4_379,
+    "1979": 3_682,
     "1991": 10_432,
     "1999": 15_734,
     "2007": 23_547,
@@ -104,7 +104,7 @@ const GDP_BASELINE_TABLE: Record<GdpBaselineCountry, Record<EraId, number>> = {
   },
   DE: {
     "1953": 2_715,
-    "1979": 20_380,
+    "1979": 12_189,
     "1991": 20_038,
     "1999": 25_609,
     "2007": 30_760,
@@ -140,7 +140,7 @@ const GDP_BASELINE_TABLE: Record<GdpBaselineCountry, Record<EraId, number>> = {
     // 1991 matches the corrected authored regional GDP basis (see module doc).
     // No 2027 region bundle: seeder falls back to 2019, mirrored here.
     "1953": 40,
-    "1979": 324,
+    "1979": 400,
     "1991": 6_630,
     "1999": 3_206_751,
     "2007": 3_724_138,
@@ -150,12 +150,12 @@ const GDP_BASELINE_TABLE: Record<GdpBaselineCountry, Record<EraId, number>> = {
   },
   CN: {
     // Modern cells are yuan; so is 1953.
-    // 1979 inherits the seed-time reconcile uplift (scalar ~1.38) of
+    // 1979 inherits the seed-time reconcile of
     // undersized regional authoring against the authored national GDP —
     // calibration review required on any reseed. Unlike IE/NG, CN seeds an
     // explicit 2027 bundle, so every cell below is bundle-native.
     "1953": 140,
-    "1979": 568,
+    "1979": 282,
     // Re-derived after population reconciliation; regional GDP is unchanged.
     "1991": 1_865,
     "1999": 7_341,
@@ -195,14 +195,14 @@ const GDP_BASELINE_TABLE: Record<GdpBaselineCountry, Record<EraId, number>> = {
     //
     // ⚠️ THE 1953 CELL IS NOT COMPARABLE TO THE LATER ONES. 1953 is authored in
     // pre-1961 rubles (national 1.029T SUR) and the modern bundle in post-1961
-    // rubles (439.5B in 1979), which is why the 1953 per-capita is ~3x the
-    // 1979 one rather than a third of it. Both are `local`; the revaluation is
+    // rubles (1,651.7B in 1979), so the two per-capita values cannot be read as
+    // growth. Both are `local`; the revaluation is
     // in the seeds, not a transcription slip here. Do not "fix" 1953 upward.
     "1953": 6_930,
-    // Seed-time reconcile uplift (scalar ~1.249) of undersized regional
+    // Seed-time reconcile uplift of undersized regional
     // authoring against the authored national GDP — calibration review
     // required on any reseed.
-    "1979": 2_264,
+    "1979": 8_510,
     // 1991 is a repeat of 2019, not a derivation: the USSR has no authored
     // national GDP for 1991 (that era's budget set carries only AT/FI/GR
     // forward from 1979) while the reconcile gate still covers `era < 1999`.

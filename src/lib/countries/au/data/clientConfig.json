@@ -98,5 +98,30 @@
     },
     "usdExchangeRate": 0.6578947368421053
   },
+  "eraOverrides": {
+    "1979-default": {
+      "legislature": {
+        "name": "Parliament of Australia",
+        "path": "/country/au/legislature",
+        "bicameral": true,
+        "lowerChamber": {
+          "key": "houseOfRepresentatives",
+          "name": "House of Representatives",
+          "shortName": "House",
+          "seats": 125,
+          "description": "125-member House of Representatives elected in single-member divisions for three-year terms."
+        },
+        "upperChamber": {
+          "key": "auSenate",
+          "name": "Senate",
+          "shortName": "Senate",
+          "seats": 64,
+          "description": "64-member Senate with ten senators for each state and two for each mainland territory.",
+          "elected": true
+        }
+      },
+      "usdExchangeRate": 1.1177668967384784
+    }
+  },
   "nationalAddressName": "Governor-General's Speech"
 }

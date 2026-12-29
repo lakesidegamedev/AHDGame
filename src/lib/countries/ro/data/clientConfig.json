@@ -92,6 +92,7 @@
     "usdExchangeRate": 0.22
   },
   "eraOverrides": {
+    "1979-default": { "usdExchangeRate": 0.05555555555555555 },
     "2027-default": {
       "executiveTitle": "Prime Minister",
       "executiveLabel": "Prime Minister's Office",

@@ -183,13 +183,7 @@ describe("1953 era usdExchangeRate overrides", () => {
    * the per-era sweep below check.
    */
   it("changes nothing outside the eras that author anchors", () => {
-    const presets = [
-      "1979-default",
-      "1999-default",
-      "2007-default",
-      "2019-default",
-      "2023-default",
-    ];
+    const presets = ["1999-default", "2007-default", "2019-default", "2023-default"];
     for (const preset of presets) {
       for (const countryId of Object.keys(COUNTRY_CONFIGS) as CountryId[]) {
         expect(
@@ -198,8 +192,8 @@ describe("1953 era usdExchangeRate overrides", () => {
         ).toBe(COUNTRY_CONFIGS[countryId].usdExchangeRate);
       }
     }
-    // The 2027 seed now carries its own authored currency anchors as well.
-    const ANCHORED_ERAS = new Set(["1953-default", "1991-default", "2027-default"]);
+    // 1979 is covered in gdpAnchorRate.test.ts; the 2027 seed carries its own anchors as well.
+    const ANCHORED_ERAS = new Set(["1953-default", "1979-default", "1991-default", "2027-default"]);
     for (const [preset, table] of Object.entries(ERA_COUNTRY_CONFIG_OVERRIDES)) {
       if (ANCHORED_ERAS.has(preset)) continue;
       for (const override of Object.values(table)) {

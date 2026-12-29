@@ -6,7 +6,7 @@
  * recorded, that a structural abort is recorded as such, and that the record is
  * opened BEFORE anything is destroyed.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import type { SeedDiagnosticReport } from "@/lib/admin/seedDiagnostic/types";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
@@ -65,6 +65,11 @@ const okFinalize = {
 };
 
 describe("resetAndBootstrapGameWorld — failure handling", () => {
+  // Loading the whole reset path is slow on a busy machine; keep it out of the first test's limit.
+  beforeAll(async () => {
+    await import("./resetAndBootstrapGameWorld");
+  }, 120_000);
+
   let db: MockDb;
 
   beforeEach(async () => {

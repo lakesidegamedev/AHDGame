@@ -1,6 +1,7 @@
 import type { CountryLayer1Model, DemographicPosition } from "@/lib/seeds/international/types";
 import type { EraId } from "@/lib/seeds/presetSelector";
 import { twRegionCensusData2027 } from "./data/twRegionCensusData2027";
+import { twRegionCensusData1979 } from "./data/twRegionCensusData1979";
 
 const TW_GROUP_IDS = [
   "hsinchu_taipei_tech",
@@ -157,7 +158,7 @@ function twCensus(): CountryLayer1Model["census"] {
 
 /** Taiwan joins the full simulation in 2027. */
 export function getTwModel(era: EraId): CountryLayer1Model | null {
-  if (era !== "2027") return null;
+  if (era !== "2027" && era !== "1979") return null;
   return {
     countryId: "TW",
     categoryId: "tw_voterGroups",
@@ -167,6 +168,6 @@ export function getTwModel(era: EraId): CountryLayer1Model | null {
     positions: POSITIONS_2027,
     composition: COMPOSITION,
     defaultLeans: DEFAULT_LEANS,
-    census: twCensus(),
+    census: era === "1979" ? twRegionCensusData1979 : twCensus(),
   };
 }

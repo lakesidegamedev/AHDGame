@@ -106,6 +106,7 @@
     "usdExchangeRate": 1
   },
   "eraOverrides": {
+    "1979-default": { "usdExchangeRate": 1.0683760683760684 },
     "1991-default": { "usdExchangeRate": 1.1764705882352942 },
     "1953-default": {
       "legislature": {

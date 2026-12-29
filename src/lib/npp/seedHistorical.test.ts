@@ -32,6 +32,7 @@ import { blrParties } from "@/lib/countries/blr/data/blrParties";
 import { csParties } from "@/lib/countries/cs/data/csParties";
 import { balParties } from "@/lib/countries/bal/data/balParties";
 import { caParties } from "@/lib/countries/ca/data/caParties";
+import { uaParties } from "@/lib/countries/ukr/data/uaParties";
 import { ukrParties2027 } from "@/lib/countries/ukr/data/ukrParties2027";
 import { trParties } from "@/lib/countries/tr/data/trParties";
 import { itParties } from "@/lib/countries/it/data/itParties";
@@ -69,6 +70,7 @@ const ALL_PARTIES: PartySeed[] = [
   ...csParties,
   ...balParties,
   ...caParties,
+  ...uaParties,
   ...ukrParties2027,
   ...trParties,
   ...itParties,
@@ -330,13 +332,16 @@ describe("1953-default US executive seed", () => {
     }
   });
 
-  it("1979 still starts vacant, because its US party slugs do not resolve", () => {
+  it("1979 still starts with a vacant US executive, because its US party slugs do not resolve", () => {
     // Not an oversight. `democrat` has no SLUG_TO_NAME entry for 1979, so a
     // seeded president would fold to "independent" - a fake independent
     // president being worse than an empty chair.
     const seats = getPresetSeats("1979-default");
     expect(
-      seats.filter((s) => s.officeType === "president" || s.officeType === "vicePresident")
+      seats.filter(
+        (s) =>
+          s.state === "US" && (s.officeType === "president" || s.officeType === "vicePresident")
+      )
     ).toEqual([]);
   });
 });

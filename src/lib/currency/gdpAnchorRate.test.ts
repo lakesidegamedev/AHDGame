@@ -12,6 +12,8 @@ import {
   ERA_COUNTRY_CONFIG_OVERRIDES,
   type CountryId,
 } from "@/lib/constants/countries";
+import { INITIAL_RATES_1979 } from "@/lib/constants/currenciesTables";
+import { tierFor } from "@/lib/world/eraRoster";
 
 /**
  * Presets that author NO anchor override, so every country falls through to its
@@ -23,7 +25,6 @@ import {
  * asserted below instead.
  */
 const MODERN_AND_ALIAS_PRESETS = [
-  "1979-default",
   "1999-default",
   "2007-default",
   "2019-default",
@@ -103,6 +104,16 @@ describe("getGdpAnchorRate", () => {
     // A 1991 country with no authored anchor still falls through to its base.
     expect(getGdpAnchorRate("US", "1991-default")).toBe(COUNTRY_CONFIGS.US.usdExchangeRate);
     expect(getGdpAnchorRate("BR", "1991-default")).toBe(COUNTRY_CONFIGS.BR.usdExchangeRate);
+  });
+
+  it("converts every 1979 country at the exchange rate the world opens with", () => {
+    for (const [id, rate] of Object.entries(INITIAL_RATES_1979)) {
+      const countryId = id as CountryId;
+      if (tierFor("1979-default", countryId) === "absent") continue;
+      // Base rates that already are the 1979 rate are rounded to two or three figures.
+      const ratio = getGdpAnchorRate(countryId, "1979-default") * rate;
+      expect(Math.abs(ratio - 1), countryId).toBeLessThan(0.02);
+    }
   });
 
   it("falls back to an anchor passthrough for an unrecognized country", () => {

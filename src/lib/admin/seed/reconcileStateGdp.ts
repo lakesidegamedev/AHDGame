@@ -136,12 +136,11 @@ export async function reconcileStateGdpWithNationalSeeds(
     .toArray();
 
   if ((preset === "1953-default" || preset === "1979-default") && nationalGdpByCountry.has("RU")) {
-    const { COLD_WAR_REPUBLIC_SOURCES } =
-      await import("@/lib/countries/ru/data/coldWarRepublicAggregation");
+    const { unionRepublicsIn } = await import("@/lib/countries/ru/data/coldWarRepublicAggregation");
     const republicIds = new Set(
       regionRows.filter((row) => countryHasFeature("ruAdmin", row.countryId)).map((row) => row._id)
     );
-    if (COLD_WAR_REPUBLIC_SOURCES.every((row) => republicIds.has(row.id))) {
+    if (unionRepublicsIn(preset).every((row) => republicIds.has(row.id))) {
       const { buildColdWarUnionBalanceSheet } =
         await import("@/lib/countries/ru/data/coldWarUnionBalanceSheet");
       nationalGdpByCountry.set("RU", buildColdWarUnionBalanceSheet(preset).gdp);

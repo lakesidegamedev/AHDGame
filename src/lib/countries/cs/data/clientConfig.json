@@ -92,6 +92,7 @@
     "usdExchangeRate": 0.13
   },
   "eraOverrides": {
+    "1979-default": { "usdExchangeRate": 0.17857142857142858 },
     "1991-default": {
       "executiveTitle": "Prime Minister",
       "governmentType": "parliamentaryRepublic",

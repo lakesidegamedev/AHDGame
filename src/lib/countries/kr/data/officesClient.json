@@ -45,5 +45,19 @@
       }
     ],
     "lowerElectionSystem": { "snapElectionsAllowed": false }
+  },
+  "eraOverrides": {
+    "1979-default": {
+      "legislature": {
+        "name": "National Assembly",
+        "lowerChamber": {
+          "key": "nationalAssembly",
+          "name": "National Assembly",
+          "shortName": "Assembly",
+          "seats": 231,
+          "description": "231-member unicameral National Assembly: 154 elected in two-member districts and 77 chosen on the president's nomination under the Yushin constitution."
+        }
+      }
+    }
   }
 }

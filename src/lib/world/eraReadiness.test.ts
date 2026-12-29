@@ -21,14 +21,15 @@ describe("era readiness", () => {
     }
   });
 
-  it("calls 2027 ready and keeps every unfinished era closed", () => {
+  it("calls 1979 and 2027 ready and keeps every unfinished era closed", () => {
     expect(eraReadiness("2027-default")).toEqual({
       ready: true,
       readyCountries: 20,
       reason: null,
     });
     expect(eraReadiness("1999-default").ready).toBe(false);
-    expect(eraReadiness("1979-default").reason).toContain("of 20 core countries");
+    expect(eraReadiness("1979-default")).toMatchObject({ ready: true, readyCountries: 20 });
+    expect(eraReadiness("1991-default").reason).toContain("of 20 core countries");
     expect(eraReadiness("2019-no-parties").ready).toBe(false);
     expect(eraReadiness("empty").ready).toBe(true);
   });

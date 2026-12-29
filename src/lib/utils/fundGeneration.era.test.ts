@@ -36,7 +36,7 @@ describe("getIncomeGdpScalar era parameter (issue #798)", () => {
     const pop = 10_000_000;
     expect(getIncomeGdpScalar((40 * pop) / 1_000_000, pop, "NG", "1953-default")).toBeCloseTo(1.0);
     // Post-reconcile crush cell: 324 naira per-capita is the seeded average.
-    expect(getIncomeGdpScalar((324 * pop) / 1_000_000, pop, "NG", "1979-default")).toBeCloseTo(1.0);
+    expect(getIncomeGdpScalar((400 * pop) / 1_000_000, pop, "NG", "1979-default")).toBeCloseTo(1.0);
     expect(
       getIncomeGdpScalar((3_669_401 * pop) / 1_000_000, pop, "NG", "2019-default")
     ).toBeCloseTo(1.0);

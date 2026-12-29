@@ -1,0 +1,67 @@
+import type { State } from "@/lib/db/types/state";
+
+/** IR 1979 regions, re-anchored to World Bank WDI NY.GDP.MKTP.CD, SP.POP.TOTL and PA.NUS.FCRF, 1979. */
+export const irRegions1979: State[] = [
+  {
+    _id: "IR_TEH",
+    countryId: "IR",
+    regionType: "state",
+    name: "Tehran & Alborz",
+    population: 8308098,
+    gdp: 2058693,
+    houseDistricts: 75,
+    stateSenateSeats: 0,
+    region: "Tehran",
+    votingSystem: "fptp",
+  },
+  {
+    _id: "IR_KHU",
+    countryId: "IR",
+    regionType: "state",
+    name: "Khuzestan & Gulf",
+    population: 4673305,
+    gdp: 1757421,
+    houseDistricts: 35,
+    stateSenateSeats: 0,
+    region: "Khuzestan",
+    votingSystem: "fptp",
+  },
+  {
+    _id: "IR_ISF",
+    countryId: "IR",
+    regionType: "state",
+    name: "Isfahan & Fars",
+    population: 7477288,
+    gdp: 1054453,
+    houseDistricts: 58,
+    stateSenateSeats: 0,
+    region: "Isfahan",
+    votingSystem: "fptp",
+  },
+  {
+    _id: "IR_KHO",
+    countryId: "IR",
+    regionType: "state",
+    name: "Khorasan & East",
+    population: 7581139,
+    gdp: 637693,
+    houseDistricts: 52,
+    stateSenateSeats: 0,
+    region: "Khorasan",
+    votingSystem: "fptp",
+  },
+  {
+    _id: "IR_AZE",
+    countryId: "IR",
+    regionType: "state",
+    name: "Azerbaijan & Caspian",
+    population: 10385122,
+    gdp: 863647,
+    houseDistricts: 50,
+    stateSenateSeats: 0,
+    region: "Azerbaijan",
+    votingSystem: "fptp",
+  },
+];
+
+export default irRegions1979;

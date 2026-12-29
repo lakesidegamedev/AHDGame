@@ -43,11 +43,12 @@ describe("India (IN) 2027-default full-sim NPP country", () => {
     }
   });
 
-  it("is npp in 2027-default and absent in all pre-2027 eras", () => {
+  it("is npp in 2027-default, player in 1979-default and absent in other pre-2027 eras", () => {
     expect(tierFor("2027-default", "IN")).toBe("npp");
     expect(isBackgroundInPreset("2027-default", "IN")).toBe(false);
+    expect(tierFor("1979-default", "IN")).toBe("player");
     for (const preset of SHIPPING_PRESETS) {
-      if (preset === "2027-default") continue;
+      if (preset === "2027-default" || preset === "1979-default") continue;
       expect(tierFor(preset, "IN"), preset).toBe("absent");
     }
     const entity = getWorldEntityOrThrow("2027-default", "IN");
@@ -130,8 +131,9 @@ describe("India (IN) 2027-default full-sim NPP country", () => {
       await import("@/lib/corporations/names/realNames");
     const { OPERATING_SECTOR_TYPES } = await import("@/lib/constants/corporations");
 
-    expect(inParties.length).toBe(10);
-    for (const p of inParties) {
+    const parties2027 = inParties.filter((p) => p.validForPresets?.includes("2027-default"));
+    expect(parties2027.length).toBe(10);
+    for (const p of parties2027) {
       const url = PARTY_LOGOS[`IN:${p.abbreviation}`];
       expect(url, p.abbreviation).toBeDefined();
       expect(existsSync(path.join("public", url)), url).toBe(true);

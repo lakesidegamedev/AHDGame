@@ -39,6 +39,45 @@ describe("party seed registry", () => {
     }
   });
 
+  it("gives France, Brazil and Turkey their authored 1999 rosters", () => {
+    expect(
+      partySeedsForPreset("FR", "1999-default")
+        .map((party) => party.abbreviation)
+        .sort()
+    ).toEqual(["FN", "PCF", "PS", "RPR", "UDF"]);
+    expect(
+      partySeedsForPreset("BR", "1999-default")
+        .map((party) => party.abbreviation)
+        .sort()
+    ).toEqual(["PCDOB", "PDT", "PFL", "PMDB", "PRN", "PSB", "PT", "PTB"]);
+    expect(
+      partySeedsForPreset("TR", "1999-default")
+        .map((party) => party.abbreviation)
+        .sort()
+    ).toEqual(["ANAP", "CHP", "DSP", "DYP", "MHP"]);
+  });
+
+  it("gives the eight 1979 core countries authored historical party rosters", () => {
+    const expected = [
+      ["IN", ["AIADMK", "CPI", "CPIM", "DMK", "INC", "JNP"]],
+      ["AU", ["AD", "ALP", "IND", "LP", "NCP"]],
+      ["KR", ["DRP", "DUP", "NDP", "OTH"]],
+      ["TW", ["IND", "KMT"]],
+      ["SA", ["SAUD", "TECH", "TRIBES", "ULEMA"]],
+      ["IR", ["FMI", "IRP", "NF", "TUDEH"]],
+      ["MX", ["PAN", "PARM", "PCM", "PPS", "PRI", "PST"]],
+      ["ZA", ["HNP", "NP", "NRP", "PFP"]],
+    ] as const;
+    for (const [countryId, abbreviations] of expected) {
+      expect(
+        partySeedsForPreset(countryId, "1979-default")
+          .map((party) => party.abbreviation)
+          .sort(),
+        countryId
+      ).toEqual(abbreviations);
+    }
+  });
+
   it("starts the January 1991 successor roster with organizations that already existed", () => {
     const russian = partySeedsForPreset("RU", "1991-default");
     const yugoslav = partySeedsForPreset("YU", "1991-default");

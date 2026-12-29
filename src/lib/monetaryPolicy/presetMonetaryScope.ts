@@ -95,16 +95,37 @@ export function getPresetMonetaryScope(preset: string): PresetMonetaryScope {
       });
     }
   }
+  // Ukraine is a union republic in 1979 and spends the Soviet rouble, so the RU
+  // bank sets its rate. A second bank would double-count Gosbank.
+  if (preset === "1979-default") {
+    exclusions.push({
+      countryId: "UKR",
+      reason: "shared-currency-bank",
+      detail: "UKR uses the Soviet rouble and the existing RU-anchored Gosbank in 1979",
+    });
+  }
   const candidateForexCountries =
     // Six socialist states run full economies in both worlds, so their companies
     // need a currency that converts and a bank that sets a rate.
     preset === "1991-default" || preset === "1953-default"
       ? ([...FOREX_ACTIVE_COUNTRIES, "PL", "HU", "RO", "BG", "CS", "YU"] as CountryId[])
-      : preset === "2019-default"
-        ? ([...FOREX_ACTIVE_COUNTRIES, "PL", "HU", "RO", "BG"] as CountryId[])
-        : preset === "2027-default"
-          ? rosterForexCountries2027()
-          : FOREX_ACTIVE_COUNTRIES;
+      : preset === "1979-default"
+        ? ([
+            ...FOREX_ACTIVE_COUNTRIES,
+            "IN",
+            "AU",
+            "KR",
+            "TW",
+            "SA",
+            "IR",
+            "MX",
+            "ZA",
+          ] as CountryId[])
+        : preset === "2019-default"
+          ? ([...FOREX_ACTIVE_COUNTRIES, "PL", "HU", "RO", "BG"] as CountryId[])
+          : preset === "2027-default"
+            ? rosterForexCountries2027()
+            : FOREX_ACTIVE_COUNTRIES;
   const absentInEra = new Set(
     exclusions.filter((entry) => entry.reason === "absent-in-era").map((entry) => entry.countryId)
   );

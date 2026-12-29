@@ -9,7 +9,7 @@ import { blrRegions1953 } from "@/lib/countries/blr/data/blrRegions1953";
 import { blrRegions } from "@/lib/countries/blr/data/blrRegions";
 import { balRegions1953 } from "@/lib/countries/bal/data/balRegions1953";
 import { balRegions } from "@/lib/countries/bal/data/balRegions";
-import { COLD_WAR_REPUBLIC_SOURCES } from "./coldWarRepublicAggregation";
+import { unionRepublicsIn } from "./coldWarRepublicAggregation";
 import type { ColdWarRepublicPreset } from "./coldWarRepublicPresets";
 
 type RepublicCensus = Record<keyof IntlRegionCensus, Record<string, number>>;
@@ -26,7 +26,7 @@ export function buildColdWarRepublicCensus(
   const byId = new Map(states.map((row) => [row._id, row]));
   const models = { UKR: getUaModel(era), BLR: getBlrModel(era), BAL: getBalModel(era) };
   const result: Record<string, RepublicCensus> = {};
-  for (const republic of COLD_WAR_REPUBLIC_SOURCES) {
+  for (const republic of unionRepublicsIn(preset)) {
     const weighted: Record<string, Record<string, number>> = {
       ethnicity: { russian: 0, ukrainian: 0, central_asian: 0, caucasian: 0, other: 0 },
     };

@@ -84,7 +84,7 @@ describe("streaming reset route", () => {
       const { POST } = await import("./route");
       const send = (body: Record<string, unknown>) =>
         POST(
-          new Request(`https://example.com/api/admin/reset?preset=1979-default${extra}`, {
+          new Request(`https://example.com/api/admin/reset?preset=1991-default${extra}`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ bootstrap: true, ...body }),

@@ -18,7 +18,10 @@ import {
 import { REGIONAL_MODIFIERS_1953 } from "@/lib/politicalMetrics/seeds/regionalModifiers1953";
 import { getRegionalTexture1991 } from "@/lib/politicalMetrics/seeds/regionalTexture1991";
 import { getRegionalTexture1953 } from "@/lib/politicalMetrics/seeds/regionalTexture1953";
-import { getNonPlayableBoards } from "@/lib/politicalMetrics/seeds/nonPlayableBoards";
+import {
+  getModeledOpening1979,
+  getNonPlayableBoards,
+} from "@/lib/politicalMetrics/seeds/nonPlayableBoards";
 import { ALL_BOARD_COUNTRY_IDS } from "@/lib/politicalMetrics/seeds/nonPlayableBoardsSchema";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { rpRegionsForCountry } from "@/lib/world/rp/rpModeManifest";
@@ -116,18 +119,23 @@ export async function seedPoliticalMetrics(
   // has no emitted board seeds NO non-playable boards rather than falling back
   // to another era's; a 2019 world wearing 1953 numbers is exactly the silent
   // wrongness this project exists to end.
-  let modeled2027Populations: Record<string, Record<string, number>> | undefined;
-  const boardsForPreset =
+  let modeledPopulations: Record<string, Record<string, number>> | undefined;
+  let boardsForPreset =
     preset === "2027-default"
       ? await import("@/lib/politicalMetrics/seeds/modeledOpening2027.json").then((module) => {
           const modeled = module.default as {
             boards: Record<string, Record<string, Record<PoliticalMetricId, number>>>;
             populations: Record<string, Record<string, number>>;
           };
-          modeled2027Populations = modeled.populations;
+          modeledPopulations = modeled.populations;
           return modeled.boards;
         })
       : getNonPlayableBoards()[preset];
+  if (preset === "1979-default" && boardsForPreset) {
+    const modeled = getModeledOpening1979();
+    boardsForPreset = { ...boardsForPreset, ...modeled.boards };
+    modeledPopulations = modeled.populations;
+  }
   if (!boardsForPreset) {
     log(`No non-playable political boards emitted for preset ${preset}; playables only`);
   }
@@ -193,7 +201,7 @@ export async function seedPoliticalMetrics(
               state.countryId,
               state._id,
               countryBoards,
-              modeled2027Populations?.[state.countryId]
+              modeledPopulations?.[state.countryId]
             )
           : undefined);
       if (!regionBoard) continue;

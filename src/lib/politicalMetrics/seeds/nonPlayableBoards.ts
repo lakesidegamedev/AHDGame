@@ -19,3 +19,22 @@ export function getNonPlayableBoards(): NonPlayableBoards {
   ) as NonPlayableBoards;
   return cached;
 }
+
+/** Boards for the core countries missing from the older file, modeled from their 1979 metrics. */
+export interface ModeledOpening {
+  boards: NonPlayableBoards[string];
+  populations: Record<string, Record<string, number>>;
+}
+
+let cached1979: ModeledOpening | undefined;
+
+/** Regenerate the file with `scripts/seeds/derive-modeled-politics.ts 1979 --write`. */
+export function getModeledOpening1979(): ModeledOpening {
+  cached1979 ??= JSON.parse(
+    readFileSync(
+      join(process.cwd(), "src/data/political-metrics/modeled-opening-1979.json"),
+      "utf8"
+    )
+  ) as ModeledOpening;
+  return cached1979;
+}

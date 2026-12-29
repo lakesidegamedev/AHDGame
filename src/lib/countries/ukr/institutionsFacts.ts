@@ -1,8 +1,26 @@
 import type { Branch } from "@/lib/constants/military";
 
 import type { CountryConfig } from "@/lib/constants/countries";
+import type { PopularMoodAxisProfile } from "@/lib/countries/cn/data/popularMoodProfiles";
 
 import type { OrderOfBattleEntry } from "@/lib/seeds/reference/ordersOfBattle";
+
+/**
+ * One-party public mood baseline used by the Soviet-bloc states in the
+ * historical presets. Kept as data here so the Ukrainian SSR has the same
+ * policy-response surface as the other planned one-party countries.
+ */
+const UKR_POPULAR_MOOD_PROFILE: PopularMoodAxisProfile = {
+  economicProsperity: 0.9,
+  civilLiberties: 0.7,
+  anticorruption: 0.8,
+  publicServices: 0.5,
+  nationalism: 0.3,
+  culturalTradition: 0.4,
+  internationalStanding: 0.3,
+  environmentalProtection: 0.2,
+  lawAndOrder: 0.5,
+};
 
 /**
  * UKR's institutions, as pure data. Generated from
@@ -125,6 +143,7 @@ export const UKR_CONFIG: CountryConfig = {
   currencyCode: "SUR",
   fiscalYearStartTurnInYear: 40,
   financeMinisterCabinetId: "minister_of_finance",
+  popularMoodProfile: UKR_POPULAR_MOOD_PROFILE,
   status: "coming-soon",
   tagline:
     "The second republic of the Union - coal, steel and grain under the Communist Party of Ukraine.",

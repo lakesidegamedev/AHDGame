@@ -43,11 +43,12 @@ describe("Australia (AU) 2027-default full-sim NPP country", () => {
     }
   });
 
-  it("is npp in 2027-default and absent in all pre-2027 eras", () => {
+  it("is npp in 2027-default, player in 1979-default and absent in other pre-2027 eras", () => {
     expect(tierFor("2027-default", "AU")).toBe("npp");
     expect(isBackgroundInPreset("2027-default", "AU")).toBe(false);
+    expect(tierFor("1979-default", "AU")).toBe("player");
     for (const preset of SHIPPING_PRESETS) {
-      if (preset === "2027-default") continue;
+      if (preset === "2027-default" || preset === "1979-default") continue;
       expect(tierFor(preset, "AU"), preset).toBe("absent");
     }
     const entity = getWorldEntityOrThrow("2027-default", "AU");
@@ -130,8 +131,9 @@ describe("Australia (AU) 2027-default full-sim NPP country", () => {
       await import("@/lib/corporations/names/realNames");
     const { OPERATING_SECTOR_TYPES } = await import("@/lib/constants/corporations");
 
-    expect(auParties.length).toBe(8);
-    for (const p of auParties) {
+    const parties2027 = auParties.filter((p) => p.validForPresets?.includes("2027-default"));
+    expect(parties2027.length).toBe(8);
+    for (const p of parties2027) {
       const url = PARTY_LOGOS[`AU:${p.abbreviation}`];
       expect(url, p.abbreviation).toBeDefined();
       expect(existsSync(path.join("public", url)), url).toBe(true);

@@ -1,4 +1,9 @@
-/** Regenerate the modeled 2027 opening with: node --import tsx scripts/seeds/derive-modeled-politics-2027.ts --write */
+/**
+ * Regenerate the modeled political openings:
+ *   node --import tsx scripts/seeds/derive-modeled-politics.ts 2027 --write
+ *   node --import tsx scripts/seeds/derive-modeled-politics.ts 1979 --write
+ * 1979 covers only the countries missing from the older non-playable board file.
+ */
 import { createRequire } from "node:module";
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -9,6 +14,7 @@ import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import { POLITICAL_METRIC_COUNTRY_IDS, type PoliticalMetricId } from "@/lib/politicalMetrics/types";
 import { COUNTRY_ORDER } from "@/lib/constants/countriesCoreTables";
 import { tierFor } from "@/lib/world/eraRoster";
+import { MODELED_1979_BOARD_COUNTRY_IDS } from "@/lib/politicalMetrics/seeds/nonPlayableBoardsSchema";
 import { loadSeededStateMetrics } from "@/lib/states/conditions/seedMetricsLoader";
 import { deriveCountryBoard } from "@/lib/politicalMetrics/derive/deriveFamilies";
 import { countryLeanFromParties } from "@/lib/politicalMetrics/derive/countryLean";
@@ -24,9 +30,11 @@ import {
 } from "@/lib/politicalLegislation/rules/approval";
 
 const seedRequire = createRequire(resolve("package.json"));
-const preset = "2027-default";
+const year = process.argv.includes("1979") ? 1979 : 2027;
+const preset = year === 1979 ? "1979-default" : "2027-default";
 
 async function metricsFor(country: CountryId): Promise<StateMetrics[]> {
+  if (year === 1979) return loadSeededStateMetrics(country, preset);
   if (country === "PL" || country === "RO" || country === "BG") {
     return loadModernTransitionMetricsBundle(country, preset);
   }
@@ -36,8 +44,7 @@ async function metricsFor(country: CountryId): Promise<StateMetrics[]> {
 
 async function main() {
   const output = {
-    basis:
-      "Modeled 2027 opening: existing authored regional metrics and party roster, era-aware derivation, nearest authored defense board. Not a certified forecast.",
+    basis: `Modeled ${year} opening: existing authored regional metrics and party roster, era-aware derivation, nearest authored defense board. Not a certified forecast.`,
     boards: {} as Record<string, Record<string, Record<PoliticalMetricId, number>>>,
     neutrals: {} as Record<string, number>,
     populations: {} as Record<string, Record<string, number>>,
@@ -45,7 +52,8 @@ async function main() {
   const boardCountries = COUNTRY_ORDER.filter(
     (id) =>
       tierFor(preset, id) !== "absent" &&
-      !(POLITICAL_METRIC_COUNTRY_IDS as readonly string[]).includes(id)
+      !(POLITICAL_METRIC_COUNTRY_IDS as readonly string[]).includes(id) &&
+      (year !== 1979 || (MODELED_1979_BOARD_COUNTRY_IDS as readonly string[]).includes(id))
   );
   countries: for (const country of boardCountries) {
     const countryModule = seedRequire(
@@ -79,7 +87,7 @@ async function main() {
         countryId: country,
         legacy: flat,
         macro: flat,
-        year: 2027,
+        year,
         lean,
       });
       // A country without authored inputs gets no invented board.
@@ -109,11 +117,15 @@ async function main() {
   }
   if (process.argv.includes("--write")) {
     writeFileSync(
-      resolve("src/lib/politicalMetrics/seeds/modeledApprovalNeutrals2027.json"),
+      resolve(`src/lib/politicalMetrics/seeds/modeledApprovalNeutrals${year}.json`),
       JSON.stringify(output.neutrals, null, 2) + "\n"
     );
     writeFileSync(
-      resolve("src/lib/politicalMetrics/seeds/modeledOpening2027.json"),
+      resolve(
+        year === 1979
+          ? "src/data/political-metrics/modeled-opening-1979.json"
+          : "src/lib/politicalMetrics/seeds/modeledOpening2027.json"
+      ),
       JSON.stringify(output, null, 2) + "\n"
     );
   }

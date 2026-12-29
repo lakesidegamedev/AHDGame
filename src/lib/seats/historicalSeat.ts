@@ -28,6 +28,7 @@ export interface HistoricalSeat {
     | "nationalitiesDeputy"
     | "republicSupremeSoviet"
     | "volkskammerDeputy"
+    | "sovietDeputy"
     | "premier"
     | "chairmanOfPresidium"
     | "primeMinister"

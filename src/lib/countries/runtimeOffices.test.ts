@@ -89,11 +89,11 @@ describe("world and constitution resolved parliamentary offices", () => {
     expect(read).not.toHaveBeenCalled();
   });
   it.each([
-    ["1953-default", 708, 526],
-    ["1979-default", 750, 559],
+    ["1953-default", 708, 526, 640],
+    ["1979-default", 607, 559, 615],
   ] as const)(
     "loads the marked %s world without changing legacy saves",
-    async (preset, full, legacy) => {
+    async (preset, full, legacy, upper) => {
       const mem = createInMemoryDb();
       mem.seed("countryGameStates", [{ _id: "RU" }]);
       const db = mem as unknown as Db;
@@ -103,7 +103,7 @@ describe("world and constitution resolved parliamentary offices", () => {
       mem.collection("countryGameStates").docs[0].ruColdWarRepublicRegions = true;
       const config = (await loadRuntimeCountryOffices(db, "RU", preset)).config;
       expect(config.legislature.lowerChamber.seats).toBe(full);
-      expect(config.legislature.upperChamber?.seats).toBe(640);
+      expect(config.legislature.upperChamber?.seats).toBe(upper);
     }
   );
 });

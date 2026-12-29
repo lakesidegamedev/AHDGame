@@ -1,0 +1,67 @@
+import type { State } from "@/lib/db/types/state";
+
+/** ZA 1979 regions, re-anchored to World Bank WDI NY.GDP.MKTP.CD, SP.POP.TOTL and PA.NUS.FCRF, 1979. */
+export const zaRegions1979: State[] = [
+  {
+    _id: "ZA_GAU",
+    countryId: "ZA",
+    regionType: "state",
+    name: "Gauteng",
+    population: 4845781,
+    gdp: 20060,
+    houseDistricts: 43,
+    stateSenateSeats: 6,
+    region: "Central",
+    votingSystem: "fptp",
+  },
+  {
+    _id: "ZA_WCP",
+    countryId: "ZA",
+    regionType: "state",
+    name: "Western Cape",
+    population: 3303942,
+    gdp: 7523,
+    houseDistricts: 20,
+    stateSenateSeats: 6,
+    region: "West",
+    votingSystem: "fptp",
+  },
+  {
+    _id: "ZA_KZN",
+    countryId: "ZA",
+    regionType: "state",
+    name: "KwaZulu-Natal",
+    population: 5726833,
+    gdp: 9027,
+    houseDistricts: 33,
+    stateSenateSeats: 5,
+    region: "East",
+    votingSystem: "fptp",
+  },
+  {
+    _id: "ZA_ECP",
+    countryId: "ZA",
+    regionType: "state",
+    name: "Eastern Cape & Karoo",
+    population: 6828146,
+    gdp: 6520,
+    houseDistricts: 23,
+    stateSenateSeats: 11,
+    region: "South",
+    votingSystem: "fptp",
+  },
+  {
+    _id: "ZA_NOR",
+    countryId: "ZA",
+    regionType: "state",
+    name: "Limpopo & Highveld",
+    population: 7929460,
+    gdp: 9950,
+    houseDistricts: 46,
+    stateSenateSeats: 23,
+    region: "North",
+    votingSystem: "fptp",
+  },
+];
+
+export default zaRegions1979;

@@ -2,14 +2,14 @@ import type { NationalBudgetSeedConfig } from "@/lib/seeds/reference/budgets";
 import { COUNTRY_POLICY_CONFIGS } from "@/lib/seeds/reference/basePolicies";
 
 // ── United Kingdom FY1979 — Thatcher's first budget / oil shock ─────────────
-// GDP ≈ £245B; Thatcher's June 1979 budget: VAT doubled 8%→15%, income tax top
+// GDP $439B (World Bank, 1979) at the seeded 0.47 rate; Thatcher's June 1979 budget: VAT doubled 8%→15%, income tax top
 // rate cut 83%→60% (basic 33%→30%); inflation 13.4%; entering the 1980 recession.
 export const UK_NATIONAL_BUDGET_1979: NationalBudgetSeedConfig = {
   budgetId: "UK",
   countryId: "UK",
   fiscalYear: 1979,
   population: 56_200_000,
-  gdp: 245_000_000_000,
+  gdp: 206_000_000_000,
   currencyCode: "GBP",
   economicFactors: {
     gdpGrowth: -2.2, // start of the Thatcher recession
