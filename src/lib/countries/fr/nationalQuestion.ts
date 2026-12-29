@@ -1,4 +1,5 @@
 import type { QuestionChapterDef } from "@/lib/nationalQuestion/rules/chapters";
+import { FRANCE_OPENINGS } from "./nationalQuestionOpenings";
 
 export const FRANCE_CHAPTERS: readonly QuestionChapterDef[] = [
   {
@@ -184,6 +185,7 @@ export const FRANCE_CHAPTERS: readonly QuestionChapterDef[] = [
         right: { label: "Allow it", effects: { approval: -1, investorConfidence: 1 } },
       },
     ],
+    after: FRANCE_OPENINGS.fr_rank_or_partnership,
     basis:
       "Independence in defense and technology, alongside European partnership, defined French policy in the 1960s.",
   },
@@ -276,6 +278,7 @@ export const FRANCE_CHAPTERS: readonly QuestionChapterDef[] = [
         right: { label: "Retrain the workers", effects: { approval: -1, investorConfidence: 1 } },
       },
     ],
+    after: FRANCE_OPENINGS.fr_the_state_in_business,
     basis: "Nationalization and privatization both occurred in the 1980s.",
   },
   {
@@ -368,6 +371,7 @@ export const FRANCE_CHAPTERS: readonly QuestionChapterDef[] = [
         right: { label: "Turn it down", effects: { approval: -1, investorConfidence: 1 } },
       },
     ],
+    after: FRANCE_OPENINGS.fr_the_social_model,
     basis: "Pension and labor reforms met large strikes in the 1990s, including 1995.",
   },
   {
@@ -459,6 +463,7 @@ export const FRANCE_CHAPTERS: readonly QuestionChapterDef[] = [
         right: { label: "Fund city hospitals", effects: { approval: -1, investorConfidence: 1 } },
       },
     ],
+    after: FRANCE_OPENINGS.fr_paris_and_the_rest,
     basis:
       "Gaps between large cities, suburbs and small towns shaped French politics in the 2010s.",
   },
@@ -547,6 +552,7 @@ export const FRANCE_CHAPTERS: readonly QuestionChapterDef[] = [
         right: { label: "Build the plant", effects: { approval: -1, investorConfidence: 1 } },
       },
     ],
+    after: FRANCE_OPENINGS.fr_today_or_tomorrow,
     basis:
       "Cost of living, energy and divided parliaments framed French debate in the 2020s. Later content is invented.",
   },

@@ -76,6 +76,23 @@ export interface QuestionEventDef {
   right: QuestionChoiceDef;
 }
 
+/** How the country did over a chapter's years. */
+export type ChapterVerdict = "good" | "mixed" | "bad";
+
+/** The question as it is asked after a chapter that went clearly well or badly. */
+export interface QuestionOpeningDef {
+  title: string;
+  prompt: string;
+  opening: number;
+  /** What the last chapter left behind. */
+  leaves: NationalTraitDef;
+}
+
+type OpeningsByVerdict = Record<Exclude<ChapterVerdict, "mixed">, QuestionOpeningDef>;
+
+/** Openings that answer one earlier chapter, by the side it ended on and how it went. */
+export type QuestionOpenings = { chapterId: string } & Record<QuestionSide, OpeningsByVerdict>;
+
 export interface QuestionChapterDef {
   id: string;
   fromYear: number;
@@ -94,6 +111,19 @@ export interface QuestionChapterDef {
   conditions: readonly NationalTraitDef[];
   events: readonly QuestionEventDef[];
   basis: string;
+  /** Absent for a country's first chapter. A mixed or undecided one leads to the chapter's own prompt. */
+  after?: QuestionOpenings;
+}
+
+/** A finished chapter. */
+export interface ChapterOutcome {
+  chapterId: string;
+  fromYear: number;
+  toYear: number;
+  /** Null when the country stayed near the center. */
+  side: QuestionSide | null;
+  settled: boolean;
+  verdict: ChapterVerdict;
 }
 
 export interface HeldSettlement {
@@ -103,12 +133,69 @@ export interface HeldSettlement {
 
 export interface NationalQuestionState extends QuestionState {
   chapterId: string;
+  openedYear: number;
+  /** Finished chapters, oldest first. */
+  history: readonly ChapterOutcome[];
+  /** Approval added up over the chapter so far, and the turns counted. */
+  approvalTotal: number;
+  approvalTurns: number;
+  /** The last crisis brought the government down, and nothing was settled since. */
+  fell: boolean;
   settlements: readonly HeldSettlement[];
   /** Conditions of this chapter a law has already ended. */
   endedTraits: readonly string[];
   event: { id: string; openedTurn: number } | null;
   lastEventId: string | null;
   nextEventTurn: number;
+}
+
+/** Average approval a chapter needs to end well, and below which it ends badly. */
+export const GOOD_APPROVAL = 50;
+export const BAD_APPROVAL = 35;
+
+export function averageApproval(
+  state: Pick<NationalQuestionState, "approvalTotal" | "approvalTurns">
+): number | null {
+  return state.approvalTurns > 0 ? state.approvalTotal / state.approvalTurns : null;
+}
+
+/** How the chapter would end if it closed now. */
+export function chapterVerdict(
+  state: Pick<NationalQuestionState, "approvalTotal" | "approvalTurns" | "fell">
+): ChapterVerdict {
+  const approval = averageApproval(state);
+  if (state.fell || (approval !== null && approval < BAD_APPROVAL)) return "bad";
+  return approval !== null && approval >= GOOD_APPROVAL ? "good" : "mixed";
+}
+
+function closeChapter(
+  chapters: readonly QuestionChapterDef[],
+  state: NationalQuestionState,
+  toYear: number
+): ChapterOutcome {
+  const chapter = chapters.find((candidate) => candidate.id === state.chapterId);
+  const settled = state.settlements.find((held) => held.chapterId === state.chapterId);
+  const leaning = questionZone(state.position) === "balanced" ? null : questionSide(state.position);
+  const settledSide = settled?.traitId === chapter?.left.settlesInto.id ? "left" : "right";
+  return {
+    chapterId: state.chapterId,
+    fromYear: state.openedYear,
+    toYear,
+    side: settled ? settledSide : leaning,
+    settled: Boolean(settled),
+    verdict: chapterVerdict(state),
+  };
+}
+
+/** How a chapter opens given what came before, or null for its own plain prompt. */
+export function openingAfter(
+  chapter: QuestionChapterDef,
+  history: readonly ChapterOutcome[]
+): QuestionOpeningDef | null {
+  const last = history.at(-1);
+  if (!last?.side || last.verdict === "mixed" || chapter.after?.chapterId !== last.chapterId)
+    return null;
+  return chapter.after[last.side][last.verdict];
 }
 
 /** Turns after a chapter opens before its first event. */
@@ -131,18 +218,25 @@ export function chapterFor(
   );
 }
 
-/** Starts a chapter, keeping only what the chapter just ended was settled into. */
+/** Starts a chapter from how the last one ended, keeping only what that one was settled into. */
 export function openChapter(
+  chapters: readonly QuestionChapterDef[],
   chapter: QuestionChapterDef,
   previous: NationalQuestionState | null,
-  turn: number
+  now: { turn: number; year: number }
 ): NationalQuestionState {
+  const history = previous ? [...previous.history, closeChapter(chapters, previous, now.year)] : [];
   const settlements = previous
     ? previous.settlements.filter((held) => held.chapterId === previous.chapterId)
     : [];
   return {
     chapterId: chapter.id,
-    position: chapter.opening,
+    openedYear: now.year,
+    history,
+    approvalTotal: 0,
+    approvalTurns: 0,
+    fell: false,
+    position: openingAfter(chapter, history)?.opening ?? chapter.opening,
     turnsAtEnd: 0,
     crisis: null,
     quietUntilTurn: previous?.quietUntilTurn ?? 0,
@@ -150,7 +244,7 @@ export function openChapter(
     endedTraits: [],
     event: null,
     lastEventId: null,
-    nextEventTurn: turn + FIRST_EVENT_TURNS,
+    nextEventTurn: now.turn + FIRST_EVENT_TURNS,
   };
 }
 
@@ -163,7 +257,7 @@ export function keepUpWithTheTimes(
   if (state?.crisis) return state;
   const chapter = chapterFor(chapters, now.year, now.onePartyState);
   if (!chapter || chapter.id === state?.chapterId) return state;
-  return openChapter(chapter, state, now.turn);
+  return openChapter(chapters, chapter, state, now);
 }
 
 /** Records a settled crisis. A later settlement of the same chapter replaces it. */
@@ -174,7 +268,7 @@ export function settleChapter(
 ): NationalQuestionState {
   const earlier = state.settlements.filter((held) => held.chapterId !== chapter.id);
   const traitId = chapter[side].settlesInto.id;
-  return { ...state, settlements: [...earlier, { traitId, chapterId: chapter.id }] };
+  return { ...state, fell: false, settlements: [...earlier, { traitId, chapterId: chapter.id }] };
 }
 
 /** What the question's position does now, before traits. */
@@ -187,7 +281,7 @@ export function questionEffects(chapter: QuestionChapterDef, position: number): 
   );
 }
 
-/** Everything the country carries now: the conditions of the time and past settlements. */
+/** Everything the country carries now: what the last chapter left behind, the conditions of the time and past settlements. */
 export function heldTraits(
   chapters: readonly QuestionChapterDef[],
   state: NationalQuestionState
@@ -200,8 +294,9 @@ export function heldTraits(
     );
   });
   const current = chapters.find((chapter) => chapter.id === state.chapterId);
+  const left = current ? openingAfter(current, state.history) : null;
   const live = (current?.conditions ?? []).filter((trait) => !state.endedTraits.includes(trait.id));
-  return [...live, ...settled];
+  return [...(left ? [left.leaves] : []), ...live, ...settled];
 }
 
 export function lawAtLevel(range: LawLevel | undefined, level: number | undefined): boolean {

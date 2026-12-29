@@ -1,4 +1,5 @@
 import type { QuestionChapterDef } from "@/lib/nationalQuestion/rules/chapters";
+import { UNITED_KINGDOM_OPENINGS } from "./nationalQuestionOpenings";
 
 export const UNITED_KINGDOM_CHAPTERS: readonly QuestionChapterDef[] = [
   {
@@ -184,6 +185,7 @@ export const UNITED_KINGDOM_CHAPTERS: readonly QuestionChapterDef[] = [
         right: { label: "Save the money", effects: { approval: -1, investorConfidence: 1 } },
       },
     ],
+    after: UNITED_KINGDOM_OPENINGS.uk_growth_or_a_sound_pound,
     basis:
       "Planning for growth and defending the exchange rate pulled against each other through the 1960s and 1970s.",
   },
@@ -276,6 +278,7 @@ export const UNITED_KINGDOM_CHAPTERS: readonly QuestionChapterDef[] = [
         right: { label: "Let them buy", effects: { approval: 1, investorConfidence: 1 } },
       },
     ],
+    after: UNITED_KINGDOM_OPENINGS.uk_public_or_private,
     basis: "Ownership of industry and housing was the central British argument of the 1980s.",
   },
   {
@@ -368,6 +371,7 @@ export const UNITED_KINGDOM_CHAPTERS: readonly QuestionChapterDef[] = [
         right: { label: "Keep one tax system", effects: { approval: -1, investorConfidence: 1 } },
       },
     ],
+    after: UNITED_KINGDOM_OPENINGS.uk_four_nations_one_state,
     basis: "Devolution to the nations was debated and widened in the 1990s and 2000s.",
   },
   {
@@ -460,6 +464,7 @@ export const UNITED_KINGDOM_CHAPTERS: readonly QuestionChapterDef[] = [
         right: { label: "Write our own", effects: { approval: 1, investorConfidence: -1 } },
       },
     ],
+    after: UNITED_KINGDOM_OPENINGS.uk_terms_with_europe,
     basis:
       "Britain's relationship with its neighbors was contested before and after 2016. No outcome is assumed.",
   },
@@ -552,6 +557,7 @@ export const UNITED_KINGDOM_CHAPTERS: readonly QuestionChapterDef[] = [
         right: { label: "Leave it to owners", effects: { approval: -1, investorConfidence: 1 } },
       },
     ],
+    after: UNITED_KINGDOM_OPENINGS.uk_build_or_save,
     basis:
       "Regional inequality, public services and debt framed British politics in the 2020s. Later content is invented.",
   },

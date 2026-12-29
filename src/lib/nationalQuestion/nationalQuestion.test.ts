@@ -24,7 +24,7 @@ const reading = (over: Partial<QuestionReading> = {}): QuestionReading => ({
   ...over,
 });
 const stored = (over: Partial<NationalQuestionState> = {}): NationalQuestionState => ({
-  ...openChapter(chapter, null, 90),
+  ...openChapter(ITALY_CHAPTERS, chapter, null, { turn: 90, year: 1953 }),
   ...over,
 });
 
@@ -57,6 +57,8 @@ describe("a country's turn", () => {
       if (outcome.event) events.push(`${outcome.event.kind}@${turn}`);
     }
     expect(events).toEqual(["crisis_opened@100", "government_falls@148"]);
+    expect(state.fell).toBe(true);
+    expect(state.approvalTurns).toBe(60);
   });
 
   it("lets an AI-led government settle its own crisis", () => {

@@ -1,4 +1,5 @@
 import type { QuestionChapterDef } from "@/lib/nationalQuestion/rules/chapters";
+import { ITALY_OPENINGS } from "./nationalQuestionOpenings";
 
 export const ITALY_CHAPTERS: readonly QuestionChapterDef[] = [
   {
@@ -179,6 +180,7 @@ export const ITALY_CHAPTERS: readonly QuestionChapterDef[] = [
         right: { label: "Clear the halls", effects: { approval: -1, investorConfidence: 1 } },
       },
     ],
+    after: ITALY_OPENINGS.it_reform_or_order,
     basis:
       "Industrial growth, migration to the north and labor and student protest marked the 1960s and early 1970s.",
   },
@@ -274,6 +276,7 @@ export const ITALY_CHAPTERS: readonly QuestionChapterDef[] = [
         right: { label: "Hold pay steady", effects: { approval: -1, investorConfidence: 1 } },
       },
     ],
+    after: ITALY_OPENINGS.it_pay_and_prices,
     basis:
       "Wage indexation and inflation were central disputes from the late 1970s to the mid 1980s.",
   },
@@ -369,6 +372,7 @@ export const ITALY_CHAPTERS: readonly QuestionChapterDef[] = [
         },
       },
     ],
+    after: ITALY_OPENINGS.it_rome_and_the_regions,
     basis:
       "Regional autonomy and public corruption reshaped Italian politics in the 1990s and 2000s.",
   },
@@ -462,6 +466,7 @@ export const ITALY_CHAPTERS: readonly QuestionChapterDef[] = [
         right: { label: "Promise cuts", effects: { approval: -1, investorConfidence: 1 } },
       },
     ],
+    after: ITALY_OPENINGS.it_room_to_spend,
     basis: "Debt, low growth and infrastructure framed Italian politics after 2009.",
   },
   {
@@ -553,6 +558,7 @@ export const ITALY_CHAPTERS: readonly QuestionChapterDef[] = [
         right: { label: "Raise farm wages", effects: { approval: 1, investorConfidence: -1 } },
       },
     ],
+    after: ITALY_OPENINGS.it_who_will_do_the_work,
     basis:
       "Population aging and migration framed Italian debate in the 2020s. Later content is invented.",
   },
