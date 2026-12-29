@@ -272,7 +272,7 @@ export const CABINET_KEY_TO_POLITICAL: Partial<
   roboticsAdoption: [{ id: "economy.productivity", weight: 1 }],
 
   // Deliberately unmapped (outcome/monetary, no clean political driver):
-  //   governmentApproval (an outcome, not a lever), interestRate, inflationPressure.
+  //   governmentApproval (moves the rating directly, see cabinet/rules/approvalEffect.ts), interestRate, inflationPressure.
   // cabinetPowersCoverage.test.ts fails if a cabinet effect uses a key that lands nowhere.
 };
 
