@@ -44,6 +44,8 @@ export interface MoverView {
 }
 
 interface SideView {
+  /** Felt more the further the country goes this way. */
+  effects: NationalEffects;
   name: string;
   toward: string;
 }
@@ -64,6 +66,8 @@ export interface NationalQuestionView {
   pull: number;
   turnsToCrisis: number | null;
   movers: MoverView[];
+  /** Laws and offices that could pull but do not now. */
+  idle: string[];
   traits: {
     id: string;
     name: string;
@@ -142,7 +146,8 @@ async function loadPortraits(
   };
 }
 
-const sideView = ({ name, toward }: QuestionSideDef): SideView => ({
+const sideView = ({ name, toward, effects }: QuestionSideDef): SideView => ({
+  effects,
   name,
   toward,
 });
@@ -230,6 +235,15 @@ export async function loadNationalQuestion(
         href: `${page}/policy`,
       };
     }),
+    idle: [
+      ...chapter.laws.map((law) => ({ source: law.lawId, name: law.name })),
+      ...chapter.ministers.map(({ positionId }) => ({
+        source: positionId,
+        name: seats.get(positionId) ?? "Minister",
+      })),
+    ]
+      .filter(({ source }) => !movers.some((mover) => mover.source === source))
+      .map(({ name }) => name),
     traits: heldTraits(chapters, state).map((trait) => ({
       id: trait.id,
       name: trait.name,

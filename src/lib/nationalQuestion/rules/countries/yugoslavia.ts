@@ -97,7 +97,7 @@ export const YUGOSLAVIA_CHAPTERS: readonly QuestionChapterDef[] = [
     id: "yu_plan_or_market",
     fromYear: 1964,
     title: "Plan or Market",
-    prompt: "Firms run themselves, up to a point. How far should the market go?",
+    prompt: "Should the state keep planning the economy, or let the market decide?",
     opening: 5,
     left: {
       name: "Keep the plan",
@@ -188,7 +188,7 @@ export const YUGOSLAVIA_CHAPTERS: readonly QuestionChapterDef[] = [
     id: "yu_center_and_republics",
     fromYear: 1979,
     title: "Center and Republics",
-    prompt: "Eight republics and provinces, one country. Who has the last word?",
+    prompt: "Should Belgrade have the last word, or the republics?",
     opening: 5,
     left: {
       name: "Belgrade decides",
@@ -279,7 +279,8 @@ export const YUGOSLAVIA_CHAPTERS: readonly QuestionChapterDef[] = [
     id: "yu_terms_of_union",
     fromYear: 1994,
     title: "Terms of Union",
-    prompt: "The country is still together. On what terms should it stay so?",
+    prompt:
+      "Should the republics bind themselves closer together, or run more of their own affairs?",
     opening: 0,
     left: {
       name: "A closer union",

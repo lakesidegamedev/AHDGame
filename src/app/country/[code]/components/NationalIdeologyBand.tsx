@@ -96,6 +96,8 @@ export function NationalIdeologyBand({
   // "no laws" empty state on a transient error would misreport the law book.
   if (!loading && data === null) return null;
 
+  // The laws a country starts with were never passed by anyone.
+  const movers = (data?.movers ?? []).filter((mover) => !mover.title.endsWith("(Default)"));
   const axes = data?.axes ?? null;
   const hasAnyAxis = axes !== null && (axes.economic !== null || axes.social !== null);
 
@@ -118,8 +120,7 @@ export function NationalIdeologyBand({
           <span className="font-medium text-foreground">
             {axes.lawCount} national policy {axes.lawCount === 1 ? "position" : "positions"}
           </span>
-          , equal weight. Every nation holds a position in each policy area of the shared catalogue,
-          so nations can show the same count.
+          .
         </p>
       )}
 
@@ -157,19 +158,18 @@ export function NationalIdeologyBand({
         </div>
       )}
 
-      {!loading && (data?.movers.length ?? 0) > 0 && (
+      {!loading && movers.length > 0 && (
         <div className="mt-8">
           <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
             <h3 className="text-body-lg font-semibold text-foreground">
-              Recently moved the needle
+              Recent laws that shifted it
             </h3>
             <span className="text-body-sm text-muted">
-              Last {data!.movers.length} {data!.movers.length === 1 ? "law" : "laws"} with axis
-              positions
+              Last {movers.length} {movers.length === 1 ? "law" : "laws"} with axis positions
             </span>
           </div>
           <ul>
-            {data!.movers.map((mover) => {
+            {movers.map((mover) => {
               // Pull column shows the mover's dominant axis (larger |value|; econ on ties).
               const dominant =
                 mover.social !== null &&

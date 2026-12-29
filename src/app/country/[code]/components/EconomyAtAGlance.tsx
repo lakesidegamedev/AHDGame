@@ -235,7 +235,7 @@ export function EconomyAtAGlance({ countryId }: { countryId: CountryId }) {
         <GlanceCard
           label="GDP growth"
           value={growth === null ? "No data" : signedPercent(growth)}
-          caption="Central bank national growth, against a 0% line."
+          caption="Yearly growth of the whole economy."
           tone={growth === null ? "neutral" : growth >= 0 ? "good" : "bad"}
           fill={growth === null ? null : position(growth, -5, 10)}
           target={position(0, -5, 10)}
@@ -244,7 +244,7 @@ export function EconomyAtAGlance({ countryId }: { countryId: CountryId }) {
         <GlanceCard
           label="Inflation"
           value={inflation.value === null ? "No data" : `${inflation.value.toFixed(1)}%`}
-          caption={`Target ${inflation.target.toFixed(1)}%. The tick marks the target.`}
+          caption={`Target ${inflation.target.toFixed(1)}%.`}
           tone={inflationTone}
           fill={inflation.value === null ? null : position(inflation.value, 0, 20)}
           target={position(inflation.target, 0, 20)}
@@ -272,8 +272,8 @@ export function EconomyAtAGlance({ countryId }: { countryId: CountryId }) {
                 ? "The latest turn’s unemployment figure has not been published yet."
                 : "A national unemployment figure is unavailable."
               : data.realEconomy.unemployment.trend === null
-                ? "National unemployment rate."
-                : `State-weighted national average, trend ${signedPercent(data.realEconomy.unemployment.trend, 2)}.`
+                ? "Share of workers without a job."
+                : "Share of workers without a job."
           }
           tone={unemploymentTone}
           fill={unemployment === null ? null : position(unemployment, 0, 20)}
@@ -287,9 +287,9 @@ export function EconomyAtAGlance({ countryId }: { countryId: CountryId }) {
             budgetBalance === null
               ? "Annual revenue minus spending, as a share of GDP."
               : budgetBalance > 0
-                ? "Budget surplus. Revenue exceeds spending."
+                ? "The government takes in more than it spends."
                 : budgetBalance < 0
-                  ? "Budget deficit. Spending exceeds revenue."
+                  ? "The government spends more than it takes in."
                   : "Revenue and spending are balanced."
           }
           tone={
@@ -311,7 +311,7 @@ export function EconomyAtAGlance({ countryId }: { countryId: CountryId }) {
           value={debtToGdp === null ? "No data" : `${debtToGdp.toFixed(1)}%`}
           caption={
             data.pulse.credit.rating
-              ? `Sovereign credit ${data.pulse.credit.rating}.`
+              ? `Credit rating ${data.pulse.credit.rating}.`
               : "Outstanding sovereign debt as a share of GDP."
           }
           tone={

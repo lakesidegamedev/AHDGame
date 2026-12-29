@@ -14,13 +14,6 @@ export interface CountryAdvisoryItem {
   onAction?: () => void;
 }
 
-const TONE_BADGE: Record<CountryAdvisoryItem["tone"], string> = {
-  error: "bg-error/15 text-error",
-  warning: "bg-warning/15 text-warning",
-  success: "bg-success/15 text-success",
-  info: "bg-info/15 text-info",
-};
-
 const TONE_PRIORITY: Record<CountryAdvisoryItem["tone"], number> = {
   error: 0,
   warning: 1,
@@ -36,7 +29,7 @@ const TONE_PRIORITY: Record<CountryAdvisoryItem["tone"], number> = {
  */
 export function AdvisoryStrip({
   items,
-  title = "Live signals",
+  title = "Happening now",
   subtitle = "Optional based on your strategy",
   maxVisible = 2,
 }: {
@@ -64,34 +57,32 @@ export function AdvisoryStrip({
       aria-label={title}
       className="overflow-hidden rounded-xl border border-card-border bg-card"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-card-border bg-card-elevated/40 px-3.5 py-2">
-        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <span className="text-body-sm font-semibold uppercase tracking-[0.08em] text-muted">
-            {title} ({items.length})
-          </span>
-          {subtitle && <span className="text-body-sm text-muted">{subtitle}</span>}
+      {(subtitle || items.length > 1) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-card-border bg-card-elevated/40 px-3.5 py-2">
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <span className="text-body font-semibold text-foreground">{title}</span>
+            {subtitle && <span className="text-body-sm text-muted">{subtitle}</span>}
+          </div>
+          {hasHidden && (
+            <button
+              type="button"
+              onClick={() => setExpanded((prev) => !prev)}
+              className="rounded-md border border-card-border bg-card px-2.5 py-1 text-body-sm font-medium text-foreground transition-colors hover:bg-card-elevated"
+            >
+              {expanded ? "Show fewer" : `Show all (${items.length})`}
+            </button>
+          )}
         </div>
-        {hasHidden && (
-          <button
-            type="button"
-            onClick={() => setExpanded((prev) => !prev)}
-            className="rounded-md border border-card-border bg-card px-2.5 py-1 text-body-sm font-medium text-foreground transition-colors hover:bg-card-elevated"
-          >
-            {expanded ? "Show fewer" : `Show all (${items.length})`}
-          </button>
-        )}
-      </div>
+      )}
       <ul className="divide-y divide-card-border/70">
         {visible.map((item) => (
           <li
             key={item.id}
             className="flex flex-wrap items-start gap-x-3 gap-y-1.5 px-3.5 py-2.5 text-body-sm sm:flex-nowrap sm:items-center"
           >
-            <span
-              className={`min-w-20 shrink-0 rounded-[4px] px-2 py-0.5 text-center text-body-sm font-bold uppercase tracking-[0.06em] ${TONE_BADGE[item.tone]}`}
-            >
-              {item.tag}
-            </span>
+            {item.tone === "error" && (
+              <span className="shrink-0 font-medium text-error">{item.tag}</span>
+            )}
             <div className="min-w-0 flex-1">
               <p className="text-foreground">{item.summary}</p>
               {item.detail && <p className="mt-0.5 text-body-sm text-muted">{item.detail}</p>}

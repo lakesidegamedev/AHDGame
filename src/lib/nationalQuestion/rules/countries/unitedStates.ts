@@ -96,7 +96,8 @@ export const UNITED_STATES_CHAPTERS: readonly QuestionChapterDef[] = [
     id: "us_the_great_promise",
     fromYear: 1964,
     title: "The Great Promise",
-    prompt: "The country is rich. How much should Washington guarantee to every American?",
+    prompt:
+      "Should Washington guarantee health care and schooling to everyone, or leave them to the states?",
     opening: -15,
     left: {
       name: "Guarantee more",
@@ -188,7 +189,7 @@ export const UNITED_STATES_CHAPTERS: readonly QuestionChapterDef[] = [
     id: "us_the_size_of_government",
     fromYear: 1979,
     title: "The Size of Government",
-    prompt: "Is Washington the answer or the obstacle?",
+    prompt: "Should Washington keep its programs, or cut them along with taxes?",
     opening: 10,
     left: {
       name: "Protect the programs",

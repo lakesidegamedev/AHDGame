@@ -6,7 +6,8 @@ export const POLAND_CHAPTERS: readonly QuestionChapterDef[] = [
     fromYear: 1949,
     government: "one_party",
     title: "Steel or Bread",
-    prompt: "The plan wants steel. Families want bread, shoes and meat.",
+    prompt:
+      "The plan puts steel mills first. Should families get more bread, shoes and meat instead?",
     opening: -15,
     left: {
       name: "Steel first",
@@ -105,7 +106,7 @@ export const POLAND_CHAPTERS: readonly QuestionChapterDef[] = [
     fromYear: 1964,
     government: "one_party",
     title: "Moscow's Line or Our Own",
-    prompt: "How far can Poland go its own way inside the eastern bloc?",
+    prompt: "Should Poland follow Moscow, or choose its own policies inside the eastern bloc?",
     opening: -10,
     left: {
       name: "Keep to the line",
@@ -206,7 +207,7 @@ export const POLAND_CHAPTERS: readonly QuestionChapterDef[] = [
     fromYear: 1979,
     government: "one_party",
     title: "The Party and the Workers",
-    prompt: "Workers want a voice outside the party. Can one state hold both?",
+    prompt: "Workers want a voice outside the party. Refuse them, or share power?",
     opening: -5,
     left: {
       name: "The party decides",
@@ -397,7 +398,8 @@ export const POLAND_CHAPTERS: readonly QuestionChapterDef[] = [
     fromYear: 1994,
     government: "one_party",
     title: "One Party, Many Voices",
-    prompt: "The party still rules, but shops, faith and foreign news are everywhere.",
+    prompt:
+      "The party still rules, but shops, faith and foreign news are everywhere. Clamp down, or loosen up?",
     opening: 0,
     left: {
       name: "Close ranks",
@@ -581,7 +583,7 @@ export const POLAND_CHAPTERS: readonly QuestionChapterDef[] = [
     id: "pl_shield_or_paycheck",
     fromYear: 2024,
     title: "Shield or Paycheck",
-    prompt: "The border needs guarding and wages need raising. There is not enough for both.",
+    prompt: "The army and people's wages both need money. Which comes first?",
     opening: -10,
     left: {
       name: "Build the shield",
