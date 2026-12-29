@@ -120,6 +120,8 @@ export function planFreshGameState({
     lastMarketTickAt: "",
     subhourTickAttempts: "",
     pacContributionLawsByCountry: "",
+    // Which countries are full depends on who lives in the outgoing world.
+    countryLimit: "",
   };
   if (enforce2027Appropriations) delete unset.appropriationsStartTurn;
   if (!preIteration) unset.preIteration = "";
