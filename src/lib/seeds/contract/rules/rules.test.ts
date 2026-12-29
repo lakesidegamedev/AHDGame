@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { numericLeaves, numericSimilarity } from "./similarity";
+import { checkAgainstSource, checkCopiedCountries, KNOWN_DIFFERENCE_LIMIT } from "./sources";
+import { KNOWN_FIGURE_DIFFERENCES } from "@/lib/world/knownFigureDifferences";
 import { isCurrencyValidAt } from "./currencyValidity";
 import {
   checkBudgetScale,
@@ -35,8 +37,65 @@ describe("duplicate guard", () => {
     expect(numericSimilarity(a, { name: "y", v: [1, 2, 3, 5] })).toBe(0.75);
   });
 
+  it("still sees a copy whose every number moved by 1%", () => {
+    const a = { v: [120, 45_000, 3.2, 81] };
+    expect(numericSimilarity(a, { v: a.v.map((value) => value * 1.01) })).toBe(1);
+    expect(numericSimilarity(a, { v: a.v.map((value) => value * 1.05) })).toBe(0);
+  });
+
+  it("compares calendar years exactly", () => {
+    expect(numericSimilarity({ v: [1953] }, { v: [1979] })).toBe(0);
+  });
+
   it("is zero when either side has no numbers", () => {
     expect(numericSimilarity({}, { v: 1 })).toBe(0);
+  });
+});
+
+describe("source guard", () => {
+  const source = { population: 100, gdpUsd: 1_000 };
+  const seed = (population: number, gdpUsd: number, countryId = "XX") => ({
+    countryId,
+    population,
+    gdpUsd,
+  });
+  const checks = (rows: { check: string }[]) => rows.map((row) => row.check);
+
+  it("passes within 10% and names the field beyond it", () => {
+    expect(checkAgainstSource(seed(109, 910), source, [])).toEqual([]);
+    expect(checks(checkAgainstSource(seed(120, 800), source, []))).toEqual([
+      "populationSource",
+      "gdpSource",
+    ]);
+  });
+
+  it("fails a country with no source", () => {
+    expect(checks(checkAgainstSource(seed(1, 1), undefined, []))).toEqual(["source"]);
+  });
+
+  it("accepts a recorded difference only while it still matches", () => {
+    const known = [
+      { countryId: "XX", field: "gdp" as const, difference: 0.5, reason: "Not corrected yet." },
+    ];
+    expect(checkAgainstSource(seed(100, 1_500), source, known)).toEqual([]);
+    expect(checks(checkAgainstSource(seed(100, 1_700), source, known))).toEqual(["gdpSource"]);
+    expect(checks(checkAgainstSource(seed(100, 1_000), source, known))).toEqual(["gdpSource"]);
+  });
+
+  it("reports one country's figures copied to another", () => {
+    const rows = [seed(100, 1_000, "AA"), seed(101, 1_005, "BB")];
+    const real: Record<string, typeof source> = { AA: source, BB: { population: 40, gdpUsd: 90 } };
+    expect(checkCopiedCountries(rows, (id) => real[id])).toMatchObject([
+      { countryId: "BB", check: "copiedCountry" },
+    ]);
+    // Two countries that really were the same size are not a copy.
+    expect(checkCopiedCountries(rows, () => source)).toEqual([]);
+  });
+
+  it("keeps every recorded difference explained and the list from growing", () => {
+    const rows = Object.values(KNOWN_FIGURE_DIFFERENCES).flat();
+    expect(rows.length).toBeLessThanOrEqual(KNOWN_DIFFERENCE_LIMIT);
+    for (const row of rows) expect(row.reason.length, row.countryId).toBeGreaterThan(10);
   });
 });
 
