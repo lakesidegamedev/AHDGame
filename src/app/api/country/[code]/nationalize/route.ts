@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { withAtomicEconomicCommand } from "@/lib/api/withAtomicEconomicCommand";
 // POST /api/country/[code]/nationalize — Executive (emergency) nationalization of an asset
 // Auth: requireHumanSession (bot tokens rejected); must be the sitting head of government
@@ -159,7 +160,7 @@ export async function POST(request: Request, { params }: RouteParams) {
         try {
           await generateStockExchangeSnapshots(currentTurn, db);
         } catch (snapErr) {
-          console.error("[nationalize] stock-exchange snapshot refresh failed:", snapErr);
+          logger.error("nationalize", "Stock-exchange snapshot refresh failed", snapErr);
         }
       };
 

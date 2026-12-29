@@ -68,7 +68,11 @@ export function useMobileDockModel({
   const t = useTranslations("nav");
   if (!enabled) return { tabs: [], sheets: {} };
 
-  const spec = buildMobileDock({ ...input, t: t as unknown as NavTranslator });
+  const nt: NavTranslator = Object.assign(
+    (key: string, values?: Record<string, string | number>) => t(key as never, values as never),
+    { has: (key: string) => t.has(key as never) }
+  );
+  const spec = buildMobileDock({ ...input, t: nt });
   const tabs: DockTab[] = spec.tabs.map((tab) => ({
     id: tab.id,
     label: tab.label,

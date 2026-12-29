@@ -120,18 +120,37 @@ export function freezeHolderSnapshot(holders: readonly BondHolder[]): BankTreasu
   });
 }
 
+function thawObjectId(value: string | undefined): ObjectId | undefined {
+  if (typeof value !== "string" || value.length !== 24 || !ObjectId.isValid(value)) {
+    return undefined;
+  }
+  const parsed = new ObjectId(value);
+  return parsed.toHexString() === value.toLowerCase() ? parsed : undefined;
+}
+
 export function thawHolderSnapshot(
   snapshot: BankTreasuryTradeReceipt["holderSnapshot"],
   fallback: readonly BondHolder[]
 ): BondHolder[] {
   if (!snapshot) return [...fallback];
   return snapshot.map((holder) => {
-    const thawed = { ...holder } as Record<string, unknown>;
+    const thawed: BondHolder = {
+      units: holder.units,
+      ...(holder.bankPropBook !== undefined ? { bankPropBook: holder.bankPropBook } : {}),
+      ...(holder.charteredTurn !== undefined ? { charteredTurn: holder.charteredTurn } : {}),
+      ...(holder.bankTreasuryTradeId !== undefined
+        ? { bankTreasuryTradeId: holder.bankTreasuryTradeId }
+        : {}),
+      ...(holder.bankTreasuryLotId !== undefined
+        ? { bankTreasuryLotId: holder.bankTreasuryLotId }
+        : {}),
+      ...(holder.avgCostPerUnit !== undefined ? { avgCostPerUnit: holder.avgCostPerUnit } : {}),
+    };
     for (const field of HOLDER_OBJECT_ID_FIELDS) {
-      const id = holder[field];
-      if (typeof id === "string" && /^[0-9a-f]{24}$/i.test(id)) thawed[field] = new ObjectId(id);
+      const id = thawObjectId(holder[field]);
+      if (id) thawed[field] = id;
     }
-    return thawed as unknown as BondHolder;
+    return thawed;
   });
 }
 

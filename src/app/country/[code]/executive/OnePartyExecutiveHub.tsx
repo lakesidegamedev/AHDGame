@@ -32,12 +32,10 @@ import { ExecutiveTabsClient } from "./ExecutiveTabsClient";
 import { ExecutiveStatusBanner } from "@/app/whitehouse/ExecutiveStatusBanner";
 import { executiveStatusPayload } from "@/lib/elections/rules/successionFill";
 import { formationTurnToLarpDate } from "@/lib/government/formationDate";
-import { checkAppointmentEligibility } from "@/lib/turn/parliamentary/appointmentEligibility";
-import {
-  processParliamentaryGovernmentVotes,
-  resolveGoverningPartyIdsFromDocuments,
-} from "@/lib/turn/parliamentaryGovernment";
-import { resolveOppositionLeader } from "@/lib/turn/parliamentary/oppositionLeader";
+import { checkAppointmentEligibility } from "@/lib/parliament/appointmentEligibility";
+import { resolveGoverningPartyIdsFromDocuments } from "@/lib/government/governingPartyIds";
+import { processParliamentaryGovernmentVotes } from "@/lib/parliament/governmentVotes";
+import { resolveOppositionLeader } from "@/lib/parliament/oppositionLeader";
 import { computeParliamentaryGovernmentTally } from "@/lib/congress/governmentVoteBreakdown";
 import { getGameTime } from "@/lib/time/gameTime";
 import { getGameStatePreset } from "@/lib/db/collections/gameState";
@@ -64,8 +62,12 @@ import {
   type OnePartyReformActionId,
   type RegionMode,
 } from "@/lib/onePartyState/rules/rpOnePartyRules";
-import { INITIAL_POPULAR_LEGITIMACY, MAX_POPULAR_LEGITIMACY } from "@/lib/turn/popularLegitimacy";
-import { intraPartyCouplingBleed, naturalRecoveryDrift } from "@/lib/turn/popularLegitimacyDrivers";
+import {
+  INITIAL_POPULAR_LEGITIMACY,
+  MAX_POPULAR_LEGITIMACY,
+  intraPartyCouplingBleed,
+  naturalRecoveryDrift,
+} from "@/lib/onePartyState/popularLegitimacy";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";

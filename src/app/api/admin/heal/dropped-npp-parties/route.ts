@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { requireAdmin } from "@/lib/api/requireAdmin";
@@ -219,9 +220,10 @@ export async function POST() {
       // Get the sequentialId for this party
       const partyId = partySlugToId.get(`${countryId}:${inferredSlug}`);
       if (!partyId) {
-        console.warn(
-          `[heal/dropped-npp-parties] Could not find party ID for ${inferredSlug} in ${countryId}`
-        );
+        logger.warn("admin/heal/dropped-npp-parties", "Could not find party ID", {
+          countryId,
+          inferredSlug,
+        });
         continue;
       }
 

@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { getDb } from "@/lib/mongodb";
@@ -120,7 +121,7 @@ export async function POST(request: Request, context: RouteContext) {
         slug,
         title: updated?.title ?? existing.title,
         decision: "approved",
-      }).catch((err) => console.error("[wiki] approve notify failed:", err));
+      }).catch((err) => logger.error("wiki/review", "Approve notify failed", err));
     }
 
     await recordWikiRevision(db, slug, {

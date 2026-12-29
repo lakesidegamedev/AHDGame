@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getDb } from "@/lib/mongodb";
@@ -132,8 +133,8 @@ export async function GET(request: Request) {
     }
     return await runOAuthLink(db, appleLinkAdapter(apple, baseUrl), cookieStore, state);
   } catch (err) {
-    if (isLoginMode) console.error("Apple sign-in error:", err);
-    else console.error("Apple account link is temporarily unavailable");
+    if (isLoginMode) logger.error("auth/apple", "Apple sign-in error", err);
+    else logger.error("auth/apple", "Apple account link is temporarily unavailable");
     return resultRedirect("error", "exchange_failed");
   }
 }

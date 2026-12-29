@@ -80,19 +80,15 @@ export async function seatActingPresidencyForHouseVote(
   if (!actingId) throw new Error("A House deadlock needs a Senate-elected vice president to act");
   const person = await loadActingPerson(db, actingId);
 
-  // The seating path takes a candidacy; the acting president holds none, so
-  // describe the person in the fields it reads.
+  // The seating path reads only the winner's identity and party fields.
   const actingCandidacy = {
     _id: new ObjectId(),
-    electionId: election._id,
-    countryId: election.countryId,
     characterId: person.characterId,
     characterName: person.name,
     party: person.party,
-    status: "active",
     isNPP: person.nppId != null,
     nppId: person.nppId ?? undefined,
-  } as unknown as ElectionCandidate;
+  };
 
   await seatPresidentialExecutive(db, {
     election,

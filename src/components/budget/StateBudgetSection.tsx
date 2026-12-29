@@ -151,10 +151,11 @@ export function StateBudgetSection({ stateId, countryId, regionCode }: StateBudg
               const taxRate = getNumericField(budget.taxRates, key);
               // Use stored tax base if available, otherwise derive from revenue/rate
               const taxBaseField = REVENUE_TO_TAX_BASE[key];
-              const storedTaxBase =
+              const rawTaxBase =
                 taxBaseField && budget.taxBases
-                  ? (budget.taxBases as unknown as Record<string, number | undefined>)[taxBaseField]
+                  ? Reflect.get(budget.taxBases, taxBaseField)
                   : undefined;
+              const storedTaxBase = typeof rawTaxBase === "number" ? rawTaxBase : undefined;
               const taxBase =
                 storedTaxBase ?? (taxRate && taxRate > 0 ? value / (taxRate / 100) : 0);
               const baseLabel = TAX_BASE_LABELS[key] || "Tax Base";

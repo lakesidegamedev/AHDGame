@@ -111,7 +111,10 @@ export async function GET(request: Request) {
         getTranslations("nav"),
         loadDockAlerts(db, new ObjectId(nav.user.id)),
       ]);
-    const nt = t as unknown as NavTranslator;
+    const nt: NavTranslator = Object.assign(
+      (key: string, values?: Record<string, string | number>) => t(key as never, values as never),
+      { has: (key: string) => t.has(key as never) }
+    );
     const activePreset = preset ?? DEFAULT_SEED_PRESET;
     const countryName = (id: CountryId) =>
       (nameOverrides as Partial<Record<CountryId, string>>)[id] ??

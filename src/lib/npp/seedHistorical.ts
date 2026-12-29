@@ -1043,7 +1043,7 @@ export async function seedFromSeats(
       official.senateClass = seat.senateClass;
     }
     if (seat.officeType === "sangiin" && seat.chamberClass) {
-      (official as unknown as { chamberClass: number }).chamberClass = seat.chamberClass;
+      official.chamberClass = seat.chamberClass;
     }
 
     officialsToInsert.push(official);

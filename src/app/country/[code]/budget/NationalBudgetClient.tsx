@@ -391,10 +391,9 @@ export function NationalBudgetClient({
         );
       }
       const taxBaseField = REVENUE_TO_TAX_BASE[key];
-      const storedTaxBase =
-        taxBaseField && budget.taxBases
-          ? (budget.taxBases as unknown as Record<string, number | undefined>)[taxBaseField]
-          : undefined;
+      const rawTaxBase =
+        taxBaseField && budget.taxBases ? Reflect.get(budget.taxBases, taxBaseField) : undefined;
+      const storedTaxBase = typeof rawTaxBase === "number" ? rawTaxBase : undefined;
       let taxBase = storedTaxBase ?? (taxRate && taxRate > 0 ? value / (taxRate / 100) : 0);
       if (key === "capitalGainsTax" && budget.taxRates?.capitalGainsTax === undefined) {
         taxBase = splitPersonalTaxBases(

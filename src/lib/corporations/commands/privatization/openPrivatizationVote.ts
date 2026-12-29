@@ -1,9 +1,8 @@
 import { withSessionDb } from "@/lib/db/sessionDb";
 import { controllerTransferBarrierError } from "../acquisitions/controllerTransferBarrier";
-import type { Db, ObjectId } from "mongodb";
+import { ObjectId, type Db } from "mongodb";
 import type { Character } from "@/lib/db/types/character";
 import type { Corporation } from "@/lib/db/types/corporation";
-import type { CorporationPrivatizationVote } from "@/lib/db/types/corporationPrivatizationVote";
 import {
   PRIVATIZATION_THRESHOLD_PCT,
   PRIVATIZATION_VOTE_DURATION_TURNS,
@@ -230,6 +229,7 @@ async function openInTransaction(
 
   const now = new Date();
   const result = await corporationPrivatizationVotesCollection(db).insertOne({
+    _id: new ObjectId(),
     corporationId: corporation._id,
     openedByCharacterId: character._id,
     openedAtTurn: currentTurn,
@@ -242,7 +242,7 @@ async function openInTransaction(
     status: "open",
     createdAt: now,
     updatedAt: now,
-  } as unknown as CorporationPrivatizationVote);
+  });
 
   return {
     ok: true,

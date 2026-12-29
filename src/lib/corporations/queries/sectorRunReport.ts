@@ -18,7 +18,6 @@ import {
   PLAN_RECOVERY_STEP,
   planRecoveryRunShare,
   runSignals,
-  type PriorReceipt,
 } from "@/lib/market/producerMarket/outputResponseRules";
 import { outsideSalesUnitEconomics } from "@/lib/corporations/rules/outsideSalesUnitEconomics";
 import type { CorporateSector } from "@/lib/db/types/corporation";
@@ -106,10 +105,7 @@ export function buildRunReport(
   stages: RunReportStages | null | undefined
 ): RunReport | null {
   if (!receipt || !(receipt.turn >= currentTurn - 1)) return null;
-  const raw = receipt as unknown as PriorReceipt & {
-    products?: { internalDeliveredUnits?: number; askingUnitPrice?: number | null }[];
-    internalSupplyCharge?: number;
-  };
+  const raw = receipt;
   const active = Number.isFinite(raw.activeUnits) ? raw.activeUnits : 0;
   if (!(active > 0)) return null;
   const captive = (stages?.producerCaptiveDeliveryStage ?? 0) >= 1;

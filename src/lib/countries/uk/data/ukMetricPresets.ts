@@ -90,8 +90,12 @@ const UK_REGIONS = [
 
 function readPath(m: StateMetrics, path: string): number | undefined {
   const [cat, id] = path.split(".");
-  const c = (m as unknown as Record<string, Record<string, { value: number } | undefined>>)[cat];
-  return c?.[id]?.value;
+  const section: unknown = Reflect.get(m, cat);
+  if (!section || typeof section !== "object") return undefined;
+  const entry: unknown = Reflect.get(section, id);
+  if (!entry || typeof entry !== "object") return undefined;
+  const value: unknown = Reflect.get(entry, "value");
+  return typeof value === "number" ? value : undefined;
 }
 
 /**

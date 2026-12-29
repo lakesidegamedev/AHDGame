@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 // GET diagnoses / POST destructively rebuilds all UK Commons electedOfficials from most recent resolved election tallies.
 // Auth: requireAdmin
 // Errors: 403
@@ -200,7 +201,9 @@ export async function POST() {
       const electionCandidates = candidatesByElection.get(election._id.toString()) ?? [];
 
       if (!tally || Object.keys(tally.totalVotes ?? {}).length === 0) {
-        console.warn(`[Heal UK Commons] No tally data for ${region}, skipping`);
+        logger.warn("admin/heal/uk-commons-seats", "No tally data for region, skipping", {
+          region,
+        });
         continue;
       }
 

@@ -19,9 +19,8 @@ import { redenominateTransferredSavings } from "@/lib/savings/redenominateTransf
  * missing (refuse rather than persist order-of-magnitude-wrong balances).
  */
 import { retainsCompletedSecuredCurrency } from "./rules/securedCurrency";
-import type { Db, Filter, AnyBulkWriteOperation } from "mongodb";
+import type { Db, Document, Filter, AnyBulkWriteOperation } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
-import type { Character } from "@/lib/db/types/character";
 import type { Corporation } from "@/lib/db/types/corporation";
 import { type CurrencyCode } from "@/lib/constants/currencies";
 import { type FxScalePair, loadFxScalePair } from "@/lib/country/mergeFxScale";
@@ -118,12 +117,12 @@ export async function convertTransferredResidentsCurrency(
   // conversion below re-denominates the legacy fields, and an account left open
   // would keep its old-currency balance claimable alongside the converted one.
   // The legacy fields are left for the conversion (`keepLegacyProjection`).
-  const residentFilter = {
+  const residentFilter: Filter<Document> = {
     homeState: regionId,
     userId: { $ne: null },
     currencyBalances: { $type: "object" },
-  } as unknown as Filter<Character>;
-  const residents = await charactersCollection(db)
+  };
+  const residents = await charactersCollection<Document>(db)
     .find(residentFilter, { projection: { _id: 1 } })
     .toArray();
   const residentIds = residents.map((resident) => resident._id);
@@ -152,7 +151,7 @@ export async function convertTransferredResidentsCurrency(
   // One pipeline update computed from each document's live balances: players act
   // while the turn runs, so a wallet read earlier and written back whole would
   // erase any spend, trade or credit that landed in between.
-  await charactersCollection(db).updateMany(residentFilter, [
+  await charactersCollection<Document>(db).updateMany(residentFilter, [
     {
       $set: {
         "currencyBalances.campaign": {
@@ -197,12 +196,12 @@ export async function convertTransferredResidentsCurrency(
   // asking the player to open one.
   const policy = await loadBankingPolicy(db);
   if (policy.savingsAccounts === "authoritative") {
-    const holders = await charactersCollection(db)
+    const holders = await charactersCollection<Document>(db)
       .find(
         {
           ...residentFilter,
           [`currencyBalances.savings.${newCurrency}`]: { $gt: 0 },
-        } as Filter<Character>,
+        },
         { projection: { _id: 1 } }
       )
       .toArray();

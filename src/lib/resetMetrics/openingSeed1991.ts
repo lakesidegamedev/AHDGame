@@ -82,8 +82,11 @@ const opening1991FuelAssumptions: Readonly<Record<Country, ProvisionalFuelOpenin
 
 function rawValue(row: StateMetrics, path: string): number | null {
   const [category, field] = path.split(".");
-  const section = (row as unknown as Record<string, Record<string, { value?: unknown }>>)[category];
-  const value = section?.[field]?.value;
+  const section: unknown = Reflect.get(row, category);
+  if (!section || typeof section !== "object") return null;
+  const entry: unknown = Reflect.get(section, field);
+  if (!entry || typeof entry !== "object") return null;
+  const value: unknown = Reflect.get(entry, "value");
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 

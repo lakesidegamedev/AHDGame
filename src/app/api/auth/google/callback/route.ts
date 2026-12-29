@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getDb } from "@/lib/mongodb";
@@ -98,8 +99,8 @@ export async function GET(request: Request) {
       return await runOAuthLink(db, googleLinkAdapter(googleUser, baseUrl), cookieStore, state);
     }
   } catch (err) {
-    if (isLoginMode) console.error("Google OAuth error:", err);
-    else console.error("Google account link is temporarily unavailable");
+    if (isLoginMode) logger.error("auth/google", "Google OAuth error", err);
+    else logger.error("auth/google", "Google account link is temporarily unavailable");
     return callbackRedirect(resultUrl("error", "exchange_failed"));
   }
 }

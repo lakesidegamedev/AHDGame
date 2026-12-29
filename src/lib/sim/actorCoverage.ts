@@ -351,7 +351,7 @@ export const ACTOR_GATED_MECHANICS: readonly ActorGatedMechanic[] = [
         "A no-confidence vote is already in progress"
       ),
       seam(
-        "src/lib/turn/parliamentaryGovernment.ts",
+        "src/lib/parliament/governmentVotes.ts",
         "Resolve an expired no-confidence vote for the given country."
       ),
       seam("src/lib/government/queries/parliamentaryGovernment.ts", "No-confidence vote not found"),

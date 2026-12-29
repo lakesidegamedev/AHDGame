@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { NextResponse } from "next/server";
 import { withNoStore } from "@/lib/api/withNoStore";
 import { ObjectId } from "mongodb";
@@ -123,7 +124,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
         await checkSubscriberAchievements(targetUserId, targetCharacterId);
       }
     } catch (e) {
-      console.error("Achievement check failed:", e);
+      logger.error("characters/subscribe", "Achievement check failed", e);
     }
 
     return NextResponse.json({ subscribed: true, subscriberCount });

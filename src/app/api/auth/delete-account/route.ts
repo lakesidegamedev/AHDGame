@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { NextResponse } from "next/server";
 import { assertSameOrigin } from "@/lib/api/assertSameOrigin";
 import { conflict, handleRouteError, errorResponse } from "@/lib/api/errors";
@@ -343,9 +344,9 @@ async function revokeAppleGrantForDeletion(sealed: string | undefined): Promise<
   if (!refreshToken || !config) return;
   try {
     if (!(await revokeAppleRefreshToken(config, refreshToken))) {
-      console.error("[delete-account] Apple token revocation was rejected");
+      logger.error("auth/delete-account", "Apple token revocation was rejected");
     }
   } catch {
-    console.error("[delete-account] Apple token revocation is unavailable");
+    logger.error("auth/delete-account", "Apple token revocation is unavailable");
   }
 }

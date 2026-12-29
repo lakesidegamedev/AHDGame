@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
@@ -193,9 +194,10 @@ export async function POST() {
           );
           fixedCharacterCountryIds++;
         } else {
-          console.warn(
-            `[heal/discord-users] No state found for character ${char._id} homeState=${char.homeState}`
-          );
+          logger.warn("admin/heal/discord-users", "No state found for character", {
+            characterId: char._id.toString(),
+            homeState: char.homeState,
+          });
         }
       }
     }

@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { NextResponse } from "next/server";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
@@ -94,7 +95,7 @@ export async function POST(request: Request) {
       const { awardAchievement } = await import("@/lib/achievements");
       await awardAchievement(new ObjectId(user.userId), "policy_shift", user.character._id);
     } catch (e) {
-      console.error("Achievement check failed:", e);
+      logger.error("settings/policy", "Achievement check failed", e);
     }
 
     return NextResponse.json({

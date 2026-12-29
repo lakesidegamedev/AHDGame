@@ -237,7 +237,7 @@ async function mergeRegion(db: Db, args: MergeRegionArgs): Promise<MergeRegionRe
 
   const inc: Record<string, number> = {};
   for (const field of ADDITIVE_STATE_FIELDS) {
-    const value = (source as unknown as Record<string, unknown>)[field];
+    const value: unknown = Reflect.get(source, field);
     if (typeof value === "number" && value !== 0) inc[field] = value;
   }
   if (Object.keys(inc).length > 0) {

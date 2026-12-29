@@ -6,7 +6,6 @@ import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
  * regions come first so re-running recovers any partial run idempotently).
  */
 import { recordCorporationExit } from "@/lib/corporations/exits/recordCorporationExit";
-import type { CorporationExitSnapshot } from "@/lib/corporations/exits/rules";
 import { ObjectId, type Db } from "mongodb";
 import type { Corporation } from "@/lib/db/types/corporation";
 import type { BillStatus } from "@/lib/db/types/legislation";
@@ -449,7 +448,7 @@ async function mergeNationalCorporations(
   // these documents held when the merge started.
   const survivor = await corps.findOne({ _id: survivorId });
   if (!survivor) return;
-  const absorbed = await corps.find({ _id: { $in: absorbedIds } }).toArray();
+  const absorbed = await corps.find<Corporation>({ _id: { $in: absorbedIds } }).toArray();
   const indebted = await bankLoansCollection(db)
     .find(
       {
@@ -550,7 +549,7 @@ async function mergeNationalCorporations(
     const hasOwnHolders = Array.isArray(shell.shareholders) && shell.shareholders.length > 0;
     if ((cash === 0 || sameCurrency) && !hasOwnHolders) {
       await corps.deleteOne({ _id: shell._id });
-      await recordCorporationExit(db, shell as unknown as CorporationExitSnapshot, {
+      await recordCorporationExit(db, shell, {
         reason: "national_corporation_merged",
         successorId: survivor._id,
         now,

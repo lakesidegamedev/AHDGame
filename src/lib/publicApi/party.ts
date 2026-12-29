@@ -139,7 +139,7 @@ export async function queryPartyList(db: Db, params: { country: string }) {
     .sort({ memberCount: -1 })
     .toArray();
 
-  if (parties.length === 0) return { found: false, parties: [] as unknown[] };
+  if (parties.length === 0) return { found: false, parties: [] };
 
   // Seat share per party from the elected-officials roster (same source the
   // legislature widgets aggregate), so seats always reconcile with members.

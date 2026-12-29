@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getGoogleOAuthUrl } from "@/lib/google";
@@ -49,7 +50,7 @@ export async function GET(request: Request) {
     const oauthUrl = getGoogleOAuthUrl(state, redirectUri, clientId);
     return NextResponse.redirect(oauthUrl);
   } catch (error) {
-    console.error("[Google login] Error:", error);
+    logger.error("auth/google/login", "Google login failed", error);
     return NextResponse.redirect(new URL("/login?google=error&reason=exchange_failed", baseUrl));
   }
 }

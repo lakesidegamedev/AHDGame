@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getAuthUser } from "@/lib/auth";
@@ -32,7 +33,7 @@ function relayWikiReport(payload: Record<string, unknown>): void {
     signal: controller.signal,
   })
     .catch((err: unknown) => {
-      console.warn("[wiki-report] relay failed:", err);
+      logger.warn("wiki/report", "Relay failed", { error: err });
     })
     .finally(() => clearTimeout(timer));
 }

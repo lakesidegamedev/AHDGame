@@ -81,11 +81,13 @@ function mandateMetricLabel(path: string, stateId?: string): string {
 
 /** Read a `category.field` metric's current value (0–100) from a state-metrics doc. */
 function readMetricValue(metrics: StateMetrics | undefined, path: string): number | null {
+  if (!metrics) return null;
   const [category, field] = path.split(".");
-  const cat = (metrics as unknown as Record<string, Record<string, { value?: number }>>)?.[
-    category
-  ];
-  const v = cat?.[field]?.value;
+  const section: unknown = Reflect.get(metrics, category);
+  if (!section || typeof section !== "object") return null;
+  const entry: unknown = Reflect.get(section, field);
+  if (!entry || typeof entry !== "object") return null;
+  const v: unknown = Reflect.get(entry, "value");
   return typeof v === "number" ? Math.round(v) : null;
 }
 

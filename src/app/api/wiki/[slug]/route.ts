@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { NextResponse } from "next/server";
 import { withNoStore } from "@/lib/api/withNoStore";
 import { revalidatePath } from "next/cache";
@@ -191,7 +192,7 @@ export async function PATCH(request: Request, context: RouteContext) {
         slug,
         title: updated?.title ?? page.title,
         submitterName: submitter?.displayName || submitter?.username || "a player",
-      }).catch((err) => console.error("[wiki] edit notify failed:", err));
+      }).catch((err) => logger.error("wiki", "Edit notify failed", err));
     }
 
     revalidatePath(`/wiki/${slug}`);

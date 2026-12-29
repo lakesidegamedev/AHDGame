@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 /**
  * POST /api/wiki/my/claim
  *
@@ -147,7 +148,8 @@ export async function POST(request: Request) {
       });
     }
 
-    const stub: Omit<WikiPage, "_id"> = {
+    const stub: WikiPage = {
+      _id: new ObjectId(),
       slug,
       title,
       description,
@@ -162,13 +164,13 @@ export async function POST(request: Request) {
       updatedAt: now,
       editHistory: [{ userId: userObjectId, timestamp: now, action: "created" }],
     };
-    await wikiPages.insertOne(stub as unknown as WikiPage);
+    await wikiPages.insertOne(stub);
 
     notifyModeratorsOfWikiSubmission({
       slug,
       title,
       submitterName: user.character.name,
-    }).catch((err) => console.error("[wiki] claim notify failed:", err));
+    }).catch((err) => logger.error("wiki/claim", "Claim notify failed", err));
 
     return NextResponse.json({ slug, created: true });
   } catch (error) {

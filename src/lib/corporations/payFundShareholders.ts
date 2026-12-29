@@ -1,5 +1,5 @@
 import { applySettlementPayouts } from "./applySettlementPayouts";
-import { ObjectId, type ClientSession, type Db, type UpdateFilter } from "mongodb";
+import { ObjectId, type ClientSession, type Db } from "mongodb";
 import type { IndexFund } from "@/lib/db/types/indexFund";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { FinancialTxLogEntry } from "@/lib/db/types/financialTxLog";
@@ -74,7 +74,7 @@ export async function payFundShareholderRows(
           $inc: { cashAnchor: row.payout },
           $pull: { holdings: { corporationId: dissolvedCorporationId } },
           $set: { updatedAt: now },
-        } as unknown as UpdateFilter<IndexFund>,
+        },
       },
     })),
     options?.session ? { session: options.session } : undefined

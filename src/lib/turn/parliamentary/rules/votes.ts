@@ -1,8 +1,5 @@
-import { CA_NO_CONFIDENCE_QUORUM } from "@/lib/countries/ca/institutionsFacts";
-
-const NO_CONFIDENCE_QUORUM_BY_COUNTRY: Readonly<Record<string, number | undefined>> = {
-  CA: CA_NO_CONFIDENCE_QUORUM,
-};
+import { noConfidenceQuorum } from "@/lib/parliament/rules/votes";
+export { noConfidenceQuorum };
 
 /**
  * Parliamentary vote results. appointmentVoteHasMajority applies the
@@ -36,10 +33,6 @@ export function noConfidenceThreshold(input: {
   if (majorityThreshold != null && majorityThreshold > 0) return majorityThreshold;
   if (totalSeats != null && totalSeats > 0) return Math.floor(totalSeats / 2) + 1;
   return null;
-}
-
-export function noConfidenceQuorum(countryId: string | undefined): number | null {
-  return NO_CONFIDENCE_QUORUM_BY_COUNTRY[countryId?.toUpperCase() ?? ""] ?? null;
 }
 
 export function noConfidenceMotionCarries(input: {

@@ -136,9 +136,11 @@ export function buildMandateMetricOps(input: MetricOpInput): MetricBulkOp[] {
   const set: Record<string, number | Date> = {};
   for (const c of input.contributions) {
     const [category, field] = c.metricPath.split(".");
-    const cat = (input.currentMetrics as unknown as Record<string, unknown>)[category] as
-      Record<string, { value?: number }> | undefined;
-    const current = cat?.[field]?.value;
+    const section: unknown = Reflect.get(input.currentMetrics, category);
+    const entry: unknown =
+      section && typeof section === "object" ? Reflect.get(section, field) : undefined;
+    const current: unknown =
+      entry && typeof entry === "object" ? Reflect.get(entry, "value") : undefined;
     if (typeof current !== "number") continue; // metric absent on this state — skip
     const def = getMetricDefinition(category as MetricCategoryId, field);
     const min = def?.minValue ?? 0;

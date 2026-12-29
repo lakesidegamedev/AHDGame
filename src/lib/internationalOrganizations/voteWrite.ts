@@ -56,13 +56,13 @@ export async function upsertPendingOrganizationVote<T extends PendingVoteContain
 }
 
 /** The same write as {@link upsertPendingOrganizationVote}, as one bulk operation. */
-export function pendingOrganizationVoteOp<T extends Document>(
+export function pendingOrganizationVoteOp<T extends PendingVoteContainer>(
   documentId: ObjectId,
   vote: ProposalVoteRecord
 ): AnyBulkWriteOperation<T> {
   return {
     updateOne: {
-      filter: { _id: documentId, status: "pending" } as unknown as Filter<T>,
+      filter: { _id: documentId, status: "pending" } as Filter<T>,
       update: pendingVotePipeline(vote),
     },
   };

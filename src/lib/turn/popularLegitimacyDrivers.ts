@@ -13,7 +13,10 @@ import {
   type PopularMoodAxisProfile,
   POPULAR_MOOD_AXES,
 } from "@/lib/countries/cn/data/popularMoodProfiles";
-import { POPULAR_RECOVERY_RATE, POPULAR_RECOVERY_TARGET } from "./popularLegitimacy";
+import {
+  intraPartyCouplingBleed,
+  naturalRecoveryDrift,
+} from "@/lib/onePartyState/popularLegitimacy";
 import { repressionLegitimacyCost } from "@/lib/economy/commandEconomyState";
 
 // ── Input types ────────────────────────────────────────────────────────────
@@ -177,20 +180,4 @@ export function electionCredibilityShock(sig: ElectionCredibilitySignals): numbe
  * Reverse direction (popular → party) is wired in Phase 3 via
  * `popularLegitimacyBleedIntoParty` on `rulingPartyPriorities.ts`.
  */
-export function intraPartyCouplingBleed(partyConfidence: number): number {
-  if (partyConfidence >= 30) return 0;
-  // Must stay below POPULAR_RECOVERY_RATE (0.1) or the two coupling
-  // bleeds form an inescapable death spiral once both scalars cross their
-  // thresholds.
-  return -0.05;
-}
-
-/**
- * Always-on regression toward {@link POPULAR_RECOVERY_TARGET} at
- * {@link POPULAR_RECOVERY_RATE}. Negative when above target, positive
- * when below. Caps the natural death-spiral and rewards stability.
- */
-export function naturalRecoveryDrift(current: number): number {
-  if (current === POPULAR_RECOVERY_TARGET) return 0;
-  return current < POPULAR_RECOVERY_TARGET ? POPULAR_RECOVERY_RATE : -POPULAR_RECOVERY_RATE;
-}
+export { intraPartyCouplingBleed, naturalRecoveryDrift };

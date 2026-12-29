@@ -30,7 +30,12 @@ import { governmentFormationsCollection } from "@/lib/db/repositories/government
 
 export interface SeatPresidentialExecutiveParams {
   election: Election;
-  winnerCandidate: ElectionCandidate;
+  winnerCandidate: Pick<
+    ElectionCandidate,
+    "_id" | "characterName" | "party" | "isNPP" | "nppId"
+  > & {
+    characterId: ObjectId | null;
+  };
   vpCharId?: ObjectId;
   vpNppId?: ObjectId;
   now: Date;

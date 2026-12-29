@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { NextResponse } from "next/server";
 import { withNoStore } from "@/lib/api/withNoStore";
 import { getDb } from "@/lib/mongodb";
@@ -87,7 +88,7 @@ async function handleGET(request: Request) {
           // generated surfaces aggregate several collections, and a hiccup there
           // should not cost the caller the page results we already have.
           getNonPageWikiSearchCandidates().catch((err) => {
-            console.error("[wiki] generated-surface search candidates failed:", err);
+            logger.error("wiki/search", "Generated-surface search candidates failed", err);
             return [] as WikiSearchCandidate[];
           })
         : Promise.resolve([] as WikiSearchCandidate[]),

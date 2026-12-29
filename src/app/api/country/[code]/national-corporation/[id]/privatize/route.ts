@@ -132,7 +132,7 @@ export async function POST(request: Request, { params }: RouteParams) {
               })
             );
           } catch (snapErr) {
-            console.error("[privatize] stock-exchange snapshot refresh failed:", snapErr);
+            logger.error("privatize", "Stock-exchange snapshot refresh failed", snapErr);
           }
         }
 
