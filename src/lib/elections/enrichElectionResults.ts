@@ -388,7 +388,7 @@ export async function enrichElectionResults(
       };
 
       if (
-        context.isPresident &&
+        context.election.electionType === "president" &&
         (!countryHasFeature("usLib", context.election.countryId) ||
           usesNationalUsPresidentialVote(context.election.usPresidentialMethod))
       ) {
