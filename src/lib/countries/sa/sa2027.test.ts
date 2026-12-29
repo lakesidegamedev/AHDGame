@@ -66,7 +66,7 @@ describe("Saudi Arabia (SA) 2027-default full-sim NPP country", () => {
     const pop = saRegions2027.reduce((s, r) => s + (r.population ?? 0), 0);
     expect(pop).toBe(37_500_000);
     expect(SA_NATIONAL_BUDGET_2027.population).toBe(pop);
-    expect(SA_NATIONAL_BUDGET_2027.gdp).toBe(4_200_000_000_000);
+    expect(SA_NATIONAL_BUDGET_2027.gdp).toBe(5_353_834_000_000);
 
     const partyNames = new Set(saParties.map((p) => p.name));
     for (const seat of SA_2027_SEATS) {

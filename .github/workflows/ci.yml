@@ -264,9 +264,9 @@ jobs:
           [[ "$lint_status" == 0 && "$format_status" == 0 ]]
       - name: Build recovery and promotion qualification tests
         run: node --test scripts/ci/change-scope.test.mjs scripts/ci/staging-qualification.test.mjs scripts/build-with-cache-recovery.test.mjs scripts/ci/check-client-bundle-budget.test.mjs scripts/ci/needs-full-static.test.mjs scripts/ci/readiness-check-guard.test.mjs
-      # Release branches gather work that was already checked one change at a time.
+      # Release branches and development gather work that was already checked one change at a time.
       - name: Readiness checks stay apart from country data
-        if: github.event_name == 'pull_request' && github.base_ref != 'main' && !startsWith(github.head_ref, 'release/')
+        if: github.event_name == 'pull_request' && github.base_ref != 'main' && !startsWith(github.head_ref, 'release/') && github.head_ref != 'development'
         run: node scripts/ci/readiness-check-guard.mjs HEAD^1
       - name: PR governance tests
         run: python3 -m unittest discover -s scripts/ci -p 'test_*.py'

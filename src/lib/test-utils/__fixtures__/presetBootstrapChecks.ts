@@ -136,7 +136,7 @@ export function registerPresetBootstrapChecks(preset: ShippingPreset) {
     const lines: string[] = [];
     const wrong: string[] = [];
     for (const country of CORE_COUNTRIES) {
-      const row = await readCountryStartRow(built.db, country);
+      const row = await readCountryStartRow(built.db, country, preset);
       const missing = missingStartParts(row);
       const counts = Object.entries(row).map(([part, value]) => `${part}=${value}`);
       lines.push(`${country}: ${countryStartStatus(missing)} | ${counts.join(" ")}`);
