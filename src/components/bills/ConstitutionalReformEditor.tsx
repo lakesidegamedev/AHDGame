@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  CONSTITUTIONAL_REFORM_COOLDOWN_NOTE,
   CONSTITUTIONAL_REFORM_DESCRIPTIONS,
   CONSTITUTIONAL_REFORM_LABELS,
   CONSTITUTIONAL_REFORM_TARGETS,
@@ -54,7 +55,7 @@ export function ConstitutionalReformEditor({
       </div>
       <p className="text-body-sm italic text-muted/60">
         {include
-          ? `${CONSTITUTIONAL_REFORM_DESCRIPTIONS[target]} Requires a two-thirds vote in every chamber and triggers transition elections after enactment. ${MONARCHY_CHANGE_NOTE}`
+          ? `${CONSTITUTIONAL_REFORM_DESCRIPTIONS[target]} Requires a two-thirds vote in every chamber and triggers transition elections after enactment. ${MONARCHY_CHANGE_NOTE} ${CONSTITUTIONAL_REFORM_COOLDOWN_NOTE}`
           : "No constitutional reform provision will be included in this bill."}
       </p>
     </div>

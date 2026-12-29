@@ -238,8 +238,8 @@ export const MX_MILITARY_BRANCHES: Branch[] = [
 ];
 
 export const MX_CABINET_SEAT_IDS = {
-  energy: undefined,
-  infrastructure: undefined,
+  energy: "minister_of_environment",
+  infrastructure: "minister_of_works_housing",
   defense: "minister_of_defence",
   foreignAffairs: "minister_of_foreign_affairs",
   tradeMinister: "minister_of_trade_industry",

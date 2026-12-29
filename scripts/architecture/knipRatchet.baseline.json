@@ -302,6 +302,7 @@
     "src/lib/remediation/defects/AHD-1694-injected-bank-restoration.ts",
     "src/lib/remediation/defects/AHD-1749-monroe-bank-restoration.ts",
     "src/lib/remediation/defects/AHD-1910-greenbaum-bank-restoration.ts",
+    "src/lib/remediation/defects/AHD-2027-opening-budgets.ts",
     "src/lib/remediation/defects/AHD-2027-opening-program-fit.ts",
     "src/lib/remediation/defects/AHD-951-orphan-null-party-seats.ts",
     "src/lib/remediation/defects/AHD-command-economy-private-sector-ownership.ts",

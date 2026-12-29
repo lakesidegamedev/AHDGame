@@ -113,7 +113,8 @@ describe("South Korea (KR) 2027-default full-sim NPP country", () => {
     const path = await import("node:path");
     const { PARTY_LOGOS } = await import("@/lib/constants");
     const { legislationTypes } = await import("@/lib/seeds/reference/legislationTypes");
-    const { generateDefaultEnactedLaws } = await import("@/lib/seeds/reference/budgets");
+    const { generateDefaultEnactedLaws, getNationalBudgetSeedConfigsForPreset } =
+      await import("@/lib/seeds/reference/budgets");
     const { krMetricPresets2027 } = await import("./data/krMetricPresets2027");
     const { krStateMetrics2027 } = await import("./data/krStateMetrics2027");
     const { realBankNamesFor, realCompanyLogoUrl, realCompanyNamesFor } =
@@ -138,16 +139,18 @@ describe("South Korea (KR) 2027-default full-sim NPP country", () => {
 
     const enacted = generateDefaultEnactedLaws("2027-default").filter((l) => l.countryId === "KR");
     expect(enacted.length).toBe(19);
+    // Laws price the opening book, which is fitted to receipts.
+    const opening = getNationalBudgetSeedConfigsForPreset("2027-default").find(
+      (b) => b.countryId === "KR"
+    )!;
     const grantsTotal = enacted
       .filter((l) => l.isGrant)
-      .reduce((s, l) => s + (l.gdpPerCapitaMultiplier ?? 0) * KR_NATIONAL_BUDGET_2027.gdp, 0);
-    expect(Math.round(grantsTotal)).toBe(KR_NATIONAL_BUDGET_2027.baselineStateGrants);
-    for (const [cat, target] of Object.entries(
-      KR_NATIONAL_BUDGET_2027.baselineSpendingByCategory
-    )) {
+      .reduce((s, l) => s + (l.gdpPerCapitaMultiplier ?? 0) * opening.gdp, 0);
+    expect(Math.round(grantsTotal)).toBe(opening.baselineStateGrants);
+    for (const [cat, target] of Object.entries(opening.baselineSpendingByCategory)) {
       const catTotal = enacted
         .filter((l) => !l.isGrant && l.rate === undefined && l.budgetCategory === cat)
-        .reduce((s, l) => s + (l.gdpPerCapitaMultiplier ?? 0) * KR_NATIONAL_BUDGET_2027.gdp, 0);
+        .reduce((s, l) => s + (l.gdpPerCapitaMultiplier ?? 0) * opening.gdp, 0);
       expect(Math.round(catTotal), cat).toBe(target);
     }
 

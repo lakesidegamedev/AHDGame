@@ -11,6 +11,7 @@ import { getGameState } from "@/lib/gameState";
 import { appointCorporateOfficer } from "@/lib/corporations/commands/appointCorporateOfficer";
 import { CORPORATE_OFFICER_ROLES } from "@/lib/corporations/rules/corporateOfficers";
 import { chairTermExpired } from "@/lib/corporations/board/rules";
+import { ceoMaySetOwnSalary } from "@/lib/corporations/board/payAuthority";
 import {
   boardModeEffects,
   resizeBoardForMode,
@@ -1160,7 +1161,11 @@ export async function handleBoardPost(
     }
 
     if (body.action === "approve_ceo_compensation") {
-      if (!isChair) return errorResponse(403, "Only the board chair may approve CEO compensation");
+      // A 100%-private single-owner corporation shows no Board tab, so it has
+      // no chair: its own CEO sets the salary directly.
+      if (!isChair && !ceoMaySetOwnSalary(corporation, character._id.toString())) {
+        return errorResponse(403, "Only the board chair may approve CEO compensation");
+      }
       const budgetError = await validateOperatingBudgets(db, corporation, {
         ceoSalary: body.salary,
       });

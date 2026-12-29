@@ -20,7 +20,7 @@
     "currencyCode": "IRR",
     "centralGovernmentLabel": "National Budget",
     "exchangeName": "TSE",
-    "financeMinisterCabinetId": "minister_of_economic_affairs_and_finance",
+    "financeMinisterCabinetId": "minister_of_finance",
     "majorPartyIds": ["PRN", "REF"],
     "partyCreationNPPs": { "statesRequired": 2, "lockHomeState": false, "nppsPerState": 1 },
     "legislature": {

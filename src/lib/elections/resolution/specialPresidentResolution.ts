@@ -17,9 +17,10 @@ import { initPresidentVoteTally } from "@/lib/elections/presidential/presidentTa
 import { captureElectionResultSnapshot } from "@/lib/elections/liveResults/captureResultSnapshot";
 import type { CountryId } from "@/lib/constants/countries";
 import { postSuccessionNews } from "@/lib/elections/resolution/successionNews";
+import { resolveVpIds } from "@/lib/elections/resolution/resolveVpIds";
 import { seatPresidentialExecutive } from "@/lib/elections/resolution/presidentExecutiveSeating";
 import { recordPresidentialTenure } from "@/lib/elections/resolution/presidentialTenureLedger";
-import { resolveVpIds, vacatePresidency } from "@/lib/elections/resolution/presidentResolution";
+import { vacatePresidency } from "@/lib/elections/resolution/presidentResolution";
 import { usesNationalUsPresidentialVote } from "@/lib/countries/us/elections/presidentialAmendment";
 import { decideNationalUsPresident } from "@/lib/countries/us/elections/presidentialAmendmentResult";
 import { ensureCampaignForCandidate } from "@/lib/campaigns/createInitialCampaign";
@@ -216,9 +217,7 @@ export async function resolveSpecialPresidentElection(
   } else {
     const winner = candidates.find((c) => String(c._id) === decision.winnerId);
     if (!winner) throw new Error("Special presidential winner missing");
-    const runningMate = isNationalUsVote
-      ? await resolveVpIds(db, election, winner)
-      : { vpCharId: winner.runningMateId };
+    const runningMate = await resolveVpIds(db, election, winner);
     await seatPresidentialExecutive(db, {
       election,
       winnerCandidate: winner,

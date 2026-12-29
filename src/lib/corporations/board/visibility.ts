@@ -15,6 +15,29 @@ export interface BoardVisibilityCorp {
   shareholders?: ReadonlyArray<{ shares?: number | null }> | null;
 }
 
+function activeShareholderCount(corp: BoardVisibilityCorp): number {
+  return (corp.shareholders ?? []).filter(
+    (holder) => typeof holder.shares === "number" && holder.shares > 0
+  ).length;
+}
+
+/**
+ * True for a 100%-private corporation with exactly one active shareholder and
+ * no public float (national corporations excluded). These corporations show no
+ * board chrome, because there are no outside shareholders to elect directors.
+ */
+export function isSingleOwnerPrivateCorp(corp: BoardVisibilityCorp | null | undefined): boolean {
+  if (!corp) return false;
+  if (corp.countryOwnerId) return false;
+  if (!corp.isPrivate) return false;
+
+  const publicFloat =
+    typeof corp.publicFloat === "number" && corp.publicFloat > 0 ? corp.publicFloat : 0;
+  if (publicFloat > 0) return false;
+
+  return activeShareholderCount(corp) === 1;
+}
+
 export function shouldShowBoardOfDirectors(corp: BoardVisibilityCorp | null | undefined): boolean {
   if (!corp) return false;
   if (corp.countryOwnerId) return false;
@@ -24,8 +47,5 @@ export function shouldShowBoardOfDirectors(corp: BoardVisibilityCorp | null | un
     typeof corp.publicFloat === "number" && corp.publicFloat > 0 ? corp.publicFloat : 0;
   if (publicFloat > 0) return true;
 
-  const activeHolders = (corp.shareholders ?? []).filter(
-    (holder) => typeof holder.shares === "number" && holder.shares > 0
-  ).length;
-  return activeHolders > 1;
+  return activeShareholderCount(corp) > 1;
 }

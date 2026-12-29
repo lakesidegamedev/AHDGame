@@ -5,6 +5,10 @@ import { TAX_BASE_GROWTH_PREMIUM_CAP } from "@/lib/budget/revenue";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 
+vi.mock("@/lib/budget/backgroundBudget", () => ({
+  loadBackgroundBudgetSources: vi.fn().mockResolvedValue(new Map()),
+}));
+
 // Keep the real per-turn growth helpers + normalizeFederalTaxRates; stub only the
 // heavy cross-collection revenue calc.
 vi.mock("@/lib/budget/revenue", async (importActual) => {
@@ -93,6 +97,32 @@ describe("processFiscalBaseGrowth", () => {
     expect(basesSet.importValue).toBeCloseTo(400 * (1 + 2 / 100 / TURNS_PER_YEAR), 6);
     // NOT the full annual jump
     expect(basesSet.taxableIncome).toBeLessThan(1000 * (1 + 3 / 100));
+  });
+
+  it("leaves a background country's macro receipts alone", async () => {
+    const { loadBackgroundBudgetSources } = await import("@/lib/budget/backgroundBudget");
+    vi.mocked(loadBackgroundBudgetSources).mockResolvedValueOnce(
+      new Map([["US", { countryId: "US" }]]) as never
+    );
+    db.collectionMocks.federalBudget!.find = vi.fn().mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([
+        {
+          _id: "federal",
+          countryId: "US",
+          taxRates: FED_TAX_RATES,
+          taxBases: { ...FED_BASES },
+          debt: { principal: 1 },
+          revenue: { total: 470 },
+        },
+      ]),
+    });
+    const { processFiscalBaseGrowth } = await import("./fiscalBaseGrowth");
+    await processFiscalBaseGrowth(1);
+    const set =
+      db.collectionMocks.federalBudget!.bulkWrite.mock.calls[0]?.[0][0].updateOne.update.$set;
+    expect(set.taxBases).toBeDefined();
+    expect(set.revenue).toBeUndefined();
+    expect(set.surplus).toBeUndefined();
   });
 
   it("compounds four growth steps on a four-turn cadence", async () => {

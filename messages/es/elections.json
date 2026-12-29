@@ -747,6 +747,15 @@
         "turnout": "Participación {pct}% de {basis, select, eligible {votantes elegibles} other {residentes}} ({ballots} papeletas)",
         "howGeneralMoves": "Cómo se mueven los votos: el registro fija la base. Dentro de la franja móvil influyen afinidad, alcance, favorabilidad, gasto y organización."
       }
+    },
+    "regionalVote": {
+      "title": "Resultados por región",
+      "note": "El presidente se elige por el voto nacional. Aquí se muestra de dónde vinieron esos votos, según los votantes de cada región.",
+      "region": "Región",
+      "leader": "En cabeza",
+      "share": "Porcentaje",
+      "margin": "Ventaja",
+      "votes": "Votos"
     }
   }
 }

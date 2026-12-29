@@ -106,7 +106,8 @@ export async function loadCorporationSectorDetailPayload(
     { _id: new ObjectId(sectorId), corporationId: corporation._id },
     {
       projection:
-        governorConfig?.explicitPlantCostsEnabled === true
+        governorConfig?.explicitPlantCostsEnabled === true ||
+        typeof governorConfig?.producerMarketLiveFromTurn === "number"
           ? {}
           : { pricingMode: 0, costPlusCostBasis: 0 },
     }
@@ -150,6 +151,7 @@ export async function loadCorporationSectorDetailPayload(
     context,
     governorConfig,
     isCeo,
+    isOperationsOfficer,
   });
   const { tech, market, commodities, balances, margin, tax, extraction } = operating;
 

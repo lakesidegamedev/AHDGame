@@ -6,12 +6,23 @@ import {
   allocateFormulaGrants,
   formulaGrantPool,
   annualFormulaGrantPool,
+  programCostsNetOfGrants,
   grantPovertyRate,
   openingRegionalGrantBudget,
 } from "./rules/formulaGrants";
 import { formulaGrants } from "@/lib/seeds/reference/formulaGrants";
 
 describe("formula grant allocation", () => {
+  it("takes the pool out of the categories it pays for, exactly once", () => {
+    const before = { healthcare: 2000, infrastructure: 100, education: 500, other: 1900 };
+    const net = programCostsNetOfGrants(before, 1270, formulaGrants);
+    const total = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0);
+    expect(total(before) - total(net)).toBeCloseTo(1270, 6);
+    // Highways ask for more than infrastructure holds; national programs keep a fifth.
+    expect(net.infrastructure).toBeCloseTo(20, 6);
+    expect(net.healthcare).toBeLessThan(2000 - (1270 * 15) / 27);
+    expect(programCostsNetOfGrants(before, 0, formulaGrants)).toEqual(before);
+  });
   it("retains the annual appropriation through intra-year revenue changes, including a zero pool", () => {
     for (const revenue of [0, 1000, 10000]) {
       expect(annualFormulaGrantPool(270, revenue, formulaGrants)).toBe(270);

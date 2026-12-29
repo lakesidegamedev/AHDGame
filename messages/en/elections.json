@@ -747,6 +747,15 @@
         "turnout": "Turnout {pct}% of {basis, select, eligible {eligible voters} other {residents}} ({ballots} ballots)",
         "howGeneralMoves": "How votes move here: party registration sets the baseline and locks in part of each party's vote. Within the movable slice, candidate pull depends mostly on policy fit with voters, reach (influence), favorability, recent spending, and party organization."
       }
+    },
+    "regionalVote": {
+      "title": "Results by region",
+      "note": "The president is elected by the nationwide vote. This shows where those votes came from, based on each region's voters.",
+      "region": "Region",
+      "leader": "Leading",
+      "share": "Share",
+      "margin": "Margin",
+      "votes": "Votes"
     }
   }
 }

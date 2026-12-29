@@ -144,6 +144,7 @@ const sectorProjection = {
   extractionRebalanceBasisAppliedTurn: 1,
   transitionCooldownUntilTurn: 1,
   parentDirectedStrategy: 1,
+  parentDirectedPricing: 1,
   autoStrategyAdoptedAtTurn: 1,
   isReversing: 1,
   productionPolicy: 1,

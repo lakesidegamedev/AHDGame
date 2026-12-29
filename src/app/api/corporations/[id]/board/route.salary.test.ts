@@ -105,3 +105,62 @@ describe("board salary approval", () => {
     );
   });
 });
+
+describe("board salary approval: owner-CEO of a single-owner private corporation (#2063)", () => {
+  const owner = new ObjectId();
+  const other = new ObjectId();
+
+  function mockCorp(overrides: Record<string, unknown> = {}) {
+    return {
+      _id: corpId,
+      isPrivate: true,
+      publicFloat: 0,
+      countryOwnerId: null,
+      shareholders: [{ shares: 10_000 }],
+      ceoId: owner,
+      ceoVacant: false,
+      boardOfDirectors: [{ seat: 0, directorCharacterId: owner, directorName: "Owner" }],
+      boardChairSeat: null,
+      ceoSalary: 0,
+      ...overrides,
+    };
+  }
+
+  async function setup(corp: Record<string, unknown>, actor: ObjectId) {
+    vi.clearAllMocks();
+    const { getDb } = await import("@/lib/mongodb");
+    vi.mocked(getDb).mockResolvedValue(db as never);
+    const { requireAuthWithCharacter } = await import("@/lib/api/requireAuth");
+    vi.mocked(requireAuthWithCharacter).mockResolvedValue({
+      ok: true,
+      user: { character: { _id: actor } },
+    } as never);
+    const { resolveCorporation } = await import("@/lib/api/corporations/resolveQuery");
+    vi.mocked(resolveCorporation).mockResolvedValue({ ok: true, corporation: corp } as never);
+    const { validateOperatingBudgets } =
+      await import("@/lib/corporations/validateOperatingBudgets");
+    vi.mocked(validateOperatingBudgets).mockResolvedValue(null);
+    db.collection("corporations");
+  }
+
+  it("lets the CEO of a 100%-private single-owner corporation set their own salary", async () => {
+    await setup(mockCorp(), owner);
+    expect((await submit(5000)).status).toBe(200);
+    expect(db.collectionMocks.corporations!.updateOne).toHaveBeenCalledWith(
+      { _id: corpId },
+      { $set: expect.objectContaining({ ceoSalary: 5000 }) }
+    );
+  });
+
+  it("refuses a non-CEO character on the same single-owner corporation", async () => {
+    await setup(mockCorp(), other);
+    expect((await submit(5000)).status).toBe(403);
+    expect(db.collectionMocks.corporations!.updateOne).not.toHaveBeenCalled();
+  });
+
+  it("refuses the CEO of a multi-shareholder private corporation that has no chair yet", async () => {
+    await setup(mockCorp({ shareholders: [{ shares: 6_000 }, { shares: 4_000 }] }), owner);
+    expect((await submit(5000)).status).toBe(403);
+    expect(db.collectionMocks.corporations!.updateOne).not.toHaveBeenCalled();
+  });
+});

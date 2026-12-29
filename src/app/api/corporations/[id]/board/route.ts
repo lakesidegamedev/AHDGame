@@ -69,6 +69,7 @@ import {
   currentVotingStructureMultiplier,
   tallyClassConsent,
 } from "@/lib/corporations/board/votingStructureRules";
+import { ceoMaySetOwnSalary } from "@/lib/corporations/board/payAuthority";
 import { handleBoardPost } from "./_actions";
 import { findVoterIdentities } from "./_shared";
 
@@ -670,6 +671,8 @@ export async function GET(request: Request, { params }: RouteParams) {
       canVoteChair: isSeatedDirector && chairSeat === null,
       boardChairVoteOpenedTurn: rawChairVoteOpenedTurn,
       boardChairVoteResolvesTurn: chairVoteResolvesTurn,
+      // The CEO sets their own salary when the corporation shows no board chrome.
+      maySetOwnSalary: ceoMaySetOwnSalary(corporation, viewerCharacterId),
       removalVote,
       votingStructureConsent,
       superShareMultiplier: currentVotingStructureMultiplier(corporation),

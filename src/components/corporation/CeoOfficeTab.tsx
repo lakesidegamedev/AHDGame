@@ -330,6 +330,7 @@ export default function CeoOfficeTab({
           corpId={corpId}
           myCharacterId={myCharacterId}
           onOpenBoard={onOpenBoard}
+          onRefresh={onRefresh}
         />
         <CeoCapitalPanel
           mode="desk"
