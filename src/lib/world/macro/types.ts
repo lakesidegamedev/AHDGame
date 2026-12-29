@@ -56,7 +56,13 @@ export type MacroEconomicSystem = "market" | "planned";
  * seeds are authored per era and must not inherit modern-preset bundles.
  */
 export interface MacroCountryDataQuality {
-  provenance: "authored-1953" | "authored-2027" | "estimated-background" | "succession-derived";
+  provenance:
+    | "authored-1953"
+    | "authored-2027"
+    /** Population and GDP come from public data. The other traits are estimates. */
+    | "sourced-scale"
+    | "estimated-background"
+    | "succession-derived";
   economicSystem: MacroEconomicSystem;
   /** Required fields that were absent or non-positive at seed time. */
   missingFields: string[];

@@ -4,6 +4,8 @@ import type { Db } from "mongodb";
 import { COUNTRY_ORDER, type CountryId } from "@/lib/constants/countries";
 import { GLOBAL_STATE_COUNTRY_ID } from "@/lib/country/rules/countryTier";
 import { countriesByTier, tierFor, type ShippingPreset } from "@/lib/world/eraRoster";
+import { CORE_COUNTRIES, countryStartStatus, ERA_START_REPORT } from "@/lib/world/eraReadiness";
+import { missingStartParts, readCountryStartRow } from "./countryStartRows";
 import { getPresetMonetaryScope } from "@/lib/monetaryPolicy/presetMonetaryScope";
 
 // Every case runs inside its own isolated Vitest module registry so seeders
@@ -32,6 +34,16 @@ interface Built {
 }
 
 export function registerPresetBootstrapChecks(preset: ShippingPreset) {
+  const recorded = ERA_START_REPORT[preset];
+  if (!recorded.starts) {
+    it("still fails to start for the recorded reason", async () => {
+      const { probeBootstrap } = await import("@/lib/test-utils/__fixtures__/bootstrapProbe");
+      // When this era starts, record its countries in eraStartReport.json.
+      await expect(probeBootstrap(preset)).rejects.toThrow(recorded.error);
+    }, 600_000);
+    return;
+  }
+
   let built: Built;
 
   beforeAll(async () => {
@@ -120,9 +132,28 @@ export function registerPresetBootstrapChecks(preset: ShippingPreset) {
     for (const { countryId } of scope.exclusions) expect(banked).not.toContain(countryId);
   });
 
+  it("holds exactly the core countries the readiness report claims", async () => {
+    const lines: string[] = [];
+    const wrong: string[] = [];
+    for (const country of CORE_COUNTRIES) {
+      const row = await readCountryStartRow(built.db, country);
+      const missing = missingStartParts(row);
+      const counts = Object.entries(row).map(([part, value]) => `${part}=${value}`);
+      lines.push(`${country}: ${countryStartStatus(missing)} | ${counts.join(" ")}`);
+      const claimed = recorded.countries[country]?.missing ?? [];
+      if (missing.join() !== claimed.join()) {
+        wrong.push(
+          `${country} is missing [${missing.join(", ")}] but the report says [${claimed.join(", ")}]`
+        );
+      }
+    }
+    console.info(`${preset} core countries\n${lines.join("\n")}`);
+    expect(wrong, `${wrong.join("; ")}. Update src/lib/world/eraStartReport.json.`).toEqual([]);
+  });
+
   it("includes East German parties only before reunification", () => {
     const eastGermanParties = built.counts.politicalParties.DD ?? 0;
-    if (preset === "1953-default") expect(eastGermanParties).toBeGreaterThan(0);
+    if (tierFor(preset, "DD") !== "absent") expect(eastGermanParties).toBeGreaterThan(0);
     else expect(eastGermanParties).toBe(0);
   });
 

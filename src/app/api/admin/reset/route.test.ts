@@ -77,4 +77,29 @@ describe("streaming reset route", () => {
       seedOnly: false,
     });
   });
+
+  it.each(["", "&stream=1"])(
+    "refuses an unfinished era until it is confirmed (%s)",
+    async (extra) => {
+      const { POST } = await import("./route");
+      const send = (body: Record<string, unknown>) =>
+        POST(
+          new Request(`https://example.com/api/admin/reset?preset=1979-default${extra}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ bootstrap: true, ...body }),
+          })
+        );
+
+      const refused = await send({});
+      expect(refused.status).toBe(409);
+      expect(await refused.text()).toContain("of 20 core countries");
+      expect(mocks.resetAndBootstrapGameWorld).not.toHaveBeenCalled();
+
+      const allowed = await send({ confirmUnfinishedEra: true });
+      expect(allowed.status).toBe(200);
+      await allowed.text();
+      expect(mocks.resetAndBootstrapGameWorld).toHaveBeenCalledTimes(1);
+    }
+  );
 });
