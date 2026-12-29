@@ -11,7 +11,8 @@
  *
  * Only presets listed in {@link SECTOR_SEED_ERA_FLOORS} deviate; all others
  * (modern presets, aliases, unknowns, no preset) resolve the unchanged modern
- * constants. 1979 is deliberately omitted pending its own measurement pass.
+ * constants. 1979 uses the measured nominal scale for commodity and capital
+ * deflation while retaining the modern state-enterprise floor.
  */
 
 import type { EraId } from "@/lib/seeds/presetSelector";
@@ -36,6 +37,7 @@ export const MODERN_MIN_STATE_ENTERPRISE_REVENUE = 1_000_000;
  */
 export const US_NATIONAL_SEED_GDP_BY_ERA: Partial<Record<EraId, number>> = {
   "1953": 387_000_000_000,
+  "1979": 2_632_000_000_000,
   "2019": 27_000_000_000_000,
 };
 

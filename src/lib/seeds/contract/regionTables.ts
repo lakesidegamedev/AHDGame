@@ -107,6 +107,7 @@ import { roRegions2027 } from "@/lib/countries/ro/data/roRegions2027";
 import { bgRegions2027 } from "@/lib/countries/bg/data/bgRegions2027";
 import { caRegions2027 } from "@/lib/countries/ca/data/caRegions2027";
 import { ukrRegions2027 } from "@/lib/countries/ukr/data/ukrRegions2027";
+import { uaRegions } from "@/lib/countries/ukr/data/uaRegions";
 import { inRegions2027 } from "@/lib/countries/in/data/inRegions2027";
 import { inRegions1979 } from "@/lib/countries/in/data/inRegions1979";
 import { auRegions2027 } from "@/lib/countries/au/data/auRegions2027";
@@ -345,7 +346,10 @@ export const REGION_TABLES: Readonly<Record<string, CountryRegionTable>> = {
     table: { "2027-default": huRegions2027 },
   },
   CA: { seededIn: MODERN_2027, table: { "2027-default": caRegions2027 } },
-  UKR: { seededIn: MODERN_2027, table: { "2027-default": ukrRegions2027 } },
+  UKR: {
+    seededIn: ["1979-default", ...MODERN_2027],
+    table: { "1979-default": uaRegions, "2027-default": ukrRegions2027 },
+  },
   IN: {
     seededIn: ["1979-default", ...MODERN_2027],
     table: { "1979-default": inRegions1979, "2027-default": inRegions2027 },

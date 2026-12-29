@@ -23,7 +23,7 @@ export const COLD_WAR_REPUBLIC_SOURCES = [
   { id: "SU_LT", name: "Lithuanian SSR", countryId: "BAL", regions: ["BAL_LTU"] },
 ] as const;
 
-const UNION_PRESETS: readonly string[] = ["1953-default", "1979-default"];
+const UNION_PRESETS: readonly string[] = ["1953-default"];
 
 /** A country whose regions a new Cold War world seeds as part of the USSR. */
 export function isUnionRepublicIn(preset: string, countryId: string): boolean {

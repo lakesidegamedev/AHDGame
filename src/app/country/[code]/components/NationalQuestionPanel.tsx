@@ -204,7 +204,7 @@ function IllustratedChoice({
       />
       <span className="absolute inset-0 bg-gradient-to-r from-[#08080e]/95 from-25% via-[#08080e]/60 via-55% to-transparent" />
       <span className="absolute inset-0 flex flex-col justify-center px-4.5 text-left">
-        <span className="text-[18px] font-semibold leading-6 text-white">{label}</span>
+        <span className="text-heading font-semibold leading-6 text-white">{label}</span>
         <span className="max-w-[60%] text-body text-[#d2d2dc]">{note}</span>
       </span>
     </>
@@ -311,7 +311,7 @@ export function NationalQuestionPanel({
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_50%_62%_at_50%_26%,rgba(10,10,16,0.8),rgba(10,10,16,0.15)_75%,transparent)]" />
         <div className="absolute inset-0 bg-gradient-to-b from-transparent from-45% via-[#1d1d2a]/70 via-75% to-[#1d1d2a]" />
         <div className="absolute inset-x-0 top-6 px-6 text-center md:top-11 md:px-40">
-          <h2 className="text-[26px] font-bold leading-tight tracking-tight text-white [text-shadow:0_2px_10px_#000] md:text-[36px]">
+          <h2 className="text-display font-bold leading-tight tracking-tight text-white [text-shadow:0_2px_10px_#000]">
             {view.title}
           </h2>
           <p className="mx-auto mt-2 max-w-[560px] text-body text-[#d9d9e2] [text-shadow:0_2px_8px_#000]">
@@ -338,20 +338,18 @@ export function NationalQuestionPanel({
         </div>
         <div className="grid grid-cols-2 gap-x-6 gap-y-4 px-4 pb-6 text-center md:grid-cols-[200px_1fr_200px] md:px-2">
           <p
-            className={`max-md:justify-self-start max-md:max-w-28 text-body font-semibold md:text-[18px] ${TINT.left.text}`}
+            className={`max-md:justify-self-start max-md:max-w-28 text-body font-semibold md:text-body-lg ${TINT.left.text}`}
           >
             {view.left.name}
           </p>
           <div className="max-md:order-last max-md:col-span-2">
-            <p className="text-[18px] font-semibold leading-7 text-white md:text-[20px]">
-              {stageText(view)}
-            </p>
+            <p className="text-heading font-semibold leading-7 text-white">{stageText(view)}</p>
             <p className="text-body text-[#a9a9b6]">
               {crisis ? `${formatTurns(crisis.turnsLeft)} left to answer.` : forecast(view)}
             </p>
           </div>
           <p
-            className={`max-md:justify-self-end max-md:max-w-28 text-body font-semibold md:text-[18px] ${TINT.right.text}`}
+            className={`max-md:justify-self-end max-md:max-w-28 text-body font-semibold md:text-body-lg ${TINT.right.text}`}
           >
             {view.right.name}
           </p>
@@ -382,7 +380,7 @@ export function NationalQuestionPanel({
         <div className={`border-t bg-card-elevated/40 px-5 py-5 md:px-8 ${LINE}`}>
           <div className="mb-4 flex flex-col justify-between gap-4 md:flex-row md:items-center">
             <div>
-              <h3 className="text-heading font-semibold tracking-tight text-foreground">
+              <h3 className="font-semibold tracking-tight text-foreground">
                 {crisis ? "The country has reached a crisis" : event?.title}
               </h3>
               <p className="text-body text-muted">

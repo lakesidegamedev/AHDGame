@@ -1,18 +1,21 @@
 import type { NationalBudgetSeedConfig } from "@/lib/seeds/reference/budgets";
 
-/** South Africa FY1979 budget in ZAR, using 1979 national totals. */
+/**
+ * ZA FY1979 budget. Source: World Bank WDI NY.GDP.MKTP.CD, SP.POP.TOTL and PA.NUS.FCRF, 1979.
+ * USD GDP 63038658088.9; population 28634162; local GDP 53079974907 ZAR.
+ */
 export const ZA_NATIONAL_BUDGET_1979: NationalBudgetSeedConfig = {
   budgetId: "ZA",
   countryId: "ZA",
   fiscalYear: 1979,
-  population: 26_000_000,
-  gdp: 52_920_000_000,
+  population: 28634162,
+  gdp: 53079974907,
   currencyCode: "ZAR",
   economicFactors: {
-    gdpGrowth: 3.0,
-    wageGrowth: 12.0,
-    inflationRate: 13.0,
-    tradeGrowth: 5.0,
+    gdpGrowth: 3,
+    wageGrowth: 12,
+    inflationRate: 13,
+    tradeGrowth: 5,
     lastUpdated: new Date(0),
   },
   taxBaseRatios: {
@@ -22,23 +25,23 @@ export const ZA_NATIONAL_BUDGET_1979: NationalBudgetSeedConfig = {
     importValue: 0.18,
     taxableSales: 0.38,
   },
-  otherRevenue: 2_646_000_000,
+  otherRevenue: 2653998745,
   debt: {
-    principal: 15_876_000_000,
+    principal: 15923992472,
     interestRate: 0.11,
-    ceiling: 25_000_000_000,
+    ceiling: 25075573936,
     ceilingLastRaisedYear: 1979,
   },
   creditRating: "A",
   baselineSpendingByCategory: {
-    defense: 3_175_200_000,
-    socialSecurity: 2_116_800_000,
-    education: 2_910_600_000,
-    healthcare: 1_587_600_000,
-    infrastructure: 4_762_800_000,
-    other: 3_175_200_000,
+    defense: 3184798494,
+    socialSecurity: 2123198996,
+    education: 2919398620,
+    healthcare: 1592399247,
+    infrastructure: 4777197742,
+    other: 3184798494,
   },
-  baselineStateGrants: 2_646_000_000,
+  baselineStateGrants: 2653998745,
   skipLegacyLegislation: true,
   seedTaxRatesOverride: {
     incomeTax: 45,

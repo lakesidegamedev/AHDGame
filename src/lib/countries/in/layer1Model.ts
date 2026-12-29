@@ -1,6 +1,7 @@
 import type { CountryLayer1Model, DemographicPosition } from "@/lib/seeds/international/types";
 import type { EraId } from "@/lib/seeds/presetSelector";
 import { inRegionCensusData2027 } from "./data/inRegionCensusData2027";
+import { inRegionCensusData1979 } from "./data/inRegionCensusData1979";
 
 const IN_GROUP_IDS = [
   "rural_farming_families",
@@ -157,7 +158,7 @@ function inCensus(): CountryLayer1Model["census"] {
 
 /** India joins the full simulation in 2027. */
 export function getInModel(era: EraId): CountryLayer1Model | null {
-  if (era !== "2027") return null;
+  if (era !== "2027" && era !== "1979") return null;
   return {
     countryId: "IN",
     categoryId: "in_voterGroups",
@@ -167,6 +168,6 @@ export function getInModel(era: EraId): CountryLayer1Model | null {
     positions: POSITIONS_2027,
     composition: COMPOSITION,
     defaultLeans: DEFAULT_LEANS,
-    census: inCensus(),
+    census: era === "1979" ? inRegionCensusData1979 : inCensus(),
   };
 }

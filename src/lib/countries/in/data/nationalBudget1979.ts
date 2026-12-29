@@ -1,18 +1,21 @@
 import type { NationalBudgetSeedConfig } from "@/lib/seeds/reference/budgets";
 
-/** India FY1979 union budget in INR, using 1979 national totals. */
+/**
+ * IN FY1979 budget. Source: World Bank WDI NY.GDP.MKTP.CD, SP.POP.TOTL and PA.NUS.FCRF, 1979.
+ * USD GDP 152995442497.7; population 671155747; local GDP 1243208981482 INR.
+ */
 export const IN_NATIONAL_BUDGET_1979: NationalBudgetSeedConfig = {
   budgetId: "IN",
   countryId: "IN",
   fiscalYear: 1979,
-  population: 680_000_000,
-  gdp: 1_820_000_000_000,
+  population: 671155747,
+  gdp: 1243208981482,
   currencyCode: "INR",
   economicFactors: {
     gdpGrowth: 5.5,
-    wageGrowth: 8.0,
-    inflationRate: 9.0,
-    tradeGrowth: 6.0,
+    wageGrowth: 8,
+    inflationRate: 9,
+    tradeGrowth: 6,
     lastUpdated: new Date(0),
   },
   taxBaseRatios: {
@@ -22,23 +25,23 @@ export const IN_NATIONAL_BUDGET_1979: NationalBudgetSeedConfig = {
     importValue: 0.14,
     taxableSales: 0.38,
   },
-  otherRevenue: 91_000_000_000,
+  otherRevenue: 62160449074,
   debt: {
-    principal: 364_000_000_000,
+    principal: 248641796296,
     interestRate: 0.06,
-    ceiling: 600_000_000_000,
+    ceiling: 409849114774,
     ceilingLastRaisedYear: 1979,
   },
   creditRating: "B",
   baselineSpendingByCategory: {
-    defense: 54_600_000_000,
-    socialSecurity: 36_400_000_000,
-    education: 36_400_000_000,
-    healthcare: 36_400_000_000,
-    infrastructure: 127_400_000_000,
-    other: 91_000_000_000,
+    defense: 37296269444,
+    socialSecurity: 24864179630,
+    education: 24864179630,
+    healthcare: 24864179630,
+    infrastructure: 87024628704,
+    other: 62160449074,
   },
-  baselineStateGrants: 145_600_000_000,
+  baselineStateGrants: 99456718519,
   skipLegacyLegislation: true,
   seedTaxRatesOverride: {
     incomeTax: 30,

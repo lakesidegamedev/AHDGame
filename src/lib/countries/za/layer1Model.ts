@@ -1,6 +1,7 @@
 import type { CountryLayer1Model, DemographicPosition } from "@/lib/seeds/international/types";
 import type { EraId } from "@/lib/seeds/presetSelector";
 import { zaRegionCensusData2027 } from "./data/zaRegionCensusData2027";
+import { zaRegionCensusData1979 } from "./data/zaRegionCensusData1979";
 
 const ZA_GROUP_IDS = [
   "gauteng_middle_class",
@@ -159,7 +160,7 @@ function zaCensus(): CountryLayer1Model["census"] {
 
 /** South Africa joins the full simulation in 2027. */
 export function getZaModel(era: EraId): CountryLayer1Model | null {
-  if (era !== "2027") return null;
+  if (era !== "2027" && era !== "1979") return null;
   return {
     countryId: "ZA",
     categoryId: "za_voterGroups",
@@ -169,6 +170,6 @@ export function getZaModel(era: EraId): CountryLayer1Model | null {
     positions: POSITIONS_2027,
     composition: COMPOSITION,
     defaultLeans: DEFAULT_LEANS,
-    census: zaCensus(),
+    census: era === "1979" ? zaRegionCensusData1979 : zaCensus(),
   };
 }

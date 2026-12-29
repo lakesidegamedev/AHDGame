@@ -165,6 +165,10 @@ import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import { reconcileSignedTariffBills } from "@/lib/tariffs/reconcileTariffs";
 import { seedOfficeStates } from "@/lib/governorOffice/seedOfficeStates";
 import { easternBlocCountryIds, seedEasternBlocBudget } from "@/lib/admin/seed/seedEasternBloc";
+import {
+  seedCore1979Budgets,
+  seedCore1979GovernmentFormations,
+} from "@/lib/admin/seed/seedCore1979";
 
 import { seedCountryGameStates } from "@/lib/admin/seed/seedCountryGameStates";
 import { seedMacroCountries } from "@/lib/world/macro";
@@ -295,6 +299,7 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
       ])
     : [null, null];
   const includeColdWarRepublics =
+    preset === "1953-default" &&
     coldWarPreset &&
     (options.freshWorld === true ||
       existingRu?.ruColdWarRepublicRegions === true ||
@@ -360,6 +365,7 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
   await seedIrBudgets(db, resetReference, log, preset);
   await seedMxBudgets(db, resetReference, log, preset);
   await seedZaBudgets(db, resetReference, log, preset);
+  await seedCore1979Budgets(db, resetReference, log, preset);
   await seedArBudgets(db, resetReference, log, preset);
   await seedFrBudgets(db, resetReference, log, preset);
   await seedItBudgets(db, resetReference, log, preset);
@@ -882,6 +888,7 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
     await seedIRGovernmentFormation(db, log, preset);
     await seedMXGovernmentFormation(db, log, preset);
     await seedZAGovernmentFormation(db, log, preset);
+    await seedCore1979GovernmentFormations(db, log, preset);
     await seedARGovernmentFormation(db, log, preset);
   }
 

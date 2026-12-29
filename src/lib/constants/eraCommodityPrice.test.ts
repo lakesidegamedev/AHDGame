@@ -21,7 +21,6 @@ describe("getEraCommodityBasePrice", () => {
       "1991-default",
       "1999-default",
       "2007-default",
-      "1979-default",
       "empty",
       "2019-no-parties",
       "not-a-real-preset",
@@ -31,6 +30,16 @@ describe("getEraCommodityBasePrice", () => {
         const modern = COMMODITY_BASE_PRICES[commodity];
         expect(getEraCommodityBasePrice(modern, preset), `${commodity} @ ${preset}`).toBe(modern);
       }
+    }
+  });
+
+  it("deflates a 1979 world by the era's nominal-money scale", () => {
+    const scale = getEraNominalScale("1979-default");
+    expect(scale).toBeGreaterThan(0.05);
+    expect(scale).toBeLessThan(0.15);
+    for (const commodity of COMMODITY_TYPES) {
+      const modern = COMMODITY_BASE_PRICES[commodity];
+      expect(getEraCommodityBasePrice(modern, "1979-default")).toBeCloseTo(modern * scale, 6);
     }
   });
 

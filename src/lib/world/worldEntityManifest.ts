@@ -718,6 +718,30 @@ export function defineWorldEntityPresetManifest(
 }
 
 const COLD_WAR_PLAYER: CountryId[] = ["US", "UK", "RU", "DD"];
+const COLD_WAR_1979_PLAYER: CountryId[] = [
+  "US",
+  "UK",
+  "RU",
+  "DD",
+  "CN",
+  "DE",
+  "JP",
+  "FR",
+  "BR",
+  "IN",
+  "AU",
+  "UKR",
+  "KR",
+  "TW",
+  "SA",
+  "IR",
+  "TR",
+  "IT",
+  "NG",
+  "MX",
+  "ZA",
+];
+const COLD_WAR_1979_ECONOMY: CountryId[] = ["ES", "SE", "IE", "AT", "FI", "GR"];
 /**
  * Economy-preview Tier-1 roster for Cold War presets.
  * Ireland is economy-preview so its Tier-1 sectors remain investable,
@@ -745,17 +769,6 @@ const COLD_WAR_ECONOMY: CountryId[] = [
   "BAL",
 ];
 const COLD_WAR_HIDDEN_1979: CountryId[] = ["PL", "RO", "YU", "HU", "CS", "BG", "BLR", "BAL"];
-const COLD_WAR_1979_CORE_ECONOMY: CountryId[] = [
-  "UKR",
-  "IN",
-  "AU",
-  "KR",
-  "TW",
-  "SA",
-  "IR",
-  "MX",
-  "ZA",
-];
 const POST_COLD_WAR_PLAYER: CountryId[] = ["US", "UK"];
 const POST_COLD_WAR_ECONOMY: CountryId[] = [
   "FR",
@@ -1003,11 +1016,7 @@ export const WORLD_ENTITY_MANIFESTS: Readonly<Record<string, WorldEntityPresetMa
           // NG is already in COLD_WAR_ECONOMY; IE remains economy-preview in 1979+.
           // AT/FI/GR are full-autonomous in 1953 (promoted from sphere-macro) and
           // full country entries in every later preset.
-          accessMap(
-            COLD_WAR_PLAYER,
-            [...COLD_WAR_ECONOMY, "IE", "AT", "FI", "GR", ...COLD_WAR_1979_CORE_ECONOMY],
-            COLD_WAR_HIDDEN_1979
-          )
+          accessMap(COLD_WAR_1979_PLAYER, COLD_WAR_1979_ECONOMY, COLD_WAR_HIDDEN_1979)
         ),
       })
     ),

@@ -1,6 +1,7 @@
 import type { CountryLayer1Model, DemographicPosition } from "@/lib/seeds/international/types";
 import type { EraId } from "@/lib/seeds/presetSelector";
 import { mxRegionCensusData2027 } from "./data/mxRegionCensusData2027";
+import { mxRegionCensusData1979 } from "./data/mxRegionCensusData1979";
 
 const MX_GROUP_IDS = [
   "cdmx_progressives",
@@ -157,7 +158,7 @@ function mxCensus(): CountryLayer1Model["census"] {
 
 /** Mexico joins the full simulation in 2027. */
 export function getMxModel(era: EraId): CountryLayer1Model | null {
-  if (era !== "2027") return null;
+  if (era !== "2027" && era !== "1979") return null;
   return {
     countryId: "MX",
     categoryId: "mx_voterGroups",
@@ -167,6 +168,6 @@ export function getMxModel(era: EraId): CountryLayer1Model | null {
     positions: POSITIONS_2027,
     composition: COMPOSITION,
     defaultLeans: DEFAULT_LEANS,
-    census: mxCensus(),
+    census: era === "1979" ? mxRegionCensusData1979 : mxCensus(),
   };
 }

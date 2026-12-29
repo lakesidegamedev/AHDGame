@@ -46,6 +46,7 @@ const populationAnchors = {};
 
 const regionBundles = {
   "1953-default": uaRegions1953,
+  "1979-default": uaRegions,
   "2019-default": uaRegions,
   "2027-default": ukrRegions2027,
 };

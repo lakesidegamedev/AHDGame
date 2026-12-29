@@ -1,18 +1,21 @@
 import type { NationalBudgetSeedConfig } from "@/lib/seeds/reference/budgets";
 
-/** Mexico FY1979 budget in MXN, using 1979 oil-boom totals. */
+/**
+ * MX FY1979 budget. Source: World Bank WDI NY.GDP.MKTP.CD and SP.POP.TOTL, 1979; 22.8 old pesos (MXP) per USD.
+ * USD GDP 134531900898.9; population 65648865; local GDP 3067327340496 MXN; 1979 Mexican pesos (MXP) per USD; 1 current MXN = 1,000 MXP..
+ */
 export const MX_NATIONAL_BUDGET_1979: NationalBudgetSeedConfig = {
   budgetId: "MX",
   countryId: "MX",
   fiscalYear: 1979,
-  population: 69_000_000,
-  gdp: 4_172_400_000_000,
+  population: 65648865,
+  gdp: 3067327340496,
   currencyCode: "MXN",
   economicFactors: {
-    gdpGrowth: 9.0,
-    wageGrowth: 18.0,
-    inflationRate: 18.0,
-    tradeGrowth: 10.0,
+    gdpGrowth: 9,
+    wageGrowth: 18,
+    inflationRate: 18,
+    tradeGrowth: 10,
     lastUpdated: new Date(0),
   },
   taxBaseRatios: {
@@ -22,23 +25,23 @@ export const MX_NATIONAL_BUDGET_1979: NationalBudgetSeedConfig = {
     importValue: 0.14,
     taxableSales: 0.36,
   },
-  otherRevenue: 208_620_000_000,
+  otherRevenue: 153366367025,
   debt: {
-    principal: 1_251_720_000_000,
+    principal: 920198202149,
     interestRate: 0.14,
-    ceiling: 2_000_000_000_000,
+    ceiling: 1470293998896,
     ceilingLastRaisedYear: 1979,
   },
   creditRating: "BBB",
   baselineSpendingByCategory: {
-    defense: 125_172_000_000,
-    socialSecurity: 208_620_000_000,
-    education: 250_344_000_000,
-    healthcare: 166_896_000_000,
-    infrastructure: 500_688_000_000,
-    other: 333_792_000_000,
+    defense: 92019820215,
+    socialSecurity: 153366367025,
+    education: 184039640430,
+    healthcare: 122693093620,
+    infrastructure: 368079280860,
+    other: 245386187240,
   },
-  baselineStateGrants: 292_068_000_000,
+  baselineStateGrants: 214712913835,
   skipLegacyLegislation: true,
   seedTaxRatesOverride: {
     incomeTax: 35,

@@ -7,6 +7,7 @@ import { atRegions } from "./data/atRegions";
 import { atRegions1953 } from "./data/atRegions1953";
 import { atStateMetrics } from "./data/atStateMetrics";
 import { atRegionCensusData2027 } from "./data/atRegionCensusData2027";
+import { atRegionCensusData1979 } from "./data/atRegionCensusData1979";
 import {
   AT_ADJACENCY_MAP,
   AT_INCOME_ANCHORS,
@@ -39,6 +40,7 @@ const regionNames: Record<string, string> = Object.fromEntries(
 );
 
 const censusBundles = {
+  "1979-default": atRegionCensusData1979,
   "2027-default": atRegionCensusData2027,
 };
 

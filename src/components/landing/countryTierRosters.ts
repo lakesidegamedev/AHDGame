@@ -29,28 +29,11 @@ export const ECONOMIC_POWER_FEATURE_IDS_BY_PRESET: Readonly<Record<string, reado
   ],
   "1979-default": [
     "040", // AT
-    "076", // BR
-    "156", // CN
     "246", // FI
-    "250", // FR
-    "276", // DE
     "300", // GR
     "372", // IE
-    "380", // IT
-    "392", // JP
-    "566", // NG
     "724", // ES
     "752", // SE
-    "792", // TR
-    "356", // IN
-    "036", // AU
-    "410", // KR
-    "158", // TW
-    "682", // SA
-    "364", // IR
-    "484", // MX
-    "710", // ZA
-    "804", // UKR
   ],
   "1991-default": [
     "040", // AT

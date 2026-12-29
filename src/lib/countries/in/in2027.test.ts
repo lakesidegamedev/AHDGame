@@ -43,10 +43,10 @@ describe("India (IN) 2027-default full-sim NPP country", () => {
     }
   });
 
-  it("is npp in 2027-default, econ in 1979-default and absent in other pre-2027 eras", () => {
+  it("is npp in 2027-default, player in 1979-default and absent in other pre-2027 eras", () => {
     expect(tierFor("2027-default", "IN")).toBe("npp");
     expect(isBackgroundInPreset("2027-default", "IN")).toBe(false);
-    expect(tierFor("1979-default", "IN")).toBe("econ");
+    expect(tierFor("1979-default", "IN")).toBe("player");
     for (const preset of SHIPPING_PRESETS) {
       if (preset === "2027-default" || preset === "1979-default") continue;
       expect(tierFor(preset, "IN"), preset).toBe("absent");

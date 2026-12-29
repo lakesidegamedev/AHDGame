@@ -198,4 +198,19 @@ export const ACKNOWLEDGED_OUTSIDE: ReadonlyArray<{
     country: "UKR",
     why: "Shared Ukraine Layer-1 demographic model is read by the international-model registry and Cold-War republic aggregation, and predates the UKR country-folder conversion; it is model wiring rather than duplicate UKR seed tables.",
   },
+  {
+    file: "src/lib/nationalQuestion/rules/countries/france.ts",
+    country: "FR",
+    why: "National-question scenario rule pack consumed by the shared nationalQuestion engine and grouped with its sibling rule packs; it is rule implementation rather than a duplicate country seed table.",
+  },
+  {
+    file: "src/lib/nationalQuestion/rules/countries/italy.ts",
+    country: "IT",
+    why: "National-question scenario rule pack consumed by the shared nationalQuestion engine and grouped with its sibling rule packs; it is rule implementation rather than a duplicate country seed table.",
+  },
+  {
+    file: "src/lib/nationalQuestion/rules/countries/poland.ts",
+    country: "PL",
+    why: "National-question scenario rule pack consumed by the shared nationalQuestion engine and grouped with its sibling rule packs; it is rule implementation rather than a duplicate country seed table.",
+  },
 ];

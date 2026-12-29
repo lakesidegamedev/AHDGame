@@ -22,6 +22,16 @@ export const NG_REGION_VOTE_SHARES_1953: Record<string, Record<string, number>> 
   SOUTH_EAST: { ncnc: 72, ag: 20, npc: 8 },
 };
 
+/** 1979 Second Republic five-party zonal shares used for party-org seeding. */
+export const NG_REGION_VOTE_SHARES_1979: Record<string, Record<string, number>> = {
+  NORTH_WEST: { npn: 55, prp: 25, gnpp: 10, npp: 7, upn: 3 },
+  NORTH_EAST: { npn: 42, gnpp: 28, prp: 18, npp: 8, upn: 4 },
+  NORTH_CENTRAL: { npn: 45, npp: 25, upn: 15, prp: 10, gnpp: 5 },
+  SOUTH_WEST: { upn: 70, npn: 20, npp: 5, gnpp: 3, prp: 2 },
+  SOUTH_SOUTH: { npn: 42, npp: 38, upn: 15, gnpp: 3, prp: 2 },
+  SOUTH_EAST: { npp: 70, npn: 22, upn: 5, gnpp: 2, prp: 1 },
+};
+
 /**
  * 1991 Third Republic two-party system. SDP (Social Democratic Party) was
  * dominant in the South-West (Abiola's base) and competitive in North-Central;

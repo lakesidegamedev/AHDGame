@@ -21,20 +21,20 @@ import type { OfficeType } from "@/lib/db/types/character";
 describe("getIncomeGdpScalar era parameter (issue #798)", () => {
   it("is neutral for a 1953-scale JP region under its own era", () => {
     const pop = 10_000_000;
-    const gdpMillions1953 = (277 * pop) / 1_000_000;
+    const gdpMillions1953 = (99_584 * pop) / 1_000_000;
     expect(getIncomeGdpScalar(gdpMillions1953, pop, "JP", "1953-default")).toBeCloseTo(1.0);
   });
 
   it("floors the same 1953-scale JP region under the modern default", () => {
     const pop = 10_000_000;
-    const gdpMillions1953 = (277 * pop) / 1_000_000;
+    const gdpMillions1953 = (99_584 * pop) / 1_000_000;
     expect(getIncomeGdpScalar(gdpMillions1953, pop, "JP")).toBe(0.9);
     expect(getIncomeGdpScalar(gdpMillions1953, pop, "JP", "2019-default")).toBe(0.9);
   });
 
   it("is neutral for an average NG region in 1953, 1979, and 2019 eras", () => {
     const pop = 10_000_000;
-    expect(getIncomeGdpScalar((113 * pop) / 1_000_000, pop, "NG", "1953-default")).toBeCloseTo(1.0);
+    expect(getIncomeGdpScalar((40 * pop) / 1_000_000, pop, "NG", "1953-default")).toBeCloseTo(1.0);
     // Post-reconcile crush cell: 324 naira per-capita is the seeded average.
     expect(getIncomeGdpScalar((324 * pop) / 1_000_000, pop, "NG", "1979-default")).toBeCloseTo(1.0);
     expect(
@@ -55,7 +55,7 @@ describe("fund totals era parameter (issue #798)", () => {
     // Same 1953-scale region: neutral scalar under its era, 0.9 floor under
     // modern. Donor/office bonuses are flat, so the era moves the total.
     const pop = 5_000_000;
-    const gdpMillions1953 = (113 * pop) / 1_000_000;
+    const gdpMillions1953 = (40 * pop) / 1_000_000;
     const eraTotal = getTotalFundGeneration(pop, 0, null, gdpMillions1953, "NG", 0, "1953-default");
     const modernTotal = getTotalFundGeneration(pop, 0, null, gdpMillions1953, "NG");
     expect(eraTotal).toBeGreaterThan(modernTotal);
@@ -63,7 +63,7 @@ describe("fund totals era parameter (issue #798)", () => {
 
   it("keeps distribution arithmetic consistent under a historical preset", () => {
     const pop = 5_000_000;
-    const gdpMillions1953 = (277 * pop) / 1_000_000;
+    const gdpMillions1953 = (99_584 * pop) / 1_000_000;
     const dist = calculateFullFundDistribution(
       pop,
       0,
@@ -87,7 +87,7 @@ describe("fund totals era parameter (issue #798)", () => {
       population: 5_000_000,
       donorBaseLevel: 0,
       currentOffice: null,
-      stateGdpMillions: (277 * 5_000_000) / 1_000_000,
+      stateGdpMillions: (99_584 * 5_000_000) / 1_000_000,
       countryId: "JP",
       politicalInfluence: 0,
     } as const;
@@ -107,13 +107,13 @@ describe("fund totals era parameter (issue #798)", () => {
 // stream by the same era value the cost math uses, while preserving the #798
 // within-era regional variance.
 describe("era price level scales income (issue #2119)", () => {
-  // JP 1953-neutral region: per-capita == the 1953 JP baseline (277), so the
+  // JP 1953-neutral region: per-capita == the 1953 JP baseline (99_584), so the
   // within-era GDP scalar is exactly 1 and any movement is the price level.
   const neutralJp1953 = {
     population: 5_000_000,
     donorBaseLevel: 0,
     currentOffice: null,
-    stateGdpMillions: (277 * 5_000_000) / 1_000_000,
+    stateGdpMillions: (99_584 * 5_000_000) / 1_000_000,
     countryId: "JP",
     politicalInfluence: 0,
   } as const;
@@ -130,7 +130,7 @@ describe("era price level scales income (issue #2119)", () => {
         null,
         10,
         5,
-        (277 * 5_000_000) / 1_000_000,
+        (99_584 * 5_000_000) / 1_000_000,
         "JP",
         0,
         "1953-default",
@@ -143,7 +143,7 @@ describe("era price level scales income (issue #2119)", () => {
         null,
         10,
         5,
-        (277 * 5_000_000) / 1_000_000,
+        (99_584 * 5_000_000) / 1_000_000,
         "JP",
         0,
         "1953-default"
@@ -154,7 +154,7 @@ describe("era price level scales income (issue #2119)", () => {
         5_000_000,
         10,
         null,
-        (277 * 5_000_000) / 1_000_000,
+        (99_584 * 5_000_000) / 1_000_000,
         "JP",
         0,
         "1953-default",
@@ -165,7 +165,7 @@ describe("era price level scales income (issue #2119)", () => {
         5_000_000,
         10,
         null,
-        (277 * 5_000_000) / 1_000_000,
+        (99_584 * 5_000_000) / 1_000_000,
         "JP",
         0,
         "1953-default"

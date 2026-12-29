@@ -1,18 +1,21 @@
 import type { NationalBudgetSeedConfig } from "@/lib/seeds/reference/budgets";
 
-/** Taiwan FY1979 budget in TWD, using 1979 national totals. */
+/**
+ * TW FY1979 budget. Source: countryeconomy.com Taiwan 1979 GDP per capita $1,957 and population 17,306,700; 36 TWD/USD official rate.
+ * USD GDP 33869211900.0; population 17306700; local GDP 1219291628400 TWD.
+ */
 export const TW_NATIONAL_BUDGET_1979: NationalBudgetSeedConfig = {
   budgetId: "TW",
   countryId: "TW",
   fiscalYear: 1979,
-  population: 17_500_000,
-  gdp: 1_220_000_000_000,
+  population: 17306700,
+  gdp: 1219291628400,
   currencyCode: "TWD",
   economicFactors: {
-    gdpGrowth: 8.0,
-    wageGrowth: 11.0,
+    gdpGrowth: 8,
+    wageGrowth: 11,
     inflationRate: 9.5,
-    tradeGrowth: 10.0,
+    tradeGrowth: 10,
     lastUpdated: new Date(0),
   },
   taxBaseRatios: {
@@ -22,23 +25,23 @@ export const TW_NATIONAL_BUDGET_1979: NationalBudgetSeedConfig = {
     importValue: 0.22,
     taxableSales: 0.42,
   },
-  otherRevenue: 61_000_000_000,
+  otherRevenue: 60964581420,
   debt: {
-    principal: 244_000_000_000,
+    principal: 243858325680,
     interestRate: 0.1,
-    ceiling: 450_000_000_000,
+    ceiling: 449738715393,
     ceilingLastRaisedYear: 1979,
   },
   creditRating: "A",
   baselineSpendingByCategory: {
-    defense: 122_000_000_000,
-    socialSecurity: 36_600_000_000,
-    education: 61_000_000_000,
-    healthcare: 36_600_000_000,
-    infrastructure: 109_800_000_000,
-    other: 73_200_000_000,
+    defense: 121929162840,
+    socialSecurity: 36578748852,
+    education: 60964581420,
+    healthcare: 36578748852,
+    infrastructure: 109736246556,
+    other: 73157497704,
   },
-  baselineStateGrants: 61_000_000_000,
+  baselineStateGrants: 60964581420,
   skipLegacyLegislation: true,
   seedTaxRatesOverride: {
     incomeTax: 35,

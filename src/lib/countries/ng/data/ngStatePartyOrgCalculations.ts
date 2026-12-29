@@ -29,6 +29,11 @@ const NG_PARTY_SLUG_TO_NAME: Record<string, string> = {
   ncnc: "National Council of Nigeria and the Cameroons",
   ag: "Action Group",
   npc: "Northern People's Congress",
+  npn: "National Party of Nigeria",
+  upn: "Unity Party of Nigeria",
+  npp: "Nigerian Peoples Party",
+  gnpp: "Great Nigeria Peoples Party",
+  prp: "Peoples Redemption Party",
 };
 
 // Zonal vote-share tables live in ngRegionVoteShares.ts (shared with the NG
@@ -36,11 +41,13 @@ const NG_PARTY_SLUG_TO_NAME: Record<string, string> = {
 // importers (seedReadiness audit, etc.).
 export {
   NG_REGION_VOTE_SHARES_1953,
+  NG_REGION_VOTE_SHARES_1979,
   NG_REGION_VOTE_SHARES_1991,
   NG_REGION_VOTE_SHARES_2019,
 } from "@/lib/countries/ng/data/ngRegionVoteShares";
 import {
   NG_REGION_VOTE_SHARES_1953,
+  NG_REGION_VOTE_SHARES_1979,
   NG_REGION_VOTE_SHARES_1991,
   NG_REGION_VOTE_SHARES_2019,
 } from "@/lib/countries/ng/data/ngRegionVoteShares";
@@ -84,9 +91,11 @@ export async function calculateNGStatePartyOrgs(
   const voteShares =
     preset === "1953-default"
       ? NG_REGION_VOTE_SHARES_1953
-      : preset === "1991-default"
-        ? NG_REGION_VOTE_SHARES_1991
-        : NG_REGION_VOTE_SHARES_2019;
+      : preset === "1979-default"
+        ? NG_REGION_VOTE_SHARES_1979
+        : preset === "1991-default"
+          ? NG_REGION_VOTE_SHARES_1991
+          : NG_REGION_VOTE_SHARES_2019;
 
   for (const [regionId, partyVotes] of Object.entries(voteShares)) {
     for (const [partySlug, voteShare] of Object.entries(partyVotes)) {

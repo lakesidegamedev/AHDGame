@@ -7,6 +7,7 @@ import { fiRegions } from "./data/fiRegions";
 import { fiRegions1953 } from "./data/fiRegions1953";
 import { fiStateMetrics } from "./data/fiStateMetrics";
 import { fiRegionCensusData2027 } from "./data/fiRegionCensusData2027";
+import { fiRegionCensusData1979 } from "./data/fiRegionCensusData1979";
 import {
   FI_ADJACENCY_MAP,
   FI_INCOME_ANCHORS,
@@ -39,6 +40,7 @@ const regionNames: Record<string, string> = Object.fromEntries(
 );
 
 const censusBundles = {
+  "1979-default": fiRegionCensusData1979,
   "2027-default": fiRegionCensusData2027,
 };
 

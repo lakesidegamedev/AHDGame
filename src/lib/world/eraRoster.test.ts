@@ -154,7 +154,7 @@ describe("S1 — era roster totality", () => {
       expect([...countriesByTier(preset, "latent")].sort(), preset).toEqual(["BAL", "BLR"]);
     }
     expect(tierFor("1953-default", "UKR")).toBe("npp");
-    expect(tierFor("1979-default", "UKR")).toBe("econ");
+    expect(tierFor("1979-default", "UKR")).toBe("player");
     for (const preset of ["1991-default", "2019-default"] as const) {
       expect(countriesByTier(preset, "latent"), preset).toEqual([]);
       for (const id of ["UKR", "BLR", "BAL"] as const) {

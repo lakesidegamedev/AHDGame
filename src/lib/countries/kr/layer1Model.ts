@@ -1,6 +1,7 @@
 import type { CountryLayer1Model, DemographicPosition } from "@/lib/seeds/international/types";
 import type { EraId } from "@/lib/seeds/presetSelector";
 import { krRegionCensusData2027 } from "./data/krRegionCensusData2027";
+import { krRegionCensusData1979 } from "./data/krRegionCensusData1979";
 
 const KR_GROUP_IDS = [
   "seoul_young_professionals",
@@ -157,7 +158,7 @@ function krCensus(): CountryLayer1Model["census"] {
 
 /** South Korea joins the full simulation in 2027. */
 export function getKrModel(era: EraId): CountryLayer1Model | null {
-  if (era !== "2027") return null;
+  if (era !== "2027" && era !== "1979") return null;
   return {
     countryId: "KR",
     categoryId: "kr_voterGroups",
@@ -167,6 +168,6 @@ export function getKrModel(era: EraId): CountryLayer1Model | null {
     positions: POSITIONS_2027,
     composition: COMPOSITION,
     defaultLeans: DEFAULT_LEANS,
-    census: krCensus(),
+    census: era === "1979" ? krRegionCensusData1979 : krCensus(),
   };
 }

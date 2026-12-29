@@ -7,6 +7,7 @@ import { grRegions } from "./data/grRegions";
 import { grRegions1953 } from "./data/grRegions1953";
 import { grStateMetrics } from "./data/grStateMetrics";
 import { grRegionCensusData2027 } from "./data/grRegionCensusData2027";
+import { grRegionCensusData1979 } from "./data/grRegionCensusData1979";
 import {
   GR_ADJACENCY_MAP,
   GR_INCOME_ANCHORS,
@@ -39,6 +40,7 @@ const regionNames: Record<string, string> = Object.fromEntries(
 );
 
 const censusBundles = {
+  "1979-default": grRegionCensusData1979,
   "2027-default": grRegionCensusData2027,
 };
 

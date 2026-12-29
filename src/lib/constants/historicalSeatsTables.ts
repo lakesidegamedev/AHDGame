@@ -379,7 +379,7 @@ export const RESET_PRESETS: ResetPreset[] = [
     id: "1979-default",
     name: "1979 Start Date - Cold War",
     description:
-      "The Cold War world: US/UK and the USSR are player-enabled; France/Italy/Spain/Sweden/Turkey + China/Japan/Germany(FRG)/Brazil/Nigeria are economy-enabled; East Germany and the Warsaw-Pact bloc (Poland/Romania/Yugoslavia/Hungary/Czechoslovakia/Bulgaria) are NPP-run one-party states; Byelorussia and the Baltics are Soviet union republics inside the USSR, not separate states. Real ~1979 demographics, metrics and budgets per country. Legislatures start vacant (historical seat maps are a follow-up).",
+      "The Cold War world: all 20 core countries are player-enabled; Ireland, Spain, Sweden, Austria, Finland and Greece are economy-preview; East Germany and the Warsaw-Pact bloc (Poland/Romania/Yugoslavia/Hungary/Czechoslovakia/Bulgaria) are NPP-run one-party states; Byelorussia and the Baltics are seeded as latent republics outside the joinable roster. Real ~1979 demographics, metrics and budgets per country. Legislatures start vacant (historical seat maps are a follow-up).",
     countries: presetCountries("1979-default"),
   },
   {
@@ -552,6 +552,19 @@ export const SEAT_GROUPS_1979: SeatGroups = mergeGroups(
   {
     RU: [...SU_SUPREME_SOVIET_1979],
     DD: [...DD_VOLKSKAMMER_1979],
+    BR: [
+      { state: "BR", officeType: "president", party: "br_psd" },
+      { state: "BR", officeType: "vicePresident", party: "br_psd" },
+    ],
+    FR: [{ state: "FR", officeType: "president", party: "fr_udf" }],
+    NG: [
+      { state: "NG", officeType: "president", party: "ng_npn" },
+      { state: "NG", officeType: "vicePresident", party: "ng_npn" },
+    ],
+    KR: [{ state: "KR", officeType: "president", party: "kr_drp" }],
+    TW: [{ state: "TW", officeType: "president", party: "tw_kmt" }],
+    IR: [{ state: "IR", officeType: "president", party: "ir_irp" }],
+    MX: [{ state: "MX", officeType: "president", party: "mx_pri" }],
   },
   byPartyPrefix(BLOC_CHAMBERS_1979, BLOC_PREFIXES)
 );

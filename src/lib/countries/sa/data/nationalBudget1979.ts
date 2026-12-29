@@ -1,39 +1,47 @@
 import type { NationalBudgetSeedConfig } from "@/lib/seeds/reference/budgets";
 
-/** Saudi Arabia FY1979 budget in SAR, using 1979 oil-boom totals. */
+/**
+ * SA FY1979 budget. Source: World Bank WDI NY.GDP.MKTP.CD, SP.POP.TOTL and PA.NUS.FCRF, 1979.
+ * USD GDP 111858444786.2; population 5703698; local GDP 375937962602 SAR.
+ */
 export const SA_NATIONAL_BUDGET_1979: NationalBudgetSeedConfig = {
   budgetId: "SA",
   countryId: "SA",
   fiscalYear: 1979,
-  population: 8_000_000,
-  gdp: 416_250_000_000,
+  population: 5703698,
+  gdp: 375937962602,
   currencyCode: "SAR",
   economicFactors: {
-    gdpGrowth: 8.0,
-    wageGrowth: 9.0,
-    inflationRate: 8.0,
-    tradeGrowth: 10.0,
+    gdpGrowth: 8,
+    wageGrowth: 9,
+    inflationRate: 8,
+    tradeGrowth: 10,
     lastUpdated: new Date(0),
   },
   taxBaseRatios: {
-    taxableIncome: 0.0,
+    taxableIncome: 0,
     corporateProfits: 0.35,
     wagesAndSalaries: 0.12,
     importValue: 0.2,
     taxableSales: 0.15,
   },
-  otherRevenue: 45_000_000_000,
-  debt: { principal: 0, interestRate: 0.05, ceiling: 40_000_000_000, ceilingLastRaisedYear: 1979 },
+  otherRevenue: 40641941903,
+  debt: {
+    principal: 0,
+    interestRate: 0.05,
+    ceiling: 36126170580,
+    ceilingLastRaisedYear: 1979,
+  },
   creditRating: "AA",
   baselineSpendingByCategory: {
-    defense: 45_787_500_000,
-    socialSecurity: 12_487_500_000,
-    education: 16_650_000_000,
-    healthcare: 12_487_500_000,
-    infrastructure: 41_625_000_000,
-    other: 35_381_250_000,
+    defense: 41353175886,
+    socialSecurity: 11278138878,
+    education: 15037518504,
+    healthcare: 11278138878,
+    infrastructure: 37593796260,
+    other: 31954726821,
   },
-  baselineStateGrants: 20_812_500_000,
+  baselineStateGrants: 18796898130,
   skipLegacyLegislation: true,
   seedTaxRatesOverride: {
     incomeTax: 0,
