@@ -5,7 +5,7 @@ export const YUGOSLAVIA_CHAPTERS: readonly QuestionChapterDef[] = [
     id: "yu_between_two_giants",
     fromYear: 1949,
     title: "Between Two Giants",
-    prompt: "Moscow cast Yugoslavia out. Rely on Western aid, or mend the quarrel?",
+    prompt: "Should Yugoslavia work with the West, or mend its quarrel with Moscow?",
     opening: -15,
     left: {
       name: "Work with the West",
@@ -97,7 +97,7 @@ export const YUGOSLAVIA_CHAPTERS: readonly QuestionChapterDef[] = [
     id: "yu_plan_or_market",
     fromYear: 1964,
     title: "Plan or Market",
-    prompt: "Should the state keep planning the economy, or let the market decide?",
+    prompt: "Should the state plan the economy, or should the market decide?",
     opening: 5,
     left: {
       name: "Keep the plan",
@@ -246,9 +246,9 @@ export const YUGOSLAVIA_CHAPTERS: readonly QuestionChapterDef[] = [
         effects: { investorConfidence: 1 },
       },
       {
-        id: "yu_borrowed_money",
-        name: "Borrowed Money",
-        description: "Foreign loans fall due faster than exports grow.",
+        id: "yu_costly_projects",
+        name: "Costly Projects",
+        description: "Big building projects rely on foreign loans.",
         effects: { investorConfidence: -2 },
         endsWhen: {
           lawId: "yu_infrastructure_investment",
@@ -338,9 +338,9 @@ export const YUGOSLAVIA_CHAPTERS: readonly QuestionChapterDef[] = [
         effects: { approval: 2 },
       },
       {
-        id: "yu_prices_by_the_hour",
-        name: "Prices by the Hour",
-        description: "Shops change their labels before lunch.",
+        id: "yu_different_price_tags",
+        name: "Different Price Tags",
+        description: "The same goods cost far more in some republics than in others.",
         effects: { approval: -1, investorConfidence: -2 },
         endsWhen: { lawId: "yu_price_controls", atLeast: 3, text: "Fixed prices end this." },
       },
@@ -367,7 +367,7 @@ export const YUGOSLAVIA_CHAPTERS: readonly QuestionChapterDef[] = [
     id: "yu_the_road_to_europe",
     fromYear: 2009,
     title: "The Road to Europe",
-    prompt: "The neighbors have joined together. Join them, or keep the old freedom?",
+    prompt: "Should Yugoslavia join its European neighbors in one market, or stay outside?",
     opening: -5,
     left: {
       name: "Join the neighbors",
@@ -459,7 +459,8 @@ export const YUGOSLAVIA_CHAPTERS: readonly QuestionChapterDef[] = [
     id: "yu_coast_and_interior",
     fromYear: 2024,
     title: "Coast and Interior",
-    prompt: "The coast grows rich and the interior empties. Share the money, or let it run?",
+    prompt:
+      "Should money from the coast pay for roads and schools inland, or stay where it is earned?",
     opening: -5,
     left: {
       name: "Share it inland",

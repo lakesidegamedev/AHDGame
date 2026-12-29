@@ -4,10 +4,10 @@
  * was settled into lasts through the next.
  *
  * Content rules: describe institutions, laws and circumstances, never a
- * people's character; give each side its strongest honest case and a real cost;
- * name no living or historical politician; use only words, laws and conditions
- * that fit the chapter's years; never assume a real outcome the world may have
- * avoided; `basis` records the history relied on.
+ * people's character; give each side an honest case and a real cost; name no
+ * real politician; fit the chapter's years; never state what the game decides
+ * (majorities, debt, prices, wars, treaties) or a real outcome it may avoid;
+ * `basis` records the history relied on.
  */
 import type { EuropeanTreatyId } from "@/lib/internationalOrganizations/europeanIntegration/rules/integrationLadder";
 import {
