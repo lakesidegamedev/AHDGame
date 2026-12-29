@@ -43,6 +43,9 @@ import { congressionalDistrictsCollection } from "@/lib/db/repositories/congress
 import { statePoliciesCollection } from "@/lib/db/repositories/statePolicies";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { getHeadOfGovernmentCharacterIds } from "@/lib/api/headOfGovernment";
+import { primeCountryStates } from "@/lib/countryState";
+import { preloadManifestoDeliveryModifiers } from "@/lib/elections/manifestos/deliveryApproval";
+import { usesPublicCampaignManifestos } from "@/lib/elections/manifestos/campaigns";
 import { governmentLeaderReference, type LeaderReference } from "@/lib/government/leaderReference";
 import {
   REDISTRICT_AUTHORITY_LAW,
@@ -448,11 +451,14 @@ export async function snapshotApprovalsForTurn(
     }
   }
   try {
-    const headCharsByCountry = await getHeadOfGovernmentCharacterIds(db, plan.ids, {
-      preset: gameStateDoc?.preset,
-      formations: formationsByCountry,
-      presidents,
-    });
+    const [, headCharsByCountry] = await Promise.all([
+      primeCountryStates(db, plan.ids),
+      getHeadOfGovernmentCharacterIds(db, plan.ids, {
+        preset: gameStateDoc?.preset,
+        formations: formationsByCountry,
+        presidents,
+      }),
+    ]);
     const headRefByCountry = new Map<CountryId, LeaderReference | null>();
     for (const id of plan.ids) {
       const charId = headCharsByCountry.get(id) ?? null;
@@ -462,8 +468,27 @@ export async function snapshotApprovalsForTurn(
       );
     }
     world.headRefByCountry = headRefByCountry;
+    const manifestoEntries = plan.ids
+      .filter((id) => usesPublicCampaignManifestos(id))
+      .map((id) => {
+        const head = headRefByCountry.get(id) ?? null;
+        const leaderKey = head
+          ? "kind" in head
+            ? `npp:${head.id.toString()}`
+            : head.toString()
+          : null;
+        return { countryId: id, leaderKey };
+      });
+    if (manifestoEntries.length > 0) {
+      world.manifestoDeliveryByCountry = await preloadManifestoDeliveryModifiers(
+        db,
+        manifestoEntries,
+        turn
+      );
+    }
   } catch {
     // Fall back to per-country lookup inside snapshotApprovalHistory when batched state cannot be read.
+    await primeCountryStates(db, plan.ids);
   }
   const stimulusModifiersByCountry = collectStimulusChecksApprovalModifiers(stimulusPrograms, turn);
   const ratingBefore = new Map(

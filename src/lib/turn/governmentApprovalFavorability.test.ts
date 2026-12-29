@@ -2,13 +2,19 @@ import { describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 
 vi.mock("@/lib/api/headOfGovernment", () => ({
-  getHeadOfGovernmentCharacterId: vi.fn().mockResolvedValue(null),
+  getHeadOfGovernmentCharacterIds: vi.fn().mockResolvedValue(new Map()),
+}));
+vi.mock("@/lib/db/collections/gameState", () => ({
+  getGameStatePreset: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("@/lib/countryState", () => ({
+  primeCountryStates: vi.fn().mockResolvedValue(undefined),
   getCountryState: vi.fn(async (_db: unknown, countryId: string) => ({
     governmentType: countryId === "US" ? "presidential" : "parliamentaryRepublic",
   })),
 }));
+import { getHeadOfGovernmentCharacterIds } from "@/lib/api/headOfGovernment";
+import { primeCountryStates } from "@/lib/countryState";
 import {
   governmentApprovalFavorabilityDrain,
   loadRulingExecutiveParties,
@@ -188,6 +194,12 @@ describe("loadRulingExecutiveParties", () => {
     const db = { collection: vi.fn((name: string) => rows[name]) };
     await expect(loadRulingExecutiveParties(db as never)).resolves.toEqual(
       new Map([["DE", "caretaker-party"]])
+    );
+    expect(primeCountryStates).toHaveBeenCalledWith(db, ["DE"]);
+    expect(getHeadOfGovernmentCharacterIds).toHaveBeenCalledTimes(1);
+    expect(rows.characters.find).toHaveBeenCalledWith(
+      { _id: { $in: [caretaker] } },
+      { projection: { _id: 1, countryId: 1, party: 1 } }
     );
   });
 });

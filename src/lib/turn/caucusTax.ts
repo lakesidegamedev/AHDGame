@@ -99,7 +99,24 @@ export async function processCaucusTax(
   let membersTaxed = 0,
     totalTaxed = 0;
   const now = new Date();
-  await runInLanes(taxedCaucuses, 8, async (candidate) => {
+  const emptyCaucusIds = taxedCaucuses
+    .filter((candidate) => (memberKeysByCaucus.get(String(candidate._id))?.length ?? 0) === 0)
+    .map((candidate) => candidate._id);
+  const populatedCaucuses = taxedCaucuses.filter(
+    (candidate) => (memberKeysByCaucus.get(String(candidate._id))?.length ?? 0) > 0
+  );
+  if (emptyCaucusIds.length > 0) {
+    await caucusesCollection(db).updateMany(
+      {
+        _id: { $in: emptyCaucusIds },
+        disbandedAt: null,
+        taxRate: { $gt: 0 },
+        lastTaxTurn: { $not: { $gte: turnNumber } },
+      },
+      { $set: { lastTaxTurn: turnNumber, updatedAt: now } }
+    );
+  }
+  await runInLanes(populatedCaucuses, 8, async (candidate) => {
     await memberLocks.run(memberKeysByCaucus.get(String(candidate._id)) ?? [], async () => {
       try {
         const result = await withSessionDb(db, async (db) => {

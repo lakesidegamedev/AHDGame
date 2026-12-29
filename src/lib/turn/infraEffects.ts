@@ -125,5 +125,5 @@ async function calculateInfraEffects(
       },
     });
   }
-  if (ops.length) await col.bulkWrite(ops);
+  if (ops.length) await col.bulkWrite(ops, { ordered: false });
 }

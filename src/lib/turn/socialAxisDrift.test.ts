@@ -75,11 +75,29 @@ function harness(opts: {
   const findFilters: Record<string, Record<string, unknown>> = {};
   db.collectionMocks.statePolicies.find = vi
     .fn()
-    .mockImplementation((filter: { stateId: string }) => {
-      findFilters[filter.stateId] = filter;
-      if (filter.stateId === opts.targetNationalStateId) return cursorOf(opts.rows ?? []);
-      return cursorOf([]);
-    });
+    .mockImplementation(
+      (filter: { stateId?: string; $or?: Array<{ stateId: string; enactedTurn: unknown }> }) => {
+        if (Array.isArray(filter.$or)) {
+          for (const clause of filter.$or) findFilters[clause.stateId] = clause;
+          const matchesTarget = filter.$or.some(
+            (clause) => clause.stateId === opts.targetNationalStateId
+          );
+          if (matchesTarget) {
+            return cursorOf(
+              (opts.rows ?? []).map((row) => ({ ...row, stateId: opts.targetNationalStateId }))
+            );
+          }
+          return cursorOf([]);
+        }
+        if (filter.stateId) findFilters[filter.stateId] = filter;
+        if (filter.stateId === opts.targetNationalStateId) {
+          return cursorOf(
+            (opts.rows ?? []).map((row) => ({ ...row, stateId: opts.targetNationalStateId }))
+          );
+        }
+        return cursorOf([]);
+      }
+    );
 
   db.collectionMocks.legislationTypes.find = vi.fn().mockReturnValue(cursorOf(opts.types ?? []));
 
@@ -236,9 +254,10 @@ describe("processSocialAxisDrift", () => {
       types: [],
     });
     await processSocialAxisDrift(h.db as unknown as Db, 200);
-    // BR baseline 0, no laws → position stays 0, watermark advances (self-heal write)
+    // BR baseline 0, no laws -> position stays 0, watermark advances (self-heal write)
     expect(h.patchFor("BR")?.socialAxisPosition).toBe(0);
     expect(h.patchFor("BR")?.socialAxisDriftTurn).toBe(200);
+    expect(h.db.collectionMocks.statePolicies.find).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -414,8 +414,8 @@ export async function generateWealthListSnapshots(currentTurn: number, db?: Db):
 
   // Vital signs reads the current wealth list as soon as the phase finishes.
   const writes = await Promise.allSettled([
-    wealthListHistoryCollection(database).bulkWrite(historyOps),
-    wealthListSnapshotsCollection(database).bulkWrite(snapshotOps),
+    wealthListHistoryCollection(database).bulkWrite(historyOps, { ordered: false }),
+    wealthListSnapshotsCollection(database).bulkWrite(snapshotOps, { ordered: false }),
   ]);
   for (const write of writes) {
     if (write.status === "rejected") throw write.reason;

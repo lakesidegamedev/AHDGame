@@ -492,7 +492,7 @@ export async function processFomcMeetings(
         };
       });
     if (emaOps.length > 0) {
-      await centralBanksCollection(db).bulkWrite(emaOps);
+      await centralBanksCollection(db).bulkWrite(emaOps, { ordered: false });
     }
   });
 

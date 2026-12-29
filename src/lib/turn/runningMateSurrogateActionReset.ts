@@ -90,7 +90,7 @@ export async function resetRunningMateSurrogateActions(
   }
 
   if (bulkOps.length > 0) {
-    await campaignsCollection(db).bulkWrite(bulkOps);
+    await campaignsCollection(db).bulkWrite(bulkOps, { ordered: false });
   }
 
   return { surrogatePoolsReset: bulkOps.length };
