@@ -11,7 +11,10 @@ vi.mock("@/lib/db/sessionDb", async (original) => ({
 
 vi.mock("@/lib/api/requireAuth", () => ({ requireAuth: mocks.requireAuth }));
 vi.mock("@/lib/mongodb", () => ({ getDb: mocks.getDb }));
-vi.mock("@/lib/gameState", () => ({ getGameState: mocks.getGameState }));
+vi.mock("@/lib/gameState", () => ({
+  getGameState: mocks.getGameState,
+  getGameStateCore: mocks.getGameState,
+}));
 vi.mock("@/lib/api/rateLimit", () => ({
   checkRateLimit: () => ({ ok: true }),
   rateLimitResponse: vi.fn(),

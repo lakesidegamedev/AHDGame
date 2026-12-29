@@ -4,7 +4,7 @@ import { ApiError } from "@/lib/api/errors";
 import { actionAuditLogCollection } from "@/lib/db/repositories/actionAuditLog";
 import { usersCollection } from "@/lib/db/repositories/users";
 import { prepareAuditRecord } from "@/lib/audit/recordAudit";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import { loadTurnLengthMinutes } from "@/lib/financialTxLog/expiresAt";
 import { DEFAULT_TURN_LENGTH_MINUTES } from "@/lib/db/types/financialTxLog";
@@ -71,7 +71,7 @@ export async function withAuditedGrant<T>(
   if (problems.length > 0) throw new GrantRefusedError([...new Set(problems)]);
 
   const [state, world, turnLengthMinutes] = await Promise.all([
-    getGameState(db),
+    getGameStateCore(db),
     getGameStatePresetOrDefault(db),
     loadTurnLengthMinutes(db).catch(() => DEFAULT_TURN_LENGTH_MINUTES),
   ]);

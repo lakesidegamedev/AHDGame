@@ -41,7 +41,7 @@ import {
   loadNominationTurnPreloads,
   loadNominationTurnTallies,
 } from "@/lib/congress/nominationTurnPreload";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { nppCabinetVote } from "@/lib/cabinetNominationLifecycle";
 import type { NPP } from "@/lib/db/types/npp";
 import type { ElectedOfficial } from "@/lib/db/types/officials";
@@ -198,7 +198,7 @@ async function processFomcNominationsInTransaction(
   db: Awaited<ReturnType<typeof getDb>>,
   now: Date
 ): Promise<FomcNominationLifecycleResult> {
-  const gameState = await getGameState();
+  const gameState = await getGameStateCore();
   const currentTurn = gameState?.currentTurn ?? 1;
   const result: FomcNominationLifecycleResult = {
     nominationsProcessed: 0,

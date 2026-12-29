@@ -16,9 +16,10 @@ import { ObjectId } from "mongodb";
 // Mock all external dependencies
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 // Avoid pulling the full turn orchestrator (circular import: turnSystem ↔ ukGovernment).
-vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn().mockResolvedValue({ currentTurn: 1 }),
-}));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn().mockResolvedValue({ currentTurn: 1 });
+  return { getGameState: read, getGameStateCore: read };
+});
 vi.mock("@/lib/notifications", () => ({
   createNotifications: vi.fn().mockResolvedValue(undefined),
 }));

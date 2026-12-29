@@ -11,7 +11,7 @@ import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { getCurrentTurn } from "@/lib/currentTurn";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { resolveGameYear } from "@/lib/era/era";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
@@ -97,7 +97,7 @@ export async function listAdvertisingAgreements(corpId: string) {
 
     const corpHex = corp._id.toString();
     const agreements = await getAdvertisingAgreementsForCorp(db, corpHex);
-    const gameState = await getGameState(db);
+    const gameState = await getGameStateCore(db);
     const currentYear = resolveGameYear(gameState ?? {});
     const mediaSectorModelCounts = await countAdvertisingMediaSectorModels(
       db,
@@ -170,7 +170,7 @@ export async function proposeAdvertisingAgreement(request: Request, initiatingCo
       return errorResponse(403, "Advertising agreements are not enabled in this world");
     }
 
-    const currentYear = resolveGameYear((await getGameState(db)) ?? {});
+    const currentYear = resolveGameYear((await getGameStateCore(db)) ?? {});
 
     const body = parsed.data;
     const isSupplierInitiated = !!body.buyerCorpId;

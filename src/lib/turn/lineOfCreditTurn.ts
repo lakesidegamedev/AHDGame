@@ -30,7 +30,7 @@ import {
 import { loadBankingPolicy } from "@/lib/banking/policy";
 import { savingsReadsAuthoritative } from "@/lib/banking/rules/policy";
 import { loadCentralBankPricingAdjustment } from "@/lib/monetaryPolicy/centralBankPricing";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { getCorporationsCollection } from "@/lib/db/collections/corporations";
 import { getCharactersCollection } from "@/lib/db/collections/characters";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
@@ -127,7 +127,7 @@ export async function processLineOfCreditTurn(
   await recoverPendingLoc(db, turn);
 
   const [gameState, centralBankPricing, rates, banks, chars] = await Promise.all([
-    getGameState(db),
+    getGameStateCore(db),
     loadCentralBankPricingAdjustment(db, turn),
     loadExchangeRatesMap(db),
     centralBanksCollection(db).find({}).project({ _id: 1, primeRate: 1 }).toArray(),

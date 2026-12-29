@@ -10,6 +10,7 @@ vi.mock("@/lib/db/runRequiredTransaction", () => ({
 vi.mock("@/lib/mongodb", () => ({ getDb: mocks.getDb }));
 vi.mock("@/lib/gameState", () => ({
   getGameState: async () => ({ currentTurn: 100 }),
+  getGameStateCore: async () => ({ currentTurn: 100 }),
   getCachedGameStateCore: async () => ({ currentTurn: 100 }),
 }));
 vi.mock("@/lib/utils/bannedCharacters", () => ({ getBannedCharacterIds: async () => new Set() }));

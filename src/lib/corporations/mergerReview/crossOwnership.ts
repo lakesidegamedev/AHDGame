@@ -10,7 +10,7 @@ import { mergerReviewsCollection } from "@/lib/db/repositories/mergerReviews";
 import { shareholderVotingPower, totalVotingPower } from "../superShares";
 import { loadReservedCorporatePositions } from "../reservedCorporateHoldings";
 import { resolveMergerAuthority } from "./authority";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { loadCommandEconomyBlockedCountries } from "@/lib/economy/queries/commandEconomyMarketGate";
 
 export function crossOwnershipTermsMatch(
@@ -128,7 +128,7 @@ export async function reviewMarketStake(
       return "allow";
   }
   if (!file) return "required";
-  const game = await getGameState(db);
+  const game = await getGameStateCore(db);
   const authority = await resolveMergerAuthority(db, "US", game?.currentYear ?? null);
   if (!authority || (await loadCommandEconomyBlockedCountries(db, ["US"])).has("US"))
     return "unavailable";

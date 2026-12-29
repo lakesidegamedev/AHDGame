@@ -27,7 +27,7 @@ import { loadUkBrokenPromiseMeter } from "@/lib/countries/uk/manifesto/deliveryM
 import { tickNhsFromBudget } from "@/lib/countries/uk/nhs/nhsStore";
 import { triggerSnapElection } from "@/lib/elections/resolution/snapElection";
 import { canDissolveOnConfidence } from "@/lib/turn/rules/snapElection";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { STARTING_YEAR, TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { calculateFiscalYear } from "@/lib/budget/fiscalYear";
 import {
@@ -95,7 +95,7 @@ export async function tickUkGovernmentGauges(
   now: Date,
   currentTurn?: number
 ): Promise<void> {
-  const nhsGameState = await getGameState(db);
+  const nhsGameState = await getGameStateCore(db);
   const processingTurn = currentTurn ?? nhsGameState?.currentTurn;
   const [approvalDoc, brokenPromiseMeter] = await Promise.all([
     governmentApprovalsCollection(db).findOne({ _id: "UK" }),

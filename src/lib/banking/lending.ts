@@ -26,7 +26,7 @@ import {
   resolveCorpLiquidCurrencyCode,
 } from "@/lib/currency/corporationCapital";
 import { getHomeCurrency } from "@/lib/currency/characterFunds";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { estimatePerTurnCurrencyIncomeHomeFace } from "@/lib/lineOfCredit/currencyIncomeEstimate";
 import { emitTx } from "@/lib/financialTxLog/emit";
 import { isNamedLendingCharter } from "./charterKinds";
@@ -272,7 +272,7 @@ export async function characterIncomeByLoanCurrencies(
   loanCurrencies: readonly CurrencyCode[]
 ): Promise<Partial<Record<CurrencyCode, number>>> {
   if (loanCurrencies.length === 0) return {};
-  const gameState = await getGameState(db);
+  const gameState = await getGameStateCore(db);
   const rates = await loadFxRatesByCurrency(db);
   const rateMap: Partial<Record<CurrencyCode, number>> = {};
   for (const [code, rate] of rates) rateMap[code] = rate;

@@ -38,7 +38,7 @@ import { resolveTreasuryCashOptions } from "@/lib/nationalization/treasuryLedger
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
 import { getBankId } from "@/lib/centralBank/helpers";
 import { resolveFinancePosition } from "@/lib/constants/cabinetMonetary";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import {
   globalResponseRoleFor,
   optionsForGlobalResponder,
@@ -651,7 +651,7 @@ async function answerMultiResponderNodeInTransaction(
   // single-responder ones. Without this a per-country choice could only ever
   // nudge metrics, which is precisely the cosmetic-crisis problem the hook
   // exists to solve.
-  const gameState = option.action || option.campaignCommitment ? await getGameState(db) : null;
+  const gameState = option.action || option.campaignCommitment ? await getGameStateCore(db) : null;
   if (option.action) {
     await runCrisisOptionAction({
       db,
@@ -858,7 +858,7 @@ async function answerChoiceNodeInTransaction(context: DecisionContext): Promise<
   let actionResult: CrisisActionResult = {};
   const chosenOption = currentNode.options?.find((o) => o.optionId === optionId);
   if (crisis && chosenOption?.action) {
-    const gameState = await getGameState(db);
+    const gameState = await getGameStateCore(db);
     actionResult = await runCrisisOptionAction({
       db,
       crisis,

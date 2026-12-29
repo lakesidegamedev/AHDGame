@@ -18,9 +18,10 @@ vi.mock("@/lib/legislationEffects", () => ({
   applyLegislationEffect: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("@/lib/billEnactment", () => ({ onBillEnacted: vi.fn().mockResolvedValue(undefined) }));
-vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn().mockResolvedValue({ currentTurn: 5 }),
-}));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn().mockResolvedValue({ currentTurn: 5 });
+  return { getGameState: read, getGameStateCore: read };
+});
 vi.mock("@/lib/turn/rulingPartyConfidenceTurn", () => ({
   processRulingPartyConfidenceTurn: vi.fn().mockResolvedValue(null),
 }));

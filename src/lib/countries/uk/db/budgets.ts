@@ -1,4 +1,4 @@
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { insertOpenBill } from "@/lib/legislature/commands/insertOpenBill";
 import { withAtomicResult } from "@/lib/db/withAtomicResult";
 import type { Db, ObjectId } from "mongodb";
@@ -303,7 +303,7 @@ export async function compileAndTableBudget(
       if (!compiled.ok) return { ...compiled, status: 400 };
       const saved = await upsertBudgetDraft(db, input);
       if (!saved.ok) return { ...saved, status: 409 };
-      const gameState = await getGameState(db);
+      const gameState = await getGameStateCore(db);
       return tableBudgetWithBillInTransaction(db, {
         ...input,
         currentTurn: gameState?.currentTurn ?? 0,

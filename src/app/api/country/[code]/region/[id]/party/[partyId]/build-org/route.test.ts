@@ -12,7 +12,10 @@ vi.mock("@/lib/db/partyLookup", async () => {
     findPartyBySequentialId: vi.fn(),
   };
 });
-vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn() }));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn();
+  return { getGameState: read, getGameStateCore: read };
+});
 vi.mock("@/lib/parties/commands/spendPoliticalStrength", () => ({
   spendPoliticalStrength: vi.fn(),
   NATIONAL_GEOGRAPHY_SENTINEL: "__national__",

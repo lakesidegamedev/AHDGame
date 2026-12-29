@@ -6,7 +6,7 @@ import { isNppOwned } from "@/lib/corporations/nppOwned";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { resolveGameYear } from "@/lib/era/era";
 import { getStartingYearForPreset, TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { maxTechTierForPreset } from "@/lib/admin/seed/seedMilitaryUnits";
@@ -82,7 +82,7 @@ export async function notifyTenderBidders(
   let supplierAmounts: Record<string, number> = {};
   if (tender.terms.type === "defence") {
     const [game, prices, allocation] = await Promise.all([
-      getGameState(db),
+      getGameStateCore(db),
       loadDefencePriceRatios(db),
       defenceProcurementAllocationsCollection<{
         _id: string;

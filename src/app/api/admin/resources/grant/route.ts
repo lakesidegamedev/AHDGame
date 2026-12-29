@@ -1,4 +1,4 @@
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import {
   loadCampaignCurrencyRates,
   campaignLocalRate,
@@ -44,7 +44,7 @@ export const POST = withAdminRoute(async (auth, request: Request) => {
 
   const db = await getDb();
   const forexEnabled = await isForexEnabled();
-  const preset = (await getGameState(db))?.preset;
+  const preset = (await getGameStateCore(db))?.preset;
   const campaignRates = forexEnabled && funds ? await loadCampaignCurrencyRates(db) : {};
 
   // Build the aggregation pipeline $set stage

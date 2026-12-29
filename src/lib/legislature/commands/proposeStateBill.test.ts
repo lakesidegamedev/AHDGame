@@ -14,9 +14,10 @@ import { BILL_PROPOSE_ACTION_COST, getProvisionCostTotal } from "@shared/constan
 vi.mock("@/lib/countryState", () => ({
   getCountryState: vi.fn().mockResolvedValue({ governmentType: "onePartyState" }),
 }));
-vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn().mockResolvedValue({ currentTurn: 100 }),
-}));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn().mockResolvedValue({ currentTurn: 100 });
+  return { getGameState: read, getGameStateCore: read };
+});
 vi.mock("@/lib/resetLegislation/loadReviewedCatalog", () => ({
   loadReviewedLawCatalog: vi.fn(),
 }));

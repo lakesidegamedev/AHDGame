@@ -22,7 +22,10 @@ vi.mock("@/lib/api/corporations/resolveQuery", () => ({
   resolveCorporation: vi.fn(),
   requireCeo: vi.fn().mockReturnValue(null),
 }));
-vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn() }));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn();
+  return { getGameState: read, getGameStateCore: read };
+});
 vi.mock("@/lib/corporations/shareTradeHistory", () => ({ recordShareTrade: vi.fn() }));
 vi.mock("@/lib/corporations/cleanupShareMarketActivity", () => ({
   cleanupShareMarketActivityForCorporationTargets: vi.fn().mockResolvedValue({

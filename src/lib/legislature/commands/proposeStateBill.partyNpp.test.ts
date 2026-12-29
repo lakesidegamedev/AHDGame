@@ -18,9 +18,10 @@ vi.mock("../queries/partyNppProposalAccess", () => ({ resolvePartyNppProposalAcc
 vi.mock("@/lib/countryState", () => ({
   getCountryState: vi.fn().mockResolvedValue({ governmentType: "democracy" }),
 }));
-vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn().mockResolvedValue({ currentTurn: 100 }),
-}));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn().mockResolvedValue({ currentTurn: 100 });
+  return { getGameState: read, getGameStateCore: read };
+});
 vi.mock("./validateStateBillProvisions", () => ({ validateStateBillProvisions: vi.fn() }));
 describe("Chair-directed regional proposal command", () => {
   const chair = new ObjectId(),

@@ -5,7 +5,10 @@ import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemor
 import { fileArticlesOfImpeachment } from "./fileArticles";
 import { processImpeachmentLifecycle } from "@/lib/turn/impeachmentLifecycle";
 
-vi.mock("@/lib/gameState", () => ({ getGameState: async () => ({ currentTurn: 100 }) }));
+vi.mock("@/lib/gameState", () => ({
+  getGameState: async () => ({ currentTurn: 100 }),
+  getGameStateCore: async () => ({ currentTurn: 100 }),
+}));
 vi.mock("@/lib/impeachment/autoVoteNpps", () => ({
   autoVoteNppsForImpeachmentStage: async (
     _db: unknown,

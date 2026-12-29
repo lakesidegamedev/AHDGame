@@ -24,7 +24,10 @@ vi.mock("@/lib/api/corporations/resolveQuery", () => ({
   resolveCorporation: vi.fn(),
   requireCeo: vi.fn(),
 }));
-vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn() }));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn();
+  return { getGameState: read, getGameStateCore: read };
+});
 vi.mock("@/lib/countryAccess", () => ({
   getCountryAccess: vi.fn().mockResolvedValue({ econOnly: false }),
 }));

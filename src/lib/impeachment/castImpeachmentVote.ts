@@ -9,7 +9,7 @@ import {
 } from "@/lib/legislature/chamberOfficeType";
 import { getSubNationalLegislatureKey } from "@/lib/constants/countries";
 import { buildEmbeddedVoteTallyUpdate } from "@/lib/votes/embeddedVoteTally";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { badRequest, forbidden, notFound } from "@/lib/api/errors";
 import { clearWhippedFromVote } from "@/lib/congress/clearWhippedVote";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
@@ -69,7 +69,7 @@ export async function castImpeachmentVote(
     );
   }
 
-  const currentTurn = (await getGameState(db))?.currentTurn ?? 0;
+  const currentTurn = (await getGameStateCore(db))?.currentTurn ?? 0;
   const endsOnTurn =
     stage === "house" ? impeachment.houseVotingEndsOnTurn : impeachment.senateVotingEndsOnTurn;
   if (endsOnTurn != null && currentTurn > endsOnTurn) {

@@ -11,9 +11,10 @@ import type { AuthUser } from "@/lib/auth";
 import type { Character } from "@/lib/db/types/character";
 import type { Bill } from "@/lib/db/types/legislation";
 
-vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn().mockResolvedValue({ currentTurn: 5 }),
-}));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn().mockResolvedValue({ currentTurn: 5 });
+  return { getGameState: read, getGameStateCore: read };
+});
 vi.mock("@/lib/countryState", () => ({
   // Non-one-party so the banned-party guard short-circuits without DB lookups.
   getCountryState: vi.fn().mockResolvedValue({ governmentType: "republic" }),

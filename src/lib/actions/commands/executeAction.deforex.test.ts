@@ -19,9 +19,10 @@ vi.mock("@/lib/campaigns/nationalGdpBasis", async () => {
     ),
   };
 });
-vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn().mockResolvedValue({ currentTurn: 1, preset: undefined }),
-}));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn().mockResolvedValue({ currentTurn: 1, preset: undefined });
+  return { getGameState: read, getGameStateCore: read };
+});
 vi.mock("@/lib/currency/featureFlag", () => ({
   isForexEnabled: vi.fn().mockResolvedValue(true),
 }));

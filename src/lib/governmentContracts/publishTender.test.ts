@@ -22,6 +22,7 @@ vi.mock("@/lib/notifications", () => ({ createNotifications: vi.fn() }));
 const world = vi.hoisted(() => ({ preset: "1953-default" }));
 vi.mock("@/lib/gameState", () => ({
   getGameState: async () => ({ currentTurn: 1, preset: world.preset }),
+  getGameStateCore: async () => ({ currentTurn: 1, preset: world.preset }),
 }));
 vi.mock("@/lib/turn/ensureFederalBudget", () => ({
   ensureFederalBudget: async (db: Db, countryId: string) =>

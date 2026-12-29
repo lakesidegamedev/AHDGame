@@ -12,7 +12,7 @@ import {
 import type { CountryId } from "@/lib/constants/countries";
 import { computeParliamentaryGovernmentTally } from "@/lib/congress/governmentVoteBreakdown";
 import { sendCountryGameEvent, DISCORD_COLORS } from "@/lib/discordWebhooks";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { createNotifications } from "@/lib/notifications";
 import {
   loadRuntimeCountryOffices,
@@ -125,7 +125,7 @@ export async function resolveParliamentaryAppointmentVoteInTransaction(
       );
     }
 
-    const gameState = await getGameState();
+    const gameState = await getGameStateCore();
 
     // Recalculate totalSeatsSupporting from the coalition/party that won the vote
     const existing = await govColl.findOne({ _id: countryId });

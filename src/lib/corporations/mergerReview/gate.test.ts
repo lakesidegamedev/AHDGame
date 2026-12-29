@@ -6,9 +6,10 @@ import { withSessionDb } from "@/lib/db/sessionDb";
 import { createNotification } from "@/lib/notifications";
 import type { MergerReview } from "@/lib/db/types/mergerReview";
 
-vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn().mockResolvedValue({ currentYear: 1953 }),
-}));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn().mockResolvedValue({ currentYear: 1953 });
+  return { getGameState: read, getGameStateCore: read };
+});
 vi.mock("@/lib/market/featureFlag", () => ({
   getMarketSystemModeForDb: vi.fn().mockResolvedValue("off"),
   marketAtLeast: () => false,

@@ -4,7 +4,7 @@ import { createNotification } from "@/lib/notifications";
 import { clearWhippedFromVote } from "@/lib/congress/clearWhippedVote";
 import { buildEmbeddedVoteTallyUpdate } from "@/lib/votes/embeddedVoteTally";
 import { getGameTime } from "@/lib/time/gameTime";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { checkAppointmentEligibility, isVoteClosed } from "@/lib/turn/parliamentaryGovernment";
 import {
   previewSnapElection,
@@ -585,7 +585,7 @@ async function proposeNoConfidenceInTransaction(
     throw forbidden("Only the ruling party may move a vote of no confidence in this country.");
   }
 
-  const currentTurn = (await getGameState(db))?.currentTurn ?? 0;
+  const currentTurn = (await getGameStateCore(db))?.currentTurn ?? 0;
   const lastVote = await getNoConfidenceVotesCollection(db)
     .find({ countryId })
     .sort({ turnProposed: -1 })

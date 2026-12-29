@@ -11,7 +11,7 @@
  * NPP auto-voting is handled by the unified nppBehavior phase (src/lib/turn/nppBehavior.ts).
  */
 import { getDb } from "@/lib/mongodb";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { runBillLifecycle, type BillLifecycleResult } from "@/lib/turn/billLifecycle/engine";
 import { US_NATIONAL_CONFIG } from "@/lib/countries/us/elections/billLifecycle";
 import type { BillLifecycleRuntimeContext } from "@/lib/turn/billLifecycle/types";
@@ -30,6 +30,6 @@ export async function processBillLifecycle(
   context?: BillLifecycleRuntimeContext
 ): Promise<BillLifecycleResult> {
   const db = context?.db ?? (await getDb());
-  const currentTurn = context?.currentTurn ?? (await getGameState())?.currentTurn ?? 1;
+  const currentTurn = context?.currentTurn ?? (await getGameStateCore())?.currentTurn ?? 1;
   return runBillLifecycle(db, US_NATIONAL_CONFIG, now, currentTurn, context?.preset, context?.rng);
 }

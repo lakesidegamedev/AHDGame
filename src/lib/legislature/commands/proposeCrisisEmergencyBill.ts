@@ -3,7 +3,7 @@ import { ObjectId, type Db } from "mongodb";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getNationalDocId } from "@/lib/constants/nationalScope";
 import type { Bill, BillChamber } from "@/lib/db/types/legislation";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 
 /** Fast-track window, in turns, for a bill answering a live crisis. */
 export const EMERGENCY_BILL_VOTING_TURNS = 12;
@@ -32,7 +32,7 @@ export async function proposeCrisisEmergencyBill(
 ): Promise<ObjectId> {
   const chamberKey = COUNTRY_CONFIGS[input.countryId].legislature.lowerChamber.key as BillChamber;
   const now = new Date();
-  const currentTurn = (await getGameState(db))?.currentTurn ?? 0;
+  const currentTurn = (await getGameStateCore(db))?.currentTurn ?? 0;
   const stateId = getNationalDocId(input.countryId) ?? `${input.countryId.toLowerCase()}_national`;
 
   const bill: Omit<Bill, "_id"> = {

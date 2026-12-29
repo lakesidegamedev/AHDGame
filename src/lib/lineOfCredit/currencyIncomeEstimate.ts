@@ -5,7 +5,7 @@ import type { Character } from "@/lib/db/types/character";
 import type { FinancialTxLogEntry } from "@/lib/db/types/financialTxLog";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { getHomeCurrency } from "@/lib/currency/characterFunds";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { fromInternalUnits, toInternalUnits } from "./locMath";
 import { financialTxLogCollection } from "@/lib/db/repositories/financialTxLog";
 
@@ -32,7 +32,7 @@ export async function estimatePerTurnCurrencyIncomeHomeFace(
   rates: Partial<Record<CurrencyCode, number>>,
   gameState?: IncomeWindowClock & { preset?: string }
 ): Promise<number> {
-  const state = gameState ?? (await getGameState(db));
+  const state = gameState ?? (await getGameStateCore(db));
   const home = getHomeCurrency(character, state?.preset);
   const rateHome = rates[home] ?? 1;
   const {

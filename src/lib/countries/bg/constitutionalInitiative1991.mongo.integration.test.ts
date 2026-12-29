@@ -14,7 +14,10 @@ const game = { preset: "1991-default" },
   now = new Date("2026-10-03T00:00:00Z");
 type Row = { _id: string; [key: string]: unknown };
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn(), getMongoClient: vi.fn() }));
-vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn() }));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn();
+  return { getGameState: read, getGameStateCore: read };
+});
 vi.mock("@/lib/notifications", () => ({ createNotifications: vi.fn() }));
 vi.mock("@/lib/legislationEffects", () => ({
   applyLegislationEffect: vi.fn().mockResolvedValue(undefined),

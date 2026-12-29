@@ -7,7 +7,7 @@ import { requireCorporationActionsEnabled } from "@/lib/api/requireCorporationAc
 import { parseJsonBody } from "@/lib/api/validate";
 import { corporateCreditSchema } from "@/lib/api/schemas/bonds";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import { getCachedGameStateCore, getGameState } from "@/lib/gameState";
+import { getCachedGameStateCore, getGameStateCore } from "@/lib/gameState";
 import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
 import { isCeoActor } from "@/lib/corporations/ceoActor";
 import type { Bond } from "@/lib/db/types/bond";
@@ -658,7 +658,7 @@ export async function POST(request: Request, { params }: RouteParams) {
     if (ceoCheck) return ceoCheck;
 
     if ("action" in parsed.data) {
-      const state = await getGameState(db);
+      const state = await getGameStateCore(db);
       if (!state) return errorResponse(409, "Cannot confirm current turn.");
       const result = await changeSba(
         db,
@@ -700,7 +700,7 @@ export async function POST(request: Request, { params }: RouteParams) {
         );
       }
 
-      const gameState = await getGameState(db);
+      const gameState = await getGameStateCore(db);
       const currentTurn = gameState?.currentTurn ?? 1;
 
       // Check cooldown (private corps have a halved cooldown).

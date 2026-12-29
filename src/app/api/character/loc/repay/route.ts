@@ -22,7 +22,7 @@ import { isLineOfCreditEnabled } from "@/lib/lineOfCredit/featureFlag";
 import { getPersonalBalance } from "@/lib/currency/characterFunds";
 import { CURRENCY_SYMBOLS } from "@/lib/constants/currencies";
 import { normalizeSavingsMutationAmount } from "@/lib/api/savings/savingsAmount";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import {
   loadLocSettlement,
   settleLocPlan,
@@ -146,7 +146,7 @@ export async function POST(request: Request) {
     const clearFreeze = loc.drawFrozen === true && postArrearsTotal <= 0;
 
     const now = new Date(),
-      turn = (await getGameState())?.currentTurn ?? 0;
+      turn = (await getGameStateCore())?.currentTurn ?? 0;
     const newPrincipal = { ...principal },
       newArrears = { ...arrears };
     if (principal[c]! - takeB > 0) newPrincipal[c] = principal[c]! - takeB;

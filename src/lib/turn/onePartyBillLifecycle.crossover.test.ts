@@ -16,9 +16,10 @@ import type { Bill } from "@/lib/db/types";
 import { processOnePartyBillLifecycleForCountry } from "./onePartyBillLifecycle";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
-vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn().mockResolvedValue({ currentTurn: 100 }),
-}));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn().mockResolvedValue({ currentTurn: 100 });
+  return { getGameState: read, getGameStateCore: read };
+});
 vi.mock("@/lib/countryState", () => ({
   getCountryState: vi.fn().mockResolvedValue({ governmentType: "onePartyState" }),
 }));

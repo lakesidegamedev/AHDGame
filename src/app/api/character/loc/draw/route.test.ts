@@ -35,9 +35,10 @@ vi.mock("@/lib/api/rateLimit", () => ({
   rateLimitResponse: vi.fn(),
 }));
 
-vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn(),
-}));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn();
+  return { getGameState: read, getGameStateCore: read };
+});
 
 vi.mock("@/lib/lineOfCredit/settlement", () => ({
   loadLocSettlement: vi.fn().mockResolvedValue(null),

@@ -22,7 +22,7 @@ import {
 } from "@/lib/corporations/sectorProfitBasis";
 import { corporateCashArrearsAnchor } from "@/lib/bonds/corporateCredit";
 import { loadWorldEraUnitScale } from "@/lib/currency/gdpAnchorRate";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { getCurrentTurn } from "@/lib/currentTurn";
 import {
   EQUITY_CASHOUT_LIMITS_STAGE,
@@ -150,7 +150,7 @@ export async function loadCorpBookBasisById(
       )
       .toArray(),
     exchangeRatesCollection(db).find({}).toArray(),
-    getGameState(db),
+    getGameStateCore(db),
     loadWorldEraUnitScale(db),
   ]);
   const fx = new Map<CurrencyCode, number>(

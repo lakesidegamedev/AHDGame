@@ -7,7 +7,7 @@ import {
   defenceSupplierCapShare,
 } from "@/lib/military/defenceContractLimits";
 import { ensureFederalBudget } from "@/lib/turn/ensureFederalBudget";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { resolveDefenseLineFrom } from "@/lib/turn/defenseEnvelope";
 import { resolveFillEligibility, FILL_REASON_TEXT } from "@/lib/military/defenceFillEligibility";
@@ -360,6 +360,6 @@ async function reserveQuota(input: {
 
 /** The country's budget, healed where the appropriation has never been initialised. */
 async function ensureBudget(db: Db, countryId: string) {
-  const state = await getGameState(db);
+  const state = await getGameStateCore(db);
   return ensureFederalBudget(db, countryId as CountryId, state?.preset ?? DEFAULT_SEED_PRESET);
 }

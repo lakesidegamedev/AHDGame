@@ -3,7 +3,7 @@
  * routes stay thin and agree on flags, eligibility and revenue figures.
  */
 import { ObjectId, type Db } from "mongodb";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { getCurrentTurn } from "@/lib/currentTurn";
 import { loadValuationFxRates } from "@/lib/currency/corporationCapital";
 import { getMarketSystemMode, marketAtLeast } from "@/lib/market/featureFlag";
@@ -37,7 +37,7 @@ export async function loadVentureContext(db: Db, corporation: Corporation) {
       .toArray(),
     loadValuationFxRates(db),
     getCurrentTurn(db),
-    getGameState(db),
+    getGameStateCore(db),
     ventureDomainsEnabled(db),
   ]);
   const eligibility = {

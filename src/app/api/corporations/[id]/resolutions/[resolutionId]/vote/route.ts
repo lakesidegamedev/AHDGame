@@ -7,7 +7,7 @@ import { z } from "zod";
 import { getDb } from "@/lib/mongodb";
 import { getAuthUser } from "@/lib/auth";
 import { getCharacterByUserId } from "@/lib/db/characterLookup";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { errorResponse, handleRouteError } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
@@ -37,7 +37,7 @@ export async function POST(request: Request, { params }: Params) {
         projection: { resolutions: 1, shareholders: 1 },
       }),
       getCharacterByUserId(db, user.userId),
-      getGameState(db),
+      getGameStateCore(db),
     ]);
     if (!corp) return errorResponse(404, "Corporation not found");
     if (!character) return errorResponse(403, "A character is required to vote");

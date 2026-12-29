@@ -4,7 +4,7 @@ import { requireAuth } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { getDb } from "@/lib/mongodb";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getBankId, getMonetaryPolicyScope } from "@/lib/centralBank/helpers";
 import type { GameConfig } from "@/lib/db/types/gameConfig";
@@ -53,7 +53,7 @@ export async function POST(request: Request, context: { params: Promise<{ code: 
     const db = await getDb();
     const [bank, gameState, budget, config] = await Promise.all([
       centralBanksCollection(db).findOne({ _id: getBankId(countryId) }),
-      getGameState(db),
+      getGameStateCore(db),
       federalBudgetCollection(db).findOne({ _id: getNationalBudgetId(countryId) } as {
         _id: "federal";
       }),

@@ -13,7 +13,7 @@ import { militaryPriceAnchor } from "@/lib/military/procurement";
 import { lotPriceBand, lotProductionCost } from "@/lib/military/defenceLotEconomics";
 import { loadDefencePriceRatios } from "@/lib/military/defencePriceRatios";
 import { ensureFederalBudget } from "@/lib/turn/ensureFederalBudget";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { maxTechTierForPreset } from "@/lib/admin/seed/seedMilitaryUnits";
 import { resolveGameYear } from "@/lib/era/era";
@@ -52,7 +52,7 @@ export async function automatedDefenceBids(
         { projection: { corporationId: 1, strategyId: 1, revenue: 1 } }
       )
       .toArray(),
-    getGameState(db),
+    getGameStateCore(db),
     loadDefencePriceRatios(db),
   ]);
   const budget = await ensureFederalBudget(db, t.countryId, state?.preset ?? DEFAULT_SEED_PRESET);

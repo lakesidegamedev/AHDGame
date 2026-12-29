@@ -22,7 +22,7 @@ import {
   atomicallyDebitCorpLiquidCapital,
   refundCorpLiquidCapital,
 } from "@/lib/financialTxLog/atomicCashGuard";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { logger } from "@/lib/observability/logger";
 import { resolveCrisisDefinition } from "@/lib/turn/crisisV2/ensureContent";
 import { leverBlock } from "./availability";
@@ -419,7 +419,7 @@ export async function checkLeverEligibility(
   );
   if (!actor) return fail("not_found", "No such character");
 
-  const turn = (await getGameState(db))?.currentTurn ?? 0;
+  const turn = (await getGameStateCore(db))?.currentTurn ?? 0;
   const holder = actor._id.toString();
   const block = leverBlock(
     crisis.v2,

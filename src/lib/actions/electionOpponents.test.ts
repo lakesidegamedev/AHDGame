@@ -13,7 +13,10 @@ vi.mock("@/lib/time/gameTime", () => ({
 vi.mock("@/lib/actions/prevElectionPartyShares", () => ({
   getLastElectionPartyShares: async () => null,
 }));
-vi.mock("@/lib/gameState", () => ({ getGameState: async () => ({ currentTurn: 10 }) }));
+vi.mock("@/lib/gameState", () => ({
+  getGameState: async () => ({ currentTurn: 10 }),
+  getGameStateCore: async () => ({ currentTurn: 10 }),
+}));
 beforeEach(() => vi.clearAllMocks());
 it.each([false, true])(
   "prefers the next local race in either database order (%s)",

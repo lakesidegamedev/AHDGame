@@ -9,9 +9,10 @@ vi.mock("@/lib/api/requireAuth", () => ({
 vi.mock("@/lib/db/characterLookup", () => ({
   getCharacterByUserId: vi.fn(),
 }));
-vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn(),
-}));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn();
+  return { getGameState: read, getGameStateCore: read };
+});
 vi.mock("@/lib/currency/featureFlag", () => ({
   isForexEnabled: vi.fn().mockResolvedValue(true),
 }));

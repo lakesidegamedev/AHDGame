@@ -10,6 +10,7 @@ import { createNotifications } from "@/lib/notifications";
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/gameState", () => ({
   getGameState: vi.fn(async () => ({ currentTurn: 10 })),
+  getGameStateCore: vi.fn(async () => ({ currentTurn: 10 })),
   getCachedGameStateCore: vi.fn(async () => ({ currentTurn: 10 })),
 }));
 vi.mock("@/lib/notifications", () => ({ createNotifications: vi.fn(async () => {}) }));

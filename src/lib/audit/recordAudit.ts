@@ -5,7 +5,7 @@ import { getDb } from "@/lib/mongodb";
 import { getActionAuditLogCollection } from "@/lib/db/collections/actionAuditLog";
 import { isAuditLogEnabled } from "@/lib/audit/featureFlag";
 import { getAuditRequestContext } from "@/lib/observability/context";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { loadTurnLengthMinutes } from "@/lib/financialTxLog/expiresAt";
 import { DEFAULT_TURN_LENGTH_MINUTES } from "@/lib/db/types/financialTxLog";
 import { shouldMirrorMoneyAudit } from "@/lib/audit/moneyMirrorPolicy";
@@ -183,7 +183,7 @@ async function flush(): Promise<void> {
     let fallbackTurn: number | undefined;
     if (batch.some((entry) => entry.turn === undefined)) {
       try {
-        const gs = await getGameState(db);
+        const gs = await getGameStateCore(db);
         fallbackTurn = gs?.currentTurn ?? 0;
       } catch {
         fallbackTurn = 0;

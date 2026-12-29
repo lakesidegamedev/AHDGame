@@ -12,7 +12,10 @@ vi.mock("@/lib/legislationEffects", () => ({
   applyLegislationEffect: vi.fn(async () => undefined),
 }));
 vi.mock("@/lib/billEnactment", () => ({ onBillEnacted: vi.fn(async () => undefined) }));
-vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn(async () => ({ currentTurn: 42 })) }));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn(async () => ({ currentTurn: 42 }));
+  return { getGameState: read, getGameStateCore: read };
+});
 vi.mock("@/lib/analytics/serverPosthog", () => ({
   captureServerGameEvent: vi.fn(async () => undefined),
   flushServerPosthog: vi.fn(async () => undefined),

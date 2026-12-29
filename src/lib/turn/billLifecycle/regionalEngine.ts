@@ -7,7 +7,7 @@ import type { StateBill, State, ElectedOfficial, Character, GameState } from "@/
 import type { ScopedVoteOfficial } from "@/lib/congress/billVoting";
 import { createNotifications, type NotificationInput } from "@/lib/notifications";
 import { applyEnactedBillEffects } from "@/lib/legislature/commands/applyEnactedBillEffects";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { resolveLegislativeRedraw } from "@/lib/redistricting/legislativeRedraw";
 import type { CountryId } from "@/lib/constants/countries";
 import { didPass } from "@/lib/billLifecycleHelpers";
@@ -295,7 +295,7 @@ export async function processStateBillTimers(
   const db = context?.db ?? (await getDb());
   const gameStateGov: LifecycleGameState | null = context
     ? { currentTurn: context.currentTurn, preset: context.preset }
-    : await getGameState();
+    : await getGameStateCore();
   const currentTurnGov = gameStateGov?.currentTurn ?? 1;
   let billsProcessed = 0;
   const resolutionCache: RegionalResolutionCache = {

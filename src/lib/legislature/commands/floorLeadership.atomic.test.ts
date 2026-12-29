@@ -6,9 +6,10 @@ import type { Bill } from "@/lib/db/types/legislation";
 import { createTransactionalMemoryDb } from "@/lib/test-utils/transactionalMemoryDb";
 import { performNationalBillAction } from "./nationalBillActions";
 
-vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn().mockResolvedValue({ currentTurn: 10 }),
-}));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn().mockResolvedValue({ currentTurn: 10 });
+  return { getGameState: read, getGameStateCore: read };
+});
 vi.mock("@/lib/countries/runtimeOffices", async () => {
   const { COUNTRY_CONFIGS } = await import("@/lib/constants/countries");
   return { loadRuntimeCountryOffices: vi.fn().mockResolvedValue({ config: COUNTRY_CONFIGS.US }) };

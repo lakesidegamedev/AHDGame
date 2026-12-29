@@ -14,7 +14,10 @@ vi.mock(
   "@/lib/api/commands/country/[code]/executive/cabinet/[positionId]/defence-contracts/handlers",
   () => ({ requireDefenceHolder: ctx.guard })
 );
-vi.mock("@/lib/gameState", () => ({ getGameState: ctx.state }));
+vi.mock("@/lib/gameState", () => ({
+  getGameState: ctx.state,
+  getGameStateCore: ctx.state,
+}));
 vi.mock("@/lib/turn/ensureFederalBudget", () => ({ ensureFederalBudget: ctx.budget }));
 vi.mock("@/lib/turn/defenseEnvelope", () => ({ resolveDefenseLineFrom: () => 5_000_000_000 }));
 vi.mock("@/lib/turn/defenceBoardTurn", () => ({

@@ -15,7 +15,7 @@ import { lotPrice } from "@/lib/military/arsenal";
 import { lotProductionCost, lotPriceBand } from "@/lib/military/defenceLotEconomics";
 import { loadDefencePriceRatios } from "@/lib/military/defencePriceRatios";
 import { ensureFederalBudget } from "@/lib/turn/ensureFederalBudget";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { maxTechTierForPreset } from "@/lib/admin/seed/seedMilitaryUnits";
 import { resolveGameYear } from "@/lib/era/era";
@@ -73,7 +73,7 @@ export async function validateBid(
   );
   if (!sector)
     throw new ContractError("The selected defence plant does not belong to this corporation.");
-  const state = await getGameState(db);
+  const state = await getGameStateCore(db);
   const budget = await ensureFederalBudget(db, t.countryId, state?.preset ?? DEFAULT_SEED_PRESET);
   if (!budget) throw new ContractError("No national budget is available.");
   const year =

@@ -27,9 +27,10 @@ import { logger } from "@/lib/observability/logger";
 vi.mock("@/lib/db/runRequiredTransaction", () => ({
   runRequiredTransaction: vi.fn(async (body) => body({})),
 }));
-vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn().mockResolvedValue({ currentTurn: 5 }),
-}));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn().mockResolvedValue({ currentTurn: 5 });
+  return { getGameState: read, getGameStateCore: read };
+});
 vi.mock("@/lib/countryState", () => ({
   getCountryState: vi.fn().mockResolvedValue({ governmentType: "republic" }),
 }));

@@ -18,6 +18,7 @@ vi.mock("@/lib/crises/applyEffects", () => ({ applyCrisisEffects }));
 vi.mock("@/lib/wireEvent", () => ({ logWireEvent: vi.fn() }));
 vi.mock("@/lib/gameState", () => ({
   getGameState: async () => ({ currentYear: 2030 }),
+  getGameStateCore: async () => ({ currentYear: 2030 }),
 }));
 vi.mock("./crisisTurn", () => ({ applyCrisisTurnEffects, finalizeResolvedCrises }));
 

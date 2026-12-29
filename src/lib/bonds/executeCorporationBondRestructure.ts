@@ -18,7 +18,7 @@ import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import { buildPrimeRateMap, sumDefaultedBondPrincipal } from "@/lib/bonds/corporateBondDefault";
 import { sectorExitValueByIdAnchor } from "@/lib/bonds/sectorExitBasis";
 import { getMarketSystemModeForDb, marketAtLeast } from "@/lib/market/featureFlag";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { disposeLeavingSectors } from "@/lib/corporations/nppPickup";
 import { previewRestructure } from "@/lib/bonds/restructure";
 import { emitTxBulk, loadTxThresholds } from "@/lib/financialTxLog/emit";
@@ -107,7 +107,7 @@ async function settleInTransaction(
     centralBanksCollection(db).find({}).toArray(),
     loadValuationFxRates(db),
     getMarketSystemModeForDb(db),
-    getGameState(db),
+    getGameStateCore(db),
   ]);
   const plantsEnabled = marketAtLeast(marketMode, "plants");
 

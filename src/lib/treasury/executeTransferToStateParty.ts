@@ -12,7 +12,7 @@ import { getSeedCurrencyCode, type CurrencyCode } from "@/lib/constants/currenci
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { emitTreasuryTransaction } from "@/lib/treasury/emit";
 import { emitTx } from "@/lib/financialTxLog/emit";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 import { adminLogsCollection } from "@/lib/db/repositories/adminLogs";
@@ -114,7 +114,7 @@ async function executeTransferToStatePartyAtomic(
     // stamp EUR on every audit row. A gameState failure resolves to the
     // default preset (era-blind map), never to a throw — nothing below may
     // throw (see the PAST THIS POINT contract above).
-    const gameState = await getGameState(db);
+    const gameState = await getGameStateCore(db);
     const txCurrency = getSeedCurrencyCode(
       countryId,
       gameState?.preset ?? DEFAULT_SEED_PRESET

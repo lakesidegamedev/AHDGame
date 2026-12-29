@@ -30,7 +30,7 @@ import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
 import { createNotifications } from "@/lib/notifications";
 import { COUNTRY_CONFIGS as COUNTRIES } from "@/lib/constants/countries";
 import { ensureFederalBudget } from "@/lib/turn/ensureFederalBudget";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { resolveDefenseLineFrom } from "@/lib/turn/defenseEnvelope";
 import { getDefenceContractAvailability } from "@/lib/db/collections/defenceProcurementAllocations";
@@ -152,7 +152,7 @@ export async function DELETE(request: Request, { params }: RouteParams) {
 
     const lotsCancelled = Math.max(0, contract.lotsOrdered - contract.lotsDelivered);
     const cancelledValue = lotsCancelled * contract.pricePerLot;
-    const gameState = await getGameState();
+    const gameState = await getGameStateCore();
     const currentTurn = gameState?.currentTurn ?? 1;
     const tranche =
       basis === "convenience"

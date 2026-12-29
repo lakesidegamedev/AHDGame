@@ -5,9 +5,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { fileArticlesOfImpeachment } from "./fileArticles";
-vi.mock("@/lib/gameState", () => ({
-  getGameState: vi.fn().mockResolvedValue({ currentTurn: 100 }),
-}));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn().mockResolvedValue({ currentTurn: 100 });
+  return { getGameState: read, getGameStateCore: read };
+});
 
 describe("party NPP impeachment filing", () => {
   let memory: ReturnType<typeof createInMemoryDb>;

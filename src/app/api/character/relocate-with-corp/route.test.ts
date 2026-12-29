@@ -19,7 +19,10 @@ vi.mock("@/lib/api/rateLimit", () => ({
 vi.mock("@/lib/countryAccess", () => ({
   getCountryAccessFromDb: vi.fn().mockResolvedValue({ enabledForPlayers: true, status: "active" }),
 }));
-vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn() }));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn();
+  return { getGameState: read, getGameStateCore: read };
+});
 vi.mock("@/lib/time/gameTime", () => ({
   getGameTime: vi.fn().mockResolvedValue({
     effectiveNow: new Date("2026-01-15T12:00:00.000Z"),

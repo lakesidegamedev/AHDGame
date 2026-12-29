@@ -27,9 +27,8 @@ import {
   FOREX_SPREAD_STRENGTH_DEFAULT,
 } from "@/lib/constants/currencies";
 import { getMonetaryPolicyScope } from "@/lib/centralBank/helpers";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import type { Character } from "@/lib/db/types/character";
-import type { GameState } from "@/lib/db/types/gameState";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 
@@ -92,7 +91,7 @@ export async function POST(request: Request, context: RouteContext) {
     if (!currency) throw badRequest("Country has no forex currency");
     const rateDocId = getCountryIdForCurrency(currency);
 
-    const gs = (await getGameState()) as Pick<GameState, "currentTurn"> | null;
+    const gs = await getGameStateCore();
     const currentTurn = gs?.currentTurn ?? 0;
 
     const rateDoc = await exchangeRatesCollection(db).findOne({ _id: rateDocId });

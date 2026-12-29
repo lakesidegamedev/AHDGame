@@ -7,7 +7,10 @@ vi.mock("@/lib/auth", () => ({ getAuthAdmin: vi.fn(), getAuthJuniorDev: vi.fn() 
 vi.mock("@/lib/staff/requestMethod", () => ({ currentRequestMethod: vi.fn() }));
 vi.mock("@/lib/currency/featureFlag", () => ({ isForexEnabled: vi.fn() }));
 vi.mock("@/lib/modAuditLog", () => ({ createModAuditLog: vi.fn() }));
-vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn(async () => ({ currentTurn: 7 })) }));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn(async () => ({ currentTurn: 7 }));
+  return { getGameState: read, getGameStateCore: read };
+});
 vi.mock("@/lib/db/collections/gameState", () => ({
   getGameStatePresetOrDefault: vi.fn(async () => "2027"),
 }));

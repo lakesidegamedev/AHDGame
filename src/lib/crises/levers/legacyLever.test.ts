@@ -26,7 +26,10 @@ vi.mock("@/lib/budget/treasurySpend", () => ({ spendFromTreasury: hooks.spend })
 vi.mock("@/lib/legislature/commands/proposeCrisisAidBill", () => ({
   proposeCrisisAidBill: hooks.aidBill,
 }));
-vi.mock("@/lib/gameState", () => ({ getGameState: async () => ({ currentTurn: 5 }) }));
+vi.mock("@/lib/gameState", () => ({
+  getGameState: async () => ({ currentTurn: 5 }),
+  getGameStateCore: async () => ({ currentTurn: 5 }),
+}));
 vi.mock("@/lib/db/collections/characters", () => ({
   getCharactersCollection: async () => ({
     findOne: async () => ({

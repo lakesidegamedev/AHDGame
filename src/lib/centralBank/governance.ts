@@ -3,7 +3,7 @@ import type { CountryId } from "@/lib/constants/countries";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import { getStartingYearForPreset } from "@/lib/constants/turnTime";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 
 /**
  * Who sets the policy rate. The UK opened with Treasury control before
@@ -33,7 +33,7 @@ export function isBankGovernmentControlled(
 
 /** Era start year for the running world, matching the SCOTUS turn's resolution. */
 async function resolveWorldStartingYear(): Promise<number | undefined> {
-  const gameState = await getGameState();
+  const gameState = await getGameStateCore();
   return (
     gameState?.startingYear ?? getStartingYearForPreset(gameState?.preset ?? DEFAULT_SEED_PRESET)
   );

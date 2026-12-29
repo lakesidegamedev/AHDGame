@@ -30,7 +30,7 @@ import {
   calculateCollectiveReduction,
   calculateDecisionDurationReduction,
 } from "@/lib/crises/interactionEngine";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { ensureCampaignCrisisContent } from "@/lib/livingConflict/campaignCrisis";
 import { applyCrisisTurnEffects, finalizeResolvedCrises } from "./crisisTurn";
 import { ensureLegacyCrisisContent } from "./crisisV2/legacyContent";
@@ -400,7 +400,7 @@ async function finalizeScripted(
     const docs = await crisesCollection(db)
       .find({ _id: { $in: [...ids] } })
       .toArray();
-    const gameState = await getGameState(db);
+    const gameState = await getGameStateCore(db);
     await finalizeResolvedCrises(db, docs, turn, {
       year: gameState?.currentYear,
       allStateIds: world.allStateIds,

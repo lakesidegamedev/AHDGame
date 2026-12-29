@@ -13,7 +13,7 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
 import { canActOnCorporationAsParent } from "@/lib/corporations/subsidiaries/authorization";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { closeCeoTenure } from "@/lib/corporations/ceoHistory";
 import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
 import type { State } from "@/lib/db/types/state";
@@ -328,7 +328,7 @@ export async function runHeadquartersRelocation(
         }
       }
 
-      const gameState = await getGameState(db);
+      const gameState = await getGameStateCore(db);
       const currentTurn = existingBondLease?.turn ?? gameState?.currentTurn ?? 1;
 
       const now = new Date();

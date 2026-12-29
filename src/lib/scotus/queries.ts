@@ -1,7 +1,7 @@
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import type { SupremeCourtSeat, DocketCase } from "@/lib/db/types/scotus";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { divergentDeathChance, type DivergentDeathChance } from "@/lib/scotus/tenure";
 import { playerNominationDeadlineTurn } from "@/lib/scotus/rules/nppNomination";
 import { supremeCourtSeatsCollection } from "@/lib/db/repositories/supremeCourtSeats";
@@ -40,7 +40,7 @@ export async function getScotusComposition(
 ): Promise<ScotusSeatSummary[]> {
   const [seats, gameState] = await Promise.all([
     supremeCourtSeatsCollection(db).find({ countryId }).sort({ seatNumber: 1 }).toArray(),
-    getGameState(db),
+    getGameStateCore(db),
   ]);
   const currentTurn = gameState?.currentTurn;
 

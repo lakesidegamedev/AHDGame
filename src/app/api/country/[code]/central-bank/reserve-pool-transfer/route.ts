@@ -19,9 +19,8 @@ import {
   executeReservePoolTransfer,
   ReservePoolTransferRejected,
 } from "@/lib/centralBank/reservePoolTransferCommands";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import type { Character } from "@/lib/db/types/character";
-import type { GameState } from "@/lib/db/types/gameState";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 
 interface RouteContext {
@@ -83,7 +82,7 @@ export async function POST(request: Request, context: RouteContext) {
     const homeCurrency = COUNTRY_CURRENCY_MAP[countryId];
     if (!homeCurrency) throw badRequest("Country has no forex currency");
 
-    const gs = (await getGameState()) as Pick<GameState, "currentTurn"> | null;
+    const gs = await getGameStateCore();
     const currentTurn = gs?.currentTurn ?? 0;
     const result = await executeReservePoolTransfer(db, bank, {
       operationId: parsed.data.operationId ?? new ObjectId().toHexString(),

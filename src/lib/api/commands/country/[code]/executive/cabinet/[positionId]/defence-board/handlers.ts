@@ -11,7 +11,7 @@ import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { parseJsonBody } from "@/lib/api/validate";
 import { errorResponse, handleRouteError } from "@/lib/api/errors";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { ensureFederalBudget } from "@/lib/turn/ensureFederalBudget";
 import { resolveDefenseLineFrom } from "@/lib/turn/defenseEnvelope";
 import { boardPricePerLot, defenceBoardEnabled } from "@/lib/turn/defenceBoardTurn";
@@ -80,7 +80,7 @@ export async function POST(request: Request, { params }: RouteParams) {
       return errorResponse(409, "The requirements board is disabled in this world.");
     }
 
-    const state = await getGameState(db);
+    const state = await getGameStateCore(db);
     const turn = state?.currentTurn ?? 1;
     const year = state?.currentYear ?? 0;
     const budget = await ensureFederalBudget(

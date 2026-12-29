@@ -14,7 +14,7 @@ import { consolidateSharesSchema } from "@/lib/api/schemas/corporations";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
 import { hasOpenPrivatizationVote } from "@/lib/corporations/commands/privatization/openVoteGuard";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import { getEraFounderShares } from "@/lib/constants/sectorSeedEra";
 import {
@@ -109,7 +109,7 @@ export async function POST(request: Request, { params }: RouteParams) {
         return errorResponse(400, eligibility.reason);
       }
 
-      const gameState = await getGameState(db);
+      const gameState = await getGameStateCore(db);
       const currentTurn = gameState?.currentTurn ?? 0;
       const lastStructure = corporation.lastShareStructureTurn;
       if (lastStructure != null && currentTurn < lastStructure + SHARE_STRUCTURE_COOLDOWN_TURNS) {

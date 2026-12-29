@@ -37,7 +37,7 @@ import {
 import { getPartyNppControlStatus } from "@/lib/parties/antiAbuseGuards";
 import { inferWhipIssuerRole } from "@/lib/partyWhips/issuerRole";
 import { impeachmentStageChamberKey } from "@/lib/impeachment/impeachmentTally";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 
 import { getBillWhipWindowStart } from "@/lib/congress/billWhipPhase";
 import { charactersCollection } from "@/lib/db/repositories/characters";
@@ -216,7 +216,7 @@ export async function POST(request: Request, { params }: RouteParams) {
         impeachment.stage === "house"
           ? impeachment.houseVotingEndsOnTurn
           : impeachment.senateVotingEndsOnTurn;
-      const impeachTurn = (await getGameState(db))?.currentTurn ?? 0;
+      const impeachTurn = (await getGameStateCore(db))?.currentTurn ?? 0;
       if (stageEndsOnTurn != null && impeachTurn > stageEndsOnTurn) {
         return errorResponse(404, "Voting for this impeachment stage has closed");
       }

@@ -13,7 +13,10 @@ vi.mock("../queries/partyNppProposalAccess", () => ({
     npp: { _id: new ObjectId(sponsor.id), name: "Legislator", party: "1" },
   }),
 }));
-vi.mock("@/lib/gameState", () => ({ getGameState: async () => ({ currentTurn: 5 }) }));
+vi.mock("@/lib/gameState", () => ({
+  getGameState: async () => ({ currentTurn: 5 }),
+  getGameStateCore: async () => ({ currentTurn: 5 }),
+}));
 vi.mock("@/lib/countryState", () => ({
   getCountryState: async () => ({ governmentType: "democracy" }),
 }));

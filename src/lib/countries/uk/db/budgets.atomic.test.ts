@@ -14,7 +14,10 @@ import type { Character } from "@/lib/db/types/character";
 import type { AuthUser } from "@/lib/auth";
 const { compile } = vi.hoisted(() => ({ compile: vi.fn() }));
 vi.mock("@/lib/countries/uk/budget/annualBudget", () => ({ buildAnnualBudgetProvisions: compile }));
-vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn().mockResolvedValue({ currentTurn: 5 }) }));
+vi.mock("@/lib/gameState", () => {
+  const read = vi.fn().mockResolvedValue({ currentTurn: 5 });
+  return { getGameState: read, getGameStateCore: read };
+});
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/analytics/billStatusAnalytics", () => ({ captureBillStatusChanged: vi.fn() }));
 vi.mock("@/lib/audit/recordAudit", () => ({ recordAudit: vi.fn() }));

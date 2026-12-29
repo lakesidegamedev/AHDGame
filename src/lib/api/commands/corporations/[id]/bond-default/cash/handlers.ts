@@ -31,7 +31,7 @@ import type { FinancialTxLogEntry } from "@/lib/db/types/financialTxLog";
 
 /** Shape `emitTxBulk` accepts (mirrors its private TxInput). */
 type TxLogInput = Omit<FinancialTxLogEntry, "_id" | "expiresAt" | "flagged">;
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { withCorporationSettlementLock } from "@/lib/corporations/settlementLock";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
@@ -79,7 +79,7 @@ export async function POST(_request: Request, { params }: RouteParams) {
       // Game state is required: the cure stamp's `curedAtTurn`, the
       // bond_maturity ledger rows' `turn`, and the audit trail all derive from
       // `currentTurn`. Fail explicitly rather than leaking turn=0 sentinels.
-      const gameStateForCure = await getGameState(db);
+      const gameStateForCure = await getGameStateCore(db);
       const cureTurn = gameStateForCure?.currentTurn ?? 0;
       if (cureTurn <= 0) {
         return errorResponse(503, "Game state unavailable; cash payoff cannot be processed.");

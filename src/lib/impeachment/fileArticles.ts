@@ -18,7 +18,7 @@ import { snapshotImpeachmentChamber } from "./impeachmentTally";
 import { loadImpeachmentFilingWindow } from "./filingWindow";
 import { resolvePartyImpeachmentSponsor } from "./partySponsor";
 import { governorOfficialFilter, officialsCountryScope } from "@/lib/db/electedOfficialScope";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { badRequest, forbidden } from "@/lib/api/errors";
 import {
   IMPEACHMENT_COOLDOWN_TURNS,
@@ -85,7 +85,7 @@ async function fileArticlesInTransaction(
   ) {
     throw badRequest("This office can only be impeached in the United States.");
   }
-  const currentTurn = (await getGameState(db))?.currentTurn ?? 0;
+  const currentTurn = (await getGameStateCore(db))?.currentTurn ?? 0;
   const officials = electedOfficialsCollection(db);
 
   const partyAccess = opts.proposeViaPartyNpp

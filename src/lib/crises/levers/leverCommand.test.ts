@@ -35,7 +35,10 @@ vi.mock("@/lib/campaigns/campaignCurrency", async () => {
   };
 });
 vi.mock("@/lib/era/context", () => ({ getEraContext: async () => ({ preset: null }) }));
-vi.mock("@/lib/gameState", () => ({ getGameState: async () => ({ currentTurn: 10 }) }));
+vi.mock("@/lib/gameState", () => ({
+  getGameState: async () => ({ currentTurn: 10 }),
+  getGameStateCore: async () => ({ currentTurn: 10 }),
+}));
 vi.mock("@/lib/crises/interactionEngine", () => ({
   resolveCharacterRoles: async () => roles.derived,
 }));

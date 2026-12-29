@@ -8,7 +8,10 @@ import {
 } from "@/lib/turn/crisisV2/registry";
 
 const roles = vi.hoisted(() => ({ derived: [] as string[] }));
-vi.mock("@/lib/gameState", () => ({ getGameState: async () => ({ currentTurn: 10 }) }));
+vi.mock("@/lib/gameState", () => ({
+  getGameState: async () => ({ currentTurn: 10 }),
+  getGameStateCore: async () => ({ currentTurn: 10 }),
+}));
 vi.mock("@/lib/crises/interactionEngine", () => ({
   resolveCharacterRoles: async () => roles.derived,
 }));

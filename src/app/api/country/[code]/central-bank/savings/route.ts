@@ -29,7 +29,7 @@ import {
   SAVINGS_CREDIT_INTERVAL_TURNS,
   turnsUntilSavingsCredit,
 } from "@/lib/currency/rules/savingsInterest";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { getBankId } from "@/lib/centralBank/helpers";
 import { loadCentralBankPricingAdjustment } from "@/lib/monetaryPolicy/centralBankPricing";
 import { loadBankingPolicy } from "@/lib/banking/policy";
@@ -67,7 +67,7 @@ export const GET = withNoStore(async function GET(
       isForexEnabled(),
       getCharacterByUserId(db, auth.user.userId),
       centralBanksCollection(db).findOne({ _id: getBankId(countryId) }),
-      getGameState(),
+      getGameStateCore(),
     ]);
 
     if (!character) {
