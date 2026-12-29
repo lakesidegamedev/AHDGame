@@ -32,9 +32,9 @@ describe("marketedWorld", () => {
 
   it("derives the era roster from the landing configs", () => {
     const roster = eraRoster("1953");
-    expect([...roster.player].sort()).toEqual(["DE", "FR", "IT", "RU", "TR", "UK"]);
+    expect([...roster.player].sort()).toEqual(["DD", "DE", "FR", "IT", "RU", "TR", "UK"]);
     expect(roster.player).not.toContain("US");
-    expect(roster.econ).toEqual(expect.arrayContaining(["US", "DD", "PL"]));
+    expect(roster.econ).toEqual(expect.arrayContaining(["US", "PL"]));
   });
 
   it("describes the current 32-country world by default", () => {
@@ -132,7 +132,7 @@ describe("marketedWorld", () => {
     const world = fallbackMarketedWorld(1953);
     const resolved = resolveEraCopy(ERA_CONFIGS["1953"].worldSectionDek, world);
     expect(resolved).not.toContain("{playableCount}");
-    expect(resolved).toContain("Six of these nations are open to players");
+    expect(resolved).toContain("Seven of these nations are open to players");
   });
 
   it("resolves every era's world dek without leaving a placeholder", () => {

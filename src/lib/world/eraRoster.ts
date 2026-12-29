@@ -88,8 +88,9 @@ const ERA_ROSTER_LITERAL = {
   "1953-default": {
     default: "absent",
     // Only Core countries are ever joinable, and 1953 opens its European ones.
+    // East Germany is Core until the Soviet Union dissolves.
     // Washington is an AI-led superpower nobody joins.
-    player: ["UK", "FR", "DE", "IT", "TR", "RU"],
+    player: ["UK", "FR", "DE", "IT", "TR", "RU", "DD"],
     // Fully simulated and visible, but not joinable. The smaller European and
     // eastern bloc countries are not Core. They keep the full simulation until the
     // light World model can carry their treaties and one-party rule. ES is absent
@@ -106,7 +107,6 @@ const ERA_ROSTER_LITERAL = {
       "FI",
       "AT",
       "GR",
-      "DD",
       "PL",
       "CS",
       "HU",

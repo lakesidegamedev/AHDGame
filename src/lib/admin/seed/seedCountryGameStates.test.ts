@@ -117,6 +117,7 @@ describe("manifest-backed preset country enablement", () => {
       (call) => call[1].$set.enabledForPlayers === true
     );
     expect(playerWrites.map((call) => call[0]._id).sort()).toEqual([
+      "DD",
       "DE",
       "FR",
       "IT",
@@ -199,8 +200,7 @@ describe("roster-driven enablement", () => {
     await seedCountryGameStates(b.db as unknown as Db, "1953-default", 1953);
     expect(b.writes().find((w) => w.id === "DD")!.set).toMatchObject({
       absentInEra: false,
-      enabledForPlayers: false,
-      economyPreview: true,
+      enabledForPlayers: true,
     });
   });
 

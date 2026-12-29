@@ -323,7 +323,7 @@ describe("world entity manifest", () => {
       (e) => e.countryId === "DD"
     );
     expect(early?.status).toBe("sovereign");
-    expect(tierFor("1953-default", "DD")).toBe("econ");
+    expect(tierFor("1953-default", "DD")).toBe("player");
   });
 
   it("provides a manifest for every supported reset era", () => {
