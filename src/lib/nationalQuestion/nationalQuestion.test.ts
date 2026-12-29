@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { stepQuestion } from "./nationalQuestion";
 import type { QuestionReading } from "./reading";
 import { openChapter, type NationalQuestionState } from "./rules/chapters";
-import { ITALY_CHAPTERS } from "./rules/countries/italy";
+import { ITALY_CHAPTERS } from "@/lib/countries/it/nationalQuestion";
 import { TURNS_BEFORE_CRISIS } from "./rules/ladder";
 
 const [chapter] = ITALY_CHAPTERS;

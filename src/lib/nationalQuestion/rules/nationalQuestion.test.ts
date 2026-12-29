@@ -17,8 +17,8 @@ import {
   type NationalQuestionState,
   type QuestionChapterDef,
 } from "./chapters";
-import { ITALY_CHAPTERS } from "./countries/italy";
-import { POLAND_CHAPTERS } from "./countries/poland";
+import { ITALY_CHAPTERS } from "@/lib/countries/it/nationalQuestion";
+import { POLAND_CHAPTERS } from "@/lib/countries/pl/nationalQuestion";
 import {
   EVENT_RESPONSE_TURNS,
   answerCrisis,

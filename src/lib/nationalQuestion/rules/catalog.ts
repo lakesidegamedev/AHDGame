@@ -1,11 +1,11 @@
 import type { CountryId } from "@/lib/constants/countriesCore";
 import type { QuestionChapterDef } from "./chapters";
-import { FRANCE_CHAPTERS } from "./countries/france";
-import { ITALY_CHAPTERS } from "./countries/italy";
-import { UNITED_KINGDOM_CHAPTERS } from "./countries/unitedKingdom";
-import { UNITED_STATES_CHAPTERS } from "./countries/unitedStates";
-import { POLAND_CHAPTERS } from "./countries/poland";
-import { YUGOSLAVIA_CHAPTERS } from "./countries/yugoslavia";
+import { FRANCE_CHAPTERS } from "@/lib/countries/fr/nationalQuestion";
+import { ITALY_CHAPTERS } from "@/lib/countries/it/nationalQuestion";
+import { UNITED_KINGDOM_CHAPTERS } from "@/lib/countries/uk/nationalQuestion";
+import { UNITED_STATES_CHAPTERS } from "@/lib/countries/us/nationalQuestion";
+import { POLAND_CHAPTERS } from "@/lib/countries/pl/nationalQuestion";
+import { YUGOSLAVIA_CHAPTERS } from "@/lib/countries/yu/nationalQuestion";
 
 export const NATIONAL_QUESTIONS: Partial<Record<CountryId, readonly QuestionChapterDef[]>> = {
   FR: FRANCE_CHAPTERS,

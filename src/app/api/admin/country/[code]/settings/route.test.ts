@@ -102,7 +102,7 @@ describe("GET /api/admin/country/[code]/settings", () => {
       presetId: "1953-default",
       source: "reset-preset",
       activeLevel: "player-enabled",
-      presetLevel: "player-enabled",
+      presetLevel: "economy-preview",
       contentStatus: "complete",
     });
     expect(json.readinessProfiles.profiles).toEqual(

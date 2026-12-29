@@ -1,4 +1,4 @@
-import type { QuestionChapterDef } from "../chapters";
+import type { QuestionChapterDef } from "@/lib/nationalQuestion/rules/chapters";
 
 export const POLAND_CHAPTERS: readonly QuestionChapterDef[] = [
   {
