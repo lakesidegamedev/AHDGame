@@ -1,0 +1,67 @@
+import type { State } from "@/lib/db/types/state";
+
+/** Taiwan's five regions for the 1979 start, in TWD millions. */
+export const twRegions1979: State[] = [
+  {
+    _id: "TW_NOR",
+    countryId: "TW",
+    regionType: "state",
+    name: "Northern Taiwan",
+    population: 7_400_000,
+    gdp: 585_600,
+    houseDistricts: 52,
+    stateSenateSeats: 0,
+    region: "North",
+    votingSystem: "fptp",
+  },
+  {
+    _id: "TW_CEN",
+    countryId: "TW",
+    regionType: "state",
+    name: "Central Taiwan",
+    population: 3_900_000,
+    gdp: 244_000,
+    houseDistricts: 28,
+    stateSenateSeats: 0,
+    region: "Central",
+    votingSystem: "fptp",
+  },
+  {
+    _id: "TW_SOU",
+    countryId: "TW",
+    regionType: "state",
+    name: "Southern Taiwan",
+    population: 4_900_000,
+    gdp: 305_000,
+    houseDistricts: 26,
+    stateSenateSeats: 0,
+    region: "South",
+    votingSystem: "fptp",
+  },
+  {
+    _id: "TW_EAS",
+    countryId: "TW",
+    regionType: "state",
+    name: "Eastern Taiwan",
+    population: 550_000,
+    gdp: 36_600,
+    houseDistricts: 5,
+    stateSenateSeats: 0,
+    region: "East",
+    votingSystem: "fptp",
+  },
+  {
+    _id: "TW_OFF",
+    countryId: "TW",
+    regionType: "state",
+    name: "Offshore Islands",
+    population: 750_000,
+    gdp: 48_800,
+    houseDistricts: 2,
+    stateSenateSeats: 0,
+    region: "Offshore",
+    votingSystem: "fptp",
+  },
+];
+
+export default twRegions1979;

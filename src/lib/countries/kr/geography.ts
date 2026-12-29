@@ -2,6 +2,7 @@ import type { CountryGeography } from "../contract";
 import { krMetricPresets2027 } from "./data/krMetricPresets2027";
 import { krRegionCensusData2027 } from "./data/krRegionCensusData2027";
 import { krRegions2027 } from "./data/krRegions2027";
+import { krRegions1979 } from "./data/krRegions1979";
 import { krStateMetrics2027 } from "./data/krStateMetrics2027";
 import {
   KR_ADJACENCY_MAP,
@@ -26,7 +27,7 @@ export const KR_GEOGRAPHY: CountryGeography = {
   censusBundles: { "2027-default": krRegionCensusData2027 },
   populationAnchors: {},
   metricPresets: { "2027-default": krMetricPresets2027 },
-  regionBundles: { "2027-default": krRegions2027 },
+  regionBundles: { "1979-default": krRegions1979, "2027-default": krRegions2027 },
   rawMetrics: krStateMetrics2027,
   mapRegistry: KR_MAP_REGISTRY,
   incomeAnchors: KR_INCOME_ANCHORS,

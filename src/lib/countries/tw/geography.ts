@@ -2,6 +2,7 @@ import type { CountryGeography } from "../contract";
 import { twMetricPresets2027 } from "./data/twMetricPresets2027";
 import { twRegionCensusData2027 } from "./data/twRegionCensusData2027";
 import { twRegions2027 } from "./data/twRegions2027";
+import { twRegions1979 } from "./data/twRegions1979";
 import { twStateMetrics2027 } from "./data/twStateMetrics2027";
 import {
   TW_ADJACENCY_MAP,
@@ -24,7 +25,7 @@ export const TW_GEOGRAPHY: CountryGeography = {
   censusBundles: { "2027-default": twRegionCensusData2027 },
   populationAnchors: {},
   metricPresets: { "2027-default": twMetricPresets2027 },
-  regionBundles: { "2027-default": twRegions2027 },
+  regionBundles: { "1979-default": twRegions1979, "2027-default": twRegions2027 },
   rawMetrics: twStateMetrics2027,
   mapRegistry: TW_MAP_REGISTRY,
   incomeAnchors: TW_INCOME_ANCHORS,

@@ -108,13 +108,21 @@ import { bgRegions2027 } from "@/lib/countries/bg/data/bgRegions2027";
 import { caRegions2027 } from "@/lib/countries/ca/data/caRegions2027";
 import { ukrRegions2027 } from "@/lib/countries/ukr/data/ukrRegions2027";
 import { inRegions2027 } from "@/lib/countries/in/data/inRegions2027";
+import { inRegions1979 } from "@/lib/countries/in/data/inRegions1979";
 import { auRegions2027 } from "@/lib/countries/au/data/auRegions2027";
+import { auRegions1979 } from "@/lib/countries/au/data/auRegions1979";
 import { krRegions2027 } from "@/lib/countries/kr/data/krRegions2027";
+import { krRegions1979 } from "@/lib/countries/kr/data/krRegions1979";
 import { twRegions2027 } from "@/lib/countries/tw/data/twRegions2027";
+import { twRegions1979 } from "@/lib/countries/tw/data/twRegions1979";
 import { saRegions2027 } from "@/lib/countries/sa/data/saRegions2027";
+import { saRegions1979 } from "@/lib/countries/sa/data/saRegions1979";
 import { irRegions2027 } from "@/lib/countries/ir/data/irRegions2027";
+import { irRegions1979 } from "@/lib/countries/ir/data/irRegions1979";
 import { mxRegions2027 } from "@/lib/countries/mx/data/mxRegions2027";
+import { mxRegions1979 } from "@/lib/countries/mx/data/mxRegions1979";
 import { zaRegions2027 } from "@/lib/countries/za/data/zaRegions2027";
+import { zaRegions1979 } from "@/lib/countries/za/data/zaRegions1979";
 import { seRegions } from "@/lib/countries/se/data/seRegions";
 import { seRegions1953 } from "@/lib/countries/se/data/seRegions1953";
 import { seRegions1991 } from "@/lib/countries/se/data/seRegions1991";
@@ -338,14 +346,38 @@ export const REGION_TABLES: Readonly<Record<string, CountryRegionTable>> = {
   },
   CA: { seededIn: MODERN_2027, table: { "2027-default": caRegions2027 } },
   UKR: { seededIn: MODERN_2027, table: { "2027-default": ukrRegions2027 } },
-  IN: { seededIn: MODERN_2027, table: { "2027-default": inRegions2027 } },
-  AU: { seededIn: MODERN_2027, table: { "2027-default": auRegions2027 } },
-  KR: { seededIn: MODERN_2027, table: { "2027-default": krRegions2027 } },
-  TW: { seededIn: MODERN_2027, table: { "2027-default": twRegions2027 } },
-  SA: { seededIn: MODERN_2027, table: { "2027-default": saRegions2027 } },
-  IR: { seededIn: MODERN_2027, table: { "2027-default": irRegions2027 } },
-  MX: { seededIn: MODERN_2027, table: { "2027-default": mxRegions2027 } },
-  ZA: { seededIn: MODERN_2027, table: { "2027-default": zaRegions2027 } },
+  IN: {
+    seededIn: ["1979-default", ...MODERN_2027],
+    table: { "1979-default": inRegions1979, "2027-default": inRegions2027 },
+  },
+  AU: {
+    seededIn: ["1979-default", ...MODERN_2027],
+    table: { "1979-default": auRegions1979, "2027-default": auRegions2027 },
+  },
+  KR: {
+    seededIn: ["1979-default", ...MODERN_2027],
+    table: { "1979-default": krRegions1979, "2027-default": krRegions2027 },
+  },
+  TW: {
+    seededIn: ["1979-default", ...MODERN_2027],
+    table: { "1979-default": twRegions1979, "2027-default": twRegions2027 },
+  },
+  SA: {
+    seededIn: ["1979-default", ...MODERN_2027],
+    table: { "1979-default": saRegions1979, "2027-default": saRegions2027 },
+  },
+  IR: {
+    seededIn: ["1979-default", ...MODERN_2027],
+    table: { "1979-default": irRegions1979, "2027-default": irRegions2027 },
+  },
+  MX: {
+    seededIn: ["1979-default", ...MODERN_2027],
+    table: { "1979-default": mxRegions1979, "2027-default": mxRegions2027 },
+  },
+  ZA: {
+    seededIn: ["1979-default", ...MODERN_2027],
+    table: { "1979-default": zaRegions1979, "2027-default": zaRegions2027 },
+  },
   RU: {
     seededIn: [...COLD_WAR_PRESETS, ...MODERN_2027],
     table: {

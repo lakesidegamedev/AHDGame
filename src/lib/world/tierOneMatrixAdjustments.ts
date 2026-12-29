@@ -182,7 +182,7 @@ function apply1953Tier1MatrixAdjustments(
     });
   }
 
-  // Japan 1953: explicit autonomous-ready / player-blocked resolution.
+  // Japan 1953: the contract now sees complete player wiring and diagnostics.
   const japan = byId.get("JP");
   if (japan) {
     byId.set("JP", {
@@ -190,14 +190,8 @@ function apply1953Tier1MatrixAdjustments(
       simulationTier: "full-autonomous",
       readiness: {
         autonomous: "ready",
-        player: "blocked",
-        hardBlockers: [
-          formatCapabilityBlocker(
-            "adminDiagnostics",
-            "Japan 1953 lacks established-player-country parity validation for its Diet/cabinet surface.",
-            tier1FollowUpIssue("JP", "adminDiagnostics")
-          ),
-        ],
+        player: "ready",
+        hardBlockers: [],
         flavorGaps: ["bespokeEvents", "artAssets", "wikiMaterial"],
       },
       tierReclassification: undefined,

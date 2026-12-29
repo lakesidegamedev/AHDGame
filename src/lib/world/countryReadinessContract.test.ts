@@ -40,6 +40,7 @@ function evidenceAllPresent(overrides: CapabilityEvidenceMap = {}): CapabilityEv
   return { ...all, ...overrides };
 }
 import { ERA_ROSTER } from "./eraRoster";
+import { RP_ACTIVE_COUNTRIES } from "./rp/rpModeManifest";
 
 describe("resolveReadinessArchetypes", () => {
   it("maps presidential market countries to presidential + market", () => {
@@ -276,15 +277,14 @@ describe("evaluateCountryReadiness", () => {
 });
 
 describe("assessCountryReadiness (static probes + inventory)", () => {
-  it("keeps Japan 1953 autonomous-ready but player-blocked", () => {
+  it("keeps Japan 1953 player-ready with flavor gaps tracked", () => {
     const report = assessCountryReadiness("JP", "1953-default");
     expect(report.requirementLevel).toBe("economy-preview");
     expect(report.requirementStatus).toBe("ready");
     expect(report.archetypes).toEqual(["parliamentary", "market"]);
     expect(report.autonomous).toBe("ready");
-    expect(report.player).toBe("blocked");
-    expect(report.hardBlockers.map((b) => b.capabilityId)).toContain("adminDiagnostics");
-    expect(report.hardBlockers[0]?.evidence.length).toBeGreaterThan(0);
+    expect(report.player).toBe("ready");
+    expect(report.hardBlockers).toEqual([]);
     expect(report.flavorGaps.length).toBeGreaterThan(0);
     expect(report.contentStatus).toBe("gaps");
   });
@@ -308,6 +308,34 @@ describe("assessCountryReadiness (static probes + inventory)", () => {
       "bespokeEvents",
       "wikiMaterial",
     ]);
+  });
+
+  it("promotes Ukraine 1979 to autonomous-ready and player-ready", () => {
+    const report = assessCountryReadiness("UKR", "1979-default");
+    expect(report.autonomous).toBe("ready");
+    expect(report.player).toBe("ready");
+    expect(report.hardBlockers).toEqual([]);
+    expect(report.flavorGaps.map((g) => g.capabilityId).sort()).toEqual([
+      "artAssets",
+      "bespokeEvents",
+      "wikiMaterial",
+    ]);
+  });
+
+  it("keeps all 20 core countries player-ready for 1979", () => {
+    for (const id of RP_ACTIVE_COUNTRIES) {
+      const report = assessCountryReadiness(id, "1979-default");
+      expect(report.player, id).toBe("ready");
+      expect(report.hardBlockers, id).toEqual([]);
+    }
+  });
+
+  it("marks France, Brazil and Turkey player-ready for 1999", () => {
+    for (const id of ["FR", "BR", "TR"] as const) {
+      const report = assessCountryReadiness(id, "1999-default");
+      expect(report.player, id).toBe("ready");
+      expect(report.hardBlockers, id).toEqual([]);
+    }
   });
 
   it("promotes Eastern bloc 1953 to autonomous-ready and player-ready (one-party planned)", () => {
@@ -346,17 +374,19 @@ describe("assessCountryReadiness (static probes + inventory)", () => {
 });
 
 describe("player-open gate", () => {
-  it("rejects Japan 1953 with a named hard-blocker error", () => {
-    expect(() => assertCanOpenCountryToPlayers("JP", "1953-default")).toThrow(
+  it("rejects a country with a named hard-blocker error", () => {
+    expect(() => assertCanOpenCountryToPlayers("UKR", "1953-default")).toThrow(
       PlayerOpenBlockedError
     );
     try {
-      assertCanOpenCountryToPlayers("JP", "1953-default");
+      assertCanOpenCountryToPlayers("UKR", "1953-default");
     } catch (err) {
       expect(err).toBeInstanceOf(PlayerOpenBlockedError);
       const blocked = err as PlayerOpenBlockedError;
-      expect(blocked.report.hardBlockers.map((b) => b.capabilityId)).toContain("adminDiagnostics");
-      expect(blocked.message).toMatch(/adminDiagnostics/);
+      expect(blocked.report.hardBlockers.map((b) => b.capabilityId)).toContain(
+        "fullAutonomousTier"
+      );
+      expect(blocked.message).toMatch(/fullAutonomousTier/);
     }
   });
 
@@ -364,6 +394,7 @@ describe("player-open gate", () => {
     const result = canOpenCountryToPlayers("UK", "1953-default");
     expect(result.ok).toBe(true);
     expect(assertCanOpenCountryToPlayers("UK", "1953-default").player).toBe("ready");
+    expect(canOpenCountryToPlayers("JP", "1953-default").ok).toBe(true);
   });
 
   it("allows every country the 1953 roster opens", () => {

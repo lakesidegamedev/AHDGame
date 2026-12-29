@@ -20,6 +20,14 @@ import { cnRegions1979 } from "@/lib/countries/cn/data/cnRegions1979";
 import { brRegions1979 } from "@/lib/countries/br/data/brRegions1979";
 import { ieRegions1979 } from "@/lib/countries/ie/data/ieRegions1979";
 import { ngRegions1979 } from "@/lib/countries/ng/data/ngRegions1979";
+import { inRegions1979 } from "@/lib/countries/in/data/inRegions1979";
+import { auRegions1979 } from "@/lib/countries/au/data/auRegions1979";
+import { krRegions1979 } from "@/lib/countries/kr/data/krRegions1979";
+import { twRegions1979 } from "@/lib/countries/tw/data/twRegions1979";
+import { saRegions1979 } from "@/lib/countries/sa/data/saRegions1979";
+import { irRegions1979 } from "@/lib/countries/ir/data/irRegions1979";
+import { mxRegions1979 } from "@/lib/countries/mx/data/mxRegions1979";
+import { zaRegions1979 } from "@/lib/countries/za/data/zaRegions1979";
 import { frRegions } from "@/lib/countries/fr/data/frRegions";
 import { itRegions } from "@/lib/countries/it/data/itRegions";
 import { esRegions } from "@/lib/countries/es/data/esRegions";
@@ -784,4 +792,12 @@ export const COUNTRY_POLICY_CONFIGS_1979: Record<string, CountryPolicyConfig> = 
     },
     regions: ddRegions,
   },
+  in: { nationalStateId: "in_national", defaults: {}, optionIndexes: {}, regions: inRegions1979 },
+  au: { nationalStateId: "au_national", defaults: {}, optionIndexes: {}, regions: auRegions1979 },
+  kr: { nationalStateId: "kr_national", defaults: {}, optionIndexes: {}, regions: krRegions1979 },
+  tw: { nationalStateId: "tw_national", defaults: {}, optionIndexes: {}, regions: twRegions1979 },
+  sa: { nationalStateId: "sa_national", defaults: {}, optionIndexes: {}, regions: saRegions1979 },
+  ir: { nationalStateId: "ir_national", defaults: {}, optionIndexes: {}, regions: irRegions1979 },
+  mx: { nationalStateId: "mx_national", defaults: {}, optionIndexes: {}, regions: mxRegions1979 },
+  za: { nationalStateId: "za_national", defaults: {}, optionIndexes: {}, regions: zaRegions1979 },
 };

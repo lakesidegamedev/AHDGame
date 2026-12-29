@@ -41,11 +41,12 @@ describe("South Korea (KR) 2027-default full-sim NPP country", () => {
     }
   });
 
-  it("is npp in 2027-default and absent in all pre-2027 eras", () => {
+  it("is npp in 2027-default, econ in 1979-default and absent in other pre-2027 eras", () => {
     expect(tierFor("2027-default", "KR")).toBe("npp");
     expect(isBackgroundInPreset("2027-default", "KR")).toBe(false);
+    expect(tierFor("1979-default", "KR")).toBe("econ");
     for (const preset of SHIPPING_PRESETS) {
-      if (preset === "2027-default") continue;
+      if (preset === "2027-default" || preset === "1979-default") continue;
       expect(tierFor(preset, "KR"), preset).toBe("absent");
     }
     const entity = getWorldEntityOrThrow("2027-default", "KR");
@@ -121,8 +122,9 @@ describe("South Korea (KR) 2027-default full-sim NPP country", () => {
       await import("@/lib/corporations/names/realNames");
     const { OPERATING_SECTOR_TYPES } = await import("@/lib/constants/corporations");
 
-    expect(krParties.length).toBe(8);
-    for (const p of krParties) {
+    const parties2027 = krParties.filter((p) => p.validForPresets?.includes("2027-default"));
+    expect(parties2027.length).toBe(8);
+    for (const p of parties2027) {
       const url = PARTY_LOGOS[`KR:${p.abbreviation}`];
       expect(url, p.abbreviation).toBeDefined();
       expect(existsSync(path.join("public", url)), url).toBe(true);

@@ -534,6 +534,14 @@ export const INITIAL_RATES_1979: Partial<Record<CountryId, number>> = {
   BLR: 2.22, // SUR: same administered basis as RU
   UKR: 2.22, // SUR: same administered basis as RU
   BAL: 2.22, // SUR: same administered basis as RU
+  IN: 8.13, // INR/USD 1979 average
+  AU: 0.895, // AUD/USD 1979 average (~1.12 USD per AUD)
+  KR: 484, // KRW/USD 1979 average
+  TW: 36.0, // TWD/USD 1979 official rate
+  SA: 3.75, // SAR/USD pegged rate
+  IR: 70.5, // IRR/USD 1979 official rate
+  MX: 22.8, // MXN/USD 1979 average
+  ZA: 0.84, // ZAR/USD 1979 average
 };
 
 /**

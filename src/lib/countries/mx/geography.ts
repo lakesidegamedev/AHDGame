@@ -2,6 +2,7 @@ import type { CountryGeography } from "../contract";
 import { mxMetricPresets2027 } from "./data/mxMetricPresets2027";
 import { mxRegionCensusData2027 } from "./data/mxRegionCensusData2027";
 import { mxRegions2027 } from "./data/mxRegions2027";
+import { mxRegions1979 } from "./data/mxRegions1979";
 import { mxStateMetrics2027 } from "./data/mxStateMetrics2027";
 import {
   MX_ADJACENCY_MAP,
@@ -26,7 +27,7 @@ export const MX_GEOGRAPHY: CountryGeography = {
   censusBundles: { "2027-default": mxRegionCensusData2027 },
   populationAnchors: {},
   metricPresets: { "2027-default": mxMetricPresets2027 },
-  regionBundles: { "2027-default": mxRegions2027 },
+  regionBundles: { "1979-default": mxRegions1979, "2027-default": mxRegions2027 },
   rawMetrics: mxStateMetrics2027,
   mapRegistry: MX_MAP_REGISTRY,
   incomeAnchors: MX_INCOME_ANCHORS,

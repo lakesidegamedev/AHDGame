@@ -42,6 +42,15 @@ export const ECONOMIC_POWER_FEATURE_IDS_BY_PRESET: Readonly<Record<string, reado
     "724", // ES
     "752", // SE
     "792", // TR
+    "356", // IN
+    "036", // AU
+    "410", // KR
+    "158", // TW
+    "682", // SA
+    "364", // IR
+    "484", // MX
+    "710", // ZA
+    "804", // UKR
   ],
   "1991-default": [
     "040", // AT

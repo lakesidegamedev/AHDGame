@@ -26,27 +26,29 @@ describe("getPresetMonetaryScope", () => {
           ]
         : preset === "1953-default"
           ? [...FOREX_ACTIVE_COUNTRIES, "PL", "HU", "RO", "BG", "CS", "YU"]
-          : preset === "2019-default"
-            ? [...FOREX_ACTIVE_COUNTRIES, "PL", "HU", "RO", "BG"]
-            : preset === "2027-default"
-              ? [
-                  ...FOREX_ACTIVE_COUNTRIES.filter((countryId) => countryId !== "DD"),
-                  "HU",
-                  "PL",
-                  "RO",
-                  "BG",
-                  "UKR",
-                  "IN",
-                  "AU",
-                  "KR",
-                  "TW",
-                  "SA",
-                  "IR",
-                  "MX",
-                  "ZA",
-                  "AR",
-                ]
-              : FOREX_ACTIVE_COUNTRIES;
+          : preset === "1979-default"
+            ? [...FOREX_ACTIVE_COUNTRIES, "IN", "AU", "KR", "TW", "SA", "IR", "MX", "ZA"]
+            : preset === "2019-default"
+              ? [...FOREX_ACTIVE_COUNTRIES, "PL", "HU", "RO", "BG"]
+              : preset === "2027-default"
+                ? [
+                    ...FOREX_ACTIVE_COUNTRIES.filter((countryId) => countryId !== "DD"),
+                    "HU",
+                    "PL",
+                    "RO",
+                    "BG",
+                    "UKR",
+                    "IN",
+                    "AU",
+                    "KR",
+                    "TW",
+                    "SA",
+                    "IR",
+                    "MX",
+                    "ZA",
+                    "AR",
+                  ]
+                : FOREX_ACTIVE_COUNTRIES;
     expect(scope.forexCountries).toEqual(expectedForex);
     expect(scope.centralBankCountries.every((countryId) => budgeted.has(countryId))).toBe(true);
     expect(

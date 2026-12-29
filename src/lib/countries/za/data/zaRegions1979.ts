@@ -1,0 +1,67 @@
+import type { State } from "@/lib/db/types/state";
+
+/** South Africa's five regions for the 1979 start, in ZAR millions. */
+export const zaRegions1979: State[] = [
+  {
+    _id: "ZA_GAU",
+    countryId: "ZA",
+    regionType: "state",
+    name: "Gauteng",
+    population: 4_400_000,
+    gdp: 20_000,
+    houseDistricts: 104,
+    stateSenateSeats: 10,
+    region: "Central",
+    votingSystem: "fptp",
+  },
+  {
+    _id: "ZA_WCP",
+    countryId: "ZA",
+    regionType: "state",
+    name: "Western Cape",
+    population: 3_000_000,
+    gdp: 7_500,
+    houseDistricts: 48,
+    stateSenateSeats: 10,
+    region: "West",
+    votingSystem: "fptp",
+  },
+  {
+    _id: "ZA_KZN",
+    countryId: "ZA",
+    regionType: "state",
+    name: "KwaZulu-Natal",
+    population: 5_200_000,
+    gdp: 9_000,
+    houseDistricts: 80,
+    stateSenateSeats: 10,
+    region: "East",
+    votingSystem: "fptp",
+  },
+  {
+    _id: "ZA_ECP",
+    countryId: "ZA",
+    regionType: "state",
+    name: "Eastern Cape & Karoo",
+    population: 6_200_000,
+    gdp: 6_500,
+    houseDistricts: 57,
+    stateSenateSeats: 20,
+    region: "South",
+    votingSystem: "fptp",
+  },
+  {
+    _id: "ZA_NOR",
+    countryId: "ZA",
+    regionType: "state",
+    name: "Limpopo & Highveld",
+    population: 7_200_000,
+    gdp: 9_920,
+    houseDistricts: 111,
+    stateSenateSeats: 40,
+    region: "North",
+    votingSystem: "fptp",
+  },
+];
+
+export default zaRegions1979;

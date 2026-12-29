@@ -190,13 +190,10 @@ describe("S2 — live countries meet their tier's capability contract", () => {
   /** Skeleton-era gaps (player budgets must never appear here; failures block preset reset). */
   const SKELETON_ERA_GAPS: Partial<Record<ShippingPreset, string[]>> = {
     "1999-default": [
-      "BR (econ): partiesAuthored",
       "NG (econ): partiesAuthored",
-      "FR (econ): partiesAuthored",
       "IT (econ): partiesAuthored",
       "ES (econ): partiesAuthored",
       "SE (econ): partiesAuthored",
-      "TR (econ): partiesAuthored",
       "GR (econ): partiesAuthored",
       "AT (econ): partiesAuthored",
       "FI (econ): partiesAuthored",

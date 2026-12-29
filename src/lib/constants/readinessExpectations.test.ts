@@ -59,24 +59,27 @@ describe("getReadinessExpectations", () => {
         );
 
         // Everything else is judgment, not a count, and passes through
-        // untouched — except where SEAT_MIN_BY_PRESET records that an era's
-        // chambers are a different size than the authored entry assumes. Japan
-        // in 1991 is the only such case: a 764-seat Diet measured against the
-        // modern 713 could not see a missing fifth of its upper house.
+        // untouched — except where an era override records that the authored
+        // entry assumes another era's chambers or an empty opening chamber.
+        const jp1953 = preset === "1953-default" && id === "JP";
         const seatOverride = preset === "1991-default" && id === "JP";
-        expect(derived.seatMin, where).toBe(seatOverride ? 764 : authored.seatMin);
+        expect(derived.seatMin, where).toBe(jp1953 ? 0 : seatOverride ? 764 : authored.seatMin);
         expect(derived.seatNote, where).toBe(
-          seatOverride
-            ? "Expected ≥764 (512 Shugiin + 252 Sangiin, pre-1994 Diet)"
-            : authored.seatNote
+          jp1953
+            ? "Both chambers are vacant at the 1953 start; the first election fills them."
+            : seatOverride
+              ? "Expected ≥764 (512 Shugiin + 252 Sangiin, pre-1994 Diet)"
+              : authored.seatNote
         );
         const de2027 = preset === "2027-default" && id === "DE";
         const de1991 = preset === "1991-default" && id === "DE";
         const ru1991 = preset === "1991-default" && id === "RU";
-        expect(derived.nppMin, where).toBe(ru1991 ? 0 : de2027 || de1991 ? 177 : authored.nppMin);
-        expect(derived.officialMin, where).toBe(ru1991 ? 0 : authored.officialMin);
+        expect(derived.nppMin, where).toBe(
+          ru1991 || jp1953 ? 0 : de2027 || de1991 ? 177 : authored.nppMin
+        );
+        expect(derived.officialMin, where).toBe(ru1991 || jp1953 ? 0 : authored.officialMin);
         expect(derived.statePartyOrgMin, where).toBe(
-          de1991 ? 70 : de2027 ? 96 : authored.statePartyOrgMin
+          de1991 ? 70 : de2027 ? 96 : jp1953 ? 32 : authored.statePartyOrgMin
         );
         expect(derived.legislationTypesMin, where).toBe(authored.legislationTypesMin);
         expect(derived.stateMetricsFilter, where).toEqual(

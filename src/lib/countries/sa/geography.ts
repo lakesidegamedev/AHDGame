@@ -2,6 +2,7 @@ import type { CountryGeography } from "../contract";
 import { saMetricPresets2027 } from "./data/saMetricPresets2027";
 import { saRegionCensusData2027 } from "./data/saRegionCensusData2027";
 import { saRegions2027 } from "./data/saRegions2027";
+import { saRegions1979 } from "./data/saRegions1979";
 import { saStateMetrics2027 } from "./data/saStateMetrics2027";
 import {
   SA_ADJACENCY_MAP,
@@ -26,7 +27,7 @@ export const SA_GEOGRAPHY: CountryGeography = {
   censusBundles: { "2027-default": saRegionCensusData2027 },
   populationAnchors: {},
   metricPresets: { "2027-default": saMetricPresets2027 },
-  regionBundles: { "2027-default": saRegions2027 },
+  regionBundles: { "1979-default": saRegions1979, "2027-default": saRegions2027 },
   rawMetrics: saStateMetrics2027,
   mapRegistry: SA_MAP_REGISTRY,
   incomeAnchors: SA_INCOME_ANCHORS,

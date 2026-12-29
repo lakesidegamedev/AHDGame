@@ -49,6 +49,19 @@ type InitialReadinessOverride = Partial<CountryReadinessExpectations> & {
 const INITIAL_READINESS_BY_PRESET: Partial<
   Record<string, Partial<Record<CountryId, InitialReadinessOverride>>>
 > = {
+  "1953-default": {
+    JP: {
+      // Both chambers are deliberately vacant at the 1953 start and fill at the
+      // first general election, so there are no seeded seats, officials or NPPs.
+      seatMin: 0,
+      seatNote: "Both chambers are vacant at the 1953 start; the first election fills them.",
+      nppMin: 0,
+      nppNote: "No Diet NPP roster before the first 1953 election.",
+      officialMin: 0,
+      // Eight planning regions x four 1953 parties.
+      statePartyOrgMin: 32,
+    },
+  },
   "1991-default": {
     RU: {
       // The full Union bundle supplies demographics and metrics for every region.

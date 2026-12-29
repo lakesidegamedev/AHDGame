@@ -152,8 +152,9 @@ describe("S1 — era roster totality", () => {
     // registered in COUNTRY_ORDER (independent in 2027), while BLR/BAL stay latent.
     for (const preset of ["1953-default", "1979-default"] as const) {
       expect([...countriesByTier(preset, "latent")].sort(), preset).toEqual(["BAL", "BLR"]);
-      expect(tierFor(preset, "UKR"), `${preset}/UKR`).toBe("npp");
     }
+    expect(tierFor("1953-default", "UKR")).toBe("npp");
+    expect(tierFor("1979-default", "UKR")).toBe("econ");
     for (const preset of ["1991-default", "2019-default"] as const) {
       expect(countriesByTier(preset, "latent"), preset).toEqual([]);
       for (const id of ["UKR", "BLR", "BAL"] as const) {

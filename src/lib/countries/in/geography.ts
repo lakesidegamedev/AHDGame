@@ -2,6 +2,7 @@ import type { CountryGeography } from "../contract";
 import { inMetricPresets2027 } from "./data/inMetricPresets2027";
 import { inRegionCensusData2027 } from "./data/inRegionCensusData2027";
 import { inRegions2027 } from "./data/inRegions2027";
+import { inRegions1979 } from "./data/inRegions1979";
 import { inStateMetrics2027 } from "./data/inStateMetrics2027";
 import {
   IN_ADJACENCY_MAP,
@@ -26,7 +27,7 @@ export const IN_GEOGRAPHY: CountryGeography = {
   censusBundles: { "2027-default": inRegionCensusData2027 },
   populationAnchors: {},
   metricPresets: { "2027-default": inMetricPresets2027 },
-  regionBundles: { "2027-default": inRegions2027 },
+  regionBundles: { "1979-default": inRegions1979, "2027-default": inRegions2027 },
   rawMetrics: inStateMetrics2027,
   mapRegistry: IN_MAP_REGISTRY,
   incomeAnchors: IN_INCOME_ANCHORS,

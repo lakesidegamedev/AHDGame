@@ -1,0 +1,67 @@
+import type { State } from "@/lib/db/types/state";
+
+/** Mexico's five regions for the 1979 start, in MXN millions. */
+export const mxRegions1979: State[] = [
+  {
+    _id: "MX_CEN",
+    countryId: "MX",
+    regionType: "state",
+    name: "Central & CDMX",
+    population: 19_500_000,
+    gdp: 1_600_000,
+    houseDistricts: 142,
+    stateSenateSeats: 32,
+    region: "Central",
+    votingSystem: "fptp",
+  },
+  {
+    _id: "MX_NOR",
+    countryId: "MX",
+    regionType: "state",
+    name: "Northern Border",
+    population: 10_500_000,
+    gdp: 920_000,
+    houseDistricts: 94,
+    stateSenateSeats: 24,
+    region: "North",
+    votingSystem: "fptp",
+  },
+  {
+    _id: "MX_OCC",
+    countryId: "MX",
+    regionType: "state",
+    name: "Bajio & West",
+    population: 12_500_000,
+    gdp: 750_000,
+    houseDistricts: 112,
+    stateSenateSeats: 28,
+    region: "Bajio",
+    votingSystem: "fptp",
+  },
+  {
+    _id: "MX_SUR",
+    countryId: "MX",
+    regionType: "state",
+    name: "South & Pacific",
+    population: 15_000_000,
+    gdp: 400_000,
+    houseDistricts: 84,
+    stateSenateSeats: 24,
+    region: "South",
+    votingSystem: "fptp",
+  },
+  {
+    _id: "MX_PEN",
+    countryId: "MX",
+    regionType: "state",
+    name: "Gulf & Yucatan",
+    population: 11_500_000,
+    gdp: 502_400,
+    houseDistricts: 68,
+    stateSenateSeats: 20,
+    region: "Gulf",
+    votingSystem: "fptp",
+  },
+];
+
+export default mxRegions1979;

@@ -163,24 +163,21 @@ describe("1953 Tier-1 readiness matrix (#3723)", () => {
     }
   });
 
-  it("explicitly resolves Japan 1953 as autonomous-ready and player-blocked", () => {
+  it("explicitly resolves Japan 1953 as player-ready", () => {
     const japan = resolveJapan1953MatrixRow();
     expect(japan.autonomous).toBe("ready");
-    expect(japan.player).toBe("blocked");
+    expect(japan.player).toBe("ready");
     expect(japan.appliedTier).toBe("full-autonomous");
     expect(japan.reclassification).toBeNull();
-    expect(japan.hardBlockers.map((b) => b.capabilityId)).toContain("adminDiagnostics");
-    expect(japan.hardBlockers[0]?.followUpIssue).toMatch(/JP\/adminDiagnostics/);
+    expect(japan.hardBlockers).toEqual([]);
 
     const manifest = getWorldEntityOrThrow("1953-default", "JP");
     expect(manifest.simulationTier).toBe("full-autonomous");
     expect(manifest.readiness).toMatchObject({
       autonomous: "ready",
-      player: "blocked",
+      player: "ready",
     });
-    expect(manifest.readiness.hardBlockers.some((b) => b.startsWith("adminDiagnostics"))).toBe(
-      true
-    );
+    expect(manifest.readiness.hardBlockers).toEqual([]);
     expect(manifest.tierReclassification).toBeUndefined();
   });
 

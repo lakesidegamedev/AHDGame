@@ -1,0 +1,67 @@
+import type { State } from "@/lib/db/types/state";
+
+/** Iran's five regions for the 1979 start, in IRR millions. */
+export const irRegions1979: State[] = [
+  {
+    _id: "IR_TEH",
+    countryId: "IR",
+    regionType: "state",
+    name: "Tehran & Alborz",
+    population: 8_000_000,
+    gdp: 2_050_000,
+    houseDistricts: 80,
+    stateSenateSeats: 0,
+    region: "Tehran",
+    votingSystem: "fptp",
+  },
+  {
+    _id: "IR_KHU",
+    countryId: "IR",
+    regionType: "state",
+    name: "Khuzestan & Gulf",
+    population: 4_500_000,
+    gdp: 1_750_000,
+    houseDistricts: 38,
+    stateSenateSeats: 0,
+    region: "Khuzestan",
+    votingSystem: "fptp",
+  },
+  {
+    _id: "IR_ISF",
+    countryId: "IR",
+    regionType: "state",
+    name: "Isfahan & Fars",
+    population: 7_200_000,
+    gdp: 1_050_000,
+    houseDistricts: 62,
+    stateSenateSeats: 0,
+    region: "Isfahan",
+    votingSystem: "fptp",
+  },
+  {
+    _id: "IR_KHO",
+    countryId: "IR",
+    regionType: "state",
+    name: "Khorasan & East",
+    population: 7_300_000,
+    gdp: 635_000,
+    houseDistricts: 56,
+    stateSenateSeats: 0,
+    region: "Khorasan",
+    votingSystem: "fptp",
+  },
+  {
+    _id: "IR_AZE",
+    countryId: "IR",
+    regionType: "state",
+    name: "Azerbaijan & Caspian",
+    population: 10_000_000,
+    gdp: 860_000,
+    houseDistricts: 54,
+    stateSenateSeats: 0,
+    region: "Azerbaijan",
+    votingSystem: "fptp",
+  },
+];
+
+export default irRegions1979;

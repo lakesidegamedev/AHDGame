@@ -130,6 +130,14 @@ import { CN_NATIONAL_BUDGET_1979 } from "@/lib/countries/cn/data/nationalBudget1
 import { BR_NATIONAL_BUDGET_1979 } from "@/lib/countries/br/data/nationalBudget1979";
 import { IE_NATIONAL_BUDGET_1979 } from "@/lib/countries/ie/data/nationalBudget1979";
 import { NG_NATIONAL_BUDGET_1979 } from "@/lib/countries/ng/data/nationalBudget1979";
+import { IN_NATIONAL_BUDGET_1979 } from "@/lib/countries/in/data/nationalBudget1979";
+import { AU_NATIONAL_BUDGET_1979 } from "@/lib/countries/au/data/nationalBudget1979";
+import { KR_NATIONAL_BUDGET_1979 } from "@/lib/countries/kr/data/nationalBudget1979";
+import { TW_NATIONAL_BUDGET_1979 } from "@/lib/countries/tw/data/nationalBudget1979";
+import { SA_NATIONAL_BUDGET_1979 } from "@/lib/countries/sa/data/nationalBudget1979";
+import { IR_NATIONAL_BUDGET_1979 } from "@/lib/countries/ir/data/nationalBudget1979";
+import { MX_NATIONAL_BUDGET_1979 } from "@/lib/countries/mx/data/nationalBudget1979";
+import { ZA_NATIONAL_BUDGET_1979 } from "@/lib/countries/za/data/nationalBudget1979";
 import { SUCCESSOR_NATIONAL_BUDGETS_1991 } from "./successorBudgets1991";
 import { MODERN_NATIONAL_BUDGETS_2019 } from "./modernBudgets2019";
 import { MODERN_NATIONAL_BUDGETS_2027 } from "./modernBudgets2027";
@@ -2469,6 +2477,14 @@ export const NATIONAL_BUDGET_SEED_CONFIGS_1979: NationalBudgetSeedConfig[] = [
   BR_NATIONAL_BUDGET_1979,
   IE_NATIONAL_BUDGET_1979,
   NG_NATIONAL_BUDGET_1979,
+  IN_NATIONAL_BUDGET_1979,
+  AU_NATIONAL_BUDGET_1979,
+  KR_NATIONAL_BUDGET_1979,
+  TW_NATIONAL_BUDGET_1979,
+  SA_NATIONAL_BUDGET_1979,
+  IR_NATIONAL_BUDGET_1979,
+  MX_NATIONAL_BUDGET_1979,
+  ZA_NATIONAL_BUDGET_1979,
 ];
 
 // ─────────────────────────────────────────────────────────────────────────────

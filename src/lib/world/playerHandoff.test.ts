@@ -142,17 +142,19 @@ describe("enterCountryForPlayers", () => {
   });
 
   it("rejects readiness-blocked entry with named hard blockers", async () => {
-    await expect(enterCountryForPlayers(db as unknown as Db, "JP")).rejects.toBeInstanceOf(
+    await expect(enterCountryForPlayers(db as unknown as Db, "UKR")).rejects.toBeInstanceOf(
       PlayerOpenBlockedError
     );
 
     try {
-      await enterCountryForPlayers(db as unknown as Db, "JP");
+      await enterCountryForPlayers(db as unknown as Db, "UKR");
     } catch (err) {
       expect(err).toBeInstanceOf(PlayerOpenBlockedError);
       const blocked = err as PlayerOpenBlockedError;
       expect(blocked.report.player).toBe("blocked");
-      expect(blocked.report.hardBlockers.map((b) => b.capabilityId)).toContain("adminDiagnostics");
+      expect(blocked.report.hardBlockers.map((b) => b.capabilityId)).toContain(
+        "fullAutonomousTier"
+      );
     }
 
     expect(db.collectionMocks["countryGameStates"]!.updateOne).not.toHaveBeenCalled();

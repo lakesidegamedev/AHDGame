@@ -8,7 +8,8 @@ function irParty(
   color: string,
   economicPosition: number,
   socialPosition: number,
-  treasury: number
+  treasury: number,
+  presets: PartySeed["validForPresets"] = ["2027-default"]
 ): PartySeed {
   return {
     seedOrder,
@@ -28,7 +29,7 @@ function irParty(
     treasurerId: null,
     committeeIds: [],
     createdBy: null,
-    validForPresets: ["2027-default"],
+    validForPresets: presets,
   };
 }
 
@@ -46,11 +47,17 @@ export const irParties: PartySeed[] = [
   irParty(6, "Executives of Construction", "ECP", "#0284C7", 2, -1, 800_000),
   irParty(7, "Islamic Coalition Party", "ICP", "#166534", 2, 4, 700_000),
   irParty(8, "Unity & Justice Bloc", "UJB", "#7C2D12", -2, 3, 600_000),
+  irParty(21, "Islamic Republican Party", "IRP", "#166534", 0, 5, 1_200_000, ["1979-default"]),
+  irParty(22, "Freedom Movement of Iran", "FMI", "#0D9488", -1, 2, 450_000, ["1979-default"]),
+  irParty(23, "National Front", "NF", "#1E3A8A", -1, 0, 400_000, ["1979-default"]),
+  irParty(24, "Tudeh Party", "TUDEH", "#B91C1C", -5, -2, 350_000, ["1979-default"]),
 ];
 
 export const IR_MAJOR_DEFAULT_PARTIES: MajorDefaultParty[] = [
   { abbr: "PRN", presets: ["2027-default"] },
   { abbr: "REF", presets: ["2027-default"] },
+  { abbr: "IRP", presets: ["1979-default"] },
+  { abbr: "NF", presets: ["1979-default"] },
 ];
 
 export default irParties;

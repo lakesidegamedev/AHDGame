@@ -744,7 +744,18 @@ const COLD_WAR_ECONOMY: CountryId[] = [
   "BLR",
   "BAL",
 ];
-const COLD_WAR_HIDDEN_1979: CountryId[] = ["PL", "RO", "YU", "HU", "CS", "BG", "UKR", "BLR", "BAL"];
+const COLD_WAR_HIDDEN_1979: CountryId[] = ["PL", "RO", "YU", "HU", "CS", "BG", "BLR", "BAL"];
+const COLD_WAR_1979_CORE_ECONOMY: CountryId[] = [
+  "UKR",
+  "IN",
+  "AU",
+  "KR",
+  "TW",
+  "SA",
+  "IR",
+  "MX",
+  "ZA",
+];
 const POST_COLD_WAR_PLAYER: CountryId[] = ["US", "UK"];
 const POST_COLD_WAR_ECONOMY: CountryId[] = [
   "FR",
@@ -994,7 +1005,7 @@ export const WORLD_ENTITY_MANIFESTS: Readonly<Record<string, WorldEntityPresetMa
           // full country entries in every later preset.
           accessMap(
             COLD_WAR_PLAYER,
-            [...COLD_WAR_ECONOMY, "IE", "AT", "FI", "GR"],
+            [...COLD_WAR_ECONOMY, "IE", "AT", "FI", "GR", ...COLD_WAR_1979_CORE_ECONOMY],
             COLD_WAR_HIDDEN_1979
           )
         ),

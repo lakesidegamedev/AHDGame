@@ -1,0 +1,67 @@
+import type { State } from "@/lib/db/types/state";
+
+/** Saudi Arabia's five regions for the 1979 start, in SAR millions. */
+export const saRegions1979: State[] = [
+  {
+    _id: "SA_RIY",
+    countryId: "SA",
+    regionType: "state",
+    name: "Riyadh Region",
+    population: 1_600_000,
+    gdp: 90_000,
+    houseDistricts: 40,
+    stateSenateSeats: 0,
+    region: "Riyadh",
+    votingSystem: "fptp",
+  },
+  {
+    _id: "SA_MEK",
+    countryId: "SA",
+    regionType: "state",
+    name: "Makkah & Western",
+    population: 2_000_000,
+    gdp: 45_000,
+    houseDistricts: 36,
+    stateSenateSeats: 0,
+    region: "Makkah",
+    votingSystem: "fptp",
+  },
+  {
+    _id: "SA_EAS",
+    countryId: "SA",
+    regionType: "state",
+    name: "Eastern Province",
+    population: 1_500_000,
+    gdp: 240_000,
+    houseDistricts: 28,
+    stateSenateSeats: 0,
+    region: "Eastern",
+    votingSystem: "fptp",
+  },
+  {
+    _id: "SA_MAD",
+    countryId: "SA",
+    regionType: "state",
+    name: "Madinah & Hejaz",
+    population: 1_400_000,
+    gdp: 18_000,
+    houseDistricts: 24,
+    stateSenateSeats: 0,
+    region: "Madinah",
+    votingSystem: "fptp",
+  },
+  {
+    _id: "SA_NOR",
+    countryId: "SA",
+    regionType: "state",
+    name: "Northern Provinces",
+    population: 1_500_000,
+    gdp: 23_250,
+    houseDistricts: 22,
+    stateSenateSeats: 0,
+    region: "Northern",
+    votingSystem: "fptp",
+  },
+];
+
+export default saRegions1979;

@@ -7,11 +7,13 @@ import { PARTY_ROSTERS_2019 } from "@/lib/seeds/partyRosters2019";
  *
  *  - 1953: Demokrat Parti (DP, Menderes government since 1950) + CHP.
  *  - 1979: AP, CHP, MSP, MHP — late-1970s deadlock before the 1980 coup.
- *  - 1991: the 1980 coup banned every pre-coup party and its leadership, so
- *    the October 1991 election was contested entirely by post-1983 vehicles —
- *    DYP / ANAP / SHP / RP / DSP. None of these are the same legal entity as
- *    their 1979 namesakes even where a lineage is claimed (e.g. RP vs MSP,
- *    DSP vs CHP), so they are new entries rather than extensions.
+ *  - 1991 and 1999: the 1980 coup banned every pre-coup party and its
+ *    leadership, so the 1991 election was contested by post-1983 vehicles —
+ *    DYP / ANAP / SHP / RP / DSP. SHP later merged into CHP and RP was shut
+ *    down in 1998, so the 1999 roster keeps only the continuing and refounded
+ *    parties: DYP / ANAP / DSP / CHP / MHP. None of these are the same legal
+ *    entity as their 1979 namesakes even where a lineage is claimed (e.g. RP vs
+ *    MSP, DSP vs CHP), so they are new entries rather than extensions.
  *
  * Positions -5..+5. Each entry is gated via `validForPresets`.
  */
@@ -72,7 +74,7 @@ export const trParties: PartySeed[] = [
     memberCount: 0,
     isDefault: true,
     // CHP continuous from single-party era through multiparty republic.
-    validForPresets: ["1953-default", "1979-default", "2027-default"],
+    validForPresets: ["1953-default", "1979-default", "1999-default", "2027-default"],
     regimeStatus: "approved",
     treasury: 750_000,
     nationalTaxRate: 0,
@@ -114,7 +116,7 @@ export const trParties: PartySeed[] = [
     socialPosition: 4,
     memberCount: 0,
     isDefault: true,
-    validForPresets: ["1979-default", "2027-default"],
+    validForPresets: ["1979-default", "1999-default", "2027-default"],
     regimeStatus: "approved",
     treasury: 400_000,
     nationalTaxRate: 0,
@@ -138,7 +140,7 @@ export const trParties: PartySeed[] = [
     socialPosition: 1,
     memberCount: 0,
     isDefault: true,
-    validForPresets: ["1991-default"],
+    validForPresets: ["1991-default", "1999-default"],
     regimeStatus: "approved",
     treasury: 700_000,
     nationalTaxRate: 0,
@@ -160,7 +162,7 @@ export const trParties: PartySeed[] = [
     socialPosition: 1,
     memberCount: 0,
     isDefault: true,
-    validForPresets: ["1991-default"],
+    validForPresets: ["1991-default", "1999-default"],
     regimeStatus: "approved",
     treasury: 650_000,
     nationalTaxRate: 0,
@@ -173,7 +175,7 @@ export const trParties: PartySeed[] = [
   },
   {
     // Social-democratic successor tradition to the banned CHP; junior
-    // partner in the 1991 DYP-SHP coalition government.
+    // partner in the 1991 DYP-SHP coalition government and merged into CHP in 1995.
     seedOrder: 7,
     countryId: "TR",
     name: "Sosyaldemokrat Halkçı Parti",
@@ -196,7 +198,7 @@ export const trParties: PartySeed[] = [
   },
   {
     // Erbakan's post-ban Islamist vehicle, refounded 1983; MSP's
-    // ideological but not legal successor.
+    // ideological but not legal successor and shut down in 1998.
     seedOrder: 8,
     countryId: "TR",
     name: "Refah Partisi",
@@ -229,7 +231,7 @@ export const trParties: PartySeed[] = [
     socialPosition: 0,
     memberCount: 0,
     isDefault: true,
-    validForPresets: ["1991-default"],
+    validForPresets: ["1991-default", "1999-default"],
     regimeStatus: "approved",
     treasury: 350_000,
     nationalTaxRate: 0,

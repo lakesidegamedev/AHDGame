@@ -2,6 +2,7 @@ import type { CountryGeography } from "../contract";
 import { irMetricPresets2027 } from "./data/irMetricPresets2027";
 import { irRegionCensusData2027 } from "./data/irRegionCensusData2027";
 import { irRegions2027 } from "./data/irRegions2027";
+import { irRegions1979 } from "./data/irRegions1979";
 import { irStateMetrics2027 } from "./data/irStateMetrics2027";
 import {
   IR_ADJACENCY_MAP,
@@ -26,7 +27,7 @@ export const IR_GEOGRAPHY: CountryGeography = {
   censusBundles: { "2027-default": irRegionCensusData2027 },
   populationAnchors: {},
   metricPresets: { "2027-default": irMetricPresets2027 },
-  regionBundles: { "2027-default": irRegions2027 },
+  regionBundles: { "1979-default": irRegions1979, "2027-default": irRegions2027 },
   rawMetrics: irStateMetrics2027,
   mapRegistry: IR_MAP_REGISTRY,
   incomeAnchors: IR_INCOME_ANCHORS,
