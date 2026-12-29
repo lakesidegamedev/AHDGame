@@ -5,7 +5,7 @@
 import type { CountryId } from "@/lib/constants/countries";
 import type { CommodityType } from "@/lib/constants/commodities";
 import { COMMODITY_TYPES } from "@/lib/constants/commoditiesCore";
-import { clearCommodity } from "@/lib/trade/clearing";
+import { clearCommodity } from "@/lib/trade/rules/clearCommodity";
 
 /**
  * Per-country order books for the corporate clearing pass.

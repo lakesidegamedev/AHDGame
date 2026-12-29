@@ -9,7 +9,7 @@ import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import {
   advanceHouseholdPriceIndex,
   HOUSEHOLD_PRICE_INFLATION_PASSTHROUGH,
-} from "@/lib/economy/householdPriceIndex";
+} from "@/lib/economy/rules/householdPriceIndex";
 
 const constantRates = [-10, -2, 0, 2, 8, 25, 100, 480] as const;
 

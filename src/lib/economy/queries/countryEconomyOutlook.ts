@@ -45,7 +45,7 @@ import {
 import {
   householdPriceAdjustedValue,
   HOUSEHOLD_PRICE_INDEX_BASELINE,
-} from "@/lib/economy/householdPriceIndex";
+} from "@/lib/economy/rules/householdPriceIndex";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { buildDebtOutlook, type DebtOutlook } from "@/lib/economy/debtOutlook";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";

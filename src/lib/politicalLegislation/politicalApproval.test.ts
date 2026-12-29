@@ -12,7 +12,7 @@ import {
   electorateLean,
   metricAffinity,
   objectiveScore,
-} from "./politicalApproval";
+} from "@/lib/politicalLegislation/rules/approval";
 
 /** Board where every family's value is a function of its lean. */
 function boardByLean(valueFor: (lean: PoliticalLean) => number): Record<PoliticalMetricId, number> {

@@ -16,7 +16,7 @@ import {
 } from "@/lib/banking/reserves";
 import { getInsuredCap } from "@/lib/banking/insurance";
 import { getRateCorridors } from "@/lib/banking/regulationQ";
-import { getCashReserves } from "@/lib/banking/balanceSheet";
+import { getCashReserves } from "@/lib/banking/rules/balanceSheet";
 import { bandFor, buildRiskReadout } from "@/lib/banking/rules/riskReadout";
 import {
   effectiveDiscountWindowRate,

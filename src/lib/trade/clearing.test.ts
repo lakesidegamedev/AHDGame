@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { clearCommodity } from "./clearing";
+import { clearCommodity } from "@/lib/trade/rules/clearCommodity";
 import type { ClearingInput } from "./types";
 import type { CountryId } from "@/lib/constants/countries";
 import { buildTradeAffinity } from "./tradeAffinity";

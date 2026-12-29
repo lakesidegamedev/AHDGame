@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CountryId } from "@/lib/constants/countries";
 import type { TradeEmbargo } from "@/lib/db/types/tradeEmbargo";
 import { ftaPairKey, type FtaPairSet } from "@/lib/tariffs/ftaOverrides";
-import { clearCommodity } from "./clearing";
+import { clearCommodity } from "@/lib/trade/rules/clearCommodity";
 import { buildTradeAffinity, type TradeAffinityContext } from "./tradeAffinity";
 import { treatyAffinityMultiplier, treatyImportCostMultiplier } from "./rules/treatyTrade";
 

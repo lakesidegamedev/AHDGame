@@ -33,8 +33,8 @@ async function run() {
   // 2. Budgets (all countries)
   {
     const { seedBudgets } = await import("@/lib/admin/seed/seedBudgets");
-    const { seedUkBudgets } = await import("@/lib/admin/seed/seedUkBudgets");
-    const { seedJpBudgets } = await import("@/lib/admin/seed/seedJpBudgets");
+    const { seedUkBudgets } = await import("@/lib/countries/uk/seedBudgets");
+    const { seedJpBudgets } = await import("@/lib/countries/jp/seedBudgets");
     const { seedDeBudgets } = await import("@/lib/admin/seed/seedDeBudgets");
     const { seedBrBudgets } = await import("@/lib/admin/seed/seedBrBudgets");
     const { seedCnBudgets } = await import("@/lib/admin/seed/seedCnBudgets");

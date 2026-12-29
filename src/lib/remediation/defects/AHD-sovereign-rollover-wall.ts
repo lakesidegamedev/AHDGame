@@ -331,9 +331,9 @@ async function applySeries(
         // Re-read the series inside the transaction and fold current state.
         // Any member that left the set, changed its face or float, or no
         // longer matches the series aborts the whole series.
-        const live = (await bonds
-          .find({ _id: { $in: ids }, ...ELIGIBLE_FILTER } as never, { session })
-          .toArray()) as unknown as SeriesBond[];
+        const live = await bonds
+          .find<SeriesBond>({ _id: { $in: ids }, ...ELIGIBLE_FILTER } as never, { session })
+          .toArray();
         const byId = new Map(live.map((bond) => [bond._id.toHexString(), bond]));
         const ordered = row.members.map((member) => byId.get(member.id));
         if (

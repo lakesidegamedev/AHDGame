@@ -9,7 +9,7 @@ import { resolveOneGeneralElection } from "@/lib/elections/resolution/generalRes
 import { getUkCommonsSeats } from "../../src/lib/constants/states";
 import { getElectionMethod } from "../../src/lib/elections/electionMethod";
 import { updateCountryState } from "../../src/lib/countryState";
-import { maybeReconcileBundestag } from "@/lib/elections/resolution/germanyAMS";
+import { maybeReconcileBundestag } from "@/lib/countries/de/elections/germanyAMS";
 
 const arg = (name: string) =>
   process.argv.find((v) => v.startsWith(`--${name}=`))?.slice(name.length + 3);

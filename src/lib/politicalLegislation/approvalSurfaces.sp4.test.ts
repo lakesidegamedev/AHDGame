@@ -18,7 +18,10 @@ import type { Db } from "mongodb";
 import { createMockDb, getAccessedCollections, type MockDb } from "@/lib/test-utils/mockDb";
 import { POLITICAL_METRIC_FAMILIES } from "@/lib/politicalMetrics/families";
 import type { PoliticalMetricId } from "@/lib/politicalMetrics/types";
-import { APPROVAL_NEUTRAL_SCORE, approvalNeutralFor } from "./politicalApproval";
+import {
+  APPROVAL_NEUTRAL_SCORE,
+  approvalNeutralFor,
+} from "@/lib/politicalLegislation/rules/approval";
 
 /** The era these JP fixtures score against. */
 const PRESET = "1953-default";

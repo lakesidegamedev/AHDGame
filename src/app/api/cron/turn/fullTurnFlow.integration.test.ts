@@ -53,7 +53,7 @@ vi.mock("@/lib/elections/scheduling", () => ({
   ensureWALRegionalCouncilElections: vi.fn(),
   cleanupStaleElectionCandidates: vi.fn(),
 }));
-vi.mock("@/lib/turn/electionResolution", () => ({
+vi.mock("@/lib/elections/resolution/electionResolution", () => ({
   resolveGeneralElections: vi.fn(),
   HOUSE_SEATS: {},
 }));
@@ -294,7 +294,7 @@ describe("processTurn() — full turn flow", () => {
     vi.mocked(perpetual.ensurePerpetualElections).mockResolvedValue(undefined as never);
     vi.mocked(perpetual.cleanupStaleElectionCandidates).mockResolvedValue(undefined as never);
 
-    const electionRes = await import("@/lib/turn/electionResolution");
+    const electionRes = await import("@/lib/elections/resolution/electionResolution");
     vi.mocked(electionRes.resolveGeneralElections).mockResolvedValue(undefined as never);
 
     const leadershipElections = await import("@/lib/congress/leadershipElections");
@@ -772,7 +772,7 @@ describe("processTurn() — full turn flow", () => {
   it("calls resolveGeneralElections after advanceElectionTimers", async () => {
     const callOrder: string[] = [];
     const perpetual = await import("@/lib/elections/scheduling");
-    const electionRes = await import("@/lib/turn/electionResolution");
+    const electionRes = await import("@/lib/elections/resolution/electionResolution");
 
     vi.mocked(perpetual.advanceElectionTimers).mockImplementation(async () => {
       callOrder.push("advanceElectionTimers");

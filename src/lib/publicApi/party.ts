@@ -1,13 +1,11 @@
 import type { CountryId } from "@/lib/constants/countries";
-import type { Db, Filter } from "mongodb";
+import { ObjectId, type Db, type Document, type Filter } from "mongodb";
 import type { Character } from "@/lib/db/types/character";
 import type { Election } from "@/lib/db/types/election";
-import type { PoliticalParty } from "@/lib/db/types/party";
 import { getLeanLabel } from "@/lib/utils/demographics";
 import { buildCharacterHref } from "@/lib/utils/profileUrls";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
-import type { Document } from "mongodb";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { electionsCollection } from "@/lib/db/repositories/elections";
 import { runtimeConfig } from "@/lib/config/runtime";
@@ -33,11 +31,14 @@ export async function queryParty(
   } = params;
   const seqId = Number(id);
 
-  const party = await politicalPartiesCollection(db).findOne(
-    (isNaN(seqId)
-      ? { _id: id as unknown as PoliticalParty["_id"], countryId: country }
-      : { sequentialId: seqId, countryId: country }) as Filter<PoliticalParty>
-  );
+  const countryId = country as CountryId;
+  const partyFilter = !isNaN(seqId)
+    ? { sequentialId: seqId, countryId }
+    : ObjectId.isValid(id)
+      ? { _id: new ObjectId(id), countryId }
+      : null;
+  if (!partyFilter) return null;
+  const party = await politicalPartiesCollection(db).findOne(partyFilter);
   if (!party) return null;
 
   const partySeqStr = String(party.sequentialId);

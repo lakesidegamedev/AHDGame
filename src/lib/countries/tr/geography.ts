@@ -10,7 +10,7 @@ import { trRegionCensusData1991 } from "@/lib/seeds/tr/trRegionCensusData1991";
 import { trRegions } from "./data/trRegions";
 import { trRegions1991 } from "./data/trRegions1991";
 import { trRegions1953 } from "./data/trRegions1953";
-import { trRegions2013 } from "./data/trRegions2013";
+import { trRegions2019 as trRegions2013 } from "./data/trRegions2019";
 import { trRegionsModern } from "./data/trRegionsModern";
 import { modernRegionalPopulation2027 } from "@/lib/seeds/reference/modernRegionalPopulation2027";
 import { trStateMetrics } from "./data/trStateMetrics";

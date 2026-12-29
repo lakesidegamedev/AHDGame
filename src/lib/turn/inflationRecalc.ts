@@ -52,7 +52,7 @@ import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import {
   advanceHouseholdPriceIndex,
   HOUSEHOLD_PRICE_INDEX_BASELINE,
-} from "@/lib/economy/householdPriceIndex";
+} from "@/lib/economy/rules/householdPriceIndex";
 import { subhourStepStamp } from "@/lib/turn/subhour/stepFraction";
 import {
   activeSubhourBase,

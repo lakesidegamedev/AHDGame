@@ -537,7 +537,7 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
   // seedNppCorporations / seedForex so HQ states, FX, and capital maths work.
   // Idempotent; not gated on privateBankingEnabled (runtime flag gates policy).
   await guarded("seedNpcBanks", async () => {
-    const { seedNpcBanks } = await import("@/lib/admin/seed/seedNpcBanks");
+    const { seedNpcBanks } = await import("@/lib/banking/npcBanks");
     const r = await seedNpcBanks(db, log, regionMode);
     log(
       `NPC banks seeded: created=${r.created} existing=${r.skippedExisting} ` +

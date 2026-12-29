@@ -6,7 +6,7 @@ import { bindBgFoundingCampaigns } from "./foundingCampaignBinding1990";
 import { certifyBgFoundingFirstCount, BG_FOUNDING_COUNTS_COLLECTION } from "./foundingCount1990";
 import { seatBgFoundingAssembly } from "./foundingSeating1990";
 import { openBgFoundingRunoff, certifyBgFoundingRunoff } from "./foundingRunoff1990";
-import { resolveGeneralElections } from "@/lib/turn/electionResolution";
+import { resolveGeneralElections } from "@/lib/elections/resolution/electionResolution";
 import { registerBgFoundingPlayerFiling } from "./foundingPlayerFiling1990";
 import { BG_1990_CONSTITUENCIES } from "./data/foundingDistricts1990";
 import { BG_ORDINARY_ASSEMBLY_SEATS } from "./rules/assemblyTransition";

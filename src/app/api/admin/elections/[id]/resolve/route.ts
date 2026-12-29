@@ -9,7 +9,7 @@ import { getDb } from "@/lib/mongodb";
 import { requireAdmin } from "@/lib/api/requireAdmin";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { getGameTime } from "@/lib/time/gameTime";
-import { resolveGeneralElections } from "@/lib/turn/electionResolution";
+import { resolveGeneralElections } from "@/lib/elections/resolution/electionResolution";
 import { initElectionVoteTally } from "@/lib/elections/engine/tallyInitialization";
 import { initPresidentVoteTally } from "@/lib/elections/presidential/presidentialElectionEngine";
 import { isPrimaryEnded } from "@/lib/elections/phases";

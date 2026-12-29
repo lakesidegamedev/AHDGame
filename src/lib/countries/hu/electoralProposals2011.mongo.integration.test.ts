@@ -16,7 +16,7 @@ import {
   type Hu2011AssemblyRecord,
 } from "./assemblyCount2011";
 import { resolvePrimariesIfNeeded } from "@/lib/turn/primaryResolution";
-import { resolveGeneralElections } from "@/lib/turn/electionResolution";
+import { resolveGeneralElections } from "@/lib/elections/resolution/electionResolution";
 import { seatHu2011Assembly } from "./assemblySeating2011";
 import {
   openHuModernByElections,

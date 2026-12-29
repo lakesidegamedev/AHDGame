@@ -108,7 +108,7 @@ export async function buildJoinConflictBill(params: {
     proposedTurn: currentTurn,
     createdAt: now,
     updatedAt: now,
-  } as unknown as Bill;
+  };
 
   await billsCollection(db).insertOne(bill);
 

@@ -28,7 +28,7 @@ import {
   getCashReserves as readCashReserves,
   type BalanceSheetCharter,
   type BalanceSheetOptions,
-} from "@/lib/banking/balanceSheet";
+} from "@/lib/banking/rules/balanceSheet";
 import {
   clampAutoUpstreamPercent,
   computeAutoUpstreamAmount,
@@ -53,7 +53,7 @@ export {
   cashBackedDeposits,
   requiredReserves,
   bankEquity,
-} from "@/lib/banking/balanceSheet";
+} from "@/lib/banking/rules/balanceSheet";
 
 /**
  * How much the bank may pay up to its parent right now.

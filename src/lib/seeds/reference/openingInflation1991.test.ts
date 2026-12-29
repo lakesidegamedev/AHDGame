@@ -8,7 +8,7 @@ import { applyPerTurnGrowthToFederalBases } from "@/lib/budget/revenue";
 import {
   advanceHouseholdPriceIndex,
   HOUSEHOLD_PRICE_INDEX_BASELINE,
-} from "@/lib/economy/householdPriceIndex";
+} from "@/lib/economy/rules/householdPriceIndex";
 import { REAL_WAGE_CLAMP, WAGE_INFLATION_PASSTHROUGH } from "@/lib/metricEngine/registry/economic";
 import { getInitialNationalBudgetsForPreset } from "./budgets";
 import { OPENING_INFLATION_BOUNDS } from "./openingInflation1991";

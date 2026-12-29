@@ -737,7 +737,7 @@ export async function processCrisisV2Turn(
             if (authored.length > 0 && stateIds.length > 0) {
               await applyCrisisTurnEffects(
                 db,
-                crisis as unknown as Crisis,
+                crisis,
                 authored,
                 stateIds,
                 world.countryByState,

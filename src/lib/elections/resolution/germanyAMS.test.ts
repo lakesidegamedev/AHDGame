@@ -14,7 +14,7 @@ import {
   type ZweitstimmenByLand,
   type LandListAllocation,
   type ListOfficialDraft,
-} from "./germanyAMS";
+} from "@/lib/countries/de/elections/germanyAMS";
 import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { captureElectionWon } from "@/lib/analytics/electionAnalytics";
 

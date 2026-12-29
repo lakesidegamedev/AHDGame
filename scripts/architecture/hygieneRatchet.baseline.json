@@ -221,12 +221,8 @@
       "src/app/politicians/loading.tsx": 1,
       "src/components/ui/index.ts": 1,
       "src/lib/admin/seed/seedJP.ts": 1,
-      "src/lib/admin/seed/seedJpBudgets.ts": 1,
-      "src/lib/admin/seed/seedNpcBanks.ts": 1,
       "src/lib/admin/seed/seedRU.ts": 1,
       "src/lib/admin/seed/seedUK.ts": 1,
-      "src/lib/admin/seed/seedUkBudgets.ts": 1,
-      "src/lib/banking/balanceSheet.ts": 1,
       "src/lib/constants/commodities.ts": 1,
       "src/lib/constants/countries.ts": 1,
       "src/lib/constants/countriesCore.ts": 1,
@@ -235,15 +231,9 @@
       "src/lib/constants/states.ts": 1,
       "src/lib/constants/walCabinet.ts": 1,
       "src/lib/countries/sco/data/scoBucketLabels.ts": 1,
-      "src/lib/countries/tr/data/trRegions2013.ts": 1,
       "src/lib/countries/wal/data/walBucketLabels.ts": 1,
-      "src/lib/economy/householdPriceIndex.ts": 1,
-      "src/lib/elections/resolution/germanyAMS.ts": 1,
-      "src/lib/politicalLegislation/politicalApproval.ts": 1,
-      "src/lib/trade/clearing.ts": 1,
       "src/lib/turn/corporationTurn.ts": 1,
-      "src/lib/turn/currentTurn.ts": 1,
-      "src/lib/turn/electionResolution.ts": 1
+      "src/lib/turn/currentTurn.ts": 1
     }
   }
 }

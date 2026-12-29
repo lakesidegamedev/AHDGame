@@ -83,7 +83,7 @@ import type { InterbankLoan } from "@/lib/db/types/bank";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { getCountryIdForCurrency } from "@/lib/constants/currencies";
 import { getBankId } from "@/lib/centralBank/helpers";
-import { bankEquity, cashBackedDeposits, getCashReserves } from "@/lib/banking/balanceSheet";
+import { bankEquity, cashBackedDeposits, getCashReserves } from "@/lib/banking/rules/balanceSheet";
 import { resumeSettlement, settleTransition } from "@/lib/banking/settlementJournal";
 import type { BankingPolicySnapshot } from "./rules/policy";
 import { oid, type TransitionLeg, type TransitionProjection } from "@/lib/banking/rules/boundary";

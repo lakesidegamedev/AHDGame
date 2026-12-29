@@ -22,7 +22,7 @@ import { ObjectId, type Db } from "mongodb";
 import { createInMemoryDb, type InMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { withInjectedCrash, InjectedCrash } from "@/lib/test-utils/faultyDb";
 import { injectBankCapital, upstreamBankCash } from "@/lib/banking/bankCash";
-import { bankBalanceSheet } from "@/lib/banking/balanceSheet";
+import { bankBalanceSheet } from "@/lib/banking/rules/balanceSheet";
 import { applyMoneyMove } from "@/lib/banking/moneyMove";
 import { returnDepositBook } from "@/lib/banking/depositBookReturn";
 

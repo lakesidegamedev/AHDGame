@@ -14,7 +14,7 @@ import {
   bankEquity,
   type BalanceSheetCharter,
   type BalanceSheetOptions,
-} from "@/lib/banking/balanceSheet";
+} from "@/lib/banking/rules/balanceSheet";
 
 /**
  * Realizable bank NAV a takeover acquirer inherits, in charter currency.

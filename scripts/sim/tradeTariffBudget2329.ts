@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { clearCommodity } from "../../src/lib/trade/clearing";
+import { clearCommodity } from "../../src/lib/trade/rules/clearCommodity";
 import { buildTradeAffinity } from "../../src/lib/trade/tradeAffinity";
 import type { Tariff } from "@/lib/db/types/tariff";
 

@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { COMMODITY_BASE_PRICES, type CommodityType } from "../../src/lib/constants/commodities";
 import type { CountryId } from "../../src/lib/constants/countries";
 import { computeClearingFactors } from "../../src/lib/market/clearing";
-import { clearCommodity } from "../../src/lib/trade/clearing";
+import { clearCommodity } from "../../src/lib/trade/rules/clearCommodity";
 import {
   clearAllCommodities,
   valueTradeSnapshot,

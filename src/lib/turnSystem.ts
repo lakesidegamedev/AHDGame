@@ -131,7 +131,7 @@ const turnBuild = currentTurnBuild();
 
 // Re-export public helpers consumed by other modules
 export { recordPrimarySnapshots } from "@/lib/turn/primaryResolution";
-export { resolveGeneralElections } from "@/lib/turn/electionResolution";
+export { resolveGeneralElections } from "@/lib/elections/resolution/electionResolution";
 export {
   ensurePerpetualElections,
   ensureUKElections,

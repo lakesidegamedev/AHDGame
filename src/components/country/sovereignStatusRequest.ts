@@ -8,9 +8,45 @@
  * held briefly so a panel mounting a tick later does not start another.
  */
 
+import type { SovereignCrisisState } from "@/lib/db/types/federalBudget";
+import type { DsaResult } from "@/lib/sovereignDefault/debtSustainability";
+import type { projectSovereignDefaultAftermath } from "@/lib/sovereignDefault/rules/aftermath";
+import type { SovereignDemandResult, SovereignDemandSnapshot } from "@/lib/sovereignDefault/types";
+
+export interface SovereignLegislativePhase {
+  chamberKey: string;
+  endsAtRealtimeMs: number;
+  endsOnTurn?: number | null;
+  votesFor: number;
+  votesAgainst: number;
+  executiveChoice: string | null;
+}
+
+export interface SovereignStatusPayload {
+  countryCode: string;
+  currentTurn: number;
+  snapshot: SovereignDemandSnapshot;
+  demand: SovereignDemandResult;
+  dsa?: DsaResult;
+  crisisState?: SovereignCrisisState;
+  consecutiveFailedAuctions?: number;
+  openDecisionId?: string | null;
+  activeLegislativePhase?: SovereignLegislativePhase | null;
+  crisisAutoActionAt?: { turn?: number | null; realtimeMs: number } | null;
+  recoveryStartedAt?: { turn: number } | null;
+  recoveryFiscalDisciplineStreak?: number;
+  marketAccessLockedUntilTurn?: number | null;
+  recoveryGdpPenaltyPercent?: number | null;
+  recoveryGdpPenaltyTurnsRemaining?: number | null;
+  aftermath?: ReturnType<typeof projectSovereignDefaultAftermath> | null;
+  creditRating?: string | null;
+  imfSovereignBailoutActive?: boolean;
+  imfBoardOverrideWindowEndAt?: { turn?: number | null; realtimeMs: number } | null;
+}
+
 export interface SovereignStatusFetch {
   ok: boolean;
-  data: Record<string, unknown> | null;
+  data: SovereignStatusPayload | null;
   /** Transport failure message, when the request threw. */
   error: string | null;
 }
@@ -41,7 +77,7 @@ export function fetchSovereignStatus(countryCode: string): Promise<SovereignStat
     try {
       const res = await fetch(url);
       if (!res.ok) return { ok: false, data: null, error: null };
-      const data = (await res.json()) as Record<string, unknown>;
+      const data = (await res.json()) as SovereignStatusPayload;
       const result: SovereignStatusFetch = { ok: true, data, error: null };
       settled.set(url, { at: Date.now(), result });
       return result;

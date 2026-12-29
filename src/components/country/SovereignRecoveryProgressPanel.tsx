@@ -1,29 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { fetchSovereignStatus } from "./sovereignStatusRequest";
-import type { projectSovereignDefaultAftermath } from "@/lib/sovereignDefault/rules/aftermath";
+import { fetchSovereignStatus, type SovereignStatusPayload } from "./sovereignStatusRequest";
 
 const RECOVERY_FLOOR_TURNS = 48;
 const RECOVERY_DISCIPLINE_REQUIRED_STREAK = 5;
-
-interface RecoveryStatus {
-  crisisState: string;
-  currentTurn: number;
-  recoveryStartedAt: { turn: number } | null;
-  recoveryFiscalDisciplineStreak: number;
-  marketAccessLockedUntilTurn: number | null;
-  aftermath?: ReturnType<typeof projectSovereignDefaultAftermath>;
-  creditRating?: string | null;
-  imfSovereignBailoutActive: boolean;
-}
 
 interface Props {
   countryCode: string;
 }
 
 export function SovereignRecoveryProgressPanel({ countryCode }: Props) {
-  const [status, setStatus] = useState<RecoveryStatus | null>(null);
+  const [status, setStatus] = useState<SovereignStatusPayload | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -31,8 +19,7 @@ export function SovereignRecoveryProgressPanel({ countryCode }: Props) {
       // Shared with the other sovereign panels on the page: one request.
       const result = await fetchSovereignStatus(countryCode);
       if (!result.ok || !result.data) return;
-      const data = result.data as unknown as RecoveryStatus & Record<string, unknown>;
-      if (!cancelled) setStatus(data);
+      if (!cancelled) setStatus(result.data);
     }
     void load();
     return () => {
@@ -48,10 +35,9 @@ export function SovereignRecoveryProgressPanel({ countryCode }: Props) {
   const turnsSinceStart =
     status.currentTurn - (status.recoveryStartedAt?.turn ?? status.currentTurn);
   const floorPct = Math.min(100, Math.round((turnsSinceStart / RECOVERY_FLOOR_TURNS) * 100));
-  const streakPct = Math.min(
-    100,
-    Math.round((status.recoveryFiscalDisciplineStreak / RECOVERY_DISCIPLINE_REQUIRED_STREAK) * 100)
-  );
+  const streak = status.recoveryFiscalDisciplineStreak ?? 0;
+  const marketLockedUntil = status.marketAccessLockedUntilTurn ?? null;
+  const streakPct = Math.min(100, Math.round((streak / RECOVERY_DISCIPLINE_REQUIRED_STREAK) * 100));
 
   return (
     <div className="rounded-lg border border-warning/50 bg-warning/10 p-4">
@@ -77,8 +63,7 @@ export function SovereignRecoveryProgressPanel({ countryCode }: Props) {
               <div className="flex items-baseline justify-between">
                 <span className="text-muted">Fiscal-discipline streak</span>
                 <span className="tabular-nums text-foreground">
-                  {status.recoveryFiscalDisciplineStreak} / {RECOVERY_DISCIPLINE_REQUIRED_STREAK}{" "}
-                  required
+                  {streak} / {RECOVERY_DISCIPLINE_REQUIRED_STREAK} required
                 </span>
               </div>
               <div className="mt-1 h-1.5 overflow-hidden rounded bg-track">
@@ -87,14 +72,13 @@ export function SovereignRecoveryProgressPanel({ countryCode }: Props) {
             </div>
           </>
         ) : null}
-        {status.marketAccessLockedUntilTurn !== null &&
-        status.marketAccessLockedUntilTurn > status.currentTurn ? (
+        {marketLockedUntil !== null && marketLockedUntil > status.currentTurn ? (
           <p className="text-foreground">
             Bond market access locked for{" "}
             <span className="font-medium tabular-nums">
-              {Math.max(0, status.marketAccessLockedUntilTurn - status.currentTurn)}
+              {Math.max(0, marketLockedUntil - status.currentTurn)}
             </span>{" "}
-            more turns (until turn {status.marketAccessLockedUntilTurn}).
+            more turns (until turn {marketLockedUntil}).
           </p>
         ) : null}
 

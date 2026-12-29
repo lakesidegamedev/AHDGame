@@ -60,7 +60,7 @@
  */
 
 import { writeFile } from "fs/promises";
-import { bankEquity } from "@/lib/banking/balanceSheet";
+import { bankEquity } from "@/lib/banking/rules/balanceSheet";
 import {
   applyBankNavFloor,
   bankNavFloorPerShareAnchor,

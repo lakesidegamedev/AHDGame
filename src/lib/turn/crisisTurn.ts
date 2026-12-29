@@ -322,10 +322,12 @@ export async function finalizeResolvedCrises(
   );
 }
 
+export type CrisisEffectTarget = Pick<Crisis, "_id" | "scope" | "countryIds">;
+
 /** Applies a turn's metric, approval, margin, inflation, GDP and stat effects to a crisis's scope. */
 export async function applyCrisisTurnEffects(
   db: Db,
-  crisis: Crisis,
+  crisis: CrisisEffectTarget,
   effects: CrisisEffect[],
   targetStateIds: string[],
   countryByState: Map<string, string>,
@@ -364,7 +366,7 @@ type CrisisEffectBatch = ReturnType<typeof newCrisisEffectBatch>;
 
 function collectCrisisTurnEffects(
   batch: CrisisEffectBatch,
-  crisis: Crisis,
+  crisis: CrisisEffectTarget,
   effects: CrisisEffect[],
   targetStateIds: string[],
   countryByState: Map<string, string>,
@@ -820,7 +822,7 @@ interface StatChange {
 }
 
 function collectStatChange(
-  crisis: Crisis,
+  crisis: CrisisEffectTarget,
   targetStateIds: string[],
   effects: CrisisEffect[]
 ): StatChange | undefined {
