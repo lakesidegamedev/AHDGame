@@ -59,7 +59,7 @@ export function RegionalVotePanel({ regions, candidates }: RegionalVotePanelProp
         <h3 className="text-body-lg font-semibold">{t("title")}</h3>
         <p className="mt-1 text-body-sm text-muted">{t("note")}</p>
       </div>
-      <div className={hasMap ? "grid gap-4 p-4 lg:grid-cols-2" : "p-4"}>
+      <div className="space-y-4 p-4">
         {hasMap && (
           <div>
             <div className="mx-auto w-full max-w-[480px]" style={{ aspectRatio: "480/400" }}>

@@ -9,4 +9,4 @@ areas: [frontend]
 
 ## What changed
 
-- **Regional results**: races in France, Ukraine, Russia, Turkey, Iran and other direct-vote countries now show who leads in each region, on the race page, in both rounds. The first release of this view never appeared on those races.
+- **Regional results**: races in France, Ukraine, Russia, Turkey, Iran and other direct-vote countries now show who leads in each region, on the race page, in both rounds. The first release of this view never appeared on those races. The table sits under the map so every column fits.
