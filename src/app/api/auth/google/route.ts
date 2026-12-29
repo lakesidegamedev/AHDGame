@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { ObjectId } from "mongodb";
@@ -82,8 +83,8 @@ export const GET = withNoStore(async function GET(request: Request) {
 
     const oauthUrl = getGoogleOAuthUrl(state, redirectUri, clientId);
     return NextResponse.redirect(oauthUrl);
-  } catch (error) {
-    console.error("[Google link] Error:", error);
+  } catch {
+    logger.error("auth/google", "Google account link is temporarily unavailable");
     return NextResponse.redirect(new URL("/settings?google=error&reason=exchange_failed", baseUrl));
   }
 });

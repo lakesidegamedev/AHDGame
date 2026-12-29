@@ -152,23 +152,19 @@ function currentOfficeMatchesOfficial(
 ): boolean {
   if (!currentOffice || currentOffice.type !== official.officeType) return false;
 
-  const office = currentOffice as unknown as Record<string, unknown>;
-  if (official.state && office.state && official.state !== office.state) return false;
-  if (official.senateClass && office.senateClass && official.senateClass !== office.senateClass) {
+  const state = "state" in currentOffice ? currentOffice.state : undefined;
+  if (official.state && state && official.state !== state) return false;
+  const senateClass = "senateClass" in currentOffice ? currentOffice.senateClass : undefined;
+  if (official.senateClass && senateClass && official.senateClass !== senateClass) {
     return false;
   }
-  if (
-    official.chamberClass &&
-    office.chamberClass &&
-    official.chamberClass !== office.chamberClass
-  ) {
+  const chamberClass = "chamberClass" in currentOffice ? currentOffice.chamberClass : undefined;
+  if (official.chamberClass && chamberClass && official.chamberClass !== chamberClass) {
     return false;
   }
-  if (
-    official.constituencyId &&
-    office.constituencyId &&
-    official.constituencyId !== office.constituencyId
-  ) {
+  const constituencyId =
+    "constituencyId" in currentOffice ? currentOffice.constituencyId : undefined;
+  if (official.constituencyId && constituencyId && official.constituencyId !== constituencyId) {
     return false;
   }
   return true;
@@ -198,16 +194,15 @@ async function clearCurrentOfficeForOffice(
 ): Promise<boolean> {
   if (!office) return false;
 
-  const officeRecord = office as unknown as Record<string, unknown>;
   const filter: Record<string, unknown> = {
     _id: characterId,
     "currentOffice.type": office.type,
   };
-  if (typeof officeRecord.state === "string") {
-    filter["currentOffice.state"] = officeRecord.state;
+  if ("state" in office && typeof office.state === "string") {
+    filter["currentOffice.state"] = office.state;
   }
-  if (typeof officeRecord.positionId === "string") {
-    filter["currentOffice.positionId"] = officeRecord.positionId;
+  if ("positionId" in office && typeof office.positionId === "string") {
+    filter["currentOffice.positionId"] = office.positionId;
   }
 
   const result = await charactersCollection(db).updateOne(filter, {

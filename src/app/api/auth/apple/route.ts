@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { ObjectId } from "mongodb";
@@ -74,8 +75,8 @@ export const GET = withNoStore(async function GET(request: Request) {
     );
 
     return NextResponse.redirect(getAppleAuthorizeUrl(config, state, nonce));
-  } catch (error) {
-    console.error("[Apple link] Error:", error);
+  } catch {
+    logger.error("auth/apple", "Apple account link is temporarily unavailable");
     return NextResponse.redirect(new URL("/settings?apple=error&reason=exchange_failed", baseUrl));
   }
 });

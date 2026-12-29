@@ -851,7 +851,7 @@ export default function MapSVGContent({
           <g
             key={h.id}
             ref={(el) => {
-              if (el) hotspotRefs?.current.set(h.id, el as unknown as SVGGElement);
+              if (el instanceof SVGGElement) hotspotRefs?.current.set(h.id, el);
             }}
             style={{ pointerEvents: "none", opacity: 0 }}
           >

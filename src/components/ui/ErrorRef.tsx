@@ -60,7 +60,8 @@ export function ErrorRef({ error, code, label = "Ref" }: ErrorRefProps) {
  * captured via `captureException`.
  */
 function extractEventId(error?: Error): string | undefined {
-  const sentryEventId = (error as unknown as { sentryEventId?: string })?.sentryEventId;
-  if (sentryEventId) return sentryEventId;
+  if (error && "sentryEventId" in error && typeof error.sentryEventId === "string") {
+    return error.sentryEventId;
+  }
   return undefined;
 }

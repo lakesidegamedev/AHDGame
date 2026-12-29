@@ -133,7 +133,7 @@ function getBillCountryId(bill: Pick<Bill, "countryId">): CountryId | null {
  */
 async function applyCreateDepartmentProvision(db: Db, p: CreateDepartmentProvision): Promise<void> {
   await gameStateCollection(db).updateOne(
-    { _id: "current" as unknown as GameState["_id"] },
+    { _id: "current" },
     { $addToSet: { manuallyEnabledSeats: p.positionId }, $set: { updatedAt: new Date() } }
   );
 }

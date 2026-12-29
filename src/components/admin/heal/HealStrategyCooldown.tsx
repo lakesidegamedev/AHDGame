@@ -76,7 +76,9 @@ export function HealStrategyCooldown() {
         ok: res.ok,
         message: res.ok
           ? `${data.message}. Cleared: ${data.cleared.map((c) => `${c.name} – ${c.sector}`).join(", ") || "none"}${data.skipped.length > 0 ? `. Still active: ${data.skipped.map((c) => `${c.name} – ${c.sector} (${c.turnsRemaining}t)`).join(", ")}` : ""}`
-          : ((data as unknown as { error?: string }).error ?? "Unknown error"),
+          : "error" in data && typeof data.error === "string"
+            ? data.error
+            : "Unknown error",
       });
     } catch {
       setResult({ ok: false, message: "Network error" });

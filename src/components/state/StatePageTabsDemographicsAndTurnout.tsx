@@ -607,25 +607,24 @@ export function DemographicsAndTurnoutTab({
   // International census cards (UK, JP, DE, IE, CN, BR, DD) — labels resolved
   // per country from REGION_CENSUS_LABELS.
   if (censusData && "ethnicity" in censusData) {
-    const data = censusData as unknown as Record<string, Record<string, number>>;
     const labels = upperCountryId ? REGION_CENSUS_LABELS[upperCountryId] : undefined;
 
     const ethnicityRows = buildRows(
-      data.ethnicity,
+      censusData.ethnicity,
       ETH_COLORS,
       labels?.ethnicity ?? {},
       "ethnicity"
     );
-    const ageRows = buildRows(data.age, AGE_COLORS, labels?.age ?? {}, "age");
+    const ageRows = buildRows(censusData.age, AGE_COLORS, labels?.age ?? {}, "age");
     const educationRows = buildRows(
-      data.education,
+      censusData.education,
       EDU_COLORS,
       labels?.education ?? {},
       "education"
     );
-    const incomeRows = buildRows(data.income, INC_COLORS, labels?.income ?? {}, "income");
+    const incomeRows = buildRows(censusData.income, INC_COLORS, labels?.income ?? {}, "income");
     const urbanizationRows = buildRows(
-      data.urbanization,
+      censusData.urbanization,
       URB_COLORS,
       labels?.urbanization ?? {},
       "urbanization"

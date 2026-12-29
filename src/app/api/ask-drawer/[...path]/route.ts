@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { NextResponse, type NextRequest } from "next/server";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
@@ -81,7 +82,7 @@ async function forward(request: NextRequest, ctx: Ctx): Promise<Response> {
         }
       );
     } catch (error) {
-      console.warn("[ask-drawer] Ask service unreachable", error);
+      logger.warn("ask-drawer", "Ask service unreachable", { error });
       return errorResponse(503, "Ask is not responding. Try again in a moment.");
     }
 

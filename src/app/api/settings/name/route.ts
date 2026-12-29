@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { NextResponse } from "next/server";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
@@ -56,7 +57,7 @@ export async function POST(request: Request) {
 
     // Propagate name to all denormalized collections (non-blocking — fire and forget)
     propagateCharacterNameChange(db, characterId, trimmedName).catch((err) =>
-      console.error("[NameChange] Propagation error:", err)
+      logger.error("settings/name", "Character name propagation failed", err)
     );
 
     return NextResponse.json({

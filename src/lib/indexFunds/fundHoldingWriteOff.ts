@@ -1,4 +1,4 @@
-import type { Db, UpdateFilter } from "mongodb";
+import type { Db } from "mongodb";
 import { ObjectId } from "mongodb";
 
 import type { IndexFund, IndexFundHolding } from "@/lib/db/types/indexFund";
@@ -154,10 +154,13 @@ export async function writeOffFundHoldingsInDissolvedCorporation(
   }
 
   if (fundIds.length > 0) {
-    await indexFundsCollection(db).updateMany({ _id: { $in: fundIds } }, {
-      $pull: { holdings: { corporationId } },
-      $set: { updatedAt: now },
-    } as unknown as UpdateFilter<IndexFund>);
+    await indexFundsCollection(db).updateMany(
+      { _id: { $in: fundIds } },
+      {
+        $pull: { holdings: { corporationId } },
+        $set: { updatedAt: now },
+      }
+    );
   }
   await insertFundTransactionsBulk(db, transactions);
   const fundCount = fundIds.length;

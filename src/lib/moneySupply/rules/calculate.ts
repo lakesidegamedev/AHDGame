@@ -113,9 +113,56 @@ function money(value: number): number {
 }
 
 export function calculateMoneyAggregates(input: MoneySupplyComponents): MoneyAggregates {
-  const normalized = Object.fromEntries(
-    Object.entries(input).map(([key, value]) => [key, money(value)])
-  ) as unknown as MoneySupplyComponents;
+  const normalized: MoneySupplyComponents = {
+    estimatedHouseholdLiquid:
+      input.estimatedHouseholdLiquid === undefined
+        ? undefined
+        : money(input.estimatedHouseholdLiquid),
+    estimatedHouseholdSavings:
+      input.estimatedHouseholdSavings === undefined
+        ? undefined
+        : money(input.estimatedHouseholdSavings),
+    householdLiquid: money(input.householdLiquid),
+    campaignLiquid: money(input.campaignLiquid),
+    nppLiquid: money(input.nppLiquid),
+    corporateLiquid: money(input.corporateLiquid),
+    partyLiquid: money(input.partyLiquid),
+    governmentLiquid: money(input.governmentLiquid),
+    fundLiquid: money(input.fundLiquid),
+    organizationLiquid: money(input.organizationLiquid),
+    householdSavings: money(input.householdSavings),
+    externalBroadMoney: money(input.externalBroadMoney),
+    bankDeposits: money(input.bankDeposits),
+    bankReserves: money(input.bankReserves),
+    centralBankForexRevenue:
+      input.centralBankForexRevenue === undefined
+        ? undefined
+        : money(input.centralBankForexRevenue),
+    centralBankSpreadReserves:
+      input.centralBankSpreadReserves === undefined
+        ? undefined
+        : money(input.centralBankSpreadReserves),
+    bankVaultCash: input.bankVaultCash === undefined ? undefined : money(input.bankVaultCash),
+    creditOutstanding: money(input.creditOutstanding),
+    sovereignBondsOutstanding: money(input.sovereignBondsOutstanding),
+    centralBankBondHoldings: money(input.centralBankBondHoldings),
+    bondPoolCash: money(input.bondPoolCash),
+    bondPoolQeIn: input.bondPoolQeIn === undefined ? undefined : money(input.bondPoolQeIn),
+    bondPoolQeOut: input.bondPoolQeOut === undefined ? undefined : money(input.bondPoolQeOut),
+    bondPoolOpeningAllocationIn:
+      input.bondPoolOpeningAllocationIn === undefined
+        ? undefined
+        : money(input.bondPoolOpeningAllocationIn),
+    bondPoolDepositAllocationIn:
+      input.bondPoolDepositAllocationIn === undefined
+        ? undefined
+        : money(input.bondPoolDepositAllocationIn),
+    bondPoolDepositReturnOut:
+      input.bondPoolDepositReturnOut === undefined
+        ? undefined
+        : money(input.bondPoolDepositReturnOut),
+    equityPoolCash: input.equityPoolCash === undefined ? undefined : money(input.equityPoolCash),
+  };
   const m1 =
     normalized.householdLiquid +
     normalized.campaignLiquid +

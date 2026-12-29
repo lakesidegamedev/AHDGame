@@ -66,7 +66,7 @@ import {
   computeTurnGain,
   computeBonusActions,
   loadLeadershipBonusOptions,
-} from "@/lib/turn/partyInfluenceTurn";
+} from "@/lib/parties/partyInfluence";
 import { buildCharacterHref } from "@/lib/utils/profileUrls";
 import { playerWikiSlug } from "@/lib/wiki/playerPages";
 import type { CountryId } from "@/lib/constants/countries";

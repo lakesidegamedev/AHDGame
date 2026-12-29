@@ -10,6 +10,14 @@ export interface Layer1SeedOverride {
   turnout?: Record<string, Record<string, number>>;
 }
 
+function mergeTurnoutDimension<T extends Record<string, number>>(
+  base: T,
+  patch: Record<string, number> | undefined
+): T {
+  if (!patch) return base;
+  return { ...base, ...patch };
+}
+
 /**
  * Resolve the era composition with any authored turnout override applied:
  * baseline turnout rates are merged per dim/key. Returns the static era
@@ -23,17 +31,14 @@ function resolveComposition(
   if (!override?.turnout) return comp;
 
   const voterGroupComposition = comp.voterGroupComposition;
-
-  let turnoutRates = comp.turnoutRates;
-  if (override.turnout) {
-    const merged = {
-      ...(comp.turnoutRates as unknown as Record<string, Record<string, number>>),
-    };
-    for (const [dim, keys] of Object.entries(override.turnout)) {
-      merged[dim] = { ...(merged[dim] ?? {}), ...keys };
-    }
-    turnoutRates = merged as unknown as typeof comp.turnoutRates;
-  }
+  const turnout = override.turnout;
+  const turnoutRates = {
+    race: mergeTurnoutDimension(comp.turnoutRates.race, turnout.race),
+    age: mergeTurnoutDimension(comp.turnoutRates.age, turnout.age),
+    education: mergeTurnoutDimension(comp.turnoutRates.education, turnout.education),
+    wealth: mergeTurnoutDimension(comp.turnoutRates.wealth, turnout.wealth),
+    ideology: mergeTurnoutDimension(comp.turnoutRates.ideology, turnout.ideology),
+  };
 
   return { ...comp, voterGroupComposition, turnoutRates };
 }

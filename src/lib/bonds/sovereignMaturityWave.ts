@@ -518,19 +518,21 @@ export function isUnfundableOverdueMaturity(
  * once per holder kind. A retry pays the frozen quote, not today's snapshot, so
  * its payees are part of the same wave-wide read.
  */
-export function planSovereignMaturityWave<Plan extends { holderLegs: readonly unknown[] }>(
+export function planSovereignMaturityWave<
+  Plan extends { holderLegs: readonly SovereignMaturityCashLeg[] },
+>(
   dueSovereignBonds: readonly Bond[],
   build: (bond: Bond) => Plan | null
-): { maturityPlans: Map<string, Plan>; waveLegs: Array<Plan["holderLegs"]> } {
+): { maturityPlans: Map<string, Plan>; waveLegs: Array<readonly SovereignMaturityCashLeg[]> } {
   const maturityPlans = new Map<string, Plan>();
-  const waveLegs: Array<Plan["holderLegs"]> = [];
+  const waveLegs: Array<readonly SovereignMaturityCashLeg[]> = [];
   for (const bond of dueSovereignBonds) {
     const plan = build(bond);
     if (!plan) continue;
     maturityPlans.set(bond._id.toHexString(), plan);
     waveLegs.push(plan.holderLegs);
     const frozenLegs = bond.sovereignMaturityClaim?.holderLegs;
-    if (frozenLegs?.length) waveLegs.push(frozenLegs as unknown as Plan["holderLegs"]);
+    if (frozenLegs?.length) waveLegs.push(frozenLegs);
   }
   return { maturityPlans, waveLegs };
 }

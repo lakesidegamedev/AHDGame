@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 /**
  * GET  /api/congress/leaders  — list all Congress leadership roles and current holders
  * POST /api/congress/leaders  — admin: assign or clear a role (body: { role, characterId? })
@@ -133,7 +134,7 @@ export async function POST(request: Request) {
 
     const { markCongressLeadershipHeld } = await import("@/lib/wiki/markCongressLeadership");
     markCongressLeadershipHeld(db, characterId, now).catch((err) =>
-      console.error("[Leaders] Failed to mark congress leadership:", err)
+      logger.error("congress/leaders", "Failed to mark congress leadership", err)
     );
 
     return NextResponse.json({ message: `${char.name} assigned to ${role}.` });

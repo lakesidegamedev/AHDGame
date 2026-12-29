@@ -171,7 +171,7 @@ function buildBondSaleFallbackOps(db: Db, intent: BondSaleIntent): BondSaleSettl
           $inc: intent.payoutInc,
           $set: { updatedAt: new Date() },
           $push: settledKeyPush(stamp),
-        } as unknown as UpdateFilter<Document>
+        } as UpdateFilter<Document>
       );
       if (payout.modifiedCount === 1) return "applied";
       if (await documentHasStamp(db, intent.sellerCollection, { _id: intent.holderId }, stamp)) {

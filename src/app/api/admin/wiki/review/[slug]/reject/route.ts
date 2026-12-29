@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
 import { requireModerator } from "@/lib/api/requireModerator";
@@ -90,7 +91,7 @@ export async function POST(request: Request, context: RouteContext) {
         title: existing.title,
         decision: "rejected",
         reason: parsed.data.reason,
-      }).catch((err) => console.error("[wiki] reject notify failed:", err));
+      }).catch((err) => logger.error("wiki/review", "Reject notify failed", err));
     }
 
     const rejected = pendingEdit ?? pageFieldsOf(existing);

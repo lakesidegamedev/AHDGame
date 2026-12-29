@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getDiscordOAuthUrl } from "@/lib/discord";
@@ -55,7 +56,7 @@ export async function GET(request: Request) {
     const oauthUrl = getDiscordOAuthUrl(state, redirectUri, clientId);
     return NextResponse.redirect(oauthUrl);
   } catch (error) {
-    console.error("[Discord login] Error:", error);
+    logger.error("auth/discord/login", "Discord login failed", error);
     return NextResponse.redirect(new URL("/login?discord=error&reason=exchange_failed", baseUrl));
   }
 }

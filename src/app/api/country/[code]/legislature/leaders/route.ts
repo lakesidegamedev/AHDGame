@@ -12,7 +12,7 @@ import { getGovernmentFormationsCollection } from "@/lib/db/collections/governme
 import type { ParliamentaryGovernment } from "@/lib/db/types/parliamentaryGovernment";
 import type { PoliticalParty } from "@/lib/db/types/party";
 import { resolveGoverningPartyIdsFromDocuments } from "@/lib/turn/parliamentaryGovernment";
-import { resolveOppositionLeader } from "@/lib/turn/parliamentary/oppositionLeader";
+import { resolveOppositionLeader } from "@/lib/parliament/oppositionLeader";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";

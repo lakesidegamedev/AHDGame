@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { withAdminRoute } from "@/lib/api/withAdminAuth";
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/mongodb";
@@ -55,9 +56,7 @@ export const POST = withAdminRoute(
       return errorResponse(400, "No districts were generated for this state");
     }
 
-    console.log(
-      `[Admin] ${auth.admin.username} triggered redistricting for ${stateId} (${regenerated} districts reset)`
-    );
+    logger.info("admin/redistrict", "Triggered redistricting", { stateId, regenerated });
 
     return NextResponse.json({
       success: true,

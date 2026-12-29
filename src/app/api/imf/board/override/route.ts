@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 // POST /api/imf/board/override — IMF Board action during the 12h post-grant window.
 // Auth: requireAuthWithCharacter; character must be an IMF Corp shareholder (Board member).
 // Body: { countryCode, action: "modify-terms"|"endorse"|"criticize"|"no-action",
@@ -145,7 +146,7 @@ export async function POST(req: Request) {
       try {
         await emitImfBoardStatementNews(upper, kind, body.statement ?? "");
       } catch (err) {
-        console.error("emitImfBoardStatementNews failed", err);
+        logger.error("imf/board/override", "emitImfBoardStatementNews failed", err);
       }
     }
   }

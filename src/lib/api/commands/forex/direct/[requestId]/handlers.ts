@@ -128,7 +128,7 @@ export async function POST(request: Request, { params }: RouteParams) {
               {
                 $inc: refundInc,
                 $push: settledKeyPush(refundStamp),
-              } as unknown as UpdateFilter<Character>
+              } as UpdateFilter<Character>
             );
             if (
               refundResult.matchedCount === 0 &&

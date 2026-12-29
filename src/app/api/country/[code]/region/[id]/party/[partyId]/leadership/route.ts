@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { NextResponse } from "next/server";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { ObjectId } from "mongodb";
@@ -265,7 +266,7 @@ export async function POST(request: Request, { params }: RouteParams) {
         const { awardAchievement } = await import("@/lib/achievements");
         await awardAchievement(appointedCharacter.userId, "party_leader", appointedCharacter._id);
       } catch (e) {
-        console.error("Achievement check failed:", e);
+        logger.error("party/leadership", "Achievement check failed", e);
       }
     } else {
       // Vacating the position

@@ -516,7 +516,7 @@ function cloneWithUpdates(
       const overlay = (clone.layer1PositionOverrides ??= {});
       const byBucket = (overlay[dim] ??= {});
       const entry = (byBucket[bucket] ??= { economicLean: 0, socialLean: 0 });
-      (entry as unknown as Record<string, number>)[axis] = value;
+      if (axis === "economicLean" || axis === "socialLean") entry[axis] = value;
     } else if (parts.length === 3 && parts[0] === "layer1TurnoutOverrides") {
       const [, dim, bucket] = parts;
       const overlay = (clone.layer1TurnoutOverrides ??= {});

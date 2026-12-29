@@ -15,8 +15,8 @@ import { loadRuntimeCountryOffices } from "@/lib/countries/runtimeOffices";
 import { getElectedOfficialsCollection } from "@/lib/db/collections/electedOfficials";
 import { getPoliticalPartiesCollection } from "@/lib/db/collections/politicalParties";
 import { coalitionsCollection } from "@/lib/db/repositories/coalitions";
-import { tallySeatsByParty } from "./seats";
-import { sumPartySeats } from "./rules/seats";
+import { tallySeatsByParty } from "@/lib/turn/parliamentary/seats";
+import { sumPartySeats } from "@/lib/turn/parliamentary/rules/seats";
 
 export type AppointmentEligibility =
   | {
@@ -42,30 +42,19 @@ export async function checkAppointmentEligibility(
   characterId: ObjectId,
   majorityThreshold: number
 ): Promise<AppointmentEligibility> {
-  // Runtime governmentType so a post-Stage-4 conversion immediately
-  // changes the canFormGovernment ruling-party gate.
   const runtime = await getCountryState(db, countryId);
   const runtimeConfig = { governmentType: runtime.governmentType };
   const { lowerOfficeType } = await loadRuntimeCountryOffices(db, countryId);
-  // Always compute live to avoid stale stored seatsByParty when a player
-  // switches parties mid-term and their seat moves to a new party.
   const seatsByParty = await tallySeatsByParty(db, countryId);
   const liveLowerSeats = await getFormationChamberSeats(db, countryId, seatsByParty);
   const minorityThreshold = minoritySeatThreshold(liveLowerSeats);
 
-  // --- Check as coalition chair first ---
-  // A chair of both a party and a qualifying coalition nominates for the whole
-  // coalition, so partner-party MPs are nominable; otherwise fall through to
-  // the party-only bid below.
   const chairCoalition = await coalitionsCollection(db).findOne({
     countryId,
     chairCharacterId: characterId,
   });
 
   if (chairCoalition) {
-    // One-party state guard: coalitions are not allowed unless the lead
-    // member is the ruling party. Load the lead party so the gate can
-    // read its regimeStatus.
     const leadPartySeqId = chairCoalition.members[0]?.partySequentialId;
     const leadParty =
       leadPartySeqId !== undefined
@@ -99,10 +88,6 @@ export async function checkAppointmentEligibility(
     }
   }
 
-  // Check as party chair (or acting vice-chair when chair seat vacant).
-  // The vice-chair inherits chair authority, including PM-proposal
-  // eligibility, when the chair slot is null. Match either the seated chair
-  // OR a VC whose chair seat is vacant.
   const chairParty = await (
     await getPoliticalPartiesCollection(db)
   ).findOne({
@@ -110,7 +95,6 @@ export async function checkAppointmentEligibility(
     $or: [{ chairId: characterId }, { chairId: null, viceChairId: characterId }],
   });
 
-  // One-party state guard: only the ruling party may form government.
   if (!chairParty || !canFormGovernment(runtimeConfig, chairParty)) {
     return { eligible: false };
   }

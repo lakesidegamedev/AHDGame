@@ -54,7 +54,7 @@ export async function recordCapacityDecisionBulkBestEffort(
           filter: { _id: `turn:${turn}` },
           update: {
             $set: { schemaVersion: CAPACITY_DECISION_SCHEMA_VERSION, turn, updatedAt: new Date() },
-            $inc: incrementsFor(key, values as unknown as Record<string, number>),
+            $inc: incrementsFor(key, { ...values }),
           },
           upsert: true,
         },

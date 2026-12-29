@@ -25,22 +25,21 @@ import { INITIAL_CONFIDENCE } from "@/lib/turn/rulingPartyConfidence";
 
 // ── Constants ──────────────────────────────────────────────────────────────
 
-export const INITIAL_POPULAR_LEGITIMACY = 75;
-export const MAX_POPULAR_LEGITIMACY = 100;
-export const MIN_POPULAR_LEGITIMACY = 0;
+import {
+  INITIAL_POPULAR_LEGITIMACY,
+  MAX_POPULAR_LEGITIMACY,
+  MIN_POPULAR_LEGITIMACY,
+  POPULAR_RECOVERY_TARGET,
+  POPULAR_RECOVERY_RATE,
+} from "@/lib/onePartyState/popularLegitimacy";
+export {
+  INITIAL_POPULAR_LEGITIMACY,
+  MAX_POPULAR_LEGITIMACY,
+  MIN_POPULAR_LEGITIMACY,
+  POPULAR_RECOVERY_TARGET,
+  POPULAR_RECOVERY_RATE,
+};
 export const MAX_POPULAR_HISTORY_ENTRIES = 50;
-
-/** Always-on drift target; popular legitimacy regresses toward this value. */
-export const POPULAR_RECOVERY_TARGET = 60;
-
-/**
- * Per-turn rate of natural-recovery drift toward {@link POPULAR_RECOVERY_TARGET}.
- *
- * Sized so a healthy regime settles over ~150 turns instead of reading as a
- * collapse. Note this is a headwind once popular falls below 60, so lowering
- * it weakens that headwind on the collapse path.
- */
-export const POPULAR_RECOVERY_RATE = 0.1;
 
 // ── Bands ──────────────────────────────────────────────────────────────────
 

@@ -74,7 +74,7 @@ import {
   computeTurnGain,
   computeBonusActions,
   loadLeadershipBonusOptions,
-} from "@/lib/turn/partyInfluenceTurn";
+} from "@/lib/parties/partyInfluence";
 import { PolicyDemographicsCard } from "./components/PolicyDemographicsCard";
 import { CharacterStatsPanel } from "./components/CharacterStatsPanel";
 import type { CompassMarker } from "@/components/PoliticalCompass";

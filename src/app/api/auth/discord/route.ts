@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { recordProviderLinkAudit } from "@/lib/auth/providerLinkAudit";
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
@@ -125,7 +126,7 @@ export const GET = withNoStore(async function GET(request: Request) {
     return NextResponse.redirect(oauthUrl);
   } catch {
     audit("exchange_failed");
-    console.error("Discord account link is temporarily unavailable");
+    logger.error("auth/discord", "Discord account link is temporarily unavailable");
     return NextResponse.redirect(
       new URL("/settings?discord=error&reason=exchange_failed", baseUrl)
     );

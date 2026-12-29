@@ -1,5 +1,9 @@
-import type { StockListing, SortDir, SortField } from "@/app/country/[code]/stockmarket/types";
-import type { PriceChangeTimeframe } from "@/app/country/[code]/stockmarket/components/StockList";
+import type {
+  PriceChangeTimeframe,
+  SortDir,
+  SortField,
+  StockListing,
+} from "@/lib/stockExchange/types";
 import { finitePriceChange } from "@/lib/stockExchange/listingEligibility";
 
 export const STOCK_EXCHANGE_DEFAULT_PAGE_SIZE = 100;

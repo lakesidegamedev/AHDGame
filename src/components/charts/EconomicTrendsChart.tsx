@@ -1,6 +1,6 @@
 "use client";
 
-import { uniqueTurnHistory } from "@/lib/turn/rules/turnHistory";
+import { uniqueTurnHistory } from "@/lib/history/turnHistory";
 import { useState, useMemo } from "react";
 
 export type TrendSeries = "rate" | "inflation" | "expectedInflation" | "gdpGrowth" | "savings";

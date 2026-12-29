@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { NextResponse } from "next/server";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { getDb } from "@/lib/mongodb";
@@ -130,7 +131,8 @@ export async function POST(request: Request) {
     }
 
     const now = new Date();
-    const wikiPage: Omit<WikiPage, "_id"> = {
+    const wikiPage: WikiPage = {
+      _id: new ObjectId(),
       ...parsed.data,
       status: "pending_review", // User submissions need review
       submittedBy: userId,
@@ -148,7 +150,7 @@ export async function POST(request: Request) {
       ],
     };
 
-    const result = await wikiPages.insertOne(wikiPage as unknown as WikiPage);
+    const result = await wikiPages.insertOne(wikiPage);
     const created = await wikiPages.findOne({ _id: result.insertedId });
 
     // Fire-and-forget notification to moderators. Don't block the response.
@@ -160,7 +162,7 @@ export async function POST(request: Request) {
       slug: parsed.data.slug,
       title: parsed.data.title,
       submitterName: submitterDisplay?.displayName || submitterDisplay?.username || "a player",
-    }).catch((err) => console.error("[wiki] moderator notify failed:", err));
+    }).catch((err) => logger.error("wiki", "Moderator notify failed", err));
 
     return NextResponse.json({
       success: true,

@@ -376,7 +376,7 @@ async function processEnabledAlignmentTurn(
   const healCandidates: { key: AlignmentCountryKey; preset: string }[] = [
     ...sphereDocs.map((d) => ({ key: d.entityId as AlignmentCountryKey, preset: d.presetId })),
     ...[...orgsByCountry.keys()].map((countryId) => ({
-      key: countryId as unknown as AlignmentCountryKey,
+      key: countryId as AlignmentCountryKey,
       preset: worldPreset,
     })),
   ];

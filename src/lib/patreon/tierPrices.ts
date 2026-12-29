@@ -29,11 +29,16 @@ function toList(source: Record<PaidPatreonTier, { title: string; amountCents: nu
 
 // Route handlers can load this module more than once per process, so the
 // cache lives on globalThis.
-const CACHE_KEY = "__ahdPatreonTierPrices";
 type Cache = { at: number; tiers: PatreonTierPrice[]; inflight: Promise<void> | null };
+declare global {
+  var __ahdPatreonTierPrices: Cache | undefined;
+}
 function cache(): Cache {
-  const g = globalThis as unknown as Record<string, Cache | undefined>;
-  return (g[CACHE_KEY] ??= { at: 0, tiers: toList(FALLBACK_TIER_PRICES), inflight: null });
+  return (globalThis.__ahdPatreonTierPrices ??= {
+    at: 0,
+    tiers: toList(FALLBACK_TIER_PRICES),
+    inflight: null,
+  });
 }
 
 async function refresh(): Promise<void> {
@@ -70,5 +75,5 @@ export async function getPatreonTierPrices(): Promise<PatreonTierPrice[]> {
 
 /** Test hook. */
 export function resetPatreonTierPriceCache(): void {
-  delete (globalThis as unknown as Record<string, unknown>)[CACHE_KEY];
+  delete globalThis.__ahdPatreonTierPrices;
 }

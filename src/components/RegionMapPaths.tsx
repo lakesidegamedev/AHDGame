@@ -69,7 +69,7 @@ function labelCenter(
     if (y > maxY) maxY = y;
   }
   const lonLat: [number, number] = [(minX + maxX) / 2, (minY + maxY) / 2];
-  const projected = (proj as unknown as (p: [number, number]) => [number, number] | null)(lonLat);
+  const projected = proj(lonLat);
   if (!projected || !Number.isFinite(projected[0]) || !Number.isFinite(projected[1])) {
     return fallback;
   }

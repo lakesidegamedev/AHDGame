@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { randomBytes } from "crypto";
@@ -43,7 +44,7 @@ export async function GET(request: Request) {
 
     return NextResponse.redirect(getAppleAuthorizeUrl(config, state, nonce));
   } catch (error) {
-    console.error("[Apple login] Error:", error);
+    logger.error("auth/apple/login", "Apple login failed", error);
     return NextResponse.redirect(new URL("/login?apple=error&reason=exchange_failed", baseUrl));
   }
 }

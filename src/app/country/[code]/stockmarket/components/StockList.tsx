@@ -17,7 +17,8 @@ import { dividendYieldPerTurn } from "@/lib/stockExchange/rules/dividendYield";
 import { sortableColumnClass } from "@/lib/ui/tableColumns";
 import { formatCount, formatPercent } from "@/lib/ui/numbers";
 
-export type PriceChangeTimeframe = "1h" | "24h" | "48h";
+import type { PriceChangeTimeframe } from "@/lib/stockExchange/types";
+export type { PriceChangeTimeframe };
 
 const SORT_OPTIONS: { field: SortField; label: string }[] = [
   { field: "marketCap", label: "Market cap" },

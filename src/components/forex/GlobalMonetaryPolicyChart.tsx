@@ -1,6 +1,6 @@
 "use client";
 
-import { uniqueTurnHistory } from "@/lib/turn/rules/turnHistory";
+import { uniqueTurnHistory } from "@/lib/history/turnHistory";
 import { useState, useMemo, useCallback, useEffect } from "react";
 import type { CountryMacroSnapshot, MacroMetric } from "@/app/country/[code]/forex/types";
 import { type CountryId } from "@/lib/constants/countriesCore";

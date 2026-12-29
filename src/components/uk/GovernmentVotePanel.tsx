@@ -7,7 +7,7 @@ import { WhippedBadge } from "@/components/bills/WhippedBadge";
 import { useGameClock } from "@/contexts/useGameClock";
 import type { VoteByParty } from "@/lib/congress/governmentVoteBreakdown";
 import { apiErrorText } from "@/lib/errors/catalog";
-import { noConfidenceQuorum } from "@/lib/turn/parliamentary/rules/votes";
+import { noConfidenceQuorum } from "@/lib/parliament/rules/votes";
 
 interface PMAppointmentVoteData {
   type: "pmAppointment";

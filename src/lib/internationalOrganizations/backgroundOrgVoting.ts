@@ -264,7 +264,7 @@ export async function castBackgroundOrgVotes(
   const alignmentOf = (id: string): AlignmentShares | null => alignmentById.get(id) ?? null;
 
   const now = new Date();
-  const castFor = <T extends { _id: ObjectId; votes: ProposalVoteRecord[] }>(
+  const castFor = <T extends { _id: ObjectId; status: string; votes: ProposalVoteRecord[] }>(
     items: T[],
     votersFor: string[][],
     toBallot: (item: T) => BackgroundBallot

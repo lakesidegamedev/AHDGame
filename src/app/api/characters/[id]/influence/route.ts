@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
@@ -93,7 +94,7 @@ export async function POST(request: Request, { params }: RouteParams) {
       const { checkInfluenceAchievements } = await import("@/lib/achievements/triggers");
       await checkInfluenceAchievements(new ObjectId(user.userId), myCharacter._id);
     } catch (e) {
-      console.error("Achievement check failed:", e);
+      logger.error("characters/influence", "Achievement check failed", e);
     }
 
     return NextResponse.json(result);

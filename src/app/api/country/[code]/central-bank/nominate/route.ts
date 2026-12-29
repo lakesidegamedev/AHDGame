@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 import { isFedChairCountry } from "@/lib/centralBank/rules/fedChair";
 import { getIncompatibleOfficeHolders } from "@/lib/cabinet/officeCompatibility";
 import { NextResponse } from "next/server";
@@ -246,7 +247,7 @@ export async function POST(request: Request, context: RouteContext) {
       target.name,
       auth.character.name,
       target.avatarUrl
-    ).catch((err) => console.error("[central-bank/nominate] Discord webhook failed:", err));
+    ).catch((err) => logger.error("central-bank/nominate", "Discord webhook failed", err));
 
     return NextResponse.json({
       success: true,
