@@ -87,20 +87,25 @@ export interface EraRosterSpec {
 const ERA_ROSTER_LITERAL = {
   "1953-default": {
     default: "absent",
-    // 1953 is a European world: players and AI leaders run the states on both
-    // sides of the divide, and Washington is an AI-led superpower nobody joins.
-    player: [
-      "UK",
-      "FR",
-      "DE",
-      "IT",
+    // Only Core countries are ever joinable, and 1953 opens its European ones.
+    // Washington is an AI-led superpower nobody joins.
+    player: ["UK", "FR", "DE", "IT", "TR", "RU"],
+    // Fully simulated and visible, but not joinable. The smaller European and
+    // eastern bloc countries are not Core. They keep the full simulation until the
+    // light World model can carry their treaties and one-party rule. ES is absent
+    // on purpose: the 1953 manifest demotes Franco's Spain to a US-sphere macro
+    // entity (outside the UN until 1955), so it is npp here and econ from 1979.
+    econ: [
+      "US",
+      "JP",
+      "CN",
+      "BR",
+      "NG",
       "IE",
       "SE",
       "FI",
       "AT",
       "GR",
-      "TR",
-      "RU",
       "DD",
       "PL",
       "CS",
@@ -109,11 +114,6 @@ const ERA_ROSTER_LITERAL = {
       "BG",
       "YU",
     ],
-    // Fully simulated and visible, but not joinable. ES is absent from this
-    // list on purpose: the 1953 manifest demotes Franco's Spain to a US-sphere
-    // macro entity (outside the UN until 1955), so it is npp here and econ only
-    // from 1979.
-    econ: ["US", "JP", "CN", "BR", "NG"],
     npp: ["ES", "UKR"],
     // Seeded by the Warsaw-Pact pack (bootstrapGameWorld, behind the
     // isEasternBlocEra gate) but held out of COUNTRY_ORDER on purpose.

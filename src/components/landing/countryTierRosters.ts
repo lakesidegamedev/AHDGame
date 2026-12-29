@@ -17,14 +17,23 @@
 /** Full-autonomy NPP economies players can run and split sectors in. */
 export const ECONOMIC_POWER_FEATURE_IDS_BY_PRESET: Readonly<Record<string, readonly string[]>> = {
   "1953-default": [
+    "040", // AT
     "076", // BR
+    "100", // BG
     "112", // BLR
     "156", // CN
     "233", // BAL (Estonia)
+    "246", // FI
+    "300", // GR
+    "348", // HU
+    "372", // IE
     "392", // JP
     "428", // BAL (Latvia)
     "440", // BAL (Lithuania)
     "566", // NG
+    "616", // PL
+    "642", // RO
+    "752", // SE
     "840", // US
   ],
   "1979-default": [

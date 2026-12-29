@@ -290,7 +290,8 @@ describe("assessCountryReadiness (static probes + inventory)", () => {
   });
 
   it("derives all three requirement levels from the era roster", () => {
-    expect(assessCountryReadiness("PL", "1953-default").requirementLevel).toBe("player-enabled");
+    expect(assessCountryReadiness("FR", "1953-default").requirementLevel).toBe("player-enabled");
+    expect(assessCountryReadiness("PL", "1953-default").requirementLevel).toBe("economy-preview");
     expect(assessCountryReadiness("US", "1953-default").requirementLevel).toBe("economy-preview");
     expect(assessCountryReadiness("ES", "1953-default").requirementLevel).toBe("background");
     expect(assessCountryReadiness("ES", "1953-default").backgroundMode).toBe("npp");

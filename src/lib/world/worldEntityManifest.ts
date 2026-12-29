@@ -225,8 +225,8 @@ function promoteEuropeanSphereMacroToFullAutonomous(
     ...entry,
     countryId,
     simulationTier: "full-autonomous",
-    legacyAccess: "player",
-    legacyStatus: "active",
+    legacyAccess: "economy-preview",
+    legacyStatus: "beta",
     readiness: {
       autonomous: "ready",
       player: "ready",

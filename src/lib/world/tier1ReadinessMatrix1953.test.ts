@@ -137,7 +137,7 @@ describe("1953 Tier-1 readiness matrix (#3723)", () => {
 
       const manifest = getWorldEntityOrThrow("1953-default", entityId);
       expect(manifest.simulationTier).toBe("full-autonomous");
-      expect(manifest.legacyAccess).toBe("player");
+      expect(manifest.legacyAccess).toBe(entityId === "SE" ? "economy-preview" : "player");
       expect(manifest.tierReclassification).toBeUndefined();
       expect(manifest.readiness).toMatchObject({
         autonomous: "ready",
@@ -233,7 +233,7 @@ describe("1953 Tier-1 readiness matrix (#3723)", () => {
       expect(manifest).toMatchObject({
         simulationTier: "full-autonomous",
         economicArchetype: "planned",
-        legacyAccess: "player",
+        legacyAccess: "economy-preview",
         readiness: { autonomous: "ready", player: "ready" },
       });
       expect(manifest.tierReclassification).toBeUndefined();
