@@ -78,6 +78,7 @@ import {
   isConstitutionalReformTarget,
 } from "@/lib/constitution/constitutionalReformRules";
 import { constitutionalReformContext } from "@/lib/constitution/constitutionalReformContext";
+import { checkConstitutionalReformCooldown } from "@/lib/constitution/constitutionalReformCooldown";
 import { validateCorporateOperatingLimit } from "@/lib/corporations/foreignOperations/validateOperatingLimit";
 import { validateStimulusChecksInput } from "@/lib/stimulusChecks/rules";
 import { checkStimulusChecksProposalEligibility } from "@/lib/stimulusChecks/enactment";
@@ -662,6 +663,10 @@ export async function validateBillProvisions(
           status: 400,
           error: "A bill can carry only one constitutional reform provision.",
         };
+      }
+      if (sourceCountry && typeof currentTurn === "number") {
+        const cooldown = await checkConstitutionalReformCooldown(db, sourceCountry, currentTurn);
+        if (cooldown) return { ok: false, status: 409, error: cooldown.error };
       }
       validatedConstitutionalReformProvisions.push({
         type: "constitutional_reform",
