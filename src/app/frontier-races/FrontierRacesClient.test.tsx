@@ -103,7 +103,7 @@ describe("FrontierRacesClient", () => {
     expect(screen.getAllByText("Completed")[0]?.parentElement?.textContent).toContain("1");
 
     // Advisory strip shown because open race + funding options exist
-    expect(screen.getByText("Actionable programmes (1)")).toBeTruthy();
+    expect(screen.getByText("Actionable programmes")).toBeTruthy();
 
     // Country flag + link and corporation link
     expect(screen.getByTestId("flag-US")).toBeTruthy();

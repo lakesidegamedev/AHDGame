@@ -14,6 +14,8 @@ export interface CountryAdvisoryItem {
   onAction?: () => void;
 }
 
+const DEFAULT_TITLE = "Happening now";
+
 const TONE_PRIORITY: Record<CountryAdvisoryItem["tone"], number> = {
   error: 0,
   warning: 1,
@@ -29,7 +31,7 @@ const TONE_PRIORITY: Record<CountryAdvisoryItem["tone"], number> = {
  */
 export function AdvisoryStrip({
   items,
-  title = "Happening now",
+  title,
   subtitle = "Optional based on your strategy",
   maxVisible = 2,
 }: {
@@ -54,13 +56,13 @@ export function AdvisoryStrip({
 
   return (
     <section
-      aria-label={title}
+      aria-label={title ?? DEFAULT_TITLE}
       className="overflow-hidden rounded-xl border border-card-border bg-card"
     >
-      {(subtitle || items.length > 1) && (
+      {(title || subtitle || items.length > 1) && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-card-border bg-card-elevated/40 px-3.5 py-2">
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <span className="text-body font-semibold text-foreground">{title}</span>
+            <span className="text-body font-semibold text-foreground">{title ?? DEFAULT_TITLE}</span>
             {subtitle && <span className="text-body-sm text-muted">{subtitle}</span>}
           </div>
           {hasHidden && (
