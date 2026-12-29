@@ -7,6 +7,12 @@ import { fitOpeningFiscalEnvelope } from "./openingFiscalEnvelope";
  */
 export const MAX_OPENING_DEFICIT_GDP_SHARE_2027 = 0.05;
 
+/**
+ * Share of the authored corporate tax that simulated companies really pay once a
+ * world is running. Every 2027 country measured landed between 14% and 18%.
+ */
+export const CORPORATE_TAX_DELIVERED_SHARE_2027 = 0.16;
+
 interface CappableBudget {
   gdp: number;
   baselineSpendingByCategory: object;

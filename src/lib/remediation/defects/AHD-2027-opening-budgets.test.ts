@@ -25,6 +25,25 @@ function world(currentTurn: number, preset = "2027-default") {
       baselineSpendingByCategory: { defense: 1 },
       baselineStateGrants: 1,
       otherRevenueGdpShareBaseline: 0.12,
+      gdp: 100,
+      surplus: -30,
+    },
+    {
+      _id: "AU",
+      countryId: "AU",
+      baselineSpendingByCategory: { defense: 1 },
+      baselineStateGrants: 1,
+      gdp: 100,
+      surplus: -13,
+    },
+    // Already inside the limit: left as its government has it.
+    {
+      _id: "IN",
+      countryId: "IN",
+      baselineSpendingByCategory: { defense: 1 },
+      baselineStateGrants: 1,
+      gdp: 100,
+      surplus: -5,
     },
     { _id: "federal", countryId: "US", programCostsExcludeGrants: true },
   ]);
@@ -80,7 +99,7 @@ describe("2027 opening budgets repair", () => {
 
   it("reprices only unsold opening debt and keeps every holder's coupon", async () => {
     const plan = await defect.plan(db, ctx);
-    expect(plan.affected).toBe(3);
+    expect(plan.affected).toBe(4);
     expect(plan.moneyDelta).toBe(0);
     await defect.apply(db, plan, ctx);
     const greek = await db.collection("bonds").find({ countryId: "GR" }).toArray();
@@ -100,6 +119,16 @@ describe("2027 opening budgets repair", () => {
     const budget = await db.collection("federalBudget").findOne({ _id: "UKR" as never });
     expect(budget!.otherRevenueGdpShareBaseline).toBeCloseTo(0.24, 6);
     expect(budget!.baselineSpendingByCategory.defense).toBeGreaterThan(1);
+  });
+
+  it("refits only countries still past the limit", async () => {
+    await defect.apply(db, await defect.plan(db, ctx), ctx);
+    const book = async (id: string) =>
+      (await db.collection("federalBudget").findOne({ _id: id as never }))!
+        .baselineSpendingByCategory.defense;
+    expect(await book("AU")).toBeGreaterThan(1);
+    expect(await book("IN")).toBe(1);
+    expect((await defect.detect(db, ctx)).affected).toBe(0);
   });
 
   it("refuses an established world and other eras", async () => {
