@@ -286,16 +286,11 @@ describe("PATCH /api/admin/country/[code]/settings", () => {
     expect(db.collectionMocks["countryGameStates"]!.updateOne).toHaveBeenCalled();
   });
 
-  it("allows enabling Japan 1953 now that it is player-ready", async () => {
+  it("rejects enabling Japan 1953 with hard blockers named in the response", async () => {
     await setup("1953-default");
 
     const { requireAdmin } = await import("@/lib/api/requireAdmin");
     vi.mocked(requireAdmin).mockResolvedValue(makeAdmin() as never);
-    db.collectionMocks["countryGameStates"]!.updateOne.mockResolvedValue({
-      matchedCount: 1,
-      modifiedCount: 1,
-      upsertedCount: 0,
-    });
 
     const req = new Request("http://localhost/api/admin/country/JP/settings", {
       method: "PATCH",
@@ -304,10 +299,15 @@ describe("PATCH /api/admin/country/[code]/settings", () => {
     });
     const res = await PATCH(req, { params: Promise.resolve({ code: "JP" }) });
 
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(409);
     const json = await res.json();
-    expect(json).toEqual({ success: true });
-    expect(db.collectionMocks["countryGameStates"]!.updateOne).toHaveBeenCalled();
+    expect(json.error).toMatch(/hard blockers/i);
+    expect(json.readiness.player).toBe("blocked");
+    expect(json.readiness.autonomous).toBe("ready");
+    expect(
+      json.readiness.hardBlockers.map((b: { capabilityId: string }) => b.capabilityId)
+    ).toContain("adminDiagnostics");
+    expect(db.collectionMocks["countryGameStates"]!.updateOne).not.toHaveBeenCalled();
   });
 
   it("preserves player access explicitly when a status-only update is upserted", async () => {
