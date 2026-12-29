@@ -13,8 +13,8 @@ import { CN_MINISTERIAL_ORDERS } from "@/lib/countries/cn/cabinet/cnCabinetOrder
 import { RU_MINISTERIAL_ORDERS } from "@/lib/countries/ru/cabinet/ruCabinetOrders";
 import { DD_MINISTERIAL_ORDERS } from "@/lib/countries/dd/cabinet/ddCabinetOrders";
 import { SHARED_MINISTERIAL_ORDERS } from "./sharedCabinetPowers";
-import { SCO_MINISTERIAL_ORDERS } from "@/lib/countries/sco/data/scoCabinet";
-import { WAL_MINISTERIAL_ORDERS } from "@/lib/countries/wal/data/walCabinet";
+import { SCO_MINISTERIAL_ORDERS } from "./scoCabinet";
+import { WAL_MINISTERIAL_ORDERS } from "./walCabinet";
 import { CA_MINISTERIAL_ORDERS } from "@/lib/countries/ca/cabinet/orders";
 import { QC_CABINET_SEATS } from "@/lib/countries/qc/data/qcCabinet";
 import { AB_CABINET_SEATS } from "@/lib/countries/ab/data/abCabinet";

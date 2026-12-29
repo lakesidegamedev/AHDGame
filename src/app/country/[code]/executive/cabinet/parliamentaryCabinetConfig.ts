@@ -6,8 +6,8 @@ import { IE_CABINET_POSITIONS } from "@/lib/countries/ie/cabinet/ieCabinet";
 import { CN_CABINET_POSITIONS } from "@/lib/countries/cn/cabinet/cnCabinet";
 import { RU_CABINET_POSITIONS } from "@/lib/countries/ru/cabinet/ruCabinet";
 import { DD_CABINET_POSITIONS } from "@/lib/countries/dd/cabinet/ddCabinet";
-import { SCO_CABINET_POSITIONS } from "@/lib/countries/sco/data/scoCabinet";
-import { WAL_CABINET_POSITIONS } from "@/lib/countries/wal/data/walCabinet";
+import { SCO_CABINET_POSITIONS } from "@/lib/constants/scoCabinet";
+import { WAL_CABINET_POSITIONS } from "@/lib/constants/walCabinet";
 import { getCabinetPositions } from "@/lib/constants/cabinetPositions";
 import { getCountryFlagUrl } from "@/lib/constants";
 

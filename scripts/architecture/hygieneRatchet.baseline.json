@@ -226,7 +226,12 @@
       "src/lib/constants/commodities.ts": 1,
       "src/lib/constants/countries.ts": 1,
       "src/lib/constants/countriesCore.ts": 1,
+      "src/lib/constants/ddCabinetMechanics.ts": 1,
+      "src/lib/constants/scoCabinet.ts": 1,
       "src/lib/constants/states.ts": 1,
+      "src/lib/constants/walCabinet.ts": 1,
+      "src/lib/countries/sco/data/scoBucketLabels.ts": 1,
+      "src/lib/countries/wal/data/walBucketLabels.ts": 1,
       "src/lib/turn/corporationTurn.ts": 1,
       "src/lib/turn/currentTurn.ts": 1
     }
