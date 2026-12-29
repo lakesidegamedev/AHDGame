@@ -1940,6 +1940,8 @@ const ENDS: Record<string, number> = {
   TGF: 1960,
   TN: 1956,
   TNG: 1956,
+  // The successor roster carries Timor-Leste from this year.
+  TP: 2003,
   TTPI: 1986,
   ZNZ: 1964,
 };
