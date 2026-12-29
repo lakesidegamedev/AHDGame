@@ -9,7 +9,7 @@ import {
   getBuildDonorBaseActionCost,
   getBuildDonorBaseFundCost,
 } from "@/lib/actions/rules";
-import { getGdpBaseline } from "@/lib/utils/fundGeneration";
+import { getGdpBaseline, MAX_DONOR_BASE_LEVEL } from "@/lib/utils/fundGeneration";
 import {
   ACTION_HOARD_PENALTY,
   MIN_BASE_ACTIONS_PER_TURN,
@@ -185,7 +185,7 @@ const nationalInfluenceGainChart: WikiChartBuilder = (): WikiChartSpec => ({
 });
 
 const donorBaseChart: WikiChartBuilder = (): WikiChartSpec => {
-  const levels = range(0, 75);
+  const levels = range(0, MAX_DONOR_BASE_LEVEL, 5);
   const baseline = getGdpBaseline("US");
   const population = 1_000_000;
   const averageGdpMillions = baseline; // GDP per person equals the country baseline
