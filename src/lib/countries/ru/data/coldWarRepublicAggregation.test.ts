@@ -13,19 +13,34 @@ import { ruRegions } from "./ruRegions";
 import { RU_NATIONALITIES_SEATS } from "./ruSeats";
 import { nationalitiesSeatsForRegions } from "./ruSeats";
 
+/** Ukraine is a country of its own in 1979; the other republics stay in the Union. */
+const REPUBLIC_IDS = {
+  "1953-default": ["SU_UKR", "SU_BLR", "SU_EE", "SU_LV", "SU_LT"],
+  "1979-default": ["SU_BLR", "SU_EE", "SU_LV", "SU_LT"],
+};
+
 describe.each([
-  { preset: "1953-default", regions: [...uaRegions1953, ...blrRegions1953, ...balRegions1953] },
-  { preset: "1979-default", regions: [...uaRegions, ...blrRegions, ...balRegions] },
-])("Cold War republic aggregation: $preset", ({ preset, regions }) => {
+  {
+    preset: "1953-default",
+    members: "all",
+    regions: [...uaRegions1953, ...blrRegions1953, ...balRegions1953],
+  },
+  {
+    preset: "1979-default",
+    members: "withoutUkraine",
+    regions: [...uaRegions, ...blrRegions, ...balRegions],
+  },
+])("Cold War republic aggregation: $preset", ({ preset, members, regions }) => {
   const capacity = getStateResourceCapacity(preset);
   const result = buildColdWarRepublicPreset(preset as "1953-default" | "1979-default");
 
   it("preserves source population, GDP, and source chamber seats exactly", () => {
-    expect(result.map((row) => row.id)).toEqual(["SU_UKR", "SU_BLR", "SU_EE", "SU_LV", "SU_LT"]);
+    expect(result.map((row) => row.id)).toEqual(REPUBLIC_IDS[preset as keyof typeof REPUBLIC_IDS]);
+    const inUnion = regions.filter((row) => members === "all" || row.countryId !== "UKR");
     for (const field of ["population", "gdp", "sourceHouseDistricts"] as const) {
       const sourceField = field === "sourceHouseDistricts" ? "houseDistricts" : field;
       expect(result.reduce((sum, row) => sum + row[field], 0)).toBeCloseTo(
-        regions.reduce((sum, row) => sum + row[sourceField], 0),
+        inUnion.reduce((sum, row) => sum + row[sourceField], 0),
         8
       );
     }
@@ -75,7 +90,6 @@ describe("authored republic totals", () => {
     [
       "1979-default",
       [
-        [49_800_000, 875_000, 435],
         [9_500_000, 450_000, 360],
         [1_500_000, 93_000, 61],
         [2_500_000, 150_000, 101],
@@ -96,7 +110,7 @@ describe("authored republic totals", () => {
 describe("Cold War representation inputs", () => {
   it.each([
     ["1953-default", 182, [435, 360, 67, 104, 129]],
-    ["1979-default", 191, [435, 360, 61, 101, 138]],
+    ["1979-default", 48, [360, 61, 101, 138]],
   ] as const)(
     "%s separates Union and republic seats",
     async (preset, expectedUnion, expectedRepublic) => {
@@ -104,7 +118,9 @@ describe("Cold War representation inputs", () => {
       const representation = buildColdWarRepublicRepresentation(preset);
       expect(representation.reduce((sum, row) => sum + row.unionSeats, 0)).toBe(expectedUnion);
       expect(representation.map((row) => row.republicSeats)).toEqual(expectedRepublic);
-      expect(representation.map((row) => row.nationalitiesSeats)).toEqual([25, 25, 25, 25, 25]);
+      expect(representation.map((row) => row.nationalitiesSeats)).toEqual(
+        REPUBLIC_IDS[preset].map(() => 25)
+      );
       expect(representation.every((row) => row.unionSeats > 0)).toBe(true);
     }
   );
@@ -112,9 +128,9 @@ describe("Cold War representation inputs", () => {
 
 it("restores the existing Union and Nationalities chamber baselines", async () => {
   const { buildColdWarRepublicRepresentation } = await import("./coldWarRepublicPresets");
-  for (const [preset, regions, total] of [
-    ["1953-default", ruRegions1953, 708],
-    ["1979-default", ruRegions, 750],
+  for (const [preset, regions, total, nationalities] of [
+    ["1953-default", ruRegions1953, 708, 640],
+    ["1979-default", ruRegions, 607, 615],
   ] as const) {
     const republics = buildColdWarRepublicRepresentation(preset);
     expect(
@@ -124,7 +140,7 @@ it("restores the existing Union and Nationalities chamber baselines", async () =
     expect(
       Object.values(RU_NATIONALITIES_SEATS).reduce((sum, seats) => sum + seats, 0) +
         republics.reduce((sum, row) => sum + row.nationalitiesSeats, 0)
-    ).toBe(640);
+    ).toBe(nationalities);
   }
 });
 

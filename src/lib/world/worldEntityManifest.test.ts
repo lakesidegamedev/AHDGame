@@ -228,13 +228,17 @@ describe("world entity manifest", () => {
     expect(getWorldEntityOrThrow("1953-default", "PA").displayName).toBe("Panama");
   });
 
-  it("keeps Japan 1953 full-autonomous and player-ready", () => {
+  it("keeps Japan 1953 full-autonomous while recording the player blocker", () => {
     expect(getWorldEntityOrThrow("1953-default", "JP")).toMatchObject({
       simulationTier: "full-autonomous",
       legacyAccess: "economy-preview",
-      readiness: { autonomous: "ready", player: "ready" },
+      readiness: { autonomous: "ready", player: "blocked" },
     });
-    expect(getWorldEntityOrThrow("1953-default", "JP").readiness.hardBlockers).toEqual([]);
+    expect(
+      getWorldEntityOrThrow("1953-default", "JP").readiness.hardBlockers.some((b) =>
+        b.startsWith("adminDiagnostics")
+      )
+    ).toBe(true);
   });
 
   it("adds unconfigured proposed Tier-1 entities as sphere-macro with reclassification", () => {

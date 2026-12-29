@@ -8,7 +8,7 @@ import {
   BASE_1979_METRIC_COUNTRIES,
   CORE_1979_SUBSTRATE_COUNTRIES,
   LEGACY_1979_SUBSTRATE_COUNTRIES,
-} from "@/lib/seeds/contract/substrateCoverage1979";
+} from "@/lib/seeds/shared/substrateCoverage1979";
 import { CORE_1979_COUNTRIES } from "@/lib/admin/seed/seedCore1979";
 
 describe("1979 live-country substrate coverage", () => {

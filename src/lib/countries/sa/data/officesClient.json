@@ -45,5 +45,19 @@
       }
     ],
     "lowerElectionSystem": { "snapElectionsAllowed": false }
+  },
+  "eraOverrides": {
+    "1979-default": {
+      "legislature": {
+        "name": "Majlis al-Shura",
+        "lowerChamber": {
+          "key": "majlisAlShura",
+          "name": "Majlis al-Shura",
+          "shortName": "Shura",
+          "seats": 60,
+          "description": "Consultative Assembly appointed by royal decree to advise the King and Council of Ministers."
+        }
+      }
+    }
   }
 }

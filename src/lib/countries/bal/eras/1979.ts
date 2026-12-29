@@ -1,14 +1,13 @@
 import type { CountryEraOverride } from "../../contract";
 
 /**
- * BAL, 1979.
- *
- * ⚠ GENERATED, edit via the generator script. DIFFERENCES ONLY; unnamed fields
- * come from base modules.
- *
- * No `config` field: absent rather than `{}`, because `getCountryConfig`
- * merges shallowly and `config: {}` reads as a no-op override.
+ * BAL, 1979. Differences only: every other field comes from the base modules.
+ * The rate is the reciprocal of INITIAL_RATES_1979, so stored local GDP
+ * converts at the 1979 rate instead of the modern one.
  */
 export const BAL_1979: CountryEraOverride = {
   preset: "1979-default",
+  config: {
+    usdExchangeRate: 1 / 2.22,
+  },
 };

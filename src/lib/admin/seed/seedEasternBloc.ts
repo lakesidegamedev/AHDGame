@@ -19,9 +19,13 @@ import { stateBaselinesCollection } from "@/lib/db/repositories/stateBaselines";
 import { enactedLawsCollection } from "@/lib/db/repositories/enactedLaws";
 
 export type { EasternBlocSeedConfig } from "@/lib/seeds/shared/easternBlocSeedTypes";
+import { isUnionRepublicIn } from "@/lib/countries/ru/data/coldWarRepublicAggregation";
 import type { EasternBlocSeedConfig } from "@/lib/seeds/shared/easternBlocSeedTypes";
 
-export function easternBlocCountryIds(includeRepublicsInUnion: boolean): CountryId[] {
+export function easternBlocCountryIds(
+  preset: string,
+  includeRepublicsInUnion: boolean
+): CountryId[] {
   return [
     "HU",
     "PL",
@@ -29,7 +33,9 @@ export function easternBlocCountryIds(includeRepublicsInUnion: boolean): Country
     "YU",
     "BG",
     "CS",
-    ...(includeRepublicsInUnion ? [] : (["UKR", "BLR", "BAL"] as const)),
+    ...(["UKR", "BLR", "BAL"] as const).filter(
+      (id) => !includeRepublicsInUnion || !isUnionRepublicIn(preset, id)
+    ),
   ];
 }
 

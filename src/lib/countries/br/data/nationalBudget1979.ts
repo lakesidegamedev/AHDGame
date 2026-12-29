@@ -2,7 +2,7 @@ import type { NationalBudgetSeedConfig } from "@/lib/seeds/reference/budgets";
 import { COUNTRY_POLICY_CONFIGS } from "@/lib/seeds/reference/basePolicies";
 
 // ── Brazil FY1979 — military regime / economic miracle fading ────────────────
-// GDP ≈ Cr$ 9.5T cruzeiros (≈ $226B); Figueiredo government; 80% oil imported;
+// GDP $221.3B (UN National Accounts, 1979) at the seeded 5.0 rate; Figueiredo government; 80% oil imported;
 // second oil shock devastating; foreign debt ballooning; indexação; 77% inflation.
 // currencyCode BRL = game proxy for cruzeiro (display layer handles name).
 export const BR_NATIONAL_BUDGET_1979: NationalBudgetSeedConfig = {
@@ -10,7 +10,7 @@ export const BR_NATIONAL_BUDGET_1979: NationalBudgetSeedConfig = {
   countryId: "BR",
   fiscalYear: 1979,
   population: 121_000_000,
-  gdp: 9_500_000_000_000,
+  gdp: 1_107_000_000_000,
   currencyCode: "BRL",
   economicFactors: {
     gdpGrowth: 6.4,
@@ -26,23 +26,23 @@ export const BR_NATIONAL_BUDGET_1979: NationalBudgetSeedConfig = {
     importValue: 0.1,
     taxableSales: 0.4,
   },
-  otherRevenue: 400_000_000_000,
+  otherRevenue: 46_600_000_000,
   debt: {
-    principal: 1_500_000_000_000, // foreign debt crisis building (will peak 1982)
+    principal: 175_000_000_000, // foreign debt crisis building (will peak 1982)
     interestRate: 0.2,
-    ceiling: 2_500_000_000_000,
+    ceiling: 291_000_000_000,
     ceilingLastRaisedYear: 1979,
   },
   creditRating: "BB",
   baselineSpendingByCategory: {
-    socialSecurity: 800_000_000_000,
-    healthcare: 300_000_000_000,
-    education: 500_000_000_000,
-    defense: 350_000_000_000,
-    infrastructure: 2_000_000_000_000, // Petrobras, Itaipu Dam, BR-2010 roads
-    other: 1_000_000_000_000,
+    socialSecurity: 93_200_000_000,
+    healthcare: 35_000_000_000,
+    education: 58_300_000_000,
+    defense: 40_800_000_000,
+    infrastructure: 233_000_000_000, // Petrobras, Itaipu Dam, BR-2010 roads
+    other: 117_000_000_000,
   },
-  baselineStateGrants: 600_000_000_000,
+  baselineStateGrants: 69_900_000_000,
   policyDefaults: COUNTRY_POLICY_CONFIGS.br.defaults,
   policyOptionOverrides: COUNTRY_POLICY_CONFIGS.br.optionIndexes,
   taxPolicyIds: {

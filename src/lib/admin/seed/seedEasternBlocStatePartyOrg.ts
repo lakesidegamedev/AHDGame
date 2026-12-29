@@ -1,3 +1,4 @@
+import { isUnionRepublicIn } from "@/lib/countries/ru/data/coldWarRepublicAggregation";
 import type { Db } from "mongodb";
 import { missingPresetEntry } from "@/lib/seeds/contract/seedContractError";
 import { getGameStatePreset } from "@/lib/db/collections/gameState";
@@ -42,7 +43,7 @@ export async function seedEasternBlocStatePartyOrg(
 
   const era = easternBlocOrgEra(activePreset);
   const countryIds = (Object.keys(EASTERN_BLOC_STATE_PARTY_ORG) as CountryId[]).filter(
-    (id) => !includeRepublicsInUnion || !["UKR", "BLR", "BAL"].includes(id)
+    (id) => !includeRepublicsInUnion || !isUnionRepublicIn(activePreset, id)
   );
 
   if (reset) {

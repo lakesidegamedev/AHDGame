@@ -1,3 +1,11 @@
+import { IN_ERAS } from "@/lib/countries/in/eras";
+import { KR_ERAS } from "@/lib/countries/kr/eras";
+import { AU_ERAS } from "@/lib/countries/au/eras";
+import { TW_ERAS } from "@/lib/countries/tw/eras";
+import { SA_ERAS } from "@/lib/countries/sa/eras";
+import { IR_ERAS } from "@/lib/countries/ir/eras";
+import { MX_ERAS } from "@/lib/countries/mx/eras";
+import { ZA_ERAS } from "@/lib/countries/za/eras";
 import type { CountryConfig, EraCountryConfigOverride } from "@/lib/constants/countryConfigTypes";
 export type {
   ChamberConfig,
@@ -355,6 +363,28 @@ export const ERA_COUNTRY_CONFIG_OVERRIDES: Record<
 > = {
   "1979-default": {
     BR: BR_ERAS["1979-default"]?.config,
+    UK: UK_ERAS["1979-default"]?.config,
+    JP: JP_ERAS["1979-default"]?.config,
+    DE: DE_ERAS["1979-default"]?.config,
+    IE: IE_ERAS["1979-default"]?.config,
+    CN: CN_ERAS["1979-default"]?.config,
+    NG: NG_ERAS["1979-default"]?.config,
+    RU: RU_ERAS["1979-default"]?.config,
+    UKR: UKR_ERAS["1979-default"]?.config,
+    BLR: BLR_ERAS["1979-default"]?.config,
+    BAL: BAL_ERAS["1979-default"]?.config,
+    PL: PL_ERAS["1979-default"]?.config,
+    RO: RO_ERAS["1979-default"]?.config,
+    BG: BG_ERAS["1979-default"]?.config,
+    CS: CS_ERAS["1979-default"]?.config,
+    IN: IN_ERAS["1979-default"]?.config,
+    AU: AU_ERAS["1979-default"]?.config,
+    KR: KR_ERAS["1979-default"]?.config,
+    TW: TW_ERAS["1979-default"]?.config,
+    SA: SA_ERAS["1979-default"]?.config,
+    IR: IR_ERAS["1979-default"]?.config,
+    MX: MX_ERAS["1979-default"]?.config,
+    ZA: ZA_ERAS["1979-default"]?.config,
   },
   // First non-1953 era to use this table. The lookup was always generic; nothing
   // had exercised it.

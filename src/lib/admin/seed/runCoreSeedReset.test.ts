@@ -569,8 +569,12 @@ describe("per-country seeder roster", () => {
 
   it("selects Eastern-Bloc budgets according to the regional topology", async () => {
     const { easternBlocCountryIds } = await import("./seedEasternBloc");
-    expect(easternBlocCountryIds(true).sort()).toEqual(["BG", "CS", "HU", "PL", "RO", "YU"]);
-    expect(easternBlocCountryIds(false).sort()).toEqual([
+    const satellites = ["BG", "CS", "HU", "PL", "RO", "YU"];
+    expect(easternBlocCountryIds("1953-default", true).sort()).toEqual(satellites);
+    expect(easternBlocCountryIds("1979-default", true).sort()).toEqual(
+      [...satellites, "UKR"].sort()
+    );
+    expect(easternBlocCountryIds("1953-default", false).sort()).toEqual([
       "BAL",
       "BG",
       "BLR",

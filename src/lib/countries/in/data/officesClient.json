@@ -61,5 +61,27 @@
       }
     ],
     "lowerElectionSystem": { "snapElectionsAllowed": true }
+  },
+  "eraOverrides": {
+    "1979-default": {
+      "legislature": {
+        "name": "Parliament of India",
+        "lowerChamber": {
+          "key": "lokSabha",
+          "name": "Lok Sabha",
+          "shortName": "Lok Sabha",
+          "seats": 542,
+          "description": "542-member House of the People elected in single-member constituencies for five-year terms."
+        },
+        "upperChamber": {
+          "key": "rajyaSabha",
+          "name": "Rajya Sabha",
+          "shortName": "Rajya Sabha",
+          "seats": 244,
+          "description": "244-member Council of States representing India's states and union territories.",
+          "elected": true
+        }
+      }
+    }
   }
 }

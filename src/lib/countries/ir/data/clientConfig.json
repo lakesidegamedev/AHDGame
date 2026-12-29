@@ -88,5 +88,22 @@
     },
     "usdExchangeRate": 0.00002380952380952381
   },
+  "eraOverrides": {
+    "1979-default": {
+      "legislature": {
+        "name": "Majlis",
+        "path": "/country/ir/legislature",
+        "bicameral": false,
+        "lowerChamber": {
+          "key": "majlis",
+          "name": "Islamic Consultative Assembly",
+          "shortName": "Majlis",
+          "seats": 270,
+          "description": "270-member unicameral Majlis, including seats reserved for recognized religious minorities, elected for four-year terms."
+        }
+      },
+      "usdExchangeRate": 0.014186000689045563
+    }
+  },
   "nationalAddressName": "President's Address to the Majlis"
 }

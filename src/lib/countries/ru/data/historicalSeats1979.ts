@@ -12,9 +12,8 @@ import type { HistoricalSeat } from "@/lib/seats/historicalSeat";
 // Soviet of the Union: 559 seats across all 14 RU regions; every region's
 // delegation equals its `houseDistricts` in ruRegions — asserted in
 // sovietSeatMap.test.ts, so reapportioning requires regenerating this list.
-// The real 1979 chamber seated 750; the missing 191 belong to Ukraine,
-// Byelorussia and the Baltics, which are their own countries with their own
-// chambers now, so their rows left this list.
+// The real 1979 chamber seated 750. Byelorussia and the Baltics (48) are
+// added when a 1979 world builds the Union; Ukraine (143) is a separate country.
 // Soviet of Nationalities: 515 republic-weighted delegations from
 // RU_NATIONALITIES_SEATS (ruSeats.ts, D11), likewise down from 640 for the same
 // reason. Both chambers: CPSU share = round(seats * 0.75).

@@ -129,6 +129,7 @@
     "usdExchangeRate": 1.35
   },
   "eraOverrides": {
+    "1979-default": { "usdExchangeRate": 0.4504504504504504 },
     "2027-default": {
       "flagEmoji": "🇷🇺",
       "regionLabel": "Region",

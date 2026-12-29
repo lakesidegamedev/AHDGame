@@ -1,21 +1,13 @@
 import type { CountryEraOverride } from "../../contract";
 
 /**
- * RU, 1979.
- *
- * ⚠ GENERATED from `__snapshots__/ru.pre-move.json`. Regenerate with:
- *
- *     npx tsx scripts/countries/gen-country-eras.ts RU --force
- *
- * ⚠ DIFFERENCES ONLY. Everything not named here comes from the base modules.
- *
- * No config override: this era uses RU's base configuration. The field
- * is ABSENT rather than an empty object, because `getCountryConfig` merges
- * shallowly and `config: {}` reads as an override that supplies nothing.
- *
- * No per-era orders of battle: this era falls back to the base set rather
- * than inventing an empty one.
+ * RU, 1979. Differences only: every other field comes from the base modules.
+ * The rate is the reciprocal of INITIAL_RATES_1979, so stored local GDP
+ * converts at the 1979 rate instead of the modern one.
  */
 export const RU_1979: CountryEraOverride = {
   preset: "1979-default",
+  config: {
+    usdExchangeRate: 1 / 2.22,
+  },
 };

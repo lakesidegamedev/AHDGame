@@ -1,14 +1,13 @@
 import type { CountryEraOverride } from "../../contract";
 
 /**
- * UK, 1979. Generated override; regenerate via the gen-country-eras script.
- *
- * DIFFERENCES ONLY; unspecified fields come from base modules.
- *
- * No config override: the field is ABSENT, not {}, because getCountryConfig
- * merges shallowly and config: {} reads as an override supplying nothing.
- * No per-era orders of battle: falls back to the base set.
+ * UK, 1979. Differences only: every other field comes from the base modules.
+ * The rate is the reciprocal of INITIAL_RATES_1979, so stored local GDP
+ * converts at the 1979 rate instead of the modern one.
  */
 export const UK_1979: CountryEraOverride = {
   preset: "1979-default",
+  config: {
+    usdExchangeRate: 1 / 0.47,
+  },
 };

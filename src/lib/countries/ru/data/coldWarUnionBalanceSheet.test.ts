@@ -8,7 +8,7 @@ import {
 describe("Cold War Union opening balance sheet", () => {
   it.each([
     ["1953-default", 200_100_000, 1_400_000_000_000, 27_500_000_000, 113_000_000_000],
-    ["1979-default", 260_800_000, 2_184_500_000_000, 74_000_000_000, 147_200_000_000],
+    ["1979-default", 211_000_000, 1_764_900_000_000, 141_470_000_000, 334_952_000_000],
   ] as const)(
     "combines same-currency stocks for %s",
     (preset, population, gdp, principal, ceiling) => {

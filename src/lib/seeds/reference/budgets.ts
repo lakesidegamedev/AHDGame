@@ -2434,22 +2434,24 @@ export const NATIONAL_BUDGET_SEED_CONFIGS_1979: NationalBudgetSeedConfig[] = [
     18_000_000_000,
     "A"
   ),
+  // BLR, UKR and BAL: each republic's 1990 share of Soviet GDP applied to the 1979 total
+  // ($901.6B, UN National Accounts) at the seeded 2.22 rate.
   ...makeEasternBlocBudget(
     "BLR",
     9_500_000,
-    450_000_000_000,
+    49_300_000_000,
     "SUR",
     { gdpGrowth: 2.5, inflationRate: 0.5 },
-    10_000_000_000,
+    1_100_000_000,
     "AA"
   ),
   ...makeEasternBlocBudget(
     "UKR",
     49_800_000,
-    875_000_000_000,
+    236_700_000_000,
     "SUR",
     { gdpGrowth: 2.5, inflationRate: 0.5 },
-    18_000_000_000,
+    4_870_000_000,
     "AA"
   ),
   ...makeEasternBlocBudget(
@@ -2464,10 +2466,10 @@ export const NATIONAL_BUDGET_SEED_CONFIGS_1979: NationalBudgetSeedConfig[] = [
   ...makeEasternBlocBudget(
     "BAL",
     7_400_000,
-    420_000_000_000,
+    63_900_000_000,
     "SUR",
     { gdpGrowth: 2.5, inflationRate: 0.5 },
-    9_000_000_000,
+    1_370_000_000,
     "AA"
   ),
   UK_NATIONAL_BUDGET_1979,

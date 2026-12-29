@@ -391,15 +391,17 @@ export async function seedNGGovernors(
     log(`Skipped NG Governors (${preset}): background country`);
     return;
   }
-  const { NG_GOVERNORS_2019, NG_GOVERNORS_1991, NG_GOVERNORS_1953 } =
+  const { NG_GOVERNORS_2019, NG_GOVERNORS_1991, NG_GOVERNORS_1979, NG_GOVERNORS_1953 } =
     await import("@/lib/constants/historicalSeatsTables");
   const { seedFromSeats } = await import("@/lib/npp/seedHistorical");
   const roster =
     preset === "1953-default"
       ? NG_GOVERNORS_1953
-      : preset === "1991-default"
-        ? NG_GOVERNORS_1991
-        : NG_GOVERNORS_2019;
+      : preset === "1979-default"
+        ? NG_GOVERNORS_1979
+        : preset === "1991-default"
+          ? NG_GOVERNORS_1991
+          : NG_GOVERNORS_2019;
   const result = await seedFromSeats(db, roster);
   log(
     `Seeded NG Governors (${preset}): ${result.nppsCreated} NPPs, ${result.officialsCreated} officials`

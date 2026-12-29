@@ -1,10 +1,13 @@
 import type { CountryEraOverride } from "../../contract";
 
 /**
- * RO 1979. Generated: npx tsx scripts/countries/gen-country-eras.ts RO --force
- * Only differences are listed. No config override: the field is absent, not {},
- * because getCountryConfig merges shallowly and config: {} reads as an override.
+ * RO, 1979. Differences only: every other field comes from the base modules.
+ * The rate is the reciprocal of INITIAL_RATES_1979, so stored local GDP
+ * converts at the 1979 rate instead of the modern one.
  */
 export const RO_1979: CountryEraOverride = {
   preset: "1979-default",
+  config: {
+    usdExchangeRate: 1 / 18,
+  },
 };

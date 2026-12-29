@@ -2,7 +2,7 @@ import type { NationalBudgetSeedConfig } from "@/lib/seeds/reference/budgets";
 import { COUNTRY_POLICY_CONFIGS } from "@/lib/seeds/reference/basePolicies";
 
 // ── West Germany FY1979 — Schmidt / EMS anchor / Sozialstaat peak ───────────
-// GDP ≈ DM 1,254B; DM pillar of new EMS (March 1979); Bundesbank credibility
+// GDP 737.37B in euro equivalents (Destatis long series, West Germany 1979); DM pillar of new EMS (March 1979); Bundesbank credibility
 // kept inflation at 4.1% vs. double-digit neighbours; Sozialstaat ~25% GDP.
 // currencyCode EUR = game proxy for Deutsche Mark (display layer handles name).
 export const DE_NATIONAL_BUDGET_1979: NationalBudgetSeedConfig = {
@@ -10,7 +10,7 @@ export const DE_NATIONAL_BUDGET_1979: NationalBudgetSeedConfig = {
   countryId: "DE",
   fiscalYear: 1979,
   population: 61_400_000,
-  gdp: 1_254_000_000_000,
+  gdp: 737_370_000_000,
   currencyCode: "EUR",
   economicFactors: {
     gdpGrowth: 4.2,
@@ -26,23 +26,23 @@ export const DE_NATIONAL_BUDGET_1979: NationalBudgetSeedConfig = {
     importValue: 0.22,
     taxableSales: 0.5,
   },
-  otherRevenue: 30_000_000_000,
+  otherRevenue: 17_600_000_000,
   debt: {
-    principal: 320_000_000_000, // ~26% GDP — very low by later standards
+    principal: 188_000_000_000, // ~26% GDP — very low by later standards
     interestRate: 0.08,
-    ceiling: 400_000_000_000,
+    ceiling: 235_000_000_000,
     ceilingLastRaisedYear: 1979,
   },
   creditRating: "AAA",
   baselineSpendingByCategory: {
-    socialSecurity: 280_000_000_000, // pensions + unemployment + social assistance
-    healthcare: 60_000_000_000,
-    education: 30_000_000_000, // Bund share; Länder pay most
-    defense: 43_000_000_000, // NATO 3% target; Bundeswehr
-    infrastructure: 35_000_000_000,
-    other: 50_000_000_000,
+    socialSecurity: 165_000_000_000, // pensions + unemployment + social assistance
+    healthcare: 35_300_000_000,
+    education: 17_600_000_000, // Bund share; Länder pay most
+    defense: 25_300_000_000, // NATO 3% target; Bundeswehr
+    infrastructure: 20_600_000_000,
+    other: 29_400_000_000,
   },
-  baselineStateGrants: 80_000_000_000,
+  baselineStateGrants: 47_000_000_000,
   policyDefaults: COUNTRY_POLICY_CONFIGS.de.defaults,
   policyOptionOverrides: COUNTRY_POLICY_CONFIGS.de.optionIndexes,
   taxRateOverrides: {

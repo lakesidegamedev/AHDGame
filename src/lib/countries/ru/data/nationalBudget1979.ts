@@ -2,25 +2,19 @@ import type { NationalBudgetSeedConfig } from "@/lib/seeds/reference/budgets";
 import { COUNTRY_POLICY_CONFIGS } from "@/lib/seeds/reference/basePolicies";
 
 // ── USSR FY1979 — Soviet state budget (command economy, rubles) ─────────────
-// Real ~1979: state budget revenue/expenditure ≈ ₽276B, funded mainly by
+// Revenue and spending near 60% of GDP, funded mainly by
 // enterprise profit remittances + the turnover tax; minimal external debt.
 export const RU_NATIONAL_BUDGET_1979: NationalBudgetSeedConfig = {
   budgetId: "RU",
   countryId: "RU",
   fiscalYear: 1979,
-  // Ukraine, Byelorussia and the Baltics left RU for their own countries and
-  // took 66.7M of the 260.8M regional rollup with them. The budget figure is
-  // scaled by the same share the old pair carried (245/260.8), so the gap
-  // between the authored national population and the regional sum is
-  // unchanged: 194.1M x 0.9394 = 182.3M.
-  population: 182_300_000,
-  // ≈ ₽439.5B (Western NMP-based estimate). Was ₽600B against a regional
-  // rollup of ₽480,600M; the departed republics took ₽128,600M of that
-  // rollup (UKR 95,000 + BEL 17,900 + BLT 15,700), leaving ₽352,000M. The
-  // national figure is scaled by the same 352,000/480,600 ratio so the
-  // rollup-to-national relationship reconcileStateGdp.ts sees is exactly
-  // what it was before the split.
-  gdp: 439_500_000_000,
+  // Sum of the 14 regions with their own budget here. A 1979 world adds the
+  // Byelorussian and Baltic budgets to the Union; Ukraine is a separate country.
+  population: 194_100_000,
+  // Soviet GDP $901.6B (UN National Accounts, 1979) at the seeded 2.22 rate, less the
+  // Ukrainian (11.8%), Byelorussian (2.5%) and Baltic (3.2%) shares, which follow each
+  // republic's part of the 1990 total in the same source.
+  gdp: 1_651_700_000_000,
   currencyCode: "SUR",
   economicFactors: {
     gdpGrowth: 2.5, // Brezhnev-era stagnation
@@ -38,26 +32,24 @@ export const RU_NATIONAL_BUDGET_1979: NationalBudgetSeedConfig = {
     importValue: 0.1,
     taxableSales: 0.75, // turnover-tax base (gross turnover)
   },
-  // Every absolute rouble line is the whole-Union figure scaled by 0.7325
-  // (RU's share of the regional GDP rollup after Ukraine, Byelorussia and
-  // the Baltics left), preserving the revenue ≈ spend shape.
-  otherRevenue: 51_000_000_000,
+  // Every absolute rouble line keeps its share of GDP, preserving the revenue ≈ spend shape.
+  otherRevenue: 192_000_000_000,
   debt: {
-    principal: 37_000_000_000, // minimal external debt
+    principal: 139_000_000_000, // minimal external debt
     interestRate: 0.02,
-    ceiling: 88_000_000_000,
+    ceiling: 331_000_000_000,
     ceilingLastRaisedYear: 1979,
   },
   creditRating: "AA",
   baselineSpendingByCategory: {
-    defense: 44_000_000_000, // large military-industrial complex
-    education: 22_000_000_000,
-    healthcare: 9_000_000_000,
-    socialSecurity: 33_000_000_000,
-    infrastructure: 66_000_000_000, // "financing the national economy" (largest line)
-    other: 29_000_000_000,
+    defense: 165_000_000_000, // large military-industrial complex
+    education: 82_700_000_000,
+    healthcare: 33_800_000_000,
+    socialSecurity: 124_000_000_000,
+    infrastructure: 248_000_000_000, // "financing the national economy" (largest line)
+    other: 109_000_000_000,
   },
-  baselineStateGrants: 59_000_000_000, // transfers to the union republics
+  baselineStateGrants: 222_000_000_000, // transfers to the union republics
   policyDefaults: COUNTRY_POLICY_CONFIGS.su.defaults,
   policyOptionOverrides: COUNTRY_POLICY_CONFIGS.su.optionIndexes,
   taxPolicyIds: {

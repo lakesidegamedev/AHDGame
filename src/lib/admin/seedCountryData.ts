@@ -1,3 +1,4 @@
+import { isUnionRepublicIn } from "@/lib/countries/ru/data/coldWarRepublicAggregation";
 import type { Db } from "mongodb";
 import type { ResetRunRecord } from "@/lib/admin/resetRunRecord";
 import { runSeed } from "@/lib/admin/seed";
@@ -389,9 +390,9 @@ export async function seedAllCountryData(
           getYuSeedConfig(preset),
           getBgSeedConfig(preset),
           getCsSeedConfig(preset),
-          ...(includeColdWarRepublics
-            ? []
-            : [getUaSeedConfig(preset), getBlrSeedConfig(preset), getBalSeedConfig(preset)]),
+          ...[getUaSeedConfig(preset), getBlrSeedConfig(preset), getBalSeedConfig(preset)].filter(
+            (cfg) => !includeColdWarRepublics || !isUnionRepublicIn(preset, cfg.countryId)
+          ),
         ].map((cfg) => seedEasternBlocCountry(db, resetReference, log, preset, cfg))
       );
       // One-party ruling-party regional org/registration

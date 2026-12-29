@@ -23,23 +23,29 @@
     "financeMinisterCabinetId": "minister_of_finance",
     "majorPartyIds": ["ar_lla", "ar_uxp"],
     "partyCreationNPPs": { "statesRequired": 2, "lockHomeState": false, "nppsPerState": 1 },
+    "executiveTermLimit": {
+      "officeKey": "president",
+      "maxTermsPerCharacter": 2,
+      "blocksRunningMateSelection": false
+    },
     "legislature": {
       "name": "National Congress of Argentina",
       "path": "/country/ar/legislature",
       "bicameral": true,
-      "upperChamber": {
-        "key": "arSenate",
-        "name": "Senate of the Nation",
-        "shortName": "Senate",
-        "seats": 72,
-        "description": "72-member Senate giving three senators to each province and Buenos Aires City for six-year terms."
-      },
       "lowerChamber": {
         "key": "arDeputy",
         "name": "Chamber of Deputies",
         "shortName": "Deputies",
         "seats": 257,
         "description": "257-member Chamber of Deputies elected by proportional representation across the provinces for four-year terms."
+      },
+      "upperChamber": {
+        "key": "arSenate",
+        "name": "Senate of the Nation",
+        "shortName": "Senate",
+        "seats": 72,
+        "description": "72-member Senate giving three senators to each province and Buenos Aires City for six-year terms.",
+        "elected": true
       }
     },
     "officeTypes": [
@@ -81,11 +87,12 @@
       "headOfState": "twoRound"
     },
     "lowerElectionSystem": { "snapElectionsAllowed": false },
+    "upperElectionSystem": { "snapElectionsAllowed": false },
     "centralBank": {
       "name": "Central Bank of the Argentine Republic",
       "abbreviation": "BCRA",
       "heroImage": "/static/heroes/countries/ar.webp",
-      "defaultPrimeRate": 28.0
+      "defaultPrimeRate": 28
     },
     "usdExchangeRate": 0.00087
   },

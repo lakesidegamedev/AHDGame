@@ -82,7 +82,8 @@ describe("runtime world map loader", () => {
 
       const unified = await loadWorldEntityMapSnapshot(db, preset);
       expect(unified.byEntityId?.RU).toBeDefined();
-      expect(unified.byEntityId?.UKR).toBeUndefined();
+      // Ukraine is a country of its own in 1979.
+      expect(unified.byEntityId?.UKR === undefined).toBe(preset === "1953-default");
       expect(unified.byEntityId?.BLR).toBeUndefined();
       expect(unified.byEntityId?.BAL).toBeUndefined();
     }

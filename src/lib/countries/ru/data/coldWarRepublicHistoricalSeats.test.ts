@@ -5,7 +5,7 @@ import { buildColdWarRepublicRepresentation } from "./coldWarRepublicPresets";
 describe.each(["1953-default", "1979-default"] as const)("%s Union republic seats", (preset) => {
   it("fills both chambers with the existing party convention", () => {
     const seats = buildColdWarRepublicHistoricalSeats(preset);
-    expect(seats).toHaveLength(20);
+    expect(seats).toHaveLength(preset === "1953-default" ? 20 : 16);
     for (const row of buildColdWarRepublicRepresentation(preset)) {
       for (const [office, total] of [
         ["supremeSovietDeputy", row.unionSeats],

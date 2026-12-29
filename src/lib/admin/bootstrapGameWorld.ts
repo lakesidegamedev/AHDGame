@@ -53,6 +53,7 @@ import {
   ensureFRElections,
   ensureFRSenateElections,
   ensureFRPresidentialElection,
+  ensureUKRElections,
   ensureUKRRadaElections,
   ensureUKRPresidentialElection,
   ensureBRSenateElections,
@@ -299,7 +300,6 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
       ])
     : [null, null];
   const includeColdWarRepublics =
-    preset === "1953-default" &&
     coldWarPreset &&
     (options.freshWorld === true ||
       existingRu?.ruColdWarRepublicRegions === true ||
@@ -307,7 +307,7 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
 
   if (options.freshWorld && includeColdWarRepublics) {
     const { purgeColdWarRepublicCountries } = await import("./seed/purgeColdWarRepublicCountries");
-    await purgeColdWarRepublicCountries(db);
+    await purgeColdWarRepublicCountries(db, preset);
   }
 
   await seedAllCountryData(
@@ -385,7 +385,7 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
   // Baltics are full countries with their own `states` rows, so they need the
   // same federalBudget + enactedLaws treatment as the satellites.
   if (isEasternBlocEra(preset)) {
-    for (const cid of easternBlocCountryIds(includeColdWarRepublics)) {
+    for (const cid of easternBlocCountryIds(preset, includeColdWarRepublics)) {
       await guarded(`seedEasternBlocBudget:${cid}`, () =>
         seedEasternBlocBudget(db, resetReference, log, preset, cid)
       );
@@ -1047,6 +1047,7 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
             await ensureFRPresidentialElection(now);
           }),
           forCountry("UKR", async () => {
+            await ensureUKRElections(now);
             await ensureUKRRadaElections(now);
             await ensureUKRPresidentialElection(now);
           }),

@@ -5,10 +5,14 @@ import type { CountryEraOverride } from "../../contract";
  *
  * ⚠️ DIFFERENCES ONLY. Everything not named here comes from the base modules.
  *
- * No config override: this era uses Japan's base configuration.
+ * The only config difference is the 1979 exchange rate.
  */
 export const JP_1979: CountryEraOverride = {
   preset: "1979-default",
+  // Reciprocal of INITIAL_RATES_1979, so stored local GDP converts at the 1979 rate.
+  config: {
+    usdExchangeRate: 1 / 219,
+  },
   institutions: {
     military: {
       ordersOfBattle: [

@@ -52,5 +52,19 @@
       }
     ],
     "lowerElectionSystem": { "snapElectionsAllowed": false }
+  },
+  "eraOverrides": {
+    "1979-default": {
+      "legislature": {
+        "name": "Majlis",
+        "lowerChamber": {
+          "key": "majlis",
+          "name": "Islamic Consultative Assembly",
+          "shortName": "Majlis",
+          "seats": 270,
+          "description": "270-member unicameral Majlis, including seats reserved for recognized religious minorities, elected for four-year terms."
+        }
+      }
+    }
   }
 }

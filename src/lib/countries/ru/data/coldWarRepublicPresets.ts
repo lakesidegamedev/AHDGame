@@ -5,13 +5,12 @@ import { blrRegions } from "@/lib/countries/blr/data/blrRegions";
 import { balRegions1953 } from "@/lib/countries/bal/data/balRegions1953";
 import { balRegions } from "@/lib/countries/bal/data/balRegions";
 import { getStateResourceCapacity } from "@/lib/seeds/reference/stateResourceCapacity";
-import { aggregateColdWarRepublics } from "./coldWarRepublicAggregation";
+import { aggregateColdWarRepublics, isUnionRepublicIn } from "./coldWarRepublicAggregation";
 import { apportionSeats } from "@/lib/seeds/reference/rules/apportionSeats";
 
 export type ColdWarRepublicPreset = "1953-default" | "1979-default";
 
-/** Builds aggregate inputs for a future coordinated seed, without changing a world. */
-export function buildColdWarRepublicPreset(preset: ColdWarRepublicPreset) {
+function aggregateEveryRepublic(preset: ColdWarRepublicPreset) {
   const regions =
     preset === "1953-default"
       ? [...uaRegions1953, ...blrRegions1953, ...balRegions1953]
@@ -19,18 +18,31 @@ export function buildColdWarRepublicPreset(preset: ColdWarRepublicPreset) {
   return aggregateColdWarRepublics(regions, getStateResourceCapacity(preset));
 }
 
-/** Separate Union and republic representation inputs, based on the authored split. */
+/** Aggregate inputs for the republics this preset keeps inside the Union. */
+export function buildColdWarRepublicPreset(preset: ColdWarRepublicPreset) {
+  return aggregateEveryRepublic(preset).filter((row) =>
+    isUnionRepublicIn(preset, row.sourceCountryId)
+  );
+}
+
+/**
+ * Separate Union and republic representation inputs, based on the authored split.
+ * Seats are shared out over all five republics first, so a delegation keeps its
+ * size whether or not another republic is a country of its own.
+ */
 export function buildColdWarRepublicRepresentation(preset: ColdWarRepublicPreset) {
-  const republics = buildColdWarRepublicPreset(preset);
+  const republics = aggregateEveryRepublic(preset);
   const missingUnionSeats = preset === "1953-default" ? 182 : 191;
   const unionSeats = apportionSeats(
     missingUnionSeats,
     Object.fromEntries(republics.map(({ id, population }) => [id, population]))
   );
-  return republics.map(({ id, sourceHouseDistricts }) => ({
-    id,
-    unionSeats: unionSeats[id],
-    nationalitiesSeats: 25,
-    republicSeats: sourceHouseDistricts,
-  }));
+  return republics
+    .filter((row) => isUnionRepublicIn(preset, row.sourceCountryId))
+    .map(({ id, sourceHouseDistricts }) => ({
+      id,
+      unionSeats: unionSeats[id],
+      nationalitiesSeats: 25,
+      republicSeats: sourceHouseDistricts,
+    }));
 }

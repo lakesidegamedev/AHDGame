@@ -90,5 +90,8 @@
     },
     "usdExchangeRate": 1.35
   },
-  "eraOverrides": { "1953-default": { "usdExchangeRate": 0.1111111111111111 } }
+  "eraOverrides": {
+    "1979-default": { "usdExchangeRate": 0.4504504504504504 },
+    "1953-default": { "usdExchangeRate": 0.1111111111111111 }
+  }
 }

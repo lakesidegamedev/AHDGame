@@ -4,19 +4,20 @@
     "regionLabel": "Macro-Region",
     "legislature": {
       "name": "National Congress of Argentina",
-      "upperChamber": {
-        "key": "arSenate",
-        "name": "Senate of the Nation",
-        "shortName": "Senate",
-        "seats": 72,
-        "description": "72-member Senate giving three senators to each province and Buenos Aires City for six-year terms."
-      },
       "lowerChamber": {
         "key": "arDeputy",
         "name": "Chamber of Deputies",
         "shortName": "Deputies",
         "seats": 257,
         "description": "257-member Chamber of Deputies elected by proportional representation across the provinces for four-year terms."
+      },
+      "upperChamber": {
+        "key": "arSenate",
+        "name": "Senate of the Nation",
+        "shortName": "Senate",
+        "seats": 72,
+        "description": "72-member Senate giving three senators to each province and Buenos Aires City for six-year terms.",
+        "elected": true
       }
     },
     "officeTypes": [
@@ -52,6 +53,7 @@
         "isSubNational": false
       }
     ],
-    "lowerElectionSystem": { "snapElectionsAllowed": false }
+    "lowerElectionSystem": { "snapElectionsAllowed": false },
+    "upperElectionSystem": { "snapElectionsAllowed": false }
   }
 }

@@ -115,6 +115,8 @@ export const SLUG_TO_NAME: Record<string, string> = {
   br_psd: "PSD",
   br_independent: "Independent",
   // BR 1991-only defaults
+  br_arena: "Aliança Renovadora Nacional", // 1979
+  br_mdb1966: "Movimento Democrático Brasileiro", // 1979
   br_pmdb: "Partido do Movimento Democrático Brasileiro",
   br_pfl: "Partido da Frente Liberal",
   br_pdt: "Partido Democrático Trabalhista",
@@ -278,6 +280,7 @@ export const SLUG_TO_NAME: Record<string, string> = {
   dd_ldpd: "Liberal-Demokratische Partei Deutschlands",
   dd_ndpd: "National-Demokratische Partei Deutschlands",
   dd_dbd: "Demokratische Bauernpartei Deutschlands",
+  ua_kpu: "Communist Party of Ukraine", // 1979
   hu_mszmp: "Magyar Szocialista Munkáspárt", // 1979 (Kádár)
   hu_mdp: "Magyar Dolgozók Pártja", // 1953 (Rákosi) — MSZMP didn't exist until 1956
   pl_pzpr: "Polska Zjednoczona Partia Robotnicza",
@@ -399,6 +402,8 @@ function generateDefaultPolicies(party: string): { economic: number; social: num
   if (party === "br_uniao") return { economic: 1, social: 1 };
   if (party === "br_psd") return { economic: 1, social: 0 };
   // BR 1991-only defaults — positions match 1989-91 Brazilian political map
+  if (party === "br_arena") return { economic: 2, social: 3 }; // military government party
+  if (party === "br_mdb1966") return { economic: -1, social: -1 }; // tolerated opposition
   if (party === "br_pmdb") return { economic: 0, social: 0 }; // catch-all centrist
   if (party === "br_pfl") return { economic: 2, social: 2 }; // post-Sarney conservatives
   if (party === "br_pdt") return { economic: -2, social: -1 }; // Brizola's labourists
@@ -596,6 +601,9 @@ export function buildOfficeType(seat: HistoricalSeat): OfficeType | null {
     case "chamber":
       // BR Chamber of Deputies — multi-seat proportional chamber. seatsHeld varies per region.
       return { type: "chamber", state: seat.state, seatsHeld: seat.seatsHeld ?? 1 };
+    case "sovietDeputy":
+      // Union-republic Supreme Soviet, one single-list delegation per region.
+      return { type: "sovietDeputy", state: seat.state, seatsHeld: seat.seatsHeld ?? 1 };
     case "volkskammerDeputy":
       // DD Volkskammer — single-list National Front chamber (multi-seat per
       // region, seatsHeld-backed), the GDR analog of the RU Supreme Soviet.
@@ -989,6 +997,7 @@ export async function seedFromSeats(
       seat.officeType === "localCouncil" ||
       seat.officeType === "chamber" ||
       seat.officeType === "volkskammerDeputy" ||
+      seat.officeType === "sovietDeputy" ||
       seat.officeType === "supremeSovietDeputy" ||
       seat.officeType === "nationalitiesDeputy" ||
       // RU republic Supreme Soviets — multi-seat sub-national delegation office

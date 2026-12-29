@@ -1,5 +1,8 @@
 import type { Db, Document } from "mongodb";
-import { COLD_WAR_REPUBLIC_SOURCES } from "@/lib/countries/ru/data/coldWarRepublicAggregation";
+import {
+  COLD_WAR_REPUBLIC_SOURCES,
+  unionRepublicsIn,
+} from "@/lib/countries/ru/data/coldWarRepublicAggregation";
 import { enactedLawsCollection } from "@/lib/db/repositories/enactedLaws";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
@@ -23,9 +26,10 @@ import { partyBudgetCollection } from "@/lib/db/repositories/partyBudget";
 import { partyChartersCollection } from "@/lib/db/repositories/partyCharters";
 
 /** Remove reference rows for republics now represented by Union regions. */
-export async function purgeColdWarRepublicCountries(db: Db): Promise<void> {
-  const countryIds = ["UKR", "BLR", "BAL"] as const;
-  const regionIds = COLD_WAR_REPUBLIC_SOURCES.flatMap((republic) => [...republic.regions]);
+export async function purgeColdWarRepublicCountries(db: Db, preset: string): Promise<void> {
+  const members = unionRepublicsIn(preset);
+  const countryIds = [...new Set(members.map((republic) => republic.countryId))];
+  const regionIds = members.flatMap((republic) => [...republic.regions]);
   const aggregateIds = COLD_WAR_REPUBLIC_SOURCES.map((republic) => republic.id);
   const countryFilter = { countryId: { $in: countryIds } };
   await Promise.all([

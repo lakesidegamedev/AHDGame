@@ -12,8 +12,9 @@ describe.each(["1953-default", "1979-default"] as const)("%s republic state inpu
     const aggregate = buildColdWarRepublicPreset(preset);
     const representation = buildColdWarRepublicRepresentation(preset);
     const economic = buildAuthoredColdWarEconomicSnapshot(preset);
-    expect(states).toHaveLength(5);
-    expect(new Set(states.map((row) => row._id)).size).toBe(5);
+    const count = preset === "1953-default" ? 5 : 4;
+    expect(states).toHaveLength(count);
+    expect(new Set(states.map((row) => row._id)).size).toBe(count);
     for (const state of states) {
       expect(state.countryId).toBe("RU");
       expect(state.population).toBe(aggregate.find((row) => row.id === state._id)?.population);
@@ -29,7 +30,7 @@ describe.each(["1953-default", "1979-default"] as const)("%s republic state inpu
   it("keeps each source's reconciled GDP when building the Union roster", () => {
     const snapshot = buildAuthoredColdWarEconomicSnapshot(preset);
     const rows = buildColdWarUnionStates(preset);
-    expect(rows).toHaveLength(19);
+    expect(rows).toHaveLength(preset === "1953-default" ? 19 : 18);
     for (const source of snapshot.regions) {
       expect(rows.find((row) => row._id === source.id)?.gdp).toBe(source.gdp);
     }

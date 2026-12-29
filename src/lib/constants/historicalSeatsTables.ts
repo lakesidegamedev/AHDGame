@@ -47,6 +47,7 @@ import {
   JP_REGIONAL_COUNCIL_2020,
 } from "@/lib/countries/jp/data/historicalSeats2020";
 import { NG_GOVERNORS_1953 } from "@/lib/countries/ng/data/historicalSeats1953";
+import { NG_GOVERNORS_1979 } from "@/lib/countries/ng/data/historicalSeats1979";
 import { NG_GOVERNORS_1991 } from "@/lib/countries/ng/data/historicalSeats1991";
 import { NG_GOVERNORS_2019 } from "@/lib/countries/ng/data/historicalSeats2019";
 import { SU_SUPREME_SOVIET_1953 } from "@/lib/countries/ru/data/historicalSeats1953";
@@ -137,6 +138,7 @@ export {
   JP_GOVERNORS_2020,
   JP_REGIONAL_COUNCIL_2020,
   NG_GOVERNORS_1953,
+  NG_GOVERNORS_1979,
   NG_GOVERNORS_1991,
   NG_GOVERNORS_2019,
   SU_SUPREME_SOVIET_1953,
@@ -332,6 +334,13 @@ export const BLOC_CHAMBERS_1979: HistoricalSeat[] = [
   { state: "CS_BOH", officeType: "chamber", party: "cs_ksc", seatsHeld: 68 },
   { state: "CS_MOR", officeType: "chamber", party: "cs_ksc", seatsHeld: 51 },
   { state: "CS_SVK", officeType: "chamber", party: "cs_ksc", seatsHeld: 65 },
+  // Supreme Soviet of the Ukrainian SSR, 435 deputies on a single list.
+  { state: "UKR_KYI", officeType: "sovietDeputy", party: "ua_kpu", seatsHeld: 92 },
+  { state: "UKR_WES", officeType: "sovietDeputy", party: "ua_kpu", seatsHeld: 83 },
+  { state: "UKR_POD", officeType: "sovietDeputy", party: "ua_kpu", seatsHeld: 31 },
+  { state: "UKR_DON", officeType: "sovietDeputy", party: "ua_kpu", seatsHeld: 74 },
+  { state: "UKR_DNI", officeType: "sovietDeputy", party: "ua_kpu", seatsHeld: 101 },
+  { state: "UKR_SOU", officeType: "sovietDeputy", party: "ua_kpu", seatsHeld: 54 },
 ];
 
 export const RESET_PRESETS: ResetPreset[] = [
@@ -429,6 +438,7 @@ const BLOC_PREFIXES: Record<string, CountryId> = {
   bg: "BG",
   cs: "CS",
   yu: "YU",
+  ua: "UKR",
 };
 
 /** Merge groups, concatenating per country. */
@@ -553,8 +563,8 @@ export const SEAT_GROUPS_1979: SeatGroups = mergeGroups(
     RU: [...SU_SUPREME_SOVIET_1979],
     DD: [...DD_VOLKSKAMMER_1979],
     BR: [
-      { state: "BR", officeType: "president", party: "br_psd" },
-      { state: "BR", officeType: "vicePresident", party: "br_psd" },
+      { state: "BR", officeType: "president", party: "br_arena" },
+      { state: "BR", officeType: "vicePresident", party: "br_arena" },
     ],
     FR: [{ state: "FR", officeType: "president", party: "fr_udf" }],
     NG: [

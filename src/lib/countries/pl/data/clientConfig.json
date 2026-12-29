@@ -92,6 +92,7 @@
     "usdExchangeRate": 0.04
   },
   "eraOverrides": {
+    "1979-default": { "usdExchangeRate": 0.030959752321981428 },
     "2027-default": {
       "executiveTitle": "Prime Minister",
       "governmentType": "parliamentaryRepublic",

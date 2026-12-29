@@ -49,7 +49,7 @@ import { zaStateMetrics1979 } from "@/lib/countries/za/data/zaStateMetrics1979";
 import {
   CORE_1979_SUBSTRATE_COUNTRIES,
   type Core1979SubstrateCountryId,
-} from "@/lib/seeds/contract/substrateCoverage1979";
+} from "@/lib/seeds/shared/substrateCoverage1979";
 
 interface Core1979Definition {
   countryId: Core1979SubstrateCountryId;

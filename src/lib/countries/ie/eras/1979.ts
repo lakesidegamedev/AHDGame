@@ -1,14 +1,13 @@
 import type { CountryEraOverride } from "../../contract";
 
 /**
- * IE, 1979. GENERATED from `__snapshots__/ie.pre-move.json`.
- * Regenerate: npx tsx scripts/countries/gen-country-eras.ts IE --force
- *
- * DIFFERENCES ONLY. Everything not named here comes from the base modules.
- * `config` is omitted deliberately: `getCountryConfig` merges shallowly, so
- * `config: {}` would read as an override supplying nothing. Orders of battle
- * fall back to the base set.
+ * IE, 1979. Differences only: every other field comes from the base modules.
+ * The rate is the reciprocal of INITIAL_RATES_1979, so stored local GDP
+ * converts at the 1979 rate instead of the modern one.
  */
 export const IE_1979: CountryEraOverride = {
   preset: "1979-default",
+  config: {
+    usdExchangeRate: 1 / 0.47,
+  },
 };

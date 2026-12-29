@@ -82,5 +82,30 @@
     },
     "usdExchangeRate": 0.054
   },
+  "eraOverrides": {
+    "1979-default": {
+      "legislature": {
+        "name": "Parliament of South Africa",
+        "path": "/country/za/legislature",
+        "bicameral": false,
+        "lowerChamber": {
+          "key": "nationalAssembly",
+          "name": "House of Assembly",
+          "shortName": "Assembly",
+          "seats": 165,
+          "description": "165-member House of Assembly elected in single-member constituencies by white voters only."
+        },
+        "upperChamber": {
+          "key": "ncop",
+          "name": "Senate",
+          "shortName": "Senate",
+          "seats": 51,
+          "description": "Upper chamber representing the four provinces and South West Africa, chosen by electoral colleges and by nomination. Abolished at the end of 1980.",
+          "elected": false
+        }
+      },
+      "usdExchangeRate": 1.1876165766833688
+    }
+  },
   "nationalAddressName": "State of the Nation Address"
 }

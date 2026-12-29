@@ -58,6 +58,18 @@ export const MODELED_2027_ONLY_BOARD_COUNTRY_IDS = [
   "ZA",
 ] as const;
 
+/** Core countries added to 1979 after the older board file was made; their boards are modeled. */
+export const MODELED_1979_BOARD_COUNTRY_IDS = [
+  "IN",
+  "AU",
+  "KR",
+  "TW",
+  "SA",
+  "IR",
+  "MX",
+  "ZA",
+] as const;
+
 /** Every country whose political metrics can seed from a derived board. */
 export const ALL_BOARD_COUNTRY_IDS = [
   ...NON_PLAYABLE_BOARD_COUNTRY_IDS,

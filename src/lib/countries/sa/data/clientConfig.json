@@ -83,5 +83,22 @@
     },
     "usdExchangeRate": 0.26666666666666666
   },
+  "eraOverrides": {
+    "1979-default": {
+      "legislature": {
+        "name": "Majlis al-Shura",
+        "path": "/country/sa/legislature",
+        "bicameral": false,
+        "lowerChamber": {
+          "key": "majlisAlShura",
+          "name": "Majlis al-Shura",
+          "shortName": "Shura",
+          "seats": 60,
+          "description": "Consultative Assembly appointed by royal decree to advise the King and Council of Ministers."
+        }
+      },
+      "usdExchangeRate": 0.29754495665192904
+    }
+  },
   "nationalAddressName": "Royal Address to the Majlis al-Shura"
 }

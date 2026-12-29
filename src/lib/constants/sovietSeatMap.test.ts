@@ -11,6 +11,7 @@ import { COUNTRY_CONFIGS, COUNTRY_ORDER } from "@/lib/constants/countries";
 import { RU_NATIONALITIES_SEATS } from "@/lib/countries/ru/data/ruSeats";
 import { states1953 } from "@/lib/countries/us/data/usStates1953";
 import { ruRegions1953 } from "@/lib/countries/ru/data/ruRegions1953";
+import { uaRegions } from "@/lib/countries/ukr/data/uaRegions";
 import { ruRegions } from "@/lib/countries/ru/data/ruRegions";
 import { ddRegions1953 } from "@/lib/countries/dd/data/ddRegions1953";
 import { ddRegions } from "@/lib/countries/dd/data/ddRegions";
@@ -159,7 +160,17 @@ describe.each([
   ],
   [
     "1979-default",
-    [ruRegions, ddRegions, huRegions, plRegions, roRegions, yuRegions, bgRegions, csRegions],
+    [
+      ruRegions,
+      ddRegions,
+      huRegions,
+      plRegions,
+      roRegions,
+      yuRegions,
+      bgRegions,
+      csRegions,
+      uaRegions,
+    ],
   ],
 ] as const)("%s seats resolve to live states", (preset, regionSets) => {
   it("never references a state that no preset seed creates", () => {

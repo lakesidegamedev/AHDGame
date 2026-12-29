@@ -3,7 +3,7 @@ import type { PartySeed } from "@/lib/seeds/reference/politicalParties";
 /**
  * Brazil default political parties.
  *
- * Preset rosters: 1953 PSD/UDN/PTB; 1991 and 1999 PMDB/PFL/PDT/PTB/PRN/PSB/PCdoB
+ * Preset rosters: 1953 PSD/UDN/PTB; 1979 ARENA/MDB; 1991 and 1999 PMDB/PFL/PDT/PTB/PRN/PSB/PCdoB
  * plus PT; 2019 PT/PL/MDB/UNIAO/PSD. PDS stays 1991-only and modern PSD stays
  * out of 1999. Seeded as `isDefault: true`.
  */
@@ -72,9 +72,51 @@ export const brParties: PartySeed[] = [
     createdBy: null,
     validForPresets: ["1953-default"],
   },
+  // ─── 1979 two-party system of the military government ──────────────────
   {
-    // Founded 1980 — not present in 1953. Kept on 1979+ so Cold-War BR
-    // continue to see the workers' party that later dominates 1991/2019.
+    // Government party 1966-1979, succeeded by the PDS.
+    seedOrder: 23,
+    countryId: "BR",
+    name: "Aliança Renovadora Nacional",
+    abbreviation: "ARENA",
+    color: "#1F4E9E",
+    economicPosition: 2,
+    socialPosition: 3,
+    memberCount: 0,
+    isDefault: true,
+    treasury: 1_500_000,
+    nationalTaxRate: 0,
+    politicalStrength: 0,
+    chairId: null,
+    viceChairId: null,
+    treasurerId: null,
+    committeeIds: [],
+    createdBy: null,
+    validForPresets: ["1979-default"],
+  },
+  {
+    // The only legal opposition 1966-1979, succeeded by the PMDB.
+    seedOrder: 24,
+    countryId: "BR",
+    name: "Movimento Democrático Brasileiro",
+    abbreviation: "MDB",
+    color: "#36A9E0",
+    economicPosition: -1,
+    socialPosition: -1,
+    memberCount: 0,
+    isDefault: true,
+    treasury: 1_000_000,
+    nationalTaxRate: 0,
+    politicalStrength: 0,
+    chairId: null,
+    viceChairId: null,
+    treasurerId: null,
+    committeeIds: [],
+    createdBy: null,
+    validForPresets: ["1979-default"],
+  },
+  {
+    // Founded February 1980, so it enters with the 1991 roster.
     seedOrder: 1,
     countryId: "BR",
     name: "Partido dos Trabalhadores",
@@ -92,13 +134,7 @@ export const brParties: PartySeed[] = [
     treasurerId: null,
     committeeIds: [],
     createdBy: null,
-    validForPresets: [
-      "1979-default",
-      "1991-default",
-      "1999-default",
-      "2019-default",
-      "2027-default",
-    ],
+    validForPresets: ["1991-default", "1999-default", "2019-default", "2027-default"],
   },
   {
     // Modern-only: PL in its post-2006 incarnation is Bolsonaro's vehicle.
@@ -186,7 +222,7 @@ export const brParties: PartySeed[] = [
     treasurerId: null,
     committeeIds: [],
     createdBy: null,
-    validForPresets: ["1979-default", "1991-default", "2019-default", "2027-default"],
+    validForPresets: ["1991-default", "2019-default", "2027-default"],
   },
   // ─── 1991 and 1999 defaults ─────────────────────────────────────────────
   {

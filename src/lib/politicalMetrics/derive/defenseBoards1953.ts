@@ -220,8 +220,25 @@ export const DEFENSE_BOARDS_2027: Record<string, DefenseBoard> = {
   UKR: board(62, 68, 66, 74, 58, 82, 26),
 };
 
+/**
+ * 1979, only for the eight core countries that have no 1953 board. Judgement
+ * scores on the 0 to 100 scale above, not published figures: South Africa is
+ * isolated, Taiwan has just lost US recognition, Iran is mid-revolution.
+ */
+export const DEFENSE_BOARDS_1979: Record<string, DefenseBoard> = {
+  IN: board(76, 66, 62, 60, 48, 74, 28),
+  AU: board(72, 76, 58, 66, 36, 46, 30),
+  KR: board(48, 42, 36, 60, 50, 76, 16),
+  TW: board(26, 22, 38, 62, 44, 68, 14),
+  SA: board(60, 56, 52, 50, 8, 36, 12),
+  IR: board(26, 34, 50, 34, 20, 48, 16),
+  MX: board(66, 62, 56, 52, 16, 30, 6),
+  ZA: board(16, 16, 14, 56, 58, 62, 34),
+};
+
 const DEFENSE_BOARDS_BY_YEAR: Record<number, Record<string, DefenseBoard>> = {
   1953: DEFENSE_BOARDS_1953,
+  1979: DEFENSE_BOARDS_1979,
   2027: DEFENSE_BOARDS_2027,
 };
 
@@ -258,6 +275,7 @@ export function defenseBoardFor(
 ): Record<string, number> | null {
   const authoredYears = Object.keys(DEFENSE_BOARDS_BY_YEAR)
     .map(Number)
+    .filter((authored) => authored !== 1979 || DEFENSE_BOARDS_1979[countryId] !== undefined)
     .sort((a, b) => a - b);
   if (year == null || !Number.isFinite(year)) {
     return DEFENSE_BOARDS_1953[countryId] ?? null;

@@ -114,6 +114,7 @@
     "usdExchangeRate": 0.00943
   },
   "eraOverrides": {
+    "1979-default": { "usdExchangeRate": 0.0045662100456621 },
     "1991-default": {
       "legislature": {
         "name": "Kokkai",

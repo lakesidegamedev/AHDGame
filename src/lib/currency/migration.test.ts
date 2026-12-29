@@ -480,13 +480,13 @@ describe("updateCentralBanks", () => {
     expect(ops.map(({ updateOne }) => updateOne.filter._id)).toEqual(
       expect.arrayContaining(["RU", "DD"])
     );
-    // Only a bank outside the era's roster (Canada before 2027) is removed.
+    // Ukraine shares the Soviet bank, and Canada is outside the era's roster.
     const deleted = db
       .collection("centralBanks")
       .deleteMany.mock.calls.flatMap(
         (call: unknown[]) => (call[0] as { _id: { $in: string[] } })._id.$in
       );
-    expect(deleted).toEqual(["CA"]);
+    expect(deleted).toEqual(["UKR", "CA"]);
   });
 });
 

@@ -53,6 +53,8 @@ const phases: CountryElectionPhaseEntry[] = [
 
 /** Default parties that seed as Major; every other default party seeds Minor. */
 const majorDefaultParties: MajorDefaultParty[] = [
+  { abbr: "ARENA" },
+  { abbr: "MDB", presets: ["1979-default"] },
   { abbr: "PMDB" },
   { abbr: "PFL" },
   { abbr: "PT", presets: seedPresetsFrom("2019-default") },

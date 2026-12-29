@@ -23,14 +23,22 @@ export const COLD_WAR_REPUBLIC_SOURCES = [
   { id: "SU_LT", name: "Lithuanian SSR", countryId: "BAL", regions: ["BAL_LTU"] },
 ] as const;
 
-const UNION_PRESETS: readonly string[] = ["1953-default"];
+/** Republics a preset opens as their own country instead of a part of the USSR. */
+const SEPARATE_REPUBLICS: Readonly<Record<string, readonly SourceCountry[]>> = {
+  "1953-default": [],
+  "1979-default": ["UKR"],
+};
+
+/** The republics a new world with this preset seeds as regions of the USSR. */
+export function unionRepublicsIn(preset: string) {
+  const separate = SEPARATE_REPUBLICS[preset];
+  if (!separate) return [];
+  return COLD_WAR_REPUBLIC_SOURCES.filter((republic) => !separate.includes(republic.countryId));
+}
 
 /** A country whose regions a new Cold War world seeds as part of the USSR. */
 export function isUnionRepublicIn(preset: string, countryId: string): boolean {
-  return (
-    UNION_PRESETS.includes(preset) &&
-    COLD_WAR_REPUBLIC_SOURCES.some((republic) => republic.countryId === countryId)
-  );
+  return unionRepublicsIn(preset).some((republic) => republic.countryId === countryId);
 }
 
 export interface ColdWarRepublicAggregate {

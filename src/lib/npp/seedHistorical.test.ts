@@ -32,6 +32,7 @@ import { blrParties } from "@/lib/countries/blr/data/blrParties";
 import { csParties } from "@/lib/countries/cs/data/csParties";
 import { balParties } from "@/lib/countries/bal/data/balParties";
 import { caParties } from "@/lib/countries/ca/data/caParties";
+import { uaParties } from "@/lib/countries/ukr/data/uaParties";
 import { ukrParties2027 } from "@/lib/countries/ukr/data/ukrParties2027";
 import { trParties } from "@/lib/countries/tr/data/trParties";
 import { itParties } from "@/lib/countries/it/data/itParties";
@@ -69,6 +70,7 @@ const ALL_PARTIES: PartySeed[] = [
   ...csParties,
   ...balParties,
   ...caParties,
+  ...uaParties,
   ...ukrParties2027,
   ...trParties,
   ...itParties,
