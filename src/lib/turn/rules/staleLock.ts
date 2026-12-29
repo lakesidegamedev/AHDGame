@@ -78,3 +78,32 @@ export function shouldFastTakeOverStaleLock(
   if (now.getTime() - new Date(lock.processingHeartbeatAt).getTime() <= staleMs) return false;
   return !isPidAlive(pid);
 }
+
+/**
+ * A between-turn tick whose process died (for example in a server restart) keeps
+ * the shared lock and blocks the next turn for the whole long stale window. Each
+ * tick claims its slot before it writes, so it never replays: its lock can simply
+ * be released once the heartbeat is old and the holder is provably gone. A
+ * restarted worker often gets the same pid again, so its own pid under another
+ * boot id also proves the earlier process is dead.
+ */
+export function shouldReleaseDeadSubhourLock(
+  lock: FastTakeoverLockView | null | undefined,
+  now: Date,
+  stage: number,
+  self: { host: string; pid: number; bootId: string },
+  isPidAlive: (pid: number) => boolean,
+  staleMs = TURN_LOCK_FAST_STALE_MS
+): boolean {
+  if (stage < 1 || !lock) return false;
+  if (lock.isProcessing !== true || lock.processingKind !== "subhour") return false;
+  if (lock.processingAbandonedAt != null || lock.processingHoldReason) return false;
+  if (!lock.processingHeartbeatAt) return false;
+  if (now.getTime() - new Date(lock.processingHeartbeatAt).getTime() <= staleMs) return false;
+  const holder = parseHolderId(lock.processingHolderId);
+  if (!holder || holder.host !== self.host) return false;
+  const pid = Number(holder.pid);
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  if (pid === self.pid) return holder.bootId.split(".")[0] !== self.bootId;
+  return !isPidAlive(pid);
+}
