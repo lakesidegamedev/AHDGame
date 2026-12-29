@@ -43,6 +43,7 @@ import type { OverviewCounts } from "@/lib/country/overviewCounts";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import { NationalIdeologyBand, type NationalAxesData } from "./components/NationalIdeologyBand";
 import { NationalGoalsPanel, type NationalGoalsView } from "./components/NationalGoalsPanel";
+import { Card } from "@/components/ui/Card";
 import { NationalQuestionPanel } from "./components/NationalQuestionPanel";
 import type { NationalQuestionView } from "@/lib/nationalQuestion/view";
 import { ExploreDirectory, type DirectoryGroup } from "./components/ExploreDirectory";
@@ -515,6 +516,7 @@ export default function CountryOverviewClient({
               <p className="mt-1 text-body text-muted">
                 {governmentTypeLabel} · {STATUS_WORD[availability.displayState]}
               </p>
+              <p className="mt-2 max-w-3xl text-body text-muted">{config.descriptor}</p>
             </div>
 
             {/* Leadership and approval. One row that scrolls sideways on a
@@ -614,36 +616,45 @@ export default function CountryOverviewClient({
           subtitle="Detected from current conditions — optional depending on strategy"
         />
 
-        {nationalQuestion && (
-          <NationalQuestionPanel countryId={countryId} view={nationalQuestion} />
-        )}
+        {/* Both render only while the country is in or leaving a debt crisis. */}
+        <SovereignCrisisDecisionPanel countryCode={countryId} />
+        <SovereignRecoveryProgressPanel countryCode={countryId} />
 
-        {nationalGoals && (
-          <NationalGoalsPanel code={countryId.toLowerCase()} view={nationalGoals} />
-        )}
+        {/* What is happening beside where to go. On a phone the directory
+            comes before the economy figures, so it stays near the top. */}
+        <div className="grid gap-6 lg:grid-cols-3 lg:grid-rows-[auto_1fr]">
+          <div className="min-w-0 space-y-6 lg:col-span-2">
+            {nationalQuestion && (
+              <NationalQuestionPanel countryId={countryId} view={nationalQuestion} />
+            )}
+            {nationalGoals && (
+              <NationalGoalsPanel code={countryId.toLowerCase()} view={nationalGoals} />
+            )}
+          </div>
 
-        {/* Explore directory, the reason the page exists. Everything a country
-            contains is one tap from here, each entry carrying a live figure so
-            the list answers "anything happening?" as well as "where do I go?" */}
-        <section>
-          <h2 className={`${SECTION_HEADING} mb-4`}>Explore {name}</h2>
-          <ExploreDirectory groups={groups} />
-        </section>
+          {/* Everything a country contains is one tap from here, each entry
+              carrying a live figure so the list answers "anything happening?"
+              as well as "where do I go?" */}
+          <div className="min-w-0 space-y-6 lg:col-start-3 lg:row-span-2">
+            <Card title={`Explore ${name}`}>
+              <ExploreDirectory groups={groups} />
+            </Card>
+            <BondMarketDemandWidget countryCode={countryId} />
+          </div>
 
-        {/* Descriptor blurb */}
-        <p className="max-w-3xl text-body-lg leading-relaxed text-muted">{config.descriptor}</p>
-
-        {/* National history: the compact sparkline form of the economy page's
+          {/* The figures a player checks before opening anything, each with its
+              recent direction. Same payload as the economy page. */}
+          <div className="min-w-0 space-y-6 lg:col-span-2">
+            <EconomyAtAGlance countryId={countryId} />
+            {/* National history: the compact sparkline form of the economy page's
             chart, for every country including economy-only ones. */}
-        <NationalHistoryPanel
-          countryId={countryId}
-          compact
-          liveGdpMillions={counts?.gdpMillions ?? null}
-        />
-
-        {/* The figures a player checks before opening anything, each with its
-            recent direction. Same payload as the economy page. */}
-        <EconomyAtAGlance countryId={countryId} />
+            <NationalHistoryPanel
+              countryId={countryId}
+              compact
+              liveGdpMillions={counts?.gdpMillions ?? null}
+            />
+          </div>
+        </div>
 
         {/* National ideology: equal-weight axes over implemented national laws */}
         <NationalIdeologyBand countryId={countryId} data={axesData} loading={axesLoading} />
@@ -653,17 +664,6 @@ export default function CountryOverviewClient({
         <div>
           <RegimeStabilityPanel countryCode={countryId} />
         </div>
-
-        {/* Sovereign debt market signal: the read-only validation surface for
-            the sovereign-default system. */}
-        <section>
-          <h2 className={`${SECTION_HEADING} mb-4`}>Sovereign debt</h2>
-          <div className="space-y-3">
-            <SovereignCrisisDecisionPanel countryCode={countryId} />
-            <SovereignRecoveryProgressPanel countryCode={countryId} />
-            <BondMarketDemandWidget countryCode={countryId} />
-          </div>
-        </section>
 
         {/* Footer nav */}
         <div className="flex flex-wrap items-center gap-3">

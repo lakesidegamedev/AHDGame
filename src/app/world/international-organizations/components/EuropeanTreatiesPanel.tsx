@@ -32,7 +32,7 @@ export function EuropeanTreatiesPanel({
       <p className="mt-1 max-w-3xl text-body text-muted">{t("description")}</p>
       {TREATY_BLOCS.map((bloc) => (
         <div key={bloc} className="mt-4">
-          <h3 className="text-body font-semibold text-muted">{t(`blocs.${bloc}`)}</h3>
+          <h3 className="text-body-lg font-semibold text-muted">{t(`blocs.${bloc}`)}</h3>
           <ol className="divide-y divide-card-border">
             {EUROPEAN_TREATY_IDS.filter((id) => EUROPEAN_TREATIES[id].bloc === bloc).map((id) => {
               const record = ladder[id];

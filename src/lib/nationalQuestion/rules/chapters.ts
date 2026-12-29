@@ -28,64 +28,10 @@ interface LawLevel {
   atMost?: number;
 }
 
-export type QuestionSymbol =
-  | "anchor"
-  | "arrow"
-  | "ballot"
-  | "book"
-  | "bridge"
-  | "chip"
-  | "coin"
-  | "column"
-  | "crane"
-  | "cross"
-  | "crown"
-  | "cut"
-  | "eye"
-  | "factory"
-  | "gear"
-  | "globe"
-  | "hands"
-  | "house"
-  | "jet"
-  | "key"
-  | "link"
-  | "map"
-  | "mill"
-  | "people"
-  | "plane"
-  | "pound"
-  | "scale"
-  | "shield"
-  | "ship"
-  | "star"
-  | "train"
-  | "turbine"
-  | "wheat";
-
-export type QuestionScene =
-  | "airfleet"
-  | "bank"
-  | "capital"
-  | "city"
-  | "crowd"
-  | "factory"
-  | "farm"
-  | "hall"
-  | "jet"
-  | "market"
-  | "port"
-  | "school"
-  | "suburb"
-  | "train"
-  | "turbine"
-  | "viaduct";
-
 export interface NationalTraitDef {
   id: string;
   name: string;
   description: string;
-  symbol: QuestionSymbol;
   effects: NationalEffects;
   /** The law that ends the trait early. */
   endsWhen?: LawLevel & { lawId: string; text: string };
@@ -95,8 +41,6 @@ export interface QuestionSideDef {
   name: string;
   /** Completes "Leaning toward ...". */
   toward: string;
-  symbol: QuestionSymbol;
-  scene: QuestionScene;
   /** Felt in full only at the far end. */
   effects: NationalEffects;
   /** Trait gained when a crisis at this end is settled. Lasts through the next chapter. */
