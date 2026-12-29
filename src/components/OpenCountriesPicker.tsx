@@ -54,6 +54,7 @@ export function OpenCountriesPicker({
             <button
               key={id}
               type="button"
+              aria-label={name}
               aria-pressed={on}
               disabled={disabled || blocked !== null}
               title={blocked ?? undefined}

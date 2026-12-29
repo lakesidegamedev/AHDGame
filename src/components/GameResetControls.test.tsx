@@ -11,6 +11,11 @@ const presets = [
     name: "2027 Start Date - Default Parties",
     description: "2027 data",
     countries: ["US", "UK", "JP", "DE", "CN"],
+    openable: [
+      { id: "US", name: "United States", openByDefault: true, blocked: null },
+      { id: "CA", name: "Canada", openByDefault: false, blocked: null },
+      { id: "JP", name: "Japan", openByDefault: false, blocked: "Not finished for this era" },
+    ],
   },
   {
     id: "1991-default",
@@ -68,6 +73,17 @@ describe("1991 no starting parties picker", () => {
     render(<GameResetControls />);
     fireEvent.click(await screen.findByRole("button", { name: "1991" }));
   }
+  it("sends the countries picked for players to join", async () => {
+    render(<GameResetControls />);
+    fireEvent.click(await screen.findByRole("button", { name: "2027" }));
+    expect(screen.getByRole("button", { name: "Japan" })).toHaveProperty("disabled", true);
+    fireEvent.click(screen.getByRole("button", { name: "Canada" }));
+    fireEvent.click(screen.getByRole("button", { name: "United States" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reset + historical" }));
+    await waitFor(() => expect(requests).toHaveLength(1));
+    expect(requests[0].body).toMatchObject({ openCountries: ["CA"] });
+  });
+
   it.each([
     ["Default Parties", "default", "Reset + historical"],
     ["No NPPs", "no-npps", "Reset + no NPPs"],

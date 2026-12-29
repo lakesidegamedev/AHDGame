@@ -222,9 +222,10 @@ export async function loadNationalQuestion(
   const { crisis } = state;
   const opening = openingAfter(chapter, state.history);
   const oneParty = governmentType === "onePartyState";
+  const latest = Math.max(year, chapter.fromYear);
   const nextYear = chapters
     .map((candidate) => candidate.fromYear)
-    .filter((from) => from > year && chapterFor(chapters, from, oneParty)?.fromYear === from)
+    .filter((from) => from > latest && chapterFor(chapters, from, oneParty)?.fromYear === from)
     .sort((a, b) => a - b)[0];
   const approvalSoFar = averageApproval(state);
 

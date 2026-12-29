@@ -259,7 +259,7 @@ function Story({ view, countryName }: { view: NationalQuestionView; countryName:
             {past.map((item) => (
               <li
                 key={item.id}
-                className={`flex flex-wrap items-baseline justify-between gap-x-4 border-l-4 pl-3 ${item.side ? TINT[item.side].edge : "border-card-border"}`}
+                className={`flex items-baseline justify-between gap-x-4 border-l-4 pl-3 ${item.side ? TINT[item.side].edge : "border-card-border"}`}
               >
                 <div>
                   <p className="text-body font-medium text-foreground">{item.title}</p>
@@ -267,7 +267,7 @@ function Story({ view, countryName }: { view: NationalQuestionView; countryName:
                     {item.years}. {pastText(item)}.
                   </p>
                 </div>
-                <p className={`text-body-sm font-medium ${VERDICT[item.verdict].text}`}>
+                <p className={`shrink-0 text-body-sm font-medium ${VERDICT[item.verdict].text}`}>
                   {VERDICT[item.verdict].ended}
                 </p>
               </li>
