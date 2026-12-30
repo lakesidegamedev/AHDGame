@@ -306,6 +306,7 @@ export async function settleFundedProducerTurn(
         ? {
             shortageAsk: buildShortageAskConfig({
               pressureByLane: context.lastOutcome.bookPressure,
+              ...(context.lastOutcome.books ? { books: context.lastOutcome.books } : {}),
               stateBalances: context.lookups.rawStateBalances,
               isLocalScoped: (c) => c === "energy" || isStateScopedCommodity(c as never),
               maxStep: context.input.env.shortageAskMaxStep,

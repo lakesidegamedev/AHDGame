@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { advanceProducerEconomy, type ProductionPlan } from "./production";
 import {
+  buildShortageAskConfig,
+  countryBookPressure,
   shortageAsk,
   shortageAskStep,
   SHORTAGE_ASK_DEFAULT_MAX_STEP,
@@ -117,6 +119,34 @@ describe("shortage ask rules", () => {
     expect(shortageAsk({ ...base, pressure: 0.9, soldOut: true, holdOwnAskOnSellout: true })).toBe(
       3734
     );
+  });
+
+  it("reads home-country shortage from funded over filled, capped, ignoring unfunded orders", () => {
+    expect(countryBookPressure([])).toBeUndefined();
+    expect(
+      countryBookPressure([
+        { countryId: "CA", commodity: "electronics", requested: 25, funded: 23, filled: 9 },
+        { countryId: "US", commodity: "electronics", requested: 30, funded: 30, filled: 30 },
+        { countryId: "DE", commodity: "electronics", requested: 10, funded: 0, filled: 0 },
+        { countryId: "GB", commodity: "software", requested: 8, filled: 4 },
+      ])
+    ).toEqual({ "CA|electronics": 2, "US|electronics": 1, "GB|software": 2 });
+  });
+
+  it("puts the home-country pressure map in the shortage ask config when books are supplied", () => {
+    const withBooks = buildShortageAskConfig({
+      pressureByLane: { "electronics|world": 1 },
+      books: [{ countryId: "CA", commodity: "electronics", funded: 20, filled: 10 }],
+      stateBalances: new Map(),
+      isLocalScoped: () => false,
+    });
+    expect(withBooks.countryPressureByCountryCommodity).toEqual({ "CA|electronics": 2 });
+    const withoutBooks = buildShortageAskConfig({
+      pressureByLane: { "electronics|world": 1 },
+      stateBalances: new Map(),
+      isLocalScoped: () => false,
+    });
+    expect(withoutBooks.countryPressureByCountryCommodity).toBeUndefined();
   });
 
   it("from 0.21x reference reaches the 0.6x market floor in about 18 turns at the default step", () => {
@@ -397,6 +427,24 @@ describe("shortage ask in the settlement", () => {
       .askingUnitPrice;
     expect(releasedAsk).toBeLessThan(4000);
     expect(releasedAsk).toBeCloseTo(glutClearing);
+  });
+
+  it("uses the seller's home-country shortage on a world-book output when the world lane cleared", () => {
+    const shortageAsk = {
+      pressureByLane: { "iron|world": 1 },
+      countryPressureByCountryCommodity: { "CA|iron": 2, "US|iron": 1 },
+    };
+    const canadian = settle({
+      shortageAsk,
+      countryOfProducer: (id) => (id === "mine" ? "CA" : undefined),
+    });
+    expect(ask(canadian)).toBeCloseTo(48.76);
+    // A seller in a country whose buyers were fully filled stays at the clearing.
+    const american = settle({ shortageAsk, countryOfProducer: () => "US" });
+    expect(ask(american)).toBe(46);
+    // Without a country reading the world lane alone decides.
+    const unknown = settle({ shortageAsk, countryOfProducer: () => undefined });
+    expect(ask(unknown)).toBe(46);
   });
 
   it("does not compound a non-zero posture markup on a cleared lane", () => {

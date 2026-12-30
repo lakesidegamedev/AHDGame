@@ -804,15 +804,31 @@ export function buildProducerInputOrders({
         recentSold > 0 &&
         stock <= recentSold * 0.01 &&
         (priorOffer == null || (priorOffer > 0 && recentSold >= priorOffer * (1 - 1e-9)));
+      // A world-book seller posts on the world lane, but its buyers at home may
+      // be far shorter than the world average; use the higher of the two
+      // readings so domestic shortage can lift the ask (shortageAskRules).
       // A seller that sold out into a short lane anchors a step above the
-      // clearing (shortageAskRules). Both quote passes read this anchor, so the
-      // competitor pass cannot pull the ask back under it.
+      // clearing. Both quote passes read this anchor, so the competitor pass
+      // cannot pull the ask back under it.
+      const lanePressure = input.shortageAsk?.pressureByLane[lane];
+      const homePressure =
+        output.book === "world" && country
+          ? input.shortageAsk?.countryPressureByCountryCommodity?.[`${country}|${output.commodity}`]
+          : undefined;
+      const pressure =
+        typeof homePressure === "number" &&
+        Number.isFinite(homePressure) &&
+        (typeof lanePressure !== "number" ||
+          !Number.isFinite(lanePressure) ||
+          homePressure > lanePressure)
+          ? homePressure
+          : lanePressure;
       const clearingUnitPrice =
         lastClearingUnitPrice != null && input.shortageAsk && output.policy.kind === "automatic"
           ? shortageAsk({
               clearingUnitPrice: lastClearingUnitPrice,
               referenceUnitPrice: output.referenceUnitPrice,
-              pressure: input.shortageAsk.pressureByLane[lane],
+              pressure,
               soldOut,
               ...(p.stateId &&
               input.shortageAsk.localOversuppliedByStateCommodity?.[
