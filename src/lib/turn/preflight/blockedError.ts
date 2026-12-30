@@ -1,5 +1,7 @@
 import type { TurnPreflightFinding } from "./rules";
 
+const MAX_FORMATTED_BLOCKERS = 8;
+
 /**
  * Raised before the first phase when the pre-turn data check finds a record the
  * funded turn would throw on. Nothing has been written by a phase yet, so the
@@ -20,6 +22,8 @@ export function formatTurnPreflightBlocked(
   findings: readonly TurnPreflightFinding[]
 ): string {
   const blocking = findings.filter((finding) => finding.severity === "block");
-  const detail = blocking.map((finding) => finding.message).join(" ");
-  return `Pre-turn data check stopped turn ${turn}: ${blocking.length} record(s) would break the turn. ${detail}`;
+  const shown = blocking.slice(0, MAX_FORMATTED_BLOCKERS).map((finding) => finding.message);
+  const remainder = blocking.length - shown.length;
+  const suffix = remainder > 0 ? ` (+${remainder} more)` : "";
+  return `Pre-turn data check stopped turn ${turn}: ${blocking.length} record(s) would break the turn. ${shown.join(" ")}${suffix}`;
 }
