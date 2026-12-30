@@ -7,7 +7,7 @@ import { initializeCapitalGainsTaxRates } from "@/lib/budget/rules/capitalGainsT
 import { NG_1991_NOMINAL_GDP_NGN } from "@/lib/countries/ng/data/ngGdp1991";
 import { rebaseBudgetNominals } from "./rules/rebaseBudgetNominals";
 import { anchorBudget1991 } from "./rules/anchorBudget1991";
-import { capOpeningDeficit } from "./rules/capOpeningDeficit";
+import { capOpeningDeficit, CORPORATE_TAX_DELIVERED_SHARE_2027 } from "./rules/capOpeningDeficit";
 import { projectBudget2027 } from "./rules/projectBudget2027";
 import { NATIONAL_FIGURES_2027 } from "./nationalFigures2027";
 import { calibrateOpeningInflation1991 } from "./openingInflation1991";
@@ -2848,9 +2848,14 @@ function capLawlessOpening2027(config: NationalBudgetSeedConfig): NationalBudget
     Object.keys(config.policyDefaults).length > 0;
   if (hasProgramLaws) return config;
   const { revenue, spending } = buildNationalBudgetSeed(config);
+  const annualDebtService = spending.debtInterest;
+  const capped = capOpeningDeficit(config, { annualRevenue: revenue.total, annualDebtService });
+  // A book its authored receipts can carry stays as published.
+  if (capped === config) return config;
+  const corporateTax = revenue.domesticCorporateTax + revenue.foreignCorporateTax;
   return capOpeningDeficit(config, {
-    annualRevenue: revenue.total,
-    annualDebtService: spending.debtInterest,
+    annualRevenue: revenue.total - corporateTax * (1 - CORPORATE_TAX_DELIVERED_SHARE_2027),
+    annualDebtService,
   });
 }
 

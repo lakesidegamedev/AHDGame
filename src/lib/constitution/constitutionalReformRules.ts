@@ -39,6 +39,12 @@ export const CONSTITUTIONAL_REFORM_DESCRIPTIONS: Record<ConstitutionalReformTarg
     "A directly elected President shares executive authority with a Prime Minister accountable to parliament.",
 };
 
+/** Game years a country waits after a defeated constitutional reform bill. */
+export const CONSTITUTIONAL_REFORM_COOLDOWN_YEARS = 2;
+
+/** What players should expect after a constitutional reform bill is defeated. */
+export const CONSTITUTIONAL_REFORM_COOLDOWN_NOTE = `If a reform bill is defeated, no new constitutional reform can be proposed in that country for ${CONSTITUTIONAL_REFORM_COOLDOWN_YEARS} game years.`;
+
 /** What players should expect before they put the monarchy to a vote. */
 export const MONARCHY_CHANGE_NOTE =
   "Ending or restoring a monarchy also changes the head of state. Approval moves at once, more against you in traditional countries, and the losing side keeps pressing to undo it for years.";

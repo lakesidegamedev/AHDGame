@@ -102,6 +102,11 @@ export default function BackgroundMacroInspector({
           </div>
           <p className="font-medium">Background macro simulation</p>
           <p className="text-muted">Aggregate economy only. Political play is unavailable.</p>
+          {summary.provenance === "sourced-scale" && (
+            <p className="text-muted">
+              Opening population and economy from public data. Other values are estimates.
+            </p>
+          )}
           {summary.provenance === "estimated-background" && (
             <p className="text-muted">Coarse simulation estimates, not historical statistics.</p>
           )}

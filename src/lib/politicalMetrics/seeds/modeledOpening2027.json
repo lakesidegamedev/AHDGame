@@ -8361,7 +8361,7 @@
       "AU_NSW": {
         "economy.workerSecurity": 64.8,
         "economy.mobility": 69.9,
-        "economy.householdIncome": 71.5,
+        "economy.householdIncome": 77.3,
         "economy.stability": 64.8,
         "economy.productivity": 55,
         "economy.fiscal": 59.9,
@@ -8426,7 +8426,7 @@
       "AU_VIC": {
         "economy.workerSecurity": 66.2,
         "economy.mobility": 72.1,
-        "economy.householdIncome": 67.8,
+        "economy.householdIncome": 73.7,
         "economy.stability": 67.2,
         "economy.productivity": 58,
         "economy.fiscal": 55.5,
@@ -8491,7 +8491,7 @@
       "AU_QLD": {
         "economy.workerSecurity": 62.9,
         "economy.mobility": 68.9,
-        "economy.householdIncome": 69.1,
+        "economy.householdIncome": 75.3,
         "economy.stability": 73.8,
         "economy.productivity": 52,
         "economy.fiscal": 63.3,
@@ -8556,7 +8556,7 @@
       "AU_WA": {
         "economy.workerSecurity": 64.6,
         "economy.mobility": 74.2,
-        "economy.householdIncome": 84.3,
+        "economy.householdIncome": 90.2,
         "economy.stability": 73.8,
         "economy.productivity": 56,
         "economy.fiscal": 75.5,
@@ -8621,7 +8621,7 @@
       "AU_SA": {
         "economy.workerSecurity": 64.2,
         "economy.mobility": 65.1,
-        "economy.householdIncome": 63,
+        "economy.householdIncome": 69.1,
         "economy.stability": 75.8,
         "economy.productivity": 53,
         "economy.fiscal": 62.2,
@@ -8686,7 +8686,7 @@
       "AU_TAS": {
         "economy.workerSecurity": 62.8,
         "economy.mobility": 58.9,
-        "economy.householdIncome": 61.5,
+        "economy.householdIncome": 67.2,
         "economy.stability": 77.1,
         "economy.productivity": 47,
         "economy.fiscal": 58.8,
@@ -8751,7 +8751,7 @@
       "AU_ACT": {
         "economy.workerSecurity": 72.5,
         "economy.mobility": 81,
-        "economy.householdIncome": 78.3,
+        "economy.householdIncome": 83.9,
         "economy.stability": 71.2,
         "economy.productivity": 49,
         "economy.fiscal": 64.9,
@@ -8816,7 +8816,7 @@
       "AU_NT": {
         "economy.workerSecurity": 58.5,
         "economy.mobility": 62.6,
-        "economy.householdIncome": 89.2,
+        "economy.householdIncome": 94.9,
         "economy.stability": 70.2,
         "economy.productivity": 42,
         "economy.fiscal": 53.3,
@@ -8883,7 +8883,7 @@
       "KR_SEO": {
         "economy.workerSecurity": 63.5,
         "economy.mobility": 66.3,
-        "economy.householdIncome": 54.9,
+        "economy.householdIncome": 65,
         "economy.stability": 63.1,
         "economy.productivity": 72,
         "economy.fiscal": 60.8,
@@ -8948,7 +8948,7 @@
       "KR_GYE": {
         "economy.workerSecurity": 62.8,
         "economy.mobility": 65.3,
-        "economy.householdIncome": 47.6,
+        "economy.householdIncome": 57.6,
         "economy.stability": 72,
         "economy.productivity": 86,
         "economy.fiscal": 60.3,
@@ -9013,7 +9013,7 @@
       "KR_BUS": {
         "economy.workerSecurity": 61.1,
         "economy.mobility": 56.2,
-        "economy.householdIncome": 44.3,
+        "economy.householdIncome": 54.4,
         "economy.stability": 80.4,
         "economy.productivity": 88,
         "economy.fiscal": 58.1,
@@ -9078,7 +9078,7 @@
       "KR_JEO": {
         "economy.workerSecurity": 59.1,
         "economy.mobility": 55.6,
-        "economy.householdIncome": 42.5,
+        "economy.householdIncome": 52.5,
         "economy.stability": 83.2,
         "economy.productivity": 71,
         "economy.fiscal": 56.9,
@@ -9143,7 +9143,7 @@
       "KR_CHU": {
         "economy.workerSecurity": 62.1,
         "economy.mobility": 61.3,
-        "economy.householdIncome": 49,
+        "economy.householdIncome": 59.1,
         "economy.stability": 83.4,
         "economy.productivity": 85,
         "economy.fiscal": 59.7,
@@ -9208,7 +9208,7 @@
       "KR_GAN": {
         "economy.workerSecurity": 58,
         "economy.mobility": 51.9,
-        "economy.householdIncome": 47.8,
+        "economy.householdIncome": 57.9,
         "economy.stability": 82.3,
         "economy.productivity": 62,
         "economy.fiscal": 55.8,
@@ -9275,7 +9275,7 @@
       "TW_NOR": {
         "economy.workerSecurity": 64.9,
         "economy.mobility": 63.7,
-        "economy.householdIncome": 53.9,
+        "economy.householdIncome": 63.1,
         "economy.stability": 66.6,
         "economy.productivity": 90,
         "economy.fiscal": 75.4,
@@ -9340,7 +9340,7 @@
       "TW_CEN": {
         "economy.workerSecurity": 61.6,
         "economy.mobility": 55.3,
-        "economy.householdIncome": 41.4,
+        "economy.householdIncome": 50.6,
         "economy.stability": 78.1,
         "economy.productivity": 83,
         "economy.fiscal": 73.8,
@@ -9405,7 +9405,7 @@
       "TW_SOU": {
         "economy.workerSecurity": 62.3,
         "economy.mobility": 52.3,
-        "economy.householdIncome": 41.4,
+        "economy.householdIncome": 50.6,
         "economy.stability": 79.8,
         "economy.productivity": 80,
         "economy.fiscal": 73.2,
@@ -9470,7 +9470,7 @@
       "TW_EAS": {
         "economy.workerSecurity": 58.1,
         "economy.mobility": 44.9,
-        "economy.householdIncome": 35,
+        "economy.householdIncome": 44.6,
         "economy.stability": 81.8,
         "economy.productivity": 55,
         "economy.fiscal": 71.5,
@@ -9535,7 +9535,7 @@
       "TW_OFF": {
         "economy.workerSecurity": 57.4,
         "economy.mobility": 46.5,
-        "economy.householdIncome": 38,
+        "economy.householdIncome": 47.4,
         "economy.stability": 80.6,
         "economy.productivity": 52,
         "economy.fiscal": 72.6,
@@ -9602,7 +9602,7 @@
       "SA_RIY": {
         "economy.workerSecurity": 46.6,
         "economy.mobility": 65,
-        "economy.householdIncome": 45.7,
+        "economy.householdIncome": 54,
         "economy.stability": 69.1,
         "economy.productivity": 64,
         "economy.fiscal": 65.8,
@@ -9667,7 +9667,7 @@
       "SA_MEK": {
         "economy.workerSecurity": 43,
         "economy.mobility": 55.2,
-        "economy.householdIncome": 33.2,
+        "economy.householdIncome": 41.7,
         "economy.stability": 69.8,
         "economy.productivity": 58,
         "economy.fiscal": 64.7,
@@ -9732,7 +9732,7 @@
       "SA_EAS": {
         "economy.workerSecurity": 47.9,
         "economy.mobility": 61.1,
-        "economy.householdIncome": 63.8,
+        "economy.householdIncome": 72.2,
         "economy.stability": 74.6,
         "economy.productivity": 76,
         "economy.fiscal": 65.3,
@@ -9797,7 +9797,7 @@
       "SA_MAD": {
         "economy.workerSecurity": 40.1,
         "economy.mobility": 47,
-        "economy.householdIncome": 23.5,
+        "economy.householdIncome": 31.9,
         "economy.stability": 76.3,
         "economy.productivity": 52,
         "economy.fiscal": 63.6,
@@ -9862,7 +9862,7 @@
       "SA_NOR": {
         "economy.workerSecurity": 36.9,
         "economy.mobility": 41.9,
-        "economy.householdIncome": 17.6,
+        "economy.householdIncome": 26,
         "economy.stability": 76.8,
         "economy.productivity": 47,
         "economy.fiscal": 62.5,
@@ -10256,7 +10256,7 @@
       "MX_CEN": {
         "economy.workerSecurity": 54.4,
         "economy.mobility": 52,
-        "economy.householdIncome": 19.9,
+        "economy.householdIncome": 27.1,
         "economy.stability": 82.1,
         "economy.productivity": 62,
         "economy.fiscal": 49.9,
@@ -10321,7 +10321,7 @@
       "MX_NOR": {
         "economy.workerSecurity": 56.1,
         "economy.mobility": 59.6,
-        "economy.householdIncome": 23.2,
+        "economy.householdIncome": 30.4,
         "economy.stability": 85.2,
         "economy.productivity": 80,
         "economy.fiscal": 50.4,
@@ -10386,7 +10386,7 @@
       "MX_OCC": {
         "economy.workerSecurity": 52.8,
         "economy.mobility": 48.9,
-        "economy.householdIncome": 12.4,
+        "economy.householdIncome": 19.7,
         "economy.stability": 89.8,
         "economy.productivity": 74,
         "economy.fiscal": 49.3,
@@ -10451,7 +10451,7 @@
       "MX_SUR": {
         "economy.workerSecurity": 47.8,
         "economy.mobility": 31.1,
-        "economy.householdIncome": 0,
+        "economy.householdIncome": 0.7,
         "economy.stability": 94,
         "economy.productivity": 42,
         "economy.fiscal": 47.1,
@@ -10516,7 +10516,7 @@
       "MX_PEN": {
         "economy.workerSecurity": 51.3,
         "economy.mobility": 41.6,
-        "economy.householdIncome": 4.1,
+        "economy.householdIncome": 11.4,
         "economy.stability": 90.8,
         "economy.productivity": 50,
         "economy.fiscal": 48.8,
@@ -10583,7 +10583,7 @@
       "ZA_GAU": {
         "economy.workerSecurity": 28.9,
         "economy.mobility": 50.7,
-        "economy.householdIncome": 0,
+        "economy.householdIncome": 3.5,
         "economy.stability": 36.8,
         "economy.productivity": 66,
         "economy.fiscal": 35.3,
@@ -10648,7 +10648,7 @@
       "ZA_WCP": {
         "economy.workerSecurity": 31.6,
         "economy.mobility": 55.1,
-        "economy.householdIncome": 0,
+        "economy.householdIncome": 1.4,
         "economy.stability": 34.7,
         "economy.productivity": 61,
         "economy.fiscal": 37.5,
@@ -10926,13 +10926,13 @@
     "CA": 60.68,
     "UKR": 47.95,
     "IN": 45.93,
-    "AU": 62.65,
-    "KR": 65.25,
-    "TW": 63.67,
-    "SA": 59.71,
+    "AU": 62.75,
+    "KR": 65.42,
+    "TW": 63.82,
+    "SA": 59.86,
     "IR": 47.35,
-    "MX": 48.58,
-    "ZA": 40.02
+    "MX": 48.68,
+    "ZA": 40.04
   },
   "populations": {
     "IE": {

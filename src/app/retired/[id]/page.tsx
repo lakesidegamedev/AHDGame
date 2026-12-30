@@ -11,6 +11,7 @@ import { StateFlag } from "@/components/StateFlag";
 import { countryUrl } from "@/lib/urls";
 import { useCountryDisplayName } from "@/contexts/RegisteredCountriesContext";
 import { getOfficeLabel } from "@/lib/utils/officeTitle";
+import { getCareerEventCountryId } from "@/lib/utils/careerOfficeCountry";
 import { formatGameMonth, type GameDateAnchor } from "@/lib/utils/gameDate";
 import { bypassNextImageOptimization } from "@/lib/images/bypassImageOptimization";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -396,7 +397,10 @@ export default function RetiredCharacterProfilePage() {
                                       : ""
                                   }`
                                 : event.office
-                                  ? getOfficeLabel(event.office, countryId)
+                                  ? getOfficeLabel(
+                                      event.office,
+                                      getCareerEventCountryId(event, countryId)
+                                    )
                                   : event.officeLabel}
                             </p>
                             <p className="text-body-sm text-muted mt-0.5">

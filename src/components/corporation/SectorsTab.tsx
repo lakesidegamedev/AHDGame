@@ -16,6 +16,7 @@ import {
   sprawlLimits,
   isSprawlExemptSectorType,
 } from "@/lib/constants/corporations";
+import { PURE_SPECIALIST_COST_DISCOUNT } from "@/lib/stores/rules/stock/conglomerateScope";
 import {
   MONEY_PERIODS,
   MONEY_PERIOD_FACTOR,
@@ -74,6 +75,8 @@ interface SectorsTabProps {
   logisticsStrength?: number | null;
   /** Size-weighted slots sprawl is charged on; absent until a turn has recorded them. */
   sprawlSlots?: number;
+  /** Active industries, given only where the single-industry credit applies. */
+  activeIndustryCount?: number;
   onAbandonSector: (sectorId: string) => void;
   abandoningSectorId: string | null;
   /** Plants tier, CEO: mothball or reactivate a sector from its row menu. */
@@ -127,6 +130,7 @@ export default function SectorsTab({
   countryId,
   logisticsStrength,
   sprawlSlots,
+  activeIndustryCount,
   onAbandonSector,
   abandoningSectorId,
   onMothballSector,
@@ -220,6 +224,7 @@ export default function SectorsTab({
     };
   }, [openSectorMenuId]);
 
+  const singleIndustryCreditPercent = Math.round(PURE_SPECIALIST_COST_DISCOUNT * 100);
   const totalSectors = sectors.length;
   const hasSecondaryType = !!corporationSecondaryType;
   // Logistics strength is hidden from some viewers, so it can be absent or NaN.
@@ -476,6 +481,17 @@ export default function SectorsTab({
           </Toolbar>
         }
       >
+        {/* Single-industry running cost credit */}
+        {activeIndustryCount === 1 && (
+          <p className="py-1.5 text-body-sm text-muted">
+            <span className="font-medium text-foreground">One industry. </span>
+            <span className="font-medium text-success">
+              Running costs are {singleIndustryCreditPercent}% lower on every site.{" "}
+            </span>
+            Opening a site in a second industry ends this.
+          </p>
+        )}
+
         {/* Logistics sprawl */}
         {usedSlots >= SPRAWL_SECTOR_THRESHOLD - 2 && (
           <p className="py-1.5 text-body-sm text-muted">
@@ -492,7 +508,7 @@ export default function SectorsTab({
             Each sector uses up to one slot, and small sites use less (never under 0.2). The penalty
             begins past {lsKnown ? effectiveThreshold : SPRAWL_SECTOR_THRESHOLD} slots. Every 2
             slots over the threshold reduce every non-logistics sector margin by{" "}
-            {Math.abs(SPRAWL_PENALTY_PER_PAIR * (hasSecondaryType ? 2 : 1)).toFixed(1)}%
+            {Math.abs(SPRAWL_PENALTY_PER_PAIR * (hasSecondaryType ? 2 : 1)).toFixed(2)}%
             {hasSecondaryType ? " (doubled because you have a secondary type)" : ""}. Logistics
             &amp; Operations strength raises the threshold and cuts the rate, up to LS{" "}
             {LOGISTICS_MAX_SPRAWL_EFFECT}.

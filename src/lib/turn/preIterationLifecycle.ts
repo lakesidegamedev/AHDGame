@@ -41,7 +41,7 @@ export async function detectPreIterationComplete(
     elections
       .find(
         { cycle: 0, status: { $in: ["completed", "resolved"] } },
-        { projection: { _id: 1, status: 1 } }
+        { projection: { _id: 1, status: 1, primaryEndTime: 1 } }
       )
       .toArray(),
   ]);
@@ -90,6 +90,50 @@ export async function detectPreIterationComplete(
   const talliesByElection = new Set(
     tallyCoverage.map((row) => String((row as { _id: unknown })._id))
   );
+  // A resolved race can also legitimately end with no tally when every
+  // candidate withdrew by the close of the primary: there was no general
+  // ballot to count (for example an appointed or one-party council whose
+  // nominees all stand down at the primary deadline). Check candidates only
+  // for races that actually lack a vote tally.
+  const missingTallyElections = resolvedElections.filter(
+    (election) => !talliesByElection.has(String(election._id))
+  );
+  const emptyGeneralBallotIds = new Set<string>();
+  if (missingTallyElections.length > 0) {
+    const missingIds = missingTallyElections.map((election) => election._id);
+    const missingCandidates = await electionCandidatesCollection<Document>(db)
+      .find(
+        { electionId: { $in: missingIds } },
+        { projection: { electionId: 1, status: 1, withdrawnAt: 1 } }
+      )
+      .toArray();
+    const candidatesByElectionId = new Map<
+      string,
+      Array<{ status?: unknown; withdrawnAt?: Date | null }>
+    >();
+    for (const candidate of missingCandidates) {
+      const key = String((candidate as Document).electionId);
+      const list = candidatesByElectionId.get(key) ?? [];
+      list.push(candidate as { status?: unknown; withdrawnAt?: Date | null });
+      candidatesByElectionId.set(key, list);
+    }
+    for (const election of missingTallyElections) {
+      if (election.status !== "resolved") continue;
+      if (!election.primaryEndTime) continue;
+      const primaryEndMs = new Date(election.primaryEndTime).getTime();
+      if (!Number.isFinite(primaryEndMs)) continue;
+      const candidates = candidatesByElectionId.get(String(election._id)) ?? [];
+      if (candidates.length === 0) continue;
+      const allWithdrawnBeforeGeneral = candidates.every((candidate) => {
+        if (candidate.status !== "withdrawn") return false;
+        if (!candidate.withdrawnAt) return false;
+        const withdrawnMs = new Date(candidate.withdrawnAt).getTime();
+        return Number.isFinite(withdrawnMs) && withdrawnMs <= primaryEndMs + 60_000;
+      });
+      if (allWithdrawnBeforeGeneral) emptyGeneralBallotIds.add(String(election._id));
+    }
+  }
+
   const partylessStart =
     supportsNoStartingParties(gameState.preset) && gameState.startingPartiesMode === "none";
   const incomplete = resolvedElections.some((election) => {
@@ -97,6 +141,7 @@ export async function detectPreIterationComplete(
     const hasCandidates = candidatesByElection.has(id);
     const hasVotes = talliesByElection.has(id);
     if (hasCandidates && hasVotes) return false;
+    if (emptyGeneralBallotIds.has(id)) return false;
     // A playerless partyless founding can legitimately have no candidacy for a
     // race such as the US presidency, where NPP entry is barred. Only a
     // terminally resolved, truly empty ballot may complete without coverage.

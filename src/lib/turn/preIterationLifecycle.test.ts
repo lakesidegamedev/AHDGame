@@ -54,6 +54,30 @@ function withPartylessEmptyResolvedRace(db: MockDb, status: "resolved" | "comple
   });
 }
 
+function withEmptyGeneralBallot(
+  db: MockDb,
+  input: { candidates: Array<Record<string, unknown>>; status?: "resolved" | "completed" }
+) {
+  db.collectionMocks["elections"]!.find = vi.fn().mockReturnValue({
+    toArray: vi.fn().mockResolvedValue([
+      {
+        _id: "empty-general",
+        status: input.status ?? "resolved",
+        primaryEndTime: new Date("2026-12-28T01:30:00.000Z"),
+      },
+    ]),
+  });
+  db.collectionMocks["electionCandidates"]!.aggregate = vi.fn().mockReturnValue({
+    toArray: vi.fn().mockResolvedValue([{ _id: "empty-general" }]),
+  });
+  db.collectionMocks["electionVoteTallies"]!.aggregate = vi.fn().mockReturnValue({
+    toArray: vi.fn().mockResolvedValue([]),
+  });
+  db.collectionMocks["electionCandidates"]!.find = vi.fn().mockReturnValue({
+    toArray: vi.fn().mockResolvedValue(input.candidates),
+  });
+}
+
 describe("detectPreIterationComplete", () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -151,6 +175,42 @@ describe("detectPreIterationComplete", () => {
     });
 
     const res = await detectPreIterationComplete(db as unknown as Db, 49);
+    expect(res.completed).toBe(false);
+    expect(db.collectionMocks["gameState"]?.updateOne).not.toHaveBeenCalled();
+  });
+
+  it("completes when a resolved race had every candidate withdraw by the primary close", async () => {
+    const db = withState({ active: true, startedTurn: 1 });
+    withCounts(db, 0, 1, 0);
+    withEmptyGeneralBallot(db, {
+      candidates: [
+        {
+          electionId: "empty-general",
+          status: "withdrawn",
+          withdrawnAt: new Date("2026-12-28T01:30:00.518Z"),
+        },
+      ],
+    });
+
+    const res = await detectPreIterationComplete(db as unknown as Db, 45);
+    expect(res.completed).toBe(true);
+    expect(db.collectionMocks["gameState"]?.updateOne).toHaveBeenCalled();
+  });
+
+  it("still blocks when a no-tally race had a candidate past the primary close", async () => {
+    const db = withState({ active: true, startedTurn: 1 });
+    withCounts(db, 0, 1, 0);
+    withEmptyGeneralBallot(db, {
+      candidates: [
+        {
+          electionId: "empty-general",
+          status: "withdrawn",
+          withdrawnAt: new Date("2026-12-28T12:30:00.390Z"),
+        },
+      ],
+    });
+
+    const res = await detectPreIterationComplete(db as unknown as Db, 45);
     expect(res.completed).toBe(false);
     expect(db.collectionMocks["gameState"]?.updateOne).not.toHaveBeenCalled();
   });

@@ -3,7 +3,10 @@ import { hostname } from "os";
 import type { Db } from "mongodb";
 import type { GameState } from "@/lib/db/types";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
-import { shouldFastTakeOverStaleLock } from "@/lib/turn/rules/staleLock";
+import {
+  shouldFastTakeOverStaleLock,
+  shouldReleaseDeadSubhourLock,
+} from "@/lib/turn/rules/staleLock";
 import { workerConfig } from "@/lib/config/worker";
 
 const BOOT_ID = randomUUID();
@@ -12,6 +15,11 @@ const HOST = workerConfig.replicaId() ?? hostname();
 /** Worker instance, pid and boot id: unique per process lifetime. */
 export const TURN_HOLDER_ID = `${HOST}:${process.pid}:${BOOT_ID}`;
 const SELF = { host: HOST };
+
+/** One between-turn tick: names this process, and is unique per tick. */
+export function subhourHolderId(): string {
+  return `${TURN_HOLDER_ID}.${randomUUID()}`;
+}
 
 /** Signal 0 probes without sending anything; EPERM means the process exists. */
 function pidAlive(pid: number): boolean {
@@ -109,6 +117,55 @@ export async function tryFastStaleLockTakeover(
       processingAbandonedAt: null,
     },
     { $set: { processingAbandonedAt: now, updatedAt: now } }
+  );
+  return res.modifiedCount === 1;
+}
+
+/**
+ * Releases a between-turn lock left behind by a dead process, compare-and-set on
+ * the exact holder and heartbeat read. It never starts a turn: the ordinary
+ * schedule does that once the lock is free.
+ */
+export async function releaseDeadSubhourLock(
+  db: Pick<Db, "collection">,
+  stage: number,
+  now = new Date()
+): Promise<boolean> {
+  const col = gameStateCollection(db as Db);
+  const lock = await col.findOne(
+    { _id: "current" },
+    {
+      projection: {
+        isProcessing: 1,
+        processingKind: 1,
+        processingHolderId: 1,
+        processingHoldReason: 1,
+        processingHeartbeatAt: 1,
+        processingAbandonedAt: 1,
+      },
+    }
+  );
+  const self = { host: HOST, pid: process.pid, bootId: BOOT_ID };
+  if (!shouldReleaseDeadSubhourLock(lock, now, stage, self, pidAlive)) return false;
+  const res = await col.updateOne(
+    {
+      _id: "current",
+      isProcessing: true,
+      processingKind: "subhour",
+      processingHolderId: lock!.processingHolderId!,
+      processingHeartbeatAt: lock!.processingHeartbeatAt!,
+      processingAbandonedAt: null,
+    },
+    {
+      $set: {
+        isProcessing: false,
+        processingKind: null,
+        processingHolderId: null,
+        processingStartedAt: null,
+        processingHeartbeatAt: null,
+        updatedAt: now,
+      },
+    }
   );
   return res.modifiedCount === 1;
 }

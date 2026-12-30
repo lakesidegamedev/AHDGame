@@ -7,6 +7,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { publicPageMetadata } from "@/lib/siteMetadata";
 import {
+  getSprawlModifier,
+  LOGISTICS_MAX_SPRAWL_EFFECT,
+  LOGISTICS_SECTOR_SPRAWL_SCALE,
+  SPRAWL_MIN_SITE_WEIGHT,
+  SPRAWL_SECTOR_THRESHOLD,
+  sprawlLimits,
+} from "@/lib/constants/corporations";
+import { PURE_SPECIALIST_COST_DISCOUNT } from "@/lib/stores/rules/stock/conglomerateScope";
+import {
   Callout,
   FormulaBlock,
   SectionHeader,
@@ -14,6 +23,14 @@ import {
   TableOfContents,
   Tag,
 } from "@/app/guides/_components/GuideBlocks";
+
+const BASE_SPRAWL = sprawlLimits(0, false);
+const BEST_SPRAWL = sprawlLimits(LOGISTICS_MAX_SPRAWL_EFFECT, false);
+
+/** Penalty figures come from the live rules so this page cannot drift from them. */
+function sprawlPercent(value: number): string {
+  return `−${Math.abs(value).toFixed(2)}%`;
+}
 
 export const metadata: Metadata = publicPageMetadata({
   title: "Corporation guide | A House Divided",
@@ -583,23 +600,23 @@ Margin modifier = 40 × Σ(rate × ln(effectiveRatio))
           <section className="space-y-4">
             <SectionHeader id="sprawl">7. Managing sprawl</SectionHeader>
             <p className="text-body text-muted leading-relaxed">
-              Every sector beyond 15 applies a{" "}
-              <strong className="text-foreground">logistical sprawl penalty</strong> to all your
-              margins. It compounds quickly at scale.
+              Every site uses up to one slot. Sites in small regions use less, but never under{" "}
+              {SPRAWL_MIN_SITE_WEIGHT}. Going past {SPRAWL_SECTOR_THRESHOLD} slots applies a{" "}
+              <strong className="text-foreground">logistical sprawl penalty</strong> to the margin
+              of every site you own, including your best one. Logistics sites pay{" "}
+              {Math.round(LOGISTICS_SECTOR_SPRAWL_SCALE * 100)}% of it.
             </p>
-            <FormulaBlock>{`Sprawl penalty = −0.5% per 2 sectors over 15
-  doubled to −1.0% per pair if a secondary type is set
+            <FormulaBlock>{`Sprawl penalty = ${sprawlPercent(BASE_SPRAWL.penaltyPerPair)} per 2 slots over ${BASE_SPRAWL.threshold}
+  doubled to ${sprawlPercent(sprawlLimits(0, true).penaltyPerPair)} per pair if a secondary type is set
 
-Logistics & Operations Strength (LS) raises the threshold and halves the slope:
-  LS = 0   → threshold 15, −0.5% per pair
-  LS = 200 → threshold 30, −0.25% per pair`}</FormulaBlock>
+Logistics & Operations Strength (LS) raises the threshold and lowers the rate:
+  LS = 0   → threshold ${BASE_SPRAWL.threshold}, ${sprawlPercent(BASE_SPRAWL.penaltyPerPair)} per pair
+  LS = ${LOGISTICS_MAX_SPRAWL_EFFECT} → threshold ${BEST_SPRAWL.threshold}, ${sprawlPercent(BEST_SPRAWL.penaltyPerPair)} per pair`}</FormulaBlock>
             <div className="overflow-x-auto rounded-xl border border-card-border">
               <table className="w-full text-body">
                 <thead>
                   <tr className="border-b border-card-border bg-card">
-                    <th className="px-4 py-2.5 text-left font-semibold text-muted">
-                      Total sectors
-                    </th>
+                    <th className="px-4 py-2.5 text-left font-semibold text-muted">Slots used</th>
                     <th className="px-4 py-2.5 text-left font-semibold text-muted">
                       Over threshold
                     </th>
@@ -610,11 +627,12 @@ Logistics & Operations Strength (LS) raises the threshold and halves the slope:
                 </thead>
                 <tbody className="divide-y divide-card-border/60 text-muted">
                   {[
-                    ["≤ 15", "0", "0%"],
-                    ["17", "2", "−0.5%"],
-                    ["21", "6", "−1.5%"],
-                    ["25", "10", "−2.5%"],
-                    ["35", "20", "−5.0%"],
+                    [`≤ ${SPRAWL_SECTOR_THRESHOLD}`, "0", "0%"],
+                    ...[2, 6, 10, 20].map((over) => [
+                      String(SPRAWL_SECTOR_THRESHOLD + over),
+                      String(over),
+                      sprawlPercent(getSprawlModifier(SPRAWL_SECTOR_THRESHOLD + over, 0, false)),
+                    ]),
                   ].map(([total, over, penalty]) => (
                     <tr key={total}>
                       <td className="px-4 py-2.5 text-foreground">{total}</td>
@@ -629,9 +647,17 @@ Logistics & Operations Strength (LS) raises the threshold and halves the slope:
             </div>
             <Callout>
               Invest in <strong className="text-foreground">Logistics & operations strength</strong>{" "}
-              before aggressively expanding past 15 sectors. At LS 200, your penalty-free threshold
-              doubles to 30 and the slope halves. Find the spending option in CEO Office → Settings.
+              before expanding past {SPRAWL_SECTOR_THRESHOLD} slots. At LS{" "}
+              {LOGISTICS_MAX_SPRAWL_EFFECT}, your penalty-free threshold rises to{" "}
+              {BEST_SPRAWL.threshold} and the rate falls to{" "}
+              {sprawlPercent(BEST_SPRAWL.penaltyPerPair)} per pair. Find the spending option in CEO
+              Office → Settings.
             </Callout>
+            <p className="text-body text-muted leading-relaxed">
+              A corporation whose active sites are all in one industry may also pay{" "}
+              {Math.round(PURE_SPECIALIST_COST_DISCOUNT * 100)}% less to run them. Your Sectors tab
+              says when this applies. Opening a site in a second industry ends it.
+            </p>
           </section>
 
           {/* ── 8. CEO: Salary, Marketing, Policy ── */}

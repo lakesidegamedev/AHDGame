@@ -1,4 +1,5 @@
 // src/lib/turn/ministerialOrderProcessing.ts
+import { cabinetApprovalPoints } from "@/lib/cabinet/rules/approvalEffect";
 import { getDb } from "@/lib/mongodb";
 import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
 import type { StateMetrics, CabinetSetting } from "@/lib/db/types";
@@ -525,10 +526,12 @@ export async function processMinisterialOrders(
     // 4. Fetch and apply cabinet settings effects (all countries)
     const stateIdsByCountry = new Map<string, string[]>();
     const populationByCountry = new Map<string, number>();
+    const populationByState = new Map<string, number>();
     const settingsById = new Map(allSettings.map((setting) => [setting._id, setting]));
     for (const state of stateRows) {
       const ids = stateIdsByCountry.get(state.countryId) ?? [];
       ids.push(state._id);
+      populationByState.set(state._id, state.population ?? 0);
       stateIdsByCountry.set(state.countryId, ids);
       populationByCountry.set(
         state.countryId,
@@ -974,6 +977,12 @@ export async function processMinisterialOrders(
                 contribution: politicalContribution,
                 regional: regionalPolitical,
                 sources,
+                approvalPoints: cabinetApprovalPoints(
+                  bucket,
+                  (id) =>
+                    (populationByState.get(id) ?? 0) /
+                    Math.max(1, populationByCountry.get(countryId) ?? 0)
+                ),
                 turn: currentTurn,
               },
             },

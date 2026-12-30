@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import {
+  CONSTITUTIONAL_REFORM_COOLDOWN_NOTE,
   CONSTITUTIONAL_REFORM_DESCRIPTIONS,
   CONSTITUTIONAL_REFORM_LABELS,
   CONSTITUTIONAL_REFORM_TARGETS,
@@ -50,6 +51,7 @@ export function GuidedConstitutionalReformEditor({
         schedules transition elections after enactment.
       </p>
       <p className="text-body-sm text-muted">{MONARCHY_CHANGE_NOTE}</p>
+      <p className="text-body-sm text-muted">{CONSTITUTIONAL_REFORM_COOLDOWN_NOTE}</p>
       <button
         type="button"
         className="rounded-lg bg-primary px-4 py-2 text-body font-semibold text-primary-foreground"
