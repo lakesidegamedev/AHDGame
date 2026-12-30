@@ -3,6 +3,11 @@ import { logger } from "@/lib/observability/logger";
 import type { Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { BoundedLruMap, createDbScopedCache, type DbScopedCache } from "@/lib/db/clientScopedCache";
+import {
+  invalidateRegionPartyOrgCache,
+  withRegionPartyOrgCache,
+  resetRegionPartyOrgCacheForTests,
+} from "@/lib/states/regionPartyOrgCache";
 import type { Character } from "@/lib/db/types/character";
 import type { StateDemographics } from "@/lib/db/types/demographics";
 import type { NPP } from "@/lib/db/types/npp";
@@ -328,18 +333,11 @@ export async function getElectorateProjectionParties(
 const REGION_CACHE_TTL_MS = 30_000;
 const REGION_PLAYERS_SSR_LIMIT = 100;
 
-type RegionPartyOrgEntry = Awaited<ReturnType<typeof loadRegionPartyOrg>>;
 type RegionPlayerEntry = Awaited<ReturnType<typeof loadRegionPlayers>>;
 type RegionNppEntry = Awaited<ReturnType<typeof loadRegionNPPs>>;
 type RegionOfficialsEntry = Awaited<ReturnType<typeof loadRegionOfficials>>;
 
 const MAX_REGION_CACHE_ENTRIES = 256;
-const regionPartyOrgCache = createDbScopedCache(
-  () =>
-    new BoundedLruMap<string, { expiresAt: number; promise: Promise<RegionPartyOrgEntry> }>(
-      MAX_REGION_CACHE_ENTRIES
-    )
-);
 const regionPlayersCache = createDbScopedCache(
   () =>
     new BoundedLruMap<string, { expiresAt: number; promise: Promise<RegionPlayerEntry> }>(
@@ -393,10 +391,7 @@ function withRegionTtlCache<T>(
   return promise;
 }
 
-export function resetRegionPartyOrgCacheForTests(db?: Db): void {
-  if (db) regionPartyOrgCache.delete(db);
-  else regionPartyOrgCache.clear();
-}
+export { invalidateRegionPartyOrgCache, resetRegionPartyOrgCacheForTests };
 
 export function resetRegionPlayersCacheForTests(db?: Db): void {
   if (db) regionPlayersCache.delete(db);
@@ -491,7 +486,7 @@ export async function getRegionPartyOrg(
 ) {
   try {
     const db = await getDb();
-    return await withRegionTtlCache(regionPartyOrgCache, db, `${countryId}:${stateId}`, () =>
+    return await withRegionPartyOrgCache(db, countryId, stateId, () =>
       loadRegionPartyOrg(db, stateId, countryId, preloaded)
     );
   } catch (error) {
