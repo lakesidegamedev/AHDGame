@@ -7,6 +7,7 @@ import { withTurnValueSettlement } from "./withTurnValueSettlement";
  * and grants 2 action points per turn (capped at 100).
  */
 import { loadCampaignPriceLevel } from "@/lib/campaigns/campaignCurrency";
+import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 
 import type { Db, ObjectId } from "mongodb";
 import type { State } from "@/lib/db/types";
@@ -72,6 +73,7 @@ async function processNppFundGenerationInTransaction(
     difficulty,
     campaignRates,
     priceLevel,
+    preset,
     stateMap,
     parties,
     statePartyOrgs,
@@ -81,6 +83,7 @@ async function processNppFundGenerationInTransaction(
     loadSingleplayerDifficulty(db),
     loadCampaignCurrencyRates(db),
     loadCampaignPriceLevel(db),
+    getGameStatePresetOrDefault(db),
     preloadedStateMap ??
       getStatesCollection(db).then(
         async (collection) =>
@@ -170,7 +173,7 @@ async function processNppFundGenerationInTransaction(
 
     // npp.funds is stored in LOCAL home currency. Feed the diminishing-returns
     // curve the anchor-equivalent balance (localFunds / (rate * priceLevel)).
-    const rate = campaignLocalRate(npp.countryId ?? "US", campaignRates);
+    const rate = campaignLocalRate(npp.countryId ?? "US", campaignRates, preset);
     const currentFundsLocal = finite(npp.funds);
     const currentFundsAnchor = currentFundsLocal / (rate * priceLevel);
     const donorBaseLevel = finite(npp.donorBaseLevel);
@@ -181,7 +184,7 @@ async function processNppFundGenerationInTransaction(
       nppEconomyEnabled: true,
     });
     const grossFundsLocal =
-      campaignAnchorToLocal(grossAnchor * priceLevel, npp.countryId ?? "US", campaignRates) *
+      campaignAnchorToLocal(grossAnchor * priceLevel, npp.countryId ?? "US", campaignRates, preset) *
       tuning.fundMultiplier;
 
     const currentActions = finite(npp.actionPoints);
