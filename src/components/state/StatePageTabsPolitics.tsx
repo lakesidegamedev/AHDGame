@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { isPremierLabel, PREMIER_ELECTION_NOTE } from "@/lib/states/premierElectionNote";
 import type { State } from "@/lib/db/types/state";
 import { isParliamentarySystem } from "@/lib/constants/countriesCore";
@@ -91,6 +92,7 @@ export function PoliticsTab({
   regLedger: StateRegLedgerResult;
   isAdmin?: boolean;
 }) {
+  const router = useRouter();
   const config = getCountryOfficeConfig(state.countryId);
   const isParliamentary = isParliamentarySystem(config);
   // `calculateStateLean` returns on the −5..+5 scale (same as candidate/group
@@ -214,7 +216,7 @@ export function PoliticsTab({
           ps={viewerOrgRow.politicalStrength ?? 0}
           hasPresence={viewerHasRowInState}
           canBuildOrg={canBuildOrg}
-          onSuccess={() => {}}
+          onSuccess={() => router.refresh()}
         />
       ) : null}
     </div>

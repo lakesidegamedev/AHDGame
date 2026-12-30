@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ObjectId } from "mongodb";
-import { getStateOverview } from "./getStateOverview";
+import { getStateOverview, invalidateStateOverviewCache } from "./getStateOverview";
 
 // Lightweight in-memory Mongo-like stub matching this aggregator's needs.
 type Doc = Record<string, unknown>;
@@ -48,6 +48,31 @@ function makeStubDb(collections: Record<string, Doc[]>) {
 describe("getStateOverview", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  describe("cache invalidation after a mutation", () => {
+    it("serves fresh Org shares once the cached region overview is invalidated", async () => {
+      const region = { countryId: "CA", stateId: "BC" } as const;
+      const collections: Record<string, Doc[]> = {
+        states: [{ _id: "BC", countryId: "CA" }],
+        statePartyOrg: [{ ...region, partyId: "16", organization: 32.4 }],
+        politicalParties: [{ countryId: "CA", sequentialId: 16, abbreviation: "LIB" }],
+      };
+      const db = { databaseName: "overview_cache_test", ...makeStubDb(collections) };
+
+      const before = await getStateOverview(db as never, region);
+      expect(before.partyOrg[0].orgPct).toBe(32.4);
+
+      // A build writes the new share; a refresh inside the 30s window must
+      // invalidate first or the page re-renders the pre-build snapshot.
+      collections.statePartyOrg[0] = { ...region, partyId: "16", organization: 32.5 };
+      const stale = await getStateOverview(db as never, region);
+      expect(stale.partyOrg[0].orgPct).toBe(32.4);
+
+      invalidateStateOverviewCache(db as never, region);
+      const fresh = await getStateOverview(db as never, region);
+      expect(fresh.partyOrg[0].orgPct).toBe(32.5);
+    });
   });
 
   describe("registration pool availability", () => {
