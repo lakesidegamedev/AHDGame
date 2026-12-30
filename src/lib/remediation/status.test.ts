@@ -37,7 +37,7 @@ function makeResolver(overrides: Partial<Record<HealEnv, Db | null>> = {}): EnvR
       { _id: "w2", bad: true },
     ],
   }).db;
-  const defaults: Record<HealEnv, Db | null> = { dev, sandbox, prod: null };
+  const defaults: Record<HealEnv, Db | null> = { dev, sandbox, prod: null, world: null };
   return async (env) => ({ ...defaults, ...overrides })[env];
 }
 
