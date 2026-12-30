@@ -49,6 +49,8 @@ export interface Election {
   /** Frozen when an American presidential race opens. Absent means Electoral College. */
   usPresidentialMethod?: UsPresidentialElectionMethod;
   usPresidentialRunoffId?: ObjectId;
+  /** The runoff election opened from this first round (two-round presidential races outside the US). */
+  specialPresidentRunoffId?: ObjectId;
   /** Player forecast-league entries keyed by character id. Absent until the first entry. */
   forecastLeague?: Record<
     string,

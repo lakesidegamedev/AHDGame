@@ -365,6 +365,9 @@ export function GeneralPhaseView({
             countryId={(election.countryId ?? "US") as "US" | "UK" | "DE"}
             showCollegeSummary={showCollegeSummary}
             isRunoff={election.isRunoff}
+            russianPresidentialBallot={election.russianPresidentialBallot}
+            presidentialRunoffElectionId={election.presidentialRunoffElectionId}
+            presidentialRunoffDecided={election.generalVotes?.presidentialRunoffDecided}
             showTrends={!tabbedDetail}
           />
         ) : (

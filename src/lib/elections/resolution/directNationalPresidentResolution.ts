@@ -153,6 +153,9 @@ async function openDirectRunoff(
     },
     { upsert: true }
   );
+  await (
+    await getElectionsCollection(db)
+  ).updateOne({ _id: election._id }, { $set: { specialPresidentRunoffId: runoffId } });
 }
 
 /**

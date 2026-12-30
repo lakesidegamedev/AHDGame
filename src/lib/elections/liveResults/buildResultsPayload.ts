@@ -52,6 +52,7 @@ import type { Election } from "@/lib/db/types/election";
 import type { GameState } from "@/lib/db/types/gameState";
 import { MS_PER_TURN } from "@/lib/constants/turnTime";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
+import { isPresidentialRunoff } from "@/lib/elections/rules/generalOnly";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import type { Document } from "mongodb";
@@ -151,6 +152,17 @@ export async function buildResultsPayload(
   const now = new Date();
   const currentTurn = gameState?.currentTurn ?? 0;
   const isEnded = ENDED_STATUSES.has(election.status);
+  // A first round that sent the top two to a runoff has no winner yet: the
+  // round-one leader must never be projected as elected.
+  const roundEndedInRunoff =
+    isEnded &&
+    election.electionType === "president" &&
+    !isPresidentialRunoff(election) &&
+    (tally?.directPresidentialResult?.outcome === "runoff" ||
+      tally?.usPresidentialResult?.outcome === "runoff" ||
+      election.specialPresidentRunoffId != null ||
+      (usesNationalUsPresidentialVote(election.usPresidentialMethod) &&
+        election.usPresidentialRunoffId != null));
   const windowMs = gameState?.fastMode ? MS_PER_TURN / 2 : MS_PER_TURN;
   const clock = {
     currentTurn,
@@ -427,8 +439,10 @@ export async function buildResultsPayload(
     election.status === "completed" &&
     countryHasFeature("usElections", election.countryId) &&
     !usCollegeResolution;
+  if (roundEndedInRunoff) projectedWinner = null;
   if (
     !projectedWinner &&
+    !roundEndedInRunoff &&
     !usCollegeResolution &&
     !usCollegeAwaitingResolution &&
     isEnded &&

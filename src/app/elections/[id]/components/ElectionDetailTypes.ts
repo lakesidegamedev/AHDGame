@@ -162,6 +162,8 @@ export interface ElectoralMapState {
 export interface GeneralVotes {
   usPresidentialWinnerId?: string;
   russianPresidentialResult?: ElectionVoteTally["russianPresidentialResult"];
+  /** True when a first round sent the top two to a runoff, so it named no winner. */
+  presidentialRunoffDecided?: boolean;
   totalVotes: Record<string, number>;
   candidateNames: Record<string, string>;
   candidateParties: Record<string, string>;
@@ -242,6 +244,11 @@ export interface ElectionDetail {
   usPresidentialRunoffId?: string;
   usPresidentialFirstRoundId?: string;
   specialPresidentRound?: 1 | 2;
+  specialPresidentRunoffId?: string;
+  /** True only for Russia's native single-ballot presidential election. */
+  russianPresidentialBallot?: boolean;
+  /** The runoff opened from this first round, when the race went to two rounds. */
+  presidentialRunoffElectionId?: string;
   /** Second round of a two-round presidential election, in any country. */
   isRunoff?: boolean;
   state: string;

@@ -204,6 +204,16 @@ describe("directNationalPresidentResolution", () => {
     expect(runoffInsert.startTurn).toBe(20);
     expect(runoffInsert.primaryEndTurn).toBe(20);
     expect(runoffInsert.endTurn).toBe(20 + DIRECT_PRESIDENT_RUNOFF_TURNS);
+
+    // The first round must point at the runoff it opened, so its page can link
+    // to the deciding race instead of waiting forever for a result.
+    const firstRoundLink = db
+      .collection("elections")
+      .updateOne.mock.calls.find(
+        (call: Array<{ $set?: Partial<Election> }>) => call[1]?.$set?.specialPresidentRunoffId
+      )?.[1]?.$set as Partial<Election>;
+    expect(firstRoundLink).toBeDefined();
+    expect(String(firstRoundLink.specialPresidentRunoffId)).toHaveLength(24);
   });
 
   it("seats the plurality winner, records tenure, and cleans up", async () => {

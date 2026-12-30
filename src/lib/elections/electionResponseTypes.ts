@@ -109,6 +109,8 @@ export interface GeneralVotesData {
   /** President only: how the race was resolved when finalized */
   resolutionMode?: PresidentialResolutionMode;
   usPresidentialWinnerId?: string;
+  /** True when a first round sent the top two to a runoff, so it named no winner. */
+  presidentialRunoffDecided?: boolean;
   /** President only: House/Senate contingent breakdown when no EV majority */
   contingentResult?: ContingentElectionDisplay;
   /** President only, live race: projected contingent ballot when no EV majority is projected */
@@ -137,6 +139,11 @@ export interface ElectionResponse {
   usPresidentialRunoffId?: string;
   usPresidentialFirstRoundId?: string;
   specialPresidentRound?: 1 | 2;
+  specialPresidentRunoffId?: string;
+  /** True only for Russia's native single-ballot presidential election. */
+  russianPresidentialBallot?: boolean;
+  /** The runoff opened from this first round, when the race went to two rounds. */
+  presidentialRunoffElectionId?: string;
   /** Second round of a two-round presidential election, in any country. */
   isRunoff?: boolean;
   allocationMethod?: import("@/lib/constants/countries").ElectionMethod;

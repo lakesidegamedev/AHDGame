@@ -77,6 +77,46 @@ describe("certified Brazil results", () => {
   });
 });
 
+describe("direct two-round presidential first round", () => {
+  it("names no winner once the top two go to a runoff", async () => {
+    const mock = createMockDb();
+    const candidates = [new ObjectId(), new ObjectId(), new ObjectId()];
+    mock
+      .collection("electionCandidates")
+      .find()
+      .toArray.mockResolvedValue(
+        candidates.map((id, i) => ({
+          _id: id,
+          party: String(i),
+          characterName: `Candidate ${i}`,
+          status: "withdrawn",
+        }))
+      );
+    mock.collection("electionVoteTallies").findOne.mockResolvedValue({
+      totalVotes: Object.fromEntries(candidates.map((id, i) => [String(id), [38, 17, 45][i]])),
+      directPresidentialResult: {
+        outcome: "runoff",
+        finalistIds: [String(candidates[2]), String(candidates[0])],
+      },
+    });
+    const race = {
+      _id: ELECTION_OID,
+      countryId: "RU",
+      electionType: "president",
+      state: "RU",
+      status: "resolved",
+      totalSeats: 1,
+    } as Election;
+    const payload = await buildResultsPayload(
+      mock as unknown as Db,
+      race,
+      { currentTurn: 26 } as GameState,
+      { isAdmin: false, apportionmentYear: null }
+    );
+    expect(payload.summary.projectedWinner).toBeNull();
+  });
+});
+
 const election = {
   _id: ELECTION_OID,
   countryId: "US" as const,

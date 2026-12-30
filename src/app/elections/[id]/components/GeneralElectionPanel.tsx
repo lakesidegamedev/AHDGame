@@ -9,6 +9,7 @@ import { useCurrency } from "@/contexts/CurrencyContext";
 
 import React, { useState, useCallback, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/contexts/ToastContext";
 import { GeneralVoteCharts, type LineSeries } from "./ElectionDetailCharts";
@@ -59,6 +60,9 @@ export function GeneralElectionPanel({
   showCollegeSummary = true,
   showTrends = true,
   isRunoff = false,
+  russianPresidentialBallot = false,
+  presidentialRunoffElectionId,
+  presidentialRunoffDecided = false,
 }: {
   tally: GeneralVotes;
   candidates: CandidateDetail[];
@@ -84,6 +88,12 @@ export function GeneralElectionPanel({
   showTrends?: boolean;
   /** Second round of a two-round presidential election. */
   isRunoff?: boolean;
+  /** Russia's native single-ballot presidential race (not the general two-round one). */
+  russianPresidentialBallot?: boolean;
+  /** The runoff opened from this first round, when the race went to two rounds. */
+  presidentialRunoffElectionId?: string;
+  /** True when this first round sent the top two to a runoff, so it named no winner. */
+  presidentialRunoffDecided?: boolean;
 }) {
   const router = useRouter();
   const { baseRates: campaignRates } = useCurrency();
@@ -511,7 +521,11 @@ export function GeneralElectionPanel({
         {supportModal}
       </>
     );
-  if (countryHasFeature("ruUi", countryId) && electionType === "president")
+  if (
+    countryHasFeature("ruUi", countryId) &&
+    electionType === "president" &&
+    russianPresidentialBallot
+  )
     return (
       <>
         <RussianPresidentialResultPanel
@@ -543,20 +557,30 @@ export function GeneralElectionPanel({
         ? assessContingentEvRisk(electoralVotes, evNeeded)
         : null;
 
-    const winnerCandidateId = isUsPresident
-      ? resolvePresidentialWinnerCandidateId(
-          electoralVotes,
-          tally.resolutionMode,
-          tally.contingentResult,
-          evNeeded
-        )
-      : isEnded
-        ? (sorted[0]?.id ?? null)
-        : null;
+    const firstRoundWentToRunoff =
+      isEnded && !isRunoff && (presidentialRunoffDecided || !!presidentialRunoffElectionId);
+    const winnerCandidateId = firstRoundWentToRunoff
+      ? null
+      : isUsPresident
+        ? resolvePresidentialWinnerCandidateId(
+            electoralVotes,
+            tally.resolutionMode,
+            tally.contingentResult,
+            evNeeded
+          )
+        : isEnded
+          ? (sorted[0]?.id ?? null)
+          : null;
     const winner =
       isEnded && winnerCandidateId
         ? (sorted.find((c) => c.id === winnerCandidateId) ?? null)
         : null;
+    const runoffFinalists = firstRoundWentToRunoff
+      ? sorted
+          .slice(0, 2)
+          .map((c) => tally.candidateNames[c.id] ?? c.characterName)
+          .filter(Boolean)
+      : [];
 
     return (
       <div className="space-y-4">
@@ -581,6 +605,26 @@ export function GeneralElectionPanel({
             candidateNames={tally.candidateNames}
             projection={tally.contingentProjection}
           />
+        )}
+
+        {/* A first round that sent the top two to a runoff names no winner. */}
+        {firstRoundWentToRunoff && (
+          <div className="rounded-xl border border-card-border bg-card p-4 sm:p-5">
+            <p className="font-semibold">No candidate won a majority</p>
+            <p className="text-body-sm text-muted">
+              {runoffFinalists.length === 2
+                ? `${runoffFinalists[0]} and ${runoffFinalists[1]} advance to a runoff that decides the presidency.`
+                : "The top two advance to a runoff that decides the presidency."}
+            </p>
+            {presidentialRunoffElectionId && !isUsPresident && (
+              <Link
+                className="text-primary underline text-body-sm"
+                href={`/elections/${presidentialRunoffElectionId}`}
+              >
+                View the runoff
+              </Link>
+            )}
+          </div>
         )}
 
         {/* Winner Announcement Banner (only when resolved) */}

@@ -70,6 +70,7 @@ import {
 } from "@/lib/elections/presidentialResolutionDisplay";
 
 import { charactersCollection } from "@/lib/db/repositories/characters";
+import { getElectionsCollection } from "@/lib/db/collections/elections";
 
 import { stateDemographicsCollection } from "@/lib/db/repositories/stateDemographics";
 
@@ -81,6 +82,7 @@ import type { _enrichElectionStageContext } from "@/lib/elections/enrichElection
 export async function enrichElectionResults(
   context: _enrichElectionStageContext
 ): Promise<ElectionResponse> {
+  let presidentialRunoffElectionId: string | undefined;
   if (context.isFull) {
     // Prev/next navigation
     if (context.adjacentElections && context.adjacentElections.length > 0) {
@@ -326,6 +328,30 @@ export async function enrichElectionResults(
         fullCandidateColors[cid] = getPartyHex(pid, partyObj?.color);
       }
 
+      // A first round that ended in a runoff names no winner, and its page
+      // should point at the runoff that decides the race.
+      const roundEndedInRunoff =
+        context.election.electionType === "president" &&
+        context.isEnded &&
+        !isPresidentialRunoff(context.election) &&
+        (resolvedTally.directPresidentialResult?.outcome === "runoff" ||
+          resolvedTally.usPresidentialResult?.outcome === "runoff");
+      presidentialRunoffElectionId =
+        context.election.specialPresidentRunoffId?.toString() ??
+        context.election.usPresidentialRunoffId?.toString();
+      if (roundEndedInRunoff && !presidentialRunoffElectionId) {
+        const runoff = await (
+          await getElectionsCollection(context.db)
+        ).findOne(
+          {
+            specialPresidentPredecessorId: context.electionOid,
+            specialPresidentRound: 2,
+          },
+          { projection: { _id: 1 } }
+        );
+        presidentialRunoffElectionId = runoff?._id?.toString();
+      }
+
       context.generalVotes = {
         totalVotes: filterRecord(resolvedTally.totalVotes),
         candidateNames: fullCandidateNames,
@@ -334,6 +360,9 @@ export async function enrichElectionResults(
         finalized: resolvedTally.finalized,
         ...(resolvedTally.usPresidentialResult?.outcome === "won"
           ? { usPresidentialWinnerId: resolvedTally.usPresidentialResult.winnerId }
+          : {}),
+        ...(roundEndedInRunoff || presidentialRunoffElectionId
+          ? { presidentialRunoffDecided: true }
           : {}),
         seatsEstimate: context.seatsEstimate,
         ...(context.seatMargins ? { seatMargins: context.seatMargins } : {}),
@@ -706,6 +735,11 @@ export async function enrichElectionResults(
       ? context.election.specialPresidentPredecessorId?.toString()
       : undefined,
     specialPresidentRound: context.election.specialPresidentRound,
+    specialPresidentRunoffId: context.election.specialPresidentRunoffId?.toString(),
+    /** True only for Russia's native single-ballot presidential election. */
+    russianPresidentialBallot: context.election.russianPresidentialRound != null,
+    /** The runoff opened from this first round, when the race went to two rounds. */
+    presidentialRunoffElectionId,
     isRunoff: isPresidentialRunoff(context.election),
     electionType: context.election.electionType,
     allocationMethod: context.election.allocationMethod,
