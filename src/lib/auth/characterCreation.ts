@@ -32,6 +32,7 @@ import type { createCharacterSchema } from "@/lib/api/schemas/settings";
 import type { z } from "zod";
 import { getNextSequentialId } from "@/lib/db/sequentialId";
 import { getCountryAccess } from "@/lib/countryAccess";
+import { claimCountryPlace, COUNTRY_FULL_CODE } from "@/lib/players/countryLimit";
 import { getGameTime } from "@/lib/time/gameTime";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { emitStartingCapital } from "@/lib/financialTxLog/startingCapital";
@@ -513,6 +514,18 @@ export async function createCharacterForAccount(userId: string, data: CreateChar
           });
           if (!countryCheck.ok) {
             return errorResponse(409, countryCheck.error);
+          }
+        }
+
+        // Last check before saving, so two sign-ups at once cannot both take the
+        // final place. Administrators bypass it, as they do a closed country.
+        if (!isAdmin) {
+          const full = await claimCountryPlace(db, countryId, gameTime.effectiveNow);
+          if (full) {
+            return errorResponse(409, full.message, {
+              code: COUNTRY_FULL_CODE,
+              extra: { countryId, suggestedCountryIds: full.suggestedCountryIds },
+            });
           }
         }
 

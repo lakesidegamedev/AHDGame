@@ -21,6 +21,7 @@ import {
 } from "@/lib/banking/underwritingSettlement";
 import type { ResolvedPrimaryUnderwritingOffer } from "@/lib/banking/underwritingOffer";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { resizeBoardForMode, type BoardMode } from "@/lib/corporations/board/boardMode";
 
 /**
  * True when the corp has any non-CEO character or corporation shareholder
@@ -50,6 +51,8 @@ export interface GoPublicInput {
   superShareMultiplier?: number;
   /** Frozen same-currency investment-bank quote selected by this issuer. */
   underwriting?: ResolvedPrimaryUnderwritingOffer;
+  /** Optional board governance mode chosen at IPO. */
+  boardMode?: BoardMode;
 }
 
 export type GoPublicResult =
@@ -80,7 +83,22 @@ export type GoPublicResult =
  * equivalent to founding as a public IPO.
  */
 export async function goPublic(input: GoPublicInput): Promise<GoPublicResult> {
-  const { db, corporation, floatPct, currentTurn, superShareMultiplier, underwriting } = input;
+  const { db, corporation, floatPct, currentTurn, superShareMultiplier, underwriting, boardMode } =
+    input;
+  const boardUpdate = boardMode
+    ? resizeBoardForMode({
+        existing: (corporation.boardOfDirectors ?? []).map((seat) => ({
+          ...seat,
+          directorCharacterId: seat.directorCharacterId ?? null,
+          directorName: seat.directorName ?? null,
+          votesReceived: seat.votesReceived ?? 0,
+          upForElection: seat.upForElection ?? false,
+        })),
+        mode: boardMode,
+        totalShares: corporation.totalShares,
+        currentTurn,
+      })
+    : null;
 
   if (!corporation.isPrivate) {
     return { ok: false, error: "Corporation is already public", status: 400 };
@@ -224,6 +242,7 @@ export async function goPublic(input: GoPublicInput): Promise<GoPublicResult> {
                 4,
               ],
             },
+            ...(boardUpdate ? boardUpdate : {}),
             ...(pending
               ? {
                   pendingShareIssuance: {
@@ -293,6 +312,7 @@ export async function goPublic(input: GoPublicInput): Promise<GoPublicResult> {
             isPrivate: false,
             hiddenFromExchange: false,
             lastIpoTurn: currentTurn,
+            ...(boardUpdate ? boardUpdate : {}),
             updatedAt: now,
           },
           $inc: {
@@ -313,6 +333,7 @@ export async function goPublic(input: GoPublicInput): Promise<GoPublicResult> {
               // from every exchange snapshot indefinitely.
               hiddenFromExchange: false,
               lastIpoTurn: currentTurn,
+              ...(boardUpdate ? boardUpdate : {}),
               totalShares: {
                 $add: [{ $ifNull: ["$totalShares", 0] }, ipo.newShares],
               },

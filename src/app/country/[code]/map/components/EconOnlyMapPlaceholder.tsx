@@ -29,6 +29,7 @@ import { bgRegions } from "@/lib/countries/bg/data/bgRegions";
 import { blrRegions } from "@/lib/countries/blr/data/blrRegions";
 import { csRegions } from "@/lib/countries/cs/data/csRegions";
 import { balRegions } from "@/lib/countries/bal/data/balRegions";
+import { ukrRegions2027 } from "@/lib/countries/ukr/data/ukrRegions2027";
 import type { State } from "@/lib/db/types/state";
 import type { MapOverviewResponse } from "@/lib/map/overviewTypes";
 import { sectorSpecializationMapEntry } from "./mapShared";
@@ -95,6 +96,7 @@ const ECON_ONLY_REGIONS: Partial<Record<CountryId, EconRegion[]>> = {
   BLR: blrRegions,
   CS: csRegions,
   BAL: balRegions,
+  UKR: ukrRegions2027,
 };
 
 // Econ-only countries whose map is rendered from the shared British-Isles
@@ -123,6 +125,7 @@ const DEVOLVED_GEO_URL: Partial<Record<CountryId, string>> = {
   HU: HU_GEO_URL, // Hungary's 6 regions — local shard, not yet on CDN
   PL: PL_GEO_URL, // Poland's 8 macro-regions — local shard, not yet on CDN
   RO: RO_GEO_URL, // Romania's 7 historic provinces — local shard, not yet on CDN
+  UKR: "/ua-regions.json", // Ukraine's 6 macro-regions — local shard
 };
 
 // Compact map labels for countries whose region names overflow the tiles.
@@ -157,6 +160,14 @@ const DEVOLVED_LABEL_OVERRIDES: Partial<Record<CountryId, Record<string, string>
   // DD renders via the multi-area shard path (germany shard Länder + the
   // east-berlin BEO shard) — only the compact Berlin label is declared here.
   DD: DD_LABEL_OVERRIDES,
+  UKR: {
+    UKR_KYI: "Kyiv",
+    UKR_WES: "West",
+    UKR_POD: "Podolia",
+    UKR_DON: "Donbas",
+    UKR_DNI: "Dnipro",
+    UKR_SOU: "South",
+  },
 };
 
 const ECON_REGION_GROUP_COLORS: Record<string, string> = {
@@ -276,6 +287,11 @@ const ECON_REGION_GROUP_COLORS: Record<string, string> = {
   Transylvania: "#4f7ac7",
   Moldavia: "#2a7c3e",
   Dobruja: "#1abc9c",
+  // UKR 2027 macro-region groupings (West/South reuse shared colors).
+  Kyiv: "#4f7ac7",
+  Podolia: "#9b59b6",
+  Donbas: "#e74c3c",
+  Dnipro: "#c7842a",
 };
 
 export function EconOnlyMapPlaceholder({

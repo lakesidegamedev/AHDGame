@@ -123,6 +123,7 @@ export async function loadCorpBookBasisById(
             capitalStock: 1,
             capacityBookAnchor: 1,
             constructionInProgressAnchor: 1,
+            buildQueue: 1,
           },
         }
       )
@@ -197,7 +198,7 @@ export async function loadCorpBookBasisById(
     const bookAnchor = tangibleBook({
       cash: corpCapitalToAnchor(corp.liquidCapital ?? 0, code, rate),
       paidCapacity: paidCapacityAnchor,
-      constructionInProgress: sumConstructionInProgressAnchor(ownSectors),
+      constructionInProgress: sumConstructionInProgressAnchor(ownSectors, gameState?.currentTurn),
       debt:
         (debtByCorp.get(key) ?? 0) +
         corporateCashArrearsAnchor({

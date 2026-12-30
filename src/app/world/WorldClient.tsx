@@ -3,12 +3,7 @@
 import FederationFinances from "./components/FederationFinances";
 import type { LegacyServiceSnapshot } from "@/lib/world/succession/legacyServiceSnapshot";
 import Link from "next/link";
-import {
-  TIER_ORDER,
-  TIER_LABELS,
-  TIER_COLORS,
-  TIER_STROKES,
-} from "@/components/landing/countryTiers";
+import { GLOBE_BORDER_PALETTE } from "./politicalMapColors";
 import dynamic from "next/dynamic";
 
 // The globe is the heaviest client surface on this page: d3-geo, topojson,
@@ -42,6 +37,8 @@ interface WorldClientProps {
   worldEntities: WorldEntityMapSnapshot;
   /** entityId → bloc, for the globe's Blocs mode. */
   blocMapData: BlocMapData;
+  /** Country/entity IDs currently involved in an active conflict. */
+  activeWarCountryIds?: string[];
   /** countryId → posture score/tier, for the globe's Government Posture mode. */
   postureMapData?: PostureMapData;
   /** countryId → governing style, for the globe's Governing Style mode. */
@@ -68,6 +65,7 @@ export default function WorldClient({
   postureMapData,
   governingStyleMapData,
   legacyFinances = [],
+  activeWarCountryIds = [],
 }: WorldClientProps) {
   // Nations you can play, then nations you can only browse, then nations that
   // are not in the game yet.
@@ -79,6 +77,13 @@ export default function WorldClient({
   const openRows = [...playableRows, ...econOnlyRows];
 
   const links: WorldLink[] = [
+    {
+      heading: "Statecraft",
+      title: "Diplomacy & War",
+      description:
+        "Unified desk for active wars, sanctions, bilateral standing, org ballots, and impact previews.",
+      href: "/world/diplomacy",
+    },
     {
       heading: "World events",
       title: "Global crises",
@@ -157,27 +162,47 @@ export default function WorldClient({
               countryAccess={countryAccess}
               worldEntities={worldEntities}
               blocMapData={blocMapData}
+              activeWarCountryIds={activeWarCountryIds}
               postureMapData={postureMapData}
               governingStyleMapData={governingStyleMapData}
             />
             <div className="flex flex-wrap justify-center gap-x-6 gap-y-2 border-t border-card-border/60 pt-3 text-body-sm text-muted">
-              {TIER_ORDER.map((tier) => (
-                <div key={tier} className="flex items-center gap-2">
-                  <span
-                    className="h-3 w-3 rounded-full border"
-                    style={{
-                      backgroundColor: TIER_COLORS[tier],
-                      borderColor:
-                        tier === "background" ? TIER_STROKES.economic : TIER_STROKES[tier],
-                    }}
-                  />
-                  <span>{TIER_LABELS[tier]}</span>
-                </div>
-              ))}
+              <div className="flex items-center gap-2">
+                <span
+                  className="h-3.5 w-5 rounded-sm border-2 bg-card-elevated"
+                  style={{ borderColor: GLOBE_BORDER_PALETTE.playerPeace }}
+                />
+                <span>Player country</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span
+                  className="h-3.5 w-5 rounded-sm border-2 border-dashed bg-card-elevated"
+                  style={{ borderColor: GLOBE_BORDER_PALETTE.playerWar }}
+                />
+                <span>Player at war</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span
+                  className="h-3.5 w-5 rounded-sm border-2 border-dashed bg-card-elevated"
+                  style={{ borderColor: GLOBE_BORDER_PALETTE.aiWar }}
+                />
+                <span>Non-player at war</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span
+                  className="h-3.5 w-5 rounded-sm border"
+                  style={{
+                    backgroundColor: "#6698db",
+                    borderColor: GLOBE_BORDER_PALETTE.normal,
+                  }}
+                />
+                <span>Every country colored (including background)</span>
+              </div>
             </div>
             <p className="text-center text-body-sm text-muted">
-              Light borders identify background nations with aggregate data. Tap or click to inspect
-              them.
+              Click any playable, economy, or background nation to open its page. Use the filter
+              button on the map for Blocs, Posture, Government, Wars, Sanctions, Party,
+              Corporations, or Metric views.
             </p>
           </section>
 

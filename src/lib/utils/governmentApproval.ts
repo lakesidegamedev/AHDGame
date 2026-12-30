@@ -34,6 +34,12 @@ import type { GameState } from "@/lib/db/types/gameState";
 
 import { enforcementApprovalModifier } from "@/lib/unions/enforcementCosts";
 import { computePriceStabilityApprovalModifier } from "@/lib/country/rules/priceStabilityApproval";
+import { appropriationsStartTurn } from "@/lib/appropriations/config";
+import { supplyStatus } from "@/lib/appropriations/rules";
+import { explainApprovalMove } from "@/lib/approval/rules/approvalMove";
+import { getCountryState } from "@/lib/countryState";
+import { transitionApprovalEffects } from "@/lib/constitution/rules/monarchyTransition";
+import { computeShutdownApprovalModifier } from "@/lib/politicalEconomy/rules/politicalAccountability";
 import { getInflationTarget } from "@/lib/budget/inflation";
 import type { StateApprovalHistory } from "@/lib/db/types/stateApproval";
 import {
@@ -44,6 +50,8 @@ import {
 import { actingAppointmentsEnabled } from "@/lib/cabinet/actingEligibility";
 import { getCabinetPositions } from "@/lib/constants/cabinetMechanics";
 import { resolveCabinetRoster } from "@/lib/cabinet/rosterEra";
+import { cabinetApprovalModifier } from "@/lib/cabinet/rules/approvalEffect";
+import { getPoliticalCabinetContributionCollection } from "@/lib/db/collections/politicalCabinetContribution";
 
 import { getHeadOfGovernmentReference } from "@/lib/api/headOfGovernmentReference";
 import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";
@@ -519,9 +527,13 @@ export interface ApprovalSnapshotWorldReads {
   >;
   approvalsByCountry?: ReadonlyMap<string, GovernmentApproval>;
   cabinetsByCountry?: ReadonlyMap<string, { acting?: boolean; positionId?: string }[]>;
+  cabinetApprovalByCountry?: ReadonlyMap<string, { approvalPoints?: number; turn: number }>;
   unionBudgetsByCountry?: ReadonlyMap<
     string,
-    Pick<FederalBudget, "unionsBanned" | "unionEnforcementPosture" | "economicFactors">[]
+    Pick<
+      FederalBudget,
+      "unionsBanned" | "unionEnforcementPosture" | "economicFactors" | "legislativeSupply"
+    >[]
   >;
   regionalHistoryByCountry?: ReadonlyMap<string, StateApprovalHistory[]>;
   orgStatementModifiersByCountry?: ReadonlyMap<string, ActiveModifier[]>;
@@ -776,6 +788,17 @@ async function snapshotApprovalHistoryInSession(
     rosterSeatIds.length > 0 ? new Set(rosterSeatIds) : undefined
   );
 
+  const cabinetActionsMod = cabinetApprovalModifier(
+    world?.cabinetApprovalByCountry
+      ? world.cabinetApprovalByCountry.get(countryId)
+      : await getPoliticalCabinetContributionCollection(db).findOne(
+          { _id: countryId },
+          { projection: { approvalPoints: 1, turn: 1 } }
+        ),
+    turn
+  );
+  if (cabinetActionsMod) cabinetMods.push(cabinetActionsMod);
+
   // Public expectations ramp up over the sitting head of government's first
   // turns in office. The head is read once per country per turn and the tenure is
   // stored on the approval document written below. A failed lookup carries the
@@ -841,6 +864,61 @@ async function snapshotApprovalHistoryInSession(
         })
       : null;
   const pledgeDeliveryMod = await manifestoDeliveryApproval(db, countryId, turn, tenure.key);
+  const politicalEconomyMods: ActiveModifier[] = [];
+  {
+    const supplyStart = appropriationsStartTurn();
+    if (unionBudget && supplyStart !== null && turn >= supplyStart) {
+      const statusInfo = supplyStatus(
+        unionBudget.legislativeSupply,
+        turn,
+        supplyStart,
+        countryConfig.fiscalYearStartTurnInYear
+      );
+      const previous =
+        approvalDoc?.lastSnapshotTurn === turn - 1
+          ? approvalDoc.activeNationalModifiers?.find(
+              (m) =>
+                m.id ===
+                (statusInfo.status === "shutdown"
+                  ? "appropriations_shutdown"
+                  : "appropriations_partial_lapse")
+            )
+          : undefined;
+      // Do not infer the length of a lapse from the fiscal calendar or a missing snapshot.
+      const priorStart = previous?.sinceTurn;
+      const sinceTurn =
+        priorStart !== undefined &&
+        Number.isSafeInteger(priorStart) &&
+        priorStart >= supplyStart &&
+        priorStart < turn
+          ? priorStart
+          : turn;
+      const shutdownMod = computeShutdownApprovalModifier({
+        supplyStatus: statusInfo.status,
+        turnsInLapse: turn - sinceTurn + 1,
+      });
+      if (shutdownMod) {
+        politicalEconomyMods.push({
+          id: shutdownMod.id,
+          sinceTurn,
+          label: shutdownMod.label,
+          effect: shutdownMod.effect,
+          marginEffect: 0,
+          source: "fiscal" as const,
+        });
+      }
+    }
+  }
+
+  const { monarchyTransition } = await getCountryState(db, countryId);
+  const settlementMods: ActiveModifier[] = monarchyTransition
+    ? transitionApprovalEffects(monarchyTransition, turn).map((effect) => ({
+        ...effect,
+        marginEffect: 0,
+        source: "cabinet" as const,
+        sinceTurn: monarchyTransition.enactedTurn,
+      }))
+    : [];
 
   // The war block now contributes one modifier per term rather than one netted
   // total, so its positive terms compete for POSITIVE_MODIFIER_NET_CAP alongside
@@ -859,6 +937,8 @@ async function snapshotApprovalHistoryInSession(
     ...(unionEnforcementMod ? [unionEnforcementMod] : []),
     ...(priceStabilityMod ? [priceStabilityMod] : []),
     ...(pledgeDeliveryMod ? [pledgeDeliveryMod] : []),
+    ...politicalEconomyMods,
+    ...settlementMods,
   ];
   const crisisApproval = nationalCrisisApprovalSnapshot(
     approvalDoc?.nationalCrisisApproval,
@@ -880,6 +960,19 @@ async function snapshotApprovalHistoryInSession(
     ...crisisApproval.modifiers,
   ];
   approval = applyModifiers(approval, allNationalMods);
+
+  const lastMove =
+    approvalDoc?.lastSnapshotTurn === turn - 1 && typeof approvalDoc.stateAverage === "number"
+      ? explainApprovalMove(
+          turn,
+          {
+            approval: approvalDoc.approvalRating,
+            regionalAverage: approvalDoc.stateAverage,
+            effects: approvalDoc.activeNationalModifiers ?? [],
+          },
+          { approval, regionalAverage: stateAverage, effects: allNationalMods }
+        )
+      : null;
 
   const nationalSmoothing = Math.round((stateAverage - rawStateAverage) * 10) / 10;
   const nationalWrite = await approvals.updateOne(
@@ -933,6 +1026,7 @@ async function snapshotApprovalHistoryInSession(
         warExhaustion: war.exhaustion,
         warExhaustionConflictId: war.conflictId,
         activeNationalModifiers: allNationalMods,
+        lastMove,
         headOfGovernmentKey: tenure.key,
         headOfGovernmentSinceTurn: tenure.sinceTurn,
         updatedAt: new Date(),

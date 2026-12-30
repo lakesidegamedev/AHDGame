@@ -4,7 +4,9 @@ export const CORPORATE_OPERATING_LIMIT_PERCENT = 75;
 export const CORPORATE_OPERATING_LIMIT_TURNS = 24;
 
 export interface CorporateOperatingLimit {
-  billId: string;
+  /** The law behind the limit. Absent when a minister acted on the company's licence. */
+  billId?: string;
+  capacityPercent: number;
   hostCountryId: string;
   corporationId: string;
   sectorType?: OperatingSectorType;
@@ -23,7 +25,7 @@ export function operatingLimitForSite(
   turn: number
 ): CorporateOperatingLimit | undefined {
   if (site.headquartersCountryId === site.hostCountryId) return undefined;
-  let latest: CorporateOperatingLimit | undefined;
+  let strictest: CorporateOperatingLimit | undefined;
   for (const limit of limits) {
     if (
       limit.corporationId === site.corporationId &&
@@ -31,10 +33,13 @@ export function operatingLimitForSite(
       (limit.sectorType == null || limit.sectorType === site.sectorType) &&
       limit.startsTurn <= turn &&
       turn < limit.expiresTurn &&
-      (latest == null || limit.expiresTurn > latest.expiresTurn)
+      (strictest == null ||
+        limit.capacityPercent < strictest.capacityPercent ||
+        (limit.capacityPercent === strictest.capacityPercent &&
+          limit.expiresTurn > strictest.expiresTurn))
     ) {
-      latest = limit;
+      strictest = limit;
     }
   }
-  return latest;
+  return strictest;
 }

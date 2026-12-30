@@ -184,7 +184,7 @@ export async function seedSovereignBondInstruments(
       const maturityTurns = cohort.maturityTurns;
       const trancheAmount = cohort.amount;
       const totalUnits = Math.floor(trancheAmount / BOND_UNIT_FACE_VALUE);
-      // The 1991 and US 2027 opening stocks retain authored debt service.
+      // The 1991 and 2027 opening stocks retain authored debt service.
       // New auctions still use the prevailing policy rate and credit spread.
       const couponRate =
         stockCoupon ??

@@ -22,16 +22,12 @@ import {
   runPresidentialContingentBallot,
 } from "@/lib/elections/resolution/presidentContingentBallot";
 import { seatPresidentialExecutive } from "@/lib/elections/resolution/presidentExecutiveSeating";
+import { resolveVpIds } from "@/lib/elections/resolution/resolveVpIds";
 import { recordPresidentialTenure } from "@/lib/elections/resolution/presidentialTenureLedger";
 import {
   sendPresidentResolutionMessaging,
   type PresidentialResolutionMode,
 } from "@/lib/elections/resolution/presidentResolutionMessaging";
-import {
-  isNppContingentId,
-  toCharacterObjectId,
-  toNppObjectId,
-} from "@/lib/elections/resolution/contingentPersonIds";
 import {
   resolvePresidentialWinnerCandidateId,
   electoralMajorityFor,
@@ -164,46 +160,6 @@ export async function vacatePresidency(
     )
   );
   logger.info("Turn", `Vacated presidency - election ${election._id} ${reason}`);
-}
-
-export async function resolveVpIds(
-  db: Awaited<ReturnType<typeof import("@/lib/mongodb").getDb>>,
-  election: Election,
-  winnerCandidate: ElectionCandidate,
-  contingentResult?: ContingentElectionResult
-): Promise<{ vpCharId?: ObjectId; vpNppId?: ObjectId }> {
-  let vpCharId: ObjectId | undefined;
-  let vpNppId: ObjectId | undefined;
-
-  if (contingentResult?.vicePresidentWinnerId) {
-    const contingentVpId = contingentResult.vicePresidentWinnerId;
-    if (isNppContingentId(contingentVpId)) {
-      vpNppId = toNppObjectId(contingentVpId);
-    } else {
-      vpCharId = toCharacterObjectId(contingentVpId);
-    }
-  } else {
-    vpCharId = winnerCandidate.runningMateId;
-  }
-
-  if (winnerCandidate.isNPP && winnerCandidate.nppId && !vpCharId && !vpNppId) {
-    const vpNppCandidates = await nppsCollection(db)
-      .find(
-        {
-          party: winnerCandidate.party,
-          countryId: election.countryId,
-          _id: { $ne: winnerCandidate.nppId },
-          retiredAt: null,
-        },
-        { projection: { _id: 1 } }
-      )
-      .sort({ politicalInfluence: -1 })
-      .limit(1)
-      .toArray();
-    if (vpNppCandidates.length > 0) vpNppId = vpNppCandidates[0]._id;
-  }
-
-  return { vpCharId, vpNppId };
 }
 
 async function finalizePresidentTally(

@@ -55,6 +55,7 @@ import { SA_ORDERS_OF_BATTLE } from "@/lib/countries/sa/institutionsFacts";
 import { IR_ORDERS_OF_BATTLE } from "@/lib/countries/ir/institutionsFacts";
 import { MX_ORDERS_OF_BATTLE } from "@/lib/countries/mx/institutionsFacts";
 import { ZA_ORDERS_OF_BATTLE } from "@/lib/countries/za/institutionsFacts";
+import { AR_ORDERS_OF_BATTLE } from "@/lib/countries/ar/institutionsFacts";
 
 export interface OrderOfBattleEntry {
   /** Must match a Branch id for this country (`MILITARY_BRANCHES_BY_COUNTRY`). */
@@ -135,6 +136,7 @@ export const ORDERS_OF_BATTLE: Partial<Record<CountryId, OrderOfBattleEntry[]>> 
   IR: IR_ORDERS_OF_BATTLE,
   MX: MX_ORDERS_OF_BATTLE,
   ZA: ZA_ORDERS_OF_BATTLE,
+  AR: AR_ORDERS_OF_BATTLE,
   /**
    * Straight out of Korea: infantry mass, almost no armour, a coastal navy that
    * barely existed, and a MiG-15 air force that had just fought the USAF. The
@@ -924,6 +926,8 @@ export const ORDERS_OF_BATTLE_BY_ERA: Partial<
     MX: MX_ORDERS_OF_BATTLE,
     /** South African National Defence Force 2027 (SAA, SAN, SAAF). */
     ZA: ZA_ORDERS_OF_BATTLE,
+    /** Argentine Armed Forces 2027 (EA, ARA, FAA). */
+    AR: AR_ORDERS_OF_BATTLE,
   },
 };
 

@@ -30,6 +30,7 @@ import { SA_ECONOMY } from "@/lib/countries/sa/economy";
 import { IR_ECONOMY } from "@/lib/countries/ir/economy";
 import { MX_ECONOMY } from "@/lib/countries/mx/economy";
 import { ZA_ECONOMY } from "@/lib/countries/za/economy";
+import { AR_ECONOMY } from "@/lib/countries/ar/economy";
 import { SAVED_WORLD_COST_CLASS } from "./savedWorldCostClasses";
 
 export type CostClass = "gdpFraction" | "perCapita" | "none";
@@ -110,6 +111,17 @@ export const LEGISLATION_COST_CLASS: Record<string, CostClass> = {
   kr_state_administration: "gdpFraction",
   kr_local_allocation_tax: "gdpFraction",
   mx_income_tax_rate: "none",
+  ar_income_tax_rate: "none",
+  ar_corporate_tax: "none",
+  ar_iva_schedule: "none",
+  ar_customs_tariff: "none",
+  ar_labor_contract_act: "none",
+  ar_investment_regime: "gdpFraction",
+  ar_energy_subsidy_reform: "gdpFraction",
+  ar_pension_mobility: "gdpFraction",
+  ar_public_health_act: "gdpFraction",
+  ar_education_financing_act: "gdpFraction",
+  ar_federal_security_defense: "gdpFraction",
   sa_income_tax_rate: "none",
   tw_income_tax_rate: "none",
   tw_corporate_income_tax: "none",
@@ -728,6 +740,7 @@ export const REP_ECON: Partial<Record<string, { gdp: number; population: number 
   IR: IR_ECONOMY.repEcon,
   MX: MX_ECONOMY.repEcon,
   ZA: ZA_ECONOMY.repEcon,
+  AR: AR_ECONOMY.repEcon,
 };
 
 /** incomeAnchor(2019) × population / GDP — the household-income-to-GDP ratio. */

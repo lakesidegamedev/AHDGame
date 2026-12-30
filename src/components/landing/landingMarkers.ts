@@ -35,6 +35,7 @@ export const LANDING_MARKERS: Record<string, LandingMarkerGeo> = {
   AU: { label: "Australia", lonLat: [134.5, -25.3] },
   BR: { label: "Brazil", lonLat: [-51.9, -14.2] },
   MX: { label: "Mexico", lonLat: [-102.5, 23.6] },
+  AR: { label: "Argentina", lonLat: [-64.0, -35.5] },
 };
 
 const POST_1991_PIN_LABEL: Readonly<Record<string, string>> = {

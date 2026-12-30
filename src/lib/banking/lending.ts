@@ -45,6 +45,8 @@ import { bankLoansCollection } from "@/lib/db/repositories/bankLoans";
 
 import { indexFundsCollection } from "@/lib/db/repositories/indexFunds";
 import { corporationHistoryCollection } from "@/lib/db/repositories/corporationHistory";
+import { leveragedBuyoutDebtRoom } from "@/lib/corporations/rules/leveragedBuyout";
+import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { relatedSbaLender, SBA_STRESS_TERM } from "./rules/sba";
 import { loadSbaOffer } from "./sbaOffer";
 export { CHARACTER_LOAN_SPREAD_PP };
@@ -295,6 +297,67 @@ export async function characterIncomeByLoanCurrencies(
   return out;
 }
 
+interface CompanyStanding {
+  incomePerTurn: number;
+  committedPaymentPerTurn: number;
+  debt: number;
+}
+
+async function loadCompanyStanding(
+  db: Db,
+  corporationId: ObjectId,
+  currency: CurrencyCode,
+  currentTurn: number
+): Promise<CompanyStanding | null> {
+  const corp = await corporationsCollection(db).findOne({ _id: corporationId });
+  if (!corp) return null;
+  const own = resolveCorpLiquidCurrencyCode(corp) ?? currency;
+  const [localIncome, committed, rates] = await Promise.all([
+    averageCorpIncomePerTurn(db, corporationId, currentTurn),
+    committedNamedLoanPaymentPerTurn(
+      db,
+      { type: "corporation", id: corporationId },
+      currentTurn,
+      currency
+    ),
+    loadFxRatesByCurrency(db),
+  ]);
+  const incomePerTurn = convertFaceBetweenCurrencies(
+    localIncome,
+    own,
+    currency,
+    rates.get(own) ?? 0,
+    rates.get(currency) ?? 0
+  );
+  const metrics = await loadCorporateUnderwritingMetrics(
+    db,
+    corp,
+    currency,
+    currentTurn,
+    incomePerTurn
+  );
+  return {
+    incomePerTurn,
+    committedPaymentPerTurn: committed + metrics.otherDebtServicePerTurn,
+    debt: metrics.existingTotalDebt,
+  };
+}
+
+/** What a buyer and its target each earn and owe, in the loan currency. */
+export async function loadAcquisitionStanding(
+  db: Db,
+  buyerId: ObjectId,
+  targetId: ObjectId,
+  currency: CurrencyCode,
+  currentTurn: number
+): Promise<{ buyer: CompanyStanding; target: CompanyStanding } | null> {
+  const [buyer, target] = await Promise.all([
+    loadCompanyStanding(db, buyerId, currency, currentTurn),
+    loadCompanyStanding(db, targetId, currency, currentTurn),
+  ]);
+  return buyer && target ? { buyer, target } : null;
+}
+
 /**
  * The borrower as the rules see one: income in the loan currency, instalments
  * already committed, blacklist standing, currency match. Loaded once here so
@@ -306,7 +369,12 @@ export async function loadBorrowerSnapshot(
   currency: CurrencyCode,
   borrower: LoanBorrower,
   currentTurn: number,
-  options: { excludeLoanId?: ObjectId; lender?: Corporation } = {}
+  options: {
+    excludeLoanId?: ObjectId;
+    lender?: Corporation;
+    /** Judge the borrower together with the company this loan buys. */
+    acquisitionTargetId?: ObjectId;
+  } = {}
 ): Promise<{ snapshot: BorrowerSnapshot; name: string; updatedAt?: Date } | { error: string }> {
   const resolveFunds = await buildFundConstituentResolver(db, charter.blacklist?.indexFundIds);
   if (borrower.type === "character") {
@@ -336,6 +404,42 @@ export async function loadBorrowerSnapshot(
   }
   const corp = await corporationsCollection(db).findOne({ _id: borrower.id });
   if (!corp) return { error: "Borrower corporation not found" };
+  if (options.acquisitionTargetId) {
+    const standing = await loadAcquisitionStanding(
+      db,
+      borrower.id,
+      options.acquisitionTargetId,
+      currency,
+      currentTurn
+    );
+    if (!standing) return { error: "Target corporation not found" };
+    const { buyer, target } = standing;
+    const incomePerTurn = buyer.incomePerTurn + target.incomePerTurn;
+    return {
+      name: corp.name ?? "Borrower",
+      updatedAt: corp.updatedAt,
+      snapshot: {
+        type: "corporation",
+        id: borrower.id.toString(),
+        incomePerTurn,
+        committedPaymentPerTurn: buyer.committedPaymentPerTurn + target.committedPaymentPerTurn,
+        blocked: isBlockedBorrower(
+          charter,
+          { corporationId: borrower.id.toString() },
+          resolveFunds
+        ),
+        currencyMatches: resolveCorpLiquidCurrencyCode(corp) === currency,
+        ...(corp.creditRatingSnapshot ? { creditRating: corp.creditRatingSnapshot } : {}),
+        creditTier: classifyBorrowerCreditTier(
+          borrowerCreditFlag(corp as BorrowerPenaltyFields, currentTurn)
+        ),
+        equityCap: leveragedBuyoutDebtRoom(
+          incomePerTurn * TURNS_PER_YEAR,
+          buyer.debt + target.debt
+        ),
+      },
+    };
+  }
   const [incomePerTurn, namedLoanCommitted] = await Promise.all([
     averageCorpIncomePerTurn(db, borrower.id, currentTurn),
     committedNamedLoanPaymentPerTurn(db, borrower, currentTurn, currency, options.excludeLoanId),
@@ -393,7 +497,8 @@ export async function originateLoan(
   bankCorporationId: ObjectId,
   borrower: LoanBorrower,
   principal: number,
-  termTurns: number
+  termTurns: number,
+  options: { acquisitionTargetId?: ObjectId } = {}
 ): Promise<OriginateLoanResult> {
   const loanId = new ObjectId();
   try {
@@ -404,7 +509,8 @@ export async function originateLoan(
         borrower,
         principal,
         termTurns,
-        loanId
+        loanId,
+        options
       )
     );
   } catch (error) {
@@ -419,7 +525,8 @@ async function originateLoanInTransaction(
   borrower: LoanBorrower,
   principal: number,
   termTurns: number,
-  loanId: ObjectId
+  loanId: ObjectId,
+  options: { acquisitionTargetId?: ObjectId }
 ): Promise<OriginateLoanResult> {
   const loaded = await loadBankingSnapshot(db, bankCorporationId);
   if (!loaded) return { ok: false, error: "Bank corporation not found" };
@@ -473,6 +580,7 @@ async function originateLoanInTransaction(
   const currency = snapshot.currency as CurrencyCode;
   const loadedBorrower = await loadBorrowerSnapshot(db, charter, currency, borrower, turn, {
     lender: bankCorp,
+    ...options,
   });
   if ("error" in loadedBorrower) return reject(loadedBorrower.error);
   if (loadedBorrower.snapshot.blocked) return reject("Borrower is on the bank's blacklist");

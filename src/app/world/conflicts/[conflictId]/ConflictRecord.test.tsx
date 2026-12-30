@@ -93,6 +93,8 @@ const base: ConflictRecordView = {
   ],
 };
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+
 describe("ConflictRecord", () => {
   it("heads the record with the conflict's identity", () => {
     render(<ConflictRecord conflict={base} />);
@@ -579,6 +581,7 @@ describe("ConflictRecord command surface", () => {
     positionId: "secretary_of_defense",
     targets: ["CN"],
     pendingTarget: null,
+    frontPlan: { regions: [], generals: [], fronts: [] },
   };
 
   const chain = {

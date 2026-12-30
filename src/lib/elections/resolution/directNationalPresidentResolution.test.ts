@@ -272,4 +272,90 @@ describe("directNationalPresidentResolution", () => {
     });
     expect(mocks.captureSnapshot).toHaveBeenCalledWith(db, election, NOW);
   });
+
+  it("closes round one before inserting the runoff candidacies", async () => {
+    const db = createMockDb();
+    const election = makeElection("FR");
+    const ids = [new ObjectId(), new ObjectId()];
+    const candidates = db.collection("electionCandidates");
+    candidates.find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue(
+        ids.map((_id, i) => ({
+          _id,
+          electionId: election._id,
+          characterName: `C${i}`,
+          party: `p${i}`,
+          status: "active",
+        }))
+      ),
+    });
+    const tallies = db.collection("electionVoteTallies");
+    tallies.findOne.mockResolvedValue(null);
+
+    await resolveDirectNationalPresidentElection(
+      db as unknown as Db,
+      election,
+      {
+        electionId: election._id,
+        totalVotes: { [String(ids[0])]: 50, [String(ids[1])]: 50 },
+        finalized: false,
+      } as unknown as ElectionVoteTally,
+      NOW,
+      13
+    );
+
+    const certified = tallies.updateOne.mock.invocationCallOrder[0]!;
+    const withdrawn = candidates.updateMany.mock.invocationCallOrder[0]!;
+    const inserted = candidates.bulkWrite.mock.invocationCallOrder[0]!;
+    expect(tallies.updateOne.mock.calls[0]?.[1]).toMatchObject({
+      $set: { directPresidentialResult: { outcome: "runoff" } },
+    });
+    expect(certified).toBeLessThan(withdrawn);
+    expect(withdrawn).toBeLessThan(inserted);
+  });
+
+  it("resumes an interrupted runoff from the certified result after candidacies closed", async () => {
+    const db = createMockDb();
+    const election = makeElection("IR");
+    const ids = [new ObjectId(), new ObjectId(), new ObjectId()];
+    const candidates = db.collection("electionCandidates");
+    candidates.find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue(
+        ids.map((_id, i) => ({
+          _id,
+          electionId: election._id,
+          characterName: `C${i}`,
+          party: `p${i}`,
+          status: "withdrawn",
+        }))
+      ),
+    });
+    db.collection("electionVoteTallies").findOne.mockResolvedValue(null);
+
+    await resolveDirectNationalPresidentElection(
+      db as unknown as Db,
+      election,
+      {
+        electionId: election._id,
+        totalVotes: {
+          [String(ids[0])]: 40,
+          [String(ids[1])]: 35,
+          [String(ids[2])]: 25,
+        },
+        directPresidentialResult: {
+          outcome: "runoff",
+          finalistIds: [String(ids[0]), String(ids[1])],
+        },
+        finalized: false,
+      } as unknown as ElectionVoteTally,
+      NOW,
+      14
+    );
+
+    expect(candidates.find).toHaveBeenCalledWith({ electionId: election._id });
+    expect(mocks.vacatePresidency).not.toHaveBeenCalled();
+    const finalists = mocks.initElectionVoteTally.mock.calls[0]?.[1] as Array<{ status: string }>;
+    expect(finalists).toHaveLength(2);
+    expect(finalists.every((c) => c.status === "active")).toBe(true);
+  });
 });

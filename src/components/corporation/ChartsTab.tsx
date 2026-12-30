@@ -9,6 +9,8 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { useFeatureSeen } from "@/hooks/useFeatureSeen";
 import { CORP_PAGE_FEATURE_KEYS } from "@/lib/ui/corpPageFeatureKeys";
+import type { TurnMove } from "@/lib/approval/rules/approvalMove";
+import { WhyThisMoved } from "@/components/ui/WhyThisMoved";
 import { MarketSharePanel } from "./MarketSharePanel";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { DenseSection, MiniSparkline, TableScroll, Td, Th, signTone } from "./dense/DenseKit";
@@ -86,6 +88,12 @@ interface LiveBalance {
   currencyCode: string | null;
 }
 
+interface LastTurnMoves {
+  currencyCode: string | null;
+  sharePrice: TurnMove | null;
+  profit: TurnMove | null;
+}
+
 /** History is written once per turn, so one turn behind is normal. */
 const HISTORY_LAG_TOLERANCE_TURNS = 1;
 
@@ -116,6 +124,7 @@ export default function ChartsTab({
   const { formatAmount, formatPrice: fmtPrice, toInternalFrom } = useCurrency();
   const [history, setHistory] = useState<CorpHistoryPoint[]>([]);
   const [live, setLive] = useState<LiveBalance | null>(null);
+  const [moves, setMoves] = useState<LastTurnMoves | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeMetric, setActiveMetric] = useState<ChartMetric>("sharePrice");
   const marketShareDiscovery = useFeatureSeen(CORP_PAGE_FEATURE_KEYS.marketShareChart);
@@ -147,6 +156,7 @@ export default function ChartsTab({
           const data = await res.json();
           setHistory(data.history ?? []);
           setLive(data.live ?? null);
+          setMoves(data.moves ?? null);
         }
       } catch {
         // ignore
@@ -399,6 +409,34 @@ export default function ChartsTab({
     </DenseSection>
   );
 
+  const moveCode = (moves?.currencyCode ?? undefined) as CurrencyCode | undefined;
+  const signed = (formatValue: (value: number, code?: CurrencyCode) => string) => {
+    return (value: number) =>
+      `${value > 0 ? "+" : value < 0 ? "-" : ""}${formatValue(toAnchor(Math.abs(value), moveCode, latestPoint?.fxRateAtWrite), moveCode)}`;
+  };
+  const movePanels = (moves?.sharePrice || moves?.profit) && (
+    <div className="grid gap-3 lg:grid-cols-2">
+      {moves.sharePrice && (
+        <WhyThisMoved
+          title="Why the share price moved"
+          summary={`Turn ${moves.sharePrice.turn} against the turn before, per share. Trading between turns is not included.`}
+          totalDelta={moves.sharePrice.total}
+          reasons={moves.sharePrice.reasons}
+          format={signed(fmtPrice)}
+        />
+      )}
+      {moves.profit && (
+        <WhyThisMoved
+          title="Why profit moved"
+          summary={`Turn ${moves.profit.turn} against the turn before, before the company's own dividend.`}
+          totalDelta={moves.profit.total}
+          reasons={moves.profit.reasons}
+          format={signed(formatAmount)}
+        />
+      )}
+    </div>
+  );
+
   // The same choice as the table, as a wrapping chip row over the chart.
   const metricChips = (
     <div role="radiogroup" aria-label="Charted metric" className="mb-3 flex flex-wrap gap-1.5">
@@ -579,6 +617,7 @@ export default function ChartsTab({
       <div className="order-first min-w-0 lg:order-none">
         {metricChips}
         {chartPanel}
+        {movePanels && <div className="mt-4">{movePanels}</div>}
       </div>
     </div>
   );

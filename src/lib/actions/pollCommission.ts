@@ -1,3 +1,4 @@
+import { usesLegacyPresidentialCampaign } from "@/lib/countries/ru/rules/presidentialCampaign";
 import { currentPollSnapshot, type StoredPollSnapshot } from "./currentPollSnapshot";
 import { getCampaignCurrency } from "@/lib/campaigns/rules/currency";
 import { loadCampaignPriceLevel } from "@/lib/campaigns/campaignCurrency";
@@ -317,6 +318,12 @@ export async function commissionPoll({ userId, pollType }: { userId: string; pol
       electionContext != null &&
       !electionContext.inPrimary &&
       isHeadOfGovernmentRace(electionContext.electionType, countryId as CountryId);
+    // Nationwide presidential ballots count the better of local and national
+    // influence as reach, so the poll does too.
+    const directNationalBallot =
+      isPresidentialGeneral &&
+      electionContext.electionType === "president" &&
+      !usesLegacyPresidentialCampaign({ electionType: electionContext.electionType, countryId });
     const presidentialIncumbent = isPresidentialGeneral
       ? await resolvePresidentApproval(db, countryId as CountryId)
       : null;
@@ -359,7 +366,9 @@ export async function commissionPoll({ userId, pollType }: { userId: string; pol
         favorability: character.favorability,
         bucketApprovals: character.bucketApprovals,
         politicalInfluence: character.politicalInfluence ?? 0,
-        nationalInfluence: character.nationalInfluence,
+        nationalInfluence: directNationalBallot
+          ? Math.max(character.politicalInfluence ?? 0, character.nationalInfluence ?? 0)
+          : character.nationalInfluence,
       },
       opponents:
         electionContext?.opponents?.map((o) => ({
@@ -372,7 +381,9 @@ export async function commissionPoll({ userId, pollType }: { userId: string; pol
           bucketApprovals: o.bucketApprovals,
           isNPP: o.isNPP,
           politicalInfluence: o.politicalInfluence,
-          nationalInfluence: o.nationalInfluence,
+          nationalInfluence: directNationalBallot
+            ? Math.max(o.politicalInfluence ?? 0, o.nationalInfluence ?? 0)
+            : o.nationalInfluence,
         })) ?? [],
       incumbency,
       useNationalInfluenceForReach: isPresidentialGeneral,

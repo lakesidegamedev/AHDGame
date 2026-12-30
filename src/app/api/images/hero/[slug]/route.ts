@@ -162,15 +162,16 @@ const HERO_URLS: Record<string, string> = {
 // Using a redirect instead of proxying eliminates function execution time and prevents timeouts.
 // Auth: public
 // Errors: 404
-export async function GET(
-  _request: NextRequest,
-  { params }: { params: Promise<{ slug: string }> }
-) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const url = HERO_URLS[slug];
   if (!url) {
     return new NextResponse("Not Found", { status: 404 });
   }
 
-  return NextResponse.redirect(url, { status: 307 });
+  // Self-hosted heroes live under /static and are served by whichever host
+  // handled the request (game or wiki). NextResponse.redirect only accepts an
+  // absolute URL, so resolve the path against the incoming request.
+  const target = url.startsWith("/") ? new URL(url, request.url) : url;
+  return NextResponse.redirect(target, { status: 307 });
 }

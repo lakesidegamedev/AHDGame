@@ -40,6 +40,7 @@ export async function loadSectorOperatingContext({
   context,
   governorConfig,
   isCeo,
+  isOperationsOfficer = false,
 }: {
   db: Db;
   sector: WithId<CorporateSector>;
@@ -47,7 +48,9 @@ export async function loadSectorOperatingContext({
   context: SectorDetailContext;
   governorConfig: WithId<GameConfig> | null;
   isCeo: boolean;
+  isOperationsOfficer?: boolean;
 }) {
+  const canManagePricing = isCeo || isOperationsOfficer || context.parentDirection != null;
   const {
     allTariffs,
     allSectorsRaw,
@@ -113,7 +116,7 @@ export async function loadSectorOperatingContext({
     // CEO only, and only when there is a fresh receipt to explain. Keyed by
     // the turn engine's own `${worldEpoch}:${turn}` id: the collection also
     // holds a per-epoch share doc and has no `turn` index.
-    isCeo
+    canManagePricing
       ? loadReceiptLanePrices(db, {
           worldEpochId: gameState?.worldEpochId,
           receiptTurn: sector.producerSettlement?.turn,
@@ -202,7 +205,7 @@ export async function loadSectorOperatingContext({
     sectorCountryId,
     eraUnitScale: sectorDetailUnitScale,
     corporation,
-    isCeo,
+    isCeo: canManagePricing,
     commodityPrices,
     ...balances,
     tariffBlend,

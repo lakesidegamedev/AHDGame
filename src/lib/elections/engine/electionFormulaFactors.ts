@@ -100,6 +100,13 @@ export function normalizedOrgShare(orgByParty: Map<string, number>, partyId: str
 export const ORG_WEIGHT_EXPONENT = 0.2;
 
 /**
+ * Org exponent for a president elected by one nationwide ballot. Every voter
+ * is reachable by the same party machine there, so a 45 to 12 Org lead is
+ * worth about 1.7:1 instead of 1.3:1.
+ */
+export const NATIONAL_BALLOT_ORG_EXPONENT = 0.4;
+
+/**
  * Org's contribution to a candidate's vote weight: the party's normalized
  * state Org share raised to `ORG_WEIGHT_EXPONENT` (diminishing-returns curve).
  *
@@ -110,12 +117,16 @@ export const ORG_WEIGHT_EXPONENT = 0.2;
  *    the gate is preserved, and swing-flow's `personalOrgFloor` still applies
  *    on top where wired).
  */
-export function orgVoteWeight(orgByParty: Map<string, number>, partyId: string): number {
+export function orgVoteWeight(
+  orgByParty: Map<string, number>,
+  partyId: string,
+  exponent: number = ORG_WEIGHT_EXPONENT
+): number {
   let total = 0;
   for (const value of orgByParty.values()) total += Math.max(0, value);
   if (total <= 0) return 1; // no Org data anywhere → neutral fallback
   const share = Math.max(0, orgByParty.get(partyId) ?? 0) / total;
-  return Math.pow(share, ORG_WEIGHT_EXPONENT);
+  return Math.pow(share, exponent);
 }
 
 /**

@@ -111,10 +111,12 @@ export function PhaseTag({
   inPrimary,
   isEnded,
   isUpcoming,
+  isRunoff,
 }: {
   inPrimary: boolean;
   isEnded: boolean;
   isUpcoming?: boolean;
+  isRunoff?: boolean;
 }) {
   if (isEnded)
     return (
@@ -136,7 +138,7 @@ export function PhaseTag({
     );
   return (
     <span className="rounded-full border border-success/30 bg-success/10 px-2.5 py-1 text-body-sm font-medium text-success">
-      General election
+      {isRunoff ? "Runoff" : "General election"}
     </span>
   );
 }

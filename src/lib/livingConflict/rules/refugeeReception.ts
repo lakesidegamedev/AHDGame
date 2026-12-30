@@ -27,6 +27,14 @@ export const YUGOSLAV_REFUGEE_RECEPTION: RefugeeReceptionSpec = {
   serviceDurationTurns: 24,
 };
 
+export const UKRAINE_REFUGEE_RECEPTION: RefugeeReceptionSpec = {
+  originCountryId: "UKR",
+  conflictKey: "russia_ukraine_security",
+  hostPopulationShare: 0.003,
+  annualServiceGdpPerCapitaShare: 0.2,
+  serviceDurationTurns: 24,
+};
+
 /** Climate displacement corridor: dynamic vulnerable origin resolved at decision time. */
 export const CLIMATE_REFUGEE_RECEPTION: RefugeeReceptionSpec = {
   originCountryId: "auto",
@@ -128,8 +136,8 @@ export function refugeeAdmissionAuthorization(
 export interface RefugeeReceptionOrder {
   _id: string;
   worldEpochId: string;
-  /** Set when a Crisis v2 effect raised this, so completion is recorded on the crisis instead of an interaction. */
-  origin?: "crisis";
+  /** Where completion is recorded: the crisis or the war that raised it, or an interaction when absent. */
+  origin?: "crisis" | "war";
   interactionId: string;
   crisisId: string;
   nodeId: string;
@@ -156,8 +164,8 @@ export interface RefugeeReceptionRoute {
 export interface RefugeeReceptionResult {
   _id: string;
   worldEpochId: string;
-  /** Set when a Crisis v2 effect raised this, so completion is recorded on the crisis instead of an interaction. */
-  origin?: "crisis";
+  /** Where completion is recorded: the crisis or the war that raised it, or an interaction when absent. */
+  origin?: "crisis" | "war";
   interactionId: string;
   crisisId: string;
   originCountryId: string;

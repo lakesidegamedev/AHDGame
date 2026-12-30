@@ -28,6 +28,7 @@ import { SA_ECONOMY } from "@/lib/countries/sa/economy";
 import { IR_ECONOMY } from "@/lib/countries/ir/economy";
 import { MX_ECONOMY } from "@/lib/countries/mx/economy";
 import { ZA_ECONOMY } from "@/lib/countries/za/economy";
+import { AR_ECONOMY } from "@/lib/countries/ar/economy";
 
 /** Maximum a single character may receive from party funds in one turn. */
 export const PLAYER_PAYOUT_CAP_PER_TURN: Partial<Record<CountryId, number>> = {
@@ -45,6 +46,7 @@ export const PLAYER_PAYOUT_CAP_PER_TURN: Partial<Record<CountryId, number>> = {
   IR: IR_ECONOMY.payoutCapPerTurn,
   MX: MX_ECONOMY.payoutCapPerTurn,
   ZA: ZA_ECONOMY.payoutCapPerTurn,
+  AR: AR_ECONOMY.payoutCapPerTurn,
 };
 
 /** Applied to any country not named above. */

@@ -6,6 +6,7 @@ import { makeCharacter } from "@/lib/test-utils/factories";
 import { CARDS } from "../actionsConstants";
 import type { ActionCardProps } from "../actionsTypes";
 import ActionCard from "./ActionCard";
+import ActionCardCompact from "./ActionCardCompact";
 
 vi.mock("@/contexts/AuthDataContext", () => ({
   useAuthMe: () => ({ user: { forexEnabled: false, character: { countryId: "US" } } }),
@@ -76,6 +77,36 @@ function renderCard(type: string, overrides: Partial<ActionCardProps> = {}) {
     </CurrencyProvider>
   );
 }
+
+describe("donor network at its top level", () => {
+  const projection = { label: "Donor level", from: "122", to: "123" };
+  it.each([
+    ["card", ActionCard],
+    ["row", ActionCardCompact],
+  ])("the %s shows the cap instead of a free next level", (_, Card) => {
+    const { container } = render(
+      <CurrencyProvider>
+        <Card
+          {...props("buildDonorBase")}
+          character={makeCharacter({ countryId: "US", actions: 20, donorBaseLevel: 122 })}
+          projection={projection}
+        />
+      </CurrencyProvider>
+    );
+    expect(container.textContent).toContain("Donor network is at its top level (75)");
+    expect(container.textContent).not.toContain("123");
+    expect(container.textContent).not.toContain("$0");
+  });
+
+  it("still prices the last level below the cap", () => {
+    const { container } = renderCard("buildDonorBase", {
+      character: makeCharacter({ countryId: "US", actions: 20, donorBaseLevel: 74 }),
+      projection,
+    });
+    expect(container.textContent).not.toContain("top level");
+    expect(container.textContent).toContain("123");
+  });
+});
 
 describe("ActionCard layout", () => {
   it("keeps the card heading mounted as its live details arrive", () => {

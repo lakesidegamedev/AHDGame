@@ -86,6 +86,8 @@ import mxClient from "./mx/data/clientConfig.json";
 import mxOffices from "./mx/data/officesClient.json";
 import zaClient from "./za/data/clientConfig.json";
 import zaOffices from "./za/data/officesClient.json";
+import arClient from "./ar/data/clientConfig.json";
+import arOffices from "./ar/data/officesClient.json";
 
 /**
  * Every configured country, in registry order. Includes the latent secession
@@ -135,6 +137,7 @@ export const CLIENT_COUNTRY_IDS: readonly CountryId[] = [
   "IR",
   "MX",
   "ZA",
+  "AR",
 ];
 
 function restoreClearedValue(value: unknown): unknown {
@@ -195,6 +198,7 @@ export const CLIENT_FILES = {
   IR: irClient,
   MX: mxClient,
   ZA: zaClient,
+  AR: arClient,
 } as Record<CountryId, CountryClientFile>;
 
 export const OFFICE_FILES = {
@@ -241,4 +245,5 @@ export const OFFICE_FILES = {
   IR: irOffices,
   MX: mxOffices,
   ZA: zaOffices,
+  AR: arOffices,
 } as Record<CountryId, CountryOfficesFile>;

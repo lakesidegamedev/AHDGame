@@ -3,6 +3,11 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { apiErrorText } from "@/lib/errors/catalog";
+import {
+  AID_PRIORITY_EFFECTS,
+  type AidPriority,
+  TRADE_ENVOY_EFFECTS,
+} from "@/lib/cabinet/foreignSettingEffects";
 
 interface CurrentSettings {
   targetCountryId: string | null;
@@ -18,21 +23,32 @@ interface ForeignSecPanelsProps {
   onUpdate: () => void;
 }
 
+const signed = (value: number) => (value > 0 ? `+${value}` : `${value}`);
+
+function describeAid(id: AidPriority, label: string, metric: string): string {
+  const effects = AID_PRIORITY_EFFECTS[id];
+  return `${signed(effects[metric])} ${label}, ${signed(effects["governance.budgetBalance"])} budget balance.`;
+}
+
 const AID_PRIORITIES = [
   {
     id: "economic",
     label: "Economic development",
-    description: "Focus overseas aid on economic growth programmes and trade partnerships.",
+    description: describeAid("economic", "economic growth", "economic.gdpGrowth"),
   },
   {
     id: "humanitarian",
     label: "Humanitarian aid",
-    description: "Prioritise emergency relief and humanitarian assistance abroad.",
+    description: describeAid("humanitarian", "public trust", "governance.publicTrust"),
   },
   {
     id: "security",
     label: "Security cooperation",
-    description: "Channel aid into security partnerships and peacekeeping contributions.",
+    description: describeAid(
+      "security",
+      "public safety confidence",
+      "publicSafety.publicSafetyConfidence"
+    ),
   },
 ] as const;
 
@@ -123,8 +139,8 @@ export function ForeignSecPanels({
         <div className="mb-4">
           <h2 className="text-heading font-semibold text-foreground">Trade envoy</h2>
           <p className="mt-1 text-body text-muted">
-            Designate a bilateral trade partner to receive a focused diplomatic and trade
-            relationship bonus.
+            Send a trade envoy to one partner country. While an envoy is posted, your trade balance
+            gains {signed(TRADE_ENVOY_EFFECTS["economic.tradeBalance"])} each turn.
           </p>
         </div>
 
@@ -182,7 +198,8 @@ export function ForeignSecPanels({
         <div className="mb-4">
           <h2 className="text-heading font-semibold text-foreground">Aid priority</h2>
           <p className="mt-1 text-body text-muted">
-            Set the strategic focus for the country&apos;s overseas development assistance.
+            Choose what overseas aid is for. Each choice helps one national measure and costs a
+            little of the budget balance, every turn.
           </p>
         </div>
 

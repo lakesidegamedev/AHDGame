@@ -67,11 +67,11 @@ function conditionAverage(board: ResetMetricBoardResponse, category?: string): n
   return scores.reduce((total, score) => total + score, 0) / scores.length;
 }
 
-function valueLabel(metric: ResetMetricRow, countryId: ResetMetricCountry) {
+function valueLabel(metric: ResetMetricRow, countryId: ResetMetricCountry, preset?: string | null) {
   const value = metric.observation.value;
   if (value === null) return "Unavailable";
   if (metric.id === "02") {
-    const symbol = getCurrencyPrefix(countryId);
+    const symbol = getCurrencyPrefix(countryId, undefined, preset);
     const formatted = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(value);
     return `${symbol}${currencySymbolSep(symbol)}${formatted}`;
   }
@@ -107,7 +107,7 @@ export function ResetMetricCompare({
 }) {
   const homeKey = targetKey(home.countryId, home.regionId);
   const isNational = home.scope === "national";
-  const { resetV2Countries } = useWorldFlags();
+  const { resetV2Countries, preset } = useWorldFlags();
   const nationalCountries = useMemo(() => {
     const active = resetV2Countries.filter(isResetV2Country);
     return active.includes(home.countryId) ? active : [home.countryId, ...active];
@@ -390,7 +390,7 @@ export function ResetMetricCompare({
                               {comparisonMetric ? (
                                 <div>
                                   <div className="text-body-sm tabular-nums text-foreground">
-                                    {valueLabel(comparisonMetric, column.countryId)}
+                                    {valueLabel(comparisonMetric, column.countryId, preset)}
                                   </div>
                                   <div className="text-body-sm font-medium text-muted">
                                     <Score value={comparisonMetric.conditionScore} /> condition

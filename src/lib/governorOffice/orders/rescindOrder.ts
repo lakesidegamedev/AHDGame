@@ -4,6 +4,7 @@ import type { Db, ObjectId } from "mongodb";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { buildOrderRevertPolicyFields } from "./revertPolicy";
 import { applyTaxRateChange } from "@/lib/legislation/enactTaxRate";
+import { orderTaxStillInForce } from "./orderTaxStillInForce";
 import { legislationTypesCollection } from "@/lib/db/repositories/legislationTypes";
 import { statePoliciesCollection } from "@/lib/db/repositories/statePolicies";
 import { governorExecutiveOrdersCollection } from "@/lib/db/repositories/governorExecutiveOrders";
@@ -73,7 +74,8 @@ export async function rescindOrder(
       if (
         order.taxRateBefore !== undefined &&
         legislationType &&
-        (legislationType.taxSlider || legislationType.taxRateChange)
+        (legislationType.taxSlider || legislationType.taxRateChange) &&
+        (await orderTaxStillInForce(db, order, legislationType))
       ) {
         await applyTaxRateChange(
           db,

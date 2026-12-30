@@ -84,6 +84,15 @@ const EXPANDED_INCOME_TAX_SPECS: readonly ExpandedIncomeTaxSpec[] = [
     description: "South Africa's national progressive personal income tax brackets.",
     standardRate: 35,
   },
+  {
+    scope: "ar",
+    id: "ar_income_tax_rate",
+    name: "Ley de Impuesto a las Ganancias",
+    chamber: "arDeputy",
+    chamberLabel: "Chamber of Deputies",
+    description: "Argentina's federal personal income tax rate schedule.",
+    standardRate: 18,
+  },
 ];
 
 function buildIncomeTaxLaw(spec: ExpandedIncomeTaxSpec): LegislationType {

@@ -589,6 +589,7 @@ export function applyHouseholdSpendingPowerAndRamp(input: {
   newHouseholdIncomeRows: readonly NewHouseholdIncomeRow[];
   availableBroadMoneyAnchorByCountry?: ReadonlyMap<string, number>;
   householdOpening: Map<string, number>;
+  pensionTransfers?: readonly { walletId: string; amount: number }[];
 }) {
   const localPerAnchorForPower = new Map(
     [...input.budgetCurrencyByCountry].flatMap(([countryId, code]) => {
@@ -607,6 +608,22 @@ export function applyHouseholdSpendingPowerAndRamp(input: {
       },
     ])
   );
+  const guard = input.env.pensionSupportGuardEnabled === true;
+  const pensions = new Map<string, number>();
+  if (guard) {
+    for (const row of input.pensionTransfers ?? []) {
+      pensions.set(row.walletId, (pensions.get(row.walletId) ?? 0) + row.amount);
+    }
+  }
+  const adjustments = guard
+    ? new Map(
+        Array.from(
+          input.householdWallets.values(),
+          ({ accountId }) =>
+            [accountId, { multiplier: 1, protectedPension: pensions.get(accountId) ?? 0 }] as const
+        )
+      )
+    : undefined;
   const rawSpendingPowerRows =
     householdSpendingPowerOn(input.env) || input.plan?.active === true
       ? spendingPowerTopUps({
@@ -616,6 +633,7 @@ export function applyHouseholdSpendingPowerAndRamp(input: {
           plantsByState: input.spendingPowerPlants,
           incomeByWallet: input.householdIncome,
           cashByWallet: input.householdOpening,
+          adjustments,
           turn: input.turn,
           startTurn: input.env.householdSpendingPowerStartTurn ?? input.turn,
           rampTurns: input.plan?.active ? 0 : input.env.householdSpendingPowerRampTurns,

@@ -69,6 +69,12 @@ async function createConsentBill(
         partyId,
         side,
       })),
+      ...(args.ref.exitNegotiation?.status === "agreed"
+        ? {
+            negotiatedTermsRevision: args.ref.exitNegotiation.revision,
+            termsSnapshot: args.ref.exitNegotiation.terms,
+          }
+        : {}),
     },
     proposedAt: now,
     votingStartedAt: now,

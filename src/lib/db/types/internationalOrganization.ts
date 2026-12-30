@@ -148,6 +148,11 @@ export interface OrganizationLegislation {
   aidRecipientCountryId?: CountryId;
   /** `aid_package`: transfer size in the org fund's (founding) currency. */
   aidAmount?: number;
+  /**
+   * `aid_package`: whether the package paid out on passage. `false` means the
+   * pooled fund was short: the resolution is terminated and no money moved.
+   */
+  aidDisbursed?: boolean;
   /** `set_dues`: proposed new annual dues rate (fraction of member GDP). */
   duesRateAnnual?: number;
   /** `directive`: catalog key (see `DIRECTIVE_CATALOG`) of the bloc policy passed. */

@@ -50,6 +50,8 @@ export {
   calcRdScoreAfterTurn,
   rdMoraleFactor,
   managementOverheadPp,
+  sprawlLimits,
+  effectiveSprawlSectorWeight,
   getSprawlModifier,
   getLogisticsShippingMultiplier,
   isSprawlExemptSectorType,

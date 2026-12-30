@@ -16,6 +16,7 @@ import type { PoliticalParty } from "@/lib/db/types/party";
 import type { CountryId } from "@/lib/constants/countries";
 import { prunePurgeRejoinBlocks } from "@/lib/parties/antiAbuseGuards";
 import { isPermanentlyBannedFromParty } from "@/lib/parties/rules/memberExpulsion";
+import { computePartySwitchBacklash } from "@/lib/parties/rules/partySwitchBacklash";
 import { emitPartyMembershipEvent, buildPartyEventSnapshots } from "@/lib/parties/membershipEvents";
 import { withPartyTerritoryMutation } from "./territoryMutation";
 import { canCharacterJoinParty } from "./partyFrontier";
@@ -108,6 +109,52 @@ async function applyCharacterPartyJoinInTransaction(
       }
       const partyIdStr = String(party.sequentialId);
       const oldParty = character.party;
+      let oldPartyPos: { economicPosition: number; socialPosition: number } | null = null;
+      if (
+        oldParty &&
+        oldParty !== "independent" &&
+        !consumeFreePartyMove &&
+        !args.skipGeographyCheck
+      ) {
+        const oldSeq = Number.parseInt(oldParty, 10);
+        if (Number.isInteger(oldSeq) && String(oldSeq) === oldParty) {
+          const oldDoc = await politicalPartiesCollection(db).findOne(
+            { countryId: character.countryId ?? countryId, sequentialId: oldSeq },
+            { projection: { economicPosition: 1, socialPosition: 1 } }
+          );
+          if (oldDoc) {
+            oldPartyPos = {
+              economicPosition: oldDoc.economicPosition,
+              socialPosition: oldDoc.socialPosition,
+            };
+          }
+        }
+      }
+      const backlash = computePartySwitchBacklash({
+        oldPartyId: oldParty,
+        newPartyId: partyIdStr,
+        oldPartyPos,
+        newPartyPos: {
+          economicPosition: party.economicPosition,
+          socialPosition: party.socialPosition,
+        },
+        holdsOffice: character.currentOffice != null,
+        consumeFreePartyMove,
+        isStaffOverride: args.skipGeographyCheck,
+      });
+      const hasBacklash =
+        backlash.favorabilityDelta !== 0 ||
+        backlash.infamyDelta !== 0 ||
+        backlash.politicalInfluenceDelta !== 0;
+      const nextFavorability = Math.max(
+        0,
+        Math.min(100, (character.favorability ?? 50) + backlash.favorabilityDelta)
+      );
+      const nextInfamy = Math.max(0, Math.min(100, (character.infamy ?? 0) + backlash.infamyDelta));
+      const nextPoliticalInfluence = Math.max(
+        0,
+        (character.politicalInfluence ?? 0) + backlash.politicalInfluenceDelta
+      );
 
       // Update character's party and reset party influence.
       // `partyJoinedAt` is the third anchor of the 24-hour new-character
@@ -126,6 +173,13 @@ async function applyCharacterPartyJoinInTransaction(
               character.purgeRejoinBlocks,
               currentTurn
             ).filter((b) => !(b.partyId === partyIdStr && b.countryId === countryId)),
+            ...(hasBacklash
+              ? {
+                  favorability: nextFavorability,
+                  infamy: nextInfamy,
+                  politicalInfluence: nextPoliticalInfluence,
+                }
+              : {}),
             ...(consumeFreePartyMove ? { freePartyMoveUsedAt: now } : {}),
           },
           // The leadership tenure exemption is scoped to the party a character

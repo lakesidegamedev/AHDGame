@@ -16,6 +16,7 @@ import type { Db } from "@/lib/mongodb";
 import type { Campaign } from "@/lib/db/types/campaign";
 import type { Election, ElectionCandidate } from "@/lib/db/types/election";
 import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
+import { resolveVpIds } from "@/lib/elections/resolution/resolveVpIds";
 import { seatPresidentialExecutive } from "@/lib/elections/resolution/presidentExecutiveSeating";
 import {
   resolveNigeriaPresidentialResult,
@@ -206,8 +207,7 @@ export async function resolveNGPresidentElection(
     await seatPresidentialExecutive(db, {
       election,
       winnerCandidate,
-      vpCharId: winnerCandidate.runningMateId,
-      vpNppId: undefined,
+      ...(await resolveVpIds(db, election, winnerCandidate)),
       now,
       turn: currentTurn,
     });

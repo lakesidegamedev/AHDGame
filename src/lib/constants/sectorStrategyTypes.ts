@@ -16,6 +16,12 @@ export const STRATEGY_COOLDOWN_TURNS = 12;
  */
 export const PARENT_DIRECTED_STRATEGY_PROTECTION_TURNS = STRATEGY_COOLDOWN_TURNS * 2;
 
+/**
+ * Turns, from initiation, that a pricing choice set by a controlling parent's
+ * CEO is shielded from the subsidiary's AI manager (48 turns = one game year).
+ */
+export const PARENT_DIRECTED_PRICING_PROTECTION_TURNS = 48;
+
 /** Fraction of daily revenue charged when initiating a strategy change */
 export const STRATEGY_RETOOL_COST_FRACTION = 0.25;
 

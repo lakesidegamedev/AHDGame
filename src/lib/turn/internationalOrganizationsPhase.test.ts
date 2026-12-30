@@ -110,6 +110,10 @@ vi.mock("@/lib/internationalOrganizations/aid", () => ({
   payOrganizationAid: vi.fn().mockResolvedValue(false),
 }));
 
+vi.mock("@/lib/alignment/commands/queueAidAlignment", () => ({
+  queueAidAlignmentPull: vi.fn().mockResolvedValue(true),
+}));
+
 // Admission writes memberships and clears withdrawal tombstones across three
 // collections; the resolver's contract here is that it calls it, not how it writes.
 vi.mock("@/lib/internationalOrganizations/joinApplication", () => ({
@@ -569,6 +573,15 @@ describe("internationalOrganizationsPhase", () => {
     const result = await processInternationalOrganizationsTurn(stubDb(), 10);
 
     expect(result.legislationResolved).toBe(1);
+    expect(legislationUpdateOne).toHaveBeenCalledWith(
+      { _id: expect.anything() },
+      {
+        $set: expect.objectContaining({
+          status: "terminated",
+          aidDisbursed: false,
+        }),
+      }
+    );
     expect(service.recordOrgHistoryEvent).toHaveBeenCalledWith(
       expect.anything(),
       "JO",
@@ -576,6 +589,72 @@ describe("internationalOrganizationsPhase", () => {
       "UN aid to JO could not be disbursed \u2014 the fund was short.",
       expect.anything()
     );
+  });
+
+  it("marks a funded aid package disbursed and leaves it active", async () => {
+    const legislationUpdateOne = vi.fn().mockResolvedValue({ modifiedCount: 1 });
+    const collections = await import("@/lib/db/collections");
+    const service = await import("@/lib/internationalOrganizations/service");
+    const aid = await import("@/lib/internationalOrganizations/aid");
+    const alignment = await import("@/lib/alignment/commands/queueAidAlignment");
+    const { getAllCountryAccess } = await import("@/lib/countryAccess");
+
+    vi.mocked(aid.payOrganizationAid).mockResolvedValueOnce(true);
+    vi.mocked(getAllCountryAccess).mockResolvedValue(accessSilencing("JO") as never);
+    vi.mocked(collections.getOrganizationProposalsCollection).mockResolvedValue({
+      find: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
+      updateOne: vi.fn(),
+    } as never);
+    vi.mocked(collections.getOrganizationMembershipsCollection).mockResolvedValue({
+      updateOne: vi.fn(),
+      find: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
+    } as never);
+    vi.mocked(collections.getOrganizationLegislationCollection).mockResolvedValue({
+      find: vi
+        .fn()
+        .mockReturnValueOnce({
+          toArray: vi.fn().mockResolvedValue([
+            {
+              _id: new ObjectId("507f1f77bcf86cd7994390d1"),
+              organizationId: "UN",
+              type: "aid_package",
+              aidRecipientCountryId: "JO",
+              aidAmount: 1_000,
+              parties: [],
+              proposingCountryId: "US",
+              proposedByCharacterId: new ObjectId("507f1f77bcf86cd7994390d2"),
+              status: "pending",
+              closesOnTurn: 10,
+              votes: [{ countryId: "US", vote: "yes" }],
+            },
+          ]),
+        })
+        .mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
+      updateOne: legislationUpdateOne,
+      updateMany: vi.fn().mockResolvedValue({ modifiedCount: 0 }),
+    } as never);
+    vi.mocked(collections.getOrganizationLeadershipElectionsCollection).mockResolvedValue({
+      find: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
+      updateOne: vi.fn(),
+    } as never);
+    vi.mocked(collections.getOrganizationLeadershipCollection).mockResolvedValue({
+      updateOne: vi.fn(),
+    } as never);
+    vi.mocked(service.getMembers).mockResolvedValue(["US", "JO"]);
+
+    const result = await processInternationalOrganizationsTurn(stubDb(), 10);
+
+    expect(result.legislationResolved).toBe(1);
+    expect(alignment.queueAidAlignmentPull).toHaveBeenCalled();
+    expect(legislationUpdateOne).toHaveBeenCalledWith(
+      { _id: expect.anything() },
+      { $set: { aidDisbursed: true } }
+    );
+    expect(legislationUpdateOne).not.toHaveBeenCalledWith(
+      { _id: expect.anything() },
+      { $set: expect.objectContaining({ status: "terminated" }) }
+    );
+    expect(service.recordOrgHistoryEvent).not.toHaveBeenCalled();
   });
 
   it("funds a passed agency programme when the fund covers it", async () => {

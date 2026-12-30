@@ -70,8 +70,9 @@ const outcomes: GlobalResponseOutcome[] = [
     trackDeltas: { reform: 35, adjustment: 15, displacement: -12, backlash: -12 },
     effectsByRole: {
       belligerent: [
-        cfx("flat", "metric", "economic", "unemploymentRate", -0.004, "Transition package"),
-        cfx("flat", "approval", "government", "overall", 0.01, "Transition package"),
+        cfx("flat", "metric", "economic", "unemploymentRate", -0.015, "Transition package"),
+        cfx("flat", "metric", "social", "socialCohesion", 0.03, "Transition package"),
+        cfx("flat", "approval", "government", "overall", 0.03, "Transition package"),
       ],
     },
     wireMessage: "A full transition package eases the AI labour shock.",
@@ -86,7 +87,7 @@ const outcomes: GlobalResponseOutcome[] = [
     trackDeltas: { reform: 22, adjustment: 12, displacement: -8, backlash: -4 },
     effectsByRole: {
       belligerent: [
-        cfx("flat", "metric", "economic", "unemploymentRate", -0.003, "Retraining placements"),
+        cfx("flat", "metric", "economic", "unemploymentRate", -0.01, "Retraining placements"),
       ],
     },
     wireMessage: "Governments fund retraining for workers displaced by automation.",
@@ -101,8 +102,8 @@ const outcomes: GlobalResponseOutcome[] = [
     trackDeltas: { reform: 15, backlash: -14, displacement: -3 },
     effectsByRole: {
       belligerent: [
-        cfx("flat", "metric", "economic", "wageGrowth", 0.002, "Wage insurance"),
-        cfx("flat", "approval", "government", "overall", 0.01, "Wage insurance"),
+        cfx("flat", "metric", "economic", "wageGrowth", 0.008, "Wage insurance"),
+        cfx("flat", "approval", "government", "overall", 0.025, "Wage insurance"),
       ],
     },
     wireMessage: "Wage insurance cushions workers displaced by automation.",
@@ -133,10 +134,10 @@ const outcomes: GlobalResponseOutcome[] = [
     trackDeltas: { displacement: 8, backlash: 10, adjustment: 4 },
     effectsByRole: {
       belligerent: [
-        cfx("flat", "metric", "economic", "unemploymentRate", 0.006, "Automation layoffs"),
-        cfx("flat", "metric", "economic", "wageGrowth", -0.004, "Automation wage pressure"),
-        cfx("flat", "approval", "government", "overall", -0.015, "Automation layoffs"),
-        cfx("flat", "metric", "social", "socialCohesion", -0.02, "Anti-automation populism"),
+        cfx("flat", "metric", "economic", "unemploymentRate", 0.025, "Automation layoffs"),
+        cfx("flat", "metric", "economic", "wageGrowth", -0.015, "Automation wage pressure"),
+        cfx("flat", "approval", "government", "overall", -0.045, "Automation layoffs"),
+        cfx("flat", "metric", "social", "socialCohesion", -0.05, "Anti-automation populism"),
       ],
     },
     wireMessage: "Automation layoffs spread while governments leave the market to adjust.",

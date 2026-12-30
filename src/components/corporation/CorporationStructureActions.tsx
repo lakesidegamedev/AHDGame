@@ -20,6 +20,11 @@ import { useCurrency } from "@/contexts/CurrencyContext";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { CorporationDetail } from "./CorporationPageTypes";
 import { InlineStatus, KVRow, SmallButton } from "./dense/DenseKit";
+import {
+  boardModeEffects,
+  resolveBoardMode,
+  type BoardMode,
+} from "@/lib/corporations/board/boardMode";
 import { GovernanceRow } from "./ceo/GovernanceRow";
 
 interface Props {
@@ -85,6 +90,7 @@ function GoPublicCard({
   onRefresh: () => void;
 }) {
   const [floatPct, setFloatPct] = useState<number>(25);
+  const [boardMode, setBoardMode] = useState<BoardMode>(resolveBoardMode(corporation.boardMode));
   const [dualClass, setDualClass] = useState(false);
   const [superMultiplier, setSuperMultiplier] = useState<number>(SUPERSHARE_MAX_MULTIPLIER);
   const [highFloatAck, setHighFloatAck] = useState(false);
@@ -142,6 +148,7 @@ function GoPublicCard({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           floatPct,
+          boardMode,
           ...(dualClass ? { superShareMultiplier: superMultiplier } : {}),
         }),
       });
@@ -293,6 +300,36 @@ function GoPublicCard({
             </span>
           </label>
         )}
+
+        <div className="space-y-1.5">
+          <div className="text-body-sm font-medium text-muted">Board governance</div>
+          <div className="grid max-w-md grid-cols-3 gap-2">
+            {(
+              [
+                { id: "none", label: "No board" },
+                { id: "simplified", label: "Simplified" },
+                { id: "full", label: "Full board" },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setBoardMode(opt.id)}
+                aria-pressed={boardMode === opt.id}
+                className={`rounded-lg border px-2.5 py-1.5 text-body-sm font-medium transition-colors ${
+                  boardMode === opt.id
+                    ? "border-primary bg-primary/10 text-foreground"
+                    : "border-card-border text-muted hover:bg-card-elevated"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          <p className="text-caption text-muted">
+            {boardModeEffects({ mode: boardMode, isPublic: true }).summary}
+          </p>
+        </div>
 
         <SmallButton
           tone="primary"

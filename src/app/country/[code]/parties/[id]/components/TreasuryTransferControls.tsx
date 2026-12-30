@@ -5,7 +5,7 @@ import { type CountryId } from "@/lib/constants/countriesCore";
 import { getCountryClientConfig } from "@/lib/constants/countryClientConfig";
 import { getNationalPartyTransferTargets } from "@/lib/countries/ie/data/transferTargets";
 import type { TreasuryAction } from "./treasuryReducer";
-import { fmt } from "./helpers";
+import { useFmt } from "./helpers";
 import { partyApiUrl } from "@/lib/urls";
 import {
   getEffectivePlayerPayoutCap,
@@ -34,6 +34,7 @@ export function TreasuryTransferControls({
   onTransfer,
   onSendToMember,
 }: TreasuryTransferControlsProps) {
+  const fmt = useFmt();
   const countryConfig = getCountryClientConfig(countryId as CountryId);
 
   const [fetchedRegions, setFetchedRegions] = useState<{

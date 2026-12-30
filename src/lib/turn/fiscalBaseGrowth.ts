@@ -20,6 +20,7 @@ import {
   sanitizeStateTaxBases,
   type TaxBaseGravityContext,
 } from "@/lib/budget/revenue";
+import { loadBackgroundBudgetSources } from "@/lib/budget/backgroundBudget";
 import { federalSurplus } from "@/lib/budget/federalSurplus";
 import type { GameConfig } from "@/lib/db/types/gameConfig";
 import { TURNS_PER_YEAR } from "@/lib/constants/calendar";
@@ -179,6 +180,9 @@ export async function processFiscalBaseGrowth(
     liveCountries.has(String(b.countryId ?? b._id))
   );
 
+  // A background country's receipts come from its macro economy, not these bases.
+  const backgroundBudgets = await loadBackgroundBudgetSources(db);
+
   const metricsById = new Map(allStateMetrics.map((m) => [String(m._id), m]));
   const stateBudgetById = new Map(stateBudgets.map((b) => [String(b._id), b]));
   const statesByCountry = new Map<string, typeof states>();
@@ -328,7 +332,7 @@ export async function processFiscalBaseGrowth(
         }
       }
       const rates = grownBases && normalizeFederalTaxRates(budget.taxRates);
-      if (rates) {
+      if (rates && !(backgroundBudgets.has(countryId) && budget.debt)) {
         const grownBudget = {
           ...budget,
           taxBases: grownBases,

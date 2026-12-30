@@ -33,6 +33,7 @@ export const DELIVERY_OF: Record<NotificationType, NotificationDelivery> = {
   corp_sector_sold: "push",
   corp_sector_attacked: "push",
   corp_nationalization_notice: "push",
+  corp_licence_action: "push",
   corp_nationalization_risk: "push",
   corp_hostile_takeover_available: "push",
   treaty_defence_invoked: "push",

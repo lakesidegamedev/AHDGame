@@ -6,6 +6,7 @@ import {
   type CharacterStats,
   type StatKey,
 } from "./statsConstants";
+import { MAX_DONOR_BASE_LEVEL } from "@/lib/utils/fundGeneration";
 
 /**
  * Character signals used to derive a sensible suggested stat build for a
@@ -16,7 +17,7 @@ export interface SuggestBuildInput {
   /** Corporations the character owns (CEO of). */
   corpsOwned?: number;
   isCeo?: boolean;
-  /** donorBaseLevel 0–75. */
+  /** donorBaseLevel 0–250. */
   donorBaseLevel?: number;
   /** Campaign funds (local units). */
   campaignFunds?: number;
@@ -37,7 +38,7 @@ const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n
 /** Raw, non-negative weight per stat derived from character signals. */
 function rawWeights(input: SuggestBuildInput): Record<StatKey, number> {
   const corps = Math.max(0, input.corpsOwned ?? 0);
-  const donor = clamp(input.donorBaseLevel ?? 0, 0, 75);
+  const donor = clamp(input.donorBaseLevel ?? 0, 0, MAX_DONOR_BASE_LEVEL);
   const funds = Math.max(0, input.campaignFunds ?? 0);
   const fav = clamp(input.favorability ?? 0, 0, 100);
   const pi = clamp(input.politicalInfluence ?? 0, 0, 100);
@@ -50,7 +51,7 @@ function rawWeights(input: SuggestBuildInput): Record<StatKey, number> {
     // A small base weight on every stat keeps a zero-signal build balanced and
     // ensures Energy (the "remainder" stat) is never starved.
     businessAcumen: 0.5 + office * 0 + (input.isCeo ? 5 : 0) + Math.min(corps * 2, 10),
-    fundraising: 0.5 + (donor / 75) * 10 + Math.min(funds / 100_000, 10),
+    fundraising: 0.5 + (donor / MAX_DONOR_BASE_LEVEL) * 10 + Math.min(funds / 100_000, 10),
     charisma: 0.5 + fav / 10 + pi / 10,
     statecraft: 0.5 + office * 5 + leader * 5,
     intellect: 0.5 + Math.min(career, 20) * 0.25 + Math.min(polls, 20) * 0.25,

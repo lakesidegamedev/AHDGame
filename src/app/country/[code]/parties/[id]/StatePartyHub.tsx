@@ -43,7 +43,7 @@ import { useStatePartyData } from "@/app/country/[code]/region/[id]/party/[party
 import { useStatePartyTreasuryActions } from "@/app/country/[code]/region/[id]/party/[partyId]/components/useStatePartyTreasuryActions";
 import {
   getOrgLabel,
-  fmt as stateFmt,
+  useFmt as useStateFmt,
 } from "@/app/country/[code]/region/[id]/party/[partyId]/components/helpers";
 import type { MainTab as StateMainTab } from "@/app/country/[code]/region/[id]/party/[partyId]/components/types";
 import type { StatePartyAnalyticsPayload } from "@/lib/partyAnalytics/types";
@@ -326,6 +326,7 @@ export function PartyHubChrome({
 }
 
 export function StatePartyHub({ scope }: { scope: Extract<PartyHubScope, { kind: "state" }> }) {
+  const stateFmt = useStateFmt();
   const { countryCode: code, partyId, regionId } = scope;
   const countryCode = code.toUpperCase();
   const stateId = scope.stateId.toUpperCase();

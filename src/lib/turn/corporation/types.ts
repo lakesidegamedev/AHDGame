@@ -260,6 +260,8 @@ export interface CorporationLookups {
     string,
     import("@/lib/stores/rules/stock/conglomerateScope").ConglomerateScopeEffect
   >;
+  /** Sprawl slots per corporation id: each site counts by its size, at least 0.20 and at most 1. */
+  corpSectorSprawlWeightByCorpId?: Map<string, number>;
   /** gameConfig.fundedOverheadStage; absent = on (1), 0 = off. */
   fundedOverheadStage?: number;
   /** gameConfig.fundedHeadcountStage; absent = off. */

@@ -20,6 +20,8 @@ import {
   nationalMarginFromRegions,
   regionWeightedConditionMargins,
 } from "@/lib/country/rules/approvalBreakdown";
+import type { TurnMove } from "@/lib/approval/rules/approvalMove";
+import { WhyThisMoved } from "@/components/ui/WhyThisMoved";
 import { NetEffectTotals } from "@/components/approval/NetEffectTotals";
 import { approvalText, toneForDelta, toneText } from "@/lib/ui/tone";
 import { formatPercent, formatScore } from "@/lib/ui/numbers";
@@ -48,6 +50,7 @@ interface ApprovalApiResponse {
   modifiers?: ActiveModifier[];
   stateAverage?: number;
   nationalAdjustments?: ActiveModifier[];
+  lastMove?: TurnMove | null;
 }
 
 export function historyTitle(h: {
@@ -170,6 +173,7 @@ export default function ApprovalClient({ initialMetrics, initialApproval }: Appr
     });
 
   const history = approvalData?.history ?? [];
+  const lastMove = approvalData?.lastMove;
 
   // Regional conditions are already inside the state numbers; national
   // adjustments are applied after the state average. They are listed apart and
@@ -357,6 +361,15 @@ export default function ApprovalClient({ initialMetrics, initialApproval }: Appr
                   )}
                 </div>
               </div>
+            )}
+
+            {lastMove && lastMove.reasons.length > 0 && (
+              <WhyThisMoved
+                title="Why approval moved"
+                summary={`Turn ${lastMove.turn} against the turn before, in points.`}
+                totalDelta={lastMove.total}
+                reasons={lastMove.reasons}
+              />
             )}
 
             {/* Active Effects / Modifiers */}

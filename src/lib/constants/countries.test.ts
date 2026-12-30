@@ -414,6 +414,12 @@ describe("JP Regional Council office type", () => {
     expect(getPartyStrengthWeight("JP", "regionalCouncil")).toBe(0.85);
   });
 
+  it("never lets a counted race weigh zero, and reads the era's own weight", () => {
+    // Turkey's president is ceremonial in the base config and elected by 2027.
+    expect(getPartyStrengthWeight("TR", "president", "2027-default")).toBe(1);
+    expect(getPartyStrengthWeight("TR", "president")).toBeGreaterThan(0);
+  });
+
   it("includes the Regional Council in JP's admin region-appointable seats", () => {
     const specs = getRegionAppointableSeats("JP");
     const sub = specs.find((s) => s.kind === "subNationalChamber");

@@ -83,6 +83,23 @@ describe("sector action visibility", () => {
     expect(screen.queryByText("Pricing posture")).toBeNull();
   });
 
+  it("lets a directing parent CEO edit pricing without exposing CEO-only site supply rules", () => {
+    render(
+      <PricingPanel
+        corporationId="corp"
+        sectorId="sector"
+        isCeo={false}
+        canEditPricing
+        pricing={pricing}
+        sellOutsideFirst={false}
+      />
+    );
+    expect(screen.getByRole("button", { name: "Market" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Auto: Smart Market" })).toBeTruthy();
+    expect(screen.queryByText("Sales & supply rules")).toBeNull();
+    expect(screen.queryByRole("switch")).toBeNull();
+  });
+
   it("labels output sent to own sites apart from the sold share", () => {
     render(
       <PricingPanel

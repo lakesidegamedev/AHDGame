@@ -6,6 +6,7 @@ import type { MarketAccount } from "./rules";
 import {
   ProducerCashOverdrawError,
   producerCashChangeMap,
+  producerCashOverdrawTolerance,
   producerCashSnapshotTolerance,
   type ProducerCashChange,
   type ProducerCashOverdraw,
@@ -67,7 +68,7 @@ export function producerCashTransition(input: {
         throw new Error(`Producer cash changes differ from the closing snapshot (account ${id})`);
       // Spending past the opening balance is an overdraw, reported with the
       // account so the caller can keep it out of buying and clear again.
-      if (expected < -1e-7) {
+      if (expected < -producerCashOverdrawTolerance(cash)) {
         overdrawnByChange.add(id);
         continue;
       }
@@ -146,7 +147,11 @@ export function producerCashTransition(input: {
     // spend and drop dust, or one negative balance stops every turn.
     const spendableLocal = Math.max(0, binding.openingCashLocal);
     if (change < 0 && amount > spendableLocal) {
-      const dust = Math.max(1e-7, 1e-7 * binding.localPerAnchor, spendableLocal * 1e-12);
+      const dust = Math.max(
+        1e-7,
+        producerCashOverdrawTolerance(cash) * binding.localPerAnchor,
+        spendableLocal * 1e-12
+      );
       if (amount - spendableLocal > dust) {
         overdrawn.push({
           accountId: id,

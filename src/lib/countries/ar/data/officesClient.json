@@ -1,0 +1,57 @@
+{
+  "config": {
+    "governmentType": "presidential",
+    "regionLabel": "Macro-Region",
+    "legislature": {
+      "name": "National Congress of Argentina",
+      "upperChamber": {
+        "key": "arSenate",
+        "name": "Senate of the Nation",
+        "shortName": "Senate",
+        "seats": 72,
+        "description": "72-member Senate giving three senators to each province and Buenos Aires City for six-year terms."
+      },
+      "lowerChamber": {
+        "key": "arDeputy",
+        "name": "Chamber of Deputies",
+        "shortName": "Deputies",
+        "seats": 257,
+        "description": "257-member Chamber of Deputies elected by proportional representation across the provinces for four-year terms."
+      }
+    },
+    "officeTypes": [
+      {
+        "key": "president",
+        "label": "President",
+        "labelPlural": "Presidents",
+        "isExecutive": true,
+        "isSubNational": false,
+        "isHeadOfState": true
+      },
+      {
+        "key": "arDeputy",
+        "label": "National Deputy",
+        "labelPlural": "National Deputies",
+        "chamberKey": "arDeputy",
+        "isExecutive": false,
+        "isSubNational": false
+      },
+      {
+        "key": "arSenate",
+        "label": "Senator",
+        "labelPlural": "Senators",
+        "chamberKey": "arSenate",
+        "isExecutive": false,
+        "isSubNational": false
+      },
+      {
+        "key": "centralBankChair",
+        "label": "President of the BCRA",
+        "labelPlural": "Presidents of the BCRA",
+        "isExecutive": false,
+        "isSubNational": false
+      }
+    ],
+    "lowerElectionSystem": { "snapElectionsAllowed": false }
+  }
+}

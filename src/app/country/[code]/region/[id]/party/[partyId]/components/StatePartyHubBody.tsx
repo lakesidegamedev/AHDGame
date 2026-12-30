@@ -64,7 +64,7 @@ import { getOfficeLabel } from "@/lib/utils/officeTitle";
 import { regionPartyApiUrl } from "@/lib/urls";
 import { StatePartyLeadershipPanel } from "./StatePartyLeadershipPanel";
 import { StatePartyMetricsPanel } from "./StatePartyMetricsPanel";
-import { fmt } from "./helpers";
+import { useFmt } from "./helpers";
 import type { MainTab, StatePartyData, UserData } from "./types";
 import type { StatePartyAnalyticsPayload } from "@/lib/partyAnalytics/types";
 import type { useStatePartyTreasuryActions } from "./useStatePartyTreasuryActions";
@@ -171,6 +171,7 @@ export function StatePartyHubBody({
   psInvestmentBudget,
   setPsInvestmentBudget,
 }: StatePartyHubBodyProps) {
+  const fmt = useFmt();
   const partyApiBase = regionPartyApiUrl(countryCode, stateId, partyId);
   const sortedMembers = [...stateParty.members].sort((a, b) => a.name.localeCompare(b.name));
   const slatePartyMembers = stateParty.members.map((member) => ({

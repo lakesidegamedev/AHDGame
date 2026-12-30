@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "mongodb";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import { encodeReceipt } from "@/lib/market/producerMarket/receiptStorage";
+import { deferAfterTurn, drainDeferredTurnWork } from "@/lib/turn/deferredTurnWork";
 import {
   PRODUCER_RECEIPT_RETENTION_TURNS,
   extractReceiptChunkIds,
@@ -15,6 +16,8 @@ const EDGE_TURN = CURRENT_TURN - PRODUCER_RECEIPT_RETENTION_TURNS;
 let db: Db;
 
 beforeEach(async () => {
+  // Test files share one process, so another file's queued work would look pending here.
+  await drainDeferredTurnWork();
   db = createInMemoryDb() as unknown as Db;
   await db
     .collection<{ _id: string }>("gameState")
@@ -43,6 +46,16 @@ describe("pruneProducerReceipts", () => {
       prunedTurns: 0,
       deletedChunks: 0,
     });
+  });
+
+  it("waits for an archive that is still staging chunks after the turn", async () => {
+    deferAfterTurn("producerReceipt.archiveTradeReceipt", async () => {});
+    expect(await pruneProducerReceipts(db)).toMatchObject({
+      skipped: "turn-processing",
+      deletedChunks: 0,
+    });
+    await drainDeferredTurnWork();
+    expect(await pruneProducerReceipts(db)).not.toHaveProperty("skipped");
   });
 
   it("retires expired turn payloads while preserving metadata, recent turns, and shared chunks", async () => {

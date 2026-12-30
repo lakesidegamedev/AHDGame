@@ -29,6 +29,8 @@ export interface PoliticalCabinetContributionDoc {
     string,
     { contribution: Record<string, number>; regional: Record<string, Record<string, number>> }
   >;
+  /** Capped national approval points from the same standing effects. */
+  approvalPoints?: number;
   turn: number;
 }
 

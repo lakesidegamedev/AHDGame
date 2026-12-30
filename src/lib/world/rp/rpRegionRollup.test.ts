@@ -290,6 +290,7 @@ describe("rpRegionRollup", () => {
     ];
     const rolledOrgs = rollupPartyOrgForRp("US", orgs, popByState);
     expect(rolledOrgs).toHaveLength(1);
+    expect(rolledOrgs[0]._id).toBe("US_NE_DEM");
     expect(rolledOrgs[0].stateId).toBe("US_NE");
     expect(rolledOrgs[0].organization).toBe(55);
     expect(rolledOrgs[0].registration).toBe(45);

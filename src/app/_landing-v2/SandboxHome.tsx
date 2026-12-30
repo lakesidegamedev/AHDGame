@@ -279,6 +279,7 @@ export function SandboxHome({
   discordStats = null,
   world,
   backgroundMacroFeatureIds,
+  activeWarCountryIds = [],
   currentYear,
   launch,
   renderedAt,
@@ -304,6 +305,8 @@ export function SandboxHome({
    * this bundle. The globe draws them apart from unsimulated grey.
    */
   backgroundMacroFeatureIds?: readonly string[];
+  /** Country/entity IDs currently in an active conflict for war borders. */
+  activeWarCountryIds?: readonly string[];
   /** The world's in-game year now. The broadcast headline rolls up to it. */
   currentYear?: number;
   /** Doors open and first turn, resolved on the server. Absent once the world is running. */
@@ -432,6 +435,8 @@ export function SandboxHome({
                 backgroundMacroFeatureIds={backgroundMacroFeatureIds}
                 markersFromSm={Boolean(broadcast)}
                 eraYear={eraConfig.year}
+                preset={`${eraConfig.id}-default`}
+                activeWarCountryIds={activeWarCountryIds}
               />
             </div>
           ) : null}
@@ -533,6 +538,7 @@ export function SandboxHome({
                 hidden={false}
                 backgroundIsSimulated={Boolean(backgroundMacroFeatureIds?.length)}
                 counts={broadcast.tierCounts}
+                politicalStyle
               />
             </div>
           </div>

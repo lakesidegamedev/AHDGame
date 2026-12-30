@@ -553,6 +553,23 @@ export const COUNTRY_SECTOR_WEIGHTS_2027: Record<string, SectorWeightMap> = {
     media: 2,
     defense: 1,
   },
+  AR: {
+    agriculture: 14,
+    manufacturing: 14,
+    financial: 11,
+    retail: 11,
+    energy: 10,
+    real_estate: 8,
+    logistics: 7,
+    extraction: 6,
+    technology: 5,
+    telecommunications: 4,
+    chemical_industries: 3,
+    construction: 3,
+    healthcare: 2,
+    media: 1,
+    defense: 1,
+  },
 };
 
 /**

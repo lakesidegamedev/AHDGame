@@ -12,6 +12,7 @@ import { US_MINISTERIAL_ORDERS } from "@/lib/countries/us/cabinet/orders";
 import { CN_MINISTERIAL_ORDERS } from "@/lib/countries/cn/cabinet/cnCabinetOrders";
 import { RU_MINISTERIAL_ORDERS } from "@/lib/countries/ru/cabinet/ruCabinetOrders";
 import { DD_MINISTERIAL_ORDERS } from "@/lib/countries/dd/cabinet/ddCabinetOrders";
+import { SHARED_MINISTERIAL_ORDERS } from "./sharedCabinetPowers";
 import { SCO_MINISTERIAL_ORDERS } from "./scoCabinet";
 import { WAL_MINISTERIAL_ORDERS } from "./walCabinet";
 import { CA_MINISTERIAL_ORDERS } from "@/lib/countries/ca/cabinet/orders";
@@ -21,6 +22,12 @@ import { RTX_CABINET_SEATS } from "@/lib/countries/rtx/data/rtxCabinet";
 import { NEN_CABINET_SEATS } from "@/lib/countries/nen/data/nenCabinet";
 import { RCA_CABINET_SEATS } from "@/lib/countries/rca/data/rcaCabinet";
 import { devolvedCabinetOrders } from "./devolvedCabinet";
+
+const { generalSecretary: BLOC_LEADER_ORDERS, ...BLOC_COUNCIL_ORDERS } = DD_MINISTERIAL_ORDERS;
+const blocOrders = (leaderSeatId: string): Record<string, MinisterialOrderConfig[]> => ({
+  [leaderSeatId]: BLOC_LEADER_ORDERS,
+  ...BLOC_COUNCIL_ORDERS,
+});
 
 export type { MinisterialOrderConfig } from "./cabinetMechanicsTypes";
 export {
@@ -46,6 +53,34 @@ export const ORDERS_BY_COUNTRY: Record<string, Record<string, MinisterialOrderCo
   RTX: devolvedCabinetOrders(RTX_CABINET_SEATS),
   NEN: devolvedCabinetOrders(NEN_CABINET_SEATS),
   RCA: devolvedCabinetOrders(RCA_CABINET_SEATS),
+  CS: blocOrders("generalSecretary"),
+  HU: blocOrders("generalSecretary"),
+  RO: blocOrders("generalSecretary"),
+  BG: blocOrders("generalSecretary"),
+  PL: blocOrders("firstSecretary"),
+  UKR: blocOrders("firstSecretary"),
+  BLR: blocOrders("firstSecretary"),
+  BAL: blocOrders("firstSecretary"),
+  YU: blocOrders("president"),
+  NG: SHARED_MINISTERIAL_ORDERS,
+  FR: SHARED_MINISTERIAL_ORDERS,
+  IT: SHARED_MINISTERIAL_ORDERS,
+  ES: SHARED_MINISTERIAL_ORDERS,
+  SE: SHARED_MINISTERIAL_ORDERS,
+  TR: SHARED_MINISTERIAL_ORDERS,
+  AT: SHARED_MINISTERIAL_ORDERS,
+  FI: SHARED_MINISTERIAL_ORDERS,
+  GR: SHARED_MINISTERIAL_ORDERS,
+  BR: SHARED_MINISTERIAL_ORDERS,
+  IN: SHARED_MINISTERIAL_ORDERS,
+  AU: SHARED_MINISTERIAL_ORDERS,
+  KR: SHARED_MINISTERIAL_ORDERS,
+  TW: SHARED_MINISTERIAL_ORDERS,
+  SA: SHARED_MINISTERIAL_ORDERS,
+  IR: SHARED_MINISTERIAL_ORDERS,
+  MX: SHARED_MINISTERIAL_ORDERS,
+  ZA: SHARED_MINISTERIAL_ORDERS,
+  AR: SHARED_MINISTERIAL_ORDERS,
 };
 
 /** Get ministerial orders for a position in a country. */

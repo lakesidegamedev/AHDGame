@@ -7,6 +7,7 @@ import { resolveCorporation } from "@/lib/api/corporations/resolveQuery";
 import { shouldRedactCorporationForViewer } from "@/lib/corporations/reservedCorporateHoldings";
 import { getCachedGameStateCore } from "@/lib/gameState";
 import {
+  BOARD_TERM_TURNS,
   boardSeatCount,
   isEligibleForBoard,
   seatsUpForElection,
@@ -20,6 +21,11 @@ import {
   chairTermExpired,
   tallyChairVotes,
 } from "@/lib/corporations/board/rules";
+import {
+  boardModeEffects,
+  boardSeatsForMode,
+  resolveBoardMode,
+} from "@/lib/corporations/board/boardMode";
 import {
   boardIndependenceScore,
   ceoCompensationRecommendation,
@@ -63,6 +69,7 @@ import {
   currentVotingStructureMultiplier,
   tallyClassConsent,
 } from "@/lib/corporations/board/votingStructureRules";
+import { ceoMaySetOwnSalary } from "@/lib/corporations/board/payAuthority";
 import { handleBoardPost } from "./_actions";
 import { findVoterIdentities } from "./_shared";
 
@@ -135,17 +142,23 @@ export async function GET(request: Request, { params }: RouteParams) {
     const gameState = await getCachedGameStateCore(db);
     const currentTurn = gameState?.currentTurn ?? 0;
 
-    const seatCount = corporation.boardSeatCount ?? boardSeatCount(corporation.totalShares);
-    let board = corporation.boardOfDirectors ?? [];
-    // Migrate legacy corporations that predate creation-time board init: persist
-    // the generated roster once so subsequent requests don't re-derive it.
-    if (board.length !== seatCount) {
+    const boardMode = resolveBoardMode(corporation.boardMode);
+    const modeEffects = boardModeEffects({
+      mode: boardMode,
+      isPublic: (corporation.publicFloat ?? 0) > 0,
+    });
+    const seatCount =
+      boardMode === "none"
+        ? 0
+        : (corporation.boardSeatCount ?? boardSeatsForMode(boardMode, corporation.totalShares));
+    let board = boardMode === "none" ? [] : (corporation.boardOfDirectors ?? []);
+    if (boardMode !== "none" && board.length !== seatCount) {
       board = Array.from({ length: seatCount }, (_, i) => ({
         seat: i,
         directorCharacterId: null,
         directorName: null,
         termStartTurn: currentTurn,
-        termEndTurn: currentTurn + 48,
+        termEndTurn: currentTurn + BOARD_TERM_TURNS,
         votesReceived: 0,
         upForElection: false,
       }));
@@ -610,6 +623,7 @@ export async function GET(request: Request, { params }: RouteParams) {
     );
 
     return NextResponse.json({
+      boardMode,
       seatCount,
       board: board.map((s) => ({
         seat: s.seat,
@@ -657,6 +671,8 @@ export async function GET(request: Request, { params }: RouteParams) {
       canVoteChair: isSeatedDirector && chairSeat === null,
       boardChairVoteOpenedTurn: rawChairVoteOpenedTurn,
       boardChairVoteResolvesTurn: chairVoteResolvesTurn,
+      // The CEO sets their own salary when the corporation shows no board chrome.
+      maySetOwnSalary: ceoMaySetOwnSalary(corporation, viewerCharacterId),
       removalVote,
       votingStructureConsent,
       superShareMultiplier: currentVotingStructureMultiplier(corporation),
@@ -684,7 +700,10 @@ export async function GET(request: Request, { params }: RouteParams) {
       myResolutionVotes,
       myElectionVotes,
       myElectionOppositions,
-      sharePriceInfluence: sharePriceInfluence * reputationSharePriceMultiplier({ reputation }),
+      sharePriceInfluence:
+        sharePriceInfluence *
+        reputationSharePriceMultiplier({ reputation }) *
+        (1 + modeEffects.trustModifier),
       complianceScore: complianceScore({
         auditScore,
         meetingAttendance: effectiveness.attendance,

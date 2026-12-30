@@ -10,6 +10,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import type { SeedDiagnosticReport } from "@/lib/admin/seedDiagnostic/types";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
+import {
+  IDLE_TURN_FENCE_FILTER,
+  STALE_TURN_FENCE_RESET,
+  resetAndBootstrapGameWorld,
+} from "./resetAndBootstrapGameWorld";
 
 // Seed data is checked by the seed contract suite; this suite covers orchestration.
 vi.mock("@/lib/seeds/contract/checkSeedContract", () => ({
@@ -100,20 +105,17 @@ describe("resetAndBootstrapGameWorld — failure handling", () => {
 
   afterEach(() => vi.unstubAllEnvs());
 
-  const run = async () => {
-    const { resetAndBootstrapGameWorld } = await import("./resetAndBootstrapGameWorld");
-    return resetAndBootstrapGameWorld({
+  const run = async () =>
+    resetAndBootstrapGameWorld({
       db: db as unknown as Db,
       preset: "1953-default",
       adminUsername: "arlebina",
     } as never);
-  };
 
   const closeUpdate = () =>
     db.collectionMocks.adminLogs!.updateOne.mock.calls[0]![1] as { $set: Record<string, unknown> };
 
   it("threads explicit 1991 none through every phase and starts partyless founding", async () => {
-    const { resetAndBootstrapGameWorld } = await import("./resetAndBootstrapGameWorld");
     const { resetGameWorld } = await import("./resetGameWorld");
     const { bootstrapGameWorld } = await import("./bootstrapGameWorld");
     const { finalizeResetGameWorld } = await import("./finalizeResetGameWorld");
@@ -161,7 +163,6 @@ describe("resetAndBootstrapGameWorld — failure handling", () => {
       return {} as never;
     });
 
-    const { resetAndBootstrapGameWorld } = await import("./resetAndBootstrapGameWorld");
     await resetAndBootstrapGameWorld({
       db: db as unknown as Db,
       preset: "1991-default",
@@ -186,7 +187,6 @@ describe("resetAndBootstrapGameWorld — failure handling", () => {
       });
     }
 
-    const { resetAndBootstrapGameWorld } = await import("./resetAndBootstrapGameWorld");
     const result = await resetAndBootstrapGameWorld({
       db: db as unknown as Db,
       preset: "1953-default",
@@ -216,7 +216,6 @@ describe("resetAndBootstrapGameWorld — failure handling", () => {
       return {} as never;
     });
 
-    const { resetAndBootstrapGameWorld } = await import("./resetAndBootstrapGameWorld");
     await resetAndBootstrapGameWorld({
       db: db as unknown as Db,
       preset: "1953-default",
@@ -263,7 +262,6 @@ describe("resetAndBootstrapGameWorld — failure handling", () => {
       return {} as never;
     });
 
-    const { resetAndBootstrapGameWorld } = await import("./resetAndBootstrapGameWorld");
     const result = await resetAndBootstrapGameWorld({
       db: db as unknown as Db,
       preset: "1953-default",
@@ -298,7 +296,6 @@ describe("resetAndBootstrapGameWorld — failure handling", () => {
       throw new Error("state cleanup failed");
     });
 
-    const { resetAndBootstrapGameWorld } = await import("./resetAndBootstrapGameWorld");
     await expect(
       resetAndBootstrapGameWorld({
         db: db as unknown as Db,
@@ -325,7 +322,6 @@ describe("resetAndBootstrapGameWorld — failure handling", () => {
       throw new Error("macro cleanup failed");
     });
 
-    const { resetAndBootstrapGameWorld } = await import("./resetAndBootstrapGameWorld");
     await expect(
       resetAndBootstrapGameWorld({
         db: db as unknown as Db,
@@ -340,7 +336,6 @@ describe("resetAndBootstrapGameWorld — failure handling", () => {
   });
 
   it("rejects unsupported empty starts before sealing or touching the database", async () => {
-    const { resetAndBootstrapGameWorld } = await import("./resetAndBootstrapGameWorld");
     await expect(
       resetAndBootstrapGameWorld({
         db: db as unknown as Db,
@@ -356,7 +351,6 @@ describe("resetAndBootstrapGameWorld — failure handling", () => {
       _id: "current",
       resetSystemSelections: { metrics: "v2" },
     });
-    const { resetAndBootstrapGameWorld } = await import("./resetAndBootstrapGameWorld");
     const { enableMaintenanceMode } = await import("@/lib/maintenanceStatus");
     const { resetGameWorld } = await import("@/lib/admin/resetGameWorld");
     await expect(
@@ -492,8 +486,6 @@ describe("resetAndBootstrapGameWorld — failure handling", () => {
   });
 
   it("clears an idle turn fence left by the replaced world before the residue scan", async () => {
-    const { IDLE_TURN_FENCE_FILTER, STALE_TURN_FENCE_RESET } =
-      await import("./resetAndBootstrapGameWorld");
     await run();
     expect(db.collectionMocks.gameState?.updateOne).toHaveBeenCalledWith(IDLE_TURN_FENCE_FILTER, {
       $set: STALE_TURN_FENCE_RESET,
@@ -626,7 +618,6 @@ describe("resetAndBootstrapGameWorld — failure handling", () => {
   });
 
   it("does not claim a skipped audit as healthy", async () => {
-    const { resetAndBootstrapGameWorld } = await import("./resetAndBootstrapGameWorld");
     const { runSeedDiagnostic, captureSeedBaseline } = await import("@/lib/admin/seedDiagnostic");
     const result = await resetAndBootstrapGameWorld({
       db: db as never,

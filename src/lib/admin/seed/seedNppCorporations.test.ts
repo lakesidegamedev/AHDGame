@@ -72,12 +72,20 @@ describe("nppCorpSpawnPlan (2027-default)", () => {
   it("opens the player and NPP-run countries with 3 competitors per sector", () => {
     expect(plan.map((entry) => entry.countryId).sort()).toEqual(
       [
+        "AR",
+        "AT",
         "AU",
+        "BG",
         "BR",
         "CA",
         "CN",
         "DE",
+        "ES",
+        "FI",
         "FR",
+        "GR",
+        "HU",
+        "IE",
         "IN",
         "IR",
         "IT",
@@ -86,6 +94,7 @@ describe("nppCorpSpawnPlan (2027-default)", () => {
         "MX",
         "NG",
         "PL",
+        "RO",
         "RU",
         "SA",
         "SE",
@@ -93,8 +102,8 @@ describe("nppCorpSpawnPlan (2027-default)", () => {
         "TW",
         "UK",
         "UKR",
-        "ZA",
         "US",
+        "ZA",
       ].sort()
     );
     expect(plan.every((entry) => entry.perSectorCount === 3)).toBe(true);

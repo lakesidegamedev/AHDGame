@@ -115,6 +115,17 @@ describe("account deletion reservation", () => {
     ).toMatchObject({ characterId, userId: id });
   });
 
+  it("removes every character the account holds", async () => {
+    const secondId = new ObjectId();
+    await memory.collection("characters").insertOne({ _id: secondId, userId: id, name: "Second" });
+
+    expect((await DELETE()).status).toBe(200);
+
+    expect(await memory.collection("characters").findOne({ userId: id })).toBeNull();
+    const cleaned = mocks.cascadeCharacterDeletion.mock.calls.map((call) => String(call[1]));
+    expect(cleaned.sort()).toEqual([String(characterId), String(secondId)].sort());
+  });
+
   it("resumes the same reservation after interrupted local cleanup", async () => {
     const users = memory.collection("users");
     mocks.cascadeCharacterDeletion.mockRejectedValueOnce(new Error("Cleanup interrupted"));
