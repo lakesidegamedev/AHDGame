@@ -76,6 +76,8 @@ export interface OrgSummary {
   pendingMembershipProposals: OrganizationMembershipProposal[];
   pendingLegislation: OrganizationLegislation[];
   activeLegislation: OrganizationLegislation[];
+  /** Terminated aid packages whose payout failed (the fund was short). */
+  failedAidLegislation?: OrganizationLegislation[];
   pendingWithdrawalMeasures: PendingOrganizationWithdrawalMeasure[];
   leadership: OrganizationLeadership | null;
   pendingLeadershipElections: OrganizationLeadershipElection[];

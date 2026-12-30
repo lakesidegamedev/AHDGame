@@ -37,6 +37,7 @@ export function AidPanel({ org, viewer, currentTurn, votingWindowTurns, onChange
 
   const pending = org.pendingLegislation.filter((l) => l.type === "aid_package");
   const active = org.activeLegislation.filter((l) => l.type === "aid_package");
+  const failed = (org.failedAidLegislation ?? []).filter((l) => l.type === "aid_package");
 
   const [showForm, setShowForm] = useState(false);
   const [recipient, setRecipient] = useState<CountryId | "">("");
@@ -181,6 +182,32 @@ export function AidPanel({ org, viewer, currentTurn, votingWindowTurns, onChange
               </div>
               <span className="rounded-full border border-success/30 bg-success/10 px-2 py-0.5 text-body-sm font-medium text-success">
                 Disbursed
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Failed / undisbursed */}
+      {failed.length > 0 && (
+        <div className="space-y-3">
+          <h4 className="text-body-sm font-medium text-muted">Not disbursed</h4>
+          {failed.map((l) => (
+            <div
+              key={l._id.toString()}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-error/30 bg-error/5 p-5"
+            >
+              <div>
+                <h5 className="text-body font-semibold text-foreground">{l.title}</h5>
+                <p className="mt-1 text-body-sm text-muted">
+                  {name(l.aidRecipientCountryId)} · {fundAmt(l.aidAmount)}
+                </p>
+                <p className="mt-1 text-body-sm text-error">
+                  The pooled fund was short when this passed, so nothing was paid.
+                </p>
+              </div>
+              <span className="rounded-full border border-error/30 bg-error/10 px-2 py-0.5 text-body-sm font-medium text-error">
+                Undisbursed
               </span>
             </div>
           ))}
