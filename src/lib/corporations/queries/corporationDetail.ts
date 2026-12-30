@@ -459,6 +459,10 @@ export async function loadCorporationDetailView(args: {
       // Size cost on the whole control group, in margin points, as applied last turn.
       managementOverheadPp: Math.round((corporation.managementOverheadPp ?? 0) * 100) / 100,
       ...(corporation.sprawlSlots !== undefined ? { sprawlSlots: corporation.sprawlSlots } : {}),
+      // Industries counted for the single-industry credit: cold-stowed sites do not count.
+      activeIndustryCount: new Set(
+        sectors.filter((s) => s.mothballed !== true).map((s) => s.sectorType)
+      ).size,
       marketingStrengthGrowth: Math.round(income.marketingStrengthGrowth * 1000) / 1000,
       marketingDecayRate: income.marketingDecayRate,
       logisticsBudget: income.logisticsBudget,

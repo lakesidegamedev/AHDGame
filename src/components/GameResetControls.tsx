@@ -18,6 +18,8 @@ interface ResetPreset {
   name: string;
   description: string;
   countries: string[];
+  /** Why this era is not finished. Absent or null when it is. */
+  unfinishedReason?: string | null;
 }
 
 /**
@@ -163,10 +165,10 @@ export function GameResetControls() {
   const [resetProgress, setResetProgress] = useState(0);
   const [resetStage, setResetStage] = useState("");
   const [presets, setPresets] = useState<ResetPreset[]>([]);
-  const [selectedPreset, setSelectedPreset] = useState("2019-default");
+  const [selectedPreset, setSelectedPreset] = useState("2027-default");
   const [startingParties, setStartingParties] = useState<"default" | "none" | "no-npps">("default");
   const [rpMode, setRpMode] = useState(false);
-  const [startYear, setStartYear] = useState(2019);
+  const [startYear, setStartYear] = useState(2027);
   const [startWeek, setStartWeek] = useState(1);
   // In-progress text in the year/week fields; null shows the committed date.
   const [yearDraft, setYearDraft] = useState<string | null>(null);
@@ -196,9 +198,9 @@ export function GameResetControls() {
       .catch(() => {
         setPresets([
           {
-            id: "2019-default",
-            name: "2019 Start Date - Default Parties",
-            description: "US 116th Congress + UK post-2019 election",
+            id: "2027-default",
+            name: "2027 Start Date - Default Parties",
+            description: "January 2027 with all 20 core countries",
             countries: ["US", "UK"],
           },
         ]);
@@ -229,6 +231,7 @@ export function GameResetControls() {
               ],
             }
           : RESET_CONFIG[type];
+    const unfinishedReason = presets.find((p) => p.id === selectedPreset)?.unfinishedReason;
     const presetName = noStartingParties
       ? `${presets.find((p) => p.id === selectedPreset)?.name ?? selectedPreset} - No starting parties`
       : (presets.find((p) => p.id === selectedPreset)?.name ?? selectedPreset);
@@ -239,6 +242,7 @@ export function GameResetControls() {
       "",
       `Starting conditions: ${presetName}${startingParties === "no-npps" ? " (No political NPPs in player countries)" : ""}${selectedPreset === "2027-default" && rpMode ? " [RP Mode: 28 regions, 20 open nations]" : ""}`,
       `Reset date: ${startYear}, week ${startWeek}`,
+      ...(unfinishedReason ? ["", `This era is not finished. ${unfinishedReason}`] : []),
       "",
       "Continue to typed confirmation?",
     ].join("\n");
@@ -277,6 +281,7 @@ export function GameResetControls() {
           ...(selectedPreset === "2027-default" && rpMode
             ? { rpMode: true, regionMode: "rp" as const }
             : { regionMode: "full" as const }),
+          ...(unfinishedReason ? { confirmUnfinishedEra: true } : {}),
           iteration,
           startDate: { year: startYear, week: startWeek },
         }),
@@ -550,7 +555,9 @@ export function GameResetControls() {
                   className={`rounded px-1.5 py-1 text-body-sm font-semibold tabular-nums transition-colors ${
                     selectedYear === year
                       ? "bg-primary/15 text-primary"
-                      : "text-muted hover:text-foreground"
+                      : preset.unfinishedReason
+                        ? "text-muted/60 hover:text-foreground"
+                        : "text-foreground hover:text-primary"
                   }`}
                 >
                   {year}
@@ -558,6 +565,13 @@ export function GameResetControls() {
               );
             })}
         </div>
+
+        {selectedPresetData?.unfinishedReason && (
+          <p className="mb-4 text-body-sm text-muted">
+            This era is not finished. {selectedPresetData.unfinishedReason} Players should not be
+            given this world yet.
+          </p>
+        )}
 
         <p className="mb-1.5 text-body-sm font-medium text-muted">Special conditions</p>
         <div className="flex flex-wrap gap-2">

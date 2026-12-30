@@ -2,7 +2,8 @@ import type { State } from "@/lib/db/types/state";
 
 /**
  * Independent Ukraine macro-regions for 2027-default (wartime continuity
- * calibration: 37.5M pop, 8.3T UAH GDP, 450 Rada seats; keeps `uaRegions` ids).
+ * calibration: 37.5M pop, 450 Rada seats; keeps `uaRegions` ids). GDP is the IMF
+ * WEO 2027 projection, $245B at 41.5 UAH/USD, split by the original region shares.
  */
 const UKR_2027_POPULATION: Record<string, number> = {
   UKR_KYI: 8_200_000,
@@ -14,12 +15,12 @@ const UKR_2027_POPULATION: Record<string, number> = {
 };
 
 const UKR_2027_GDP_MUAH: Record<string, number> = {
-  UKR_KYI: 2_650_000,
-  UKR_WES: 1_520_000,
-  UKR_POD: 540_000,
-  UKR_DON: 710_000,
-  UKR_DNI: 1_900_000,
-  UKR_SOU: 980_000,
+  UKR_KYI: 3_251_718,
+  UKR_WES: 1_865_000,
+  UKR_POD: 663_000,
+  UKR_DON: 871_000,
+  UKR_DNI: 2_332_000,
+  UKR_SOU: 1_203_000,
 };
 
 const UKR_2027_META: Record<string, { name: string; region: string }> = {

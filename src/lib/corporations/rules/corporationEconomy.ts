@@ -780,16 +780,10 @@ export function managementOverheadPp(plantCount: number, ppPerDoubling: number):
 }
 
 /**
- * Logistical sprawl penalty: -0.5% for every 2 sectors over 15.
- * A corporation with 15 or fewer sectors has no penalty.
- * 16-17 sectors: -0.5%, 18-19: -1.0%, etc.
- *
- * Having a secondary type doubles the base penalty (-1.0% per pair),
- * representing the complexity of managing diverse operations.
- * Logistics spending can still reduce this:
- * - At LS 0: threshold 15, penalty -0.5% per pair (or -1.0% with secondary)
- * - At LS 200 (max): threshold 30 (doubled), penalty halved
- * - Linear interpolation between 0 and 200
+ * Logistical sprawl penalty: SPRAWL_PENALTY_PER_PAIR for every 2 slots over
+ * SPRAWL_SECTOR_THRESHOLD. A second type doubles it. Logistics strength raises
+ * the threshold and lowers the rate, both capped at LOGISTICS_MAX_SPRAWL_EFFECT:
+ * see `sprawlLimits` and `getSprawlModifier`.
  */
 /**
  * Weight of a corporate site toward logistical sprawl relative to the median

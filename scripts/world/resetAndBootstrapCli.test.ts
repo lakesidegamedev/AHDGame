@@ -67,6 +67,21 @@ describe("reset and bootstrap CLI preflight", () => {
     expect(closeDb).toHaveBeenCalledTimes(1);
   });
 
+  it("refuses an unfinished era before opening the database", async () => {
+    const connectDb = vi.fn();
+    await expect(
+      runResetAndBootstrapCli(
+        [
+          "--expect-db=fixture-world",
+          "--preset=1979-default",
+          "--skip-rehearsal-gate=fixture world",
+        ],
+        { validateEnvironment: () => validEnv, connectDb }
+      )
+    ).rejects.toThrow("--allow-unfinished-era");
+    expect(connectDb).not.toHaveBeenCalled();
+  });
+
   it.each([
     [[], true],
     [["--no-pre-iteration"], false],
@@ -81,6 +96,7 @@ describe("reset and bootstrap CLI preflight", () => {
             "--expect-db=fixture-world",
             "--preset=1991-default",
             "--no-starting-parties",
+            "--allow-unfinished-era",
             "--skip-rehearsal-gate=fixture world",
             ...foundingArgs,
           ],

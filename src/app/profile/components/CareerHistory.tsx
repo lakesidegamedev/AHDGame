@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import type { Character } from "@/lib/db/types/character";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import type { PartyTenure } from "@/lib/parties/historyQuery";
-import { getOfficeCountry } from "@/lib/utils/politics";
+import { getCareerEventCountryId } from "@/lib/utils/careerOfficeCountry";
 import { formatGameMonth, type GameDateAnchor } from "@/lib/utils/gameDate";
 import { formatStableUtc } from "@/lib/time/localTime";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -163,9 +163,9 @@ function EventItem({
     text = t("eventAppointed", { office: officeText });
   }
 
-  const officeCountry = getOfficeCountry(event.office?.type);
+  const eventCountryId = getCareerEventCountryId(event, countryId);
   const partyLabel = resolvePartyName(event.party, event.partyCountryId, partyNames, [
-    officeCountry,
+    eventCountryId,
     countryId,
   ]);
 

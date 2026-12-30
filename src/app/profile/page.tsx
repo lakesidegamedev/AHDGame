@@ -35,6 +35,7 @@ import { getCabinetMembersCollection } from "@/lib/db/collections/cabinetMembers
 import { resolveGameYear } from "@/lib/era/era";
 import { fundraiseYieldLocal, makeFundsFormatter, quoteCampaignAction } from "@/lib/actions";
 import { resolveStartingCountryId } from "@/lib/utils/profileDemographics";
+import { MAX_DONOR_BASE_LEVEL } from "@/lib/utils/fundGeneration";
 import type { CountryId } from "@/lib/constants/countries";
 import type { Character } from "@/lib/db/types/character";
 import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
@@ -51,6 +52,7 @@ import type { User } from "@/lib/db/types/user";
 import { getAuthUser } from "@/lib/auth";
 import { isHallOfFameCachedTop10 } from "@/lib/achievements/hallOfFame";
 import { getOfficeLabel } from "@/lib/utils/officeTitle";
+import { resolveCareerHistoryLabels } from "@/lib/utils/careerOfficeCountry";
 import { gameDateAnchorFromState } from "@/lib/utils/gameDate";
 import {
   calculateFullFundDistribution,
@@ -317,20 +319,12 @@ async function getCharacterData() {
 
   const npiCountryMatch: Filter<Character> = { countryId: charCountryId ?? "US" };
 
-  const topPromise = Promise.all([
-    charactersCollection(db)
-      .find({ isBanned: { $ne: true }, ...npiCountryMatch })
-      .sort({ nationalInfluence: -1 })
-      .limit(1)
-      .project({ nationalInfluence: 1 })
-      .toArray(),
-    charactersCollection(db)
-      .find({ isBanned: { $ne: true } })
-      .sort({ donorBaseLevel: -1 })
-      .limit(1)
-      .project({ donorBaseLevel: 1 })
-      .toArray(),
-  ]);
+  const topPromise = charactersCollection(db)
+    .find({ isBanned: { $ne: true }, ...npiCountryMatch })
+    .sort({ nationalInfluence: -1 })
+    .limit(1)
+    .project({ nationalInfluence: 1 })
+    .toArray();
 
   // Resolve party names for career history display using compound "countryId:seqId" keys
   // so the same sequentialId in different countries maps to the right name.
@@ -367,7 +361,7 @@ async function getCharacterData() {
   const [
     fundDistribution,
     nationalGdpPerCapita,
-    [topNPI, topDonor],
+    topNPI,
     nationalNpiOrdinalRank,
     conflictExtras,
     additionalCharacter,
@@ -380,7 +374,7 @@ async function getCharacterData() {
     additionalCharacterPromise,
   ]);
   const maxNPI = Math.max(1, topNPI[0]?.nationalInfluence ?? 1);
-  const maxDonorLevel = Math.max(1, topDonor[0]?.donorBaseLevel ?? 1);
+  const maxDonorLevel = MAX_DONOR_BASE_LEVEL;
 
   return {
     character,
@@ -785,11 +779,7 @@ export default async function ProfilePage({
   const stateLabel = homeState?.name ?? character.homeState;
 
   // Resolved server-side where the country registry is loaded, so the career card does not ship cabinet tables to the browser.
-  const careerHistory = (character.careerHistory ?? []).map((event) =>
-    event.office
-      ? { ...event, officeLabel: getOfficeLabel(event.office, character.countryId) }
-      : event
-  );
+  const careerHistory = resolveCareerHistoryLabels(character.careerHistory, character.countryId);
   const currentOfficeLabel = getOfficeLabel(character.currentOffice, character.countryId);
   const profileAdvisories = buildProfileAdvisories({
     actions: character.actions,

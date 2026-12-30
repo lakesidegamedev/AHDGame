@@ -117,6 +117,8 @@ export interface OrganizationSummary {
   pendingMembershipProposals: OrganizationMembershipProposal[];
   pendingLegislation: OrganizationLegislation[];
   activeLegislation: OrganizationLegislation[];
+  /** Terminated aid packages whose payout failed (the fund was short). */
+  failedAidLegislation: OrganizationLegislation[];
   pendingWithdrawalMeasures: PendingOrganizationWithdrawalMeasure[];
   leadership: OrganizationLeadership | null;
   pendingLeadershipElections: OrganizationLeadershipElection[];
@@ -305,7 +307,12 @@ export async function loadOrganizationSummaries(db: Db): Promise<OrganizationSum
     getAllCountryAccess(db),
     (await getOrganizationProposalsCollection(db)).find({ status: "pending" }).toArray(),
     (await getOrganizationLegislationCollection(db))
-      .find({ status: { $in: ["pending", "active"] } })
+      .find({
+        $or: [
+          { status: { $in: ["pending", "active"] } },
+          { type: "aid_package", status: "terminated", aidDisbursed: false },
+        ],
+      })
       .toArray(),
     billsCollection<Document>(db)
       .find({
@@ -503,6 +510,13 @@ export async function loadOrganizationSummaries(db: Db): Promise<OrganizationSum
       ),
       activeLegislation: legislation.filter(
         (l: OrganizationLegislation) => l.organizationId === id && l.status === "active"
+      ),
+      failedAidLegislation: legislation.filter(
+        (l: OrganizationLegislation) =>
+          l.organizationId === id &&
+          l.type === "aid_package" &&
+          l.status === "terminated" &&
+          l.aidDisbursed === false
       ),
       pendingWithdrawalMeasures: withdrawalBills
         .filter((bill) => bill.internationalAction?.organizationId === id)

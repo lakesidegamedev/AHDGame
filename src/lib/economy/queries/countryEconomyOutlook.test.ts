@@ -208,6 +208,30 @@ describe("buildCountryEconomyOutlook", () => {
     expect(result.pulse.credit.primaryBalancePct).toBe(-1.79);
   });
 
+  it("prices the balance with the budget's own tax rates and bases", async () => {
+    const stored = {
+      ...(await db.collectionMocks.federalBudget.findOne()),
+      taxRates: { incomeTax: 20 },
+      taxBases: { taxableIncome: 1_000 },
+    };
+    db.collectionMocks.federalBudget.findOne.mockImplementation(
+      async (_filter: unknown, options?: { projection?: Record<string, number> }) => {
+        const fields = options?.projection;
+        if (!fields) return stored;
+        return Object.fromEntries(
+          Object.entries(stored).filter(([key]) => key === "_id" || fields[key])
+        );
+      }
+    );
+    const { calculateFederalRevenue } = await import("@/lib/budget/revenue");
+    const { buildCountryEconomyOutlook } = await import("./countryEconomyOutlook");
+    await buildCountryEconomyOutlook(db as unknown as Db, "US");
+
+    const [, rates, , budget] = vi.mocked(calculateFederalRevenue).mock.calls[0]!;
+    expect(rates).toEqual(stored.taxRates);
+    expect(budget?.taxBases).toEqual(stored.taxBases);
+  });
+
   it("shows the live budget growth figure, which moves between turns, over the hourly history", async () => {
     const budget = await db.collectionMocks.federalBudget.findOne();
     db.collectionMocks.federalBudget.findOne.mockResolvedValue({

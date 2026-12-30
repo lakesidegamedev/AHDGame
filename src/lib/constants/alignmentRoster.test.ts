@@ -110,8 +110,9 @@ describe("existsAt", () => {
     // 173 less the two colonial rows (Southern Rhodesia, British Honduras) that
     // end before 1991 because Zimbabwe and Belize are modelled under their own ids.
     expect(count(1991)).toBe(176);
-    expect(count(2019)).toBe(176);
-    expect(count(2023)).toBe(176);
+    // One fewer: East Timor ends in 2003, when the successor roster has Timor-Leste.
+    expect(count(2019)).toBe(175);
+    expect(count(2023)).toBe(175);
   });
 });
 

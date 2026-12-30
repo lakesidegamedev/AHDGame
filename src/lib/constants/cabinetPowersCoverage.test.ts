@@ -13,6 +13,7 @@ import { DEFENSE_POSITION_BY_COUNTRY } from "./military";
 import { isMacroMetricPath } from "@/lib/macroMetrics/paths";
 import { CABINET_KEY_TO_POLITICAL } from "@/lib/politicalMetrics/cabinetResidual";
 import { AID_PRIORITY_EFFECTS, TRADE_ENVOY_EFFECTS } from "@/lib/cabinet/foreignSettingEffects";
+import { CABINET_APPROVAL_KEY } from "@/lib/cabinet/rules/approvalEffect";
 import { resolveMetricPath } from "@/lib/cabinet/resolveMetricPath";
 
 const countries = getCabinetCountryIds();
@@ -25,17 +26,10 @@ const KNOWN = new Set(
 /** Routed to the central bank by the turn instead of a metric. */
 const INFLATION_LEAVES = new Set(["inflationRate", "inflationPressure"]);
 
-/**
- * Older cabinets key some effects on approval, which no effect can move. Pointing
- * them at real metrics is a balance decision (see cabinetTierEffects.test.ts), so
- * they are exempt here. Seats on the shared powers must not use it.
- */
-const KNOWN_UNROUTED = "governmentApproval";
-
 /** True when the turn does something with this path, not just when it exists. */
 function lands(path: string): boolean {
   const leaf = path.slice(path.lastIndexOf(".") + 1);
-  if (INFLATION_LEAVES.has(leaf)) return true;
+  if (INFLATION_LEAVES.has(leaf) || leaf === CABINET_APPROVAL_KEY) return true;
   if (CABINET_KEY_TO_POLITICAL[leaf]) return true;
   return isMacroMetricPath(path) && KNOWN.has(path);
 }
@@ -111,8 +105,7 @@ describe("every minister has something to do", () => {
         metrics.push(...order.effects.map((e) => e.metric));
       for (const metric of metrics) {
         const path = resolveMetricPath(metric, own);
-        if (metric !== KNOWN_UNROUTED && !lands(path))
-          dead.add(`${countryId}:${positionId}:${metric}`);
+        if (!lands(path)) dead.add(`${countryId}:${positionId}:${metric}`);
       }
     }
     for (const effects of [TRADE_ENVOY_EFFECTS, ...Object.values(AID_PRIORITY_EFFECTS)])

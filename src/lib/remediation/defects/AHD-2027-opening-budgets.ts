@@ -1,6 +1,6 @@
 // 2027 openings that spent far past their receipts: opening debt carried the
-// yield on new borrowing (Greece, Ukraine), Ukraine's book was never fitted to
-// its receipts, and US program costs already contained the state grants.
+// yield on new borrowing, countries without a law book (Ukraine, Iran, South
+// Africa, India, Australia) opened on spending their receipts never covered, and US program costs already contained the state grants.
 //
 // Sold bonds keep their coupon: only the unsold part of a series is repriced.
 // A world past its second year is refused, its governments have planned around
@@ -22,20 +22,24 @@ import { enactedLawsCollection } from "@/lib/db/repositories/enactedLaws";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import type { Bond } from "@/lib/db/types/bond";
 import { getNationalBudgetSeedConfigsForPreset } from "@/lib/seeds/reference/budgets";
+import { MAX_OPENING_DEFICIT_GDP_SHARE_2027 } from "@/lib/seeds/reference/rules/capOpeningDeficit";
 import type { Defect, DetectResult, HealPlan, HealResult, VerifyResult } from "../types";
 
 const PRESET = "2027-default";
 const MAX_WORLD_AGE_TURNS = TURNS_PER_YEAR * 2;
 /** Coupon points above the authored rate that count as mispriced. */
 const COUPON_TOLERANCE_PP = 0.05;
-const REPRICED_DEBT: readonly CountryId[] = ["GR", "UKR"];
-const REFITTED_SPENDING: CountryId = "UKR";
+/** A deficit under this is inside what the opening cap leaves behind. */
+const REFIT_ABOVE_DEFICIT_GDP_SHARE = MAX_OPENING_DEFICIT_GDP_SHARE_2027 + 0.01;
+/** Countries with no law that could bring spending back to receipts. */
+const REFITTED_SPENDING: readonly CountryId[] = ["UKR", "IR", "ZA", "IN", "AU"];
+const REPRICED_DEBT: readonly CountryId[] = ["GR", ...REFITTED_SPENDING];
 const NETTED_GRANTS = "US" as const;
 
 interface Findings {
   turn: number;
   bonds: Bond[];
-  refitSpending: boolean;
+  refitSpending: CountryId[];
   netGrants: boolean;
   notes: string[];
 }
@@ -47,7 +51,7 @@ const authoredCoupon = (countryId: CountryId): number =>
   (seedConfig(countryId)?.debt.interestRate ?? NaN) * 100;
 
 async function scan(db: Db): Promise<Findings> {
-  const none = { turn: 0, bonds: [], refitSpending: false, netGrants: false };
+  const none = { turn: 0, bonds: [], refitSpending: [], netGrants: false };
   const state = await (await getGameStateCollection(db)).findOne({ _id: "current" });
   if (state?.preset !== PRESET) return { ...none, notes: ["not a 2027 world"] };
   const turn = state.currentTurn ?? 0;
@@ -68,14 +72,12 @@ async function scan(db: Db): Promise<Findings> {
       .toArray(),
     federalBudgetCollection(db)
       .find({
-        _id: { $in: [REFITTED_SPENDING, NETTED_GRANTS].map((id) => getNationalBudgetId(id)) },
+        _id: { $in: [...REFITTED_SPENDING, NETTED_GRANTS].map((id) => getNationalBudgetId(id)) },
       })
       .toArray(),
   ]);
   const budget = (id: CountryId) =>
     budgets.find((b) => String(b._id) === String(getNationalBudgetId(id)));
-  const config = seedConfig(REFITTED_SPENDING);
-  const refit = budget(REFITTED_SPENDING);
   const us = budget(NETTED_GRANTS);
   return {
     turn,
@@ -85,18 +87,35 @@ async function scan(db: Db): Promise<Findings> {
         !bond.earlyCalledAtTurn &&
         bond.couponRate > authoredCoupon(bond.countryId) + COUPON_TOLERANCE_PP
     ),
-    refitSpending:
-      !!config &&
-      !!refit &&
-      (refit.baselineStateGrants !== config.baselineStateGrants ||
-        refit.otherRevenueGdpShareBaseline !== config.otherRevenue / config.gdp),
+    refitSpending: REFITTED_SPENDING.filter((id) => {
+      const config = seedConfig(id);
+      const live = budget(id);
+      return (
+        !!config &&
+        !!live &&
+        -live.surplus > live.gdp * REFIT_ABOVE_DEFICIT_GDP_SHARE &&
+        (!sameBook(live.baselineSpendingByCategory, config.baselineSpendingByCategory) ||
+          live.baselineStateGrants !== config.baselineStateGrants ||
+          live.otherRevenueGdpShareBaseline !== config.otherRevenue / config.gdp)
+      );
+    }),
     netGrants: !!us?.spending && us.programCostsExcludeGrants !== true,
     notes: [],
   };
 }
 
+/** Same authored amounts, whatever order the categories were stored in. */
+function sameBook(live: object | undefined, authored: object): boolean {
+  const amounts = (book: object) =>
+    Object.entries(book)
+      .map(([category, amount]) => `${category}:${amount}`)
+      .sort()
+      .join();
+  return !!live && amounts(live) === amounts(authored);
+}
+
 const count = (f: Findings): number =>
-  f.bonds.length + (f.refitSpending ? 1 : 0) + (f.netGrants ? 1 : 0);
+  f.bonds.length + f.refitSpending.length + (f.netGrants ? 1 : 0);
 
 async function detect(db: Db): Promise<DetectResult> {
   const found = await scan(db);
@@ -121,7 +140,7 @@ async function plan(db: Db): Promise<HealPlan> {
   const budgetIds = [
     ...new Set([
       ...found.bonds.map((b) => b.countryId!),
-      ...(found.refitSpending ? [REFITTED_SPENDING] : []),
+      ...found.refitSpending,
       ...(found.netGrants ? [NETTED_GRANTS] : []),
     ]),
   ].map((id) => getNationalBudgetId(id));
@@ -137,7 +156,7 @@ async function plan(db: Db): Promise<HealPlan> {
       },
     ],
     moneyDelta: 0,
-    summary: `reprice ${found.bonds.length} opening bond series, refit Ukraine: ${found.refitSpending}, net US grants: ${found.netGrants}`,
+    summary: `reprice ${found.bonds.length} opening bond series, refit spending: ${found.refitSpending.join(", ") || "none"}, net US grants: ${found.netGrants}`,
     notes: [...found.notes, "sold bonds keep their coupon; no balance or debt principal moves"],
     payload: {
       bondIds: found.bonds.map((b) => String(b._id)),
@@ -200,7 +219,7 @@ async function repriceUnsold(db: Db, bonds: readonly Bond[], turn: number): Prom
 async function apply(db: Db, healPlan: HealPlan): Promise<HealResult> {
   const approved = healPlan.payload as {
     bondIds: string[];
-    refitSpending: boolean;
+    refitSpending: CountryId[];
     netGrants: boolean;
   };
   const found = await scan(db);
@@ -208,10 +227,10 @@ async function apply(db: Db, healPlan: HealPlan): Promise<HealResult> {
   const bonds = found.bonds.filter((b) => ids.has(String(b._id)));
   const inserted = await repriceUnsold(db, bonds, found.turn);
   const notes = [`${bonds.length} opening bond series repriced`];
-  if (approved.refitSpending && found.refitSpending) {
-    const config = seedConfig(REFITTED_SPENDING)!;
+  for (const id of found.refitSpending.filter((c) => approved.refitSpending.includes(c))) {
+    const config = seedConfig(id)!;
     await federalBudgetCollection(db).updateOne(
-      { _id: getNationalBudgetId(REFITTED_SPENDING) },
+      { _id: getNationalBudgetId(id) },
       {
         $set: {
           baselineSpendingByCategory: config.baselineSpendingByCategory,
@@ -220,7 +239,7 @@ async function apply(db: Db, healPlan: HealPlan): Promise<HealResult> {
         },
       }
     );
-    notes.push("Ukraine: spending fitted to receipts, partner support booked");
+    notes.push(`${id}: spending fitted to receipts`);
   }
   if (approved.netGrants && found.netGrants && (await netGrantsFromProgramBook(db, NETTED_GRANTS)))
     notes.push("US: state grants taken out of national program costs");
@@ -261,7 +280,7 @@ export const defect: Defect = {
   },
   envs: ["dev", "sandbox", "prod"],
   idempotent: true,
-  guards: ["turn-lock-free", "max-affected:80", "money-conserving"],
+  guards: ["turn-lock-free", "max-affected:200", "money-conserving"],
   detect,
   plan,
   apply,

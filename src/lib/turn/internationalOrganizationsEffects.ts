@@ -127,7 +127,9 @@ export async function applyResolutionEffect(
         turn: currentTurn,
         settlementKey: `resolution:${resolution._id}`,
       });
+      const col = await getOrganizationLegislationCollection(db);
       if (paid) {
+        await col.updateOne({ _id: resolution._id }, { $set: { aidDisbursed: true } });
         // The political half of the bargain: a bloc that pays its clients keeps
         // them. Queued as a pull so it lands through the same cap, resistance
         // and locked gate as everything else that moves the meter.
@@ -145,6 +147,13 @@ export async function applyResolutionEffect(
         });
       }
       if (!paid) {
+        // Underfunded: close the resolution so it cannot sit active while
+        // reading as disbursed on the Aid panel. The failed flag keeps it
+        // visible there as an undisbursed package.
+        await col.updateOne(
+          { _id: resolution._id },
+          { $set: { status: "terminated", terminatedAt: new Date(), aidDisbursed: false } }
+        );
         await recordOrgHistoryEvent(
           db,
           recipient,

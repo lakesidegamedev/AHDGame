@@ -50,6 +50,8 @@ import {
 import { actingAppointmentsEnabled } from "@/lib/cabinet/actingEligibility";
 import { getCabinetPositions } from "@/lib/constants/cabinetMechanics";
 import { resolveCabinetRoster } from "@/lib/cabinet/rosterEra";
+import { cabinetApprovalModifier } from "@/lib/cabinet/rules/approvalEffect";
+import { getPoliticalCabinetContributionCollection } from "@/lib/db/collections/politicalCabinetContribution";
 
 import { getHeadOfGovernmentReference } from "@/lib/api/headOfGovernmentReference";
 import type { GovernmentFormation } from "@/lib/db/types/governmentFormation";
@@ -525,6 +527,7 @@ export interface ApprovalSnapshotWorldReads {
   >;
   approvalsByCountry?: ReadonlyMap<string, GovernmentApproval>;
   cabinetsByCountry?: ReadonlyMap<string, { acting?: boolean; positionId?: string }[]>;
+  cabinetApprovalByCountry?: ReadonlyMap<string, { approvalPoints?: number; turn: number }>;
   unionBudgetsByCountry?: ReadonlyMap<
     string,
     Pick<
@@ -784,6 +787,17 @@ async function snapshotApprovalHistoryInSession(
     countryId,
     rosterSeatIds.length > 0 ? new Set(rosterSeatIds) : undefined
   );
+
+  const cabinetActionsMod = cabinetApprovalModifier(
+    world?.cabinetApprovalByCountry
+      ? world.cabinetApprovalByCountry.get(countryId)
+      : await getPoliticalCabinetContributionCollection(db).findOne(
+          { _id: countryId },
+          { projection: { approvalPoints: 1, turn: 1 } }
+        ),
+    turn
+  );
+  if (cabinetActionsMod) cabinetMods.push(cabinetActionsMod);
 
   // Public expectations ramp up over the sitting head of government's first
   // turns in office. The head is read once per country per turn and the tenure is
