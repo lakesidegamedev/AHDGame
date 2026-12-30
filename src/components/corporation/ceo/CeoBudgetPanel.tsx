@@ -225,6 +225,16 @@ export default function CeoBudgetPanel({
   // chair to approve pay: its CEO edits the salary here.
   const maySetOwnSalary = boardPayRoute?.maySetOwnSalary === true;
   const salaryDisplay = String(scale(ceoSalary));
+  // The owner-CEO salary row edits like the three budgets: a pending salary
+  // edit counts in the change summary, the overhead cap, the projected
+  // operating income and the Save budgets action.
+  const salaryDirty = maySetOwnSalary && salaryDraft !== null && salaryDraft !== salaryDisplay;
+  const pendingSalary = salaryDirty
+    ? Math.max(
+        0,
+        Math.round(unscaleMoney(parseDisplayDigits(salaryDraft ?? salaryDisplay), periodView))
+      )
+    : ceoSalary;
   const viewerCharacterId = myCharacterId ?? corporation.ceoCharacterId ?? null;
   const chairSeatRow =
     boardPayRoute?.boardChairSeat != null
@@ -267,12 +277,13 @@ export default function CeoBudgetPanel({
     }
     return "No one is board chair yet and no directors are seated. Shareholders elect directors in Board > Seats, then the seated directors elect the chair there.";
   })();
-  const dirty = (Object.keys(daily) as BudgetKey[]).some((k) => daily[k] !== stored[k]);
+  const budgetsDirty = (Object.keys(daily) as BudgetKey[]).some((k) => daily[k] !== stored[k]);
+  const dirty = budgetsDirty || salaryDirty;
 
   // Overhead cap: marketing + logistics + R&D + CEO salary may not pass 150% of
   // daily revenue. Zero revenue makes the ceiling 0 (ticket #1237). A save that
   // lowers total overhead stays allowed so leftover budgets can be cleared.
-  const combined = daily.marketing + daily.logistics + daily.rd + ceoSalary;
+  const combined = daily.marketing + daily.logistics + daily.rd + pendingSalary;
   const storedCombined = stored.marketing + stored.logistics + stored.rd + ceoSalary;
   const maxOverhead = Math.max(0, revenue) * CORP_OVERHEAD_MAX_REVENUE_MULTIPLE;
   const isOverCap = combined > maxOverhead && combined > storedCombined;
@@ -339,20 +350,26 @@ export default function CeoBudgetPanel({
 
   function reset() {
     setDrafts({});
+    setSalaryDraft(null);
+    setSalaryStatus({});
     setEditMarketingBudget(String(stored.marketing));
     setEditLogisticsBudget(String(stored.logistics));
     setEditRdBudget(String(stored.rd));
   }
 
-  async function saveOwnSalary() {
-    if (salarySaving || !corpId) return;
+  async function saveOwnSalary(options?: { refresh?: boolean }): Promise<boolean> {
+    if (salarySaving) return false;
+    if (!corpId) {
+      setSalaryStatus({ error: "Cannot save the CEO salary for this company." });
+      return false;
+    }
     const typed = salaryDraft ?? salaryDisplay;
     const daily = Math.max(0, Math.round(unscaleMoney(parseDisplayDigits(typed), periodView)));
     if (daily > maxCeoSalary) {
       setSalaryStatus({
         error: `CEO salary is capped at 1.25x revenue (${money.fmt(scale(maxCeoSalary))}${suffix})`,
       });
-      return;
+      return false;
     }
     setSalarySaving(true);
     setSalaryStatus({});
@@ -366,12 +383,14 @@ export default function CeoBudgetPanel({
       if (res.ok) {
         setSalaryDraft(null);
         setSalaryStatus({ success: "CEO salary saved." });
-        onRefresh?.();
-      } else {
-        setSalaryStatus({ error: apiErrorText(data, "Failed to save CEO salary") });
+        if (options?.refresh !== false) onRefresh?.();
+        return true;
       }
+      setSalaryStatus({ error: apiErrorText(data, "Failed to save CEO salary") });
+      return false;
     } catch {
       setSalaryStatus({ error: "Network error" });
+      return false;
     } finally {
       setSalarySaving(false);
     }
@@ -435,6 +454,7 @@ export default function CeoBudgetPanel({
             value={periodView}
             onChange={(p) => {
               setDrafts({});
+              setSalaryDraft(null);
               setPeriodView(p);
             }}
           />
@@ -445,7 +465,8 @@ export default function CeoBudgetPanel({
         <div className="space-y-1 pb-2 text-body-sm text-muted" data-testid="budget-autopilot-note">
           <p>
             Autopilot sets these budgets every turn, so changes you save here are reset on the next
-            turn. Turn autopilot off to set them yourself.
+            turn. Turn autopilot off to set them yourself. Autopilot does not change your CEO
+            salary.
           </p>
           <details className="pt-0.5">
             <summary className="cursor-pointer select-none text-body-sm text-muted hover:text-foreground">
@@ -651,7 +672,7 @@ export default function CeoBudgetPanel({
               cost(ceoSalary)
             )
           }
-          pct={pctOfRevenue(ceoSalary)}
+          pct={pctOfRevenue(pendingSalary)}
           note={
             maySetOwnSalary
               ? `You own all of this private company, so you set your own pay. Capped at 1.25x revenue (${money.fmt(scale(maxCeoSalary))}${suffix})`
@@ -667,9 +688,14 @@ export default function CeoBudgetPanel({
               <div className="flex flex-wrap items-center gap-2">
                 <span>
                   There is no board chair on a company you own outright, so you set your salary
-                  here. It is paid from company cash each turn.
+                  here. It is paid from company cash each turn, and Save budgets saves it too.
                 </span>
-                <SmallButton onClick={saveOwnSalary} disabled={salarySaving}>
+                <SmallButton
+                  onClick={() => {
+                    void saveOwnSalary();
+                  }}
+                  disabled={salarySaving}
+                >
                   {salarySaving ? "Saving..." : "Save salary"}
                 </SmallButton>
                 <InlineStatus message={salaryStatus.error} tone="error" />
@@ -730,8 +756,12 @@ export default function CeoBudgetPanel({
               </SmallButton>
               <SmallButton
                 tone="primary"
-                disabled={saving || isOverCap}
-                onClick={() => {
+                disabled={saving || salarySaving || isOverCap}
+                onClick={async () => {
+                  // Save budgets covers every row in the panel, including an
+                  // edited owner-CEO salary. Stop if the salary is refused so
+                  // the CEO is not told budgets saved while pay did not.
+                  if (salaryDirty && !(await saveOwnSalary({ refresh: false }))) return;
                   flushSync(() => commitAll());
                   onSaveSettings();
                 }}
