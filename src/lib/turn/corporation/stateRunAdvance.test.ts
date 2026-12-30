@@ -330,6 +330,19 @@ describe("state operating advance on a funded turn", () => {
     expect(corp.liquidCapital).toBeCloseTo(4);
   });
 
+  it("advances whole units when the Treasury holds a fraction of one", async () => {
+    const w = world(4.6);
+    const stateId = w.state._id.toHexString();
+    const advances = await advanceStateRuns(w.db, w.ctx, {
+      plans: w.prepare().map((p) => p.plan),
+      stateCorpIds: new Set([stateId]),
+    });
+    expect(advances.get(stateId)).toBeCloseTo(4 / RATE);
+    expect(w.budget().treasuryCashLocal).toBeCloseTo(0.6);
+    const corp = w.memory.collection("corporations").docs.find((c) => String(c._id) === stateId)!;
+    expect(corp.liquidCapital).toBeCloseTo(4);
+  });
+
   it("returns independent state company cash in one world batch and replays it once", async () => {
     const w = world(0);
     if (!w.ctx.ledger.context) throw new Error("Treasury context missing");

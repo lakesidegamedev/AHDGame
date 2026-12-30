@@ -30,6 +30,8 @@ import {
 } from "@/lib/demographics/granularCells";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
+import { isRpRegionId } from "@/lib/world/rp/rpModeManifest";
+import { rpRegionMemberIds } from "@/lib/world/rp/rpRegionMembers";
 
 /** Per-cell candidate vote shares for the granular electorate view. */
 export interface GranularCandidateShare {
@@ -223,21 +225,22 @@ function buildUsGranularCells({
   };
 }
 
-/**
- * The state's Layer-1 electorate cells, the substrate the vote engines count.
- * Throws when the country has no census model for the state.
- */
-export function buildGranularElectorateForState({
+type ElectorateForStateInput = Pick<
+  GranularPollForStateInput,
+  "countryId" | "stateId" | "preset" | "era" | "year" | "startingYear"
+>;
+
+/** No census exists for this place, as opposed to a fault while deriving it. */
+class MissingElectorateError extends Error {}
+
+function buildSingleStateElectorate({
   countryId,
   stateId,
   preset,
   era,
   year,
   startingYear,
-}: Pick<
-  GranularPollForStateInput,
-  "countryId" | "stateId" | "preset" | "era" | "year" | "startingYear"
->): GranularElectorate {
+}: ElectorateForStateInput): GranularElectorate {
   const resolvedEra =
     era ?? (year != null ? eraIdForYear(year) : eraForPreset(preset ?? DEFAULT_SEED_PRESET));
 
@@ -251,7 +254,7 @@ export function buildGranularElectorateForState({
         : null;
     const censusConfig = yearSubstrate?.config ?? getRegionCensusData("US", stateId, preset);
     if (!censusConfig || !("race" in censusConfig)) {
-      throw new Error(`US census config not found for state ${stateId}`);
+      throw new MissingElectorateError(`US census config not found for state ${stateId}`);
     }
     return buildUsGranularCells({
       config: censusConfig as Layer1Config,
@@ -268,12 +271,12 @@ export function buildGranularElectorateForState({
   const yearModel = year != null ? getCountrySubstrateForYear(countryId, stateId, year) : null;
   const model = yearModel ? null : getCountryLayer1Model(countryId, resolvedEra);
   if (!yearModel && !model) {
-    throw new Error(`No Layer-1 model for country ${countryId}`);
+    throw new MissingElectorateError(`No Layer-1 model for country ${countryId}`);
   }
 
   const regionCensus = yearModel?.marginals ?? model?.census[stateId];
   if (!regionCensus) {
-    throw new Error(`No census data for ${countryId}.${stateId}`);
+    throw new MissingElectorateError(`No census data for ${countryId}.${stateId}`);
   }
 
   const dimNames = yearModel?.dims ?? model?.dims ?? [];
@@ -297,6 +300,46 @@ export function buildGranularElectorateForState({
     dims: [...dimNames],
     dimLabels: Object.fromEntries(dimNames.map((d) => [d, prettifyDimName(d)])),
     cells,
+  };
+}
+
+/**
+ * The state's Layer-1 electorate cells, the substrate the vote engines count.
+ * A macro-region combines its member regions with equal weight, and prefixes
+ * each cell id with its member, exactly as the vote engines do.
+ * Throws when the country has no census model for the state.
+ */
+export function buildGranularElectorateForState(
+  input: ElectorateForStateInput
+): GranularElectorate {
+  const { countryId, stateId, preset } = input;
+  if (!isRpRegionId(stateId)) return buildSingleStateElectorate(input);
+
+  const members: Array<{ id: string; electorate: GranularElectorate; shareSum: number }> = [];
+  for (const id of rpRegionMemberIds(countryId, stateId, preset) ?? []) {
+    try {
+      const electorate = buildSingleStateElectorate({ ...input, stateId: id });
+      const shareSum = electorate.cells.reduce((sum, cell) => sum + Math.max(0, cell.share), 0);
+      if (shareSum > 0) members.push({ id, electorate, shareSum });
+    } catch (err) {
+      if (!(err instanceof MissingElectorateError)) throw err;
+    }
+  }
+  if (members.length === 0) {
+    throw new MissingElectorateError(`No census data for ${countryId}.${stateId}`);
+  }
+  return {
+    dims: members[0].electorate.dims,
+    dimLabels: members[0].electorate.dimLabels,
+    cells: members.flatMap(({ id, electorate, shareSum }) =>
+      electorate.cells
+        .filter((cell) => cell.share > 0)
+        .map((cell) => ({
+          ...cell,
+          id: `${id}:${cell.id}`,
+          share: cell.share / shareSum / members.length,
+        }))
+    ),
   };
 }
 
@@ -431,6 +474,49 @@ export function buildGranularPollPayload({
 }
 
 /**
+ * Fold cells that describe the same voter group in different member regions into
+ * one row. Every figure is weighted by electorate share after shares are
+ * projected per region, so toplines and segment totals do not change.
+ */
+function mergeCellsByBuckets(
+  dims: string[],
+  cells: GenericGranularCell[],
+  candidateShares: Record<string, GranularCandidateShare>
+): Pick<GranularPollPayload, "cells" | "candidateShares"> {
+  const groups = new Map<string, GenericGranularCell[]>();
+  for (const cell of cells) {
+    const id = dims.map((dim) => cell.buckets[dim]).join("|");
+    const group = groups.get(id);
+    if (group) group.push(cell);
+    else groups.set(id, [cell]);
+  }
+  const mergedShares: Record<string, GranularCandidateShare> = {};
+  const mergedCells = [...groups].map(([id, group]) => {
+    const share = group.reduce((sum, cell) => sum + cell.share, 0);
+    const average = (value: (cell: GenericGranularCell) => number) =>
+      group.reduce((sum, cell) => sum + cell.share * value(cell), 0) / share;
+    mergedShares[id] = {
+      you: average((cell) => candidateShares[cell.id].you),
+      opponents: candidateShares[group[0].id].opponents.map((opponent, index) => ({
+        ...opponent,
+        share: average((cell) => candidateShares[cell.id].opponents[index].share),
+      })),
+      undecided: average((cell) => candidateShares[cell.id].undecided),
+    };
+    return {
+      id,
+      buckets: group[0].buckets,
+      share,
+      economicLean: average((cell) => cell.economicLean),
+      socialLean: average((cell) => cell.socialLean),
+      turnout: average((cell) => cell.turnout),
+    };
+  });
+  mergedCells.sort((a, b) => b.share - a.share);
+  return { cells: mergedCells, candidateShares: mergedShares };
+}
+
+/**
  * Build the additive granular poll payload from a country/state id.
  *
  * Supports both the US Layer-1 census path (resolved via preset) and any
@@ -483,5 +569,6 @@ export function buildGranularPollPayloadForState({
     useNationalInfluenceForReach
   );
 
-  return { dims, dimLabels, cells, candidateShares };
+  if (!isRpRegionId(stateId)) return { dims, dimLabels, cells, candidateShares };
+  return { dims, dimLabels, ...mergeCellsByBuckets(dims, cells, candidateShares) };
 }
