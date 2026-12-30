@@ -45,6 +45,8 @@ export interface PlantBuildOrderView {
   unitsOrdered: number;
   /** Units delivered into capacity so far (ramps up for a smooth order). */
   unitsDelivered: number;
+  /** Plant quantum stamped when the order was placed; falls back to the sector's current size. */
+  plantUnits?: number;
   /** True when this order ramps in per turn rather than landing all at once. */
   smooth: boolean;
   /**
