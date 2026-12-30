@@ -356,7 +356,12 @@ export async function runOppositionResearchFlow(
   const cost = getEffectiveBranchCost("oppositionResearch", null, 0, isGeneralPhase);
   if (!cost) throw new OppoDriverError("starter cost helper returned null");
   const rates = await loadCampaignCurrencyRates(db);
-  const expectedFundsDebit = campaignAnchorToLocal(cost.funds, election.countryId ?? "US", rates);
+  const expectedFundsDebit = campaignAnchorToLocal(
+    cost.funds,
+    election.countryId ?? "US",
+    rates,
+    OPPO_DRIVER_PRESET
+  );
   const expectedActionsDebit = cost.actions;
 
   const after = await campaignsCollection(db).findOne({ _id: buyerCampaignId });

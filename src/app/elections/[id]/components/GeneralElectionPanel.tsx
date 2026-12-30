@@ -87,7 +87,7 @@ export function GeneralElectionPanel({
 }) {
   const router = useRouter();
   const { baseRates: campaignRates } = useCurrency();
-  const { campaignPriceLevel } = useWorldFlags();
+  const { campaignPriceLevel, preset: worldPreset } = useWorldFlags();
   const { showToast } = useToast();
   const [endorsedCandidateId, setEndorsedCandidateId] = useState<string | null>(
     initialEndorsedId ?? null
@@ -169,12 +169,12 @@ export function GeneralElectionPanel({
       campaignStrengthOverrides[supportingCampaignId] ?? target?.campaignStrength ?? 0;
     const strengthPerClick =
       contributor.nationalInfluence * CAMPAIGN_STRENGTH_CONTRIBUTION_NPI_MULTIPLIER;
-    const fundsRate = campaignLocalRate(countryId, campaignRates) * campaignPriceLevel;
+    const fundsRate = campaignLocalRate(countryId, campaignRates, worldPreset) * campaignPriceLevel;
     return {
       currentCS,
       strengthPerClick,
       fundsRate,
-      currencyCode: getCampaignCurrency(countryId),
+      currencyCode: getCampaignCurrency(countryId, worldPreset),
       maxClicks: maxAffordableCampaignStrengthClicks({
         currentStrength: currentCS,
         strengthPerClick,
@@ -191,6 +191,7 @@ export function GeneralElectionPanel({
     countryId,
     campaignRates,
     campaignPriceLevel,
+    worldPreset,
   ]);
 
   /** Cost of `clicks` contributions, or null when the player can't afford them. */
@@ -319,7 +320,8 @@ export function GeneralElectionPanel({
         costFunds: data.costFunds,
         costActions: data.costActions,
         currencyCode:
-          (data.currencyCode as CurrencyCode | undefined) ?? getCampaignCurrency(countryId),
+          (data.currencyCode as CurrencyCode | undefined) ??
+          getCampaignCurrency(countryId, worldPreset),
       });
       // Actions and campaign funds just moved. Without this the next Max in the
       // same session would be sized against the pre-spend balance and get

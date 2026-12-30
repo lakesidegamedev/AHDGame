@@ -182,7 +182,8 @@ export async function POST(request: Request, { params }: RouteParams) {
     // The constant is anchor-denominated and the war chest is in the campaign's
     // own currency, so the price is converted before it is compared, exactly as
     // the Presence build route does.
-    const costFundsLocal = terms.costFunds * (await loadCampaignFxRate(db, character));
+    const costFundsLocal =
+      terms.costFunds * (await loadCampaignFxRate(db, character, gameState?.preset));
     if ((campaign.funds ?? 0) < costFundsLocal) {
       return errorResponse(
         400,

@@ -5,6 +5,7 @@ import { badRequest } from "@/lib/api/errors";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import {
   campaignLocalRate,
+  getCampaignCurrency,
   loadCampaignCurrencyRates,
   loadCampaignPriceLevel,
 } from "@/lib/campaigns/campaignCurrency";
@@ -41,8 +42,9 @@ export async function quoteAdAudience(
   if (!audience) throw badRequest("This region has no targetable electorate");
   const position = { economicLean: policies.economic, socialLean: policies.social };
   const forex = await isForexEnabled();
+  const preset = audience.context.preset;
   const rate =
-    (forex ? campaignLocalRate(countryId, await loadCampaignCurrencyRates(db)) : 1) *
+    (forex ? campaignLocalRate(countryId, await loadCampaignCurrencyRates(db), preset) : 1) *
     (await loadCampaignPriceLevel(db));
   const unique = new Map<string, CampaignTarget>();
   for (const cell of audience.cells)
@@ -112,5 +114,6 @@ export async function quoteAdAudience(
     stateId,
     forex,
     rate,
+    currencyCode: forex ? getCampaignCurrency(countryId, preset) : ("AHD" as const),
   };
 }

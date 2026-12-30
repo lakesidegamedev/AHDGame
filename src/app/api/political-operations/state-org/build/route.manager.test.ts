@@ -127,6 +127,9 @@ describe("POST /api/political-operations/state-org/build with a campaignId", () 
     const candidate =
       f.candidate === undefined ? { _id: candidateId, countryId: "US", party: "1" } : f.candidate;
     const collections: Record<string, Record<string, unknown>> = {
+      gameState: {
+        findOne: vi.fn().mockResolvedValue({ _id: "current", preset: "2027-default", currentYear: 2027 }),
+      },
       campaigns: {
         findOne: vi.fn().mockResolvedValue(f.campaign === undefined ? campaignDoc() : f.campaign),
         updateOne: campaignsUpdateOne,
@@ -240,7 +243,8 @@ describe("POST /api/political-operations/state-org/build with a campaignId", () 
     expect(response.status).toBe(200);
     expect(vi.mocked(fx.loadCampaignFxRate)).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ countryId: "US", _id: candidateId })
+      expect.objectContaining({ countryId: "US", _id: candidateId }),
+      "2027-default"
     );
     expect(campaignsUpdateOne.mock.calls[0][1].$inc.funds).toBe(-stateOrgLevelCost(0) * 2);
   });

@@ -227,13 +227,12 @@ export async function GET(_request: Request, { params }: RouteParams) {
     // (mirrors the turn processors) — never live forex. This region is single-country.
     const campaignRates = await loadCampaignCurrencyRates(db);
     const priceLevel = await loadCampaignPriceLevel(db);
-    const campaignRate = campaignLocalRate(countryId, campaignRates);
-    const toLocal = (anchor: number) =>
-      campaignAnchorToLocal(anchor * priceLevel, countryId, campaignRates);
-
     // GDP-baseline era for income math: the world's reset preset, so
     // historical worlds estimate in their own denomination (issue #798).
     const preset = await getGameStatePresetOrDefault(db);
+    const campaignRate = campaignLocalRate(countryId, campaignRates, preset);
+    const toLocal = (anchor: number) =>
+      campaignAnchorToLocal(anchor * priceLevel, countryId, campaignRates, preset);
     const nationalGdpPerCapita = await loadNationalGdpPerCapita(db, countryId);
     // 1. Calculate for players
     for (const character of characters) {
