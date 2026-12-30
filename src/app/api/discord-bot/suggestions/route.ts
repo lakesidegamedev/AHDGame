@@ -180,11 +180,6 @@ export async function POST(request: Request) {
           gameSystem: doc.gameSystem,
           impact: doc.impact,
           priority: doc.priority,
-          context: doc.context,
-          reporterUsername,
-          reporterDiscordSubmit:
-            !reporterUsername && reporterDiscordUsername ? reporterDiscordUsername : undefined,
-          screenshotUrl: undefined,
         });
         if (gh) {
           githubIssueUrl = gh.url;
