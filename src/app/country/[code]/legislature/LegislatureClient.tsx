@@ -85,11 +85,13 @@ interface RuModernLegislatureConfig {
   governmentTypeLabel: string;
   descriptor: string;
   lowerChamber: {
+    key?: string;
     name: string;
     seats: number;
     description: string;
   };
   upperChamber?: {
+    key?: string;
     name: string;
     seats: number;
     description: string;
