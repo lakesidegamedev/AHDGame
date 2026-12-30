@@ -19,6 +19,7 @@ import type { NPPContext } from "@/lib/turn/npp/context";
 import { createNotifications } from "@/lib/notifications";
 import { processElectionEntry } from "@/lib/turn/npp/electionEntry";
 import { resolveOneGeneralElection as resolveBulgarianElection } from "./generalResolution";
+import { resolveDirectNationalPresidentElection } from "./directNationalPresidentResolution";
 import { JP_SHUGIIN_1994_CONSTITUENCIES } from "@/lib/countries/jp/data/jpShugiinConstituencies1994";
 import { accumulateJapanBallots } from "@/lib/countries/jp/rules/shugiinBallotMath";
 
@@ -35,6 +36,9 @@ vi.mock("@/lib/congress/leadershipElections", () => ({
 }));
 vi.mock("@/lib/elections/resolution/presidentResolution", () => ({
   resolvePresidentElection: vi.fn().mockResolvedValue(true),
+}));
+vi.mock("@/lib/elections/resolution/directNationalPresidentResolution", () => ({
+  resolveDirectNationalPresidentElection: vi.fn().mockResolvedValue(true),
 }));
 vi.mock("@/lib/elections/resolution/electionSpawning", () => ({
   spawnHouseElection: vi.fn().mockResolvedValue(undefined),
@@ -160,6 +164,31 @@ beforeEach(async () => {
 // ── resolveOneGeneralElection ─────────────────────────────────────────────────
 
 describe("resolveOneGeneralElection", () => {
+  it("routes a special presidential election outside the two-round countries to the direct national resolver", async () => {
+    const election = makeElection({
+      countryId: "CA",
+      electionType: "special_president",
+      state: "CA",
+      totalSeats: 1,
+    });
+    const tally = makeTally(election._id, { [new ObjectId().toString()]: 500 });
+    const result = await resolveOneGeneralElection(
+      db as unknown as Db,
+      election,
+      tally,
+      CURRENT_TURN,
+      NOW
+    );
+    expect(resolveDirectNationalPresidentElection).toHaveBeenCalledWith(
+      db,
+      election,
+      tally,
+      NOW,
+      CURRENT_TURN
+    );
+    expect(result.resolved).toBe(true);
+  });
+
   it.each([false, true])(
     "certifies the Senate winner and leaves the seat vacant under a party policy (NPP: %s)",
     async (isNPP) => {
