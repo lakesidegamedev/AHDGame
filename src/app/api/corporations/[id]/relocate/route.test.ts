@@ -65,6 +65,10 @@ vi.mock("@/lib/corporations/convertCorpCurrency", () => ({
   isCurrencyMoveRejected: vi.fn(() => false),
   isTreasuryQuoteChanged: vi.fn(() => false),
 }));
+vi.mock("@/lib/mechanicalLaws/guards", () => ({
+  assertForeignControlAllowed: vi.fn().mockResolvedValue(null),
+  assertSubsidiaryWithinCap: vi.fn().mockResolvedValue(null),
+}));
 vi.mock("@/lib/wireEvent", () => ({ logWireEvent: vi.fn() }));
 vi.mock("@/lib/corporations/issueRelocationBond", () => ({
   previewRelocationBond: vi.fn(),
@@ -274,6 +278,71 @@ describe("POST /api/corporations/[id]/relocate", () => {
       $set: Record<string, unknown>;
     };
     expect(update.$set.countryId).toBe("UK");
+  });
+
+  describe("moving a subsidiary abroad", () => {
+    const corpId = new ObjectId();
+    const parentId = new ObjectId();
+    const ceoCharId = new ObjectId();
+    const move = async () => {
+      await setup({
+        userId: new ObjectId().toString(),
+        ceoCharId,
+        corp: {
+          _id: corpId,
+          countryId: "US",
+          headquartersState: "CA",
+          ceoId: ceoCharId,
+          ceoType: "character",
+          isPrivate: true,
+          liquidCapital: 100_000_000,
+          liquidCurrencyCode: "USD",
+          sharePrice: 10,
+          totalShares: 1_000_000,
+          shareholders: [{ corporationId: parentId, shares: 600_000 }],
+          name: "TestCorp",
+        },
+        targetState: { _id: "LON", name: "London", countryId: "UK" },
+        ceoHomeState: "LON",
+      });
+      db.collectionMocks.corporations.findOne.mockResolvedValue({ _id: parentId, countryId: "US" });
+      const { POST } = await import("./route");
+      return POST(
+        new Request("http://localhost/api/corporations/1/relocate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            targetStateId: "LON",
+            targetCountryId: "UK",
+            paymentMethod: "cash",
+          }),
+        }),
+        { params: Promise.resolve({ id: "1" }) }
+      );
+    };
+
+    it("is refused where foreign-controlled companies are banned", async () => {
+      const { assertForeignControlAllowed } = await import("@/lib/mechanicalLaws/guards");
+      vi.mocked(assertForeignControlAllowed).mockResolvedValueOnce({ status: 400, error: "ban" });
+      const res = await move();
+      expect(res.status).toBe(400);
+      expect(db.collectionMocks.corporations.updateOne).not.toHaveBeenCalled();
+      expect(vi.mocked(assertForeignControlAllowed).mock.calls[0]![2]).toEqual({
+        countryId: "UK",
+      });
+    });
+
+    it("is refused where the group is at its subsidiary limit", async () => {
+      const { assertSubsidiaryWithinCap } = await import("@/lib/mechanicalLaws/guards");
+      vi.mocked(assertSubsidiaryWithinCap).mockResolvedValueOnce({ status: 400, error: "cap" });
+      const res = await move();
+      expect(res.status).toBe(400);
+      expect(db.collectionMocks.corporations.updateOne).not.toHaveBeenCalled();
+    });
+
+    it("goes ahead when that country's laws allow it", async () => {
+      expect((await move()).status).toBe(200);
+    });
   });
 
   it("cross-country cross-currency move: triggers currency conversion + refetches corp", async () => {

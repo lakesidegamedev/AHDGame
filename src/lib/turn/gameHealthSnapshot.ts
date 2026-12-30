@@ -1,3 +1,4 @@
+import { INACTIVE_PLAYER_TURN_THRESHOLD } from "@/lib/players/playerActivity";
 import { loadValuationFxRates } from "@/lib/currency/corporationCapital";
 import { loadOwnerCurrencyInfo, sectorMoneyAnchor } from "@/lib/corporations/sectorRevenueScale";
 import type { Db } from "mongodb";
@@ -524,7 +525,13 @@ async function collectPopulationStats(db: Db): Promise<PopulationStats> {
     filledSeats,
     enabledIds,
   ] = await Promise.all([
-    usersCollection<Document>(db).countDocuments({ banned: { $ne: true } }),
+    // The same rule elections and party rosters use, not every account ever made.
+    usersCollection(db).countDocuments({
+      isBanned: { $ne: true },
+      lastActivity: {
+        $gte: new Date(Date.now() - INACTIVE_PLAYER_TURN_THRESHOLD * 60 * 60 * 1000),
+      },
+    }),
     charactersCollection<Document>(db).countDocuments(),
     nppsCollection<Document>(db).countDocuments(),
     seatsCollection<Document>(db).countDocuments(),

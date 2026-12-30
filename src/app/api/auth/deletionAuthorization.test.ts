@@ -128,6 +128,7 @@ beforeEach(() => {
           : name === "characters"
             ? mocks.characterFind
             : vi.fn().mockResolvedValue(null),
+      find: () => ({ toArray: async () => [] }),
       findOneAndUpdate: mocks.findOneAndUpdate,
       updateOne: mocks.updateOne,
       deleteOne: mocks.deleteOne,
