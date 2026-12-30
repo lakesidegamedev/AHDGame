@@ -31,6 +31,7 @@ import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { declareWar } from "@/lib/military/declareWar";
 import { listWarDeclarationTargets } from "@/lib/military/warDeclarationTargets";
 import { allianceBarBetween } from "@/lib/military/allianceBar";
+import { activeTruceExpiry } from "@/lib/military/truce";
 import { joinSide } from "@/lib/military/joinSide";
 import { prepareAutonomousWarEntry } from "@/lib/nppAutonomy/autonomousWarCommands";
 import { getConflict } from "@/lib/db/collections/conflicts";
@@ -290,14 +291,16 @@ export async function applyLegislationEffect(
           // Without this, a bill filed against a neutral would open an intra-alliance
           // war the proposal gate had already refused. A ratified declaration that has
           // become an attack on an ally is dropped rather than enacted.
-          const [alliedNow, eligibleTargets] = await Promise.all([
+          // A truce signed while the bill was on the floor binds for the same reason.
+          const [alliedNow, eligibleTargets, truceUntil] = await Promise.all([
             allianceBarBetween(db, countryId, p.targetCountry),
             listWarDeclarationTargets(db),
+            activeTruceExpiry(db, countryId, p.targetCountry, await enactmentTurn()),
           ]);
           const eligibleTarget = eligibleTargets.some(
             ({ countryId }) => countryId === p.targetCountry
           );
-          if (alliedNow || !eligibleTarget) {
+          if (alliedNow || !eligibleTarget || truceUntil != null) {
             // Logged because the divergence is otherwise invisible: the bill is still
             // marked passed and still announces itself as passed, and only the absence
             // of a conflict would say the war never opened.
@@ -306,7 +309,9 @@ export async function applyLegislationEffect(
               `declaration ${String(bill._id)} dropped: ${
                 alliedNow
                   ? `${countryId} and ${p.targetCountry} are now both in ${alliedNow}`
-                  : `${p.targetCountry} has no active territory`
+                  : truceUntil != null
+                    ? `a truce with ${p.targetCountry} holds until turn ${truceUntil}`
+                    : `${p.targetCountry} has no active territory`
               }`
             );
           } else {

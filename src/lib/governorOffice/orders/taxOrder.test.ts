@@ -199,6 +199,43 @@ describe("temporary tax executive orders", () => {
     );
   });
 
+  it("leaves a newer law's rate alone when an older tax order is rescinded", async () => {
+    const orderId = new ObjectId();
+    const db = createMockDb() as unknown as MockDb;
+    db.collection("governorExecutiveOrders").findOne.mockResolvedValue({
+      _id: orderId,
+      countryId: "US",
+      stateId: "CA",
+      legislationTypeId: STATE_SALES_TAX._id,
+      policyOptionIndexBefore: 0,
+      taxRateBefore: 6,
+      taxRateAfter: 8,
+      status: "active",
+    });
+    db.collection("statePolicies").findOne.mockResolvedValue({
+      _id: new ObjectId(),
+      stateId: "CA",
+      legislationTypeId: STATE_SALES_TAX._id,
+      enactedBy: { kind: "order", id: orderId },
+    });
+    db.collection("legislationTypes").findOne.mockResolvedValue(STATE_SALES_TAX);
+    db.collection("stateBudgets").findOne.mockResolvedValue({
+      _id: "CA",
+      countryId: "US",
+      taxRates: { salesTax: 4 },
+    });
+
+    const res = await rescindOrder(db as never, {
+      orderId,
+      countryId: "US",
+      stateId: "CA",
+      rescindedByCharacterId: new ObjectId(),
+    });
+
+    expect(res.status).toBe(200);
+    expect(applyTaxRateChange).not.toHaveBeenCalled();
+  });
+
   it("reverts the state tax rate automatically when a tax executive order expires after 24 turns", async () => {
     const orderId = new ObjectId();
     const policyId = new ObjectId();

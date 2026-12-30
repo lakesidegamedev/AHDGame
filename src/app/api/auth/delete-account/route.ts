@@ -229,10 +229,14 @@ async function cleanUpAccount(
   renewLease: (db: Db) => Promise<void>
 ): Promise<void> {
   const objectId = user._id;
-  const character = await charactersCollection(db).findOne(
-    { userId: objectId },
-    { projection: { _id: 1, name: 1, countryId: 1, sequentialId: 1, party: 1, highestOffice: 1 } }
-  );
+  // An account can hold more than one character; all of them go with it.
+  const characters = await charactersCollection(db)
+    .find(
+      { userId: objectId },
+      { projection: { _id: 1, name: 1, countryId: 1, sequentialId: 1, party: 1, highestOffice: 1 } }
+    )
+    .toArray();
+  const character = characters[0];
 
   // Keep the self-delete audit trail across retries after the character is gone.
   const audit = await adminLogsCollection(db).findOne(
@@ -248,7 +252,7 @@ async function cleanUpAccount(
       category: "account",
       action: "account_deleted_self",
       username: user.username,
-      characterName: character?.name,
+      characterName: characters.map(({ name }) => name).join(", ") || undefined,
       details: [
         user.registrationIp && `regIp: ${user.registrationIp}`,
         user.lastKnownIp && `lastIp: ${user.lastKnownIp}`,
@@ -261,7 +265,7 @@ async function cleanUpAccount(
     });
   }
 
-  if (character) {
+  for (const character of characters) {
     await withSessionDb(db, async (transactionDb) => {
       await renewLease(transactionDb);
       const blocRowIds = await heldBlocRowIds(transactionDb, { characterId: character._id });
@@ -284,7 +288,7 @@ async function cleanUpAccount(
   await withSessionDb(db, async (transactionDb) => {
     await renewLease(transactionDb);
 
-    if (character) {
+    for (const character of characters) {
       await stampActionHistoryDeleted(transactionDb, character._id, {
         characterDeletedAt: now,
         characterName: character.name,
@@ -329,7 +333,10 @@ async function cleanUpAccount(
         },
       });
     }
-    if (character) await charactersCollection(transactionDb).deleteOne({ _id: character._id });
+    if (characters.length > 0)
+      await charactersCollection(transactionDb).deleteMany({
+        _id: { $in: characters.map(({ _id }) => _id) },
+      });
 
     await retiredCharactersCollection<Document>(transactionDb).deleteMany({ userId: objectId });
     await characterAchievementsCollection<Document>(transactionDb).deleteMany({ userId: objectId });

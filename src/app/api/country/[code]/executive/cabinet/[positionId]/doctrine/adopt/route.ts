@@ -5,6 +5,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/lib/mongodb";
+import { withSessionDb } from "@/lib/db/sessionDb";
 import { requireAuth } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
@@ -71,23 +72,28 @@ export async function POST(request: Request, { params }: RouteParams) {
 
     const currentEra = await resolveDoctrineEra(db);
     const year = gs ? resolveGameYear(gs) : null;
-    const current =
-      gs && year != null && gs.startingYear != null
-        ? await settleDoctrineIncome(db, countryId, gs.startingYear, year)
-        : await getNationalDoctrine(db, countryId);
-    const res = adoptNode(current, parsed.data.key, currentEra);
+    // Read and spend together, so two adoptions cannot both spend the same points.
+    const res = await withSessionDb(db, async (txDb) => {
+      const current =
+        gs && year != null && gs.startingYear != null
+          ? await settleDoctrineIncome(txDb, countryId, gs.startingYear, year)
+          : await getNationalDoctrine(txDb, countryId);
+      const adoption = adoptNode(current, parsed.data.key, currentEra);
+      if (adoption.changed) {
+        await getNationalDoctrineCollection(txDb).updateOne(
+          { countryId },
+          {
+            $set: { adopted: adoption.state.adopted, points: adoption.state.points },
+            $setOnInsert: { countryId },
+          },
+          { upsert: true }
+        );
+      }
+      return adoption;
+    });
     if (!res.changed) {
       return errorResponse(400, res.reason ?? "Cannot adopt");
     }
-
-    await getNationalDoctrineCollection(db).updateOne(
-      { countryId },
-      {
-        $set: { adopted: res.state.adopted, points: res.state.points },
-        $setOnInsert: { countryId },
-      },
-      { upsert: true }
-    );
 
     return NextResponse.json({ adopted: res.state.adopted, points: res.state.points });
   } catch (error) {
