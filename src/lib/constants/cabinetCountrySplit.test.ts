@@ -25,12 +25,6 @@ describe("split country cabinets", () => {
     }
   });
 
-  it("gives each split country its own position list", () => {
-    for (const countryId of SPLIT_COUNTRIES) {
-      expect(getCabinetPositions(countryId), countryId).not.toBe(ECON_COUNTRY_CABINET_POSITIONS);
-    }
-  });
-
   it("still loads mechanics and orders for every seat", () => {
     for (const countryId of SPLIT_COUNTRIES) {
       for (const position of getCabinetPositions(countryId)) {

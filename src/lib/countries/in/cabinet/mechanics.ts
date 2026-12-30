@@ -1,13 +1,7 @@
 /**
  * India cabinet mechanics.
  *
- * Starts from the shared ministry baseline. India's own settings replace
- * this when the country cabinet is written.
+ * India shares the shared ministry mechanics for now. Its own settings
+ * replace this when the country cabinet is written.
  */
-import type { CabinetPositionMechanics } from "@/lib/constants/cabinetMechanicsTypes";
-import { FULL_MINISTRY_MECHANICS } from "@/lib/constants/econCountryCabinet";
-import { IN_CABINET_POSITIONS } from "./positions";
-
-export const IN_CABINET_MECHANICS: Record<string, CabinetPositionMechanics> = Object.fromEntries(
-  IN_CABINET_POSITIONS.map((position) => [position.id, FULL_MINISTRY_MECHANICS[position.id]])
-);
+export { ECON_COUNTRY_CABINET_MECHANICS as IN_CABINET_MECHANICS } from "@/lib/constants/econCountryCabinet";

@@ -1,11 +1,7 @@
 /**
  * Iran ministerial orders.
  *
- * Starts from the shared ministry orders. Iran's own orders replace this
- * when the country cabinet is written.
+ * Iran shares the shared ministry orders for now. Its own orders replace
+ * this when the country cabinet is written.
  */
-import type { MinisterialOrderConfig } from "@/lib/constants/cabinetMechanicsTypes";
-import { SHARED_MINISTERIAL_ORDERS } from "@/lib/constants/sharedCabinetPowers";
-
-export const IR_MINISTERIAL_ORDERS: Record<string, MinisterialOrderConfig[]> =
-  SHARED_MINISTERIAL_ORDERS;
+export { SHARED_MINISTERIAL_ORDERS as IR_MINISTERIAL_ORDERS } from "@/lib/constants/sharedCabinetPowers";
