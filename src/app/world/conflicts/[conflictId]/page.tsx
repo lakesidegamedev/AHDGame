@@ -17,6 +17,7 @@ import { getGameTime } from "@/lib/time/gameTime";
 import { toConflictView, yearOfTurn } from "../_coldwar/conflictView";
 import { regionCodesOfCountry } from "@/lib/maps/regionOwnership";
 import { staticZoneGeometry } from "@/lib/maps/staticZoneGeometry";
+import { loadConflictFrontRegions } from "@/lib/military/queries/conflictFrontRegions";
 import { hostEntitiesOf } from "@/lib/military/hostEntities";
 import { belligerentRoll } from "@/lib/military/belligerentRoll";
 import { getAuthUserWithCharacter } from "@/lib/auth";
@@ -37,6 +38,7 @@ import { conflictTier, belligerentSideOf } from "@/lib/military/conflictVisibili
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { archiveOpensTurn, isConflictConcluded } from "@/lib/military/conflictLifecycle";
 import { hostSideOf, partisanResistance } from "@/lib/military/occupation";
+import { summarizeSignedFront, toSignedControl } from "@/lib/military/rules/signedOccupation";
 import { requirePeaceNegotiator } from "@/lib/api/requirePeaceNegotiator";
 import { treatyEntryOrganizationName } from "@/lib/military/treatyEntryNotice";
 import type { MilitaryUnit } from "@/lib/db/types/militaryUnit";
@@ -58,6 +60,7 @@ import { ConflictRecord, type ConflictRecordView } from "./ConflictRecord";
 import { conflictToFront } from "@/lib/military/createConflict";
 import { getTheaterState } from "@/lib/db/collections/theaterState";
 import { loadTermSettlement } from "@/lib/settlement/queries/termSettlement";
+import { loadWarResponse } from "@/lib/military/queries/warResponse";
 import { loadCountryNameOverrides } from "@/lib/country/countryIdentity";
 
 /** How many engagements the record lists, newest first. */
@@ -402,6 +405,18 @@ export default async function ConflictRecordPage({
           positionId: defensePosition,
           targets: [...enemyCountries],
           pendingTarget: pendingDecl?.targetCountry ?? null,
+          frontPlan: {
+            regions: await loadConflictFrontRegions(db, doc),
+            generals: postingsHere.map((g) => ({ id: g.generalCharacterId, name: g.name })),
+            fronts: (doc.fronts ?? []).map((f) => ({
+              id: f.id,
+              name: f.name,
+              regionIds: f.regionIds,
+              weight: f.weight,
+              // Own side only: the enemy's orders are not public.
+              orders: (ownSide && f.frontOrders?.[ownSide]) || {},
+            })),
+          },
           declarationHistory: declarationHistory.map((d) => {
             // The report this declaration produced. A merged offensive writes ONE
             // report under its principal declarer, so an ally who joined someone
@@ -715,6 +730,26 @@ export default async function ConflictRecordPage({
       })),
     control: doc.control,
     controlStart,
+    signedFrontSummary:
+      doc.occupationScale === "signed_100" || doc.signedControl != null
+        ? summarizeSignedFront(
+            toSignedControl({
+              occupationScale: doc.occupationScale,
+              signedControl: doc.signedControl,
+              control: doc.control,
+              hostSide: hostSideOf(doc.hostCountry, doc.sideA, doc.sideB),
+            })
+          ).label
+        : undefined,
+    activeResistanceLevel: doc.occupationState?.resistanceLevel,
+    occupierPosture: doc.occupationState?.occupierPosture,
+    theaterFronts: doc.fronts?.map((f) => ({
+      id: f.id,
+      name: f.name,
+      regionIds: f.regionIds,
+      weight: f.weight,
+      control: f.control,
+    })),
     hostEntities,
     hostRegionCodes,
     hasMap,
@@ -790,6 +825,19 @@ export default async function ConflictRecordPage({
     chain: viewerCharacterId ? chain : null,
     actions,
     dictate,
+    worldResponse: await loadWarResponse(
+      db,
+      doc,
+      currentTurn,
+      countryNameOf,
+      viewerCountry && authUser?.character
+        ? {
+            countryId: viewerCountry as CountryId,
+            characterId: authUser.character._id,
+            characterName: authUser.character.name,
+          }
+        : null
+    ),
     postedHere,
     employ,
     whoDeclares,

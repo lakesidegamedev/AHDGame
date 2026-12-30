@@ -63,8 +63,8 @@ export const POST = withNoStore(async (request: Request) => {
       );
     }
 
-    // Find the user's character
-    const character = await charactersHandle.findOne({ userId: objectId });
+    // An account can hold more than one character; all of them go with it.
+    const characters = await charactersHandle.find({ userId: objectId }).toArray();
 
     // Log admin deletion with tracking data (before actually deleting)
     // WHY: Deleted accounts lose all IP/fingerprint data — this preserves an audit trail for fraud investigation
@@ -72,7 +72,7 @@ export const POST = withNoStore(async (request: Request) => {
       category: "account",
       action: "account_deleted_admin",
       username: user.username,
-      characterName: character?.name,
+      characterName: characters.map(({ name }) => name).join(", ") || undefined,
       adminUsername: admin.username,
       details: [
         user.registrationIp && `regIp: ${user.registrationIp}`,
@@ -85,8 +85,8 @@ export const POST = withNoStore(async (request: Request) => {
         .join(" | "),
     });
 
-    // If character exists, clear any elected offices they hold
-    if (character) {
+    for (const character of characters) {
+      // Clear any elected offices they hold
       const blocRowIds = await heldBlocRowIds(db, { characterId: character._id });
       await officialsCollection.updateMany(
         { characterId: character._id },
@@ -148,7 +148,7 @@ export const POST = withNoStore(async (request: Request) => {
       await charactersHandle.deleteOne({ _id: character._id });
     }
 
-    if (!character) {
+    if (characters.length === 0) {
       await logCharacterDeleted(db, {
         reason: "admin_delete",
         userId: objectId,
@@ -176,7 +176,7 @@ export const POST = withNoStore(async (request: Request) => {
 
     return NextResponse.json({
       success: true,
-      message: `User ${user.username} and their character have been deleted`,
+      message: `User ${user.username} and their characters have been deleted`,
     });
   } catch (error) {
     return handleRouteError(error);

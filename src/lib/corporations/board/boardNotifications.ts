@@ -27,6 +27,8 @@ function addCharacter(
  * directors, CEOs of corporate shareholders, and the owning account as a
  * fallback. All lookups are batched across the given corporations.
  */
+const MAJOR_SHAREHOLDER_NOTIFY_PCT = 0.05;
+
 export async function loadBoardRecipients(
   db: Db,
   corporations: Corporation[]
@@ -88,8 +90,11 @@ export async function loadBoardRecipients(
   const result = new Map<string, BoardRecipient[]>();
   for (const corp of corporations) {
     const recipients = new Map<string, BoardRecipient>();
+    const totalShares = corp.totalShares ?? 0;
+    const minNotifyShares = totalShares > 0 ? totalShares * MAJOR_SHAREHOLDER_NOTIFY_PCT : 0;
     for (const sh of corp.shareholders ?? []) {
-      if ((sh.shares ?? 0) <= 0) continue;
+      const shares = sh.shares ?? 0;
+      if (shares <= 0 || shares < minNotifyShares) continue;
       if (sh.characterId) {
         addCharacter(recipients, sh.characterId.toString(), userIdByCharacter);
       } else if (sh.corporationId) {

@@ -77,7 +77,7 @@ export function NationalMetricCard({
   // Era existence gate: inactive metrics render nothing (self-hiding card).
   if (!isMetricActive(metricId, countryId, eraYear)) return null;
   const fmt = (v: number) =>
-    def ? formatMetricValue(def, v, countryId) : v.toLocaleString("en-US");
+    def ? formatMetricValue(def, v, countryId, preset) : v.toLocaleString("en-US");
 
   const best = isHigherBetter ? summary.max : summary.min;
   const worst = isHigherBetter ? summary.min : summary.max;

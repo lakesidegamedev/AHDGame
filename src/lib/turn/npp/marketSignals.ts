@@ -186,6 +186,12 @@ export interface PlacementSignals {
   /** currentPrice/basePrice for a commodity in a STATE; null falls back to the
    *  country-scope ratio for that commodity. */
   statePriceRatioOf?: (commodity: CommodityType, stateId: string) => number | null;
+  /** Live market unit price (anchor currency) for a commodity in a state/country. */
+  marketUnitPriceOf?: (
+    commodity: CommodityType,
+    countryId: string,
+    stateId?: string
+  ) => number | null;
   /**
    * Deposit headroom factor in [0, 1] for founding an extraction sector in a
    * state: 1 = deposits wide open, 0 = no unclaimed capacity. Candidates at 0

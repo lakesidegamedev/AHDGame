@@ -1,3 +1,31 @@
+import { FR_CABINET_SEAT_IDS } from "@/lib/countries/fr/institutionsFacts";
+import { IT_CABINET_SEAT_IDS } from "@/lib/countries/it/institutionsFacts";
+import { ES_CABINET_SEAT_IDS } from "@/lib/countries/es/institutionsFacts";
+import { SE_CABINET_SEAT_IDS } from "@/lib/countries/se/institutionsFacts";
+import { TR_CABINET_SEAT_IDS } from "@/lib/countries/tr/institutionsFacts";
+import { AT_CABINET_SEAT_IDS } from "@/lib/countries/at/institutionsFacts";
+import { FI_CABINET_SEAT_IDS } from "@/lib/countries/fi/institutionsFacts";
+import { GR_CABINET_SEAT_IDS } from "@/lib/countries/gr/institutionsFacts";
+import { BR_CABINET_SEAT_IDS } from "@/lib/countries/br/institutionsFacts";
+import { IN_CABINET_SEAT_IDS } from "@/lib/countries/in/institutionsFacts";
+import { AU_CABINET_SEAT_IDS } from "@/lib/countries/au/institutionsFacts";
+import { KR_CABINET_SEAT_IDS } from "@/lib/countries/kr/institutionsFacts";
+import { TW_CABINET_SEAT_IDS } from "@/lib/countries/tw/institutionsFacts";
+import { SA_CABINET_SEAT_IDS } from "@/lib/countries/sa/institutionsFacts";
+import { IR_CABINET_SEAT_IDS } from "@/lib/countries/ir/institutionsFacts";
+import { MX_CABINET_SEAT_IDS } from "@/lib/countries/mx/institutionsFacts";
+import { ZA_CABINET_SEAT_IDS } from "@/lib/countries/za/institutionsFacts";
+import { AR_CABINET_SEAT_IDS } from "@/lib/countries/ar/institutionsFacts";
+import { NG_CABINET_SEAT_IDS } from "@/lib/countries/ng/institutionsFacts";
+import { PL_CABINET_SEAT_IDS } from "@/lib/countries/pl/institutionsFacts";
+import { CS_CABINET_SEAT_IDS } from "@/lib/countries/cs/institutionsFacts";
+import { HU_CABINET_SEAT_IDS } from "@/lib/countries/hu/institutionsFacts";
+import { RO_CABINET_SEAT_IDS } from "@/lib/countries/ro/institutionsFacts";
+import { BG_CABINET_SEAT_IDS } from "@/lib/countries/bg/institutionsFacts";
+import { YU_CABINET_SEAT_IDS } from "@/lib/countries/yu/institutionsFacts";
+import { UKR_CABINET_SEAT_IDS } from "@/lib/countries/ukr/institutionsFacts";
+import { BLR_CABINET_SEAT_IDS } from "@/lib/countries/blr/institutionsFacts";
+import { BAL_CABINET_SEAT_IDS } from "@/lib/countries/bal/institutionsFacts";
 import { WAL_CABINET_SEAT_IDS } from "@/lib/countries/wal/institutionsFacts";
 import { SCO_CABINET_SEAT_IDS } from "@/lib/countries/sco/institutionsFacts";
 import type { CountryId } from "./countries";
@@ -153,6 +181,35 @@ export const INFRA_POSITION_BY_COUNTRY: Partial<Record<CountryId, string>> = {
   RCA: RCA_CABINET_SEAT_IDS.infrastructure,
   RU: RU_CABINET_SEAT_IDS.infrastructure,
   DD: DD_CABINET_SEAT_IDS.infrastructure,
+  // Countries on the shared, Nigerian and Eastern Bloc cabinets.
+  FR: FR_CABINET_SEAT_IDS.infrastructure,
+  IT: IT_CABINET_SEAT_IDS.infrastructure,
+  ES: ES_CABINET_SEAT_IDS.infrastructure,
+  SE: SE_CABINET_SEAT_IDS.infrastructure,
+  TR: TR_CABINET_SEAT_IDS.infrastructure,
+  AT: AT_CABINET_SEAT_IDS.infrastructure,
+  FI: FI_CABINET_SEAT_IDS.infrastructure,
+  GR: GR_CABINET_SEAT_IDS.infrastructure,
+  BR: BR_CABINET_SEAT_IDS.infrastructure,
+  IN: IN_CABINET_SEAT_IDS.infrastructure,
+  AU: AU_CABINET_SEAT_IDS.infrastructure,
+  KR: KR_CABINET_SEAT_IDS.infrastructure,
+  TW: TW_CABINET_SEAT_IDS.infrastructure,
+  SA: SA_CABINET_SEAT_IDS.infrastructure,
+  IR: IR_CABINET_SEAT_IDS.infrastructure,
+  MX: MX_CABINET_SEAT_IDS.infrastructure,
+  ZA: ZA_CABINET_SEAT_IDS.infrastructure,
+  AR: AR_CABINET_SEAT_IDS.infrastructure,
+  NG: NG_CABINET_SEAT_IDS.infrastructure,
+  PL: PL_CABINET_SEAT_IDS.infrastructure,
+  CS: CS_CABINET_SEAT_IDS.infrastructure,
+  HU: HU_CABINET_SEAT_IDS.infrastructure,
+  RO: RO_CABINET_SEAT_IDS.infrastructure,
+  BG: BG_CABINET_SEAT_IDS.infrastructure,
+  YU: YU_CABINET_SEAT_IDS.infrastructure,
+  UKR: UKR_CABINET_SEAT_IDS.infrastructure,
+  BLR: BLR_CABINET_SEAT_IDS.infrastructure,
+  BAL: BAL_CABINET_SEAT_IDS.infrastructure,
 };
 
 export interface BuildFundingDef {

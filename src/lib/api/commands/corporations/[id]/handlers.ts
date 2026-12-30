@@ -45,6 +45,8 @@ import { buildCorpNationalizationThreat } from "@/lib/nationalization/corpNation
 import { buildCorpNationalizationStatus } from "@/lib/nationalization/corpNationalizationStatus";
 import { marketAtLeast, getMarketSystemMode } from "@/lib/market/featureFlag";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { isConglomerateScopeEnabled } from "@/lib/stores/rules/stock/conglomerateScope";
+import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { corporationHistoryCollection } from "@/lib/db/repositories/corporationHistory";
 import { wikiPagesCollection } from "@/lib/db/repositories/wikiPages";
@@ -95,6 +97,7 @@ export async function loadCorporationDetailPayload(
           marketSystemMode: 1,
           productLinesV2Enabled: 1,
           retailV2Enabled: 1,
+          conglomerateScopeStage: 1,
           mediaOperatingModelsEnabled: 1,
           mediaProductSlatesEnabled: 1,
           brandLoyaltyEnabled: 1,
@@ -316,6 +319,9 @@ export async function loadCorporationDetailPayload(
   (detail.corporation as Record<string, unknown>).productLinesV2Enabled = productLinesV2Enabled;
   (detail.corporation as Record<string, unknown>).retailV2Enabled =
     config?.retailV2Enabled === true;
+  // State-owned corporations run at full cost whatever they own.
+  (detail.corporation as Record<string, unknown>).singleIndustryCreditEnabled =
+    isConglomerateScopeEnabled(config) && !isStateOwned(corporation);
 
   let redact = shouldRedactCorporation(
     corporation,

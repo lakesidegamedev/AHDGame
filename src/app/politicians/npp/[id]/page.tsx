@@ -17,6 +17,7 @@ import { getSiteUrl } from "@/lib/siteMetadata";
 import { formatCount, formatMoney, formatPercent } from "@/lib/ui/numbers";
 import { approvalTone, toneBg, toneBorder, toneForDelta, toneText } from "@/lib/ui/tone";
 import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";
+import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import { getOfficeLabel } from "@/lib/utils/officeTitle";
 import { getPartyHex, getPartyLabel } from "@/lib/utils/politics";
 import { buildNppHref, parseNppId } from "@/lib/utils/profileUrls";
@@ -203,7 +204,11 @@ export default async function NppProfilePage({ params }: PageProps) {
   const favorability = npp.favorability ?? 50;
   const influence = npp.politicalInfluence ?? 0;
   const funds = npp.funds ?? 0;
-  const nppCurrencySymbol = getCurrencyPrefix(nppCountry);
+  const nppCurrencySymbol = getCurrencyPrefix(
+    nppCountry,
+    undefined,
+    await getGameStatePresetOrDefault(db)
+  );
   const donorBaseLevel = npp.donorBaseLevel ?? 0;
   const actionPoints = npp.actionPoints ?? 0;
 

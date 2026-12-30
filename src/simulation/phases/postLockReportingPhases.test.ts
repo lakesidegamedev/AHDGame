@@ -8,6 +8,9 @@ import {
 import { snapshotApprovalsForTurn } from "@/lib/utils/approvalSnapshotRun";
 import { snapshotMetricHistory } from "@/lib/metricHistory";
 
+vi.mock("@/lib/nationalGoals/nationalGoals", () => ({
+  advanceNationalGoals: vi.fn(async () => ({ set: 0, met: 0 })),
+}));
 vi.mock("@/lib/banking/publishLoanInterest", () => ({
   publishBankLoanInterestHistory: vi.fn(async () => {}),
 }));
@@ -40,7 +43,14 @@ describe("closing telemetry context", () => {
     await reports.execute(context as never, runtime as never);
 
     expect(resolveLongHorizonContext).toHaveBeenCalledExactlyOnceWith(context.db, 4);
-    expect(snapshotApprovalsForTurn).toHaveBeenCalledWith(context.db, 4, telemetry, false, 0);
+    expect(snapshotApprovalsForTurn).toHaveBeenCalledWith(
+      context.db,
+      4,
+      telemetry,
+      false,
+      0,
+      false
+    );
     expect(snapshotMetricHistory).toHaveBeenCalledWith(context.db, 4);
     expect(appendMacroTelemetry).toHaveBeenCalledWith(context.db, telemetry, 4);
     expect(context.phaseResults).toMatchObject({

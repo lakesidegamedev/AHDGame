@@ -247,4 +247,85 @@ describe("sovereign settlement waves", () => {
       "bank-coupon:1:bank:7",
     ]);
   });
+
+  it("orders player coupon claims ahead of older synthetic pool claims in wave planning and hands off partial paydowns", () => {
+    const holder = new ObjectId();
+    const olderPool: FundedSovereignCouponClaim = {
+      id: "sovereign-coupon:pool:5",
+      countryId: "TR",
+      bondId: String(new ObjectId()),
+      currencyCode: "TRY",
+      dueTurn: 5,
+      amountLocal: 80,
+      anchorRate: 1,
+      holders: [{ kind: "publicFloat", currencyCode: "TRY", amountLocal: 80, amountAnchor: 80 }],
+    };
+    const newerPlayer: FundedSovereignCouponClaim = {
+      id: "sovereign-coupon:player:9",
+      countryId: "TR",
+      bondId: String(new ObjectId()),
+      currencyCode: "TRY",
+      dueTurn: 9,
+      amountLocal: 60,
+      anchorRate: 1,
+      holders: [
+        {
+          kind: "character",
+          id: String(holder),
+          currencyCode: "TRY",
+          amountLocal: 60,
+          amountAnchor: 60,
+          personalBalancePath: "cashOnHand",
+        },
+      ],
+    };
+
+    // With 100 cash, player (60) wins over older pool (80).
+    const planned = planSovereignCouponWaveBudget(
+      "TR",
+      {
+        cashBound: 100,
+        priorMoves: [],
+        batches: [],
+        claims: [olderPool, newerPlayer],
+        fresh: [],
+        readyClaimIds: new Set([olderPool.id, newerPlayer.id]),
+        skipped: false,
+      },
+      100,
+      1,
+      10,
+      undefined,
+      witness
+    );
+    expect(planned?.claims.map((claim) => claim.id)).toEqual([newerPlayer.id]);
+
+    // With 40 cash (< 60 player claim), wave returns undefined so the per-budget
+    // lane executes the pro-rata partial paydown instead of paying synthetic pool claims.
+    const handedOff = planSovereignCouponWaveBudget(
+      "TR",
+      {
+        cashBound: 40,
+        priorMoves: [],
+        batches: [],
+        claims: [
+          {
+            ...olderPool,
+            amountLocal: 30,
+            holders: [{ ...olderPool.holders[0]!, amountLocal: 30, amountAnchor: 30 }],
+          },
+          newerPlayer,
+        ],
+        fresh: [],
+        readyClaimIds: new Set([olderPool.id, newerPlayer.id]),
+        skipped: false,
+      },
+      40,
+      1,
+      10,
+      undefined,
+      witness
+    );
+    expect(handedOff).toBeUndefined();
+  });
 });

@@ -682,6 +682,7 @@
         "corp_sector_sold": "Unternehmenssektor verkauft",
         "corp_sector_attacked": "Unternehmenssektor angegriffen",
         "corp_nationalization_notice": "Ankündigung zur Verstaatlichung",
+        "corp_licence_action": "Maßnahme gegen Unternehmenslizenz",
         "corp_nationalization_cancelled": "Verstaatlichung abgesagt",
         "corp_nationalization_risk": "Verstaatlichungsrisiko",
         "corp_privatization_offered": "Privatisierung angeboten",

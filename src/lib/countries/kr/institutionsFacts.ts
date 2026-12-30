@@ -106,7 +106,7 @@ export const KR_CONFIG: CountryConfig = {
   usdExchangeRate: 1 / 1380,
   currencyCode: "KRW",
   fiscalYearStartTurnInYear: 40,
-  financeMinisterCabinetId: "minister_of_economy_and_finance",
+  financeMinisterCabinetId: "minister_of_finance",
   status: "coming-soon",
   tagline:
     "An East Asian semiconductor and industrial powerhouse navigating demographic aging, peninsula deterrence, and vibrant presidential politics.",
@@ -143,8 +143,8 @@ export const KR_MILITARY_BRANCHES: Branch[] = [
 ];
 
 export const KR_CABINET_SEAT_IDS = {
-  energy: undefined,
-  infrastructure: undefined,
+  energy: "minister_of_environment",
+  infrastructure: "minister_of_works_housing",
   defense: "minister_of_defence",
   foreignAffairs: "minister_of_foreign_affairs",
   tradeMinister: "minister_of_trade_industry",

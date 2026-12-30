@@ -1,6 +1,7 @@
 import { decomposeGdpGrowth } from "@/lib/metricEngine/gdpDecomposition";
 import { formatGDP } from "@/lib/utils/formattersCore";
 import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";
+import { useCountryCurrencyPrefix } from "@/hooks/useCountryCurrency";
 
 interface Props {
   gdp: number | null;
@@ -27,6 +28,7 @@ export function GdpDecompositionCard({
   laborForce,
   countryId,
 }: Props) {
+  const currencyPrefix = useCountryCurrencyPrefix();
   const d = decomposeGdpGrowth(gdpGrowth, trendGrowth);
   // Scale the split bar against the larger of |trend| and |total| so both
   // segments stay on one axis; guard a zero denominator.
@@ -49,7 +51,7 @@ export function GdpDecompositionCard({
         <div>
           <span className="block text-body-sm font-medium text-muted">GDP</span>
           <span className="text-body font-bold tabular-nums text-foreground">
-            {gdp != null ? formatGDP(gdp, getCurrencyPrefix(countryId)) : "—"}
+            {gdp != null ? formatGDP(gdp, currencyPrefix(countryId)) : "—"}
           </span>
         </div>
         <div>

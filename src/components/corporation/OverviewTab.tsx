@@ -58,6 +58,7 @@ import { KeyStatistics } from "./overview/KeyStatistics";
 import { RevenueMixStrip } from "./overview/RevenueMixStrip";
 import { SectorCards } from "./overview/SectorCards";
 import { OwnershipRing } from "./overview/OwnershipRing";
+import { ConductRows } from "./overview/ConductRows";
 import { VoteDocket, type OpenVote } from "./overview/VoteDocket";
 import QuarterlyReportPanel from "./QuarterlyReportPanel";
 import { CollapsibleSection } from "./ledger/CollapsibleSection";
@@ -921,6 +922,7 @@ export default function OverviewTab({
               hint={`${sub.ownershipPct.toFixed(1)}%`}
             />
           ))}
+          <ConductRows conduct={corporation.conduct} licenceActions={corporation.licenceActions} />
           <KVRow label="Founded" value={<GameMonthTime value={corporation.createdAt} />} />
         </KVList>
       </DenseSection>

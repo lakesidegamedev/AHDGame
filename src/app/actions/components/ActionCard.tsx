@@ -12,8 +12,10 @@ import { bypassNextImageOptimization } from "@/lib/images/bypassImageOptimizatio
 import {
   calculateConvertCashInfamy,
   convertCashConversion,
+  isDonorNetworkMaxed,
   isFundraiseEligible,
 } from "@/lib/actions";
+import { MAX_DONOR_BASE_LEVEL } from "@/lib/utils/fundGeneration";
 import {
   CARD_PHOTO_SCRIM,
   CATEGORY_LABELS,
@@ -236,7 +238,8 @@ const ActionCard = memo(function ActionCard(props: ActionCardProps | LoadingActi
   const cantAffordFunds =
     fundNeededConverted !== null && displayCampaignFunds < fundNeededConverted;
   const cantAffordActions = character.actions < effectiveActionCost;
-  const isMaxed = isCampaign && campaignMaxed;
+  const donorMaxed = isBuildDonorBase && isDonorNetworkMaxed(character.donorBaseLevel);
+  const isMaxed = donorMaxed || (isCampaign && campaignMaxed);
   const blocked =
     gdpCostsBlocked || isMaxed || noDonor || noCash || cantAffordFunds || cantAffordActions;
 
@@ -250,8 +253,14 @@ const ActionCard = memo(function ActionCard(props: ActionCardProps | LoadingActi
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 border-t border-card-border pt-3 text-body">
           <dt className="text-muted">{FUND_LINE_TERMS.cost}</dt>
           <dd className="font-medium tabular-nums text-foreground">
-            <span className={cantAffordActions ? "text-error" : ""}>{effectiveActionCost} AP</span>
-            {fundKind === "cost" && (
+            {donorMaxed ? (
+              "None, top level reached"
+            ) : (
+              <span className={cantAffordActions ? "text-error" : ""}>
+                {effectiveActionCost} AP
+              </span>
+            )}
+            {fundKind === "cost" && !donorMaxed && (
               <>
                 <span className="mx-1.5 text-muted" aria-hidden>
                   ·
@@ -279,7 +288,7 @@ const ActionCard = memo(function ActionCard(props: ActionCardProps | LoadingActi
               <span className="mt-0.5 block text-body-sm text-muted">{card.effectNote}</span>
             )}
           </dd>
-          {projection && (
+          {projection && !donorMaxed && (
             <>
               <dt className="text-muted">After</dt>
               <dd className="tabular-nums text-foreground">
@@ -313,7 +322,11 @@ const ActionCard = memo(function ActionCard(props: ActionCardProps | LoadingActi
             <span>
               {gdpCostsBlocked &&
                 "Could not load your home state for cost estimates. Refresh the page or try again shortly."}
-              {!gdpCostsBlocked && isMaxed && "Influence maxed at 100%."}
+              {!gdpCostsBlocked &&
+                isMaxed &&
+                (donorMaxed
+                  ? `Donor network is at its top level (${MAX_DONOR_BASE_LEVEL}).`
+                  : "Influence maxed at 100%.")}
               {!gdpCostsBlocked && !isMaxed && noDonor && "Requires donor network."}
               {!gdpCostsBlocked && !isMaxed && !noDonor && noCash && "No personal cash on hand."}
               {!gdpCostsBlocked &&

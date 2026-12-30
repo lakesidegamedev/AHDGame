@@ -682,6 +682,7 @@
         "corp_sector_sold": "Sector empresarial vendido",
         "corp_sector_attacked": "Sector empresarial atacado",
         "corp_nationalization_notice": "Aviso de nacionalización",
+        "corp_licence_action": "Medida sobre licencia empresarial",
         "corp_nationalization_cancelled": "Nacionalización cancelada",
         "corp_nationalization_risk": "Riesgo de nacionalización",
         "corp_privatization_offered": "Privatización ofrecida",

@@ -1,7 +1,7 @@
 import { partyTurnoutTargetLabel } from "@/lib/demographics/partyTurnoutTarget";
 import { NATIONAL_PASSIVE_PS_PER_TURN } from "@/lib/politicalStrength/strengthConstants";
 import type { PartyData } from "../../../../../../lib/parties/dto/partyView";
-import { Tooltip, fmt } from "./helpers";
+import { Tooltip, useFmt } from "./helpers";
 
 interface TreasuryOverviewProps {
   party: PartyData;
@@ -34,6 +34,7 @@ export function TreasuryOverview({
   psSpend,
   netPct,
 }: TreasuryOverviewProps) {
+  const fmt = useFmt();
   const gotvTargetLabel =
     party.gotvTargetCategory && party.gotvTargetGroup
       ? partyTurnoutTargetLabel(countryId, party.gotvTargetCategory, party.gotvTargetGroup)

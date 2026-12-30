@@ -113,6 +113,9 @@ import {
   ensureMXSenateElections,
   ensureMXPresidentialElection,
   ensureZANationalAssemblyElections,
+  ensureARDeputiesElections,
+  ensureARSenateElections,
+  ensureARPresidentialElection,
   ensureINLokSabhaElections,
   ensureINRajyaSabhaElections,
   ensureAUHouseElections,
@@ -205,6 +208,7 @@ export interface CountryBillPhaseEntry {
     | "twBillLifecycle"
     | "mxBillLifecycle"
     | "zaBillLifecycle"
+    | "arBillLifecycle"
     | "saBillLifecycle";
   fn: (deadlineNow: Date, context?: BillLifecycleRuntimeContext) => Promise<unknown>;
   emptyResult: Record<string, number | boolean>;
@@ -419,6 +423,11 @@ export const COUNTRY_BILL_PHASES: Partial<Record<CountryId, CountryBillPhaseEntr
     fn: (now, context) => runBillLifecycleForConfiguredCountry("ZA", now, context),
     emptyResult: { enacted: 0, failed: 0 },
   },
+  AR: {
+    phaseName: "arBillLifecycle",
+    fn: (now, context) => runBillLifecycleForConfiguredCountry("AR", now, context),
+    emptyResult: { enacted: 0, failed: 0 },
+  },
   SA: {
     phaseName: "saBillLifecycle",
     fn: (now, context) => processOnePartyBillLifecycleForCountry("SA", now, context),
@@ -590,6 +599,11 @@ export const COUNTRY_ELECTION_PHASES: Partial<Record<CountryId, CountryElectionP
     { name: "mxPresidentialElection", fn: ensureMXPresidentialElection },
   ],
   ZA: [{ name: "zaNationalAssemblyElections", fn: ensureZANationalAssemblyElections }],
+  AR: [
+    { name: "arDeputiesElections", fn: ensureARDeputiesElections },
+    { name: "arSenateElections", fn: ensureARSenateElections },
+    { name: "arPresidentialElection", fn: ensureARPresidentialElection },
+  ],
   IN: [
     { name: "inLokSabhaElections", fn: ensureINLokSabhaElections },
     { name: "inRajyaSabhaElections", fn: ensureINRajyaSabhaElections },
@@ -621,6 +635,7 @@ const LOWER_CHAMBER_ELECTION_TYPE_OVERRIDES: Partial<Record<CountryId, string>> 
   AU: "auHouse",
   KR: "krNationalAssembly",
   ZA: "zaNationalAssembly",
+  AR: "arDeputies",
   UKR: "radaDeputy",
   RU: "dumaDeputy",
 };

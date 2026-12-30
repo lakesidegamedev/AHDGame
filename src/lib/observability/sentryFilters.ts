@@ -147,3 +147,19 @@ export function isTranslatorDomRecursion(message: string, translated: boolean): 
   if (!translated) return false;
   return message === "Maximum call stack size exceeded." || /^Na$/.test(message);
 }
+
+/**
+ * After a web deploy replaces hashed JS chunks, stale browser tabs can receive
+ * HTML or an empty body and emit a frame-less SyntaxError before app code runs.
+ * Any SyntaxError with stack frames (e.g. JSON.parse in app code) stays reported.
+ */
+export function isFramelessChunkSyntaxError(event: StreamErrorEvent): boolean {
+  const values = event.exception?.values;
+  if (!values || values.length !== 1) return false;
+  const value = values[0];
+  if (value.type !== "SyntaxError") return false;
+  if (value.value !== "Unexpected end of input" && value.value !== "Invalid or unexpected token") {
+    return false;
+  }
+  return !value.stacktrace?.frames?.length;
+}

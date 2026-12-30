@@ -17,7 +17,7 @@ import { billActionSchema } from "@/lib/api/schemas/congress";
 import { getNationalBillDetail } from "@/lib/legislature/queries/nationalBillQueries";
 import { performNationalBillAction } from "@/lib/legislature/commands/nationalBillActions";
 import type { Bill } from "@/lib/db/types/legislation";
-import { charactersCollection } from "@/lib/db/repositories/characters";
+import { getCharacterByUserId } from "@/lib/db/characterLookup";
 import { billsCollection } from "@/lib/db/repositories/bills";
 
 // GET /api/congress/bills/[id] — Returns full detail for a single bill including vote breakdowns.
@@ -72,22 +72,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     }
 
     const db = await getDb();
-    const character = await charactersCollection(db).findOne(
-      {
-        userId: new ObjectId(auth.user.userId),
-      },
-      {
-        projection: {
-          _id: 1,
-          name: 1,
-          party: 1,
-          policies: 1,
-          actions: 1,
-          politicalInfluence: 1,
-          stats: 1,
-        },
-      }
-    );
+    // Actions belong to the account's active character, not whichever
+    // character was created first.
+    const character = await getCharacterByUserId(db, auth.user.userId);
     if (!character) {
       logRequest("POST", path, 400, Date.now() - start);
       return errorResponse(400, "No character");

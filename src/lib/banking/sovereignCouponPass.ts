@@ -17,7 +17,7 @@ import {
   freezeDueSovereignCouponClaimSet,
   insertClaimRecords,
   installGroupedReplaySupplements,
-  loadCappedSettleableOpenSovereignCouponClaims,
+  loadCappedSettleableOpenSovereignCouponClaimRecords,
   loadCouponTargetReadiness,
   skipsSovereignCouponSettlement,
   sovereignCouponBudgetPriors,
@@ -25,11 +25,17 @@ import {
   sovereignCouponQueuedClaimIds,
   type CouponBatchCloseOp,
   type CouponBatchRecord,
+  type CouponPayoutReceipt,
   type PreparedSovereignCouponSettlement,
+  type SovereignCouponClaimProgress,
   type SovereignCouponClaimRecord,
   type SovereignCouponSettlementPrefetch,
 } from "@/lib/banking/fundedSovereignCoupons";
-import type { SovereignCouponCorporationQuote } from "@/lib/banking/rules/sovereignCoupons";
+import {
+  SOVEREIGN_COUPON_PLAYER_HOLDER_KINDS,
+  sovereignCouponHasPlayerHolder,
+  type SovereignCouponCorporationQuote,
+} from "@/lib/banking/rules/sovereignCoupons";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 
 /**
@@ -59,7 +65,7 @@ export interface SovereignCouponPassInput {
   forexEnabled: boolean;
   corporateQuotes: ReadonlyMap<string, SovereignCouponCorporationQuote>;
   /** Pass-wide per-claim payouts still in the journal, if the caller read them. */
-  priorPayouts?: ReadonlyArray<{ _id: string; status: string }>;
+  priorPayouts?: ReadonlyArray<CouponPayoutReceipt>;
   prefetch: SovereignCouponSettlementPrefetch;
   /** Cash bounds the phase took its payee locks from, by budget id. */
   cashBounds: ReadonlyMap<string, number>;
@@ -121,7 +127,7 @@ export async function loadSovereignCouponPass(
     {
       budgetId: string;
       cashBound: number;
-      priorMoves: Array<{ _id: string; status: string }>;
+      priorMoves: CouponPayoutReceipt[];
       batches: CouponBatchRecord[];
       queuedClaimIds: Set<string>;
       fresh: SovereignCouponClaimRecord[];
@@ -169,6 +175,7 @@ export async function loadSovereignCouponPass(
         (min, row) => Math.min(min, row.claim.amountLocal),
         Infinity
       ),
+      hasFreshPlayerClaim: fresh.some((row) => sovereignCouponHasPlayerHolder(row.claim)),
       hasReceiptClaim: (input.prefetch.receiptClaimIdsByBudget.get(budgetId)?.size ?? 0) > 0,
       hasBatch: batches.length > 0,
       hasLegacyClaim: (entry.budget.sovereignCouponClaims?.length ?? 0) > 0,
@@ -253,13 +260,32 @@ export async function loadSovereignCouponPass(
   if (group.length > 0) groups.push(group);
 
   const loadedByBudget = new Map<string, FundedSovereignCouponClaim[]>();
+  const progressByBudget = new Map<string, Map<string, SovereignCouponClaimProgress>>();
+  const recordProgress = (
+    budgetId: string,
+    row: { paidLocal?: number; paidScale?: number; claim: FundedSovereignCouponClaim }
+  ) => {
+    const paidLocal =
+      typeof row.paidLocal === "number" && Number.isFinite(row.paidLocal) && row.paidLocal > 0
+        ? row.paidLocal
+        : 0;
+    const paidScale =
+      typeof row.paidScale === "number" && Number.isFinite(row.paidScale) && row.paidScale > 0
+        ? row.paidScale
+        : undefined;
+    if (paidLocal > 0 || paidScale !== undefined) {
+      const map = progressByBudget.get(budgetId) ?? new Map<string, SovereignCouponClaimProgress>();
+      map.set(row.claim.id, { paidLocal, ...(paidScale !== undefined ? { paidScale } : {}) });
+      progressByBudget.set(budgetId, map);
+    }
+  };
   if (input.claimLoadLimit !== undefined) {
     // Capped: two keyed reads per budget, run together, instead of one read
     // whose scaled bounds would pull every budget's whole backlog.
     const limit = input.claimLoadLimit;
     const loaded = await Promise.all(
       requests.map((plan) =>
-        loadCappedSettleableOpenSovereignCouponClaims(
+        loadCappedSettleableOpenSovereignCouponClaimRecords(
           db,
           plan.budgetId,
           plan.cashBound,
@@ -268,29 +294,37 @@ export async function loadSovereignCouponPass(
         )
       )
     );
-    requests.forEach((plan, index) => loadedByBudget.set(plan.budgetId, loaded[index]));
+    requests.forEach((plan, index) => {
+      const rows = loaded[index]!;
+      loadedByBudget.set(
+        plan.budgetId,
+        rows.map((row) => row.claim)
+      );
+      for (const row of rows) recordProgress(plan.budgetId, row);
+    });
   }
   for (const plans of input.claimLoadLimit === undefined ? groups : []) {
     const branches = plans.map((plan) => {
       const base = { budgetId: plan.budgetId, settledTurn: { $exists: false } };
-      if (plan.queuedClaimIds.size === 0)
-        return { ...base, "claim.amountLocal": { $lte: plan.cashBound } };
-      return {
-        $and: [
-          base,
-          {
-            $or: [
-              { "claim.amountLocal": { $lte: plan.cashBound } },
-              { _id: { $in: [...plan.queuedClaimIds] } },
-            ],
-          },
-        ],
-      };
+      const selectors: Array<Record<string, unknown>> = [
+        { "claim.amountLocal": { $lte: plan.cashBound } },
+      ];
+      if (plan.cashBound > 0) {
+        selectors.push({
+          "claim.holders.kind": { $in: [...SOVEREIGN_COUPON_PLAYER_HOLDER_KINDS] },
+        });
+      }
+      if (plan.queuedClaimIds.size > 0) {
+        selectors.push({ _id: { $in: [...plan.queuedClaimIds] } });
+      }
+      return selectors.length === 1
+        ? { ...base, ...selectors[0] }
+        : { $and: [base, { $or: selectors }] };
     });
     // Sorting the find by due turn can make Mongo scan the whole open
     // backlog in book order to find a handful of affordable claims. Sort
-    // the matched rows on a projected key so the cash and receipt indexes
-    // can narrow the read first. Keep the book position as the tie breaker.
+    // the matched rows on a projected key so the cash, player-kind and receipt
+    // indexes can narrow the read first. Keep the book position as the tie breaker.
     const rows = await claims
       .aggregate<Buffer>(
         [
@@ -304,9 +338,11 @@ export async function loadSovereignCouponPass(
       .toArray()
       .then(decodeCouponSnapshots);
     for (const row of rows) {
-      const list = loadedByBudget.get(String(row.budgetId)) ?? [];
+      const budgetId = String(row.budgetId);
+      const list = loadedByBudget.get(budgetId) ?? [];
       list.push(row.claim);
-      loadedByBudget.set(String(row.budgetId), list);
+      loadedByBudget.set(budgetId, list);
+      recordProgress(budgetId, row);
     }
   }
 
@@ -324,11 +360,13 @@ export async function loadSovereignCouponPass(
 
   const result = new Map<string, PreparedSovereignCouponSettlement>();
   for (const plan of prepared.values()) {
+    const progress = progressByBudget.get(plan.budgetId);
     result.set(plan.budgetId, {
       cashBound: plan.cashBound,
       priorMoves: plan.priorMoves,
       batches: plan.batches,
       claims: loadedByBudget.get(plan.budgetId) ?? [],
+      ...(progress ? { claimProgressById: progress } : {}),
       fresh: plan.fresh.map((record) => ({ record, saved: savedById.get(record._id) })),
       readyClaimIds: plan.skipped ? new Set<string>() : readyClaimIds,
       skipped: plan.skipped,

@@ -21,6 +21,7 @@ import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficia
 const nominateSchema = z.object({
   seatNumber: z.number().int().min(1).max(9),
   nomineeCharacterId: schemas.objectId.optional(),
+  nomineeNppId: schemas.objectId.optional(),
   nppLegalScholarParty: z.string().min(1).optional(),
 });
 
@@ -42,10 +43,13 @@ export async function POST(request: Request) {
 
     const parsed = await parseJsonBody(request, nominateSchema);
     if (!parsed.success) return errorResponse(parsed.status, parsed.error);
-    const { seatNumber, nomineeCharacterId, nppLegalScholarParty } = parsed.data;
+    const { seatNumber, nomineeCharacterId, nomineeNppId, nppLegalScholarParty } = parsed.data;
 
-    if (!nomineeCharacterId && !nppLegalScholarParty) {
-      return errorResponse(400, "Must supply either nomineeCharacterId or nppLegalScholarParty");
+    if (!nomineeCharacterId && !nomineeNppId && !nppLegalScholarParty) {
+      return errorResponse(
+        400,
+        "Must supply nomineeCharacterId, nomineeNppId, or nppLegalScholarParty"
+      );
     }
 
     const db = await getDb();
@@ -74,7 +78,9 @@ export async function POST(request: Request) {
       proposedByPresidentName: myCharacter.name,
       ...(nomineeCharacterId
         ? { nomineeCharacterId: new ObjectId(nomineeCharacterId) }
-        : { generateNppLegalScholar: { party: nppLegalScholarParty! } }),
+        : nomineeNppId
+          ? { nomineeNppId: new ObjectId(nomineeNppId) }
+          : { generateNppLegalScholar: { party: nppLegalScholarParty! } }),
     });
 
     if (!result.ok) {

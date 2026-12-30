@@ -243,15 +243,19 @@ export function computeIdeologyForce(
   );
   if (constitutionalReform) {
     const social = npp.policies?.social ?? 0;
-    const currentSystem = npp.countryId
-      ? getCountryConfig(npp.countryId)?.governmentType
-      : undefined;
+    const currentSystem =
+      constitutionalReform.fromGovernmentType ??
+      (npp.countryId ? getCountryConfig(npp.countryId)?.governmentType : undefined);
+    // A public that wants the last change undone moves every legislator a little.
+    const publicPull = (constitutionalReform.reversalSupport ?? 0) * 0.5;
     return clamp100(
-      constitutionalReformAlignment(
+      (constitutionalReformAlignment(
         social,
         currentSystem,
         constitutionalReform.targetGovernmentType
-      ) * 100
+      ) +
+        publicPull) *
+        100
     );
   }
   const stimulusChecks = bill.provisions?.find((provision) => provision.type === "stimulus_checks");

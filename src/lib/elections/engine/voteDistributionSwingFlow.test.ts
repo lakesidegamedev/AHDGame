@@ -3,6 +3,8 @@ import { electorateFromFixture } from "@/lib/demographics/electorateFixture";
 import { distributeVotesBySwingFlow } from "./voteDistributionSwingFlow";
 import { distributeVotesByGroupLevelAllocation } from "./voteDistribution";
 import {
+  NATIONAL_BALLOT_ORG_EXPONENT,
+  orgVoteWeight,
   transferableShare,
   persuasionResistance,
   TRANSFERABLE_SHARE_NO_REG,
@@ -2096,5 +2098,55 @@ describe("distributeVotesBySwingFlow: multi-way clone vote splitting", () => {
     expect(res.sharesPct.right).toBeGreaterThan(45);
     expect(res.sharesPct.right).toBeLessThan(55);
     expect(res.sharesPct["left-strong"]).toBeGreaterThan(res.sharesPct["left-weak-1"]!);
+  });
+});
+
+describe("nationwide presidential ballot", () => {
+  const orgs = new Map([
+    ["dem", 45],
+    ["rep", 12],
+  ]);
+  const shares = (
+    localInfluence: number,
+    nationalInfluence: number,
+    options: Partial<DistributeVotesOptions>
+  ) => {
+    const enriched = fixtureCandidates();
+    for (const candidate of enriched) {
+      candidate.charEP = candidate.charSP = candidate.partyEcon = candidate.partySocial = 0;
+      candidate.politicalInfluence = 20;
+      candidate.nationalInfluence = 0;
+    }
+    enriched[0].politicalInfluence = localInfluence;
+    enriched[0].nationalInfluence = nationalInfluence;
+    return distributeVotesBySwingFlow(
+      enriched,
+      1_000_000,
+      1_000_000,
+      1_000_000,
+      electorateFromFixture(fixtureDemographics(), fixtureCategories()),
+      orgs,
+      { isGeneralElection: true, countryId: "UKR", votingSystem: "fptp", ...options }
+    ).votesPerCandidate;
+  };
+
+  it("counts the better of local and national influence", () => {
+    const national = { nationalPresidentialBallot: true };
+    expect(shares(11, 25, national).c1).toBe(shares(25, 11, national).c1);
+    expect(shares(11, 25, national).c1).toBeGreaterThan(shares(11, 0, national).c1);
+  });
+
+  it("ignores national influence and keeps the usual Org weight in other races", () => {
+    expect(shares(11, 25, {}).c1).toBe(shares(11, 0, {}).c1);
+  });
+
+  it("gives an Org lead more weight than an ordinary race does", () => {
+    expect(shares(20, 0, { nationalPresidentialBallot: true }).c1).toBeGreaterThan(
+      shares(20, 0, {}).c1
+    );
+    const ratio =
+      orgVoteWeight(orgs, "dem", NATIONAL_BALLOT_ORG_EXPONENT) /
+      orgVoteWeight(orgs, "rep", NATIONAL_BALLOT_ORG_EXPONENT);
+    expect(ratio).toBeCloseTo(1.7, 1);
   });
 });

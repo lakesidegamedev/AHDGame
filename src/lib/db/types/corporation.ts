@@ -821,6 +821,8 @@ export interface Corporation {
    * basis when gameConfig.groupSizeCostsStage is on. Written by the turn.
    */
   managementOverheadPp?: number;
+  /** Size-weighted site slots the sprawl penalty was charged on last turn. Written by the turn. */
+  sprawlSlots?: number;
   /** Whether the CEO position is currently vacant (resigned or no CEO accepted yet) */
   ceoVacant?: boolean;
   /** Turn when the CEO position became vacant (for display in admin UI) */
@@ -1178,11 +1180,9 @@ export interface Corporation {
    * votes. Absent = single-class, one share one vote. See lib/corporations/superShares.
    */
   superShareMultiplier?: number;
-  /**
-   * Board of Directors seat count. Derived from corporation size (total shares /
-   * market cap tier). Absent ⇒ 3 seats (default). Governs how many directors
-   * shareholders may elect.
-   */
+  /** Board mode: "none" (0 seats), "simplified" (3, default), or "full" (up to 5). */
+  boardMode?: "none" | "simplified" | "full";
+  /** Board seat count (absent => 3). Governs how many directors shareholders elect. */
   boardSeatCount?: number;
 
   /**

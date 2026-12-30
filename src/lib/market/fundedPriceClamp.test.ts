@@ -37,7 +37,7 @@ describe("fundedPriceCeiling", () => {
   });
 
   it("falls back to the default multiplier when none is configured", () => {
-    expect(fundedPriceCeiling(10)).toBe(100);
+    expect(fundedPriceCeiling(10)).toBe(40);
   });
 });
 

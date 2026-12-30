@@ -2,6 +2,7 @@
 
 import { InlineError } from "@/components/ui/InlineError";
 import { apiErrorText } from "@/lib/errors/catalog";
+import { PresidentialRunoffPanel } from "./PresidentialRunoffPanel";
 import { RussianPresidentialResultPanel } from "./RussianPresidentialResultPanel";
 import { useWorldFlags } from "@/hooks/useWorldFlags";
 import { useCurrency } from "@/contexts/CurrencyContext";
@@ -57,6 +58,7 @@ export function GeneralElectionPanel({
   countryId = "US",
   showCollegeSummary = true,
   showTrends = true,
+  isRunoff = false,
 }: {
   tally: GeneralVotes;
   candidates: CandidateDetail[];
@@ -80,6 +82,8 @@ export function GeneralElectionPanel({
    * pane of their own, so the page does not plot the same race twice.
    */
   showTrends?: boolean;
+  /** Second round of a two-round presidential election. */
+  isRunoff?: boolean;
 }) {
   const router = useRouter();
   const { baseRates: campaignRates } = useCurrency();
@@ -486,10 +490,30 @@ export function GeneralElectionPanel({
       </div>
     </Modal>
   );
+  if (isRunoff && isPresident && !isUsPresident && !tally.russianPresidentialResult)
+    return (
+      <>
+        <PresidentialRunoffPanel
+          candidates={sorted}
+          tally={tally}
+          countryId={countryId}
+          isEnded={isEnded}
+          canEndorse={canEndorse}
+          endorsedCandidateId={endorsedCandidateId}
+          endorsing={endorsing}
+          onEndorse={handleEndorse}
+          canSupport={canSupport}
+          supporting={supporting}
+          onSupport={handleSupportOpen}
+        />
+        {supportModal}
+      </>
+    );
   if (countryHasFeature("ruUi", countryId) && electionType === "president")
     return (
       <>
         <RussianPresidentialResultPanel
+          countryId={countryId}
           candidates={sorted}
           tally={tally}
           canEndorse={canEndorse}

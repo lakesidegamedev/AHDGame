@@ -143,15 +143,15 @@ describe("state figures", () => {
     ]);
   });
 
-  it("skips a country the preset holds as a background country", () => {
+  it("does not skip IE now that 2027-default promotes all 8 EU nations to npp", () => {
     const gaps = stateFigureGaps("2027-default", {
       IE: {
         seededIn: ["2027-default"],
         table: { "2027-default": [{ _id: "X" } as never] },
       },
     });
-    expect(backgroundCountriesFor("2027-default")).toContain("IE");
-    expect(gaps).toEqual([]);
+    expect(backgroundCountriesFor("2027-default")).toEqual([]);
+    expect(gaps).toHaveLength(1);
   });
 });
 

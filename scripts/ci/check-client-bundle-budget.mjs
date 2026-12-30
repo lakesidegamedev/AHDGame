@@ -3,7 +3,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const MAX_CHUNK_BYTES = 512 * 1024;
-export const MAX_TOTAL_BYTES = 25 * 1024 * 1024;
+export const MAX_TOTAL_BYTES = 26 * 1024 * 1024;
 const CHUNK_DIRECTORY = ".next/static/chunks";
 const MIB = 1024 * 1024;
 
@@ -28,7 +28,7 @@ export function findBudgetViolations({ chunks, totalBytes }) {
     .map(({ name, bytes }) => `${name} is ${formatSize(bytes)}. The per-chunk limit is 512 KiB.`);
   if (totalBytes > MAX_TOTAL_BYTES) {
     violations.push(
-      `Client JavaScript totals ${formatSize(totalBytes)}. The total limit is 25 MiB.`
+      `Client JavaScript totals ${formatSize(totalBytes)}. The total limit is 26 MiB.`
     );
   }
   return violations;

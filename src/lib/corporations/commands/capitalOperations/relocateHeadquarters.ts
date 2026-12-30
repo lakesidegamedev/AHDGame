@@ -32,6 +32,11 @@ import { formatFundsCompact } from "@/lib/utils/formatters";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { getCountryAccess } from "@/lib/countryAccess";
 import { marketEntryMessage } from "@/lib/corporations/rules/marketEntry";
+import { getControllingCorporateParent } from "@/lib/corporations/corporateOwnership";
+import {
+  assertForeignControlAllowed,
+  assertSubsidiaryWithinCap,
+} from "@/lib/mechanicalLaws/guards";
 import { lifecycleStage, stageAllows } from "@/lib/banking/rules/lifecycle";
 import {
   anchorToCorpLiquidCapital,
@@ -254,6 +259,26 @@ export async function runHeadquartersRelocation(
           409,
           "Corporations with an active or unresolved bank charter cannot relocate headquarters to another country."
         );
+      }
+
+      // Moving a subsidiary abroad puts a group-controlled company in that country, so
+      // its ownership laws apply exactly as they would to buying one there.
+      const controllingParent = getControllingCorporateParent(corporation);
+      if (
+        controllingParent &&
+        targetState.countryId !== corpCountryId &&
+        !corporation.headquartersRelocationBondFunding
+      ) {
+        const parent = await corporationsCollection(db).findOne({
+          _id: controllingParent.corporationId,
+        });
+        const lawRejection = parent
+          ? ((await assertForeignControlAllowed(db, parent, {
+              countryId: resolvedTargetCountryId,
+            })) ??
+            (await assertSubsidiaryWithinCap(db, parent, resolvedTargetCountryId, corporation._id)))
+          : null;
+        if (lawRejection) return errorResponse(lawRejection.status, lawRejection.error);
       }
 
       // Load FX rates once — used for cost math and any currency conversion.

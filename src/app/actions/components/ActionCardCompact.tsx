@@ -10,8 +10,10 @@ import { formatCurrencyFaceAmount } from "@/lib/currency/formatCurrencyFaceAmoun
 import {
   calculateConvertCashInfamy,
   convertCashConversion,
+  isDonorNetworkMaxed,
   isFundraiseEligible,
 } from "@/lib/actions";
+import { MAX_DONOR_BASE_LEVEL } from "@/lib/utils/fundGeneration";
 import { pillClass } from "@/components/ui/selectedState";
 
 const FLIPFLOP_AXIS_LABELS = { economic: "Economic", social: "Social" } as const;
@@ -167,7 +169,8 @@ const ActionCardCompact = memo(function ActionCardCompact(
   const cantAffordFunds =
     fundNeededConverted !== null && displayCampaignFunds < fundNeededConverted;
   const cantAffordActions = character.actions < effectiveActionCost;
-  const isMaxed = isCampaign && campaignMaxed;
+  const donorMaxed = isBuildDonorBase && isDonorNetworkMaxed(character.donorBaseLevel);
+  const isMaxed = donorMaxed || (isCampaign && campaignMaxed);
   const blocked =
     gdpCostsBlocked || isMaxed || noDonor || noCash || cantAffordFunds || cantAffordActions;
 
@@ -176,6 +179,7 @@ const ActionCardCompact = memo(function ActionCardCompact(
   // Warning text
   let warningText = "";
   if (gdpCostsBlocked) warningText = "State costs unavailable";
+  else if (donorMaxed) warningText = `Donor network is at its top level (${MAX_DONOR_BASE_LEVEL})`;
   else if (isMaxed) warningText = "Political Influence is at its maximum";
   else if (noDonor) warningText = "No donor network";
   else if (noCash) warningText = "No cash";
@@ -199,23 +203,25 @@ const ActionCardCompact = memo(function ActionCardCompact(
           </div>
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-body-sm">
             <span className="text-muted">{projection?.effect ?? card.effect}</span>
-            <span className="font-medium tabular-nums text-foreground">
-              <span className={cantAffordActions ? "text-error" : ""}>
-                {effectiveActionCost} AP
-              </span>
-              <span className="mx-1 text-muted" aria-hidden>
-                ·
-              </span>
-              {fundKind === "cost" ? (
-                <span className={cantAffordFunds ? "text-error" : ""}>{effectiveFundLabel}</span>
-              ) : (
-                <span className={fundKind === "yield" ? "text-success" : ""}>
-                  <span className="font-normal text-muted">{FUND_LINE_TERMS[fundKind]} </span>
-                  {effectiveFundLabel}
+            {!donorMaxed && (
+              <span className="font-medium tabular-nums text-foreground">
+                <span className={cantAffordActions ? "text-error" : ""}>
+                  {effectiveActionCost} AP
                 </span>
-              )}
-            </span>
-            {projection && (
+                <span className="mx-1 text-muted" aria-hidden>
+                  ·
+                </span>
+                {fundKind === "cost" ? (
+                  <span className={cantAffordFunds ? "text-error" : ""}>{effectiveFundLabel}</span>
+                ) : (
+                  <span className={fundKind === "yield" ? "text-success" : ""}>
+                    <span className="font-normal text-muted">{FUND_LINE_TERMS[fundKind]} </span>
+                    {effectiveFundLabel}
+                  </span>
+                )}
+              </span>
+            )}
+            {projection && !donorMaxed && (
               <span className="tabular-nums text-muted">
                 {projection.label} {projection.from} →{" "}
                 <span className="font-medium text-success">{projection.to}</span>

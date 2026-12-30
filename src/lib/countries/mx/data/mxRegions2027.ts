@@ -6,7 +6,7 @@ import type { State } from "@/lib/db/types/state";
  *
  * Totals:
  * - Population: 131,500,000
- * - Nominal GDP: 37,500,000 million MXN (~$1.875T USD at 20.0 MXN/USD)
+ * - Nominal GDP: 46,290,360 million MXN ($2.31T at 20.0 MXN/USD; IMF WEO 2027 projection)
  * - Chamber of Deputies: 500 seats
  * - Senate of the Republic: 128 seats
  */
@@ -17,7 +17,7 @@ export const mxRegions2027: State[] = [
     regionType: "state",
     name: "Central & CDMX",
     population: 37_500_000,
-    gdp: 12_800_000,
+    gdp: 15_800_360,
     houseDistricts: 142,
     stateSenateSeats: 32,
     region: "Central",
@@ -29,7 +29,7 @@ export const mxRegions2027: State[] = [
     regionType: "state",
     name: "Northern Border",
     population: 24_500_000,
-    gdp: 9_200_000,
+    gdp: 11_357_000,
     houseDistricts: 94,
     stateSenateSeats: 24,
     region: "North",
@@ -41,7 +41,7 @@ export const mxRegions2027: State[] = [
     regionType: "state",
     name: "Bajio & West",
     population: 29_500_000,
-    gdp: 8_100_000,
+    gdp: 9_999_000,
     houseDistricts: 112,
     stateSenateSeats: 28,
     region: "West",
@@ -53,7 +53,7 @@ export const mxRegions2027: State[] = [
     regionType: "state",
     name: "South & Pacific",
     population: 22_000_000,
-    gdp: 3_500_000,
+    gdp: 4_320_000,
     houseDistricts: 84,
     stateSenateSeats: 24,
     region: "South",
@@ -65,7 +65,7 @@ export const mxRegions2027: State[] = [
     regionType: "state",
     name: "Gulf & Yucatan",
     population: 18_000_000,
-    gdp: 3_900_000,
+    gdp: 4_814_000,
     houseDistricts: 68,
     stateSenateSeats: 20,
     region: "Southeast",

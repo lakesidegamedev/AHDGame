@@ -14,10 +14,12 @@ import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { stimulusCheckProgramsCollection } from "@/lib/db/repositories/stimulusCheckPrograms";
 import {
+  billHasAbsoluteMonarchyReform,
   billHasConstitutionalReform,
   billHasDeclareWar,
   billHasNatPrivProvision,
   getBillPassRule,
+  type BillPassRule,
 } from "@/lib/congress/billPassRule";
 import { inferCountryIdFromStateId } from "@/lib/congress/resolveBillCountryId";
 import type { VoteByParty } from "./billVoting";
@@ -90,7 +92,7 @@ export interface EnrichedBillDetail {
   /** Resolved country (persisted on bill or derived from state / pseudo-state). */
   countryId: CountryId;
   /** Plain-language passage requirement (two-thirds for nat/priv in free legislatures). */
-  passRule?: { rule: "majority" | "twoThirds"; label: string };
+  passRule?: { rule: BillPassRule; label: string };
   title: string;
   summary: string;
   adminProposed?: boolean;
@@ -840,7 +842,8 @@ export function billToDetail(
       COUNTRY_CONFIGS[resolvedCountryId]?.governmentType,
       billHasNatPrivProvision(bill.provisions),
       billHasDeclareWar(bill.provisions),
-      Boolean(bill.usPresidentialAmendment) || billHasConstitutionalReform(bill.provisions)
+      Boolean(bill.usPresidentialAmendment) || billHasConstitutionalReform(bill.provisions),
+      billHasAbsoluteMonarchyReform(bill.provisions)
     ),
     title: bill.title,
     summary: bill.summary,

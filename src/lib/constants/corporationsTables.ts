@@ -767,6 +767,9 @@ export const TYPE_SWITCH_COOLDOWN_TURNS = 48;
 export const SPRAWL_SECTOR_THRESHOLD = 15;
 export const SPRAWL_PENALTY_PER_PAIR = -0.75;
 
+/** Minimum sprawl slot weight for small-region sites when size-weighted sprawl is enabled. */
+export const SPRAWL_MIN_SITE_WEIGHT = 0.2;
+
 /** Logistics sectors pay 50% of normal sprawl instead of being fully exempt. */
 export const LOGISTICS_SECTOR_SPRAWL_SCALE = 0.5;
 

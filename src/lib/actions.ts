@@ -35,6 +35,7 @@ export {
   FUNDRAISE_NO_DONOR_ERROR,
   calculateFundraisingAmount,
   fundraiseYieldAnchor,
+  isDonorNetworkMaxed,
   isFundraiseEligible,
   quoteFundraiseAction,
   type FundraiseActor,

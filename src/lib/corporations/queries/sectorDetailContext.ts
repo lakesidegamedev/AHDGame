@@ -18,7 +18,11 @@ import {
 import { authoritativeCurrencyRates } from "@/lib/currency/rules/authoritativeCurrencyRates";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { getTurnReferenceData } from "@/lib/corporations/turnReferenceData";
-import { getWorldSectorSnapshot } from "@/lib/corporations/sectorSnapshotCache";
+import {
+  getWorldSectorSnapshot,
+  withLiveCompanySectors,
+  WORLD_SECTOR_SNAPSHOT_PROJECTION,
+} from "@/lib/corporations/sectorSnapshotCache";
 import type { GameState } from "@/lib/db/types/gameState";
 import { readCorpEconomicAnchor, writeCorpEconomicLocal } from "@/lib/currency/corpEconomyFields";
 import { isPoliticalApprovalCountry } from "@/lib/politicalLegislation/politicalApprovalProvider";
@@ -78,6 +82,7 @@ export async function loadSectorDetailContext({
           parentName: string;
           parentPathId: string;
           protectedUntilTurn: number | null;
+          pricingProtectedUntilTurn: number | null;
         } | null,
       };
     }
@@ -109,6 +114,7 @@ export async function loadSectorDetailContext({
           parentName: parentCorp.name,
           parentPathId: corporationPathIdFromDoc(parentCorp),
           protectedUntilTurn: sector.parentDirectedStrategy?.untilTurn ?? null,
+          pricingProtectedUntilTurn: sector.parentDirectedPricing?.untilTurn ?? null,
         },
       };
     }
@@ -221,19 +227,12 @@ export async function loadSectorDetailContext({
         { corporationId: corporation._id },
         {
           projection: {
-            _id: 1,
-            stateId: 1,
-            countryId: 1,
-            revenue: 1,
-            realizedRevenue: 1,
+            ...WORLD_SECTOR_SNAPSHOT_PROJECTION,
             profitMargin: 1,
             currentGrowthCost: 1,
             "plantsPnl.totalCost": 1,
             "plantsPnl.turn": 1,
             "plantsPnl.policyCredit": 1,
-            operatingCapacityUnits: 1,
-            capitalStock: 1,
-            buildQueue: 1,
             freightBillingCharge: 1,
             // What each site made last turn, for the own-supply reason on inputs.
             "producerSettlement.turn": 1,
@@ -280,7 +279,12 @@ export async function loadSectorDetailContext({
     authoritativeCurrencyRates(exchangeRateDocs),
     gameState?.preset ?? DEFAULT_SEED_PRESET
   );
-  const { allSectorsRaw, corpByIdForLookup } = worldSectorSnapshot;
+  const { corpByIdForLookup } = worldSectorSnapshot;
+  const allSectorsRaw = withLiveCompanySectors(
+    worldSectorSnapshot.allSectorsRaw,
+    corporation._id,
+    allCorpSectors
+  );
 
   const shouldRedact =
     !isParentCeo &&

@@ -49,6 +49,23 @@ describe("producer cash movement accounting", () => {
     ).toBe(1 + Number.EPSILON);
   });
 
+  it("lets rounding on a fully spent balance through but not a real overdraw", () => {
+    const opening = [
+      { id: "buyer", cash: 4323007.434996008 },
+      { id: "small", cash: 10 },
+      { id: "seller", cash: 0 },
+    ];
+    const close = (buyer: number, small: number) =>
+      closingProducerCash(opening, [
+        { accountId: "buyer", change: -buyer },
+        { accountId: "small", change: -small },
+        { accountId: "seller", change: buyer + small },
+      ]);
+    expect(close(4323007.434998401, 10)[0].cash).toBe(0);
+    expect(() => close(4323007.436, 10)).toThrow(ProducerCashOverdrawError);
+    expect(() => close(4323007, 10.000001)).toThrow(ProducerCashOverdrawError);
+  });
+
   it("rejects money creation, unknown accounts, malformed witnesses and overdrafts", () => {
     expect(() =>
       closingProducerCash([{ id: "buyer", cash: 6e12 }], [{ accountId: "buyer", change: 0.01 }])

@@ -33,6 +33,7 @@ import {
 import { processImfBailoutPayments } from "@/lib/turn/imfBailoutTurn";
 
 import { refreshNationalBudgetRevenue } from "@/lib/budget/revenue";
+import { settlePendingProgramFits } from "@/lib/budget/openingProgramFit";
 import { loadExchangeRatesMap } from "@/lib/lineOfCredit/netWorth";
 import { eraRateForCurrency } from "@/lib/currency/rules/currencyRates";
 import { toInternalUnits } from "@/lib/lineOfCredit/locMath";
@@ -726,6 +727,7 @@ async function settleCorporationTurnPayoutsWork(
   const budgetRefresh = corporateTaxBasesTask.then(async () => {
     mark("taxBases(fed+state)");
     await refreshNationalBudgetRevenue(db);
+    await settlePendingProgramFits(db, turn ?? 0);
     mark("refreshNationalBudget");
   });
   const outcomes = await Promise.allSettled([

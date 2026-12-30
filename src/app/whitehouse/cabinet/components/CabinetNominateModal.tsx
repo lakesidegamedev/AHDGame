@@ -2,6 +2,7 @@
 
 import { Modal } from "@/components/ui/Modal";
 import { NppAbbr } from "@/components/elections/NppAbbr";
+import { NppNomineePicker } from "@/components/politics/NppNomineePicker";
 
 interface Position {
   id: string;
@@ -150,24 +151,22 @@ export function CabinetNominateModal({
         </fieldset>
       )}
       {mode === "npp" && npps.length > 0 ? (
-        <>
-          <label htmlFor="cabinet-nominee-npp" className="block text-body font-medium mb-2">
-            {nomineeLabel} (NPP)
-          </label>
-          <select
-            id="cabinet-nominee-npp"
-            value={selectedNppId}
-            onChange={(e) => onNppChange?.(e.target.value)}
-            className="w-full rounded-lg border border-card-border bg-background px-3 py-2 text-body mb-4"
-          >
-            <option value="">Select NPP</option>
-            {npps.map((n) => (
-              <option key={n._id} value={n._id}>
-                {n.name} ({n.party}), {n.homeState}
-              </option>
-            ))}
-          </select>
-        </>
+        <div className="mb-4">
+          <NppNomineePicker
+            title={`${nomineeLabel} (NPP)`}
+            candidates={npps.map((n) => ({
+              id: n._id,
+              name: n.name,
+              party: n.party || "Independent",
+              ideologyLabel: n.homeState || "NPP",
+              competence: 60,
+              confirmationOdds: 60,
+            }))}
+            selectedId={selectedNppId || null}
+            onSelect={(id) => onNppChange?.(id)}
+            emptyMessage="No matching NPP candidates found."
+          />
+        </div>
       ) : (
         <>
           <label htmlFor="cabinet-nominee" className="block text-body font-medium mb-2">

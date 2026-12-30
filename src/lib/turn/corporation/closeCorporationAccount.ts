@@ -622,6 +622,11 @@ export function closeCorporationAccount(context: ProcessCorporationAccountStageC
           managementOverheadPp: getSectorTurnCache(
             context.context.sectorTurnEnv
           ).managementOverheadFor(context.corp),
+          sprawlSlots:
+            Math.round(
+              (context.context.lookups.corpSectorSprawlWeightByCorpId?.get(context.corpId) ??
+                context.sectors.length) * 10
+            ) / 10,
           countryId: context.corpCountryId,
           updatedAt: context.context.now,
           creditSnapshotTurn: context.context.currentTurn,

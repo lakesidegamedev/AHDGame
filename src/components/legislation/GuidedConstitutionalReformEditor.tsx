@@ -2,9 +2,11 @@
 
 import { useState } from "react";
 import {
+  CONSTITUTIONAL_REFORM_COOLDOWN_NOTE,
   CONSTITUTIONAL_REFORM_DESCRIPTIONS,
   CONSTITUTIONAL_REFORM_LABELS,
   CONSTITUTIONAL_REFORM_TARGETS,
+  MONARCHY_CHANGE_NOTE,
 } from "@/lib/constitution/constitutionalReformRules";
 import type {
   ConstitutionalReformProvision,
@@ -48,6 +50,8 @@ export function GuidedConstitutionalReformEditor({
         {CONSTITUTIONAL_REFORM_DESCRIPTIONS[target]} Requires a two-thirds vote in every chamber and
         schedules transition elections after enactment.
       </p>
+      <p className="text-body-sm text-muted">{MONARCHY_CHANGE_NOTE}</p>
+      <p className="text-body-sm text-muted">{CONSTITUTIONAL_REFORM_COOLDOWN_NOTE}</p>
       <button
         type="button"
         className="rounded-lg bg-primary px-4 py-2 text-body font-semibold text-primary-foreground"

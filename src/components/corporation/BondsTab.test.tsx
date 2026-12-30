@@ -147,6 +147,87 @@ describe("BondsTab issuance", () => {
     expect(notice.textContent).toContain("20% of pool liquidity cash");
     expect(notice.textContent).not.toMatch(/[—–]/);
   });
+
+  const poolBondInfo = {
+    ...bondInfo,
+    maxAllowedIssuance: 500_000_000,
+    primaryMarket: {
+      hasPool: true,
+      poolCurrency: "USD",
+      poolCashAnchor: 122_000_000,
+      fundableNowAnchor: 24_400_000,
+      singleIssueShare: 0.2,
+      unsoldPlacementSharePerTurn: 0.02,
+    },
+  } as unknown as BondInfo;
+
+  it("splits what funds at issuance from what places later and asks before issuing above it", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: () =>
+        Promise.resolve({
+          faceValue: 100_000_000,
+          couponRate: 5,
+          fillRatio: 0.244,
+          unitsUnsold: 75_600,
+        }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <BondsTab
+        bondInfo={poolBondInfo}
+        bondLoading={false}
+        corpId="c"
+        corporation={corporation}
+        onRefresh={vi.fn()}
+        financials={null as unknown as Financials}
+      />
+    );
+    const slider = document.querySelector('input[type="range"]') as HTMLInputElement;
+    fireEvent.change(slider, { target: { value: "100000000" } });
+    expect(screen.getByText("Funded at issuance")).toBeTruthy();
+    expect(screen.getByText("Places over later turns")).toBeTruthy();
+    const split = screen.getByText(/pool funds at most/i).textContent ?? "";
+    expect(split).toContain("A24400000");
+    expect(split).toContain("A2000000");
+    expect(split).toContain("about 38 turns");
+    expect(split).not.toMatch(/[—–]/);
+
+    fireEvent.click(screen.getByRole("button", { name: "Issue bonds" }));
+    expect(fetchMock).not.toHaveBeenCalled();
+    const confirm = screen.getByText(/larger than the market will fund now/i);
+    expect(confirm).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Issue anyway/ }).textContent).toContain("A24400000");
+
+    fireEvent.click(screen.getByRole("button", { name: /Issue anyway/ }));
+    await screen.findByText(/Bond issued/);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("issues a request inside the upfront slice without a confirmation step", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ faceValue: 20_000_000, couponRate: 5, fillRatio: 1 }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <BondsTab
+        bondInfo={poolBondInfo}
+        bondLoading={false}
+        corpId="c"
+        corporation={corporation}
+        onRefresh={vi.fn()}
+        financials={null as unknown as Financials}
+      />
+    );
+    const slider = document.querySelector('input[type="range"]') as HTMLInputElement;
+    fireEvent.change(slider, { target: { value: "20000000" } });
+    expect(screen.getByText("Funded at issuance")).toBeTruthy();
+    expect(screen.queryByText("Places over later turns")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Issue bonds" }));
+    await screen.findByText(/Bond issued/);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("BondsTab outstanding bond list", () => {

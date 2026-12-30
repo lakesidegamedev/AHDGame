@@ -790,10 +790,9 @@ export async function getNationalBillDetail(
 
   if (countryHasFeature("usLib", country)) {
     if (authUser) {
-      const viewerCharacter = await charactersCollection(db).findOne(
-        { userId: new ObjectId(authUser.userId) },
-        { projection: { _id: 1, party: 1, countryId: 1, policies: 1 } }
-      );
+      // Resolve the account's active character: a multi-character player acts
+      // as the character they selected, matching the bill list and state bills.
+      const viewerCharacter = await getCharacterByUserId(db, authUser.userId);
       if (viewerCharacter) {
         myCharacterId = viewerCharacter._id.toString();
         viewerCharacterObjectId = viewerCharacter._id;
@@ -833,9 +832,8 @@ export async function getNationalBillDetail(
       }
     }
   } else if (authUser) {
-    const character = await charactersCollection(db).findOne({
-      userId: new ObjectId(authUser.userId),
-    });
+    // Active character, matching the list path (multi-character accounts).
+    const character = await getCharacterByUserId(db, authUser.userId);
     if (character) {
       myCharacterId = character._id.toString();
       viewerCharacterObjectId = character._id;

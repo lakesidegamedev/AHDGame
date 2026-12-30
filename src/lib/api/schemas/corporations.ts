@@ -16,6 +16,7 @@ import {
   SUPERSHARE_MAX_MULTIPLIER,
   SUPERSHARE_IPO_MAX_FLOAT_PCT,
 } from "@/lib/corporations/superShares";
+import { NAMED_LOAN_MAX_TERM_TURNS, NAMED_LOAN_MIN_TERM_TURNS } from "@/lib/banking/rules/decide";
 import { containsBlockedName } from "@/lib/moderation";
 import { ZOD_CURRENCY_ENUM } from "@/lib/constants/currencies";
 import { countryIdSchema } from "@/lib/api/schemas/country";
@@ -56,6 +57,7 @@ const ipoTermsSchema = z
       .string()
       .regex(/^[0-9a-fA-F]{24}$/)
       .optional(),
+    boardMode: z.enum(["none", "simplified", "full"]).optional(),
   })
   .refine((v) => v.floatPct <= IPO_MAX_FLOAT_PCT || v.superShareMultiplier !== undefined, {
     message: `Floating more than ${IPO_MAX_FLOAT_PCT}% requires a dual-class supershare structure`,
@@ -91,6 +93,7 @@ export const foundCorporationSchema = z.object({
     .positive("Starting capital must be a positive amount")
     .optional(),
   secondaryType: z.enum(OPERATING_SECTOR_TYPES).optional(),
+  boardMode: z.enum(["none", "simplified", "full"]).optional(),
   ipo: ipoTermsSchema.optional(),
 });
 
@@ -377,6 +380,14 @@ export const acceptOfferSchema = z.object({
 
 export const hostileTakeoverSchema = z.object({
   parentCorporationId: schemas.objectId,
+  /** Borrow part of the price from a bank, in the buyer's treasury currency. */
+  loan: z
+    .object({
+      bankCorporationId: schemas.objectId,
+      principal: z.number().positive(),
+      termTurns: z.number().int().min(NAMED_LOAN_MIN_TERM_TURNS).max(NAMED_LOAN_MAX_TERM_TURNS),
+    })
+    .optional(),
   /** The CEO confirmed spending company cash below the operating reserve (operatingReserve.ts). */
   overrideOperatingReserve: z.literal(true).optional(),
 });

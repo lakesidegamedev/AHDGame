@@ -1,7 +1,7 @@
 import { partyTurnoutTargetLabel } from "@/lib/demographics/partyTurnoutTarget";
 import { STATE_PASSIVE_PS_PER_TURN } from "@/lib/politicalStrength/strengthConstants";
 import type { StatePartyData, UserData } from "./types";
-import { getTreasuryFlavorText, fmt } from "./helpers";
+import { getTreasuryFlavorText, useFmt } from "./helpers";
 import { FundraisingTooltip } from "./FundraisingTooltip";
 
 interface TreasuryOverviewSectionProps {
@@ -31,6 +31,7 @@ export function TreasuryOverviewSection({
   psPct,
   netPct,
 }: TreasuryOverviewSectionProps) {
+  const fmt = useFmt();
   const gotvTargetLabel =
     stateParty.gotvTargetCategory && stateParty.gotvTargetGroup
       ? partyTurnoutTargetLabel(

@@ -367,6 +367,7 @@ export const MILITARY_COUNTRY_SCALE: Record<CountryId, number> = {
   IR: 1.15,
   MX: 1.15,
   ZA: 1.05,
+  AR: 1.05,
 };
 
 /** Defense cabinet position per country. */

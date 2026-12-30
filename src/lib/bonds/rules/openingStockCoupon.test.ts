@@ -25,9 +25,15 @@ describe("opening stock coupons", () => {
       expect(() => openingStockCoupon({ ...opening, annualInterest })).toThrow("debt-service");
     expect(() => openingStockCoupon({ ...opening, coveredCoupons: 2e12 })).toThrow();
   });
-  it("preserves the 1991 convention and other countries and eras", () => {
-    expect(openingStockCoupon({ ...opening, fiscalYear: 1991, averageRate: 0.105 })).toBe(10.5);
+  it("opens every other 2027 country at its authored average rate", () => {
+    expect(openingStockCoupon({ ...opening, countryId: "GR", averageRate: 0.0253 })).toBeCloseTo(
+      2.53,
+      12
+    );
     expect(openingStockCoupon({ ...opening, countryId: "UK" })).toBeNull();
-    expect(openingStockCoupon({ ...opening, fiscalYear: 2019 })).toBeNull();
+  });
+  it("preserves the 1991 convention and other eras", () => {
+    expect(openingStockCoupon({ ...opening, fiscalYear: 1991, averageRate: 0.105 })).toBe(10.5);
+    expect(openingStockCoupon({ ...opening, fiscalYear: 2019, averageRate: 0.03 })).toBeNull();
   });
 });

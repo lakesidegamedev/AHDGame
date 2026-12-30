@@ -35,6 +35,19 @@ describe("entryRules", () => {
     );
   });
 
+  it("keeps a runoff closed to everyone but its finalists", () => {
+    const runoff = {
+      inPrimary: false,
+      isEnded: false,
+      myCharId: "me",
+      primaryDurationHours: 0,
+      isGeneralOnly: true,
+      isRunoff: true,
+    };
+    expect(raceEntryBlock(runoff, false)).toBe("nominationsUnavailable");
+    expect(canWithdraw(runoff, true)).toBe(true);
+  });
+
   it("blocks viewers from a different country", () => {
     expect(raceEntryBlock({ ...race, countryId: "US", myCountryId: "UKR" }, false)).toBe(
       "wrongCountry"

@@ -213,8 +213,8 @@ export const UKR_MILITARY_BRANCHES: Branch[] = [
  * all five the same way compiles here and fails at every forwarder.
  */
 export const UKR_CABINET_SEAT_IDS = {
-  energy: undefined,
-  infrastructure: undefined,
+  energy: "minister_of_machine_building",
+  infrastructure: "minister_of_railways",
   defense: "minister_of_defence",
   foreignAffairs: "minister_of_foreign_affairs",
   tradeMinister: null,

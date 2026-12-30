@@ -182,8 +182,7 @@ export function BuildOrgPanel({
         ? statePreview.effectiveCost
         : BUILD_ORG_BASE_PS_COST;
   const openingDelayed = preview?.ok === false && preview.reason === "opening-delay";
-  const earlyCapped = preview?.ok === false && preview.reason === "early-cap";
-  const blockedMessage = openingDelayed || earlyCapped ? preview.message : null;
+  const blockedMessage = openingDelayed ? preview.message : null;
   const insufficientPs = !paysFromNationalPool && ps < nextPsCost;
   const noPresence = !hasPresence;
 
@@ -284,13 +283,9 @@ export function BuildOrgPanel({
         busy={busy}
         label="Build organization"
         busyLabel="Building…"
-        singleDisabled={
-          !canBuildOrg || openingDelayed || earlyCapped || insufficientPs || noPresence
-        }
+        singleDisabled={!canBuildOrg || openingDelayed || insufficientPs || noPresence}
         stateDisabled={!canBuildOrg || openingDelayed || statePoolInsufficient || noPresence}
-        nationalDisabled={
-          !canBuildOrg || openingDelayed || earlyCapped || nationalPoolInsufficient || noPresence
-        }
+        nationalDisabled={!canBuildOrg || openingDelayed || nationalPoolInsufficient || noPresence}
         singleTitle={
           blockedMessage
             ? blockedMessage

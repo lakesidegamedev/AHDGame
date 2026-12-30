@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ceoCompetenceProfile } from "@/lib/corporations/rules/ceoCompetence";
-import { decideNppSectorPricing } from "./nppPricingPolicy";
+import { decideNppSectorPricing, sectorCostPlusToMarketRatio } from "./nppPricingPolicy";
 import {
   NPP_LISTING_ABANDON_TURNS,
   buildNppLastDecision,
@@ -129,6 +129,142 @@ describe("decideNppSectorPricing", () => {
         pricingStepScale: 1,
       }).changed
     ).toBe(false);
+  });
+
+  it("exits costPlus back to market when costPlus quotes below the live market price", () => {
+    const escaped = decideNppSectorPricing({
+      sectorType: "real_estate",
+      mothballed: false,
+      currentPosture: 0,
+      currentMode: "costPlus",
+      soldShare: 1,
+      outputShortageScore: 1.5,
+      inputPressure: 1.0,
+      marginPct: -200,
+      pricingStepScale: 1,
+      costPlusToMarketRatio: 0.12,
+    });
+    expect(escaped.changed).toBe(true);
+    expect(escaped.nextMode).toBe("market");
+    expect(escaped.nextPosture).toBeGreaterThan(0);
+  });
+
+  it("refuses to enter costPlus on losses when costPlus would undercut market price", () => {
+    const stayedMarket = decideNppSectorPricing({
+      sectorType: "extraction",
+      mothballed: false,
+      currentPosture: 0,
+      currentMode: "market",
+      soldShare: 1,
+      outputShortageScore: 1.2,
+      inputPressure: 1.3,
+      marginPct: -15,
+      pricingStepScale: 1,
+      costPlusToMarketRatio: 0.25,
+    });
+    expect(stayedMarket.changed).toBe(true);
+    expect(stayedMarket.nextMode).toBeUndefined();
+    expect(stayedMarket.nextPosture).toBe(0.02);
+  });
+
+  it("exits below-market costPlus even on group-supply subsidiaries", () => {
+    const groupEscape = decideNppSectorPricing({
+      sectorType: "extraction",
+      mothballed: false,
+      currentPosture: 0,
+      currentMode: "costPlus",
+      soldShare: 1,
+      outputShortageScore: 1.4,
+      inputPressure: 1.25,
+      marginPct: -40,
+      pricingStepScale: 1,
+      costPlusToMarketRatio: 0.4,
+      groupSupplyTarget: true,
+    });
+    expect(groupEscape.changed).toBe(true);
+    expect(groupEscape.nextMode).toBe("market");
+    expect(groupEscape.nextPosture).toBeUndefined();
+  });
+
+  it("steps costPlus markup above zero when genuinely defending negative margin", () => {
+    const stepped = decideNppSectorPricing({
+      sectorType: "manufacturing",
+      mothballed: false,
+      currentPosture: 0,
+      currentMode: "costPlus",
+      soldShare: 0.92,
+      outputShortageScore: 1.0,
+      inputPressure: 1.35,
+      marginPct: -4,
+      pricingStepScale: 1,
+      costPlusToMarketRatio: 1.15,
+    });
+    expect(stepped.changed).toBe(true);
+    expect(stepped.nextMode).toBeUndefined();
+    expect(stepped.nextPosture).toBe(0.02);
+  });
+});
+
+describe("sectorCostPlusToMarketRatio", () => {
+  it("uses settled costPlus unit cost when present and computes revenue-weighted ratio", () => {
+    const ratio = sectorCostPlusToMarketRatio({
+      settlement: {
+        inputsConsumed: 1000,
+        labourPaid: 500,
+        products: [
+          {
+            commodity: "real_estate_services",
+            book: "state:US-WY",
+            producedUnits: 100,
+            costPlus: { unitCost: 1273.54, markup: 0 },
+          } as never,
+        ],
+      },
+      markup: 0,
+      marketUnitPriceOf: () => 10_442,
+    });
+    expect(ratio).toBeCloseTo(1273.54 / 10_442, 4);
+  });
+
+  it("falls back to receipt operating unit cost when not yet in costPlus", () => {
+    const ratio = sectorCostPlusToMarketRatio({
+      settlement: {
+        inputsConsumed: 800,
+        labourPaid: 200,
+        products: [
+          {
+            commodity: "coal",
+            book: "country:US",
+            producedUnits: 50,
+            askingUnitPrice: 200,
+          },
+        ],
+      },
+      markup: 0.1,
+      marketUnitPriceOf: () => 200,
+    });
+    // Unit cost = 1000 / 50 = 20; ask at +10% = 22; ratio = 22 / 200 = 0.11
+    expect(ratio).toBeCloseTo(0.11, 4);
+  });
+
+  it("returns null when settlement products or live market prices are unavailable", () => {
+    expect(
+      sectorCostPlusToMarketRatio({
+        settlement: { products: [] },
+        markup: 0,
+        marketUnitPriceOf: () => 100,
+      })
+    ).toBeNull();
+    expect(
+      sectorCostPlusToMarketRatio({
+        settlement: {
+          inputsConsumed: 500,
+          products: [{ commodity: "steel", book: "country:US", producedUnits: 10 }],
+        },
+        markup: 0,
+        marketUnitPriceOf: () => null,
+      })
+    ).toBeNull();
   });
 });
 

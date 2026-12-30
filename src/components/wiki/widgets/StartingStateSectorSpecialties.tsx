@@ -58,6 +58,7 @@ type StartingCountryId = Exclude<
   | "IR"
   | "MX"
   | "ZA"
+  | "AR"
 >;
 
 const REGIONS_BY_COUNTRY: Record<StartingCountryId, readonly State[]> = {

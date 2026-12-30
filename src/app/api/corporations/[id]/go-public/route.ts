@@ -78,6 +78,7 @@ export async function POST(request: Request, { params }: RouteParams) {
       floatPct: parsed.data.floatPct,
       currentTurn,
       superShareMultiplier: parsed.data.superShareMultiplier,
+      boardMode: parsed.data.boardMode,
       underwriting: underwriting ?? undefined,
     });
 

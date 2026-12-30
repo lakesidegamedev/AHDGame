@@ -51,7 +51,9 @@ describe("UK pledge catalog integrity", () => {
     expect(pledgeCatalogFor("UK").length).toBe(UK_PLEDGE_CATALOG.length);
     expect(pledgeCatalogFor("US").length).toBeGreaterThan(0);
     expect(pledgeCatalogFor("CA").length).toBeGreaterThan(0);
-    expect(pledgeCatalogFor("JP")).toEqual([]);
+    expect(pledgeCatalogFor("DE").length).toBeGreaterThan(0);
+    expect(pledgeCatalogFor("JP").length).toBeGreaterThan(0);
+    expect(pledgeCatalogFor("FR")).toEqual([]);
   });
 });
 

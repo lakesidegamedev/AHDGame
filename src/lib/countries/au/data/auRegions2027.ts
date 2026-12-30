@@ -6,7 +6,7 @@ import type { State } from "@/lib/db/types/state";
  *
  * Totals:
  * - Population: 27,500,000
- * - Nominal GDP: 2,850,000 million AUD (~$1.875T USD at 1.52 AUD/USD)
+ * - Nominal GDP: 3,370,504 million AUD ($2.22T at 1.52 AUD/USD; IMF WEO 2027 projection)
  * - House of Representatives: 151 seats
  * - Senate: 76 seats (12 per state, 2 per territory)
  */
@@ -17,7 +17,7 @@ export const auRegions2027: State[] = [
     regionType: "state",
     name: "New South Wales",
     population: 8_550_000,
-    gdp: 880_000,
+    gdp: 1_040_804,
     houseDistricts: 47,
     stateSenateSeats: 12,
     region: "East Coast",
@@ -30,7 +30,7 @@ export const auRegions2027: State[] = [
     regionType: "state",
     name: "Victoria",
     population: 7_050_000,
-    gdp: 660_000,
+    gdp: 780_500,
     houseDistricts: 39,
     stateSenateSeats: 12,
     region: "Southeast",
@@ -43,7 +43,7 @@ export const auRegions2027: State[] = [
     regionType: "state",
     name: "Queensland",
     population: 5_650_000,
-    gdp: 550_000,
+    gdp: 650_400,
     houseDistricts: 30,
     stateSenateSeats: 12,
     region: "Northeast",
@@ -56,7 +56,7 @@ export const auRegions2027: State[] = [
     regionType: "state",
     name: "Western Australia",
     population: 3_000_000,
-    gdp: 450_000,
+    gdp: 532_200,
     houseDistricts: 15,
     stateSenateSeats: 12,
     region: "West",
@@ -69,7 +69,7 @@ export const auRegions2027: State[] = [
     regionType: "state",
     name: "South Australia",
     population: 1_900_000,
-    gdp: 155_000,
+    gdp: 183_300,
     houseDistricts: 10,
     stateSenateSeats: 12,
     region: "South",
@@ -82,7 +82,7 @@ export const auRegions2027: State[] = [
     regionType: "state",
     name: "Tasmania",
     population: 580_000,
-    gdp: 45_000,
+    gdp: 53_200,
     houseDistricts: 5,
     stateSenateSeats: 12,
     region: "South",
@@ -95,7 +95,7 @@ export const auRegions2027: State[] = [
     regionType: "state",
     name: "Australian Capital Territory",
     population: 480_000,
-    gdp: 60_000,
+    gdp: 71_000,
     houseDistricts: 3,
     stateSenateSeats: 2,
     region: "Capital",
@@ -108,7 +108,7 @@ export const auRegions2027: State[] = [
     regionType: "state",
     name: "Northern Territory",
     population: 290_000,
-    gdp: 50_000,
+    gdp: 59_100,
     houseDistricts: 2,
     stateSenateSeats: 2,
     region: "North",
