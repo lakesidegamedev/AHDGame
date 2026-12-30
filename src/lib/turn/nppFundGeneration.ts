@@ -184,8 +184,12 @@ async function processNppFundGenerationInTransaction(
       nppEconomyEnabled: true,
     });
     const grossFundsLocal =
-      campaignAnchorToLocal(grossAnchor * priceLevel, npp.countryId ?? "US", campaignRates, preset) *
-      tuning.fundMultiplier;
+      campaignAnchorToLocal(
+        grossAnchor * priceLevel,
+        npp.countryId ?? "US",
+        campaignRates,
+        preset
+      ) * tuning.fundMultiplier;
 
     const currentActions = finite(npp.actionPoints);
     const newActions = Math.min(tuning.actionPointCap, currentActions + tuning.actionPointsPerTurn);
