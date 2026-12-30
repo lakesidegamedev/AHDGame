@@ -7,6 +7,30 @@ type IndexedBalances = {
 
 type CreditBalances = readonly Balance[] | IndexedBalances;
 
+export type CreditCutter = (id: string, closingCash: number, growth?: number) => boolean;
+
+/** A line that comes up short again is cut by this many times more than before. */
+const REPEAT_CUT_GROWTH = 4;
+/** Rounds that shrink short lines before the ones still short are cleared. */
+const CREDIT_CUT_ROUNDS = 6;
+
+/**
+ * Cuts a line by its shortfall, and by a growing multiple if the same line is
+ * short again, so a line far above its spending still closes in a few rounds.
+ * Lines that balance are never touched.
+ */
+export function repeatShortCutter(
+  cutCredit: CreditCutter
+): (id: string, closingCash: number) => boolean {
+  const growthById = new Map<string, number>();
+  return (id, closingCash) => {
+    const growth = growthById.get(id) ?? 1;
+    if (!cutCredit(id, closingCash, growth)) return false;
+    growthById.set(id, growth * REPEAT_CUT_GROWTH);
+    return true;
+  };
+}
+
 function scanBalances(
   balances: CreditBalances,
   visit: (id: string, cash: number) => boolean
@@ -21,14 +45,20 @@ function scanBalances(
   return changed;
 }
 
+/**
+ * Settles with every credit line covered by the sales it was advanced against.
+ * Only lines that are short are cut or cleared. A company that balances keeps its
+ * line however many others fail, because losing it would stop a run that pays for itself.
+ */
 export function settleWithinProducerCredit<Result extends { accounts: CreditBalances }>(
   fullTrial: () => Result,
   creditTrial: (() => CreditBalances) | undefined,
   credit: Record<string, number>,
-  cutCredit: (id: string, closingCash: number) => boolean,
+  cutCredit: CreditCutter,
   options: { creditLikelyClean?: boolean; onClearCredit?: (id: string) => void } = {}
 ): Result {
-  const cut = (accounts: CreditBalances) => scanBalances(accounts, cutCredit);
+  const cutShort = repeatShortCutter(cutCredit);
+  const cut = (accounts: CreditBalances) => scanBalances(accounts, cutShort);
   const clear = (id: string) => {
     delete credit[id];
     options.onClearCredit?.(id);
@@ -39,29 +69,26 @@ export function settleWithinProducerCredit<Result extends { accounts: CreditBala
       clear(id);
       return true;
     });
+  // Clearing one line can leave its suppliers short in the next pass. Every round
+  // clears at least one line, so both clearing loops end.
   if (!creditTrial) {
-    for (let attempt = 0; attempt < 3; attempt++) {
+    for (let round = 0; round < CREDIT_CUT_ROUNDS; round++) {
       const settled = fullTrial();
       if (!cut(settled.accounts)) return settled;
     }
-    const check = fullTrial();
-    if (!clearNegative(check.accounts)) return check;
-    const afterZero = fullTrial();
-    if (!cut(afterZero.accounts)) return afterZero;
-    for (const id of Object.keys(credit)) clear(id);
-    return fullTrial();
+    for (;;) {
+      const settled = fullTrial();
+      if (!clearNegative(settled.accounts)) return settled;
+    }
   }
   if (options.creditLikelyClean) {
     const settled = fullTrial();
     if (!cut(settled.accounts)) return settled;
   }
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let round = 0; round < CREDIT_CUT_ROUNDS; round++) {
     if (!cut(creditTrial())) return fullTrial();
   }
-  if (!clearNegative(creditTrial())) return fullTrial();
-  const afterZero = creditTrial();
-  if (!cut(afterZero)) return fullTrial();
-  for (const id of Object.keys(credit)) clear(id);
+  while (clearNegative(creditTrial()));
   return fullTrial();
 }
 
@@ -76,7 +103,7 @@ export function settlePreparedCompactWithinCredit<Preview>(
   includeSeededFills: boolean,
   creditLikelyClean: boolean,
   credit: Record<string, number>,
-  cutCredit: (id: string, cash: number) => boolean,
+  cutCredit: CreditCutter,
   onClearCredit: (id: string) => void,
   onPass: () => void
 ): Preview {
@@ -93,8 +120,8 @@ export function settlePreparedCompactWithinCredit<Preview>(
     trial,
     () => trial().accounts,
     credit,
-    (id, cash) => {
-      if (!cutCredit(id, cash)) return false;
+    (id, cash, growth) => {
+      if (!cutCredit(id, cash, growth)) return false;
       checked = undefined;
       return true;
     },
