@@ -227,7 +227,7 @@ export default function CeoBudgetPanel({
   const salaryDisplay = String(scale(ceoSalary));
   // The owner-CEO salary row edits like the three budgets: a pending salary
   // edit counts in the change summary, the overhead cap, the projected
-  // operating income and the Save budgets action (ticket #2078).
+  // operating income and the Save budgets action.
   const salaryDirty = maySetOwnSalary && salaryDraft !== null && salaryDraft !== salaryDisplay;
   const pendingSalary = salaryDirty
     ? Math.max(
