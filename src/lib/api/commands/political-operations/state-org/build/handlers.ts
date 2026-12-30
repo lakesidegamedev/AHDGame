@@ -186,7 +186,8 @@ export async function POST(request: Request) {
 
       // Anchor-denominated cost → the campaign treasury's own currency, at the
       // same frozen basis campaign income uses.
-      const costFundsLocal = costFundsAnchor * (await loadCampaignFxRate(db, freshChar));
+      const costFundsLocal =
+        costFundsAnchor * (await loadCampaignFxRate(db, freshChar, preset));
       const stateLabel = formatRaceRegion(
         stateId,
         ((freshChar.countryId ?? character.countryId ?? "US") as CountryId)

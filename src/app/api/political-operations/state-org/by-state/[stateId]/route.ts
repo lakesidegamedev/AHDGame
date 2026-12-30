@@ -59,7 +59,10 @@ async function handleGET(_req: Request, { params }: RouteParams) {
         { projection: { level: 1 } }
       );
       viewerLevel = own?.level ?? 0;
-      viewerNextCost = statePresenceNextCost(viewerLevel, await loadCampaignFxRate(db, viewer));
+      viewerNextCost = statePresenceNextCost(
+        viewerLevel,
+        await loadCampaignFxRate(db, viewer, preset)
+      );
     }
 
     const rows = await characterStateOrgCollection(db)

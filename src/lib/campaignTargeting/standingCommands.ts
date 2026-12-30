@@ -122,7 +122,7 @@ async function purchaseStandingAdsInTransaction(
         collection: campaignId ? "campaigns" : "characters",
         documentId: campaignId ?? payer._id,
         path: fundsField,
-        currencyCode: quote.forex ? getCampaignCurrency(current.countryId ?? "US") : "AHD",
+        currencyCode: quote.forex ? quote.currencyCode : "AHD",
         localPerAnchor: quote.rate,
         amountLocal: funds,
         currentActions,

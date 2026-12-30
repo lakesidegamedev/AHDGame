@@ -228,9 +228,7 @@ async function purchaseTargetedAdsInTransaction(
         collection: "characters",
         documentId: user.character._id,
         path: fundsField,
-        currencyCode: quote.forex
-          ? getCampaignCurrency(context.candidate.countryId ?? "US")
-          : "AHD",
+        currencyCode: quote.forex ? quote.currencyCode : "AHD",
         localPerAnchor: quote.rate,
         amountLocal: funds,
         currentActions,
