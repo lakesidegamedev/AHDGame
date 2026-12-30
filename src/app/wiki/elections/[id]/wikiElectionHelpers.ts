@@ -68,7 +68,7 @@ export function generateOverview(election: ElectionDetail, totalVotes: number): 
   const typeDesc = (() => {
     switch (election.electionType) {
       case "president":
-        return "United States Presidential Election";
+        return `${election.stateName} Presidential Election`;
       case "governor":
         return `${election.stateName} Gubernatorial Election`;
       case "senate":
