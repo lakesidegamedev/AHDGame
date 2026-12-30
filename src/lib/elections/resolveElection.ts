@@ -44,6 +44,10 @@ import type {
 import { _enrichElection, fetchDepsForElection } from "./enrichElection";
 import { hydrateCharacterAvatars } from "@/lib/character/avatarHydration";
 import { adjacentElectionsQuery } from "./adjacentElections";
+import {
+  DECISIVE_PRESIDENTIAL_ROUND_SORT,
+  PRESIDENTIAL_ROUND_ASC_SORT,
+} from "./presidentialRounds";
 import { resolvedSeatsEstimate } from "@/lib/elections/resolvedSeatsEstimate";
 import { buildActiveVisibleNppEndorsementFilter } from "@/lib/nppEndorsements";
 import {
@@ -123,14 +127,16 @@ export async function resolveElection(
       const query: Record<string, unknown> = { seatId: id, status: { $ne: "cancelled" } };
       if (cycle != null) {
         query.cycle = cycle;
-        election =
-          id === "US-president"
-            ? await electionsCollection(db).findOne(query, { sort: { specialPresidentRound: -1 } })
-            : await electionsCollection(db).findOne(query);
+        // Two rounds of one presidential race share seatId and cycle. The
+        // seat URL shows the deciding round; the first round stays reachable
+        // through the runoff's own link and its Previous/Next navigation.
+        election = await electionsCollection(db).findOne(query, {
+          sort: DECISIVE_PRESIDENTIAL_ROUND_SORT,
+        });
       } else {
         const candidates = await electionsCollection(db)
           .find(query)
-          .sort(id === "US-president" ? { cycle: -1, specialPresidentRound: -1 } : { cycle: -1 })
+          .sort({ cycle: -1, ...DECISIVE_PRESIDENTIAL_ROUND_SORT })
           .limit(10)
           .toArray();
         // Priority: active > upcoming > most recent completed
@@ -171,7 +177,7 @@ export async function resolveElection(
     isFull
       ? electionsCollection(db)
           .find(adjacentElectionsQuery(election))
-          .sort({ cycle: 1 })
+          .sort({ cycle: 1, ...PRESIDENTIAL_ROUND_ASC_SORT })
           .project<{ _id: MongoObjectId; cycle: number; seatId?: string }>({
             _id: 1,
             cycle: 1,

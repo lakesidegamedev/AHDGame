@@ -394,6 +394,10 @@ export function ElectionDetailClient({ id, initialElection }: ElectionDetailClie
   const usPresidentialMethod = election.usPresidentialMethod;
   const usesNationalVote = usesNationalUsPresidentialVote(usPresidentialMethod);
 
+  // Round links for every two-round presidential race, US national vote or not.
+  const firstRoundElectionId =
+    election.presidentialFirstRoundId ?? election.usPresidentialFirstRoundId;
+  const runoffElectionId = election.presidentialRunoffId ?? election.usPresidentialRunoffId;
   const amInRace = election.allCandidates.some((c) => c.isYou);
   // Entry is only open during the primary phase (shared rules, raceEntry/entryRules).
   const { canWithdraw } = raceEntry;
@@ -721,19 +725,18 @@ export function ElectionDetailClient({ id, initialElection }: ElectionDetailClie
                 }
               </p>
             )}
-            {election.usPresidentialFirstRoundId && (
-              <Link
-                className="text-primary underline"
-                href={`/elections/${election.usPresidentialFirstRoundId}`}
-              >
+          </div>
+        )}
+
+        {(firstRoundElectionId || runoffElectionId) && (
+          <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-body-sm text-muted">
+            {firstRoundElectionId && (
+              <Link className="text-primary underline" href={`/elections/${firstRoundElectionId}`}>
                 View the first round
               </Link>
             )}
-            {election.usPresidentialRunoffId && (
-              <Link
-                className="text-primary underline"
-                href={`/elections/${election.usPresidentialRunoffId}`}
-              >
+            {runoffElectionId && (
+              <Link className="text-primary underline" href={`/elections/${runoffElectionId}`}>
                 View the runoff
               </Link>
             )}

@@ -162,6 +162,7 @@ export interface ElectoralMapState {
 export interface GeneralVotes {
   usPresidentialWinnerId?: string;
   russianPresidentialResult?: ElectionVoteTally["russianPresidentialResult"];
+  directPresidentialResult?: ElectionVoteTally["directPresidentialResult"];
   totalVotes: Record<string, number>;
   candidateNames: Record<string, string>;
   candidateParties: Record<string, string>;
@@ -240,6 +241,10 @@ export interface ElectionDetail {
   electionType: ElectionType;
   usPresidentialMethod?: import("@/lib/countries/us/elections/presidentialAmendment").UsPresidentialElectionMethod;
   usPresidentialRunoffId?: string;
+  /** First-round election id of a two-round presidential runoff (any country). */
+  presidentialFirstRoundId?: string;
+  /** Runoff election id on a first round whose presidential race went to a runoff. */
+  presidentialRunoffId?: string;
   usPresidentialFirstRoundId?: string;
   specialPresidentRound?: 1 | 2;
   /** Second round of a two-round presidential election, in any country. */

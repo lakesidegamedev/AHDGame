@@ -1,4 +1,9 @@
 import { isPresidentialRunoff } from "@/lib/elections/rules/generalOnly";
+import {
+  presidentialRunoffPredecessorId,
+  runoffSuccessorFilter,
+} from "@/lib/elections/presidentialRounds";
+import { electionsCollection } from "@/lib/db/repositories/elections";
 import { finishedPrimaryResults } from "@/lib/elections/finishedPrimaryResults";
 import { resolveElectionYear } from "@/lib/utils/formatters";
 
@@ -85,18 +90,16 @@ export async function enrichElectionResults(
     // Prev/next navigation
     if (context.adjacentElections && context.adjacentElections.length > 0) {
       const idx = context.adjacentElections.findIndex((e) => e._id.equals(context.electionOid));
-      if (idx > 0) {
-        const prev = context.adjacentElections[idx - 1];
-        context.prevElectionId = prev.seatId
-          ? `${prev.seatId}?cycle=${prev.cycle}`
-          : prev._id.toString();
-      }
-      if (idx >= 0 && idx < context.adjacentElections.length - 1) {
-        const next = context.adjacentElections[idx + 1];
-        context.nextElectionId = next.seatId
-          ? `${next.seatId}?cycle=${next.cycle}`
-          : next._id.toString();
-      }
+      // Two rounds of one presidential race share the seatId and cycle, and
+      // the seat URL resolves to the deciding round. Link a same-cycle
+      // neighbour by id so Next on the first round reaches the runoff.
+      const navTarget = (e: { _id: { toString(): string }; cycle: number; seatId?: string }) =>
+        e.seatId && e.cycle !== context.election.cycle
+          ? `${e.seatId}?cycle=${e.cycle}`
+          : e._id.toString();
+      if (idx > 0) context.prevElectionId = navTarget(context.adjacentElections[idx - 1]);
+      if (idx >= 0 && idx < context.adjacentElections.length - 1)
+        context.nextElectionId = navTarget(context.adjacentElections[idx + 1]);
     }
 
     // Snapshot history
@@ -369,6 +372,9 @@ export async function enrichElectionResults(
         ...electoralVotesResult,
         ...(resolvedTally.russianPresidentialResult
           ? { russianPresidentialResult: resolvedTally.russianPresidentialResult }
+          : {}),
+        ...(resolvedTally.directPresidentialResult
+          ? { directPresidentialResult: resolvedTally.directPresidentialResult }
           : {}),
         // Per-state EV totals for the active preset (president display surfaces
         // read this instead of the 2020-census constant directly).
@@ -694,6 +700,28 @@ export async function enrichElectionResults(
     }
   }
 
+  // Round links for every two-round presidential race, not just the US
+  // national vote. A runoff links back to its first round; a first round
+  // whose race went to a runoff links forward to it.
+  let presidentialRunoffId: string | undefined;
+  let presidentialFirstRoundId: string | undefined;
+  const isPresidentialRace = context.election.electionType === "president";
+  if (context.isFull && isPresidentialRace) {
+    presidentialFirstRoundId = presidentialRunoffPredecessorId(context.election);
+    const decided =
+      context.election.status === "resolved" || context.election.status === "completed";
+    if (!isPresidentialRunoff(context.election) && decided) {
+      const runoff = await electionsCollection(context.db).findOne(
+        runoffSuccessorFilter(context.election._id),
+        { projection: { _id: 1 } }
+      );
+      if (runoff) presidentialRunoffId = runoff._id.toString();
+    }
+    if (!presidentialRunoffId && context.election.usPresidentialRunoffId) {
+      presidentialRunoffId = context.election.usPresidentialRunoffId.toString();
+    }
+  }
+
   return {
     // Identity
     id: context.election._id.toString(),
@@ -705,6 +733,8 @@ export async function enrichElectionResults(
     )
       ? context.election.specialPresidentPredecessorId?.toString()
       : undefined,
+    presidentialRunoffId,
+    presidentialFirstRoundId,
     specialPresidentRound: context.election.specialPresidentRound,
     isRunoff: isPresidentialRunoff(context.election),
     electionType: context.election.electionType,

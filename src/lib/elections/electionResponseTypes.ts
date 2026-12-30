@@ -63,6 +63,7 @@ export interface FinishedPrimaryEntry {
 
 export interface GeneralVotesData {
   russianPresidentialResult?: ElectionVoteTally["russianPresidentialResult"];
+  directPresidentialResult?: ElectionVoteTally["directPresidentialResult"];
   totalVotes: Record<string, number>;
   candidateNames: Record<string, string>;
   candidateParties: Record<string, string>;
@@ -136,6 +137,10 @@ export interface ElectionResponse {
   usPresidentialMethod?: import("@/lib/countries/us/elections/presidentialAmendment").UsPresidentialElectionMethod;
   usPresidentialRunoffId?: string;
   usPresidentialFirstRoundId?: string;
+  /** First-round election id of a two-round presidential runoff (any country). */
+  presidentialFirstRoundId?: string;
+  /** Runoff election id on a first round whose presidential race went to a runoff. */
+  presidentialRunoffId?: string;
   specialPresidentRound?: 1 | 2;
   /** Second round of a two-round presidential election, in any country. */
   isRunoff?: boolean;

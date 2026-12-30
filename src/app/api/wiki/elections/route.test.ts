@@ -71,6 +71,44 @@ describe("wiki snap election history", () => {
     }
   );
 
+  it("labels a non-US presidential runoff with its country and round", async () => {
+    const firstId = new ObjectId();
+    db.collection("gameState").findOne.mockResolvedValue({
+      preset: "2020-default",
+      startingYear: 2020,
+    });
+    db.collection("elections")
+      .find()
+      .toArray.mockResolvedValue([
+        {
+          _id: firstId,
+          electionType: "president",
+          countryId: "RU",
+          state: "RU",
+          status: "resolved",
+          cycle: 0,
+          electionYear: 2027,
+          endTime: new Date("2026-12-28T13:30:00Z"),
+        },
+        {
+          _id: new ObjectId(),
+          electionType: "president",
+          countryId: "RU",
+          state: "RU",
+          status: "resolved",
+          cycle: 0,
+          electionYear: 2027,
+          specialPresidentRound: 2,
+          specialPresidentPredecessorId: firstId,
+          endTime: new Date("2026-12-29T01:30:00Z"),
+        },
+      ]);
+    const response = await GET(new Request("http://localhost/api/wiki/elections"));
+    const labels = (await response.json()).elections.map((e: { label: string }) => e.label);
+    expect(labels).toContain("2027 Russia Presidential Election");
+    expect(labels).toContain("2027 Russia Presidential Election (Runoff)");
+  });
+
   it("opens the snap election regional browse link", async () => {
     const response = await GET(
       new Request("http://localhost/api/wiki/elections?state=LON&type=snap_commons")
