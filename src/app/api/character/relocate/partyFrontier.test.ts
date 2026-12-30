@@ -207,6 +207,7 @@ describe("relocation departure consent", () => {
     const { performRelocation } = await import("@/lib/character/performRelocation");
     expect(performRelocation).toHaveBeenCalledWith(db, expect.any(Object), expect.any(Object), {
       leaveParty: true,
+      enforceCountryLimit: true,
     });
   });
   it("does not force departure just because the client sends confirmation", async () => {
@@ -216,6 +217,7 @@ describe("relocation departure consent", () => {
     const { performRelocation } = await import("@/lib/character/performRelocation");
     expect(performRelocation).toHaveBeenCalledWith(db, expect.any(Object), expect.any(Object), {
       leaveParty: false,
+      enforceCountryLimit: true,
     });
   });
 

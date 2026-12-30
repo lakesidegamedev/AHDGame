@@ -69,6 +69,8 @@ interface GameCreationInfo {
   flavorDate: string;
   preset: string;
   countries: CountryCreationInfo[];
+  /** Open countries to offer while another is full. */
+  suggestedCountryIds: string[];
 }
 
 /** Uniform integer in [0, n). Not a secret, but the draft it feeds is saved. */
@@ -451,6 +453,7 @@ function useCreateCharacterClientContext({
             flavorDate: data.flavorDate ?? data.startDate,
             preset: data.preset,
             countries: data.countries ?? [],
+            suggestedCountryIds: data.suggestedCountryIds ?? [],
           });
           setCountryOptions(data.countries ?? []);
         } else {
@@ -468,8 +471,13 @@ function useCreateCharacterClientContext({
     fetchData();
   }, [loadState.attempt, patchLoadState]);
 
-  // If server drops a country from the enabled list, clear a stale selection (empty region list).
-  if (countryOptions !== undefined && country && !countryOptions.some((o) => o.id === country)) {
+  // Clear a stale selection when the server drops a country from the enabled
+  // list or it has filled up since. Administrators may still enter a full one.
+  if (
+    countryOptions !== undefined &&
+    country &&
+    !countryOptions.some((o) => o.id === country && (isAdmin || !o.fullForNow))
+  ) {
     setCountry("");
     setPartyTouched(false);
     setFormData((prev) => ({ ...prev, homeState: "", party: "independent" }));
@@ -524,8 +532,9 @@ function useCreateCharacterClientContext({
    * country's NPP pool so names match the chosen country.
    */
   const handleRandomize = useCallback(async () => {
-    if (!countryOptions || countryOptions.length === 0) return;
-    const randomCountry = pick(countryOptions);
+    const openCountries = (countryOptions ?? []).filter((o) => isAdmin || !o.fullForNow);
+    if (openCountries.length === 0) return;
+    const randomCountry = pick(openCountries);
     const cId = randomCountry.id;
 
     // Every country's name pools are loaded on the first roll rather than
@@ -669,6 +678,12 @@ function useCreateCharacterClientContext({
       const characterData = await characterRes.json().catch(() => ({}));
       if (!characterRes.ok) {
         if (characterData.code === "ACCOUNT_CHANGED") onDiscordAccountChanged();
+        if (characterData.code === "COUNTRY_FULL") {
+          // It filled up while this form was open, so show it as full now.
+          setCountryOptions((prev) =>
+            prev?.map((o) => (o.id === country ? { ...o, fullForNow: true } : o))
+          );
+        }
         if (characterData.code === "DISCORD_LINK_REQUIRED") {
           dispatchDiscord({ type: "server-required" });
         }
@@ -920,6 +935,7 @@ function useCreateCharacterClientContext({
       handleRandomize,
       handleSubmit,
       header,
+      isAdmin,
       isLoading,
       isOnePartyState,
       majorParties,

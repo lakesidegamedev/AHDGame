@@ -663,6 +663,34 @@ describe("applyLegislationEffect — war declarations", () => {
     expect(allianceBarSpy).toHaveBeenCalledWith(expect.anything(), "US", "CN");
   });
 
+  it("drops a declaration when a truce now binds the pair", async () => {
+    db.collection("truces");
+    db.collectionMocks["truces"]!.findOne.mockResolvedValue({ expiresTurn: 90 });
+    await applyLegislationEffect(
+      db as unknown as Db,
+      {
+        _id: new ObjectId(),
+        countryId: "US",
+        provisions: [{ type: "declare_war", targetCountry: "CN", warGoal: "punitive" }],
+      } as never
+    );
+    expect(declareWarSpy).not.toHaveBeenCalled();
+  });
+
+  it("starts the war once the truce has lapsed", async () => {
+    db.collection("truces");
+    db.collectionMocks["truces"]!.findOne.mockResolvedValue({ expiresTurn: 42 });
+    await applyLegislationEffect(
+      db as unknown as Db,
+      {
+        _id: new ObjectId(),
+        countryId: "US",
+        provisions: [{ type: "declare_war", targetCountry: "CN", warGoal: "punitive" }],
+      } as never
+    );
+    expect(declareWarSpy).toHaveBeenCalledTimes(1);
+  });
+
   it("starts the war when a declaration is enacted", async () => {
     await applyLegislationEffect(
       db as unknown as Db,

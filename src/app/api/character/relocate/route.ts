@@ -12,6 +12,7 @@
  *   - target missing or equals current homeState
  *   - within 72-turn cooldown since lastRelocatedTurn/lastRelocatedAt
  *   - destination country not enabledForPlayers (admins bypass)
+ *   - destination country full, Global worlds only (admins bypass)
  */
 
 import { NextResponse } from "next/server";
@@ -23,13 +24,15 @@ import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { parseJsonBody } from "@/lib/api/validate";
 import { z } from "zod";
 import { getActiveCandidacySummary } from "@/lib/character/relocationCampaigns";
-import { performRelocation } from "@/lib/character/performRelocation";
+import { CountryFullError, performRelocation } from "@/lib/character/performRelocation";
 import { relocationLeavesParty, PARTY_DEPARTURE_WARNING } from "@/lib/character/relocationParty";
 import { getPartyFrontier } from "@/lib/parties/partyFrontier";
 import { PartyTerritoryError } from "@/lib/parties/relocationTerritory";
 import { withPartyTerritoryMutation } from "@/lib/parties/territoryMutation";
 import { getCountryAccess } from "@/lib/countryAccess";
 import { getGameStateCore } from "@/lib/gameState";
+import { COUNTRY_FULL_CODE, loadCountryLimitStatus } from "@/lib/players/countryLimit";
+import { getCountryDisplayName, type CountryId } from "@/lib/constants/countries";
 import { getGameTime } from "@/lib/time/gameTime";
 import { getCorpFxRate, corpLiquidCapitalToAnchor } from "@/lib/currency/corporationCapital";
 import { computeCorpRelocationCost } from "@/lib/corporations/relocationCost";
@@ -160,7 +163,10 @@ export async function POST(request: Request) {
             extra: { partyDepartureRequired: true },
           });
         }
-        const outcome = await performRelocation(db, auth.character, targetState, { leaveParty });
+        const outcome = await performRelocation(db, auth.character, targetState, {
+          leaveParty,
+          enforceCountryLimit: auth.isAdmin !== true,
+        });
 
         const notes: string[] = [];
         if (outcome.resignedFromOffice) notes.push(`Resigned from ${outcome.resignedFromOffice}.`);
@@ -206,6 +212,12 @@ export async function POST(request: Request) {
     );
   } catch (error) {
     if (error instanceof PartyTerritoryError) return errorResponse(409, error.message);
+    if (error instanceof CountryFullError) {
+      return errorResponse(409, error.message, {
+        code: COUNTRY_FULL_CODE,
+        extra: { suggestedCountryIds: error.refusal.suggestedCountryIds },
+      });
+    }
     return handleRouteError(error);
   }
 }
@@ -238,6 +250,23 @@ async function handleGET() {
       : null;
 
     const candidacies = await getActiveCandidacySummary(db, characterId);
+
+    // Administrators can move into a full country, so they see no closed ones.
+    const limit =
+      auth.isAdmin === true ? null : await loadCountryLimitStatus(db, gameTime.effectiveNow);
+    const countryLimit =
+      limit && limit.closed.length > 0
+        ? {
+            closed: limit.closed.map((id) => ({
+              id,
+              name: getCountryDisplayName(id as CountryId, limit.preset),
+              sharePercent: limit.limits[id].sharePercent,
+            })),
+            suggested: limit.suggested.map((id) =>
+              getCountryDisplayName(id as CountryId, limit.preset)
+            ),
+          }
+        : null;
 
     const ceoCorp = await findActiveResidentCeoCorporation(
       db,
@@ -302,6 +331,7 @@ async function handleGET() {
       ceoCorpName: ceoCorp?.name ?? null,
       activeCandidacies: candidacies,
       corpRelocation,
+      countryLimit,
     });
   } catch (error) {
     return handleRouteError(error);
