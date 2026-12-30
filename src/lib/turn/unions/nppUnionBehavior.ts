@@ -330,10 +330,13 @@ export async function processNppUnionBehavior(
     );
     if (scopeAverageUnionization < NPP_DEMAND_MIN_UNIONIZATION) continue;
     const scopeAverageWage = weightedAverage(scopeLocals, (local) => local.wageLevel ?? 1);
-    const claim = Math.min(
-      NPP_DEMAND_CEILING,
-      scopeAverageWage * (1 + NPP_DEMAND_PREMIUM * (0.5 + militancy(leader)))
-    );
+    const claim =
+      Math.round(
+        Math.min(
+          NPP_DEMAND_CEILING,
+          scopeAverageWage * (1 + NPP_DEMAND_PREMIUM * (0.5 + militancy(leader)))
+        ) * 100
+      ) / 100;
     const candidates = [...sectorGroups.entries()]
       .filter(([key, locals]) => {
         const [countryId, sectorType, employerId] = key.split("::");
@@ -352,6 +355,10 @@ export async function processNppUnionBehavior(
         const workers = locals.reduce((sum, local) => sum + Math.max(0, local.workers ?? 0), 0);
         return { employerId: locals[0].corporationId, locals, claim, grievance, workers };
       })
+      // An employer already paying at or above the union's claim has no raise
+      // to bargain for. Opening here only creates a campaign that can never
+      // move pay and floods employers with pointless counters.
+      .filter((candidate) => candidate.grievance > 0)
       .sort(
         (left, right) =>
           right.grievance - left.grievance ||

@@ -133,7 +133,7 @@ export async function resolveOneGeneralElection(
       throw new Error("Ranked PR-STV is supported only for Irish Dail and local council races");
     if (
       countryHasFeature("brElections", election.countryId) &&
-      election.electionType === "president"
+      (election.electionType === "president" || election.electionType === "special_president")
     ) {
       const { resolveBrazilPresidentialElection } =
         await import("@/lib/countries/br/resolvePresidentialElection");
@@ -293,7 +293,7 @@ export async function resolveOneGeneralElection(
     // per-country executive resolver that internally selects EC vs bespoke, and
     // the `headOfState` method alone cannot separate an executive `president`
     // from a ceremonial `uachtaran` (both are `fptp`/direct at that position).
-    if (election.electionType === "president") {
+    if (election.electionType === "president" || election.electionType === "special_president") {
       const countryId = election.countryId ?? "US";
       const presidentResolved = countryHasFeature("usLib", countryId)
         ? await resolvePresidentElection(db, election, tally, now, currentTurn)

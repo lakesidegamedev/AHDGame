@@ -40,7 +40,6 @@ function input(overrides: Partial<StaticLandingInput> = {}): StaticLandingInput 
       register: "Register",
       skip: "Skip to main content",
     },
-    macroSimulated: true,
     locale: "en",
     era: getEraConfig(2027),
     world: fallbackMarketedWorld(2027),
@@ -137,6 +136,14 @@ describe("renderLandingHtml", () => {
       expect(html).toContain(`href="${href}"`);
     }
     expect(html).toContain("Join Discord");
+  });
+
+  it("uses the political map legend instead of the old tier counts", () => {
+    expect(html).toContain("Player country");
+    expect(html).toContain("Player at war");
+    expect(html).toContain("Non-player at war");
+    expect(html).toContain("All nations colored");
+    expect(html).not.toContain("Economic Powers");
   });
 
   it("passes the globe island its config as JSON that cannot close the script", () => {

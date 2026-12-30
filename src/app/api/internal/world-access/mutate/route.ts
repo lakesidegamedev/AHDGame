@@ -109,6 +109,15 @@ export async function POST(request: Request) {
       return errorResponse(400, `${action} requires a non-empty filter`);
     }
 
+    if (action === "updateOne" || action === "updateMany") {
+      for (const [op, fields] of Object.entries(updateInput ?? {})) {
+        if (op === "$setOnInsert" || !fields || typeof fields !== "object") continue;
+        if (Object.hasOwn(fields, "_id")) {
+          return errorResponse(400, "A record's _id cannot be changed");
+        }
+      }
+    }
+
     if (collection === "users") {
       if ((action === "updateOne" || action === "updateMany") && updateInput) {
         const hit = findProtectedUserField(updateInput, true);

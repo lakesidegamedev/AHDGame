@@ -230,10 +230,6 @@ export async function POST(request: Request) {
 
     let githubIssueUrl: string | undefined;
     if (servicesConfig.gitToken() && servicesConfig.githubRepo()) {
-      const reporterUsername = userId
-        ? (await usersCollection(db).findOne({ _id: userId }, { projection: { username: 1 } }))
-            ?.username
-        : null;
       const gh = await createPlayerSuggestionGitHubIssue({
         issueNumber,
         title: doc.title,
@@ -242,9 +238,6 @@ export async function POST(request: Request) {
         gameSystem: doc.gameSystem,
         impact: doc.impact,
         priority: doc.priority,
-        context: doc.context,
-        reporterUsername,
-        screenshotUrl: doc.screenshotUrl,
       });
       if (gh) {
         githubIssueUrl = gh.url;

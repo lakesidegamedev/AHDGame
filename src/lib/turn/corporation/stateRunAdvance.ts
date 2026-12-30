@@ -472,7 +472,9 @@ export async function advanceStateRuns(
           // Funded Treasury cash cannot go below zero: advance what it can spend and
           // let the run scale down on the rest, as a private company's would.
           if (spendable && !replay) {
-            const left = spendable.get(countryId) ?? 0;
+            // The Treasury leg settles in whole units, so cap at the whole units it
+            // holds. Rounding a fraction up would ask for more than its cash.
+            const left = Math.floor(spendable.get(countryId) ?? 0);
             const capAnchor = left / treasuryRate;
             amountAnchor = Math.min(amountAnchor, capAnchor);
             if (!(amountAnchor > 0)) continue;

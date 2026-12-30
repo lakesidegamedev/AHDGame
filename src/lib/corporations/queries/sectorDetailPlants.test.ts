@@ -818,6 +818,36 @@ describe("buildSectorPlantsSection", () => {
     expect(s.buildQueue[1]).toMatchObject({ accelerated: false, acceleratedFromTurn: null });
   });
 
+  it("passes stamped plantUnits through buildQueue orders and omits missing or invalid values", () => {
+    const s = buildSectorPlantsSection({
+      eraUnitScale: 1,
+      ...BASE_ARGS,
+      sector: sectorFixture({
+        buildQueue: [
+          {
+            unitsOrdered: 100,
+            costPaidAnchor: 4000,
+            startTurn: 90,
+            onlineTurn: 105,
+            plantUnits: 25,
+          },
+          { unitsOrdered: 100, costPaidAnchor: 4000, startTurn: 90, onlineTurn: 105 },
+          {
+            unitsOrdered: 100,
+            costPaidAnchor: 4000,
+            startTurn: 90,
+            onlineTurn: 105,
+            plantUnits: 0,
+          },
+        ],
+        buildDeliverySettledTurn: BASE_ARGS.currentTurn,
+      }),
+    });
+    expect(s.buildQueue[0].plantUnits).toBe(25);
+    expect(s.buildQueue[1]).not.toHaveProperty("plantUnits");
+    expect(s.buildQueue[2]).not.toHaveProperty("plantUnits");
+  });
+
   it("counts the governor down from the sector's first plants turn", () => {
     const active = buildSectorPlantsSection({
       eraUnitScale: 1,

@@ -33,6 +33,9 @@ import { chargeOrgBuildFunds } from "@/lib/parties/commands/chargeOrgBuildFunds"
 import { resolveOrgBuildSizeMultiplier } from "@/lib/politicalStrength/orgBuildStateSize";
 import { computeBuildOrgPreview } from "@/lib/turn/politicalStrength/computeBuildOrgPreview";
 import { buildOrganizationBucket } from "@/lib/parties/commands/buildOrganizationBucket";
+import { invalidateStateOverviewCache } from "@/lib/states/overview/getStateOverview";
+import { invalidateRegionPartyOrgCache } from "@/lib/states/regionPartyOrgCache";
+import { afterCommit } from "@/lib/db/sessionDb";
 import { organizationOpeningRefusal } from "@/lib/parties/rules/organizationOpening";
 import { ORG_BUILD_UNITS_PER_CLICK } from "@/lib/constants/partyOrg";
 import { partyStrengthPressureCollection } from "@/lib/db/repositories/partyStrengthPressure";
@@ -308,6 +311,14 @@ async function buildOnce(
     if (!bucketResult) {
       return errorResponse(500, "Organization bucket update failed");
     }
+    // The region page and the State Overview tab cache party shares for 30
+    // seconds. A refresh straight after a build must not serve the snapshot
+    // taken before the click, which would show the builder's share falling and
+    // every rival's share rising until the cache expired.
+    await afterCommit(db, () => {
+      invalidateStateOverviewCache(db, { countryId, stateId: upperRegionId });
+      invalidateRegionPartyOrgCache(db, countryId, upperRegionId);
+    });
     const rowById = new Map(bucketResult.sourceRows.map((row) => [row._id, row]));
     const ownResult = bucketResult.rows.find((row) => row.id === spenderRow._id);
     if (!ownResult) {

@@ -89,6 +89,40 @@ describe("production startup preflight", () => {
     expect(message).toContain("RETENTION_ENABLED");
   });
 
+  it("skips the integration audit for named sister deployments", () => {
+    runStartupPreflight({
+      ...configured,
+      AHD_DEPLOYMENT_ENVIRONMENT: "world",
+      SENTRY_ENVIRONMENT: "world",
+      TURNSTILE_SECRET_KEY: undefined,
+      DISCORD_ALERT_WEBHOOK_URL: undefined,
+      EMAIL_FROM: undefined,
+    });
+    expect(logger.error).not.toHaveBeenCalled();
+    expect(alertOps).not.toHaveBeenCalled();
+  });
+
+  it("still requires core configuration on a named deployment", () => {
+    expect(() =>
+      runStartupPreflight({
+        ...configured,
+        AHD_DEPLOYMENT_ENVIRONMENT: "world",
+        SENTRY_ENVIRONMENT: "world",
+        MONGODB_URI: undefined,
+      })
+    ).toThrow("MONGODB_URI");
+  });
+
+  it("keeps the integration audit on the production deployment", () => {
+    runStartupPreflight({
+      ...configured,
+      SENTRY_ENVIRONMENT: "production",
+      TURNSTILE_SECRET_KEY: undefined,
+    });
+    expect(logger.error).toHaveBeenCalledOnce();
+    expect(alertOps).toHaveBeenCalledOnce();
+  });
+
   it("recognizes Resend as an alternative to SMTP", () => {
     runStartupPreflight({ ...configured, SMTP_HOST: undefined, RESEND_API_KEY: "test-key" });
     expect(logger.error).not.toHaveBeenCalled();
