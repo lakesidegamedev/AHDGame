@@ -25,6 +25,7 @@ import { PartyTerritoryError } from "@/lib/parties/relocationTerritory";
 import { withPartyTerritoryMutation } from "@/lib/parties/territoryMutation";
 import { getCountryAccessFromDb } from "@/lib/countryAccess";
 import { getGameStateCore } from "@/lib/gameState";
+import { claimCountryPlace, COUNTRY_FULL_CODE } from "@/lib/players/countryLimit";
 import { getGameTime } from "@/lib/time/gameTime";
 import { logWireEvent } from "@/lib/wireEvent";
 import { formatFundsCompact } from "@/lib/utils/formatters";
@@ -166,6 +167,18 @@ export async function handleRelocateWithCorp(request: Request) {
             const { enabledForPlayers } = await getCountryAccessFromDb(db, targetState.countryId);
             if (!enabledForPlayers) {
               return errorResponse(403, "Relocation to this country is not currently available.");
+            }
+            // Inside the command's transaction and ahead of any corporate charge.
+            const full = await claimCountryPlace(
+              db,
+              targetState.countryId,
+              cooldownGameTime.effectiveNow
+            );
+            if (full) {
+              return errorResponse(409, full.message, {
+                code: COUNTRY_FULL_CODE,
+                extra: { suggestedCountryIds: full.suggestedCountryIds },
+              });
             }
           }
 

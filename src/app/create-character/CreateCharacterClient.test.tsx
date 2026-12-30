@@ -57,6 +57,7 @@ vi.mock("./DiscordLinkSection", () => ({
 }));
 
 let discordRequired = false;
+let fullCountryIds: string[] = [];
 let authMeResponse: { ok: boolean; status: number; body: unknown } | null = null;
 let characterResponse: { ok: boolean; status: number; body: unknown } | null = null;
 
@@ -88,6 +89,7 @@ beforeEach(() => {
   localStorage.clear();
   partyRows = [];
   discordRequired = false;
+  fullCountryIds = [];
   authMeResponse = null;
   characterResponse = null;
   vi.stubGlobal(
@@ -130,7 +132,10 @@ beforeEach(() => {
       else if (url === "/api/game/countries")
         body = {
           preset: "1991-default",
-          countries,
+          countries: countries.map((c) =>
+            fullCountryIds.includes(c.id) ? { ...c, fullForNow: true, activeSharePercent: 33 } : c
+          ),
+          suggestedCountryIds: fullCountryIds.length > 0 ? ["jp", "uk"] : [],
           gameDate: "1991",
           startDate: "1991",
           flavorText: "",
@@ -179,6 +184,41 @@ describe("Default guided wizard flow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show all steps" }));
     expect(screen.getByRole("region", { name: /Country/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Guided wizard" })).toBeTruthy();
+  });
+});
+
+describe("Full countries", () => {
+  it("shows a full country as closed, says why and offers open ones", async () => {
+    fullCountryIds = ["us"];
+    render(<CreateCharacterPage />);
+    const usa = (await screen.findByRole("button", {
+      name: /Full for now.*United States/,
+    })) as HTMLButtonElement;
+    expect(usa.disabled).toBe(true);
+    expect(usa.textContent).toContain("33% of active players");
+    fireEvent.click(usa);
+    expect(usa.getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByText("United States is full for now")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Japan" }));
+    expect(
+      screen.getByRole("button", { name: /Japan.*Synthetic/ }).getAttribute("aria-pressed")
+    ).toBe("true");
+  });
+
+  it("lets an administrator choose a full country", async () => {
+    fullCountryIds = ["us"];
+    authMeResponse = {
+      ok: true,
+      status: 200,
+      body: { user: { id: "u1", hasCharacter: false, isAdmin: true } },
+    };
+    render(<CreateCharacterPage />);
+    const usa = (await screen.findByRole("button", {
+      name: /Full for now.*United States/,
+    })) as HTMLButtonElement;
+    await waitFor(() => expect(usa.disabled).toBe(false));
+    fireEvent.click(usa);
+    expect(usa.getAttribute("aria-pressed")).toBe("true");
   });
 });
 

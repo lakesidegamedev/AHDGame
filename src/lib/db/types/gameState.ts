@@ -236,6 +236,12 @@ export interface GameState {
   /** Per-world regional resolution mode. Absent reads as "full". */
   regionMode?: "full" | "rp";
   /**
+   * Country limit memory for Global worlds: which countries were closed to new
+   * arrivals last time it ran, plus a counter that makes simultaneous arrivals
+   * conflict. See src/lib/players/countryLimit.ts.
+   */
+  countryLimit?: { closed: string[]; revision?: number };
+  /**
    * On for fresh worlds (`DEFAULT_GAME_STATE_FLAGS`) since the state GDP unit fix.
    * The commodity ledger then reads each state's GDP in anchor terms (stored
    * local-currency GDP times the preset's denomination rate) instead of the raw
