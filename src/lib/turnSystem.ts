@@ -124,6 +124,8 @@ import { resetResidueTurnRefusal } from "@/lib/admin/resetContract/rules/residue
 import { serverEnv } from "@/lib/config/read";
 import { workerConfig } from "@/lib/config/worker";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+import { TurnPreflightBlockedError } from "@/lib/turn/preflight/blockedError";
+import { scanTurnPreflight } from "@/lib/turn/preflight/scan";
 import { turnLogsCollection } from "@/lib/db/repositories/turnLogs";
 
 /** Read once per process: the deployment does not change under a running server. */
@@ -611,6 +613,33 @@ async function processTurnImpl(
     activeCurrentYear = context.currentYear;
     activeGameNow = context.gameNow;
     phaseResultsForFailure = context.phaseResults;
+
+    // Pre-turn data check (src/lib/turn/preflight): read the live records the
+    // funded producer market will value before the first phase writes anything.
+    // A record the funded turn would throw on stops the turn here, named in the
+    // failure message, rather than partway through a phase. The scan returns
+    // nothing when this turn does not settle a funded producer market (or skips
+    // the corporation phase), so other turns pay one comparison and no reads.
+    const preflightFindings = await withPhaseProfiling("turnPreflight", () =>
+      scanTurnPreflight(db, {
+        turn: context.newTurn,
+        config,
+        gameState,
+        corporationPhaseRuns: phasePredicate ? phasePredicate("corporationTurn") : true,
+      })
+    );
+    for (const finding of preflightFindings) {
+      if (finding.severity === "block") continue;
+      logger.warn("turnPreflight", finding.message, {
+        rule: finding.rule,
+        subject: finding.subject,
+        turn: context.newTurn,
+      });
+    }
+    const preflightBlocks = preflightFindings.filter((finding) => finding.severity === "block");
+    if (preflightBlocks.length > 0) {
+      throw new TurnPreflightBlockedError(context.newTurn, preflightBlocks);
+    }
 
     emit({
       type: "turn_start",
