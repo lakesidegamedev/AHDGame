@@ -6,7 +6,7 @@ const {
   govBulkWrite,
   govUpdateOne,
   officialFind,
-  officialUpdateOne,
+  officialBulkWrite,
   fullSim,
   promote,
   news,
@@ -17,7 +17,7 @@ const {
   govBulkWrite: vi.fn(),
   govUpdateOne: vi.fn(),
   officialFind: vi.fn(),
-  officialUpdateOne: vi.fn(),
+  officialBulkWrite: vi.fn(),
   fullSim: vi.fn(),
   promote: vi.fn(),
 }));
@@ -51,7 +51,7 @@ vi.mock("@/lib/db/collections/governmentFormation", () => ({
 vi.mock("@/lib/db/collections/electedOfficials", () => ({
   getElectedOfficialsCollection: vi.fn().mockResolvedValue({
     find: officialFind,
-    updateOne: officialUpdateOne,
+    bulkWrite: officialBulkWrite,
   }),
 }));
 vi.mock("@/lib/elections/resolution/successionNews", () => ({ postSuccessionNews: news }));
@@ -200,17 +200,24 @@ describe("processExecutiveSuccession", () => {
     world([{ _id: "CA", status: "pending" }], []);
     const dbWithCollections = { collection: () => ({}) } as never;
     const result = await processExecutiveSuccession(dbWithCollections, 1015, now);
-    expect(officialUpdateOne).toHaveBeenCalledWith(
-      { countryId: "CA", officeType: "president" },
-      expect.objectContaining({
-        $setOnInsert: expect.objectContaining({
-          countryId: "CA",
-          officeType: "president",
-          characterId: null,
-          nppId: null,
-        }),
-      }),
-      { upsert: true }
+    expect(officialBulkWrite).toHaveBeenCalledWith(
+      [
+        {
+          updateOne: {
+            filter: { countryId: "CA", officeType: "president" },
+            update: {
+              $setOnInsert: expect.objectContaining({
+                countryId: "CA",
+                officeType: "president",
+                characterId: null,
+                nppId: null,
+              }),
+            },
+            upsert: true,
+          },
+        },
+      ],
+      { ordered: false }
     );
     expect(result.opened).toBe(1);
     expect(writes()[0]!.updateOne.update.$set.succession).toMatchObject({

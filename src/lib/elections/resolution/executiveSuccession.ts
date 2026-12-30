@@ -24,6 +24,7 @@ import type {
   ExecutiveSuccessionState,
   GovernmentFormation,
 } from "@/lib/db/types/governmentFormation";
+import type { ElectedOfficial } from "@/lib/db/types/officials";
 import {
   deputyUnavailableRule,
   getSuccessionRule,
@@ -98,6 +99,7 @@ export async function processExecutiveSuccession(
     .toArray();
 
   const ops: AnyBulkWriteOperation<GovernmentFormation>[] = [];
+  const officialOps: AnyBulkWriteOperation<ElectedOfficial>[] = [];
   const promotable: CountryId[] = [];
   const news: Array<Parameters<typeof postSuccessionNews>> = [];
   for (const [countryId, { rule: baseRule, config }] of rules) {
@@ -124,22 +126,23 @@ export async function processExecutiveSuccession(
           baseRule.office === "president" &&
           baseRule.fill === "direct_election"
         ) {
-          await officialsCol.updateOne(
-            { countryId, officeType: baseRule.office },
-            {
-              $setOnInsert: {
-                countryId,
-                officeType: baseRule.office,
-                state: countryId,
-                characterId: null,
-                nppId: null,
-                party: null,
-                createdAt: now,
-                updatedAt: now,
+          officialOps.push({
+            updateOne: {
+              filter: { countryId, officeType: baseRule.office },
+              update: {
+                $setOnInsert: {
+                  countryId,
+                  officeType: baseRule.office,
+                  state: countryId,
+                  characterId: null,
+                  nppId: null,
+                  createdAt: now,
+                  updatedAt: now,
+                },
               },
+              upsert: true,
             },
-            { upsert: true }
-          );
+          });
           vacancyDueNow = true;
           vacant = true;
         } else {
@@ -227,6 +230,9 @@ export async function processExecutiveSuccession(
       result.overdue++;
       news.push([countryId, { event: "overdue", office: existing.office }]);
     }
+  }
+  if (officialOps.length > 0) {
+    await officialsCol.bulkWrite(officialOps, { ordered: false });
   }
   if (ops.length > 0) await govCol.bulkWrite(ops, { ordered: false });
   for (const [countryId, input] of news) await postSuccessionNews(countryId, input);
