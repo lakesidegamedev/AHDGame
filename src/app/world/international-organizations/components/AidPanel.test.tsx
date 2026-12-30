@@ -82,6 +82,52 @@ describe("AidPanel", () => {
   });
 });
 
+describe("AidPanel disbursement state", () => {
+  it("shows a failed payout as not disbursed instead of disbursed", () => {
+    const withPackages = {
+      ...org,
+      activeLegislation: [
+        {
+          _id: "ok1",
+          type: "aid_package",
+          title: "Aid to Ireland",
+          aidRecipientCountryId: "IE",
+          aidAmount: 5_000_000,
+          status: "active",
+        },
+      ],
+      failedAidLegislation: [
+        {
+          _id: "fail1",
+          type: "aid_package",
+          title: "Aid to Ireland (short)",
+          aidRecipientCountryId: "IE",
+          aidAmount: 5_000_000_000,
+          status: "terminated",
+          aidDisbursed: false,
+        },
+      ],
+    } as unknown as OrgSummary;
+
+    render(
+      <AidPanel
+        org={withPackages}
+        viewer={viewer}
+        currentTurn={200}
+        votingWindowTurns={24}
+        onChange={() => {}}
+      />
+    );
+
+    expect(screen.getByText("Not disbursed")).toBeTruthy();
+    expect(screen.getByText("Undisbursed")).toBeTruthy();
+    expect(screen.getByText("Aid to Ireland (short)")).toBeTruthy();
+    expect(screen.getByText("Aid to Ireland")).toBeTruthy();
+    // "Disbursed" appears once as the section heading and once as the paid badge.
+    expect(screen.getAllByText("Disbursed")).toHaveLength(2);
+  });
+});
+
 describe("AidPanel and the display-currency preference", () => {
   it("converts a package's size but leaves the input in the fund's currency", () => {
     // The two halves of the same panel, deliberately different: a tabled amount
