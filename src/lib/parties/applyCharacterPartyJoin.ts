@@ -189,6 +189,22 @@ async function applyCharacterPartyJoinInTransaction(
         }
       );
 
+      // Withdraw any pending join requests this character left on other parties
+      // in the country. Filing a request records intent at that moment; once the
+      // character has joined a party, those requests are stale and must not stay
+      // in another party's queue waiting to be accepted.
+      await politicalPartiesCollection(db).updateMany(
+        {
+          countryId: character.countryId ?? countryId,
+          sequentialId: { $ne: party.sequentialId },
+          "pendingJoinRequests.characterId": character._id,
+        },
+        {
+          $pull: { pendingJoinRequests: { characterId: character._id } },
+          $set: { updatedAt: now },
+        }
+      );
+
       // Update any ElectedOfficial records for this character to reflect the new party
       // This ensures Congress/Parliament and state legislature displays show the correct party
       await electedOfficialsCollection<Document>(db).updateMany(
