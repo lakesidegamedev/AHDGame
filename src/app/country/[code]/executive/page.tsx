@@ -27,9 +27,13 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const db = await getDb();
   const [runtime, preset] = await Promise.all([getCountryState(db, id), getGameStatePreset(db)]);
   const config = getCountryConfig(id, preset);
+  const isReformedPresidential =
+    runtime.governmentType === "presidential" && config.governmentType !== "presidential";
   const title =
     runtime.governmentType === "presidential"
-      ? config.executiveLabel || `${config.executiveTitle} & Government`
+      ? isReformedPresidential
+        ? "Office of the President"
+        : config.executiveLabel || `${config.executiveTitle} & Government`
       : `${config.executiveTitle} & Government`;
   return {
     title: `${title} | A House Divided`,
@@ -97,8 +101,18 @@ export default async function ExecutivePage({ params }: PageProps) {
         // full config, so the four display strings ride in as props instead.
         chrome={{
           countryName: config.name,
-          governmentType: config.governmentType,
-          executiveIdentity: getExecutiveIdentity(countryId, preset),
+          governmentType: runtime.governmentType,
+          executiveIdentity: (() => {
+            const baseIdentity = getExecutiveIdentity(countryId, preset);
+            if (config.governmentType === "presidential") return baseIdentity;
+            return {
+              ...baseIdentity,
+              glyph: "PR",
+              registry: `${config.name} · Executive Office`,
+              title: "Office of the President",
+              titleEn: undefined,
+            };
+          })(),
           executiveTermLimit: getExecutiveTermLimit(countryId),
           isUs: countryHasFeature("usUi", config.id),
           legislatureName: config.legislature.name,
