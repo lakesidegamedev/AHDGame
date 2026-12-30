@@ -1,61 +1,29 @@
+# One grouped pull request a month. Security fixes come as soon as they exist, also grouped.
+# Major versions are upgraded by hand.
 version: 2
 updates:
-  - package-ecosystem: "npm"
-    directory: "/"
-    # This repo runs development -> staging -> master. The GitHub default
-    # branch is master, so without this dependabot opens every PR against
-    # master and bypasses the staging gate.
-    target-branch: "development"
+  - package-ecosystem: npm
+    directories:
+      - "/"
     schedule:
-      interval: "weekly"
-      day: "monday"
-      time: "09:00"
-    # Don't auto-PR versions published in the last 7 days
-    # (guards against freshly compromised/unstable releases)
+      interval: monthly
+    open-pull-requests-limit: 2
     cooldown:
       default-days: 7
-    # Batch related updates into one PR instead of one per package
-    groups:
-      next-ecosystem:
-        patterns:
-          - "next"
-          - "react"
-          - "react-dom"
-          - "@types/react*"
-          - "eslint-config-next"
-        update-types:
-          - "minor"
-          - "patch"
-      tailwind-ecosystem:
-        patterns:
-          - "tailwindcss"
-          - "@tailwindcss/*"
-        update-types:
-          - "minor"
-          - "patch"
-      typescript-tooling:
-        patterns:
-          - "typescript"
-          - "@types/node"
-          - "tsx"
-          - "vitest"
-          - "@vitest/coverage-v8"
-        update-types:
-          - "minor"
-          - "patch"
-      formatting-linting:
-        patterns:
-          - "eslint*"
-          - "prettier*"
-          - "husky"
-          - "lint-staged"
-        update-types:
-          - "minor"
-          - "patch"
-    # Only auto-open PRs for security updates on major bumps;
-    # grouped minor/patch PRs are created for all others
-    open-pull-requests-limit: 5
     labels:
-      - "dependencies"
+      - dependencies
     commit-message:
       prefix: "chore(deps)"
+    groups:
+      monthly:
+        applies-to: version-updates
+        patterns:
+          - "*"
+      security:
+        applies-to: security-updates
+        patterns:
+          - "*"
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          - version-update:semver-major
