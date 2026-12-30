@@ -219,7 +219,7 @@
     "husky": "^9.1.7",
     "knip": "^6.45.1",
     "lighthouse": "^13.6.0",
-    "lint-staged": "^17.7.0",
+    "lint-staged": "^17.7.1",
     "prettier": "^3.10.3",
     "tailwindcss": "^4",
     "topojson-server": "^3.0.1",
