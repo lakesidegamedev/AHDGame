@@ -29,6 +29,8 @@ const CHAMBER_LABELS: Record<string, string> = {
   npc: "National People's Congress",
   cabinet: "Cabinet",
   joint: "Joint Session",
+  cameraDeputati: "Chamber of Deputies",
+  senato: "Senate of the Republic",
 };
 const chamberLabel = (c: string) => CHAMBER_LABELS[c] ?? c.charAt(0).toUpperCase() + c.slice(1);
 
