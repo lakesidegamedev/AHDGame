@@ -8,6 +8,9 @@ import LegislatureClient from "./LegislatureClient";
 const push = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("next/dynamic", () => ({ default: () => () => <div>Dedicated legislature</div> }));
+vi.mock("@/contexts/useGameClock", () => ({
+  useGameClock: () => ({ realNow: new Date("2026-12-30T20:00:00Z"), currentTurn: 88 }),
+}));
 
 const legislatureName = "Congress of People's Deputies of the Soviet Union";
 const assetId = "force:synthetic-shared-unit";
@@ -139,5 +142,96 @@ describe("1991 Russian legislature presentation", () => {
     expect(document.body.textContent).not.toContain("Supreme Soviet");
     expect(document.body.textContent).not.toContain("Soviet of the Union");
     expect(document.body.textContent).not.toContain("Chairman of the Presidium");
+  });
+
+  it("links bills from the shared overview for a country without a dedicated page", async () => {
+    const bill = {
+      id: "6b354dee0d3ae19d146ae423",
+      title: "Digital Infrastructure Act",
+      summary: "Digital Infrastructure Act",
+      countryId: "IT",
+      originChamber: "cameraDeputati",
+      currentChamber: "cameraDeputati",
+      sponsorId: null,
+      sponsorName: "Monica Greco",
+      sponsorParty: "3",
+      sponsorPartyName: "Movimento 5 Stelle",
+      sponsorPartyColor: "#FFD800",
+      status: "active",
+      votesFor: 231,
+      votesAgainst: 169,
+      votesAbstain: 0,
+      totalVotes: 400,
+      otherChamberVotesFor: 0,
+      otherChamberVotesAgainst: 0,
+      otherChamberVotesAbstain: 0,
+      category: "technology",
+      legislationTypeId: null,
+      legislationTypeName: null,
+      effectDirection: null,
+      directionLabel: null,
+      positionLabel: null,
+      effectTargetLabel: null,
+      provisions: [],
+      proposedAt: "2026-12-30T18:31:10.081Z",
+      votingStartedAt: "2026-12-30T18:31:10.081Z",
+      votingEndsAt: "2026-12-31T18:31:10.081Z",
+      votingEndsOnTurn: 90,
+      otherChamberVotingEndsAt: null,
+      otherChamberVotingEndsOnTurn: null,
+      passedAt: null,
+      enactedAt: null,
+      myVote: null,
+      myOtherChamberVote: null,
+      canVoteOrigin: false,
+      canVoteOther: false,
+      voteShiftPreview: null,
+      requiresExecutiveAction: false,
+      failedAt: null,
+    };
+    fetcher.mockImplementation(async (url: string) => {
+      if (url.includes("/api/country/it/legislature/bills")) {
+        return new Response(
+          JSON.stringify({ bills: [bill], canPropose: false, total: 1, page: 1, limit: 50 }),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+        <LegislatureClient
+          countryId="IT"
+          legislatureName="Parliament"
+          overviewConfig={{
+            lowerChamber: {
+              key: "cameraDeputati",
+              name: "Chamber of Deputies",
+              seats: 400,
+            },
+            upperChamber: { key: "senato", name: "Senate of the Republic", seats: 200 },
+          }}
+        />
+      </NextIntlClientProvider>
+    );
+
+    const links = await screen.findAllByRole("link", { name: /Digital Infrastructure Act/ });
+    expect(links.length).toBeGreaterThan(0);
+    expect(
+      links.some((link) => link.getAttribute("href") === "/congress/bills/6b354dee0d3ae19d146ae423")
+    ).toBe(true);
+    expect(fetcher).toHaveBeenCalledWith(
+      "/api/country/it/legislature/bills?page=1&chamber=cameraDeputati",
+      expect.anything()
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Senate of the Republic" }));
+    await waitFor(() =>
+      expect(fetcher).toHaveBeenCalledWith(
+        "/api/country/it/legislature/bills?page=1&chamber=senato",
+        expect.anything()
+      )
+    );
   });
 });

@@ -9,6 +9,7 @@ import { type CountryId } from "@/lib/constants/countriesCore";
 import { getCountryOfficeConfig } from "@/lib/constants/countryOfficesClient";
 
 import { LegislatureSkeleton } from "./LegislatureSkeleton";
+import { FallbackBillsSection } from "./FallbackBillsSection";
 import FederationDecisionPanel from "./FederationDecisionPanel";
 import RussianConstitutionalDecisionPanel from "./RussianConstitutionalDecisionPanel";
 import BulgarianConstitutionalDecisionPanel from "./BulgarianConstitutionalDecisionPanel";
@@ -110,8 +111,8 @@ interface Props {
   overviewConfig?: {
     governmentTypeLabel?: string;
     descriptor?: string;
-    lowerChamber: { name: string; seats: number; description?: string };
-    upperChamber?: { name: string; seats: number; description?: string };
+    lowerChamber: { key?: string; name: string; seats: number; description?: string };
+    upperChamber?: { key?: string; name: string; seats: number; description?: string };
   };
 }
 
@@ -237,6 +238,16 @@ export default function LegislatureClient({
       </div>
     );
   const fallbackOverview = overviewConfig ?? ruModernConfig;
+  const fallbackChambers = fallbackOverview
+    ? [
+        ...(fallbackOverview.lowerChamber.key
+          ? [{ key: fallbackOverview.lowerChamber.key, name: fallbackOverview.lowerChamber.name }]
+          : []),
+        ...(fallbackOverview.upperChamber?.key
+          ? [{ key: fallbackOverview.upperChamber.key, name: fallbackOverview.upperChamber.name }]
+          : []),
+      ]
+    : [];
   return (
     <div className="min-h-screen bg-background px-4 py-6 text-foreground sm:px-6 lg:px-8">
       <div className="mx-auto max-w-4xl space-y-6">
@@ -294,6 +305,9 @@ export default function LegislatureClient({
               </section>
             )}
           </div>
+        )}
+        {fallbackChambers.length > 0 && (
+          <FallbackBillsSection countryId={countryId} chambers={fallbackChambers} />
         )}
       </div>
     </div>
