@@ -510,11 +510,14 @@ describe("mergeCountry", () => {
       currentTurn: 412,
     });
 
-    const call = corps.updateOne.mock.calls.find(
-      (c: unknown[]) => (c[0] as { _id?: string })?._id === "issuer"
-    );
-    expect(call).toBeDefined();
-    const written = (call![1] as { $set: { shareholders: Array<Record<string, unknown>> } }).$set
+    const op = corps.bulkWrite.mock.calls
+      .flatMap(
+        (call: unknown[]) =>
+          call[0] as Array<{ updateOne?: { filter: { _id?: string }; update: unknown } }>
+      )
+      .find((entry) => entry.updateOne?.filter._id === "issuer")?.updateOne;
+    expect(op).toBeDefined();
+    const written = (op!.update as { $set: { shareholders: Array<Record<string, unknown>> } }).$set
       .shareholders;
     // One merged holder entry, and the player's untouched.
     expect(written).toEqual([

@@ -1,4 +1,4 @@
-import type { Collection } from "mongodb";
+import type { AnyBulkWriteOperation, Collection, ObjectId } from "mongodb";
 import { regionalBudgetsCollection } from "@/lib/db/repositories/regionalBudgets";
 import { withAtomicResult } from "@/lib/db/withAtomicResult";
 import {
@@ -102,6 +102,17 @@ async function fuseRegionKeyedCollection(
 ): Promise<number> {
   const coll = db.collection<Record<string, unknown>>(collection);
   const mergedStocks = new Map<string, { id: unknown; fields: Record<string, unknown> }>();
+  const keySignature = (values: readonly unknown[]): string =>
+    JSON.stringify(
+      values.map((v) => {
+        if (v == null) return null;
+        if (typeof v === "object" && "toHexString" in v && typeof v.toHexString === "function") {
+          return { $oid: v.toHexString() };
+        }
+        return v;
+      })
+    );
+  const deleteIds: unknown[] = [];
   for (const { keys, partial } of await uniqueIndexesOver(db, collection, field)) {
     const others = keys.filter((key) => key !== field);
     // A PARTIAL index only constrains rows matching its filter, so only those
@@ -112,16 +123,21 @@ async function fuseRegionKeyedCollection(
     // target key would take a LIVE one with it.
     // FILTER FIRST, REGION SECOND: a partial expression can constrain the region
     // field itself, and spreading it last would scope the scan to every region.
-    const sourceRows = await coll.find({ ...(partial ?? {}), [field]: fromRegionId }).toArray();
+    const bothRows = await coll
+      .find({ ...(partial ?? {}), [field]: { $in: [fromRegionId, toRegionId] } })
+      .toArray();
+    const sourceRows = bothRows.filter((row) => row[field] === fromRegionId);
+    const targetRows = bothRows.filter((row) => row[field] === toRegionId);
+    const targetByKey = new Map<string, Record<string, unknown>>();
+    for (const target of targetRows) {
+      const sig = keySignature(others.map((key) => target[key] ?? null));
+      if (!targetByKey.has(sig)) targetByKey.set(sig, target);
+    }
     for (const row of sourceRows) {
       // What this row would become once re-pointed. An explicit null matches a
       // missing field too, so a row that omits one of the key parts is compared
       // the same way the index compares it.
-      const wouldBecome: Record<string, unknown> = { [field]: toRegionId };
-      for (const key of others) wouldBecome[key] = row[key] ?? null;
-      // Filter first, key values second: an explicit equality on a key must not
-      // be overwritten by the filter's own condition on that same field.
-      const existing = await coll.findOne({ ...(partial ?? {}), ...wouldBecome });
+      const existing = targetByKey.get(keySignature(others.map((key) => row[key] ?? null)));
       if (existing) {
         if (collection === "stateResourceCapacity") {
           const prior = mergedStocks.get(String(existing._id))?.fields ?? existing;
@@ -149,9 +165,12 @@ async function fuseRegionKeyedCollection(
         ) {
           throw new Error(`Region fusion requires an explicit collision plan for ${collection}`);
         }
-        await coll.deleteOne({ _id: row._id } as Record<string, unknown>);
+        deleteIds.push(row._id);
       }
     }
+  }
+  if (deleteIds.length > 0) {
+    await coll.deleteMany({ _id: { $in: deleteIds } } as Record<string, unknown>);
   }
   if (mergedStocks.size)
     await coll.bulkWrite(
@@ -334,7 +353,7 @@ async function mergeRegion(db: Db, args: MergeRegionArgs): Promise<MergeRegionRe
   // the survivor's settings stand. Everything else in the list is ledger/history
   // shaped and re-points wholesale.
   interface RegionPartyOrg {
-    _id: unknown;
+    _id: string | ObjectId;
     partyId?: string;
     stateId?: string;
     treasury?: number;
@@ -348,15 +367,20 @@ async function mergeRegion(db: Db, args: MergeRegionArgs): Promise<MergeRegionRe
       ? (await partyOrgs.find({ stateId: toRegionId }).toArray()).map((org) => [org.partyId, org])
       : []
   );
+  const partyOrgOps: AnyBulkWriteOperation<RegionPartyOrg>[] = [];
   for (const org of sourceOrgs) {
     const existing = targetOrgsByParty.get(org.partyId);
     if (existing) {
       const treasury = typeof org.treasury === "number" ? org.treasury : 0;
-      await partyOrgs.updateOne(
-        { _id: existing._id },
-        { $inc: { treasury }, $set: { updatedAt: now } }
+      partyOrgOps.push(
+        {
+          updateOne: {
+            filter: { _id: existing._id },
+            update: { $inc: { treasury }, $set: { updatedAt: now } },
+          },
+        },
+        { deleteOne: { filter: { _id: org._id } } }
       );
-      await partyOrgs.deleteOne({ _id: org._id });
     } else {
       // RE-KEYED, not `$set`. `statePartyOrg._id` is `${stateId}_${partyId}`, so
       // a row whose `_id` disagrees with its `stateId` renders one party's
@@ -366,18 +390,29 @@ async function mergeRegion(db: Db, args: MergeRegionArgs): Promise<MergeRegionRe
       const { _id: oldId, ...rest } = org;
       const newId = statePartyOrgIdFor(toRegionId, String(org.partyId));
       if (String(oldId) === newId) {
-        await partyOrgs.updateOne({ _id: oldId }, { $set: { updatedAt: now } });
+        partyOrgOps.push({
+          updateOne: { filter: { _id: oldId }, update: { $set: { updatedAt: now } } },
+        });
       } else {
-        await partyOrgs.insertOne({
-          ...rest,
-          _id: newId,
-          stateId: toRegionId,
-          updatedAt: now,
-        } as RegionPartyOrg);
-        await partyOrgs.deleteOne({ _id: oldId });
+        partyOrgOps.push(
+          {
+            insertOne: {
+              document: {
+                ...rest,
+                _id: newId,
+                stateId: toRegionId,
+                updatedAt: now,
+              },
+            },
+          },
+          { deleteOne: { filter: { _id: oldId } } }
+        );
       }
     }
     documentsMoved++;
+  }
+  if (partyOrgOps.length > 0) {
+    await partyOrgs.bulkWrite(partyOrgOps);
   }
   for (const coll of REGION_PARTY_COLLECTIONS) {
     if (coll === "statePartyOrg") continue;

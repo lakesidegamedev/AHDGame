@@ -225,8 +225,8 @@ describe("reunification pipeline, end to end", () => {
   it("retires the national office the region sweep cannot see", async () => {
     const { actuateSettlementOutcome } = await import("./actuate");
     await actuateSettlementOutcome(db as unknown as Db, crisis(), 470);
-    expect(db.collectionMocks["electedOfficials"].deleteOne).toHaveBeenCalledWith({
-      _id: CHAIRMAN,
+    expect(db.collectionMocks["electedOfficials"].deleteMany).toHaveBeenCalledWith({
+      _id: { $in: [CHAIRMAN] },
     });
   });
 

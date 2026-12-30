@@ -170,7 +170,7 @@ describe("processReferendumLifecycle", () => {
       })
     );
     setup(db, refs);
-    db.collection("bills").findOne.mockResolvedValue({ status: "signed" });
+    db.collection("bills").find.mockReturnValue(cursorOf([{ _id: BILL_ID, status: "signed" }]));
     vi.mocked(runReferendumActuation).mockRejectedValueOnce(new Error("slate conflict"));
     const result = await processReferendumLifecycle(db as unknown as Db, 200);
     expect(runReferendumActuation).toHaveBeenCalledTimes(3);
@@ -189,7 +189,12 @@ describe("processReferendumLifecycle", () => {
 
   it("actuating → completed when BOTH consent bills pass", async () => {
     setup(db, [refDoc({ status: "actuating", kind: "reunification", ...dualBills })]);
-    db.collection("bills").findOne.mockResolvedValue({ status: "signed" });
+    db.collection("bills").find.mockReturnValue(
+      cursorOf([
+        { _id: BILL_ID, status: "signed" },
+        { _id: BILL_ID2, status: "signed" },
+      ])
+    );
     const r = await processReferendumLifecycle(db as unknown as Db, 200);
     expect(runReferendumActuation).toHaveBeenCalledOnce();
     expect(r!.transitions.some((t) => t.to === "completed")).toBe(true);
@@ -198,8 +203,11 @@ describe("processReferendumLifecycle", () => {
   it("actuating waits while a consent bill is still being voted on", async () => {
     setup(db, [refDoc({ status: "actuating", kind: "reunification", ...dualBills })]);
     // Westminster signed, Dáil still active → wait.
-    db.collection("bills").findOne.mockImplementation(async (q: { _id: unknown }) =>
-      String(q._id) === String(BILL_ID) ? { status: "signed" } : { status: "active" }
+    db.collection("bills").find.mockReturnValue(
+      cursorOf([
+        { _id: BILL_ID, status: "signed" },
+        { _id: BILL_ID2, status: "active" },
+      ])
     );
     const r = await processReferendumLifecycle(db as unknown as Db, 180);
     expect(runReferendumActuation).not.toHaveBeenCalled();
@@ -210,8 +218,11 @@ describe("processReferendumLifecycle", () => {
   it("actuating → cancelled (no cooldown) when EITHER consent bill fails", async () => {
     setup(db, [refDoc({ status: "actuating", kind: "reunification", ...dualBills })]);
     // Westminster passes, the Dáil rejects → cancel.
-    db.collection("bills").findOne.mockImplementation(async (q: { _id: unknown }) =>
-      String(q._id) === String(BILL_ID) ? { status: "signed" } : { status: "failed" }
+    db.collection("bills").find.mockReturnValue(
+      cursorOf([
+        { _id: BILL_ID, status: "signed" },
+        { _id: BILL_ID2, status: "failed" },
+      ])
     );
     const r = await processReferendumLifecycle(db as unknown as Db, 200);
     expect(cancelReferendum).toHaveBeenCalledWith(expect.anything(), expect.anything(), 200, {
@@ -229,10 +240,10 @@ describe("processReferendumLifecycle", () => {
         dailBillId: null,
       }),
     ]);
-    db.collection("bills").findOne.mockResolvedValue({ status: "signed" });
+    db.collection("bills").find.mockReturnValue(cursorOf([{ _id: BILL_ID, status: "signed" }]));
     const r = await processReferendumLifecycle(db as unknown as Db, 200);
     expect(runReferendumActuation).toHaveBeenCalledOnce();
-    expect(db.collection("bills").findOne).toHaveBeenCalledTimes(1);
+    expect(db.collection("bills").find).toHaveBeenCalledTimes(1);
     expect(r!.transitions.some((transition) => transition.to === "completed")).toBe(true);
   });
 

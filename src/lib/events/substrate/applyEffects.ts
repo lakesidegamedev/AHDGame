@@ -563,6 +563,29 @@ export async function applyDeclarativeEffects(
   let infamy = character.infamy ?? 0;
   let politicalInfluence = character.politicalInfluence ?? 0;
 
+  const candidateSupportIds = [
+    ...new Map(
+      effects
+        .filter((effect) => effect.type === "campaignSupport")
+        .map(() => ctx.instance.payload.candidateId)
+        .filter((raw): raw is NonNullable<typeof raw> => Boolean(raw))
+        .map((raw) => {
+          const id = raw instanceof ObjectId ? raw : new ObjectId(String(raw));
+          return [id.toHexString(), id];
+        })
+    ).values(),
+  ];
+  const candidateSupportById = new Map<string, number>();
+  if (candidateSupportIds.length > 0) {
+    const candidates = await electionCandidatesCollection(ctx.db)
+      .find({ _id: { $in: candidateSupportIds } }, { projection: { _id: 1, support: 1 } })
+      .toArray();
+    for (const candidate of candidates) {
+      candidateSupportById.set(candidate._id.toHexString(), candidate.support ?? 50);
+    }
+  }
+  const candidateSupportUpdates = new Map<string, { id: ObjectId; support: number }>();
+  const corpPulses: SentimentPulse[] = [];
   for (const effect of effects) {
     switch (effect.type) {
       case "favorability":
@@ -616,15 +639,14 @@ export async function applyDeclarativeEffects(
           candidateIdRaw instanceof ObjectId
             ? candidateIdRaw
             : new ObjectId(String(candidateIdRaw));
-        const candidate = await electionCandidatesCollection(ctx.db).findOne({ _id: candidateId });
-        if (!candidate) {
+        const key = candidateId.toHexString();
+        const prior = candidateSupportById.get(key);
+        if (prior === undefined) {
           break;
         }
-        const next = clampStat((candidate.support ?? 50) + effect.delta);
-        await electionCandidatesCollection(ctx.db).updateOne(
-          { _id: candidateId },
-          { $set: { support: next } }
-        );
+        const next = clampStat(prior + effect.delta);
+        candidateSupportById.set(key, next);
+        candidateSupportUpdates.set(key, { id: candidateId, support: next });
         break;
       }
       case "corpSentiment": {
@@ -640,7 +662,7 @@ export async function applyDeclarativeEffects(
           createdAt: new Date(),
           eventType: `pree.${ctx.instance.kind}`,
         };
-        await sentimentPulsesCollection(ctx.db).insertOne({
+        corpPulses.push({
           _id: new ObjectId(),
           ...pulse,
         });
@@ -662,6 +684,17 @@ export async function applyDeclarativeEffects(
   const update: Record<string, unknown> = { $set: setFields };
   if (Object.keys(charUpdates).length > 0) {
     update.$inc = charUpdates;
+  }
+  if (candidateSupportUpdates.size > 0) {
+    await electionCandidatesCollection(ctx.db).bulkWrite(
+      [...candidateSupportUpdates.values()].map(({ id, support }) => ({
+        updateOne: { filter: { _id: id }, update: { $set: { support } } },
+      })),
+      { ordered: false }
+    );
+  }
+  if (corpPulses.length > 0) {
+    await sentimentPulsesCollection(ctx.db).insertMany(corpPulses, { ordered: false });
   }
   if (fundedElectionId && campaignFundsDelta !== 0) {
     await campaignsCollection<Document>(ctx.db).updateOne(

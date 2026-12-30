@@ -187,9 +187,9 @@ export async function materializeRussianAssemblySeating(input: {
       electionId: row.electionId,
     });
   }
-  for (const isNpc of [false, true]) {
+  const syncAssemblyOwners = async (isNpc: boolean): Promise<void> => {
     const selected = [...owners.values()].filter((row) => row.isNpc === isNpc);
-    if (!selected.length) continue;
+    if (!selected.length) return;
     const operations = selected.map((row) => ({
       updateOne: {
         filter: { _id: new ObjectId(row.ownerId), countryId: "RU" as const },
@@ -230,7 +230,9 @@ export async function materializeRussianAssemblySeating(input: {
       : await charactersCollection(db).bulkWrite(operations, { session });
     if (updated.matchedCount !== selected.length)
       throw new Error("Assembly owner changed during handover");
-  }
+  };
+  await syncAssemblyOwners(false);
+  await syncAssemblyOwners(true);
   await statesCollection(db).bulkWrite(
     regions.map((row) => ({
       updateOne: {

@@ -1043,21 +1043,23 @@ export async function resolveOneGeneralElection(
       loserOfficeMatch["currentOffice.chamberClass"] = election.chamberClass;
     }
 
+    const loserNppIds: ObjectId[] = [];
+    const loserCharIds: ObjectId[] = [];
+    const loserCareerOps: Array<{
+      updateOne: {
+        filter: { _id: ObjectId };
+        update: { $push: { careerHistory: CareerEvent } };
+      };
+    }> = [];
     for (const candidateId of losers) {
       const candidate = candidateMap.get(candidateId);
       if (!candidate) continue;
 
       if (candidate.isNPP && candidate.nppId) {
-        await nppsCollection(db).updateOne(
-          { _id: candidate.nppId, ...loserOfficeMatch },
-          { $set: { currentOffice: null, updatedAt: now } }
-        );
+        loserNppIds.push(candidate.nppId);
       } else {
         // Vacate office if the loser currently holds this seat
-        await charactersCollection(db).updateOne(
-          { _id: candidate.characterId, ...loserOfficeMatch },
-          { $set: { currentOffice: null, updatedAt: now } }
-        );
+        loserCharIds.push(candidate.characterId);
         // Record the loss in career history (always, regardless of incumbency)
         const lostOffice: OfficeType =
           election.electionType === "sangiin"
@@ -1065,22 +1067,24 @@ export async function resolveOneGeneralElection(
             : { type: election.electionType, state: election.state };
         const lossFirstRecording = !careerEventRecorded("lost_election", candidate.characterId);
         if (lossFirstRecording)
-          await charactersCollection(db).updateOne(
-            { _id: candidate.characterId },
-            {
-              $push: {
-                careerHistory: {
-                  type: "lost_election",
-                  office: lostOffice,
-                  officeLabel: getOfficeLabel(lostOffice, election.countryId),
-                  party: candidate.party,
-                  partyCountryId: election.countryId,
-                  electionId: election._id.toString(),
-                  date: now,
-                } as CareerEvent,
+          loserCareerOps.push({
+            updateOne: {
+              filter: { _id: candidate.characterId },
+              update: {
+                $push: {
+                  careerHistory: {
+                    type: "lost_election",
+                    office: lostOffice,
+                    officeLabel: getOfficeLabel(lostOffice, election.countryId),
+                    party: candidate.party,
+                    partyCountryId: election.countryId,
+                    electionId: election._id.toString(),
+                    date: now,
+                  } as CareerEvent,
+                },
               },
-            }
-          );
+            },
+          });
         const char = charLookup.get(candidate.characterId?.toString() ?? "");
         if (char && lossFirstRecording) {
           const heldOffice = char.currentOffice;
@@ -1122,6 +1126,21 @@ export async function resolveOneGeneralElection(
           }
         }
       }
+    }
+    if (loserNppIds.length > 0) {
+      await nppsCollection(db).updateMany(
+        { _id: { $in: loserNppIds }, ...loserOfficeMatch },
+        { $set: { currentOffice: null, updatedAt: now } }
+      );
+    }
+    if (loserCharIds.length > 0) {
+      await charactersCollection(db).updateMany(
+        { _id: { $in: loserCharIds }, ...loserOfficeMatch },
+        { $set: { currentOffice: null, updatedAt: now } }
+      );
+    }
+    if (loserCareerOps.length > 0) {
+      await charactersCollection(db).bulkWrite(loserCareerOps, { ordered: false });
     }
 
     await createNotifications(loserNotifInputs);

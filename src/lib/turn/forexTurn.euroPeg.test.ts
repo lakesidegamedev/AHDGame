@@ -81,10 +81,14 @@ function mockEuroBanksAndRates(options: { frCode?: string; itCode?: string } = {
 }
 
 function rateUpdateFor(countryId: string) {
-  const call = db.collectionMocks.exchangeRates.updateOne.mock.calls.find(
-    (c: Array<{ _id: string }>) => c[0]._id === countryId
+  const ops = db.collectionMocks.exchangeRates.bulkWrite.mock.calls.flatMap(
+    (call: unknown[]) =>
+      call[0] as Array<{
+        updateOne?: { filter: { _id: string }; update: { $set: Record<string, unknown> } };
+      }>
   );
-  return call?.[1].$set as Record<string, unknown> | undefined;
+  const op = ops.find((entry) => entry.updateOne?.filter._id === countryId)?.updateOne;
+  return op?.update.$set;
 }
 
 beforeEach(() => {
@@ -118,11 +122,17 @@ describe("euro follower live peg", () => {
       const cursor = db.collectionMocks.exchangeRates.find();
       const rows = await cursor.toArray();
       cursor.toArray.mockResolvedValue([...rows, makeExchangeRate("BG", currencyCode, 0.92, 0.92)]);
-      db.collectionMocks.exchangeRates.bulkWrite.mockResolvedValue({ matchedCount: 1 });
+      db.collectionMocks.exchangeRates.bulkWrite.mockImplementation(
+        async (ops: unknown[], opts?: { ordered?: boolean }) => ({
+          matchedCount: opts?.ordered === false ? ops.length : 1,
+        })
+      );
 
       await processForexTurn(db as unknown as Db, 50, "2027-default");
 
-      const writes = db.collectionMocks.exchangeRates.bulkWrite.mock.calls.flatMap(([ops]) => ops);
+      const writes = db.collectionMocks.exchangeRates.bulkWrite.mock.calls
+        .filter(([, opts]) => opts === undefined)
+        .flatMap(([ops]) => ops);
       if (currencyCode === "EUR") {
         const update = writes.find((op) => op.updateOne.filter._id === "BG").updateOne;
         expect(update.filter).toEqual({ _id: "BG", currencyCode: "EUR" });
@@ -243,8 +253,9 @@ describe("euro follower live peg", () => {
     // phase's rate reload. The peg adds neither.
     expect(db.collectionMocks.exchangeRates.find).toHaveBeenCalledTimes(2);
     // One writeback per processed country, nothing else.
-    expect(db.collectionMocks.exchangeRates.updateOne).toHaveBeenCalledTimes(3);
-    expect(db.collectionMocks.exchangeRates.insertOne).not.toHaveBeenCalled();
+    const rateOps = db.collectionMocks.exchangeRates.bulkWrite.mock.calls.flatMap(([ops]) => ops);
+    expect(rateOps).toHaveLength(3);
+    expect(db.collectionMocks.exchangeRates.insertMany).not.toHaveBeenCalled();
   });
 
   it("seeds a missing 2027 follower row as EUR at the DE anchor", async () => {
@@ -266,10 +277,10 @@ describe("euro follower live peg", () => {
 
     await processForexTurn(db as unknown as Db, 50, "2027-default");
 
-    const frSeed = db.collectionMocks.exchangeRates.insertOne.mock.calls.find(
-      (c: Array<{ _id: string }>) => c[0]._id === "FR"
-    );
-    expect(frSeed?.[0]).toEqual(
+    const frSeed = db.collectionMocks.exchangeRates.insertMany.mock.calls
+      .flatMap((call: unknown[]) => call[0] as Array<{ _id: string }>)
+      .find((doc) => doc._id === "FR");
+    expect(frSeed).toEqual(
       expect.objectContaining({ _id: "FR", currencyCode: "EUR", rate: 0.92, baseRate: 0.92 })
     );
   });

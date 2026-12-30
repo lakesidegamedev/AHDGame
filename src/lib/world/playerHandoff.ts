@@ -343,6 +343,8 @@ export async function exitCountryForPlayers(
       .find({ countryId, characterId: { $in: playerIds }, isNPP: { $ne: true } })
       .toArray();
 
+    const execSlotIds: ObjectId[] = [];
+    const deleteOfficialIds: ObjectId[] = [];
     for (const official of officials) {
       const officeKey = official.officeType;
       const classified = classifyHandoffRole(countryId, officeKey);
@@ -352,24 +354,9 @@ export async function exitCountryForPlayers(
         classified.role === "head-of-government" || classified.role === "head-of-state";
 
       if (isExecutiveSlot) {
-        await electedOfficialsCollection(db).updateOne(
-          { _id: official._id },
-          {
-            $set: {
-              characterId: null,
-              isNPP: false,
-              updatedAt: now,
-            },
-            $unset: {
-              characterName: "",
-              party: "",
-              nppId: "",
-              electedAt: "",
-            },
-          }
-        );
+        execSlotIds.push(official._id);
       } else {
-        await electedOfficialsCollection(db).deleteOne({ _id: official._id });
+        deleteOfficialIds.push(official._id);
       }
 
       vacatedOffices.push({
@@ -381,15 +368,37 @@ export async function exitCountryForPlayers(
       transitions.push({ officeType: officeKey, partyId: official.party });
       refill.add(refillProcessForClaimableVacancy(classified.role, governmentType));
     }
+    if (execSlotIds.length > 0) {
+      await electedOfficialsCollection(db).updateMany(
+        { _id: { $in: execSlotIds } },
+        {
+          $set: {
+            characterId: null,
+            isNPP: false,
+            updatedAt: now,
+          },
+          $unset: {
+            characterName: "",
+            party: "",
+            nppId: "",
+            electedAt: "",
+          },
+        }
+      );
+    }
+    if (deleteOfficialIds.length > 0) {
+      await electedOfficialsCollection(db).deleteMany({ _id: { $in: deleteOfficialIds } });
+    }
 
     const cabinetCol = getCabinetMembersCollection(db);
     const ministers = (await cabinetCol
       .find({ countryId, characterId: { $in: playerIds } })
       .toArray()) as UnifiedCabinetMember[];
 
+    const deleteMinisterIds: ObjectId[] = [];
     for (const minister of ministers) {
       if (!minister.characterId) continue;
-      await cabinetCol.deleteOne({ _id: minister._id });
+      deleteMinisterIds.push(minister._id);
       transitions.push({
         officeType: CABINET_OFFICE_TYPES[countryId] ?? "parliamentaryCabinet",
         partyId: minister.party,
@@ -402,6 +411,9 @@ export async function exitCountryForPlayers(
         characterId: String(minister.characterId),
       });
       refill.add(refillProcessForClaimableVacancy("cabinet-minister", governmentType));
+    }
+    if (deleteMinisterIds.length > 0) {
+      await cabinetCol.deleteMany({ _id: { $in: deleteMinisterIds } });
     }
 
     await charactersCollection(db).updateMany(

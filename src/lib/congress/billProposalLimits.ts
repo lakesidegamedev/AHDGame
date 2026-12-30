@@ -109,24 +109,24 @@ export async function checkDuplicateProvisions(
   }
 
   // Check each proposed provision against the set
-  for (const provision of provisionsToCheck) {
+  const duplicateProvision = provisionsToCheck.find((provision) => {
     const canonicalId =
       canonicalizeLegislationTypeId(provision.legislationTypeId) ?? provision.legislationTypeId;
-    const key = `${canonicalId}:${provision.policyOptionId}`;
-    if (activeProvisionKeys.has(key)) {
-      // Look up the legislation type name for a user-friendly error
-      const lt = await legislationTypesCollection(db).findOne(
-        { _id: { $in: getEquivalentLegislationTypeIds(provision.legislationTypeId) } },
-        { projection: { name: 1 } }
-      );
-      const name =
-        lt?.name ??
-        humanizeLegislationTypeId(provision.legislationTypeId) ??
-        provision.legislationTypeId;
-      return {
-        error: `Another active bill already proposes ${name} at this policy level. Wait for it to resolve before proposing the same change.`,
-      };
-    }
+    return activeProvisionKeys.has(`${canonicalId}:${provision.policyOptionId}`);
+  });
+  if (duplicateProvision) {
+    // Look up the legislation type name for a user-friendly error
+    const lt = await legislationTypesCollection(db).findOne(
+      { _id: { $in: getEquivalentLegislationTypeIds(duplicateProvision.legislationTypeId) } },
+      { projection: { name: 1 } }
+    );
+    const name =
+      lt?.name ??
+      humanizeLegislationTypeId(duplicateProvision.legislationTypeId) ??
+      duplicateProvision.legislationTypeId;
+    return {
+      error: `Another active bill already proposes ${name} at this policy level. Wait for it to resolve before proposing the same change.`,
+    };
   }
 
   return null;
@@ -395,23 +395,24 @@ export async function checkCurrentPolicyLevel(
     }
   }
 
-  for (const provision of provisionsToCheck) {
+  const matchingProvision = provisionsToCheck.find((provision) => {
     const canonicalId =
       canonicalizeLegislationTypeId(provision.legislationTypeId) ?? provision.legislationTypeId;
     const currentOptionId = policyMap.get(canonicalId);
-    if (currentOptionId && currentOptionId === provision.policyOptionId) {
-      const lt = await legislationTypesCollection(db).findOne(
-        { _id: { $in: getEquivalentLegislationTypeIds(provision.legislationTypeId) } },
-        { projection: { name: 1 } }
-      );
-      const name =
-        lt?.name ??
-        humanizeLegislationTypeId(provision.legislationTypeId) ??
-        provision.legislationTypeId;
-      return {
-        error: `The current law for ${name} is already at this level. Propose a different level.`,
-      };
-    }
+    return Boolean(currentOptionId && currentOptionId === provision.policyOptionId);
+  });
+  if (matchingProvision) {
+    const lt = await legislationTypesCollection(db).findOne(
+      { _id: { $in: getEquivalentLegislationTypeIds(matchingProvision.legislationTypeId) } },
+      { projection: { name: 1 } }
+    );
+    const name =
+      lt?.name ??
+      humanizeLegislationTypeId(matchingProvision.legislationTypeId) ??
+      matchingProvision.legislationTypeId;
+    return {
+      error: `The current law for ${name} is already at this level. Propose a different level.`,
+    };
   }
 
   return null;

@@ -217,9 +217,9 @@ export async function materializeRussianPresidentialSeating(input: {
     updatedAt: now,
   }));
   await officials.insertMany(rows, { session });
-  for (const isNpp of [false, true]) {
+  const syncTicketOwners = async (isNpp: boolean): Promise<void> => {
     const people = ticket.filter((p) => !!p.nppId === isNpp);
-    if (!people.length) continue;
+    if (!people.length) return;
     const writes = people.map((person) => ({
       updateOne: {
         filter: { _id: (isNpp ? person.nppId : person.characterId)!, countryId: "RU" as const },
@@ -251,7 +251,9 @@ export async function materializeRussianPresidentialSeating(input: {
       : await charactersCollection(db).bulkWrite(writes, { session });
     if (updated.matchedCount !== people.length)
       throw new Error("Russian certified office holder changed");
-  }
+  };
+  await syncTicketOwners(false);
+  await syncTicketOwners(true);
   await electionCandidatesCollection(db).updateMany(
     { countryId: "RU", status: "active", $or: identities },
     { $set: { status: "withdrawn", withdrawnAt: now } },

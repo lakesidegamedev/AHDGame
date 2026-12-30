@@ -64,6 +64,7 @@ function makeMockDb() {
   const collections = {
     stateBills: {
       updateOne: vi.fn().mockResolvedValue({ modifiedCount: 1 }),
+      bulkWrite: vi.fn().mockResolvedValue({ modifiedCount: 1 }),
     },
     nppVotePredictions: {
       bulkWrite: vi.fn().mockResolvedValue({ modifiedCount: 1 }),
@@ -141,9 +142,18 @@ describe("processStateBillVoting", () => {
         countryId: "US",
       } as State)
     );
-    expect(db.collections.stateBills.updateOne).toHaveBeenCalledWith(
-      { _id: bill._id },
-      expect.objectContaining({ $set: expect.objectContaining({ [`votes.npp_${npp._id}`]: vote }) })
+    expect(db.collections.stateBills.bulkWrite).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        expect.objectContaining({
+          updateOne: expect.objectContaining({
+            filter: { _id: bill._id },
+            update: expect.objectContaining({
+              $set: expect.objectContaining({ [`votes.npp_${npp._id}`]: vote }),
+            }),
+          }),
+        }),
+      ]),
+      { ordered: false }
     );
   });
 
@@ -184,13 +194,20 @@ describe("processStateBillVoting", () => {
     const votesCast = await processStateBillVoting(makeCtx(db, bill, npp, official, state));
 
     expect(votesCast).toBe(1);
-    expect(db.collections.stateBills.updateOne).toHaveBeenCalledWith(
-      { _id: bill._id },
-      expect.objectContaining({
-        $set: expect.objectContaining({
-          [`votes.npp_${npp._id.toString()}`]: expect.any(String),
-        }),
-      })
+    expect(db.collections.stateBills.bulkWrite).toHaveBeenCalledWith(
+      [
+        {
+          updateOne: {
+            filter: { _id: bill._id },
+            update: expect.objectContaining({
+              $set: expect.objectContaining({
+                [`votes.npp_${npp._id.toString()}`]: expect.any(String),
+              }),
+            }),
+          },
+        },
+      ],
+      { ordered: false }
     );
     const [ops] = db.collections.nppVotePredictions.bulkWrite.mock.calls[0] as [
       Array<{ updateOne: { filter: { stateBillId?: ObjectId } } }>,
@@ -216,13 +233,20 @@ describe("processStateBillVoting", () => {
 
     await processStateBillVoting(makeCtx(db, bill, npp, official, state));
 
-    expect(db.collections.stateBills.updateOne).toHaveBeenCalledWith(
-      { _id: bill._id },
-      expect.objectContaining({
-        $set: expect.objectContaining({
-          [`overrideVotes.npp_${npp._id.toString()}`]: "against",
-        }),
-      })
+    expect(db.collections.stateBills.bulkWrite).toHaveBeenCalledWith(
+      [
+        {
+          updateOne: {
+            filter: { _id: bill._id },
+            update: expect.objectContaining({
+              $set: expect.objectContaining({
+                [`overrideVotes.npp_${npp._id.toString()}`]: "against",
+              }),
+            }),
+          },
+        },
+      ],
+      { ordered: false }
     );
   });
 });

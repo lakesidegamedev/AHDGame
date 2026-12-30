@@ -495,7 +495,18 @@ export async function triggerLeadershipElectionsAfterChamberVote(
       "majority_whip",
       "minority_whip",
     ];
-
+    const houseExistingByRole = new Map(
+      (
+        await houseLeadershipElectionsCollection(db)
+          .find({ _id: { $in: houseRoles } })
+          .toArray()
+      ).map((el) => [el._id, el])
+    );
+    const houseRolesToOpen: Array<{
+      role: HouseLeadershipElectionRole;
+      leaderRole: LeadershipRole;
+      policy: RoleEligibilityPolicy;
+    }> = [];
     for (const role of houseRoles) {
       const leaderRole = houseElectionRoleToLeader(role);
       const policy = POLICY_BY_ROLE[leaderRole];
@@ -505,26 +516,43 @@ export async function triggerLeadershipElectionsAfterChamberVote(
           : house.minorityParty;
       if (!(await hasControllingPartyChanged(db, leaderRole, expectedParty))) continue;
 
-      const existing = await houseLeadershipElectionsCollection(db).findOne({ _id: role });
+      const existing = houseExistingByRole.get(role);
       if (existing?.status === "voting" && !isLeadershipElectionClosed(existing, currentTurn, now))
         continue;
-
+      houseRolesToOpen.push({ role, leaderRole, policy });
+    }
+    if (houseRolesToOpen.length > 0) {
+      const openRoleIds = houseRolesToOpen.map((r) => r.role);
       await houseLeadershipNominationsCollection(db).updateMany(
-        { role, status: { $in: ["open", "voting"] } },
+        { role: { $in: openRoleIds }, status: { $in: ["open", "voting"] } },
         { $set: { status: "failed", updatedAt: now } }
       );
-      await houseLeadershipElectionsCollection(db).updateOne(
-        { _id: role },
-        {
-          $set: { _id: role, status: "voting", startedAt: now, endsAt, endsOnTurn, updatedAt: now },
-        },
-        { upsert: true }
+      await houseLeadershipElectionsCollection(db).bulkWrite(
+        openRoleIds.map((role) => ({
+          updateOne: {
+            filter: { _id: role },
+            update: {
+              $set: {
+                _id: role,
+                status: "voting",
+                startedAt: now,
+                endsAt,
+                endsOnTurn,
+                updatedAt: now,
+              },
+            },
+            upsert: true,
+          },
+        })),
+        { ordered: false }
       );
-      await autoNominateIncumbent(db, role, leaderRole, "house", policy, ctx, now);
-      logger.info("Turn", "House leadership election opened", {
-        role,
-        endsAt: endsAt.toISOString(),
-      });
+      for (const { role, leaderRole, policy } of houseRolesToOpen) {
+        await autoNominateIncumbent(db, role, leaderRole, "house", policy, ctx, now);
+        logger.info("Turn", "House leadership election opened", {
+          role,
+          endsAt: endsAt.toISOString(),
+        });
+      }
     }
 
     // ── Speaker ───────────────────────────────────────────────────────────────
@@ -600,7 +628,19 @@ export async function triggerLeadershipElectionsAfterChamberVote(
       { role: "majority_whip" },
       { role: "minority_whip" },
     ];
-
+    const senateExistingByRole = new Map(
+      (
+        await senateLeadershipElectionsCollection(db)
+          .find({ _id: { $in: senateRoles.map((r) => r.role) } })
+          .toArray()
+      ).map((el) => [el._id, el])
+    );
+    const senateRolesToOpen: Array<{
+      role: SenateLeadershipElectionRole;
+      leaderRole: LeadershipRole;
+      policy: RoleEligibilityPolicy;
+      autoNominateStanding?: boolean;
+    }> = [];
     for (const { role, autoNominateStanding } of senateRoles) {
       const leaderRole = senateElectionRoleToLeader(role);
       // Pro Tempore + the majority roles are majority-party held; the minority
@@ -612,39 +652,56 @@ export async function triggerLeadershipElectionsAfterChamberVote(
       if (!(await hasControllingPartyChanged(db, leaderRole, expectedParty))) continue;
 
       const policy = POLICY_BY_ROLE[leaderRole];
-      const existing = await senateLeadershipElectionsCollection(db).findOne({ _id: role });
+      const existing = senateExistingByRole.get(role);
       if (existing?.status === "voting" && !isLeadershipElectionClosed(existing, currentTurn, now))
         continue;
-
+      senateRolesToOpen.push({ role, leaderRole, policy, autoNominateStanding });
+    }
+    if (senateRolesToOpen.length > 0) {
+      const openRoleIds = senateRolesToOpen.map((r) => r.role);
       await senateLeadershipNominationsCollection(db).updateMany(
-        { role, status: { $in: ["open", "voting"] } },
+        { role: { $in: openRoleIds }, status: { $in: ["open", "voting"] } },
         { $set: { status: "failed", updatedAt: now } }
       );
-      await senateLeadershipElectionsCollection(db).updateOne(
-        { _id: role },
-        {
-          $set: { _id: role, status: "voting", startedAt: now, endsAt, endsOnTurn, updatedAt: now },
-        },
-        { upsert: true }
+      await senateLeadershipElectionsCollection(db).bulkWrite(
+        openRoleIds.map((role) => ({
+          updateOne: {
+            filter: { _id: role },
+            update: {
+              $set: {
+                _id: role,
+                status: "voting",
+                startedAt: now,
+                endsAt,
+                endsOnTurn,
+                updatedAt: now,
+              },
+            },
+            upsert: true,
+          },
+        })),
+        { ordered: false }
       );
-      if (autoNominateStanding) {
-        await autoNominateStandingIncumbent(
-          db,
-          "president_pro_tempore",
-          "senate",
-          "senateLeadershipNominations",
-          "pro_tempore",
-          policy,
-          ctx,
-          now
-        );
-      } else {
-        await autoNominateIncumbent(db, role, leaderRole, "senate", policy, ctx, now);
+      for (const { role, leaderRole, policy, autoNominateStanding } of senateRolesToOpen) {
+        if (autoNominateStanding) {
+          await autoNominateStandingIncumbent(
+            db,
+            "president_pro_tempore",
+            "senate",
+            "senateLeadershipNominations",
+            "pro_tempore",
+            policy,
+            ctx,
+            now
+          );
+        } else {
+          await autoNominateIncumbent(db, role, leaderRole, "senate", policy, ctx, now);
+        }
+        logger.info("Turn", "Senate leadership election opened", {
+          role,
+          endsAt: endsAt.toISOString(),
+        });
       }
-      logger.info("Turn", "Senate leadership election opened", {
-        role,
-        endsAt: endsAt.toISOString(),
-      });
     }
   }
 }

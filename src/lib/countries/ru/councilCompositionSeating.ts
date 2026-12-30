@@ -323,7 +323,7 @@ export async function materializeRussianCouncilCompositionSeating(input: {
       (row) => `${row.isNPP ? "npc" : "player"}:${row.isNPP ? row.nppId : row.characterId}`
     )
   );
-  for (const isNpc of [false, true]) {
+  const syncCouncilOwners = async (isNpc: boolean): Promise<void> => {
     const owners = new Map<string, { count: number; state: string; slot: string }>();
     for (const row of delta.seated)
       if (row.isNpc === isNpc && affected.has(`${isNpc ? "npc" : "player"}:${row.ownerId}`)) {
@@ -396,7 +396,9 @@ export async function materializeRussianCouncilCompositionSeating(input: {
       if (updated.matchedCount !== owners.size)
         throw new Error("Regional Council owner changed during handover");
     }
-  }
+  };
+  await syncCouncilOwners(false);
+  await syncCouncilOwners(true);
   const composed = {
     mode: mandate.mode,
     proposalId: mandate.proposalId,

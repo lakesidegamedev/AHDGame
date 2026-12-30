@@ -18,6 +18,33 @@ import {
   type CurrencyCyclePressureRegime,
 } from "@/lib/constants/currencies";
 
+function rateUpdateCalls(db: MockDb): Array<[Record<string, any>, Record<string, any>]> {
+  return db.collectionMocks.exchangeRates.bulkWrite.mock.calls
+    .filter(([, opts]) => opts?.ordered === false)
+    .flatMap((call: unknown[]) =>
+      (
+        call[0] as Array<{
+          updateOne?: { filter: Record<string, any>; update: Record<string, any> };
+        }>
+      ).flatMap((op) =>
+        op.updateOne
+          ? [
+              [op.updateOne.filter, op.updateOne.update] as [
+                Record<string, any>,
+                Record<string, any>,
+              ],
+            ]
+          : []
+      )
+    );
+}
+
+function linkedWrites(db: MockDb) {
+  return db.collectionMocks.exchangeRates.bulkWrite.mock.calls
+    .filter(([, opts]) => opts === undefined)
+    .flatMap(([ops]) => ops);
+}
+
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 
 // Mock volume tracker to avoid second-order DB mocking
@@ -169,13 +196,15 @@ describe("processForexTurn", () => {
     db.collectionMocks.centralBanks.find.mockReturnValue({
       toArray: async () => [makeCentralBank("DE")],
     });
-    db.collectionMocks.exchangeRates.bulkWrite.mockResolvedValueOnce({ matchedCount: 1 });
-    await processForexTurn(db as unknown as Db, 50, "2027-default");
-    const anchorUpdate = db.collectionMocks.exchangeRates.updateOne.mock.calls.find(
-      ([filter]) => filter._id === "DE"
+    db.collectionMocks.exchangeRates.bulkWrite.mockImplementation(
+      async (ops: unknown[], opts?: { ordered?: boolean }) => ({
+        matchedCount: opts?.ordered === false ? ops.length : 1,
+      })
     );
+    await processForexTurn(db as unknown as Db, 50, "2027-default");
+    const anchorUpdate = rateUpdateCalls(db).find(([filter]) => filter._id === "DE");
     expect(anchorUpdate).toBeDefined();
-    expect(db.collectionMocks.exchangeRates.bulkWrite).toHaveBeenCalledWith([
+    expect(linkedWrites(db)).toEqual([
       expect.objectContaining({
         updateOne: expect.objectContaining({
           filter: { _id: "BG" },
@@ -187,7 +216,7 @@ describe("processForexTurn", () => {
     ]);
     db.collectionMocks.exchangeRates.bulkWrite.mockClear();
     await processForexTurn(db as unknown as Db, 50, "1991-default");
-    expect(db.collectionMocks.exchangeRates.bulkWrite).not.toHaveBeenCalled();
+    expect(linkedWrites(db)).toHaveLength(0);
   });
 
   it("updates all 3 forex-active countries", async () => {
@@ -230,7 +259,7 @@ describe("processForexTurn", () => {
     });
     const result = await processForexTurn(db as unknown as Db, 2, "1991-default", 1991);
     expect(result.countriesUpdated).toBe(6);
-    const updates = db.collectionMocks.exchangeRates.updateOne.mock.calls;
+    const updates = rateUpdateCalls(db);
     for (const country of countries) {
       const update = updates.find(([filter]) => filter._id === country)![1].$set;
       expect(update).not.toHaveProperty("currencyCode");
@@ -243,7 +272,7 @@ describe("processForexTurn", () => {
   it("writes updated rate and history to exchangeRates", async () => {
     await processForexTurn(db as unknown as Db, 50);
 
-    const updateCalls = db.collectionMocks.exchangeRates.updateOne.mock.calls;
+    const updateCalls = rateUpdateCalls(db);
     expect(updateCalls.length).toBe(3); // US, UK, JP
 
     // Check that each call updates rate, macroTarget, rateHistory
@@ -274,14 +303,17 @@ describe("processForexTurn", () => {
     await processForexTurn(db as unknown as Db, 50);
 
     // Should have inserted a new document for US
-    expect(db.collectionMocks.exchangeRates.insertOne).toHaveBeenCalledWith(
-      expect.objectContaining({
-        _id: "US",
-        countryId: "US",
-        currencyCode: "USD",
-        rate: 1.0,
-        baseRate: 1.0,
-      })
+    expect(db.collectionMocks.exchangeRates.insertMany).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        expect.objectContaining({
+          _id: "US",
+          countryId: "US",
+          currencyCode: "USD",
+          rate: 1.0,
+          baseRate: 1.0,
+        }),
+      ]),
+      { ordered: false }
     );
   });
 
@@ -310,9 +342,7 @@ describe("processForexTurn", () => {
     await processForexTurn(db as unknown as Db, 50);
 
     // Find the US update call
-    const usCall = db.collectionMocks.exchangeRates.updateOne.mock.calls.find(
-      (call: Array<{ _id: string }>) => call[0]._id === "US"
-    );
+    const usCall = rateUpdateCalls(db).find((call) => call[0]._id === "US");
     expect(usCall).toBeDefined();
     // History should still be at cap (added 1, pruned to cap)
     expect(usCall![1].$set.rateHistory).toHaveLength(FOREX_AND_MACRO_CHART_HISTORY_TURNS);
@@ -529,9 +559,7 @@ describe("processForexTurn", () => {
   it("rate stays near base with neutral macro inputs and no volume", async () => {
     await processForexTurn(db as unknown as Db, 50);
 
-    const usCall = db.collectionMocks.exchangeRates.updateOne.mock.calls.find(
-      (call: Array<{ _id: string }>) => call[0]._id === "US"
-    );
+    const usCall = rateUpdateCalls(db).find((call) => call[0]._id === "US");
     // With neutral inputs and zero noise, rate should be very close to 1.0
     // (noise introduces +/-0.3% jitter so we allow that)
     const newRate = usCall![1].$set.rate;
@@ -557,9 +585,7 @@ describe("processForexTurn", () => {
 
     await processForexTurn(db as unknown as Db, 50);
 
-    const usCall = db.collectionMocks.exchangeRates.updateOne.mock.calls.find(
-      (call: Array<{ _id: string }>) => call[0]._id === "US"
-    );
+    const usCall = rateUpdateCalls(db).find((call) => call[0]._id === "US");
     expect(usCall).toBeDefined();
     const $set = usCall![1].$set as { macroTarget: number; rate: number };
     // +7pp inflation vs 2% baseline adds 0.105; 2.5% prime vs 3% neutral adds 0.01;
@@ -692,8 +718,12 @@ describe("processForexTurn", () => {
     }
 
     function usUpdateCall() {
-      return db.collectionMocks.exchangeRates.updateOne.mock.calls.find(
-        (call: Array<{ _id: string }>) => call[0]._id === "US"
+      // Intervention settlements publish rate/history/policy via updateOne;
+      // non-intervention rows write them in the ordered:false bulkWrite batch.
+      return (
+        db.collectionMocks.exchangeRates.updateOne.mock.calls.find(
+          (call: Array<{ _id: string }>) => call[0]._id === "US"
+        ) ?? rateUpdateCalls(db).find((call) => call[0]._id === "US")
       );
     }
 
@@ -769,6 +799,7 @@ describe("processForexTurn", () => {
           expect(defended).toBeGreaterThan(1.5);
           // Same world without defence: compare against the actual unassisted hourly step.
           db.collectionMocks.exchangeRates.updateOne.mockClear();
+          db.collectionMocks.exchangeRates.bulkWrite.mockClear();
           await setupIntervention({
             rate: 1.7,
             floor: 1.6,
@@ -815,6 +846,7 @@ describe("processForexTurn", () => {
           expect(record.turn).toBe(50);
           expect(usBankUpdateCalls().filter((call) => call[1].$inc)).toHaveLength(1);
           db.collectionMocks.exchangeRates.updateOne.mockClear();
+          db.collectionMocks.exchangeRates.bulkWrite.mockClear();
           await setupIntervention({
             rate,
             floor: target,
@@ -860,7 +892,7 @@ describe("processForexTurn", () => {
       expect(first.recentInterventions).toEqual([]);
       expect(usBankUpdateCalls()[0][1].$set.chairInfamy).toBe(15);
       expect(usBankUpdateCalls()[0][1].$inc).toBeUndefined();
-      db.collectionMocks.exchangeRates.updateOne.mockClear();
+      db.collectionMocks.exchangeRates.bulkWrite.mockClear();
       db.collectionMocks.centralBanks.updateOne.mockClear();
       await setupIntervention({
         rate: 1,
@@ -892,6 +924,7 @@ describe("processForexTurn", () => {
         await processForexTurn(db as unknown as Db, 50);
         const defended = usUpdateCall()![1].$set.rate;
         db.collectionMocks.exchangeRates.updateOne.mockClear();
+        db.collectionMocks.exchangeRates.bulkWrite.mockClear();
         random.mockReturnValue(0.25).mockReturnValueOnce(0.75);
         await setupIntervention({
           rate: 1.15,
@@ -1143,9 +1176,7 @@ describe("processForexTurn", () => {
       ],
     });
     await processForexTurn(db as unknown as Db, 50, "1953-default", 1953);
-    const set = db.collectionMocks.exchangeRates.updateOne.mock.calls.find(
-      ([f]) => f._id === "RU"
-    )![1].$set;
+    const set = rateUpdateCalls(db).find(([f]) => f._id === "RU")![1].$set;
     expect(set.rate).toBe(1);
     expect(set.hardPeg).toBe(1);
     expect(set.interventionPolicy.recentInterventions).toEqual([]);
@@ -1185,9 +1216,7 @@ describe("processForexTurn", () => {
 
     await processForexTurn(db as unknown as Db, 50);
 
-    const usCall = db.collectionMocks.exchangeRates.updateOne.mock.calls.find(
-      (call: Array<{ _id: string }>) => call[0]._id === "US"
-    );
+    const usCall = rateUpdateCalls(db).find((call) => call[0]._id === "US");
     const $set = usCall![1].$set as { rate: number; macroTarget: number };
     expect($set.rate).toBe(0.88);
     expect($set.macroTarget).toBe(0.88);
@@ -1222,9 +1251,7 @@ describe("era-aware macro-target anchor", () => {
   }
 
   function jpMacroTarget(): number {
-    const jpCall = db.collectionMocks.exchangeRates.updateOne.mock.calls.find(
-      (call: Array<{ _id: string }>) => call[0]._id === "JP"
-    );
+    const jpCall = rateUpdateCalls(db).find((call) => call[0]._id === "JP");
     expect(jpCall).toBeDefined();
     return (jpCall![1].$set as { macroTarget: number }).macroTarget;
   }
@@ -1267,9 +1294,7 @@ describe("currency pressure cycles", () => {
   }
 
   function usSet() {
-    const usCall = db.collectionMocks.exchangeRates.updateOne.mock.calls.find(
-      (call: Array<{ _id: string }>) => call[0]._id === "US"
-    );
+    const usCall = rateUpdateCalls(db).find((call) => call[0]._id === "US");
     return usCall![1].$set as {
       cyclePressureRegime: CurrencyCyclePressureRegime;
       cyclePressureUntilTurn: number;
@@ -1322,9 +1347,7 @@ describe("Bretton Woods float band (issue #7)", () => {
   }
 
   function ukRate() {
-    const ukCall = db.collectionMocks.exchangeRates.updateOne.mock.calls.find(
-      (call: Array<{ _id: string }>) => call[0]._id === "UK"
-    );
+    const ukCall = rateUpdateCalls(db).find((call) => call[0]._id === "UK");
     return (ukCall![1].$set as { rate: number }).rate;
   }
 
@@ -1378,7 +1401,7 @@ describe("euro legacy ledger links", () => {
     });
     db.collectionMocks.exchangeRates.bulkWrite.mockResolvedValue({ matchedCount: 2 });
     await processForexTurn(db as unknown as Db, 386, "1991-default", 1999);
-    const writes = db.collectionMocks.exchangeRates.bulkWrite.mock.calls[0][0];
+    const writes = linkedWrites(db);
     const british = writes.find(
       (op: { updateOne: { filter: { _id: string } } }) => op.updateOne.filter._id === "UK"
     ).updateOne.update.$set;
@@ -1454,11 +1477,10 @@ describe("euro legacy ledger links", () => {
       expect.objectContaining({ spread: 0 })
     );
 
-    const anchor = db.collectionMocks.exchangeRates.updateOne.mock.calls.find(
-      ([filter]) => filter._id === "DE"
-    )?.[1].$set.rate as number;
+    const anchor = rateUpdateCalls(db).find(([filter]) => filter._id === "DE")?.[1].$set
+      .rate as number;
     expect(Number.isFinite(anchor)).toBe(true);
-    const writes = db.collectionMocks.exchangeRates.bulkWrite.mock.calls[0][0];
+    const writes = linkedWrites(db);
     const british = writes.find(
       (op: { updateOne: { filter: { _id: string } } }) => op.updateOne.filter._id === "UK"
     ).updateOne.update.$set;
@@ -1469,9 +1491,7 @@ describe("euro legacy ledger links", () => {
     expect(irish.rate).toBeCloseTo((anchor * 0.7) / 0.85);
     expect(british.interventionPolicy).toBeNull();
     expect(british.rateHistory.at(-1)).toEqual({ turn: 386, rate: british.rate });
-    expect(
-      db.collectionMocks.exchangeRates.updateOne.mock.calls.some(([filter]) => filter._id === "UK")
-    ).toBe(false);
+    expect(rateUpdateCalls(db).some(([filter]) => filter._id === "UK")).toBe(false);
     expect(db.collection("tradeHistory").insertOne.mock.calls[0][0].rate).toBeCloseTo(0.85 / 0.6);
     expect(result.countriesUpdated).toBe(3);
   });

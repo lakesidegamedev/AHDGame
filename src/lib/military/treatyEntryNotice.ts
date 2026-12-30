@@ -83,32 +83,53 @@ async function announceTreatyEntriesUnguarded(
   }
 
   const inputs: NotificationInput[] = [];
-  for (const e of entries) {
+  const defenceSeats = entries
+    .map((e) => ({ countryId: e.countryId, positionId: DEFENSE_POSITION_BY_COUNTRY[e.countryId] }))
+    .filter((s): s is { countryId: TreatyEntry["countryId"]; positionId: string } =>
+      Boolean(s.positionId)
+    );
+  const [hogs, defenceRows] = await Promise.all([
+    Promise.all(entries.map((e) => getHeadOfGovernmentCharacterId(db, e.countryId))),
+    defenceSeats.length > 0
+      ? getCabinetMembersCollection(db).find({ $or: defenceSeats }).toArray()
+      : Promise.resolve([]),
+  ]);
+  const defenceCharByCountry = new Map<string, ObjectId>();
+  for (const row of defenceRows) {
+    if (row.countryId && row.characterId) defenceCharByCountry.set(row.countryId, row.characterId);
+  }
+  const seatIdsByEntry = entries.map((e, index) => {
+    const ids: ObjectId[] = [];
+    const hog = hogs[index];
+    if (hog) ids.push(hog);
+    const defenceChar = defenceCharByCountry.get(e.countryId);
+    if (defenceChar) ids.push(defenceChar);
+    return ids;
+  });
+  const allSeatIds = seatIdsByEntry.flat();
+  const charById = new Map<string, { _id: ObjectId; userId?: ObjectId }>(
+    allSeatIds.length > 0
+      ? (
+          await (
+            await getCharactersCollection(db)
+          )
+            .find({ _id: { $in: allSeatIds } })
+            .project<{ _id: ObjectId; userId?: ObjectId }>({ _id: 1, userId: 1 })
+            .toArray()
+        ).map((c) => [c._id.toString(), c])
+      : []
+  );
+
+  for (let i = 0; i < entries.length; i++) {
+    const e = entries[i]!;
     const org = treatyEntryOrganizationName(e);
     const defended = COUNTRY_CONFIGS[e.defending]?.name ?? e.defending;
-
-    const seatCharacterIds: ObjectId[] = [];
-    const hog = await getHeadOfGovernmentCharacterId(db, e.countryId);
-    if (hog) seatCharacterIds.push(hog);
-    const defenceSeat = DEFENSE_POSITION_BY_COUNTRY[e.countryId];
-    if (defenceSeat) {
-      const row = await getCabinetMembersCollection(db).findOne({
-        countryId: e.countryId,
-        positionId: defenceSeat,
-      });
-      if (row?.characterId) seatCharacterIds.push(row.characterId);
-    }
+    const seatCharacterIds = seatIdsByEntry[i]!;
     if (seatCharacterIds.length === 0) continue;
 
-    const chars = await (
-      await getCharactersCollection(db)
-    )
-      .find({ _id: { $in: seatCharacterIds } })
-      .project<{ _id: ObjectId; userId?: ObjectId }>({ _id: 1, userId: 1 })
-      .toArray();
-
-    for (const c of chars) {
-      if (!c.userId) continue;
+    for (const seatId of seatCharacterIds) {
+      const c = charById.get(seatId.toString());
+      if (!c?.userId) continue;
       inputs.push({
         userId: c.userId,
         type: "treaty_defence_invoked" as const,

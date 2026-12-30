@@ -200,7 +200,10 @@ describe("evacuateRegionPolitics when the source country is dissolving", () => {
 
   it("does not delete the departing players' offices", async () => {
     await run();
-    expect(db.collectionMocks["electedOfficials"].deleteMany.mock.calls).toHaveLength(0);
+    // Only the retired chairman office (no counterpart in DE) is deleted by _id; DEPUTY is kept.
+    const calls = db.collectionMocks["electedOfficials"].deleteMany.mock.calls;
+    expect(calls).toHaveLength(1);
+    expect(calls[0][0]).toEqual({ _id: { $in: [CHAIRMAN] } });
   });
 
   it("leaves the cabinet alone, because position ids do not survive a border", async () => {
@@ -214,18 +217,23 @@ describe("evacuateRegionPolitics when the source country is dissolving", () => {
 
   it("remaps a Volkskammer deputy into the Bundestag", async () => {
     const res = await run();
-    const call = db.collectionMocks["electedOfficials"].updateOne.mock.calls.find(
-      (c) => String(c[0]._id) === String(DEPUTY)
-    );
-    expect(call?.[1].$set.officeType).toBe("bundestag");
-    expect(call?.[1].$set.countryId).toBe("DE");
+    const call = db.collectionMocks["electedOfficials"].bulkWrite.mock.calls
+      .flatMap(
+        (c: unknown[]) =>
+          c[0] as Array<{
+            updateOne?: { filter: { _id: unknown }; update: { $set: Record<string, unknown> } };
+          }>
+      )
+      .find((op) => op.updateOne && String(op.updateOne.filter._id) === String(DEPUTY))?.updateOne;
+    expect(call?.update.$set.officeType).toBe("bundestag");
+    expect(call?.update.$set.countryId).toBe("DE");
     expect(res.officialsRemapped).toBe(1);
   });
 
   it("retires an office with no counterpart instead of carrying it", async () => {
     const res = await run();
-    const call = db.collectionMocks["electedOfficials"].deleteOne.mock.calls.find(
-      (c) => String(c[0]._id) === String(CHAIRMAN)
+    const call = db.collectionMocks["electedOfficials"].deleteMany.mock.calls.find((c) =>
+      (c[0]._id?.$in ?? []).some((id: unknown) => String(id) === String(CHAIRMAN))
     );
     expect(call).toBeDefined();
     expect(res.officialsRetired).toBe(1);
@@ -243,11 +251,16 @@ describe("evacuateRegionPolitics when the source country is dissolving", () => {
     // `convertRegionDoc` has not written yet when this runs. `transferRegion`
     // rescales the delegation immediately afterwards, once the size is real.
     await run();
-    const call = db.collectionMocks["electedOfficials"].updateOne.mock.calls.find(
-      (c) => String(c[0]._id) === String(DEPUTY)
-    );
-    expect(call?.[1].$set.officeType).toBe("bundestag");
-    expect(call?.[1].$set.seatsHeld).toBeUndefined();
+    const call = db.collectionMocks["electedOfficials"].bulkWrite.mock.calls
+      .flatMap(
+        (c: unknown[]) =>
+          c[0] as Array<{
+            updateOne?: { filter: { _id: unknown }; update: { $set: Record<string, unknown> } };
+          }>
+      )
+      .find((op) => op.updateOne && String(op.updateOne.filter._id) === String(DEPUTY))?.updateOne;
+    expect(call?.update.$set.officeType).toBe("bundestag");
+    expect(call?.update.$set.seatsHeld).toBeUndefined();
   });
 
   it("keeps NPP officeholders in the office their seat was carried into", async () => {
@@ -269,10 +282,15 @@ describe("evacuateRegionPolitics when the source country is dissolving", () => {
     // would leave the row intact and the politician holding nothing.
     const bulk = db.collectionMocks["npps"].updateMany.mock.calls[0];
     expect(bulk?.[1].$set).not.toHaveProperty("currentOffice");
-    const one = db.collectionMocks["npps"].updateOne.mock.calls.find(
-      (c) => String(c[0]._id) === String(NPPX)
-    );
-    expect(one?.[1].$set["currentOffice.type"]).toBe("bundestag");
+    const one = db.collectionMocks["npps"].bulkWrite.mock.calls
+      .flatMap(
+        (c: unknown[]) =>
+          c[0] as Array<{
+            updateOne?: { filter: { _id: unknown }; update: { $set: Record<string, unknown> } };
+          }>
+      )
+      .find((op) => op.updateOne && String(op.updateOne.filter._id) === String(NPPX))?.updateOne;
+    expect(one?.update.$set["currentOffice.type"]).toBe("bundestag");
   });
 
   it("re-points the carried player's own office label at the new chamber", async () => {
@@ -293,10 +311,15 @@ describe("evacuateRegionPolitics when the source country is dissolving", () => {
     // `characters.currentOffice` is stored, not derived, and `actionRefresh`
     // looks the key up in the country's config: a player left holding
     // `volkskammerDeputy` in Germany matches nothing and loses their bonus.
-    const call = db.collectionMocks["characters"].updateOne.mock.calls.find(
-      (c) => String(c[0]._id) === String(CHAR)
-    );
-    expect(call?.[1].$set["currentOffice.type"]).toBe("bundestag");
+    const call = db.collectionMocks["characters"].bulkWrite.mock.calls
+      .flatMap(
+        (c: unknown[]) =>
+          c[0] as Array<{
+            updateOne?: { filter: { _id: unknown }; update: { $set: Record<string, unknown> } };
+          }>
+      )
+      .find((op) => op.updateOne && String(op.updateOne.filter._id) === String(CHAR))?.updateOne;
+    expect(call?.update.$set["currentOffice.type"]).toBe("bundestag");
   });
 
   it("dissolves the delegation when the country pair has no office mapping", async () => {
@@ -321,9 +344,14 @@ describe("evacuateRegionPolitics when the source country is dissolving", () => {
       cursorOf([{ _id: GOV, officeType: "governor", state: "SN", party: "7", seatsHeld: 0 }])
     );
     await run();
-    const call = db.collectionMocks["electedOfficials"].updateOne.mock.calls.find(
-      (c) => String(c[0]._id) === String(GOV)
-    );
-    expect(call?.[1].$set.officeType).toBe("ministerPresident");
+    const call = db.collectionMocks["electedOfficials"].bulkWrite.mock.calls
+      .flatMap(
+        (c: unknown[]) =>
+          c[0] as Array<{
+            updateOne?: { filter: { _id: unknown }; update: { $set: Record<string, unknown> } };
+          }>
+      )
+      .find((op) => op.updateOne && String(op.updateOne.filter._id) === String(GOV))?.updateOne;
+    expect(call?.update.$set.officeType).toBe("ministerPresident");
   });
 });

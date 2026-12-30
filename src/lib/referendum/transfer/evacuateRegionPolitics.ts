@@ -373,18 +373,39 @@ async function carryOfficials(
   // `convertRegionDoc` has written those for the new country -- the region still
   // carries its old country's numbers. `transferRegion` rescales the delegation
   // immediately afterwards, once the size is real.
+  const deleteIds: ObjectId[] = [];
+  const officialOps: Array<{
+    updateOne: {
+      filter: { _id: ObjectId };
+      update: { $set: { countryId: CountryId; officeType: string; updatedAt: Date } };
+    };
+  }> = [];
+  const charOps: Array<{
+    updateOne: {
+      filter: { _id: ObjectId };
+      update: { $set: { "currentOffice.type": string; updatedAt: Date } };
+    };
+  }> = [];
+  const nppOps: Array<{
+    updateOne: {
+      filter: { _id: ObjectId };
+      update: { $set: { "currentOffice.type": string; updatedAt: Date } };
+    };
+  }> = [];
   for (const official of officials) {
     const targetOffice = remapOffice(fromCountryId, toCountryId, official.officeType);
     if (targetOffice === null) {
-      await electedOfficialsCollection<Document>(db).deleteOne({ _id: official._id });
+      deleteIds.push(official._id);
       officialsRetired++;
       continue;
     }
 
-    await electedOfficialsCollection<Document>(db).updateOne(
-      { _id: official._id },
-      { $set: { countryId: toCountryId, officeType: targetOffice, updatedAt: now } }
-    );
+    officialOps.push({
+      updateOne: {
+        filter: { _id: official._id },
+        update: { $set: { countryId: toCountryId, officeType: targetOffice, updatedAt: now } },
+      },
+    });
 
     // `currentOffice` is a STORED denormalisation on the politician, not a
     // derived one, and `actionRefresh` looks the office key up in the country's
@@ -393,17 +414,33 @@ async function carryOfficials(
     // silently lose the bonus their seat is meant to carry. Most of these seats
     // are NPP-held rather than player-held, so both cases matter.
     if (official.characterId) {
-      await charactersCollection(db).updateOne(
-        { _id: official.characterId },
-        { $set: { "currentOffice.type": targetOffice, updatedAt: now } }
-      );
+      charOps.push({
+        updateOne: {
+          filter: { _id: official.characterId },
+          update: { $set: { "currentOffice.type": targetOffice, updatedAt: now } },
+        },
+      });
     } else if (official.nppId) {
-      await nppsCollection<Document>(db).updateOne(
-        { _id: official.nppId },
-        { $set: { "currentOffice.type": targetOffice, updatedAt: now } }
-      );
+      nppOps.push({
+        updateOne: {
+          filter: { _id: official.nppId },
+          update: { $set: { "currentOffice.type": targetOffice, updatedAt: now } },
+        },
+      });
     }
     officialsRemapped++;
+  }
+  if (deleteIds.length > 0) {
+    await electedOfficialsCollection<Document>(db).deleteMany({ _id: { $in: deleteIds } });
+  }
+  if (officialOps.length > 0) {
+    await electedOfficialsCollection<Document>(db).bulkWrite(officialOps);
+  }
+  if (charOps.length > 0) {
+    await charactersCollection(db).bulkWrite(charOps);
+  }
+  if (nppOps.length > 0) {
+    await nppsCollection<Document>(db).bulkWrite(nppOps);
   }
 
   return { officialsRemapped, officialsRetired };

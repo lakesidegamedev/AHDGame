@@ -380,6 +380,16 @@ async function processEnabledAlignmentTurn(
       preset: worldPreset,
     })),
   ];
+  const healedDocs: Array<{
+    _id: ObjectId;
+    entityId: AlignmentCountryKey;
+    eraKey: ReturnType<typeof resolveOpeningShares>["eraKey"];
+    shares: ReturnType<typeof resolveOpeningShares>["shares"]["shares"];
+    nonAligned: number;
+    previous: null;
+    turn: number;
+    updatedAt: Date;
+  }> = [];
   for (const candidate of healCandidates) {
     const key = candidate.key;
     if (haveRows.has(key) || !(key in ROSTER_BY_KEY)) continue;
@@ -402,10 +412,13 @@ async function processEnabledAlignmentTurn(
       turn: currentTurn - 1,
       updatedAt: now,
     };
-    await col.insertOne(healed);
+    healedDocs.push(healed);
     docs.push(healed);
     haveRows.add(key);
     rowsHealed++;
+  }
+  if (healedDocs.length > 0) {
+    await col.insertMany(healedDocs, { ordered: false });
   }
 
   const alignmentOps: AnyBulkWriteOperation<(typeof docs)[number]>[] = [];
@@ -707,6 +720,8 @@ async function processEnabledAlignmentTurn(
   // the turn it actually just had. Only orgs WITH a channel can lose a member
   // this way — nobody defects from the UN on alignment grounds.
 
+  const clearWantsOutIds: ObjectId[] = [];
+  const setWantsOutIds: ObjectId[] = [];
   for (const membership of liveMemberships) {
     const shares = sharedAfterDrift.get(membership.countryId);
     if (!shares) continue;
@@ -744,20 +759,14 @@ async function processEnabledAlignmentTurn(
       // Recovered, or sitting in the 41-59 deadband: clear the run so leaving
       // must be sustained, not cumulative.
       if (membership.wantsOutSinceTurn != null) {
-        await membershipsCol.updateOne(
-          { _id: membership._id },
-          { $set: { wantsOutSinceTurn: null } }
-        );
+        clearWantsOutIds.push(membership._id);
       }
       continue;
     }
 
     const since = membership.wantsOutSinceTurn ?? currentTurn;
     if (membership.wantsOutSinceTurn == null) {
-      await membershipsCol.updateOne(
-        { _id: membership._id },
-        { $set: { wantsOutSinceTurn: currentTurn } }
-      );
+      setWantsOutIds.push(membership._id);
     }
     if (currentTurn - since < SUSTAIN_TURNS) continue;
 
@@ -781,6 +790,18 @@ async function processEnabledAlignmentTurn(
       now
     );
     defections++;
+  }
+  if (clearWantsOutIds.length > 0) {
+    await membershipsCol.updateMany(
+      { _id: { $in: clearWantsOutIds } },
+      { $set: { wantsOutSinceTurn: null } }
+    );
+  }
+  if (setWantsOutIds.length > 0) {
+    await membershipsCol.updateMany(
+      { _id: { $in: setWantsOutIds } },
+      { $set: { wantsOutSinceTurn: currentTurn } }
+    );
   }
 
   // Accession. A non-player nation that has held the join share in a bloc's pole
@@ -806,6 +827,7 @@ async function processEnabledAlignmentTurn(
   const blockedProposals = new Set(
     recentProposals.map((proposal) => `${proposal.organizationId}:${proposal.proposingCountryId}`)
   );
+  const newProposals: Array<Record<string, unknown>> = [];
   for (const [entityId, ready] of joinReadyByEntity) {
     const countryId = entityId as CountryId;
     // Players choose their own alliances; this is the NPP's autonomy only.
@@ -821,7 +843,7 @@ async function processEnabledAlignmentTurn(
       const def = await loadOrganizationDef(db, channel.organizationId);
       if (!def || !(await isOrganizationFoundedLive(db, def))) continue;
 
-      await proposalsCol.insertOne({
+      newProposals.push({
         _id: new ObjectId(),
         organizationId: channel.organizationId,
         proposingCountryId: countryId,
@@ -834,10 +856,13 @@ async function processEnabledAlignmentTurn(
         // run IS its decision — so the domestic gate is pre-satisfied and the
         // org's member vote is left as the only live gate.
         domesticApproved: true,
-      } as never);
+      });
       blockedProposals.add(proposalKey);
       joinRequests++;
     }
+  }
+  if (newProposals.length > 0) {
+    await proposalsCol.insertMany(newProposals as never[], { ordered: false });
   }
 
   // Plays whose target has no alignment row at all would otherwise sit pending

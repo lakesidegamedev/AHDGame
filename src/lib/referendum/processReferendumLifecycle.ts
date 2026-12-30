@@ -239,6 +239,24 @@ export async function processReferendumLifecycle(
   };
   const now = new Date();
   const snapshots: CampaignSnapshot[] = [];
+  const actuatingBillIds = [
+    ...new Map(
+      active
+        .filter((ref) => ref.status === "actuating")
+        .flatMap((ref) => [ref.westminsterBillId, ref.dailBillId])
+        .filter((id): id is NonNullable<typeof id> => id != null)
+        .map((id) => [id.toString(), id])
+    ).values(),
+  ];
+  const billById = new Map<string, Bill>(
+    actuatingBillIds.length > 0
+      ? (
+          await billsCollection(db)
+            .find({ _id: { $in: actuatingBillIds } })
+            .toArray()
+        ).map((bill) => [bill._id!.toString(), bill])
+      : []
+  );
 
   for (const ref of active) {
     const id = String(ref._id);
@@ -468,12 +486,9 @@ export async function processReferendumLifecycle(
       // open to players when the referendum passed also gets a Dáil consent
       // bill; a dormant Ireland does not block the UK-side process.
       if (ref.kind === "reunification" && ref.westminsterBillId != null) {
-        const [westminster, dail] = await Promise.all([
-          billsCollection(db).findOne({ _id: ref.westminsterBillId }),
-          ref.dailBillId != null
-            ? billsCollection(db).findOne({ _id: ref.dailBillId })
-            : Promise.resolve(null),
-        ]);
+        const westminster = billById.get(ref.westminsterBillId.toString()) ?? null;
+        const dail =
+          ref.dailBillId != null ? (billById.get(ref.dailBillId.toString()) ?? null) : null;
         const dailRequired = ref.dailBillId != null;
         const billPassed = (b: Bill | null) =>
           b != null && (b.status === "signed" || b.enactedAt != null);
@@ -518,7 +533,12 @@ export async function processReferendumLifecycle(
           }
         }
         if (Object.keys(announce).length > 0) {
-          await refs.updateOne({ _id: ref._id }, { $set: { ...announce, updatedAt: now } });
+          statusWrites.push({
+            updateOne: {
+              filter: { _id: ref._id },
+              update: { $set: { ...announce, updatedAt: now } },
+            },
+          });
         }
 
         if (billPassed(westminster) && (!dailRequired || billPassed(dail))) {
@@ -534,7 +554,7 @@ export async function processReferendumLifecycle(
       // Passed → secede via `secedeRegion`; failed/withdrawn/missing → cancel (no
       // cooldown, the popular vote stands); still voting → wait.
       if (ref.kind === "independence" && ref.westminsterBillId != null) {
-        const westminster = await billsCollection(db).findOne({ _id: ref.westminsterBillId });
+        const westminster = billById.get(ref.westminsterBillId.toString()) ?? null;
         const billPassed = (b: Bill | null) =>
           b != null && (b.status === "signed" || b.enactedAt != null);
         const billFailed = (b: Bill | null) =>
@@ -555,10 +575,12 @@ export async function processReferendumLifecycle(
             kind: "consent",
             summary: `${capitalize(independenceCopy(ref.regionId, () => undefined).body)} ${passed ? "passed" : "rejected"} the consent bill.`,
           }).catch(() => {});
-          await refs.updateOne(
-            { _id: ref._id },
-            { $set: { westminsterBillAnnounced: true, updatedAt: now } }
-          );
+          statusWrites.push({
+            updateOne: {
+              filter: { _id: ref._id },
+              update: { $set: { westminsterBillAnnounced: true, updatedAt: now } },
+            },
+          });
         }
 
         if (billPassed(westminster)) {

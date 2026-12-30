@@ -558,10 +558,17 @@ async function retireNationalRemnants(
     }>({ countryId: absorbed })
     .toArray();
 
+  const deleteOfficialIds: ObjectId[] = [];
+  const updateOfficialOps: Array<{
+    updateOne: {
+      filter: { _id: ObjectId };
+      update: { $set: { countryId: CountryId; officeType: string; updatedAt: Date } };
+    };
+  }> = [];
   for (const official of remnants) {
     const target = remapOffice(absorbed, survivor, official.officeType);
     if (target === null) {
-      await electedOfficialsCollection<Document>(db).deleteOne({ _id: official._id });
+      deleteOfficialIds.push(official._id);
       if (official.characterId || official.nppId) {
         await captureOfficeTransition({
           db,
@@ -575,10 +582,12 @@ async function retireNationalRemnants(
       }
       continue;
     }
-    await electedOfficialsCollection<Document>(db).updateOne(
-      { _id: official._id },
-      { $set: { countryId: survivor, officeType: target, updatedAt: now } }
-    );
+    updateOfficialOps.push({
+      updateOne: {
+        filter: { _id: official._id },
+        update: { $set: { countryId: survivor, officeType: target, updatedAt: now } },
+      },
+    });
     if (official.characterId || official.nppId) {
       await captureOfficeTransition({
         db,
@@ -599,6 +608,16 @@ async function retireNationalRemnants(
         turn: params.currentTurn,
       });
     }
+  }
+  if (deleteOfficialIds.length > 0) {
+    await electedOfficialsCollection<Document>(db).deleteMany({
+      _id: { $in: deleteOfficialIds },
+    });
+  }
+  if (updateOfficialOps.length > 0) {
+    await electedOfficialsCollection<Document>(db).bulkWrite(updateOfficialOps, {
+      ordered: false,
+    });
   }
 
   // THE LOSING GOVERNMENT FALLS. The winner is the shell, so its council is

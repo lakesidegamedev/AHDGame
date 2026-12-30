@@ -81,6 +81,36 @@ export async function processStateBillVoting(ctx: NPPContext): Promise<number> {
     }
   }
 
+  const billOps: Array<{
+    updateOne: {
+      filter: { _id: (typeof activeStateBills)[number]["_id"] };
+      update: { $set: Record<string, unknown>; $inc: Record<string, number> };
+    };
+  }> = [];
+  const allPredictionOps: Array<{
+    updateOne: {
+      filter: {
+        nppId: import("mongodb").ObjectId;
+        stateBillId: (typeof activeStateBills)[number]["_id"];
+      };
+      update: {
+        $set: {
+          computedAtTurn: number;
+          forces: { ideology: number; whip: number; district: number; donors: number };
+          donorsLabel: string;
+          verdict: CrossPressureVerdict;
+          resolvedVote: "for" | "against" | "abstain";
+          updatedAt: Date;
+        };
+        $setOnInsert: {
+          nppId: import("mongodb").ObjectId;
+          stateBillId: (typeof activeStateBills)[number]["_id"];
+          createdAt: Date;
+        };
+      };
+      upsert: true;
+    };
+  }> = [];
   for (const bill of activeStateBills) {
     const state = statesById.get(bill.stateId);
     if (!state) continue;
@@ -222,36 +252,42 @@ export async function processStateBillVoting(ctx: NPPContext): Promise<number> {
       incFields.votesAbstain = incAbstain;
     }
 
-    await stateBillsCollection(db).updateOne(
-      { _id: bill._id },
-      { $set: setFields, $inc: incFields }
-    );
+    billOps.push({
+      updateOne: {
+        filter: { _id: bill._id },
+        update: { $set: setFields, $inc: incFields },
+      },
+    });
 
-    if (predictionOps.length > 0) {
-      await nppVotePredictionsCollection(db).bulkWrite(
-        predictionOps.map((op) => ({
-          updateOne: {
-            filter: { nppId: op.nppId, stateBillId: bill._id },
-            update: {
-              $set: {
-                computedAtTurn: currentTurn,
-                forces: op.forces,
-                donorsLabel: op.donorsLabel,
-                verdict: op.verdict,
-                resolvedVote: op.resolvedVote,
-                updatedAt: now,
-              },
-              $setOnInsert: {
-                nppId: op.nppId,
-                stateBillId: bill._id,
-                createdAt: now,
-              },
+    for (const op of predictionOps) {
+      allPredictionOps.push({
+        updateOne: {
+          filter: { nppId: op.nppId, stateBillId: bill._id },
+          update: {
+            $set: {
+              computedAtTurn: currentTurn,
+              forces: op.forces,
+              donorsLabel: op.donorsLabel,
+              verdict: op.verdict,
+              resolvedVote: op.resolvedVote,
+              updatedAt: now,
             },
-            upsert: true,
+            $setOnInsert: {
+              nppId: op.nppId,
+              stateBillId: bill._id,
+              createdAt: now,
+            },
           },
-        }))
-      );
+          upsert: true,
+        },
+      });
     }
+  }
+  if (billOps.length > 0) {
+    await stateBillsCollection(db).bulkWrite(billOps, { ordered: false });
+  }
+  if (allPredictionOps.length > 0) {
+    await nppVotePredictionsCollection(db).bulkWrite(allPredictionOps, { ordered: false });
   }
 
   return votesCast;

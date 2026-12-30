@@ -35,7 +35,8 @@ describe("withdrawInactiveCandidates — campaign archival", () => {
     db.collection("electionCandidates");
     db.collection("characters");
     db.collection("campaigns");
-    db.collectionMocks.campaigns!.updateMany.mockResolvedValue({ modifiedCount: 1 });
+    stubFind("campaigns", []);
+    db.collectionMocks.campaigns!.bulkWrite.mockResolvedValue({ modifiedCount: 1 });
   });
 
   it("archives the campaign of a candidate withdrawn for inactivity", async () => {
@@ -46,8 +47,9 @@ describe("withdrawInactiveCandidates — campaign archival", () => {
     const result = await withdrawInactiveCandidates(db as unknown as Db, NOW);
 
     expect(result.withdrawn).toBe(1);
-    expect(db.collectionMocks.campaigns!.updateMany).toHaveBeenCalled();
-    const [filter, update] = db.collectionMocks.campaigns!.updateMany.mock.calls[0];
+    expect(db.collectionMocks.campaigns!.bulkWrite).toHaveBeenCalled();
+    const { filter, update } =
+      db.collectionMocks.campaigns!.bulkWrite.mock.calls[0][0][0].updateMany;
     expect(filter.electionId).toEqual(electionId);
     expect(filter.candidateId.$in.map(String)).toContain(characterId.toString());
     expect(update.$set.status).toBe("archived");

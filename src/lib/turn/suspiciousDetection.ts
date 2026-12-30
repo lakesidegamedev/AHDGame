@@ -1346,6 +1346,14 @@ export async function processSuspiciousDetection(
   let flagged = 0;
   let cleared = 0;
   const deleted = 0;
+  const resolveCharIds: ObjectId[] = [];
+  const replaceOps: Array<{
+    replaceOne: {
+      filter: { characterId: ObjectId };
+      replacement: SuspiciousCharacter;
+      upsert: true;
+    };
+  }> = [];
 
   for (const charIdStr of candidateIds) {
     const char = charMap.get(charIdStr);
@@ -1403,19 +1411,7 @@ export async function processSuspiciousDetection(
     // Move to resolved pool if clean and no active suppressions (instead of deleting)
     if (newFlags.length === 0 && activeSuppressed.length === 0) {
       if (existing && existing.pool !== "resolved") {
-        await suspiciousCharactersCollection<Document>(db).updateOne(
-          { characterId: char._id },
-          {
-            $set: {
-              flags: [],
-              flagCount: 0,
-              highestSeverity: "low",
-              lastUpdated: now,
-              pool: "resolved",
-              dismissed: true,
-            },
-          }
-        );
+        resolveCharIds.push(char._id);
         cleared++;
       }
       continue;
@@ -1449,12 +1445,34 @@ export async function processSuspiciousDetection(
       suppressedFlags: activeSuppressed.length > 0 ? activeSuppressed : undefined,
     };
 
-    await suspiciousCharactersCollection<Document>(db).replaceOne({ characterId: char._id }, doc, {
-      upsert: true,
+    replaceOps.push({
+      replaceOne: {
+        filter: { characterId: char._id },
+        replacement: doc,
+        upsert: true,
+      },
     });
 
     if (newFlags.length > 0) flagged++;
     else cleared++;
+  }
+  if (resolveCharIds.length > 0) {
+    await suspiciousCharactersCollection<Document>(db).updateMany(
+      { characterId: { $in: resolveCharIds } },
+      {
+        $set: {
+          flags: [],
+          flagCount: 0,
+          highestSeverity: "low",
+          lastUpdated: now,
+          pool: "resolved",
+          dismissed: true,
+        },
+      }
+    );
+  }
+  if (replaceOps.length > 0) {
+    await suspiciousCharactersCollection<Document>(db).bulkWrite(replaceOps, { ordered: false });
   }
 
   return { flagged, cleared, deleted };

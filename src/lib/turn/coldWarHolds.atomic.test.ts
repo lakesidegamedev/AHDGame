@@ -46,7 +46,7 @@ describe("proxy outcome effects and terminal state", () => {
   it.each([
     { collection: "conflicts", op: "updateOne" as const },
     { collection: "organizationMemberships", op: "updateOne" as const },
-    { collection: "countryAlignments", op: "updateOne" as const },
+    { collection: "countryAlignments", op: "bulkWrite" as const },
     { collection: "bankMoneyMoves", op: "insertOne" as const },
   ])("retries a landed $collection.$op", async (point) => {
     const { db, memory } = fixture();

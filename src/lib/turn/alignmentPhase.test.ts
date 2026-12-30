@@ -396,7 +396,7 @@ describe("processAlignmentTurn", () => {
     const r = await processAlignmentTurn(db as unknown as Db, 200);
 
     expect(r.rowsHealed).toBe(1);
-    const doc = db.collection("countryAlignments").insertOne.mock.calls[0]![0] as {
+    const doc = db.collection("countryAlignments").insertMany.mock.calls[0]![0][0] as {
       entityId: string;
       shares: Record<string, number>;
       nonAligned: number;
@@ -420,7 +420,7 @@ describe("processAlignmentTurn", () => {
     const r = await processAlignmentTurn(db as unknown as Db, 200);
 
     expect(r.rowsHealed).toBe(1);
-    const doc = db.collection("countryAlignments").insertOne.mock.calls[0]![0] as {
+    const doc = db.collection("countryAlignments").insertMany.mock.calls[0]![0][0] as {
       entityId: string;
     };
     expect(doc.entityId).toBe("CA");
@@ -975,7 +975,7 @@ describe("processAlignmentTurn", () => {
     const r = await processAlignmentTurn(db as unknown as Db, 100);
 
     expect(r.defections).toBe(0);
-    const call = db.collection("organizationMemberships").updateOne.mock.calls[0]!;
+    const call = db.collection("organizationMemberships").updateMany.mock.calls[0]!;
     expect((call[1] as { $set: { wantsOutSinceTurn: number } }).$set.wantsOutSinceTurn).toBe(100);
   });
 
@@ -994,7 +994,7 @@ describe("processAlignmentTurn", () => {
     const r = await processAlignmentTurn(db as unknown as Db, 100);
 
     expect(r.defections).toBe(0);
-    const call = db.collection("organizationMemberships").updateOne.mock.calls[0]!;
+    const call = db.collection("organizationMemberships").updateMany.mock.calls[0]!;
     expect((call[1] as { $set: { wantsOutSinceTurn: null } }).$set.wantsOutSinceTurn).toBeNull();
   });
 
@@ -1004,7 +1004,7 @@ describe("processAlignmentTurn", () => {
     const r = await processAlignmentTurn(db as unknown as Db, 100);
 
     expect(r.defections).toBe(0);
-    expect(db.collection("organizationMemberships").updateOne).not.toHaveBeenCalled();
+    expect(db.collection("organizationMemberships").updateMany).not.toHaveBeenCalled();
   });
 
   it("reads the share in the org's own pole, not the nation's best pole", async () => {
@@ -1056,7 +1056,7 @@ describe("processAlignmentTurn", () => {
 
     expect(r.defections).toBe(0);
     expect(vi.mocked(removeOrganizationMembership)).not.toHaveBeenCalled();
-    expect(db.collection("organizationMemberships").updateOne).not.toHaveBeenCalled();
+    expect(db.collection("organizationMemberships").updateMany).not.toHaveBeenCalled();
   });
 
   /** A nation firmly Western, join-ready since turn 1. */
@@ -1076,8 +1076,8 @@ describe("processAlignmentTurn", () => {
     const r = await processAlignmentTurn(db as unknown as Db, 100);
 
     expect(r.joinRequests).toBeGreaterThanOrEqual(1);
-    const proposal = db.collection("organizationMembershipProposals").insertOne.mock
-      .calls[0]![0] as {
+    const proposal = db.collection("organizationMembershipProposals").insertMany.mock
+      .calls[0]![0][0] as {
       proposingCountryId: string;
       status: string;
       domesticApproved: boolean;
@@ -1092,7 +1092,7 @@ describe("processAlignmentTurn", () => {
     alignments([joinReadyRow({ joinReadySince: { WEST: 90 } })]);
     const r = await processAlignmentTurn(db as unknown as Db, 100); // only 10 turns
     expect(r.joinRequests).toBe(0);
-    expect(db.collection("organizationMembershipProposals").insertOne).not.toHaveBeenCalled();
+    expect(db.collection("organizationMembershipProposals").insertMany).not.toHaveBeenCalled();
   });
 
   it("never asks on a player's behalf — they choose their own alliances", async () => {
@@ -1117,8 +1117,8 @@ describe("processAlignmentTurn", () => {
     // NATO is skipped; the Commonwealth channel is still open to it.
     const asked = db
       .collection("organizationMembershipProposals")
-      .insertOne.mock.calls.map(
-        (c: unknown[]) => (c[0] as { organizationId: string }).organizationId
+      .insertMany.mock.calls.flatMap((c: unknown[]) =>
+        (c[0] as Array<{ organizationId: string }>).map((p) => p.organizationId)
       );
     expect(asked).not.toContain("NATO");
     expect(r.joinRequests).toBe(asked.length);
@@ -1164,7 +1164,7 @@ describe("processAlignmentTurn", () => {
     const r = await processAlignmentTurn(db as unknown as Db, 600);
 
     expect(r.joinRequests).toBe(0);
-    expect(db.collection("organizationMembershipProposals").insertOne).not.toHaveBeenCalled();
+    expect(db.collection("organizationMembershipProposals").insertMany).not.toHaveBeenCalled();
   });
 
   it("still asks on behalf of an entity that is simply not a registered country", async () => {
@@ -1256,8 +1256,8 @@ describe("processAlignmentTurn", () => {
 
     const asked = db
       .collection("organizationMembershipProposals")
-      .insertOne.mock.calls.map(
-        (c: unknown[]) => (c[0] as { organizationId: string }).organizationId
+      .insertMany.mock.calls.flatMap((c: unknown[]) =>
+        (c[0] as Array<{ organizationId: string }>).map((p) => p.organizationId)
       );
     expect(asked).toEqual(["NATO"]);
     expect(r.joinRequests).toBe(1);
@@ -1271,7 +1271,7 @@ describe("processAlignmentTurn", () => {
     expect(r.defections).toBe(0);
     expect(vi.mocked(removeOrganizationMembership)).not.toHaveBeenCalled();
     // No clock is even started for it.
-    expect(db.collection("organizationMemberships").updateOne).not.toHaveBeenCalled();
+    expect(db.collection("organizationMemberships").updateMany).not.toHaveBeenCalled();
   });
 
   it("lets a nation in crisis move further than one that is not", async () => {
@@ -1363,7 +1363,7 @@ describe("processAlignmentTurn", () => {
     const r = await processAlignmentTurn(db as unknown as Db, 4);
 
     expect(r.crisesOpened).toBe(1);
-    const doc = db.collection("alignmentCrises").insertOne.mock.calls[0]![0] as {
+    const doc = db.collection("alignmentCrises").insertMany.mock.calls[0]![0][0] as {
       targetEntityId: string;
       kind: string;
     };

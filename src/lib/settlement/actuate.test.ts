@@ -810,6 +810,8 @@ describe("actuateSettlementOutcome", () => {
     await actuateSettlementOutcome(db as unknown as Db, crisis({ outcome: "challenger" }), 470);
     // The region sweep matches on `state`, and this office carries none, so it
     // would otherwise sit for ever on a dissolved country.
-    expect(prime(db, "electedOfficials").deleteOne).toHaveBeenCalledWith({ _id: chairman });
+    expect(prime(db, "electedOfficials").deleteMany).toHaveBeenCalledWith({
+      _id: { $in: [chairman] },
+    });
   });
 });

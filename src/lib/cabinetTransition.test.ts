@@ -55,6 +55,7 @@ function makeMockDb({
         .mockResolvedValue(characters.filter((c) => filter._id.$in.some((id) => id.equals(c._id)))),
     })),
     updateOne: vi.fn().mockResolvedValue({ modifiedCount: 1 }),
+    bulkWrite: vi.fn().mockResolvedValue({ modifiedCount: 1 }),
   };
   const electedOfficialsCol = {
     find: vi.fn().mockImplementation((filter: { characterId: { $in: ObjectId[] } }) => ({
@@ -200,11 +201,18 @@ describe("clearCabinetOnTransition", () => {
 
     await clearCabinetOnTransition(db as any, "DE");
 
-    expect(characterCol.updateOne).toHaveBeenCalledWith(
-      { _id: charId },
-      expect.objectContaining({
-        $set: expect.objectContaining({ currentOffice: { type: "bundestag", state: "BY" } }),
-      })
+    expect(characterCol.bulkWrite).toHaveBeenCalledWith(
+      [
+        {
+          updateOne: {
+            filter: { _id: charId },
+            update: expect.objectContaining({
+              $set: expect.objectContaining({ currentOffice: { type: "bundestag", state: "BY" } }),
+            }),
+          },
+        },
+      ],
+      { ordered: false }
     );
   });
 
@@ -230,9 +238,16 @@ describe("clearCabinetOnTransition", () => {
 
     await clearCabinetOnTransition(db as any, "IE");
 
-    expect(characterCol.updateOne).toHaveBeenCalledWith(
-      { _id: charId },
-      expect.objectContaining({ $unset: { currentOffice: "" } })
+    expect(characterCol.bulkWrite).toHaveBeenCalledWith(
+      [
+        {
+          updateOne: {
+            filter: { _id: charId },
+            update: expect.objectContaining({ $unset: { currentOffice: "" } }),
+          },
+        },
+      ],
+      { ordered: false }
     );
   });
 
@@ -254,7 +269,7 @@ describe("clearCabinetOnTransition", () => {
 
     await clearCabinetOnTransition(db as any, "DE");
 
-    expect(characterCol.updateOne).not.toHaveBeenCalled();
+    expect(characterCol.bulkWrite).not.toHaveBeenCalled();
   });
 
   it("clears CN (one-party state) cabinet on transition", async () => {
@@ -296,11 +311,18 @@ describe("clearCabinetOnTransition", () => {
 
     await clearCabinetOnTransition(db as any, "US");
 
-    expect(characterCol.updateOne).toHaveBeenCalledWith(
-      { _id: charId },
-      expect.objectContaining({
-        $set: expect.objectContaining({ currentOffice: { type: "senate", state: "NY" } }),
-      })
+    expect(characterCol.bulkWrite).toHaveBeenCalledWith(
+      [
+        {
+          updateOne: {
+            filter: { _id: charId },
+            update: expect.objectContaining({
+              $set: expect.objectContaining({ currentOffice: { type: "senate", state: "NY" } }),
+            }),
+          },
+        },
+      ],
+      { ordered: false }
     );
   });
   it("keeps the Commons constituency when restoring a cleared UK minister's seat", async () => {
@@ -323,18 +345,25 @@ describe("clearCabinetOnTransition", () => {
 
     await clearCabinetOnTransition(db as any, "UK");
 
-    expect(characterCol.updateOne).toHaveBeenCalledWith(
-      { _id: charId },
-      expect.objectContaining({
-        $set: expect.objectContaining({
-          currentOffice: {
-            type: "commons",
-            state: "UK-SE",
-            constituency: "Reading Central",
-            constituencyId: "reading-central",
+    expect(characterCol.bulkWrite).toHaveBeenCalledWith(
+      [
+        {
+          updateOne: {
+            filter: { _id: charId },
+            update: expect.objectContaining({
+              $set: expect.objectContaining({
+                currentOffice: {
+                  type: "commons",
+                  state: "UK-SE",
+                  constituency: "Reading Central",
+                  constituencyId: "reading-central",
+                },
+              }),
+            }),
           },
-        }),
-      })
+        },
+      ],
+      { ordered: false }
     );
   });
 });

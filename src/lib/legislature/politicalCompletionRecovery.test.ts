@@ -295,7 +295,7 @@ describe("remaining political interruption recovery", () => {
   it("restores Canada ministers and their elected offices atomically", async () => {
     seedCabinet();
     const saved = snapshot();
-    fault = "characters.updateOne";
+    fault = "characters.bulkWrite";
     await expect(clearCabinetOnTransition(db, "CA")).rejects.toThrow("interrupted resolution");
     assertRestored(saved);
     retryCallback = true;
@@ -480,7 +480,7 @@ describe("remaining political interruption recovery", () => {
       actingExpiresOnTurn: 100,
     });
     const saved = snapshot();
-    fault = "characters.updateOne";
+    fault = "characters.bulkWrite";
     await expect(expireLapsedActingAppointments(db, 100)).rejects.toThrow("interrupted resolution");
     assertRestored(saved);
     retryCallback = true;

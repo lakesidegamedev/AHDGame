@@ -30,11 +30,9 @@ describe("closeDueCrises", () => {
     const r = await closeDueCrises(db as unknown as Db, { currentTurn: 12 });
 
     expect(r.crisesResolved).toBe(1);
-    const set = (
-      db.collection("alignmentCrises").updateOne.mock.calls[0]![1] as {
-        $set: { status: string; resolvedTurn: number };
-      }
-    ).$set;
+    const [filter, update] = db.collection("alignmentCrises").updateMany.mock.calls[0]!;
+    expect((filter as { _id: { $in: string[] } })._id.$in).toEqual(["c1"]);
+    const set = (update as { $set: { status: string; resolvedTurn: number } }).$set;
     expect(set.status).toBe("resolved");
     expect(set.resolvedTurn).toBe(12);
   });
@@ -78,9 +76,9 @@ describe("openDueCrises", () => {
   const opened = () =>
     db
       .collection("alignmentCrises")
-      .insertOne.mock.calls.map(
+      .insertMany.mock.calls.flatMap(
         (c: unknown[]) =>
-          c[0] as { kind: string; targetEntityId: string; retargetedFrom: string | null }
+          c[0] as Array<{ kind: string; targetEntityId: string; retargetedFrom: string | null }>
       );
 
   beforeEach(() => {

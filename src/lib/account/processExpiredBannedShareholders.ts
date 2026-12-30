@@ -91,15 +91,39 @@ export async function processExpiredBannedShareholders(
   let listingsCancelled = 0;
   let offersCancelled = 0;
 
+  const allCharIds = characters.map((c) => c._id);
+  const allCeoCorps = allCharIds.length
+    ? await corporationsCollection(db)
+        .find({ ceoId: { $in: allCharIds } }, { projection: { _id: 1, ceoId: 1 } })
+        .toArray()
+    : [];
+  const ceoCorpsByCharId = new Map<string, typeof allCeoCorps>();
+  for (const corp of allCeoCorps) {
+    if (!corp.ceoId) continue;
+    const key = corp.ceoId.toString();
+    const list = ceoCorpsByCharId.get(key) ?? [];
+    list.push(corp);
+    ceoCorpsByCharId.set(key, list);
+  }
+  const processedUserIds: ObjectId[] = [];
+  const vacateAllCharIds: ObjectId[] = [];
+  const vacatedCeoCorps: typeof allCeoCorps = [];
+
   for (const user of expiredBannedUsers) {
     const characterIds = charIdsByUser.get(user._id.toString()) ?? [];
     charactersProcessed += characterIds.length;
 
-    const ceoCorps = characterIds.length
-      ? await corporationsCollection(db)
-          .find({ ceoId: { $in: characterIds } }, { projection: { _id: 1, ceoId: 1 } })
-          .toArray()
-      : [];
+    const seenCorpIds = new Set<string>();
+    const ceoCorps: typeof allCeoCorps = [];
+    for (const cid of characterIds) {
+      for (const corp of ceoCorpsByCharId.get(cid.toString()) ?? []) {
+        const corpKey = corp._id.toString();
+        if (!seenCorpIds.has(corpKey)) {
+          seenCorpIds.add(corpKey);
+          ceoCorps.push(corp);
+        }
+      }
+    }
     const ceoCorpIds = [
       ...new Set(
         [
@@ -148,34 +172,43 @@ export async function processExpiredBannedShareholders(
     }
 
     if (characterIds.length > 0) {
-      const ceoVacateRes = await corporationsCollection(db).updateMany(
-        { ceoId: { $in: characterIds }, ceoVacant: { $ne: true } },
-        {
-          $set: {
-            ceoVacant: true,
-            ceoVacantSinceTurn: currentTurn,
-            updatedAt: now,
-          },
-          $unset: { ceoId: "", userId: "" },
-        }
-      );
-      ceoCorpsVacated += ceoVacateRes.modifiedCount ?? 0;
-
-      for (const corp of ceoCorps) {
-        if (corp.ceoId) {
-          await closeCeoTenure(db, corp._id, { holderId: corp.ceoId, turn: currentTurn });
-        }
-      }
-
-      const pendingRes = await corporationsCollection(db).updateMany(
-        { pendingCeoCharacterId: { $in: characterIds } },
-        { $unset: { pendingCeoCharacterId: "" }, $set: { updatedAt: now } }
-      );
-      pendingCeoOffersCleared += pendingRes.modifiedCount ?? 0;
+      vacateAllCharIds.push(...characterIds);
+      vacatedCeoCorps.push(...ceoCorps);
     }
 
-    await usersCollection(db).updateOne(
-      { _id: user._id, isBanned: true },
+    processedUserIds.push(user._id);
+  }
+
+  if (vacateAllCharIds.length > 0) {
+    const ceoVacateRes = await corporationsCollection(db).updateMany(
+      { ceoId: { $in: vacateAllCharIds }, ceoVacant: { $ne: true } },
+      {
+        $set: {
+          ceoVacant: true,
+          ceoVacantSinceTurn: currentTurn,
+          updatedAt: now,
+        },
+        $unset: { ceoId: "", userId: "" },
+      }
+    );
+    ceoCorpsVacated += ceoVacateRes.modifiedCount ?? 0;
+
+    for (const corp of vacatedCeoCorps) {
+      if (corp.ceoId) {
+        await closeCeoTenure(db, corp._id, { holderId: corp.ceoId, turn: currentTurn });
+      }
+    }
+
+    const pendingRes = await corporationsCollection(db).updateMany(
+      { pendingCeoCharacterId: { $in: vacateAllCharIds } },
+      { $unset: { pendingCeoCharacterId: "" }, $set: { updatedAt: now } }
+    );
+    pendingCeoOffersCleared += pendingRes.modifiedCount ?? 0;
+  }
+
+  if (processedUserIds.length > 0) {
+    await usersCollection(db).updateMany(
+      { _id: { $in: processedUserIds }, isBanned: true },
       {
         $set: { bannedShareReleaseProcessedAt: now, updatedAt: now },
         $unset: { bannedShareReleaseCorporationIds: "" },
