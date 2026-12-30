@@ -511,6 +511,11 @@ export function renderCorporationDetailPageView(
                         countryId={corporation.countryId}
                         logisticsStrength={corporation.logisticsStrength}
                         sprawlSlots={corporation.sprawlSlots}
+                        activeIndustryCount={
+                          corporation.singleIndustryCreditEnabled
+                            ? corporation.activeIndustryCount
+                            : undefined
+                        }
                         onAbandonSector={handleAbandonSector}
                         abandoningSectorId={abandoningSectorId}
                         onMothballSector={handleSectorMothball}

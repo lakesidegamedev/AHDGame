@@ -309,6 +309,10 @@ export interface CorporationDetail {
   managementOverheadPp?: number;
   /** Size-weighted site slots sprawl was charged on last turn. */
   sprawlSlots?: number;
+  /** Industries with at least one site that is not cold-stowed. */
+  activeIndustryCount?: number;
+  /** This world gives single-industry corporations a running cost credit. */
+  singleIndustryCreditEnabled?: boolean;
   rdBudget: number;
   rdScore: number;
   /** Absent for outside viewers of a private corporation (redacted). */
