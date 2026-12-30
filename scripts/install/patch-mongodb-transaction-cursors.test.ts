@@ -71,7 +71,7 @@ describe("pinned Mongo transaction cursor compatibility", () => {
       buildOptions(path, { tailable: true, awaitData: true, omitMaxTimeMS: true })
     ).toMatchObject({ omitMaxTimeMS: true });
   });
-  it.each(["7.7.0", "7.8.0"])(
+  it.each(["7.7.0", "7.8.0", "7.10.1"])(
     "accepts the reviewed %s source and preserves cursor deadlines",
     (version) => {
       const { root, path } = fixture(version);
