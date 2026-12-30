@@ -243,16 +243,25 @@ export async function loadCountryCentralBankDetail(params: {
     return { ok: false as const, status: 404, error: "Country not found" };
   }
 
-  const [gameState, { bankId, memberCountries, intorgId }] = await Promise.all([
+  const [gameState, { bankId, memberCountries, intorgId }, nationalBudget] = await Promise.all([
     getGameStateCore(db),
     getCentralBankScope(db, countryId),
+    federalBudgetCollection(db).findOne(
+      { _id: getNationalBudgetId(countryId) } as { _id: "federal" },
+      { projection: { _id: 1 } }
+    ),
   ]);
+  // The turn reads every bank on record, so viewing a country that is not in
+  // this world must not add one.
   const bank = await centralBanksCollection(db).findOneAndUpdate(
     { _id: bankId },
     buildCentralBankBootstrapUpdate(countryId, bankId, intorgId, undefined, gameState?.currentYear),
-    { upsert: true, returnDocument: "after" }
+    { upsert: nationalBudget != null, returnDocument: "after" }
   );
 
+  if (!bank && !nationalBudget) {
+    return { ok: false as const, status: 404, error: "This country has no central bank yet" };
+  }
   if (!bank) {
     return { ok: false as const, status: 500, error: "Failed to load central bank" };
   }
