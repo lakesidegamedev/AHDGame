@@ -409,7 +409,7 @@ export function compileCompensationDefect(spec: CompensationSpec): Defect {
       status: "not-needed",
       note: "compensation repays players for a runtime defect; the defect's own fix carries any seed question",
     },
-    envs: ["dev", "sandbox", "prod"],
+    envs: ["dev", "sandbox", "prod", "world"],
     idempotent: true,
     // Credits deliberately create money: an owner-approved repayment. A
     // receipt-only run moves none.
