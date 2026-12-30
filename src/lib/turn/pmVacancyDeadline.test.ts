@@ -256,6 +256,27 @@ describe("processPMVacancyDeadlines", () => {
     expect(result.autoSnapsFired).toHaveLength(0);
   });
 
+  it("does not fire an auto-snap in a country that reformed from parliamentary to presidential", async () => {
+    stubDb({
+      currentTurn: 200,
+      govByCountry: {
+        CA: { status: "pending", pmVacancyDeadlineTurn: 200, snapElectionsUsed: 0 },
+      },
+      regionsByCountry: { CA: ["CA_ON"] },
+    });
+    db.collectionMocks["countryState"] = {
+      ...db.collection("countryState"),
+      findOne: vi.fn().mockResolvedValue({
+        _id: "CA",
+        countryId: "CA",
+        governmentType: "presidential",
+      }),
+    } as MockDb["collectionMocks"][string];
+    const result = await processPMVacancyDeadlines(new Date(), 200, db as unknown as Db);
+    expect(result.autoSnapsFired).toEqual([]);
+    expect(db.collectionMocks["elections"]!.insertMany).not.toHaveBeenCalled();
+  });
+
   it("skips countries with snapElectionsAllowed=false (US)", async () => {
     stubDb({
       currentTurn: 200,

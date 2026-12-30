@@ -35,7 +35,12 @@ import {
   tallyOverrideByChamber,
   type ChamberSeatMap,
 } from "@/lib/congress/vetoOverrideTally";
-import { getCountryConfig, type CountryId, type GovernmentType } from "@/lib/constants/countries";
+import {
+  getCountryConfig,
+  isParliamentarySystemForGovernmentType,
+  type CountryId,
+  type GovernmentType,
+} from "@/lib/constants/countries";
 import { meetsBillPassRule, resolveBillPassRule } from "@/lib/congress/billPassRule";
 import { buildNationalBillCountryScopeFilter } from "@/lib/legislature/nationalBillScope";
 import { billRequiresExecutiveAction } from "@/lib/internationalOrganizations/withdrawalBills";
@@ -43,6 +48,7 @@ import { recordAudit } from "@/lib/audit/recordAudit";
 import { applyEnactedBillEffects } from "@/lib/legislature/commands/applyEnactedBillEffects";
 import { claimStatusTransition } from "@/lib/turn/atomicClaim";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
+import { getLiveGovernmentType } from "@/lib/government/liveGovernmentType";
 import { createSystemNewsPost } from "@/lib/news";
 import { resolvePhaseVotes } from "./resolvePhaseVotes";
 import {
@@ -271,8 +277,14 @@ export async function runBillLifecycle(
   // Legislation freeze: skip the whole phase while this country's government is
   // still forming (e.g. UK S#17 - no bills resolve during a pending government).
   if (config.skipWhenGovPending) {
-    const gov = await getGovernmentFormationsCollection(db).findOne({ _id: config.country });
-    if (gov?.status === "pending") return result;
+    // Only a live parliamentary system waits for a prime minister. A country
+    // that reformed to a presidential republic keeps legislating while the old
+    // formation record is still pending.
+    const governmentType = await getLiveGovernmentType(db, config.country);
+    if (isParliamentarySystemForGovernmentType(governmentType)) {
+      const gov = await getGovernmentFormationsCollection(db).findOne({ _id: config.country });
+      if (gov?.status === "pending") return result;
+    }
   }
 
   const chamberStages = config.stages.filter(
