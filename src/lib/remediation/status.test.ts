@@ -2,7 +2,9 @@ import { describe, it, expect } from "vitest";
 import type { Db } from "mongodb";
 import { makeStrictInMemoryStore } from "@/lib/test-utils/inMemoryStore";
 import { defectStatus, formatMatrix, ledgerStatus, type EnvResolver } from "./status";
-import type { Defect, HealEnv } from "./types";
+import { compileAdhocDefect } from "./adhoc";
+import { DEFECTS } from "./registry";
+import { HEAL_ENVS, type Defect, type HealEnv } from "./types";
 
 const ENVS: HealEnv[] = ["dev", "sandbox", "prod"];
 
@@ -149,5 +151,20 @@ describe("formatMatrix", () => {
     expect(text).toContain("clean");
     expect(text).toContain("DIRTY 2");
     expect(text).toContain("[seed?]");
+  });
+});
+
+describe("World", () => {
+  it("can be repaired by hand-planned heals but not by older ones that never listed it", () => {
+    expect(HEAL_ENVS).toContain("world");
+    const adhoc = compileAdhocDefect({
+      description: "Correct an example title",
+      collection: "polls",
+      filter: { name: "Example" },
+      action: { kind: "set", set: { title: "Example" } },
+      expectedMax: 1,
+    });
+    expect(adhoc.envs).toContain("world");
+    expect(DEFECTS.every((defect) => !defect.envs.includes("world"))).toBe(true);
   });
 });
