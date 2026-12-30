@@ -11,6 +11,9 @@ import type { State } from "@/lib/db/types/state";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { electionsCollection } from "@/lib/db/repositories/elections";
+import { getCountryDisplayName } from "@/lib/country/countryDisplayNames";
+import { isPresidentialRunoff } from "@/lib/elections/rules/generalOnly";
+import type { CountryId } from "@/lib/constants/countriesCore";
 
 export interface WikiElectionSummary {
   id: string;
@@ -109,10 +112,15 @@ export async function GET(request: Request) {
         // 1991-default elections ending in real-world 2026).
         const year = resolveElectionYear(e, ctx);
         const stateName =
-          e.electionType === "president" ? "United States" : (stateMap.get(e.state) ?? e.state);
+          e.electionType === "president"
+            ? getCountryDisplayName((e.countryId ?? "US") as CountryId, gameState?.preset)
+            : e.electionType === "uachtaran"
+              ? "Ireland"
+              : (stateMap.get(e.state) ?? e.state);
+        const roundSuffix = isPresidentialRunoff(e) ? " (Runoff)" : "";
         const label =
           e.electionType === "president"
-            ? `${year} Presidential Election`
+            ? `${year} ${stateName} Presidential Election${roundSuffix}`
             : e.electionType === "governor"
               ? `${stateName} Governor`
               : e.electionType === "senate"
@@ -134,7 +142,7 @@ export async function GET(request: Request) {
                               : e.electionType === "seanad"
                                 ? `${stateName} Seanad Éireann`
                                 : e.electionType === "uachtaran"
-                                  ? `${year} Uachtarán Election`
+                                  ? `${year} Uachtarán Election${roundSuffix}`
                                   : e.electionType === "localCouncil"
                                     ? `${stateName} Local Council`
                                     : `${stateName} ${formatElectionTypeLabel(e.electionType, e.countryId)}`;

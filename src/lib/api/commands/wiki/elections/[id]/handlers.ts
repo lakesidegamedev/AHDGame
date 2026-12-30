@@ -9,6 +9,8 @@ import { getDb } from "@/lib/mongodb";
 import { resolveElectionYear } from "@/lib/utils/formatters";
 import { formatElectionTypeLabel } from "@/lib/utils/electionLabels";
 import { formatRaceRegion } from "@/lib/utils/raceLocationLabel";
+import { getCountryDisplayName } from "@/lib/country/countryDisplayNames";
+import { isPresidentialRunoff } from "@/lib/elections/rules/generalOnly";
 import { cycleAnchorContextFromGameState } from "@/lib/elections/cycleAnchorContext";
 import { getPrimaryWinnersForElection, type CountryId } from "@/lib/constants/countries";
 import type { PrimarySnapshot } from "@/lib/db/types/primarySnapshot";
@@ -211,9 +213,12 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
 
     const electionCountry = (election.countryId ?? "US") as CountryId;
     const stateName =
-      PRESIDENT_COUNTRY[election.electionType] ??
-      state?.name ??
-      (election.state ? formatRaceRegion(election.state, electionCountry) : "-");
+      election.electionType === "president"
+        ? getCountryDisplayName(electionCountry, gameState?.preset)
+        : (PRESIDENT_COUNTRY[election.electionType] ??
+          state?.name ??
+          (election.state ? formatRaceRegion(election.state, electionCountry) : "-"));
+    const roundSuffix = isPresidentialRunoff(election) ? " (Runoff)" : "";
     const typeLabel =
       election.electionType === "senate"
         ? `Senate Class ${election.senateClass ?? "?"}`
@@ -258,7 +263,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
         totalSeats: election.totalSeats ?? null,
         endTime: election.endTime?.toISOString() ?? null,
         year,
-        label: `${year} ${stateName} ${typeLabel}`,
+        label: `${year} ${stateName} ${typeLabel}${roundSuffix}`,
         primaryResults,
         primarySnapshotHistory,
         generalResults,
