@@ -6,6 +6,7 @@ import {
   type NppOperatorObservation,
 } from "./rules";
 import { nppOperatorDiagnosticsCollection } from "@/lib/db/repositories/nppOperatorDiagnostics";
+import { logger } from "@/lib/observability/logger";
 
 export const NPP_OPERATOR_TELEMETRY_COLLECTION = "nppOperatorDiagnostics";
 export const NPP_OPERATOR_TELEMETRY_RETENTION_TURNS = 48;
@@ -42,6 +43,6 @@ export async function recordNppOperatorObservationsBestEffort(
       turn: { $lt: Math.max(0, turn - NPP_OPERATOR_TELEMETRY_RETENTION_TURNS + 1) },
     });
   } catch (error) {
-    console.warn("[npp-operator-telemetry] Failed to record observations", error);
+    logger.warn("npp-operator-telemetry", "Failed to record observations", { error: error });
   }
 }

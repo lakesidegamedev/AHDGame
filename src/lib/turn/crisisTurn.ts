@@ -52,6 +52,7 @@ import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSecto
 import { crisesCollection } from "@/lib/db/repositories/crises";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
 import { crisisInteractionsCollection } from "@/lib/db/repositories/crisisInteractions";
+import { logger } from "@/lib/observability/logger";
 
 /** Trim to a max length on a word boundary, appending an ellipsis when cut. */
 function truncate(s: string | undefined | null, max: number): string {
@@ -233,7 +234,7 @@ export async function processCrisisTurn(
     try {
       await autoResolveCrisisInteraction(db, interaction._id);
     } catch (error) {
-      console.error(`[crisisTurn] auto-resolve of interaction ${interaction._id} failed:`, error);
+      logger.error("crisisTurn", `auto-resolve of interaction ${interaction._id} failed`, error);
     }
   }
 
@@ -270,7 +271,7 @@ export async function finalizeResolvedCrises(
       try {
         await resolveGlobalResponse(db, crisis._id);
       } catch (error) {
-        console.error(`[crisisTurn] global response for crisis ${crisis._id} failed:`, error);
+        logger.error("crisisTurn", `global response for crisis ${crisis._id} failed`, error);
         continue;
       }
     }

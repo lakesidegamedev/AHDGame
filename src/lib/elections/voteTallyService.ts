@@ -4,6 +4,7 @@ import type { ElectionVoteTally } from "@/lib/db/types/voteTally";
 import { initElectionVoteTally } from "@/lib/elections/engine/tallyInitialization";
 import { initPresidentVoteTally } from "@/lib/elections/presidential/presidentialElectionEngine";
 import { electionVoteTalliesCollection } from "@/lib/db/repositories/electionVoteTallies";
+import { logger } from "@/lib/observability/logger";
 
 export async function getOrCreateVoteTally(
   db: Db,
@@ -33,7 +34,7 @@ export async function getOrCreateVoteTally(
 
       voteTally = await electionVoteTalliesCollection(db).findOne({ electionId });
     } catch (err) {
-      console.error("Failed to auto-init vote tally:", err);
+      logger.warn("voteTallyService", "Failed to auto-init vote tally", { error: err });
     }
   }
 

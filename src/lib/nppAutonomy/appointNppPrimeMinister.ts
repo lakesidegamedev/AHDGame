@@ -29,6 +29,7 @@ import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficia
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { primeMinisterSuccessionUpdate } from "@/lib/legislature/primeMinisterSuccessionLaw";
+import { logger } from "@/lib/observability/logger";
 
 /**
  * Seat an NPP Prime Minister for `countryId` when government formation has
@@ -163,8 +164,9 @@ export async function appointNppPrimeMinister(
     }
   );
 
-  console.log(
-    `[nppAutonomy] ${countryId}: seated NPP PM ${npp.name} (party ${governingPartyId}, ${formationType}, ${govPartySeats} seats)`
+  logger.info(
+    "nppAutonomy",
+    `${countryId}: seated NPP PM ${npp.name} (party ${governingPartyId}, ${formationType}, ${govPartySeats} seats)`
   );
   return true;
 }

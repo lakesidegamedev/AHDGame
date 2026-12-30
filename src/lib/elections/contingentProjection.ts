@@ -57,6 +57,7 @@ import { nppsCollection } from "@/lib/db/repositories/npps";
 import { electionsCollection } from "@/lib/db/repositories/elections";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import { electionVoteTalliesCollection } from "@/lib/db/repositories/electionVoteTallies";
+import { logger } from "@/lib/observability/logger";
 
 const CHAMBER_TYPES = ["house", "senate"] as const;
 
@@ -426,7 +427,7 @@ export async function projectContingentElection(
     pending = computeProjection(db, president, electoralVotesByCandidate, gameState).catch(
       (err) => {
         projectionCache.delete(key);
-        console.error(`[contingentProjection] ${president._id.toString()} failed`, err);
+        logger.warn("contingentProjection", `${president._id.toString()} failed`, { error: err });
         return null;
       }
     );

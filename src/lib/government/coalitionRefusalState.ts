@@ -17,6 +17,7 @@ import {
 } from "./rules/coalitionRefusals";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { electionsCollection } from "@/lib/db/repositories/elections";
+import { logger } from "@/lib/observability/logger";
 
 /** Seats keyed by party abbreviation instead of sequential id. */
 function seatsByAbbreviation(
@@ -99,8 +100,9 @@ export async function syncCoalitionRefusals(
     });
     next = result.refusals;
     for (const lapse of result.lapsed) {
-      console.log(
-        `[coalitionRefusals] ${countryId}: ${lapse.refuser} dropped its refusal to govern with ${lapse.refused} after ${lapse.consecutiveLosses} losing elections`
+      logger.info(
+        "coalitionRefusals",
+        `${countryId}: ${lapse.refuser} dropped its refusal to govern with ${lapse.refused} after ${lapse.consecutiveLosses} losing elections`
       );
     }
   }

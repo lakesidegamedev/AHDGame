@@ -1,6 +1,7 @@
 import { KeyedQueue, runInLanes } from "@/lib/turn/settlementLanes";
 import { bankMayManageFunds } from "./sponsorship/rules/eligibility";
 import { indexFundsCollection } from "@/lib/db/repositories/indexFunds";
+import { logger } from "@/lib/observability/logger";
 
 export async function loadAcceptedPickedStockManagers(
   db: Db,
@@ -643,7 +644,7 @@ export function fundFxRateMap(
 }
 
 function logRebalanceError(message: string, err: unknown): void {
-  console.error(message, err instanceof Error ? err.message : err);
+  logger.error("fundCronRebalance", message, err);
 }
 
 async function cancelTargetBids(

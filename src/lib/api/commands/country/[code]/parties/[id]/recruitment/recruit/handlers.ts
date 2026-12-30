@@ -38,6 +38,7 @@ import { statesCollection } from "@/lib/db/repositories/states";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
+import { logger } from "@/lib/observability/logger";
 
 // POST /api/country/[code]/parties/[id]/recruitment/recruit — Recruit an NPP into the party in a specified state
 // Auth: requireAuthWithCharacter
@@ -279,8 +280,9 @@ export async function POST(
         await nppsCollection(db).insertOne(npp, { session });
       });
 
-      console.log(
-        `[NPP Recruitment] ${auth.character.name} recruited ${name} in ${state.name} for ${party.name}`
+      logger.info(
+        "NPP Recruitment",
+        `${auth.character.name} recruited ${name} in ${state.name} for ${party.name}`
       );
 
       return NextResponse.json({

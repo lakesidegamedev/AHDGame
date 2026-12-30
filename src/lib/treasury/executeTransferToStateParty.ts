@@ -18,6 +18,7 @@ import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 import { adminLogsCollection } from "@/lib/db/repositories/adminLogs";
 import type { Document } from "mongodb";
 import { activityLogCollection } from "@/lib/db/repositories/activityLog";
+import { logger } from "@/lib/observability/logger";
 
 export interface ExecuteTransferToStateArgs {
   db: Db;
@@ -215,17 +216,14 @@ async function executeTransferToStatePartyAtomic(
     });
   } catch (err) {
     if (boundSession(db)) throw err;
-    console.error(
-      JSON.stringify({
-        error: "treasury_state_transfer_audit_failed",
-        operation: "execute_transfer_to_state_party",
-        partyId: partyIdStr,
-        countryId,
-        stateId: upperStateId,
-        amount,
-        message: err instanceof Error ? err.message : String(err),
-      })
-    );
+    logger.warn("executeTransferToStateParty", "treasury_state_transfer_audit_failed", {
+      operation: "execute_transfer_to_state_party",
+      partyId: partyIdStr,
+      countryId,
+      stateId: upperStateId,
+      amount,
+      error: err,
+    });
   }
 
   return {

@@ -75,6 +75,7 @@ import { getCorporationsCollection } from "@/lib/db/collections/corporations";
 import { getStatesCollection } from "@/lib/db/collections/states";
 import { getNppsCollection } from "@/lib/db/collections/npps";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
+import { logger } from "@/lib/observability/logger";
 
 /** Turns between autonomous attacks by the same corp (telegraphed, not a barrage). */
 export const ATTACK_COOLDOWN_TURNS = 24;
@@ -804,8 +805,9 @@ export async function runNppCorporateAttacks(
     if (result) {
       attacks++;
       struckDefendersThisPass.add(target.defender._id.toString());
-      console.log(
-        `[nppAutonomy] ${attacker.name} attacked ${result.defenderName}'s ${result.sectorType} sector (captured ${result.capturedAnchor})`
+      logger.info(
+        "nppAutonomy",
+        `${attacker.name} attacked ${result.defenderName}'s ${result.sectorType} sector (captured ${result.capturedAnchor})`
       );
       actionAuditEntries.push({
         source: "turn",

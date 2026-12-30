@@ -47,6 +47,7 @@ import { speakerNominationsCollection } from "@/lib/db/repositories/speakerNomin
 import { houseLeadershipNominationsCollection } from "@/lib/db/repositories/houseLeadershipNominations";
 import { speakerVacateMotionsCollection } from "@/lib/db/repositories/speakerVacateMotions";
 import { senateLeadershipNominationsCollection } from "@/lib/db/repositories/senateLeadershipNominations";
+import { logger } from "@/lib/observability/logger";
 
 const ELECTION_DURATION_MS = 24 * 60 * 60 * 1000; // 24 hours
 
@@ -356,7 +357,7 @@ async function handleDeclare(
     const { awardAchievement } = await import("@/lib/achievements");
     await awardAchievement(character.userId, "speaker_candidate", character._id);
   } catch (e) {
-    console.error("Achievement check failed:", e);
+    logger.warn("actions", "Achievement check failed", { error: e });
   }
   return {
     success: true,

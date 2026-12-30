@@ -19,6 +19,7 @@ import crypto from "crypto";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { changelogSentHistoryCollection } from "@/lib/db/repositories/changelogSentHistory";
+import { logger } from "@/lib/observability/logger";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -355,12 +356,13 @@ async function notifyAllUsersOfUpdate(version: string): Promise<void> {
       }
     }
 
-    console.log(
-      `[notifyAllUsersOfUpdate] Sent notifications to ${userIds.length} users for ${version}`
+    logger.info(
+      "notifyAllUsersOfUpdate",
+      `Sent notifications to ${userIds.length} users for ${version}`
     );
   } catch (err) {
     // Non-fatal — log but don't fail the changelog post
-    console.error("[notifyAllUsersOfUpdate] Failed:", err);
+    logger.warn("notifyAllUsersOfUpdate", "Failed", { error: err });
   }
 }
 

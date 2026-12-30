@@ -32,6 +32,7 @@ import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficia
 import { congressLeadersCollection } from "@/lib/db/repositories/congressLeaders";
 import { cppccChairNominationsCollection } from "@/lib/db/repositories/cppccChairNominations";
 import { cppccChairElectionsCollection } from "@/lib/db/repositories/cppccChairElections";
+import { logger } from "@/lib/observability/logger";
 
 const ELECTION_DURATION_MS = 24 * 60 * 60 * 1000; // 24 hours — parity with US Speaker
 
@@ -116,7 +117,8 @@ export async function triggerCppccChairElectionAfterReconcile(db: Db, now: Date)
     }
   }
 
-  console.log(
-    `[Turn] Chairman of the CPPCC election opened after reconciliation (ends ${endsAt.toISOString()})`
+  logger.info(
+    "Turn",
+    `Chairman of the CPPCC election opened after reconciliation (ends ${endsAt.toISOString()})`
   );
 }

@@ -3,6 +3,7 @@ import { getDb } from "@/lib/mongodb";
 import type { ModAuditLogEntry } from "@/lib/db/types/modAuditLog";
 import { recordAudit } from "@/lib/audit/recordAudit";
 import { modAuditLogCollection } from "@/lib/db/repositories/modAuditLog";
+import { logger } from "@/lib/observability/logger";
 
 interface CreateModAuditLogParams {
   moderatorId: string;
@@ -57,6 +58,6 @@ export async function createModAuditLog(params: CreateModAuditLogParams): Promis
       ...(params.details ? { meta: { details: params.details } } : {}),
     });
   } catch (error) {
-    console.error("Failed to create mod audit log:", error);
+    logger.warn("modAuditLog", "Failed to create mod audit log", { error: error });
   }
 }

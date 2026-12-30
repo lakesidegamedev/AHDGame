@@ -6,6 +6,7 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electionsCollection } from "@/lib/db/repositories/elections";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import { playerEndorsementsCollection } from "@/lib/db/repositories/playerEndorsements";
+import { logger } from "@/lib/observability/logger";
 
 /**
  * Party-alignment lifecycle for player endorsements.
@@ -182,8 +183,9 @@ export async function sweepPartyMismatchedPlayerEndorsements(
 
   const withdrawn = await withdrawPrimaryMisalignedRows({ db, currentTurn, now }, active);
   if (withdrawn > 0) {
-    console.log(
-      `[Turn] sweepPartyMismatchedPlayerEndorsements: withdrew ${withdrawn} party-misaligned endorsement(s)`
+    logger.info(
+      "Turn",
+      `sweepPartyMismatchedPlayerEndorsements: withdrew ${withdrawn} party-misaligned endorsement(s)`
     );
   }
   return withdrawn;

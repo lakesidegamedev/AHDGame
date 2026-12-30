@@ -29,6 +29,7 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import { partyChartersCollection } from "@/lib/db/repositories/partyCharters";
 import type { Document } from "mongodb";
+import { logger } from "@/lib/observability/logger";
 
 export interface CascadeResult {
   sharesReleased: number;
@@ -175,9 +176,10 @@ export async function cascadeCharacterDeletion(
           vacateCorpIds.push(corp._id);
         }
       } catch (err) {
-        console.error(
+        logger.warn(
+          "cascadeCharacterDeletion",
           `cascadeCharacterDeletion: failed to dissolve abandoned corp ${corp._id.toString()}`,
-          err
+          { error: err }
         );
         // Couldn't dissolve — fall back to vacating so deletion still proceeds.
         vacateCorpIds.push(corp._id);

@@ -8,6 +8,7 @@ import { billsCollection } from "@/lib/db/repositories/bills";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { newsPostsCollection } from "@/lib/db/repositories/newsPosts";
 import { userSubscriptionsCollection } from "@/lib/db/repositories/userSubscriptions";
+import { logger } from "@/lib/observability/logger";
 
 export interface AchievementProgress {
   current: number;
@@ -68,7 +69,7 @@ export async function getAchievementProgressMap(
       try {
         return [achievement._id.toString(), await progressFor(achievement)] as const;
       } catch (error) {
-        console.error("[achievements] getAchievementProgress error:", error);
+        logger.warn("achievements", "getAchievementProgress error", { error: error });
         return [achievement._id.toString(), null] as const;
       }
     })

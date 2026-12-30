@@ -26,6 +26,7 @@ import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficia
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { CA_PARTY_SLUG_TO_NAME } from "@/lib/countries/ca/data/caParties";
+import { logger } from "@/lib/observability/logger";
 
 /**
  * Slug → party-name lookup used at resolve time. Exported so tests can
@@ -680,8 +681,9 @@ async function resolvePartyId(
     return String(fallbackParty.sequentialId);
   }
 
-  console.warn(
-    `[seedHistorical] Could not resolve party "${partySlug}" for ${countryId}, defaulting to independent`
+  logger.warn(
+    "seedHistorical",
+    `Could not resolve party "${partySlug}" for ${countryId}, defaulting to independent`
   );
   return "independent";
 }

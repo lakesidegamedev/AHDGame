@@ -27,6 +27,7 @@ import { isNppAutonomyActive } from "./featureFlag";
 import { foreignPolicyModeFrom } from "./foreignPolicyRollout";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { nppsCollection } from "@/lib/db/repositories/npps";
+import { logger } from "@/lib/observability/logger";
 
 /** Per-turn caches so we don't re-query autonomy state, members, or voter
  *  identity for the same country/org across multiple pending items. */
@@ -175,8 +176,9 @@ export async function castAutonomousOrgVotes(db: Db, currentTurn: number): Promi
   }
 
   if (votesCast > 0) {
-    console.log(
-      `[nppAutonomy] cast ${votesCast} autonomous intl-org vote(s) on turn ${currentTurn}`
+    logger.info(
+      "nppAutonomy",
+      `cast ${votesCast} autonomous intl-org vote(s) on turn ${currentTurn}`
     );
   }
   return votesCast;

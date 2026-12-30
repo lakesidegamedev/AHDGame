@@ -42,6 +42,7 @@ import { sendDiscordWebhookMultiple, type DiscordEmbed } from "@/lib/discordWebh
 import { readEnv } from "@/lib/config/read";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { altDigestStateCollection } from "@/lib/db/repositories/altDigestState";
+import { logger } from "@/lib/observability/logger";
 
 /** Env var carrying the mod-facing digest webhook URL. Mirrors the
  * `DISCORD_ALERT_WEBHOOK_URL` pattern in `src/lib/observability/alertOps.ts`
@@ -307,9 +308,9 @@ export async function runAltDigest(
       await sendDiscordWebhookMultiple(webhookUrl, [embed]);
       posted = true;
     } else {
-      console.log(
-        `[AltDigest] ${selection.newClusters.length} new suspicious ring(s) detected ` +
-          `(no ${WEBHOOK_ENV_VAR} configured — logging only).`
+      logger.info(
+        "AltDigest",
+        `${selection.newClusters.length} new suspicious ring(s) detected (no ${WEBHOOK_ENV_VAR} configured, logging only).`
       );
     }
 

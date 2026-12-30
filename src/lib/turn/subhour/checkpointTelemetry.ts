@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { checkpointRunsCollection } from "@/lib/db/repositories/checkpointRuns";
+import { logger } from "@/lib/observability/logger";
 
 export type CheckpointKind =
   "markets" | "half-hour" | "npp-post-turn" | "npp-group-a" | "npp-group-b" | "npp-pre-turn";
@@ -58,7 +59,7 @@ export async function trackCheckpoint<T extends TickResult>(
     await collection.insertOne(record);
     recorded = true;
   } catch (error) {
-    console.error("[checkpoint-telemetry] start could not be recorded", error);
+    logger.error("checkpoint-telemetry", "start could not be recorded", error);
   }
   async function finish(fields: Partial<CheckpointRun>) {
     if (!recorded || !database) return;
@@ -69,7 +70,7 @@ export async function trackCheckpoint<T extends TickResult>(
         { maxTimeMS: 2000 }
       );
     } catch (error) {
-      console.error("[checkpoint-telemetry] completion could not be recorded", error);
+      logger.error("checkpoint-telemetry", "completion could not be recorded", error);
     }
   }
   try {

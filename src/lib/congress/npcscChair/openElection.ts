@@ -30,6 +30,7 @@ import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficia
 import { congressLeadersCollection } from "@/lib/db/repositories/congressLeaders";
 import { npcscChairNominationsCollection } from "@/lib/db/repositories/npcscChairNominations";
 import { npcscChairElectionsCollection } from "@/lib/db/repositories/npcscChairElections";
+import { logger } from "@/lib/observability/logger";
 
 const ELECTION_DURATION_MS = 24 * 60 * 60 * 1000; // 24 hours — parity with US Speaker
 
@@ -115,7 +116,8 @@ export async function triggerNpcscChairElectionAfterReconcile(db: Db, now: Date)
     }
   }
 
-  console.log(
-    `[Turn] NPC Standing Committee Chairman election opened after reconciliation (ends ${endsAt.toISOString()})`
+  logger.info(
+    "Turn",
+    `NPC Standing Committee Chairman election opened after reconciliation (ends ${endsAt.toISOString()})`
   );
 }

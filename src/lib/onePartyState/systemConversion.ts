@@ -26,6 +26,7 @@ import { getRegimeEscalationCollection } from "@/lib/db/collections/regimeEscala
 import { recordCountryEvent } from "@/lib/turn/history/recordCountryEvent";
 import { governmentSystemLabel } from "@/lib/military/peaceTerm";
 import { clearAllRegimeStatusForCountry } from "./regimeStatusReset";
+import { logger } from "@/lib/observability/logger";
 
 function convertedGovernmentTypeLabel(target: GovernmentType): string {
   switch (target) {
@@ -114,7 +115,9 @@ export async function triggerSystemConversion(
       legacyReservation: inputs.legacyReservation,
       forcedVoteSharePenalty: inputs.forcedVoteSharePenalty ?? null,
     },
-  }).catch((err) => console.error(`${countryId} conversion history write failed:`, err));
+  }).catch((err) =>
+    logger.warn("systemConversion", `${countryId} conversion history write failed`, { error: err })
+  );
 
   // 4. Bootstrap the new system — snap-election marker for the engine to consume.
   await bootstrapNewSystem(db, countryId, {

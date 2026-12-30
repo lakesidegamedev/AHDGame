@@ -66,6 +66,7 @@ import { legislationTypesCollection } from "@/lib/db/repositories/legislationTyp
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
 import { statePoliciesCollection } from "@/lib/db/repositories/statePolicies";
 import { stateBaselinesCollection } from "@/lib/db/repositories/stateBaselines";
+import { logger } from "@/lib/observability/logger";
 
 /**
  * Map of legislation type IDs to their documents
@@ -398,7 +399,7 @@ async function applyStateMetricEffects(
   ]);
 
   if (!currentMetrics) {
-    console.warn(`No metrics document found for state ${stateId}`);
+    logger.warn("policyEffects", `No metrics document found for state ${stateId}`);
     return;
   }
 

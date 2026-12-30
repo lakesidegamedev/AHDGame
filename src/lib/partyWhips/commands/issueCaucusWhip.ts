@@ -57,6 +57,7 @@ import type { Document } from "mongodb";
 import { leadershipElectionsCollection } from "@/lib/db/repositories/leadershipElections";
 import { impeachmentsCollection } from "@/lib/db/repositories/impeachments";
 import { speakerVacateMotionsCollection } from "@/lib/db/repositories/speakerVacateMotions";
+import { logger } from "@/lib/observability/logger";
 
 export const caucusWhipSchema = z
   .object({
@@ -605,11 +606,10 @@ export async function issueCaucusWhip({
         });
         mailedCount++;
       } catch (error) {
-        console.warn(
-          "[caucus-player-whip] Failed to notify character",
-          String(character._id),
-          error
-        );
+        logger.warn("caucus-player-whip", "Failed to notify character", {
+          characterId: String(character._id),
+          error,
+        });
       }
     }
 

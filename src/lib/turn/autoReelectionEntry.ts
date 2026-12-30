@@ -16,6 +16,7 @@ import { getElectionsCollection } from "@/lib/db/collections/elections";
 import { getPoliticalPartiesCollection } from "@/lib/db/collections/politicalParties";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import type { Document } from "mongodb";
+import { logger } from "@/lib/observability/logger";
 
 const EXCLUDED_TYPES = new Set(["president", "vicePresident"]);
 
@@ -300,8 +301,10 @@ export async function runAutoReelectionEntry(
       // Duplicate key or transient error - the unordered write still applied
       // everything it could, same as skipping silently per character before.
     }
-    console.log(
-      `[AutoReelection] Entered ${pendingNames.length} into ${election.electionType}/${election.state}: ${pendingNames.join(", ")}`
-    );
+    logger.info("AutoReelection", `Entered ${pendingNames.length} candidate(s)`, {
+      electionType: election.electionType,
+      state: election.state,
+      names: pendingNames,
+    });
   }
 }

@@ -10,6 +10,7 @@ import {
 import { resolveSuggestionReporterIdentity } from "@/lib/suggestions/reporterIdentity";
 import { usersCollection } from "@/lib/db/repositories/users";
 import { runtimeConfig } from "@/lib/config/runtime";
+import { logger } from "@/lib/observability/logger";
 
 /**
  * Status values that mean a suggestion shipped. The site writes `completed`;
@@ -180,7 +181,7 @@ export async function announceSuggestionCompletion(
     }
     return "posted";
   } catch (err) {
-    console.error("[Suggestions] Completion announcement failed:", err);
+    logger.warn("Suggestions", "Completion announcement failed", { error: err });
     await release();
     return "failed";
   }

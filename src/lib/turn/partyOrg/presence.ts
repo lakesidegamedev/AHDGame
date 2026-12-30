@@ -5,6 +5,7 @@ import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficia
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 import { partyBudgetCollection } from "@/lib/db/repositories/partyBudget";
+import { logger } from "@/lib/observability/logger";
 
 /**
  * Check if a party has presence in a state.
@@ -88,6 +89,6 @@ export async function updatePartyPresence(db: Db, stateId: string, partyId: stri
       { $set: { orgBuildingPercent: 0, updatedAt: new Date() } }
     );
 
-    console.log(`[Presence] ${partyId} lost presence in ${stateId}, org building reset to 0`);
+    logger.info("Presence", `${partyId} lost presence in ${stateId}, org building reset to 0`);
   }
 }

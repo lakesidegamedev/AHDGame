@@ -1,3 +1,4 @@
+import { logger } from "@/lib/observability/logger";
 export function applyBounds(value: number, [min, max]: [number, number]): number {
   return Math.max(min, Math.min(max, value));
 }
@@ -21,8 +22,10 @@ export function applyCircuitBreaker(
 ): number {
   const delta = next - prev;
   if (Math.abs(delta) <= threshold) return next;
-  console.warn(
-    `[metricEngine] circuit-breaker: ${nodeId}@${stateId} moved ${delta.toFixed(2)} (>${threshold}); capped`
+  logger.warn(
+    "metricEngine",
+    `circuit-breaker: moved ${delta.toFixed(2)} (>${threshold}); capped`,
+    { nodeId, stateId, delta, threshold }
   );
   return prev + Math.sign(delta) * threshold;
 }

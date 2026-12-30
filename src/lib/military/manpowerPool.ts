@@ -7,6 +7,7 @@ import {
 import { resolveConscriptionStanceFor } from "@/lib/military/conscriptionLaw";
 import { manpowerCeiling, initialManpowerPool } from "@/lib/military/manpower";
 import { statesCollection } from "@/lib/db/repositories/states";
+import { logger } from "@/lib/observability/logger";
 
 async function populationOf(db: Db, countryId: string): Promise<number> {
   const states = await statesCollection<{ population?: number }>(db)
@@ -67,8 +68,9 @@ export async function ensureManpowerPool(
   const population = await populationOf(db, countryId);
   const ceiling = manpowerCeiling(population, stance.poolMult);
   const pool = initialManpowerPool(population, stance.poolMult);
-  console.warn(
-    `[manpowerPool] ${countryId} had no nationalManpower doc; initializing pool to ${pool} ` +
+  logger.warn(
+    "manpowerPool",
+    `${countryId} had no nationalManpower doc; initializing pool to ${pool} ` +
       `(25% of the ${ceiling} ceiling, matching seedNationalManpower).`
   );
   await setNationalManpower(db, countryId, { pool, mode: "trained" });

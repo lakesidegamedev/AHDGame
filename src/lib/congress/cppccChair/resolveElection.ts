@@ -14,6 +14,7 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { congressLeadersCollection } from "@/lib/db/repositories/congressLeaders";
 import { cppccChairNominationsCollection } from "@/lib/db/repositories/cppccChairNominations";
 import { cppccChairElectionsCollection } from "@/lib/db/repositories/cppccChairElections";
+import { logger } from "@/lib/observability/logger";
 
 /**
  * Resolve the open Chairman of the CPPCC election. Mirrors
@@ -84,7 +85,7 @@ async function resolveCppccChairElectionInTransaction(
   );
   await afterCommit(db, () =>
     markCongressLeadershipHeld(unboundDb(db), winner.nomineeId.toString(), now).catch((err) =>
-      console.error("[CPPCC Chair] Failed to mark congress leadership:", err)
+      logger.warn("CPPCC Chair", "Failed to mark congress leadership", { error: err })
     )
   );
   // Atomically claim the close so a concurrent resolver cannot also announce.

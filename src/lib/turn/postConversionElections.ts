@@ -2,6 +2,7 @@ import type { Db } from "mongodb";
 import { updateCountryState } from "@/lib/countryState";
 import { getCountryStateCollection } from "@/lib/db/collections/countryState";
 import { triggerSnapElection } from "@/lib/elections/resolution/snapElection";
+import { logger } from "@/lib/observability/logger";
 
 /**
  * Fire the election a system conversion promised.
@@ -58,7 +59,7 @@ export async function processPostConversionElections(
       // Logged and swallowed, per country. A country with no governmentFormation
       // row cannot snap at all, and one country's missing document must neither
       // stop the others nor fail the turn.
-      console.error(`[postConversion] ${countryId} snap failed:`, err);
+      logger.warn("postConversion", `${countryId} snap failed`, { error: err });
     }
     // Cleared whether or not the snap succeeded, and OUTSIDE the try for that
     // reason. A marker left in place would retry every turn forever, and a

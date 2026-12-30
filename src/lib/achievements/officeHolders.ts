@@ -12,6 +12,7 @@ import { resolveOfficeHolderGrants } from "./officeHolderRules";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { characterAchievementsCollection } from "@/lib/db/repositories/characterAchievements";
 import { loadCharacterNames, withCharacterName } from "./characterNames";
+import { logger } from "@/lib/observability/logger";
 
 export async function awardOfficeHolderAchievements(
   db: Db,
@@ -106,7 +107,7 @@ export async function awardOfficeHolderAchievements(
     invalidateRarityCache();
     return docs.length;
   } catch (error) {
-    console.error("[achievements] awardOfficeHolderAchievements error:", error);
+    logger.warn("achievements", "awardOfficeHolderAchievements error", { error: error });
     return 0;
   }
 }

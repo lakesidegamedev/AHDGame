@@ -42,6 +42,7 @@ import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { stateBudgetsCollection } from "@/lib/db/repositories/stateBudgets";
 import { commodityPricesCollection } from "@/lib/db/repositories/commodityPrices";
+import { logger } from "@/lib/observability/logger";
 
 export interface ContractSettlementResult {
   contractsSettled: number;
@@ -921,8 +922,9 @@ export async function settleExtractionContracts(
           ...(contract.lastRoyaltyTurn == null ? { $unset: { lastRoyaltyTurn: "" } } : {}),
         }
       );
-      console.error(
-        `[contractSettlement] issuer credit failed for contract ${contract._id.toString()}; corp refunded + stamp rolled back`,
+      logger.error(
+        "contractSettlement",
+        `issuer credit failed for contract ${contract._id.toString()}; corp refunded + stamp rolled back`,
         error
       );
       result.errors += 1;

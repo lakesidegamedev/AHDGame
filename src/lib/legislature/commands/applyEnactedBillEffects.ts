@@ -7,6 +7,7 @@ import { applyLegislationEffect } from "@/lib/legislationEffects";
 import type { Bill } from "@/lib/db/types/legislation";
 import { enactNationalAnnualBudget } from "@/lib/budget/annualBudgetRecords";
 import { stampCorporateOperatingLimitStart } from "@/lib/corporations/foreignOperations/operatingLimits";
+import { logger } from "@/lib/observability/logger";
 
 type EffectBill = Parameters<typeof applyLegislationEffect>[1];
 type EnactmentBill = Parameters<typeof onBillEnacted>[1];
@@ -62,7 +63,7 @@ export async function applyEnactedBillEffects(
     if (legislationTypes) await onBillEnacted(db, bill, currentTurn, legislationTypes);
     else await onBillEnacted(db, bill, currentTurn);
   } catch (error) {
-    console.error(labels.enactment, error);
+    logger.error("applyEnactedBillEffects", labels.enactment, error);
     throw error;
   }
 }

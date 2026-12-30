@@ -63,6 +63,7 @@ import { getElectionsCollection } from "@/lib/db/collections/elections";
 import { getElectedOfficialsCollection } from "@/lib/db/collections/electedOfficials";
 import { getCharactersCollection } from "@/lib/db/collections/characters";
 import { processYearOneByElections } from "./yearOneByElections";
+import { logger } from "@/lib/observability/logger";
 
 export const SPECIAL_COMMONS_ELECTION_TYPE = "special_commons";
 
@@ -224,7 +225,7 @@ export async function processCommonsByElectionWatcher(
   }
 
   if (result.spawned > 0) {
-    console.log(`[Turn] Spawned ${result.spawned} Commons by-election(s)`);
+    logger.info("Turn", `Spawned ${result.spawned} Commons by-election(s)`);
   }
   return result;
 }

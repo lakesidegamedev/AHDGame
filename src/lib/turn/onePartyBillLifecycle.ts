@@ -74,6 +74,7 @@ import { ro1992ElectoralProposalsCollection } from "@/lib/db/repositories/ro1992
 import { bg1991ConstitutionalProposalsCollection } from "@/lib/db/repositories/bg1991ConstitutionalProposals";
 import { hu2011ElectoralProposalsCollection } from "@/lib/db/repositories/hu2011ElectoralProposals";
 import { hu1994ElectoralProposalsCollection } from "@/lib/db/repositories/hu1994ElectoralProposals";
+import { logger } from "@/lib/observability/logger";
 
 const DEMOCRATIC_1991_COUNTRIES: readonly CountryId[] = ["PL", "CS", "HU", "RO", "BG", "YU"];
 
@@ -310,7 +311,11 @@ async function processCountryBills(
   const leader = governmentLeaderReference(gov);
   if (leader) {
     await ensureLeaderStateExists(db, countryId, leader, currentTurn).catch((err) =>
-      console.error(`${countryId} leader-state self-heal on per-turn tick failed:`, err)
+      logger.warn(
+        "onePartyBillLifecycle",
+        `${countryId} leader-state self-heal on per-turn tick failed`,
+        { error: err }
+      )
     );
   }
   await applyCountryBillEffects(db, countryId, currentTurn, [

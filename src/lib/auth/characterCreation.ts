@@ -659,7 +659,7 @@ export async function createCharacterForAccount(userId: string, data: CreateChar
             const { awardAchievement } = await import("@/lib/achievements");
             await awardAchievement(new ObjectId(userId), "taking_the_oath", characterId);
           } catch (e) {
-            console.error("Achievement award failed:", e);
+            logger.warn("characterCreation", "Achievement award failed", { error: e });
           }
 
           // Welcome mail pointing at the onboarding checklist (best-effort).
@@ -693,7 +693,7 @@ export async function createCharacterForAccount(userId: string, data: CreateChar
               }),
             });
           } catch (e) {
-            console.error("Welcome mail failed:", e);
+            logger.warn("characterCreation", "Welcome mail failed", { error: e });
           }
 
           // Clear the character-creation hint cookie now that the player has a

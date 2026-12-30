@@ -15,6 +15,7 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { statePoliciesCollection } from "@/lib/db/repositories/statePolicies";
 import type { Document } from "mongodb";
+import { logger } from "@/lib/observability/logger";
 
 type LifecycleDb = Awaited<ReturnType<typeof import("@/lib/mongodb").getDb>>;
 
@@ -376,7 +377,7 @@ export async function awardLawmakerAchievementForSponsor(
       }
     }
   } catch (e) {
-    console.error("Achievement check failed:", e);
+    logger.warn("lifecycleHelpers", "Achievement check failed", { error: e });
   }
 }
 

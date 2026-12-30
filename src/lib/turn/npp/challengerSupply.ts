@@ -35,6 +35,7 @@ import { electionsCollection } from "@/lib/db/repositories/elections";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import type { Document } from "mongodb";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
+import { logger } from "@/lib/observability/logger";
 
 /**
  * Directly-elected SINGLE-SEAT offices that need a bench challenger to be
@@ -561,8 +562,9 @@ export async function processChallengerGeneration(now: Date): Promise<number> {
   }
 
   if (filed > 0) {
-    console.log(
-      `[Turn] generateChallengers: filed ${filed} floor candidate(s) into uncovered primaries`
+    logger.info(
+      "Turn",
+      `generateChallengers: filed ${filed} floor candidate(s) into uncovered primaries`
     );
   }
   return filed;

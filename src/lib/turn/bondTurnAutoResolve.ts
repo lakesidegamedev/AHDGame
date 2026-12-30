@@ -9,6 +9,7 @@ import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { adminLogsCollection } from "@/lib/db/repositories/adminLogs";
 import type { Document } from "mongodb";
+import { logger } from "@/lib/observability/logger";
 
 export function loadLingeringDefaultIds(db: Db, turn: number) {
   return bondsCollection(db).distinct("corporationId", {
@@ -242,7 +243,7 @@ export async function autoResolveLingeringDefaults(args: {
         await adminLogsCollection<Document>(db).insertMany(auditRows);
       } catch (err) {
         // Audit is best-effort; never crash a turn over the log write.
-        console.error("[bondTurn] Phase 7 audit log insert failed:", err);
+        logger.warn("bondTurn", "Phase 7 audit log insert failed", { error: err });
       }
     }
     if (actionAuditEntries.length > 0) {

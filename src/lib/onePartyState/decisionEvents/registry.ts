@@ -11,6 +11,7 @@
  */
 import type { DecisionKind } from "@/lib/db/types/regimeEscalation";
 import type { DecisionContext, DecisionHandler } from "./types";
+import { logger } from "@/lib/observability/logger";
 
 const handlers = new Map<DecisionKind, DecisionHandler>();
 
@@ -40,8 +41,9 @@ export async function applyDecisionOption(ctx: DecisionContext, optionId: string
   if (!handler) {
     if (!warnedMissingHandlers.has(ctx.decision.kind)) {
       warnedMissingHandlers.add(ctx.decision.kind);
-      console.warn(
-        `applyDecisionOption: no handler registered for ${ctx.decision.kind} — queue advancing without firing effects`
+      logger.warn(
+        "onePartyState",
+        `applyDecisionOption: no handler registered for ${ctx.decision.kind}, queue advancing without firing effects`
       );
     }
     return;

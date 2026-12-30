@@ -37,6 +37,7 @@ import { crisesCollection } from "@/lib/db/repositories/crises";
 import type { Document } from "mongodb";
 import { crisisInteractionsCollection } from "@/lib/db/repositories/crisisInteractions";
 import { stateResourceCapacityCollection } from "@/lib/db/repositories/stateResourceCapacity";
+import { logger } from "@/lib/observability/logger";
 
 export interface DriveSyntheticActorsOptions {
   seed: string;
@@ -222,15 +223,17 @@ export async function driveSyntheticActors(
     try {
       await step();
     } catch (error) {
-      console.log(
-        `[SyntheticActors] per-turn ${name} driver skipped: ` +
+      logger.info(
+        "SyntheticActors",
+        `per-turn ${name} driver skipped: ` +
           `${error instanceof Error ? error.message : String(error)}`
       );
     }
   }
   if (out.crisisDecided || out.surveyOk || out.chairAccepted) {
-    console.log(
-      `[SyntheticActors] turn ${options.turn}: crisisDecided=${out.crisisDecided} ` +
+    logger.info(
+      "SyntheticActors",
+      `turn ${options.turn}: crisisDecided=${out.crisisDecided} ` +
         `surveyOk=${out.surveyOk} chairAccepted=${out.chairAccepted}`
     );
   }

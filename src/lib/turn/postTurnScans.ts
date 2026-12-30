@@ -1,11 +1,11 @@
 import type { Db } from "mongodb";
-import * as Sentry from "@sentry/nextjs";
 import { runFinancialSuspectScan } from "@/lib/financialTxLog/suspectScan";
 import { runAuditAnomalyScan } from "@/lib/audit/anomalyScan";
 import { processSuspiciousDetection } from "@/lib/turn/suspiciousDetection";
 import { resolveAnomalyScanCadence } from "@/simulation/phases/anomalyScanCadence";
 import { turnLogsCollection } from "@/lib/db/repositories/turnLogs";
 import type { Document } from "mongodb";
+import { logger } from "@/lib/observability/logger";
 
 /**
  * Anti-abuse scans run after the turn commits, not inside it.
@@ -112,8 +112,10 @@ export async function runPostTurnIntegrityScans(
       } catch (err) {
         const completedAt = now();
         const message = err instanceof Error ? err.message : String(err);
-        console.error(`[post-turn] ${scan.name} failed for turn ${turn}: ${message}`, err);
-        Sentry.captureException(err, { extra: { scan: scan.name, turn } });
+        logger.error("post-turn", `${scan.name} failed for turn ${turn}: ${message}`, err, {
+          scan: scan.name,
+          turn,
+        });
         records[scan.name] = {
           status: "failed",
           startedAt,
@@ -137,7 +139,7 @@ export async function runPostTurnIntegrityScans(
           },
         }
       )
-      .catch((err) => console.warn("[post-turn] could not record scan results", err));
+      .catch((err) => logger.warn("post-turn", "could not record scan results", { error: err }));
     return records;
   } finally {
     globalThis._ahdPostTurnScansRunning = false;

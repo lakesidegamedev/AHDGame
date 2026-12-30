@@ -79,6 +79,7 @@ import { ObjectId } from "mongodb";
 import { createHash } from "node:crypto";
 import { createSystemNewsPost } from "@/lib/news";
 import { approvalSwingStory } from "@/lib/country/rules/approvalSwing";
+import { logger } from "@/lib/observability/logger";
 
 export interface ApprovalSnapshotRun {
   /** How many countries were snapshotted this turn. */
@@ -572,8 +573,9 @@ async function releaseApprovalGuests(
   // Deleting a live document is worth a line in the turn log, so an operator
   // reading back a turn can see why a country's approval page went from a stored
   // rating to a recomputed one.
-  console.info(
-    `[approvalSnapshot] released approval documents for ${release.join(", ")}: war over, exhaustion healed`
+  logger.info(
+    "approvalSnapshot",
+    `released approval documents for ${release.join(", ")}: war over, exhaustion healed`
   );
   await governmentApprovalsCollection(db).deleteMany({ _id: { $in: release } });
   return release;

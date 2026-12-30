@@ -13,6 +13,7 @@ import { cnParties } from "../countries/cn/data/cnParties";
 import { resolveSeedPartyTier } from "./defaultPartyTiers";
 import { getNextSequentialId } from "@/lib/db/sequentialId";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
+import { logger } from "@/lib/observability/logger";
 
 /**
  * True when this party seed should be created under the given preset.
@@ -176,8 +177,9 @@ export async function ensureDefaultParties(db: Db, preset: string): Promise<numb
     const key = `${seed.countryId}:${seed.name}`;
     if (existingKey.has(key)) {
       if (nonDefaultCollisionKey.has(key)) {
-        console.warn(
-          `[ensureDefaultParties] Skipping default-party seed for "${seed.name}" (${seed.countryId}) — name is already held by a non-default party. Resolve manually before the next preset switch.`
+        logger.warn(
+          "ensureDefaultParties",
+          `Skipping default-party seed for "${seed.name}" (${seed.countryId}), name is already held by a non-default party. Resolve manually before the next preset switch.`
         );
       }
       continue;

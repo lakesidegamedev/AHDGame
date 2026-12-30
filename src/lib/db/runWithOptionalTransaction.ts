@@ -3,6 +3,7 @@ import { getMongoClient } from "@/lib/mongodb";
 import { assertTransactionSupportAtBoot } from "@/lib/db/transactionSupport";
 import { runTransactionWithSessionRetry } from "@/lib/db/transactionWithRetry";
 import * as Sentry from "@sentry/nextjs";
+import { logger } from "@/lib/observability/logger";
 
 let warnedNonAtomicFallback = false;
 
@@ -59,8 +60,9 @@ export async function runWithOptionalTransaction<T>(
             }
           );
         }
-        console.warn(
-          "[db] Mongo transactions unsupported; falling back to non-atomic sequential writes"
+        logger.warn(
+          "db",
+          "Mongo transactions unsupported; falling back to non-atomic sequential writes"
         );
       }
       return runWithoutTransaction();

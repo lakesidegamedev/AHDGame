@@ -173,9 +173,10 @@ export async function announceActingPresidency(
     }
     if (inputs.length > 0) await createNotifications(inputs);
   } catch (err) {
-    console.error(
-      `[Turn] President election ${electionId}: acting presidency notifications failed`,
-      err
+    logger.warn(
+      "Turn",
+      `President election ${electionId}: acting presidency notifications failed`,
+      { error: err }
     );
   }
   try {
@@ -191,6 +192,8 @@ export async function announceActingPresidency(
       footer: { text: "The vice president chosen by the Senate acts until the House chooses." },
     });
   } catch (err) {
-    console.error(`[Turn] President election ${electionId}: acting presidency webhook failed`, err);
+    logger.warn("Turn", `President election ${electionId}: acting presidency webhook failed`, {
+      error: err,
+    });
   }
 }

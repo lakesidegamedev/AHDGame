@@ -31,6 +31,7 @@ import { checkForcedConversion } from "@/lib/onePartyState/systemConversion";
 import { tickConventionPhase } from "@/lib/onePartyState/constitutionalConvention";
 
 import { ensureInitialEscalationState } from "./regimeEscalationState";
+import { logger } from "@/lib/observability/logger";
 
 export { ensureInitialEscalationState } from "./regimeEscalationState";
 
@@ -191,7 +192,11 @@ async function settleRegimeEscalation(
         partyConfidence: Number(inp.partyConfidence.toFixed(1)),
       },
     }).catch((err) =>
-      console.error(`${inp.countryId} regime_escalation history write failed:`, err)
+      logger.warn(
+        "regimeEscalationTurn",
+        `${inp.countryId} regime_escalation history write failed`,
+        { error: err }
+      )
     );
   } else {
     await coll.findOneAndUpdate(

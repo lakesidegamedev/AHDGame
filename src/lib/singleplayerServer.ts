@@ -28,6 +28,7 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { usersCollection } from "@/lib/db/repositories/users";
 import type { Document } from "mongodb";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+import { logger } from "@/lib/observability/logger";
 
 /**
  * Node-only singleplayer helpers. `@/lib/singleplayer` must stay importable
@@ -309,13 +310,14 @@ export function ensureSingleplayerWorldMigrated(db: Db): Promise<void> {
   store[MIGRATED_KEY] ??= migrateSingleplayerWorld(db).then(
     (summary) => {
       if (summary && summary.ranIds.length > 0) {
-        console.log(`[singleplayer-migrations] ran=${summary.ranIds.join(",")}`);
+        logger.info("singleplayer-migrations", `ran=${summary.ranIds.join(",")}`);
       }
     },
     (error: unknown) => {
-      console.error(
-        "[singleplayer-migrations] failed; the world opens and retries next start:",
-        error instanceof Error ? (error.stack ?? error.message) : error
+      logger.error(
+        "singleplayer-migrations",
+        "failed; the world opens and retries next start",
+        error
       );
     }
   );

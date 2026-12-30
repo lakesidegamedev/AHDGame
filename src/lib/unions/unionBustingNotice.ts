@@ -30,6 +30,7 @@ import { createNotifications, type NotificationInput } from "@/lib/notifications
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { unionsCollection } from "@/lib/db/repositories/unions";
 import { unionOrganizersCollection } from "@/lib/db/repositories/unionOrganizers";
+import { logger } from "@/lib/observability/logger";
 
 export interface UnionBustingNoticeInput {
   countryId: CountryId;
@@ -116,7 +117,7 @@ export async function notifyUnionOfBustingAttempt(
     await createNotifications(inputs);
     return inputs.length;
   } catch (err) {
-    console.error("[notifyUnionOfBustingAttempt] Failed:", err);
+    logger.error("notifyUnionOfBustingAttempt", "Failed", err);
     return 0;
   }
 }

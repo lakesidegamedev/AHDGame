@@ -45,6 +45,7 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
 import { cabinetNominationsCollection } from "@/lib/db/repositories/cabinetNominations";
+import { logger } from "@/lib/observability/logger";
 
 /**
  * NPP vote based on party lines: same party as nominee -> for; opposite -> against.
@@ -224,7 +225,7 @@ async function seatConfirmedVicePresident(
         await checkOfficeHeldAchievements(nomineeUserId, nomineeCharacterId, "vicePresident");
       }
     } catch (e) {
-      console.error("VP achievement check failed:", e);
+      logger.warn("cabinetNominationLifecycle", "VP achievement check failed", { error: e });
     }
   });
   if (existingVp?.characterId && !existingVp.characterId.equals(nomineeCharacterId)) {

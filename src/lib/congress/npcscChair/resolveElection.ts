@@ -14,6 +14,7 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { congressLeadersCollection } from "@/lib/db/repositories/congressLeaders";
 import { npcscChairNominationsCollection } from "@/lib/db/repositories/npcscChairNominations";
 import { npcscChairElectionsCollection } from "@/lib/db/repositories/npcscChairElections";
+import { logger } from "@/lib/observability/logger";
 
 /**
  * Resolve the open NPC Standing Committee Chairman election. Mirrors
@@ -88,7 +89,7 @@ async function resolveNpcscChairElectionInTransaction(
   );
   await afterCommit(db, () =>
     markCongressLeadershipHeld(unboundDb(db), winner.nomineeId.toString(), now).catch((err) =>
-      console.error("[NPCSC Chair] Failed to mark congress leadership:", err)
+      logger.warn("NPCSC Chair", "Failed to mark congress leadership", { error: err })
     )
   );
   // Atomically claim the close so a concurrent resolver cannot also announce.

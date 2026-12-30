@@ -20,6 +20,7 @@ import { JP_SANGIIN_SPEC, JP_SHUGIIN_SPEC } from "./chamberSpecs";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { electionsCollection } from "@/lib/db/repositories/elections";
 import { countryGameStatesCollection } from "@/lib/db/repositories/countryGameStates";
+import { logger } from "@/lib/observability/logger";
 
 /**
  * Ensure every JP region has an active or upcoming Shugiin election.
@@ -226,8 +227,9 @@ export async function ensureJPRegionalCouncilElections(
 
   if (toActuallyInsert.length > 0) {
     await electionsCollection(db).insertMany(toActuallyInsert.map(withCampaignRules) as Election[]);
-    console.log(
-      `[Turn] ensureJPRegionalCouncilElections: spawned ${toActuallyInsert.length} missing Regional Council election(s)`
+    logger.info(
+      "Turn",
+      `ensureJPRegionalCouncilElections: spawned ${toActuallyInsert.length} missing Regional Council election(s)`
     );
     sendBatchedElectionAnnouncements(toActuallyInsert, now);
   }

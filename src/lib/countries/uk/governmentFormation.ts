@@ -41,6 +41,7 @@ import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParti
 import { governmentApprovalsCollection } from "@/lib/db/repositories/governmentApprovals";
 import { parliamentaryGovernmentsCollection } from "@/lib/db/repositories/parliamentaryGovernments";
 import { ukGovernmentCollection } from "@/lib/db/repositories/ukGovernment";
+import { logger } from "@/lib/observability/logger";
 
 // ---------------------------------------------------------------------------
 // Exported helpers — delegate to shared system, maintain original signatures
@@ -139,7 +140,7 @@ export async function tickUkGovernmentGauges(
       } catch (err) {
         // A snap already in flight (or no sitting government) is not fatal to
         // the turn; the gauge stays at the floor and re-tries next turn.
-        console.warn("[ukGovernmentFormation] confidence dissolution did not fire:", err);
+        logger.warn("ukGovernmentFormation", "confidence dissolution did not fire", { error: err });
       }
     }
   }

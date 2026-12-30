@@ -12,6 +12,7 @@
  */
 import { getMongoClient } from "@/lib/mongodb";
 import * as Sentry from "@sentry/nextjs";
+import { logger } from "@/lib/observability/logger";
 
 let transactionSupportPromise: Promise<boolean> | undefined;
 
@@ -36,12 +37,11 @@ async function probeTransactionSupport(): Promise<boolean> {
         fingerprint: ["mongo-standalone-no-transactions"],
         extra: { topology },
       });
-      console.error("[db]", message);
+      logger.warn("db", message, { topology });
     } else {
-      console.warn(
-        "[db] (expected on local standalone dev) Transactions not supported –",
-        topology
-      );
+      logger.warn("db", "(expected on local standalone dev) Transactions not supported", {
+        topology,
+      });
     }
   }
 

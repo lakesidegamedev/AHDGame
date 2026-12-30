@@ -1,5 +1,4 @@
 import type { ObjectId } from "mongodb";
-import * as Sentry from "@sentry/nextjs";
 import type { GameHealthSummary, TurnLog } from "@/lib/db/types";
 import { postLockTurnLogUpdate, runPostLockReporting } from "@/simulation/engine/postLockReporting";
 import type {
@@ -8,6 +7,7 @@ import type {
 } from "@/simulation/engine/types";
 import { postLockReportingSteps } from "@/simulation/phases/postLockReportingPhases";
 import { turnLogsCollection } from "@/lib/db/repositories/turnLogs";
+import { logger } from "@/lib/observability/logger";
 
 export interface CommittedTurnReporting {
   /** The health grade the post-lock health snapshot produced, if it ran. */
@@ -48,9 +48,8 @@ export async function runCommittedTurnReporting(input: {
     }
     return { health, healthWritten: healthResult?.snapshotWritten === true };
   } catch (error) {
-    console.error(`[post-lock] reporting for turn ${context.newTurn} failed`, error);
-    Sentry.captureException(error, {
-      extra: { component: "postLockReporting", turn: context.newTurn },
+    logger.error("postLockReporting", `reporting for turn ${context.newTurn} failed`, error, {
+      turn: context.newTurn,
     });
     return { health: null, healthWritten: false };
   }

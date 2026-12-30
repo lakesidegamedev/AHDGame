@@ -47,6 +47,7 @@ import { campaignsCollection } from "@/lib/db/repositories/campaigns";
 import type { Document } from "mongodb";
 import { slateCandidatesCollection } from "@/lib/db/repositories/slateCandidates";
 import { recruitmentSlatesCollection } from "@/lib/db/repositories/recruitmentSlates";
+import { logger } from "@/lib/observability/logger";
 
 interface SlateResponseSummary {
   rowsConsidered: number;
@@ -471,10 +472,11 @@ export async function trimOverCapSlates(ctx: NPPContext): Promise<SlateTrimSumma
       }
       if (trimmedHere > 0) {
         summary.partiesTrimmed += 1;
-        console.log(
-          `[Turn] Slate cap: trimmed ${trimmedHere} over-cap candidate(s) from party ${partyId} ` +
-            `on ${election.electionType}/${election.state}`
-        );
+        logger.info("Turn", `Slate cap: trimmed ${trimmedHere} over-cap candidate(s)`, {
+          partyId,
+          electionType: election.electionType,
+          state: election.state,
+        });
       }
     }
   }
@@ -841,8 +843,9 @@ export async function fileAcceptedSlateRows(ctx: NPPContext): Promise<SlateFilin
     } catch (error) {
       // Never let one bad row abort the whole filing pass — leave it accepted
       // for retry on the next turn and move on to the others.
-      console.error(
-        `[Turn] fileAcceptedSlateRows: failed to process slate row ${row._id.toString()}; leaving it for retry:`,
+      logger.error(
+        "Turn",
+        `fileAcceptedSlateRows: failed to process slate row ${row._id.toString()}; leaving it for retry`,
         error
       );
       continue;

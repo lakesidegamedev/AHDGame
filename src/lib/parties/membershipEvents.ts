@@ -7,6 +7,7 @@ import type { CountryId } from "@/lib/constants/countries";
 import { recordAudit } from "@/lib/audit/recordAudit";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { partyMembershipEventsCollection } from "@/lib/db/repositories/partyMembershipEvents";
+import { logger } from "@/lib/observability/logger";
 
 export interface PartyEventSnapshots {
   oldPartyCountryId: CountryId | null;
@@ -126,7 +127,7 @@ export async function emitPartyMembershipEvent(
 
     return doc;
   } catch (error) {
-    console.error("[partyMembershipEvents] Failed to emit membership event:", error);
+    logger.warn("partyMembershipEvents", "Failed to emit membership event", { error: error });
     return null;
   }
 }

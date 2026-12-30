@@ -48,6 +48,7 @@ import type { Document } from "mongodb";
 import { electionVoteTalliesCollection } from "@/lib/db/repositories/electionVoteTallies";
 import { campaignsCollection } from "@/lib/db/repositories/campaigns";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
+import { logger } from "@/lib/observability/logger";
 
 // POST /api/admin/elections/resolve-primaries — Eliminates primary losers and initializes vote tallies for elections whose primary phase has ended.
 // Auth: requireAdmin
@@ -316,7 +317,7 @@ export const POST = withAdminRoute(async (_auth) => {
     .filter(Boolean)
     .join(" ");
 
-  console.log(`[Admin] resolve-primaries: ${msg}`);
+  logger.info("Admin", `resolve-primaries: ${msg}`);
 
   return NextResponse.json({
     success: true,

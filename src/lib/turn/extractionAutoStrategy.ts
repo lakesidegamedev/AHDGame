@@ -54,6 +54,7 @@ import { nppSoldShare, soldShareWorldOf } from "@/lib/turn/npp/rules/fundedSellT
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { commodityPricesCollection } from "@/lib/db/repositories/commodityPrices";
 import { stateResourceCapacityCollection } from "@/lib/db/repositories/stateResourceCapacity";
+import { logger } from "@/lib/observability/logger";
 
 const NPC_CORPORATION_USER_ID = new ObjectId("000000000000000000000000");
 
@@ -992,10 +993,11 @@ export async function processExtractionAutoStrategy(
           });
           return true;
         } catch (error) {
-          console.warn(
-            `[extractionAutoStrategy] placement failed for ${candidate.countryId}/${candidate.stateId}:`,
-            error
-          );
+          logger.warn("extractionAutoStrategy", "placement failed", {
+            countryId: candidate.countryId,
+            stateId: candidate.stateId,
+            error,
+          });
           return false;
         }
       })
