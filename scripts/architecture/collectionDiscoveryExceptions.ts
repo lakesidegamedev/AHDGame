@@ -44,7 +44,7 @@ export const LEGACY_DYNAMIC_COLLECTION_SITES: readonly LegacyDynamicCollectionSi
     file: "src/app/api/internal/world-access/mutate/route.ts",
     owner: "POST",
     argument: "collection",
-    scopeHash: "da33af87e89792560393b07637381447480b7004387a7d54aadd3def7e8c0f57",
+    scopeHash: "8ea50256febdd28006ff39aef078075b672aba0f30d5057c2559f0a416eea05b",
     count: 1,
     reason:
       "Internal bearer-token-gated operator mutation endpoint (requireWorldAccessToken + worldAccessGateEnabled + blocked operator/field checks + adminLogs audit).",
