@@ -1,16 +1,26 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { govFind, govFindOne, govBulkWrite, govUpdateOne, officialFind, promote, news } = vi.hoisted(
-  () => ({
-    govFind: vi.fn(),
-    govFindOne: vi.fn(),
-    news: vi.fn(),
-    govBulkWrite: vi.fn(),
-    govUpdateOne: vi.fn(),
-    officialFind: vi.fn(),
-    promote: vi.fn(),
-  })
-);
+const {
+  govFind,
+  govFindOne,
+  govBulkWrite,
+  govUpdateOne,
+  officialFind,
+  officialUpdateOne,
+  historyFindOne,
+  promote,
+  news,
+} = vi.hoisted(() => ({
+  govFind: vi.fn(),
+  govFindOne: vi.fn(),
+  news: vi.fn(),
+  govBulkWrite: vi.fn(),
+  govUpdateOne: vi.fn(),
+  officialFind: vi.fn(),
+  officialUpdateOne: vi.fn(),
+  historyFindOne: vi.fn(),
+  promote: vi.fn(),
+}));
 
 vi.mock("@/lib/country/countryTier", () => ({
   getFullSimulationCountryIds: vi.fn().mockResolvedValue(["FR", "UK", "US"]),
@@ -33,7 +43,12 @@ vi.mock("@/lib/db/collections/governmentFormation", () => ({
   }),
 }));
 vi.mock("@/lib/db/collections/electedOfficials", () => ({
-  getElectedOfficialsCollection: vi.fn().mockResolvedValue({ find: officialFind }),
+  getElectedOfficialsCollection: vi
+    .fn()
+    .mockResolvedValue({ find: officialFind, updateOne: officialUpdateOne }),
+}));
+vi.mock("@/lib/db/collections/countryHistory", () => ({
+  getCountryHistoryCollection: vi.fn().mockResolvedValue({ findOne: historyFindOne }),
 }));
 vi.mock("@/lib/elections/resolution/successionNews", () => ({ postSuccessionNews: news }));
 vi.mock("@/lib/turn/presidentialSuccession", () => ({
@@ -57,6 +72,7 @@ function writes(): Array<{ updateOne: { filter: { _id: string }; update: Record<
 beforeEach(() => {
   vi.clearAllMocks();
   promote.mockResolvedValue(false);
+  historyFindOne.mockResolvedValue(null);
 });
 
 describe("processExecutiveSuccession", () => {
@@ -163,6 +179,51 @@ describe("processExecutiveSuccession", () => {
     const result = await processExecutiveSuccession(db, 50, now);
     expect(result.opened).toBe(1);
     expect(writes()[0]!.updateOne.update.$set.succession.fill).toBe("government_formation");
+  });
+
+  it("seats a missing presidency and dates its fill from the reform that created it", async () => {
+    world([{ _id: "FR", status: "formed" }], []);
+    historyFindOne.mockResolvedValue({ turn: 954, details: { electionAtTurn: 966 } });
+    const result = await processExecutiveSuccession(db, 1015, now);
+    expect(officialUpdateOne).toHaveBeenCalledWith(
+      { countryId: "FR", officeType: "president" },
+      {
+        $setOnInsert: expect.objectContaining({
+          countryId: "FR",
+          officeType: "president",
+          characterId: null,
+          nppId: null,
+        }),
+      },
+      { upsert: true }
+    );
+    expect(result.opened).toBe(1);
+    expect(writes()[0]!.updateOne.update.$set.succession).toMatchObject({
+      office: "president",
+      fill: "direct_election",
+      vacatedTurn: 954,
+      actingUntilTurn: 966,
+      fillByTurn: 1026,
+      overdue: false,
+    });
+  });
+
+  it("gives an unreformed country its normal acting window when no transition is recorded", async () => {
+    world([{ _id: "FR", status: "formed" }], []);
+    await processExecutiveSuccession(db, 100, now);
+    expect(writes()[0]!.updateOne.update.$set.succession).toMatchObject({
+      office: "president",
+      vacatedTurn: 100,
+      actingUntilTurn: 268,
+      fillByTurn: 436,
+    });
+  });
+
+  it("does not invent an office for a non-presidential vacancy with no office row", async () => {
+    world([{ _id: "UK", status: "formed" }], []);
+    await processExecutiveSuccession(db, 100, now);
+    expect(officialUpdateOne).not.toHaveBeenCalled();
+    expect(govBulkWrite).not.toHaveBeenCalled();
   });
 
   it("clears the record once the office is held", async () => {

@@ -18,6 +18,7 @@ import type { CountryConfig, CountryId } from "@/lib/constants/countries";
 import { getFullSimulationCountryIds } from "@/lib/country/countryTier";
 import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { getGameStateCollection } from "@/lib/db/collections";
+import { getCountryHistoryCollection } from "@/lib/db/collections/countryHistory";
 import { getElectedOfficialsCollection } from "@/lib/db/collections/electedOfficials";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
 import type {
@@ -35,6 +36,65 @@ import { postSuccessionNews } from "@/lib/elections/resolution/successionNews";
 import { processPresidentialSuccession } from "@/lib/turn/presidentialSuccession";
 import { logger } from "@/lib/observability/logger";
 import { getCountryState, primeCountryStates } from "@/lib/countryState";
+
+/** Turns after the transition by which the first presidential election must have a result. */
+const FIRST_PRESIDENT_FILL_TURNS = 60;
+
+const electsPresident = (system: string) =>
+  system === "presidential" || system === "semiPresidential";
+
+interface ReformTransition {
+  vacatedTurn: number;
+  electionAtTurn: number;
+}
+
+/** When a country's constitutional reform created its elected presidency, and when the first election fell due. */
+async function findReformTransition(
+  db: Db,
+  countryId: CountryId
+): Promise<ReformTransition | null> {
+  const history = await getCountryHistoryCollection(db);
+  const event = await history.findOne(
+    {
+      countryId,
+      eventType: "regime_escalation",
+      "details.subtype": "constitutional_reform",
+      "details.electionAtTurn": { $type: "number" },
+    },
+    { sort: { turn: -1 }, projection: { turn: 1, "details.electionAtTurn": 1 } }
+  );
+  const electionAtTurn = (event?.details as { electionAtTurn?: unknown } | undefined)
+    ?.electionAtTurn;
+  if (!event || typeof event.turn !== "number" || typeof electionAtTurn !== "number") return null;
+  return { vacatedTurn: event.turn, electionAtTurn };
+}
+
+/**
+ * Seat the vacant office an elected presidency needs. A country that became a
+ * republic before the reform settled its head of state, or whose office row
+ * was lost, has no president and no office for the watcher to see, so no
+ * election would ever be called.
+ */
+async function seatVacantPresidency(db: Db, countryId: CountryId, now: Date): Promise<void> {
+  await (
+    await getElectedOfficialsCollection(db)
+  ).updateOne(
+    { countryId, officeType: "president" },
+    {
+      $setOnInsert: {
+        countryId,
+        officeType: "president",
+        state: countryId,
+        characterId: null,
+        nppId: null,
+        party: null,
+        createdAt: now,
+        updatedAt: now,
+      },
+    } as Record<string, unknown>,
+    { upsert: true }
+  );
+}
 
 export interface ExecutiveSuccessionResult {
   opened: number;
@@ -101,18 +161,26 @@ export async function processExecutiveSuccession(
   const ops: AnyBulkWriteOperation<GovernmentFormation>[] = [];
   const promotable: CountryId[] = [];
   const news: Array<Parameters<typeof postSuccessionNews>> = [];
+  const reformTransitions = new Map<CountryId, ReformTransition | null>();
   for (const [countryId, { rule: baseRule, config }] of rules) {
     const gov = govs.get(countryId);
     if (!gov) continue;
     let vacant: boolean;
+    let seatedPresidency = false;
     if (isParliamentarySystem(config)) {
       vacant = gov.status === "pending" && !gov.pmCharacterId && !gov.pmNppId;
     } else {
       const row = officeRows.find(
         (o) => o.officeType === baseRule.office && o.countryId === countryId
       );
-      if (!row) continue;
-      vacant = row.characterId == null && row.nppId == null;
+      if (!row) {
+        if (!electsPresident(config.governmentType)) continue;
+        await seatVacantPresidency(db, countryId, now);
+        seatedPresidency = true;
+        vacant = true;
+      } else {
+        vacant = row.characterId == null && row.nppId == null;
+      }
     }
 
     if (!vacant) {
@@ -156,7 +224,24 @@ export async function processExecutiveSuccession(
         },
       });
     } else if (!existing) {
-      const vacancy = openExecutiveVacancy(rule, currentTurn);
+      let vacancy = openExecutiveVacancy(rule, currentTurn);
+      if (seatedPresidency) {
+        // Date the vacancy from the reform that created the presidency so the
+        // first election, which the transition promised, is called now rather
+        // than after a fresh acting period.
+        let transition = reformTransitions.get(countryId);
+        if (transition === undefined) {
+          transition = await findReformTransition(db, countryId);
+          reformTransitions.set(countryId, transition);
+        }
+        if (transition) {
+          vacancy = {
+            vacatedTurn: transition.vacatedTurn,
+            actingUntilTurn: transition.electionAtTurn,
+            fillByTurn: transition.electionAtTurn + FIRST_PRESIDENT_FILL_TURNS,
+          };
+        }
+      }
       const state: ExecutiveSuccessionState = {
         office: rule.office,
         fill: rule.fill,
