@@ -1,10 +1,7 @@
 import type { AnyBulkWriteOperation, Db, UpdateFilter } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import type { PoliticalParty } from "@/lib/db/types";
-import {
-  REGION_COUNT_BY_COUNTRY,
-  nationalCapForCountry,
-} from "@/lib/politicalStrength/strengthConstants";
+import { nationalCapForCountry } from "@/lib/politicalStrength/strengthConstants";
 import {
   UK_TIER_GRADUATION_REGION_FRACTION,
   resolvePartyPsCap,
@@ -16,6 +13,7 @@ import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
+import { statesCollection } from "@/lib/db/repositories/states";
 
 /**
  * Recomputes each party's Major/Minor tier, earned-region set, demotion-warning
@@ -58,19 +56,32 @@ export async function processPartyTierTurn(
     psClampedDown: 0,
   };
 
-  const [parties, orgRows, gameState] = await Promise.all([
+  const [parties, orgRows, gameState, stateRows] = await Promise.all([
     politicalPartiesCollection(db).find({}).toArray(),
     statePartyOrgCollection(db).find({}).toArray(),
     gameStateCollection(db).findOne(
       { _id: "current" },
       { projection: { preset: 1, startingYear: 1 } }
     ),
+    statesCollection(db)
+      .find({}, { projection: { _id: 1, countryId: 1 } })
+      .toArray(),
   ]);
   // Preset drives the per-era seed tier for parties whose `tier` is still unset
   // (e.g. right after a deploy, before the heal runs) — so a regional default
   // like SNP seeds Minor rather than the `default→major` read-time fallback.
   const preset =
     gameState?.preset ?? (gameState?.startingYear === 1991 ? "1991-default" : "2019-default");
+
+  // Tier thresholds use the regions actually seeded in this world rather than
+  // a fixed per-country table: a collapsed or partial world (e.g. A World
+  // Divided's single-region countries) would otherwise measure against far
+  // more regions than exist, making graduation unreachable and any demotion
+  // warning permanent.
+  const regionCountByCountry = new Map<string, number>();
+  for (const state of stateRows) {
+    regionCountByCountry.set(state.countryId, (regionCountByCountry.get(state.countryId) ?? 0) + 1);
+  }
 
   // Index this-party Org% by region, keyed `${countryId}:${partyId}`.
   const orgByPartyKey = new Map<string, Map<string, number>>();
@@ -88,8 +99,25 @@ export async function processPartyTierTurn(
 
   for (const party of parties) {
     result.partiesScanned++;
-    const regionCount = REGION_COUNT_BY_COUNTRY[party.countryId] ?? 0;
-    if (regionCount <= 0) continue; // unknown / unscaled country — skip
+    const regionCount = regionCountByCountry.get(party.countryId) ?? 0;
+    if (regionCount <= 0) {
+      // No seeded regions to measure against (unseeded or beta-only country):
+      // there are no regions for Org to fall below, so clear any stale warning.
+      if (party.majorDemotionWarning) {
+        ops.push({
+          updateOne: {
+            filter: { _id: party._id },
+            update: {
+              $set: { updatedAt: now },
+              $unset: { majorDemotionWarning: "" },
+            } as UpdateFilter<PoliticalParty>,
+          },
+        });
+        result.partiesUpdated++;
+        result.warningsCleared++;
+      }
+      continue;
+    }
 
     const orgByRegion =
       orgByPartyKey.get(`${party.countryId}:${String(party.sequentialId)}`) ??

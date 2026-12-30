@@ -185,8 +185,9 @@ export function effectivePsCost(baseCost: number, pressure: number): number {
  * real gap between a Minor party (climbing from MINOR_PARTY_BASE_PS_CAP via
  * earned regions) and a Major one, which unlocks this full cap.
  *
- * Note: REGION_COUNT_BY_COUNTRY is retained; it still drives the tier
- * graduation/demotion thresholds (⌈regions/3⌉).
+ * Note: REGION_COUNT_BY_COUNTRY is retained as the full-cut reference counts;
+ * the tier graduation/demotion thresholds (⌈regions/3⌉) derive from the
+ * regions actually seeded per country in the `states` collection.
  */
 export const NATIONAL_PS_CAP = 280 as const;
 
@@ -222,13 +223,11 @@ export function effectiveStatePsCap(hasPlayerMember: boolean): number {
 }
 
 /**
- * Region count by country, used by the cap formula. Hardcoded rather than
- * derived from the seeded map so it survives a re-cut without drifting.
- *
- * MUST match the actual seeded region count for region-derived thresholds
- * (party tier graduation, demotion) to be reachable: graduation requires
- * ⌈regions/3⌉, so a value larger than the seeded count makes it impossible.
- * Authored regions, not real-world subdivisions (IE, CN, JP).
+ * Reference region count by country for the full AHD cut (authored regions,
+ * not real-world subdivisions: IE, CN, JP). Party tier graduation/demotion
+ * thresholds derive from the regions actually seeded per country in the
+ * `states` collection, so collapsed or partial worlds (for example A World
+ * Divided's single-region countries) get reachable thresholds.
  */
 export const REGION_COUNT_BY_COUNTRY: Record<CountryId, number> = {
   US: 50,
