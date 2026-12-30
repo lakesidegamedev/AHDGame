@@ -739,6 +739,41 @@ describe("runBillLifecycle — config behaviors (Phase-A, gov-pending, notifier)
     expect(res.billsProcessed).toBe(0);
   });
 
+  it("does not skip when the live government is no longer parliamentary", async () => {
+    db.collectionMocks["governmentFormations"]!.findOne.mockResolvedValue({ status: "pending" });
+    db.collectionMocks["countryState"] = {
+      ...db.collection("countryState"),
+      findOne: vi.fn().mockResolvedValue({
+        _id: "UK",
+        countryId: "UK",
+        governmentType: "presidential",
+      }),
+    } as MockDb["collectionMocks"][string];
+    const bill = {
+      _id: new ObjectId(),
+      countryId: "UK",
+      status: "active",
+      originChamber: "commons",
+      currentChamber: "commons",
+      votingEndsOnTurn: 5,
+      votes: {},
+      votesFor: 9,
+      votesAgainst: 0,
+      votesAbstain: 0,
+    };
+    db.collectionMocks["bills"]!.find.mockImplementation(findByStatus({ active: [bill] }));
+
+    const res = await runBillLifecycle(
+      db as unknown as Db,
+      { ...base, skipWhenGovPending: true },
+      NOW,
+      10
+    );
+
+    expect(res.billsProcessed).toBe(1);
+    expect(db.collectionMocks["bills"]!.updateOne).toHaveBeenCalled();
+  });
+
   it("invokes a config notifySponsor override instead of the default", async () => {
     const notify = vi.fn().mockResolvedValue(undefined);
     const forId = new ObjectId();

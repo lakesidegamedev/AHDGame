@@ -371,6 +371,9 @@ describe("processNppBillSponsorship — legislation freeze", () => {
     const { db, insertSpy } = makeMockDb({
       legTypes: [makeLegType("l1", "fiscal")],
       governmentFormation: { _id: "DD", status: "pending" },
+      // DD is a one-party parliamentary state in COUNTRY_CONFIGS; the mock
+      // defaults to a presidential countryState, which would bypass the freeze.
+      governmentType: "onePartyState",
     });
     const ctx = makeCtx(db, [official], nppMap);
 

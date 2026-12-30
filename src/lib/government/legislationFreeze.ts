@@ -18,7 +18,8 @@
  */
 import type { Db } from "mongodb";
 import { getGovernmentFormationsCollection } from "@/lib/db/collections/governmentFormation";
-import { COUNTRY_CONFIGS, isParliamentarySystem, type CountryId } from "@/lib/constants/countries";
+import { isParliamentarySystemForGovernmentType, type CountryId } from "@/lib/constants/countries";
+import { getLiveGovernmentType } from "./liveGovernmentType";
 
 /** Player-facing copy for the freeze; shared so the NPP log and the API agree. */
 export const LEGISLATION_FREEZE_MESSAGE =
@@ -29,7 +30,10 @@ export const LEGISLATION_FREEZE_MESSAGE =
  * formation.
  */
 export async function isLegislationFrozen(db: Db, countryId: CountryId): Promise<boolean> {
-  if (!isParliamentarySystem(COUNTRY_CONFIGS[countryId])) return false;
+  // Follow the live system: a country that reformed to a presidential republic is
+  // no longer awaiting a prime minister and its legislation must not stay frozen.
+  const governmentType = await getLiveGovernmentType(db, countryId);
+  if (!isParliamentarySystemForGovernmentType(governmentType)) return false;
 
   const gov = await getGovernmentFormationsCollection(db).findOne({ _id: countryId });
   return gov?.status === "pending";
