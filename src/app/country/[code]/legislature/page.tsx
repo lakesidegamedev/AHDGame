@@ -213,12 +213,14 @@ export default async function LegislaturePage({ params, searchParams }: PageProp
             governmentTypeLabel: runtimeConfig.governmentTypeLabel,
             descriptor: runtimeConfig.descriptor,
             lowerChamber: {
+              key: runtimeConfig.legislature.lowerChamber.key,
               name: runtimeConfig.legislature.lowerChamber.name,
               seats: runtimeConfig.legislature.lowerChamber.seats,
               description: runtimeConfig.legislature.lowerChamber.description,
             },
             upperChamber: runtimeConfig.legislature.upperChamber
               ? {
+                  key: runtimeConfig.legislature.upperChamber.key,
                   name: runtimeConfig.legislature.upperChamber.name,
                   seats: runtimeConfig.legislature.upperChamber.seats,
                   description: runtimeConfig.legislature.upperChamber.description,
