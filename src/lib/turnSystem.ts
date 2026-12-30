@@ -625,7 +625,7 @@ async function processTurnImpl(
         turn: context.newTurn,
         config,
         gameState,
-        corporationPhaseRuns: phasePredicate("corporationTurn"),
+        corporationPhaseRuns: phasePredicate ? phasePredicate("corporationTurn") : true,
       })
     );
     for (const finding of preflightFindings) {
