@@ -290,6 +290,64 @@ describe("PlantPanel order that lands whole", () => {
 
     expect(screen.getByText(/arriving each turn · done on turn 6 \(5 to go\)/)).toBeTruthy();
   });
+
+  it("counts pre-1.24 build orders using their stamped plantUnits and labels them legacy", () => {
+    const legacyPlants = {
+      ...plants,
+      capacityUnits: 1_250,
+      plantCount: 2,
+      buildQueue: [
+        {
+          orderIndex: 0,
+          startTurn: 950,
+          onlineTurn: 960,
+          turnsRemaining: 5,
+          smooth: true,
+          unitsPerTurn: 50,
+          unitsOrdered: 100,
+          unitsDelivered: 25,
+          plantUnits: 25,
+          costPaidAnchor: 100_000,
+          progress: 0.25,
+        },
+        {
+          orderIndex: 1,
+          startTurn: 955,
+          onlineTurn: 990,
+          turnsRemaining: 35,
+          smooth: true,
+          unitsPerTurn: 625,
+          unitsOrdered: 1_250,
+          unitsDelivered: 0,
+          plantUnits: 625,
+          costPaidAnchor: 2_000_000,
+          progress: 0,
+        },
+      ],
+    } as unknown as PlantsData;
+
+    render(
+      <PlantPanel
+        plants={legacyPlants}
+        sectorType="manufacturing"
+        averageWageLevel={1}
+        isCeo={false}
+        busy={false}
+        message=""
+        onOpenBuild={noop}
+        onCancelOrder={noop}
+        onMothball={noop}
+        onReactivate={noop}
+      />
+    );
+
+    expect(screen.getByText("1 of 4 plants finished")).toBeTruthy();
+    expect(
+      screen.getByText(/legacy 25-unit plants · about 2 plants arriving each turn/)
+    ).toBeTruthy();
+    expect(screen.getByText("0 of 2 plants finished")).toBeTruthy();
+    expect(screen.queryByText(/legacy 625-unit/)).toBeNull();
+  });
 });
 
 describe("PlantPanel workforce", () => {

@@ -372,6 +372,9 @@ export function buildSectorPlantsSection(args: {
       orderIndex,
       unitsOrdered: o.unitsOrdered,
       unitsDelivered: o.unitsOrdered * delivered,
+      ...(typeof o.plantUnits === "number" && Number.isFinite(o.plantUnits) && o.plantUnits > 0
+        ? { plantUnits: o.plantUnits }
+        : {}),
       smooth: o.smooth === true,
       unitsPerTurn: steadyUnitsPerTurn(o, currentTurn),
       nextArrivalTurn: nextArrivalTurn(o, currentTurn),
