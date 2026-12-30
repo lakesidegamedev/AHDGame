@@ -7,7 +7,6 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, badRequest, forbidden, notFound, errorResponse } from "@/lib/api/errors";
 import { createNotification } from "@/lib/notifications";
 import { findPartyBySequentialId } from "@/lib/db/partyLookup";
-import type { PoliticalParty } from "@/lib/db/types/party";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { canActAsChair } from "@/lib/parties/actingChair";
@@ -148,8 +147,7 @@ export async function POST(
       requester.partyJoinedAt &&
       requester.party &&
       requester.party !== "independent" &&
-      new Date(requester.partyJoinedAt).getTime() >
-        new Date(pendingRequest.requestedAt).getTime()
+      new Date(requester.partyJoinedAt).getTime() > new Date(pendingRequest.requestedAt).getTime()
     ) {
       await removeRequest();
       return NextResponse.json({
