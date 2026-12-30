@@ -2,6 +2,7 @@
 import type { CountryId } from "@/lib/constants/countriesCore";
 
 export const ELECTIONS_FEATURES = {
+  arElections: ["AR"],
   balElections: ["BAL"],
   bgElections: ["BG"],
   blrElections: ["BLR"],

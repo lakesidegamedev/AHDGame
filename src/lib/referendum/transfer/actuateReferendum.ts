@@ -128,6 +128,7 @@ async function runReferendumActuationInTransaction(
       regionId: ref.regionId,
       fromCountryId: ref.countryId,
       currentTurn,
+      ...(ref.exitNegotiation?.status === "agreed" ? { exitTerms: ref.exitNegotiation.terms } : {}),
     });
     if (!res.ok || res.skipped) {
       return {
@@ -137,7 +138,15 @@ async function runReferendumActuationInTransaction(
     }
     await getReferendumCollection(db).updateOne(
       { _id: ref._id },
-      { $set: { status: "completed", updatedAt: new Date() } }
+      {
+        $set: {
+          status: "completed",
+          updatedAt: new Date(),
+          ...(ref.exitNegotiation?.status === "agreed"
+            ? { "exitNegotiation.effectiveTurn": currentTurn }
+            : {}),
+        },
+      }
     );
     // Force-resolved while the consent bill was still voting? Withdraw it (moot).
     await withdrawActiveConsentBills(db, ref);

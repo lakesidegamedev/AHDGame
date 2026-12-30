@@ -83,6 +83,7 @@ import {
   TYPE_SWITCH_MARGIN_PENALTY,
   SPRAWL_SECTOR_THRESHOLD,
   SPRAWL_PENALTY_PER_PAIR,
+  SPRAWL_MIN_SITE_WEIGHT,
   LOGISTICS_SECTOR_SPRAWL_SCALE,
   LOGISTICS_SPRAWL_MAX_THRESHOLD_BONUS,
   LOGISTICS_SPRAWL_MAX_SLOPE_RELIEF,
@@ -779,36 +780,89 @@ export function managementOverheadPp(plantCount: number, ppPerDoubling: number):
 }
 
 /**
- * Logistical sprawl penalty: -0.5% for every 2 sectors over 15.
- * A corporation with 15 or fewer sectors has no penalty.
- * 16-17 sectors: -0.5%, 18-19: -1.0%, etc.
- *
- * Having a secondary type doubles the base penalty (-1.0% per pair),
- * representing the complexity of managing diverse operations.
- * Logistics spending can still reduce this:
- * - At LS 0: threshold 15, penalty -0.5% per pair (or -1.0% with secondary)
- * - At LS 200 (max): threshold 30 (doubled), penalty halved
- * - Linear interpolation between 0 and 200
+ * Logistical sprawl penalty: SPRAWL_PENALTY_PER_PAIR for every 2 slots over
+ * SPRAWL_SECTOR_THRESHOLD. A second type doubles it. Logistics strength raises
+ * the threshold and lowers the rate, both capped at LOGISTICS_MAX_SPRAWL_EFFECT:
+ * see `sprawlLimits` and `getSprawlModifier`.
  */
+/**
+ * Weight of a corporate site toward logistical sprawl relative to the median
+ * positive site scale. Clamped to `[SPRAWL_MIN_SITE_WEIGHT, 1]` so tiny or
+ * shell sites still count at least 0.20 slots and cannot dodge sprawl.
+ */
+export function effectiveSprawlSectorWeight(siteScale: number, medianScale: number): number {
+  if (!Number.isFinite(medianScale) || medianScale <= 0) return 1;
+  if (!Number.isFinite(siteScale) || siteScale <= 0) return SPRAWL_MIN_SITE_WEIGHT;
+  return Math.min(1, Math.max(SPRAWL_MIN_SITE_WEIGHT, Math.sqrt(siteScale / medianScale)));
+}
+
+/** Site slots a corporation runs before sprawl starts, and the margin points each pair past it costs. */
+export function sprawlLimits(
+  logisticsStrength?: number,
+  hasSecondaryType?: boolean
+): { threshold: number; penaltyPerPair: number } {
+  const lsFraction = Math.min(1, Math.max(0, logisticsStrength ?? 0) / LOGISTICS_MAX_SPRAWL_EFFECT);
+  // Slope relief is capped so mega-conglomerates still feel sprawl drag.
+  return {
+    threshold: SPRAWL_SECTOR_THRESHOLD + LOGISTICS_SPRAWL_MAX_THRESHOLD_BONUS * lsFraction,
+    penaltyPerPair:
+      SPRAWL_PENALTY_PER_PAIR *
+      (hasSecondaryType ? 2 : 1) *
+      (1 - LOGISTICS_SPRAWL_MAX_SLOPE_RELIEF * lsFraction),
+  };
+}
+
+/**
+ * Computes total size-weighted sprawl slots per corporation using each site's
+ * regional GDP times plant count relative to the world median positive site scale.
+ */
+export function computeCorpSprawlWeightById(
+  states: readonly { _id: unknown; gdp?: number | null }[],
+  sectorsByCorp: ReadonlyMap<string, readonly { stateId?: unknown; plantCount?: unknown }[]>
+): Map<string, number> {
+  const stateGdpById = new Map(
+    states.map((s) => [
+      String(s._id),
+      typeof s.gdp === "number" && Number.isFinite(s.gdp) ? Math.max(0, s.gdp) : 0,
+    ])
+  );
+  const scaleOf = (s: { stateId?: unknown; plantCount?: unknown }) => {
+    const gdp = s.stateId ? (stateGdpById.get(String(s.stateId)) ?? 0) : 0;
+    const plants =
+      typeof s.plantCount === "number" && Number.isFinite(s.plantCount) && s.plantCount > 0
+        ? s.plantCount
+        : 1;
+    return gdp * plants;
+  };
+  const positiveScales: number[] = [];
+  for (const sectors of sectorsByCorp.values()) {
+    for (const s of sectors) {
+      const sc = scaleOf(s);
+      if (sc > 0) positiveScales.push(sc);
+    }
+  }
+  positiveScales.sort((a, b) => a - b);
+  const medianScale =
+    positiveScales.length === 0 ? 0 : positiveScales[Math.floor((positiveScales.length - 1) / 2)]!;
+  const out = new Map<string, number>();
+  for (const [corpId, sectors] of sectorsByCorp) {
+    let totalWeight = 0;
+    for (const s of sectors) {
+      totalWeight += effectiveSprawlSectorWeight(scaleOf(s), medianScale);
+    }
+    out.set(corpId, totalWeight);
+  }
+  return out;
+}
+
 export function getSprawlModifier(
   totalSectors: number,
   logisticsStrength?: number,
   hasSecondaryType?: boolean
 ): number {
-  const lsFraction = Math.min(1, Math.max(0, logisticsStrength ?? 0) / LOGISTICS_MAX_SPRAWL_EFFECT);
-
-  // Base penalty is doubled when secondary type is active
-  const basePenalty = hasSecondaryType ? SPRAWL_PENALTY_PER_PAIR * 2 : SPRAWL_PENALTY_PER_PAIR;
-
-  // Threshold scales with logistics up to +10 extra sectors (15 -> 25 at LS 200)
-  const effectiveThreshold =
-    SPRAWL_SECTOR_THRESHOLD + LOGISTICS_SPRAWL_MAX_THRESHOLD_BONUS * lsFraction;
-  // Slope relief caps at 35% so mega-conglomerates still feel sprawl drag
-  const effectivePenalty = basePenalty * (1 - LOGISTICS_SPRAWL_MAX_SLOPE_RELIEF * lsFraction);
-
-  if (totalSectors <= effectiveThreshold) return 0;
-  const excess = totalSectors - effectiveThreshold;
-  return Math.floor(excess / 2) * effectivePenalty;
+  const { threshold, penaltyPerPair } = sprawlLimits(logisticsStrength, hasSecondaryType);
+  if (totalSectors <= threshold) return 0;
+  return Math.floor((totalSectors - threshold) / 2) * penaltyPerPair;
 }
 
 /**

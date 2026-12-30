@@ -6,6 +6,7 @@ import { BudgetSummaryPanel } from "@/components/budget/BudgetSummaryPanel";
 import { regionApiSubUrl, metricsApiUrl, approvalUrl } from "@/lib/urls";
 import type { MetricCategoryId, StateMetrics } from "@/lib/db/types/stateMetrics";
 import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";
+import { useCountryCurrencyPrefix } from "@/hooks/useCountryCurrency";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { getCountryDisplayName } from "@/lib/country/countryDisplayNames";
 import { getCountryRegionLabels } from "@/lib/country/countryRegionLabels";
@@ -203,9 +204,10 @@ interface StateBudgetSummary {
 }
 
 function USBudgetPanel({ budget, countryId }: { budget: StateBudgetSummary; countryId: string }) {
+  const currencyPrefix = useCountryCurrencyPrefix();
   const netBalance = budget.surplus;
   const balanceColor = netBalance < 0 ? "text-error" : "text-success";
-  const currencySymbol = getCurrencyPrefix(countryId);
+  const currencySymbol = currencyPrefix(countryId);
 
   const taxLabel = (name: string, key: string) =>
     `${name}${budget.taxRates?.[key] != null ? ` (${budget.taxRates[key].toFixed(1)}%)` : ""}`;

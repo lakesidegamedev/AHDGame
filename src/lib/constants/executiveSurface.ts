@@ -42,6 +42,7 @@ import { SA_IDENTITY } from "@/lib/countries/sa/identity";
 import { IR_IDENTITY } from "@/lib/countries/ir/identity";
 import { MX_IDENTITY } from "@/lib/countries/mx/identity";
 import { ZA_IDENTITY } from "@/lib/countries/za/identity";
+import { AR_IDENTITY } from "@/lib/countries/ar/identity";
 
 /**
  * Per-country configuration for the shared executive shell (instrument strip
@@ -122,6 +123,7 @@ export const EXECUTIVE_SURFACE: Record<CountryId, ExecutiveSurfaceConfig> = {
   IR: IR_IDENTITY.executiveSurface,
   MX: MX_IDENTITY.executiveSurface,
   ZA: ZA_IDENTITY.executiveSurface,
+  AR: AR_IDENTITY.executiveSurface,
 };
 
 import { getEraCountryIdentity } from "@/lib/countries/eraIdentities";

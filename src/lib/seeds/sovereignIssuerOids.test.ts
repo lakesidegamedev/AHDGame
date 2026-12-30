@@ -101,6 +101,12 @@ import {
   ZA_PUBLIC_USER_OID,
   ZA_PUBLIC_SEQUENTIAL_ID,
 } from "@/lib/countries/za/data/zaCorporations";
+import {
+  AR_PUBLIC_CORPORATION_OID,
+  AR_PUBLIC_CEO_OID,
+  AR_PUBLIC_USER_OID,
+  AR_PUBLIC_SEQUENTIAL_ID,
+} from "@/lib/countries/ar/data/arCorporations";
 
 // One spec per seeded sovereign issuer. Each country's corporation/CEO/user
 // ObjectIds and reserved sequentialId must be globally unique — a duplicate
@@ -226,6 +232,13 @@ const SOVEREIGN_ISSUERS = [
     ceo: ZA_PUBLIC_CEO_OID,
     user: ZA_PUBLIC_USER_OID,
     seq: ZA_PUBLIC_SEQUENTIAL_ID,
+  },
+  {
+    countryId: "AR",
+    corp: AR_PUBLIC_CORPORATION_OID,
+    ceo: AR_PUBLIC_CEO_OID,
+    user: AR_PUBLIC_USER_OID,
+    seq: AR_PUBLIC_SEQUENTIAL_ID,
   },
 ];
 

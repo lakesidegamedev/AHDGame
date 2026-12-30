@@ -1,4 +1,5 @@
 import { loadCountyPopulationMap } from "@/lib/counties/queries";
+import { hasPopulationSubdivisionReference } from "@/lib/counties/subdivisionReference";
 import type { Db, ObjectId } from "mongodb";
 import type { AuthUserWithCharacter } from "@/lib/auth";
 import { notFound } from "@/lib/api/errors";
@@ -156,13 +157,18 @@ export async function getFieldOfficeView(
   };
   if (!rules) return base;
 
-  const [regions, officeRows] = await Promise.all([
+  const [allRegions, officeRows] = await Promise.all([
     loadFieldOfficeRegions(db, election),
     campaignFieldOfficesCollection<CampaignFieldOffice>(db)
       .find({ campaignId })
       .sort({ openedTurn: 1, createdAt: 1 })
       .toArray(),
   ]);
+
+  // Offices sit in counties. Worlds that merge states into larger regions have
+  // no county roster there, so those regions cannot host one.
+  const regions = allRegions.filter((r) => hasPopulationSubdivisionReference(r._id, "US"));
+  if (regions.length === 0) return { ...base, enabled: false };
 
   if (canManage) {
     const cost = getFieldOfficeCostAnchor(rules);

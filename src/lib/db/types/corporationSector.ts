@@ -938,6 +938,19 @@ export interface CorporateSector {
     atTurn: number;
     untilTurn: number;
   } | null;
+  /**
+   * Last pricing change made by a controlling parent's CEO on an AI-run
+   * subsidiary (audit). The AI manager does not override sector pricing while
+   * `currentTurn < untilTurn`.
+   */
+  parentDirectedPricing?: {
+    byCorporationId: ObjectId;
+    byUserId: ObjectId;
+    pricingMode?: "market" | "costPlus";
+    pricingPosture: number | null;
+    atTurn: number;
+    untilTurn: number;
+  } | null;
   /** Turn the extraction auto-strategy phase adopted a focused mining strategy here (audit trail). */
   autoStrategyAdoptedAtTurn?: number;
   /** True when transition is running backward toward original strategy (cancel in progress) */

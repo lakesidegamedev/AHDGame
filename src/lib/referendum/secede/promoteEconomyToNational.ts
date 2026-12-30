@@ -32,6 +32,14 @@ import { getPath, setPath, scaleDeep } from "./docScale";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { statesCollection } from "@/lib/db/repositories/states";
+import { INVESTOR_CONFIDENCE_BASELINE } from "@/lib/nationalization/constants";
+import { resolveDefenseLineFrom } from "@/lib/turn/defenseEnvelope";
+import {
+  UNBACKED_CURRENCY_CONFIDENCE_LOSS,
+  baseLeasePayment,
+  exitSplitWeights,
+  type ExitTerms,
+} from "@/lib/referendum/rules/exitNegotiation";
 
 /**
  * Extensive (economy-sized) budget fields that split by GDP share. Intensive
@@ -46,21 +54,23 @@ const BUDGET_MAGNITUDE_FIELDS = [
   "spending",
   "baselineSpendingByCategory",
   "baselineStateGrants",
-  "treasuryBalance",
   "gdp",
   "gdpSmoothed",
   "surplus",
-  "treasuryCashLocal",
   "debt.ceiling",
   "militaryPriceBaselineGdp",
   "financialCrisisAusterityBaseSpending",
 ];
 
+/** Cash positions, which split by the negotiated treasury share instead. */
+const BUDGET_CASH_FIELDS = ["treasuryBalance", "treasuryCashLocal"];
+
 export async function promoteEconomyToNational(
   db: Db,
   fromCountryId: CountryId,
   toCountryId: CountryId,
-  conversionTurn = 0
+  conversionTurn = 0,
+  exitTerms?: ExitTerms
 ): Promise<void> {
   const budgets = federalBudgetCollection(db);
 
@@ -79,8 +89,14 @@ export async function promoteEconomyToNational(
     .filter((s) => s.countryId === fromCountryId)
     .reduce((a, s) => a + (s.gdp ?? 0), 0);
   const before = newGdp + rumpGdp;
-  const weight = before > 0 ? newGdp / before : 0;
-  if (!(weight > 0 && weight < 1)) throw new Error("Independence requires valid live national GDP");
+  const baseWeight = before > 0 ? newGdp / before : 0;
+  if (!(baseWeight > 0 && baseWeight < 1))
+    throw new Error("Independence requires valid live national GDP");
+  const {
+    economy: weight,
+    debt: debtWeight,
+    cash: cashWeight,
+  } = exitSplitWeights(baseWeight, exitTerms);
 
   const ukBudget = await budgets.findOne({ _id: fromCountryId });
   if (!ukBudget) throw new Error("Independence requires the source national budget");
@@ -112,8 +128,8 @@ export async function promoteEconomyToNational(
   )
     throw new Error("A bond cash receipt must finish before independence");
   const preOutstanding = sumOutstandingSovereignPrincipal(sourceBonds);
-  const scoOutstanding = preOutstanding * weight;
-  const ukOutstanding = preOutstanding * (1 - weight);
+  const scoOutstanding = preOutstanding * debtWeight;
+  const ukOutstanding = preOutstanding * (1 - debtWeight);
   const ukGdp = typeof ukBudget["gdp"] === "number" ? (ukBudget["gdp"] as number) : 0;
   const ukGdpSmoothed =
     typeof ukBudget["gdpSmoothed"] === "number" ? (ukBudget["gdpSmoothed"] as number) : undefined;
@@ -180,6 +196,25 @@ export async function promoteEconomyToNational(
     const v = getPath(newBudget, field);
     if (v !== undefined) setPath(newBudget, field, scaleDeep(v, weight));
   }
+  // Base rent moves on top of the split and can only be paid from cash on hand.
+  const parentCash = ukBudget.treasuryCashLocal ?? ukBudget.treasuryBalance ?? 0;
+  const lease = baseLeasePayment({
+    terms: exitTerms,
+    parentDefenseLine: resolveDefenseLineFrom(ukBudget),
+    gdpShare: baseWeight,
+    parentCash: parentCash * (1 - cashWeight),
+  });
+  for (const field of BUDGET_CASH_FIELDS) {
+    const v = getPath(newBudget, field);
+    if (typeof v === "number") setPath(newBudget, field, v * cashWeight + lease);
+  }
+  if (exitTerms?.currencyTransition === "keep_union_peg") {
+    newBudget.investorConfidence = Math.max(
+      0,
+      (ukBudget.investorConfidence ?? INVESTOR_CONFIDENCE_BASELINE) -
+        UNBACKED_CURRENCY_CONFIDENCE_LOSS
+    );
+  }
   setPath(newBudget, "debt.principal", scoOutstanding);
   setPath(newBudget, "debt.interestRate", scoTerms.interestRate);
   setPath(newBudget, "debtToGdpRatio", scoTerms.debtToGdpRatio);
@@ -199,6 +234,10 @@ export async function promoteEconomyToNational(
     const v = getPath(ukBudget, field);
     if (v !== undefined) set[field] = scaleDeep(v, 1 - weight);
   }
+  for (const field of BUDGET_CASH_FIELDS) {
+    const v = getPath(ukBudget, field);
+    if (typeof v === "number") set[field] = v * (1 - cashWeight) - lease;
+  }
   await budgets.updateOne({ _id: fromCountryId }, { $set: set });
 
   // Move the debt itself: scale every non-matured sovereign bond down to the
@@ -215,21 +254,26 @@ export async function promoteEconomyToNational(
           filter: { _id: bond._id, sovereignMaturityClaim: { $exists: false } },
           update: {
             $set: {
-              totalIssued: (bond.totalIssued ?? 0) * (1 - weight),
-              publicFloat: (bond.publicFloat ?? 0) * (1 - weight),
+              totalIssued: (bond.totalIssued ?? 0) * (1 - debtWeight),
+              publicFloat: (bond.publicFloat ?? 0) * (1 - debtWeight),
               ...(bond.centralBankHoldings != null
-                ? { centralBankHoldings: bond.centralBankHoldings * (1 - weight) }
+                ? { centralBankHoldings: bond.centralBankHoldings * (1 - debtWeight) }
                 : {}),
               ...(bond.originalTotalIssued != null
-                ? { originalTotalIssued: bond.originalTotalIssued * (1 - weight) }
+                ? { originalTotalIssued: bond.originalTotalIssued * (1 - debtWeight) }
                 : {}),
-              holders: (bond.holders ?? []).map((h) => ({ ...h, units: h.units * (1 - weight) })),
+              holders: (bond.holders ?? []).map((h) => ({
+                ...h,
+                units: h.units * (1 - debtWeight),
+              })),
               updatedAt: now,
             },
           },
         },
       }))
     );
+    // A country that takes on none of the debt has no bonds to stand up.
+    if (debtWeight === 0) return;
     await bondsCollection<Omit<Bond, "_id">>(db).insertMany(
       sourceBonds.map((bond) => {
         const { _id, ...rest } = bond;
@@ -251,15 +295,15 @@ export async function promoteEconomyToNational(
           corporationId: new ObjectId(),
           issuerName: getCountryConfig(toCountryId).name,
           countryId: toCountryId,
-          totalIssued: (bond.totalIssued ?? 0) * weight,
-          publicFloat: (bond.publicFloat ?? 0) * weight,
+          totalIssued: (bond.totalIssued ?? 0) * debtWeight,
+          publicFloat: (bond.publicFloat ?? 0) * debtWeight,
           ...(bond.centralBankHoldings != null
-            ? { centralBankHoldings: bond.centralBankHoldings * weight }
+            ? { centralBankHoldings: bond.centralBankHoldings * debtWeight }
             : {}),
           ...(bond.originalTotalIssued != null
-            ? { originalTotalIssued: bond.originalTotalIssued * weight }
+            ? { originalTotalIssued: bond.originalTotalIssued * debtWeight }
             : {}),
-          holders: (bond.holders ?? []).map((h) => ({ ...h, units: h.units * weight })),
+          holders: (bond.holders ?? []).map((h) => ({ ...h, units: h.units * debtWeight })),
           updatedAt: now,
           createdAt: bond.createdAt ?? now,
         };

@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   deferAfterTurn,
+  deferredTurnWorkMark,
   drainDeferredTurnWork,
+  drainDeferredTurnWorkThrough,
   drainDeferredTurnWorkWithin,
   pendingDeferredTurnWork,
 } from "./deferredTurnWork";
@@ -45,6 +47,39 @@ describe("deferred turn work", () => {
     release();
     await second;
     expect(ran).toEqual(["late"]);
+  });
+
+  it("drains only the previous turn's work when given a mark", async () => {
+    const ran: string[] = [];
+    deferAfterTurn("previous", async () => void ran.push("previous"));
+    const mark = deferredTurnWorkMark();
+    deferAfterTurn("this turn", async () => void ran.push("this turn"));
+    await drainDeferredTurnWorkThrough(mark);
+    expect(ran).toEqual(["previous"]);
+    expect(pendingDeferredTurnWork()).toBe(1);
+    await drainDeferredTurnWork();
+    expect(ran).toEqual(["previous", "this turn"]);
+  });
+
+  it("extends a bounded drain when a full drain joins it", async () => {
+    const ran: string[] = [];
+    let release!: () => void;
+    deferAfterTurn("slow", () => new Promise<void>((resolve) => (release = resolve)));
+    const bounded = drainDeferredTurnWorkThrough(deferredTurnWorkMark());
+    deferAfterTurn("late", async () => void ran.push("late"));
+    const full = drainDeferredTurnWork();
+    release();
+    await Promise.all([bounded, full]);
+    expect(ran).toEqual(["late"]);
+  });
+
+  it("does not carry an old limit into the next drain", async () => {
+    const ran: string[] = [];
+    await drainDeferredTurnWork();
+    const mark = deferredTurnWorkMark();
+    deferAfterTurn("queued later", async () => void ran.push("queued later"));
+    await drainDeferredTurnWorkThrough(mark);
+    expect(ran).toEqual([]);
   });
 
   it("gives up waiting at the shutdown deadline without dropping the job", async () => {

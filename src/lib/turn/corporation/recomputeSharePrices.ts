@@ -30,6 +30,7 @@ import {
   computeSharePrices,
   type SharePriceInput,
 } from "../../corporations/sharePriceFormula";
+import type { SharePriceParts } from "@/lib/corporations/rules/lastTurnMoves";
 import { indexFundOwnershipFraction } from "@/lib/corporations/indexOwnership";
 import {
   corporateLoanDebtAnchorByCorpId,
@@ -618,7 +619,8 @@ export async function recomputeSharePricesAfterBondTurn(
     });
   }
 
-  const newPrices = computeSharePrices(inputs, turn);
+  const partsByCorpId = intraHour ? undefined : new Map<string, SharePriceParts>();
+  const newPrices = computeSharePrices(inputs, turn, partsByCorpId);
 
   // Store the local-currency fundamental in the live row and the same-turn
   // history. Only the live share price includes the multipliers.
@@ -653,12 +655,14 @@ export async function recomputeSharePricesAfterBondTurn(
       corp && hist?.currencyCode === corp.liquidCurrencyCode && !hist?.cashSnapshotAt
         ? { liquidCapital: corp.liquidCapital, cashSnapshotAt: now }
         : {};
+    const parts = partsByCorpId?.get(input.corpId);
     histOps.push({
       updateOne: {
         filter: { corporationId: oid, turn },
         update: {
           $set: {
             sharePrice: localPrice,
+            ...(parts ? { sharePriceParts: localPriceParts(parts, code, rate) } : {}),
             marketCap: Math.round(localPrice * input.totalShares),
             ...cashSnapshot,
           },
@@ -731,6 +735,23 @@ export async function recomputeTurnSharePrices(
     applyMultipliers: true,
   });
   return result;
+}
+
+function localPriceParts(
+  parts: SharePriceParts,
+  code: CurrencyCode | undefined,
+  rate: number
+): SharePriceParts {
+  const local = (value: number) =>
+    Math.round(Math.sign(value) * writeCorpEconomicLocal(Math.abs(value), code, rate) * 1e4) / 1e4;
+  return {
+    cash: local(parts.cash),
+    sites: local(parts.sites),
+    holdings: local(parts.holdings),
+    debt: local(parts.debt),
+    earnings: local(parts.earnings),
+    growth: local(parts.growth),
+  };
 }
 
 /**

@@ -78,6 +78,11 @@ export function isFundraiseEligible(donorBaseLevel?: number | null): boolean {
   return (donorBaseLevel ?? 0) !== 0;
 }
 
+/** At the top level the network can't grow, so no price or next level exists to show. */
+export function isDonorNetworkMaxed(donorBaseLevel?: number | null): boolean {
+  return (donorBaseLevel ?? 0) >= MAX_DONOR_BASE_LEVEL;
+}
+
 // ── Campaign (Game1724 slice 2) ─────────────────────────────────────────────
 // Cost, eligibility and effect math moved verbatim from `../actions` so the UI
 // quote, the execute shell and NPP callers share one implementation. Balance
@@ -517,7 +522,7 @@ export function getBuildDonorBaseFundCost(
  *   L0=4  L10=5  L25=8  L50=13  L65=17  L75=20
  */
 export function getBuildDonorBaseActionCost(donorBaseLevel: number): number {
-  return Math.min(20, Math.round(4 + Math.pow(donorBaseLevel / 75, 1.4) * 16));
+  return Math.min(20, Math.round(4 + Math.pow(donorBaseLevel / MAX_DONOR_BASE_LEVEL, 1.4) * 16));
 }
 
 /**
@@ -572,7 +577,7 @@ export function quoteBuildDonorBaseAction(
   if (typeof level !== "number" || !Number.isFinite(level) || level < 0) {
     return { ok: false, error: "Build Donor Network requires a donor base level." };
   }
-  if (level >= MAX_DONOR_BASE_LEVEL) {
+  if (isDonorNetworkMaxed(level)) {
     return {
       ok: false,
       error: `Donor network is already at the maximum level (${MAX_DONOR_BASE_LEVEL}).`,

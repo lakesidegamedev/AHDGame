@@ -144,8 +144,8 @@ describe("GET /api/country/[code]/elections/manifestos", () => {
   it("rejects a country without manifesto campaigns", async () => {
     getDbMock.mockResolvedValue(fakeDb({}).db);
     const res = await GET(
-      request("jp", String(new ObjectId())),
-      params("jp") as unknown as { params: Promise<{ code: string }> }
+      request("ie", String(new ObjectId())),
+      params("ie") as unknown as { params: Promise<{ code: string }> }
     );
     expect(res.status).toBe(400);
   });
@@ -170,6 +170,8 @@ describe("GET /api/country/[code]/elections/manifestos", () => {
             findOne: async () => null,
             find: () => toCursor(parties),
           };
+        if (name === "gameState") return { findOne: async () => ({ currentTurn: 90 }) };
+        if (name === "governmentApprovals") return { findOne: async () => null };
         throw new Error(`unexpected collection ${name}`);
       },
     });

@@ -25,7 +25,7 @@ describe("2027 era config", () => {
     expect(playable).toEqual(["CA", "US"]);
   });
 
-  it("lists two player nations, twenty-one computer-run simulations and eight background", () => {
+  it("lists two player nations, thirty computer-run simulations and no background", () => {
     const byTier = (tier: string) =>
       config.nations
         .filter((nation) => nation.tier === tier)
@@ -33,11 +33,19 @@ describe("2027 era config", () => {
         .sort();
     expect(byTier("player")).toEqual(["CA", "US"]);
     expect(byTier("npp")).toEqual([
+      "AR",
+      "AT",
       "AU",
+      "BG",
       "BR",
       "CN",
       "DE",
+      "ES",
+      "FI",
       "FR",
+      "GR",
+      "HU",
+      "IE",
       "IN",
       "IR",
       "IT",
@@ -46,6 +54,7 @@ describe("2027 era config", () => {
       "MX",
       "NG",
       "PL",
+      "RO",
       "RU",
       "SA",
       "SE",
@@ -55,9 +64,9 @@ describe("2027 era config", () => {
       "UKR",
       "ZA",
     ]);
-    expect(byTier("background")).toHaveLength(8);
-    expect(config.nations).toHaveLength(31);
-    expect(new Set(config.nations.map((nation) => nation.id)).size).toBe(31);
+    expect(byTier("background")).toHaveLength(0);
+    expect(config.nations).toHaveLength(32);
+    expect(new Set(config.nations.map((nation) => nation.id)).size).toBe(32);
   });
 
   it("keeps background countries out of the access map, so the globe does not name them", () => {
@@ -81,7 +90,7 @@ describe("2027 era config", () => {
     expect(ids).toContain("IR");
     expect(ids).toContain("MX");
     expect(ids).toContain("ZA");
-    expect(ids).toHaveLength(31);
+    expect(ids).toHaveLength(32);
   });
 
   it("groups its country list by tier, not by Cold War bloc", () => {
@@ -94,9 +103,9 @@ describe("2027 era config", () => {
     expect(rp.label).toBe("Realpolitik Mode · 2027");
     expect(rp.heroHeadline).toContain("A World Divided.");
     expect(rp.nations.filter((n) => n.tier === "player")).toHaveLength(20);
-    expect(rp.nations.filter((n) => n.tier === "background")).toHaveLength(11);
+    expect(rp.nations.filter((n) => n.tier === "background")).toHaveLength(12);
     expect(rp.nations.filter((n) => n.tier === "npp")).toHaveLength(0);
-    expect(rp.broadcast?.tierCounts).toEqual({ player: 20, background: 11 });
+    expect(rp.broadcast?.tierCounts).toEqual({ player: 20, background: 12 });
     expect(rp.accessMap.CA).toBeUndefined();
     expect(rp.accessMap.PL).toBeUndefined();
     expect(rp.accessMap.SE).toBeUndefined();

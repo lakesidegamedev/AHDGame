@@ -1,0 +1,846 @@
+{
+  "1953-default": {
+    "starts": true,
+    "countries": {
+      "US": {
+        "missing": []
+      },
+      "CN": {
+        "missing": []
+      },
+      "RU": {
+        "missing": []
+      },
+      "UK": {
+        "missing": []
+      },
+      "DE": {
+        "missing": []
+      },
+      "JP": {
+        "missing": []
+      },
+      "FR": {
+        "missing": []
+      },
+      "BR": {
+        "missing": []
+      },
+      "IN": {
+        "missing": [
+          "regions",
+          "parties",
+          "partyBranches",
+          "voters",
+          "regionProfiles",
+          "economyStats",
+          "politicalStats",
+          "baselines",
+          "budget",
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
+        ]
+      },
+      "AU": {
+        "missing": [
+          "regions",
+          "parties",
+          "partyBranches",
+          "voters",
+          "regionProfiles",
+          "economyStats",
+          "politicalStats",
+          "baselines",
+          "budget",
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
+        ]
+      },
+      "UKR": {
+        "missing": [
+          "regions",
+          "parties",
+          "partyBranches",
+          "voters",
+          "regionProfiles",
+          "economyStats",
+          "politicalStats",
+          "baselines",
+          "budget",
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
+        ]
+      },
+      "KR": {
+        "missing": [
+          "regions",
+          "parties",
+          "partyBranches",
+          "voters",
+          "regionProfiles",
+          "economyStats",
+          "politicalStats",
+          "baselines",
+          "budget",
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
+        ]
+      },
+      "TW": {
+        "missing": [
+          "regions",
+          "parties",
+          "partyBranches",
+          "voters",
+          "regionProfiles",
+          "economyStats",
+          "politicalStats",
+          "baselines",
+          "budget",
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
+        ]
+      },
+      "SA": {
+        "missing": [
+          "regions",
+          "parties",
+          "partyBranches",
+          "voters",
+          "regionProfiles",
+          "economyStats",
+          "politicalStats",
+          "baselines",
+          "budget",
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
+        ]
+      },
+      "IR": {
+        "missing": [
+          "regions",
+          "parties",
+          "partyBranches",
+          "voters",
+          "regionProfiles",
+          "economyStats",
+          "politicalStats",
+          "baselines",
+          "budget",
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
+        ]
+      },
+      "TR": {
+        "missing": []
+      },
+      "IT": {
+        "missing": []
+      },
+      "NG": {
+        "missing": []
+      },
+      "MX": {
+        "missing": [
+          "regions",
+          "parties",
+          "partyBranches",
+          "voters",
+          "regionProfiles",
+          "economyStats",
+          "politicalStats",
+          "baselines",
+          "budget",
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
+        ]
+      },
+      "ZA": {
+        "missing": [
+          "regions",
+          "parties",
+          "partyBranches",
+          "voters",
+          "regionProfiles",
+          "economyStats",
+          "politicalStats",
+          "baselines",
+          "budget",
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
+        ]
+      }
+    }
+  },
+  "1979-default": {
+    "starts": true,
+    "countries": {
+      "US": {
+        "missing": []
+      },
+      "CN": {
+        "missing": []
+      },
+      "RU": {
+        "missing": []
+      },
+      "UK": {
+        "missing": []
+      },
+      "DE": {
+        "missing": []
+      },
+      "JP": {
+        "missing": []
+      },
+      "FR": {
+        "missing": []
+      },
+      "BR": {
+        "missing": []
+      },
+      "IN": {
+        "missing": [
+          "regions",
+          "parties",
+          "partyBranches",
+          "voters",
+          "regionProfiles",
+          "economyStats",
+          "politicalStats",
+          "baselines",
+          "budget",
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
+        ]
+      },
+      "AU": {
+        "missing": [
+          "regions",
+          "parties",
+          "partyBranches",
+          "voters",
+          "regionProfiles",
+          "economyStats",
+          "politicalStats",
+          "baselines",
+          "budget",
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
+        ]
+      },
+      "UKR": {
+        "missing": [
+          "regions",
+          "parties",
+          "partyBranches",
+          "voters",
+          "regionProfiles",
+          "economyStats",
+          "politicalStats",
+          "baselines",
+          "budget",
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
+        ]
+      },
+      "KR": {
+        "missing": [
+          "regions",
+          "parties",
+          "partyBranches",
+          "voters",
+          "regionProfiles",
+          "economyStats",
+          "politicalStats",
+          "baselines",
+          "budget",
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
+        ]
+      },
+      "TW": {
+        "missing": [
+          "regions",
+          "parties",
+          "partyBranches",
+          "voters",
+          "regionProfiles",
+          "economyStats",
+          "politicalStats",
+          "baselines",
+          "budget",
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
+        ]
+      },
+      "SA": {
+        "missing": [
+          "regions",
+          "parties",
+          "partyBranches",
+          "voters",
+          "regionProfiles",
+          "economyStats",
+          "politicalStats",
+          "baselines",
+          "budget",
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
+        ]
+      },
+      "IR": {
+        "missing": [
+          "regions",
+          "parties",
+          "partyBranches",
+          "voters",
+          "regionProfiles",
+          "economyStats",
+          "politicalStats",
+          "baselines",
+          "budget",
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
+        ]
+      },
+      "TR": {
+        "missing": []
+      },
+      "IT": {
+        "missing": []
+      },
+      "NG": {
+        "missing": ["partyBranches"]
+      },
+      "MX": {
+        "missing": [
+          "regions",
+          "parties",
+          "partyBranches",
+          "voters",
+          "regionProfiles",
+          "economyStats",
+          "politicalStats",
+          "baselines",
+          "budget",
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
+        ]
+      },
+      "ZA": {
+        "missing": [
+          "regions",
+          "parties",
+          "partyBranches",
+          "voters",
+          "regionProfiles",
+          "economyStats",
+          "politicalStats",
+          "baselines",
+          "budget",
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
+        ]
+      }
+    }
+  },
+  "1991-default": {
+    "starts": true,
+    "countries": {
+      "US": {
+        "missing": []
+      },
+      "CN": {
+        "missing": []
+      },
+      "RU": {
+        "missing": []
+      },
+      "UK": {
+        "missing": []
+      },
+      "DE": {
+        "missing": []
+      },
+      "JP": {
+        "missing": []
+      },
+      "FR": {
+        "missing": []
+      },
+      "BR": {
+        "missing": []
+      },
+      "IN": {
+        "missing": [
+          "regions",
+          "parties",
+          "partyBranches",
+          "voters",
+          "regionProfiles",
+          "economyStats",
+          "politicalStats",
+          "baselines",
+          "budget",
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
+        ]
+      },
+      "AU": {
+        "missing": [
+          "regions",
+          "parties",
+          "partyBranches",
+          "voters",
+          "regionProfiles",
+          "economyStats",
+          "politicalStats",
+          "baselines",
+          "budget",
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
+        ]
+      },
+      "UKR": {
+        "missing": [
+          "regions",
+          "parties",
+          "partyBranches",
+          "voters",
+          "regionProfiles",
+          "economyStats",
+          "politicalStats",
+          "baselines",
+          "budget",
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
+        ]
+      },
+      "KR": {
+        "missing": [
+          "regions",
+          "parties",
+          "partyBranches",
+          "voters",
+          "regionProfiles",
+          "economyStats",
+          "politicalStats",
+          "baselines",
+          "budget",
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
+        ]
+      },
+      "TW": {
+        "missing": [
+          "regions",
+          "parties",
+          "partyBranches",
+          "voters",
+          "regionProfiles",
+          "economyStats",
+          "politicalStats",
+          "baselines",
+          "budget",
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
+        ]
+      },
+      "SA": {
+        "missing": [
+          "regions",
+          "parties",
+          "partyBranches",
+          "voters",
+          "regionProfiles",
+          "economyStats",
+          "politicalStats",
+          "baselines",
+          "budget",
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
+        ]
+      },
+      "IR": {
+        "missing": [
+          "regions",
+          "parties",
+          "partyBranches",
+          "voters",
+          "regionProfiles",
+          "economyStats",
+          "politicalStats",
+          "baselines",
+          "budget",
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
+        ]
+      },
+      "TR": {
+        "missing": []
+      },
+      "IT": {
+        "missing": []
+      },
+      "NG": {
+        "missing": []
+      },
+      "MX": {
+        "missing": [
+          "regions",
+          "parties",
+          "partyBranches",
+          "voters",
+          "regionProfiles",
+          "economyStats",
+          "politicalStats",
+          "baselines",
+          "budget",
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
+        ]
+      },
+      "ZA": {
+        "missing": [
+          "regions",
+          "parties",
+          "partyBranches",
+          "voters",
+          "regionProfiles",
+          "economyStats",
+          "politicalStats",
+          "baselines",
+          "budget",
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
+        ]
+      }
+    }
+  },
+  "1999-default": {
+    "starts": false,
+    "countries": {},
+    "error": "historicalSeats:seatGroups: no authored entry for 1999-default"
+  },
+  "2007-default": {
+    "starts": false,
+    "countries": {},
+    "error": "historicalSeats:seatGroups: no authored entry for 2007-default"
+  },
+  "2019-default": {
+    "starts": true,
+    "countries": {
+      "US": {
+        "missing": []
+      },
+      "CN": {
+        "missing": []
+      },
+      "RU": {
+        "missing": ["elections"]
+      },
+      "UK": {
+        "missing": []
+      },
+      "DE": {
+        "missing": []
+      },
+      "JP": {
+        "missing": []
+      },
+      "FR": {
+        "missing": []
+      },
+      "BR": {
+        "missing": []
+      },
+      "IN": {
+        "missing": [
+          "regions",
+          "parties",
+          "partyBranches",
+          "voters",
+          "regionProfiles",
+          "economyStats",
+          "politicalStats",
+          "baselines",
+          "budget",
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
+        ]
+      },
+      "AU": {
+        "missing": [
+          "regions",
+          "parties",
+          "partyBranches",
+          "voters",
+          "regionProfiles",
+          "economyStats",
+          "politicalStats",
+          "baselines",
+          "budget",
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
+        ]
+      },
+      "UKR": {
+        "missing": [
+          "regions",
+          "parties",
+          "partyBranches",
+          "voters",
+          "regionProfiles",
+          "economyStats",
+          "politicalStats",
+          "baselines",
+          "budget",
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
+        ]
+      },
+      "KR": {
+        "missing": [
+          "regions",
+          "parties",
+          "partyBranches",
+          "voters",
+          "regionProfiles",
+          "economyStats",
+          "politicalStats",
+          "baselines",
+          "budget",
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
+        ]
+      },
+      "TW": {
+        "missing": [
+          "regions",
+          "parties",
+          "partyBranches",
+          "voters",
+          "regionProfiles",
+          "economyStats",
+          "politicalStats",
+          "baselines",
+          "budget",
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
+        ]
+      },
+      "SA": {
+        "missing": [
+          "regions",
+          "parties",
+          "partyBranches",
+          "voters",
+          "regionProfiles",
+          "economyStats",
+          "politicalStats",
+          "baselines",
+          "budget",
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
+        ]
+      },
+      "IR": {
+        "missing": [
+          "regions",
+          "parties",
+          "partyBranches",
+          "voters",
+          "regionProfiles",
+          "economyStats",
+          "politicalStats",
+          "baselines",
+          "budget",
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
+        ]
+      },
+      "TR": {
+        "missing": []
+      },
+      "IT": {
+        "missing": []
+      },
+      "NG": {
+        "missing": []
+      },
+      "MX": {
+        "missing": [
+          "regions",
+          "parties",
+          "partyBranches",
+          "voters",
+          "regionProfiles",
+          "economyStats",
+          "politicalStats",
+          "baselines",
+          "budget",
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
+        ]
+      },
+      "ZA": {
+        "missing": [
+          "regions",
+          "parties",
+          "partyBranches",
+          "voters",
+          "regionProfiles",
+          "economyStats",
+          "politicalStats",
+          "baselines",
+          "budget",
+          "companies",
+          "politicians",
+          "elections",
+          "centralBank"
+        ]
+      }
+    }
+  },
+  "2023-default": {
+    "starts": false,
+    "countries": {},
+    "error": "historicalSeats:seatGroups: no authored entry for 2023-default"
+  },
+  "2027-default": {
+    "starts": true,
+    "countries": {
+      "US": {
+        "missing": []
+      },
+      "CN": {
+        "missing": []
+      },
+      "RU": {
+        "missing": []
+      },
+      "UK": {
+        "missing": []
+      },
+      "DE": {
+        "missing": []
+      },
+      "JP": {
+        "missing": []
+      },
+      "FR": {
+        "missing": []
+      },
+      "BR": {
+        "missing": []
+      },
+      "IN": {
+        "missing": []
+      },
+      "AU": {
+        "missing": []
+      },
+      "UKR": {
+        "missing": []
+      },
+      "KR": {
+        "missing": []
+      },
+      "TW": {
+        "missing": []
+      },
+      "SA": {
+        "missing": []
+      },
+      "IR": {
+        "missing": []
+      },
+      "TR": {
+        "missing": []
+      },
+      "IT": {
+        "missing": []
+      },
+      "NG": {
+        "missing": []
+      },
+      "MX": {
+        "missing": []
+      },
+      "ZA": {
+        "missing": []
+      }
+    }
+  }
+}

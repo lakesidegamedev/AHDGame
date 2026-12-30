@@ -72,6 +72,13 @@
       "newProgramsSlice": "Novos programas",
       "subsidiesSlice": "Subsídios",
       "segments": {
+        "welfare": "Assistência social",
+        "social": "Serviços sociais",
+        "publicSafety": "Segurança pública",
+        "transport": "Transporte",
+        "housing": "Habitação",
+        "other": "Outros",
+        "sectorSubsidies": "Subsídios setoriais",
         "healthcare": "Saúde",
         "defense": "Defesa",
         "economy": "Economia",
@@ -476,6 +483,13 @@
       "collectedFromCorpCashNote": "Cobrado diretamente do caixa corporativo cada turno",
       "backgroundEconomyNetted": "Economia de fundo (líquida)",
       "residualGdpBaseNote": "Base residual do PIB após subtrair base corporativa real"
+    },
+    "serviceFunding": {
+      "title": "Serviços públicos no turno {turn}",
+      "note": "Compare o plano anual com o que cada serviço pode gastar pela lei atual. O extrato do tesouro mostra os pagamentos reais.",
+      "service": "Serviço",
+      "planned": "Plano anual",
+      "available": "Permitido agora"
     }
   }
 }

@@ -5,6 +5,7 @@ import PollPage from "./page";
 
 const toast = vi.hoisted(() => vi.fn());
 vi.mock("@/contexts/ToastContext", () => ({ useToast: () => ({ showToast: toast }) }));
+vi.mock("@/hooks/useWorldFlags", () => ({ useWorldFlags: () => ({ preset: "2019-default" }) }));
 vi.mock("@/components/wiki/WikiHelpLink", () => ({ WikiHelpLink: () => null }));
 vi.mock("./components/pollResults/PositionsPanel", () => ({ PositionsPanel: () => null }));
 vi.mock("./components/PollResults", () => ({

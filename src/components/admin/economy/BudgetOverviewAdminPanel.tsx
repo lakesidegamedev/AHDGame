@@ -5,6 +5,7 @@ import { BudgetDisplay } from "@/components/budget/BudgetDisplay";
 import type { FederalBudget } from "@/lib/db/types/budget";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";
+import { useCountryCurrencyPrefix } from "@/hooks/useCountryCurrency";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 
 const COUNTRIES: { id: CountryId; label: string }[] = [
@@ -27,6 +28,7 @@ interface BudgetApiData {
 }
 
 export function BudgetOverviewAdminPanel() {
+  const currencyPrefix = useCountryCurrencyPrefix();
   const [activeCountry, setActiveCountry] = useState<CountryId>("US");
   const [selectedFY, setSelectedFY] = useState<number | null>(null);
   const [data, setData] = useState<BudgetApiData | null>(null);
@@ -107,7 +109,7 @@ export function BudgetOverviewAdminPanel() {
         title={`${activeCountry} Federal Budget`}
         isSnapshot={data?.isSnapshot ?? false}
         snapshotFiscalYear={data?.snapshotFiscalYear}
-        currencySymbol={getCurrencyPrefix(activeCountry, data?.budget?.currencyCode)}
+        currencySymbol={currencyPrefix(activeCountry, data?.budget?.currencyCode)}
         // Per-country view — pair the active country's budget with its own code so
         // BudgetDisplay can route through wallet-pref formatting. Falls back to
         // top-level `currencyCode` (Task 56) then to the budget doc's own code.

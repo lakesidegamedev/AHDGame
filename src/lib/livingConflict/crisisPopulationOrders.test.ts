@@ -1,7 +1,7 @@
 import { ObjectId } from "mongodb";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("./refugeeReception", () => ({
+vi.mock("./refugeeAdmission", () => ({
   loadRefugeeAdmissionAuthorization: vi.fn(async () => ({
     basis: "humanitarian-response",
     admissionMultiplier: 1,

@@ -89,10 +89,19 @@ describe("NationsTable", () => {
   });
 
   it("shows the leader and leading party, and Vacant when a nation has no snapshot", () => {
-    render(<NationsTable rows={[playable, econOnly]} />);
+    render(
+      <NationsTable
+        rows={[
+          { ...playable, playerCount: 42 },
+          { ...econOnly, playerCount: 0 },
+        ]}
+      />
+    );
     expect(within(rowFor("United States")).getAllByText("Ada Example").length).toBeGreaterThan(0);
     expect(within(rowFor("United States")).getAllByText("Example Party").length).toBeGreaterThan(0);
+    expect(within(rowFor("United States")).getAllByText("42").length).toBeGreaterThan(0);
     expect(within(rowFor("United Kingdom")).getAllByText("Not tracked").length).toBeGreaterThan(0);
+    expect(within(rowFor("United Kingdom")).getAllByText("0").length).toBeGreaterThan(0);
   });
 });
 

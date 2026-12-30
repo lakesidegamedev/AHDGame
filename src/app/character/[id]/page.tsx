@@ -52,6 +52,7 @@ import { ProfileSocial } from "@/app/profile/components/ProfileSocial";
 import { getPartyRoleLabel } from "@/lib/parties/partyRoleLabels";
 import { getAuthUserWithCharacter } from "@/lib/auth";
 import { getOfficeLabel } from "@/lib/utils/officeTitle";
+import { resolveCareerHistoryLabels } from "@/lib/utils/careerOfficeCountry";
 import {
   calculateNetNationalInfluencePerTurn,
   calculatePoliticalInfluenceDecay,
@@ -853,10 +854,9 @@ export default async function CharacterPage({ params }: PageProps) {
               character={{
                 // Titles are resolved here, where the country registry is
                 // already loaded, rather than in the browser bundle.
-                careerHistory: (character.careerHistory ?? []).map((event) =>
-                  event.office
-                    ? { ...event, officeLabel: getOfficeLabel(event.office, character.countryId) }
-                    : event
+                careerHistory: resolveCareerHistoryLabels(
+                  character.careerHistory,
+                  character.countryId
                 ),
                 currentOffice: character.currentOffice,
                 countryId: character.countryId,

@@ -10,6 +10,7 @@ import type { GeometryCollection, Topology } from "topojson-specification";
 import type { CountryTier } from "../countryTiers";
 import { NIGHT_CITIES } from "../nightCities";
 import { daylight, smoothstep, type LonLat } from "./sun";
+import { resolveGlobeBorderStyle, resolvePoliticalFillColor } from "@/app/world/politicalMapColors";
 
 type GeoPermissibleObjects = object;
 
@@ -27,8 +28,15 @@ const PLAYER_STROKE = "rgba(190, 255, 215, 0.95)";
 
 export interface LandFeature {
   id: string;
+  name?: string;
   kind: LandKind;
   geometry: GeoPermissibleObjects;
+}
+
+export interface PoliticalGlobeOptions {
+  preset?: string;
+  countryIdOf?: (featureId: string) => string | undefined;
+  warIds?: ReadonlySet<string>;
 }
 
 export interface GlobeScene {
@@ -59,7 +67,13 @@ export function buildScene(
   const collection = feature(topology, countries);
   const land = collection.features.map((f) => {
     const id = String(f.id);
-    return { id, kind: kindOf(id), geometry: f as GeoPermissibleObjects };
+    const props = (f as { properties?: { name?: string } | null }).properties;
+    return {
+      id,
+      ...(props?.name ? { name: props.name } : {}),
+      kind: kindOf(id),
+      geometry: f as GeoPermissibleObjects,
+    };
   });
   return {
     land,
@@ -151,7 +165,8 @@ export function renderGlobe(
   ctx: CanvasRenderingContext2D,
   scene: GlobeScene,
   view: GlobeView,
-  accent?: string
+  accent?: string,
+  political?: PoliticalGlobeOptions
 ): void {
   const { cx, cy, radius, rotation, dpr } = view;
   const hair = 1 / dpr;
@@ -204,18 +219,32 @@ export function renderGlobe(
   ctx.arc(cx, cy, radius, 0, Math.PI * 2);
   ctx.clip();
 
-  // Land by tier.
+  // Land in Omniatlas-style political colors when enabled, else by tier.
   for (const land of scene.land) {
     ctx.beginPath();
     path(land.geometry);
-    ctx.fillStyle = LAND_FILL[land.kind];
+    if (political) {
+      const countryId = political.countryIdOf?.(land.id);
+      ctx.fillStyle = resolvePoliticalFillColor({
+        countryId,
+        featureId: land.id,
+        featureName: land.name,
+        preset: political.preset,
+      });
+    } else {
+      ctx.fillStyle = LAND_FILL[land.kind];
+    }
     ctx.fill();
   }
 
   // Borders under the shading so they dim with the night; coasts a touch brighter.
   ctx.lineJoin = "round";
-  ctx.lineWidth = hair;
-  ctx.strokeStyle = accent ? `${accent}66` : "rgba(205, 220, 240, 0.34)";
+  ctx.lineWidth = hair * (political ? 1.15 : 1);
+  ctx.strokeStyle = accent
+    ? `${accent}66`
+    : political
+      ? "rgba(15, 23, 42, 0.72)"
+      : "rgba(205, 220, 240, 0.34)";
   ctx.beginPath();
   path(scene.borders);
   ctx.stroke();
@@ -227,16 +256,38 @@ export function renderGlobe(
 
   drawShading(ctx, view, sun);
 
-  // Player nations stay lit through the night.
-  ctx.lineWidth = hair * 1.5;
-  ctx.strokeStyle = PLAYER_STROKE;
-  ctx.fillStyle = "rgba(120, 255, 175, 0.07)";
-  for (const land of scene.land) {
-    if (land.kind !== "player") continue;
-    ctx.beginPath();
-    path(land.geometry);
-    ctx.fill();
-    ctx.stroke();
+  // Highlight player countries and war participants crisply over the shading.
+  if (political) {
+    for (const land of scene.land) {
+      const countryId = political.countryIdOf?.(land.id);
+      const isPlayer = land.kind === "player";
+      const isAtWar = Boolean(
+        (countryId && political.warIds?.has(countryId)) || political.warIds?.has(land.id)
+      );
+      if (!isPlayer && !isAtWar) continue;
+      const border = resolveGlobeBorderStyle({ isPlayer, isAtWar });
+      ctx.save();
+      ctx.beginPath();
+      path(land.geometry);
+      ctx.strokeStyle = border.stroke;
+      ctx.lineWidth = hair * border.strokeWidth * 1.1;
+      if (border.strokeDasharray) {
+        ctx.setLineDash(isPlayer ? [6 * hair, 3 * hair] : [4 * hair, 3 * hair]);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+  } else {
+    ctx.lineWidth = hair * 1.5;
+    ctx.strokeStyle = PLAYER_STROKE;
+    ctx.fillStyle = "rgba(120, 255, 175, 0.07)";
+    for (const land of scene.land) {
+      if (land.kind !== "player") continue;
+      ctx.beginPath();
+      path(land.geometry);
+      ctx.fill();
+      ctx.stroke();
+    }
   }
 
   // City glow, night side only.

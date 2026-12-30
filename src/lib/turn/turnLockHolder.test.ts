@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   TURN_HOLDER_ID,
+  releaseDeadSubhourLock,
+  subhourHolderId,
   tryFastStaleLockTakeover,
   setTurnLockFence,
   turnLockFenceFilter,
@@ -89,5 +91,55 @@ describe("tryFastStaleLockTakeover", () => {
     await expect(tryFastStaleLockTakeover(b.db, 1, now)).resolves.toBe(false);
     const c = dbWith({ ...staleLock, processingHolderId: TURN_HOLDER_ID });
     await expect(tryFastStaleLockTakeover(c.db, 1, now)).resolves.toBe(false);
+  });
+});
+
+describe("releaseDeadSubhourLock", () => {
+  const subhour = {
+    ...staleLock,
+    processingKind: "subhour",
+    processingHolderId: `${selfHost}:${deadPid}:previous-boot.tick`,
+  };
+  it("releases the lock of a dead tick without touching anything else", async () => {
+    const { db, updateOne } = dbWith(subhour);
+    await expect(releaseDeadSubhourLock(db, 1, now)).resolves.toBe(true);
+    expect(updateOne.mock.calls[0][0]).toMatchObject({
+      processingKind: "subhour",
+      processingHolderId: subhour.processingHolderId,
+      processingHeartbeatAt: stale,
+    });
+    expect(updateOne.mock.calls[0][1].$set).toMatchObject({
+      isProcessing: false,
+      processingKind: null,
+    });
+  });
+  it("recognises an earlier process that had this pid", async () => {
+    const { db } = dbWith({
+      ...subhour,
+      processingHolderId: `${selfHost}:${process.pid}:previous-boot.tick`,
+    });
+    await expect(releaseDeadSubhourLock(db, 1, now)).resolves.toBe(true);
+  });
+  it("keeps a live, own, fresh, remote, unnamed or turn lock", async () => {
+    const kept = [
+      { processingHolderId: `${selfHost}:${process.ppid}:other-boot.tick` },
+      { processingHolderId: subhourHolderId() },
+      { processingHeartbeatAt: now },
+      { processingHolderId: "elsewhere:1:x.tick" },
+      { processingHolderId: "3f1c0a52-aaaa-bbbb-cccc-000000000000" },
+      { processingKind: "turn" },
+      { processingHoldReason: "held" },
+    ];
+    for (const change of kept) {
+      const { db, updateOne } = dbWith({ ...subhour, ...change });
+      await expect(releaseDeadSubhourLock(db, 1, now)).resolves.toBe(false);
+      expect(updateOne).not.toHaveBeenCalled();
+    }
+    const off = dbWith(subhour);
+    await expect(releaseDeadSubhourLock(off.db, 0, now)).resolves.toBe(false);
+  });
+  it("loses cleanly when the tick renewed between read and write", async () => {
+    const { db } = dbWith(subhour, 0);
+    await expect(releaseDeadSubhourLock(db, 1, now)).resolves.toBe(false);
   });
 });

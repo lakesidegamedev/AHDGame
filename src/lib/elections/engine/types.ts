@@ -106,6 +106,11 @@ export interface DistributeVotesOptions {
   /** Use nationalInfluence for reach instead of politicalInfluence (presidential elections) */
   useNationalInfluenceForReach?: boolean;
   /**
+   * A president elected by one nationwide ballot. Reach counts the better of
+   * local and national influence, and Org weighs more.
+   */
+  nationalPresidentialBallot?: boolean;
+  /**
    * When true with `useNationalInfluenceForReach`, reach uses the presidential-primary
    * diminishing curve (0–1 linear-up-to-cap) instead of the sqrt-clamped `normalizeNPI`.
    */

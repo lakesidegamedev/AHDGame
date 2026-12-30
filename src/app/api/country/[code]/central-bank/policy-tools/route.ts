@@ -17,7 +17,8 @@ import {
   validateInflationTarget,
 } from "@/lib/centralBank/rules/policyTarget";
 import { syncActiveEuroMonetaryPolicy } from "@/lib/currency/euro/service";
-import { PRIME_RATE_CEILING } from "@/lib/db/types/centralBank";
+import { PRIME_RATE_CEILING, type CentralBank } from "@/lib/db/types/centralBank";
+import type { Filter } from "mongodb";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 
 const corridorSchema = z.object({
@@ -166,8 +167,14 @@ export async function POST(request: Request, context: { params: Promise<{ code: 
         Math.round(((bank.chairInfamy ?? 0) + scrutinyCost) * 10) / 10
       );
 
-      await centralBanksCollection(db).updateOne(
-        { _id: authorityId },
+      // The cooldown and the chair are re-checked in the write itself, so two requests
+      // sent together cannot both change the target.
+      const changed = await centralBanksCollection(db).updateOne(
+        {
+          _id: authorityId,
+          lastTargetChangeTurn: bank.lastTargetChangeTurn ?? null,
+          chairCharacterId: bank.chairCharacterId ?? null,
+        } as Filter<CentralBank>,
         {
           $set: {
             targetInflationOverride: checked.value,
@@ -177,6 +184,10 @@ export async function POST(request: Request, context: { params: Promise<{ code: 
           },
         }
       );
+
+      if (changed.matchedCount !== 1) {
+        return errorResponse(409, "The inflation target just changed. Refresh and try again.");
+      }
 
       // Keep national mirror doc in sync when bankId != authorityId.
       const nationalBankId = getBankId(countryId);

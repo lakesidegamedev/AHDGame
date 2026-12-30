@@ -18,7 +18,7 @@ describe("buildNationalDetailsSections", () => {
     const s = buildNationalDetailsSections("UK");
     // Section and item order is traffic-derived, not taxonomic — see the
     // share breakdown in nationDetailsSections.ts.
-    expect(s.map((x) => x.title)).toEqual(["Politics", "Other", "Government", "Economy"]);
+    expect(s.map((x) => x.title)).toEqual(["Politics", "Regions & Map", "Government", "Economy"]);
     // UK is a playable-pipeline country → the political registry entry is on,
     // and the legacy National Metrics entry is off (SP6: one metrics product).
     expect(s[0].items.map((i) => i.id)).toEqual([
@@ -31,6 +31,17 @@ describe("buildNationalDetailsSections", () => {
     expect(s[1].items.map((i) => i.id)).toEqual(["map"]);
     expect(s[2].items.map((i) => i.id)).toEqual(["legislature", "executive", "policy"]);
     expect(s[3].items.map((i) => i.id)).toEqual(["centralBank", "economy", "budget"]);
+  });
+
+  it("adds a direct home region shortcut above Regions & Map when homeState matches the country", () => {
+    const s = buildNationalDetailsSections("UKR", {
+      homeState: { id: "UKR_KYI", countryId: "UKR" },
+    });
+    const regions = s.find((x) => x.title === "Regions & Map")!;
+    expect(regions.items.map((i) => ({ id: i.id, href: i.href }))).toEqual([
+      { id: "homeRegion", href: "/country/ukr/region/KYI" },
+      { id: "map", href: "/country/ukr/map" },
+    ]);
   });
 
   it("non-playables keep National Metrics and omit the registry entry", () => {

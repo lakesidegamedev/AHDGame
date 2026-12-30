@@ -42,7 +42,7 @@ import type {
   NationalElectionsState,
   CommitteeData,
 } from "../../../../../lib/parties/dto/partyView";
-import { POSITIONS, fmt as nationalFmt } from "./components/helpers";
+import { POSITIONS, useFmt as useNationalFmt } from "./components/helpers";
 import { PartyPageSkeleton } from "./PartyPageSkeleton";
 import { usePartyHubLoaders } from "./usePartyHubLoaders";
 import { resolveTreasuryPermissions } from "./treasuryPermissions";
@@ -256,6 +256,7 @@ function NationalPartyHub({
   initialParty?: PartyData;
 }) {
   const { countryCode, partyId: id } = scope;
+  const nationalFmt = useNationalFmt();
   const searchParams = useSearchParams();
   const authCtx = useOptionalAuthMe();
   const turnStatus = useGameTurnStatus();

@@ -3,6 +3,7 @@ import type { GovernorExecutiveOrder, LegislationType, StatePolicy } from "@/lib
 import { withSessionDb } from "@/lib/db/sessionDb";
 import { buildOrderRevertPolicyFields } from "@/lib/governorOffice/orders/revertPolicy";
 import { applyTaxRateChange } from "@/lib/legislation/enactTaxRate";
+import { orderTaxStillInForce } from "@/lib/governorOffice/orders/orderTaxStillInForce";
 import { legislationTypesCollection } from "@/lib/db/repositories/legislationTypes";
 import { statePoliciesCollection } from "@/lib/db/repositories/statePolicies";
 import { governorExecutiveOrdersCollection } from "@/lib/db/repositories/governorExecutiveOrders";
@@ -110,6 +111,7 @@ export async function processGovernorExecutiveOrders(
         throw new Error("Executive orders changed during expiry");
     }
     for (const { order, legislationType } of expiredTaxReverts) {
+      if (!(await orderTaxStillInForce(db, order, legislationType))) continue;
       await applyTaxRateChange(
         db,
         legislationType,

@@ -61,8 +61,8 @@ describe("Westminster regional dashboard", () => {
     expect(screen.getByText("Reunification Desire")).toBeTruthy();
     expect(screen.queryByText("10.00")).toBeNull();
     expect(screen.getAllByText("Irish Reunification").length).toBeGreaterThan(0);
-    expect(screen.getByText("Westminster policy")).toBeTruthy();
-    expect(screen.getByText("First Minister policy")).toBeTruthy();
+    expect(screen.getAllByText("Westminster policy").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("First Minister policy").length).toBeGreaterThan(0);
   });
   it("supports keyboard navigation between region tabs", async () => {
     show();
@@ -100,7 +100,9 @@ describe("Westminster regional dashboard", () => {
     show();
     await screen.findByText("10.00");
     expect(screen.queryByRole("combobox")).toBeNull();
-    expect(within(screen.getByRole("tabpanel")).getByText("Westminster policy")).toBeTruthy();
+    expect(
+      within(screen.getByRole("tabpanel")).getAllByText("Westminster policy").length
+    ).toBeGreaterThan(0);
   });
   it("keeps a failed write visible and offers retry", async () => {
     vi.mocked(fetch)

@@ -95,6 +95,7 @@ describe("Metrics v2 approval surface parity", () => {
       modifiers: [{ id: "stored", label: "Stored", effect: -7 }],
       stateAverage: 50,
       nationalAdjustments: [{ id: "stored", label: "Stored", effect: -7 }],
+      lastMove: null,
     });
     expect(db.collectionMocks.resetMetricSnapshots!.find).not.toHaveBeenCalled();
   });

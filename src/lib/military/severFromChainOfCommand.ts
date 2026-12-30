@@ -1,3 +1,4 @@
+import { withSessionDb } from "@/lib/db/sessionDb";
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import {
@@ -56,52 +57,52 @@ export async function severFromChainOfCommand(
   countryId: CountryId,
   characterId: string
 ): Promise<SeveredCommandTies> {
-  const [commands, org] = await Promise.all([
-    getMilitaryCommands(db, countryId),
-    getMilitaryFormations(db, countryId),
-  ]);
+  // Rosters and postings are whole arrays shared by every commander, so read and
+  // write them together or a save landing in between is lost.
+  return withSessionDb(db, async (db) => {
+    const commands = await getMilitaryCommands(db, countryId);
+    const org = await getMilitaryFormations(db, countryId);
 
-  const onRoster = commands.filter((command) => command.commanderIds.includes(characterId));
-  const postings = org.conflictAssignments.filter(
-    (assignment) => assignment.generalCharacterId === characterId
-  );
-  // Counted before the write, and independently of the two above: a unit can be
-  // assigned to a general who sits on no command at all.
-  const units = await getMilitaryUnitsCollection(db).countDocuments({
-    countryId,
-    assignedGeneralId: characterId,
-  });
+    const onRoster = commands.filter((command) => command.commanderIds.includes(characterId));
+    const postings = org.conflictAssignments.filter(
+      (assignment) => assignment.generalCharacterId === characterId
+    );
+    // Counted before the write, and independently of the two above: a unit can be
+    // assigned to a general who sits on no command at all.
+    const units = await getMilitaryUnitsCollection(db).countDocuments({
+      countryId,
+      assignedGeneralId: characterId,
+    });
 
-  const ties: SeveredCommandTies = {
-    led: onRoster
-      .filter((command) => command.commandingGeneralId === characterId)
-      .map((command) => command.name),
-    changed: onRoster.length > 0 || postings.length > 0 || units > 0,
-  };
-  if (!ties.changed) return ties;
+    const ties: SeveredCommandTies = {
+      led: onRoster
+        .filter((command) => command.commandingGeneralId === characterId)
+        .map((command) => command.name),
+      changed: onRoster.length > 0 || postings.length > 0 || units > 0,
+    };
+    if (!ties.changed) return ties;
 
-  const next = applyDismissal(commands, org.conflictAssignments, characterId);
+    const next = applyDismissal(commands, org.conflictAssignments, characterId);
 
-  await Promise.all([
-    getMilitaryCommandsCollection(db).updateOne(
+    await getMilitaryCommandsCollection(db).updateOne(
       { countryId },
       { $set: { commands: next.commands }, $setOnInsert: { countryId } },
       { upsert: true }
-    ),
-    getMilitaryFormationsCollection(db).updateOne(
+    );
+    await getMilitaryFormationsCollection(db).updateOne(
       { countryId },
       { $set: { conflictAssignments: next.assignments }, $setOnInsert: { countryId } },
       { upsert: true }
-    ),
+    );
     // Their units keep no ghost leader: General Staff, and reserve rather than a
     // front. Reserve IS the reconciled home, because the postings that put them at
     // a front are dropped in the same operation — `theaterOfUnit` resolves an
     // unassigned unit to reserve anyway.
-    getMilitaryUnitsCollection(db).updateMany(
+    await getMilitaryUnitsCollection(db).updateMany(
       { countryId, assignedGeneralId: characterId },
       { $set: { assignedGeneralId: null, theaterId: "reserve" } }
-    ),
-  ]);
+    );
 
-  return ties;
+    return ties;
+  });
 }

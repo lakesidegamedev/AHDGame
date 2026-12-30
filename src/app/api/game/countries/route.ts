@@ -16,6 +16,8 @@ import { resolveCountryIdentities } from "@/lib/country/countryIdentity";
 import { getCountryFlagUrlForEra } from "@/lib/constants/flags";
 import { getStartingYearForPreset } from "@/lib/constants/turnTime";
 import { calendarTurn } from "@/lib/utils/gameDate";
+import { getGameTime } from "@/lib/time/gameTime";
+import { loadCountryLimitStatus } from "@/lib/players/countryLimit";
 import type { CountryCreationInfo } from "@/lib/registration/types";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { charactersCollection } from "@/lib/db/repositories/characters";
@@ -129,8 +131,12 @@ export async function GET() {
       eligible.map((cfg) => cfg.id),
       preset
     );
+    // Null outside Global worlds, which have no country limit.
+    const { effectiveNow } = await getGameTime();
+    const countryLimit = await loadCountryLimitStatus(db, effectiveNow);
     const countries: CountryCreationInfo[] = eligible.map((cfg) => {
       const identity = identities.get(cfg.id);
+      const limit = countryLimit?.limits[cfg.id];
       return {
         id: cfg.id.toLowerCase(),
         name: identity?.name ?? getCountryDisplayName(cfg.id, preset),
@@ -138,6 +144,7 @@ export async function GET() {
         desc: identity?.governmentTypeLabel ?? cfg.governmentTypeLabel,
         playerCount: playerCountsByCountry[cfg.id] ?? 0,
         governmentType: identity?.governmentType ?? cfg.governmentType,
+        ...(limit ? { activeSharePercent: limit.sharePercent, fullForNow: !limit.open } : {}),
       };
     });
 
@@ -157,6 +164,7 @@ export async function GET() {
     return NextResponse.json(
       {
         countries,
+        suggestedCountryIds: countryLimit?.suggested.map((id) => id.toLowerCase()) ?? [],
         baseRates,
         gameDate: currentDateText,
         startDate: startDateText,

@@ -8,6 +8,8 @@ import {
   isBuiltInInternationalOrganizationId,
 } from "@/lib/constants/internationalOrganizations";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
+import { getCountryFlagUrlForEra } from "@/lib/constants/flags";
+import { listConflictsForCountry } from "@/lib/db/collections/conflicts";
 import { getCountryBriefsCollection } from "@/lib/db/collections/countryBriefs";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
@@ -16,6 +18,7 @@ import { organizationMembershipsCollection } from "@/lib/db/repositories/organiz
 import type { CountryBrief } from "@/lib/db/types/countryBrief";
 import { resolvePresetIdFromGameState } from "@/lib/world/presetId";
 import { BACKGROUND_2027_CAPACITY_PER_GDP } from "@/lib/world/macro/background2027";
+import { resolveBackgroundNationProfile } from "@/lib/world/macro/nationProfiles";
 import { ACTIVE_MACRO_COUNTRY_FILTER } from "@/lib/world/macro/retirement";
 import { MACRO_TURNS_PER_YEAR } from "@/lib/world/macro/seedBuilder";
 import type { MacroCountryState } from "@/lib/world/macro/types";
@@ -59,6 +62,14 @@ export interface MacroNationPageData {
   alliances: { id: string; name: string }[];
   relationships: { targetId: string; alignment: number; treatyState?: string }[];
   registeredCountryPath: string | null;
+  flagUrl: string | null;
+  flagCode: string | null;
+  capital: string | null;
+  currencyCode: string | null;
+  currencyName: string | null;
+  governmentLabel: string | null;
+  isAtWar: boolean;
+  activeConflicts: { id: string; conflictId: number; name: string; status: string }[];
 }
 
 function formatUnStatus(un: { memberSinceYear?: number; state?: string } | undefined): string {
@@ -123,7 +134,7 @@ export async function loadMacroNationPage(
     return null;
   }
 
-  const [gameState, macro, budget, briefs, memberships] = await Promise.all([
+  const [gameState, macro, budget, briefs, memberships, conflicts] = await Promise.all([
     gameStateCollection(db).findOne({ _id: "current" }, { projection: { preset: 1 } }),
     macroCountriesCollection<MacroCountryState>(db).findOne({
       entityId: entityId as MacroCountryState["entityId"],
@@ -150,6 +161,7 @@ export async function loadMacroNationPage(
     organizationMembershipsCollection<{ organizationId: string; countryId: string }>(db)
       .find({ countryId: entityId }, { projection: { organizationId: 1, countryId: 1 } })
       .toArray(),
+    listConflictsForCountry(db, entityId),
   ]);
 
   if (!macro) return null;
@@ -184,6 +196,13 @@ export async function loadMacroNationPage(
 
   const gdpEstimate = estimateAnnualGdpMillions(macro, budget?.gdp);
   const unStatus = formatUnStatus(entry?.un);
+  const profile = resolveBackgroundNationProfile(entityId);
+  const activeConflicts = conflicts.map((c) => ({
+    id: c._id,
+    conflictId: c.conflictId,
+    name: c.name || c._id,
+    status: c.status,
+  }));
   const relationships = (entry?.sphere.relationships ?? []).map((rel) => ({
     targetId: rel.sponsorId,
     alignment: rel.alignment,
@@ -222,5 +241,13 @@ export async function loadMacroNationPage(
       macro.dataQuality.provenance === "authored-2027"
         ? `/country/${entityId.toLowerCase()}`
         : null,
+    flagUrl: profile ? getCountryFlagUrlForEra(profile.flagCode, preset, 320) : null,
+    flagCode: profile?.flagCode ?? null,
+    capital: profile?.capital ?? null,
+    currencyCode: profile?.currencyCode ?? null,
+    currencyName: profile?.currencyName ?? null,
+    governmentLabel: profile?.governmentLabel ?? null,
+    isAtWar: activeConflicts.length > 0,
+    activeConflicts,
   };
 }

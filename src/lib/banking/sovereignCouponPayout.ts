@@ -44,13 +44,21 @@ export function couponCashWitness(
   };
 }
 
+export interface SovereignCouponPayoutInstallment {
+  alreadyPaidLocal: number;
+  paidLocalAfter: number;
+  completesClaim: boolean;
+  paidScale?: number;
+}
+
 export function payoutTransition(
   claim: FundedSovereignCouponClaim,
   budgetId: string,
   attemptTurn: number,
   witnessRate = claim.anchorRate,
   witnessContext?: CouponCashWitnessContext,
-  resetTarget?: ResetTreasuryCashTarget
+  resetTarget?: ResetTreasuryCashTarget,
+  installment?: SovereignCouponPayoutInstallment
 ): BankingTransition {
   const key = `${claim.id}:attempt:${attemptTurn}`;
   const legs: BankingTransition["legs"] = [
@@ -175,12 +183,53 @@ export function payoutTransition(
         witnessRate,
         attemptTurn
       ),
-      {
-        collection: SOVEREIGN_COUPON_CLAIMS_COLLECTION,
-        filter: { _id: claim.id, budgetId },
-        update: { $set: { settledTurn: attemptTurn } },
-        note: "Mark paid sovereign coupon claim settled",
-      },
+      installment && !installment.completesClaim
+        ? {
+            collection: SOVEREIGN_COUPON_CLAIMS_COLLECTION,
+            filter: {
+              _id: claim.id,
+              budgetId,
+              settledTurn: { $exists: false },
+              ...(installment.alreadyPaidLocal > 0
+                ? { paidLocal: installment.alreadyPaidLocal }
+                : { $or: [{ paidLocal: { $exists: false } }, { paidLocal: 0 }] }),
+            },
+            update: {
+              $set: {
+                paidLocal: installment.paidLocalAfter,
+                lastPartialTurn: attemptTurn,
+                lastPartialAmountLocal: claim.amountLocal,
+                ...(installment.paidScale !== undefined && installment.alreadyPaidLocal === 0
+                  ? { paidScale: installment.paidScale }
+                  : {}),
+              },
+            },
+            note: "Record partial sovereign coupon paydown",
+          }
+        : installment && installment.alreadyPaidLocal > 0
+          ? {
+              collection: SOVEREIGN_COUPON_CLAIMS_COLLECTION,
+              filter: {
+                _id: claim.id,
+                budgetId,
+                settledTurn: { $exists: false },
+                paidLocal: installment.alreadyPaidLocal,
+              },
+              update: {
+                $set: {
+                  settledTurn: attemptTurn,
+                  paidLocal: installment.paidLocalAfter,
+                  finalInstallmentLocal: claim.amountLocal,
+                },
+              },
+              note: "Mark paid sovereign coupon claim settled",
+            }
+          : {
+              collection: SOVEREIGN_COUPON_CLAIMS_COLLECTION,
+              filter: { _id: claim.id, budgetId },
+              update: { $set: { settledTurn: attemptTurn } },
+              note: "Mark paid sovereign coupon claim settled",
+            },
       ...claim.holders
         .filter((holder) => holder.kind === "publicFloat")
         .map((holder) => ({
@@ -196,7 +245,15 @@ export function payoutTransition(
       subjectType: "country",
       subjectId: claim.countryId,
       amount: claim.amountLocal,
-      meta: { claimId: claim.id, bondId: claim.bondId },
+      meta: {
+        claimId: claim.id,
+        bondId: claim.bondId,
+        ...(installment && !installment.completesClaim
+          ? { partial: true, paidLocalAfter: installment.paidLocalAfter }
+          : installment && installment.alreadyPaidLocal > 0
+            ? { paidLocalAfter: installment.paidLocalAfter }
+            : {}),
+      },
     },
   };
 }

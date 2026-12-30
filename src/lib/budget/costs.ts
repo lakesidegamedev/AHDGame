@@ -23,6 +23,7 @@ import { SA_ECONOMY } from "@/lib/countries/sa/economy";
 import { IR_ECONOMY } from "@/lib/countries/ir/economy";
 import { MX_ECONOMY } from "@/lib/countries/mx/economy";
 import { ZA_ECONOMY } from "@/lib/countries/za/economy";
+import { AR_ECONOMY } from "@/lib/countries/ar/economy";
 
 export interface BudgetCostContext {
   budgetCapacity: number;
@@ -140,6 +141,7 @@ export const COST_SCALE_ANCHORS: Partial<Record<CountryId, CostScaleAnchor>> = {
   IR: IR_ECONOMY.costScaleAnchors,
   MX: MX_ECONOMY.costScaleAnchors,
   ZA: ZA_ECONOMY.costScaleAnchors,
+  AR: AR_ECONOMY.costScaleAnchors,
   CN: CN_ECONOMY.costScaleAnchors,
   // BR has no legacy scale entries; scaleLow ~0.12 rebases absolute costs to
   // their authored share of the 1991 economy. scaleHigh 1.0 matches other

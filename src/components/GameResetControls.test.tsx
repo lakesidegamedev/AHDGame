@@ -107,6 +107,24 @@ describe("1991 no starting parties picker", () => {
     );
   });
 
+  it("says why an era is unfinished and confirms it in the request", async () => {
+    const reason = "11 of 20 core countries are finished in this era.";
+    const era = presets.find((preset) => preset.id === "1991-default") as {
+      unfinishedReason?: string;
+    };
+    era.unfinishedReason = reason;
+    try {
+      await pick1991();
+      expect(screen.getByText(/This era is not finished/).textContent).toContain(reason);
+      fireEvent.click(screen.getByRole("button", { name: "Reset + historical" }));
+      await waitFor(() => expect(requests).toHaveLength(1));
+      expect(vi.mocked(confirm).mock.calls[0][0]).toContain(reason);
+      expect(requests[0].body.confirmUnfinishedEra).toBe(true);
+    } finally {
+      delete era.unfinishedReason;
+    }
+  });
+
   it("switches back to default parties without carrying over the empty-party choice", async () => {
     await pick1991();
     fireEvent.click(screen.getByRole("button", { name: "No Parties" }));
@@ -168,7 +186,7 @@ describe("reset date fields", () => {
     // A partial year stays as typed without moving the date.
     fireEvent.change(year, { target: { value: "19" } });
     expect(year.value).toBe("19");
-    expect(slider.getAttribute("aria-valuetext")).toBe("2019, week 1");
+    expect(slider.getAttribute("aria-valuetext")).toBe("2027, week 1");
 
     fireEvent.change(year, { target: { value: "1995" } });
     fireEvent.change(week, { target: { value: "12" } });

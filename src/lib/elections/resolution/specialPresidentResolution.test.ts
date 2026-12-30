@@ -33,9 +33,9 @@ vi.mock("@/lib/elections/resolution/presidentialTenureLedger", () => ({
   recordPresidentialTenure: m.recordTenure,
 }));
 vi.mock("@/lib/elections/resolution/presidentResolution", () => ({
-  resolveVpIds: m.resolveVp,
   vacatePresidency: m.vacate,
 }));
+vi.mock("@/lib/elections/resolution/resolveVpIds", () => ({ resolveVpIds: m.resolveVp }));
 vi.mock("@/lib/elections/liveResults/captureResultSnapshot", () => ({
   captureElectionResultSnapshot: m.snapshot,
 }));
@@ -107,7 +107,7 @@ describe("two-round special presidential election", () => {
     expect(m.seat).toHaveBeenCalledTimes(1);
     expect(m.seat.mock.calls[0]![1].winnerCandidate._id).toBe(ids[0]);
     expect(m.candidateBulk).not.toHaveBeenCalled();
-    expect(m.tallyUpdate.mock.calls[0]![1].$set).toMatchObject({ finalized: true });
+    expect(m.tallyUpdate.mock.calls.at(-1)![1].$set).toMatchObject({ finalized: true });
     expect(m.electionUpdate.mock.calls.at(-1)![1].$set).toMatchObject({ status: "resolved" });
   });
 
@@ -129,6 +129,15 @@ describe("two-round special presidential election", () => {
     });
     expect(m.initTally).toHaveBeenCalledTimes(1);
     expect(m.electionUpdate.mock.calls.at(-1)![1].$set).toMatchObject({ status: "resolved" });
+  });
+
+  it("certifies the result and closes round one before the runoff opens", async () => {
+    await resolveSpecialPresidentElection(db, election(), tally([40, 35, 25]), now, 348);
+    expect(m.tallyUpdate.mock.calls[0]![1].$set.directPresidentialResult.outcome).toBe("runoff");
+    const certified = m.tallyUpdate.mock.invocationCallOrder[0]!;
+    const withdrawn = m.candidateUpdateMany.mock.invocationCallOrder[0]!;
+    expect(certified).toBeLessThan(withdrawn);
+    expect(withdrawn).toBeLessThan(m.candidateBulk.mock.invocationCallOrder[0]!);
   });
 
   it("seats the runoff plurality winner", async () => {

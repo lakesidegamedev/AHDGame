@@ -28,6 +28,7 @@ import {
 } from "@/components/landing/countryTiers";
 import { buildBlocPalette, type MapBlocStyle } from "../worldBlocs";
 import type { MapBlocId } from "@/lib/world/blocMembership";
+import { resolveGlobeBorderStyle, resolvePoliticalFillColor } from "../politicalMapColors";
 
 const DEFAULT_BLOC_PALETTE = buildBlocPalette([]);
 
@@ -180,6 +181,12 @@ interface MapSVGContentProps {
   sphereFill?: string;
   sphereStroke?: string;
   graticuleStroke?: string;
+  /** Paradox-style political map default view on /world (colors every country including background). */
+  politicalMode?: boolean;
+  /** Active world preset for era-aware political colors (e.g. USSR red in 1953/1979). */
+  preset?: string;
+  /** Country or entity IDs currently involved in an active conflict. */
+  activeWarCountryIds?: ReadonlySet<string>;
 }
 
 export default function MapSVGContent({
@@ -229,6 +236,9 @@ export default function MapSVGContent({
   sphereFill,
   sphereStroke,
   graticuleStroke,
+  politicalMode,
+  preset,
+  activeWarCountryIds,
 }: MapSVGContentProps) {
   const svgW = layout?.svgW ?? DEFAULT_SVG_W;
   const svgH = layout?.svgH ?? DEFAULT_SVG_H;
@@ -531,13 +541,29 @@ export default function MapSVGContent({
         // stroke is the national border, and hover highlights the whole country.
         if (id.startsWith("bi:")) {
           const owner = feature.properties?.ownerCountryId as CountryId | undefined;
+          const isPlayerOwner = Boolean(owner && countryAccess?.[owner]?.enabledForPlayers);
+          const isOwnerAtWar = Boolean(owner && activeWarCountryIds?.has(owner));
           let biFill: string =
-            !hasActiveFilter && owner && countryAccess
-              ? countryIdentityColor(owner, countryAccess)
-              : getCountryColor(id, MAP_COLORS.default);
+            politicalMode && !hasActiveFilter
+              ? resolvePoliticalFillColor({ countryId: owner, featureId: id, preset })
+              : !hasActiveFilter && owner && countryAccess
+                ? countryIdentityColor(owner, countryAccess)
+                : getCountryColor(id, MAP_COLORS.default);
           let biStroke: string = MAP_COLORS.stroke;
           let biStrokeWidth = 0.6;
-          if (isHov) {
+          let biDasharray: string | undefined;
+          let biAnimateWar = false;
+          if (politicalMode && !hasActiveFilter) {
+            const border = resolveGlobeBorderStyle({
+              isPlayer: isPlayerOwner,
+              isAtWar: isOwnerAtWar,
+              isHovered: isHov,
+            });
+            biStroke = border.stroke;
+            biStrokeWidth = border.strokeWidth;
+            biDasharray = border.strokeDasharray;
+            biAnimateWar = border.isWarBorder;
+          } else if (isHov) {
             biFill = MAP_COLORS.hover;
             biStroke = MAP_COLORS.strokeActive;
             biStrokeWidth = 1.2;
@@ -546,6 +572,8 @@ export default function MapSVGContent({
             biFill = isHov ? "#004400" : "#000e00";
             biStroke = wireframeColor;
             biStrokeWidth = isHov ? 1.2 : 0.6;
+            biDasharray = undefined;
+            biAnimateWar = false;
           }
           if (isCompared) {
             biStroke = COMPARE_STROKE;
@@ -561,10 +589,12 @@ export default function MapSVGContent({
               fill={biFill}
               stroke={biStroke}
               strokeWidth={biStrokeWidth}
+              strokeDasharray={biDasharray}
               style={{
                 outline: "none",
                 cursor: isAnimating ? "default" : "pointer",
-                transition: isAnimating ? "none" : "fill 0.15s ease",
+                transition: isAnimating ? "none" : "fill 0.15s ease, stroke 0.15s ease",
+                ...(biAnimateWar ? { animation: "marchingAnts 1.5s linear infinite" } : {}),
               }}
               onMouseEnter={() => {
                 if (!isAnimatingRef.current) {
@@ -625,9 +655,33 @@ export default function MapSVGContent({
         let fillColor: string = MAP_COLORS.default;
         let strokeColor: string = MAP_COLORS.stroke;
         let strokeWidth = 0.5;
+        let strokeDasharray: string | undefined;
+        let animateWarBorder = false;
 
         const worldEntity = worldEntities?.byFeatureId[id];
-        if (!hasActiveFilter && worldEntities) {
+        const isPoliticalActive = politicalMode === true && !hasActiveFilter;
+        const isPlayerCountry = Boolean(countryId && countryAccess?.[countryId]?.enabledForPlayers);
+        const isAtWar = Boolean(
+          (countryId && activeWarCountryIds?.has(countryId)) ||
+          (worldEntity?.entityId && activeWarCountryIds?.has(worldEntity.entityId))
+        );
+        if (isPoliticalActive) {
+          fillColor = resolvePoliticalFillColor({
+            countryId: countryId ?? worldEntity?.entityId,
+            featureId: id,
+            featureName,
+            preset,
+          });
+          const border = resolveGlobeBorderStyle({
+            isPlayer: isPlayerCountry,
+            isAtWar,
+            isHovered: isHov,
+          });
+          strokeColor = border.stroke;
+          strokeWidth = border.strokeWidth;
+          strokeDasharray = border.strokeDasharray;
+          animateWarBorder = border.isWarBorder;
+        } else if (!hasActiveFilter && worldEntities) {
           if (worldEntity?.simulationTier === "full-autonomous") {
             fillColor = MAP_COLORS.tierFullAutonomous;
           } else if (worldEntity?.simulationTier === "sphere-macro") {
@@ -659,11 +713,11 @@ export default function MapSVGContent({
           }
         }
 
-        if (isHov && mapped) {
+        if (!isPoliticalActive && isHov && mapped) {
           fillColor = MAP_COLORS.hover;
           strokeColor = MAP_COLORS.strokeActive;
           strokeWidth = 1.5;
-        } else if (isHov && !mapped) {
+        } else if (!isPoliticalActive && isHov && !mapped) {
           fillColor = "var(--card-border)";
         }
 
@@ -671,6 +725,8 @@ export default function MapSVGContent({
           fillColor = isHov ? "#004400" : "#000e00";
           strokeColor = wireframeColor;
           strokeWidth = isHov ? 1.2 : 0.6;
+          strokeDasharray = undefined;
+          animateWarBorder = false;
         }
 
         // Comparison picks win the stroke: the fill still says what the active
@@ -688,12 +744,17 @@ export default function MapSVGContent({
             }}
             d={paths.get(id) ?? ""}
             fill={fillColor}
+            fillOpacity={isPoliticalActive && isHov ? 1 : isPoliticalActive ? 0.92 : undefined}
             stroke={strokeColor}
             strokeWidth={strokeWidth}
+            strokeDasharray={strokeDasharray}
             style={{
               outline: "none",
               cursor: (isNavigable || inspectable) && !isAnimating ? "pointer" : "default",
-              transition: isAnimating ? "none" : "fill 0.15s ease",
+              transition: isAnimating
+                ? "none"
+                : "fill 0.15s ease, fill-opacity 0.15s ease, stroke 0.15s ease",
+              ...(animateWarBorder ? { animation: "marchingAnts 1.5s linear infinite" } : {}),
             }}
             onMouseEnter={() => {
               if (!isAnimatingRef.current) {

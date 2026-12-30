@@ -32,16 +32,19 @@ export function useWorldMapState({
   countryAccess,
   worldEntities,
   blocMapData,
+  activeWarCountryIds = [],
   postureMapData,
   governingStyleMapData,
 }: {
   countryAccess: CountryAccessMap;
   worldEntities: WorldEntityMapSnapshot;
   blocMapData: BlocMapData;
+  activeWarCountryIds?: readonly string[];
   postureMapData?: PostureMapData;
   governingStyleMapData?: GoverningStyleMapData;
 }) {
   const router = useRouter();
+  const activeWarSet = useMemo(() => new Set<string>(activeWarCountryIds), [activeWarCountryIds]);
   const [selectedMacro, setSelectedMacro] = useState<string | null>(null);
   const inspectableFeatureIds = useMemo(
     () => backgroundMacroFeatureIds(worldEntities),
@@ -59,6 +62,7 @@ export function useWorldMapState({
     worldMetrics,
     partyData,
     corpsData,
+    diplomacyOverlay,
     countryIdToIso,
     compareMode,
     setCompareMode,
@@ -145,13 +149,13 @@ export function useWorldMapState({
         : blocPalette;
 
   /**
-   * Tier rendering owns the map in the structural modes (Tiers, Blocs, Posture,
-   * Governing Style). The data heatmaps (overall / category / metric / party /
-   * corps) still need every feature individually paintable, so they fall back
-   * to the legacy path.
+   * Default view (metricFilter.type === "none") uses Paradox-style political
+   * coloring with every country (including background nations) individually
+   * painted and border-highlighted by player/war status. Structural overlay
+   * modes (Blocs, Posture, Governing Style) use the merged tier-rendering path.
    */
+  const politicalMode = metricFilter.type === "none";
   const useTierRendering =
-    metricFilter.type === "none" ||
     metricFilter.type === "blocs" ||
     metricFilter.type === "posture" ||
     metricFilter.type === "governingStyle";
@@ -236,6 +240,29 @@ export function useWorldMapState({
         return corpsCountToColor(entry.count, corpsData?.maxCount ?? 1);
       }
 
+      if (metricFilter.type === "wars") {
+        const warCountryId = id.startsWith("bi:")
+          ? id.slice(3).split(":")[0]
+          : ISO_TO_COUNTRY_ID[id];
+        if (warCountryId && diplomacyOverlay?.warCountryIds.includes(warCountryId)) {
+          return "rgba(220, 38, 38, 0.85)";
+        }
+        return defaultColor;
+      }
+
+      if (metricFilter.type === "sanctions") {
+        const sanctionCountryId = id.startsWith("bi:")
+          ? id.slice(3).split(":")[0]
+          : ISO_TO_COUNTRY_ID[id];
+        if (!sanctionCountryId || !diplomacyOverlay) return defaultColor;
+        const isTarget = diplomacyOverlay.sanctionTargetIds.includes(sanctionCountryId);
+        const isSource = diplomacyOverlay.sanctionSourceIds.includes(sanctionCountryId);
+        if (isTarget && isSource) return "rgba(168, 85, 247, 0.82)";
+        if (isTarget) return "rgba(234, 88, 12, 0.85)";
+        if (isSource) return "rgba(59, 130, 246, 0.72)";
+        return defaultColor;
+      }
+
       // All other filters require world metrics data
       const countryId = id.startsWith("bi:") ? id.slice(3).split(":")[0] : ISO_TO_COUNTRY_ID[id];
       const country = getWorldMetricsCountry(worldMetrics, countryId, id);
@@ -260,7 +287,7 @@ export function useWorldMapState({
 
       return defaultColor;
     },
-    [metricFilter, worldMetrics, partyData, corpsData, countryAccess]
+    [metricFilter, worldMetrics, partyData, corpsData, diplomacyOverlay, countryAccess]
   );
 
   // --- Refs (no re-renders) ---
@@ -284,6 +311,7 @@ export function useWorldMapState({
     context: {
       activeBlocLookup,
       activeTierLookup,
+      activeWarSet,
       blocLookup,
       blocLookupRef,
       blocPalette: activeOverlayPalette,
@@ -311,6 +339,8 @@ export function useWorldMapState({
       partyData,
       pathRefsMap,
       paths,
+      politicalMode,
+      preset,
       router,
       selectedMacro,
       setCompareMode,

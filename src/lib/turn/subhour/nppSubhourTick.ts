@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { subhourHolderId } from "@/lib/turn/turnLockHolder";
 import type { Db } from "mongodb";
 import * as Sentry from "@sentry/nextjs";
 import { STARTING_YEAR, TURNS_PER_YEAR } from "@/lib/constants/turnTime";
@@ -202,7 +202,7 @@ export async function runNppSubhourTick(
     resetWorldId: state.resetWorldId ?? { $exists: false },
     worldEpochId: state.worldEpochId ?? { $exists: false },
   };
-  const processingHolderId = randomUUID();
+  const processingHolderId = subhourHolderId();
   const attempt = `subhourNppTurns.attempted.${group}`;
   const retryAttempt = `subhourNppTurns.retryAttempted.${group}`;
   const lockAt = new Date();

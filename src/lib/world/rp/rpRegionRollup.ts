@@ -2,6 +2,7 @@
  * Pure rollup engine that collapses full-resolution country regions into RP
  * macro-regions while conserving population, GDP, seats, and resource deposits.
  */
+import { statePartyOrgIdFor } from "@/lib/db/partyLookup";
 import type { ExtractableResource } from "@/lib/constants/commodities";
 import type { OperatingSectorType } from "@/lib/constants/corporations";
 import type { CountryId } from "@/lib/constants/countriesCoreTables";
@@ -555,7 +556,7 @@ export function rollupPartyOrgForRp(
       updatedAt
     );
     out.push({
-      _id: `${countryId}_${stateId}_${partyId}`,
+      _id: statePartyOrgIdFor(stateId, partyId),
       countryId: countryId as CountryId,
       stateId,
       partyId,

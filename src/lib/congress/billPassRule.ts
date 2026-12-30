@@ -1,7 +1,7 @@
 import type { GovernmentType } from "@/lib/constants/countries";
 
 /** Passage rule for a national bill's chamber vote. */
-export type BillPassRule = "majority" | "twoThirds";
+export type BillPassRule = "majority" | "twoThirds" | "threeFourths";
 
 /**
  * A bill that nationalizes or privatizes state assets. These face a
@@ -28,6 +28,15 @@ export function billHasConstitutionalReform(provisions: { type?: string }[] | un
   return !!provisions?.some((p) => p.type === "constitutional_reform");
 }
 
+/** True when a constitutional reform bill attempts to adopt an absolute monarchy. */
+export function billHasAbsoluteMonarchyReform(
+  provisions: { type?: string; targetGovernmentType?: string }[] | undefined
+): boolean {
+  return !!provisions?.some(
+    (p) => p.type === "constitutional_reform" && p.targetGovernmentType === "absoluteMonarchy"
+  );
+}
+
 /**
  * Resolve the passage rule + a human label for a bill in a country. A nat/priv
  * bill needs a two-thirds supermajority everywhere EXCEPT one-party states (which
@@ -37,8 +46,12 @@ export function getBillPassRule(
   governmentType: GovernmentType | null | undefined,
   hasNatPriv: boolean,
   hasDeclareWar = false,
-  isConstitutionalAmendment = false
+  isConstitutionalAmendment = false,
+  isAbsoluteMonarchyReform = false
 ): { rule: BillPassRule; label: string } {
+  if (isAbsoluteMonarchyReform) {
+    return { rule: "threeFourths", label: "three-fourths supermajority" };
+  }
   // War is war. The one-party-state exemption below exists because a single-party
   // legislature rubber-stamps economic policy; it is deliberately NOT extended to
   // a declaration of war, which needs two-thirds in every government type.
@@ -50,17 +63,38 @@ export function getBillPassRule(
     : { rule: "majority", label: "simple majority" };
 }
 
+/** Convenience wrapper resolving a bill's chamber pass rule from its provisions and country system. */
+export function resolveBillPassRule(
+  governmentType: GovernmentType | null | undefined,
+  bill: {
+    provisions?: { type?: string; targetGovernmentType?: string }[];
+    usPresidentialAmendment?: unknown;
+  }
+): { rule: BillPassRule; label: string } {
+  return getBillPassRule(
+    governmentType,
+    billHasNatPrivProvision(bill.provisions),
+    billHasDeclareWar(bill.provisions),
+    Boolean(bill.usPresidentialAmendment) || billHasConstitutionalReform(bill.provisions),
+    billHasAbsoluteMonarchyReform(bill.provisions)
+  );
+}
+
 /**
  * Does a chamber tally clear the rule? `majority` is identical to the legacy
  * `didPass` (For must exceed Against; ties fail). `twoThirds` needs For to be at
  * least two-thirds of votes CAST (For + Against; abstentions excluded); no votes
- * cast fails.
+ * cast fails. `threeFourths` needs For to be at least 75% of votes CAST.
  */
 export function meetsBillPassRule(
   votesFor: number,
   votesAgainst: number,
   rule: BillPassRule
 ): boolean {
+  if (rule === "threeFourths") {
+    const cast = votesFor + votesAgainst;
+    return cast > 0 && votesFor * 4 >= 3 * cast;
+  }
   if (rule === "twoThirds") {
     const cast = votesFor + votesAgainst;
     return cast > 0 && votesFor * 3 >= 2 * cast;

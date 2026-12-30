@@ -5,7 +5,10 @@ import Link from "next/link";
 import type { CorporationDetail } from "./CorporationPageTypes";
 import { useState } from "react";
 import { apiErrorText } from "@/lib/errors/catalog";
-import { PARENT_DIRECTED_STRATEGY_PROTECTION_TURNS } from "@/lib/constants/sectorStrategyTypes";
+import {
+  PARENT_DIRECTED_PRICING_PROTECTION_TURNS,
+  PARENT_DIRECTED_STRATEGY_PROTECTION_TURNS,
+} from "@/lib/constants/sectorStrategyTypes";
 
 const RenameCorporationSection = dynamic(
   () => import("./ceo/RenameCorporationSection").then((m) => m.RenameCorporationSection),
@@ -96,9 +99,10 @@ export function ParentDirectionNote({
         <Link href={parentHref} className="font-medium text-foreground hover:underline">
           {parent.name}
         </Link>
-        . As its parent&apos;s CEO you can retool this company&apos;s sectors and change its
-        branding. The AI manager will not undo a strategy you choose for{" "}
-        {PARENT_DIRECTED_STRATEGY_PROTECTION_TURNS} turns.
+        . As its parent&apos;s CEO you can retool this company&apos;s sectors, adjust sector
+        pricing, and change its branding. The AI manager will not undo a strategy you choose for{" "}
+        {PARENT_DIRECTED_STRATEGY_PROTECTION_TURNS} turns or pricing for{" "}
+        {PARENT_DIRECTED_PRICING_PROTECTION_TURNS} turns.
       </p>
       <div className="flex items-center gap-3">
         {message && (

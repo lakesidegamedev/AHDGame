@@ -187,7 +187,7 @@ export default function MetricsPage() {
   const eraYear = currentYear;
 
   const identity = getStatsIdentity(country);
-  const currencySymbol = getCurrencyPrefix(country);
+  const currencySymbol = getCurrencyPrefix(country, undefined, preset);
 
   // SP6: playables have ONE metrics product — the political registry. This
   // legacy page redirects there; non-playables keep it until their conversion.

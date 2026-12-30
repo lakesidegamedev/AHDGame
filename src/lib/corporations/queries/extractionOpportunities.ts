@@ -29,7 +29,7 @@ import {
 import { extractionCapacityRebased } from "@/lib/extraction/rules/extractionCapacityRebase";
 import {
   getSeededStateResources,
-  loadSlidingDepositRuntimeInputs,
+  loadSharedSlidingDepositRuntimeInputs,
 } from "@/lib/extraction/slidingDepositContext";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
@@ -116,7 +116,9 @@ export async function computeResourceOpportunities(
   const revenueAnchorOf = await loadExtractionRevenueAnchorOf(db, extractionSectors);
   const preset = rebalanceShare > 0 ? await loadWorldPreset(db).catch(() => "") : "";
   const slidingRuntime =
-    rebalanceShare > 0 ? await loadSlidingDepositRuntimeInputs(db, preset).catch(() => null) : null;
+    rebalanceShare > 0
+      ? await loadSharedSlidingDepositRuntimeInputs(db, preset, currentTurn).catch(() => null)
+      : null;
 
   const countryByState = new Map(states.map((s) => [s._id, s.countryId]));
 

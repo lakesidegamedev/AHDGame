@@ -12,10 +12,17 @@ export interface MetricFormat {
  * decimals. A "$" prefix is rewritten to the country's local-currency symbol
  * when a countryId is supplied (matching the existing MetricCard behavior).
  */
-export function formatMetricValue(def: MetricFormat, value: number, countryId?: string): string {
+export function formatMetricValue(
+  def: MetricFormat,
+  value: number,
+  countryId?: string,
+  preset?: string | null
+): string {
   const decimals = def.decimals ?? 1;
   const prefix =
-    def.formatPrefix === "$" && countryId ? getCurrencyPrefix(countryId) : (def.formatPrefix ?? "");
+    def.formatPrefix === "$" && countryId
+      ? getCurrencyPrefix(countryId, undefined, preset)
+      : (def.formatPrefix ?? "");
   const num = value.toLocaleString("en-US", {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,

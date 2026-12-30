@@ -676,6 +676,12 @@ describe("enrichElectionCandidates", () => {
     expect(live.partyName).toBe("Liberal Democrats");
     expect(live.partyColor).toBe("#f97316");
 
+    const [unaffiliated] = enrichElectionCandidates({
+      ...deps,
+      npps: [{ ...npp, party: "independent" }],
+    });
+    expect(unaffiliated.party).toBe("1");
+
     const [historical] = enrichElectionCandidates({ ...deps, preferBallotParty: true });
     expect(historical.party).toBe("1");
     expect(historical.partyName).toBe("Liberal Party");

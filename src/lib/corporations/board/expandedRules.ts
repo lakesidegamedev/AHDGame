@@ -10,7 +10,7 @@ import { candidateElectionWeight } from "./rules";
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
-export const BOARD_MAX_CONSECUTIVE_TERMS = 3;
+export const BOARD_MAX_CONSECUTIVE_TERMS = 5;
 export const BOARD_OBSERVER_THRESHOLD_PCT = 0.05;
 export const POISON_PILL_TRIGGER_PCT = 0.15;
 export const POISON_PILL_DILUTION_FACTOR = 2;

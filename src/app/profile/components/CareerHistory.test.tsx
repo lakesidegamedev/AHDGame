@@ -74,6 +74,35 @@ describe("CareerHistory", () => {
     );
   });
 
+  it("keeps a former Canadian office and its party labelled for Canada after relocation", () => {
+    render(
+      <NextIntlClientProvider locale="en" messages={enProfile}>
+        <CareerHistory
+          character={{
+            countryId: "US",
+            currentOffice: null,
+            careerHistory: [
+              {
+                type: "appointed",
+                office: { type: "primeMinister", state: "CA_AB" },
+                officeLabel: "Prime Minister of Canada",
+                party: "17",
+                partyCountryId: "CA",
+                date: new Date("2026-11-26T15:00:00Z"),
+              },
+            ],
+          }}
+          currentOfficeLabel="Private Citizen"
+          partyNames={{ "CA:17": "Conservative Party of Canada" }}
+        />
+      </NextIntlClientProvider>
+    );
+    expect(screen.getByText(/Prime Minister of Canada/)).toBeTruthy();
+    expect(screen.queryByText(/United States/)).toBeNull();
+    expect(screen.getByText("Conservative Party of Canada")).toBeTruthy();
+    expect(screen.queryByText("17")).toBeNull();
+  });
+
   it("lists a Supreme Court confirmation on the Executive tab", () => {
     renderHistory({
       countryId: "US",

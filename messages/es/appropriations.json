@@ -72,6 +72,13 @@
       "newProgramsSlice": "Nuevos programas",
       "subsidiesSlice": "Subvenciones",
       "segments": {
+        "welfare": "Bienestar",
+        "social": "Servicios sociales",
+        "publicSafety": "Seguridad pública",
+        "transport": "Transporte",
+        "housing": "Vivienda",
+        "other": "Otros",
+        "sectorSubsidies": "Subvenciones sectoriales",
         "healthcare": "Salud",
         "defense": "Defensa",
         "economy": "Economía",
@@ -476,6 +483,13 @@
       "collectedFromCorpCashNote": "Cobrado directamente del efectivo corporativo cada turno",
       "backgroundEconomyNetted": "Economía de fondo (neta)",
       "residualGdpBaseNote": "Base residual del PIB tras restar la base corporativa real"
+    },
+    "serviceFunding": {
+      "title": "Servicios públicos en el turno {turn}",
+      "note": "Compare el plan anual con lo que cada servicio puede gastar según la ley vigente. El estado del tesoro muestra los pagos reales.",
+      "service": "Servicio",
+      "planned": "Plan anual",
+      "available": "Permitido ahora"
     }
   }
 }

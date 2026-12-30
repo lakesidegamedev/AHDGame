@@ -1,4 +1,6 @@
 import type { Db, ObjectId, WithId } from "mongodb";
+import { foreignOperationsRestrictionsCollection } from "@/lib/db/repositories/foreignOperationsRestrictions";
+import { licenceCapacityPhases } from "../rules/foreignOperatingLicense";
 import { billsCollection } from "@/lib/db/repositories/bills";
 import type { Bill, CorporateOperatingLimitProvision } from "@/lib/db/types/legislation";
 import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
@@ -22,13 +24,21 @@ type OperatingLimitBill = WithId<
   Pick<Bill, "countryId" | "corporateOperatingLimitStartsTurn" | "provisions">
 >;
 
-/** One indexed read per production turn, or a country-scoped read on the site page. */
+/** Limits from signed laws and ministers' licence actions, for every host or just one. */
 export async function loadCorporateOperatingLimits(
   db: Db,
   turn: number,
   hostCountryId?: CountryId
 ): Promise<CorporateOperatingLimit[]> {
-  const bills = await billsCollection(db)
+  const prefix = `${hostCountryId}:`;
+  const licencesRead = foreignOperationsRestrictionsCollection(db)
+    .find({
+      ...(hostCountryId ? { _id: { $gte: prefix, $lt: `${prefix}\uffff` } } : {}),
+      action: { $in: ["suspend", "revoke"] },
+      expiresTurn: { $gt: turn },
+    })
+    .toArray();
+  const billsRead = billsCollection(db)
     .find<OperatingLimitBill>(
       {
         status: "signed",
@@ -42,7 +52,19 @@ export async function loadCorporateOperatingLimits(
       { projection: { countryId: 1, corporateOperatingLimitStartsTurn: 1, provisions: 1 } }
     )
     .toArray();
+  const [bills, licences] = await Promise.all([billsRead, licencesRead]);
   const limits: CorporateOperatingLimit[] = [];
+  for (const licence of licences) {
+    for (const phase of licenceCapacityPhases(licence.action!, licence.createdTurn)) {
+      if (phase.startsTurn > turn || phase.expiresTurn <= turn) continue;
+      limits.push({
+        hostCountryId: licence.hostCountryId,
+        corporationId: licence.corporationId.toHexString(),
+        sectorType: licence.sectorType,
+        ...phase,
+      });
+    }
+  }
   for (const bill of bills) {
     const startsTurn = bill.corporateOperatingLimitStartsTurn;
     if (!bill.countryId || startsTurn == null) continue;
@@ -50,6 +72,7 @@ export async function loadCorporateOperatingLimits(
       if (provision.type !== "corporate_operating_limit") continue;
       limits.push({
         billId: bill._id.toHexString(),
+        capacityPercent: CORPORATE_OPERATING_LIMIT_PERCENT,
         hostCountryId: bill.countryId,
         corporationId: provision.targetCorporationId.toHexString(),
         sectorType: provision.sectorType,
@@ -99,7 +122,7 @@ export function applyCorporateOperatingLimits(
     if (limit) {
       sector.activeCapacityPercent = Math.min(
         sector.activeCapacityPercent ?? 100,
-        CORPORATE_OPERATING_LIMIT_PERCENT
+        limit.capacityPercent
       );
       regulatedSnapshots.add(sector);
       limitsBySite.set(sector._id.toHexString(), limit);

@@ -1,4 +1,5 @@
 import { loadCountyPopulationMap } from "@/lib/counties/queries";
+import { hasPopulationSubdivisionReference } from "@/lib/counties/subdivisionReference";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/lib/mongodb";
@@ -86,6 +87,10 @@ export async function GET(request: Request, { params }: RouteParams) {
     if (Object.values(stateVotes).every((v) => !(v > 0))) {
       return errorResponse(404, "No primary result for this state yet");
     }
+
+    // Merged regions have no county roster to draw.
+    if (!hasPopulationSubdivisionReference(regionId, "US"))
+      return errorResponse(404, "County data not available for this state");
 
     // County leans follow the world's era, as on the general county map.
     const file = await loadSubdivisionFile("counties", regionId, {

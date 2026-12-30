@@ -27,6 +27,7 @@ import { SA_INCOME_ANCHORS } from "@/lib/countries/sa/geographyFacts";
 import { IR_INCOME_ANCHORS } from "@/lib/countries/ir/geographyFacts";
 import { MX_INCOME_ANCHORS } from "@/lib/countries/mx/geographyFacts";
 import { ZA_INCOME_ANCHORS } from "@/lib/countries/za/geographyFacts";
+import { AR_INCOME_ANCHORS } from "@/lib/countries/ar/geographyFacts";
 
 import { METRIC_BAND_CURVES, CORE5_NORMALS } from "./metricBandCurves";
 import type {
@@ -561,6 +562,7 @@ export const INCOME_ANCHORS: Partial<Record<CountryId, Array<{ year: number; val
   IR: IR_INCOME_ANCHORS,
   MX: MX_INCOME_ANCHORS,
   ZA: ZA_INCOME_ANCHORS,
+  AR: AR_INCOME_ANCHORS,
   UK: UK_INCOME_ANCHORS,
   DE: DE_INCOME_ANCHORS,
   JP: JP_INCOME_ANCHORS,

@@ -157,7 +157,9 @@
       "totalVotes": "Projected votes",
       "votesUnit": "votes",
       "bucketsTitle": "Where the support comes from",
-      "recordedTurn": "Read on turn {turn}."
+      "recordedTurn": "Read on turn {turn}.",
+      "movedTitle": "Why this share moved",
+      "movedSummary": "Share points since the last turn's count."
     },
     "registration": {
       "title": "Registration Influence",
@@ -411,6 +413,15 @@
         }
       }
     },
+    "presidentialRunoff": {
+      "title": "Runoff: live count",
+      "finalTitle": "Runoff result",
+      "rules": "The two finalists from the first round. Whoever gets more votes becomes president.",
+      "waiting": "No votes counted yet. The first count arrives next turn.",
+      "lead": "{name} leads by {votes, number} votes.",
+      "tied": "The finalists are level.",
+      "winner": "{name} wins the runoff."
+    },
     "russianPresidential": {
       "title": "Russian presidential ballot",
       "winner": "{name} wins the certified ballot.",
@@ -419,7 +430,8 @@
       "counting": "Votes are accumulating. No winner is certified yet.",
       "participation": "{participants, number} participants out of {registered, number} registered voters.",
       "rules": "A valid election requires at least 50% turnout. The first round requires a majority of participating voters.",
-      "votes": "{votes, number} votes ({share}%)",
+      "voteCount": "{votes, number} votes",
+      "winnerTag": "Winner",
       "endorse": "Endorse",
       "withdrawEndorsement": "Withdraw endorsement",
       "supportCampaign": "Support campaign",
@@ -735,6 +747,15 @@
         "turnout": "Turnout {pct}% of {basis, select, eligible {eligible voters} other {residents}} ({ballots} ballots)",
         "howGeneralMoves": "How votes move here: party registration sets the baseline and locks in part of each party's vote. Within the movable slice, candidate pull depends mostly on policy fit with voters, reach (influence), favorability, recent spending, and party organization."
       }
+    },
+    "regionalVote": {
+      "title": "Results by region",
+      "note": "The president is elected by the nationwide vote. This shows where those votes came from, based on each region's voters.",
+      "region": "Region",
+      "leader": "Leading",
+      "share": "Share",
+      "margin": "Margin",
+      "votes": "Votes"
     }
   }
 }

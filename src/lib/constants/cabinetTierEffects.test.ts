@@ -6,9 +6,10 @@ import { JP_CABINET_MECHANICS } from "@/lib/countries/jp/cabinet/mechanics";
 import { RU_CABINET_MECHANICS } from "@/lib/countries/ru/cabinet/ruCabinetMechanics";
 import { DD_CABINET_MECHANICS } from "@/lib/countries/dd/cabinet/ddCabinetMechanics";
 import { DE_CABINET_MECHANICS } from "@/lib/countries/de/cabinet/deCabinetMechanics";
-import { NG_CABINET_MECHANICS } from "@/lib/countries/ng/cabinet/ngCabinetMechanics";
+import { FULL_MINISTRY_MECHANICS } from "@/lib/constants/econCountryCabinet";
 import { IE_CABINET_MECHANICS } from "@/lib/countries/ie/cabinet/ieCabinetMechanics";
 import type { CabinetPositionMechanics } from "./cabinetMechanicsTypes";
+import { CABINET_APPROVAL_KEY } from "@/lib/cabinet/rules/approvalEffect";
 import { resolveMetricPath } from "@/lib/cabinet/resolveMetricPath";
 import { metricCategories } from "@/lib/constants/metricDefinitions";
 
@@ -27,7 +28,7 @@ const FAMILIES: Record<string, Record<string, CabinetPositionMechanics>> = {
   RU: RU_CABINET_MECHANICS,
   DD: DD_CABINET_MECHANICS,
   DE: DE_CABINET_MECHANICS,
-  NG: NG_CABINET_MECHANICS,
+  NG: FULL_MINISTRY_MECHANICS,
   IE: IE_CABINET_MECHANICS,
 };
 
@@ -38,14 +39,8 @@ const FAMILIES: Record<string, Record<string, CabinetPositionMechanics>> = {
  */
 const NATIONAL_ECONOMY_METRICS = new Set(["inflationPressure", "interestRate"]);
 
-/**
- * The UK cabinet keys several effects on `governmentApproval`, which is a derived
- * country-level value in the `governmentApprovals` collection and NOT a StateMetrics
- * field, so those effects write nowhere. Known and OWNER-GATED: repointing six seats at
- * real metrics is a balance decision, not a typo fix. Listed so the guard below stays
- * green while the gap stays visible.
- */
-const KNOWN_UNROUTED = new Set(["governmentApproval"]);
+/** Moves the approval rating itself, see `cabinet/rules/approvalEffect.ts`. */
+const APPROVAL_KEYS = new Set([CABINET_APPROVAL_KEY]);
 
 const tiersOf = (mech: CabinetPositionMechanics) =>
   [mech.tierSetting, ...(mech.tierSettings ?? [])].filter((t) => t != null);
@@ -87,7 +82,7 @@ describe("cabinet tier settings are never inert", () => {
         for (const tier of tiersOf(mech)) {
           for (const option of tier.options) {
             for (const key of Object.keys(option.effects)) {
-              if (NATIONAL_ECONOMY_METRICS.has(key) || KNOWN_UNROUTED.has(key)) continue;
+              if (NATIONAL_ECONOMY_METRICS.has(key) || APPROVAL_KEYS.has(key)) continue;
               const path = resolveMetricPath(key, positionMetrics);
               expect(valid.has(path), `${country}/${mech.positionId}/${option.id} → ${path}`).toBe(
                 true

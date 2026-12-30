@@ -157,7 +157,9 @@
       "totalVotes": "Votos proyectados",
       "votesUnit": "votos",
       "bucketsTitle": "De dónde viene el apoyo",
-      "recordedTurn": "Leído en turno {turn}."
+      "recordedTurn": "Leído en turno {turn}.",
+      "movedTitle": "Por qué cambió este porcentaje",
+      "movedSummary": "Puntos porcentuales desde el recuento del turno anterior."
     },
     "registration": {
       "title": "Influencia del registro",
@@ -411,6 +413,15 @@
         }
       }
     },
+    "presidentialRunoff": {
+      "title": "Segunda vuelta: recuento en vivo",
+      "finalTitle": "Resultado de la segunda vuelta",
+      "rules": "Los dos finalistas de la primera vuelta. Quien obtenga más votos será presidente.",
+      "waiting": "Aún no hay votos contados. El primer recuento llega el próximo turno.",
+      "lead": "{name} lidera por {votes, number} votos.",
+      "tied": "Los finalistas están empatados.",
+      "winner": "{name} gana la segunda vuelta."
+    },
     "russianPresidential": {
       "title": "Elección presidencial rusa",
       "winner": "{name} gana la elección certificada.",
@@ -419,7 +430,8 @@
       "counting": "Se están contando votos. Sin ganador certificado aún.",
       "participation": "{participants, number} participantes de {registered, number} registrados.",
       "rules": "Una elección válida exige al menos 50% de participación. La primera vuelta exige mayoría.",
-      "votes": "{votes, number} votos ({share}%)",
+      "voteCount": "{votes, number} votos",
+      "winnerTag": "Ganador",
       "endorse": "Apoyar",
       "withdrawEndorsement": "Retirar apoyo",
       "supportCampaign": "Apoyar campaña",
@@ -735,6 +747,15 @@
         "turnout": "Participación {pct}% de {basis, select, eligible {votantes elegibles} other {residentes}} ({ballots} papeletas)",
         "howGeneralMoves": "Cómo se mueven los votos: el registro fija la base. Dentro de la franja móvil influyen afinidad, alcance, favorabilidad, gasto y organización."
       }
+    },
+    "regionalVote": {
+      "title": "Resultados por región",
+      "note": "El presidente se elige por el voto nacional. Aquí se muestra de dónde vinieron esos votos, según los votantes de cada región.",
+      "region": "Región",
+      "leader": "En cabeza",
+      "share": "Porcentaje",
+      "margin": "Ventaja",
+      "votes": "Votos"
     }
   }
 }

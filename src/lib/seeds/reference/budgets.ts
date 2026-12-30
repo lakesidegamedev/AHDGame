@@ -7,6 +7,7 @@ import { initializeCapitalGainsTaxRates } from "@/lib/budget/rules/capitalGainsT
 import { NG_1991_NOMINAL_GDP_NGN } from "@/lib/countries/ng/data/ngGdp1991";
 import { rebaseBudgetNominals } from "./rules/rebaseBudgetNominals";
 import { anchorBudget1991 } from "./rules/anchorBudget1991";
+import { capOpeningDeficit, CORPORATE_TAX_DELIVERED_SHARE_2027 } from "./rules/capOpeningDeficit";
 import { projectBudget2027 } from "./rules/projectBudget2027";
 import { NATIONAL_FIGURES_2027 } from "./nationalFigures2027";
 import { calibrateOpeningInflation1991 } from "./openingInflation1991";
@@ -75,6 +76,7 @@ import { SA_NATIONAL_BUDGET_2027 } from "@/lib/countries/sa/data/nationalBudget2
 import { IR_NATIONAL_BUDGET_2027 } from "@/lib/countries/ir/data/nationalBudget2027";
 import { MX_NATIONAL_BUDGET_2027 } from "@/lib/countries/mx/data/nationalBudget2027";
 import { ZA_NATIONAL_BUDGET_2027 } from "@/lib/countries/za/data/nationalBudget2027";
+import { AR_NATIONAL_BUDGET_2027 } from "@/lib/countries/ar/data/nationalBudget2027";
 import { US_NATIONAL_BUDGET_2007 } from "@/lib/countries/us/data/nationalBudget2007";
 import { US_NATIONAL_BUDGET_1999 } from "@/lib/countries/us/data/nationalBudget1999";
 import { US_NATIONAL_BUDGET_1991 } from "@/lib/countries/us/data/nationalBudget1991";
@@ -240,6 +242,12 @@ import {
   ZA_PUBLIC_SEQUENTIAL_ID,
 } from "@/lib/countries/za/data/zaCorporations";
 import {
+  AR_PUBLIC_CORPORATION_OID,
+  AR_PUBLIC_CEO_OID,
+  AR_PUBLIC_USER_OID,
+  AR_PUBLIC_SEQUENTIAL_ID,
+} from "@/lib/countries/ar/data/arCorporations";
+import {
   DD_PUBLIC_CORPORATION_OID,
   DD_PUBLIC_CEO_OID,
   DD_PUBLIC_USER_OID,
@@ -257,6 +265,7 @@ import { SA_ECONOMY } from "@/lib/countries/sa/economy";
 import { IR_ECONOMY } from "@/lib/countries/ir/economy";
 import { MX_ECONOMY } from "@/lib/countries/mx/economy";
 import { ZA_ECONOMY } from "@/lib/countries/za/economy";
+import { AR_ECONOMY } from "@/lib/countries/ar/economy";
 
 /**
  * Default legal structure stamped on each country's sovereign issuer corporation.
@@ -315,6 +324,7 @@ export const SOVEREIGN_CORP_LEGAL_STRUCTURE: Partial<Record<CountryId, LegalStru
   IR: IR_ECONOMY.sovereignCorpLegalStructure,
   MX: MX_ECONOMY.sovereignCorpLegalStructure,
   ZA: ZA_ECONOMY.sovereignCorpLegalStructure,
+  AR: AR_ECONOMY.sovereignCorpLegalStructure,
 };
 
 const budgetLegislationById = new Map(legislationTypes.map((type) => [type._id, type] as const));
@@ -355,7 +365,8 @@ type SupportedBudgetCountryId =
   | "SA"
   | "IR"
   | "MX"
-  | "ZA";
+  | "ZA"
+  | "AR";
 type SupportedNationalBudget = Omit<FederalBudget, "updatedAt">;
 
 export interface NationalBudgetSeedConfig {
@@ -411,7 +422,8 @@ export interface NationalBudgetSeedConfig {
     | "SAR"
     | "IRR"
     | "MXN"
-    | "ZAR";
+    | "ZAR"
+    | "ARS";
   economicFactors: SupportedNationalBudget["economicFactors"];
   taxBaseRatios: {
     taxableIncome: number;
@@ -2258,6 +2270,7 @@ export const NATIONAL_BUDGET_SEED_CONFIGS_2027: NationalBudgetSeedConfig[] = [
   IR_NATIONAL_BUDGET_2027,
   MX_NATIONAL_BUDGET_2027,
   ZA_NATIONAL_BUDGET_2027,
+  AR_NATIONAL_BUDGET_2027,
   ...MODERN_NATIONAL_BUDGETS_2027,
 ];
 
@@ -2828,9 +2841,28 @@ export function getAuthoredNationalSpending(
  */
 const AUTHORED_MIX_OPENING_1991 = new Set(["BR"]);
 
+/** Without a law book to reprice, the authored spending is the only thing that can fit receipts. */
+function capLawlessOpening2027(config: NationalBudgetSeedConfig): NationalBudgetSeedConfig {
+  const hasProgramLaws =
+    isPoliticalLegislationCountry(config.countryId) ||
+    Object.keys(config.policyDefaults).length > 0;
+  if (hasProgramLaws) return config;
+  const { revenue, spending } = buildNationalBudgetSeed(config);
+  const annualDebtService = spending.debtInterest;
+  const capped = capOpeningDeficit(config, { annualRevenue: revenue.total, annualDebtService });
+  // A book its authored receipts can carry stays as published.
+  if (capped === config) return config;
+  const corporateTax = revenue.domesticCorporateTax + revenue.foreignCorporateTax;
+  return capOpeningDeficit(config, {
+    annualRevenue: revenue.total - corporateTax * (1 - CORPORATE_TAX_DELIVERED_SHARE_2027),
+    annualDebtService,
+  });
+}
+
 /** 1991 player budgets resize active programs while preserving receipts and historic debt. */
 export function getNationalBudgetSeedConfigsForPreset(preset: string): NationalBudgetSeedConfig[] {
   const configs = getUncalibratedNationalBudgetSeedConfigsForPreset(preset);
+  if (preset === "2027-default") return configs.map(capLawlessOpening2027);
   if (preset !== "1991-default") return configs;
   return configs.map(calibrateOpeningInflation1991).map((config) => {
     if (AUTHORED_MIX_OPENING_1991.has(config.countryId)) {
@@ -4158,6 +4190,15 @@ export function generateCountryOwnedSeedData(
             sequentialId: ZA_PUBLIC_SEQUENTIAL_ID,
             name: "South Africa",
             headquartersState: "ZA_GAU",
+          },
+          {
+            countryId: "AR" as const,
+            oid: AR_PUBLIC_CORPORATION_OID,
+            ceoOid: AR_PUBLIC_CEO_OID,
+            userOid: AR_PUBLIC_USER_OID,
+            sequentialId: AR_PUBLIC_SEQUENTIAL_ID,
+            name: "Argentina",
+            headquartersState: "AR_BA",
           },
         ]
       : []),

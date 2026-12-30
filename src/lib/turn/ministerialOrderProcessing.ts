@@ -1,4 +1,5 @@
 // src/lib/turn/ministerialOrderProcessing.ts
+import { cabinetApprovalPoints } from "@/lib/cabinet/rules/approvalEffect";
 import { getDb } from "@/lib/mongodb";
 import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
 import type { StateMetrics, CabinetSetting } from "@/lib/db/types";
@@ -24,6 +25,8 @@ import {
 import { getCabinetMechanics } from "@/lib/constants/cabinetMechanics";
 import { resetMinisterialPools } from "@/lib/cabinet/ministerialActionPool";
 import { resolveMetricPath } from "@/lib/cabinet/resolveMetricPath";
+import { foreignSettingEffects } from "@/lib/cabinet/foreignSettingEffects";
+import { FOREIGN_AFFAIRS_POSITION_BY_COUNTRY } from "@/lib/constants/internationalOrganizations";
 import { applyMilitaryForceEffects } from "./militaryForceEffects";
 import { resolveBattleDeclarations } from "./battleResolution";
 import { resolveColdWarHolds } from "./coldWarHolds";
@@ -101,7 +104,7 @@ import { FREE_REPAIR_CEILING } from "@/lib/navair/repair";
  * Exported so the plateau regression test measures the SAME applied per-turn
  * step the turn phase uses, rather than a drifting copy.
  */
-export const MAX_PER_METRIC_MODIFIER_PER_TURN = 0.14;
+export const MAX_PER_METRIC_MODIFIER_PER_TURN = 0.28;
 
 /**
  * Uniform strength multiplier applied to every cabinet metric effect before the
@@ -109,7 +112,7 @@ export const MAX_PER_METRIC_MODIFIER_PER_TURN = 0.14;
  * Does NOT touch inflation-pressure effects (routed to the central bank before
  * this point) or non-metric values (cost/duration/thresholds).
  */
-export const CABINET_EFFECT_STRENGTH = 1.75;
+export const CABINET_EFFECT_STRENGTH = 2.75;
 
 /**
  * Cabinet modifiers (orders, tier settings, regional targets, advocacy) are
@@ -264,6 +267,8 @@ export async function processMinisterialOrders(
           | "tierSettings"
           | "targetRegionId"
           | "advocacyActive"
+          | "targetCountryId"
+          | "aidPriority"
         >
       >({
         _id: 1,
@@ -273,6 +278,8 @@ export async function processMinisterialOrders(
         tierSettings: 1,
         targetRegionId: 1,
         advocacyActive: 1,
+        targetCountryId: 1,
+        aidPriority: 1,
       })
       .toArray(),
     statesCollection<{ _id: string; countryId: string; population?: number }>(db)
@@ -519,10 +526,12 @@ export async function processMinisterialOrders(
     // 4. Fetch and apply cabinet settings effects (all countries)
     const stateIdsByCountry = new Map<string, string[]>();
     const populationByCountry = new Map<string, number>();
+    const populationByState = new Map<string, number>();
     const settingsById = new Map(allSettings.map((setting) => [setting._id, setting]));
     for (const state of stateRows) {
       const ids = stateIdsByCountry.get(state.countryId) ?? [];
       ids.push(state._id);
+      populationByState.set(state._id, state.population ?? 0);
       stateIdsByCountry.set(state.countryId, ids);
       populationByCountry.set(
         state.countryId,
@@ -573,6 +582,17 @@ export async function processMinisterialOrders(
             applyTierEffects(option.effects);
             settingsApplied++;
           }
+        }
+      }
+
+      // Trade envoy and aid priority (foreign ministers only)
+      if (
+        FOREIGN_AFFAIRS_POSITION_BY_COUNTRY[setting.countryId as CountryId] === setting.positionId
+      ) {
+        const effects = foreignSettingEffects(setting);
+        if (Object.keys(effects).length > 0) {
+          applyTierEffects(effects);
+          settingsApplied++;
         }
       }
 
@@ -957,6 +977,12 @@ export async function processMinisterialOrders(
                 contribution: politicalContribution,
                 regional: regionalPolitical,
                 sources,
+                approvalPoints: cabinetApprovalPoints(
+                  bucket,
+                  (id) =>
+                    (populationByState.get(id) ?? 0) /
+                    Math.max(1, populationByCountry.get(countryId) ?? 0)
+                ),
                 turn: currentTurn,
               },
             },

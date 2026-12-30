@@ -22,6 +22,7 @@ import { splitParties } from "./splitParties";
 import { carryOverOfficials } from "./carryOverOfficials";
 import { standupElections } from "./standupElections";
 import { SUB_REGION_SEEDS, type SecedingCountryId } from "./subRegions";
+import type { ExitTerms } from "@/lib/referendum/rules/exitNegotiation";
 import { finishSecession } from "./finishSecession";
 import type { SecedeRegionResult } from "./secedeRegion";
 
@@ -31,7 +32,8 @@ export async function secedeBloc(
   entry: SovereigntyRegion,
   toCountryId: SecedingCountryId,
   fromCountryId: CountryId,
-  currentTurn: number
+  currentTurn: number,
+  exitTerms?: ExitTerms
 ): Promise<SecedeRegionResult> {
   const members = [...entryRegionIds(entry)];
   const rows = await statesCollection(db)
@@ -100,7 +102,7 @@ export async function secedeBloc(
     stateId: { $in: members },
   });
 
-  await promoteEconomyToNational(db, fromCountryId, toCountryId, currentTurn);
+  await promoteEconomyToNational(db, fromCountryId, toCountryId, currentTurn, exitTerms);
   const split = await splitParties(db, entry.regionId, fromCountryId, toCountryId);
   const carried = await carryOverOfficials(
     db,
@@ -118,6 +120,7 @@ export async function secedeBloc(
     fromCountryId,
     toCountryId,
     currentTurn,
+    exitTerms,
   });
 
   return {

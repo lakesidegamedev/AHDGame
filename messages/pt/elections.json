@@ -157,7 +157,9 @@
       "totalVotes": "Votos projetados",
       "votesUnit": "votos",
       "bucketsTitle": "De onde vem o apoio",
-      "recordedTurn": "Lido no turno {turn}."
+      "recordedTurn": "Lido no turno {turn}.",
+      "movedTitle": "Por que esta parcela mudou",
+      "movedSummary": "Pontos percentuais desde a contagem do turno anterior."
     },
     "registration": {
       "title": "Influência do registro",
@@ -411,6 +413,15 @@
         }
       }
     },
+    "presidentialRunoff": {
+      "title": "Segundo turno: apuração ao vivo",
+      "finalTitle": "Resultado do segundo turno",
+      "rules": "Os dois finalistas do primeiro turno. Quem tiver mais votos será presidente.",
+      "waiting": "Nenhum voto apurado. A primeira apuração chega na próxima rodada.",
+      "lead": "{name} lidera por {votes, number} votos.",
+      "tied": "Os finalistas estão empatados.",
+      "winner": "{name} vence o segundo turno."
+    },
     "russianPresidential": {
       "title": "Eleição presidencial russa",
       "winner": "{name} vence a eleição certificada.",
@@ -419,7 +430,8 @@
       "counting": "Votos sendo apurados. Sem vencedor ainda.",
       "participation": "{participants, number} participantes de {registered, number} registrados.",
       "rules": "Eleição válida exige ao menos 50% de comparecimento.",
-      "votes": "{votes, number} votos ({share}%)",
+      "voteCount": "{votes, number} votos",
+      "winnerTag": "Eleito",
       "endorse": "Apoiar",
       "withdrawEndorsement": "Retirar apoio",
       "supportCampaign": "Apoiar campanha",
@@ -735,6 +747,15 @@
         "turnout": "Comparecimento {pct}% de {basis, select, eligible {eleitores elegíveis} other {residentes}} ({ballots} cédulas)",
         "howGeneralMoves": "Como os votos se movem: o registro define a base. Na fatia móvel contam afinidade, alcance, favorabilidade, gasto e organização."
       }
+    },
+    "regionalVote": {
+      "title": "Resultados por região",
+      "note": "O presidente é eleito pelo voto nacional. Aqui se vê de onde vieram esses votos, com base nos eleitores de cada região.",
+      "region": "Região",
+      "leader": "Na frente",
+      "share": "Percentual",
+      "margin": "Vantagem",
+      "votes": "Votos"
     }
   }
 }

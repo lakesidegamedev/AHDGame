@@ -57,7 +57,7 @@ test("enforces individual and total limits independently", (t) => {
   chunk(root, "extra.js", 1);
   const violations = findBudgetViolations(inspectClientChunks(root));
   assert.equal(violations.length, 1);
-  assert.match(violations[0], /total limit is 25 MiB/);
+  assert.match(violations[0], /total limit is 26 MiB/);
 });
 
 test("fails when the build supplies no client chunks", (t) => {

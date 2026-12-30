@@ -21,6 +21,11 @@ import { listPendingDeclarations } from "@/lib/db/collections/battleDeclarations
 import { autoJoinersAtFront } from "@/lib/military/coalition";
 import { loadOffensiveOptInSources, offensiveOptInsAtFront } from "@/lib/military/offensiveOptIns";
 import { battleForecast } from "@/lib/military/battle";
+import {
+  isCommanderTactic,
+  reconUncertaintyBand,
+  resolveTacticMatchup,
+} from "@/lib/military/rules/commanderTactics";
 import { enemyBand } from "@/lib/military/forecastFog";
 import { sideOf } from "@/lib/military/occupation";
 import { loadMilitaryBlocs } from "@/lib/military/blocLookup";
@@ -235,12 +240,21 @@ export async function GET(request: Request, { params }: RouteParams) {
     const defenderSupport = supportFor(defenderSides);
     const ownDefenceSupport = supportFor(ownDefenderSides);
 
+    const rawTactic = url.searchParams.get("tactic") ?? "standard";
+    const tactic = isCommanderTactic(rawTactic) ? rawTactic : "standard";
+    const reconRaw = Number(url.searchParams.get("reconLevel") ?? "0");
+    const reconLevel = Number.isFinite(reconRaw)
+      ? Math.max(0, Math.min(2, Math.floor(reconRaw)))
+      : 0;
+    const tacticPreview = resolveTacticMatchup(tactic, "standard", reconLevel, 0);
+
     const fc = battleForecast(
       attackerSides,
       defenderSides,
       theaterId,
       attackerSupport,
-      defenderSupport
+      defenderSupport,
+      { attackerMult: tacticPreview.attackerMult, defenderMult: tacticPreview.defenderMult }
     );
     // The same front from the other end. Derived from the sides already built here,
     // so it discloses nothing new — and it is NOT 100 − oddsPct, because the
@@ -280,6 +294,8 @@ export async function GET(request: Request, { params }: RouteParams) {
       /** How many nations the projection pooled on each side, for the war room. */
       alliedContingents: attackerSides.length,
       enemyContingents: defenderSides.length,
+      reconBandPct: reconUncertaintyBand(reconLevel),
+      tacticPreview,
     });
   } catch (error) {
     return handleRouteError(error);

@@ -946,6 +946,63 @@ describe("economic system reform provisions", () => {
   });
 });
 
+describe("constitutional reform cooling-off period", () => {
+  let coolDb: InMemoryDb;
+
+  beforeEach(() => {
+    coolDb = createInMemoryDb();
+    coolDb.seed("bills", []);
+    coolDb.seed("gameState", [{ _id: "current", currentTurn: 978, currentYear: 2046 }]);
+  });
+
+  const newReform = [{ type: "constitutional_reform", targetGovernmentType: "semiPresidential" }];
+
+  it("accepts a reform when no reform has been defeated", async () => {
+    const result = await validateBillProvisions(coolDb as unknown as Db, newReform, "social", "UK");
+    expect(result.ok).toBe(true);
+  });
+
+  it("refuses a new reform while the country is cooling off after a defeat", async () => {
+    coolDb.seed("bills", [
+      {
+        _id: "failed-reform",
+        countryId: "UK",
+        status: "failed",
+        provisions: [{ type: "constitutional_reform", targetGovernmentType: "presidential" }],
+        lifecycleReceipts: [{ turn: 969, fromStatus: "active", toStatus: "failed" }],
+      },
+    ]);
+    const result = await validateBillProvisions(coolDb as unknown as Db, newReform, "social", "UK");
+    expect(result).toMatchObject({ ok: false, status: 409 });
+    if (!result.ok) expect(result.error).toMatch(/turn 969/);
+
+    // A different country is unaffected by the UK defeat.
+    const otherCountry = await validateBillProvisions(
+      coolDb as unknown as Db,
+      newReform,
+      "social",
+      "US"
+    );
+    expect(otherCountry.ok).toBe(true);
+  });
+
+  it("accepts a new reform once the cooling-off period is over", async () => {
+    coolDb.seed("bills", [
+      {
+        _id: "failed-reform",
+        countryId: "UK",
+        status: "failed",
+        provisions: [{ type: "constitutional_reform", targetGovernmentType: "presidential" }],
+        lifecycleReceipts: [{ turn: 969, fromStatus: "active", toStatus: "failed" }],
+      },
+    ]);
+    coolDb.collection("gameState").docs.length = 0;
+    coolDb.seed("gameState", [{ _id: "current", currentTurn: 969 + 96, currentYear: 2048 }]);
+    const result = await validateBillProvisions(coolDb as unknown as Db, newReform, "social", "UK");
+    expect(result.ok).toBe(true);
+  });
+});
+
 describe("constitutional reform provisions", () => {
   let reformDb: MockDb;
   beforeEach(() => {
@@ -962,8 +1019,12 @@ describe("constitutional reform provisions", () => {
       );
       expect(result.ok).toBe(true);
       if (result.ok) {
-        expect(result.constitutionalReformProvisions).toEqual([
-          { type: "constitutional_reform", targetGovernmentType: "parliamentaryRepublic" },
+        expect(result.constitutionalReformProvisions).toMatchObject([
+          {
+            type: "constitutional_reform",
+            targetGovernmentType: "parliamentaryRepublic",
+            fromGovernmentType: expect.any(String),
+          },
         ]);
       }
     }

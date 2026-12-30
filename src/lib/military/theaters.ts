@@ -50,6 +50,7 @@ import { SA_IDENTITY } from "@/lib/countries/sa/identity";
 import { IR_IDENTITY } from "@/lib/countries/ir/identity";
 import { MX_IDENTITY } from "@/lib/countries/mx/identity";
 import { ZA_IDENTITY } from "@/lib/countries/za/identity";
+import { AR_IDENTITY } from "@/lib/countries/ar/identity";
 
 /**
  * Situation-board dressing for a nation's command: classification strip, high-command
@@ -121,6 +122,7 @@ export const COUNTRY_COMMAND_FLAVOR: Record<string, CountryCommandFlavor> = {
   IR: IR_IDENTITY.commandFlavor,
   MX: MX_IDENTITY.commandFlavor,
   ZA: ZA_IDENTITY.commandFlavor,
+  AR: AR_IDENTITY.commandFlavor,
 };
 
 /** How the board names the viewer's alignment, from the live bloc roll. */

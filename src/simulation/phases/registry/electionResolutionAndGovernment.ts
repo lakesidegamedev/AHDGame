@@ -30,6 +30,7 @@ import { processAlignmentTurn } from "@/lib/turn/alignmentPhase";
 import { processSettlementTurn } from "@/lib/turn/settlementPhase";
 import { processInternationalOrganizationsTurn } from "@/lib/turn/internationalOrganizationsPhase";
 import { reconcileMutualDefence } from "@/lib/military/treatyDefence";
+import { processExpiredUltimatums } from "@/lib/diplomacy/commands/diplomaticThreads";
 
 import { processClearResolvedSupport } from "@/lib/elections/campaigns/supportDecay";
 
@@ -59,6 +60,7 @@ import { processCommonsByElectionWatcher } from "@/lib/elections/resolution/comm
 import { detectPreIterationComplete } from "@/lib/turn/preIterationLifecycle";
 
 import { runAutoReelectionEntry } from "@/lib/turn/autoReelectionEntry";
+import { refreshCountryLimit } from "@/lib/players/countryLimit";
 import { withdrawInactiveCandidates } from "@/lib/turn/withdrawInactiveCandidates";
 import { stateEffectsAndNationalAggregationPhase } from "@/simulation/phases/stateEffectsPhase";
 import { runHuAssemblyReform } from "@/lib/turn/huAssemblyReform";
@@ -83,6 +85,7 @@ export function getElectionResolutionAndGovernmentPhases(): TurnPhaseAdapter[] {
         await runParallelPhases(
           runtime,
           ["withdrawInactiveCandidates", () => withdrawInactiveCandidates(db, gameNow)],
+          ["countryLimitRefresh", () => refreshCountryLimit(db, gameNow)],
           [
             "candidatePartySweep",
             async () => {
@@ -359,6 +362,9 @@ export function getElectionResolutionAndGovernmentPhases(): TurnPhaseAdapter[] {
             // now: a posture raised to Article 5 mid-war, or a country that joined a
             // defender's alliance mid-war. Idempotent; see `reconcileMutualDefence`.
             await runtime.runPhase("mutualDefence", () => reconcileMutualDefence(db, newTurn));
+            await runtime.runPhase("diplomaticUltimatums", () =>
+              processExpiredUltimatums(db, newTurn)
+            );
           })(),
           (async () => {
             // After perpetual elections settle, fill any mid-term governor vacancy

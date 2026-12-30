@@ -157,7 +157,9 @@
       "totalVotes": "Votes projetés",
       "votesUnit": "votes",
       "bucketsTitle": "Origine du soutien",
-      "recordedTurn": "Relevé au tour {turn}."
+      "recordedTurn": "Relevé au tour {turn}.",
+      "movedTitle": "Pourquoi cette part a bougé",
+      "movedSummary": "Points de pourcentage depuis le décompte du tour précédent."
     },
     "registration": {
       "title": "Influence des inscriptions",
@@ -411,6 +413,15 @@
         }
       }
     },
+    "presidentialRunoff": {
+      "title": "Second tour : décompte en direct",
+      "finalTitle": "Résultat du second tour",
+      "rules": "Les deux finalistes du premier tour. Celui qui obtient le plus de voix devient président.",
+      "waiting": "Aucun vote compté. Le premier décompte arrive au prochain tour de jeu.",
+      "lead": "{name} mène de {votes, number} voix.",
+      "tied": "Les finalistes sont à égalité.",
+      "winner": "{name} remporte le second tour."
+    },
     "russianPresidential": {
       "title": "Scrutin présidentiel russe",
       "winner": "{name} remporte le scrutin certifié.",
@@ -419,7 +430,8 @@
       "counting": "Les votes s'accumulent. Aucun vainqueur certifié encore.",
       "participation": "{participants, number} votants sur {registered, number} inscrits.",
       "rules": "Un scrutin valide exige au moins 50% de participation.",
-      "votes": "{votes, number} votes ({share}%)",
+      "voteCount": "{votes, number} votes",
+      "winnerTag": "Élu",
       "endorse": "Soutenir",
       "withdrawEndorsement": "Retirer soutien",
       "supportCampaign": "Soutenir campagne",
@@ -735,6 +747,15 @@
         "turnout": "Participation {pct}% des {basis, select, eligible {électeurs éligibles} other {résidents}} ({ballots} bulletins)",
         "howGeneralMoves": "Comment les votes bougent : l'inscription fixe la base. Dans la part mobile comptent affinité, influence, sympathie, dépenses et organisation."
       }
+    },
+    "regionalVote": {
+      "title": "Résultats par région",
+      "note": "Le président est élu au vote national. Voici d'où viennent ces voix, selon les électeurs de chaque région.",
+      "region": "Région",
+      "leader": "En tête",
+      "share": "Part",
+      "margin": "Écart",
+      "votes": "Voix"
     }
   }
 }

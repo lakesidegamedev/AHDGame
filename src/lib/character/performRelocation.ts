@@ -1,4 +1,5 @@
 import { withSessionDb, afterCommit, unboundDb } from "@/lib/db/sessionDb";
+import { claimCountryPlace, type CountryFullRefusal } from "@/lib/players/countryLimit";
 import { captureOfficeTransition } from "@/lib/analytics/officeTransitionAnalytics";
 import { flushServerPosthog } from "@/lib/analytics/serverPosthog";
 import type { Db, ObjectId } from "mongodb";
@@ -26,6 +27,14 @@ import { governmentFormationsCollection } from "@/lib/db/repositories/government
 import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
 import { parliamentaryGovernmentsCollection } from "@/lib/db/repositories/parliamentaryGovernments";
 
+/** The destination country is full. Carries the message the player reads. */
+export class CountryFullError extends Error {
+  constructor(readonly refusal: CountryFullRefusal) {
+    super(refusal.message);
+    this.name = "CountryFullError";
+  }
+}
+
 export interface RelocationOutcome {
   resignedFromOffice: string | null;
   ceoResignedFrom: string | null;
@@ -47,6 +56,8 @@ export interface RelocationOutcome {
 export interface PerformRelocationOptions {
   /** Player route has confirmed departure for an out-of-frontier destination. */
   leaveParty?: boolean;
+  /** Refuse with CountryFullError when a move to another country finds it full. */
+  enforceCountryLimit?: boolean;
   /** If set, the CEO auto-resign step is skipped when the active corp matches this id. */
   skipCeoResignForCorpId?: ObjectId;
 }
@@ -91,6 +102,12 @@ async function performRelocationInTransaction(
   const gameTime = await getGameTime();
   const lastRelocatedAt = gameTime.effectiveNow;
   const lastRelocatedTurn = gameTime.currentTurn;
+
+  // Claimed before any other write, in the same transaction as the move.
+  if (countryChanged && options.enforceCountryLimit) {
+    const full = await claimCountryPlace(db, newCountryId, gameTime.effectiveNow);
+    if (full) throw new CountryFullError(full);
+  }
 
   // Auto-resign from office when residency breaks: state seats always resign;
   // country-scoped seats only on a country change.
