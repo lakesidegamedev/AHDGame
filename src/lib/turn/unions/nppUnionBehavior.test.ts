@@ -241,6 +241,68 @@ describe("processNppUnionBehavior", () => {
     expect(ledUnion.demandedWageLevel).toBeNull();
   });
 
+  it("does not open a campaign against an employer already paying above the union's claim", async () => {
+    const leader = makeMilitantNpp("US");
+    const ledUnion = makeUnion("US", {
+      ownerId: leader._id,
+      ownerType: "npp",
+    });
+    const lowWageEmployerId = new ObjectId();
+    const highWageEmployerId = new ObjectId();
+    const lowWageSector = {
+      _id: new ObjectId(),
+      corporationId: lowWageEmployerId,
+      countryId: "US",
+      sectorType: "manufacturing",
+      workers: 1000,
+      unionization: 65,
+      wageLevel: 1,
+      profitMargin: 12,
+    } as CorporateSector;
+    const highWageSector = {
+      _id: new ObjectId(),
+      corporationId: highWageEmployerId,
+      countryId: "US",
+      sectorType: "manufacturing",
+      workers: 1000,
+      unionization: 65,
+      wageLevel: 1.5,
+      profitMargin: 12,
+    } as CorporateSector;
+    const agreement = {
+      unionId: ledUnion._id,
+      employerCorporationId: lowWageEmployerId,
+      sectorIds: [lowWageSector._id],
+      status: "active",
+      expiresAtTurn: 50,
+    } as CollectiveAgreement;
+    const { db } = mockDb({
+      unions: [ledUnion],
+      npps: [leader],
+      sectors: [lowWageSector, highWageSector],
+      corporations: [
+        {
+          _id: lowWageEmployerId,
+          ceoType: "character",
+          ceoId: new ObjectId(),
+        } as Corporation,
+        {
+          _id: highWageEmployerId,
+          ceoType: "character",
+          ceoId: new ObjectId(),
+        } as Corporation,
+      ],
+      agreements: [agreement],
+    });
+
+    // Union-wide average wage 1.25 gives a 1.45 claim, below this employer's
+    // 1.50 wage: there is no gap to bargain over.
+    const result = await processNppUnionBehavior(db, 10);
+
+    expect(result.campaignsOpened).toBe(0);
+    expect(openBargainingCampaignFromLiveConditions).not.toHaveBeenCalled();
+  });
+
   it("lets an NPP CEO counter a player-led union campaign", async () => {
     const playerUnion = makeUnion("US", {
       ownerId: new ObjectId(),
