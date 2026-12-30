@@ -1,4 +1,5 @@
 import { PHASE_PRODUCTION_BUILD } from "next/constants";
+import { deploymentEnvironment } from "@/lib/config/deployment";
 import { alertOps } from "@/lib/observability/alertOps";
 import { logger } from "@/lib/observability/logger";
 import { isSingleplayer } from "@/lib/singleplayer";
@@ -46,6 +47,12 @@ export function runStartupPreflight(
 
   // Only the primary web process reports integration status for its deployment.
   if (!shouldStartHostedBackgroundServices(env)) return;
+
+  // Integration problems describe the main production deployment. Named sister
+  // deployments (for example the world server) intentionally run a smaller set of
+  // services and manage their own configuration.
+  const runtimeEnvironment = env.SENTRY_ENVIRONMENT?.trim() || deploymentEnvironment(env)?.trim() || env.NODE_ENV;
+  if (runtimeEnvironment !== "production") return;
 
   const problems: string[] = [];
   if (!env.DISCORD_ALERT_WEBHOOK_URL?.trim()) {
