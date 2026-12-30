@@ -30,6 +30,18 @@ import { SCO_CABINET_POSITIONS } from "./scoCabinet";
 import { WAL_CABINET_POSITIONS } from "./walCabinet";
 import { CABINET_POSITIONS } from "../countries/us/cabinet/positions";
 import { ECON_COUNTRY_CABINET_POSITIONS } from "./econCountryCabinet";
+import { FR_CABINET_POSITIONS } from "@/lib/countries/fr/cabinet/positions";
+import { IT_CABINET_POSITIONS } from "@/lib/countries/it/cabinet/positions";
+import { TR_CABINET_POSITIONS } from "@/lib/countries/tr/cabinet/positions";
+import { IN_CABINET_POSITIONS } from "@/lib/countries/in/cabinet/positions";
+import { BR_CABINET_POSITIONS } from "@/lib/countries/br/cabinet/positions";
+import { AU_CABINET_POSITIONS } from "@/lib/countries/au/cabinet/positions";
+import { KR_CABINET_POSITIONS } from "@/lib/countries/kr/cabinet/positions";
+import { TW_CABINET_POSITIONS } from "@/lib/countries/tw/cabinet/positions";
+import { SA_CABINET_POSITIONS } from "@/lib/countries/sa/cabinet/positions";
+import { IR_CABINET_POSITIONS } from "@/lib/countries/ir/cabinet/positions";
+import { MX_CABINET_POSITIONS } from "@/lib/countries/mx/cabinet/positions";
+import { ZA_CABINET_POSITIONS } from "@/lib/countries/za/cabinet/positions";
 import { CA_CABINET_POSITIONS } from "@/lib/countries/ca/cabinet/positions";
 import { QC_CABINET_SEATS } from "@/lib/countries/qc/data/qcCabinet";
 import { AB_CABINET_SEATS } from "@/lib/countries/ab/data/abCabinet";
@@ -112,23 +124,23 @@ const POSITIONS_BY_COUNTRY: Record<string, ReadonlyArray<CabinetPositionDef>> = 
   BAL: UNION_REPUBLIC_CABINET_POSITIONS,
   SCO: SCO_CABINET_POSITIONS,
   WAL: WAL_CABINET_POSITIONS,
-  FR: ECON_COUNTRY_CABINET_POSITIONS,
-  IT: ECON_COUNTRY_CABINET_POSITIONS,
+  FR: FR_CABINET_POSITIONS,
+  IT: IT_CABINET_POSITIONS,
   ES: ECON_COUNTRY_CABINET_POSITIONS,
   SE: ECON_COUNTRY_CABINET_POSITIONS,
-  TR: ECON_COUNTRY_CABINET_POSITIONS,
+  TR: TR_CABINET_POSITIONS,
   AT: ECON_COUNTRY_CABINET_POSITIONS,
   FI: ECON_COUNTRY_CABINET_POSITIONS,
   GR: ECON_COUNTRY_CABINET_POSITIONS,
-  BR: ECON_COUNTRY_CABINET_POSITIONS,
-  IN: ECON_COUNTRY_CABINET_POSITIONS,
-  AU: ECON_COUNTRY_CABINET_POSITIONS,
-  KR: ECON_COUNTRY_CABINET_POSITIONS,
-  TW: ECON_COUNTRY_CABINET_POSITIONS,
-  SA: ECON_COUNTRY_CABINET_POSITIONS,
-  IR: ECON_COUNTRY_CABINET_POSITIONS,
-  MX: ECON_COUNTRY_CABINET_POSITIONS,
-  ZA: ECON_COUNTRY_CABINET_POSITIONS,
+  BR: BR_CABINET_POSITIONS,
+  IN: IN_CABINET_POSITIONS,
+  AU: AU_CABINET_POSITIONS,
+  KR: KR_CABINET_POSITIONS,
+  TW: TW_CABINET_POSITIONS,
+  SA: SA_CABINET_POSITIONS,
+  IR: IR_CABINET_POSITIONS,
+  MX: MX_CABINET_POSITIONS,
+  ZA: ZA_CABINET_POSITIONS,
   AR: ECON_COUNTRY_CABINET_POSITIONS,
   CA: CA_CABINET_POSITIONS,
   QC: devolvedCabinetPositions(QC_CABINET_SEATS),

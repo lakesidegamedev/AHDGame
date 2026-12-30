@@ -13,6 +13,18 @@ import { CN_MINISTERIAL_ORDERS } from "@/lib/countries/cn/cabinet/cnCabinetOrder
 import { RU_MINISTERIAL_ORDERS } from "@/lib/countries/ru/cabinet/ruCabinetOrders";
 import { DD_MINISTERIAL_ORDERS } from "@/lib/countries/dd/cabinet/ddCabinetOrders";
 import { SHARED_MINISTERIAL_ORDERS } from "./sharedCabinetPowers";
+import { FR_MINISTERIAL_ORDERS } from "@/lib/countries/fr/cabinet/orders";
+import { IT_MINISTERIAL_ORDERS } from "@/lib/countries/it/cabinet/orders";
+import { TR_MINISTERIAL_ORDERS } from "@/lib/countries/tr/cabinet/orders";
+import { IN_MINISTERIAL_ORDERS } from "@/lib/countries/in/cabinet/orders";
+import { BR_MINISTERIAL_ORDERS } from "@/lib/countries/br/cabinet/orders";
+import { AU_MINISTERIAL_ORDERS } from "@/lib/countries/au/cabinet/orders";
+import { KR_MINISTERIAL_ORDERS } from "@/lib/countries/kr/cabinet/orders";
+import { TW_MINISTERIAL_ORDERS } from "@/lib/countries/tw/cabinet/orders";
+import { SA_MINISTERIAL_ORDERS } from "@/lib/countries/sa/cabinet/orders";
+import { IR_MINISTERIAL_ORDERS } from "@/lib/countries/ir/cabinet/orders";
+import { MX_MINISTERIAL_ORDERS } from "@/lib/countries/mx/cabinet/orders";
+import { ZA_MINISTERIAL_ORDERS } from "@/lib/countries/za/cabinet/orders";
 import { SCO_MINISTERIAL_ORDERS } from "./scoCabinet";
 import { WAL_MINISTERIAL_ORDERS } from "./walCabinet";
 import { CA_MINISTERIAL_ORDERS } from "@/lib/countries/ca/cabinet/orders";
@@ -63,23 +75,23 @@ export const ORDERS_BY_COUNTRY: Record<string, Record<string, MinisterialOrderCo
   BAL: blocOrders("firstSecretary"),
   YU: blocOrders("president"),
   NG: SHARED_MINISTERIAL_ORDERS,
-  FR: SHARED_MINISTERIAL_ORDERS,
-  IT: SHARED_MINISTERIAL_ORDERS,
+  FR: FR_MINISTERIAL_ORDERS,
+  IT: IT_MINISTERIAL_ORDERS,
   ES: SHARED_MINISTERIAL_ORDERS,
   SE: SHARED_MINISTERIAL_ORDERS,
-  TR: SHARED_MINISTERIAL_ORDERS,
+  TR: TR_MINISTERIAL_ORDERS,
   AT: SHARED_MINISTERIAL_ORDERS,
   FI: SHARED_MINISTERIAL_ORDERS,
   GR: SHARED_MINISTERIAL_ORDERS,
-  BR: SHARED_MINISTERIAL_ORDERS,
-  IN: SHARED_MINISTERIAL_ORDERS,
-  AU: SHARED_MINISTERIAL_ORDERS,
-  KR: SHARED_MINISTERIAL_ORDERS,
-  TW: SHARED_MINISTERIAL_ORDERS,
-  SA: SHARED_MINISTERIAL_ORDERS,
-  IR: SHARED_MINISTERIAL_ORDERS,
-  MX: SHARED_MINISTERIAL_ORDERS,
-  ZA: SHARED_MINISTERIAL_ORDERS,
+  BR: BR_MINISTERIAL_ORDERS,
+  IN: IN_MINISTERIAL_ORDERS,
+  AU: AU_MINISTERIAL_ORDERS,
+  KR: KR_MINISTERIAL_ORDERS,
+  TW: TW_MINISTERIAL_ORDERS,
+  SA: SA_MINISTERIAL_ORDERS,
+  IR: IR_MINISTERIAL_ORDERS,
+  MX: MX_MINISTERIAL_ORDERS,
+  ZA: ZA_MINISTERIAL_ORDERS,
   AR: SHARED_MINISTERIAL_ORDERS,
 };
 
