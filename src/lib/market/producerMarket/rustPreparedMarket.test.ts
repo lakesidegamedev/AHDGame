@@ -21,7 +21,7 @@ import * as preparedMarket from "./rustPreparedMarket";
 import type { ProducerOffer, PurchaseOrder } from "./rules";
 import type { StageTimings } from "./stageTimings";
 import { wideEconomySeededFills } from "./wideEconomyRules";
-import { closePlanningCredit } from "./planningCreditClosure";
+import { closePlanningCredit, planningCreditCutter } from "./planningCreditClosure";
 import { settleWithinProducerCredit } from "./creditClearing";
 import { fundedSupplySettlementSummary } from "@/lib/turn/corporation/rules/contractFundedDeliveries";
 
@@ -253,13 +253,7 @@ describe("prepared WASM market", () => {
     const run = (fast: boolean) => {
       const prepared = preparedMarket.prepareRustSettleProducerMarket(base)!;
       const credit: Record<string, number> = { buyer: 50 };
-      const cut = (id: string, cash: number) => {
-        if (credit[id] == null || !(cash < -1e-9)) return false;
-        const next = Math.max(0, credit[id] + cash * (1 + 1e-9) - 1e-9);
-        if (next > 0) credit[id] = next;
-        else delete credit[id];
-        return true;
-      };
+      const cut = planningCreditCutter(credit, new Set());
       let planningPasses = 0;
       let creditPasses = 0;
       for (; planningPasses < 100; planningPasses++) {
@@ -981,11 +975,8 @@ describe("prepared WASM market", () => {
       cash.set("buyer", 0);
       bound.invalidateOpeningCash();
 
-      let attempts = 0;
-      const cutCredit = () => {
-        attempts += 1;
-        return attempts <= 3;
-      };
+      // Reports a cut but never shrinks the line, so only clearing can close it.
+      const cutCredit = (_id: string, cash: number) => cash < 0;
       const settled = settleWithinProducerCredit(
         () => bound.settleFullPass({ omitReceiptFills: true }),
         () => {
