@@ -11,6 +11,12 @@
  * and never passes the price ceiling. A fully-cleared lane gets no step, and a
  * seller with leftover stock gets no step so rejected raises are not repeated.
  *
+ * The pressure can come from two books: the world lane the seller posts on, and
+ * the funded book of the seller's own country (countryBookPressure). A Canadian
+ * producer selling a world-book good posts on the world lane, where a global
+ * surplus reads as cleared, while Canadian buyers go unfilled at a far higher
+ * price; the home-country reading lets the ask respond to that shortage.
+ *
  * Pure: last clearing, reference, pressure and sell-out in, an ask out.
  */
 
@@ -26,6 +32,8 @@ export const SHORTAGE_ASK_GAIN = 0.25;
 export const SHORTAGE_ASK_DEFAULT_MAX_MULTIPLIER = 3;
 /** Requested / delivered at or below this reads as cleared: no step. */
 const CLEARED_PRESSURE = 1.02;
+/** Ceiling on a buyer country's funded / filled ratio, like lane pressure. */
+export const COUNTRY_BOOK_PRESSURE_CAP = 2;
 
 export interface ShortageAskInput {
   /** Last turn's clearing price on this lane. */
@@ -141,14 +149,52 @@ export function buildLocalOversuppliedMap(
   return found ? map : undefined;
 }
 
+/**
+ * Funded / filled units per buyer country and commodity last turn, keyed
+ * `${countryId}|${commodity}`. A country whose funded buyers went short reads
+ * above 1; a fully filled country reads 1 or less. The ratio is funded over
+ * filled, so unfunded wish-list orders do not count as shortage, and it is
+ * capped at COUNTRY_BOOK_PRESSURE_CAP like lane pressure.
+ */
+export function countryBookPressure(
+  books: readonly {
+    countryId: string;
+    commodity: string;
+    requested?: number;
+    funded?: number;
+    filled?: number;
+  }[]
+): Record<string, number> | undefined {
+  const map: Record<string, number> = {};
+  let found = false;
+  for (const row of books) {
+    const asked = row.funded ?? row.requested ?? 0;
+    const filled = row.filled ?? 0;
+    if (!(Number.isFinite(asked) && asked > 0) || !Number.isFinite(filled)) continue;
+    map[`${row.countryId}|${row.commodity}`] =
+      filled > 0 ? Math.min(COUNTRY_BOOK_PRESSURE_CAP, asked / filled) : COUNTRY_BOOK_PRESSURE_CAP;
+    found = true;
+  }
+  return found ? map : undefined;
+}
+
 /** Builds the producer-market `shortageAsk` config block for a turn. */
 export function buildShortageAskConfig(input: {
   pressureByLane: Readonly<Record<string, number>>;
+  /** Last turn's funded books per buyer country, for home-country pressure. */
+  books?: readonly {
+    countryId: string;
+    commodity: string;
+    requested?: number;
+    funded?: number;
+    filled?: number;
+  }[];
   stateBalances: ReadonlyMap<string, ReadonlyMap<string, { supply: number; demand: number }>>;
   isLocalScoped: (commodity: string) => boolean;
   maxStep?: number | null;
   maxMultiplier?: number | null;
 }) {
+  const countryPressure = input.books ? countryBookPressure(input.books) : undefined;
   return {
     pressureByLane: input.pressureByLane,
     advertisingFromClearing: true,
@@ -156,6 +202,7 @@ export function buildShortageAskConfig(input: {
       input.stateBalances,
       input.isLocalScoped
     ),
+    ...(countryPressure ? { countryPressureByCountryCommodity: countryPressure } : {}),
     ...(input.maxStep != null ? { maxStep: input.maxStep } : {}),
     ...(input.maxMultiplier != null ? { maxMultiplier: input.maxMultiplier } : {}),
   };
