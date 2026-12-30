@@ -8,7 +8,7 @@ vi.mock("@/lib/mongodb", () => ({
   resolveMongoDbName: vi.fn(),
 }));
 vi.mock("@/lib/api/requireAuth", () => ({ requireAuth: vi.fn() }));
-vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn() }));
+vi.mock("@/lib/gameState", () => ({ getGameStateCore: vi.fn() }));
 vi.mock("@/lib/centralBank/helpers", () => ({
   getBankId: () => "US",
   getMonetaryPolicyScope: vi.fn().mockResolvedValue({ bankId: "US" }),
@@ -18,7 +18,7 @@ vi.mock("@/lib/currency/euro/service", () => ({ syncActiveEuroMonetaryPolicy: vi
 
 import { getDb } from "@/lib/mongodb";
 import { requireAuth } from "@/lib/api/requireAuth";
-import { getGameState } from "@/lib/gameState";
+import { getGameStateCore } from "@/lib/gameState";
 import { POST } from "./route";
 
 const chair = new ObjectId();
@@ -43,7 +43,7 @@ describe("POST central-bank/policy-tools inflation target", () => {
       ok: true,
       user: { isAdmin: false, character: { _id: chair } },
     } as never);
-    vi.mocked(getGameState).mockResolvedValue({ currentTurn: 500, currentYear: 2027 } as never);
+    vi.mocked(getGameStateCore).mockResolvedValue({ currentTurn: 500, currentYear: 2027 } as never);
     db.collection("centralBanks").findOne.mockResolvedValue({
       _id: "US",
       chairCharacterId: chair,
