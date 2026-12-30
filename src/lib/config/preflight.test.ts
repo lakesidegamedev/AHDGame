@@ -114,7 +114,11 @@ describe("production startup preflight", () => {
   });
 
   it("keeps the integration audit on the production deployment", () => {
-    runStartupPreflight({ ...configured, SENTRY_ENVIRONMENT: "production", TURNSTILE_SECRET_KEY: undefined });
+    runStartupPreflight({
+      ...configured,
+      SENTRY_ENVIRONMENT: "production",
+      TURNSTILE_SECRET_KEY: undefined,
+    });
     expect(logger.error).toHaveBeenCalledOnce();
     expect(alertOps).toHaveBeenCalledOnce();
   });

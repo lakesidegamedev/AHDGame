@@ -51,7 +51,8 @@ export function runStartupPreflight(
   // Integration problems describe the main production deployment. Named sister
   // deployments (for example the world server) intentionally run a smaller set of
   // services and manage their own configuration.
-  const runtimeEnvironment = env.SENTRY_ENVIRONMENT?.trim() || deploymentEnvironment(env)?.trim() || env.NODE_ENV;
+  const runtimeEnvironment =
+    env.SENTRY_ENVIRONMENT?.trim() || deploymentEnvironment(env)?.trim() || env.NODE_ENV;
   if (runtimeEnvironment !== "production") return;
 
   const problems: string[] = [];
