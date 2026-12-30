@@ -5,6 +5,7 @@ import { getDb } from "@/lib/mongodb";
 import VacanciesPanel from "@/components/officials/VacanciesPanel";
 import { publicPageMetadata } from "@/lib/siteMetadata";
 import { canAppointToSenateSeat } from "@/lib/governors/senateVacancy";
+import { US_STATES } from "@/lib/countries/us/usStateCodes";
 import { US_SENATE_2020 } from "@/lib/constants/historicalSeatsTables";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
@@ -63,9 +64,8 @@ export default async function OfficialsPage() {
 
   // Worlds with merged regions have no fifty-state roster, so only offices for
   // states this world really has can be vacant.
-  const existingStates = new Set(
-    states.filter((state) => state.countryId === "US").map((state) => state._id)
-  );
+  const worldRegions = new Set(states.map((state) => state._id));
+  const existingStates = new Set<string>(US_STATES.filter((code) => worldRegions.has(code)));
 
   // Check for Senate vacancies
   const senateVacancies: Array<{ state: string; senateClass: number }> = [];
