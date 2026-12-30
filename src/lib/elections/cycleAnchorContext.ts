@@ -246,6 +246,9 @@ export interface PresetElectionYears {
   mxSenate?: number | null;
   mxPresident?: number | null;
   zaNationalAssembly?: number | null;
+  arDeputies?: number | null;
+  arSenate?: number | null;
+  arPresident?: number | null;
   inLokSabha?: number | null;
   inRajyaSabha?: number | null;
   auHouse?: number | null;
@@ -603,6 +606,9 @@ export const CANONICAL_REAL_ELECTION_YEARS_BY_PRESET: Record<string, PresetElect
     mxSenate: 2030,
     mxPresident: 2030,
     zaNationalAssembly: 2029,
+    arDeputies: 2029,
+    arSenate: 2029,
+    arPresident: 2027,
     inLokSabha: 2029,
     inRajyaSabha: 2028,
     auHouse: 2028,
@@ -701,6 +707,9 @@ export interface CycleAnchors {
   mxSenate: number | null;
   mxPresident: number | null;
   zaNationalAssembly: number | null;
+  arDeputies: number | null;
+  arSenate: number | null;
+  arPresident: number | null;
   inLokSabha: number | null;
   inRajyaSabha: number | null;
   auHouse: number | null;
@@ -798,6 +807,9 @@ export function getCycleAnchors(ctx: CycleAnchorContext): CycleAnchors {
     mxPresident: years.mxPresident == null ? null : endOfYear(years.mxPresident, sy, off),
     zaNationalAssembly:
       years.zaNationalAssembly == null ? null : endOfYear(years.zaNationalAssembly, sy, off),
+    arDeputies: years.arDeputies == null ? null : endOfYear(years.arDeputies, sy, off),
+    arSenate: years.arSenate == null ? null : endOfYear(years.arSenate, sy, off),
+    arPresident: years.arPresident == null ? null : endOfYear(years.arPresident, sy, off),
     inLokSabha: years.inLokSabha == null ? null : endOfYear(years.inLokSabha, sy, off),
     inRajyaSabha: years.inRajyaSabha == null ? null : endOfYear(years.inRajyaSabha, sy, off),
     auHouse: years.auHouse == null ? null : endOfYear(years.auHouse, sy, off),

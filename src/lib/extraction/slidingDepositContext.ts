@@ -18,6 +18,7 @@ import {
   type SlidingDepositContext,
 } from "@/lib/extraction/rules/extractionRebalance";
 import { computeEconScaleByCountry } from "@/lib/extraction/rules/econScale";
+import { createDbScopedCache } from "@/lib/db/clientScopedCache";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { commodityPricesCollection } from "@/lib/db/repositories/commodityPrices";
@@ -187,4 +188,35 @@ export async function loadSlidingDepositRuntimeInputs(
   }
   const marketHeatByResource = buildDepositMarketHeatByResource(balances);
   return { econScaleByCountry, marketHeatByResource };
+}
+
+type SlidingDepositRuntimeInputs = Awaited<ReturnType<typeof loadSlidingDepositRuntimeInputs>>;
+
+const SHARED_RUNTIME_TTL_MS = 60_000;
+const sharedRuntimeCache = createDbScopedCache<{
+  key: string;
+  expiresAt: number;
+  promise: Promise<SlidingDepositRuntimeInputs>;
+}>();
+
+/**
+ * The same inputs shared across page requests. They are world totals that move
+ * with the turn, and each fresh load reads every sector. Turn code keeps using
+ * the direct loader.
+ */
+export function loadSharedSlidingDepositRuntimeInputs(
+  db: Db,
+  preset: string | null | undefined,
+  currentTurn: number | null | undefined
+): Promise<SlidingDepositRuntimeInputs> {
+  const key = `${preset ?? ""}:${currentTurn ?? ""}`;
+  const now = Date.now();
+  const cached = sharedRuntimeCache.peek(db);
+  if (cached && cached.key === key && cached.expiresAt > now) return cached.promise;
+  const promise = loadSlidingDepositRuntimeInputs(db, preset).catch((err) => {
+    if (sharedRuntimeCache.peek(db)?.promise === promise) sharedRuntimeCache.delete(db);
+    throw err;
+  });
+  sharedRuntimeCache.set(db, { key, expiresAt: now + SHARED_RUNTIME_TTL_MS, promise });
+  return promise;
 }

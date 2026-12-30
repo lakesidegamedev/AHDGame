@@ -851,6 +851,13 @@ export interface FederalBudget {
    * composition; overrides `programCostScaleBaseline` for national laws.
    */
   programCostScaleByCategoryBaseline?: Record<string, number>;
+  /** Set once national program costs exclude the regional grants booked beside them. */
+  programCostsExcludeGrants?: boolean;
+  /**
+   * Set at founding when the opening program fit has to run once more, after the
+   * first turn books bond coupons and regional grants. Cleared by that refit.
+   */
+  openingProgramFitPending?: boolean;
   /**
    * Each tax base's share of national GDP at bootstrap. `growFederalBases` grows
    * each base by its own wage/trade/GDP rate, then pulls it a fraction of the

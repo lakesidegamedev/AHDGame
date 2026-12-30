@@ -14,11 +14,13 @@ import { ObjectId } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import { getReferendumCollection } from "@/lib/db/collections/referendum";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
+import { CAMPAIGN_WINDOW_TURNS, DECLINE_COOLDOWN_TURNS } from "@/lib/constants/referendum";
 import {
-  CAMPAIGN_WINDOW_TURNS,
-  DECLINE_COOLDOWN_TURNS,
-  DECLINE_DESIRE_BUMP,
-} from "@/lib/constants/referendum";
+  computeDeclineConsequences,
+  validateThresholdOverride,
+} from "@/lib/governorOffice/devolution/concessions";
+import { governorOfficeStateCollection } from "@/lib/db/repositories/governorOfficeState";
+import { getNationalStateId } from "@/lib/policy/nationalStateId";
 import { announceReferendumDecision } from "@/lib/referendum/referendumWebhooks";
 import { recordWireEvent } from "@/lib/referendum/wire";
 import { loadBlocMembers, loadPooledDesire } from "@/lib/referendum/blocMembers";
@@ -41,6 +43,9 @@ export interface GrantReferendumInput {
   currentTurn?: number;
   /** Admin override — bypasses the PM gate. Routes must verify the caller. */
   adminOverride?: boolean;
+  /** Optional statutory supermajority/turnout thresholds when granting. */
+  yesThresholdPct?: number;
+  turnoutThresholdPct?: number;
 }
 
 export interface GrantReferendumResult {
@@ -83,8 +88,24 @@ async function grantReferendumInTransaction(
   }
 
   const currentTurn = input.currentTurn ?? (await getCurrentTurn(db));
+  const natKey = { countryId: input.countryId, stateId: getNationalStateId(input.countryId) };
+  const officeCol = governorOfficeStateCollection(db);
 
   if (input.action === "decline") {
+    const natOffice = await officeCol.findOne(natKey, {
+      projection: { consecutiveDeclines: 1, sovereigntyConcessions: 1, sovereigntyUnrest: 1 },
+    });
+    const priorDeclines = natOffice?.consecutiveDeclines?.[ref.regionId] ?? 0;
+    const hasActiveConcession = (natOffice?.sovereigntyConcessions ?? []).some(
+      (c) => c.regionId === ref.regionId && c.status === "active" && c.expiresTurn > currentTurn
+    );
+    const members = await loadBlocMembers(db, ref.regionId, ref.yesShare);
+    const avgDesire = members.reduce((sum, m) => sum + m.desire, 0) / Math.max(1, members.length);
+    const impact = computeDeclineConsequences({
+      desire: avgDesire,
+      consecutiveDeclines: priorDeclines,
+      hasActiveConcession,
+    });
     await refs.updateOne(
       { _id: ref._id, status: "requested" },
       {
@@ -95,17 +116,23 @@ async function grantReferendumInTransaction(
         },
       }
     );
-    // A rebuffed petition inflames the cause: nudge the region's desire up
-    // (clamped to 100) so a decline is not a free way to bury the question.
-    // SP5: independenceDesire lives top-level on macroMetrics.
-    const members = await loadBlocMembers(db, ref.regionId, ref.yesShare);
+    await officeCol.updateOne(natKey, {
+      $set: {
+        [`consecutiveDeclines.${ref.regionId}`]: priorDeclines + 1,
+        [`sovereigntyUnrest.${ref.regionId}`]: Math.min(
+          100,
+          (natOffice?.sovereigntyUnrest?.[ref.regionId] ?? 0) + impact.unrestDelta
+        ),
+        updatedAt: new Date(),
+      },
+    });
     if (members.length === 1) {
       const current = members[0].desire;
       await macroMetricsCollection<MacroMetricsDoc>(db).updateOne(
         { _id: ref.regionId },
         {
           $set: {
-            "independenceDesire.value": Math.min(100, current + DECLINE_DESIRE_BUMP),
+            "independenceDesire.value": Math.min(100, current + impact.desireBump),
             lastUpdated: new Date(),
           },
         }
@@ -117,7 +144,7 @@ async function grantReferendumInTransaction(
             filter: { _id: member.regionId },
             update: {
               $set: {
-                "independenceDesire.value": Math.min(100, member.desire + DECLINE_DESIRE_BUMP),
+                "independenceDesire.value": Math.min(100, member.desire + impact.desireBump),
                 lastUpdated: new Date(),
               },
             },
@@ -132,14 +159,22 @@ async function grantReferendumInTransaction(
       regionId: ref.regionId,
       turn: currentTurn,
       kind: "declined",
-      summary: `The ${referendumDecisionMakerTitle(ref.regionId)} declined the referendum.`,
+      summary: impact.requiresEscalationNotice
+        ? `The ${referendumDecisionMakerTitle(ref.regionId)} repeatedly declined a high-mandate referendum (+${impact.desireBump} desire).`
+        : `The ${referendumDecisionMakerTitle(ref.regionId)} declined the referendum.`,
     }).catch(() => {});
     return { status: 200, body: { declined: true } };
   }
 
+  const thresholdCheck = validateThresholdOverride({
+    yesThresholdPct: input.yesThresholdPct,
+    turnoutThresholdPct: input.turnoutThresholdPct,
+  });
+  if (!thresholdCheck.ok) {
+    return { status: 400, body: { error: thresholdCheck.error } };
+  }
+
   const closeTurn = currentTurn + CAMPAIGN_WINDOW_TURNS;
-  // Seed the campaign baseline from the region's CURRENT desire at grant time
-  // (spec §7), so the Yes share starts from where sentiment actually sits.
   const baseYesShare = (await loadPooledDesire(db, ref.regionId)) ?? ref.yesShare;
   await refs.updateOne(
     { _id: ref._id, status: "requested" },
@@ -151,10 +186,19 @@ async function grantReferendumInTransaction(
         campaignCloseTurn: closeTurn,
         campaignBaseYesShare: baseYesShare,
         yesShare: baseYesShare,
+        ...(thresholdCheck.yesThresholdPct > 50
+          ? { yesThresholdPct: thresholdCheck.yesThresholdPct }
+          : {}),
+        ...(thresholdCheck.turnoutThresholdPct > 0
+          ? { turnoutThresholdPct: thresholdCheck.turnoutThresholdPct }
+          : {}),
         updatedAt: new Date(),
       },
     }
   );
+  await officeCol.updateOne(natKey, {
+    $set: { [`consecutiveDeclines.${ref.regionId}`]: 0, updatedAt: new Date() },
+  });
   await afterCommit(db, () => announceReferendumDecision(ref, "grant").catch(() => {}));
   await recordWireEvent(db, {
     referendumId: ref._id!,

@@ -81,6 +81,8 @@ const ID_TITLES: Record<string, string> = {
   cabinet_none:
     "Penalty for cabinet seats left empty. The whole cabinet empty costs 7.5; the cost is shared across the seats.",
   cabinet_acting: "Each acting (unconfirmed) secretary costs 0.5 approval until confirmed.",
+  cabinet_actions:
+    "What the public makes of the ministers' current policies and orders. Together they move approval by at most 2 points.",
   public_expectations:
     "A new head of government starts with no expectations to meet; they build up to a full cost of 5 over the length of their term.",
   cabinet_service_response:

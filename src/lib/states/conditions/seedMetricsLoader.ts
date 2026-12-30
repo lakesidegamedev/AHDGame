@@ -41,6 +41,7 @@ import { SA_GEOGRAPHY } from "@/lib/countries/sa/geography";
 import { IR_GEOGRAPHY } from "@/lib/countries/ir/geography";
 import { MX_GEOGRAPHY } from "@/lib/countries/mx/geography";
 import { ZA_GEOGRAPHY } from "@/lib/countries/za/geography";
+import { AR_GEOGRAPHY } from "@/lib/countries/ar/geography";
 import { frStateMetrics2027 } from "@/lib/countries/fr/data/frStateMetrics2027";
 import { plStateMetrics2027 } from "@/lib/countries/pl/data/plStateMetrics2027";
 import { ruStateMetrics2027 } from "@/lib/countries/ru/data/ruStateMetrics2027";
@@ -81,6 +82,7 @@ export const RAW_BUNDLES: Partial<Record<CountryId, StateMetrics[]>> = {
   IR: IR_GEOGRAPHY.rawMetrics,
   MX: MX_GEOGRAPHY.rawMetrics,
   ZA: ZA_GEOGRAPHY.rawMetrics,
+  AR: AR_GEOGRAPHY.rawMetrics,
   BR: BR_GEOGRAPHY.rawMetrics,
   CN: CN_GEOGRAPHY.rawMetrics,
   NG: NG_GEOGRAPHY.rawMetrics,

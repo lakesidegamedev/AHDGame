@@ -33,7 +33,7 @@ export interface SectorTypeMetric {
 export interface SectorTypeMetricContext {
   /** Plants tier. Below it, capacity and fill do not exist on any sector. */
   plantsMode: boolean;
-  /** Corp-wide sector count, for the sprawl figures. */
+  /** Corp-wide sprawl slots (size-weighted sectors), for the sprawl figures. */
   totalSectors: number;
   logisticsStrength: number;
   hasSecondaryType: boolean;

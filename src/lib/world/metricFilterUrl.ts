@@ -30,6 +30,10 @@ export function metricFilterParam(filter: MetricFilter): string {
       return "corps";
     case "blocs":
       return "blocs";
+    case "wars":
+      return "wars";
+    case "sanctions":
+      return "sanctions";
     case "posture":
       return "posture";
     case "governingStyle":
@@ -48,6 +52,8 @@ export function parseMetricFilterParam(value: string | null | undefined): Metric
   if (value === "party") return { type: "party" };
   if (value === "corps") return { type: "corps" };
   if (value === "blocs") return { type: "blocs" };
+  if (value === "wars") return { type: "wars" };
+  if (value === "sanctions") return { type: "sanctions" };
   if (value === "posture") return { type: "posture" };
   if (value === "governingStyle") return { type: "governingStyle" };
 

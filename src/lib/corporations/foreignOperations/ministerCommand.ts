@@ -3,7 +3,7 @@ import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { foreignOperationsRestrictionsCollection } from "@/lib/db/repositories/foreignOperationsRestrictions";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { ObjectId } from "mongodb";
+import { ObjectId, type Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { requireTradeMinister } from "@/lib/api/requireTradeMinister";
@@ -12,7 +12,22 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { errorResponse, handleRouteError } from "@/lib/api/errors";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { ZOD_COUNTRY_ENUM, type CountryId } from "@/lib/constants/countries";
-import { OPERATING_SECTOR_TYPES } from "@/lib/constants/corporationsClient";
+import {
+  OPERATING_SECTOR_TYPES,
+  OPERATING_SECTOR_TYPE_LABELS,
+} from "@/lib/constants/corporationsClient";
+import { getCountryDisplayName } from "@/lib/country/countryDisplayNames";
+import { charactersCollection } from "@/lib/db/repositories/characters";
+import { afterCommit } from "@/lib/db/sessionDb";
+import { createNotification } from "@/lib/notifications";
+import { createSystemNewsPost } from "@/lib/news";
+import { loadLicenceActions, scoreCorporateEthics } from "../corporateEthics";
+import {
+  BAN_JUSTIFICATIONS,
+  LICENCE_ACTIONS,
+  computeCompanyBanInfamyDelta,
+  licenceNotice,
+} from "../rules/foreignOperatingLicense";
 import { TRADE_MINISTER_POSITION_BY_COUNTRY } from "@/lib/constants/internationalOrganizations";
 import { getCabinetMembersCollection } from "@/lib/db/collections/cabinetMembers";
 import { spendMinisterialAction } from "@/lib/cabinet/ministerialActionPool";
@@ -22,10 +37,20 @@ const policySchema = z
   .object({
     hostCountryId: z.enum(ZOD_COUNTRY_ENUM),
     corporationId: z.string().refine((value) => ObjectId.isValid(value)),
-    sectorType: z.enum(OPERATING_SECTOR_TYPES),
+    sectorType: z.enum([...OPERATING_SECTOR_TYPES, "all"]),
     enabled: z.boolean(),
+    action: z.enum(LICENCE_ACTIONS).optional(),
+    justification: z.enum(BAN_JUSTIFICATIONS).optional(),
   })
   .strict();
+
+/** Raise a character's infamy, held between 0 and 100. */
+async function addInfamy(db: Db, characterId: ObjectId, amount: number): Promise<void> {
+  if (amount <= 0) return;
+  await charactersCollection(db).updateOne({ _id: characterId }, [
+    { $set: { infamy: { $min: [100, { $add: [{ $ifNull: ["$infamy", 0] }, amount] }] } } },
+  ]);
+}
 
 /** Authorize a standing restriction and debit its cabinet action in one transaction. */
 export async function setForeignOperationPolicyByMinister(request: Request) {
@@ -53,9 +78,12 @@ export async function setForeignOperationPolicyByMinister(request: Request) {
         sectorType: input.sectorType,
         actorId: auth.user.character._id,
         enabled: input.enabled,
+        ...(input.action ? { action: input.action } : {}),
+        ...(input.justification ? { justification: input.justification } : {}),
       });
       if (!result.ok) return errorResponse(result.status, result.error);
       const seat = TRADE_MINISTER_POSITION_BY_COUNTRY[country];
+      let infamy = 0;
       if (result.changed && input.enabled && seat && minister.auth.positionId === seat) {
         const members = getCabinetMembersCollection(db);
         const member = await members.findOne({
@@ -73,8 +101,47 @@ export async function setForeignOperationPolicyByMinister(request: Request) {
         const spend = await spendMinisterialAction(db, country, member);
         if (!spend.ok)
           return errorResponse(400, "No cabinet actions remaining to impose a restriction.");
+        if (result.company && result.justification) {
+          const turn = await getCurrentTurn(db);
+          const others = (await loadLicenceActions(db, result.company, turn)).filter(
+            (row) => row.hostCountryId !== country
+          );
+          infamy = computeCompanyBanInfamyDelta({
+            justification: result.justification,
+            targetEthicsScore: scoreCorporateEthics(result.company, others).score,
+          });
+          await addInfamy(db, auth.user.character._id, infamy);
+        }
       }
-      return NextResponse.json({ success: true, changed: result.changed });
+      if (result.changed && result.company && input.action && input.action !== "restrict") {
+        const notice = licenceNotice({
+          action: input.action,
+          hostName: getCountryDisplayName(country),
+          companyName: result.company.name,
+          industry:
+            input.sectorType === "all"
+              ? "every industry"
+              : OPERATING_SECTOR_TYPE_LABELS[input.sectorType],
+          reason: result.justification ?? "commercial",
+        });
+        const { userId, _id: companyId } = result.company;
+        await createSystemNewsPost(notice.message, "executive", { title: notice.title, db });
+        await afterCommit(db, () =>
+          createNotification({
+            userId,
+            type: "corp_licence_action",
+            title: notice.title,
+            message: `${notice.message} ${notice.advice}`,
+            metadata: { corporationId: companyId.toString(), countryId: country },
+          })
+        );
+      }
+      return NextResponse.json({
+        success: true,
+        changed: result.changed,
+        infamy,
+        ...(result.changed && result.justification ? { justification: result.justification } : {}),
+      });
     });
   } catch (error) {
     return handleRouteError(error);
@@ -117,6 +184,8 @@ export async function listForeignOperationPolicies(request: Request) {
             name: company?.name ?? "Unavailable company",
             ticker: company?.tickerSymbol ?? null,
             sectorType: row.sectorType,
+            action: row.action ?? "restrict",
+            expiresTurn: row.expiresTurn ?? null,
           };
         }),
       },

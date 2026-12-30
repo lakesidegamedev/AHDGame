@@ -420,6 +420,10 @@ describe("static region shards stay outside the maintenance gate", () => {
       "/ua-regions.json",
       "/blr-regions.json",
       "/bal-regions.json",
+      "/ir-regions.json",
+      "/kr-regions.json",
+      "/mx-regions.json",
+      "/tw-regions.json",
     ]) {
       expect(matches(shard), `${shard} must bypass the proxy`).toBe(false);
     }

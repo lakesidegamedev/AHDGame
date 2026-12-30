@@ -22,6 +22,9 @@ vi.mock("@/lib/resetMetrics/refreshTurn", () => ({
 vi.mock("@/lib/resetMetrics/collectOwnerReadings", () => ({
   collectResetMetricOwnerReadings: vi.fn(async () => ({})),
 }));
+vi.mock("@/lib/nationalGoals/nationalGoals", () => ({
+  advanceNationalGoals: vi.fn(async () => ({ set: 0, met: 0 })),
+}));
 vi.mock("@/lib/utils/approvalSnapshotRun", () => ({
   snapshotApprovalsForTurn: vi.fn(async (_db: unknown, turn: number) => {
     calls.push({ phase: "approvalSnapshot", turn });

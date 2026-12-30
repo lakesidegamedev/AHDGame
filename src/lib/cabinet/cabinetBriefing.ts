@@ -17,6 +17,7 @@ import {
 } from "@/lib/cabinet/officeVisibility";
 import { resolveGameYear } from "@/lib/era/era";
 import { getMinisterialOrders } from "@/lib/constants/cabinetOrders";
+import { mechanicsForYear, ordersForYear } from "@/lib/cabinet/rules/postCommandCabinet";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { getNationalDocId } from "@/lib/constants/nationalScope";
 import { getEnabledCountryIds } from "@/lib/countryAccess";
@@ -182,7 +183,7 @@ import { resetCabinetActionStatesCollection } from "@/lib/db/repositories/resetC
 export async function buildCabinetBriefing(
   countryId: CountryId,
   positionId: string,
-  mechanics: CabinetPositionMechanics
+  canonicalMechanics: CabinetPositionMechanics
 ) {
   const db = await getDb();
   const user = await getAuthUserWithCharacter();
@@ -190,6 +191,7 @@ export async function buildCabinetBriefing(
   const currentTurn = gameState?.currentTurn ?? 1;
   // Live year for era-resolved seat name + department (null = canonical).
   const liveYear = gameState ? resolveGameYear(gameState) : null;
+  const mechanics = mechanicsForYear(countryId, canonicalMechanics, liveYear);
   const positionDef = getCabinetPositions(countryId).find((p) => p.id === positionId);
   await expireMinisterialOrders(db, currentTurn);
 
@@ -958,7 +960,9 @@ export async function buildCabinetBriefing(
       emergency: mechanics.emergency ?? null,
     },
     cabinetVersion: cabinetV2 ? "v2" : "v1",
-    orders: cabinetV2 ? [] : getMinisterialOrders(countryId, positionId),
+    orders: cabinetV2
+      ? []
+      : ordersForYear(countryId, positionId, getMinisterialOrders(countryId, positionId), liveYear),
     member: buildMemberView({ includeActions: true }),
     currentSettings: setting
       ? {

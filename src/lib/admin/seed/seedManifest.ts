@@ -126,6 +126,65 @@ const REFERENCE: CollectionEntry[] = [
       "Pending and resolved country peace proposals for dynamic conflicts. Runtime data is wiped on reset and rebuilt by play.",
   },
   {
+    name: "bilateralPacts",
+    category: "runtime",
+    notes:
+      "Active bilateral non-aggression and mutual-defense pacts created via Wave B diplomacy threads. Wiped on reset, rebuilt by play.",
+  },
+  {
+    name: "bilateralStanding",
+    category: "runtime",
+    notes:
+      "Directional bilateral standing scores and counters between country pairs. Wiped on reset, rebuilt by play.",
+  },
+  {
+    name: "diplomaticMediations",
+    category: "runtime",
+    notes: "Third-party mediation rooms attached to dynamic wars. Wiped on reset, rebuilt by play.",
+  },
+  {
+    name: "diplomaticThreads",
+    category: "runtime",
+    notes:
+      "Structured bilateral diplomatic threads, proposals, and auto-firing ultimatums. Wiped on reset, rebuilt by play.",
+  },
+  {
+    name: "lendLeaseTransfers",
+    category: "runtime",
+    notes:
+      "Bilateral Lend-Lease defense financing transfers between countries. Wiped on reset, rebuilt by play.",
+  },
+  {
+    name: "orgActionRecords",
+    category: "runtime",
+    notes:
+      "Enacted international-organization enforcement actions (embargoes, peacekeeping, ceasefire demands, suspensions). Wiped on reset, rebuilt by play.",
+  },
+  {
+    name: "orgAmendments",
+    category: "runtime",
+    notes:
+      "Tabled amendments attached to pending international-organization ballots. Wiped on reset, rebuilt by play.",
+  },
+  {
+    name: "orgCompliance",
+    category: "runtime",
+    notes:
+      "Per-member compliance status and violation tracking for international-organization mandates. Wiped on reset, rebuilt by play.",
+  },
+  {
+    name: "orgSummits",
+    category: "runtime",
+    notes:
+      "Hosted international-organization summits and published joint communiqués. Wiped on reset, rebuilt by play.",
+  },
+  {
+    name: "orgVoteSpeeches",
+    category: "runtime",
+    notes:
+      "Floor speeches and hard-veto justifications recorded on international-organization ballots. Wiped on reset, rebuilt by play.",
+  },
+  {
     name: "nationalManpower",
     category: "runtime",
     seededBy: "runCoreSeed",

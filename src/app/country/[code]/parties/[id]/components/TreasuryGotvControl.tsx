@@ -7,7 +7,7 @@ import type { TurnoutTargetSection } from "@/lib/demographics/turnoutTargets";
 import { buildPartyTurnoutTargetCatalog } from "@/lib/demographics/partyTurnoutTarget";
 import type { PartyData } from "../../../../../../lib/parties/dto/partyView";
 import type { TreasuryAction } from "./treasuryReducer";
-import { fmt } from "./helpers";
+import { useFmt } from "./helpers";
 import { DEFAULT_LEGACY_COUNTRY_ID } from "@/lib/constants/countryClientConfig";
 
 interface TreasuryGotvControlProps {
@@ -27,6 +27,7 @@ export function TreasuryGotvControl({
   onSave,
   targetSections,
 }: TreasuryGotvControlProps) {
+  const fmt = useFmt();
   const { categories, targets: targetableDemos } = buildPartyTurnoutTargetCatalog(targetSections);
 
   const gotvSpend = Math.floor(party.expectedHourlyIncome * (gotvForm.percent / 100));

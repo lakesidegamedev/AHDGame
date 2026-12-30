@@ -2,7 +2,7 @@
 
 import { Input } from "@/components/ui/Input";
 import { parseMoneyAmountInput } from "@/lib/utils/parseMoneyAmountInput";
-import { fmt } from "./helpers";
+import { useFmt } from "./helpers";
 import { PS_INVESTMENT_MAX_TIERS } from "@/lib/politicalStrength/strengthConstants";
 
 interface PsInvestmentBlockProps {
@@ -47,6 +47,7 @@ export function PsInvestmentBlock({
   treasury,
   countryId,
 }: PsInvestmentBlockProps) {
+  const fmt = useFmt();
   // Best-effort parse of the input for live preview.
   const parsedBudget = Math.max(0, parseMoneyAmountInput(psInvestmentBudget));
   const explicitPsPerTurn = Math.min(

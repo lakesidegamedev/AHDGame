@@ -33,12 +33,12 @@ describe("LawProvisionComparison", () => {
     render(<LawProvisionComparison countryId="RU" lt={LT} currentIndex={1} proposedIndex={3} />);
     expect(screen.getByText("Current law")).toBeTruthy();
     expect(screen.getByText("Network Maintenance")).toBeTruthy();
-    expect(screen.getByText("руб2.00B")).toBeTruthy();
+    expect(screen.getByText("₽2.00B")).toBeTruthy();
     expect(screen.getByText("Proposed")).toBeTruthy();
     expect(screen.getByText("Expansion and Electrification")).toBeTruthy();
-    expect(screen.getByText(/руб9\.00B/)).toBeTruthy();
+    expect(screen.getByText(/₽9\.00B/)).toBeTruthy();
     // Costs 7B more: +руб7.00B with the %GDP delta on its own line.
-    expect(document.body.textContent).toContain("+руб7.00B");
+    expect(document.body.textContent).toContain("+₽7.00B");
     expect(screen.getByText("+0.5% GDP")).toBeTruthy();
     // Raising the level raises every target metric; primary = double arrow.
     expect(screen.getByText(/Rail Network and Urban Transit/)).toBeTruthy();
@@ -51,7 +51,7 @@ describe("LawProvisionComparison", () => {
 
   it("lowering the level flips metric directions and reads as savings", () => {
     render(<LawProvisionComparison countryId="RU" lt={LT} currentIndex={3} proposedIndex={1} />);
-    expect(document.body.textContent).toContain("saves руб7.00B");
+    expect(document.body.textContent).toContain("saves ₽7.00B");
     expect(screen.getByText(/Rail Network and Urban Transit/).textContent).toContain("▼▼");
   });
 
@@ -76,9 +76,9 @@ describe("BillFiscalImpactStrip", () => {
       />
     );
     expect(screen.getByText("Current laws")).toBeTruthy();
-    expect(screen.getByText("руб2.00B/yr")).toBeTruthy();
-    expect(screen.getByText("руб9.00B/yr")).toBeTruthy();
-    expect(screen.getByText(/\+руб7\.00B\/yr/)).toBeTruthy();
+    expect(screen.getByText("₽2.00B/yr")).toBeTruthy();
+    expect(screen.getByText("₽9.00B/yr")).toBeTruthy();
+    expect(screen.getByText(/\+₽7\.00B\/yr/)).toBeTruthy();
     // Signed the same way as the cost move, so it cannot be read as the
     // treasury delta the provision card shows (ticket #1107).
     expect(screen.getByText("Net change in cost")).toBeTruthy();

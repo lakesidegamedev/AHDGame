@@ -408,7 +408,12 @@ export interface EconomicSystemReformProvision {
 export type EconomicSystemTarget = "command" | "dual_track" | "market";
 
 export type ConstitutionalReformTarget =
-  "parliamentaryRepublic" | "parliamentaryMonarchy" | "presidential";
+  | "parliamentaryRepublic"
+  | "parliamentaryMonarchy"
+  | "semiConstitutionalMonarchy"
+  | "absoluteMonarchy"
+  | "presidential"
+  | "semiPresidential";
 
 /**
  * Legislative constitutional reform targeting a country's system of
@@ -419,6 +424,10 @@ export type ConstitutionalReformTarget =
 export interface ConstitutionalReformProvision {
   type: "constitutional_reform";
   targetGovernmentType: ConstitutionalReformTarget;
+  /** System the country had when the bill was filed. */
+  fromGovernmentType?: import("@/lib/constants/countriesCoreTables").GovernmentType;
+  /** Public share, 0 to 1, that wanted an earlier monarchy law undone when the bill was filed. */
+  reversalSupport?: number;
 }
 
 /**
@@ -597,6 +606,8 @@ export interface Bill {
     regionId: string;
     yesShare: number;
     partyPositions: Array<{ partyId: string; side: "yes" | "no" }>;
+    negotiatedTermsRevision?: number;
+    termsSnapshot?: import("@/lib/referendum/rules/exitNegotiation").ExitTerms;
   };
   /** Country the bill was proposed in. Required for trade bills; set for all new bills. */
   countryId?: CountryId;
@@ -857,6 +868,7 @@ export interface LegislationTypePosition {
     | "majlisAlShura"
     | "majlis"
     | "chamberOfDeputies"
+    | "arDeputy"
     | "verkhovnaRada"; // 2027-default expanded NPP lower chambers
 }
 
@@ -1181,7 +1193,8 @@ export interface LegislationType {
     | "sa"
     | "ir"
     | "mx"
-    | "za";
+    | "za"
+    | "ar";
 
   /**
    * Political-legislation v2 (spec §6): the typed law's metric targets,

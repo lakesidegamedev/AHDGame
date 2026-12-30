@@ -256,6 +256,44 @@ const TILTS_2019: Record<string, Record<string, number>> = {
 export const ieMetricPresets2019: MetricPresetBundle = expand(NATIONAL_2019, TILTS_2019);
 
 /**
+ * 2027 Ireland — continued MNC-led expansion, strong labour participation,
+ * lower public debt/GDP, accelerated wind/grid transition, persistent housing
+ * pressure, and higher automation/robotics adoption versus 2019.
+ */
+const NATIONAL_2027: Record<string, number> = {
+  ...NATIONAL_2019,
+  "economic.laborParticipation": 75,
+  "economic.matchingFriction": 2.0,
+  "economic.productivityGrowth": 2.7,
+  "economic.rdIntensity": 1.9,
+  "economic.propertyValueIndex": 132,
+  "economic.commercialValueIndex": 116,
+  "economic.ruralRevitalization": 55,
+  "economic.manufacturingCompetitiveness": 79,
+  "education.universityEnrollment": 54,
+  "education.apprenticeshipRate": 3.8,
+  "healthcare.mentalHealthAccess": 61,
+  "healthcare.socialCareQuality": 59,
+  "healthcare.elderCareQuality": 63,
+  "infrastructure.transportEfficiency": 54,
+  "environment.energyTransitionProgress": 62,
+  "environment.naturalDisasterPreparedness": 63,
+  "social.childPoverty": 14,
+  "social.housingAffordability": 74,
+  "social.roughSleeping": 5,
+  "social.workLifeBalance": 65,
+  "social.foreignWorkerIntegration": 62,
+  "social.genderEquality": 73,
+  "social.housingSupplyGrowth": 2.1,
+  "governance.debtToGdp": 38,
+  "governance.roboticsAdoption": 68,
+  "governance.militaryReadiness": 31,
+  "population.demographicDecline": 27,
+};
+
+export const ieMetricPresets2027: MetricPresetBundle = expand(NATIONAL_2027, TILTS_2019);
+
+/**
  * 1991 Ireland — pre-Celtic-Tiger (boom began ~1994). High unemployment (~15%),
  * debt/GDP ~95%, heavy emigration, agricultural, Catholic-conservative social order
  * (divorce banned until 1995, homosexuality criminalized until 1993, RTÉ Section 31

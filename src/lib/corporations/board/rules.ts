@@ -13,10 +13,10 @@
 export const BOARD_MIN_SEATS = 3;
 
 /** Maximum number of board seats for the largest corporations. */
-export const BOARD_MAX_SEATS = 9;
+export const BOARD_MAX_SEATS = 5;
 
 /** Default director term length in turns. */
-export const BOARD_TERM_TURNS = 48;
+export const BOARD_TERM_TURNS = 144;
 
 /** Board chair term length in turns: half a director term. */
 export const BOARD_CHAIR_TERM_TURNS = BOARD_TERM_TURNS / 2;
@@ -38,7 +38,8 @@ export type BoardAgendaType =
   | "ceo_confidence"
   | "policy_change"
   | "spinoff"
-  | "merger";
+  | "merger"
+  | "board_mode_change";
 
 /** Status of a board meeting agenda item. */
 export type AgendaStatus = "pending" | "approved" | "rejected" | "tabled";
@@ -61,6 +62,8 @@ export interface BoardAgendaItem {
   rate?: number;
   /** Bound CEO id (only for ceo_confidence items). */
   targetCeoId?: string | null;
+  /** Target board governance mode (only for board_mode_change items). */
+  targetBoardMode?: "none" | "simplified" | "full";
   resolvedTurn?: number;
 }
 
@@ -85,9 +88,7 @@ export interface BoardEffectiveness {
  */
 export function boardSeatCount(totalShares: number): number {
   if (!Number.isFinite(totalShares) || totalShares <= 0) return BOARD_MIN_SEATS;
-  if (totalShares < 50_000) return 3;
-  if (totalShares < 250_000) return 5;
-  if (totalShares < 1_000_000) return 7;
+  if (totalShares < 250_000) return BOARD_MIN_SEATS;
   return BOARD_MAX_SEATS;
 }
 

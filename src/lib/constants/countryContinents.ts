@@ -42,6 +42,7 @@ import { SA_CONTINENT } from "@/lib/countries/sa/geographyFacts";
 import { IR_CONTINENT } from "@/lib/countries/ir/geographyFacts";
 import { MX_CONTINENT } from "@/lib/countries/mx/geographyFacts";
 import { ZA_CONTINENT } from "@/lib/countries/za/geographyFacts";
+import { AR_CONTINENT } from "@/lib/countries/ar/geographyFacts";
 
 export type Continent =
   "North America" | "South America" | "Europe" | "Africa" | "Asia" | "Oceania";
@@ -105,4 +106,5 @@ export const COUNTRY_CONTINENT: Record<CountryId, Continent> = {
   IR: IR_CONTINENT,
   MX: MX_CONTINENT,
   ZA: ZA_CONTINENT,
+  AR: AR_CONTINENT,
 };

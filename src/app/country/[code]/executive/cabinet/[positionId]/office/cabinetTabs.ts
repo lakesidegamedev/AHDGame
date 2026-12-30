@@ -1,5 +1,6 @@
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
+import { FOREIGN_AFFAIRS_POSITION_BY_COUNTRY } from "@/lib/constants/internationalOrganizations";
 import { DEFENSE_POSITION_BY_COUNTRY } from "@/lib/constants/military";
 import type { CabinetPositionMechanics } from "@/lib/constants/cabinetMechanicsTypes";
 import { isMergerAuthoritySeat } from "@/lib/corporations/mergerReview/constants";
@@ -23,23 +24,15 @@ export interface CabinetTab {
   labelKey?: "actionsTab" | "contractsTab" | "allocationsTab";
 }
 
-/**
- * Foreign-affairs seats that get the Foreign Relations tab. Kept to exactly the
- * three seats the pre-redesign page surfaced foreign panels for (US/UK/JP), so
- * the shell re-homes existing behavior without silently enabling the panel for
- * CN/IE/DE foreign ministers (whose foreign-setting API gating is unverified —
- * a deliberate change for the Foreign sub-project, not the visual shell).
- */
-const FOREIGN_POSITION_IDS = new Set([
-  "foreign_secretary",
-  "secretary_of_state",
-  "foreign_affairs_minister",
-]);
-
 // Derived from the one defense-seat map so a country's registered position id is
 // automatically recognized as a defense seat — no second hardcoded list to drift.
 const DEFENSE_POSITION_IDS = new Set(
   Object.values(DEFENSE_POSITION_BY_COUNTRY).filter((id): id is string => id !== null)
+);
+
+// Icon lookup only has a seat id, so it matches any country's foreign seat.
+const FOREIGN_POSITION_IDS = new Set(
+  Object.values(FOREIGN_AFFAIRS_POSITION_BY_COUNTRY).filter((id): id is string => id !== null)
 );
 
 export function isFinanceMinister(countryId: string, positionId: string): boolean {
@@ -50,8 +43,8 @@ export function isDefenseMinister(positionId: string): boolean {
   return DEFENSE_POSITION_IDS.has(positionId);
 }
 
-export function isForeignMinister(positionId: string): boolean {
-  return FOREIGN_POSITION_IDS.has(positionId);
+export function isForeignMinister(countryId: string, positionId: string): boolean {
+  return FOREIGN_AFFAIRS_POSITION_BY_COUNTRY[countryId as CountryId] === positionId;
 }
 
 /** The intelligence seat carries the same id in every country that has one. */
@@ -89,7 +82,7 @@ export function resolveCabinetTabs(args: {
   if (isFinanceMinister(countryId, positionId)) {
     tabs.push({ id: "treasury", label: "Treasury" });
   }
-  if (isForeignMinister(positionId)) {
+  if (isForeignMinister(countryId, positionId)) {
     tabs.push({ id: "foreign", label: "Foreign Relations" });
   }
 
@@ -127,7 +120,7 @@ export function resolveCabinetTabs(args: {
 export function seatIconName(positionId: string, mechanics: CabinetPositionMechanics): string {
   if (isIntelligenceMinister(positionId)) return "shield";
   if (isDefenseMinister(positionId)) return "shield";
-  if (isForeignMinister(positionId)) return "globe";
+  if (FOREIGN_POSITION_IDS.has(positionId)) return "globe";
   const cat = mechanics.nationalMetrics[0]?.category;
   const byCat: Record<string, string> = {
     economic: "coin",

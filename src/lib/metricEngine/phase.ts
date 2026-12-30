@@ -3,6 +3,8 @@ import { buildMetricStateWrites, settleMetricStates } from "@/lib/metricEngine/s
 import { loadBankFailureEffects } from "@/lib/banking/failurePolitics";
 import { type ProductivityState } from "@/lib/resetMetrics/rules/productivity";
 import { type SocietyPressureState } from "@/lib/societyPressures/rules/region";
+import { withJobsLaw } from "@/lib/labour/jobsLawEmployment";
+import { loadMetricLawDelivery } from "@/lib/resetMetrics/loadLawDelivery";
 import { loadEmploymentPolicies } from "@/lib/labour/employmentPolicies";
 import { type EmploymentState } from "@/lib/labour/rules/employment";
 import { RESET_V2_READY } from "@/lib/resetVersions/availability";
@@ -713,16 +715,18 @@ async function loadMetricPolicies(
   const eraYear = eraGameState ? resolveGameYear(eraGameState) : null;
   // Funded V2 programs own relief; a missing program settlement contributes nothing.
   const societyOn = presetUsesSocietyPressures(eraGameState?.preset ?? undefined);
-  const [povertyPolicies, employmentPolicies, societyLaws, automationPolicies] = await Promise.all([
-    loadPovertyPolicyInputs(db, {
-      worldId: eraGameState?.resetWorldId ?? "",
-      turn,
-      regions: realStates.filter(
-        (state) =>
-          resetSystemVersionsForCountry(eraGameState, RESET_V2_READY, state.countryId)
-            .legislation === "v2"
-      ),
-    }),
+  const programInput = {
+    worldId: eraGameState?.resetWorldId ?? "",
+    turn,
+    regions: realStates.filter(
+      (state) =>
+        resetSystemVersionsForCountry(eraGameState, RESET_V2_READY, state.countryId).legislation ===
+        "v2"
+    ),
+  };
+  const programLaws = await loadMetricLawDelivery(db, programInput);
+  const [povertyPolicies, enactedEmployment, societyLaws, automationPolicies] = await Promise.all([
+    loadPovertyPolicyInputs(db, programInput, programLaws),
     loadEmploymentPolicies(db, turn, realStates, {
       national: true,
       regional: true,
@@ -738,7 +742,7 @@ async function loadMetricPolicies(
     eraYear,
     societyOn,
     povertyPolicies,
-    employmentPolicies,
+    employmentPolicies: withJobsLaw(enactedEmployment, programLaws, programInput.regions, turn),
     societyLaws,
     automationPolicies,
   };

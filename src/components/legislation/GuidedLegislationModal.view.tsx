@@ -33,6 +33,7 @@ import {
   validateRows as validateEmbargoRows,
 } from "@/components/bills/embargoProvisionTypes";
 
+import { JOBS_LAW_FAMILY, jobsLawNote } from "@/lib/labour/rules/jobsLaw";
 import { GuidedUnionLawEditor, unionLawLabel } from "./GuidedUnionLawEditor";
 import {
   constitutionalReformLabel,
@@ -639,6 +640,11 @@ export function renderGuidedLegislationModalView(
                               </span>
                             );
                           })}
+                          {family.familyId === JOBS_LAW_FAMILY && (
+                            <span className="mt-2 block text-body-sm text-muted">
+                              {jobsLawNote(candidate.option.choice)}
+                            </span>
+                          )}
                         </button>
                       );
                     })}

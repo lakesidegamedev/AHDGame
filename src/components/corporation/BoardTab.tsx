@@ -10,6 +10,7 @@ import type { ToastVariant } from "@/components/ui/Toast";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import { formatScore } from "@/lib/ui/numbers";
 import { boardHelp } from "@/lib/corporations/board/helpText";
+import { boardModeEffects, resolveBoardMode } from "@/lib/corporations/board/boardMode";
 import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
 import { useCorpMoney } from "./dense/DenseKit";
 import { TEXT_TONE, gradeTone } from "./dense/InlineViz";
@@ -43,6 +44,7 @@ export type BoardSubTab = "seats" | "ceo" | "agenda" | "audit" | "director";
 export default function BoardTab({
   corporation,
   corpId,
+  isCeo,
   myCharacterId,
   onRefresh,
   initialSubTab,
@@ -82,6 +84,7 @@ export default function BoardTab({
     proposing,
     setProposing,
     agendaWvrMultiplier,
+    agendaBoardMode,
     dividendRate,
     setDividendRate,
     submittingDividend,
@@ -249,6 +252,9 @@ export default function BoardTab({
     if (agendaType === "voting_structure_change") {
       payload.superShareMultiplier =
         agendaWvrMultiplier === "single" ? null : Number(agendaWvrMultiplier);
+    }
+    if (agendaType === "board_mode_change") {
+      payload.targetBoardMode = agendaBoardMode;
     }
     await postBoardAction(payload, {
       onSuccess: () => {
@@ -445,6 +451,58 @@ export default function BoardTab({
 
   if (!boardData) {
     return <p className="py-2 text-body-sm text-muted">{t("loadError")}</p>;
+  }
+
+  const effectiveBoardMode = resolveBoardMode(boardData.boardMode ?? corporation.boardMode);
+  if (effectiveBoardMode === "none") {
+    const isPublicCorp = (corporation.publicFloat ?? 0) > 0;
+    const fx = boardModeEffects({ mode: "none", isPublic: isPublicCorp });
+    return (
+      <div className="space-y-4">
+        {toast && (
+          <Toast message={toast.message} variant={toast.variant} onClose={() => setToast(null)} />
+        )}
+        <section className="rounded-xl border border-card-border bg-card p-6 space-y-2">
+          <h3 className="text-body-lg font-semibold text-foreground">
+            No board (direct CEO control)
+          </h3>
+          <p className="text-body-sm text-muted">{fx.summary}</p>
+          {isPublicCorp && (
+            <p className="text-caption text-warning">
+              Public company without a board: regulators may flag governance concerns.
+            </p>
+          )}
+          {isCeo && (
+            <div className="flex flex-wrap gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() =>
+                  void postBoardAction(
+                    { action: "change_board_mode", boardMode: "simplified" },
+                    { refreshCorp: true }
+                  )
+                }
+                className="rounded-lg border border-card-border bg-background px-3 py-1.5 text-body-sm font-medium text-foreground hover:bg-card-elevated"
+              >
+                Enable Simplified (3 seats)
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  void postBoardAction(
+                    { action: "change_board_mode", boardMode: "full" },
+                    { refreshCorp: true }
+                  )
+                }
+                className="rounded-lg bg-primary px-3 py-1.5 text-body-sm font-semibold text-primary-foreground hover:bg-primary/90"
+              >
+                Enable Full board (up to 5 seats)
+              </button>
+            </div>
+          )}
+        </section>
+      </div>
+    );
   }
 
   const myShareholder = corporation.shareholders.find((sh) => sh.characterId === myCharacterId);
@@ -686,6 +744,8 @@ export default function BoardTab({
           setAgendaDesc={setAgendaDesc}
           agendaWvrMultiplier={agendaWvrMultiplier}
           setAgendaWvrMultiplier={form.setAgendaWvrMultiplier}
+          agendaBoardMode={agendaBoardMode}
+          setAgendaBoardMode={form.setAgendaBoardMode}
           proposing={proposing}
           onProposeAgenda={() => void handleProposeAgenda()}
           onVoteAgenda={(id, vote) => void handleVoteAgenda(id, vote)}

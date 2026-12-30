@@ -8,10 +8,17 @@ import { setSectorPricing } from "./setSectorPricing";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/api/requireAuth", () => ({ requireBasicAuth: vi.fn() }));
-vi.mock("@/lib/api/corporations/resolveQuery", () => ({
-  requireCeo: vi.fn(),
-  resolveCorporation: vi.fn(),
-}));
+vi.mock("@/lib/api/corporations/resolveQuery", () => {
+  const requireCeoMock = vi.fn();
+  return {
+    requireCeo: requireCeoMock,
+    resolveCorporation: vi.fn(),
+    requireCeoOrDirectingParent: vi.fn(async (_db, corporation, actor) => {
+      const denied = requireCeoMock(corporation, actor);
+      return denied ? { ok: false, response: denied } : { ok: true, directingParentId: null };
+    }),
+  };
+});
 vi.mock("@/lib/api/rateLimit", () => ({
   checkRateLimit: vi.fn(() => ({ ok: true })),
   rateLimitResponse: vi.fn(),

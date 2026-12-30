@@ -56,6 +56,8 @@ export interface ElectionVoteTally {
   canadianRidingResult?: CanadianRidingResult;
   /** Frozen US House district winners/geometry; removed with this tally on reset. */
   houseDistrictResult?: import("@/lib/redistricting/rules/houseResult").HouseDistrictResult;
+  /** Certified before any candidacy changes, so an interrupted count resumes with the same result. */
+  directPresidentialResult?: import("@/lib/elections/rules/twoRoundPresident").TwoRoundDecision;
   brazilPresidentialResult?: import("@/lib/countries/br/rules/presidential").BrazilPresidentialDecision;
   _id: ObjectId;
   electionId: ObjectId;

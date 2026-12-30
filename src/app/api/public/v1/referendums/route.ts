@@ -14,6 +14,8 @@ const STATUSES = new Set<ReferendumStatus>([
   "granted",
   "campaigning",
   "polling",
+  "negotiating",
+  "crisis",
   "actuating",
   "completed",
   "settled",

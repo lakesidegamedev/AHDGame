@@ -48,6 +48,7 @@ export const WORLD_COUNTRY_ISO_TO_ID: Record<string, CountryId> = {
   "364": "IR",
   "484": "MX",
   "710": "ZA",
+  "032": "AR",
   // 1979 countries that still exist on a modern map.
   "250": "FR",
   "380": "IT",

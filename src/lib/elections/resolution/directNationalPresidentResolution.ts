@@ -21,6 +21,7 @@ import { electionCandidatesCollection } from "@/lib/db/repositories/electionCand
 import { electionVoteTalliesCollection } from "@/lib/db/repositories/electionVoteTallies";
 import { initElectionVoteTally } from "@/lib/elections/engine/tallyInitialization";
 import { captureElectionResultSnapshot } from "@/lib/elections/liveResults/captureResultSnapshot";
+import { resolveVpIds } from "@/lib/elections/resolution/resolveVpIds";
 import { seatPresidentialExecutive } from "@/lib/elections/resolution/presidentExecutiveSeating";
 import { vacatePresidency } from "@/lib/elections/resolution/presidentResolution";
 import { recordPresidentialTenure } from "@/lib/elections/resolution/presidentialTenureLedger";
@@ -75,6 +76,13 @@ async function markResolved(db: Db, election: Election, now: Date): Promise<void
   await (
     await getElectionsCollection(db)
   ).updateOne({ _id: election._id }, { $set: { status: "resolved", updatedAt: now } });
+}
+
+async function withdrawActiveCandidates(db: Db, election: Election, now: Date): Promise<void> {
+  await electionCandidatesCollection(db).updateMany(
+    { electionId: election._id, status: "active" },
+    { $set: { status: "withdrawn", withdrawnAt: now } }
+  );
 }
 
 async function openDirectRunoff(
@@ -172,7 +180,10 @@ export async function resolveDirectNationalPresidentElection(
   }
 
   const candidates = await electionCandidatesCollection(db)
-    .find({ electionId: election._id, status: "active" })
+    .find({
+      electionId: election._id,
+      ...(tally.directPresidentialResult ? {} : { status: "active" as const }),
+    })
     .toArray();
   const votes = Object.fromEntries(
     candidates.map((c) => [String(c._id), tally.totalVotes?.[String(c._id)] ?? 0])
@@ -180,12 +191,22 @@ export async function resolveDirectNationalPresidentElection(
 
   const countryId = (election.countryId ?? "US") as CountryId;
   const round: 1 | 2 = election.specialPresidentRound === 2 ? 2 : 1;
-  const decision = decideDirectNationalPresident(countryId, votes, round);
+  const decision =
+    tally.directPresidentialResult ?? decideDirectNationalPresident(countryId, votes, round);
 
   if (decision.outcome === "no_votes") {
     await vacatePresidency(db, election, now, "resolved without ballots", turn);
     await markResolved(db, election, now);
     return true;
+  }
+
+  // Certify first: a retry after a failure below must reach the same result
+  // even though the first round's candidacies have been closed by then.
+  if (!tally.directPresidentialResult) {
+    await electionVoteTalliesCollection(db).updateOne(
+      { electionId: election._id, directPresidentialResult: { $exists: false } },
+      { $set: { directPresidentialResult: decision, updatedAt: now } }
+    );
   }
 
   if (decision.outcome === "runoff") {
@@ -195,6 +216,8 @@ export async function resolveDirectNationalPresidentElection(
     if (finalists.some((c) => !c)) {
       throw new Error("Direct presidential runoff lost a finalist");
     }
+    // A person may hold one active candidacy, so round one closes before round two opens.
+    await withdrawActiveCandidates(db, election, now);
     await openDirectRunoff(db, election, finalists as ElectionCandidate[], now, turn);
   } else {
     const winner = candidates.find((c) => String(c._id) === decision.winnerId);
@@ -204,7 +227,7 @@ export async function resolveDirectNationalPresidentElection(
     await seatPresidentialExecutive(db, {
       election,
       winnerCandidate: winner,
-      vpCharId: winner.runningMateId,
+      ...(await resolveVpIds(db, election, winner)),
       now,
       turn,
     });
@@ -216,10 +239,7 @@ export async function resolveDirectNationalPresidentElection(
     });
   }
 
-  await electionCandidatesCollection(db).updateMany(
-    { electionId: election._id, status: "active" },
-    { $set: { status: "withdrawn", withdrawnAt: now } }
-  );
+  await withdrawActiveCandidates(db, election, now);
   await electionVoteTalliesCollection(db).updateOne(
     { electionId: election._id },
     { $set: { finalized: true, resolvedAtTurn: turn, updatedAt: now } }

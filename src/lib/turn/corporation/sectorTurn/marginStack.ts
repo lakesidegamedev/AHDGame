@@ -248,11 +248,13 @@ function sectorSizeMargins(input: MarginStackInput, stateOwned: boolean) {
   // on their own margin but still count toward corpSectorCount.
   // With gameConfig.soeSizeCostScale on, an SOE pays sprawl on its country's
   // total state sector count instead.
+  const effectiveSprawlCount =
+    lookups.corpSectorSprawlWeightByCorpId?.get(corpId) ?? corpSectorCount;
   const rawSprawlMod = isSprawlExemptSectorType(operatingSectorType)
     ? 0
     : stateOwned
       ? (lookups.soeSizeCostByCorpId?.get(corpId)?.sprawlPp ?? 0)
-      : getSprawlModifier(corpSectorCount, corp.logisticsStrength ?? 0, !!corp.secondaryType) *
+      : getSprawlModifier(effectiveSprawlCount, corp.logisticsStrength ?? 0, !!corp.secondaryType) *
         sprawlScaleForSectorType(operatingSectorType);
   // Management overhead grows with total plant count (the whole control group's
   // once groupSizeCostsStage is on); SOEs are exempt like sprawl.

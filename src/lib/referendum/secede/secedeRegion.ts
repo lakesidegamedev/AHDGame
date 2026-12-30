@@ -44,6 +44,7 @@ export interface SecedeRegionArgs {
   regionId: string;
   fromCountryId: CountryId;
   currentTurn: number;
+  exitTerms?: import("@/lib/referendum/rules/exitNegotiation").ExitTerms;
 }
 
 export interface SecedeRegionResult {
@@ -75,7 +76,15 @@ async function secedeRegionInTransaction(
   }
 
   if (isSovereigntyBloc(entry))
-    return secedeBloc(db, originalDb, entry, toCountryId, fromCountryId, currentTurn);
+    return secedeBloc(
+      db,
+      originalDb,
+      entry,
+      toCountryId,
+      fromCountryId,
+      currentTurn,
+      args.exitTerms
+    );
 
   // Guard: the region's aggregate states doc must exist; bail if already expanded.
   const aggregate = await statesCollection(db).findOne({ _id: regionId });
@@ -107,7 +116,7 @@ async function secedeRegionInTransaction(
 
   // 2-3. Stand up the data + economy.
   const expanded = await expandToSubRegions(db, toCountryId);
-  await promoteEconomyToNational(db, fromCountryId, toCountryId, currentTurn);
+  await promoteEconomyToNational(db, fromCountryId, toCountryId, currentTurn, args.exitTerms);
   await promoteResetV2ForIndependence(db, toCountryId, currentTurn);
 
   if (isResetV2Successor(toCountryId)) {
@@ -127,6 +136,7 @@ async function secedeRegionInTransaction(
     fromCountryId,
     toCountryId,
     currentTurn,
+    exitTerms: args.exitTerms,
   });
 
   return {

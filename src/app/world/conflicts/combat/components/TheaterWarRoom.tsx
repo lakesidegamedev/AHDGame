@@ -11,6 +11,7 @@ import { BLOCKADE, wornPenalty } from "@/lib/navair/blockade";
 import { integrityMult } from "@/lib/navair/engineCore";
 import { FrontMap } from "./FrontMap";
 import { BattleOddsBar } from "./BattleOddsBar";
+import { WhyThisMoved, type DeltaReason } from "@/components/ui/WhyThisMoved";
 import { useCountryDisplayName } from "@/contexts/RegisteredCountriesContext";
 
 const mono = MIL_FONT.mono;
@@ -241,6 +242,64 @@ export function TheaterWarRoom({
                 unopposed={proj.unopposed}
                 ownSpectrum={conflict?.ownSpectrum}
               />
+            )}
+
+            {proj && (
+              <div style={{ marginBottom: 14 }}>
+                <WhyThisMoved
+                  title="Why battle odds moved"
+                  summary="Key factors behind your projected win chance on this front."
+                  totalDelta={proj.oddsPct - 50}
+                  unit="%"
+                  reasons={
+                    [
+                      {
+                        label: "Supply readiness",
+                        delta: proj.supply.level - 75,
+                        detail: `Front supply is ${proj.supply.state.l.toLowerCase()} (${proj.supply.level}%).`,
+                      },
+                      proj.navalAirSupport?.closeAirSupportActive
+                        ? {
+                            label: "Close air support",
+                            delta: proj.navalAirSupport.casWeight,
+                            detail: `Air cover adds +${proj.navalAirSupport.casWeight} combat weight.`,
+                          }
+                        : {
+                            label: "No close air support",
+                            delta: 0,
+                            detail: "No eligible aircraft supporting this front right now.",
+                          },
+                      ...(wornHulls.length > 0
+                        ? [
+                            {
+                              label: "Damaged ships",
+                              delta: -wornPressureLostPct,
+                              detail: `${wornHulls.length} ship(s) are losing about ${wornPressureLostPct}% blockade pressure.`,
+                            },
+                          ]
+                        : []),
+                      ...((proj.alliedContingents ?? 1) > 1
+                        ? [
+                            {
+                              label: "Allied forces",
+                              delta: ((proj.alliedContingents ?? 1) - 1) * 8,
+                              detail: `${proj.alliedContingents} nations fighting on your side.`,
+                            },
+                          ]
+                        : []),
+                      ...((proj.enemyContingents ?? 1) > 1
+                        ? [
+                            {
+                              label: "Enemy coalition",
+                              delta: -((proj.enemyContingents ?? 1) - 1) * 8,
+                              detail: `${proj.enemyContingents} nations defending against you.`,
+                            },
+                          ]
+                        : []),
+                    ] satisfies DeltaReason[]
+                  }
+                />
+              </div>
             )}
 
             {/* projected strength, odds and enemy read — all from the server forecast */}

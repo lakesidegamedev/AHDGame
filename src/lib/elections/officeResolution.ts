@@ -61,6 +61,8 @@ const ELECTION_TYPE_TO_CHAMBER_ALIAS: Readonly<Record<string, string>> = {
   mxDeputies: "chamberOfDeputies",
   mxSenate: "mxSenate",
   zaNationalAssembly: "nationalAssembly",
+  arDeputies: "arDeputy",
+  arSenate: "arSenate",
   auHouse: "houseOfRepresentatives",
   krNationalAssembly: "nationalAssembly",
   irMajlis: "majlis",

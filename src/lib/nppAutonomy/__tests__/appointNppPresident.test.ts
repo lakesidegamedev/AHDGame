@@ -114,6 +114,16 @@ describe("appointNppPresident", () => {
     expect(db.collectionMocks["npps"].updateOne).not.toHaveBeenCalled();
   });
 
+  it("never fills an office voters have a ballot for", async () => {
+    atLeastMock.mockResolvedValue(true);
+    setup({ gov: pendingGov, npps });
+    db.collection("elections").findOne.mockResolvedValue({ _id: new ObjectId() });
+    expect(await appointNppPresident(db as unknown as Db, "UKR", 100, now, "2027-default")).toBe(
+      false
+    );
+    expect(db.collectionMocks["npps"].updateOne).not.toHaveBeenCalled();
+  });
+
   it("does nothing when there is no eligible NPP", async () => {
     atLeastMock.mockResolvedValue(true);
     setup({ gov: pendingGov, npps: [] });

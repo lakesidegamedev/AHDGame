@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { NG_CABINET_POSITIONS } from "@/lib/countries/ng/cabinet/ngCabinet";
 import { getCabinetPositions, getCabinetPositionGroup } from "./cabinetMechanics";
-import { NG_CABINET_MECHANICS } from "@/lib/countries/ng/cabinet/ngCabinetMechanics";
+import { FULL_MINISTRY_MECHANICS } from "@/lib/constants/econCountryCabinet";
 
 const VALID_GROUPS = new Set([
   "Centre",
@@ -44,7 +44,7 @@ describe("NG cabinet (Federal Executive Council)", () => {
 
   it("every position has a mechanics entry and a valid group", () => {
     for (const pos of NG_CABINET_POSITIONS) {
-      expect(NG_CABINET_MECHANICS[pos.id], `mechanics for ${pos.id}`).toBeTruthy();
+      expect(FULL_MINISTRY_MECHANICS[pos.id], `mechanics for ${pos.id}`).toBeTruthy();
       expect(VALID_GROUPS.has(getCabinetPositionGroup("NG", pos.id)), `group for ${pos.id}`).toBe(
         true
       );

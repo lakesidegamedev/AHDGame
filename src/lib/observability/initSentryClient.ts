@@ -7,6 +7,7 @@ import * as Sentry from "@sentry/nextjs";
 
 import {
   isBrowserRequestAbortEvent,
+  isFramelessChunkSyntaxError,
   isMarketPollingTeardown,
   isPageTranslated,
   isTranslatorDomRecursion,
@@ -150,7 +151,12 @@ export function initSentryClient(): typeof Sentry.captureRouterTransitionStart {
     // Filter out errors from browser extensions and third-party scripts
     beforeSend(event: Sentry.ErrorEvent, hint) {
       const message = event.exception?.values?.[0]?.value ?? event.message ?? "";
-      if (isMarketPollingTeardown(event) || isBrowserRequestAbortEvent(event)) return null;
+      if (
+        isMarketPollingTeardown(event) ||
+        isBrowserRequestAbortEvent(event) ||
+        isFramelessChunkSyntaxError(event)
+      )
+        return null;
 
       // Value-less non-Error promise rejections:
       // a promise rejected with no reason (undefined/null/empty), so the SDK

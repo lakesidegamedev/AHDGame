@@ -131,6 +131,8 @@ const BETA_PARLIAMENT_CYCLES: Record<
       | "mxDeputies"
       | "mxSenate"
       | "zaNationalAssembly"
+      | "arDeputies"
+      | "arSenate"
       | "inLokSabha"
       | "inRajyaSabha"
       | "auHouse"
@@ -189,6 +191,8 @@ const BETA_PARLIAMENT_CYCLES: Record<
   mxDeputies: { anchor: "mxDeputies", periodHours: 144 },
   mxSenate: { anchor: "mxSenate", periodHours: 288 },
   zaNationalAssembly: { anchor: "zaNationalAssembly", periodHours: 240 },
+  arDeputies: { anchor: "arDeputies", periodHours: 192 },
+  arSenate: { anchor: "arSenate", periodHours: 288 },
   lokSabha: { anchor: "inLokSabha", periodHours: 240 },
   rajyaSabha: { anchor: "inRajyaSabha", periodHours: 288 },
   auHouse: { anchor: "auHouse", periodHours: 144 },
@@ -552,6 +556,19 @@ export function canonicalTurnsForCycle(params: CanonicalCycleParams): CanonicalC
           cycle === 1
             ? anchors.mxPresident
             : anchors.mxPresident + (cycle - 1) * MX_PRESIDENT_CYCLE_TURNS;
+        return {
+          endTurn,
+          primaryEndTurn: endTurn - dur.generalDurationHours,
+          startTurn: cycle === 1 ? 1 : endTurn - dur.durationHours,
+        };
+      }
+      if (countryHasFeature("arElections", countryId)) {
+        if (anchors.arPresident == null) return null;
+        const AR_PRESIDENT_CYCLE_TURNS = 192;
+        const endTurn =
+          cycle === 1
+            ? anchors.arPresident
+            : anchors.arPresident + (cycle - 1) * AR_PRESIDENT_CYCLE_TURNS;
         return {
           endTurn,
           primaryEndTurn: endTurn - dur.generalDurationHours,

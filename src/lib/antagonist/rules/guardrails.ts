@@ -12,7 +12,6 @@ export const ANTAGONIST_ACTION_KINDS = [
   "lower_tariff",
   "impose_embargo",
   "lift_embargo",
-  "nationalize_foreign_asset",
   "support_war",
   "join_war",
   "conduct_war",
@@ -25,6 +24,15 @@ export const ANTAGONIST_ACTION_KINDS = [
   "peace_offer_counter",
   "state_announcement",
   "wire_communique",
+  "send_diplomatic_thread",
+  "respond_diplomatic_thread",
+  "propose_lend_lease",
+  "impose_secondary_sanction",
+  "attach_vote_speech",
+  "propose_org_amendment",
+  "org_enforcement_action",
+  "host_org_summit",
+  "nationalize_foreign_asset",
   "set_legislative_agenda",
   "set_strategic_goal",
   "send_diplomatic_note",
@@ -79,7 +87,6 @@ const BASE_COOLDOWN_TURNS: Readonly<Record<AntagonistActionKind, number>> = Obje
   lower_tariff: 12,
   impose_embargo: 12,
   lift_embargo: 12,
-  nationalize_foreign_asset: 24,
   cyber_op: 12,
   join_war: 6,
   conduct_war: 6,
@@ -89,23 +96,26 @@ const BASE_COOLDOWN_TURNS: Readonly<Record<AntagonistActionKind, number>> = Obje
   propose_aid: 6,
   endorse_country: 6,
   condemn_country: 6,
-  seek_peace: 24,
+  seek_peace: 6,
   peace_offer_create: 6,
   peace_offer_counter: 6,
   crisis_lever: 4,
   state_announcement: 4,
   wire_communique: 4,
+  send_diplomatic_thread: 4,
+  respond_diplomatic_thread: 0,
+  propose_lend_lease: 12,
+  impose_secondary_sanction: 12,
+  attach_vote_speech: 0,
+  propose_org_amendment: 4,
+  org_enforcement_action: 6,
+  host_org_summit: 12,
+  nationalize_foreign_asset: 24,
   set_legislative_agenda: 6,
   set_strategic_goal: 2,
   send_diplomatic_note: 2,
   nuclear_strike: 48,
 });
-
-/** Active war/crisis actions stay exempt from the diplomacy cap so notes cannot starve them. */
-const CAP_EXEMPT_ACTIONS: ReadonlySet<AntagonistActionKind> = new Set([
-  "conduct_war",
-  "crisis_lever",
-]);
 
 const WAR_ESCALATION_ACTIONS: ReadonlySet<AntagonistActionKind> = new Set([
   "join_war",
@@ -119,6 +129,8 @@ function actionCooldownFamily(kind: string): string | null {
     kind === "vote_org_no" ||
     kind === "peace_offer_accept" ||
     kind === "peace_offer_reject" ||
+    kind === "respond_diplomatic_thread" ||
+    kind === "attach_vote_speech" ||
     kind === "no_action"
   ) {
     return null;
@@ -170,10 +182,10 @@ export type AntagonistGuardrailBlockReason =
   | "nuclear_disallowed_by_bridge"
   | "daily_action_cap_reached"
   | "action_cooldown_active"
-  | "nationalization_requires_aggression_or_pressure"
   | "war_readiness_below_threshold"
   | "war_debt_above_threshold"
-  | "war_approval_below_threshold";
+  | "war_approval_below_threshold"
+  | "nationalization_requires_aggression_or_pressure";
 
 export interface AntagonistGuardrailResult {
   allowed: boolean;
@@ -252,7 +264,7 @@ export function evaluateAntagonistGuardrails(
     };
   }
 
-  if (usedInWindow >= effectiveCap && !CAP_EXEMPT_ACTIONS.has(input.actionKind)) {
+  if (usedInWindow >= effectiveCap) {
     return {
       allowed: false,
       reason: "daily_action_cap_reached",

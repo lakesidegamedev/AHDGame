@@ -19,7 +19,17 @@ describe("succession table", () => {
   });
 
   it("throws for a country and government type with no entry", () => {
-    expect(() => getSuccessionRule("UK", "presidential")).toThrow(/No executive succession rule/);
+    expect(() => getSuccessionRule("UK", "onePartyState")).toThrow("No executive succession rule");
+  });
+
+  it("gives a country that reformed its system the ordinary rule for the new one", () => {
+    expect(getSuccessionRule("CA", "presidential")).toMatchObject({
+      office: "president",
+      fill: "direct_election",
+      actingOffice: "primeMinister",
+    });
+    expect(getSuccessionRule("UK", "semiPresidential").office).toBe("president");
+    expect(getSuccessionRule("UK", "parliamentaryRepublic").office).toBe("primeMinister");
   });
 
   it("never lets the fill deadline come before the acting period ends", () => {

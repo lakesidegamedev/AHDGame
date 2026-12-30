@@ -10,6 +10,7 @@
 import { COUNTRY_CURRENCY_MAP, CURRENCY_SYMBOLS } from "@/lib/constants/currencyCodes";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { CountryId } from "@/lib/constants/countries";
+import { resolveCountryDisplayCurrency } from "@/lib/currency/displayCurrency";
 
 // ── Currency display helpers ─────────────────────────────────────────────────
 
@@ -22,11 +23,14 @@ import type { CountryId } from "@/lib/constants/countries";
  */
 export function getCurrencyPrefix(
   countryIdOrCurrencyCode?: string,
-  explicitCurrencyCode?: string
+  explicitCurrencyCode?: string,
+  preset?: string | null
 ): string {
   const code =
     explicitCurrencyCode ??
-    COUNTRY_CURRENCY_MAP[(countryIdOrCurrencyCode ?? "") as CountryId] ??
+    (preset
+      ? resolveCountryDisplayCurrency(countryIdOrCurrencyCode ?? "", preset)
+      : COUNTRY_CURRENCY_MAP[(countryIdOrCurrencyCode ?? "") as CountryId]) ??
     "USD";
   return CURRENCY_SYMBOLS[code as CurrencyCode] ?? "$";
 }

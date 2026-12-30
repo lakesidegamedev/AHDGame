@@ -157,7 +157,9 @@
       "totalVotes": "Erwartete Stimmen",
       "votesUnit": "Stimmen",
       "bucketsTitle": "Woher die Unterstuetzung kommt",
-      "recordedTurn": "Stand von Runde {turn}."
+      "recordedTurn": "Stand von Runde {turn}.",
+      "movedTitle": "Warum sich dieser Anteil bewegt hat",
+      "movedSummary": "Prozentpunkte seit der Auszählung der letzten Runde."
     },
     "registration": {
       "title": "Registrierungseinfluss",
@@ -411,6 +413,15 @@
         }
       }
     },
+    "presidentialRunoff": {
+      "title": "Stichwahl: laufende Auszählung",
+      "finalTitle": "Ergebnis der Stichwahl",
+      "rules": "Die beiden Finalisten der ersten Runde. Wer mehr Stimmen erhält, wird Präsident.",
+      "waiting": "Noch keine Stimmen gezählt. Die erste Auszählung folgt im nächsten Zug.",
+      "lead": "{name} führt mit {votes, number} Stimmen Vorsprung.",
+      "tied": "Die Finalisten liegen gleichauf.",
+      "winner": "{name} gewinnt die Stichwahl."
+    },
     "russianPresidential": {
       "title": "Russische Präsidentschaftswahl",
       "winner": "{name} gewinnt die bestätigte Wahl.",
@@ -419,7 +430,8 @@
       "counting": "Stimmen werden gezählt. Noch kein Sieger bestätigt.",
       "participation": "{participants, number} Teilnehmer von {registered, number} registrierten Wählern.",
       "rules": "Eine gültige Wahl erfordert mindestens 50% Wahlbeteiligung. Die erste Runde erfordert die Mehrheit der teilnehmenden Wähler.",
-      "votes": "{votes, number} Stimmen ({share}%)",
+      "voteCount": "{votes, number} Stimmen",
+      "winnerTag": "Gewählt",
       "endorse": "Unterstützen",
       "withdrawEndorsement": "Unterstützung zurückziehen",
       "supportCampaign": "Kampagne unterstützen",
@@ -735,6 +747,15 @@
         "turnout": "Wahlbeteiligung {pct}% der {basis, select, eligible {Wahlberechtigten} other {Einwohner}} ({ballots} Stimmzettel)",
         "howGeneralMoves": "Wie sich Stimmen hier bewegen: Die Parteiregistrierung bildet die Basis und bindet einen Teil der Stimmen jeder Partei. Innerhalb des beweglichen Anteils hängt die Zugkraft vor allem von der politischen Übereinstimmung mit den Wählern, der Reichweite (Einfluss), der Beliebtheit, den jüngsten Ausgaben und der Parteiorganisation ab."
       }
+    },
+    "regionalVote": {
+      "title": "Ergebnisse nach Region",
+      "note": "Der Präsident wird durch die landesweite Abstimmung gewählt. Hier siehst du, woher diese Stimmen kamen, ausgehend von der Wählerschaft jeder Region.",
+      "region": "Region",
+      "leader": "In Führung",
+      "share": "Anteil",
+      "margin": "Vorsprung",
+      "votes": "Stimmen"
     }
   }
 }

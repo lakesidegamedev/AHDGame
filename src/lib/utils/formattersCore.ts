@@ -1,13 +1,11 @@
-import {
-  COUNTRY_CURRENCY_MAP,
-  CURRENCY_SYMBOLS,
-  type CurrencyCode,
-} from "@/lib/constants/currencyCodes";
+import { CURRENCY_SYMBOLS, type CurrencyCode } from "@/lib/constants/currencyCodes";
 import { currencySymbolSep } from "@/lib/currency/symbolSep";
-import type { CountryId } from "@/lib/constants/countriesCore";
-import { parseCountryParam } from "@/lib/country/parseCountryParam";
+import { resolveCountryDisplayCurrency } from "@/lib/currency/displayCurrency";
 import { STARTING_YEAR } from "@/lib/constants/calendar";
 import { calendarTurn, type CalendarClock } from "@/lib/utils/gameDate";
+
+// Re-exported for callers that already import the resolver from here.
+export { resolveCountryDisplayCurrency };
 
 // ── Display currency preference ───────────────────────────────────────────────
 
@@ -61,18 +59,14 @@ export function formatCurrency(amount: number, currency = "USD"): string {
 
 /**
  * Format a party treasury / hourly amount in the country's home currency (e.g. GBP for UK).
- * Accepts URL-style codes (`uk`), API `countryId` (`UK`), or other casing.
+ * Pass the world `preset` so a euro-adopted world shows EUR rather than the legacy code.
  */
-export function formatPartyCountryMoney(amount: number, countryId: string): string {
-  const trimmed = countryId?.trim() ?? "";
-  // Resolve against COUNTRY_CURRENCY_MAP directly so runtime-activated countries
-  // (seceded SCO/WAL) resolve too — a static CountryId allowlist would wrongly
-  // fall back to USD for them.
-  const upper = trimmed.toUpperCase() as CountryId;
-  const parsed: CountryId | null =
-    upper in COUNTRY_CURRENCY_MAP ? upper : parseCountryParam(trimmed.toLowerCase() || null);
-  const currency: CurrencyCode = parsed ? COUNTRY_CURRENCY_MAP[parsed] : "USD";
-  return formatCurrency(amount, currency);
+export function formatPartyCountryMoney(
+  amount: number,
+  countryId: string,
+  preset?: string | null
+): string {
+  return formatCurrency(amount, resolveCountryDisplayCurrency(countryId, preset));
 }
 
 /**

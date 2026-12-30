@@ -88,8 +88,11 @@ export const DEMILITARISATION_MAX_TURNS = 480;
 const GOVERNMENT_SYSTEM_LABELS: Record<GovernmentType, string> = {
   parliamentaryRepublic: "parliamentary republic",
   presidential: "presidential republic",
+  semiPresidential: "semi-presidential republic",
   onePartyState: "one-party state",
   parliamentaryMonarchy: "constitutional monarchy",
+  semiConstitutionalMonarchy: "semi-constitutional monarchy",
+  absoluteMonarchy: "absolute monarchy",
 };
 
 /**

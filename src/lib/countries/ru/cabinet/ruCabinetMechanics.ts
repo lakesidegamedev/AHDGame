@@ -56,6 +56,7 @@ export const RU_CABINET_MECHANICS: Record<string, CabinetPositionMechanics> = {
   premier: {
     positionId: "premier",
     department: "Council of Ministers",
+    departmentByYear: [{ from: 1992, name: "Office of the Prime Minister" }],
     sealImage: "",
     legislativeDomains: ["governance"],
     nationalMetrics: [PUBLIC_TRUST_METRIC, TRANSPARENCY_METRIC],
@@ -86,6 +87,7 @@ export const RU_CABINET_MECHANICS: Record<string, CabinetPositionMechanics> = {
   first_deputy_premier: {
     positionId: "first_deputy_premier",
     department: "Council of Ministers",
+    departmentByYear: [{ from: 1992, name: "Cabinet Office" }],
     sealImage: "",
     legislativeDomains: ["governance", "economic"],
     nationalMetrics: [PUBLIC_TRUST_METRIC, GDP_METRIC],
@@ -315,6 +317,7 @@ export const RU_CABINET_MECHANICS: Record<string, CabinetPositionMechanics> = {
   chairman_of_gosplan: {
     positionId: "chairman_of_gosplan",
     department: "State Planning Committee",
+    departmentByYear: [{ from: 1992, name: "Ministry of Economic Development" }],
     sealImage: "",
     legislativeDomains: ["economic", "governance"],
     nationalMetrics: [GDP_METRIC, UNEMPLOYMENT_METRIC, TRANSPARENCY_METRIC],
@@ -363,6 +366,7 @@ export const RU_CABINET_MECHANICS: Record<string, CabinetPositionMechanics> = {
   gosbank_liaison: {
     positionId: "gosbank_liaison",
     department: "State Bank of the USSR",
+    departmentByYear: [{ from: 1992, name: "Central Bank" }],
     sealImage: "",
     legislativeDomains: ["economic"],
     nationalMetrics: [
@@ -457,6 +461,7 @@ export const RU_CABINET_MECHANICS: Record<string, CabinetPositionMechanics> = {
   minister_of_internal_trade: {
     positionId: "minister_of_internal_trade",
     department: "Ministry of Internal Trade",
+    departmentByYear: [{ from: 1992, name: "Ministry of Trade and Consumer Affairs" }],
     sealImage: "",
     legislativeDomains: ["economic", "social"],
     nationalMetrics: [COST_OF_LIVING_METRIC, UNEMPLOYMENT_METRIC],
@@ -555,6 +560,7 @@ export const RU_CABINET_MECHANICS: Record<string, CabinetPositionMechanics> = {
   minister_of_machine_building: {
     positionId: "minister_of_machine_building",
     department: "Ministry of Machine Building and Heavy Industry",
+    departmentByYear: [{ from: 1992, name: "Ministry of Industry and Energy" }],
     sealImage: "",
     legislativeDomains: ["economic", "infrastructure"],
     nationalMetrics: [GDP_METRIC, UNEMPLOYMENT_METRIC],
@@ -601,6 +607,7 @@ export const RU_CABINET_MECHANICS: Record<string, CabinetPositionMechanics> = {
   minister_of_railways: {
     positionId: "minister_of_railways",
     department: "Ministry of Railways",
+    departmentByYear: [{ from: 1992, name: "Ministry of Transport" }],
     sealImage: "",
     legislativeDomains: ["infrastructure"],
     nationalMetrics: [GDP_METRIC, UNEMPLOYMENT_METRIC],
@@ -754,6 +761,7 @@ export const RU_CABINET_MECHANICS: Record<string, CabinetPositionMechanics> = {
   minister_of_higher_education: {
     positionId: "minister_of_higher_education",
     department: "Ministry of Higher Education",
+    departmentByYear: [{ from: 1992, name: "Ministry of Science and Higher Education" }],
     sealImage: "",
     legislativeDomains: ["education"],
     nationalMetrics: [
@@ -810,6 +818,7 @@ export const RU_CABINET_MECHANICS: Record<string, CabinetPositionMechanics> = {
   director_of_intelligence: {
     positionId: "director_of_intelligence",
     department: "Committee for State Security",
+    departmentByYear: [{ from: 1992, name: "Security Service" }],
     sealImage: "",
     tierSetting: {
       name: "Collection Posture",

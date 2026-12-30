@@ -8,6 +8,7 @@ import { OPERATING_SECTOR_TYPES } from "@/lib/constants/corporations";
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/npp/generator", () => ({
   createNPP: vi.fn().mockResolvedValue({ _id: new ObjectId(), name: "Spawned NPP" }),
+  loadNppNameContext: vi.fn().mockResolvedValue({ existingNames: new Set() }),
 }));
 vi.mock("@/lib/corporations/tickerSymbol", () => ({
   generateTickerSymbol: vi.fn().mockResolvedValue("SPWN"),
@@ -92,6 +93,13 @@ describe("batchSpawnNppCorporations - planned-economy gate", () => {
       OPERATING_SECTOR_TYPES.length
     );
     expect(consoleErrorSpy).not.toHaveBeenCalled();
+
+    // Every CEO shares one name list; reading it per spawn made seeding quadratic.
+    const { createNPP, loadNppNameContext } = await import("@/lib/npp/generator");
+    expect(loadNppNameContext).toHaveBeenCalledTimes(1);
+    const shared = await vi.mocked(loadNppNameContext).mock.results[0]!.value;
+    expect(vi.mocked(createNPP).mock.calls.length).toBeGreaterThan(1);
+    for (const call of vi.mocked(createNPP).mock.calls) expect(call[1]).toBe(shared);
   });
 
   it("lets an unrelated spawn failure fail visibly, with country and sector context", async () => {

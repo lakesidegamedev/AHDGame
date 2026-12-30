@@ -35,7 +35,17 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
     const pending = await getReferendumCollection(db)
       .find({
         countryId,
-        status: { $in: ["requested", "granted", "campaigning", "polling", "actuating"] },
+        status: {
+          $in: [
+            "requested",
+            "granted",
+            "campaigning",
+            "polling",
+            "negotiating",
+            "crisis",
+            "actuating",
+          ],
+        },
       })
       .sort({ requestedTurn: 1 })
       .toArray();

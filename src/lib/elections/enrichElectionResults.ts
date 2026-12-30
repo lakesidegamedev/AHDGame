@@ -1,3 +1,4 @@
+import { isPresidentialRunoff } from "@/lib/elections/rules/generalOnly";
 import { finishedPrimaryResults } from "@/lib/elections/finishedPrimaryResults";
 import { resolveElectionYear } from "@/lib/utils/formatters";
 
@@ -27,6 +28,8 @@ import { applyFactorLedgerFogOfWar } from "@/lib/elections/factorLedgerFog";
 import { getOrCreateVoteTally } from "@/lib/elections/voteTallyService";
 import { usesNationalUsPresidentialVote } from "@/lib/countries/us/elections/presidentialAmendment";
 
+import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
+import { loadNationalVoteByRegion } from "@/lib/elections/queries/nationalVoteByRegion";
 import { computeElectoralVotes } from "@/lib/elections/electoralVoteService";
 import { getIncumbentSeatShareByParty } from "@/lib/elections/engine/incumbentSeatShare";
 import { capIncumbentSeatShares } from "@/lib/parties/rules/partyRenewal";
@@ -384,6 +387,20 @@ export async function enrichElectionResults(
           : {}),
       };
 
+      if (
+        context.election.electionType === "president" &&
+        (!countryHasFeature("usLib", context.election.countryId) ||
+          usesNationalUsPresidentialVote(context.election.usPresidentialMethod))
+      ) {
+        context.generalVotes.regionalVotes = await loadNationalVoteByRegion(context.db, {
+          countryId: (context.election.countryId ?? "US") as CountryId,
+          preset: context.gameState?.preset,
+          startingYear: context.gameState?.startingYear,
+          votes: context.generalVotes.totalVotes,
+          candidates: context.enrichedWithYou,
+        });
+      }
+
       // No projected EV majority: run the contingent ballot against the
       // Congress that would cast it, so the risk banner names who wins it.
       if (
@@ -689,6 +706,7 @@ export async function enrichElectionResults(
       ? context.election.specialPresidentPredecessorId?.toString()
       : undefined,
     specialPresidentRound: context.election.specialPresidentRound,
+    isRunoff: isPresidentialRunoff(context.election),
     electionType: context.election.electionType,
     allocationMethod: context.election.allocationMethod,
     state: context.election.state,

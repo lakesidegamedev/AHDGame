@@ -577,7 +577,7 @@ describe("board agenda proposer display", () => {
     };
     const byId = new Map(body.agenda.map((item) => [item.id, item]));
     expect(byId.get("voted")?.voteMinTurns).toBe(1);
-    expect(byId.get("waiting")?.voteMinTurns).toBe(6);
+    expect(byId.get("waiting")?.voteMinTurns).toBe(3);
   });
 
   it("returns the election resolve turn for active board seat ballots", async () => {
@@ -612,7 +612,7 @@ describe("board agenda proposer display", () => {
     const body = (await response.json()) as {
       ballots: Array<{ seat: number; openedTurn: number | null; resolvesTurn: number | null }>;
     };
-    expect(body.ballots[0]).toMatchObject({ seat: 0, openedTurn: 5, resolvesTurn: 11 });
+    expect(body.ballots[0]).toMatchObject({ seat: 0, openedTurn: 5, resolvesTurn: 8 });
   });
 
   it("returns class consent tally, resolvesTurn, and myVote for an eligible shareholder", async () => {
@@ -673,7 +673,7 @@ describe("board agenda proposer display", () => {
       targetMultiplier: 5,
       targetClass: "common",
       openedTurn: 5,
-      resolvesTurn: 11,
+      resolvesTurn: 8,
       yesShares: 500,
       noShares: 300,
       totalCast: 800,
@@ -741,7 +741,7 @@ describe("board agenda proposer display", () => {
       targetMultiplier: null,
       targetClass: "weighted",
       openedTurn: 5,
-      resolvesTurn: 11,
+      resolvesTurn: 8,
       yesShares: 100,
       noShares: 50,
       totalCast: 150,

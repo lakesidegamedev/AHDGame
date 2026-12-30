@@ -115,6 +115,8 @@ export interface FactorLedgerSnapshot {
   byCandidateNational: CandidateNationalLedger[];
   /** Bounded to the closest-margin units so the document stays small. */
   byCandidateUnit?: CandidateUnitLedger[];
+  /** Why each share moved since the last turn's count; absent on the first count. */
+  shareMoves?: import("@/lib/elections/rules/factorShareMoves").CandidateShareMove[];
 }
 
 // ─── Sink internals ─────────────────────────────────────────────────────────

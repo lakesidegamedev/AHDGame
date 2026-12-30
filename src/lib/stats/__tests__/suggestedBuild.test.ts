@@ -14,6 +14,7 @@ describe("suggestStatBuild", () => {
       { isCeo: true, corpsOwned: 5 },
       { favorability: 100, politicalInfluence: 100 },
       { donorBaseLevel: 75, campaignFunds: 5_000_000 },
+      { donorBaseLevel: 250, campaignFunds: 5_000_000 },
       { hasOffice: true, isLeader: true, careerLength: 40, pollsRun: 30 },
     ];
     for (const input of inputs) {

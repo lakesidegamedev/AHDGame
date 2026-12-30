@@ -147,6 +147,12 @@ const MARKET_AND_TREASURY_RECORDS_INDEXES: readonly {
     key: { expiresTurn: 1 },
     options: { name: "foreignOperationsRestrictions_expiry" },
   },
+  // A company page reads the licence actions against that company in every host.
+  {
+    collection: "foreignOperationsRestrictions",
+    key: { corporationId: 1 },
+    options: { name: "foreignOperationsRestrictions_corporation" },
+  },
   // Commodity quality refreshes upsert by commodity, and snapshot retention prunes by turn.
   {
     collection: "commodityQuality",

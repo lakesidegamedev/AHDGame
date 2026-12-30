@@ -11,6 +11,7 @@ import {
   settingsFingerprint,
   type RehearsalRecordLike,
 } from "@/lib/admin/resetRehearsal/gate";
+import { eraReadiness } from "@/lib/world/eraReadiness";
 import { connectDb } from "../utils/db";
 import { closeResetDb } from "./closeResetDb";
 import { resolveResetTarget } from "./resetTarget";
@@ -112,6 +113,18 @@ export async function runResetAndBootstrapCli(
     foundingPhase: foundingEffective,
   });
   const isRehearsalTarget = databaseName.startsWith("rehearsal-");
+  // Rehearsals exist to try unfinished eras, so only real targets are refused.
+  const unfinished = eraReadiness(preset).reason;
+  if (
+    unfinished &&
+    !isRehearsalTarget &&
+    !hasFlag(args, "--check-target") &&
+    !hasFlag(args, "--allow-unfinished-era")
+  ) {
+    throw new Error(
+      `Refusing to start ${preset}: ${unfinished} Pass --allow-unfinished-era to start it anyway.`
+    );
+  }
   const skipReason = getArgValue(args, "--skip-rehearsal-gate");
   const recordPath = getArgValue(args, "--rehearsal-record");
   if (!hasFlag(args, "--check-target") && !isRehearsalTarget) {

@@ -36,13 +36,7 @@ import {
   type ChamberSeatMap,
 } from "@/lib/congress/vetoOverrideTally";
 import { getCountryConfig, type CountryId, type GovernmentType } from "@/lib/constants/countries";
-import {
-  billHasConstitutionalReform,
-  billHasDeclareWar,
-  billHasNatPrivProvision,
-  getBillPassRule,
-  meetsBillPassRule,
-} from "@/lib/congress/billPassRule";
+import { meetsBillPassRule, resolveBillPassRule } from "@/lib/congress/billPassRule";
 import { buildNationalBillCountryScopeFilter } from "@/lib/legislature/nationalBillScope";
 import { billRequiresExecutiveAction } from "@/lib/internationalOrganizations/withdrawalBills";
 import { recordAudit } from "@/lib/audit/recordAudit";
@@ -207,14 +201,16 @@ async function evaluatePassRule(
   // Nationalize/privatize bills, and war declarations, need a two-thirds
   // supermajority of votes cast; that bar already exceeds Senate cloture, so it
   // supersedes the filibuster.
-  const { rule: baseRule } = getBillPassRule(
+  const { rule: baseRule } = resolveBillPassRule(
     governmentType ?? getCountryConfig((bill.countryId ?? "US") as CountryId).governmentType,
-    billHasNatPrivProvision(bill.provisions),
-    billHasDeclareWar(bill.provisions),
-    Boolean(bill.usPresidentialAmendment) || billHasConstitutionalReform(bill.provisions)
+    bill
   );
-  if (baseRule === "twoThirds" || rule === "twoThirdsCast")
-    return meetsBillPassRule(totals.for, totals.against, "twoThirds");
+  if (baseRule === "threeFourths" || baseRule === "twoThirds" || rule === "twoThirdsCast")
+    return meetsBillPassRule(
+      totals.for,
+      totals.against,
+      baseRule === "threeFourths" ? "threeFourths" : "twoThirds"
+    );
   if (
     rule === "filibusterCloture" &&
     bill.category !== "appropriations" &&
@@ -1311,12 +1307,10 @@ async function closeConcurrentVoteStage(
       // two-thirds and is provision-driven. `evaluatePassRule` is deliberately NOT reused
       // - it bundles Senate cloture, which a concurrent bill never faces (the filibuster
       // route refuses these outright).
-      const { rule } = getBillPassRule(
+      const { rule } = resolveBillPassRule(
         config.governmentType ??
           getCountryConfig((bill.countryId ?? "US") as CountryId, preset).governmentType,
-        billHasNatPrivProvision(bill.provisions),
-        billHasDeclareWar(bill.provisions),
-        Boolean(bill.usPresidentialAmendment) || billHasConstitutionalReform(bill.provisions)
+        bill
       );
 
       const chamberOfficeTypes = stage.chambersFor(ctx);

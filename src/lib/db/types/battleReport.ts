@@ -2,6 +2,8 @@ import type { ObjectId } from "mongodb";
 import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { WorldEntityId } from "@/lib/world/worldEntityManifest";
 import type { PvpBattleResult } from "@/lib/military/battle";
+import type { TacticMatchupResult } from "@/lib/military/rules/commanderTactics";
+import type { StrategicMissionOutcome } from "@/lib/military/rules/theaterFronts";
 
 /**
  * The record of a resolved (or fizzled) offensive at a theater. `result` is null
@@ -43,4 +45,9 @@ export interface BattleReportDoc {
    */
   controlBefore?: number;
   controlAfter?: number;
+  frontId?: string;
+  signedControlBefore?: number;
+  signedControlAfter?: number;
+  tacticMatchup?: TacticMatchupResult;
+  missionOutcome?: StrategicMissionOutcome;
 }

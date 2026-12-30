@@ -219,13 +219,26 @@ export async function loadCompanySupplyChain(
     { projection: { worldEpochId: 1, currentTurn: 1 } }
   );
   if (!world?.worldEpochId) return empty();
-  const record = await producerEconomyTurnsCollection<StoredTurn>(db).findOne(
-    { worldEpoch: world.worldEpochId, status: "settled", turn: { $lte: world.currentTurn } },
-    {
-      projection: { _id: 1, worldEpoch: 1, turn: 1, digest: 1, tradeReceiptDigest: 1 },
-      sort: { turn: -1 },
-    }
-  );
+  const turns = producerEconomyTurnsCollection<StoredTurn>(db);
+  const settled = {
+    worldEpoch: world.worldEpochId,
+    status: "settled" as const,
+    turn: { $lte: world.currentTurn },
+  };
+  const latest = {
+    projection: { _id: 1, worldEpoch: 1, turn: 1, digest: 1, tradeReceiptDigest: 1 },
+    sort: { turn: -1 as const },
+  };
+  const newest = await turns.findOne(settled, latest);
+  // The trades of the newest turn are archived shortly after it ends. Until they
+  // land its receipt lists none, so keep showing the turn before it.
+  const record =
+    newest && !newest.tradeReceiptDigest
+      ? ((await turns.findOne(
+          { ...settled, turn: newest.turn - 1, tradeReceiptPayload: { $exists: true } },
+          latest
+        )) ?? newest)
+      : newest;
   if (!record) return empty();
   // The company's live sector list changes between settlements, so it is part
   // of the key: a built or abandoned site must show without waiting for a turn.

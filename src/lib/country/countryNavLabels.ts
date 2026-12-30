@@ -320,6 +320,13 @@ export const COUNTRY_NAV_LABELS: Record<CountryId, Omit<CountryNavLabels, "id">>
     legislatureName: "Parliament of South Africa",
     legislaturePath: "/country/za/legislature",
   },
+  AR: {
+    governmentType: "presidential",
+    executiveLabel: "Casa Rosada",
+    executivePath: "/country/ar/executive",
+    legislatureName: "National Congress of Argentina",
+    legislaturePath: "/country/ar/legislature",
+  },
 };
 
 const ERA_COUNTRY_NAV_LABELS: Record<

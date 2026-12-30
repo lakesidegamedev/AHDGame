@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { subhourHolderId } from "@/lib/turn/turnLockHolder";
 import type { Db, Filter } from "mongodb";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import type { GameState } from "@/lib/db/types/gameState";
@@ -50,7 +50,7 @@ export async function withSubhourAdmission<T>(
   if (isTurnShutdownDrainRequested()) return null;
   const database = db ?? (await getDb());
   const collection = gameStateCollection(database);
-  const holder = randomUUID();
+  const holder = subhourHolderId();
   const lockAt = new Date();
   const slot = slotFor(job, now);
   // Claim the slot before writes so a partial run cannot be replayed.

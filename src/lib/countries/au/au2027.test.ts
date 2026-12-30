@@ -69,7 +69,7 @@ describe("Australia (AU) 2027-default full-sim NPP country", () => {
     const pop = auRegions2027.reduce((s, r) => s + (r.population ?? 0), 0);
     expect(pop).toBe(27_500_000);
     expect(AU_NATIONAL_BUDGET_2027.population).toBe(pop);
-    expect(AU_NATIONAL_BUDGET_2027.gdp).toBe(2_850_000_000_000);
+    expect(AU_NATIONAL_BUDGET_2027.gdp).toBe(3_370_504_000_000);
 
     const partyNames = new Set(auParties.map((p) => p.name));
     for (const seat of AU_2027_SEATS) {
@@ -122,7 +122,8 @@ describe("Australia (AU) 2027-default full-sim NPP country", () => {
     const path = await import("node:path");
     const { PARTY_LOGOS } = await import("@/lib/constants");
     const { legislationTypes } = await import("@/lib/seeds/reference/legislationTypes");
-    const { generateDefaultEnactedLaws } = await import("@/lib/seeds/reference/budgets");
+    const { generateDefaultEnactedLaws, getNationalBudgetSeedConfigsForPreset } =
+      await import("@/lib/seeds/reference/budgets");
     const { auMetricPresets2027 } = await import("./data/auMetricPresets2027");
     const { auStateMetrics2027 } = await import("./data/auStateMetrics2027");
     const { realBankNamesFor, realCompanyLogoUrl, realCompanyNamesFor } =
@@ -147,16 +148,18 @@ describe("Australia (AU) 2027-default full-sim NPP country", () => {
 
     const enacted = generateDefaultEnactedLaws("2027-default").filter((l) => l.countryId === "AU");
     expect(enacted.length).toBe(19);
+    // Laws price the opening book, which is fitted to receipts.
+    const opening = getNationalBudgetSeedConfigsForPreset("2027-default").find(
+      (b) => b.countryId === "AU"
+    )!;
     const grantsTotal = enacted
       .filter((l) => l.isGrant)
-      .reduce((s, l) => s + (l.gdpPerCapitaMultiplier ?? 0) * AU_NATIONAL_BUDGET_2027.gdp, 0);
-    expect(Math.round(grantsTotal)).toBe(AU_NATIONAL_BUDGET_2027.baselineStateGrants);
-    for (const [cat, target] of Object.entries(
-      AU_NATIONAL_BUDGET_2027.baselineSpendingByCategory
-    )) {
+      .reduce((s, l) => s + (l.gdpPerCapitaMultiplier ?? 0) * opening.gdp, 0);
+    expect(Math.round(grantsTotal)).toBe(opening.baselineStateGrants);
+    for (const [cat, target] of Object.entries(opening.baselineSpendingByCategory)) {
       const catTotal = enacted
         .filter((l) => !l.isGrant && l.rate === undefined && l.budgetCategory === cat)
-        .reduce((s, l) => s + (l.gdpPerCapitaMultiplier ?? 0) * AU_NATIONAL_BUDGET_2027.gdp, 0);
+        .reduce((s, l) => s + (l.gdpPerCapitaMultiplier ?? 0) * opening.gdp, 0);
       expect(Math.round(catTotal), cat).toBe(target);
     }
 
