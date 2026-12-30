@@ -4,6 +4,7 @@ import {
 } from "@/lib/campaigns/campaignCurrency";
 import * as Sentry from "@sentry/nextjs";
 import { getDb } from "@/lib/mongodb";
+import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import { recordAuditBulk } from "@/lib/audit/recordAudit";
 import type { ActionAuditInput } from "@/lib/db/types/actionAuditLog";
 import { ObjectId } from "mongodb";
@@ -79,6 +80,7 @@ export async function processCampaignTurn(turnNumber: number): Promise<CampaignT
       const db = await getDb();
       const campaignRates = await loadCampaignCurrencyRates(db);
       const priceLevel = await loadCampaignPriceLevel(db);
+      const preset = await getGameStatePresetOrDefault(db);
 
       let campaignsProcessed = 0;
       let totalFundsGenerated = 0;
@@ -562,7 +564,7 @@ export async function processCampaignTurn(turnNumber: number): Promise<CampaignT
             const income = calculateCampaignIncome(campaign);
             const campaignCountryId = electionData?.countryId ?? "US";
             // Frozen base local rate — never the live exchangeRates.
-            const campaignRate = campaignLocalRate(campaignCountryId, campaignRates);
+            const campaignRate = campaignLocalRate(campaignCountryId, campaignRates, preset);
             const fundsAnchorForCalc = campaign.funds / (campaignRate * priceLevel);
 
             // Look up pre-fetched endorsement counts
@@ -619,12 +621,14 @@ export async function processCampaignTurn(turnNumber: number): Promise<CampaignT
             const incomeLocal = campaignAnchorToLocal(
               income * priceLevel,
               campaignCountryId,
-              campaignRates
+              campaignRates,
+              preset
             );
             const maintenanceLocal = campaignAnchorToLocal(
               effectiveMaintenance * priceLevel,
               campaignCountryId,
-              campaignRates
+              campaignRates,
+              preset
             );
             const mediaMaintenanceAnchor = calculateMediaMaintenanceAfterDowngrade(
               campaign,
@@ -646,7 +650,8 @@ export async function processCampaignTurn(turnNumber: number): Promise<CampaignT
                 ? campaignAnchorToLocal(
                     mediaMaintenanceAnchor * priceLevel,
                     campaignCountryId,
-                    campaignRates
+                    campaignRates,
+                    preset
                   )
                 : 0;
 
