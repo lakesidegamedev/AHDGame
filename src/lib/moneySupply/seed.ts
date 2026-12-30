@@ -40,7 +40,7 @@ export async function seedMoneySupplyBaselines(db: Db, preset: string): Promise<
               externalBroadMoney: seedExternalBroadMoney({
                 storedGdp: Math.max(0, gdpById.get(getNationalBudgetId(bank.countryId)) ?? 0),
                 anchorPerGdpUnit: getGdpAnchorRate(bank.countryId, preset),
-                localPerAnchor: campaignLocalRate(bank.countryId, rates),
+                localPerAnchor: campaignLocalRate(bank.countryId, rates, preset),
                 broadMoneyToGdp: broadMoneyToGdpRatio(preset, bank.countryId as CountryId),
               }),
               netMoneyCreatedLifetime: 0,

@@ -778,7 +778,7 @@ export async function processCampaignTurn(turnNumber: number): Promise<CampaignT
                 subjectId: campaign.candidateId,
                 subjectName: charName,
                 amount: incomeLocal,
-                currencyCode: getCampaignCurrency(electionData?.countryId ?? "US"),
+                currencyCode: getCampaignCurrency(electionData?.countryId ?? "US", preset),
                 meta: { source: "fundraise", campaignId: String(campaign._id) },
               });
             }
@@ -818,7 +818,7 @@ export async function processCampaignTurn(turnNumber: number): Promise<CampaignT
                   collection: "campaigns",
                   documentId: campaign._id,
                   path: "funds",
-                  currencyCode: getCampaignCurrency(campaignCountryId),
+                  currencyCode: getCampaignCurrency(campaignCountryId, preset),
                   localPerAnchor: campaignRate * priceLevel,
                   amountLocal: deferredMediaMaintenanceLocal,
                 },

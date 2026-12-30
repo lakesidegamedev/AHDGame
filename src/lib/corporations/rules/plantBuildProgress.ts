@@ -9,6 +9,8 @@ export interface PlantBuildOrderUnits {
   unitsOrdered: number;
   /** Capacity units delivered as of the last settled turn. */
   unitsDelivered: number;
+  /** Plant quantum stamped when the order was placed (e.g. pre-1.24 orders). */
+  plantUnits?: number;
 }
 
 export interface PlantBuildProgress {
@@ -18,6 +20,18 @@ export interface PlantBuildProgress {
 }
 
 const EPSILON = 1e-9;
+
+/** Size of one plant for this order: its stamped quantum when valid, else the sector's current size. */
+export function orderPlantUnitSize(
+  order: Pick<PlantBuildOrderUnits, "plantUnits">,
+  fallbackUnitsPerPlant: number
+): number {
+  const stamped = order.plantUnits;
+  if (typeof stamped === "number" && Number.isFinite(stamped) && stamped > 0) {
+    return Math.max(1, stamped);
+  }
+  return Math.max(1, fallbackUnitsPerPlant);
+}
 
 /** Whole plants one order buys: at least one when anything is ordered. */
 function orderedPlants(unitsOrdered: number, unitsPerPlant: number): number {
@@ -29,10 +43,10 @@ export function plantBuildProgress(
   orders: readonly PlantBuildOrderUnits[],
   unitsPerPlant: number
 ): PlantBuildProgress {
-  const size = Math.max(1, unitsPerPlant);
   let ordered = 0;
   let built = 0;
   for (const order of orders) {
+    const size = orderPlantUnitSize(order, unitsPerPlant);
     const plants = orderedPlants(order.unitsOrdered, size);
     if (plants <= 0) continue;
     const arrived = Math.max(0, Number.isFinite(order.unitsDelivered) ? order.unitsDelivered : 0);

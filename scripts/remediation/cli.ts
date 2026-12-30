@@ -15,7 +15,7 @@
  *   npx tsx scripts/remediation/cli.ts indexes
  *
  * Flags:
- *   --env dev|sandbox|prod   target environment (default sandbox)
+ *   --env dev|sandbox|prod|world   target environment (default sandbox)
  *   --operator <name>        recorded on the run, default $USER
  *   --requested-by <userId>  staff account id the work is done for; required by money credits
  *   --deployed-sha <sha>     commit currently deployed to --env; drives the code gate

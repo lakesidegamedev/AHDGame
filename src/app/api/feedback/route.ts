@@ -11,12 +11,10 @@ import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { feedbackSchema } from "@/lib/api/schemas/feedback";
 import { getNextFeedbackNumber } from "@/lib/feedbackCounter";
-import { createGitHubIssue } from "@/lib/github";
 import { createNotification } from "@/lib/notifications";
 import type { Feedback, FeedbackType, BugCategory } from "@/lib/db/types/feedback";
 import type { SuggestionCategory } from "@/lib/db/types/suggestion";
 import type { User } from "@/lib/db/types/user";
-import { servicesConfig } from "@/lib/config/services";
 import { usersCollection } from "@/lib/db/repositories/users";
 import { feedbackCollection } from "@/lib/db/repositories/feedback";
 
@@ -118,37 +116,6 @@ export async function POST(request: Request) {
     const db = await getDb();
     const result = await feedbackCollection(db).insertOne(doc as Feedback);
 
-    // Create GitHub issue if GIT_TOKEN and GITHUB_REPO are configured
-    let githubIssueUrl: string | undefined;
-    if (servicesConfig.gitToken() && servicesConfig.githubRepo()) {
-      const reporterUsername = userId
-        ? (await usersCollection(db).findOne({ _id: userId }, { projection: { username: 1 } }))
-            ?.username
-        : null;
-      const gh = await createGitHubIssue({
-        issueNumber,
-        type: type as "bug" | "suggestion",
-        title: doc.title,
-        description: doc.description,
-        category: doc.category,
-        stepsToReproduce: doc.stepsToReproduce,
-        severity: doc.severity,
-        impact: doc.impact,
-        priority: doc.priority,
-        context: doc.context,
-        platform: doc.platform,
-        reporterUsername,
-        screenshotUrl: doc.screenshotUrl,
-      });
-      if (gh) {
-        githubIssueUrl = gh.url;
-        await feedbackCollection(db).updateOne(
-          { _id: result.insertedId },
-          { $set: { githubIssueUrl: gh.url, githubIssueNumber: gh.number } }
-        );
-      }
-    }
-
     // Notify all admins of the new submission (best-effort, non-blocking)
     try {
       const admins = await usersCollection(db)
@@ -185,7 +152,6 @@ export async function POST(request: Request) {
     return NextResponse.json({
       id: result.insertedId.toString(),
       issueNumber,
-      githubIssueUrl: githubIssueUrl ?? undefined,
       message:
         type === "bug" ? "Bug report submitted. Thank you!" : "Suggestion submitted. Thank you!",
     });

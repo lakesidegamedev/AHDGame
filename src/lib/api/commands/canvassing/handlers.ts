@@ -154,23 +154,21 @@ export async function GET(req: NextRequest) {
       };
     }
     const forex = await isForexEnabled();
-    const [campaignRates, priceLevel] = await Promise.all([
+    const [campaignRates, priceLevel, preset] = await Promise.all([
       loadCampaignCurrencyRates(db),
       loadCampaignPriceLevel(db),
+      getCachedGameStateCore(db).then((state) => state?.preset ?? DEFAULT_SEED_PRESET),
     ]);
     const fundsCost =
       canvassUnitFundsCost(priceLevel) *
-      (forex ? campaignLocalRate(auth.user.character.countryId, campaignRates) : 1);
+      (forex ? campaignLocalRate(auth.user.character.countryId, campaignRates, preset) : 1);
     return NextResponse.json(
       {
         stateId,
         targets: [...targets.values()],
         preview,
         fundsCost,
-        currency: getHomeCurrency(
-          auth.user.character,
-          (await getCachedGameStateCore(db))?.preset ?? DEFAULT_SEED_PRESET
-        ),
+        currency: getHomeCurrency(auth.user.character, preset),
       },
       { headers: { "Cache-Control": "private, no-store" } }
     );
@@ -251,13 +249,14 @@ export async function POST(req: NextRequest) {
     // campaign price level, like every other campaign cost. Campaign funds are
     // decoupled from live forex: convert to LOCAL at the frozen world-seeded
     // currency basis so the gate and the $inc both operate on local-unit balances.
-    const [campaignRates, priceLevel] = await Promise.all([
+    const [campaignRates, priceLevel, preset] = await Promise.all([
       loadCampaignCurrencyRates(db),
       loadCampaignPriceLevel(db),
+      getCachedGameStateCore(db).then((state) => state?.preset ?? DEFAULT_SEED_PRESET),
     ]);
     const totalFundsCost = canvassUnitFundsCost(priceLevel) * count;
     const campaignRate = forexEnabled
-      ? campaignLocalRate(user.character.countryId ?? "US", campaignRates)
+      ? campaignLocalRate(user.character.countryId ?? "US", campaignRates, preset)
       : 1;
     const totalFundsCostLocal = forexEnabled ? totalFundsCost * campaignRate : totalFundsCost;
     const campaignFundsField = forexEnabled ? "currencyBalances.campaign" : "funds";

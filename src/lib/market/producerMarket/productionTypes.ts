@@ -145,6 +145,14 @@ export type ProducerEconomyInput = {
     advertisingFromClearing?: boolean;
     /** `${stateId}|${commodity}` keys where local state supply exceeds demand materially. */
     localOversuppliedByStateCommodity?: Readonly<Record<string, boolean>>;
+    /**
+     * Funded / filled per buyer country and commodity last turn, keyed
+     * `${countryId}|${commodity}` (shortageAskRules.countryBookPressure). A
+     * world-book seller uses its own country's reading when it is higher than
+     * the lane's, so a domestic shortage lifts the ask even while the world
+     * lane is in surplus.
+     */
+    countryPressureByCountryCommodity?: Readonly<Record<string, number>>;
   };
   /** Automatic ask tie-break (quoteProducer buyerTieBreak), producerAskBuyerTieStage >= 1. */
   askBuyerTieBreak?: boolean;

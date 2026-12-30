@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  orderPlantUnitSize,
   plantBuildProgress,
   wholeBuiltPlantCount,
 } from "@/lib/corporations/rules/plantBuildProgress";
@@ -110,7 +111,7 @@ export default function PlantPanel({
     plants.buildQueue,
     unitsPerPlant
   );
-  const orderPlants = (o: { unitsOrdered: number; unitsDelivered: number }) =>
+  const orderPlants = (o: { unitsOrdered: number; unitsDelivered: number; plantUnits?: number }) =>
     plantBuildProgress([o], unitsPerPlant);
   const plantsBeingBuilt = plants.buildQueue.reduce((s, o) => s + orderPlants(o).building, 0);
   const { formatAmount } = useCurrency();
@@ -426,9 +427,11 @@ export default function PlantPanel({
           <ul className="space-y-2">
             {plants.buildQueue.map((o) => {
               const unitsPerTurn = o.unitsPerTurn > 0 ? o.unitsPerTurn : null;
+              const orderUnitsPerPlant = orderPlantUnitSize(o, unitsPerPlant);
+              const isLegacyQuantum = orderUnitsPerPlant !== unitsPerPlant;
               const { ordered: sitesOrdered, built: sitesDelivered } = orderPlants(o);
               const orderMoney = buildOrderMoney(o);
-              const sitesPerTurn = unitsPerTurn != null ? unitsPerTurn / unitsPerPlant : null;
+              const sitesPerTurn = unitsPerTurn != null ? unitsPerTurn / orderUnitsPerPlant : null;
               const orderedNoun = sitesOrdered === 1 ? vocab.singular : vocab.plural;
               return (
                 <li
@@ -444,6 +447,9 @@ export default function PlantPanel({
                       </p>
                       <p className="text-body-sm text-muted">
                         {plants.buildQueue.length > 1 ? `Ordered turn ${o.startTurn} · ` : ""}
+                        {isLegacyQuantum
+                          ? `legacy ${fmtUnits(orderUnitsPerPlant)}-unit ${orderedNoun} · `
+                          : ""}
                         {o.turnsRemaining > 0
                           ? sitesPerTurn != null
                             ? `${

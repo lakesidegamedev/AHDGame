@@ -1,8 +1,12 @@
+import { repeatShortCutter, type CreditCutter } from "./creditClearing";
 import {
   buildPlanningTables,
   createPlanningSiteCache,
   planningStoreResale,
 } from "./planningTables";
+
+/** Rounds spent closing short lines before the planning loop takes another pass. */
+const PLANNING_CREDIT_ROUNDS = 8;
 
 interface PreparedCreditPass {
   creditAccounts: readonly { id: string; index: number }[];
@@ -61,11 +65,13 @@ export function planningCreditCutter(
   credit: Record<string, number>,
   dirtyIds: Set<string>,
   threshold = -1e-9
-): (id: string, cash: number) => boolean {
-  return (id, cash) => {
+): CreditCutter {
+  return (id, cash, growth = 1) => {
     const line = credit[id];
     if (line == null || !(cash < threshold)) return false;
-    const next = Math.max(0, line + cash * (1 + 1e-9) - 1e-9);
+    // The margin scales with the line: a fixed 1e-9 is lost to rounding on a line in the billions.
+    const margin = Math.max(1e-9, line * 1e-12);
+    const next = Math.max(0, line + cash * growth * (1 + 1e-9) - margin);
     if (next > 0) credit[id] = next;
     else delete credit[id];
     dirtyIds.add(id);
@@ -73,55 +79,29 @@ export function planningCreditCutter(
   };
 }
 
-/** Close fractional credit cuts while the physical plan is unchanged. */
+/**
+ * Close fractional credit cuts while the physical plan is unchanged. Only short
+ * lines shrink. If some are still short when the rounds run out, this returns
+ * false and the planning loop carries on from the smaller lines.
+ */
 export function closePlanningCredit(
   ready: PreparedCreditPass,
   credit: Record<string, number>,
-  cutCredit: (id: string, cash: number) => boolean,
+  cutCredit: CreditCutter,
   onPass: () => void
 ): boolean {
-  const creditAccounts = ready.creditAccounts;
-  const applyCuts = (balances: { accountCash(index: number): number }) => {
+  const cutShort = repeatShortCutter(cutCredit);
+  for (let round = 0; round < PLANNING_CREDIT_ROUNDS; round++) {
+    onPass();
+    const balances = ready.settlePlanningCreditPass();
     let changed = false;
-    for (let i = 0; i < creditAccounts.length; i++) {
-      const account = creditAccounts[i];
-      const id = account.id;
-      if (credit[id] == null) continue;
-      const index = account.index;
-      if (!cutCredit(id, balances.accountCash(index))) continue;
+    for (const { id, index } of ready.creditAccounts) {
+      if (credit[id] == null || !cutShort(id, balances.accountCash(index))) continue;
       ready.setAccountCredit(index, credit[id] ?? 0);
       changed = true;
     }
-    return changed;
-  };
-  for (let attempt = 0; attempt < 2; attempt++) {
-    onPass();
-    if (!applyCuts(ready.settlePlanningCreditPass())) return true;
+    if (!changed) return true;
   }
-  onPass();
-  const check = ready.settlePlanningCreditPass();
-  let anyNegative = false;
-  for (let i = 0; i < creditAccounts.length; i++) {
-    const account = creditAccounts[i];
-    const id = account.id;
-    if (check.accountCash(account.index) < -1e-9 && credit[id] != null) {
-      delete credit[id];
-      ready.setAccountCredit(account.index, 0);
-      anyNegative = true;
-    }
-  }
-  if (!anyNegative) return true;
-  onPass();
-  if (!applyCuts(ready.settlePlanningCreditPass())) return true;
-  for (let i = 0; i < creditAccounts.length; i++) {
-    const account = creditAccounts[i];
-    const id = account.id;
-    if (credit[id] != null) {
-      delete credit[id];
-      ready.setAccountCredit(account.index, 0);
-    }
-  }
-  for (const id of Object.keys(credit)) delete credit[id];
   return false;
 }
 
@@ -134,7 +114,7 @@ export function closePlanningCreditAndCheckSites(
     };
   },
   credit: Record<string, number>,
-  cutCredit: (id: string, cash: number) => boolean,
+  cutCredit: CreditCutter,
   onPass: () => void,
   tables: ReturnType<typeof buildPlanningTables>,
   cache: ReturnType<typeof createPlanningSiteCache>,

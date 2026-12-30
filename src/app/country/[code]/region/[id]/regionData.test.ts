@@ -13,6 +13,7 @@ import {
   getRegionGovernmentApproval,
   getRegionOfficials,
   getRegionPartyOrg,
+  invalidateRegionPartyOrgCache,
   resetRegionOfficialsCacheForTests,
 } from "./regionData";
 
@@ -56,6 +57,51 @@ describe("getElectorateProjectionParties", () => {
 describe("getRegionPartyOrg", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("drops the cached party-Org rows for the region when invalidated after a build", async () => {
+    const rows = [
+      { _id: "BC_16", countryId: "CA", stateId: "BC", partyId: "16", organization: 32.4 },
+    ];
+    const statePartyOrgFind = vi.fn(() => ({
+      toArray: vi.fn().mockResolvedValue(rows.map((row) => ({ ...row }))),
+    }));
+    const partyFind = vi.fn().mockReturnValue({
+      toArray: vi
+        .fn()
+        .mockResolvedValue([
+          { sequentialId: 16, countryId: "CA", name: "Liberal", abbreviation: "LIB" },
+        ]),
+    });
+    const db = {
+      databaseName: "region_party_org_cache_test",
+      collection: vi.fn((name: string) => {
+        if (name === "statePartyOrg") return { find: statePartyOrgFind };
+        if (name === "politicalParties") return { find: partyFind };
+        if (name === "characters") {
+          return {
+            find: vi.fn().mockReturnValue({
+              project: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
+            }),
+          };
+        }
+        throw new Error(`Unexpected collection ${name}`);
+      }),
+    };
+    vi.mocked(getDb).mockResolvedValue(db as never);
+
+    const first = await getRegionPartyOrg("BC", "CA");
+    expect(first[0].organization).toBe(32.4);
+
+    rows[0].organization = 32.5;
+    const stale = await getRegionPartyOrg("BC", "CA");
+    expect(stale[0].organization).toBe(32.4);
+    expect(statePartyOrgFind).toHaveBeenCalledTimes(1);
+
+    invalidateRegionPartyOrgCache(db as never, "CA", "BC");
+    const fresh = await getRegionPartyOrg("BC", "CA");
+    expect(fresh[0].organization).toBe(32.5);
+    expect(statePartyOrgFind).toHaveBeenCalledTimes(2);
   });
 
   it("excludes merged-away party tombstones even when legacy state rows remain", async () => {

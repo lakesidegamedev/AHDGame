@@ -6,6 +6,7 @@ vi.mock("@/lib/api/requireAuth", () => ({ requireAuthWithCharacter: vi.fn() }));
 vi.mock("@/lib/countries/us/politicalHome", () => ({
   loadUsPoliticalStateIds: vi.fn(async () => ({
     residentPoliticalIds: new Set(["IA", "NH", "CA"]),
+    preset: "2027-default",
   })),
 }));
 vi.mock("@/lib/campaigns/statePresenceAccess", () => ({ resolvePresenceSubject: vi.fn() }));
@@ -206,7 +207,8 @@ it("serves a manager the ticket's rows, priced for the candidate, when a campaig
   });
   expect((await import("@/lib/currency/campaignFxRate")).loadCampaignFxRate).toHaveBeenCalledWith(
     db,
-    expect.objectContaining({ _id: candidateId })
+    expect.objectContaining({ _id: candidateId }),
+    "2027-default"
   );
 });
 

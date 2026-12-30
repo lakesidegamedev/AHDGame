@@ -101,6 +101,20 @@ export function resetStateOverviewCacheForTests(db?: Db): void {
   else stateOverviewCache.clear();
 }
 
+/**
+ * Drop the cached overview for one region after a mutation so the next render
+ * (for example the router refresh straight after a Build Organization click)
+ * reads the updated shares instead of the pre-mutation snapshot.
+ */
+export function invalidateStateOverviewCache(
+  db: Db,
+  args: { countryId: CountryId; stateId: string }
+): void {
+  const dbName = typeof db.databaseName === "string" ? db.databaseName : "";
+  if (dbName.length === 0) return;
+  stateOverviewCache.peek(db)?.delete(`${dbName}:${args.countryId}:${args.stateId}`);
+}
+
 export async function getStateOverview(
   db: Db,
   args: { countryId: CountryId; stateId: string },

@@ -8,6 +8,7 @@ import type { State } from "@/lib/db/types/state";
 import type { StatePartyOrg } from "@/lib/db/types/statePartyOrg";
 import {
   findPartyBySequentialId,
+  findStatePartyOrgRow,
   getPartyIdString,
   getStatePartyOrgDocumentId,
 } from "@/lib/db/partyLookup";
@@ -70,8 +71,9 @@ export async function POST(request: Request, { params }: RouteParams) {
     }
 
     const partyKey = getPartyIdString(party);
-    const statePartyKey = getStatePartyOrgDocumentId(stateId, party);
-    const stateParty = await statePartyOrgCollection(db).findOne({ _id: statePartyKey });
+    // An existing chapter can sit under an older key, so write to the row we found.
+    const stateParty = await findStatePartyOrgRow(db, countryId, stateId, party);
+    const statePartyKey = stateParty?._id ?? getStatePartyOrgDocumentId(stateId, party);
 
     // Check authorization: admin, national chair, state chair, vice chair, or state treasurer
     const isAdmin = authUser.isAdmin;

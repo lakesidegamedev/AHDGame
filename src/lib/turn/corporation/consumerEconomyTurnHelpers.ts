@@ -84,9 +84,10 @@ export async function loadConsumerEconomyPoolsAndBanks(
   for (const cb of rawCentralBanks) {
     const local = Math.max(0, cb.externalBroadMoney ?? 0);
     centralBankCashLocalById.set(String(cb._id), local);
-    if (!cb.countryId) continue;
+    // An empty bank needs no rate. A country outside this world has no currency to look up.
+    if (!cb.countryId || local <= 0) continue;
     const rate = rateOf(countryCurrency.get(cb.countryId));
-    if (local > 0) centralBankExternalBroadMoneyByCountry.set(cb.countryId, local / rate);
+    centralBankExternalBroadMoneyByCountry.set(cb.countryId, local / rate);
   }
   const equityPools = rawEquityPools.map((p) => ({
     currencyCode: String(p._id),

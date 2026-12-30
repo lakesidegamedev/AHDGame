@@ -2,5 +2,5 @@
 export const LANDING_ISLANDS = {
   countdown: "/landing/js/countdown.f77c93e117.js",
   consent: "/landing/js/consent.e54c807155.js",
-  globe: "/landing/js/globe.6752dd0781.js",
+  globe: "/landing/js/globe.7742f21c4d.js",
 };

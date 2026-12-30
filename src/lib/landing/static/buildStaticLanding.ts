@@ -10,6 +10,8 @@ import { ANNOUNCED_2027_LAUNCH, resolveLaunchSchedule } from "@/lib/landing/rule
 import { formatNationList, nationKeywords, toEraId } from "@/lib/marketing/marketedWorld";
 import { getMarketedWorldSafe } from "@/lib/marketing/marketedWorldServer";
 import { backgroundMacroFeatureIdsForPreset } from "@/lib/world/worldEntityMap";
+import { loadActiveWarCountryIds } from "@/lib/world/activeWarCountries";
+import { getDb } from "@/lib/mongodb";
 import { buildGovernmentTypeMap } from "@/lib/landing/governmentTypeMap";
 import {
   getCachedDiscordInviteStats,
@@ -30,13 +32,16 @@ export async function buildStaticLandingHtml(now: Date = new Date()): Promise<st
   if (user) redirect("/profile");
 
   after(refreshLandingDiscordInviteStats);
-  const [snapshot, world, t, tNav, tLayout, locale] = await Promise.all([
+  const [snapshot, world, t, tNav, tLayout, locale, activeWarCountryIds] = await Promise.all([
     getCachedLandingData().catch(() => null),
     getMarketedWorldSafe(),
     getTranslations("auth"),
     getTranslations("nav"),
     getTranslations("layout"),
     getLocale(),
+    getDb()
+      .then((db) => loadActiveWarCountryIds(db))
+      .catch(() => [] as string[]),
   ]);
 
   const translate: Translate = (key, values) => t(key as never, values as never);
@@ -82,7 +87,6 @@ export async function buildStaticLandingHtml(now: Date = new Date()): Promise<st
       register: tNav("common.register"),
       skip: tLayout("skipToMainContent"),
     },
-    macroSimulated: macroIds.length > 0,
     locale,
     era,
     world,
@@ -94,7 +98,7 @@ export async function buildStaticLandingHtml(now: Date = new Date()): Promise<st
     discord: getCachedDiscordInviteStats(),
     flavorCards: getEraFlavorCards(seedYear, regionMode),
     posterBase: globePosterBase(era.id, now, regionMode),
-    globe: buildGlobeConfig(era, new Set(macroIds), playerCounts, regionMode),
+    globe: buildGlobeConfig(era, new Set(macroIds), playerCounts, activeWarCountryIds, regionMode),
     brokerSsoOnly,
     meta: {
       title,

@@ -23,7 +23,17 @@ const querySchema = z.object({
   collection: z.string().min(1).max(100),
   action: z.enum(["find", "findOne", "count", "aggregate"]),
   filter: z.record(z.string(), z.unknown()).optional(),
-  pipeline: z.array(z.record(z.string(), z.unknown())).max(30).optional(),
+  pipeline: z
+    .array(
+      z
+        .record(z.string(), z.unknown())
+        .refine(
+          (stage) => Object.keys(stage).length === 1,
+          "Each pipeline stage must contain exactly one operator"
+        )
+    )
+    .max(30)
+    .optional(),
   projection: z.record(z.string(), z.union([z.number(), z.boolean()])).optional(),
   sort: z.record(z.string(), z.union([z.literal(1), z.literal(-1)])).optional(),
   limit: z.number().int().min(1).max(100).optional(),

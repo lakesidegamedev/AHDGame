@@ -6,6 +6,9 @@
 import { oid, type BankingTransition } from "@/lib/banking/rules/boundary";
 import { isBankHolder, type SavingsAccountSnapshot } from "./accounts";
 
+/** Balances under half a cent are rounding residue, too small for the cash ledger to move. */
+const MIN_CLOSURE_TRANSFER = 0.005;
+
 export function savingsClosureTransition(input: {
   account: SavingsAccountSnapshot;
   centralBankId: string;
@@ -25,7 +28,7 @@ export function savingsClosureTransition(input: {
     turn,
     currency: account.currency,
     legs:
-      liabilityRecognized && bankHeld && !input.holderMissing && amount > 0
+      liabilityRecognized && bankHeld && !input.holderMissing && amount >= MIN_CLOSURE_TRANSFER
         ? [
             {
               kind: "debit",

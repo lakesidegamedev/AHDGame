@@ -428,7 +428,7 @@ export function compileAdhocDefect(spec: AdhocSpec): Defect {
       status: "unknown",
       note: "ad-hoc repair — nobody has checked whether a seed reproduces this",
     },
-    envs: ["dev", "sandbox", "prod"],
+    envs: ["dev", "sandbox", "prod", "world"],
     idempotent: true,
     mintsMoney: spec.touchesMoney === true,
     guards: ["turn-lock-free", `max-affected:${spec.expectedMax}`],

@@ -28,6 +28,12 @@ vi.mock("@/lib/politicalStrength/orgBuildStateSize", () => ({
   resolveOrgBuildSizeMultiplier: vi.fn().mockResolvedValue(1),
   clearOrgBuildSizeCache: vi.fn(),
 }));
+vi.mock("@/lib/states/overview/getStateOverview", () => ({
+  invalidateStateOverviewCache: vi.fn(),
+}));
+vi.mock("@/lib/states/regionPartyOrgCache", () => ({
+  invalidateRegionPartyOrgCache: vi.fn(),
+}));
 
 import { POST } from "./route";
 import { getDb } from "@/lib/mongodb";
@@ -38,6 +44,8 @@ import { spendPoliticalStrength } from "@/lib/parties/commands/spendPoliticalStr
 import { checkPartyPresence } from "@/lib/turn/partyOrg/presence";
 import { chargeOrgBuildFunds } from "@/lib/parties/commands/chargeOrgBuildFunds";
 import { resolveOrgBuildSizeMultiplier } from "@/lib/politicalStrength/orgBuildStateSize";
+import { invalidateStateOverviewCache } from "@/lib/states/overview/getStateOverview";
+import { invalidateRegionPartyOrgCache } from "@/lib/states/regionPartyOrgCache";
 
 function makeRequest() {
   return new Request("http://localhost/api/country/us/region/CA/party/1/build-org", {
@@ -191,6 +199,33 @@ describe("POST /api/country/[code]/region/[id]/party/[partyId]/build-org", () =>
       expect(spendPoliticalStrength).not.toHaveBeenCalled();
     }
   );
+
+  it("drops the cached region Org shares after a successful build so the page refresh is fresh", async () => {
+    const response = await POST(makeRequest(), {
+      params: Promise.resolve({ code: "us", id: stateId, partyId }),
+    });
+    expect(response.status).toBe(200);
+    expect(invalidateStateOverviewCache).toHaveBeenCalledWith(db, {
+      countryId: "US",
+      stateId,
+    });
+    expect(invalidateRegionPartyOrgCache).toHaveBeenCalledWith(db, "US", stateId);
+  });
+
+  it("leaves the cached Org shares alone when the build is rejected", async () => {
+    vi.mocked(spendPoliticalStrength).mockResolvedValueOnce({
+      ok: false,
+      reason: "insufficient-ps",
+      effectiveCost: 2,
+      currentPoliticalStrength: 0,
+    });
+    const response = await POST(makeRequest(), {
+      params: Promise.resolve({ code: "us", id: stateId, partyId }),
+    });
+    expect(response.status).toBe(400);
+    expect(invalidateStateOverviewCache).not.toHaveBeenCalled();
+    expect(invalidateRegionPartyOrgCache).not.toHaveBeenCalled();
+  });
 
   it("stops a repeated build when PS runs out and reports only actual charges", async () => {
     vi.mocked(spendPoliticalStrength)
