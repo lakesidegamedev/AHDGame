@@ -2,12 +2,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 
-vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
+vi.mock("@/lib/mongodb", () => ({
+  getDb: vi.fn(),
+  getMongoClient: vi.fn(),
+  resolveMongoDbName: vi.fn(),
+}));
 vi.mock("@/lib/api/requireAuth", () => ({ requireAuth: vi.fn() }));
 vi.mock("@/lib/gameState", () => ({ getGameState: vi.fn() }));
 vi.mock("@/lib/centralBank/helpers", () => ({
   getBankId: () => "US",
   getMonetaryPolicyScope: vi.fn().mockResolvedValue({ bankId: "US" }),
+  resolveDefaultPrimeRate: vi.fn(() => 4),
 }));
 vi.mock("@/lib/currency/euro/service", () => ({ syncActiveEuroMonetaryPolicy: vi.fn() }));
 

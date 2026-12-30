@@ -202,6 +202,61 @@ describe("POST /api/country/[code]/parties/[id]/join-requests", () => {
     });
   });
 
+  it("drops a stale request when the character joined another party after requesting", async () => {
+    db.collectionMocks["politicalParties"]!.findOne.mockResolvedValue(party());
+    db.collectionMocks["characters"]!.findOne.mockResolvedValue({
+      _id: requesterId,
+      userId: new ObjectId(),
+      name: "Jo Requester",
+      party: "2",
+      partyJoinedAt: new Date("2026-07-05"),
+      countryId,
+      homeState: "CA",
+    });
+
+    const res = await call({ action: "accept", characterId: requesterId.toString() });
+    expect(res.status).toBe(200);
+    expect((await res.json()).message).toMatch(/stale request was removed/i);
+
+    const { applyCharacterPartyJoin } = await import("@/lib/parties/applyCharacterPartyJoin");
+    expect(vi.mocked(applyCharacterPartyJoin)).not.toHaveBeenCalled();
+
+    const pull = db.collectionMocks["politicalParties"]!.updateOne.mock.calls.find(
+      (c) => (c[1] as { $pull?: unknown }).$pull
+    );
+    expect(pull).toBeTruthy();
+  });
+
+  it("enforces the party-switch cooldown when accepting", async () => {
+    db.collectionMocks["politicalParties"]!.findOne.mockResolvedValue(
+      party({
+        pendingJoinRequests: [
+          {
+            characterId: requesterId,
+            characterName: "Jo Requester",
+            requestedAt: new Date(Date.now() - 30 * 60 * 1000),
+          },
+        ],
+      })
+    );
+    db.collectionMocks["characters"]!.findOne.mockResolvedValue({
+      _id: requesterId,
+      userId: new ObjectId(),
+      name: "Jo Requester",
+      party: "2",
+      partyJoinedAt: new Date(Date.now() - 60 * 60 * 1000),
+      countryId,
+      homeState: "CA",
+    });
+
+    const res = await call({ action: "accept", characterId: requesterId.toString() });
+    expect(res.status).toBe(429);
+    expect((await res.json()).error).toMatch(/changed parties recently/i);
+
+    const { applyCharacterPartyJoin } = await import("@/lib/parties/applyCharacterPartyJoin");
+    expect(vi.mocked(applyCharacterPartyJoin)).not.toHaveBeenCalled();
+  });
+
   it("refuses to accept a join request from a permanently banned character", async () => {
     db.collectionMocks["politicalParties"]!.findOne.mockResolvedValue(
       party({

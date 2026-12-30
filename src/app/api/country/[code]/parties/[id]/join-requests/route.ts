@@ -7,13 +7,13 @@ import { parseJsonBody } from "@/lib/api/validate";
 import { handleRouteError, badRequest, forbidden, notFound, errorResponse } from "@/lib/api/errors";
 import { createNotification } from "@/lib/notifications";
 import { findPartyBySequentialId } from "@/lib/db/partyLookup";
-import type { PoliticalParty } from "@/lib/db/types/party";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { canActAsChair } from "@/lib/parties/actingChair";
 import { applyCharacterPartyJoin } from "@/lib/parties/applyCharacterPartyJoin";
 import { canCharacterJoinParty } from "@/lib/parties/partyFrontier";
 import { isPermanentlyBannedFromParty } from "@/lib/parties/rules/memberExpulsion";
+import { getPartySwitchCooldown } from "@/lib/parties/antiAbuseGuards";
 import { isSameCountry } from "@/lib/api/sameCountry";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { charactersCollection } from "@/lib/db/repositories/characters";
@@ -91,7 +91,17 @@ export async function POST(
 
     const requester = await charactersCollection(db).findOne(
       { _id: requesterId },
-      { projection: { _id: 1, userId: 1, name: 1, countryId: 1, party: 1, homeState: 1 } }
+      {
+        projection: {
+          _id: 1,
+          userId: 1,
+          name: 1,
+          countryId: 1,
+          party: 1,
+          partyJoinedAt: 1,
+          homeState: 1,
+        },
+      }
     );
 
     if (action === "decline") {
@@ -123,6 +133,38 @@ export async function POST(
     if (requester.party === String(party.sequentialId)) {
       await removeRequest();
       return NextResponse.json({ success: true, message: "That character is already a member." });
+    }
+
+    // Stale request: the character joined a different party after filing. The
+    // request records intent at that moment, so accepting it later would switch
+    // them without a fresh request (applying the switch backlash and withdrawing
+    // any candidacy filed since). Drop it instead of moving the character.
+    const pendingRequest = (party.pendingJoinRequests ?? []).find((r) =>
+      r.characterId.equals(requesterId)
+    );
+    if (
+      pendingRequest?.requestedAt &&
+      requester.partyJoinedAt &&
+      requester.party &&
+      requester.party !== "independent" &&
+      new Date(requester.partyJoinedAt).getTime() > new Date(pendingRequest.requestedAt).getTime()
+    ) {
+      await removeRequest();
+      return NextResponse.json({
+        success: true,
+        message:
+          "That character joined another party after requesting; the stale request was removed.",
+      });
+    }
+
+    // Switch cooldown: the self-join route enforces the 24h party-switch cooldown
+    // when the player files. Enforce it here too, or a chair can accept a request
+    // filed before the player's latest switch and force a move inside the window.
+    if (!authResult.user.isAdmin) {
+      const switchCooldown = getPartySwitchCooldown(requester, now);
+      if (!switchCooldown.ok) {
+        return errorResponse(429, switchCooldown.error);
+      }
     }
 
     // Permanent expulsion ban: leadership must lift the ban explicitly before

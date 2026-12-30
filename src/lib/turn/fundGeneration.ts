@@ -211,7 +211,8 @@ export async function processFundGeneration(
             const totalFundGeneration = campaignAnchorToLocal(
               totalFundGenerationAnchor,
               character.countryId ?? "US",
-              campaignRates
+              campaignRates,
+              preset
             );
 
             if (character.party === "independent") {
