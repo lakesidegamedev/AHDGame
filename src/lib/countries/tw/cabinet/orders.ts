@@ -1,7 +1,14 @@
+import type { MinisterialOrderConfig } from "@/lib/constants/cabinetMechanicsTypes";
+
 /**
  * Taiwan ministerial orders.
  *
- * Taiwan shares the shared ministry orders for now. Its own orders replace
- * this when the country cabinet is written.
+ * Taiwan runs the shared economy ministry orders. This file owns its orders:
+ * the shared map is only the starting point here, and the lookup stops
+ * passing it in once Taiwan has orders of its own.
  */
-export { SHARED_MINISTERIAL_ORDERS as TW_MINISTERIAL_ORDERS } from "@/lib/constants/sharedCabinetPowers";
+export function twMinisterialOrders(
+  shared: Readonly<Record<string, MinisterialOrderConfig[]>>
+): Record<string, MinisterialOrderConfig[]> {
+  return { ...shared };
+}

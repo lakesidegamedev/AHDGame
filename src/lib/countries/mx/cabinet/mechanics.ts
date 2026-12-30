@@ -1,7 +1,14 @@
+import type { CabinetPositionMechanics } from "@/lib/constants/cabinetMechanicsTypes";
+
 /**
  * Mexico cabinet mechanics.
  *
- * Mexico shares the shared ministry mechanics for now. Its own settings
- * replace this when the country cabinet is written.
+ * Mexico runs the shared economy ministry mechanics. This file owns its
+ * settings: the shared map is only the starting point here, and the lookup
+ * stops passing it in once Mexico has settings of its own.
  */
-export { ECON_COUNTRY_CABINET_MECHANICS as MX_CABINET_MECHANICS } from "@/lib/constants/econCountryCabinet";
+export function mxCabinetMechanics(
+  shared: Readonly<Record<string, CabinetPositionMechanics>>
+): Record<string, CabinetPositionMechanics> {
+  return { ...shared };
+}

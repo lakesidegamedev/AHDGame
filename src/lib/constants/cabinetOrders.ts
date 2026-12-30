@@ -13,18 +13,18 @@ import { CN_MINISTERIAL_ORDERS } from "@/lib/countries/cn/cabinet/cnCabinetOrder
 import { RU_MINISTERIAL_ORDERS } from "@/lib/countries/ru/cabinet/ruCabinetOrders";
 import { DD_MINISTERIAL_ORDERS } from "@/lib/countries/dd/cabinet/ddCabinetOrders";
 import { SHARED_MINISTERIAL_ORDERS } from "./sharedCabinetPowers";
-import { FR_MINISTERIAL_ORDERS } from "@/lib/countries/fr/cabinet/orders";
-import { IT_MINISTERIAL_ORDERS } from "@/lib/countries/it/cabinet/orders";
-import { TR_MINISTERIAL_ORDERS } from "@/lib/countries/tr/cabinet/orders";
-import { IN_MINISTERIAL_ORDERS } from "@/lib/countries/in/cabinet/orders";
-import { BR_MINISTERIAL_ORDERS } from "@/lib/countries/br/cabinet/orders";
-import { AU_MINISTERIAL_ORDERS } from "@/lib/countries/au/cabinet/orders";
-import { KR_MINISTERIAL_ORDERS } from "@/lib/countries/kr/cabinet/orders";
-import { TW_MINISTERIAL_ORDERS } from "@/lib/countries/tw/cabinet/orders";
-import { SA_MINISTERIAL_ORDERS } from "@/lib/countries/sa/cabinet/orders";
-import { IR_MINISTERIAL_ORDERS } from "@/lib/countries/ir/cabinet/orders";
-import { MX_MINISTERIAL_ORDERS } from "@/lib/countries/mx/cabinet/orders";
-import { ZA_MINISTERIAL_ORDERS } from "@/lib/countries/za/cabinet/orders";
+import { frMinisterialOrders } from "@/lib/countries/fr/cabinet/orders";
+import { itMinisterialOrders } from "@/lib/countries/it/cabinet/orders";
+import { trMinisterialOrders } from "@/lib/countries/tr/cabinet/orders";
+import { inMinisterialOrders } from "@/lib/countries/in/cabinet/orders";
+import { brMinisterialOrders } from "@/lib/countries/br/cabinet/orders";
+import { auMinisterialOrders } from "@/lib/countries/au/cabinet/orders";
+import { krMinisterialOrders } from "@/lib/countries/kr/cabinet/orders";
+import { twMinisterialOrders } from "@/lib/countries/tw/cabinet/orders";
+import { saMinisterialOrders } from "@/lib/countries/sa/cabinet/orders";
+import { irMinisterialOrders } from "@/lib/countries/ir/cabinet/orders";
+import { mxMinisterialOrders } from "@/lib/countries/mx/cabinet/orders";
+import { zaMinisterialOrders } from "@/lib/countries/za/cabinet/orders";
 import { SCO_MINISTERIAL_ORDERS } from "./scoCabinet";
 import { WAL_MINISTERIAL_ORDERS } from "./walCabinet";
 import { CA_MINISTERIAL_ORDERS } from "@/lib/countries/ca/cabinet/orders";
@@ -75,23 +75,23 @@ export const ORDERS_BY_COUNTRY: Record<string, Record<string, MinisterialOrderCo
   BAL: blocOrders("firstSecretary"),
   YU: blocOrders("president"),
   NG: SHARED_MINISTERIAL_ORDERS,
-  FR: FR_MINISTERIAL_ORDERS,
-  IT: IT_MINISTERIAL_ORDERS,
+  FR: frMinisterialOrders(SHARED_MINISTERIAL_ORDERS),
+  IT: itMinisterialOrders(SHARED_MINISTERIAL_ORDERS),
   ES: SHARED_MINISTERIAL_ORDERS,
   SE: SHARED_MINISTERIAL_ORDERS,
-  TR: TR_MINISTERIAL_ORDERS,
+  TR: trMinisterialOrders(SHARED_MINISTERIAL_ORDERS),
   AT: SHARED_MINISTERIAL_ORDERS,
   FI: SHARED_MINISTERIAL_ORDERS,
   GR: SHARED_MINISTERIAL_ORDERS,
-  BR: BR_MINISTERIAL_ORDERS,
-  IN: IN_MINISTERIAL_ORDERS,
-  AU: AU_MINISTERIAL_ORDERS,
-  KR: KR_MINISTERIAL_ORDERS,
-  TW: TW_MINISTERIAL_ORDERS,
-  SA: SA_MINISTERIAL_ORDERS,
-  IR: IR_MINISTERIAL_ORDERS,
-  MX: MX_MINISTERIAL_ORDERS,
-  ZA: ZA_MINISTERIAL_ORDERS,
+  BR: brMinisterialOrders(SHARED_MINISTERIAL_ORDERS),
+  IN: inMinisterialOrders(SHARED_MINISTERIAL_ORDERS),
+  AU: auMinisterialOrders(SHARED_MINISTERIAL_ORDERS),
+  KR: krMinisterialOrders(SHARED_MINISTERIAL_ORDERS),
+  TW: twMinisterialOrders(SHARED_MINISTERIAL_ORDERS),
+  SA: saMinisterialOrders(SHARED_MINISTERIAL_ORDERS),
+  IR: irMinisterialOrders(SHARED_MINISTERIAL_ORDERS),
+  MX: mxMinisterialOrders(SHARED_MINISTERIAL_ORDERS),
+  ZA: zaMinisterialOrders(SHARED_MINISTERIAL_ORDERS),
   AR: SHARED_MINISTERIAL_ORDERS,
 };
 

@@ -1,7 +1,14 @@
+import type { CabinetPositionDef } from "@/lib/constants/cabinetPositions";
+
 /**
- * Iran cabinet positions.
+ * Iran cabinet seats.
  *
- * Iran shares the shared economy ministry layout for now. Its own seats
- * replace this when the country cabinet is written.
+ * Iran runs the shared economy ministry list. This file owns its seats: the
+ * shared list is only the starting point here, and the lookup stops passing
+ * it in once Iran has seat ids of its own.
  */
-export { ECON_COUNTRY_CABINET_POSITIONS as IR_CABINET_POSITIONS } from "@/lib/constants/econCountryCabinet";
+export function irCabinetPositions(
+  shared: ReadonlyArray<CabinetPositionDef>
+): ReadonlyArray<CabinetPositionDef> {
+  return shared;
+}

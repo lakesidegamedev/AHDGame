@@ -1,7 +1,14 @@
+import type { CabinetPositionDef } from "@/lib/constants/cabinetPositions";
+
 /**
- * Saudi Arabia cabinet positions.
+ * Saudi Arabia cabinet seats.
  *
- * Saudi Arabia shares the shared economy ministry layout for now. Its own seats
- * replace this when the country cabinet is written.
+ * Saudi Arabia runs the shared economy ministry list. This file owns its seats: the
+ * shared list is only the starting point here, and the lookup stops passing
+ * it in once Saudi Arabia has seat ids of its own.
  */
-export { ECON_COUNTRY_CABINET_POSITIONS as SA_CABINET_POSITIONS } from "@/lib/constants/econCountryCabinet";
+export function saCabinetPositions(
+  shared: ReadonlyArray<CabinetPositionDef>
+): ReadonlyArray<CabinetPositionDef> {
+  return shared;
+}

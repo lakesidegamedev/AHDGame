@@ -1,7 +1,14 @@
+import type { CabinetPositionDef } from "@/lib/constants/cabinetPositions";
+
 /**
- * South Africa cabinet positions.
+ * South Africa cabinet seats.
  *
- * South Africa shares the shared economy ministry layout for now. Its own seats
- * replace this when the country cabinet is written.
+ * South Africa runs the shared economy ministry list. This file owns its seats: the
+ * shared list is only the starting point here, and the lookup stops passing
+ * it in once South Africa has seat ids of its own.
  */
-export { ECON_COUNTRY_CABINET_POSITIONS as ZA_CABINET_POSITIONS } from "@/lib/constants/econCountryCabinet";
+export function zaCabinetPositions(
+  shared: ReadonlyArray<CabinetPositionDef>
+): ReadonlyArray<CabinetPositionDef> {
+  return shared;
+}

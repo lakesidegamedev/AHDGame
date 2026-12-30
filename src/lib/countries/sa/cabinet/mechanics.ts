@@ -1,7 +1,14 @@
+import type { CabinetPositionMechanics } from "@/lib/constants/cabinetMechanicsTypes";
+
 /**
  * Saudi Arabia cabinet mechanics.
  *
- * Saudi Arabia shares the shared ministry mechanics for now. Its own settings
- * replace this when the country cabinet is written.
+ * Saudi Arabia runs the shared economy ministry mechanics. This file owns its
+ * settings: the shared map is only the starting point here, and the lookup
+ * stops passing it in once Saudi Arabia has settings of its own.
  */
-export { ECON_COUNTRY_CABINET_MECHANICS as SA_CABINET_MECHANICS } from "@/lib/constants/econCountryCabinet";
+export function saCabinetMechanics(
+  shared: Readonly<Record<string, CabinetPositionMechanics>>
+): Record<string, CabinetPositionMechanics> {
+  return { ...shared };
+}
