@@ -13,4 +13,8 @@ export type CountryCreationInfo = {
   desc: string;
   playerCount: number;
   governmentType: string;
+  /** Share of the world's active players. Present only where a country limit applies. */
+  activeSharePercent?: number;
+  /** Closed to new arrivals for now because it holds too large a share of players. */
+  fullForNow?: boolean;
 };

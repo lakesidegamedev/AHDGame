@@ -239,4 +239,37 @@ describe("RelocateButton", () => {
       targetStateId: "OR",
     });
   });
+
+  it("explains a full country and offers no way to confirm the move", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({
+        ...readyStatus,
+        countryLimit: {
+          closed: [{ id: "FR", name: "France", sharePercent: 31 }],
+          suggested: ["Japan", "Brazil", "Italy"],
+        },
+      })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const button = (targetCountryId: string) => (
+      <RelocateButton
+        targetStateId="FR_ALL"
+        targetName="France"
+        targetCountryId={targetCountryId}
+        userHomeState="WA"
+        userCountryId="US"
+        redirectPath="/country/fr"
+      />
+    );
+    const { rerender } = render(button("FR"));
+    fireEvent.click(await screen.findByRole("button", { name: "Full for now" }));
+    const dialog = screen.getByRole("dialog", { name: "France is full for now" });
+    expect(dialog.textContent).toContain("31% of active players");
+    expect(dialog.textContent).toContain("Japan, Brazil, Italy");
+    expect(screen.queryByRole("button", { name: "Relocate" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    rerender(button("JP"));
+    expect(await screen.findByRole("button", { name: "Relocate here" })).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });
