@@ -18,6 +18,7 @@ import { z } from "zod";
 import { requireAdmin } from "@/lib/api/requireAdmin";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { getDb } from "@/lib/mongodb";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { parseJsonBody } from "@/lib/api/validate";
 
 import {
@@ -437,6 +438,16 @@ export async function POST(request: Request) {
         : (rawTargets.map(canonicalTarget) as SeedTarget[]);
 
     const db = await getDb();
+    if (reset) {
+      // Replacing world rows under a running turn or world reset leaves both half done.
+      const state = await gameStateCollection(db).findOne(
+        { _id: "current" },
+        { projection: { isProcessing: 1, resetAdmissionId: 1 } }
+      );
+      if (state?.isProcessing === true || state?.resetAdmissionId != null) {
+        return errorResponse(409, "A turn or world reset is running. Try again when it finishes.");
+      }
+    }
     const logs: string[] = [];
     const log = (msg: string) => logs.push(msg);
 
