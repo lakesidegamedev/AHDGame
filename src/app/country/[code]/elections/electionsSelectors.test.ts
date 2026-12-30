@@ -192,4 +192,16 @@ describe("defaultOpenSections", () => {
   it("handles an empty page", () => {
     expect(defaultOpenSections([])).toEqual([]);
   });
+
+  it("surfaces special_president at the top and opens it by default in reformed countries", () => {
+    const sections = buildOfficeSections("CA", [
+      race({ countryId: "CA", electionType: "caCommons", state: "ON" }),
+      race({ countryId: "CA", electionType: "caCommons", state: "QC" }),
+      race({ countryId: "CA", electionType: "special_president", state: "CA" }),
+    ]);
+    expect(sections[0].key).toBe("special_president");
+    expect(sections[0].label).toBe("Special Presidential Election");
+    expect(defaultOpenSections(sections)).toContain("special_president");
+    expect(defaultOpenSections(sections)).toContain("caCommons");
+  });
 });

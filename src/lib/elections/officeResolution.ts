@@ -55,6 +55,7 @@ const SNAP_PREFIX = "snap_";
 const SPECIAL_TO_REGULAR: Readonly<Record<string, string>> = {
   special_commons: "commons",
   special_caCommons: "caCommons",
+  special_president: "president",
 };
 
 const ELECTION_TYPE_TO_CHAMBER_ALIAS: Readonly<Record<string, string>> = {
