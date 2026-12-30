@@ -143,6 +143,8 @@ export { seedMxBudgets } from "./seedMxBudgets";
 export { seedMX2027, seedMXGovernmentFormation } from "./seedMX2027";
 export { seedZaBudgets } from "./seedZaBudgets";
 export { seedZA2027, seedZAGovernmentFormation } from "./seedZA2027";
+export { seedArBudgets } from "./seedArBudgets";
+export { seedAR2027, seedARGovernmentFormation } from "./seedAR2027";
 export { seedRussiaUkraineWar2027 } from "./seedRussiaUkraineWar2027";
 export { seedFrBudgets } from "./seedFrBudgets";
 export { seedItBudgets } from "./seedItBudgets";

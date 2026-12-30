@@ -25,6 +25,7 @@ export interface ParentDirection {
   parentName: string;
   parentPathId: string;
   protectedUntilTurn: number | null;
+  pricingProtectedUntilTurn?: number | null;
 }
 
 export interface ForSaleMessage {

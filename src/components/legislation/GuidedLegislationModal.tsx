@@ -490,7 +490,13 @@ function useGuidedLegislationModalContext({
       countryId: country,
       year: catalog?.year ?? 1991,
     });
-    return forecast ? observedDirection(forecast.delta) : "Direction unavailable";
+    if (!forecast) return "Direction unavailable";
+    // A rating already at its best or worst still leaves the figure free to move.
+    if (forecast.delta === 0 && definition.interpretation === "lower")
+      return observedDirection(-normalizedChange);
+    if (forecast.delta === 0 && definition.interpretation === "higher")
+      return observedDirection(normalizedChange);
+    return observedDirection(forecast.delta);
   };
   const agencyName = (candidate: CatalogFamily) =>
     candidate.overseeingAgencyName ??

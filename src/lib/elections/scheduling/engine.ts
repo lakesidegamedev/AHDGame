@@ -47,6 +47,7 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { electionsCollection } from "@/lib/db/repositories/elections";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
+import { electionVoteTalliesCollection } from "@/lib/db/repositories/electionVoteTallies";
 import type { Document } from "mongodb";
 import { campaignsCollection } from "@/lib/db/repositories/campaigns";
 import { seatsCollection } from "@/lib/db/repositories/seats";
@@ -984,6 +985,9 @@ export async function ensurePerpetualElections(now: Date, currentTurn?: number):
   }
 }
 
+/** Turns an election that failed to resolve keeps its candidates for a retry. */
+const UNRESOLVED_RACE_RETRY_TURNS = 24;
+
 /**
  * Withdraw any active candidates still attached to completed elections.
  * Safety net for pre-existing data and edge cases in the normal resolution path.
@@ -1010,13 +1014,36 @@ export async function cleanupStaleElectionCandidates(now: Date): Promise<void> {
     ])
   );
 
-  const completedElectionIds = await electionsCollection(db)
+  const finishedElections = await electionsCollection(db)
     .find(
       { status: "completed", usDualNominationPending: { $ne: true } },
-      { projection: { _id: 1 } }
+      { projection: { _id: 1, endTime: 1 } }
     )
     .toArray()
-    .then((docs) => docs.map((d) => d._id).filter((id) => !heldBgIds.has(id.toHexString())));
+    .then((docs) => docs.filter((d) => !heldBgIds.has(d._id.toHexString())));
+
+  // A race still `completed` here failed to resolve and retries next turn.
+  // Sweeping its candidates would leave the retry with votes and nobody to
+  // seat, so an uncounted race keeps its field for a day before it is released.
+  const retryFloor = now.getTime() - UNRESOLVED_RACE_RETRY_TURNS * MS_PER_TURN;
+  const retryingIds = finishedElections
+    .filter((d) => d.endTime instanceof Date && d.endTime.getTime() > retryFloor)
+    .map((d) => d._id);
+  const uncounted = new Set(
+    retryingIds.length === 0
+      ? []
+      : (
+          await electionVoteTalliesCollection(db)
+            .find(
+              { electionId: { $in: retryingIds }, finalized: { $ne: true } },
+              { projection: { electionId: 1 } }
+            )
+            .toArray()
+        ).map((t) => t.electionId.toHexString())
+  );
+  const completedElectionIds = finishedElections
+    .map((d) => d._id)
+    .filter((id) => !uncounted.has(id.toHexString()));
 
   if (completedElectionIds.length === 0) return;
 

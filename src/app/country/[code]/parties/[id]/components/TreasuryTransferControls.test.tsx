@@ -4,6 +4,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { TreasuryTransferControls } from "./TreasuryTransferControls";
 import type { PartyData } from "@/lib/parties/dto/partyView";
 
+vi.mock("@/hooks/useWorldFlags", () => ({
+  useWorldFlags: () => ({ preset: "2019-default" }),
+}));
+
 function makeParty(countryId: string): PartyData {
   return {
     id: 22,

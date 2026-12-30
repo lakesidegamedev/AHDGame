@@ -590,6 +590,10 @@ export interface BattleSide extends GeneralBinding {
    * it is worth depends on the demand it covers (see `supplyState`).
    */
   logisticsCoverageByRegion?: Record<string, number>;
+  /** Active partisan resistance supply drain fraction in [0, 0.25]. */
+  resistanceDrainPct?: number;
+  /** Front general order supply multiplier (default 1.0). */
+  frontOrderSupplyMult?: number;
 }
 /**
  * Tracks destroyed per point of unmitigated engagement intensity.
@@ -672,6 +676,8 @@ function sideCtx(side: BattleSide): BattleContext {
     fronts: side.fronts,
     conflictSupply: side.conflictSupply,
     logisticsCoverageByRegion: side.logisticsCoverageByRegion,
+    resistanceDrainPct: side.resistanceDrainPct,
+    frontOrderSupplyMult: side.frontOrderSupplyMult,
   };
 }
 
@@ -710,6 +716,11 @@ export interface PvpForecast {
   defenderProfile: OwnSideProfile;
 }
 
+export interface CombatModifiers {
+  attackerMult?: number;
+  defenderMult?: number;
+}
+
 export function battleForecast(
   attackers: BattleSide[],
   defenders: BattleSide[],
@@ -719,7 +730,8 @@ export function battleForecast(
    * Optional: absent means no air superiority, close air support or interdiction.
    */
   supportA: FrontSupport = NO_SUPPORT,
-  supportD: FrontSupport = NO_SUPPORT
+  supportD: FrontSupport = NO_SUPPORT,
+  combatModifiers?: CombatModifiers
 ): PvpForecast {
   // Either coalition carries the same fronts map; take whichever is populated so an
   // empty side cannot silently drop the battle onto RESERVE_FRONT.
@@ -742,6 +754,14 @@ export function battleForecast(
   const aDeep = 0.32 * PA.deepBuff * PA.deepShare * aDeepEff * (0.6 + 0.5 * PA.rearShare);
   const dDeepEff = 1 - 0.6 * Math.min(1, aggA.aa / 100);
   const dDeep = 0.32 * PD.deepBuff * PD.deepShare * dDeepEff * (0.6 + 0.5 * PD.rearShare);
+  const attMod =
+    combatModifiers?.attackerMult != null && Number.isFinite(combatModifiers.attackerMult)
+      ? Math.max(0.7, Math.min(1.35, combatModifiers.attackerMult))
+      : 1;
+  const defMod =
+    combatModifiers?.defenderMult != null && Number.isFinite(combatModifiers.defenderMult)
+      ? Math.max(0.7, Math.min(1.35, combatModifiers.defenderMult))
+      : 1;
   // Each side's generals debuff the opponent (genEnemyMin); the defender holds terrain.
   const attStr =
     aggA.mass *
@@ -749,6 +769,7 @@ export function battleForecast(
     PA.flankBuff *
     PA.tcBuff *
     am.total *
+    attMod *
     PA.sup.effMult *
     (1 - dDeep) *
     PD.genEnemyMin;
@@ -758,6 +779,7 @@ export function battleForecast(
     PD.flankBuff *
     PD.tcBuff *
     dm.total *
+    defMod *
     PD.sup.effMult *
     front.terr *
     (1 - aDeep) *
@@ -829,9 +851,10 @@ export function resolvePvpBattle(
    * the tuned constant. Pass 0 to fight at the bare force balance, which is what this
    * resolver did before fortune existed — the comparison arm of a balance report.
    */
-  fortuneSpread: number = ATTRITION.fortuneSpread
+  fortuneSpread: number = ATTRITION.fortuneSpread,
+  combatModifiers?: CombatModifiers
 ): PvpBattleResult {
-  const fc = battleForecast(attackers, defenders, theaterId, supportA, supportD);
+  const fc = battleForecast(attackers, defenders, theaterId, supportA, supportD, combatModifiers);
   const { front, attStr, defStr, ratio } = fc;
   const PA = fc.attackerProfile;
   const PD = fc.defenderProfile;

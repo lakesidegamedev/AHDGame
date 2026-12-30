@@ -42,6 +42,8 @@ import { listReferendumWire } from "@/lib/referendum/wire";
 import { CampaignWire } from "@/components/referendum/campaignsPanel/CampaignWire";
 import { ConsentBillStatus } from "@/components/referendum/campaignsPanel/ConsentBillStatus";
 import { buildConsentBillViews, type ConsentBillView } from "@/lib/referendum/consentBillView";
+import { ExitTalksPanel } from "@/components/referendum/campaignsPanel/ExitTalksPanel";
+import { loadExitTalksView } from "@/lib/referendum/queries/exitTalksView";
 import type { ObjectId } from "mongodb";
 import { turnoutTargetLabel } from "@/lib/demographics/turnoutTarget";
 import { statesCollection } from "@/lib/db/repositories/states";
@@ -105,6 +107,10 @@ function statusSummary(ref: Referendum, region: string, decisionMaker: string): 
       return "Granted — the campaign is opening.";
     case "polling":
       return "The ballots are being counted.";
+    case "negotiating":
+      return "Carried at the ballot box. The two governments are negotiating the exit terms.";
+    case "crisis":
+      return "The exit has broken down. Both governments must choose how to respond.";
     case "actuating":
       return "Carried at the ballot box — the conversion is under way.";
     default:
@@ -328,6 +334,12 @@ export default async function ReferendumDetailPage({
     }
   }
 
+  const exitTalks = await loadExitTalksView(db, ref, {
+    characterId: user?.character?._id ?? null,
+    isAdmin,
+    currentTurn,
+  });
+
   const emblemSeal = {
     line1: regionName.toUpperCase(),
     line2:
@@ -504,6 +516,8 @@ export default async function ReferendumDetailPage({
               </>
             )}
           </div>
+
+          {exitTalks && <ExitTalksPanel view={exitTalks} />}
 
           {consentBills.length > 0 && (
             <ConsentBillStatus

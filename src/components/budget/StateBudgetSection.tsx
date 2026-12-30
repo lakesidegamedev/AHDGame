@@ -25,6 +25,8 @@ import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
 import { getCountryClientConfig } from "@/lib/constants/countryClientConfig";
 import { checkTaxLine, reconcileRevenueLines } from "@/lib/budget/rules/stateRevenueLines";
 import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";
+import { useWorldPreset } from "@/hooks/useWorldPreset";
+import { resolveCountryDisplayCurrency } from "@/lib/currency/displayCurrency";
 import { useBudgetCurrencyFormat } from "./useBudgetCurrencyFormat";
 
 const TAX_BASE_LABELS: Record<string, string> = {
@@ -71,11 +73,14 @@ export function StateBudgetSection({ stateId, countryId, regionCode }: StateBudg
       .catch(() => setLoading(false));
   }, [stateId, countryId, regionCode]);
 
+  const preset = useWorldPreset();
   const derivedCurrencyCode =
     (data?.budget as { currencyCode?: string } | undefined)?.currencyCode ??
-    COUNTRY_CURRENCY_MAP[countryId.toUpperCase() as CountryId] ??
-    undefined;
-  const budgetFmt = useBudgetCurrencyFormat(derivedCurrencyCode, getCurrencyPrefix(countryId));
+    resolveCountryDisplayCurrency(countryId, preset);
+  const budgetFmt = useBudgetCurrencyFormat(
+    derivedCurrencyCode,
+    getCurrencyPrefix(countryId, undefined, preset)
+  );
   const formatMoney = (n: number) => budgetFmt.formatCompact(n, { oneDecimal: true });
 
   if (loading) {

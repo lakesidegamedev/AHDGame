@@ -4,9 +4,11 @@ import type { ObjectId } from "mongodb";
 import { listManifestosForElection } from "@/lib/db/collections/manifestos";
 import { getPledgeCatalogEntry } from "@/lib/countries/uk/manifesto/pledgeCatalog";
 import {
+  brokenPledgeElectionMultiplier,
   buildManifestoMultipliers,
   type GroupLeanWithId,
 } from "@/lib/countries/uk/manifesto/manifestoPopularity";
+import type { ManifestoDeliveryResult } from "@/lib/db/types/manifesto";
 import { runtimeConfig } from "@/lib/config/runtime";
 import type { ElectorateUnit } from "@/lib/demographics/electorateUnit";
 import type { Election } from "@/lib/db/types/election";
@@ -52,6 +54,7 @@ export async function resolveElectionManifestoMultipliers(
     election?: Pick<Election, "_id" | "electionType" | "endTime" | "endTurn">;
     isGeneralElection: boolean;
     groups: GroupLeanWithId[];
+    priorDeliveryByParty?: Record<string, Pick<ManifestoDeliveryResult, "total" | "broken">>;
   }
 ): Promise<Record<string, Record<string, number>> | undefined> {
   if (!args.isGeneralElection || !supportsManifestos(args.countryId)) return undefined;
@@ -73,10 +76,22 @@ export async function resolveElectionManifestoMultipliers(
       .filter((e): e is NonNullable<typeof e> => e?.countryId === args.countryId);
     if (entries.length > 0) pledgesByParty[m.party] = entries;
   }
-  if (Object.keys(pledgesByParty).length === 0) return undefined;
+  const penalties = Object.entries(args.priorDeliveryByParty ?? {})
+    .map(([party, delivery]) => [party, brokenPledgeElectionMultiplier(delivery)] as const)
+    .filter(([, penalty]) => penalty !== 1);
+  if (Object.keys(pledgesByParty).length === 0 && penalties.length === 0) return undefined;
 
-  return buildManifestoMultipliers(
+  const multipliers = buildManifestoMultipliers(
     pledgesByParty as Record<string, NonNullable<ReturnType<typeof getPledgeCatalogEntry>>[]>,
     args.groups
   );
+  // Filing no new pledges does not erase the broken ones, so the penalty applies
+  // whether or not the party has a manifesto this time.
+  for (const [party, penalty] of penalties) {
+    const byGroup = (multipliers[party] ??= {});
+    for (const { id } of args.groups) {
+      byGroup[id] = Math.round((byGroup[id] ?? 1) * penalty * 10000) / 10000;
+    }
+  }
+  return multipliers;
 }

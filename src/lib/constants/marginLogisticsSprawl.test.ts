@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   computeAllMarginModifiers,
+  effectiveSprawlSectorWeight,
   getLogisticsSupportedSectorCount,
   getSprawlModifier,
   isSprawlExemptSectorType,
@@ -60,5 +61,19 @@ describe("logistics sector sprawl and logistics cap", () => {
     expect(getSprawlModifier(55, 0, false)).toBe(-15);
     expect(sprawlFor("energy", 55, 0)).toBe(-15);
     expect(sprawlFor("logistics", 55, 0)).toBe(-7.5);
+  });
+
+  it("weights small-region sites down to a 0.20 floor without exceeding 1.00", () => {
+    expect(effectiveSprawlSectorWeight(0, 100)).toBe(0.2);
+    expect(effectiveSprawlSectorWeight(-5, 100)).toBe(0.2);
+    expect(effectiveSprawlSectorWeight(1, 100)).toBe(0.2);
+    expect(effectiveSprawlSectorWeight(16, 100)).toBeCloseTo(0.4);
+    expect(effectiveSprawlSectorWeight(100, 100)).toBe(1);
+    expect(effectiveSprawlSectorWeight(500, 100)).toBe(1);
+    expect(effectiveSprawlSectorWeight(50, 0)).toBe(1);
+    // 20 tiny regions weighted 0.40 each sum to 8.0 slots (no sprawl drag vs 15 threshold)
+    expect(getSprawlModifier(20 * effectiveSprawlSectorWeight(16, 100), 0, false)).toBe(0);
+    // Flag-off integer count parity remains unchanged
+    expect(getSprawlModifier(20, 0, false)).toBe(-1.5);
   });
 });

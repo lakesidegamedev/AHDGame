@@ -72,7 +72,7 @@ export function RegionalMetricCard({
   // (self-hiding card — every parent list is covered without per-parent filters).
   if (!isMetricActive(metricId, countryId, eraYear)) return null;
   const fmt = (v: number) =>
-    def ? formatMetricValue(def, v, countryId) : v.toLocaleString("en-US");
+    def ? formatMetricValue(def, v, countryId, preset) : v.toLocaleString("en-US");
   const threshold = getMetricThreshold(
     metricId,
     countryId,

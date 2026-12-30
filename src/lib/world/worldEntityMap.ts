@@ -14,7 +14,10 @@ export interface BackgroundMacroSummary {
   tradeExposure: number;
   lastMacroTickTurn: number | null;
   contributionComputedOnTurn: number;
-  provenance: "authored-1953" | "estimated-background";
+  provenance: "authored-1953" | "sourced-scale" | "estimated-background";
+  flagCode?: string;
+  capital?: string;
+  currencyCode?: string;
 }
 
 export interface WorldEntityMapItem {

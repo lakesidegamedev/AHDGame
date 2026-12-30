@@ -230,30 +230,11 @@ async function computeCountryEconomyOutlook(
           },
         }
       ),
-      federalBudgetCollection(db).findOne(
-        { _id: getNationalBudgetId(countryId) } as { _id: "federal" },
-        {
-          projection: {
-            gdp: 1,
-            gdpSmoothed: 1,
-            revenue: 1,
-            spending: 1,
-            debt: 1,
-            creditRating: 1,
-            debtToGdpRatio: 1,
-            treasuryBalance: 1,
-            investorConfidence: 1,
-            imfSovereignBailoutActive: 1,
-            sovereignRiskAnchor: 1,
-            sovereignCrisisState: 1,
-            crisisChoice: 1,
-            lastDefaultTurn: 1,
-            economicFactors: 1,
-            stateOwnershipConcentration: 1,
-            countryId: 1,
-          },
-        }
-      ),
+      // Whole document: the live revenue below needs its rates, bases and receipts,
+      // and a missing one silently counts as no tax at all.
+      federalBudgetCollection(db).findOne({
+        _id: getNationalBudgetId(countryId),
+      } as { _id: "federal" }),
       statesCollection(db)
         .find({ countryId })
         .project<Pick<State, "_id" | "name" | "gdp" | "population">>({

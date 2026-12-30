@@ -13,6 +13,11 @@ export const ISOLATED_ALLOWLIST: ReadonlySet<string> = new Set<string>([
   // Depends on empty module-level decision handler registry in decisionQueue.
   "src/lib/onePartyState/decisionQueue.test.ts",
   "src/lib/onePartyState/decisionEvents/registry.test.ts",
+  // Asserts pruneProducerReceipts skips only on this turn's state, but reads the
+  // shared deferredTurnWork queue another fast file can leave populated.
+  "src/lib/retention/producerReceiptPrune.test.ts",
+  // Asserts the starting queue length and drain order of the same shared queue.
+  "src/lib/turn/deferredTurnWork.test.ts",
 ]);
 
 const ISOLATED_MOCK_CALL_RE =

@@ -13,6 +13,7 @@
  */
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
+import { getCurrentTurn } from "@/lib/currentTurn";
 import { getDb } from "@/lib/mongodb";
 import { requireHumanSessionWithCharacter } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
@@ -26,6 +27,8 @@ import {
 import { MANIFESTO_PLEDGE_COUNT, MAX_MANIFESTO_ELECTION_IDS } from "@/lib/db/types/manifesto";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
 import { electionsCollection } from "@/lib/db/repositories/elections";
+import { loadGoverningManifestoRecord } from "@/lib/elections/manifestos/deliveryRecord";
+import { brokenPledgeElectionMultiplier } from "@/lib/countries/uk/manifesto/manifestoPopularity";
 import { manifestoCampaignId } from "@/lib/elections/manifestos/campaignId";
 import {
   supportsManifestos,
@@ -183,13 +186,37 @@ export const GET = withNoStore(
         }
       }
 
+      const record = publishCampaigns
+        ? await loadGoverningManifestoRecord(db, countryId, await getCurrentTurn(db))
+        : null;
+      const recordParty = record
+        ? await politicalPartiesCollection(db).findOne(
+            { countryId, sequentialId: Number(record.party) },
+            { projection: { name: 1 } }
+          )
+        : null;
+      const governingRecord: GoverningRecordView | null =
+        record && recordParty
+          ? {
+              partyName: recordParty.name,
+              kept: record.delivery.kept,
+              total: record.delivery.total,
+              pledges: record.delivery.perPledge.map(({ catalogEntryId, kept }) => ({
+                id: catalogEntryId,
+                kept,
+              })),
+              voteLossPct:
+                Math.round((1 - brokenPledgeElectionMultiplier(record.delivery)) * 1000) / 10,
+            }
+          : null;
+
       return NextResponse.json({
         catalog,
         pledgeCount: MANIFESTO_PLEDGE_COUNT,
         isPartyLeader: Boolean(party),
         party: party ? { id: String(party.sequentialId), name: party.name } : null,
         manifestos,
-        ...(publishCampaigns ? { published } : {}),
+        ...(publishCampaigns ? { published, governingRecord } : {}),
       });
     } catch (err) {
       return handleRouteError(err);
@@ -201,6 +228,14 @@ interface ManifestoView {
   pledges: string[];
   locked: boolean;
   lockedAt: string | null;
+}
+
+interface GoverningRecordView {
+  partyName: string;
+  kept: number;
+  total: number;
+  pledges: { id: string; kept: boolean }[];
+  voteLossPct: number;
 }
 
 interface PublishedManifestoView {

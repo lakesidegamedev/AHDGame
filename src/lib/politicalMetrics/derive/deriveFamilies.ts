@@ -145,6 +145,13 @@ export function deriveCountryBoard(input: DeriveInput): DerivedBoard {
   const unauthored: string[] = [];
 
   for (const familyId of allFamilies()) {
+    const authoredDefense = familyId.startsWith("defense.")
+      ? defenseBoardFor(countryId, year)?.[familyId]
+      : undefined;
+    if (typeof authoredDefense === "number" && Number.isFinite(authoredDefense)) {
+      values[familyId] = { value: authoredDefense, tier: 4, sources: ["authored"] };
+      continue;
+    }
     // tier 1
     const t1 = scoresFrom(TIER1_SOURCES[familyId] ?? [], legacy, countryId, year);
     if (t1.scores.length) {

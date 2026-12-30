@@ -72,6 +72,13 @@
       "newProgramsSlice": "Nuovi programmi",
       "subsidiesSlice": "Sussidi",
       "segments": {
+        "welfare": "Assistenza sociale",
+        "social": "Servizi sociali",
+        "publicSafety": "Sicurezza pubblica",
+        "transport": "Trasporti",
+        "housing": "Edilizia abitativa",
+        "other": "Altro",
+        "sectorSubsidies": "Sussidi settoriali",
         "healthcare": "Sanità",
         "defense": "Difesa",
         "economy": "Economia",
@@ -476,6 +483,13 @@
       "collectedFromCorpCashNote": "Riscosso direttamente dalla cassa aziendale ogni turno",
       "backgroundEconomyNetted": "Economia di fondo (netta)",
       "residualGdpBaseNote": "Base residua del PIL dopo aver sottratto la base reale"
+    },
+    "serviceFunding": {
+      "title": "Servizi pubblici al turno {turn}",
+      "note": "Confronta il piano annuale con quanto ciascun servizio può spendere secondo la legge vigente. Il rendiconto di tesoreria mostra i pagamenti effettivi.",
+      "service": "Servizio",
+      "planned": "Piano annuale",
+      "available": "Consentito ora"
     }
   }
 }

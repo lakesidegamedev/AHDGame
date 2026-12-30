@@ -36,6 +36,7 @@ import { tallySeatsByParty } from "@/lib/turn/parliamentaryGovernment";
 import { nppAutonomyAtLeast } from "./featureFlag";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
+import { electionsCollection } from "@/lib/db/repositories/elections";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { getCountryState } from "@/lib/countryState";
 
@@ -76,6 +77,19 @@ export async function appointNppPresident(
   const presidentFilter = getExecutiveOfficialFilter(countryId, "president");
   const seated = await electedOfficialsCollection(db).findOne(presidentFilter);
   if (seated && (seated.characterId || seated.nppId)) return false;
+
+  // Once voters have a presidential ballot the office is theirs to fill. A race,
+  // a runoff or the special election after a vacancy decides it, and handing it
+  // to a popular politician who never stood would discard the vote.
+  const ballot = await electionsCollection(db).findOne(
+    {
+      countryId,
+      electionType: { $in: ["president", "special_president"] },
+      status: { $ne: "cancelled" },
+    },
+    { projection: { _id: 1 } }
+  );
+  if (ballot) return false;
 
   const govCol = getGovernmentFormationsCollection(db);
   const gov = await govCol.findOne({ _id: countryId });

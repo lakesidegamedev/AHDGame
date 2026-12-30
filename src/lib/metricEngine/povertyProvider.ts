@@ -6,10 +6,11 @@ import type { PovertyPolicyInput } from "./rules/poverty";
 
 export async function loadPovertyPolicyInputs(
   db: Db,
-  input: { worldId: string; turn: number; regions: readonly { _id: string; countryId: string }[] }
+  input: { worldId: string; turn: number; regions: readonly { _id: string; countryId: string }[] },
+  laws?: Awaited<ReturnType<typeof loadMetricLawDelivery>>
 ): Promise<Map<string, PovertyPolicyInput>> {
   if (!input.worldId || !input.regions.length) return new Map();
-  const { programs, settlements } = await loadMetricLawDelivery(db, input);
+  const { programs, settlements } = laws ?? (await loadMetricLawDelivery(db, input));
   return new Map(
     input.regions.map((region) => [
       region._id,

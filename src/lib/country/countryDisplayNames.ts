@@ -57,6 +57,7 @@ const COUNTRY_NAMES: Record<CountryId, string> = {
   IR: "Iran",
   MX: "Mexico",
   ZA: "South Africa",
+  AR: "Argentina",
 };
 
 const COUNTRY_ERA_NAMES: Record<string, Partial<Record<CountryId, string>>> = {

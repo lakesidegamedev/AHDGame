@@ -8,6 +8,7 @@ import type { CreateCharacterClientViewContext } from "./CreateCharacterClient";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { formatCount } from "@/lib/ui/numbers";
 
 import { bypassNextImageOptimization } from "@/lib/images/bypassImageOptimization";
 import { ideologyLabel } from "@/lib/registration/alignment";
@@ -23,6 +24,7 @@ import { CompassLegend } from "./CompassLegend";
 import { HomeStatePicker } from "./HomeStatePicker";
 import { PartyPicker } from "./PartyPicker";
 import { CandidateFile } from "./CandidateFile";
+import { CountryLimitNotice } from "./CountryLimitNotice";
 import { OnePartyStateNotice } from "./OnePartyStateNotice";
 
 import { buildConversationSteps, type ConversationStepId } from "./conversationSteps";
@@ -93,6 +95,7 @@ export function renderCreateCharacterClientView(
     compassTouched,
     country,
     countryOptions,
+    countryPlayerCounts,
     creationInfo,
     dataLoadFailed,
     discordData,
@@ -110,6 +113,7 @@ export function renderCreateCharacterClientView(
     handleRandomize,
     handleSubmit,
     header,
+    isAdmin,
     isLoading,
     isOnePartyState,
     majorParties,
@@ -149,6 +153,7 @@ export function renderCreateCharacterClientView(
   // Rendered bare inside the wizard stage card, or wrapped in StepPanel
   // inside the all-steps flow, so neither mode nests duplicate card borders.
 
+  const fullCountries = countryOptions?.filter((o) => o.fullForNow) ?? [];
   const countryContent =
     countryOptions === undefined ? (
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -163,19 +168,32 @@ export function renderCreateCharacterClientView(
       </p>
     ) : (
       <>
+        {fullCountries.length > 0 && (
+          <CountryLimitNotice
+            fullCountries={fullCountries}
+            suggestedCountries={countryOptions.filter(
+              (o) => !o.fullForNow && creationInfo?.suggestedCountryIds.includes(o.id)
+            )}
+            onSelect={handleCountrySelect}
+          />
+        )}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {countryOptions.map((option) => {
             const selected = country === option.id;
+            const full = option.fullForNow === true;
             return (
               <button
                 key={option.id}
                 type="button"
+                disabled={full && !isAdmin}
                 onClick={() => handleCountrySelect(option.id)}
                 aria-pressed={selected}
-                className={`group flex flex-col overflow-hidden rounded-xl border bg-card text-left transition-colors ${
+                className={`group flex flex-col overflow-hidden rounded-xl border bg-card text-left transition-colors disabled:cursor-not-allowed ${
                   selected
                     ? "border-primary ring-1 ring-primary/30"
-                    : "border-card-border hover:border-primary/40"
+                    : full
+                      ? "border-card-border"
+                      : "border-card-border hover:border-primary/40"
                 }`}
               >
                 <span className="relative block h-24 w-full overflow-hidden bg-card-muted">
@@ -185,9 +203,17 @@ export function renderCreateCharacterClientView(
                     fill
                     sizes="(max-width: 640px) 100vw, 24rem"
                     unoptimized
-                    className="object-cover"
+                    className={full ? "object-cover grayscale" : "object-cover"}
                   />
-                  <span aria-hidden className="absolute inset-0 bg-black/25" />
+                  <span
+                    aria-hidden
+                    className={`absolute inset-0 ${full ? "bg-black/55" : "bg-black/25"}`}
+                  />
+                  {full && (
+                    <span className="absolute left-3 top-3 rounded-full bg-card px-2.5 py-1 text-body-sm font-semibold text-foreground">
+                      Full for now
+                    </span>
+                  )}
                 </span>
                 <span
                   className={`flex w-full items-center gap-3 p-3.5 ${
@@ -218,6 +244,17 @@ export function renderCreateCharacterClientView(
                     <span className="mt-0.5 block truncate text-body-sm text-muted">
                       {option.desc}
                     </span>
+                    <span className="mt-1 inline-flex items-center rounded-full border border-card-border bg-card-muted px-2 py-0.5 text-caption tabular-nums text-muted">
+                      {formatCount(countryPlayerCounts[option.id.toUpperCase()] ?? 0)}{" "}
+                      {(countryPlayerCounts[option.id.toUpperCase()] ?? 0) === 1
+                        ? "player"
+                        : "players"}
+                    </span>
+                    {full && (
+                      <span className="mt-1 block text-body-sm text-muted">
+                        Holds {option.activeSharePercent ?? 0}% of active players
+                      </span>
+                    )}
                   </span>
                   <span
                     className="inline-flex shrink-0 items-center gap-1 rounded-full border border-card-border bg-card-muted/50 px-2.5 py-0.5 font-mono text-body-sm font-medium text-muted"

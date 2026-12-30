@@ -17,13 +17,13 @@ function emptyDb(): Db {
   } as unknown as Db;
 }
 
-it("checks no opening size for a 2027 background country", async () => {
+it("checks the opening size of promoted 2027 EU countries", async () => {
   const checks = await checkSectors(emptyDb(), buildSeedExpectations("2027-default"));
   for (const id of ["sectors.ES.openingSize", "sectors.IE.openingSize"]) {
     expect(
       checks.find((check) => check.id === id),
       id
-    ).toBeUndefined();
+    ).toBeDefined();
   }
 });
 

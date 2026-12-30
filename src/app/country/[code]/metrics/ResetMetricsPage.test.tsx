@@ -3,11 +3,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { StrictMode } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { primaryMetricById } from "@/lib/resetMetrics/catalog";
+import { resetWorldFlagsStoreForTests } from "@/hooks/useWorldFlags";
 import { ResetMetricsPage } from "./ResetMetricsPage";
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  resetWorldFlagsStoreForTests();
 });
 
 function metric(id: string, value: number) {
@@ -44,52 +46,68 @@ function metric(id: string, value: number) {
 
 describe("v2 metrics page", () => {
   it("shows the world-bound national board in the established registry layout", async () => {
-    const fetchMock = vi.fn(async (input: string | URL | Request) => ({
-      ok: true,
-      json: async () =>
-        String(input).includes("/02")
-          ? {
-              history: [{ turn: 1, value: 25_000 }],
-              nationalValue: 25_000,
-              regions: [{ regionId: "PA", name: "Pennsylvania", value: 24_500 }],
-            }
-          : {
-              version: "v2",
-              countryId: "US",
-              scope: "national",
-              regionId: null,
-              asOfTurn: 1,
-              governanceStyle: {
-                name: "Governance Style",
-                variant: "liberal-democracy",
-                leftRight: { value: 50, label: "Centre" },
-                democraticHealth: { value: 72, label: "Functioning democracy" },
-                competition: {
-                  dominantPartyId: "dem",
-                  dominantSeatShare: 58,
-                  chambersMeasured: 2,
-                  executivePartyId: null,
-                  executiveSystem: "presidential",
-                  executiveAlignedWithLegislature: null,
-                  uninterruptedControlTurns: 0,
-                  consecutiveExecutiveTerms: 0,
-                  seatMarginPenalty: 1.8,
-                  legislativeContinuityPenalty: 0,
-                  executiveContinuityPenalty: 0,
-                  courtDominantBloc: null,
-                  courtDominantShare: 0,
-                  courtSeated: 0,
-                  courtLiberalSeats: 0,
-                  courtSwingSeats: 0,
-                  courtConservativeSeats: 0,
-                  courtUnclassifiedSeats: 0,
-                  courtPenalty: 0,
-                  penalty: 1.8,
-                },
-              },
-              metrics: [metric("02", 25_000), metric("07", 3)],
+    const fetchMock = vi.fn(async (input: string | URL | Request) => {
+      if (String(input) === "/api/world/flags") {
+        return {
+          ok: true,
+          json: async () => ({
+            resetV2Countries: [],
+            resetSystemVersions: {
+              metrics: "v2",
+              legislation: "v2",
+              cabinet: "v2",
+              demographics: "v1",
             },
-    }));
+          }),
+        };
+      }
+      return {
+        ok: true,
+        json: async () =>
+          String(input).includes("/02")
+            ? {
+                history: [{ turn: 1, value: 25_000 }],
+                nationalValue: 25_000,
+                regions: [{ regionId: "PA", name: "Pennsylvania", value: 24_500 }],
+              }
+            : {
+                version: "v2",
+                countryId: "US",
+                scope: "national",
+                regionId: null,
+                asOfTurn: 1,
+                governanceStyle: {
+                  name: "Governance Style",
+                  variant: "liberal-democracy",
+                  leftRight: { value: 50, label: "Centre" },
+                  democraticHealth: { value: 72, label: "Functioning democracy" },
+                  competition: {
+                    dominantPartyId: "dem",
+                    dominantSeatShare: 58,
+                    chambersMeasured: 2,
+                    executivePartyId: null,
+                    executiveSystem: "presidential",
+                    executiveAlignedWithLegislature: null,
+                    uninterruptedControlTurns: 0,
+                    consecutiveExecutiveTerms: 0,
+                    seatMarginPenalty: 1.8,
+                    legislativeContinuityPenalty: 0,
+                    executiveContinuityPenalty: 0,
+                    courtDominantBloc: null,
+                    courtDominantShare: 0,
+                    courtSeated: 0,
+                    courtLiberalSeats: 0,
+                    courtSwingSeats: 0,
+                    courtConservativeSeats: 0,
+                    courtUnclassifiedSeats: 0,
+                    courtPenalty: 0,
+                    penalty: 1.8,
+                  },
+                },
+                metrics: [metric("02", 25_000), metric("07", 3)],
+              },
+      };
+    });
     vi.stubGlobal("fetch", fetchMock);
     render(<ResetMetricsPage country="US" />);
     expect(await screen.findByRole("heading", { name: "United States" })).toBeTruthy();
@@ -125,7 +143,11 @@ describe("v2 metrics page", () => {
     expect(screen.getByText("1991 household relief settlement")).toBeTruthy();
     expect(screen.getByText("At equilibrium")).toBeTruthy();
     expect(screen.getByText("Pennsylvania")).toBeTruthy();
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(
+      fetchMock.mock.calls
+        .map(([input]) => String(input))
+        .filter((url) => url.startsWith("/api/country/US/reset-metrics"))
+    ).toHaveLength(2);
   });
 
   it.each([

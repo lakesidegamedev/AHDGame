@@ -67,7 +67,7 @@ describe("South Africa (ZA) 2027-default full-sim NPP country", () => {
     const pop = zaRegions2027.reduce((s, r) => s + (r.population ?? 0), 0);
     expect(pop).toBe(63_800_000);
     expect(ZA_NATIONAL_BUDGET_2027.population).toBe(pop);
-    expect(ZA_NATIONAL_BUDGET_2027.gdp).toBe(7_800_000_000_000);
+    expect(ZA_NATIONAL_BUDGET_2027.gdp).toBe(9_585_563_000_000);
 
     const partyNames = new Set(zaParties.map((p) => p.name));
     for (const seat of ZA_2027_SEATS) {

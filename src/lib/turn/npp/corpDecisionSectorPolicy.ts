@@ -10,6 +10,7 @@ import type { NppDecisionConstraint } from "@/lib/corporations/nppOperatorTeleme
 import {
   type PlacementSignals,
   type CommodityPriceRatioFn,
+  plantShortageScore,
   sectorShortageScore,
   computeMacroProductionPolicy,
   sectorInputPressure,
@@ -31,7 +32,11 @@ import { glutStaggerEligible } from "@/lib/turn/npp/cohort";
 import { chooseNppStrategyRetool } from "@/lib/turn/npp/strategyRetooling";
 import { pushNppWageUpdates } from "@/lib/turn/npp/nppWagePolicy";
 import { ceoCompetenceProfile } from "@/lib/corporations/rules/ceoCompetence";
-import { decideNppSectorPricing } from "@/lib/turn/npp/rules/nppPricingPolicy";
+import {
+  decideNppSectorPricing,
+  sectorCostPlusToMarketRatio,
+} from "@/lib/turn/npp/rules/nppPricingPolicy";
+import { isParentDirectedPricingProtected } from "@/lib/turn/npp/rules/parentDirectedPricing";
 import { nppSoldShare } from "@/lib/turn/npp/rules/fundedSellThrough";
 import { soldShareWorldOfDecision } from "@/lib/turn/npp/corpDecisionTypes";
 import type { CeoArchetypeModifiers } from "@/lib/npp/ceoArchetype";
@@ -372,10 +377,11 @@ export function applyNppSectorPolicies({
       if (divestedSectorIds.includes(sp.sector._id)) continue;
       if (newlyMothballedIds.has(sp.sector._id.toString())) continue;
       if (sp.sector.mothballed === true) continue;
+      if (isParentDirectedPricingProtected(sp.sector, ctx.turn)) continue;
       const sectorCountryId = sp.sector.countryId ?? corp.countryId;
       const soldShare = nppSoldShare(sp.sector, soldShareWorld);
-      const outputShortageScore = sectorShortageScore(
-        sp.sector.sectorType,
+      const outputShortageScore = plantShortageScore(
+        sp.sector,
         sectorCountryId,
         (commodity, cid) =>
           placementSignals?.statePriceRatioOf?.(commodity, sp.sector.stateId) ??
@@ -388,6 +394,16 @@ export function applyNppSectorPolicies({
           placementSignals?.statePriceRatioOf?.(commodity, sp.sector.stateId) ??
           priceRatioOf(commodity, cid)
       );
+      const marketUnitPriceOf = placementSignals?.marketUnitPriceOf;
+      const costPlusToMarketRatio =
+        marketUnitPriceOf && sp.sector.producerSettlement
+          ? sectorCostPlusToMarketRatio({
+              settlement: sp.sector.producerSettlement,
+              markup: sp.sector.pricingPosture ?? sp.sector.effectivePosture ?? 0,
+              marketUnitPriceOf: (commodity) =>
+                marketUnitPriceOf(commodity, sectorCountryId, sp.sector.stateId),
+            })
+          : null;
       const pricing = decideNppSectorPricing({
         sectorType: sp.sector.sectorType,
         mothballed: false,
@@ -399,6 +415,7 @@ export function applyNppSectorPolicies({
         inputPressure,
         marginPct: sp.margin,
         pricingStepScale: competence.pricingStepScale,
+        costPlusToMarketRatio,
         ...(ctx.groupSupplyNeeds
           ? {
               groupSupplyTarget: evaluateGroupSupplySectorStatus(

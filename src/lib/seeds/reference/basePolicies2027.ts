@@ -44,6 +44,7 @@ import { twRegions2027 } from "@/lib/countries/tw/data/twRegions2027";
 import { saRegions2027 } from "@/lib/countries/sa/data/saRegions2027";
 import { irRegions2027 } from "@/lib/countries/ir/data/irRegions2027";
 import { mxRegions2027 } from "@/lib/countries/mx/data/mxRegions2027";
+import { arRegions2027 } from "@/lib/countries/ar/data/arRegions2027";
 import { zaRegions2027 } from "@/lib/countries/za/data/zaRegions2027";
 
 export const COUNTRY_POLICY_CONFIGS_2027: Record<string, CountryPolicyConfig> = {
@@ -916,5 +917,11 @@ export const COUNTRY_POLICY_CONFIGS_2027: Record<string, CountryPolicyConfig> = 
     defaults: {},
     optionIndexes: {},
     regions: zaRegions2027,
+  },
+  ar: {
+    nationalStateId: "ar_national",
+    defaults: {},
+    optionIndexes: {},
+    regions: arRegions2027,
   },
 };

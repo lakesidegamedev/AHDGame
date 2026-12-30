@@ -30,7 +30,7 @@ const run = (overrides: Partial<typeof input> & { durationTurns?: number } = {})
 
 describe("foreign operation policy mutation", () => {
   it("creates, deduplicates and removes a policy under the economic fence", async () => {
-    expect(await run({ durationTurns: 4 })).toEqual({ ok: true, changed: true });
+    expect(await run({ durationTurns: 4 })).toMatchObject({ ok: true, changed: true });
     expect(db.collection("foreignOperationsRestrictions").docs[0]).toMatchObject({
       createdTurn: 10,
       expiresTurn: 14,
@@ -42,9 +42,9 @@ describe("foreign operation policy mutation", () => {
     expect(fenceEconomicTurn).toHaveBeenCalledTimes(4);
   });
   it("allows an expired policy to be created again", async () => {
-    expect(await run({ durationTurns: 4 })).toEqual({ ok: true, changed: true });
+    expect(await run({ durationTurns: 4 })).toMatchObject({ ok: true, changed: true });
     await db.collection("gameState").updateOne({ _id: "current" }, { $set: { currentTurn: 14 } });
-    expect(await run({ durationTurns: 2 })).toEqual({ ok: true, changed: true });
+    expect(await run({ durationTurns: 2 })).toMatchObject({ ok: true, changed: true });
     expect(db.collection("foreignOperationsRestrictions").docs).toHaveLength(1);
     expect(db.collection("foreignOperationsRestrictions").docs[0]).toMatchObject({
       createdTurn: 14,

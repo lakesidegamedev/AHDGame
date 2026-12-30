@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 import { useParams } from "next/navigation";
@@ -36,12 +36,12 @@ import {
   isCompetitionSeat,
   type CabinetTabId,
 } from "./cabinetTabs";
-import { FOREIGN_AFFAIRS_POSITION_BY_COUNTRY } from "@/lib/constants/internationalOrganizations";
 import {
   getCabinetMechanics,
   getCabinetPositions,
   getCabinetPositionGroup,
 } from "@/lib/constants/cabinetMechanics";
+import { mechanicsForYear } from "@/lib/cabinet/rules/postCommandCabinet";
 import { resolveEstatePortfolio } from "@/lib/cabinet/rules/estates";
 import { resolveEnergyPosition } from "@/lib/constants/cabinetEnergy";
 import { resolveInfraPosition } from "@/lib/cabinet/rules/infra";
@@ -162,7 +162,12 @@ export default function CabinetOfficePage() {
   const currencySymbol = CURRENCY_SYMBOLS[COUNTRY_CURRENCY_MAP[countryId as CountryId]] ?? "$";
 
   const { data, loading, error, refetch } = useCabinetOffice(countryCode, positionId);
-  const mechanics = getCabinetMechanics(countryId, positionId);
+  const canonicalMechanics = getCabinetMechanics(countryId, positionId);
+  const liveYear = data?.liveYear ?? null;
+  const mechanics = useMemo(
+    () => canonicalMechanics && mechanicsForYear(countryId, canonicalMechanics, liveYear),
+    [canonicalMechanics, countryId, liveYear]
+  );
   const positionConfig = getCabinetPositions(countryId).find((p) => p.id === positionId);
   const identity = getCabinetIdentity(countryId);
 
@@ -307,15 +312,11 @@ export default function CabinetOfficePage() {
     allocationsAvailable,
   });
   const isFinance = isFinanceMinister(countryId, positionId);
-  const isForeign = isForeignMinister(positionId);
+  const isForeign = isForeignMinister(countryId, positionId);
   const isTrade = TRADE_MINISTER_POSITION_BY_COUNTRY[countryId as CountryId] === positionId;
   const flagshipLabel = tabs.find((t) => t.id === "flagship")?.label ?? "Programs";
   const isDefense = isDefenseMinister(positionId);
   const isIntelligence = isIntelligenceMinister(positionId);
-  // The foreign PORTFOLIO, which every country with a foreign ministry has — not
-  // `isForeign`, which gates the Foreign Relations tab and is capped at US/UK/JP.
-  const holdsForeignPortfolio =
-    FOREIGN_AFFAIRS_POSITION_BY_COUNTRY[countryId as CountryId] === positionId;
   const hasForce = isDefense && Boolean(data.forceSummary);
   const regions = data.regionData.map((r) => ({ id: r.regionId, name: r.regionName }));
   const estatePortfolio = resolveEstatePortfolio(countryId, positionId);
@@ -693,7 +694,7 @@ export default function CabinetOfficePage() {
                 </>
               )}
 
-              {activeTab === "overview" && holdsForeignPortfolio && (
+              {activeTab === "overview" && isForeign && (
                 <div className="mb-4">
                   <PeacePanel
                     countryCode={countryCode}

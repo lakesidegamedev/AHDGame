@@ -25,7 +25,12 @@ import type { ResetTreasuryCashTarget } from "@/lib/resetFinance/treasuryTarget"
 import { ledgerEntriesCollection } from "@/lib/db/repositories/ledgerEntries";
 import { boundSession, withSessionDb } from "@/lib/db/sessionDb";
 import { representedCashDelta } from "@/lib/banking/rules/representedCashDelta";
-import { claimAtFiscalScale, fiscalScaleCouponOrder } from "@/lib/budget/rules/fiscalScale";
+import { claimAtFiscalScale } from "@/lib/budget/rules/fiscalScale";
+import {
+  planSovereignCouponInstallment,
+  sovereignCouponHasPlayerHolder,
+  sovereignCouponSettlementOrder,
+} from "@/lib/banking/rules/sovereignCoupons";
 import { checkBalancedTransfer } from "@/lib/banking/rules/invariants";
 import {
   BankStageBatchGuardMiss,
@@ -279,6 +284,9 @@ export async function loadCouponTargetReadiness(
       if (!holder.id) return false;
       const collection = targetCollection(holder.kind);
       if (!collection || !foundIds.get(collection)?.has(holder.id)) return false;
+      if (holder.kind === "character" || holder.kind === "imperial") {
+        return Boolean(holder.personalBalancePath);
+      }
       if (holder.kind !== "corporation") return true;
       const corp = corporationsById.get(holder.id);
       if (!corp) return false;
@@ -333,20 +341,48 @@ export function planSovereignCouponWaveBudget(
 ): (CouponWaveBudget & { poolCreditLocal: number }) | undefined {
   if (prepared.skipped || prepared.batches.length || prepared.priorMoves.length || !(cash > 0))
     return;
+  if (prepared.claimProgressById && prepared.claimProgressById.size > 0) return;
   const byId = new Map(prepared.claims.map((claim) => [claim.id, claim]));
   for (const { record, saved } of prepared.fresh)
-    if (saved?.settledTurn === undefined) byId.set(record._id, saved?.claim ?? record.claim);
-  const claims = [...byId.values()].sort((a, b) => a.dueTurn - b.dueTurn);
+    if (saved?.settledTurn === undefined) {
+      if ((saved?.paidLocal ?? 0) > 0) return;
+      byId.set(record._id, saved?.claim ?? record.claim);
+    }
+  const claims = sovereignCouponSettlementOrder(
+    [...byId.values()].sort((a, b) => a.dueTurn - b.dueTurn)
+  );
   const payable =
     fiscalScale === undefined
       ? claims
-      : fiscalScaleCouponOrder(claims.map((claim) => claimAtFiscalScale(claim, fiscalScale)));
+      : claims.map((claim) => claimAtFiscalScale(claim, fiscalScale));
   const grouped: FundedSovereignCouponClaim[] = [];
   const singles: BankingTransition[] = [];
   let poolCredit = 0;
   let available = cash;
+  let blockedOnPlayerArrears = false;
   for (const claim of payable) {
-    if (!prepared.readyClaimIds.has(claim.id) || claim.amountLocal > available) continue;
+    if (!prepared.readyClaimIds.has(claim.id)) continue;
+    const isPlayer = sovereignCouponHasPlayerHolder(claim);
+    if (!isPlayer && blockedOnPlayerArrears) break;
+    if (claim.amountLocal > available) {
+      if (isPlayer) {
+        if (
+          available > 0 &&
+          planSovereignCouponInstallment({
+            claim,
+            alreadyPaidLocal: 0,
+            availableCashLocal: available,
+            allowPartial: true,
+          })
+        ) {
+          // Hand off to the per-budget lane so full claims and the partial
+          // paydown settle in order without widening the wave transaction.
+          return;
+        }
+        blockedOnPlayerArrears = true;
+      }
+      continue;
+    }
     if (grouped.length && claim.currencyCode !== grouped[0]!.currencyCode) return;
     if (grouped.length >= 2000) continue;
     try {

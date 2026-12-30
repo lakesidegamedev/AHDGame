@@ -502,7 +502,7 @@ describe("BoardTab", () => {
     );
     expect(await screen.findByText("Closes in 2 turns")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /CEO appointment/ }));
-    expect(await screen.findByText("Closes in 3 turns")).toBeTruthy();
+    expect(await screen.findByText("Closes at T564.")).toBeTruthy();
   });
 
   it("shows a saved resolution vote and hides its vote buttons", async () => {

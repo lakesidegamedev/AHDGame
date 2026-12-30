@@ -95,6 +95,7 @@ const URGENT_TYPES: ReadonlySet<NotificationType> = new Set([
   "corp_nationalization_risk",
   "corp_hostile_takeover_available",
   "corp_nationalization_notice",
+  "corp_licence_action",
   "impeachment_convicted",
   "treaty_defence_invoked",
   "union_busting_attempted",

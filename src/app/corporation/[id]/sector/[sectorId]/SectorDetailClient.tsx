@@ -7,7 +7,10 @@ import { useEffect, useCallback, useRef, useState } from "react";
 import { trackAction } from "@/lib/observability/actionBreadcrumb";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { PARENT_DIRECTED_STRATEGY_PROTECTION_TURNS } from "@/lib/constants/sectorStrategyTypes";
+import {
+  PARENT_DIRECTED_PRICING_PROTECTION_TURNS,
+  PARENT_DIRECTED_STRATEGY_PROTECTION_TURNS,
+} from "@/lib/constants/sectorStrategyTypes";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import BackButton from "@/components/BackButton";
@@ -961,7 +964,7 @@ function SectorDetailPageBody({ initialSectorData }: SectorDetailClientProps) {
                     outputCount={commodities?.supplies.length}
                     outputs={commodities?.supplies}
                     onOpenPricing={
-                      managesOperations
+                      managesOperations || parentDirection != null
                         ? () => {
                             setFocusPricing(true);
                             setActiveTab("operations");
@@ -1065,11 +1068,30 @@ function SectorDetailPageBody({ initialSectorData }: SectorDetailClientProps) {
                 >
                   {parentDirection.parentName}
                 </Link>
-                . As its parent&apos;s CEO you can change this sector&apos;s strategy.
-                {parentDirection.protectedUntilTurn != null &&
-                (gameTurn?.currentTurn ?? 0) < parentDirection.protectedUntilTurn
-                  ? ` The AI manager keeps your choice until turn ${parentDirection.protectedUntilTurn}.`
-                  : ` The AI manager keeps a strategy you choose for ${PARENT_DIRECTED_STRATEGY_PROTECTION_TURNS} turns.`}
+                . As its parent&apos;s CEO you can change this sector&apos;s strategy and pricing.
+                {(() => {
+                  const turnNow = gameTurn?.currentTurn ?? 0;
+                  const stratUntil =
+                    parentDirection.protectedUntilTurn != null &&
+                    turnNow < parentDirection.protectedUntilTurn
+                      ? parentDirection.protectedUntilTurn
+                      : null;
+                  const priceUntil =
+                    parentDirection.pricingProtectedUntilTurn != null &&
+                    turnNow < parentDirection.pricingProtectedUntilTurn
+                      ? parentDirection.pricingProtectedUntilTurn
+                      : null;
+                  if (stratUntil != null && priceUntil != null) {
+                    return ` The AI manager keeps your strategy until turn ${stratUntil} and your pricing until turn ${priceUntil}.`;
+                  }
+                  if (stratUntil != null) {
+                    return ` The AI manager keeps your strategy until turn ${stratUntil}, and keeps pricing you set for ${PARENT_DIRECTED_PRICING_PROTECTION_TURNS} turns.`;
+                  }
+                  if (priceUntil != null) {
+                    return ` The AI manager keeps your pricing until turn ${priceUntil}, and keeps a strategy you choose for ${PARENT_DIRECTED_STRATEGY_PROTECTION_TURNS} turns.`;
+                  }
+                  return ` The AI manager keeps a strategy you choose for ${PARENT_DIRECTED_STRATEGY_PROTECTION_TURNS} turns and pricing for ${PARENT_DIRECTED_PRICING_PROTECTION_TURNS} turns.`;
+                })()}
               </p>
             )}
 
@@ -1088,6 +1110,7 @@ function SectorDetailPageBody({ initialSectorData }: SectorDetailClientProps) {
                 corporationId={corpId}
                 sectorId={sectorId}
                 isCeo={managesOperations}
+                canEditPricing={managesOperations || parentDirection != null}
                 pricing={pricing}
                 operatingProfit={financials?.profit ?? null}
                 isMothballed={plants?.mothballed === true}
@@ -1096,6 +1119,14 @@ function SectorDetailPageBody({ initialSectorData }: SectorDetailClientProps) {
                 }
                 inventory={plants?.truth?.inventory}
                 sectorLabel={sector.displayName || sector.sectorLabel}
+                onPricingSaved={(untilTurn) => {
+                  if (parentDirection && typeof untilTurn === "number") {
+                    dispatch({
+                      type: "SET_PARENT_DIRECTION",
+                      value: { ...parentDirection, pricingProtectedUntilTurn: untilTurn },
+                    });
+                  }
+                }}
               />
             )}
 

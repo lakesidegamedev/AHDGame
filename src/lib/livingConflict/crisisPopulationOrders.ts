@@ -11,7 +11,7 @@ import { getFederalBudgetCollection } from "@/lib/db/collections/federalBudget";
 import { getGameStateCollection } from "@/lib/db/collections/gameState";
 import { ensureDemographicWorldEpoch } from "@/lib/demographics/worldEpoch";
 import type { ConflictCivilianLossOrder } from "./rules/civilianLoss";
-import { loadRefugeeAdmissionAuthorization } from "./refugeeReception";
+import { loadRefugeeAdmissionAuthorization } from "./refugeeAdmission";
 import type { RefugeeReceptionOrder } from "./rules/refugeeReception";
 import { crisesCollection } from "@/lib/db/repositories/crises";
 

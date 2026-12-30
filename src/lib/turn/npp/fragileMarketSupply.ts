@@ -48,7 +48,8 @@ export async function loadNppPlacementSignals(
   statePriceRatioOf: NonNullable<PlacementSignals["statePriceRatioOf"]>,
   globalSectors?: readonly CorporateSector[],
   corporations?: readonly Corporation[],
-  fxByCurrency?: ReadonlyMap<CurrencyCode, number>
+  fxByCurrency?: ReadonlyMap<CurrencyCode, number>,
+  marketUnitPriceOf?: PlacementSignals["marketUnitPriceOf"]
 ): Promise<PlacementSignals> {
   const extractionSectors = sectors.filter((sector) => sector.sectorType === "extraction");
   const [capacity, eraUnitScale, config, gameState, revenueAnchorOf] = await Promise.all([
@@ -132,6 +133,7 @@ export async function loadNppPlacementSignals(
 
   return {
     statePriceRatioOf,
+    ...(marketUnitPriceOf ? { marketUnitPriceOf } : {}),
     // No capacity document means an uncapped legacy state, not an exhausted
     // deposit. A present document with no resources still resolves to 0.
     extractionHeadroomOf: (stateId) => extractionHeadroomByState.get(stateId) ?? 1,

@@ -12,7 +12,7 @@ import { buildPartyTurnoutTargetCatalog } from "@/lib/demographics/partyTurnoutT
 import { useTurnoutTargetSections } from "@/hooks/useTurnoutTargetSections";
 import { getMessageStyle } from "@/lib/utils/formattersCore";
 import type { StatePartyData } from "./types";
-import { fmt } from "./helpers";
+import { useFmt } from "./helpers";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import {
   getEffectivePlayerPayoutCap,
@@ -121,6 +121,7 @@ export function FundraisingManagementSection({
   sortedMembers,
   totalBudgetPct,
 }: FundraisingManagementSectionProps) {
+  const fmt = useFmt();
   // Distinct officers on THIS state party. The per-turn payout ceiling
   // rises once two are seated, and each treasury is judged on its own
   // oversight rather than the national party's.

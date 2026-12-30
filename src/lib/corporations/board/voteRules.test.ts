@@ -19,13 +19,13 @@ import {
 } from "./voteRules";
 
 describe("board vote timing rules", () => {
-  it("keeps a vote open for the minimum six turns", () => {
-    expect(BOARD_VOTE_MIN_TURNS).toBe(6);
-    expect(boardVoteReady(10, 15)).toBe(false);
-    expect(boardVoteReady(10, 16)).toBe(true);
-    expect(boardVoteResolvesTurn(10)).toBe(16);
-    expect(boardVoteTurnsRemaining(10, 13)).toBe(3);
-    expect(boardVoteTurnsRemaining(10, 16)).toBe(0);
+  it("keeps a vote open for the minimum three turns", () => {
+    expect(BOARD_VOTE_MIN_TURNS).toBe(3);
+    expect(boardVoteReady(10, 12)).toBe(false);
+    expect(boardVoteReady(10, 13)).toBe(true);
+    expect(boardVoteResolvesTurn(10)).toBe(13);
+    expect(boardVoteTurnsRemaining(10, 11)).toBe(2);
+    expect(boardVoteTurnsRemaining(10, 13)).toBe(0);
   });
 
   it("lets legacy votes without an open turn resolve", () => {

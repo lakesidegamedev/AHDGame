@@ -36,31 +36,93 @@ export default async function MacroNationPage({
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <Link href="/world" className="text-body-sm text-primary hover:underline">
-            Back to World Map
-          </Link>
-          <h1 className="mt-1 text-heading font-bold">{data.displayName}</h1>
-          <p className="text-body-sm text-muted capitalize">
-            {data.regionLabel} |{" "}
-            {data.economicSystem === "planned" ? "Planned Economy" : "Market Economy"} |{" "}
-            {data.entityId}
-          </p>
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-card-border bg-card p-5 shadow-card">
+        <div className="flex items-center gap-4">
+          {data.flagUrl && (
+            <img
+              src={data.flagUrl}
+              alt={`${data.displayName} flag`}
+              className="h-14 w-20 shrink-0 rounded-md border border-card-border object-cover shadow-sm"
+            />
+          )}
+          <div>
+            <Link href="/world" className="text-body-sm text-primary hover:underline">
+              Back to World Map
+            </Link>
+            <div className="mt-1 flex flex-wrap items-center gap-2.5">
+              <h1 className="text-heading font-bold">{data.displayName}</h1>
+              {data.isAtWar && (
+                <span className="rounded-full border border-danger/50 bg-danger/15 px-2.5 py-0.5 text-caption font-semibold uppercase tracking-wide text-danger">
+                  At War
+                </span>
+              )}
+            </div>
+            <p className="text-body-sm text-muted capitalize">
+              {data.regionLabel} |{" "}
+              {data.economicSystem === "planned" ? "Planned Economy" : "Market Economy"} |{" "}
+              {data.entityId}
+            </p>
+          </div>
         </div>
         {data.registeredCountryPath && (
           <Link
             href={data.registeredCountryPath}
-            className="rounded-lg border border-card-border bg-card px-4 py-2 text-body-sm font-medium hover:border-primary"
+            className="rounded-lg border border-card-border bg-background px-4 py-2 text-body-sm font-medium hover:border-primary"
           >
             View national overview
           </Link>
         )}
       </div>
 
+      <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="rounded-xl border border-card-border bg-card p-3.5">
+          <div className="text-caption uppercase tracking-wide text-muted">Capital</div>
+          <div className="mt-1 text-body font-semibold text-foreground">
+            {data.capital ?? "Unlisted"}
+          </div>
+        </div>
+        <div className="rounded-xl border border-card-border bg-card p-3.5">
+          <div className="text-caption uppercase tracking-wide text-muted">Currency</div>
+          <div className="mt-1 text-body font-semibold text-foreground">
+            {data.currencyCode
+              ? `${data.currencyCode} (${data.currencyName ?? data.currencyCode})`
+              : "Standard"}
+          </div>
+        </div>
+        <div className="rounded-xl border border-card-border bg-card p-3.5">
+          <div className="text-caption uppercase tracking-wide text-muted">Government</div>
+          <div className="mt-1 text-body font-semibold text-foreground">
+            {data.governmentLabel ?? "Sovereign State"}
+          </div>
+        </div>
+        <div className="rounded-xl border border-card-border bg-card p-3.5">
+          <div className="text-caption uppercase tracking-wide text-muted">United Nations</div>
+          <div className="mt-1 text-body font-semibold text-foreground">{data.unStatus}</div>
+        </div>
+      </section>
+
+      {data.activeConflicts.length > 0 && (
+        <section className="rounded-xl border border-danger/40 bg-danger/10 p-4 space-y-2">
+          <h2 className="text-body-lg font-semibold text-danger">Active Conflicts</h2>
+          <ul className="space-y-1.5 text-body-sm">
+            {data.activeConflicts.map((conflict) => (
+              <li key={conflict.id} className="flex flex-wrap items-center justify-between gap-2">
+                <Link
+                  href={`/world/conflicts/${conflict.conflictId}`}
+                  className="font-medium text-foreground underline-offset-2 hover:underline"
+                >
+                  {conflict.name}
+                </Link>
+                <span className="capitalize text-muted">{formatLabel(conflict.status)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-body-sm text-amber-200">
-        Background nation: trade and diplomacy are open, and private sector construction is disabled
-        here.
+        Background nation profile: economy, resources, alliances, trade, and diplomacy are tracked
+        live here. Full domestic political simulation is planned under the 1.25 expansion.
       </div>
 
       <section className="rounded-xl border border-card-border bg-card p-5">
@@ -125,6 +187,12 @@ export default async function MacroNationPage({
             </div>
           )}
         </dl>
+        {data.provenance === "sourced-scale" && (
+          <p className="mt-3 text-body-sm text-muted">
+            The opening population and economy come from public data. The other values are
+            estimates.
+          </p>
+        )}
         {data.provenance === "estimated-background" && (
           <p className="mt-3 text-body-sm text-muted">
             Values are coarse simulation estimates for world trade and diplomacy.

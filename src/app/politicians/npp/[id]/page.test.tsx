@@ -14,7 +14,9 @@ const { findNpp, findGameState, findCandidates, findEndorsements, findAuth } = v
   findAuth: vi.fn(),
 }));
 
-vi.mock("@/lib/mongodb", () => ({ getDb: async () => ({}) }));
+vi.mock("@/lib/mongodb", () => ({
+  getDb: async () => ({ collection: () => ({ findOne: findGameState }) }),
+}));
 vi.mock("@/lib/auth", () => ({ getAuthUserWithCharacter: findAuth }));
 vi.mock("@/lib/db/repositories/npps", () => ({
   nppsCollection: () => ({
@@ -120,6 +122,29 @@ describe("NppProfilePage", () => {
 
     renderPage(await NppProfilePage({ params: Promise.resolve({ id: "1" }) }));
     expect(screen.getByText(expected)).toBeTruthy();
+  });
+
+  it("shows campaign funds in euros for an Italian NPP in a euro-adopted world", async () => {
+    findAuth.mockResolvedValue(null);
+    findGameState.mockResolvedValue({
+      currentTurn: 800,
+      currentYear: 2027,
+      startingYear: 2027,
+      preset: "2027-default",
+    });
+    findCandidates.mockResolvedValue([]);
+    findEndorsements.mockResolvedValue([]);
+    findNpp.mockResolvedValue({
+      _id: "npp1",
+      countryId: "IT",
+      homeState: "LOM",
+      name: "Test Politician",
+      party: "independent",
+      funds: 1_500_000,
+    });
+
+    renderPage(await NppProfilePage({ params: Promise.resolve({ id: "1" }) }));
+    expect(screen.getByText("€1.5M")).toBeTruthy();
   });
 
   it("renders disclosures once, omits boilerplate, and formats memory without raw float scores", async () => {

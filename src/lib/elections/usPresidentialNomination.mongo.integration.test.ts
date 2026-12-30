@@ -605,9 +605,7 @@ describe.skipIf(!uri)("US presidential nomination on isolated Mongo", () => {
       candidacyException: "us_presidential_primary",
     } as Omit<ElectionCandidate, "_id">;
     await expect(fileUsDualCandidacy(db, candidate, 2)).resolves.toHaveProperty("insertedId");
-    await db
-      .collection("elections")
-      .updateOne({ _id: president }, { $set: { endTurn: 2 } });
+    await db.collection("elections").updateOne({ _id: president }, { $set: { endTurn: 2 } });
     await expect(
       fileUsDualCandidacy(db, { ...candidate, characterId: new ObjectId() }, 2)
     ).rejects.toThrow();

@@ -116,7 +116,7 @@ export const IR_CONFIG: CountryConfig = {
   usdExchangeRate: 1 / 42_000,
   currencyCode: "IRR",
   fiscalYearStartTurnInYear: 40,
-  financeMinisterCabinetId: "minister_of_economic_affairs_and_finance",
+  financeMinisterCabinetId: "minister_of_finance",
   status: "coming-soon",
   tagline:
     "A sanctioned Middle Eastern energy and industrial power balancing factional politics, regional deterrence, and persistent inflation.",
@@ -312,8 +312,8 @@ export const IR_MILITARY_BRANCHES: Branch[] = [
 ];
 
 export const IR_CABINET_SEAT_IDS = {
-  energy: undefined,
-  infrastructure: undefined,
+  energy: "minister_of_environment",
+  infrastructure: "minister_of_works_housing",
   defense: "minister_of_defence",
   foreignAffairs: "minister_of_foreign_affairs",
   tradeMinister: "minister_of_trade_industry",

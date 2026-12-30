@@ -10,6 +10,8 @@ interface WorldMapTooltipProps {
   showClickHint?: boolean;
   /** Overrides the default "Click to enter" line while comparison mode is on. */
   clickHint?: string;
+  /** Shows an "At war" badge when the hovered country is in an active conflict. */
+  isAtWar?: boolean;
 }
 
 /** Availability labels arrive title-cased from the shared resolver; the tooltip reads them in sentence case. */
@@ -32,6 +34,7 @@ export default function WorldMapTooltip({
   corpsCount,
   showClickHint,
   clickHint,
+  isAtWar,
 }: WorldMapTooltipProps) {
   return (
     <div
@@ -42,7 +45,14 @@ export default function WorldMapTooltip({
         transform: "translateY(-50%)",
       }}
     >
-      <span className="text-body font-semibold">{countryLabel}</span>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-body font-semibold">{countryLabel}</span>
+        {isAtWar && (
+          <span className="rounded-full border border-danger/50 bg-danger/15 px-1.5 py-0.5 text-body-sm font-semibold uppercase tracking-wide text-danger">
+            At war
+          </span>
+        )}
+      </div>
       <span className="text-muted">{SENTENCE_CASE_STATUS[access.label] ?? access.label}</span>
       {access.econOnly && (
         <span className="text-muted">Browse every page. You cannot act here yet.</span>

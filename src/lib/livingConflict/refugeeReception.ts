@@ -9,21 +9,18 @@ import type { FederalBudget } from "@/lib/db/types/budget";
 import type { State } from "@/lib/db/types/state";
 import type { LivingConflictState } from "./types";
 import { NATIONAL_SCOPE_IDS } from "@/lib/constants/nationalScope";
-import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import { ensureDemographicWorldEpoch } from "@/lib/demographics/worldEpoch";
 import { completeCrisisPopulationOrders } from "./crisisPopulationOutbox";
+import { loadRefugeeAdmissionAuthorization } from "./refugeeAdmission";
+import { completeWarRefuge, loadPendingWarRefuge } from "./warRefuge";
 import {
-  REFUGEE_ADMISSION_LAW_IDS,
-  refugeeAdmissionAuthorization,
   refugeeServiceCostsByCountry,
-  type RefugeeAdmissionAuthorization,
   type RefugeeReceptionOrder,
   type RefugeeReceptionResult,
 } from "./rules/refugeeReception";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
-import { enactedLawsCollection } from "@/lib/db/repositories/enactedLaws";
 import { crisisInteractionsCollection } from "@/lib/db/repositories/crisisInteractions";
 import { livingConflictsCollection } from "@/lib/db/repositories/livingConflicts";
 import { refugeeReceptionHistoryCollection } from "@/lib/db/repositories/refugeeReceptionHistory";
@@ -55,33 +52,6 @@ async function ensureRefugeeReceptionIndexes(db: Db): Promise<void> {
     indexReadiness.set(db, ready);
   }
   await ready;
-}
-
-/** The host's enacted asylum and border laws, folded into an admission multiplier. */
-export async function loadRefugeeAdmissionAuthorization(
-  db: Db,
-  countryId: string
-): Promise<RefugeeAdmissionAuthorization> {
-  const laws = await enactedLawsCollection(db)
-    .find(
-      {
-        scope: "national",
-        repealedAt: { $exists: false },
-        legislationTypeId: { $in: [...REFUGEE_ADMISSION_LAW_IDS] },
-        ...(countryId === COUNTRY_CONFIGS.US.id
-          ? { $or: [{ countryId }, { countryId: { $exists: false } }] }
-          : { countryId }),
-      },
-      { projection: { legislationTypeId: 1, policyOptionIndex: 1, enactedAt: 1 } }
-    )
-    .toArray();
-  return refugeeAdmissionAuthorization(
-    laws.map((law) => ({
-      legislationTypeId: law.legislationTypeId,
-      policyOptionIndex: law.policyOptionIndex,
-      enactedAt: law.enactedAt instanceof Date ? law.enactedAt.getTime() : Number.NaN,
-    }))
-  );
 }
 
 const AUTO_CLIMATE_ORIGIN_PRIORITY = [
@@ -243,7 +213,8 @@ export async function loadPendingRefugeeReceptions(
     .toArray();
   if (interactions.length > 2000)
     throw new Error("Refugee response backlog exceeds the safe batch limit");
-  return interactions.flatMap((interaction) =>
+  const fromWars = await loadPendingWarRefuge(db, worldEpochId, turn);
+  const fromInteractions = interactions.flatMap((interaction) =>
     (interaction.leaderResponses ?? []).flatMap((response) => {
       const order = response.refugeeReceptionOrder;
       return order?.status === "pending" &&
@@ -253,6 +224,7 @@ export async function loadPendingRefugeeReceptions(
         : [];
     })
   );
+  return [...fromInteractions, ...fromWars];
 }
 
 /** Frozen population results and their fiscal obligation finish before the flow receipt completes. */
@@ -287,7 +259,11 @@ export async function materializeRefugeeReceptionResults(
     throw new Error("Refugee reception history write was not confirmed");
   const crisisResults = results.filter((result) => result.origin === "crisis");
   await completeCrisisPopulationOrders(db, { civilianLoss: [], reception: crisisResults });
-  const interactionResults = results.filter((result) => result.origin !== "crisis");
+  await completeWarRefuge(
+    db,
+    results.filter((result) => result.origin === "war")
+  );
+  const interactionResults = results.filter((result) => result.origin === undefined);
   if (interactionResults.length === 0) return;
   const completed = await crisisInteractionsCollection(db).bulkWrite(
     interactionResults.map((result) => ({

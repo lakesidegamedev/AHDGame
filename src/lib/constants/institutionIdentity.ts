@@ -46,6 +46,7 @@ import { SA_IDENTITY } from "@/lib/countries/sa/identity";
 import { IR_IDENTITY } from "@/lib/countries/ir/identity";
 import { MX_IDENTITY } from "@/lib/countries/mx/identity";
 import { ZA_IDENTITY } from "@/lib/countries/za/identity";
+import { AR_IDENTITY } from "@/lib/countries/ar/identity";
 
 /**
  * Institution identity overlays for the country-pages masthead family
@@ -135,6 +136,7 @@ export const EXECUTIVE_TEXT: Record<CountryId, IdentityText> = {
   IR: IR_IDENTITY.executiveText,
   MX: MX_IDENTITY.executiveText,
   ZA: ZA_IDENTITY.executiveText,
+  AR: AR_IDENTITY.executiveText,
 };
 
 import { getEraCountryIdentity } from "@/lib/countries/eraIdentities";
@@ -198,6 +200,7 @@ export const POLICY_TEXT: Record<CountryId, IdentityText> = {
   IR: IR_IDENTITY.policyText,
   MX: MX_IDENTITY.policyText,
   ZA: ZA_IDENTITY.policyText,
+  AR: AR_IDENTITY.policyText,
 };
 
 export function getPolicyIdentity(countryId: CountryId, preset?: string): InstitutionIdentity {

@@ -129,7 +129,7 @@ describe("submitSectorPurchase", () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(outcome.errorText).toBe(
-      "This sector has secured construction and cannot be acquired yet (CONFLICT)"
+      "This sector has secured construction and cannot be acquired yet"
     );
     expect(outcome.refreshed?.forSaleInfo?.eligible).toBe(false);
   });
@@ -151,7 +151,7 @@ describe("submitSectorPurchase", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(outcome.refreshed).toBeNull();
     expect(outcome.errorText).toBe(
-      "This market is state-controlled and closed to private companies. (FORBIDDEN)"
+      "This market is state-controlled and closed to private companies."
     );
   });
 
@@ -170,7 +170,7 @@ describe("submitSectorPurchase", () => {
       fetchImpl: fetchMock as unknown as typeof fetch,
     });
     expect(outcome.refreshed).toBeNull();
-    expect(outcome.errorText).toBe("The total changed. Refresh the quote. (CONFLICT)");
+    expect(outcome.errorText).toBe("The total changed. Refresh the quote.");
   });
 });
 

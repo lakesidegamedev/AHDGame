@@ -43,6 +43,7 @@ import {
   INTERNATIONAL_ORGANIZATIONS,
   INTERNATIONAL_ORGANIZATION_ORDER,
   SANCTIONS_DURATION_TURNS,
+  UN_SECURITY_COUNCIL_P5,
 } from "@/lib/constants/internationalOrganizations";
 import { getAllCountryAccess } from "@/lib/countryAccess";
 import type { OrgMemberId, ProposalVoteRecord } from "@/lib/db/types/internationalOrganization";
@@ -1098,9 +1099,9 @@ async function resolveExpiredOrganizationLegislation(
           currentTurn
         );
         const uniqueVotes = dedupeOrganizationVotes(item.votes as ProposalVoteRecord[]);
-        // The UN's founding members hold a permanent-member veto; no other org does.
-        const permanentMembers =
-          item.organizationId === "UN" ? INTERNATIONAL_ORGANIZATIONS.UN.foundingMembers : [];
+        // Real P5 Security Council permanent members (human and full-sim AI/NPP alike)
+        // hold binding hard vetoes on UN resolutions.
+        const permanentMembers = item.organizationId === "UN" ? [...UN_SECURITY_COUNCIL_P5] : [];
         const approved = resolutionPasses({
           type: item.type,
           members,

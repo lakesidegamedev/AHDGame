@@ -727,6 +727,14 @@ export async function fileAcceptedSlateRows(ctx: NPPContext): Promise<SlateFilin
         continue;
       }
       if (activeCandidacy && activeCandidacy.electionId.toString() !== election._id.toString()) {
+        // A carried-forward auto-filled row is turn-loop persistence, not a chair
+        // reassignment order. It must not pull an NPP out of a race they already
+        // stand in (for example a chair-filed provincial seat when a new snap
+        // race opens). Leave the existing candidacy alone and release the row.
+        if (row.autoFilled === true) {
+          queueSkipped(row, "in_other_race");
+          continue;
+        }
         // Slate assignments are chair-issued reassignment orders. When an NPP is
         // already filed elsewhere, the next filing pass moves them out of the
         // old race before seating them in the newly assigned one so the chair's

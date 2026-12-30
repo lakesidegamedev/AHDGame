@@ -1,3 +1,4 @@
+import { arLegislationTypes } from "@/lib/countries/ar/data/arLegislationTypes";
 import type { LegislationType } from "@/lib/db/types/legislation";
 import { successorTaxTypes } from "@/lib/resetLegislation/successorTaxTypes";
 import { expandIncomeTaxTypes } from "@/lib/budget/incomeTaxCatalog";
@@ -103,11 +104,12 @@ const rawLegislationTypes: LegislationType[] = [
   ...auLegislationTypes,
   ...krLegislationTypes,
   ...twLegislationTypes,
-  // 2027 Realpolitik country-specific statute books (SA, IR, MX, ZA).
+  // 2027 Realpolitik country-specific statute books (SA, IR, MX, ZA, AR).
   ...saLegislationTypes,
   ...irLegislationTypes,
   ...mxLegislationTypes,
   ...zaLegislationTypes,
+  ...arLegislationTypes,
 ];
 
 /**

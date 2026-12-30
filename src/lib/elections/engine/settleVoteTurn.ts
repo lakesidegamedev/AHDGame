@@ -1,3 +1,5 @@
+import { hasManifestoCampaign } from "@/lib/elections/manifestos/campaigns";
+import { governingManifestoRecordForTurn } from "@/lib/elections/manifestos/deliveryRecord";
 import { cumulativeVoteShares } from "@/lib/elections/rules/cumulativeVoteShares";
 import { tallyPublicationFilter } from "@/lib/elections/tallyPublication";
 import { russianDumaVoteTotals } from "@/lib/countries/ru/rules/assemblyVoteIncrement";
@@ -257,12 +259,26 @@ export async function settleVoteTurn(context: AccumulateVoteTurnStageContext): P
     }
   }
 
+  // Judged on the last finished campaign, never the one being counted now.
+  const pledgeRecord =
+    context.isGeneralElection &&
+    hasManifestoCampaign(context.electionCountryId, context.election.electionType)
+      ? await governingManifestoRecordForTurn(
+          context.db,
+          context.electionCountryId,
+          (context.election.endTurn ?? context.turnNumber) - 1,
+          context.turnNumber
+        )
+      : null;
   const manifestoMultipliers = await resolveElectionManifestoMultipliers(context.db, {
     countryId: context.electionCountryId,
     electionId: context.electionId,
     election: context.election,
     isGeneralElection: context.isGeneralElection,
     groups: deriveGroupLeans(context.effElectorate),
+    ...(pledgeRecord
+      ? { priorDeliveryByParty: { [pledgeRecord.party]: pledgeRecord.delivery } }
+      : {}),
   });
 
   // Runtime one-party flag for the FPTP spoiler gate, so a mid-game conversion
@@ -286,6 +302,10 @@ export async function settleVoteTurn(context: AccumulateVoteTurnStageContext): P
     {
       includeInfluenceInAppeal: false,
       useNationalInfluenceForReach: false,
+      nationalPresidentialBallot:
+        context.isGeneralElection &&
+        context.stateId === context.electionCountryId &&
+        context.election.electionType === "president",
       votingSystem: context.state.votingSystem ?? "fptp",
       isGeneralElection: context.isGeneralElection,
       isOnePartyState,

@@ -981,6 +981,107 @@ describe("getCorporationSectorDetail with a euro-country sibling", () => {
     ).toBe(false);
   });
 
+  it("exposes pricing asks, mode, and pricingProtectedUntilTurn to a directing parent CEO on funded worlds", async () => {
+    const parentId = new ObjectId();
+    const subId = new ObjectId();
+    const parentCeoUserId = new ObjectId();
+    const sectorId = new ObjectId();
+    const { getAuthUser } = await import("@/lib/auth");
+    vi.mocked(getAuthUser).mockResolvedValueOnce({
+      userId: parentCeoUserId.toHexString(),
+    } as Awaited<ReturnType<typeof getAuthUser>>);
+
+    db.collectionMocks.corporations.findOne.mockImplementation(async (query: { _id?: ObjectId }) =>
+      query?._id && query._id.equals(parentId)
+        ? {
+            _id: parentId,
+            sequentialId: 1,
+            name: "Parent Corp",
+            userId: parentCeoUserId,
+            ceoVacant: false,
+          }
+        : {
+            _id: subId,
+            sequentialId: 2,
+            name: "Managed Sub",
+            userId: new ObjectId("000000000000000000000000"),
+            ceoType: "npp",
+            subsidiaryFormalizedAtTurn: 50,
+            totalShares: 1_000,
+            shareholders: [{ corporationId: parentId, shares: 1_000 }],
+            countryId: "US",
+            liquidCurrencyCode: "USD",
+          }
+    );
+    db.collectionMocks.corporateSectors.findOne.mockResolvedValue({
+      _id: sectorId,
+      corporationId: subId,
+      stateId: "WY",
+      countryId: "US",
+      sectorType: "real_estate",
+      revenue: 1_000_000,
+      pricingMode: "costPlus",
+      pricingPosture: 0,
+      parentDirectedPricing: {
+        byCorporationId: parentId,
+        byUserId: parentCeoUserId,
+        pricingMode: "market",
+        pricingPosture: 0,
+        atTurn: 968,
+        untilTurn: 1016,
+      },
+      producerSettlement: {
+        turn: 968,
+        producedUnits: 100,
+        offeredUnits: 100,
+        soldUnits: 100,
+        inputsConsumed: 50_000,
+        labourPaid: 50_000,
+        products: [
+          {
+            commodity: "real_estate_services",
+            book: "state:WY",
+            producedUnits: 100,
+            offeredUnits: 100,
+            soldUnits: 100,
+            revenue: 120_000,
+            askingUnitPrice: 1200,
+          },
+        ],
+      },
+    });
+    db.collection("gameState").findOne.mockResolvedValue({
+      _id: "current",
+      currentTurn: 968,
+      worldEpochId: "epoch-1",
+    });
+    db.collection("gameConfig").findOne.mockResolvedValue({
+      marketSystemMode: "plants",
+      explicitPlantCostsEnabled: false,
+      producerMarketLiveFromTurn: 1,
+    });
+
+    const response = await getCorporationSectorDetail(
+      new Request(`http://localhost/api/corporations/2/sectors/${sectorId.toHexString()}`),
+      { params: Promise.resolve({ id: "2", sectorId: sectorId.toHexString() }) }
+    );
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(db.collectionMocks.corporateSectors.findOne).toHaveBeenNthCalledWith(
+      1,
+      { _id: sectorId, corporationId: subId },
+      { projection: {} }
+    );
+    expect(data.parentDirection).toMatchObject({
+      parentName: "Parent Corp",
+      pricingProtectedUntilTurn: 1016,
+    });
+    expect(data.pricing.pricingMode).toBe("costPlus");
+    expect(data.pricing.asks).toHaveLength(1);
+    expect(data.pricing.asks[0].askingUnitPrice).toBe(1200);
+  });
+
   it("returns 404 when the sector is missing", async () => {
     const corporationId = new ObjectId();
     const sectorId = new ObjectId();

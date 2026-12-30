@@ -7,6 +7,7 @@ import { fetchJson } from "@/lib/observability/fetchJson";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { CrisisBoard, BoardCrisis } from "@/lib/crises/queries/crisisBoard";
 import { SovereignDebtWatchPanel } from "@/components/world/SovereignDebtWatchPanel";
+import LongTermCrisesStrip from "@/components/world/LongTermCrisesStrip";
 import type { Conflict } from "@/app/world/conflicts/_coldwar/conflicts";
 import { CrisisBoardMap } from "./CrisisBoardMap";
 import { BoardCard, ExposurePanel, RegionalGroupCard } from "./CrisisBoardCards";
@@ -183,6 +184,8 @@ function CrisisBoardPage() {
             </Link>
           )}
         </header>
+
+        <LongTermCrisesStrip />
 
         {board && (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

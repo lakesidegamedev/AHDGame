@@ -127,7 +127,7 @@ export const AU_CONFIG: CountryConfig = {
   usdExchangeRate: 1 / 1.52,
   currencyCode: "AUD",
   fiscalYearStartTurnInYear: 40,
-  financeMinisterCabinetId: "treasurer",
+  financeMinisterCabinetId: "minister_of_finance",
   status: "coming-soon",
   tagline:
     "A resource-rich Indo-Pacific democracy linking mineral exports, AUKUS security commitments, and a competitive Westminster parliament.",
@@ -163,8 +163,8 @@ export const AU_MILITARY_BRANCHES: Branch[] = [
 ];
 
 export const AU_CABINET_SEAT_IDS = {
-  energy: undefined,
-  infrastructure: undefined,
+  energy: "minister_of_environment",
+  infrastructure: "minister_of_works_housing",
   defense: "minister_of_defence",
   foreignAffairs: "minister_of_foreign_affairs",
   tradeMinister: "minister_of_trade_industry",

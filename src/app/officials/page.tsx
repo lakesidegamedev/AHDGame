@@ -49,7 +49,7 @@ export default async function OfficialsPage() {
   const [senateOfficials, states, governorOfficials] = await Promise.all([
     officialsCollection.find({ officeType: "senate" }).toArray(),
     statesCollection<Document>(db)
-      .find({}, { projection: { abbreviation: 1 } })
+      .find({ countryId: "US" }, { projection: { abbreviation: 1 } })
       .toArray(),
     officialsCollection.find({ officeType: "governor" }).toArray(),
   ]);
@@ -62,18 +62,27 @@ export default async function OfficialsPage() {
     }
   });
 
+  // Worlds with merged regions have no fifty-state roster, so only offices for
+  // states this world really has can be vacant.
+  const stateAbbreviations = states.flatMap((s) =>
+    typeof s.abbreviation === "string" && s.abbreviation ? [s.abbreviation as string] : []
+  );
+  const existingStates = new Set(stateAbbreviations);
+
   // Check for Senate vacancies
   const senateVacancies: Array<{ state: string; senateClass: number }> = [];
   US_SENATE_2020.forEach((seat) => {
-    if (seat.senateClass && !filledSeats.has(`${seat.state}-${seat.senateClass}`)) {
+    if (
+      seat.senateClass &&
+      existingStates.has(seat.state) &&
+      !filledSeats.has(`${seat.state}-${seat.senateClass}`)
+    ) {
       senateVacancies.push({
         state: seat.state,
         senateClass: seat.senateClass,
       });
     }
   });
-
-  const stateAbbreviations = states.map((s) => s.abbreviation);
 
   // Get Governor vacancies
   const governorStates = new Set(governorOfficials.map((g) => g.state));

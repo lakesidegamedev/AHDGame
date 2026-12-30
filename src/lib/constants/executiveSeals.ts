@@ -47,6 +47,7 @@ import { SA_IDENTITY } from "@/lib/countries/sa/identity";
 import { IR_IDENTITY } from "@/lib/countries/ir/identity";
 import { MX_IDENTITY } from "@/lib/countries/mx/identity";
 import { ZA_IDENTITY } from "@/lib/countries/za/identity";
+import { AR_IDENTITY } from "@/lib/countries/ar/identity";
 
 export interface ExecutiveSeal {
   src: string;
@@ -100,6 +101,7 @@ export const EXECUTIVE_SEALS: Partial<Record<CountryId, ExecutiveSeal>> = {
   IR: IR_IDENTITY.executiveSeal,
   MX: MX_IDENTITY.executiveSeal,
   ZA: ZA_IDENTITY.executiveSeal,
+  AR: AR_IDENTITY.executiveSeal,
 };
 
 import { getEraCountryIdentity } from "@/lib/countries/eraIdentities";

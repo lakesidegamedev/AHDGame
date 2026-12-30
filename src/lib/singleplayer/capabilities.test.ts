@@ -23,7 +23,8 @@ describe("buildSingleplayerCapabilities", () => {
       { id: "CA", name: "Canada" },
     ]);
     expect(era2027?.computerCountries.map((entry) => entry.id)).toContain("UK");
-    expect(era2027?.backgroundCountries.map((entry) => entry.id)).toContain("IE");
+    expect(era2027?.computerCountries.map((entry) => entry.id)).toContain("IE");
+    expect(era2027?.backgroundCountries).toEqual([]);
     for (const entry of manifest.presets.filter((preset) => !preset.seedable)) {
       expect(entry.playerCountries).toEqual([]);
       expect(entry.computerCountries).toEqual([]);

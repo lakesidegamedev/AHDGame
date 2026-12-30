@@ -17,6 +17,7 @@ import {
   TIER_ORDER,
   type CountryTier,
 } from "@/components/landing/countryTiers";
+import { GLOBE_BORDER_PALETTE } from "@/app/world/politicalMapColors";
 
 /** Sans, tight and heavy, with the era's year picked out in signal red. */
 export function BroadcastHeadline({
@@ -101,13 +102,64 @@ export function BroadcastTierKey({
   hidden,
   backgroundIsSimulated,
   counts,
+  politicalStyle = false,
 }: {
   hidden: boolean;
   /** Background Nations are the macro-simulated ones, drawn in their own colour. */
   backgroundIsSimulated: boolean;
   /** Countries per tier. When given, only these tiers are listed, each with its count. */
   counts?: Partial<Record<CountryTier, number>>;
+  /** When true, show the Paradox-style political map border legend. */
+  politicalStyle?: boolean;
 }) {
+  if (politicalStyle) {
+    const items = [
+      {
+        label: "Player country",
+        bg: "transparent",
+        border: GLOBE_BORDER_PALETTE.playerPeace,
+        dashed: false,
+      },
+      {
+        label: "Player at war",
+        bg: "transparent",
+        border: GLOBE_BORDER_PALETTE.playerWar,
+        dashed: true,
+      },
+      {
+        label: "Non-player at war",
+        bg: "transparent",
+        border: GLOBE_BORDER_PALETTE.aiWar,
+        dashed: true,
+      },
+      {
+        label: "All nations colored",
+        bg: "#6698db",
+        border: GLOBE_BORDER_PALETTE.normal,
+        dashed: false,
+      },
+    ];
+    return (
+      <ul
+        aria-hidden="true"
+        className={`mb-2.5 hidden flex-wrap justify-end gap-x-5 gap-y-1.5 transition-opacity duration-500 sm:flex ${
+          hidden ? "opacity-0" : "opacity-90"
+        }`}
+      >
+        {items.map((item) => (
+          <li key={item.label} className="inline-flex items-center gap-2">
+            <span
+              className={`h-2.5 w-3.5 shrink-0 rounded-[2px] border-2 ${item.dashed ? "border-dashed" : ""}`}
+              style={{ background: item.bg, borderColor: item.border }}
+            />
+            <span className="font-mono text-body-sm uppercase tracking-[0.12em] text-white/75">
+              {item.label}
+            </span>
+          </li>
+        ))}
+      </ul>
+    );
+  }
   const tiers = counts ? TIER_ORDER.filter((tier) => counts[tier]) : TIER_ORDER;
   return (
     <ul

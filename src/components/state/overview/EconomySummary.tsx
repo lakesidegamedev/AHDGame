@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { OverviewViewModel } from "@/lib/states/overview/types";
 import { formatGDP } from "@/lib/utils/formattersCore";
 import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";
+import { useCountryCurrencyPrefix } from "@/hooks/useCountryCurrency";
 import {
   OPERATING_SECTOR_TYPE_LABELS,
   type OperatingSectorType,
@@ -28,6 +29,7 @@ export function EconomySummary({
   vm: OverviewViewModel;
   economyHref: string;
 }) {
+  const currencyPrefix = useCountryCurrencyPrefix();
   const { economy } = vm;
   const delta = economy.gdpDeltaPct;
   const showDelta = delta !== 0;
@@ -45,7 +47,7 @@ export function EconomySummary({
           <dt className="text-body-sm text-muted">Gross state product</dt>
           <dd className="flex items-baseline gap-2">
             <span className="text-heading font-semibold tabular-nums text-foreground">
-              {economy.gdp > 0 ? formatGDP(economy.gdp, getCurrencyPrefix(vm.countryId)) : "None"}
+              {economy.gdp > 0 ? formatGDP(economy.gdp, currencyPrefix(vm.countryId)) : "None"}
             </span>
             {showDelta && (
               <span

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="BRICS">
+  <rect width="64" height="64" rx="12" fill="#0f6b4f"/>
+  <circle cx="32" cy="32" r="22" fill="none" stroke="#94cbb9" stroke-width="2"/>
+  <text x="32" y="38" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="700" letter-spacing="1" fill="#ffffff">BRICS</text>
+</svg>

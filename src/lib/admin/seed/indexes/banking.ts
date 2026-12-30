@@ -185,6 +185,17 @@ export async function seedBankingIndexes(db: Db, log: (msg: string) => void) {
     log
   );
 
+  // Lets the Treasury pass find open player-bearing arrears (including
+  // oversized claims eligible for partial paydowns) without scanning synthetic
+  // market-pool claims.
+  await ensureIndex(
+    db,
+    SOVEREIGN_COUPON_CLAIMS_COLLECTION,
+    { budgetId: 1, settledTurn: 1, "claim.holders.kind": 1 },
+    { name: "sovereignCouponClaims_budget_settled_holder_kind", background: true },
+    log
+  );
+
   // Charter-status lookups: the dead-bank loan servicer scans corporations for
   // failed/revoked charters every banking turn, and solvency/supervision passes
   // filter on active status. Sparse-ish in practice (most corporations have no

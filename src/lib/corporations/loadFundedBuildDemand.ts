@@ -2,6 +2,8 @@
  * Funded build advice reads the latest compact settlement summary in the current
  * world. loadFundedBuildDemand exposes its source turn and scoped buyer demand.
  */
+import { createDbScopedCache } from "@/lib/db/clientScopedCache";
+import { unwrapBoundDb } from "@/lib/db/sessionDbUnwrap";
 import { commodityPricesCollection } from "@/lib/db/repositories/commodityPrices";
 import { getGameStateCollection } from "@/lib/db/collections/gameState";
 import type { Db } from "mongodb";
@@ -24,10 +26,10 @@ type FundedBuildDemandResult = {
 };
 
 // Settled outcome docs for a given (worldEpochId, currentTurn) do not change within a turn.
-const fundedDemandCache = new WeakMap<
-  Db,
-  { key: string; promise: Promise<FundedBuildDemandResult | null> }
->();
+const fundedDemandCache = createDbScopedCache<{
+  key: string;
+  promise: Promise<FundedBuildDemandResult | null>;
+}>();
 
 async function loadFundedBuildDemandUncached(
   db: Db,
@@ -98,13 +100,30 @@ export async function loadFundedBuildDemand(
   if (!state?.worldEpochId || typeof state.currentTurn !== "number") return null;
 
   const key = `${state.worldEpochId}:${state.currentTurn}:${includeCapEstimates ? "1" : "0"}`;
-  const existing = fundedDemandCache.get(db);
+  // A read inside a transaction belongs to that transaction alone.
+  if (unwrapBoundDb(db) !== db)
+    return loadFundedBuildDemandUncached(db, state, includeCapEstimates);
+  const existing = fundedDemandCache.peek(db);
   if (existing && existing.key === key) return existing.promise;
 
-  const promise = loadFundedBuildDemandUncached(db, state, includeCapEstimates).catch((err) => {
-    if (fundedDemandCache.get(db)?.promise === promise) fundedDemandCache.delete(db);
-    throw err;
-  });
+  const forget = () => {
+    if (fundedDemandCache.peek(db)?.promise === promise) fundedDemandCache.delete(db);
+  };
+  const promise: Promise<FundedBuildDemandResult | null> = loadFundedBuildDemandUncached(
+    db,
+    state,
+    includeCapEstimates
+  ).then(
+    (result) => {
+      // Until this turn settles the read falls back to the last one. Do not keep that all turn.
+      if (result?.turn !== state.currentTurn) forget();
+      return result;
+    },
+    (err) => {
+      forget();
+      throw err;
+    }
+  );
   fundedDemandCache.set(db, { key, promise });
   return promise;
 }

@@ -3,6 +3,16 @@
 import { useEffect, useState } from "react";
 import { MIL_COLOR, MIL_FONT } from "../military/theme";
 import { apiErrorText } from "@/lib/errors/catalog";
+import {
+  COMMANDER_TACTICS,
+  COMMANDER_TACTIC_LABELS,
+  type CommanderTactic,
+} from "@/lib/military/rules/commanderTactics";
+import {
+  RESISTANCE_FUNDING_TIERS,
+  type OccupierPosture,
+} from "@/lib/military/rules/occupationResistance";
+import type { StrategicMissionKind } from "@/lib/military/rules/theaterFronts";
 
 const mono = MIL_FONT.mono;
 
@@ -17,6 +27,7 @@ interface ForecastView {
     airSuperiority: number;
     interdictionPct: number;
   };
+  reconBandPct?: number;
 }
 
 interface DeclarationHistoryItem {
@@ -53,6 +64,7 @@ export function ConflictActions({
   declarationHistory = [],
   ownSpectrum = "west",
   autoJoin = false,
+  frontPlan,
 }: {
   theaterId: string;
   countryCode: string;
@@ -67,8 +79,16 @@ export function ConflictActions({
   ownSpectrum?: "west" | "east" | "neutral";
   /** Whether this nation already holds a standing order to join allied offensives here. */
   autoJoin?: boolean;
+  /** Fronts already drawn in this war; an offensive can be aimed at one of them. */
+  frontPlan?: { fronts: { id: string; name: string }[] };
 }) {
+  const [frontId, setFrontId] = useState("");
   const [target, setTarget] = useState<string>(targets[0] ?? "");
+  const [tactic, setTactic] = useState<CommanderTactic>("standard");
+  const [reconLevel, setReconLevel] = useState<0 | 1 | 2>(0);
+  const [missionKind, setMissionKind] = useState<StrategicMissionKind>("standard");
+  const [posture, setPosture] = useState<OccupierPosture>("garrison");
+  const [warStatusNote, setWarStatusNote] = useState<string | null>(null);
   const [pending, setPending] = useState<string | null>(pendingTarget);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [joining, setJoining] = useState(autoJoin);
@@ -112,7 +132,7 @@ export function ConflictActions({
   // The settled projection is keyed to the request it answers, so nothing is set
   // synchronously in the effect and a slow reply for a previous target cannot
   // overwrite the current one.
-  const reqKey = projectionTarget ? `${theaterId}|${projectionTarget}` : "";
+  const reqKey = projectionTarget ? `${theaterId}|${projectionTarget}|${tactic}|${reconLevel}` : "";
   const [result, setResult] = useState<{
     key: string;
     view: ForecastView | null;
@@ -122,7 +142,11 @@ export function ConflictActions({
   useEffect(() => {
     if (!reqKey) return;
     let cancelled = false;
-    const qs = `theaterId=${encodeURIComponent(theaterId)}&targetCountry=${encodeURIComponent(projectionTarget)}`;
+    const extras =
+      tactic !== "standard" || reconLevel > 0
+        ? `&tactic=${encodeURIComponent(tactic)}&reconLevel=${reconLevel}`
+        : "";
+    const qs = `theaterId=${encodeURIComponent(theaterId)}&targetCountry=${encodeURIComponent(projectionTarget)}${extras}`;
     fetch(`${base}/battle/forecast?${qs}`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error("forecast unavailable"))))
       .then((j: ForecastView) => {
@@ -134,7 +158,27 @@ export function ConflictActions({
     return () => {
       cancelled = true;
     };
-  }, [reqKey, base, theaterId, projectionTarget]);
+  }, [reqKey, base, theaterId, projectionTarget, tactic, reconLevel]);
+
+  async function sendOccupationAction(payload: Record<string, unknown>, okMessage: string) {
+    setRefusal(null);
+    setWarStatusNote(null);
+    try {
+      const res = await fetch(`${base}/battle/occupation`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ theaterId, ...payload }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setRefusal(apiErrorText(body, "Action refused."));
+        return;
+      }
+      setWarStatusNote(okMessage);
+    } catch {
+      setRefusal("Could not reach the server.");
+    }
+  }
 
   const proj = result.key === reqKey ? result.view : null;
   const failed = result.key === reqKey && result.error;
@@ -246,7 +290,14 @@ export function ConflictActions({
       const res = await fetch(`${base}/battle/declare`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ theaterId, targetCountry: target }),
+        body: JSON.stringify({
+          theaterId,
+          targetCountry: target,
+          ...(frontId ? { frontId } : {}),
+          ...(tactic !== "standard" ? { tactic } : {}),
+          ...(reconLevel > 0 ? { reconLevel } : {}),
+          ...(missionKind !== "standard" ? { targetMission: { kind: missionKind } } : {}),
+        }),
       });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
@@ -312,6 +363,11 @@ export function ConflictActions({
       {refusal && (
         <div style={{ font: `500 10.5px ${mono}`, color: "#ff5a3c", marginBottom: 10 }}>
           {refusal}
+        </div>
+      )}
+      {warStatusNote && (
+        <div style={{ font: `500 10.5px ${mono}`, color: MIL_COLOR.green, marginBottom: 10 }}>
+          {warStatusNote}
         </div>
       )}
 
@@ -415,10 +471,169 @@ export function ConflictActions({
                 </option>
               ))}
             </select>
+            {frontPlan && frontPlan.fronts.length > 0 && (
+              <select
+                aria-label="Front to attack"
+                value={frontId}
+                onChange={(e) => setFrontId(e.target.value)}
+                style={{
+                  border: `1px solid ${MIL_COLOR.border}`,
+                  background: MIL_COLOR.inset,
+                  color: MIL_COLOR.text,
+                  borderRadius: 8,
+                  padding: "6px 10px",
+                  font: `500 11px ${mono}`,
+                }}
+              >
+                <option value="">Whole line</option>
+                {frontPlan.fronts.map((front) => (
+                  <option key={front.id} value={front.id}>
+                    {front.name}
+                  </option>
+                ))}
+              </select>
+            )}
             <button onClick={declare} style={btn("gold")}>
               Declare offensive
             </button>
           </div>
+
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              flexWrap: "wrap",
+              marginBottom: 12,
+            }}
+          >
+            <select
+              aria-label="Commander tactic"
+              value={tactic}
+              onChange={(e) => setTactic(e.target.value as CommanderTactic)}
+              style={{
+                border: `1px solid ${MIL_COLOR.border}`,
+                background: MIL_COLOR.inset,
+                color: MIL_COLOR.text,
+                borderRadius: 8,
+                padding: "5px 8px",
+                font: `500 10px ${mono}`,
+              }}
+            >
+              {COMMANDER_TACTICS.map((t) => (
+                <option key={t} value={t}>
+                  {COMMANDER_TACTIC_LABELS[t]}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Recon preparation level"
+              value={reconLevel}
+              onChange={(e) => setReconLevel(Number(e.target.value) as 0 | 1 | 2)}
+              style={{
+                border: `1px solid ${MIL_COLOR.border}`,
+                background: MIL_COLOR.inset,
+                color: MIL_COLOR.text,
+                borderRadius: 8,
+                padding: "5px 8px",
+                font: `500 10px ${mono}`,
+              }}
+            >
+              <option value={0}>Recon 0</option>
+              <option value={1}>Recon 1</option>
+              <option value={2}>Recon 2</option>
+            </select>
+            <select
+              aria-label="Strategic mission"
+              value={missionKind}
+              onChange={(e) => setMissionKind(e.target.value as StrategicMissionKind)}
+              style={{
+                border: `1px solid ${MIL_COLOR.border}`,
+                background: MIL_COLOR.inset,
+                color: MIL_COLOR.text,
+                borderRadius: 8,
+                padding: "5px 8px",
+                font: `500 10px ${mono}`,
+              }}
+            >
+              <option value="standard">Standard Offensive</option>
+              <option value="bomb_defense">Bomb Defense Industry</option>
+              <option value="bomb_energy">Bomb Energy Grid</option>
+              <option value="naval_interdict">Naval Interdiction</option>
+              <option value="amphibious">Amphibious Landing</option>
+            </select>
+            <button
+              type="button"
+              onClick={() =>
+                sendOccupationAction(
+                  { action: "set_tactic", tactic, reconLevel, ...(frontId ? { frontId } : {}) },
+                  `Defensive tactic set to ${COMMANDER_TACTIC_LABELS[tactic]}.`
+                )
+              }
+              style={btn("plain")}
+            >
+              Stage defense
+            </button>
+          </div>
+
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              flexWrap: "wrap",
+              marginBottom: 12,
+            }}
+          >
+            <select
+              aria-label="Occupation posture"
+              value={posture}
+              onChange={(e) => setPosture(e.target.value as OccupierPosture)}
+              style={{
+                border: `1px solid ${MIL_COLOR.border}`,
+                background: MIL_COLOR.inset,
+                color: MIL_COLOR.text,
+                borderRadius: 8,
+                padding: "5px 8px",
+                font: `500 10px ${mono}`,
+              }}
+            >
+              <option value="civil_admin">Civil Administration</option>
+              <option value="garrison">Garrison Control</option>
+              <option value="counterinsurgency">Counterinsurgency Sweep</option>
+            </select>
+            <button
+              type="button"
+              onClick={() =>
+                sendOccupationAction(
+                  { action: "set_posture", posture },
+                  `Occupation posture updated to ${posture.replace("_", " ")}.`
+                )
+              }
+              style={btn("plain")}
+            >
+              Set posture
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                sendOccupationAction(
+                  { action: "fund_resistance", budgetLevel: 2 },
+                  "Resistance cells funded for 12 turns."
+                )
+              }
+              style={btn("plain")}
+            >
+              Fund resistance ({Math.round(RESISTANCE_FUNDING_TIERS[2].treasuryShare * 1000) / 10}%
+              of the yearly defense budget)
+            </button>
+          </div>
+
+          {proj?.reconBandPct != null && (
+            <div style={{ font: `500 10px ${mono}`, color: MIL_COLOR.textFaint, marginBottom: 8 }}>
+              Forecast uncertainty band: +/-{proj.reconBandPct}%
+            </div>
+          )}
 
           {odds}
         </>

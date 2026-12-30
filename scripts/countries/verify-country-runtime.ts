@@ -222,11 +222,7 @@ const ECONOMY_TIER_ABSENCES: Record<string, string> = {
   NATIONAL_STATS_IDENTITY: "no row; the reader falls back to DEFAULT_STATS_IDENTITY",
   ECONOMY_TEXT: "no row; the reader falls back to DEFAULT_ECONOMY_TEXT",
   LEGISLATIVE_PROCESS: "no row; readers fall through to DEFAULT_PROCESS",
-  ESTATE_PORTFOLIO_BY_COUNTRY: "no row; seedCabinetEstates skips the country",
-  ORDERS_BY_COUNTRY: "no cabinet-orders file exists; getMinisterialOrders returns []",
   GROUPS: 'no row; getCabinetGroup falls back to "Centre" per position',
-  ENERGY_POSITION_BY_COUNTRY: "no energy seat is designated",
-  INFRA_POSITION_BY_COUNTRY: "no infrastructure seat is designated",
   ECONOMIC_BASELINES: "forex-active with no full baseline, as rateCalculation.ts names it",
   REP_ECON: "no representative economy; incomeToGdp returns its 0.8 default",
   COST_SCALE_ANCHORS: "no anchor; costScale returns 1",
@@ -280,20 +276,15 @@ const DEVOLVED_NATIONS = ["SCO", "WAL", "QC", "AB", "RTX", "RCA", "NEN"];
 const DEVOLVED_ABSENCES: Record<string, string> = {
   ...EASTERN_BLOC_ABSENCES,
   /*
-   * ⚠️ SCOTLAND AND WALES DO HAVE CABINET ORDERS, unlike the rest of the tier:
-   * `scoCabinet.ts` and `walCabinet.ts` exist and `ORDERS_BY_COUNTRY` carries
-   * both. The inherited entry is deleted rather than left to rot, and the
-   * harness fails on a stale exemption, which is how this was noticed.
+   * Devolved cabinets have orders and dedicated energy and transport seats, but
+   * no estates of their own.
    */
+  ESTATE_PORTFOLIO_BY_COUNTRY: "no row; seedCabinetEstates skips the country",
   COUNTRY_UN_MEMBER_SINCE: "a devolved nation, not a UN member in its own right",
   EXECUTIVE_SEALS: "no seal; getSeal returns null and the UI omits it",
   ORDERS_OF_BATTLE: "no armed forces of its own; getOrderOfBattle returns null",
   SOVEREIGN_CORP_LEGAL_STRUCTURE: "not sovereign, so there is no sovereign-corp structure",
 };
-delete DEVOLVED_ABSENCES.ORDERS_BY_COUNTRY;
-// Dedicated seats manage assets after independence, using the same country facts as the registries.
-delete DEVOLVED_ABSENCES.ENERGY_POSITION_BY_COUNTRY;
-delete DEVOLVED_ABSENCES.INFRA_POSITION_BY_COUNTRY;
 
 const ECONOMY_TIER = ["FR", "IT", "ES", "SE", "TR"];
 const ECONOMY_TIER_NO_CENSUS = ["GR", "AT", "FI"];
@@ -354,10 +345,6 @@ const ABSENT_UPSTREAM: Record<string, Record<string, string>> = {
     NATIONAL_ADDRESS_NAME: 'no row; the reader falls back to "Address to the Nation"',
     NATIONAL_STATS_IDENTITY: "no row; the reader falls back to DEFAULT_STATS_IDENTITY",
     LEGISLATIVE_PROCESS: "no row; readers fall through to DEFAULT_PROCESS",
-    ESTATE_PORTFOLIO_BY_COUNTRY: "no row; seedCabinetEstates skips the country",
-    ORDERS_BY_COUNTRY: "no ngCabinetOrders.ts exists; getMinisterialOrders returns []",
-    ENERGY_POSITION_BY_COUNTRY: "no energy seat is designated for Nigeria",
-    INFRA_POSITION_BY_COUNTRY: "no infrastructure seat is designated for Nigeria",
     PLAYER_PAYOUT_CAP_PER_TURN: "no payout cap is configured for Nigeria",
     NEUTRAL_FEDERAL_SALES_TAX_BY_COUNTRY: "no federal sales tax row",
     NEUTRAL_STATE_SALES_TAX_BY_COUNTRY: "no state sales tax row",
@@ -368,11 +355,7 @@ const ABSENT_UPSTREAM: Record<string, Record<string, string>> = {
     CABINET_IDENTITY: "no row; getCabinetIdentity falls back to its documented shell",
     NATIONAL_STATS_IDENTITY: "no row; the reader falls back to DEFAULT_STATS_IDENTITY",
     LEGISLATIVE_PROCESS: "no row; readers fall through to DEFAULT_PROCESS",
-    ESTATE_PORTFOLIO_BY_COUNTRY: "no row; seedCabinetEstates skips the country",
-    ORDERS_BY_COUNTRY: "no brCabinetOrders.ts exists; getMinisterialOrders returns []",
     GROUPS: 'no row; getCabinetGroup falls back to "Centre" per position',
-    ENERGY_POSITION_BY_COUNTRY: "no energy seat is designated for Brazil",
-    INFRA_POSITION_BY_COUNTRY: "no infrastructure seat is designated for Brazil",
     REP_ECON: "no representative economy; incomeToGdp returns its 0.8 default",
     PLAYER_PAYOUT_CAP_PER_TURN: "no payout cap is configured for Brazil",
     NEUTRAL_FEDERAL_SALES_TAX_BY_COUNTRY: "no federal sales tax row",
@@ -552,6 +535,7 @@ const ABSENT_BY_REGISTRY: Array<[string, string, readonly string[]]> = [
       "SA",
       "IR",
       "MX",
+      "AR",
     ],
   ],
   [
@@ -1124,11 +1108,7 @@ delete ABSENT_UPSTREAM.NEN.DEFAULT_STRATEGIC_SECTORS;
 
 const EXPANDED_2027_NPP_ABSENCES: Record<string, string> = {
   LEGISLATIVE_PROCESS: "no row; readers fall through to DEFAULT_PROCESS",
-  ESTATE_PORTFOLIO_BY_COUNTRY: "no row; seedCabinetEstates skips the country",
   GROUPS: 'no row; getCabinetGroup falls back to "Centre" per position',
-  ORDERS_BY_COUNTRY: "no cabinet-orders file exists; getMinisterialOrders returns []",
-  ENERGY_POSITION_BY_COUNTRY: "no energy seat is designated",
-  INFRA_POSITION_BY_COUNTRY: "no infrastructure seat is designated",
   CONSCRIPTION_SEED: "no row; the reader falls back to DEFAULT_POLICY",
   COUNTRY_ANCHOR: "no pre-2027 country anchor is authored",
   MEDIAN_INCOME_THRESHOLDS: "no median-income thresholds are configured",
@@ -1157,7 +1137,7 @@ const EXPANDED_2027_NPP_ABSENCES: Record<string, string> = {
     "no country-specific demographic category ids; the shared set applies",
 };
 
-for (const cc of ["IN", "AU", "KR", "TW", "SA", "IR", "MX", "ZA"]) {
+for (const cc of ["IN", "AU", "KR", "TW", "SA", "IR", "MX", "ZA", "AR"]) {
   ABSENT_UPSTREAM[cc] = {
     ...(ABSENT_UPSTREAM[cc] ?? {}),
     ...EXPANDED_2027_NPP_ABSENCES,
@@ -1201,11 +1181,29 @@ for (const cc of ["BR", ...ECONOMY_TIER, ...ECONOMY_TIER_NO_CENSUS]) {
     MECHANICS_BY_COUNTRY: "ECON_COUNTRY_CABINET_MECHANICS, shared by nine economy-tier countries",
   };
 }
-for (const cc of ["IN", "AU", "KR", "TW", "SA", "IR", "MX", "ZA"]) {
+for (const cc of ["IN", "AU", "KR", "TW", "SA", "IR", "MX", "ZA", "AR"]) {
   SHARED_UPSTREAM[cc] = {
     MECHANICS_BY_COUNTRY: "ECON_COUNTRY_CABINET_MECHANICS, shared by economy-tier countries",
     COUNTRY_SECTOR_WEIGHTS_1991:
       "sectorSeedWeights1991.ts forwards economy.sectorWeights.base for 2027-only countries",
+  };
+}
+
+/* Nigeria, the economy tier and the bloc share one order book and estate map per group. */
+for (const cc of [
+  "NG",
+  "BR",
+  ...ECONOMY_TIER,
+  ...ECONOMY_TIER_NO_CENSUS,
+  ...["IN", "AU", "KR", "TW", "SA", "IR", "MX", "ZA", "AR"],
+  ...EASTERN_BLOC,
+  ...SOVIET_REPUBLICS,
+  ...BALTIC,
+]) {
+  SHARED_UPSTREAM[cc] = {
+    ...SHARED_UPSTREAM[cc],
+    ORDERS_BY_COUNTRY: "one shared order book per cabinet family, built in cabinetOrders.ts",
+    ESTATE_PORTFOLIO_BY_COUNTRY: "one shared estate map per cabinet family",
   };
 }
 

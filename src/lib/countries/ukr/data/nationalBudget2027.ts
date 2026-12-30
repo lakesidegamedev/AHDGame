@@ -4,8 +4,11 @@ import { ukrRegions2027 } from "./ukrRegions2027";
 /**
  * Wartime 2027 Ukrainian fiscal book (continuity calibration, NOT a published
  * enacted budget). GDP and population sum directly from `ukrRegions2027`.
- * Reflects elevated defense expenditure (~26% of GDP), external grant support
- * in `otherRevenue`, and wartime debt burden (~95% of GDP) in UAH.
+ * Reflects elevated defense expenditure (~26% of GDP), external support in
+ * `otherRevenue`, and wartime debt burden (~95% of GDP) in UAH.
+ *
+ * Partners cover about a fifth of GDP: the EU's 2026-27 support loan is repaid
+ * only out of reparations, so it is booked with the grants as a receipt.
  */
 const population = ukrRegions2027.reduce((sum, r) => sum + (r.population ?? 0), 0);
 const gdp = ukrRegions2027.reduce((sum, r) => sum + (r.gdp ?? 0), 0) * 1_000_000;
@@ -31,8 +34,8 @@ export const UKR_NATIONAL_BUDGET_2027: NationalBudgetSeedConfig = {
     importValue: 0.32,
     taxableSales: 0.58,
   },
-  // Includes customs/fees plus external budget-support grants (continuity calibration).
-  otherRevenue: Math.round(gdp * 0.12),
+  // Customs and fees (~4% of GDP) plus external budget support (~20%).
+  otherRevenue: Math.round(gdp * 0.24),
   debt: {
     principal: Math.round(gdp * 0.95),
     interestRate: 0.085,

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useGameEvents } from "@/hooks/useGameEvents";
 import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";
+import { useCountryCurrencyPrefix } from "@/hooks/useCountryCurrency";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import type { NationalMacroPoint } from "@/lib/economy/rules/macroHistory";
 import { seriesChangePercent } from "@/lib/economy/rules/macroHistory";
@@ -93,6 +94,7 @@ export function NationalHistoryPanel({
   /** Current GDP shown elsewhere on the page; the headline matches it instead of lagging a turn. */
   liveGdpMillions?: number | null;
 }) {
+  const currencyPrefix = useCountryCurrencyPrefix();
   const t = useTranslations("economyHistory");
   const [metric, setMetric] = useState<MetricId>("gdp");
   const [hovered, setHovered] = useState<number | null>(null);
@@ -162,7 +164,7 @@ export function NationalHistoryPanel({
     return () => controller.abort();
   }, [countryId, metric, refreshKey, untilTurn]);
 
-  const prefix = metric === "marketCap" ? "₳" : getCurrencyPrefix(countryId);
+  const prefix = metric === "marketCap" ? "₳" : currencyPrefix(countryId);
   const color = METRIC_COLOR[metric];
   // A payload for another country is treated as absent: a refetch for a country
   // the panel has already left must not leak its numbers under the new prefix.

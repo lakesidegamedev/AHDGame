@@ -341,7 +341,7 @@ async function applySustainedBankPanic(db: Db, delta: number, countryIds: string
 }
 
 /** Lowers investor confidence, which is what prices the sovereign borrowing premium. */
-async function applyBondPressure(
+export async function applyBondPressure(
   db: Db,
   deltaBps: number,
   countryIds: string[],

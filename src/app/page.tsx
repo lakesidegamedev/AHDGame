@@ -8,6 +8,7 @@ import { getCachedLandingData } from "@/lib/landing/cachedLandingData";
 import { ANNOUNCED_2027_LAUNCH, resolveLaunchSchedule } from "@/lib/landing/rules/launchSchedule";
 import { toEraId } from "@/lib/marketing/marketedWorld";
 import { backgroundMacroFeatureIdsForPreset } from "@/lib/world/worldEntityMap";
+import { loadActiveWarCountryIds } from "@/lib/world/activeWarCountries";
 import { getMarketedWorldSafe } from "@/lib/marketing/marketedWorldServer";
 import { buildGovernmentTypeMap } from "@/lib/landing/governmentTypeMap";
 import { fetchDiscordInviteStats } from "@/lib/discord/inviteStats";
@@ -53,10 +54,13 @@ export default async function LandingPage() {
   // parallel with the cached Mongo snapshot so the community section paints
   // without a post-hydration waterfall. Failures are isolated so a DB outage
   // does not block Discord counts (and vice versa).
-  const [snapshot, discordStats, world] = await Promise.all([
+  const [snapshot, discordStats, world, activeWarCountryIds] = await Promise.all([
     getCachedLandingData().catch(() => null),
     fetchDiscordInviteStats().catch(() => null as DiscordInviteStats | null),
     getMarketedWorldSafe(),
+    getDb()
+      .then((db) => loadActiveWarCountryIds(db))
+      .catch(() => [] as string[]),
   ]);
 
   const seedYear = snapshot?.seedYear ?? 1979;
@@ -90,6 +94,7 @@ export default async function LandingPage() {
       discordStats={discordStats}
       world={world}
       backgroundMacroFeatureIds={backgroundMacroFeatureIds}
+      activeWarCountryIds={activeWarCountryIds}
       currentYear={currentYear}
       launch={launch}
       renderedAt={new Date().toISOString()}
