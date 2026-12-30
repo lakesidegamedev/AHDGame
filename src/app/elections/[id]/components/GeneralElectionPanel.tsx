@@ -59,6 +59,7 @@ export function GeneralElectionPanel({
   showCollegeSummary = true,
   showTrends = true,
   isRunoff = false,
+  runoffElectionId,
 }: {
   tally: GeneralVotes;
   candidates: CandidateDetail[];
@@ -84,6 +85,8 @@ export function GeneralElectionPanel({
   showTrends?: boolean;
   /** Second round of a two-round presidential election. */
   isRunoff?: boolean;
+  /** Set on a first round that went to a runoff; the race has no certified winner yet. */
+  runoffElectionId?: string;
 }) {
   const router = useRouter();
   const { baseRates: campaignRates } = useCurrency();
@@ -518,6 +521,7 @@ export function GeneralElectionPanel({
           countryId={countryId}
           candidates={sorted}
           tally={tally}
+          runoffElectionId={runoffElectionId}
           canEndorse={canEndorse}
           endorsedCandidateId={endorsedCandidateId}
           endorsing={endorsing}
@@ -550,7 +554,7 @@ export function GeneralElectionPanel({
           tally.contingentResult,
           evNeeded
         )
-      : isEnded
+      : isEnded && !runoffElectionId
         ? (sorted[0]?.id ?? null)
         : null;
     const winner =

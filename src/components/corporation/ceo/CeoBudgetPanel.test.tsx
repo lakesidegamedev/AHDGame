@@ -9,7 +9,7 @@
  */
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { useState } from "react";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import CeoBudgetPanel, { parseDisplayDigits } from "./CeoBudgetPanel";
 
 vi.mock("@/contexts/CurrencyContext", () => ({
@@ -282,6 +282,75 @@ describe("CeoBudgetPanel: owner-CEO sets own salary (ticket #2063)", () => {
     expect(posts[0]!.url).toBe("/api/corporations/1922/board");
     expect(posts[0]!.body).toEqual({ action: "approve_ceo_compensation", salary: 9_600 });
     expect(onRefresh).toHaveBeenCalled();
+  });
+
+  it("counts a salary edit in Change from edits and saves it with Save budgets (ticket #2078)", async () => {
+    const posts: Array<{ url: string; body: Record<string, unknown> }> = [];
+    stubBoard(ownerBoard, (url, body) => posts.push({ url, body }));
+    const onSaveSettings = vi.fn();
+    renderBudget({
+      corpId: "1922",
+      myCharacterId: "me",
+      corporation: { ceoSalary: 240 },
+      financials: { totalRevenue: 100_000, operatingIncome: 24_000 },
+      onSaveSettings,
+    });
+    const input = (await screen.findByLabelText(/CEO salary budget/)) as HTMLInputElement;
+    expect(screen.queryByText("Change from edits")).toBeNull();
+    // 400/turn = 9,600/day against 240/day stored.
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: "400" } });
+    expect(screen.getByText("Change from edits")).toBeTruthy();
+    fireEvent.click(screen.getByText("Save budgets").closest("button") as HTMLButtonElement);
+    await waitFor(() => expect(onSaveSettings).toHaveBeenCalledTimes(1));
+    expect(posts).toHaveLength(1);
+    expect(posts[0]!.url).toBe("/api/corporations/1922/board");
+    expect(posts[0]!.body).toEqual({ action: "approve_ceo_compensation", salary: 9_600 });
+  });
+
+  it("does not report budgets saved when the salary save is refused", async () => {
+    let postCount = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        if (init?.method === "POST") {
+          postCount++;
+          return { ok: false, json: async () => ({ error: "Forbidden" }) };
+        }
+        return { ok: true, json: async () => ownerBoard };
+      })
+    );
+    const onSaveSettings = vi.fn();
+    renderBudget({
+      corpId: "1922",
+      myCharacterId: "me",
+      corporation: { ceoSalary: 240 },
+      financials: { totalRevenue: 100_000 },
+      onSaveSettings,
+    });
+    const input = (await screen.findByLabelText(/CEO salary budget/)) as HTMLInputElement;
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: "400" } });
+    fireEvent.click(screen.getByText("Save budgets").closest("button") as HTMLButtonElement);
+    await waitFor(() => expect(postCount).toBe(1));
+    expect(onSaveSettings).not.toHaveBeenCalled();
+  });
+
+  it("drops a pending salary edit on Reset", async () => {
+    stubBoard(ownerBoard);
+    renderBudget({
+      corpId: "1922",
+      myCharacterId: "me",
+      corporation: { ceoSalary: 240 },
+      financials: { totalRevenue: 100_000 },
+    });
+    const input = (await screen.findByLabelText(/CEO salary budget/)) as HTMLInputElement;
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: "400" } });
+    expect(screen.getByText("Change from edits")).toBeTruthy();
+    fireEvent.click(screen.getByText("Reset"));
+    expect(screen.queryByText("Change from edits")).toBeNull();
+    expect(input.value).toBe("10");
   });
 
   it("keeps the board-chair route and no input when the corporation has a board", async () => {

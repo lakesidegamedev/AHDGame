@@ -43,22 +43,48 @@ describe("resolveElection snap navigation", () => {
       6
     );
 
-    expect(db.collection("elections").findOne).toHaveBeenCalledWith({
-      seatId: "UK-commons-LON",
-      status: { $ne: "cancelled" },
-      cycle: 6,
-    });
+    expect(db.collection("elections").findOne).toHaveBeenCalledWith(
+      {
+        seatId: "UK-commons-LON",
+        status: { $ne: "cancelled" },
+        cycle: 6,
+      },
+      {
+        sort: {
+          specialPresidentRound: -1,
+          brazilPresidentialRound: -1,
+          "russianPresidentialRound.round": -1,
+        },
+      }
+    );
   });
 
-  it("prefers the decisive round when selecting a US presidential cycle", async () => {
+  it("prefers the decisive round when selecting any presidential seat cycle", async () => {
     const db = createMockDb();
     db.collection("elections").findOne.mockResolvedValue(null);
 
+    await resolveElection(db as unknown as Db, "RU-president", { view: "full", userId: null }, 0);
     await resolveElection(db as unknown as Db, "US-president", { view: "full", userId: null }, 6);
 
     expect(db.collection("elections").findOne).toHaveBeenCalledWith(
+      { seatId: "RU-president", status: { $ne: "cancelled" }, cycle: 0 },
+      {
+        sort: {
+          specialPresidentRound: -1,
+          brazilPresidentialRound: -1,
+          "russianPresidentialRound.round": -1,
+        },
+      }
+    );
+    expect(db.collection("elections").findOne).toHaveBeenCalledWith(
       { seatId: "US-president", status: { $ne: "cancelled" }, cycle: 6 },
-      { sort: { specialPresidentRound: -1 } }
+      {
+        sort: {
+          specialPresidentRound: -1,
+          brazilPresidentialRound: -1,
+          "russianPresidentialRound.round": -1,
+        },
+      }
     );
   });
 

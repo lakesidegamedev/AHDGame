@@ -2,6 +2,7 @@
 
 import React from "react";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { RunningMateSelector } from "./RunningMateSelector";
 import { GeneralElectionPanel, GeneralElectionNoTallyPanel } from "./ElectionDetailPanels";
 import { GeneralElectionShellClient } from "./GeneralElectionShellClient";
@@ -293,18 +294,32 @@ export function GeneralPhaseView({
           <div>
             <h2 className="text-heading font-semibold">
               {localIsEnded
-                ? "Final election results"
+                ? election.presidentialRunoffId
+                  ? "First-round results"
+                  : "Final election results"
                 : isProjectedGeneral && election.electionType !== "president"
                   ? "General election — Live projection"
                   : "General election — Live tally"}
             </h2>
-            <p className="text-body-sm text-muted mt-0.5">
-              {isProjectedGeneral && election.electionType === "president"
-                ? "Votes counted by demographic reach and regional support each turn."
-                : isProjectedGeneral
-                  ? "Seats projected by demographic reach and regional support each turn."
-                  : "Votes allocated by demographic reach each turn. Final 4 turns = 25%; earlier turns = 75%."}
-            </p>
+            {election.presidentialRunoffId ? (
+              <p className="text-body-sm text-muted mt-0.5">
+                No candidate won a majority. The race went to a runoff.{" "}
+                <Link
+                  className="text-primary underline"
+                  href={`/elections/${election.presidentialRunoffId}`}
+                >
+                  View the runoff
+                </Link>
+              </p>
+            ) : (
+              <p className="text-body-sm text-muted mt-0.5">
+                {isProjectedGeneral && election.electionType === "president"
+                  ? "Votes counted by demographic reach and regional support each turn."
+                  : isProjectedGeneral
+                    ? "Seats projected by demographic reach and regional support each turn."
+                    : "Votes allocated by demographic reach each turn. Final 4 turns = 25%; earlier turns = 75%."}
+              </p>
+            )}
           </div>
         )}
 
@@ -365,6 +380,7 @@ export function GeneralPhaseView({
             countryId={(election.countryId ?? "US") as "US" | "UK" | "DE"}
             showCollegeSummary={showCollegeSummary}
             isRunoff={election.isRunoff}
+            runoffElectionId={election.presidentialRunoffId}
             showTrends={!tabbedDetail}
           />
         ) : (
