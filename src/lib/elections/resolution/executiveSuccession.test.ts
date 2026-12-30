@@ -1,19 +1,35 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { govFind, govFindOne, govBulkWrite, govUpdateOne, officialFind, promote, news } = vi.hoisted(
-  () => ({
-    govFind: vi.fn(),
-    govFindOne: vi.fn(),
-    news: vi.fn(),
-    govBulkWrite: vi.fn(),
-    govUpdateOne: vi.fn(),
-    officialFind: vi.fn(),
-    promote: vi.fn(),
-  })
-);
+const {
+  govFind,
+  govFindOne,
+  govBulkWrite,
+  govUpdateOne,
+  officialFind,
+  officialUpdateOne,
+  fullSim,
+  promote,
+  news,
+} = vi.hoisted(() => ({
+  govFind: vi.fn(),
+  govFindOne: vi.fn(),
+  news: vi.fn(),
+  govBulkWrite: vi.fn(),
+  govUpdateOne: vi.fn(),
+  officialFind: vi.fn(),
+  officialUpdateOne: vi.fn(),
+  fullSim: vi.fn(),
+  promote: vi.fn(),
+}));
 
 vi.mock("@/lib/country/countryTier", () => ({
-  getFullSimulationCountryIds: vi.fn().mockResolvedValue(["FR", "UK", "US"]),
+  getFullSimulationCountryIds: fullSim,
+}));
+vi.mock("@/lib/countryState", () => ({
+  getCountryState: vi.fn(async (_db: unknown, id: string) =>
+    id === "CA" ? { governmentType: "presidential" } : null
+  ),
+  primeCountryStates: vi.fn(),
 }));
 vi.mock("@/lib/db/collections/gameState", () => ({
   getGameStatePreset: vi.fn().mockResolvedValue(undefined),
@@ -33,7 +49,10 @@ vi.mock("@/lib/db/collections/governmentFormation", () => ({
   }),
 }));
 vi.mock("@/lib/db/collections/electedOfficials", () => ({
-  getElectedOfficialsCollection: vi.fn().mockResolvedValue({ find: officialFind }),
+  getElectedOfficialsCollection: vi.fn().mockResolvedValue({
+    find: officialFind,
+    updateOne: officialUpdateOne,
+  }),
 }));
 vi.mock("@/lib/elections/resolution/successionNews", () => ({ postSuccessionNews: news }));
 vi.mock("@/lib/turn/presidentialSuccession", () => ({
@@ -57,6 +76,7 @@ function writes(): Array<{ updateOne: { filter: { _id: string }; update: Record<
 beforeEach(() => {
   vi.clearAllMocks();
   promote.mockResolvedValue(false);
+  fullSim.mockResolvedValue(["FR", "UK", "US"]);
 });
 
 describe("processExecutiveSuccession", () => {
@@ -173,6 +193,33 @@ describe("processExecutiveSuccession", () => {
     const result = await processExecutiveSuccession(db, 120, now);
     expect(result.cleared).toBe(1);
     expect(writes()[0]!.updateOne.update).toEqual({ $unset: { succession: "" } });
+  });
+
+  it("opens the presidency and schedules an immediate fill when a presidential country has no president row", async () => {
+    fullSim.mockResolvedValue(["CA"]);
+    world([{ _id: "CA", status: "pending" }], []);
+    const dbWithCollections = { collection: () => ({}) } as never;
+    const result = await processExecutiveSuccession(dbWithCollections, 1015, now);
+    expect(officialUpdateOne).toHaveBeenCalledWith(
+      { countryId: "CA", officeType: "president" },
+      expect.objectContaining({
+        $setOnInsert: expect.objectContaining({
+          countryId: "CA",
+          officeType: "president",
+          characterId: null,
+          nppId: null,
+        }),
+      }),
+      { upsert: true }
+    );
+    expect(result.opened).toBe(1);
+    expect(writes()[0]!.updateOne.update.$set.succession).toMatchObject({
+      office: "president",
+      fill: "direct_election",
+      vacatedTurn: 1015,
+      actingUntilTurn: 1015,
+      overdue: false,
+    });
   });
 
   it("marks an open record overdue past its fill deadline", async () => {

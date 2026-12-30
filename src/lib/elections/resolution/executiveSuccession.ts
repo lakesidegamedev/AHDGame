@@ -89,9 +89,8 @@ export async function processExecutiveSuccession(
       )
     ),
   ];
-  const officeRows = await (
-    await getElectedOfficialsCollection(db)
-  )
+  const officialsCol = await getElectedOfficialsCollection(db);
+  const officeRows = await officialsCol
     .find(
       { officeType: { $in: offices } },
       { projection: { officeType: 1, countryId: 1, characterId: 1, nppId: 1 } }
@@ -105,14 +104,50 @@ export async function processExecutiveSuccession(
     const gov = govs.get(countryId);
     if (!gov) continue;
     let vacant: boolean;
+    let vacancyDueNow = false;
     if (isParliamentarySystem(config)) {
       vacant = gov.status === "pending" && !gov.pmCharacterId && !gov.pmNppId;
     } else {
       const row = officeRows.find(
         (o) => o.officeType === baseRule.office && o.countryId === countryId
       );
-      if (!row) continue;
-      vacant = row.characterId == null && row.nppId == null;
+      if (!row) {
+        // A country can reach a presidential system with no presidency row at
+        // all when its reform predates head-of-state settlement or a write
+        // failed. Without the row the vacancy is invisible and no fill is ever
+        // scheduled. Seat the empty office now and run the fill on this turn's
+        // clock: the country has already been without a president, so it
+        // should not wait out the mid-term acting period.
+        if (
+          (config.governmentType === "presidential" ||
+            config.governmentType === "semiPresidential") &&
+          baseRule.office === "president" &&
+          baseRule.fill === "direct_election"
+        ) {
+          await officialsCol.updateOne(
+            { countryId, officeType: baseRule.office },
+            {
+              $setOnInsert: {
+                countryId,
+                officeType: baseRule.office,
+                state: countryId,
+                characterId: null,
+                nppId: null,
+                party: null,
+                createdAt: now,
+                updatedAt: now,
+              },
+            },
+            { upsert: true }
+          );
+          vacancyDueNow = true;
+          vacant = true;
+        } else {
+          continue;
+        }
+      } else {
+        vacant = row.characterId == null && row.nppId == null;
+      }
     }
 
     if (!vacant) {
@@ -157,6 +192,7 @@ export async function processExecutiveSuccession(
       });
     } else if (!existing) {
       const vacancy = openExecutiveVacancy(rule, currentTurn);
+      if (vacancyDueNow) vacancy.actingUntilTurn = currentTurn;
       const state: ExecutiveSuccessionState = {
         office: rule.office,
         fill: rule.fill,
