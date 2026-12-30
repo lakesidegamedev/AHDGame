@@ -60,6 +60,7 @@ import { processCommonsByElectionWatcher } from "@/lib/elections/resolution/comm
 import { detectPreIterationComplete } from "@/lib/turn/preIterationLifecycle";
 
 import { runAutoReelectionEntry } from "@/lib/turn/autoReelectionEntry";
+import { refreshCountryLimit } from "@/lib/players/countryLimit";
 import { withdrawInactiveCandidates } from "@/lib/turn/withdrawInactiveCandidates";
 import { stateEffectsAndNationalAggregationPhase } from "@/simulation/phases/stateEffectsPhase";
 import { runHuAssemblyReform } from "@/lib/turn/huAssemblyReform";
@@ -84,6 +85,7 @@ export function getElectionResolutionAndGovernmentPhases(): TurnPhaseAdapter[] {
         await runParallelPhases(
           runtime,
           ["withdrawInactiveCandidates", () => withdrawInactiveCandidates(db, gameNow)],
+          ["countryLimitRefresh", () => refreshCountryLimit(db, gameNow)],
           [
             "candidatePartySweep",
             async () => {

@@ -29,6 +29,11 @@ interface CorpRelocation {
   bondLeverageAvailable: number;
 }
 
+interface CountryLimitInfo {
+  closed: { id: string; name: string; sharePercent: number }[];
+  suggested: string[];
+}
+
 interface RelocationStatus {
   hasParty: boolean;
   partyCountryId: string | null;
@@ -45,6 +50,8 @@ interface RelocationStatus {
   federationPendingResidenceId: string | null;
   activeCandidacies: { generalElections: number; statePartyElections: number };
   corpRelocation: CorpRelocation | null;
+  /** Countries closed to new arrivals for now. Null when every country is open. */
+  countryLimit: CountryLimitInfo | null;
 }
 
 interface RelocateButtonProps {
@@ -124,6 +131,7 @@ export function RelocateButton({
             statePartyElections: 0,
           },
           corpRelocation: data.corpRelocation ?? null,
+          countryLimit: data.countryLimit ?? null,
         });
       })
       .catch(() => setStatus(null));
@@ -159,13 +167,22 @@ export function RelocateButton({
 
   const remainingTurns = status?.remainingTurns ?? 0;
   const pendingResidenceId = status?.federationPendingResidenceId ?? null;
+  // A settlement move is assigned by the game, so the country limit does not apply.
+  const fullCountry =
+    !pendingResidenceId && isCountryChange
+      ? (status?.countryLimit?.closed.find((entry) => entry.id === targetCountryId) ?? null)
+      : null;
   const cooldownActive =
-    !pendingResidenceId && (remainingTurns > 0 || status?.cooldownRemainingDays != null);
+    !pendingResidenceId &&
+    !fullCountry &&
+    (remainingTurns > 0 || status?.cooldownRemainingDays != null);
   const cooldownLabel = pendingResidenceId
     ? "Choose new home"
-    : cooldownActive
-      ? relocationCooldownButtonLabel(remainingTurns, status?.cooldownRemainingDays ?? null)
-      : "Relocate here";
+    : fullCountry
+      ? "Full for now"
+      : cooldownActive
+        ? relocationCooldownButtonLabel(remainingTurns, status?.cooldownRemainingDays ?? null)
+        : "Relocate here";
   const cooldownWaitCopy = cooldownActive
     ? relocationCooldownWaitCopy(remainingTurns, status?.cooldownRemainingDays ?? null)
     : "";
@@ -319,6 +336,42 @@ export function RelocateButton({
         </div>
       )}
 
+      {confirming && fullCountry && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          onClick={resetConfirmState}
+        >
+          <div
+            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg border border-card-border bg-card p-6 shadow-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${fullCountry.name} is full for now`}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h3 className="text-body-lg font-semibold text-foreground">
+              {fullCountry.name} is full for now
+            </h3>
+            <p className="mt-3 text-body text-muted">
+              {fullCountry.name} holds {fullCountry.sharePercent}% of active players. Places open
+              again as players leave or go inactive.
+            </p>
+            {!!status?.countryLimit?.suggested.length && (
+              <p className="mt-3 text-body text-muted">
+                Countries with room:{" "}
+                <strong className="text-foreground">
+                  {status.countryLimit.suggested.join(", ")}
+                </strong>
+              </p>
+            )}
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Button variant="secondary" onClick={resetConfirmState}>
+                Close
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {confirming && pendingResidenceId && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
@@ -356,7 +409,7 @@ export function RelocateButton({
         </div>
       )}
 
-      {confirming && !cooldownActive && !pendingResidenceId && (
+      {confirming && !cooldownActive && !pendingResidenceId && !fullCountry && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
           onClick={() => !loading && resetConfirmState()}
