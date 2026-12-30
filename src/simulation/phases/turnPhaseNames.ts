@@ -90,6 +90,7 @@ export const BASE_TURN_PHASE_NAMES = [
   "leadershipPartyEligibility",
   "staleCandidateCleanup",
   "withdrawInactiveCandidates",
+  "countryLimitRefresh",
   "autoReelectionEntry",
   "internationalOrganizations",
   "alignment",

@@ -54,6 +54,7 @@ const INDEPENDENT_PHASES = new Set([
   "campaignFieldOffices",
   "activityLogging",
   "withdrawInactiveCandidates",
+  "countryLimitRefresh",
   "candidatePartySweep",
   "primaryResolution",
   "voteAccumulation",
