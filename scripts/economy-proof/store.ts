@@ -31,12 +31,12 @@ const git = (...args: string[]) =>
 export const resolveCommit = (ref: string) =>
   git("rev-parse", "--verify", "--end-of-options", `${ref}^{commit}`);
 
-/** Identity of everything that decides a fresh world's opening, so a seed change rebuilds it. */
+const SEED_CODE = ["seeds", "admin", "constants", "extraction", "world", "countries"];
+
+/** Identity of the code that decides a fresh world's opening, so a seed change rebuilds it. */
 export function seedKey(commit: string): string {
-  const trees = ["src/lib/seeds", "src/lib/admin", "src/lib/constants"].map((dir) =>
-    git("rev-parse", `${commit}:${dir}`)
-  );
-  return trees.map((tree) => tree.slice(0, 6)).join("");
+  const trees = SEED_CODE.map((name) => git("rev-parse", `${commit}:src/lib/${name}`));
+  return createHash("sha256").update(trees.join()).digest("hex").slice(0, 18);
 }
 
 /** Changes whenever the way a run is driven or measured does, so old runs are not reused. */

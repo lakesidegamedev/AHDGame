@@ -758,17 +758,3 @@ export function scaleRpOpeningProfile<T extends RpScalableOpeningProfile>(
     plantsPerSector,
   };
 }
-
-/**
- * Return distinct extractable resources ordered descending by unit capacity so
- * seeded extraction corporations on a 1-region nation diversify across deposits.
- */
-export function rankDistinctResourcesInState(
-  resources: Partial<Record<ExtractableResource, number>> | null | undefined
-): ExtractableResource[] {
-  if (!resources) return [];
-  return (Object.entries(resources) as [ExtractableResource, number][])
-    .filter(([, units]) => Number.isFinite(units) && units > 0)
-    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-    .map(([resource]) => resource);
-}
