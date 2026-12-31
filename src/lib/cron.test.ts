@@ -255,11 +255,26 @@ describe("cron jobs", () => {
       ).toBe(false);
     });
 
+    it("does not schedule Patreon reconciliation on a world worker without a creator token", async () => {
+      vi.stubEnv("CRON_OWNER", "worker");
+      vi.stubEnv("NODE_ENV", "production");
+      vi.stubEnv("SENTRY_ENVIRONMENT", "world");
+      vi.stubEnv("PATREON_CREATOR_TOKEN", undefined);
+      const { initializeCronJobs, PATREON_RECONCILIATION_SCHEDULE } = await import("./cron");
+      mockGetGameState.mockResolvedValue({ currentTurn: 1, isActive: true });
+      mockSchedule.mockReturnValue({ start: vi.fn(), destroy: vi.fn(), getStatus: vi.fn() } as any);
+      await initializeCronJobs();
+      expect(
+        mockSchedule.mock.calls.some(([schedule]) => schedule === PATREON_RECONCILIATION_SCHEDULE)
+      ).toBe(false);
+    });
+
     it("runs Patreon reconciliation in apply mode from the hosted worker schedule", async () => {
       vi.stubEnv("CRON_OWNER", "worker");
       vi.stubEnv("AHD_TURN_WORKER_PROCESS", "1");
       vi.stubEnv("SINGLEPLAYER", undefined);
       vi.stubEnv("NODE_ENV", "production");
+      vi.stubEnv("PATREON_CREATOR_TOKEN", "test-creator-token");
       const { initializeCronJobs, PATREON_RECONCILIATION_SCHEDULE } = await import("./cron");
       mockInitializeGameState.mockResolvedValue(undefined);
       mockGetGameState.mockResolvedValue({ currentTurn: 1, isActive: true });
