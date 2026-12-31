@@ -5,12 +5,16 @@
  *   PROOF_MONGO_URI=... tsx scripts/economy-proof/worker.ts '<job json>'
  */
 import { writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { MongoClient, type Db } from "mongodb";
 import { isLocalMongoUri, isProofDatabase } from "./rules/captureRules";
 import { readTurnReading } from "./readings";
 import type { TurnReading } from "./rules/types";
+import { readSolvedMarket, solveMarket, type SolvedMarket } from "./marketSolve";
+import { readMarketTurn, writeMarketTurn, type MarketInput, type MarketResult } from "./marketTurn";
+import type { MarketChange } from "./rules/marketChangeRules";
 
 export type ProofJob =
   | { kind: "seed"; database: string; preset: string; regionMode: "full" | "rp"; out: string }
@@ -25,7 +29,32 @@ export type ProofJob =
       config?: Record<string, unknown>;
       /** Relative wallet nudge for a placebo arm. 0 or absent leaves the world alone. */
       nudge?: { size: number; key: string };
+    }
+  /** Plays one turn up to the market and saves everything the market solver was handed. */
+  | {
+      kind: "capture";
+      database: string;
+      out: string;
+      config?: Record<string, unknown>;
+      horizon: number;
+    }
+  /** Solves saved market turns again with this checkout's solver. Needs no database. */
+  | {
+      kind: "solve";
+      turnFile: string;
+      changes: readonly (MarketChange | null)[];
+      horizon: number;
+      out: string;
     };
+
+export interface CaptureOutput extends SolvedMarket {
+  turn: number;
+}
+
+export interface SolveOutput {
+  /** One entry per requested change, in order. */
+  solved: SolvedMarket[];
+}
 
 export interface ArmOutput {
   readings: TurnReading[];
@@ -68,7 +97,12 @@ async function seedWorld(db: Db, preset: string, regionMode: "full" | "rp") {
     log: () => {},
   });
   // Audit findings leave a complete world. Anything else means part of it was never built.
-  const failures = result.failures ?? [];
+  const record = await db
+    .collection("adminLogs")
+    .findOne({ "resetRun.preset": preset }, { sort: { "resetRun.startedAt": -1 } });
+  const failures = (record?.resetRun?.failures ?? []) as { phase: string; name: string }[];
+  if (result.status === "partial" && failures.length === 0)
+    throw new Error("The reset was incomplete and did not record why");
   const unfinished = failures.filter((failure) => failure.phase !== "audit");
   for (const failure of failures) console.error("Reset finding", JSON.stringify(failure));
   if (result.status === "failed" || unfinished.length > 0)
@@ -101,13 +135,12 @@ async function nudgeCash(db: Db, nudge: { size: number; key: string }): Promise<
   );
 }
 
-async function runTurns(db: Db, job: Extract<ProofJob, { kind: "turns" }>): Promise<ArmOutput> {
-  const started = Date.now();
+async function readyWorld(db: Db, config: Record<string, unknown> | undefined) {
   await db.collection("gameConfig").updateOne(
     { _id: "default" as never },
     {
       $set: {
-        ...job.config,
+        ...config,
         simSandbox: true,
         simTurnPhaseMode: "economy-only",
         economyPauseUntilTurn: null,
@@ -118,6 +151,76 @@ async function runTurns(db: Db, job: Extract<ProofJob, { kind: "turns" }>): Prom
   await db
     .collection("gameState")
     .updateOne({ _id: "current" as never }, { $set: { isActive: true } });
+}
+
+/**
+ * The market solver is swapped for a wrapper before the turn loads it. The game's
+ * own code stays untouched, so this works on any branch. The process ends as soon
+ * as the market is solved: nothing after it is needed, and the world is a throwaway.
+ */
+async function captureMarketTurn(db: Db, job: Extract<ProofJob, { kind: "capture" }>) {
+  const started = Date.now();
+  await readyWorld(db, job.config);
+  const sectors = await db
+    .collection("corporateSectors")
+    .find({}, { projection: { sectorType: 1, strategyId: 1, countryId: 1 } })
+    .toArray();
+  const load = createRequire(path.join(process.cwd(), "package.json"));
+  const file = path.join(process.cwd(), "src/lib/market/producerMarket/production.ts");
+  const original = load(file) as { advanceProducerEconomy: (input: MarketInput) => MarketResult };
+  const solve = original.advanceProducerEconomy;
+  const wrapped = (input: MarketInput, ...rest: []) => {
+    const result = solve(input, ...rest);
+    const passes = result.planning?.passes ?? input.maximumPlanningPasses;
+    const saved = writeMarketTurn(
+      job.out,
+      { ...input, maximumPlanningPasses: passes },
+      sectors.map((row) => ({
+        id: String(row._id),
+        sectorType: String(row.sectorType),
+        strategyId: String(row.strategyId ?? "standard"),
+        countryId: String(row.countryId),
+      })),
+      result
+    );
+    const output: CaptureOutput = {
+      turn: input.turn,
+      ...readSolvedMarket(saved, result, job.horizon),
+      seconds: Math.round((Date.now() - started) / 1000),
+    };
+    writeFileSync(`${job.out}.json`, JSON.stringify(output));
+    process.exit(0);
+  };
+  const cached = load.cache[load.resolve(file)];
+  if (!cached) throw new Error("The market solver could not be watched in this checkout");
+  cached.exports = new Proxy(
+    {},
+    {
+      get: (_, key) =>
+        key === "advanceProducerEconomy" ? wrapped : Reflect.get(original, key as string),
+      has: (_, key) => key in original,
+    }
+  );
+  const { processTurn } = await fromSource<typeof import("@/lib/turnSystem")>("lib/turnSystem.ts");
+  const result = await processTurn({ force: true } as Parameters<typeof processTurn>[0]);
+  throw new Error(`The turn ended without solving a market: ${JSON.stringify(result)}`);
+}
+
+async function solveAgain(job: Extract<ProofJob, { kind: "solve" }>): Promise<SolveOutput> {
+  const { advanceProducerEconomy } = await fromSource<
+    typeof import("@/lib/market/producerMarket/production")
+  >("lib/market/producerMarket/production.ts");
+  const turn = readMarketTurn(job.turnFile);
+  return {
+    solved: job.changes.map((change) =>
+      solveMarket(advanceProducerEconomy, turn, change, job.horizon)
+    ),
+  };
+}
+
+async function runTurns(db: Db, job: Extract<ProofJob, { kind: "turns" }>): Promise<ArmOutput> {
+  const started = Date.now();
+  await readyWorld(db, job.config);
   let waiting = job.nudge && job.nudge.size > 0 ? job.nudge : undefined;
   const { processTurn } = await fromSource<typeof import("@/lib/turnSystem")>("lib/turnSystem.ts");
   const readings: TurnReading[] = [];
@@ -142,6 +245,10 @@ async function runTurns(db: Db, job: Extract<ProofJob, { kind: "turns" }>): Prom
 
 async function main() {
   const job = JSON.parse(process.argv[2] ?? "") as ProofJob;
+  if (job.kind === "solve") {
+    writeFileSync(job.out, JSON.stringify(await solveAgain(job)));
+    return;
+  }
   const uri = process.env.PROOF_MONGO_URI ?? "";
   if (!isLocalMongoUri(uri) || !isProofDatabase(job.database))
     throw new Error("Proof jobs only run on a proof world on this machine");
@@ -154,14 +261,19 @@ async function main() {
     MONGO_DB_NAME: job.database,
     AHD_TURN_ROUNDTRIP_MONITOR: "0",
     ...(job.kind === "turns" ? { SIM_RNG_SALT: job.salt } : {}),
+    ...(job.kind === "capture" ? { SIM_RNG_SALT: "capture" } : {}),
   });
-  Math.random = seededRandom(job.kind === "turns" ? job.salt : `seed:${job.preset}`);
+  Math.random = seededRandom(
+    job.kind === "turns" ? job.salt : job.kind === "seed" ? `seed:${job.preset}` : "capture"
+  );
   const client = await MongoClient.connect(url.toString());
   try {
     const db = client.db(job.database);
     if (job.kind === "seed") {
       await seedWorld(db, job.preset, job.regionMode);
       writeFileSync(job.out, JSON.stringify({ preset: job.preset }));
+    } else if (job.kind === "capture") {
+      await captureMarketTurn(db, job);
     } else {
       writeFileSync(job.out, JSON.stringify(await runTurns(db, job)));
     }

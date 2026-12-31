@@ -62,7 +62,7 @@ export async function connectLocal(): Promise<MongoClient> {
   return client;
 }
 
-function availableGigabytes(): number {
+export function availableGigabytes(): number {
   if (!existsSync("/proc/meminfo")) return 16;
   const line = readFileSync("/proc/meminfo", "utf8")
     .split("\n")
@@ -71,7 +71,7 @@ function availableGigabytes(): number {
 }
 
 /** Runs one job against the engine in `source`, in its own process. */
-function runWorker(source: string, job: ProofJob, log: string): Promise<void> {
+export function runWorker(source: string, job: ProofJob, log: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const output = createWriteStream(log);
     const child = spawn(
@@ -176,7 +176,7 @@ export async function listWorlds(client: MongoClient) {
 }
 
 /** The cached world a run starts from, built on first use. */
-async function ensureWorld(
+export async function ensureWorld(
   client: MongoClient,
   world: string,
   commit: string,

@@ -47,6 +47,24 @@ export function methodKey(): string {
   return hash.digest("hex").slice(0, 16);
 }
 
+/** Identity of the code that saves and reads a market turn, so an old copy is never misread. */
+export function quickKey(): string {
+  const hash = createHash("sha256");
+  for (const file of [
+    "worker.ts",
+    "marketTurn.ts",
+    "marketSolve.ts",
+    "marketFaults.ts",
+    "limits.ts",
+    "rules/ceilingRules.ts",
+    "rules/limitReportRules.ts",
+    "rules/marketChangeRules.ts",
+    "rules/marketSummaryRules.ts",
+  ])
+    hash.update(readFileSync(path.join(__dirname, file)));
+  return hash.digest("hex").slice(0, 16);
+}
+
 /** A clean copy of one commit, so uncommitted edits can never leak into a proof. */
 export function checkout(commit: string): string {
   const target = path.join(folder("source"), commit);
