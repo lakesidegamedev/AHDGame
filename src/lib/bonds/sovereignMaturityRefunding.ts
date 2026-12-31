@@ -67,7 +67,10 @@ import { financialTxLogCollection } from "@/lib/db/repositories/financialTxLog";
 
 export interface SovereignMaturityRefundingInput {
   /** The maturing bond; its issuer identity is copied onto the refunding issue. */
-  sourceBond: Pick<Bond, "_id" | "countryId" | "corporationId" | "issuerName">;
+  sourceBond: Pick<
+    Bond,
+    "_id" | "countryId" | "corporationId" | "issuerName" | "restructureHaircutPercent"
+  >;
   claimId: string;
   shortfallLocal: number;
   countryId: string;
@@ -215,7 +218,11 @@ export async function refundSovereignMaturityShortfall(
     cashPerUnitLocal,
   });
   if (plan.refusal) return { status: "refused", key, refusal: plan.refusal };
-  if (input.followOn && plan.cashLocal < input.shortfallLocal)
+  if (
+    (input.followOn ||
+      (input.holderEscrow && (input.sourceBond.restructureHaircutPercent ?? 0) !== 0)) &&
+    plan.cashLocal < input.shortfallLocal
+  )
     return { status: "refused", key, refusal: "no_market_capacity" };
 
   const { units, faceLocal, cashLocal } = plan;
@@ -291,8 +298,6 @@ export async function refundSovereignMaturityShortfall(
   let route: Parameters<typeof commitSovereignPrimary>[4];
   if (holderFunding) {
     const remaining = input.scopeOwedLocal - holderFunding.escrowLocal;
-    if ((input.sourceBond.restructureHaircutPercent ?? 0) !== 0 && cashLocal < input.shortfallLocal)
-      return { status: "refused", reason: "insufficient_pool_liquidity" };
     const routedLocal = Math.min(cashLocal, remaining);
     route = {
       kind: "holders",
