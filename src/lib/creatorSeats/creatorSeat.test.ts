@@ -8,7 +8,7 @@ vi.mock("@/lib/db/runRequiredTransaction", () => ({
 
 import { mintWorldAccessCodes } from "@/lib/auth/worldAccess";
 import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
-import { claimCreatorSeat, loadCreatorSeatOffer } from "./creatorSeat";
+import { claimCreatorSeat, loadCreatorSeatOffer, parliamentOffices } from "./creatorSeat";
 
 const NOW = new Date("2027-01-10T12:00:00Z");
 const HOUR = 60 * 60 * 1000;
@@ -62,6 +62,13 @@ beforeEach(async () => {
     _id: nppId,
     name: "Computer Holder",
     currentOffice: { type: "bundestag", state: "DE_ALL", seatsHeld: 40 },
+  });
+  await db.collection("elections").insertOne({
+    countryId: "DE",
+    state: "DE_ALL",
+    electionType: "bundestag",
+    status: "upcoming",
+    endTime: new Date(NOW.getTime() + 120 * HOUR),
   });
 });
 
@@ -147,21 +154,18 @@ describe("creator seat codes", () => {
     expect(await openSeats()).toEqual([]);
   });
 
-  it("withholds a seat until its race is at least two days from closing", async () => {
+  it("offers a seat only when its next race is scheduled and two days away", async () => {
     await db.collection("electedOfficials").insertOne(seat());
-    const race = {
-      countryId: "DE",
-      state: "DE_ALL",
-      electionType: "bundestag",
-      status: "upcoming",
-      endTime: new Date(NOW.getTime() + 47 * HOUR),
-    };
-    await db.collection("elections").insertOne(race);
+    const closeIn = (hours: number) =>
+      db
+        .collection("elections")
+        .updateMany({}, { $set: { endTime: new Date(NOW.getTime() + hours * HOUR) } });
+    await closeIn(47);
     expect(await openSeats()).toEqual([]);
-    await db
-      .collection("elections")
-      .updateMany({}, { $set: { endTime: new Date(NOW.getTime() + 49 * HOUR) } });
+    await closeIn(49);
     expect(await openSeats()).toHaveLength(1);
+    await db.collection("elections").deleteMany({});
+    expect(await openSeats()).toEqual([]);
   });
 
   it("works once, and only for the account that first used the code", async () => {
@@ -181,5 +185,14 @@ describe("creator seat codes", () => {
     expect(await loadCreatorSeatOffer(db, { ...ids, characterId: null })).toEqual({
       status: "needs-character",
     });
+  });
+
+  it("reads the parliament of the live era", () => {
+    const keys = (country: "RU" | "UKR" | "DE") =>
+      parliamentOffices(country, "2027-default").map((office) => office.key);
+    expect(keys("RU")).toContain("dumaDeputy");
+    expect(keys("UKR")).toEqual(["radaDeputy"]);
+    expect(keys("DE")).toEqual(["bundestag"]);
+    expect(parliamentOffices("UKR", "1991-default").map((o) => o.key)).not.toContain("radaDeputy");
   });
 });
