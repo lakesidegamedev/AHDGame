@@ -65,7 +65,7 @@ against 0.8% and 1.9% for guessing no change. Nothing is known yet about longer 
 **The scanner** is a list of SELECT statements in `rules/scanChecks.ts`. When a fault
 gets past it, add a check there.
 
-`npm run economy:proof:mcp` serves all of it to agents over stdio, or over HTTP on
+`npm run lab:mcp` starts the Lab, which serves all of it to agents over stdio, or over HTTP on
 this machine only with `--http <port>` and a token file in `ECONOMY_PROOF_TOKEN_FILE`. A server other
 people can reach should also set `ECONOMY_PROOF_SANDBOX` to a program that runs the command
 after it with no network, keys or other files, since anybody's branch can be tested there.

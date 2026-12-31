@@ -93,7 +93,7 @@
     "economy:path": "tsx scripts/economy-proof/pricePath.ts",
     "game:rule": "tsx scripts/economy-proof/ruleTest.ts",
     "game:scan": "tsx scripts/economy-proof/scan.ts",
-    "economy:proof:mcp": "tsx scripts/economy-proof/mcp.ts",
+    "lab:mcp": "tsx scripts/economy-proof/mcp.ts",
     "audit:economist:gate": "npx tsx scripts/sim/economistGate.ts",
     "sim:manufacturing-products-v2-balance": "npx tsx scripts/sim/manufacturingProductLinesV2Balance.ts",
     "ops:corporation-balance": "npx tsx scripts/ops/corporationBalanceAudit.ts --pretty",

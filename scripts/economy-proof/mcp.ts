@@ -1,5 +1,5 @@
 /**
- * Economy lab MCP: statistics, quick checks, the long view and full proofs. Long
+ * The Lab, an MCP server: statistics, quick checks, the long view and full proofs. Long
  * jobs hand back an id at once and carry on by themselves.
  *
  * Speaks over stdio, or over HTTP on this machine only with `--http <port>` and
@@ -165,7 +165,7 @@ const tools = {
   },
   game_scan: {
     description:
-      'Runs every known check for faults, odd figures and possible exploits over the whole game in seconds. "wrong" breaks a rule, "look" needs judgement. Each finding shows how many there were last time. A check listed under couldNotRun has not passed.',
+      'Copied figures, so say which turn they come from (dataFromTurn). Runs every known check for faults, odd figures and possible exploits over the whole game in seconds. "wrong" breaks a rule, "look" needs judgement. Each finding shows how many there were last time. A check listed under couldNotRun has not passed.',
     schema: scanSchema,
     run: scanGame,
   },
@@ -192,7 +192,7 @@ const tools = {
   },
   economy_quick_check: {
     description:
-      'In seconds to minutes: proves the most an economy could deliver, solves the next market with and without a change, and looks for broken rules. The change can be a branch or pull request (proposedRef, such as "#1234"), gameConfig settings (config), or a what-if with no code (change). With none of them it reports the limits of the worlds as they are, which is the check to run on a new seed.',
+      'In about a minute, or a few the first time a version of the code is used. Its answer is likely or unlikely, never proven. It proves the most an economy could deliver, solves the next market with and without a change, and looks for broken rules. The change can be a branch or pull request (proposedRef, such as "#1234"), gameConfig settings (config), or a what-if with no code (change). With none of them it reports the limits of the worlds as they are, which is the check to run on a new seed.',
     schema: quickSpecSchema,
     run: (spec: unknown) => shortJob("quick", spec),
   },
@@ -218,13 +218,13 @@ const tools = {
   },
   economy_lesson: {
     description:
-      "Save something learned the hard way, such as a prediction that turned out wrong and why. Later quick checks on the same figures show it.",
+      "Save something learned the hard way, for the next person, such as a prediction that turned out wrong and why. Later quick checks on the same figures show it.",
     schema: lessonSchema,
     run: async (lesson: z.infer<typeof lessonSchema>) => addLesson(lesson),
   },
   economy_proof_start: {
     description:
-      "Prove or refute an economy balance change on the live world and fresh seeds, without a world simulation. Name the proposed code (proposedRef: a pushed or local branch or commit), a gameConfig setting (config), or both, plus the measurable claims it must meet. Returns an id; read the answer with economy_proof_result.",
+      "Prove or refute an economy balance change on the live world and fresh seeds, without a world simulation. Heavy, and can take over an hour: start one only when a person asks for it. Name the proposed code (proposedRef: a pushed or local branch or commit), a gameConfig setting (config), or both, plus the measurable claims it must meet. Returns an id; read the answer with economy_proof_result.",
     schema: proofSpecSchema,
     async run(spec: unknown) {
       const id = `${new Date().toISOString().slice(0, 10)}-${randomUUID().slice(0, 8)}`;
@@ -296,7 +296,7 @@ async function answer(request: Request): Promise<unknown> {
       return {
         protocolVersion: request.params?.protocolVersion ?? "2024-11-05",
         capabilities: { tools: {} },
-        serverInfo: { name: "economy-proof", version: "1.0.0" },
+        serverInfo: { name: "lab", version: "1.0.0" },
       };
     case "ping":
       return {};
@@ -381,7 +381,7 @@ function serveHttp(port: number) {
       reply(200, await respond(parsed));
     });
     // Reachable from this machine only.
-  }).listen(port, "127.0.0.1", () => console.error(`Economy lab on port ${port}`));
+  }).listen(port, "127.0.0.1", () => console.error(`Lab on port ${port}`));
 }
 
 const http = process.argv.indexOf("--http");
