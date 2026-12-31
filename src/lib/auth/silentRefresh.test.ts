@@ -197,4 +197,17 @@ describe("refreshSessionPreservingIssuedAt", () => {
       reason: "invalid_iat",
     });
   });
+
+  it.each([
+    { readOnlyPreview: true, previewTicket: 7 },
+    { readOnlyPreview: true, previewSeat: true },
+    { authSource: "unified", sid: "7b0c1a52-3f0e-4f7e-9a51-0d3f8f6f4a11" },
+  ])("never re-signs a session that carries %o", async (extra) => {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const token = await sign({ iat: nowSec - 60, exp: nowSec + 540, extra });
+    await expect(refreshSessionPreservingIssuedAt(token, CLAIMS, SECRET)).resolves.toEqual({
+      ok: false,
+      reason: "not_due",
+    });
+  });
 });
