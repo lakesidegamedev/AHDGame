@@ -11,8 +11,7 @@ import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
-import { gameStateCollection } from "@/lib/db/repositories/gameState";
-import { isRpMode, isSingleRegionRpRegionId } from "@/lib/world/rp/rpModeManifest";
+import { resolveStatePartyLeadershipRoles } from "@/lib/parties/statePartyLeadershipAccess";
 
 const heroSchema = z.object({
   heroImageUrl: z
@@ -78,20 +77,14 @@ export async function POST(
       return errorResponse(404, "State party not found");
     }
 
-    const charId = authData.character._id.toString();
-    const isSingleRegionRp =
-      isSingleRegionRpRegionId(countryId, stateId) &&
-      isRpMode(
-        (
-          await gameStateCollection<{ _id: string; regionMode?: string }>(db).findOne(
-            { _id: "current" },
-            { projection: { regionMode: 1 } }
-          )
-        )?.regionMode
-      );
-    const isChair =
-      statePartyOrg.chairId?.toString() === charId ||
-      (isSingleRegionRp && party.chairId?.toString() === charId);
+    const { isChair } = await resolveStatePartyLeadershipRoles({
+      db,
+      countryId,
+      stateId,
+      party,
+      stateParty: statePartyOrg,
+      characterId: authData.character._id,
+    });
     const isAdmin = authData.isAdmin;
 
     if (!isChair && !isAdmin) {

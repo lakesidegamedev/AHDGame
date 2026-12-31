@@ -1,8 +1,7 @@
 import { loadRuntimeCountryOffices } from "@/lib/countries/runtimeOffices";
 import { getVotingUpperChamberKey } from "@/lib/countries/rules/officeLayout";
 import { NextResponse } from "next/server";
-import { gameStateCollection } from "@/lib/db/repositories/gameState";
-import { isRpMode, isSingleRegionRpRegionId } from "@/lib/world/rp/rpModeManifest";
+import { resolveStatePartyLeadershipRoles } from "@/lib/parties/statePartyLeadershipAccess";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { getDb } from "@/lib/mongodb";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
@@ -82,22 +81,14 @@ export async function GET(_request: Request, { params }: RouteParams) {
     }
 
     const characterId = authData.character._id;
-    const isSingleRegionRp =
-      isSingleRegionRpRegionId(countryId, stateId) &&
-      isRpMode(
-        (
-          await gameStateCollection<{ _id: string; regionMode?: string }>(db).findOne(
-            { _id: "current" },
-            { projection: { regionMode: 1 } }
-          )
-        )?.regionMode
-      );
-    const isChair =
-      statePartyOrg.chairId?.equals(characterId) ||
-      (isSingleRegionRp && party.chairId?.equals(characterId));
-    const isViceChair =
-      statePartyOrg.viceChairId?.equals(characterId) ||
-      (isSingleRegionRp && party.viceChairId?.equals(characterId));
+    const { isChair, isViceChair } = await resolveStatePartyLeadershipRoles({
+      db,
+      countryId,
+      stateId,
+      party,
+      stateParty: statePartyOrg,
+      characterId,
+    });
     const isAdmin = authData.isAdmin;
 
     if (!isChair && !isViceChair && !isAdmin) {
