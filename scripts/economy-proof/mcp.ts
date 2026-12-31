@@ -1,5 +1,5 @@
 /**
- * Economy proof MCP over stdio. A proof takes minutes, so `economy_proof_start`
+ * Economy proof MCP over stdio. A proof takes a while, so `economy_proof_start`
  * hands back an id at once and the run carries on by itself.
  *
  * Speaks newline-delimited JSON-RPC directly, as scripts/sim/localWorldsimMcp.ts
@@ -11,7 +11,7 @@ import { existsSync, openSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { z } from "zod";
-import { captureLive, connectLocal, listWorlds } from "./prove";
+import { connectLocal, listWorlds } from "./prove";
 import { proofSpecSchema } from "./rules/specRules";
 import { folder, readJson, REPOSITORY, writeJson } from "./store";
 
@@ -49,35 +49,48 @@ function stateOf(id: string): RunState {
   return state;
 }
 
+const runIds = () => readdirSync(folder("runs")).sort();
+
+/** Each proof already uses several cores, so agents take turns instead of piling up. */
+const MOST_AT_ONCE = 2;
+
+/** Starts prove.ts on its own, so it outlives this server and the call that asked for it. */
+function launch(id: string, request: string) {
+  const running = runIds().filter((run) => run !== id && stateOf(run).status === "running");
+  if (running.length >= MOST_AT_ONCE)
+    throw new Error(`Already running: ${running.join(", ")}. Start this one when one finishes`);
+  const directory = folder("runs", id);
+  const log = openSync(path.join(directory, "run.log"), "a");
+  const child = spawn(
+    process.execPath,
+    [
+      path.join(REPOSITORY, "node_modules/tsx/dist/cli.mjs"),
+      path.join(__dirname, "prove.ts"),
+      request,
+      id,
+    ],
+    { cwd: REPOSITORY, detached: true, stdio: ["ignore", log, log] }
+  );
+  writeJson(path.join(directory, "state.json"), {
+    status: "running",
+    message: "Starting",
+    pid: child.pid,
+  });
+  child.unref();
+}
+
 const empty = z.object({}).strict();
 
 const tools = {
   economy_proof_start: {
     description:
-      "Prove or refute an economy balance change on the live world and fresh seeds in minutes, without a world simulation. Name the proposed code (proposedRef: a pushed or local branch or commit), a gameConfig setting (config), or both, plus the measurable claims it must meet. Returns an id; read the answer with economy_proof_result.",
+      "Prove or refute an economy balance change on the live world and fresh seeds, without a world simulation. Name the proposed code (proposedRef: a pushed or local branch or commit), a gameConfig setting (config), or both, plus the measurable claims it must meet. Returns an id; read the answer with economy_proof_result.",
     schema: proofSpecSchema,
     async run(spec: unknown) {
       const id = `${new Date().toISOString().slice(0, 10)}-${randomUUID().slice(0, 8)}`;
-      const directory = folder("runs", id);
-      const file = path.join(directory, "spec.json");
+      const file = path.join(folder("runs", id), "spec.json");
       writeJson(file, spec);
-      const log = openSync(path.join(directory, "run.log"), "a");
-      const child = spawn(
-        process.execPath,
-        [
-          path.join(REPOSITORY, "node_modules/tsx/dist/cli.mjs"),
-          path.join(__dirname, "prove.ts"),
-          file,
-          id,
-        ],
-        { cwd: REPOSITORY, detached: true, stdio: ["ignore", log, log] }
-      );
-      writeJson(path.join(directory, "state.json"), {
-        status: "running",
-        message: "Starting",
-        pid: child.pid,
-      });
-      child.unref();
+      launch(id, file);
       return { id, next: "Call economy_proof_result with this id." };
     },
   },
@@ -99,7 +112,7 @@ const tools = {
     async run() {
       const client = await connectLocal();
       try {
-        const ids = readdirSync(folder("runs")).sort().slice(-20).reverse();
+        const ids = runIds().slice(-20).reverse();
         return {
           proofs: ids.map((id) => ({
             id,
@@ -116,15 +129,13 @@ const tools = {
   },
   economy_proof_refresh_live: {
     description:
-      "Replace the cached live world with the current one. Reads the economy's tables between turns and never writes to the source. Not needed before every proof; do it when the live economy has changed.",
+      "Replace the cached live world with the current one, in a few minutes. Reads the economy's tables between turns and never writes to the source. Not needed before every proof; do it when the live economy has changed. A proof still using the old copy stops with an error.",
     schema: empty,
     async run() {
-      const client = await connectLocal();
-      try {
-        return await captureLive(client);
-      } finally {
-        await client.close();
-      }
+      const id = "refresh-live";
+      if (stateOf(id).status === "running") throw new Error("A refresh is already running");
+      launch(id, "--refresh-live");
+      return { id, next: "Call economy_proof_result with this id." };
     },
   },
 } as const;

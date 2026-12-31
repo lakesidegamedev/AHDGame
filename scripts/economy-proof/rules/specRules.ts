@@ -73,10 +73,18 @@ export function planArms(spec: ProofSpec): PlannedArm[] {
   return arms;
 }
 
-/** How many runs fit at once without crowding the machine they share. */
-export function laneCount(freeGigabytes: number, idleCores: number, perRunGigabytes = 5): number {
+/**
+ * How many runs fit at once. Memory is a hard limit. Runs are low priority, so a
+ * busy machine still gets one per six cores; idle cores allow more.
+ */
+export function laneCount(
+  freeGigabytes: number,
+  cores: number,
+  load: number,
+  perRunGigabytes = 5
+): number {
   const byMemory = Math.floor((freeGigabytes - 10) / perRunGigabytes);
-  const byCores = Math.floor(idleCores / 2);
+  const byCores = Math.max(Math.floor(cores / 6), Math.floor((cores - load) / 2));
   return Math.max(1, Math.min(4, byMemory, byCores));
 }
 

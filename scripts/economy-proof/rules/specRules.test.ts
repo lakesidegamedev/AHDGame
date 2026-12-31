@@ -39,9 +39,10 @@ describe("planArms", () => {
 });
 
 describe("laneCount", () => {
-  it("runs one at a time on a busy machine and never more than four", () => {
-    expect(laneCount(12, 1)).toBe(1);
-    expect(laneCount(200, 64)).toBe(4);
+  it("is held back by memory first, then by cores, and never exceeds four", () => {
+    expect(laneCount(12, 12, 0)).toBe(1);
+    expect(laneCount(26, 12, 14)).toBe(2);
+    expect(laneCount(200, 64, 0)).toBe(4);
   });
 });
 

@@ -69,19 +69,29 @@ async function seedWorld(db: Db, preset: string) {
   if (result.status !== "succeeded") throw new Error(`The ${preset} reset ended ${result.status}`);
 }
 
-async function nudgeWallets(db: Db, nudge: { size: number; key: string }) {
-  const wallets = db.collection<{ _id: string; cash: number }>("producerEconomyAccounts");
-  const rows = await wallets.find({ cash: { $gt: 0 } }, { projection: { cash: 1 } }).toArray();
-  if (rows.length === 0) throw new Error("There are no wallets to nudge");
-  await wallets.bulkWrite(
-    rows.map((row) => ({
-      updateOne: {
-        filter: { _id: row._id },
-        update: {
-          $mul: { cash: 1 + (hash(nudge.key + row._id) % 2 === 0 ? nudge.size : -nudge.size) },
-        },
-      },
-    }))
+/**
+ * Moves every household wallet and company till by a hair. A fresh world has no
+ * wallets until its opening settles, and the opening fingerprints company cash,
+ * so there the nudge waits for the first turn that starts with wallets.
+ */
+async function nudgeCash(db: Db, nudge: { size: number; key: string }): Promise<boolean> {
+  const moveAll = async (name: string, field: string) => {
+    const holders = db.collection(name);
+    const rows = await holders.find({ [field]: { $gt: 0 } }, { projection: { _id: 1 } }).toArray();
+    if (rows.length === 0) return false;
+    const factor = (id: unknown) =>
+      1 + (hash(nudge.key + String(id)) % 2 === 0 ? nudge.size : -nudge.size);
+    await holders.bulkWrite(
+      rows.map(({ _id }) => ({
+        updateOne: { filter: { _id }, update: { $mul: { [field]: factor(_id) } } },
+      })),
+      { ordered: false }
+    );
+    return true;
+  };
+  return (
+    (await moveAll("producerEconomyAccounts", "cash")) &&
+    (await moveAll("corporations", "liquidCapital"))
   );
 }
 
@@ -102,11 +112,12 @@ async function runTurns(db: Db, job: Extract<ProofJob, { kind: "turns" }>): Prom
   await db
     .collection("gameState")
     .updateOne({ _id: "current" as never }, { $set: { isActive: true } });
-  if (job.nudge && job.nudge.size > 0) await nudgeWallets(db, job.nudge);
+  let waiting = job.nudge && job.nudge.size > 0 ? job.nudge : undefined;
   const { processTurn } = await fromSource<typeof import("@/lib/turnSystem")>("lib/turnSystem.ts");
   const readings: TurnReading[] = [];
   const failedPhases = new Set<string>();
   for (let i = 0; i < job.turns; i++) {
+    if (waiting && (await nudgeCash(db, waiting))) waiting = undefined;
     const result = await processTurn({ force: true } as Parameters<typeof processTurn>[0]);
     if (!result.success && result.turn == null) throw new Error("A turn did not run");
     const log = await db
@@ -115,6 +126,7 @@ async function runTurns(db: Db, job: Extract<ProofJob, { kind: "turns" }>): Prom
     for (const phase of (log?.failedPhases as string[] | undefined) ?? []) failedPhases.add(phase);
     readings.push(await readTurnReading(db, result.turn));
   }
+  if (waiting) throw new Error("No wallets ever appeared, so this run was never nudged");
   return {
     readings,
     failedPhases: [...failedPhases],

@@ -8,7 +8,7 @@
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { createWriteStream, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { cpus, loadavg } from "node:os";
+import { cpus, loadavg, setPriority } from "node:os";
 import path from "node:path";
 import { MongoClient } from "mongodb";
 import { DEFAULT_GUARDS, judgeProof, type Guard, type WorldRuns } from "./rules/proofRules";
@@ -93,6 +93,8 @@ function runWorker(source: string, job: ProofJob, log: string): Promise<void> {
         stdio: ["ignore", "pipe", "pipe"],
       }
     );
+    // Proofs share the machine with other work and give way to it.
+    if (child.pid) setPriority(child.pid, 10);
     child.stdout.pipe(output);
     child.stderr.pipe(output);
     const limit = setTimeout(() => child.kill("SIGKILL"), 60 * 60_000);
@@ -241,7 +243,8 @@ export async function runProof(
         turns: spec.turns,
         salt: `proof:${world.stamp.turn}`,
         config,
-        nudge: { size: arm.nudge, key: String(arm.repeat) },
+        // Each side draws its own nudges, so the two samples are independent.
+        nudge: { size: arm.nudge, key: `${arm.side}-${arm.repeat}` },
       };
       // The same version on the same world gives the same evidence, so later proofs reuse it.
       const file = path.join(
@@ -253,6 +256,9 @@ export async function runProof(
         const out = path.join(directory, `${database}.json`);
         try {
           await cloneWorld(client, world.database, database);
+          // A refresh during the proof would start later runs from a different world.
+          if ((await readStamp(client, database))?.id !== world.stamp.id)
+            throw new Error(`The ${arm.world} world was refreshed during this proof. Run it again`);
           await runWorker(
             sources[arm.side],
             { ...job, database, out },
@@ -267,7 +273,7 @@ export async function runProof(
       outputs.set(arm, readJson<ArmOutput>(file)!);
       say(`Finished ${++finished} of ${arms.length} runs`);
     };
-    const lanes = laneCount(availableGigabytes(), cpus().length - loadavg()[0]);
+    const lanes = laneCount(availableGigabytes(), cpus().length, loadavg()[0]);
     const results = await Promise.allSettled(
       Array.from({ length: lanes }, async () => {
         for (let arm = queue.shift(); arm; arm = queue.shift()) await runArm(arm);
@@ -307,18 +313,14 @@ export async function runProof(
 }
 
 async function main() {
-  if (process.argv[2] === "--refresh-live") {
-    const client = await connectLocal();
-    try {
-      console.log(JSON.stringify(await captureLive(client)));
-    } finally {
-      await client.close();
-    }
-    return;
-  }
-  const [file, id = `${new Date().toISOString().slice(0, 10)}-${randomUUID().slice(0, 8)}`] =
-    process.argv.slice(2);
-  if (!file) throw new Error("Usage: npm run economy:proof -- <spec.json> | --refresh-live");
+  const [request, named] = process.argv.slice(2);
+  if (!request) throw new Error("Usage: npm run economy:proof -- <spec.json> | --refresh-live");
+  const refresh = request === "--refresh-live";
+  const id =
+    named ??
+    (refresh
+      ? "refresh-live"
+      : `${new Date().toISOString().slice(0, 10)}-${randomUUID().slice(0, 8)}`);
   const directory = folder("runs", id);
   const state = path.join(directory, "state.json");
   const say = (message: string) => {
@@ -326,11 +328,17 @@ async function main() {
     console.error(message);
   };
   try {
-    const { report, verdict } = await runProof(
-      JSON.parse(readFileSync(file, "utf8")),
-      directory,
-      say
-    );
+    if (refresh) {
+      say("Copying the live economy");
+      const client = await connectLocal();
+      const stamp = await captureLive(client).finally(() => client.close());
+      writeJson(state, { status: "done", message: `Live copied at turn ${stamp.turn}` });
+      console.log(JSON.stringify(stamp));
+      return;
+    }
+    const spec = JSON.parse(readFileSync(request, "utf8"));
+    writeJson(path.join(directory, "spec.json"), spec);
+    const { report, verdict } = await runProof(spec, directory, say);
     writeJson(state, { status: "done", finding: verdict.finding, at: new Date() });
     console.log(report);
     console.error(`Saved in ${path.relative(process.cwd(), directory) || HOME}`);

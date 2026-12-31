@@ -3,9 +3,9 @@
 Answers one question about a balance change: does it do what it claims, on the
 live world and on a fresh one, without hurting anything else?
 
-It takes minutes. It is not a world simulation. It runs the real engine for a
-handful of turns on a cached copy of the economy's tables, with the old rules
-and the new ones, and judges the difference.
+It is not a world simulation. It runs the real engine for a handful of turns on
+a cached copy of the economy's tables, with the old rules and the new ones, and
+judges the difference.
 
 ## Run one
 
@@ -46,8 +46,9 @@ support and moderation data. Without it, use fresh worlds only. Refresh with
 
 ## Why the answer can be trusted
 
-The market clears by iteration and does not settle on one exact answer. A wallet
-nudge of one part in ten thousand reshuffles which plants win. Comparing one run
+The market clears by iteration and does not settle on one exact answer. Even two
+runs of the same code differ, and a nudge of one part in ten thousand to company
+and household cash reshuffles which plants win. Comparing one run
 before with one run after therefore proves nothing. So a proof asks three things,
 and all three must pass in every world.
 
@@ -80,7 +81,9 @@ rest are 95% statements, not certainties.
 
 ## Cost
 
-A fresh world is seeded once per seed version. Finished runs of the same commit,
+A turn takes about two and a half minutes on a large live world and under one on
+a fresh one. The default proof is 12 runs of six turns, two at a time or more, at
+low priority. For a first look, ask for one world. Finished runs of the same commit,
 world and method are reused, so a second proposal against the same baseline costs
 half as much. Everything lives in `~/.cache/ahd-economy-proof` and in local
-databases named `econproof_*`.
+databases named `econproof_*`. A fresh world is seeded once per seed version.
