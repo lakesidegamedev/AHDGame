@@ -56,6 +56,14 @@ async function ask(text: string) {
   });
 }
 
+const usageWith = (left: number) => ({
+  used: 1,
+  limit: 20,
+  remaining: 19,
+  resetAt: 0,
+  full: { limit: 3, left },
+});
+
 describe("AskDrawerPanel", () => {
   beforeEach(() => {
     vi.useRealTimers();
@@ -303,20 +311,26 @@ describe("AskDrawerPanel chat layout", () => {
     expect(api.askQuestion?.mock.calls.at(-1)?.[0]).toMatchObject({ question: "First follow-up?" });
   });
 
-  it("tries an answer again, or checks it carefully, from the More menu", async () => {
+  it("offers Think harder from the More menu while one is left", async () => {
     renderPanel();
     await ask("Why did my approval drop?");
     await act(async () => {
-      api.finish?.({ answer: "Your party lost a vote." });
+      api.finish?.({ answer: "Your party lost a vote.", usage: usageWith(1) });
     });
     fireEvent.click(screen.getByRole("button", { name: "More" }));
     await act(async () => {
-      fireEvent.click(screen.getByRole("menuitem", { name: "Check it carefully" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Think harder (1 left today)" }));
     });
     expect(api.askQuestion?.mock.calls.at(-1)?.[0]).toMatchObject({
       question: "Why did my approval drop?",
-      mode: "verify",
+      harder: true,
     });
+    await act(async () => {
+      api.finish?.({ answer: "Two votes, in fact.", full: true, usage: usageWith(0) });
+    });
+    fireEvent.click(screen.getAllByRole("button", { name: "More" }).at(-1)!);
+    expect(screen.getByRole("menuitem", { name: "Try again" })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: "Think harder (0 left today)" })).toBeNull();
   });
 
   it("keeps sources in one panel behind a pill", async () => {

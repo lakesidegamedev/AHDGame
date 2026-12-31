@@ -90,6 +90,11 @@ export function AskUsageBars({
           <span>{week}</span>
         </div>
       )}
+      {usage.full && usage.full.limit > 0 && (
+        <p className="text-body-sm text-muted">
+          Full-strength answers: {usage.full.left} of {usage.full.limit} left today
+        </p>
+      )}
       <div className="flex items-center justify-between text-body-sm text-muted">
         <span>
           {planLabel ? `${planLabel} plan` : ""}
