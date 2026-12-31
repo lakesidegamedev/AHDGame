@@ -29,6 +29,7 @@ import { Label } from "@/components/ui/Label";
 import { Button } from "@/components/ui/Button";
 import { apiErrorText } from "@/lib/errors/catalog";
 import { readJsonObject } from "@/lib/api/readJsonObject";
+import { LoginWorldShowcase } from "./LoginWorldShowcase";
 
 /** Message keys under auth.login.errors, per OAuth failure reason. */
 const DISCORD_ERROR_KEYS: Record<string, string> = {
@@ -311,13 +312,19 @@ export default function LoginPageClient({
     "flex min-h-12 items-center justify-center gap-2.5 rounded-lg border border-card-border bg-card px-4 py-3 text-body font-medium text-foreground transition-colors hover:border-muted/50 hover:bg-card-elevated";
 
   return (
-    <div className="flex min-h-screen bg-background">
+    <div className="flex min-h-screen min-w-0 overflow-x-hidden bg-background">
       <div
-        className={`flex w-full flex-col bg-background ${marginOfVictory ? "pt-6 lg:pt-0" : "border-card-border lg:w-[48%] lg:border-l xl:w-[44%]"}`}
+        className={`relative flex w-full min-w-0 flex-col bg-background ${marginOfVictory ? "pt-6 lg:pt-0" : "border-card-border lg:w-[46%] lg:border-l xl:w-[42%]"}`}
       >
+        {!marginOfVictory && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 h-56 bg-[radial-gradient(ellipse_at_top,color-mix(in_srgb,var(--primary)_14%,transparent)_0%,transparent_72%)]"
+          />
+        )}
         {/* New-player link, desktop only (mobile repeats it under the form). */}
         {!marginOfVictory && !maintenanceMode && registrationOpen && (
-          <div className="hidden items-center justify-end gap-3 px-9 pt-6 text-body-sm text-muted lg:flex">
+          <div className="relative z-10 hidden items-center justify-end gap-3 px-9 pt-6 text-body-sm text-muted lg:flex">
             {t("newToGameShort")}
             <Link
               href="/register"
@@ -328,14 +335,14 @@ export default function LoginPageClient({
           </div>
         )}
 
-        <div className="flex flex-1 items-start justify-center lg:items-center lg:px-9 lg:py-8">
+        <div className="relative z-10 flex flex-1 items-start justify-center lg:items-center lg:px-9 lg:py-8">
           <div className="w-full lg:max-w-[392px]">
             {marginOfVictory ? (
               <div className="mb-6 flex items-center gap-3 px-5 text-body-sm font-semibold text-muted lg:px-0">
                 <Image src="/lakeside-mark.svg" alt="" width={28} height={28} />
                 Lakeside Games
               </div>
-            ) : (
+            ) : wireframeColor ? (
               <div className="relative mb-6 h-52 overflow-hidden lg:hidden">
                 {eraImage}
                 <div
@@ -349,6 +356,8 @@ export default function LoginPageClient({
                   </span>
                 )}
               </div>
+            ) : (
+              <LoginWorldShowcase variant="banner" brand={brand} eraLabel={eraLabel} />
             )}
 
             <div className="px-5 pb-8 lg:px-0 lg:pb-0">
@@ -660,7 +669,7 @@ export default function LoginPageClient({
           </div>
         </div>
 
-        <footer className="flex flex-col gap-2 border-t border-card-border px-5 py-4 text-center text-body-sm leading-relaxed text-muted/80 lg:flex-row lg:items-center lg:justify-between lg:gap-6 lg:px-9 lg:text-left">
+        <footer className="relative z-10 flex flex-col gap-2 border-t border-card-border px-5 py-4 text-center text-body-sm leading-relaxed text-muted/80 lg:flex-row lg:items-center lg:justify-between lg:gap-6 lg:px-9 lg:text-left">
           <p className="max-w-md">{t("cookieNotice")}</p>
           <nav className="flex shrink-0 justify-center gap-4">
             <a
@@ -680,39 +689,40 @@ export default function LoginPageClient({
       {/* The era panel sits on the left on wide screens (order-first) but
           follows the form in the document, so the page H1 comes first and the
           era headline reads as a second-level heading. */}
-      {!marginOfVictory && (
-        <aside className="relative order-first hidden flex-col justify-between overflow-hidden bg-card-muted p-10 lg:flex lg:w-[52%] xl:w-[56%] xl:px-14 xl:py-12">
-          {eraImage}
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 bg-[linear-gradient(180deg,rgb(12_12_18/0.55)_0%,rgb(12_12_18/0)_22%,rgb(12_12_18/0)_45%,rgb(12_12_18/0.85)_80%,rgb(12_12_18/0.96)_100%)]"
+      {!marginOfVictory &&
+        (wireframeColor ? (
+          <aside className="relative order-first hidden flex-col justify-between overflow-hidden bg-card-muted p-10 lg:flex lg:w-[54%] xl:w-[58%] xl:px-14 xl:py-12">
+            {eraImage}
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 bg-[linear-gradient(180deg,rgb(12_12_18/0.55)_0%,rgb(12_12_18/0)_22%,rgb(12_12_18/0)_45%,rgb(12_12_18/0.85)_80%,rgb(12_12_18/0.96)_100%)]"
+            />
+            <div className="relative z-10">{brand}</div>
+            <div className="relative z-10 max-w-xl">
+              {eraLabel && (
+                <span className="inline-flex rounded-full bg-primary/90 px-2.5 py-1 font-mono text-body-sm font-semibold uppercase tracking-widest text-white">
+                  {eraLabel}
+                </span>
+              )}
+              {eraTagline && (
+                <h2 className="mt-4 font-mono text-heading font-semibold leading-tight tracking-tight text-white xl:text-display">
+                  {eraTagline}
+                </h2>
+              )}
+              <p className="mt-3 max-w-md text-body-lg leading-relaxed text-white/80">
+                {t("eraDescription")}
+              </p>
+            </div>
+          </aside>
+        ) : (
+          <LoginWorldShowcase
+            variant="hero"
+            brand={brand}
+            eraLabel={eraLabel}
+            eraTagline={eraTagline}
+            description={t("eraDescription")}
           />
-          <div className="relative z-10">{brand}</div>
-          <div className="relative z-10 max-w-xl">
-            {eraLabel && (
-              <span
-                className={`inline-flex rounded-full bg-primary/90 px-2.5 py-1 text-body-sm font-semibold text-white ${
-                  wireframeColor ? "font-mono uppercase tracking-widest" : ""
-                }`}
-              >
-                {eraLabel}
-              </span>
-            )}
-            {eraTagline && (
-              <h2
-                className={`mt-4 text-heading font-semibold leading-tight tracking-tight text-white xl:text-display ${
-                  wireframeColor ? "font-mono" : ""
-                }`}
-              >
-                {eraTagline}
-              </h2>
-            )}
-            <p className="mt-3 max-w-md text-body-lg leading-relaxed text-white/80">
-              {t("eraDescription")}
-            </p>
-          </div>
-        </aside>
-      )}
+        ))}
     </div>
   );
 }

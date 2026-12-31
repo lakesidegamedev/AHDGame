@@ -1884,7 +1884,17 @@ html[data-low-ram="true"] .ahd-star-twinkle,
 html[data-low-ram="true"] .ahd-scan-drift,
 html[data-low-ram="true"] .ask-deck-card,
 html[data-low-ram="true"] .ask-deck-running::after,
-html[data-low-ram="true"] .ask-shimmer {
+html[data-low-ram="true"] .ask-shimmer,
+html[data-low-ram="true"] .ahd-atlas-wipe-in,
+html[data-low-ram="true"] .ahd-atlas-exit,
+html[data-low-ram="true"] .ahd-atlas-seam,
+html[data-low-ram="true"] .ahd-atlas-reveal,
+html[data-low-ram="true"] .ahd-atlas-progress,
+html[data-low-ram="true"] .ahd-atlas-pan-push-left,
+html[data-low-ram="true"] .ahd-atlas-pan-pull-right,
+html[data-low-ram="true"] .ahd-atlas-pan-lift-up,
+html[data-low-ram="true"] .ahd-atlas-pan-settle-in,
+html[data-low-ram="true"] .ahd-atlas-orbit {
   animation: none !important;
   transition: none !important;
 }
