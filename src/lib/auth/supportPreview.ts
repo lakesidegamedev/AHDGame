@@ -47,11 +47,47 @@ export function requireSupportPreviewServiceAuth(request: Request): NextResponse
   return null;
 }
 
-export function isReadOnlyPreviewBlocked(method: string, pathname: string): boolean {
+/** Private to the account holder. A seat preview shows the game, never these. */
+const SEAT_PREVIEW_PRIVATE_PATHS = [
+  "/api/ask-drawer",
+  "/api/auth",
+  "/api/client/account",
+  "/api/client/link-session",
+  "/api/feedback",
+  "/api/mail",
+  "/api/mobile",
+  "/api/moderator",
+  "/api/notifications",
+  "/api/push",
+  "/api/settings",
+  "/client",
+  "/control",
+  "/feedback",
+  "/notifications",
+  "/settings",
+];
+const SEAT_PREVIEW_ALLOWED_PATHS = ["/api/auth/logout", "/api/auth/me", "/api/auth/session"];
+
+function isUnder(path: string, roots: readonly string[]): boolean {
+  return roots.some((root) => path === root || path.startsWith(`${root}/`));
+}
+
+export function isReadOnlyPreviewBlocked(
+  method: string,
+  pathname: string,
+  seatPreview = false
+): boolean {
   const upper = method.toUpperCase();
   const trimmed = pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
   const lower = trimmed.toLowerCase();
   if (lower === "/api/admin" || lower.startsWith("/api/admin/")) {
+    return true;
+  }
+  if (
+    seatPreview &&
+    isUnder(lower, SEAT_PREVIEW_PRIVATE_PATHS) &&
+    !isUnder(lower, SEAT_PREVIEW_ALLOWED_PATHS)
+  ) {
     return true;
   }
   if (upper === "GET" || upper === "HEAD" || upper === "OPTIONS") {
@@ -72,7 +108,8 @@ export async function isReadOnlyPreviewToken(token: string | undefined): Promise
 export async function mintSupportPreviewToken(params: {
   user: Pick<User, "_id" | "email" | "username">;
   actor: string;
-  ticketNumber: number;
+  /** Leave out for a seat preview, which hides private pages. */
+  ticketNumber?: number;
   ttlSeconds?: number;
   nowMs?: number;
 }): Promise<{ token: string; expiresAt: string; ttlSeconds: number }> {
@@ -86,13 +123,15 @@ export async function mintSupportPreviewToken(params: {
 
   const token = await new SignJWT({
     userId: params.user._id.toString(),
-    email: params.user.email,
+    email: params.ticketNumber === undefined ? "" : params.user.email,
     username: params.user.username,
     role: "player",
     isAdmin: false,
     readOnlyPreview: true,
     previewActor: params.actor,
-    previewTicket: params.ticketNumber,
+    ...(params.ticketNumber === undefined
+      ? { previewSeat: true }
+      : { previewTicket: params.ticketNumber }),
   })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt(nowSec)
