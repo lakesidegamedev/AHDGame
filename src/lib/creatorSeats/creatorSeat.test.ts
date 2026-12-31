@@ -36,6 +36,11 @@ function seat(overrides: Document = {}): Document {
   };
 }
 
+/** Other parties' seats, so the chamber has 600 in all and the limit is 60. */
+function restOfChamber(seats: number): Document {
+  return seat({ party: "9", nppId: new ObjectId(), seatsHeld: seats });
+}
+
 async function openSeats() {
   const offer = await loadCreatorSeatOffer(db, ids);
   return offer?.status === "open" ? offer.options : null;
@@ -64,7 +69,7 @@ describe("creator seat codes", () => {
   it("hands over every row the NPP holds and keeps the party's seats unchanged", async () => {
     await db
       .collection("electedOfficials")
-      .insertMany([seat(), seat({ seatsHeld: 10, seatSource: "list" })]);
+      .insertMany([seat(), seat({ seatsHeld: 10, seatSource: "list" }), restOfChamber(560)]);
 
     const options = await openSeats();
     expect(options).toHaveLength(1);
@@ -77,7 +82,7 @@ describe("creator seat codes", () => {
     });
     expect(result).toMatchObject({ ok: true, seats: 40 });
 
-    const rows = await db.collection("electedOfficials").find({}).toArray();
+    const rows = await db.collection("electedOfficials").find({ party: "1" }).toArray();
     expect(rows.map((row) => row.seatsHeld).sort()).toEqual([10, 30]);
     for (const row of rows) {
       expect(row).toMatchObject({ party: "1", isNPP: false, nppId: null });
@@ -92,6 +97,33 @@ describe("creator seat codes", () => {
     expect(character?.careerHistory[0].officeLabel).toContain("creator seat");
     expect((await db.collection("npps").findOne({ _id: nppId }))?.currentOffice).toBeNull();
     expect(await db.collection("newsPosts").countDocuments({})).toBe(1);
+  });
+
+  it("gives at most a tenth of the chamber and leaves the rest with the NPP", async () => {
+    const electionId = new ObjectId();
+    await db
+      .collection("electedOfficials")
+      .insertMany([seat({ seatsHeld: 150, electionId }), restOfChamber(450)]);
+    expect(await openSeats()).toMatchObject([{ seats: 60, holderSeats: 150 }]);
+
+    const result = await claimCreatorSeat(db, {
+      ...ids,
+      nppId: String(nppId),
+      officeType: "bundestag",
+    });
+    expect(result).toMatchObject({ ok: true, seats: 60 });
+
+    const rows = await db.collection("electedOfficials").find({ party: "1" }).toArray();
+    expect(rows).toHaveLength(2);
+    const mine = rows.find((row) => row.characterId);
+    const theirs = rows.find((row) => row.nppId);
+    expect(mine).toMatchObject({ seatsHeld: 60, isNPP: false, nppId: null });
+    expect(String(mine?.electionId)).toBe(String(electionId));
+    expect(theirs).toMatchObject({ seatsHeld: 90, characterName: "Computer Holder" });
+    const npp = await db.collection("npps").findOne({ _id: nppId });
+    expect(npp?.currentOffice).toMatchObject({ type: "bundestag", seatsHeld: 90 });
+    const post = await db.collection("newsPosts").findOne({});
+    expect(post?.content).toContain("60 of the 150 Member of Bundestag seats");
   });
 
   it("never offers a player's seat, another party's seat or another region's seat", async () => {
@@ -133,7 +165,7 @@ describe("creator seat codes", () => {
   });
 
   it("works once, and only for the account that first used the code", async () => {
-    await db.collection("electedOfficials").insertOne(seat());
+    await db.collection("electedOfficials").insertMany([seat(), restOfChamber(570)]);
     const pick = { nppId: String(nppId), officeType: "bundestag" };
     expect((await claimCreatorSeat(db, { ...ids, ...pick })).ok).toBe(true);
     expect(await claimCreatorSeat(db, { ...ids, ...pick })).toMatchObject({ status: 409 });

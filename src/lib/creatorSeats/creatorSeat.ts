@@ -1,6 +1,6 @@
 /**
  * Creator seat codes: a one-use code that lets a creator's character take over
- * one seat (or one bloc of seats) from a computer-run politician.
+ * one seat, or up to a tenth of a chamber, from a computer-run politician.
  *
  * The seat stays with the same party in the same region, so a takeover never
  * changes party totals. Player-held seats and executive offices are never
@@ -28,12 +28,18 @@ import { logger } from "@/lib/observability/logger";
 /** A seat whose race closes sooner than this is not offered. */
 export const MIN_REAL_MS_BEFORE_RACE_CLOSES = 48 * 60 * 60 * 1000;
 
+/** The most of one chamber a creator code can hand over. */
+export const MAX_CREATOR_CHAMBER_SHARE = 0.1;
+
 export interface CreatorSeatOption {
   nppId: string;
   holderName: string;
   officeType: string;
   officeLabel: string;
+  /** Seats the creator receives. */
   seats: number;
+  /** Seats the politician holds now. They keep whatever the creator does not receive. */
+  holderSeats: number;
   senateClass: SenateClass | null;
 }
 
@@ -150,6 +156,29 @@ async function seatsNearElection(
   return blocked;
 }
 
+/** Seats a creator may receive in each multi-seat office, from the seats now filled. */
+async function seatLimits(
+  db: Db,
+  countryId: CountryId,
+  officeTypes: string[]
+): Promise<Map<string, number>> {
+  const totals = await electedOfficialsCollection(db)
+    .aggregate<{ _id: string; seats: number }>([
+      {
+        $match: {
+          countryId,
+          officeType: { $in: officeTypes },
+          $or: [{ characterId: { $ne: null } }, { nppId: { $ne: null } }],
+        },
+      },
+      { $group: { _id: "$officeType", seats: { $sum: { $ifNull: ["$seatsHeld", 1] } } } },
+    ])
+    .toArray();
+  return new Map(
+    totals.map((row) => [row._id, Math.max(1, Math.floor(row.seats * MAX_CREATOR_CHAMBER_SHARE))])
+  );
+}
+
 /** Seats a character may take over: same region, same party, held by an NPP. */
 export async function listCreatorSeatOptions(
   db: Db,
@@ -174,9 +203,10 @@ export async function listCreatorSeatOptions(
   if (rows.length === 0) return [];
 
   const nppIds = rows.flatMap((row) => (row.nppId ? [row.nppId] : []));
-  const [busy, blocked] = await Promise.all([
+  const [busy, blocked, limits] = await Promise.all([
     nppsWithOtherPosts(db, nppIds),
     seatsNearElection(db, countryId, character.homeState, now),
+    seatLimits(db, countryId, [...labels.keys()]),
   ]);
 
   // Germany can seat one politician on a direct row and a list row, so one
@@ -189,7 +219,7 @@ export async function listCreatorSeatOptions(
     const key = `${nppId}:${row.officeType}`;
     const existing = byHolder.get(key);
     if (existing) {
-      existing.seats += row.seatsHeld ?? 1;
+      existing.holderSeats += row.seatsHeld ?? 1;
       continue;
     }
     byHolder.set(key, {
@@ -197,11 +227,17 @@ export async function listCreatorSeatOptions(
       holderName: row.characterName ?? "Unnamed politician",
       officeType: row.officeType,
       officeLabel: labels.get(row.officeType) ?? row.officeType,
-      seats: row.seatsHeld ?? 1,
+      seats: 0,
+      holderSeats: row.seatsHeld ?? 1,
       senateClass: row.senateClass ?? null,
     });
   }
-  return [...byHolder.values()].sort((a, b) => b.seats - a.seats);
+  return [...byHolder.values()]
+    .map((option) => ({
+      ...option,
+      seats: Math.min(option.holderSeats, limits.get(option.officeType) ?? 1),
+    }))
+    .sort((a, b) => b.seats - a.seats);
 }
 
 /** What the code page shows this account, or null when it is not a usable creator code. */
@@ -285,23 +321,45 @@ async function writeTakeover(
       { session }
     )
     .toArray();
-  const seats = held.reduce((sum, row) => sum + (row.seatsHeld ?? 1), 0);
-  if (seats !== option.seats) throw new SeatTakenError();
+  const holderSeats = held.reduce((sum, row) => sum + (row.seatsHeld ?? 1), 0);
+  if (holderSeats !== option.holderSeats) throw new SeatTakenError();
+  const seats = option.seats;
 
-  const moved = await electedOfficialsCollection(db).updateMany(
-    { _id: { $in: held.map((row) => row._id) }, nppId, characterId: null },
-    {
-      $set: {
-        characterId: character._id,
-        characterName: character.name,
-        nppId: null,
-        isNPP: false,
-        updatedAt: now,
-      },
-    },
-    { session }
-  );
-  if (moved.modifiedCount !== held.length) throw new SeatTakenError();
+  const newHolder = {
+    characterId: character._id,
+    characterName: character.name,
+    nppId: null,
+    isNPP: false,
+    updatedAt: now,
+  };
+  let remaining = seats;
+  for (const row of held) {
+    if (remaining === 0) break;
+    const rowSeats = row.seatsHeld ?? 1;
+    const stillHeld = { _id: row._id, nppId, characterId: null } as Filter<ElectedOfficial>;
+    if (rowSeats <= remaining) {
+      const moved = await electedOfficialsCollection(db).updateOne(
+        stillHeld,
+        { $set: newHolder },
+        { session }
+      );
+      if (moved.modifiedCount !== 1) throw new SeatTakenError();
+      remaining -= rowSeats;
+      continue;
+    }
+    // The new row copies the old one, so the same election still settles both.
+    const kept = await electedOfficialsCollection(db).updateOne(
+      { ...stillHeld, seatsHeld: rowSeats },
+      { $set: { seatsHeld: rowSeats - remaining, updatedAt: now } },
+      { session }
+    );
+    if (kept.modifiedCount !== 1) throw new SeatTakenError();
+    await electedOfficialsCollection(db).insertOne(
+      { ...row, ...newHolder, _id: new ObjectId(), seatsHeld: remaining, createdAt: now },
+      { session }
+    );
+    remaining = 0;
+  }
 
   const office = {
     type: option.officeType,
@@ -330,7 +388,9 @@ async function writeTakeover(
 
   await nppsCollection(db).updateOne(
     { _id: nppId },
-    { $set: { currentOffice: null, updatedAt: now } },
+    holderSeats === seats
+      ? { $set: { currentOffice: null, updatedAt: now } }
+      : { $set: { "currentOffice.seatsHeld": holderSeats - seats, updatedAt: now } },
     { session }
   );
 }
@@ -389,10 +449,13 @@ export async function claimCreatorSeat(
     throw error;
   }
 
-  const seatText = option.seats === 1 ? "seat" : `${option.seats} seats`;
+  const seatText =
+    option.seats < option.holderSeats
+      ? `${option.seats} of the ${option.holderSeats} ${option.officeLabel} seats`
+      : `the ${option.officeLabel} ${option.seats === 1 ? "seat" : `${option.seats} seats`}`;
   try {
     await createSystemNewsPost(
-      `${character.name} has taken over the ${option.officeLabel} ${seatText} held by ${option.holderName}. The seat was given through a creator code and is up for election as normal.`,
+      `${character.name} has taken over ${seatText} held by ${option.holderName}. The seat was given through a creator code and is up for election as normal.`,
       "election",
       { title: `${character.name} takes a creator seat`, db }
     );

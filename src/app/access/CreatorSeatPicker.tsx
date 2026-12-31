@@ -91,8 +91,9 @@ export function CreatorSeatPicker({ code, offer }: { code: string; offer: Creato
       {current.status === "open" && current.options.length > 0 && (
         <>
           <p className="mt-1 text-body-sm text-muted">
-            Choose a computer-run politician from your party to replace. You keep the seat until the
-            next election. Other players will see that it came from a creator code.
+            Choose a computer-run politician from your party to take seats from. You can receive up
+            to 10% of a parliament and keep it until the next election. Other players will see that
+            it came from a creator code.
           </p>
           <ul className="mt-4 space-y-3">
             {current.options.map((option) => {
@@ -105,7 +106,9 @@ export function CreatorSeatPicker({ code, offer }: { code: string; offer: Creato
                   <div className="min-w-0">
                     <p className="font-semibold text-foreground">{option.officeLabel}</p>
                     <p className="text-body-sm text-muted">
-                      {seatCount(option.seats)}, held by {option.holderName}
+                      {option.seats < option.holderSeats
+                        ? `${option.seats} of the ${option.holderSeats} seats held by ${option.holderName}`
+                        : `${seatCount(option.seats)}, held by ${option.holderName}`}
                     </p>
                   </div>
                   <Button
