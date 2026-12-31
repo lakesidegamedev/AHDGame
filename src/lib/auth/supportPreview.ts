@@ -108,7 +108,7 @@ export async function isReadOnlyPreviewToken(token: string | undefined): Promise
 export async function mintSupportPreviewToken(params: {
   user: Pick<User, "_id" | "email" | "username">;
   actor: string;
-  /** The ticket the player filed. Leave out for a seat preview, which hides private pages. */
+  /** Leave out for a seat preview, which hides private pages. */
   ticketNumber?: number;
   ttlSeconds?: number;
   nowMs?: number;
