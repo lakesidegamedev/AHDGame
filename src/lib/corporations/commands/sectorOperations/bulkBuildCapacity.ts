@@ -365,13 +365,14 @@ export async function bulkBuildCapacity(request: Request, { params }: RouteParam
     const budget = body.maxTotalLocal!;
     let spentLocal = 0;
     let stopped = false;
+    let stopReason: string | null = null;
     let builtCount = 0;
     const corpsCol = corporationsCollection(db);
     for (const [i, { sector }] of ordered.entries()) {
       const row = rows[i];
       if (stopped) {
         row.status = "skipped";
-        row.reason = OVER_BUDGET_REASON;
+        row.reason = stopReason ?? OVER_BUDGET_REASON;
         continue;
       }
       const reason = quoteBlockedReason(sector);
@@ -406,17 +407,19 @@ export async function bulkBuildCapacity(request: Request, { params }: RouteParam
         spentLocal + quotedLocal <= budget
       ) {
         stopped = true;
+        stopReason = operatingReserveSkipReason(Number(quote.body.reserveTurns) || 0);
         row.status = "skipped";
-        row.reason = operatingReserveSkipReason(Number(quote.body.reserveTurns) || 0);
+        row.reason = stopReason;
         continue;
       }
       if (quotedLocal > corporation.liquidCapital || spentLocal + quotedLocal > budget) {
         stopped = true;
-        row.status = "skipped";
-        row.reason =
+        stopReason =
           spentLocal + quotedLocal > budget
             ? "Would go past the total you confirmed"
             : OVER_BUDGET_REASON;
+        row.status = "skipped";
+        row.reason = stopReason;
         continue;
       }
 
@@ -439,11 +442,13 @@ export async function bulkBuildCapacity(request: Request, { params }: RouteParam
       // The build path's own balance guard refused: cash is gone, stop spending.
       if (placed.code === "insufficient_cash") {
         stopped = true;
-        row.reason = OVER_BUDGET_REASON;
+        stopReason = OVER_BUDGET_REASON;
+        row.reason = stopReason;
       }
       if (placed.code === "operating_reserve") {
         stopped = true;
-        row.reason = operatingReserveSkipReason(placed.reserve?.reserveTurns ?? 0);
+        stopReason = operatingReserveSkipReason(placed.reserve?.reserveTurns ?? 0);
+        row.reason = stopReason;
       }
     }
 
