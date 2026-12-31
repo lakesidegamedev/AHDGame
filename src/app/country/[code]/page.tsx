@@ -120,23 +120,20 @@ export default async function CountryPage({ params }: Props) {
     <>
       {singleAllRegion && (
         <div className="mx-auto max-w-7xl px-4 pt-4 sm:px-6 lg:px-8">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-card-border bg-card px-4 py-3 text-body-sm">
-            <span className="font-medium text-foreground">
-              {singleAllRegion.name} (unified region)
-            </span>
+          <div className="flex flex-wrap items-center justify-end gap-3 rounded-xl border border-card-border bg-card px-4 py-3 text-body-sm">
             <div className="flex flex-wrap items-center gap-3">
               <Link
                 href={`${regionUrl(countryId, singleAllRegion.id)}?tab=economy`}
                 className="font-medium text-primary hover:underline"
               >
-                Local Market / Sectors
+                Markets &amp; Sectors
               </Link>
               {viewerPartyId != null && (
                 <Link
                   href={regionPartyUrl(countryId, singleAllRegion.id, viewerPartyId)}
                   className="font-medium text-primary hover:underline"
                 >
-                  Local Party Chapter
+                  My Party
                 </Link>
               )}
             </div>

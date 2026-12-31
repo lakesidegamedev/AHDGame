@@ -815,4 +815,84 @@ describe("createMissingElections — shared default-cycle alignment", () => {
       expect(doc.durationTurns).toBe(12);
     }
   });
+
+  it("skips *_ALL chapters in RP mode while still creating multi-region RP chapters", async () => {
+    const insertMany = vi.fn().mockResolvedValue({ insertedCount: 3 });
+    setMockCollection("gameState", {
+      findOne: vi.fn().mockResolvedValue({ _id: "current", regionMode: "rp" }),
+    });
+    setMockCollection("statePartyElections", {
+      find: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
+      insertMany,
+    });
+    setMockCollection("politicalParties", {
+      find: vi.fn().mockReturnValue({
+        toArray: vi.fn().mockResolvedValue([
+          { sequentialId: 1, countryId: "UK" },
+          { sequentialId: 1, countryId: "BR" },
+          { sequentialId: 1, countryId: "US" },
+        ]),
+      }),
+    });
+    setMockCollection("statePartyOrg", {
+      find: vi.fn().mockReturnValue({
+        toArray: vi.fn().mockResolvedValue([
+          { _id: "UK_ALL_1", stateId: "UK_ALL", partyId: "1", countryId: "UK", organization: 0 },
+          { _id: "BR_ALL_1", stateId: "BR_ALL", partyId: "1", countryId: "BR", organization: 0 },
+          { _id: "US_NE_1", stateId: "US_NE", partyId: "1", countryId: "US", organization: 0 },
+        ]),
+      }),
+    });
+    setMockCollection("characters", {
+      find: vi.fn().mockReturnValue({
+        project: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
+      }),
+    });
+
+    const { createMissingElections } = await import("./statePartyElections");
+    const created = await createMissingElections(80, 72, new Date(), undefined);
+
+    expect(created).toBe(3);
+    const docs = insertMany.mock.calls[0][0];
+    expect(docs).toHaveLength(3);
+    expect(docs.every((d: { stateId: string }) => d.stateId === "US_NE")).toBe(true);
+  });
+
+  it("still creates *_ALL chapters when regionMode is not rp", async () => {
+    const insertMany = vi.fn().mockResolvedValue({ insertedCount: 3 });
+    setMockCollection("gameState", {
+      findOne: vi.fn().mockResolvedValue({ _id: "current", regionMode: "full" }),
+    });
+    setMockCollection("statePartyElections", {
+      find: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
+      insertMany,
+    });
+    setMockCollection("politicalParties", {
+      find: vi.fn().mockReturnValue({
+        toArray: vi.fn().mockResolvedValue([{ sequentialId: 1, countryId: "UK" }]),
+      }),
+    });
+    setMockCollection("statePartyOrg", {
+      find: vi.fn().mockReturnValue({
+        toArray: vi
+          .fn()
+          .mockResolvedValue([
+            { _id: "UK_ALL_1", stateId: "UK_ALL", partyId: "1", countryId: "UK", organization: 0 },
+          ]),
+      }),
+    });
+    setMockCollection("characters", {
+      find: vi.fn().mockReturnValue({
+        project: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
+      }),
+    });
+
+    const { createMissingElections } = await import("./statePartyElections");
+    const created = await createMissingElections(80, 72, new Date(), undefined);
+
+    expect(created).toBe(3);
+    const docs = insertMany.mock.calls[0][0];
+    expect(docs).toHaveLength(3);
+    expect(docs.every((d: { stateId: string }) => d.stateId === "UK_ALL")).toBe(true);
+  });
 });

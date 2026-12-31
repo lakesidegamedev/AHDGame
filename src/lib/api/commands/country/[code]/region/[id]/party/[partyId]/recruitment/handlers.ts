@@ -39,6 +39,7 @@ import { statesCollection } from "@/lib/db/repositories/states";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 import { logger } from "@/lib/observability/logger";
+import { resolveStatePartyLeadershipRoles } from "@/lib/parties/statePartyLeadershipAccess";
 
 // GET /api/country/[code]/region/[id]/party/[partyId]/recruitment — Return NPP recruitment status and slot info for state leadership
 // Auth: requireAuthWithCharacter
@@ -86,9 +87,15 @@ export async function GET(
       partyId: partyIdStr,
     });
 
-    const charId = auth.character._id.toString();
-    const isStateChair = statePartyOrg?.chairId?.toString() === charId;
-    const isStateViceChair = statePartyOrg?.viceChairId?.toString() === charId;
+    const { isChair: isStateChair, isViceChair: isStateViceChair } =
+      await resolveStatePartyLeadershipRoles({
+        db,
+        countryId,
+        stateId,
+        party,
+        stateParty: statePartyOrg,
+        characterId: auth.character._id,
+      });
     const isStateLeadership = isStateChair || isStateViceChair;
 
     if (!isStateLeadership && !auth.isAdmin) {
@@ -237,9 +244,15 @@ export async function POST(
         partyId: partyIdStr,
       });
 
-      const charId = auth.character._id.toString();
-      const isStateChair = statePartyOrg?.chairId?.toString() === charId;
-      const isStateViceChair = statePartyOrg?.viceChairId?.toString() === charId;
+      const { isChair: isStateChair, isViceChair: isStateViceChair } =
+        await resolveStatePartyLeadershipRoles({
+          db,
+          countryId,
+          stateId,
+          party,
+          stateParty: statePartyOrg,
+          characterId: auth.character._id,
+        });
 
       if (!isStateChair && !isStateViceChair && !auth.isAdmin) {
         return errorResponse(403, "Not state leadership");
