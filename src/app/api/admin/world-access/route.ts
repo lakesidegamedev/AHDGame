@@ -19,6 +19,7 @@ const actionSchema = z.discriminatedUnion("action", [
     grantsInviteQuota: z.number().int().min(0).max(20).optional(),
     customCode: z.string().min(4).max(40).optional(),
     note: z.string().max(200).optional(),
+    creatorSeat: z.boolean().optional(),
   }),
   z.object({
     action: z.literal("grant"),
@@ -62,6 +63,7 @@ export const POST = withAdminRoute(async (auth, request: Request) => {
       grantsInviteQuota: data.grantsInviteQuota,
       customCode: data.customCode,
       note: data.note,
+      creatorSeat: data.creatorSeat,
       actor: auth.admin.username,
     });
     return NextResponse.json({ ok: true, codes }, { headers: { "Cache-Control": "no-store" } });
