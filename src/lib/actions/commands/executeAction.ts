@@ -38,6 +38,7 @@ import type { ActionType, ActionLog } from "@/lib/db/types/gameState";
 import type { State } from "@/lib/db/types/state";
 import { getGameState } from "@/lib/gameState";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
+import type { CurrencyCode } from "@/lib/constants/currencyCodes";
 import { getPersonalBalance, getHomeCurrency } from "@/lib/currency/characterFunds";
 import { campaignLocalRate, getCampaignCurrency } from "@/lib/campaigns/campaignCurrency";
 import { checkActionAchievements, checkFundsAchievements } from "@/lib/achievements/triggers";
@@ -45,7 +46,7 @@ import { recordAuditBulk } from "@/lib/audit/recordAudit";
 import type { ActionAuditInput } from "@/lib/db/types/actionAuditLog";
 import { resolveCampaignPriceLevel } from "@/lib/campaigns/rules/priceLevel";
 import { fundPoliticalMediaOrder } from "@/lib/politicalMedia/journal";
-import { applySlantToAdvertise, loadStateSlant } from "@/lib/mediaEditorial/slant";
+import { applySlantToAdvertise, loadStateSlant, type StateSlant } from "@/lib/mediaEditorial/slant";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
@@ -62,6 +63,159 @@ function clampAddExpression(fieldPath: string, delta: number, min: number, max: 
       },
     ],
   };
+}
+
+function composeClampAddExpression(fieldPath: string, deltas: number[], min: number, max: number) {
+  if (deltas.length === 0) return null;
+  if (deltas.length === 1) return clampAddExpression(fieldPath, deltas[0]!, min, max);
+  const allNonNeg = deltas.every((d) => d >= 0);
+  const allNonPos = deltas.every((d) => d <= 0);
+  if (allNonNeg || allNonPos) {
+    const total = deltas.reduce((sum, d) => sum + d, 0);
+    return total !== 0 ? clampAddExpression(fieldPath, total, min, max) : null;
+  }
+  let expr: unknown = { $ifNull: [`$${fieldPath}`, 0] };
+  for (const delta of deltas) {
+    expr = { $min: [max, { $max: [min, { $add: [expr, delta] }] }] };
+  }
+  return expr;
+}
+
+function clampNumber(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+function setExactNumberGuard(
+  filter: Record<string, unknown>,
+  fieldPath: string,
+  value: number | null | undefined
+): void {
+  filter[fieldPath] = value == null || value === 0 ? { $in: [null, 0] } : value;
+}
+
+function addPricingStateGuards(
+  filter: Record<string, unknown>,
+  actionType: ActionType,
+  character: Character
+): void {
+  switch (actionType) {
+    case "fundraise":
+      setExactNumberGuard(filter, "donorBaseLevel", character.donorBaseLevel);
+      setExactNumberGuard(filter, "politicalInfluence", character.politicalInfluence);
+      break;
+    case "campaign":
+      setExactNumberGuard(filter, "politicalInfluence", character.politicalInfluence);
+      break;
+    case "advertise":
+      setExactNumberGuard(filter, "favorability", character.favorability);
+      break;
+    case "buildDonorBase":
+      setExactNumberGuard(filter, "donorBaseLevel", character.donorBaseLevel);
+      break;
+    case "debatePrep":
+      if (character.stats) {
+        setExactNumberGuard(filter, "stats.debate", character.stats.debate);
+      }
+      break;
+  }
+}
+
+type BatchAccumulator = {
+  totalActionCost: number;
+  runningFundsLocal: number;
+  minRunningFundsLocal: number;
+  runningCashLocal: number;
+  minRunningCashLocal: number;
+  favorabilityDeltas: number[];
+  infamyDeltas: number[];
+  politicalInfluenceDeltas: number[];
+  donorBaseLevelDelta: number;
+  debatePrepDebate: number | null;
+  statXpDelta: number;
+};
+
+function createBatchAccumulator(): BatchAccumulator {
+  return {
+    totalActionCost: 0,
+    runningFundsLocal: 0,
+    minRunningFundsLocal: 0,
+    runningCashLocal: 0,
+    minRunningCashLocal: 0,
+    favorabilityDeltas: [],
+    infamyDeltas: [],
+    politicalInfluenceDeltas: [],
+    donorBaseLevelDelta: 0,
+    debatePrepDebate: null,
+    statXpDelta: 0,
+  };
+}
+
+function advanceSimulatedCharacter(
+  current: Character,
+  actionCost: number,
+  effect: {
+    favorabilityChange?: number;
+    infamyChange?: number;
+    donorBaseLevelChange?: number;
+    cashOnHandChange?: number;
+    politicalInfluenceChange?: number;
+  },
+  fundsChangeLocal: number,
+  debatePrepDebate: number | null,
+  forexEnabled: boolean,
+  homeCurrency: CurrencyCode
+): Character {
+  const next: Character = {
+    ...current,
+    actions: (current.actions ?? 0) - actionCost,
+  };
+  if (fundsChangeLocal !== 0 || effect.cashOnHandChange) {
+    if (forexEnabled) {
+      const nextBalances = {
+        ...current.currencyBalances,
+        personal: { ...current.currencyBalances?.personal },
+      };
+      if (fundsChangeLocal !== 0) {
+        nextBalances.campaign = (current.currencyBalances?.campaign ?? 0) + fundsChangeLocal;
+      }
+      if (effect.cashOnHandChange) {
+        nextBalances.personal[homeCurrency] =
+          (current.currencyBalances?.personal?.[homeCurrency] ?? 0) + effect.cashOnHandChange;
+      }
+      next.currencyBalances = nextBalances as Character["currencyBalances"];
+    } else {
+      if (fundsChangeLocal !== 0) {
+        next.funds = (current.funds ?? 0) + fundsChangeLocal;
+      }
+      if (effect.cashOnHandChange) {
+        next.cashOnHand = (current.cashOnHand ?? 0) + effect.cashOnHandChange;
+      }
+    }
+  }
+  if (effect.favorabilityChange) {
+    next.favorability = clampNumber(
+      (current.favorability ?? 0) + effect.favorabilityChange,
+      0,
+      100
+    );
+  }
+  if (effect.infamyChange) {
+    next.infamy = clampNumber((current.infamy ?? 0) + effect.infamyChange, 0, 100);
+  }
+  if (effect.donorBaseLevelChange) {
+    next.donorBaseLevel = (current.donorBaseLevel ?? 0) + effect.donorBaseLevelChange;
+  }
+  if (effect.politicalInfluenceChange) {
+    next.politicalInfluence = clampNumber(
+      (current.politicalInfluence ?? 0) + effect.politicalInfluenceChange,
+      0,
+      100
+    );
+  }
+  if (debatePrepDebate != null && current.stats) {
+    next.stats = { ...current.stats, debate: debatePrepDebate };
+  }
+  return next;
 }
 
 /**
@@ -228,17 +382,13 @@ async function executeCharacterActionImpl(
   // ~15ms apart). Collected here and flushed with a single `recordAuditBulk`
   // call after the loop rather than per-iteration.
   const auditEntries: ActionAuditInput[] = [];
-  // Logs are collected and written once after the loop. One insert per
-  // iteration made a count=5/10 batch an N+1 over `actionLogs` (the repeated
-  // write Sentry's N+1 detector flags on POST /api/actions/execute); the
-  // character update below stays per iteration because each one is an atomic,
-  // resource-guarded step.
+  // Logs and character writes are batched per request to avoid N+1 DB calls.
   const pendingActionLogs: Omit<ActionLog, "_id">[] = [];
+  const batchCommit = count > 1 && !(politicalMediaMarketEnabled && actionType === "advertise");
+  const batch = batchCommit ? createBatchAccumulator() : null;
+  let stateSlantLoaded = false;
+  let stateSlant: StateSlant | null = null;
 
-  // Batch runs commit each iteration on its own (AP debit + payout in one
-  // atomic update). If a later iteration is refused (AP or funds ran out), the
-  // earlier ones are already paid for, so the run ends as a partial success
-  // instead of an error that hides what was spent and earned.
   let completed = 0;
   let stoppedReason: string | null = null;
 
@@ -380,12 +530,15 @@ async function executeCharacterActionImpl(
       gameConfig?.mediaEditorialEnabled === true &&
       (effect.fundsChange ?? 0) < 0
     ) {
-      const slant = await loadStateSlant(db, state._id);
+      if (!stateSlantLoaded) {
+        stateSlant = await loadStateSlant(db, state._id);
+        stateSlantLoaded = true;
+      }
       const slanted = applySlantToAdvertise(
         effect.fundsChange ?? 0,
         effect.favorabilityChange ?? 0,
         current.policies,
-        slant
+        stateSlant
       );
       if (slanted) {
         effect = {
@@ -469,97 +622,124 @@ async function executeCharacterActionImpl(
         ? effect.fundsChange * campaignRate
         : effect.fundsChange
       : 0;
-    const updateFilter: Record<string, unknown> = {
-      _id: current._id,
-      actions: { $gte: effectiveActionCost },
-    };
-    if (fundsChangeLocal < 0) {
-      updateFilter[campaignFundsField] = { $gte: Math.abs(fundsChangeLocal) };
-    }
-    if ((effect.cashOnHandChange ?? 0) < 0) {
-      updateFilter[personalCashField] = { $gte: Math.abs(effect.cashOnHandChange ?? 0) };
-    }
-
-    const pipelineSet: Record<string, unknown> = {
-      actions: { $subtract: ["$actions", effectiveActionCost] },
-      updatedAt: new Date(),
-    };
-    if (fundsChangeLocal !== 0) {
-      pipelineSet[campaignFundsField] = {
-        $add: [{ $ifNull: [`$${campaignFundsField}`, 0] }, fundsChangeLocal],
-      };
-    }
-    if (effect.favorabilityChange) {
-      pipelineSet.favorability = clampAddExpression(
-        "favorability",
-        effect.favorabilityChange,
-        0,
-        100
+    if (batch) {
+      batch.totalActionCost += effectiveActionCost;
+      if (fundsChangeLocal !== 0) {
+        batch.runningFundsLocal += fundsChangeLocal;
+        batch.minRunningFundsLocal = Math.min(batch.minRunningFundsLocal, batch.runningFundsLocal);
+      }
+      if (effect.cashOnHandChange) {
+        batch.runningCashLocal += effect.cashOnHandChange;
+        batch.minRunningCashLocal = Math.min(batch.minRunningCashLocal, batch.runningCashLocal);
+      }
+      if (effect.favorabilityChange) batch.favorabilityDeltas.push(effect.favorabilityChange);
+      if (effect.infamyChange) batch.infamyDeltas.push(effect.infamyChange);
+      if (effect.donorBaseLevelChange) batch.donorBaseLevelDelta += effect.donorBaseLevelChange;
+      if (effect.politicalInfluenceChange) {
+        batch.politicalInfluenceDeltas.push(effect.politicalInfluenceChange);
+      }
+      if (debatePrepDebate != null) batch.debatePrepDebate = debatePrepDebate;
+      if (current.stats && actionType !== "debatePrep") {
+        batch.statXpDelta += USE_GROWTH_INCREMENT;
+      }
+      completed += 1;
+      updatedCharacter = advanceSimulatedCharacter(
+        current,
+        effectiveActionCost,
+        effect,
+        fundsChangeLocal,
+        debatePrepDebate,
+        forexEnabled,
+        homeCurrency
       );
-    }
-    if (effect.infamyChange) {
-      pipelineSet.infamy = clampAddExpression("infamy", effect.infamyChange, 0, 100);
-    }
-    if (effect.donorBaseLevelChange) {
-      pipelineSet.donorBaseLevel = {
-        $add: [{ $ifNull: ["$donorBaseLevel", 0] }, effect.donorBaseLevelChange],
+      lastMessage = effect.message;
+    } else {
+      const updateFilter: Record<string, unknown> = {
+        _id: current._id,
+        actions: { $gte: effectiveActionCost },
       };
-    }
-    if (effect.cashOnHandChange) {
-      pipelineSet[personalCashField] = {
-        $add: [{ $ifNull: [`$${personalCashField}`, 0] }, effect.cashOnHandChange],
+      if (fundsChangeLocal < 0) {
+        updateFilter[campaignFundsField] = { $gte: Math.abs(fundsChangeLocal) };
+      }
+      if ((effect.cashOnHandChange ?? 0) < 0) {
+        updateFilter[personalCashField] = { $gte: Math.abs(effect.cashOnHandChange ?? 0) };
+      }
+
+      const pipelineSet: Record<string, unknown> = {
+        actions: { $subtract: ["$actions", effectiveActionCost] },
+        updatedAt: new Date(),
       };
-    }
-    if (effect.politicalInfluenceChange) {
-      pipelineSet.politicalInfluence = clampAddExpression(
-        "politicalInfluence",
-        effect.politicalInfluenceChange,
-        0,
-        100
-      );
-    }
-
-    // Debate Prep: persist a successful +1 directly to the Debate stat.
-    if (debatePrepDebate != null) {
-      pipelineSet["stats.debate"] = debatePrepDebate;
-    }
-
-    // Use-growth: each qualifying action accrues fractional XP that the turn
-    // engine flushes into the stat. Only meaningful for characters with an
-    // allocated stat block. Energy grows on every action (active play).
-    if (current.stats && actionType !== "debatePrep") {
-      const growthStat = USE_GROWTH_STAT_BY_ACTION[actionType];
-      if (growthStat) {
-        pipelineSet[`statXp.${growthStat}`] = {
-          $add: [{ $ifNull: [`$statXp.${growthStat}`, 0] }, USE_GROWTH_INCREMENT],
+      if (fundsChangeLocal !== 0) {
+        pipelineSet[campaignFundsField] = {
+          $add: [{ $ifNull: [`$${campaignFundsField}`, 0] }, fundsChangeLocal],
         };
       }
-      pipelineSet["statXp.energy"] = {
-        $add: [{ $ifNull: ["$statXp.energy", 0] }, USE_GROWTH_INCREMENT],
-      };
-    }
-
-    dbStartedAt = Date.now();
-    const updated = await charactersCollection(db).findOneAndUpdate(
-      updateFilter,
-      [{ $set: pipelineSet }],
-      { returnDocument: "after" }
-    );
-    timing.dbUpdateMs += Date.now() - dbStartedAt;
-    if (!updated) {
-      const error =
-        "Your available resources changed before the action completed. Please try again.";
-      if (completed > 0) {
-        stoppedReason = error;
-        break;
+      if (effect.favorabilityChange) {
+        pipelineSet.favorability = clampAddExpression(
+          "favorability",
+          effect.favorabilityChange,
+          0,
+          100
+        );
       }
-      return { ok: false, error, status: 409, code: "resources_changed" };
-    }
+      if (effect.infamyChange) {
+        pipelineSet.infamy = clampAddExpression("infamy", effect.infamyChange, 0, 100);
+      }
+      if (effect.donorBaseLevelChange) {
+        pipelineSet.donorBaseLevel = {
+          $add: [{ $ifNull: ["$donorBaseLevel", 0] }, effect.donorBaseLevelChange],
+        };
+      }
+      if (effect.cashOnHandChange) {
+        pipelineSet[personalCashField] = {
+          $add: [{ $ifNull: [`$${personalCashField}`, 0] }, effect.cashOnHandChange],
+        };
+      }
+      if (effect.politicalInfluenceChange) {
+        pipelineSet.politicalInfluence = clampAddExpression(
+          "politicalInfluence",
+          effect.politicalInfluenceChange,
+          0,
+          100
+        );
+      }
+      if (debatePrepDebate != null) {
+        pipelineSet["stats.debate"] = debatePrepDebate;
+      }
+      if (current.stats && actionType !== "debatePrep") {
+        const growthStat = USE_GROWTH_STAT_BY_ACTION[actionType];
+        if (growthStat) {
+          pipelineSet[`statXp.${growthStat}`] = {
+            $add: [{ $ifNull: [`$statXp.${growthStat}`, 0] }, USE_GROWTH_INCREMENT],
+          };
+        }
+        pipelineSet["statXp.energy"] = {
+          $add: [{ $ifNull: ["$statXp.energy", 0] }, USE_GROWTH_INCREMENT],
+        };
+      }
 
-    completed += 1;
-    timing.completedCount = completed;
-    updatedCharacter = updated ?? null;
-    lastMessage = effect.message;
+      dbStartedAt = Date.now();
+      const updated = await charactersCollection(db).findOneAndUpdate(
+        updateFilter,
+        [{ $set: pipelineSet }],
+        { returnDocument: "after" }
+      );
+      timing.dbUpdateMs += Date.now() - dbStartedAt;
+      if (!updated) {
+        const error =
+          "Your available resources changed before the action completed. Please try again.";
+        if (completed > 0) {
+          stoppedReason = error;
+          break;
+        }
+        return { ok: false, error, status: 409, code: "resources_changed" };
+      }
+
+      completed += 1;
+      timing.completedCount = completed;
+      updatedCharacter = updated ?? null;
+      lastMessage = effect.message;
+    }
 
     // Player-only bookkeeping: action log + achievement triggers. Autonomous
     // (NPP) callers pass userId:null and handle their own logging.
@@ -614,6 +794,94 @@ async function executeCharacterActionImpl(
         },
       });
     }
+  }
+
+  if (batch && completed > 0) {
+    const campaignFundsField = forexEnabled ? "currencyBalances.campaign" : "funds";
+    const personalCashField = forexEnabled
+      ? `currencyBalances.personal.${homeCurrency}`
+      : "cashOnHand";
+    const updateFilter: Record<string, unknown> = {
+      _id: character._id,
+      actions: { $gte: batch.totalActionCost },
+    };
+    if (batch.minRunningFundsLocal < 0) {
+      updateFilter[campaignFundsField] = { $gte: Math.abs(batch.minRunningFundsLocal) };
+    }
+    if (batch.minRunningCashLocal < 0) {
+      updateFilter[personalCashField] = { $gte: Math.abs(batch.minRunningCashLocal) };
+    }
+    if (completed > 1) {
+      addPricingStateGuards(updateFilter, actionType, character);
+    }
+
+    const pipelineSet: Record<string, unknown> = {
+      actions: { $subtract: ["$actions", batch.totalActionCost] },
+      updatedAt: new Date(),
+    };
+    if (batch.runningFundsLocal !== 0) {
+      pipelineSet[campaignFundsField] = {
+        $add: [{ $ifNull: [`$${campaignFundsField}`, 0] }, batch.runningFundsLocal],
+      };
+    }
+    const favorabilityExpr = composeClampAddExpression(
+      "favorability",
+      batch.favorabilityDeltas,
+      0,
+      100
+    );
+    if (favorabilityExpr) pipelineSet.favorability = favorabilityExpr;
+    const infamyExpr = composeClampAddExpression("infamy", batch.infamyDeltas, 0, 100);
+    if (infamyExpr) pipelineSet.infamy = infamyExpr;
+    if (batch.donorBaseLevelDelta !== 0) {
+      pipelineSet.donorBaseLevel = {
+        $add: [{ $ifNull: ["$donorBaseLevel", 0] }, batch.donorBaseLevelDelta],
+      };
+    }
+    if (batch.runningCashLocal !== 0) {
+      pipelineSet[personalCashField] = {
+        $add: [{ $ifNull: [`$${personalCashField}`, 0] }, batch.runningCashLocal],
+      };
+    }
+    const piExpr = composeClampAddExpression(
+      "politicalInfluence",
+      batch.politicalInfluenceDeltas,
+      0,
+      100
+    );
+    if (piExpr) pipelineSet.politicalInfluence = piExpr;
+    if (batch.debatePrepDebate != null) {
+      pipelineSet["stats.debate"] = batch.debatePrepDebate;
+    }
+    if (batch.statXpDelta !== 0) {
+      const growthStat = USE_GROWTH_STAT_BY_ACTION[actionType];
+      if (growthStat) {
+        pipelineSet[`statXp.${growthStat}`] = {
+          $add: [{ $ifNull: [`$statXp.${growthStat}`, 0] }, batch.statXpDelta],
+        };
+      }
+      pipelineSet["statXp.energy"] = {
+        $add: [{ $ifNull: ["$statXp.energy", 0] }, batch.statXpDelta],
+      };
+    }
+
+    dbStartedAt = Date.now();
+    const updated = await charactersCollection(db).findOneAndUpdate(
+      updateFilter,
+      [{ $set: pipelineSet }],
+      { returnDocument: "after" }
+    );
+    timing.dbUpdateMs += Date.now() - dbStartedAt;
+    if (!updated) {
+      return {
+        ok: false,
+        error: "Your available resources changed before the action completed. Please try again.",
+        status: 409,
+        code: "resources_changed",
+      };
+    }
+    timing.completedCount = completed;
+    updatedCharacter = updated;
   }
 
   // One actionLogs insert per request. `insertedIds` comes back in statement

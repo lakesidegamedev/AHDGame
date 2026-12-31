@@ -31,16 +31,20 @@ describe("executeCharacterAction: partial batch", () => {
 
   function makeDb(start: Character) {
     let current: Character = { ...start };
-    const findOneAndUpdate = vi.fn(async (filter: Record<string, unknown>) => {
-      const need = (filter.actions as { $gte: number }).$gte;
-      if ((current.actions ?? 0) < need) return null;
-      current = {
-        ...current,
-        actions: (current.actions ?? 0) - need,
-        funds: (current.funds ?? 0) + 1000,
-      };
-      return { ...current };
-    });
+    const findOneAndUpdate = vi.fn(
+      async (filter: Record<string, unknown>, update?: [{ $set: Record<string, unknown> }]) => {
+        const need = (filter.actions as { $gte: number }).$gte;
+        if ((current.actions ?? 0) < need) return null;
+        const fundsExpr = update?.[0]?.$set?.funds as { $add?: [unknown, number] } | undefined;
+        const fundsDelta = fundsExpr?.$add?.[1] ?? 1000;
+        current = {
+          ...current,
+          actions: (current.actions ?? 0) - need,
+          funds: (current.funds ?? 0) + fundsDelta,
+        };
+        return { ...current };
+      }
+    );
     const findOne = vi.fn(async () => ({ ...current }));
     const actionLogs = {
       insertMany: vi.fn(async (docs: unknown[]) => ({
@@ -94,7 +98,7 @@ describe("executeCharacterAction: partial batch", () => {
     });
     expect(res.ok).toBe(true);
     if (!res.ok) return;
-    expect(findOneAndUpdate).toHaveBeenCalledTimes(2);
+    expect(findOneAndUpdate).toHaveBeenCalledTimes(1);
     expect(res.updatedCharacter.actions).toBe(1);
     expect(res.message).toMatch(/^Stopped after 2 of 5:/);
     expect(res.message).toContain("Completed 2 times.");
@@ -116,7 +120,7 @@ describe("executeCharacterAction: partial batch", () => {
     expect(audit[1]!.refs?.actionLogId?.toString()).toBe(insertedIds[1]!.toString());
   });
 
-  it("reuses the updated character and checks achievements once per batch", async () => {
+  it("commits the batch in one atomic write and checks achievements once per batch", async () => {
     const character = makeCharacter(FUNDRAISE_AP * 4);
     const { db, findOne, findOneAndUpdate, actionLogs } = makeDb(character);
     const res = await executeCharacterAction(db, {
@@ -127,11 +131,10 @@ describe("executeCharacterAction: partial batch", () => {
       actor: { userId: new ObjectId(), username: "tester" },
     });
     expect(res.ok).toBe(true);
-    expect(findOneAndUpdate).toHaveBeenCalledTimes(4);
+    expect(findOneAndUpdate).toHaveBeenCalledTimes(1);
     expect(actionLogs.insertMany).toHaveBeenCalledTimes(1);
     expect(actionLogs.insertMany.mock.calls[0]![0]).toHaveLength(4);
-    // Iterations 2-4 read the document the previous atomic update returned, so
-    // a batch of four opens no extra character reads.
+    // A batch of four performs one atomic update and no extra character reads.
     expect(findOne).not.toHaveBeenCalled();
     // Achievement triggers read cumulative counts: once per request is enough.
     expect(vi.mocked(checkActionAchievements)).toHaveBeenCalledTimes(1);
