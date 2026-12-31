@@ -8,6 +8,58 @@ import { patchLightweightChartGestures } from "./patch-lightweight-chart-gesture
 
 const require = createRequire(import.meta.url);
 const installed = dirname(require.resolve("lightweight-charts/package.json"));
+const installedVersion: string = JSON.parse(
+  readFileSync(join(installed, "package.json"), "utf8")
+).version;
+
+interface ProductionBindings {
+  className: string;
+  scaleStartPoint: string;
+  scrollStartPoint: string;
+  transitionStartState: string;
+  width: string;
+  isEmpty: string;
+  barSpacing: string;
+  rightOffset: string;
+  setBarSpacing: string;
+  startScroll: string;
+  startScale: string;
+  scaleTo: string;
+  endScale: string;
+}
+
+const productionBindingsByVersion: Record<string, ProductionBindings> = {
+  "5.2.1": {
+    className: "Fi",
+    scaleStartPoint: "yo",
+    scrollStartPoint: "Po",
+    transitionStartState: "nc",
+    width: "k_",
+    isEmpty: "Zi",
+    barSpacing: "ml",
+    rightOffset: "Oc",
+    setBarSpacing: "Ms",
+    startScroll: "f_",
+    startScale: "u_",
+    scaleTo: "c_",
+    endScale: "d_",
+  },
+  "5.4.0": {
+    className: "$i",
+    scaleStartPoint: "Po",
+    scrollStartPoint: "ko",
+    transitionStartState: "ec",
+    width: "T_",
+    isEmpty: "Gi",
+    barSpacing: "gl",
+    rightOffset: "Wc",
+    setBarSpacing: "Ms",
+    startScroll: "p_",
+    startScale: "c_",
+    scaleTo: "d_",
+    endScale: "f_",
+  },
+};
 const roots: string[] = [];
 const files = ["lightweight-charts.development.mjs", "lightweight-charts.production.mjs"];
 
@@ -38,7 +90,16 @@ function timeScale(root: string, production: boolean) {
     .replace(/import\{[^}]+\}from"fancy-canvas";/, "")
     .replace(/export\{[^}]+\};/, "");
   const context: { TimeScale?: { prototype: TimeScale } } = {};
-  runInNewContext(source + `\nglobalThis.TimeScale = ${production ? "Fi" : "TimeScale"};`, context);
+  const bindings = production ? productionBindingsByVersion[installedVersion] : undefined;
+  if (production && !bindings) {
+    throw new Error(
+      `Missing production TimeScale bindings for lightweight-charts ${installedVersion}`
+    );
+  }
+  runInNewContext(
+    source + `\nglobalThis.TimeScale = ${bindings ? bindings.className : "TimeScale"};`,
+    context
+  );
   const spacings: number[] = [];
   const scale: TimeScale = Object.assign(Object.create(context.TimeScale!.prototype), {
     _private__scaleStartPoint: null,
@@ -50,26 +111,28 @@ function timeScale(root: string, production: boolean) {
     _internal_rightOffset: () => 0,
     _internal_setBarSpacing: (value: number) => spacings.push(value),
   });
-  if (production) {
+  if (bindings) {
     // The audited production bundle uses these names for the same class.
     const bundled = Object.assign(Object.create(context.TimeScale!.prototype), {
-      yo: null,
-      Po: null,
-      nc: null,
-      k_: 300,
-      Zi: () => false,
-      ml: () => 6,
-      Oc: () => 0,
-      Ms: (value: number) => spacings.push(value),
+      [bindings.scaleStartPoint]: null,
+      [bindings.scrollStartPoint]: null,
+      [bindings.transitionStartState]: null,
+      [bindings.width]: 300,
+      [bindings.isEmpty]: () => false,
+      [bindings.barSpacing]: () => 6,
+      [bindings.rightOffset]: () => 0,
+      [bindings.setBarSpacing]: (value: number) => spacings.push(value),
     });
-    scale._internal_startScroll = (x) => bundled.f_(x);
-    scale._internal_startScale = (x) => bundled.u_(x);
-    scale._internal_scaleTo = (x) => bundled.c_(x);
-    scale._internal_endScale = () => bundled.d_();
+    scale._internal_startScroll = (x) => bundled[bindings.startScroll](x);
+    scale._internal_startScale = (x) => bundled[bindings.startScale](x);
+    scale._internal_scaleTo = (x) => bundled[bindings.scaleTo](x);
+    scale._internal_endScale = () => bundled[bindings.endScale]();
     Object.defineProperties(scale, {
-      _private__scrollStartPoint: { get: () => bundled.Po },
-      _private__scaleStartPoint: { get: () => bundled.yo },
-      _private__commonTransitionStartState: { get: () => bundled.nc },
+      _private__scrollStartPoint: { get: () => bundled[bindings.scrollStartPoint] },
+      _private__scaleStartPoint: { get: () => bundled[bindings.scaleStartPoint] },
+      _private__commonTransitionStartState: {
+        get: () => bundled[bindings.transitionStartState],
+      },
     });
   }
   return { scale, spacings };
