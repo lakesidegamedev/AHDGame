@@ -186,7 +186,6 @@ export function AskThreadList({
                     onClick={() => togglePin(c)}
                     className={`${QUIET_BUTTON} ${c.pinned ? "text-foreground" : TOUCH_VISIBLE}`}
                     aria-label={c.pinned ? "Unpin chat" : "Pin chat"}
-                    aria-pressed={!!c.pinned}
                     title={c.pinned ? "Unpin" : "Pin"}
                   >
                     <Icon d={ICONS.pin} className="h-3.5 w-3.5" />
