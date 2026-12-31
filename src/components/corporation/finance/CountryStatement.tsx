@@ -36,7 +36,7 @@ export function CountryStatement({
     [
       "Corporate tax",
       tax,
-      `National ${money(row.federalTax)}, regional ${money(row.stateTax)}: the tax charged on this country's plants.`,
+      `National ${money(row.federalTax)}, regional ${money(row.stateTax)}: the tax charged on this country's sectors.`,
     ],
   ];
   return (
@@ -45,7 +45,7 @@ export function CountryStatement({
         <StatementGroup>{name}</StatementGroup>
         <StatementLine
           strong
-          label={`Gross revenue, ${row.sectorCount} ${row.sectorCount === 1 ? "plant" : "plants"}`}
+          label={`Gross revenue, ${row.sectorCount} ${row.sectorCount === 1 ? "sector" : "sectors"}`}
           amount={money(row.revenue)}
           pct={row.revenue > 0 ? "100%" : null}
         />
@@ -57,7 +57,7 @@ export function CountryStatement({
             note="Included in gross revenue"
           />
         )}
-        <StatementGroup>Costs of its plants</StatementGroup>
+        <StatementGroup>Costs of its sectors</StatementGroup>
         {lines
           .filter(([, daily]) => daily !== 0)
           .map(([label, daily, title]) => (
@@ -76,7 +76,7 @@ export function CountryStatement({
           amount={signed(row.result)}
           amountClass={row.result >= 0 ? "text-success" : "text-error"}
           pct={pct(row.result)}
-          title="Gross revenue less the costs and tax of this country's own plants."
+          title="Gross revenue less the costs and tax of this country's own sectors."
         />
       </StatementTable>
       <p className="pt-2 text-body-sm text-muted">

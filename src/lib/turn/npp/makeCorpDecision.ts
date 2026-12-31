@@ -93,6 +93,7 @@ import { CHRONIC_LOW_FILL_THRESHOLD } from "@/lib/turn/npp/strategyExpectedReven
 import type { ObjectId } from "mongodb";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
 import { ceoCompetenceProfile } from "@/lib/corporations/rules/ceoCompetence";
+import { effectiveNppListingPrice } from "@/lib/corporations/rules/nppListingFloor";
 import {
   buildNppLastDecision,
   computeNppLogisticsBudget,
@@ -511,6 +512,41 @@ export function makeNppCorpDecision(
       // exit.action === "wait": keep existing market listing active until timeout.
     }
     divestedSectorIds.splice(0, divestedSectorIds.length, ...keepForDelete);
+  }
+
+  // Keep any active non-foreclosed NPP listing repriced upward when live
+  // earnings or capacity book value rebound, so stale distressed listings can
+  // never sell for pennies after market conditions shift.
+  if (plants?.enabled === true && !isStateOwned(corp)) {
+    for (const sector of sectors) {
+      if (!sector.forSale || sector.forSale.foreclosed === true) continue;
+      if (listedForSaleIds.has(sector._id.toString())) continue;
+      const hostCurrency = resolveSectorHostCurrencyCode(sector, corp);
+      const hostRate =
+        (hostCurrency && ctx.fxByCurrency?.get(hostCurrency)) ??
+        (hostCurrency === corpCurrencyCode ? corpFxRate : 1);
+      const repriced = effectiveNppListingPrice({
+        seller: corp,
+        sector,
+        hostFxRate: hostRate,
+        plantsEnabled: true,
+      });
+      if (!repriced.repriced) continue;
+      sectorUpdates.push({
+        filter: { _id: sector._id, "forSale.foreclosed": { $ne: true } },
+        update: {
+          $set: {
+            "forSale.priceAnchor": repriced.priceAnchor,
+            "forSale.suggestedPriceAnchor": Math.max(
+              sector.forSale.suggestedPriceAnchor ?? 0,
+              repriced.priceAnchor
+            ),
+            "forSale.npvAnchor": repriced.npvAnchor,
+            updatedAt: now,
+          },
+        },
+      });
+    }
   }
 
   // Divest-leg flag (section 1): a completed shed; blocked-shed flags are set
