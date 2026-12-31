@@ -13,6 +13,10 @@ import type { Db } from "mongodb";
 import { applyLossCarryforward } from "@/lib/corporations/rules/lossCarryforward";
 import type { FederalBudget } from "@/lib/db/types/budget";
 import type { Corporation } from "@/lib/db/types/corporation";
+import type { CorporateSector } from "@/lib/db/types";
+import { getEraUnitScale } from "@/lib/constants/sectorSeedEra";
+import { sumConstructionInProgressAnchor } from "@/lib/corporations/sectorProfitBasis";
+import { settledSectorValueAnchor } from "@/lib/corporations/settledSectorValue";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { TurnReferenceData } from "@/lib/corporations/turnReferenceData";
 import type { GameState } from "@/lib/db/types/gameState";
@@ -83,6 +87,8 @@ export interface IncomeStatementInputs {
   fxByCurrency: Map<CurrencyCode, number>;
   federalBudgets: FederalBudget[];
   stateBudgetsForTax: TurnReferenceData["stateBudgetsForTax"];
+  /** The stored sites behind `sectorDetails`, for what each is worth. */
+  sectors?: readonly CorporateSector[];
   sectorDetails: SectorDetailRow[];
   portfolio: PortfolioHoldings;
   bankingPolicyPromise: Promise<Awaited<ReturnType<typeof loadBankingPolicy>> | null>;
@@ -186,6 +192,8 @@ export interface IncomeStatementResult {
       }[];
       totalPortfolioValue: number;
       heldBonds: PortfolioHoldings["heldBondsSummary"];
+      /** Paid into plants that are not finished yet. */
+      constructionInProgressValue: number;
       techAssetValue: number;
       totalAssets: number;
     };
@@ -228,6 +236,7 @@ export async function computeIncomeStatement(
     fxByCurrency,
     federalBudgets,
     stateBudgetsForTax,
+    sectors = [],
     sectorDetails,
     portfolio,
     bankingPolicyPromise,
@@ -676,9 +685,24 @@ export async function computeIncomeStatement(
   const totalShares = corporation.totalShares ?? 10_000_000;
   const marketCapitalization = getRoundedPublicMarketCap(corporation, totalShares);
   const GAME_DAYS_PER_YEAR = TURNS_PER_YEAR / TURNS_PER_DAY;
+  const toLocal = (anchor: number) => anchorToCorpCapital(anchor, corpCurrency, corpFxRate);
+  const eraUnitScale = getEraUnitScale(gameState?.preset);
+  const storedSectors = new Map(sectors.map((sector) => [String(sector._id), sector]));
   const sectorNPVs = sectorDetails.map((sector) => {
+    const stored = storedSectors.get(String(sector._id));
+    const settled = stored
+      ? settledSectorValueAnchor(
+          stored,
+          stored.valuationProfitHistory,
+          gameState?.currentYear,
+          eraUnitScale
+        )
+      : null;
     const yearlyProfit = sector.profit * GAME_DAYS_PER_YEAR;
-    const npv = yearlyProfit > 0 ? Math.round(yearlyProfit / NPV_ANNUAL_DISCOUNT_RATE) : 0;
+    // A site that has not settled a turn yet has only its projected profit to go on.
+    const npv = Math.round(
+      settled !== null ? toLocal(settled) : Math.max(0, yearlyProfit / NPV_ANNUAL_DISCOUNT_RATE)
+    );
     return {
       sectorId: sector._id,
       stateId: sector.stateId,
@@ -692,7 +716,6 @@ export async function computeIncomeStatement(
   });
   const totalSectorNPV = sectorNPVs.reduce((sum, s) => sum + s.npv, 0);
   const currentSharePrice = Math.round((corporation.sharePrice ?? MIN_SHARE_PRICE) * 100) / 100;
-  const toLocal = (anchor: number) => anchorToCorpCapital(anchor, corpCurrency, corpFxRate);
   const assetBasis = {
     operatingReserveBalance: corporation.operatingReserveBalance ?? 0,
     bankValuation: bankValuationLocal,
@@ -701,6 +724,7 @@ export async function computeIncomeStatement(
     stockHoldingsValue: toLocal(totalStockHoldingsValue),
     fundHoldingsValue: toLocal(portfolio.totalFundHoldingsValue ?? 0),
     imfFacilityReceivablesValue: toLocal(imfReceivablesPrincipal),
+    constructionInProgressValue: toLocal(sumConstructionInProgressAnchor(sectors, currentTurn)),
     techAssetValue: toLocal(computeTechAssetValueAnchor(corporation, gameState?.currentYear)),
   };
   const totalAssets = Math.round(
@@ -764,6 +788,7 @@ export async function computeIncomeStatement(
       })),
       totalPortfolioValue,
       heldBonds: heldBondsSummary,
+      constructionInProgressValue: assets.constructionInProgressValue,
       techAssetValue: assets.techAssetValue,
       totalAssets,
     },
@@ -782,6 +807,7 @@ export async function computeIncomeStatement(
         corporation.liquidCapital +
         totalSectorNPV +
         Math.round(portfolioValueForAlternateEquity) +
+        Math.round(assetBasis.constructionInProgressValue) +
         Math.round(assetBasis.techAssetValue) -
         (isNatcorp ? 0 : totalDebt),
       bookValue: totalAssets - totalDebt,

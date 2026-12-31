@@ -330,6 +330,7 @@ export async function loadCorporationDetailView(args: {
       fxByCurrency,
       federalBudgets,
       stateBudgetsForTax,
+      sectors,
       sectorDetails,
       portfolio,
       bankingPolicyPromise: Promise.resolve(underwritingPolicy),

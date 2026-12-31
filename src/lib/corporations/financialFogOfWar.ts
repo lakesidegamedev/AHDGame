@@ -206,6 +206,7 @@ export function applyFogToBalanceSheet(balanceSheet: BalanceSheet, factor: numbe
       stockHoldingsValue: a.stockHoldingsValue * factor,
       fundHoldingsValue: (a.fundHoldingsValue ?? 0) * factor,
       imfFacilityReceivablesValue: a.imfFacilityReceivablesValue * factor,
+      constructionInProgressValue: (a.constructionInProgressValue ?? 0) * factor,
       techAssetValue: a.techAssetValue * factor,
       otherAssetValue: ((a.bankValuation ?? 0) + (a.bankNPV ?? 0)) * factor,
     },
