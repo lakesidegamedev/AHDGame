@@ -3,7 +3,21 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import StrategyPanel from "./StrategyPanel";
 import type { StrategyData } from "../types";
+import { formatUnitsPer100, strategyUnitMix } from "@/lib/corporations/rules/strategyUnitMix";
+import { COMMODITY_LABELS, type CommodityType } from "@/lib/constants/commoditiesCore";
 
+const STRATEGY_RECIPE = {
+  currentTurn: 10,
+  consumerShare: 0,
+  rebalanceShare: 0,
+  hardwareInputReliefStartTurn: null,
+};
+vi.mock("@/hooks/useWorldFlags", () => ({
+  useWorldFlags: () => ({
+    preset: "2019-default",
+    strategyRecipe: STRATEGY_RECIPE,
+  }),
+}));
 vi.mock("@/contexts/CurrencyContext", () => ({
   useCurrency: () => ({ formatAmount: (amount: number) => String(amount) }),
 }));
@@ -158,5 +172,38 @@ describe("suggested retool review", () => {
     // Switching to Daily scales per-turn delta by 24.
     fireEvent.click(screen.getByRole("tab", { name: "Daily" }));
     expect(screen.getByText(String(-34_000 * 24))).toBeTruthy();
+  });
+
+  it("shows real per-100-unit inputs and outputs matching strategyUnitMix", () => {
+    const mix = strategyUnitMix("technology", "software", "2019-default", STRATEGY_RECIPE);
+    const firstOutput = Object.entries(mix.outputs).find(([, v]) => (v ?? 0) > 0);
+    const firstInput = Object.entries(mix.inputs).find(([, v]) => (v ?? 0) > 0);
+    expect(firstOutput || firstInput).toBeTruthy();
+
+    render(
+      <StrategyPanel
+        strategy={strategy}
+        sector={{ sectorType: "technology", revenue: 400 } as never}
+        corporation={{ liquidCurrencyCode: "USD" } as never}
+        isCeo
+        strategyUpdating={false}
+        cancelTransitionLoading={false}
+        onStrategyChange={() => {}}
+        onCancelTransition={() => {}}
+      />
+    );
+
+    if (firstOutput) {
+      const label = COMMODITY_LABELS[firstOutput[0] as CommodityType] ?? firstOutput[0];
+      expect(
+        screen.getAllByText(new RegExp(`${label} ${formatUnitsPer100(firstOutput[1] ?? 0)}`)).length
+      ).toBeGreaterThan(0);
+    }
+    if (firstInput) {
+      const label = COMMODITY_LABELS[firstInput[0] as CommodityType] ?? firstInput[0];
+      expect(
+        screen.getAllByText(new RegExp(`${label} ${formatUnitsPer100(firstInput[1] ?? 0)}`)).length
+      ).toBeGreaterThan(0);
+    }
   });
 });

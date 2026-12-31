@@ -3,6 +3,9 @@
 import { useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { useCurrency } from "@/contexts/CurrencyContext";
+import { useWorldFlags } from "@/hooks/useWorldFlags";
+import { COMMODITY_LABELS, type CommodityType } from "@/lib/constants/commoditiesCore";
+import { formatUnitsPer100, strategyUnitMix } from "@/lib/corporations/rules/strategyUnitMix";
 import { InfoTooltip } from "@/components/InfoTooltip";
 import StrategyChangeConfirm from "@/components/corporation/StrategyChangeConfirm";
 import {
@@ -22,6 +25,57 @@ import type {
   Financials,
   Margins,
 } from "../types";
+
+/** Formats a per-100-unit commodity mix entry list sorted largest first. */
+function formatMixEntries(rates: Partial<Record<CommodityType, number>>): string | null {
+  const entries = Object.entries(rates)
+    .filter(([, rate]) => (rate ?? 0) > 0)
+    .sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0));
+  if (entries.length === 0) return null;
+  return entries
+    .map(
+      ([commodity, rate]) =>
+        `${COMMODITY_LABELS[commodity as CommodityType] ?? commodity} ${formatUnitsPer100(rate ?? 0)}`
+    )
+    .join(", ");
+}
+
+/** Compact per-100-unit input/output line matching Market & Supply and the confirm dialog. */
+function StrategyMixSummary({
+  sectorType,
+  strategyId,
+  preset,
+  strategyRecipe,
+}: {
+  sectorType: string;
+  strategyId: string;
+  preset: string;
+  strategyRecipe: NonNullable<ReturnType<typeof useWorldFlags>["strategyRecipe"]>;
+}) {
+  const mix = strategyUnitMix(sectorType, strategyId, preset, strategyRecipe);
+  const outputs = formatMixEntries(mix.outputs);
+  const inputs = formatMixEntries(mix.inputs);
+  if (!outputs && !inputs) return null;
+  const basisLabel =
+    sectorType === "retail"
+      ? "Units per 100 handled (before site upgrades and shortages)"
+      : "Units per 100 output (before site upgrades and shortages)";
+  return (
+    <span className="block text-body-sm tabular-nums text-muted" title={basisLabel}>
+      {outputs && (
+        <>
+          <span className="font-medium text-foreground/80">Makes:</span> {outputs}
+        </>
+      )}
+      {outputs && inputs && " · "}
+      {inputs && (
+        <>
+          <span className="font-medium text-foreground/80">Needs:</span> {inputs}
+        </>
+      )}
+    </span>
+  );
+}
 
 /** Whole-unit capacity count for the retool preview. */
 function formatUnitCount(n: number): string {
@@ -127,6 +181,7 @@ export default function StrategyPanel({
   onReviewComplete,
 }: StrategyPanelProps) {
   const { formatAmount } = useCurrency();
+  const { preset, strategyRecipe } = useWorldFlags();
   const liquidCode = corporation.liquidCurrencyCode as
     import("@/lib/constants/currencies").CurrencyCode | undefined;
   const [period, setPeriod] = useState<MoneyPeriod>("turn");
@@ -417,6 +472,14 @@ export default function StrategyPanel({
                               ? lockReasonLabel(s.lockReason, s.lockOpensYear)
                               : s.description}
                         </span>
+                        {!unavailable && strategyRecipe && (
+                          <StrategyMixSummary
+                            sectorType={sector.sectorType}
+                            strategyId={s.id}
+                            preset={preset}
+                            strategyRecipe={strategyRecipe}
+                          />
+                        )}
                         {!isCurrent &&
                           !unavailable &&
                           s.retoolCost != null &&
@@ -570,6 +633,16 @@ export default function StrategyPanel({
         <div className="rounded-lg border border-card-border bg-background/40 p-3.5 text-body-sm">
           <p className="font-semibold text-foreground">{currentStrategy.name}</p>
           <p className="mt-0.5 text-muted">{currentStrategy.description}</p>
+          {strategyRecipe && (
+            <div className="mt-1">
+              <StrategyMixSummary
+                sectorType={sector.sectorType}
+                strategyId={currentStrategy.id}
+                preset={preset}
+                strategyRecipe={strategyRecipe}
+              />
+            </div>
+          )}
         </div>
       )}
     </div>
