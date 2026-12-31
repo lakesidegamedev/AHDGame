@@ -901,61 +901,26 @@ Scaled growth  = 0.65 × ln(1 + dailyBudget / 100,000)
           <section className="space-y-4">
             <SectionHeader id="shareprice">12. How share price works</SectionHeader>
             <p className="text-body text-muted leading-relaxed">
-              In multiplayer, share price is recalculated every 15 minutes as a weighted blend of
-              three components. Earnings update on the hourly turn:
+              The price starts with what the company owns, less what it owes, then adds value for
+              its earnings and growth. Earnings update on the hourly turn, and the live price
+              refreshes every 15 minutes.
+            </p>
+            <FormulaBlock>{`Value per share = what it owns, less debt
+                + 0.5  × earnings power
+                + 0.15 × growth outlook
+
+A site is worth its average recent yearly profit ÷ 0.15,
+or what its plants cost if that is more.`}</FormulaBlock>
+            <p className="text-body text-muted leading-relaxed">
+              <strong className="text-foreground">What it owns counts most.</strong> Cash, sites and
+              plants under construction count in full, so steady profits at your sites move the
+              price more than one good turn. A company is also worth at least the shares it owns in
+              other companies, less its debts. The price moves at most 35% a turn, so a big change
+              takes a few turns to arrive.
             </p>
             <p className="text-body text-muted leading-relaxed">
-              In short: price blends what the corporation owns (book value) with what it earns,
-              valued at a <strong className="text-foreground">P/E multiple</strong> of 6 (a
-              price-to-earnings multiple: investors pay $6 of price for every $1 of annual income),
-              plus recent price momentum, with owned assets weighted most heavily. Sector profits
-              are converted into a lump-sum value using a{" "}
-              <strong className="text-foreground">25% discount rate</strong> (the annual return
-              investors demand before a future profit stream is worth paying for today).
-            </p>
-            <FormulaBlock>{`Share price = 0.15 × previousPrice + 0.60 × bookValue + 0.25 × incomeValue
-
-bookValue   = (liquidCapital + income + sectorNPV) ÷ totalShares
-incomeValue = (annualIncome ÷ totalShares) × 6    ← P/E multiple of 6
-incomeValue is capped at 4 × bookValue
-
-sectorNPV = (yearly sector profit) ÷ 0.25         ← 25% discount rate`}</FormulaBlock>
-            <div className="overflow-x-auto rounded-xl border border-card-border">
-              <table className="w-full text-body">
-                <thead>
-                  <tr className="border-b border-card-border bg-card">
-                    <th className="px-4 py-2.5 text-left font-semibold text-muted">Component</th>
-                    <th className="px-4 py-2.5 text-left font-semibold text-muted">Weight</th>
-                    <th className="px-4 py-2.5 text-left font-semibold text-muted">
-                      What it rewards
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-card-border/60 text-muted">
-                  <tr>
-                    <td className="px-4 py-2.5">Momentum (previous price)</td>
-                    <td className="px-4 py-2.5 text-foreground">15%</td>
-                    <td className="px-4 py-2.5">Stability. Prevents violent swings</td>
-                  </tr>
-                  <tr>
-                    <td className="px-4 py-2.5">Book value per share</td>
-                    <td className="px-4 py-2.5 text-foreground">60%</td>
-                    <td className="px-4 py-2.5">
-                      Liquid capital + sector NPV. The actual asset base
-                    </td>
-                  </tr>
-                  <tr>
-                    <td className="px-4 py-2.5">Income valuation</td>
-                    <td className="px-4 py-2.5 text-foreground">25%</td>
-                    <td className="px-4 py-2.5">Profitability at a P/E of 6</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            <p className="text-body text-muted leading-relaxed">
-              <strong className="text-foreground">Book value dominates</strong> at 60%. Growing
-              sector revenue, protecting margins, and accumulating liquid capital all increase book
-              value, which drives share price more reliably than chasing short-term income.
+              A CEO who owns more than 65% of a public company lowers its price. Relying on bond
+              interest for income lowers it too.
             </p>
           </section>
 
