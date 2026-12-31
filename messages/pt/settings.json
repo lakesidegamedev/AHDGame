@@ -453,9 +453,9 @@
       }
     },
     "askDrawer": {
-      "showLabel": "Mostrar Perguntar ao Keir",
-      "title": "Gaveta Perguntar ao Keir",
-      "body": "Perguntar ao Keir fica na borda da maioria das páginas.",
+      "showLabel": "Mostrar Perguntar ao Andy",
+      "title": "Gaveta Perguntar ao Andy",
+      "body": "Perguntar ao Andy fica na borda da maioria das páginas.",
       "sideLabel": "Fixar gaveta à",
       "sideLeft": "Esquerda",
       "sideRight": "Direita",

@@ -81,7 +81,9 @@ describe("proxy() — behaviors preserved from the deleted root middleware.ts", 
     );
     expect(res.status).toBe(301);
     expect(res.headers.get("location")).toBe("https://ahousedividedgame.com/dashboard");
-    expectPrivateAuthResponse(res);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    // Visitors arriving through www keep the site they came from.
+    expect(res.headers.get("referrer-policy")).toBe("strict-origin-when-cross-origin");
   });
 
   it("does NOT 301 a POST to www /api/* (301 would drop the body and break bot writes)", async () => {

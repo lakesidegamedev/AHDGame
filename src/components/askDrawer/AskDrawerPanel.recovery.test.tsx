@@ -73,7 +73,8 @@ describe("AskDrawerPanel answer length", () => {
     mocks.askQuestion.mockResolvedValue({ ok: true, status: 200, payload: { answer: "Short." } });
     localStorage.clear();
     render(<AskDrawerPanel side="right" onClose={() => undefined} onSwapSide={() => undefined} />);
-    fireEvent.change(screen.getByLabelText("Answer length"), { target: { value: "concise" } });
+    fireEvent.click(screen.getByRole("button", { name: "Answer options" }));
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Short answers" }));
     await ask("How do I build union support?");
     expect(mocks.askQuestion.mock.calls[0][0]).toMatchObject({ length: "concise" });
   });

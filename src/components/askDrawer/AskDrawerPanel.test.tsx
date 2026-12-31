@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import type React from "react";
 import type { AskAnswerPayload, AskStreamEvent } from "./askDrawerApi";
 
 const api = vi.hoisted(() => ({
@@ -26,8 +27,21 @@ vi.mock("./askDrawerApi", async (importOriginal) => {
   };
 });
 
+vi.mock("next/link", () => ({
+  default: ({ href, children }: { href: string; children: React.ReactNode }) => (
+    <a href={href}>{children}</a>
+  ),
+}));
+
+let advice: unknown = null;
+vi.stubGlobal(
+  "fetch",
+  vi.fn(() => Promise.resolve(new Response(JSON.stringify({ advice }), { status: 200 })))
+);
+
 import { askJson } from "./askDrawerApi";
-import { AskDrawerPanel, groupThreads, threadGroup } from "./AskDrawerPanel";
+import { AskDrawerPanel } from "./AskDrawerPanel";
+import { groupThreads, threadGroup } from "./AskThreadList";
 
 function renderPanel() {
   return render(
@@ -42,6 +56,14 @@ async function ask(text: string) {
   });
 }
 
+const usageWith = (left: number) => ({
+  used: 1,
+  limit: 20,
+  remaining: 19,
+  resetAt: 0,
+  full: { limit: 3, left },
+});
+
 describe("AskDrawerPanel", () => {
   beforeEach(() => {
     vi.useRealTimers();
@@ -51,9 +73,57 @@ describe("AskDrawerPanel", () => {
     api.suggest.mockResolvedValue({ questions: [] });
   });
 
-  it("is no longer labelled experimental", () => {
+  it("leads with the player's own tip and asks about it", async () => {
+    advice = {
+      id: "loss",
+      title: "Harbor Steel is earning less.",
+      why: "Profit fell this week.",
+      link: "/corporation/1",
+      tone: "warn",
+    };
     renderPanel();
-    expect(screen.queryByText("Experimental")).toBeNull();
+    expect(await screen.findByText("Harbor Steel is earning less.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Open page" }).getAttribute("href")).toBe(
+      "/corporation/1"
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Show me why" }));
+    });
+    const sent = (api.askQuestion?.mock.calls.at(-1)?.[0] as { question: string }).question;
+    expect(sent).toContain("Harbor Steel is earning less.");
+    advice = null;
+  });
+
+  it("offers to explain the page when nothing about the player stands out", async () => {
+    renderPanel();
+    expect(await screen.findByRole("button", { name: "Explain this page" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Open page" })).toBeNull();
+  });
+
+  it("stops and starts reading the page from the chip and the plus menu", async () => {
+    renderPanel();
+    fireEvent.click(screen.getByRole("button", { name: "Stop reading this page" }));
+    expect(screen.queryByRole("button", { name: "Stop reading this page" })).toBeNull();
+    await ask("Why did my approval drop?");
+    expect(api.askQuestion?.mock.calls.at(-1)?.[0]).not.toHaveProperty("pageContext");
+    fireEvent.click(screen.getByRole("button", { name: "Answer options" }));
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Read this page" }));
+    expect(screen.getByRole("button", { name: "Stop reading this page" })).toBeTruthy();
+  });
+
+  it("closes only the menu on Escape, then the drawer", () => {
+    const onClose = vi.fn();
+    render(<AskDrawerPanel side="right" onClose={onClose} onSwapSide={() => undefined} />);
+    const trigger = screen.getByRole("button", { name: "Andy menu" });
+    fireEvent.click(trigger);
+    expect(screen.getByRole("menuitem", { name: "Open full page" }).getAttribute("href")).toBe(
+      "/andy"
+    );
+    fireEvent.keyDown(trigger, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.keyDown(trigger, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it("shows the ack first, the research steps live, then the answer", async () => {
@@ -77,17 +147,15 @@ describe("AskDrawerPanel", () => {
     // The latest step is the status line; the full list sits behind "Show".
     expect(screen.getByText("Reading the union code")).toBeTruthy();
     expect(screen.queryByText("Searching the wiki")).toBeNull();
-    expect(document.querySelector("[data-ask-deck]")).toBeTruthy();
-    expect(screen.queryByText(/^2 steps$/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Show 2" }));
     expect(screen.getByText("Searching the wiki")).toBeTruthy();
-    expect(document.querySelector("[data-keir-mood]")?.getAttribute("data-keir-mood")).toBe(
+    expect(document.querySelector("article [data-andy-mood]")?.getAttribute("data-andy-mood")).toBe(
       "reading"
     );
 
     act(() => api.emit?.({ event: "delta", data: "Join a union and " }));
-    expect(document.querySelector("[data-keir-alert]")).toBeTruthy();
-    expect(document.querySelector("[data-keir-mood]")?.getAttribute("data-keir-mood")).toBe(
+    expect(document.querySelector("[data-andy-alert]")).toBeTruthy();
+    expect(document.querySelector("header [data-andy-mood]")?.getAttribute("data-andy-mood")).toBe(
       "alert"
     );
 
@@ -97,8 +165,7 @@ describe("AskDrawerPanel", () => {
     expect(screen.getByText("Join a union and organise.")).toBeTruthy();
     // The ack only lasts until the answer starts.
     expect(screen.queryByText("I'll look into how to build union support for you.")).toBeNull();
-    expect(screen.getByRole("button", { name: /Researched 2 steps/ })).toBeTruthy();
-    expect(document.querySelector("[data-keir-alert]")).toBeNull();
+    expect(document.querySelector("[data-andy-alert]")).toBeNull();
   });
 
   it("shows a drafted action as a confirm card", async () => {
@@ -159,13 +226,13 @@ describe("AskDrawerPanel", () => {
     });
     renderPanel();
     // The static starters show while the suggestions load.
-    expect(screen.getByText("Explain what I'm looking at")).toBeTruthy();
+    expect(screen.getByText("What should I do next here?")).toBeTruthy();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(500);
     });
     expect(api.suggest).toHaveBeenCalledTimes(1);
     expect(screen.getByText("How do I build union support in my state?")).toBeTruthy();
-    expect(screen.queryByText("Explain what I'm looking at")).toBeNull();
+    expect(screen.queryByText("What should I do next here?")).toBeNull();
     vi.useRealTimers();
   });
 
@@ -175,7 +242,7 @@ describe("AskDrawerPanel", () => {
     await act(async () => {
       api.finish?.({ answer: "Your party lost a vote.", answerId: 42, convId: "c1" });
     });
-    fireEvent.click(screen.getByRole("button", { name: "Report a problem with this answer" }));
+    fireEvent.click(screen.getByRole("button", { name: "Bad answer" }));
     const send = screen.getByRole("button", { name: "Send report" }) as HTMLButtonElement;
     expect(send.disabled).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Missing sources" }));
@@ -201,7 +268,7 @@ describe("AskDrawerPanel", () => {
     const writeText = vi.fn(() => Promise.resolve());
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Share this thread" }));
+      fireEvent.click(screen.getByRole("button", { name: "Share this chat" }));
     });
     expect(vi.mocked(askJson)).toHaveBeenCalledWith("conversation/share", { id: "c1" });
     expect(writeText).toHaveBeenCalledWith("https://ask.lakesidegames.net/s/abc");
@@ -228,25 +295,42 @@ describe("AskDrawerPanel chat layout", () => {
     expect(screen.queryByRole("heading", { name: "Why did my approval drop?" })).toBeNull();
   });
 
-  it("folds follow-ups away and opens at most three chips", async () => {
+  it("lists two follow-ups to tap", async () => {
     renderPanel();
     await ask("Why did my approval drop?");
     await act(async () => {
       api.finish?.({
         answer: "Your party lost a vote.",
-        followups: [
-          "First follow-up?",
-          "Second follow-up?",
-          "Third follow-up?",
-          "Fourth follow-up?",
-        ],
+        followups: ["First follow-up?", "Second follow-up?", "Third follow-up?"],
       });
     });
-    expect(screen.queryByText("First follow-up?")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Follow-up questions" }));
-    expect(screen.getByText("First follow-up?")).toBeTruthy();
-    expect(screen.getByText("Third follow-up?")).toBeTruthy();
-    expect(screen.queryByText("Fourth follow-up?")).toBeNull();
+    expect(screen.queryByText("Third follow-up?")).toBeNull();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "First follow-up?" }));
+    });
+    expect(api.askQuestion?.mock.calls.at(-1)?.[0]).toMatchObject({ question: "First follow-up?" });
+  });
+
+  it("offers Think harder from the More menu while one is left", async () => {
+    renderPanel();
+    await ask("Why did my approval drop?");
+    await act(async () => {
+      api.finish?.({ answer: "Your party lost a vote.", usage: usageWith(1) });
+    });
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("menuitem", { name: "Think harder (1 left today)" }));
+    });
+    expect(api.askQuestion?.mock.calls.at(-1)?.[0]).toMatchObject({
+      question: "Why did my approval drop?",
+      harder: true,
+    });
+    await act(async () => {
+      api.finish?.({ answer: "Two votes, in fact.", full: true, usage: usageWith(0) });
+    });
+    fireEvent.click(screen.getAllByRole("button", { name: "More" }).at(-1)!);
+    expect(screen.getByRole("menuitem", { name: "Try again" })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: "Think harder (0 left today)" })).toBeNull();
   });
 
   it("keeps sources in one panel behind a pill", async () => {
@@ -274,7 +358,7 @@ describe("AskDrawerPanel chat layout", () => {
     expect(screen.queryByText("Approval wiki page")).toBeNull();
   });
 
-  it("expands the research steps from the Researched pill", async () => {
+  it("keeps what Andy did in the Sources panel", async () => {
     renderPanel();
     await ask("Why did my approval drop?");
     act(() =>
@@ -284,7 +368,7 @@ describe("AskDrawerPanel chat layout", () => {
       api.finish?.({ answer: "Your party lost a vote." });
     });
     expect(screen.queryByText("Reading approval code")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /Researched 1 step/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Sources/ }));
     expect(screen.getByText("Reading approval code")).toBeTruthy();
   });
 

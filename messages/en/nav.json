@@ -434,7 +434,7 @@
       },
       "label": "Quick settings",
       "editNavigation": "Edit navigation",
-      "askKeir": "Ask Keir",
+      "askAndy": "Ask Andy",
       "theme": "Theme",
       "saveError": "Could not save. Try again."
     },
@@ -477,7 +477,7 @@
       "tray": {
         "label": "Side tray",
         "widgets": "Widgets",
-        "keir": "Ask Keir",
+        "andy": "Ask Andy",
         "edit": "Edit",
         "done": "Done",
         "close": "Close tray",
@@ -495,7 +495,7 @@
         "saveError": "Could not save your widgets. Try again."
       },
       "names": {
-        "keirPet": "Keir",
+        "keirPet": "Andy",
         "dueSoon": "Due soon",
         "myCompany": "My company",
         "stockTicker": "Stock ticker",
@@ -521,15 +521,15 @@
         "staff": "Staff menu"
       },
       "keirPet": {
-        "title": "Keir",
-        "pat": "Pat Keir",
-        "wake": "Wake Keir",
+        "title": "Andy",
+        "pat": "Pat Andy",
+        "wake": "Wake Andy",
         "tea": "Make tea",
         "teaIn": "Tea in {time}",
         "showMe": "Show me",
         "streak": "{days, plural, one {# day} other {# days}}",
         "hearts": "{count, plural, one {# heart} other {# hearts}}",
-        "bond": "Bond with Keir"
+        "bond": "Bond with Andy"
       },
       "dueSoon": {
         "title": "Due soon",

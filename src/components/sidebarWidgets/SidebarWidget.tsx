@@ -7,7 +7,7 @@ import { PixelNavIcon } from "@/components/navbar/PixelNavIcon";
 import type { PixelNavIconName } from "@/components/navbar/PixelNavIcon";
 import { parseWidgetKey, type WidgetId } from "@/lib/sidebarWidgets/widgetCatalog";
 import type { KeirPetWidgetData } from "@/lib/sidebarWidgets/keirPetShared";
-import { KeirPetBody } from "./KeirPetBody";
+import { AndyPetBody } from "./AndyPetBody";
 import type {
   MyCompanyWidgetData,
   StaffQueuesWidgetData,
@@ -180,7 +180,7 @@ export function SidebarWidget({
         <Frame {...common} title={t("keirPet.title")}>
           {pending ??
             (pet ? (
-              <KeirPetBody data={pet} compact={compact} onNavigate={onNavigate} />
+              <AndyPetBody data={pet} compact={compact} onNavigate={onNavigate} />
             ) : (
               <Empty>{t("unavailable")}</Empty>
             ))}

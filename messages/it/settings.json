@@ -453,9 +453,9 @@
       }
     },
     "askDrawer": {
-      "showLabel": "Mostra Chiedi a Keir",
-      "title": "Riquadro Chiedi a Keir",
-      "body": "Chiedi a Keir resta accessibile sul bordo della maggior parte delle pagine.",
+      "showLabel": "Mostra Chiedi ad Andy",
+      "title": "Riquadro Chiedi ad Andy",
+      "body": "Chiedi ad Andy resta accessibile sul bordo della maggior parte delle pagine.",
       "sideLabel": "Ancora riquadro a",
       "sideLeft": "Sinistra",
       "sideRight": "Destra",

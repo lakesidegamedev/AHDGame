@@ -1,12 +1,12 @@
-import type { KeirMood } from "@/components/askDrawer/KeirSprite";
+import type { AndyMood } from "@/components/askDrawer/AndySprite";
 
-// Which state Keir shows while the drawer works. Ask names each research step
+// Which state Andy shows while the drawer works. Ask names each research step
 // and may tag it with a phase; older Ask versions send only the label, so the
 // label's wording is the fallback.
 
 export type AskStatusPhase = "search" | "read" | "live" | "calc" | "chart" | "plan" | "write";
 
-const PHASE_MOODS: Record<AskStatusPhase, KeirMood> = {
+const PHASE_MOODS: Record<AskStatusPhase, AndyMood> = {
   search: "reading",
   read: "reading",
   live: "working",
@@ -16,8 +16,8 @@ const PHASE_MOODS: Record<AskStatusPhase, KeirMood> = {
   write: "working",
 };
 
-/** Keir's state for one research step. */
-export function moodForStatus(label: string | undefined, phase?: string | null): KeirMood {
+/** Andy's state for one research step. */
+export function moodForStatus(label: string | undefined, phase?: string | null): AndyMood {
   if (phase && phase in PHASE_MOODS) return PHASE_MOODS[phase as AskStatusPhase];
   const text = (label ?? "").toLowerCase();
   if (/\b(chart|map|draw|plot|graph)/.test(text)) return "point";
@@ -27,39 +27,39 @@ export function moodForStatus(label: string | undefined, phase?: string | null):
   return "thinking";
 }
 
-/** How long the first-word "!" plays before Keir starts talking. */
+/** How long the first-word "!" plays before Andy starts talking. */
 export const ALERT_MS = 600;
 /** A research step quiet for this long starts the long-wait rotation. */
 export const LONG_WAIT_MS = 8000;
-/** The drawer open and untouched for this long sends Keir to sleep. */
+/** The drawer open and untouched for this long sends Andy to sleep. */
 export const IDLE_SLEEP_MS = 120_000;
 
-const LONG_WAIT: KeirMood[] = ["thinking", "glasses_peek", "tea_sip"];
+const LONG_WAIT: AndyMood[] = ["thinking", "glasses_peek", "tea_sip"];
 
 /** The long-wait state for the given number of quiet periods. */
-export function longWaitMood(quietPeriods: number): KeirMood {
+export function longWaitMood(quietPeriods: number): AndyMood {
   return LONG_WAIT[Math.max(0, quietPeriods) % LONG_WAIT.length];
 }
 
-export type KeirRest = "yawn" | "sleeping" | "waking" | null;
+export type AndyRest = "yawn" | "sleeping" | "waking" | null;
 
-export interface KeirMoodInput {
+export interface AndyMoodInput {
   busy: boolean;
   /** Text has started streaming for the current answer. */
   answering: boolean;
   /** The "!" is still showing for the first words of this answer. */
   alerting: boolean;
   /** A one-off reaction: nod on ack, thumbs up on an answer, and so on. */
-  flash: KeirMood | null;
+  flash: AndyMood | null;
   /** The current research step's state. */
-  stepMood: KeirMood;
+  stepMood: AndyMood;
   /** Quiet periods of LONG_WAIT_MS since the last research step. */
   quietPeriods: number;
   typing: boolean;
-  rest: KeirRest;
+  rest: AndyRest;
 }
 
-export function keirMood(input: KeirMoodInput): KeirMood {
+export function andyMood(input: AndyMoodInput): AndyMood {
   if (input.busy) {
     if (input.alerting) return "alert";
     if (input.answering) return "talking";
@@ -72,13 +72,13 @@ export function keirMood(input: KeirMoodInput): KeirMood {
   return input.typing ? "listening" : "idle";
 }
 
-/** Keir's reaction when an answer lands. */
+/** Andy's reaction when an answer lands. */
 export function finishMood(result: {
   error?: string | null;
   stopped?: boolean;
   quota?: boolean;
   usedMcp?: boolean;
-}): KeirMood {
+}): AndyMood {
   if (result.stopped) return "shrug";
   if (result.quota) return "concerned";
   if (result.error) return "error";

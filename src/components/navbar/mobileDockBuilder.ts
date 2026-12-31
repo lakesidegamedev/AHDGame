@@ -6,7 +6,7 @@
 import { INBOX_ACTIONS_PATH } from "@/lib/inbox/limits";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { countryUrl, regionUrl } from "@/lib/urls";
-import { RP_MACRO_REGIONS } from "@/lib/world/rp/rpModeManifest";
+import { RP_MACRO_REGIONS, isSingleRegionRpRegionId } from "@/lib/world/rp/rpModeManifest";
 import type { DesktopNavLink, DesktopNavMenu } from "./desktopNavModel";
 import { makeDesktopLink, type NavTranslator } from "./dockMenus";
 import type { PixelNavIconName } from "./PixelNavIcon";
@@ -24,11 +24,9 @@ export function isSingleRegionHomeState(
   if (!homeState || typeof homeState.id !== "string") return false;
   if (!homeState.id.endsWith("_ALL")) return false;
   const upperCountry = homeState.countryId.toUpperCase();
-  const regions = RP_MACRO_REGIONS[upperCountry];
-  if (regions) {
-    return regions.length === 1 && homeState.id === `${upperCountry}_ALL`;
-  }
-  return true;
+  return RP_MACRO_REGIONS[upperCountry]
+    ? isSingleRegionRpRegionId(upperCountry, homeState.id)
+    : true;
 }
 
 export type DockSheetKey = "state" | "nation" | "campaign" | "more";

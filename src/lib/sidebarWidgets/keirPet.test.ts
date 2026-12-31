@@ -33,7 +33,7 @@ function fakeUsers(keirPet: unknown, modifiedCount = 1) {
   return { db: { collection: () => users } as unknown as Db, users };
 }
 
-describe("Keir's advice", () => {
+describe("Andy's advice", () => {
   it("leads with the most urgent recommendation and sets his tone from it", () => {
     const advice = chooseAdvice(
       [rec("a", "low"), rec("b", "critical"), rec("c", "high")],

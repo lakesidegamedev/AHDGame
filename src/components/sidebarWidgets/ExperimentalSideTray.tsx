@@ -8,18 +8,18 @@ import { useWidgetSetup } from "./useWidgetSetup";
 export function ExperimentalSideTray({
   side,
   onSwapSide,
-  keirHidden,
+  andyHidden,
 }: {
   side: AskDrawerSide;
   onSwapSide: () => void;
-  keirHidden: boolean;
+  andyHidden: boolean;
 }) {
   const widgets = useWidgetSetup();
   return (
     <SideTray
       side={side}
       onSwapSide={onSwapSide}
-      keirHidden={keirHidden}
+      andyHidden={andyHidden}
       layout={widgets.layout}
       options={widgets.options}
       menus={widgets.menus}

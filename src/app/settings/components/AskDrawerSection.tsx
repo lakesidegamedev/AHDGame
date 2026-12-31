@@ -8,7 +8,7 @@ import { SettingsSwitch } from "./SettingsSwitch";
 
 type DrawerSide = "left" | "right";
 
-// Whether the Ask Keir drawer shows, and which edge of the page it docks to.
+// Whether the Ask Andy drawer shows, and which edge of the page it docks to.
 // On for every signed-in player unless they hide it; saved with the account.
 export function AskDrawerSection() {
   const t = useTranslations("settings");

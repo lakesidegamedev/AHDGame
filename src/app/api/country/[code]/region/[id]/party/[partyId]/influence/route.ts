@@ -30,6 +30,7 @@ import { electionsCollection } from "@/lib/db/repositories/elections";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
+import { resolveStatePartyLeadershipRoles } from "@/lib/parties/statePartyLeadershipAccess";
 
 interface RouteParams {
   params: Promise<{ code: string; id: string; partyId: string }>;
@@ -74,8 +75,14 @@ export async function GET(_request: Request, { params }: RouteParams) {
     }
 
     const characterId = authResult.user.character._id;
-    const isChair = statePartyOrg.chairId?.equals(characterId);
-    const isViceChair = statePartyOrg.viceChairId?.equals(characterId);
+    const { isChair, isViceChair } = await resolveStatePartyLeadershipRoles({
+      db,
+      countryId,
+      stateId,
+      party,
+      stateParty: statePartyOrg,
+      characterId,
+    });
     const isAdmin = authResult.user.isAdmin;
 
     if (!isChair && !isViceChair && !isAdmin) {

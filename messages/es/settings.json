@@ -453,9 +453,9 @@
       }
     },
     "askDrawer": {
-      "showLabel": "Mostrar Preguntar a Keir",
-      "title": "Panel de Preguntar a Keir",
-      "body": "Preguntar a Keir aparece en el borde de la mayoría de páginas.",
+      "showLabel": "Mostrar Preguntar a Andy",
+      "title": "Panel de Preguntar a Andy",
+      "body": "Preguntar a Andy aparece en el borde de la mayoría de páginas.",
       "sideLabel": "Acoplar panel en",
       "sideLeft": "Izquierda",
       "sideRight": "Derecha",
