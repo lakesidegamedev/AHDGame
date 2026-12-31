@@ -24,7 +24,12 @@ def store(source, target):
     """An empty column would be saved as text and turn the same column into text in every
     other file, so it is saved as an empty number instead."""
     con = duckdb.connect()
-    reader = "read_parquet(?)" if source.endswith(".parquet") else "read_csv(?, header=true, sample_size=-1)"
+    if source.endswith(".parquet"):
+        reader = "read_parquet(?)"
+    elif source.endswith(".jsonl.gz"):
+        reader = "read_json(?, format='newline_delimited', sample_size=-1, map_inference_threshold=-1, field_appearance_threshold=0, maximum_object_size=50000000)"
+    else:
+        reader = "read_csv(?, header=true, sample_size=-1)"
     con.execute(f"CREATE TABLE pulled AS SELECT * FROM {reader}", [source])
     columns = [row[0] for row in con.execute("DESCRIBE pulled").fetchall()]
     filled = con.execute("SELECT " + ", ".join(f'count("{c}")' for c in columns) + " FROM pulled").fetchone()
@@ -209,14 +214,78 @@ def query(con, request):
     }
 
 
+def every_row(con, request):
+    """Rows for another part of the lab, never for an answer to a person."""
+    cursor = select(con, request["sql"])
+    names = [column[0] for column in cursor.description]
+    rows = cursor.fetchmany(200_001)
+    if len(rows) > 200_000:
+        raise ValueError("That is over 200,000 rows. Select fewer turns or countries")
+    return {"columns": names, "rows": [[plain(value) for value in row] for row in rows]}
+
+
+def run_checks(con, request):
+    """Each check selects the rows that break a rule, so no rows is a pass."""
+    results = {}
+    for check in request["checks"]:
+        try:
+            cursor = select(con, check["sql"])
+            names = [column[0] for column in cursor.description]
+            rows = cursor.fetchall()
+            results[check["id"]] = {
+                "found": len(rows),
+                "examples": [dict(zip(names, (plain(v) for v in row))) for row in rows[:5]],
+            }
+        except Exception as error:  # noqa: BLE001 one bad check must not hide the others
+            results[check["id"]] = {"error": f"{type(error).__name__}: {error}"[:300]}
+    return {"results": results}
+
+
+def stuck_figures(con, names, request):
+    """Figures that hold one single value over many rows, which often means nothing writes them."""
+    stuck = []
+    for name in names:
+        rows = con.execute(f"SELECT count(*) FROM {name}").fetchone()[0]
+        if rows < request.get("least", 200):
+            continue
+        columns = [
+            row[0]
+            for row in con.execute(f"DESCRIBE {name}").fetchall()
+            if row[1] in ("BIGINT", "DOUBLE", "INTEGER", "HUGEINT", "BOOLEAN")
+        ]
+        for start in range(0, len(columns), 60):
+            part = columns[start : start + 60]
+            found = con.execute(
+                "SELECT "
+                + ", ".join(f'count("{c}"), min("{c}"), max("{c}")' for c in part)
+                + f" FROM {name}"
+            ).fetchone()
+            for i, column in enumerate(part):
+                filled, low, high = found[3 * i : 3 * i + 3]
+                if filled >= 0.5 * rows and low == high:
+                    stuck.append({"table": name, "field": column, "value": plain(low), "rows": filled})
+    return {"stuck": stuck}
+
+
 def short(value):
     value = plain(value)
     return None if value is None else str(value)[:24]
 
 
-def describe(con, names):
+def describe(con, names, wanted):
     tables = {}
-    for name in names:
+    if wanted is None:
+        # Every column of every table is too much to read at once.
+        return {
+            name: {
+                "rows": con.execute(f"SELECT count(*) FROM {name}").fetchone()[0],
+                "columns": len(con.execute(f"DESCRIBE {name}").fetchall()),
+            }
+            for name in names
+        }
+    for name in wanted:
+        if name not in names:
+            raise ValueError(f"No table {name}")
         rows = con.execute(f"SUMMARIZE {name}").df()
         tables[name] = {
             "rows": int(con.execute(f"SELECT count(*) FROM {name}").fetchone()[0]),
@@ -244,9 +313,15 @@ def main():
         con, names = connect(sys.argv[2])
         kind = request["kind"]
         if kind == "describe":
-            answer = {"tables": describe(con, names)}
+            answer = {"tables": describe(con, names, request.get("tables"))}
         elif kind == "query":
             answer = query(con, request)
+        elif kind == "rows":
+            answer = every_row(con, request)
+        elif kind == "checks":
+            answer = run_checks(con, request)
+        elif kind == "stuck":
+            answer = stuck_figures(con, names, request)
         else:
             answer = model(con, request)
         answer["seconds"] = round(time.time() - started, 1)

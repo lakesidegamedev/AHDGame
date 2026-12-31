@@ -4,7 +4,7 @@
  *
  *   PROOF_MONGO_URI=... tsx scripts/economy-proof/worker.ts '<job json>'
  */
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -14,7 +14,9 @@ import { readTurnReading } from "./readings";
 import type { TurnReading } from "./rules/types";
 import { readSolvedMarket, solveMarket, type SolvedMarket } from "./marketSolve";
 import { readMarketTurn, writeMarketTurn, type MarketInput, type MarketResult } from "./marketTurn";
-import type { MarketChange } from "./rules/marketChangeRules";
+import { changeMarket, type MarketChange } from "./rules/marketChangeRules";
+import { followMarket, type PathStep } from "./marketPath";
+import type { BuildOrderRow } from "./rules/pathRules";
 
 export type ProofJob =
   | { kind: "seed"; database: string; preset: string; regionMode: "full" | "rp"; out: string }
@@ -44,6 +46,17 @@ export type ProofJob =
       turnFile: string;
       changes: readonly (MarketChange | null)[];
       horizon: number;
+      out: string;
+    }
+  /** Carries a saved market turn forward with the builds under way. Needs no database. */
+  | {
+      kind: "path";
+      turnFile: string;
+      change: MarketChange | null;
+      turns: number;
+      /** Rows of BuildOrderRow, read on turn `readAt`. */
+      buildsFile: string;
+      readAt: number;
       out: string;
     };
 
@@ -218,6 +231,22 @@ async function solveAgain(job: Extract<ProofJob, { kind: "solve" }>): Promise<So
   };
 }
 
+async function followPath(job: Extract<ProofJob, { kind: "path" }>) {
+  const { advanceProducerEconomy } = await fromSource<
+    typeof import("@/lib/market/producerMarket/production")
+  >("lib/market/producerMarket/production.ts");
+  const turn = readMarketTurn(job.turnFile);
+  const input = job.change ? changeMarket(turn.input, turn.plants, job.change) : turn.input;
+  const builds = JSON.parse(readFileSync(job.buildsFile, "utf8")) as BuildOrderRow[];
+  const start = { ...turn, input };
+  // Written after every turn, so a path still running can already be read.
+  const steps: PathStep[] = [];
+  followMarket(advanceProducerEconomy, start, job.turns, builds, job.readAt, (step) => {
+    steps.push(step);
+    writeFileSync(job.out, JSON.stringify(steps));
+  });
+}
+
 async function runTurns(db: Db, job: Extract<ProofJob, { kind: "turns" }>): Promise<ArmOutput> {
   const started = Date.now();
   await readyWorld(db, job.config);
@@ -249,6 +278,7 @@ async function main() {
     writeFileSync(job.out, JSON.stringify(await solveAgain(job)));
     return;
   }
+  if (job.kind === "path") return followPath(job);
   const uri = process.env.PROOF_MONGO_URI ?? "";
   if (!isLocalMongoUri(uri) || !isProofDatabase(job.database))
     throw new Error("Proof jobs only run on a proof world on this machine");

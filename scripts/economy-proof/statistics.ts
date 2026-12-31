@@ -65,7 +65,17 @@ function recentModels(): number {
     .filter((line) => line && Date.now() - Date.parse(JSON.parse(line).at) < 7 * DAY).length;
 }
 
-export const describeData = () => ask({ kind: "describe" });
+export const describeData = (tables?: readonly string[]) => ask({ kind: "describe", tables });
+export const runRows = (query: string) =>
+  ask({ kind: "rows", sql: query }) as Promise<{ columns: string[]; rows: unknown[][] }>;
+export const runChecks = (checks: readonly { id: string; sql: string }[]) =>
+  ask({ kind: "checks", checks }) as Promise<{
+    results: Record<string, { found?: number; examples?: object[]; error?: string }>;
+  }>;
+export const stuckFigures = () =>
+  ask({ kind: "stuck" }) as Promise<{
+    stuck: { table: string; field: string; value: unknown; rows: number }[];
+  }>;
 export const runQuery = (input: z.infer<typeof querySchema>) => ask({ kind: "query", ...input });
 
 export async function runModel(input: z.infer<typeof modelSchema>) {

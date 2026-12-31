@@ -17,7 +17,11 @@ import { createInterface } from "node:readline";
 import { z } from "zod";
 import { connectLocal, listWorlds } from "./prove";
 import { quickSpecSchema } from "./rules/quickRules";
+import { ruleTestSchema } from "./rules/ruleTestRules";
 import { proofSpecSchema } from "./rules/specRules";
+import { pathSchema } from "./pricePath";
+import { testRule } from "./ruleTest";
+import { scanGame, scanSchema } from "./scan";
 import { describeData, modelSchema, querySchema, runModel, runQuery } from "./statistics";
 import { folder, readJson, REPOSITORY, writeJson } from "./store";
 import { addLesson, projectMetric, readMemory, records } from "./trackRecord";
@@ -62,11 +66,13 @@ const runIds = () => readdirSync(folder("runs")).sort();
 const MOST_AT_ONCE = 2;
 
 const isQuick = (id: string) => id.startsWith("quick-");
+const isPath = (id: string) => id.startsWith("path-");
+const isShort = (id: string) => isQuick(id) || isPath(id);
 
 /** Starts the job on its own, so it outlives this server and the call that asked for it. */
 function launch(id: string, request: string) {
   const running = runIds().filter(
-    (run) => run !== id && isQuick(run) === isQuick(id) && stateOf(run).status === "running"
+    (run) => run !== id && isShort(run) === isShort(id) && stateOf(run).status === "running"
   );
   if (running.length >= MOST_AT_ONCE)
     throw new Error(`Already running: ${running.join(", ")}. Start this one when one finishes`);
@@ -76,9 +82,9 @@ function launch(id: string, request: string) {
     process.execPath,
     [
       path.join(REPOSITORY, "node_modules/tsx/dist/cli.mjs"),
-      path.join(__dirname, isQuick(id) ? "quick.ts" : "prove.ts"),
+      path.join(__dirname, isQuick(id) ? "quick.ts" : isPath(id) ? "pricePath.ts" : "prove.ts"),
       request,
-      isQuick(id) ? directory : id,
+      isQuick(id) || isPath(id) ? directory : id,
     ],
     { cwd: REPOSITORY, detached: true, stdio: ["ignore", log, log] }
   );
@@ -91,6 +97,30 @@ function launch(id: string, request: string) {
 }
 
 const empty = z.object({}).strict();
+const dataSchema = z
+  .object({
+    /** Tables to show every column of. Leave out for the list of tables. */
+    tables: z.array(z.string().max(60)).max(6).optional(),
+  })
+  .strict();
+const refreshSchema = z
+  .object({
+    /** Tables to load again. Leave out for all of them, which takes a few minutes. */
+    tables: z.array(z.string().max(60)).max(100).optional(),
+  })
+  .strict();
+
+/** Holds the call open for a short job, then hands back its id if it is still going. */
+async function shortJob(kind: "quick" | "path", spec: unknown) {
+  const id = `${kind}-${randomUUID().slice(0, 8)}`;
+  const file = path.join(folder("runs", id), "spec.json");
+  writeJson(file, spec);
+  launch(id, file);
+  const until = Date.now() + PATIENCE_MS;
+  while (Date.now() < until && stateOf(id).status === "running")
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  return report(id) ?? { id, ...stateOf(id), next: "Call economy_proof_result with this id." };
+}
 
 /** How long a quick check may hold the call open before its id is returned instead. */
 const PATIENCE_MS = 45_000;
@@ -120,9 +150,33 @@ const lessonSchema = z
 const tools = {
   economy_data: {
     description:
-      "The tables ready for statistics, with every column, its range and how much is missing. Start here before economy_query or economy_model.",
-    schema: empty,
-    run: describeData,
+      "The tables ready for questions, across economy, money, politics, war and game health. Name tables to see every column, its range and how much is missing. Start here before economy_query or economy_model.",
+    schema: dataSchema,
+    run: async ({ tables }: z.infer<typeof dataSchema>) => describeData(tables),
+  },
+  economy_data_refresh: {
+    description:
+      "Load the live game's current figures again. Read only. Do it once at the start of an audit; check game_scan's dataFromTurn first.",
+    schema: refreshSchema,
+    async run({ tables }: z.infer<typeof refreshSchema>) {
+      const { pullDatasets } = await import("./datasets");
+      return pullDatasets(tables);
+    },
+  },
+  game_scan: {
+    description:
+      'Runs every known check for faults, odd figures and possible exploits over the whole game in seconds. "wrong" breaks a rule, "look" needs judgement. Each finding shows how many there were last time. A check listed under couldNotRun has not passed.',
+    schema: scanSchema,
+    run: scanGame,
+  },
+  game_rule_test: {
+    description:
+      "Tests one rule of the game on its own, in seconds: shocks each input, compares it with another version, and can replay it along real history. Give the file under src/lib and the exported function name, plus calm inputs. Works for any function that takes one object: inflation, approval, votes, combat, prices. Use a query returning who, turn, actual and the input columns as history. Always test a rule that ships switched off by naming the new function directly.",
+    schema: ruleTestSchema,
+    async run(input: unknown) {
+      const { tracks: _tracks, ...result } = await testRule(input);
+      return result;
+    },
   },
   economy_query: {
     description:
@@ -140,16 +194,13 @@ const tools = {
     description:
       'In seconds to minutes: proves the most an economy could deliver, solves the next market with and without a change, and looks for broken rules. The change can be a branch or pull request (proposedRef, such as "#1234"), gameConfig settings (config), or a what-if with no code (change). With none of them it reports the limits of the worlds as they are, which is the check to run on a new seed.',
     schema: quickSpecSchema,
-    async run(spec: unknown) {
-      const id = `quick-${randomUUID().slice(0, 8)}`;
-      const file = path.join(folder("runs", id), "spec.json");
-      writeJson(file, spec);
-      launch(id, file);
-      const until = Date.now() + PATIENCE_MS;
-      while (Date.now() < until && stateOf(id).status === "running")
-        await new Promise((resolve) => setTimeout(resolve, 500));
-      return report(id) ?? { id, ...stateOf(id), next: "Call economy_proof_result with this id." };
-    },
+    run: (spec: unknown) => shortJob("quick", spec),
+  },
+  economy_price_path: {
+    description:
+      "Where the price of every good goes over the next turns, solving the real market turn by turn with stock carried over and all capacity already ordered added as it is finished. About half a minute a turn. Try a change, settings or a branch to see how the path moves. Every plain path is kept and marked against the real game.",
+    schema: pathSchema,
+    run: (spec: unknown) => shortJob("path", spec),
   },
   economy_long_view: {
     description:

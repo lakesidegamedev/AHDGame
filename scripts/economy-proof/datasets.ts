@@ -12,6 +12,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGzip } from "node:zlib";
 import { MongoClient, type Db, type Document } from "mongodb";
+import { pullGameTables, TABLE_NAMES } from "./gameTables";
 import { folder } from "./store";
 
 type Cell = string | number | boolean | null | undefined;
@@ -273,7 +274,35 @@ async function* legislature(db: Db): AsyncIterable<Row> {
     };
 }
 
-export const DATASETS: Record<string, Dataset> = {
+export /** Capacity already ordered and not yet standing, one row per order. */
+async function* buildOrders(db: Db, readAt: number): AsyncIterable<Row> {
+  const cursor = db
+    .collection("corporateSectors")
+    .find(
+      { "buildQueue.0": { $exists: true } },
+      { projection: { buildQueue: 1, capitalStock: 1, sectorType: 1, strategyId: 1, countryId: 1 } }
+    );
+  for await (const plant of cursor)
+    for (const order of plant.buildQueue as Document[])
+      yield {
+        id: String(plant._id),
+        readAt,
+        industry: plant.sectorType,
+        recipe: order.strategyId ?? plant.strategyId ?? "standard",
+        country: plant.countryId,
+        size: number(plant.capitalStock) ?? 0,
+        units: number(order.unitsOrdered) ?? 0,
+        startTurn: number(order.startTurn),
+        onlineTurn: number(order.onlineTurn),
+        base: number(order.deliveryBaseFraction) ?? 0,
+        delivered:
+          order.capexMode === "material_v1" && order.unitsOrdered > 0
+            ? (number(order.unitsDelivered) ?? 0) / order.unitsOrdered
+            : null,
+      };
+}
+
+const DATASETS: Record<string, Dataset> = {
   firms: {
     about: "Every company, every turn: revenue, income, costs, staff, cash, credit, share price.",
     perFile: 50,
@@ -303,6 +332,11 @@ export const DATASETS: Record<string, Dataset> = {
     about: "The pressures on each AI politician for each bill, and the vote they cast.",
     perFile: null,
     read: (db) => legislature(db),
+  },
+  builds: {
+    about: "Capacity ordered and not yet standing, one row per order, as of turn readAt.",
+    perFile: null,
+    read: (db, _from, to) => buildOrders(db, to),
   },
 };
 
@@ -381,10 +415,12 @@ async function pull(db: Db, name: string, latest: number): Promise<number> {
   return rows;
 }
 
-export async function pullDatasets(names: readonly string[] = Object.keys(DATASETS)) {
+export async function pullDatasets(
+  names: readonly string[] = [...Object.keys(DATASETS), ...TABLE_NAMES]
+) {
   const uri = process.env.ECONOMY_PROOF_SOURCE_URI;
   if (!uri) throw new Error("Set ECONOMY_PROOF_SOURCE_URI to a read-only connection to pull data");
-  const unknown = names.filter((name) => !DATASETS[name]);
+  const unknown = names.filter((name) => !DATASETS[name] && !TABLE_NAMES.includes(name));
   if (unknown.length > 0) throw new Error(`Unknown dataset ${unknown.join(", ")}`);
   const client = await MongoClient.connect(uri, {
     readPreference: "secondaryPreferred",
@@ -396,8 +432,10 @@ export async function pullDatasets(names: readonly string[] = Object.keys(DATASE
     // The turn being played may still be writing its rows.
     const latest = Number(state?.currentTurn) - (state?.isProcessing ? 1 : 0);
     const pulled: Record<string, number> = {};
-    for (const name of names) pulled[name] = await pull(db, name, latest);
-    return { turn: latest, pulled };
+    for (const name of names) if (DATASETS[name]) pulled[name] = await pull(db, name, latest);
+    const tables = names.filter((name) => !DATASETS[name]);
+    const records = tables.length > 0 ? await pullGameTables(db, tables, PYTHON, latest) : null;
+    return { turn: latest, pulled, records };
   } finally {
     await client.close();
   }

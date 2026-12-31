@@ -43,7 +43,7 @@ function tidy(directory: string) {
 }
 
 /** Plays the world up to its next market once per world, version and settings, then reuses it. */
-async function savedMarket(
+export async function savedMarket(
   client: MongoClient,
   world: { database: string; stamp: WorldStamp },
   commit: string,

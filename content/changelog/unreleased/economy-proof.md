@@ -7,4 +7,4 @@ badges: [patch]
 areas: [backend]
 ---
 
-Developers can now test an economy change against a copy of the live market and a newly started world in one run. The tool replays a few real turns with the old and new rules, measures how much the market varies by itself, and reports whether the change did what it claims. Nothing changes for players.
+Developers can now test an economy change against a copy of the live market and a newly started world in one run. The tool replays a few real turns with the old and new rules, measures how much the market varies by itself, and reports whether the change did what it claims. The same tool scans the whole game for broken figures, tests single rules from politics and war as well as the economy, and projects prices with capacity under construction counted. Nothing changes for players.

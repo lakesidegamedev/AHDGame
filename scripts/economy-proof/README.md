@@ -38,11 +38,35 @@ capture only reads, refuses to run during a turn, and skips accounts, messages,
 support and moderation data. Without it, use fresh worlds only. Refresh with
 `npm run economy:proof -- --refresh-live`.
 
-## Use it from an agent
+## The other tools
 
-`npm run economy:proof:mcp` is an MCP server over stdio with four tools:
-`economy_proof_start`, `economy_proof_result`, `economy_proof_list` and
-`economy_proof_refresh_live`.
+| Question                               | Command                                 | Agent tool                       | Time                 |
+| -------------------------------------- | --------------------------------------- | -------------------------------- | -------------------- |
+| Is anything in the game broken or odd? | `npm run game:scan`                     | `game_scan`                      | seconds              |
+| Does this one rule behave?             | `npm run game:rule -- test.json`        | `game_rule_test`                 | seconds              |
+| What will this do to the next market?  | `npm run economy:quick -- spec.json`    | `economy_quick_check`            | about a minute       |
+| Where are prices going?                | `npm run economy:path -- '{"turns":6}'` | `economy_price_path`             | half a minute a turn |
+| What drives this figure?               | none                                    | `economy_query`, `economy_model` | seconds              |
+| Is the claim proven?                   | `npm run economy:proof -- spec.json`    | `economy_proof_start`            | an hour or more      |
+
+`npm run economy:data` loads the live game's figures for the scanner and the
+statistics. It reads named tables only: no accounts, messages or individual votes.
+
+**The rule test** takes any exported function under `src/lib` that takes one object,
+from any commit, so it reaches politics, war and money as well as the market. It
+shocks each input, compares two versions and can replay a rule along real history.
+A rule that ships switched off still has to be tested: name the new function itself.
+
+**The price path** solves the real market turn after turn. Stock, asks, prices and
+capacity already ordered carry over, and opening cash is held steady. Paths are kept
+and marked against the turns that follow. Over two turns it missed by 0.2% and 0.6%,
+against 0.8% and 1.9% for guessing no change. Nothing is known yet about longer paths.
+
+**The scanner** is a list of SELECT statements in `rules/scanChecks.ts`. When a fault
+gets past it, add a check there.
+
+`npm run economy:proof:mcp` serves all of it to agents over stdio, or over HTTP on
+this machine only with `--http <port>` and a token file in `ECONOMY_PROOF_TOKEN_FILE`.
 
 ## Why the answer can be trusted
 
@@ -75,7 +99,8 @@ close the method lands.
 
 ## What it does not cover
 
-Players and politics hold still. It does not show how players react, or what slow
+The full proof records the economy only: test inflation, politics and war rules with
+the rule test. Players and politics hold still. It does not show how players react, or what slow
 investment does over hundreds of turns. The balance of the books is exact; the
 rest are 95% statements, not certainties.
 

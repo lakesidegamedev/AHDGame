@@ -103,6 +103,22 @@ export function checkout(commit: string): string {
   return target;
 }
 
+/** Just the game's code at one commit, for testing a rule without a world. */
+export function checkoutCode(commit: string): string {
+  const target = path.join(folder("code"), commit);
+  if (existsSync(target)) return target;
+  const building = `${target}.${process.pid}`;
+  mkdirSync(building, { recursive: true });
+  const archive = `${building}.tar`;
+  git("archive", "--format=tar", `--output=${archive}`, commit, "--", "src/lib", "tsconfig.json");
+  execFileSync("tar", ["-xf", archive, "-C", building]);
+  execFileSync("rm", ["-f", archive]);
+  symlinkSync(path.join(REPOSITORY, "node_modules"), path.join(building, "node_modules"));
+  if (existsSync(target)) execFileSync("rm", ["-rf", building]);
+  else renameSync(building, target);
+  return target;
+}
+
 export function readJson<T>(file: string): T | null {
   return existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as T) : null;
 }
