@@ -11,6 +11,8 @@ import type { WorldFlagsPayload } from "@/lib/world/loadWorldFlags";
 export interface WorldFlags {
   europeanTreatyOptions?: Record<string, EuropeanTreatyOption[]>;
   preset: string;
+  /** Settings for showing strategy recipes; absent until the flags load. */
+  strategyRecipe?: WorldFlagsPayload["strategyRecipe"];
   campaignPriceLevel: number;
   /** Live national GDP per capita by country: the baseline campaign cost scalars measure regions against. */
   nationalGdpPerCapita: Record<string, number>;
