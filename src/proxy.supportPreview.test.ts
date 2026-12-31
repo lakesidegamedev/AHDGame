@@ -51,6 +51,22 @@ describe("proxy read-only support preview gate", () => {
     }
   });
 
+  it("keeps mail and settings shut for a seat preview", async () => {
+    const { token } = await mintSupportPreviewToken({
+      user: { _id: new ObjectId(), email: "p@example.com", username: "player1" },
+      actor: "staff-bot",
+    });
+    for (const [path, status] of [
+      ["/api/mail", 403],
+      ["/settings", 403],
+      ["/api/auth/me", 200],
+    ] as const) {
+      const req = new NextRequest(new URL(`https://ahousedividedgame.com${path}`));
+      req.cookies.set(AUTH_COOKIE_NAME, token);
+      expect((await proxy(req)).status, path).toBe(status);
+    }
+  });
+
   it("allows GET reads and stamps private no-store headers", async () => {
     const token = await previewCookie();
     const apiReq = new NextRequest(new URL("https://ahousedividedgame.com/api/auth/me"), {

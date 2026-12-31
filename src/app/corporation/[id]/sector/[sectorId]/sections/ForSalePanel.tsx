@@ -144,8 +144,9 @@ export default function ForSalePanel({
         {breakdown}
         {conversion && (
           <p className="mt-2 text-body-sm">
-            Purchased capacity phases in over {conversion.terms.turns} turns. Your current line
-            keeps running.
+            Your existing site in {sector.stateName} runs {conversion.name}, so merging this
+            purchase charges a one-time conversion fee. Purchased capacity phases in over{" "}
+            {conversion.terms.turns} turns while your current line keeps running.
           </p>
         )}
         {forSaleInfo.conflict && (

@@ -256,4 +256,22 @@ describe("buildBargainingNotices", () => {
       actionLabel: "Respond",
     });
   });
+
+  it("marks passed dispute deadlines clearly when currentTurn is provided", () => {
+    const notices = buildBargainingNotices({
+      isCeo: true,
+      currentTurn: 1035,
+      campaigns: [
+        sample({
+          campaignId: "camp-expired",
+          unionName: "Steelworkers",
+          status: "dispute",
+          escalationLevel: "selective_strike",
+          deadlineTurn: 1033,
+        }),
+      ],
+    });
+    expect(notices).toHaveLength(1);
+    expect(notices[0]?.summary).toContain("deadline passed (turn 1033)");
+  });
 });

@@ -283,7 +283,8 @@ export async function proxy(request: NextRequest) {
     ? await verifyAuthToken(authCookieValue).catch(() => null)
     : null;
   const readOnlyPreview = verifiedPayload?.readOnlyPreview === true;
-  if (readOnlyPreview && isReadOnlyPreviewBlocked(request.method, pathname)) {
+  const seatPreview = readOnlyPreview && verifiedPayload?.previewSeat === true;
+  if (readOnlyPreview && isReadOnlyPreviewBlocked(request.method, pathname, seatPreview)) {
     return previewResponse(
       errorResponse(403, READ_ONLY_PREVIEW_MESSAGE, { code: READ_ONLY_PREVIEW_CODE })
     );
