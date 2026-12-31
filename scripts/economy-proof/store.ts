@@ -1,0 +1,65 @@
+/** Files a proof keeps between runs: checkouts, finished arms, reports. */
+import { execFileSync } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { homedir } from "node:os";
+import path from "node:path";
+
+export const REPOSITORY = path.resolve(__dirname, "../..");
+export const HOME =
+  process.env.ECONOMY_PROOF_HOME || path.join(homedir(), ".cache", "ahd-economy-proof");
+export const PROOF_MONGO_URI =
+  process.env.PROOF_MONGO_URI ||
+  "mongodb://127.0.0.1:27118/?directConnection=true&w=1&journal=false";
+
+export const folder = (...parts: string[]) => {
+  const full = path.join(HOME, ...parts);
+  mkdirSync(full, { recursive: true });
+  return full;
+};
+
+const git = (...args: string[]) =>
+  execFileSync("git", args, { cwd: REPOSITORY, encoding: "utf8" }).trim();
+
+export const resolveCommit = (ref: string) =>
+  git("rev-parse", "--verify", "--end-of-options", `${ref}^{commit}`);
+
+/** Identity of everything that decides a fresh world's opening, so a seed change rebuilds it. */
+export function seedKey(commit: string): string {
+  const trees = ["src/lib/seeds", "src/lib/admin", "src/lib/constants"].map((dir) =>
+    git("rev-parse", `${commit}:${dir}`)
+  );
+  return trees.map((tree) => tree.slice(0, 6)).join("");
+}
+
+/** A clean copy of one commit, so uncommitted edits can never leak into a proof. */
+export function checkout(commit: string): string {
+  const target = path.join(folder("source"), commit);
+  if (existsSync(target)) return target;
+  const building = `${target}.${process.pid}`;
+  mkdirSync(building, { recursive: true });
+  const archive = `${building}.tar`;
+  git("archive", "--format=tar", `--output=${archive}`, commit, "--", ".", ":!public", ":!docs");
+  execFileSync("tar", ["-xf", archive, "-C", building]);
+  execFileSync("rm", ["-f", archive]);
+  symlinkSync(path.join(REPOSITORY, "node_modules"), path.join(building, "node_modules"));
+  renameSync(building, target);
+  return target;
+}
+
+export function readJson<T>(file: string): T | null {
+  return existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as T) : null;
+}
+
+/** Written whole or not at all, so a reader never sees half a result. */
+export function writeJson(file: string, value: unknown) {
+  const partial = `${file}.${process.pid}.partial`;
+  writeFileSync(partial, JSON.stringify(value, null, 2));
+  renameSync(partial, file);
+}
