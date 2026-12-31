@@ -14,7 +14,6 @@ import {
   getStateSectorSpecializationMarginBonus,
   calculateWorkers,
   TURNS_PER_DAY,
-  NPV_ANNUAL_DISCOUNT_RATE,
   MAX_DIVIDEND_RATE,
 } from "@/lib/constants/corporations";
 import { getLegalStructureForCorp } from "@/lib/corporations/legalStructure";
@@ -277,32 +276,9 @@ export async function GET(request: Request) {
     };
 
     // ── Balance Sheet ───────────────────────────────────────────────────────
-    let totalSectorNPV = 0;
-    for (const sector of sectors) {
-      const unemploymentMod = unemploymentModMap.get(sector.stateId) ?? 0;
-      const stateSectorSpecializationMod = getStateSectorSpecializationMarginBonus(
-        stateSpecializationMap.get(sector.stateId),
-        sector.sectorType
-      );
-      const effMargin = Math.max(
-        0,
-        Math.min(100, sector.profitMargin + unemploymentMod + stateSectorSpecializationMod)
-      );
-      const sectorRevenue = sectorEconomicRevenue(sector);
-      // Under plants the turn persists the P&L it booked. Prefer it: the margin
-      // rebuilt here is two modifiers wide and never saw the physical cost
-      // model, and inverting any margin drops upkeep and compliance and cannot
-      // represent a negative operating cost. Falls back for pre-field rows.
-      const bookedNpvPnl = readPlantsPnl(sector);
-      const profit = bookedNpvPnl
-        ? bookedNpvPnl.profit
-        : sectorRevenue - sectorRevenue * (1 - effMargin / 100) - sector.currentGrowthCost;
-      const yearlyProfit = profit * GAME_DAYS_PER_YEAR;
-      if (yearlyProfit > 0) totalSectorNPV += Math.round(yearlyProfit / NPV_ANNUAL_DISCOUNT_RATE);
-    }
-
-    const totalAssets = Math.round(corporation.liquidCapital) + totalSectorNPV;
-    const bookValue = totalAssets - totalDebt;
+    // The page's own sheet, so the bot can never show a different book value.
+    const { totalSectorNPV, totalAssets } = detail.balanceSheet.assets;
+    const { bookValue } = detail.balanceSheet.equity;
 
     const balanceSheet = {
       assets: {

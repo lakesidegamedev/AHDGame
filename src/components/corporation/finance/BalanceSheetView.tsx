@@ -139,8 +139,17 @@ export function BalanceSheetView({
                 indent
                 label="Sector NPV"
                 amount={fmt(balanceSheet.assets.totalSectorNPV)}
-                note={`${npvRows.length} sector${npvRows.length === 1 ? "" : "s"}, discounted at 15% a year`}
+                note={`${npvRows.length} sector${npvRows.length === 1 ? "" : "s"}, average of recent turns`}
+                title="What each site is worth in the share price: its average profit over the last few turns, discounted at 15% a year, or what its plants cost if that is more."
               />
+              {(balanceSheet.assets.constructionInProgressValue ?? 0) > 0 && (
+                <StatementLine
+                  indent
+                  label="Under construction"
+                  amount={fmt(balanceSheet.assets.constructionInProgressValue ?? 0)}
+                  note="paid for, not finished"
+                />
+              )}
               {balanceSheet.assets.stockHoldingsValue > 0 && (
                 <StatementLine
                   indent
