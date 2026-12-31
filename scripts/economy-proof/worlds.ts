@@ -65,13 +65,19 @@ export async function captureWorld(source: Db, target: Db): Promise<CaptureSumma
   let documents = 0;
   let bytes = 0;
   let collections = 0;
-  const names = await collectionNames(source);
-  await inLanes(names, 10, async (name) => {
-    const [stats] = await source
-      .collection(name)
-      .aggregate<{ storageStats: { size: number } }>([{ $collStats: { storageStats: {} } }])
-      .toArray();
-    const plan = planCollectionCopy(name, stats?.storageStats.size ?? 0, before.turn);
+  const sized = await Promise.all(
+    (await collectionNames(source)).map(async (name) => {
+      const [stats] = await source
+        .collection(name)
+        .aggregate<{ storageStats: { size: number } }>([{ $collStats: { storageStats: {} } }])
+        .toArray();
+      return { name, size: stats?.storageStats.size ?? 0 };
+    })
+  );
+  // Largest first, so the last lane is not left alone with the biggest collection.
+  sized.sort((a, b) => b.size - a.size);
+  await inLanes(sized, 12, async ({ name, size }) => {
+    const plan = planCollectionCopy(name, size, before.turn);
     if (plan.mode === "skip") return;
     const filter = plan.mode === "recent" ? { turn: { $gte: plan.fromTurn } } : {};
     const cursor = source.collection(name).find(filter, {

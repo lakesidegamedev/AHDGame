@@ -1,5 +1,6 @@
 /** Files a proof keeps between runs: checkouts, finished arms, reports. */
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -36,6 +37,14 @@ export function seedKey(commit: string): string {
     git("rev-parse", `${commit}:${dir}`)
   );
   return trees.map((tree) => tree.slice(0, 6)).join("");
+}
+
+/** Changes whenever the way a run is driven or measured does, so old runs are not reused. */
+export function methodKey(): string {
+  const hash = createHash("sha256");
+  for (const file of ["worker.ts", "readings.ts", "worlds.ts", "rules/readingRules.ts"])
+    hash.update(readFileSync(path.join(__dirname, file)));
+  return hash.digest("hex").slice(0, 16);
 }
 
 /** A clean copy of one commit, so uncommitted edits can never leak into a proof. */

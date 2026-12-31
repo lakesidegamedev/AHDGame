@@ -13,6 +13,9 @@ import path from "node:path";
 import { MongoClient } from "mongodb";
 import { DEFAULT_GUARDS, judgeProof, type Guard, type WorldRuns } from "./rules/proofRules";
 import { isLocalMongoUri, isProofDatabase } from "./rules/captureRules";
+import { checkForecast, type ForecastRow } from "./rules/forecastRules";
+import type { OutcomeDoc } from "./rules/readingRules";
+import type { TurnReading } from "./rules/types";
 import { renderReport, type ProofProvenance } from "./rules/reportRules";
 import {
   laneCount,
@@ -26,6 +29,7 @@ import {
   checkout,
   folder,
   HOME,
+  methodKey,
   PROOF_MONGO_URI,
   readJson,
   REPOSITORY,
@@ -105,7 +109,11 @@ export async function captureLive(client: MongoClient): Promise<WorldStamp> {
   const uri = process.env.ECONOMY_PROOF_SOURCE_URI;
   if (!uri)
     throw new Error("Set ECONOMY_PROOF_SOURCE_URI to a read-only connection to capture live");
-  const source = await MongoClient.connect(uri, { readPreference: "secondaryPreferred" });
+  // Compression matters: the source is often far away and its rows shrink several times over.
+  const source = await MongoClient.connect(uri, {
+    readPreference: "secondaryPreferred",
+    compressors: ["zlib"],
+  });
   try {
     const target = client.db(worldDatabase("live", ""));
     const summary = await captureWorld(
@@ -120,6 +128,28 @@ export async function captureLive(client: MongoClient): Promise<WorldStamp> {
     };
     await target.collection(STAMP).insertOne({ ...stamp });
     return stamp;
+  } finally {
+    await source.close();
+  }
+}
+
+/** Compares runs of the current rules with turns the live world has played since the capture. */
+async function readForecast(
+  runs: readonly TurnReading[][],
+  stamp: WorldStamp
+): Promise<ForecastRow[]> {
+  const uri = process.env.ECONOMY_PROOF_SOURCE_URI;
+  if (!uri) return [];
+  const source = await MongoClient.connect(uri, { readPreference: "secondaryPreferred" });
+  try {
+    const last = Math.max(...runs.flatMap((run) => run.map((reading) => reading.turn)));
+    const outcomes = await source
+      .db(process.env.ECONOMY_PROOF_SOURCE_DB || "a-house-divided")
+      .collection<OutcomeDoc>("producerMarketOutcomes")
+      .find({ turn: { $gt: stamp.turn, $lte: last } })
+      .project<OutcomeDoc>({ turn: 1, clearingPrices: 1, books: 1 })
+      .toArray();
+    return checkForecast(runs, outcomes);
   } finally {
     await source.close();
   }
@@ -201,6 +231,7 @@ export async function runProof(
     const arms = planArms(spec);
     const outputs = new Map<PlannedArm, ArmOutput>();
     const queue = [...arms];
+    const method = methodKey();
     let finished = 0;
     const runArm = async (arm: PlannedArm) => {
       const world = worlds.get(`${arm.world}:${arm.side}`)!;
@@ -215,7 +246,7 @@ export async function runProof(
       // The same version on the same world gives the same evidence, so later proofs reuse it.
       const file = path.join(
         folder("arms"),
-        `${digest({ job, world: world.stamp.id, commit: commits[arm.side] })}.json`
+        `${digest({ job, world: world.stamp.id, commit: commits[arm.side], method })}.json`
       );
       if (!existsSync(file)) {
         const database = `econproof_run_${randomUUID().slice(0, 12)}`;
@@ -262,8 +293,12 @@ export async function runProof(
       failedPhases: { current: failed("current"), proposed: failed("proposed") },
       minutes: Math.round((Date.now() - started) / 60_000),
     };
-    const report = renderReport(spec, verdict, provenance);
-    writeJson(path.join(directory, "verdict.json"), { spec, verdict, provenance });
+    const live = runs.find((world) => world.world === "live");
+    const forecast = live
+      ? await readForecast(live.current, stamps[spec.worlds.indexOf("live")])
+      : [];
+    const report = renderReport(spec, verdict, provenance, forecast);
+    writeJson(path.join(directory, "verdict.json"), { spec, verdict, provenance, forecast });
     writeFileSync(path.join(directory, "report.md"), report);
     return { verdict, report };
   } finally {
@@ -272,9 +307,18 @@ export async function runProof(
 }
 
 async function main() {
+  if (process.argv[2] === "--refresh-live") {
+    const client = await connectLocal();
+    try {
+      console.log(JSON.stringify(await captureLive(client)));
+    } finally {
+      await client.close();
+    }
+    return;
+  }
   const [file, id = `${new Date().toISOString().slice(0, 10)}-${randomUUID().slice(0, 8)}`] =
     process.argv.slice(2);
-  if (!file) throw new Error("Usage: npm run economy:proof -- <spec.json>");
+  if (!file) throw new Error("Usage: npm run economy:proof -- <spec.json> | --refresh-live");
   const directory = folder("runs", id);
   const state = path.join(directory, "state.json");
   const say = (message: string) => {

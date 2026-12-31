@@ -1,4 +1,5 @@
 /** Writes a verdict for a reader who knows the game but not the statistics. Pure. */
+import type { ForecastRow } from "./forecastRules";
 import type { Effect, ProofVerdict } from "./proofRules";
 import type { ProofSpec } from "./specRules";
 
@@ -30,7 +31,8 @@ const HEADLINE = {
 export function renderReport(
   spec: ProofSpec,
   verdict: ProofVerdict,
-  provenance: ProofProvenance
+  provenance: ProofProvenance,
+  forecast: readonly ForecastRow[] = []
 ): string {
   const lines = [`# ${HEADLINE[verdict.finding]}`, "", spec.question, ""];
   if (verdict.reasons.length > 0)
@@ -67,6 +69,22 @@ export function renderReport(
       lines.push("", "Also moved, and nobody claimed it:");
       for (const e of world.surprises)
         lines.push(`- ${e.metric}: ${amount(e.metric, e.effect)} (${range(e)})`);
+    }
+    lines.push("");
+  }
+  if (forecast.length > 0) {
+    lines.push(
+      "## Against what really happened",
+      "",
+      "The current rules, run here, compared with the live turns played since the capture.",
+      ""
+    );
+    for (const row of forecast) {
+      const unit = row.metric.startsWith("level.") ? "%" : " pts";
+      const sign = row.miss >= 0 ? "+" : "-";
+      lines.push(
+        `- Turn ${row.turn}, ${row.metric}: off by ${sign}${Math.abs(row.miss * 100).toFixed(2)}${unit}`
+      );
     }
     lines.push("");
   }

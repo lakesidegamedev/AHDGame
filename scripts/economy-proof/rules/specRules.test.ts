@@ -1,0 +1,73 @@
+import { describe, expect, it } from "vitest";
+import { DEFAULT_GUARDS, judgeProof } from "./proofRules";
+import { renderReport } from "./reportRules";
+import { laneCount, planArms, proofSpecSchema, worldDatabase } from "./specRules";
+
+const base = {
+  question: "Does the new price rule cut losing plants?",
+  proposedRef: "feature",
+  claims: [{ metric: "share.losing", direction: "down", atLeast: 0.02 }],
+};
+
+describe("proofSpecSchema", () => {
+  it("covers the live world and a fresh seed unless told otherwise", () => {
+    const spec = proofSpecSchema.parse(base);
+    expect(spec.worlds).toEqual(["live", "2027-default"]);
+    expect(spec.repeats).toBeGreaterThanOrEqual(2);
+  });
+
+  it("needs a change, a claim and a known kind of figure", () => {
+    expect(proofSpecSchema.safeParse({ ...base, proposedRef: undefined }).success).toBe(false);
+    expect(proofSpecSchema.safeParse({ ...base, claims: [] }).success).toBe(false);
+    expect(
+      proofSpecSchema.safeParse({ ...base, claims: [{ ...base.claims[0], metric: "gdp" }] }).success
+    ).toBe(false);
+  });
+
+  it("refuses a single run, which could not measure its own noise", () => {
+    expect(proofSpecSchema.safeParse({ ...base, repeats: 1 }).success).toBe(false);
+  });
+});
+
+describe("planArms", () => {
+  it("treats both sides alike", () => {
+    const arms = planArms(proofSpecSchema.parse(base));
+    const nudges = (side: string) => arms.filter((a) => a.side === side).map((a) => a.nudge);
+    expect(nudges("current")).toEqual(nudges("proposed"));
+    expect(arms).toHaveLength(12);
+  });
+});
+
+describe("laneCount", () => {
+  it("runs one at a time on a busy machine and never more than four", () => {
+    expect(laneCount(12, 1)).toBe(1);
+    expect(laneCount(200, 64)).toBe(4);
+  });
+});
+
+describe("worldDatabase", () => {
+  it("keeps a changed seed apart from the old one", () => {
+    expect(worldDatabase("2027-default", "a")).not.toBe(worldDatabase("2027-default", "b"));
+  });
+});
+
+describe("renderReport", () => {
+  it("says plainly that missing evidence is not a pass", () => {
+    const spec = proofSpecSchema.parse(base);
+    const verdict = judgeProof(
+      [{ world: "live", current: [], proposed: [] }],
+      spec.claims,
+      DEFAULT_GUARDS
+    );
+    const report = renderReport(spec, verdict, {
+      currentCommit: "a".repeat(40),
+      proposedCommit: "b".repeat(40),
+      worlds: [{ world: "live", turn: 5, capturedAt: "2027-01-01" }],
+      failedPhases: { current: [], proposed: ["bondTurn"] },
+      minutes: 9,
+    });
+    expect(report).toContain("NOT SHOWN");
+    expect(report).toContain("not a pass");
+    expect(report).toContain("bondTurn (proposed)");
+  });
+});

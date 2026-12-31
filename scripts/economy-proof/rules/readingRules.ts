@@ -44,11 +44,20 @@ interface PlantTally {
   plants: number;
   losing: number;
   idle: number;
+  /** Sum of each plant's output over its capacity, each capped at 1. */
+  used: number;
   revenue: number;
   profit: number;
 }
 
-const emptyTally = (): PlantTally => ({ plants: 0, losing: 0, idle: 0, revenue: 0, profit: 0 });
+const emptyTally = (): PlantTally => ({
+  plants: 0,
+  losing: 0,
+  idle: 0,
+  used: 0,
+  revenue: 0,
+  profit: 0,
+});
 
 function addPlant(tally: PlantTally, plant: SettledPlant) {
   const row = plant.producerSettlement ?? {};
@@ -58,6 +67,8 @@ function addPlant(tally: PlantTally, plant: SettledPlant) {
   tally.profit += profit;
   if (profit < 0) tally.losing++;
   if (!((row.producedUnits ?? 0) > 0)) tally.idle++;
+  if ((row.capacityUnits ?? 0) > 0)
+    tally.used += Math.min(1, (row.producedUnits ?? 0) / row.capacityUnits!);
 }
 
 /** Final-buyer purchases valued at the turn's clearing prices, so goods can be added up. */
@@ -126,6 +137,7 @@ export function summarizeTurn(
     metrics["share.margin"] = all.revenue > 0 ? all.profit / all.revenue : 0;
     metrics["share.losing"] = all.losing / all.plants;
     metrics["share.idle"] = all.idle / all.plants;
+    metrics["share.capacityUsed"] = all.used / all.plants;
   }
   const quoted = Object.values(prices).filter((price) => price > 0);
   if (quoted.length > 0)
@@ -149,6 +161,7 @@ export function summarizeTurn(
   for (const [name, tally] of industries) {
     if (tally.plants < MINIMUM_INDUSTRY_PLANTS) continue;
     metrics[`share.losing:${name}`] = tally.losing / tally.plants;
+    metrics[`share.capacityUsed:${name}`] = tally.used / tally.plants;
     if (tally.revenue > 0) {
       metrics[`level.revenue:${name}`] = tally.revenue;
       metrics[`share.margin:${name}`] = tally.profit / tally.revenue;

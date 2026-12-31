@@ -29,7 +29,12 @@ const books = [
 ];
 const plants: SettledPlant[] = Array.from({ length: 20 }, (_, i) => ({
   sectorType: "manufacturing",
-  producerSettlement: { producedUnits: i === 0 ? 0 : 5, revenue: 10, profit: i < 5 ? -1 : 2 },
+  producerSettlement: {
+    capacityUnits: 10,
+    producedUnits: i === 0 ? 0 : 5,
+    revenue: 10,
+    profit: i < 5 ? -1 : 2,
+  },
 }));
 
 describe("summarizeTurn", () => {
@@ -43,6 +48,7 @@ describe("summarizeTurn", () => {
     expect(metrics["share.losing"]).toBe(0.25);
     expect(metrics["share.losing:manufacturing"]).toBe(0.25);
     expect(metrics["share.idle"]).toBe(0.05);
+    expect(metrics["share.capacityUsed"]).toBeCloseTo((19 * 0.5) / 20);
     expect(metrics["share.margin"]).toBeCloseTo(25 / 200);
     expect(metrics["share.householdFill"]).toBeCloseTo(10 / 14);
     expect(metrics["level.price:steel"]).toBe(3);
