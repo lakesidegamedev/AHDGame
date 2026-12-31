@@ -5,6 +5,8 @@ import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
+import type { CreatorSeatOffer } from "@/lib/creatorSeats/creatorSeat";
+import { CreatorSeatPicker } from "./CreatorSeatPicker";
 
 interface InviteCodeItem {
   code: string;
@@ -27,6 +29,7 @@ interface AccessClientProps {
   hasCharacter?: boolean;
   initialCode: string;
   inviteCodes: InviteCodeItem[];
+  creatorSeatOffer?: CreatorSeatOffer | null;
 }
 
 export function AccessClient({
@@ -39,6 +42,7 @@ export function AccessClient({
   hasCharacter = false,
   initialCode,
   inviteCodes: initialInviteCodes,
+  creatorSeatOffer = null,
 }: AccessClientProps) {
   const [code, setCode] = useState(initialCode);
   const [granted, setGranted] = useState(initialGranted);
@@ -187,6 +191,8 @@ export function AccessClient({
                 Explore the map
               </Link>
             </div>
+
+            {creatorSeatOffer && <CreatorSeatPicker code={initialCode} offer={creatorSeatOffer} />}
 
             {inviteCodes.length > 0 && (
               <div className="border-t border-card-border pt-6">

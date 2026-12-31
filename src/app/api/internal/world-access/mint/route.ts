@@ -12,6 +12,7 @@ const mintSchema = z.object({
   grantsInviteQuota: z.number().int().min(0).max(20).optional(),
   customCode: z.string().min(4).max(40).optional(),
   note: z.string().max(200).optional(),
+  creatorSeat: z.boolean().optional(),
   actor: z.string().min(1).max(100).optional(),
 });
 
