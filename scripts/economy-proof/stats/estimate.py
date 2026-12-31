@@ -21,11 +21,16 @@ FUNCTIONS = {"log", "exp", "sqrt", "abs", "i", "ref", "C"}
 
 
 def store(source, target):
+    """An empty column would be saved as text and turn the same column into text in every
+    other file, so it is saved as an empty number instead."""
     con = duckdb.connect()
-    con.execute(
-        f"COPY (SELECT * FROM read_csv('{source}', header=true, sample_size=-1)) "
-        f"TO '{target}' (FORMAT parquet, COMPRESSION zstd)"
-    )
+    reader = "read_parquet(?)" if source.endswith(".parquet") else "read_csv(?, header=true, sample_size=-1)"
+    con.execute(f"CREATE TABLE pulled AS SELECT * FROM {reader}", [source])
+    columns = [row[0] for row in con.execute("DESCRIBE pulled").fetchall()]
+    filled = con.execute("SELECT " + ", ".join(f'count("{c}")' for c in columns) + " FROM pulled").fetchone()
+    empty = [f'NULL::INTEGER AS "{c}"' for c, n in zip(columns, filled) if n == 0]
+    replace = f" REPLACE ({', '.join(empty)})" if empty else ""
+    con.execute(f"COPY (SELECT *{replace} FROM pulled) TO '{target}' (FORMAT parquet, COMPRESSION zstd)")
 
 
 def connect(folder):
@@ -204,6 +209,11 @@ def query(con, request):
     }
 
 
+def short(value):
+    value = plain(value)
+    return None if value is None else str(value)[:24]
+
+
 def describe(con, names):
     tables = {}
     for name in names:
@@ -213,8 +223,8 @@ def describe(con, names):
             "columns": {
                 row["column_name"]: {
                     "type": row["column_type"],
-                    "min": plain(row["min"])[:24] if row["min"] else None,
-                    "max": plain(row["max"])[:24] if row["max"] else None,
+                    "min": short(row["min"]),
+                    "max": short(row["max"]),
                     "missingPercent": plain(row["null_percentage"]),
                 }
                 for _, row in rows.iterrows()
