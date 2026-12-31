@@ -10,6 +10,7 @@ import type { ElectionDisplay, CharacterBasic, GameStateDisplay } from "@/lib/db
 import { partiesApiUrl, countryElectionsUrl } from "@/lib/urls";
 import { type CountryId, isParliamentarySystem } from "@/lib/constants/countriesCore";
 import { getCountryRegionLabels } from "@/lib/country/countryRegionLabels";
+import { isSingleRegionRpRegionId } from "@/lib/world/rp/rpModeManifest";
 import {
   getCountryOfficeConfig,
   getRegionalExecutiveOfficeKey,
@@ -408,15 +409,28 @@ export function StateElections({
     presidentialRegionVotes,
   ]);
 
-  const federalLabel = isParliamentary ? "Parliamentary Elections" : "Upcoming Federal Elections";
+  const isSingleRegionRp = isSingleRegionRpRegionId(countryId, stateId);
+  const showStateSection = !isSingleRegionRp || stateElectionsList.length > 0;
+  const viewAllHref = isSingleRegionRp
+    ? countryElectionsUrl(countryId)
+    : `${countryElectionsUrl(countryId)}?state=${displayCanadianRegionCode(stateId)}`;
+  const federalLabel = isSingleRegionRp
+    ? isParliamentary
+      ? "Parliamentary Elections"
+      : "National Elections"
+    : isParliamentary
+      ? "Parliamentary Elections"
+      : "Upcoming Federal Elections";
   // Sub-national section header. This section groups several race tiers
   // (executive + sub-national chamber + local council), so it uses the generic
   // tier label rather than any single chamber's name (e.g. not "State Senate"
   // or "Landtag"): "Regional" for parliamentary systems, "State" otherwise.
   const stateLabel = isParliamentary ? "Regional Elections" : `${regionLabel} Elections`;
-  const federalEmpty = isParliamentary
-    ? `No upcoming parliamentary elections in ${stateName}`
-    : `No upcoming federal elections in ${stateName}`;
+  const federalEmpty = isSingleRegionRp
+    ? `No upcoming elections in ${stateName}`
+    : isParliamentary
+      ? `No upcoming parliamentary elections in ${stateName}`
+      : `No upcoming federal elections in ${stateName}`;
   const stateEmpty = isParliamentary
     ? `No upcoming regional elections in ${stateName}`
     : `No upcoming ${regionLabel.toLowerCase()} elections in ${stateName}`;
@@ -428,10 +442,12 @@ export function StateElections({
           <h2 className="mb-4 text-heading font-semibold">{federalLabel}</h2>
           <p className="text-muted">Loading elections...</p>
         </div>
-        <div className="rounded-xl border border-card-border bg-card p-6">
-          <h2 className="mb-4 text-heading font-semibold">{stateLabel}</h2>
-          <p className="text-muted">Loading elections...</p>
-        </div>
+        {showStateSection && (
+          <div className="rounded-xl border border-card-border bg-card p-6">
+            <h2 className="mb-4 text-heading font-semibold">{stateLabel}</h2>
+            <p className="text-muted">Loading elections...</p>
+          </div>
+        )}
       </div>
     );
   }
@@ -460,13 +476,15 @@ export function StateElections({
             Elections will appear here once an admin creates an election cycle.
           </p>
         </div>
-        <div className="rounded-xl border border-card-border bg-card p-6">
-          <h2 className="mb-4 text-heading font-semibold">{stateLabel}</h2>
-          <p className="text-muted">{stateEmpty}</p>
-          <p className="mt-2 text-body text-muted">
-            Elections will appear here once an election cycle is created.
-          </p>
-        </div>
+        {showStateSection && (
+          <div className="rounded-xl border border-card-border bg-card p-6">
+            <h2 className="mb-4 text-heading font-semibold">{stateLabel}</h2>
+            <p className="text-muted">{stateEmpty}</p>
+            <p className="mt-2 text-body text-muted">
+              Elections will appear here once an election cycle is created.
+            </p>
+          </div>
+        )}
       </div>
     );
   }
@@ -482,7 +500,7 @@ export function StateElections({
           </h2>
           {federalElections.length > 0 && (
             <Link
-              href={`${countryElectionsUrl(countryId)}?state=${displayCanadianRegionCode(stateId)}`}
+              href={viewAllHref}
               className="text-body-sm text-muted hover:text-primary transition-colors"
             >
               View all →
@@ -572,13 +590,13 @@ export function StateElections({
       </div>
 
       {/* State/Regional Elections Section */}
-      {
+      {showStateSection && (
         <div className="rounded-xl border border-card-border bg-card p-6">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-heading font-semibold">{stateLabel}</h2>
             {stateElectionsList.length > 0 && (
               <Link
-                href={`${countryElectionsUrl(countryId)}?state=${displayCanadianRegionCode(stateId)}`}
+                href={viewAllHref}
                 className="text-body-sm text-muted hover:text-primary transition-colors"
               >
                 View all →
@@ -608,7 +626,7 @@ export function StateElections({
             <p className="text-muted">{stateEmpty}</p>
           )}
         </div>
-      }
+      )}
 
       {/* The wire carries the whole ballot, so it sits below both sections. */}
       <WireTicker items={wireItems} />

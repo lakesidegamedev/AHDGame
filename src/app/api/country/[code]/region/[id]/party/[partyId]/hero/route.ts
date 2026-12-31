@@ -11,6 +11,7 @@ import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
+import { resolveStatePartyLeadershipRoles } from "@/lib/parties/statePartyLeadershipAccess";
 
 const heroSchema = z.object({
   heroImageUrl: z
@@ -76,7 +77,14 @@ export async function POST(
       return errorResponse(404, "State party not found");
     }
 
-    const isChair = statePartyOrg.chairId?.toString() === authData.character._id.toString();
+    const { isChair } = await resolveStatePartyLeadershipRoles({
+      db,
+      countryId,
+      stateId,
+      party,
+      stateParty: statePartyOrg,
+      characterId: authData.character._id,
+    });
     const isAdmin = authData.isAdmin;
 
     if (!isChair && !isAdmin) {
