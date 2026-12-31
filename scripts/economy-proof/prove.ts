@@ -29,6 +29,7 @@ import {
 } from "./rules/specRules";
 import {
   checkout,
+  engineCommand,
   folder,
   HOME,
   methodKey,
@@ -75,14 +76,13 @@ export function runWorker(source: string, job: ProofJob, log: string): Promise<v
   return new Promise((resolve, reject) => {
     const output = createWriteStream(log);
     const child = spawn(
-      process.execPath,
-      [
+      ...engineCommand(
         path.join(REPOSITORY, "node_modules/tsx/dist/cli.mjs"),
         "--tsconfig",
         path.join(source, "tsconfig.json"),
         path.join(__dirname, "worker.ts"),
-        JSON.stringify(job),
-      ],
+        JSON.stringify(job)
+      ),
       {
         cwd: source,
         // Only what the engine needs. Nothing that could reach a live service is passed on.

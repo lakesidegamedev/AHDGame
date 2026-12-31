@@ -21,7 +21,7 @@ import {
 } from "./rules/ruleTestRules";
 import type { RuleJob } from "./ruleWorker";
 import { runRows } from "./statistics";
-import { checkoutCode, folder, REPOSITORY, resolveCommit } from "./store";
+import { checkoutCode, engineCommand, folder, REPOSITORY, resolveCommit } from "./store";
 
 const run = promisify(execFile);
 type Inputs = Record<string, unknown>;
@@ -33,14 +33,13 @@ async function answers(commit: string, job: Omit<RuleJob, "out">): Promise<numbe
   writeFileSync(file, JSON.stringify({ ...job, out }));
   try {
     await run(
-      process.execPath,
-      [
+      ...engineCommand(
         path.join(REPOSITORY, "node_modules/tsx/dist/cli.mjs"),
         "--tsconfig",
         path.join(source, "tsconfig.json"),
         path.join(__dirname, "ruleWorker.ts"),
-        file,
-      ],
+        file
+      ),
       {
         cwd: source,
         timeout: 90_000,

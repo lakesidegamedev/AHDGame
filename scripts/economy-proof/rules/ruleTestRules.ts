@@ -2,25 +2,26 @@
 import { z } from "zod";
 
 const ref = z.string().min(1).max(200);
+const gameFile = z
+  .string()
+  .max(200)
+  .refine(
+    (file) => file.startsWith("src/lib/") && file.endsWith(".ts") && !file.includes(".."),
+    "Name a .ts file under src/lib"
+  );
 const dotted = z.string().min(1).max(120);
 
 export const ruleTestSchema = z
   .object({
     /** File holding the rule, such as src/lib/budget/rules/inflationRegimeV2.ts. */
-    module: z
-      .string()
-      .max(200)
-      .refine(
-        (file) => file.startsWith("src/lib/") && file.endsWith(".ts") && !file.includes(".."),
-        "Name a .ts file under src/lib"
-      ),
+    module: gameFile,
     /** The exported function. It must take one object. */
     name: z.string().min(1).max(120),
     /** Version being judged: a commit, branch or a "#" and a pull request number. */
     ref: ref.default("HEAD"),
     /** Version to compare with, and its own file or name when those differ. */
     against: z
-      .object({ ref: ref.default("HEAD"), module: z.string().max(200), name: z.string().max(120) })
+      .object({ ref: ref.default("HEAD"), module: gameFile, name: z.string().max(120) })
       .partial()
       .optional(),
     /** A calm, ordinary set of inputs. */

@@ -128,7 +128,7 @@ export function followMarket(
       filled: Object.fromEntries(
         names
           .filter((name) => goods[name].requested > 0)
-          .map((name) => [name, goods[name].delivered / goods[name].requested])
+          .map((name) => [name, Math.min(1, goods[name].delivered / goods[name].requested)])
       ),
     };
     steps.push(step);

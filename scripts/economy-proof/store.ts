@@ -19,6 +19,15 @@ export const PROOF_MONGO_URI =
   process.env.PROOF_MONGO_URI ||
   "mongodb://127.0.0.1:27118/?directConnection=true&w=1&journal=false";
 
+/**
+ * How to run a branch's code. ECONOMY_PROOF_SANDBOX may name a program that shuts the command
+ * after it in a box. A shared server needs one, because anybody's branch can be tested there.
+ */
+export function engineCommand(...args: string[]): [string, string[]] {
+  const sandbox = process.env.ECONOMY_PROOF_SANDBOX;
+  return sandbox ? [sandbox, [process.execPath, ...args]] : [process.execPath, args];
+}
+
 export const folder = (...parts: string[]) => {
   const full = path.join(HOME, ...parts);
   mkdirSync(full, { recursive: true });
