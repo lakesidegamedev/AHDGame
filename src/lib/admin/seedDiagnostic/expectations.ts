@@ -378,7 +378,7 @@ export function condensedExpectations(expect: SeedExpectations): SeedExpectation
 /** Regions a country should hold in this world, or null when none is registered. */
 export function regionsExpectedIn(
   expect: Pick<SeedExpectations, "preset" | "regionMode" | "ruColdWarRepublicRegions">,
-  countryId: string
+  countryId: CountryId
 ): number | null {
   return isRpMode(expect.regionMode)
     ? rpRegionsForCountry(countryId).length || null
