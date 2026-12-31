@@ -2,13 +2,11 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Calculator,
-  ChevronDown,
   ChevronRight,
-  Copy,
   FileText,
-  Flag,
   History,
   Map as MapIcon,
+  MoreHorizontal,
   Search,
   Share2,
   Store,
@@ -35,11 +33,12 @@ import { isValidElement, type ReactNode } from "react";
 import { AskChart, AskDiagram, AskMap, richKind } from "@/components/askDrawer/AskRichBlock";
 
 import { AskActionCard } from "@/components/askDrawer/AskActionCard";
+import { AndyMenu } from "@/components/askDrawer/AndyMenu";
 
 export interface Turn {
   key: string;
   question: string;
-  /** Keir's instant reply ("I'll look into ... for you."), shown before research. */
+  /** Andy's instant reply ("I'll look into ... for you."), shown before research. */
   ack: string | null;
   answer: string;
   status: string | null;
@@ -72,13 +71,11 @@ function RichBlock({
   code,
   streaming,
   question,
-  fullAskUrl,
 }: {
   lang: string;
   code: string;
   streaming: boolean;
   question: string;
-  fullAskUrl: string;
 }) {
   const kind = richKind(lang, code);
   if (streaming && kind !== "diagram") {
@@ -97,12 +94,11 @@ function RichBlock({
         source={code}
         format={lang === "ask-chart" ? "ask-chart" : "mermaid"}
         question={question}
-        fullAskUrl={fullAskUrl}
       />
     );
   }
-  if (kind === "map") return <AskMap source={code} fullAskUrl={fullAskUrl} />;
-  return <AskDiagram fullAskUrl={fullAskUrl} />;
+  if (kind === "map") return <AskMap source={code} />;
+  return <AskDiagram />;
 }
 
 export function absoluteAskUrl(url: string | undefined): string | null {
@@ -232,15 +228,15 @@ function ReportForm({
 export type StepKind =
   "live" | "search" | "file" | "history" | "market" | "map" | "calc" | "community";
 
-export const STEP_STYLE: Record<StepKind, { icon: LucideIcon; tint: string }> = {
-  live: { icon: TrendingUp, tint: "bg-success/15 text-success" },
-  search: { icon: Search, tint: "bg-info/15 text-info" },
-  file: { icon: FileText, tint: "bg-card-elevated text-muted" },
-  history: { icon: History, tint: "bg-secondary/15 text-secondary" },
-  market: { icon: Store, tint: "bg-warning/15 text-warning" },
-  map: { icon: MapIcon, tint: "bg-success/15 text-success" },
-  calc: { icon: Calculator, tint: "bg-error/15 text-error" },
-  community: { icon: Users, tint: "bg-primary/15 text-primary" },
+const STEP_ICON: Record<StepKind, LucideIcon> = {
+  live: TrendingUp,
+  search: Search,
+  file: FileText,
+  history: History,
+  market: Store,
+  map: MapIcon,
+  calc: Calculator,
+  community: Users,
 };
 
 /** Which kind of tool a narrated research step is, judged from its wording. */
@@ -257,31 +253,8 @@ export function stepKind(text: string): StepKind {
 }
 
 export function StepIcon({ text, className = "h-4 w-4" }: { text: string; className?: string }) {
-  const Glyph = STEP_STYLE[stepKind(text)].icon;
+  const Glyph = STEP_ICON[stepKind(text)];
   return <Glyph className={className} aria-hidden />;
-}
-
-export /** The last three research steps as a small fanned deck; the newest sits on top. */
-function ResearchDeck({ steps, working }: { steps: string[]; working: boolean }) {
-  const shown = steps.slice(-3);
-  return (
-    <span className="relative inline-block h-9 w-10 shrink-0" aria-hidden data-ask-deck>
-      {shown.map((step, i) => {
-        const pos = shown.length - 1 - i;
-        const style = STEP_STYLE[stepKind(step)];
-        return (
-          <span
-            key={`${steps.length - pos}-${step}`}
-            data-pos={pos}
-            title={step}
-            className={`ask-deck-card ${style.tint} ${pos === 0 && working ? "ask-deck-running" : ""}`}
-          >
-            <StepIcon text={step} className="h-4 w-4" />
-          </span>
-        );
-      })}
-    </span>
-  );
 }
 
 export function StepList({ turn }: { turn: Turn }) {
@@ -302,25 +275,26 @@ export const ROUND_BUTTON =
 
 export function TurnView({
   turn,
-  fullAskUrl,
   canShare,
-  onFollowup,
+  canAsk,
+  onAsk,
   onRetry,
   onFeedback,
   onShare,
   onFiled,
-  keir,
+  andy,
 }: {
   turn: Turn;
-  fullAskUrl: string;
   canShare: boolean;
-  onFollowup: (question: string) => void;
+  /** A new question can be sent now. */
+  canAsk: boolean;
+  onAsk: (question: string, mode?: "auto" | "verify") => void;
   onRetry: (turn: Turn) => void;
   onFeedback: (turn: Turn, rating: "up" | "down", reason?: string) => void;
   onShare: () => Promise<string | null>;
   onFiled: (receipt: AskActionReceipt) => void;
-  /** Keir, shown beside the research steps while this answer is being worked on. */
-  keir?: ReactNode;
+  /** Andy, shown beside the current step while this answer is being worked on. */
+  andy?: ReactNode;
 }) {
   const [note, setNote] = useState<string | null>(null);
   const [reporting, setReporting] = useState(false);
@@ -329,12 +303,10 @@ export function TurnView({
   const [shown, setShown] = useState({
     steps: false,
     sources: false,
-    followups: false,
     rateDismissed: false,
   });
-  const { steps: stepsOpen, sources: sourcesOpen, followups: followupsOpen, rateDismissed } = shown;
-  const toggle = (key: "steps" | "sources" | "followups") =>
-    setShown((v) => ({ ...v, [key]: !v[key] }));
+  const { steps: stepsOpen, sources: sourcesOpen, rateDismissed } = shown;
+  const toggle = (key: "steps" | "sources") => setShown((v) => ({ ...v, [key]: !v[key] }));
   const noteTimer = useRef(0);
   useEffect(() => () => window.clearTimeout(noteTimer.current), []);
   const flashNote = (text: string) => {
@@ -354,10 +326,11 @@ export function TurnView({
 
   const liveSources = turn.extras.liveSources ?? [];
   const sourceCount = turn.citations.length + liveSources.length;
-  const hasSourcesPanel = sourceCount > 0 || !!turn.chargeNote || turn.areas.length > 0;
+  const steps = turn.trail.length;
+  const hasSourcesPanel =
+    sourceCount > 0 || !!turn.chargeNote || turn.areas.length > 0 || steps > 0;
   const working = turn.streaming && !turn.answer;
   const settled = !turn.streaming;
-  const steps = turn.trail.length;
   const showRate =
     settled &&
     !!turn.ratePrompt?.text &&
@@ -379,10 +352,9 @@ export function TurnView({
       {working && (
         <div>
           <div className="flex items-center gap-3">
-            {keir}
-            <ResearchDeck steps={turn.trail} working />
+            {andy}
             <div className="min-w-0 flex-1" role="status" aria-live="polite">
-              <p className="ask-shimmer truncate text-body text-foreground">
+              <p className="ask-shimmer text-body text-muted">
                 {turn.status || turn.trail.at(-1) || "Working"}
               </p>
             </div>
@@ -405,43 +377,6 @@ export function TurnView({
         </div>
       )}
 
-      {settled && steps > 0 && (
-        <div>
-          <button
-            type="button"
-            onClick={() => toggle("steps")}
-            aria-expanded={stepsOpen}
-            className="inline-flex items-center gap-2 rounded-full border border-card-border bg-card px-3 py-1.5 text-body-sm text-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          >
-            <span className="flex -space-x-1.5" aria-hidden>
-              {Array.from(new Set(turn.trail.map(stepKind)))
-                .slice(0, 2)
-                .map((kind) => {
-                  const Glyph = STEP_STYLE[kind].icon;
-                  return (
-                    <span
-                      key={kind}
-                      className={`flex h-5 w-5 items-center justify-center rounded-full ${STEP_STYLE[kind].tint}`}
-                    >
-                      <Glyph className="h-3 w-3" />
-                    </span>
-                  );
-                })}
-            </span>
-            {`Researched ${steps} step${steps === 1 ? "" : "s"}${turn.elapsedMs ? ` in ${Math.max(1, Math.round(turn.elapsedMs / 1000))}s` : ""}`}
-            <ChevronRight
-              className={`h-3.5 w-3.5 transition-transform ${stepsOpen ? "rotate-90" : ""}`}
-              aria-hidden
-            />
-          </button>
-          {stepsOpen && (
-            <div className="mt-2 pl-1">
-              <StepList turn={turn} />
-            </div>
-          )}
-        </div>
-      )}
-
       {turn.answer && (
         <div className={`${MARKDOWN_CLASS} ${turn.streaming ? STREAM_CARET : ""}`}>
           <ReactMarkdown
@@ -457,7 +392,6 @@ export function TurnView({
                       code={code}
                       streaming={turn.streaming}
                       question={turn.question}
-                      fullAskUrl={fullAskUrl}
                     />
                   );
                 }
@@ -501,7 +435,7 @@ export function TurnView({
         !turn.followups.includes(turn.offer.label) && (
           <button
             type="button"
-            onClick={() => onFollowup(turn.offer?.label ?? "")}
+            onClick={() => onAsk(turn.offer?.label ?? "")}
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-card-border px-2.5 text-body-sm text-foreground hover:border-foreground/30 sm:min-h-0 sm:py-1"
           >
             <Icon d={ICONS.flag} className="h-3.5 w-3.5" />
@@ -536,15 +470,6 @@ export function TurnView({
 
       {settled && turn.answer && (
         <div className="flex flex-wrap items-center gap-0.5">
-          <button
-            type="button"
-            onClick={copy}
-            className={QUIET_BUTTON}
-            aria-label="Copy answer"
-            title="Copy"
-          >
-            <Copy className="h-3.5 w-3.5" aria-hidden />
-          </button>
           {turn.answerId && (
             <>
               <button
@@ -552,8 +477,8 @@ export function TurnView({
                 onClick={() => onFeedback(turn, "up")}
                 disabled={turn.feedback !== null}
                 className={`${QUIET_BUTTON} ${turn.feedback === "up" ? "text-success" : ""}`}
-                aria-label="Helpful"
-                title="Helpful"
+                aria-label="Good answer"
+                title="Good answer"
               >
                 <ThumbsUp className="h-3.5 w-3.5" aria-hidden />
               </button>
@@ -562,10 +487,10 @@ export function TurnView({
                 onClick={() => setReporting(true)}
                 disabled={turn.feedback !== null}
                 className={`${QUIET_BUTTON} ${turn.feedback === "down" ? "text-warning" : ""}`}
-                aria-label="Report a problem with this answer"
-                title="Report"
+                aria-label="Bad answer"
+                title="Bad answer"
               >
-                <Flag className="h-3.5 w-3.5" aria-hidden />
+                <ThumbsDown className="h-3.5 w-3.5" aria-hidden />
               </button>
             </>
           )}
@@ -574,18 +499,42 @@ export function TurnView({
               type="button"
               onClick={share}
               className={QUIET_BUTTON}
-              aria-label="Share this thread"
+              aria-label="Share this chat"
               title="Share"
             >
               <Share2 className="h-3.5 w-3.5" aria-hidden />
             </button>
           )}
+          <AndyMenu
+            label="More"
+            opens="up"
+            triggerClassName={QUIET_BUTTON}
+            trigger={<MoreHorizontal className="h-4 w-4" aria-hidden />}
+            items={[
+              { label: "Copy", onSelect: copy },
+              {
+                label: "Try again",
+                disabled: !canAsk,
+                onSelect: () => onAsk(turn.question),
+              },
+              {
+                label: "Check it carefully",
+                disabled: !canAsk,
+                onSelect: () => onAsk(turn.question, "verify"),
+              },
+              {
+                label: "Make it shorter",
+                disabled: !canAsk,
+                onSelect: () => onAsk("Give me that last answer in two or three sentences."),
+              },
+            ]}
+          />
           {hasSourcesPanel && (
             <button
               type="button"
               onClick={() => toggle("sources")}
               aria-expanded={sourcesOpen}
-              className={`${ROUND_BUTTON} ml-1.5`}
+              className="ml-auto inline-flex min-h-[36px] items-center gap-1.5 rounded-md px-2 text-body-sm text-muted transition-colors hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:min-h-[28px]"
             >
               Sources
               {sourceCount > 0 && <span className="text-muted/70">{sourceCount}</span>}
@@ -714,38 +663,38 @@ export function TurnView({
               )}
             </section>
           )}
+          {steps > 0 && (
+            <section>
+              <h4 className="mb-1.5 font-semibold text-foreground">
+                What Andy did
+                {turn.elapsedMs && (
+                  <span className="font-normal text-muted">
+                    {` in ${Math.max(1, Math.round(turn.elapsedMs / 1000))}s`}
+                  </span>
+                )}
+              </h4>
+              <StepList turn={turn} />
+            </section>
+          )}
         </div>
       )}
 
       {settled && turn.followups.length > 0 && (
-        <div>
-          <button
-            type="button"
-            onClick={() => toggle("followups")}
-            aria-expanded={followupsOpen}
-            className="inline-flex items-center gap-1 text-body-sm text-muted hover:text-foreground"
-          >
-            Follow-up questions
-            <ChevronDown
-              className={`h-3.5 w-3.5 transition-transform ${followupsOpen ? "rotate-180" : ""}`}
-              aria-hidden
-            />
-          </button>
-          {followupsOpen && (
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {turn.followups.slice(0, 3).map((f) => (
-                <button
-                  key={f}
-                  type="button"
-                  onClick={() => onFollowup(f)}
-                  className="rounded-full border border-card-border px-3 py-1.5 text-left text-body-sm text-muted transition-colors hover:border-foreground/30 hover:text-foreground"
-                >
-                  {f}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        <ul className="divide-y divide-card-border/70" aria-label="Follow-up questions">
+          {turn.followups.slice(0, 2).map((f) => (
+            <li key={f}>
+              <button
+                type="button"
+                disabled={!canAsk}
+                onClick={() => onAsk(f)}
+                className="flex min-h-[44px] w-full items-center gap-3 rounded-md px-1 py-2 text-left text-body text-foreground transition-colors hover:text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50"
+              >
+                <span className="flex-1">{f}</span>
+                <ChevronRight className="h-4 w-4 shrink-0 text-muted" aria-hidden />
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
     </article>
   );

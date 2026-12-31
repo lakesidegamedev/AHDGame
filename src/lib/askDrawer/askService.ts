@@ -10,6 +10,9 @@ import { servicesConfig } from "@/lib/config/services";
 
 export const ASK_SITE_URL = "https://ask.lakesidegames.net";
 
+/** The full Andy page in the game; `?c=` opens one chat. */
+export const ANDY_PAGE_PATH = "/andy";
+
 /** Drawer paths the game forwards, matching Ask's /api/game-ask whitelist. */
 export const ASK_DRAWER_ROUTES = new Set([
   "me",

@@ -434,7 +434,7 @@
       },
       "label": "Schnelleinstellungen",
       "editNavigation": "Navigation bearbeiten",
-      "askKeir": "Ask Keir",
+      "askAndy": "Ask Andy",
       "theme": "Design",
       "saveError": "Speichern fehlgeschlagen. Bitte erneut versuchen."
     },
@@ -477,7 +477,7 @@
       "tray": {
         "label": "Seitenleiste",
         "widgets": "Widgets",
-        "keir": "Frag Keir",
+        "andy": "Frag Andy",
         "edit": "Bearbeiten",
         "done": "Fertig",
         "close": "Leiste schließen",
@@ -495,7 +495,7 @@
         "saveError": "Deine Widgets konnten nicht gespeichert werden. Versuch es noch einmal."
       },
       "names": {
-        "keirPet": "Keir",
+        "keirPet": "Andy",
         "dueSoon": "Bald fällig",
         "myCompany": "Mein Unternehmen",
         "stockTicker": "Börsenticker",
@@ -521,15 +521,15 @@
         "staff": "Teammenü"
       },
       "keirPet": {
-        "title": "Keir",
-        "pat": "Keir streicheln",
-        "wake": "Keir wecken",
+        "title": "Andy",
+        "pat": "Andy streicheln",
+        "wake": "Andy wecken",
         "tea": "Tee kochen",
         "teaIn": "Tee in {time}",
         "showMe": "Zeig mir",
         "streak": "{days, plural, one {# Tag} other {# Tage}}",
         "hearts": "{count, plural, one {# Herz} other {# Herzen}}",
-        "bond": "Bindung zu Keir"
+        "bond": "Bindung zu Andy"
       },
       "dueSoon": {
         "title": "Bald fällig",

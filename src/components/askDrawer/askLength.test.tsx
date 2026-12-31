@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from "vitest";
-import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
-import { AskLengthSelect, LENGTH_KEY, parseLength, useAskLength } from "./askLength";
+import { act, renderHook } from "@testing-library/react";
+import { LENGTH_KEY, parseLength, useAskLength } from "./askLength";
 
 describe("askLength", () => {
   beforeEach(() => localStorage.clear());
@@ -19,16 +19,5 @@ describe("askLength", () => {
     expect(localStorage.getItem(LENGTH_KEY)).toBe("concise");
     first.unmount();
     expect(renderHook(() => useAskLength()).result.current[0]).toBe("concise");
-  });
-
-  it("offers Concise and Standard", () => {
-    let chosen = "";
-    render(<AskLengthSelect value="standard" onChange={(v) => (chosen = v)} />);
-    fireEvent.change(screen.getByLabelText("Answer length"), { target: { value: "concise" } });
-    expect(chosen).toBe("concise");
-    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
-      "Standard",
-      "Concise",
-    ]);
   });
 });

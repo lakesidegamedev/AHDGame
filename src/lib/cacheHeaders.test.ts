@@ -25,7 +25,7 @@ describe("STATIC_PUBLIC_ASSET_SOURCE", () => {
 
   it("matches files served from public/", () => {
     for (const path of [
-      "/ask/keir-M.webp",
+      "/ask/andy-M.webp",
       "/ahd-logo-80.webp",
       "/lakeside-mark.svg",
       "/us-states-10m.json",

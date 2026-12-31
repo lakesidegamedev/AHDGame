@@ -56,7 +56,7 @@ describe("PATCH /api/settings/experimental-features", () => {
     expect(update[1].$set).not.toHaveProperty("experimentalFeatures");
   });
 
-  it("hides the Ask Keir drawer", async () => {
+  it("hides the Ask Andy drawer", async () => {
     const response = await patch({ askDrawerHidden: true });
     expect(response.status).toBe(200);
     const update = vi.mocked(db.collectionMocks.users.updateOne).mock.calls[0];

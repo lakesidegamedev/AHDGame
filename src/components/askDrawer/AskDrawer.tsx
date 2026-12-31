@@ -8,12 +8,13 @@ import { fetchJson } from "@/lib/observability/fetchJson";
 import { isChromeHiddenPath, isLightweightLayoutPath } from "@/lib/constants/layoutPaths";
 import { isStoreAppDocument, isStoreAppUserAgent } from "@/lib/displayMode";
 import type { AskDrawerSide } from "@/components/askDrawer/AskDrawerPanel";
-import { KeirAvatar, KeirSprite } from "@/components/askDrawer/KeirSprite";
+import { ANDY_PAGE_PATH } from "@/lib/askDrawer/askService";
+import { AndyAvatar, AndySprite } from "@/components/askDrawer/AndySprite";
 import { useNavBottom } from "@/components/askDrawer/useNavBottom";
 
-// The Ask Keir drawer, docked to the left or right edge of most pages for every
+// The Ask Andy drawer, docked to the left or right edge of most pages for every
 // signed-in player. On a phone it opens as a full-screen sheet over the whole
-// page, nav included, from a floating Keir button. The panel and its markdown renderer load
+// page, nav included, from a floating Andy button. The panel and its markdown renderer load
 // on first open, so the tab costs almost nothing.
 
 /** Phones get the sheet layout; matches Tailwind's sm breakpoint. */
@@ -161,7 +162,9 @@ export function AskDrawer() {
 
   if (!user) return null;
   if (isChromeHiddenPath(pathname) || isLightweightLayoutPath(pathname)) return null;
-  // The AHDClient mobile app provides a native Ask Keir sheet from its dock;
+  // The full page is Andy already.
+  if (pathname === ANDY_PAGE_PATH) return null;
+  // The AHDClient mobile app provides a native Ask Andy sheet from its dock;
   // hide the duplicate web floating button and drawer inside the mobile shell.
   if (
     isStoreAppDocument() ||
@@ -169,13 +172,13 @@ export function AskDrawer() {
   ) {
     return null;
   }
-  // Experimental: on tablets and desktops Keir lives in the side tray as a tab.
+  // Experimental: on tablets and desktops Andy lives in the side tray as a tab.
   if (user.experimentalFeatures === true && auth?.navData?.hasCharacter === true && phone === false)
     return (
       <ExperimentalSideTray
         side={side}
         onSwapSide={swapSide}
-        keirHidden={user.askDrawerHidden === true}
+        andyHidden={user.askDrawerHidden === true}
       />
     );
   if (user.askDrawerHidden === true) return null;
@@ -200,28 +203,32 @@ export function AskDrawer() {
           <button
             type="button"
             onClick={openDrawer}
-            aria-label="Open Ask Keir"
-            title="Ask Keir about this page"
+            aria-label="Open Ask Andy"
+            title="Ask Andy about this page"
             data-feedback-ignore="true"
-            className={`fixed top-1/2 z-[44] hidden -translate-y-1/2 flex-col items-center gap-1 border border-primary/30 bg-card/95 px-1 pb-2.5 pt-1.5 text-body-sm font-semibold text-primary shadow-modal backdrop-blur-md transition-colors hover:bg-primary/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:flex ${left ? "left-0 rounded-r-lg border-l-0" : "right-0 rounded-l-lg border-r-0"}`}
+            className={`group fixed top-1/2 z-[44] hidden h-20 w-14 -translate-y-1/2 overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:block ${left ? "left-0 rounded-r-2xl" : "right-0 rounded-l-2xl"}`}
           >
-            <KeirSprite mood="idle" />
-            <span className="[writing-mode:vertical-rl]">Ask</span>
+            {/* Andy leaning in from the edge; he comes a little further out on hover. */}
+            <span
+              className={`absolute inset-y-0 flex items-center transition-transform duration-200 motion-reduce:transition-none ${left ? "right-0 -translate-x-3 group-hover:-translate-x-1" : "left-0 translate-x-3 group-hover:translate-x-1"}`}
+            >
+              <AndySprite mood="idle" scale={2} />
+            </span>
           </button>
-          {/* Phones: a round Keir in the corner, below the bug report button. */}
+          {/* Phones: a round Andy in the corner, below the bug report button. */}
           {/* Sits above the fixed bottom StatusBar, whose real height (safe area
               included) is published as --status-bar-height. Pinned to the
               viewport edge it covered the money chips on phones. */}
           <button
             type="button"
             onClick={openDrawer}
-            aria-label="Open Ask Keir"
-            title="Ask Keir about this page"
+            aria-label="Open Ask Andy"
+            title="Ask Andy about this page"
             data-feedback-ignore="true"
             data-ask-fab
             className="fixed bottom-[calc(max(var(--status-bar-height,0px),var(--mobile-dock-height,0px),env(safe-area-inset-bottom))+0.75rem)] right-4 z-[44] flex h-14 w-14 items-center justify-center rounded-full border-2 border-primary/50 bg-card shadow-modal focus:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:hidden"
           >
-            <KeirAvatar mood="idle" size={52} />
+            <AndyAvatar mood="idle" size={52} />
           </button>
         </>
       )}

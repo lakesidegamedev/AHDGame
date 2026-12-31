@@ -38,6 +38,7 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
           "/control/*",
           "/api/*",
           "/notifications",
+          "/andy",
           "/portfolio",
           "/approval",
           "/player-ads",

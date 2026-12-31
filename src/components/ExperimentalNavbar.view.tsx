@@ -488,7 +488,7 @@ export function renderExperimentalNavbarView(context: ExperimentalNavbarViewCont
                   </Link>
                 )}
 
-                {/* Gear: settings, navigation editor, Ask Keir, theme, sign out */}
+                {/* Gear: settings, navigation editor, Ask Andy, theme, sign out */}
                 {user && customizableNav && (
                   <div className="relative" ref={open === "gear" ? dropdownAnchorRef : undefined}>
                     <button

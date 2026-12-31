@@ -434,7 +434,7 @@
       },
       "label": "Réglages rapides",
       "editNavigation": "Modifier la navigation",
-      "askKeir": "Demander à Keir",
+      "askAndy": "Demander à Andy",
       "theme": "Thème",
       "saveError": "Impossible d'enregistrer. Réessayez."
     },
@@ -477,7 +477,7 @@
       "tray": {
         "label": "Volet latéral",
         "widgets": "Widgets",
-        "keir": "Demander à Keir",
+        "andy": "Demander à Andy",
         "edit": "Modifier",
         "done": "Terminé",
         "close": "Fermer volet",
@@ -495,7 +495,7 @@
         "saveError": "Impossible d'enregistrer vos widgets."
       },
       "names": {
-        "keirPet": "Keir",
+        "keirPet": "Andy",
         "dueSoon": "Échéances",
         "myCompany": "Mon entreprise",
         "stockTicker": "Cours boursiers",
@@ -521,15 +521,15 @@
         "staff": "Menu Staff"
       },
       "keirPet": {
-        "title": "Keir",
-        "pat": "Caresser Keir",
-        "wake": "Réveiller Keir",
+        "title": "Andy",
+        "pat": "Caresser Andy",
+        "wake": "Réveiller Andy",
         "tea": "Préparer un thé",
         "teaIn": "Thé dans {time}",
         "showMe": "Montrez-moi",
         "streak": "{days, plural, one {# jour} other {# jours}}",
         "hearts": "{count, plural, one {# cœur} other {# cœurs}}",
-        "bond": "Lien avec Keir"
+        "bond": "Lien avec Andy"
       },
       "dueSoon": {
         "title": "Échéances",

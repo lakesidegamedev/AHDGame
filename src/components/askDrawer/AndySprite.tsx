@@ -2,14 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 
-// Keir, the Ask Keir character, drawn from the shared pixel-art sprite sheet
-// (the same pack as the Ask Keir site and the Lakeside Ops app). Frame i of a
+// Andy, the Ask Andy character, drawn from the shared pixel-art sprite sheet
+// (the same pack as the Ask Andy site and the Lakeside Ops app). Frame i of a
 // state is at x = i * cell, y = row * cell on a 40px grid, scaled by whole
 // numbers so the pixels stay crisp. Decoration only: aria-hidden.
 
 // Every state on the sheet: row, frame count, playback speed, and whether it
 // loops (the rest play once and settle back to idle).
-export const KEIR_STATES = {
+export const ANDY_STATES = {
   idle: { row: 0, frames: 8, fps: 8, loop: true },
   blink: { row: 1, frames: 3, fps: 12, loop: false },
   talking: { row: 2, frames: 6, fps: 10, loop: true },
@@ -57,14 +57,14 @@ export const KEIR_STATES = {
   look_right: { row: 44, frames: 2, fps: 2, loop: false },
 } satisfies Record<string, { row: number; frames: number; fps: number; loop: boolean }>;
 
-export type KeirMood = keyof typeof KEIR_STATES;
+export type AndyMood = keyof typeof ANDY_STATES;
 
-const SHEET = "/ask/keir-M.webp";
+const SHEET = "/ask/andy-M.webp";
 const CELL = 40;
 const SHEET_W = 400;
 const SHEET_H = 1800;
 
-const VARIETY: KeirMood[] = ["glasses_peek", "glasses_glint", "tea_sip", "humming"];
+const VARIETY: AndyMood[] = ["glasses_peek", "glasses_glint", "tea_sip", "humming"];
 
 function prefersReducedMotion(): boolean {
   return (
@@ -76,21 +76,21 @@ function prefersReducedMotion(): boolean {
 
 /**
  * Plays `mood`. One-shot moods (wave, idea, blink and the idle quirks) play
- * once and settle back to idle; while idle Keir blinks every few seconds and
+ * once and settle back to idle; while idle Andy blinks every few seconds and
  * now and then does something from the variety set.
  */
-export function KeirSprite({ mood, scale = 1 }: { mood: KeirMood; scale?: number }) {
-  return <KeirAnimation key={mood} mood={mood} scale={scale} />;
+export function AndySprite({ mood, scale = 1 }: { mood: AndyMood; scale?: number }) {
+  return <AndyAnimation key={mood} mood={mood} scale={scale} />;
 }
 
-function KeirAnimation({ mood, scale }: { mood: KeirMood; scale: number }) {
-  const [playing, setPlaying] = useState<KeirMood>(mood);
+function AndyAnimation({ mood, scale }: { mood: AndyMood; scale: number }) {
+  const [playing, setPlaying] = useState<AndyMood>(mood);
   const [frame, setFrame] = useState(0);
   const idleTicks = useRef(0);
 
   useEffect(() => {
     if (prefersReducedMotion()) return;
-    const state = KEIR_STATES[playing];
+    const state = ANDY_STATES[playing];
     let f = 0;
     const timer = window.setInterval(() => {
       f += 1;
@@ -116,12 +116,12 @@ function KeirAnimation({ mood, scale }: { mood: KeirMood; scale: number }) {
     return () => window.clearInterval(timer);
   }, [playing]);
 
-  const state = KEIR_STATES[playing];
+  const state = ANDY_STATES[playing];
   const px = CELL * scale;
   return (
     <span
       aria-hidden
-      data-keir-mood={playing}
+      data-andy-mood={playing}
       className="inline-block shrink-0"
       style={{
         width: px,
@@ -137,22 +137,22 @@ function KeirAnimation({ mood, scale }: { mood: KeirMood; scale: number }) {
 }
 
 /**
- * Keir's head and shoulders in a circle, for small places (the phone button,
+ * Andy's head and shoulders in a circle, for small places (the phone button,
  * the drawer header) where the full bust at 40px reads as a smudge. The sprite
  * is scaled up and centred on his face; the circle crops the rest.
  */
-export function KeirAvatar({ mood, size = 36 }: { mood: KeirMood; size?: number }) {
+export function AndyAvatar({ mood, size = 36 }: { mood: AndyMood; size?: number }) {
   const scale = (size * 1.15) / CELL;
   const px = CELL * scale;
   return (
     <span
       aria-hidden
-      data-keir-avatar
+      data-andy-avatar
       className="relative inline-block shrink-0 overflow-hidden rounded-full bg-card-elevated"
       style={{ width: size, height: size }}
     >
       <span className="absolute" style={{ left: size / 2 - px * 0.5, top: size / 2 - px * 0.46 }}>
-        <KeirSprite mood={mood} scale={scale} />
+        <AndySprite mood={mood} scale={scale} />
       </span>
     </span>
   );

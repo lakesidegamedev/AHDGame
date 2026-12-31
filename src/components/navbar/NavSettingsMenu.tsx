@@ -2,7 +2,7 @@
 
 /**
  * Gear dropdown for the grouped-cards desktop navigation: settings, editing the
- * navigation, hiding Ask Keir, a quick theme picker and sign out.
+ * navigation, hiding Ask Andy, a quick theme picker and sign out.
  */
 
 import React, { useState, type RefObject } from "react";
@@ -37,13 +37,13 @@ export function NavSettingsMenu({
   const auth = useOptionalAuthMe();
   const refetchNav = useRefetchNav();
   const { showToast } = useToast();
-  const [keirHidden, setKeirHidden] = useState(auth?.user?.askDrawerHidden === true);
-  const [savingKeir, setSavingKeir] = useState(false);
+  const [andyHidden, setAndyHidden] = useState(auth?.user?.askDrawerHidden === true);
+  const [savingAndy, setSavingAndy] = useState(false);
 
-  const toggleKeir = async () => {
-    const next = !keirHidden;
-    setKeirHidden(next);
-    setSavingKeir(true);
+  const toggleAndy = async () => {
+    const next = !andyHidden;
+    setAndyHidden(next);
+    setSavingAndy(true);
     try {
       const response = await fetch("/api/settings/experimental-features", {
         method: "PATCH",
@@ -53,10 +53,10 @@ export function NavSettingsMenu({
       if (!response.ok) throw new Error(String(response.status));
       refetchNav();
     } catch {
-      setKeirHidden(!next);
+      setAndyHidden(!next);
       showToast(t("settingsMenu.saveError"), "error");
     } finally {
-      setSavingKeir(false);
+      setSavingAndy(false);
     }
   };
 
@@ -79,18 +79,18 @@ export function NavSettingsMenu({
         <button
           type="button"
           role="switch"
-          aria-checked={!keirHidden}
-          disabled={savingKeir}
+          aria-checked={!andyHidden}
+          disabled={savingAndy}
           className={rowClass}
-          onClick={() => void toggleKeir()}
+          onClick={() => void toggleAndy()}
         >
-          <span>{t("settingsMenu.askKeir")}</span>
+          <span>{t("settingsMenu.askAndy")}</span>
           <span
             aria-hidden="true"
-            className={`ml-auto flex h-4 w-7 items-center rounded-full p-0.5 transition-colors ${keirHidden ? "bg-card-border" : "bg-primary"}`}
+            className={`ml-auto flex h-4 w-7 items-center rounded-full p-0.5 transition-colors ${andyHidden ? "bg-card-border" : "bg-primary"}`}
           >
             <span
-              className={`h-3 w-3 rounded-full bg-white transition-transform ${keirHidden ? "" : "translate-x-3"}`}
+              className={`h-3 w-3 rounded-full bg-white transition-transform ${andyHidden ? "" : "translate-x-3"}`}
             />
           </span>
         </button>

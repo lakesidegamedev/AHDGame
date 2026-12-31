@@ -20,13 +20,13 @@ const AskDrawerPanel = dynamic(
 /** Open panel width. The tray sits over the page and never moves the nav or content. */
 const PANEL_PX = 380;
 
-type Tab = "widgets" | "keir";
+type Tab = "widgets" | "andy";
 
 export interface SideTrayProps {
   side: AskDrawerSide;
   onSwapSide: () => void;
-  /** The player hid Ask Keir; the tray then holds widgets only. */
-  keirHidden: boolean;
+  /** The player hid Ask Andy; the tray then holds widgets only. */
+  andyHidden: boolean;
   layout: WidgetLayout;
   options: WidgetOption[];
   /** Desktop menus that can hold a widget for this player. */
@@ -41,7 +41,7 @@ export interface SideTrayProps {
 export function SideTray({
   side,
   onSwapSide,
-  keirHidden,
+  andyHidden,
   layout,
   options,
   menus,
@@ -53,7 +53,7 @@ export function SideTray({
   const t = useTranslations("nav.widgets.tray");
   const [open, setOpen] = useState(initialOpen);
   const [tab, setTab] = useState<Tab>("widgets");
-  const [keirMounted, setKeirMounted] = useState(false);
+  const [andyMounted, setAndyMounted] = useState(false);
   const [editing, setEditing] = useState(false);
   const navBottom = useNavBottom(true);
 
@@ -64,7 +64,7 @@ export function SideTray({
   const show = useCallback(
     (next: boolean, nextTab?: Tab) => {
       if (nextTab) setTab(nextTab);
-      if (nextTab === "keir") setKeirMounted(true);
+      if (nextTab === "andy") setAndyMounted(true);
       setOpen(next);
       if (!next) setEditing(false);
       onSaveOpen(next);
@@ -90,8 +90,8 @@ export function SideTray({
       {!open && (
         // Closed, the tray is one small arrow tab on the edge, about a tenth of
         // the screen tall and centred between the nav and the bottom bar. The
-        // full-height rail with icons, Keir and a label crowded the page edge;
-        // Keir and the widgets are tabs inside the tray once it opens.
+        // full-height rail with icons, Andy and a label crowded the page edge;
+        // Andy and the widgets are tabs inside the tray once it opens.
         <button
           type="button"
           onClick={() => show(true, tab)}
@@ -133,15 +133,15 @@ export function SideTray({
             <TabButton active={tab === "widgets"} onClick={() => setTab("widgets")}>
               {t("widgets")}
             </TabButton>
-            {!keirHidden && (
+            {!andyHidden && (
               <TabButton
-                active={tab === "keir"}
+                active={tab === "andy"}
                 onClick={() => {
-                  setKeirMounted(true);
-                  setTab("keir");
+                  setAndyMounted(true);
+                  setTab("andy");
                 }}
               >
-                {t("keir")}
+                {t("andy")}
               </TabButton>
             )}
           </div>
@@ -174,8 +174,8 @@ export function SideTray({
             ×
           </button>
         </div>
-        <div className={`min-h-0 flex-1 ${tab === "keir" ? "flex flex-col" : "hidden"}`}>
-          {keirMounted && !keirHidden && (
+        <div className={`min-h-0 flex-1 ${tab === "andy" ? "flex flex-col" : "hidden"}`}>
+          {andyMounted && !andyHidden && (
             <AskDrawerPanel
               side={side}
               onClose={() => show(false)}

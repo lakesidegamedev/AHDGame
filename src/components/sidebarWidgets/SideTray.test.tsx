@@ -7,12 +7,12 @@ import { SideTray, type SideTrayProps } from "./SideTray";
 import { resetSidebarWidgetCache } from "./useSidebarWidgetData";
 
 vi.mock("next/dynamic", () => ({
-  default: () => () => <div data-testid="keir-panel" />,
+  default: () => () => <div data-testid="andy-panel" />,
 }));
 vi.mock("next/link", () => ({
   default: ({ children, ...props }: React.ComponentProps<"a">) => <a {...props}>{children}</a>,
 }));
-vi.mock("@/components/askDrawer/KeirSprite", () => ({ KeirSprite: () => null }));
+vi.mock("@/components/askDrawer/AndySprite", () => ({ AndySprite: () => null }));
 
 const w = en.nav.widgets;
 
@@ -20,7 +20,7 @@ function renderTray(overrides: Partial<SideTrayProps> = {}) {
   const props: SideTrayProps = {
     side: "right",
     onSwapSide: vi.fn(),
-    keirHidden: false,
+    andyHidden: false,
     layout: { tray: ["staffQueues"], nav: {} },
     options: [
       { key: "staffQueues", label: "Staff review queues" },
@@ -83,14 +83,14 @@ describe("SideTray", () => {
     expect(document.documentElement.dataset.sideTray).toBeUndefined();
   });
 
-  it("holds Ask Keir as a tab, and leaves it out when Keir is hidden", () => {
+  it("holds Ask Andy as a tab, and leaves it out when Andy is hidden", () => {
     renderTray({ initialOpen: true });
-    fireEvent.click(screen.getByRole("tab", { name: w.tray.keir }));
-    expect(screen.getByTestId("keir-panel")).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: w.tray.andy }));
+    expect(screen.getByTestId("andy-panel")).toBeTruthy();
     cleanup();
-    renderTray({ initialOpen: true, keirHidden: true });
-    expect(screen.queryByRole("tab", { name: w.tray.keir })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Open Ask Keir" })).toBeNull();
+    renderTray({ initialOpen: true, andyHidden: true });
+    expect(screen.queryByRole("tab", { name: w.tray.andy })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Open Ask Andy" })).toBeNull();
   });
 
   it("adds, removes and places widgets through the editor", () => {
