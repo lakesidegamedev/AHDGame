@@ -12,6 +12,7 @@ import {
   STRATEGY_TRANSITION_TURNS,
   type SectorStrategy,
 } from "@/lib/constants/sectorStrategies";
+import { formatUnitsPer100, strategyUnitMix } from "@/lib/corporations/rules/strategyUnitMix";
 import {
   COMMODITY_LABELS,
   COMMODITY_ICONS,
@@ -39,11 +40,6 @@ interface StrategyChangeConfirmProps {
 
 type MarketStatus = "oversupplied" | "balanced" | "undersupplied";
 type CommodityMarket = { globalSupply: number; globalDemand: number };
-
-/** Rates are shares of output; show them as units per 100 units of output. */
-function per100(rate: number): string {
-  return String(Math.round(rate * 100));
-}
 
 function getMarketStatus(supply: number, demand: number): MarketStatus {
   if (supply <= 0 && demand <= 0) return "balanced";
@@ -165,7 +161,7 @@ export default function StrategyChangeConfirm({
     };
   }, []);
 
-  const { preset } = useWorldFlags();
+  const { preset, strategyRecipe } = useWorldFlags();
   const strategies = getSectorStrategies(sectorType, mediaOperatingModelsEnabled === true, preset);
   if (!strategies) return null;
 
@@ -190,6 +186,14 @@ export default function StrategyChangeConfirm({
   const marginDelta =
     currentMargin != null && targetMargin != null ? targetMargin - currentMargin : null;
 
+  // The table is in physical units; the margin estimate above stays on money shares.
+  const currentMix = strategyRecipe
+    ? strategyUnitMix(sectorType, current.id, preset, strategyRecipe)
+    : null;
+  const targetMix = strategyRecipe
+    ? strategyUnitMix(sectorType, target.id, preset, strategyRecipe)
+    : null;
+
   // Build commodity change rows — group by commodity, showing what changes
   const allCommodities = new Map<
     CommodityType,
@@ -197,17 +201,17 @@ export default function StrategyChangeConfirm({
   >();
 
   for (const key of [
-    ...Object.keys(current.supply),
-    ...Object.keys(target.supply),
-    ...Object.keys(current.demand),
-    ...Object.keys(target.demand),
+    ...Object.keys(currentMix?.outputs ?? {}),
+    ...Object.keys(targetMix?.outputs ?? {}),
+    ...Object.keys(currentMix?.inputs ?? {}),
+    ...Object.keys(targetMix?.inputs ?? {}),
   ] as CommodityType[]) {
     if (!allCommodities.has(key)) {
       allCommodities.set(key, {
-        oldSupply: current.supply[key] ?? 0,
-        newSupply: target.supply[key] ?? 0,
-        oldDemand: current.demand[key] ?? 0,
-        newDemand: target.demand[key] ?? 0,
+        oldSupply: currentMix?.outputs[key] ?? 0,
+        newSupply: targetMix?.outputs[key] ?? 0,
+        oldDemand: currentMix?.inputs[key] ?? 0,
+        newDemand: targetMix?.inputs[key] ?? 0,
       });
     }
   }
@@ -311,7 +315,7 @@ export default function StrategyChangeConfirm({
                     <td className="py-0.5 tabular-nums text-right pr-1.5">
                       {supplyChanged ? (
                         <span>
-                          <span className="text-muted">{per100(oldSupply)}</span>
+                          <span className="text-muted">{formatUnitsPer100(oldSupply)}</span>
                           <span className="text-muted/50 mx-0.5">→</span>
                           <span
                             className={
@@ -322,11 +326,11 @@ export default function StrategyChangeConfirm({
                                   : "text-info/70"
                             }
                           >
-                            {per100(newSupply)}
+                            {formatUnitsPer100(newSupply)}
                           </span>
                         </span>
                       ) : oldSupply > 0 ? (
-                        <span className="text-muted/50">{per100(oldSupply)}</span>
+                        <span className="text-muted/50">{formatUnitsPer100(oldSupply)}</span>
                       ) : (
                         <span className="text-muted/30">0</span>
                       )}
@@ -334,7 +338,7 @@ export default function StrategyChangeConfirm({
                     <td className="py-0.5 tabular-nums text-right pr-1.5">
                       {demandChanged ? (
                         <span>
-                          <span className="text-muted">{per100(oldDemand)}</span>
+                          <span className="text-muted">{formatUnitsPer100(oldDemand)}</span>
                           <span className="text-muted/50 mx-0.5">→</span>
                           <span
                             className={
@@ -345,11 +349,11 @@ export default function StrategyChangeConfirm({
                                   : "text-warning/70"
                             }
                           >
-                            {per100(newDemand)}
+                            {formatUnitsPer100(newDemand)}
                           </span>
                         </span>
                       ) : oldDemand > 0 ? (
-                        <span className="text-muted/50">{per100(oldDemand)}</span>
+                        <span className="text-muted/50">{formatUnitsPer100(oldDemand)}</span>
                       ) : (
                         <span className="text-muted/30">0</span>
                       )}

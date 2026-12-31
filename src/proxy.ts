@@ -352,7 +352,11 @@ export async function proxy(request: NextRequest) {
     url.protocol = "https:";
     url.host = "ahousedividedgame.com";
     url.port = "";
-    return privateAuthResponse(NextResponse.redirect(url, 301));
+    const response = privateAuthResponse(NextResponse.redirect(url, 301));
+    // A redirect's Referrer-Policy also governs the next hop. `no-referrer`
+    // here would hide which site every www visitor came from. Origin only.
+    response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+    return response;
   }
 
   // Legacy page families that exist only to redirect. Answering the 307 here
