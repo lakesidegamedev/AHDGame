@@ -5,6 +5,7 @@ import { organizationFundCountry } from "@/lib/internationalOrganizations/cashLe
 import type { CountryId } from "@/lib/constants/countries";
 import { treasuryAnchorValuation } from "@/lib/budget/rules/treasuryAccrual";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
+import { getSeedCurrencyCode } from "@/lib/currency/rules/seedCurrencyCode";
 import * as Sentry from "@sentry/nextjs";
 import { ObjectId, type Db } from "mongodb";
 import {
@@ -110,7 +111,29 @@ async function collectBalanceState(
   anchorRates: Record<string, number>;
   accountValuations: NonNullable<BalanceSnapshot["accountValuations"]>;
 }> {
-  const rates = await loadAnchorRates(db);
+  const [rates, gameState] = await Promise.all([
+    loadAnchorRates(db),
+    gameStateCollection<
+      ResetVersionState & {
+        _id: string;
+        preset?: string;
+        worldEpochId?: string;
+      }
+    >(db).findOne(
+      { _id: "current" },
+      {
+        projection: {
+          preset: 1,
+          worldEpochId: 1,
+          resetWorldId: 1,
+          resetVersionSeeds: 1,
+          cabinetSystemVersion: 1,
+          metricsSystemVersion: 1,
+        },
+      }
+    ),
+  ]);
+  const preset = gameState?.preset ?? DEFAULT_SEED_PRESET;
   const balances: Record<string, number> = {};
 
   // Bond pools hold the funded buyer side of sovereign primary placements.
@@ -164,15 +187,22 @@ async function collectBalanceState(
         }
       }
     } else if (typeof c.cashOnHand === "number") {
-      // Pre-forex character: cashOnHand is home currency; anchor 1:1 (USD-ish).
-      add(balances, accountId("character", id, "USD"), c.cashOnHand);
+      const cur = mapCurrency(c.countryId, preset);
+      add(
+        balances,
+        accountId("character", id, cur),
+        toAnchorWithEraFallback(c.cashOnHand, cur, rates, preset)
+      );
     }
-    // The campaign wallet is one unlabelled scalar in the character's home
-    // currency; income rows are emitted in the same era-blind home currency.
+    // The campaign wallet is denominated in the character's active home currency.
     const campaign = c.currencyBalances?.campaign;
     if (typeof campaign === "number") {
-      const cur = mapCurrency(c.countryId);
-      add(balances, accountId("character_campaign", id, cur), toAnchor(campaign, cur, rates));
+      const cur = mapCurrency(c.countryId, preset);
+      add(
+        balances,
+        accountId("character_campaign", id, cur),
+        toAnchorWithEraFallback(campaign, cur, rates, preset)
+      );
     }
     const savings = c.currencyBalances?.savings;
     if (savings) {
@@ -215,7 +245,7 @@ async function collectBalanceState(
       fund.currencyCountryId,
       customFounders
     );
-    const currency = countryCurrency(country);
+    const currency = countryCurrency(country, preset);
     add(
       balances,
       accountId("org", fund.organizationId, currency),
@@ -226,6 +256,7 @@ async function collectBalanceState(
   // --- Corporations: liquidCapital -------------------------------------------
   const corps = corporationsCollection<{
     _id: ObjectId;
+    countryId?: string;
     liquidCapital?: number;
     pendingOperatingCash?: number;
     operatingReserveBalance?: number;
@@ -237,6 +268,7 @@ async function collectBalanceState(
       raw: true,
       batchSize: BALANCE_BATCH_SIZE,
       projection: {
+        countryId: 1,
         liquidCapital: 1,
         pendingOperatingCash: 1,
         operatingReserveBalance: 1,
@@ -246,7 +278,7 @@ async function collectBalanceState(
   );
   for (const corp of decodeCorporationSnapshots(await corpCursor.toArray())) {
     if (typeof corp.liquidCapital !== "number") continue;
-    const cur = snapshotCorporationCurrency(corp);
+    const cur = snapshotCorporationCurrency(corp, preset);
     add(
       balances,
       accountId("corporation", corp._id.toString(), cur),
@@ -270,30 +302,11 @@ async function collectBalanceState(
   const partyCursor = parties.find({}, { projection: { treasury: 1, countryId: 1 } });
   for await (const p of partyCursor) {
     if (typeof p.treasury !== "number") continue;
-    const cur = countryCurrency(p.countryId);
+    const cur = countryCurrency(p.countryId, preset);
     add(balances, accountId("party", p._id.toString(), cur), toAnchor(p.treasury, cur, rates));
   }
 
   // --- Governments: federalBudget treasuryBalance ----------------------------
-  const gameState = await gameStateCollection<
-    ResetVersionState & {
-      _id: string;
-      preset?: string;
-      worldEpochId?: string;
-    }
-  >(db).findOne(
-    { _id: "current" },
-    {
-      projection: {
-        preset: 1,
-        worldEpochId: 1,
-        resetWorldId: 1,
-        resetVersionSeeds: 1,
-        cabinetSystemVersion: 1,
-        metricsSystemVersion: 1,
-      },
-    }
-  );
   const producerWalletCursor = producerEconomyAccountsCollection(db).find(
     { worldEpoch: gameState?.worldEpochId ?? "" },
     { batchSize: BALANCE_BATCH_SIZE, projection: { currency: 1, cash: 1 } }
@@ -339,7 +352,7 @@ async function collectBalanceState(
   );
   for await (const b of budgetCursor) {
     if (typeof b.treasuryBalance !== "number" || !b.countryId) continue;
-    const cur = snapshotTreasuryCurrency(b);
+    const cur = snapshotTreasuryCurrency(b, preset);
     const account = accountId("government", b.countryId, cur);
     const valuation = treasuryAnchorValuation({
       countryId: b.countryId,
@@ -385,7 +398,7 @@ async function collectBalanceState(
     if (typeof npp.nppInvestmentCashAnchor !== "number") continue;
     add(
       balances,
-      accountId("npp", npp._id.toString(), countryCurrency(npp.countryId)),
+      accountId("npp", npp._id.toString(), countryCurrency(npp.countryId, preset)),
       npp.nppInvestmentCashAnchor
     );
   }
@@ -464,7 +477,7 @@ async function collectBalanceState(
   );
   for (const sp of await statePartyCursor.toArray()) {
     if (typeof sp.treasury !== "number") continue;
-    const cur = mapCurrency(sp.countryId);
+    const cur = mapCurrency(sp.countryId, preset);
     add(balances, accountId("state_party", String(sp._id), cur), toAnchor(sp.treasury, cur, rates));
   }
 
@@ -478,39 +491,51 @@ async function collectBalanceState(
  * map or leg and snapshot keys diverge by currency segment.
  */
 /** Currency of a `state_party:` account, backed by statePartyOrg.treasury. */
-export function snapshotStatePartyCurrency(countryId?: string): CurrencyCode {
-  return mapCurrency(countryId);
+export function snapshotStatePartyCurrency(countryId?: string, preset?: string): CurrencyCode {
+  return mapCurrency(countryId, preset);
 }
 
 /** Currency of a national `party:` account, backed by politicalParties.treasury. */
-export function snapshotPartyCurrency(countryId?: string): CurrencyCode {
-  return countryCurrency(countryId);
+export function snapshotPartyCurrency(countryId?: string, preset?: string): CurrencyCode {
+  return countryCurrency(countryId, preset);
 }
 
-function mapCurrency(countryId?: string): CurrencyCode {
-  if (countryId) {
-    const cur = (COUNTRY_CURRENCY_MAP as Record<string, CurrencyCode>)[countryId];
-    if (cur) return cur;
+function mapCurrency(countryId?: string, preset?: string): CurrencyCode {
+  if (countryId && countryId in COUNTRY_CURRENCY_MAP) {
+    if (preset && String(preset).trim() !== "") {
+      return getSeedCurrencyCode(countryId as CountryId, preset);
+    }
+    return (COUNTRY_CURRENCY_MAP as Record<string, CurrencyCode>)[countryId];
   }
   return "USD";
 }
 
 /** Currency of a corporation's `corporation:` account; writers witnessing liquidCapital must match. */
-export function snapshotCorporationCurrency(corp: {
-  liquidCurrencyCode?: CurrencyCode;
-}): CurrencyCode {
-  return corp.liquidCurrencyCode ?? "USD";
+export function snapshotCorporationCurrency(
+  corp: {
+    countryId?: string;
+    liquidCurrencyCode?: CurrencyCode;
+  },
+  preset?: string
+): CurrencyCode {
+  return corp.liquidCurrencyCode ?? mapCurrency(corp.countryId, preset);
 }
 
 /** Currency of a country's `government:` account, backed by federalBudget.treasuryBalance. */
-export function snapshotTreasuryCurrency(budget: {
-  countryId?: string;
-  currencyCode?: CurrencyCode;
-}): CurrencyCode {
-  return budget.currencyCode ?? countryCurrency(budget.countryId);
+export function snapshotTreasuryCurrency(
+  budget: {
+    countryId?: string;
+    currencyCode?: CurrencyCode;
+  },
+  preset?: string
+): CurrencyCode {
+  return budget.currencyCode ?? countryCurrency(budget.countryId, preset);
 }
 
-function countryCurrency(countryId?: string): CurrencyCode {
+function countryCurrency(countryId?: string, preset?: string): CurrencyCode {
+  if (countryId && countryId in COUNTRY_CURRENCY_MAP && preset && String(preset).trim() !== "") {
+    return getSeedCurrencyCode(countryId as CountryId, preset);
+  }
   if (countryId && countryId in COUNTRY_CONFIGS) {
     return COUNTRY_CONFIGS[countryId as keyof typeof COUNTRY_CONFIGS].currencyCode;
   }

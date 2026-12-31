@@ -133,6 +133,9 @@ function cashWithLedger(payload: FrozenProducerTurn, receiptDigest: string) {
   for (const binding of payload.bindings) {
     const currency = ZOD_CURRENCY_ENUM.find((code) => code === binding.currency);
     if (!currency) throw new Error("Producer settlement requires a native ledger currency");
+    if (!Number.isFinite(binding.localPerAnchor) || binding.localPerAnchor <= 0) {
+      throw new Error(`Producer settlement requires a positive finite FX rate for ${currency}`);
+    }
     const change =
       changes?.get(binding.accountId) ??
       closing.get(binding.accountId)! - opening.get(binding.accountId)!;

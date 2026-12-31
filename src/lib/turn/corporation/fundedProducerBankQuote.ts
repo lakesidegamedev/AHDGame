@@ -29,7 +29,13 @@ export function startHouseholdBankQuote(
 ) {
   const rows = () =>
     transfers().flatMap((transfer) => {
+      if (!transfer.currencyCode || String(transfer.currencyCode).trim() === "") {
+        throw new Error(`Missing currency code for bank quote wallet ${transfer.walletId}`);
+      }
       const rate = rateOf(transfer.currencyCode);
+      if (!Number.isFinite(rate) || rate <= 0) {
+        throw new Error(`Invalid FX rate for bank quote currency ${transfer.currencyCode}`);
+      }
       const centralBankId = getBankId(transfer.countryId as CountryId);
       const centralBankCashLocal = centralBankCashLocalById.get(centralBankId);
       if (centralBankCashLocal === undefined) return [];

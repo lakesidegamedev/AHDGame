@@ -205,3 +205,27 @@ it("retains an unproven credited expiry marker for reconciliation", async () => 
     personal: { CAD: 0, USD: 0 },
   });
 });
+
+it("does not upsert ghost central bank docs and emits forex_trade to financialTxLog", async () => {
+  const f = setup();
+  // Remove the CA central bank doc to prove spread routing never upserts a ghost doc.
+  f.memory.collection("centralBanks").docs = f.memory
+    .collection("centralBanks")
+    .docs.filter((d: { _id: string }) => d._id !== "CA");
+  const result = await f.run();
+  expect(result.ordersFilled).toBe(1);
+  const bankIds = f.memory.collection("centralBanks").docs.map((d: { _id: string }) => d._id);
+  expect(bankIds).toEqual(["US"]);
+  const txLogs = f.memory.collection("financialTxLog").docs;
+  expect(txLogs).toHaveLength(1);
+  expect(txLogs[0]).toMatchObject({
+    type: "forex_trade",
+    currencyCode: "USD",
+    amount: -1000,
+    subjectType: "character",
+    meta: expect.objectContaining({
+      source: "limit_order",
+      toCurrency: "CAD",
+    }),
+  });
+});

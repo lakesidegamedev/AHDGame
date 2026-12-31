@@ -42,8 +42,11 @@ import {
   anchorToCorpLiquidCapital,
   corpLiquidCapitalToAnchor,
   fxRateForCorpFromMap,
+  fxRateForSectorHostFromMap,
   loadFxRatesByCurrency,
+  resolveCorpLiquidCurrencyCode,
 } from "@/lib/currency/corporationCapital";
+import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { unionsCollection } from "@/lib/db/repositories/unions";
@@ -132,6 +135,27 @@ export function coveredWageBillPerTurn(sectors: Pick<CorporateSector, "laborCost
 }
 
 /**
+ * Convert each covered sector's daily host-currency wage bill through ₳ into
+ * the employer's liquid currency, avoiding cross-border unit mixing.
+ */
+export function coveredWageBillPerTurnInEmployerCurrency(
+  sectors: Pick<CorporateSector, "laborCost" | "countryId">[],
+  employer: Pick<CorporateSector, "countryId"> & { liquidCurrencyCode?: CurrencyCode },
+  fxByCurrency: ReadonlyMap<CurrencyCode, number>,
+  employerFxRate: number,
+  preset?: string
+): number {
+  let totalAnchor = 0;
+  for (const sector of sectors) {
+    const cost = sector.laborCost;
+    if (typeof cost !== "number" || !Number.isFinite(cost) || cost <= 0) continue;
+    const hostRate = fxRateForSectorHostFromMap(sector, employer, fxByCurrency, { preset });
+    totalAnchor += cost / hostRate;
+  }
+  return anchorToCorpLiquidCapital(totalAnchor, employer, employerFxRate) / TURNS_PER_DAY;
+}
+
+/**
  * `rerunSafe` (turn resilience stage 2 and above) adds the per-turn stamps that make a
  * rerun after a process death a no-op; without it the writes are exactly the unstamped ones.
  */
@@ -204,18 +228,21 @@ export async function runPensionTurn(
         .toArray(),
       loadFxRatesByCurrency(db),
       corporateSectorsCollection(db)
-        .find({ _id: { $in: coveredSectorIds } }, { projection: { laborCost: 1 } })
+        .find({ _id: { $in: coveredSectorIds } }, { projection: { laborCost: 1, countryId: 1 } })
         .toArray(),
       pensionSchemesCollection<PensionScheme>(db)
         .find({ unionId: { $in: unionIds } })
         .toArray(),
-      gameStateCollection(db).findOne(
+      gameStateCollection<{ resetWorldId?: string; worldEpochId?: string; preset?: string }>(
+        db
+      ).findOne(
         { _id: "current" },
-        { projection: { resetWorldId: 1, worldEpochId: 1 } }
+        { projection: { resetWorldId: 1, worldEpochId: 1, preset: 1 } }
       ),
     ]
   );
   const expectedWorldId = String(worldState?.resetWorldId ?? worldState?.worldEpochId ?? "legacy");
+  const preset = worldState?.preset ?? DEFAULT_SEED_PRESET;
   const unionById = new Map(unions.map((u) => [u._id.toString(), u]));
   const employerById = new Map(employers.map((c) => [c._id.toString(), c]));
   const sectorById = new Map(sectors.map((sector) => [sector._id.toString(), sector]));
@@ -247,7 +274,14 @@ export async function runPensionTurn(
     const covered = agreement.sectorIds
       .map((id) => sectorById.get(id.toString()))
       .filter((s): s is CorporateSector => s !== undefined);
-    const wageBillLocal = coveredWageBillPerTurn(covered);
+    const employerFxRate = fxRateForCorpFromMap(employer, fxByCurrency);
+    const wageBillLocal = coveredWageBillPerTurnInEmployerCurrency(
+      covered,
+      employer,
+      fxByCurrency,
+      employerFxRate,
+      preset
+    );
     if (wageBillLocal <= 0) {
       outcomes.set(key, zeroCharge);
       return;
@@ -282,8 +316,8 @@ export async function runPensionTurn(
             return charge;
           const debitedTurns =
             (employer as { pensionDebitTurns?: Record<string, number> }).pensionDebitTurns ?? {};
-          const currency = (employer.liquidCurrencyCode ?? "USD") as CurrencyCode;
-          const fxRate = fxRateForCorpFromMap(employer, fxByCurrency);
+          const currency = resolveCorpLiquidCurrencyCode(employer) ?? "USD";
+          const fxRate = employerFxRate;
           const now = new Date();
           if (
             debitedTurns[`${agreementKey}_c`] === currentTurn ||

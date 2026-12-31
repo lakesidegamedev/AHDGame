@@ -758,7 +758,11 @@ export function planConservedSpendingPowerMoves(input: {
     const group = byBank.get(bankId) ?? { currency, credits: [] };
     if (group.currency !== currency)
       throw new Error("Conserved household funding must use each bank's shared currency");
-    group.credits.push({ walletId: t.walletId, amountLocal: t.amount * input.rateOf(currency) });
+    const rate = input.rateOf(currency);
+    if (!Number.isFinite(rate) || rate <= 0) {
+      throw new Error(`Invalid FX rate for spending power currency ${currency}`);
+    }
+    group.credits.push({ walletId: t.walletId, amountLocal: t.amount * rate });
     byBank.set(bankId, group);
   }
   const rows: Parameters<typeof conservedHouseholdSpendingPowerMoves>[2][number][] = [];
@@ -767,11 +771,15 @@ export function planConservedSpendingPowerMoves(input: {
     if (input.claimedMoveKeys?.has(key)) continue;
     const availableLocal = input.centralBankCashLocalById.get(bankId) ?? 0;
     if (!(availableLocal > 0)) continue;
+    const rate = input.rateOf(currency);
+    if (!Number.isFinite(rate) || rate <= 0) {
+      throw new Error(`Invalid FX rate for spending power currency ${currency}`);
+    }
     rows.push({
       countryId: bankId,
       centralBankId: bankId,
       currencyCode: currency,
-      localPerAnchor: input.rateOf(currency),
+      localPerAnchor: rate,
       centralBankCashLocal: availableLocal,
       credits,
     });

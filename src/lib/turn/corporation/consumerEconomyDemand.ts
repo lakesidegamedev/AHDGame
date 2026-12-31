@@ -11,8 +11,11 @@
  */
 import type { CommodityType } from "@/lib/constants/commodities";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
+import type { CountryId } from "@/lib/constants/countries";
+import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import { currencyForCountry } from "@/lib/currency/sectorFxSpread";
 import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
+import { getSeedCurrencyCode } from "@/lib/currency/rules/seedCurrencyCode";
 import { gdpToAnchor } from "@/lib/currency/gdpAnchorRate";
 import { isStateScopedCommodity } from "@/lib/market/rules/commodityMarketScope";
 import {
@@ -110,18 +113,23 @@ export interface ConsumerDemandOverlay {
 
 function currencyCodeForCountry(lookups: CorporationLookups, countryId: string): string {
   const budget = lookups.federalBudgets.find((b) => String(b.countryId) === countryId);
-  return (budget && resolveCountryCurrencyCode(budget)) || currencyForCountry(countryId) || "USD";
+  const active = budget && resolveCountryCurrencyCode(budget);
+  if (active) return active;
+  if (lookups.preset && countryId in COUNTRY_CURRENCY_MAP) {
+    return getSeedCurrencyCode(countryId as CountryId, lookups.preset);
+  }
+  return currencyForCountry(countryId) || "USD";
 }
 
 function fxRateForCountry(lookups: CorporationLookups, countryId: string): number {
   const code = currencyCodeForCountry(lookups, countryId);
-  const rate = code ? lookups.exchangeRatesByCurrency.get(code as never) : undefined;
-  return rate != null && Number.isFinite(rate) && rate > 0 ? rate : 1;
+  return fxRateForCurrency(lookups, code);
 }
 
 function fxRateForCurrency(lookups: CorporationLookups, currencyCode: string): number {
   const rate = lookups.exchangeRatesByCurrency.get(currencyCode as never);
-  return rate != null && Number.isFinite(rate) && rate > 0 ? rate : 1;
+  if (rate != null && Number.isFinite(rate) && rate > 0) return rate;
+  throw new Error(`Missing valid FX rate for consumer demand currency ${currencyCode}`);
 }
 
 function inflationByCountry(lookups: CorporationLookups): Map<string, number> {
