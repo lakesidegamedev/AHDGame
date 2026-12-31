@@ -3,6 +3,12 @@
  * Do NOT duplicate numbers into new tables — read the seed modules.
  */
 
+import {
+  isRpBackgroundCountry,
+  isRpMode,
+  rpRegionsForCountry,
+  type RegionMode,
+} from "@/lib/world/rp/rpModeManifest";
 import { getOpeningPolicyRate } from "@/lib/centralBank/rules/openingPolicyRate";
 import type { CountryId } from "@/lib/constants/countries";
 import { COUNTRY_CONFIGS, DEFAULT_LEGACY_COUNTRY_ID } from "@/lib/constants/countries";
@@ -146,6 +152,8 @@ export interface NationalBudgetExpectation {
 }
 
 export interface SeedExpectations {
+  /** "rp" when the world folds each country's regions into a few large ones. */
+  regionMode?: RegionMode;
   ruColdWarRepublicRegions?: boolean;
   preset: string;
   era: EraId;
@@ -354,6 +362,27 @@ export function buildSeedExpectations(preset: string): SeedExpectations {
     bundleFallbacks: collectBundleFallbacks(preset),
     eraCompositionOk,
   };
+}
+
+/** The same expectations for a world seeded with the condensed region layout. */
+export function condensedExpectations(expect: SeedExpectations): SeedExpectations {
+  return {
+    ...expect,
+    regionMode: "rp",
+    seededCountryIds: expect.seededCountryIds.filter(
+      (id) => !isRpBackgroundCountry(expect.preset, id, "rp")
+    ),
+  };
+}
+
+/** Regions a country should hold in this world, or null when none is registered. */
+export function regionsExpectedIn(
+  expect: Pick<SeedExpectations, "preset" | "regionMode" | "ruColdWarRepublicRegions">,
+  countryId: string
+): number | null {
+  return isRpMode(expect.regionMode)
+    ? rpRegionsForCountry(countryId).length || null
+    : (expectedRegionCount(countryId, expect.preset, expect.ruColdWarRepublicRegions) ?? null);
 }
 
 export { getStartingYearForPreset, eraForPreset, isKnownPreset, FOREX_ACTIVE_COUNTRIES };

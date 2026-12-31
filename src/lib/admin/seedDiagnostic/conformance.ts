@@ -26,6 +26,7 @@ import {
   commandEconomySoeSectors,
   scheduledMarketizationLevel,
 } from "@/lib/economy/rules/commandEconomy";
+import { unknownProductionLines, type SeededLine } from "./rules/productionLines";
 import { sectorRevenueDistribution } from "./rules/sectorDistribution";
 import { openingSizeDeviations } from "./rules/openingSize";
 import { allowedOpeningPlantMultipliers } from "@/lib/admin/seed/rules/nppOpeningProfile";
@@ -33,7 +34,8 @@ import { DEFAULT_STRATEGIC_SECTORS } from "@/lib/seeds/reference/strategicSector
 import { COUNTRY_ELECTION_PHASES } from "@/lib/turn/countryPhases";
 import {
   buildSeedExpectations,
-  expectedRegionCount,
+  condensedExpectations,
+  regionsExpectedIn,
   readinessCountryIds,
   type SeedExpectations,
 } from "./expectations";
@@ -61,6 +63,7 @@ import { getScotusPresetSeed } from "@/lib/scotus/presetData";
 import type { ScotusPresetSeed } from "@/lib/scotus/presetData/types";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import { isBackgroundInPreset } from "@/lib/world/eraRoster";
+import { isRpBackgroundCountry, isRpMode } from "@/lib/world/rp/rpModeManifest";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { countryGameStatesCollection } from "@/lib/db/repositories/countryGameStates";
@@ -474,16 +477,40 @@ export async function checkSectors(
   return checks;
 }
 
+/** Every seeded sector must open on a line its industry has. */
+async function checkProductionLines(db: Db): Promise<SeedDiagnosticCheck[]> {
+  const lines = await corporateSectorsCollection(db)
+    .aggregate<SeededLine>([
+      {
+        $group: {
+          _id: { type: "$sectorType", line: { $ifNull: ["$strategyId", null] } },
+          sectors: { $sum: 1 },
+        },
+      },
+      { $project: { _id: 0, sectorType: "$_id.type", strategyId: "$_id.line", sectors: 1 } },
+    ])
+    .toArray();
+  const unknown = unknownProductionLines(lines);
+  const metric = "sectors on an unknown production line";
+  if (unknown.length === 0) return [ok("sectors.productionLines", "global", metric, 0, 0)];
+  return [
+    critical(
+      "sectors.productionLines",
+      "global",
+      metric,
+      0,
+      unknown.reduce((sum, line) => sum + line.sectors, 0),
+      unknown.map((line) => `${line.sectorType}/${line.strategyId}`).join(", ")
+    ),
+  ];
+}
+
 async function checkRegions(db: Db, expect: SeedExpectations): Promise<SeedDiagnosticCheck[]> {
   const checks: SeedDiagnosticCheck[] = [];
   // Structural region checks for every seeded country (not just readiness set).
   for (const countryId of expect.seededCountryIds) {
     const regionCount = await statesCollection<Document>(db).countDocuments({ countryId });
-    const expectedCount = expectedRegionCount(
-      countryId,
-      expect.preset,
-      expect.ruColdWarRepublicRegions
-    );
+    const expectedCount = regionsExpectedIn(expect, countryId);
 
     if (expectedCount != null) {
       checks.push(
@@ -615,7 +642,13 @@ async function checkPolitical(
     }
   }
   for (const countryId of readinessCountryIds(expect.preset)) {
-    const report = await buildCountryReadinessReport(db, countryId, expect.preset);
+    if (isRpBackgroundCountry(expect.preset, countryId, expect.regionMode)) continue;
+    const report = await buildCountryReadinessReport(
+      db,
+      countryId,
+      expect.preset,
+      expect.regionMode
+    );
     if (!report) {
       checks.push(
         warn(
@@ -773,8 +806,7 @@ async function checkDemographics(db: Db, expect: SeedExpectations): Promise<Seed
 
   for (const countryId of expect.seededCountryIds) {
     const regionCount = await statesCollection<Document>(db).countDocuments({ countryId });
-    const expectedDemo =
-      expectedRegionCount(countryId, expect.preset, expect.ruColdWarRepublicRegions) ?? regionCount;
+    const expectedDemo = regionsExpectedIn(expect, countryId) ?? regionCount;
     const demoCount = await stateDemographicsCollection<Document>(db).countDocuments({ countryId });
 
     if (expectedDemo > 0) {
@@ -1102,7 +1134,8 @@ export async function runConformanceChecks(
   const gs = await gameStateCollection<Document>(db).findOne({ _id: "current" as never });
   const preset =
     opts?.preset ?? (typeof gs?.preset === "string" ? gs.preset : null) ?? DEFAULT_SEED_PRESET;
-  const expect = buildSeedExpectations(preset);
+  const fullMap = buildSeedExpectations(preset);
+  const expect = isRpMode(gs?.regionMode) ? condensedExpectations(fullMap) : fullMap;
   if (preset === "1953-default" || preset === "1979-default") {
     const union = await countryGameStatesCollection<{
       _id: string;
@@ -1166,7 +1199,8 @@ export async function runConformanceChecks(
     checkRegionDerivedCoverage(db, expect),
     checkScotusSeed(db, preset),
     checkEconomicOpening(db, preset),
-    checkUS2027Opening(db, preset),
+    checkUS2027Opening(db, preset, expect.regionMode),
+    checkProductionLines(db),
   ]);
   const checks: SeedDiagnosticCheck[] = groups.flat();
 

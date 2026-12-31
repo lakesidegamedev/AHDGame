@@ -1,3 +1,4 @@
+import { isRpMode, type RegionMode } from "@/lib/world/rp/rpModeManifest";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 /** Qualify the modeled US 2027 opening beyond simple record presence. */
 import type { Db } from "mongodb";
@@ -30,7 +31,11 @@ import type { SeedDiagnosticCheck } from "./types";
 import type { ResetRegionalOpeningBoard } from "@/lib/resetFinance/rules/regionalOpeningBoard";
 import { regionalOpeningServiceClaims } from "@/lib/resetFinance/rules/regionalServiceClaims";
 
-export async function checkUS2027Opening(db: Db, preset: string): Promise<SeedDiagnosticCheck[]> {
+export async function checkUS2027Opening(
+  db: Db,
+  preset: string,
+  regionMode?: RegionMode
+): Promise<SeedDiagnosticCheck[]> {
   if (preset !== "2027-default") return [];
   const [
     states,
@@ -301,7 +306,8 @@ export async function checkUS2027Opening(db: Db, preset: string): Promise<SeedDi
   const house = officials
     .filter((o) => o.officeType === "house")
     .reduce((sum, o) => sum + (o.seatsHeld ?? 1), 0);
-  if (house)
+  // The condensed layout elects the House by large region and never reads these districts.
+  if (house && !isRpMode(regionMode))
     assert(
       "district-holders",
       districts.length === house &&

@@ -67,7 +67,12 @@ async function seedWorld(db: Db, preset: string, regionMode: "full" | "rp") {
     adminUsername: "ECONOMY PROOF",
     log: () => {},
   });
-  if (result.status !== "succeeded") throw new Error(`The ${preset} reset ended ${result.status}`);
+  // Audit findings leave a complete world. Anything else means part of it was never built.
+  const failures = result.failures ?? [];
+  const unfinished = failures.filter((failure) => failure.phase !== "audit");
+  for (const failure of failures) console.error("Reset finding", JSON.stringify(failure));
+  if (result.status === "failed" || unfinished.length > 0)
+    throw new Error(`The ${preset} reset ended ${result.status}. See its findings above`);
 }
 
 /**
