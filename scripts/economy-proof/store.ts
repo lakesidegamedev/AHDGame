@@ -29,7 +29,7 @@ const git = (...args: string[]) =>
   execFileSync("git", args, { cwd: REPOSITORY, encoding: "utf8" }).trim();
 
 /**
- * "#1234" names a pull request. Its code will run on this machine, so only pull
+ * A # and a number name a pull request. Its code will run on this machine, so only pull
  * requests from this repository's own branches are fetched, never a fork's.
  */
 function fetchPullRequest(number: string): string {

@@ -6,12 +6,12 @@
  * of its recipe cost (makeDoRules), and inputs under 5% of recipe cost never hold
  * it back. All markets are pooled into one, companies never run out of cash and
  * nobody refuses a price, so a real turn can only do worse than this.
- *
- * `ceilingAt` is the proof. For ANY prices it is given, the figure it returns is
- * at or above the true maximum (weak duality), and it uses every plant's own
- * recipe. `findPrices` only searches for prices that make the figure tight, so a
- * mistake there can make a ceiling loose but never false.
  */
+
+// `ceilingAt` is the proof. For ANY prices it is given, the figure it returns is
+// at or above the true maximum (weak duality), and it uses every plant's own
+// recipe. `findPrices` only searches for prices that make the figure tight, so a
+// mistake there can make a ceiling loose but never false.
 
 export interface PlantRecipe {
   /** Plants of one recipe, such as "energy/gas_fired". */
