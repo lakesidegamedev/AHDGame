@@ -67,7 +67,7 @@ export function clearCommodityDetailCache(db?: Db): void {
 function getOrCreateSnapshotEntry(
   db: Db,
   currentTurn: number,
-  sectorProjection: Record<string, 1>
+  sectorProjection: Record<string, 0 | 1>
 ): SnapshotEntry {
   const now = Date.now();
   const existing = snapshotCache.peek(db);
@@ -104,7 +104,7 @@ function getOrCreateSnapshotEntry(
 export async function getCachedCommodityWorldSnapshot(
   db: Db,
   currentTurn: number,
-  sectorProjection: Record<string, 1>,
+  sectorProjection: Record<string, 0 | 1>,
   options: { includeMarketingBudgets?: boolean } = {}
 ): Promise<CommodityDetailWorldSnapshot> {
   const includeMarketingBudgets = options.includeMarketingBudgets ?? false;
