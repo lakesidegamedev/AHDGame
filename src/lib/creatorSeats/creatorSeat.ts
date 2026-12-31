@@ -9,7 +9,8 @@
 import type { ClientSession, Db, Document, Filter } from "mongodb";
 import { ObjectId } from "mongodb";
 import { normalizeAccessCode, type WorldAccessCodeDoc } from "@/lib/auth/worldAccess";
-import { getRegionAppointableSeats, type CountryId } from "@/lib/constants/countries";
+import { getCountryConfig, type CountryId } from "@/lib/constants/countries";
+import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { runRequiredTransaction } from "@/lib/db/runRequiredTransaction";
 import { cabinetMembersCollection } from "@/lib/db/repositories/cabinetMembers";
 import { charactersCollection } from "@/lib/db/repositories/characters";
@@ -90,11 +91,20 @@ async function loadCreatorCharacter(db: Db, userId: string, characterId: string)
   );
 }
 
-/** Offices in the national parliament that are filled region by region. */
-function parliamentSeatSpecs(countryId: CountryId) {
-  return getRegionAppointableSeats(countryId).filter(
-    (spec) =>
-      spec.kind === "lowerChamber" || spec.kind === "upperChamber" || spec.kind === "classedUpper"
+/**
+ * Elected offices in the national parliament. Eras rename and replace chambers,
+ * so this must read the live world's preset.
+ */
+export function parliamentOffices(countryId: CountryId, preset: string | undefined) {
+  const { legislature, officeTypes } = getCountryConfig(countryId, preset);
+  const chambers = [legislature.lowerChamber.key];
+  if (legislature.upperChamber?.elected) chambers.push(legislature.upperChamber.key);
+  return officeTypes.filter(
+    (office) =>
+      !office.isExecutive &&
+      !office.isSubNational &&
+      office.chamberKey !== undefined &&
+      chambers.includes(office.chamberKey)
   );
 }
 
@@ -129,31 +139,34 @@ async function nppsWithOtherPosts(db: Db, nppIds: ObjectId[]): Promise<Set<strin
   return busy;
 }
 
-/** Seat keys (office, plus class for a senate) with a race open or closing soon. */
-async function seatsNearElection(
+/**
+ * Seat keys (office, plus class for a senate) whose next race is scheduled and
+ * far enough away. A chamber with no race would leave the creator in for good.
+ */
+async function seatsWithTimeLeft(
   db: Db,
   countryId: CountryId,
   state: string,
-  now: Date
+  now: Date,
+  preset: string | undefined
 ): Promise<Set<string>> {
   const races = await electionsCollection<Document>(db)
     .find(
       { countryId, state, status: { $in: ["active", "upcoming"] } },
-      { projection: { electionType: 1, status: 1, endTime: 1, senateClass: 1 } }
+      { projection: { electionType: 1, endTime: 1, senateClass: 1 } }
     )
     .toArray();
-  const blocked = new Set<string>();
+  const nextClose = new Map<string, number>();
   for (const race of races) {
-    const office = resolveOfficeKeyForElectionType(countryId, String(race.electionType));
+    const office = resolveOfficeKeyForElectionType(countryId, String(race.electionType), preset);
     if (!office) continue;
-    const closesAt = race.endTime instanceof Date ? race.endTime.getTime() : null;
-    const soon =
-      closesAt === null
-        ? race.status === "active"
-        : closesAt - now.getTime() < MIN_REAL_MS_BEFORE_RACE_CLOSES;
-    if (soon) blocked.add(`${office}:${race.senateClass ?? ""}`);
+    const key = `${office}:${race.senateClass ?? ""}`;
+    // A race with no closing time could close at any moment.
+    const closesAt = race.endTime instanceof Date ? race.endTime.getTime() : 0;
+    nextClose.set(key, Math.min(closesAt, nextClose.get(key) ?? Infinity));
   }
-  return blocked;
+  const earliest = now.getTime() + MIN_REAL_MS_BEFORE_RACE_CLOSES;
+  return new Set([...nextClose].filter(([, closes]) => closes >= earliest).map(([key]) => key));
 }
 
 /** Seats a creator may receive in each multi-seat office, from the seats now filled. */
@@ -186,9 +199,11 @@ export async function listCreatorSeatOptions(
   now: Date
 ): Promise<CreatorSeatOption[]> {
   const countryId = character.countryId as CountryId;
-  const specs = parliamentSeatSpecs(countryId);
-  if (specs.length === 0) return [];
-  const labels = new Map(specs.map((spec) => [spec.officeType, spec.label]));
+  const preset = await getGameStatePreset(db);
+  const labels = new Map(
+    parliamentOffices(countryId, preset).map((office) => [String(office.key), office.label])
+  );
+  if (labels.size === 0) return [];
 
   const rows = await electedOfficialsCollection(db)
     .find({
@@ -203,9 +218,9 @@ export async function listCreatorSeatOptions(
   if (rows.length === 0) return [];
 
   const nppIds = rows.flatMap((row) => (row.nppId ? [row.nppId] : []));
-  const [busy, blocked, limits] = await Promise.all([
+  const [busy, available, limits] = await Promise.all([
     nppsWithOtherPosts(db, nppIds),
-    seatsNearElection(db, countryId, character.homeState, now),
+    seatsWithTimeLeft(db, countryId, character.homeState, now, preset),
     seatLimits(db, countryId, [...labels.keys()]),
   ]);
 
@@ -215,7 +230,7 @@ export async function listCreatorSeatOptions(
   for (const row of rows) {
     const nppId = String(row.nppId);
     if (busy.has(nppId)) continue;
-    if (blocked.has(`${row.officeType}:${row.senateClass ?? ""}`)) continue;
+    if (!available.has(`${row.officeType}:${row.senateClass ?? ""}`)) continue;
     const key = `${nppId}:${row.officeType}`;
     const existing = byHolder.get(key);
     if (existing) {

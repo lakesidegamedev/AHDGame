@@ -19,6 +19,6 @@ areas: [fullstack]
 - Seats held by players are never offered. Neither are presidents, prime
   ministers, governors, ministers, or party and chamber leaders.
 - The seat is up at its normal next election. A seat is not offered when its
-  election closes within two days.
+  election closes within two days, or when none is scheduled.
 - A news post and the character's career history show that the seat came from a
   creator code.
