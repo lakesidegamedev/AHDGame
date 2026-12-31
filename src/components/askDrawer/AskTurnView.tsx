@@ -63,6 +63,8 @@ export interface Turn {
   extras: Pick<AskAnswerPayload, "vizBlocked" | "reportUrl" | "liveSources" | "conflicts">;
   /** A quiet "did this help?" line, only for answers that just finished. */
   ratePrompt: { text: string; lowConfidence: boolean } | null;
+  /** Andy already gave this one everything he has. */
+  full: boolean;
 }
 
 export /** A fenced block Ask draws (chart, map, diagram) rather than prints. */
@@ -278,6 +280,7 @@ export function TurnView({
   canShare,
   canAsk,
   onAsk,
+  fullLeft = 0,
   onRetry,
   onFeedback,
   onShare,
@@ -288,7 +291,9 @@ export function TurnView({
   canShare: boolean;
   /** A new question can be sent now. */
   canAsk: boolean;
-  onAsk: (question: string, mode?: "auto" | "verify") => void;
+  onAsk: (question: string, mode?: "auto" | "harder") => void;
+  /** Full-strength answers left today. */
+  fullLeft?: number;
   onRetry: (turn: Turn) => void;
   onFeedback: (turn: Turn, rating: "up" | "down", reason?: string) => void;
   onShare: () => Promise<string | null>;
@@ -517,11 +522,15 @@ export function TurnView({
                 disabled: !canAsk,
                 onSelect: () => onAsk(turn.question),
               },
-              {
-                label: "Check it carefully",
-                disabled: !canAsk,
-                onSelect: () => onAsk(turn.question, "verify"),
-              },
+              ...(fullLeft > 0 && !turn.full
+                ? [
+                    {
+                      label: `Think harder (${fullLeft} left today)`,
+                      disabled: !canAsk,
+                      onSelect: () => onAsk(turn.question, "harder"),
+                    },
+                  ]
+                : []),
               {
                 label: "Make it shorter",
                 disabled: !canAsk,
