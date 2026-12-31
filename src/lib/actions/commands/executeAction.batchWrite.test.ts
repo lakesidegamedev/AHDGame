@@ -167,7 +167,7 @@ describe("executeCharacterAction batched atomic writes", () => {
       {
         donorBaseLevel: character.donorBaseLevel,
         politicalInfluence: character.politicalInfluence,
-        fundraising: character.stats?.fundraising,
+        stats: character.stats,
       },
       1
     );
