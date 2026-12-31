@@ -38,6 +38,7 @@ import type { ActionType, ActionLog } from "@/lib/db/types/gameState";
 import type { State } from "@/lib/db/types/state";
 import { getGameState } from "@/lib/gameState";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
+import type { CurrencyCode } from "@/lib/constants/currencyCodes";
 import { getPersonalBalance, getHomeCurrency } from "@/lib/currency/characterFunds";
 import { campaignLocalRate, getCampaignCurrency } from "@/lib/campaigns/campaignCurrency";
 import { checkActionAchievements, checkFundsAchievements } from "@/lib/achievements/triggers";
@@ -162,7 +163,7 @@ function advanceSimulatedCharacter(
   fundsChangeLocal: number,
   debatePrepDebate: number | null,
   forexEnabled: boolean,
-  homeCurrency: string
+  homeCurrency: CurrencyCode
 ): Character {
   const next: Character = {
     ...current,
