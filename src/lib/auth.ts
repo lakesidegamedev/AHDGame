@@ -65,6 +65,7 @@ export const userPayloadSchema = z.object({
   readOnlyPreview: z.literal(true).optional(),
   previewActor: z.string().min(1).max(64).optional(),
   previewTicket: z.number().int().positive().optional(),
+  previewSeat: z.literal(true).optional(),
 });
 
 export type UserPayload = z.infer<typeof userPayloadSchema>;
