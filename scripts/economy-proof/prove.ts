@@ -14,11 +14,13 @@ import { MongoClient } from "mongodb";
 import { DEFAULT_GUARDS, judgeProof, type Guard, type WorldRuns } from "./rules/proofRules";
 import { isLocalMongoUri, isProofDatabase } from "./rules/captureRules";
 import { checkForecast, type ForecastRow } from "./rules/forecastRules";
+import { withDerived } from "./rules/derivedRules";
 import type { OutcomeDoc } from "./rules/readingRules";
 import type { TurnReading } from "./rules/types";
 import { renderReport, type ProofProvenance } from "./rules/reportRules";
 import {
   laneCount,
+  parseWorld,
   planArms,
   proofSpecSchema,
   worldDatabase,
@@ -174,17 +176,31 @@ export async function listWorlds(client: MongoClient) {
 }
 
 /** The cached world a run starts from, built on first use. */
-async function ensureWorld(client: MongoClient, world: string, commit: string, source: string) {
-  const database = worldDatabase(world, world === "live" ? "" : seedKey(commit));
+async function ensureWorld(
+  client: MongoClient,
+  world: string,
+  commit: string,
+  source: string
+): Promise<{ database: string; stamp: WorldStamp }> {
+  const { base, age } = parseWorld(world)!;
+  // An aged world also depends on the rules that aged it.
+  const key = base === "live" ? "" : seedKey(commit) + (age > 0 ? `_${commit.slice(0, 8)}` : "");
+  const database = worldDatabase(world, key);
   const cached = await readStamp(client, database);
-  if (cached) return { database, stamp: cached };
-  if (world === "live") return { database, stamp: await captureLive(client) };
-  await client.db(database).dropDatabase();
-  await runWorker(
-    source,
-    { kind: "seed", database, preset: world, out: path.join(folder("logs"), `${database}.json`) },
-    path.join(folder("logs"), `${database}.log`)
-  );
+  // A build cut short while cloning can carry the stamp of the world it was cloned from.
+  if (cached?.world === world) return { database, stamp: cached };
+  if (base === "live") return { database, stamp: await captureLive(client) };
+  const out = path.join(folder("logs"), `${database}.json`);
+  const log = path.join(folder("logs"), `${database}.log`);
+  if (age > 0) {
+    const young = await ensureWorld(client, base, commit, source);
+    await cloneWorld(client, young.database, database);
+    await client.db(database).collection(STAMP).deleteMany({});
+    await runWorker(source, { kind: "turns", database, turns: age, salt: "age", out }, log);
+  } else {
+    await client.db(database).dropDatabase();
+    await runWorker(source, { kind: "seed", database, preset: base, out }, log);
+  }
   const state = await client
     .db(database)
     .collection("gameState")
@@ -226,7 +242,9 @@ export async function runProof(
     for (const world of spec.worlds)
       for (const side of ["current", "proposed"] as const) {
         say(`Preparing ${world}`);
-        const ready = await ensureWorld(client, world, commits[side], sources[side]);
+        // Both sides start from the very same world unless the proposal changes the seed itself.
+        const builder = seedKey(commits.proposed) === seedKey(commits.current) ? "current" : side;
+        const ready = await ensureWorld(client, world, commits[builder], sources[builder]);
         worlds.set(`${world}:${side}`, ready);
         if (side === "current") stamps.push(ready.stamp);
       }
@@ -282,7 +300,10 @@ export async function runProof(
     for (const result of results) if (result.status === "rejected") throw result.reason;
 
     const pick = (world: string, side: PlannedArm["side"]) =>
-      arms.filter((a) => a.world === world && a.side === side).map((a) => outputs.get(a)!);
+      arms
+        .filter((a) => a.world === world && a.side === side)
+        .map((a) => outputs.get(a)!)
+        .map((output) => ({ ...output, readings: output.readings.map(withDerived) }));
     const runs: WorldRuns[] = spec.worlds.map((world) => ({
       world,
       current: pick(world, "current").map((o) => o.readings),

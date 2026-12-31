@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_GUARDS, judgeProof } from "./proofRules";
 import { renderReport } from "./reportRules";
-import { laneCount, planArms, proofSpecSchema, worldDatabase } from "./specRules";
+import { withDerived } from "./derivedRules";
+import { laneCount, parseWorld, planArms, proofSpecSchema, worldDatabase } from "./specRules";
 
 const base = {
   question: "Does the new price rule cut losing plants?",
@@ -46,7 +47,33 @@ describe("laneCount", () => {
   });
 });
 
+describe("parseWorld", () => {
+  it("reads live, fresh and aged worlds and nothing else", () => {
+    expect(parseWorld("live")).toEqual({ base: "live", age: 0 });
+    expect(parseWorld("2027-default")).toEqual({ base: "2027-default", age: 0 });
+    expect(parseWorld("2027-default@24")).toEqual({ base: "2027-default", age: 24 });
+    for (const bad of ["live@3", "2027", "2027-default@0", "2027-default@1.5", "2027-default@24@2"])
+      expect(parseWorld(bad)).toBeNull();
+  });
+});
+
+describe("withDerived", () => {
+  it("counts goods in shortage and averages their fill", () => {
+    const { metrics } = withDerived({
+      turn: 1,
+      metrics: { "share.fill:food": 1, "share.fill:steel": 0.5 },
+      residuals: {},
+    });
+    expect(metrics["share.goodsShort"]).toBe(0.5);
+    expect(metrics["share.averageFill"]).toBe(0.75);
+  });
+});
+
 describe("worldDatabase", () => {
+  it("keeps an aged world apart from the fresh one it grew from", () => {
+    expect(worldDatabase("2027-default@24", "a")).not.toBe(worldDatabase("2027-default", "a"));
+  });
+
   it("keeps a changed seed apart from the old one", () => {
     expect(worldDatabase("2027-default", "a")).not.toBe(worldDatabase("2027-default", "b"));
   });

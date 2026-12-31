@@ -8,6 +8,26 @@ const metric = z
     message: "Metrics start with level. (compared in percent) or share. (compared in points)",
   });
 
+/** Longest a fresh world may be aged before a proof starts from it. */
+const MOST_AGE = 60;
+
+export interface WorldName {
+  /** "live", or the seed preset the world is built from. */
+  base: string;
+  /** Turns the fresh world is played under the current rules before any proof uses it. */
+  age: number;
+}
+
+/** Reads "live", "2027-default" or "2027-default@24". Null when it is none of these. */
+export function parseWorld(name: string): WorldName | null {
+  if (name === "live") return { base: name, age: 0 };
+  const [base, turns, ...rest] = name.split("@");
+  if (!base.endsWith("-default") || rest.length > 0) return null;
+  if (turns === undefined) return { base, age: 0 };
+  const age = Number(turns);
+  return Number.isInteger(age) && age >= 1 && age <= MOST_AGE ? { base, age } : null;
+}
+
 const amount = z.number().min(0).max(10);
 
 export const proofSpecSchema = z
@@ -30,14 +50,14 @@ export const proofSpecSchema = z
       .array(z.object({ metric, harm: z.enum(["up", "down"]), allow: amount }).strict())
       .max(20)
       .default([]),
-    /** "live" or a seed preset such as "2027-default". */
+    /** "live", a seed preset such as "2027-default", or an aged one such as "2027-default@24". */
     worlds: z
       .array(
         z
           .string()
           .max(40)
-          .refine((name) => name === "live" || name.endsWith("-default"), {
-            message: 'A world is "live" or a seed preset ending in "-default"',
+          .refine((name) => parseWorld(name) !== null, {
+            message: `A world is "live", a seed preset such as "2027-default", or one aged up to ${MOST_AGE} turns such as "2027-default@24"`,
           })
       )
       .min(1)
@@ -90,5 +110,7 @@ export function laneCount(
 
 /** Database name for a cached world; Mongo caps names at 63 bytes. */
 export function worldDatabase(world: string, key: string): string {
-  return world === "live" ? "econproof_live" : `econproof_seed_${world.split("-")[0]}_${key}`;
+  const { base, age } = parseWorld(world) ?? { base: world, age: 0 };
+  if (base === "live") return "econproof_live";
+  return `econproof_seed_${base.split("-")[0]}_${key}${age > 0 ? `_t${age}` : ""}`;
 }
