@@ -8,6 +8,8 @@
  * Margin-stack legs are signed: a drag is negative. The result is a positive
  * cost in points of revenue, never a credit.
  */
+import { capSizeCosts } from "./sizeCostCap";
+
 export function fundedSizeCostPp(args: {
   stateOwned: boolean;
   /** gameConfig.fundedOverheadStage; private overhead rides along from stage 1. */
@@ -23,5 +25,6 @@ export function fundedSizeCostPp(args: {
   // needs no stage of its own.
   const overhead = args.stateOwned || args.overheadStage >= 1 ? args.overheadMod : 0;
   const sprawl = args.stateOwned ? args.sprawlMod : 0;
-  return Math.max(0, -(overhead + sprawl + args.dominancePenalty));
+  const capped = capSizeCosts({ sprawl, overhead, dominance: args.dominancePenalty });
+  return Math.max(0, -(capped.overhead + capped.sprawl + capped.dominance));
 }
