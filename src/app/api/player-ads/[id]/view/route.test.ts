@@ -143,4 +143,42 @@ describe("POST /api/player-ads/[id]/view", () => {
     expect(res.status).toBe(400);
     expect(db.collection("playerBannerAds").updateOne).not.toHaveBeenCalled();
   });
+
+  it("passes bounded maxTimeMS to velocity, impression, and ad update calls", async () => {
+    const { durableRateLimit, mongoRateLimit } = await import("@/lib/api/rateLimit.mongo");
+
+    const res = await POST(viewRequest("203.0.113.7"), {
+      params: Promise.resolve({ id: AD_ID }),
+    });
+
+    expect(res.status).toBe(200);
+    expect(vi.mocked(durableRateLimit).mock.calls[0][3]).toEqual({ maxTimeMS: 2_000 });
+    expect(vi.mocked(mongoRateLimit).mock.calls[0][3]).toEqual({ maxTimeMS: 2_000 });
+    expect(db.collection("playerBannerAds").updateOne).toHaveBeenCalledWith(
+      { _id: expect.any(ObjectId), isActive: true },
+      { $inc: { viewCount: 1 } },
+      { maxTimeMS: 2_000 }
+    );
+  });
+
+  it("fails closed with counted: false when the ad view update times out", async () => {
+    vi.useFakeTimers();
+    try {
+      db.collection("playerBannerAds").updateOne.mockImplementation(
+        () => new Promise(() => undefined)
+      );
+
+      const pending = POST(viewRequest("203.0.113.7"), {
+        params: Promise.resolve({ id: AD_ID }),
+      });
+      await vi.advanceTimersByTimeAsync(2_000);
+      const res = await pending;
+      const data = await res.json();
+
+      expect(res.status).toBe(200);
+      expect(data).toEqual({ success: true, counted: false });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
