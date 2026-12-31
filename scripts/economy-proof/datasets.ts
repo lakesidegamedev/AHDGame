@@ -30,6 +30,31 @@ const text = (value: unknown): string | null =>
 const number = (value: unknown): number | null =>
   typeof value === "number" && Number.isFinite(value) ? value : null;
 
+async function* shareholders(db: Db): AsyncIterable<Row> {
+  const kinds = [
+    ["company", "corporationId"],
+    ["player", "characterId"],
+    ["player", "imperialCharacterId"],
+    ["npp", "nppId"],
+    ["fund", "fundId"],
+  ] as const;
+  const cursor = db
+    .collection("corporations")
+    .find({}, { projection: { shareholders: 1, totalShares: 1 } });
+  for await (const { _id, shareholders: holders, totalShares } of cursor)
+    for (const row of (holders ?? []) as Record<string, unknown>[]) {
+      const [kind, field] = kinds.find(([, name]) => row[name]) ?? ["other", ""];
+      const shares = number(row.shares);
+      yield {
+        firm: String(_id),
+        holderKind: kind,
+        holder: text(row[field]),
+        shares,
+        ofCompany: shares !== null && totalShares > 0 ? shares / totalShares : null,
+      };
+    }
+}
+
 async function* firms(db: Db, from: number, to: number): AsyncIterable<Row> {
   const kinds = new Map(
     (
@@ -332,6 +357,12 @@ const DATASETS: Record<string, Dataset> = {
     about: "The pressures on each AI politician for each bill, and the vote they cast.",
     perFile: null,
     read: (db) => legislature(db),
+  },
+  shareholders: {
+    about:
+      "Who owns each company now, one row per holder. holderKind is company, player, npp, fund or other.",
+    perFile: null,
+    read: (db) => shareholders(db),
   },
   builds: {
     about: "Capacity ordered and not yet standing, one row per order, as of turn readAt.",

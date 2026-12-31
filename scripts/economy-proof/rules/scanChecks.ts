@@ -436,6 +436,20 @@ export const CHECKS: readonly Check[] = [
       AND (ratio > 5 OR ratio < 0.2) ORDER BY abs(ln(greatest(ratio,0.001))) DESC`,
   },
   {
+    id: "worth-less-than-its-shares",
+    area: "exploits",
+    kind: "look",
+    says: "A company trades for less than the shares it owns in others. Check its debts, then whether a buyer gets them cheaply",
+    sql: `WITH worth AS (SELECT firm, marketCap/fxRateAtWrite AS cap FROM firms
+      WHERE turn=(SELECT max(turn) FROM firms) AND marketCap > 0 AND fxRateAtWrite > 0),
+      held AS (SELECT s.holder AS firm, sum(s.ofCompany*w.cap) AS held FROM shareholders s
+        JOIN worth w ON w.firm=s.firm WHERE s.holderKind='company' AND s.holder<>s.firm GROUP BY ALL)
+      SELECT h.firm AS id, c.countryId, round(w.cap) AS marketValue, round(h.held) AS sharesOwned,
+      round(w.cap/h.held,2) AS ratio FROM held h JOIN worth w USING (firm)
+      JOIN corporations c ON c.id=h.firm
+      WHERE NOT coalesce(c.isPrivate,false) AND h.held > w.cap ORDER BY h.held-w.cap DESC`,
+  },
+  {
     id: "defence-overpaid",
     area: "exploits",
     kind: "wrong",

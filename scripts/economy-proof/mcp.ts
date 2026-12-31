@@ -192,7 +192,7 @@ const tools = {
   },
   economy_quick_check: {
     description:
-      'In about a minute, or a few the first time a version of the code is used. Its answer is likely or unlikely, never proven. It proves the most an economy could deliver, solves the next market with and without a change, and looks for broken rules. The change can be a branch or pull request (proposedRef, such as "#1234"), gameConfig settings (config), or a what-if with no code (change). With none of them it reports the limits of the worlds as they are, which is the check to run on a new seed.',
+      'In about a minute, or a few the first time a version of the code is used. Its answer is likely or unlikely, never proven. It proves the most an economy could deliver, solves the next market with and without a change, and looks for broken rules. The change can be a branch or pull request (proposedRef, such as "#1234"), gameConfig settings (config), or a what-if with no code (change). Every figure in change multiplies the present value, so 1.25 is a quarter more: capacity by sector or recipe, inputUse by good, outsideOrders by good (government, investment and other orders that are not from plants or shoppers), householdCash. With none of them it reports the limits of the worlds as they are, which is the check to run on a new seed.',
     schema: quickSpecSchema,
     run: (spec: unknown) => shortJob("quick", spec),
   },
