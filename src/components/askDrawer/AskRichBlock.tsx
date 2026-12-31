@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
-// The blocks Ask answers carry beyond prose, drawn the way the Ask Keir site
+// The blocks Ask answers carry beyond prose, drawn the way the Ask Andy site
 // draws them. Charts and maps are laid out by Ask's own renderer (through the
 // game's /api/ask-drawer proxy), so they match the site exactly; the chart SVG
 // follows the game's light and dark theme through :root[data-theme].
@@ -42,18 +42,10 @@ function Skeleton({ label }: { label: string }) {
   );
 }
 
-function Failed({ what, fullAskUrl }: { what: string; fullAskUrl: string }) {
+function Failed({ what }: { what: string }) {
   return (
     <div className="my-3 rounded-xl border border-card-border/70 bg-card-elevated/40 px-3 py-2 text-body-sm text-muted">
-      This {what} could not be drawn here.{" "}
-      <a
-        href={fullAskUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="text-primary underline"
-      >
-        Open it in Ask Keir
-      </a>
+      This {what} could not be drawn here. Ask for the figures as a table instead.
     </div>
   );
 }
@@ -80,12 +72,10 @@ export function AskChart({
   source,
   format,
   question,
-  fullAskUrl,
 }: {
   source: string;
   format: "ask-chart" | "mermaid";
   question: string;
-  fullAskUrl: string;
 }) {
   const ref = useRef<HTMLDivElement | null>(null);
   const [result, setResult] = useState<{ svg: string; table: ChartTable | null } | "failed" | null>(
@@ -137,7 +127,7 @@ export function AskChart({
   return (
     <figure ref={ref} className="my-3">
       {result === null && <Skeleton label="Drawing chart…" />}
-      {result === "failed" && <Failed what="chart" fullAskUrl={fullAskUrl} />}
+      {result === "failed" && <Failed what="chart" />}
       {result && result !== "failed" && (
         <>
           <div
@@ -146,7 +136,7 @@ export function AskChart({
             onPointerDown={onPointer}
             onPointerLeave={() => setTip(null)}
             // Ask's renderer builds this SVG server-side from a validated spec
-            // and escapes every label; the Ask Keir site inserts it the same way.
+            // and escapes every label; the Ask Andy site inserts it the same way.
             dangerouslySetInnerHTML={{ __html: result.svg }}
           />
           <Tooltip tip={tip} />
@@ -205,7 +195,7 @@ function parseSpec(source: string): unknown {
   }
 }
 
-export function AskMap({ source, fullAskUrl }: { source: string; fullAskUrl: string }) {
+export function AskMap({ source }: { source: string }) {
   const spec = useMemo(() => parseSpec(source), [source]);
   const [url, setUrl] = useState<string | "failed" | null>(null);
 
@@ -235,25 +225,16 @@ export function AskMap({ source, fullAskUrl }: { source: string; fullAskUrl: str
     };
   }, [spec]);
 
-  if (spec === null || url === "failed") return <Failed what="map" fullAskUrl={fullAskUrl} />;
+  if (spec === null || url === "failed") return <Failed what="map" />;
   if (url === null) return <Skeleton label="Drawing map…" />;
   // eslint-disable-next-line @next/next/no-img-element -- a generated SVG blob, not an optimizable asset
   return <img src={url} alt="Map" loading="lazy" className="my-3 w-full rounded-xl" />;
 }
 
-export function AskDiagram({ fullAskUrl }: { fullAskUrl: string }) {
+export function AskDiagram() {
   return (
     <div className="my-3 rounded-xl border border-card-border/70 bg-card-elevated/40 px-3 py-2 text-body-sm text-muted">
-      This answer includes a diagram.{" "}
-      <a
-        href={fullAskUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="text-primary underline"
-      >
-        Open it in Ask Keir
-      </a>{" "}
-      to see it drawn.
+      This answer had a diagram that cannot be drawn here. Ask for it as a list to see it in words.
     </div>
   );
 }

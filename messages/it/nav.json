@@ -434,7 +434,7 @@
       },
       "label": "Impostazioni rapide",
       "editNavigation": "Modifica navigazione",
-      "askKeir": "Chiedi a Keir",
+      "askAndy": "Chiedi ad Andy",
       "theme": "Tema",
       "saveError": "Impossibile salvare. Riprova."
     },
@@ -477,7 +477,7 @@
       "tray": {
         "label": "Barra laterale",
         "widgets": "Widget",
-        "keir": "Chiedi a Keir",
+        "andy": "Chiedi ad Andy",
         "edit": "Modifica",
         "done": "Fatto",
         "close": "Chiudi barra",
@@ -495,7 +495,7 @@
         "saveError": "Impossibile salvare i widget."
       },
       "names": {
-        "keirPet": "Keir",
+        "keirPet": "Andy",
         "dueSoon": "In scadenza",
         "myCompany": "La mia azienda",
         "stockTicker": "Listino titoli",
@@ -521,15 +521,15 @@
         "staff": "Menu staff"
       },
       "keirPet": {
-        "title": "Keir",
-        "pat": "Accarezza Keir",
-        "wake": "Sveglia Keir",
+        "title": "Andy",
+        "pat": "Accarezza Andy",
+        "wake": "Sveglia Andy",
         "tea": "Prepara un tè",
         "teaIn": "Tè tra {time}",
         "showMe": "Mostrami",
         "streak": "{days, plural, one {# giorno} other {# giorni}}",
         "hearts": "{count, plural, one {# cuore} other {# cuori}}",
-        "bond": "Legame con Keir"
+        "bond": "Legame con Andy"
       },
       "dueSoon": {
         "title": "In scadenza",

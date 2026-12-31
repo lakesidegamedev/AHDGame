@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { finishMood, keirMood, longWaitMood, moodForStatus, type KeirMoodInput } from "./keirMood";
+import { finishMood, andyMood, longWaitMood, moodForStatus, type AndyMoodInput } from "./andyMood";
 
-const base: KeirMoodInput = {
+const base: AndyMoodInput = {
   busy: false,
   answering: false,
   alerting: false,
@@ -33,30 +33,30 @@ describe("moodForStatus", () => {
   });
 });
 
-describe("keirMood", () => {
+describe("andyMood", () => {
   it("shows the alert before talking, then talks while words stream", () => {
-    expect(keirMood({ ...base, busy: true, answering: true, alerting: true })).toBe("alert");
-    expect(keirMood({ ...base, busy: true, answering: true })).toBe("talking");
+    expect(andyMood({ ...base, busy: true, answering: true, alerting: true })).toBe("alert");
+    expect(andyMood({ ...base, busy: true, answering: true })).toBe("talking");
   });
 
   it("nods at the ack, then follows the research step", () => {
-    expect(keirMood({ ...base, busy: true, flash: "nod", stepMood: "reading" })).toBe("nod");
-    expect(keirMood({ ...base, busy: true, stepMood: "reading" })).toBe("reading");
+    expect(andyMood({ ...base, busy: true, flash: "nod", stepMood: "reading" })).toBe("nod");
+    expect(andyMood({ ...base, busy: true, stepMood: "reading" })).toBe("reading");
   });
 
   it("rotates waiting states when a step goes quiet", () => {
     const moods = [1, 2, 3].map((quietPeriods) =>
-      keirMood({ ...base, busy: true, stepMood: "working", quietPeriods })
+      andyMood({ ...base, busy: true, stepMood: "working", quietPeriods })
     );
     expect(moods).toEqual(["thinking", "glasses_peek", "tea_sip"]);
     expect(longWaitMood(3)).toBe("thinking");
   });
 
   it("listens while the player types and sleeps when left alone", () => {
-    expect(keirMood({ ...base, typing: true })).toBe("listening");
-    expect(keirMood(base)).toBe("idle");
-    expect(keirMood({ ...base, rest: "sleeping", typing: true })).toBe("sleeping");
-    expect(keirMood({ ...base, rest: "waking" })).toBe("waking");
+    expect(andyMood({ ...base, typing: true })).toBe("listening");
+    expect(andyMood(base)).toBe("idle");
+    expect(andyMood({ ...base, rest: "sleeping", typing: true })).toBe("sleeping");
+    expect(andyMood({ ...base, rest: "waking" })).toBe("waking");
   });
 });
 

@@ -3,14 +3,14 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
 import en from "../../../messages/en/nav.json";
-import { KeirPetBody, timeOfDay } from "./KeirPetBody";
+import { AndyPetBody, timeOfDay } from "./AndyPetBody";
 import type { KeirPetWidgetData } from "@/lib/sidebarWidgets/keirPetShared";
 
 vi.mock("next/link", () => ({
   default: ({ children, ...props }: React.ComponentProps<"a">) => <a {...props}>{children}</a>,
 }));
-vi.mock("@/components/askDrawer/KeirSprite", () => ({
-  KeirSprite: ({ mood }: { mood: string }) => <span data-testid="keir" data-mood={mood} />,
+vi.mock("@/components/askDrawer/AndySprite", () => ({
+  AndySprite: ({ mood }: { mood: string }) => <span data-testid="andy" data-mood={mood} />,
 }));
 
 const k = en.nav.widgets.keirPet;
@@ -34,7 +34,7 @@ const pet: KeirPetWidgetData = {
 function renderPet(data = pet) {
   render(
     <NextIntlClientProvider locale="en" messages={en}>
-      <KeirPetBody data={data} compact={false} />
+      <AndyPetBody data={data} compact={false} />
     </NextIntlClientProvider>
   );
 }
@@ -50,7 +50,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("KeirPetBody", () => {
+describe("AndyPetBody", () => {
   it("shows today's tip with a link and the bond and streak", () => {
     renderPet();
     expect(screen.getByText("Spend your points")).toBeTruthy();
@@ -62,7 +62,7 @@ describe("KeirPetBody", () => {
   it("reacts to a pat and records it when he is ready", async () => {
     renderPet();
     fireEvent.click(screen.getAllByRole("button", { name: k.pat })[1]!);
-    expect(screen.getByTestId("keir").dataset.mood).not.toBe("wave");
+    expect(screen.getByTestId("andy").dataset.mood).not.toBe("wave");
     await waitFor(() =>
       expect(fetch).toHaveBeenCalledWith(
         "/api/sidebar-widgets/keir-pet",
