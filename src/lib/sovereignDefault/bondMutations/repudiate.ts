@@ -23,7 +23,13 @@ export async function markCountryBondsRepudiated(
       countryId: countryCode,
       matured: false,
       defaulted: false,
-      sovereignMaturityClaim: { $exists: false },
+      $or: [
+        { sovereignMaturityClaim: { $exists: false } },
+        {
+          "sovereignMaturityClaim.paid": { $ne: true },
+          "sovereignMaturityClaim.escrowLocal": { $not: { $gt: 0 } },
+        },
+      ],
     },
     {
       $set: {

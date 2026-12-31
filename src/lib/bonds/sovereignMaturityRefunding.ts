@@ -291,6 +291,8 @@ export async function refundSovereignMaturityShortfall(
   let route: Parameters<typeof commitSovereignPrimary>[4];
   if (holderFunding) {
     const remaining = input.scopeOwedLocal - holderFunding.escrowLocal;
+    if ((input.sourceBond.restructureHaircutPercent ?? 0) !== 0 && cashLocal < input.shortfallLocal)
+      return { status: "refused", reason: "insufficient_pool_liquidity" };
     const routedLocal = Math.min(cashLocal, remaining);
     route = {
       kind: "holders",
@@ -677,6 +679,7 @@ export async function batchSovereignMaturityRefunding(
         });
         if (
           refund.refusal ||
+          ((bond.restructureHaircutPercent ?? 0) !== 0 && refund.cashLocal < shortfallLocal) ||
           refund.cashLocal > remaining ||
           poolCash < refund.cashLocal ||
           !cashDeltaIsRepresented(poolCash, -refund.cashLocal)

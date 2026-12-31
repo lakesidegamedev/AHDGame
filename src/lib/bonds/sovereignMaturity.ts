@@ -9,7 +9,7 @@ import {
   sovereignDebtTerms,
 } from "@/lib/bonds/sovereignPrincipal";
 import { type CountryId } from "@/lib/constants/countries";
-import { hasRolloverHaircut, rollOverUnfundedSovereignPoolFloat } from "./forcedSovereignRollover";
+import { rollOverUnfundedSovereignPoolFloat } from "./forcedSovereignRollover";
 import {
   type SovereignMaturityCashLeg,
   type SovereignMaturityLiveTargets,
@@ -453,10 +453,7 @@ export async function settleFundedSovereignBondMaturity(
         !quote.forcedRollover &&
         quote.fundingAttemptTurn === undefined &&
         bond.countryId &&
-        bond.publicFloat > 0 &&
-        // The fresh claim read already excludes restructured bonds from a
-        // par rollover. Eligible bonds still get the full live stock check.
-        !hasRolloverHaircut(currentBond)
+        bond.publicFloat > 0
       ) {
         const rolled = await rollOverUnfundedSovereignPoolFloat(db, {
           bond: (await bondsCollection(db).findOne({ _id: bond._id })) ?? bond,
