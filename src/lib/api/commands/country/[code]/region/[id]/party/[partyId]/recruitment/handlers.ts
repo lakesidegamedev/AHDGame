@@ -38,6 +38,8 @@ import {
 import { statesCollection } from "@/lib/db/repositories/states";
 import { nppsCollection } from "@/lib/db/repositories/npps";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { isRpMode, isSingleRegionRpRegionId } from "@/lib/world/rp/rpModeManifest";
 
 // GET /api/country/[code]/region/[id]/party/[partyId]/recruitment — Return NPP recruitment status and slot info for state leadership
 // Auth: requireAuthWithCharacter
@@ -86,8 +88,22 @@ export async function GET(
     });
 
     const charId = auth.character._id.toString();
-    const isStateChair = statePartyOrg?.chairId?.toString() === charId;
-    const isStateViceChair = statePartyOrg?.viceChairId?.toString() === charId;
+    const isSingleRegionRp =
+      isSingleRegionRpRegionId(countryId, stateId) &&
+      isRpMode(
+        (
+          await gameStateCollection<{ _id: string; regionMode?: string }>(db).findOne(
+            { _id: "current" },
+            { projection: { regionMode: 1 } }
+          )
+        )?.regionMode
+      );
+    const isStateChair =
+      statePartyOrg?.chairId?.toString() === charId ||
+      (isSingleRegionRp && party.chairId?.toString() === charId);
+    const isStateViceChair =
+      statePartyOrg?.viceChairId?.toString() === charId ||
+      (isSingleRegionRp && party.viceChairId?.toString() === charId);
     const isStateLeadership = isStateChair || isStateViceChair;
 
     if (!isStateLeadership && !auth.isAdmin) {
@@ -237,8 +253,22 @@ export async function POST(
       });
 
       const charId = auth.character._id.toString();
-      const isStateChair = statePartyOrg?.chairId?.toString() === charId;
-      const isStateViceChair = statePartyOrg?.viceChairId?.toString() === charId;
+      const isSingleRegionRp =
+        isSingleRegionRpRegionId(countryId, stateId) &&
+        isRpMode(
+          (
+            await gameStateCollection<{ _id: string; regionMode?: string }>(db).findOne(
+              { _id: "current" },
+              { projection: { regionMode: 1 } }
+            )
+          )?.regionMode
+        );
+      const isStateChair =
+        statePartyOrg?.chairId?.toString() === charId ||
+        (isSingleRegionRp && party.chairId?.toString() === charId);
+      const isStateViceChair =
+        statePartyOrg?.viceChairId?.toString() === charId ||
+        (isSingleRegionRp && party.viceChairId?.toString() === charId);
 
       if (!isStateChair && !isStateViceChair && !auth.isAdmin) {
         return errorResponse(403, "Not state leadership");

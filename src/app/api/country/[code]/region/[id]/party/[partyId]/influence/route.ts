@@ -30,6 +30,7 @@ import { electionsCollection } from "@/lib/db/repositories/elections";
 import { electionCandidatesCollection } from "@/lib/db/repositories/electionCandidates";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
+import { isRpMode, isSingleRegionRpRegionId } from "@/lib/world/rp/rpModeManifest";
 
 interface RouteParams {
   params: Promise<{ code: string; id: string; partyId: string }>;
@@ -74,8 +75,22 @@ export async function GET(_request: Request, { params }: RouteParams) {
     }
 
     const characterId = authResult.user.character._id;
-    const isChair = statePartyOrg.chairId?.equals(characterId);
-    const isViceChair = statePartyOrg.viceChairId?.equals(characterId);
+    const isSingleRegionRp =
+      isSingleRegionRpRegionId(countryId, stateId) &&
+      isRpMode(
+        (
+          await gameStateCollection<{ _id: string; regionMode?: string }>(db).findOne(
+            { _id: "current" },
+            { projection: { regionMode: 1 } }
+          )
+        )?.regionMode
+      );
+    const isChair =
+      statePartyOrg.chairId?.equals(characterId) ||
+      (isSingleRegionRp && party.chairId?.equals(characterId));
+    const isViceChair =
+      statePartyOrg.viceChairId?.equals(characterId) ||
+      (isSingleRegionRp && party.viceChairId?.equals(characterId));
     const isAdmin = authResult.user.isAdmin;
 
     if (!isChair && !isViceChair && !isAdmin) {
