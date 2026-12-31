@@ -250,6 +250,18 @@ export function isRpRegionId(id: string | null | undefined): boolean {
   return typeof id === "string" && RP_REGION_ID_SET.has(id);
 }
 
+/** True when a state ID is the sole `*_ALL` macro-region wrapping an entire RP country. */
+export function isSingleRegionRpRegionId(
+  countryId: string | null | undefined,
+  stateId: string | null | undefined
+): boolean {
+  if (typeof countryId !== "string" || typeof stateId !== "string") return false;
+  if (!stateId.endsWith("_ALL")) return false;
+  const upper = countryId.toUpperCase();
+  const regions = RP_MACRO_REGIONS[upper];
+  return Boolean(regions && regions.length === 1 && stateId === `${upper}_ALL`);
+}
+
 /** Return the ordered RP macro-region definitions for a country, or empty when not active. */
 export function rpRegionsForCountry(
   id: CountryId | string | null | undefined

@@ -10,7 +10,7 @@ import { worldAccessGrantsCollection } from "@/lib/db/repositories/worldAccessGr
 const CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 const CODE_GROUP_LENGTH = 4;
 
-export type WorldAccessCodeKind = "admin" | "invite";
+export type WorldAccessCodeKind = "admin" | "invite" | "creator";
 
 export interface WorldAccessCodeDoc {
   _id?: ObjectId;
@@ -29,6 +29,15 @@ export interface WorldAccessCodeDoc {
   lastUsedAt?: Date;
   revokedAt: Date | null;
   revokedBy?: string;
+  /** The takeover this code paid for. Absent until its one use. */
+  creatorSeat?: {
+    userId: string;
+    characterId: string;
+    countryId: string;
+    officeLabel: string;
+    seats: number;
+    claimedAt: Date;
+  };
 }
 
 export interface WorldAccessGrantDoc extends Document {
@@ -413,6 +422,8 @@ export async function mintWorldAccessCodes(
     grantsInviteQuota?: number;
     customCode?: string;
     note?: string;
+    /** Also lets its one user take over a seat from a computer-run politician. */
+    creatorSeat?: boolean;
     actor: string;
   }
 ): Promise<
@@ -426,7 +437,9 @@ export async function mintWorldAccessCodes(
 > {
   await ensureWorldAccessIndexes(db);
   const count = Math.max(1, Math.min(100, Math.floor(input.count ?? 1)));
-  const maxUses = Math.max(1, Math.min(10000, Math.floor(input.maxUses ?? 1)));
+  const maxUses = input.creatorSeat
+    ? 1
+    : Math.max(1, Math.min(10000, Math.floor(input.maxUses ?? 1)));
   const grantsInviteQuota = Math.max(0, Math.min(20, Math.floor(input.grantsInviteQuota ?? 1)));
 
   let normalizedCustom: string | null = null;
@@ -453,7 +466,7 @@ export async function mintWorldAccessCodes(
       try {
         await codes.insertOne({
           code,
-          kind: "admin",
+          kind: input.creatorSeat ? "creator" : "admin",
           maxUses,
           usesCount: 0,
           usedByUserIds: [],

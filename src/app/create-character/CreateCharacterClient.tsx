@@ -57,6 +57,7 @@ import {
 import { discordGateReducer, initialDiscordGateState } from "./discordGateState";
 import { ACCOUNT_CHANGED_MESSAGE } from "@/lib/auth/rules/providerLinkSession";
 import { isRpRegionId } from "@/lib/world/rp/rpModeManifest";
+import { PENDING_CREATOR_CODE_KEY } from "@/lib/creatorSeats/pendingCode";
 
 const JP_REGION_ID_SET = new Set(JP_REGIONS.map((r) => r.id));
 
@@ -740,7 +741,7 @@ function useCreateCharacterClientContext({
     // re-fetches every server component and re-reads the new auth cookie state,
     // which a soft nav after refresh() cannot do reliably (the push races the
     // cache invalidation and gets dropped, leaving the button spinning forever).
-    window.location.assign(new URL("/profile", window.location.origin).href);
+    window.location.assign(new URL(afterCreationPath(), window.location.origin).href);
   };
 
   // ── Derived view state ─────────────────────────────────────────────────────
@@ -972,6 +973,18 @@ function useCreateCharacterClientContext({
     },
   };
 }
+
+/** A creator who came from their code goes back to choose a seat. */
+function afterCreationPath(): string {
+  try {
+    const code = window.sessionStorage.getItem(PENDING_CREATOR_CODE_KEY);
+    if (code) return `/access?code=${encodeURIComponent(code)}`;
+  } catch {
+    // Storage can be blocked. The profile is the ordinary destination.
+  }
+  return "/profile";
+}
+
 export type CreateCharacterClientViewContext = Extract<
   ReturnType<typeof useCreateCharacterClientContext>,
   { kind: "context" }

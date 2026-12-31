@@ -13,6 +13,7 @@ import {
 import { logger } from "@/lib/observability/logger";
 import { getSiteBrand } from "@/lib/branding";
 import { getCachedWorldFlags } from "@/lib/world/loadWorldFlags";
+import { loadCreatorSeatOffer, type CreatorSeatOffer } from "@/lib/creatorSeats/creatorSeat";
 import { AccessClient } from "./AccessClient";
 
 export const dynamic = "force-dynamic";
@@ -60,6 +61,7 @@ export default async function AccessPage({
   let inviteCodes: PublicInviteCode[] = [];
   let hasCharacter = false;
   let grantedBy: string | null = null;
+  let creatorSeatOffer: CreatorSeatOffer | null = null;
 
   try {
     const db = await getDb();
@@ -77,6 +79,13 @@ export default async function AccessPage({
       grantedBy =
         typeof userDoc.worldAccessGrantedBy === "string" ? userDoc.worldAccessGrantedBy : null;
       hasCharacter = Boolean(userDoc.activeCharacterId);
+      if (initialCode) {
+        creatorSeatOffer = await loadCreatorSeatOffer(db, {
+          rawCode: initialCode,
+          userId: user.userId,
+          characterId: userDoc.activeCharacterId ? String(userDoc.activeCharacterId) : null,
+        });
+      }
       if (granted) {
         inviteCodes = await ensurePersonalInviteCodes(db, {
           userId: user.userId,
@@ -102,6 +111,7 @@ export default async function AccessPage({
       hasCharacter={hasCharacter}
       initialCode={initialCode}
       inviteCodes={inviteCodes}
+      creatorSeatOffer={creatorSeatOffer}
     />
   );
 }
