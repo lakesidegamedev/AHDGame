@@ -1184,6 +1184,9 @@ export async function placeCapacityBuild(
       costAnchor: Math.round(orderCostAnchor),
       totalCostAnchor,
       affordable: corpCapitalAnchor >= totalCostAnchor,
+      affordableAfterReserve: reserveCheck
+        ? reserveCheck.ok
+        : corpCapitalAnchor >= cashPortionAnchor,
       totalCostLocal,
       collateralCostLocal,
       currency: corpCurrencyCode,

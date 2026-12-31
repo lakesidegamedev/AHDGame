@@ -231,7 +231,7 @@ export async function buySecuredConstructionProperty(input: {
       liveEpoch &&
       !(await acquireConstructionServiceLease(db, loan, candidate.transition.key, turn, "recovery"))
     )
-      return refuse("The original lender epoch is settling another operation");
+      return refuse("The lender is finishing another action on this site. Try again shortly.");
     const frozen = await sectors.updateOne(
       {
         _id: sectorId,
