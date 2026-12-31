@@ -113,6 +113,7 @@ export function CreatorSeatPicker({ code, offer }: { code: string; offer: Creato
                   </div>
                   <Button
                     type="button"
+                    className="shrink-0 whitespace-nowrap"
                     isLoading={busyKey === key}
                     disabled={busyKey !== null}
                     onClick={() => takeSeat(option.nppId, option.officeType)}

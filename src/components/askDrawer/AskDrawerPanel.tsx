@@ -95,6 +95,7 @@ function newTurn(question: string): Turn {
     chargeNote: null,
     extras: {},
     ratePrompt: null,
+    full: false,
   };
 }
 
@@ -150,7 +151,7 @@ function AndyWithAlert({
   );
 }
 
-export type AskMode = "auto" | "verify";
+export type AskMode = "auto" | "harder";
 
 export function AskDrawerPanel({
   side,
@@ -283,6 +284,7 @@ export function AskDrawerPanel({
         followups: d.followups ?? [],
         answerId: Number(d.answerId || d.id || 0) || null,
         usedMcp: !!d.usedMcp,
+        full: !!d.full,
         error: d.stopped ? "Stopped. This did not use any energy." : (d.error ?? null),
         retryable: false,
         upgrade: d.quota ? (d.upgrade ?? null) : null,
@@ -339,7 +341,8 @@ export function AskDrawerPanel({
             question: q.slice(0, MAX_QUESTION),
             clientReqId: reqId,
             convId: convId ?? undefined,
-            mode,
+            mode: "auto",
+            ...(mode === "harder" ? { harder: true } : {}),
             length,
             // Ask reads live game data whenever the question needs it.
             useMcp: true,
@@ -781,6 +784,7 @@ export function AskDrawerPanel({
                     canShare={!!convId && !t.streaming}
                     canAsk={!busy && !outOfEnergy && !unavailable}
                     onAsk={(q, mode) => void submit(q, mode)}
+                    fullLeft={usage?.full?.left ?? 0}
                     onRetry={retry}
                     onFeedback={feedback}
                     onShare={shareThread}

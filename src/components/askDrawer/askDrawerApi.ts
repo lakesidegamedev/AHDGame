@@ -24,6 +24,8 @@ export interface AskUsage {
     typicalLeft?: number;
     unit?: "energy";
   };
+  /** Answers Andy thinks hardest about: the same few a day for everyone. */
+  full?: { limit: number; left: number };
 }
 
 /** What one finished answer cost. 1.0 energy is a typical answer. */
@@ -160,6 +162,8 @@ export interface AskAnswerPayload {
   usedMcp?: boolean;
   cached?: boolean;
   usage?: AskUsage;
+  /** This answer used one of the day's full-strength ones. */
+  full?: boolean;
   /** What this answer cost, settled when it finished. */
   charge?: AskCharge | null;
   error?: string;

@@ -116,4 +116,45 @@ describe("durableRateLimit", () => {
     expect(res.ok).toBe(true);
     expect(getDb).toHaveBeenCalled();
   });
+
+  it("passes maxTimeMS and times out mongoRateLimit when the store hangs", async () => {
+    vi.useFakeTimers();
+    try {
+      const { getDb } = await import("@/lib/mongodb");
+      const findOneAndUpdate = vi.fn().mockImplementation(() => new Promise(() => undefined));
+      vi.mocked(getDb).mockResolvedValue(mockDb(findOneAndUpdate));
+      const { mongoRateLimit, RateLimitTimeoutError } = await import("./rateLimit.mongo");
+
+      const pending = mongoRateLimit("ip-timeout", 5, 60_000, { maxTimeMS: 250 });
+      const assertion = expect(pending).rejects.toBeInstanceOf(RateLimitTimeoutError);
+      await vi.advanceTimersByTimeAsync(250);
+      await assertion;
+
+      expect(findOneAndUpdate).toHaveBeenCalledWith(
+        expect.any(Object),
+        expect.any(Object),
+        expect.objectContaining({ maxTimeMS: 250 })
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("falls back to the local result if durableRateLimit times out", async () => {
+    vi.useFakeTimers();
+    try {
+      const { getDb } = await import("@/lib/mongodb");
+      vi.mocked(getDb).mockImplementation(() => new Promise(() => undefined));
+      const { durableRateLimit } = await import("./rateLimit.mongo");
+
+      const pending = durableRateLimit("ip-durable-timeout", 10, 60_000, { maxTimeMS: 250 });
+      await vi.advanceTimersByTimeAsync(250);
+      const res = await pending;
+
+      expect(res.ok).toBe(true);
+      expect(getDb).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

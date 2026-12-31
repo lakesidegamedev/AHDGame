@@ -188,7 +188,8 @@ describe("isStaleQuoteRefusal", () => {
     expect(isStaleQuoteRefusal(409, { error: "Site changed. Refresh the quote." })).toBe(true);
     expect(
       isStaleQuoteRefusal(409, {
-        error: "The buyer's existing site has an unfinished secured obligation.",
+        error:
+          "Your existing site in this state has an active secured construction loan. Repay or finish it before merging another site here.",
       })
     ).toBe(false);
     expect(isStaleQuoteRefusal(400, { error: "The total changed. Refresh the quote." })).toBe(

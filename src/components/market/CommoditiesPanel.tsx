@@ -214,7 +214,7 @@ export function CommoditiesPanel({
                 <th className="px-3 py-2.5 text-right font-medium">Price</th>
                 <th className="px-3 py-2.5 text-right font-medium">
                   vs original base
-                  <Tooltip content="Change from the original base price, before inflation indexing. Hover 'At cap' badges for uncapped estimates." />
+                  <Tooltip content="Change from the original base price in world anchor units (same units for both prices, before inflation indexing), while Price converts to your selected currency. Hover 'At cap' badges for uncapped estimates." />
                 </th>
                 <th className="px-3 py-2.5 text-right font-medium">Last turn</th>
                 <th className="px-3 py-2.5 text-right font-medium">

@@ -164,7 +164,7 @@ export function AccessClient({
               Signed in as <span className="font-semibold text-foreground">{username}</span>.{" "}
               {gateEnabled
                 ? "Your account has full access to the 2027 Realpolitik Mode test world (up to 2 characters in different nations)."
-                : "Access gating is currently off for this server."}
+                : "This world is open to everyone."}
               {grantedBy ? ` Admitted via ${grantedBy}.` : ""}
             </p>
 

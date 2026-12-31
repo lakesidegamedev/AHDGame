@@ -710,9 +710,18 @@ function SectorDetailPageBody({ initialSectorData }: SectorDetailClientProps) {
         expectedPriceAnchor,
       });
       if (outcome.ok) {
-        // Sector ownership changed, redirect to the buyer's corp page so the
-        // viewer lands on a page that still exists for them.
-        router.push(`/corporation/${forSaleInfo.viewerCorporationId}?tab=sectors`);
+        // Clear the stale listing immediately so FOR SALE / old owner cannot linger
+        // while Next.js transitions to the buyer's corporation page.
+        if (sector) {
+          dispatch({ type: "SET_SECTOR", value: { ...sector, forSale: undefined } });
+        }
+        dispatch({ type: "SET_FOR_SALE_INFO", value: null });
+        dispatch({
+          type: "SET_FOR_SALE_MESSAGE",
+          value: { type: "success", text: "Sector purchased. Opening your company..." },
+        });
+        router.replace(`/corporation/${forSaleInfo.viewerCorporationId}?tab=sectors`);
+        router.refresh();
       } else {
         if (outcome.refreshed) {
           dispatch({ type: "SET_SECTOR", value: outcome.refreshed.sector });
