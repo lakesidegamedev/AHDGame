@@ -218,11 +218,11 @@ export interface User {
   widgetTrayOpen?: boolean;
   /** Corporations and commodities starred for the experimental watchlist widget. */
   widgetWatchlist?: WatchItem[];
-  /** The Keir pet widget: bond, visit streak, care cooldowns and the current tip. */
+  /** The Andy pet widget: bond, visit streak, care cooldowns and the current tip. */
   keirPet?: KeirPetState;
   /** Which edge of the screen the experimental Ask drawer docks to. */
   askDrawerSide?: "left" | "right";
-  /** Hides the Ask Keir drawer and its edge tab. Off unless explicitly true. */
+  /** Hides the Ask Andy drawer and its edge tab. Off unless explicitly true. */
   askDrawerHidden?: boolean;
   /** Pins and per-group order for the grouped-cards desktop navigation. */
   navCustomization?: NavCustomization;

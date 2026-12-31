@@ -191,7 +191,7 @@ async function fetchMarketPositions(
 
 /**
  * Personalized action recommendations for a player, as shown on the Actions
- * suggestions page. Shared by that route and Keir's advice in the side tray.
+ * suggestions page. Shared by that route and Andy's advice in the side tray.
  */
 export async function loadRecommendationsForUser(
   db: Awaited<ReturnType<typeof getDb>>,

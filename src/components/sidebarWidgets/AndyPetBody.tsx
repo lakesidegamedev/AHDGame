@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { KeirSprite, type KeirMood } from "@/components/askDrawer/KeirSprite";
+import { AndySprite, type AndyMood } from "@/components/askDrawer/AndySprite";
 import {
   BOND_LEVELS,
   type AdviceTone,
@@ -11,15 +11,15 @@ import {
 } from "@/lib/sidebarWidgets/keirPetShared";
 import { refreshSidebarWidgets } from "./useSidebarWidgetData";
 
-/** Keir dozes off when the page has been left alone this long. */
+/** Andy dozes off when the page has been left alone this long. */
 const DOZE_MS = 3 * 60_000;
-const TONE_MOOD: Record<AdviceTone, KeirMood> = {
+const TONE_MOOD: Record<AdviceTone, AndyMood> = {
   warn: "concerned",
   nudge: "point",
   idea: "idea",
   chat: "humming",
 };
-const PAT_REACTIONS: KeirMood[] = ["happy", "laughing", "blush", "wink", "thumbs_up"];
+const PAT_REACTIONS: AndyMood[] = ["happy", "laughing", "blush", "wink", "thumbs_up"];
 
 type TimeOfDay = "morning" | "day" | "evening" | "night";
 
@@ -57,7 +57,7 @@ function minutesUntil(iso: string | null, now: number): number {
   return Math.max(0, Math.ceil((Date.parse(iso) - now) / 60_000));
 }
 
-export function KeirPetBody({
+export function AndyPetBody({
   data,
   compact,
   onNavigate,
@@ -68,7 +68,7 @@ export function KeirPetBody({
 }) {
   const t = useTranslations("nav.widgets.keirPet");
   const [pet, setPet] = useState(data);
-  const [mood, setMood] = useState<KeirMood>("wave");
+  const [mood, setMood] = useState<AndyMood>("wave");
   const [play, setPlay] = useState(0);
   const [asleep, setAsleep] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -82,7 +82,7 @@ export function KeirPetBody({
   useEffect(() => setPet(data), [data]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
-  const react = useCallback((next: KeirMood) => {
+  const react = useCallback((next: AndyMood) => {
     setMood(next);
     setPlay((value) => value + 1);
   }, []);
@@ -184,7 +184,7 @@ export function KeirPetBody({
           title={asleep ? t("wake") : t("pat")}
           className="relative shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-primary"
         >
-          <KeirSprite key={play} mood={asleep ? "sleeping" : mood} scale={compact ? 2 : 3} />
+          <AndySprite key={play} mood={asleep ? "sleeping" : mood} scale={compact ? 2 : 3} />
           {asleep && (
             <span
               aria-hidden="true"

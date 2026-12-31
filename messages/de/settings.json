@@ -453,9 +453,9 @@
       }
     },
     "askDrawer": {
-      "showLabel": "Ask Keir anzeigen",
-      "title": "Ask-Keir-Seitenleiste",
-      "body": "Ask Keir sitzt am Rand der meisten Seiten. Öffne die Leiste, um Fragen zum Spiel oder zur aktuellen Seite zu stellen. Sie ist mit deinem Spielkonto angemeldet und teilt Verlauf und Tageslimits mit der Ask-Keir-Seite. Auf dem Handy öffnet sie sich über den runden Keir-Knopf in der Ecke.",
+      "showLabel": "Ask Andy anzeigen",
+      "title": "Ask-Andy-Seitenleiste",
+      "body": "Ask Andy sitzt am Rand der meisten Seiten. Öffne die Leiste, um Fragen zum Spiel oder zur aktuellen Seite zu stellen. Sie ist mit deinem Spielkonto angemeldet und behält deinen Verlauf und deine Tageslimits in deinem Konto. Auf dem Handy öffnet sie sich über den runden Andy-Knopf in der Ecke.",
       "sideLabel": "Seitenleiste andocken",
       "sideLeft": "Links",
       "sideRight": "Rechts",

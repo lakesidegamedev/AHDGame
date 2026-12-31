@@ -1,13 +1,10 @@
 "use client";
 import type { Turn } from "@/components/askDrawer/AskTurnView";
-import {
-  absoluteAskUrl,
-  Icon,
-  ICONS,
-  QUIET_BUTTON,
-  TurnView,
-} from "@/components/askDrawer/AskTurnView";
-export { stepKind } from "@/components/askDrawer/AskTurnView";
+import { absoluteAskUrl, Icon, ICONS, TurnView } from "@/components/askDrawer/AskTurnView";
+import { AskThreadList } from "@/components/askDrawer/AskThreadList";
+import { AndyHome, useAndyAdvice } from "@/components/askDrawer/AndyHome";
+import { AndyMenu } from "@/components/askDrawer/AndyMenu";
+import { ChevronDown, History } from "lucide-react";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -21,58 +18,54 @@ import {
   suggestQuestions,
   type AskAnswerPayload,
   type AskCitation,
-  type AskConversationSummary,
   type AskMe,
   type AskUpgradeOffer,
   type AskUsage,
 } from "@/components/askDrawer/askDrawerApi";
-import { AskLengthSelect, useAskLength } from "@/components/askDrawer/askLength";
+import { useAskLength } from "@/components/askDrawer/askLength";
 import { recoverFinishedAnswer } from "@/components/askDrawer/askRecovery";
 import {
   capturePageContext,
   pageLabel,
   type AskPageContext,
 } from "@/components/askDrawer/pageContext";
-import { AskUsageBars, AskUsageLine } from "@/components/askDrawer/AskUsageBars";
+import { AskUsageBars, lowEnergyLine } from "@/components/askDrawer/AskUsageBars";
 import { AskUpgradeCard } from "@/components/askDrawer/AskUpgradeCard";
-import { ASK_SITE_URL } from "@/lib/askDrawer/askService";
+import { ANDY_PAGE_PATH } from "@/lib/askDrawer/askService";
 
 import {
-  KEIR_STATES,
-  KeirAvatar,
-  KeirSprite,
-  type KeirMood,
-} from "@/components/askDrawer/KeirSprite";
+  ANDY_STATES,
+  AndyAvatar,
+  AndySprite,
+  type AndyMood,
+} from "@/components/askDrawer/AndySprite";
 
 import {
   ALERT_MS,
   IDLE_SLEEP_MS,
   LONG_WAIT_MS,
   finishMood,
-  keirMood as pickKeirMood,
+  andyMood as pickAndyMood,
   moodForStatus,
-  type KeirRest,
-} from "@/components/askDrawer/keirMood";
+  type AndyRest,
+} from "@/components/askDrawer/andyMood";
 
-// The Ask drawer, laid out like the Ask site's chat view: the question as a
-// bubble, a research deck while Ask works, the answer as plain prose with quiet
-// actions and a Sources pill beneath, and one composer box. Signed in with the player's game account
-// and able to read the page they are on.
+// Ask Andy: the question as a bubble, one line saying what Andy is doing, the
+// answer as plain prose with quiet actions beneath, and one composer box. Used
+// by the drawer, the side tray and the full page. Signed in with the player's
+// game account and able to read the page they are on.
 
 export type AskDrawerSide = "left" | "right";
 
-const MODES = [
-  { id: "auto", label: "Ask", hint: "Choose the best answer path" },
-  { id: "verify", label: "Verify", hint: "Test each claim against game evidence" },
-  { id: "autopsy", label: "Autopsy", hint: "Trace a live result through rules and recent changes" },
-  { id: "scenario", label: "Scenario", hint: "Project a bounded demand or supply shock" },
-] as const;
-type ModeId = (typeof MODES)[number]["id"];
-
 const STARTERS = [
-  "Explain what I'm looking at",
   "What should I do next here?",
   "How are these numbers calculated?",
+  "What changed recently?",
+];
+const PAGE_STARTERS = [
+  "What should I do this turn?",
+  "How is my approval worked out?",
+  "How do I make my company more profitable?",
 ];
 
 const MAX_QUESTION = 500;
@@ -126,15 +119,15 @@ function clientReqId(): string {
   return Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
 }
 
-/** Keir, with a small "!" bubble while the first words of an answer arrive. */
-function KeirWithAlert({
+/** Andy, with a small "!" bubble while the first words of an answer arrive. */
+function AndyWithAlert({
   mood,
   alerting,
   scale,
   avatar = false,
   size = 38,
 }: {
-  mood: KeirMood;
+  mood: AndyMood;
   alerting: boolean;
   scale?: number;
   size?: number;
@@ -143,11 +136,11 @@ function KeirWithAlert({
 }) {
   return (
     <span className="relative inline-flex">
-      {avatar ? <KeirAvatar mood={mood} size={size} /> : <KeirSprite mood={mood} scale={scale} />}
+      {avatar ? <AndyAvatar mood={mood} size={size} /> : <AndySprite mood={mood} scale={scale} />}
       {alerting && (
         <span
           aria-hidden
-          data-keir-alert
+          data-andy-alert
           className="absolute -right-2 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-warning text-body-sm font-bold leading-none text-foreground shadow"
         >
           !
@@ -157,79 +150,50 @@ function KeirWithAlert({
   );
 }
 
-/** Thread list sections, the same ones the Ask site uses. */
-export function threadGroup(ts: number | undefined, now = new Date()): string {
-  if (!ts) return "Older";
-  const d = new Date(ts);
-  if (d.toDateString() === now.toDateString()) return "Today";
-  if (new Date(now.getTime() - 86_400_000).toDateString() === d.toDateString()) return "Yesterday";
-  const days = (now.getTime() - d.getTime()) / 86_400_000;
-  return days < 7 ? "Previous 7 days" : "Older";
-}
-
-export function groupThreads(
-  convs: AskConversationSummary[],
-  searching: boolean,
-  now = new Date()
-): Array<{ label: string; items: AskConversationSummary[] }> {
-  const groups: Array<{ label: string; items: AskConversationSummary[] }> = [];
-  for (const c of convs) {
-    const label = searching
-      ? "Matches"
-      : c.pinned
-        ? "Pinned"
-        : threadGroup(c.updated ?? c.created, now);
-    const group = groups.find((g) => g.label === label);
-    if (group) group.items.push(c);
-    else groups.push({ label, items: [c] });
-  }
-  return groups;
-}
-
-/** Hover-revealed on desktop; always shown on touch screens, which cannot hover. */
-const TOUCH_VISIBLE =
-  "[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus:opacity-100";
+export type AskMode = "auto" | "verify";
 
 export function AskDrawerPanel({
   side,
   onClose,
   onSwapSide,
   embedded = false,
+  layout = "drawer",
+  initialConvId = null,
 }: {
   side: AskDrawerSide;
   onClose: () => void;
   onSwapSide: () => void;
   /** Inside the side tray, which has its own close button. */
   embedded?: boolean;
+  /** "page" fills the full Andy page, with past chats at the side. */
+  layout?: "drawer" | "page";
+  /** A chat to open straight away. */
+  initialConvId?: string | null;
 }) {
+  const fullPage = layout === "page";
   const [view, setView] = useState<"thread" | "history">("thread");
   const [turns, setTurns] = useState<Turn[]>([]);
   const [convId, setConvId] = useState<string | null>(null);
   const [question, setQuestion] = useState("");
-  const [mode, setMode] = useState<ModeId>("auto");
   const [length, setLength] = useAskLength();
   const [sharePage, setSharePage] = useState(true);
   const [page, setPage] = useState<AskPageContext | null>(null);
   const [usage, setUsage] = useState<AskUsage | null>(null);
-  const [usageOpen, setUsageOpen] = useState(false);
   const [upgrade, setUpgrade] = useState<AskUpgradeOffer | null>(null);
   const [planLabel, setPlanLabel] = useState<string | null>(null);
   const [unavailable, setUnavailable] = useState<string | null>(null);
-  const [convs, setConvs] = useState<AskConversationSummary[]>([]);
-  const [search, setSearch] = useState("");
-  const [renaming, setRenaming] = useState<string | null>(null);
-  const [renameText, setRenameText] = useState("");
-  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // A one-off reaction (wave on open, nod on the ack, thumbs up when an answer lands).
-  const [flash, setFlash] = useState<KeirMood | null>("wave");
+  const [flash, setFlash] = useState<AndyMood | null>("wave");
   const [typing, setTyping] = useState(false);
-  // What Keir does while research runs: the step's state, then a rotation if it goes quiet.
-  const [stepMood, setStepMood] = useState<KeirMood>("thinking");
+  // What Andy does while research runs: the step's state, then a rotation if it goes quiet.
+  const [stepMood, setStepMood] = useState<AndyMood>("thinking");
   const [quietPeriods, setQuietPeriods] = useState(0);
-  // The "!" when the first words of an answer arrive, before Keir starts talking.
+  // The "!" when the first words of an answer arrive, before Andy starts talking.
   const [alerting, setAlerting] = useState(false);
-  const [rest, setRest] = useState<KeirRest>(null);
+  const [rest, setRest] = useState<AndyRest>(null);
+  const [answersLanded, setAnswersLanded] = useState(0);
+  const advice = useAndyAdvice();
   const [suggested, setSuggested] = useState<string[] | null>(null);
   const alertedRef = useRef<string | null>(null);
   const alertTimerRef = useRef(0);
@@ -243,11 +207,12 @@ export function AskDrawerPanel({
 
   /* eslint-disable react-hooks/set-state-in-effect -- reading browser-only preferences and the page */
   useEffect(() => {
-    setSharePage(readFlag(SHARE_KEY, true));
+    // The full page has nothing behind it to read.
+    setSharePage(!fullPage && readFlag(SHARE_KEY, true));
     setPage(capturePageContext());
     inputRef.current?.focus();
     lastActivityRef.current = Date.now();
-  }, []);
+  }, [fullPage]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
   const loadMe = useCallback(() => {
@@ -264,28 +229,13 @@ export function AskDrawerPanel({
       .catch((error: Error) => setUnavailable(error.message));
   }, []);
 
-  const loadConvs = useCallback((term: string) => {
-    const query = term ? `?q=${encodeURIComponent(term)}` : "";
-    askJson<{ conversations?: AskConversationSummary[]; usage?: AskUsage }>(`conversations${query}`)
-      .then((d) => {
-        setConvs(d.conversations ?? []);
-        if (d.usage) setUsage(d.usage);
-      })
-      .catch(() => undefined);
-  }, []);
-
   useEffect(() => {
     loadMe();
   }, [loadMe]);
 
-  useEffect(() => {
-    if (view !== "history") return;
-    const t = window.setTimeout(() => loadConvs(search.trim()), search ? 220 : 0);
-    return () => window.clearTimeout(t);
-  }, [view, search, loadConvs]);
-
   // Re-read the page when the player navigates with the drawer open.
   useEffect(() => {
+    if (fullPage) return;
     let timer = 0;
     const refresh = () => setPage(capturePageContext());
     const observer = new MutationObserver(() => {
@@ -298,7 +248,7 @@ export function AskDrawerPanel({
       observer.disconnect();
       window.clearTimeout(timer);
     };
-  }, []);
+  }, [fullPage]);
 
   // Follow the answer as it streams only while the player is at the bottom.
   // Snapping down on every word fought anyone scrolling up to read, and on
@@ -352,14 +302,15 @@ export function AskDrawerPanel({
         proposedAction: d.proposedAction?.id ? d.proposedAction : null,
         offer: d.offer ?? null,
       });
-      // Keir reacts to how it went, then settles.
+      // Andy reacts to how it went, then settles.
       setFlash(finishMood(d));
+      setAnswersLanded((n) => n + 1);
     },
     [updateTurn]
   );
 
   const submit = useCallback(
-    async (text?: string) => {
+    async (text?: string, mode: AskMode = "auto") => {
       const q = (text ?? question).trim();
       if (busy || q.length < 5) return;
       const turn = newTurn(q);
@@ -465,7 +416,7 @@ export function AskDrawerPanel({
         lastActivityRef.current = Date.now();
       }
     },
-    [applyFinal, busy, convId, length, mode, question, sharePage, turns, updateTurn]
+    [applyFinal, busy, convId, length, question, sharePage, turns, updateTurn]
   );
 
   const retry = useCallback(
@@ -553,7 +504,7 @@ export function AskDrawerPanel({
         typeof navigator.share === "function" &&
         window.matchMedia?.("(pointer: coarse)").matches
       ) {
-        await navigator.share({ title: "Ask Keir", url }).catch(() => undefined);
+        await navigator.share({ title: "Ask Andy", url }).catch(() => undefined);
         return null;
       }
       await navigator.clipboard?.writeText(url);
@@ -563,50 +514,13 @@ export function AskDrawerPanel({
     }
   }, [convId]);
 
-  const startRename = useCallback((c: AskConversationSummary) => {
-    setConfirmDelete(null);
-    setRenaming(c.id);
-    setRenameText(c.title || "");
-  }, []);
-
-  const finishRename = useCallback(
-    (save: boolean) => {
-      const id = renaming;
-      const title = renameText.trim().slice(0, 120);
-      setRenaming(null);
-      if (!save || !id || !title) return;
-      setConvs((all) => all.map((c) => (c.id === id ? { ...c, title } : c)));
-      askJson("conversation/rename", { id, title }).catch(() => loadConvs(search.trim()));
-    },
-    [loadConvs, renameText, renaming, search]
-  );
-
-  const togglePin = useCallback(
-    (c: AskConversationSummary) => {
-      askJson("conversation/pin", { id: c.id, pinned: !c.pinned })
-        .then(() => loadConvs(search.trim()))
-        .catch(() => undefined);
-    },
-    [loadConvs, search]
-  );
-
-  const remove = useCallback(
-    (c: AskConversationSummary) => {
-      // On touch screens the delete button is always showing, so it takes two taps.
-      if (confirmDelete !== c.id) {
-        setConfirmDelete(c.id);
-        return;
-      }
-      setConfirmDelete(null);
-      askJson("conversation/delete", { id: c.id })
-        .then(() => {
-          if (c.id === convId) newThread();
-          loadConvs(search.trim());
-        })
-        .catch(() => undefined);
-    },
-    [confirmDelete, convId, loadConvs, newThread, search]
-  );
+  // Open the chat the address names, once.
+  const openedInitialRef = useRef(false);
+  useEffect(() => {
+    if (!initialConvId || openedInitialRef.current) return;
+    openedInitialRef.current = true;
+    openConversation(initialConvId);
+  }, [initialConvId, openConversation]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -619,7 +533,7 @@ export function AskDrawerPanel({
   useEffect(() => {
     if (!flash) return;
     // A one-shot reaction holds just long enough to play once.
-    const state = KEIR_STATES[flash];
+    const state = ANDY_STATES[flash];
     const ms = state.loop ? 2500 : Math.max(700, (state.frames / state.fps) * 1000 + 150);
     const t = window.setTimeout(() => setFlash(null), ms);
     return () => window.clearTimeout(t);
@@ -636,7 +550,7 @@ export function AskDrawerPanel({
     return () => window.clearInterval(t);
   }, [busy, answering, trailLength]);
 
-  // Left alone with the drawer open, Keir yawns and dozes off.
+  // Left alone with the drawer open, Andy yawns and dozes off.
   useEffect(() => {
     if (busy || rest) return;
     const t = window.setInterval(() => {
@@ -689,7 +603,7 @@ export function AskDrawerPanel({
     };
   }, [empty, pageKey, sharePage]);
 
-  const keirMood = pickKeirMood({
+  const andyMood = pickAndyMood({
     busy,
     answering,
     alerting,
@@ -699,367 +613,300 @@ export function AskDrawerPanel({
     typing: typing && !!question.trim(),
     rest,
   });
-  const starters = suggested && suggested.length >= 3 ? suggested : STARTERS;
+  const fallback = fullPage ? PAGE_STARTERS : STARTERS;
+  const starters = suggested && suggested.length >= 3 ? suggested : fallback;
 
   const outOfEnergy = usage !== null && energySpent(usage);
-  const fullAskUrl = convId ? `${ASK_SITE_URL}/?c=${encodeURIComponent(convId)}` : ASK_SITE_URL;
+  const lowEnergy = lowEnergyLine(usage);
+  const fullPageUrl = convId ? `${ANDY_PAGE_PATH}?c=${encodeURIComponent(convId)}` : ANDY_PAGE_PATH;
+  const toggleSharePage = () => {
+    setSharePage(!sharePage);
+    writeFlag(SHARE_KEY, !sharePage);
+  };
   const headerButton =
-    "inline-flex h-10 w-10 shrink-0 sm:h-8 sm:w-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-card-elevated hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary";
+    "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-card-elevated hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:h-8 sm:w-8";
+
+  const threads = (
+    <AskThreadList
+      activeId={convId}
+      refreshKey={answersLanded}
+      onOpen={openConversation}
+      onDeletedActive={newThread}
+      onUsage={setUsage}
+    />
+  );
+  const usageBars = <AskUsageBars usage={usage} planLabel={planLabel} upgrade={upgrade} />;
+  const newChatButton = (
+    <button
+      type="button"
+      onClick={newThread}
+      className={headerButton}
+      aria-label="New chat"
+      title="New chat"
+    >
+      <Icon d={ICONS.plus} />
+    </button>
+  );
+  const historyButton = (
+    <button
+      type="button"
+      onClick={() => setView(view === "history" ? "thread" : "history")}
+      className={`${headerButton} ${fullPage ? "lg:hidden" : ""} ${view === "history" ? "bg-card-elevated text-foreground" : ""}`}
+      aria-label="Past chats"
+      aria-pressed={view === "history"}
+      title="Past chats"
+    >
+      <History className="h-4 w-4" aria-hidden />
+    </button>
+  );
+  const column = fullPage ? "mx-auto w-full max-w-[720px]" : "";
 
   return (
-    <div className="flex h-full flex-col" onPointerDown={noteActivity} onKeyDown={noteActivity}>
-      <header
-        className="flex min-h-[56px] items-center gap-0.5 border-b border-card-border/70 px-3 py-2 sm:min-h-0"
-        // On a phone the drawer is a sheet: a downward swipe on its header closes it.
-        onTouchStart={(e) => {
-          swipeRef.current = e.touches[0]?.clientY ?? null;
-        }}
-        onTouchEnd={(e) => {
-          const start = swipeRef.current;
-          swipeRef.current = null;
-          const end = e.changedTouches[0]?.clientY;
-          if (start !== null && end !== undefined && end - start > 80) onClose();
-        }}
-      >
-        <div className="mr-auto flex min-w-0 items-center gap-2.5">
-          {/* The empty drawer shows Keir large below; one Keir at a time. */}
-          {(turns.length > 0 || view === "history") && (
-            <KeirWithAlert mood={keirMood} alerting={alerting} avatar />
+    <div className="flex h-full min-h-0" onPointerDown={noteActivity} onKeyDown={noteActivity}>
+      {fullPage && (
+        <aside
+          aria-label="Past chats"
+          className="hidden w-72 shrink-0 flex-col overflow-y-auto border-r border-card-border/70 p-4 pt-7 lg:flex"
+        >
+          <button
+            type="button"
+            onClick={newThread}
+            className="mb-3 flex min-h-[36px] items-center gap-2.5 rounded-lg px-2 text-body font-medium text-foreground hover:bg-card-elevated focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            <Icon d={ICONS.plus} />
+            New chat
+          </button>
+          {threads}
+          <div className="mt-4 border-t border-card-border/70 pt-3">{usageBars}</div>
+        </aside>
+      )}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header
+          className={`flex min-h-[56px] items-center gap-0.5 px-3 pb-2 pt-3 sm:min-h-[48px] ${fullPage ? "lg:hidden" : ""}`}
+          // On a phone the drawer is a sheet: a downward swipe on its header closes it.
+          onTouchStart={(e) => {
+            swipeRef.current = e.touches[0]?.clientY ?? null;
+          }}
+          onTouchEnd={(e) => {
+            const start = swipeRef.current;
+            swipeRef.current = null;
+            const end = e.changedTouches[0]?.clientY;
+            if (start !== null && end !== undefined && end - start > 80) onClose();
+          }}
+        >
+          <div className="mr-auto flex min-w-0 items-center gap-2">
+            {/* The empty drawer shows Andy large below, and a working one beside his step. */}
+            {(turns.length > 0 || view === "history") && (
+              <AndyWithAlert
+                mood={busy && !answering ? "idle" : andyMood}
+                alerting={alerting}
+                avatar
+                size={34}
+              />
+            )}
+            {fullPage ? (
+              <h1 className="text-body-lg font-semibold text-foreground">Andy</h1>
+            ) : (
+              <AndyMenu
+                label="Andy menu"
+                triggerClassName="inline-flex min-h-[44px] items-center gap-1 rounded-lg px-1.5 text-body-lg font-semibold tracking-tight text-foreground hover:bg-card-elevated focus:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:min-h-[32px]"
+                trigger={
+                  <>
+                    Andy
+                    <ChevronDown className="h-4 w-4 text-muted" aria-hidden />
+                  </>
+                }
+                items={[
+                  { label: "Open full page", href: fullPageUrl },
+                  {
+                    label: `Move to the ${side === "right" ? "left" : "right"} side`,
+                    onSelect: onSwapSide,
+                  },
+                ]}
+              />
+            )}
+          </div>
+          {historyButton}
+          {newChatButton}
+          {!embedded && !fullPage && (
+            <button
+              type="button"
+              onClick={onClose}
+              className={headerButton}
+              aria-label="Close Andy"
+              title="Close"
+            >
+              <Icon d={ICONS.close} />
+            </button>
           )}
-          <div className="min-w-0">
-            <div className="truncate text-body font-semibold leading-tight tracking-tight text-foreground">
-              Ask Keir
-            </div>
-            {view === "thread" && turns.length > 0 && (
-              <div className="truncate text-body-sm leading-tight text-muted" aria-live="polite">
-                {busy ? (lastTurn?.answer ? "Answering" : "Researching") : (planLabel ?? "Ready")}
+        </header>
+
+        <div
+          ref={bodyRef}
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+          }}
+          className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3 ${fullPage ? "lg:pt-8" : ""}`}
+        >
+          <div className={`flex min-h-full flex-col ${column}`}>
+            {unavailable && (
+              <div className="mb-4 rounded-lg border border-card-border bg-card-elevated/50 px-3 py-2 text-body-sm text-foreground">
+                {unavailable}
+              </div>
+            )}
+            {view === "history" ? (
+              <div className="flex flex-1 flex-col">
+                {threads}
+                <div className="mt-4 border-t border-card-border/70 pt-3">{usageBars}</div>
+              </div>
+            ) : turns.length === 0 ? (
+              <div className={fullPage ? "my-auto" : "flex flex-1 flex-col"}>
+                <AndyHome
+                  mood={andyMood}
+                  advice={advice}
+                  starters={starters}
+                  disabled={busy || outOfEnergy || !!unavailable}
+                  wide={fullPage}
+                  onAsk={(q) => void submit(q)}
+                />
+                {outOfEnergy && upgrade && <AskUpgradeCard offer={upgrade} />}
+              </div>
+            ) : (
+              <div className="space-y-8">
+                {turns.map((t) => (
+                  <TurnView
+                    key={t.key}
+                    turn={t}
+                    canShare={!!convId && !t.streaming}
+                    canAsk={!busy && !outOfEnergy && !unavailable}
+                    onAsk={(q, mode) => void submit(q, mode)}
+                    onRetry={retry}
+                    onFeedback={feedback}
+                    onShare={shareThread}
+                    onFiled={filed}
+                    andy={
+                      t === lastTurn && busy ? (
+                        <AndyWithAlert mood={andyMood} alerting={alerting} scale={2} />
+                      ) : undefined
+                    }
+                  />
+                ))}
               </div>
             )}
           </div>
         </div>
-        <button
-          type="button"
-          onClick={newThread}
-          className={headerButton}
-          aria-label="New question"
-          title="New question"
-        >
-          <Icon d={ICONS.plus} />
-        </button>
-        <button
-          type="button"
-          onClick={() => setView(view === "history" ? "thread" : "history")}
-          className={`${headerButton} ${view === "history" ? "bg-card-elevated text-foreground" : ""}`}
-          aria-label="Your threads"
-          aria-pressed={view === "history"}
-          title="Your threads"
-        >
-          <Icon d={ICONS.threads} />
-        </button>
-        <a
-          href={fullAskUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={headerButton}
-          aria-label="Open full Ask"
-          title="Open full Ask"
-        >
-          <Icon d={ICONS.external} />
-        </a>
-        {!embedded && (
-          <button
-            type="button"
-            onClick={onClose}
-            className={headerButton}
-            aria-label="Close Ask"
-            title="Close"
-          >
-            <Icon d={ICONS.close} />
-          </button>
-        )}
-      </header>
 
-      <div
-        ref={bodyRef}
-        onScroll={(e) => {
-          const el = e.currentTarget;
-          stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-        }}
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4"
-      >
-        {unavailable && (
-          <div className="mb-4 rounded-lg border border-card-border bg-card-elevated/50 px-3 py-2 text-body-sm text-foreground">
-            {unavailable}
-          </div>
-        )}
-        {view === "history" ? (
-          <div className="flex min-h-full flex-col">
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search threads"
-              className="mb-3 w-full rounded-lg border border-card-border bg-background px-3 py-1.5 text-body-lg text-foreground placeholder:text-muted focus:border-primary sm:text-body-sm focus:outline-none"
-            />
-            <div className="flex-1">
-              {convs.length === 0 && (
-                <p className="py-8 text-center text-body-sm text-muted">
-                  {search ? "No threads match." : "No threads yet. Your questions show up here."}
-                </p>
+        <form
+          className="px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submit();
+          }}
+        >
+          <div className={column}>
+            <div className="rounded-2xl border border-card-border bg-background shadow-sm focus-within:border-primary focus-within:ring-1 focus-within:ring-primary">
+              {sharePage && !fullPage && (
+                <div className="flex items-center gap-1.5 pl-3 pr-1.5 pt-1.5 text-body-sm text-muted">
+                  <Icon d={ICONS.page} className="h-3.5 w-3.5 shrink-0" />
+                  <span
+                    className="min-w-0 flex-1 truncate"
+                    title="Andy reads this page when you ask"
+                  >
+                    {page ? pageLabel(page) : "This page"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={toggleSharePage}
+                    aria-label="Stop reading this page"
+                    title="Stop reading this page"
+                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:h-7 sm:w-7"
+                  >
+                    <Icon d={ICONS.close} className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               )}
-              {groupThreads(convs, !!search.trim()).map((group) => (
-                <section key={group.label} className="mb-3">
-                  <h4 className="mb-1 px-2 text-body-sm font-semibold uppercase tracking-[0.14em] text-muted">
-                    {group.label}
-                  </h4>
-                  {group.items.map((c) => (
-                    <div
-                      key={c.id}
-                      className={`group flex items-center gap-0.5 rounded-md pl-2 hover:bg-card-elevated/60 ${c.id === convId ? "bg-card-elevated/60" : ""}`}
-                    >
-                      {renaming === c.id ? (
-                        <input
-                          autoFocus
-                          value={renameText}
-                          maxLength={120}
-                          aria-label="Thread name"
-                          onChange={(e) => setRenameText(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") finishRename(true);
-                            if (e.key === "Escape") {
-                              e.stopPropagation();
-                              finishRename(false);
-                            }
-                          }}
-                          onBlur={() => finishRename(true)}
-                          className="my-1 min-w-0 flex-1 rounded-md border border-primary bg-background px-2 py-1 text-body-lg text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:text-body-sm"
-                        />
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => openConversation(c.id)}
-                          className="min-w-0 flex-1 py-2 text-left sm:py-1.5"
-                          title={c.title || "Untitled"}
-                        >
-                          <span className="block truncate text-body text-foreground sm:text-body-sm">
-                            {c.title || "Untitled"}
-                          </span>
-                          {search.trim() && c.snippet && (
-                            <span className="block truncate text-body-sm text-muted">
-                              {c.snippet}
-                            </span>
-                          )}
-                        </button>
-                      )}
-                      {renaming !== c.id && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => startRename(c)}
-                            className={`${QUIET_BUTTON} ${TOUCH_VISIBLE}`}
-                            aria-label="Rename thread"
-                            title="Rename"
-                          >
-                            <Icon d={ICONS.pencil} className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => togglePin(c)}
-                            className={`${QUIET_BUTTON} ${c.pinned ? "text-foreground" : TOUCH_VISIBLE}`}
-                            aria-label={c.pinned ? "Unpin thread" : "Pin thread"}
-                            aria-pressed={!!c.pinned}
-                            title={c.pinned ? "Unpin" : "Pin"}
-                          >
-                            <Icon d={ICONS.pin} className="h-3.5 w-3.5" />
-                          </button>
-                          {confirmDelete === c.id ? (
-                            <button
-                              type="button"
-                              onClick={() => remove(c)}
-                              onBlur={() => setConfirmDelete(null)}
-                              autoFocus
-                              className="rounded-md bg-error px-2 py-1 text-body-sm font-semibold text-primary-foreground"
-                              aria-label="Confirm delete thread"
-                            >
-                              Delete
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => remove(c)}
-                              className={`${QUIET_BUTTON} ${TOUCH_VISIBLE}`}
-                              aria-label="Delete thread"
-                              title="Delete"
-                            >
-                              <Icon d={ICONS.trash} className="h-3.5 w-3.5" />
-                            </button>
-                          )}
-                        </>
-                      )}
-                    </div>
-                  ))}
-                </section>
-              ))}
-            </div>
-            <div className="mt-4 space-y-3 border-t border-card-border/70 pt-3">
-              <AskUsageBars usage={usage} planLabel={planLabel} upgrade={upgrade} />
-              <button
-                type="button"
-                onClick={onSwapSide}
-                className="inline-flex items-center gap-1.5 text-body-sm text-muted hover:text-foreground"
-              >
-                <Icon d={ICONS.swap} className="h-3.5 w-3.5" />
-                Move to the {side === "right" ? "left" : "right"} side
-              </button>
-            </div>
-          </div>
-        ) : turns.length === 0 ? (
-          <div className="pt-4">
-            <KeirWithAlert mood={keirMood} alerting={alerting} scale={2} />
-            <h2 className="mt-3 text-heading font-semibold tracking-tight text-foreground">
-              Ask about this page
-            </h2>
-            <p className="mt-1.5 text-body leading-relaxed text-muted">
-              Answers from the game&apos;s live code, rules and data, with sources.
-            </p>
-            <div className="mt-5 flex flex-wrap gap-2">
-              {starters.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  onClick={() => void submit(s)}
-                  disabled={busy || outOfEnergy || !!unavailable}
-                  className="rounded-md border border-card-border bg-card-elevated/40 px-3 py-1.5 text-left text-body-sm text-muted transition-colors hover:border-foreground/30 hover:text-foreground disabled:opacity-50"
-                >
-                  {s}
-                </button>
-              ))}
-            </div>
-            {outOfEnergy && upgrade && <AskUpgradeCard offer={upgrade} />}
-          </div>
-        ) : (
-          <div className="space-y-8">
-            {turns.map((t) => (
-              <TurnView
-                key={t.key}
-                turn={t}
-                fullAskUrl={fullAskUrl}
-                canShare={!!convId && !t.streaming}
-                onFollowup={(f) => void submit(f)}
-                onRetry={retry}
-                onFeedback={feedback}
-                onShare={shareThread}
-                onFiled={filed}
-                keir={
-                  t === lastTurn && busy ? (
-                    <KeirWithAlert mood={keirMood} alerting={alerting} avatar size={48} />
-                  ) : undefined
-                }
+              <textarea
+                ref={inputRef}
+                onFocus={() => setTyping(true)}
+                onBlur={() => setTyping(false)}
+                value={question}
+                onChange={(e) => {
+                  setQuestion(e.target.value.slice(0, MAX_QUESTION));
+                  noteActivity();
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    void submit();
+                  }
+                }}
+                rows={turns.length ? 1 : 2}
+                placeholder={turns.length ? "Ask a follow-up" : "Ask Andy"}
+                aria-label="Your question"
+                // 16px on phones: iOS zooms into any focused field smaller than that.
+                className="block min-h-[40px] w-full resize-none bg-transparent px-3 pt-2 text-body-lg text-foreground placeholder:text-muted focus:outline-none sm:text-body"
               />
-            ))}
-          </div>
-        )}
-      </div>
-
-      <form
-        className="px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void submit();
-        }}
-      >
-        <div className="rounded-xl border border-card-border bg-background shadow-sm focus-within:border-primary focus-within:ring-1 focus-within:ring-primary">
-          <div className="flex items-end gap-2 px-3 pt-2.5">
-            <textarea
-              ref={inputRef}
-              onFocus={() => setTyping(true)}
-              onBlur={() => setTyping(false)}
-              value={question}
-              onChange={(e) => {
-                setQuestion(e.target.value.slice(0, MAX_QUESTION));
-                noteActivity();
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  void submit();
-                }
-              }}
-              rows={2}
-              placeholder={turns.length ? "Ask a follow-up" : "Ask about any part of the game"}
-              aria-label="Your question"
-              // 16px on phones: iOS zooms into any focused field smaller than that.
-              className="min-h-[44px] flex-1 resize-none bg-transparent text-body-lg text-foreground sm:text-body placeholder:text-muted focus:outline-none"
-            />
-            {busy ? (
-              <button
-                type="button"
-                onClick={stop}
-                className="mb-1 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-foreground text-background sm:h-8 sm:w-8"
-                aria-label="Stop"
-                title="Stop"
-              >
-                <Icon d={ICONS.stop} />
-              </button>
-            ) : (
-              <button
-                type="submit"
-                disabled={question.trim().length < 5 || !!unavailable}
-                className="mb-1 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-opacity disabled:bg-card-elevated disabled:text-muted sm:h-8 sm:w-8"
-                aria-label="Ask"
-                title="Ask"
-              >
-                <Icon d={ICONS.send} />
-              </button>
-            )}
-          </div>
-          <div className="flex items-center gap-1 border-t border-card-border/60 px-2 py-1.5">
-            <button
-              type="button"
-              onClick={() => {
-                setSharePage(!sharePage);
-                writeFlag(SHARE_KEY, !sharePage);
-              }}
-              aria-pressed={sharePage}
-              title={
-                sharePage
-                  ? "Ask reads this page when you ask. Click to stop."
-                  : "Ask cannot see this page. Click to share it."
-              }
-              className={`inline-flex min-w-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-body-sm ${sharePage ? "text-foreground" : "text-muted"}`}
-            >
-              <Icon d={ICONS.page} className="h-3 w-3 shrink-0" />
-              <span className={`max-w-[9rem] truncate ${sharePage ? "" : "line-through"}`}>
-                {page ? pageLabel(page) : "This page"}
-              </span>
-            </button>
-            <span className="ml-auto flex items-center gap-1">
-              <AskLengthSelect value={length} onChange={setLength} />
-              <select
-                value={mode}
-                onChange={(e) => setMode(e.target.value as ModeId)}
-                aria-label="Answer mode"
-                title={MODES.find((m) => m.id === mode)?.hint}
-                className="rounded-md border border-card-border bg-background px-1.5 py-0.5 text-body-lg text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:text-body-sm"
-              >
-                {MODES.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.label}
-                  </option>
-                ))}
-              </select>
-            </span>
-          </div>
-        </div>
-        <div className="mt-1.5 px-1">
-          <AskUsageLine usage={usage} open={usageOpen} onToggle={() => setUsageOpen(!usageOpen)} />
-          {usageOpen && (
-            <div className="mt-2 rounded-lg border border-card-border/70 bg-card-elevated/30 p-2.5">
-              <AskUsageBars usage={usage} planLabel={planLabel} upgrade={upgrade} />
+              <div className="flex items-center gap-1 px-1.5 pb-1.5">
+                <AndyMenu
+                  label="Answer options"
+                  opens="up"
+                  triggerClassName={headerButton}
+                  trigger={<Icon d={ICONS.plus} />}
+                  items={[
+                    ...(fullPage
+                      ? []
+                      : [
+                          {
+                            label: "Read this page",
+                            checked: sharePage,
+                            onSelect: toggleSharePage,
+                          },
+                        ]),
+                    {
+                      label: "Short answers",
+                      checked: length === "concise",
+                      onSelect: () => setLength(length === "concise" ? "standard" : "concise"),
+                    },
+                  ]}
+                />
+                {lowEnergy && (
+                  <button
+                    type="button"
+                    onClick={() => setView("history")}
+                    className="min-w-0 truncate rounded-md px-1 text-body-sm text-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  >
+                    {lowEnergy}
+                  </button>
+                )}
+                <span className="ml-auto">
+                  {busy ? (
+                    <button
+                      type="button"
+                      onClick={stop}
+                      className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-foreground text-background focus:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:h-8 sm:w-8"
+                      aria-label="Stop"
+                      title="Stop"
+                    >
+                      <Icon d={ICONS.stop} />
+                    </button>
+                  ) : (
+                    <button
+                      type="submit"
+                      disabled={question.trim().length < 5 || !!unavailable}
+                      className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-primary text-primary-foreground transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:bg-card-elevated disabled:text-muted sm:h-8 sm:w-8"
+                      aria-label="Ask"
+                      title="Ask"
+                    >
+                      <Icon d={ICONS.send} />
+                    </button>
+                  )}
+                </span>
+              </div>
             </div>
-          )}
-        </div>
-      </form>
+          </div>
+        </form>
+      </div>
     </div>
   );
 }
