@@ -328,7 +328,7 @@ export function LoginWorldShowcase({
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0 shrink-0">{brand}</div>
             {eraLabel && (
-              <span className="truncate rounded-full border border-white/20 bg-black/35 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-white/90">
+              <span className="truncate rounded-full border border-white/20 bg-black/35 px-2.5 py-1 text-body-sm font-semibold uppercase tracking-[0.12em] text-white/90">
                 {eraLabel}
               </span>
             )}
@@ -339,7 +339,7 @@ export function LoginWorldShowcase({
               key={`banner-copy-${activeSlide.id}-${transitionCount}`}
               className={transitionCount > 0 ? "ahd-atlas-reveal" : ""}
             >
-              <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/80">
+              <div className="flex items-center gap-2 text-body-sm font-semibold uppercase tracking-[0.14em] text-white/80">
                 {activeSlide.flagCode ? (
                   <CountryFlag
                     country={activeSlide.flagCode}
@@ -355,10 +355,7 @@ export function LoginWorldShowcase({
                   {formatSlideNumber(activeIndex)}/{String(count).padStart(2, "0")}
                 </span>
               </div>
-              <p
-                className="mt-1 truncate text-heading font-semibold tracking-tight text-white sm:text-display"
-                style={{ fontFamily: "var(--font-fraunces), Georgia, serif" }}
-              >
+              <p className="mt-1 truncate text-heading font-semibold tracking-tight text-white sm:text-display">
                 {activeSlide.title}
               </p>
               <p className="truncate text-body-sm text-white/80">
@@ -417,7 +414,7 @@ export function LoginWorldShowcase({
       <div className="relative z-10 flex items-center justify-between gap-4">
         <div className="min-w-0">{brand}</div>
         {eraLabel && (
-          <span className="inline-flex shrink-0 items-center gap-2 rounded-full border border-white/15 bg-black/35 px-3.5 py-1.5 text-[12px] font-semibold uppercase tracking-[0.14em] text-white/90 backdrop-blur-md">
+          <span className="inline-flex shrink-0 items-center gap-2 rounded-full border border-white/15 bg-black/35 px-3.5 py-1.5 text-body-sm font-semibold uppercase tracking-[0.14em] text-white/90 backdrop-blur-md">
             <span
               aria-hidden="true"
               className="h-1.5 w-1.5 rounded-full transition-colors duration-700"
@@ -435,7 +432,7 @@ export function LoginWorldShowcase({
           className={transitionCount > 0 ? "ahd-atlas-reveal" : ""}
         >
           <div className="flex flex-wrap items-center gap-3">
-            <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-black/35 px-3 py-1 text-[12px] font-semibold uppercase tracking-[0.14em] text-white/90 backdrop-blur-md">
+            <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-black/35 px-3 py-1 text-body-sm font-semibold uppercase tracking-[0.14em] text-white/90 backdrop-blur-md">
               {activeSlide.flagCode ? (
                 <CountryFlag
                   country={activeSlide.flagCode}
@@ -447,15 +444,12 @@ export function LoginWorldShowcase({
               )}
               {activeSlide.region}
             </span>
-            <span className="font-mono text-[12px] tracking-[0.12em] text-white/65 tabular-nums">
+            <span className="font-mono text-body-sm tracking-[0.12em] text-white/65 tabular-nums">
               {activeSlide.coordinates}
             </span>
           </div>
 
-          <h2
-            className="mt-4 text-[clamp(2.5rem,4vw,4rem)] font-semibold leading-[1.03] tracking-tight text-white drop-shadow-sm"
-            style={{ fontFamily: "var(--font-fraunces), Georgia, serif" }}
-          >
+          <h2 className="mt-4 text-[clamp(2.5rem,4vw,4rem)] font-semibold leading-[1.03] tracking-tight text-white drop-shadow-sm">
             {activeSlide.title}
           </h2>
 
@@ -510,7 +504,7 @@ export function LoginWorldShowcase({
               </button>
             </div>
 
-            <div className="flex items-center gap-2.5 text-[12px] text-white/70">
+            <div className="flex items-center gap-2.5 text-body-sm text-white/70">
               <span className="hidden uppercase tracking-[0.14em] text-white/50 xl:inline">
                 {activeSlide.kind === "nation" ? "Playable nation" : "World institution"}
               </span>
