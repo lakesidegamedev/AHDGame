@@ -11,10 +11,8 @@ import {
 import { TURNS_PER_DAY } from "@/lib/constants/corporationsClient";
 import { loadReachableBooks, reachableBooksFor } from "@/lib/trade/queries/loadReachableBooks";
 import { getDb } from "@/lib/mongodb";
-import {
-  loadWorldBookTotals,
-  withFundedNationalBalances,
-} from "@/lib/market/producerMarket/loadFundedCountryBooks";
+import { withFundedNationalBalances } from "@/lib/market/producerMarket/loadFundedCountryBooks";
+import { getCachedCommodityWorldSnapshot, getCachedWorldBookTotals } from "./commodityDetailCache";
 import { flowsFromWorldMarket, worldSupplyFigures } from "./worldSupplyRules";
 import { fundedReachableBookEntries } from "@/lib/market/producerMarket/fundedCountryViewRules";
 import { getMarketSystemMode, marketAtLeast } from "@/lib/market/featureFlag";
@@ -82,10 +80,7 @@ import {
   sectorPriceLeg,
 } from "@/lib/market/inputDemandRealPhase";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
-import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
-import { statesCollection } from "@/lib/db/repositories/states";
-import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { buildScarcityBreakdown } from "@/lib/market/priceBreakdownRules";
 import { loadPriceCapBasis } from "@/lib/market/priceCapBasisLoad";
@@ -220,15 +215,15 @@ export async function getCommodityDetailData(
   try {
     const includeHeavy = options.includeHeavy ?? true;
     const db = await getDb();
-    // Only the heavy payload renders the map, so the light header request does
-    // not pay for this read.
-    const reachableBooks = includeHeavy ? await loadReachableBooks(db) : null;
     const gameState = await gameStateCollection<{
       _id: string;
       currentTurn?: number;
       worldEpochId?: string;
     }>(db).findOne({ _id: "current" }, { projection: { _id: 1, currentTurn: 1, worldEpochId: 1 } });
     const currentTurn = gameState?.currentTurn ?? 1;
+    // Only the heavy payload renders the map, so the light header request does
+    // not pay for this read. Pass currentTurn so requests share the per-turn cache.
+    const reachableBooks = includeHeavy ? await loadReachableBooks(db, currentTurn) : null;
     const targetTurn = Math.max(1, currentTurn - TURNS_PER_YEAR);
 
     // Parallel fetches
@@ -315,14 +310,15 @@ export async function getCommodityDetailData(
 
     // World supply and demand on the chart: the traded market (the country
     // books, background economy included) on every turn that has one.
-    const historyWorld = worldMarket
-      ? await loadWorldBookTotals(db, {
-          commodities: [commodity],
-          fromTurn: Math.min(...history.map((h) => h.turn)),
-          toTurn: Math.max(...history.map((h) => h.turn)),
-          worldEpochId: gameState?.worldEpochId,
-        })
-      : null;
+    const historyWorld =
+      worldMarket && history.length > 0
+        ? await getCachedWorldBookTotals(db, {
+            commodity,
+            fromTurn: Math.min(...history.map((h) => h.turn)),
+            toTurn: Math.max(...history.map((h) => h.turn)),
+            worldEpochId: gameState?.worldEpochId,
+          })
+        : null;
 
     let allSectors: CommodityDetailSector[] = [];
     let allCorps: Pick<
@@ -340,42 +336,12 @@ export async function getCommodityDetailData(
     >[] = [];
     let allStates: State[] = [];
     if (includeHeavy) {
-      [allSectors, allCorps, allStates] = await Promise.all([
-        corporateSectorsCollection(db)
-          .find({}, { projection: COMMODITY_DETAIL_SECTOR_PROJECTION })
-          .toArray(),
-        corporationsCollection(db)
-          .find({})
-          .project<
-            Pick<
-              Corporation,
-              | "_id"
-              | "name"
-              | "type"
-              | "sequentialId"
-              | "logoUrl"
-              | "countryId"
-              | "countryOwnerId"
-              | "liquidCurrencyCode"
-              | "marketingBudget"
-              | "headquartersState"
-            >
-          >({
-            _id: 1,
-            name: 1,
-            type: 1,
-            sequentialId: 1,
-            logoUrl: 1,
-            countryId: 1,
-            countryOwnerId: 1,
-            liquidCurrencyCode: 1,
-            ...(commodity === "advertising" ? { marketingBudget: 1, headquartersState: 1 } : {}),
-          })
-          .toArray(),
-        statesCollection(db)
-          .find({}, { projection: { _id: 1, countryId: 1 } })
-          .toArray(),
-      ]);
+      ({ allSectors, allCorps, allStates } = await getCachedCommodityWorldSnapshot(
+        db,
+        currentTurn,
+        COMMODITY_DETAIL_SECTOR_PROJECTION,
+        { includeMarketingBudgets: commodity === "advertising" }
+      ));
     }
 
     // Build state → country lookup for client-side aggregation
