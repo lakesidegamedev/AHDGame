@@ -11,21 +11,31 @@ const metric = z
 /** Longest a fresh world may be aged before a proof starts from it. */
 const MOST_AGE = 60;
 
+/** Marks the condensed layout, where each country has a handful of regions. */
+const CONDENSED = "-rp";
+
 export interface WorldName {
-  /** "live", or the seed preset the world is built from. */
+  /** The world before any ageing: "live", "2027-default" or "2027-default-rp". */
   base: string;
+  /** Seed preset the world is built from. Null for live. */
+  preset: string | null;
+  regionMode: "full" | "rp";
   /** Turns the fresh world is played under the current rules before any proof uses it. */
   age: number;
 }
 
-/** Reads "live", "2027-default" or "2027-default@24". Null when it is none of these. */
+/** Reads "live", "2027-default", "2027-default-rp" or an aged "2027-default-rp@24". */
 export function parseWorld(name: string): WorldName | null {
-  if (name === "live") return { base: name, age: 0 };
+  if (name === "live") return { base: name, preset: null, regionMode: "full", age: 0 };
   const [base, turns, ...rest] = name.split("@");
-  if (!base.endsWith("-default") || rest.length > 0) return null;
-  if (turns === undefined) return { base, age: 0 };
-  const age = Number(turns);
-  return Number.isInteger(age) && age >= 1 && age <= MOST_AGE ? { base, age } : null;
+  const regionMode = base.endsWith(CONDENSED) ? "rp" : "full";
+  const preset = regionMode === "rp" ? base.slice(0, -CONDENSED.length) : base;
+  // Only the 2027 seed has a condensed layout; any other would quietly build the full one.
+  if (!preset.endsWith("-default") || rest.length > 0) return null;
+  if (regionMode === "rp" && preset !== "2027-default") return null;
+  const age = turns === undefined ? 0 : Number(turns);
+  if (turns !== undefined && !(Number.isInteger(age) && age >= 1 && age <= MOST_AGE)) return null;
+  return { base, preset, regionMode, age };
 }
 
 const amount = z.number().min(0).max(10);
@@ -50,14 +60,14 @@ export const proofSpecSchema = z
       .array(z.object({ metric, harm: z.enum(["up", "down"]), allow: amount }).strict())
       .max(20)
       .default([]),
-    /** "live", a seed preset such as "2027-default", or an aged one such as "2027-default@24". */
+    /** "live", "2027-default", the condensed "2027-default-rp", or an aged "2027-default-rp@24". */
     worlds: z
       .array(
         z
           .string()
           .max(40)
           .refine((name) => parseWorld(name) !== null, {
-            message: `A world is "live", a seed preset such as "2027-default", or one aged up to ${MOST_AGE} turns such as "2027-default@24"`,
+            message: `A world is "live", a seed preset such as "2027-default", the condensed "2027-default-rp", or one aged up to ${MOST_AGE} turns such as "2027-default-rp@24"`,
           })
       )
       .min(1)
@@ -110,7 +120,10 @@ export function laneCount(
 
 /** Database name for a cached world; Mongo caps names at 63 bytes. */
 export function worldDatabase(world: string, key: string): string {
-  const { base, age } = parseWorld(world) ?? { base: world, age: 0 };
-  if (base === "live") return "econproof_live";
-  return `econproof_seed_${base.split("-")[0]}_${key}${age > 0 ? `_t${age}` : ""}`;
+  const parsed = parseWorld(world);
+  if (!parsed) throw new Error(`Unknown world ${world}`);
+  if (!parsed.preset) return "econproof_live";
+  const layout = parsed.regionMode === "rp" ? "rp" : "";
+  const aged = parsed.age > 0 ? `_t${parsed.age}` : "";
+  return `econproof_seed_${parsed.preset.split("-")[0]}${layout}_${key}${aged}`;
 }

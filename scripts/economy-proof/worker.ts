@@ -13,7 +13,7 @@ import { readTurnReading } from "./readings";
 import type { TurnReading } from "./rules/types";
 
 export type ProofJob =
-  | { kind: "seed"; database: string; preset: string; out: string }
+  | { kind: "seed"; database: string; preset: string; regionMode: "full" | "rp"; out: string }
   | {
       kind: "turns";
       database: string;
@@ -53,7 +53,7 @@ function seededRandom(text: string): () => number {
 const fromSource = <T>(file: string): Promise<T> =>
   import(pathToFileURL(path.join(process.cwd(), "src", file)).href) as Promise<T>;
 
-async function seedWorld(db: Db, preset: string) {
+async function seedWorld(db: Db, preset: string, regionMode: "full" | "rp") {
   const { resetAndBootstrapGameWorld } = await fromSource<
     typeof import("@/lib/admin/resetAndBootstrapGameWorld")
   >("lib/admin/resetAndBootstrapGameWorld.ts");
@@ -61,6 +61,7 @@ async function seedWorld(db: Db, preset: string) {
     db,
     mode: "historical",
     preset,
+    regionMode,
     resetReference: true,
     deleteProfiles: false,
     adminUsername: "ECONOMY PROOF",
@@ -154,7 +155,7 @@ async function main() {
   try {
     const db = client.db(job.database);
     if (job.kind === "seed") {
-      await seedWorld(db, job.preset);
+      await seedWorld(db, job.preset, job.regionMode);
       writeFileSync(job.out, JSON.stringify({ preset: job.preset }));
     } else {
       writeFileSync(job.out, JSON.stringify(await runTurns(db, job)));

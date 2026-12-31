@@ -182,14 +182,14 @@ async function ensureWorld(
   commit: string,
   source: string
 ): Promise<{ database: string; stamp: WorldStamp }> {
-  const { base, age } = parseWorld(world)!;
+  const { base, preset, regionMode, age } = parseWorld(world)!;
   // An aged world also depends on the rules that aged it.
-  const key = base === "live" ? "" : seedKey(commit) + (age > 0 ? `_${commit.slice(0, 8)}` : "");
+  const key = !preset ? "" : seedKey(commit) + (age > 0 ? `_${commit.slice(0, 8)}` : "");
   const database = worldDatabase(world, key);
   const cached = await readStamp(client, database);
   // A build cut short while cloning can carry the stamp of the world it was cloned from.
   if (cached?.world === world) return { database, stamp: cached };
-  if (base === "live") return { database, stamp: await captureLive(client) };
+  if (!preset) return { database, stamp: await captureLive(client) };
   const out = path.join(folder("logs"), `${database}.json`);
   const log = path.join(folder("logs"), `${database}.log`);
   if (age > 0) {
@@ -199,7 +199,7 @@ async function ensureWorld(
     await runWorker(source, { kind: "turns", database, turns: age, salt: "age", out }, log);
   } else {
     await client.db(database).dropDatabase();
-    await runWorker(source, { kind: "seed", database, preset: base, out }, log);
+    await runWorker(source, { kind: "seed", database, preset, regionMode, out }, log);
   }
   const state = await client
     .db(database)

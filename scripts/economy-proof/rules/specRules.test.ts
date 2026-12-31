@@ -48,13 +48,24 @@ describe("laneCount", () => {
 });
 
 describe("parseWorld", () => {
-  it("reads live, fresh and aged worlds and nothing else", () => {
-    expect(parseWorld("live")).toEqual({ base: "live", age: 0 });
-    expect(parseWorld("2027-default")).toEqual({ base: "2027-default", age: 0 });
-    expect(parseWorld("2027-default@24")).toEqual({ base: "2027-default", age: 24 });
-    for (const bad of ["live@3", "2027", "2027-default@0", "2027-default@1.5", "2027-default@24@2"])
-      expect(parseWorld(bad)).toBeNull();
+  it("reads live, fresh, condensed and aged worlds", () => {
+    expect(parseWorld("live")).toMatchObject({ preset: null, age: 0 });
+    expect(parseWorld("2027-default")).toMatchObject({ preset: "2027-default", age: 0 });
+    expect(parseWorld("2027-default-rp@24")).toEqual({
+      base: "2027-default-rp",
+      preset: "2027-default",
+      regionMode: "rp",
+      age: 24,
+    });
   });
+  it.each([
+    "live@3",
+    "2027",
+    "1991-default-rp",
+    "2027-default@0",
+    "2027-default@1.5",
+    "2027-default@",
+  ])("refuses %s", (name) => expect(parseWorld(name)).toBeNull());
 });
 
 describe("withDerived", () => {
@@ -71,7 +82,8 @@ describe("withDerived", () => {
 
 describe("worldDatabase", () => {
   it("keeps an aged world apart from the fresh one it grew from", () => {
-    expect(worldDatabase("2027-default@24", "a")).not.toBe(worldDatabase("2027-default", "a"));
+    const names = ["2027-default", "2027-default@24", "2027-default-rp", "2027-default-rp@24"];
+    expect(new Set(names.map((name) => worldDatabase(name, "a"))).size).toBe(4);
   });
 
   it("keeps a changed seed apart from the old one", () => {
