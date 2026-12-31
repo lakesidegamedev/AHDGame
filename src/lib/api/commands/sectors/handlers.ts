@@ -79,7 +79,6 @@ type CachedCorpInfo = {
     | "caretakerCeo"
     | "countryOwnerId"
     | "ownershipState"
-    | "countryId"
   >;
 
 type CachedSectorEntry = {
@@ -204,7 +203,6 @@ async function loadPublicSectorsSnapshot(db: Db): Promise<PublicSectorsSnapshot>
             caretakerCeo: 1,
             countryOwnerId: 1,
             ownershipState: 1,
-            countryId: 1,
           })
           .toArray()
       : [];

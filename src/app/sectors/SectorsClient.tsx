@@ -389,7 +389,7 @@ function SectorCard({ sector, view }: { sector: SectorRow; view: SectorView }) {
                 {sector.sectorTypeLabel}
               </Link>
               {sector.mothballed && (
-                <span className="rounded bg-warning/15 px-1.5 py-0.5 text-[11px] font-medium text-warning">
+                <span className="rounded bg-warning/15 px-1.5 py-0.5 text-body-sm font-medium text-warning">
                   Mothballed
                 </span>
               )}

@@ -17,8 +17,8 @@ export const NPP_DISTRESSED_LISTING_BOOK_DISCOUNT = 0.65;
 
 export type NppListingSellerLike = Pick<
   Corporation,
-  "ceoType" | "caretakerCeo" | "countryOwnerId" | "ownershipState" | "liquidCurrencyCode"
-> & { countryId?: string | null };
+  "ceoType" | "caretakerCeo" | "countryOwnerId" | "ownershipState"
+> & { countryId?: string | null; liquidCurrencyCode?: string | null };
 
 export type NppListingSectorLike = Pick<
   CorporateSector,
@@ -58,7 +58,7 @@ export function isRepriceableNppListing(
  */
 export function computeNppListingFloor(args: {
   sector: Omit<NppListingSectorLike, "forSale">;
-  seller: Pick<Corporation, "liquidCurrencyCode"> & { countryId?: string | null };
+  seller: { countryId?: string | null; liquidCurrencyCode?: string | null };
   hostFxRate: number;
   plantsEnabled: boolean;
   bookDiscount?: number;
