@@ -21,6 +21,7 @@ export function balanceSheetSegments(
     ["bond", "Bond holdings", a.bondHoldingsValue],
     ["fund", "Index fund holdings", a.fundHoldingsValue],
     ["imf", "IMF facility loans", a.imfFacilityReceivablesValue],
+    ["construction", "Under construction", a.constructionInProgressValue],
     ["tech", "Technology", a.techAssetValue],
     ["other", "Other estimated assets", a.otherAssetValue],
   ];
