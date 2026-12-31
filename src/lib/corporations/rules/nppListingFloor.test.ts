@@ -9,7 +9,7 @@ import {
 const nppSeller = {
   ceoType: "npp" as const,
   liquidCurrencyCode: "USD" as const,
-  countryId: "us" as const,
+  countryId: "US" as const,
 };
 
 const baseListing = {
@@ -23,7 +23,9 @@ const baseListing = {
 describe("nppListingFloor", () => {
   it("only allows repricing private non-foreclosed NPP listings", () => {
     expect(isRepriceableNppListing(nppSeller, baseListing)).toBe(true);
-    expect(isRepriceableNppListing({ ...nppSeller, ceoType: "player" }, baseListing)).toBe(false);
+    expect(isRepriceableNppListing({ ...nppSeller, ceoType: "character" }, baseListing)).toBe(
+      false
+    );
     expect(
       isRepriceableNppListing({ ...nppSeller, ownershipState: "stateOwned" }, baseListing)
     ).toBe(false);
@@ -39,7 +41,7 @@ describe("nppListingFloor", () => {
       effectiveProfitMargin: 20,
       profitMargin: 20,
       currentGrowthCost: 0,
-      countryId: "us" as const,
+      countryId: "US" as const,
       capacityBookAnchor: 500_000,
     };
 
@@ -73,7 +75,7 @@ describe("nppListingFloor", () => {
       effectiveProfitMargin: -10,
       profitMargin: 25,
       currentGrowthCost: 0,
-      countryId: "us" as const,
+      countryId: "US" as const,
       capacityBookAnchor: 500_000,
     };
 
@@ -99,7 +101,7 @@ describe("nppListingFloor", () => {
         effectiveProfitMargin: 10,
         profitMargin: 10,
         currentGrowthCost: 0,
-        countryId: "us" as const,
+        countryId: "US" as const,
         capacityBookAnchor: 500_000,
       },
       hostFxRate: 1,
@@ -109,7 +111,7 @@ describe("nppListingFloor", () => {
     expect(nppResult.priceAnchor).toBe(highListing.priceAnchor);
 
     const playerResult = effectiveNppListingPrice({
-      seller: { ...nppSeller, ceoType: "player" },
+      seller: { ...nppSeller, ceoType: "character" },
       sector: {
         forSale: baseListing,
         revenue: 50_000_000,
@@ -117,7 +119,7 @@ describe("nppListingFloor", () => {
         effectiveProfitMargin: 30,
         profitMargin: 30,
         currentGrowthCost: 0,
-        countryId: "us" as const,
+        countryId: "US" as const,
         capacityBookAnchor: 500_000,
       },
       hostFxRate: 1,
