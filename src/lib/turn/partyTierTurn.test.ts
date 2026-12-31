@@ -18,6 +18,28 @@ function setParties(db: MockDb, parties: Array<Record<string, unknown>>) {
     toArray: async () => parties,
   } as never);
 }
+function setStates(db: MockDb, rows: Array<Record<string, unknown>>) {
+  db.collectionMocks["states"]!.find.mockReturnValue({
+    toArray: async () => rows,
+  } as never);
+}
+const UK_REGION_IDS = [
+  "ENG",
+  "SCT",
+  "WLS",
+  "NIR",
+  "EAN",
+  "EM",
+  "LON",
+  "NEA",
+  "NW",
+  "SE",
+  "SW",
+  "WM",
+];
+function ukStates() {
+  return UK_REGION_IDS.map((_id) => ({ _id, countryId: "UK" }));
+}
 
 // UK: 12 regions → graduation 4, demotion 8.
 function ukOrgRows(partyId: string, regionsAtPct: Array<[string, number]>) {
@@ -38,10 +60,12 @@ describe("processPartyTierTurn", () => {
     db = createMockDb();
     db.collection("politicalParties");
     db.collection("statePartyOrg");
+    db.collection("states");
     const { getDb } = await import("@/lib/mongodb");
     vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
     setParties(db, []);
     setOrgRows(db, []);
+    setStates(db, ukStates());
   });
 
   it("promotes a Minor party that reaches 20% Org in ⌈regions/3⌉ regions", async () => {
@@ -183,6 +207,110 @@ describe("processPartyTierTurn", () => {
     setOrgRows(db, ukOrgRows("1", [["ENG", 15]]));
     expect((await processPartyTierTurn(50 + MAJOR_DEMOTION_GRACE_TURNS - 4, now)).demoted).toBe(0);
     expect((await processPartyTierTurn(50 + MAJOR_DEMOTION_GRACE_TURNS, now)).demoted).toBe(1);
+  });
+
+  it("uses the regions seeded in the world: clears a warning on a one-region country", async () => {
+    const id = new ObjectId();
+    setStates(db, [{ _id: "BR_ALL", countryId: "BR" }]);
+    setParties(db, [
+      {
+        _id: id,
+        sequentialId: 1,
+        countryId: "BR",
+        tier: "major",
+        isDefault: true,
+        politicalStrength: 280,
+        majorDemotionWarning: { startedTurn: 2 },
+      },
+    ]);
+    setOrgRows(db, [{ countryId: "BR", stateId: "BR_ALL", partyId: "1", organization: 29.3 }]);
+
+    const r = await processPartyTierTurn(72, now);
+    expect(r.warningsCleared).toBe(1);
+    expect(r.demoted).toBe(0);
+    const call = db.collectionMocks["politicalParties"]!.bulkWrite.mock.calls[0]![0] as Array<{
+      updateOne: {
+        update: { $set?: Record<string, unknown>; $unset?: Record<string, unknown> };
+      };
+    }>;
+    expect(call[0].updateOne.update.$unset?.majorDemotionWarning).toBeDefined();
+    expect(call[0].updateOne.update.$set?.tier).toBeUndefined();
+  });
+
+  it("uses the regions seeded in the world: US four-region graduation clears a warning", async () => {
+    const id = new ObjectId();
+    setStates(db, [
+      { _id: "US_MW", countryId: "US" },
+      { _id: "US_NE", countryId: "US" },
+      { _id: "US_S", countryId: "US" },
+      { _id: "US_W", countryId: "US" },
+    ]);
+    setParties(db, [
+      {
+        _id: id,
+        sequentialId: 1,
+        countryId: "US",
+        tier: "major",
+        isDefault: true,
+        politicalStrength: 280,
+        majorDemotionWarning: { startedTurn: 2 },
+      },
+    ]);
+    setOrgRows(
+      db,
+      ["US_MW", "US_NE", "US_S", "US_W"].map((stateId) => ({
+        countryId: "US",
+        stateId,
+        partyId: "1",
+        organization: 30,
+      }))
+    );
+
+    const r = await processPartyTierTurn(72, now);
+    expect(r.warningsCleared).toBe(1);
+  });
+
+  it("clears a stale warning for a country with no seeded regions", async () => {
+    const id = new ObjectId();
+    setStates(db, []);
+    setParties(db, [
+      {
+        _id: id,
+        sequentialId: 1,
+        countryId: "CA",
+        tier: "major",
+        isDefault: true,
+        politicalStrength: 280,
+        majorDemotionWarning: { startedTurn: 2 },
+      },
+    ]);
+    setOrgRows(db, []);
+
+    const r = await processPartyTierTurn(72, now);
+    expect(r.warningsCleared).toBe(1);
+    const call = db.collectionMocks["politicalParties"]!.bulkWrite.mock.calls[0]![0] as Array<{
+      updateOne: { update: { $unset?: Record<string, unknown> } };
+    }>;
+    expect(call[0].updateOne.update.$unset?.majorDemotionWarning).toBeDefined();
+  });
+
+  it("graduates a Minor party on a one-region country at 20% Org", async () => {
+    const id = new ObjectId();
+    setStates(db, [{ _id: "BR_ALL", countryId: "BR" }]);
+    setParties(db, [
+      {
+        _id: id,
+        sequentialId: 3,
+        countryId: "BR",
+        tier: "minor",
+        isDefault: true,
+        politicalStrength: 100,
+      },
+    ]);
+    setOrgRows(db, [{ countryId: "BR", stateId: "BR_ALL", partyId: "3", organization: 21 }]);
+
+    const r = await processPartyTierTurn(72, now);
+    expect(r.promoted).toBe(1);
   });
 
   it("makes no write when nothing changes", async () => {
