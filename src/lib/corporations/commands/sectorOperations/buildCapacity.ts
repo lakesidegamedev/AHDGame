@@ -9,9 +9,23 @@ import {
   prepareStrategyBuildSite,
   strategyBuildSiteIdentity,
 } from "./strategyBuildSite";
-import { loadWholePlantsOn } from "@/lib/corporations/wholePlants/stage";
-import { loadPlantBuildPriceScale } from "@/lib/corporations/plantBuildPriceScale";
-import { loadCapexLiveBomContext } from "@/lib/corporations/capexLiveBom";
+import {
+  loadBatchGameConfig,
+  loadBuildCeoAcumen,
+  loadBuildCorpFxRate,
+  loadBuildFundedBook,
+  loadBuildGameState,
+  loadBuildHostMetrics,
+  loadBuildLegacyTech,
+  loadBuildOperatingReserve,
+  loadBuildPricingContexts,
+  loadBuildRetailTransition,
+  loadBuildStateCountry,
+  loadBuildStrengthUpkeepStage,
+  loadBuildWholePlantsOn,
+  observeCapacityDecision,
+  type CapacityBuildBatchContext,
+} from "./capacityBuildBatchContext";
 import { pacedBuildTurns, queuedUndeliveredUnitsTotal } from "@/lib/corporations/rules/capexPacing";
 import {
   CAPEX_ESCROW_BUFFER_RATE,
@@ -68,7 +82,6 @@ import {
   type OperatingReserveQuote,
 } from "@/lib/corporations/operatingReserveGuard";
 import { getEffectiveStrategyRates } from "@/lib/constants/sectorStrategies";
-import { loadFundedBuildDemand } from "@/lib/corporations/loadFundedBuildDemand";
 import {
   demandAdjustedSharePercent,
   shareCoverages,
@@ -89,15 +102,12 @@ import {
   loadCommodityDominanceContext,
 } from "@/lib/corporations/commodityDominanceContext";
 import { resolveCountryPrimeRate } from "@/lib/corporations/sectorGrowthCost";
-import { NEUTRAL_STAT } from "@/lib/stats/statsConstants";
 import { logEconomicAction } from "@/lib/corporations/economicActionLog";
 import { emitBuildCapexTx } from "@/lib/corporations/capexTxLog";
-import { recordCapacityDecisionBestEffort } from "@/lib/corporations/capacityDecisionTelemetry/persistence";
 import { classifyCorporationManagement } from "@/lib/corporations/balanceAudit/rules";
 import { getMarketSystemMode, isMarketSystemMode, marketAtLeast } from "@/lib/market/featureFlag";
 import { STARTING_YEAR, TURNS_PER_YEAR } from "@/lib/constants/turnTime";
-import { loadStrengthUpkeepStage, upkeptDominanceShield } from "@/lib/corporations/strengthUpkeep";
-import { loadLegacyTechContext } from "@/lib/corporations/techTree/legacyTechContext";
+import { upkeptDominanceShield } from "@/lib/corporations/strengthUpkeep";
 import {
   CAPACITY_BUILD_CANCEL_REFUND,
   CAPACITY_BUILD_TURNS,
@@ -115,12 +125,7 @@ import {
   retailDemandTransitionTurnsRemaining,
 } from "@/lib/market/retailDemandTransition";
 
-import { charactersCollection } from "@/lib/db/repositories/characters";
-import { gameStateCollection } from "@/lib/db/repositories/gameState";
-import { statesCollection } from "@/lib/db/repositories/states";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
-import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
-import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
 
 /**
  * Sector capacity commands (plants tier, P3a of the buildable-sectors plan).
@@ -644,23 +649,15 @@ interface CapacityContext {
 async function loadCapacityContext(
   db: Db,
   corporation: Corporation,
-  sector: CorporateSector
+  sector: CorporateSector,
+  batchContext?: CapacityBuildBatchContext
 ): Promise<CapacityContext> {
-  const gameState = await gameStateCollection(db).findOne({ _id: "current" });
+  const gameState = await loadBuildGameState(db, batchContext);
   const currentTurn = gameState?.currentTurn ?? 0;
   const currentYear =
     gameState?.currentYear ??
     STARTING_YEAR + Math.floor((Math.max(1, currentTurn) - 1) / TURNS_PER_YEAR);
-
-  // `countryId` keys the build's prime rate and the
-  // action-log country, so it must be the country the STATE is in, never the
-  // corporation's domicile. The state is read UNCONDITIONALLY and preferred over
-  // the sector's stored value, matching `getSectorOperatingCountryId`: a stale
-  // stored `countryId` from a region changing hands is exactly that case.
-  const sectorState = await statesCollection(db).findOne(
-    { _id: sector.stateId },
-    { projection: { countryId: 1 } }
-  );
+  const sectorState = await loadBuildStateCountry(db, sector.stateId, batchContext);
   // No guard on the result: `CorporateSector.countryId` and
   // `Corporation.countryId` are both required, so the chain always resolves,
   // and the sibling `setSectorGrowth` carries no guard either.
@@ -771,6 +768,8 @@ export interface PlaceCapacityBuildInput {
   financing?: CapacityBuildFinancing;
   /** Build past the operating reserve; the CEO confirmed it. */
   overrideOperatingReserve?: boolean;
+  /** Optional per-request cache and telemetry sink for bulk builds. */
+  batchContext?: CapacityBuildBatchContext;
 }
 
 /**
@@ -802,7 +801,9 @@ export async function placeCapacityBuild(
     now,
     corpCurrencyCode,
     eraUnitScale,
-  } = await loadCapacityContext(db, corporation, sourceSector);
+  } = await loadCapacityContext(db, corporation, sourceSector, input.batchContext);
+  const batchContext = input.batchContext;
+  const batchConfig = batchContext ? await loadBatchGameConfig(db, batchContext) : undefined;
   const investmentSanction = await checkForeignInvestmentSanctions(db, {
     ownerCountryId: corporation.countryId,
     hostCountryId: countryId,
@@ -849,15 +850,7 @@ export async function placeCapacityBuild(
   const buildQueue = newSite ? [] : queue;
 
   if (sector.sectorType === "retail") {
-    const transition = await gameConfigCollection(db).findOne(
-      { _id: "default" },
-      {
-        projection: {
-          retailDemandTransitionStartTurn: 1,
-          retailDemandTransitionTurns: 1,
-        },
-      }
-    );
+    const transition = await loadBuildRetailTransition(db, batchContext, batchConfig);
     if (retailCapacityExpansionPaused(transition, currentTurn)) {
       const remaining = retailDemandTransitionTurnsRemaining(transition, currentTurn);
       return fail(
@@ -898,7 +891,7 @@ export async function placeCapacityBuild(
 
   const { units, preview } = input;
   // Whole plants: an order is a whole number of plants and delivers them whole.
-  const wholePlants = await loadWholePlantsOn(db);
+  const wholePlants = await loadBuildWholePlantsOn(db, batchContext, batchConfig);
   const plantUnits = plantSizeForSector(sector);
   if (wholePlants && !isWholePlantOrder(units, plantUnits))
     return fail(
@@ -934,22 +927,13 @@ export async function placeCapacityBuild(
     sector.transitionStartTurn,
     currentTurn
   ).supply;
-  const fundedBook = await loadFundedBuildDemand(db);
+  const fundedBook = await loadBuildFundedBook(db, gameState, batchContext);
   const shareCoverage = shareCoverages(fundedBook?.rows(buildSupply, sector.stateId, countryId));
-  const ceoChar = corporation.ceoId
-    ? await charactersCollection(db).findOne(
-        { _id: corporation.ceoId },
-        { projection: { "stats.businessAcumen": 1 } }
-      )
-    : null;
-  const ceoAcumen = ceoChar?.stats?.businessAcumen ?? NEUTRAL_STAT;
+  const ceoAcumen = await loadBuildCeoAcumen(db, corporation.ceoId, batchContext);
   // Host price level: the sector's OWN state's cost-of-living index, so where
   // you build changes what it costs. Absent metrics ⇒ neutral 1.0 (see
   // `hostBuildPriceIndex`).
-  const hostMetrics = await macroMetricsCollection(db).findOne(
-    { _id: sector.stateId },
-    { projection: { "economic.costOfLiving": 1 } }
-  );
+  const hostMetrics = await loadBuildHostMetrics(db, sector.stateId, batchContext);
   const hostCostOfLivingIndex = hostMetrics?.economic?.costOfLiving?.value ?? null;
   // Tech-tree growth-cost reduction, re-homed onto the build price (it bought
   // nothing under plants, where the growth slider is vestigial). Scoped to the
@@ -959,17 +943,15 @@ export async function placeCapacityBuild(
     unlockedTechNodeIds: corporation.unlockedTechNodeIds,
     techDecadeLane: corporation.techDecadeLane,
   };
-  const legacyTech = await loadLegacyTechContext(db);
+  const legacyTech = await loadBuildLegacyTech(db, gameState, batchContext, batchConfig);
   const techBuildEffects = getSectorTechEffects(techView, sector.sectorType, legacyTech);
   const techBuildCostMultiplier = techBuildEffects?.growthCostMultiplier ?? 1;
-  // Strength upkeep: from its shield stage the dominance shield counts only
-  // current and previous decade techs and is capped at 50%.
   const techDominanceShield = techBuildEffects
     ? upkeptDominanceShield(
         techView,
         sector.sectorType,
         currentYear,
-        await loadStrengthUpkeepStage(db),
+        await loadBuildStrengthUpkeepStage(db, batchContext, batchConfig),
         legacyTech
       )
     : 0;
@@ -987,14 +969,16 @@ export async function placeCapacityBuild(
     ? commodityDominanceFor(commodityDominanceCtx, units)
     : null;
 
-  const [buildPriceScale, capexLiveBom] = await Promise.all([
-    loadPlantBuildPriceScale(db),
-    loadCapexLiveBomContext(db, {
+  const [buildPriceScale, capexLiveBom] = await loadBuildPricingContexts(
+    db,
+    batchContext,
+    batchConfig,
+    {
       currentTurn,
       eraUnitScale,
       countryId,
-    }),
-  ]);
+    }
+  );
   const liveBomPriceIndex = capexLiveBom.liveBomPriceIndexOf(sector.sectorType);
 
   // Measure the largest incumbent's local share in this (state, sector) cell
@@ -1077,7 +1061,7 @@ export async function placeCapacityBuild(
         })
       : null;
   const orderCostAnchor = materialInit ? materialInit.costPaidAnchor : cost.totalAnchor;
-  const corpFxRate = await getCorpFxRate(db, corporation);
+  const corpFxRate = await loadBuildCorpFxRate(db, corporation, batchContext);
   const spread = corpToSectorCountrySpread(corporation, countryId, orderCostAnchor);
   const totalCostAnchor = orderCostAnchor + spread.spreadAnchor;
   const totalCostLocal = anchorToCorpLiquidCapital(totalCostAnchor, corporation, corpFxRate);
@@ -1113,29 +1097,40 @@ export async function placeCapacityBuild(
     stage: "quote" | "order",
     outcome: "quoted" | "placed" | "queue_full" | "insufficient_cash" | "concurrent_change"
   ) =>
-    recordCapacityDecisionBestEffort(db, currentTurn, {
-      actor: "player",
-      cohort,
-      stage,
-      outcome,
-      marketSharePct,
-      competitorCount: competitorCount ?? 0,
-      rawDominanceMultiplier: Math.max(
-        getDominanceGrowthCostMultiplier(marketSharePct),
-        getNationalDominanceGrowthCostMultiplier(nationalMarketSharePct)
-      ),
-      dominanceDensityFactor: dominanceDensityFactor(competitorCount),
-      dominanceMultiplier: cost.dominanceMultiplier,
-      unitPriceAnchor: cost.unitPriceAnchor,
-      cashHeadroomAnchor: corpCapitalAnchor - totalCostAnchor,
-      requestedUnits: units,
-    });
+    observeCapacityDecision(
+      db,
+      currentTurn,
+      {
+        actor: "player",
+        cohort,
+        stage,
+        outcome,
+        marketSharePct,
+        competitorCount: competitorCount ?? 0,
+        rawDominanceMultiplier: Math.max(
+          getDominanceGrowthCostMultiplier(marketSharePct),
+          getNationalDominanceGrowthCostMultiplier(nationalMarketSharePct)
+        ),
+        dominanceDensityFactor: dominanceDensityFactor(competitorCount),
+        dominanceMultiplier: cost.dominanceMultiplier,
+        unitPriceAnchor: cost.unitPriceAnchor,
+        cashHeadroomAnchor: corpCapitalAnchor - totalCostAnchor,
+        requestedUnits: units,
+      },
+      batchContext
+    );
 
   // Operating reserve: a build may not leave less than a few turns of the
   // plants' running bills unless the CEO confirms it. A financed build is held
   // to it for the part the lender does not fund: that part still comes out of
   // the running cash.
-  const reserveInputs = await loadOperatingReserve(db, corporation._id, currentTurn);
+  const reserveInputs = await loadBuildOperatingReserve(
+    db,
+    corporation._id,
+    currentTurn,
+    batchContext,
+    batchConfig
+  );
   const cashPortionAnchor = input.financing
     ? Math.max(
         0,
@@ -1184,6 +1179,9 @@ export async function placeCapacityBuild(
       costAnchor: Math.round(orderCostAnchor),
       totalCostAnchor,
       affordable: corpCapitalAnchor >= totalCostAnchor,
+      affordableAfterReserve: reserveCheck
+        ? reserveCheck.ok
+        : corpCapitalAnchor >= cashPortionAnchor,
       totalCostLocal,
       collateralCostLocal,
       currency: corpCurrencyCode,

@@ -324,7 +324,7 @@ export async function buyListedSector(request: Request, { params }: RouteParams)
       if (existingBuyerSector && hasProtectedConstructionProperty(existingBuyerSector))
         return errorResponse(
           409,
-          "The buyer's existing site has an unfinished secured obligation."
+          "Your existing site in this state has an active secured construction loan. Repay or finish it before merging another site here."
         );
 
       const priceAnchor = sector.forSale.priceAnchor;
