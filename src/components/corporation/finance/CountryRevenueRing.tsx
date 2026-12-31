@@ -84,10 +84,13 @@ export function CountryRevenueRing({
           <thead>
             <tr>
               <Th>Country</Th>
-              <Th align="right">Plants</Th>
+              <Th align="right">Sectors</Th>
               <Th align="right">Revenue</Th>
               <Th align="right">Share</Th>
-              <Th align="right" title="Revenue less the costs and tax of this country's own plants">
+              <Th
+                align="right"
+                title="Revenue less the costs and tax of this country's own sectors"
+              >
                 Result
               </Th>
             </tr>

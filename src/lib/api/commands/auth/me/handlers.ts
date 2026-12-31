@@ -100,6 +100,17 @@ export const GET = withNoStore(async () => {
       });
     }
     const isPreview = payload.readOnlyPreview === true;
+    if (payload.previewSeat === true) {
+      // A seat preview shows the game as this seat sees it, not who holds it.
+      user = {
+        ...user,
+        email: "",
+        googleEmail: undefined,
+        googleName: undefined,
+        appleEmail: undefined,
+        patreonUserId: undefined,
+      };
+    }
     if (
       !isPreview &&
       isAuthMigrationFenced(user) &&

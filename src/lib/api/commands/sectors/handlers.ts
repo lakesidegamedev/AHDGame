@@ -27,6 +27,8 @@ import {
 import { readCorpEconomicAnchor } from "@/lib/currency/corpEconomyFields";
 import { loadCountryPresentationOverrides } from "@/lib/country/countryIdentity";
 import { loadWorldPreset } from "@/lib/currency/gdpAnchorRate";
+import { effectiveNppListingPrice } from "@/lib/corporations/rules/nppListingFloor";
+import { getMarketSystemModeForDb, marketAtLeast } from "@/lib/market/featureFlag";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
@@ -58,6 +60,7 @@ type SectorRow = {
   workers: number | null;
   forSale: boolean;
   forSalePrice: number | null;
+  mothballed: boolean;
 };
 
 type CachedCorpInfo = {
@@ -66,7 +69,17 @@ type CachedCorpInfo = {
   sequentialId?: number;
   logoUrl?: string;
 } & CorpCapitalCurrencyInfo &
-  Pick<Corporation, "isPrivate" | "userId" | "ceoId" | "ceoType" | "ceoVacant" | "caretakerCeo">;
+  Pick<
+    Corporation,
+    | "isPrivate"
+    | "userId"
+    | "ceoId"
+    | "ceoType"
+    | "ceoVacant"
+    | "caretakerCeo"
+    | "countryOwnerId"
+    | "ownershipState"
+  >;
 
 type CachedSectorEntry = {
   id: string;
@@ -85,6 +98,7 @@ type CachedSectorEntry = {
   growthRate: number | null;
   forSale: boolean;
   forSalePrice: number | null;
+  mothballed: boolean;
 };
 
 type PublicSectorsSnapshot = {
@@ -120,7 +134,7 @@ export function resetSectorsSnapshotCacheForTests(db?: Db): void {
 }
 
 async function loadPublicSectorsSnapshot(db: Db): Promise<PublicSectorsSnapshot> {
-  const [states, preset, overrides, fxByCurrency, ownedSectors] = await Promise.all([
+  const [states, preset, overrides, fxByCurrency, ownedSectors, marketMode] = await Promise.all([
     statesCollection(db)
       .find({})
       .project<{ _id: string; name: string; countryId: CountryId }>({
@@ -142,15 +156,22 @@ async function loadPublicSectorsSnapshot(db: Db): Promise<PublicSectorsSnapshot>
             countryId: 1,
             corporationId: 1,
             revenue: 1,
+            realizedRevenue: 1,
+            profitMargin: 1,
             effectiveProfitMargin: 1,
+            currentGrowthCost: 1,
             currentGrowthRate: 1,
             growthRate: 1,
+            capacityBookAnchor: 1,
+            mothballed: 1,
             forSale: 1,
           },
         }
       )
       .toArray(),
+    getMarketSystemModeForDb(db),
   ]);
+  const plantsEnabled = marketAtLeast(marketMode, "plants");
 
   const stateMap = new Map(states.map((s) => [s._id, s]));
   const countriesWithStates = new Set(states.map((s) => s.countryId));
@@ -180,6 +201,8 @@ async function loadPublicSectorsSnapshot(db: Db): Promise<PublicSectorsSnapshot>
             ceoType: 1,
             ceoVacant: 1,
             caretakerCeo: 1,
+            countryOwnerId: 1,
+            ownershipState: 1,
           })
           .toArray()
       : [];
@@ -194,17 +217,26 @@ async function loadPublicSectorsSnapshot(db: Db): Promise<PublicSectorsSnapshot>
     const corp = corpMap.get(s.corporationId.toString());
     const hostCountryId = hostCountryOf(s.stateId, s.countryId, corp?.countryId);
     const rawRevenue = Math.round(s.revenue);
+    const hostFxRate = fxRateForSectorHostFromMap(
+      { countryId: hostCountryId },
+      corp,
+      fxByCurrency as ReadonlyMap<CurrencyCode, number>
+    );
     const rawRevenueAnchor = Math.round(
       readCorpEconomicAnchor(
         s.revenue,
         resolveSectorHostCurrencyCode({ countryId: hostCountryId }, corp),
-        fxRateForSectorHostFromMap(
-          { countryId: hostCountryId },
-          corp,
-          fxByCurrency as ReadonlyMap<CurrencyCode, number>
-        )
+        hostFxRate
       )
     );
+    const effectivePrice = s.forSale
+      ? effectiveNppListingPrice({
+          seller: corp,
+          sector: s,
+          hostFxRate,
+          plantsEnabled,
+        }).priceAnchor
+      : null;
     const entry: CachedSectorEntry = {
       id: s._id.toString(),
       sectorType: s.sectorType,
@@ -221,7 +253,8 @@ async function loadPublicSectorsSnapshot(db: Db): Promise<PublicSectorsSnapshot>
       margin: s.effectiveProfitMargin ?? null,
       growthRate: s.currentGrowthRate ?? s.growthRate ?? null,
       forSale: !!s.forSale,
-      forSalePrice: s.forSale?.priceAnchor ?? null,
+      forSalePrice: effectivePrice,
+      mothballed: s.mothballed === true,
     };
     allEntries.push(entry);
     ownedCountByCountry.set(hostCountryId, (ownedCountByCountry.get(hostCountryId) ?? 0) + 1);
@@ -357,6 +390,7 @@ async function handleGET(request: Request) {
           workers: null,
           forSale: entry.forSale,
           forSalePrice: entry.forSalePrice,
+          mothballed: entry.mothballed,
         });
       }
     }

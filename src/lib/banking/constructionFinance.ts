@@ -95,11 +95,15 @@ async function prepareConstructionRequest(
   if (claim && claim.claimId !== claimId && !["released", "cancelled"].includes(claim.status))
     return { ok: false, error: "Repay or cancel the sector's existing construction finance first" };
   if (claim?.claimId !== claimId) {
-    if (
-      !Number.isFinite(input.maximumCostLocal) ||
-      input.maximumCostLocal < input.constructionCostLocal
-    )
-      return { ok: false, error: "Construction quote changed or the queue is full" };
+    if (!Number.isFinite(input.maximumCostLocal)) {
+      return { ok: false, error: "Get a valid construction quote before financing this build" };
+    }
+    if (input.maximumCostLocal < input.constructionCostLocal) {
+      return {
+        ok: false,
+        error: `Construction cost (${input.constructionCostLocal.toLocaleString()}) exceeds your quoted maximum (${input.maximumCostLocal.toLocaleString()}). Refresh the quote and retry.`,
+      };
+    }
     const previousClaimId = claim?.claimId;
     if (
       previousClaimId &&
