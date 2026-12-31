@@ -239,3 +239,26 @@ it("projects bond coupon tax on coupons actually received under the treasury cas
   // projection expresses the same receipts basis in daily display units.
   expect(projected.bondCouponFederalTaxLocal).toBe(Math.round(500 * 0.3 * 24));
 });
+
+it("values sites as the share price does and counts plants still being built", async () => {
+  const fixture = input([-100], 0);
+  const [row] = fixture.sectorDetails;
+  fixture.restatement.corpRate = 2;
+  fixture.fxByCurrency.set("USD", 2);
+  fixture.sectors = [
+    {
+      _id: row._id,
+      sectorType: "manufacturing",
+      capacityBookAnchor: 700,
+      valuationProfitHistory: [{ turn: 99, profit: -5 }],
+      buildQueue: [{ units: 10, costPaidAnchor: 40, startTurn: 98, completesTurn: 130 }],
+    },
+  ] as unknown as NonNullable<IncomeStatementInputs["sectors"]>;
+  const { assets, equity } = (await computeIncomeStatement(fixture)).balanceSheet;
+  expect(assets.totalSectorNPV).toBe(1400);
+  expect(assets.constructionInProgressValue).toBeGreaterThan(0);
+  expect(assets.totalAssets).toBe(
+    assets.cashOnHand + assets.totalSectorNPV + assets.constructionInProgressValue
+  );
+  expect(equity.bookValue).toBe(assets.totalAssets);
+});

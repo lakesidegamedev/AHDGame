@@ -1120,6 +1120,8 @@ export interface BalanceSheet {
     }>;
     totalPortfolioValue: number;
     heldBonds: HeldBondSummary[];
+    /** Paid into plants that are not finished yet. */
+    constructionInProgressValue?: number;
     techAssetValue: number;
     totalAssets: number;
   };
