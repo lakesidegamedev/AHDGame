@@ -265,4 +265,23 @@ describe("applyCharacterPartyJoin — first-joiner auto-chair", () => {
     );
     expect(transferIndependentCandidaciesToParty).not.toHaveBeenCalled();
   });
+  it("withdraws the character's pending join requests on other parties", async () => {
+    const db = makeDb();
+    const args = makeArgs(db);
+
+    await applyCharacterPartyJoin(args);
+
+    const parties = mockCollections["politicalParties"]!;
+    expect(parties.updateMany).toHaveBeenCalledWith(
+      {
+        countryId: "US",
+        sequentialId: { $ne: 3 },
+        "pendingJoinRequests.characterId": args.character._id,
+      },
+      {
+        $pull: { pendingJoinRequests: { characterId: args.character._id } },
+        $set: { updatedAt: args.now },
+      }
+    );
+  });
 });

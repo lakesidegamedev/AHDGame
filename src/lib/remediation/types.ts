@@ -19,9 +19,9 @@ import type { Db } from "mongodb";
 import type { MigrationResult } from "@/lib/migrations/types";
 
 /** Environments a defect can be healed in. Always named explicitly, never inferred. */
-export type HealEnv = "dev" | "sandbox" | "prod";
+export type HealEnv = "dev" | "sandbox" | "prod" | "world";
 
-export const HEAL_ENVS: readonly HealEnv[] = ["dev", "sandbox", "prod"] as const;
+export const HEAL_ENVS: readonly HealEnv[] = ["dev", "sandbox", "prod", "world"] as const;
 
 /** Result of a heal. Same shape migrations report, so tooling reads one format. */
 export type HealResult = MigrationResult & {

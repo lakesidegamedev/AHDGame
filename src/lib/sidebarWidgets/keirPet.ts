@@ -12,7 +12,7 @@ import { usersCollection } from "@/lib/db/repositories/users";
 
 export { BOND_LEVELS, type AdviceTone, type KeirAdvice, type KeirPetWidgetData };
 
-/** Keir writes a fresh tip at most this often. */
+/** Andy writes a fresh tip at most this often. */
 export const ADVICE_TTL_MS = 12 * 60 * 60_000;
 /** A tip quoting live figures is re-read this often, so it never lags a turn. */
 export const ADVICE_REFRESH_MS = 60 * 60_000;
@@ -60,7 +60,7 @@ const EVERGREEN: Array<Omit<KeirAdvice, "generatedAt">> = [
   {
     id: "tip-ask",
     title: "Ask me about any page",
-    why: "Open the Ask Keir tab and I will explain what you are looking at, with sources.",
+    why: "Open the Ask Andy tab and I will explain what you are looking at, with sources.",
     link: null,
     tone: "chat",
   },
@@ -213,7 +213,7 @@ export async function loadKeirPet(
 
 export type KeirPetAction = "tea" | "pat";
 
-/** Tea or a pat, if Keir is ready for it. Returns null when still on cooldown. */
+/** Tea or a pat, if Andy is ready for it. Returns null when still on cooldown. */
 export async function careForKeir(
   db: Db,
   userId: string,

@@ -453,9 +453,9 @@
       }
     },
     "askDrawer": {
-      "showLabel": "Afficher Demander à Keir",
-      "title": "Tiroir Demander à Keir",
-      "body": "Demander à Keir reste accessible sur le bord de la plupart des pages.",
+      "showLabel": "Afficher Demander à Andy",
+      "title": "Tiroir Demander à Andy",
+      "body": "Demander à Andy reste accessible sur le bord de la plupart des pages.",
       "sideLabel": "Ancrer le tiroir à",
       "sideLeft": "Gauche",
       "sideRight": "Droite",

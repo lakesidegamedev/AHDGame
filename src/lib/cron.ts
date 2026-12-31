@@ -999,9 +999,8 @@ function installSchedule(
   if (
     env.NODE_ENV === "production" &&
     isCronWorkerProcess(env) &&
-    // Sandboxes do not inherit the creator token or reconcile live supporters.
-    (servicesConfig.sentryEnvironment() !== "sandbox" ||
-      !!servicesConfig.patreonCreatorToken()?.trim())
+    // Skip scheduling on sandboxes, alternate worlds, or any worker without a creator token.
+    !!servicesConfig.patreonCreatorToken()?.trim()
   ) {
     register(
       PATREON_RECONCILIATION_SCHEDULE,

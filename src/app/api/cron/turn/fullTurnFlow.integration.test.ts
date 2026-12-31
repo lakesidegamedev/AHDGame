@@ -792,6 +792,38 @@ describe("processTurn() — full turn flow", () => {
     expect(resIdx).toBeGreaterThan(advIdx);
   });
 
+  it("stops before any phase when the pre-turn data check finds a blocking record", async () => {
+    db.collectionMocks["gameConfig"].findOne.mockResolvedValue({
+      _id: "default",
+      producerMarketLiveFromTurn: 1,
+    });
+    db.collection("federalBudget");
+    db.collectionMocks["federalBudget"].find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([{ _id: "us", countryId: "US", currencyCode: "USD" }]),
+    });
+    db.collection("exchangeRates");
+    db.collectionMocks["exchangeRates"].find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([{ currencyCode: "USD", rate: 1 }]),
+    });
+    db.collection("centralBanks");
+    db.collectionMocks["centralBanks"].find.mockReturnValue({
+      toArray: vi
+        .fn()
+        .mockResolvedValue([{ _id: "mx-orphan", countryId: "MX", externalBroadMoney: 500 }]),
+    });
+
+    const { processTurn } = await import("@/lib/turnSystem");
+    const result = await processTurn();
+
+    expect(result.success).toBe(false);
+    expect(result.message).toContain("Pre-turn data check stopped turn 100");
+    expect(result.message).toContain("mx-orphan");
+    const { processActionRefresh } = await import("@/lib/turn/actionRefresh");
+    expect(processActionRefresh).not.toHaveBeenCalled();
+    const { processFundGeneration } = await import("@/lib/turn/fundGeneration");
+    expect(processFundGeneration).not.toHaveBeenCalled();
+  });
+
   it("returns success=false when game state is not initialized", async () => {
     db.collectionMocks["gameState"].findOne.mockResolvedValue(null);
     db.collectionMocks["gameState"].findOneAndUpdate.mockResolvedValue(null);

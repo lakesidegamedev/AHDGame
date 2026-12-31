@@ -224,7 +224,7 @@ export function FeedbackModal({
         dispatch({
           type: "SUBMIT_SUCCESS",
           issueNumber: data.issueNumber,
-          githubUrl: data.githubIssueUrl ?? null,
+          githubUrl: null,
         });
       } else {
         const body: Record<string, unknown> = {

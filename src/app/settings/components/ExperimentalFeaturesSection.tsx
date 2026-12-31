@@ -7,7 +7,7 @@ import { useToast } from "@/contexts/ToastContext";
 import { SettingsSwitch } from "./SettingsSwitch";
 
 // Opt-in to experimental features. Off unless the player turns it on. The Ask
-// Keir drawer and the navigation layouts graduated out of it; their pickers are
+// Andy drawer and the navigation layouts graduated out of it; their pickers are
 // under Appearance.
 export function ExperimentalFeaturesSection() {
   const t = useTranslations("settings");

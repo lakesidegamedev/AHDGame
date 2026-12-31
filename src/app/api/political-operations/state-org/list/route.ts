@@ -68,7 +68,8 @@ async function handleGET(request?: Request) {
       });
     }
 
-    const [rows, party, { residentPoliticalIds }, racePresence, fxRate] = await Promise.all([
+    const { residentPoliticalIds, preset } = await loadUsPoliticalStateIds(db);
+    const [rows, party, racePresence, fxRate] = await Promise.all([
       characterStateOrgCollection(db).find({ characterId: character._id }).toArray(),
       // Look up the character's party doc so custom-party hex colors flow
       // through to the map. Falls back to the canonical getPartyHex default
@@ -80,13 +81,12 @@ async function handleGET(request?: Request) {
             { projection: { color: 1, name: 1, abbreviation: 1 } }
           )
         : Promise.resolve(null),
-      loadUsPoliticalStateIds(db),
       // Every candidate in the live presidential race, so the map can show the
       // contested ground and not just the viewer's own investment.
       loadRacePresence(db, character._id),
       // Priced server-side and handed back converted, so no screen has to know
       // that `stateOrgLevelCost` is anchor-denominated.
-      loadCampaignFxRate(db, character),
+      loadCampaignFxRate(db, character, preset),
     ]);
     const gameTime = await getGameTime();
     const byState = new Map(rows.map((r) => [r.stateId, r]));

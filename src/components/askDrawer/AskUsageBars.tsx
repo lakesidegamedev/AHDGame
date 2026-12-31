@@ -90,6 +90,11 @@ export function AskUsageBars({
           <span>{week}</span>
         </div>
       )}
+      {usage.full && usage.full.limit > 0 && (
+        <p className="text-body-sm text-muted">
+          Full-strength answers: {usage.full.left} of {usage.full.limit} left today
+        </p>
+      )}
       <div className="flex items-center justify-between text-body-sm text-muted">
         <span>
           {planLabel ? `${planLabel} plan` : ""}
@@ -111,36 +116,11 @@ export function AskUsageBars({
   );
 }
 
-/** One quiet line under the composer. Clicking it opens the full bars. */
-export function AskUsageLine({
-  usage,
-  open,
-  onToggle,
-}: {
-  usage: AskUsage | null;
-  open: boolean;
-  onToggle: () => void;
-}) {
-  if (!usage) return <div className="h-4" aria-hidden />;
+/** Shown beside the composer only once today's energy is nearly gone. */
+export function lowEnergyLine(usage: AskUsage | null): string | null {
+  if (!usage) return null;
   const view = askEnergy(usage);
-  const left = view.daily.percentLeft;
-  return (
-    <button
-      type="button"
-      onClick={onToggle}
-      aria-expanded={open}
-      className="flex w-full items-center gap-2 text-body-sm text-muted hover:text-foreground"
-    >
-      <span className="h-1 w-12 overflow-hidden rounded-full bg-card-elevated" aria-hidden>
-        <i
-          className={`block h-full rounded-full ${left <= 20 ? "bg-warning" : "bg-primary"}`}
-          style={{ width: `${left}%` }}
-        />
-      </span>
-      <span>
-        Energy <b className="font-semibold text-foreground">{left}%</b>, {aboutLeft(view)}
-      </span>
-      <span className="ml-auto">{open ? "Hide" : "Usage"}</span>
-    </button>
-  );
+  if (view.daily.percentLeft > 20) return null;
+  if (view.typicalLeft <= 0) return "No energy left today";
+  return `About ${view.typicalLeft} ${view.typicalLeft === 1 ? "question" : "questions"} left today`;
 }

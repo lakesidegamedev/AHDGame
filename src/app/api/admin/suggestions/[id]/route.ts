@@ -22,7 +22,6 @@ import {
   discordSubmitHandleForChip,
   discordSubmitPrimaryLabel,
 } from "@/lib/suggestions/discordSubmitAttribution";
-import { servicesConfig } from "@/lib/config/services";
 import { usersCollection } from "@/lib/db/repositories/users";
 import { suggestionReadsCollection } from "@/lib/db/repositories/suggestionReads";
 import type { Document } from "mongodb";
@@ -210,32 +209,11 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       return errorResponse(409, "This suggestion changed. Refresh it and try again.");
     }
 
-    const githubIssueNum =
-      suggestion.githubIssueNumber ??
-      (() => {
-        if (!suggestion.githubIssueUrl) return null;
-        const match = suggestion.githubIssueUrl.match(/\/issues\/(\d+)/);
-        return match ? parseInt(match[1], 10) : null;
-      })();
-
-    if (
-      (statusChanged || updates.adminNotes !== undefined) &&
-      githubIssueNum &&
-      servicesConfig.gitToken() &&
-      servicesConfig.githubRepo()
-    ) {
-      const adminUser = await usersCollection(db).findOne(
-        { _id: new ObjectId(admin.userId) },
-        { projection: { username: 1 } }
-      );
+    if (statusChanged && suggestion.githubIssueUrl) {
       await syncSuggestionToGitHub({
-        githubIssueNumber: githubIssueNum,
-        previousStatus: statusChanged ? previousStatus : undefined,
-        newStatus: statusChanged ? nextStatus : undefined,
-        previousAdminNotes: updates.adminNotes !== undefined ? suggestion.adminNotes : undefined,
-        newAdminNotes:
-          updates.adminNotes !== undefined ? (updates.adminNotes as string) : undefined,
-        adminUsername: adminUser?.username,
+        githubIssueUrl: suggestion.githubIssueUrl,
+        previousStatus,
+        newStatus: nextStatus,
       });
     }
 

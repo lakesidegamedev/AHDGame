@@ -22,6 +22,7 @@ import { formatRaceRegion } from "@/lib/utils/raceLocationLabel";
 
 /** Section key for races whose office could not be resolved. */
 export const OTHER_OFFICE_KEY = "__other__";
+export const SPECIAL_PRESIDENT_KEY = "special_president";
 
 export interface ElectionsSummary {
   /** Races in scope. */
@@ -103,7 +104,8 @@ export function buildOfficeSections(
 
   for (const election of elections) {
     const key =
-      resolveOfficeKeyForElectionType(countryId, election.electionType, preset) ?? OTHER_OFFICE_KEY;
+      resolveOfficeKeyForElectionType(countryId, election.electionType, preset) ??
+      (election.electionType === SPECIAL_PRESIDENT_KEY ? SPECIAL_PRESIDENT_KEY : OTHER_OFFICE_KEY);
     const bucket = byKey.get(key);
     if (bucket) bucket.push(election);
     else byKey.set(key, [election]);
@@ -119,6 +121,27 @@ export function buildOfficeSections(
       key: office.key,
       office,
       label: office.sectionLabel,
+      elections: sorted,
+      ...summarize(sorted),
+    });
+  }
+
+  const specialPresident = byKey.get(SPECIAL_PRESIDENT_KEY);
+  if (specialPresident && specialPresident.length > 0) {
+    const sorted = [...specialPresident].sort(compareForDisplay);
+    sections.unshift({
+      key: SPECIAL_PRESIDENT_KEY,
+      office: {
+        key: "president",
+        label: "President",
+        sectionLabel: "Special Presidential Election",
+        chamberSeats: null,
+        isExecutive: true,
+        isHeadOfState: true,
+        isSubNational: false,
+        order: 0,
+      },
+      label: "Special Presidential Election",
       elections: sorted,
       ...summarize(sorted),
     });
@@ -150,5 +173,11 @@ export function defaultOpenSections(sections: OfficeSection[]): string[] {
   if (sections.length === 0) return [];
   if (sections.length === 1) return [sections[0].key];
   const largest = sections.reduce((best, s) => (s.total > best.total ? s : best), sections[0]);
-  return [largest.key];
+  const open = new Set<string>([largest.key]);
+  for (const section of sections) {
+    if (section.key === SPECIAL_PRESIDENT_KEY || section.office?.isExecutive) {
+      open.add(section.key);
+    }
+  }
+  return Array.from(open);
 }

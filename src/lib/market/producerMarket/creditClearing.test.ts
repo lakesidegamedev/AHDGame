@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { settlePreparedCompactWithinCredit, settleWithinProducerCredit } from "./creditClearing";
-import { planningCreditCutter } from "./planningCreditClosure";
+import { closePlanningCredit, planningCreditCutter } from "./planningCreditClosure";
 
 describe("producer credit clearing", () => {
   it("uses the full trial directly when credit is already clean", () => {
@@ -30,25 +30,73 @@ describe("producer credit clearing", () => {
     expect(creditTrial).toHaveBeenCalledTimes(1);
   });
 
-  it("notifies onClearCredit when fallback deletion clears individual or all lines", () => {
+  it("clears only the line that stays short and leaves a balanced company alone", () => {
     const credit: Record<string, number> = { buyer: 10, helper: 5 };
     const cleared: string[] = [];
-    const cut = vi.fn(() => true);
-    const creditTrial = vi
-      .fn()
-      .mockReturnValueOnce([{ id: "buyer", cash: -2 }])
-      .mockReturnValueOnce([{ id: "buyer", cash: -2 }])
-      .mockReturnValueOnce([{ id: "buyer", cash: -2 }])
-      .mockReturnValueOnce([{ id: "buyer", cash: -2 }])
-      .mockReturnValueOnce([{ id: "buyer", cash: -2 }]);
-    const fullTrial = vi.fn(() => ({ accounts: [{ id: "buyer", cash: 0 }] }));
+    const creditTrial = vi.fn(() => [
+      { id: "buyer", cash: credit.buyer == null ? 0 : -2 },
+      { id: "helper", cash: 0 },
+    ]);
+    const fullTrial = vi.fn(() => ({ accounts: creditTrial() }));
 
-    settleWithinProducerCredit(fullTrial, creditTrial, credit, cut, {
+    settleWithinProducerCredit(fullTrial, creditTrial, credit, (_id, cash) => cash < 0, {
       onClearCredit: (id) => cleared.push(id),
     });
 
-    expect(credit).toEqual({});
-    expect(cleared).toEqual(["buyer", "helper"]);
+    expect(credit).toEqual({ helper: 5 });
+    expect(cleared).toEqual(["buyer"]);
+  });
+
+  it.each([true, false])(
+    "follows a cleared line to the supplier it leaves short (credit pass: %s)",
+    (hasCreditPass) => {
+      const credit: Record<string, number> = { buyer: 10, supplier: 5, helper: 5 };
+      const balances = () => [
+        { id: "buyer", cash: credit.buyer == null ? 0 : -2 },
+        { id: "supplier", cash: credit.buyer == null && credit.supplier != null ? -1 : 0 },
+        { id: "helper", cash: 0 },
+      ];
+      const settled = settleWithinProducerCredit(
+        () => ({ accounts: balances() }),
+        hasCreditPass ? balances : undefined,
+        credit,
+        (_id, cash) => cash < 0
+      );
+
+      expect(credit).toEqual({ helper: 5 });
+      expect(settled.accounts.every((account) => account.cash >= 0)).toBe(true);
+    }
+  );
+
+  it("keeps every balanced line when planning cannot close a short one", () => {
+    const credit: Record<string, number> = { buyer: 1e6, helper: 5 };
+    const setAccountCredit = vi.fn();
+    const closed = closePlanningCredit(
+      {
+        creditAccounts: [
+          { id: "buyer", index: 0 },
+          { id: "helper", index: 1 },
+        ],
+        settlePlanningCreditPass: () => ({ accountCash: (index) => (index === 0 ? -1 : 0) }),
+        setAccountCredit,
+      },
+      credit,
+      planningCreditCutter(credit, new Set()),
+      vi.fn()
+    );
+
+    expect(closed).toBe(false);
+    expect(credit.helper).toBe(5);
+    expect(credit.buyer).toBeGreaterThan(0);
+    expect(credit.buyer).toBeLessThan(1e6);
+    expect(setAccountCredit.mock.calls.every(([index]) => index === 0)).toBe(true);
+  });
+
+  it("shrinks a line in the billions that is short by a rounding error", () => {
+    const credit: Record<string, number> = { buyer: 38e9 };
+    expect(planningCreditCutter(credit, new Set())("buyer", -1e-7)).toBe(true);
+    expect(credit.buyer).toBeLessThan(38e9);
+    expect(credit.buyer).toBeGreaterThan(38e9 - 1);
   });
 
   it("reads only the accepted compact pass and retains its seeded fills", () => {

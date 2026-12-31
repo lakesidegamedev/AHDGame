@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { AskUsageBars, AskUsageLine } from "./AskUsageBars";
+import { AskUsageBars, lowEnergyLine } from "./AskUsageBars";
 import { AskUpgradeCard } from "./AskUpgradeCard";
 
 const offer = {
@@ -91,27 +91,14 @@ describe("AskUsageBars", () => {
   });
 });
 
-describe("AskUsageLine", () => {
-  it("reads as energy, never questions out of a count", () => {
-    render(
-      <AskUsageLine
-        usage={{
-          used: 6,
-          limit: 20,
-          remaining: 14,
-          resetAt: 0,
-          energy: {
-            daily: { used: 6, limit: 20, remaining: 14, resetAt: 0 },
-            weekly: { used: 90, limit: 100, remaining: 10, resetAt: 0 },
-          },
-        }}
-        open={false}
-        onToggle={() => undefined}
-      />
-    );
-    expect(screen.getByRole("button").textContent).toContain("Energy 70%");
-    // The weekly cap is lower than today's, so it sets the estimate.
-    expect(screen.getByRole("button").textContent).toContain("about 10 questions left today");
+describe("lowEnergyLine", () => {
+  const usage = (used: number) => ({ used, limit: 20, remaining: 20 - used, resetAt: 0 });
+
+  it("stays quiet until today's energy is nearly gone", () => {
+    expect(lowEnergyLine(null)).toBeNull();
+    expect(lowEnergyLine(usage(10))).toBeNull();
+    expect(lowEnergyLine(usage(17))).toBe("About 3 questions left today");
+    expect(lowEnergyLine(usage(20))).toBe("No energy left today");
   });
 });
 

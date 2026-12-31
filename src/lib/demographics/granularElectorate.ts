@@ -174,8 +174,8 @@ import {
 } from "./v2/calibration";
 import { eligibleRegionalDimensions, retainRegionalRepresentation } from "./rules/regionalCoverage";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
-import { RP_MACRO_REGIONS, isRpRegionId } from "@/lib/world/rp/rpModeManifest";
-import { US_STATES } from "@/lib/countries/us/usStateCodes";
+import { isRpRegionId } from "@/lib/world/rp/rpModeManifest";
+import { rpRegionMemberIds } from "@/lib/world/rp/rpRegionMembers";
 
 /**
  * Live-clock context for Layer-1 derivation. `year` null means "the era system
@@ -475,19 +475,8 @@ function deriveRpMacroRegionCells(
   cells: GenericGranularCell[];
   positions: Record<string, Record<string, Position>>;
 } | null {
-  const def = RP_MACRO_REGIONS[countryId]?.find((region) => region.id === stateId);
-  if (!def) return null;
-  let rawMemberIds: string[];
-  if (def.members !== "*") {
-    rawMemberIds = [...def.members];
-  } else if (countryHasFeature("usLib", countryId)) {
-    rawMemberIds = [...US_STATES];
-  } else {
-    const era: EraId = eraForPreset(preset ?? DEFAULT_SEED_PRESET);
-    const model = getCountryLayer1Model(countryId, era);
-    rawMemberIds = model ? Object.keys(model.census) : [];
-  }
-  const memberIds = rawMemberIds.filter((id) => !isRpRegionId(id));
+  const memberIds = rpRegionMemberIds(countryId, stateId, preset);
+  if (!memberIds) return null;
   const validMembers: Array<{
     memberId: string;
     cells: GenericGranularCell[];

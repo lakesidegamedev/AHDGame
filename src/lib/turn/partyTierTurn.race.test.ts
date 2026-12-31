@@ -16,6 +16,13 @@ it("a stale tier cap never restores political strength already spent", async () 
       majorDemotionWarning: { startedTurn: 50 },
     },
   ]);
+  memory.seed(
+    "states",
+    ["ENG", "SCT", "WLS", "NIR", "EAN", "EM", "LON", "NEA", "NW", "SE", "SW", "WM"].map((_id) => ({
+      _id,
+      countryId: "UK",
+    }))
+  );
   memory.seed("statePartyOrg", [
     { countryId: "UK", stateId: "ENG", partyId: "1", organization: 15 },
   ]);

@@ -52,14 +52,23 @@ window.drawGlobe = async (era, hourUtc) => {
   canvas.width = canvas.height = ${SIDE};
   const ctx = canvas.getContext("2d");
   const at = new Date(Date.UTC(2026, 2, 20, Math.floor(hourUtc), (hourUtc % 1) * 60));
-  renderGlobe(ctx, scene, {
-    rotation: config.initialRotation ?? [48, -30, 0],
-    radius: ${SIDE} * 0.2375 * 1.05,
-    cx: ${SIDE} / 2,
-    cy: ${SIDE} / 2,
-    dpr: 1,
-    sun: subsolarPoint(at),
-  });
+  renderGlobe(
+    ctx,
+    scene,
+    {
+      rotation: config.initialRotation ?? [48, -30, 0],
+      radius: ${SIDE} * 0.2375 * 1.05,
+      cx: ${SIDE} / 2,
+      cy: ${SIDE} / 2,
+      dpr: 1,
+      sun: subsolarPoint(at),
+    },
+    undefined,
+    {
+      preset: config.id + "-default",
+      countryIdOf: (id) => ISO_TO_COUNTRY_ID[id],
+    }
+  );
 };
 `;
 

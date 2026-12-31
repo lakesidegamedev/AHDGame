@@ -25,6 +25,10 @@ import {
 import { FOUNDING_GENERAL_HOURS, FOUNDING_PRIMARY_HOURS } from "@/lib/elections/canonicalCycle";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import type { RegionMode } from "@/lib/world/rp/rpModeManifest";
+import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+import type { StrategyRecipeSettings } from "@/lib/corporations/rules/strategyUnitMix";
+import { consumerEconomyShare } from "@/lib/market/producerMarket/consumerEconomyRules";
+import { extractionRebalanceShare } from "@/lib/extraction/rules/extractionRebalance";
 
 export interface WorldFlagsPayload {
   maastrichtEligibleCountries: string[];
@@ -45,6 +49,7 @@ export interface WorldFlagsPayload {
   startingPartiesMode: "default" | "none" | "no-npps";
   foundingRound: { primaryEndTurn: number; generalEndTurn: number } | null;
   regionMode?: RegionMode;
+  strategyRecipe?: StrategyRecipeSettings;
 }
 
 const WORLD_FLAGS_CACHE_TTL_MS = 30_000;
@@ -82,7 +87,7 @@ function foundingRound(gs: Pick<GameState, "preIteration"> | null) {
 }
 
 export async function loadWorldFlags(db: Db): Promise<WorldFlagsPayload> {
-  const [gs, treaty, campaignPriceLevel, nationalGdpIndex] = await Promise.all([
+  const [gs, treaty, campaignPriceLevel, nationalGdpIndex, config] = await Promise.all([
     gameStateCollection(db).findOne(
       { _id: "current" },
       {
@@ -106,12 +111,24 @@ export async function loadWorldFlags(db: Db): Promise<WorldFlagsPayload> {
           startingPartiesMode: 1,
           preIteration: 1,
           regionMode: 1,
+          hardwareInputReliefStartTurn: 1,
         },
       }
     ),
     loadEuropeanTreatyContext(db),
     loadCampaignPriceLevel(db),
     loadNationalGdpPerCapitaIndex(db),
+    gameConfigCollection(db).findOne(
+      { _id: "default" },
+      {
+        projection: {
+          producerConsumerEconomyStage: 1,
+          producerConsumerEconomyStartTurn: 1,
+          producerExtractionRebalanceStage: 1,
+          producerExtractionRebalanceStartTurn: 1,
+        },
+      }
+    ),
   ]);
 
   const maastrichtEligibleCountries =
@@ -133,7 +150,24 @@ export async function loadWorldFlags(db: Db): Promise<WorldFlagsPayload> {
     (countryId) => resetSystemVersionsForCountry(gs, RESET_V2_READY, countryId).metrics === "v2"
   );
 
+  const currentTurn = gs?.currentTurn ?? 0;
+  const strategyRecipe = {
+    currentTurn,
+    consumerShare: consumerEconomyShare(
+      config?.producerConsumerEconomyStage,
+      config?.producerConsumerEconomyStartTurn,
+      currentTurn
+    ),
+    rebalanceShare: extractionRebalanceShare(
+      config?.producerExtractionRebalanceStage,
+      config?.producerExtractionRebalanceStartTurn,
+      currentTurn
+    ),
+    hardwareInputReliefStartTurn: gs?.hardwareInputReliefStartTurn ?? null,
+  };
+
   return {
+    strategyRecipe,
     preset: gs?.preset ?? DEFAULT_SEED_PRESET,
     campaignPriceLevel,
     nationalGdpPerCapita: Object.fromEntries(nationalGdpIndex),

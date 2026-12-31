@@ -59,6 +59,7 @@ export function GeneralElectionPanel({
   showCollegeSummary = true,
   showTrends = true,
   isRunoff = false,
+  runoffElectionId,
 }: {
   tally: GeneralVotes;
   candidates: CandidateDetail[];
@@ -84,10 +85,12 @@ export function GeneralElectionPanel({
   showTrends?: boolean;
   /** Second round of a two-round presidential election. */
   isRunoff?: boolean;
+  /** Set on a first round that went to a runoff; the race has no certified winner yet. */
+  runoffElectionId?: string;
 }) {
   const router = useRouter();
   const { baseRates: campaignRates } = useCurrency();
-  const { campaignPriceLevel } = useWorldFlags();
+  const { campaignPriceLevel, preset: worldPreset } = useWorldFlags();
   const { showToast } = useToast();
   const [endorsedCandidateId, setEndorsedCandidateId] = useState<string | null>(
     initialEndorsedId ?? null
@@ -169,12 +172,12 @@ export function GeneralElectionPanel({
       campaignStrengthOverrides[supportingCampaignId] ?? target?.campaignStrength ?? 0;
     const strengthPerClick =
       contributor.nationalInfluence * CAMPAIGN_STRENGTH_CONTRIBUTION_NPI_MULTIPLIER;
-    const fundsRate = campaignLocalRate(countryId, campaignRates) * campaignPriceLevel;
+    const fundsRate = campaignLocalRate(countryId, campaignRates, worldPreset) * campaignPriceLevel;
     return {
       currentCS,
       strengthPerClick,
       fundsRate,
-      currencyCode: getCampaignCurrency(countryId),
+      currencyCode: getCampaignCurrency(countryId, worldPreset),
       maxClicks: maxAffordableCampaignStrengthClicks({
         currentStrength: currentCS,
         strengthPerClick,
@@ -191,6 +194,7 @@ export function GeneralElectionPanel({
     countryId,
     campaignRates,
     campaignPriceLevel,
+    worldPreset,
   ]);
 
   /** Cost of `clicks` contributions, or null when the player can't afford them. */
@@ -319,7 +323,8 @@ export function GeneralElectionPanel({
         costFunds: data.costFunds,
         costActions: data.costActions,
         currencyCode:
-          (data.currencyCode as CurrencyCode | undefined) ?? getCampaignCurrency(countryId),
+          (data.currencyCode as CurrencyCode | undefined) ??
+          getCampaignCurrency(countryId, worldPreset),
       });
       // Actions and campaign funds just moved. Without this the next Max in the
       // same session would be sized against the pre-spend balance and get
@@ -516,6 +521,7 @@ export function GeneralElectionPanel({
           countryId={countryId}
           candidates={sorted}
           tally={tally}
+          runoffElectionId={runoffElectionId}
           canEndorse={canEndorse}
           endorsedCandidateId={endorsedCandidateId}
           endorsing={endorsing}
@@ -548,7 +554,7 @@ export function GeneralElectionPanel({
           tally.contingentResult,
           evNeeded
         )
-      : isEnded
+      : isEnded && !runoffElectionId
         ? (sorted[0]?.id ?? null)
         : null;
     const winner =

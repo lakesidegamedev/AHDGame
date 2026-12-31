@@ -744,3 +744,28 @@ describe("loadCountryCentralBankDetail monetary union outlook", () => {
     );
   });
 });
+
+describe("loadCountryCentralBankDetail creating a missing bank", () => {
+  const loadWithBudget = async (budget: { _id: string } | null) => {
+    const findOneAndUpdate = vi.fn().mockResolvedValue(null);
+    const db = {
+      collection: (name: string) => ({
+        findOne: vi.fn().mockResolvedValue(name === "federalBudget" ? budget : null),
+        findOneAndUpdate,
+      }),
+    } as unknown as Db;
+    const result = await loadCountryCentralBankDetail({ db, countryId: "MX", viewer: null });
+    return { result, options: findOneAndUpdate.mock.calls[0]?.[2] };
+  };
+
+  it("adds no record when the country is not in this world", async () => {
+    const { result, options } = await loadWithBudget(null);
+    expect(options).toMatchObject({ upsert: false });
+    expect(result).toMatchObject({ ok: false, status: 404 });
+  });
+
+  it("still adds one for a country with a national budget", async () => {
+    const { options } = await loadWithBudget({ _id: "MX" });
+    expect(options).toMatchObject({ upsert: true });
+  });
+});

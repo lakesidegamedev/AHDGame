@@ -10,12 +10,7 @@ import { formatEastern, formatRemaining } from "../launchFormat";
 import { resolveEraCopy } from "@/lib/marketing/eraCopy";
 import { cdnStatic } from "@/lib/images/cdnUrls";
 import { CDN_LOGO_URL } from "@/lib/images/cdnStaticUrls";
-import {
-  BACKGROUND_MACRO_COLOR,
-  TIER_COLORS,
-  TIER_LABELS,
-  TIER_ORDER,
-} from "@/components/landing/countryTiers";
+import { GLOBE_BORDER_PALETTE } from "@/app/world/politicalMapColors";
 import { FLAVOR_CARD_PORTRAITS, type FlavorCard } from "@/components/landing/flavorCards";
 import type { EraConfig, EraNation, EraTileKey } from "@/components/landing/eraThemes";
 import type { LaunchSchedule } from "@/lib/landing/rules/launchSchedule";
@@ -33,8 +28,6 @@ export interface StaticLandingInput {
   t: Translate;
   /** Navbar and skip-link labels, from the `nav` and `layout` namespaces. */
   labels: { contests: string; help: string; signIn: string; register: string; skip: string };
-  /** True when the era draws its background nations as simulated (macro). */
-  macroSimulated: boolean;
   locale: string;
   era: EraConfig;
   world: MarketedWorld;
@@ -132,22 +125,40 @@ function headline(input: StaticLandingInput): string {
 }
 
 function tierKey(input: StaticLandingInput): string {
-  const counts = input.era.broadcast?.tierCounts;
   if (!input.era.broadcast) return "";
-  const tiers = counts ? TIER_ORDER.filter((tier) => counts[tier]) : TIER_ORDER;
-  const simulated = input.macroSimulated;
-  const items = tiers
+  const items = [
+    {
+      label: "Player country",
+      background: "transparent",
+      border: GLOBE_BORDER_PALETTE.playerPeace,
+      dashed: false,
+    },
+    {
+      label: "Player at war",
+      background: "transparent",
+      border: GLOBE_BORDER_PALETTE.playerWar,
+      dashed: true,
+    },
+    {
+      label: "Non-player at war",
+      background: "transparent",
+      border: GLOBE_BORDER_PALETTE.aiWar,
+      dashed: true,
+    },
+    {
+      label: "All nations colored",
+      background: "#6698db",
+      border: GLOBE_BORDER_PALETTE.normal,
+      dashed: false,
+    },
+  ]
     .map(
-      (tier) =>
-        `<li class="inline-flex items-center gap-2"><span class="h-2 w-2 shrink-0 rounded-[2px]" style="background:${
-          tier === "background" && simulated ? BACKGROUND_MACRO_COLOR : TIER_COLORS[tier]
-        }"></span><span class="font-mono text-body-sm uppercase tracking-[0.12em] text-white/70">${esc(
-          TIER_LABELS[tier]
-        )}</span>${
-          counts?.[tier] !== undefined
-            ? `<span class="font-mono text-body-sm tabular-nums text-white">${counts[tier]}</span>`
-            : ""
-        }</li>`
+      (item) =>
+        `<li class="inline-flex items-center gap-2"><span class="h-2.5 w-3.5 shrink-0 rounded-[2px] border-2${
+          item.dashed ? " border-dashed" : ""
+        }" style="background:${item.background};border-color:${item.border}"></span><span class="font-mono text-body-sm uppercase tracking-[0.12em] text-white/75">${esc(
+          item.label
+        )}</span></li>`
     )
     .join("");
   return `<div class="absolute inset-x-0 bottom-[calc(12vh+1rem)]"><div class="mx-auto w-full max-w-7xl px-5 sm:px-8"><ul aria-hidden="true" class="mb-2.5 hidden flex-wrap justify-end gap-x-5 gap-y-1.5 sm:flex opacity-90">${items}</ul></div></div>`;

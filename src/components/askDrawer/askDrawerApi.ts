@@ -24,6 +24,8 @@ export interface AskUsage {
     typicalLeft?: number;
     unit?: "energy";
   };
+  /** Answers Andy thinks hardest about: the same few a day for everyone. */
+  full?: { limit: number; left: number };
 }
 
 /** What one finished answer cost. 1.0 energy is a typical answer. */
@@ -126,7 +128,7 @@ export interface AskConversationSummary {
 
 export type AskActionKind = "suggestion" | "ticket";
 
-/** A suggestion or ticket Keir drafted. Nothing is filed until the player sends it. */
+/** A suggestion or ticket Andy drafted. Nothing is filed until the player sends it. */
 export interface AskProposedAction {
   id: string;
   kind: AskActionKind;
@@ -145,11 +147,11 @@ export interface AskActionReceipt {
 
 export interface AskAnswerPayload {
   convId?: string;
-  /** Keir's instant one-line reply, shown before any research. */
+  /** Andy's instant one-line reply, shown before any research. */
   ack?: string;
   /** A drafted action waiting for the player to send or cancel it. */
   proposedAction?: AskProposedAction | null;
-  /** Keir offers (never acts) to file something the player raised. */
+  /** Andy offers (never acts) to file something the player raised. */
   offer?: { kind: AskActionKind; label: string } | null;
   answer?: string;
   answerId?: number;
@@ -160,6 +162,8 @@ export interface AskAnswerPayload {
   usedMcp?: boolean;
   cached?: boolean;
   usage?: AskUsage;
+  /** This answer used one of the day's full-strength ones. */
+  full?: boolean;
   /** What this answer cost, settled when it finished. */
   charge?: AskCharge | null;
   error?: string;

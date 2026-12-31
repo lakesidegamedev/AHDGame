@@ -40,4 +40,20 @@ describe("StateElections — NG zone label", () => {
     render(<StateElections stateId="CA" stateName="California" countryId="US" />);
     await waitFor(() => expect(screen.getByText("State Elections")).toBeTruthy());
   });
+
+  it("hides the redundant empty regional section for single-region RP countries", async () => {
+    mockFetch();
+    render(<StateElections stateId="UK_ALL" stateName="United Kingdom" countryId="UK" />);
+    await waitFor(() =>
+      expect(screen.getByText("No upcoming elections in United Kingdom")).toBeTruthy()
+    );
+    expect(screen.queryByText("Regional Elections")).toBeNull();
+  });
+
+  it("uses 'National Elections' without a duplicate state box for presidential single-region RP countries", async () => {
+    mockFetch();
+    render(<StateElections stateId="BR_ALL" stateName="Brazil" countryId="BR" />);
+    await waitFor(() => expect(screen.getByText("National Elections")).toBeTruthy());
+    expect(screen.queryByText("State Elections")).toBeNull();
+  });
 });

@@ -1,7 +1,7 @@
 /**
  * @vitest-environment happy-dom
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { PatreonBadge } from "./PatreonBadge";
 
@@ -44,12 +44,12 @@ describe("PatreonBadge", () => {
   });
 
   it("reports how long someone has supported", () => {
-    const since = new Date();
-    since.setFullYear(since.getFullYear() - 2);
-    since.setMonth(since.getMonth() - 3);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-31T12:00:00Z"));
 
-    render(<PatreonBadge tier="supporter" since={since} />);
+    render(<PatreonBadge tier="supporter" since={new Date("2024-09-15T12:00:00Z")} />);
     expect(screen.getByTitle(/2y 3m/)).toBeTruthy();
+    vi.useRealTimers();
   });
 
   it("does not round a brand-new supporter up to a month", () => {

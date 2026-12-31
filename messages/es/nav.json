@@ -434,7 +434,7 @@
       },
       "label": "Ajustes rápidos",
       "editNavigation": "Editar navegación",
-      "askKeir": "Preguntar a Keir",
+      "askAndy": "Preguntar a Andy",
       "theme": "Tema",
       "saveError": "No se pudo guardar. Inténtalo de nuevo."
     },
@@ -477,7 +477,7 @@
       "tray": {
         "label": "Bandeja lateral",
         "widgets": "Widgets",
-        "keir": "Preguntar a Keir",
+        "andy": "Preguntar a Andy",
         "edit": "Editar",
         "done": "Listo",
         "close": "Cerrar bandeja",
@@ -495,7 +495,7 @@
         "saveError": "No se pudieron guardar tus widgets."
       },
       "names": {
-        "keirPet": "Keir",
+        "keirPet": "Andy",
         "dueSoon": "Próximo a vencer",
         "myCompany": "Mi empresa",
         "stockTicker": "Ticker bursátil",
@@ -521,15 +521,15 @@
         "staff": "Menú equipo"
       },
       "keirPet": {
-        "title": "Keir",
-        "pat": "Acariciar a Keir",
-        "wake": "Despertar a Keir",
+        "title": "Andy",
+        "pat": "Acariciar a Andy",
+        "wake": "Despertar a Andy",
         "tea": "Preparar té",
         "teaIn": "Té en {time}",
         "showMe": "Muéstrame",
         "streak": "{days, plural, one {# día} other {# días}}",
         "hearts": "{count, plural, one {# corazón} other {# corazones}}",
-        "bond": "Vínculo con Keir"
+        "bond": "Vínculo con Andy"
       },
       "dueSoon": {
         "title": "Próximo a vencer",

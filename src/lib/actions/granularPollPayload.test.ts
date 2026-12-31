@@ -333,6 +333,27 @@ describe("buildGranularPollPayloadForState", () => {
     ).toThrow("No census data");
   });
 
+  it("combines member regions for a nationwide region", () => {
+    const payload = buildGranularPollPayloadForState({
+      countryId: "BR",
+      stateId: "BR_ALL",
+      preset: "2019-default",
+      character: { economicPosition: 0, socialPosition: 0, politicalInfluence: 50 },
+      opponents: [makeOpponent()],
+    });
+    expect(payload.cells.length).toBeGreaterThan(0);
+    expect(payload.cells.reduce((sum, cell) => sum + cell.share, 0)).toBeCloseTo(1, 5);
+    expect(new Set(payload.cells.map((cell) => cell.id)).size).toBe(payload.cells.length);
+    expect(new Set(payload.cells.map((cell) => JSON.stringify(cell.buckets))).size).toBe(
+      payload.cells.length
+    );
+    for (const { id } of payload.cells) {
+      const { you, opponents, undecided } = payload.candidateShares[id];
+      expect(you + opponents.reduce((sum, o) => sum + o.share, 0) + undecided).toBeCloseTo(1, 5);
+    }
+    expect(Object.keys(payload.candidateShares).length).toBe(payload.cells.length);
+  });
+
   it("returns deterministic output for the same state input", () => {
     const input = {
       countryId: "DE" as const,

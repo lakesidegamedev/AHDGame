@@ -175,3 +175,167 @@
     animation: ahd-snow-fall var(--ahd-snow-dur, 18s) linear var(--ahd-snow-delay, 0s) infinite;
   }
 }
+
+/* Login World Iteration Atlas showcase — directional iris wipe, Ken Burns pan,
+   seam glint, meridian orbit, masked text rise, and synchronized bar fill. */
+
+@keyframes ahd-atlas-wipe-in {
+  0% {
+    clip-path: polygon(-22% 0%, -4% 0%, -24% 100%, -42% 100%);
+    transform: scale(1.06);
+  }
+  100% {
+    clip-path: polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%);
+    transform: scale(1);
+  }
+}
+
+@keyframes ahd-atlas-exit {
+  0% {
+    opacity: 1;
+    transform: scale(1.04) translate3d(0, 0, 0);
+  }
+  100% {
+    opacity: 0.25;
+    transform: scale(1.01) translate3d(-1.5%, 0, 0);
+  }
+}
+
+@keyframes ahd-atlas-seam {
+  0% {
+    background: linear-gradient(
+      104deg,
+      transparent 0%,
+      transparent 44%,
+      color-mix(in srgb, var(--atlas-accent, #a5b4fc) 78%, white) 50%,
+      transparent 56%,
+      transparent 100%
+    );
+    transform: translate3d(-65%, 0, 0);
+    opacity: 0.85;
+  }
+  100% {
+    background: linear-gradient(
+      104deg,
+      transparent 0%,
+      transparent 44%,
+      color-mix(in srgb, var(--atlas-accent, #a5b4fc) 78%, white) 50%,
+      transparent 56%,
+      transparent 100%
+    );
+    transform: translate3d(75%, 0, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes ahd-atlas-reveal {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ahd-atlas-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes ahd-atlas-pan-push-left {
+  from {
+    transform: scale(1.02) translate3d(1.5%, 0, 0);
+  }
+  to {
+    transform: scale(1.09) translate3d(-1.5%, -0.8%, 0);
+  }
+}
+
+@keyframes ahd-atlas-pan-pull-right {
+  from {
+    transform: scale(1.09) translate3d(-1.5%, 0.6%, 0);
+  }
+  to {
+    transform: scale(1.02) translate3d(1.2%, -0.5%, 0);
+  }
+}
+
+@keyframes ahd-atlas-pan-lift-up {
+  from {
+    transform: scale(1.03) translate3d(0, 1.4%, 0);
+  }
+  to {
+    transform: scale(1.09) translate3d(-0.6%, -1.2%, 0);
+  }
+}
+
+@keyframes ahd-atlas-pan-settle-in {
+  from {
+    transform: scale(1.1) translate3d(0.8%, -0.6%, 0);
+  }
+  to {
+    transform: scale(1.02) translate3d(-0.8%, 0.6%, 0);
+  }
+}
+
+@keyframes ahd-atlas-orbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ahd-atlas-wipe-in {
+    animation: ahd-atlas-wipe-in var(--atlas-transition, 1150ms) cubic-bezier(0.22, 1, 0.36, 1) both;
+    will-change: clip-path, transform;
+  }
+  .ahd-atlas-exit {
+    animation: ahd-atlas-exit var(--atlas-transition, 1150ms) ease-out both;
+    will-change: transform, opacity;
+  }
+  .ahd-atlas-seam {
+    animation: ahd-atlas-seam var(--atlas-transition, 1150ms) cubic-bezier(0.22, 1, 0.36, 1) both;
+    will-change: transform, opacity;
+  }
+  .ahd-atlas-reveal {
+    animation: ahd-atlas-reveal 620ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
+  }
+  .ahd-atlas-progress {
+    animation: ahd-atlas-progress var(--atlas-dwell, 6400ms) linear forwards;
+  }
+  .ahd-atlas-pan-push-left {
+    animation: ahd-atlas-pan-push-left calc(var(--atlas-dwell, 6400ms) + 1200ms) ease-out both;
+  }
+  .ahd-atlas-pan-pull-right {
+    animation: ahd-atlas-pan-pull-right calc(var(--atlas-dwell, 6400ms) + 1200ms) ease-out both;
+  }
+  .ahd-atlas-pan-lift-up {
+    animation: ahd-atlas-pan-lift-up calc(var(--atlas-dwell, 6400ms) + 1200ms) ease-out both;
+  }
+  .ahd-atlas-pan-settle-in {
+    animation: ahd-atlas-pan-settle-in calc(var(--atlas-dwell, 6400ms) + 1200ms) ease-out both;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (min-width: 1024px) {
+  .ahd-atlas-orbit {
+    animation: ahd-atlas-orbit 96s linear infinite;
+    will-change: transform;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ahd-atlas-progress {
+    transform: scaleX(1);
+    opacity: 0.65;
+  }
+}

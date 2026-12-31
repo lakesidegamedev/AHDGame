@@ -224,6 +224,21 @@ describe("departing owner savings", () => {
     ).toBe(1000);
   });
 
+  it("closes a bank account holding less than half a cent without moving cash", async () => {
+    seedAccount(BANK.toHexString(), 1e-11);
+    await db
+      .collection("corporations")
+      .updateOne({ _id: BANK }, { $set: { "bankCharter.cashReserves": 5_000_000 } });
+    await closeCharacterSavings(db, OWNER);
+    expect(await db.collection("savingsAccounts").findOne({ _id: ACCOUNT })).toMatchObject({
+      balance: 0,
+      status: "closed",
+    });
+    expect(
+      (await db.collection("corporations").findOne({ _id: BANK }))?.bankCharter.cashReserves
+    ).toBe(5_000_000);
+  });
+
   it("closes one currency and leaves the legacy fields for the currency change to convert", async () => {
     seedAccount();
     const OTHER = new ObjectId();

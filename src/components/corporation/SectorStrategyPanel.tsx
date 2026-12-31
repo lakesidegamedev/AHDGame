@@ -27,14 +27,12 @@ import {
   getStrategy,
   type SectorStrategy,
 } from "@/lib/constants/sectorStrategies";
+import { formatUnitsPer100, strategyUnitMix } from "@/lib/corporations/rules/strategyUnitMix";
 import { facilityPlural, facilitySingular } from "@/lib/constants/facilityVocabulary";
 import type { SectorDetail } from "./CorporationPageTypes";
 import { StateFlag } from "./SectorRowComponents";
 import { resolveSectorStrategy, typeFacilityCount } from "./sectorTypeMetrics";
 import { pillClass } from "@/components/ui/selectedState";
-
-/** The design shows the five heaviest inputs; past that the list stops scanning. */
-const MAX_DEMAND_ROWS = 5;
 
 interface SectorStrategyPanelProps {
   sectorType: OperatingSectorType;
@@ -45,20 +43,19 @@ interface SectorStrategyPanelProps {
   mediaOperatingModelsEnabled: boolean;
 }
 
-/** Commodity rates for one side of the chain. Rates are shares of output, never above 1. */
+/** One side of the chain, in units per 100 units of output. */
 function CommodityChain({
   title,
   rates,
-  limit,
+  columnLabel,
 }: {
   title: string;
-  rates: Partial<Record<CommodityType, number>>;
-  limit?: number;
+  rates: Partial<Record<CommodityType, number>> | null;
+  columnLabel: string;
 }) {
-  const rows = Object.entries(rates)
+  const rows = Object.entries(rates ?? {})
     .filter(([, rate]) => !!rate)
-    .sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0))
-    .slice(0, limit ?? Infinity);
+    .sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0));
 
   return (
     <div className="overflow-x-auto">
@@ -74,9 +71,9 @@ function CommodityChain({
             <th
               scope="col"
               className="border-b border-card-border py-1 text-right text-body-sm font-medium text-muted"
-              title="Units per 100 units of output"
+              title="Standard recipe, before site upgrades and shortages"
             >
-              Per 100 output
+              {columnLabel}
             </th>
           </tr>
         </thead>
@@ -84,7 +81,7 @@ function CommodityChain({
           {rows.length === 0 && (
             <tr>
               <td colSpan={2} className="py-1 text-body-sm text-muted">
-                Nothing
+                {rates ? "Nothing" : "Loading"}
               </td>
             </tr>
           )}
@@ -94,7 +91,7 @@ function CommodityChain({
                 {COMMODITY_LABELS[commodity as CommodityType] ?? commodity}
               </td>
               <td className="border-b border-card-border/60 py-1 text-right font-mono text-body-sm tabular-nums text-foreground">
-                {Math.round((rate ?? 0) * 100)}
+                {formatUnitsPer100(rate ?? 0)}
               </td>
             </tr>
           ))}
@@ -110,7 +107,7 @@ export function SectorStrategyPanel({
   corpId,
   mediaOperatingModelsEnabled,
 }: SectorStrategyPanelProps) {
-  const { preset } = useWorldFlags();
+  const { preset, strategyRecipe } = useWorldFlags();
   // sectorType is already the operating type resolved by SectorsTab.
   const strategyType = sectorType;
   const label = OPERATING_SECTOR_TYPE_LABELS[sectorType] ?? sectorType;
@@ -158,6 +155,10 @@ export function SectorStrategyPanel({
 
   if (!strategies.length || !active) return null;
 
+  const mix = strategyRecipe
+    ? strategyUnitMix(strategyType, active.id, preset, strategyRecipe)
+    : null;
+  const columnLabel = sectorType === "retail" ? "Per 100 handled" : "Per 100 output";
   const sites = byStrategy.get(active.id) ?? [];
   const plural = facilityPlural(sectorType);
   const singular = facilitySingular(sectorType);
@@ -273,9 +274,17 @@ export function SectorStrategyPanel({
             </div>
 
             <div className="grid grid-cols-2 items-start gap-x-6">
-              <CommodityChain title="Consumes" rates={active.demand} limit={MAX_DEMAND_ROWS} />
+              <CommodityChain
+                title="Consumes"
+                rates={mix?.inputs ?? null}
+                columnLabel={columnLabel}
+              />
               {Object.keys(active.supply).length > 0 ? (
-                <CommodityChain title="Produces" rates={active.supply} />
+                <CommodityChain
+                  title="Produces"
+                  rates={mix?.outputs ?? null}
+                  columnLabel={columnLabel}
+                />
               ) : (
                 <div>
                   <p className="m-0 border-b border-card-border py-1 text-body-sm font-medium text-muted">
