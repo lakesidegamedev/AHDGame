@@ -233,9 +233,12 @@ export async function runPensionTurn(
       pensionSchemesCollection<PensionScheme>(db)
         .find({ unionId: { $in: unionIds } })
         .toArray(),
-      gameStateCollection<{ resetWorldId?: string; worldEpochId?: string; preset?: string }>(
-        db
-      ).findOne(
+      gameStateCollection<{
+        _id: string;
+        resetWorldId?: string;
+        worldEpochId?: string;
+        preset?: string;
+      }>(db).findOne(
         { _id: "current" },
         { projection: { resetWorldId: 1, worldEpochId: 1, preset: 1 } }
       ),

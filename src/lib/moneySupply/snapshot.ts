@@ -2,6 +2,7 @@ import type { AnyBulkWriteOperation, Db } from "mongodb";
 import { ZOD_CURRENCY_ENUM, type CurrencyCode } from "@/lib/constants/currencies";
 import { authoritativeCurrencyRates } from "@/lib/currency/rules/authoritativeCurrencyRates";
 import { withAuthoredEraRates } from "@/lib/currency/corporationCapital";
+import { logger } from "@/lib/observability/logger";
 import type { CountryId } from "@/lib/constants/countries";
 import type { GameConfig } from "@/lib/db/types/gameConfig";
 import type { MoneySupplySnapshot } from "@/lib/db/types/moneySupply";
@@ -634,8 +635,13 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
     }
   }
   if (unmappedProducerCurrencies.size > 0) {
-    console.warn(
-      `[moneySupply/snapshot] Turn ${turn}: producer wallets held in currencies without an active snapshot: ${[...unmappedProducerCurrencies].sort().join(", ")}`
+    logger.warn(
+      "moneySupply/snapshot",
+      "Producer wallets held in currencies without an active snapshot",
+      {
+        turn,
+        currencies: [...unmappedProducerCurrencies].sort(),
+      }
     );
   }
   return queued.length;

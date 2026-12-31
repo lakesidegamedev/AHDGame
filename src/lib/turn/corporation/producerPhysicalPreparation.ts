@@ -344,6 +344,8 @@ export type ProducerPhysicalEnv = Pick<
       Pick<
         CorporationLookups,
         | "exchangeRatesByCurrency"
+        | "federalBudgets"
+        | "preset"
         | "econWorkerScaleByCountry"
         | "conglomerateScopeByCorpId"
         | "marketShareBySectorId"
