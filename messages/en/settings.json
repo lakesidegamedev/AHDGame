@@ -453,9 +453,9 @@
       }
     },
     "askDrawer": {
-      "showLabel": "Show Ask Keir",
-      "title": "Ask Keir drawer",
-      "body": "Ask Keir sits on the edge of most pages. Open it to ask about the game or the page you are on. It is signed in with your game account and shares your history and daily limits with the Ask Keir site. On a phone it opens from the round Keir button in the corner.",
+      "showLabel": "Show Ask Andy",
+      "title": "Ask Andy drawer",
+      "body": "Ask Andy sits on the edge of most pages. Open it to ask about the game or the page you are on. It is signed in with your game account and keeps your past chats and daily limits with your account. On a phone it opens from the round Andy button in the corner.",
       "sideLabel": "Dock the drawer on the",
       "sideLeft": "Left",
       "sideRight": "Right",

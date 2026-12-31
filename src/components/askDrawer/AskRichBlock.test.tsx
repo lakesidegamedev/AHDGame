@@ -34,12 +34,7 @@ describe("AskChart", () => {
       )
     );
     const { container } = render(
-      <AskChart
-        source='{"v":1,"title":"USD/GBP"}'
-        format="ask-chart"
-        question="fx?"
-        fullAskUrl="https://ask"
-      />
+      <AskChart source='{"v":1,"title":"USD/GBP"}' format="ask-chart" question="fx?" />
     );
     await waitFor(() => expect(container.querySelector("svg.akc")).toBeTruthy());
     const [url, init] = fetchMock.mock.calls[0];
@@ -56,16 +51,14 @@ describe("AskChart", () => {
     fetchMock.mockResolvedValue(
       new Response(JSON.stringify({ svg: "<svg></svg>" }), { status: 200 })
     );
-    render(
-      <AskChart source="pie title X" format="mermaid" question="q" fullAskUrl="https://ask" />
-    );
+    render(<AskChart source="pie title X" format="mermaid" question="q" />);
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ mermaid: "pie title X" });
   });
 
-  it("offers the full site when the chart cannot be drawn", async () => {
+  it("says so when the chart cannot be drawn", async () => {
     fetchMock.mockResolvedValue(new Response("{}", { status: 400 }));
-    render(<AskChart source="{}" format="ask-chart" question="q" fullAskUrl="https://ask" />);
+    render(<AskChart source="{}" format="ask-chart" question="q" />);
     await waitFor(() => expect(screen.getByText(/could not be drawn here/)).toBeTruthy());
   });
 });
@@ -74,7 +67,7 @@ describe("AskMap", () => {
   it("does not call the renderer for a malformed map", () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
-    render(<AskMap source="{not json" fullAskUrl="https://ask" />);
+    render(<AskMap source="{not json" />);
     expect(screen.getByText(/could not be drawn here/)).toBeTruthy();
     expect(fetchMock).not.toHaveBeenCalled();
     vi.unstubAllGlobals();

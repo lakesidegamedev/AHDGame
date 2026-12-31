@@ -8,7 +8,7 @@ import {
   type AskProposedAction,
 } from "@/components/askDrawer/askDrawerApi";
 
-// A suggestion or ticket Keir drafted from the conversation. Nothing is filed
+// A suggestion or ticket Andy drafted from the conversation. Nothing is filed
 // until the player reads it, edits it if they like, and presses Send. Filing
 // is free: it never uses energy.
 

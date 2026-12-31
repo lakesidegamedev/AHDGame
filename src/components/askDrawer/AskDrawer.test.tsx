@@ -14,8 +14,8 @@ vi.mock("@/contexts/AuthDataContext", () => ({
 vi.mock("next/navigation", () => ({ usePathname: () => pathname }));
 vi.mock("@/components/askDrawer/AskDrawerPanel", () => ({ AskDrawerPanel: () => null }));
 vi.mock("@/components/sidebarWidgets/ExperimentalSideTray", () => ({
-  ExperimentalSideTray: ({ side, keirHidden }: { side: string; keirHidden: boolean }) => (
-    <div data-testid="side-tray" data-side={side} data-keir-hidden={String(keirHidden)} />
+  ExperimentalSideTray: ({ side, andyHidden }: { side: string; andyHidden: boolean }) => (
+    <div data-testid="side-tray" data-side={side} data-andy-hidden={String(andyHidden)} />
   ),
 }));
 
@@ -29,7 +29,7 @@ describe("AskDrawer", () => {
   });
 
   const edgeTab = () =>
-    screen.getAllByRole("button", { name: "Open Ask Keir" }).find((b) => !b.dataset.askFab)!;
+    screen.getAllByRole("button", { name: "Open Ask Andy" }).find((b) => !b.dataset.askFab)!;
 
   it("stays hidden for signed-out visitors", () => {
     const { container } = render(<AskDrawer />);
@@ -39,17 +39,17 @@ describe("AskDrawer", () => {
   it("shows for every signed-in player, experimental features or not", () => {
     auth.user = { experimentalFeatures: false };
     render(<AskDrawer />);
-    expect(screen.getAllByRole("button", { name: "Open Ask Keir" })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "Open Ask Andy" })).toHaveLength(2);
   });
 
-  it("moves experimental players with a character into the side tray, Keir included", async () => {
+  it("moves experimental players with a character into the side tray, Andy included", async () => {
     auth.user = { experimentalFeatures: true, askDrawerSide: "left", askDrawerHidden: true };
     auth.navData = { hasCharacter: true };
     render(<AskDrawer />);
     const tray = await screen.findByTestId("side-tray");
     expect(tray.dataset.side).toBe("left");
-    expect(tray.dataset.keirHidden).toBe("true");
-    expect(screen.queryByRole("button", { name: "Open Ask Keir" })).toBeNull();
+    expect(tray.dataset.andyHidden).toBe("true");
+    expect(screen.queryByRole("button", { name: "Open Ask Andy" })).toBeNull();
   });
 
   it("stays hidden on pages without the site chrome", () => {
@@ -70,6 +70,13 @@ describe("AskDrawer", () => {
     }
   });
 
+  it("stays hidden on the full Andy page", () => {
+    auth.user = {};
+    pathname = "/andy";
+    const { container } = render(<AskDrawer />);
+    expect(container.innerHTML).toBe("");
+  });
+
   it("shows the tab on the chosen side", () => {
     auth.user = { askDrawerSide: "left" };
     render(<AskDrawer />);
@@ -82,16 +89,16 @@ describe("AskDrawer", () => {
     expect(edgeTab().className).toContain("right-0");
   });
 
-  it("gives phones a floating Keir button and desktops the edge tab", () => {
+  it("gives phones a floating Andy button and desktops the edge tab", () => {
     auth.user = {};
     render(<AskDrawer />);
     const fab = document.querySelector("[data-ask-fab]") as HTMLElement;
     expect(fab.className).toContain("sm:hidden");
     expect(fab.className).toContain("h-14");
-    expect(fab.querySelector("[data-keir-avatar]")).toBeTruthy();
+    expect(fab.querySelector("[data-andy-avatar]")).toBeTruthy();
     expect(fab.className).toContain("var(--status-bar-height,0px)");
     expect(edgeTab().className).toContain("hidden");
-    expect(edgeTab().className).toContain("sm:flex");
+    expect(edgeTab().className).toContain("sm:block");
   });
 
   it("opens full width on phones and capped on wider screens", () => {

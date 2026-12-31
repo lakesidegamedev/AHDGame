@@ -20,7 +20,7 @@ const DRAWS_INDICATOR =
  * snippet unique to the field's class list.
  */
 const WRAPPER_DRAWS_INDICATOR: Array<[string, string]> = [
-  ["components/askDrawer/AskDrawerPanel.tsx", "min-h-[44px] flex-1 resize-none"],
+  ["components/askDrawer/AskDrawerPanel.tsx", "min-h-[40px] w-full resize-none"],
   ["components/bills/BillDiscussionPanel.tsx", "block w-full resize-none rounded-lg"],
 ];
 
