@@ -1,0 +1,84 @@
+/** Sends queries and regressions to the estimator, and remembers which were asked. */
+import { spawn } from "node:child_process";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { z } from "zod";
+import { PYTHON } from "./datasets";
+import { folder } from "./store";
+
+const LIMIT_MS = 110_000;
+const sql = z.string().min(8).max(6000);
+
+export const querySchema = z.object({ sql }).strict();
+
+export const modelSchema = z
+  .object({
+    /** What is being asked, in one sentence, written before seeing the answer. */
+    question: z.string().min(10).max(400),
+    /** One SELECT giving the rows to model. Keep a "turn" column so stability can be checked. */
+    sql,
+    /** fixest style: "log(income) ~ log(headcount) | firm + turn", or with an instrument "y ~ 1 | fe | x ~ z". */
+    formula: z.string().min(3).max(600),
+    /** Column whose rows move together, such as "firm" or "race". */
+    cluster: z.string().max(60).optional(),
+    family: z.enum(["ols", "poisson", "logit"]).default("ols"),
+  })
+  .strict();
+
+function ask(request: object): Promise<Record<string, unknown>> {
+  if (!existsSync(PYTHON))
+    throw new Error("The statistics tools are not installed. Run scripts/economy-proof/setup.sh");
+  return new Promise((resolve, reject) => {
+    const child = spawn(
+      PYTHON,
+      ["-I", path.join(__dirname, "stats", "estimate.py"), "run", folder("data")],
+      { stdio: ["pipe", "pipe", "pipe"], env: { PATH: process.env.PATH } as never }
+    );
+    let out = "";
+    let failed = "";
+    child.stdout.on("data", (part) => (out += part));
+    child.stderr.on("data", (part) => (failed = (failed + part).slice(-1000)));
+    const limit = setTimeout(() => {
+      child.kill("SIGKILL");
+      reject(new Error("That took over two minutes. Select fewer rows or turns"));
+    }, LIMIT_MS);
+    child.on("error", reject);
+    child.on("exit", (code) => {
+      clearTimeout(limit);
+      if (code !== 0) return reject(new Error(`The estimator stopped: ${failed}`));
+      const answer = JSON.parse(out) as Record<string, unknown>;
+      if (typeof answer.error === "string") reject(new Error(answer.error));
+      else resolve(answer);
+    });
+    child.stdin.end(JSON.stringify(request));
+  });
+}
+
+const LOG = () => path.join(folder("stats"), "models.jsonl");
+const DAY = 86_400_000;
+
+/** Models asked in the last week. The more that are tried, the more find something by luck. */
+function recentModels(): number {
+  if (!existsSync(LOG())) return 0;
+  return readFileSync(LOG(), "utf8")
+    .split("\n")
+    .filter((line) => line && Date.now() - Date.parse(JSON.parse(line).at) < 7 * DAY).length;
+}
+
+export const describeData = () => ask({ kind: "describe" });
+export const runQuery = (input: z.infer<typeof querySchema>) => ask({ kind: "query", ...input });
+
+export async function runModel(input: z.infer<typeof modelSchema>) {
+  const answer = await ask({ kind: "model", ...input });
+  appendFileSync(LOG(), `${JSON.stringify({ at: new Date().toISOString(), ...input, answer })}\n`);
+  const tried = recentModels();
+  return {
+    ...answer,
+    modelsThisWeek: tried,
+    howToRead: [
+      `With ${tried} models tried this week, treat p above ${(0.05 / tried).toPrecision(1)} as a lead to check, not a finding.`,
+      "holds: whether the estimate also shows up in the earlier turns, the later turns and without extreme rows. False means do not rely on it.",
+      "This is association unless the change was random, staggered, or instrumented. Say what else could explain it.",
+    ],
+  };
+}

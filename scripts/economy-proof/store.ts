@@ -28,8 +28,31 @@ export const folder = (...parts: string[]) => {
 const git = (...args: string[]) =>
   execFileSync("git", args, { cwd: REPOSITORY, encoding: "utf8" }).trim();
 
-export const resolveCommit = (ref: string) =>
-  git("rev-parse", "--verify", "--end-of-options", `${ref}^{commit}`);
+/**
+ * "#1234" names a pull request. Its code will run on this machine, so only pull
+ * requests from this repository's own branches are fetched, never a fork's.
+ */
+function fetchPullRequest(number: string): string {
+  const found = execFileSync(
+    "gh",
+    ["pr", "view", number, "--json", "isCrossRepository,headRefOid"],
+    { cwd: REPOSITORY, encoding: "utf8", timeout: 30_000 }
+  );
+  const { isCrossRepository, headRefOid } = JSON.parse(found) as {
+    isCrossRepository: boolean;
+    headRefOid: string;
+  };
+  if (isCrossRepository !== false)
+    throw new Error(`Pull request #${number} comes from a fork, so its code is not run here`);
+  git("fetch", "--quiet", "origin", `pull/${number}/head`);
+  return headRefOid;
+}
+
+export function resolveCommit(ref: string): string {
+  const number = ref.startsWith("#") ? Number(ref.slice(1)) : NaN;
+  const target = Number.isInteger(number) && number > 0 ? fetchPullRequest(String(number)) : ref;
+  return git("rev-parse", "--verify", "--end-of-options", `${target}^{commit}`);
+}
 
 const SEED_CODE = ["seeds", "admin", "constants", "extraction", "world", "countries"];
 

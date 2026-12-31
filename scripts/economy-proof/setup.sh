@@ -1,6 +1,15 @@
 #!/usr/bin/env bash
-# Starts the local database the economy proof runs on. Safe to run again.
+# Installs the statistics tools and starts the local database the economy lab
+# runs on. Safe to run again.
 set -euo pipefail
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+STATS="${ECONOMY_PROOF_HOME:-$HOME/.cache/ahd-economy-proof}/stats"
+if [ ! -x "$STATS/venv/bin/python" ]; then
+  mkdir -p "$STATS"
+  python3 -m venv "$STATS/venv"
+fi
+"$STATS/venv/bin/pip" install --quiet --requirement "$HERE/stats/requirements.txt"
 
 NAME=ahd-econ-proof-mongo
 PORT="${ECONOMY_PROOF_PORT:-27118}"
@@ -8,7 +17,7 @@ PORT="${ECONOMY_PROOF_PORT:-27118}"
 if ! docker inspect "$NAME" >/dev/null 2>&1; then
   # The file limit matters: a world has over 400 collections, each with its own indexes.
   docker run -d --name "$NAME" --label owner=econ-proof --ulimit nofile=64000:64000 \
-    --memory 6g -p "127.0.0.1:${PORT}:27017" \
+    --memory 9g -p "127.0.0.1:${PORT}:27017" \
     mongo:7 --wiredTigerCacheSizeGB 3 --replSet econProof --oplogSize 1024 >/dev/null
 else
   docker start "$NAME" >/dev/null

@@ -126,28 +126,27 @@ export async function quickCheck(input: unknown, say: (message: string) => void 
   try {
     const worlds: QuickWorld[] = [];
     for (const world of spec.worlds) {
-      say(`Reading ${world}`);
+      say(`Preparing ${world}`);
       const small = [nudged(undefined, NUDGE), nudged(undefined, -NUDGE)].slice(
         0,
         world === "live" ? 1 : 2
       );
       const before = await ensureWorld(client, world, commits.current, sources.current);
-      const base = await savedMarket(
-        client,
-        before,
-        commits.current,
-        sources.current,
-        {},
-        spec.horizon
-      );
-      const current = [
-        base.output,
-        ...(changed ? await solveAll(sources.current, commits.current, base, small, 0) : []),
-      ];
-      let proposed: SolvedMarket[] = current;
-      let extremes: SolvedMarket[] = [];
-      if (changed) {
-        say(`Solving ${world} with the change`);
+      const checkCurrent = async () => {
+        const base = await savedMarket(
+          client,
+          before,
+          commits.current,
+          sources.current,
+          {},
+          spec.horizon
+        );
+        const wobble = changed
+          ? await solveAll(sources.current, commits.current, base, small, 0)
+          : [];
+        return { base, runs: [base.output as SolvedMarket, ...wobble] };
+      };
+      const checkProposed = async () => {
         const sameSeed = seedKey(commits.proposed) === seedKey(commits.current);
         const start = sameSeed
           ? before
@@ -161,23 +160,32 @@ export async function quickCheck(input: unknown, say: (message: string) => void 
           spec.horizon
         );
         const own = spec.change ? [spec.change] : [];
-        const runs = await solveAll(
+        const nudges = small.map((_, i) => nudged(spec.change, i === 0 ? NUDGE : -NUDGE));
+        const extreme = (spec.stress ?? world !== "live") ? stresses(spec.change) : [];
+        const solved = await solveAll(
           sources.proposed,
           commits.proposed,
           market,
-          [...own, ...small.map((_, i) => nudged(spec.change, i === 0 ? NUDGE : -NUDGE))],
-          spec.horizon
+          [...own, ...nudges, ...extreme],
+          spec.change ? spec.horizon : 0
         );
-        proposed = spec.change ? runs : [market.output, ...runs];
-        if (spec.stress ?? world !== "live")
-          extremes = await solveAll(
-            sources.proposed,
-            commits.proposed,
-            market,
-            stresses(spec.change),
-            0
-          );
-      }
+        const plain = solved.slice(0, own.length + nudges.length);
+        return {
+          runs: spec.change ? plain : [market.output, ...plain],
+          extremes: solved.slice(plain.length),
+        };
+      };
+      say(`Solving ${world}`);
+      // A what-if starts from the very market the current rules save, so that comes first.
+      const together =
+        (commits.current !== commits.proposed || Object.keys(spec.config).length > 0) &&
+        availableGigabytes() > 22;
+      const first = checkCurrent();
+      if (!together) await first;
+      const second = changed ? checkProposed() : null;
+      const [{ base, runs: current }, other] = await Promise.all([first, second]);
+      const proposed = other?.runs ?? current;
+      const extremes = other?.extremes ?? [];
       const effects = changed ? quickEffects(current, proposed) : [];
       worlds.push({
         world,

@@ -40,7 +40,9 @@ export interface LongView {
 /** Levels move in proportion, shares move in points. */
 const isLevel = (metric: string) => metric.startsWith("level.");
 const inward = (metric: string, value: number) => (isLevel(metric) ? Math.log(value) : value);
-const outward = (metric: string, value: number) => (isLevel(metric) ? Math.exp(value) : value);
+/** A share of something cannot leave 0 to 1, however wide the range is. */
+const outward = (metric: string, value: number) =>
+  isLevel(metric) ? Math.exp(value) : Math.max(0, Math.min(1, value));
 
 /** Enough turns to measure what is normal lately without mixing in an older economy. */
 const LOOKBACK = 48;
