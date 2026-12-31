@@ -563,6 +563,12 @@ export async function refreshSessionPreservingIssuedAt(
   if (!session || session.userId !== claims.userId) {
     return { ok: false, reason: "invalid_iat" };
   }
+  // Re-signing would drop what makes these sessions what they are: a look-only
+  // session stays look-only until it ends, and a Lakeside one is tied to its record.
+  const { readOnlyPreview, authSource } = payload as Record<string, unknown>;
+  if (readOnlyPreview !== undefined || authSource !== undefined) {
+    return { ok: false, reason: "not_due" };
+  }
 
   if (!isUsableIssuedAt(session.iat, nowSec)) {
     return { ok: false, reason: "invalid_iat" };
