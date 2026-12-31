@@ -494,7 +494,6 @@ async function settleCorporationTurnPayoutsWork(
               now,
               thresholds,
               pendingProjectionsResumed: supplyProjectionsResumed,
-              defer: deferAfterTurn,
             });
             supplyStep.mark("supply.settlement");
             freshSettledPremiums = settled.settledPremiums;
