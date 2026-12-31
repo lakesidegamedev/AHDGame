@@ -237,6 +237,7 @@ export interface BargainingNoticeModel {
 export function buildBargainingNotices(input: {
   isCeo: boolean;
   campaigns: readonly BargainingNoticeCampaign[] | null | undefined;
+  currentTurn?: number;
 }): BargainingNoticeModel[] {
   if (!input.isCeo || !input.campaigns?.length) return [];
 
@@ -275,6 +276,13 @@ export function buildBargainingNotices(input: {
         campaign.escalationLevel !== "none"
           ? ` (${campaign.escalationLevel.replaceAll("_", " ")})`
           : "";
+      const deadlinePassed =
+        typeof input.currentTurn === "number" &&
+        Number.isFinite(input.currentTurn) &&
+        input.currentTurn > campaign.deadlineTurn;
+      const deadlineLabel = deadlinePassed
+        ? `deadline passed (turn ${campaign.deadlineTurn})`
+        : `deadline turn ${campaign.deadlineTurn}`;
       notices.push({
         key: `bargaining-${campaign.campaignId}`,
         campaignId: campaign.campaignId,
@@ -282,7 +290,7 @@ export function buildBargainingNotices(input: {
         tone: "error",
         tag: "Union dispute",
         unionName: campaign.unionName,
-        summary: `dispute on ${locals}${action}: ${wage} wage, ${term}, deadline turn ${campaign.deadlineTurn}.`,
+        summary: `dispute on ${locals}${action}: ${wage} wage, ${term}, ${deadlineLabel}.`,
         actionLabel: "Respond",
       });
       continue;

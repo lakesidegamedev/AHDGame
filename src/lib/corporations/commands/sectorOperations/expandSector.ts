@@ -289,7 +289,10 @@ export async function expandSector(request: Request, { params }: RouteParams) {
               })
             : [];
         if (strategyId && !preview && maximumCostLocal == null)
-          return errorResponse(400, "Get a quote for this strategy before building.");
+          return errorResponse(
+            400,
+            "Get a preview quote for this strategy and send its maximumCostLocal before building."
+          );
         if (strategyId) {
           const selected = strategies.find((candidate) => candidate.id === strategyId);
           if (!selected) return errorResponse(400, "That strategy is unavailable for this sector.");

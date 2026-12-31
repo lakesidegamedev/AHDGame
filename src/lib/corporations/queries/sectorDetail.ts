@@ -14,6 +14,7 @@ import { buildSectorDetailIdentity } from "./sectorDetail/identity";
 import { loadSectorOperatingContext } from "./sectorDetail/operations";
 import { buildSectorDetailPayload } from "./sectorDetail/payload";
 import { loadSectorDetailContext } from "./sectorDetailContext";
+import { effectiveNppListingPrice } from "@/lib/corporations/rules/nppListingFloor";
 import { isCorporateOfficer } from "@/lib/corporations/rules/corporateOfficers";
 import { buildSectorDetailPlantsTier } from "./sectorDetailPlantsTier";
 import { RUN_REPORT_STAGE_PROJECTION } from "./sectorRunReport";
@@ -157,6 +158,29 @@ export async function loadCorporationSectorDetailPayload(
 
   // Stage 5: plants tier, market actions, and identity are independent given operating context.
   const plantsEnabled = marketAtLeast(await getMarketSystemMode(), "plants");
+  const effectiveForSale = sector.forSale
+    ? (() => {
+        const repriced = effectiveNppListingPrice({
+          seller: corporation,
+          sector,
+          hostFxRate: context.sectorHostFxRate,
+          plantsEnabled,
+        });
+        return repriced.repriced
+          ? {
+              ...sector.forSale,
+              priceAnchor: repriced.priceAnchor,
+              suggestedPriceAnchor: Math.max(
+                sector.forSale.suggestedPriceAnchor ?? 0,
+                repriced.priceAnchor
+              ),
+              npvAnchor: repriced.npvAnchor,
+            }
+          : sector.forSale;
+      })()
+    : sector.forSale;
+  const displaySector =
+    effectiveForSale !== sector.forSale ? { ...sector, forSale: effectiveForSale } : sector;
   const hostCountryId =
     context.allStates.find((state) => state._id === sector.stateId)?.countryId ??
     context.sectorCountryId;
@@ -167,7 +191,7 @@ export async function loadCorporationSectorDetailPayload(
       db,
       isCeo,
       corporation,
-      sector,
+      sector: displaySector,
       allCorpSectors: context.allCorpSectors,
       governorConfig,
       currentTurn: operating.currentTurn,
@@ -217,7 +241,7 @@ export async function loadCorporationSectorDetailPayload(
     loadSectorMarketActions({
       db,
       corporation,
-      sector,
+      sector: displaySector,
       context,
       user,
       isCeo,
@@ -228,7 +252,7 @@ export async function loadCorporationSectorDetailPayload(
     buildSectorDetailIdentity({
       db,
       corporation,
-      sector,
+      sector: displaySector,
       context,
       governorConfig,
       editorialStance,

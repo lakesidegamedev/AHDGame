@@ -22,9 +22,21 @@ interface MarketPieProps {
   myColor: string;
   competitors: MarketPieCompetitor[];
   size?: number;
+  isOwner?: boolean;
+  ownerName?: string;
 }
 
-export default function MarketPie({ myShare, myColor, competitors, size = 120 }: MarketPieProps) {
+export default function MarketPie({
+  myShare,
+  myColor,
+  competitors,
+  size = 120,
+  isOwner = true,
+  ownerName,
+}: MarketPieProps) {
+  const ownerLabel = isOwner ? "You" : (ownerName ?? "Company");
+  const shareCaption = isOwner ? "your share" : "company share";
+  const shareAriaPrefix = isOwner ? "Your share" : `${ownerLabel} share`;
   const radius = Math.round(size * 0.4);
   const cx = size / 2;
   const cy = size / 2;
@@ -38,7 +50,7 @@ export default function MarketPie({ myShare, myColor, competitors, size = 120 }:
   // Viewer first, then the other players, then the NPP field as one arc. Order is
   // the reading order of the list beside it, so a slice and its row line up.
   const segments: { percent: number; color: string; label: string; muted?: boolean }[] = [
-    { percent: myShare, color: myColor, label: "You" },
+    { percent: myShare, color: myColor, label: ownerLabel },
   ];
   playerRivals.forEach((comp, i) => {
     segments.push({
@@ -82,8 +94,8 @@ export default function MarketPie({ myShare, myColor, competitors, size = 120 }:
       role="img"
       aria-label={
         nppShare > 0
-          ? `Your share ${myShare.toFixed(1)} percent. The NPP field holds ${nppShare.toFixed(1)} percent across ${nppRivals.length} corporations.`
-          : `Your share ${myShare.toFixed(1)} percent.`
+          ? `${shareAriaPrefix} ${myShare.toFixed(1)} percent. The NPP field holds ${nppShare.toFixed(1)} percent across ${nppRivals.length} corporations.`
+          : `${shareAriaPrefix} ${myShare.toFixed(1)} percent.`
       }
     >
       {drawn.map((seg, i) => {
@@ -117,7 +129,7 @@ export default function MarketPie({ myShare, myColor, competitors, size = 120 }:
         {myShare.toFixed(1)}%
       </text>
       <text x={cx} y={cy + 10} textAnchor="middle" className="fill-muted text-body-sm" fontSize="9">
-        your share
+        {shareCaption}
       </text>
     </svg>
   );

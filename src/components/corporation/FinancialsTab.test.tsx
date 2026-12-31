@@ -496,7 +496,7 @@ describe("income statement by country", () => {
     });
     expect(screen.queryByRole("img", { name: /^Revenue by country/ })).toBeNull();
     const s = statement();
-    expect(within(s).getByText("Gross revenue, 4 plants")).toBeTruthy();
+    expect(within(s).getByText("Gross revenue, 4 sectors")).toBeTruthy();
     expect(within(s).getByText("M182")).toBeTruthy();
     expect(within(s).getByText("Wages")).toBeTruthy();
     expect(within(s).getByText("Result in United Kingdom")).toBeTruthy();

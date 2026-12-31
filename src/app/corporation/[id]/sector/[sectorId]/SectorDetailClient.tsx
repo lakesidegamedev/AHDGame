@@ -1000,6 +1000,7 @@ function SectorDetailPageBody({ initialSectorData }: SectorDetailClientProps) {
                 clearingEnabled={!!pricing}
                 room={marketBuildRoom}
                 compact
+                isOwner={isCeo}
               />
               {plantsEnabled && plants && (
                 <StateFreightCard
@@ -1258,6 +1259,7 @@ function SectorDetailPageBody({ initialSectorData }: SectorDetailClientProps) {
               capitalEnabled={!!capital}
               clearingEnabled={!!pricing}
               room={marketBuildRoom}
+              isOwner={isCeo}
             />
             {!plantsEnabled && margins && (
               <MarginsPanel
