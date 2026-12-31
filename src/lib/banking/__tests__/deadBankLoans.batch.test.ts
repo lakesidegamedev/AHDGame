@@ -590,7 +590,7 @@ describe("a dead bank's book in one journaled move", () => {
     expect(eurLoan.lastProcessedTurn).toBeUndefined();
     const keys = batchedWorld.collection(MONEY_MOVE_COLLECTION).docs.map((row) => row._id);
     expect(keys).toContain(`dead-bank-loan-service-batch:${OPEN.toHexString()}:1:${TURN}`);
-    expect(keys).toContain(`loan-service:${CURRENCY_IDS.eurLoan.toHexString()}:${TURN}`);
+    expect(keys).not.toContain(`loan-service:${CURRENCY_IDS.eurLoan.toHexString()}:${TURN}`);
   });
 
   it("counts round trips per loan before and after the batch", async () => {

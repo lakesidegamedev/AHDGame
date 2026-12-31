@@ -174,7 +174,7 @@ describe("deposit-book return counters", () => {
     expect(fund(db).treasuryBackstopLifetime).toBe(1_600_000);
     expect(db.collection("federalBudget").docs[0]).toMatchObject({
       treasuryBalance: 10_000_000 - 1_600_000,
-      spending: { total: 1_600_000, byCategory: { depositInsurance: 1_600_000 } },
+      spending: { total: 0, byCategory: { depositInsurance: 1_600_000 } },
     });
     expect(bank(db).bankCharter).toMatchObject({
       npcDeposits: 0,

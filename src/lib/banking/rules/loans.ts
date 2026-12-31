@@ -267,6 +267,8 @@ export interface LoanInstalment {
   principalDue: number;
   paymentDue: number;
   remainingTurns: number;
+  /** True when remaining principal was stretched across arrears grace turns at/past maturity. */
+  usedGraceStretch?: boolean;
 }
 
 /**
@@ -307,6 +309,8 @@ export function namedLoanInstalment(
   const currentInterestDue = perTurnInterestOn(outstanding, loan.ratePercent);
   const interestDue = currentInterestDue + unpaidInterestDue;
   const principalDue = loan.sbaLine ? 0 : outstanding / remainingTurns;
+  const usedGraceStretch =
+    arrearsTurns > 0 && (pastMaturity || scheduledRemaining === 1) && remainingTurns > scheduledRemaining;
   return {
     interestDue,
     currentInterestDue,
@@ -314,5 +318,6 @@ export function namedLoanInstalment(
     principalDue,
     paymentDue: interestDue + principalDue,
     remainingTurns,
+    usedGraceStretch,
   };
 }

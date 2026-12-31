@@ -76,7 +76,7 @@ export function decideLoanService(input: LoanServiceInput): LoanServiceDecision 
       totalLoansDelta: 0,
     };
   }
-  const { interestDue, principalDue, paymentDue } = namedLoanInstalment(loan, turn);
+  const { interestDue, principalDue, paymentDue, usedGraceStretch } = namedLoanInstalment(loan, turn);
   const available = Math.max(
     0,
     Number.isFinite(input.borrowerAvailable) ? input.borrowerAvailable : 0
@@ -121,6 +121,37 @@ export function decideLoanService(input: LoanServiceInput): LoanServiceDecision 
 
   const principalPaid = Math.min(principalDue, outstanding);
   const nextOutstanding = Math.max(0, outstanding - principalPaid);
+  if (nextOutstanding > 0 && usedGraceStretch && !loan.sbaLine) {
+    const nextArrearsTurns = (loan.arrearsTurns ?? 0) + 1;
+    if (nextArrearsTurns >= ARREARS_DEFAULT_TURNS) {
+      return {
+        outcome: "defaulted",
+        payment: paymentDue,
+        interestPaid: interestDue,
+        principalPaid,
+        nextOutstanding,
+        nextUnpaidInterest: 0,
+        writtenOff: nextOutstanding,
+        status: "defaulted",
+        arrearsTurns: nextArrearsTurns,
+        bankCredit: paymentDue,
+        totalLoansDelta: -(principalPaid + nextOutstanding),
+      };
+    }
+    return {
+      outcome: "paid",
+      payment: paymentDue,
+      interestPaid: interestDue,
+      principalPaid,
+      nextOutstanding,
+      nextUnpaidInterest: 0,
+      writtenOff: 0,
+      status: "arrears",
+      arrearsTurns: nextArrearsTurns,
+      bankCredit: paymentDue,
+      totalLoansDelta: -principalPaid,
+    };
+  }
   return {
     outcome: "paid",
     payment: paymentDue,

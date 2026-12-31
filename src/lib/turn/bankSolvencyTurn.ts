@@ -23,6 +23,7 @@ import { settleTransition } from "@/lib/banking/settlementJournal";
 import { oid } from "@/lib/banking/rules/boundary";
 import { computeConfidence, type ConfidenceBand } from "@/lib/banking/rules/confidence";
 import { resolveFailedBankDepositors } from "@/lib/banking/insurance";
+import { unwindPropBookToCashReserves } from "@/lib/banking/supervision";
 import {
   computePropEquityBase,
   forceLiquidateToLeverageCap,
@@ -656,6 +657,40 @@ async function evaluateOneBank(
   }
 
   if (fails) {
+    // Liquidate any proprietary book into cash reserves and release bond
+    // holder rows back to publicFloat before marking the bank failed; wiping
+    // `propBook` directly strands `bonds.holders[]` earning coupons and
+    // matured principal for the parent corporation. Re-read the live charter
+    // so `settlePropBookChange`'s exact-document guard always matches.
+    if ((charter.propBook?.length ?? 0) > 0 || (charter.propBookMarkValue ?? 0) > 0) {
+      const freshForUnwind = await (
+        await getCorporationsCollection(db)
+      ).findOne(
+        { _id: corp._id, "bankCharter.status": "active" },
+        { projection: { name: 1, bankCharter: 1, bankPropBookRevision: 1 } }
+      );
+      if (!freshForUnwind?.bankCharter) return null;
+      const unwound = await unwindPropBookToCashReserves(
+        db,
+        {
+          _id: corp._id,
+          name: freshForUnwind.name ?? corp.name,
+          bankCharter: freshForUnwind.bankCharter,
+          bankPropBookRevision: freshForUnwind.bankPropBookRevision,
+        },
+        turn,
+        { operation: "failure_unwind", reason: "bank_failure_prop_unwind" }
+      );
+      if (unwound === null) return null;
+      cashReserves = (freshForUnwind.bankCharter.cashReserves ?? cashReserves) + unwound;
+      charter = {
+        ...charter,
+        cashReserves,
+        propBook: [],
+        propBookMarkValue: 0,
+      };
+    }
+
     const failedCharter: BankCharter = {
       ...charter,
       status: "failed",
@@ -692,8 +727,6 @@ async function evaluateOneBank(
           // and the central bank were written off before anyone checked whether
           // the estate could cover them. They are settled, in priority order,
           // by `returnDepositBook`.
-          "bankCharter.propBook": [],
-          "bankCharter.propBookMarkValue": 0,
           "bankCharter.lastSolvencyTurn": turn,
           updatedAt: new Date(),
         },

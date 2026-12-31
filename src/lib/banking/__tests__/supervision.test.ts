@@ -162,6 +162,44 @@ describe("processBankSupervision — revoke refunds capital (ticket 1093)", () =
     });
   });
 
+  it("releases prop-book bond holder rows back to publicFloat on supervision revoke unwind", async () => {
+    const bondId = new ObjectId();
+    const { memory, corpId } = revokeWorld({
+      cashReserves: 100_000,
+      propBookMarkValue: 10_000_000,
+      propBook: [{ asset: "bond", ref: bondId.toString(), units: 50, costBasis: 9_500_000 }],
+      totalLoans: 0,
+      totalDeposits: 0,
+      undercapitalizedSinceTurn: BREACHED_SINCE,
+    } as Partial<BankCharter>);
+    memory.seed("bonds", [
+      {
+        _id: bondId,
+        publicFloat: 100,
+        holders: [
+          {
+            corporationId: corpId,
+            holderType: "corporation",
+            units: 50,
+            purchasedAt: new Date(),
+            totalInvested: 9_500_000,
+          },
+        ],
+      },
+    ]);
+
+    const summary = await processBankSupervision(memory as unknown as Db, TURN);
+
+    expect(summary.chartersRevoked).toBe(1);
+    const bond = memory.collection("bonds").docs[0] as {
+      publicFloat: number;
+      holders: Array<{ corporationId: ObjectId; units: number }>;
+    };
+    expect(bond.publicFloat).toBe(150);
+    expect(bond.holders).toHaveLength(0);
+    expect(corpState(memory).liquidCapital).toBe(10_100_000);
+  });
+
   it("pays cash reserves out with no prop book to unwind (retail bank, no deposits)", async () => {
     const cashReserves = 3_000_000;
     const { memory } = revokeWorld({
