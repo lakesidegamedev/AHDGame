@@ -415,16 +415,16 @@ export async function settleResetTreasuryCashTurn(input: {
     if (write.matchedCount !== advancing.length)
       throw new Error("V2 treasury lost its compare-and-swap");
     const deltas = advancing
-      .map(({ country, opening, next }) => ({
-        country,
-        currency: opening.currencyCode ?? snapshotTreasuryCurrency({ countryId: country }),
+      .map(({ opening, next }) => ({
+        country: opening.countryId,
+        currency: snapshotTreasuryCurrency({ countryId: opening.countryId }),
         delta: next.cash - opening.cash,
       }))
       .filter((row) => Number.isFinite(row.delta) && row.delta !== 0);
     if (deltas.length > 0) {
       const configDoc = await gameConfigCollection(db).findOne(
         {},
-        { projection: { preset: 1, ledgerShadow: 1 } }
+        { projection: { ledgerShadow: 1 } }
       );
       if (configDoc?.ledgerShadow !== true) {
         // Skip shadow ledger writes when the world has not enabled ledgerShadow.
@@ -432,7 +432,7 @@ export async function settleResetTreasuryCashTurn(input: {
         const rateDocs = await exchangeRatesCollection(db)
           .find({}, { projection: { _id: 1, rate: 1 } })
           .toArray();
-        const preset = configDoc.preset ?? DEFAULT_SEED_PRESET;
+        const preset = gameState.preset ?? DEFAULT_SEED_PRESET;
         const rateByCurrency = new Map<string, number>(
           rateDocs.map((doc) => [String(doc._id), doc.rate])
         );
@@ -462,8 +462,8 @@ export async function settleResetTreasuryCashTurn(input: {
                   .slice(0, 24)
               ),
               turn,
-              createdAt: now,
-              txType: "gov_spending" as const,
+              createdAt: new Date(),
+              txType: "gov_fiscal_accrual" as const,
               emitSite: "resetFinance/settleCashTurn",
               balanced: true,
               legs,
