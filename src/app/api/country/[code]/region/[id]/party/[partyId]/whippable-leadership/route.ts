@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { resolveStatePartyLeadershipRoles } from "@/lib/parties/statePartyLeadershipAccess";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { getDb } from "@/lib/mongodb";
 import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
@@ -77,8 +78,14 @@ export async function GET(_request: Request, { params }: RouteParams) {
     }
 
     const characterId = authData.character._id;
-    const isChair = statePartyOrg.chairId?.equals(characterId);
-    const isViceChair = statePartyOrg.viceChairId?.equals(characterId);
+    const { isChair, isViceChair } = await resolveStatePartyLeadershipRoles({
+      db,
+      countryId,
+      stateId,
+      party,
+      stateParty: statePartyOrg,
+      characterId,
+    });
     const isAdmin = authData.isAdmin;
 
     if (!isChair && !isViceChair && !isAdmin) {

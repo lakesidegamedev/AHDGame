@@ -26,6 +26,7 @@ import { TERRITORY_ADMISSIONS } from "@/lib/elections/statehoodAdmission";
 import { buildMajorPartyOrgsForState } from "@/lib/countries/us/data/usStatePartyOrg";
 import { insertManyIgnoringDuplicateKey } from "@/lib/elections/duplicateKey";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
+import { isRpMode, isSingleRegionRpRegionId } from "@/lib/world/rp/rpModeManifest";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParties";
@@ -181,12 +182,18 @@ export async function createMissingElections(
   const scopedStatePartyOrgQuery = applyOptionalCountryScope({}, countryId);
   const scopedActiveElectionQuery = applyOptionalCountryScope({ status: "voting" }, countryId);
 
-  const [parties, initialStatePartyOrgs, activeElections, usPolitics] = await Promise.all([
-    politicalPartiesCollection(db).find({}).toArray(),
-    statePartyOrgCollection(db).find(scopedStatePartyOrgQuery).toArray(),
-    statePartyElectionsCollection(db).find(scopedActiveElectionQuery).toArray(),
-    loadUsPoliticalStateIds(db),
-  ]);
+  const [parties, initialStatePartyOrgs, activeElections, usPolitics, gameStateMode] =
+    await Promise.all([
+      politicalPartiesCollection(db).find({}).toArray(),
+      statePartyOrgCollection(db).find(scopedStatePartyOrgQuery).toArray(),
+      statePartyElectionsCollection(db).find(scopedActiveElectionQuery).toArray(),
+      loadUsPoliticalStateIds(db),
+      gameStateCollection<{ _id: string; regionMode?: string }>(db).findOne(
+        { _id: "current" },
+        { projection: { regionMode: 1 } }
+      ),
+    ]);
+  const rpModeActive = isRpMode(gameStateMode?.regionMode);
   const statePartyOrgs = await ensureResidentTerritorialPartyOrgs(
     db,
     parties,
@@ -213,6 +220,9 @@ export async function createMissingElections(
   for (const org of statePartyOrgs) {
     const orgCountryId = org.countryId ?? DEFAULT_LEGACY_COUNTRY_ID;
     if (!partySet.has(`${orgCountryId}:${org.partyId}`)) continue;
+    // Single-region RP countries have one national party leadership election;
+    // spawning redundant *_ALL chapter races duplicates those exact ballots.
+    if (rpModeActive && isSingleRegionRpRegionId(orgCountryId, org.stateId)) continue;
     for (const position of ALL_POSITIONS) {
       const key = `${orgCountryId}:${org.stateId}_${org.partyId}_${position}`;
       if (!activeSet.has(key))
