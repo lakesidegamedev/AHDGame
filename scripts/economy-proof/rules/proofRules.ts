@@ -1,18 +1,12 @@
 /**
  * Decides whether a balance change did what it claims. Pure.
  *
- * The market clears by iteration and never lands on one exact answer, so a
- * wallet nudge far too small to matter still reshuffles plants. A before and
- * after comparison therefore proves nothing by itself. Every proof runs the
- * current rules several times from slightly nudged wallets, measures how far
- * those runs drift apart, and only credits the change with what is left.
+ * The market clears by iteration, so a wallet nudge too small to matter still
+ * reshuffles plants. The current rules therefore run several times from nudged
+ * wallets, and a change is credited only with what exceeds that drift.
  *
- * Three independent questions, all of which must pass:
- * 1. Accounting. Goods and trade identities hold exactly on every turn.
- * 2. Effect. The whole 95% interval for each claim clears its stated minimum,
- *    in every world, and no protected figure can be worse than its allowance.
- * 3. Settling. Turn-to-turn movement of the effect is shrinking, and the
- *    movement still to come (geometric tail) is counted against the claim.
+ * A proof needs exact accounting on every turn, a 95% interval that clears each
+ * stated minimum in every world with no guard breached, and a settled effect.
  */
 import { mean, twoSidedPValue } from "@/lib/econometrics/rules/statistics";
 import type { TurnReading } from "./types";
