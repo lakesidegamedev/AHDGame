@@ -38,6 +38,7 @@ type SectorRow = {
   workers: number | null;
   forSale: boolean;
   forSalePrice: number | null;
+  mothballed?: boolean;
 };
 
 type SectorsResponse = {
@@ -380,12 +381,19 @@ function SectorCard({ sector, view }: { sector: SectorRow; view: SectorView }) {
       <div className="px-4 pt-4 pb-3">
         <div className="flex items-start justify-between">
           <div className="min-w-0">
-            <Link
-              href={sectorHref}
-              className="font-semibold text-foreground text-body leading-tight transition-colors hover:text-primary"
-            >
-              {sector.sectorTypeLabel}
-            </Link>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Link
+                href={sectorHref}
+                className="font-semibold text-foreground text-body leading-tight transition-colors hover:text-primary"
+              >
+                {sector.sectorTypeLabel}
+              </Link>
+              {sector.mothballed && (
+                <span className="rounded bg-warning/15 px-1.5 py-0.5 text-body-sm font-medium text-warning">
+                  Mothballed
+                </span>
+              )}
+            </div>
             <div className="mt-1 flex flex-wrap items-center gap-1.5 text-body-sm text-muted">
               <Link
                 href={regionUrl(sector.countryId, sector.stateId)}
@@ -435,7 +443,11 @@ function SectorCard({ sector, view }: { sector: SectorRow; view: SectorView }) {
         {sector.margin != null && (
           <div className="flex flex-col px-4 py-2.5">
             <span className="text-body-sm font-medium text-muted mb-1">Margin</span>
-            <span className="font-mono text-body-sm font-semibold text-success tabular-nums leading-tight">
+            <span
+              className={`font-mono text-body-sm font-semibold tabular-nums leading-tight ${
+                sector.margin >= 0 ? "text-success" : "text-error"
+              }`}
+            >
               {formatPercent(sector.margin)}
             </span>
           </div>

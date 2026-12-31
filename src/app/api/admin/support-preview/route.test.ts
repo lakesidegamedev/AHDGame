@@ -4,6 +4,7 @@ import { ObjectId } from "mongodb";
 const mocks = vi.hoisted(() => ({
   getDb: vi.fn(),
   ticketFindOne: vi.fn(),
+  characterFindOne: vi.fn(),
   userFindOne: vi.fn(),
   auditInsertOne: vi.fn(),
 }));
@@ -12,6 +13,9 @@ vi.mock("next/headers", () => ({ cookies: vi.fn(), headers: vi.fn() }));
 vi.mock("@/lib/mongodb", () => ({ getDb: mocks.getDb }));
 vi.mock("@/lib/db/repositories/tickets", () => ({
   ticketsCollection: () => ({ findOne: mocks.ticketFindOne }),
+}));
+vi.mock("@/lib/db/repositories/characters", () => ({
+  charactersCollection: () => ({ findOne: mocks.characterFindOne }),
 }));
 vi.mock("@/lib/db/repositories/users", () => ({
   usersCollection: () => ({ findOne: mocks.userFindOne }),
@@ -113,6 +117,42 @@ describe("POST /api/admin/support-preview", () => {
         adminUsername: "dev-bot",
       })
     );
+  });
+
+  it("opens one seat with a reason, hides the email and records why", async () => {
+    vi.stubEnv("SUPPORT_PREVIEW_TOKEN", SERVICE_TOKEN);
+    mocks.getDb.mockResolvedValue({});
+    const uid = new ObjectId();
+    const characterId = new ObjectId();
+    const body = {
+      characterId: characterId.toString(),
+      actor: "dev-bot",
+      reason: "Checking the new committee page",
+    };
+    const auth = `Bearer ${SERVICE_TOKEN}`;
+    const player = { _id: uid, username: "senator", email: "s@example.com" };
+
+    mocks.characterFindOne.mockResolvedValue({ _id: characterId, userId: uid });
+    mocks.userFindOne.mockResolvedValueOnce({ ...player, activeCharacterId: characterId });
+    const res = await POST(req(body, auth));
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.ticketNumber).toBeUndefined();
+    const payload = await verifyAuthToken(json.cookieValue);
+    expect(payload).toMatchObject({ readOnlyPreview: true, previewSeat: true, email: "" });
+    expect(payload?.previewTicket).toBeUndefined();
+    expect(mocks.auditInsertOne).toHaveBeenCalledWith(
+      expect.objectContaining({
+        details: expect.stringContaining("reason=Checking the new committee page"),
+      })
+    );
+
+    mocks.userFindOne.mockResolvedValueOnce({ ...player, activeCharacterId: new ObjectId() });
+    expect((await POST(req(body, auth))).status).toBe(409);
+    mocks.characterFindOne.mockResolvedValueOnce({ _id: characterId, userId: null });
+    expect((await POST(req(body, auth))).status).toBe(404);
+    expect((await POST(req({ ...body, reason: "" }, auth))).status).toBe(400);
+    expect((await POST(req({ ...body, ticketNumber: 7 }, auth))).status).toBe(400);
   });
 
   it("fails closed when the audit write fails", async () => {

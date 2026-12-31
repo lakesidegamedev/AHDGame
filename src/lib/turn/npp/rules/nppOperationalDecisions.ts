@@ -5,12 +5,12 @@
  *  - recording a concise 1-line turn decision summary for UI transparency.
  */
 import { SPRAWL_SECTOR_THRESHOLD } from "@/lib/constants/corporationsTables";
+import { NPP_DISTRESSED_LISTING_BOOK_DISCOUNT } from "@/lib/corporations/rules/nppListingFloor";
 import type { NppCorpStrategy } from "@/lib/turn/npp/corpStrategy";
 
 /** Turns an NPP-listed losing sector stays on the market before final abandonment. */
 export const NPP_LISTING_ABANDON_TURNS = 48;
-/** Asking-price discount to capacity book value when listing a distressed sector. */
-export const NPP_DISTRESSED_LISTING_BOOK_DISCOUNT = 0.65;
+export { NPP_DISTRESSED_LISTING_BOOK_DISCOUNT };
 /** Maximum logistics budget share of revenue during site-capped expansion pushes. */
 export const NPP_LOGISTICS_PUSH_MAX_SHARE = 0.12;
 /** Extra revenue share added to logistics when profitable and blocked by site capacity. */

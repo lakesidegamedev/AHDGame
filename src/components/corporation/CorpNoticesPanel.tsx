@@ -692,7 +692,11 @@ export function CorpNoticesPanel({
     });
   }
 
-  for (const unionNotice of buildBargainingNotices({ isCeo, campaigns: activeBargaining })) {
+  for (const unionNotice of buildBargainingNotices({
+    isCeo,
+    campaigns: activeBargaining,
+    currentTurn: turnStatus?.currentTurn ?? corporation.currentTurn,
+  })) {
     items.push({
       key: unionNotice.key,
       tone: unionNotice.tone,

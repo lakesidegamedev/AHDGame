@@ -1,5 +1,6 @@
 import { foreignOperationBlocked } from "@/lib/corporations/foreignOperations/admission";
 import { invalidateSectorSnapshotCache } from "@/lib/corporations/sectorSnapshotCache";
+import { effectiveNppListingPrice } from "@/lib/corporations/rules/nppListingFloor";
 import { sectorSalePriceRefusal } from "@/lib/corporations/sectorSaleRelatedParty";
 import { withAtomicEconomicCommand } from "@/lib/api/withAtomicEconomicCommand";
 import { afterCommit } from "@/lib/db/sessionDb";
@@ -169,6 +170,33 @@ export async function buyListedSector(request: Request, { params }: RouteParams)
         corporationId: seller._id,
         forSale: directQuote ? null : { $ne: null },
       };
+
+      if (!saleRetry && !directQuote && sector.forSale) {
+        const [listingHostFxRate, listingPlantsEnabled] = await Promise.all([
+          getSectorHostFxRate(db, sector, seller),
+          getMarketSystemModeForDb(db).then((mode) => marketAtLeast(mode, "plants")),
+        ]);
+        const repriced = effectiveNppListingPrice({
+          seller,
+          sector,
+          hostFxRate: listingHostFxRate,
+          plantsEnabled: listingPlantsEnabled,
+        });
+        if (repriced.repriced) {
+          sector = {
+            ...sector,
+            forSale: {
+              ...sector.forSale,
+              priceAnchor: repriced.priceAnchor,
+              suggestedPriceAnchor: Math.max(
+                sector.forSale.suggestedPriceAnchor ?? 0,
+                repriced.priceAnchor
+              ),
+              npvAnchor: repriced.npvAnchor,
+            },
+          };
+        }
+      }
 
       if (!saleRetry && sector.forSale) {
         if (!Number.isFinite(sector.forSale.priceAnchor) || sector.forSale.priceAnchor <= 0)

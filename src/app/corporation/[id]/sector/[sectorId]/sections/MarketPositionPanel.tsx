@@ -41,6 +41,7 @@ interface MarketPositionPanelProps {
   supplies?: readonly Pick<CommodityFlow, "commodity" | "settledSales" | "unsold">[];
   /** compact=true for sidebar use: larger chart, concise footer metrics */
   compact?: boolean;
+  isOwner?: boolean;
   /** Clearing market mode is on (retained for caller compatibility). */
   clearingEnabled?: boolean;
   /** Capital market mode is on (retained for caller compatibility). */
@@ -102,6 +103,7 @@ export default function MarketPositionPanel({
   financials,
   supplies = [],
   compact = false,
+  isOwner = true,
   room = null,
 }: MarketPositionPanelProps) {
   const t = useTranslations("corporations.sectorInvestment");
@@ -227,6 +229,8 @@ export default function MarketPositionPanel({
             myColor={corporation.brandColor ?? "#3b82f6"}
             competitors={market.competitors}
             size={pieSize}
+            isOwner={isOwner}
+            ownerName={corporation.name}
           />
         </div>
         <div className="w-full flex-1 space-y-1.5 text-body-sm">

@@ -60,6 +60,18 @@ describe("supportPreview helpers", () => {
     expect(isReadOnlyPreviewBlocked("GET", "/api/ADMIN/stats")).toBe(true);
   });
 
+  it("hides private pages from a seat preview only", () => {
+    for (const path of ["/api/mail", "/api/mail/sent", "/notifications", "/settings", "/control"]) {
+      expect(isReadOnlyPreviewBlocked("GET", path, true), path).toBe(true);
+      expect(isReadOnlyPreviewBlocked("GET", path), path).toBe(false);
+    }
+    for (const path of ["/api/auth/me", "/api/client-nav", "/api/client-flags", "/congress"]) {
+      expect(isReadOnlyPreviewBlocked("GET", path, true), path).toBe(false);
+    }
+    expect(isReadOnlyPreviewBlocked("GET", "/api/auth/account-fields", true)).toBe(true);
+    expect(isReadOnlyPreviewBlocked("POST", "/api/actions", true)).toBe(true);
+  });
+
   it("mints a clamped read-only JWT verified by verifyAuthToken", async () => {
     const userId = new ObjectId();
     const minted = await mintSupportPreviewToken({
