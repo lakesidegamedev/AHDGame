@@ -41,6 +41,10 @@ import {
   runAfterBuild,
 } from "@/lib/corporations/rules/operatingReserve";
 import { placeCapacityBuild } from "./buildCapacity";
+import {
+  createCapacityBuildBatchContext,
+  flushCapacityBuildDecisions,
+} from "./capacityBuildBatchContext";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 
@@ -253,7 +257,8 @@ export async function bulkBuildCapacity(request: Request, { params }: RouteParam
       };
     });
 
-    // ─── preview: price every sector through the single-sector quote ─────────
+    // Share immutable request reads and flush funnel telemetry once per batch.
+    const batchContext = createCapacityBuildBatchContext();
     const override = body.overrideOperatingReserve === true;
     if (body.mode === "preview") {
       // The reserve is the company's, so every quote carries the same one.
@@ -283,6 +288,7 @@ export async function bulkBuildCapacity(request: Request, { params }: RouteParam
           userId: auth.user.userId,
           units: row.units,
           preview: true,
+          batchContext,
         });
         if (!quote.ok) {
           return {
@@ -309,11 +315,16 @@ export async function bulkBuildCapacity(request: Request, { params }: RouteParam
               : null,
         };
       };
-      const previews = await mapWithConcurrency(
-        ordered.length,
-        BULK_BUILD_PREVIEW_CONCURRENCY,
-        quoteSector
-      );
+      let previews: Awaited<ReturnType<typeof quoteSector>>[];
+      try {
+        previews = await mapWithConcurrency(
+          ordered.length,
+          BULK_BUILD_PREVIEW_CONCURRENCY,
+          quoteSector
+        );
+      } finally {
+        await flushCapacityBuildDecisions(db, batchContext);
+      }
       const quotes: BulkBuildQuoteRow[] = previews.map((p) => p.row);
       const firstReserve = previews.find((p) => p.reserve)?.reserve ?? null;
       const reserveLocal = firstReserve?.reserveLocal ?? 0;
@@ -368,88 +379,94 @@ export async function bulkBuildCapacity(request: Request, { params }: RouteParam
     let stopReason: string | null = null;
     let builtCount = 0;
     const corpsCol = corporationsCollection(db);
-    for (const [i, { sector }] of ordered.entries()) {
-      const row = rows[i];
-      if (stopped) {
-        row.status = "skipped";
-        row.reason = stopReason ?? OVER_BUDGET_REASON;
-        continue;
-      }
-      const reason = quoteBlockedReason(sector);
-      if (reason) {
-        row.status = "skipped";
-        row.reason = reason;
-        continue;
-      }
-      // Fresh balance before every order: the previous one just spent from it,
-      // and the build path quotes its insufficient-cash message from this doc.
-      const fresh = await corpsCol.findOne({ _id: corporation._id });
-      if (fresh) corporation = fresh;
+    try {
+      for (const [i, { sector }] of ordered.entries()) {
+        const row = rows[i];
+        if (stopped) {
+          row.status = "skipped";
+          row.reason = stopReason ?? OVER_BUDGET_REASON;
+          continue;
+        }
+        const reason = quoteBlockedReason(sector);
+        if (reason) {
+          row.status = "skipped";
+          row.reason = reason;
+          continue;
+        }
+        // Fresh balance before every order: the previous one just spent from it,
+        // and the build path quotes its insufficient-cash message from this doc.
+        const fresh = await corpsCol.findOne({ _id: corporation._id });
+        if (fresh) corporation = fresh;
 
-      const quote = await placeCapacityBuild(db, {
-        corporation,
-        sector,
-        userId: auth.user.userId,
-        units: row.units,
-        preview: true,
-      });
-      if (!quote.ok || quote.queueFull) {
-        row.status = "skipped";
-        row.reason = !quote.ok ? quote.error : "Too many builds already under way here";
-        continue;
-      }
-      const quotedLocal = Number(quote.body.totalCostLocal) || 0;
-      row.costLocal = Math.round(quotedLocal);
-      if (
-        !override &&
-        quote.body.belowOperatingReserve === true &&
-        quotedLocal <= corporation.liquidCapital &&
-        spentLocal + quotedLocal <= budget
-      ) {
-        stopped = true;
-        stopReason = operatingReserveSkipReason(Number(quote.body.reserveTurns) || 0);
-        row.status = "skipped";
-        row.reason = stopReason;
-        continue;
-      }
-      if (quotedLocal > corporation.liquidCapital || spentLocal + quotedLocal > budget) {
-        stopped = true;
-        stopReason =
-          spentLocal + quotedLocal > budget
-            ? "Would go past the total you confirmed"
-            : OVER_BUDGET_REASON;
-        row.status = "skipped";
-        row.reason = stopReason;
-        continue;
-      }
+        const quote = await placeCapacityBuild(db, {
+          corporation,
+          sector,
+          userId: auth.user.userId,
+          units: row.units,
+          preview: true,
+          batchContext,
+        });
+        if (!quote.ok || quote.queueFull) {
+          row.status = "skipped";
+          row.reason = !quote.ok ? quote.error : "Too many builds already under way here";
+          continue;
+        }
+        const quotedLocal = Number(quote.body.totalCostLocal) || 0;
+        row.costLocal = Math.round(quotedLocal);
+        if (
+          !override &&
+          quote.body.belowOperatingReserve === true &&
+          quotedLocal <= corporation.liquidCapital &&
+          spentLocal + quotedLocal <= budget
+        ) {
+          stopped = true;
+          stopReason = operatingReserveSkipReason(Number(quote.body.reserveTurns) || 0);
+          row.status = "skipped";
+          row.reason = stopReason;
+          continue;
+        }
+        if (quotedLocal > corporation.liquidCapital || spentLocal + quotedLocal > budget) {
+          stopped = true;
+          stopReason =
+            spentLocal + quotedLocal > budget
+              ? "Would go past the total you confirmed"
+              : OVER_BUDGET_REASON;
+          row.status = "skipped";
+          row.reason = stopReason;
+          continue;
+        }
 
-      const placed = await placeCapacityBuild(db, {
-        corporation,
-        sector,
-        userId: auth.user.userId,
-        units: row.units,
-        ...(override ? { overrideOperatingReserve: true } : {}),
-      });
-      if (placed.ok) {
-        row.status = "built";
-        row.costLocal = Math.round(placed.chargedLocal);
-        spentLocal += placed.chargedLocal;
-        builtCount += 1;
-        continue;
+        const placed = await placeCapacityBuild(db, {
+          corporation,
+          sector,
+          userId: auth.user.userId,
+          units: row.units,
+          ...(override ? { overrideOperatingReserve: true } : {}),
+          batchContext,
+        });
+        if (placed.ok) {
+          row.status = "built";
+          row.costLocal = Math.round(placed.chargedLocal);
+          spentLocal += placed.chargedLocal;
+          builtCount += 1;
+          continue;
+        }
+        row.status = "skipped";
+        row.reason = placed.error;
+        // The build path's own balance guard refused: cash is gone, stop spending.
+        if (placed.code === "insufficient_cash") {
+          stopped = true;
+          stopReason = OVER_BUDGET_REASON;
+          row.reason = stopReason;
+        }
+        if (placed.code === "operating_reserve") {
+          stopped = true;
+          stopReason = operatingReserveSkipReason(placed.reserve?.reserveTurns ?? 0);
+          row.reason = stopReason;
+        }
       }
-      row.status = "skipped";
-      row.reason = placed.error;
-      // The build path's own balance guard refused: cash is gone, stop spending.
-      if (placed.code === "insufficient_cash") {
-        stopped = true;
-        stopReason = OVER_BUDGET_REASON;
-        row.reason = stopReason;
-      }
-      if (placed.code === "operating_reserve") {
-        stopped = true;
-        stopReason = operatingReserveSkipReason(placed.reserve?.reserveTurns ?? 0);
-        row.reason = stopReason;
-      }
+    } finally {
+      await flushCapacityBuildDecisions(db, batchContext);
     }
 
     const after = await corpsCol.findOne(
