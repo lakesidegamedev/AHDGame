@@ -146,12 +146,27 @@ export function OrderBookCard({
       tone: daysLate > 0 ? "text-warning" : "text-muted",
     });
   }
+  if (!live && order.status !== "complete" && (order.lateFee ?? 0) > 0) {
+    notes.push({
+      text: `${formatAmount(order.lateFee ?? 0)} in late fees was ${order.lateFeePaid ? "charged" : "not collected"} before this order closed.`,
+      tone: "text-warning",
+    });
+  }
+  if (live && order.carryReason === "retooled_off_component" && (order.lateFee ?? 0) > 0) {
+    notes.push({
+      text: `${formatAmount(order.lateFee ?? 0)} in late fees ${order.lateFeePaid ? "has been charged" : "is owed"} because this plant switched off ${order.component} past the deadline.`,
+      tone: "text-warning",
+    });
+  }
   if (live && order.dueTurn != null) {
     if (forecast == null) {
       notes.push({ text: `Due turn ${order.dueTurn}.`, tone: "text-muted" });
     } else if (forecast.projectedTurn == null) {
       notes.push({
-        text: `Due turn ${order.dueTurn}, but the plant is producing nothing, so the order will not finish by it.`,
+        text:
+          order.carryReason === "retooled_off_component"
+            ? `Due turn ${order.dueTurn}, and this plant is no longer building ${order.component}, so the order will not finish until it switches back.`
+            : `Due turn ${order.dueTurn}, but the plant is producing nothing, so the order will not finish by it.`,
         tone: "text-error",
       });
     } else if (pending) {
@@ -187,7 +202,11 @@ export function OrderBookCard({
       tone: "text-muted",
     });
   }
-  if (order.status === "active" && order.projectedLotsPerTurn === 0) {
+  if (
+    order.status === "active" &&
+    order.projectedLotsPerTurn === 0 &&
+    order.carryReason !== "retooled_off_component"
+  ) {
     notes.push({
       text: `Delivering nothing. This plant is either re-tooled off ${order.component} or producing no output, and the order will not advance until that changes.`,
       tone: "text-error",
@@ -254,14 +273,18 @@ export function OrderBookCard({
           {figure(
             "Projected finish",
             noOutput
-              ? "No output"
+              ? order.carryReason === "retooled_off_component"
+                ? "Wrong product"
+                : "No output"
               : forecast?.projectedTurn != null
                 ? `Turn ${forecast.projectedTurn}`
                 : order.completedTurn != null
                   ? `Turn ${order.completedTurn}`
                   : "Unknown",
             noOutput
-              ? "the plant is delivering nothing"
+              ? order.carryReason === "retooled_off_component"
+                ? "plant switched lines"
+                : "the plant is delivering nothing"
               : late
                 ? `${forecast?.lateTurns} ${forecast?.lateTurns === 1 ? "turn" : "turns"} late`
                 : forecast != null && forecast.projectedTurn != null
@@ -271,15 +294,25 @@ export function OrderBookCard({
           )}
           {figure(
             "Late fee at risk",
-            live && late && forecast != null ? formatAmount(forecast.lateFee) : "None",
+            live && late && forecast != null
+              ? formatAmount(forecast.lateFee)
+              : live && (order.lateFee ?? 0) > 0
+                ? formatAmount(order.lateFee ?? 0)
+                : "None",
             live && late
               ? "if the current output holds"
-              : live && noOutput
-                ? "the fee is settled on delivery"
-                : pending
-                  ? "outside the deadline"
-                  : "not late",
-            live && late ? "text-warning" : "text-foreground"
+              : live && (order.lateFee ?? 0) > 0
+                ? order.lateFeePaid
+                  ? "charged while stalled"
+                  : "owed while stalled"
+                : live && noOutput
+                  ? order.carryReason === "retooled_off_component"
+                    ? "accrues past the deadline"
+                    : "the fee is settled on delivery"
+                  : pending
+                    ? "outside the deadline"
+                    : "not late",
+            live && (late || (order.lateFee ?? 0) > 0) ? "text-warning" : "text-foreground"
           )}
         </dl>
 

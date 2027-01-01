@@ -41,10 +41,15 @@ export interface DefenceContract {
   deliveryWindowTurns?: number;
   /** Turn the last outstanding lot was delivered, stamped once on completion. */
   completedTurn?: number;
-  /** Late fee this order accrued at completion, and whether it was actually collected. */
+  /**
+   * Late fee this order has accrued (at completion or while stalled past the deadline after a
+   * product switch), and whether the full accrued fee has been collected.
+   */
   lateFee?: number;
   lateFeePaid?: boolean;
-  /** Set once the fee has been settled, so a later sweep cannot charge it again. */
+  /** Local-currency late fee actually collected so far across incremental and final settlements. */
+  lateFeePaidAmount?: number;
+  /** Set once the fee is finally settled (closed order or fee cap reached). */
   lateFeeSettled?: boolean;
   /** The buying country. Equals the supplying corporation's `countryId` — see above. */
   countryId: CountryId;
@@ -213,6 +218,7 @@ export type DefenceCarryReason =
   | "appropriation_short"
   | "order_remainder"
   | "supplier_ineligible"
+  | "retooled_off_component"
   | "no_output"
   | "supplier_cannot_fund_loss"
   | "turn_spend_cap"
@@ -232,6 +238,9 @@ export const DEFENCE_CARRY_REASON_TEXT: Record<DefenceCarryReason, string> = {
     "rather than delivered.",
   supplier_ineligible:
     "The supplier cannot currently be paid from this appropriation, so nothing shipped.",
+  retooled_off_component:
+    "This plant switched to a different product line and no longer builds the contracted item, " +
+    "so nothing shipped. Past the deadline, late fees accrue each turn up to the contract cap.",
   no_output: "The plant produced nothing this turn, so nothing shipped.",
   supplier_cannot_fund_loss:
     "Input prices have risen above the price this order was struck at. The company cant afford " +

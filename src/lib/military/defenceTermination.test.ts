@@ -54,6 +54,7 @@ describe("SUPPLIER_FAULT_REASONS", () => {
   it("includes the ways a supplier fails to build", () => {
     expect(SUPPLIER_FAULT_REASONS.has("no_output")).toBe(true);
     expect(SUPPLIER_FAULT_REASONS.has("supplier_ineligible")).toBe(true);
+    expect(SUPPLIER_FAULT_REASONS.has("retooled_off_component")).toBe(true);
     expect(SUPPLIER_FAULT_REASONS.has("supplier_cannot_fund_loss")).toBe(true);
   });
 });

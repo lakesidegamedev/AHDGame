@@ -114,10 +114,11 @@ function stubDb(w: World): Db {
   let money = moneyStores.get(w);
   if (!money) {
     money = createInMemoryDb();
+    const budgetCountryId = (w.contracts[0]?.countryId as string | undefined) ?? "US";
     money.seed("federalBudget", [
       {
-        _id: "national-budget-us",
-        countryId: "US",
+        _id: `national-budget-${budgetCountryId.toLowerCase()}`,
+        countryId: budgetCountryId,
         gdp: 387_000_000_000,
         ...(w.defenceLine != null ? { spending: { byCategory: { defense: w.defenceLine } } } : {}),
         defenseAppropriation: {
@@ -458,22 +459,49 @@ describe("applyDefenceDeliveries", () => {
     expect(w.contracts[0].deliveryCarry as number).toBeLessThanOrEqual(2);
   });
 
-  it("stalls a contract whose plant has been re-tooled off the component", async () => {
+  it("stalls a contract whose plant has been re-tooled to a non-materiel line with retooled_off_component", async () => {
     const w = world({
       sector: { _id: SECTOR_ID, strategyId: "cyber", revenue: 10_000_000 },
     });
     const r = await applyDefenceDeliveries(stubDb(w), "US", 1953);
     expect(r.stalled).toBe(1);
     expect(r.lots).toBe(0);
+    expect(w.contracts[0].carryReason).toBe("retooled_off_component");
   });
 
-  it("stalls a contract whose supplier is foreign", async () => {
+  it("stalls a contract switched to another materiel line (e.g. missiles for an air order) with retooled_off_component", async () => {
+    const w = world({
+      sector: { _id: SECTOR_ID, strategyId: "missile_systems", revenue: 10_000_000 },
+      contracts: [
+        {
+          _id: new ObjectId(),
+          countryId: "CA",
+          corporationId: CORP_ID,
+          sectorId: SECTOR_ID,
+          component: "air",
+          lotsOrdered: 3,
+          lotsDelivered: 0,
+          pricePerLot: 2_000_000,
+          status: "active",
+          awardedTurn: 728,
+        },
+      ],
+      corp: { _id: CORP_ID, countryId: "CA", liquidCurrencyCode: "CAD" },
+    });
+    const r = await applyDefenceDeliveries(stubDb(w), "CA", 2048, 3, 1067);
+    expect(r.stalled).toBe(1);
+    expect(r.lots).toBe(0);
+    expect(w.contracts[0].carryReason).toBe("retooled_off_component");
+  });
+
+  it("stalls a contract whose supplier is foreign as supplier_ineligible", async () => {
     const w = world({
       corp: { _id: CORP_ID, countryId: "UK", liquidCurrencyCode: "GBP" },
     });
     const r = await applyDefenceDeliveries(stubDb(w), "US", 1953);
     expect(r.stalled).toBe(1);
     expect(w.corpCredits).toHaveLength(0);
+    expect(w.contracts[0].carryReason).toBe("supplier_ineligible");
   });
 
   it("stalls rather than paying when the sector or corp has vanished", async () => {
