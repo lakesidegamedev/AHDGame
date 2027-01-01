@@ -34,6 +34,7 @@ import {
 } from "@/lib/constants/corporations";
 import {
   capacityRescaleRatio,
+  laborIntensity,
   rescaleBuildQueueForStrategyChange,
   revenuePerCapacityUnit,
   revenuePerCapacityUnitForStrategy,
@@ -412,6 +413,11 @@ export async function expandSector(request: Request, { params }: RouteParams) {
           return NextResponse.json({
             strategies,
             starterUnits,
+            // Crew the starter plant wants at full staffing under this
+            // strategy, the same headcount rule the sector page shows.
+            starterWorkers: Math.round(
+              laborIntensity(sectorType, quoteYear, eraUnitScale, strategyId ?? null) * starterUnits
+            ),
             starterBuildLocal: anchorToCorpLiquidCapital(
               starterBuildAnchor,
               corporation,
