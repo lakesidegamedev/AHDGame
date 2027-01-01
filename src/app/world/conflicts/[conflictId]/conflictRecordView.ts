@@ -1,7 +1,7 @@
 import { marinesSustained } from "@/lib/navair/frontSupport";
 import type { PeaceOfferDoc } from "@/lib/db/types/peaceOffer";
 import type { PeaceTerm } from "@/lib/military/peaceTerm";
-import type { FrontSupport } from "@/lib/navair/types";
+import type { FrontSupport, NavairEngagementKind } from "@/lib/navair/types";
 import type { MilitaryUnit } from "@/lib/db/types/militaryUnit";
 import type { BattleReportDoc } from "@/lib/db/types/battleReport";
 import type { BattleDeclarationStatus } from "@/lib/db/types/battleDeclaration";
@@ -138,6 +138,7 @@ export interface NavalAirPanel {
 /** One surface action, as the record states it. */
 export interface NavalActionRow {
   turn: number;
+  kind?: NavairEngagementKind;
   regionName: string;
   winner: string;
   marginPct: number;

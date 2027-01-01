@@ -111,8 +111,13 @@ export interface FrontSupport {
   interdiction: number;
 }
 
-/** One surface action, recorded so the channel model can move sea control. */
+/** Kind of naval or air action recorded in the engagement log. */
+export type NavairEngagementKind = "surface" | "air" | "strike_naval" | "strike_airbase";
+
+/** One naval or air action, recorded for channel bonuses and the conflict log. */
 export interface EngagementOutcome {
+  /** Action kind. Defaults to "surface" on legacy rows that predate air combat. */
+  kind?: NavairEngagementKind;
   region: RegionCode;
   winner: CountryId[];
   loser: CountryId[];

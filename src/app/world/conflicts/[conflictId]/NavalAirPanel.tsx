@@ -41,13 +41,13 @@ export function NavalAirPanel({ data }: { data: NavalAirPanelData }) {
       {data.recentActions.length > 0 && (
         <div className="mt-4 border-t border-card-border pt-3">
           <h4 className="text-body-sm font-semibold uppercase tracking-wide text-muted">
-            Surface actions
+            Air and sea actions
           </h4>
           <ul className="mt-2 space-y-1.5 text-body-sm text-foreground">
-            {data.recentActions.map((a) => (
-              <li key={`${a.turn}-${a.regionName}`}>
+            {data.recentActions.map((a, i) => (
+              <li key={`${a.turn}-${a.regionName}-${a.kind ?? "surface"}-${i}`}>
                 <span className="font-medium text-muted tabular-nums">T{a.turn}</span>{" "}
-                {a.regionName}: {a.winner} held the water
+                {a.regionName}: {describeAction(a)}
                 {a.sunk.length > 0 && (
                   <span className={toneText("loss")}> Lost: {a.sunk.join(", ")}.</span>
                 )}
@@ -73,4 +73,17 @@ function Figure({ label, value }: { label: string; value: string }) {
       <dd className="mt-0.5 text-body font-semibold tabular-nums text-foreground">{value}</dd>
     </div>
   );
+}
+
+function describeAction(a: NavalAirPanelData["recentActions"][number]): string {
+  switch (a.kind) {
+    case "air":
+      return `${a.winner} held the sky`;
+    case "strike_naval":
+      return `anti-ship strike, ${a.winner} prevailed`;
+    case "strike_airbase":
+      return `airfield strike, ${a.winner} prevailed`;
+    default:
+      return `${a.winner} held the water`;
+  }
 }
