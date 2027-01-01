@@ -32,6 +32,7 @@ import {
 import { autoConvertForPurchase } from "@/lib/currency/autoConvert";
 import { recordShareTrade } from "@/lib/corporations/shareTradeHistory";
 import { resolveShareExecutionPrice } from "@/lib/corporations/marketExecution";
+import { referenceValuation } from "@/lib/corporations/commands/acquisitions/referenceValuation";
 import { computeAccountedShares } from "@/lib/corporations/shareInvariant";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { emitTx } from "@/lib/financialTxLog/emit";
@@ -143,13 +144,27 @@ export async function POST(request: Request, { params }: RouteParams) {
         );
       }
 
-      const executionPrice = resolveShareExecutionPrice(corporation);
+      const corpFxRate = await getCorpFxRate(db, corporation);
+      const valuation = await referenceValuation(db, corporation);
+      const refFloorAnchorPerShare =
+        currentShares > 0 &&
+        Number.isFinite(valuation.minimumPriceAnchor) &&
+        valuation.minimumPriceAnchor > 0
+          ? valuation.minimumPriceAnchor / currentShares
+          : 0;
+      const refFloorLocalPerShare =
+        refFloorAnchorPerShare > 0
+          ? anchorToCorpLiquidCapital(refFloorAnchorPerShare, corporation, corpFxRate)
+          : 0;
+      const executionPrice = Math.max(
+        resolveShareExecutionPrice(corporation),
+        refFloorLocalPerShare
+      );
       const pricePerShare = executionPrice * (1 + CEO_SELF_ISSUANCE_PREMIUM);
       // sharePrice is stored in the corp's liquidCurrencyCode (v0.2.6); totalCost
       // in the corp's local currency, which we also normalize to ₳ (`totalCost`)
       // for the downstream home-currency deduction math.
       const totalCostLocal = shares * pricePerShare;
-      const corpFxRate = await getCorpFxRate(db, corporation);
       const totalCost = corpLiquidCapitalToAnchor(totalCostLocal, corporation, corpFxRate);
 
       // Resolve character type
