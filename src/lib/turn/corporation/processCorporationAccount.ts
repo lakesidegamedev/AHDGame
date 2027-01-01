@@ -55,7 +55,6 @@ import type { SectorTurnResult } from "@/lib/turn/corporation/sectorTurnTypes";
 import { fundedSectorValuation } from "@/lib/turn/corporation/fundedSectorValuation";
 import {
   computeSectorPortfolioBookMultiplier,
-  getMegaConcentrationCoordinationSurcharge,
   type PortfolioSectorBookInput,
 } from "@/lib/corporations/rules/sectorDiversificationRebalance";
 import {
@@ -269,14 +268,7 @@ function prepareProcessCorporationAccount(
     // corp-level income.
     // Suspended (embargoed foreign) sectors are mothballed: no operating cost
     // either, so the corp neither earns nor bleeds while dormant.
-    const poolSurcharge =
-      context.lookups.sectorRedistribution?.surchargeBySectorId.get(sectorIdStr);
-    const megaSurcharge =
-      !corp.countryOwnerId && r.hourlyRevenue > 0
-        ? (poolSurcharge ??
-          r.hourlyRevenue * getMegaConcentrationCoordinationSurcharge(nationalSharePct))
-        : 0;
-    corpCosts += r.costs + megaSurcharge;
+    corpCosts += r.costs;
     if (!fundedResult) reserveEligibleLegacyCost += r.reserveEligibleLegacyCost ?? 0;
     if (r.costParts) addSiteCostParts(siteCostParts, r.costParts);
     const crew = r.workers ?? sector.workers;

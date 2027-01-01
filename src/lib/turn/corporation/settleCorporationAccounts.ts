@@ -1,5 +1,6 @@
 import { sectorIdHex } from "./sectorTurnSharedCache";
 import { processCorporationAccount } from "./processCorporationAccount";
+import { buildTurnSectorRedistribution } from "./turnSectorRedistribution";
 
 import { holdingMaturationWrites } from "@/lib/turn/corporation/holdingMaturationWrites";
 
@@ -78,6 +79,8 @@ export function settleCorporationAccounts(
 ): SectorCalculationsResult {
   const funded = context.funded;
 
+  // Every corporation books its pool charge or credit, so the pool is built first.
+  context.lookups.sectorRedistribution = buildTurnSectorRedistribution(context);
   const prepassCount = context.sectorOps.length;
   const corpMetadata = context.lookups.corporations.map((corp) =>
     processCorporationAccount(context, corp)

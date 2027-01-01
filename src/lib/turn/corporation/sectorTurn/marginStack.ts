@@ -48,6 +48,7 @@ import { appliedDominanceMarginPenalty } from "@/lib/corporations/rules/dominanc
 import { capSizeCosts } from "@/lib/corporations/rules/sizeCostCap";
 import type { RevenueEffectLegs } from "@/lib/corporations/rules/revenueEffects";
 import { dominanceCostPct, monopolyChargePct } from "@/lib/corporations/rules/dominanceCharges";
+import { getMegaConcentrationCoordinationSurcharge } from "@/lib/corporations/rules/sectorDiversificationRebalance";
 import { groupRestructuringMarginPenalty } from "@/lib/corporations/subsidiaries/rules/restructuring";
 import { resolveSectorMandate } from "@/lib/nationalization/soeMandates";
 import { corpAlignmentModifier } from "@/lib/economicModels/effects";
@@ -307,12 +308,22 @@ function sectorSizeMargins(input: MarginStackInput, stateOwned: boolean) {
     shield: techEffects.dominanceShield,
     stateOwned,
   };
-  // Monopoly charge: a revenue cut that follows the control group's shares.
+  // One monopoly charge: a revenue cut that follows the control group's shares.
+  // It carries the state and country share charge, the local dominance cost and
+  // the large-firm surcharge; the challenger pool pays it out to smaller rivals.
   const monopolyChargePp =
-    revenueEffects?.monopolyCharge === true ? -monopolyChargePct(sharesInput) : 0;
-  // Dominance cost: extra operating cost in a state the group dominates.
+    revenueEffects?.monopolyCharge === true && !stateOwned
+      ? -(
+          monopolyChargePct(sharesInput) +
+          (revenueEffects.dominanceCost ? dominanceCostPct(sharesInput) : 0) +
+          getMegaConcentrationCoordinationSurcharge(dominanceShares.national) * 100
+        )
+      : 0;
+  // Dominance cost stays a separate cost leg only when the monopoly charge is off.
   const dominanceCostPctValue =
-    revenueEffects?.dominanceCost === true ? dominanceCostPct(sharesInput) : 0;
+    revenueEffects?.dominanceCost === true && revenueEffects.monopolyCharge !== true
+      ? dominanceCostPct(sharesInput)
+      : 0;
   const fundedDominance =
     stateOwned || revenueEffects?.dominanceCost === true
       ? 0

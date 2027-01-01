@@ -183,6 +183,8 @@ export interface SectorRedistributionMember {
   sectorId: string;
   /** Non-negative hourly revenue (anchor) for this sector site. */
   hourlyRevenue: number;
+  /** Older monopoly charges folded into the pool, as a share of revenue (0..1). */
+  extraChargeRate?: number;
   /** National share percentage (0..100) in this (country, sectorType). */
   nationalSharePct: number;
   /** True for state-owned enterprises (exempt from surcharge and pool payouts). */
@@ -223,12 +225,16 @@ export function computeSectorRedistributionPool(
     const rev = Number.isFinite(m.hourlyRevenue) ? Math.max(0, m.hourlyRevenue) : 0;
     if (m.isStateOwned || rev <= 0) continue;
 
-    const surchargeRate = getMegaConcentrationCoordinationSurcharge(m.nationalSharePct);
+    const surchargeRate =
+      getMegaConcentrationCoordinationSurcharge(m.nationalSharePct) +
+      Math.max(0, m.extraChargeRate ?? 0);
     if (surchargeRate > 0) {
       const charge = rev * surchargeRate;
       surchargeBySectorId.set(m.sectorId, charge);
       totalCollected += charge;
-    } else if (m.nationalSharePct < CHALLENGER_REDISTRIBUTION_MAX_SHARE_PCT) {
+    }
+    // A small national company can dominate one state: it pays and still receives.
+    if (m.nationalSharePct < CHALLENGER_REDISTRIBUTION_MAX_SHARE_PCT) {
       eligible.push({
         sectorId: m.sectorId,
         weight: rev,

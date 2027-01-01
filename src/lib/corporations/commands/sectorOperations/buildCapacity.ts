@@ -946,16 +946,27 @@ export async function placeCapacityBuild(
   };
   const legacyTech = await loadBuildLegacyTech(db, gameState, batchContext, batchConfig);
   const techBuildEffects = getSectorTechEffects(techView, sector.sectorType, legacyTech);
-  const challengerBuildDiscount =
-    corporation.type && corporation.type !== sector.sectorType
-      ? getDiversifiedChallengerBuildMultiplier({
-          targetSectorSharePct: demandAdjustedSharePercent(
-            nationalMarketSharePct,
-            shareCoverage.national
-          ),
-          distinctOtherSectorTypes: 1,
-        })
-      : 1;
+  // Other sector types the company really operates: a site with no revenue does
+  // not count, so an empty placeholder cannot unlock the discount.
+  const ownedSites = await corporateSectorsCollection(db)
+    .find(
+      { corporationId: corporation._id },
+      { projection: { sectorType: 1, realizedRevenue: 1, revenue: 1 } }
+    )
+    .toArray();
+  const otherSectorTypes = new Set(
+    ownedSites
+      .filter((site) => (site.realizedRevenue ?? site.revenue ?? 0) > 0)
+      .map((site) => site.sectorType)
+      .filter((sectorType) => sectorType !== sector.sectorType)
+  );
+  const challengerBuildDiscount = getDiversifiedChallengerBuildMultiplier({
+    targetSectorSharePct: demandAdjustedSharePercent(
+      nationalMarketSharePct,
+      shareCoverage.national
+    ),
+    distinctOtherSectorTypes: otherSectorTypes.size,
+  });
   const pureTechBuildCostMultiplier = techBuildEffects?.growthCostMultiplier ?? 1;
   const techBuildCostMultiplier = pureTechBuildCostMultiplier * challengerBuildDiscount;
   const techDominanceShield = techBuildEffects

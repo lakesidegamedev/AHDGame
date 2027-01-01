@@ -1,4 +1,5 @@
 import { createSectorTurnSharedCache } from "./sectorTurnSharedCache";
+import { getMegaConcentrationCoordinationSurcharge } from "@/lib/corporations/rules/sectorDiversificationRebalance";
 import { plantSizeForSector } from "@/lib/constants/facilityQuantum";
 import { describe, it, expect } from "vitest";
 import { ObjectId } from "mongodb";
@@ -271,6 +272,7 @@ describe("funded receipt sector accounting", () => {
         env.market.throughputEnabled = false;
         env.lookups.revenueEffects = { enabled: true, monopolyCharge: true, dominanceCost: true };
         env.lookups.marketShareBySectorId.set(sector._id.toHexString(), 90);
+        env.lookups.nationalDominanceShareBySectorId = new Map([[sector._id.toHexString(), 90]]);
         env.lookups.regionalConditionMarginByState!.set(STATE_ID, -3);
         env.lookups.macroInflationByCountry.set(COUNTRY_ID, -1.5);
         env.lookups.activeSubsidies.push({
@@ -309,7 +311,12 @@ describe("funded receipt sector accounting", () => {
         referenceEnv.fundedValuationBySectorId
       );
       expect(inline.fundedRevenueLegs?.regulatoryBurden).toBeLessThan(0);
-      expect(inline.costParts?.dominanceCost).toBeGreaterThan(0);
+      // The local dominance cost is part of the one monopoly charge, not a second cost.
+      expect(inline.costParts?.dominanceCost ?? 0).toBe(0);
+      // 90% national share: the charge is the share-based part plus the large-firm part.
+      expect(inline.fundedRevenueLegs?.regulatoryBurden).toBeLessThan(
+        -getMegaConcentrationCoordinationSurcharge(90) * 100
+      );
       expect(inline.fundedSubsidyPp).toBe(7.5);
       expect(inline.fundedSubsidyReceived).toBe(131.25);
     }
