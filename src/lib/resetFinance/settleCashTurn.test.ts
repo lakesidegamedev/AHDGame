@@ -552,6 +552,22 @@ describe("v2 treasury and paid Cabinet turn integration", () => {
     expect(mock.collectionMocks.resetNationalTreasuries!.bulkWrite).toHaveBeenCalledTimes(1);
     expect(mock.collectionMocks.resetDepartmentAccounts!.bulkWrite).toHaveBeenCalledTimes(1);
   });
+  it("values a treasury cash ledger witness from the currency rate, not the country id", async () => {
+    const { mock, run, treasuries, budgets } = fixture();
+    treasuries[0]!.cash = 10;
+    budgets[0]!.revenue.total = 960;
+    Object.assign(budgets[0]!, { spending: { total: 1_680, debtInterest: 240 } });
+    mock.collection("gameConfig").findOne.mockResolvedValue({ ledgerShadow: true });
+    mock.collection("exchangeRates").find.mockReturnValue({
+      toArray: vi.fn(async () => [
+        { _id: "US", countryId: "US", currencyCode: "USD", rate: 1 },
+        { _id: "UK", countryId: "UK", currencyCode: "GBP", rate: 0.75 },
+        { _id: "JP", countryId: "JP", currencyCode: "JPY", rate: 130 },
+      ]),
+    });
+    await expect(run()).resolves.toMatchObject({ advanced: 3 });
+    expect(mock.collection("ledgerEntries").insertMany).toHaveBeenCalledTimes(1);
+  });
   it("recovers a cash receipt committed before departmental persistence failed", async () => {
     const { mock, run, accounts } = fixture();
     mock.collectionMocks.resetDepartmentAccounts!.bulkWrite.mockRejectedValueOnce(
