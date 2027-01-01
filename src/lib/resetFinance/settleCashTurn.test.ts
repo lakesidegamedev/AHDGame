@@ -552,6 +552,22 @@ describe("v2 treasury and paid Cabinet turn integration", () => {
     expect(mock.collectionMocks.resetNationalTreasuries!.bulkWrite).toHaveBeenCalledTimes(1);
     expect(mock.collectionMocks.resetDepartmentAccounts!.bulkWrite).toHaveBeenCalledTimes(1);
   });
+  it("values a treasury cash ledger witness from the currency rate, not the country id", async () => {
+    const { mock, run, treasuries, budgets } = fixture();
+    treasuries[0]!.cash = 10;
+    budgets[0]!.revenue.total = 960;
+    Object.assign(budgets[0]!, { spending: { total: 1_680, debtInterest: 240 } });
+    mock.collection("gameConfig").findOne.mockResolvedValue({ ledgerShadow: true });
+    mock.collection("exchangeRates").find.mockReturnValue({
+      toArray: vi.fn(async () => [
+        { _id: "US", countryId: "US", currencyCode: "USD", rate: 1 },
+        { _id: "UK", countryId: "UK", currencyCode: "GBP", rate: 0.75 },
+        { _id: "JP", countryId: "JP", currencyCode: "JPY", rate: 130 },
+      ]),
+    });
+    await expect(run()).resolves.toMatchObject({ advanced: 3 });
+    expect(mock.collection("ledgerEntries").insertMany).toHaveBeenCalledTimes(1);
+  });
   it("recovers a cash receipt committed before departmental persistence failed", async () => {
     const { mock, run, accounts } = fixture();
     mock.collectionMocks.resetDepartmentAccounts!.bulkWrite.mockRejectedValueOnce(
@@ -830,6 +846,60 @@ describe("v2 treasury and paid Cabinet turn integration", () => {
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+  describe("shadow ledger and missed turns", () => {
+    // Production keys rate rows by country and quotes them by currency.
+    function ledgerFixture() {
+      const base = fixture();
+      base.treasuries[0]!.cash = 50;
+      base.budgets[0]!.revenue.total = 960;
+      base.mock.collection("gameConfig").findOne.mockResolvedValue({ ledgerShadow: true });
+      base.mock.collection("exchangeRates").find.mockReturnValue({
+        toArray: vi.fn(async () => [
+          { _id: "US", currencyCode: "USD", rate: 1 },
+          { _id: "UK", currencyCode: "GBP", rate: 0.7 },
+          { _id: "JP", currencyCode: "JPY", rate: 140 },
+        ]),
+      });
+      return base;
+    }
+
+    it("values ledger entries from rate rows keyed by country", async () => {
+      const { mock, accounts, run } = ledgerFixture();
+      await run();
+      expect(mock.collection("ledgerEntries").insertMany).toHaveBeenCalledTimes(1);
+      expect(accounts[0]!.accruedThroughTurn).toBe(2);
+    });
+
+    it("still funds departments when the ledger cannot be written", async () => {
+      const { mock, accounts, treasuries, run } = ledgerFixture();
+      mock.collection("exchangeRates").find.mockReturnValue({
+        toArray: vi.fn(async () => {
+          throw new Error("rates unavailable");
+        }),
+      });
+      await run();
+      expect(treasuries[0]!.cash).toBe(60);
+      expect(accounts.every((account) => account.accruedThroughTurn === 2)).toBe(true);
+    });
+
+    it("pays the departments a failed turn left unpaid, then settles the next", async () => {
+      const { mock, accounts, treasuries, run } = fixture();
+      mock.collection("resetDepartmentAccounts").bulkWrite.mockRejectedValueOnce(new Error("boom"));
+      await expect(run()).rejects.toThrow("boom");
+      await run({ gameState: { ...state, currentTurn: 2 }, turn: 3 });
+      expect(treasuries.every((row) => row.settledThroughTurn === 3)).toBe(true);
+      expect(accounts.every((row) => row.accruedThroughTurn === 3)).toBe(true);
+    });
+
+    it("recovers a treasury that was then held for a further turn", async () => {
+      const { mock, accounts, treasuries, run } = fixture();
+      mock.collection("resetDepartmentAccounts").bulkWrite.mockRejectedValueOnce(new Error("boom"));
+      await expect(run()).rejects.toThrow("boom");
+      await run({ gameState: { ...state, currentTurn: 3 }, turn: 4 });
+      expect(treasuries.every((row) => row.settledThroughTurn === 4)).toBe(true);
+      expect(accounts.every((row) => row.accruedThroughTurn === 4)).toBe(true);
+    });
   });
 });
 
