@@ -75,6 +75,7 @@ import { unbookedSovereignAssetIncome } from "@/lib/banking/rules/sovereignClaim
 import { unbookedNamedLoanOriginationFees } from "@/lib/banking/rules/namedOriginationFees";
 import { maybeAutoUpstreamBankProfit } from "@/lib/banking/bankCash";
 import { npcBulkInstalment } from "@/lib/banking/rules/loans";
+import { npcBulkCashUnit } from "@/lib/banking/rules/npcBulkCash";
 
 import { settleTransition } from "@/lib/banking/settlementJournal";
 
@@ -90,7 +91,7 @@ import { loadWorldEraUnitScale } from "@/lib/currency/gdpAnchorRate";
 import { isNamedLendingCharter } from "@/lib/banking/charterKinds";
 import { charterCapabilities, charterMay } from "@/lib/banking/rules/capabilities";
 
-import { processDeadBankLoans } from "@/lib/banking/deadBankLoans";
+import { processDeadBankLoans, readMoneyTargetBalance } from "@/lib/banking/deadBankLoans";
 import {
   serviceNamedLoanBook,
   servicePlayerLoan,
@@ -540,7 +541,8 @@ async function runBankingTurn(
               bank.currency,
               target,
               trackInsuranceRecovery,
-              prefetch?.householdPool
+              prefetch?.householdPool,
+              prefetch?.householdCashUnit
             );
             return {
               collected: recovered.collected,
@@ -913,7 +915,8 @@ export async function serviceDeadNpcBulkLoan(
   currency: CurrencyCode,
   creditTarget: MoneyTarget,
   trackInsuranceRecovery: boolean,
-  preloadedHouseholdPool?: number
+  preloadedHouseholdPool?: number,
+  preloadedCashUnit?: number
 ): Promise<{
   collected: number;
   interest: number;
@@ -935,12 +938,17 @@ export async function serviceDeadNpcBulkLoan(
       ? Math.max(0, cb?.externalBroadMoney ?? 0)
       : Math.max(0, preloadedHouseholdPool);
   const defaultRate = getCreditBand(loan.creditBand).defaultRatePercent;
+  const cashUnit =
+    preloadedCashUnit !== undefined
+      ? preloadedCashUnit
+      : npcBulkCashUnit(pool, await readMoneyTargetBalance(db, creditTarget));
   const instalment = npcBulkInstalment({
     outstanding: loan.outstanding ?? 0,
     ratePercent: loan.ratePercent ?? 0,
     defaultRatePercent: defaultRate,
     currency,
     householdPool: pool,
+    cashUnit,
   });
   const { principal, interest, writtenOff, outstanding, collected } = instalment;
   const key = `npc-loan-service:${loan._id.toString()}:${turn}`;
