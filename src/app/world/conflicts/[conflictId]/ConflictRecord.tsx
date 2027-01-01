@@ -198,6 +198,8 @@ export interface ConflictRecordView {
   readinessTier?: string | null;
   /** The viewer nation's unmet materiel reserve share, which suppresses readiness too. */
   arsenalSuppression?: number;
+  /** Points the viewer nation's armed-forces law moves the baseline. */
+  readinessLawShift?: number;
 }
 
 const STATUS_COLOR: Record<string, string> = {
@@ -795,6 +797,7 @@ export function ConflictRecord({ conflict: c }: { conflict: ConflictRecordView }
                   arrearsRatio: c.arrearsRatio,
                   readinessTier: c.readinessTier,
                   arsenalSuppression: c.arsenalSuppression,
+                  readinessLawShift: c.readinessLawShift,
                 }}
               />
             )}

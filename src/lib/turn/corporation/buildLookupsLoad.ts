@@ -591,6 +591,8 @@ export function loadCorporationFederalBudgets(db: Db, politicalMediaMarketEnable
           // be projected here or those builders silently see every budget
           // as absent/neutral.
           minimumWageKaitzRatio: 1,
+          // National laws on competition and wages (lawLevers.ts).
+          lawLevers: 1,
           // Wider-economy buyer: deflates state GDP to real GDP.
           priceIndex: 1,
           unionLawBias: 1,

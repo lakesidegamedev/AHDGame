@@ -279,6 +279,23 @@ describe("processPoliticalMetricsDynamics", () => {
     expect(next["health.universalCare"]).toBeGreaterThan(withoutSupplement["health.universalCare"]);
   });
 
+  it("marks a region once its residuals are measured against laws at full strength", async () => {
+    const values = flatValues(50);
+    const residuals = equilibriumResiduals("UK", values);
+    const write = async (extra: Record<string, unknown>) => {
+      (db.collectionMocks.politicalMetrics.bulkWrite as ReturnType<typeof vi.fn>).mockClear();
+      wire({ metricsDocs: [{ _id: "R1", countryId: "UK", values, residuals, ...extra }] });
+      await processPoliticalMetricsDynamics(db as unknown as Db, 5);
+      const ops = (db.collectionMocks.politicalMetrics.bulkWrite as ReturnType<typeof vi.fn>).mock
+        .calls[0]?.[0] as Array<{ updateOne: { update: { $set: Record<string, unknown> } } }>;
+      return ops?.[0]?.updateOne.update.$set ?? {};
+    };
+    const first = await write({});
+    expect(first.lawCapacityBasis).toBe(2);
+    expect(first.residuals).toEqual(residuals);
+    expect(await write({ lawCapacityBasis: 2 })).not.toHaveProperty("residuals");
+  });
+
   it("lazily self-heals missing residuals and does not drift that turn", async () => {
     const values = flatValues(63.4);
     wire({
@@ -739,6 +756,7 @@ describe("Bridge B - macro conditions bend the political equilibrium", () => {
       countryId: "US",
       values,
       residuals: equilibriumResiduals("US", values),
+      lawCapacityBasis: 2,
     };
     // The phase derives its country list from the collection, so a fixture
     // without `distinct` would process nothing at all.
@@ -822,7 +840,13 @@ describe("engine term - funded services bend the political equilibrium", () => {
   async function runWithEducationSpend(perCapita: number): Promise<Record<string, number>> {
     const values = flatValues(50);
     const docs = [
-      { _id: "R1", countryId: "UK", values, residuals: equilibriumResiduals("UK", values) },
+      {
+        _id: "R1",
+        countryId: "UK",
+        values,
+        residuals: equilibriumResiduals("UK", values),
+        lawCapacityBasis: 2,
+      },
     ];
     db.collection("politicalMetrics").distinct = vi.fn().mockResolvedValue(["UK"]);
     db.collection("politicalMetrics").find = vi.fn().mockImplementation(() => cursorOf(docs));
@@ -873,13 +897,17 @@ describe("engine term - funded services bend the political equilibrium", () => {
     // and would make one well-funded turn permanently redefine the country.
     const values = flatValues(50);
     db.collection("politicalMetrics").distinct = vi.fn().mockResolvedValue(["UK"]);
-    db.collection("politicalMetrics").find = vi
-      .fn()
-      .mockImplementation(() =>
-        cursorOf([
-          { _id: "R1", countryId: "UK", values, residuals: equilibriumResiduals("UK", values) },
-        ])
-      );
+    db.collection("politicalMetrics").find = vi.fn().mockImplementation(() =>
+      cursorOf([
+        {
+          _id: "R1",
+          countryId: "UK",
+          values,
+          residuals: equilibriumResiduals("UK", values),
+          lawCapacityBasis: 2,
+        },
+      ])
+    );
     db.collection("macroMetrics").find = vi.fn().mockImplementation(() => cursorOf([]));
     db.collection("statePolicies").find = vi.fn().mockImplementation(() => cursorOf([]));
     db.collection("states").find = vi

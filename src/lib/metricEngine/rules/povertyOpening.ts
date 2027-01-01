@@ -4,7 +4,7 @@
  * as the law catalog; a replacement suppresses its entire opening family.
  */
 import { resetLawFamilies } from "@/lib/resetLegislation/catalog";
-import profiles from "@/lib/resetLegislation/provisionalBalanceProfiles.json";
+import { familyMetricEffects } from "@/lib/resetLegislation/rules/familyMetricEffects";
 import { openingChoice1991 } from "@/lib/resetLegislation/rules/reviewCatalog";
 import type { ResetLawOpeningBoard } from "@/lib/resetLegislation/rules/openingBoard";
 import type { PovertyProgram } from "./poverty";
@@ -12,7 +12,6 @@ import type { PovertyProgram } from "./poverty";
 const POVERTY_FAMILY_IDS = resetLawFamilies
   .filter((family) => family.primaryMetricIds.includes("03"))
   .map((family) => family.id);
-const positions = ["far_left", "center_left", "center", "center_right", "far_right"];
 const key = (row: { country: string; scope: string; regionId?: string; familyId: string }) =>
   `${row.country}:${row.scope}:${row.regionId ?? ""}:${row.familyId}`;
 
@@ -48,13 +47,9 @@ export function openingMetricPrograms(input: {
         replaced.has(key(identity))
       )
         continue;
-      const response = profiles.find((profile) => profile.familyId === familyId)?.primaryResponse[
-        positions.indexOf(openingChoice1991(reference))
-      ];
-      if (response === undefined || !Number.isFinite(response)) continue;
-      const effects = (
-        resetLawFamilies.find((family) => family.id === familyId)?.primaryMetricIds ?? []
-      ).map((metricId) => ({ metricId, favorableNormalizedPoints: response }));
+      const family = resetLawFamilies.find((candidate) => candidate.id === familyId);
+      const effects = family && familyMetricEffects(family, openingChoice1991(reference));
+      if (!effects) continue;
       const id = `${input.worldId}:${board.countryId}:${board.regionId ?? "national"}:${familyId}`;
       if (board.scope === "national") {
         const account = input.accounts.find(

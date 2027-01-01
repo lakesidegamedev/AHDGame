@@ -38,6 +38,7 @@ import type { PoliticalMetricId } from "@/lib/politicalMetrics/types";
 import { getCatalog } from "@/lib/politicalLegislation/catalog";
 import {
   composeTarget,
+  rebaseResiduals,
   driftStep,
   lawTargets,
   structuralResidual,
@@ -68,6 +69,7 @@ import {
   loadDepartmentDeliveryMultipliersByCountry,
   loadRegionalDeliveryMultipliersByRegion,
 } from "@/lib/governmentFinance/deliveryMultipliers";
+import { loadSharedCapacityMultipliersByCountry } from "@/lib/governmentFinance/sharedCapacity";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
 import { statePoliciesCollection } from "@/lib/db/repositories/statePolicies";
@@ -203,6 +205,7 @@ async function loadPoliticalMetricsInputs(
           countryId: 1,
           values: 1,
           residuals: 1,
+          lawCapacityBasis: 1,
           cabinetResiduals: 1,
           cabinetResidualsBySource: 1,
           labourResiduals: 1,
@@ -320,10 +323,21 @@ async function loadPoliticalMetricsCountryInputs(
       getEnactedLevelsByCountry(db, countryIds),
       loadPoliticalCabinetContributions(db, countryIds),
     ]);
+  // Only until every region has moved off shared capacity; empty from then on.
+  const sharedCapacityByCountry =
+    federalBudgets && allDocs.some((doc) => doc.residuals && doc.lawCapacityBasis !== 2)
+      ? await loadSharedCapacityMultipliersByCountry(
+          db,
+          turnNumber,
+          new Map(countryIds.map((id) => [id, deliveryByCountry.get(id) ?? new Map()])),
+          federalBudgets
+        )
+      : new Map<string, Map<string, number>>();
   return {
     docsByCountry,
     catalogByCountry,
     deliveryByCountry,
+    sharedCapacityByCountry,
     allMacroDocs,
     allRegionalRecords,
     levelsByCountry,
@@ -353,6 +367,7 @@ async function processPoliticalMetricsDynamicsWork(
     terrorismSignal,
     pandemicSignal,
     deliveryByCountry,
+    sharedCapacityByCountry,
     deliveryByRegion,
     allMacroDocs,
     allRegionalRecords,
@@ -392,6 +407,9 @@ async function processPoliticalMetricsDynamicsWork(
 
     const nationalMultipliers = deliveryByCountry.get(countryId);
     const national = lawTargets(countryId, nationalLevels, nationalMultipliers);
+    const sharedCapacityMultipliers = sharedCapacityByCountry.get(countryId);
+    const nationalAtSharedCapacity =
+      sharedCapacityMultipliers && lawTargets(countryId, nationalLevels, sharedCapacityMultipliers);
     const labourRelationsContribution = labourRelationsNudgesByCountry.get(countryId);
     const labourRelationsOf = (id: PoliticalMetricId) => labourRelationsContribution?.get(id) ?? 0;
     // Persisted per region alongside cabinetResiduals so the labour term is
@@ -532,6 +550,15 @@ async function processPoliticalMetricsDynamicsWork(
         },
       });
 
+      // One-time move off shared capacity: the laws now count in full, so the
+      // region's own share gives back exactly what they gained. Today's target
+      // stays where it was and only later law changes land at full strength.
+      let rebased = false;
+      if (residuals && nationalAtSharedCapacity && doc.lawCapacityBasis !== 2) {
+        residuals = rebaseResiduals(residuals, nationalAtSharedCapacity, national);
+        rebased = true;
+      }
+
       // §4 lazy self-heal: a doc without residuals adopts its CURRENT values
       // as equilibrium so initialization introduces no drift.
       if (!residuals) {
@@ -588,14 +615,14 @@ async function processPoliticalMetricsDynamicsWork(
         }
       }
 
-      if (healed || changed || cabinetChanged || labourChanged || conflictChanged) {
+      if (healed || rebased || changed || cabinetChanged || labourChanged || conflictChanged) {
         ops.push({
           updateOne: {
             filter: { _id: doc._id },
             update: {
               $set: {
                 values: nextValues,
-                ...(healed && { residuals }),
+                ...((healed || rebased) && { residuals, lawCapacityBasis: 2 as const }),
                 ...(cabinetChanged && {
                   cabinetResiduals: nextCabinet,
                   cabinetResidualsBySource: nextCabinetBySource,

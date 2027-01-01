@@ -219,6 +219,7 @@ export async function seedPoliticalMetrics(
           $unset: {
             ...Object.fromEntries(RESET_RUNTIME_FIELDS.map((field) => [field, ""])),
             residuals: "",
+            lawCapacityBasis: "",
             playableTexture1953MigrationId: "",
             ...(preset !== "1991-default" ? { politicalOpeningVersion: "" } : {}),
           },
