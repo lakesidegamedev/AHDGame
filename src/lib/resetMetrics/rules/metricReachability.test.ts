@@ -3,6 +3,7 @@ import { primaryMetrics, primaryMetricById } from "../catalog";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 import { metricCountryCoverage } from "./metricContracts";
 import {
+  lawPressureFallbackIds,
   modeledReachability,
   modeledReachabilityIds,
   ownerReachability,
@@ -108,7 +109,7 @@ describe("all-metric gameplay reachability", () => {
     expect(coverage.filter((c) => c.currentPath === "legacy").length).toBeGreaterThan(0);
   });
   it("checks old-definition fallback routes as well as complete owners", () => {
-    for (const row of modeledReachability(["04", "16", "18", "19", "24", "25", "41", "42"])) {
+    for (const row of modeledReachability(lawPressureFallbackIds)) {
       expect(
         row.favorable !== row.opening || row.adverse !== row.opening,
         `${row.board}:${row.id}:${row.year} incomplete-owner fallback`

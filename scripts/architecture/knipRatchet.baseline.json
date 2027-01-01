@@ -319,6 +319,7 @@
     "src/lib/remediation/status.ts",
     "src/lib/remediation/token.ts",
     "src/lib/remediation/worldScope.ts",
+    "src/lib/resetLegislation/testing/lawEffectProof.ts",
     "src/lib/resetMetrics/rules/liveHealthProxies.ts",
     "src/lib/resetMetrics/rules/metricContracts.ts",
     "src/lib/resetMetrics/rules/openingRebase.ts",
