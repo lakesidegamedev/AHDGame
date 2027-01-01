@@ -149,11 +149,13 @@ export async function servicePlayerLoan(
   const borrower = preloadedBorrower ?? (await readBorrowerAvailable(db, loan, currency));
   if (borrower.currencyMatches === false) {
     logWarning("Skipped loan servicing due to currency mismatch", {
-      metadata: { loanId: loan._id.toString() },
-      loanCurrency: currency,
-      borrowerCurrency: borrower.borrowerCurrency ?? "unknown",
-      bankId: bankCorporationId.toString(),
-      turn,
+      metadata: {
+        loanId: loan._id.toString(),
+        loanCurrency: currency,
+        borrowerCurrency: borrower.borrowerCurrency ?? "unknown",
+        bankId: bankCorporationId.toString(),
+        turn,
+      },
     });
     emitBankingAuditEvent(
       {
@@ -472,11 +474,13 @@ export async function serviceNamedLoanBook(
       const borrower = preloaded ?? (await readBorrowerAvailable(db, loan, currency));
       if (borrower.currencyMatches === false) {
         logWarning("Skipped loan batch servicing due to currency mismatch", {
-          metadata: { loanId: loan._id.toString() },
-          loanCurrency: currency,
-          borrowerCurrency: borrower.borrowerCurrency ?? "unknown",
-          bankId: corp._id.toString(),
-          turn,
+          metadata: {
+            loanId: loan._id.toString(),
+            loanCurrency: currency,
+            borrowerCurrency: borrower.borrowerCurrency ?? "unknown",
+            bankId: corp._id.toString(),
+            turn,
+          },
         });
         emitBankingAuditEvent(
           {
