@@ -54,6 +54,11 @@ import { processFundedSector, processSector } from "@/lib/turn/corporation/secto
 import type { SectorTurnResult } from "@/lib/turn/corporation/sectorTurnTypes";
 import { fundedSectorValuation } from "@/lib/turn/corporation/fundedSectorValuation";
 import {
+  computeSectorPortfolioBookMultiplier,
+  getMegaConcentrationCoordinationSurcharge,
+  type PortfolioSectorBookInput,
+} from "@/lib/corporations/rules/sectorDiversificationRebalance";
+import {
   perTurnIssuerBondInterestExpense,
   perTurnBondCouponIncomeAsHolder,
 } from "@/lib/bonds/corpBondCashflows";
@@ -106,6 +111,7 @@ function prepareProcessCorporationAccount(
   let corpWageWeighted = 0;
   let corpWageWeight = 0;
   let corpSectorNPV = 0; // Sum of sector NPVs for balance sheet price
+  const portfolioBookInputs: PortfolioSectorBookInput[] = [];
   // Funded valuation: units sold at base prices, for the real growth premium.
   let corpRealOutput = 0;
   // Stores' goods resold (anchor per turn): reported revenue and cost of goods, outside every economic base.
@@ -228,7 +234,15 @@ function prepareProcessCorporationAccount(
         context.fundedProfitHistory.set(sectorIdStr, fundedValue.profitHistory);
       }
     }
-    corpSectorNPV += fundedValue ? fundedValue.valueAnchor : r.npvContribution;
+    const sectorValueAnchor = fundedValue ? fundedValue.valueAnchor : r.npvContribution;
+    const nationalSharePct =
+      context.lookups.dominanceRunningCost?.nationalShareBySectorId.get(sectorIdStr) ?? 0;
+    portfolioBookInputs.push({
+      sectorType: sector.sectorType,
+      value: sectorValueAnchor,
+      nationalSharePct,
+    });
+    corpSectorNPV += sectorValueAnchor;
     corpRealOutput += fundedValue?.realOutputAnchor ?? 0;
 
     // O1c: paid growth cost → the operating state's capital investment.
@@ -252,7 +266,11 @@ function prepareProcessCorporationAccount(
     // corp-level income.
     // Suspended (embargoed foreign) sectors are mothballed: no operating cost
     // either, so the corp neither earns nor bleeds while dormant.
-    corpCosts += r.costs;
+    const megaSurcharge =
+      !corp.countryOwnerId && r.hourlyRevenue > 0
+        ? r.hourlyRevenue * getMegaConcentrationCoordinationSurcharge(nationalSharePct)
+        : 0;
+    corpCosts += r.costs + megaSurcharge;
     if (!fundedResult) reserveEligibleLegacyCost += r.reserveEligibleLegacyCost ?? 0;
     if (r.costParts) addSiteCostParts(siteCostParts, r.costParts);
     const crew = r.workers ?? sector.workers;
@@ -281,6 +299,11 @@ function prepareProcessCorporationAccount(
       stateId: r.stateId,
       countryId: r.countryId,
     });
+  }
+
+  if (portfolioBookInputs.length > 0 && corpSectorNPV > 0) {
+    const portfolioBookAdj = computeSectorPortfolioBookMultiplier(portfolioBookInputs);
+    corpSectorNPV = Math.round(corpSectorNPV * portfolioBookAdj.netMultiplier);
   }
 
   // Corporation-level costs (daily rates divided by TURNS_PER_DAY).

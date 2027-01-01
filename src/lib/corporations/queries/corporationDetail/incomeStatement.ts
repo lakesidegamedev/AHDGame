@@ -17,6 +17,7 @@ import type { CorporateSector } from "@/lib/db/types";
 import { getEraUnitScale } from "@/lib/constants/sectorSeedEra";
 import { sumConstructionInProgressAnchor } from "@/lib/corporations/sectorProfitBasis";
 import { settledSectorValueAnchor } from "@/lib/corporations/settledSectorValue";
+import { computeSectorPortfolioBookMultiplier } from "@/lib/corporations/rules/sectorDiversificationRebalance";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { TurnReferenceData } from "@/lib/corporations/turnReferenceData";
 import type { GameState } from "@/lib/db/types/gameState";
@@ -714,7 +715,11 @@ export async function computeIncomeStatement(
       npv,
     };
   });
-  const totalSectorNPV = sectorNPVs.reduce((sum, s) => sum + s.npv, 0);
+  const rawTotalSectorNPV = sectorNPVs.reduce((sum, s) => sum + s.npv, 0);
+  const portfolioBookAdj = computeSectorPortfolioBookMultiplier(
+    sectorNPVs.map((s) => ({ sectorType: s.sectorType, value: s.npv }))
+  );
+  const totalSectorNPV = Math.round(rawTotalSectorNPV * portfolioBookAdj.netMultiplier);
   const currentSharePrice = Math.round((corporation.sharePrice ?? MIN_SHARE_PRICE) * 100) / 100;
   const assetBasis = {
     operatingReserveBalance: corporation.operatingReserveBalance ?? 0,
