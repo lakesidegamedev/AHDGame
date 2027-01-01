@@ -68,9 +68,9 @@ Give it `from` and a past turn to start from a kept copy and be marked straight 
 **The election forecast** calls every open race from the live game as it is now, and plays
 no turns. Where voting is under way it carries the count to the end. Where it is not, it
 copies the few tables the vote reads, then has the game's own code close the primaries and
-count votes on what voters think today. The chance beside each winner is how often a lead
-of that size held in past races. It cannot know what players will do next, so a forecast
-made before voting opens is at its surest. Each one is kept and marked against the real
+count votes on what voters think today. During voting, the chance beside each winner is how
+often a lead of that size held in past races. Before it, only the gap is shown, because
+nothing yet says how well those gaps hold. Each such forecast is kept and marked against the real
 result, and against the guess that the same party wins again. Name a branch in `ref` to see
 who a change to the voting rules would elect.
 

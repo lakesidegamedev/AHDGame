@@ -46,6 +46,8 @@ export const voteSchema = z
 /** Turns of voting to count. What voters think is held still, so a few show the rest. */
 const COUNTS = 4;
 const LEAST_SURE = 0.8;
+/** Before voting opens no chance can be backed by past races, so the gap has to speak. */
+const CLOSE_GAP = 0.05;
 const MOST_LINES = 40;
 
 /** Game records are keyed by words as well as object ids. */
@@ -138,6 +140,7 @@ interface Called {
   race: Race;
   /** Null when only one person is standing. */
   call: RaceCall | null;
+  /** Only while votes are being counted. */
   chance: number | null;
   voting: boolean;
 }
@@ -237,8 +240,7 @@ export async function forecastVotes(input: unknown, say: (message: string) => vo
       const full = isVoting ? race : raceOf(election, counted.get(key));
       if (full.standings.length === 0) return [];
       const call = callRace(full);
-      // Before voting opens, a lead is worth what it is at the very start of the count.
-      const chance = call ? record.chance({ ...call, done: isVoting ? call.done : 0 }) : 1;
+      const chance = call && isVoting ? record.chance(call) : null;
       return [{ race: full, call, chance, voting: isVoting }];
     });
     const before = lastWinners(past, turn);
@@ -284,6 +286,9 @@ export async function forecastVotes(input: unknown, say: (message: string) => vo
   }
 }
 
+const isClose = ({ call, chance }: Called) =>
+  call !== null && (chance === null ? call.lead < CLOSE_GAP : chance < LEAST_SURE);
+
 interface Findings {
   turn: number;
   called: Called[];
@@ -322,7 +327,7 @@ function report({ turn, called, before, missing, nameOf, marks, seconds }: Findi
         group.map((one) => one.race).filter((race) => !isSingleSeat(race)),
         last
       );
-      const close = single.filter((one) => (one.chance ?? 0) < LEAST_SURE).length;
+      const close = single.filter(isClose).length;
       const changing = group.filter(({ race }) => {
         const held = before.get(race.seat);
         return held !== undefined && held !== leadingParty(race);
@@ -337,9 +342,9 @@ function report({ turn, called, before, missing, nameOf, marks, seconds }: Findi
     });
   const close = called
     .flatMap(({ race, call, chance, voting }) =>
-      call && chance !== null && isSingleSeat(race) ? [{ race, call, chance, voting }] : []
+      call && isSingleSeat(race) ? [{ race, call, chance, voting }] : []
     )
-    .sort((a, b) => a.chance - b.chance || a.call.lead - b.call.lead);
+    .sort((a, b) => a.call.lead - b.call.lead);
   const side = (race: Race, call: RaceCall, id: string) =>
     `${nameOf(race.country, race.party.get(id) ?? "none")} ${percent(call.shares.get(id) ?? 0)}%`;
   return [
@@ -351,26 +356,26 @@ function report({ turn, called, before, missing, nameOf, marks, seconds }: Findi
     "| --- | --- | --- | --- | --- | --- | --- |",
     ...overview,
     "",
-    `Too close to call means under ${LEAST_SURE * 100}%. Single races count wins, chambers count seats.`,
+    `Too close to call means a chance under ${LEAST_SURE * 100}%, or a gap under ${CLOSE_GAP * 100} points before voting opens. Single races count wins, chambers count seats.`,
     ...(missing > 0 ? ["", `${missing} open races had no votes to count.`] : []),
     "",
     "## Closest first",
     "",
-    "| Race | Ahead | Behind | Chance the leader wins | From |",
-    "| --- | --- | --- | --- | --- |",
+    "| Race | Ahead | Behind | Gap in points | Chance the leader wins | From |",
+    "| --- | --- | --- | --- | --- | --- |",
     ...close
       .slice(0, MOST_LINES)
       .map(
         ({ race, call, chance, voting }) =>
-          `| ${race.country} ${race.kind} ${race.region} | ${side(race, call, call.leader)} | ${side(race, call, call.second)} | ${percent(chance)}% | ${voting ? `votes, ${percent(call.done)}% done` : "forecast"} |`
+          `| ${race.country} ${race.kind} ${race.region} | ${side(race, call, call.leader)} | ${side(race, call, call.second)} | ${percent(call.lead)} | ${chance === null ? "not known yet" : `${percent(chance)}%`} | ${voting ? `votes, ${percent(call.done)}% done` : "forecast"} |`
       ),
     ...(close.length > MOST_LINES
-      ? [`| and ${close.length - MOST_LINES} safer races | | | | |`]
+      ? [`| and ${close.length - MOST_LINES} wider gaps | | | | | |`]
       : []),
     "",
     "## How far to trust this",
     "",
-    "Chances come from how often a lead of that size held in past races. During voting they have been marked on past races (forecast_scoreboard). Before voting opens they assume voters, candidates and campaigns stay as they are now, so read them as the most sure it can be.",
+    "During voting, chances come from how often a lead of that size held in past races, and have been marked on them (forecast_scoreboard). Before voting opens the forecast assumes voters, candidates and campaigns stay as they are now. Small gaps can change sides within a few turns.",
     "",
     marks.length === 0
       ? "No forecast made before voting opened has been decided yet, so those are unproven."

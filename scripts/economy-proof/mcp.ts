@@ -209,7 +209,7 @@ const tools = {
   },
   election_forecast: {
     description:
-      "Who wins every open election, from the live game as it is now, in under a minute and without playing a turn. Gives each race's winner with a chance, and seats by party for each chamber. Where voting has not opened, the game's own rules close the primaries and count votes on what voters think today. Narrow it with country, kind or within (turns). Try a branch or pull request (ref) or gameConfig settings (config) to see who a change to the voting rules would elect. Each plain forecast is kept and marked once its races are decided.",
+      "Who wins every open election, from the live game as it is now, in under a minute and without playing a turn. Gives each race's winner, with a chance once voting is open, and seats by party for each chamber. Where voting has not opened, the game's own rules close the primaries and count votes on what voters think today. Narrow it with country, kind or within (turns). Try a branch or pull request (ref) or gameConfig settings (config) to see who a change to the voting rules would elect. Each plain forecast is kept and marked once its races are decided.",
     schema: voteSchema,
     run: (spec: unknown) => shortJob("votes", spec),
   },
