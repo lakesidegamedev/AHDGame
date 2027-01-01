@@ -1,7 +1,7 @@
 import type { Db } from "mongodb";
 import type { CountryId } from "@/lib/constants/countries";
 import type { RegionCode } from "@/lib/military/types";
-import type { EngagementOutcome } from "@/lib/navair/types";
+import type { EngagementOutcome, NavairEngagementKind } from "@/lib/navair/types";
 
 /**
  * Surface actions, recorded so players can see that they happened.
@@ -15,6 +15,8 @@ import type { EngagementOutcome } from "@/lib/navair/types";
  */
 export interface NavairEngagementDoc {
   turn: number;
+  /** Action kind. Absent on rows recorded before air combat was enabled. */
+  kind?: NavairEngagementKind;
   region: RegionCode;
   winner: CountryId[];
   loser: CountryId[];
@@ -37,6 +39,7 @@ export async function recordNavairEngagements(
   const res = await getNavairEngagementsCollection(db).insertMany(
     outcomes.map((o) => ({
       turn,
+      kind: o.kind ?? "surface",
       region: o.region,
       winner: o.winner,
       loser: o.loser,
