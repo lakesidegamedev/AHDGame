@@ -147,6 +147,23 @@ describe("debt module", () => {
   });
 
   describe("calculateInterestRate", () => {
+    it("phases a new band in over ten points of GDP instead of jumping", () => {
+      expect(calculateInterestRate(1.2)).toBe(0.05);
+      expect(calculateInterestRate(1.205)).toBeCloseTo(0.051, 10);
+      expect(calculateInterestRate(1.25)).toBeCloseTo(0.06, 10);
+      expect(calculateInterestRate(1.3)).toBeCloseTo(0.07, 10);
+    });
+
+    it("never falls as debt rises and never exceeds the band's own rate", () => {
+      let previous = 0;
+      for (let step = 0; step <= 300; step++) {
+        const rate = calculateInterestRate(step / 100);
+        expect(rate).toBeGreaterThanOrEqual(previous);
+        expect(rate).toBeLessThanOrEqual(getDebtThreshold(step / 100).interestRate);
+        previous = rate;
+      }
+    });
+
     it("returns 2% for AAA rating", () => {
       expect(calculateInterestRate(0.5)).toBe(0.02);
     });
@@ -346,7 +363,7 @@ describe("debt module", () => {
     it("returns correct interest rate based on new debt-to-GDP ratio", async () => {
       const federalBudget = {
         debt: {
-          principal: 4100000,
+          principal: 4700000,
           interestRate: 0.03,
           ceiling: 6000000,
         },
@@ -356,25 +373,25 @@ describe("debt module", () => {
         revenue: {
           total: 400000,
         },
-        treasuryBalance: -4100000,
+        treasuryBalance: -4700000,
       } as any;
 
       const result = await processAnnualDebt(mockDb, federalBudget, 5000000);
 
       // Ladder rate for A is 0.035. The stock rolls over at 3.5% with no
-      // nominal growth and a primary balance of only +0.46% of GDP, so the
-      // ratio climbs about 2.4 points a year and the trajectory premium adds
-      // 0.24pp on top of the ladder.
-      expect(result.interestRate).toBeCloseTo(0.03741, 5);
+      // nominal growth and a small primary balance, so the
+      // ratio climbs about 2.5 points a year and the trajectory premium adds
+      // 0.25pp on top of the ladder.
+      expect(result.interestRate).toBeCloseTo(0.03747, 5);
     });
 
     it("prices from nominal growth, so inflation is not charged as a rising ratio", async () => {
       const budgetWith = (inflationRate: number) =>
         ({
-          debt: { principal: 4100000, interestRate: 0.03, ceiling: 6000000 },
+          debt: { principal: 4700000, interestRate: 0.03, ceiling: 6000000 },
           spending: { total: 500000 },
           revenue: { total: 400000 },
-          treasuryBalance: -4100000,
+          treasuryBalance: -4700000,
           economicFactors: { gdpGrowth: 2, inflationRate },
         }) as any;
 
@@ -392,10 +409,10 @@ describe("debt module", () => {
       const deflating = await processAnnualDebt(
         mockDb,
         {
-          debt: { principal: 4100000, interestRate: 0.03, ceiling: 6000000 },
+          debt: { principal: 4700000, interestRate: 0.03, ceiling: 6000000 },
           spending: { total: 500000 },
           revenue: { total: 400000 },
-          treasuryBalance: -4100000,
+          treasuryBalance: -4700000,
           economicFactors: { gdpGrowth: 1, inflationRate: -3 },
         } as any,
         5000000
