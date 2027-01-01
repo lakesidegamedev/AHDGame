@@ -574,12 +574,15 @@ async function emitCashWitnesses(
     );
     if (configDoc?.ledgerShadow !== true) return;
     const rateDocs = await exchangeRatesCollection(db)
-      .find({}, { projection: { currencyCode: 1, rate: 1 } })
+      .find({}, { projection: { _id: 1, currencyCode: 1, rate: 1 } })
       .toArray();
     const preset = gameState.preset ?? DEFAULT_SEED_PRESET;
     // Rate rows are keyed by country, so index them by the currency they quote.
     const rateByCurrency = new Map<string, number>(
-      rateDocs.map((doc) => [doc.currencyCode, doc.rate])
+      rateDocs.map((doc) => [
+        typeof doc.currencyCode === "string" ? doc.currencyCode : String(doc._id),
+        doc.rate,
+      ])
     );
     const ledgerDocs = deltas.flatMap(({ country, currency, delta }) => {
       const rate = treasuryAnchorValuation({
