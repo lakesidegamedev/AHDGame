@@ -420,11 +420,12 @@ export function deriveLedgerEntry(
     role: "primary",
   };
 
-  const counterparty = counterpartyAccount(
-    tx.counterpartyType,
-    tx.counterpartyId?.toString(),
-    tx.currencyCode
-  );
+  // A salary's payer is attribution only: the company's cash already moves in
+  // its operating result row, so a corporation leg here would charge it twice.
+  const counterparty =
+    tx.type === "corp_salary"
+      ? null
+      : counterpartyAccount(tx.counterpartyType, tx.counterpartyId?.toString(), tx.currencyCode);
   // A derivable counterparty always wins. Failing that, a linked transfer
   // account from the row's own meta (fund cash, transfer counterparty) wins
   // over the mint/sink fallback - these are real transfers, not creation.

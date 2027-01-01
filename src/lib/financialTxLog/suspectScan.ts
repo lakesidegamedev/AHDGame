@@ -148,6 +148,8 @@ export async function runFinancialSuspectScan(db: Db, currentTurn: number): Prom
     const pairCounts = new Map<string, string[]>();
     for (const [index, doc] of window.entries()) {
       await budget.checkpoint("pairVelocityGrouping", index);
+      // Salary recurs between a CEO and their company every turn by design.
+      if (doc.type === "corp_salary") continue;
       if (!doc.subjectId || !doc.counterpartyId) continue;
       const key = `${doc.subjectId}|${doc.counterpartyId}`;
       const ids = pairCounts.get(key) ?? [];
@@ -216,6 +218,7 @@ export async function runFinancialSuspectScan(db: Db, currentTurn: number): Prom
     >();
     for (const [index, doc] of window.entries()) {
       await budget.checkpoint("roundTripGrouping", index);
+      if (doc.type === "corp_salary") continue;
       if (!doc.subjectId || !doc.counterpartyId || doc.amount === 0) continue;
       const sid = String(doc.subjectId);
       const counterpartyId = String(doc.counterpartyId);

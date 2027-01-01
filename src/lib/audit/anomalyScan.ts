@@ -150,6 +150,9 @@ function findingOrNull(
 // keyed on (actor, action) over the audit spine instead of (subject, tx type)
 // over financialTxLog — so it also catches non-money bursts (repeated votes,
 // repeated party-donate clicks, repeated admin actions).
+/** Campaigning in bulk is normal play: one press writes a row per campaign at the same instant. */
+const BULK_PLAY_ACTIONS: ReadonlySet<string> = new Set(["character.campaign"]);
+
 export function detectRapidRepeat(
   rows: AnomalyAuditRow[],
   config: Pick<
@@ -160,7 +163,7 @@ export function detectRapidRepeat(
   const flaggedIds = new Set<string>();
   const byActorAction = new Map<string, AnomalyAuditRow[]>();
   for (const row of rows) {
-    if (!row.actorKey) continue;
+    if (!row.actorKey || BULK_PLAY_ACTIONS.has(row.action)) continue;
     const key = `${row.actorKey}|${row.action}`;
     const arr = byActorAction.get(key) ?? [];
     arr.push(row);

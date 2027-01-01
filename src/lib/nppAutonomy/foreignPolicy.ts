@@ -1,4 +1,6 @@
 import { ObjectId, type Db } from "mongodb";
+import { embargoCooldownsCollection } from "@/lib/db/repositories/embargoCooldowns";
+import type { TradeEmbargoCooldown } from "@/lib/db/types/tradeEmbargoCooldown";
 import { ALIGNMENT_POLES, type AlignmentPoleId } from "@/lib/constants/alignmentEras";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { type OrganizationCategory } from "@/lib/constants/orgCategory";
@@ -399,6 +401,7 @@ async function loadContext(
     governmentApproval,
     pendingBattleDeclarations,
     pendingPeaceOffers,
+    embargoCooldowns,
   ] = await Promise.all([
     sharedWorldContext
       ? Promise.resolve(sharedWorldContext)
@@ -428,6 +431,9 @@ async function loadContext(
       .toArray(),
     peaceOffersCollection(db)
       .find({ fromCountry: countryId, status: "pending", expiresTurn: { $gt: currentTurn } })
+      .toArray(),
+    embargoCooldownsCollection<TradeEmbargoCooldown>(db)
+      .find({ sourceCountry: countryId, cooldownUntilTurn: { $gt: currentTurn } })
       .toArray(),
   ]);
   const {
@@ -542,6 +548,7 @@ async function loadContext(
     militaryUnits,
     pendingBattleDeclarations,
     pendingPeaceOffers,
+    embargoCooldownTargets: new Set(embargoCooldowns.map((row) => row.targetCountry)),
   };
 }
 

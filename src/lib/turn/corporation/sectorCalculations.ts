@@ -282,6 +282,7 @@ function prepareProcessSectors(
       map.set(charIdStr, currMap);
     }
     currMap.set(currency, (currMap.get(currency) ?? 0) + localAmount);
+    return { currency, amount: localAmount };
   }
   const corpSnapshots: CorpSnapshot[] = [];
 

@@ -18,7 +18,7 @@ import {
   COUNTRY_CLIENT_CONFIGS,
   getCountryClientConfig,
 } from "@/lib/constants/countryClientConfig";
-import { useActivePreset } from "@/contexts/RegisteredCountriesContext";
+import { useActivePreset, useRegionMode } from "@/contexts/RegisteredCountriesContext";
 import { useRuntimeCountryConfig } from "@/hooks/useRuntimeCountryConfig";
 import type { SpeakerDisplay, SenateLeaderDisplay } from "@/lib/congress/types";
 import { ApprovalTooltip } from "@/components/ApprovalTooltip";
@@ -450,6 +450,7 @@ export default function CountryOverviewClient({
   const { data: leadershipData, loading: leadershipLoading } = useCountryLeadershipData(countryId);
   const { data: axesData, loading: axesLoading } = useNationalAxesData(countryId);
   const counts = useOverviewCounts(countryId);
+  const regionMode = useRegionMode();
   const bannerImage = config.overviewHeroImage ?? config.heroImage;
 
   // N2 grouped directory: rows from country config, live figures from the
@@ -459,6 +460,7 @@ export default function CountryOverviewClient({
   const groups: DirectoryGroup[] = buildCountryDirectory({
     countryId,
     preset: activePreset,
+    regionMode,
     counts,
     lawCount: axesData?.axes.lawCount ?? null,
     approval: leadershipData?.approval ?? null,

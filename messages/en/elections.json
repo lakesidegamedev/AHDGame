@@ -411,6 +411,57 @@
           "governance": "Government & rights",
           "defense": "Defense & diplomacy"
         }
+      },
+      "regions": {
+        "labels": "Region labels",
+        "search": "Find a region",
+        "searchPlaceholder": "Find a region...",
+        "allStates": "All regions",
+        "inspect": "Region inspector",
+        "select": "Select a region to explore",
+        "selectHint": "Click the map or use Find a region above. Hover for a quick briefing.",
+        "openState": "Open region page",
+        "state": "Region",
+        "noResults": "No regions match your search.",
+        "states": "Regions",
+        "meanNote": "Unweighted average of regions with approval data.",
+        "compare": "Compare regions",
+        "moreHolders": "{count} more in the region inspector",
+        "ranking": "Region ranking",
+        "populationRank": "Population by region",
+        "houseNote": "Seated House seats by party. Vacant seats are excluded. Grey regions have a tied delegation or no seated members; hover one to see the split.",
+        "populationNote": "Population of the current political region roster.",
+        "representationNote": "House seats apportioned to each region.",
+        "briefing": "Region briefing",
+        "approvalDistribution": "Region approval distribution",
+        "description": {
+          "population": "Population across the current regions",
+          "representation": "House seats apportioned to each region",
+          "house": "The leading party in each region’s House delegation",
+          "senate": "Two Senate seats per region, shown in a split view",
+          "governor": "The seated governor’s party in each region",
+          "partyOrg": "The leading party organization in each region",
+          "voterRegistration": "Leading recorded party registration in each region",
+          "approval": "Government approval across the regions",
+          "resources": "Extractable resource capacity and access by region",
+          "sectorBonuses": "Primary sector profit margin bonuses by region",
+          "logistics": "Freight capacity and haul load across the regions",
+          "electoralAllocation": "Current electoral-vote allocation. Labels show region voting weight, independent of presidential results."
+        },
+        "selected": "Region details",
+        "metricsView": {
+          "loadError": "Region metrics could not be loaded.",
+          "loading": "Loading region metrics...",
+          "empty": "No region metrics are available yet.",
+          "measuredNote": "Current in-game region data.",
+          "coverage": "Data for {count} of {total} regions",
+          "selectState": "Select a region",
+          "inspectHint": "Select a region on the map or table to inspect its value and compare it with another region.",
+          "chooseState": "Choose a region",
+          "median": "Region median",
+          "distribution": "Region distribution",
+          "bin": "{count} regions: {low} to {high}"
+        }
       }
     },
     "presidentialRunoff": {
