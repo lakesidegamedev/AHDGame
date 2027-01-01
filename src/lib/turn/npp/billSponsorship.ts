@@ -1095,6 +1095,8 @@ export async function processNppBillSponsorship(ctx: NPPContext): Promise<number
           voters,
           playerSeatsByParty,
           demographicsByState: ctx.stateDemographicsMap,
+          preset: ctx.preset,
+          districtPressureEnabled: ctx.districtPressureEnabled,
           opposition:
             opposition && directives.governingPartyId
               ? {

@@ -564,6 +564,12 @@ export interface CorporateSector {
    */
   manualReactivatedTurn?: number;
   /**
+   * Turn an NPP company last reopened this closed site on trial
+   * (npp/rules/trialReopen). Closing rules wait for the trial to end, and the
+   * site waits out a cooldown before another trial.
+   */
+  trialReopenedTurn?: number;
+  /**
    * Player toggle (design-realization-legs §6): true = the unsold remainder of
    * storable outputs becomes sector inventory; absent/false = sell-all, the
    * unsold remainder evaporates (legacy behavior). CEO-set, default off.

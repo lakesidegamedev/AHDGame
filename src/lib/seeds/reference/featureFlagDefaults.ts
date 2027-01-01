@@ -148,6 +148,10 @@ export const FRESH_WORLD_GAME_CONFIG_FLAGS = {
   // Absent reads as on, so a world seeded before this key existed still gets a board; an
   // operator silences it with an explicit 0.
   defenceBoardStage: 1,
+  // Affinity-derived district pressure for Wave 1 legislative votes. Absent reads
+  // as on (`!== false`), so both live and world turn on together; an operator
+  // silences derived pressure immediately with an explicit false.
+  districtPressureEnabled: true,
 } as const satisfies Partial<GameConfig>;
 
 export type FreshWorldGameConfigFlagKey = keyof typeof FRESH_WORLD_GAME_CONFIG_FLAGS;

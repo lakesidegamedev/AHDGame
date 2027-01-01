@@ -67,6 +67,7 @@ import {
   allowsNppIndustryInvestment,
   isNppDivestmentProtected,
 } from "./rules/investmentProtection";
+import { inTrialReopen, trialIsPaying } from "@/lib/turn/npp/rules/trialReopen";
 import { lossChronicityUpdates } from "@/lib/turn/npp/costMothball";
 import { evaluateNppEntry } from "@/lib/turn/npp/entryEvaluation";
 import {
@@ -452,6 +453,9 @@ export function makeNppCorpDecision(
           !hasProtectedConstructionProperty(sp.sector) &&
           !isNppDivestmentProtected(sp.sector, ctx.turn) &&
           sp.sector.mothballed !== true &&
+          // A trial site that earns a profit is not stranded, however much it stocks.
+          !inTrialReopen(sp.sector, ctx.turn) &&
+          !trialIsPaying(sp.sector, ctx.fundedWorldEpoch, ctx.turn) &&
           !divestedSectorIds.includes(sp.sector._id)
       )
       .sort((a, b) => strandedTurns(b.sector) - strandedTurns(a.sector));

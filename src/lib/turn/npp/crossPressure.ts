@@ -28,6 +28,9 @@ import type {
   StateDemographics,
 } from "@/lib/db/types";
 import { getRegionCensusData } from "@/lib/seeds/regionCensusData";
+import type { ResetPresetId } from "@/lib/seeds/presetSelector";
+import { DOMAIN_BUCKET_AFFINITIES, bucketAffinitiesFor } from "@/lib/bucketAffinities";
+import type { PolicyDomain } from "@/lib/policyShiftImpacts";
 import { isPolicyProvision } from "@/lib/db/types/legislation";
 import { economicSystemReformDirection } from "@/lib/economy/economicSystemReformRules";
 import { constitutionalReformAlignment } from "@/lib/constitution/constitutionalReformRules";
@@ -81,6 +84,10 @@ export interface CrossPressureContext {
   }>;
   /** NPP engine 7: coordinated ideological party-wing resistance force (negative = against). */
   wingPushback?: number;
+  /** World reset preset so district census lookup uses the active era bundle. */
+  preset?: string;
+  /** Kill switch for affinity-derived district pressure; omitted means enabled (`!== false`). */
+  districtPressureEnabled?: boolean;
 }
 
 type CrossPressureBill = Pick<Bill, "legislationTypeId" | "effectDirection" | "provisions"> &
@@ -344,17 +351,53 @@ export function computePartyLineForce(
 }
 
 /**
+ * Calibration scale converting a state's census-weighted bucket affinity dot
+ * product times normalized option ideology (`[-1, 1]`) onto the cross-pressure
+ * vote scale. Tuned so typical Wave 1 bills pull roughly +/-2 to +/-10 (breaking
+ * close ties without overriding strong ideology or hard whips).
+ */
+export const DISTRICT_AFFINITY_SCALE = 1.5;
+
+/** Hard cap on affinity-derived district pressure before caller force weights. */
+export const DISTRICT_DERIVED_MAX = 22;
+
+/**
+ * Wave 1 raw `policyDomain` values mapped explicitly onto affinity-table domains.
+ * `agriculture` and `technology` are intentionally excluded because several
+ * country tables (US, CN, DE, IE, JP) are empty, and unknown/Wave-2 domains
+ * return `null` instead of falling back to `"economic"`.
+ */
+const DISTRICT_PRESSURE_WAVE1_DOMAIN_MAP: Record<string, PolicyDomain> = {
+  education: "education",
+  defense: "defense",
+  economy: "economic",
+  economic: "economic",
+  environment: "environment",
+  healthcare: "healthcare",
+  tax: "tax",
+  infrastructure: "infrastructure",
+};
+
+/** Resolve a legislation type's raw `policyDomain` to a Wave 1 affinity domain, or `null`. */
+export function resolveDistrictPressureDomain(policyDomain?: string): PolicyDomain | null {
+  if (!policyDomain) return null;
+  return DISTRICT_PRESSURE_WAVE1_DOMAIN_MAP[policyDomain] ?? null;
+}
+
+/**
  * Share of the state's electorate in each `dim:bucket`, from the region census.
  * Each dimension sums to 1, so shares are divided by the dimension count to
  * keep the total mass at 1. Ideology and the authored `positions` table are not cell dimensions and are skipped.
  */
 function censusBucketShares(
-  state: Pick<StateDemographics, "_id" | "countryId">
+  state: Pick<StateDemographics, "_id" | "countryId">,
+  preset?: string
 ): Record<string, number> | null {
-  const census = getRegionCensusData(state.countryId, state._id, undefined) as Record<
-    string,
-    Record<string, unknown>
-  > | null;
+  const census = getRegionCensusData(
+    state.countryId,
+    state._id,
+    preset as ResetPresetId | undefined
+  ) as Record<string, Record<string, unknown>> | null;
   if (!census) return null;
   const dims = Object.entries(census).filter(
     (entry): entry is [string, Record<string, number>] =>
@@ -375,11 +418,16 @@ function censusBucketShares(
 /**
  * District force: population-weighted approval of the bill's selected policy
  * option across the buckets present in the NPP's home state.
+ *
+ * Uses explicit numeric `option.bucketApprovals` when present. Otherwise, when
+ * `derivedEnabled !== false`, derives a bounded signal from the country's own
+ * Layer-1 census bucket affinity table for Wave 1 policy domains.
  */
 export function computeDistrictForce(
   bill: CrossPressureBill,
   legislationType: LegislationType | null,
-  homeStateDemographics: StateDemographics | null
+  homeStateDemographics: StateDemographics | null,
+  options?: { preset?: string; derivedEnabled?: boolean }
 ): number {
   if (!legislationType || !homeStateDemographics) return 0;
   const provision = findPolicyProvision(bill);
@@ -389,16 +437,50 @@ export function computeDistrictForce(
   if (!option) return 0;
 
   const approvals = option.bucketApprovals;
-  if (!approvals) return 0;
+  const hasExplicitApprovals =
+    approvals != null &&
+    Object.values(approvals).some((v) => typeof v === "number" && Number.isFinite(v));
 
-  const bucketShare = censusBucketShares(homeStateDemographics);
-  if (!bucketShare) return 0;
-  let weighted = 0;
-  for (const [bucket, approval] of Object.entries(approvals)) {
-    if (typeof approval !== "number" || !Number.isFinite(approval)) continue;
-    weighted += (bucketShare[bucket] ?? 0) * approval;
+  if (hasExplicitApprovals && approvals) {
+    const bucketShare = censusBucketShares(homeStateDemographics, options?.preset);
+    if (!bucketShare) return 0;
+    let weighted = 0;
+    for (const [bucket, approval] of Object.entries(approvals)) {
+      if (typeof approval !== "number" || !Number.isFinite(approval)) continue;
+      weighted += (bucketShare[bucket] ?? 0) * approval;
+    }
+    return clamp100(weighted);
   }
-  return clamp100(weighted);
+
+  if (options?.derivedEnabled === false) return 0;
+
+  const countryId = homeStateDemographics.countryId;
+  // Require a dedicated affinity table for the country; never borrow the US
+  // demographic weights for another country's census buckets.
+  if (!countryId || !(countryId in DOMAIN_BUCKET_AFFINITIES)) return 0;
+
+  const domain = resolveDistrictPressureDomain(legislationType.policyDomain);
+  if (!domain) return 0;
+
+  const economic =
+    typeof option.economic === "number" && Number.isFinite(option.economic) ? option.economic : 0;
+  const social =
+    typeof option.social === "number" && Number.isFinite(option.social) ? option.social : 0;
+  const combinedScore = economic + social;
+  if (combinedScore === 0) return 0;
+  const optionRightward = Math.max(-1, Math.min(1, combinedScore / 5));
+
+  const affinities = bucketAffinitiesFor(countryId, domain);
+  const bucketShare = censusBucketShares(homeStateDemographics, options?.preset);
+  if (!bucketShare) return 0;
+
+  let weighted = 0;
+  for (const [bucket, affinity] of Object.entries(affinities)) {
+    if (typeof affinity !== "number" || !Number.isFinite(affinity) || affinity === 0) continue;
+    weighted += (bucketShare[bucket] ?? 0) * affinity;
+  }
+  const scaled = weighted * optionRightward * DISTRICT_AFFINITY_SCALE;
+  return Math.max(-DISTRICT_DERIVED_MAX, Math.min(DISTRICT_DERIVED_MAX, scaled));
 }
 
 /**
@@ -469,7 +551,10 @@ export function computeCrossPressureForces(
   );
   const whip = clamp100(computeWhipForce(npp, ctx.whips) * weights.whip);
   const district = clamp100(
-    computeDistrictForce(bill, ctx.legislationType, ctx.homeStateDemographics) * weights.district
+    computeDistrictForce(bill, ctx.legislationType, ctx.homeStateDemographics, {
+      preset: ctx.preset,
+      derivedEnabled: ctx.districtPressureEnabled,
+    }) * weights.district
   );
   const donorsResult = computeDonorsForce(npp, bill, ctx.legislationType);
   return {

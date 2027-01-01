@@ -162,6 +162,8 @@ export async function processStateBillVoting(ctx: NPPContext): Promise<number> {
       const { forces, donorsLabel } = computeCrossPressureForces(npp, bill, {
         legislationType,
         homeStateDemographics,
+        preset: ctx.preset,
+        districtPressureEnabled: ctx.districtPressureEnabled,
         whips: {
           partyWhip: applicableWhip
             ? {

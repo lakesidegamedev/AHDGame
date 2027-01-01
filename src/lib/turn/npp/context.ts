@@ -33,6 +33,7 @@ import {
 import { resolveNppBillCountryId, resolveNppBillVoterOffices } from "./rules/billVoterOffices";
 import { resolveBillVoteField } from "@/lib/congress/billVoteField";
 import { isVotingDeadlinePassed } from "@/lib/legislature/billVotingWindow";
+import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { isBillWhipInCurrentPhase } from "@/lib/congress/billWhipPhase";
 import { loadCabinetDiscipline, type CabinetDiscipline } from "@/lib/resetCabinet/loadDiscipline";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
@@ -101,7 +102,7 @@ export interface NPPContext {
   // pressure. Only the fields actually read by NPP behavior are populated at
   // runtime; the full type is preserved here so consumers don't need narrower
   // signatures. Read-only fields actually present:
-  //   legislationTypeMap → _id, policyOptions
+  //   legislationTypeMap → _id, policyDomain, policyOptions
   //   stateDemographicsMap → _id, countryId
   //   statesById → _id, countryId
   // Adding field accesses elsewhere requires extending the projection in
@@ -120,6 +121,8 @@ export interface NPPContext {
   preset?: string;
   /** Active office snapshots shared by policy hydration and NPC bill voting. */
   runtimeCountryOffices?: Map<CountryId, RuntimeCountryOffices>;
+  /** Kill switch for affinity-derived district pressure (`gameConfig.districtPressureEnabled`). */
+  districtPressureEnabled?: boolean;
 }
 
 // ─── Context Loader ────────────────────────────────────────────────────────────
@@ -450,7 +453,7 @@ export async function loadNPPContext(now: Date, options?: NPPContextOptions): Pr
     // subset, cutting ~50 MB of in-memory overhead per turn on a 200-doc
     // collection at typical JS object expansion ratios.
     legislationTypesCollection(db)
-      .find({}, { projection: { _id: 1, policyOptions: 1 } })
+      .find({}, { projection: { _id: 1, policyDomain: 1, policyOptions: 1 } })
       .toArray() as Promise<LegislationType[]>,
     stateDemographicsCollection(db)
       .find({}, { projection: { _id: 1, countryId: 1 } })
@@ -462,22 +465,29 @@ export async function loadNPPContext(now: Date, options?: NPPContextOptions): Pr
 
   // Read the current turn for vote-prediction snapshots. Tests that don't seed
   // gameState fall through to 0 — the field is purely informational.
-  const gameStateDoc = await gameStateCollection(db).findOne(
-    { _id: "current" },
-    {
-      projection: {
-        currentTurn: 1,
-        preset: 1,
-        resetWorldId: 1,
-        resetVersionSeeds: 1,
-        metricsSystemVersion: 1,
-        cabinetSystemVersion: 1,
-        isProcessing: 1,
-        processingKind: 1,
-        processingTargetTurn: 1,
-      },
-    }
-  );
+  const [gameStateDoc, gameConfigDoc] = await Promise.all([
+    gameStateCollection(db).findOne(
+      { _id: "current" },
+      {
+        projection: {
+          currentTurn: 1,
+          preset: 1,
+          resetWorldId: 1,
+          resetVersionSeeds: 1,
+          metricsSystemVersion: 1,
+          cabinetSystemVersion: 1,
+          isProcessing: 1,
+          processingKind: 1,
+          processingTargetTurn: 1,
+        },
+      }
+    ),
+    gameConfigCollection(db).findOne(
+      { _id: "default" },
+      { projection: { districtPressureEnabled: 1 } }
+    ),
+  ]);
+  const districtPressureEnabled = gameConfigDoc?.districtPressureEnabled !== false;
   const currentTurn = gameStateDoc?.currentTurn ?? 0;
   const cabinetDiscipline = await loadCabinetDiscipline(db, gameStateDoc, optionsCurrentTurn);
   const preset = typeof gameStateDoc?.preset === "string" ? gameStateDoc.preset : undefined;
@@ -651,5 +661,6 @@ export async function loadNPPContext(now: Date, options?: NPPContextOptions): Pr
     currentTurn,
     preset,
     runtimeCountryOffices,
+    districtPressureEnabled,
   };
 }

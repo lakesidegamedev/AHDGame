@@ -110,6 +110,8 @@ export interface NppCorpDecisionContext {
     sectorType: string,
     strategyId: string | null | undefined
   ) => number | undefined;
+  /** Closed sites this turn may try again (rules/trialReopen); absent outside a funded world. */
+  trialReopens?: import("./rules/trialReopen").TrialReopenBook;
   /**
    * Short-lane growth finance (gameConfig.nppShortageGrowthFinanceStage): a
    * short, profitable sector may size one growth step on bank finance below
