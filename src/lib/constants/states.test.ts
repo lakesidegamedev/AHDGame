@@ -69,6 +69,14 @@ describe("isUsPartyOrganizationJurisdiction", () => {
     expect(isUsElectoralState("DC")).toBe(false);
   });
 
+  it("includes the four US regions of A World Divided, which are not electoral states", () => {
+    for (const id of ["US_NE", "US_MW", "US_S", "US_W"]) {
+      expect(isNonPartyOrganizationUsRegion("US", id)).toBe(false);
+      expect(isUsElectoralState(id)).toBe(false);
+    }
+    expect(isNonPartyOrganizationUsRegion("US", "CN_NOR")).toBe(true);
+  });
+
   it("rejects unsupported US regions without affecting other countries", () => {
     expect(isUsPartyOrganizationJurisdiction("PR")).toBe(false);
     expect(isNonPartyOrganizationUsRegion("US", "PR")).toBe(true);

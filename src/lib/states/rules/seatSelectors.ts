@@ -23,6 +23,7 @@ import {
 } from "@/lib/constants/statesTables";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { CA_PROVINCIAL_SEATS } from "@/lib/countries/ca/data/caProvincialLegislatures";
+import { rpRegionsForCountry } from "@/lib/world/rp/rpModeManifest";
 
 /**
  * Preset-aware CN apportionment selectors. Same shape and same fall-back-to-
@@ -141,10 +142,13 @@ export function isUsElectoralState(id: string): boolean {
  * House, Senate, governor, or state-legislature seats, but it does have party
  * committees, presidential registration, and party recruitment. Public-office
  * election code must continue to use `isUsElectoralState`; party-organization
- * code uses this predicate instead.
+ * code uses this predicate instead. A world that groups the states into
+ * macro-regions runs its party committees at that level, so those count too.
  */
 export function isUsPartyOrganizationJurisdiction(id: string): boolean {
-  return isUsElectoralState(id) || id === "DC";
+  return (
+    isUsElectoralState(id) || id === "DC" || rpRegionsForCountry("US").some((r) => r.id === id)
+  );
 }
 
 /** True when a US region cannot host a party organization. */
