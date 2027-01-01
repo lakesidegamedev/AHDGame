@@ -246,6 +246,7 @@ const CORPORATION_TURN_BASE_PROJECTION = {
   lastDividendChange: 1,
   liquidCapital: 1,
   liquidCurrencyCode: 1,
+  listingParentApproval: 1,
   logisticsBudget: 1,
   logisticsStrength: 1,
   managementOverheadPp: 1,

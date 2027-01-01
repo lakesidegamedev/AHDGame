@@ -79,3 +79,16 @@ export interface VotingStructureConsent {
   openedTurn: number;
   votes: Record<string, "yes" | "no">;
 }
+
+/**
+ * A controlling corporate parent's approval for a private corporation's late
+ * IPO. The parent is the only non-CEO shareholder, so the listing dilutes only
+ * the parent's own stake. Approval belongs to the parent CEO who gave it: a
+ * change of parent CEO or a new minority holder voids it.
+ */
+export interface ListingParentApprovalRecord {
+  parentCorporationId: ObjectId;
+  approvedByUserId: ObjectId;
+  approvedByCharacterId?: ObjectId;
+  approvedAtTurn: number;
+}

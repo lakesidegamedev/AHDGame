@@ -60,11 +60,11 @@ export function SubsidiaryOwnerTools({ corporation, onChanged }: SubsidiaryOwner
   const [buyoutError, setBuyoutError] = useState("");
   const [buyoutSuccess, setBuyoutSuccess] = useState("");
   const [approvalBusy, setApprovalBusy] = useState(false);
-  const [approvalError, setApprovalError] = useState("");
+  const [listingError, setListingError] = useState("");
 
   async function updateListingApproval(approved: boolean) {
     setApprovalBusy(true);
-    setApprovalError("");
+    setListingError("");
     try {
       const res = await fetch(`/api/corporations/${corporation._id}/listing-parent-approval`, {
         method: "POST",
@@ -73,12 +73,12 @@ export function SubsidiaryOwnerTools({ corporation, onChanged }: SubsidiaryOwner
       });
       const data = (await res.json()) as { error?: string };
       if (!res.ok) {
-        setApprovalError(apiErrorText(data, "Could not update the listing approval."));
+        setListingError(apiErrorText(data, "Could not update the listing approval."));
         return;
       }
       onChanged();
     } catch {
-      setApprovalError("Network error while updating the listing approval.");
+      setListingError("Network error while updating the listing approval.");
     } finally {
       setApprovalBusy(false);
     }
@@ -258,7 +258,7 @@ export function SubsidiaryOwnerTools({ corporation, onChanged }: SubsidiaryOwner
               ? `Approved on turn ${parentApproval.approvedAtTurn ?? "?"}. The approval stops counting if ${parent.name} loses majority control, another non-CEO shareholder appears, or ${parent.name} changes CEO.`
               : `The listing stays blocked until ${parent.name}'s CEO approves it here. Approval stops counting if another non-CEO shareholder appears or ${parent.name} changes CEO.`}
           </p>
-          {approvalError && <p className="text-body-sm text-error">{approvalError}</p>}
+          {listingError && <p className="text-body-sm text-error">{listingError}</p>}
         </div>
       )}
       {canBuyoutMinority && (
