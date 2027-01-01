@@ -56,13 +56,34 @@ const byId = (id: string) => ({ _id: id as never });
 const clockOf = async (db: Db) => {
   const state = await db
     .collection("gameState")
-    .findOne(byId("current"), { projection: { currentTurn: 1, isProcessing: 1 } });
+    .findOne(byId("current"), {
+      projection: { currentTurn: 1, isProcessing: 1, processingKind: 1 },
+    });
   if (!state) throw new Error("The source world has no game clock");
-  return { turn: Number(state.currentTurn), processing: state.isProcessing === true };
+  return {
+    turn: Number(state.currentTurn),
+    // The short ticks between turns leave voters, parties and candidates as they were.
+    processing: state.isProcessing === true && state.processingKind !== "subhour",
+  };
 };
 
+const TURN_WAIT_MS = 15 * 60_000;
+
+async function betweenTurns(db: Db, say: (message: string) => void) {
+  const until = Date.now() + TURN_WAIT_MS;
+  for (let clock = await clockOf(db); ; clock = await clockOf(db)) {
+    if (!clock.processing) return clock;
+    if (Date.now() > until) throw new Error("The turn has been running for too long. Try again");
+    say("Waiting for the live turn to finish");
+    await new Promise((resolve) => setTimeout(resolve, 10_000));
+  }
+}
+
 /** Copies what the vote reads. The source is only ever read, and only between turns. */
-async function captureVotes(target: Db): Promise<{ turn: number; live: string[] }> {
+async function captureVotes(
+  target: Db,
+  say: (message: string) => void
+): Promise<{ turn: number; live: string[] }> {
   const uri = process.env.ECONOMY_PROOF_SOURCE_URI;
   if (!uri) throw new Error("Set ECONOMY_PROOF_SOURCE_URI to a read-only connection");
   const client = await MongoClient.connect(uri, {
@@ -74,8 +95,8 @@ async function captureVotes(target: Db): Promise<{ turn: number; live: string[] 
   });
   try {
     const source = client.db(process.env.ECONOMY_PROOF_SOURCE_DB || "a-house-divided");
-    const before = await clockOf(source);
-    if (before.processing) throw new Error("A turn is being played. Try again after it");
+    const before = await betweenTurns(source, say);
+    say("Copying voters, parties and candidates from the live game");
     const live = (await source.listCollections({}, { nameOnly: true }).toArray()).map(
       (row) => row.name
     );
@@ -171,8 +192,7 @@ export async function forecastVotes(input: unknown, say: (message: string) => vo
   const client = await connectLocal();
   const world = client.db(`econproof_votes_${id}`);
   try {
-    say("Copying voters, parties and candidates from the live game");
-    const [{ turn, live }, past] = await Promise.all([captureVotes(world), readRaces()]);
+    const [{ turn, live }, past] = await Promise.all([captureVotes(world, say), readRaces()]);
     if (Object.keys(wanted.config).length > 0)
       await world.collection("gameConfig").updateOne(byId("default"), { $set: wanted.config });
     const open = (await world.collection("elections").find({ status: "active" }).toArray()).filter(
