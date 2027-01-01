@@ -7,6 +7,8 @@ import {
   serviceNpcBulkBook,
   settleNpcBulkBookWave,
 } from "../npcBulkLoanService";
+import { npcBulkInstalment } from "../rules/loans";
+import { cashDeltaIsRepresented } from "../rules/representedCashDelta";
 import { serviceDeadNpcBulkLoan } from "@/lib/turn/bankingTurn";
 import type { Corporation } from "@/lib/db/types/corporation";
 
@@ -263,5 +265,129 @@ it.each([{ path: "batch" }, { path: "per-loan" }])(
     );
     expect(openingPool - poolAfter).toBeGreaterThan(0);
     expect(fundAfter - openingFund).toBe(openingPool - poolAfter);
+  }
+);
+
+it("retires a sub-cent household tranche on the cash grid instead of a rejected move", () => {
+  const pool = 11_179_422_602_184.852;
+  const instalment = npcBulkInstalment({
+    outstanding: 0.017411144927872463,
+    ratePercent: 7.75,
+    defaultRatePercent: 1,
+    currency: "USD",
+    householdPool: pool,
+    cashUnit: 0,
+  });
+  expect(instalment.collected).toBeGreaterThanOrEqual(0.005);
+  expect(instalment.outstanding).toBe(0);
+  expect(cashDeltaIsRepresented(pool, -instalment.collected)).toBe(true);
+  const dust = npcBulkInstalment({
+    outstanding: 0.003,
+    ratePercent: 7.75,
+    defaultRatePercent: 1,
+    currency: "USD",
+    householdPool: pool,
+    cashUnit: 0,
+  });
+  expect(dust.collected).toBe(0);
+  expect(dust.outstanding).toBe(0);
+});
+
+it.each([{ path: "batch" }, { path: "per-loan" }])(
+  "services a dust dead-bank household tranche on a trillions pool ($path)",
+  async ({ path }) => {
+    const db = createInMemoryDb();
+    const bankId = new ObjectId();
+    const loanId = new ObjectId();
+    const openingPool = 11_179_422_602_184.852;
+    const openingFund = 25_673_093_308.91191;
+    const outstanding = 0.017411144927872463;
+    db.seed("corporations", [
+      {
+        _id: bankId,
+        name: "Dead bank",
+        countryId: "US",
+        bankCharter: {
+          type: "retail",
+          status: "failed",
+          currency: "USD",
+          charteredTurn: 77,
+          cashReserves: 0,
+          depositorsResolvedTurn: 1000,
+        },
+      },
+    ]);
+    db.seed("centralBanks", [{ _id: "US", externalBroadMoney: openingPool }]);
+    db.seed("depositInsuranceFunds", [{ _id: "USD", balance: openingFund }]);
+    db.seed("bankLoans", [
+      {
+        _id: loanId,
+        bankCorporationId: bankId,
+        charteredTurn: 77,
+        borrowerType: "npcBulk",
+        currency: "USD",
+        principal: 3_446_204.334,
+        outstanding,
+        ratePercent: 7.75,
+        originatedTurn: 78,
+        status: "current",
+        lastProcessedTurn: 1071,
+      },
+    ]);
+    const target = {
+      collection: "depositInsuranceFunds",
+      filter: { _id: "USD" },
+      path: "balance",
+      note: "insurer recovery",
+    };
+    if (path === "per-loan") {
+      const loan = (await db.collection("bankLoans").findOne({ _id: loanId })) as never;
+      const recovered = await serviceDeadNpcBulkLoan(
+        db as unknown as Db,
+        1072,
+        loan,
+        "USD",
+        target,
+        false
+      );
+      expect(recovered.collected).toBeGreaterThan(0);
+    } else {
+      const { processDeadBankLoans } = await import("@/lib/banking/deadBankLoans");
+      const summary = await processDeadBankLoans(
+        db as unknown as Db,
+        1072,
+        async (loanRow, bank, creditTarget, trackInsuranceRecovery) => {
+          const recovered = await serviceDeadNpcBulkLoan(
+            db as unknown as Db,
+            1072,
+            loanRow,
+            bank.currency,
+            creditTarget,
+            trackInsuranceRecovery
+          );
+          return {
+            collected: recovered.collected,
+            interestCollected: recovered.interest,
+            principalRepaid: recovered.principal,
+            writtenOff: recovered.writtenOff,
+          };
+        }
+      );
+      expect(summary.loansServiced).toBe(1);
+    }
+    const poolAfter = Number(
+      (await db.collection("centralBanks").findOne({ _id: "US" }))?.externalBroadMoney
+    );
+    const fundAfter = Number(
+      (await db.collection("depositInsuranceFunds").findOne({ _id: "USD" }))?.balance
+    );
+    expect(openingPool - poolAfter).toBeGreaterThan(0);
+    expect(Math.abs(fundAfter - openingFund - (openingPool - poolAfter))).toBeLessThan(0.005);
+    const loanAfter = (await db.collection("bankLoans").findOne({ _id: loanId })) as {
+      outstanding?: number;
+      status?: string;
+    } | null;
+    expect(loanAfter?.outstanding).toBe(0);
+    expect(loanAfter?.status).toBe("repaid");
   }
 );
