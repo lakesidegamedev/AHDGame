@@ -54,7 +54,7 @@ describe("coveredWageBillPerTurnInEmployerCurrency", () => {
       ["JPY" as const, 150],
       ["TRY" as const, 40],
     ]);
-    const employer = { countryId: "US", liquidCurrencyCode: "USD" as const };
+    const employer = { countryId: "US" as const, liquidCurrencyCode: "USD" as const };
     const result = coveredWageBillPerTurnInEmployerCurrency(
       [
         { countryId: "US", laborCost: 2400 },
@@ -72,7 +72,7 @@ describe("coveredWageBillPerTurnInEmployerCurrency", () => {
 
   it("keeps domestic sector bills exact when employer currency matches host", () => {
     const fx = new Map([["TRY" as const, 40]]);
-    const employer = { countryId: "TR", liquidCurrencyCode: "TRY" as const };
+    const employer = { countryId: "TR" as const, liquidCurrencyCode: "TRY" as const };
     const result = coveredWageBillPerTurnInEmployerCurrency(
       [{ countryId: "TR", laborCost: 96000 }],
       employer,
