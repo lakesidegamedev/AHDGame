@@ -26,6 +26,8 @@ import { charactersCollection } from "@/lib/db/repositories/characters";
 import { currencyOrdersCollection } from "@/lib/db/repositories/currencyOrders";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 import { tradeHistoryCollection } from "@/lib/db/repositories/tradeHistory";
+import { emitTx } from "@/lib/financialTxLog/emit";
+import { logger } from "@/lib/observability/logger";
 
 // ── Limit order processing ──────────────────────────────────────────────────
 
@@ -245,7 +247,6 @@ export async function processTriggeredLimitOrders(
                       : {}),
                   },
                 },
-                upsert: true,
               },
             },
           ];
@@ -256,11 +257,21 @@ export async function processTriggeredLimitOrders(
                 update: {
                   $inc: { [`spreadFeeReserveBalances.${order.fromCurrency}`]: toReserveBalance },
                 },
-                upsert: true,
               },
             });
           }
-          await centralBanksCollection(db).bulkWrite(bankUpdates, { ordered: false });
+          const bankResult = await centralBanksCollection(db).bulkWrite(bankUpdates, {
+            ordered: false,
+          });
+          if (bankResult.matchedCount < bankUpdates.length) {
+            logger.warn("forexLimitOrders", "Skipping spread fee for missing central bank doc", {
+              orderId: order._id.toString(),
+              fromBankId,
+              reserveBankId,
+              matchedCount: bankResult.matchedCount,
+              expectedCount: bankUpdates.length,
+            });
+          }
         }
 
         // Credit the purchased toCurrency to the character's personal balance.
@@ -275,7 +286,7 @@ export async function processTriggeredLimitOrders(
 
         // forexEnabled is always true here — this phase only runs inside the gameState.forexEnabled gate
         // Record trade history entry
-        await tradeHistoryCollection(db).insertOne({
+        const tradeInsert = await tradeHistoryCollection(db).insertOne({
           buyerCharacterId: order.characterId,
           sellerCharacterId: null, // market maker
           fromCurrency: order.fromCurrency,
@@ -309,6 +320,19 @@ export async function processTriggeredLimitOrders(
         if (completed.matchedCount !== 1) throw new Error("FX fill completion changed");
         return {
           spreadRevenue: centralBankShare,
+          txLog: {
+            characterId: order.characterId,
+            characterName: order.characterName,
+            fromCurrency: order.fromCurrency,
+            toCurrency: order.toCurrency,
+            remainingAmount,
+            toAmount,
+            crossRate,
+            spreadAmount,
+            fillAnchor,
+            orderId: order._id.toString(),
+            tradeHistoryId: tradeInsert.insertedId.toString(),
+          },
           notification: {
             characterId: order.characterId,
             characterName: order.characterName,
@@ -321,6 +345,28 @@ export async function processTriggeredLimitOrders(
         };
       });
       if (filled) {
+        await emitTx(db, {
+          type: "forex_trade",
+          turn: currentTurn,
+          createdAt: now,
+          subjectType: "character",
+          subjectId: filled.txLog.characterId,
+          subjectName: filled.txLog.characterName,
+          amount: -filled.txLog.remainingAmount,
+          ...(filled.txLog.fillAnchor !== undefined
+            ? { anchorAmount: filled.txLog.fillAnchor }
+            : {}),
+          currencyCode: filled.txLog.fromCurrency,
+          meta: {
+            source: "limit_order",
+            orderId: filled.txLog.orderId,
+            tradeHistoryId: filled.txLog.tradeHistoryId,
+            toCurrency: filled.txLog.toCurrency,
+            toAmount: filled.txLog.toAmount,
+            effectiveRate: filled.txLog.crossRate,
+            spreadCharged: filled.txLog.spreadAmount,
+          },
+        });
         notifications.push(filled.notification);
         ordersFilled++;
         totalSpreadRevenue += filled.spreadRevenue;

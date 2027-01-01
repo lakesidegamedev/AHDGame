@@ -406,7 +406,8 @@ describe("physical producer preparation", () => {
   });
 
   it("prices a cost-plus sector off last run's unit cost", () => {
-    const { input, sector } = fixture();
+    const { input, env, sector } = fixture();
+    env.lookups.exchangeRatesByCurrency = new Map([["USD", 1]]);
     const auto = prepareProducerPhysicalSector(input).prepared.plan;
     expect(auto.outputs.every((o) => o.policy.kind === "automatic")).toBe(true);
     Object.assign(sector, { pricingMode: "costPlus", pricingPosture: 0.1 });
