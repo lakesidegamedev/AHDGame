@@ -8,6 +8,7 @@ import {
   canSupply,
   resolveFillEligibility,
   deliveredGrade,
+  isProductSwitchReason,
 } from "@/lib/military/defenceFillEligibility";
 import {
   boardOrderLotsPerTurnCap,
@@ -217,7 +218,7 @@ async function applyDefenceDeliveriesInner(
         db,
         contract._id as ObjectId,
         contract.deliveryCarry ?? 0,
-        "supplier_ineligible",
+        isProductSwitchReason(fill.reason) ? "retooled_off_component" : "supplier_ineligible",
         currentTurn
       );
       continue;

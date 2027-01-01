@@ -125,7 +125,11 @@ export async function loadRecentBoardActivity(
       };
     }
     if (contract.status === "cancelled" || contract.status === "declined") {
-      return { ...base, outcome: contract.status };
+      return {
+        ...base,
+        outcome: contract.status,
+        ...(contract.lateFee != null && contract.lateFee > 0 ? { lateFee: contract.lateFee } : {}),
+      };
     }
 
     if (contract.dueTurn != null && currentTurn > contract.dueTurn) {
@@ -134,6 +138,7 @@ export async function loadRecentBoardActivity(
         outcome: "overdue" as const,
         dueTurn: contract.dueTurn,
         lateTurns: currentTurn - contract.dueTurn,
+        ...(contract.lateFee != null && contract.lateFee > 0 ? { lateFee: contract.lateFee } : {}),
       };
     }
     return {

@@ -44,6 +44,11 @@ export const FILL_REASON_TEXT: Record<FillIneligibilityReason, string> = {
     "on the corporation's Defence tab.",
 };
 
+/** True when a plant is ineligible because the supplier switched away from the contracted product. */
+export function isProductSwitchReason(reason: FillIneligibilityReason | undefined): boolean {
+  return reason === "retooled_off_component" || reason === "no_materiel_line";
+}
+
 export interface FillEligibility {
   eligible: boolean;
   reason?: FillIneligibilityReason;
