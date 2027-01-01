@@ -927,7 +927,7 @@ describe("v2 treasury and paid Cabinet turn integration", () => {
       });
       expect(treasuries.every((row) => row.settledThroughTurn === 19)).toBe(true);
       expect(accounts.every((row) => row.accruedThroughTurn === 19)).toBe(true);
-      const usWrites = treasuryBulk.mock.calls.flatMap((call) =>
+      const usWrites = treasuryBulk.mock.calls.flatMap((call: unknown[]) =>
         (
           call[0] as {
             updateOne: {
