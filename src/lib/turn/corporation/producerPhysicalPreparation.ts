@@ -344,6 +344,8 @@ export type ProducerPhysicalEnv = Pick<
       Pick<
         CorporationLookups,
         | "exchangeRatesByCurrency"
+        | "federalBudgets"
+        | "preset"
         | "econWorkerScaleByCountry"
         | "conglomerateScopeByCorpId"
         | "marketShareBySectorId"
@@ -590,7 +592,16 @@ export function prepareProducerPhysicalSector(input: {
     env.producerOpeningTurn ??
     currentTurn - 1;
   const countryId = sector.countryId ?? corp.countryId;
-  const currency = resolveSectorHostCurrencyCode(sector, corp);
+  const budgetCurrencyByCountry = new Map<string, CurrencyCode>();
+  for (const b of lookups.federalBudgets ?? []) {
+    if (b.countryId && b.currencyCode) {
+      budgetCurrencyByCountry.set(String(b.countryId), b.currencyCode as CurrencyCode);
+    }
+  }
+  const currency = resolveSectorHostCurrencyCode(sector, corp, {
+    preset: lookups.preset,
+    budgetCurrencyByCountry,
+  });
   if (!countryId || !currency) throw new Error("Producer location requires a reconciled currency");
   if (!Number.isFinite(input.inputPriceHeadroom) || input.inputPriceHeadroom <= 0)
     throw new Error("Invalid producer input price headroom");
@@ -1046,8 +1057,10 @@ export function prepareProducerPhysicalSector(input: {
     const last = sector.producerSettlement;
     if (last && last.turn === openingTurn) {
       const pnl = sector.plantsPnl;
-      const rawHostRate = lookups.exchangeRatesByCurrency?.get(currency) ?? 1;
-      const hostRate = Number.isFinite(rawHostRate) && rawHostRate > 0 ? rawHostRate : 1;
+      const hostRate = lookups.exchangeRatesByCurrency?.get(currency);
+      if (hostRate == null || !Number.isFinite(hostRate) || hostRate <= 0) {
+        throw new Error(`Missing valid FX rate for producer host currency ${currency}`);
+      }
       const dailyToAnchorTurn = 1 / (TURNS_PER_DAY * hostRate);
       let extraFixedCost = 0;
       if (pnl && pnl.source === "funded" && pnl.turn === openingTurn) {

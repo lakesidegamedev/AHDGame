@@ -110,7 +110,29 @@ async function collectBalanceState(
   anchorRates: Record<string, number>;
   accountValuations: NonNullable<BalanceSnapshot["accountValuations"]>;
 }> {
-  const rates = await loadAnchorRates(db);
+  const [rates, gameState] = await Promise.all([
+    loadAnchorRates(db),
+    gameStateCollection<
+      ResetVersionState & {
+        _id: string;
+        preset?: string;
+        worldEpochId?: string;
+      }
+    >(db).findOne(
+      { _id: "current" },
+      {
+        projection: {
+          preset: 1,
+          worldEpochId: 1,
+          resetWorldId: 1,
+          resetVersionSeeds: 1,
+          cabinetSystemVersion: 1,
+          metricsSystemVersion: 1,
+        },
+      }
+    ),
+  ]);
+  const preset = gameState?.preset ?? DEFAULT_SEED_PRESET;
   const balances: Record<string, number> = {};
 
   // Bond pools hold the funded buyer side of sovereign primary placements.
@@ -164,15 +186,23 @@ async function collectBalanceState(
         }
       }
     } else if (typeof c.cashOnHand === "number") {
-      // Pre-forex character: cashOnHand is home currency; anchor 1:1 (USD-ish).
-      add(balances, accountId("character", id, "USD"), c.cashOnHand);
+      const cur = mapCurrency(c.countryId);
+      add(
+        balances,
+        accountId("character", id, cur),
+        toAnchorWithEraFallback(c.cashOnHand, cur, rates, preset)
+      );
     }
     // The campaign wallet is one unlabelled scalar in the character's home
     // currency; income rows are emitted in the same era-blind home currency.
     const campaign = c.currencyBalances?.campaign;
     if (typeof campaign === "number") {
       const cur = mapCurrency(c.countryId);
-      add(balances, accountId("character_campaign", id, cur), toAnchor(campaign, cur, rates));
+      add(
+        balances,
+        accountId("character_campaign", id, cur),
+        toAnchorWithEraFallback(campaign, cur, rates, preset)
+      );
     }
     const savings = c.currencyBalances?.savings;
     if (savings) {
@@ -226,6 +256,7 @@ async function collectBalanceState(
   // --- Corporations: liquidCapital -------------------------------------------
   const corps = corporationsCollection<{
     _id: ObjectId;
+    countryId?: string;
     liquidCapital?: number;
     pendingOperatingCash?: number;
     operatingReserveBalance?: number;
@@ -237,6 +268,7 @@ async function collectBalanceState(
       raw: true,
       batchSize: BALANCE_BATCH_SIZE,
       projection: {
+        countryId: 1,
         liquidCapital: 1,
         pendingOperatingCash: 1,
         operatingReserveBalance: 1,
@@ -275,25 +307,6 @@ async function collectBalanceState(
   }
 
   // --- Governments: federalBudget treasuryBalance ----------------------------
-  const gameState = await gameStateCollection<
-    ResetVersionState & {
-      _id: string;
-      preset?: string;
-      worldEpochId?: string;
-    }
-  >(db).findOne(
-    { _id: "current" },
-    {
-      projection: {
-        preset: 1,
-        worldEpochId: 1,
-        resetWorldId: 1,
-        resetVersionSeeds: 1,
-        cabinetSystemVersion: 1,
-        metricsSystemVersion: 1,
-      },
-    }
-  );
   const producerWalletCursor = producerEconomyAccountsCollection(db).find(
     { worldEpoch: gameState?.worldEpochId ?? "" },
     { batchSize: BALANCE_BATCH_SIZE, projection: { currency: 1, cash: 1 } }

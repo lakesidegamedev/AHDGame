@@ -845,6 +845,99 @@ describe("processBankSolvencyTurn", () => {
     expect(live.bankCharter!.confidence!).toBeLessThan(1);
   });
 
+  it("unwinds prop-book bond holdings back to publicFloat before marking a bank failed", async () => {
+    const { resetCorpFxRateCacheForTests } = await import("@/lib/currency/corporationCapital");
+    resetCorpFxRateCacheForTests();
+
+    const bondId = new ObjectId();
+    const bank = makeBankCorp(
+      makeCharter({
+        type: "retail",
+        postedCapital: 0,
+        cashReserves: 0,
+        totalDeposits: 0,
+        totalLoans: 0,
+        npcDeposits: 0,
+        propBook: [
+          { asset: "bond", ref: bondId.toString(), units: 25, costBasis: 500, markValue: 500 },
+        ],
+        propBookMarkValue: 500,
+        interbankDebt: 50_000,
+        cbMarginDebt: 20_000,
+        panicTurns: 4,
+      }),
+      { liquidCapital: 0 }
+    );
+    const memory = createInMemoryDb();
+    // Disable prop trading so forceLiquidateToLeverageCap does not pre-clear the
+    // book — this exercises bankSolvencyTurn's failure-time unwind directly.
+    memory.seed("gameConfig", [
+      {
+        _id: "default",
+        privateBankingEnabled: true,
+        bankPropTradingEnabled: false,
+        bankContagionEnabled: true,
+      },
+    ]);
+    memory.seed("gameState", [{ _id: "current", preset: "2019-default", currentTurn: TURN }]);
+    memory.seed("exchangeRates", [{ currencyCode: "USD", rate: 1 }]);
+    memory.seed("centralBanks", [
+      { _id: "US", reserveRequirementRatio: 0.1, externalBroadMoney: 100_000_000 },
+    ]);
+    memory.seed("corporations", [{ ...bank, bankCharter: { ...bank.bankCharter! } }]);
+    memory.seed("bonds", [
+      {
+        _id: bondId,
+        marketPrice: 1,
+        faceValue: 20,
+        currencyCode: "USD",
+        matured: false,
+        publicFloat: 75,
+        status: "active",
+        holders: [
+          {
+            corporationId: bank._id,
+            holderType: "corporation",
+            units: 25,
+            purchasedAt: new Date(),
+            totalInvested: 500,
+          },
+        ],
+      },
+    ]);
+    const { getDb } = await import("@/lib/mongodb");
+    vi.mocked(getDb).mockResolvedValue(memory as unknown as Db);
+
+    const resolved = await processBankSolvencyTurn(memory as unknown as Db, TURN);
+    expect(resolved.failures).toBe(1);
+
+    const updated = (await memory
+      .collection("corporations")
+      .findOne({ _id: bank._id })) as unknown as Corporation;
+    expect(updated.bankCharter!.status).toBe("failed");
+    expect(updated.bankCharter!.propBook).toEqual([]);
+    expect(updated.bankCharter!.propBookMarkValue).toBe(0);
+    // The 500 unwind credit lands in cashReserves and is then drained by the
+    // resolution waterfall against the bank's 70,000 of debt.
+    expect(
+      memory
+        .collection("financialTxLog")
+        .docs.some(
+          (tx) =>
+            tx.type === "bank_prop_trade_sell" &&
+            tx.amount === 500 &&
+            (tx.meta as { reason?: string } | undefined)?.reason === "bank_failure_prop_unwind"
+        )
+    ).toBe(true);
+
+    const bond = memory.collection("bonds").docs[0] as {
+      publicFloat: number;
+      holders: Array<{ corporationId: ObjectId; units: number }>;
+    };
+    expect(bond.publicFloat).toBe(100);
+    expect(bond.holders).toHaveLength(0);
+  });
+
   it("fails an insolvent investment bank on red band and writes off funding", async () => {
     const { resetCorpFxRateCacheForTests } = await import("@/lib/currency/corporationCapital");
     resetCorpFxRateCacheForTests();

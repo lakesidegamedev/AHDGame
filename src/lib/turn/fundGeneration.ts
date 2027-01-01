@@ -22,6 +22,8 @@ import {
 } from "@/lib/treasury/emit";
 import type { FinancialTxLogEntry } from "@/lib/db/types/financialTxLog";
 import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencies";
+import type { CountryId } from "@/lib/constants/countries";
+import { getSeedCurrencyCode } from "@/lib/currency/rules/seedCurrencyCode";
 import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 import { getStatesCollection } from "@/lib/db/collections/states";
 import { getCharactersCollection } from "@/lib/db/collections/characters";
@@ -29,13 +31,21 @@ import { politicalPartiesCollection } from "@/lib/db/repositories/politicalParti
 import { statePartyOrgCollection } from "@/lib/db/repositories/statePartyOrg";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 
+function activeCountryCurrency(countryId: string, preset: string): CurrencyCode {
+  if (countryId in COUNTRY_CURRENCY_MAP) {
+    return getSeedCurrencyCode(countryId as CountryId, preset);
+  }
+  return "USD";
+}
+
 export async function preloadFundGenerationInputs(
   rootDb: Db,
   preloadedStateMap?: Map<string, State>
 ) {
+  const presetPromise = getGameStatePresetOrDefault(rootDb);
   return Promise.all([
     loadCampaignCurrencyRates(rootDb),
-    getGameStatePresetOrDefault(rootDb),
+    presetPromise,
     (async () =>
       gameConfigCollection(rootDb).findOne(
         { _id: "default" },
@@ -67,9 +77,13 @@ export async function preloadFundGenerationInputs(
           ).map((state) => [state._id, state])
         ))(),
     loadTurnLengthMinutes(rootDb),
-    loadAnchorRateMap(
-      rootDb,
-      Object.values(COUNTRY_CURRENCY_MAP).map((currencyCode) => ({ currencyCode }))
+    presetPromise.then((preset) =>
+      loadAnchorRateMap(
+        rootDb,
+        Object.keys(COUNTRY_CURRENCY_MAP).map((countryId) => ({
+          currencyCode: activeCountryCurrency(countryId, preset),
+        }))
+      )
     ),
   ]);
 }
@@ -333,7 +347,7 @@ export async function processFundGeneration(
                 subjectId: party._id,
                 subjectName: party.name,
                 amount,
-                currencyCode: (COUNTRY_CURRENCY_MAP[countryId] ?? "USD") as CurrencyCode,
+                currencyCode: activeCountryCurrency(countryId, preset),
                 counterpartyType: "system",
                 counterpartyName: "Member fund generation tax",
                 meta: { scope: "national", source: "player_national_tax" },
@@ -375,7 +389,7 @@ export async function processFundGeneration(
                 subjectType: "party",
                 subjectName: `${sp.stateId}:${sp.partyId}`,
                 amount,
-                currencyCode: (COUNTRY_CURRENCY_MAP[countryId] ?? "USD") as CurrencyCode,
+                currencyCode: activeCountryCurrency(countryId, preset),
                 counterpartyType: "system",
                 counterpartyName: "Member fund generation tax",
                 meta: {

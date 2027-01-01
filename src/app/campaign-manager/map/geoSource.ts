@@ -5,6 +5,7 @@ import {
   loadUsStateGeo,
 } from "@/app/elections/[id]/blend/presMap/usStatesGeo";
 import { fetchJson } from "@/lib/observability/fetchJson";
+import { rpRegionsForCountry } from "@/lib/world/rp/rpModeManifest";
 
 /** [x0, y0, x1, y1] in map units. */
 export type Box = [number, number, number, number];
@@ -51,6 +52,8 @@ export interface CampaignGeo {
   clipUnitsToRegions?: boolean;
   /** The framed inset outline (Japan's southern islands). */
   frame?: string;
+  /** Regions are whole macro-regions: shaded and named as one, with no sub-units to load. */
+  whole?: boolean;
   /** Smallest region box (width, height) that gets a label on the national map. */
   labelMin?: [number, number];
 }
@@ -61,6 +64,57 @@ export function boxesTouch(a: Box, b: Box, slack = NEIGHBOUR_SLACK): boolean {
   return (
     a[0] - slack <= b[2] && b[0] - slack <= a[2] && a[1] - slack <= b[3] && b[1] - slack <= a[3]
   );
+}
+
+function union(boxes: Box[]): Box {
+  return [
+    Math.min(...boxes.map((b) => b[0])),
+    Math.min(...boxes.map((b) => b[1])),
+    Math.max(...boxes.map((b) => b[2])),
+    Math.max(...boxes.map((b) => b[3])),
+  ];
+}
+
+/**
+ * The same map drawn in the regions this world runs. A world that groups a
+ * country into macro-regions has races for those, not for the states on the
+ * base map, so the shapes of each group are joined into one region.
+ */
+export function geoForWorldRegions(
+  geo: CampaignGeo,
+  countryId: string,
+  worldRegionIds: string[]
+): CampaignGeo {
+  const groups = rpRegionsForCountry(countryId).filter((g) => worldRegionIds.includes(g.id));
+  if (groups.length === 0) return geo;
+  const regions: Record<string, CampaignGeoRegion> = {};
+  for (const g of groups) {
+    const members = Object.entries(geo.regions)
+      .filter(([id]) => g.members === "*" || g.members.includes(id))
+      .map(([, r]) => r);
+    if (members.length === 0) continue;
+    regions[g.id] = {
+      n: g.name,
+      d: members.map((r) => r.d).join(""),
+      bb: union(members.map((r) => r.bb)),
+      nb: [],
+    };
+  }
+  for (const [id, r] of Object.entries(regions)) {
+    r.nb = Object.keys(regions).filter(
+      (other) => other !== id && boxesTouch(r.bb, regions[other].bb)
+    );
+  }
+  return {
+    w: geo.w,
+    h: geo.h,
+    regions,
+    units: null,
+    unitSource: "static",
+    unitOffsetY: 0,
+    whole: true,
+    ...(geo.frame ? { frame: geo.frame } : {}),
+  };
 }
 
 async function loadUs(): Promise<CampaignGeo> {

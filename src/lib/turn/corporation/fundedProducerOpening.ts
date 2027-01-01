@@ -114,9 +114,17 @@ export function liveCarry(
       if (r && r.worldEpoch === worldEpoch && r.turn === openingTurn)
         va = r.revenue - r.inputsConsumed;
       else {
-        const rate = lookups.exchangeRatesByCurrency.get(
-          (resolveSectorHostCurrencyCode(sector, corp) ?? "USD") as CurrencyCode
-        );
+        const budgetCurrencyByCountry = new Map<string, CurrencyCode>();
+        for (const b of lookups.federalBudgets ?? []) {
+          if (b.countryId && b.currencyCode) {
+            budgetCurrencyByCountry.set(String(b.countryId), b.currencyCode as CurrencyCode);
+          }
+        }
+        const hostCurrency = resolveSectorHostCurrencyCode(sector, corp, {
+          preset: lookups.preset,
+          budgetCurrencyByCountry,
+        });
+        const rate = hostCurrency ? lookups.exchangeRatesByCurrency.get(hostCurrency) : undefined;
         va = rate && rate > 0 ? (sector.realizedRevenue ?? 0) / rate / TURNS_PER_DAY : 0;
       }
       if (Number.isFinite(va))

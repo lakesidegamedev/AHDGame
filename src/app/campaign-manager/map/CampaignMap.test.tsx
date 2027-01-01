@@ -135,6 +135,53 @@ function renderMap(
 }
 
 describe("CampaignMap", () => {
+  it("draws one shaded, named region where the world runs the country as one", async () => {
+    const ukRaces = buildRaceIndex(
+      [
+        election({
+          id: "uk",
+          electionType: "commons",
+          state: "UK_ALL",
+          countryId: "UK",
+          cands: [
+            { id: "a", name: "Labour", party: "1", share: 60 },
+            { id: "b", name: "Conservative", party: "2", share: 40 },
+          ],
+        }),
+      ],
+      ctx
+    );
+    const onSelectRegion = vi.fn();
+    const view = (regionId: string) => (
+      <CampaignMap
+        countryId="UK"
+        countryName="United Kingdom"
+        regionNoun="Region"
+        races={ukRaces}
+        filter={{
+          type: "commons",
+          stage: "all",
+          regionId,
+          query: "",
+          regionNames: { UK_ALL: "United Kingdom" },
+        }}
+        selectedRace={regionId === "ALL" ? null : ukRaces[0]}
+        onSelectRegion={onSelectRegion}
+      />
+    );
+    renderWithElectionsMessages(view("ALL"));
+    const region = await screen.findByRole("button", { name: /United Kingdom.*1/ });
+    expect(region.getAttribute("d")).toBe("M0,0H10V10ZM11,0H20V10Z");
+    const shade = region.getAttribute("fill");
+    fireEvent.click(region);
+    expect(onSelectRegion).toHaveBeenCalledWith("UK_ALL");
+    cleanup();
+    renderWithElectionsMessages(view("UK_ALL"));
+    const picked = await screen.findByRole("button", { name: /United Kingdom.*1/ });
+    expect(picked.getAttribute("fill")).toBe(shade);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("explains why Canadian map coverage is unavailable for a historical preset", async () => {
     geoResult = null;
     renderWithElectionsMessages(
