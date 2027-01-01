@@ -37,7 +37,8 @@ export interface TrackRecord {
 /** Fewer marks than this say little about a range meant to hold nine times in ten. */
 export const ENOUGH_MARKS = 20;
 
-const distance = (metric: string, a: number, b: number) =>
+/** Levels miss in proportion, shares in points. */
+export const distance = (metric: string, a: number, b: number) =>
   metric.startsWith("level.") ? Math.abs(Math.log(a / b)) : Math.abs(a - b);
 
 export function markPredictions(

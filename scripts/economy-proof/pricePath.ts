@@ -3,17 +3,22 @@
  *
  *   npm run economy:path -- '{"turns": 6}'
  *
- * Each path is kept, and marked against the real game once its turns are played.
+ *   npm run economy:path -- '{"turns": 24, "from": 1062}'
+ *
+ * Each path is kept, and marked against the real game once its turns are played. A path
+ * from a past turn starts from the copy kept then, so it can be marked straight away.
  */
 import { randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import type { PathStep } from "./marketPath";
+import { readBuilds } from "./buildOrders";
+import { restoreWorld } from "./keptWorlds";
 import { connectLocal, ensureWorld, runWorker } from "./prove";
 import { savedMarket } from "./quick";
 import { marketChangeSchema } from "./rules/marketChangeRules";
-import { growthFromBuilds, markPath, type BuildOrderRow, type Prices } from "./rules/pathRules";
+import { growthFromBuilds, markPath, type Prices } from "./rules/pathRules";
 import { runRows } from "./statistics";
 import { checkout, folder, readJson, resolveCommit, writeJson } from "./store";
 
@@ -27,6 +32,8 @@ export const pathSchema = z
     config: z.record(z.string(), z.unknown()).default({}),
     /** A what-if on the saved market, as in economy_quick_check. */
     change: marketChangeSchema.optional(),
+    /** A past turn with a kept copy to start from, instead of the live world. */
+    from: z.number().int().positive().optional(),
   })
   .strict();
 
@@ -37,15 +44,6 @@ interface KeptPath {
   plain: boolean;
   start: number;
   steps: PathStep[];
-}
-
-async function readBuilds(): Promise<{ builds: BuildOrderRow[]; readAt: number }> {
-  const { columns, rows } = await runRows(
-    `SELECT id, size, units, startTurn, onlineTurn, base, delivered, readAt FROM builds`
-  );
-  const table = rows.map((row) => Object.fromEntries(columns.map((name, i) => [name, row[i]])));
-  if (table.length === 0) throw new Error("No build orders are loaded. Run npm run economy:data");
-  return { builds: table as unknown as BuildOrderRow[], readAt: Number(table[0].readAt) };
 }
 
 async function realPrices(from: number): Promise<Map<number, Prices>> {
@@ -74,6 +72,7 @@ export async function markPaths() {
     if (!start) return [];
     return markPath(start, one.steps.slice(1), real).map((mark) => ({
       path: one.id,
+      start: one.start,
       ahead: mark.turn - one.start,
       ...mark,
     }));
@@ -90,11 +89,15 @@ export async function pricePath(input: unknown, say: (message: string) => void =
   const client = await connectLocal();
   const id = `path-${randomUUID().slice(0, 8)}`;
   const work = path.join(folder("paths-running"), id);
+  const past = wanted.from ? `econproof_run_${randomUUID().slice(0, 12)}` : null;
   try {
-    say("Preparing live");
-    const world = await ensureWorld(client, "live", commit, source);
+    say(wanted.from ? `Preparing turn ${wanted.from}` : "Preparing live");
+    const kept = past ? await restoreWorld(wanted.from!, client.db(past)) : null;
+    const world = kept
+      ? { database: past!, stamp: kept.stamp }
+      : await ensureWorld(client, "live", commit, source);
     const market = await savedMarket(client, world, commit, source, wanted.config, 0);
-    const { builds, readAt } = await readBuilds();
+    const { builds, readAt } = kept?.orders ?? (await readBuilds());
     writeFileSync(`${work}.builds`, JSON.stringify(builds));
     const watch = setInterval(() => {
       const done = existsSync(`${work}.out`) ? "First turns are ready" : "Solving the first turn";
@@ -115,7 +118,7 @@ export async function pricePath(input: unknown, say: (message: string) => void =
     ).finally(() => clearInterval(watch));
     const steps = JSON.parse(readFileSync(`${work}.out`, "utf8")) as PathStep[];
     const plain = !wanted.change && Object.keys(wanted.config).length === 0;
-    const kept: KeptPath = {
+    const saved: KeptPath = {
       id,
       madeAt: new Date().toISOString(),
       commit,
@@ -123,7 +126,7 @@ export async function pricePath(input: unknown, say: (message: string) => void =
       start: steps[0].turn,
       steps,
     };
-    writeJson(path.join(folder("paths"), `${id}.json`), kept);
+    writeJson(path.join(folder("paths"), `${id}.json`), saved);
     const last = steps[steps.length - 1];
     const arriving = growthFromBuilds(builds, steps[0].turn, last.turn, readAt);
     const marks = await markPaths();
@@ -161,6 +164,7 @@ export async function pricePath(input: unknown, say: (message: string) => void =
     ].join("\n");
     return { id, report, steps, seconds: Math.round((Date.now() - started) / 1000) };
   } finally {
+    if (past) await client.db(past).dropDatabase();
     await client.close();
     for (const end of [".builds", ".out"]) rmSync(`${work}${end}`, { force: true });
   }

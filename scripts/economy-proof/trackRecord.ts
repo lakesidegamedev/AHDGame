@@ -8,6 +8,7 @@ import { MongoClient } from "mongodb";
 import { withDerived } from "./rules/derivedRules";
 import { longView, type LongView, type Point } from "./rules/longViewRules";
 import { summarizeTurn, type OutcomeDoc } from "./rules/readingRules";
+import { replayLongView, type ScoredForecast } from "./rules/scoreboardRules";
 import {
   markPredictions,
   trackRecord,
@@ -18,7 +19,8 @@ import {
 import { HOME, readJson, writeJson } from "./store";
 
 export const HORIZONS = [1, 6, 24, 72] as const;
-const KEEP_TURNS = 600;
+/** A longer record gives more separate starting turns to score a far forecast from. */
+const KEEP_TURNS = 1500;
 const PER_FETCH = 60;
 
 export interface Lesson {
@@ -37,6 +39,16 @@ interface Memory {
 }
 
 const FILE = path.join(HOME, "memory.json");
+const REPLAYS = path.join(HOME, "replays.json");
+
+/** The long view's forecasts from past turns, scored. Made again each day. */
+export interface Replays {
+  turn: number;
+  rows: ScoredForecast[];
+}
+
+export const readReplays = (): Replays => readJson<Replays>(REPLAYS) ?? { turn: 0, rows: [] };
+
 const emptyMemory: Memory = { history: {}, open: [], marked: [], lessons: [] };
 export const readMemory = (): Memory => ({ ...emptyMemory, ...readJson<Memory>(FILE) });
 
@@ -61,7 +73,7 @@ export function addLesson(lesson: Omit<Lesson, "at">): Lesson {
   return added;
 }
 
-async function newTurns(after: number): Promise<OutcomeDoc[]> {
+async function newTurns(have: ReadonlySet<number>): Promise<OutcomeDoc[]> {
   const uri = process.env.ECONOMY_PROOF_SOURCE_URI;
   if (!uri)
     throw new Error("Set ECONOMY_PROOF_SOURCE_URI to a read-only connection to read history");
@@ -75,9 +87,16 @@ async function newTurns(after: number): Promise<OutcomeDoc[]> {
       .collection<OutcomeDoc>("producerMarketOutcomes");
     const latest = await outcomes.findOne({}, { sort: { turn: -1 }, projection: { turn: 1 } });
     if (!latest) return [];
-    const first = Math.max(after + 1, latest.turn - KEEP_TURNS + 1);
+    const oldest = await outcomes.findOne({}, { sort: { turn: 1 }, projection: { turn: 1 } });
+    const first = Math.max(oldest?.turn ?? 1, latest.turn - KEEP_TURNS + 1);
     const ranges: number[] = [];
-    for (let turn = first; turn <= latest.turn; turn += PER_FETCH) ranges.push(turn);
+    for (let turn = first; turn <= latest.turn; turn += PER_FETCH) {
+      const last = Math.min(latest.turn, turn + PER_FETCH - 1);
+      // A turn the game never wrote would be asked for again daily, so old blocks need most.
+      let known = 0;
+      for (let t = turn; t <= last; t++) if (have.has(t)) known++;
+      if (known < (last < latest.turn ? 0.9 * PER_FETCH : last - turn + 1)) ranges.push(turn);
+    }
     const rows: OutcomeDoc[] = [];
     // Two ranges at a time keeps the load on the source small.
     while (ranges.length > 0)
@@ -98,7 +117,7 @@ async function newTurns(after: number): Promise<OutcomeDoc[]> {
             .toArray()
         )
       ))
-        rows.push(...part);
+        rows.push(...part.filter((row) => !have.has(row.turn)));
     return rows;
   } finally {
     await client.close();
@@ -113,18 +132,17 @@ const wanted = (metric: string) =>
 
 export async function learn(): Promise<{ turn: number; marked: number; made: number }> {
   const memory = readMemory();
-  const seen = Math.max(
-    0,
-    ...Object.values(memory.history).flatMap((rows) => rows.at(-1)?.turn ?? 0)
-  );
-  for (const outcome of (await newTurns(seen)).sort((a, b) => a.turn - b.turn)) {
+  const have = new Set(Object.values(memory.history).flatMap((rows) => rows.map((r) => r.turn)));
+  for (const outcome of await newTurns(have)) {
     const { metrics } = withDerived(summarizeTurn(outcome.turn, outcome, [], []));
     for (const [metric, value] of Object.entries(metrics))
       if (wanted(metric) && Number.isFinite(value))
         (memory.history[metric] ??= []).push({ turn: outcome.turn, value });
   }
   for (const metric of Object.keys(memory.history))
-    memory.history[metric] = memory.history[metric].slice(-KEEP_TURNS);
+    memory.history[metric] = memory.history[metric]
+      .sort((a, b) => a.turn - b.turn)
+      .slice(-KEEP_TURNS);
   const turn = Math.max(
     0,
     ...Object.values(memory.history).flatMap((rows) => rows.at(-1)?.turn ?? 0)
@@ -154,6 +172,12 @@ export async function learn(): Promise<{ turn: number; marked: number; made: num
   memory.open = [...open, ...fresh];
   // Lessons may have been added while history was loading.
   writeJson(FILE, { ...memory, lessons: readMemory().lessons });
+  writeJson(REPLAYS, {
+    turn,
+    rows: Object.entries(memory.history).flatMap(([metric, rows]) =>
+      replayLongView(metric, rows, HORIZONS)
+    ),
+  } satisfies Replays);
   return { turn, marked: marked.length, made: fresh.length };
 }
 

@@ -40,6 +40,9 @@ import {
   seedKey,
   writeJson,
 } from "./store";
+import { readBuilds } from "./buildOrders";
+import { pullDatasets } from "./datasets";
+import { keepWorld } from "./keptWorlds";
 import { captureWorld, cloneWorld } from "./worlds";
 import type { ArmOutput, ProofJob } from "./worker";
 
@@ -351,8 +354,18 @@ async function main() {
   try {
     if (refresh) {
       say("Copying the live economy");
+      // Orders under way belong to the same moment as the world they are kept with.
+      await pullDatasets(["builds"]);
       const client = await connectLocal();
-      const stamp = await captureLive(client).finally(() => client.close());
+      let stamp: WorldStamp;
+      try {
+        stamp = await captureLive(client);
+        say(`Keeping a copy of turn ${stamp.turn}`);
+        const world = client.db(worldDatabase("live", ""));
+        await keepWorld(world, { stamp, orders: await readBuilds() });
+      } finally {
+        await client.close();
+      }
       writeJson(state, { status: "done", message: `Live copied at turn ${stamp.turn}` });
       console.log(JSON.stringify(stamp));
       return;

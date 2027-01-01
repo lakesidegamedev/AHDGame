@@ -24,7 +24,8 @@ import { testRule } from "./ruleTest";
 import { scanGame, scanSchema } from "./scan";
 import { describeData, modelSchema, querySchema, runModel, runQuery } from "./statistics";
 import { folder, readJson, REPOSITORY, writeJson } from "./store";
-import { addLesson, projectMetric, readMemory, records } from "./trackRecord";
+import { longViewShown, scoreboard } from "./scoreboard";
+import { addLesson } from "./trackRecord";
 
 const idSchema = z.object({
   id: z
@@ -198,23 +199,21 @@ const tools = {
   },
   economy_price_path: {
     description:
-      "Where the price of every good goes over the next turns, solving the real market turn by turn with stock carried over and all capacity already ordered added as it is finished. About half a minute a turn. Try a change, settings or a branch to see how the path moves. Every plain path is kept and marked against the real game.",
+      "Where the price of every good goes over the next turns, solving the real market turn by turn with stock carried over and all capacity already ordered added as it is finished. About half a minute a turn. Try a change, settings or a branch to see how the path moves. Every plain path is kept and marked against the real game. Set from to a past turn listed by forecast_scoreboard to replay history.",
     schema: pathSchema,
     run: (spec: unknown) => shortJob("path", spec),
   },
   economy_long_view: {
     description:
-      'Where live figures are heading over 1, 6, 24 and 72 turns, as ranges, with each figure\'s real track record. Ranges are widened or narrowed by how past projections turned out. A figure marked "do not use" has missed too often.',
+      "Where live figures are heading over 1, 6, 24 and 72 turns, as ranges. 72 turns is three days. A projection is only shown where it has beaten guessing that nothing changes. Everywhere else expected is null and the range is how far the figure usually moves.",
     schema: longViewSchema,
-    async run({ metrics }: z.infer<typeof longViewSchema>) {
-      const memory = readMemory();
-      const names = metrics ?? Object.keys(memory.history).filter((name) => !name.includes(":"));
-      const marks = new Map(records(names).map((row) => [row.metric, row]));
-      return names.map((name) => ({
-        ...(projectMetric(name, memory) ?? { metric: name, error: "Not enough history" }),
-        trackRecord: marks.get(name),
-      }));
-    },
+    run: async ({ metrics }: z.infer<typeof longViewSchema>) => longViewShown(metrics),
+  },
+  forecast_scoreboard: {
+    description:
+      "How well each way of forecasting has really done, replayed from past turns and compared with guessing that nothing changes. Look here before you trust or quote any forecast. Also lists the past turns a price path can start from.",
+    schema: empty,
+    run: scoreboard,
   },
   economy_lesson: {
     description:

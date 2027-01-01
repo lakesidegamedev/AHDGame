@@ -60,16 +60,22 @@ function persistenceOf(series: readonly number[]): number {
   return down > 0 ? Math.max(0, Math.min(1, up / down)) : 0;
 }
 
-export function projectFrom(series: readonly number[], ahead: number, model: Model): number {
-  const last = series[series.length - 1];
+/** Stands at position `now` and projects forward, seeing nothing after it. */
+export function projectFrom(
+  series: readonly number[],
+  ahead: number,
+  model: Model,
+  now = series.length - 1
+): number {
+  const last = series[now];
   if (model === "no change") return last;
-  const recent = series.slice(-LOOKBACK);
+  const recent = series.slice(Math.max(0, now + 1 - LOOKBACK), now + 1);
   if (model === "returns to normal") {
     const level = recent.reduce((sum, value) => sum + value, 0) / recent.length;
     return level + (last - level) * persistenceOf(recent) ** ahead;
   }
-  const start = series[Math.max(0, series.length - 1 - TREND)];
-  const slope = (last - start) / Math.min(TREND, series.length - 1);
+  const start = series[Math.max(0, now - TREND)];
+  const slope = (last - start) / Math.min(TREND, now);
   return last + (slope * FADE * (1 - FADE ** ahead)) / (1 - FADE);
 }
 
@@ -85,7 +91,7 @@ function pastMisses(
 ): number[] {
   const misses: number[] = [];
   for (let now = Math.max(LOOKBACK, from); now + ahead < to; now++)
-    misses.push(series[now + ahead] - projectFrom(series.slice(0, now + 1), ahead, model));
+    misses.push(series[now + ahead] - projectFrom(series, ahead, model, now));
   return misses;
 }
 

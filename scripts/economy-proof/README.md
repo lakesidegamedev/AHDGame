@@ -46,6 +46,7 @@ support and moderation data. Without it, use fresh worlds only. Refresh with
 | Does this one rule behave?             | `npm run game:rule -- test.json`        | `game_rule_test`                 | seconds              |
 | What will this do to the next market?  | `npm run economy:quick -- spec.json`    | `economy_quick_check`            | about a minute       |
 | Where are prices going?                | `npm run economy:path -- '{"turns":6}'` | `economy_price_path`             | half a minute a turn |
+| Can a forecast be trusted?             | `npm run economy:scoreboard`            | `forecast_scoreboard`            | seconds              |
 | What drives this figure?               | none                                    | `economy_query`, `economy_model` | seconds              |
 | Is the claim proven?                   | `npm run economy:proof -- spec.json`    | `economy_proof_start`            | an hour or more      |
 
@@ -61,6 +62,16 @@ A rule that ships switched off still has to be tested: name the new function its
 capacity already ordered carry over, and opening cash is held steady. Paths are kept
 and marked against the turns that follow. Over two turns it missed by 0.2% and 0.6%,
 against 0.8% and 1.9% for guessing no change. Nothing is known yet about longer paths.
+Give it `from` and a past turn to start from a kept copy and be marked straight away.
+
+**The scoreboard** replays every way of forecasting from past turns and compares it with
+the plainest guess: nothing changes. The long view shows a projection only for a figure and
+distance where it has beaten that guess from at least five starting turns that share no
+turns. Anywhere else it gives the usual size of a move and no direction.
+
+**Kept worlds.** Each live refresh also saves the whole copy to
+`~/.cache/ahd-economy-proof/worlds`, about 330 MB each, with the build orders of that
+moment. The last seven are kept, then one a week for six weeks.
 
 **The scanner** is a list of SELECT statements in `rules/scanChecks.ts`. When a fault
 gets past it, add a check there.
