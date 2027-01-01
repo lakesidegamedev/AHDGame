@@ -11,6 +11,7 @@
  * gated surface (SCOTUS, Command Economy, Conflicts) drops out of the list
  * entirely rather than linking to a redirect.
  */
+import type { RegionMode } from "@/lib/world/rp/rpModeManifest";
 import { regionCountLabel } from "@/lib/countries/us/rules/districtGovernment";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import {
@@ -46,6 +47,8 @@ export interface DirectoryInput {
   countryId: CountryId;
   /** Era preset, so an era that renames or removes an office is respected. */
   preset?: string | null;
+  /** "rp" in a world that groups states into macro-regions. */
+  regionMode?: RegionMode;
   counts: OverviewCounts | null;
   /** National policy positions from the ideology band, reused as the Policy figure. */
   lawCount?: number | null;
@@ -269,7 +272,7 @@ function nationRows(input: DirectoryInput, config: CountryClientConfig): Directo
       href: config.mapPath,
       available: true,
       figure: counts?.regions
-        ? regionCountLabel(countryId, counts.regions, config.regionLabelPlural)
+        ? regionCountLabel(countryId, counts.regions, config.regionLabelPlural, input.regionMode)
         : null,
     },
     // SP6: playables have one metrics product; non-playables keep the legacy
