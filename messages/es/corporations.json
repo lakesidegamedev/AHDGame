@@ -157,6 +157,17 @@
       }
     },
     "sectorInvestment": {
+      "expandLabour": {
+        "title": "Empleos y trabajadores",
+        "jobsLabel": "Nuevos empleos con plantilla completa",
+        "jobsHint": "Trabajadores que necesitará la nueva instalación con plantilla completa. La plantilla depende del método de producción del sector.",
+        "jobseekersLabel": "Personas buscando empleo en {state}",
+        "jobseekersHint": "Residentes que buscan trabajo en una empresa. La población activa completa incluye también a personas que ya tienen otro empleo.",
+        "demandLabel": "Empleos que buscan los empleadores en {state}",
+        "demandHint": "Lo que intenta contratar cada sector de la región. Si supera a las personas que buscan empleo, los nuevos puestos solo se cubren en parte.",
+        "tight": "Los empleadores de {state} ya quieren más trabajadores de los que hay en la región. Estos empleos solo se cubren en parte al principio, y el salario relativo al de otros empleadores decide la parte que se cubre.",
+        "slack": "En {state} hay más personas buscando empleo de las que necesita la nueva instalación."
+      },
       "fundedFreight": {
         "title": "Transporte estatal",
         "turn": "{state} (T{turn})",

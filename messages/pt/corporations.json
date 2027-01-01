@@ -157,6 +157,17 @@
       }
     },
     "sectorInvestment": {
+      "expandLabour": {
+        "title": "Empregos e trabalhadores",
+        "jobsLabel": "Novos empregos com quadro completo",
+        "jobsHint": "Trabalhadores de que a nova instalação vai precisar com o quadro completo. O quadro segue o método de produção do setor.",
+        "jobseekersLabel": "Pessoas à procura de emprego em {state}",
+        "jobseekersHint": "Residentes que procuram trabalho numa empresa. A força de trabalho mais ampla inclui também quem já tem outro emprego.",
+        "demandLabel": "Empregos que os empregadores procuram em {state}",
+        "demandHint": "O que cada setor da região tenta contratar. Acima do número de pessoas à procura de emprego, os novos postos preenchem-se só em parte.",
+        "tight": "Os empregadores de {state} já procuram mais trabalhadores do que a região tem. Estes empregos começam por preencher-se só em parte, e o salário oferecido face aos outros empregadores decide a parte coberta.",
+        "slack": "Em {state} há mais pessoas à procura de emprego do que as necessárias para a nova instalação."
+      },
       "fundedFreight": {
         "title": "Frete estadual",
         "turn": "{state} (T{turn})",

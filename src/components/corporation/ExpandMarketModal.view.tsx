@@ -20,6 +20,7 @@ import { SECTOR_TYPE_MISMATCH_PENALTY } from "@/lib/corporations/specialization/
 import BuildMarketReadout from "./BuildMarketReadout";
 import MarketStateSearch from "./MarketStateSearch";
 import { CAPACITY_UNIT_LABEL, formatUnits, roomInPlantsLabel } from "./plantsPresentation";
+import { formatCount } from "@/lib/ui/numbers";
 import { facilityPlural, facilitySingular } from "@/lib/constants/facilityVocabulary";
 
 export function renderExpandMarketModalView(context: ExpandMarketModalViewContext): ReactNode {
@@ -90,6 +91,19 @@ export function renderExpandMarketModalView(context: ExpandMarketModalViewContex
     bestFitIndex < 0 &&
     suggestionMode === "unowned" &&
     suggestions.some((s) => canEnterNow(s) && !s.ownedSectorId);
+  // Labour picture for the market under review (plants tier): the crew the
+  // first facility wants, and the pool it hires from. Tightness above 1 means
+  // employers in the state collectively want more workers than it has, so
+  // jobs fill only partly no matter what a single plant pays.
+  const labourInfo = activeSuggestion?.labour ?? null;
+  const projectedStarterWorkers =
+    strategyQuote?.starterWorkers ?? foundingQuote?.starterWorkers ?? null;
+  const labourOversubscribed =
+    labourInfo != null &&
+    ((labourInfo.tightness != null && labourInfo.tightness > 1) ||
+      (labourInfo.jobseekers != null &&
+        projectedStarterWorkers != null &&
+        labourInfo.jobseekers < projectedStarterWorkers));
 
   return (
     <div className="corporation-dialog" {...dialogProps} onClick={onClose}>
@@ -717,6 +731,73 @@ export function renderExpandMarketModalView(context: ExpandMarketModalViewContex
                               turn{foundingQuote.foundingBuildTurns === 1 ? "" : "s"}
                             </p>
                           </div>
+                        </div>
+                      )}
+
+                      {/* Jobs and workers, plants: the crew the first facility
+                          wants and the state pool it hires from. */}
+                      {plantsMode && (labourInfo != null || projectedStarterWorkers != null) && (
+                        <div className="rounded-lg bg-background/60 px-3 py-2.5 space-y-1.5">
+                          <p className="text-body-sm font-medium text-muted">
+                            {t("expandLabour.title")}
+                          </p>
+                          <dl className="space-y-1 tabular-nums">
+                            <div className="flex items-baseline justify-between gap-3">
+                              <dt
+                                className="text-body-sm text-muted"
+                                title={t("expandLabour.jobsHint", {
+                                  site: facilitySingular(selectedType),
+                                })}
+                              >
+                                {t("expandLabour.jobsLabel")}
+                              </dt>
+                              <dd className="text-body font-bold text-foreground">
+                                {projectedStarterWorkers != null
+                                  ? formatCount(projectedStarterWorkers)
+                                  : t("fundedAdvice.unknown")}
+                              </dd>
+                            </div>
+                            <div className="flex items-baseline justify-between gap-3">
+                              <dt
+                                className="text-body-sm text-muted"
+                                title={t("expandLabour.jobseekersHint")}
+                              >
+                                {t("expandLabour.jobseekersLabel", {
+                                  state: activeSuggestion.stateName,
+                                })}
+                              </dt>
+                              <dd className="text-body font-bold text-foreground">
+                                {labourInfo?.jobseekers != null
+                                  ? formatUnits(labourInfo.jobseekers)
+                                  : t("fundedAdvice.unknown")}
+                              </dd>
+                            </div>
+                            {labourInfo?.labourDemand != null && (
+                              <div className="flex items-baseline justify-between gap-3">
+                                <dt
+                                  className="text-body-sm text-muted"
+                                  title={t("expandLabour.demandHint")}
+                                >
+                                  {t("expandLabour.demandLabel", {
+                                    state: activeSuggestion.stateName,
+                                  })}
+                                </dt>
+                                <dd className="text-body font-bold text-foreground">
+                                  {formatUnits(labourInfo.labourDemand)}
+                                </dd>
+                              </div>
+                            )}
+                          </dl>
+                          {labourInfo != null &&
+                            (labourInfo.jobseekers != null || labourInfo.tightness != null) &&
+                            (labourOversubscribed
+                              ? t("expandLabour.tight", {
+                                  state: activeSuggestion.stateName,
+                                })
+                              : t("expandLabour.slack", {
+                                  state: activeSuggestion.stateName,
+                                  site: facilitySingular(selectedType),
+                                }))}
                         </div>
                       )}
 
