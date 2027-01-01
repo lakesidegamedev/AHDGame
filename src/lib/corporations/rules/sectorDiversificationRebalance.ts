@@ -1,21 +1,7 @@
 /**
- * Portfolio diversification & concentration rebalance rules.
- *
- * Goals:
- * 1. Reward corporations whose sector book value is genuinely diversified across
- *    distinct sector types (value-weighted effective sector count, so tiny stub
- *    sites cannot game the bonus).
- * 2. Apply a progressive book-value discount to hyper-concentrated national
- *    positions (>35% national share), producing a slight/neutral effect on most
- *    firms, a moderate reduction on mega-corps, and a strong incentive to
- *    diversify or divest.
- * 3. Pair valuation incentives with market-power redistribution: a convex
- *    coordination surcharge on >50% national monopolies and a build-cost
- *    discount for diversified challengers entering sectors where they hold <20%.
- *
- * Note: This module adjusts going-concern portfolio book valuation (`corpSectorNPV`)
- * only. Salvage/exit/dissolution floor (`sectorBookValueAnchor`) is untouched so
- * no-mint liquidation invariants remain intact.
+ * Rules that reward spread-out portfolios and charge entrenched market power.
+ * Only going-concern book value moves; the salvage floor
+ * (`sectorBookValueAnchor`) stays put so liquidation never mints cash.
  */
 
 export const SECTOR_DIVERSIFICATION_LOG_COEFF = 0.045;
@@ -205,12 +191,9 @@ export interface SectorRedistributionResult {
 }
 
 /**
- * Computes a strictly zero-sum, per-(country, sectorType) distributed cost pool:
- * - Incumbents above 50% national share pay a convex coordination surcharge (up to 8% of revenue).
- * - Active challengers below 25% national share with positive revenue share the pool pro-rata
- *   by operating revenue, capped at +30% of each challenger's hourly revenue so tiny shells
- *   cannot farm unbounded payouts.
- * - Strictly conservative: `totalDistributed <= totalCollected` always holds (zero money minted).
+ * Per-(country, sectorType) pool: monopoly charges and the large-firm surcharge
+ * are shared by revenue among private firms under 25% national share, capped at
+ * 30% of their revenue. Payouts never exceed collections; the rest is unspent.
  */
 export function computeSectorRedistributionPool(
   members: readonly SectorRedistributionMember[]
