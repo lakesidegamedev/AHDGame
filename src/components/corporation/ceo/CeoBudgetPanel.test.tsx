@@ -513,6 +513,25 @@ describe("CeoBudgetPanel: group payment disclosure (#1669)", () => {
   });
 });
 
+describe("CeoBudgetPanel: logistics benefit cap notice (#2086)", () => {
+  it("says benefits are maxed once strength passes the 200 cap", () => {
+    renderBudget({
+      corporation: { logisticsBudget: 72_000_000, logisticsStrength: 295.69 },
+    });
+    expect(document.body.textContent).toMatch(/All logistics benefits are maxed at strength 200/);
+    expect(document.body.textContent).toMatch(/extra budget only offsets the 5% per-turn decay/);
+    expect(document.body.textContent).not.toMatch(/Logistics benefits improve up to strength/);
+  });
+
+  it("notes the ceiling while strength is still below the cap", () => {
+    renderBudget({
+      corporation: { logisticsBudget: 72_000_000, logisticsStrength: 153 },
+    });
+    expect(document.body.textContent).toMatch(/Logistics benefits improve up to strength 200/);
+    expect(document.body.textContent).not.toMatch(/All logistics benefits are maxed/);
+  });
+});
+
 describe("CeoBudgetPanel: tax line label", () => {
   it("labels an ordinary corporation's tax as corporate tax", () => {
     renderBudget({ financials: { totalRevenue: 1000, federalTax: 80, stateTax: 20 } });
