@@ -11,7 +11,7 @@ vi.mock("@/app/elections/[id]/blend/presMap/usStatesGeo", () => ({
   ]),
 }));
 
-import { boxesTouch, loadCampaignGeo, loadCampaignRegion } from "./geoSource";
+import { boxesTouch, geoForWorldRegions, loadCampaignGeo, loadCampaignRegion } from "./geoSource";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -88,6 +88,29 @@ describe("loadCampaignGeo", () => {
       vi.fn(async () => new Response("", { status: 404 }))
     );
     expect(await loadCampaignGeo("UK")).toBeNull();
+  });
+});
+
+describe("geoForWorldRegions", () => {
+  it("joins the states into the regions the world runs", async () => {
+    const base = (await loadCampaignGeo("US"))!;
+    const geo = geoForWorldRegions(base, "US", ["US_NE", "US_MW", "US_S", "US_W"]);
+    expect(Object.keys(geo.regions)).toEqual(["US_NE", "US_MW", "US_W"]);
+    expect(geo.regions.US_MW).toMatchObject({ n: "Midwest", d: "M0,0Z", nb: ["US_NE"] });
+    expect(geo.regions.US_W.nb).toEqual([]);
+    expect(geo).toMatchObject({ whole: true, units: null, unitSource: "static" });
+  });
+
+  it("makes one region of a country that is a single region", async () => {
+    const base = (await loadCampaignGeo("US"))!;
+    const geo = geoForWorldRegions(base, "UK", ["UK_ALL"]);
+    expect(geo.regions.UK_ALL).toMatchObject({ n: "United Kingdom", bb: [0, 0, 100, 100] });
+    expect(geo.regions.UK_ALL.d).toBe("M0,0ZM11,0ZM90,90Z");
+  });
+
+  it("leaves a world of full states alone", async () => {
+    const base = (await loadCampaignGeo("US"))!;
+    expect(geoForWorldRegions(base, "US", ["OH", "PA", "CA"])).toBe(base);
   });
 });
 
