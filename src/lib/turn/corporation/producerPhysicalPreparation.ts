@@ -1057,11 +1057,10 @@ export function prepareProducerPhysicalSector(input: {
     const last = sector.producerSettlement;
     if (last && last.turn === openingTurn) {
       const pnl = sector.plantsPnl;
-      const rawHostRate = lookups.exchangeRatesByCurrency?.get(currency);
-      if (rawHostRate == null || !Number.isFinite(rawHostRate) || rawHostRate <= 0) {
+      const hostRate = lookups.exchangeRatesByCurrency?.get(currency);
+      if (hostRate == null || !Number.isFinite(hostRate) || hostRate <= 0) {
         throw new Error(`Missing valid FX rate for producer host currency ${currency}`);
       }
-      const hostRate = Number.isFinite(rawHostRate) && rawHostRate > 0 ? rawHostRate : 1;
       const dailyToAnchorTurn = 1 / (TURNS_PER_DAY * hostRate);
       let extraFixedCost = 0;
       if (pnl && pnl.source === "funded" && pnl.turn === openingTurn) {
