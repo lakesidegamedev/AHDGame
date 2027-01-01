@@ -28,6 +28,7 @@ import { getCountryConfig } from "@/lib/constants/countries";
 import {
   annualizedTrailingGrowthRate,
   computeSharePrices,
+  quarterlyReportFactor,
   type SharePriceInput,
 } from "../../corporations/sharePriceFormula";
 import type { SharePriceParts } from "@/lib/corporations/rules/lastTurnMoves";
@@ -159,6 +160,7 @@ async function loadSharePriceRecomputeLookups(
               secondaryType: 1,
               liquidCurrencyCode: 1,
               liquidCapital: 1,
+              operatingReserveBalance: 1,
               sharePrice: 1,
               fundamentalSharePrice: 1,
               totalShares: 1,
@@ -178,6 +180,7 @@ async function loadSharePriceRecomputeLookups(
               pendingShareIssuance: 1,
               pendingIpoShares: 1,
               earningsHistory: 1,
+              quarterlyReports: 1,
               unlockedTechNodeIds: 1,
               techDecadeLane: 1,
               bankCharter: 1,
@@ -479,7 +482,11 @@ export async function recomputeSharePricesAfterBondTurn(
     const homeCurrency = resolveCorpLiquidCurrencyCode(corp);
     const fxRate = fxRateForCorpFromMap(corp, lookups.exchangeRatesByCurrency);
     corpCurrencyById.set(id, { code: homeCurrency, rate: fxRate });
-    const liquidCapitalAnchor = corpCapitalToAnchor(corp.liquidCapital, homeCurrency, fxRate);
+    const liquidCapitalAnchor = corpCapitalToAnchor(
+      corp.liquidCapital + Math.max(0, corp.operatingReserveBalance ?? 0),
+      homeCurrency,
+      fxRate
+    );
 
     const activeBankCharter = corp.bankCharter?.status === "active" ? corp.bankCharter : null;
     const bankFxRate = activeBankCharter
@@ -616,6 +623,7 @@ export async function recomputeSharePricesAfterBondTurn(
       lastShareStructureTurn: corp.lastShareStructureTurn ?? null,
       subsidiaryCount: subsidiaryCountByParentId.get(id) ?? 0,
       techAssetValueAnchor: techValue(corp),
+      quarterlyReportFactor: quarterlyReportFactor(corp.quarterlyReports),
     });
   }
 

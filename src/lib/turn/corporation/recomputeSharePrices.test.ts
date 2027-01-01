@@ -722,6 +722,68 @@ describe("recomputeSharePricesAfterBondTurn", () => {
       expect(db.collectionMocks.corporationHistory.bulkWrite).not.toHaveBeenCalled();
     });
 
+    it("preserves operatingReserveBalance and quarterlyReportFactor when recomputing", async () => {
+      const strongReports = [
+        { publishedTurn: turn - 13, revenue: 1_000_000, netIncome: 100_000 },
+        { publishedTurn: turn - 1, revenue: 2_000_000, netIncome: 800_000 },
+      ];
+      const corpWithReserve = {
+        ...corp,
+        liquidCapital: 10_000_000,
+        operatingReserveBalance: 10_000_000,
+        quarterlyReports: strongReports,
+      } as unknown as Corporation;
+      db.collectionMocks.corporations.find.mockReturnValue(makeCursor([corpWithReserve]) as any);
+
+      await recomputeSharePricesAfterBondTurn(turn, db as unknown as Db);
+      const reserveOps = db.collectionMocks.corporations.bulkWrite.mock.calls[0][0] as Array<{
+        updateOne: { update: { $set: { fundamentalSharePrice: number; sharePrice: number } } };
+      }>;
+      const withReserveAndBeat = reserveOps[0].updateOne.update.$set.fundamentalSharePrice;
+
+      // Baseline with same total cash (20M) but no quarterly report boost
+      db.collectionMocks.corporations.bulkWrite.mockClear();
+      db.collectionMocks.corporations.find.mockReturnValue(
+        makeCursor([
+          { ...corp, liquidCapital: 20_000_000, operatingReserveBalance: 0, quarterlyReports: [] },
+        ]) as any
+      );
+      await recomputeSharePricesAfterBondTurn(turn, db as unknown as Db);
+      const baseOps = db.collectionMocks.corporations.bulkWrite.mock.calls[0][0] as Array<{
+        updateOne: { update: { $set: { fundamentalSharePrice: number; sharePrice: number } } };
+      }>;
+      const baseline = baseOps[0].updateOne.update.$set.fundamentalSharePrice;
+
+      // Baseline missing reserve (10M cash only, same strong reports)
+      db.collectionMocks.corporations.bulkWrite.mockClear();
+      db.collectionMocks.corporations.find.mockReturnValue(
+        makeCursor([
+          {
+            ...corp,
+            liquidCapital: 10_000_000,
+            operatingReserveBalance: 0,
+            quarterlyReports: strongReports,
+          },
+        ]) as any
+      );
+      await recomputeSharePricesAfterBondTurn(turn, db as unknown as Db);
+      const lowCashOps = db.collectionMocks.corporations.bulkWrite.mock.calls[0][0] as Array<{
+        updateOne: { update: { $set: { fundamentalSharePrice: number; sharePrice: number } } };
+      }>;
+      const lowCash = lowCashOps[0].updateOne.update.$set.fundamentalSharePrice;
+
+      // Verify projection includes both operatingReserveBalance and quarterlyReports
+      const projection = db.collectionMocks.corporations.find.mock.calls[0][1]?.projection;
+      expect(projection).toMatchObject({
+        operatingReserveBalance: 1,
+        quarterlyReports: 1,
+      });
+      // operatingReserveBalance lifts valuation above 60M-only cash
+      expect(withReserveAndBeat).toBeGreaterThan(lowCash);
+      // quarterlyReports factor lifts valuation above flat 100M baseline
+      expect(withReserveAndBeat).toBeGreaterThan(baseline);
+    });
+
     it("leaves the raw formula price in corporationHistory", async () => {
       // The next turn reads turn-1 history as the rate-limiter/smoothing prior,
       // so a multiplied price there would compound every turn.

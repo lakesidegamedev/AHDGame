@@ -326,13 +326,19 @@ function sectorSizeMargins(input: MarginStackInput, stateOwned: boolean) {
             plantsRampLambda: 1,
             runningScale: running?.scale ?? 0,
           });
-  const fundedSizeLegs = Object.is(fundedDominance, rawDominanceMarginPenalty)
-    ? cappedSize
-    : capSizeCosts({
-        sprawl: rawSprawlMod,
-        overhead: rawManagementOverheadMod,
-        dominance: fundedDominance,
-      });
+  const fundedSprawl = stateOwned ? rawSprawlMod : 0;
+  const fundedOverhead =
+    stateOwned || (lookups.fundedOverheadStage ?? 0) >= 1 ? rawManagementOverheadMod : 0;
+  const fundedSizeLegs =
+    fundedSprawl === rawSprawlMod &&
+    fundedOverhead === rawManagementOverheadMod &&
+    Object.is(fundedDominance, rawDominanceMarginPenalty)
+      ? cappedSize
+      : capSizeCosts({
+          sprawl: fundedSprawl,
+          overhead: fundedOverhead,
+          dominance: fundedDominance,
+        });
   return {
     sprawlMod,
     managementOverheadMod,
