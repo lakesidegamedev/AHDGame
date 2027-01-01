@@ -76,7 +76,10 @@ export function decideLoanService(input: LoanServiceInput): LoanServiceDecision 
       totalLoansDelta: 0,
     };
   }
-  const { interestDue, principalDue, paymentDue, usedGraceStretch } = namedLoanInstalment(loan, turn);
+  const { interestDue, principalDue, paymentDue, usedGraceStretch } = namedLoanInstalment(
+    loan,
+    turn
+  );
   const available = Math.max(
     0,
     Number.isFinite(input.borrowerAvailable) ? input.borrowerAvailable : 0

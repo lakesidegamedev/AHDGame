@@ -360,7 +360,9 @@ describe("private banking conserves money", () => {
     };
     expect(budget.treasuryBalance).toBe(91_000_000);
     expect(budget.spending.total).toBe(0);
-    expect((budget.spending as { byCategory?: Record<string, number> }).byCategory?.depositInsurance).toBe(9_000_000);
+    expect(
+      (budget.spending as { byCategory?: Record<string, number> }).byCategory?.depositInsurance
+    ).toBe(9_000_000);
   });
 
   it("refuses charter_switch deposit returns that would draw on deposit insurance", async () => {
@@ -385,8 +387,11 @@ describe("private banking conserves money", () => {
     expect(result.fromInsuranceFund).toBe(0);
     expect(result.fromTreasury).toBe(0);
     expect(
-      (db.collection("characters").docs[0] as { currencyBalances: { savingsHolder: { USD: string } } })
-        .currencyBalances.savingsHolder.USD
+      (
+        db.collection("characters").docs[0] as {
+          currencyBalances: { savingsHolder: { USD: string } };
+        }
+      ).currencyBalances.savingsHolder.USD
     ).toBe(CORP_ID.toString());
     expect(db.collection("depositInsuranceFunds").docs[0].balance).toBe(5_000_000);
   });

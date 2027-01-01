@@ -310,7 +310,9 @@ export function namedLoanInstalment(
   const interestDue = currentInterestDue + unpaidInterestDue;
   const principalDue = loan.sbaLine ? 0 : outstanding / remainingTurns;
   const usedGraceStretch =
-    arrearsTurns > 0 && (pastMaturity || scheduledRemaining === 1) && remainingTurns > scheduledRemaining;
+    arrearsTurns > 0 &&
+    (pastMaturity || scheduledRemaining === 1) &&
+    remainingTurns > scheduledRemaining;
   return {
     interestDue,
     currentInterestDue,

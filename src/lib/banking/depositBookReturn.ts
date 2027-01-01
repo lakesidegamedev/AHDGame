@@ -440,7 +440,8 @@ async function returnDepositBookInner(
   if (options.cause === "charter_switch" && shortfall > 1e-9) {
     return {
       ...EMPTY,
-      error: "A charter switch must return deposits from the bank's own cash reserves, not deposit insurance.",
+      error:
+        "A charter switch must return deposits from the bank's own cash reserves, not deposit insurance.",
     };
   }
 

@@ -379,7 +379,9 @@ describe("deposit insurance", () => {
       };
       expect(budget.treasuryBalance).toBe(10_000_000 - 90_000);
       expect(budget.spending.total).toBe(0);
-      expect((budget.spending as { byCategory?: Record<string, number> }).byCategory?.depositInsurance).toBe(90_000);
+      expect(
+        (budget.spending as { byCategory?: Record<string, number> }).byCategory?.depositInsurance
+      ).toBe(90_000);
       expect(cbNow()).toBe(1_100_000);
     });
 

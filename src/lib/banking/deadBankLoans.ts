@@ -28,6 +28,7 @@ import { loadBankingPolicy } from "@/lib/banking/policy";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { loadResetTreasuryCashTargets } from "@/lib/resetFinance/treasuryTarget";
 import { depositInsuranceFundsCollection } from "@/lib/db/repositories/depositInsuranceFunds";
+import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { logWarning } from "@/lib/utils/errorLog";
 import { getBankId } from "@/lib/centralBank/helpers";
 import type { MoneyTarget } from "@/lib/banking/moneyMove";
@@ -830,7 +831,10 @@ export async function processDeadBankLoans(
         summary.principalRepaid += recorded.totals.principalRepaid;
         summary.defaultsWrittenOff += recorded.totals.writtenOff;
         if (splitBatchMove.toTreasury > 0 && backstopState) {
-          backstopState.remaining = Math.max(0, backstopState.remaining - splitBatchMove.toTreasury);
+          backstopState.remaining = Math.max(
+            0,
+            backstopState.remaining - splitBatchMove.toTreasury
+          );
           summary.recoveredToTreasury =
             (summary.recoveredToTreasury ?? 0) + splitBatchMove.toTreasury;
         }
@@ -973,7 +977,7 @@ export async function processDeadBankLoans(
     );
   }
   if (backstopBudgetWrites.size > 0) {
-    await db.collection("federalBudget").bulkWrite(
+    await federalBudgetCollection(db).bulkWrite(
       [...backstopBudgetWrites].map(([budgetId, amount]) => ({
         updateOne: {
           filter: { _id: budgetId as never },
