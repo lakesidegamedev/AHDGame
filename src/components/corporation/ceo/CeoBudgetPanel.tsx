@@ -554,6 +554,16 @@ export default function CeoBudgetPanel({
             note="Paid by the government"
           />
         )}
+        {waterfall.rivalPayout !== 0 && (
+          <StatementLine
+            indent
+            label="Share of monopoly charges"
+            amount={money.fmtSigned(scale(waterfall.rivalPayout))}
+            amountClass={signTone(waterfall.rivalPayout)}
+            pct={pctOfRevenue(waterfall.rivalPayout)}
+            note="Paid by dominant companies"
+          />
+        )}
 
         <StatementGroup>
           Operating budgets{dirty ? <span className="ml-2 text-foreground">unsaved</span> : null}

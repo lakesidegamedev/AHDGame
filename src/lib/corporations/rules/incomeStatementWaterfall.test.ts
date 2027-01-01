@@ -2,6 +2,27 @@ import { describe, expect, it } from "vitest";
 import { computeIncomeStatementWaterfall, hasActiveCashArrears } from "./incomeStatementWaterfall";
 
 describe("computeIncomeStatementWaterfall", () => {
+  it("adds the monopoly charge share on its own line, so the rows reach operating income", () => {
+    const base = {
+      totalRevenue: 1000,
+      maintenanceCosts: 600,
+      laborCosts: 0,
+      growthCosts: 0,
+      marketingCosts: 50,
+      logisticsCosts: 0,
+      rdCosts: 0,
+      regulatoryBurden: 0,
+      pensionContributionCost: 0,
+      pensionTopUpCost: 0,
+      ceoSalaryCost: 0,
+    };
+    const without = computeIncomeStatementWaterfall(base);
+    const paid = computeIncomeStatementWaterfall({ ...base, rivalPayout: 70 });
+    expect(paid.grossProfit).toBe(without.grossProfit);
+    expect(paid.rivalPayout).toBe(70);
+    expect(paid.operatingIncome).toBe(without.operatingIncome + 70);
+  });
+
   it("reconciles gross profit + subsidy received - operating expenses = operating income", () => {
     const result = computeIncomeStatementWaterfall({
       totalRevenue: 368_000_000,

@@ -896,6 +896,7 @@ export function buildSectorPlantsSection(args: {
             salesRevenueAnchor: money.salesRevenueAnchor ?? 0,
             revenueEffects: money.revenueEffects,
             subsidyReceivedAnchor: money.subsidyReceivedAnchor ?? 0,
+            rivalPayoutAnchor: money.rivalPayoutAnchor ?? 0,
           }
         : {}),
       freightCostAnchor: money.freightCostAnchor ?? 0,

@@ -978,6 +978,9 @@ export function settleSectorAccounts(
       result.fundedRevenueLegs = context.revenueEffectLegs;
       result.fundedSubsidyPp =
         context.lookups.revenueEffects?.enabled === true ? context.subsidyMod : 0;
+      const rivalPayout =
+        context.lookups.sectorRedistribution?.creditBySectorId.get(context.sectorId) ?? 0;
+      if (rivalPayout > 0) result.fundedRivalPayout = rivalPayout;
     }
     if (context.dominanceCostPct > 0) {
       result.fundedDominanceCostPct = context.dominanceCostPct;

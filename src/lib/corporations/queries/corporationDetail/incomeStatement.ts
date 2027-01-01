@@ -1,4 +1,5 @@
 import { bondCouponFederalTax } from "@/lib/corporations/rules/bondCouponTax";
+import { loadGroupNationalShares } from "./groupNationalShares";
 import { consolidatedTaxScale } from "@/lib/corporations/rules/sectorTaxes";
 import { roundStatementRows } from "@/lib/corporations/rules/balanceSheetRounding";
 import { operatingMethodId } from "@/lib/corporations/rules/methodAdoption";
@@ -17,6 +18,7 @@ import type { CorporateSector } from "@/lib/db/types";
 import { getEraUnitScale } from "@/lib/constants/sectorSeedEra";
 import { sumConstructionInProgressAnchor } from "@/lib/corporations/sectorProfitBasis";
 import { settledSectorValueAnchor } from "@/lib/corporations/settledSectorValue";
+import { computeSectorPortfolioBookMultiplier } from "@/lib/corporations/rules/sectorDiversificationRebalance";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { TurnReferenceData } from "@/lib/corporations/turnReferenceData";
 import type { GameState } from "@/lib/db/types/gameState";
@@ -298,7 +300,11 @@ export async function computeIncomeStatement(
     ceoSalary +
     pensionContributionCost +
     pensionTopUpCost;
-  const operatingIncome = totalRevenue + (totals.totalSubsidyReceived ?? 0) - operatingCosts;
+  const operatingIncome =
+    totalRevenue +
+    (totals.totalSubsidyReceived ?? 0) +
+    (totals.totalRivalPayout ?? 0) -
+    operatingCosts;
 
   const domesticFederalRateByCountry = new Map<string, number>();
   const foreignFederalRateByCountry = new Map<string, number>();
@@ -688,7 +694,8 @@ export async function computeIncomeStatement(
   const toLocal = (anchor: number) => anchorToCorpCapital(anchor, corpCurrency, corpFxRate);
   const eraUnitScale = getEraUnitScale(gameState?.preset);
   const storedSectors = new Map(sectors.map((sector) => [String(sector._id), sector]));
-  const sectorNPVs = sectorDetails.map((sector) => {
+  const groupShares = await loadGroupNationalShares(db, corporation._id, sectors);
+  const rawSectorNPVs = sectorDetails.map((sector) => {
     const stored = storedSectors.get(String(sector._id));
     const settled = stored
       ? settledSectorValueAnchor(
@@ -714,6 +721,15 @@ export async function computeIncomeStatement(
       npv,
     };
   });
+  const { netMultiplier } = computeSectorPortfolioBookMultiplier(
+    rawSectorNPVs.map((s) => ({
+      sectorType: s.sectorType,
+      value: s.npv,
+      nationalSharePct: groupShares.get(String(s.sectorId)) ?? 0,
+    }))
+  );
+  // One multiplier on every site, so the rows add up to the total.
+  const sectorNPVs = rawSectorNPVs.map((s) => ({ ...s, npv: Math.round(s.npv * netMultiplier) }));
   const totalSectorNPV = sectorNPVs.reduce((sum, s) => sum + s.npv, 0);
   const currentSharePrice = Math.round((corporation.sharePrice ?? MIN_SHARE_PRICE) * 100) / 100;
   const assetBasis = {

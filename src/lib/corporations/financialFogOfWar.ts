@@ -158,6 +158,7 @@ export function applyFogToFinancials(financials: Financials, factor: number): Fi
     ...(financials.subsidyReceived != null
       ? { subsidyReceived: fog(financials.subsidyReceived, factor) }
       : {}),
+    ...(financials.rivalPayout != null ? { rivalPayout: fog(financials.rivalPayout, factor) } : {}),
     ...(financials.revenueEffects
       ? {
           revenueEffects: financials.revenueEffects.map((e) => ({
