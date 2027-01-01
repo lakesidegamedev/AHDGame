@@ -43,7 +43,8 @@ function ask(request: object): Promise<Record<string, unknown>> {
       reject(new Error("That took over two minutes. Select fewer rows or turns"));
     }, LIMIT_MS);
     child.on("error", reject);
-    child.on("exit", (code) => {
+    // Not "exit", which can come before the last of the answer has been read.
+    child.on("close", (code) => {
       clearTimeout(limit);
       if (code !== 0) return reject(new Error(`The estimator stopped: ${failed}`));
       const answer = JSON.parse(out) as Record<string, unknown>;

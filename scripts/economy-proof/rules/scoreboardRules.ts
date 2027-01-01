@@ -4,9 +4,6 @@
  * Each forecast is made standing at a past turn and seeing nothing after it. A method
  * that cannot beat the plain guess at some distance is not shown at that distance.
  */
-import { quantile } from "@/lib/econometrics/rules/statistics";
-import { longView, type Point } from "./longViewRules";
-import { distance } from "./trackRecordRules";
 
 export interface ScoredForecast {
   /** What was forecast, such as "level.price:steel". */
@@ -32,8 +29,6 @@ export interface Score {
   /** Share of starting turns where it beat the plain guess. */
   won: number;
   grade: Grade;
-  /** Nine in ten plain guesses were within this distance. */
-  usualMove: number;
 }
 
 /** Overlapping windows mostly repeat each other, so only separate ones count as evidence. */
@@ -43,8 +38,8 @@ export const ENOUGH_SEPARATE = 5;
  * chance 0.98 or more. Even a good forecast of one figure loses to a lucky guess four times
  * in ten, so the share won only has to be over half.
  */
-const MOST_RATIO = 0.9;
-const LEAST_WON = 0.5;
+export const MOST_RATIO = 0.9;
+export const LEAST_WON = 0.5;
 
 const mean = (values: readonly number[]) =>
   values.reduce((sum, value) => sum + value, 0) / values.length;
@@ -82,67 +77,6 @@ export function scoreForecasts(rows: readonly ScoredForecast[]): Score[] {
           : ratio <= MOST_RATIO && won > LEAST_WON
             ? "beats no change"
             : "no better than no change";
-      const usualMove = quantile(
-        mine.map((row) => row.still),
-        0.9
-      );
-      return { ahead, starts: starts.size, separate, miss, still, ratio, won, grade, usualMove };
+      return { ahead, starts: starts.size, separate, miss, still, ratio, won, grade };
     });
-}
-
-/** Replays the long view from past turns, choosing its model afresh from what was known then. */
-export function replayLongView(
-  metric: string,
-  history: readonly Point[],
-  horizons: readonly number[],
-  every = 24
-): ScoredForecast[] {
-  const rows = [...history].sort((a, b) => a.turn - b.turn);
-  const at = new Map(rows.map((row) => [row.turn, row.value]));
-  const scored: ScoredForecast[] = [];
-  for (let end = rows.length - Math.min(...horizons); end > 0; end -= every) {
-    const view = longView(metric, rows.slice(0, end), horizons);
-    if (!view) break;
-    for (const { turnsAhead, expected } of view.projections) {
-      const actual = at.get(view.from.turn + turnsAhead);
-      if (actual === undefined) continue;
-      const miss = distance(metric, actual, expected);
-      const still = distance(metric, actual, view.from.value);
-      if (Number.isFinite(miss) && Number.isFinite(still))
-        scored.push({ metric, from: view.from.turn, ahead: turnsAhead, miss, still });
-    }
-  }
-  return scored;
-}
-
-export interface ShownProjection {
-  turnsAhead: number;
-  /** Null when nothing beats assuming the figure stays where it is. */
-  expected: number | null;
-  low: number;
-  high: number;
-  grade: Grade;
-}
-
-/** Hides a projection that has not earned its place, and gives the usual size of a move instead. */
-export function shownProjection(
-  metric: string,
-  now: number,
-  projection: { turnsAhead: number; expected: number; low: number; high: number },
-  score: Score | undefined
-): ShownProjection {
-  if (score?.grade === "beats no change") return { ...projection, grade: score.grade };
-  const grade = score?.grade ?? "too few starts";
-  const { turnsAhead } = projection;
-  if (!score)
-    return { turnsAhead, expected: null, low: projection.low, high: projection.high, grade };
-  const level = metric.startsWith("level.");
-  const move = score.usualMove;
-  return {
-    turnsAhead,
-    expected: null,
-    low: level ? now * Math.exp(-move) : Math.max(0, now - move),
-    high: level ? now * Math.exp(move) : Math.min(1, now + move),
-    grade,
-  };
 }

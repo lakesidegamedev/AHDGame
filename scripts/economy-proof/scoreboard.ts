@@ -1,10 +1,11 @@
 /** How each way of forecasting has done against "nothing changes". */
 import { keptTurns } from "./keptWorlds";
+import { futureMarks, readSeatRules, replayFutures } from "./futures";
+import { FIGURES, readOutlooks } from "./outlook";
 import { markPaths } from "./pricePath";
-import { raceMarks, readRaces } from "./races";
-import { scoreForecasts, shownProjection, type Score } from "./rules/scoreboardRules";
+import { readRaces } from "./races";
+import { scoreForecasts, type Score } from "./rules/scoreboardRules";
 import { voteMarks } from "./votes";
-import { projectMetric, readMemory, readReplays, records } from "./trackRecord";
 
 const short = (value: number) => Number(value.toPrecision(3));
 
@@ -20,15 +21,12 @@ const lines = (scores: readonly Score[]) =>
   }));
 
 export async function scoreboard() {
-  const { turn, rows } = readReplays();
-  const metrics = [...new Set(rows.map((row) => row.metric))];
-  const passing = metrics.flatMap((metric) => {
-    const good = scoreForecasts(rows.filter((row) => row.metric === metric)).filter(
-      (score) => score.grade === "beats no change"
-    );
-    return good.length > 0 ? [{ metric, turnsAhead: good.map((score) => score.ahead) }] : [];
-  });
-  const [marks, races] = await Promise.all([markPaths(), readRaces()]);
+  const [marks, races, seatRules, outlooks] = await Promise.all([
+    markPaths(),
+    readRaces(),
+    readSeatRules(),
+    readOutlooks(FIGURES),
+  ]);
   // Several paths from one turn are one piece of evidence, so the newest stands for it.
   const newest = new Map(marks.map((mark) => [`${mark.start}|${mark.ahead}`, mark]));
   const paths = [...newest.values()].map((mark) => ({
@@ -40,50 +38,33 @@ export async function scoreboard() {
   }));
   return {
     howToRead:
-      "missAgainstNoChange below 1 is better than guessing that nothing changes. A method is only used at distances graded 'beats no change'. Separate starts share no turns, and five are needed.",
+      "missAgainstNoChange below 1 is better than guessing that nothing changes. Separate starts share no turns, and five are needed for 'beats no change'. Early signs means it did better, but from fewer.",
     realMarketPath: { what: "economy_price_path, all goods", scores: lines(scoreForecasts(paths)) },
-    longView: {
-      what: "economy_long_view, all figures together",
-      upToTurn: turn,
-      scores: lines(scoreForecasts(rows)),
-      figuresThatPass: passing,
-      figuresTried: metrics.length,
+    economyAhead: {
+      what: "economy_long_view, by figure",
+      figures: outlooks.map(({ name, last, distances }) => ({
+        figure: name,
+        upToTurn: last,
+        scores: distances.map(({ score }) => ({
+          turnsAhead: score.ahead,
+          grade: score.grade,
+          missAgainstNoChange: short(score.ratio),
+          startsWon: short(score.won),
+          separateStarts: score.separate,
+          rangeHeld: short(score.inside),
+        })),
+      })),
     },
-    electionsDuringVoting: raceMarks(races),
+    electionsDuringVoting: {
+      what: "election_forecast, replayed on every past election day from what was known then. Said and happened should match",
+      scores: futureMarks(replayFutures(races, seatRules)),
+    },
     electionsBeforeVoting: {
       what: "election_forecast, races whose voting had not opened",
       scores: voteMarks(races),
     },
     pastTurnsToStartFrom: keptTurns(),
   };
-}
-
-/** The long view, showing only the projections that have earned it. */
-export function longViewShown(wanted?: readonly string[]) {
-  const memory = readMemory();
-  const { rows } = readReplays();
-  const names = wanted ?? Object.keys(memory.history).filter((name) => !name.includes(":"));
-  const marks = new Map(records(names).map((row) => [row.metric, row]));
-  return names.map((metric) => {
-    const view = projectMetric(metric, memory);
-    if (!view) return { metric, error: "Not enough history" };
-    const scores = scoreForecasts(rows.filter((row) => row.metric === metric));
-    return {
-      metric,
-      model: view.model,
-      from: view.from,
-      projections: view.projections.map((projection) =>
-        shownProjection(
-          metric,
-          view.from.value,
-          projection,
-          scores.find((score) => score.ahead === projection.turnsAhead)
-        )
-      ),
-      persistence: view.persistence,
-      trackRecord: marks.get(metric),
-    };
-  });
 }
 
 if (process.argv[1] && process.argv[1].endsWith("scoreboard.ts"))

@@ -19,14 +19,15 @@ import { connectLocal, listWorlds } from "./prove";
 import { quickSpecSchema } from "./rules/quickRules";
 import { ruleTestSchema } from "./rules/ruleTestRules";
 import { proofSpecSchema } from "./rules/specRules";
+import { addLesson } from "./lessons";
+import { outlookReport, outlookSchema } from "./outlook";
 import { pathSchema } from "./pricePath";
 import { testRule } from "./ruleTest";
 import { scanGame, scanSchema } from "./scan";
 import { describeData, modelSchema, querySchema, runModel, runQuery } from "./statistics";
 import { folder, readJson, REPOSITORY, writeJson } from "./store";
-import { longViewShown, scoreboard } from "./scoreboard";
+import { scoreboard } from "./scoreboard";
 import { voteSchema } from "./votes";
-import { addLesson } from "./trackRecord";
 
 const idSchema = z.object({
   id: z
@@ -135,13 +136,6 @@ function report(id: string): string | null {
   return stateOf(id).status === "done" && existsSync(file) ? readFileSync(file, "utf8") : null;
 }
 
-const longViewSchema = z
-  .object({
-    /** Such as "level.price:steel". Leave out for the headline figures. */
-    metrics: z.array(z.string().max(80)).max(20).optional(),
-  })
-  .strict();
-
 const lessonSchema = z
   .object({
     /** What the next agent should do differently, in one sentence. */
@@ -209,15 +203,15 @@ const tools = {
   },
   election_forecast: {
     description:
-      "Who wins every open election, from the live game as it is now, in under a minute and without playing a turn. Gives each race's winner, with a chance once voting is open, and seats by party for each chamber. Where voting has not opened, the game's own rules close the primaries and count votes on what voters think today. Narrow it with country, kind or within (turns). Try a branch or pull request (ref) or gameConfig settings (config) to see who a change to the voting rules would elect. Each plain forecast is kept and marked once its races are decided.",
+      "Who wins every open election, before or during voting, from the live game as it is now and without playing a turn. Draws 400 possible endings and gives the chance of winning each race, seats by party with an 80% range, and the chance of most seats and of a majority in each chamber, counting seats not up. The US president is counted by electoral votes. Where voting has not opened, the game's own rules close the primaries and count votes on what voters think today. Takes a few minutes. Narrow it with country, kind or within (turns). Try a branch or pull request (ref) or gameConfig settings (config) to see who a change to the voting rules would elect. Each plain forecast is kept and marked once its races are decided.",
     schema: voteSchema,
     run: (spec: unknown) => shortJob("votes", spec),
   },
   economy_long_view: {
     description:
-      "Where live figures are heading over 1, 6, 24 and 72 turns, as ranges. 72 turns is three days. A projection is only shown where it has beaten guessing that nothing changes. Everywhere else expected is null and the range is how far the figure usually moves.",
-    schema: longViewSchema,
-    run: async ({ metrics }: z.infer<typeof longViewSchema>) => longViewShown(metrics),
+      "Where the economy is heading a day, three days, a week and two weeks from now, in seconds: GDP, population, household cash, government debt, tax income, spending, trade volume, company value, prices, inflation and more, for every country or good, with ranges. Leave figures out for a summary. Each figure carries its own record from past starts, and no direction is given where nothing beats guessing no change.",
+    schema: outlookSchema,
+    run: outlookReport,
   },
   forecast_scoreboard: {
     description:

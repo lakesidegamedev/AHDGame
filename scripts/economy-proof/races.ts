@@ -1,12 +1,5 @@
-/** Every race the game has counted votes in, and how well calls on them would have done. */
-import {
-  checkOdds,
-  isSingleSeat,
-  replayRaces,
-  seatMisses,
-  type Race,
-  type Standing,
-} from "./rules/raceRules";
+/** Every race the game has counted votes in. */
+import type { Race, Standing } from "./rules/raceRules";
 import { runRows } from "./statistics";
 
 async function table(sql: string): Promise<Record<string, unknown>[]> {
@@ -62,31 +55,3 @@ export async function readRaces(): Promise<Race[]> {
 }
 
 export const percent = (value: number) => Number((value * 100).toFixed(1));
-
-/** How calls made during the voting have done on races already decided. */
-export function raceMarks(races: readonly Race[]) {
-  const calls = replayRaces(races.filter(isSingleSeat));
-  const average = (pick: (call: (typeof calls)[number]) => number) =>
-    calls.length === 0 ? 0 : calls.reduce((sum, call) => sum + pick(call), 0) / calls.length;
-  return {
-    what: "Races with one winner, called at every turn of their voting from races already over by then",
-    racesCalled: new Set(calls.map((call) => call.race)).size,
-    electionDays: new Set(calls.map((call) => call.endTurn)).size,
-    rightPercent: percent(average((call) => Number(call.right))),
-    voteShareMissPoints: percent(average((call) => call.miss)),
-    missOfCountAsItStood: percent(average((call) => call.still)),
-    whenItSaid: checkOdds(calls).map((row) => ({
-      saidPercent: percent(row.said),
-      happenedPercent: percent(row.happened),
-      races: row.races,
-      electionDays: row.electionDays,
-    })),
-    seatTotals: seatMisses(races).map((row) => ({
-      votingDonePercent: percent(row.done),
-      usualMissPercentOfSeats: percent(row.usual),
-      nineInTenWithinPercentOfSeats: percent(row.nineInTen),
-      biggestPartyStayedBiggestPercent: percent(row.biggestHeld),
-      chambers: row.chambers,
-    })),
-  };
-}

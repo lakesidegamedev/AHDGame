@@ -19,7 +19,7 @@ import path from "node:path";
 import type { MongoClient } from "mongodb";
 import type { SolvedMarket } from "./marketSolve";
 import { availableGigabytes, connectLocal, ensureWorld, runWorker, type WorldStamp } from "./prove";
-import { lessonsFor } from "./trackRecord";
+import { lessonsFor } from "./lessons";
 import { quickReport, type QuickWorld } from "./rules/quickReportRules";
 import { callClaim, nudged, quickEffects, quickSpecSchema, stresses } from "./rules/quickRules";
 import type { MarketChange } from "./rules/marketChangeRules";

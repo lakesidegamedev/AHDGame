@@ -73,6 +73,24 @@ describe("marking forecasts made before voting", () => {
   });
 });
 
+describe("chances given before voting", () => {
+  it("compares what was said with what happened, for races and for chambers", () => {
+    const over = [race("a", "TX", 100, "1"), race("b", "FL", 100, "2"), race("c", "ME", 100, "1")];
+    const calls = over.map(({ id }) => ({ race: id, party: "1", lastTime: null, chance: 0.6 }));
+    const made: KeptForecast = {
+      ...forecast(
+        80,
+        calls.map((call) => ({ ...call, lastTime: "1" }))
+      ),
+      chambers: [{ country: "US", kind: "senate", endTurn: 100, party: "1", chance: 0.7 }],
+    };
+    const [mark] = markForecasts([made], over);
+    expect(mark.said).toBeCloseTo(0.6);
+    expect(mark.happened).toBeCloseTo(2 / 3);
+    expect(mark).toMatchObject({ chambers: 1, chambersSaid: 0.7, chambersHappened: 1 });
+  });
+});
+
 describe("what the vote reads", () => {
   it("names a table the live game has and the copy left out", () => {
     expect(leftOut(["states", "newTable", "gone"], ["states", "newTable"])).toEqual(["newTable"]);

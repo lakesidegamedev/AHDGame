@@ -88,7 +88,7 @@
     "audit:economist": "npx tsx scripts/sim/economistSuite.ts",
     "economy:proof": "tsx scripts/economy-proof/prove.ts",
     "economy:quick": "tsx scripts/economy-proof/quick.ts",
-    "economy:learn": "tsx scripts/economy-proof/trackRecord.ts",
+    "economy:outlook": "tsx scripts/economy-proof/outlook.ts",
     "economy:data": "tsx scripts/economy-proof/datasets.ts",
     "economy:path": "tsx scripts/economy-proof/pricePath.ts",
     "economy:votes": "tsx scripts/economy-proof/votes.ts",
