@@ -145,6 +145,15 @@ describe("detectRapidRepeat", () => {
     expect(finding?.type).toBe("rapid_repeat");
   });
 
+  it("does not flag a bulk campaign press", () => {
+    const rows = Array.from({ length: 10 }, () =>
+      row({ ts: new Date(base), action: "character.campaign", actorKey: "u:a1" })
+    );
+    const { flaggedIds, finding } = detectRapidRepeat(rows, config);
+    expect(flaggedIds.size).toBe(0);
+    expect(finding).toBeNull();
+  });
+
   it("does not flag below the threshold", () => {
     const rows = Array.from({ length: 3 }, (_, i) =>
       row({ ts: new Date(base + i * 5000), action: "bond.buy", actorKey: "u:a1" })
