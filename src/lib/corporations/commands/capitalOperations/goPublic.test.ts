@@ -47,6 +47,7 @@ function makeDb() {
       collection: vi.fn().mockImplementation(() => ({ updateOne, findOne })),
     } as unknown as Db,
     updateOne,
+    findOne,
   };
 }
 
@@ -329,5 +330,130 @@ describe("goPublic command", () => {
     });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toMatch(/already has/i);
+  });
+
+  describe("parent-corporation listing consent", () => {
+    function parentOwnedSetup(overrides: { shareholders?: unknown[] } = {}) {
+      const parentId = new ObjectId();
+      const parentUserId = new ObjectId();
+      const parentCeoId = new ObjectId();
+      const ceoId = new ObjectId();
+      const parentDoc = {
+        _id: parentId,
+        userId: parentUserId,
+        ceoId: parentCeoId,
+        ceoType: "character",
+        ceoVacant: false,
+      };
+      const corp = makeCorp({
+        ceoId,
+        shareholders: overrides.shareholders ?? [{ corporationId: parentId, shares: 10_000_000 }],
+        listingParentApproval: {
+          parentCorporationId: parentId,
+          approvedByUserId: parentUserId,
+          approvedByCharacterId: parentCeoId,
+          approvedAtTurn: 990,
+        },
+      });
+      return { parentId, parentUserId, parentCeoId, ceoId, parentDoc, corp };
+    }
+
+    it("rejects a parent-owned IPO until the controlling parent approves", async () => {
+      const parentId = new ObjectId();
+      const corp = makeCorp({
+        shareholders: [{ corporationId: parentId, shares: 10_000_000 }],
+      });
+      const { db } = makeDb();
+      const result = await goPublic({
+        db,
+        corporation: corp as never,
+        floatPct: 25,
+        currentTurn: 1_000,
+      });
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.error).toMatch(/controlling parent corporation must approve/i);
+    });
+
+    it("allows a parent-owned IPO with a valid parent CEO approval and clears it", async () => {
+      const { parentId, parentDoc, corp } = parentOwnedSetup();
+      const { db, updateOne, findOne } = makeDb();
+      findOne.mockResolvedValue(parentDoc);
+      const result = await goPublic({
+        db,
+        corporation: corp as never,
+        floatPct: 25,
+        currentTurn: 1_000,
+      });
+      expect(result.ok).toBe(true);
+      expect(findOne).toHaveBeenCalledWith({ _id: parentId }, expect.anything());
+      expect(updateOne.mock.calls[0][1].$unset).toEqual({ listingParentApproval: "" });
+    });
+
+    it("clears parent approval in the pool-active pipeline update", async () => {
+      const { parentDoc, corp } = parentOwnedSetup();
+      const { db, updateOne, findOne } = makeDb();
+      findOne.mockResolvedValue(parentDoc);
+      placementMocks.prepare.mockResolvedValueOnce({
+        poolActive: true,
+        requestedShares: 3_333_333,
+        placedShares: 1_000_000,
+        unsoldShares: 2_333_333,
+        paidLocal: 1_000_000,
+        currency: "USD",
+      });
+      const result = await goPublic({
+        db,
+        corporation: corp as never,
+        floatPct: 25,
+        currentTurn: 1_000,
+      });
+      expect(result.ok).toBe(true);
+      const pipeline = updateOne.mock.calls[0][1];
+      expect(pipeline).toContainEqual({ $unset: "listingParentApproval" });
+    });
+
+    it("rejects a stale approval after the parent changed CEO", async () => {
+      const { parentDoc, corp } = parentOwnedSetup();
+      parentDoc.ceoId = new ObjectId();
+      const { db, findOne } = makeDb();
+      findOne.mockResolvedValue(parentDoc);
+      const result = await goPublic({
+        db,
+        corporation: corp as never,
+        floatPct: 25,
+        currentTurn: 1_000,
+      });
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.error).toMatch(/controlling parent corporation must approve/i);
+    });
+
+    it("still blocks when another minority holder sits beside the parent", async () => {
+      const { corp } = parentOwnedSetup();
+      corp.shareholders.push({ characterId: new ObjectId(), shares: 100 });
+      const { db } = makeDb();
+      const result = await goPublic({
+        db,
+        corporation: corp as never,
+        floatPct: 25,
+        currentTurn: 1_000,
+      });
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.error).toMatch(/minority shareholders/i);
+    });
+
+    it("rejects dual-class supershares while a parent holds shares", async () => {
+      const { parentDoc, corp } = parentOwnedSetup();
+      const { db, findOne } = makeDb();
+      findOne.mockResolvedValue(parentDoc);
+      const result = await goPublic({
+        db,
+        corporation: corp as never,
+        floatPct: 60,
+        currentTurn: 1_000,
+        superShareMultiplier: 10,
+      });
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.error).toMatch(/Weighted voting rights/i);
+    });
   });
 });

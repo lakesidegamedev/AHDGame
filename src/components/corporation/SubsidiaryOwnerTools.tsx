@@ -45,6 +45,8 @@ export function SubsidiaryOwnerTools({ corporation, onChanged }: SubsidiaryOwner
   const countryOptions: CountryId[] =
     enabledCountries.length > 0 ? enabledCountries : [(corporation.countryId ?? "US") as CountryId];
   const parent = corporation.parentCorporation;
+  const parentApproval = corporation.listingParentApproval;
+  const canApproveListing = Boolean(parentApproval?.canApprove);
   const canBuyoutMinority =
     Boolean(parent) &&
     (parent?.ownershipPct ?? 0) > 50 &&
@@ -57,6 +59,30 @@ export function SubsidiaryOwnerTools({ corporation, onChanged }: SubsidiaryOwner
   const [buyoutQuote, setBuyoutQuote] = useState<MinorityBuyoutQuotePayload | null>(null);
   const [buyoutError, setBuyoutError] = useState("");
   const [buyoutSuccess, setBuyoutSuccess] = useState("");
+  const [approvalBusy, setApprovalBusy] = useState(false);
+  const [approvalError, setApprovalError] = useState("");
+
+  async function updateListingApproval(approved: boolean) {
+    setApprovalBusy(true);
+    setApprovalError("");
+    try {
+      const res = await fetch(`/api/corporations/${corporation._id}/listing-parent-approval`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ approved }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setApprovalError(apiErrorText(data, "Could not update the listing approval."));
+        return;
+      }
+      onChanged();
+    } catch {
+      setApprovalError("Network error while updating the listing approval.");
+    } finally {
+      setApprovalBusy(false);
+    }
+  }
 
   const [relocateOpen, setRelocateOpen] = useState(false);
   const [targetCountry, setTargetCountry] = useState<string>(corporation.countryId ?? "US");
@@ -199,10 +225,42 @@ export function SubsidiaryOwnerTools({ corporation, onChanged }: SubsidiaryOwner
       (crossCountry ? CROSS_COUNTRY_RELOCATION_MULTIPLIER : 1)
   );
 
-  if (!canBuyoutMinority && !corporation.canManageAsParent) return null;
+  if (!canBuyoutMinority && !corporation.canManageAsParent && !canApproveListing) return null;
 
   return (
     <div className="space-y-3 border-t border-card-border pt-3">
+      {canApproveListing && parent && parentApproval && (
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 className="text-body-sm font-semibold text-foreground">Approve public listing</h4>
+              <p className="text-body-sm text-muted">
+                {parent.name} holds {parent.ownershipPct}% of {corporation.name}&apos;s voting power
+                and is its only non-CEO shareholder. Approving lets {corporation.name}&apos;s CEO
+                take it public, which will dilute {parent.name}&apos;s stake.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void updateListingApproval(!parentApproval.approved)}
+              disabled={approvalBusy}
+              className="inline-flex h-7 items-center rounded-[calc(var(--corp-rad,6px)-2px)] border border-foreground bg-foreground px-2.5 text-body-sm font-medium text-background hover:bg-foreground/90 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {approvalBusy
+                ? "Saving…"
+                : parentApproval.approved
+                  ? "Withdraw approval"
+                  : "Approve listing"}
+            </button>
+          </div>
+          <p className="text-body-sm text-muted">
+            {parentApproval.approved
+              ? `Approved on turn ${parentApproval.approvedAtTurn ?? "?"}. The approval stops counting if ${parent.name} loses majority control, another non-CEO shareholder appears, or ${parent.name} changes CEO.`
+              : `The listing stays blocked until ${parent.name}'s CEO approves it here. Approval stops counting if another non-CEO shareholder appears or ${parent.name} changes CEO.`}
+          </p>
+          {approvalError && <p className="text-body-sm text-error">{approvalError}</p>}
+        </div>
+      )}
       {canBuyoutMinority && (
         <div className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">

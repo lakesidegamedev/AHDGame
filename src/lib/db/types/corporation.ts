@@ -1346,6 +1346,17 @@ export interface Corporation {
    */
   parentDividendFloorPct?: number;
   parentDividendFloorSetByCorpId?: ObjectId;
+  /**
+   * Approval from the controlling corporate parent's CEO for a late IPO while
+   * the parent is the only non-CEO shareholder. Valid only while the same
+   * parent CEO remains in place; ignored when other holders or control change.
+   */
+  listingParentApproval?: {
+    parentCorporationId: ObjectId;
+    approvedByUserId: ObjectId;
+    approvedByCharacterId?: ObjectId;
+    approvedAtTurn: number;
+  };
   /** Cooldown anchor for spin-offs initiated BY this corp (Phase 2). */
   lastSpinOffTurn?: number;
   /** Cooldown anchor for group subsidiary mergers completed on this corp. */
