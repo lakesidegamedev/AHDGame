@@ -16,7 +16,7 @@
  * per-turn key, so a retried turn cannot charge a borrower twice.
  */
 
-import type { Db, ObjectId } from "mongodb";
+import type { Db, Document, ObjectId } from "mongodb";
 import { lifecycleStage, stageAllows } from "@/lib/banking/rules/lifecycle";
 import type { Corporation } from "@/lib/db/types/corporation";
 import type { BankCharterHistoryEntry, BankLoan } from "@/lib/db/types/bank";
@@ -28,6 +28,7 @@ import { loadBankingPolicy } from "@/lib/banking/policy";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { loadResetTreasuryCashTargets } from "@/lib/resetFinance/treasuryTarget";
 import { depositInsuranceFundsCollection } from "@/lib/db/repositories/depositInsuranceFunds";
+import { moneyMoveTargetsCollection } from "@/lib/db/repositories/moneyMoveTargets";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { logWarning } from "@/lib/utils/errorLog";
 import { getBankId } from "@/lib/centralBank/helpers";
@@ -41,6 +42,7 @@ import {
 } from "@/lib/banking/constructionServiceLease";
 import { loanServiceTransition, type LoanServiceDecision } from "@/lib/banking/rules/loanServicing";
 import { npcBulkInstalment } from "@/lib/banking/rules/loans";
+import { npcBulkCashUnit } from "@/lib/banking/rules/npcBulkCash";
 import { settleTransition, resumeSettlement } from "@/lib/banking/settlementJournal";
 import {
   batchedLoanServiceMove,
@@ -347,6 +349,8 @@ export type DeadBankLoanPrefetch = {
   borrower?: { available: number; name: string };
   /** Central-bank household pool for an `npcBulk` tranche, kept in sync likewise. */
   householdPool?: number;
+  /** Cash grid that makes the tranche's pool debit and target credit exact. */
+  householdCashUnit?: number;
 };
 
 /** One loan's servicing result, with the balance movement the prefetch must follow. */
@@ -367,7 +371,41 @@ type DeadBankLoanPrefetchState = {
   borrowerState: Map<string, { available: number; name: string }>;
   mismatchedBorrowers: Map<string, string | null>;
   householdPoolByCurrency: Map<CurrencyCode, number>;
+  householdCashUnitByLoan: Map<string, number>;
 };
+
+/** Read a destination's current cash, the other side of a household debit. */
+export async function readMoneyTargetBalance(db: Db, target: MoneyTarget): Promise<number> {
+  if (!target.filter || typeof target.filter !== "object") return 0;
+  const row = await moneyMoveTargetsCollection<Document>(db, target.collection).findOne(
+    target.filter as never,
+    { projection: { [target.path]: 1 } }
+  );
+  let value: unknown = row;
+  for (const part of target.path.split(".")) {
+    if (value && typeof value === "object") value = (value as Record<string, unknown>)[part];
+    else return 0;
+  }
+  const amount = Number(value);
+  return Number.isFinite(amount) ? Math.max(0, amount) : 0;
+}
+
+/**
+ * The cash grid for an `npcBulk` instalment: the pool debit and every credit
+ * destination must both land on a representable amount when either balance
+ * is in the trillions. Same rule the live NPC book uses.
+ */
+async function deadNpcBulkCashUnit(
+  db: Db,
+  householdPool: number,
+  targets: readonly MoneyTarget[]
+): Promise<number> {
+  let maxTarget = 0;
+  for (const target of targets) {
+    maxTarget = Math.max(maxTarget, await readMoneyTargetBalance(db, target));
+  }
+  return npcBulkCashUnit(householdPool, maxTarget);
+}
 
 function borrowerKeyOf(loan: BankLoan): string {
   return `${loan.borrowerType}:${String(loan.borrowerId)}:${loan.currency}`;
@@ -484,7 +522,12 @@ async function loadDeadBankLoanPrefetch(
     if (currency) householdPoolByCurrency.set(currency, Math.max(0, row.externalBroadMoney ?? 0));
   }
 
-  return { borrowerState, mismatchedBorrowers, householdPoolByCurrency };
+  return {
+    borrowerState,
+    mismatchedBorrowers,
+    householdPoolByCurrency,
+    householdCashUnitByLoan: new Map<string, number>(),
+  };
 }
 
 /** The prefetch a loan is serviced with, or undefined when it has none. */
@@ -494,7 +537,12 @@ function prefetchForLoan(
 ): DeadBankLoanPrefetch | undefined {
   if (loan.borrowerType === "npcBulk") {
     const householdPool = state.householdPoolByCurrency.get(loan.currency);
-    return householdPool === undefined ? undefined : { householdPool };
+    const householdCashUnit = state.householdCashUnitByLoan.get(String(loan._id));
+    if (householdPool === undefined && householdCashUnit === undefined) return undefined;
+    return {
+      ...(householdPool === undefined ? {} : { householdPool }),
+      ...(householdCashUnit === undefined ? {} : { householdCashUnit }),
+    };
   }
   const borrower = state.borrowerState.get(borrowerKeyOf(loan));
   return borrower ? { borrower } : undefined;
@@ -742,15 +790,21 @@ export async function processDeadBankLoans(
         continue;
       }
       npcCurrencies.push(currency);
+      const cashUnit = await deadNpcBulkCashUnit(db, pool, [
+        target,
+        ...(backstopState?.treasuryTarget ? [backstopState.treasuryTarget] : []),
+      ]);
       let running = pool;
       let pooled = 0;
       for (const loan of group) {
+        prefetchState.householdCashUnitByLoan.set(String(loan._id), cashUnit);
         const row = deadNpcBulkRow({
           loan,
           target,
           trackInsuranceRecovery,
           turn,
           householdPool: running,
+          cashUnit,
         });
         running = Math.max(0, running - row.decision.payment);
         pooled += Math.max(0, row.decision.payment);
@@ -1066,6 +1120,7 @@ function deadNpcBulkRow(args: {
   trackInsuranceRecovery: boolean;
   turn: number;
   householdPool: number;
+  cashUnit?: number;
 }): LoanServiceBatchRow {
   const { loan, turn } = args;
   const instalment = npcBulkInstalment({
@@ -1074,6 +1129,7 @@ function deadNpcBulkRow(args: {
     defaultRatePercent: getCreditBand(loan.creditBand).defaultRatePercent,
     currency: loan.currency,
     householdPool: args.householdPool,
+    cashUnit: args.cashUnit,
   });
   const status: BankLoan["status"] = instalment.outstanding <= 0 ? "repaid" : "current";
   const decision: LoanServiceDecision = {
