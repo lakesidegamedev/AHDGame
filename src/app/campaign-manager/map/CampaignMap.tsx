@@ -89,8 +89,7 @@ function CampaignMapView(props: CampaignMapProps) {
   const mapId = useId().replaceAll(":", "");
   const { filter, races, selectedRace } = props;
   const geo = useMemo(
-    () =>
-      baseGeo && geoForWorldRegions(baseGeo, props.countryId, Object.keys(filter.regionNames)),
+    () => baseGeo && geoForWorldRegions(baseGeo, props.countryId, Object.keys(filter.regionNames)),
     [baseGeo, props.countryId, filter.regionNames]
   );
   const sel = filter.regionId !== "ALL" ? filter.regionId : null;
@@ -373,7 +372,7 @@ function CampaignMapView(props: CampaignMapProps) {
           ((x1 - x0) * view.k > geo.labelMin[0] && (y1 - y0) * view.k > geo.labelMin[1])
         );
       });
-  const labelText = (id: string) => 
+  const labelText = (id: string) =>
     sel || geo.whole ? regionLabel(id) : displayCanadianRegionCode(id);
   const labelFont = sel ? 12 : 10.5;
   const labelled = placeLabels(candidates, {
