@@ -901,6 +901,34 @@ describe("v2 treasury and paid Cabinet turn integration", () => {
       expect(accounts.every((row) => row.accruedThroughTurn === 4)).toBe(true);
     });
 
+    // Turn 1071 in production: Canada raised two departments while their pay was overdue.
+    it.each([
+      ["raised", 960, 20],
+      ["lowered", 240, 5],
+    ])(
+      "delivers an old receipt after the department budget was %s",
+      async (_change, annual, perTurn) => {
+        const { mock, accounts, treasuries, run } = fixture();
+        const deliver = mock.collection("resetDepartmentAccounts").bulkWrite;
+        deliver.mockRejectedValueOnce(new Error("boom"));
+        await expect(run()).rejects.toThrow("boom");
+        accounts[0]!.annualAuthority = annual;
+        accounts[0]!.familyAnnualDemand = { L18: annual };
+        deliver.mockClear();
+
+        await run({ gameState: { ...state, currentTurn: 3 }, turn: 4 });
+
+        const paid = deliver.mock.calls.flatMap((call: unknown[]) =>
+          (call[0] as CashWrite<ResetDepartmentAccountSnapshot>[])
+            .filter((op) => op.updateOne.filter._id === "US:health")
+            .map((op) => op.updateOne.update.$set!.lastAuthorityPaid)
+        );
+        expect(paid).toEqual([10, perTurn, perTurn]);
+        expect(accounts[0]).toMatchObject({ accruedThroughTurn: 4, unpaidAuthority: 0 });
+        expect(treasuries[0]!.settledThroughTurn).toBe(4);
+      }
+    );
+
     it("recovers a 16-turn gap without double-paying the receipted turn or replaying bond flows", async () => {
       const { mock, accounts, treasuries, budgets, run } = fixture();
       // 10/turn revenue matches 10/turn authority so each recovered turn leaves cash unchanged.
