@@ -64,7 +64,9 @@ async function realPrices(from: number): Promise<Map<number, Prices>> {
 export async function markPaths() {
   const kept = readdirSync(folder("paths"))
     .map((name) => readJson<KeptPath>(path.join(folder("paths"), name))!)
-    .filter((one) => one.plain);
+    .filter((one) => one.plain)
+    // Oldest first, so a later path from the same turn can stand in for an earlier one.
+    .sort((a, b) => a.madeAt.localeCompare(b.madeAt));
   if (kept.length === 0) return [];
   const real = await realPrices(Math.min(...kept.map((one) => one.start)));
   return kept.flatMap((one) => {
