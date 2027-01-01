@@ -305,6 +305,8 @@ export interface CorporationLookups {
   sectorRedistribution?: {
     surchargeBySectorId: Map<string, number>;
     creditBySectorId: Map<string, number>;
+    /** Keeps the portfolio rule from adding book value across all companies. */
+    bookCenter?: number;
   };
   /**
    * gameConfig.strengthUpkeepStage (see corporations/strengthUpkeep). Absent

@@ -301,7 +301,11 @@ function prepareProcessCorporationAccount(
 
   if (portfolioBookInputs.length > 0 && corpSectorNPV > 0) {
     const portfolioBookAdj = computeSectorPortfolioBookMultiplier(portfolioBookInputs);
-    corpSectorNPV = Math.round(corpSectorNPV * portfolioBookAdj.netMultiplier);
+    corpSectorNPV = Math.round(
+      corpSectorNPV *
+        portfolioBookAdj.netMultiplier *
+        (context.lookups.sectorRedistribution?.bookCenter ?? 1)
+    );
   }
 
   // Corporation-level costs (daily rates divided by TURNS_PER_DAY).

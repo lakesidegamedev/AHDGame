@@ -14,6 +14,10 @@ export interface SectorRedistributionRow {
   isStateOwned: boolean;
   /** Older monopoly charges for this site, as a share of revenue (0..1). */
   extraChargeRate?: number;
+  /** Currency this row is stored in, when it is not the country's default. */
+  currency?: CurrencyCode;
+  groupId?: string;
+  receivesAid?: boolean;
 }
 
 export interface SectorRedistributionLookupInput {
@@ -44,10 +48,12 @@ export function buildSectorRedistributionLookup(
       nationalSharePct: number;
       isStateOwned: boolean;
       extraChargeRate?: number;
+      groupId?: string;
+      receivesAid?: boolean;
     }>
   >();
   for (const row of input.rows) {
-    const currency = input.currencyByCountry(row.countryId);
+    const currency = row.currency ?? input.currencyByCountry(row.countryId);
     const fx = currency ? fxRateForCurrencyFromMap(currency, input.exchangeRatesByCurrency) : 1;
     const perTurnLocal = Math.max(0, row.revenueLocal) / TURNS_PER_DAY;
     const hourlyRevenue = fx > 0 ? perTurnLocal / fx : 0;
@@ -64,6 +70,8 @@ export function buildSectorRedistributionLookup(
       nationalSharePct: input.nationalSharePctBySectorId.get(row.sectorId) ?? 0,
       isStateOwned: row.isStateOwned,
       extraChargeRate: row.extraChargeRate,
+      groupId: row.groupId,
+      receivesAid: row.receivesAid,
     });
   }
   const surchargeBySectorId = new Map<string, number>();
