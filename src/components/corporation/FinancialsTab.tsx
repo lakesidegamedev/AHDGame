@@ -527,7 +527,9 @@ export default function FinancialsTab({
                     <StatementGroup>
                       {waterfall.subsidyReceived !== 0
                         ? "Government subsidies and operating expenses"
-                        : "Operating expenses"}
+                        : waterfall.rivalPayout !== 0
+                          ? "Other income and operating expenses"
+                          : "Operating expenses"}
                     </StatementGroup>
                     {waterfall.subsidyReceived !== 0 && (
                       <StatementLine
@@ -538,6 +540,17 @@ export default function FinancialsTab({
                         pct={pctOf(waterfall.subsidyReceived)}
                         note="Paid by the government"
                         title="Money paid from the government's sector subsidy budget for covered sectors. Added after gross profit to reach operating income."
+                      />
+                    )}
+                    {waterfall.rivalPayout !== 0 && (
+                      <StatementLine
+                        indent
+                        label="Share of monopoly charges"
+                        amount={fmtSigned(scale(waterfall.rivalPayout))}
+                        amountClass={signTone(waterfall.rivalPayout)}
+                        pct={pctOf(waterfall.rivalPayout)}
+                        note="Paid by dominant companies"
+                        title="Dominant companies pay a monopoly charge. Part of it goes to smaller companies in the same sector and country."
                       />
                     )}
                     <StatementLine

@@ -841,6 +841,8 @@ export interface Financials {
   subsidyBenefit: number;
   /** Government subsidy paid to the company on funded sectors. Not sales revenue. */
   subsidyReceived?: number;
+  /** Share of the monopoly charge paid to the company as a smaller rival. Not sales revenue. */
+  rivalPayout?: number;
   /** Named revenue effects that applied on funded sectors, already inside gross revenue. */
   revenueEffects?: { key: string; label: string; amount: number }[];
   /** State dominance cost on funded sectors, already inside sector maintenance. */

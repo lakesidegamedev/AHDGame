@@ -69,6 +69,7 @@ export default function SiteModifiersDrawer({
     salesRevenuePerDay: pnl.salesRevenueAnchor ?? pnl.revenueAnchor,
     revenueEffects: pnl.revenueEffects,
     subsidyReceivedPerDay: pnl.subsidyReceivedAnchor,
+    rivalPayoutPerDay: pnl.rivalPayoutAnchor,
     subsidyPp: margins.subsidyModifier,
     dominanceCostPerDay: pnl.otherBreakdown?.dominanceCostAnchor,
     managementOverheadPerDay: pnl.otherBreakdown?.managementOverheadAnchor,

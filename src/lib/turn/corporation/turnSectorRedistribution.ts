@@ -9,7 +9,7 @@ import {
   fxRateForCurrencyFromMap,
   resolveSectorHostCurrencyCode,
 } from "@/lib/currency/corporationCapital";
-import type { ProcessSectorsStageContext } from "./sectorCalculations";
+import type { SectorTurnEnv } from "./sectorTurnTypes";
 import {
   buildSectorRedistributionLookup,
   type SectorRedistributionRow,
@@ -28,11 +28,13 @@ export function aidCutoff(groupRevenue: ReadonlyMap<string, number>): number {
 
 /**
  * What smaller rivals receive this turn. The sites take the one monopoly charge
- * (see sectorTurn/marginStack.ts); this sizes the payout from the same rates.
+ * (see sectorTurn/marginStack.ts); this sizes the payout from the same rates on
+ * the sales already booked last turn, because this turn's sales are still being
+ * settled site by site when the payout is credited.
  */
-export function buildTurnSectorRedistribution(context: ProcessSectorsStageContext) {
-  const { lookups } = context;
-  const { techEffectsFor } = getSectorTurnCache(context.sectorTurnEnv);
+export function buildTurnSectorRedistribution(env: SectorTurnEnv) {
+  const { lookups } = env;
+  const { techEffectsFor } = getSectorTurnCache(env);
   const running = lookups.dominanceRunningCost;
 
   const rootByCorpId = controlGroupRootByCorpId(lookups.corporations);

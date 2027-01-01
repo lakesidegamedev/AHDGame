@@ -300,7 +300,11 @@ export async function computeIncomeStatement(
     ceoSalary +
     pensionContributionCost +
     pensionTopUpCost;
-  const operatingIncome = totalRevenue + (totals.totalSubsidyReceived ?? 0) - operatingCosts;
+  const operatingIncome =
+    totalRevenue +
+    (totals.totalSubsidyReceived ?? 0) +
+    (totals.totalRivalPayout ?? 0) -
+    operatingCosts;
 
   const domesticFederalRateByCountry = new Map<string, number>();
   const foreignFederalRateByCountry = new Map<string, number>();

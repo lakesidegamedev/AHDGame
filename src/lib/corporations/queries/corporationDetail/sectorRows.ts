@@ -253,6 +253,8 @@ export interface SectorFinancialTotals {
   totalSubsidyBenefit: number;
   /** Government subsidy credited to the company on funded sectors, its own money line. */
   totalSubsidyReceived: number;
+  /** Share of the monopoly charge paid to the company as a smaller rival, its own money line. */
+  totalRivalPayout?: number;
   /** Named revenue effects summed over funded sectors, already inside revenue. */
   revenueEffects: { key: string; label: string; amount: number }[];
   /** State dominance cost summed over funded sectors, already inside maintenance. */
@@ -341,6 +343,7 @@ export function buildSectorDetails(ctx: SectorRowContext) {
   let totalGrowthCosts = 0;
   let totalSubsidyBenefit = 0;
   let totalSubsidyReceived = 0;
+  let totalRivalPayout = 0;
   let totalDominanceCost = 0;
   let totalGroupSupplyRebatePaid = 0;
   let totalGroupSupplyRebateReceived = 0;
@@ -771,6 +774,7 @@ export function buildSectorDetails(ctx: SectorRowContext) {
         : null;
     if (subsidyPaid != null) totalSubsidyReceived += subsidyPaid;
     if (sector.plantsPnl?.source === "funded") {
+      totalRivalPayout += sectorFieldToCorpCcy(sector.plantsPnl.rivalPayout ?? 0, sector);
       totalDominanceCost += sectorFieldToCorpCcy(sector.plantsPnl.dominanceCost ?? 0, sector);
       totalGroupSupplyRebatePaid += sectorFieldToCorpCcy(
         sector.plantsPnl.groupSupplyRebatePaid ?? 0,
@@ -1083,6 +1087,7 @@ export function buildSectorDetails(ctx: SectorRowContext) {
       totalGrowthCosts,
       totalSubsidyBenefit,
       totalSubsidyReceived,
+      totalRivalPayout,
       revenueEffects: [...revenueEffectsByKey.values()],
       totalDominanceCost,
       totalGroupSupplyRebatePaid,

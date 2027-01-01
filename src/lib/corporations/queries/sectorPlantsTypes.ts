@@ -378,6 +378,8 @@ export interface SectorPlantsSection {
     revenueEffects?: { key: string; label: string; anchor: number }[];
     /** Funded turn: government subsidy paid beside profit, not sales revenue, ₳ per day. */
     subsidyReceivedAnchor?: number;
+    /** Funded turn: share of the monopoly charge paid to this smaller rival, ₳ per day. */
+    rivalPayoutAnchor?: number;
     internalSupplyChargeAnchor?: number;
     /** Funded turn: intra-group rebate returned by this seller sector, ₳ per day. */
     groupSupplyRebatePaidAnchor?: number;

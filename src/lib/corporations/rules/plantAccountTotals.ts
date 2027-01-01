@@ -25,6 +25,8 @@ export type PlantAccountInput = {
   revenueEffects?: { key: string; label: string; anchor: number }[];
   /** Funded turn: government subsidy credited beside profit, ₳ per day. */
   subsidyReceivedAnchor?: number;
+  /** Funded turn: share of the monopoly charge paid to this smaller rival, ₳ per day. */
+  rivalPayoutAnchor?: number;
   freightCostAnchor?: number;
   freightIncomeAnchor?: number;
   /**

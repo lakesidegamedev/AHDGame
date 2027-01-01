@@ -1264,6 +1264,8 @@ function prepareProcessSector(
       ) {
         legacyInput.fundedRevenueLegs = revenueEffectLegs;
         legacyInput.fundedSubsidyPp = lookups.revenueEffects?.enabled === true ? subsidyMod : 0;
+        const rivalPayout = lookups.sectorRedistribution?.creditBySectorId.get(sectorId) ?? 0;
+        if (rivalPayout > 0) legacyInput.fundedRivalPayout = rivalPayout;
       }
       if (dominanceCostPct > 0) {
         legacyInput.fundedDominanceCostPct = dominanceCostPct;
