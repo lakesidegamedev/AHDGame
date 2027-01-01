@@ -50,6 +50,7 @@ export interface LoanServiceInput {
     | "termTurns"
     | "arrearsTurns"
     | "sbaSubsidyRatio"
+    | "sbaLine"
     | "unpaidInterest"
   >;
   /** Cash the borrower holds in the loan currency right now. */

@@ -658,7 +658,7 @@ export async function processDeadBankLoans(
       if (borrowerMismatch !== undefined) {
         for (const loan of group) {
           logWarning("Skipped dead-bank loan servicing due to currency mismatch", {
-            loanId: loan._id.toString(),
+            metadata: { loanId: loan._id.toString() },
             loanCurrency: loan.currency,
             borrowerCurrency: borrowerMismatch ?? "unknown",
             bankId: bank.corporationId.toString(),
