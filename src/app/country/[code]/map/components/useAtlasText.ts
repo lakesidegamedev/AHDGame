@@ -9,7 +9,10 @@ import { useRegionMode } from "@/contexts/RegisteredCountriesContext";
  * "Find a region" from `elections.atlas.regions`; everything without a regional
  * wording of its own falls through to the shared text.
  */
-function preferRegional<T extends { has: (key: never) => boolean }>(shared: T, regional: T): T {
+function preferRegional<T extends object>(
+  shared: T,
+  regional: { has: (key: never) => boolean }
+): T {
   return new Proxy(shared, {
     apply: (target, self, args) =>
       Reflect.apply((regional.has(args[0] as never) ? regional : target) as never, self, args),
@@ -18,7 +21,7 @@ function preferRegional<T extends { has: (key: never) => boolean }>(shared: T, r
 
 export function useAtlasText() {
   const shared = useTranslations("elections.atlas");
-  const regional = useTranslations("elections.atlas.regions") as unknown as typeof shared;
+  const regional = useTranslations("elections.atlas.regions");
   const regions = useRegionMode() === "rp";
   return useMemo(
     () => (regions ? preferRegional(shared, regional) : shared),
@@ -28,9 +31,7 @@ export function useAtlasText() {
 
 export function useAtlasMetricsText() {
   const shared = useTranslations("elections.atlas.metricsView");
-  const regional = useTranslations(
-    "elections.atlas.regions.metricsView"
-  ) as unknown as typeof shared;
+  const regional = useTranslations("elections.atlas.regions.metricsView");
   const regions = useRegionMode() === "rp";
   return useMemo(
     () => (regions ? preferRegional(shared, regional) : shared),
