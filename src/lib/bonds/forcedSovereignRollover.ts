@@ -59,7 +59,6 @@ export async function rollOverUnfundedSovereignPoolFloat(
     (claim.escrowLocal !== 0 && claim.escrowLocal !== claim.refundedHolderFaceLocal) ||
     claim.fundingAttemptTurn !== undefined ||
     claim.paid ||
-    hasRolloverHaircut(bond) ||
     (disposition?.mode === "novation" && disposition.status !== "applied")
   )
     return false;
@@ -109,17 +108,18 @@ export async function rollOverUnfundedSovereignPoolFloat(
   const sourceCouponRate =
     disposition?.mode === "novation" ? disposition.sourceCouponRate : bond.couponRate;
   const couponDelta = ((couponRate - sourceCouponRate) / 100) * faceLocal;
-  const sharedIdentity = input.consolidateReplacement
-    ? {
-        countryId,
-        currencyCode: claim.currencyCode,
-        issuerName: bond.issuerName,
-        corporationId: bond.corporationId,
-        couponRate,
-        maturityTurns: FORCED_ROLLOVER_MATURITY,
-        issuedAtTurn: turn,
-      }
-    : null;
+  const sharedIdentity =
+    input.consolidateReplacement && !hasRolloverHaircut(bond)
+      ? {
+          countryId,
+          currencyCode: claim.currencyCode,
+          issuerName: bond.issuerName,
+          corporationId: bond.corporationId,
+          couponRate,
+          maturityTurns: FORCED_ROLLOVER_MATURITY,
+          issuedAtTurn: turn,
+        }
+      : null;
   const replacementId = sharedIdentity
     ? sovereignRolloverBondId(sharedIdentity)
     : primaryDocumentId(`${claim.id}:forced-rollover`);
@@ -143,7 +143,7 @@ export async function rollOverUnfundedSovereignPoolFloat(
     defaulted: false,
     defaultedAtTurn: null,
     matured: false,
-    restructureHaircutPercent: null,
+    restructureHaircutPercent: bond.restructureHaircutPercent ?? null,
     restructureExtendedMaturityTurn: null,
     originalMaturityTurn: null,
     originalTotalIssued: null,
