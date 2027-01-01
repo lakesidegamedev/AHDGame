@@ -160,13 +160,13 @@
       "expandLabour": {
         "title": "Emplois et travailleurs",
         "jobsLabel": "Nouveaux emplois à plein effectif",
-        "jobsHint": "Travailleurs dont la nouvelle installation aura besoin à plein effectif. L'effectif suit la méthode de production du secteur.",
+        "jobsHint": "Travailleurs dont la nouvelle {site} aura besoin à plein effectif. L'effectif suit la méthode de production du secteur.",
         "jobseekersLabel": "Personnes en recherche d'emploi en {state}",
         "jobseekersHint": "Habitants qui cherchent un emploi en entreprise. La population active au sens large compte aussi les personnes déjà en poste ailleurs.",
         "demandLabel": "Emplois recherchés par les employeurs en {state}",
         "demandHint": "Ce que chaque secteur de la région tente d'embaucher. Au-dessus du nombre de personnes en recherche d'emploi, les nouveaux emplois ne se remplissent qu'en partie.",
         "tight": "Les employeurs de {state} veulent déjà plus de travailleurs que la région n'en compte. Ces emplois ne se remplissent d'abord qu'en partie, et le salaire proposé face aux autres employeurs décide de la part obtenue.",
-        "slack": "En {state}, il y a plus de personnes en recherche d'emploi que la nouvelle installation n'en nécessite."
+        "slack": "En {state}, il y a plus de personnes en recherche d'emploi que la nouvelle {site} n'en nécessite."
       },
       "fundedFreight": {
         "title": "Fret d'État",

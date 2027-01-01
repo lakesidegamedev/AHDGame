@@ -160,13 +160,13 @@
       "expandLabour": {
         "title": "Lavori e lavoratori",
         "jobsLabel": "Nuovi lavori a organico pieno",
-        "jobsHint": "Lavoratori che serviranno alla nuova struttura a organico pieno. L'organico dipende dal metodo di produzione del settore.",
+        "jobsHint": "Lavoratori che serviranno alla nuova {site} a organico pieno. L'organico dipende dal metodo di produzione del settore.",
         "jobseekersLabel": "Persone in cerca di lavoro in {state}",
         "jobseekersHint": "Abitanti che cercano lavoro in un'impresa. La forza lavoro più ampia comprende anche chi ha già un altro impiego.",
         "demandLabel": "Lavori cercati dai datori di lavoro in {state}",
         "demandHint": "Quello che ogni settore della regione cerca di assumere. Se supera le persone in cerca di lavoro, i nuovi posti si riempiono solo in parte.",
         "tight": "I datori di lavoro di {state} vogliono già più lavoratori di quanti la regione ne abbia. Questi lavori all'inizio si riempiono solo in parte, e la paga offerta rispetto agli altri datori decide la parte coperta.",
-        "slack": "In {state} ci sono più persone in cerca di lavoro di quante ne servano alla nuova struttura."
+        "slack": "In {state} ci sono più persone in cerca di lavoro di quante ne servano alla nuova {site}."
       },
       "fundedFreight": {
         "title": "Trasporto merci statale",

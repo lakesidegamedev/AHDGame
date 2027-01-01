@@ -160,13 +160,13 @@
       "expandLabour": {
         "title": "Jobs und Arbeitskräfte",
         "jobsLabel": "Neue Jobs bei voller Besetzung",
-        "jobsHint": "Arbeitskräfte, die die neue Anlage bei voller Besetzung benötigt. Die Besatzung richtet sich nach der Produktionsmethode der Branche.",
+        "jobsHint": "Arbeitskräfte, die die neue {site} bei voller Besetzung benötigt. Die Besatzung richtet sich nach der Produktionsmethode der Branche.",
         "jobseekersLabel": "Arbeitssuchende in {state}",
         "jobseekersHint": "Einwohner, die bei einem Unternehmen Arbeit suchen. Die breitere Erwerbsbevölkerung zählt auch Personen, die bereits eine andere Stelle haben.",
         "demandLabel": "Jobs, die Arbeitgeber in {state} suchen",
         "demandHint": "Was jede Branche in der Region einzustellen versucht. Liegt dieser Wert über der Zahl der Arbeitssuchenden, füllen sich neue Jobs nur teilweise.",
         "tight": "Die Arbeitgeber in {state} wollen bereits mehr Arbeitskräfte, als die Region hat. Diese Jobs füllen sich anfangs nur teilweise, und die Bezahlung im Vergleich zu anderen Arbeitgebern entscheidet über Ihren Anteil.",
-        "slack": "In {state} suchen mehr Menschen Arbeit, als die neue Anlage benötigt."
+        "slack": "In {state} suchen mehr Menschen Arbeit, als die neue {site} benötigt."
       },
       "fundedFreight": {
         "title": "Fracht im Bundesstaat",
