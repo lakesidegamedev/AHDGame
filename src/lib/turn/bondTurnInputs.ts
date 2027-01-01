@@ -32,6 +32,7 @@ const ACTIVE_BOND_PROJECTION = {
   sovereignMaturityClaim: 1,
   currencyCode: 1,
   restructureHaircutPercent: 1,
+  restructureExtendedMaturityTurn: 1,
 } satisfies Partial<Record<keyof Bond, 1>>;
 const { holders: _holdersProjection, ...ACTIVE_BOND_PROJECTION_WITHOUT_HOLDERS } =
   ACTIVE_BOND_PROJECTION;

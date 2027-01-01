@@ -41,7 +41,6 @@ describe("planPublicFloatNovation", () => {
     [{ ...base, sourceCurrency: "GBP" }, "currency_mismatch"],
     [{ ...base, replacementPricePerUnitLocal: BOND_UNIT_FACE_VALUE + 1 }, "non_par_quote"],
     [{ ...base, sourceFacePerUnitLocal: 999 }, "invalid_quote"],
-    [{ ...base, sourceHaircutPercent: 0.25 }, "source_restructured"],
     [{ ...base, maturityTurns: 120 }, "invalid_maturity"],
     [{ ...base, sourceUnits: 0 }, "no_source_units"],
   ] as const)("refuses %s", (input, refusal) => {
@@ -49,6 +48,13 @@ describe("planPublicFloatNovation", () => {
       acceptedUnits: 0,
       faceLocal: 0,
       refusal,
+    });
+  });
+
+  it("allows novating a restructured bond instead of deadlocking", () => {
+    expect(planPublicFloatNovation({ ...base, sourceHaircutPercent: 0.25 })).toMatchObject({
+      acceptedUnits: 100,
+      faceLocal: 100_000,
     });
   });
 
