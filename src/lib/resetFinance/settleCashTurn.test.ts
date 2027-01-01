@@ -900,6 +900,75 @@ describe("v2 treasury and paid Cabinet turn integration", () => {
       expect(treasuries.every((row) => row.settledThroughTurn === 4)).toBe(true);
       expect(accounts.every((row) => row.accruedThroughTurn === 4)).toBe(true);
     });
+
+    it("recovers a 16-turn gap without double-paying the receipted turn or replaying bond flows", async () => {
+      const { mock, accounts, treasuries, budgets, run } = fixture();
+      // 10/turn revenue matches 10/turn authority so each recovered turn leaves cash unchanged.
+      budgets[0]!.revenue.total = 480;
+      budgets[0]!.debt.principal = 1000;
+      treasuries[0]!.cash = 100;
+      treasuries[0]!.debt = 1200;
+      mock.collection("resetDepartmentAccounts").bulkWrite.mockRejectedValueOnce(new Error("boom"));
+      await expect(run()).rejects.toThrow("boom");
+      // Turn 2 settled treasury cash without delivering departments (accruedThroughTurn stays 1).
+      expect(treasuries[0]!.settledThroughTurn).toBe(2);
+      expect(treasuries[0]!.cash).toBe(100);
+      expect(accounts[0]!.accruedThroughTurn).toBe(1);
+      // Simulate direct inter-turn debit so cash diverges from lastSettlement.closing.
+      treasuries[0]!.cash = 90;
+      const treasuryBulk = mock.collection("resetNationalTreasuries").bulkWrite;
+      treasuryBulk.mockClear();
+      // Next run at turn 19 means turn 19 - 1 - 2 = 16 missed turns (> old cap of 12).
+      // Pass a bond coupon on turn 19 to prove bond cash applies only once, not per recovered turn.
+      await run({
+        gameState: { ...state, currentTurn: 18 },
+        turn: 19,
+        bondFlows: { ...flow, sovereignCouponPaidByCountry: { US: 15 } },
+      });
+      expect(treasuries.every((row) => row.settledThroughTurn === 19)).toBe(true);
+      expect(accounts.every((row) => row.accruedThroughTurn === 19)).toBe(true);
+      const usWrites = treasuryBulk.mock.calls.flatMap((call: unknown[]) =>
+        (
+          call[0] as {
+            updateOne: {
+              filter: { _id: string };
+              update: { $set: { settledThroughTurn: number } };
+            };
+          }[]
+        )
+          .filter((op) => op.updateOne.filter._id === "US")
+          .map((op) => op.updateOne.update.$set.settledThroughTurn)
+      );
+      expect(usWrites).toEqual(Array.from({ length: 17 }, (_, i) => i + 3));
+      // Retired debt face (1200 -> 1000) updates debt once with zero cash change; coupon hits once at turn 19.
+      expect(treasuries[0]!.debt).toBe(1000);
+      expect(treasuries[0]!.cash).toBe(75);
+      expect(treasuries[0]!.lastSettlement?.turn).toBe(19);
+    });
+
+    it("recovers at exactly the 24-turn cap and holds at 25 missed turns", async () => {
+      const ok = fixture();
+      ok.mock
+        .collection("resetDepartmentAccounts")
+        .bulkWrite.mockRejectedValueOnce(new Error("boom"));
+      await expect(ok.run()).rejects.toThrow("boom");
+      // Turn 27 means 27 - 1 - 2 = 24 missed turns (at cap).
+      await ok.run({ gameState: { ...state, currentTurn: 26 }, turn: 27 });
+      expect(ok.treasuries.every((row) => row.settledThroughTurn === 27)).toBe(true);
+      expect(ok.accounts.every((row) => row.accruedThroughTurn === 27)).toBe(true);
+
+      const held = fixture();
+      held.mock
+        .collection("resetDepartmentAccounts")
+        .bulkWrite.mockRejectedValueOnce(new Error("boom"));
+      await expect(held.run()).rejects.toThrow("boom");
+      // Turn 28 means 28 - 1 - 2 = 25 missed turns (> cap of 24).
+      await expect(
+        held.run({ gameState: { ...state, currentTurn: 27 }, turn: 28 })
+      ).rejects.toThrow(/skipped a turn/);
+      expect(held.treasuries[0]!.settledThroughTurn).toBe(2);
+      expect(held.accounts[0]!.accruedThroughTurn).toBe(1);
+    });
   });
 });
 
