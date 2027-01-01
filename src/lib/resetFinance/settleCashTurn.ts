@@ -439,6 +439,7 @@ async function settleCashTurnFor(
           appropriatedDemand: effectiveDemand?.get(account._id),
           activeFamilyIds,
           supplyByFamily: supplyByAccount.get(account._id),
+          ...(replaying && { receiptUnpaidAuthority: next.claimArrears?.[account._id] ?? 0 }),
         });
         if ((result.next.unpaidAuthority ?? 0) !== next.claimArrears?.[account._id])
           throw new Error("Department unpaid authority does not reconcile to treasury");

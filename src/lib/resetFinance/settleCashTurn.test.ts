@@ -946,6 +946,27 @@ describe("v2 treasury and paid Cabinet turn integration", () => {
       expect(treasuries[0]!.lastSettlement?.turn).toBe(19);
     });
 
+    it.each([
+      ["raised", 2],
+      ["cut", 0.5],
+    ])("recovers a missed turn after a law has %s department funding", async (_name, factor) => {
+      const { mock, accounts, treasuries, run } = fixture();
+      mock.collection("resetDepartmentAccounts").bulkWrite.mockRejectedValueOnce(new Error("boom"));
+      await expect(run()).rejects.toThrow("boom");
+      const receipt = treasuries[0]!.lastPaidByClaim![accounts[0]!._id]!;
+      expect(receipt).toBeGreaterThan(0);
+      const account = accounts[0]!;
+      account.annualAuthority *= factor;
+      for (const familyId of Object.keys(account.familyAnnualDemand))
+        account.familyAnnualDemand[familyId]! *= factor;
+      await run({ gameState: { ...state, currentTurn: 4 }, turn: 5 });
+      expect(treasuries.every((row) => row.settledThroughTurn === 5)).toBe(true);
+      expect(accounts.every((row) => row.accruedThroughTurn === 5)).toBe(true);
+      // The old receipt is not rebilled, and later turns pay the new amount.
+      expect(accounts[0]!.unpaidAuthority ?? 0).toBe(0);
+      expect(accounts[0]!.lastAuthorityPaid).toBe(receipt * factor);
+    });
+
     it("recovers at exactly the 24-turn cap and holds at 25 missed turns", async () => {
       const ok = fixture();
       ok.mock

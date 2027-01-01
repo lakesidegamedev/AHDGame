@@ -37,6 +37,12 @@ export function settleLiveDepartmentTurn(input: {
   activeFamilyIds?: readonly string[];
   supplyByFamily?: Readonly<Record<string, number>>;
   appropriatedDemand?: Readonly<Record<string, number>>;
+  /**
+   * Unpaid authority recorded by a receipt the treasury already paid. Laws can
+   * change a department's schedule before a missed delivery is made good, so the
+   * receipt, not today's schedule, decides what that turn still owes.
+   */
+  receiptUnpaidAuthority?: number;
 }): LiveDepartmentTurnResult {
   const { account, turn } = input;
   if (!Number.isSafeInteger(turn) || turn <= account.sourceTurn) {
@@ -58,7 +64,15 @@ export function settleLiveDepartmentTurn(input: {
   const authorityPaid = integerAmount(input.authorityPaid, "paid Cabinet authority");
   const replaying = account.accruedThroughTurn === turn;
   const unpaidAuthority = integerAmount(account.unpaidAuthority ?? 0, "unpaid authority");
-  if (!replaying && authorityPaid > scheduledAuthority + unpaidAuthority) {
+  const receiptUnpaid =
+    input.receiptUnpaidAuthority === undefined
+      ? undefined
+      : integerAmount(input.receiptUnpaidAuthority, "receipt unpaid authority");
+  if (
+    !replaying &&
+    receiptUnpaid === undefined &&
+    authorityPaid > scheduledAuthority + unpaidAuthority
+  ) {
     throw new Error("Cabinet account cannot receive authority the treasury did not schedule");
   }
   if (account.externallySettled) {
@@ -181,7 +195,7 @@ export function settleLiveDepartmentTurn(input: {
           ...account,
           accruedThroughTurn: turn,
           lastAuthorityPaid: authorityPaid,
-          unpaidAuthority: scheduledAuthority + unpaidAuthority - authorityPaid,
+          unpaidAuthority: receiptUnpaid ?? scheduledAuthority + unpaidAuthority - authorityPaid,
           balance: settlement.closingBalance,
           encumbered: settlement.closingEncumbered,
           arrears: settlement.closingArrears,
