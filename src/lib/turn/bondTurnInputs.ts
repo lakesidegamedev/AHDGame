@@ -109,6 +109,8 @@ export async function loadBondCorporations(tx: Db, bonds: readonly Bond[]) {
               userId: 1,
               name: 1,
               sequentialId: 1,
+              // Maturity and coupons route bank prop-book money by charter status and currency.
+              bankCharter: 1,
             } satisfies Partial<Record<keyof Corporation, 1>>,
           }
         )

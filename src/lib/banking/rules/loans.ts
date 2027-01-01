@@ -21,6 +21,7 @@ import {
 import { charterMay } from "@/lib/banking/rules/capabilities";
 import { getLendableHeadroom } from "@/lib/banking/rules/reserves";
 import { remainingLoanTurns } from "@/lib/banking/rules/lendingMath";
+import { truncateNpcBulkCash } from "@/lib/banking/rules/npcBulkCash";
 
 /** Provisional - consecutive shortfall turns before a named loan defaults. */
 export const ARREARS_DEFAULT_TURNS = 8;
@@ -237,18 +238,24 @@ export function npcBulkInstalment(input: {
   defaultRatePercent: number;
   currency: CurrencyCode;
   householdPool: number;
+  /** Cash grid of the pool and destination; keeps every moved amount exact. */
+  cashUnit?: number;
 }): NpcBulkInstalment {
   const current = Math.max(0, input.outstanding);
   const pool = Math.max(0, input.householdPool);
+  const unit =
+    Number.isFinite(input.cashUnit) && (input.cashUnit ?? 0) > 0.005
+      ? (input.cashUnit as number)
+      : 0;
   const principalDelta = fundedNpcFlowDelta(current, 0, {
     cashReserves: 0,
     requiredReserves: 0,
     householdPool: pool,
   });
-  const principal = Math.min(current, Math.max(0, -principalDelta));
+  const principal = truncateNpcBulkCash(Math.min(current, Math.max(0, -principalDelta)), unit);
   const afterPrincipal = Math.max(0, current - principal);
   const interestDue = perTurnInterest(afterPrincipal, input.ratePercent, input.currency);
-  const interest = Math.min(interestDue, Math.max(0, pool - principal));
+  const interest = truncateNpcBulkCash(Math.min(interestDue, Math.max(0, pool - principal)), unit);
   const writtenOff = Math.min(
     afterPrincipal,
     (afterPrincipal * (input.defaultRatePercent / 100)) / TURNS_PER_YEAR
