@@ -237,7 +237,7 @@ describe("airCombat unit rules", () => {
       "eeu"
     );
 
-    const far = makeUnit({ ...bomber, missionTarget: "sea" as RegionCode });
+    const far = makeUnit({ ...bomber, _id: "b-far", missionTarget: "sea" as RegionCode });
     expect(
       selectStrikeTargetRegion(
         far,
