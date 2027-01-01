@@ -211,10 +211,10 @@ it("does not upsert ghost central bank docs and emits forex_trade to financialTx
   // Remove the CA central bank doc to prove spread routing never upserts a ghost doc.
   f.memory.collection("centralBanks").docs = f.memory
     .collection("centralBanks")
-    .docs.filter((d: { _id: string }) => d._id !== "CA");
+    .docs.filter((d) => String(d._id) !== "CA");
   const result = await f.run();
   expect(result.ordersFilled).toBe(1);
-  const bankIds = f.memory.collection("centralBanks").docs.map((d: { _id: string }) => d._id);
+  const bankIds = f.memory.collection("centralBanks").docs.map((d) => String(d._id));
   expect(bankIds).toEqual(["US"]);
   const txLogs = f.memory.collection("financialTxLog").docs;
   expect(txLogs).toHaveLength(1);
