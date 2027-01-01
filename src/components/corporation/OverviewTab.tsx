@@ -463,7 +463,7 @@ function compactDeltaHint(change: number | undefined) {
 }
 
 /**
- * Ticket #2086: every logistics benefit (sprawl threshold, sprawl-rate relief,
+ * Every logistics benefit (sprawl threshold, sprawl-rate relief,
  * shipping discount) stops improving at LOGISTICS_MAX_SPRAWL_EFFECT strength,
  * so the Operations row says when more spending cannot raise any benefit.
  */

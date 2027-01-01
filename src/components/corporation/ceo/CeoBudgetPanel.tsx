@@ -302,7 +302,7 @@ export default function CeoBudgetPanel({
   const msNet = msGain - currentMs * msDecayRate;
   const msEquilibrium = marketingStrengthEquilibrium(anchor(daily.marketing), msDecayRate);
   const currentLs = corporation.logisticsStrength ?? 0;
-  // Ticket #2086: every logistics benefit curve (sprawl threshold, rate relief,
+  // Every logistics benefit curve (sprawl threshold, rate relief,
   // shipping discount) is flat at or past LOGISTICS_MAX_SPRAWL_EFFECT, so a
   // budget beyond holding strength steady buys nothing. The row says so.
   const lsBenefitsMaxed = currentLs >= LOGISTICS_MAX_SPRAWL_EFFECT;
