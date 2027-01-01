@@ -1,6 +1,13 @@
 import { describe, it, expect } from "vitest";
 import { ObjectId } from "mongodb";
-import type { Bill, BillWhip, LegislationType, NPP, CensusGroupView } from "@/lib/db/types";
+import type {
+  Bill,
+  BillWhip,
+  LegislationType,
+  NPP,
+  CensusGroupView,
+  StateDemographics,
+} from "@/lib/db/types";
 import {
   computeCrossPressureForces,
   computeDistrictForce,
