@@ -102,6 +102,7 @@ const sectorProjection = {
   lowFillTurns: 1,
   pnlLossTurns: 1,
   manualReactivatedTurn: 1,
+  trialReopenedTurn: 1,
   stockpileUnsold: 1,
   runFullToStockpile: 1,
   inventoryUnits: 1,

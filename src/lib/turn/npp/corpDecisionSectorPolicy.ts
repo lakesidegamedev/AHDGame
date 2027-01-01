@@ -251,6 +251,7 @@ export function applyNppSectorPolicies({
     fundedWorldEpoch: ctx.fundedWorldEpoch,
     soldShareWorld,
     groupSupplyNeeds: ctx.groupSupplyNeeds,
+    trialReopens: operator.role === "npp" ? ctx.trialReopens : undefined,
   });
   sectorUpdates.push(...mothballUpdates);
   const newlyMothballedIds = new Set(

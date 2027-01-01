@@ -18,6 +18,7 @@ import { resolveWhipIssuerRole } from "@/lib/partyWhips/issuerRole";
 import { getBillWhipWindowStart } from "@/lib/congress/billWhipPhase";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { billWhipsCollection } from "@/lib/db/repositories/billWhips";
+import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { legislationTypesCollection } from "@/lib/db/repositories/legislationTypes";
 import { nppsCollection } from "@/lib/db/repositories/npps";
@@ -282,7 +283,7 @@ async function buildV7ChamberWhipOutlooks(args: {
   const isV7 = await nppAutonomyAtLeast(args.db, args.countryId, NPP_ENGINE_LEVEL);
   if (!isV7) return result;
 
-  const [nppDocs, relDocs, legType, gameStateDoc] = await Promise.all([
+  const [nppDocs, relDocs, legType, gameStateDoc, gameConfigDoc] = await Promise.all([
     nppsCollection(args.db)
       .find(
         { _id: { $in: nppIds }, retiredAt: null },
@@ -308,7 +309,14 @@ async function buildV7ChamberWhipOutlooks(args: {
     args.bill.legislationTypeId
       ? legislationTypesCollection(args.db).findOne({ _id: args.bill.legislationTypeId })
       : Promise.resolve(null),
-    gameStateCollection(args.db).findOne({ _id: "current" }, { projection: { currentTurn: 1 } }),
+    gameStateCollection(args.db).findOne(
+      { _id: "current" },
+      { projection: { currentTurn: 1, preset: 1 } }
+    ),
+    gameConfigCollection(args.db).findOne(
+      { _id: "default" },
+      { projection: { districtPressureEnabled: 1 } }
+    ),
   ]);
 
   if (nppDocs.length === 0) return result;
@@ -324,6 +332,8 @@ async function buildV7ChamberWhipOutlooks(args: {
   const relByNpp = new Map(relDocs.map((r) => [r.nppId.toString(), r.relationshipScore ?? 0]));
   const wingProfile = buildPartyWingProfiles(nppDocs).get(args.partyIdStr);
   const currentTurn = gameStateDoc?.currentTurn ?? 0;
+  const preset = gameStateDoc?.preset;
+  const districtPressureEnabled = gameConfigDoc?.districtPressureEnabled !== false;
   const viewerIdStr = args.viewerCharacterId.toString();
 
   for (const chamber of args.chambers) {
@@ -356,6 +366,8 @@ async function buildV7ChamberWhipOutlooks(args: {
       const { forces } = computeCrossPressureForces(npp, args.bill, {
         legislationType: legType,
         homeStateDemographics: demoByState.get(npp.homeState) ?? null,
+        preset,
+        districtPressureEnabled,
         whips: { partyWhip: null, caucusWhip: null },
       });
       const relScore = relByNpp.get(npp._id.toString()) ?? 0;

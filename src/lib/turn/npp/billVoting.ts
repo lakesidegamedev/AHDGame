@@ -616,6 +616,8 @@ export async function processBillVoting(ctx: NPPContext, publicationAttempt = 0)
       const baseCross = computeCrossPressureForces(npp, bill, {
         legislationType,
         homeStateDemographics,
+        preset: ctx.preset,
+        districtPressureEnabled: ctx.districtPressureEnabled,
         whips: {
           partyWhip: applicableWhip
             ? {

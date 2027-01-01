@@ -523,6 +523,7 @@ const SECTOR_TURN_BASE_PROJECTION = {
   targetGrowthRate: 1,
   throughputBindingInput: 1,
   throughputFactor: 1,
+  trialReopenedTurn: 1,
   throughputStartTurn: 1,
   transitionCooldownUntilTurn: 1,
   transitionFromStrategyId: 1,
@@ -537,6 +538,13 @@ const SECTOR_TURN_BASE_PROJECTION = {
   workers: 1,
   workersDesired: 1,
 } as const;
+
+/** Site fields a funded turn loads. A rule that reads a field missing here sees nothing live. */
+export const FUNDED_TURN_SECTOR_PROJECTION = {
+  ...SECTOR_TURN_BASE_PROJECTION,
+  ...FUNDED_SECTOR_SETTLEMENT_PROJECTION,
+  ...FUNDED_SECTOR_PNL_PROJECTION,
+};
 
 function batched<T extends { batchSize?: (size: number) => unknown }>(cursor: T, size: number): T {
   if (typeof cursor.batchSize === "function") cursor.batchSize(size);
@@ -891,11 +899,11 @@ export async function loadCorporationLookupInputs({
             raw: true,
             batchSize: 10000,
             projection: {
-              ...SECTOR_TURN_BASE_PROJECTION,
-              ...FUNDED_SECTOR_SETTLEMENT_PROJECTION,
               ...(options?.funded
-                ? FUNDED_SECTOR_PNL_PROJECTION
+                ? FUNDED_TURN_SECTOR_PROJECTION
                 : {
+                    ...SECTOR_TURN_BASE_PROJECTION,
+                    ...FUNDED_SECTOR_SETTLEMENT_PROJECTION,
                     ...SECTOR_NON_FUNDED_PROJECTION,
                     ...LEGACY_SECTOR_SETTLEMENT_PROJECTION,
                     productLineOutputUnitsByCommodity: 1,
