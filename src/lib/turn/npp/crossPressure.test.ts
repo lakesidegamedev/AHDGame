@@ -550,7 +550,14 @@ describe("computeDistrictForce: affinity-derived Wave 1 pressure", () => {
     }) as unknown as LegislationType;
 
   const bill = makeBill({
-    provisions: [{ type: "policy", legislationTypeId: "test_tax", policyOptionId: "opt_a" }],
+    provisions: [
+      {
+        type: "policy",
+        legislationTypeId: "test_tax",
+        policyOptionId: "opt_a",
+        effectDirection: 1,
+      },
+    ],
   });
 
   it("maps Wave 1 domains and rejects empty-table and Wave 2 domains", () => {
