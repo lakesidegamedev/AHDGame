@@ -969,6 +969,23 @@ describe("v2 treasury and paid Cabinet turn integration", () => {
       expect(held.treasuries[0]!.settledThroughTurn).toBe(2);
       expect(held.accounts[0]!.accruedThroughTurn).toBe(1);
     });
+
+    it("names the fault that stopped a missed-turn replay in the held-country error", async () => {
+      const { mock, accounts, treasuries, run } = fixture();
+      mock.collection("resetDepartmentAccounts").bulkWrite.mockRejectedValueOnce(new Error("boom"));
+      await expect(run()).rejects.toThrow("boom");
+      // The treasury booked turn 2 but its payment receipt is unreadable, so the
+      // replay cannot pay the departments for the turn they are owed.
+      Reflect.deleteProperty(treasuries[0]!, "lastPaidByClaim");
+      await expect(run({ gameState: { ...state, currentTurn: 3 }, turn: 4 })).rejects.toThrow(
+        /held US \(2 of 3 settled\): US: V2 cash receipt skipped a turn: US settled through 2, settling 4 \(opened at \d+\); missed-turn recovery failed with: V2 cash replay is missing its payment receipt/
+      );
+      // The held country keeps its books untouched; the healthy ones settle.
+      expect(treasuries[0]!.settledThroughTurn).toBe(2);
+      expect(accounts[0]!.accruedThroughTurn).toBe(1);
+      expect(treasuries.slice(1).every((row) => row.settledThroughTurn === 4)).toBe(true);
+      expect(accounts.slice(1).every((row) => row.accruedThroughTurn === 4)).toBe(true);
+    });
   });
 });
 
