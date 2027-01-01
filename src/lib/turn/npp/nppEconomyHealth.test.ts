@@ -15,7 +15,7 @@ import {
   type LoopCompany,
   type LoopOptions,
   type LoopTurn,
-} from "./__tests__/nppEconomyLoop";
+} from "./__tests__/__fixtures__/nppEconomyLoop";
 import { TRIAL_REOPEN_COOLDOWN_TURNS, TRIAL_REOPEN_TURNS } from "./rules/trialReopen";
 
 const DAY = 24;
