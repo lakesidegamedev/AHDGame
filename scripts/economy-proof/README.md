@@ -46,6 +46,7 @@ support and moderation data. Without it, use fresh worlds only. Refresh with
 | Does this one rule behave?             | `npm run game:rule -- test.json`        | `game_rule_test`                 | seconds              |
 | What will this do to the next market?  | `npm run economy:quick -- spec.json`    | `economy_quick_check`            | about a minute       |
 | Where are prices going?                | `npm run economy:path -- '{"turns":6}'` | `economy_price_path`             | half a minute a turn |
+| Who wins the next elections?           | `npm run economy:votes`                 | `election_forecast`              | under a minute       |
 | Can a forecast be trusted?             | `npm run economy:scoreboard`            | `forecast_scoreboard`            | seconds              |
 | What drives this figure?               | none                                    | `economy_query`, `economy_model` | seconds              |
 | Is the claim proven?                   | `npm run economy:proof -- spec.json`    | `economy_proof_start`            | an hour or more      |
@@ -63,6 +64,15 @@ capacity already ordered carry over, and opening cash is held steady. Paths are 
 and marked against the turns that follow. Over two turns it missed by 0.2% and 0.6%,
 against 0.8% and 1.9% for guessing no change. Nothing is known yet about longer paths.
 Give it `from` and a past turn to start from a kept copy and be marked straight away.
+
+**The election forecast** calls every open race from the live game as it is now, and plays
+no turns. Where voting is under way it carries the count to the end. Where it is not, it
+copies the few tables the vote reads, then has the game's own code close the primaries and
+count votes on what voters think today. The chance beside each winner is how often a lead
+of that size held in past races. It cannot know what players will do next, so a forecast
+made before voting opens is at its surest. Each one is kept and marked against the real
+result, and against the guess that the same party wins again. Name a branch in `ref` to see
+who a change to the voting rules would elect.
 
 **The scoreboard** replays every way of forecasting from past turns and compares it with
 the plainest guess: nothing changes. The long view shows a projection only for a figure and

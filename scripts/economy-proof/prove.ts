@@ -75,7 +75,10 @@ export function availableGigabytes(): number {
 }
 
 /** Runs one job against the engine in `source`, in its own process. */
-export function runWorker(source: string, job: ProofJob, log: string): Promise<void> {
+export const runWorker = (source: string, job: ProofJob, log: string) =>
+  runScript("worker.ts", source, job, log);
+
+export function runScript(script: string, source: string, job: object, log: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const output = createWriteStream(log);
     const child = spawn(
@@ -83,7 +86,7 @@ export function runWorker(source: string, job: ProofJob, log: string): Promise<v
         path.join(REPOSITORY, "node_modules/tsx/dist/cli.mjs"),
         "--tsconfig",
         path.join(source, "tsconfig.json"),
-        path.join(__dirname, "worker.ts"),
+        path.join(__dirname, script),
         JSON.stringify(job)
       ),
       {

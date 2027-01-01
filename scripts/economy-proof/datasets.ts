@@ -271,6 +271,48 @@ async function* candidates(db: Db): AsyncIterable<Row> {
   }
 }
 
+/** The count in every race after each turn of voting. */
+async function* raceVotes(db: Db, from: number, to: number): AsyncIterable<Row> {
+  const races = await db
+    .collection("elections")
+    .find({ endTurn: { $gte: from }, startTurn: { $lte: to } }, { projection: { _id: 1 } })
+    .toArray();
+  const cursor = db
+    .collection("electionVoteTallies")
+    .find(
+      { electionId: { $in: races.map((race) => race._id) } },
+      {
+        projection: {
+          electionId: 1,
+          candidateParties: 1,
+          "turnSnapshots.turn": 1,
+          "turnSnapshots.cumulativeVotes": 1,
+          "turnSnapshots.seatsEstimate": 1,
+        },
+      }
+    )
+    .batchSize(200);
+  for await (const tally of cursor) {
+    // Votes can be counted in two parts of a turn. The later one holds the whole turn.
+    const counts = new Map(
+      ((tally.turnSnapshots ?? []) as Document[]).map((count) => [count.turn, count])
+    );
+    for (const count of counts.values()) {
+      if (!(count.turn >= from && count.turn <= to)) continue;
+      const votes = (count.cumulativeVotes ?? {}) as Record<string, number>;
+      for (const [id, total] of Object.entries(votes))
+        yield {
+          turn: number(count.turn),
+          race: String(tally.electionId),
+          candidate: id,
+          party: text(tally.candidateParties?.[id]),
+          votes: number(total),
+          seats: number(count.seatsEstimate?.[id]),
+        };
+    }
+  }
+}
+
 /** How each AI politician was pulled on a bill, and how they voted. */
 async function* legislature(db: Db): AsyncIterable<Row> {
   for await (const row of db.collection("nppVotePredictions").find(
@@ -352,6 +394,12 @@ const DATASETS: Record<string, Dataset> = {
     about: "Every candidate in every decided race: votes, share, rank, party, player or AI.",
     perFile: null,
     read: (db) => candidates(db),
+  },
+  raceVotes: {
+    about:
+      "The count in every race after each turn of voting: votes so far, and seats where a race has several. Join race to elections.id.",
+    perFile: 200,
+    read: raceVotes,
   },
   legislature: {
     about: "The pressures on each AI politician for each bill, and the vote they cast.",

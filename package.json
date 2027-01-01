@@ -91,6 +91,7 @@
     "economy:learn": "tsx scripts/economy-proof/trackRecord.ts",
     "economy:data": "tsx scripts/economy-proof/datasets.ts",
     "economy:path": "tsx scripts/economy-proof/pricePath.ts",
+    "economy:votes": "tsx scripts/economy-proof/votes.ts",
     "economy:scoreboard": "tsx scripts/economy-proof/scoreboard.ts",
     "game:rule": "tsx scripts/economy-proof/ruleTest.ts",
     "game:scan": "tsx scripts/economy-proof/scan.ts",

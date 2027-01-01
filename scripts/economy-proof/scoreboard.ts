@@ -1,7 +1,9 @@
 /** How each way of forecasting has done against "nothing changes". */
 import { keptTurns } from "./keptWorlds";
 import { markPaths } from "./pricePath";
+import { raceMarks, readRaces } from "./races";
 import { scoreForecasts, shownProjection, type Score } from "./rules/scoreboardRules";
+import { voteMarks } from "./votes";
 import { projectMetric, readMemory, readReplays, records } from "./trackRecord";
 
 const short = (value: number) => Number(value.toPrecision(3));
@@ -26,7 +28,7 @@ export async function scoreboard() {
     );
     return good.length > 0 ? [{ metric, turnsAhead: good.map((score) => score.ahead) }] : [];
   });
-  const marks = await markPaths();
+  const [marks, races] = await Promise.all([markPaths(), readRaces()]);
   // Several paths from one turn are one piece of evidence, so the newest stands for it.
   const newest = new Map(marks.map((mark) => [`${mark.start}|${mark.ahead}`, mark]));
   const paths = [...newest.values()].map((mark) => ({
@@ -46,6 +48,11 @@ export async function scoreboard() {
       scores: lines(scoreForecasts(rows)),
       figuresThatPass: passing,
       figuresTried: metrics.length,
+    },
+    electionsDuringVoting: raceMarks(races),
+    electionsBeforeVoting: {
+      what: "election_forecast, races whose voting had not opened",
+      scores: voteMarks(races),
     },
     pastTurnsToStartFrom: keptTurns(),
   };

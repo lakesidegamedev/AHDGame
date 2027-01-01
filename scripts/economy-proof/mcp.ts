@@ -25,6 +25,7 @@ import { scanGame, scanSchema } from "./scan";
 import { describeData, modelSchema, querySchema, runModel, runQuery } from "./statistics";
 import { folder, readJson, REPOSITORY, writeJson } from "./store";
 import { longViewShown, scoreboard } from "./scoreboard";
+import { voteSchema } from "./votes";
 import { addLesson } from "./trackRecord";
 
 const idSchema = z.object({
@@ -68,7 +69,10 @@ const MOST_AT_ONCE = 2;
 
 const isQuick = (id: string) => id.startsWith("quick-");
 const isPath = (id: string) => id.startsWith("path-");
-const isShort = (id: string) => isQuick(id) || isPath(id);
+const isVotes = (id: string) => id.startsWith("votes-");
+const isShort = (id: string) => isQuick(id) || isPath(id) || isVotes(id);
+const scriptOf = (id: string) =>
+  isQuick(id) ? "quick.ts" : isPath(id) ? "pricePath.ts" : isVotes(id) ? "votes.ts" : "prove.ts";
 
 /** Starts the job on its own, so it outlives this server and the call that asked for it. */
 function launch(id: string, request: string) {
@@ -83,9 +87,9 @@ function launch(id: string, request: string) {
     process.execPath,
     [
       path.join(REPOSITORY, "node_modules/tsx/dist/cli.mjs"),
-      path.join(__dirname, isQuick(id) ? "quick.ts" : isPath(id) ? "pricePath.ts" : "prove.ts"),
+      path.join(__dirname, scriptOf(id)),
       request,
-      isQuick(id) || isPath(id) ? directory : id,
+      isShort(id) ? directory : id,
     ],
     { cwd: REPOSITORY, detached: true, stdio: ["ignore", log, log] }
   );
@@ -112,7 +116,7 @@ const refreshSchema = z
   .strict();
 
 /** Holds the call open for a short job, then hands back its id if it is still going. */
-async function shortJob(kind: "quick" | "path", spec: unknown) {
+async function shortJob(kind: "quick" | "path" | "votes", spec: unknown) {
   const id = `${kind}-${randomUUID().slice(0, 8)}`;
   const file = path.join(folder("runs", id), "spec.json");
   writeJson(file, spec);
@@ -203,6 +207,12 @@ const tools = {
     schema: pathSchema,
     run: (spec: unknown) => shortJob("path", spec),
   },
+  election_forecast: {
+    description:
+      "Who wins every open election, from the live game as it is now, in under a minute and without playing a turn. Gives each race's winner with a chance, and seats by party for each chamber. Where voting has not opened, the game's own rules close the primaries and count votes on what voters think today. Narrow it with country, kind or within (turns). Try a branch or pull request (ref) or gameConfig settings (config) to see who a change to the voting rules would elect. Each plain forecast is kept and marked once its races are decided.",
+    schema: voteSchema,
+    run: (spec: unknown) => shortJob("votes", spec),
+  },
   economy_long_view: {
     description:
       "Where live figures are heading over 1, 6, 24 and 72 turns, as ranges. 72 turns is three days. A projection is only shown where it has beaten guessing that nothing changes. Everywhere else expected is null and the range is how far the figure usually moves.",
@@ -211,7 +221,7 @@ const tools = {
   },
   forecast_scoreboard: {
     description:
-      "How well each way of forecasting has really done, replayed from past turns and compared with guessing that nothing changes. Look here before you trust or quote any forecast. Also lists the past turns a price path can start from.",
+      "How well each way of forecasting has really done, replayed from past turns and compared with guessing that nothing changes, or that the same party wins again. Look here before you trust or quote any forecast. Also lists the past turns a price path can start from.",
     schema: empty,
     run: scoreboard,
   },
