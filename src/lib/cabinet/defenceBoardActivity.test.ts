@@ -93,18 +93,19 @@ describe("loadRecentBoardActivity", () => {
     expect(row.lateFee).toBe(240);
   });
 
-  it("flags a live order that is already past its deadline", async () => {
+  it("flags a live order that is already past its deadline and carries any charged fee", async () => {
     const [row] = await loadRecentBoardActivity(
       stubDb({
         offers: [offer()],
         corporations: [corporation],
-        contracts: [contract({ status: "active", completedTurn: undefined })],
+        contracts: [contract({ status: "active", completedTurn: undefined, lateFee: 160 })],
       }),
       "US",
       13
     );
     expect(row.outcome).toBe("overdue");
     expect(row.lateTurns).toBe(3);
+    expect(row.lateFee).toBe(160);
   });
 
   it("shows a withdrawn posting as one nobody signed", async () => {
@@ -126,13 +127,18 @@ describe("loadRecentBoardActivity", () => {
     expect(row.corporationName).toBeUndefined();
   });
 
-  it("keeps a cancelled order distinct from a late one", async () => {
+  it("keeps a cancelled order distinct from a late one while surfacing prior fees", async () => {
     const [row] = await loadRecentBoardActivity(
       stubDb({
         offers: [offer()],
         corporations: [corporation],
         contracts: [
-          contract({ status: "cancelled", completedTurn: undefined, dueTurn: undefined }),
+          contract({
+            status: "cancelled",
+            completedTurn: undefined,
+            dueTurn: undefined,
+            lateFee: 240,
+          }),
         ],
       }),
       "US",
@@ -140,5 +146,6 @@ describe("loadRecentBoardActivity", () => {
     );
     expect(row.outcome).toBe("cancelled");
     expect(row.lateTurns).toBeUndefined();
+    expect(row.lateFee).toBe(240);
   });
 });

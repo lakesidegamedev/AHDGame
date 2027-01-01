@@ -59,9 +59,23 @@ function activityOutcome(
       };
     }
     case "overdue":
-      return { text: `Overdue, due turn ${posting.dueTurn}`, tone: "text-[var(--warning)]" };
+      return {
+        text: `Overdue, due turn ${posting.dueTurn}${
+          (posting.lateFee ?? 0) > 0
+            ? `, fee ${fmtMoneyAbs(currencySymbol, posting.lateFee ?? 0)}`
+            : ""
+        }`,
+        tone: "text-[var(--warning)]",
+      };
     case "cancelled":
-      return { text: "Order cancelled", tone: "text-[var(--error)]" };
+      return {
+        text: `Order cancelled${
+          (posting.lateFee ?? 0) > 0
+            ? `, fee ${fmtMoneyAbs(currencySymbol, posting.lateFee ?? 0)}`
+            : ""
+        }`,
+        tone: "text-[var(--error)]",
+      };
     case "declined":
       return { text: "Offer declined", tone: "text-muted" };
     case "expired":
