@@ -82,21 +82,23 @@ function cashCountries(input: CashTurnInput) {
 }
 
 export async function settleResetTreasuryCashTurn(input: CashTurnInput) {
-  await recoverMissedCashTurns(input);
-  return settleCashTurnFor(input, cashCountries(input));
+  const replayFailures = await recoverMissedCashTurns(input);
+  return settleCashTurnFor(input, cashCountries(input), replayFailures);
 }
 
 /**
  * A failed step can leave departments unpaid for a receipted turn, and the next
  * run then holds the country, leaving its treasury behind too. Settle those turns
  * first, oldest first. Bond cash belongs to the turn that is running now, so
- * recovered turns carry none.
+ * recovered turns carry none. The fault that stops a country's replay is
+ * returned so the current turn's held-country error names it, not only the log.
  */
-async function recoverMissedCashTurns(input: CashTurnInput): Promise<void> {
+async function recoverMissedCashTurns(input: CashTurnInput): Promise<Map<string, string>> {
   const { db, gameState, turn } = input;
   const countries = cashCountries(input);
   const worldId = gameState.resetWorldId;
-  if (!countries.length || !worldId || turn !== gameState.currentTurn + 1) return;
+  const replayFailures = new Map<string, string>();
+  if (!countries.length || !worldId || turn !== gameState.currentTurn + 1) return replayFailures;
   const filter = { worldId, countryId: { $in: countries } };
   const [treasuries, accounts] = await Promise.all([
     resetNationalTreasuriesCollection<ResetNationalTreasurySnapshot>(db).find(filter).toArray(),
@@ -141,22 +143,27 @@ async function recoverMissedCashTurns(input: CashTurnInput): Promise<void> {
           turn: missed,
         });
       } catch (error) {
-        // The current turn's pass holds this country and reports why.
+        const reason = error instanceof Error ? error.message : String(error);
+        replayFailures.set(country, reason);
+        // The current turn's pass holds this country and reports why; the
+        // recorded reason makes that report name the replay fault too.
         logger.warn("treasury-cash", "Missed cash turn could not be recovered", {
           worldId,
           countryId: country,
           turn: missed,
-          reason: error instanceof Error ? error.message : String(error),
+          reason,
         });
         break;
       }
     }
   }
+  return replayFailures;
 }
 
 async function settleCashTurnFor(
   input: CashTurnInput,
-  countries: ReturnType<typeof cashCountries>
+  countries: ReturnType<typeof cashCountries>,
+  replayFailures: ReadonlyMap<string, string> = new Map()
 ) {
   const { db, gameState, turn, bondFlows } = input;
   if (!countries.length) return { countries: 0, accounts: 0, advanced: 0, replayed: 0 };
@@ -439,6 +446,12 @@ async function settleCashTurnFor(
           appropriatedDemand: effectiveDemand?.get(account._id),
           activeFamilyIds,
           supplyByFamily: supplyByAccount.get(account._id),
+          receiptedAuthority:
+            replaying && account.accruedThroughTurn === turn - 1
+              ? authorityPaid +
+                (next.claimArrears?.[account._id] ?? 0) -
+                (account.unpaidAuthority ?? 0)
+              : undefined,
         });
         if ((result.next.unpaidAuthority ?? 0) !== next.claimArrears?.[account._id])
           throw new Error("Department unpaid authority does not reconcile to treasury");
@@ -456,7 +469,15 @@ async function settleCashTurnFor(
     try {
       planned.push(planCountry(country));
     } catch (error) {
-      held.push({ country, reason: error instanceof Error ? error.message : String(error) });
+      const reason = error instanceof Error ? error.message : String(error);
+      const replay = replayFailures.get(country);
+      held.push({
+        country,
+        reason:
+          replay && !reason.includes(replay)
+            ? `${reason}; missed-turn recovery failed with: ${replay}`
+            : reason,
+      });
     }
   }
   // Freeze cash payments first. If account persistence fails part way through,
@@ -531,6 +552,9 @@ async function settleCashTurnFor(
   }
   await emitCashWitnesses(db, gameState, turn, worldId, advancing);
   if (held.length) {
+    // A single-country pass is a missed-turn replay: report the fault itself.
+    // The aggregate wrapper only names countries, which is noise for one.
+    if (countries.length === 1) throw new Error(held[0]!.reason);
     throw new Error(
       `V2 cash settlement held ${held.map(({ country }) => country).join(", ")} ` +
         `(${planned.length} of ${countries.length} settled): ` +

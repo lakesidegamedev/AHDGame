@@ -901,6 +901,34 @@ describe("v2 treasury and paid Cabinet turn integration", () => {
       expect(accounts.every((row) => row.accruedThroughTurn === 4)).toBe(true);
     });
 
+    // Turn 1071 in production: Canada raised two departments while their pay was overdue.
+    it.each([
+      ["raised", 960, 20],
+      ["lowered", 240, 5],
+    ])(
+      "delivers an old receipt after the department budget was %s",
+      async (_change, annual, perTurn) => {
+        const { mock, accounts, treasuries, run } = fixture();
+        const deliver = mock.collection("resetDepartmentAccounts").bulkWrite;
+        deliver.mockRejectedValueOnce(new Error("boom"));
+        await expect(run()).rejects.toThrow("boom");
+        accounts[0]!.annualAuthority = annual;
+        accounts[0]!.familyAnnualDemand = { L18: annual };
+        deliver.mockClear();
+
+        await run({ gameState: { ...state, currentTurn: 3 }, turn: 4 });
+
+        const paid = deliver.mock.calls.flatMap((call: unknown[]) =>
+          (call[0] as CashWrite<ResetDepartmentAccountSnapshot>[])
+            .filter((op) => op.updateOne.filter._id === "US:health")
+            .map((op) => op.updateOne.update.$set!.lastAuthorityPaid)
+        );
+        expect(paid).toEqual([10, perTurn, perTurn]);
+        expect(accounts[0]).toMatchObject({ accruedThroughTurn: 4, unpaidAuthority: 0 });
+        expect(treasuries[0]!.settledThroughTurn).toBe(4);
+      }
+    );
+
     it("recovers a 16-turn gap without double-paying the receipted turn or replaying bond flows", async () => {
       const { mock, accounts, treasuries, budgets, run } = fixture();
       // 10/turn revenue matches 10/turn authority so each recovered turn leaves cash unchanged.
@@ -968,6 +996,23 @@ describe("v2 treasury and paid Cabinet turn integration", () => {
       ).rejects.toThrow(/skipped a turn/);
       expect(held.treasuries[0]!.settledThroughTurn).toBe(2);
       expect(held.accounts[0]!.accruedThroughTurn).toBe(1);
+    });
+
+    it("names the fault that stopped a missed-turn replay in the held-country error", async () => {
+      const { mock, accounts, treasuries, run } = fixture();
+      mock.collection("resetDepartmentAccounts").bulkWrite.mockRejectedValueOnce(new Error("boom"));
+      await expect(run()).rejects.toThrow("boom");
+      // The treasury booked turn 2 but its payment receipt is unreadable, so the
+      // replay cannot pay the departments for the turn they are owed.
+      Reflect.deleteProperty(treasuries[0]!, "lastPaidByClaim");
+      await expect(run({ gameState: { ...state, currentTurn: 3 }, turn: 4 })).rejects.toThrow(
+        /held US \(2 of 3 settled\): US: V2 cash receipt skipped a turn: US settled through 2, settling 4 \(opened at \d+\); missed-turn recovery failed with: V2 cash replay is missing its payment receipt/
+      );
+      // The held country keeps its books untouched; the healthy ones settle.
+      expect(treasuries[0]!.settledThroughTurn).toBe(2);
+      expect(accounts[0]!.accruedThroughTurn).toBe(1);
+      expect(treasuries.slice(1).every((row) => row.settledThroughTurn === 4)).toBe(true);
+      expect(accounts.slice(1).every((row) => row.accruedThroughTurn === 4)).toBe(true);
     });
   });
 });
