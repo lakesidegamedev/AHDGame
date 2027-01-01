@@ -16,7 +16,7 @@
  * per-turn key, so a retried turn cannot charge a borrower twice.
  */
 
-import type { Db, ObjectId } from "mongodb";
+import type { Db, Document, ObjectId } from "mongodb";
 import { lifecycleStage, stageAllows } from "@/lib/banking/rules/lifecycle";
 import type { Corporation } from "@/lib/db/types/corporation";
 import type { BankCharterHistoryEntry, BankLoan } from "@/lib/db/types/bank";
@@ -28,6 +28,7 @@ import { loadBankingPolicy } from "@/lib/banking/policy";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { loadResetTreasuryCashTargets } from "@/lib/resetFinance/treasuryTarget";
 import { depositInsuranceFundsCollection } from "@/lib/db/repositories/depositInsuranceFunds";
+import { moneyMoveTargetsCollection } from "@/lib/db/repositories/moneyMoveTargets";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { logWarning } from "@/lib/utils/errorLog";
 import { getBankId } from "@/lib/centralBank/helpers";
@@ -376,9 +377,10 @@ type DeadBankLoanPrefetchState = {
 /** Read a destination's current cash, the other side of a household debit. */
 export async function readMoneyTargetBalance(db: Db, target: MoneyTarget): Promise<number> {
   if (!target.filter || typeof target.filter !== "object") return 0;
-  const row = await db
-    .collection(target.collection)
-    .findOne(target.filter as never, { projection: { [target.path]: 1 } });
+  const row = await moneyMoveTargetsCollection<Document>(db, target.collection).findOne(
+    target.filter as never,
+    { projection: { [target.path]: 1 } }
+  );
   let value: unknown = row;
   for (const part of target.path.split(".")) {
     if (value && typeof value === "object") value = (value as Record<string, unknown>)[part];
