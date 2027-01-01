@@ -535,8 +535,9 @@ export interface DeliveryForecast {
  * A projection, not a promise: it names the turn rather than a verdict, so a supplier can
  * see the deadline approaching while there is still time to add a production line. Banked
  * sub-lot output counts as a turn of progress because it ships on the next delivery turn
- * whatever the rate. With no rate the order never finishes, and no fee is quoted: the fee
- * is only ever settled at completion.
+ * whatever the rate. With no rate the order never finishes, and no fee is quoted here;
+ * if the plant switched away from the contracted item, late fees accrue directly each turn
+ * once past the deadline.
  */
 export function deliveryForecast(input: {
   lotsOrdered: number;

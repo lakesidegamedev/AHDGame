@@ -124,6 +124,7 @@ import { resetResidueTurnRefusal } from "@/lib/admin/resetContract/rules/residue
 import { serverEnv } from "@/lib/config/read";
 import { workerConfig } from "@/lib/config/worker";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+import { recordSwitchChanges } from "@/lib/gameConfig/recordSwitchChanges";
 import { TurnPreflightBlockedError } from "@/lib/turn/preflight/blockedError";
 import { scanTurnPreflight } from "@/lib/turn/preflight/scan";
 import { turnLogsCollection } from "@/lib/db/repositories/turnLogs";
@@ -477,13 +478,15 @@ async function processTurnImpl(
     // One read of the selector per turn, before any phase runs. A resume pins the
     // engine recorded by the holder that died, so config can only choose the engine
     // for the NEXT turn — never for a turn that is already in progress.
-    if (!resumedFromCrash)
+    if (!resumedFromCrash) {
       await startFreshJournal(
         db,
         resilienceStageOf(config),
         gameState.currentTurn + 1,
         gameState.worldEpochId
       );
+      await recordSwitchChanges(db, config, gameState.currentTurn + 1);
+    }
     const engineResolution = selectEngineForAttempt({
       configured: config?.turnEngineVersion,
       inFlightEngine: gameState.processingEngine,

@@ -164,7 +164,7 @@ describe("money mirror policy", () => {
     expect(db.collectionMocks.actionAuditLog.insertMany).not.toHaveBeenCalled();
   });
 
-  it("keeps a system supply-agreement settlement for the related-party check", async () => {
+  it("drops a system supply-agreement settlement now that the anomaly scan ignores it", async () => {
     const { runInAuditContext } = await import("@/lib/observability/context");
     runInAuditContext(
       "turn:400:corporationTurn",
@@ -173,9 +173,7 @@ describe("money mirror policy", () => {
     );
 
     await flushRecordAuditBufferForTest();
-    const [docs] = db.collectionMocks.actionAuditLog.insertMany.mock.calls[0];
-    expect(docs).toHaveLength(1);
-    expect(docs[0]).toMatchObject({ action: "corp.supply_agreement" });
+    expect(db.collectionMocks.actionAuditLog.insertMany).not.toHaveBeenCalled();
   });
 
   it("keeps a player action on the same tx type", async () => {

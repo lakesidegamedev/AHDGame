@@ -258,6 +258,18 @@ describe("ArsenalTab requirements board", () => {
     expect(screen.getByText(/Delivered 2 turns late, fee/)).toBeTruthy();
   });
 
+  it("shows fees already charged on overdue and cancelled orders", () => {
+    setup({
+      board: [],
+      boardActivity: [
+        activity({ _id: "a1", outcome: "overdue", dueTurn: 12, lateTurns: 3, lateFee: 6_000 }),
+        activity({ _id: "a2", outcome: "cancelled", lateFee: 2_000 }),
+      ],
+    });
+    expect(screen.getByText(/Overdue, due turn 12, fee/)).toBeTruthy();
+    expect(screen.getByText(/Order cancelled, fee/)).toBeTruthy();
+  });
+
   it("shows a withdrawn posting as nobody having signed it", () => {
     setup({
       board: [],
