@@ -60,8 +60,8 @@ import { loadEnactedAnnualBudgets } from "@/lib/budget/annualBudgetRecords";
 import { isAnnualAppropriationCountry } from "@/lib/budget/rules/annualAppropriations";
 import { planAnnualDepartmentAppropriations } from "./rules/annualDepartmentAppropriations";
 
-/** Most missed turns paid out automatically; a longer gap needs a person. */
-const MAX_RECOVERY_TURNS = 12;
+/** Most missed turns paid out automatically (one real-world day); a longer gap needs a person. */
+const MAX_RECOVERY_TURNS = 24;
 
 type CashTurnInput = {
   db: Db;
