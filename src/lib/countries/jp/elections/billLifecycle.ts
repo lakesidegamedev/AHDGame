@@ -23,7 +23,9 @@ const notifyJPSponsor: SponsorNotifier = async (db: Db, bill: Bill, status: Bill
     status === "active"
       ? "Your cabinet bill passed review and enters the Shugiin for debate."
       : status === "active_other"
-        ? "Your bill passed the Shugiin and moves to the Sangiin."
+        ? bill.originChamber === "sangiin"
+          ? "Your bill passed the Sangiin and moves to the Shugiin."
+          : "Your bill passed the Shugiin and moves to the Sangiin."
         : status === "override_shugiin"
           ? "Your bill was rejected by the Sangiin. The Shugiin may attempt a 2/3 override."
           : status === "signed"
@@ -55,8 +57,8 @@ const notifyJPSponsor: SponsorNotifier = async (db: Db, bill: Bill, status: Bill
 /**
  * Japan Diet national lifecycle:
  *  - cabinet_review: cabinet vote of player-held positions, simple majority; pass re-enters Shūgiin (active, fresh vote), fail to failed.
- *  - active (Shūgiin): pass advances to Sangiin (active_other), fail to failed.
- *  - active_other (Sangiin): pass to signed (no executive veto); reject routes by origin: sangiin-origin to failed, Shūgiin/cabinet-origin to override_shugiin (fresh Shūgiin vote, whip records cleared).
+ *  - active (origin chamber): pass advances to the other chamber (active_other), fail to failed.
+ *  - active_other (second chamber): pass to signed (no executive veto); reject routes by origin: sangiin-origin to failed, Shūgiin/cabinet-origin to override_shugiin (fresh Shūgiin vote, whip records cleared).
  *  - override_shugiin: 2/3 of Shūgiin votes cast; pass to signed, fail to failed.
  * Frozen while JP government is forming. Votes scoped to current seat holders.
  */
@@ -104,7 +106,8 @@ export const JP_NATIONAL_CONFIG: BillLifecycleConfig = {
         b.originChamber === "sangiin" ? "fail" : { toStatus: "override_shugiin" },
       onPassStatus: "signed",
       votingDurationHours: VOTING_HOURS,
-      chamberOnEnter: () => "sangiin",
+      // The second chamber is the one the bill did not start in.
+      chamberOnEnter: (b) => (b.originChamber === "sangiin" ? "shugiin" : "sangiin"),
     },
     {
       kind: "chamberVote",
