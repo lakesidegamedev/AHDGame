@@ -41,7 +41,7 @@ test.describe("Page load performance (public)", () => {
     const ms = await timeUntilReady(page, "/map", async () => {
       await expect(page).toHaveURL(/\/map/);
       await expect(
-        page.getByText(/Party Organization|Political Lean|Government Approval|Loading/i)
+        page.getByText(/Party Organization|Political Lean|Government Approval|Loading/i).first()
       ).toBeVisible({ timeout: 15_000 });
     });
     expect(ms).toBeLessThan(BUDGET.heavy);
@@ -189,7 +189,7 @@ test.describe("Navigation Timing API (sanity)", () => {
   test("map route exposes finite NavigationTiming duration", async ({ page }) => {
     await page.goto("/map");
     await expect(
-      page.getByText(/Party Organization|Political Lean|Government Approval|Loading/i)
+      page.getByText(/Party Organization|Political Lean|Government Approval|Loading/i).first()
     ).toBeVisible({ timeout: 15_000 });
 
     const durationMs = await page.evaluate(() => {
