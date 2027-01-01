@@ -411,6 +411,57 @@
           "governance": "Regierung und Rechte",
           "defense": "Verteidigung und Diplomatie"
         }
+      },
+      "regions": {
+        "labels": "Regionen beschriften",
+        "search": "Region suchen",
+        "searchPlaceholder": "Region suchen...",
+        "allStates": "Alle Regionen",
+        "inspect": "Detailansicht der Region",
+        "select": "Wähle eine Region aus",
+        "selectHint": "Klicke auf die Karte oder nutze die Suche oben. Bewege den Mauszeiger über eine Region, um eine Kurzinfo zu sehen.",
+        "openState": "Seite der Region öffnen",
+        "state": "Region",
+        "noResults": "Keine Regionen entsprechen deiner Suche.",
+        "states": "Regionen",
+        "meanNote": "Ungewichteter Durchschnitt der Regionen mit Zustimmungsdaten.",
+        "compare": "Regionen vergleichen",
+        "moreHolders": "{count} weitere in der Detailansicht",
+        "ranking": "Rangliste der Regionen",
+        "populationRank": "Bevölkerung nach Region",
+        "houseNote": "Besetzte Sitze im Repräsentantenhaus nach Partei. Unbesetzte Sitze zählen nicht. Grau markierte Regionen haben einen Gleichstand in der Delegation oder keine besetzten Sitze. Bewege den Mauszeiger darüber, um die Verteilung zu sehen.",
+        "populationNote": "Bevölkerung der derzeit zum Land gehörenden Regionen.",
+        "representationNote": "Jeder Region zugeteilte Sitze im Repräsentantenhaus.",
+        "briefing": "Kurzinfo zur Region",
+        "approvalDistribution": "Verteilung der Zustimmung nach Region",
+        "description": {
+          "population": "Bevölkerung der aktuellen Regionen",
+          "representation": "Jeder Region zugeteilte Sitze im Repräsentantenhaus",
+          "house": "Stärkste Partei in der Delegation jeder Region im Repräsentantenhaus",
+          "senate": "Zwei Senatssitze pro Region in geteilter Ansicht",
+          "governor": "Partei des amtierenden Gouverneurs in jeder Region",
+          "partyOrg": "Stärkste Parteiorganisation in jeder Region",
+          "voterRegistration": "Partei mit den meisten registrierten Wählern in jeder Region",
+          "approval": "Zustimmung zur Regierung in den Regionen",
+          "resources": "Förderkapazität und Zugang zu Rohstoffen nach Region",
+          "sectorBonuses": "Boni auf die Gewinnmargen im Primärsektor nach Region",
+          "logistics": "Frachtkapazität und Auslastung in den Regionen",
+          "electoralAllocation": "Aktuelle Verteilung der Wahlleutestimmen. Die Beschriftung zeigt das Stimmengewicht jeder Region unabhängig vom Ergebnis der Präsidentschaftswahl."
+        },
+        "selected": "Details zur Region",
+        "metricsView": {
+          "loadError": "Die Kennzahlen der Regionen konnten nicht geladen werden.",
+          "loading": "Kennzahlen der Regionen werden geladen...",
+          "empty": "Für die Regionen liegen noch keine Kennzahlen vor.",
+          "measuredNote": "Aktuelle Daten der Regionen aus dem Spiel.",
+          "coverage": "Daten für {count} von {total} Regionen",
+          "selectState": "Wähle eine Region aus",
+          "inspectHint": "Wähle eine Region auf der Karte oder in der Tabelle, um ihren Wert zu sehen und sie mit einer anderen Region zu vergleichen.",
+          "chooseState": "Region auswählen",
+          "median": "Median der Regionen",
+          "distribution": "Verteilung der Regionen",
+          "bin": "{count} Regionen: {low} bis {high}"
+        }
       }
     },
     "presidentialRunoff": {

@@ -736,12 +736,15 @@ export function closeCorporationAccount(context: ProcessCorporationAccountStageC
         context.corp.ceoType === "imperial"
           ? `imperial:${context.corp.ceoId.toString()}`
           : context.corp.ceoId.toString();
-      (0, context.context.addToPaymentMap)(
+      const paid = (0, context.context.addToPaymentMap)(
         context.context.ceoSalaryPayments,
         key,
         context.actualCeoSalary,
         context.corp.countryId
       );
+      // The payment map is keyed by recipient, so keep the payer on the snapshot.
+      const snapshot = context.context.corpSnapshots.at(-1);
+      if (paid && snapshot) snapshot.ceoSalaryPaid = { recipientKey: key, ...paid };
     }
   }
 }

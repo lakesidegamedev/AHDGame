@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useEffect } from "react";
 import dynamic from "next/dynamic";
-import { useTranslations } from "next-intl";
+import { useAtlasText } from "./useAtlasText";
 import { MetricsMap } from "./MetricsMap";
 import { AtlasTooltip, AtlasInspector, AtlasBreakdown } from "./AtlasPanels";
 import { ATLAS_STORAGE_KEY, readAtlasPreferences, type AtlasView } from "./atlasModel";
@@ -181,7 +181,7 @@ export function USMapWithModes({
   regionMode?: "full" | "rp";
 }) {
   const isRpMode = regionMode === "rp";
-  const t = useTranslations("elections.atlas");
+  const t = useAtlasText();
   const [section, setSection] = useState<"politics" | "metrics">("politics");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [view, setView] = useState<AtlasView>("atlas");

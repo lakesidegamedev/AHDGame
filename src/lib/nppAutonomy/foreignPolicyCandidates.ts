@@ -337,7 +337,7 @@ export function bilateralCandidates(
           )
         );
       }
-      if (!outgoingEmbargo) {
+      if (!outgoingEmbargo && !context.embargoCooldownTargets.has(target)) {
         choices.push(
           candidate(
             "impose_embargo",
