@@ -1,9 +1,9 @@
 /** Every race the game has counted votes in. */
 import type { Race, Standing } from "./rules/raceRules";
-import { runRows } from "./statistics";
+import { pastWorlds, runRows } from "./statistics";
 
-async function table(sql: string): Promise<Record<string, unknown>[]> {
-  const { columns, rows } = await runRows(sql);
+async function table(sql: string, data?: string): Promise<Record<string, unknown>[]> {
+  const { columns, rows } = await runRows(sql, data);
   return rows.map((row) => Object.fromEntries(columns.map((name, i) => [name, row[i]])));
 }
 
@@ -19,8 +19,8 @@ type Count = [string, string | null, number | null, number | null];
 export const seatOf = (row: Record<string, unknown>) =>
   String(row.seatId ?? `${row.countryId}|${row.electionType}|${row.state}`);
 
-export async function readRaces(): Promise<Race[]> {
-  const [counts, races] = await Promise.all([table(COUNTS), table(RACES)]);
+export async function readRaces(data?: string): Promise<Race[]> {
+  const [counts, races] = await Promise.all([table(COUNTS, data), table(RACES, data)]);
   const about = new Map(races.map((row) => [String(row.id), row]));
   const built = new Map<string, { standings: Standing[]; party: Map<string, string> }>();
   for (const row of counts) {
@@ -55,3 +55,21 @@ export async function readRaces(): Promise<Race[]> {
 }
 
 export const percent = (value: number) => Number((value * 100).toFixed(1));
+
+/** Long enough ago that every race here comes after them. */
+const LONG_AGO = 1_000_000;
+
+/** Finished races of worlds that are over. How votes move carried from one world to the next. */
+export async function readPastRaces(): Promise<Race[]> {
+  const worlds = await Promise.all(pastWorlds().map((data) => readRaces(data)));
+  return worlds.flatMap((races, world) =>
+    races
+      .filter((race) => race.finished)
+      .map((race) => ({
+        ...race,
+        // Its parties are not today's, so they must not be taken to swing together.
+        country: `past${world}-${race.country}`,
+        endTurn: race.endTurn - LONG_AGO * (world + 1),
+      }))
+  );
+}

@@ -17,6 +17,7 @@ import { loadApportionment } from "@/lib/elections/apportionment";
 import { allocateElectoralVotes } from "@/lib/turn/electionCalculations";
 import {
   endingsOf,
+  libraryOf,
   readSeatRules,
   replayFutures,
   ruleHolds,
@@ -24,7 +25,7 @@ import {
   winsOf,
   type SeatRule,
 } from "./futures";
-import { percent, readRaces, seatOf } from "./races";
+import { percent, readPastRaces, readRaces, seatOf } from "./races";
 import {
   candidatesOf,
   chamberOdds,
@@ -275,9 +276,10 @@ export async function forecastVotes(input: unknown, say: (message: string) => vo
   const client = await connectLocal();
   const world = client.db(`econproof_votes_${id}`);
   try {
-    const [{ turn, live }, past, seatRules] = await Promise.all([
+    const [{ turn, live }, past, pastRaces, seatRules] = await Promise.all([
       captureVotes(world, say),
       readRaces(),
+      readPastRaces(),
       readSeatRules(),
     ]);
     if (Object.keys(wanted.config).length > 0)
@@ -339,7 +341,8 @@ export async function forecastVotes(input: unknown, say: (message: string) => vo
     }
     const counted = new Map(ahead.map((tally) => [String(tally.electionId), tally]));
     say("Playing out how votes could still move");
-    const marks = replayFutures(past, seatRules);
+    const races = libraryOf(past, pastRaces);
+    const marks = replayFutures(past, races, seatRules);
     const learned = new Map<number, Past | null>();
     const standing = open.flatMap((election) => {
       const key = String(election._id);
@@ -357,7 +360,7 @@ export async function forecastVotes(input: unknown, say: (message: string) => vo
     const byState = new Map<string, { unit: string; ending: Ending }[]>();
     for (const group of groupBy(standing, (one) => one.from)) {
       const { from } = group[0];
-      if (!learned.has(from)) learned.set(from, learnPast(past, from));
+      if (!learned.has(from)) learned.set(from, learnPast(races, from));
       const library = learned.get(from);
       if (!library) continue;
       const rows = group.flatMap(({ election, tally, race, contest }) => {

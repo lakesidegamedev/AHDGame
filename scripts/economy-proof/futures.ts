@@ -11,6 +11,7 @@ import {
   dice,
   ENDINGS,
   groupOf,
+  lastStretch,
   learnPast,
   playOut,
   rangeOf,
@@ -136,7 +137,7 @@ interface FutureMarks {
 const STARTS = [0, 8, 16] as const;
 const FILE = path.join(HOME, "futures.json");
 /** Raise when the method changes, so old marks are not shown for a new method. */
-const METHOD = 1;
+const METHOD = 2;
 /** Results are known only after the day is over, so the learning stops a day before. */
 const DAY = 24;
 const SMALL_CHAMBER = 8;
@@ -193,13 +194,18 @@ function rangesHeld(played: readonly Played[], widen: number): boolean[] {
   });
 }
 
-function replayFrom(from: number, races: readonly Race[], rules: ReadonlyMap<string, SeatRule>) {
+function replayFrom(
+  from: number,
+  races: readonly Race[],
+  library: readonly Race[],
+  rules: ReadonlyMap<string, SeatRule>
+) {
   const marks: FromMarks = { from, widen: 1, winners: [], biggest: [], seatRanges: [] };
   const tried: WideningDay[] = [];
   const days = [...new Set(races.map((race) => race.endTurn))].sort((a, b) => a - b);
   for (const day of days) {
     const past = learnPast(
-      races.filter((race) => race.endTurn <= day - DAY),
+      library.filter((race) => race.endTurn <= day - DAY),
       from
     );
     if (!past) continue;
@@ -252,16 +258,21 @@ function replayFrom(from: number, races: readonly Race[], rules: ReadonlyMap<str
   return marks;
 }
 
+/** All races worth learning from, here and in worlds that are over. */
+export const libraryOf = (...races: readonly Race[][]) =>
+  races.flat().flatMap((race) => lastStretch(race) ?? []);
+
 /** Every past election day, forecast from what was known then. Kept until more races end. */
 export function replayFutures(
   races: readonly Race[],
+  library: readonly Race[],
   rules: ReadonlyMap<string, SeatRule>
 ): FromMarks[] {
   const usable = races.filter((race) => race.finished && race.standings.length === VOTING_TURNS);
-  const key = `${METHOD}|${usable.length}|${Math.max(0, ...usable.map((race) => race.endTurn))}`;
+  const key = `${METHOD}|${library.length}|${usable.length}|${Math.max(0, ...usable.map((race) => race.endTurn))}`;
   const kept = readJson<FutureMarks>(FILE);
   if (kept?.key === key) return kept.marks;
-  const marks = STARTS.map((from) => replayFrom(from, usable, rules));
+  const marks = STARTS.map((from) => replayFrom(from, usable, library, rules));
   writeJson(FILE, { key, marks } satisfies FutureMarks);
   return marks;
 }

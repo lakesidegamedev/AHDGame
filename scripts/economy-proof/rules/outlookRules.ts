@@ -149,7 +149,9 @@ export class Teacher {
 
   constructor(
     private tracks: readonly Track[],
-    private ahead: number
+    private ahead: number,
+    /** The same figure in worlds that are over. Their misses can only make ranges wider. */
+    private elsewhere: readonly Teacher[] = []
   ) {
     const last = Math.max(0, ...tracks.map((track) => track.values.length - 1));
     for (let turn = FIRST_LESSON; turn + ahead <= last; turn += LEARN_EVERY) {
@@ -202,13 +204,16 @@ export class Teacher {
         best = i;
       }
     });
-    const off = over.flatMap((lesson) => lesson.errors[best]);
     // A range always includes the figure it surrounds.
-    return {
-      method: METHODS[best] ?? STAY,
-      low: Math.min(0, quantile(off, (1 - AIM) / 2)),
-      high: Math.max(0, quantile(off, (1 + AIM) / 2)),
-    };
+    let low = 0;
+    let high = 0;
+    for (const lessons of [over, ...this.elsewhere.map((teacher) => teacher.lessons)]) {
+      const off = lessons.flatMap((lesson) => lesson.errors[best]);
+      if (off.length === 0) continue;
+      low = Math.min(low, quantile(off, (1 - AIM) / 2));
+      high = Math.max(high, quantile(off, (1 + AIM) / 2));
+    }
+    return { method: METHODS[best] ?? STAY, low, high };
   }
 
   /** Past ranges that proved too narrow make the next ones wider, never narrower. */

@@ -1,6 +1,6 @@
 /** Sends queries and regressions to the estimator, and remembers which were asked. */
 import { spawn } from "node:child_process";
-import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { PYTHON } from "./datasets";
@@ -25,15 +25,14 @@ export const modelSchema = z
   })
   .strict();
 
-function ask(request: object): Promise<Record<string, unknown>> {
+function ask(request: object, data = folder("data")): Promise<Record<string, unknown>> {
   if (!existsSync(PYTHON))
     throw new Error("The statistics tools are not installed. Run scripts/economy-proof/setup.sh");
   return new Promise((resolve, reject) => {
-    const child = spawn(
-      PYTHON,
-      ["-I", path.join(__dirname, "stats", "estimate.py"), "run", folder("data")],
-      { stdio: ["pipe", "pipe", "pipe"], env: { PATH: process.env.PATH } as never }
-    );
+    const child = spawn(PYTHON, ["-I", path.join(__dirname, "stats", "estimate.py"), "run", data], {
+      stdio: ["pipe", "pipe", "pipe"],
+      env: { PATH: process.env.PATH } as never,
+    });
     let out = "";
     let failed = "";
     child.stdout.on("data", (part) => (out += part));
@@ -67,8 +66,11 @@ function recentModels(): number {
 }
 
 export const describeData = (tables?: readonly string[]) => ask({ kind: "describe", tables });
-export const runRows = (query: string) =>
-  ask({ kind: "rows", sql: query }) as Promise<{ columns: string[]; rows: unknown[][] }>;
+/** Tables of worlds that are over, one folder each, kept to learn from. */
+export const pastWorlds = (): string[] =>
+  readdirSync(folder("past")).map((name) => path.join(folder("past"), name, "data"));
+export const runRows = (query: string, data?: string) =>
+  ask({ kind: "rows", sql: query }, data) as Promise<{ columns: string[]; rows: unknown[][] }>;
 export const runChecks = (checks: readonly { id: string; sql: string }[]) =>
   ask({ kind: "checks", checks }) as Promise<{
     results: Record<string, { found?: number; examples?: object[]; error?: string }>;

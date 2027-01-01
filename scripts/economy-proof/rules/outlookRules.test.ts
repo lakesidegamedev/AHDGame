@@ -71,6 +71,18 @@ describe("outlook", () => {
     expect(early(after)).toEqual(early(before));
   });
 
+  it("lets a wilder world widen ranges and never change the forecast", () => {
+    const calm = growing(5);
+    const wild = new Teacher(
+      world(5, (value, knock) => value + knock * 0.5),
+      72
+    );
+    const alone = new Teacher(calm, 72).forecast(calm[0], TURNS - 1)!;
+    const both = new Teacher(calm, 72, [wild]).forecast(calm[0], TURNS - 1)!;
+    expect(both.expected).toBe(alone.expected);
+    expect(both.high - both.low).toBeGreaterThan(alone.high - alone.low);
+  });
+
   it("carries a figure over a short gap but not a long one", () => {
     const track = trackOf("a", [{ turn: 0, value: 4 }], 60, "rate");
     expect(track.values[30]).toBe(4);

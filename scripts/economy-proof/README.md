@@ -83,8 +83,8 @@ together across its races. The game's seat and electoral college rules turn each
 seats, which gives a chance of winning each race, a range of seats, and a chance of holding
 a chamber. Name a branch in `ref` to see who a change to the voting rules would elect.
 
-Replayed on every past election day with the whole vote still to come, the favourite won 89%
-of races against 88% promised, and 80% seat ranges held 85% of the time. Before voting opens
+Replayed on every past election day with the whole vote still to come, the favourite won 90%
+of races against 91% promised, and 80% seat ranges held 83% of the time. Before voting opens
 the same movements are stretched over the wait. Those chances are estimates until real
 results have marked them, so each forecast is kept and marked, also against the guess that
 the same party wins again.
@@ -92,6 +92,13 @@ the same party wins again.
 **The scoreboard** shows how each way of forecasting did from past turns, next to the
 plainest guess: nothing changes. It counts as better only with five starting turns that
 share no turns. With fewer, the long view calls it early signs.
+
+**Worlds that are over.** Put the tables of an older world in
+`~/.cache/ahd-economy-proof/past/<name>/data`, made by pointing `economy:data` at its
+database with `ECONOMY_PROOF_HOME` set. Races there teach the election forecast how votes
+move: odds learned only from the 1991 world fitted this one as well as its own history did.
+For the economy they can only make ranges wider, because the rules have changed since. The
+long view also says how the same method did there.
 
 **Kept worlds.** Each live refresh also saves the whole copy to
 `~/.cache/ahd-economy-proof/worlds`, about 330 MB each, with the build orders of that

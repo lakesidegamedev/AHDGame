@@ -5,6 +5,7 @@ import {
   contestAt,
   dice,
   ENOUGH_PAST,
+  lastStretch,
   learnPast,
   playOut,
   rangeOf,
@@ -132,6 +133,35 @@ describe("possible endings", () => {
     const share = held.filter(Boolean).length / held.length;
     expect(share).toBeGreaterThan(0.7);
     expect(share).toBeLessThan(0.95);
+  });
+});
+
+describe("longer votes", () => {
+  it("keeps the last stretch, without the votes counted before it", () => {
+    const short = race(1, 100, 0.5, dice(2));
+    const earlier = Array.from({ length: 5 }, (_, i) => ({
+      turn: 71 + i,
+      votes: new Map([
+        ["a", 100 * (i + 1)],
+        ["b", 300 * (i + 1)],
+      ]),
+      seats: new Map<string, number>(),
+    }));
+    const later = short.standings.map((row) => ({
+      ...row,
+      votes: new Map([...row.votes].map(([id, n]) => [id, n + (id === "a" ? 500 : 1500)])),
+    }));
+    const kept = lastStretch({ ...short, standings: [...earlier, ...later] })!;
+    expect(kept.standings).toHaveLength(VOTING_TURNS);
+    expect(kept.standings[0].votes.get("a")).toBeCloseTo(short.standings[0].votes.get("a")!);
+    expect(contestAt(kept, 0)!.now[0]).toBeCloseTo(contestAt(short, 0)!.now[0]);
+  });
+
+  it("leaves out votes that were too short or skipped turns", () => {
+    const short = race(1, 100, 0.5, dice(2));
+    expect(lastStretch({ ...short, standings: short.standings.slice(1) })).toBeNull();
+    const gap = short.standings.map((row, i) => (i === 0 ? { ...row, turn: row.turn - 3 } : row));
+    expect(lastStretch({ ...short, standings: gap })).toBeNull();
   });
 });
 

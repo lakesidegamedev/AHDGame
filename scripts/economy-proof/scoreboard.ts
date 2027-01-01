@@ -1,9 +1,9 @@
 /** How each way of forecasting has done against "nothing changes". */
 import { keptTurns } from "./keptWorlds";
-import { futureMarks, readSeatRules, replayFutures } from "./futures";
+import { futureMarks, libraryOf, readSeatRules, replayFutures } from "./futures";
 import { FIGURES, readOutlooks } from "./outlook";
 import { markPaths } from "./pricePath";
-import { readRaces } from "./races";
+import { readPastRaces, readRaces } from "./races";
 import { scoreForecasts, type Score } from "./rules/scoreboardRules";
 import { voteMarks } from "./votes";
 
@@ -21,9 +21,10 @@ const lines = (scores: readonly Score[]) =>
   }));
 
 export async function scoreboard() {
-  const [marks, races, seatRules, outlooks] = await Promise.all([
+  const [marks, races, pastRaces, seatRules, outlooks] = await Promise.all([
     markPaths(),
     readRaces(),
+    readPastRaces(),
     readSeatRules(),
     readOutlooks(FIGURES),
   ]);
@@ -45,19 +46,20 @@ export async function scoreboard() {
       figures: outlooks.map(({ name, last, distances }) => ({
         figure: name,
         upToTurn: last,
-        scores: distances.map(({ score }) => ({
+        scores: distances.map(({ score, earlier }) => ({
           turnsAhead: score.ahead,
           grade: score.grade,
           missAgainstNoChange: short(score.ratio),
           startsWon: short(score.won),
           separateStarts: score.separate,
           rangeHeld: short(score.inside),
+          missInEarlierWorlds: earlier.map(short),
         })),
       })),
     },
     electionsDuringVoting: {
       what: "election_forecast, replayed on every past election day from what was known then. Said and happened should match",
-      scores: futureMarks(replayFutures(races, seatRules)),
+      scores: futureMarks(replayFutures(races, libraryOf(races, pastRaces), seatRules)),
     },
     electionsBeforeVoting: {
       what: "election_forecast, races whose voting had not opened",

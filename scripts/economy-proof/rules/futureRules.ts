@@ -94,6 +94,24 @@ export interface Past {
 const MANY_RACES = 4;
 const SMALL_PARTY = 0.05;
 
+/** The last stretch of a longer vote, as if voting had opened there. Null if too short. */
+export function lastStretch(race: Race): Race | null {
+  const extra = race.standings.length - VOTING_TURNS;
+  if (!race.finished || extra < 0) return null;
+  const kept = race.standings.slice(extra);
+  // A count that skips turns would pass several polls off as one.
+  if (kept[kept.length - 1].turn - kept[0].turn !== VOTING_TURNS - 1) return null;
+  const before = race.standings[extra - 1]?.votes;
+  if (!before) return race;
+  const standings = kept.map((row) => ({
+    ...row,
+    votes: new Map(
+      [...row.votes].map(([id, votes]) => [id, Math.max(0, votes - (before.get(id) ?? 0))])
+    ),
+  }));
+  return { ...race, standings };
+}
+
 /** What finished races did between one turn of their voting and the end. */
 export function learnPast(races: readonly Race[], from: number): Past | null {
   const rows = races.flatMap((race) => {

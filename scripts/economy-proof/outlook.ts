@@ -13,7 +13,7 @@ import {
   type Track,
   type View,
 } from "./rules/outlookRules";
-import { runRows } from "./statistics";
+import { pastWorlds, runRows } from "./statistics";
 
 interface Family {
   scale: Scale;
@@ -71,9 +71,9 @@ const FAMILIES: Record<string, Family> = {
 
 const ENOUGH_TURNS = 300;
 
-async function readTracks(name: string): Promise<{ last: number; tracks: Track[] }> {
+async function readTracks(name: string, data?: string): Promise<{ last: number; tracks: Track[] }> {
   const { sql, scale } = FAMILIES[name];
-  const { rows } = await runRows(sql);
+  const { rows } = await runRows(sql, data);
   const byWho = new Map<string, { turn: number; value: number }[]>();
   let last = 0;
   for (const [who, turn, value] of rows) {
@@ -95,6 +95,8 @@ async function readTracks(name: string): Promise<{ last: number; tracks: Track[]
 export interface Ahead {
   ahead: number;
   score: OutlookScore;
+  /** Miss against no change for the same method in each world that is over. */
+  earlier: number[];
   /** One for each country or good, in the order of the tracks. */
   views: (View | null)[];
 }
@@ -108,11 +110,23 @@ export interface Outlook {
 }
 
 async function outlookOf(name: string): Promise<Outlook> {
-  const { last, tracks } = await readTracks(name);
+  const [{ last, tracks }, ...before] = await Promise.all([
+    readTracks(name),
+    ...pastWorlds().map((data) =>
+      readTracks(name, data).catch((error: Error) => {
+        // An older world may never have recorded this figure. Anything else is a fault.
+        if (error.message.includes("does not exist")) return { last: 0, tracks: [] };
+        throw error;
+      })
+    ),
+  ]);
   const distances = AHEAD.flatMap((ahead) => {
-    const teacher = new Teacher(tracks, ahead);
+    const elsewhere = before.map((world) => new Teacher(world.tracks, ahead));
+    const teacher = new Teacher(tracks, ahead, elsewhere);
     const score = gradeOutlook(teacher, ahead);
-    return score ? [{ ahead, score, views: tracks.map((one) => teacher.forecast(one, last)) }] : [];
+    if (!score) return [];
+    const earlier = elsewhere.flatMap((one) => gradeOutlook(one, ahead)?.ratio ?? []);
+    return [{ ahead, score, earlier, views: tracks.map((one) => teacher.forecast(one, last)) }];
   });
   return { name, scale: FAMILIES[name].scale, last, tracks, distances };
 }
@@ -169,6 +183,7 @@ const level = (scale: Scale, value: number) => {
   );
 };
 
+const failed = (ratio: number) => ratio >= 1;
 const earned = ({ score }: Ahead) => score.grade !== "no better than no change";
 const size = (scale: Scale, miss: number) => move(scale, miss).replace("+", "");
 
@@ -179,7 +194,7 @@ function summary(all: readonly Outlook[]): string[] {
     if (!found || !earned(found)) return "no";
     const moves = found.views.flatMap((view) => (view ? [view.expected - view.now] : []));
     const { score } = found;
-    return `${move(scale, quantile(moves, 0.5))} (off by ${size(scale, score.miss)}, no change ${size(scale, score.still)})${score.grade === "early signs" ? " *" : ""}`;
+    return `${move(scale, quantile(moves, 0.5))} (off by ${size(scale, score.miss)}, no change ${size(scale, score.still)})${score.grade === "early signs" ? " *" : ""}${found.earlier.some(failed) ? " (failed in an earlier world)" : ""}`;
   };
   return [
     "Expected move of the middle country or good. In brackets, how far past forecasts were off, next to guessing no change.",
@@ -220,9 +235,10 @@ function detail({ name, scale, tracks, distances }: Outlook, who?: readonly stri
         `| ${track.who} | ${level(scale, track.values[track.values.length - 1])} | ${AHEAD.map((ahead) => cell(index, ahead)).join(" | ")} |`
     ),
     `| Record | | ${AHEAD.map((ahead) => {
-      const score = distances.find((one) => one.ahead === ahead)?.score;
+      const { score, earlier = [] } = distances.find((one) => one.ahead === ahead) ?? {};
+      const before = earlier.map((ratio) => `, ${ratio.toFixed(2)} in an earlier world`).join("");
       return score
-        ? `${score.grade}, ${score.ratio.toFixed(2)} of its miss, range held ${Math.round(100 * score.inside)}%, ${score.separate} separate ${score.separate === 1 ? "start" : "starts"}`
+        ? `${score.grade}, ${score.ratio.toFixed(2)} of its miss, range held ${Math.round(100 * score.inside)}%, ${score.separate} separate ${score.separate === 1 ? "start" : "starts"}${before}`
         : "too little history";
     }).join(" | ")} |`,
     "",
