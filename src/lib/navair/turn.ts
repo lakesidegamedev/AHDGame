@@ -11,11 +11,12 @@ import {
   saveNavairChannels,
   channelsFor,
 } from "@/lib/db/collections/navairChannels";
-import { advanceChannels, channelKey, type ContestInput } from "./channels";
+import { CHANNEL_RATES, advanceChannels, channelKey, type ContestInput } from "./channels";
 import { detectionFromPresence } from "./detection";
 import { basingStatus } from "./basing";
 import { cv, baseCv, alive } from "./engineCore";
 import { resolveEngagement, engagementControlBonus } from "./engagement";
+import { resolveAirEngagement, resolveAirStrike, selectStrikeTargetRegion } from "./airCombat";
 import { defaultMissionFor } from "./missions";
 import { isWithdrawing, repairedIntegrity } from "./repair";
 import type { NavairUnit, RegionChannels, EngagementOutcome } from "./types";
@@ -318,6 +319,141 @@ export async function processNavairTurn(db: Db, turn: number): Promise<NavairTur
     }
   }
 
+  // ── detection snapshot for strikes and channel updates ─────────────────────
+  // Keep raw presence for advanceChannels, and age persisted contact by elapsed
+  // turns so strikes never fire on multi-turn-old ghost tracks.
+  const presenceByCountry = new Map<string, Map<RegionCode, number>>();
+  const detectionByCountry = new Map<string, Map<RegionCode, number>>();
+  for (const countryId of countries) {
+    const home = homeRegionOf(countryId);
+    const presence = detectionFromPresence(units, countryId, home ? [home] : []);
+    presenceByCountry.set(countryId, presence);
+    const merged = new Map<RegionCode, number>(presence);
+    for (const [key, row] of channels) {
+      if (!key.startsWith(`${countryId}:`)) continue;
+      const region = key.slice(countryId.length + 1) as RegionCode;
+      const turnsElapsed = Math.max(1, turn - (row.updatedTurn ?? turn - 1));
+      const decayed = Math.max(0, row.detection - CHANNEL_RATES.detection.decay * turnsElapsed);
+      if (decayed > (merged.get(region) ?? 0)) merged.set(region, decayed);
+    }
+    detectionByCountry.set(countryId, merged);
+  }
+
+  // ── air clashes ─────────────────────────────────────────────────────────────
+  // One coalition clash per region and war for airborne non-strike wings, before
+  // strikes and channel scoring so losses degrade follow-on defence and control.
+  const alreadyFoughtAir = new Set<string>();
+  for (const [region, here] of byRegion) {
+    const air = here.filter((u) => u.domain === "air");
+    if (air.length < 2) continue;
+
+    for (const war of warSides) {
+      const inA = air.filter(
+        (u) => war.a.includes(u.countryId) && !alreadyFoughtAir.has(String(u._id))
+      );
+      const inB = air.filter(
+        (u) => war.b.includes(u.countryId) && !alreadyFoughtAir.has(String(u._id))
+      );
+      if (!inA.length || !inB.length) continue;
+
+      const result = resolveAirEngagement(region, inA, inB);
+      if (!result) continue;
+
+      for (const u of [...inA, ...inB]) alreadyFoughtAir.add(String(u._id));
+      engagements.push(result.outcome);
+      crippled.push(...result.crippled);
+      for (const u of [...result.crippled, ...result.damaged]) touched.add(u);
+    }
+  }
+
+  // ── air strikes ─────────────────────────────────────────────────────────────
+  // Grouped by war side, target region, and strike kind so allied wings fly one
+  // coordinated strike package per target instead of multiplying full-intensity raids.
+  const alreadyFlewStrike = new Set<string>();
+  const strikeSpecs: ReadonlyArray<{
+    mission: "STRIKE_NAVAL" | "STRIKE_AIRBASE";
+    kind: "strike_naval" | "strike_airbase";
+    domain: "naval" | "air";
+  }> = [
+    { mission: "STRIKE_NAVAL", kind: "strike_naval", domain: "naval" },
+    { mission: "STRIKE_AIRBASE", kind: "strike_airbase", domain: "air" },
+  ];
+  for (const war of warSides) {
+    const directions: ReadonlyArray<[readonly string[], readonly string[]]> = [
+      [war.a, war.b],
+      [war.b, war.a],
+    ];
+    for (const [attackers, defenders] of directions) {
+      const attackerSet = new Set(attackers);
+      const defenderSet = new Set(defenders);
+      // Best detection held by any member of the attacking coalition, matching sideChannel.
+      const sideDetection = new Map<RegionCode, number>();
+      for (const countryId of attackers) {
+        const det = detectionByCountry.get(countryId);
+        if (!det) continue;
+        for (const [region, level] of det) {
+          if (level > (sideDetection.get(region) ?? 0)) sideDetection.set(region, level);
+        }
+      }
+      for (const spec of strikeSpecs) {
+        const candidateRegions = new Set<RegionCode>();
+        for (const [region, here] of byRegion) {
+          if (
+            here.some((u) => defenderSet.has(u.countryId) && u.domain === spec.domain && alive(u))
+          ) {
+            candidateRegions.add(region);
+          }
+        }
+        if (!candidateRegions.size) continue;
+
+        const grouped = new Map<RegionCode, NavairUnit[]>();
+        for (const u of stationed) {
+          if (
+            u.domain !== "air" ||
+            u.mission !== spec.mission ||
+            !attackerSet.has(u.countryId) ||
+            alreadyFlewStrike.has(String(u._id))
+          ) {
+            continue;
+          }
+          const target = selectStrikeTargetRegion(u, candidateRegions, sideDetection);
+          if (!target) continue;
+          const list = grouped.get(target) ?? [];
+          list.push(u);
+          grouped.set(target, list);
+        }
+
+        const targetRegions = [...grouped.keys()].sort((a, b) => a.localeCompare(b));
+        for (const targetRegion of targetRegions) {
+          const packageUnits = grouped.get(targetRegion)!;
+          const here = byRegion.get(targetRegion) ?? [];
+          const targets = here.filter(
+            (u) => defenderSet.has(u.countryId) && u.domain === spec.domain && alive(u)
+          );
+          if (!targets.length) continue;
+          const capDefenders = here.filter(
+            (u) =>
+              defenderSet.has(u.countryId) && u.domain === "air" && u.mission === "CAP" && alive(u)
+          );
+
+          const result = resolveAirStrike(
+            spec.kind,
+            targetRegion,
+            packageUnits,
+            targets,
+            capDefenders
+          );
+          if (!result) continue;
+
+          for (const u of packageUnits) alreadyFlewStrike.add(String(u._id));
+          engagements.push(result.outcome);
+          crippled.push(...result.crippled);
+          for (const u of [...result.crippled, ...result.damaged]) touched.add(u);
+        }
+      }
+    }
+  }
+
   // A crippled formation is not deleted, it is combat ineffective: `alive` reads its
   // integrity, so it drops out of the contest below without any roster surgery. It keeps
   // its general and its theater and rebuilds in place, which is the game's existing
@@ -329,12 +465,17 @@ export async function processNavairTurn(db: Db, turn: number): Promise<NavairTur
   // Winning the water is worth more than sitting in it. Capped well below the full scale
   // by `engagementControlBonus`, so one good turn cannot hand over a region the loser has
   // held for twenty: the contest still has to be won by staying.
-  const controlBonus = new Map<string, number>();
+  const seaControlBonus = new Map<string, number>();
+  const airControlBonus = new Map<string, number>();
   for (const outcome of engagements) {
     const bonus = engagementControlBonus(outcome.marginPct);
+    const kind = outcome.kind ?? "surface";
+    const targetMap =
+      kind === "surface" ? seaControlBonus : kind === "air" ? airControlBonus : null;
+    if (!targetMap) continue;
     for (const c of outcome.winner) {
       const key = channelKey(c, outcome.region);
-      controlBonus.set(key, Math.max(controlBonus.get(key) ?? 0, bonus));
+      targetMap.set(key, Math.max(targetMap.get(key) ?? 0, bonus));
     }
   }
 
@@ -344,8 +485,7 @@ export async function processNavairTurn(db: Db, turn: number): Promise<NavairTur
 
   for (const countryId of countries) {
     const enemies = hostility.get(countryId) ?? new Set<string>();
-    const home = homeRegionOf(countryId);
-    const detection = detectionFromPresence(units, countryId, home ? [home] : []);
+    const detection = presenceByCountry.get(countryId) ?? new Map<RegionCode, number>();
 
     for (const [region, here] of byRegion) {
       const mine = here.filter((u) => u.countryId === countryId);
@@ -371,8 +511,11 @@ export async function processNavairTurn(db: Db, turn: number): Promise<NavairTur
 
       const current = channelsFor(channels, countryId, region, turn);
       const next = advanceChannels(current, { air, sea }, detection.get(region) ?? 0, turn);
-      const bonus = controlBonus.get(channelKey(countryId, region)) ?? 0;
-      if (bonus > 0) next.seaControl = Math.min(100, next.seaControl + bonus);
+      const key = channelKey(countryId, region);
+      const seaBonus = seaControlBonus.get(key) ?? 0;
+      if (seaBonus > 0) next.seaControl = Math.min(100, next.seaControl + seaBonus);
+      const airBonus = airControlBonus.get(key) ?? 0;
+      if (airBonus > 0) next.airSuperiority = Math.min(100, next.airSuperiority + airBonus);
       updates.push({ countryId, region, channels: next });
       channels.set(channelKey(countryId, region), next);
     }
@@ -444,7 +587,7 @@ export async function processNavairTurn(db: Db, turn: number): Promise<NavairTur
     // said. One left forward under orders mends by the ordinary rules, which for a fleet
     // sitting in unsupplied water correctly means barely at all.
     u.integrity = withdrawing
-      ? repairedIntegrity({ ...u, mission: "PORT" }, basing)
+      ? repairedIntegrity({ ...u, mission: u.domain === "air" ? "STANDDOWN" : "PORT" }, basing)
       : repairedIntegrity(u, basing);
 
     const mended = (u.integrity ?? 100) !== before;
