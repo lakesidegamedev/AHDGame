@@ -359,7 +359,41 @@ describe("private banking conserves money", () => {
       spending: { total: number };
     };
     expect(budget.treasuryBalance).toBe(91_000_000);
-    expect(budget.spending.total).toBe(9_000_000);
+    expect(budget.spending.total).toBe(0);
+    expect(
+      (budget.spending as { byCategory?: Record<string, number> }).byCategory?.depositInsurance
+    ).toBe(9_000_000);
+  });
+
+  it("refuses charter_switch deposit returns that would draw on deposit insurance", async () => {
+    db = makeWorld({ cashReserves: 1_000_000, npcDeposits: 4_000_000, fund: 5_000_000 });
+    db.seed("characters", [
+      {
+        _id: new ObjectId(),
+        currencyBalances: {
+          savings: { USD: 1_000_000 },
+          savingsHolder: { USD: CORP_ID.toString() },
+        },
+      },
+    ]);
+
+    const result = await returnDepositBook(db as unknown as Db, CORP_ID, {
+      cause: "charter_switch",
+      turn: 10,
+      releaseResidualToOwner: false,
+    });
+
+    expect(result.error).toMatch(/own cash reserves/i);
+    expect(result.fromInsuranceFund).toBe(0);
+    expect(result.fromTreasury).toBe(0);
+    expect(
+      (
+        db.collection("characters").docs[0] as {
+          currencyBalances: { savingsHolder: { USD: string } };
+        }
+      ).currencyBalances.savingsHolder.USD
+    ).toBe(CORP_ID.toString());
+    expect(db.collection("depositInsuranceFunds").docs[0].balance).toBe(5_000_000);
   });
 
   it("pays depositors before owners on a revocation", async () => {

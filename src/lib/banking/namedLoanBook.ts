@@ -26,6 +26,7 @@ import {
 import { emitTx, emitTxBulk, loadTxThresholds, type TxInput } from "@/lib/financialTxLog/emit";
 import type { TxThresholds } from "@/lib/db/types/financialTxLog";
 import { emitBankingAuditEvent } from "@/lib/banking/auditEvents";
+import { logWarning } from "@/lib/utils/errorLog";
 import { loanCharterEpochFilter } from "@/lib/banking/loanEpoch";
 import {
   batchedLoanServiceMove,
@@ -83,7 +84,12 @@ export async function servicePlayerLoan(
    * caller keeps the running balance between that borrower's loans, which is
    * exactly what the per-loan read saw after each settled debit.
    */
-  preloadedBorrower?: { available: number; name: string; currencyMatches?: boolean }
+  preloadedBorrower?: {
+    available: number;
+    name: string;
+    currencyMatches?: boolean;
+    borrowerCurrency?: string | null;
+  }
 ): Promise<LoanServiceResult> {
   const empty: LoanServiceResult = {
     interestCollected: 0,
@@ -142,6 +148,30 @@ export async function servicePlayerLoan(
   // loan twice, and a crash between money and record is a visible partial.
   const borrower = preloadedBorrower ?? (await readBorrowerAvailable(db, loan, currency));
   if (borrower.currencyMatches === false) {
+    logWarning("Skipped loan servicing due to currency mismatch", {
+      metadata: {
+        loanId: loan._id.toString(),
+        loanCurrency: currency,
+        borrowerCurrency: borrower.borrowerCurrency ?? "unknown",
+        bankId: bankCorporationId.toString(),
+        turn,
+      },
+    });
+    emitBankingAuditEvent(
+      {
+        kind: "loan.delinquent",
+        command: "bank.loan.service",
+        turn,
+        outcome: "rejected",
+        currency,
+        bankId: bankCorporationId.toString(),
+        subjectType: "loan",
+        subjectId: loan._id.toString(),
+        reason: "currency_mismatch",
+        meta: { borrowerCurrency: borrower.borrowerCurrency ?? null },
+      },
+      db
+    );
     await releaseService();
     return empty;
   }
@@ -227,7 +257,12 @@ async function readBorrowerAvailable(
   db: Db,
   loan: BankLoan,
   currency: CurrencyCode
-): Promise<{ available: number; name: string; currencyMatches?: boolean }> {
+): Promise<{
+  available: number;
+  name: string;
+  currencyMatches?: boolean;
+  borrowerCurrency?: string | null;
+}> {
   if (!loan.borrowerId) return { available: 0, name: "Borrower" };
   if (loan.borrowerType === "character") {
     const ch = await charactersCollection(db).findOne(
@@ -245,13 +280,12 @@ async function readBorrowerAvailable(
     { _id: loan.borrowerId },
     { projection: { name: 1, liquidCapital: 1, liquidCurrencyCode: 1, countryId: 1 } }
   );
+  const borrowerCurrency = corp ? resolveCorpLiquidCurrencyCode(corp) : null;
   return {
     available: Math.max(0, corp?.liquidCapital ?? 0),
     name: corp?.name ?? "Borrower",
-    currencyMatches:
-      !corp ||
-      !resolveCorpLiquidCurrencyCode(corp) ||
-      resolveCorpLiquidCurrencyCode(corp) === currency,
+    currencyMatches: !corp || !borrowerCurrency || borrowerCurrency === currency,
+    borrowerCurrency,
   };
 }
 
@@ -345,7 +379,12 @@ export async function serviceNamedLoanBook(
   const corpById = new Map(preloadCorps.map((row) => [String(row._id), row]));
   const borrowerState = new Map<
     string,
-    { available: number; name: string; currencyMatches?: boolean }
+    {
+      available: number;
+      name: string;
+      currencyMatches?: boolean;
+      borrowerCurrency?: string | null;
+    }
   >();
   for (const loan of loans) {
     if (!loan.borrowerId) continue;
@@ -366,12 +405,12 @@ export async function serviceNamedLoanBook(
       const id = String(loan.borrowerId);
       const corporation = corpById.get(id) ?? preloadedBorrowers?.corporations.get(id);
       if (!corporation) continue;
+      const borrowerCurrency = resolveCorpLiquidCurrencyCode(corporation);
       borrowerState.set(key, {
         available: Math.max(0, corporation.liquidCapital ?? 0),
         name: corporation.name ?? "Borrower",
-        currencyMatches:
-          !resolveCorpLiquidCurrencyCode(corporation) ||
-          resolveCorpLiquidCurrencyCode(corporation) === currency,
+        currencyMatches: !borrowerCurrency || borrowerCurrency === currency,
+        borrowerCurrency,
       });
     }
   }
@@ -433,7 +472,33 @@ export async function serviceNamedLoanBook(
       const key = borrowerKeyOf(loan);
       const preloaded = borrowerState.get(key);
       const borrower = preloaded ?? (await readBorrowerAvailable(db, loan, currency));
-      if (borrower.currencyMatches === false) continue;
+      if (borrower.currencyMatches === false) {
+        logWarning("Skipped loan batch servicing due to currency mismatch", {
+          metadata: {
+            loanId: loan._id.toString(),
+            loanCurrency: currency,
+            borrowerCurrency: borrower.borrowerCurrency ?? "unknown",
+            bankId: corp._id.toString(),
+            turn,
+          },
+        });
+        emitBankingAuditEvent(
+          {
+            kind: "loan.delinquent",
+            command: "bank.loan.service",
+            turn,
+            outcome: "rejected",
+            currency,
+            bankId: corp._id.toString(),
+            subjectType: "loan",
+            subjectId: loan._id.toString(),
+            reason: "currency_mismatch",
+            meta: { borrowerCurrency: borrower.borrowerCurrency ?? null },
+          },
+          db
+        );
+        continue;
+      }
       const available = borrower.available;
       const { decision, transition } = loanServiceTransition({
         loan,
