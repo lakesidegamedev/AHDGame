@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useState, useEffect } from "react";
 import { preload } from "react-dom";
-import { useTranslations } from "next-intl";
+import { useAtlasText } from "./components/useAtlasText";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import BackButton from "@/components/BackButton";
@@ -59,7 +59,7 @@ function warmMapRenderer(countryId: CountryId, usaGeometryUrl?: string) {
 }
 
 function CountryMapPlaceholder({ onRetry }: { onRetry?: () => void }) {
-  const t = useTranslations("elections.atlas");
+  const t = useAtlasText();
   return (
     <div className={styles.atlas}>
       <div className={styles.main}>

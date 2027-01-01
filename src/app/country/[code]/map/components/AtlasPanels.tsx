@@ -1,6 +1,6 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { useAtlasText } from "./useAtlasText";
 import { Avatar } from "@/components/Avatar";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -15,7 +15,7 @@ const compact = (value: number) =>
   new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(value);
 
 export function OfficeholderCard({ holder }: { holder: MapOfficeholder }) {
-  const t = useTranslations("elections.atlas");
+  const t = useAtlasText();
   return (
     <div className={styles.holder}>
       <Avatar url={holder.avatarUrl} name={holder.name} size="h-12 w-12" />
@@ -42,7 +42,7 @@ export function AtlasTooltip({
   cell?: RegionCell;
   mode: string;
 }) {
-  const t = useTranslations("elections.atlas");
+  const t = useAtlasText();
   const region = data?.regions?.find((r) => r.id === id);
   const holders = data?.officeholders?.[id] ?? [];
   const relevant = holders.filter((h) =>
@@ -79,7 +79,7 @@ export function AtlasTooltip({
 }
 
 export function AtlasBars({ rows, unit }: { rows: AtlasBar[]; unit: string }) {
-  const t = useTranslations("elections.atlas");
+  const t = useAtlasText();
   const max = Math.max(...rows.map((r) => r.value), 1);
   if (!rows.length) return <p className="py-5 text-body text-muted">{t("noChart")}</p>;
   return (
@@ -121,7 +121,7 @@ export function AtlasBreakdown({
   values?: Record<string, number>;
   valueUnit?: string;
 }) {
-  const t = useTranslations("elections.atlas");
+  const t = useAtlasText();
   const regions = data.regions ?? [];
   const holders = regions.flatMap((r) => data.officeholders?.[r.id] ?? []);
   const isChamber = ["house", "senate", "governor"].includes(mode);
@@ -233,7 +233,7 @@ export function AtlasInspector({
   onOpen: (id: string) => void;
   onClear: () => void;
 }) {
-  const t = useTranslations("elections.atlas");
+  const t = useAtlasText();
   const region = data.regions?.find((r) => r.id === id);
   if (!id || !region)
     return (

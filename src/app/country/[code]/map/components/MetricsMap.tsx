@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
-import { useTranslations } from "next-intl";
+import { useAtlasMetricsText, useAtlasText } from "./useAtlasText";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
@@ -52,8 +52,8 @@ export function MetricsMap({
   mapData: MapOverviewResponse | null;
   onOpen: (id: string) => void;
 }) {
-  const t = useTranslations("elections.atlas");
-  const m = useTranslations("elections.atlas.metricsView");
+  const t = useAtlasText();
+  const m = useAtlasMetricsText();
   const [data, setData] = useState<MapMetricsResponse | null>(null);
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);

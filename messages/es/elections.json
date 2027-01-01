@@ -411,6 +411,57 @@
           "governance": "Gobierno y derechos",
           "defense": "Defensa y diplomacia"
         }
+      },
+      "regions": {
+        "labels": "Etiquetas regionales",
+        "search": "Buscar región",
+        "searchPlaceholder": "Buscar una región...",
+        "allStates": "Todas las regiones",
+        "inspect": "Inspector regional",
+        "select": "Selecciona una región para explorar",
+        "selectHint": "Haz clic en el mapa o usa Buscar arriba. Pasa el cursor para un resumen.",
+        "openState": "Abrir página regional",
+        "state": "Región",
+        "noResults": "Ninguna región coincide con tu búsqueda.",
+        "states": "Regiones",
+        "meanNote": "Promedio simple de regiones con datos de aprobación.",
+        "compare": "Comparar regiones",
+        "moreHolders": "{count} más en el inspector regional",
+        "ranking": "Ranking regional",
+        "populationRank": "Población por región",
+        "houseNote": "Escaños de la Cámara por partido. Excluye vacantes. Gris indica empate o sin miembros.",
+        "populationNote": "Población de las regiones políticas actuales.",
+        "representationNote": "Escaños de la Cámara asignados a cada región.",
+        "briefing": "Resumen regional",
+        "approvalDistribution": "Distribución de aprobación regional",
+        "description": {
+          "population": "Población en las regiones actuales",
+          "representation": "Escaños de la Cámara por región",
+          "house": "Partido líder en la delegación de la Cámara de cada región",
+          "senate": "Dos escaños de Senado por región en vista dividida",
+          "governor": "Partido del gobernador en cada región",
+          "partyOrg": "Organización partidista líder en cada región",
+          "voterRegistration": "Mayor registro partidista en cada región",
+          "approval": "Aprobación del gobierno por región",
+          "resources": "Capacidad de recursos extraíbles y acceso por región",
+          "sectorBonuses": "Bonos de margen del sector primario por región",
+          "logistics": "Capacidad y carga de flete por región",
+          "electoralAllocation": "Asignación actual de votos electorales."
+        },
+        "selected": "Detalles regionales",
+        "metricsView": {
+          "loadError": "No se pudieron cargar las métricas regionales.",
+          "loading": "Cargando métricas regionales...",
+          "empty": "Aún no hay métricas regionales.",
+          "measuredNote": "Datos actuales en el juego.",
+          "coverage": "Datos de {count} de {total} regiones",
+          "selectState": "Selecciona una región",
+          "inspectHint": "Elige una región en el mapa o tabla para inspeccionar y comparar.",
+          "chooseState": "Elige una región",
+          "median": "Mediana regional",
+          "distribution": "Distribución regional",
+          "bin": "{count} regiones: {low} a {high}"
+        }
       }
     },
     "presidentialRunoff": {
