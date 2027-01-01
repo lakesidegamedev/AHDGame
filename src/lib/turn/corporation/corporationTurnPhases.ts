@@ -359,6 +359,7 @@ export async function creditCorpDividends(args: {
             grossAnchor: Math.round(anchorAmount),
             netAnchor: Math.round(netAnchor),
             dividendTaxAnchor: Math.round(dividendTaxAnchor),
+            ...(withholding ? { ledgerOwnedBySettlement: true } : {}),
           },
         });
       }
@@ -374,7 +375,7 @@ export async function creditCorpDividends(args: {
       turn: turn ?? 0,
     });
     if (corpDividendRecipientTxEntries.length > 0) {
-      void emitTxBulk(db, corpDividendRecipientTxEntries, thresholds);
+      await emitTxBulk(db, corpDividendRecipientTxEntries, thresholds);
     }
 
     // The dividend-received-deduction tax cannot be written to a

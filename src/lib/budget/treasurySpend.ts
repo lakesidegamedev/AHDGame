@@ -11,6 +11,9 @@ import {
 import { cashCreditLegTarget, cashDebitLegTarget } from "@/lib/resetFinance/treasuryTarget";
 import { settleTransition } from "@/lib/banking/settlementJournal";
 import { snapshotTreasuryCurrency } from "@/lib/ledger/balanceSnapshot";
+import { treasuryPaymentWitness } from "@/lib/budget/treasuryPaymentWitness";
+import { FLOW_ACCOUNTING } from "@/lib/nationalization/treasuryLedger";
+import { treasuryAnchorValuation } from "@/lib/budget/rules/treasuryAccrual";
 import type { BankingTransition } from "@/lib/banking/rules/boundary";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
@@ -118,6 +121,23 @@ async function moveTreasury(
           update: { $inc: { treasuryBalance: -amount }, $set: { updatedAt: now } },
           note: "Update the signed fiscal position after the funded expense",
         },
+        ...treasuryPaymentWitness({
+          key: `treasury-spend:${witness.key}`,
+          country: countryId,
+          currency,
+          amount,
+          rate: treasuryAnchorValuation({
+            countryId,
+            currencyCode: currency,
+            preset: context.preset,
+            observedRate: context.rates.get(currency),
+          }).anchorRate,
+          turn: context.turn,
+          now,
+          signedPositionOwned: true,
+          txType: FLOW_ACCOUNTING[witness.flow].txType,
+          reason: FLOW_ACCOUNTING[witness.flow].reason,
+        }),
       ],
       event: {
         kind: "monetary.executed",
@@ -267,6 +287,24 @@ export async function refundTreasurySpend(
         update: { $inc: { treasuryBalance: amount }, $set: { updatedAt: new Date() } },
         note: "Update the signed fiscal position after the refund",
       },
+      ...treasuryPaymentWitness({
+        key: `treasury-spend-refund:${witness.key}`,
+        country: countryId,
+        currency,
+        amount,
+        rate: treasuryAnchorValuation({
+          countryId,
+          currencyCode: currency,
+          preset: context.preset,
+          observedRate: context.rates.get(currency),
+        }).anchorRate,
+        turn: context.turn,
+        now: new Date(),
+        signedPositionOwned: true,
+        incoming: true,
+        txType: FLOW_ACCOUNTING[witness.flow].txType,
+        reason: FLOW_ACCOUNTING[witness.flow].reason,
+      }),
     ],
     event: {
       kind: "monetary.executed",

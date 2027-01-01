@@ -94,20 +94,22 @@ function outstandingPrincipal(memory: ReturnType<typeof createInMemoryDb>): numb
 }
 
 describe("unfunded sovereign maturity rolls the pool holding over", () => {
-  it("checks the current haircut even if the caller has the original bond", async () => {
+  it("rolls over a restructured bond preserving its haircut instead of deadlocking", async () => {
     const { memory, args } = fixture({ treasuryCash: 2_000 });
     const db = memory as unknown as Db;
     const bond = { ...args.bond };
     const stored = memory.collection("bonds").docs[0]!;
     stored.restructureHaircutPercent = 0.4;
-    expect(await settleFundedSovereignBondMaturity(db, { ...args, bond })).toBeNull();
-    expect(memory.collection("bonds").docs).toHaveLength(1);
-    expect(stored).toMatchObject({ publicFloat: 8, matured: false });
-    expect(memory.collection("characters").docs[0]?.cashOnHand).toBe(0);
-    stored.restructureHaircutPercent = 0;
-    const settled = await settleFundedSovereignBondMaturity(db, { ...args, bond, turn: 31 });
+    const settled = await settleFundedSovereignBondMaturity(db, { ...args, bond });
     expect(settled?.status).toBe("applied");
     expect(settled?.forcedRolloverFaceLocal).toBe(8_000);
+    expect(memory.collection("bonds").docs).toHaveLength(2);
+    const replacement = memory.collection("bonds").docs.find((doc) => doc._id !== stored._id);
+    expect(replacement).toMatchObject({
+      publicFloat: 8,
+      restructureHaircutPercent: 0.4,
+    });
+    expect(memory.collection("characters").docs[0]?.cashOnHand).toBe(2_000);
     expect(memory.collection("characters").docs[0]?.cashOnHand).toBe(2_000);
   });
 
