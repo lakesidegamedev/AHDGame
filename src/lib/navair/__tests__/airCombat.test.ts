@@ -14,7 +14,7 @@ import type { NavairUnit } from "../types";
 import type { CountryId } from "@/lib/constants/countries";
 import type { RegionCode } from "@/lib/military/types";
 
-function makeUnit(over: Partial<NavairUnit> & { _id?: string } = {}): NavairUnit {
+function makeUnit(over: Omit<Partial<NavairUnit>, "_id"> & { _id?: string } = {}): NavairUnit {
   return {
     _id: "u1",
     countryId: "US" as CountryId,
@@ -41,7 +41,7 @@ function makeUnit(over: Partial<NavairUnit> & { _id?: string } = {}): NavairUnit
     mission: "CAP",
     station: "weu" as RegionCode,
     ...over,
-  } as NavairUnit;
+  } as unknown as NavairUnit;
 }
 
 describe("airCombat unit rules", () => {
