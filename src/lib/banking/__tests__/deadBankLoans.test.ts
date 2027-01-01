@@ -305,6 +305,73 @@ describe("loans owed to a bank that no longer exists", () => {
     ).toBe(900);
   });
 
+  it("repays outstanding Treasury backstop before replenishing the insurance fund", async () => {
+    const db = createInMemoryDb();
+    const resolvedId = new ObjectId();
+    const borrowerId = new ObjectId();
+    db.seed("gameConfig", [{ _id: "default", privateBankingEnabled: true }]);
+    db.seed("corporations", [
+      {
+        _id: resolvedId,
+        name: "Resolved Backstop Bank",
+        countryId: "US",
+        bankCharter: charter("failed", {
+          charteredTurn: 1,
+          depositorsResolvedTurn: 10,
+        }),
+      },
+      {
+        _id: borrowerId,
+        name: "Borrower Co",
+        countryId: "US",
+        liquidCurrencyCode: "USD",
+        liquidCapital: 10_000,
+      },
+    ]);
+    db.seed("depositInsuranceFunds", [
+      {
+        _id: "USD",
+        balance: 0,
+        treasuryBackstopLifetime: 150,
+        treasuryBackstopRepaidLifetime: 0,
+      },
+    ]);
+    db.seed("federalBudget", [{ _id: "federal", treasuryBalance: 1_000 }]);
+    db.seed("bankLoans", [
+      {
+        _id: new ObjectId(),
+        bankCorporationId: resolvedId,
+        charteredTurn: 1,
+        borrowerType: "corporation",
+        borrowerId,
+        currency: "USD",
+        principal: 1_000,
+        outstanding: 1_000,
+        ratePercent: 0,
+        originatedTurn: 1,
+        termTurns: 5,
+        status: "current",
+      },
+    ]);
+
+    const summary = await processDeadBankLoans(db as unknown as Db, 20, async () => {
+      throw new Error("Expected batch path");
+    });
+
+    expect(summary.loansServiced).toBe(1);
+    expect(summary.recoveredToTreasury).toBe(150);
+    // Past maturity the full 1,000 principal is due: 150 repays Treasury backstop
+    // first and the remaining 850 replenishes depositInsuranceFunds.balance.
+    const fund = db.collection("depositInsuranceFunds").docs[0] as {
+      balance: number;
+      treasuryBackstopRepaidLifetime: number;
+    };
+    const budget = db.collection("federalBudget").docs[0] as { treasuryBalance: number };
+    expect(budget.treasuryBalance).toBe(1_150);
+    expect(fund.treasuryBackstopRepaidLifetime).toBe(150);
+    expect(fund.balance).toBe(850);
+  });
+
   it("counts insurer recoveries only for resolutions in the measured premium cohort", async () => {
     const db = createInMemoryDb();
     const beforeMeasurement = new ObjectId();

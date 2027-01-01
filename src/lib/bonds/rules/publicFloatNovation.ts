@@ -60,8 +60,6 @@ export function planPublicFloatNovation(input: PublicFloatNovationInput): Public
   )
     return refused("invalid_quote");
   if (input.sourceCurrency !== input.replacementCurrency) return refused("currency_mismatch");
-  if (input.sourceHaircutPercent != null && input.sourceHaircutPercent !== 0)
-    return refused("source_restructured");
   if (input.replacementPricePerUnitLocal !== input.sourceFacePerUnitLocal)
     return refused("non_par_quote");
   if (!VALID_MATURITIES.includes(input.maturityTurns as BondMaturityTurns))

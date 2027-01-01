@@ -359,6 +359,7 @@ export async function creditCorpDividends(args: {
             grossAnchor: Math.round(anchorAmount),
             netAnchor: Math.round(netAnchor),
             dividendTaxAnchor: Math.round(dividendTaxAnchor),
+            ...(withholding ? { ledgerOwnedBySettlement: true } : {}),
           },
         });
       }
@@ -374,7 +375,7 @@ export async function creditCorpDividends(args: {
       turn: turn ?? 0,
     });
     if (corpDividendRecipientTxEntries.length > 0) {
-      void emitTxBulk(db, corpDividendRecipientTxEntries, thresholds);
+      await emitTxBulk(db, corpDividendRecipientTxEntries, thresholds);
     }
 
     // The dividend-received-deduction tax cannot be written to a
@@ -733,6 +734,18 @@ export async function emitCorporationTurnTx(args: {
     imperialNameDocs.map((c) => [c._id.toString(), c.name as string])
   );
 
+  // Salary rows name their paying company: one row per company, even when one
+  // character runs several.
+  const salaryPayers = new Map<string, { corpId: ObjectId; amount: number }[]>();
+  for (const snap of corpSnapshots) {
+    const paid = snap.ceoSalaryPaid;
+    if (!paid) continue;
+    const key = `${paid.recipientKey}|${paid.currency}`;
+    const rows = salaryPayers.get(key) ?? [];
+    rows.push({ corpId: snap.corpId, amount: paid.amount });
+    salaryPayers.set(key, rows);
+  }
+
   // For dividend tx, we'd love to attribute each row to a single paying
   // corp. The map shape doesn't carry that - `dividendPayments` is keyed by
   // recipient, not by source. We log the aggregate here and rely on
@@ -750,40 +763,51 @@ export async function emitCorporationTurnTx(args: {
       if (!name) continue;
       for (const [currency, amount] of currencyAmounts) {
         if (amount <= 0) continue;
-        txEntries.push({
-          type: txType,
-          turn: turn ?? 0,
-          createdAt: now,
-          subjectType: "character",
-          subjectId: new ObjectId(cleanId),
-          subjectName: name,
-          amount,
-          currencyCode: currency,
-          counterpartyType: "corporation",
-          meta: {
-            source: metaSource,
-            ...(args.incomeTaxAtSource ? { incomeTaxAtSource: true } : {}),
-            ...(txType === "corp_dividend" && capitalDividendPayments
+        const payers = (txType === "corp_salary" && salaryPayers.get(`${id}|${currency}`)) || [
+          { corpId: undefined, amount },
+        ];
+        for (const payer of payers) {
+          txEntries.push({
+            type: txType,
+            turn: turn ?? 0,
+            createdAt: now,
+            subjectType: "character",
+            subjectId: new ObjectId(cleanId),
+            subjectName: name,
+            amount: payer.amount,
+            currencyCode: currency,
+            counterpartyType: "corporation",
+            ...(payer.corpId
               ? {
-                  stockTax: dividendStockTaxReceipt(
-                    amount,
-                    capitalDividendPayments.get(id)?.get(currency) ?? 0,
-                    turn ?? 0
-                  ),
+                  counterpartyId: payer.corpId,
+                  counterpartyName: lookups.corpById.get(payer.corpId.toString())?.name,
                 }
               : {}),
-            ...(txType === "corp_dividend" &&
-            (passThroughTaxedDividendPayments?.get(id)?.get(currency) ?? 0) > 0
-              ? {
-                  passThroughTaxedAmount: Math.min(
-                    amount,
-                    passThroughTaxedDividendPayments!.get(id)!.get(currency)!
-                  ),
-                }
-              : {}),
-            ...(isImperial ? { imperial: true } : {}),
-          },
-        });
+            meta: {
+              source: metaSource,
+              ...(args.incomeTaxAtSource ? { incomeTaxAtSource: true } : {}),
+              ...(txType === "corp_dividend" && capitalDividendPayments
+                ? {
+                    stockTax: dividendStockTaxReceipt(
+                      amount,
+                      capitalDividendPayments.get(id)?.get(currency) ?? 0,
+                      turn ?? 0
+                    ),
+                  }
+                : {}),
+              ...(txType === "corp_dividend" &&
+              (passThroughTaxedDividendPayments?.get(id)?.get(currency) ?? 0) > 0
+                ? {
+                    passThroughTaxedAmount: Math.min(
+                      amount,
+                      passThroughTaxedDividendPayments!.get(id)!.get(currency)!
+                    ),
+                  }
+                : {}),
+              ...(isImperial ? { imperial: true } : {}),
+            },
+          });
+        }
       }
     }
   };

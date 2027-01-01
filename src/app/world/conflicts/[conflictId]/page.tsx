@@ -476,6 +476,7 @@ export default async function ConflictRecordPage({
       navairEnemySupport: frontSupportFor(navairUnits, channels, [...foe], doc.region),
       navairActions: actions.map((a) => ({
         turn: a.turn,
+        kind: a.kind,
         regionName: regionNameOf(a.region)?.name ?? a.region,
         winner: a.winner.join(", "),
         marginPct: a.marginPct,

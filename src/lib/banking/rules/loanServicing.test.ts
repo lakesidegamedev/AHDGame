@@ -94,6 +94,43 @@ describe("decideLoanService", () => {
     expect(d.principalPaid).toBeCloseTo(200, 9);
     expect(d.nextOutstanding).toBeCloseTo(800, 9);
     expect(d.outcome).toBe("paid");
+    expect(d.status).toBe("arrears");
+    expect(d.arrearsTurns).toBe(4);
+  });
+
+  it("keeps a past-maturity borrower in arrears across grace instalments instead of resetting to current", () => {
+    let currentLoan = loan({
+      outstanding: 700,
+      ratePercent: 0,
+      originatedTurn: 100,
+      termTurns: 10,
+      status: "arrears",
+      arrearsTurns: 1,
+    });
+    for (let turn = 111; turn <= 116; turn++) {
+      const d = decideLoanService({
+        loan: currentLoan,
+        borrowerAvailable: 10_000,
+        turn,
+      });
+      expect(d.principalPaid).toBeCloseTo(100, 9);
+      expect(d.status).toBe("arrears");
+      expect(d.arrearsTurns).toBe(turn - 109);
+      currentLoan = {
+        ...currentLoan,
+        outstanding: d.nextOutstanding,
+        status: d.status,
+        arrearsTurns: d.arrearsTurns,
+      };
+    }
+    const final = decideLoanService({
+      loan: currentLoan,
+      borrowerAvailable: 10_000,
+      turn: 117,
+    });
+    expect(final.nextOutstanding).toBeCloseTo(0, 9);
+    expect(final.status).toBe("repaid");
+    expect(final.arrearsTurns).toBe(0);
   });
 
   it("pays interest first on a shortfall and counts an arrears turn", () => {

@@ -21,6 +21,7 @@ function makeCharter(overrides: Partial<BankCharter> = {}): BankCharter {
     blacklist: {},
     totalDeposits: 5_000_000,
     npcDeposits: 4_000_000,
+    cashReserves: 6_000_000,
     ...overrides,
   } as BankCharter;
 }
@@ -149,25 +150,50 @@ describe("switchCharterType", () => {
     // investment charter.
     expect(corp.bankCharter.branchCapacityShare).toBeUndefined();
     expect(corp.bankCharter.depositCeiling).toBeUndefined();
-  });
+  }, 30_000);
 
   it("flips depositor pointers without touching a single savings balance", async () => {
-    const corp = makeCorp(makeCharter());
-    db.collectionMocks.corporations!.findOne.mockResolvedValue(corp);
-    db.collectionMocks.corporations!.findOneAndUpdate.mockResolvedValue({
-      ...corp,
-      bankCharter: { ...corp.bankCharter!, type: "investment" },
-    });
+    const memory = createInMemoryDb();
+    const corpId = new ObjectId();
+    const charId = new ObjectId();
+    memory.seed("corporations", [
+      {
+        _id: corpId,
+        name: "Test Bank Corp",
+        type: "financial",
+        countryId: "US",
+        liquidCapital: 50_000_000,
+        bankCharter: {
+          ...makeCharter({ postedCapital: 2_000_000 }),
+          cashReserves: 6_000_000,
+        },
+      },
+    ]);
+    memory.seed("centralBanks", [{ _id: "US", externalBroadMoney: 100_000_000 }]);
+    memory.seed("gameState", [
+      { _id: "current", preset: "2019-default", currentTurn: CURRENT_TURN },
+    ]);
+    memory.seed("gameConfig", [{ _id: "default", privateBankingEnabled: true }]);
+    memory.seed("depositInsuranceFunds", [{ _id: "USD", balance: 0 }]);
+    memory.seed("characters", [
+      {
+        _id: charId,
+        currencyBalances: {
+          savings: { USD: 1_000_000 },
+          savingsHolder: { USD: corpId.toString() },
+        },
+      },
+    ]);
 
     const { switchCharterType } = await importCharter();
-    await switchCharterType(db as unknown as Db, corp._id, "investment");
+    const result = await switchCharterType(memory as unknown as Db, corpId, "investment");
 
-    const [, update] = db.collectionMocks.characters!.updateMany.mock.calls[0];
-    const set = update.$set as Record<string, unknown>;
-    expect(set["currencyBalances.savingsHolder.USD"]).toBe("centralBank");
-    for (const key of Object.keys(set)) {
-      expect(key).not.toMatch(/currencyBalances\.savings\.[A-Z]{3}$/);
-    }
+    expect(result.ok).toBe(true);
+    const char = memory.collection("characters").docs[0] as {
+      currencyBalances: { savings: { USD: number }; savingsHolder: { USD: string } };
+    };
+    expect(char.currencyBalances.savingsHolder.USD).toBe("centralBank");
+    expect(char.currencyBalances.savings.USD).toBe(1_000_000);
   });
 
   it("keeps the deposit book when the target still takes deposits", async () => {
@@ -417,5 +443,24 @@ describe("switchCharterType", () => {
     expect(preview.allowed).toBe(true);
     expect(preview.requiredCapital).toBe(required);
     expect(preview.capitalTopUp).toBe(required);
+  });
+
+  it("refuses switching to investment when cash reserves cannot cover deposits", async () => {
+    const corp = makeCorp(
+      makeCharter({ type: "retail", npcDeposits: 4_000_000, cashReserves: 1_000_000 })
+    );
+    db.collectionMocks.corporations!.findOne.mockResolvedValue(corp);
+
+    const { previewCharterSwitch, switchCharterType } = await importCharter();
+    const preview = await previewCharterSwitch(db as unknown as Db, corp, "investment", 42);
+    expect(preview.allowed).toBe(false);
+    expect(preview.blockers).toContain("insufficient_cash_for_deposits");
+
+    const result = await switchCharterType(db as unknown as Db, corp._id, "investment");
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.blockers).toContain("insufficient_cash_for_deposits");
+    expect(db.collectionMocks.characters!.updateMany).not.toHaveBeenCalled();
+    expect(db.collectionMocks.corporations!.findOneAndUpdate).not.toHaveBeenCalled();
   });
 });

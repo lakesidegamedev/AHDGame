@@ -168,6 +168,7 @@ const REASON_BY_TX_TYPE: Partial<Record<FinancialTxLogEntry["type"], string>> = 
   // honest without pretending the unmodeled asset account is a mint or sink.
   bond_purchase: "bond_principal_investment",
   corp_dividend: "corporate_dividend",
+  corp_salary: "corporate_salary",
   loc_repay: "credit_principal",
   loc_interest: "credit_interest",
   index_fund_subscribe: "fund_subscription",
@@ -337,6 +338,7 @@ export function deriveLedgerEntry(
     (tx.type === "corp_revenue" ||
       tx.type === "corp_operating_loss" ||
       tx.type === "corp_tax_paid" ||
+      tx.type === "corp_dividend" ||
       tx.type === "bond_default")
   )
     return null;
@@ -418,11 +420,12 @@ export function deriveLedgerEntry(
     role: "primary",
   };
 
-  const counterparty = counterpartyAccount(
-    tx.counterpartyType,
-    tx.counterpartyId?.toString(),
-    tx.currencyCode
-  );
+  // A salary's payer is attribution only: the company's cash already moves in
+  // its operating result row, so a corporation leg here would charge it twice.
+  const counterparty =
+    tx.type === "corp_salary"
+      ? null
+      : counterpartyAccount(tx.counterpartyType, tx.counterpartyId?.toString(), tx.currencyCode);
   // A derivable counterparty always wins. Failing that, a linked transfer
   // account from the row's own meta (fund cash, transfer counterparty) wins
   // over the mint/sink fallback - these are real transfers, not creation.

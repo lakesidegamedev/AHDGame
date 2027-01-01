@@ -339,6 +339,18 @@ function warningsFor(unit: NavairUnit, frontRegions: readonly string[]): Formati
     });
   }
 
+  if (unit.domain === "air" && isWithdrawing(unit)) {
+    out.push({
+      severity: "warn",
+      text: "Withdrawing home to mend below 35% condition. Rest or air-materiel refits restore it.",
+    });
+  } else if (unit.domain === "air" && unit.mission === "STANDDOWN" && frontRegions.length > 0) {
+    out.push({
+      severity: "warn",
+      text: "Stood down while a war is on. It contests no sky and can still be struck on the ground.",
+    });
+  }
+
   return out;
 }
 

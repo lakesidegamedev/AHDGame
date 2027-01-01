@@ -180,6 +180,7 @@ import {
   type TechDiffusionSnapshot,
 } from "@/lib/constants/techTree/diffusion";
 import { loadFrontierResearchByLane } from "@/lib/corporations/techTree/frontierResearch";
+import { buildTrialReopenBook } from "@/lib/turn/npp/rules/trialReopen";
 import { loadNppPlacementSignals } from "@/lib/turn/npp/fragileMarketSupply";
 import {
   buildMarketSaturationIndex,
@@ -391,6 +392,7 @@ async function processNppCorporationDecisions(
             fundedLowSaleTurns: 1,
             pnlLossTurns: 1,
             manualReactivatedTurn: 1,
+            trialReopenedTurn: 1,
             transitionCooldownUntilTurn: 1,
             nationalizedAtTurn: 1,
             demandThrottleFactor: 1,
@@ -513,6 +515,11 @@ async function processNppCorporationDecisions(
                   "producerSettlement.worldEpoch": 1,
                   "producerSettlement.offeredUnits": 1,
                   "producerSettlement.soldUnits": 1,
+                  // Comparable-site results for trial reopenings (rules/trialReopen).
+                  "producerSettlement.turn": 1,
+                  "producerSettlement.revenue": 1,
+                  "producerSettlement.profit": 1,
+                  trialReopenedTurn: 1,
                 },
               }
             )
@@ -565,6 +572,9 @@ async function processNppCorporationDecisions(
   placementSignals.activeMarketBuckets = buildActiveMarketBuckets(globalSectors);
   placementSignals.inPassFoundingsByCell = new Map<string, number>();
   const saturationIndex = buildMarketSaturationIndex(globalSectors, fundedWorldEpoch);
+  const trialReopens = fundedWorldEpoch
+    ? buildTrialReopenBook(globalSectors, fundedWorldEpoch, turn)
+    : undefined;
   // The index is a snapshot of this turn's sectors and nothing in the pass
   // writes it, so a cell's saturation is one number for the whole cohort. The
   // entry scan asks for it on every candidate of every corporation. The
@@ -1119,6 +1129,7 @@ async function processNppCorporationDecisions(
         fundedRestartPressureOf: recipePressureByKey
           ? (sectorType, strategyId) => recipePressureByKey.get(recipeKey(sectorType, strategyId))
           : undefined,
+        trialReopens,
         ...(shortageGrowthFinance && !autopilot ? { shortageGrowthFinance } : {}),
         ...(productFillStage >= 1 ? { productFillStage } : {}),
         ...(captiveDeliveryStage >= 1 ? { captiveDeliveryStage } : {}),

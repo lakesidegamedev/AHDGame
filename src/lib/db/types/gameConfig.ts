@@ -1,5 +1,6 @@
 import type { ProducerGameConfig } from "./producerGameConfig";
 import type { EconomicInterventionPlan } from "@/lib/economy/interventionGovernance";
+import type { SwitchReading } from "@/lib/gameConfig/rules/switchChanges";
 
 export interface GameConfig extends ProducerGameConfig {
   /** Shadow records a counterfactual; only Enforced changes electricity clearing. */
@@ -21,10 +22,18 @@ export interface GameConfig extends ProducerGameConfig {
   pensionSupportGuardEnabled?: boolean;
   /** Enables media product project reads and bounded quality/brand overlays; absent remains off. */
   mediaProductSlatesEnabled?: boolean;
+  /**
+   * Kill switch for affinity-derived district pressure in NPP legislative voting.
+   * Enabled when omitted (`!== false`) so both AHD and AWD turn on together;
+   * set to `false` to silence derived district pull immediately.
+   */
+  districtPressureEnabled?: boolean;
   /** Shared nominal commodity price level. Scarcity remains in price/base ratios. */
   commodityNominalPriceIndex?: number;
   /** Last commodity turn included in commodityNominalPriceIndex. */
   commodityNominalPriceIndexTurn?: number;
+  /** Settings as of the last turn that saw them change. Written by recordSwitchChanges. */
+  switchReading?: { turn: number; values: SwitchReading };
   /**
    * Outcome of the most recent reset. Makes a SEALED world interpretable: an
    * admin who did not watch the SSE stream can tell "fresh world awaiting your

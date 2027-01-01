@@ -4,6 +4,7 @@ import {
   resolveFillEligibility,
   deliveredGrade,
   FILL_REASON_TEXT,
+  isProductSwitchReason,
 } from "./defenceFillEligibility";
 import { DEFENCE_FACTORY_SLOTS_PER_PLANT } from "./defenceLotEconomics";
 import { rawLotsFromSector } from "./arsenal";
@@ -188,4 +189,19 @@ it("uses the actual appropriation currency after redenomination and fails closed
   expect(canSupply({ countryId: "FR", liquidCurrencyCode: "EUR" }, "FR", "EUR")).toBe(true);
   expect(canSupply({ countryId: "FR", liquidCurrencyCode: "FRF" }, "FR", "EUR")).toBe(false);
   expect(canSupply({ countryId: "FR", liquidCurrencyCode: "EUR" }, "FR", null)).toBe(false);
+});
+
+describe("isProductSwitchReason", () => {
+  it("treats retooling to another materiel line or non-materiel line as a product switch", () => {
+    expect(isProductSwitchReason("retooled_off_component")).toBe(true);
+    expect(isProductSwitchReason("no_materiel_line")).toBe(true);
+  });
+
+  it("does not treat foreign, currency, staffing, or output issues as a product switch", () => {
+    expect(isProductSwitchReason("foreign_supplier")).toBe(false);
+    expect(isProductSwitchReason("currency_mismatch")).toBe(false);
+    expect(isProductSwitchReason("no_factories_assigned")).toBe(false);
+    expect(isProductSwitchReason("no_output")).toBe(false);
+    expect(isProductSwitchReason(undefined)).toBe(false);
+  });
 });

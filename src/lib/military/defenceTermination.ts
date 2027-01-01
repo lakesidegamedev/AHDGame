@@ -29,6 +29,7 @@ export type TerminationBasis = "withdrawal" | "cause" | "convenience";
 export const SUPPLIER_FAULT_REASONS: ReadonlySet<DefenceCarryReason> = new Set([
   "no_output",
   "supplier_ineligible",
+  "retooled_off_component",
   "supplier_cannot_fund_loss",
 ]);
 

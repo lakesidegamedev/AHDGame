@@ -29,4 +29,35 @@ describe("fundedSizeCostPp", () => {
   it("is never a credit", () => {
     expect(fundedSizeCostPp({ ...base, overheadMod: 2, sprawlMod: 1, stateOwned: true })).toBe(0);
   });
+
+  it("never lets private sprawl dilute private overhead toward zero", () => {
+    const withoutSprawl = fundedSizeCostPp({
+      stateOwned: false,
+      overheadStage: 1,
+      overheadMod: -5,
+      sprawlMod: 0,
+      dominancePenalty: 0,
+    });
+    const withHugeSprawl = fundedSizeCostPp({
+      stateOwned: false,
+      overheadStage: 1,
+      overheadMod: -5,
+      sprawlMod: -1000,
+      dominancePenalty: 0,
+    });
+    expect(withHugeSprawl).toBe(5);
+    expect(withHugeSprawl).toBe(withoutSprawl);
+  });
+
+  it("caps active funded legs at 7.5pp even when callers pass uncapped drags", () => {
+    expect(
+      fundedSizeCostPp({
+        stateOwned: true,
+        overheadStage: 1,
+        overheadMod: -6,
+        sprawlMod: -6,
+        dominancePenalty: -3,
+      })
+    ).toBeCloseTo(7.5, 6);
+  });
 });

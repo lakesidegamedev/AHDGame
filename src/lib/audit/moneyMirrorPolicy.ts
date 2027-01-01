@@ -2,8 +2,8 @@
  * Whether a money audit envelope is kept in `actionAuditLog`.
  *
  * Player/NPP/admin actor legs keep a full mirror (alt detection reads it).
- * System-actor legs are mirrored only when a detector can use them (related
- * supply-agreement settlements, party funding, party counterparties); the rest
+ * System-actor legs are mirrored only when a detector can use them (party
+ * funding and party counterparties); the rest
  * live only in `financialTxLog`, which already holds the money trail. Mirroring
  * every leg was write amplification on the turn's critical path.
  *
@@ -22,7 +22,6 @@ export interface MoneyMirrorCandidate {
  * is that nothing outside those clauses is ever read.
  */
 export function isSystemMoneyMirrorRelevant(candidate: MoneyMirrorCandidate): boolean {
-  if (candidate.action === "corp.supply_agreement") return true;
   if (candidate.action.startsWith("party.") || candidate.action.startsWith("caucus.")) return true;
   return candidate.counterpartyType === "party";
 }

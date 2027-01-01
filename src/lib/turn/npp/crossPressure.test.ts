@@ -1,9 +1,18 @@
 import { describe, it, expect } from "vitest";
 import { ObjectId } from "mongodb";
-import type { Bill, BillWhip, LegislationType, NPP, CensusGroupView } from "@/lib/db/types";
+import type {
+  Bill,
+  BillWhip,
+  LegislationType,
+  NPP,
+  CensusGroupView,
+  StateDemographics,
+} from "@/lib/db/types";
 import {
   computeCrossPressureForces,
   computeDistrictForce,
+  DISTRICT_DERIVED_MAX,
+  resolveDistrictPressureDomain,
   computeDonorsForce,
   computeIdeologyForce,
   computePartyLineForce,
@@ -517,5 +526,181 @@ describe("computeIdeologyForce: economic system reform", () => {
       computeIdeologyForce(npp, reform("dual_track"))
     );
     expect(computeIdeologyForce(npp, reform("dual_track"))).toBeGreaterThan(0);
+  });
+});
+
+describe("computeDistrictForce: affinity-derived Wave 1 pressure", () => {
+  const makeWave1Type = (
+    policyDomain: string,
+    economic: number,
+    social = 0,
+    bucketApprovals?: Record<string, number>
+  ): LegislationType =>
+    ({
+      _id: `test_${policyDomain}`,
+      policyDomain,
+      policyOptions: [
+        {
+          id: "opt_a",
+          economic,
+          social,
+          ...(bucketApprovals !== undefined ? { bucketApprovals } : {}),
+        },
+      ],
+    }) as unknown as LegislationType;
+
+  const bill = makeBill({
+    provisions: [
+      {
+        type: "policy",
+        legislationTypeId: "test_tax",
+        policyOptionId: "opt_a",
+        effectDirection: 1,
+      },
+    ],
+  });
+
+  it("maps Wave 1 domains and rejects empty-table and Wave 2 domains", () => {
+    expect(resolveDistrictPressureDomain("education")).toBe("education");
+    expect(resolveDistrictPressureDomain("economy")).toBe("economic");
+    expect(resolveDistrictPressureDomain("economic")).toBe("economic");
+    expect(resolveDistrictPressureDomain("defense")).toBe("defense");
+    expect(resolveDistrictPressureDomain("environment")).toBe("environment");
+    expect(resolveDistrictPressureDomain("healthcare")).toBe("healthcare");
+    expect(resolveDistrictPressureDomain("tax")).toBe("tax");
+    expect(resolveDistrictPressureDomain("infrastructure")).toBe("infrastructure");
+    expect(resolveDistrictPressureDomain("agriculture")).toBeNull();
+    expect(resolveDistrictPressureDomain("technology")).toBeNull();
+    expect(resolveDistrictPressureDomain("governance")).toBeNull();
+    expect(resolveDistrictPressureDomain("custom")).toBeNull();
+    expect(resolveDistrictPressureDomain(undefined)).toBeNull();
+  });
+
+  it("derives non-zero state-differentiated pull for Wave 1 US bills and flips with option sign", () => {
+    const legRight = makeWave1Type("tax", 3, 0);
+    const legLeft = makeWave1Type("tax", -3, 0);
+    const ny = { _id: "NY", countryId: "US" } as StateDemographics;
+    const wy = { _id: "WY", countryId: "US" } as StateDemographics;
+
+    const nyRight = computeDistrictForce(bill, legRight, ny, { preset: "2027-default" });
+    const wyRight = computeDistrictForce(bill, legRight, wy, { preset: "2027-default" });
+    const wyLeft = computeDistrictForce(bill, legLeft, wy, { preset: "2027-default" });
+
+    expect(nyRight).not.toBe(0);
+    expect(wyRight).not.toBe(0);
+    expect(nyRight).not.toBeCloseTo(wyRight, 3);
+    expect(wyLeft).toBeCloseTo(-wyRight, 5);
+    expect(Math.abs(wyRight)).toBeLessThanOrEqual(DISTRICT_DERIVED_MAX);
+  });
+
+  it("reflects strong UK healthcare consensus (left favored, right opposed)", () => {
+    const uk = { _id: "LON", countryId: "UK" } as StateDemographics;
+    const expand = makeWave1Type("healthcare", -3, 0);
+    const privatize = makeWave1Type("healthcare", 3, 0);
+
+    const expandForce = computeDistrictForce(bill, expand, uk, { preset: "2027-default" });
+    const privatizeForce = computeDistrictForce(bill, privatize, uk, { preset: "2027-default" });
+
+    expect(expandForce).toBeGreaterThan(0);
+    expect(privatizeForce).toBeLessThan(0);
+    expect(expandForce).toBeCloseTo(-privatizeForce, 5);
+  });
+
+  it("forwards preset so Canada uses the 2027-default census bundle", () => {
+    const ca = { _id: "CA_ON", countryId: "CA" } as StateDemographics;
+    const leg = makeWave1Type("tax", 3, 0);
+
+    expect(computeDistrictForce(bill, leg, ca, { preset: undefined })).toBe(0);
+    expect(computeDistrictForce(bill, leg, ca, { preset: "2027-default" })).not.toBe(0);
+  });
+
+  it("returns 0 for centrist options, excluded domains, and countries without own affinity tables", () => {
+    const ny = { _id: "NY", countryId: "US" } as StateDemographics;
+    const fr = { _id: "IDF", countryId: "FR" } as StateDemographics;
+
+    expect(computeDistrictForce(bill, makeWave1Type("tax", 0, 0), ny)).toBe(0);
+    expect(computeDistrictForce(bill, makeWave1Type("tax", 2, -2), ny)).toBe(0);
+    expect(computeDistrictForce(bill, makeWave1Type("agriculture", 4, 0), ny)).toBe(0);
+    expect(computeDistrictForce(bill, makeWave1Type("technology", 4, 0), ny)).toBe(0);
+    expect(computeDistrictForce(bill, makeWave1Type("governance", 4, 0), ny)).toBe(0);
+    expect(computeDistrictForce(bill, makeWave1Type("tax", 4, 0), fr)).toBe(0);
+  });
+
+  it("clamps extreme derived pressure within DISTRICT_DERIVED_MAX", () => {
+    const uk = { _id: "LON", countryId: "UK" } as StateDemographics;
+    const extreme = makeWave1Type("healthcare", -10, -10);
+    const force = computeDistrictForce(bill, extreme, uk, { preset: "2027-default" });
+    expect(Math.abs(force)).toBeLessThanOrEqual(DISTRICT_DERIVED_MAX);
+  });
+
+  it("keeps explicit bucketApprovals authoritative and falls through on empty objects", () => {
+    const ny = { _id: "NY", countryId: "US" } as StateDemographics;
+    const explicit = makeWave1Type("tax", 3, 0, { "age:young": -40, "wealth:low": 30 });
+    const emptyExplicit = makeWave1Type("tax", 3, 0, {});
+
+    const derived = computeDistrictForce(bill, makeWave1Type("tax", 3, 0), ny, {
+      preset: "2027-default",
+    });
+    expect(computeDistrictForce(bill, emptyExplicit, ny, { preset: "2027-default" })).toBeCloseTo(
+      derived,
+      5
+    );
+    expect(computeDistrictForce(bill, explicit, ny, { preset: "2027-default" })).not.toBeCloseTo(
+      derived,
+      3
+    );
+  });
+
+  it("honors derivedEnabled: false kill switch without silencing explicit bucketApprovals", () => {
+    const ny = { _id: "NY", countryId: "US" } as StateDemographics;
+    const derivedOnly = makeWave1Type("tax", 3, 0);
+    const explicit = makeWave1Type("tax", 3, 0, { "age:young": -40, "wealth:low": 30 });
+
+    expect(
+      computeDistrictForce(bill, derivedOnly, ny, {
+        preset: "2027-default",
+        derivedEnabled: false,
+      })
+    ).toBe(0);
+    expect(
+      computeDistrictForce(bill, explicit, ny, {
+        preset: "2027-default",
+        derivedEnabled: false,
+      })
+    ).not.toBe(0);
+  });
+
+  it("threads preset and districtPressureEnabled through computeCrossPressureForces", () => {
+    const npp = makeNPP({
+      homeState: "CA_ON",
+      countryId: "CA",
+      policies: { economic: 0, social: 0, domainPositions: {} },
+    });
+    const ca = { _id: "CA_ON", countryId: "CA" } as StateDemographics;
+    const leg = makeWave1Type("tax", 3, 0);
+
+    const enabled = computeCrossPressureForces(npp, bill, {
+      legislationType: leg,
+      homeStateDemographics: ca,
+      preset: "2027-default",
+      districtPressureEnabled: true,
+      whips: { partyWhip: null, caucusWhip: null },
+    });
+    const disabled = computeCrossPressureForces(npp, bill, {
+      legislationType: leg,
+      homeStateDemographics: ca,
+      preset: "2027-default",
+      districtPressureEnabled: false,
+      whips: { partyWhip: null, caucusWhip: null },
+    });
+    const noPreset = computeCrossPressureForces(npp, bill, {
+      legislationType: leg,
+      homeStateDemographics: ca,
+      whips: { partyWhip: null, caucusWhip: null },
+    });
+
+    expect(enabled.forces.district).not.toBe(0);
+    expect(disabled.forces.district).toBe(0);
+    expect(noPreset.forces.district).toBe(0);
   });
 });

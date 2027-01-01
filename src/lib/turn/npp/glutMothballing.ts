@@ -9,7 +9,7 @@ import {
   GLUT_MOTHBALL_PRICE_RATIO,
   GLUT_RESTART_PRICE_RATIO,
   COST_MOTHBALL_LOSS_TURNS,
-  inManualRestartGrace,
+  inRestartGrace,
 } from "@/lib/turn/npp/nppCorporationTuning";
 import { glutStaggerEligible } from "@/lib/turn/npp/cohort";
 import {
@@ -31,6 +31,11 @@ import {
   shouldProtectFromGroupSupplyMothball,
   shouldReopenForGroupSupply,
 } from "@/lib/corporations/groups/rules/supplyFocus";
+import {
+  chooseTrialReopen,
+  trialIsPaying,
+  type TrialReopenBook,
+} from "@/lib/turn/npp/rules/trialReopen";
 import type { SectorProfitInfo } from "@/lib/turn/npp/sectorProfitability";
 import type { NppCorpDecision } from "./corpDecisionTypes";
 
@@ -51,6 +56,8 @@ export function buildNppGlutMothballUpdates(args: {
   soldShareWorld?: SoldShareWorld;
   /** Group input needs for subsidiaries directed to supply their corporate group. */
   groupSupplyNeeds?: GroupSupplyNeeds;
+  /** Trial evidence (rules/trialReopen); absent = this operator never opens trials. */
+  trialReopens?: TrialReopenBook;
 }): NppCorpDecision["sectorUpdates"] {
   const {
     corporation: corp,
@@ -64,6 +71,7 @@ export function buildNppGlutMothballUpdates(args: {
     fundedWorldEpoch,
     soldShareWorld = { turn },
     groupSupplyNeeds,
+    trialReopens,
   } = args;
   const sectorUpdates: NppCorpDecision["sectorUpdates"] = [];
 
@@ -155,6 +163,36 @@ export function buildNppGlutMothballUpdates(args: {
       }
     }
 
+    // Trial pass: no shortage called a plant back, so try one closed site where
+    // comparable sites are profitable. Only a company with cash to run it.
+    if (trialReopens && stateChangeBudget > 0 && (corp.liquidCapital ?? 0) > 0) {
+      const closed = sectorProfits
+        .map((sp) => sp.sector)
+        .filter(
+          (sector) =>
+            !divestedSectorIds.includes(sector._id) &&
+            !(sector.sectorType === "extraction" && sector.capacityUtilization === 0)
+        );
+      const site = chooseTrialReopen(closed, trialReopens, corp.countryId);
+      if (site) {
+        trialReopens.claim(site, corp.countryId);
+        sectorUpdates.push({
+          filter: { _id: site._id },
+          update: {
+            $set: {
+              mothballed: false,
+              trialReopenedTurn: turn,
+              pnlLossTurns: 0,
+              producerZeroSalesTurns: 0,
+              fundedLowSaleTurns: 0,
+              updatedAt: now,
+            },
+          },
+        });
+        stateChangeBudget -= 1;
+      }
+    }
+
     if (stateChangeBudget > 0) {
       const isGroupProtected = (sp: SectorProfitInfo): boolean =>
         groupSupplyNeeds != null &&
@@ -166,8 +204,10 @@ export function buildNppGlutMothballUpdates(args: {
       for (const sp of sectorProfits) {
         if (sp.sector.mothballed === true) continue;
         if (divestedSectorIds.includes(sp.sector._id)) continue;
-        // The owner restarted this plant by hand: leave it running for the grace.
-        if (inManualRestartGrace(sp.sector, turn)) continue;
+        // The owner restarted this plant by hand, or it is on trial: leave it
+        // running for the grace. A trial that pays stays open on thin sales.
+        if (inRestartGrace(sp.sector, turn)) continue;
+        if (trialIsPaying(sp.sector, fundedWorldEpoch, turn)) continue;
         // Extraction is excluded: every extractable is shortage-side (its
         // fill is ~1 so the gate would never fire) and its output/rationing
         // legs live outside the clearing book this signal reads.
@@ -195,7 +235,8 @@ export function buildNppGlutMothballUpdates(args: {
         for (const sp of sectorProfits) {
           if (sp.sector.mothballed === true) continue;
           if (divestedSectorIds.includes(sp.sector._id)) continue;
-          if (inManualRestartGrace(sp.sector, turn)) continue;
+          if (inRestartGrace(sp.sector, turn)) continue;
+          if (trialIsPaying(sp.sector, fundedWorldEpoch, turn)) continue;
           if (sp.sector.sectorType === "extraction") continue;
           if (isGroupProtected(sp)) continue;
           if (!isStuckAtThrottleFloor(sp.sector, fundedWorldEpoch)) continue;

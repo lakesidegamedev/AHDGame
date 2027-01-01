@@ -39,6 +39,10 @@ export interface WhipCountInput {
   demographicsByState: ReadonlyMap<string, StateDemographics>;
   opposition: { governingPartyId: string; oppositionPartyId: string } | null;
   oppositionCoordination: number;
+  /** World reset preset so district census lookup uses the active era bundle. */
+  preset?: string;
+  /** Kill switch for affinity-derived district pressure; omitted means enabled (`!== false`). */
+  districtPressureEnabled?: boolean;
   /**
    * Engine 6.10: the government's own soft whip (6.7), so a goal bill is
    * counted the way it will actually be voted. Null when the government may
@@ -59,6 +63,8 @@ export function projectChamberVote(input: WhipCountInput): WhipCount {
     const { forces } = computeCrossPressureForces(npp, input.bill, {
       legislationType: input.legislationType,
       homeStateDemographics: input.demographicsByState.get(npp.homeState) ?? null,
+      preset: input.preset,
+      districtPressureEnabled: input.districtPressureEnabled,
       whips: { partyWhip: null, caucusWhip: null },
     });
     // A sponsored bill is NPP-sponsored by construction.

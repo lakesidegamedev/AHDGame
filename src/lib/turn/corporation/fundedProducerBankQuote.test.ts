@@ -43,3 +43,24 @@ it("prefetches untouched wallets and quotes funded wallets after their credits",
     ["stable", 5],
   ]);
 });
+
+it("throws when rateOf returns a non-finite or non-positive rate", async () => {
+  const { db } = createTransactionalMemoryDb();
+  const quote = startHouseholdBankQuote(db, {
+    worldEpoch: "epoch",
+    turn: 1,
+    transfers: () => [
+      {
+        walletId: "w1",
+        stateId: "TX",
+        countryId: "US",
+        currencyCode: "USD",
+        netDepositAnchor: 100,
+      },
+    ],
+    centralBankCashLocalById: new Map([[getBankId("US"), 500]]),
+    rateOf: () => 0,
+    changingWalletIds: Promise.resolve(new Set(["w1"])),
+  });
+  await expect(quote()).rejects.toThrow(/Invalid FX rate/);
+});

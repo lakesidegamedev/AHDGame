@@ -1,5 +1,8 @@
 import type { AnyBulkWriteOperation, Db } from "mongodb";
 import { ZOD_CURRENCY_ENUM, type CurrencyCode } from "@/lib/constants/currencies";
+import { authoritativeCurrencyRates } from "@/lib/currency/rules/authoritativeCurrencyRates";
+import { withAuthoredEraRates } from "@/lib/currency/corporationCapital";
+import { logger } from "@/lib/observability/logger";
 import type { CountryId } from "@/lib/constants/countries";
 import type { GameConfig } from "@/lib/db/types/gameConfig";
 import type { MoneySupplySnapshot } from "@/lib/db/types/moneySupply";
@@ -282,7 +285,7 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
     indexFundsCollection<{ _id: unknown; cashAnchor?: number; anchorCurrencyCode?: string }>(db)
       .find({}, { projection: { cashAnchor: 1, anchorCurrencyCode: 1 } })
       .toArray(),
-    exchangeRatesCollection<{ currencyCode: string; rate: number }>(db)
+    exchangeRatesCollection<{ _id?: string; currencyCode: string; rate: number }>(db)
       .find({}, { projection: { currencyCode: 1, rate: 1 } })
       .toArray(),
     bondMarketPoolsCollection<{
@@ -399,16 +402,25 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
     );
   }
   // Fund cash is ₳ and the rate table is local-per-₳, so cashAnchor × rate is
-  // the native figure.
-  const rateByCurrency = new Map<string, number>(
-    exchangeRateRows
-      .filter((r) => Number.isFinite(r.rate) && r.rate > 0)
-      .map((r) => [r.currencyCode, r.rate])
+  // the native figure. Fill missing quotes from authoritative/era rates instead
+  // of silently falling back 1:1.
+  const rateByCurrency = authoritativeCurrencyRates(
+    exchangeRateRows.map((r) => ({
+      _id: r._id ?? r.currencyCode,
+      currencyCode: r.currencyCode,
+      rate: r.rate,
+    }))
   );
+  withAuthoredEraRates(rateByCurrency, preset);
   for (const fund of indexFunds) {
     const currency = (fund.anchorCurrencyCode ?? "USD") as CurrencyCode;
-    const rate = rateByCurrency.get(currency) ?? 1;
-    addComponent(byCurrency, currency, "fundLiquid", (fund.cashAnchor ?? 0) * rate);
+    const cashAnchor = fund.cashAnchor ?? 0;
+    if (cashAnchor === 0) continue;
+    const rate = rateByCurrency.get(currency);
+    if (rate == null || !Number.isFinite(rate) || rate <= 0) {
+      throw new Error(`Missing valid FX rate for index fund currency ${currency}`);
+    }
+    addComponent(byCurrency, currency, "fundLiquid", cashAnchor * rate);
   }
 
   // Private-bank books. Capturing an NPC deposit debits externalBroadMoney and
@@ -616,6 +628,22 @@ export async function snapshotMoneySupply(db: Db, turn: number): Promise<number>
   });
   // Shared-currency banks replace the same row in bank order.
   await snapshots.bulkWrite(ops, { ordered: true });
+  const unmappedProducerCurrencies = new Set<string>();
+  for (const wallet of producerAccounts) {
+    if (!writtenCurrencies.has(wallet.currency as CurrencyCode) && wallet.cash !== 0) {
+      unmappedProducerCurrencies.add(wallet.currency);
+    }
+  }
+  if (unmappedProducerCurrencies.size > 0) {
+    logger.warn(
+      "moneySupply/snapshot",
+      "Producer wallets held in currencies without an active snapshot",
+      {
+        turn,
+        currencies: [...unmappedProducerCurrencies].sort(),
+      }
+    );
+  }
   return queued.length;
 }
 

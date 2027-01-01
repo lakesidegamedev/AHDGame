@@ -110,6 +110,8 @@ export interface ForeignPolicyContext {
   militaryUnits: MilitaryUnit[];
   pendingBattleDeclarations: BattleDeclarationDoc[];
   pendingPeaceOffers: PeaceOfferDoc[];
+  /** Targets this country cannot embargo yet: the command would refuse. */
+  embargoCooldownTargets: Set<CountryId>;
 }
 
 export interface PersistedForeignPolicyDecision {

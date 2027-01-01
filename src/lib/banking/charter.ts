@@ -5,9 +5,8 @@ import { bankMayManageFunds } from "@/lib/indexFunds/sponsorship/rules/eligibili
  * issueCharter rechecks eligibility before debiting the corporation's treasury.
  */
 import { ObjectId, type Db } from "mongodb";
-import type { BankCharter, BankCharterType, BankLoan } from "@/lib/db/types/bank";
-import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
-import type { GameConfig } from "@/lib/db/types/gameConfig";
+import type { BankCharter, BankCharterType } from "@/lib/db/types/bank";
+import type { Corporation } from "@/lib/db/types/corporation";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { getCountryIdForCurrency } from "@/lib/constants/currencies";
 import { getEraUnitScale } from "@/lib/constants/sectorSeedEra";
@@ -29,6 +28,10 @@ import { getCurrentTurn } from "@/lib/currentTurn";
 import { charterTypeMay } from "@/lib/banking/rules/capabilities";
 import { emitBankingAuditEvent } from "@/lib/banking/auditEvents";
 import { depositBookReturnKey } from "@/lib/banking/depositBookReturn";
+import { getCashReserves } from "@/lib/banking/bankCash";
+import { loadBankingPolicy } from "@/lib/banking/policy";
+import { cashBackedDeposits } from "@/lib/banking/rules/balanceSheet";
+import { savingsReadsAuthoritative } from "@/lib/banking/rules/policy";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
@@ -612,7 +615,9 @@ export type CharterSwitchBlocker =
   | "underwriting_settlement"
   | "sponsored_funds"
   /** The corporation cannot fund the target charter's minimum posted capital. */
-  | "insufficient_capital";
+  | "insufficient_capital"
+  /** A deposit-taking bank lacks enough cash reserves to return its deposits without insurance. */
+  | "insufficient_cash_for_deposits";
 
 export type CharterSwitchPreview = {
   allowed: boolean;
@@ -657,6 +662,8 @@ const SWITCH_BLOCKER_MESSAGE: Record<CharterSwitchBlocker, string> = {
   underwriting_settlement: "Finish the funded underwriting placement before changing this charter.",
   insufficient_capital:
     "Post enough capital to cover the target charter's minimum. The corporation cannot fund the difference from its treasury.",
+  insufficient_cash_for_deposits:
+    "Build cash reserves to cover all deposits before switching to an investment charter. A live charter switch cannot draw on deposit insurance or the Treasury.",
 };
 
 function takesDeposits(type: BankCharterType): boolean {
@@ -727,6 +734,19 @@ export async function previewCharterSwitch(
     Math.max(0, charter.discountWindowDebt ?? 0) + Math.max(0, charter.discountWindowArrears ?? 0);
   if (!takesDeposits(targetType) && windowDebt > 0) {
     blockers.push("discount_window_outstanding");
+  }
+  if (!takesDeposits(targetType)) {
+    const policy = await loadBankingPolicy(db);
+    const depositsToReturn = cashBackedDeposits(charter, {
+      playerDepositsAreLiabilities: savingsReadsAuthoritative(
+        policy,
+        charter.currency as CurrencyCode
+      ),
+    });
+    const cashAvailable = Math.max(0, getCashReserves(charter) - windowDebt);
+    if (cashAvailable + 1e-9 < depositsToReturn) {
+      blockers.push("insufficient_cash_for_deposits");
+    }
   }
   const marginDebt =
     Math.max(0, charter.cbMarginDebt ?? 0) + Math.max(0, charter.cbMarginArrears ?? 0);

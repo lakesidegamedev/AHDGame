@@ -145,6 +145,15 @@ describe("detectRapidRepeat", () => {
     expect(finding?.type).toBe("rapid_repeat");
   });
 
+  it("does not flag a bulk campaign press", () => {
+    const rows = Array.from({ length: 10 }, () =>
+      row({ ts: new Date(base), action: "character.campaign", actorKey: "u:a1" })
+    );
+    const { flaggedIds, finding } = detectRapidRepeat(rows, config);
+    expect(flaggedIds.size).toBe(0);
+    expect(finding).toBeNull();
+  });
+
   it("does not flag below the threshold", () => {
     const rows = Array.from({ length: 3 }, (_, i) =>
       row({ ts: new Date(base + i * 5000), action: "bond.buy", actorKey: "u:a1" })
@@ -1119,7 +1128,7 @@ describe("ANOMALY_SCAN_DEFAULTS", () => {
   });
 });
 
-describe("circular wire on related-party supply agreements", () => {
+describe("circular wire exemption for supply-agreement settlements", () => {
   const base = Date.parse("2026-10-01T00:00:00Z");
   const settle = (
     offset: number,
@@ -1140,35 +1149,76 @@ describe("circular wire on related-party supply agreements", () => {
       agreementId,
       amount: -500,
     });
-  // Premium A->B on turn 1, damages B->A on turn 2: the ring shape.
-  const rows = [settle(0, 1, "ag-1", "A", "B"), settle(60_000, 2, "ag-1", "B", "A")];
 
-  it("keeps ordinary supply settlement exempt", () => {
-    expect(detectCircularWire(rows).flaggedIds.size).toBe(0);
+  it("never flags system supply-agreement round trips, even on reciprocal contracts", () => {
+    // Premium A->B then damages B->A on one agreement, plus a reciprocal B->A agreement.
+    const rows = [
+      settle(0, 1, "ag-1", "A", "B"),
+      settle(60_000, 2, "ag-1", "B", "A"),
+      settle(120_000, 3, "ag-2", "B", "A"),
+    ];
+    expect(detectCircularWire(rows)).toEqual({ flaggedIds: new Set(), finding: null });
   });
 
-  it("flags the round trip once the agreement is known to be related", () => {
-    const { flaggedIds, finding } = detectCircularWire(rows, {
-      relatedAgreementIds: new Set(["ag-1"]),
-    });
-    expect(flaggedIds.size).toBe(2);
+  it("still flags actor-driven circular cash transfers alongside supply settlements", () => {
+    const supplyRows = [settle(0, 1, "ag-1", "A", "B"), settle(60_000, 2, "ag-1", "B", "A")];
+    const wireRows = [
+      row({
+        ts: new Date(base),
+        turn: 1,
+        traceId: "w1",
+        actorKind: "player",
+        actorKey: "u:p1",
+        action: "wire.send",
+        category: "money",
+        subjectId: "A",
+        counterpartyId: "B",
+        amount: -5000,
+      }),
+      row({
+        ts: new Date(base),
+        turn: 1,
+        traceId: "w1",
+        actorKind: "player",
+        actorKey: "u:p1",
+        action: "wire.receive",
+        category: "money",
+        subjectId: "B",
+        counterpartyId: "A",
+        amount: 5000,
+      }),
+      row({
+        ts: new Date(base + 60_000),
+        turn: 2,
+        traceId: "w2",
+        actorKind: "player",
+        actorKey: "u:p2",
+        action: "wire.send",
+        category: "money",
+        subjectId: "B",
+        counterpartyId: "A",
+        amount: -5000,
+      }),
+      row({
+        ts: new Date(base + 60_000),
+        turn: 2,
+        traceId: "w2",
+        actorKind: "player",
+        actorKey: "u:p2",
+        action: "wire.receive",
+        category: "money",
+        subjectId: "A",
+        counterpartyId: "B",
+        amount: 5000,
+      }),
+    ];
+    const { flaggedIds, finding } = detectCircularWire([...supplyRows, ...wireRows]);
+    expect([...flaggedIds].sort()).toEqual(wireRows.map((r) => r.id).sort());
     expect(finding?.type).toBe("circular_wire");
   });
 
-  it("does not extend the exemption lift to other agreements or other actions", () => {
-    expect(
-      detectCircularWire(rows, { relatedAgreementIds: new Set(["ag-2"]) }).flaggedIds.size
-    ).toBe(0);
-    const dividends = rows.map((r) => ({ ...r, action: "corp.dividends" }));
-    expect(
-      detectCircularWire(dividends, { relatedAgreementIds: new Set(["ag-1"]) }).flaggedIds.size
-    ).toBe(0);
-  });
-
-  it("pulls related settlement rows into the candidate filter only when some exist", () => {
-    const none = anomalyCandidateFilter(95, false).$or as unknown[];
-    const some = anomalyCandidateFilter(95, false, new Set(["ag-1"])).$or as unknown[];
-    expect(some.length).toBe(none.length + 1);
-    expect(some[some.length - 1]).toMatchObject({ action: "corp.supply_agreement" });
+  it("never pulls system corp.supply_agreement rows into the candidate filter", () => {
+    const clauses = anomalyCandidateFilter(95, false).$or as Array<Record<string, unknown>>;
+    expect(clauses.some((c) => c.action === "corp.supply_agreement")).toBe(false);
   });
 });

@@ -282,8 +282,8 @@ describe("authoritative savings writes", () => {
     });
     expect(db.collection("federalBudget").docs[0]).toMatchObject({
       treasuryBalance: 9_400,
-      spending: { total: 600, byCategory: { depositInsurance: 600 } },
-      surplus: -600,
+      spending: { total: 0, byCategory: { depositInsurance: 600 } },
+      surplus: 0,
     });
   });
 

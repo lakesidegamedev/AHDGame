@@ -54,7 +54,7 @@ export interface ChamberVoteStage {
    * `otherChamber(bill.originChamber)` (US bicameral). JP uses static values
    * (Sangiin, Shūgiin). Only consulted when a bill advances INTO this stage.
    */
-  chamberOnEnter?: (bill: StageBillContext) => string;
+  chamberOnEnter?: (bill: StageBillContext & { originChamber?: string }) => string;
   /**
    * Bill-dependent reject routing (overrides `onReject` when present). Returns
    * `"fail"` (→ failed) or a target status to enter. Reproduces JP Sangiin:
