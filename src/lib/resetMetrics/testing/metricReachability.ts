@@ -58,6 +58,9 @@ export const modeledReachabilityIds = [
   "58",
 ] as const;
 
+/** Counted metrics that still answer law pressure directly when a law is delivered. */
+export const lawPressureFallbackIds = ["04", "16", "18", "19", "24", "25", "41", "42"] as const;
+
 /** Every authored opening, including saturation, not just the first region. */
 export function reachabilityBoards() {
   const boards = buildOpeningMetricSnapshots1991("reachability", 1);
