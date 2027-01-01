@@ -30,6 +30,7 @@ interface PlannerFixture {
   pendingMemberships?: Array<Record<string, unknown>>;
   pendingLegislation?: Array<Record<string, unknown>>;
   embargoes?: Array<Record<string, unknown>>;
+  embargoCooldowns?: Array<Record<string, unknown>>;
   bills?: Array<Record<string, unknown>>;
   tradeSnapshot?: Record<string, unknown> | null;
   recentDecisions?: Array<Record<string, unknown>>;
@@ -87,6 +88,7 @@ function setup(fixture: PlannerFixture = {}): MockDb {
   setFindRows(db, "organizationMemberships", fixture.memberships ?? []);
   setFindRows(db, "conflicts", fixture.conflicts ?? []);
   setFindRows(db, "tradeEmbargoes", fixture.embargoes ?? []);
+  setFindRows(db, "embargoCooldowns", fixture.embargoCooldowns ?? []);
   setFindRows(db, "tariffs", []);
   setFindRows(db, "bills", fixture.bills ?? []);
   setFindRows(db, "organizationLegislation", fixture.pendingLegislation ?? []);
@@ -261,6 +263,24 @@ describe("processAutonomousForeignPolicy", () => {
     );
     expect(noTradeEmbargo?.score).toBeGreaterThan(embargo?.score ?? 0);
     expect(embargo?.reasons.join(" ")).toContain("trade dependence applies a 15 point brake");
+  });
+
+  it("does not pick an embargo the command would refuse while the target is on cooldown", async () => {
+    const db = setup({
+      alignments: [alignment("FR", 100, 0), alignment("RU", 0, 100)],
+      embargoCooldowns: [{ sourceCountry: "FR", targetCountry: "RU", cooldownUntilTurn: 100 }],
+    });
+
+    await processAutonomousForeignPolicy(db as unknown as Db, "FR", 12, now);
+
+    expect(recordedDecision(db).alternatives).not.toContainEqual(
+      expect.objectContaining({ type: "impose_embargo", targetCountryId: "RU" })
+    );
+    expect(recordedDecision(db).selected?.type).not.toBe("impose_embargo");
+    expect(db.collection("embargoCooldowns").find).toHaveBeenCalledWith({
+      sourceCountry: "FR",
+      cooldownUntilTurn: { $gt: 12 },
+    });
   });
 
   it("does not table sanctions against a country it shares the organization with", async () => {
