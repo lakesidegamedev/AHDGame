@@ -20,6 +20,7 @@ import {
   CORP_OVERHEAD_MAX_REVENUE_MULTIPLE,
   getSprawlModifier,
   LOGISTICS_DECAY_RATE,
+  LOGISTICS_MAX_SPRAWL_EFFECT,
   sprawlLimits,
   MARKETING_DIMINISHING_THRESHOLD,
   RD_DECAY_RATE,
@@ -301,6 +302,10 @@ export default function CeoBudgetPanel({
   const msNet = msGain - currentMs * msDecayRate;
   const msEquilibrium = marketingStrengthEquilibrium(anchor(daily.marketing), msDecayRate);
   const currentLs = corporation.logisticsStrength ?? 0;
+  // Every logistics benefit curve (sprawl threshold, rate relief,
+  // shipping discount) is flat at or past LOGISTICS_MAX_SPRAWL_EFFECT, so a
+  // budget beyond holding strength steady buys nothing. The row says so.
+  const lsBenefitsMaxed = currentLs >= LOGISTICS_MAX_SPRAWL_EFFECT;
   const lsNet = calcLogisticsGrowth(anchor(daily.logistics)) - currentLs * LOGISTICS_DECAY_RATE;
   // A group leader pays its formalized subsidiaries part of the strength they gain, taken off this corporation's own total. The figure above counts only the budget's growth and decay, so it may not match the turn's result.
   const groupTransfer = corporation.groupStrengthTransfer ?? null;
@@ -624,6 +629,21 @@ export default function CeoBudgetPanel({
                       sprawlSlots > sprawlCap ? `, margin penalty ${sprawlPenalty.toFixed(1)}%` : ""
                     }`}
               </span>
+              {lsBenefitsMaxed ? (
+                <>
+                  {". "}
+                  <span className="text-warning">
+                    All logistics benefits are maxed at strength {LOGISTICS_MAX_SPRAWL_EFFECT};
+                    extra budget only offsets the {Math.round(LOGISTICS_DECAY_RATE * 100)}% per-turn
+                    decay.
+                  </span>
+                </>
+              ) : (
+                <>
+                  {". "}
+                  Logistics benefits improve up to strength {LOGISTICS_MAX_SPRAWL_EFFECT}.
+                </>
+              )}
             </>
           }
         />
