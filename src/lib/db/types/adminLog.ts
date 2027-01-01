@@ -1,4 +1,5 @@
 import type { ObjectId } from "mongodb";
+import type { SwitchChange, SwitchReading } from "@/lib/gameConfig/rules/switchChanges";
 
 export type AdminLogCategory = "account" | "election" | "system";
 
@@ -125,7 +126,8 @@ export type AdminLogAction =
   | "inflation_regime_v2_disabled"
   | "consumer_inflation_expectations_enabled"
   | "consumer_inflation_expectations_disabled"
-  | "support_preview_minted";
+  | "support_preview_minted"
+  | "game_switches_changed";
 
 export interface AdminLog {
   _id: ObjectId;
@@ -136,6 +138,14 @@ export interface AdminLog {
   adminUsername?: string;
   details?: string;
   createdAt: Date;
+  /** Settings that changed since the last turn. Present only on `game_switches_changed` rows. */
+  switchChanges?: {
+    /** First turn that ran on the new values. */
+    turn: number;
+    changes?: SwitchChange[];
+    /** Every setting on the turn recording began. */
+    startedFrom?: SwitchReading;
+  };
   /**
    * Reset-run outcome. Present only on `game_reset` / `game_full_reset` rows.
    * The row is INSERTED at the START of a reset with `status: "running"` and
