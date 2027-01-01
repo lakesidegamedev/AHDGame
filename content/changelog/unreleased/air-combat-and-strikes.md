@@ -4,8 +4,8 @@ title: Air combat and air strikes now resolve on the turn
 summary: >-
   Hostile air wings clash for the sky, and anti-ship and airfield strikes now inflict real damage.
 tags: [military, warfare]
-badges: [feature]
-areas: [engine, ui]
+badges: [minor]
+areas: [engine, frontend]
 ---
 
 Air wings now take real damage in war instead of flying risk-free. Hostile wings sharing a region clash once per turn using the same deterministic rules as fleets, so exposed close air support, patrol, and airlift wings take heavier losses under enemy fighters.

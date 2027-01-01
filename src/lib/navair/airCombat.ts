@@ -89,6 +89,8 @@ export function resolveAirEngagement(
   };
 }
 
+const ORGANIC_AA_BY_TYPE: Readonly<Record<string, number>> = R.ORGANIC_AA;
+
 /**
  * Total organic anti-air screen of a naval force.
  *
@@ -98,7 +100,7 @@ export function resolveAirEngagement(
 export function fleetAaWeight(targets: readonly NavairUnit[]): number {
   return sum(targets, (u) => {
     if (!alive(u)) return 0;
-    const organic = R.ORGANIC_AA[u.type] ?? 0.15;
+    const organic = ORGANIC_AA_BY_TYPE[u.type] ?? 0.15;
     const escortMult = u.mission === "ESCORT" ? R.ESCORT_AA_BONUS : 1;
     return baseCv(u) * organic * escortMult;
   });
