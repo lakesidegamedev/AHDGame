@@ -22,6 +22,14 @@ import type { Corporation } from "@/lib/db/types/corporation";
 import type { BankCharterHistoryEntry, BankLoan } from "@/lib/db/types/bank";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { getCountryIdForCurrency } from "@/lib/constants/currencies";
+import { resolveCorpLiquidCurrencyCode } from "@/lib/currency/corporationCapital";
+import { emitBankingAuditEvent } from "@/lib/banking/auditEvents";
+import { loadBankingPolicy } from "@/lib/banking/policy";
+import { getNationalBudgetId } from "@/lib/bonds/sovereign";
+import { loadResetTreasuryCashTargets } from "@/lib/resetFinance/treasuryTarget";
+import { depositInsuranceFundsCollection } from "@/lib/db/repositories/depositInsuranceFunds";
+import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { logWarning } from "@/lib/utils/errorLog";
 import { getBankId } from "@/lib/centralBank/helpers";
 import type { MoneyTarget } from "@/lib/banking/moneyMove";
 import { ensureFund } from "@/lib/banking/insurance";
@@ -60,6 +68,8 @@ export type DeadBankLoanSummary = {
   recoveredToEstate: number;
   /** Cash recovered into the insurance fund after resolution closed. */
   recoveredToInsurer: number;
+  /** Portion of post-resolution recoveries routed to repay Treasury backstop first. */
+  recoveredToTreasury?: number;
 };
 
 export const ZERO_DEAD_BANK_SUMMARY: DeadBankLoanSummary = {
@@ -207,13 +217,103 @@ export async function findDeadBanksWithLoans(db: Db): Promise<DeadBank[]> {
 }
 
 /** Where a payment to this dead bank should land. */
+/** Outstanding Treasury backstop balance owed by a currency's deposit insurance fund. */
+export function treasuryBackstopOutstanding(
+  fund:
+    | {
+        treasuryBackstopLifetime?: number;
+        treasuryBackstopRepaidLifetime?: number;
+      }
+    | null
+    | undefined
+): number {
+  return Math.max(
+    0,
+    (fund?.treasuryBackstopLifetime ?? 0) - (fund?.treasuryBackstopRepaidLifetime ?? 0)
+  );
+}
+
+type BackstopRepaymentState = {
+  remaining: number;
+  treasuryTarget: MoneyTarget;
+  budgetId: string;
+  syncFederalBalance: boolean;
+  currency: CurrencyCode;
+};
+
+/**
+ * Splits a batched recovery credit so outstanding Treasury backstop draws are
+ * repaid before excess recoveries replenish `depositInsuranceFunds.balance`.
+ */
+function splitBackstopMove(
+  move: { legs: TransitionLeg[]; projections: TransitionProjection[] },
+  backstop: BackstopRepaymentState | undefined,
+  fundTarget: MoneyTarget
+): { legs: TransitionLeg[]; projections: TransitionProjection[]; toTreasury: number } {
+  if (!backstop || backstop.remaining <= 1e-9) {
+    return { legs: move.legs, projections: move.projections, toTreasury: 0 };
+  }
+  const creditIndex = move.legs.findIndex(
+    (leg) =>
+      leg.kind === "credit" &&
+      leg.collection === fundTarget.collection &&
+      leg.path === fundTarget.path
+  );
+  if (creditIndex === -1) {
+    return { legs: move.legs, projections: move.projections, toTreasury: 0 };
+  }
+  const totalCredit = move.legs[creditIndex].amount;
+  const toTreasury = Math.min(backstop.remaining, totalCredit);
+  if (toTreasury <= 1e-9) {
+    return { legs: move.legs, projections: move.projections, toTreasury: 0 };
+  }
+  const toFund = Math.max(0, totalCredit - toTreasury);
+  const legs = [...move.legs];
+  const replacement: TransitionLeg[] = [
+    {
+      kind: "credit",
+      amount: toTreasury,
+      collection: backstop.treasuryTarget.collection,
+      filter: backstop.treasuryTarget.filter,
+      path: backstop.treasuryTarget.path,
+      note: backstop.treasuryTarget.note,
+    },
+  ];
+  if (toFund > 1e-9) {
+    replacement.push({ ...move.legs[creditIndex], amount: toFund });
+  }
+  legs.splice(creditIndex, 1, ...replacement);
+
+  const projections: TransitionProjection[] = [
+    ...move.projections,
+    {
+      collection: "depositInsuranceFunds",
+      filter: { _id: backstop.currency },
+      update: { $inc: { treasuryBackstopRepaidLifetime: toTreasury } },
+      note: "Record Treasury backstop repaid by dead-bank loan recovery",
+    },
+  ];
+  if (backstop.syncFederalBalance) {
+    projections.push({
+      collection: "federalBudget",
+      filter: { _id: backstop.budgetId },
+      update: { $inc: { treasuryBalance: toTreasury } },
+      note: "Sync federalBudget.treasuryBalance with repaid insurance backstop",
+    });
+  }
+  return { legs, projections, toTreasury };
+}
+
 export function recoveryTargetFor(
-  bank: Pick<DeadBank, "corporationId" | "name" | "currency" | "resolved" | "historyId">
+  bank: Pick<DeadBank, "corporationId" | "name" | "currency" | "resolved" | "historyId">,
+  options?: { treasuryTarget?: MoneyTarget }
 ): MoneyTarget {
   // An archived snapshot has no active resolution waterfall to distribute its
-  // reserve balance. Route these legacy recoveries to the insurer rather than
-  // strand cash in a history document no later pass will debit.
+  // reserve balance. Route these legacy recoveries to repay any outstanding
+  // Treasury backstop first, then to the insurer rather than strand cash in a
+  // history document no later pass will debit.
   if (bank.historyId) {
+    if (options?.treasuryTarget) return options.treasuryTarget;
     return {
       collection: "depositInsuranceFunds",
       filter: { _id: bank.currency },
@@ -229,6 +329,7 @@ export function recoveryTargetFor(
       note: `recovery into ${bank.name}'s estate, before it is distributed`,
     };
   }
+  if (options?.treasuryTarget) return options.treasuryTarget;
   return {
     collection: "depositInsuranceFunds",
     filter: { _id: bank.currency },
@@ -264,6 +365,7 @@ export type DeadBankLoanServiceResult = {
 
 type DeadBankLoanPrefetchState = {
   borrowerState: Map<string, { available: number; name: string }>;
+  mismatchedBorrowers: Map<string, string | null>;
   householdPoolByCurrency: Map<CurrencyCode, number>;
 };
 
@@ -320,7 +422,7 @@ async function loadDeadBankLoanPrefetch(
       ? corporationsCollection(db)
           .find(
             { _id: { $in: [...corporationIds.values()] } },
-            { projection: { name: 1, liquidCapital: 1 } }
+            { projection: { name: 1, liquidCapital: 1, liquidCurrencyCode: 1, countryId: 1 } }
           )
           .toArray()
       : Promise.resolve([]),
@@ -347,6 +449,7 @@ async function loadDeadBankLoanPrefetch(
   const characterById = new Map(characters.map((row) => [String(row._id), row]));
   const corporationById = new Map(corporations.map((row) => [String(row._id), row]));
   const borrowerState = new Map<string, { available: number; name: string }>();
+  const mismatchedBorrowers = new Map<string, string | null>();
   for (const loan of loans) {
     if (loan.borrowerType === "npcBulk" || !loan.borrowerId) continue;
     const key = borrowerKeyOf(loan);
@@ -361,6 +464,11 @@ async function loadDeadBankLoanPrefetch(
     } else {
       const corporation = corporationById.get(String(loan.borrowerId));
       if (!corporation) continue;
+      const borrowerCurrency = resolveCorpLiquidCurrencyCode(corporation);
+      if (borrowerCurrency && borrowerCurrency !== loan.currency) {
+        mismatchedBorrowers.set(key, borrowerCurrency);
+        continue;
+      }
       borrowerState.set(key, {
         available: Math.max(0, corporation.liquidCapital ?? 0),
         name: corporation.name ?? "Borrower",
@@ -376,7 +484,7 @@ async function loadDeadBankLoanPrefetch(
     if (currency) householdPoolByCurrency.set(currency, Math.max(0, row.externalBroadMoney ?? 0));
   }
 
-  return { borrowerState, householdPoolByCurrency };
+  return { borrowerState, mismatchedBorrowers, householdPoolByCurrency };
 }
 
 /** The prefetch a loan is serviced with, or undefined when it has none. */
@@ -444,6 +552,10 @@ export async function processDeadBankLoans(
   // One fund document per currency: several wound-up charters can share one,
   // and the upsert is idempotent, so the estate read is per currency.
   const fundsByCurrency = new Map<CurrencyCode, Awaited<ReturnType<typeof ensureFund>>>();
+  const backstopFundWrites = new Map<CurrencyCode, number>();
+  const backstopBudgetWrites = new Map<string, number>();
+  const backstopByCurrency = new Map<CurrencyCode, BackstopRepaymentState | null>();
+  let cachedPolicy: Awaited<ReturnType<typeof loadBankingPolicy>> | undefined;
   // The thresholds document is one row for the whole turn; read it once rather
   // than once per bank that emitted rows.
   let txThresholds: Awaited<ReturnType<typeof loadTxThresholds>> | undefined;
@@ -460,6 +572,7 @@ export async function processDeadBankLoans(
 
     const target = recoveryTargetFor(bank);
     let trackInsuranceRecovery = false;
+    let backstopState: BackstopRepaymentState | undefined;
     if (bank.resolved || bank.historyId) {
       // The fund document has to exist before anything is paid into it: a
       // recovery credited to a missing fund is money that silently stops
@@ -473,6 +586,44 @@ export async function processDeadBankLoans(
         typeof bank.measuredClaimTurn === "number" &&
         typeof fund.pricingEvidenceStartTurn === "number" &&
         bank.measuredClaimTurn >= fund.pricingEvidenceStartTurn;
+
+      if (!backstopByCurrency.has(bank.currency)) {
+        const remaining = treasuryBackstopOutstanding(fund);
+        if (remaining > 1e-9) {
+          cachedPolicy ??= await loadBankingPolicy(db);
+          const countryId = getCountryIdForCurrency(bank.currency);
+          const budgetId = getNationalBudgetId(countryId);
+          const resetTarget = cachedPolicy.treasuryCashLedger
+            ? (await loadResetTreasuryCashTargets(db, [countryId])).get(countryId)
+            : undefined;
+          const treasuryTarget: MoneyTarget = resetTarget
+            ? {
+                collection: resetTarget.collection,
+                filter: resetTarget.filter,
+                path: resetTarget.path,
+                note: `repay Treasury deposit-insurance backstop from ${bank.name}'s recoveries`,
+              }
+            : {
+                collection: "federalBudget",
+                filter: { _id: budgetId },
+                path: cachedPolicy.treasuryCashLedger ? "treasuryCashLocal" : "treasuryBalance",
+                note: `repay Treasury deposit-insurance backstop from ${bank.name}'s recoveries`,
+              };
+          backstopByCurrency.set(bank.currency, {
+            remaining,
+            treasuryTarget,
+            budgetId,
+            syncFederalBalance: Boolean(cachedPolicy.treasuryCashLedger),
+            currency: bank.currency,
+          });
+        } else {
+          backstopByCurrency.set(bank.currency, null);
+        }
+      }
+      const cachedBackstop = backstopByCurrency.get(bank.currency);
+      if (cachedBackstop && cachedBackstop.remaining > 1e-9) {
+        backstopState = cachedBackstop;
+      }
     }
 
     // Repayment ledger rows are queued and flushed once per bank so each row
@@ -498,9 +649,39 @@ export async function processDeadBankLoans(
     const constructionGroups: BankLoan[][] = [];
     const npcGroups: BankLoan[][] = [];
     const perLoan: BankLoan[] = [];
-    for (const group of byBorrower.values()) {
+    for (const [key, group] of byBorrower) {
       if (group[0].borrowerType === "npcBulk") {
         npcGroups.push(group);
+        continue;
+      }
+      const borrowerMismatch = prefetchState.mismatchedBorrowers.get(key);
+      if (borrowerMismatch !== undefined) {
+        for (const loan of group) {
+          logWarning("Skipped dead-bank loan servicing due to currency mismatch", {
+            metadata: {
+              loanId: loan._id.toString(),
+              loanCurrency: loan.currency,
+              borrowerCurrency: borrowerMismatch ?? "unknown",
+              bankId: bank.corporationId.toString(),
+              turn,
+            },
+          });
+          emitBankingAuditEvent(
+            {
+              kind: "loan.delinquent",
+              command: "bank.loan.service",
+              turn,
+              outcome: "rejected",
+              currency: loan.currency,
+              bankId: bank.corporationId.toString(),
+              subjectType: "loan",
+              subjectId: loan._id.toString(),
+              reason: "currency_mismatch",
+              meta: { borrowerCurrency: borrowerMismatch },
+            },
+            db
+          );
+        }
         continue;
       }
       if (!group.every((loan) => batchCanService(loan, prefetchState, multiCurrency))) {
@@ -596,25 +777,28 @@ export async function processDeadBankLoans(
       // Only named loans fold a cached loan total; a household tranche never
       // moved the bank's book, so its epoch must not decide that guard.
       const bookRows = batchRows.filter((row) => row.loan.borrowerType !== "npcBulk");
-      const settled = await settleTransition(db, {
-        ...batchedLoanServiceMove(
-          batchRows,
-          target,
-          {
-            totalLoansFilter: {
-              _id: bank.corporationId,
-              // Legacy loans are matched by origination turn; the live path omits
-              // the epoch guard for them, so the batch does too.
-              ...(bookRows.every((row) => row.loan.charteredTurn !== undefined)
-                ? { "bankCharter.charteredTurn": bank.charteredTurn }
-                : {}),
-            },
-            ...(trackInsuranceRecovery && target.collection === "depositInsuranceFunds"
-              ? { measuredRecoveryFilter: target.filter }
+      const rawBatchMove = batchedLoanServiceMove(
+        batchRows,
+        target,
+        {
+          totalLoansFilter: {
+            _id: bank.corporationId,
+            // Legacy loans are matched by origination turn; the live path omits
+            // the epoch guard for them, so the batch does too.
+            ...(bookRows.every((row) => row.loan.charteredTurn !== undefined)
+              ? { "bankCharter.charteredTurn": bank.charteredTurn }
               : {}),
           },
-          pooledDebits
-        ),
+          ...(trackInsuranceRecovery && target.collection === "depositInsuranceFunds"
+            ? { measuredRecoveryFilter: target.filter }
+            : {}),
+        },
+        pooledDebits
+      );
+      const splitBatchMove = splitBackstopMove(rawBatchMove, backstopState, target);
+      const settled = await settleTransition(db, {
+        legs: splitBatchMove.legs,
+        projections: splitBatchMove.projections,
         key: batchKey,
         kind: "loan_service_batch",
         turn,
@@ -648,6 +832,14 @@ export async function processDeadBankLoans(
         summary.interestCollected += recorded.totals.interestCollected;
         summary.principalRepaid += recorded.totals.principalRepaid;
         summary.defaultsWrittenOff += recorded.totals.writtenOff;
+        if (splitBatchMove.toTreasury > 0 && backstopState) {
+          backstopState.remaining = Math.max(
+            0,
+            backstopState.remaining - splitBatchMove.toTreasury
+          );
+          summary.recoveredToTreasury =
+            (summary.recoveredToTreasury ?? 0) + splitBatchMove.toTreasury;
+        }
         if (bank.resolved) summary.recoveredToInsurer += recorded.totals.bankCredit;
         else summary.recoveredToEstate += recorded.totals.bankCredit;
         txEntries.push(...recorded.txEntries);
@@ -681,7 +873,16 @@ export async function processDeadBankLoans(
     // instead of once per loan.
     if (constructionGroups.length > 0) {
       const outcome = await serviceConstructionBatch(
-        { db, turn, bank, target, holdsBankEpoch, trackInsuranceRecovery, prefetch: prefetchState },
+        {
+          db,
+          turn,
+          bank,
+          target,
+          holdsBankEpoch,
+          trackInsuranceRecovery,
+          backstopState,
+          prefetch: prefetchState,
+        },
         constructionGroups
       );
       perLoan.push(...outcome.left);
@@ -690,22 +891,45 @@ export async function processDeadBankLoans(
         summary.interestCollected += outcome.totals.interestCollected;
         summary.principalRepaid += outcome.totals.principalRepaid;
         summary.defaultsWrittenOff += outcome.totals.writtenOff;
+        if (outcome.toTreasury && outcome.toTreasury > 0 && backstopState) {
+          backstopState.remaining = Math.max(0, backstopState.remaining - outcome.toTreasury);
+          summary.recoveredToTreasury = (summary.recoveredToTreasury ?? 0) + outcome.toTreasury;
+        }
         if (bank.resolved) summary.recoveredToInsurer += outcome.totals.bankCredit;
         else summary.recoveredToEstate += outcome.totals.bankCredit;
       }
       txEntries.push(...outcome.txEntries);
     }
 
+    let perLoanRepaidToTreasury = 0;
     for (const loan of perLoan) {
       const prefetch = prefetchForLoan(prefetchState, loan);
+      const loanToTreasury = Boolean(backstopState && backstopState.remaining > 1e-9);
+      const loanTarget = loanToTreasury
+        ? recoveryTargetFor(bank, { treasuryTarget: backstopState!.treasuryTarget })
+        : target;
       const result = await serviceLoan(
         loan,
         bank,
-        target,
+        loanTarget,
         trackInsuranceRecovery,
         txEntries,
         prefetch
       );
+      if (
+        loanToTreasury &&
+        result.collected > 0 &&
+        !result.replayed &&
+        !result.partial &&
+        backstopState
+      ) {
+        const repaid = Math.min(backstopState.remaining, result.collected);
+        if (repaid > 1e-9) {
+          perLoanRepaidToTreasury += repaid;
+          backstopState.remaining = Math.max(0, backstopState.remaining - repaid);
+          summary.recoveredToTreasury = (summary.recoveredToTreasury ?? 0) + repaid;
+        }
+      }
       summary.loansServiced += 1;
       summary.interestCollected += result.interestCollected;
       summary.principalRepaid += result.principalRepaid;
@@ -729,7 +953,41 @@ export async function processDeadBankLoans(
         else prefetch.householdPool = Math.max(0, prefetch.householdPool - result.collected);
       }
     }
+    if (perLoanRepaidToTreasury > 1e-9 && backstopState) {
+      backstopFundWrites.set(
+        backstopState.currency,
+        (backstopFundWrites.get(backstopState.currency) ?? 0) + perLoanRepaidToTreasury
+      );
+      if (backstopState.syncFederalBalance) {
+        backstopBudgetWrites.set(
+          backstopState.budgetId,
+          (backstopBudgetWrites.get(backstopState.budgetId) ?? 0) + perLoanRepaidToTreasury
+        );
+      }
+    }
     if (txEntries.length > 0) await emitTxBulk(db, txEntries, await thresholds());
+  }
+  if (backstopFundWrites.size > 0) {
+    await depositInsuranceFundsCollection(db).bulkWrite(
+      [...backstopFundWrites].map(([currency, amount]) => ({
+        updateOne: {
+          filter: { _id: currency },
+          update: { $inc: { treasuryBackstopRepaidLifetime: amount } },
+        },
+      })),
+      { ordered: false }
+    );
+  }
+  if (backstopBudgetWrites.size > 0) {
+    await federalBudgetCollection(db).bulkWrite(
+      [...backstopBudgetWrites].map(([budgetId, amount]) => ({
+        updateOne: {
+          filter: { _id: budgetId as never },
+          update: { $inc: { treasuryBalance: amount } },
+        },
+      })),
+      { ordered: false }
+    );
   }
 
   return summary;
@@ -883,11 +1141,13 @@ type ConstructionBatchContext = {
   /** The instalment has to hold the dead bank's own epoch, as the per-loan path did. */
   holdsBankEpoch: boolean;
   trackInsuranceRecovery: boolean;
+  backstopState?: BackstopRepaymentState;
   prefetch: DeadBankLoanPrefetchState;
 };
 
 type ConstructionBatchOutcome = {
   totals?: LoanServiceBatchTotals;
+  toTreasury?: number;
   txEntries: TxInput[];
   loansServiced: number;
   /** Loans the batch did not take, for the per-loan path. */
@@ -907,7 +1167,16 @@ async function serviceConstructionBatch(
   context: ConstructionBatchContext,
   groups: readonly BankLoan[][]
 ): Promise<ConstructionBatchOutcome> {
-  const { db, turn, bank, target, holdsBankEpoch, trackInsuranceRecovery, prefetch } = context;
+  const {
+    db,
+    turn,
+    bank,
+    target,
+    holdsBankEpoch,
+    trackInsuranceRecovery,
+    backstopState,
+    prefetch,
+  } = context;
   const loans = groups.flat();
   const key = deadBankConstructionServiceKey(bank, turn);
   const loanIds = loans.map((loan) => loan._id);
@@ -1019,13 +1288,20 @@ async function serviceConstructionBatch(
     rows.push({ loan, decision, transition, borrowerKey });
   }
 
+  const rawConstructionMove = batchedLoanServiceMove(rows, constructionTarget, {
+    totalLoansFilter: constructionTarget.filter,
+    ...(trackInsuranceRecovery && constructionTarget.collection === "depositInsuranceFunds"
+      ? { measuredRecoveryFilter: constructionTarget.filter }
+      : {}),
+  });
+  const splitConstructionMove = splitBackstopMove(
+    rawConstructionMove,
+    backstopState,
+    constructionTarget
+  );
   const settled = await settleTransition(db, {
-    ...batchedLoanServiceMove(rows, constructionTarget, {
-      totalLoansFilter: constructionTarget.filter,
-      ...(trackInsuranceRecovery && constructionTarget.collection === "depositInsuranceFunds"
-        ? { measuredRecoveryFilter: constructionTarget.filter }
-        : {}),
-    }),
+    legs: splitConstructionMove.legs,
+    projections: splitConstructionMove.projections,
     key,
     kind: "loan_service_construction_batch",
     turn,
@@ -1071,6 +1347,9 @@ async function serviceConstructionBatch(
     forgetBorrowers();
     return {
       ...(recorded ? { totals: recorded.totals } : {}),
+      ...(settled.status === "applied" && splitConstructionMove.toTreasury > 0
+        ? { toTreasury: splitConstructionMove.toTreasury }
+        : {}),
       txEntries: recorded?.txEntries ?? [],
       loansServiced: rows.length,
       left,

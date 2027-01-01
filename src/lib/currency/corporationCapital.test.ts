@@ -163,3 +163,65 @@ describe("resolveSectorHostCurrencyCode euro handling (#2291)", () => {
     ).toBe("USD");
   });
 });
+
+describe("resolveSectorHostCurrencyCode (era-aware & budget currency)", () => {
+  it("resolves foreign-owned 2027-default sectors to active era currencies instead of legacy codes", () => {
+    const usCorp = { countryId: "US", liquidCurrencyCode: "USD" as const };
+    expect(
+      resolveSectorHostCurrencyCode({ countryId: "TR" }, usCorp, { preset: "2027-default" })
+    ).toBe("TRY");
+    expect(
+      resolveSectorHostCurrencyCode({ countryId: "RU" }, usCorp, { preset: "2027-default" })
+    ).toBe("RUB");
+    expect(
+      resolveSectorHostCurrencyCode({ countryId: "PL" }, usCorp, { preset: "2027-default" })
+    ).toBe("PLN");
+    expect(
+      resolveSectorHostCurrencyCode({ countryId: "RO" }, usCorp, { preset: "2027-default" })
+    ).toBe("RON");
+    expect(
+      resolveSectorHostCurrencyCode({ countryId: "FR" }, usCorp, { preset: "2027-default" })
+    ).toBe("EUR");
+    expect(
+      resolveSectorHostCurrencyCode({ countryId: "IT" }, usCorp, { preset: "2027-default" })
+    ).toBe("EUR");
+    expect(
+      resolveSectorHostCurrencyCode({ countryId: "ES" }, usCorp, { preset: "2027-default" })
+    ).toBe("EUR");
+    expect(
+      resolveSectorHostCurrencyCode({ countryId: "IE" }, usCorp, { preset: "2027-default" })
+    ).toBe("EUR");
+    expect(
+      resolveSectorHostCurrencyCode({ countryId: "FI" }, usCorp, { preset: "2027-default" })
+    ).toBe("EUR");
+    expect(
+      resolveSectorHostCurrencyCode({ countryId: "AT" }, usCorp, { preset: "2027-default" })
+    ).toBe("EUR");
+    expect(
+      resolveSectorHostCurrencyCode({ countryId: "GR" }, usCorp, { preset: "2027-default" })
+    ).toBe("EUR");
+    expect(
+      resolveSectorHostCurrencyCode({ countryId: "BG" }, usCorp, { preset: "2027-default" })
+    ).toBe("EUR");
+  });
+
+  it("prefers active federal budget currency over preset and era-blind map", () => {
+    const usCorp = { countryId: "US", liquidCurrencyCode: "USD" as const };
+    const budgetCurrencyByCountry = new Map([
+      ["TR", "TRY" as const],
+      ["BG", "BGN" as const],
+    ]);
+    expect(
+      resolveSectorHostCurrencyCode({ countryId: "TR" }, usCorp, {
+        preset: "1991-default",
+        budgetCurrencyByCountry,
+      })
+    ).toBe("TRY");
+    expect(
+      resolveSectorHostCurrencyCode({ countryId: "BG" }, usCorp, {
+        preset: "2027-default",
+        budgetCurrencyByCountry,
+      })
+    ).toBe("BGN");
+  });
+});

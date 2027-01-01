@@ -27,7 +27,9 @@ import {
   eraRateForCurrency,
 } from "@/lib/constants/currencies";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
+import type { CountryId } from "@/lib/constants/countries";
 import { authoritativeCurrencyRates } from "./rules/authoritativeCurrencyRates";
+import { getSeedCurrencyCode } from "./rules/seedCurrencyCode";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 // Re-exported so server-side callers keep importing them from here. The
@@ -126,24 +128,43 @@ export function fxRateForCurrencyFromMap(
  *
  * Falls back to the corp's `countryId` when the sector lacks an explicit one.
  */
+export interface SectorHostCurrencyOptions {
+  /** Active world preset so cross-border/unstamped sectors resolve era-aware currency codes. */
+  preset?: string;
+  /** Active federal budget currency codes by countryId (wins over preset and era-blind map). */
+  budgetCurrencyByCountry?: ReadonlyMap<string, CurrencyCode>;
+}
+
 export function resolveSectorHostCurrencyCode(
   sector: { countryId?: string | null } | null | undefined,
-  corp: CorpCapitalCurrencyInfo | null | undefined
+  corp: CorpCapitalCurrencyInfo | null | undefined,
+  options?: SectorHostCurrencyOptions
 ): CurrencyCode | undefined {
   const hostCountry = sector?.countryId ?? corp?.countryId;
   // Domestic sectors (host == corp home, or no explicit host) are denominated
   // in the corp's stamped home currency: a 2027 euro-member corp carries EUR
   // while the era-blind map still resolves its country to a legacy code
   // (FRF, ...), which matches no live FX row. The seed writer resolves through
-  // this same helper, so write and read agree. Cross-border sectors and
-  // unstamped (pre-migration, 1991) corps resolve through the map as before.
+  // this same helper, so write and read agree.
   const domestic = sector?.countryId == null || sector.countryId === corp?.countryId;
   const stamped = corp?.liquidCurrencyCode;
   if (domestic && stamped !== undefined && stamped !== null && String(stamped).trim() !== "") {
     return stamped as CurrencyCode;
   }
-  if (hostCountry && hostCountry in COUNTRY_CURRENCY_MAP) {
-    return COUNTRY_CURRENCY_MAP[hostCountry as keyof typeof COUNTRY_CURRENCY_MAP];
+  // Cross-border and unstamped sectors must prefer the host country's active
+  // budget currency or preset/era currency rather than the era-blind static map
+  // (which resolves TR->TRL, RU->SUR, PL->PLZ, RO->ROL, FR->FRF, etc.).
+  if (hostCountry) {
+    const budgetCurrency = options?.budgetCurrencyByCountry?.get(hostCountry);
+    if (budgetCurrency !== undefined && String(budgetCurrency).trim() !== "") {
+      return budgetCurrency;
+    }
+    if (hostCountry in COUNTRY_CURRENCY_MAP) {
+      if (options?.preset && String(options.preset).trim() !== "") {
+        return getSeedCurrencyCode(hostCountry as CountryId, options.preset);
+      }
+      return COUNTRY_CURRENCY_MAP[hostCountry as keyof typeof COUNTRY_CURRENCY_MAP];
+    }
   }
   return undefined;
 }
@@ -156,9 +177,13 @@ export function resolveSectorHostCurrencyCode(
 export function fxRateForSectorHostFromMap(
   sector: { countryId?: string | null } | null | undefined,
   corp: CorpCapitalCurrencyInfo | null | undefined,
-  fxByCurrency: ReadonlyMap<CurrencyCode, number>
+  fxByCurrency: ReadonlyMap<CurrencyCode, number>,
+  options?: SectorHostCurrencyOptions
 ): number {
-  return fxRateForCurrencyFromMap(resolveSectorHostCurrencyCode(sector, corp), fxByCurrency);
+  return fxRateForCurrencyFromMap(
+    resolveSectorHostCurrencyCode(sector, corp, options),
+    fxByCurrency
+  );
 }
 
 /**
