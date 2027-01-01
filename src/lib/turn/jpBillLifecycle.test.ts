@@ -177,6 +177,28 @@ describe("JP Diet lifecycle via unified engine (characterization)", () => {
     expect(setPatchFor(bill._id)?.status).toBe("signed");
   });
 
+  it.each([
+    ["sangiin", "shugiin"],
+    ["shugiin", "sangiin"],
+  ])("a %s-origin bill that passes its first vote moves to the %s", async (origin, second) => {
+    const bill = makeSangiinOriginBill({
+      originChamber: origin,
+      currentChamber: origin,
+      status: "active",
+      votesFor: 80,
+      votesAgainst: 10,
+      votingEndsOnTurn: 5,
+      votingEndsAt: new Date(NOW.getTime() - 1000),
+    });
+    wireBillFind({ active: [bill] });
+
+    await run();
+
+    const set = setPatchFor(bill._id);
+    expect(set?.status).toBe("active_other");
+    expect(set?.currentChamber).toBe(second);
+  });
+
   it("cabinet review passes on a simple majority of votes cast", async () => {
     const bill = makeCabinetReviewBill({ votesFor: 2, votesAgainst: 1, votesAbstain: 7 });
     wireBillFind({ cabinet_review: [bill] });

@@ -430,11 +430,16 @@ export async function settleResetTreasuryCashTurn(input: {
         // Skip shadow ledger writes when the world has not enabled ledgerShadow.
       } else {
         const rateDocs = await exchangeRatesCollection(db)
-          .find({}, { projection: { _id: 1, rate: 1 } })
+          .find({}, { projection: { _id: 1, currencyCode: 1, rate: 1 } })
           .toArray();
         const preset = gameState.preset ?? DEFAULT_SEED_PRESET;
+        // The exchangeRates _id is the anchor country (US), while treasury
+        // valuations are keyed by currency (USD); map by currencyCode.
         const rateByCurrency = new Map<string, number>(
-          rateDocs.map((doc) => [String(doc._id), doc.rate])
+          rateDocs.map((doc) => [
+            typeof doc.currencyCode === "string" ? doc.currencyCode : String(doc._id),
+            doc.rate,
+          ])
         );
         const ledgerDocs = deltas.flatMap(({ country, currency, delta }) => {
           const rate = treasuryAnchorValuation({
