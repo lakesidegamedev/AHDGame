@@ -66,9 +66,12 @@ function recentModels(): number {
 }
 
 export const describeData = (tables?: readonly string[]) => ask({ kind: "describe", tables });
+const worldsIn = (kind: string): string[] =>
+  readdirSync(folder(kind)).map((name) => path.join(folder(kind), name, "data"));
 /** Tables of worlds that are over, one folder each, kept to learn from. */
-export const pastWorlds = (): string[] =>
-  readdirSync(folder("past")).map((name) => path.join(folder("past"), name, "data"));
+export const pastWorlds = () => worldsIn("past");
+/** Tables of finished world simulations, one folder each. */
+export const simulatedWorlds = () => worldsIn("sims");
 export const runRows = (query: string, data?: string) =>
   ask({ kind: "rows", sql: query }, data) as Promise<{ columns: string[]; rows: unknown[][] }>;
 export const runChecks = (checks: readonly { id: string; sql: string }[]) =>

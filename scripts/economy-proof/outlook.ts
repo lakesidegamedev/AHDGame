@@ -1,4 +1,5 @@
 /** The economy days and weeks ahead, learned from its own history. */
+import path from "node:path";
 import { z } from "zod";
 import { quantile } from "@/lib/econometrics/rules/statistics";
 import {
@@ -13,12 +14,20 @@ import {
   type Track,
   type View,
 } from "./rules/outlookRules";
-import { pastWorlds, runRows } from "./statistics";
+import {
+  sameOpening,
+  scoreSimulated,
+  SIMULATED_AHEAD,
+  type SimulatedScore,
+} from "./rules/simulatedRules";
+import { pastWorlds, runRows, simulatedWorlds } from "./statistics";
 
 interface Family {
   scale: Scale;
   /** Columns who, turn and value. */
   sql: string;
+  /** Where a simulation keeps it, if elsewhere. */
+  simulated?: string;
 }
 
 const money = (value: string): Family => ({
@@ -52,6 +61,7 @@ const FAMILIES: Record<string, Family> = {
   prices: {
     scale: "amount",
     sql: "SELECT good AS who, turn, max(price) AS value FROM goods WHERE price > 0 GROUP BY 1, 2",
+    simulated: "SELECT commodity AS who, turn, globalPrice AS value FROM commodityPriceHistory",
   },
   tradeVolume: {
     scale: "amount",
@@ -71,8 +81,29 @@ const FAMILIES: Record<string, Family> = {
 
 const ENOUGH_TURNS = 300;
 
-async function readTracks(name: string, data?: string): Promise<{ last: number; tracks: Track[] }> {
-  const { sql, scale } = FAMILIES[name];
+interface Read {
+  last: number;
+  tracks: Track[];
+}
+
+/** An older or simulated world may never have recorded a figure. Anything else is a fault. */
+const orNone = (error: Error): Read => {
+  if (error.message.includes("does not exist")) return { last: 0, tracks: [] };
+  throw error;
+};
+
+async function readTracks(name: string, data?: string): Promise<Read> {
+  const { last, tracks } = await readAll(FAMILIES[name].sql, FAMILIES[name].scale, data);
+  return {
+    last,
+    tracks: tracks.filter(
+      ({ values }) =>
+        values.filter(Number.isFinite).length >= ENOUGH_TURNS && Number.isFinite(values[last])
+    ),
+  };
+}
+
+async function readAll(sql: string, scale: Scale, data?: string): Promise<Read> {
   const { rows } = await runRows(sql, data);
   const byWho = new Map<string, { turn: number; value: number }[]>();
   let last = 0;
@@ -83,13 +114,7 @@ async function readTracks(name: string, data?: string): Promise<{ last: number; 
     list.push({ turn: Number(turn), value: Number(value) });
     last = Math.max(last, Number(turn));
   }
-  const tracks = [...byWho]
-    .map(([who, list]) => trackOf(who, list, last, scale))
-    .filter(
-      ({ values }) =>
-        values.filter(Number.isFinite).length >= ENOUGH_TURNS && Number.isFinite(values[last])
-    );
-  return { last, tracks };
+  return { last, tracks: [...byWho].map(([who, list]) => trackOf(who, list, last, scale)) };
 }
 
 export interface Ahead {
@@ -112,13 +137,7 @@ export interface Outlook {
 async function outlookOf(name: string): Promise<Outlook> {
   const [{ last, tracks }, ...before] = await Promise.all([
     readTracks(name),
-    ...pastWorlds().map((data) =>
-      readTracks(name, data).catch((error: Error) => {
-        // An older world may never have recorded this figure. Anything else is a fault.
-        if (error.message.includes("does not exist")) return { last: 0, tracks: [] };
-        throw error;
-      })
-    ),
+    ...pastWorlds().map((data) => readTracks(name, data).catch(orNone)),
   ]);
   const distances = AHEAD.flatMap((ahead) => {
     const elsewhere = before.map((world) => new Teacher(world.tracks, ahead));
@@ -144,6 +163,42 @@ export async function readOutlooks(names: readonly string[]): Promise<Outlook[]>
     })
   );
   return found;
+}
+
+export interface SimulatedWorld {
+  name: string;
+  /** Turns it played, or null when it did not open like this world. */
+  turns: number | null;
+  figures: { figure: string; scores: SimulatedScore[] }[];
+}
+
+/** How near each finished simulation came to what this world then did. */
+export async function simulatedMarks(): Promise<SimulatedWorld[]> {
+  const marks: SimulatedWorld[] = [];
+  for (const data of simulatedWorlds()) {
+    const name = path.basename(path.dirname(data));
+    const pair = async (figure: string) => {
+      const { sql, simulated, scale } = FAMILIES[figure];
+      const run = await readAll(simulated ?? sql, scale, data).catch(orNone);
+      const early = `SELECT * FROM (${sql}) WHERE turn <= ${run.last}`;
+      return { figure, run, real: await readAll(early, scale) };
+    };
+    const opening = await pair("gdp");
+    if (!sameOpening(opening.real.tracks, opening.run.tracks)) {
+      marks.push({ name, turns: null, figures: [] });
+      continue;
+    }
+    const figures: SimulatedWorld["figures"] = [];
+    for (const figure of FIGURES) {
+      const { run, real } = figure === "gdp" ? opening : await pair(figure);
+      const scores = SIMULATED_AHEAD.flatMap(
+        (ahead) => scoreSimulated(real.tracks, run.tracks, ahead) ?? []
+      );
+      if (scores.length > 0) figures.push({ figure, scores });
+    }
+    marks.push({ name, turns: opening.run.last, figures });
+  }
+  return marks;
 }
 
 export const FIGURES = Object.keys(FAMILIES) as [string, ...string[]];

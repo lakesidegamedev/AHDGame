@@ -100,6 +100,12 @@ move: odds learned only from the 1991 world fitted this one as well as its own h
 For the economy they can only make ranges wider, because the rules have changed since. The
 long view also says how the same method did there.
 
+**Finished simulations.** Put the tables of a world simulation in
+`~/.cache/ahd-economy-proof/sims/<name>/data` in the same way, with its database in
+`ECONOMY_PROOF_SOURCE_DB`. Pull `macro money firms countryTurnTelemetry
+commodityPriceHistory`. The scoreboard sets each run that opened like this world against
+what this world then did, so it shows which figures a simulation gets right.
+
 **Kept worlds.** Each live refresh also saves the whole copy to
 `~/.cache/ahd-economy-proof/worlds`, about 330 MB each, with the build orders of that
 moment. The last seven are kept, then one a week for six weeks.

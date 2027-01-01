@@ -508,8 +508,9 @@ export async function pullDatasets(
   try {
     const db = client.db(process.env.ECONOMY_PROOF_SOURCE_DB || "a-house-divided");
     const state = await db.collection("gameState").findOne({ _id: "current" as never });
+    if (!state) throw new Error("No world in that database. Check ECONOMY_PROOF_SOURCE_DB");
     // The turn being played may still be writing its rows.
-    const latest = Number(state?.currentTurn) - (state?.isProcessing ? 1 : 0);
+    const latest = Number(state.currentTurn) - (state.isProcessing ? 1 : 0);
     const pulled: Record<string, number> = {};
     for (const name of names) if (DATASETS[name]) pulled[name] = await pull(db, name, latest);
     const tables = names.filter((name) => !DATASETS[name]);

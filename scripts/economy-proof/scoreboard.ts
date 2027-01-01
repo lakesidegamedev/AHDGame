@@ -1,7 +1,7 @@
 /** How each way of forecasting has done against "nothing changes". */
 import { keptTurns } from "./keptWorlds";
 import { futureMarks, libraryOf, readSeatRules, replayFutures } from "./futures";
-import { FIGURES, readOutlooks } from "./outlook";
+import { FIGURES, readOutlooks, simulatedMarks } from "./outlook";
 import { markPaths } from "./pricePath";
 import { readPastRaces, readRaces } from "./races";
 import { scoreForecasts, type Score } from "./rules/scoreboardRules";
@@ -21,12 +21,13 @@ const lines = (scores: readonly Score[]) =>
   }));
 
 export async function scoreboard() {
-  const [marks, races, pastRaces, seatRules, outlooks] = await Promise.all([
+  const [marks, races, pastRaces, seatRules, outlooks, simulations] = await Promise.all([
     markPaths(),
     readRaces(),
     readPastRaces(),
     readSeatRules(),
     readOutlooks(FIGURES),
+    simulatedMarks(),
   ]);
   // Several paths from one turn are one piece of evidence, so the newest stands for it.
   const newest = new Map(marks.map((mark) => [`${mark.start}|${mark.ahead}`, mark]));
@@ -54,6 +55,24 @@ export async function scoreboard() {
           separateStarts: score.separate,
           rangeHeld: short(score.inside),
           missInEarlierWorlds: earlier.map(short),
+        })),
+      })),
+    },
+    simulatedWorlds: {
+      what: "World simulations of the same opening, set against what this world did over the same turns. Below 1 beats no change. growthGoesOn is what you get without a simulation, by carrying on the last day's growth",
+      runs: simulations.map(({ name, turns, figures }) => ({
+        run: name,
+        ...(turns === null ? { skipped: "It opened differently from this world" } : { turns }),
+        figures: figures.map(({ figure, scores }) => ({
+          figure,
+          scores: scores.map((score) => ({
+            turnsAhead: score.ahead,
+            missAgainstNoChange: short(score.simulated),
+            growthGoesOn: short(score.growthGoesOn),
+            startsWon: short(score.won),
+            separateStarts: score.separate,
+            followed: score.followed,
+          })),
         })),
       })),
     },
