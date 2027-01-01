@@ -234,3 +234,63 @@ describe("emitCorporationTurnTx — corporate tax is booked once (ticket #1260)"
     expect(rows.find((r) => r.type === "corp_operating_loss")?.amount).toBe(-50);
   });
 });
+
+describe("emitCorporationTurnTx salary rows name the paying company", () => {
+  it("writes one row per company for a character paid by two", async () => {
+    emitTxBulk.mockClear();
+    const ceo = new ObjectId();
+    const otherCorp = new ObjectId();
+    const db = createMockDb();
+    db.collection("characters");
+    db.collectionMocks.characters.find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([{ _id: ceo, name: "Ada" }]),
+    });
+    const paid = (amount: number) => ({
+      recipientKey: ceo.toString(),
+      currency: "USD" as const,
+      amount,
+    });
+    await emitCorporationTurnTx({
+      db: db as unknown as Db,
+      lookups: makeLookups("USD", 1),
+      corpSnapshots: [
+        makeSnapshot({ ceoSalaryPaid: paid(30) }),
+        makeSnapshot({ corpId: otherCorp, ceoSalaryPaid: paid(12) }),
+      ],
+      ceoSalaryPayments: new Map([[ceo.toString(), new Map([["USD" as const, 42]])]]),
+      dividendPayments: new Map(),
+      dividendTaxPaidByCountry: new Map(),
+      turn: 581,
+      now: new Date("2026-09-02T22:00:00Z"),
+      thresholds: {} as never,
+    });
+
+    const rows = (emitTxBulk.mock.calls[0][1] as FinancialTxLogEntry[]).filter(
+      (row) => row.type === "corp_salary"
+    );
+    expect(rows.map((row) => [row.counterpartyId?.toString(), row.amount])).toEqual([
+      [CORP_ID.toString(), 30],
+      [otherCorp.toString(), 12],
+    ]);
+    expect(rows[0].counterpartyName).toBe("Value Mart");
+  });
+
+  it("does not debit the named company a second time in the ledger", () => {
+    const entry = deriveLedgerEntry({
+      type: "corp_salary",
+      turn: 581,
+      createdAt: new Date("2026-09-02T22:00:00Z"),
+      subjectType: "character",
+      subjectId: new ObjectId(),
+      amount: 30,
+      anchorAmount: 30,
+      currencyCode: "USD",
+      counterpartyType: "corporation",
+      counterpartyId: CORP_ID,
+    });
+    expect(entry?.legs.map((leg) => leg.account.startsWith("corporation:"))).toEqual([
+      false,
+      false,
+    ]);
+  });
+});

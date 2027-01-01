@@ -557,6 +557,8 @@ export interface SoeBackingSnapshot {
 /** Named type for the anonymous snapshot object that was inline in the original function. */
 export interface CorpSnapshot {
   corpId: ObjectId;
+  /** CEO salary this company paid this turn, as credited to the recipient. */
+  ceoSalaryPaid?: { recipientKey: string; currency: CurrencyCode; amount: number };
   revenue: number;
   totalCosts: number;
   /**
