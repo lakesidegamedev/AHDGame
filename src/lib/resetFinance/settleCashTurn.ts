@@ -2,7 +2,18 @@ import { supplyPercent } from "@/lib/appropriations/rules";
 import { appropriationsStartTurn } from "@/lib/appropriations/config";
 import { annualAppropriationsEnforcement } from "@/lib/appropriations/runtimeScope";
 import { getFiscalCalendarConfig } from "@/lib/countrySystems/fiscalCalendar";
+import { createHash } from "node:crypto";
+import { ObjectId } from "mongodb";
 import { logger } from "@/lib/observability/logger";
+import {
+  fundedTreasuryPaymentLegs,
+  treasuryAnchorValuation,
+} from "@/lib/budget/rules/treasuryAccrual";
+import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
+import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
+import { ledgerEntriesCollection } from "@/lib/db/repositories/ledgerEntries";
+import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
+import { snapshotTreasuryCurrency } from "@/lib/ledger/balanceSnapshot";
 /**
  * V2 sovereign cash and Cabinet delivery. Actual bond payouts are reconciled
  * before a department receives authority; durable receipts make retries safe.
@@ -403,6 +414,76 @@ export async function settleResetTreasuryCashTurn(input: {
     );
     if (write.matchedCount !== advancing.length)
       throw new Error("V2 treasury lost its compare-and-swap");
+    const deltas = advancing
+      .map(({ opening, next }) => ({
+        country: opening.countryId,
+        currency: snapshotTreasuryCurrency({ countryId: opening.countryId }),
+        delta: next.cash - opening.cash,
+      }))
+      .filter((row) => Number.isFinite(row.delta) && row.delta !== 0);
+    if (deltas.length > 0) {
+      const configDoc = await gameConfigCollection(db).findOne(
+        {},
+        { projection: { ledgerShadow: 1 } }
+      );
+      if (configDoc?.ledgerShadow !== true) {
+        // Skip shadow ledger writes when the world has not enabled ledgerShadow.
+      } else {
+        const rateDocs = await exchangeRatesCollection(db)
+          .find({}, { projection: { _id: 1, rate: 1 } })
+          .toArray();
+        const preset = gameState.preset ?? DEFAULT_SEED_PRESET;
+        const rateByCurrency = new Map<string, number>(
+          rateDocs.map((doc) => [String(doc._id), doc.rate])
+        );
+        const ledgerDocs = deltas.flatMap(({ country, currency, delta }) => {
+          const rate = treasuryAnchorValuation({
+            countryId: country,
+            currencyCode: currency,
+            preset,
+            observedRate: rateByCurrency.get(currency),
+          }).anchorRate;
+          const legs = fundedTreasuryPaymentLegs({
+            country,
+            currency,
+            amount: Math.abs(delta),
+            rate,
+            signedPositionOwned: true,
+            incoming: delta > 0,
+            reason: "reset_treasury_cash_turn",
+          });
+          if (legs.length === 0) return [];
+          return [
+            {
+              _id: new ObjectId(
+                createHash("sha256")
+                  .update(`reset-treasury-cash-turn:${worldId}:${country}:${turn}`)
+                  .digest("hex")
+                  .slice(0, 24)
+              ),
+              turn,
+              createdAt: new Date(),
+              txType: "gov_fiscal_accrual" as const,
+              emitSite: "resetFinance/settleCashTurn",
+              balanced: true,
+              legs,
+            },
+          ];
+        });
+        if (ledgerDocs.length > 0) {
+          try {
+            await ledgerEntriesCollection(db).insertMany(ledgerDocs, { ordered: false });
+          } catch (err) {
+            const code = (err as { code?: number })?.code;
+            const writeErrors = (err as { writeErrors?: Array<{ code?: number }> })?.writeErrors;
+            const onlyDupes =
+              code === 11000 ||
+              (Array.isArray(writeErrors) && writeErrors.every((e) => e.code === 11000));
+            if (!onlyDupes) throw err;
+          }
+        }
+      }
+    }
   }
   const deliveries = planned.flatMap((plan) => plan.deliveries);
   const pending = deliveries.filter(({ account }) => account.accruedThroughTurn !== turn);
