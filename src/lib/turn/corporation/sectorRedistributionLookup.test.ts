@@ -18,6 +18,7 @@ describe("buildSectorRedistributionLookup", () => {
           sectorType: "tech",
           revenueLocal: 2400,
           isStateOwned: false,
+          extraChargeRate: 0.05,
         },
         {
           sectorId: "small",
@@ -34,8 +35,7 @@ describe("buildSectorRedistributionLookup", () => {
     });
     // 2400 local per day = 100 local per turn; / fx 2 = 50 base per turn.
     const charge = out.surchargeBySectorId.get("mono") ?? 0;
-    expect(charge).toBeGreaterThan(0);
-    expect(charge).toBeLessThanOrEqual(50 * 0.08 + 1e-9);
+    expect(charge).toBeCloseTo(50 * 0.05);
     const credit = out.creditBySectorId.get("small") ?? 0;
     expect(credit).toBeLessThanOrEqual(50 * 0.3 + 1e-9);
     const totalCredit = [...out.creditBySectorId.values()].reduce((a, b) => a + b, 0);

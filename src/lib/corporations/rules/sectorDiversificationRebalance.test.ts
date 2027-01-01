@@ -5,7 +5,6 @@ import {
   computeSectorPortfolioBookMultiplier,
   computeSectorRedistributionPool,
   getDiversifiedChallengerBuildMultiplier,
-  getMegaConcentrationCoordinationSurcharge,
   sectorConcentrationBookDiscount,
 } from "./sectorDiversificationRebalance";
 
@@ -84,7 +83,7 @@ describe("sectorDiversificationRebalance", () => {
     ).toBeLessThanOrEqual(SECTOR_PORTFOLIO_MAX_MULTIPLIER);
   });
 
-  it("discounts diversified challenger builds under 20% share and charges >50% monopolies convexly", () => {
+  it("discounts diversified challenger builds under 20% share", () => {
     expect(
       getDiversifiedChallengerBuildMultiplier({
         targetSectorSharePct: 0,
@@ -109,14 +108,11 @@ describe("sectorDiversificationRebalance", () => {
         distinctOtherSectorTypes: 0,
       })
     ).toBe(1);
-
-    expect(getMegaConcentrationCoordinationSurcharge(50)).toBe(0);
-    expect(getMegaConcentrationCoordinationSurcharge(75)).toBeCloseTo(0.08 * Math.pow(0.5, 1.5), 6);
-    expect(getMegaConcentrationCoordinationSurcharge(100)).toBeCloseTo(0.08, 6);
   });
+
   it("redistributes monopoly surcharges strictly zero-sum to active challengers under 25% share", () => {
     const pool = computeSectorRedistributionPool([
-      { sectorId: "mono", hourlyRevenue: 1_000_000, nationalSharePct: 90 },
+      { sectorId: "mono", hourlyRevenue: 1_000_000, nationalSharePct: 90, extraChargeRate: 0.05 },
       { sectorId: "mid", hourlyRevenue: 200_000, nationalSharePct: 30 },
       { sectorId: "ch1", hourlyRevenue: 80_000, nationalSharePct: 8 },
       { sectorId: "ch2", hourlyRevenue: 20_000, nationalSharePct: 2 },

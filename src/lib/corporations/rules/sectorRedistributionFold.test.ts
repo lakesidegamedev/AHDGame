@@ -42,7 +42,7 @@ describe("folded monopoly charges", () => {
 
   it("offers what one capped firm leaves to the others and skips the largest groups", () => {
     const pool = computeSectorRedistributionPool([
-      { sectorId: "mono", hourlyRevenue: 1000, nationalSharePct: 90, extraChargeRate: 0.01 },
+      { sectorId: "mono", hourlyRevenue: 1000, nationalSharePct: 90, extraChargeRate: 0.05 },
       { sectorId: "tiny", hourlyRevenue: 10, nationalSharePct: 0.5 },
       { sectorId: "mid", hourlyRevenue: 300, nationalSharePct: 20 },
       { sectorId: "giant", hourlyRevenue: 300, nationalSharePct: 20, receivesAid: false },

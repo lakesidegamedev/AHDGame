@@ -1,6 +1,6 @@
 import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencies";
 import { controlGroupRootByCorpId } from "@/lib/corporations/groups/controlGroups";
-import { dominanceCostPct, monopolyChargePct } from "@/lib/corporations/rules/dominanceCharges";
+import { monopolyChargePct } from "@/lib/corporations/rules/dominanceCharges";
 import {
   computeSectorPortfolioBookMultiplier,
   portfolioBookCenter,
@@ -68,9 +68,7 @@ export function buildTurnSectorRedistribution(context: ProcessSectorsStageContex
           value: sector.capitalBookAnchor ?? sector.capacityBookAnchor ?? 0,
           nationalSharePct: running?.nationalShareBySectorId.get(sectorId) ?? 0,
         });
-        const chargePct =
-          monopolyChargePct(shares) +
-          (lookups.revenueEffects?.dominanceCost ? dominanceCostPct(shares) : 0);
+        const chargePct = monopolyChargePct(shares);
         // A foreign-owned site is stored in another code than a home-owned one.
         const currency = resolveSectorHostCurrencyCode({ countryId }, corp);
         const revenueLocal = Number(sector.realizedRevenue ?? sector.revenue ?? 0);

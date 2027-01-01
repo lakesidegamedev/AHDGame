@@ -17,10 +17,6 @@ export const SECTOR_PORTFOLIO_MAX_MULTIPLIER = 1.12;
 export const CHALLENGER_DIVERSIFICATION_MAX_SHARE_PCT = 20;
 export const CHALLENGER_DIVERSIFICATION_MAX_BUILD_DISCOUNT = 0.18;
 
-export const MEGA_CONCENTRATION_SURCHARGE_THRESHOLD_PCT = 50;
-export const MEGA_CONCENTRATION_MAX_REVENUE_SURCHARGE = 0.08;
-export const MEGA_CONCENTRATION_SURCHARGE_EXPONENT = 1.5;
-
 export interface PortfolioSectorBookInput {
   sectorType: string;
   /** Non-negative going-concern sector value (anchor or local, same unit across entries). */
@@ -144,24 +140,6 @@ export function getDiversifiedChallengerBuildMultiplier(args: {
   return 1 - CHALLENGER_DIVERSIFICATION_MAX_BUILD_DISCOUNT * fraction;
 }
 
-/**
- * Progressive coordination surcharge (fraction of hourly revenue) on ultra-dominant
- * national sector positions (>50% national share), ramping convexly to 8% at 100%.
- */
-export function getMegaConcentrationCoordinationSurcharge(
-  nationalSharePct: number | null | undefined
-): number {
-  const share = clampFinite(nationalSharePct, 0, 100);
-  if (share <= MEGA_CONCENTRATION_SURCHARGE_THRESHOLD_PCT) return 0;
-  const excess =
-    (share - MEGA_CONCENTRATION_SURCHARGE_THRESHOLD_PCT) /
-    (100 - MEGA_CONCENTRATION_SURCHARGE_THRESHOLD_PCT);
-  return (
-    MEGA_CONCENTRATION_MAX_REVENUE_SURCHARGE *
-    Math.pow(excess, MEGA_CONCENTRATION_SURCHARGE_EXPONENT)
-  );
-}
-
 export const CHALLENGER_REDISTRIBUTION_MAX_SHARE_PCT = 25;
 export const CHALLENGER_REDISTRIBUTION_MAX_REVENUE_BOOST = 0.3;
 
@@ -240,8 +218,8 @@ const MIN_SHARE_FOR_WEIGHT = 0.5;
 const POOL_ROUNDS = 12;
 
 /**
- * Per-(country, sectorType) pool: monopoly charges and the large-firm surcharge
- * go to private firms under 25% national share, capped at 30% of their revenue.
+ * Per-(country, sectorType) pool: the monopoly charge already taken at the sites
+ * goes to private firms under 25% national share, capped at 30% of their revenue.
  * A group that pays a charge in this market receives nothing from it, and
  * neither does a member marked `receivesAid: false`. Smaller firms weigh more,
  * and what one firm's cap leaves over is offered to the others. Payouts never
@@ -261,9 +239,7 @@ export function computeSectorRedistributionPool(
   for (const m of members) {
     const rev = revenueOf(m);
     if (m.isStateOwned || rev <= 0) continue;
-    const rate =
-      getMegaConcentrationCoordinationSurcharge(m.nationalSharePct) +
-      Math.max(0, m.extraChargeRate ?? 0);
+    const rate = Math.max(0, m.extraChargeRate ?? 0);
     if (rate <= 0) continue;
     surchargeBySectorId.set(m.sectorId, rev * rate);
     totalCollected += rev * rate;
