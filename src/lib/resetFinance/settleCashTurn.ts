@@ -60,7 +60,10 @@ import { loadEnactedAnnualBudgets } from "@/lib/budget/annualBudgetRecords";
 import { isAnnualAppropriationCountry } from "@/lib/budget/rules/annualAppropriations";
 import { planAnnualDepartmentAppropriations } from "./rules/annualDepartmentAppropriations";
 
-export async function settleResetTreasuryCashTurn(input: {
+/** Most missed turns paid out automatically; a longer gap needs a person. */
+const MAX_RECOVERY_TURNS = 12;
+
+type CashTurnInput = {
   db: Db;
   gameState: GameState;
   turn: number;
@@ -68,13 +71,94 @@ export async function settleResetTreasuryCashTurn(input: {
   ready?: ResetV2Readiness;
   enforceAnnualAppropriations?: boolean;
   treasuryCashLedgerEnabled?: boolean;
-}) {
-  const { db, gameState, turn, bondFlows } = input;
-  const countries = RESET_V2_COUNTRIES.filter(
+};
+
+function cashCountries(input: CashTurnInput) {
+  return RESET_V2_COUNTRIES.filter(
     (country) =>
-      resetSystemVersionsForCountry(gameState, input.ready ?? RESET_V2_READY, country).cabinet ===
-      "v2"
+      resetSystemVersionsForCountry(input.gameState, input.ready ?? RESET_V2_READY, country)
+        .cabinet === "v2"
   );
+}
+
+export async function settleResetTreasuryCashTurn(input: CashTurnInput) {
+  await recoverMissedCashTurns(input);
+  return settleCashTurnFor(input, cashCountries(input));
+}
+
+/**
+ * A failed step can leave departments unpaid for a receipted turn, and the next
+ * run then holds the country, leaving its treasury behind too. Settle those turns
+ * first, oldest first. Bond cash belongs to the turn that is running now, so
+ * recovered turns carry none.
+ */
+async function recoverMissedCashTurns(input: CashTurnInput): Promise<void> {
+  const { db, gameState, turn } = input;
+  const countries = cashCountries(input);
+  const worldId = gameState.resetWorldId;
+  if (!countries.length || !worldId || turn !== gameState.currentTurn + 1) return;
+  const filter = { worldId, countryId: { $in: countries } };
+  const [treasuries, accounts] = await Promise.all([
+    resetNationalTreasuriesCollection<ResetNationalTreasurySnapshot>(db).find(filter).toArray(),
+    resetDepartmentAccountsCollection<ResetDepartmentAccountSnapshot>(db).find(filter).toArray(),
+  ]);
+  for (const country of countries) {
+    const treasury = treasuries.find((row) => row._id === country);
+    if (!treasury) continue;
+    const settled = treasury.settledThroughTurn;
+    if (turn - 1 - settled > MAX_RECOVERY_TURNS) continue;
+    // Only an unpaid receipt is recovered. A treasury that lags with its
+    // departments in step is a different fault and stays held.
+    const deliveryMissed = accounts.some(
+      (account) =>
+        account.countryId === country &&
+        !account.externallySettled &&
+        account.accruedThroughTurn === settled - 1
+    );
+    if (!deliveryMissed) continue;
+    for (let missed = settled; missed < turn; missed++) {
+      try {
+        await settleCashTurnFor(
+          {
+            ...input,
+            turn: missed,
+            gameState: { ...gameState, currentTurn: missed - 1 },
+            bondFlows: {
+              ...input.bondFlows,
+              sovereignCashProceedsByCountry: {},
+              sovereignDebtFaceIssuedByCountry: {},
+              sovereignMaturityCashPaidByCountry: {},
+              sovereignDebtFaceRetiredByCountry: {},
+              sovereignCouponPaidByCountry: {},
+              sovereignResetTreasuryCashSettledByCountry: {},
+            },
+          },
+          [country]
+        );
+        logger.warn("treasury-cash", "Recovered a missed cash turn", {
+          worldId,
+          countryId: country,
+          turn: missed,
+        });
+      } catch (error) {
+        // The current turn's pass holds this country and reports why.
+        logger.warn("treasury-cash", "Missed cash turn could not be recovered", {
+          worldId,
+          countryId: country,
+          turn: missed,
+          reason: error instanceof Error ? error.message : String(error),
+        });
+        break;
+      }
+    }
+  }
+}
+
+async function settleCashTurnFor(
+  input: CashTurnInput,
+  countries: ReturnType<typeof cashCountries>
+) {
+  const { db, gameState, turn, bondFlows } = input;
   if (!countries.length) return { countries: 0, accounts: 0, advanced: 0, replayed: 0 };
   if (!gameState.resetWorldId || turn !== gameState.currentTurn + 1) {
     throw new Error("V2 cash settlement needs the next turn and current world");
@@ -414,76 +498,6 @@ export async function settleResetTreasuryCashTurn(input: {
     );
     if (write.matchedCount !== advancing.length)
       throw new Error("V2 treasury lost its compare-and-swap");
-    const deltas = advancing
-      .map(({ opening, next }) => ({
-        country: opening.countryId,
-        currency: snapshotTreasuryCurrency({ countryId: opening.countryId }),
-        delta: next.cash - opening.cash,
-      }))
-      .filter((row) => Number.isFinite(row.delta) && row.delta !== 0);
-    if (deltas.length > 0) {
-      const configDoc = await gameConfigCollection(db).findOne(
-        {},
-        { projection: { ledgerShadow: 1 } }
-      );
-      if (configDoc?.ledgerShadow !== true) {
-        // Skip shadow ledger writes when the world has not enabled ledgerShadow.
-      } else {
-        const rateDocs = await exchangeRatesCollection(db)
-          .find({}, { projection: { _id: 1, rate: 1 } })
-          .toArray();
-        const preset = gameState.preset ?? DEFAULT_SEED_PRESET;
-        const rateByCurrency = new Map<string, number>(
-          rateDocs.map((doc) => [String(doc._id), doc.rate])
-        );
-        const ledgerDocs = deltas.flatMap(({ country, currency, delta }) => {
-          const rate = treasuryAnchorValuation({
-            countryId: country,
-            currencyCode: currency,
-            preset,
-            observedRate: rateByCurrency.get(currency),
-          }).anchorRate;
-          const legs = fundedTreasuryPaymentLegs({
-            country,
-            currency,
-            amount: Math.abs(delta),
-            rate,
-            signedPositionOwned: true,
-            incoming: delta > 0,
-            reason: "reset_treasury_cash_turn",
-          });
-          if (legs.length === 0) return [];
-          return [
-            {
-              _id: new ObjectId(
-                createHash("sha256")
-                  .update(`reset-treasury-cash-turn:${worldId}:${country}:${turn}`)
-                  .digest("hex")
-                  .slice(0, 24)
-              ),
-              turn,
-              createdAt: new Date(),
-              txType: "gov_fiscal_accrual" as const,
-              emitSite: "resetFinance/settleCashTurn",
-              balanced: true,
-              legs,
-            },
-          ];
-        });
-        if (ledgerDocs.length > 0) {
-          try {
-            await ledgerEntriesCollection(db).insertMany(ledgerDocs, { ordered: false });
-          } catch (err) {
-            const code = (err as { code?: number })?.code;
-            const writeErrors = (err as { writeErrors?: Array<{ code?: number }> })?.writeErrors;
-            const onlyDupes =
-              code === 11000 ||
-              (Array.isArray(writeErrors) && writeErrors.every((e) => e.code === 11000));
-            if (!onlyDupes) throw err;
-          }
-        }
-      }
-    }
   }
   const deliveries = planned.flatMap((plan) => plan.deliveries);
   const pending = deliveries.filter(({ account }) => account.accruedThroughTurn !== turn);
@@ -515,6 +529,7 @@ export async function settleResetTreasuryCashTurn(input: {
     if (write.matchedCount !== pending.length)
       throw new Error("V2 delivery lost its compare-and-swap");
   }
+  await emitCashWitnesses(db, gameState, turn, worldId, advancing);
   if (held.length) {
     throw new Error(
       `V2 cash settlement held ${held.map(({ country }) => country).join(", ")} ` +
@@ -528,4 +543,89 @@ export async function settleResetTreasuryCashTurn(input: {
     advanced: pending.length,
     replayed: deliveries.length - pending.length,
   };
+}
+
+/**
+ * Shadow ledger entries for the cash moved this turn. They only observe money, so
+ * no fault here may stop the cash or department writes.
+ */
+async function emitCashWitnesses(
+  db: Db,
+  gameState: GameState,
+  turn: number,
+  worldId: string,
+  advancing: readonly {
+    opening: ResetNationalTreasurySnapshot;
+    next: ResetNationalTreasurySnapshot;
+  }[]
+): Promise<void> {
+  try {
+    const deltas = advancing
+      .map(({ opening, next }) => ({
+        country: opening.countryId,
+        currency: snapshotTreasuryCurrency({ countryId: opening.countryId }),
+        delta: next.cash - opening.cash,
+      }))
+      .filter((row) => Number.isFinite(row.delta) && row.delta !== 0);
+    if (!deltas.length) return;
+    const configDoc = await gameConfigCollection(db).findOne(
+      {},
+      { projection: { ledgerShadow: 1 } }
+    );
+    if (configDoc?.ledgerShadow !== true) return;
+    const rateDocs = await exchangeRatesCollection(db)
+      .find({}, { projection: { currencyCode: 1, rate: 1 } })
+      .toArray();
+    const preset = gameState.preset ?? DEFAULT_SEED_PRESET;
+    // Rate rows are keyed by country, so index them by the currency they quote.
+    const rateByCurrency = new Map<string, number>(
+      rateDocs.map((doc) => [doc.currencyCode, doc.rate])
+    );
+    const ledgerDocs = deltas.flatMap(({ country, currency, delta }) => {
+      const rate = treasuryAnchorValuation({
+        countryId: country,
+        currencyCode: currency,
+        preset,
+        observedRate: rateByCurrency.get(currency),
+      }).anchorRate;
+      const legs = fundedTreasuryPaymentLegs({
+        country,
+        currency,
+        amount: Math.abs(delta),
+        rate,
+        signedPositionOwned: true,
+        incoming: delta > 0,
+        reason: "reset_treasury_cash_turn",
+      });
+      if (legs.length === 0) return [];
+      return [
+        {
+          _id: new ObjectId(
+            createHash("sha256")
+              .update(`reset-treasury-cash-turn:${worldId}:${country}:${turn}`)
+              .digest("hex")
+              .slice(0, 24)
+          ),
+          turn,
+          createdAt: new Date(),
+          txType: "gov_fiscal_accrual" as const,
+          emitSite: "resetFinance/settleCashTurn",
+          balanced: true,
+          legs,
+        },
+      ];
+    });
+    if (!ledgerDocs.length) return;
+    await ledgerEntriesCollection(db).insertMany(ledgerDocs, { ordered: false });
+  } catch (error) {
+    const code = (error as { code?: number })?.code;
+    const writeErrors = (error as { writeErrors?: Array<{ code?: number }> })?.writeErrors;
+    if (code === 11000 || (writeErrors?.length && writeErrors.every((e) => e.code === 11000)))
+      return;
+    logger.warn("treasury-cash", "Cash ledger entries skipped", {
+      worldId,
+      turn,
+      reason: error instanceof Error ? error.message : String(error),
+    });
+  }
 }
