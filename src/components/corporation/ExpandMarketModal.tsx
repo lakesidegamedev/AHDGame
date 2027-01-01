@@ -69,6 +69,17 @@ interface Suggestion {
   roomScope?: "state" | "country" | null;
   buildDemand?: import("@/lib/corporations/rules/fundedBuildDemand").BuildDemandRow[];
   buildDemandTurn?: number;
+  /**
+   * Plants tier: the state's hiring pool. `jobseekers` counts residents
+   * without a corporate or background job, the pool a new plant hires from,
+   * not the whole labour force.
+   */
+  labour?: {
+    jobseekers: number | null;
+    labourForce: number | null;
+    labourDemand: number | null;
+    tightness: number | null;
+  } | null;
 }
 
 type EntryBlockReason =
@@ -102,6 +113,8 @@ interface FoundingQuote {
   foundingFeeAnchor: number;
   /** Turns until the starter plant comes online. */
   foundingBuildTurns: number;
+  /** Crew the starter plant wants at full staffing, the jobs it creates. */
+  starterWorkers: number | null;
 }
 
 interface StrategyOption {
@@ -120,6 +133,8 @@ interface StrategyQuote {
   buildTurns: number;
   affordable: boolean;
   strategies: StrategyOption[];
+  /** Crew the starter plant wants under the quoted strategy, when known. */
+  starterWorkers?: number | null;
 }
 
 interface ExpandMarketModalProps {
@@ -266,6 +281,7 @@ function useExpandMarketModalContext({
               starterUnits: data.starterUnits as number,
               foundingFeeAnchor: (data.foundingFeeAnchor as number) ?? 0,
               foundingBuildTurns: (data.foundingBuildTurns as number) ?? 0,
+              starterWorkers: (data.starterWorkers as number | null) ?? null,
             }
           : null
       );

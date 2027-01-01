@@ -129,6 +129,8 @@ export interface LegacySectorResultLike {
   fundedRevenueLegs?: RevenueEffectLegs;
   /** Subsidy legs in points of sold revenue, paid by the government on its own line. */
   fundedSubsidyPp?: number;
+  /** Share of the monopoly charge paid to this site as a smaller rival, anchor per turn. */
+  fundedRivalPayout?: number;
   /** Revenue the plant sold, before effects (set by `fundedSectorResult`). */
   fundedSalesRevenue?: number;
   /** Revenue effects that applied this turn, anchor per turn (set by `fundedSectorResult`). */
@@ -369,6 +371,8 @@ function fundedPlantsPnl(
     }));
     pnl.subsidyReceived = fundedDailyValue(result.fundedSubsidyReceived ?? 0, daily, turnsPerDay);
   }
+  if ((result.fundedRivalPayout ?? 0) > 0)
+    pnl.rivalPayout = fundedDailyValue(result.fundedRivalPayout!, daily, turnsPerDay);
   pnl.revenue = fundedDailyValue(result.hourlyRevenue, daily, turnsPerDay);
   pnl.profit = fundedDailyValue(result.hourlyRevenue - result.costs, daily, turnsPerDay);
   pnl.totalCost = fundedDailyValue(result.costs, daily, turnsPerDay);

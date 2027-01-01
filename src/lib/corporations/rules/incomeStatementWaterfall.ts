@@ -12,6 +12,7 @@ export interface IncomeStatementWaterfallInput {
   freightCosts?: number;
   storeGoodsCost?: number;
   subsidyReceived?: number;
+  rivalPayout?: number;
   marketingCosts: number;
   logisticsCosts: number;
   rdCosts: number;
@@ -26,6 +27,7 @@ export interface IncomeStatementWaterfall {
   directCosts: number;
   grossProfit: number;
   subsidyReceived: number;
+  rivalPayout: number;
   operatingExpenses: number;
   operatingIncome: number;
 }
@@ -34,7 +36,7 @@ export interface IncomeStatementWaterfall {
  * Derive each subtotal in the operating waterfall so every displayed line
  * reconciles top-to-bottom:
  *   Gross profit      = Gross revenue - Direct costs
- *   Operating income  = Gross profit + Subsidy received - Operating expenses
+ *   Operating income  = Gross profit + Subsidy received + Monopoly charge share - Operating expenses
  */
 export function computeIncomeStatementWaterfall(
   f: IncomeStatementWaterfallInput
@@ -48,6 +50,7 @@ export function computeIncomeStatementWaterfall(
     (f.storeGoodsCost ?? 0);
   const grossProfit = grossRevenue - directCosts;
   const subsidyReceived = f.subsidyReceived ?? 0;
+  const rivalPayout = f.rivalPayout ?? 0;
   const operatingExpenses =
     f.marketingCosts +
     f.logisticsCosts +
@@ -56,13 +59,14 @@ export function computeIncomeStatementWaterfall(
     f.pensionContributionCost +
     f.pensionTopUpCost +
     f.ceoSalaryCost;
-  const operatingIncome = grossProfit + subsidyReceived - operatingExpenses;
+  const operatingIncome = grossProfit + subsidyReceived + rivalPayout - operatingExpenses;
 
   return {
     grossRevenue,
     directCosts,
     grossProfit,
     subsidyReceived,
+    rivalPayout,
     operatingExpenses,
     operatingIncome,
   };

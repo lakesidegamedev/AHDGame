@@ -226,6 +226,7 @@ export function buildFinancials(inputs: FinancialsInputs) {
     growthRateIsRealized: realizedGrowthRate !== null,
     subsidyBenefit: Math.round(totals.totalSubsidyBenefit),
     subsidyReceived: Math.round(totals.totalSubsidyReceived ?? 0),
+    rivalPayout: Math.round(totals.totalRivalPayout ?? 0),
     revenueEffects: (totals.revenueEffects ?? []).map((e) => ({
       key: e.key,
       label: e.label,

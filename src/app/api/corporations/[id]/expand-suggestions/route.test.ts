@@ -2,7 +2,7 @@ import { beforeEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ObjectId } from "mongodb";
 import type { Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
-import { computeBuildCost } from "@/lib/constants/capacityEconomy";
+import { computeBuildCost, laborIntensity } from "@/lib/constants/capacityEconomy";
 
 vi.mock("@/lib/mongodb", () => ({ getDb: vi.fn() }));
 vi.mock("@/lib/api/requireAuth", () => ({ requireBasicAuth: vi.fn() }));
@@ -451,6 +451,60 @@ describe("GET /api/corporations/[id]/expand-suggestions (mode=unowned)", () => {
       founding: true,
     });
     expect(suggestion.starterBuildCostAnchor).toBe(Math.round(expected.totalAnchor));
+  });
+
+  it("reports the state hiring pool and the starter plant's jobs on each suggestion", async () => {
+    db.collectionMocks.gameConfig.findOne.mockResolvedValue({
+      _id: "default",
+      marketSystemMode: "plants",
+    });
+    db.collectionMocks.gameState.findOne.mockResolvedValue({
+      _id: "current",
+      currentTurn: 10,
+      currentYear: 1953,
+    });
+    db.collectionMocks.states.find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([{ _id: "CA", name: "California", countryId: "US" }]),
+    });
+    db.collectionMocks.corporateSectors.find.mockReturnValue({
+      project: vi.fn().mockReturnThis(),
+      toArray: vi.fn().mockResolvedValue([]),
+    });
+    db.collectionMocks.macroMetrics.find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([
+        {
+          _id: "CA",
+          economic: {
+            costOfLiving: { value: 100 },
+            laborForce: { value: 100_000 },
+            labourDemand: { value: 60_000 },
+            labourTightness: { value: 0.8 },
+          },
+          // No corporateDemandKnown: the allocated reading is unknown, so the
+          // effective tightness falls back to the coverage reading.
+          labourEmployment: { corporateEmployed: 20_000, backgroundEmployed: 70_000 },
+        },
+      ]),
+    });
+
+    const response = await GET(makeRequest("sectorType=real_estate&mode=unowned"), ctx());
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    // Jobseekers are the residents without a corporate or background job:
+    // 100_000 - 20_000 - 70_000. Not the whole labour force.
+    expect(data.suggestions[0].labour).toEqual({
+      jobseekers: 10_000,
+      labourForce: 100_000,
+      labourDemand: 60_000,
+      tightness: 0.8,
+    });
+    // The jobs figure follows the sector page's headcount rule for the
+    // starter plant the envelope quotes.
+    expect(data.starterWorkers).toBe(
+      Math.round(laborIntensity("real_estate", 1953, 1, null) * (data.starterUnits as number))
+    );
+    expect(data.starterWorkers as number).toBeGreaterThan(0);
   });
 
   it("serves plants suggestions for an off-type sector (any type is buildable)", async () => {

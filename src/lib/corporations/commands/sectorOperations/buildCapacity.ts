@@ -1,3 +1,8 @@
+import {
+  countRealOtherSectors,
+  getDiversifiedChallengerBuildMultiplier,
+} from "@/lib/corporations/rules/sectorDiversificationRebalance";
+import { loadGroupNationalShares } from "@/lib/corporations/queries/corporationDetail/groupNationalShares";
 import { withCorporateOfficerOrCeo } from "@/lib/api/corporations/corporateOfficerAuth";
 import { invalidateSectorSnapshotCache } from "@/lib/corporations/sectorSnapshotCache";
 import { commitSiteCashMutation } from "@/lib/corporations/siteCashMutation";
@@ -945,7 +950,32 @@ export async function placeCapacityBuild(
   };
   const legacyTech = await loadBuildLegacyTech(db, gameState, batchContext, batchConfig);
   const techBuildEffects = getSectorTechEffects(techView, sector.sectorType, legacyTech);
-  const techBuildCostMultiplier = techBuildEffects?.growthCostMultiplier ?? 1;
+  // Other industries must bring in a real part of sales, so a token site
+  // cannot unlock the discount.
+  const ownedSites = await corporateSectorsCollection(db)
+    .find(
+      { corporationId: corporation._id },
+      { projection: { sectorType: 1, realizedRevenue: 1, revenue: 1 } }
+    )
+    .toArray();
+  const otherSectorTypes = countRealOtherSectors(
+    ownedSites.map((site) => ({
+      sectorType: site.sectorType,
+      revenue: site.realizedRevenue ?? site.revenue ?? 0,
+    })),
+    sector.sectorType
+  );
+  // Measured on the whole control group, so a subsidiary cannot pose as a challenger.
+  const groupShares = await loadGroupNationalShares(db, corporation._id, [sector]);
+  const challengerBuildDiscount = getDiversifiedChallengerBuildMultiplier({
+    targetSectorSharePct: demandAdjustedSharePercent(
+      Math.max(nationalMarketSharePct, groupShares.get(String(sector._id)) ?? 0),
+      shareCoverage.national
+    ),
+    distinctOtherSectorTypes: otherSectorTypes,
+  });
+  const pureTechBuildCostMultiplier = techBuildEffects?.growthCostMultiplier ?? 1;
+  const techBuildCostMultiplier = pureTechBuildCostMultiplier * challengerBuildDiscount;
   const techDominanceShield = techBuildEffects
     ? upkeptDominanceShield(
         techView,
@@ -1040,7 +1070,7 @@ export async function placeCapacityBuild(
   // build volume so large orders respect the per-site construction throughput cap.
   const baseBuildTurns = techBuildTurns(
     CAPACITY_BUILD_TURNS(sector.sectorType),
-    techBuildCostMultiplier
+    pureTechBuildCostMultiplier
   );
   const buildTurns = pacedBuildTurns({
     baseTurns: baseBuildTurns,
