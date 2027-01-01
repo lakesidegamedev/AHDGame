@@ -140,6 +140,10 @@ export interface ApplyBillWhipResolverContext {
   currentTurn: number;
   /** Character who issued this whip (used by engine 7 personal-trust compliance). */
   whipperCharacterId?: ObjectId;
+  /** World reset preset so district census lookup uses the active era bundle. */
+  preset?: string;
+  /** Kill switch for affinity-derived district pressure; omitted means enabled (`!== false`). */
+  districtPressureEnabled?: boolean;
 }
 
 const LOCAL_BILL_FORCE_WEIGHTS = {
@@ -295,6 +299,8 @@ export async function applyWhipVotesToBill(
     const { forces, donorsLabel } = computeCrossPressureForces(npp, bill, {
       legislationType: resolverCtx.legislationType,
       homeStateDemographics,
+      preset: resolverCtx.preset,
+      districtPressureEnabled: resolverCtx.districtPressureEnabled,
       whips: {
         partyWhip: {
           ...whipDirective,
@@ -606,6 +612,8 @@ export async function applyWhipVotesToStateBill(
     const { forces, donorsLabel } = computeCrossPressureForces(npp, bill, {
       legislationType: resolverCtx.legislationType,
       homeStateDemographics,
+      preset: resolverCtx.preset,
+      districtPressureEnabled: resolverCtx.districtPressureEnabled,
       whips: {
         partyWhip: {
           ...whipDirective,
