@@ -21,6 +21,12 @@ export interface GameConfig extends ProducerGameConfig {
   pensionSupportGuardEnabled?: boolean;
   /** Enables media product project reads and bounded quality/brand overlays; absent remains off. */
   mediaProductSlatesEnabled?: boolean;
+  /**
+   * Kill switch for affinity-derived district pressure in NPP legislative voting.
+   * Enabled when omitted (`!== false`) so both AHD and AWD turn on together;
+   * set to `false` to silence derived district pull immediately.
+   */
+  districtPressureEnabled?: boolean;
   /** Shared nominal commodity price level. Scarcity remains in price/base ratios. */
   commodityNominalPriceIndex?: number;
   /** Last commodity turn included in commodityNominalPriceIndex. */
