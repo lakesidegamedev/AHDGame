@@ -4,7 +4,8 @@ title: New 2027 worlds open on the real US budget
 summary: >-
   The US starts a new 2027 world with its actual fiscal 2026 receipts and
   spending. Every government's borrowing rate now climbs gradually when debt
-  crosses a rating line.
+  crosses a rating line. A government with no spending vote keeps borrowing
+  for what it still pays.
 tags: [economy, budget, balance]
 badges: [minor]
 areas: [backend]
@@ -20,3 +21,5 @@ areas: [backend]
 - In every world, crossing a debt line no longer raises the borrowing rate all
   at once. It climbs over the next 10 points of GDP. At 125% of GDP the rate is
   6%, halfway from 5% to 7%. No country pays more than before.
+- If Congress passes no spending act, the US Treasury still pays every programme,
+  and now it also borrows for them. Before, it sold no bonds and ran out of cash.
