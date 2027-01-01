@@ -255,7 +255,10 @@ function prepareProcessCorporationAccount(
 
     corpRevenue += r.hourlyRevenue;
     corpStoreGoods += r.storeGoodsResold ?? 0;
-    corpSubsidyReceived += r.fundedSubsidyReceived ?? 0;
+    const challengerRedistributionCredit = !corp.countryOwnerId
+      ? (context.lookups.sectorRedistribution?.creditBySectorId.get(sectorIdStr) ?? 0)
+      : 0;
+    corpSubsidyReceived += (r.fundedSubsidyReceived ?? 0) + challengerRedistributionCredit;
     // Weight worker morale (wageLevel) by sector revenue for the R&D factor.
     corpWageWeighted += r.hourlyRevenue * (sector.wageLevel ?? 1);
     corpWageWeight += r.hourlyRevenue;
@@ -266,9 +269,12 @@ function prepareProcessCorporationAccount(
     // corp-level income.
     // Suspended (embargoed foreign) sectors are mothballed: no operating cost
     // either, so the corp neither earns nor bleeds while dormant.
+    const poolSurcharge =
+      context.lookups.sectorRedistribution?.surchargeBySectorId.get(sectorIdStr);
     const megaSurcharge =
       !corp.countryOwnerId && r.hourlyRevenue > 0
-        ? r.hourlyRevenue * getMegaConcentrationCoordinationSurcharge(nationalSharePct)
+        ? (poolSurcharge ??
+          r.hourlyRevenue * getMegaConcentrationCoordinationSurcharge(nationalSharePct))
         : 0;
     corpCosts += r.costs + megaSurcharge;
     if (!fundedResult) reserveEligibleLegacyCost += r.reserveEligibleLegacyCost ?? 0;

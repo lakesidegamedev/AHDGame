@@ -1,3 +1,4 @@
+import { computeSectorRedistributionPool } from "@/lib/corporations/rules/sectorDiversificationRebalance";
 import { smallMarketRunningCostDiscounts } from "@/lib/corporations/plantCosts/smallMarketDiscount";
 import { resolveGroupRows } from "@/lib/corporations/groups/groupMembership";
 import { supplyGroupSnapshot } from "./groupSupplyTurn";
@@ -1108,6 +1109,56 @@ export async function buildCorporationLookups(
         })()
       : null;
 
+  // Zero-sum per-(country, sectorType) distributed cost pool:
+  // >50% national monopolies fund pro-rata operating credits for active <25% challengers.
+  const sectorRedistribution = (() => {
+    const surchargeBySectorId = new Map<string, number>();
+    const creditBySectorId = new Map<string, number>();
+    const soeCorpIds = new Set(
+      corporations.filter((c) => Boolean(c.countryOwnerId)).map((c) => String(c._id))
+    );
+    const shareLookup =
+      dominanceRunningCost?.nationalShareBySectorId ?? nationalDominanceShareBySectorId;
+    const byCell = new Map<
+      string,
+      Array<{
+        sectorId: string;
+        hourlyRevenue: number;
+        nationalSharePct: number;
+        isStateOwned: boolean;
+      }>
+    >();
+    for (const s of allSectors) {
+      const sectorId = String(s._id);
+      const cid = s.countryId ?? stateById.get(s.stateId)?.countryId ?? "";
+      if (!cid) continue;
+      const hourlyRev = Math.max(0, Number(s.realizedRevenue ?? s.revenue ?? 0)) / 4;
+      if (hourlyRev <= 0) continue;
+      const key = `${cid}::${s.sectorType}`;
+      let list = byCell.get(key);
+      if (!list) {
+        list = [];
+        byCell.set(key, list);
+      }
+      list.push({
+        sectorId,
+        hourlyRevenue: hourlyRev,
+        nationalSharePct: shareLookup.get(sectorId) ?? 0,
+        isStateOwned: soeCorpIds.has(String(s.corporationId)),
+      });
+    }
+    for (const members of byCell.values()) {
+      const pool = computeSectorRedistributionPool(members);
+      for (const [sid, charge] of pool.surchargeBySectorId) {
+        surchargeBySectorId.set(sid, charge);
+      }
+      for (const [sid, credit] of pool.creditBySectorId) {
+        creditBySectorId.set(sid, credit);
+      }
+    }
+    return { surchargeBySectorId, creditBySectorId };
+  })();
+
   const econScaleByCountry = new Map<string, number>();
   const econWorkerScaleByCountry = new Map<string, number>();
   if (extractionRebalanceShare > 0) {
@@ -1333,6 +1384,7 @@ export async function buildCorporationLookups(
     dumpingGuardRootByCorpId: groupSizeCostsStage >= 3 ? controlRootByCorpId : null,
     soeSizeCostByCorpId,
     dominanceRunningCost,
+    sectorRedistribution,
     revenueEffects,
     fundedTariffs: fundedTariffsOn,
     strengthUpkeepStage,

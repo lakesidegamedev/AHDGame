@@ -1,3 +1,4 @@
+import { getDiversifiedChallengerBuildMultiplier } from "@/lib/corporations/rules/sectorDiversificationRebalance";
 import { withCorporateOfficerOrCeo } from "@/lib/api/corporations/corporateOfficerAuth";
 import { invalidateSectorSnapshotCache } from "@/lib/corporations/sectorSnapshotCache";
 import { commitSiteCashMutation } from "@/lib/corporations/siteCashMutation";
@@ -945,7 +946,18 @@ export async function placeCapacityBuild(
   };
   const legacyTech = await loadBuildLegacyTech(db, gameState, batchContext, batchConfig);
   const techBuildEffects = getSectorTechEffects(techView, sector.sectorType, legacyTech);
-  const techBuildCostMultiplier = techBuildEffects?.growthCostMultiplier ?? 1;
+  const challengerBuildDiscount =
+    corporation.type && corporation.type !== sector.sectorType
+      ? getDiversifiedChallengerBuildMultiplier({
+          targetSectorSharePct: demandAdjustedSharePercent(
+            nationalMarketSharePct,
+            shareCoverage.national
+          ),
+          distinctOtherSectorTypes: 1,
+        })
+      : 1;
+  const pureTechBuildCostMultiplier = techBuildEffects?.growthCostMultiplier ?? 1;
+  const techBuildCostMultiplier = pureTechBuildCostMultiplier * challengerBuildDiscount;
   const techDominanceShield = techBuildEffects
     ? upkeptDominanceShield(
         techView,
@@ -1040,7 +1052,7 @@ export async function placeCapacityBuild(
   // build volume so large orders respect the per-site construction throughput cap.
   const baseBuildTurns = techBuildTurns(
     CAPACITY_BUILD_TURNS(sector.sectorType),
-    techBuildCostMultiplier
+    pureTechBuildCostMultiplier
   );
   const buildTurns = pacedBuildTurns({
     baseTurns: baseBuildTurns,

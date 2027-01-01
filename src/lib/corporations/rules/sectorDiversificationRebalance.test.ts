@@ -3,6 +3,7 @@ import {
   SECTOR_PORTFOLIO_MAX_MULTIPLIER,
   SECTOR_PORTFOLIO_MIN_MULTIPLIER,
   computeSectorPortfolioBookMultiplier,
+  computeSectorRedistributionPool,
   getDiversifiedChallengerBuildMultiplier,
   getMegaConcentrationCoordinationSurcharge,
   sectorConcentrationBookDiscount,
@@ -112,5 +113,27 @@ describe("sectorDiversificationRebalance", () => {
     expect(getMegaConcentrationCoordinationSurcharge(50)).toBe(0);
     expect(getMegaConcentrationCoordinationSurcharge(75)).toBeCloseTo(0.08 * Math.pow(0.5, 1.5), 6);
     expect(getMegaConcentrationCoordinationSurcharge(100)).toBeCloseTo(0.08, 6);
+  });
+  it("redistributes monopoly surcharges strictly zero-sum to active challengers under 25% share", () => {
+    const pool = computeSectorRedistributionPool([
+      { sectorId: "mono", hourlyRevenue: 1_000_000, nationalSharePct: 90 },
+      { sectorId: "mid", hourlyRevenue: 200_000, nationalSharePct: 30 },
+      { sectorId: "ch1", hourlyRevenue: 80_000, nationalSharePct: 8 },
+      { sectorId: "ch2", hourlyRevenue: 20_000, nationalSharePct: 2 },
+      { sectorId: "shell", hourlyRevenue: 0, nationalSharePct: 0 },
+      { sectorId: "soe", hourlyRevenue: 500_000, nationalSharePct: 95, isStateOwned: true },
+    ]);
+
+    expect(pool.totalCollected).toBeGreaterThan(0);
+    expect(pool.totalDistributed).toBeLessThanOrEqual(pool.totalCollected + 1e-6);
+    expect(pool.surchargeBySectorId.has("mono")).toBe(true);
+    expect(pool.surchargeBySectorId.has("soe")).toBe(false);
+    expect(pool.creditBySectorId.has("mid")).toBe(false);
+    expect(pool.creditBySectorId.has("shell")).toBe(false);
+    // Caps payouts at +30% of each challenger's hourly revenue
+    expect(pool.creditBySectorId.get("ch1")!).toBeLessThanOrEqual(80_000 * 0.3 + 1e-6);
+    expect(pool.creditBySectorId.get("ch2")!).toBeLessThanOrEqual(20_000 * 0.3 + 1e-6);
+    expect(pool.creditBySectorId.get("ch1")!).toBeGreaterThan(pool.creditBySectorId.get("ch2")!);
+    expect(pool.totalDistributed + pool.unspentRemainder).toBeCloseTo(pool.totalCollected, 6);
   });
 });

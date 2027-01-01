@@ -175,3 +175,88 @@ export function getMegaConcentrationCoordinationSurcharge(
     Math.pow(excess, MEGA_CONCENTRATION_SURCHARGE_EXPONENT)
   );
 }
+
+export const CHALLENGER_REDISTRIBUTION_MAX_SHARE_PCT = 25;
+export const CHALLENGER_REDISTRIBUTION_MAX_REVENUE_BOOST = 0.3;
+
+export interface SectorRedistributionMember {
+  sectorId: string;
+  /** Non-negative hourly revenue (anchor) for this sector site. */
+  hourlyRevenue: number;
+  /** National share percentage (0..100) in this (country, sectorType). */
+  nationalSharePct: number;
+  /** True for state-owned enterprises (exempt from surcharge and pool payouts). */
+  isStateOwned?: boolean;
+}
+
+export interface SectorRedistributionResult {
+  /** Total surcharge collected from >50% national monopolies in this (country, sectorType). */
+  totalCollected: number;
+  /** Total credit paid out to active <25% challengers (always <= totalCollected). */
+  totalDistributed: number;
+  /** Unspent remainder (e.g. if no eligible challengers exist; sinks cleanly, zero mint). */
+  unspentRemainder: number;
+  /** Per-sector surcharge paid (positive = cost). */
+  surchargeBySectorId: Map<string, number>;
+  /** Per-sector competitive credit received (positive = subsidy/cost offset). */
+  creditBySectorId: Map<string, number>;
+}
+
+/**
+ * Computes a strictly zero-sum, per-(country, sectorType) distributed cost pool:
+ * - Incumbents above 50% national share pay a convex coordination surcharge (up to 8% of revenue).
+ * - Active challengers below 25% national share with positive revenue share the pool pro-rata
+ *   by operating revenue, capped at +30% of each challenger's hourly revenue so tiny shells
+ *   cannot farm unbounded payouts.
+ * - Strictly conservative: `totalDistributed <= totalCollected` always holds (zero money minted).
+ */
+export function computeSectorRedistributionPool(
+  members: readonly SectorRedistributionMember[]
+): SectorRedistributionResult {
+  const surchargeBySectorId = new Map<string, number>();
+  const creditBySectorId = new Map<string, number>();
+
+  let totalCollected = 0;
+  const eligible: Array<{ sectorId: string; weight: number; cap: number }> = [];
+
+  for (const m of members) {
+    const rev = Number.isFinite(m.hourlyRevenue) ? Math.max(0, m.hourlyRevenue) : 0;
+    if (m.isStateOwned || rev <= 0) continue;
+
+    const surchargeRate = getMegaConcentrationCoordinationSurcharge(m.nationalSharePct);
+    if (surchargeRate > 0) {
+      const charge = rev * surchargeRate;
+      surchargeBySectorId.set(m.sectorId, charge);
+      totalCollected += charge;
+    } else if (m.nationalSharePct < CHALLENGER_REDISTRIBUTION_MAX_SHARE_PCT) {
+      eligible.push({
+        sectorId: m.sectorId,
+        weight: rev,
+        cap: rev * CHALLENGER_REDISTRIBUTION_MAX_REVENUE_BOOST,
+      });
+    }
+  }
+
+  let totalDistributed = 0;
+  if (totalCollected > 0 && eligible.length > 0) {
+    const totalWeight = eligible.reduce((sum, e) => sum + e.weight, 0);
+    if (totalWeight > 0) {
+      for (const e of eligible) {
+        const rawShare = totalCollected * (e.weight / totalWeight);
+        const payout = Math.min(e.cap, rawShare);
+        if (payout > 0) {
+          creditBySectorId.set(e.sectorId, payout);
+          totalDistributed += payout;
+        }
+      }
+    }
+  }
+
+  return {
+    totalCollected,
+    totalDistributed,
+    unspentRemainder: Math.max(0, totalCollected - totalDistributed),
+    surchargeBySectorId,
+    creditBySectorId,
+  };
+}

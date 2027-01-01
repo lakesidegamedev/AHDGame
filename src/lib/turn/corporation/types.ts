@@ -301,6 +301,11 @@ export interface CorporationLookups {
     localShareBySectorId: Map<string, number>;
     nationalShareBySectorId: Map<string, number>;
   } | null;
+  /** Per-turn zero-sum monopoly-to-challenger distributed cost pool keyed by sectorId. */
+  sectorRedistribution?: {
+    surchargeBySectorId: Map<string, number>;
+    creditBySectorId: Map<string, number>;
+  };
   /**
    * gameConfig.strengthUpkeepStage (see corporations/strengthUpkeep). Absent
    * or 0 = strength upkeep off.
