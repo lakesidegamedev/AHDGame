@@ -19,7 +19,7 @@ import {
   COUNTRY_CLIENT_CONFIGS,
   getCountryClientConfig,
 } from "@/lib/constants/countryClientConfig";
-import { useActivePreset } from "@/contexts/RegisteredCountriesContext";
+import { useActivePreset, useRegionMode } from "@/contexts/RegisteredCountriesContext";
 import { useRuntimeCountryConfig } from "@/hooks/useRuntimeCountryConfig";
 import type { SpeakerDisplay, SenateLeaderDisplay } from "@/lib/congress/types";
 import { ApprovalTooltip } from "@/components/ApprovalTooltip";
@@ -47,6 +47,7 @@ import { ExploreDirectory, type DirectoryGroup } from "./components/ExploreDirec
 import { EconomyAtAGlance } from "./components/EconomyAtAGlance";
 import { buildCountryDirectory } from "./components/countryDirectory";
 import { buildCountryAdvisories } from "./components/countryAdvisories";
+import { regionalDescriptor } from "@/lib/countries/us/rules/districtGovernment";
 import { useCountryDisplayName } from "@/contexts/RegisteredCountriesContext";
 
 // Below the header, so the compact chart and its request load with the section
@@ -454,6 +455,7 @@ export default function CountryOverviewClient({
   const { data: leadershipData, loading: leadershipLoading } = useCountryLeadershipData(countryId);
   const { data: axesData, loading: axesLoading } = useNationalAxesData(countryId);
   const counts = useOverviewCounts(countryId);
+  const regionMode = useRegionMode();
   const bannerImage = config.overviewHeroImage ?? config.heroImage;
 
   // N2 grouped directory: rows from country config, live figures from the
@@ -463,6 +465,7 @@ export default function CountryOverviewClient({
   const groups: DirectoryGroup[] = buildCountryDirectory({
     countryId,
     preset: activePreset,
+    regionMode,
     counts,
     lawCount: axesData?.axes.lawCount ?? null,
     approval: leadershipData?.approval ?? null,
@@ -623,7 +626,9 @@ export default function CountryOverviewClient({
         </section>
 
         {/* Descriptor blurb */}
-        <p className="max-w-3xl text-body-lg leading-relaxed text-muted">{config.descriptor}</p>
+        <p className="max-w-3xl text-body-lg leading-relaxed text-muted">
+          {regionalDescriptor(config.descriptor, regionMode)}
+        </p>
 
         {/* National history: the compact sparkline form of the economy page's
             chart, for every country including economy-only ones. */}

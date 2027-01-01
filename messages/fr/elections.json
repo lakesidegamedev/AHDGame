@@ -411,6 +411,57 @@
           "governance": "Gouvernement et droits",
           "defense": "Défense et diplomatie"
         }
+      },
+      "regions": {
+        "labels": "Étiquettes des régions",
+        "search": "Trouver une région",
+        "searchPlaceholder": "Trouver une région...",
+        "allStates": "Toutes les régions",
+        "inspect": "Inspecteur de région",
+        "select": "Sélectionnez une région à explorer",
+        "selectHint": "Cliquez sur la carte ou utilisez Rechercher ci-dessus.",
+        "openState": "Ouvrir la page de la région",
+        "state": "Région",
+        "noResults": "Aucune région ne correspond.",
+        "states": "Régions",
+        "meanNote": "Moyenne simple des régions ayant des données d'approbation.",
+        "compare": "Comparer les régions",
+        "moreHolders": "{count} de plus dans l'inspecteur",
+        "ranking": "Classement des régions",
+        "populationRank": "Population par région",
+        "houseNote": "Sièges Chambre par parti. Hors vacances. Gris = égalité ou aucun élu.",
+        "populationNote": "Population actuelle des régions.",
+        "representationNote": "Sièges Chambre répartis par région.",
+        "briefing": "Fiche de la région",
+        "approvalDistribution": "Distribution de l'approbation",
+        "description": {
+          "population": "Population dans les régions actuelles",
+          "representation": "Sièges Chambre par région",
+          "house": "Parti en tête à la Chambre par région",
+          "senate": "Deux sièges sénatoriaux par région",
+          "governor": "Parti du gouverneur par région",
+          "partyOrg": "Organisation partisane en tête par région",
+          "voterRegistration": "Plus fort parti inscrit par région",
+          "approval": "Approbation gouvernementale par région",
+          "resources": "Capacité extractible et accès par région",
+          "sectorBonuses": "Bonus de marge primaire par région",
+          "logistics": "Capacité et charge fret par région",
+          "electoralAllocation": "Répartition actuelle des grands électeurs."
+        },
+        "selected": "Détails de la région",
+        "metricsView": {
+          "loadError": "Impossible de charger les indicateurs.",
+          "loading": "Chargement des indicateurs...",
+          "empty": "Aucun indicateur encore.",
+          "measuredNote": "Données en jeu actuelles.",
+          "coverage": "Données pour {count} sur {total} régions",
+          "selectState": "Sélectionnez une région",
+          "inspectHint": "Choisissez une région sur la carte ou le tableau pour comparer.",
+          "chooseState": "Choisir une région",
+          "median": "Médiane des régions",
+          "distribution": "Distribution des régions",
+          "bin": "{count} régions : {low} à {high}"
+        }
       }
     },
     "presidentialRunoff": {
