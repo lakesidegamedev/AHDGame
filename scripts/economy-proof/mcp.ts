@@ -207,7 +207,7 @@ const tools = {
   },
   change_forecast: {
     description:
-      "What a change would do to the economy before anybody plays it, and without a world simulation. Carries the game's real market rules forward twice from the same world, with the change and without it, and gives the gap in sales, profit, wages, prices, shortages and what shoppers get, by industry and good. The change can be a branch or pull request (proposedRef), gameConfig settings (config), or a what-if with no code (change), as in economy_quick_check. Takes a few minutes, and shows how earlier forecasts of changes turned out. For a change to voting rules use election_forecast.",
+      "What a change would do to the economy before anybody plays it, and without a world simulation. Carries the game's real market rules forward twice from the same world, with the change and without it, and gives the gap in sales, profit, wages, prices, shortages and what shoppers get, by industry and good. The change can be a branch or pull request (proposedRef), gameConfig settings (config), or a what-if with no code (change), as in economy_quick_check. Takes about ten minutes on a fresh world and up to half an hour on live, and shows how earlier forecasts of changes turned out. Trust the direction first, and the size only for big effects. For a change to voting rules use election_forecast.",
     schema: changeForecastSchema,
     run: (spec: unknown) => shortJob("change", spec),
   },
