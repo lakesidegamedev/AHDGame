@@ -242,6 +242,9 @@ export async function runCorporationProducerMarket(
       };
     }),
   ];
+  const openingPayables = [...corporations, ...wallets].flatMap(
+    (row) => row.producerPayables?.claims ?? []
+  );
   const openingAccounts = bindings.map((binding) => ({
     id: binding.accountId,
     cash: Math.max(0, binding.openingCashLocal / binding.localPerAnchor),
@@ -269,7 +272,7 @@ export async function runCorporationProducerMarket(
           ? [[corp._id.toHexString(), corp.blockedTradeCorporationIds] as const]
           : []
       ),
-      payables: [...corporations, ...wallets].flatMap((row) => row.producerPayables?.claims ?? []),
+      payables: openingPayables,
       producers: prepared.map((row) => row.plan),
     },
     bindings,
@@ -283,6 +286,10 @@ export async function runCorporationProducerMarket(
     bindings,
     targets,
     openingAccounts,
+    ...(result.publishedSectors &&
+    input.corporations.every((corp) => corp.producerPayables?.worldEpoch === input.worldEpoch)
+      ? { freshPayables: { worldEpoch: input.worldEpoch, turn: input.turn, openingPayables } }
+      : {}),
   });
   timings.publishHostStateMs = performance.now() - publishStarted;
   // Timing only: one line per turn so the next slow turn names the stage that grew.
@@ -292,7 +299,16 @@ export async function runCorporationProducerMarket(
   return published;
 }
 
-type SettledContext = Omit<NonNullable<Awaited<ReturnType<typeof resumeProducerTurn>>>, "request">;
+type SettledContext = Omit<
+  NonNullable<Awaited<ReturnType<typeof resumeProducerTurn>>>,
+  "request"
+> & {
+  freshPayables?: {
+    worldEpoch: string;
+    turn: number;
+    openingPayables: readonly { debtorAccountId: string }[];
+  };
+};
 
 export async function publishHostState(
   db: Db,
@@ -302,8 +318,20 @@ export async function publishHostState(
   const corporationIds = settled.bindings.flatMap((binding) =>
     binding.kind === "corporation" ? [binding.corporationId] : []
   );
-  // Read authoritative post-settlement state even on retry. Applying an old
-  // receipt's delta to freshly loaded cash would credit the same proceeds twice.
+  const corpIdSet = new Set(corporationIds);
+  const canReusePayables =
+    settled.freshPayables !== undefined &&
+    settled.freshPayables.openingPayables.every(
+      (claim) =>
+        corpIdSet.has(claim.debtorAccountId) ||
+        settled.bindings.some(
+          (binding) =>
+            binding.kind === "economyAccount" && binding.economyAccountId === claim.debtorAccountId
+        )
+    );
+  const freshPayables = canReusePayables ? settled.freshPayables : undefined;
+  // Still read scalar cash fields so concurrent player spends stay exact;
+  // omit producerPayables on a fresh publish when the closing state is known.
   const [closingCorporations, closingSectors] = await Promise.all([
     corporationsCollection(db)
       .find(
@@ -312,9 +340,10 @@ export async function publishHostState(
           projection: {
             liquidCapital: 1,
             pendingOperatingCash: 1,
-            producerPayables: 1,
             operatingReserveBalance: 1,
+            ...(freshPayables ? {} : { producerPayables: 1 }),
           },
+          batchSize: 5000,
         }
       )
       .toArray(),
@@ -338,6 +367,7 @@ export async function publishHostState(
               sectorType: 1,
               strategyId: 1,
             },
+            batchSize: 5000,
           }
         )
         .toArray(),
@@ -347,14 +377,41 @@ export async function publishHostState(
     closingSectors.length !== settled.targets.length
   )
     throw new Error("Producer publication target disappeared");
+  const touchedDebtors = freshPayables
+    ? new Set([
+        ...freshPayables.openingPayables.map((claim) => claim.debtorAccountId),
+        ...settled.result.payables.map((claim) => claim.debtorAccountId),
+      ])
+    : undefined;
+  const closingClaimsByCorp = freshPayables
+    ? new Map<string, (typeof settled.result.payables)[number][]>()
+    : undefined;
+  if (closingClaimsByCorp) {
+    for (const claim of settled.result.payables) {
+      const rows = closingClaimsByCorp.get(claim.debtorAccountId);
+      if (rows) rows.push(claim);
+      else closingClaimsByCorp.set(claim.debtorAccountId, [claim]);
+    }
+  }
   const closingByCorp = new Map(closingCorporations.map((corp) => [corp._id.toHexString(), corp]));
   for (const corp of corporations) {
-    const closing = closingByCorp.get(corp._id.toHexString())!;
+    const id = corp._id.toHexString();
+    const closing = closingByCorp.get(id)!;
     if (!closing) continue;
     corp.pendingOperatingCash = closing.pendingOperatingCash ?? 0;
     corp.liquidCapital = closing.liquidCapital + (closing.pendingOperatingCash ?? 0);
     corp.operatingReserveBalance = closing.operatingReserveBalance;
-    corp.producerPayables = closing.producerPayables;
+    if (freshPayables && touchedDebtors && closingClaimsByCorp) {
+      if (touchedDebtors.has(id)) {
+        corp.producerPayables = {
+          worldEpoch: freshPayables.worldEpoch,
+          turn: freshPayables.turn,
+          claims: closingClaimsByCorp.get(id) ?? [],
+        };
+      }
+    } else {
+      corp.producerPayables = closing.producerPayables;
+    }
   }
   const operatingByCorporation = new Map<
     string,
