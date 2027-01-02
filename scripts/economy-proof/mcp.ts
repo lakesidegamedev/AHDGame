@@ -19,12 +19,16 @@ import { connectLocal, listWorlds } from "./prove";
 import { quickSpecSchema } from "./rules/quickRules";
 import { ruleTestSchema } from "./rules/ruleTestRules";
 import { proofSpecSchema } from "./rules/specRules";
+import { addLesson } from "./lessons";
+import { outlookReport, outlookSchema } from "./outlook";
+import { changeForecastSchema } from "./changeForecast";
 import { pathSchema } from "./pricePath";
 import { testRule } from "./ruleTest";
 import { scanGame, scanSchema } from "./scan";
 import { describeData, modelSchema, querySchema, runModel, runQuery } from "./statistics";
 import { folder, readJson, REPOSITORY, writeJson } from "./store";
-import { addLesson, projectMetric, readMemory, records } from "./trackRecord";
+import { scoreboard } from "./scoreboard";
+import { voteSchema } from "./votes";
 
 const idSchema = z.object({
   id: z
@@ -67,7 +71,19 @@ const MOST_AT_ONCE = 2;
 
 const isQuick = (id: string) => id.startsWith("quick-");
 const isPath = (id: string) => id.startsWith("path-");
-const isShort = (id: string) => isQuick(id) || isPath(id);
+const isVotes = (id: string) => id.startsWith("votes-");
+const isChange = (id: string) => id.startsWith("change-");
+const isShort = (id: string) => isQuick(id) || isPath(id) || isVotes(id) || isChange(id);
+const scriptOf = (id: string) =>
+  isQuick(id)
+    ? "quick.ts"
+    : isPath(id)
+      ? "pricePath.ts"
+      : isVotes(id)
+        ? "votes.ts"
+        : isChange(id)
+          ? "changeForecast.ts"
+          : "prove.ts";
 
 /** Starts the job on its own, so it outlives this server and the call that asked for it. */
 function launch(id: string, request: string) {
@@ -82,9 +98,9 @@ function launch(id: string, request: string) {
     process.execPath,
     [
       path.join(REPOSITORY, "node_modules/tsx/dist/cli.mjs"),
-      path.join(__dirname, isQuick(id) ? "quick.ts" : isPath(id) ? "pricePath.ts" : "prove.ts"),
+      path.join(__dirname, scriptOf(id)),
       request,
-      isQuick(id) || isPath(id) ? directory : id,
+      isShort(id) ? directory : id,
     ],
     { cwd: REPOSITORY, detached: true, stdio: ["ignore", log, log] }
   );
@@ -111,7 +127,7 @@ const refreshSchema = z
   .strict();
 
 /** Holds the call open for a short job, then hands back its id if it is still going. */
-async function shortJob(kind: "quick" | "path", spec: unknown) {
+async function shortJob(kind: "quick" | "path" | "votes" | "change", spec: unknown) {
   const id = `${kind}-${randomUUID().slice(0, 8)}`;
   const file = path.join(folder("runs", id), "spec.json");
   writeJson(file, spec);
@@ -129,13 +145,6 @@ function report(id: string): string | null {
   const file = path.join(folder("runs"), id, "report.md");
   return stateOf(id).status === "done" && existsSync(file) ? readFileSync(file, "utf8") : null;
 }
-
-const longViewSchema = z
-  .object({
-    /** Such as "level.price:steel". Leave out for the headline figures. */
-    metrics: z.array(z.string().max(80)).max(20).optional(),
-  })
-  .strict();
 
 const lessonSchema = z
   .object({
@@ -196,25 +205,35 @@ const tools = {
     schema: quickSpecSchema,
     run: (spec: unknown) => shortJob("quick", spec),
   },
+  change_forecast: {
+    description:
+      "What a change would do to the economy before anybody plays it, and without a world simulation. Carries the game's real market rules forward twice from the same world, with the change and without it, and gives the gap in sales, profit, wages, prices, shortages and what shoppers get, by industry and good, and what families in each country get. The change can be a branch, merged commit or pull request (proposedRef alone compares it with the code it was made on), gameConfig settings (config), or a what-if with no code (change), as in economy_quick_check. Set from to a past turn listed by forecast_scoreboard to test a change from before it went live. Takes about ten minutes on a fresh world and up to half an hour on live, and shows how earlier forecasts of changes turned out. Each figure says how often earlier calls like it came true. For a change to voting rules use election_forecast.",
+    schema: changeForecastSchema,
+    run: (spec: unknown) => shortJob("change", spec),
+  },
   economy_price_path: {
     description:
-      "Where the price of every good goes over the next turns, solving the real market turn by turn with stock carried over and all capacity already ordered added as it is finished. About half a minute a turn. Try a change, settings or a branch to see how the path moves. Every plain path is kept and marked against the real game.",
+      "Where the price of every good goes over the next turns, solving the real market turn by turn with stock carried over, all capacity already ordered added as it is finished, and building work ending when those orders do. Also gives sales, wages and profit for the whole economy. About half a minute a turn. Try a change, settings or a branch to see how the path moves. Every plain path is kept and marked against the real game. Set from to a past turn listed by forecast_scoreboard to replay history.",
     schema: pathSchema,
     run: (spec: unknown) => shortJob("path", spec),
   },
+  election_forecast: {
+    description:
+      "Who wins every open election, before or during voting, from the live game as it is now and without playing a turn. Draws 400 possible endings and gives the chance of winning each race, seats by party with an 80% range, and the chance of most seats and of a majority in each chamber, counting seats not up. The US president is counted by electoral votes. Where voting has not opened, the game's own rules close the primaries and count votes on what voters think today. Takes a few minutes. Narrow it with country, kind or within (turns). Try a branch or pull request (ref) or gameConfig settings (config) to see who a change to the voting rules would elect. Each plain forecast is kept and marked once its races are decided.",
+    schema: voteSchema,
+    run: (spec: unknown) => shortJob("votes", spec),
+  },
   economy_long_view: {
     description:
-      'Where live figures are heading over 1, 6, 24 and 72 turns, as ranges, with each figure\'s real track record. Ranges are widened or narrowed by how past projections turned out. A figure marked "do not use" has missed too often.',
-    schema: longViewSchema,
-    async run({ metrics }: z.infer<typeof longViewSchema>) {
-      const memory = readMemory();
-      const names = metrics ?? Object.keys(memory.history).filter((name) => !name.includes(":"));
-      const marks = new Map(records(names).map((row) => [row.metric, row]));
-      return names.map((name) => ({
-        ...(projectMetric(name, memory) ?? { metric: name, error: "Not enough history" }),
-        trackRecord: marks.get(name),
-      }));
-    },
+      "Where the economy is heading a day, three days, a week and two weeks from now, in seconds: GDP, population, household cash, government debt, tax income, spending, trade volume, company value, prices, inflation and more, for every country or good, with ranges. Leave figures out for a summary. Each figure carries its own record from past starts, and no direction is given where nothing beats guessing no change.",
+    schema: outlookSchema,
+    run: outlookReport,
+  },
+  forecast_scoreboard: {
+    description:
+      "How well each way of forecasting has really done, replayed from past turns and compared with guessing that nothing changes, or that the same party wins again. Look here before you trust or quote any forecast. Also lists the past turns a price path can start from.",
+    schema: empty,
+    run: scoreboard,
   },
   economy_lesson: {
     description:

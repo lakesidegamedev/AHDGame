@@ -1,6 +1,6 @@
 /** Sends queries and regressions to the estimator, and remembers which were asked. */
 import { spawn } from "node:child_process";
-import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { PYTHON } from "./datasets";
@@ -25,14 +25,18 @@ export const modelSchema = z
   })
   .strict();
 
-function ask(request: object): Promise<Record<string, unknown>> {
+function ask(request: object, data = folder("data")): Promise<Record<string, unknown>> {
   if (!existsSync(PYTHON))
     throw new Error("The statistics tools are not installed. Run scripts/economy-proof/setup.sh");
   return new Promise((resolve, reject) => {
     const child = spawn(
       PYTHON,
-      ["-I", path.join(__dirname, "stats", "estimate.py"), "run", folder("data")],
-      { stdio: ["pipe", "pipe", "pipe"], env: { PATH: process.env.PATH } as never }
+      ["-I", "-B", path.join(__dirname, "stats", "estimate.py"), "run", data],
+      {
+        stdio: ["pipe", "pipe", "pipe"],
+        // Left alone, the maths library starts a thread for every core of a shared machine.
+        env: { PATH: process.env.PATH, OPENBLAS_NUM_THREADS: "1" } as never,
+      }
     );
     let out = "";
     let failed = "";
@@ -42,9 +46,13 @@ function ask(request: object): Promise<Record<string, unknown>> {
       child.kill("SIGKILL");
       reject(new Error("That took over two minutes. Select fewer rows or turns"));
     }, LIMIT_MS);
+    const stop = () => child.kill("SIGKILL");
+    process.once("exit", stop);
     child.on("error", reject);
-    child.on("exit", (code) => {
+    // Not "exit", which can come before the last of the answer has been read.
+    child.on("close", (code) => {
       clearTimeout(limit);
+      process.off("exit", stop);
       if (code !== 0) return reject(new Error(`The estimator stopped: ${failed}`));
       const answer = JSON.parse(out) as Record<string, unknown>;
       if (typeof answer.error === "string") reject(new Error(answer.error));
@@ -66,8 +74,19 @@ function recentModels(): number {
 }
 
 export const describeData = (tables?: readonly string[]) => ask({ kind: "describe", tables });
-export const runRows = (query: string) =>
-  ask({ kind: "rows", sql: query }) as Promise<{ columns: string[]; rows: unknown[][] }>;
+const worldsIn = (kind: string): string[] =>
+  readdirSync(folder(kind)).map((name) => path.join(folder(kind), name, "data"));
+/** Tables of worlds that are over, one folder each, kept to learn from. */
+export const pastWorlds = () => worldsIn("past");
+/** Tables of finished world simulations, one folder each. */
+export const simulatedWorlds = () => worldsIn("sims");
+export const runRows = (query: string, data?: string) =>
+  ask({ kind: "rows", sql: query }, data) as Promise<{ columns: string[]; rows: unknown[][] }>;
+/** Expected moves of one figure read from the others, by distance, turn and country or good. */
+export const runJoint = (request: object) =>
+  ask({ kind: "joint", past: pastWorlds(), ...request }) as Promise<{
+    moves: Record<string, Record<string, Record<string, number>>>;
+  }>;
 export const runChecks = (checks: readonly { id: string; sql: string }[]) =>
   ask({ kind: "checks", checks }) as Promise<{
     results: Record<string, { found?: number; examples?: object[]; error?: string }>;

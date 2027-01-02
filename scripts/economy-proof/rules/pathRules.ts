@@ -12,6 +12,10 @@ export interface BuildOrderRow {
   delivered: number | null;
   /** Share in place when the delivery line starts. */
   base: number;
+  /** Money the whole order spends on building work. Copies kept by older versions lack these. */
+  cost?: number;
+  country?: string;
+  industry?: string;
 }
 
 /** Share of an order in place on a turn. Orders paced by materials run on from where they were. */

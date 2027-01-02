@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { deserialize, serialize } from "node:v8";
 import { gunzipSync, gzipSync } from "node:zlib";
 import type { advanceProducerEconomy } from "@/lib/market/producerMarket/production";
+import type { RunStages } from "./rules/runPlanRules";
 
 export type MarketInput = Parameters<typeof advanceProducerEconomy>[0];
 export type MarketResult = ReturnType<typeof advanceProducerEconomy>;
@@ -19,8 +20,12 @@ export interface MarketTurn {
   input: Omit<MarketInput, "countryOfProducer">;
   countries: Record<string, string> | null;
   plants: Record<string, PlantLabel>;
+  /** Switches that decide how hard plants plan to run. */
+  stages: RunStages;
   /** What the engine made and delivered, kept so a limit can be checked against it. */
   outcome: Pick<MarketResult, "producers" | "orderOutcomes" | "accounts">;
+  /** The markets of the turns after it, when the game went on to play them. */
+  later?: MarketTurn[];
 }
 
 /** Producer ids carry the sector id, so a plant's kind can be looked up from its plan. */
@@ -38,29 +43,33 @@ function labelPlants(ids: readonly string[], sectors: readonly PlantLabel[]) {
   return plants;
 }
 
-export function writeMarketTurn(
-  file: string,
+export function marketTurnOf(
   whole: MarketInput,
   sectors: readonly PlantLabel[],
-  result: MarketResult
+  result: MarketResult,
+  stages: RunStages
 ): MarketTurn {
   const { countryOfProducer, ...input } = whole;
   const ids = input.producers.map((plan) => plan.id);
-  const turn: MarketTurn = {
+  return {
     input,
     countries: countryOfProducer
       ? Object.fromEntries(ids.map((id) => [id, countryOfProducer(id) ?? ""]))
       : null,
     plants: labelPlants(ids, sectors),
+    stages,
     outcome: {
       producers: result.producers,
       orderOutcomes: result.orderOutcomes.map((row) => ({ ...row })),
       accounts: result.accounts,
     },
   };
-  writeFileSync(file, gzipSync(serialize(turn), { level: 3 }));
-  return turn;
 }
+
+export const writeMarketTurn = (file: string, turn: MarketTurn) =>
+  writeFileSync(file, gzipSync(serialize(turn), { level: 3 }));
+
+export const copyOf = (turn: MarketTurn) => deserialize(serialize(turn)) as MarketTurn;
 
 export const readMarketTurn = (file: string): MarketTurn =>
   deserialize(gunzipSync(readFileSync(file))) as MarketTurn;

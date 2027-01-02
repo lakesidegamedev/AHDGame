@@ -13,10 +13,19 @@ import { isLocalMongoUri, isProofDatabase } from "./rules/captureRules";
 import { readTurnReading } from "./readings";
 import type { TurnReading } from "./rules/types";
 import { readSolvedMarket, solveMarket, type SolvedMarket } from "./marketSolve";
-import { readMarketTurn, writeMarketTurn, type MarketInput, type MarketResult } from "./marketTurn";
+import {
+  copyOf,
+  marketTurnOf,
+  readMarketTurn,
+  writeMarketTurn,
+  type MarketInput,
+  type MarketResult,
+  type MarketTurn,
+} from "./marketTurn";
 import { changeMarket, type MarketChange } from "./rules/marketChangeRules";
 import { followMarket, type PathStep } from "./marketPath";
 import type { BuildOrderRow } from "./rules/pathRules";
+import { RUN_STAGES, type RunStages } from "./rules/runPlanRules";
 
 export type ProofJob =
   | { kind: "seed"; database: string; preset: string; regionMode: "full" | "rp"; out: string }
@@ -39,6 +48,8 @@ export type ProofJob =
       out: string;
       config?: Record<string, unknown>;
       horizon: number;
+      /** Turns in a row whose markets are saved. Only the first is read on its own. */
+      markets: number;
     }
   /** Solves saved market turns again with this checkout's solver. Needs no database. */
   | {
@@ -54,6 +65,8 @@ export type ProofJob =
       turnFile: string;
       change: MarketChange | null;
       turns: number;
+      /** The change was made by hand, so turns the game played without it are not used. */
+      byHand: boolean;
       /** Rows of BuildOrderRow, read on turn `readAt`. */
       buildsFile: string;
       readAt: number;
@@ -169,38 +182,51 @@ async function readyWorld(db: Db, config: Record<string, unknown> | undefined) {
 /**
  * The market solver is swapped for a wrapper before the turn loads it. The game's
  * own code stays untouched, so this works on any branch. The process ends as soon
- * as the market is solved: nothing after it is needed, and the world is a throwaway.
+ * as the last market is solved: nothing after it is needed, and the world is a throwaway.
  */
 async function captureMarketTurn(db: Db, job: Extract<ProofJob, { kind: "capture" }>) {
   const started = Date.now();
   await readyWorld(db, job.config);
-  const sectors = await db
-    .collection("corporateSectors")
-    .find({}, { projection: { sectorType: 1, strategyId: 1, countryId: 1 } })
-    .toArray();
+  const readSectors = async () => {
+    const rows = await db
+      .collection("corporateSectors")
+      .find({}, { projection: { sectorType: 1, strategyId: 1, countryId: 1 } })
+      .toArray();
+    return rows.map((row) => ({
+      id: String(row._id),
+      sectorType: String(row.sectorType),
+      strategyId: String(row.strategyId ?? "standard"),
+      countryId: String(row.countryId),
+    }));
+  };
+  let sectors = await readSectors();
+  const { producerStageEnv } = await fromSource<
+    typeof import("@/lib/turn/corporation/producerStageEnv")
+  >("lib/turn/corporation/producerStageEnv.ts");
+  const settings = await db.collection("gameConfig").findOne({ _id: "default" as never });
+  const all = producerStageEnv(settings as Parameters<typeof producerStageEnv>[0]) as RunStages;
+  const stages = Object.fromEntries(RUN_STAGES.map((name) => [name, all[name]])) as RunStages;
   const load = createRequire(path.join(process.cwd(), "package.json"));
   const file = path.join(process.cwd(), "src/lib/market/producerMarket/production.ts");
   const original = load(file) as { advanceProducerEconomy: (input: MarketInput) => MarketResult };
   const solve = original.advanceProducerEconomy;
+  const saved: MarketTurn[] = [];
+  let output: CaptureOutput | null = null;
   const wrapped = (input: MarketInput, ...rest: []) => {
     const result = solve(input, ...rest);
+    if (saved.some((one) => one.input.turn === input.turn)) return result;
     const passes = result.planning?.passes ?? input.maximumPlanningPasses;
-    const saved = writeMarketTurn(
-      job.out,
-      { ...input, maximumPlanningPasses: passes },
-      sectors.map((row) => ({
-        id: String(row._id),
-        sectorType: String(row.sectorType),
-        strategyId: String(row.strategyId ?? "standard"),
-        countryId: String(row.countryId),
-      })),
-      result
-    );
-    const output: CaptureOutput = {
+    const turn = marketTurnOf({ ...input, maximumPlanningPasses: passes }, sectors, result, stages);
+    // The turn goes on to change what it was handed.
+    saved.push(copyOf(turn));
+    output ??= {
       turn: input.turn,
-      ...readSolvedMarket(saved, result, job.horizon),
+      ...readSolvedMarket(turn, result, job.horizon),
       seconds: Math.round((Date.now() - started) / 1000),
     };
+    if (saved.length < job.markets) return result;
+    const [first, ...later] = saved;
+    writeMarketTurn(job.out, later.length > 0 ? { ...first, later } : first);
     writeFileSync(`${job.out}.json`, JSON.stringify(output));
     process.exit(0);
   };
@@ -215,8 +241,12 @@ async function captureMarketTurn(db: Db, job: Extract<ProofJob, { kind: "capture
     }
   );
   const { processTurn } = await fromSource<typeof import("@/lib/turnSystem")>("lib/turnSystem.ts");
-  const result = await processTurn({ force: true } as Parameters<typeof processTurn>[0]);
-  throw new Error(`The turn ended without solving a market: ${JSON.stringify(result)}`);
+  for (let i = 0; i < job.markets; i++) {
+    const result = await processTurn({ force: true } as Parameters<typeof processTurn>[0]);
+    if (saved.length <= i)
+      throw new Error(`The turn ended without solving a market: ${JSON.stringify(result)}`);
+    sectors = await readSectors();
+  }
 }
 
 async function solveAgain(job: Extract<ProofJob, { kind: "solve" }>): Promise<SolveOutput> {
@@ -241,10 +271,12 @@ async function followPath(job: Extract<ProofJob, { kind: "path" }>) {
   const start = { ...turn, input };
   // Written after every turn, so a path still running can already be read.
   const steps: PathStep[] = [];
-  followMarket(advanceProducerEconomy, start, job.turns, builds, job.readAt, (step) => {
+  const keep = (step: PathStep) => {
     steps.push(step);
     writeFileSync(job.out, JSON.stringify(steps));
-  });
+  };
+  const { turns, readAt, byHand } = job;
+  followMarket(advanceProducerEconomy, start, turns, builds, readAt, keep, byHand);
 }
 
 async function runTurns(db: Db, job: Extract<ProofJob, { kind: "turns" }>): Promise<ArmOutput> {

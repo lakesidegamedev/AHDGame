@@ -12,6 +12,7 @@ import { cpus, loadavg, setPriority } from "node:os";
 import path from "node:path";
 import { MongoClient } from "mongodb";
 import { DEFAULT_GUARDS, judgeProof, type Guard, type WorldRuns } from "./rules/proofRules";
+import { averageRun, effectsOf } from "./rules/changeRules";
 import { isLocalMongoUri, isProofDatabase } from "./rules/captureRules";
 import { checkForecast, type ForecastRow } from "./rules/forecastRules";
 import { withDerived } from "./rules/derivedRules";
@@ -40,6 +41,10 @@ import {
   seedKey,
   writeJson,
 } from "./store";
+import { readBuilds } from "./buildOrders";
+import { keepAnswer } from "./changeRecord";
+import { buildOrders, pullDatasets } from "./datasets";
+import { keepWorld, type KeptBuilds } from "./keptWorlds";
 import { captureWorld, cloneWorld } from "./worlds";
 import type { ArmOutput, ProofJob } from "./worker";
 
@@ -71,8 +76,31 @@ export function availableGigabytes(): number {
   return Number(line?.split(" ").filter(Boolean)[1] ?? 0) / 1_048_576;
 }
 
+/** A run may use 6 GB, and the machine keeps some to spare for everything else on it. */
+const ROOM_GIGABYTES = 10;
+const WAIT_FOR_ROOM_MINUTES = 15;
+
+/** Starting a run with memory short could take other programs down, so it waits or gives up. */
+async function waitForRoom() {
+  const until = Date.now() + WAIT_FOR_ROOM_MINUTES * 60_000;
+  while (availableGigabytes() < ROOM_GIGABYTES) {
+    if (Date.now() > until)
+      throw new Error("The machine has been short of memory for too long. Try again later");
+    await new Promise((resolve) => setTimeout(resolve, 5_000));
+  }
+}
+
 /** Runs one job against the engine in `source`, in its own process. */
-export function runWorker(source: string, job: ProofJob, log: string): Promise<void> {
+export const runWorker = (source: string, job: ProofJob, log: string) =>
+  runScript("worker.ts", source, job, log);
+
+export async function runScript(
+  script: string,
+  source: string,
+  job: object,
+  log: string
+): Promise<void> {
+  await waitForRoom();
   return new Promise((resolve, reject) => {
     const output = createWriteStream(log);
     const child = spawn(
@@ -80,7 +108,7 @@ export function runWorker(source: string, job: ProofJob, log: string): Promise<v
         path.join(REPOSITORY, "node_modules/tsx/dist/cli.mjs"),
         "--tsconfig",
         path.join(source, "tsconfig.json"),
-        path.join(__dirname, "worker.ts"),
+        path.join(__dirname, script),
         JSON.stringify(job)
       ),
       {
@@ -96,7 +124,7 @@ export function runWorker(source: string, job: ProofJob, log: string): Promise<v
       }
     );
     // Proofs share the machine with other work and give way to it.
-    if (child.pid) setPriority(child.pid, 10);
+    if (child.pid) setPriority(child.pid, 15);
     child.stdout.pipe(output);
     child.stderr.pipe(output);
     const limit = setTimeout(() => child.kill("SIGKILL"), 60 * 60_000);
@@ -134,6 +162,27 @@ export async function captureLive(client: MongoClient): Promise<WorldStamp> {
     return stamp;
   } finally {
     await source.close();
+  }
+}
+
+/**
+ * Keeps a past world that a backup was restored from, so forecasts can start there and be
+ * marked against what then happened. Returns the turn.
+ */
+async function keepPast(client: MongoClient, database: string): Promise<number> {
+  if (!isProofDatabase(database)) throw new Error("Restore the backup into a proof database first");
+  const source = client.db(database);
+  const copy = client.db(`econproof_run_${randomUUID().slice(0, 12)}`);
+  try {
+    const { turn } = await captureWorld(source, copy);
+    const builds = [];
+    for await (const order of buildOrders(source, turn)) builds.push(order);
+    const stamp = { world: "live", turn, capturedAt: new Date().toISOString(), id: randomUUID() };
+    const orders = { builds, readAt: turn } as unknown as KeptBuilds;
+    await keepWorld(copy, { stamp, orders });
+    return turn;
+  } finally {
+    await copy.dropDatabase();
   }
 }
 
@@ -312,6 +361,18 @@ export async function runProof(
     const failed = (side: PlannedArm["side"]) => [
       ...new Set(spec.worlds.flatMap((w) => pick(w, side).flatMap((o) => o.failedPhases))),
     ];
+    // The played effects are the answer a forecast of the same change is marked against.
+    for (const { world, current, proposed } of runs)
+      keepAnswer(
+        {
+          world,
+          from: worlds.get(`${world}:current`)!.stamp.id,
+          current: commits.current,
+          proposed: commits.proposed,
+          config: spec.config,
+        },
+        effectsOf(averageRun(current), averageRun(proposed))
+      );
     const verdict = judgeProof(runs, spec.claims, mergeGuards(spec.guards));
     const provenance: ProofProvenance = {
       currentCommit: commits.current,
@@ -335,7 +396,19 @@ export async function runProof(
 
 async function main() {
   const [request, named] = process.argv.slice(2);
-  if (!request) throw new Error("Usage: npm run economy:proof -- <spec.json> | --refresh-live");
+  if (!request)
+    throw new Error(
+      "Usage: npm run economy:proof -- <spec.json> | --refresh-live | --keep-past <database>"
+    );
+  if (request === "--keep-past") {
+    const client = await connectLocal();
+    try {
+      console.log(`Kept a copy of turn ${await keepPast(client, named)}`);
+    } finally {
+      await client.close();
+    }
+    return;
+  }
   const refresh = request === "--refresh-live";
   const id =
     named ??
@@ -351,8 +424,18 @@ async function main() {
   try {
     if (refresh) {
       say("Copying the live economy");
+      // Orders under way belong to the same moment as the world they are kept with.
+      await pullDatasets(["builds"]);
       const client = await connectLocal();
-      const stamp = await captureLive(client).finally(() => client.close());
+      let stamp: WorldStamp;
+      try {
+        stamp = await captureLive(client);
+        say(`Keeping a copy of turn ${stamp.turn}`);
+        const world = client.db(worldDatabase("live", ""));
+        await keepWorld(world, { stamp, orders: await readBuilds() });
+      } finally {
+        await client.close();
+      }
       writeJson(state, { status: "done", message: `Live copied at turn ${stamp.turn}` });
       console.log(JSON.stringify(stamp));
       return;

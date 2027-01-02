@@ -63,6 +63,12 @@ export function resolveCommit(ref: string): string {
   return git("rev-parse", "--verify", "--end-of-options", `${target}^{commit}`);
 }
 
+/** The code a change was made on: where its branch left development, or one step back once merged. */
+export function beforeChange(commit: string): string {
+  const fork = git("merge-base", "--end-of-options", "origin/development", commit);
+  return fork === commit ? git("rev-parse", "--verify", "--end-of-options", `${commit}^1`) : fork;
+}
+
 const SEED_CODE = ["seeds", "admin", "constants", "extraction", "world", "countries"];
 
 /** Identity of the code that decides a fresh world's opening, so a seed change rebuilds it. */
