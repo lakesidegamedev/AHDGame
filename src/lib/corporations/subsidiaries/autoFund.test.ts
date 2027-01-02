@@ -156,7 +156,7 @@ describe("auto-fund planning (unit rule)", () => {
 describe("applySubsidiaryAutoFunding (turn caller)", () => {
   function world(parent: Corporation, ...subs: Corporation[]) {
     const memory = createInMemoryDb();
-    memory.seed("corporations", [parent, ...subs]);
+    memory.seed("corporations", [parent, ...subs] as any);
     return memory;
   }
 
@@ -186,7 +186,13 @@ describe("applySubsidiaryAutoFunding (turn caller)", () => {
     expect(result).toMatchObject({ applied: 1, skipped: 0, errors: [], totalAnchor: 1000 });
 
     expect(balances(memory)).toEqual([9000, 1000]);
-    const tx = memory.collection("financialTxLog").docs;
+    const tx = memory.collection("financialTxLog").docs as any as Array<{
+      meta: { kind: string };
+      amount: number;
+      anchorAmount: number;
+      currencyCode: string;
+      counterpartyId: ObjectId;
+    }>;
     expect(tx).toHaveLength(2);
     expect(tx.find((d) => d.meta.kind === "parent_auto_fund")).toMatchObject({
       amount: -1000,
@@ -197,7 +203,9 @@ describe("applySubsidiaryAutoFunding (turn caller)", () => {
       amount: 1000,
       counterpartyId: parentId,
     });
-    expect(memory.collection("corporations").docs[1].parentAutoFund.lastApplied).toMatchObject({
+    expect(
+      (memory.collection("corporations").docs[1] as any as Corporation).parentAutoFund?.lastApplied
+    ).toMatchObject({
       turn: 100,
       amountParent: 1000,
       amountSubsidiary: 1000,
