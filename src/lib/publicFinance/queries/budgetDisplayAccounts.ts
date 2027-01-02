@@ -30,7 +30,6 @@ export async function loadBudgetDisplayAccounts(
     sourcedImports ? await loadFxRatesByCurrency(db) : undefined,
     sourcedImports && {
       tariffPaidAnchor: sourcedImports.tariffPaid,
-      importValueAnchor: sourcedImports.importValue,
     }
   );
   return { revenue, spending: normalizeFederalSpending(budget.spending) };
