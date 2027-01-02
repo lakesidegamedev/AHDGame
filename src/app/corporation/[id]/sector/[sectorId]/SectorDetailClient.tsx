@@ -1368,6 +1368,24 @@ function SectorDetailPageBody({ initialSectorData }: SectorDetailClientProps) {
           </div>
         )}
 
+        {/* Suggestion 526: the directing parent may abandon an unwanted sector
+            of an AI-run subsidiary straight from its overview. The command
+            re-derives parent authority and refuses under authority orders. */}
+        {!isCeo && parentDirection != null && activeTab === "overview" && (
+          <div className="mx-auto max-w-3xl">
+            <AbandonPanel
+              sector={sector}
+              financials={financials}
+              corporation={corporation}
+              abandonConfirm={abandonConfirm}
+              abandoning={abandoning}
+              onConfirm={handleAbandon}
+              onCancel={() => dispatch({ type: "SET_ABANDON_CONFIRM", value: false })}
+              onShowConfirm={() => dispatch({ type: "SET_ABANDON_CONFIRM", value: true })}
+            />
+          </div>
+        )}
+
         {/* Management section, CEO only, grouped by gravity */}
         {isCeo && activeTab === "management" && (
           <div className="mx-auto max-w-3xl" role="tabpanel">

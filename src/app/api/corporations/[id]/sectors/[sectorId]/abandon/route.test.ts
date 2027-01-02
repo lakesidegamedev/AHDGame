@@ -29,6 +29,7 @@ vi.mock("@/lib/api/requireAuth", () => ({ requireBasicAuth: vi.fn() }));
 vi.mock("@/lib/api/corporations/resolveQuery", () => ({
   resolveCorporation: vi.fn(),
   requireCeo: vi.fn(),
+  requireCeoOrDirectingParent: vi.fn(),
 }));
 vi.mock("@/lib/api/rateLimit", () => ({
   checkRateLimit: vi.fn(),
@@ -302,5 +303,122 @@ describe("abandoning a sector that feeds the company's bank", () => {
 
     expect(res.status).toBe(200);
     expect(db.collectionMocks.corporateSectors.findOneAndUpdate).toHaveBeenCalled();
+  });
+});
+
+describe("parent-initiated abandon (suggestion 526)", () => {
+  const corpId = new ObjectId();
+  const sectorId = new ObjectId();
+
+  beforeEach(async () => {
+    const { getDb } = await import("@/lib/mongodb");
+    vi.mocked(getDb).mockResolvedValue(db as unknown as import("mongodb").Db);
+    const { requireBasicAuth } = await import("@/lib/api/requireAuth");
+    vi.mocked(requireBasicAuth).mockResolvedValue({
+      ok: true,
+      user: { userId: "parent-user-1" },
+    } as never);
+    const { checkRateLimit } = await import("@/lib/api/rateLimit");
+    vi.mocked(checkRateLimit).mockReturnValue({
+      ok: true,
+      limit: 100,
+      remaining: 99,
+      resetAt: Date.now() + 60_000,
+    });
+    const { resolveCorporation, requireCeo, requireCeoOrDirectingParent } =
+      await import("@/lib/api/corporations/resolveQuery");
+    vi.mocked(resolveCorporation).mockResolvedValue({
+      ok: true,
+      corporation: { _id: corpId, countryId: "US", liquidCurrencyCode: "USD" },
+    } as never);
+    // Every case below is viewed by someone who is not the subsidiary's own
+    // CEO; each test decides whether the viewer directs the parent.
+    vi.mocked(requireCeo).mockReturnValue(
+      Response.json({ error: "Only the CEO can perform this action" }, { status: 403 })
+    );
+    vi.mocked(requireCeoOrDirectingParent).mockResolvedValue({ ok: false } as never);
+    db.collectionMocks.corporateSectors.findOne.mockResolvedValue(null);
+  });
+
+  async function post() {
+    const { POST } = await import("./route");
+    return POST(new Request("http://localhost/abandon", { method: "POST" }), {
+      params: Promise.resolve({ id: corpId.toString(), sectorId: sectorId.toString() }),
+    });
+  }
+
+  it("refuses a viewer who is neither the CEO nor the directing parent", async () => {
+    const res = await post();
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toContain("Only the CEO");
+  });
+
+  it("refuses while the industry is under an open Competition Act case", async () => {
+    const { resolveCorporation, requireCeoOrDirectingParent } =
+      await import("@/lib/api/corporations/resolveQuery");
+    vi.mocked(requireCeoOrDirectingParent).mockResolvedValue({
+      ok: true,
+      directingParentId: new ObjectId(),
+    } as never);
+    vi.mocked(resolveCorporation).mockResolvedValue({
+      ok: true,
+      corporation: {
+        _id: corpId,
+        countryId: "US",
+        liquidCurrencyCode: "USD",
+        antitrustCase: {
+          countryId: "US",
+          sectorType: "energy",
+          sharePercent: 55,
+          thresholdPercent: 50,
+          openedTurn: 100,
+          decideByTurn: 110,
+        },
+      },
+    } as never);
+    db.collectionMocks.corporateSectors.findOne.mockResolvedValue({ sectorType: "energy" });
+
+    const res = await post();
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toContain("Competition Act");
+  });
+
+  it("lets the directing parent abandon the sector through the normal machinery", async () => {
+    const { requireCeoOrDirectingParent } = await import("@/lib/api/corporations/resolveQuery");
+    vi.mocked(requireCeoOrDirectingParent).mockResolvedValue({
+      ok: true,
+      directingParentId: new ObjectId(),
+    } as never);
+    db.collectionMocks.corporateSectors.findOne.mockResolvedValue({ sectorType: "energy" });
+    db.collectionMocks.corporateSectors.findOneAndUpdate.mockResolvedValue({
+      _id: sectorId,
+      corporationId: corpId,
+      countryId: "US",
+      stateId: "MN",
+      sectorType: "energy",
+      revenue: 1_543_872,
+    });
+    db.collectionMocks.corporations.find.mockReturnValue({
+      project: vi.fn().mockReturnValue({
+        toArray: async () => [{ _id: corpId, countryId: "US", liquidCurrencyCode: "USD" }],
+      }),
+    });
+    db.collectionMocks.corporateSectors.deleteMany.mockResolvedValue({ deletedCount: 1 });
+    db.collectionMocks.states.findOne.mockResolvedValue({ _id: "MN", name: "Minnesota" });
+
+    const res = await post();
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.success).toBe(true);
+    expect(data.message).toContain("Its market reopens to builders");
+    expect(db.collectionMocks.corporateSectors.findOneAndUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ _id: sectorId, corporationId: corpId }),
+      expect.objectContaining({
+        $set: expect.objectContaining({
+          constructionPropertyTransition: expect.objectContaining({ kind: "restore" }),
+        }),
+      }),
+      { returnDocument: "after" }
+    );
   });
 });
