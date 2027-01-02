@@ -1,12 +1,13 @@
-import { isRpMode, type RegionMode } from "@/lib/world/rp/rpModeManifest";
+import type { RegionMode } from "@/lib/world/rp/rpModeManifest";
 
 export const AHD_SITE_BRAND = "A House Divided";
 export const AWD_SITE_BRAND = "A World Divided";
 
-export function getSiteBrand(regionMode?: RegionMode | null): string {
-  return isRpMode(regionMode) ? AWD_SITE_BRAND : AHD_SITE_BRAND;
+/** Main site keeps "A House Divided" identity in metadata/titles even in RP mode. */
+export function getSiteBrand(_regionMode?: RegionMode | null): string {
+  return AHD_SITE_BRAND;
 }
 
-export function getSiteShortBrand(regionMode?: RegionMode | null): string {
-  return isRpMode(regionMode) ? "AWD" : "AHD";
+export function getSiteShortBrand(_regionMode?: RegionMode | null): string {
+  return "AHD";
 }
