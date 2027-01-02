@@ -1348,6 +1348,7 @@ export interface Corporation {
    */
   parentDividendFloorPct?: number;
   parentDividendFloorSetByCorpId?: ObjectId;
+  parentAutoFund?: import("./corporationGovernance").ParentAutoFundConfig;
   /** Parent CEO consent for a late IPO while the parent is the only non-CEO holder. */
   listingParentApproval?: ListingParentApprovalRecord;
   /** Cooldown anchor for spin-offs initiated BY this corp (Phase 2). */
