@@ -861,11 +861,7 @@ async function runCorporationTurnSideEffectsWork(
       sectorOps as AnyBulkWriteOperation<Document>[],
       async (chunk) => {
         await waitForCashPlan();
-        await partitionedBulkWrite(
-          corporateSectorsCollection<Document>(db),
-          chunk,
-          journal.stage >= 2 ? 1 : 8
-        );
+        await partitionedBulkWrite(corporateSectorsCollection<Document>(db), chunk, 8);
       },
       { parallelById: true }
     );

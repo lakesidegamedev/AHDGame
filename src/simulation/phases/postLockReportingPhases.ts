@@ -38,6 +38,8 @@ import { appendMacroTelemetry } from "@/lib/telemetry/longHorizon/telemetry";
 import { reconcilePartyMemberCounts } from "@/lib/turn/partyOrg/reconcileMemberCounts";
 import { processTopSectorsRecompute } from "@/lib/turn/state/topSectorsRecompute";
 import type { PostLockReportingStep } from "@/simulation/engine/postLockReporting";
+import { isWorldStillOnTurn } from "@/simulation/engine/postLockReporting";
+import type { ReconcileReport } from "@/lib/ledger/types";
 import { getSnapshotCadencePredicate } from "./snapshotCadence";
 import { advanceNationalGoals } from "@/lib/nationalGoals/nationalGoals";
 import { snapshotApprovalsForTurn } from "@/lib/utils/approvalSnapshotRun";
@@ -48,6 +50,15 @@ import { RESET_V2_READY } from "@/lib/resetVersions/availability";
 import { RESET_V2_COUNTRIES, resetSystemVersionsForCountry } from "@/lib/resetVersions/rules";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { snapshotMoneySupply } from "@/lib/moneySupply/snapshot";
+
+type PrefetchedLedgerReconcile = { ran: false } | { ran: true; report: ReconcileReport | null };
+
+// Shared between closingReports and ledgerReconcile inside a single
+// runPostLockReporting invocation (both receive the same reportingContext object).
+const prefetchedLedgerReconcileByContext = new WeakMap<
+  object,
+  Promise<PrefetchedLedgerReconcile>
+>();
 
 export const postLockReportingSteps: readonly PostLockReportingStep[] = [
   {
@@ -179,6 +190,28 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
             };
           }
         });
+      const ledgerReconcileP =
+        isLedgerShadowEnabledFromConfig(context.config) &&
+        runtime.isPhaseEligible?.("ledgerReconcile") !== false
+          ? (async (): Promise<PrefetchedLedgerReconcile> => {
+              const current = await isWorldStillOnTurn(db, newTurn);
+              if (!current) return { ran: false };
+              // Drain deferred bond/fund financial logs before reconciling so
+              // stockVsFlow compares against the complete ledger for newTurn.
+              await flushTurnFinancialLog(db, "bond", newTurn);
+              await flushTurnFinancialLog(db, "fund", newTurn);
+              const report = await reconcileTurn(db, newTurn, {
+                savingsAccountsMode: context.config?.savingsAccountsMode ?? null,
+              });
+              return { ran: true, report };
+            })()
+          : undefined;
+      if (ledgerReconcileP) {
+        // Attach a rejection handler now so a closingReports failure cannot trigger
+        // an unhandled rejection before ledgerReconcile awaits the result.
+        void ledgerReconcileP.catch(() => undefined);
+        prefetchedLedgerReconcileByContext.set(context, ledgerReconcileP);
+      }
       await Promise.all([
         runtime.runPhase("approvalSnapshot", async () => {
           const longHorizonCtx = await getLongHorizonContext();
@@ -240,14 +273,30 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
         return;
       }
       await runtime.runPhase("ledgerReconcile", async () => {
-        // Drain deferred bond/fund financial logs before reconciling so
-        // stockVsFlow compares against the complete ledger for newTurn.
-        // flushTurnFinancialLog is idempotent, so deferAfterTurn becomes a no-op.
-        await flushTurnFinancialLog(db, "bond", newTurn);
-        await flushTurnFinancialLog(db, "fund", newTurn);
-        const report = await reconcileTurn(db, newTurn, {
-          savingsAccountsMode: config?.savingsAccountsMode ?? null,
-        });
+        const prefetched = prefetchedLedgerReconcileByContext.get(context);
+        prefetchedLedgerReconcileByContext.delete(context);
+        let report: ReconcileReport | null = null;
+        if (prefetched) {
+          const outcome = await prefetched;
+          if (outcome.ran) {
+            report = outcome.report;
+          } else {
+            await flushTurnFinancialLog(db, "bond", newTurn);
+            await flushTurnFinancialLog(db, "fund", newTurn);
+            report = await reconcileTurn(db, newTurn, {
+              savingsAccountsMode: config?.savingsAccountsMode ?? null,
+            });
+          }
+        } else {
+          // Drain deferred bond/fund financial logs before reconciling so
+          // stockVsFlow compares against the complete ledger for newTurn.
+          // flushTurnFinancialLog is idempotent, so deferAfterTurn becomes a no-op.
+          await flushTurnFinancialLog(db, "bond", newTurn);
+          await flushTurnFinancialLog(db, "fund", newTurn);
+          report = await reconcileTurn(db, newTurn, {
+            savingsAccountsMode: config?.savingsAccountsMode ?? null,
+          });
+        }
         if (!report) return null;
         const { unbalancedCount } = report.trialBalance;
         phaseResults.ledgerReconcile = {

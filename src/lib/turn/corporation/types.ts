@@ -296,6 +296,11 @@ export interface CorporationLookups {
   /** The funded market charges import tariffs itself (producerTariffStage >= 1). */
   fundedTariffs?: boolean;
   revenueEffects?: { enabled: boolean; monopolyCharge: boolean; dominanceCost: boolean };
+  /** Enacted mechanical law levels by country, pre-loaded once per turn. */
+  mechanicalLawLevelsByCountry?: ReadonlyMap<
+    CountryId,
+    import("@/lib/mechanicalLaws/levels").MechanicalLawLevels
+  >;
   /** Strength of the monopoly charge under each country's competition law. Absent means 1. */
   monopolyChargeScaleByCountry?: ReadonlyMap<string, number>;
   dominanceRunningCost?: {
