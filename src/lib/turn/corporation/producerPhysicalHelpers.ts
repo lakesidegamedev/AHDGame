@@ -1,4 +1,5 @@
 import { COMMODITY_TYPES, type CommodityType } from "@/lib/constants/commodities";
+import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { CorporateSector } from "@/lib/db/types";
 import { remapProducerStockBooks } from "./producerSectorPlan";
 
@@ -53,6 +54,19 @@ export function producerRecipeCommodities(
   for (const stock of sector.producerInventory?.outputStock ?? [])
     if (stock.units > 0) commodities.add(stock.commodity);
   return commodities;
+}
+
+/** Maps federal budget countryIds to explicit currency codes (no static fallback). */
+export function buildBudgetCurrencyByCountry(
+  budgets?: ReadonlyArray<{ countryId?: unknown; currencyCode?: unknown }>
+): Map<string, CurrencyCode> {
+  const map = new Map<string, CurrencyCode>();
+  for (const b of budgets ?? []) {
+    if (b.countryId && b.currencyCode) {
+      map.set(String(b.countryId), b.currencyCode as CurrencyCode);
+    }
+  }
+  return map;
 }
 
 /** Remap carried country-book stock onto the plant's own state book before preparation. */

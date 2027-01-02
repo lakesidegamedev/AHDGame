@@ -294,3 +294,28 @@ it("keeps a newly paid order intact while catching up older construction", () =>
     })
   ).toThrow("Invalid unsettled construction schedule");
 });
+
+it("fast-paths an empty buildQueue while preserving depreciation and validation", () => {
+  const emptyQueue: never[] = [];
+  const result = advanceProducerCapacity({
+    state: { completedTurn: 4, ownedDailyUnits: 240, paidBookAnchor: 1200, buildQueue: emptyQueue },
+    turn: 6,
+    activeFraction: 0.75,
+    operatingRecipeRatio: 1.5,
+    recessionCapacityFactor: 0.9,
+  });
+  expect(result.deliveredDailyUnits).toBe(0);
+  expect(result.deliveredPaidCostAnchor).toBe(0);
+  expect(result.constructionInProgressAnchor).toBe(0);
+  expect(result.state.buildQueue).toBe(emptyQueue);
+  expect(result.state.paidBookAnchor + result.depreciationAnchor).toBeCloseTo(1200);
+  expect(() =>
+    advanceProducerCapacity({
+      state: { completedTurn: 4, ownedDailyUnits: 0, paidBookAnchor: 10, buildQueue: emptyQueue },
+      turn: 5,
+      activeFraction: 1,
+      operatingRecipeRatio: 1,
+      recessionCapacityFactor: 1,
+    })
+  ).toThrow("Paid basis without owned capacity requires reconciliation");
+});
