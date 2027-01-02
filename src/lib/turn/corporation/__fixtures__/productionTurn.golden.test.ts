@@ -280,7 +280,8 @@ describe("corporation turn golden capture", () => {
       if (op.updateOne.update.$set) delete op.updateOne.update.$set.corporateTaxAssessment;
     }
     for (const op of result.corpOps) {
-      const set = op.updateOne?.update?.$set as Record<string, unknown> | undefined;
+      if (!("updateOne" in op)) continue;
+      const set = (op.updateOne.update as { $set?: Record<string, unknown> }).$set;
       // Neutral in a world with no national science standing.
       expect(set?.researchClimateFactor).toBe(1);
       delete set?.researchClimateFactor;
