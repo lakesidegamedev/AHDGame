@@ -6,6 +6,8 @@ import { tfrToBirthRateIndex } from "./fertilityOpening";
 /** Game calibration, not an empirical causal estimate. Negative pressure keeps its existing bound. */
 export const FERTILITY_POLICY_MAX_BOOST = 0.4;
 const FERTILITY_POLICY_MAX_REDUCTION = 0.24;
+// Callers pass combined pressure that effectivePolicyPressure has already tapered.
+// This is the calibrated saturation point for the TFR ceiling, not the retired global hard cap.
 const MAX_POLICY_PRESSURE = 1.2;
 
 export function fertilityPolicyIndex(

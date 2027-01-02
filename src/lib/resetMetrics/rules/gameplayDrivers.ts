@@ -5,6 +5,7 @@
  */
 import { primaryMetricById } from "../catalog";
 import { resetMetricConditionScore, type ResetMetricScoreCountry } from "../conditionScore";
+import { POLICY_PRESSURE_SCORE_POINTS } from "./policyDrift";
 import type { ResetMetricSnapshot } from "./snapshot";
 
 // Explicit balance assumptions, not empirical causal estimates. Weights sum to
@@ -187,8 +188,9 @@ export function gameplayMetricPressure(
         changes.set(source, compatibleConditionChange(board, source, board.countryId, year));
       points += (changes.get(source) ?? 0) * weight;
     }
-    // policyDriftTarget converts normalized pressure to 25 condition points.
-    if (points !== 0) result[target] = Math.max(-0.5, Math.min(0.5, points / 25));
+    // policyDriftTarget converts normalized pressure to POLICY_PRESSURE_SCORE_POINTS condition points.
+    if (points !== 0)
+      result[target] = Math.max(-0.5, Math.min(0.5, points / POLICY_PRESSURE_SCORE_POINTS));
   }
   return result;
 }

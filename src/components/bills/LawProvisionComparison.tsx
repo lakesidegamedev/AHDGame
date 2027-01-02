@@ -4,8 +4,8 @@
  * enacted level's name and its est. annual fiscal line (from the API-attached
  * per-level `estimates`), the proposed side annotates the delta ("saves X" /
  * "+X · +Y% GDP"), and a chip row names each affected political metric with
- * its direction RELATIVE to the current law (law points rise monotonically
- * with level, so direction = sign(proposed − current); weight 1 = primary).
+ * its direction RELATIVE to the current law (law points rise with level times
+ * target weight, so direction = sign((proposed - current) * weight); weight 1 = primary).
  */
 
 import { formatCurrencyCompactChip } from "@/lib/utils/formattersCore";
@@ -146,9 +146,11 @@ export function LawProvisionComparison({
           <span className="w-full font-mono text-body-sm uppercase tracking-widest text-muted/70">
             Affected metrics vs current law
           </span>
-          {targets.map((t) => {
-            const up = levelDelta > 0;
-            const major = Math.abs(t.weight) >= 1;
+          {targets
+            .filter((t) => t.weight !== 0)
+            .map((t) => {
+              const up = levelDelta * t.weight > 0;
+              const major = Math.abs(t.weight) >= 1;
             const name = getMetricDisplayName(
               countryId.toUpperCase() as PoliticalMetricsCountryId,
               t.metricId as PoliticalMetricId
