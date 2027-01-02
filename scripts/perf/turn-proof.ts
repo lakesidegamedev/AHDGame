@@ -1,18 +1,6 @@
 /**
- * Lightweight single-phase/substep turn-time reduction proof runner.
- *
- * Proves exact parity, Mongo command/byte/write deltas, CPU/wall deltas, and
- * critical-path turn-time projections in seconds without running a full turn.
- *
- * Usage:
- *   npx tsx scripts/perf/turn-proof.ts --list
- *   npx tsx scripts/perf/turn-proof.ts --slice <name> --baseline <dir> --candidate <dir> \
- *     [--pairs 5] [--warmup 1] [--latency-ms 1] [--turn-logs <json>] \
- *     [--source-uri <local-uri>] [--mongo-uri <local-uri>] [--docker-mongo] [--out <receipt.json>]
- *   npx tsx scripts/perf/turn-proof.ts --project-only --turn-logs <json> \
- *     --receipts <r1.json,r2.json> [--overlap <phase:target,...>] [--out <summary.json>]
- *
- * Zero regular expressions are used anywhere in this file.
+ * Single-phase turn-time proof runner (parity, Mongo stats, critical-path projection).
+ * Usage: npx tsx scripts/perf/turn-proof.ts --list | --slice <name> --baseline <dir> --candidate <dir> | --project-only ...
  */
 
 import { execFileSync, spawnSync } from "node:child_process";
