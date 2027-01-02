@@ -12,6 +12,7 @@ import {
 } from "@/lib/corporations/reservedCorporateHoldings";
 import { SUBSIDIARY_FORMALIZATION_THRESHOLD_PERCENT } from "../constants";
 import {
+  crossCountrySecondaryCeoAllowed,
   isEligibleAsSubsidiary,
   isEligibleAsSubsidiaryParent,
   wouldCreateOwnershipCycle,
@@ -100,11 +101,22 @@ export async function formalizeSubsidiary(
 
   // Same-human guard: a subsidiary must be run by a different player than the
   // parent owner. If the target's current human operator is the parent owner,
-  // they must seat a different CEO (human or NPP) first.
+  // they must seat a different CEO (human or NPP) first, unless the studio-
+  // approved cross-country exception applies: the parent CEO's own account may
+  // run a subsidiary headquartered in another country through a different
+  // character seated as its CEO (tickets 2085, 2088).
   if (target.ceoType !== "npp" && target.userId && target.userId.equals(parent.userId)) {
-    return fail(
-      "A subsidiary must be run by a different player than the parent. Seat a different CEO (a player or an NPP caretaker) on the target first."
-    );
+    const sameAccountAllowedAcrossCountries = crossCountrySecondaryCeoAllowed({
+      candidateCharacterId: target.ceoType === "character" ? target.ceoId : null,
+      parentCeoCharacterId: parent.ceoType === "character" ? parent.ceoId : null,
+      parentCountryId: parent.countryId,
+      targetCountryId: target.countryId,
+    });
+    if (!sameAccountAllowedAcrossCountries) {
+      return fail(
+        "A subsidiary must be run by a different player than the parent. Seat a different CEO (a player or an NPP caretaker) on the target first."
+      );
+    }
   }
 
   const result = await corporationsCollection(db).updateOne(
