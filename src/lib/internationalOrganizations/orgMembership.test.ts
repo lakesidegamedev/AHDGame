@@ -27,6 +27,19 @@ describe("org membership", () => {
     } as never);
   });
 
+  it("takes the vote, not the dues, from a suspended member", async () => {
+    members(["US", "TR"]);
+    db.collection("orgCompliance").find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([{ countryId: "US" }]),
+    });
+    const { isVotingMember, playerVotingMembers, votingMembers } = await import("./orgMembership");
+    expect(await votingMembers(db as unknown as Db, "NATO")).toEqual([]);
+    expect(await isVotingMember(db as unknown as Db, "NATO", "US")).toBe(false);
+    expect(
+      playerVotingMembers(["US", "TR"] as never, { US: { enabledForPlayers: true } } as never)
+    ).toEqual(["US"]);
+  });
+
   it("lets only player-enabled countries vote", async () => {
     members(["US", "TR", "JO"]);
     const { votingMembers } = await import("./orgMembership");

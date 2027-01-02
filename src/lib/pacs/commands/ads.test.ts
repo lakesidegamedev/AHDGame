@@ -150,6 +150,7 @@ describe("purchasePacAd", () => {
   it("debits once and returns duplicate on a retried idempotency key", async () => {
     const memory = createInMemoryDb();
     const world = seedAdWorld(memory);
+    memory.seed("gameConfig", [{ _id: "default", politicalMediaMarketEnabled: true }]);
     const db = memory as unknown as Db;
     const input = {
       candidateId: world.candidateId.toString(),
@@ -183,6 +184,11 @@ describe("purchasePacAd", () => {
     expect(candidate?.targetedAds).toHaveLength(1);
     const ledger = await memory.collection("politicalGroupLedger").find().toArray();
     expect(ledger).toHaveLength(1);
+    const orders = memory.collection("bankMoneyMoves").docs;
+    expect(orders).toHaveLength(1);
+    expect(orders[0]).toMatchObject({
+      politicalMediaOrder: { escrowBalanceAnchor: 100, identity: { source: "pac_ad" } },
+    });
   });
 
   it("refunds the group when the candidate write fails", async () => {

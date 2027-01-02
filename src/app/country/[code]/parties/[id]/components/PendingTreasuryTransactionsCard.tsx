@@ -28,7 +28,7 @@ interface PendingApprovalSlot {
 
 interface PendingTransaction {
   id: string;
-  type: "send" | "transfer" | "request";
+  type: "send" | "transfer" | "request" | "pac";
   approvalMode: "single" | "double";
   amount: number;
   proposedBy: string;
@@ -40,6 +40,7 @@ interface PendingTransaction {
   recipient:
     | { kind: "character"; id: string; name: string }
     | { kind: "state"; id: string; name: string }
+    | { kind: "pac"; id: string; name: string }
     | null;
   treasurerApproval: PendingApprovalSlot | null;
   leadershipApproval: PendingApprovalSlot | null;
@@ -68,6 +69,7 @@ const TYPE_LABEL: Record<PendingTransaction["type"], string> = {
   send: "Send to Member",
   transfer: "Transfer to State Party",
   request: "Request Funds",
+  pac: "Gift to party PAC",
 };
 
 export function PendingTreasuryTransactionsCard({ countryCode, partyId, onActed }: Props) {

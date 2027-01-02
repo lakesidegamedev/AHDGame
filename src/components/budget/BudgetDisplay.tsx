@@ -429,6 +429,14 @@ export function BudgetDisplay({
         </p>
       )}
 
+      {(revenue.monopolyCharge ?? 0) > 0 && (
+        <p className="text-body-sm text-muted">
+          Monopoly charges and dominance costs: {f(revenue.monopolyCharge ?? 0)} a year, paid by
+          dominant companies straight into Treasury cash after smaller companies get their share,
+          and not counted in the revenue total above.
+        </p>
+      )}
+
       {/* Spending breakdown bar */}
       <div className="rounded-xl border border-card-border bg-card p-4 space-y-3">
         <p className="text-body font-medium">Spending breakdown</p>

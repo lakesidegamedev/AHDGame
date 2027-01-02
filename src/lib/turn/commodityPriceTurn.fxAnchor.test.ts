@@ -10,7 +10,6 @@ vi.mock("@/lib/market/featureFlag", async (importOriginal) => {
   return {
     ...actual,
     getMarketSystemMode: vi.fn().mockResolvedValue("off"),
-    getDemographicsDemandEnabled: vi.fn().mockResolvedValue(false),
     getExtractionOutputScaleEnabled: vi.fn().mockResolvedValue(false),
     getHouseholdConsumptionEnabled: vi.fn().mockResolvedValue(false),
   };

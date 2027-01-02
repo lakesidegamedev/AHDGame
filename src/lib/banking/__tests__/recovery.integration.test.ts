@@ -434,4 +434,121 @@ describe("recovery worker", () => {
     expect(cb(db).externalBroadMoney).toBe(50_000);
     expect(totalMoney(db)).toBe(before);
   });
+
+  it("backs off repeated partial failures exponentially while honoring ignoreBackoff", async () => {
+    const key = `backoff:${TURN}`;
+    await db.collection("bankMoneyMoves").insertOne({
+      _id: key,
+      kind: "test_move",
+      turn: TURN,
+      status: "partial",
+      createdAt: new Date(1),
+      legs: [
+        {
+          kind: "debit",
+          amount: 1_000_000,
+          note: "too much",
+          applied: false,
+          collection: "corporations",
+          filter: { _id: BANK },
+          path: "bankCharter.cashReserves",
+        },
+        { kind: "burn", amount: 1_000_000, note: "gone", applied: false },
+      ],
+    });
+
+    const first = await recoverBankingSettlements(db as unknown as Db, TURN + 1);
+    expect(first.stillPartial.map((row) => row.key)).toEqual([key]);
+    expect(db.collection("bankMoneyMoves").docs.find((doc) => doc._id === key)).toMatchObject({
+      recoveryAttempts: 1,
+      nextRecoveryTurn: TURN + 2,
+    });
+
+    // Still backed off at TURN + 1, so normal recovery skips it, while manual
+    // recovery with ignoreBackoff runs it immediately.
+    const skipped = await recoverBankingSettlements(db as unknown as Db, TURN + 1);
+    expect(skipped.stillPartial).toEqual([]);
+    const forced = await recoverBankingSettlements(db as unknown as Db, TURN + 1, undefined, {
+      ignoreBackoff: true,
+    });
+    expect(forced.stillPartial.map((row) => row.key)).toEqual([key]);
+    expect(db.collection("bankMoneyMoves").docs.find((doc) => doc._id === key)).toMatchObject({
+      recoveryAttempts: 2,
+      nextRecoveryTurn: TURN + 3,
+    });
+  });
+
+  it("batches missing-target checks across partial records by collection", async () => {
+    const missingA = new ObjectId();
+    const missingB = new ObjectId();
+    await db.collection("bankMoneyMoves").insertMany([
+      {
+        _id: `batch-missing-a:${TURN}`,
+        kind: "test_move",
+        turn: TURN,
+        status: "partial",
+        createdAt: new Date(1),
+        legs: [
+          {
+            kind: "credit",
+            amount: 10,
+            note: "missing a",
+            applied: false,
+            collection: "corporations",
+            filter: { _id: missingA },
+            path: "liquidCapital",
+          },
+          { kind: "mint", amount: 10, note: "mint a", applied: true },
+        ],
+      },
+      {
+        _id: `batch-missing-b:${TURN}`,
+        kind: "test_move",
+        turn: TURN,
+        status: "partial",
+        createdAt: new Date(2),
+        legs: [
+          {
+            kind: "credit",
+            amount: 20,
+            note: "missing b",
+            applied: false,
+            collection: "corporations",
+            filter: { _id: missingB },
+            path: "liquidCapital",
+          },
+          { kind: "mint", amount: 20, note: "mint b", applied: true },
+        ],
+      },
+    ]);
+
+    const origCollection = db.collection.bind(db);
+    let corpInQueries = 0;
+    const spyDb = Object.create(db, {
+      collection: {
+        value: (name: string) => {
+          const col = origCollection(name);
+          if (name !== "corporations") return col;
+          const origFind = col.find.bind(col);
+          return Object.create(col, {
+            find: {
+              value: (filter: Record<string, unknown>, options?: unknown) => {
+                if (filter._id && typeof filter._id === "object" && "$in" in filter._id) {
+                  corpInQueries += 1;
+                }
+                return origFind(
+                  filter,
+                  options as { projection?: Record<string, unknown> } | undefined
+                );
+              },
+            },
+          });
+        },
+      },
+    });
+
+    const summary = await recoverBankingSettlements(spyDb as unknown as Db, TURN + 1);
+    expect(summary.stillPartial).toHaveLength(2);
+    expect(corpInQueries).toBe(1);
+  });
 });

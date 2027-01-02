@@ -6,9 +6,12 @@ import { requireAuthWithCharacter } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { contributeToPoliticalGroup } from "@/lib/pacs/commands/groups";
+import { contributeSponsorFunds } from "@/lib/pacs/commands/sponsorGift";
+import { requirePlayerTransfersEnabled } from "@/lib/api/requirePlayerTransfers";
+import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 
 const contributeSchema = z.object({
-  contributor: z.enum(["character", "corporation"]),
+  contributor: z.enum(["character", "corporation", "sponsor"]),
   fundingSource: z.enum(["campaign", "personal"]).optional(),
   corporationId: z.string().min(1).optional(),
   amount: z.number().int().positive(),
@@ -27,8 +30,23 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       return errorResponse(400, "Invalid Idempotency-Key header");
     }
     const db = await getDb();
+    const { contributor, ...rest } = parsed.data;
+    if (contributor === "sponsor") {
+      const limited = checkRateLimit(`api/pacs/sponsor-gift:${auth.user.userId}`, 20, 60_000);
+      if (!limited.ok) return rateLimitResponse(limited.retryAfter);
+      const transferGuard = await requirePlayerTransfersEnabled(db);
+      if (transferGuard) return transferGuard;
+      const gift = await contributeSponsorFunds(
+        db,
+        auth.user.character,
+        new ObjectId(id),
+        rest.amount
+      );
+      return NextResponse.json({ success: true, ...gift });
+    }
     const result = await contributeToPoliticalGroup(db, auth.user.character, new ObjectId(id), {
-      ...parsed.data,
+      ...rest,
+      contributor,
       idempotencyKey: headerKey ?? undefined,
     });
     return NextResponse.json({

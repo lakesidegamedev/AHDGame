@@ -4,7 +4,7 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.00012,
     "allocationFactors": [2.5, 1.15, 1.35, 0.72, 0.48],
-    "primaryResponse": [0.76, 0.62, 0.5, 0.38, 0.24],
+    "primaryResponse": [0.78, 0.65, 0.53, 0.4, 0.27],
     "secondaryResponseFactors": [0.9, 0.7, 0.8, 0.65, 0.4],
     "responseMeaning": "illustrative normalized response, not approved game balance"
   },
@@ -25,7 +25,7 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.00015,
     "allocationFactors": [2.8, 1.35, 1.05, 0.72, 0.5],
-    "primaryResponse": [0.34, 0.44, 0.54, 0.66, 0.78],
+    "primaryResponse": [0.34, 0.44, 0.54, 0.64, 0.74],
     "secondaryResponseFactors": [0.8, 0.7, 0.75, 0.65, 0.55],
     "responseMeaning": "illustrative normalized response, not approved game balance"
   },
@@ -34,11 +34,11 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.0005,
     "allocationFactors": [1.8, 1, 1.2, 0.65, 0.34],
-    "primaryResponse": [0.22, 0.34, 0.46, 0.58, 0.68],
+    "primaryResponse": [0.14, 0.25, 0.36, 0.47, 0.58],
     "secondaryResponseFactors": [0.95, 0.8, 0.75, 0.6, 0.4],
     "responseMeaning": "illustrative normalized response, not approved game balance",
     "linkedResponses": {
-      "04": [0.76, 0.62, 0.48, 0.34, 0.2]
+      "04": [0.72, 0.58, 0.46, 0.34, 0.22]
     }
   },
   {
@@ -46,11 +46,11 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.00035,
     "allocationFactors": [2.2, 1.2, 1, 0.65, 0.3],
-    "primaryResponse": [0.3, 0.4, 0.52, 0.64, 0.74],
+    "primaryResponse": [0.28, 0.38, 0.48, 0.58, 0.68],
     "secondaryResponseFactors": [0.75, 0.8, 0.8, 0.75, 0.55],
     "responseMeaning": "illustrative normalized response, not approved game balance",
     "linkedResponses": {
-      "04": [0.7, 0.58, 0.46, 0.34, 0.22]
+      "04": [0.66, 0.56, 0.48, 0.4, 0.3]
     }
   },
   {
@@ -74,13 +74,13 @@
   {
     "familyId": "L08",
     "status": "provisional-design-only",
-    "baseCostFractionOfGdp": 6e-5,
+    "baseCostFractionOfGdp": 0.00006,
     "allocationFactors": [1.4, 1.1, 1, 0.9, 0.8],
-    "primaryResponse": [0.22, 0.34, 0.48, 0.64, 0.78],
+    "primaryResponse": [0.19, 0.3, 0.43, 0.64, 0.76],
     "secondaryResponseFactors": [0.9, 0.85, 0.75, 0.65, 0.5],
     "responseMeaning": "illustrative normalized response, not approved game balance",
     "linkedResponses": {
-      "47": [0.22, 0.34, 0.48, 0.64, 0.78]
+      "47": [0.19, 0.3, 0.43, 0.64, 0.76]
     }
   },
   {
@@ -109,7 +109,7 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.001,
     "allocationFactors": [2.65, 1.25, 1.05, 0.68, 0.37],
-    "primaryResponse": [0.66, 0.56, 0.47, 0.53, 0.38],
+    "primaryResponse": [0.74, 0.65, 0.56, 0.47, 0.38],
     "secondaryResponseFactors": [0.9, 0.79, 0.8, 0.65, 0.45],
     "responseMeaning": "illustrative normalized response, not approved game balance"
   },
@@ -118,7 +118,7 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.00045,
     "allocationFactors": [2.1, 1.1, 0.95, 0.62, 0.28],
-    "primaryResponse": [0.62, 0.49, 0.55, 0.44, 0.29],
+    "primaryResponse": [0.69, 0.59, 0.49, 0.39, 0.29],
     "secondaryResponseFactors": [0.8, 0.85, 0.7, 0.55, 0.3],
     "responseMeaning": "illustrative normalized response, not approved game balance"
   },
@@ -127,7 +127,7 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.0008,
     "allocationFactors": [2.85, 1.4, 1.13, 0.73, 0.35],
-    "primaryResponse": [0.8, 0.68, 0.56, 0.44, 0.32],
+    "primaryResponse": [0.82, 0.71, 0.6, 0.49, 0.38],
     "perMetricResponses": {
       "13": [0.76, 0.66, 0.58, 0.7, 0.78]
     },
@@ -139,7 +139,7 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.0011,
     "allocationFactors": [3, 1.35, 1.05, 0.7, 0.42],
-    "primaryResponse": [0.8, 0.52, 0.58, 0.45, 0.26],
+    "primaryResponse": [0.8, 0.66, 0.53, 0.39, 0.26],
     "secondaryResponseFactors": [0.8, 0.85, 0.7, 0.6, 0.4],
     "responseMeaning": "illustrative normalized response, not approved game balance"
   },
@@ -157,13 +157,9 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.0025,
     "allocationFactors": [1.25, 1.1, 1, 0.95, 0.85],
-    "primaryResponse": [0.88, 0.72, 0.6, 0.46, 0.34],
+    "primaryResponse": [0.91, 0.73, 0.65, 0.49, 0.36],
     "secondaryResponseFactors": [0.8, 0.82, 0.85, 0.68, 0.43],
-    "responseMeaning": "illustrative normalized response, not approved game balance",
-    "linkedResponses": {
-      "18": [0.38, 0.48, 0.58, 0.72, 0.86],
-      "15": [0.42, 0.5, 0.58, 0.7, 0.82]
-    }
+    "responseMeaning": "illustrative normalized response, not approved game balance"
   },
   {
     "familyId": "L17",
@@ -174,8 +170,8 @@
     "secondaryResponseFactors": [0.75, 0.75, 0.85, 0.65, 0.42],
     "responseMeaning": "illustrative normalized response, not approved game balance",
     "linkedResponses": {
-      "18": [0.38, 0.48, 0.58, 0.72, 0.84],
-      "15": [0.4, 0.48, 0.58, 0.7, 0.82]
+      "15": [0.4, 0.48, 0.58, 0.7, 0.82],
+      "18": [0.38, 0.48, 0.58, 0.72, 0.84]
     }
   },
   {
@@ -183,7 +179,7 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.0014,
     "allocationFactors": [3.2, 1.5, 1.18, 0.83, 0.55],
-    "primaryResponse": [0.84, 0.7, 0.58, 0.46, 0.34],
+    "primaryResponse": [0.83, 0.72, 0.61, 0.5, 0.39],
     "perMetricResponses": {
       "18": [0.38, 0.48, 0.58, 0.72, 0.86]
     },
@@ -225,7 +221,7 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.0016,
     "allocationFactors": [3.2, 1.65, 1.05, 0.58, 0.24],
-    "primaryResponse": [0.72, 0.64, 0.56, 0.72, 0.9],
+    "primaryResponse": [0.52, 0.62, 0.72, 0.82, 0.92],
     "secondaryResponseFactors": [0.55, 0.62, 0.72, 0.75, 0.7],
     "responseMeaning": "illustrative normalized response, not approved game balance",
     "linkedResponses": {
@@ -255,7 +251,7 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.001,
     "allocationFactors": [3, 1.43, 1.08, 0.7, 0.4],
-    "primaryResponse": [0.82, 0.7, 0.6, 0.68, 0.76],
+    "primaryResponse": [0.89, 0.69, 0.6, 0.54, 0.3],
     "secondaryResponseFactors": [0.55, 0.69, 0.7, 0.7, 0.4],
     "responseMeaning": "illustrative normalized response, not approved game balance",
     "linkedResponses": {
@@ -300,7 +296,7 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.0011,
     "allocationFactors": [3.15, 1.42, 1.07, 0.75, 0.39],
-    "primaryResponse": [0.8, 0.68, 0.6, 0.7, 0.78],
+    "primaryResponse": [0.88, 0.71, 0.63, 0.54, 0.35],
     "secondaryResponseFactors": [0.72, 0.71, 0.75, 0.55, 0.3],
     "responseMeaning": "illustrative normalized response, not approved game balance",
     "linkedResponses": {
@@ -312,10 +308,10 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.0012,
     "allocationFactors": [3, 1.4, 1.12, 0.62, 0.35],
-    "primaryResponse": [0.64, 0.56, 0.58, 0.54, 0.48],
+    "primaryResponse": [0.49, 0.59, 0.69, 0.79, 0.89],
     "perMetricResponses": {
-      "37": [0.92, 0.72, 0.56, 0.38, 0.22],
       "36": [0.88, 0.68, 0.54, 0.36, 0.2],
+      "37": [0.92, 0.72, 0.56, 0.38, 0.22],
       "58": [0.3, 0.45, 0.6, 0.76, 0.9]
     },
     "secondaryResponseFactors": [0.7, 0.68, 0.75, 0.55, 0.25],
@@ -353,7 +349,7 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.00085,
     "allocationFactors": [2.8, 1.4, 1.15, 0.8, 0.58],
-    "primaryResponse": [0.36, 0.48, 0.58, 0.74, 0.88],
+    "primaryResponse": [0.82, 0.73, 0.64, 0.55, 0.46],
     "perMetricResponses": {
       "31": [0.36, 0.48, 0.58, 0.74, 0.88],
       "32": [0.34, 0.46, 0.58, 0.74, 0.88]
@@ -398,8 +394,8 @@
     "allocationFactors": [2.15, 1.42, 1, 0.86, 1.2],
     "primaryResponse": [0.76, 0.62, 0.5, 0.38, 0.26],
     "perMetricResponses": {
-      "31": [0.78, 0.64, 0.5, 0.36, 0.24],
-      "19": [0.76, 0.62, 0.5, 0.38, 0.26]
+      "19": [0.76, 0.62, 0.5, 0.38, 0.26],
+      "31": [0.78, 0.64, 0.5, 0.36, 0.24]
     },
     "secondaryResponseFactors": [0.65, 0.72, 0.8, 0.73, 0.58],
     "responseMeaning": "safety and personal-liberty tradeoff; other outcomes unscored",
@@ -412,7 +408,7 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.0008,
     "allocationFactors": [3.1, 1.42, 1.14, 0.7, 0.36],
-    "primaryResponse": [0.9, 0.6, 0.66, 0.47, 0.35],
+    "primaryResponse": [0.9, 0.76, 0.62, 0.48, 0.35],
     "secondaryResponseFactors": [0.8, 0.82, 0.75, 0.6, 0.35],
     "responseMeaning": "illustrative normalized response, not approved game balance"
   },
@@ -600,8 +596,8 @@
     "allocationFactors": [1.8, 1.3, 1, 0.7, 0.45],
     "primaryResponse": [0.82, 0.68, 0.54, 0.4, 0.26],
     "perMetricResponses": {
-      "04": [0.82, 0.68, 0.54, 0.4, 0.26],
-      "44": [0.84, 0.7, 0.56, 0.42, 0.28]
+      "44": [0.84, 0.7, 0.56, 0.42, 0.28],
+      "04": [0.82, 0.68, 0.54, 0.4, 0.26]
     },
     "secondaryResponseFactors": [0.75, 0.78, 0.8, 0.7, 0.5],
     "responseMeaning": "illustrative normalized response paired with unionLawBias lever"
@@ -613,9 +609,9 @@
     "allocationFactors": [2.1, 1.4, 1, 0.65, 0.35],
     "primaryResponse": [0.82, 0.68, 0.56, 0.44, 0.3],
     "perMetricResponses": {
+      "15": [0.32, 0.44, 0.56, 0.72, 0.86],
       "35": [0.84, 0.7, 0.56, 0.42, 0.28],
-      "38": [0.82, 0.68, 0.56, 0.44, 0.3],
-      "15": [0.32, 0.44, 0.56, 0.72, 0.86]
+      "38": [0.82, 0.68, 0.56, 0.44, 0.3]
     },
     "secondaryResponseFactors": [0.75, 0.78, 0.8, 0.72, 0.55],
     "responseMeaning": "illustrative normalized response paired with capexBuildCostMult and regulatoryCostPp levers"
@@ -640,8 +636,8 @@
     "allocationFactors": [1.9, 1.35, 1, 0.65, 0.38],
     "primaryResponse": [0.76, 0.64, 0.52, 0.4, 0.28],
     "perMetricResponses": {
-      "40": [0.34, 0.46, 0.58, 0.72, 0.86],
       "13": [0.82, 0.68, 0.56, 0.44, 0.32],
+      "40": [0.34, 0.46, 0.58, 0.72, 0.86],
       "04": [0.76, 0.64, 0.52, 0.4, 0.28]
     },
     "secondaryResponseFactors": [0.74, 0.78, 0.8, 0.72, 0.52],
@@ -727,8 +723,8 @@
     "allocationFactors": [2.4, 1.45, 1, 0.7, 0.45],
     "primaryResponse": [0.86, 0.72, 0.58, 0.44, 0.3],
     "perMetricResponses": {
-      "03": [0.84, 0.7, 0.56, 0.42, 0.28],
-      "42": [0.86, 0.72, 0.58, 0.44, 0.3]
+      "42": [0.86, 0.72, 0.58, 0.44, 0.3],
+      "03": [0.84, 0.7, 0.56, 0.42, 0.28]
     },
     "secondaryResponseFactors": [0.75, 0.78, 0.8, 0.72, 0.52],
     "responseMeaning": "illustrative normalized response paired with sovereignSpreadBps lever"
@@ -790,9 +786,9 @@
     "allocationFactors": [2, 1.38, 1, 0.68, 0.4],
     "primaryResponse": [0.82, 0.68, 0.54, 0.4, 0.26],
     "perMetricResponses": {
-      "04": [0.82, 0.68, 0.54, 0.4, 0.26],
       "47": [0.82, 0.68, 0.56, 0.42, 0.28],
-      "48": [0.8, 0.66, 0.54, 0.4, 0.26]
+      "48": [0.8, 0.66, 0.54, 0.4, 0.26],
+      "04": [0.82, 0.68, 0.54, 0.4, 0.26]
     },
     "secondaryResponseFactors": [0.74, 0.78, 0.8, 0.72, 0.54],
     "responseMeaning": "illustrative normalized response paired with takeoverPremiumOffsetPp and monopolyCharge levers"
@@ -804,8 +800,8 @@
     "allocationFactors": [2, 1.4, 1, 0.68, 0.4],
     "primaryResponse": [0.84, 0.7, 0.56, 0.42, 0.28],
     "perMetricResponses": {
-      "58": [0.84, 0.7, 0.56, 0.42, 0.28],
-      "47": [0.8, 0.66, 0.54, 0.4, 0.26]
+      "47": [0.8, 0.66, 0.54, 0.4, 0.26],
+      "58": [0.84, 0.7, 0.56, 0.42, 0.28]
     },
     "secondaryResponseFactors": [0.74, 0.78, 0.8, 0.72, 0.54],
     "responseMeaning": "illustrative normalized response paired with foreignOwnershipStrictness lever"
@@ -817,8 +813,8 @@
     "allocationFactors": [2.4, 1.5, 1, 0.62, 0.35],
     "primaryResponse": [0.84, 0.7, 0.56, 0.42, 0.28],
     "perMetricResponses": {
-      "30": [0.84, 0.7, 0.56, 0.42, 0.28],
       "27": [0.84, 0.7, 0.56, 0.42, 0.28],
+      "30": [0.84, 0.7, 0.56, 0.42, 0.28],
       "48": [0.3, 0.44, 0.58, 0.72, 0.86]
     },
     "secondaryResponseFactors": [0.74, 0.78, 0.8, 0.72, 0.56],
@@ -831,8 +827,8 @@
     "allocationFactors": [2.1, 1.4, 1, 0.68, 0.4],
     "primaryResponse": [0.84, 0.7, 0.55, 0.39, 0.23],
     "perMetricResponses": {
-      "39": [0.86, 0.7, 0.56, 0.4, 0.24],
       "36": [0.84, 0.7, 0.54, 0.38, 0.22],
+      "39": [0.86, 0.7, 0.56, 0.4, 0.24],
       "58": [0.28, 0.42, 0.58, 0.74, 0.88]
     },
     "secondaryResponseFactors": [0.72, 0.76, 0.8, 0.72, 0.55],
@@ -845,9 +841,9 @@
     "allocationFactors": [2.3, 1.5, 1, 0.62, 0.35],
     "primaryResponse": [0.86, 0.72, 0.58, 0.42, 0.26],
     "perMetricResponses": {
-      "58": [0.86, 0.72, 0.58, 0.42, 0.26],
       "37": [0.82, 0.68, 0.54, 0.4, 0.26],
-      "39": [0.8, 0.66, 0.54, 0.4, 0.26]
+      "39": [0.8, 0.66, 0.54, 0.4, 0.26],
+      "58": [0.86, 0.72, 0.58, 0.42, 0.26]
     },
     "secondaryResponseFactors": [0.74, 0.78, 0.8, 0.7, 0.5],
     "responseMeaning": "illustrative normalized response paired with criticalMineralRecoveryPp and scarcitySpikeBuffer levers"
@@ -859,8 +855,8 @@
     "allocationFactors": [2.4, 1.5, 1, 0.6, 0.32],
     "primaryResponse": [0.84, 0.7, 0.56, 0.42, 0.28],
     "perMetricResponses": {
-      "42": [0.84, 0.7, 0.56, 0.42, 0.28],
-      "39": [0.82, 0.68, 0.54, 0.4, 0.26]
+      "39": [0.82, 0.68, 0.54, 0.4, 0.26],
+      "42": [0.84, 0.7, 0.56, 0.42, 0.28]
     },
     "secondaryResponseFactors": [0.74, 0.78, 0.8, 0.7, 0.5],
     "responseMeaning": "illustrative normalized response paired with agricultureMarginPp lever"
@@ -872,8 +868,8 @@
     "allocationFactors": [2, 1.38, 1, 0.68, 0.4],
     "primaryResponse": [0.84, 0.7, 0.56, 0.42, 0.28],
     "perMetricResponses": {
-      "58": [0.84, 0.7, 0.56, 0.42, 0.28],
-      "15": [0.8, 0.66, 0.54, 0.4, 0.26]
+      "15": [0.8, 0.66, 0.54, 0.4, 0.26],
+      "58": [0.84, 0.7, 0.56, 0.42, 0.28]
     },
     "secondaryResponseFactors": [0.74, 0.78, 0.8, 0.72, 0.54],
     "responseMeaning": "illustrative normalized response paired with rawExportFrictionMult lever"
@@ -885,9 +881,9 @@
     "allocationFactors": [1.9, 1.35, 1, 0.7, 0.45],
     "primaryResponse": [0.84, 0.7, 0.56, 0.42, 0.28],
     "perMetricResponses": {
+      "19": [0.8, 0.66, 0.54, 0.4, 0.26],
       "21": [0.84, 0.7, 0.56, 0.42, 0.28],
-      "43": [0.82, 0.68, 0.56, 0.42, 0.28],
-      "19": [0.8, 0.66, 0.54, 0.4, 0.26]
+      "43": [0.82, 0.68, 0.56, 0.42, 0.28]
     },
     "secondaryResponseFactors": [0.74, 0.78, 0.8, 0.72, 0.52],
     "responseMeaning": "illustrative normalized response paired with workweekLaborCostMult and workweekProductivityMult levers"
@@ -899,8 +895,8 @@
     "allocationFactors": [2.4, 1.5, 1, 0.62, 0.34],
     "primaryResponse": [0.86, 0.72, 0.58, 0.42, 0.26],
     "perMetricResponses": {
-      "45": [0.86, 0.72, 0.58, 0.42, 0.26],
-      "40": [0.82, 0.68, 0.54, 0.4, 0.26]
+      "40": [0.82, 0.68, 0.54, 0.4, 0.26],
+      "45": [0.86, 0.72, 0.58, 0.42, 0.26]
     },
     "secondaryResponseFactors": [0.75, 0.78, 0.8, 0.7, 0.5],
     "responseMeaning": "illustrative normalized response paired with familyLeaveFertilityBoost and payrollLeaveCostPp levers"
@@ -913,8 +909,8 @@
     "primaryResponse": [0.84, 0.7, 0.56, 0.42, 0.28],
     "perMetricResponses": {
       "19": [0.84, 0.7, 0.56, 0.42, 0.28],
-      "04": [0.82, 0.68, 0.54, 0.4, 0.26],
-      "40": [0.32, 0.44, 0.56, 0.7, 0.84]
+      "40": [0.32, 0.44, 0.56, 0.7, 0.84],
+      "04": [0.82, 0.68, 0.54, 0.4, 0.26]
     },
     "secondaryResponseFactors": [0.74, 0.78, 0.8, 0.72, 0.54],
     "responseMeaning": "illustrative normalized response paired with gigPayrollCostMult lever"
@@ -940,8 +936,8 @@
     "allocationFactors": [2.2, 1.45, 1, 0.65, 0.35],
     "primaryResponse": [0.84, 0.7, 0.56, 0.42, 0.28],
     "perMetricResponses": {
-      "48": [0.84, 0.7, 0.56, 0.42, 0.28],
-      "47": [0.84, 0.7, 0.56, 0.42, 0.28]
+      "47": [0.84, 0.7, 0.56, 0.42, 0.28],
+      "48": [0.84, 0.7, 0.56, 0.42, 0.28]
     },
     "secondaryResponseFactors": [0.74, 0.78, 0.8, 0.7, 0.5],
     "responseMeaning": "illustrative normalized response paired with pacSpendCapMult and pacScrutinyMult levers"
@@ -953,8 +949,8 @@
     "allocationFactors": [2, 1.38, 1, 0.68, 0.4],
     "primaryResponse": [0.84, 0.7, 0.56, 0.42, 0.28],
     "perMetricResponses": {
-      "48": [0.84, 0.7, 0.56, 0.42, 0.28],
-      "47": [0.84, 0.7, 0.56, 0.42, 0.28]
+      "47": [0.84, 0.7, 0.56, 0.42, 0.28],
+      "48": [0.84, 0.7, 0.56, 0.42, 0.28]
     },
     "secondaryResponseFactors": [0.74, 0.78, 0.8, 0.7, 0.5],
     "responseMeaning": "illustrative normalized response paired with lobbySwayCapMult lever"
@@ -992,8 +988,8 @@
     "allocationFactors": [0.72, 0.86, 1, 1.35, 1.85],
     "primaryResponse": [0.86, 0.72, 0.58, 0.42, 0.26],
     "perMetricResponses": {
-      "50": [0.86, 0.72, 0.58, 0.42, 0.26],
-      "43": [0.32, 0.44, 0.56, 0.7, 0.84]
+      "43": [0.32, 0.44, 0.56, 0.7, 0.84],
+      "50": [0.86, 0.72, 0.58, 0.42, 0.26]
     },
     "secondaryResponseFactors": [0.68, 0.74, 0.8, 0.74, 0.62],
     "responseMeaning": "illustrative normalized response paired with manpowerPoolMult and unitUpkeepMult levers"
@@ -1017,8 +1013,8 @@
     "allocationFactors": [0.75, 0.88, 1, 1.35, 1.8],
     "primaryResponse": [0.3, 0.44, 0.58, 0.72, 0.86],
     "perMetricResponses": {
-      "58": [0.3, 0.44, 0.58, 0.72, 0.86],
-      "47": [0.82, 0.68, 0.56, 0.42, 0.28]
+      "47": [0.82, 0.68, 0.56, 0.42, 0.28],
+      "58": [0.3, 0.44, 0.58, 0.72, 0.86]
     },
     "secondaryResponseFactors": [0.7, 0.76, 0.8, 0.74, 0.62],
     "responseMeaning": "illustrative normalized response paired with sanctionsEvasionClampMult and embargoSlotDelta levers"
@@ -1030,9 +1026,9 @@
     "allocationFactors": [1.8, 1.35, 1, 0.75, 0.5],
     "primaryResponse": [0.86, 0.72, 0.58, 0.42, 0.26],
     "perMetricResponses": {
-      "17": [0.86, 0.72, 0.58, 0.42, 0.26],
       "15": [0.28, 0.42, 0.56, 0.72, 0.86],
-      "16": [0.82, 0.68, 0.54, 0.4, 0.26]
+      "16": [0.82, 0.68, 0.54, 0.4, 0.26],
+      "17": [0.86, 0.72, 0.58, 0.42, 0.26]
     },
     "secondaryResponseFactors": [0.74, 0.78, 0.8, 0.74, 0.58],
     "responseMeaning": "illustrative normalized response paired with pharmaMarginPp and healthSpendingScaleMult levers"
@@ -1044,9 +1040,9 @@
     "allocationFactors": [2.2, 1.45, 1, 0.72, 0.48],
     "primaryResponse": [0.84, 0.7, 0.56, 0.42, 0.28],
     "perMetricResponses": {
+      "11": [0.84, 0.7, 0.56, 0.42, 0.28],
       "12": [0.32, 0.44, 0.56, 0.7, 0.84],
-      "40": [0.82, 0.68, 0.56, 0.42, 0.28],
-      "11": [0.84, 0.7, 0.56, 0.42, 0.28]
+      "40": [0.82, 0.68, 0.56, 0.42, 0.28]
     },
     "secondaryResponseFactors": [0.74, 0.78, 0.8, 0.72, 0.54],
     "responseMeaning": "illustrative normalized response paired with educationSpendingScaleMult lever"
@@ -1058,8 +1054,8 @@
     "allocationFactors": [1.5, 1.2, 1, 1.35, 1.85],
     "primaryResponse": [0.86, 0.72, 0.58, 0.42, 0.26],
     "perMetricResponses": {
-      "33": [0.86, 0.72, 0.58, 0.42, 0.26],
       "21": [0.84, 0.7, 0.56, 0.42, 0.28],
+      "33": [0.86, 0.72, 0.58, 0.42, 0.26],
       "34": [0.82, 0.68, 0.56, 0.42, 0.28]
     },
     "secondaryResponseFactors": [0.72, 0.76, 0.8, 0.74, 0.58],

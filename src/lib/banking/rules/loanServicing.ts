@@ -287,8 +287,12 @@ export function loanServiceTransition(input: LoanServiceTransitionInput): {
           loanDefaultCreditPenaltyUntilTurn: turn + LOAN_DEFAULT_CREDIT_PENALTY_TURNS,
           lastLoanDefaultTurn: turn,
           lastLoanDefaultAmount: decision.nextOutstanding,
+          ...(loan.borrowerType === "corporation" ? { lastBoardScandalTurn: turn } : {}),
         },
-        $inc: { loanDefaultCount: 1 },
+        $inc: {
+          loanDefaultCount: 1,
+          ...(loan.borrowerType === "corporation" ? { boardScandals: 1 } : {}),
+        },
       },
       note: "stamp cross-bank loan default credit penalty on borrower",
     });

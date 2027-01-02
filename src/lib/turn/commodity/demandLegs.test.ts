@@ -4,7 +4,6 @@ import {
   aggregateByCountry,
   applyAdvertisingDemand,
   applyDemandCalibration,
-  applyDemographicsUplift,
   applyGovernmentDemand,
   GOVERNMENT_DEMAND_SUPPLY_CAP,
   governmentSupplyCapFactors,
@@ -140,29 +139,6 @@ describe("applyRateSensitiveDemand", () => {
     );
     expect(global.get("food")!.demand).toBeGreaterThan(10);
     expect(byState.get("s1")!.get("food")!.demand).toBeGreaterThan(0);
-  });
-});
-
-describe("applyDemographicsUplift", () => {
-  it("uplifts existing demand proportionally and skips empty states", () => {
-    const { global, byState } = blankLedgers();
-    global.get("food")!.demand = 100;
-    byState.set(
-      "s1",
-      new Map(COMMODITY_TYPES.map((c) => [c, { supply: 0, demand: c === "food" ? 100 : 0 }]))
-    );
-    byState.set("s2", new Map(COMMODITY_TYPES.map((c) => [c, { supply: 0, demand: 0 }])));
-    applyDemographicsUplift(
-      [
-        { _id: "s1", gdp: 1000, population: 100 },
-        { _id: "s2", gdp: 0, population: 0 },
-      ],
-      global,
-      byState
-    );
-    expect(global.get("food")!.demand).toBeGreaterThan(100);
-    expect(byState.get("s1")!.get("food")!.demand).toBe(global.get("food")!.demand);
-    expect(byState.get("s2")!.get("food")!.demand).toBe(0);
   });
 });
 

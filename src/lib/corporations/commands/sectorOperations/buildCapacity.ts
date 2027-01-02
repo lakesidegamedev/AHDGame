@@ -24,7 +24,7 @@ import {
   loadBuildHostMetrics,
   loadBuildLegacyTech,
   loadBuildOperatingReserve,
-  loadBuildPricingContexts,
+  loadBuildPriceScale,
   loadBuildRetailTransition,
   loadBuildStateCountry,
   loadBuildStrengthUpkeepStage,
@@ -33,15 +33,6 @@ import {
   type CapacityBuildBatchContext,
 } from "./capacityBuildBatchContext";
 import { pacedBuildTurns, queuedUndeliveredUnitsTotal } from "@/lib/corporations/rules/capexPacing";
-import {
-  CAPEX_ESCROW_BUFFER_RATE,
-  isMaterialBuildOrder,
-  materialBuildOrderFromCost,
-  materialOrderCancelRefundAnchor,
-  materialOrderDeliveredFraction,
-  toMaterialBuildOrderFields,
-  topUpMaterialBuildOrder,
-} from "@/lib/corporations/rules/materialCapex";
 import { isWholePlantOrder } from "@/lib/corporations/wholePlants/rules";
 import { plantSizeForSector } from "@/lib/constants/facilityQuantum";
 import {
@@ -273,7 +264,7 @@ export async function buildCapacity(request: Request, { params }: RouteParams) {
           return errorResponse(403, "Only the CEO can request or withdraw plant financing.");
         }
 
-        if (corporation.ceoType === "npp" && (body.action === "build" || body.action === "topUp")) {
+        if (corporation.ceoType === "npp" && body.action === "build") {
           return errorResponse(
             403,
             "Resume player control before building capacity for this corporation"
@@ -436,26 +427,12 @@ export async function buildCapacity(request: Request, { params }: RouteParams) {
           if (!order) {
             return errorResponse(404, "No such build order");
           }
-          if (order.escrowRefundTreasuryCountryId) {
-            return errorResponse(
-              403,
-              "Treasury-funded state build orders cannot be cancelled into corporate cash."
-            );
-          }
-          const materialOrder = isMaterialBuildOrder(order);
-          if (
-            materialOrder
-              ? materialOrderDeliveredFraction(order) >= 1
-              : order.onlineTurn <= currentTurn
-          ) {
+          if (order.onlineTurn <= currentTurn) {
             return errorResponse(400, "That build has already been delivered");
           }
           const nextQueue = queue.filter((_, i) => i !== body.orderIndex);
-          // Refund only the part still under construction. Material-gated orders
-          // refund 100% of remaining unspent escrow plus 75% of undelivered fees.
-          const refundAnchor = materialOrder
-            ? materialOrderCancelRefundAnchor(order, CAPACITY_BUILD_CANCEL_REFUND)
-            : undeliveredCost(order, currentTurn) * CAPACITY_BUILD_CANCEL_REFUND;
+          // Refund only the part still under construction.
+          const refundAnchor = undeliveredCost(order, currentTurn) * CAPACITY_BUILD_CANCEL_REFUND;
           // Units actually cancelled — the not-yet-built remainder. Already-delivered
           // capacity stays in `capitalStock`; only this is undone.
           const cancelledUnits = undeliveredUnits(order, currentTurn);
@@ -529,100 +506,6 @@ export async function buildCapacity(request: Request, { params }: RouteParams) {
             success: true,
             refunded: refundInCorpCapital,
             refundFraction: CAPACITY_BUILD_CANCEL_REFUND,
-            constructionInProgressAnchor: Math.round(cipTotal(nextQueue, currentTurn)),
-          });
-        }
-
-        // Top up material escrow on an active material_v1 build order.
-        if (body.action === "topUp") {
-          const order = queue[body.orderIndex];
-          if (!order) {
-            return errorResponse(404, "No such build order");
-          }
-          if (!isMaterialBuildOrder(order)) {
-            return errorResponse(400, "Only material-gated build orders accept escrow top-ups");
-          }
-          if (materialOrderDeliveredFraction(order) >= 1) {
-            return errorResponse(400, "That build has already been delivered");
-          }
-          if (corporation.liquidCapital < body.amountLocal) {
-            return errorResponse(
-              400,
-              insufficientCapitalMessage(
-                "Escrow top-up",
-                body.amountLocal,
-                corporation.liquidCapital,
-                resolveCorpLiquidCurrencyCode(corporation)
-              )
-            );
-          }
-          const corpFxRate = await getCorpFxRate(db, corporation);
-          const addedAnchor = corpLiquidCapitalToAnchor(body.amountLocal, corporation, corpFxRate);
-          if (!(addedAnchor > 0)) {
-            return errorResponse(400, "Top-up amount must be positive");
-          }
-          const updatedOrder = topUpMaterialBuildOrder(order, addedAnchor);
-          const nextQueue = queue.map((o, i) => (i === body.orderIndex ? updatedOrder : o));
-          const toppedUp = await commitSiteCashMutation(db, {
-            corporation,
-            chargeLocal: body.amountLocal,
-            now,
-            record: async (tx) => {
-              await emitBuildCapexTx(
-                tx,
-                {
-                  corporationId: corporation._id,
-                  corporationName: corporation.name,
-                  corporationSequentialId: corporation.sequentialId,
-                  direction: "build",
-                  amountLocal: Math.abs(body.amountLocal),
-                  currencyCode: corpCurrencyCode,
-                  anchorAmount: addedAnchor,
-                  turn: currentTurn,
-                  createdAt: now,
-                  sectorId: sector._id,
-                  sectorType: sector.sectorType,
-                  units: 0,
-                  meta: { topUp: true, orderIndex: body.orderIndex },
-                },
-                { atomic: true }
-              );
-            },
-            site: {
-              filter: { _id: sector._id, ...queueCasFilter(sector) },
-              update: { $set: { buildQueue: nextQueue, updatedAt: now } },
-            },
-          });
-          if (!toppedUp) {
-            return errorResponse(
-              409,
-              "The build queue or treasury changed. Refresh and try again."
-            );
-          }
-          void logEconomicAction(db, {
-            characterId: actorCharacterId,
-            userId: auth.user.userId,
-            actionType: "buildCapacity",
-            targetState: sector.stateId,
-            turn: currentTurn,
-            characterName: corporation.name,
-            countryId,
-            corpCashCostAnchor: addedAnchor,
-            currencyCode: resolveCorpLiquidCurrencyCode(corporation),
-            result: {
-              success: true,
-              message: `Added material escrow to ${sector.sectorType} build order #${body.orderIndex + 1} in ${sector.stateId}`,
-              fundsChange: -body.amountLocal,
-            },
-          }).catch(() => {});
-          invalidateSectorSnapshotCache(db);
-          return NextResponse.json({
-            success: true,
-            orderIndex: body.orderIndex,
-            addedLocal: body.amountLocal,
-            addedAnchor: Math.round(addedAnchor),
-            escrowAnchor: Math.round(updatedOrder.escrowAnchor ?? 0),
-            awaitingFunding: updatedOrder.awaitingFunding === true,
             constructionInProgressAnchor: Math.round(cipTotal(nextQueue, currentTurn)),
           });
         }
@@ -1000,12 +883,8 @@ export async function placeCapacityBuild(
     ? commodityDominanceFor(commodityDominanceCtx, units)
     : null;
 
-  const [[buildPriceScale, capexLiveBom], lawCapexBuildCostMult] = await Promise.all([
-    loadBuildPricingContexts(db, batchContext, batchConfig, {
-      currentTurn,
-      eraUnitScale,
-      countryId,
-    }),
+  const [buildPriceScale, lawCapexBuildCostMult] = await Promise.all([
+    loadBuildPriceScale(db, batchContext, batchConfig),
     loadBuildCapexMultiplier(
       db,
       countryId,
@@ -1014,7 +893,6 @@ export async function placeCapacityBuild(
       corporation.countryId !== countryId
     ),
   ]);
-  const liveBomPriceIndex = capexLiveBom.liveBomPriceIndexOf(sector.sectorType);
 
   // Measure the largest incumbent's local share in this (state, sector) cell
   // so non-dominant challengers receive the challenger build-cost discount.
@@ -1068,8 +946,6 @@ export async function placeCapacityBuild(
     techGrowthCostMultiplier: techBuildCostMultiplier,
     techDominanceShield,
     buildPriceScale,
-    liveBomPriceIndex,
-    liveBomShare: capexLiveBom.liveBomShare,
     lawCapexBuildCostMult,
   });
   // Base build time is shortened by tech, then scaled sublinearly by total site
@@ -1084,19 +960,7 @@ export async function placeCapacityBuild(
     plantUnits,
     queuedUndeliveredUnits: queuedUndeliveredUnitsTotal(buildQueue, currentTurn),
   });
-  const materialInit =
-    capexLiveBom.materialCapexEnabled && !input.financing
-      ? materialBuildOrderFromCost({
-          sectorType: sector.sectorType,
-          unitsOrdered: units,
-          plantUnits,
-          buildTurns,
-          cost,
-          livePrices: capexLiveBom.livePrices,
-          eraUnitScale,
-        })
-      : null;
-  const orderCostAnchor = materialInit ? materialInit.costPaidAnchor : cost.totalAnchor;
+  const orderCostAnchor = cost.totalAnchor;
   const corpFxRate = await loadBuildCorpFxRate(db, corporation, batchContext);
   const spread = corpToSectorCountrySpread(corporation, countryId, orderCostAnchor);
   const totalCostAnchor = orderCostAnchor + spread.spreadAnchor;
@@ -1229,19 +1093,8 @@ export async function placeCapacityBuild(
       acumenMultiplier: Math.round(cost.acumenMultiplier * 1000) / 1000,
       techMultiplier: Math.round(cost.techMultiplier * 1000) / 1000,
       hostPriceMultiplier: Math.round(cost.hostPriceMultiplier * 1000) / 1000,
-      liveBomMultiplier: Math.round(cost.liveBomMultiplier * 1000) / 1000,
-      materialCostAnchor: Math.round(
-        materialInit ? materialInit.quotedLiveBomCostAnchor : cost.materialCostAnchor
-      ),
+      materialCostAnchor: Math.round(cost.materialCostAnchor),
       nonMaterialFeesAnchor: Math.round(cost.nonMaterialFeesAnchor),
-      ...(materialInit
-        ? {
-            materialCapexEnabled: true,
-            escrowAnchor: Math.round(materialInit.initialEscrowAnchor),
-            escrowBufferAnchor: Math.round(materialInit.escrowBufferAnchor),
-            escrowBufferRate: CAPEX_ESCROW_BUFFER_RATE,
-          }
-        : {}),
       buildTurns,
       onlineTurn: currentTurn + buildTurns,
     });
@@ -1256,9 +1109,7 @@ export async function placeCapacityBuild(
     // refundable capital, so it stays out of the order's paid cost (and out
     // of CIP and the cancellation refund base).
     costPaidAnchor: orderCostAnchor,
-    materialBudgetAnchor: materialInit
-      ? materialInit.materialBudgetAnchor
-      : cost.materialCostAnchor,
+    materialBudgetAnchor: cost.materialCostAnchor,
     startTurn: currentTurn,
     onlineTurn: currentTurn + buildTurns,
     // Deliver the capacity a slice per turn across the build window rather than
@@ -1267,7 +1118,6 @@ export async function placeCapacityBuild(
     smooth: true,
     deliveryBaseFraction: 0,
     ...(wholePlants ? { plantUnits } : {}),
-    ...(materialInit ? toMaterialBuildOrderFields(materialInit) : {}),
   };
   if (input.financing) {
     if (reserveCheck && reserveQuote && !reserveCheck.ok && !input.overrideOperatingReserve) {
@@ -1464,12 +1314,6 @@ export async function placeCapacityBuild(
       units,
       costAnchor: Math.round(orderCostAnchor),
       chargedAnchor: Math.round(totalCostAnchor),
-      ...(materialInit
-        ? {
-            materialCapexEnabled: true,
-            escrowAnchor: Math.round(materialInit.initialEscrowAnchor),
-          }
-        : {}),
       ...(newSite ? { newSiteId: sector._id.toHexString() } : {}),
       onlineTurn: order.onlineTurn,
       constructionInProgressAnchor: Math.round(cipTotal(nextQueue, currentTurn)),

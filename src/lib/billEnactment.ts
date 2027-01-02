@@ -64,7 +64,7 @@ import { seedFomcBoards } from "@/lib/centralBank/seedFomcBoard";
 import { scrutinyAfterRevocation } from "@/lib/centralBank/independence";
 import { createSystemNewsPost } from "@/lib/news";
 import { validateFederalBudgetImpact } from "@/lib/budget/validation";
-import { triggerDebtCeilingCrisis } from "@/lib/budget/debt";
+import { startDebtCeilingCrisis } from "@/lib/crises/debtCeilingCrisis";
 import { recordEnactedLaw } from "@/lib/budget/enactedLaws";
 import { sendCountryGameEvent, DISCORD_COLORS } from "@/lib/discordWebhooks";
 import { generateDiscordEventCard } from "@/lib/discord/eventCard";
@@ -275,8 +275,8 @@ export async function onBillEnacted(
   // validation here and persist its outcome on the bill instead of letting the
   // timer paths silently skip it. The national gate is WARN-ONLY by design —
   // sovereign deficit spending is a deliberate lane — so validation never
-  // blocks enactment; a debt-ceiling breach arms the debt-ceiling crisis
-  // (idempotent upsert, so the manual-sign path's own trigger is harmless).
+  // blocks enactment; a debt-ceiling breach starts the
+  // debt ceiling crisis.
   if (isNationalBill && (bill.legislationTypeId || bill.provisions?.length)) {
     try {
       const budgetCountryId = inferCountryIdFromStateId(stateId) as CountryId;
@@ -300,11 +300,7 @@ export async function onBillEnacted(
         }
       );
       if (validation.warning === "DEBT_CEILING_EXCEEDED") {
-        const budgetGateGameState = await gameStateCollection(db).findOne({ _id: "current" });
-        await triggerDebtCeilingCrisis(
-          db,
-          budgetGateGameState?.currentYear ?? new Date().getFullYear()
-        );
+        await startDebtCeilingCrisis(db, budgetCountryId, currentTurn);
       }
     } catch (err) {
       // Validation is advisory on the national lane — never block enactment.

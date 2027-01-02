@@ -41,6 +41,7 @@ import type { FederalBudget } from "@/lib/db/types/budget";
 import type { Corporation } from "@/lib/db/types/corporation";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import { sovereignCreditSpreadPp } from "@/lib/bonds/rules/sovereignCreditSpread";
+import { lawLever } from "@/lib/resetLegislation/rules/lawLevers";
 import {
   consolidateSovereignTranches,
   planSovereignTranches,
@@ -68,7 +69,6 @@ import { readPoolForPrimary } from "@/lib/bonds/primaryMarket";
 import {
   existingPrimarySettlementKeys,
   loadPrimaryAccounting,
-  poolCashPerFace,
   primarySettlementExists,
   primaryDocumentId,
 } from "./sovereignPrimarySettlement";
@@ -210,6 +210,8 @@ function buildSovereignBondDoc(params: {
   democraticSpreadPp?: number;
   /** Existing sovereign credit-tier premium in percentage points. */
   issuerRiskSpreadPp?: number;
+  /** Budget and debt framework law spread in percentage points. */
+  lawSpreadPp?: number;
   /**
    * Explicit home currency (usually the budget's `currencyCode`). Preferred
    * over the era-blind map fallback, so 2027 euro members issue in EUR.
@@ -225,7 +227,8 @@ function buildSovereignBondDoc(params: {
     primeRate,
     maturityTurns,
     (params.credibilitySpreadPp ?? 0) + (params.democraticSpreadPp ?? 0),
-    params.issuerRiskSpreadPp ?? 0
+    params.issuerRiskSpreadPp ?? 0,
+    params.lawSpreadPp ?? 0
   );
 
   const bondDoc: Omit<Bond, "_id"> = {
@@ -316,6 +319,7 @@ async function issueSovereignBondSeries(
     countryCorporation,
     currencyCode: budget.currencyCode,
     issuerRiskSpreadPp: sovereignCreditSpreadPp(currentSovereignCreditRating(budget, turn)),
+    lawSpreadPp: lawLever(budget.lawLevers, "bondSpreadPp"),
     // B4: a discredited central bank makes its government borrow dearer. No
     // bank document means no scrutiny to read, so the spread is 0, not a guess.
     credibilitySpreadPp: centralBank ? sovereignCredibilitySpread(centralBank.chairInfamy ?? 0) : 0,
@@ -382,8 +386,8 @@ export async function issueDepositInsuranceBackstopBond(
 /**
  * Issue a sovereign bond series against the currency bond pool to cover a
  * Treasury cash shortfall on a legislative stimulus checks disbursement.
- * Uses the caller's pre-computed book face amount (already adjusted for
- * fiscalScale poolCashPerFace when active) and never monetizes via central bank.
+ * Uses the caller's pre-computed book face amount and never
+ * monetizes via central bank.
  */
 export async function issueStimulusChecksShortfallBond(
   db: Db,
@@ -797,6 +801,7 @@ export async function issueScheduledSovereignBondSeries(
         primeRate,
         countryCorporation,
         issuerRiskSpreadPp: sovereignCreditSpreadPp(currentSovereignCreditRating(budgetDoc, turn)),
+        lawSpreadPp: lawLever(budgetDoc.lawLevers, "bondSpreadPp"),
         democraticSpreadPp,
       });
       bondDocs.push(bondDoc);
@@ -859,9 +864,7 @@ export async function issueScheduledSovereignBondSeries(
       });
       if (fallbackPool) {
         fallbackPool.cashLocal -=
-          funded.reduce((sum, bond) => sum + bond.publicFloat, 0) *
-          BOND_UNIT_FACE_VALUE *
-          poolCashPerFace(accounting, plan.countryId);
+          funded.reduce((sum, bond) => sum + bond.publicFloat, 0) * BOND_UNIT_FACE_VALUE;
       }
       issuancesCreated += funded.length;
     }
@@ -909,7 +912,7 @@ function buildScheduledCurrencyWavePlan(
     let annualCoupon = 0;
     let requested = 0;
     let placedTotal = 0;
-    const price = BOND_UNIT_FACE_VALUE * poolCashPerFace(accounting, countryId);
+    const price = BOND_UNIT_FACE_VALUE;
     const quotedOpening = cash;
     const funded = args.bondDocs.map((doc, index): Bond => {
       const requestedUnits = Math.floor(doc.totalIssued / BOND_UNIT_FACE_VALUE);
@@ -942,8 +945,7 @@ function buildScheduledCurrencyWavePlan(
     closing -= poolCash;
     total += poolCash;
     // The following country quotes from the same sequence of pool balances as the serial pass.
-    cash =
-      quotedOpening - placedTotal * BOND_UNIT_FACE_VALUE * poolCashPerFace(accounting, countryId);
+    cash = quotedOpening - placedTotal * BOND_UNIT_FACE_VALUE;
     const member = poolPrimaryBatchMember(
       {
         key,

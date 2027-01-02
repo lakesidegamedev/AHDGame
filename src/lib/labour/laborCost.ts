@@ -207,7 +207,7 @@ export function buildUnionsBannedByCountry(
  * pays up (lower profit now, buys labor peace + local goodwill later).
  */
 export const WAGE_LEVEL_MIN = 0.8;
-export const WAGE_LEVEL_MAX = 1.5;
+export const WAGE_LEVEL_MAX = 2.5;
 export const WAGE_LEVEL_DEFAULT = 1.0;
 
 /** Clamp a requested wage level into [WAGE_LEVEL_MIN, WAGE_LEVEL_MAX]; non-finite → default. */

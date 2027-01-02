@@ -11,6 +11,7 @@ function corp(opts: {
   formalized?: boolean;
   parentPct?: number; // % held by a corporate holder (controllerId)
   floorSetter?: ObjectId | null;
+  autoFundSetter?: ObjectId | null;
 }): Corporation {
   const total = 10_000_000;
   const shareholders = opts.parentPct
@@ -23,6 +24,15 @@ function corp(opts: {
     subsidiaryFormalizedAtTurn: opts.formalized ? 10 : undefined,
     parentDividendFloorPct: opts.floorSetter !== undefined ? 8 : undefined,
     parentDividendFloorSetByCorpId: opts.floorSetter ?? undefined,
+    parentAutoFund:
+      opts.autoFundSetter !== undefined
+        ? {
+            setByCorpId: opts.autoFundSetter ?? undefined,
+            enabled: true,
+            mode: "fixed",
+            fixedAmount: 100,
+          }
+        : undefined,
   } as any as Corporation;
 }
 
@@ -93,5 +103,39 @@ describe("cleanupZombieSubsidiaries", () => {
     const plain = corp({ parentPct: 60 });
     const cleared = await cleanupZombieSubsidiaries(db as unknown as Db, [plain], new Date());
     expect(cleared).toBe(0);
+  });
+
+  it("clears a stale auto-fund rule whose setter no longer controls", async () => {
+    const staleAutoFund = corp({
+      formalized: true,
+      parentPct: 60,
+      floorSetter: controllerId,
+      autoFundSetter: new ObjectId(),
+    });
+    const cleared = await cleanupZombieSubsidiaries(
+      db as unknown as Db,
+      [staleAutoFund],
+      new Date()
+    );
+    expect(cleared).toBe(1);
+
+    const unset = (bulkOps[0] as any).updateOne.update.$unset;
+    expect(unset).toHaveProperty("parentAutoFund");
+    expect(unset).not.toHaveProperty("parentDividendFloorPct");
+    expect(unset).not.toHaveProperty("subsidiaryFormalizedAtTurn");
+  });
+
+  it("keeps a valid auto-fund rule, and clears it when control is lost entirely", async () => {
+    const healthy = corp({ formalized: true, parentPct: 60, autoFundSetter: controllerId });
+    expect(await cleanupZombieSubsidiaries(db as unknown as Db, [healthy], new Date())).toBe(0);
+    expect(db.collection("corporations").bulkWrite).not.toHaveBeenCalled();
+
+    const zombie = corp({ formalized: true, parentPct: 30, autoFundSetter: controllerId });
+    const cleared = await cleanupZombieSubsidiaries(db as unknown as Db, [zombie], new Date());
+    expect(cleared).toBe(1);
+
+    const unset = (bulkOps[0] as any).updateOne.update.$unset;
+    expect(unset).toHaveProperty("parentAutoFund");
+    expect(unset).toHaveProperty("subsidiaryFormalizedAtTurn");
   });
 });

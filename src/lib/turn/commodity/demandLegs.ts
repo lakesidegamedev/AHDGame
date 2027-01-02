@@ -9,8 +9,6 @@ import type { CurrencyCode } from "@/lib/constants/currencies";
 import { readCorpEconomicAnchor } from "@/lib/currency/corpEconomyFields";
 import {
   COMMODITY_TYPES,
-  DEMOGRAPHIC_CONSUMER_COMMODITIES,
-  DEMOGRAPHIC_UPLIFT_PCT,
   FINANCIAL_NEUTRAL_RATE,
   FINANCIAL_RATE_GDP_FRACTION,
   FOOD_RATE_GDP_FRACTION,
@@ -22,7 +20,6 @@ import {
   calibrationMultiplier,
   computeLatentFinancialDemand,
   countryCommodityDemandMultiplier,
-  demographicWealthMultiplier,
   govtSpendForCategory,
   type CommodityType,
 } from "@/lib/constants/commodities";
@@ -113,37 +110,6 @@ export function applyAdvertisingDemand(
 
     // Distribute to HQ state so state-level margins reflect real demand
     ensureStateLedger(byState, stateId).get("advertising")!.demand += units;
-  }
-}
-
-/**
- * Demographics as a 4th demand source: income demographics consume every
- * commodity EXCEPT raw extractables as a proportional uplift of existing
- * demand, scaling with population and wealth. Shock-free by construction.
- */
-export function applyDemographicsUplift(
-  allStates: Pick<State, "_id" | "gdp" | "population">[],
-  global: GlobalLedger,
-  byState: StateLedger
-): void {
-  const stateById = new Map(allStates.map((s) => [s._id, s]));
-  for (const [stateId, stateMap] of byState) {
-    const st = stateById.get(stateId);
-    const population = st?.population ?? 0;
-    const gdp = st?.gdp ?? 0;
-    if (population <= 0) continue;
-    const wealthMult = demographicWealthMultiplier(gdp, population);
-    for (const commodity of DEMOGRAPHIC_CONSUMER_COMMODITIES) {
-      const bal = stateMap.get(commodity);
-      const existing = bal?.demand ?? 0;
-      if (existing <= 0) continue;
-      // Proportional uplift of existing demand — shock-free, and scales with
-      // population/GDP (existing demand does) plus wealth (richer consume more).
-      const uplift = existing * DEMOGRAPHIC_UPLIFT_PCT * wealthMult;
-      if (uplift <= 0) continue;
-      bal!.demand += uplift;
-      global.get(commodity)!.demand += uplift;
-    }
   }
 }
 

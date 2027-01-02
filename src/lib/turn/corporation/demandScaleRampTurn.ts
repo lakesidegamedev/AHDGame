@@ -609,22 +609,17 @@ export function applyHouseholdSpendingPowerAndRamp(input: {
       },
     ])
   );
-  const guard = input.env.pensionSupportGuardEnabled === true;
   const pensions = new Map<string, number>();
-  if (guard) {
-    for (const row of input.pensionTransfers ?? []) {
-      pensions.set(row.walletId, (pensions.get(row.walletId) ?? 0) + row.amount);
-    }
+  for (const row of input.pensionTransfers ?? []) {
+    pensions.set(row.walletId, (pensions.get(row.walletId) ?? 0) + row.amount);
   }
-  const adjustments = guard
-    ? new Map(
-        Array.from(
-          input.householdWallets.values(),
-          ({ accountId }) =>
-            [accountId, { multiplier: 1, protectedPension: pensions.get(accountId) ?? 0 }] as const
-        )
-      )
-    : undefined;
+  const adjustments = new Map(
+    Array.from(
+      input.householdWallets.values(),
+      ({ accountId }) =>
+        [accountId, { multiplier: 1, protectedPension: pensions.get(accountId) ?? 0 }] as const
+    )
+  );
   const legacyUninsuredByState = new Map<string, number | undefined>();
   for (const w of input.householdWallets.values()) {
     legacyUninsuredByState.set(

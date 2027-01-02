@@ -26,6 +26,7 @@ import { processPriorityRegionDecay } from "@/lib/turn/politicalStrength/priorit
 import { processSupportDecay } from "@/lib/elections/campaigns/supportDecay";
 import { processSupportAccrualTick } from "@/lib/elections/campaigns/supportAccrual";
 import { resolveExpiredDisbandVotes } from "@/lib/turn/coalitionDisbandCheck";
+import { processCaretakerPartyChairs } from "@/lib/parties/caretakerChairTurn";
 
 import { runParallelPhases } from "@/simulation/engine/turnPhaseRuntime";
 import type { TurnPhaseAdapter } from "@/simulation/engine/types";
@@ -162,6 +163,23 @@ export function getDemographicsAndPartySetupPhases(): TurnPhaseAdapter[] {
           phaseResults.partyActions = {
             totalActionsGenerated: partyActionResults.totalActionsGenerated,
           };
+        }
+
+        // NPP caretaker chairs (suggestion 529): seat, vote, answer coalition
+        // business and, in a post-election window, start coalitions.
+        const caretakerChairResult = await runtime.runPhase("nppCaretakerPartyChairs", () =>
+          processCaretakerPartyChairs(db, newTurn, gameNow)
+        );
+        if (
+          caretakerChairResult &&
+          (caretakerChairResult.seated > 0 ||
+            caretakerChairResult.proposalVotesCast > 0 ||
+            caretakerChairResult.inviteResponses > 0 ||
+            caretakerChairResult.priorityVotesCast > 0 ||
+            caretakerChairResult.disbandVotesCast > 0 ||
+            caretakerChairResult.coalitionsCreated > 0)
+        ) {
+          phaseResults.nppCaretakerPartyChairs = caretakerChairResult;
         }
 
         // Phase 6: expire stale charters BEFORE emptyPartyCleanup so the

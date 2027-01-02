@@ -1,3 +1,4 @@
+import type { MonopolyChargeTotals } from "@/lib/corporations/rules/monopolyChargeReceipts";
 import { buildTurnSectorRedistribution } from "./turnSectorRedistribution";
 import type { SectorTaxAssessment } from "@/lib/corporations/rules/sectorTaxes";
 import type { UniversalTaxAccumulatorByCountry } from "./universalTaxTurn";
@@ -309,6 +310,7 @@ function prepareProcessSectors(
   const foreignIncomeByOperatingState = new Map<string, number>();
   // O1c (design §5): paid growth cost per operating state → region capital stock.
   const growthInvestmentByOperatingState = new Map<string, number>();
+  const monopolyChargeByCountry: MonopolyChargeTotals = new Map();
   const universalTaxByCountry: UniversalTaxAccumulatorByCountry = new Map();
   return {
     kind: "context" as const,
@@ -344,6 +346,7 @@ function prepareProcessSectors(
       fundedProfitHistory,
       fundedResults,
       growthInvestmentByOperatingState,
+      monopolyChargeByCountry,
       internalSupplyResults,
       labourDemandWageIndexByState,
       lookups,

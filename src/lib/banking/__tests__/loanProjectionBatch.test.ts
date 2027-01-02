@@ -78,13 +78,13 @@ describe("batched loan projection acknowledgements", () => {
     expect(f.memory.collection("corporations").docs[0].completed).toBe(1);
   });
 
-  it("stops at a failed loan guard and retains earlier progress for recovery", async () => {
+  it("retains every delivered loan when a sibling guard fails and recovers the rest", async () => {
     const f = fixture();
     await f.db
       .collection("bankLoans")
       .updateOne({ _id: "loan-1" as never }, { $set: { status: "closed" } });
     expect((await settleTransition(f.db, f.transition)).status).toBe("partial");
-    expect(f.memory.collection("bankLoans").docs.map((loan) => loan.paid)).toEqual([10, 0, 0]);
+    expect(f.memory.collection("bankLoans").docs.map((loan) => loan.paid)).toEqual([10, 0, 10]);
     expect(f.memory.collection("corporations").docs[0].completed).toBe(0);
     await f.db
       .collection("bankLoans")

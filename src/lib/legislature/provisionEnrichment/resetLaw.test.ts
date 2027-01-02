@@ -48,11 +48,14 @@ describe("resolveResetLawProvision", () => {
 
   it("exposes every snapshotted metric and the proposal-time budget comparison", () => {
     expect(resolveResetLawProvision(provision)).toMatchObject({
+      legislationTypeName: "Effective health coverage",
+      effectDirection: -1,
+      directionLabel: "Left",
       economic: -5,
       metricEffects: [
-        { metric: "Effective health coverage", favorableNormalizedDelta: 0.45 },
-        { metric: "Care affordability", favorableNormalizedDelta: 0.45 },
-        { metric: "Preventable mortality", favorableNormalizedDelta: 0.45 },
+        { metric: "Effective health coverage", favorableNormalizedDelta: 0.42 },
+        { metric: "Care affordability", favorableNormalizedDelta: 0.42 },
+        { metric: "Preventable mortality", favorableNormalizedDelta: 0.42 },
       ],
       fiscal: {
         currencyCode: "USD",
@@ -62,6 +65,35 @@ describe("resolveResetLawProvision", () => {
         transitionCost: 4_000_000,
       },
     });
+  });
+
+  it("compares live proposed against live current when retuned and attaches lever notes for national levers", () => {
+    const retuned = resolveResetLawProvision({
+      ...provision,
+      primaryMetricEffectsSnapshot: [
+        { metricId: "16", favorableNormalizedPoints: 0.1 },
+        { metricId: "17", favorableNormalizedPoints: 0.1 },
+        { metricId: "19", favorableNormalizedPoints: 0.1 },
+      ],
+    });
+    expect(retuned.metricEffects).toEqual([
+      { metric: "Effective health coverage", favorableNormalizedDelta: 0.42 },
+      { metric: "Care affordability", favorableNormalizedDelta: 0.42 },
+      { metric: "Preventable mortality", favorableNormalizedDelta: 0.42 },
+    ]);
+
+    const customs = resolveResetLawProvision({
+      ...provision,
+      familyId: "L07",
+      choice: "far_right",
+      currentChoiceSnapshot: "center",
+      reviewedOption: { ...provision.reviewedOption, familyId: "L07", choice: "far_right" },
+    });
+    expect(customs.effectDirection).toBe(1);
+    expect(customs.directionLabel).toBe("Right");
+    expect(customs.leverNote).toBe(
+      "Shipping cost on imports: 20% lower than now, within 12 turns."
+    );
   });
 
   it.each(["national", "regional"] as const)("exposes both privacy leans on %s bills", (scope) => {

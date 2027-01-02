@@ -1,5 +1,6 @@
 import { type Db } from "mongodb";
 import { boundSession } from "@/lib/db/sessionDb";
+import { substepMarker } from "@/lib/observability/phaseSubsteps";
 
 import type { FederalBudget, FundedSovereignCouponClaim } from "@/lib/db/types/budget";
 import type { ResetTreasuryCashTarget } from "@/lib/resetFinance/treasuryTarget";
@@ -36,13 +37,26 @@ export interface SovereignCouponClaimRecord {
   lastPartialAmountLocal?: number;
   /** Local cash paid in the final installment that settled a partially-paid claim. */
   finalInstallmentLocal?: number;
-  /** Frozen fiscal scale locked when a claim begins partial paydowns under stage 3. */
-  paidScale?: number;
   /** Written by the settlement journal while it publishes to this record; never set here. */
   pendingSettlementProjection?: unknown;
 }
 
 export const OPEN_CLAIM = { settledTurn: { $exists: false } };
+
+export const SOVEREIGN_COUPON_CLAIMS_DUE_AMOUNT_INDEX = {
+  collection: "sovereignCouponClaims",
+  keys: {
+    budgetId: 1,
+    settledTurn: 1,
+    "claim.dueTurn": 1,
+    order: 1,
+    "claim.amountLocal": 1,
+  },
+  options: {
+    name: "sovereignCouponClaims_budget_settled_due_amount",
+    background: true,
+  },
+} as const;
 
 export let claimIndexReady: Promise<unknown> | null = null;
 
@@ -60,6 +74,12 @@ export function sovereignCouponClaimStore(db: Db) {
     store.createIndex(
       { budgetId: 1, settledTurn: 1, "claim.dueTurn": 1, order: 1 },
       { name: "sovereignCouponClaims_budget_settled_due", background: true }
+    ),
+    // ESR index for capped open-claim loads: keeps dueTurn/order order while
+    // filtering claim.amountLocal in the index without fetching skipped rows.
+    store.createIndex(
+      SOVEREIGN_COUPON_CLAIMS_DUE_AMOUNT_INDEX.keys,
+      SOVEREIGN_COUPON_CLAIMS_DUE_AMOUNT_INDEX.options
     ),
     // The cash bound is the predicate that decides which claims a pass can act
     // on at all. In the index it is one range per budget instead of a fetch of
@@ -126,43 +146,58 @@ export interface OpenClaimBudgetSummaryRow {
 export const finiteNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
 
+const OPEN_COUPON_BOUNDS_CHUNK_SIZE = 50;
+const RECEIPT_CLAIM_IDS_PER_QUERY = 5_000;
+
+async function readOpenCouponBoundsChunk(
+  claims: ReturnType<typeof sovereignCouponClaimStore>,
+  chunk: string[]
+): Promise<OpenClaimBudgetSummaryRow[]> {
+  const probes = chunk.flatMap((budgetId) =>
+    ["claim.dueTurn", "claim.amountLocal"].map((field) => [
+      { $match: { budgetId, ...OPEN_CLAIM } },
+      { $sort: { [field]: 1 } },
+      { $limit: 1 },
+    ])
+  );
+  // A null or missing field sorts first but $min skips it. Signal an
+  // incomplete candidate with a nonfinite lower bound so the grouped
+  // fallback below can still find the first non-null value.
+  return claims
+    .aggregate<OpenClaimBudgetSummaryRow>([
+      ...probes[0],
+      ...probes.slice(1).map((pipeline) => ({
+        $unionWith: { coll: "sovereignCouponClaims", pipeline },
+      })),
+      {
+        $group: {
+          _id: "$budgetId",
+          firstDueTurn: { $min: { $ifNull: ["$claim.dueTurn", Number.NEGATIVE_INFINITY] } },
+          smallestAmountLocal: {
+            $min: { $ifNull: ["$claim.amountLocal", Number.NEGATIVE_INFINITY] },
+          },
+        },
+      },
+    ])
+    .toArray();
+}
+
 /** These bounds depend only on the stored queue, never on this turn's tax receipts. */
 export async function readOpenCouponBounds(db: Db, budgetIds: string[]) {
   if (!budgetIds.length) return [];
   const claims = sovereignCouponClaimStore(db);
   const ids = [...new Set(budgetIds)];
   // Each budget has one index ordered by due turn and another by amount.
-  // Read just the first open entry in each order. Keep both probes in one
-  // command and cap the number of indexed probes at 100. MongoDB
-  // does not allow $unionWith in a transaction.
-  if (!boundSession(db) && ids.length <= 50) {
-    const probes = ids.flatMap((budgetId) =>
-      ["claim.dueTurn", "claim.amountLocal"].map((field) => [
-        { $match: { budgetId, ...OPEN_CLAIM } },
-        { $sort: { [field]: 1 } },
-        { $limit: 1 },
-      ])
-    );
-    // A null or missing field sorts first but $min skips it. Signal an
-    // incomplete candidate with a nonfinite lower bound so the grouped
-    // fallback below can still find the first non-null value.
-    const bounds = await claims
-      .aggregate<OpenClaimBudgetSummaryRow>([
-        ...probes[0],
-        ...probes.slice(1).map((pipeline) => ({
-          $unionWith: { coll: "sovereignCouponClaims", pipeline },
-        })),
-        {
-          $group: {
-            _id: "$budgetId",
-            firstDueTurn: { $min: { $ifNull: ["$claim.dueTurn", Number.NEGATIVE_INFINITY] } },
-            smallestAmountLocal: {
-              $min: { $ifNull: ["$claim.amountLocal", Number.NEGATIVE_INFINITY] },
-            },
-          },
-        },
-      ])
-      .toArray();
+  // Read just the first open entry in each order, keeping each command capped
+  // at 100 indexed probes. MongoDB does not allow $unionWith in a transaction.
+  if (!boundSession(db)) {
+    const chunks: string[][] = [];
+    for (let i = 0; i < ids.length; i += OPEN_COUPON_BOUNDS_CHUNK_SIZE) {
+      chunks.push(ids.slice(i, i + OPEN_COUPON_BOUNDS_CHUNK_SIZE));
+    }
+    const bounds = (
+      await Promise.all(chunks.map((chunk) => readOpenCouponBoundsChunk(claims, chunk)))
+    ).flat();
     if (
       bounds.every((row) => finiteNumber(row.firstDueTurn) && finiteNumber(row.smallestAmountLocal))
     )
@@ -196,8 +231,10 @@ export async function loadSovereignCouponSettlementPrefetch(
     resetTreasuryTargets?: ReadonlyMap<string, ResetTreasuryCashTarget>;
   }
 ): Promise<SovereignCouponSettlementPrefetch> {
+  const steps = substepMarker();
   const budgetIds = input.budgets.map((budget) => String(budget._id));
   const summaryRows = await (input.openingBounds ?? readOpenCouponBounds(db, budgetIds));
+  steps.mark("budgets.prepare.bounds");
 
   const budgetsWithOpenClaims = new Set<string>();
   const cashLocalByBudget = new Map<string, number>();
@@ -254,15 +291,20 @@ export async function loadSovereignCouponSettlementPrefetch(
         .find(
           {
             $or: [
-              // Keep recovery outside the per-budget windows. Mongo can
-              // then select an index for each branch of this one read.
-              ...(windows.length ? [{ kind, $or: windows }] : []),
+              // Flatten per-budget windows to top-level clauses so Mongo can
+              // select an index per branch instead of scanning under a nested $or.
+              ...windows.map((window) => ({ kind, ...window })),
               { kind, status: "partial" },
               { kind, projectionsCompletedAt: { $exists: false } },
-              // Legacy receipts can lack a kind or a top-level turn.
+              // Legacy receipts without kind or turn stay reachable via status
+              // and turn indexes instead of walking every batch _id.
               {
+                status: { $in: ["open", "partial"] },
                 _id: { $gte: "sovereign-coupon-batch:", $lt: "sovereign-coupon-batch;" },
-                $or: [{ kind: { $exists: false } }, { turn: { $exists: false } }],
+              },
+              {
+                turn: null,
+                _id: { $gte: "sovereign-coupon-batch:", $lt: "sovereign-coupon-batch;" },
               },
             ],
           },
@@ -270,6 +312,7 @@ export async function loadSovereignCouponSettlementPrefetch(
         )
         .toArray()
     : [];
+  steps.mark("budgets.prepare.batchRows");
   const budgetSet = new Set(budgetIds);
   const candidates = batchRows.flatMap((row) => {
     const budgetId = row._id.slice("sovereign-coupon-batch:".length, row._id.lastIndexOf(":"));
@@ -282,11 +325,23 @@ export async function loadSovereignCouponSettlementPrefetch(
   const receiptIds = new Set(input.receiptClaimIds);
   const batchClaimIds = new Set(candidates.flatMap(({ claimIds }) => claimIds));
   const ids = [...new Set([...receiptIds, ...batchClaimIds])];
-  const receiptRows = ids.length
-    ? await sovereignCouponClaimStore(db)
-        .find({ _id: { $in: ids }, ...OPEN_CLAIM }, { projection: { _id: 1, budgetId: 1 } })
-        .toArray()
-    : [];
+  const receiptRows: Array<{ _id: string; budgetId: string }> = [];
+  if (ids.length > 0) {
+    const store = sovereignCouponClaimStore(db);
+    const chunks: string[][] = [];
+    for (let i = 0; i < ids.length; i += RECEIPT_CLAIM_IDS_PER_QUERY) {
+      chunks.push(ids.slice(i, i + RECEIPT_CLAIM_IDS_PER_QUERY));
+    }
+    const chunkResults = await Promise.all(
+      chunks.map((chunk) =>
+        store
+          .find({ _id: { $in: chunk }, ...OPEN_CLAIM }, { projection: { _id: 1, budgetId: 1 } })
+          .toArray()
+      )
+    );
+    for (const rows of chunkResults) receiptRows.push(...rows);
+  }
+  steps.mark("budgets.prepare.receiptRows");
   const receiptClaimIdsByBudget = new Map<string, Set<string>>();
   const openBatchClaimIdsByBudget = new Map<string, Set<string>>();
   const indexClaim = (index: Map<string, Set<string>>, budgetId: string, id: string) => {

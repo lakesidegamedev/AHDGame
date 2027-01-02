@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { resetLawFamilyById } from "../catalog";
-import { familyMetricEffects, familyMetricIds } from "./familyMetricEffects";
+import { familyMetricEffects, familyMetricIds, LAW_POSITIONS } from "./familyMetricEffects";
 
 function scoreFor(familyId: string, choice: string, metricId: string): number {
   const family = resetLawFamilyById(familyId)!;
@@ -10,6 +10,7 @@ function scoreFor(familyId: string, choice: string, metricId: string): number {
 
 describe("familyMetricEffects", () => {
   const jobsInsurance = resetLawFamilyById("L02")!;
+  const diplomacy = resetLawFamilyById("L54")!;
 
   it("adds separately authored metrics without changing the shared strength", () => {
     const effects = familyMetricEffects(jobsInsurance, "far_left")!;
@@ -20,6 +21,17 @@ describe("familyMetricEffects", () => {
 
   it("has no answer for a choice without a program", () => {
     expect(familyMetricEffects(jobsInsurance, "leave_to_states")).toBeNull();
+  });
+
+  it("wires diplomacy (L54) to strategic supply security across all five stances", () => {
+    expect(familyMetricIds(diplomacy)).toContain("58");
+    for (const position of LAW_POSITIONS) {
+      const effects = familyMetricEffects(diplomacy, position);
+      expect(effects).not.toBeNull();
+      expect(effects!.some((effect) => effect.metricId === "58")).toBe(true);
+    }
+    expect(scoreFor("L54", "far_left", "58")).toBeGreaterThan(scoreFor("L54", "far_right", "58"));
+    expect(familyMetricEffects(diplomacy, "leave_to_states")).toBeNull();
   });
 
   it("uses perMetricResponses for genuine two-sided tradeoffs across ideologies", () => {

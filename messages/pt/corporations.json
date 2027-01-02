@@ -156,6 +156,24 @@
         "indexedSummary": "Preço de mercado {percent}"
       }
     },
+    "subsidiaryAutoFund": {
+      "title": "Financiamento automático",
+      "intro": "Envia dinheiro para esta subsidiária automaticamente uma vez por turno, diretamente do caixa da matriz.",
+      "enable": "Ativar o financiamento automático",
+      "modeLabel": "Valor",
+      "fixedMode": "Valor fixo por turno",
+      "profitShareMode": "Fatia do lucro da matriz",
+      "fixedAmountLabel": "Valor por turno (moeda da matriz)",
+      "profitShareLabel": "Fatia do lucro (%)",
+      "profitHint": "Baseada no lucro líquido da matriz no turno.",
+      "keepOutOfDebtLabel": "Manter sem dívidas",
+      "keepOutOfDebtHint": "Também cobre o caixa da subsidiária quando um turno termina negativo.",
+      "save": "Guardar a regra",
+      "saving": "A guardar...",
+      "saveFailed": "Falha ao guardar. Tente novamente.",
+      "lastApplied": "Última transferência automática: turno {turn}",
+      "neverApplied": "Ainda sem transferências automáticas. A regra aplica-se pela primeira vez no fim do próximo turno."
+    },
     "sectorInvestment": {
       "expandLabour": {
         "title": "Empregos e trabalhadores",
@@ -270,13 +288,10 @@
       "marketShareDemandHelp": "Usa a maior sobretaxa entre participação de mercado ou participação de produção. Com esta obra você poderia produzir {percent}% da demanda de {product}.",
       "buildPriceScale": "Ajuste padrão do preço de construção",
       "buildPriceScaleHelp": "Ajusta o preço de construção após os demais fatores da obra.",
-      "liveBomAdjustment": "Índice ao vivo de preços de materiais",
-      "liveBomAdjustmentHelp": "Ajusta o custo de materiais desta obra conforme os preços atuais de mercado para os bens de capital exigidos pelo setor.",
-      "liveBomAdjustmentRampHelp": "Mistura gradualmente com os preços atuais de mercado para os bens de capital exigidos pelo setor ({percent}% em 24 turnos).",
       "materialSpendLabel": "Gasto com materiais físicos",
       "materialSpendHelp": "Custo base de bens de capital antes de sobretaxas de dominância e financiamento.",
       "policyFeesLabel": "Taxas de dominância e financiamento",
-      "policyFeesHelp": "Sobretaxas por pedágios de participação de mercado e taxas de empréstimo (excluídas das cotas de materiais físicos em capex limitado por materiais).",
+      "policyFeesHelp": "Sobretaxas por pedágios de participação de mercado e taxas de empréstimo, além dos materiais.",
       "bomHeading": "Lista de bens de capital",
       "bomHelp": "Commodities que a construção deste setor retira do mercado conforme a obra avança.",
       "constructionSubtotal": "Subtotal da construção",
@@ -1801,6 +1816,7 @@
       "summaryGovernance": "Governança",
       "summaryEffShort": "Ef. {score}/100",
       "summaryReputation": "Reputação {score}/100",
+      "summaryScandals": "{count, plural, one {# escândalo recente} other {# escândalos recentes}}",
       "summaryAudit": "Auditoria",
       "summaryFindingsNone": "Sem achados",
       "summaryFindings": "{count, plural, one {# achado} other {# achados}}",

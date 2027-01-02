@@ -191,6 +191,21 @@ describe("war entry", () => {
     ).toBe(false);
   });
 
+  it("keeps an eager government out of a war with a nuclear power", () => {
+    const hawk: ForeignStance = { protectionism: 0.5, hawkishness: 1, orientation: 0.5 };
+    const call = {
+      stance: hawk,
+      approval: 50,
+      stake: "discretionary",
+      intensity: 20,
+      partnerOnSide: false,
+    } as const;
+    expect(decideWarEntry(call).join).toBe(true);
+    const refused = decideWarEntry({ ...call, enemyDeterrence: 100 });
+    expect(refused.join).toBe(false);
+    expect(refused.reason).toContain("nuclear power");
+  });
+
   it("hawks answer a call, doves and offensive coalitions decline", () => {
     const hawk: ForeignStance = { protectionism: 0.5, hawkishness: 1, orientation: 0.5 };
     const dove: ForeignStance = { protectionism: 0.5, hawkishness: 0.1, orientation: 0.5 };

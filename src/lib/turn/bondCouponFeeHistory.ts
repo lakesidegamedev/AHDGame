@@ -31,40 +31,63 @@ export async function recordBondCouponFees(
         }
       )
       .toArray(),
-    bankMoneyMovesCollection<{ _id: string; legs: MoneyMoveRecordLeg[] }>(db)
-      .find(
+    bankMoneyMovesCollection<{
+      _id: string;
+      hasUnapplied: boolean;
+      corpLegs: MoneyMoveRecordLeg[];
+    }>(db)
+      .aggregate([
         {
-          turn,
-          status: { $in: ["applied", "partial"] },
-          kind: { $in: ["sovereign_coupon_funded_payout", "sovereign_coupon_funded_batch_payout"] },
+          $match: {
+            turn,
+            status: { $in: ["applied", "partial"] },
+            kind: {
+              $in: ["sovereign_coupon_funded_payout", "sovereign_coupon_funded_batch_payout"],
+            },
+          },
         },
         {
-          projection: {
-            "legs.kind": 1,
-            "legs.applied": 1,
-            "legs.collection": 1,
-            "legs.path": 1,
-            "legs.amount": 1,
-            "legs.valuation.localPerAnchor": 1,
-            "legs.filter._id": 1,
+          $project: {
+            _id: 1,
+            hasUnapplied: {
+              $in: [
+                false,
+                {
+                  $map: {
+                    input: { $ifNull: ["$legs", []] },
+                    as: "l",
+                    in: { $ifNull: ["$$l.applied", false] },
+                  },
+                },
+              ],
+            },
+            corpLegs: {
+              $filter: {
+                input: { $ifNull: ["$legs", []] },
+                as: "l",
+                cond: {
+                  $and: [
+                    { $eq: ["$$l.collection", "corporations"] },
+                    { $in: ["$$l.path", ["liquidCapital", "bankCharter.cashReserves"]] },
+                  ],
+                },
+              },
+            },
           },
-        }
-      )
+        },
+      ])
       .toArray(),
   ]);
   const income = new Map(legacyIncome);
   const incomplete = new Set<string>();
-  const isCorpCouponCreditPath = (leg: MoneyMoveRecordLeg) =>
-    leg.collection === "corporations" &&
-    (leg.path === "liquidCapital" || leg.path === "bankCharter.cashReserves");
   for (const receipt of funded)
-    if ((receipt.legs ?? []).some((leg) => !leg.applied))
-      for (const leg of receipt.legs ?? []) {
-        if (isCorpCouponCreditPath(leg)) incomplete.add(String(leg.filter?._id));
+    if (receipt.hasUnapplied)
+      for (const leg of receipt.corpLegs ?? []) {
+        incomplete.add(String(leg.filter?._id));
       }
   for (const receipt of funded)
-    for (const leg of receipt.legs ?? []) {
-      if (!leg.applied || leg.kind !== "credit" || !isCorpCouponCreditPath(leg)) continue;
+    for (const leg of receipt.corpLegs ?? []) {
+      if (!leg.applied || leg.kind !== "credit") continue;
       const id = String(leg.filter?._id);
       const rate = leg.valuation?.localPerAnchor;
       if (!(typeof rate === "number" && Number.isFinite(rate) && rate > 0))

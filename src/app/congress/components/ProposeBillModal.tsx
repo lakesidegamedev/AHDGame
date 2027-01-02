@@ -46,6 +46,11 @@ import {
 } from "@/components/bills/embargoProvisionTypes";
 import type { ConstitutionalReformTarget } from "@/lib/db/types/legislation";
 import {
+  DEFAULT_UPPER_CHAMBER_REFORM_CONFIG,
+  upperChamberAmendmentAllowed,
+  type UpperChamberReformConfig,
+} from "@/lib/constitution/upperChamberAmendment";
+import {
   DEFAULT_STIMULUS_CHECKS_DRAFT,
   type StimulusChecksDraft,
 } from "@/components/bills/StimulusChecksEditor";
@@ -230,7 +235,8 @@ function useLegacyProposeBillModalContext({
   const isStimulusChecksCat = STIMULUS_CHECKS_BILL_CATEGORIES.has(cat as BillCategory);
   // Custom (flavor/roleplay) bills carry no provisions and have no in-game effect.
   const isCustomCat = cat === "custom";
-  const { maastrichtEligibleCountries } = useWorldFlags();
+  const worldFlags = useWorldFlags();
+  const { maastrichtEligibleCountries } = worldFlags;
   const [treatyAction, setTreatyAction] = useState<"" | "ratify" | "reject">("");
   const canDecideTreaty =
     cat === "foreign policy" && maastrichtEligibleCountries?.includes(countryId) === true;
@@ -295,6 +301,18 @@ function useLegacyProposeBillModalContext({
     setConstitutionalReform((prev) => ({ ...prev, include }));
   const setConstitutionalReformTarget = (target: ConstitutionalReformTarget) =>
     setConstitutionalReform((prev) => ({ ...prev, target }));
+  const [upperChamberReform, setUpperChamberReform] = useState<{
+    include: boolean;
+    config: UpperChamberReformConfig;
+  }>({ include: false, config: DEFAULT_UPPER_CHAMBER_REFORM_CONFIG });
+  const includeUpperChamberReform = upperChamberReform.include;
+  const setIncludeUpperChamberReform = (include: boolean) =>
+    setUpperChamberReform((prev) => ({ ...prev, include }));
+  const upperChamberReformConfig = upperChamberReform.config;
+  const setUpperChamberReformConfig = (config: UpperChamberReformConfig) =>
+    setUpperChamberReform((prev) => ({ ...prev, config }));
+  const canProposeUpperChamberReform =
+    isElectoralCat && upperChamberAmendmentAllowed(worldFlags.regionMode);
   const [specialBillDrafts, setSpecialBillDrafts] = useState<{
     stimulusChecks: StimulusChecksDraft;
     pacContributionLaw: PacContributionLawDraft;
@@ -417,6 +435,7 @@ function useLegacyProposeBillModalContext({
   const standaloneProvisionCount =
     (isElectoralCat && (includeVotingAge || includeRegAccess) ? 1 : 0) +
     (isElectoralCat && includeConstitutionalReform ? 1 : 0) +
+    (canProposeUpperChamberReform && includeUpperChamberReform ? 1 : 0) +
     (isStimulusChecksCat && stimulusChecks.include ? 1 : 0) +
     (isPacContributionLawCat && pacContributionLaw.include ? 1 : 0) +
     (includeTreaty ? 1 : 0);
@@ -683,6 +702,12 @@ function useLegacyProposeBillModalContext({
           targetGovernmentType: constitutionalReformTarget,
         });
       }
+      if (canProposeUpperChamberReform && includeUpperChamberReform) {
+        provisionPayload.push({
+          type: "upper_chamber_reform",
+          config: upperChamberReformConfig,
+        });
+      }
       if (isStimulusChecksCat && stimulusChecks.include) {
         provisionPayload.push({
           type: "stimulus_checks",
@@ -756,6 +781,7 @@ function useLegacyProposeBillModalContext({
       canAfford,
       canAffordActions,
       canDecideTreaty,
+      canProposeUpperChamberReform,
       cat,
       categoriesError,
       constitutionalReformTarget,
@@ -770,6 +796,7 @@ function useLegacyProposeBillModalContext({
       hasActiveBill,
       hasStandaloneProvision,
       includeConstitutionalReform,
+      includeUpperChamberReform,
       includeRegAccess,
       includeUnionLaw,
       includeVotingAge,
@@ -801,6 +828,8 @@ function useLegacyProposeBillModalContext({
       setConstitutionalReformTarget,
       setEmbargoRows,
       setIncludeConstitutionalReform,
+      setIncludeUpperChamberReform,
+      setUpperChamberReformConfig,
       setIncludeRegAccess,
       setIncludeUnionLaw,
       setIncludeVotingAge,
@@ -831,6 +860,7 @@ function useLegacyProposeBillModalContext({
       typesError,
       unionLawAction,
       unionLawBias,
+      upperChamberReformConfig,
       votingAge,
     },
   };

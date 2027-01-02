@@ -51,11 +51,20 @@ import { tariffsCollection } from "@/lib/db/repositories/tariffs";
 import { tradeFlowSnapshotsCollection } from "@/lib/db/repositories/tradeFlowSnapshots";
 import { tradeEmbargoesCollection } from "@/lib/db/repositories/tradeEmbargoes";
 import { mediaProductProjectsV1Collection } from "@/lib/db/repositories/mediaProductProjectsV1";
+import { recordPhaseSubstep } from "@/lib/observability/phaseSubsteps";
 import { manufacturingProductProjectsV2Collection } from "@/lib/db/repositories/manufacturingProductProjectsV2";
+
+function timeInputRead<T>(name: string, promise: Promise<T>): Promise<T> {
+  const started = performance.now();
+  return promise.finally(() =>
+    recordPhaseSubstep(`buildLookups.inputs.${name}`, performance.now() - started)
+  );
+}
 
 type CorporationTurnOmittedField =
   | "groupSupplyBasis"
   | "sprawlSlots"
+  | "researchClimateFactor"
   | "description"
   | "bankUnderwritingReceipts"
   | "editorialStance"
@@ -138,6 +147,7 @@ const CORPORATION_TURN_BASE_PROJECTION = {
   boardNppVoteStats: 1,
   boardReputation: 1,
   boardScandals: 1,
+  lastBoardScandalTurn: 1,
   boardMode: 1,
   boardSeatCount: 1,
   ceoCompensation: 1,
@@ -267,6 +277,7 @@ const CORPORATION_TURN_BASE_PROJECTION = {
   orderFlowWindowBuyValue: 1,
   orderFlowWindowSellValue: 1,
   ownershipState: 1,
+  parentAutoFund: 1,
   parentDividendFloorPct: 1,
   parentDividendFloorSetByCorpId: 1,
   pendingCeoCharacterId: 1,
@@ -741,8 +752,10 @@ export async function loadCorporationLookupInputs({
   onProductInputs?: (reads: CorporationProductReads) => void;
   allStateMetricsRead?: ReturnType<typeof findMergedRegionMetricsMany>;
 }) {
-  const metricsRead =
-    allStateMetricsRead ?? findMergedRegionMetricsMany(db, {}, { projectFields: true });
+  const metricsRead = timeInputRead(
+    "allStateMetrics",
+    allStateMetricsRead ?? findMergedRegionMetricsMany(db, {}, { projectFields: true })
+  );
   const statesRead = batched(
     statesCollection(db).find(
       {},
@@ -790,79 +803,91 @@ export async function loadCorporationLookupInputs({
       : []
   );
   const reservedPositionsRead = loadReservedCorporatePositionsByTarget(db);
-  const corporationsRead = batched(
-    corporationsCollection(db).find<Buffer>(
-      {},
+  // Start compact CEO tenure key lookup in parallel with the full corps read;
+  // `$exists: true, $ne: null` matches JS `!= null` on MongoDB and JS mocks.
+  const groupTenureRead = corporationsCollection(db)
+    .aggregate<{
+      _id: Corporation["_id"];
+      count: number;
+      last?: { startTurn?: number | null; endTurn?: number | null } | null;
+    }>([
       {
-        raw: true,
-        projection: {
-          ...CORPORATION_TURN_BASE_PROJECTION,
-          ...(options?.funded ? {} : CORPORATION_NON_FUNDED_PROJECTION),
-          ...(options?.mediaEditorialEnabled ? { editorialStance: 1 } : {}),
-          ...(options?.productLinesV2Enabled
-            ? {
-                manufacturingProductAdvertisingObligationsV2: 1,
-                manufacturingProductAdvertisingReceiptV2: 1,
-                manufacturingProductDevelopmentReceiptV2: 1,
-                manufacturingProductDevelopmentPaidTurnV2: 1,
-              }
-            : {}),
-          ...(options?.mediaProductSlatesEnabled
-            ? {
-                mediaProductDevelopmentReceiptV1: 1,
-                mediaProductAdvertisingReceiptV1: 1,
-                mediaProductAdvertisingObligationsV1: 1,
-              }
-            : {}),
+        $match: {
+          $or: [
+            { groupDirection: { $exists: true, $ne: null } },
+            { groupReceiving: { $exists: true, $ne: null } },
+          ],
         },
-      }
-    ),
-    5000
-  )
-    .toArray()
-    .then(decodeCorporationSnapshots)
-    .then(async (corporations) => {
-      // Hydrate compact CEO tenure keys ONLY for corps with an active group
-      // mandate or receiving preference so `groupOperator` matches without
-      // loading full `ceoHistory` arrays across every corporation.
-      const groupTenureIds = corporations
-        .filter((c) => c.groupDirection != null || c.groupReceiving != null)
-        .map((c) => c._id);
-      const [tenureRows, reservedByTarget] = await Promise.all([
-        groupTenureIds.length > 0
-          ? corporationsCollection(db)
-              .aggregate<{
-                _id: (typeof groupTenureIds)[number];
-                count: number;
-                last?: { startTurn?: number | null; endTurn?: number | null } | null;
-              }>([
-                { $match: { _id: { $in: groupTenureIds } } },
-                {
-                  $project: {
-                    count: { $size: { $ifNull: ["$ceoHistory", []] } },
-                    last: { $arrayElemAt: [{ $ifNull: ["$ceoHistory", []] }, -1] },
-                  },
-                },
-              ])
-              .toArray()
-          : [],
-        reservedPositionsRead,
-      ]);
-      const tenureById = new Map(
-        tenureRows.map((row) => [
-          row._id.toString(),
-          JSON.stringify([row.count ?? 0, row.last?.startTurn ?? null, row.last?.endTurn ?? null]),
-        ])
-      );
-      for (const corp of corporations) {
-        const idStr = corp._id.toString();
-        const tenureKey = tenureById.get(idStr);
-        if (tenureKey) registerGroupCeoTenureKey(corp, tenureKey);
-        const reserved = reservedByTarget.get(idStr);
-        if (reserved?.length) registerReservedCorporatePositions(corp, reserved);
-      }
-      return corporations;
-    });
+      },
+      {
+        $project: {
+          count: { $size: { $ifNull: ["$ceoHistory", []] } },
+          last: { $arrayElemAt: [{ $ifNull: ["$ceoHistory", []] }, -1] },
+        },
+      },
+    ])
+    .toArray();
+  void Promise.allSettled([groupTenureRead]);
+  const corporationsRead = timeInputRead(
+    "corporationsRead",
+    batched(
+      corporationsCollection(db).find<Buffer>(
+        {},
+        {
+          raw: true,
+          projection: {
+            ...CORPORATION_TURN_BASE_PROJECTION,
+            ...(options?.funded ? {} : CORPORATION_NON_FUNDED_PROJECTION),
+            ...(options?.mediaEditorialEnabled ? { editorialStance: 1 } : {}),
+            ...(options?.productLinesV2Enabled
+              ? {
+                  manufacturingProductAdvertisingObligationsV2: 1,
+                  manufacturingProductAdvertisingReceiptV2: 1,
+                  manufacturingProductDevelopmentReceiptV2: 1,
+                  manufacturingProductDevelopmentPaidTurnV2: 1,
+                }
+              : {}),
+            ...(options?.mediaProductSlatesEnabled
+              ? {
+                  mediaProductDevelopmentReceiptV1: 1,
+                  mediaProductAdvertisingReceiptV1: 1,
+                  mediaProductAdvertisingObligationsV1: 1,
+                }
+              : {}),
+          },
+        }
+      ),
+      5000
+    )
+      .toArray()
+      .then(decodeCorporationSnapshots)
+      .then(async (corporations) => {
+        const [tenureRows, reservedByTarget] = await Promise.all([
+          groupTenureRead,
+          reservedPositionsRead,
+        ]);
+        const tenureById = new Map(
+          tenureRows.map((row) => [
+            row._id.toString(),
+            JSON.stringify([
+              row.count ?? 0,
+              row.last?.startTurn ?? null,
+              row.last?.endTurn ?? null,
+            ]),
+          ])
+        );
+        for (const corp of corporations) {
+          const idStr = corp._id.toString();
+          if (corp.groupDirection != null || corp.groupReceiving != null) {
+            const tenureKey = tenureById.get(idStr);
+            if (tenureKey) registerGroupCeoTenureKey(corp, tenureKey);
+          }
+          const reserved = reservedByTarget.get(idStr);
+          if (reserved?.length) registerReservedCorporatePositions(corp, reserved);
+        }
+        return corporations;
+      })
+  );
   // Business Acumen: a character CEO grows sectors more cheaply and is less
   // exposed to high interest rates. Vacant, NPP and imperial seats use neutral.
   const ceoCharsRead = corporationsRead.then((corporations) => {
@@ -882,18 +907,18 @@ export async function loadCorporationLookupInputs({
           .toArray()
       : [];
   });
-  const sectorsRead =
+  const sectorsRead = timeInputRead(
+    "sectorsRead",
     // Rebase writes to sectors must finish before this snapshot.
     // Explicit schema fields keep unknown payload out of the hot turn read.
     // The construction and PnL documents are written by their own owners.
-    (
-      sectorReadReady
-        ? gameConfigRead.then((config) =>
-            Number.isSafeInteger(config?.producerExtractionCapacityRebasedTurn)
-              ? undefined
-              : sectorReadReady
-          )
-        : Promise.resolve()
+    (sectorReadReady
+      ? gameConfigRead.then((config) =>
+          Number.isSafeInteger(config?.producerExtractionCapacityRebasedTurn)
+            ? undefined
+            : sectorReadReady
+        )
+      : Promise.resolve()
     ).then(() =>
       readSectorSnapshots(
         corporateSectorsCollection(db).find<Buffer>(
@@ -950,7 +975,8 @@ export async function loadCorporationLookupInputs({
           }
         )
       )
-    );
+    )
+  );
   const manufacturingRead =
     options?.productLinesV2Enabled === true
       ? manufacturingProductProjectsV2Collection<ManufacturingProductProject>(db)
@@ -1097,36 +1123,39 @@ export async function loadCorporationLookupInputs({
     // buildNationalCommodityBalances helper it feeds). commodityPrices
     // documents carry per-state supply/demand maps which can be large; the
     // unread fields (history, metadata, etc.) compound per turn.
-    commodityPricesCollection(db)
-      .find(
-        {},
-        {
-          projection: {
-            _id: 1,
-            commodity: 1,
-            turn: 1,
-            globalSupply: 1,
-            globalDemand: 1,
-            globalPrice: 1,
-            basePrice: 1,
-            statePrices: 1,
-            stateSupply: 1,
-            stateDemand: 1,
-            stateInputAvailability: 1,
-            ...(options?.funded
-              ? {}
-              : {
-                  statePlacedSupply: 1,
-                  stateDeliveryLimitedSupply: 1,
-                  stateOwnerDeliveryLimited: 1,
-                }),
-            nationalSupply: 1,
-            nationalDemand: 1,
-            reachablePrices: 1,
-          },
-        }
-      )
-      .toArray() as Promise<CommodityPrice[]>,
+    timeInputRead(
+      "commodityPrices",
+      commodityPricesCollection(db)
+        .find(
+          {},
+          {
+            projection: {
+              _id: 1,
+              commodity: 1,
+              turn: 1,
+              globalSupply: 1,
+              globalDemand: 1,
+              globalPrice: 1,
+              basePrice: 1,
+              statePrices: 1,
+              stateSupply: 1,
+              stateDemand: 1,
+              stateInputAvailability: 1,
+              ...(options?.funded
+                ? {}
+                : {
+                    statePlacedSupply: 1,
+                    stateDeliveryLimitedSupply: 1,
+                    stateOwnerDeliveryLimited: 1,
+                  }),
+              nationalSupply: 1,
+              nationalDemand: 1,
+              reachablePrices: 1,
+            },
+          }
+        )
+        .toArray() as Promise<CommodityPrice[]>
+    ),
     // Only countryId + primeRate read here; the doc is NOT returned from
     // buildCorporationLookups so downstream consumers are unaffected.
     centralBanksCollection(db)
@@ -1135,67 +1164,73 @@ export async function loadCorporationLookupInputs({
     // All active bonds : sovereigns included. Issuer-side filtering (corporate-only)
     // happens in the bondsByCorpId loop below; holder-side keeps everything so
     // sovereign bonds held by corps contribute to portfolio anchor / share price.
-    batched(
-      bondsCollection(db).find<Buffer>(
-        { matured: false },
-        {
-          raw: true,
-          projection: {
-            _id: 1,
-            issuerType: 1,
-            corporationId: 1,
-            countryId: 1,
-            faceValue: 1,
-            couponRate: 1,
-            maturityTurns: 1,
-            issuedAtTurn: 1,
-            maturityTurn: 1,
-            marketPrice: 1,
-            totalIssued: 1,
-            publicFloat: 1,
-            holders: 1,
-            defaulted: 1,
-            matured: 1,
-            currencyCode: 1,
-            defaultedAtTurn: 1,
-            primaryUnderwriting: 1,
-          },
-        }
-      ),
-      8_000
-    )
-      .toArray()
-      .then(decodeBondSnapshots),
+    timeInputRead(
+      "activeBonds",
+      batched(
+        bondsCollection(db).find<Buffer>(
+          { matured: false },
+          {
+            raw: true,
+            projection: {
+              _id: 1,
+              issuerType: 1,
+              corporationId: 1,
+              countryId: 1,
+              faceValue: 1,
+              couponRate: 1,
+              maturityTurns: 1,
+              issuedAtTurn: 1,
+              maturityTurn: 1,
+              marketPrice: 1,
+              totalIssued: 1,
+              publicFloat: 1,
+              holders: 1,
+              defaulted: 1,
+              matured: 1,
+              currencyCode: 1,
+              defaultedAtTurn: 1,
+              primaryUnderwriting: 1,
+            },
+          }
+        ),
+        8_000
+      )
+        .toArray()
+        .then(decodeBondSnapshots)
+    ),
     federalBudgetsRead ?? loadCorporationFederalBudgets(db, options?.politicalMediaMarketEnabled),
-    batched(
-      stateBudgetsCollection(db).find(
-        {},
-        {
-          projection: {
-            _id: 1,
-            stateId: 1,
-            countryId: 1,
-            incomeTaxShares: 1,
-            "spending.byCategory": 1,
-            ...(appropriationsStartTurn() !== null
-              ? {
-                  legislativeSupply: 1,
-                  "authorizedSpending.byCategory": 1,
-                  regionalProgramSettlements: 1,
-                }
-              : {}),
-            "taxRates.domesticCorporateTax": 1,
-            "taxRates.foreignCorporateTax": 1,
-            "taxRates.incomeTaxHigh": 1,
-            "taxRates.incomeTax": 1,
-            lawLevers: 1,
-            unionLawBias: 1,
-            minimumWageKaitzRatio: 1,
-          },
-        }
-      ),
-      1000
-    ).toArray(),
+    timeInputRead(
+      "stateBudgets",
+      batched(
+        stateBudgetsCollection(db).find(
+          {},
+          {
+            projection: {
+              _id: 1,
+              stateId: 1,
+              countryId: 1,
+              incomeTaxShares: 1,
+              "spending.byCategory": 1,
+              ...(appropriationsStartTurn() !== null
+                ? {
+                    legislativeSupply: 1,
+                    "authorizedSpending.byCategory": 1,
+                    regionalProgramSettlements: 1,
+                  }
+                : {}),
+              "taxRates.domesticCorporateTax": 1,
+              "taxRates.foreignCorporateTax": 1,
+              "taxRates.incomeTaxHigh": 1,
+              "taxRates.incomeTax": 1,
+              lawLevers: 1,
+              unionLawBias: 1,
+              minimumWageKaitzRatio: 1,
+            },
+          }
+        ),
+        1000
+      ).toArray()
+    ),
     reconciliation.tariffs.then(() =>
       tariffsCollection(db)
         .find(
@@ -1236,20 +1271,23 @@ export async function loadCorporationLookupInputs({
       .toArray(),
     statesRead,
     exchangeRatesRead ?? loadCorporationExchangeRates(db),
-    stateResourceCapacityCollection(db)
-      .find(
-        {},
-        {
-          projection: {
-            stateId: 1,
-            resources: 1,
-            extractedUnits: 1,
-            extractionDepletionTurn: 1,
-            extractionOpeningUnits: 1,
-          },
-        }
-      )
-      .toArray(),
+    timeInputRead(
+      "stateResourceCapacity",
+      stateResourceCapacityCollection(db)
+        .find(
+          {},
+          {
+            projection: {
+              stateId: 1,
+              resources: 1,
+              extractedUnits: 1,
+              extractionDepletionTurn: 1,
+              extractionOpeningUnits: 1,
+            },
+          }
+        )
+        .toArray()
+    ),
     orgMembershipDocsPromise.then((members) => loadActiveFtaPairs(db, members)),
     // Latest trade-flow snapshot (prev turn) → per-country export intensity for
     // the export-reward margin premium. One small doc.

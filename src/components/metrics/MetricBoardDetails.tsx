@@ -119,7 +119,7 @@ export function StandingLawDetail({
   interpretation,
   asOfTurn,
 }: {
-  law: ResetMetricRow["standingLaws"][number];
+  law: ResetMetricRow["standingLaws"][number] & { leverNote?: string | null };
   interpretation: PrimaryMetricDefinition["interpretation"];
   asOfTurn?: number;
 }) {
@@ -144,6 +144,7 @@ export function StandingLawDetail({
         </span>
       </div>
       <p className="mt-2 text-body-sm leading-relaxed text-muted">{presentation.explanation}</p>
+      {law.leverNote && <p className="mt-1 text-body-sm text-muted">{law.leverNote}</p>}
       {law.favorableNormalizedPoints !== null &&
         law.state !== "implementation_stalled" &&
         law.state !== "awaiting_first_funding" && (

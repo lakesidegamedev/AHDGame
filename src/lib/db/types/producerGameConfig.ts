@@ -32,25 +32,6 @@ export interface ProducerGameConfig {
   producerOwnSitesFirstStage?: number;
 
   /**
-   * Funded producer market: >= 1 keeps a share of each public budget line's
-   * unfilled money in the public wallet for the next turn (instead of burning
-   * it at close), capped at four turns of the line's outlay. Support and grants
-   * are paid from what is left. 0 or absent = off.
-   */
-  producerPublicCarryStage?: number;
-
-  /** Share of a short line's unfilled budget kept when the stage is on. Default 0.5. */
-  producerPublicCarryShare?: number;
-
-  /**
-   * Funded producer market: >= 1 lets a public line draw at most
-   * half its fresh outlay from the carry each turn, holding the rest for later
-   * turns, so supply landing on a long-short line does not unlock several
-   * turns of budget at once. 0 or absent = off.
-   */
-  producerPublicCarryReleaseStage?: number;
-
-  /**
    * Funded producer market: > 0 limits how much of last turn's run a plant may
    * shed in one turn (for example 0.15 = at most 15% a turn), so output and
    * wages follow a glut down over several turns. 0 or absent = off.
@@ -92,25 +73,6 @@ export interface ProducerGameConfig {
 
   /** First turn of the 24-turn extraction rebalance phase-in; stamped on activation. */
   producerExtractionRebalanceStartTurn?: number;
-
-  /**
-   * Opt-in 24-turn live BOM build pricing ramp (`>= 1` active; `0` or absent = off).
-   * Scales physical build costs with each sector's live host-market BOM prices.
-   */
-  capexLiveBomStage?: number;
-
-  /** First turn of the 24-turn live BOM build pricing ramp; stamped on activation. */
-  capexLiveBomStartTurn?: number;
-
-  /**
-   * Opt-in physical material-gated construction & closed-loop BOM escrow
-   * (`>= 1` active for newly placed build orders; `0` or absent = off).
-   * In-flight legacy orders stay grandfathered on their calendar schedule.
-   */
-  materialCapexStage?: number;
-
-  /** First turn when `materialCapexStage` became active; stamped on activation. */
-  materialCapexStartTurn?: number;
 
   /**
    * Turn on which pre-rebalance extraction sectors were permanently rebased
@@ -157,7 +119,7 @@ export interface ProducerGameConfig {
    * - `1`: MEASURE only (records per-country telemetry & tripwires, changes no demand or money).
    * - `2`: ACTIVE (unifies plantShare, conserved household spending power from
    *   `centralBanks.externalBroadMoney`, automatic household bank deposits,
-   *   capacity-backed fiscalScale, and tapering residual wideEconomy).
+   *   and tapering residual wideEconomy).
    */
   producerDemandScaleRampStage?: number;
   /** Soft freeze kill switch: freezes demandScale flat & halts plateau unlocks while keeping cooling brakes armed. */
@@ -251,15 +213,6 @@ export interface ProducerGameConfig {
   producerPublicFairShareStage?: number;
 
   /**
-   * Funded producer market: >= 1 pays a share of the public funding left after
-   * the line carry, transition support and grants to the same country's
-   * households (weighted by wages) instead of burning it at close. Nothing is
-   * minted; the money is the funding the treasury outlay already paid for.
-   * 0 or absent = off.
-   */
-  producerProcurementSpillStage?: number;
-
-  /**
    * Funded producer market: >= 1 lets a line that sold out at a profit grow by
    * its book's measured shortage (units asked over units delivered last turn),
    * at most doubling a turn, instead of a fixed step. 0 or absent = off.
@@ -337,18 +290,6 @@ export interface ProducerGameConfig {
   producerZombieRestartStage?: number;
 
   /**
-   * Funded producer market: >= 1 makes a household's basket budget its spend
-   * share of this turn's wages plus producerHouseholdSavingsDrawShare of the
-   * rest of its cash, instead of its spend share of all its cash, so money it
-   * could not spend in a shortage is not budgeted again every turn
-   * (householdSpendRules). 0 or absent = off.
-   */
-  producerHouseholdIncomeSpendStage?: number;
-
-  /** Share of savings a household spends each turn under producerHouseholdIncomeSpendStage. Absent = 0.3. */
-  producerHouseholdSavingsDrawShare?: number;
-
-  /**
    * Funded producer market: >= 1 lets an automatic seller that sold out last
    * turn, in a lane where buyers asked for more than they got, ask a step above
    * last turn's clearing price instead of at it (shortageAskRules). The step is
@@ -394,19 +335,11 @@ export interface ProducerGameConfig {
    */
   producerFundedRestartStage?: number;
 
-  /** Share (0 to 1) of that leftover paid to households when the stage is on. Absent = 1. */
-  producerProcurementSpillShare?: number;
-
   /**
-   * Funded producer market: >= 1 raises a plant's wages toward
-   * producerWageShareTarget of the value it added last turn, taking at most
-   * producerWageShareSurplusCap of the surplus left after base wages and site
-   * bills, so households earn more of what plants make and no plant is pushed
-   * into a loss on last turn's numbers (wageShareRules.ts). 0 or absent = off.
+   * Wage share (0 to 1) of value added a plant moves toward while
+   * producerLabourWageStage is on and its state has no unemployment reading
+   * (wageShareRules.ts). Absent = 0.6.
    */
-  producerWageShareStage?: number;
-
-  /** Target wage share (0 to 1) of value added with the stage on. Absent = 0.6. */
   producerWageShareTarget?: number;
 
   /** Largest share (0 to 1) of surplus after base wages the raise takes. Absent = 0.75. */
@@ -414,8 +347,7 @@ export interface ProducerGameConfig {
 
   /**
    * Funded producer market: >= 1 sets each plant's wage share target from its
-   * state's unemployment instead of producerWageShareTarget (turns the wage
-   * share raise on by itself), moving at most producerLabourWageStep a turn,
+   * state's unemployment, moving at most producerLabourWageStep a turn,
    * and builds every country's economicFactors.wageGrowth from its states'
    * labour markets (wageShareRules.ts). 0 or absent = off.
    */
@@ -473,15 +405,6 @@ export interface ProducerGameConfig {
 
   /** Funded-turn price ceiling: largest scarcity multiplier. Absent = 10. */
   producerPriceMaxMultiplier?: number;
-
-  /**
-   * Funded producer market: >= 1 replaces the hard ceiling at
-   * producerPriceMaxMultiplier with a soft one: the target price is softened
-   * above SOFT_CEILING_KNEE of the ceiling before the pace bound applies, so it
-   * approaches the ceiling instead of piling up on it and goods in different
-   * shortages stop publishing the same pinned price. 0 or absent = off.
-   */
-  producerSoftPriceCeilingStage?: number;
 
   /**
    * Funded producer market: >= 1 lets a plant that sells almost nothing run

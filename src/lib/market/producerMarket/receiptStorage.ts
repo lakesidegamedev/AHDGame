@@ -1048,10 +1048,16 @@ export async function encodeReceiptAsync(
         }
         markTrustedPlainRows(rows, trusted);
       }
+      const batch: unknown[] = [];
       const marker = await stageDirectRows(
         rows.length,
         ARRAY_CHUNK_BYTES,
-        (start, end) => JSON.stringify(rows.slice(start, end)).slice(1, -1),
+        (start, end) => {
+          const length = end - start;
+          batch.length = length;
+          for (let i = 0; i < length; i++) batch[i] = rows[start + i];
+          return JSON.stringify(batch).slice(1, -1);
+        },
         saveStaged,
         checkBudget,
         native ? allocate : undefined
@@ -1077,7 +1083,8 @@ export async function encodeReceiptAsync(
         if (!canStagePlainRows.canInline(row)) return;
         markTrustedPlainObject(row, trusted);
       }
-      const values = Object.values(row);
+      const values = new Array<unknown>(keys.length);
+      for (let i = 0; i < keys.length; i++) values[i] = row[keys[i]];
       const marker = await stageDirectRows(
         keys.length,
         ARRAY_CHUNK_BYTES,
@@ -1247,6 +1254,14 @@ export async function encodeReceiptAsync(
       clock.lap("receiptTablesMs");
       clock.lap("receiptDirectRowsMs");
     }
+    const tailPrep =
+      options?.trustedPlain && tail
+        ? tail.then(async (resolved) => {
+            await prepareObject(resolved);
+            return resolved;
+          })
+        : undefined;
+    void tailPrep?.catch(() => undefined);
     if (options?.trustedPlain && Array.isArray(fills)) {
       const ids = (await nativeFills) ?? preencode((onChunk) => encodeBinaryFills(fills, onChunk));
       preencodedBinary = ids ? { $producerReceiptArray: ids, count: fills.length } : null;
@@ -1265,8 +1280,7 @@ export async function encodeReceiptAsync(
       preencodedObjects,
       onChunk: scheduleChunk,
     });
-    const resolvedTail = await tail;
-    if (options?.trustedPlain) await prepareObject(resolvedTail);
+    const resolvedTail = await (tailPrep ?? tail);
     await drainNative();
     ({ json, ids: manifestIds } = finish(resolvedTail));
     checkBudget?.();

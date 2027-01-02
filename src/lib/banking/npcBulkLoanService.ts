@@ -89,6 +89,20 @@ type NpcBulkReceipt = {
 
 const NPC_BULK_RECEIPT_PROJECTION = { legs: 1, projections: 1, "event.meta": 1 } as const;
 
+const NPC_BULK_LOAN_PROJECTION = {
+  _id: 1,
+  bankCorporationId: 1,
+  charteredTurn: 1,
+  currency: 1,
+  creditBand: 1,
+  principal: 1,
+  outstanding: 1,
+  ratePercent: 1,
+  originatedTurn: 1,
+  status: 1,
+  lastProcessedTurn: 1,
+} as const;
+
 const npcBulkReceiptKey = (bankId: ObjectId, charteredTurn: number, turn: number) =>
   turnMoveKey("npc-book-settlement", `${bankId.toHexString()}:${charteredTurn}`, turn);
 
@@ -117,11 +131,14 @@ export async function loadNpcBulkInputs(
       )
       .toArray(),
     bankLoansCollection(db)
-      .find({
-        bankCorporationId: { $in: banks.map(({ bankId }) => bankId) },
-        borrowerType: "npcBulk",
-        status: { $in: ["current", "arrears"] },
-      })
+      .find(
+        {
+          bankCorporationId: { $in: banks.map(({ bankId }) => bankId) },
+          borrowerType: "npcBulk",
+          status: { $in: ["current", "arrears"] },
+        },
+        { projection: NPC_BULK_LOAN_PROJECTION }
+      )
       .toArray(),
   ]);
   const receiptsByKey = new Map(receipts.map((receipt) => [receipt._id, receipt]));
@@ -617,8 +634,8 @@ export async function settleNpcBulkBookWave(
   let retryGroups: boolean[] | undefined;
   const uniqueCurrencies = new Set(requests.map(({ currency }) => currency));
   if (canBatch && requests.every((request) => request.state.cb && request.preloaded)) {
-    const results = await settleNpcBulkBookBatch(db, turn, requests);
-    if (Array.isArray(results)) return results;
+    // Batch per currency so a guard miss in one currency never forces serial
+    // fallback for unrelated currencies sharing the wave.
     if (uniqueCurrencies.size > 1) {
       const byCurrency = new Map<
         CurrencyCode,
@@ -643,6 +660,8 @@ export async function settleNpcBulkBookWave(
       }
       return out;
     }
+    const results = await settleNpcBulkBookBatch(db, turn, requests);
+    if (Array.isArray(results)) return results;
     const first = requests[0]!;
     // Split only one shared pool with distinct banks. A failed retry goes
     // directly to the usual serial path, with no recursive subdivision.

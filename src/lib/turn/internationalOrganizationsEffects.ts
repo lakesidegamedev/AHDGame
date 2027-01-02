@@ -40,6 +40,9 @@ import {
   warEntryIsImmediate,
 } from "@/lib/military/warEntryPolicy";
 import type { OrganizationLegislation } from "@/lib/db/types/internationalOrganization";
+import type { OrgComplianceDoc } from "@/lib/db/types/orgEnhancements";
+import { orgComplianceCollection } from "@/lib/db/repositories/orgCompliance";
+import { MEMBER_SUSPENSION_TURNS } from "@/lib/constants/internationalOrganizations";
 
 import {
   planOrganizationWarDeclarationFromDb,
@@ -52,11 +55,13 @@ import { governmentFormationsCollection } from "@/lib/db/repositories/government
 
 async function getPolicyHeadSponsor(
   db: Db,
-  countryId: CountryId
+  countryId: CountryId,
+  beforeGovernmentReads?: Promise<void>
 ): Promise<{ _id: ObjectId; name: string; party?: string; isNpp: boolean } | null> {
   const playerHead = await getHeadOfGovernmentCharacter(db, countryId);
   if (playerHead) return { ...playerHead, isNpp: false };
 
+  if (beforeGovernmentReads) await beforeGovernmentReads;
   const formation = await governmentFormationsCollection(db).findOne({
     _id: countryId,
     status: "formed",
@@ -98,7 +103,8 @@ export async function applyResolutionEffect(
   votingMemberIds: CountryId[] = [],
   foundingContext: Pick<OrgFoundingContext, "europeanIntegration"> = {},
   cashContext: OrganizationCashContext | null = null,
-  warPlanningContext?: OrganizationWarPlanningContext
+  warPlanningContext?: OrganizationWarPlanningContext,
+  beforeGovernmentReads?: Promise<void>
 ): Promise<void | boolean> {
   switch (resolution.type) {
     case "free_trade_agreement":
@@ -116,6 +122,34 @@ export async function applyResolutionEffect(
         currentTurn,
         expiresTurn,
       });
+      return;
+    }
+    case "suspend_member": {
+      const target = resolution.suspendedCountryId;
+      if (!target) return;
+      const _id = `${resolution.organizationId}:${target}`;
+      await orgComplianceCollection<OrgComplianceDoc>(db).updateOne(
+        { _id },
+        {
+          $set: {
+            organizationId: resolution.organizationId,
+            countryId: target,
+            stage: "voting_suspended",
+            reason: resolution.title,
+            untilTurn: currentTurn + MEMBER_SUSPENSION_TURNS,
+            updatedTurn: currentTurn,
+            updatedAt: new Date(),
+          },
+        },
+        { upsert: true }
+      );
+      await recordOrgHistoryEvent(
+        db,
+        target,
+        currentTurn,
+        `${resolution.organizationId} suspended ${countryName(target)}'s vote for ${MEMBER_SUSPENSION_TURNS} turns.`,
+        { organizationId: resolution.organizationId, legislationId: resolution._id.toString() }
+      );
       return;
     }
     case "aid_package": {
@@ -456,7 +490,7 @@ export async function applyResolutionEffect(
         }
         // The head of government sponsors it — the bill arrives at a foreign
         // power's call, so it is filed in the government's name, not a member's.
-        const sponsor = await getPolicyHeadSponsor(db, countryId);
+        const sponsor = await getPolicyHeadSponsor(db, countryId, beforeGovernmentReads);
         if (!sponsor) {
           await recordOrgHistoryEvent(
             db,

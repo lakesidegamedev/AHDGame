@@ -1,6 +1,10 @@
 import { settleDepositInterestWave } from "@/lib/banking/depositInterestWave";
 import { ensureFunds, getInsuredCaps } from "@/lib/banking/insurance";
-import { BANK_MONEY_MOVE_OPEN_INDEX } from "@/lib/banking/bankMoneyMoveIndexes";
+import {
+  BANK_MONEY_MOVE_OPEN_CREATED_AT_TURN_INDEX,
+  BANK_MONEY_MOVE_OPEN_INDEX,
+  BANK_MONEY_MOVE_UNPROJECTED_APPLIED_INDEX,
+} from "@/lib/banking/bankMoneyMoveIndexes";
 import type {
   BankPassResult,
   BankPassStage,
@@ -126,9 +130,17 @@ function ensureBankMoneyMoveOpenIndex(db: Db): void {
   indexedMoneyMoveDbs.add(db);
   const collection = bankMoneyMovesCollection(db);
   if (typeof collection.createIndex !== "function") return;
-  void collection
-    .createIndex(BANK_MONEY_MOVE_OPEN_INDEX.keys, BANK_MONEY_MOVE_OPEN_INDEX.options)
-    .catch(() => indexedMoneyMoveDbs.delete(db));
+  void Promise.all([
+    collection.createIndex(BANK_MONEY_MOVE_OPEN_INDEX.keys, BANK_MONEY_MOVE_OPEN_INDEX.options),
+    collection.createIndex(
+      BANK_MONEY_MOVE_UNPROJECTED_APPLIED_INDEX.keys,
+      BANK_MONEY_MOVE_UNPROJECTED_APPLIED_INDEX.options
+    ),
+    collection.createIndex(
+      BANK_MONEY_MOVE_OPEN_CREATED_AT_TURN_INDEX.keys,
+      BANK_MONEY_MOVE_OPEN_CREATED_AT_TURN_INDEX.options
+    ),
+  ]).catch(() => indexedMoneyMoveDbs.delete(db));
 }
 
 /**

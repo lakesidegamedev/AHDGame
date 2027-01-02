@@ -299,7 +299,18 @@ export function npcBulkInstalment(input: {
   }
   const afterPrincipal = Math.max(0, current - principal);
   const interestDue = perTurnInterest(afterPrincipal, input.ratePercent, input.currency);
-  const interest = truncateNpcBulkCash(Math.min(interestDue, Math.max(0, pool - principal)), unit);
+  const rawInterest = truncateNpcBulkCash(
+    Math.min(interestDue, Math.max(0, pool - principal)),
+    unit
+  );
+  // Keep interest grid-aligned when no principal moves or when interest is below
+  // one grid step, so cash preflight never rejects a sub-grid debit.
+  const interest =
+    principal === 0 || rawInterest < grid
+      ? rawInterest >= grid
+        ? truncateNpcBulkCash(rawInterest, grid)
+        : 0
+      : rawInterest;
   const scheduledWriteOff = Math.min(
     afterPrincipal,
     (afterPrincipal * (input.defaultRatePercent / 100)) / TURNS_PER_YEAR

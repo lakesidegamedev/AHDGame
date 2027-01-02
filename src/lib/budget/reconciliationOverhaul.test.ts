@@ -21,6 +21,8 @@ import { projectLawToLegislationType } from "@/lib/politicalLegislation/project"
 import { resolveResetTaxProvisionFields } from "@/lib/resetLegislation/resolveTaxProvision";
 import { applyTaxRateChange } from "@/lib/legislation/enactTaxRate";
 import { sweepCharteredBankLevy } from "@/lib/turn/bankingLevySweep";
+import { planResetCashTurn } from "@/lib/resetFinance/rules/cashTurn";
+import { includedAuthorityPerTurn } from "@/lib/governmentFinance/rules/appropriation";
 import { amendNationalOmnibusBill } from "@/lib/appropriations/amendments";
 import { fiscalPeriod } from "@/lib/appropriations/rules";
 import { getFiscalCalendarConfig } from "@/lib/countrySystems/fiscalCalendar";
@@ -343,41 +345,42 @@ describe("standalone universal federal and US state tax bill enactment (independ
 });
 
 describe("fiscal and cash reconciliation bug fixes", () => {
-  it("credits resetNationalTreasuries.cash on Cabinet v2 worlds when sweeping bankLevy without double-crediting", async () => {
+  it("credits bankLevy exactly once end-to-end through revenue.total and planResetCashTurn without double-crediting", async () => {
     const bankId = new ObjectId();
     const memory = createInMemoryDb();
     memory.seed("gameState", [
       {
         _id: "current",
         preset: "2027-default",
+        universalTaxesEnabled: true,
         resetWorldId: "world-2027",
         metricsSystemVersion: "v2",
         cabinetSystemVersion: "v2",
-        resetVersionSeeds: {
-          metrics: {
-            worldId: "world-2027",
-            revision: 3,
-            sourceTurn: 1,
-            completedAt: "2027-01-01T00:00:00.000Z",
-            verificationHash: "test-metrics-hash",
-            countries: ["US", "UK", "JP"],
-          },
-          cabinet: {
-            worldId: "world-2027",
-            revision: 8,
-            sourceTurn: 1,
-            completedAt: "2027-01-01T00:00:00.000Z",
-            verificationHash: "test-cabinet-hash",
-            countries: ["US", "UK", "JP"],
-          },
-        },
       },
     ]);
     memory.seed("federalBudget", [
       {
         _id: "federal",
         countryId: "US",
-        taxRates: { bankLevy: 1.0 },
+        gdp: 0,
+        taxRates: {
+          incomeTax: 0,
+          domesticCorporateTax: 0,
+          foreignCorporateTax: 0,
+          payrollTax: 0,
+          tariffs: 0,
+          salesTax: 0,
+          bankLevy: 1.0,
+        },
+        taxBases: {
+          taxableIncome: 0,
+          domesticCorporateProfits: 0,
+          foreignCorporateProfits: 0,
+          wagesAndSalaries: 0,
+          importValue: 0,
+          taxableSales: 0,
+        },
+        revenue: { healthcareIncome: 0, other: 0 },
         treasuryBalance: 0,
         treasuryCashLocal: 0,
       },
@@ -401,18 +404,66 @@ describe("fiscal and cash reconciliation bug fixes", () => {
     const first = await sweepCharteredBankLevy(memory as unknown as Db, 10);
     expect(first.totalCollectedByCountryLocal.US).toBeCloseTo(10_000_000, 2);
 
-    const resetTreasury = await memory.collection("resetNationalTreasuries").findOne({ _id: "US" });
-    const fedBudget = await memory.collection("federalBudget").findOne({ _id: "federal" });
-    expect(resetTreasury?.cash).toBeCloseTo(510_000_000, 2);
-    expect(fedBudget?.treasuryBalance).toBeCloseTo(10_000_000, 2);
-    expect(fedBudget?.treasuryCashLocal).toBe(0);
-
-    // Retry on the same turn must not double-credit resetNationalTreasuries.cash.
-    await sweepCharteredBankLevy(memory as unknown as Db, 10);
-    const resetAfterRetry = await memory
+    // Sweep records receipts on federalBudget but must NOT increment treasury cash directly,
+    // because revenue.bankLevy -> revenue.total pays into treasury cash in the cash settlement turn.
+    const resetBeforeSettlement = await memory
       .collection("resetNationalTreasuries")
       .findOne({ _id: "US" });
-    expect(resetAfterRetry?.cash).toBeCloseTo(510_000_000, 2);
+    const fedBudget = (await memory
+      .collection("federalBudget")
+      .findOne({ _id: "federal" })) as unknown as FederalBudget;
+    expect(resetBeforeSettlement?.cash).toBe(500_000_000);
+    expect(fedBudget.treasuryBalance).toBe(0);
+    expect(fedBudget.treasuryCashLocal).toBe(0);
+    expect(fedBudget.bankLevyCharterReceiptsLocal?.receiptsLocal).toBeCloseTo(10_000_000, 2);
+
+    // Retry on the same turn must not double-charge the bank or alter recorded receipts.
+    await sweepCharteredBankLevy(memory as unknown as Db, 10);
+    const bankAfterRetry = await memory.collection("corporations").findOne({ _id: bankId });
+    expect((bankAfterRetry?.bankCharter as Record<string, unknown>)?.bankCash).toBeCloseTo(
+      9_990_000_000,
+      2
+    );
+
+    // Flow the swept receipts through calculateFederalRevenue and planResetCashTurn:
+    // a $10M bank levy debit must produce exactly $10M (never $20M) in treasury cash.
+    const liveRevenue = await calculateFederalRevenue(
+      memory as unknown as Db,
+      fedBudget.taxRates,
+      "federal",
+      fedBudget
+    );
+    expect(liveRevenue.bankLevy).toBeCloseTo(480_000_000, 2);
+    expect(liveRevenue.total).toBeCloseTo(480_000_000, 2);
+
+    const settled = planResetCashTurn({
+      treasury: {
+        _id: "US",
+        countryId: "US",
+        worldId: "world-2027",
+        sourceTurn: 1,
+        settledThroughTurn: 9,
+        cash: 500_000_000,
+        debt: 0,
+        debtCeiling: 100_000_000_000,
+        emergencyAdvance: 0,
+        arrears: { interest: 0, mandatory: 0, grants: 0, existing: 0, new: 0 },
+      },
+      turn: 10,
+      claims: [],
+      flows: {
+        revenue: includedAuthorityPerTurn(Math.round(liveRevenue.total), 10),
+        annualInterestRate: 0,
+        periodsPerYear: 48,
+        bondProceeds: 0,
+        bondFaceIssued: 0,
+        bondMaturityCashPaid: 0,
+        bondFaceRetired: 0,
+        bondCouponCashPaid: 0,
+        bondServiceAlreadyFunded: false,
+      },
+    });
+    expect(settled.next.cash).toBeCloseTo(510_000_000, 2);
   });
 
   it("includes automationLevy in calculateFederalRevenue.total and reconciles displayRevenueEntries", async () => {

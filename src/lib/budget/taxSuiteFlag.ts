@@ -16,25 +16,20 @@ const TAX_SUITE_FLAG_PROJECTION = {
 
 const taxSuiteScope = new AsyncLocalStorage<boolean>();
 
-export function isTaxSuiteDefaultPreset(preset: unknown): boolean {
-  return (
-    typeof preset === "string" &&
-    (preset === "2027" || preset === "2027-default" || preset.startsWith("2027-"))
-  );
-}
-
 /**
- * Environment fallback for the national tax suite. Defaults ON unless explicitly
- * disabled via `AHD_UNIVERSAL_TAXES_ENABLED=false`.
+ * Environment fallback for the national tax suite. Opt-in via
+ * `AHD_UNIVERSAL_TAXES_ENABLED=true` so existing live worlds without an
+ * explicit `gameState.universalTaxesEnabled` flag remain off until enabled.
  */
 export function envUniversalTaxesEnabled(): boolean {
-  return readEnv("AHD_UNIVERSAL_TAXES_ENABLED") !== "false";
+  return readEnv("AHD_UNIVERSAL_TAXES_ENABLED") === "true";
 }
 
 /**
  * Resolve whether the national universal tax suite is enabled from a `gameState`
- * slice. An explicit boolean on `gameState` always wins; otherwise defaults ON
- * for 2027 presets and unset worlds unless disabled via environment variable.
+ * slice. An explicit boolean on `gameState` always wins; absent means off unless
+ * `AHD_UNIVERSAL_TAXES_ENABLED=true` is set in the environment. Newly seeded
+ * worlds opt in by writing `universalTaxesEnabled: true` on `gameState`.
  */
 export function resolveUniversalTaxesFromGameState(
   state: UniversalTaxesGameStateSlice | null | undefined

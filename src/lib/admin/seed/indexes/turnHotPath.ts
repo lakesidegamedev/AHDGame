@@ -3,6 +3,19 @@ import type { CreateIndexesOptions, Db, IndexSpecification } from "mongodb";
 import { ensureIndex } from "./helpers";
 import { SUPPLY_BILL_PERIOD_INDEXES } from "@/lib/appropriations/indexes";
 
+export const CORPORATION_HISTORY_SETTLED_BOND_COUPON_INDEX = {
+  collection: "corporationHistory",
+  key: {
+    turn: 1,
+    corporationId: 1,
+    settledBondCouponIncome: 1,
+    currencyCode: 1,
+    fxRateAtWrite: 1,
+  },
+  name: "corporationHistory_turn_settledBondCouponIncome",
+  partialFilterExpression: { settledBondCouponIncome: { $gt: 0 } },
+} as const;
+
 // Equality/range prefixes used by turn queries. Keep these in bootstrap and
 // the existing-world installer so a reset cannot reintroduce collection scans.
 const TURN_HOT_PATH_INDEXES: ReadonlyArray<{
@@ -12,6 +25,7 @@ const TURN_HOT_PATH_INDEXES: ReadonlyArray<{
   partialFilterExpression?: CreateIndexesOptions["partialFilterExpression"];
 }> = [
   ...SUPPLY_BILL_PERIOD_INDEXES,
+  CORPORATION_HISTORY_SETTLED_BOND_COUPON_INDEX,
   { collection: "sourcingNetworkLoad", key: { turn: -1 }, name: "sourcingNetworkLoad_turn_desc" },
   {
     collection: "bills",
@@ -76,12 +90,6 @@ const TURN_HOT_PATH_INDEXES: ReadonlyArray<{
     collection: "currencyOrders",
     key: { status: 1, expiryRefundState: 1 },
     name: "currencyOrders_expiry_refund",
-  },
-  // Market recovery stage 5 reads this turn's handover receipts by leg.
-  {
-    collection: "offTypeHandovers",
-    key: { turn: 1, state: 1 },
-    name: "offTypeHandovers_turn_state",
   },
   // The bond pool's working-balance probe sums live sovereign face maturing in
   // the next issuance interval. The leading matured flag keeps it on live paper

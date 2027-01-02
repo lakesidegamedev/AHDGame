@@ -57,11 +57,6 @@ export async function loadConstructionTimelineItems(ctx: TimelineContext): Promi
     const queue = sector.buildQueue ?? [];
     for (let index = 0; index < queue.length; index += 1) {
       const order = queue[index];
-      const isMaterial = order.capexMode === "material_v1";
-      const delivered = Math.max(0, order.unitsDelivered ?? 0);
-      const total = Math.max(1, order.unitsOrdered);
-      const stalled = Boolean(order.awaitingFunding);
-      const timingKind = stalled ? "waiting_market" : "estimated_finish";
       const corpPath = corp.sequentialId ?? corp._id.toString();
 
       items.push({
@@ -74,30 +69,15 @@ export async function loadConstructionTimelineItems(ctx: TimelineContext): Promi
         title: `${corp.name}: ${sector.sectorType} build (${sector.countryId} ${sector.stateId})`,
         subtitle: order.acceleratedFromTurn
           ? `Accelerated from turn ${order.acceleratedFromTurn}`
-          : isMaterial
-            ? "Physical BOM delivery build"
-            : "Scheduled plant construction",
-        status: stalled ? "stalled" : "in_progress",
-        actionRequired: stalled,
-        timingKind,
-        milestoneLabel: stalled
-          ? "Waiting for construction escrow or BOM supply"
-          : buildTimelineMilestoneLabel("estimated_finish", order.onlineTurn),
-        dueTurn: stalled ? null : order.onlineTurn,
+          : "Scheduled plant construction",
+        status: "in_progress",
+        actionRequired: false,
+        timingKind: "estimated_finish",
+        milestoneLabel: buildTimelineMilestoneLabel("estimated_finish", order.onlineTurn),
+        dueTurn: order.onlineTurn,
         dueAt: null,
-        progress: isMaterial
-          ? {
-              completed: Math.round(delivered),
-              total: Math.round(total),
-              unit: "units",
-              summary: `${Math.round(delivered)} / ${Math.round(total)} capacity delivered`,
-            }
-          : null,
-        warningNote: stalled
-          ? "Construction escrow short for BOM deliveries"
-          : order.bottleneckCommodity
-            ? `BOM bottleneck: ${order.bottleneckCommodity}`
-            : null,
+        progress: null,
+        warningNote: null,
         href: `/corporation/${corpPath}/sector/${sector._id.toString()}`,
       });
     }

@@ -34,8 +34,6 @@ export interface ResetNationalTreasurySnapshot extends NationalTreasuryState {
   /** Authority used for the receipt, including a lapse during a partially retried turn. */
   lastSupplyByAccount?: Record<string, Record<string, number>>;
   lastAppropriatedDemandByAccount?: Record<string, Record<string, number>>;
-  /** Last turn on which chartered bank levy proceeds were credited to this treasury. */
-  bankLevyCashCreditedTurn?: number;
   fiscalCrisis?: { sinceTurn: number; reason: "emergency_advance" | "debt_ceiling" };
 }
 

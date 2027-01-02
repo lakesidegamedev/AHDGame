@@ -19,11 +19,33 @@ import {
 import { FRESH_WORLD_GAME_CONFIG_FLAGS } from "@/lib/seeds/reference/featureFlagDefaults";
 import { FRESH_PLANTS_SETTINGS } from "@/lib/seeds/reference/freshPlantsSettings";
 
+/**
+ * Switches whose features were deleted unused. Nothing reads them; a reset
+ * clears any value still stored on a world.
+ */
+export const RETIRED_GAME_CONFIG_UNSET: Readonly<Record<string, "">> = Object.freeze({
+  demographicsDemandEnabled: "",
+  marketRecoveryStage: "",
+  producerPublicCarryStage: "",
+  producerPublicCarryShare: "",
+  producerSoftPriceCeilingStage: "",
+  producerPublicCarryReleaseStage: "",
+  producerProcurementSpillStage: "",
+  producerProcurementSpillShare: "",
+  producerWageShareStage: "",
+  producerHouseholdIncomeSpendStage: "",
+  producerHouseholdSavingsDrawShare: "",
+  marketAdjustmentStage: "",
+  fiscalScaleStage: "",
+  capexLiveBomStage: "",
+  capexLiveBomStartTurn: "",
+  materialCapexStage: "",
+  materialCapexStartTurn: "",
+});
+
 /** Staged knobs that only ever steered the economy the reset deletes. */
 export const FRESH_PLANTS_CONFIG_UNSET: Readonly<Record<string, "">> = Object.freeze({
-  // Legacy market recovery ladder (price memory damping, margin trim relief,
-  // service labour relief): patches for the old formula market.
-  marketRecoveryStage: "",
+  ...RETIRED_GAME_CONFIG_UNSET,
   // Live rollback override for the plant build price scale; a fresh world uses
   // the code default.
   plantBuildPriceScale: "",
@@ -52,12 +74,6 @@ export const FRESH_PLANTS_CONFIG_UNSET: Readonly<Record<string, "">> = Object.fr
   // Own shipments first on owned freight, switched on deliberately.
   ownFreightFirstStage: "",
   producerSpilloverShare: "",
-  producerPublicCarryStage: "",
-  producerPublicCarryShare: "",
-  // Soft price ceiling stage, switched on deliberately.
-  producerSoftPriceCeilingStage: "",
-  // Carry release stage, switched on deliberately.
-  producerPublicCarryReleaseStage: "",
   producerRunPaceDrop: "",
   producerConversionPaceShare: "",
   producerHouseholdIncomeFloor: "",
@@ -67,10 +83,6 @@ export const FRESH_PLANTS_CONFIG_UNSET: Readonly<Record<string, "">> = Object.fr
   producerExtractionRebalanceStage: "",
   producerExtractionRebalanceStartTurn: "",
   producerExtractionCapacityRebasedTurn: "",
-  capexLiveBomStage: "",
-  capexLiveBomStartTurn: "",
-  materialCapexStage: "",
-  materialCapexStartTurn: "",
   producerJointValueCostStage: "",
   producerStateBudgetsStage: "",
   producerHouseholdBankDepositsStage: "",
@@ -96,9 +108,6 @@ export const FRESH_PLANTS_CONFIG_UNSET: Readonly<Record<string, "">> = Object.fr
   producerNationalPublicDemandStage: "",
   producerPublicHomeFirstStage: "",
   producerPublicFairShareStage: "",
-  producerProcurementSpillStage: "",
-  producerProcurementSpillShare: "",
-  producerWageShareStage: "",
   producerWageShareTarget: "",
   producerWageShareSurplusCap: "",
   producerLabourWageStage: "",
@@ -113,8 +122,6 @@ export const FRESH_PLANTS_CONFIG_UNSET: Readonly<Record<string, "">> = Object.fr
   producerRunPlanStage: "",
   producerSalesAdvancePriceStage: "",
   producerZombieRestartStage: "",
-  producerHouseholdIncomeSpendStage: "",
-  producerHouseholdSavingsDrawShare: "",
   producerShortageAskStage: "",
   producerShortageAskMaxStep: "",
   producerSalesAdvanceRevenueShare: "",
@@ -137,7 +144,6 @@ export const FRESH_PLANTS_CONFIG_UNSET: Readonly<Record<string, "">> = Object.fr
   equityCashoutLimitsStage: "",
   fundedValuationStage: "",
   fundedValuationOwnSiteCreditStage: "",
-  marketAdjustmentStage: "",
   wideEconomyStage: "",
   wideEconomyPricingStage: "",
   wideEconomySurplusStage: "",
@@ -160,8 +166,6 @@ export const FRESH_PLANTS_CONFIG_KEPT: Readonly<Record<string, string>> = Object
   commodityFixStage:
     "acts on the legacy warm-up turns only: it closes the formula-demand treadmill there; funded turns price by the funded rule (updateScarcityMultiplierFunded) regardless of the stage",
   strengthUpkeepStage: "plant strength upkeep is a standing cost rule",
-  fiscalScaleStage:
-    "the fiscal scale ties realistic government books to the funded economy of every plants world; the reset clears each budget's stored scale so it restarts from the rebuilt economy",
   groupSizeCostsStage: "management overhead and concentration rules on groups",
   soeSizeCostScale: "state-owned size cost rule",
   dominanceRunningCostScale: "running dominance cost rule",

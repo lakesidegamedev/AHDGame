@@ -8,7 +8,6 @@ import { getBankId } from "@/lib/centralBank/helpers";
 import type { CountryId } from "@/lib/constants/countries";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
-import { frozenPoolCashPerFace } from "@/lib/budget/rules/fiscalScale";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { nppsCollection } from "@/lib/db/repositories/npps";
@@ -25,9 +24,16 @@ export interface SovereignMaturityCashLeg {
   note: string;
 }
 
+/** Pool leg cash over the book face of the live float, at most 1. */
+function frozenPoolCashPerFace(poolLegAmount: number, liveFloatFaceLocal: number): number {
+  if (!(liveFloatFaceLocal > 0) || !Number.isFinite(poolLegAmount) || poolLegAmount <= 0) return 1;
+  const ratio = poolLegAmount / liveFloatFaceLocal;
+  return Number.isFinite(ratio) && ratio > 0 ? Math.min(1, ratio) : 1;
+}
+
 /**
- * Pool cash per unit of book face a frozen maturity claim was quoted at: below
- * 1 only when the claim froze under the fiscal scale split. Novation and a
+ * Pool cash per unit of book face a frozen maturity claim was quoted at.
+ * Novation and a
  * forced rollover net pool units off the pool leg at this rate, never at face.
  */
 export function frozenClaimPoolCashPerFace(claim: {

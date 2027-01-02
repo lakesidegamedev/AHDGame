@@ -1035,7 +1035,6 @@ function prepareProcessSector(
     newStrikeCooldownUntilTurn,
   } = resolveSectorLabourEconomics({
     explicitPlantCostsEnabled,
-    marketRecoveryStage: market.marketRecoveryStage,
     payrollRates: sharedCache?.payrollRates,
     labour: explicitPlantCostsEnabled ? turnCache.labourWithWages : labour,
     sector,

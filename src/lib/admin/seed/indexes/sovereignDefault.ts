@@ -22,6 +22,18 @@ export async function seedSovereignDefaultIndexes(db: Db, log: (msg: string) => 
     log
   );
 
+  // Recovery sweep branch matching dated repudiated or restructured defaults.
+  await ensureIndex(
+    db,
+    "federalBudget",
+    { lastDefaultTurn: 1, crisisChoice: 1 },
+    {
+      name: "federalBudget_lastDefaultTurn_crisisChoice",
+      partialFilterExpression: { crisisChoice: { $in: ["repudiate", "restructure"] } },
+    },
+    log
+  );
+
   // 12-hour executive-decision deadline sweep. Sparse — most rows have no
   // pending crisis, so the index only stores documents with the field set.
   await ensureIndex(

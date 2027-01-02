@@ -5,7 +5,6 @@ import type { Corporation } from "@/lib/db/types/corporation";
 import type { GameState } from "@/lib/db/types/gameState";
 import type { GameConfig } from "@/lib/db/types/gameConfig";
 import { charactersCollection } from "@/lib/db/repositories/characters";
-import { commodityPricesCollection } from "@/lib/db/repositories/commodityPrices";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
@@ -17,12 +16,6 @@ import {
   resolveCapexBuildCostMult,
   resolveForeignBuildCapexMult,
 } from "@/lib/turn/corporation/lawLeverLookups";
-import { CAPEX_BOM_COMMODITIES } from "@/lib/corporations/rules/capexBom";
-import {
-  loadCapexLiveBomContext,
-  type CapexLiveBomConfig,
-  type CapexLivePriceDoc,
-} from "@/lib/corporations/capexLiveBom";
 import { loadFundedBuildDemand } from "@/lib/corporations/loadFundedBuildDemand";
 import { loadOperatingReserve } from "@/lib/corporations/operatingReserveGuard";
 import { loadPlantBuildPriceScale } from "@/lib/corporations/plantBuildPriceScale";
@@ -50,9 +43,6 @@ export type CapacityBuildBatchGameConfig = Pick<
   | "wholePlantsStage"
   | "plantBuildPriceScale"
   | "strengthUpkeepStage"
-  | "capexLiveBomStage"
-  | "capexLiveBomStartTurn"
-  | "materialCapexStage"
   | "capacityBuildReserveTurns"
 > & {
   legacyTechMode?: unknown;
@@ -65,9 +55,6 @@ const BATCH_GAME_CONFIG_PROJECTION = {
   wholePlantsStage: 1,
   plantBuildPriceScale: 1,
   strengthUpkeepStage: 1,
-  capexLiveBomStage: 1,
-  capexLiveBomStartTurn: 1,
-  materialCapexStage: 1,
   capacityBuildReserveTurns: 1,
   legacyTechMode: 1,
 } as const;
@@ -84,7 +71,6 @@ export interface CapacityBuildBatchContext {
   >;
   federalLawLeversByCountry: Map<string, Promise<Partial<LawLevers> | null>>;
   stateLawLeversByState: Map<string, Promise<Partial<LawLevers> | null>>;
-  capexCommodityPrices?: Promise<CapexLivePriceDoc[]>;
   corpFxRate?: Promise<number>;
   operatingReserve?: Promise<Awaited<ReturnType<typeof loadOperatingReserve>>>;
   decisionTurn: number | null;
@@ -269,51 +255,13 @@ export function loadBuildStrengthUpkeepStage(
   return Promise.resolve(typeof stage === "number" && Number.isFinite(stage) ? stage : 0);
 }
 
-function loadBatchCapexCommodityPrices(
-  db: Db,
-  ctx: CapacityBuildBatchContext
-): Promise<CapexLivePriceDoc[]> {
-  if (!ctx.capexCommodityPrices) {
-    ctx.capexCommodityPrices = commodityPricesCollection(db)
-      .find(
-        { commodity: { $in: [...CAPEX_BOM_COMMODITIES] } },
-        { projection: { commodity: 1, basePrice: 1, globalPrice: 1, nationalPrices: 1 } }
-      )
-      .toArray() as Promise<CapexLivePriceDoc[]>;
-  }
-  return ctx.capexCommodityPrices;
-}
-
-function toCapexLiveBomConfig(
-  config: CapacityBuildBatchGameConfig | null | undefined
-): CapexLiveBomConfig | null {
-  if (!config) return null;
-  return {
-    capexLiveBomStage: config.capexLiveBomStage,
-    capexLiveBomStartTurn: config.capexLiveBomStartTurn,
-    materialCapexStage: config.materialCapexStage,
-  };
-}
-
-export function loadBuildPricingContexts(
+export function loadBuildPriceScale(
   db: Db,
   batchContext: CapacityBuildBatchContext | undefined,
-  batchConfig: CapacityBuildBatchGameConfig | null | undefined,
-  params: { currentTurn: number; eraUnitScale: number; countryId: CountryId }
-) {
-  if (!batchContext) {
-    return Promise.all([loadPlantBuildPriceScale(db), loadCapexLiveBomContext(db, params)]);
-  }
-  return Promise.all([
-    Promise.resolve(resolvePlantBuildPriceScale(batchConfig?.plantBuildPriceScale)),
-    loadBatchCapexCommodityPrices(db, batchContext).then((commodityPrices) =>
-      loadCapexLiveBomContext(db, {
-        ...params,
-        gameConfig: toCapexLiveBomConfig(batchConfig),
-        commodityPrices,
-      })
-    ),
-  ]);
+  batchConfig: CapacityBuildBatchGameConfig | null | undefined
+): Promise<number> {
+  if (!batchContext) return loadPlantBuildPriceScale(db);
+  return Promise.resolve(resolvePlantBuildPriceScale(batchConfig?.plantBuildPriceScale));
 }
 
 export function loadBuildCorpFxRate(

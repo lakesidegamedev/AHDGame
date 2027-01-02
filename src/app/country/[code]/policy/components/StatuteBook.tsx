@@ -157,6 +157,9 @@ export function StatuteBook({
                                 : "standing law"}
                         {row.detailText ? ` · ${row.detailText}` : ""}
                       </div>
+                      {row.leverNote && (
+                        <p className="mt-1 text-body-sm text-muted">{row.leverNote}</p>
+                      )}
                       {row.metricEffects.length > 0 && (
                         <div className="mt-2 flex flex-wrap gap-1.5">
                           {row.metricEffects.map((effect) => {

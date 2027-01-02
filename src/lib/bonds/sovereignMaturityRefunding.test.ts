@@ -21,14 +21,13 @@ vi.mock("@/lib/db/runRequiredTransaction", () => ({
 const NOW = new Date("2026-10-27T00:00:00Z");
 const bankId = new ObjectId("650000000000000000000009");
 
-function world(opts: { treasuryCash: number; poolCash?: number; stage?: number }): InMemoryDb {
+function world(opts: { treasuryCash: number; poolCash?: number }): InMemoryDb {
   const memory = createInMemoryDb();
   memory.seed("gameConfig", [
     {
       _id: "default",
       treasuryCashLedgerEnabled: true,
       ledgerShadow: true,
-      fiscalScaleStage: opts.stage,
     },
   ]);
   memory.seed("exchangeRates", [{ _id: "USD", currencyCode: "USD", rate: 1 }]);
@@ -39,7 +38,6 @@ function world(opts: { treasuryCash: number; poolCash?: number; stage?: number }
       currencyCode: "USD",
       treasuryBalance: -50_000,
       treasuryCashLocal: opts.treasuryCash,
-      ...(opts.stage === 3 ? { fiscalScale: { scale: 0.1 } } : {}),
       debt: { principal: 10_000, ceiling: 10_000 },
       spending: { total: 800, debtInterest: 800 },
       surplus: 0,
@@ -138,17 +136,6 @@ describe("sovereign maturity refunding plan", () => {
         marketCapacityUnits: 100,
       })
     ).toEqual({ units: 6, faceLocal: 6_000, cashLocal: 6_000 });
-    // Under the fiscal scale split the pool pays a tenth of face per unit:
-    // the cash shortfall and cash cap buy ten times the book units.
-    expect(
-      planSovereignMaturityRefunding({
-        shortfallLocal: 150,
-        retiringFaceLocal: 1_000,
-        alreadyRefundedLocal: 0,
-        marketCapacityUnits: 100,
-        cashPerUnitLocal: 100,
-      })
-    ).toEqual({ units: 2, faceLocal: 2_000, cashLocal: 200 });
     expect(
       planSovereignMaturityRefunding({
         shortfallLocal: 9_000,
@@ -277,46 +264,36 @@ describe("unfunded sovereign maturity refinances instead of stalling", () => {
     );
   });
 
-  it.each([1, 0.1])("escrows two market fills at cash per face %s", async (scale) => {
-    const memory = world({
-      treasuryCash: 500 * scale,
-      poolCash: 5_000 * scale,
-      stage: scale < 1 ? 3 : undefined,
-    });
+  it("escrows two market fills at face value", async () => {
+    const memory = world({ treasuryCash: 500, poolCash: 5_000 });
     const { args } = cashHolderBond(memory);
     const db = memory as unknown as Db;
     const budget = memory.collection("federalBudget").docs[0]!;
     const pool = memory.collection("bondMarketPools").docs[0]!;
     const source = memory.collection("bonds").docs[0]!;
-    const scaledArgs = {
-      ...args,
-      nonBankRepaymentLocal: 10_000 * scale,
-      holderLegs: args.holderLegs.map((leg) => ({ ...leg, amount: leg.amount * scale })),
-    };
-
-    expect(await settleFundedSovereignBondMaturity(db, scaledArgs)).toBeNull();
+    expect(await settleFundedSovereignBondMaturity(db, args)).toBeNull();
     expect(source.sovereignMaturityClaim).toMatchObject({
-      escrowLocal: 4_000 * scale,
-      refundedHolderFaceLocal: 4_000 * scale,
+      escrowLocal: 4_000,
+      refundedHolderFaceLocal: 4_000,
     });
-    expect(budget.treasuryCashLocal).toBe(500 * scale);
+    expect(budget.treasuryCashLocal).toBe(500);
     expect(principal(memory)).toBe(14_000);
     expect(ledgerMovement(memory, "government_cash:US:USD")).toBe(0);
 
     budget.treasuryCashLocal = 0;
     pool.cashLocal = 1_000_000;
-    const settled = await settleFundedSovereignBondMaturity(db, { ...scaledArgs, turn: 31 });
-    expect(settled).toMatchObject({ status: "applied", cashPaidLocal: 10_000 * scale });
+    const settled = await settleFundedSovereignBondMaturity(db, { ...args, turn: 31 });
+    expect(settled).toMatchObject({ status: "applied", cashPaidLocal: 10_000 });
     expect(source.sovereignMaturityClaim).toMatchObject({
       escrowLocal: 0,
-      refundedHolderFaceLocal: 10_000 * scale,
+      refundedHolderFaceLocal: 10_000,
       paid: true,
     });
-    expect(memory.collection("characters").docs[0]?.cashOnHand).toBe(6_000 * scale);
-    expect(memory.collection("npps").docs[0]?.cash).toBe(4_000 * scale);
+    expect(memory.collection("characters").docs[0]?.cashOnHand).toBe(6_000);
+    expect(memory.collection("npps").docs[0]?.cash).toBe(4_000);
     expect(principal(memory)).toBe(10_000);
     expect(budget).toMatchObject({ treasuryCashLocal: 0, treasuryBalance: -50_000 });
-    expect(pool.cashLocal).toBe(1_000_000 - 6_000 * scale);
+    expect(pool.cashLocal).toBe(1_000_000 - 6_000);
     expect(ledgerMovement(memory, "government_cash:US:USD")).toBe(0);
     expect(ledgerMovement(memory, "government:US:USD")).toBe(0);
   });

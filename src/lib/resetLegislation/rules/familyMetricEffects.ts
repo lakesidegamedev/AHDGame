@@ -1,14 +1,19 @@
 /**
  * What each choice of a law family does to the public conditions it names.
  *
- * `primaryResponse` applies to every metric the family lists. `linkedResponses`
- * adds metrics whose strength is authored separately, for families whose listed
- * metric is counted from the economy or the budget and so cannot be moved by
- * law pressure. Every reader (the bill picker, the opening law, the turn) goes
- * through here, so a retune reaches laws already in force as well as new bills.
+ * `primaryResponse` applies to every metric the family lists unless a metric
+ * has a dedicated `perMetricResponses` curve for two-sided trade-offs.
+ * `linkedResponses` adds metrics whose strength is authored separately, for
+ * families whose listed metric is counted from the economy or the budget and so
+ * cannot be moved by law pressure. Every reader (the bill picker, the opening
+ * law, the turn) goes through here, so a retune reaches laws already in force
+ * as well as new bills.
  */
 import type { LawFamilyDefinition, LegislativePosition } from "../catalog";
 import profiles from "../provisionalBalanceProfiles.json";
+
+/** Spending-only choices that are not wired to move any national measure. */
+const SPENDING_ONLY_FAMILIES: ReadonlySet<string> = new Set();
 
 export const LAW_POSITIONS: readonly LegislativePosition[] = [
   "far_left",
@@ -47,6 +52,7 @@ export function familyMetricEffects(
   const index = (LAW_POSITIONS as readonly string[]).indexOf(choice);
   const response = index >= 0 ? profile?.primaryResponse[index] : undefined;
   if (!profile || response === undefined || !Number.isFinite(response)) return null;
+  if (SPENDING_ONLY_FAMILIES.has(family.id)) return [];
   const seen = new Set<string>();
   const effects: FamilyMetricEffect[] = [];
   for (const metricId of family.primaryMetricIds) {
@@ -71,6 +77,7 @@ export function familyMetricEffects(
 export function familyMetricIds(
   family: Pick<LawFamilyDefinition, "id" | "primaryMetricIds">
 ): string[] {
+  if (SPENDING_ONLY_FAMILIES.has(family.id)) return [];
   return [
     ...new Set([
       ...family.primaryMetricIds,

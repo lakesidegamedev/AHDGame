@@ -8,6 +8,8 @@ import {
   lawLeverNote,
   lawLeverNotes,
   lawLeverTargets,
+  leverPhaseTurns,
+  standingLawLeverNote,
   stepLawLevers,
 } from "./lawLevers";
 
@@ -31,6 +33,13 @@ describe("law levers", () => {
     expect(
       lawLeverTargets({ enacted: { L48: "far_left" }, opening: { L48: "center" } }).readiness
     ).toBe(-6);
+    expect(
+      lawLeverTargets({ enacted: { L08: "far_left" }, opening: { L08: "center" } }).bondSpreadPp
+    ).toBeCloseTo(0.4, 9);
+    expect(
+      lawLeverTargets({ enacted: { L08: "far_right" }, opening: { L08: "center_left" } })
+        .bondSpreadPp
+    ).toBeCloseTo(-0.6, 9);
   });
 
   it("walks in over the phase and never jumps", () => {
@@ -110,15 +119,81 @@ describe("law levers", () => {
 
   it("explains each lever in the law picker, compared with the law in force", () => {
     expect(lawLeverNote("L07", "far_right", "center")).toBe(
-      "Shipping cost on imports: 20% lower than now, within 24 turns."
+      "Shipping cost on imports: 20% lower than now, within 12 turns."
+    );
+    expect(lawLeverNote("L07", "center_right", "center")).toBe(
+      "Shipping cost on imports: 10% lower than now, within 6 turns."
+    );
+    expect(lawLeverNote("L07", "far_right", "far_left")).toBe(
+      "Shipping cost on imports: 33% lower than now, within 24 turns."
     );
     expect(lawLeverNote("L05", "center", "center")).toBe(
       "Monopoly charge on dominant companies: same as now."
     );
     expect(lawLeverNote("L48", "far_right", "center")).toContain("6 points higher");
+    expect(lawLeverNote("L48", "far_right", "center")).toContain("within 12 turns");
     expect(lawLeverNote("L48", "far_left", "center")).toContain("6 points lower");
-    expect(lawLeverNote("L04", "far_right", "center")).toBe("No statutory wage floor.");
+    expect(lawLeverNote("L04", "center_right", "center")).toContain(
+      "Wage floor: 40% of median pay"
+    );
+    expect(lawLeverNote("L04", "far_right", "center")).toBe(
+      "No national wage floor from this law."
+    );
+    expect(lawLeverNote("L04", "far_left", "center", { minimumWageLawActive: false })).toBeNull();
+    expect(lawLeverNote("L05", "far_left", "center", { monopolyChargeActive: false })).toBeNull();
     expect(lawLeverNote("L54", "far_left", "center")).toContain("Shipping cost on exports:");
+    expect(lawLeverNote("L08", "far_left", "center")).toBe(
+      "New sovereign bond yields: 0.40 percentage points higher than now, within 12 turns."
+    );
+    expect(lawLeverNote("L08", "far_right", "center")).toBe(
+      "New sovereign bond yields: 0.40 percentage points lower than now, within 12 turns."
+    );
+    expect(lawLeverNote("L08", "center", "center")).toBe(
+      "Sovereign borrowing rates stay where they are now."
+    );
     expect(lawLeverNote("L10", "center", "center")).toBeNull();
+  });
+
+  it("computes phase-in duration for partial and full lever swings", () => {
+    expect(leverPhaseTurns("L07", "center", "center")).toBe(0);
+    expect(leverPhaseTurns("L07", "center_right", "center")).toBe(6);
+    expect(leverPhaseTurns("L07", "far_right", "far_left")).toBe(LAW_LEVER_PHASE_TURNS);
+    expect(leverPhaseTurns("L48", "center_left", "center")).toBe(6);
+    expect(leverPhaseTurns("L08", "far_right", "center")).toBe(12);
+    expect(leverPhaseTurns("L08", "far_right", "far_left")).toBe(LAW_LEVER_PHASE_TURNS);
+    expect(leverPhaseTurns("L10", "far_left", "center")).toBe(0);
+  });
+
+  it("describes enacted standing levers against the opening law baseline", () => {
+    expect(standingLawLeverNote("L07", "center")).toBeNull();
+    expect(standingLawLeverNote("L07", "far_right")).toBe(
+      "Import shipping cost: 20% lower than opening law."
+    );
+    expect(standingLawLeverNote("L56", "center_right")).toBe(
+      "Export shipping cost: 10% lower than opening law."
+    );
+    expect(standingLawLeverNote("L54", "far_left")).toBe(
+      "Export shipping cost: 8% lower than opening law."
+    );
+    expect(standingLawLeverNote("L05", "far_left")).toBe(
+      "Monopoly charge on dominant companies: 50% higher than opening law."
+    );
+    expect(standingLawLeverNote("L05", "far_left", { monopolyChargeActive: false })).toBeNull();
+    expect(standingLawLeverNote("L04", "center")).toBe("National wage floor at 52% of median pay.");
+    expect(standingLawLeverNote("L04", "far_right")).toBe("No national wage floor from this law.");
+    expect(standingLawLeverNote("L04", "far_left", { minimumWageLawActive: false })).toBeNull();
+    expect(standingLawLeverNote("L48", "far_right")).toBe(
+      "Army readiness settles 6 points higher than opening law."
+    );
+    expect(standingLawLeverNote("L48", "far_left")).toBe(
+      "Army readiness settles 6 points lower than opening law."
+    );
+    expect(standingLawLeverNote("L08", "center")).toBeNull();
+    expect(standingLawLeverNote("L08", "far_left")).toBe(
+      "New sovereign bond yields: 0.40 percentage points higher than opening law."
+    );
+    expect(standingLawLeverNote("L08", "center_right")).toBe(
+      "New sovereign bond yields: 0.20 percentage points lower than opening law."
+    );
   });
 });

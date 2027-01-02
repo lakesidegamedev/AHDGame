@@ -67,6 +67,8 @@ export interface SovereignMaturityWave {
   openBankClaimsLocal?: Map<string, number>;
   /** Maturity claims with a half-applied funding or payout receipt. */
   inFlightMaturityClaimIds: Set<string>;
+  /** Bank maturity claims with a partial funding receipt already loaded. */
+  partialBankFundingClaimIds?: Set<string>;
   /** Country waves a crash left half-applied, oldest receipt first per country. */
   partialWaveReceipts: Map<string, SovereignMaturityWaveReceipt[]>;
   /** Bonds a half-applied wave receipt still owns; the per-bond path must not touch them. */
@@ -115,6 +117,7 @@ export async function loadSovereignMaturityWave(
     budgetsWithBankClaims: new Set(),
     openBankClaimsLocal: new Map(),
     inFlightMaturityClaimIds: new Set(),
+    partialBankFundingClaimIds: new Set(),
     partialWaveReceipts: new Map(),
     waveOwnedBondIds: new Set(),
     budgetById: new Map(),
@@ -234,6 +237,7 @@ export async function loadSovereignMaturityWave(
           status: "partial",
           $or: [
             ...maturityPrefixes,
+            { _id: { $gte: "bank-sovereign-maturity:", $lt: "bank-sovereign-maturity;" } },
             { kind: { $in: ["sovereign_maturity_funding", "sovereign_maturity_payout"] } },
           ],
         },
@@ -282,6 +286,13 @@ export async function loadSovereignMaturityWave(
   for (const row of budgetRows) wave.budgetById.set(String(row._id), row);
   for (const row of [...partialReceipts, ...unprojectedReceipts]) {
     const key = String(row._id);
+    if (key.startsWith("bank-sovereign-maturity:")) {
+      const fundingIdx = key.indexOf(":funding:");
+      if (row.status === "partial" && fundingIdx > 0) {
+        wave.partialBankFundingClaimIds!.add(key.slice(0, fundingIdx));
+      }
+      continue;
+    }
     const isMaturityKind =
       row.status === "partial" &&
       (row.kind === "sovereign_maturity_funding" || row.kind === "sovereign_maturity_payout");
@@ -472,8 +483,7 @@ export function sovereignMaturityWaveKey(
 export function isUnfundableOverdueMaturity(
   bond: Bond,
   bondCurrency: string,
-  wave: SovereignMaturityWave,
-  poolCashPerFace: number
+  wave: SovereignMaturityWave
 ): boolean {
   const claim = bond.sovereignMaturityClaim;
   if (!claim || !bond.countryId) return false;
@@ -495,8 +505,7 @@ export function isUnfundableOverdueMaturity(
   // bond phase, so a claim is only out of reach once its refunding cap (the
   // face it retires) is spent.
   const couldRefund =
-    (claim.refundedFaceLocal ?? 0) + BOND_UNIT_FACE_VALUE * poolCashPerFace <=
-    Math.max(0, bond.totalIssued);
+    (claim.refundedFaceLocal ?? 0) + BOND_UNIT_FACE_VALUE <= Math.max(0, bond.totalIssued);
   const inFlight =
     claim.paid === true ||
     wave.inFlightMaturityClaimIds.has(claim.id) ||

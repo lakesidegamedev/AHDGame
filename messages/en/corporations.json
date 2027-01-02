@@ -156,6 +156,24 @@
         "indexedSummary": "Market price {percent}"
       }
     },
+    "subsidiaryAutoFund": {
+      "title": "Automatic funding",
+      "intro": "Send money to this subsidiary automatically once per turn, straight from the parent's cash.",
+      "enable": "Enable automatic funding",
+      "modeLabel": "Amount",
+      "fixedMode": "Fixed per turn",
+      "profitShareMode": "Share of parent profit",
+      "fixedAmountLabel": "Amount per turn (parent currency)",
+      "profitShareLabel": "Share of profit (%)",
+      "profitHint": "Based on the parent's net profit for the turn.",
+      "keepOutOfDebtLabel": "Keep out of debt",
+      "keepOutOfDebtHint": "Also top the subsidiary up whenever it ends a turn with negative cash.",
+      "save": "Save funding rule",
+      "saving": "Saving...",
+      "saveFailed": "Saving failed. Try again.",
+      "lastApplied": "Last automatic transfer: turn {turn}",
+      "neverApplied": "No automatic transfer yet. The rule first applies at the end of the next turn."
+    },
     "sectorInvestment": {
       "expandLabour": {
         "title": "Jobs and workers",
@@ -270,13 +288,10 @@
       "marketShareDemandHelp": "Uses the larger surcharge from market share or output share. With this build you could make {percent}% of the market demand for {product}.",
       "buildPriceScale": "Standard build price adjustment",
       "buildPriceScaleHelp": "Adjusts the build price after the other construction factors.",
-      "liveBomAdjustment": "Live materials price index",
-      "liveBomAdjustmentHelp": "Scales the material cost of this build with current market prices for this sector's required capital goods.",
-      "liveBomAdjustmentRampHelp": "Blends toward live market prices for this sector's required capital goods ({percent}% phased in over 24 turns).",
       "materialSpendLabel": "Physical materials spend",
       "materialSpendHelp": "Base capital-goods cost before dominance and financing surcharges.",
       "policyFeesLabel": "Dominance and financing fees",
-      "policyFeesHelp": "Surcharges from market share tolls and borrowing rates (excluded from physical material quotas under material-gated capex).",
+      "policyFeesHelp": "Surcharges from market share tolls and borrowing rates, paid on top of materials.",
       "bomHeading": "Capital-goods bill of materials",
       "bomHelp": "Commodities this sector's build draws from the market as work progresses.",
       "constructionSubtotal": "Construction subtotal",
@@ -1801,6 +1816,7 @@
       "summaryGovernance": "Governance",
       "summaryEffShort": "Eff. {score}/100",
       "summaryReputation": "Reputation {score}/100",
+      "summaryScandals": "{count, plural, one {# recent scandal} other {# recent scandals}}",
       "summaryAudit": "Audit",
       "summaryFindingsNone": "No findings",
       "summaryFindings": "{count, plural, one {# finding} other {# findings}}",

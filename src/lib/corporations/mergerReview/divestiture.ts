@@ -22,22 +22,34 @@ import type { CountryId } from "@/lib/constants/countries";
 import { createNotification } from "@/lib/notifications";
 import { getControllingCorporateParent } from "../corporateOwnership";
 import { computeMarketSharePercent } from "../marketShare";
-import { loadIndustryBasis, type IndustryBasis } from "../corpMarketShare";
+import {
+  loadIndustryBasis,
+  type IndustryBasis,
+  type IndustryBasisLookups,
+} from "../corpMarketShare";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { evaluateDivestitureCompliance } from "./rules/divestitureCompliance";
 
 const SYSTEM_USER_ID = "000000000000000000000000";
 
-/** Read settled voting control once for all roots in a sweep. */
-export async function loadControlChildren(db: Db) {
-  const corps = (await corporationsCollection(db)
-    .find({}, { projection: { shareholders: 1, totalShares: 1, superShareMultiplier: 1 } })
-    .toArray()) as Corporation[];
+export interface MergerReviewLookups extends IndustryBasisLookups {
+  corporations?: readonly Pick<
+    Corporation,
+    "_id" | "shareholders" | "totalShares" | "superShareMultiplier"
+  >[];
+}
 
+/** Build the controlling-parent to children adjacency map from already-loaded corporations. */
+export function controlChildrenFromCorporations(
+  corps: readonly Pick<
+    Corporation,
+    "_id" | "shareholders" | "totalShares" | "superShareMultiplier"
+  >[]
+): Map<string, string[]> {
   const children = new Map<string, string[]>();
   for (const corp of corps) {
-    const parent = getControllingCorporateParent(corp);
+    const parent = getControllingCorporateParent(corp as Corporation);
     if (!parent) continue;
     const id = parent.corporationId.toString();
     let list = children.get(id);
@@ -45,6 +57,19 @@ export async function loadControlChildren(db: Db) {
     list.push(corp._id.toString());
   }
   return children;
+}
+
+/** Read settled voting control once for all roots in a sweep. */
+export async function loadControlChildren(db: Db) {
+  // A corporation without any corporate shareholder entry cannot have a controlling parent.
+  const corps = (await corporationsCollection(db)
+    .find(
+      { "shareholders.corporationId": { $exists: true } },
+      { projection: { shareholders: 1, totalShares: 1, superShareMultiplier: 1 } }
+    )
+    .toArray()) as Corporation[];
+
+  return controlChildrenFromCorporations(corps);
 }
 
 export async function controlledGroupIds(

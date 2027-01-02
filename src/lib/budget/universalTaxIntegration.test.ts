@@ -207,7 +207,16 @@ describe("universal taxes end-to-end integration & multi-country reconciliation"
   it("sweeps chartered bank levy cleanly and rebuilds settled receipts on retry without double-charging", async () => {
     const bankId = new ObjectId();
     const memory = createInMemoryDb();
-    memory.seed("federalBudget", [{ _id: "UK", countryId: "UK", taxRates: { bankLevy: 1.0 } }]);
+    memory.seed("gameState", [{ _id: "current", universalTaxesEnabled: true }]);
+    memory.seed("federalBudget", [
+      {
+        _id: "UK",
+        countryId: "UK",
+        taxRates: { bankLevy: 1.0 },
+        treasuryBalance: 0,
+        treasuryCashLocal: 0,
+      },
+    ]);
     memory.seed("corporations", [
       {
         _id: bankId,
@@ -265,10 +274,10 @@ describe("universal taxes end-to-end integration & multi-country reconciliation"
       taxableBaseLocal: 1_000_000_000,
       payerCount: 1,
     });
-    // Treasury cash and balance were credited once on turn 42 and NOT double-credited on retry.
-    expect(budgetAfterRetry?.treasuryCashLocal).toBeCloseTo(10_000_000, 2);
-    expect(budgetAfterRetry?.treasuryBalance).toBeCloseTo(10_000_000, 2);
-    expect(budgetAfterRetry?.bankLevyCashCreditedTurn).toBe(42);
+    // Sweep records receipts onto federalBudget without crediting treasury cash directly
+    // (treasury cash is credited once via revenue.bankLevy -> revenue.total).
+    expect(budgetAfterRetry?.treasuryCashLocal).toBe(0);
+    expect(budgetAfterRetry?.treasuryBalance).toBe(0);
   });
 
   it("reconciles projectOmnibusRevenue rows to proposedTotal across US, UK, DE, JP, CN, and DD", () => {

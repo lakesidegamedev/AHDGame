@@ -2,7 +2,6 @@ import { sectorIdHex } from "./sectorTurnSharedCache";
 import { type Db, type AnyBulkWriteOperation } from "mongodb";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
-import { FISCAL_SCALE_STAGE } from "@/lib/budget/rules/fiscalScale";
 import { householdSpendingPowerOn } from "@/lib/market/producerMarket/householdSpendingPowerRules";
 import {
   demandScaleRampActive,
@@ -26,9 +25,7 @@ import {
 } from "@/lib/market/producerMarket/wideEconomyRules";
 import { writeFundedTurnBatches } from "./settleFundedProducerTurn";
 import { loadBackgroundTraders } from "./backgroundTraders";
-import { producerWalletId } from "./producerMarketPhase";
-import { readProducerOpeningTurn, readPublicCarryIn } from "./fundedProducerOpening";
-import { loadTreasuryFundingBudgets } from "./fundedTreasuryBudgets";
+import { readProducerOpeningTurn } from "./fundedProducerOpening";
 import { prefetchPublicTransitReads } from "./publicTransitDemand";
 import type { ProducerPhysicalEnv } from "./producerPhysicalPreparation";
 import type { CorporationLookups } from "./types";
@@ -55,7 +52,6 @@ export function fundedProducerReadBasis({
 
 type FundedReadStages = Pick<
   ProducerPhysicalEnv,
-  | "publicCarryShare"
   | "householdIncomeFloor"
   | "householdSpendingPowerStage"
   | "demandScaleRampStage"
@@ -67,7 +63,6 @@ type FundedReadStages = Pick<
   | "externalConsumerStage"
   | "wideEconomyStage"
   | "publicTransitStage"
-  | "fiscalScaleStage"
 >;
 
 export type FundedEntrantSites = Pick<CorporationLookups, "corporations"> & {
@@ -161,10 +156,6 @@ export function startFundedProducerReads(
       ? prefetchPublicTransitReads(db, worldEpoch, turn)
       : undefined,
   ] as const;
-  const treasury =
-    (input.env.fiscalScaleStage ?? 0) >= FISCAL_SCALE_STAGE.TAX_AND_SPEND
-      ? cashReady.then(() => loadTreasuryFundingBudgets(db, turn))
-      : null;
   const prepareReads = prepareFundedProducerReads(db, input, basis, opening);
   const reads = {
     prepareReads,
@@ -174,7 +165,6 @@ export function startFundedProducerReads(
     liveWallet,
     wideBaseline,
     transit,
-    treasury,
   };
   void Promise.allSettled([
     basis,
@@ -211,24 +201,6 @@ export function prepareFundedProducerReads(
         rates,
       })
     ),
-    publicCarryIn:
-      (input.env.publicCarryShare ?? 0) > 0
-        ? Promise.all([opening, basis]).then(([openingTurn, { countryCurrency, rateOf }]) =>
-            readPublicCarryIn(
-              db,
-              worldEpoch,
-              openingTurn,
-              [...countryCurrency.keys()],
-              (countryId) =>
-                producerWalletId(worldEpoch, {
-                  kind: "publicBuyer",
-                  countryId,
-                  currency: countryCurrency.get(countryId)!,
-                }),
-              (countryId) => rateOf(countryCurrency.get(countryId))
-            )
-          )
-        : Promise.resolve(undefined),
     lastOutcome: opening.then((openingTurn) =>
       producerMarketOutcomesCollection<{
         _id: string;

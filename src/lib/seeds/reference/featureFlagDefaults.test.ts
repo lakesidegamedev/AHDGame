@@ -184,11 +184,7 @@ describe("fresh-world flag policy", () => {
     expect(referenceGameConfig).toMatchObject(FRESH_PLANTS_SETTINGS);
     expect(referenceGameConfig.commodityFixStage).toBe(6);
     expect(referenceGameConfig.treasuryCashLedgerEnabled).toBe(true);
-  });
-
-  it("keeps the household-demand alternative from double-counting", () => {
     expect(referenceGameConfig.householdConsumptionEnabled).toBe(true);
-    expect(referenceGameConfig.demographicsDemandEnabled).toBe(false);
   });
 
   it("routes every flag and switch key to the insert-only half of a top-up", () => {

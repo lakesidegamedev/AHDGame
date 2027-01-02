@@ -621,6 +621,7 @@ export async function calculateFederalRevenue(
     healthcareIncome,
     lawRevenue,
     automationLevy,
+    monopolyCharge: (federalBudget?.monopolyChargeReceiptsLocal ?? 0) * TURNS_PER_YEAR,
     taxLikeRevenue,
     taxLikeRevenueAfterCap,
     revenueCapReduction,

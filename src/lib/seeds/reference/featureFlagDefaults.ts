@@ -46,6 +46,8 @@ export const DEFAULT_GAME_STATE_FLAGS = {
   nppTurnoverEnabled: true,
   // NPP parties splinter, found and fold; bounds the seat-share ratchet.
   nppPartyRenewalEnabled: true,
+  // Caretaker NPP chairs act for chairless parties (suggestion 529).
+  nppCaretakerPartyChairsEnabled: true,
   nppForeignPolicyMode: "active",
   nppForeignPolicyStage: "war",
   // The reset-era systems are staged independently. These are version
@@ -105,8 +107,6 @@ export const FRESH_WORLD_GAME_CONFIG_FLAGS = {
   productLinesV2Enabled: true,
   // Opt-in Retail V2 (stock-holding stores, format freight, scope surcharge, routed wholesale): starts off until toggled by an admin.
   retailV2Enabled: false,
-  // Safeguard capping household spending-support loss from paid private pensions at the pension received.
-  pensionSupportGuardEnabled: true,
   mediaProductSlatesEnabled: true,
   mediaEditorialEnabled: true,
   mediaOperatingModelsEnabled: true,
@@ -223,8 +223,6 @@ export const NON_GAMEPLAY_GAME_CONFIG_FIELDS: Readonly<Record<string, string>> =
     "storage migration (legacy fields to account rows) driven cohort by cohort from the banking rollout route, not a gameplay feature",
   commandEconomyEnabled:
     "era-derived: bootstrap sets it from the preset (on for 1953 and 1979 command regimes)",
-  demographicsDemandEnabled:
-    "superseded alternative to householdConsumptionEnabled; enabling both double-counts consumer demand",
   marketGovernorGlideMode:
     "operator transition control for one world's launch-governor glide, set with its start turn; fresh worlds have no glide",
   producerDemandScaleRampPaused:

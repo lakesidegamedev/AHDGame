@@ -749,15 +749,6 @@ export interface PlantBuildOrderView {
   acceleratedFromTurn?: number | null;
   /** 0 to 1 share of capacity delivered so far. */
   progress: number;
-  /** Set on material-gated Phase 2 build orders. */
-  capexMode?: "material_v1";
-  escrowAnchor?: number;
-  initialEscrowAnchor?: number;
-  spentOnMaterialsAnchor?: number;
-  awaitingFunding?: boolean;
-  bottleneckCommodity?: string | null;
-  bomTotal?: Partial<Record<string, number>>;
-  bomDelivered?: Partial<Record<string, number>>;
 }
 
 export interface PlantsData {
@@ -836,7 +827,13 @@ export interface PlantsData {
   retoolHint?: RetoolHint | null;
   currentTurn: number;
   activeCapacityPercent?: number;
-  operatingLimit?: { billId?: string; percent: number; expiresTurn: number };
+  operatingLimit?: {
+    billId?: string;
+    /** Full sanctions between the owner's country and the host, rather than a law or licence. */
+    sanctions?: boolean;
+    percent: number;
+    expiresTurn: number;
+  };
   capacityRecovery?: { coldUpkeepFraction: number; coldUpkeepDailyAnchor: number };
   /** Names the missing input when no investment forecast could be built. */
   investmentWithheld?: import("@/lib/corporations/investment/rules").InvestmentWithheldReason;
@@ -874,10 +871,6 @@ export interface PlantsData {
     acumenMultiplier: number;
     techMultiplier: number;
     hostPriceMultiplier: number;
-    liveBomMultiplier?: number;
-    liveBomShare?: number;
-    liveBomPriceIndex?: number;
-    financedPerUnitAnchor?: number;
     materialPerUnitAnchor?: number;
     queuedUndeliveredUnits?: number;
     bomLines?: import("@/lib/corporations/rules/capexBom").CapexBomLine[];

@@ -74,6 +74,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
           sexRatio: num(pop?.sexRatio),
           dependencyRatio: num(pop?.dependencyRatio),
           realizedMigrationRate: num(pop?.realizedMigrationRate),
+          jobsLedMigration: num(pop?.jobsLedMigration),
         },
         censusSeatChange,
       },

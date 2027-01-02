@@ -371,7 +371,7 @@ export async function applyRpRegionRollup(
         const stateId = key.slice(key.indexOf(":") + 1);
         capacityOps.push({
           updateOne: {
-            filter: { stateId },
+            filter: { stateId, countryId: entry.countryId },
             update: {
               $set: {
                 stateId,

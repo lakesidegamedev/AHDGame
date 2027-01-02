@@ -281,7 +281,7 @@ export function BillsTab({
                   />
                   {raw.provisions && raw.provisions.length > 0 && (
                     <div className="px-4 pb-4 sm:px-5">
-                      <BillEffectsSection provisions={raw.provisions} />
+                      <BillEffectsSection provisions={raw.provisions} countryId={countryId} />
                     </div>
                   )}
                 </BillListItem>

@@ -4,7 +4,6 @@ import { cashDeltaIsRepresented } from "@/lib/banking/rules/representedCashDelta
 import {
   batchProducerMoves,
   closeTransferMoves,
-  fiscalTaxMove,
   floatPoolToHouseholdMoves,
   householdBankDepositMoves,
   householdOpeningMoves,
@@ -217,45 +216,7 @@ describe("household transfer moves", () => {
   });
 });
 
-describe("fiscal scale tax move", () => {
-  it("keeps retries idempotent without colliding when a world resets its turn counter", () => {
-    const input = {
-      turn: 9,
-      countryId: "US",
-      budgetId: "budget-us",
-      currencyCode: "USD",
-      localPerAnchor: 1,
-      byPayer: [{ id: "households", amount: 4 }],
-    };
-    const original = fiscalTaxMove({ ...input, worldEpoch: "world-a" })!;
-    const replay = fiscalTaxMove({ ...input, worldEpoch: "world-a" })!;
-    const reset = fiscalTaxMove({ ...input, worldEpoch: "world-b" })!;
-    expect(replay.key).toBe(original.key);
-    expect(reset.key).not.toBe(original.key);
-  });
-  it("debits each wallet once into the Treasury and lands the debits as one batch", () => {
-    const move = fiscalTaxMove({
-      worldEpoch: "world-a",
-      turn: 9,
-      countryId: "US",
-      budgetId: "budget-us",
-      currencyCode: "USD",
-      localPerAnchor: 1,
-      byPayer: [
-        { id: "hh-1", amount: 4 },
-        { id: "hh-2", amount: 0 },
-        { id: "hh-3", amount: 6 },
-      ],
-    })!;
-    expect(move.record).toEqual({ batchIndependentDebits: true });
-    expect(move.legs.map((leg) => [leg.kind, leg.filter?._id, leg.amount])).toEqual([
-      ["debit", "hh-1", 4],
-      ["debit", "hh-3", 6],
-      ["credit", "budget-us", 10],
-    ]);
-    expect(legsNet(move.legs)).toBeCloseTo(0);
-  });
-
+describe("float pool to household moves", () => {
   it("transfers public-float bond coupons and equity dividends with guarded pool debits and balanced ledger legs", () => {
     const moves = floatPoolToHouseholdMoves("w", 12, [
       {

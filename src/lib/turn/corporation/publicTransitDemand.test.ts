@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
-import { FISCAL_SCALE_STAGE } from "@/lib/budget/rules/fiscalScale";
 import { COMMODITY_BASE_PRICES } from "@/lib/constants/commodities";
 import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
 import { CAPITAL_DEPRECIATION_PER_TURN } from "@/lib/market/capital";
@@ -412,7 +411,6 @@ describe("funded producer turn state transport budget isolation", () => {
   const FX_RATE = 2; // 2 USD local per 1 anchor
 
   async function runScenario(options: {
-    fiscalScaleStage: number;
     stateTransportSpending: Record<string, number>;
     nyBalanceLocal: number;
     txRegionalCashLocal: number;
@@ -478,7 +476,6 @@ describe("funded producer turn state transport budget isolation", () => {
         currencyCode: "USD",
         gdp: 100_000_000,
         treasuryCashLocal: federalTreasuryOpening,
-        fiscalScale: { scale: 1 },
         spending: {
           total: 48_000_000,
           debtInterest: 0,
@@ -571,7 +568,6 @@ describe("funded producer turn state transport budget isolation", () => {
       labourDemandWageIndexByState: new Map(),
       pendingStrikeEvents: [],
       publicTransitStage: 1,
-      fiscalScaleStage: options.fiscalScaleStage,
       demandFloorPlantShare: 0.1,
     } as unknown as ProducerPhysicalEnv;
 
@@ -664,16 +660,14 @@ describe("funded producer turn state transport budget isolation", () => {
     };
   }
 
-  it("funds state transport strictly from stateBudgets/regionalBudgets without minting on older fiscal settings (fiscalScaleStage = 0)", async () => {
+  it("funds state transport strictly from stateBudgets/regionalBudgets without minting", async () => {
     const baseline = await runScenario({
-      fiscalScaleStage: 0,
       stateTransportSpending: {},
       nyBalanceLocal: 100_000,
       txRegionalCashLocal: 100_000,
       caBalanceLocal: 0,
     });
     const withStateBudgets = await runScenario({
-      fiscalScaleStage: 0,
       stateTransportSpending: {
         US_NY: 4_800_000, // perTurn * 0.1 = 10_000 local (5_000 anchor)
         US_TX: 4_800_000,
@@ -715,41 +709,8 @@ describe("funded producer turn state transport budget isolation", () => {
     expect(withStateBudgets.txWalletClosing).toBeCloseTo(0, 6);
   });
 
-  it("funds state transport strictly from stateBudgets/regionalBudgets without drawing federal Treasury cash on TAX_AND_SPEND", async () => {
-    const baseline = await runScenario({
-      fiscalScaleStage: FISCAL_SCALE_STAGE.TAX_AND_SPEND,
-      stateTransportSpending: {},
-      nyBalanceLocal: 100_000,
-      txRegionalCashLocal: 100_000,
-      caBalanceLocal: 0,
-    });
-    const withStateBudgets = await runScenario({
-      fiscalScaleStage: FISCAL_SCALE_STAGE.TAX_AND_SPEND,
-      stateTransportSpending: {
-        US_NY: 4_800_000,
-        US_TX: 4_800_000,
-        US_CA: 4_800_000,
-      },
-      nyBalanceLocal: 100_000,
-      txRegionalCashLocal: 100_000,
-      caBalanceLocal: 0,
-    });
-
-    // Federal Treasury outflow does NOT absorb state transport spending.
-    expect(withStateBudgets.fedDelta).toBeGreaterThanOrEqual(baseline.fedDelta - 1e-6);
-    // State transport orders are still funded from their real state/regional budgets!
-    expect(withStateBudgets.nyDelta).toBeLessThan(0);
-    expect(withStateBudgets.txRegionalDelta).toBeLessThan(0);
-    expect(withStateBudgets.txMirrorDelta).toBe(0);
-    expect(withStateBudgets.caDelta).toBe(0);
-    expect(withStateBudgets.caWalletExists).toBe(false);
-    expect(withStateBudgets.nyWalletClosing).toBeCloseTo(0, 6);
-    expect(withStateBudgets.txWalletClosing).toBeCloseTo(0, 6);
-  });
-
   it("replays the claimed funding and refund after the state balance reaches zero", async () => {
     const options = {
-      fiscalScaleStage: 0,
       stateTransportSpending: { US_NY: 48_000_000 },
       nyBalanceLocal: 5,
       txRegionalCashLocal: 0,
@@ -766,7 +727,6 @@ describe("funded producer turn state transport budget isolation", () => {
 
   it("caps a low-cash state to its available balance without overdrawing, touching federal cash, or minting", async () => {
     const tightCash = await runScenario({
-      fiscalScaleStage: 0,
       stateTransportSpending: { US_NY: 48_000_000 }, // requests ~100_000 local, far above 500 local cash
       nyBalanceLocal: 500,
       txRegionalCashLocal: 0,

@@ -55,6 +55,29 @@ describe("LawProvisionComparison", () => {
     expect(screen.getByText(/Rail Network and Urban Transit/).textContent).toContain("▼▼");
   });
 
+  it("shows negative-weight trade-offs falling in red when raised and rising in green when lowered", () => {
+    const tradeOffLt = {
+      ...LT,
+      politicalMetricTargets: [
+        { metricId: "infrastructure.transit", weight: 1 },
+        { metricId: "economy.productivity", weight: -0.25 },
+      ],
+    };
+    const { rerender } = render(
+      <LawProvisionComparison countryId="RU" lt={tradeOffLt} currentIndex={1} proposedIndex={3} />
+    );
+    const raisedTradeOff = screen.getByText(/Industrial Output and Capital Formation/);
+    expect(raisedTradeOff.textContent).toContain("▼");
+    expect(raisedTradeOff.className).toContain("text-error");
+
+    rerender(
+      <LawProvisionComparison countryId="RU" lt={tradeOffLt} currentIndex={3} proposedIndex={1} />
+    );
+    const loweredTradeOff = screen.getByText(/Industrial Output and Capital Formation/);
+    expect(loweredTradeOff.textContent).toContain("▲");
+    expect(loweredTradeOff.className).toContain("text-success");
+  });
+
   it("renders nothing without estimates or a known current level", () => {
     const { container } = render(
       <LawProvisionComparison countryId="RU" lt={{}} currentIndex={1} proposedIndex={2} />

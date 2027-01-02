@@ -42,4 +42,62 @@ describe("buildSectorRedistributionLookup", () => {
     const totalCharge = [...out.surchargeBySectorId.values()].reduce((a, b) => a + b, 0);
     expect(totalCredit).toBeLessThanOrEqual(totalCharge + 1e-9);
   });
+
+  it("offers what rivals cannot take to small companies in other industries, never to payers", () => {
+    const row = (
+      sectorId: string,
+      sectorType: string,
+      revenueLocal: number,
+      over: Partial<Input["rows"][number]> = {}
+    ) => ({
+      sectorId,
+      countryId: "US",
+      sectorType,
+      revenueLocal,
+      isStateOwned: false,
+      ...over,
+    });
+    const out = buildSectorRedistributionLookup({
+      currencyByCountry: () => undefined,
+      exchangeRatesByCurrency: fx,
+      rows: [
+        row("mono", "tech", 240_000, { extraChargeRate: 0.05, groupId: "giant" }),
+        row("rival", "tech", 2_400),
+        row("farm", "food", 4_800),
+        row("giantFarm", "food", 4_800, { groupId: "giant" }),
+        row("bigFarm", "food", 4_800, { receivesAid: false }),
+        row("stateFarm", "food", 4_800, { isStateOwned: true }),
+        row("abroad", "food", 4_800, { countryId: "UK" }),
+      ],
+      nationalSharePctBySectorId: new Map([["mono", 95]]),
+    });
+    // Charge 10,000 x 5% = 500 a turn. Rival: 100 x 30%. Farm: 200 x 15%.
+    expect(Object.fromEntries(out.creditBySectorId)).toEqual({ rival: 30, farm: 30 });
+  });
+
+  it("never pays out more than was collected", () => {
+    const out = buildSectorRedistributionLookup({
+      currencyByCountry: () => undefined,
+      exchangeRatesByCurrency: fx,
+      rows: [
+        {
+          sectorId: "mono",
+          countryId: "US",
+          sectorType: "tech",
+          revenueLocal: 2_400,
+          isStateOwned: false,
+          extraChargeRate: 0.05,
+        },
+        ...["a", "b", "c"].map((sectorId) => ({
+          sectorId,
+          countryId: "US",
+          sectorType: "food",
+          revenueLocal: 24_000,
+          isStateOwned: false,
+        })),
+      ],
+      nationalSharePctBySectorId: new Map([["mono", 95]]),
+    });
+    expect([...out.creditBySectorId.values()].reduce((a, b) => a + b, 0)).toBeCloseTo(5);
+  });
 });

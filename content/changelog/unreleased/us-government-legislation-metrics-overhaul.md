@@ -16,10 +16,12 @@ areas: [fullstack, engine]
 
 - **Taxes separated from appropriations across all nations.** Excise, carbon,
   resource windfall, digital services, stamp duty, bank levy, estate, wealth,
-  and tiered capital gains taxes are now enabled independently of
-  appropriations and can be proposed directly as standalone tax bills in every
-  national legislature (as well as inside omnibus appropriations bills when
-  appropriations are enabled).
+  and tiered capital gains taxes can now be enabled independently of
+  appropriations (`universalTaxesEnabled`), proposed directly as standalone tax
+  bills in every national legislature (with a live-world migration to backfill
+  the standalone tax bill definitions), and included in omnibus appropriations
+  bills when appropriations are enabled. Existing live worlds keep the flag off
+  until explicitly enabled, while newly seeded worlds opt in automatically.
 - **New US state revenue and expense streams.** States can now legislate state
   excise and fuel taxes, resource severance taxes, and state estate taxes, with
   state capital gains broken out separately. Modern worlds open all 50 states
@@ -30,8 +32,9 @@ areas: [fullstack, engine]
   Housing and Agriculture, and Foreign Affairs while keeping total FY2026
   receipts and outlays unchanged. Formula grants no longer overflow out of
   Defense or Social Security.
-- **Reconciled cash and ledger lines.** Bank levy collections now credit the
-  Treasury cleanly, stock trades assess stamp duty when enacted, automation
+- **Reconciled cash and ledger lines.** Bank levy collections debit chartered
+  banks cleanly and flow once through federal revenue into treasury cash without
+  double-crediting, stock trades assess stamp duty when enacted, automation
   levies reconcile inside total revenue, and household tax collection avoids
   double-charging corporate taxes and tariffs.
 

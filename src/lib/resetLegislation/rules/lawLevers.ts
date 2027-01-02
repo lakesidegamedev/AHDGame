@@ -22,6 +22,8 @@ export interface LawLevers {
   readiness: number;
   /** Share of the median wage set as the lowest pay. 0 means no floor. */
   wageFloor: number;
+  /** Percentage points added to new sovereign bond coupon yields. */
+  bondSpreadPp: number;
   /** Operating margin points from permitting, licensing, and tort rules (+ lowers business cost). */
   regulatoryCostPp: number;
   /** Multiplier on new plant construction and expansion costs (<1 is cheaper). */
@@ -125,6 +127,7 @@ export const NEUTRAL_LAW_LEVERS: Readonly<LawLevers> = {
   monopolyCharge: 1,
   readiness: 0,
   wageFloor: 0,
+  bondSpreadPp: 0,
   regulatoryCostPp: 0,
   capexBuildCostMult: 1,
   energyCostMult: 1,
@@ -213,8 +216,8 @@ export const LAW_LEVER_RULES: Readonly<Record<string, LawLeverRule>> = {
     basis: "ratio-to-opening",
   },
   L08: {
-    lever: "sovereignSpreadBps",
-    levels: [20, 10, 0, -12, -25],
+    lever: "bondSpreadPp",
+    levels: [0.4, 0.2, 0, -0.2, -0.4],
     basis: "points-from-opening",
   },
   L30: {
@@ -557,6 +560,7 @@ const LEVER_BOUNDS: Readonly<Record<LawLeverId, readonly [number, number]>> = {
   monopolyCharge: [0.5, 2.0],
   readiness: [-12, 12],
   wageFloor: [0, 0.85],
+  bondSpreadPp: [-1, 1],
   regulatoryCostPp: [-2.5, 2.5],
   capexBuildCostMult: [0.82, 1.18],
   energyCostMult: [0.88, 1.15],
@@ -610,6 +614,7 @@ const LEVER_SPAN: Readonly<Record<LawLeverId, number>> = {
   monopolyCharge: 0.8,
   readiness: 12,
   wageFloor: 0.65,
+  bondSpreadPp: 0.8,
   regulatoryCostPp: 5.0,
   capexBuildCostMult: 0.36,
   energyCostMult: 0.27,
@@ -743,10 +748,10 @@ export function crossBorderFreightCost(
 
 const LOWEST_PAID_SECTORS = ["agriculture", "retail"];
 
-const comparedWithNow = (ratio: number): string => {
+const comparedWithNow = (ratio: number, turns: number): string => {
   const change = Math.round((ratio - 1) * 100);
   if (change === 0) return "same as now.";
-  return `${Math.abs(change)}% ${change > 0 ? "higher" : "lower"} than now, within ${LAW_LEVER_PHASE_TURNS} turns.`;
+  return `${Math.abs(change)}% ${change > 0 ? "higher" : "lower"} than now, within ${turns} ${turns === 1 ? "turn" : "turns"}.`;
 };
 
 const signedPct = (ratio: number, label: string): string => {
@@ -760,35 +765,87 @@ const signedPp = (delta: number, label: string): string => {
   return `${label}: ${delta > 0 ? "+" : "-"}${Math.abs(delta).toFixed(1)}pp.`;
 };
 
-function formatRuleNote(rule: LawLeverRule, choice: string, currentChoice: string): string | null {
+export interface LawLeverNoteOptions {
+  minimumWageLawActive?: boolean;
+  monopolyChargeActive?: boolean;
+  openingChoice?: string;
+}
+
+function rulePhaseTurns(
+  rule: LawLeverRule,
+  choice: string,
+  currentChoice: string,
+  openingChoice = "center"
+): number {
+  if (levelAt(rule, choice) === undefined) return 0;
+  const fromTargets: LawLevers = { ...NEUTRAL_LAW_LEVERS };
+  const toTargets: LawLevers = { ...NEUTRAL_LAW_LEVERS };
+  applyRule(fromTargets, rule, currentChoice, openingChoice);
+  applyRule(toTargets, rule, choice, openingChoice);
+  let from = clampLever(rule.lever, fromTargets[rule.lever]);
+  const to = clampLever(rule.lever, toTargets[rule.lever]);
+  if (rule.lever === "wageFloor" && from === 0 && to > 0) {
+    from = Math.min(to, LOWEST_WAGE_FLOOR);
+  }
+  if (Math.abs(to - from) < 1e-9) return 0;
+  const step = LEVER_SPAN[rule.lever] / LAW_LEVER_PHASE_TURNS;
+  return Math.max(1, Math.ceil((Math.abs(to - from) - 1e-9) / step));
+}
+
+/** Turns required for a lever to move from currentChoice to choice, matching stepLawLevers. */
+export function leverPhaseTurns(
+  familyId: string,
+  choice: string,
+  currentChoice: string,
+  openingChoice = "center"
+): number {
+  const rule = LAW_LEVER_RULES[familyId];
+  if (!rule) return 0;
+  return rulePhaseTurns(rule, choice, currentChoice, openingChoice);
+}
+
+function formatRuleNote(
+  rule: LawLeverRule,
+  choice: string,
+  currentChoice: string,
+  options?: LawLeverNoteOptions
+): string | null {
   const proposed = levelAt(rule, choice);
   if (proposed === undefined) return null;
+  if (options?.minimumWageLawActive === false && rule.lever === "wageFloor") return null;
+  if (options?.monopolyChargeActive === false && rule.lever === "monopolyCharge") return null;
   const current = levelAt(rule, currentChoice);
   const ratio = proposed / (current ?? 1);
   const delta = proposed - (current ?? 0);
+  const turns = rulePhaseTurns(rule, choice, currentChoice, options?.openingChoice);
   switch (rule.lever) {
     case "wageFloor":
-      if (proposed === 0) return "No statutory wage floor.";
+      if (proposed === 0) return "No national wage floor from this law.";
       return LOWEST_PAID_SECTORS.some((sector) => minWageFloorMultiplier(sector, proposed) > 1)
         ? `Wage floor: ${Math.round(proposed * 100)}% of median pay (raises low wages and retail demand).`
-        : `Wage floor: ${Math.round(proposed * 100)}% of median pay (below current sector pay).`;
+        : `Wage floor: ${Math.round(proposed * 100)}% of median pay (every industry already pays above this).`;
     case "monopolyCharge":
-      return `Monopoly charge on dominant companies: ${comparedWithNow(ratio)}`;
+      return `Monopoly charge on dominant companies: ${comparedWithNow(ratio, turns)}`;
     case "importFreight":
-      return `Shipping cost on imports: ${comparedWithNow(ratio)}`;
+      return `Shipping cost on imports: ${comparedWithNow(ratio, turns)}`;
     case "exportFreight":
-      return `Shipping cost on exports: ${comparedWithNow(ratio)}`;
+      return `Shipping cost on exports: ${comparedWithNow(ratio, turns)}`;
     case "readiness":
-      if (delta === 0) return "Army readiness: same as now.";
-      return `Army readiness: ${Math.abs(delta)} points ${delta > 0 ? "higher" : "lower"} within ${LAW_LEVER_PHASE_TURNS} turns.`;
+      if (delta === 0) return "Army readiness settles where it does now.";
+      return `Army readiness settles ${Math.abs(delta)} points ${delta > 0 ? "higher" : "lower"} than now, within ${turns} ${turns === 1 ? "turn" : "turns"}.`;
+    case "bondSpreadPp": {
+      const change = Number(delta.toFixed(2));
+      if (Math.abs(change) < 1e-6) return "Sovereign borrowing rates stay where they are now.";
+      return `New sovereign bond yields: ${Math.abs(change).toFixed(2)} percentage points ${change > 0 ? "higher" : "lower"} than now, within ${turns} ${turns === 1 ? "turn" : "turns"}.`;
+    }
     case "regulatoryCostPp":
       return Math.abs(delta) < 0.05
         ? "Compliance cost: same as now."
         : `Business margins: ${delta > 0 ? "+" : "-"}${Math.abs(delta).toFixed(1)}pp (compliance).`;
     case "capexBuildCostMult":
-      return `Plant build cost: ${comparedWithNow(ratio)}`;
+      return `Plant build cost: ${comparedWithNow(ratio, turns)}`;
     case "energyCostMult":
-      return `Energy cost: ${comparedWithNow(ratio)}`;
+      return `Energy cost: ${comparedWithNow(ratio, turns)}`;
     case "unionLawBias":
       if (Math.abs(delta) < 1) return "Union rules: same as now.";
       return delta > 0
@@ -814,10 +871,10 @@ function formatRuleNote(rule: LawLeverRule, choice: string, currentChoice: strin
     case "cbInflationWeightMult":
       return signedPct(ratio, "Central bank inflation weight");
     case "bankruptcyGraceTurns": {
-      const turns = Math.round(delta);
-      return turns === 0
+      const graceTurns = Math.round(delta);
+      return graceTurns === 0
         ? "Loan default grace: same as now."
-        : `Loan default grace: ${turns > 0 ? "+" : ""}${turns} turns.`;
+        : `Loan default grace: ${graceTurns > 0 ? "+" : ""}${graceTurns} turns.`;
     }
     case "defaultRecoveryMult":
       return signedPct(ratio, "Creditor default recovery");
@@ -915,19 +972,84 @@ function formatRuleNote(rule: LawLeverRule, choice: string, currentChoice: strin
 export function lawLeverNote(
   familyId: string,
   choice: string,
-  currentChoice: string
+  currentChoice: string,
+  options?: LawLeverNoteOptions
 ): string | null {
   const rule = LAW_LEVER_RULES[familyId];
   if (!rule) return null;
-  return formatRuleNote(rule, choice, currentChoice);
+  return formatRuleNote(rule, choice, currentChoice, options);
 }
 
 /** Every mechanical lever note for a family option (primary + secondary effects). */
-export function lawLeverNotes(familyId: string, choice: string, currentChoice: string): string[] {
+export function lawLeverNotes(
+  familyId: string,
+  choice: string,
+  currentChoice: string,
+  options?: LawLeverNoteOptions
+): string[] {
   const primary = LAW_LEVER_RULES[familyId];
   if (!primary) return [];
   const rules = [primary, ...(SECONDARY_LAW_LEVER_RULES[familyId] ?? [])];
   return rules
-    .map((rule) => formatRuleNote(rule, choice, currentChoice))
+    .map((rule) => formatRuleNote(rule, choice, currentChoice, options))
     .filter((note): note is string => Boolean(note));
+}
+
+/** Plain sentence for an enacted standing law, compared with the opening law baseline. */
+export function standingLawLeverNote(
+  familyId: string,
+  choice: string,
+  options?: LawLeverNoteOptions
+): string | null {
+  const rule = LAW_LEVER_RULES[familyId];
+  const proposed = rule && levelAt(rule, choice);
+  if (!rule || proposed === undefined) return null;
+  if (options?.minimumWageLawActive === false && rule.lever === "wageFloor") return null;
+  if (options?.monopolyChargeActive === false && rule.lever === "monopolyCharge") return null;
+  const openingChoice = options?.openingChoice ?? "center";
+  const opening = levelAt(rule, openingChoice);
+  switch (rule.lever) {
+    case "wageFloor":
+      if (proposed === 0) return "No national wage floor from this law.";
+      return `National wage floor at ${Math.round(proposed * 100)}% of median pay.`;
+    case "monopolyCharge": {
+      const change = Math.round((proposed / (opening ?? 1) - 1) * 100);
+      if (change === 0) return null;
+      return `Monopoly charge on dominant companies: ${Math.abs(change)}% ${change > 0 ? "higher" : "lower"} than opening law.`;
+    }
+    case "importFreight": {
+      const change = Math.round((proposed / (opening ?? 1) - 1) * 100);
+      if (change === 0) return null;
+      return `Import shipping cost: ${Math.abs(change)}% ${change > 0 ? "higher" : "lower"} than opening law.`;
+    }
+    case "exportFreight": {
+      const change = Math.round((proposed / (opening ?? 1) - 1) * 100);
+      if (change === 0) return null;
+      return `Export shipping cost: ${Math.abs(change)}% ${change > 0 ? "higher" : "lower"} than opening law.`;
+    }
+    case "readiness": {
+      const change = proposed - (opening ?? 0);
+      if (change === 0) return null;
+      return `Army readiness settles ${Math.abs(change)} points ${change > 0 ? "higher" : "lower"} than opening law.`;
+    }
+    case "bondSpreadPp": {
+      const change = Number((proposed - (opening ?? 0)).toFixed(2));
+      if (Math.abs(change) < 1e-6) return null;
+      return `New sovereign bond yields: ${Math.abs(change).toFixed(2)} percentage points ${change > 0 ? "higher" : "lower"} than opening law.`;
+    }
+    case "capexBuildCostMult": {
+      const change = Math.round((proposed / (opening ?? 1) - 1) * 100);
+      if (change === 0) return null;
+      return `Plant build cost: ${Math.abs(change)}% ${change > 0 ? "higher" : "lower"} than opening law.`;
+    }
+    case "energyCostMult": {
+      const change = Math.round((proposed / (opening ?? 1) - 1) * 100);
+      if (change === 0) return null;
+      return `Energy cost: ${Math.abs(change)}% ${change > 0 ? "higher" : "lower"} than opening law.`;
+    }
+    default: {
+      if (Math.abs(proposed - (opening ?? 0)) < 1e-6) return null;
+      return formatRuleNote(rule, choice, openingChoice, options);
+    }
+  }
 }

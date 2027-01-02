@@ -21,7 +21,6 @@ import {
   type OperatingSectorType,
 } from "@/lib/constants/corporations";
 import { NEUTRAL_STAT } from "@/lib/stats/statsConstants";
-import { blendedLiveBomMultiplier } from "./capexBom";
 import { commodityDominanceMultiplier as commodityMultiplier } from "./commodityDominanceRamp";
 import type { CommodityType } from "@/lib/constants/commoditiesCore";
 import { COMMODITY_BASE_PRICES } from "@/lib/constants/commoditiesTables";
@@ -487,10 +486,6 @@ export interface BuildCostInputs {
    * default. Founding builds are never scaled.
    */
   buildPriceScale?: number | null;
-  /** Host-market live-to-base BOM price index for this sector (defaults to 1). */
-  liveBomPriceIndex?: number;
-  /** Active share in `[0, 1]` of the 24-turn live BOM pricing ramp (defaults to 0). */
-  liveBomShare?: number;
   /**
    * Market share (%) of the largest incumbent in this (state, sector) cell.
    * When >=60% and the builder is a non-dominant challenger (<15% local, <25%
@@ -521,10 +516,8 @@ export interface BuildCostBreakdown {
   techMultiplier: number;
   /** Statutory permitting/zoning/expensing build-cost multiplier (1 at neutral law). */
   lawCapexMultiplier: number;
-  /** Host-country price-level multiplier (1 at neutral cost of living, fading out as live BOM ramps in). */
+  /** Host-country price-level multiplier (1 at neutral cost of living). */
   hostPriceMultiplier: number;
-  /** Blended live BOM price multiplier (1 when live BOM ramp is off). */
-  liveBomMultiplier: number;
   /** Founding discount multiplier (1 for an ordinary build). */
   foundingMultiplier: number;
   /** Discount for ordinary expansion; founder pricing is unchanged. */
@@ -649,8 +642,6 @@ export function computeBuildCost(inputs: BuildCostInputs): BuildCostBreakdown {
     techGrowthCostMultiplier = 1,
     techDominanceShield = 0,
     buildPriceScale = null,
-    liveBomPriceIndex = 1,
-    liveBomShare = 0,
     leaderLocalSharePercent,
     lawCapexBuildCostMult = 1,
   } = inputs;
@@ -714,14 +705,7 @@ export function computeBuildCost(inputs: BuildCostInputs): BuildCostBreakdown {
     techGrowthCostMultiplier <= 1
       ? techGrowthCostMultiplier
       : 1;
-  const clampedLiveBomShare = Number.isFinite(liveBomShare)
-    ? Math.min(1, Math.max(0, liveBomShare))
-    : 0;
-  const rawHostMultiplier = hostBuildPriceIndex(hostCostOfLivingIndex);
-  // Live local BOM prices already reflect regional construction costs, so fade
-  // out the rough cost-of-living proxy in lockstep with the 24-turn live BOM ramp.
-  const hostPriceMultiplier = 1 + (1 - clampedLiveBomShare) * (rawHostMultiplier - 1);
-  const liveBomMultiplier = blendedLiveBomMultiplier(liveBomPriceIndex, clampedLiveBomShare);
+  const hostPriceMultiplier = hostBuildPriceIndex(hostCostOfLivingIndex);
   const foundingMultiplier = founding ? foundingBuildMultiplier(year, preset) : 1;
   const expansionMultiplier = expansionCostMultiplier(founding);
   // The 1991 basis already prices a plant at one day of output, and founding
@@ -744,7 +728,6 @@ export function computeBuildCost(inputs: BuildCostInputs): BuildCostBreakdown {
   const rawMaterialCostAnchor =
     safeUnits *
     unitPriceAnchor *
-    liveBomMultiplier *
     acumenMultiplier *
     techMultiplier *
     hostPriceMultiplier *
@@ -765,7 +748,6 @@ export function computeBuildCost(inputs: BuildCostInputs): BuildCostBreakdown {
     techMultiplier,
     lawCapexMultiplier,
     hostPriceMultiplier,
-    liveBomMultiplier,
     foundingMultiplier,
     expansionMultiplier,
     buildPriceScaleMultiplier,

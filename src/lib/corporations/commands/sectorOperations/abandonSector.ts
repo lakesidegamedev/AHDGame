@@ -4,14 +4,19 @@ import { rejectWhileTurnProcessing } from "./turnGuard";
 /**
  * POST /api/corporations/[id]/sectors/[sectorId]/abandon
  * Abandon a sector. Deletes the sector; NPP operators may take over its plants.
- * CEO only.
+ * CEO only, or the controlling parent's CEO for an AI-run subsidiary
+ * (suggestion 526), refused while an authority order governs the sector.
  */
 import { NextResponse } from "next/server";
 import { ObjectId, type Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
-import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
+import {
+  resolveCorporation,
+  requireCeo,
+  requireCeoOrDirectingParent,
+} from "@/lib/api/corporations/resolveQuery";
 import type { Corporation, SectorBuildOrder } from "@/lib/db/types/corporation";
 import { queueUndeliveredCost, undeliveredUnits } from "@/lib/corporations/buildDelivery";
 import { CAPACITY_BUILD_CANCEL_REFUND } from "@/lib/constants/capacityEconomy";
@@ -35,9 +40,63 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
 import { reconcileGroupDivestitureForCorporation } from "@/lib/corporations/mergerReview/divestiture";
+import { getControllingCorporateParent } from "@/lib/corporations/corporateOwnership";
+import { corporationsCollection } from "@/lib/db/repositories/corporations";
 
 interface RouteParams {
   params: Promise<{ id: string; sectorId: string }>;
+}
+
+/**
+ * Refusal message when a parent-initiated abandon cannot run because an
+ * authority order governs the sector, else null. Orders are recorded on the
+ * subsidiary or its controlling ancestors (the group root): a merger-remedy
+ * divestiture and a Competition Act breakup case both name the industry they
+ * govern, while a Subsidiary Limits or Foreign Investment order governs the
+ * company itself. The whole control chain is walked so an order on the group
+ * root still blocks a sector held deep inside the group.
+ */
+export async function parentSectorAbandonBarrier(
+  db: Db,
+  corporation: Corporation,
+  sectorType: string
+): Promise<string | null> {
+  let current: Corporation | null = corporation;
+  const visited = new Set<string>([corporation._id.toString()]);
+  for (let depth = 0; current && depth < 8; depth += 1) {
+    if (current.antitrustDivestiture && current._id.equals(corporation._id)) {
+      return "This company is under an active order to give up control by a set turn. Its sectors cannot be abandoned while the order stands.";
+    }
+    const remedy = current.pendingDivestiture;
+    if (remedy && remedy.sectorType === sectorType) {
+      return "This industry is under an active divestiture order from a merger review. Spin off or sell the industry as ordered. Abandoning the sector is blocked until the order is satisfied.";
+    }
+    const antitrust = current.antitrustCase;
+    if (
+      antitrust &&
+      antitrust.sectorType === sectorType &&
+      (antitrust.decision == null || antitrust.decision === "order")
+    ) {
+      return "This industry is under an open Competition Act breakup case. The authority decides what happens to these plants. Abandoning the sector is blocked while the case is open.";
+    }
+    const parent = getControllingCorporateParent(current);
+    if (!parent || visited.has(parent.corporationId.toString())) break;
+    visited.add(parent.corporationId.toString());
+    current = await corporationsCollection(db).findOne(
+      { _id: parent.corporationId },
+      {
+        projection: {
+          antitrustCase: 1,
+          antitrustDivestiture: 1,
+          pendingDivestiture: 1,
+          shareholders: 1,
+          totalShares: 1,
+          superShareMultiplier: 1,
+        },
+      }
+    );
+  }
+  return null;
 }
 
 export async function abandonSector(request: Request, { params }: RouteParams) {
@@ -65,7 +124,16 @@ export async function abandonSector(request: Request, { params }: RouteParams) {
     const { corporation } = resolved;
 
     const ceoCheck = requireCeo(corporation, auth.user);
-    if (ceoCheck) return ceoCheck;
+    let parentDirected = false;
+    if (ceoCheck) {
+      // Suggestion 526: the controlling parent's CEO may abandon an unwanted
+      // sector of an AI-run managed subsidiary (common after buying a
+      // pre-existing computer-run corporation with mixed sectors), under the
+      // same parent authority as retooling.
+      const parentAuth = await requireCeoOrDirectingParent(db, corporation, auth.user);
+      if (!parentAuth.ok) return ceoCheck;
+      parentDirected = true;
+    }
 
     if (!ObjectId.isValid(sectorId)) {
       return errorResponse(400, "Invalid sector ID");
@@ -77,6 +145,17 @@ export async function abandonSector(request: Request, { params }: RouteParams) {
       { projection: { sectorType: 1 } }
     );
     if (preview) {
+      // Authority orders govern the whole controlled group, so a
+      // parent-initiated abandon is refused while the sector's industry is
+      // under an active divestiture or Competition Act order: the order's
+      // remedy path (spin-off, sale, or the authority's own breakup) must
+      // run instead.
+      if (parentDirected) {
+        const barrier = await parentSectorAbandonBarrier(db, corporation, preview.sectorType);
+        if (barrier) {
+          return errorResponse(409, barrier, { code: "SECTOR_UNDER_AUTHORITY_ORDER" });
+        }
+      }
       const impact = await abandonBankImpact(db, corporation, preview);
       const body = (await request.json().catch(() => null)) as {
         acknowledgeBankImpact?: unknown;

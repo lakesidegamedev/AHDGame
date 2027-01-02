@@ -175,7 +175,7 @@ import {
 import { eligibleRegionalDimensions, retainRegionalRepresentation } from "./rules/regionalCoverage";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { isRpRegionId } from "@/lib/world/rp/rpModeManifest";
-import { rpRegionMemberIds } from "@/lib/world/rp/rpRegionMembers";
+import { rpMemberPopulationWeights, rpRegionMemberIds } from "@/lib/world/rp/rpRegionMembers";
 
 /**
  * Live-clock context for Layer-1 derivation. `year` null means "the era system
@@ -509,14 +509,19 @@ function deriveRpMacroRegionCells(
   }
   if (validMembers.length === 0) return null;
 
-  const memberWeight = 1 / validMembers.length;
+  const memberWeights = rpMemberPopulationWeights(
+    countryId,
+    validMembers.map((m) => m.memberId)
+  );
   const combinedCells: GenericGranularCell[] = [];
   const positionAcc: Record<
     string,
-    Record<string, { econSum: number; socialSum: number; count: number }>
+    Record<string, { econSum: number; socialSum: number; weightSum: number }>
   > = {};
 
-  for (const member of validMembers) {
+  for (let idx = 0; idx < validMembers.length; idx++) {
+    const member = validMembers[idx]!;
+    const memberWeight = memberWeights[idx]!;
     const scale = memberWeight / member.memberShareSum;
     for (const cell of member.cells) {
       if (!Number.isFinite(cell.share) || cell.share <= 0) continue;
@@ -530,10 +535,10 @@ function deriveRpMacroRegionCells(
       const dimAcc = (positionAcc[dim] ??= {});
       for (const [bucket, pos] of Object.entries(byBucket)) {
         if (!Number.isFinite(pos.economicLean) || !Number.isFinite(pos.socialLean)) continue;
-        const entry = (dimAcc[bucket] ??= { econSum: 0, socialSum: 0, count: 0 });
-        entry.econSum += pos.economicLean;
-        entry.socialSum += pos.socialLean;
-        entry.count += 1;
+        const entry = (dimAcc[bucket] ??= { econSum: 0, socialSum: 0, weightSum: 0 });
+        entry.econSum += pos.economicLean * memberWeight;
+        entry.socialSum += pos.socialLean * memberWeight;
+        entry.weightSum += memberWeight;
       }
     }
   }
@@ -543,10 +548,10 @@ function deriveRpMacroRegionCells(
   for (const [dim, byBucket] of Object.entries(positionAcc)) {
     const dimOut: Record<string, Position> = {};
     for (const [bucket, entry] of Object.entries(byBucket)) {
-      if (entry.count > 0) {
+      if (entry.weightSum > 0) {
         dimOut[bucket] = {
-          economicLean: entry.econSum / entry.count,
-          socialLean: entry.socialSum / entry.count,
+          economicLean: entry.econSum / entry.weightSum,
+          socialLean: entry.socialSum / entry.weightSum,
         };
       }
     }

@@ -1,7 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db } from "mongodb";
-import { FISCAL_SCALE_STAGE } from "@/lib/budget/rules/fiscalScale";
-import { measureFiscalScales } from "@/lib/budget/fiscalScaleTurn";
 import { getBankId } from "@/lib/centralBank/helpers";
 import { COMMODITY_BASE_PRICES, COMMODITY_TYPES } from "@/lib/constants/commodities";
 import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
@@ -43,7 +41,6 @@ interface FixtureOptions {
   turn: number;
   rampStage: number;
   rampPaused?: boolean;
-  fiscalScaleStage: number;
   externalBroadMoney?: number;
   openingHouseholdWalletCash?: number;
   corpLiquidCapital?: number;
@@ -146,17 +143,6 @@ async function runRampFixtureTurn(options: FixtureOptions) {
       currencyCode: "USD",
       gdp: 4_000_000_000_000,
       treasuryCashLocal: 500_000_000,
-      fiscalScale: {
-        turn: options.turn - 1,
-        scale: 0.005,
-        rawScale: 0.005,
-        capped: false,
-        source: "observed",
-        fundedOutputLocal: 400_000_000,
-        smoothedFundedOutputLocal: 400_000_000,
-        bookGdpPerTurnLocal: 4_000_000_000_000 / 48,
-        history: [],
-      },
       spending: {
         total: 630_000_000_000,
         debtInterest: 0,
@@ -319,7 +305,6 @@ async function runRampFixtureTurn(options: FixtureOptions) {
     labourDemandByState: new Map(),
     labourDemandWageIndexByState: new Map(),
     pendingStrikeEvents: [],
-    fiscalScaleStage: options.fiscalScaleStage,
     fundedBookStage: 1,
     householdSpendingPowerStage: 1,
     householdSpendingPowerStartTurn: 1,
@@ -459,7 +444,6 @@ describe("demandScaleRamp turn integration, M2 conservation, and kill switches",
     const run = await runRampFixtureTurn({
       turn: 50,
       rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
-      fiscalScaleStage: 0,
       openingEmployment,
     });
 
@@ -476,7 +460,6 @@ describe("demandScaleRamp turn integration, M2 conservation, and kill switches",
       const run = await runRampFixtureTurn({
         turn: 50,
         rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
-        fiscalScaleStage: 0,
         openingEmployment,
       });
 
@@ -607,7 +590,6 @@ describe("demandScaleRamp turn integration, M2 conservation, and kill switches",
     const run = await runRampFixtureTurn({
       turn: 50,
       rampStage: DEMAND_SCALE_RAMP_STAGE.MEASURE,
-      fiscalScaleStage: 0,
     });
     const transferMoves = run.bankMoves.filter(
       (m) => m.kind === HOUSEHOLD_SPENDING_POWER_TRANSFER_KIND
@@ -623,7 +605,6 @@ describe("demandScaleRamp turn integration, M2 conservation, and kill switches",
     const activeAfterShadow = await runRampFixtureTurn({
       turn: 51,
       rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
-      fiscalScaleStage: 0,
       priorShadowRampState: {
         demandScale: 0.08,
         plateauIndex: 2,
@@ -641,45 +622,39 @@ describe("demandScaleRamp turn integration, M2 conservation, and kill switches",
     expect(activeAfterShadow.sourceDoc?.demandScaleRampShadowByCountry?.US?.plateauIndex).toBe(2);
   });
 
-  it.each([0, FISCAL_SCALE_STAGE.TAX_AND_SPEND])(
-    "Stage 2 ACTIVE conserves M2 (zero minted spending power, zero audit warnings) on fiscalScaleStage=%i",
-    async (fiscalScaleStage) => {
-      const run = await runRampFixtureTurn({
-        turn: 50,
-        rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
-        fiscalScaleStage,
-        priorRampState: {
-          demandScale: 0.005,
-          plateauIndex: 0,
-          greenStreakAtPlateau: 0,
-          turn: 49,
-        },
-      });
-      const mintedPowerMoves = run.bankMoves.filter(
-        (m) => m.kind === HOUSEHOLD_SPENDING_POWER_KIND
-      );
-      const conservedPowerMoves = run.bankMoves.filter(
-        (m) => m.kind === HOUSEHOLD_SPENDING_POWER_TRANSFER_KIND
-      );
-      expect(mintedPowerMoves).toHaveLength(0);
-      expect(conservedPowerMoves).toHaveLength(1);
-      expect(conservedPowerMoves[0]?.legs.some((l: { kind: string }) => l.kind === "mint")).toBe(
-        false
-      );
-      expect(run.outcomeDoc?.householdSpendingPowerTransfers?.totalAnchor).toBeGreaterThan(0);
-      // Zero audit mismatch warnings in settleFundedProducerTurn!
-      const auditWarnings = (run.result.turnWarnings ?? []).filter((w) =>
-        w.includes("New household income audit")
-      );
-      expect(auditWarnings).toEqual([]);
-      // Broad money decreased by conserved outflow (net of any bank deposit sweep), never negative.
-      expect(run.centralBank?.externalBroadMoney).toBeLessThan(run.openingBroadMoney);
-      expect(run.centralBank?.externalBroadMoney).toBeGreaterThanOrEqual(0);
-      // Persisted state advanced cleanly and telemetry recorded.
-      expect(run.sourceDoc?.demandScaleRampByCountry?.US?.turn).toBe(50);
-      expect(run.outcomeDoc?.demandScaleRamp?.US?.demandScale).toBeGreaterThan(0);
-    }
-  );
+  it("Stage 2 ACTIVE conserves M2 (zero minted spending power, zero audit warnings)", async () => {
+    const run = await runRampFixtureTurn({
+      turn: 50,
+      rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
+      priorRampState: {
+        demandScale: 0.005,
+        plateauIndex: 0,
+        greenStreakAtPlateau: 0,
+        turn: 49,
+      },
+    });
+    const mintedPowerMoves = run.bankMoves.filter((m) => m.kind === HOUSEHOLD_SPENDING_POWER_KIND);
+    const conservedPowerMoves = run.bankMoves.filter(
+      (m) => m.kind === HOUSEHOLD_SPENDING_POWER_TRANSFER_KIND
+    );
+    expect(mintedPowerMoves).toHaveLength(0);
+    expect(conservedPowerMoves).toHaveLength(1);
+    expect(conservedPowerMoves[0]?.legs.some((l: { kind: string }) => l.kind === "mint")).toBe(
+      false
+    );
+    expect(run.outcomeDoc?.householdSpendingPowerTransfers?.totalAnchor).toBeGreaterThan(0);
+    // Zero audit mismatch warnings in settleFundedProducerTurn!
+    const auditWarnings = (run.result.turnWarnings ?? []).filter((w) =>
+      w.includes("New household income audit")
+    );
+    expect(auditWarnings).toEqual([]);
+    // Broad money decreased by conserved outflow (net of any bank deposit sweep), never negative.
+    expect(run.centralBank?.externalBroadMoney).toBeLessThan(run.openingBroadMoney);
+    expect(run.centralBank?.externalBroadMoney).toBeGreaterThanOrEqual(0);
+    // Persisted state advanced cleanly and telemetry recorded.
+    expect(run.sourceDoc?.demandScaleRampByCountry?.US?.turn).toBe(50);
+    expect(run.outcomeDoc?.demandScaleRamp?.US?.demandScale).toBeGreaterThan(0);
+  });
 
   it("reconciles household demand and bank moves when a conserved transfer is rejected mid-turn", async () => {
     const prior = {
@@ -691,7 +666,6 @@ describe("demandScaleRamp turn integration, M2 conservation, and kill switches",
     const rejectedRun = await runRampFixtureTurn({
       turn: 50,
       rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
-      fiscalScaleStage: 0,
       externalBroadMoney: 50_000_000_000,
       priorRampState: prior,
       drainCentralBankBeforeConservedMove: true,
@@ -699,7 +673,6 @@ describe("demandScaleRamp turn integration, M2 conservation, and kill switches",
     const zeroPoolBaseline = await runRampFixtureTurn({
       turn: 50,
       rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
-      fiscalScaleStage: 0,
       externalBroadMoney: 0,
       priorRampState: prior,
     });
@@ -746,14 +719,12 @@ describe("demandScaleRamp turn integration, M2 conservation, and kill switches",
     const clean = await runRampFixtureTurn({
       turn: 50,
       rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
-      fiscalScaleStage: 0,
       externalBroadMoney: 100_000,
       priorRampState: prior,
     });
     const recovered = await runRampFixtureTurn({
       turn: 50,
       rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
-      fiscalScaleStage: 0,
       externalBroadMoney: 100_000,
       priorRampState: prior,
       failAfterConservedFunding: true,
@@ -790,7 +761,6 @@ describe("demandScaleRamp turn integration, M2 conservation, and kill switches",
       turn: 60,
       rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
       rampPaused: true,
-      fiscalScaleStage: 0,
       priorRampState: prior,
     });
     const nextState = pausedRun.sourceDoc?.demandScaleRampByCountry?.US;
@@ -803,81 +773,12 @@ describe("demandScaleRamp turn integration, M2 conservation, and kill switches",
     const killedRun = await runRampFixtureTurn({
       turn: 61,
       rampStage: DEMAND_SCALE_RAMP_STAGE.OFF,
-      fiscalScaleStage: 0,
       priorRampState: prior,
     });
     expect(killedRun.outcomeDoc?.demandScaleRamp).toBeUndefined();
     expect(
       killedRun.bankMoves.filter((m) => m.kind === HOUSEHOLD_SPENDING_POWER_TRANSFER_KIND)
     ).toHaveLength(0);
-  });
-
-  it("aligns measureFiscalScales with capacity-backed demandScale when useDemandScaleRampFloor is active", async () => {
-    const memory = createInMemoryDb();
-    const db = memory as unknown as Db;
-    const worldEpoch = "epoch-fiscal-sync";
-    memory.seed("corporateSectors", [
-      {
-        _id: new ObjectId(),
-        countryId: "US",
-        // Depressed settled output (0.5% of book GDP per turn = 1000)
-        producerSettlement: { turn: 70, revenue: 6, inputsConsumed: 1 },
-      },
-    ]);
-    memory.seed("producerHouseholdSource", [
-      {
-        _id: worldEpoch,
-        worldEpoch,
-        turn: 70,
-        demandScaleRampByCountry: {
-          US: { demandScale: 0.05, plateauIndex: 1, greenStreakAtPlateau: 0, turn: 70 },
-        },
-      },
-    ]);
-    const budget = {
-      _id: "US_FEDERAL",
-      countryId: "US" as const,
-      currencyCode: "USD",
-      gdp: 48_000, // bookGdpPerTurn = 1,000
-      fiscalScale: {
-        turn: 69,
-        scale: 0.04,
-        rawScale: 0.04,
-        capped: false,
-        source: "observed" as const,
-        fundedOutputLocal: 40,
-        smoothedFundedOutputLocal: 40,
-        bookGdpPerTurnLocal: 1_000,
-        history: [],
-      },
-    };
-    memory.seed("federalBudget", [budget]);
-
-    const offMeasured = await measureFiscalScales(db, {
-      turn: 70,
-      stage: FISCAL_SCALE_STAGE.MEASURE,
-      budgets: [budget],
-      rateByCurrency: new Map([["USD", 1]]),
-      worldEpoch,
-      useDemandScaleRampFloor: false,
-    });
-    // Without ramp floor, smoothed output falls toward settled 5 (scale shrinks below 0.04).
-    expect(offMeasured.states.get("US_FEDERAL")!.scale).toBeLessThan(0.04);
-
-    // Reset stored turn stamp so we can measure with ramp floor active on the same turn.
-    await db
-      .collection<{ _id: string }>("federalBudget")
-      .updateOne({ _id: "US_FEDERAL" }, { $set: { fiscalScale: budget.fiscalScale } });
-    const onMeasured = await measureFiscalScales(db, {
-      turn: 70,
-      stage: FISCAL_SCALE_STAGE.MEASURE,
-      budgets: [budget],
-      rateByCurrency: new Map([["USD", 1]]),
-      worldEpoch,
-      useDemandScaleRampFloor: true,
-    });
-    // With ramp floor (0.05 * 1000 = 50 > settled 5), fiscalScale climbs smoothly above 0.04!
-    expect(onMeasured.states.get("US_FEDERAL")!.scale).toBeGreaterThan(0.04);
   });
 
   it("benchmark: turn-cost overhead across 15 countries / 200 states stays well under 5ms per turn", () => {
@@ -1011,7 +912,6 @@ it("reads live producerEconomyAccounts wallet balances safely, skips missing rat
   const cleanOverhang = await runRampFixtureTurn({
     turn: 50,
     rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
-    fiscalScaleStage: 0,
     openingHouseholdWalletCash: 1_000_000_000,
     priorRampState: {
       demandScale: 0.005,
@@ -1029,7 +929,6 @@ it("reads live producerEconomyAccounts wallet balances safely, skips missing rat
   const crashedOverhang = await runRampFixtureTurn({
     turn: 50,
     rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
-    fiscalScaleStage: 0,
     openingHouseholdWalletCash: 1_000_000_000,
     failAfterHouseholdFunding: true,
     priorRampState: {
@@ -1173,7 +1072,6 @@ it("keeps full lead multiplier on legacy high flat prices and honors opt-in glid
   const run = await runRampFixtureTurn({
     turn: 50,
     rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
-    fiscalScaleStage: 0,
     priceRatioByCommodity: priceMap,
     priorRampState: {
       demandScale: 0.005,
@@ -1194,7 +1092,6 @@ it("keeps full lead multiplier on legacy high flat prices and honors opt-in glid
   const tunedRun = await runRampFixtureTurn({
     turn: 50,
     rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
-    fiscalScaleStage: 0,
     priceRatioByCommodity: priceMap,
     maxRise: 0.1,
     maxLead: 0.35,
@@ -1530,7 +1427,6 @@ it("wires settled operating income, cash-capped AI dividends, and pre-transfer o
   const lowIncome = await runRampFixtureTurn({
     turn: 50,
     rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
-    fiscalScaleStage: 0,
     openingHouseholdWalletCash: 400_000_000,
     corpLiquidCapital: 200_000_000,
     priorSectorProfit: 0,
@@ -1549,7 +1445,6 @@ it("wires settled operating income, cash-capped AI dividends, and pre-transfer o
   const cashConstrained = await runRampFixtureTurn({
     turn: 50,
     rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
-    fiscalScaleStage: 0,
     openingHouseholdWalletCash: 400_000_000,
     corpLiquidCapital: 10_000_000,
     priorSectorProfit: 260_000_000,
@@ -1568,7 +1463,6 @@ it("wires settled operating income, cash-capped AI dividends, and pre-transfer o
   const liquidWithInflows = await runRampFixtureTurn({
     turn: 50,
     rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
-    fiscalScaleStage: 0,
     openingHouseholdWalletCash: 400_000_000,
     corpLiquidCapital: 200_000_000,
     priorSectorProfit: 200_000_000,
@@ -1588,7 +1482,6 @@ it("wires settled operating income, cash-capped AI dividends, and pre-transfer o
   const withStateWelfare = await runRampFixtureTurn({
     turn: 50,
     rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
-    fiscalScaleStage: 0,
     openingHouseholdWalletCash: 400_000_000,
     corpLiquidCapital: 200_000_000,
     priorSectorProfit: 200_000_000,
@@ -1632,7 +1525,6 @@ it("uses live household wallet cash instead of phantom 3x wages for bank deposit
   const lowWallet = await runRampFixtureTurn({
     turn: 50,
     rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
-    fiscalScaleStage: 0,
     openingHouseholdWalletCash: 100_000,
     priorRampState: {
       demandScale: 0.005,
@@ -1653,7 +1545,6 @@ it("uses live household wallet cash instead of phantom 3x wages for bank deposit
   const highWallet = await runRampFixtureTurn({
     turn: 50,
     rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
-    fiscalScaleStage: 0,
     openingHouseholdWalletCash: 1_000_000_000,
     priorRampState: {
       demandScale: 0.005,
@@ -1676,7 +1567,6 @@ it("uses live household wallet cash instead of phantom 3x wages for bank deposit
   const zeroLiveWallet = await runRampFixtureTurn({
     turn: 50,
     rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
-    fiscalScaleStage: 0,
     openingHouseholdWalletCash: 0,
     priorRampState: {
       demandScale: 0.005,
@@ -1699,7 +1589,6 @@ it("uses live household wallet cash instead of phantom 3x wages for bank deposit
   const absentFromLiveMap = await runRampFixtureTurn({
     turn: 50,
     rampStage: DEMAND_SCALE_RAMP_STAGE.ACTIVE,
-    fiscalScaleStage: 0,
     priorRampState: {
       demandScale: 0.005,
       plateauIndex: 0,

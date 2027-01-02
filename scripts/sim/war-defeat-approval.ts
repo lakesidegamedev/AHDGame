@@ -1,6 +1,6 @@
 import {
   WAR_DEFEAT_PENALTY_CAP,
-  resolvedWarDefeatEffect,
+  resolvedWarOutcomeEffect,
 } from "../../src/lib/military/rules/warDefeat";
 import type { ConflictDoc } from "../../src/lib/db/types/conflict";
 
@@ -34,9 +34,9 @@ const base = {
 const endTurn = 545;
 const turns = [endTurn, 655, endTurn + 142, endTurn + 143, endTurn + 144];
 const outputs = turns.map((turn) => {
-  const us = resolvedWarDefeatEffect(base, "US", turn);
-  const uk = resolvedWarDefeatEffect(base, "UK", turn);
-  const dd = resolvedWarDefeatEffect(base, "DD", turn);
+  const us = resolvedWarOutcomeEffect(base, "US", turn);
+  const uk = resolvedWarOutcomeEffect(base, "UK", turn);
+  const dd = resolvedWarOutcomeEffect(base, "DD", turn);
   const total = Math.max(WAR_DEFEAT_PENALTY_CAP, us + uk);
   return { turn, us, uk, dd, aggregate: total };
 });

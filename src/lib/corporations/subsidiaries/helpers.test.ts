@@ -97,6 +97,69 @@ describe("humanBlockedFromSubsidiaryCeo (one-person rule)", () => {
     expect(subsidiaryCeoBlockMessage("parent")).toMatch(/parent/);
     expect(subsidiaryCeoBlockMessage("sibling")).toMatch(/another subsidiary/);
   });
+  it("allows the parent CEO's secondary character to run a cross-country subsidiary", () => {
+    expect(
+      subsidiaryCeoBlockReason({
+        candidateUserId: parentOwner,
+        parentOwnerUserId: parentOwner,
+        parentCeoUserId: parentCeo,
+        siblingSubsidiaryCeoUserIds: [],
+        candidateCharacterId: new ObjectId(),
+        parentCeoCharacterId: new ObjectId(),
+        parentCountryId: "US",
+        targetCountryId: "UK",
+      })
+    ).toBeNull();
+  });
+  it("still blocks the same character, a same-country character and a cross-country sibling", () => {
+    const sharedChar = new ObjectId();
+    expect(
+      subsidiaryCeoBlockReason({
+        candidateUserId: parentOwner,
+        parentOwnerUserId: parentOwner,
+        parentCeoUserId: parentCeo,
+        siblingSubsidiaryCeoUserIds: [],
+        candidateCharacterId: sharedChar,
+        parentCeoCharacterId: sharedChar,
+        parentCountryId: "US",
+        targetCountryId: "UK",
+      })
+    ).toBe("parent");
+    expect(
+      subsidiaryCeoBlockReason({
+        candidateUserId: parentOwner,
+        parentOwnerUserId: parentOwner,
+        parentCeoUserId: parentCeo,
+        siblingSubsidiaryCeoUserIds: [],
+        candidateCharacterId: new ObjectId(),
+        parentCeoCharacterId: new ObjectId(),
+        parentCountryId: "US",
+        targetCountryId: "US",
+      })
+    ).toBe("parent");
+    expect(
+      subsidiaryCeoBlockReason({
+        candidateUserId: parentOwner,
+        parentOwnerUserId: parentOwner,
+        parentCeoUserId: parentCeo,
+        siblingSubsidiaryCeoUserIds: [],
+        parentCountryId: "US",
+        targetCountryId: "UK",
+      })
+    ).toBe("parent");
+    expect(
+      subsidiaryCeoBlockReason({
+        candidateUserId: parentOwner,
+        parentOwnerUserId: parentOwner,
+        parentCeoUserId: parentCeo,
+        siblingSubsidiaryCeoUserIds: [parentOwner],
+        candidateCharacterId: new ObjectId(),
+        parentCeoCharacterId: new ObjectId(),
+        parentCountryId: "US",
+        targetCountryId: "UK",
+      })
+    ).toBe("sibling");
+  });
 });
 
 describe("wouldCreateOwnershipCycle", () => {

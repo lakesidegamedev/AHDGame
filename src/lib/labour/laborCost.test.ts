@@ -409,7 +409,7 @@ describe("clampWageLevel", () => {
   it("clamps into [min, max] and maps non-finite to the default", () => {
     expect(clampWageLevel(1.0)).toBe(1.0);
     expect(clampWageLevel(0.5)).toBe(WAGE_LEVEL_MIN);
-    expect(clampWageLevel(2.0)).toBe(WAGE_LEVEL_MAX);
+    expect(clampWageLevel(3.0)).toBe(WAGE_LEVEL_MAX);
     expect(clampWageLevel(Number.NaN)).toBe(WAGE_LEVEL_DEFAULT);
     expect(clampWageLevel(Number.POSITIVE_INFINITY)).toBe(WAGE_LEVEL_DEFAULT);
   });

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { chooseSeedExtractionSite, rankSeedExtractionSites } from "./seedPlacement";
+import {
+  chooseSeedExtractionSite,
+  rankDistinctExtractionStrategiesInState,
+  rankSeedExtractionSites,
+} from "./seedPlacement";
+import { SECTOR_STRATEGIES } from "@/lib/constants/sectorStrategies";
 import { getStateResourceCapacity } from "@/lib/seeds/reference/stateResourceCapacity";
 
 describe("fresh miners use viable deposits", () => {
@@ -26,5 +31,25 @@ describe("fresh miners use viable deposits", () => {
     ]);
     expect(ranked.map((r) => r.stateId)).toEqual(["LARGE", "SMALL"]);
     expect(ranked[0]!.supportedDailyRevenue).toBeGreaterThan(ranked[1]!.supportedDailyRevenue);
+  });
+
+  it("returns valid extraction strategy IDs (never raw resource names) for single-region diversification", () => {
+    const validIds = new Set(SECTOR_STRATEGIES.extraction.map((s) => s.id));
+    const strategies = rankDistinctExtractionStrategiesInState({
+      oil: 100_000,
+      natural_gas: 50_000,
+      coal: 20_000,
+      iron: 0,
+    });
+    expect(strategies.length).toBeGreaterThanOrEqual(2);
+    for (const id of strategies) {
+      expect(validIds.has(id), `${id} should be a valid extraction strategy`).toBe(true);
+    }
+    expect(strategies).not.toContain("standard");
+    expect(strategies).not.toContain("oil");
+    expect(strategies).not.toContain("coal");
+    expect(strategies).not.toContain("natural_gas");
+    expect(strategies).not.toContain("iron");
+    expect(rankDistinctExtractionStrategiesInState(undefined)).toEqual([]);
   });
 });

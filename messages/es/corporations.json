@@ -156,6 +156,24 @@
         "indexedSummary": "Precio de mercado {percent}"
       }
     },
+    "subsidiaryAutoFund": {
+      "title": "Financiación automática",
+      "intro": "Envía dinero a esta filial automáticamente una vez por turno, directamente desde la caja de la matriz.",
+      "enable": "Activar la financiación automática",
+      "modeLabel": "Importe",
+      "fixedMode": "Importe fijo por turno",
+      "profitShareMode": "Porcentaje del beneficio de la matriz",
+      "fixedAmountLabel": "Importe por turno (moneda de la matriz)",
+      "profitShareLabel": "Porcentaje del beneficio (%)",
+      "profitHint": "Se basa en el beneficio neto de la matriz en el turno.",
+      "keepOutOfDebtLabel": "Mantener sin deudas",
+      "keepOutOfDebtHint": "También rellena la caja de la filial cuando termina un turno en números rojos.",
+      "save": "Guardar regla de financiación",
+      "saving": "Guardando...",
+      "saveFailed": "No se pudo guardar. Inténtalo de nuevo.",
+      "lastApplied": "Última transferencia automática: turno {turn}",
+      "neverApplied": "Todavía no hay transferencias automáticas. La regla se aplica por primera vez al final del próximo turno."
+    },
     "sectorInvestment": {
       "expandLabour": {
         "title": "Empleos y trabajadores",
@@ -270,13 +288,10 @@
       "marketShareDemandHelp": "Usa el mayor recargo entre cuota de mercado o cuota de producción. Con esta obra podrías producir el {percent}% de la demanda del mercado para {product}.",
       "buildPriceScale": "Ajuste estándar del precio de construcción",
       "buildPriceScaleHelp": "Ajusta el precio de construcción tras los demás factores de obra.",
-      "liveBomAdjustment": "Índice de precios de materiales en vivo",
-      "liveBomAdjustmentHelp": "Escala el costo de materiales de esta obra según los precios actuales de mercado para los bienes de capital requeridos por este sector.",
-      "liveBomAdjustmentRampHelp": "Se mezcla hacia los precios de mercado en vivo para los bienes de capital requeridos por este sector ({percent}% gradual en 24 turnos).",
       "materialSpendLabel": "Gasto en materiales físicos",
       "materialSpendHelp": "Costo base de bienes de capital antes de recargos de dominio y financiamiento.",
       "policyFeesLabel": "Comisiones de dominio y financiamiento",
-      "policyFeesHelp": "Recargos por peajes de cuota de mercado y tasas de préstamo (excluidos de las cuotas de materiales físicos en inversión sujeta a materiales).",
+      "policyFeesHelp": "Recargos por peajes de cuota de mercado y tasas de préstamo, además de los materiales.",
       "bomHeading": "Lista de bienes de capital",
       "bomHelp": "Materias primas que esta construcción extrae del mercado conforme avanza la obra.",
       "constructionSubtotal": "Subtotal de construcción",
@@ -1801,6 +1816,7 @@
       "summaryGovernance": "Gobernanza",
       "summaryEffShort": "Efic. {score}/100",
       "summaryReputation": "Reputación {score}/100",
+      "summaryScandals": "{count, plural, one {# escándalo reciente} other {# escándalos recientes}}",
       "summaryAudit": "Auditoría",
       "summaryFindingsNone": "Sin hallazgos",
       "summaryFindings": "{count, plural, one {# hallazgo} other {# hallazgos}}",

@@ -516,7 +516,6 @@ function runHeadlessEconomySim(options: SimWorldOptions) {
       households,
       externalOrders: [...pubOrders, ...invOrders],
       residualOrders: externalConsumerOrders,
-      householdIncomeSpend: { savingsDrawShare: 0.3 },
       resilientProfitability: true,
       clearingPriceByLane: Object.fromEntries(
         [...prices].map(([c, p]) => [

@@ -4,7 +4,13 @@ import type { GuidedLegislationModalViewContext } from "./GuidedLegislationModal
 import type { SubsidyScope } from "./GuidedLegislationModal";
 import { OptionLeanBadges, TaxLeanBadges } from "./LegislationLeanBadges";
 import { LiveFiscalImpactPreviewPanel } from "./LiveFiscalImpactPreviewPanel";
-import { changeClass, metricDirectionClass, money } from "./guidedLegislationFormat";
+import {
+  changeClass,
+  formatConditionPointsDelta,
+  metricDirectionClass,
+  money,
+  positionRungLabel,
+} from "./guidedLegislationFormat";
 
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { getCountryClientConfig } from "@/lib/constants/countryClientConfig";
@@ -35,7 +41,7 @@ import {
   validateRows as validateEmbargoRows,
 } from "@/components/bills/embargoProvisionTypes";
 
-import { lawLeverNotes } from "@/lib/resetLegislation/rules/lawLevers";
+import { lawLeverNote, lawLeverNotes } from "@/lib/resetLegislation/rules/lawLevers";
 import { JOBS_LAW_FAMILY, jobsLawNote } from "@/lib/labour/rules/jobsLaw";
 import { GuidedUnionLawEditor, unionLawLabel } from "./GuidedUnionLawEditor";
 import {
@@ -44,6 +50,10 @@ import {
 } from "./GuidedConstitutionalReformEditor";
 import { GuidedStimulusChecksEditor, stimulusChecksLabel } from "./GuidedStimulusChecksEditor";
 import { GuidedFamilyPicker, GuidedStartingPicker } from "./GuidedFamilyPicker";
+import {
+  GuidedUpperChamberReformEditor,
+  upperChamberReformLabel,
+} from "./GuidedUpperChamberReformEditor";
 import { formatEmbargoProvisionLabel } from "@/lib/legislature/embargoProvisionLabel";
 
 export function renderGuidedLegislationModalView(
@@ -60,6 +70,9 @@ export function renderGuidedLegislationModalView(
     CONSTITUTIONAL_REFORM_DOMAIN,
     constitutionalReform,
     canOfferConstitutionalReform,
+    UPPER_CHAMBER_REFORM_DOMAIN,
+    upperChamberReform,
+    canOfferUpperChamberReform,
     STIMULUS_CHECKS_DOMAIN,
     stimulusChecks,
     canOfferStimulusChecks,
@@ -103,11 +116,12 @@ export function renderGuidedLegislationModalView(
     liveDraftFiscalPreview,
     loadError,
     matchingFamilies,
+    marginalMetricEffect,
+    activeLevers,
     metric,
     metricEffectIndicator,
     metricName,
     metrics,
-    normalizedEffectChange,
     onClose,
     partyNppUsesStateStrength,
     option,
@@ -158,6 +172,25 @@ export function renderGuidedLegislationModalView(
   } = context;
 
   const hasTariffDraft = draft.some((provision) => provision.kind === "tariff");
+  const leverNoteOptions = activeLevers
+    ? {
+        minimumWageLawActive: activeLevers.wageFloor,
+        monopolyChargeActive: activeLevers.monopolyCharge,
+      }
+    : undefined;
+  const leverNotesFor = (
+    familyId: string,
+    choice: string,
+    currentChoice: string,
+    overseeingSeatId: string | null
+  ): string[] => {
+    if (overseeingSeatId === null) return [];
+    const primary = lawLeverNote(familyId, choice, currentChoice, leverNoteOptions);
+    const all = lawLeverNotes(familyId, choice, currentChoice);
+    if (all.length === 0) return primary ? [primary] : [];
+    if (primary === null) return all.slice(1);
+    return [primary, ...all.slice(1).filter((note) => note !== primary)];
+  };
   const provisionCost = getProvisionCostTotal(
     isCustomBill ? 0 : draft.filter((p) => p.kind !== "embargo" && p.kind !== "tariff").length
   );
@@ -319,9 +352,11 @@ export function renderGuidedLegislationModalView(
                       ? UNION_LAW_DOMAIN
                       : domain === CONSTITUTIONAL_REFORM_DOMAIN
                         ? CONSTITUTIONAL_REFORM_DOMAIN
-                        : domain === STIMULUS_CHECKS_DOMAIN
-                          ? STIMULUS_CHECKS_DOMAIN
-                          : "Choose a law family"}
+                        : domain === UPPER_CHAMBER_REFORM_DOMAIN
+                          ? UPPER_CHAMBER_REFORM_DOMAIN
+                          : domain === STIMULUS_CHECKS_DOMAIN
+                            ? STIMULUS_CHECKS_DOMAIN
+                            : "Choose a law family"}
                   </h3>
                   {path === "domain" && domain === UNION_LAW_DOMAIN && canOfferUnionLaw ? (
                     <GuidedUnionLawEditor
@@ -338,6 +373,16 @@ export function renderGuidedLegislationModalView(
                       initial={constitutionalReform?.provision}
                       onAdd={(provision) => {
                         setDraft([{ kind: "constitutional_reform", provision }]);
+                        setStep("overview");
+                      }}
+                    />
+                  ) : path === "domain" &&
+                    domain === UPPER_CHAMBER_REFORM_DOMAIN &&
+                    canOfferUpperChamberReform ? (
+                    <GuidedUpperChamberReformEditor
+                      initial={upperChamberReform?.provision}
+                      onAdd={(provision) => {
+                        setDraft([{ kind: "upper_chamber_reform", provision }]);
                         setStep("overview");
                       }}
                     />
@@ -570,10 +615,11 @@ export function renderGuidedLegislationModalView(
                   <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
                     {family.options.map((candidate) => {
                       const current = candidate.option.choice === candidate.currentChoice;
-                      const leverNotes = lawLeverNotes(
+                      const leverNotes = leverNotesFor(
                         family.familyId,
                         candidate.option.choice,
-                        family.currentChoice
+                        family.currentChoice,
+                        family.overseeingSeatId
                       );
                       return (
                         <button
@@ -589,7 +635,7 @@ export function renderGuidedLegislationModalView(
                           <span className="text-body-sm font-semibold uppercase text-primary">
                             {candidate.option.choice === "leave_to_states"
                               ? leaveToRegionsLabel
-                              : "Policy option"}
+                              : positionRungLabel(candidate.option.choice)}
                             {current ? " · already in force" : ""}
                           </span>
                           <span className="mt-1 block font-semibold">{candidate.title}</span>
@@ -607,13 +653,18 @@ export function renderGuidedLegislationModalView(
                             {money(
                               current
                                 ? candidate.currentAnnualAllocation
-                                : candidate.option.annualAllocation
+                                : candidate.option.annualAllocation,
+                              countryCurrencyCode,
+                              { signed: false }
                             )}
                           </span>
                           <span
                             className={`block text-body-sm font-medium ${changeClass(candidate.annualAllocationDelta, true)}`}
                           >
-                            Budget change {money(candidate.annualAllocationDelta)}
+                            Budget change{" "}
+                            {money(candidate.annualAllocationDelta, countryCurrencyCode, {
+                              signed: true,
+                            })}
                           </span>
                           {candidate.primaryMetricEffects.map((effect) => {
                             const indicator = metricEffectIndicator(
@@ -621,13 +672,25 @@ export function renderGuidedLegislationModalView(
                               candidate,
                               effect.metricId
                             );
+                            const effectInfo = marginalMetricEffect(
+                              family,
+                              candidate,
+                              effect.metricId
+                            );
+                            const ptsLabel = formatConditionPointsDelta(effectInfo.conditionPoints);
                             return (
                               <span
                                 key={effect.metricId}
-                                className={`block text-body-sm font-medium ${changeClass(normalizedEffectChange(family, candidate, effect.metricId), false)}`}
+                                className={`block text-body-sm font-medium ${changeClass(effectInfo.rawDelta, false)}`}
                               >
                                 {metricName(effect.metricId)}:{" "}
                                 <span className={metricDirectionClass(indicator)}>{indicator}</span>
+                                {ptsLabel && (
+                                  <span className="ml-1 text-body-sm opacity-80">
+                                    ({ptsLabel}
+                                    {effectInfo.crowded ? ", crowded" : ""})
+                                  </span>
+                                )}
                               </span>
                             );
                           })}
@@ -655,6 +718,10 @@ export function renderGuidedLegislationModalView(
                       );
                     })}
                   </div>
+                  <p className="text-body-sm text-muted">
+                    Measures close 4% of the gap per turn (about 2 real days for most of the
+                    effect). Funded program laws take effect in the annual budget round.
+                  </p>
                   <button
                     type="button"
                     onClick={() => setStep("family")}
@@ -858,12 +925,18 @@ export function renderGuidedLegislationModalView(
                         </div>
                         <div>
                           <dt className="text-muted">Fixed annual allocation</dt>
-                          <dd>{money(option.option.annualAllocation)}</dd>
+                          <dd>
+                            {money(option.option.annualAllocation, countryCurrencyCode, {
+                              signed: false,
+                            })}
+                          </dd>
                         </div>
                         <div>
                           <dt className="text-muted">Change from current law</dt>
                           <dd className={changeClass(option.annualAllocationDelta, true)}>
-                            {money(option.annualAllocationDelta)}
+                            {money(option.annualAllocationDelta, countryCurrencyCode, {
+                              signed: true,
+                            })}
                           </dd>
                         </div>
                         <div>
@@ -880,25 +953,40 @@ export function renderGuidedLegislationModalView(
                         </p>
                         {option.primaryMetricEffects.map((effect) => {
                           const indicator = metricEffectIndicator(family, option, effect.metricId);
+                          const effectInfo = marginalMetricEffect(family, option, effect.metricId);
+                          const ptsLabel = formatConditionPointsDelta(effectInfo.conditionPoints);
                           return (
                             <p
                               key={effect.metricId}
-                              className={changeClass(
-                                normalizedEffectChange(family, option, effect.metricId),
-                                false
-                              )}
+                              className={changeClass(effectInfo.rawDelta, false)}
                             >
                               {metricName(effect.metricId)}:{" "}
                               <span className={metricDirectionClass(indicator)}>{indicator}</span>
+                              {ptsLabel && (
+                                <span className="ml-1 text-body-sm opacity-80">
+                                  ({ptsLabel}
+                                  {effectInfo.crowded ? ", crowded" : ""})
+                                </span>
+                              )}
                             </p>
                           );
                         })}
+                        <p className="pt-1 text-body-sm text-muted">
+                          Measures close 4% of the gap per turn (about 2 real days for most of the
+                          effect). Funded program laws take effect in the annual budget round.
+                        </p>
                       </div>
+                      {family.familyId === JOBS_LAW_FAMILY && (
+                        <p className="mt-3 text-body-sm text-muted">
+                          {jobsLawNote(option.option.choice)}
+                        </p>
+                      )}
                       {(() => {
-                        const reviewLeverNotes = lawLeverNotes(
+                        const reviewLeverNotes = leverNotesFor(
                           family.familyId,
                           option.option.choice,
-                          family.currentChoice
+                          family.currentChoice,
+                          family.overseeingSeatId
                         );
                         return reviewLeverNotes.length > 0 ? (
                           <div className="mt-4 space-y-1.5 border-t border-card-border/60 pt-3">
@@ -1038,9 +1126,11 @@ export function renderGuidedLegislationModalView(
                                     ? "union_law"
                                     : provision.kind === "constitutional_reform"
                                       ? "constitutional_reform"
-                                      : provision.kind === "stimulus_checks"
-                                        ? "stimulus_checks"
-                                        : provision.tax.existingLegislationTypeId;
+                                      : provision.kind === "upper_chamber_reform"
+                                        ? "upper_chamber_reform"
+                                        : provision.kind === "stimulus_checks"
+                                          ? "stimulus_checks"
+                                          : provision.tax.existingLegislationTypeId;
                       return (
                         <div
                           key={key}
@@ -1070,9 +1160,11 @@ export function renderGuidedLegislationModalView(
                                           ? unionLawLabel(provision.provision)
                                           : provision.kind === "constitutional_reform"
                                             ? constitutionalReformLabel(provision.provision)
-                                            : provision.kind === "stimulus_checks"
-                                              ? stimulusChecksLabel(provision.provision)
-                                              : `${provision.tax.title}: ${provision.rate}%`}
+                                            : provision.kind === "upper_chamber_reform"
+                                              ? upperChamberReformLabel(provision.provision)
+                                              : provision.kind === "stimulus_checks"
+                                                ? stimulusChecksLabel(provision.provision)
+                                                : `${provision.tax.title}: ${provision.rate}%`}
                             </p>
                             <p className="mt-1 text-body-sm text-muted">
                               {provision.kind === "tariff"
@@ -1085,7 +1177,7 @@ export function renderGuidedLegislationModalView(
                                   : provision.kind === "operating_limit"
                                     ? `${provision.row.sectorType ? OPERATING_SECTOR_TYPE_LABELS[provision.row.sectorType] : "All industries"} · ${CORPORATE_OPERATING_LIMIT_PERCENT}% capacity · ${CORPORATE_OPERATING_LIMIT_TURNS} turns`
                                     : provision.kind === "law"
-                                      ? `${agencyName(provision.family)} · ${money(provision.option.option.annualAllocation)} · ${provision.family.primaryMetricIds.map(metricName).join(", ")}`
+                                      ? `${agencyName(provision.family)} · ${money(provision.option.option.annualAllocation, countryCurrencyCode, { signed: false })}${provision.family.primaryMetricIds.length > 0 ? ` · ${provision.family.primaryMetricIds.map(metricName).join(", ")}` : ""}`
                                       : provision.kind === "subsidy"
                                         ? provision.action === "subsidy"
                                           ? `+${SUBSIDY_MARGIN_BONUS}% profit margin${provision.domesticOnly ? ` · ${domesticOnlyLabel}` : ""}`
@@ -1093,24 +1185,53 @@ export function renderGuidedLegislationModalView(
                                         : provision.kind === "union_law" ||
                                             provision.kind === "constitutional_reform"
                                           ? "Applies nationally if enacted."
-                                          : provision.kind === "stimulus_checks"
-                                            ? (() => {
-                                                const gdp = catalog?.nationalGdpLocal;
-                                                const ccy = countryCurrencyCode;
-                                                if (typeof gdp === "number" && gdp > 0) {
-                                                  const total = Math.round(
-                                                    gdp * (provision.provision.gdpPercent / 100)
-                                                  );
-                                                  const perTurn = Math.round(
-                                                    total /
-                                                      Math.max(1, provision.provision.durationTurns)
-                                                  );
-                                                  return `Estimated one-time total ${formatLocalAmount(total, ccy)} (${formatLocalAmount(perTurn, ccy)}/turn). Paid from Treasury cash first; bonds cover shortfall. 12-turn cooldown after completion.`;
-                                                }
-                                                return "Paid from Treasury cash first each turn; shortfall covered by sovereign bonds. 12-turn cooldown after completion.";
-                                              })()
-                                            : `Current ${provision.currentRate}%`}
+                                          : provision.kind === "upper_chamber_reform"
+                                            ? "Applies nationally once ratified by the regions."
+                                            : provision.kind === "stimulus_checks"
+                                              ? (() => {
+                                                  const gdp = catalog?.nationalGdpLocal;
+                                                  const ccy = countryCurrencyCode;
+                                                  if (typeof gdp === "number" && gdp > 0) {
+                                                    const total = Math.round(
+                                                      gdp * (provision.provision.gdpPercent / 100)
+                                                    );
+                                                    const perTurn = Math.round(
+                                                      total /
+                                                        Math.max(
+                                                          1,
+                                                          provision.provision.durationTurns
+                                                        )
+                                                    );
+                                                    return `Estimated one-time total ${formatLocalAmount(total, ccy)} (${formatLocalAmount(perTurn, ccy)}/turn). Paid from Treasury cash first; bonds cover shortfall. 12-turn cooldown after completion.`;
+                                                  }
+                                                  return "Paid from Treasury cash first each turn; shortfall covered by sovereign bonds. 12-turn cooldown after completion.";
+                                                })()
+                                              : `Current ${provision.currentRate}%`}
                             </p>
+                            {provision.kind === "law" &&
+                              provision.family.familyId === JOBS_LAW_FAMILY && (
+                                <p className="mt-1 text-body-sm text-muted">
+                                  {jobsLawNote(provision.option.option.choice)}
+                                </p>
+                              )}
+                            {provision.kind === "law" &&
+                              (() => {
+                                const overviewLeverNotes = leverNotesFor(
+                                  provision.family.familyId,
+                                  provision.option.option.choice,
+                                  provision.family.currentChoice,
+                                  provision.family.overseeingSeatId
+                                );
+                                return overviewLeverNotes.length > 0 ? (
+                                  <>
+                                    {overviewLeverNotes.map((note) => (
+                                      <p key={note} className="mt-1 text-body-sm text-muted">
+                                        {note}
+                                      </p>
+                                    ))}
+                                  </>
+                                ) : null;
+                              })()}
                           </div>
                           <button
                             type="button"

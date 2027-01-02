@@ -30,6 +30,16 @@ describe("BroadcastHeadline", () => {
     const { container } = render(<BroadcastHeadline text="The map just changed." year={1991} />);
     expect(container.querySelector(".ahd-bc-odometer")).toBeNull();
   });
+
+  it("renders the Option C crossed-out House and chalk-white WORLD mark in RP mode", () => {
+    const { container } = render(
+      <BroadcastHeadline text="A World Divided." year={2027} rpWorldMark />
+    );
+    const h1 = container.querySelector("h1")!;
+    expect(h1.querySelector(".sr-only")?.textContent).toBe("A World Divided.");
+    expect(h1.textContent).toContain("House");
+    expect(h1.textContent).toContain("WORLD");
+  });
 });
 
 describe("YearOdometer", () => {

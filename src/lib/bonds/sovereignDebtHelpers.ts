@@ -46,7 +46,8 @@ export function getSovereignCouponRate(
   primeRate: number,
   maturityTurns: BondMaturityTurns,
   credibilitySpreadPp = 0,
-  issuerRiskSpreadPp = 0
+  issuerRiskSpreadPp = 0,
+  lawSpreadPp = 0
 ): number {
   const termPremium = SOVEREIGN_BOND_TERM_PREMIUMS[maturityTurns] ?? 0;
   return calculateSovereignCouponRate({
@@ -54,6 +55,7 @@ export function getSovereignCouponRate(
     termPremiumPp: termPremium,
     credibilitySpreadPp,
     issuerRiskSpreadPp,
+    lawSpreadPp,
   });
 }
 

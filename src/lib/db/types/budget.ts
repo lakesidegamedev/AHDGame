@@ -333,13 +333,3 @@ export interface FormulaGrant {
   /** National spending category this transfer pays for. */
   budgetCategory: string;
 }
-
-export interface DebtCeilingCrisis {
-  _id: "debt_ceiling_crisis";
-  active: boolean;
-  triggeredAt?: Date;
-  triggeredYear?: number;
-  turnsElapsed: number;
-  resolved?: boolean;
-  resolvedAt?: Date;
-}

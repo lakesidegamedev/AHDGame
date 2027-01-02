@@ -14,6 +14,15 @@ const neutral = {
 };
 
 describe("independence desire precision and trajectories", () => {
+  it("raises desire where more people are out of work than in the country, up to a cap", () => {
+    expect(step({ ...neutral, previous: 25, unemploymentGap: 2 }).drivers.regionalEconomy).toBe(
+      0.008
+    );
+    expect(step({ ...neutral, previous: 25, unemploymentGap: 30 }).delta).toBe(0.02);
+    expect(step({ ...neutral, previous: 25, unemploymentGap: -30 }).delta).toBe(-0.02);
+    expect(step({ ...neutral, previous: 25 }).drivers.regionalEconomy).toBe(0);
+  });
+
   it.each([10, 60])("preserves 48 turns of baseline recovery from %s", (start) => {
     let previous = start;
     for (let turn = 0; turn < 48; turn++) {

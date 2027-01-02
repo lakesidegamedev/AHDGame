@@ -47,7 +47,7 @@ export const REVENUE_EFFECT_LABELS: Readonly<Record<RevenueEffectKey, string>> =
   domesticTariff: "Domestic tariff friction",
   foreignTariff: "Foreign tariff",
   exportPremium: "Export premium",
-  expropriationRisk: "Expropriation risk",
+  expropriationRisk: "Investor confidence",
   regulatoryBurden: "Monopoly charge",
   regulatoryClimate: "Regulatory & compliance costs",
   energyPolicyCost: "Industrial energy costs",

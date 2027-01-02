@@ -2,7 +2,8 @@ import type { ObjectId } from "mongodb";
 import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { CaseAxis } from "@/lib/courts/benchTally";
 
-export type ConstitutionalChallengeTargetType = "governor_executive_order" | "pac_contribution_law";
+export type ConstitutionalChallengeTargetType =
+  "governor_executive_order" | "pac_contribution_law" | "pac_audit";
 
 export type ConstitutionalChallengeStatus = "pending" | "stayed" | "upheld" | "struck_down";
 
@@ -34,7 +35,7 @@ export interface ConstitutionalChallenge {
   _id: ObjectId;
   countryId: CountryId;
   targetType: ConstitutionalChallengeTargetType;
-  /** Stringified ObjectId for governor executive orders, or country code ("US") for national PAC law. */
+  /** Stringified ObjectId for an executive order or an audited PAC, or "US" for national PAC law. */
   targetId: string;
   targetTitle: string;
   targetSummary: string;
@@ -43,10 +44,16 @@ export interface ConstitutionalChallenge {
   axis: CaseAxis;
   /** Bounded [-5, +5] lean of the challenged order or law for deterministic NPP justice alignment. */
   targetLean: number;
-  filedByCharacterId: ObjectId;
+  filedByCharacterId?: ObjectId;
+  /** Set instead of `filedByCharacterId` when an NPP governor filed. */
+  filedByNppId?: ObjectId;
   filedByName: string;
   filedByRole: ChallengeStandingRole;
   filedAtTurn: number;
+  /** Last turn for votes. Set before the measure lapses, so a ruling can still change it. */
+  votingClosesAtTurn?: number;
+  /** For a PAC audit: the turn regulators opened it. */
+  auditTurn?: number;
   status: ConstitutionalChallengeStatus;
   /** Seated player justice ballots keyed by String(seatNumber). */
   votes: Record<string, ConstitutionalChallengeBallot>;

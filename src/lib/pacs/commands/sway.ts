@@ -583,6 +583,9 @@ export async function createSwayOffer(
   if (scrutiny.restrictedUntilTurn != null) {
     groupSet.restrictedUntilTurn = scrutiny.restrictedUntilTurn;
   }
+  if (auditScandal) {
+    groupSet.lastAudit = { turn: time.currentTurn, fineAmount: auditScandal.fineAmount };
+  }
   const groupUpdate: Record<string, unknown> = {
     $inc: {
       actionBudget: -rules.swayActionCost,
@@ -715,6 +718,7 @@ export async function createSwayOffer(
             $set: {
               scrutiny: group.scrutiny,
               restrictedUntilTurn: group.restrictedUntilTurn ?? null,
+              lastAudit: group.lastAudit ?? null,
             },
           }
         );

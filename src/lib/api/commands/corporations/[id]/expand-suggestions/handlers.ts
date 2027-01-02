@@ -38,13 +38,6 @@ import {
 import { loadFoundingTechEffects } from "@/lib/corporations/foundingTechEffects";
 import { peekTurnReferenceData } from "@/lib/corporations/turnReferenceData";
 import { authoritativeCurrencyRates } from "@/lib/currency/rules/authoritativeCurrencyRates";
-import {
-  CAPEX_BOM_COMMODITIES,
-  resolveCapexLivePriceMap,
-  resolveLiveCapexBomShare,
-  sectorBomLivePriceIndex,
-} from "@/lib/corporations/rules/capexBom";
-import { commodityPricesCollection } from "@/lib/db/repositories/commodityPrices";
 import { loadLegacyTechContext } from "@/lib/corporations/techTree/legacyTechContext";
 import { corporationActionsPause } from "@/lib/corporations/corporationActionsPause";
 import { STARTING_YEAR, TURNS_PER_YEAR } from "@/lib/constants/turnTime";
@@ -147,18 +140,12 @@ export async function GET(request: Request, { params }: RouteParams) {
         _id: string;
         retailDemandTransitionStartTurn?: number;
         retailDemandTransitionTurns?: number;
-        capexLiveBomStage?: number;
-        capexLiveBomStartTurn?: number;
-        materialCapexStage?: number;
       }>(db).findOne(
         { _id: "default" },
         {
           projection: {
             retailDemandTransitionStartTurn: 1,
             retailDemandTransitionTurns: 1,
-            capexLiveBomStage: 1,
-            capexLiveBomStartTurn: 1,
-            materialCapexStage: 1,
           },
         }
       ),
@@ -395,7 +382,6 @@ export async function GET(request: Request, { params }: RouteParams) {
       STARTING_YEAR + Math.floor((Math.max(1, currentTurn) - 1) / TURNS_PER_YEAR);
     const worldPreset = resolvePresetIdFromGameState(gameStateDoc);
     const uniqueCountryIds = [...new Set(candidates.map((s) => s.countryId))];
-    const capexBomCommoditySet = new Set<string>(CAPEX_BOM_COMMODITIES);
 
     const [
       competitorCorpsById,
@@ -405,7 +391,6 @@ export async function GET(request: Request, { params }: RouteParams) {
       nationalShareByCountry,
       primeRateByCountry,
       costOfLivingDocs,
-      capexBomPriceDocs,
     ] = await Promise.all([
       competitorCorpsPromise,
       loadBuildRoomContext(db, { world: gameStateDoc, supply: supplyMix, markets: candidates }),
@@ -455,16 +440,6 @@ export async function GET(request: Request, { params }: RouteParams) {
           }
         )
         .toArray(),
-      warmRefData
-        ? Promise.resolve(
-            warmRefData.commodityPrices.filter((doc) => capexBomCommoditySet.has(doc.commodity))
-          )
-        : commodityPricesCollection(db)
-            .find(
-              { commodity: { $in: [...CAPEX_BOM_COMMODITIES] } },
-              { projection: { commodity: 1, basePrice: 1, globalPrice: 1, nationalPrices: 1 } }
-            )
-            .toArray(),
     ]);
 
     const corpRefMap = new Map(competitorCorpsById.map((c) => [c._id.toString(), c]));
@@ -555,25 +530,6 @@ export async function GET(request: Request, { params }: RouteParams) {
         ];
       })
     );
-    const materialCapexEnabled = (gameConfigDoc?.materialCapexStage ?? 0) >= 1;
-    const capexLiveBomShare = resolveLiveCapexBomShare(gameConfigDoc, currentTurn);
-    const livePricesByCountry = new Map(
-      uniqueCountryIds.map((countryId) => [
-        countryId,
-        resolveCapexLivePriceMap(capexBomPriceDocs, countryId, baseQuoteInputs.eraUnitScale),
-      ])
-    );
-    const liveBomIndexByCountry = new Map(
-      uniqueCountryIds.map((countryId) => [
-        countryId,
-        sectorBomLivePriceIndex(
-          sectorType,
-          livePricesByCountry.get(countryId),
-          baseQuoteInputs.eraUnitScale
-        ),
-      ])
-    );
-
     for (const state of candidates) {
       quoteByState.set(
         state._id,
@@ -583,10 +539,6 @@ export async function GET(request: Request, { params }: RouteParams) {
           nationalMarketSharePercent: nationalShareByCountry.get(state.countryId as CountryId) ?? 0,
           primeRate: primeRateByCountry.get(state.countryId) ?? 0,
           hostCostOfLivingIndex: costOfLivingByState.get(state._id) ?? null,
-          liveBomPriceIndex: liveBomIndexByCountry.get(state.countryId) ?? 1,
-          liveBomShare: capexLiveBomShare,
-          materialCapexEnabled,
-          livePrices: livePricesByCountry.get(state.countryId),
         })
       );
     }

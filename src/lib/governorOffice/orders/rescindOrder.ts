@@ -13,7 +13,8 @@ export interface RescindOrderInput {
   orderId: ObjectId;
   countryId: CountryId;
   stateId: string;
-  rescindedByCharacterId: ObjectId;
+  /** Omitted when a court ruling, rather than a person, ended the order. */
+  rescindedByCharacterId?: ObjectId;
 }
 
 /**

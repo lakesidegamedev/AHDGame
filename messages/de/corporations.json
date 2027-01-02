@@ -156,6 +156,24 @@
         "indexedSummary": "Marktpreis {percent}"
       }
     },
+    "subsidiaryAutoFund": {
+      "title": "Automatische Finanzierung",
+      "intro": "Überweist einmal pro Runde automatisch Geld an diese Tochtergesellschaft, direkt aus der Barreserve der Muttergesellschaft.",
+      "enable": "Automatische Finanzierung aktivieren",
+      "modeLabel": "Betrag",
+      "fixedMode": "Fester Betrag pro Runde",
+      "profitShareMode": "Anteil am Gewinn der Muttergesellschaft",
+      "fixedAmountLabel": "Betrag pro Runde (Währung der Muttergesellschaft)",
+      "profitShareLabel": "Gewinnanteil (%)",
+      "profitHint": "Basiert auf dem Nettogewinn der Muttergesellschaft in dieser Runde.",
+      "keepOutOfDebtLabel": "Schuldenfrei halten",
+      "keepOutOfDebtHint": "Füllt die Tochtergesellschaft zusätzlich auf, wenn eine Runde mit negativem Bargeld endet.",
+      "save": "Finanzierungsregel speichern",
+      "saving": "Speichern...",
+      "saveFailed": "Speichern fehlgeschlagen. Bitte erneut versuchen.",
+      "lastApplied": "Letzte automatische Überweisung: Runde {turn}",
+      "neverApplied": "Noch keine automatische Überweisung. Die Regel greift erstmals am Ende der nächsten Runde."
+    },
     "sectorInvestment": {
       "expandLabour": {
         "title": "Jobs und Arbeitskräfte",
@@ -270,13 +288,10 @@
       "marketShareDemandHelp": "Nutzt den größeren Aufschlag aus Markt- oder Produktionsanteil. Mit diesem Bau könntest du {percent}% der Marktnachfrage nach {product} decken.",
       "buildPriceScale": "Standard-Baupreisanpassung",
       "buildPriceScaleHelp": "Passt den Baupreis nach den übrigen Baufaktoren an.",
-      "liveBomAdjustment": "Aktueller Materialpreisindex",
-      "liveBomAdjustmentHelp": "Passt die Materialkosten dieses Baus an die aktuellen Marktpreise der für diesen Sektor benötigten Investitionsgüter an.",
-      "liveBomAdjustmentRampHelp": "Gleicht die Materialkosten schrittweise an die aktuellen Marktpreise dieses Sektors an ({percent}% über 24 Runden eingeführt).",
       "materialSpendLabel": "Ausgaben für physische Materialien",
       "materialSpendHelp": "Basis-Investitionsgüterkosten vor Marktmacht- und Finanzierungsaufschlägen.",
       "policyFeesLabel": "Marktmacht- und Finanzierungsgebühren",
-      "policyFeesHelp": "Aufschläge aus Marktanteilsabgaben und Kreditzinsen (bei materialgesteuerten Investitionen von den physischen Materialquoten ausgenommen).",
+      "policyFeesHelp": "Aufschläge aus Marktanteilsabgaben und Kreditzinsen, zusätzlich zu den Materialkosten.",
       "bomHeading": "Stückliste der Investitionsgüter",
       "bomHelp": "Güter, die der Bau dieses Sektors im Verlauf der Bauzeit am Markt nachfragt.",
       "constructionSubtotal": "Bau-Zwischensumme",
@@ -1801,6 +1816,7 @@
       "summaryGovernance": "Governance",
       "summaryEffShort": "Eff. {score}/100",
       "summaryReputation": "Reputation {score}/100",
+      "summaryScandals": "{count, plural, one {# jüngster Skandal} other {# jüngste Skandale}}",
       "summaryAudit": "Prüfung",
       "summaryFindingsNone": "Keine Mängel",
       "summaryFindings": "{count, plural, one {# Hinweis} other {# Hinweise}}",

@@ -6,10 +6,17 @@ import { familyResponseProfile } from "../rules/familyMetricEffects";
 import knownGaps from "./lawEffectKnownGaps.json";
 import {
   MIN_STEP_POINTS,
+  PROOF_TURNS,
   proposedLawProof,
   unprovenFamilySteps,
   unprovenLawBookSteps,
 } from "./lawEffectProof";
+import {
+  POLICY_PRESSURE_SCORE_POINTS,
+  policyDriftFraction,
+} from "@/lib/resetMetrics/rules/policyDrift";
+import { effectivePolicyPressure } from "@/lib/resetMetrics/rules/policyPressure";
+import provisionalProfiles from "../provisionalBalanceProfiles.json";
 
 const HOW_TO_FIX =
   `Every law level must move a metric at least ${MIN_STEP_POINTS} point away from the level next to it. ` +
@@ -59,5 +66,35 @@ describe("every law level proves its effect", () => {
       proposedLawProof({ metricIds: ["31"], response: [2.9, 2.7, 1.9, 1.1, 0.2] }).proven
     ).toBe(0);
     expect(proposedLawProof({ metricIds: ["31"], response: [] }).proven).toBe(0);
+  });
+
+  it("keeps all 57 family curves strictly monotonic and visible under crowding", () => {
+    const settled = POLICY_PRESSURE_SCORE_POINTS * policyDriftFraction(PROOF_TURNS);
+    for (const profile of provisionalProfiles) {
+      const steps = profile.primaryResponse.slice(1).map((v, i) => v - profile.primaryResponse[i]!);
+      expect(
+        steps.every((d) => d > 0) || steps.every((d) => d < 0),
+        `${profile.familyId} primaryResponse is not strictly monotonic`
+      ).toBe(true);
+      for (const [metricId, linked] of Object.entries(profile.linkedResponses ?? {})) {
+        const values: readonly number[] = Array.isArray(linked) ? linked : [];
+        expect(values.length).toBe(profile.primaryResponse.length);
+        const linkedSteps = values.slice(1).map((v: number, i: number) => v - values[i]!);
+        expect(
+          linkedSteps.every((d: number) => d > 0) || linkedSteps.every((d: number) => d < 0),
+          `${profile.familyId} linkedResponses[${metricId}] is not strictly monotonic`
+        ).toBe(true);
+      }
+      if (profile.familyId === "L54") continue;
+      const minCrowdedStep = Math.min(
+        ...steps.map(
+          (d) =>
+            (effectivePolicyPressure(1.0 + Math.abs(d)) - effectivePolicyPressure(1.0)) * settled
+        )
+      );
+      expect(minCrowdedStep, `${profile.familyId} weakest crowded step`).toBeGreaterThanOrEqual(
+        0.5
+      );
+    }
   });
 });

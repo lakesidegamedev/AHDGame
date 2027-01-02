@@ -98,6 +98,8 @@ export interface GovernorBillOutreach {
 export interface StateBill {
   governorOutreach?: GovernorBillOutreach;
   usPresidentialAmendmentId?: ObjectId;
+  /** Regional ratification vote for a constitutional amendment passed by the national legislature. */
+  upperChamberAmendmentId?: ObjectId;
   redistricting?: {
     censusYear: number;
     firstDistrictId: string;

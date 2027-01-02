@@ -65,6 +65,7 @@ import {
   UnionBustingPanel,
   ManagementPanel,
   AbandonPanel,
+  ParentAbandonPanel,
   ResourceCapacityPanel,
   InputsOutputsPanel,
   BuildCapacityDialog,
@@ -930,10 +931,6 @@ function SectorDetailPageBody({ initialSectorData }: SectorDetailClientProps) {
                     onCancelOrder={(orderIndex) =>
                       runCapacityAction({ action: "cancel", orderIndex })
                     }
-                    onTopUpOrder={(orderIndex, amountLocal) =>
-                      runCapacityAction({ action: "topUp", orderIndex, amountLocal })
-                    }
-                    liquidCurrencyCode={corporation.liquidCurrencyCode}
                     onMothball={() => runCapacityAction({ action: "mothball" })}
                     onReactivate={() => runCapacityAction({ action: "reactivate" })}
                     onResize={(activePercent) =>
@@ -1366,6 +1363,10 @@ function SectorDetailPageBody({ initialSectorData }: SectorDetailClientProps) {
               </UnionBustingPanel>
             )}
           </div>
+        )}
+
+        {!isCeo && parentDirection != null && activeTab === "overview" && (
+          <ParentAbandonPanel sector={sector} financials={financials} corporation={corporation} />
         )}
 
         {/* Management section, CEO only, grouped by gravity */}

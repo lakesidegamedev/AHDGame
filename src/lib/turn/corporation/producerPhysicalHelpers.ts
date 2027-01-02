@@ -67,6 +67,19 @@ export function producerRecipeCommodities(
   return commodities;
 }
 
+/** Maps federal budget countryIds to explicit currency codes (no static fallback). */
+export function buildBudgetCurrencyByCountry(
+  budgets?: ReadonlyArray<{ countryId?: unknown; currencyCode?: unknown }>
+): Map<string, CurrencyCode> {
+  const map = new Map<string, CurrencyCode>();
+  for (const b of budgets ?? []) {
+    if (b.countryId && b.currencyCode) {
+      map.set(String(b.countryId), b.currencyCode as CurrencyCode);
+    }
+  }
+  return map;
+}
+
 /** Remap carried country-book stock onto the plant's own state book before preparation. */
 export function withStateBooks(sector: CorporateSector): CorporateSector {
   const inv = sector.producerInventory;
@@ -129,15 +142,30 @@ export function producerAutomationLabourFactor(
   );
 }
 
-export function producerBudgetCurrencyByCountry(
-  federalBudgets:
-    ReadonlyArray<{ countryId?: string | null; currencyCode?: string | null }> | undefined
-): Map<string, CurrencyCode> {
-  const map = new Map<string, CurrencyCode>();
-  for (const b of federalBudgets ?? []) {
-    if (b.countryId && b.currencyCode) map.set(String(b.countryId), b.currencyCode as CurrencyCode);
+export function splitScratchOptionalArgs(
+  third?: ReadonlyMap<string, CurrencyCode> | LawLeversMap,
+  fourth?: LawLeversMap,
+  fifth?: ReadonlyMap<string, CurrencyCode>
+): {
+  budgetCurrencyByCountry?: ReadonlyMap<string, CurrencyCode>;
+  lawLeversByCountry?: LawLeversMap;
+  lawLeversByState?: LawLeversMap;
+} {
+  if (fourth !== undefined) {
+    return {
+      lawLeversByCountry: third as LawLeversMap,
+      lawLeversByState: fourth,
+      budgetCurrencyByCountry: fifth,
+    };
   }
-  return map;
+  if (third !== undefined) {
+    const first = third.values().next();
+    if (!first.done && typeof first.value === "string") {
+      return { budgetCurrencyByCountry: third as ReadonlyMap<string, CurrencyCode> };
+    }
+    return { lawLeversByCountry: third as LawLeversMap, budgetCurrencyByCountry: fifth };
+  }
+  return { budgetCurrencyByCountry: fifth };
 }
 
 export function resourceSupplySignature(

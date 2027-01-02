@@ -3,6 +3,10 @@ import type { ForcedEventThreshold } from "@/lib/crises/v2/types";
 
 const logWireEvent = vi.hoisted(() => vi.fn(async () => undefined));
 const applyBankStress = vi.hoisted(() => vi.fn(async () => undefined));
+const triggerSystemNoConfidence = vi.hoisted(() => vi.fn(async () => ({ triggered: true })));
+vi.mock("@/lib/sovereignDefault/political/triggerSystemNoConfidence", () => ({
+  triggerSystemNoConfidence,
+}));
 vi.mock("@/lib/wireEvent", () => ({ logWireEvent }));
 vi.mock("./intents", () => ({ applyBankStress, MAX_PANIC_TURNS: 4 }));
 vi.mock("@/lib/observability/logger", () => ({
@@ -68,13 +72,28 @@ describe("runForcedEvents", () => {
     expect(applyBankStress).toHaveBeenCalledWith(db, 4, ["US"]);
   });
 
-  it("announces an impeachment motion without filing anything", async () => {
+  it("opens a confidence vote in a parliamentary country", async () => {
     logWireEvent.mockClear();
+    triggerSystemNoConfidence.mockClear();
+    const { db } = makeDb();
+    await runForcedEvents(db, [event("impeachmentMotion")], {
+      ...scope,
+      label: "Public unrest",
+      countryIds: ["UK"],
+    });
+    expect(triggerSystemNoConfidence).toHaveBeenCalledWith(db, "UK", "Public unrest", 30);
+    expect(JSON.stringify(logWireEvent.mock.calls)).toContain("confidence vote");
+  });
+
+  it("announces an impeachment motion without filing anything in a presidential country", async () => {
+    logWireEvent.mockClear();
+    triggerSystemNoConfidence.mockResolvedValueOnce({ triggered: false });
     const { db, writes } = makeDb();
     const done = await runForcedEvents(db, [event("impeachmentMotion")], scope);
     expect(done).toBe(1);
     expect(writes).toHaveLength(0);
     expect(logWireEvent).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(logWireEvent.mock.calls)).toContain("hold the government to account");
   });
 
   it("leaves a state of emergency to the instance itself", async () => {

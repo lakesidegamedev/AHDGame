@@ -57,6 +57,9 @@ export const BASE_APPROVAL = 55;
  */
 const APPROVAL_DUES_PENALTY_PER_UNIT = 500;
 
+/** Approval lost when a scheme pays its pensioners nothing. Part payment costs its share of this. */
+const APPROVAL_PENALTY_FOR_UNPAID_PENSIONS = 10;
+
 /** Most approval can move in one turn, so a slider change is felt over days rather than instantly. */
 const APPROVAL_TREND_STEP_PER_TURN = 1.5;
 
@@ -153,6 +156,8 @@ export interface ApprovalInputs {
    * dues do: the membership is judging the policy, not this turn's cash.
    */
   politicalContributionPct?: number;
+  /** Share of this turn's pension benefits the union's scheme failed to pay, 0-1. */
+  pensionCutFraction?: number;
 }
 
 export interface ApprovalTargetBreakdown {
@@ -160,6 +165,7 @@ export interface ApprovalTargetBreakdown {
   servicesBonus: number;
   duesPenalty: number;
   politicalPenalty: number;
+  pensionPenalty: number;
   target: number;
 }
 
@@ -172,12 +178,22 @@ export function approvalTargetBreakdown(inputs: ApprovalInputs): ApprovalTargetB
   const burden = duesBurdenRatio(inputs.duesPerWorkerAnnual, inputs.annualWage);
   const duesPenalty = burden * APPROVAL_DUES_PENALTY_PER_UNIT;
   const politicalPenalty = politicalContributionApprovalPenalty(inputs.politicalContributionPct);
+  const pensionPenalty =
+    APPROVAL_PENALTY_FOR_UNPAID_PENSIONS *
+    Math.min(1, Math.max(0, finitePositive(inputs.pensionCutFraction)));
   const servicesBonus = inputs.servicesLapsed ? 0 : servicesApprovalBonus(inputs.activeServices);
   const target = Math.max(
     0,
-    Math.min(100, BASE_APPROVAL + servicesBonus - duesPenalty - politicalPenalty)
+    Math.min(100, BASE_APPROVAL + servicesBonus - duesPenalty - politicalPenalty - pensionPenalty)
   );
-  return { base: BASE_APPROVAL, servicesBonus, duesPenalty, politicalPenalty, target };
+  return {
+    base: BASE_APPROVAL,
+    servicesBonus,
+    duesPenalty,
+    politicalPenalty,
+    pensionPenalty,
+    target,
+  };
 }
 
 /**

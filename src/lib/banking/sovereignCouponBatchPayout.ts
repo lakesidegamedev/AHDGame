@@ -25,7 +25,6 @@ import type { ResetTreasuryCashTarget } from "@/lib/resetFinance/treasuryTarget"
 import { ledgerEntriesCollection } from "@/lib/db/repositories/ledgerEntries";
 import { boundSession, withSessionDb } from "@/lib/db/sessionDb";
 import { representedCashDelta } from "@/lib/banking/rules/representedCashDelta";
-import { claimAtFiscalScale } from "@/lib/budget/rules/fiscalScale";
 import {
   planSovereignCouponInstallment,
   sovereignCouponHasPlayerHolder,
@@ -42,6 +41,26 @@ import {
   fundedCouponPayeeWitness,
   type CouponCashWitnessContext,
 } from "@/lib/banking/fundedCouponPayeeWitness";
+
+function filterValueKey(value: unknown): string {
+  if (value === null) return "n";
+  if (value === undefined) return "u";
+  if (typeof value === "object" && value !== null && "$exists" in value) {
+    return `e${(value as { $exists?: unknown }).$exists ? 1 : 0}`;
+  }
+  const text = String(value);
+  return `s${text.length}:${text}`;
+}
+
+function corporateGuardKey(filter: Record<string, unknown> | undefined): string {
+  if (!filter) return "";
+  const liquid = "liquidCurrencyCode" in filter ? filterValueKey(filter.liquidCurrencyCode) : "";
+  const country = "countryId" in filter ? filterValueKey(filter.countryId) : "";
+  const status = "bankCharter.status" in filter ? filterValueKey(filter["bankCharter.status"]) : "";
+  const currency =
+    "bankCharter.currency" in filter ? filterValueKey(filter["bankCharter.currency"]) : "";
+  return `${liquid}|${country}|${status}|${currency}`;
+}
 
 export function isDuplicateKeyError(error: unknown): boolean {
   if (!error || typeof error !== "object") return false;
@@ -100,7 +119,7 @@ function batchPayoutTransition(
       if (leg.kind !== "credit" || !leg.valuation) continue;
       // A corporate credit's guard is part of its target: two claims frozen
       // under different payee currency guards keep separate legs.
-      const guard = leg.collection === "corporations" ? `|${JSON.stringify(leg.filter)}` : "";
+      const guard = leg.collection === "corporations" ? `|${corporateGuardKey(leg.filter)}` : "";
       const target = `${leg.collection}|${String((leg.filter as { _id?: unknown })._id)}|${leg.path}|${leg.valuation.currencyCode}${guard}`;
       const row = credits.get(target) ?? {
         leg,
@@ -335,7 +354,6 @@ export function planSovereignCouponWaveBudget(
   cash: number,
   anchorRate: number,
   turn: number,
-  fiscalScale?: number,
   witness?: CouponCashWitnessContext,
   resetTarget?: ResetTreasuryCashTarget
 ): (CouponWaveBudget & { poolCreditLocal: number }) | undefined {
@@ -351,16 +369,12 @@ export function planSovereignCouponWaveBudget(
   const claims = sovereignCouponSettlementOrder(
     [...byId.values()].sort((a, b) => a.dueTurn - b.dueTurn)
   );
-  const payable =
-    fiscalScale === undefined
-      ? claims
-      : claims.map((claim) => claimAtFiscalScale(claim, fiscalScale));
   const grouped: FundedSovereignCouponClaim[] = [];
   const singles: BankingTransition[] = [];
   let poolCredit = 0;
   let available = cash;
   let blockedOnPlayerArrears = false;
-  for (const claim of payable) {
+  for (const claim of claims) {
     if (!prepared.readyClaimIds.has(claim.id)) continue;
     const isPlayer = sovereignCouponHasPlayerHolder(claim);
     if (!isPlayer && blockedOnPlayerArrears) break;

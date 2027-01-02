@@ -5,6 +5,7 @@ import {
   economicPullFactor,
   applyEconomicPull,
   capNetMigrants,
+  netMigrationInflowCap,
   worldMigrationScale,
   MAX_NET_MIGRATION_PCT_PER_YEAR,
   WORLD_NET_MIGRATION_PCT_PER_YEAR,
@@ -13,6 +14,7 @@ import {
   labourMigrationPct,
 } from "./internationalMigration";
 import { totalPopulation, type AgeSexVector } from "../cohortVector";
+import { WAGE_LEVEL_MAX } from "@/lib/labour/laborCost";
 import { advanceCohort, type CohortInputs } from "../cohortFlows";
 import { synthesizeAgeSexVector } from "../seedSynthesis";
 
@@ -68,6 +70,21 @@ describe("labourShortageMigrationBonusPct", () => {
   it("makes high-wage shortages more attractive than low-wage shortages", () => {
     expect(labourShortageMigrationBonusPct(3, 1.2)).toBeGreaterThan(
       labourShortageMigrationBonusPct(3, 0.8)
+    );
+  });
+
+  it("follows the wage ceiling above 1.5x and clamps there", () => {
+    expect(labourShortageMigrationBonusPct(3, WAGE_LEVEL_MAX)).toBeGreaterThan(
+      labourShortageMigrationBonusPct(3, 1.5)
+    );
+    expect(labourShortageMigrationBonusPct(3, WAGE_LEVEL_MAX * 2)).toBe(
+      labourShortageMigrationBonusPct(3, WAGE_LEVEL_MAX)
+    );
+    expect(labourMigrationPct("far_left", 1.2, WAGE_LEVEL_MAX, 1)).toBeGreaterThan(
+      labourMigrationPct("far_left", 1.2, 1.5, 1)
+    );
+    expect(labourMigrationPct("far_left", 1.2, WAGE_LEVEL_MAX * 2, 1)).toBe(
+      labourMigrationPct("far_left", 1.2, WAGE_LEVEL_MAX, 1)
     );
   });
 });
@@ -304,5 +321,17 @@ describe("migration laws", () => {
     expect(capNetMigrants(1e9, pop, 48)).toBeCloseTo(base);
     expect(capNetMigrants(1e9, pop, 48, 1.5)).toBeCloseTo(base * 2);
     expect(capNetMigrants(-1e9, pop, 48, 1.5)).toBeCloseTo(-base);
+  });
+});
+
+describe("netMigrationInflowCap", () => {
+  it("matches the positive ceiling capNetMigrants enforces, including visa headroom", () => {
+    const pop = 1_000_000;
+    const base = ((MAX_NET_MIGRATION_PCT_PER_YEAR / 100) * pop) / 48;
+    expect(netMigrationInflowCap(pop, 48)).toBeCloseTo(base);
+    expect(netMigrationInflowCap(pop, 48, 1.5)).toBeCloseTo(base * 2);
+    expect(capNetMigrants(1e9, pop, 48, 1.5)).toBeCloseTo(netMigrationInflowCap(pop, 48, 1.5));
+    expect(capNetMigrants(-1e9, pop, 48, 1.5)).toBeCloseTo(-base);
+    expect(netMigrationInflowCap(0, 48)).toBe(0);
   });
 });

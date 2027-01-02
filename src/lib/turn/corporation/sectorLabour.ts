@@ -1,5 +1,4 @@
 import { plantLaborShare } from "@/lib/corporations/plantCosts/rules";
-import { stagedLaborShare } from "@/lib/market/marketRecoveryStages";
 import type { CorporateSector } from "@/lib/db/types";
 import {
   accumulateAutomationIndex,
@@ -370,8 +369,6 @@ export interface SectorLabourEconomicsInput {
   grossMaintenance: number;
   /** Explicit physical costs distinguish semiconductor fabs from service technology. */
   explicitPlantCostsEnabled?: boolean;
-  /** Market recovery stage; stage 1 relieves four service payroll rates. */
-  marketRecoveryStage?: number;
   computedWorkers: number;
   techLaborCostMultiplier: number;
   /** 2027 world: wage bill multiplier from the hiring subsidy; absent is 1. */
@@ -429,7 +426,6 @@ export function resolveSectorPayroll(
 ): SectorLabourEconomicsResult {
   const {
     payrollRates,
-    marketRecoveryStage,
     labour,
     sector,
     sectorCountryId,
@@ -506,21 +502,18 @@ export function resolveSectorPayroll(
     hourlyRevenue,
     grossMaintenance,
     // Explicit plants distinguish production methods; legacy modes keep the lane share.
-    laborShare0: stagedLaborShare(
-      sector.sectorType,
+    laborShare0:
       payrollRates?.shareFor(sector, explicitPlantCostsEnabled) ??
-        (explicitPlantCostsEnabled
-          ? plantLaborShare({
-              sectorType: sector.sectorType,
-              strategyId: sector.strategyId,
-              transitionFromStrategyId: sector.transitionFromStrategyId,
-              transitionStartTurn: sector.transitionStartTurn,
-              currentTurn,
-              year: currentYear,
-            })
-          : getSectorLaborShare(sector.sectorType, currentYear)),
-      marketRecoveryStage
-    ),
+      (explicitPlantCostsEnabled
+        ? plantLaborShare({
+            sectorType: sector.sectorType,
+            strategyId: sector.strategyId,
+            transitionFromStrategyId: sector.transitionFromStrategyId,
+            transitionStartTurn: sector.transitionStartTurn,
+            currentTurn,
+            year: currentYear,
+          })
+        : getSectorLaborShare(sector.sectorType, currentYear)),
     wageMultiplier,
   });
   return {

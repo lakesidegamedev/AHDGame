@@ -3,6 +3,7 @@ import type { StateDemographicTurnout } from "@/lib/db/types/stateDemographicTur
 import { buildGranularElectorateSubstrate } from "@/lib/demographics/granularElectorate";
 import { electorateMeanLean, type ElectorateLean } from "./electorateLean";
 import { RP_MACRO_REGIONS, isRpRegionId } from "@/lib/world/rp/rpModeManifest";
+import { rpMemberPopulationWeights } from "@/lib/world/rp/rpRegionMembers";
 import { getCountryLayer1Model } from "@/lib/seeds/international";
 import { US_STATES } from "@/lib/countries/us/usStateCodes";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
@@ -59,9 +60,7 @@ export function censusCachedStateLean(
 
   if (isRpRegionId(context.stateId)) {
     const memberIds = macroRegionMemberIds(context.countryId, context.stateId, context.preset);
-    let econSum = 0;
-    let socialSum = 0;
-    let count = 0;
+    const valid: Array<{ econ: number; social: number; memberId: string }> = [];
     for (const memberId of memberIds) {
       const memberSubstrate = buildGranularElectorateSubstrate({
         countryId: context.countryId,
@@ -80,14 +79,26 @@ export function censusCachedStateLean(
       if (!Number.isFinite(memberLean.economicLean) || !Number.isFinite(memberLean.socialLean)) {
         continue;
       }
-      econSum += memberLean.economicLean;
-      socialSum += memberLean.socialLean;
-      count += 1;
+      valid.push({
+        econ: memberLean.economicLean,
+        social: memberLean.socialLean,
+        memberId,
+      });
     }
-    if (count > 0) {
+    if (valid.length > 0) {
+      const weights = rpMemberPopulationWeights(
+        context.countryId,
+        valid.map((v) => v.memberId)
+      );
+      let econSum = 0;
+      let socialSum = 0;
+      for (let i = 0; i < valid.length; i++) {
+        econSum += valid[i]!.econ * weights[i]!;
+        socialSum += valid[i]!.social * weights[i]!;
+      }
       return {
-        economicLean: Math.round((econSum / count) * 100) / 100,
-        socialLean: Math.round((socialSum / count) * 100) / 100,
+        economicLean: Math.round(econSum * 100) / 100,
+        socialLean: Math.round(socialSum * 100) / 100,
       };
     }
   }

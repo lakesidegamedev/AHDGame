@@ -20,6 +20,7 @@ import type { BillVoteSnapshot } from "./voteSnapshot";
 import type { WarEntryPoliticalPressure, WarEntryStake } from "@/lib/military/warEntryTypes";
 import type { ReviewedLawOption } from "@/lib/resetLegislation/rules/reviewedOption";
 import type { LawChoice } from "@/lib/resetLegislation/rules/eligibility";
+import type { UpperChamberReformConfig } from "@/lib/constitution/upperChamberAmendment";
 
 /**
  * Pre-whip vote snapshot, keyed by bare characterId (never npp_*).
@@ -431,6 +432,18 @@ export interface ConstitutionalReformProvision {
 }
 
 /**
+ * Constitutional amendment that activates and configures an elected upper
+ * chamber (Senate). Requires a two-thirds vote in each chamber and then
+ * ratification by the country's regions/provinces/states. Enactment stores the
+ * settlement and seat apportionment; the chamber comes into force with the
+ * next election cycle. Not available in World (RP) mode.
+ */
+export interface UpperChamberReformProvision {
+  type: "upper_chamber_reform";
+  config: UpperChamberReformConfig;
+}
+
+/**
  * Temporary direct fiscal stimulus checks to households. Capped at 2% of annual
  * GDP and disbursed over 1 to 12 turns from Treasury cash first, with sovereign
  * bonds issued automatically for any per-turn shortfall.
@@ -467,6 +480,7 @@ export type BillProvision =
   | ResetLawProvision
   | EconomicSystemReformProvision
   | ConstitutionalReformProvision
+  | UpperChamberReformProvision
   | StimulusChecksProvision
   | PacContributionLawProvision
   | DeclareWarProvision
@@ -501,6 +515,7 @@ export function isPolicyProvision(p: BillProvision): p is PolicyProvision {
     p.type !== "reset_law" &&
     p.type !== "economic_system_reform" &&
     p.type !== "constitutional_reform" &&
+    p.type !== "upper_chamber_reform" &&
     p.type !== "stimulus_checks" &&
     p.type !== "pac_contribution_law"
   );
@@ -529,6 +544,16 @@ export interface FiledSupplyPlan extends SupplyPlan {
 }
 
 export interface Bill {
+  upperChamberAmendment?: {
+    config: UpperChamberReformConfig;
+    /** Ratification state while status is "ratifying" (and the final tally after). */
+    ratification?: {
+      stateIds: string[];
+      votingEndsOnTurn: number;
+      votes: Record<string, StateRatificationVote>;
+      decidedTurn?: number;
+    };
+  };
   usPresidentialAmendment?: {
     method: UsPresidentialAmendmentMethod;
     ratification?: {
