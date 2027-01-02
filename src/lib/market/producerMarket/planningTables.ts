@@ -307,7 +307,10 @@ export function buildPlanningTables(input: {
       planPlanningInputs[pi] = prepared.rows[pi];
       continue;
     }
-    const costs = recipeCostShares(p.inputs, (recipe) => recipe.maximumUnitPrice);
+    const costs = recipeCostShares(
+      p.inputs,
+      (recipe) => recipe.ordinaryUnitPrice ?? recipe.maximumUnitPrice
+    );
     const rowsForPlan = new Array<PlanningInputRow>(p.inputs.length);
     for (let index = 0; index < p.inputs.length; index++) {
       const recipe = p.inputs[index];

@@ -11,10 +11,16 @@ export interface DecisionMark {
   label: string;
 }
 
+/** One end of a slider: its name, and what you get by going all the way. */
+export interface DecisionPole {
+  label: string;
+  means: string;
+}
+
 interface DecisionSliderProps {
   name: string;
-  left: string;
-  right: string;
+  left: DecisionPole;
+  right: DecisionPole;
   /** Every value the slider can rest on, in left-to-right order. */
   stops: readonly number[];
   value: number;
@@ -114,19 +120,8 @@ export function DecisionSlider({
         ))}
       </div>
 
-      <div className="mt-1 flex items-center justify-between gap-4 text-body-sm text-muted">
-        <span className="inline-flex items-center gap-1">
-          <ArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden />
-          {left}
-        </span>
-        <span className="inline-flex items-center gap-1 text-right">
-          {right}
-          <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden />
-        </span>
-      </div>
-
       {(note || placed.length > 0) && (
-        <p className="mt-1 text-body-sm text-muted">
+        <p className="mt-1 text-body-sm text-foreground">
           {note}
           {placed.map((mark) => (
             <span key={mark.label} className="ml-2 inline-flex items-center gap-1.5 first:ml-0">
@@ -136,6 +131,23 @@ export function DecisionSlider({
           ))}
         </p>
       )}
+
+      <div className="mt-1 grid grid-cols-2 gap-6 text-body-sm text-muted">
+        <div>
+          <span className="inline-flex items-center gap-1 font-medium text-foreground">
+            <ArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden />
+            {left.label}
+          </span>
+          <p>{left.means}</p>
+        </div>
+        <div className="text-right">
+          <span className="inline-flex items-center gap-1 font-medium text-foreground">
+            {right.label}
+            <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden />
+          </span>
+          <p>{right.means}</p>
+        </div>
+      </div>
     </div>
   );
 }

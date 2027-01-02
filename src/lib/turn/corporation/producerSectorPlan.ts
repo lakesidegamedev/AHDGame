@@ -3,14 +3,14 @@ import { COMMODITY_TYPES, type CommodityType } from "@/lib/constants/commodities
 import type { CorporateSector } from "@/lib/db/types";
 import { plantSizeForSector } from "@/lib/constants/facilityQuantum";
 import { activeCapacityFraction } from "@/lib/corporations/investment/rules";
-import { clampPricingPosture } from "@/lib/market/costPlusPricing/rules";
-import { resolveAutoPricingTargetMarkup } from "@/lib/market/costPlusPricing/autoPricingStance";
+import { clampPricingPosture } from "@/lib/market/sellerPricing/rules";
 import { isStorable } from "@/lib/market/inventory";
 import {
   advanceProducerCapacity,
   PRODUCER_CATCH_UP_TURNS,
 } from "@/lib/market/producerMarket/capacityRules";
 import { STORE_THROUGHPUT_MULTIPLE } from "@/lib/stores/rules/storeRules";
+import { inputBuyingLimits } from "@/lib/market/producerMarket/inputBuyingRules";
 import { producerRecipe } from "@/lib/market/producerMarket/recipeRules";
 import type { ProductionPlan } from "@/lib/market/producerMarket/production";
 import type { ProducerQuotePolicy } from "@/lib/market/producerMarket/rules";
@@ -33,33 +33,41 @@ type SectorFacts = Pick<
   | "producerCapacity"
   | "producerInventory"
   | "producerQuotes"
+  | "goodPricing"
+  | "priceHoldTurns"
   | "plantUnitRemainder"
   | "plantWearUnits"
   | "pricingPosture"
-  | "autoPricingStance"
-  | "pricingMode"
+  | "priceFloorMarkup"
+  | "inputBuying"
 > &
   Partial<Pick<CorporateSector, "stateId">>;
 
 /**
- * The quote a sector posts without an explicit producer quote: automatic, with
- * the CEO's pricing posture as its markup over the market reference. Cost-plus
- * mode reads posture as a markup over last run's unit cost; retained stock of
- * a good the plant no longer makes has no run cost, so it stays automatic.
+ * How the owner prices one good: its own setting, then a stored quote, then the
+ * site's. Every price follows the market; the target moves it above or below.
+ * The world opening wrote a plain automatic quote for every good, which is the
+ * absence of a choice, so it must not hide the price the CEO set for the site.
  */
-function defaultQuotePolicy(sector: SectorFacts, produced = true): ProducerQuotePolicy {
-  const posture = sector.pricingPosture;
-  if (sector.pricingMode === "costPlus" && produced)
-    return {
-      kind: "costPlus",
-      markup: typeof posture === "number" ? clampPricingPosture(posture) : 0,
-    };
+function pricingFor(
+  sector: SectorFacts,
+  commodity: CommodityType
+): { policy: ProducerQuotePolicy; holdTurns?: number; floorMarkup?: number } {
+  const own = sector.goodPricing?.[commodity];
+  const stored = own ? undefined : sector.producerQuotes?.[commodity];
+  const policy: ProducerQuotePolicy =
+    stored && !(stored.kind === "automatic" && stored.targetMarkup === 0)
+      ? stored
+      : {
+          kind: "automatic",
+          targetMarkup: clampPricingPosture((own ? own.posture : sector.pricingPosture) ?? 0),
+        };
+  const hold = own ? own.holdTurns : sector.priceHoldTurns;
+  const floor = own ? own.floorMarkup : sector.priceFloorMarkup;
   return {
-    kind: "automatic",
-    targetMarkup:
-      sector.pricingMode !== "costPlus" && typeof posture === "number"
-        ? clampPricingPosture(posture)
-        : resolveAutoPricingTargetMarkup(sector.autoPricingStance),
+    policy,
+    ...(hold === undefined ? {} : { holdTurns: hold === null ? Number.POSITIVE_INFINITY : hold }),
+    ...(floor === undefined ? {} : { floorMarkup: clampPricingPosture(floor) }),
   };
 }
 
@@ -136,6 +144,32 @@ export function producerPlanInputs(
     });
   }
   return inputs;
+}
+
+/** The recipe's inputs at the most the owner lets this site pay for them. */
+function ownerPlanInputs(
+  sector: SectorFacts,
+  inputs: ProductionPlan["inputs"],
+  salesValuePerOutput: number,
+  markets: ProducerSectorMarkets
+): ProductionPlan["inputs"] {
+  const setting = sector.inputBuying;
+  if (setting === undefined || setting === "normal" || inputs.length === 0) return inputs;
+  const limits = inputBuyingLimits(
+    setting,
+    inputs.map((input) => ({
+      unitsPerOutput: input.unitsPerOutput,
+      maximumUnitPrice: input.maximumUnitPrice,
+      referenceUnitPrice: producerMarketFor(markets, input.commodity as CommodityType)
+        .referenceUnitPrice,
+    })),
+    salesValuePerOutput
+  );
+  return inputs.map((input, k) => ({
+    ...input,
+    maximumUnitPrice: limits[k],
+    ordinaryUnitPrice: input.maximumUnitPrice,
+  }));
 }
 
 export function prepareProducerSector(
@@ -245,8 +279,7 @@ export function prepareProducerSector(
         commodity,
         unitsPerOutput,
         book: market.book,
-        policy:
-          sector.producerQuotes?.[commodity] ?? defaultQuotePolicy(sector, unitsPerOutput > 0),
+        ...pricingFor(sector, commodity),
         referenceUnitPrice: market.referenceUnitPrice,
         storable: isStorable(commodity),
       });
@@ -279,13 +312,19 @@ export function prepareProducerSector(
         commodity,
         unitsPerOutput: 0,
         book: market.book,
-        policy: sector.producerQuotes?.[commodity] ?? defaultQuotePolicy(sector, false),
+        ...pricingFor(sector, commodity),
         referenceUnitPrice: market.referenceUnitPrice,
         storable: true,
         ...(retainedUnitCost != null ? { retainedUnitCost } : {}),
       });
     }
   }
+  const recipeValue = recipe.outputs.reduce(
+    (sum, { commodity, unitsPerOutput }) =>
+      sum + unitsPerOutput * producerMarketFor(input.markets, commodity).referenceUnitPrice,
+    0
+  );
+  const resaleValuePerRunUnit = recipeValue * STORE_THROUGHPUT_MULTIPLE;
   return {
     target,
     plan: {
@@ -295,18 +334,17 @@ export function prepareProducerSector(
       capacityUnits: capacity.capacityUnits,
       activeFraction,
       outputMultiplier: input.outputMultiplier,
-      inputs: input.planInputs ?? producerPlanInputs(recipe, input.markets),
+      inputs: ownerPlanInputs(
+        sector,
+        input.planInputs ?? producerPlanInputs(recipe, input.markets),
+        isStore ? resaleValuePerRunUnit : recipeValue,
+        input.markets
+      ),
       outputs: outputs ?? EMPTY_PLAN_ROWS,
       ...(isStore
         ? {
             store: {
-              resaleValuePerRunUnit:
-                recipe.outputs.reduce(
-                  (sum, { commodity, unitsPerOutput }) =>
-                    sum +
-                    unitsPerOutput * producerMarketFor(input.markets, commodity).referenceUnitPrice,
-                  0
-                ) * STORE_THROUGHPUT_MULTIPLE,
+              resaleValuePerRunUnit,
             },
           }
         : {}),

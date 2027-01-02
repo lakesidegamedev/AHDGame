@@ -909,6 +909,8 @@ export interface Corporation {
     trackRecord: import("./npp").NppCeoTrackRecord;
     lastSampleTurn?: number;
   };
+  /** Standing order to spend a share of revenue on new plants. Absent or a share of 0 is off. */
+  expansion?: import("@/lib/corporations/rules/expansion").CorporationExpansion;
   /** Owner limits on the NPP operator running this corporation. */
   operatorPolicy?: CorporationOperatorPolicy;
   /** Banked tax losses offsetting up to 80% of later taxable profit (anchor). */

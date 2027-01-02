@@ -240,8 +240,8 @@ The market system has a tier ladder. Current worlds run the deepest tier, **plan
 
 Under **clearing**, revenue is no longer guaranteed: your output competes for real buyers. Each turn, demand fills the **cheapest sellers first**, so your realized revenue depends on how much of your output actually sold (your **"% sold last turn"**):
 
-- Set an **aggressive posture** to undercut rivals and sell out ahead of them (thinner margin, fuller sales).
-- Set a **premium posture** to skim for margin, accepting the risk of holding unsold output in a glut.
+- Set a **target below the market** to undercut rivals and sell out ahead of them (thinner margin, fuller sales).
+- Set a **target above the market** to skim for margin, accepting the risk of holding unsold output in a glut.
 - In a shortage cheaper sellers sell out first, and premium pricing pays only if you still sell enough of your output; in a glut, the undercutters clear and the skimmers are left with stock.
 
 If a sector's goods don't fully sell, its revenue, and therefore its valuation and share price, reflects that. Watch the sold-fraction badge on the sector page to see why. Contracted volume under a [Supply Agreement](/wiki/supply-agreements) leaves the open market first, and the market price sets the contract price band. The loyal slice reserved under [Brand Loyalty](/wiki/brand-loyalty) comes before cheapest-first clearing, and rival prices decide whether you are contested. Your output also feeds the average quality that downstream sectors consume, and input quality is the average quality of what you consume (see [Output Quality](/wiki/output-quality)).

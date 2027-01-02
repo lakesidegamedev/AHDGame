@@ -34,7 +34,7 @@ import {
   recentSoldOf,
   idleUpkeep,
   type RunCutReason,
-  type CostPlusAskBasis,
+  type PriceFloorBasis,
 } from "./productionPlan";
 import type { ProducerMarketResult } from "@/lib/market/producerMarket/rules";
 import { reconcileProducerCash, type ProducerCashChanges } from "./cashChangesRules";
@@ -56,7 +56,7 @@ export function buildProducerOperatingResults({
   input,
   postedOffers,
   askBrackets,
-  costPlusAsks,
+  priceFloors,
   plans,
   internalAccountingAccounts,
   physicalMaximum,
@@ -95,8 +95,8 @@ export function buildProducerOperatingResults({
   postedOffers: Map<string, ProducerOffer>;
   /** Ask bracket each automatic offer was posted under (autoAskRules); stored on the receipt. */
   askBrackets?: ReadonlyMap<string, AskBracket>;
-  /** Cost-plus basis of each cost-plus offer; stored on the receipt so the panel can show it. */
-  costPlusAsks?: ReadonlyMap<string, CostPlusAskBasis>;
+  /** The owner's lowest price on each offer that has one; stored on the receipt so the panel can show it. */
+  priceFloors?: ReadonlyMap<string, PriceFloorBasis>;
   plans: ProductionPlan[];
   internalAccountingAccounts: Set<string>;
   physicalMaximum: Map<string, number>;
@@ -859,7 +859,7 @@ export function buildProducerOperatingResults({
           produced,
           unitsPerOutput: recipe.unitsPerOutput,
           available: stock.units,
-          maximumUnitPrice: recipe.maximumUnitPrice,
+          maximumUnitPrice: recipe.ordinaryUnitPrice ?? recipe.maximumUnitPrice,
           shortfallPremium: input.resilientProfitability
             ? RESILIENT_MINOR_SHORTFALL_PREMIUM
             : undefined,
@@ -1050,7 +1050,7 @@ export function buildProducerOperatingResults({
       // production cost was expensed in `consumed`, labour and site bills on the
       // turn they were made, and finished stock is not capitalized.
       const askBracket = askBrackets?.get(offerId);
-      const costPlus = costPlusAsks?.get(offerId);
+      const floor = priceFloors?.get(offerId);
       const unservedBy = unservedOf(offerId, output.commodity, output.book, sold);
       const soldTo = soldToOf(sold.id);
       const productRow = {
@@ -1065,7 +1065,7 @@ export function buildProducerOperatingResults({
         askingUnitPrice: postedOffers.get(offerId)!.unitPrice,
       } as ProducerOperatingResult["products"][number];
       if (askBracket) productRow.askBracket = askBracket;
-      if (costPlus) productRow.costPlus = costPlus;
+      if (floor) productRow.priceFloor = floor;
       if (marketValue > 0 && sold.internalDeliveredUnits > 0) {
         productRow.captiveUnitValue = marketValue / sold.internalDeliveredUnits;
       }

@@ -11,18 +11,14 @@ import {
   resolveCorporation,
   requireCeoOrDirectingParent,
 } from "@/lib/api/corporations/resolveQuery";
-import { clampPricingPosture } from "@/lib/market/clearing";
 import { isMarketSystemMode, marketAtLeast, getMarketSystemMode } from "@/lib/market/featureFlag";
-import {
-  hasFundedCostPlusReceipt,
-  supportsCostPlusPricing,
-  validCostPlusBasis,
-} from "@/lib/market/costPlusPricing/rules";
+import { sitePricingFields, sitePricingSetting } from "@/lib/corporations/rules/companyControls";
+import { sitePricingUpdate } from "@/lib/corporations/rules/sitePricing";
+import { outputCommodities } from "@/lib/corporations/rules/primaryOutput";
 import { PARENT_DIRECTED_PRICING_PROTECTION_TURNS } from "@/lib/constants/sectorStrategyTypes";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { setSectorPricingSchema } from "@/lib/api/schemas/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
-import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 
 interface RouteParams {
@@ -31,7 +27,8 @@ interface RouteParams {
 
 /**
  * POST /api/corporations/[id]/sectors/[sectorId]/pricing
- * Set the pricing posture for a sector (marketSystemMode >= "clearing").
+ * Set how a site prices its goods and buys its inputs (marketSystemMode >= "clearing").
+ * Only the fields sent change. The setting covers every good the site makes.
  * Available to the CEO, operations officer, or the controlling parent's CEO for
  * an AI-run managed subsidiary (stamped and shielded from the subsidiary's AI
  * manager). No cooldown: repricing is a market move, not a construction project.
@@ -59,7 +56,6 @@ export async function setSectorPricing(request: Request, { params }: RouteParams
       return errorResponse(parsed.status, parsed.error);
     }
 
-    const { pricingPosture, pricingMode, autoPricingStance } = parsed.data;
     const db = await getDb();
 
     const resolved = await resolveCorporation(db, id);
@@ -75,13 +71,20 @@ export async function setSectorPricing(request: Request, { params }: RouteParams
         return errorResponse(400, "Invalid sector ID");
       }
 
-      const [config, gameState] = await Promise.all([
-        pricingMode === "costPlus"
-          ? gameConfigCollection(targetDb).findOne(
-              { _id: "default" },
-              { projection: { explicitPlantCostsEnabled: 1, producerMarketLiveFromTurn: 1 } }
-            )
-          : Promise.resolve(null),
+      const [sector, gameState] = await Promise.all([
+        corporateSectorsCollection(targetDb).findOne(
+          { _id: new ObjectId(sectorId), corporationId: targetCorp._id },
+          {
+            projection: {
+              sectorType: 1,
+              strategyId: 1,
+              pricingPosture: 1,
+              priceFloorMarkup: 1,
+              priceHoldTurns: 1,
+              inputBuying: 1,
+            },
+          }
+        ),
         directingParentId
           ? gameStateCollection(targetDb).findOne(
               { _id: "current" },
@@ -89,77 +92,36 @@ export async function setSectorPricing(request: Request, { params }: RouteParams
             )
           : Promise.resolve(null),
       ]);
-      const fundedMode = typeof config?.producerMarketLiveFromTurn === "number";
-      const costPlusConfigReady = config?.explicitPlantCostsEnabled === true || fundedMode;
-
-      const sector = await corporateSectorsCollection(targetDb).findOne(
-        { _id: new ObjectId(sectorId), corporationId: targetCorp._id },
-        {
-          projection: costPlusConfigReady ? {} : { pricingMode: 0, costPlusCostBasis: 0 },
-        }
-      );
-
       if (!sector) {
         return errorResponse(404, "Sector not found");
       }
 
-      if (pricingMode === "costPlus") {
-        if (
-          !costPlusConfigReady ||
-          !marketAtLeast(mode, "plants") ||
-          !supportsCostPlusPricing(sector.sectorType)
-        ) {
-          return errorResponse(400, "Cost-plus pricing is not available for this sector");
-        }
-        if (
-          !validCostPlusBasis(sector.costPlusCostBasis) &&
-          !hasFundedCostPlusReceipt(sector.producerSettlement)
-        ) {
-          return errorResponse(
-            400,
-            "Cost-plus pricing needs a producing turn with recorded operating costs"
-          );
-        }
-        if (pricingPosture === null) {
-          return errorResponse(400, "Choose a markup for cost-plus pricing");
-        }
-      }
-
-      const clamped = pricingPosture == null ? null : clampPricingPosture(pricingPosture);
+      const setting = {
+        ...sitePricingSetting(sector, outputCommodities(sector)[0] ?? ""),
+        ...parsed.data,
+      };
+      const fields = sitePricingFields(setting);
       const currentTurn = gameState?.currentTurn ?? 0;
       const pricingProtectedUntilTurn = directingParentId
         ? currentTurn + PARENT_DIRECTED_PRICING_PROTECTION_TURNS
         : undefined;
-
+      const update = sitePricingUpdate({ ...fields, goodPricing: undefined }, new Date());
+      if (directingParentId && pricingProtectedUntilTurn !== undefined)
+        update.$set.parentDirectedPricing = {
+          byCorporationId: directingParentId,
+          byUserId: new ObjectId(auth.user.userId),
+          pricingPosture: fields.pricingPosture,
+          atTurn: currentTurn,
+          untilTurn: pricingProtectedUntilTurn,
+        };
       await corporateSectorsCollection(targetDb).updateOne(
         { _id: sector._id, corporationId: targetCorp._id },
-        {
-          $set: {
-            pricingPosture: clamped,
-            ...(pricingMode !== undefined ? { pricingMode } : {}),
-            ...(autoPricingStance !== undefined ? { autoPricingStance } : {}),
-            ...(directingParentId && pricingProtectedUntilTurn !== undefined
-              ? {
-                  parentDirectedPricing: {
-                    byCorporationId: directingParentId,
-                    byUserId: new ObjectId(auth.user.userId),
-                    ...(pricingMode !== undefined ? { pricingMode } : {}),
-                    pricingPosture: clamped,
-                    atTurn: currentTurn,
-                    untilTurn: pricingProtectedUntilTurn,
-                  },
-                }
-              : {}),
-            updatedAt: new Date(),
-          },
-        }
+        update
       );
 
       return NextResponse.json({
         success: true,
-        pricingPosture: clamped,
-        ...(pricingMode !== undefined ? { pricingMode } : {}),
-        ...(autoPricingStance !== undefined ? { autoPricingStance } : {}),
+        setting,
         ...(pricingProtectedUntilTurn !== undefined ? { pricingProtectedUntilTurn } : {}),
       });
     };

@@ -4,17 +4,11 @@ import { Fragment, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { STATE_FLAGS } from "@/lib/constants/flags";
-import {
-  OPERATING_SECTOR_TYPE_LABELS,
-  MAX_GROWTH_RATE,
-  MIN_GROWTH_RATE,
-  type CorporationType,
-  type OperatingSectorType,
-} from "@/lib/constants/corporationsClient";
+import { MAX_GROWTH_RATE, MIN_GROWTH_RATE } from "@/lib/constants/corporationsClient";
 import { scaleMoney } from "@/lib/constants/moneyTimescale";
 import { bypassNextImageOptimization } from "@/lib/images/bypassImageOptimization";
 import { WAGE_LEVEL_MAX, WAGE_LEVEL_MIN } from "@/lib/labour/laborCost";
-import { getPolicyEffectInfo } from "@/lib/utils/productionPolicy";
+import { getPolicyEffectInfo, PRODUCTION_POLICY_STEP_PER_TURN } from "@/lib/utils/productionPolicy";
 import { useCountryDisplayName } from "@/contexts/RegisteredCountriesContext";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { formatPercent, formatScore } from "@/lib/ui/numbers";
@@ -41,7 +35,7 @@ import {
   signTone,
   useCorpMoney,
 } from "../dense/DenseKit";
-import { BulkOperationsBar, type OperationsScope } from "./BulkOperationsBar";
+import { SelectedSitesBar, type SiteCapacityFn } from "./SelectedSitesBar";
 import BulkBuildCapacityDialog, {
   type BulkBuildRequestFn,
   type BulkBuildResponse,
@@ -49,47 +43,9 @@ import BulkBuildCapacityDialog, {
 import { apiErrorText } from "@/lib/errors/catalog";
 import { MAX_SELECTED_SITES } from "@/lib/corporations/rules/bulkSiteActions";
 import BulkSiteActionDialog from "./BulkSiteActionDialog";
+import { targetLabel } from "./controls/PricingSliders";
 
-/** Result shape returned by the atomic bulk endpoint helper. */
-export interface BulkOperationsResult {
-  ok: boolean;
-  matchedCount?: number;
-  growth?: {
-    targetGrowthRate: number;
-    projectedTotalCostPerTurn: number;
-    currentTotalCostPerTurn: number;
-    costDeltaPerTurn: number;
-  };
-  wages?: {
-    wageLevel: number;
-    currentTotalCostPerTurn: number;
-    projectedTotalCostPerTurn: number;
-    costDeltaPerTurn: number;
-    missingCostCount: number;
-    protectedCount: number;
-  };
-  capacity?: {
-    action: "mothball" | "reactivate";
-    eligibleCount: number;
-    lockedCount: number;
-    changedCount: number;
-  };
-  error?: string;
-}
-
-export type BulkOperationsFn = (
-  countryId: string | null,
-  sectorType: OperatingSectorType | null,
-  body: {
-    sectorIds?: string[];
-    targetGrowthRate?: number;
-    productionPolicy?: number; // pragma: allowlist secret
-    pricingPosture?: number | null;
-    wageLevel?: number;
-    capacity?: "mothball" | "reactivate";
-    preview?: boolean;
-  }
-) => Promise<BulkOperationsResult>;
+export type { SiteCapacityResult } from "./SelectedSitesBar";
 
 /** Single-sector growth set, with optional preview (projected cost, no write). */
 export type SectorGrowthFn = (
@@ -111,13 +67,8 @@ export interface SectorLeverResult {
 
 const POLICY_MIN = -25;
 const POLICY_MAX = 25;
-const POSTURE_STEPS = [-0.2, -0.1, -0.05, 0, 0.05, 0.1, 0.2] as const;
-
-function postureLabel(p: number | null): string {
-  if (p == null) return "Auto";
-  if (p === 0) return "Market";
-  return `${p > 0 ? "+" : ""}${Math.round(p * 100)}%`;
-}
+/** Price targets against the market, in percent. Anything finer is set on the site's own page. */
+const PRICE_TARGETS = [100, 50, 25, 20, 15, 10, 5, 0, -5, -10, -15, -20, -25, -50] as const;
 
 function signedPct(n: number): string {
   return `${n > 0 ? "+" : ""}${n}%`;
@@ -152,7 +103,7 @@ interface RowProps {
   fmt: (local: number) => string;
   fmtSigned: (local: number) => string;
   onSavePolicy: (sectorId: string, productionPolicy: number) => Promise<SectorLeverResult>;
-  onSetPricing: (sectorId: string, posture: number | null) => Promise<SectorLeverResult>;
+  onSetPricing: (sectorId: string, targetPct: number) => Promise<SectorLeverResult>;
   onSetWage: (sectorId: string, wageLevel: number) => Promise<SectorLeverResult>;
   onSectorGrowth: SectorGrowthFn;
   columnCount: number;
@@ -183,9 +134,12 @@ function OperationsRow({
   const [pendingPolicy, setPendingPolicy] = useState<Pending<number> | null>(null);
   const policyValue = shown(serverPolicy, pendingPolicy);
 
-  const serverPosture = sector.pricingPosture ?? null;
-  const [pendingPosture, setPendingPosture] = useState<Pending<number | null> | null>(null);
-  const postureValue = shown(serverPosture, pendingPosture);
+  const serverTarget = Math.round((sector.pricingPosture ?? 0) * 100);
+  const [pendingTarget, setPendingTarget] = useState<Pending<number> | null>(null);
+  const targetValue = shown(serverTarget, pendingTarget);
+  const targets = PRICE_TARGETS.some((target) => target === targetValue)
+    ? PRICE_TARGETS
+    : [...PRICE_TARGETS, targetValue].sort((a, b) => b - a);
 
   const serverWage = sector.wageLevel ?? 1;
   const [wageDraft, setWageDraft] = useState<string | null>(null);
@@ -232,10 +186,9 @@ function OperationsRow({
     if (ok) setPendingPolicy({ value: next, base: serverPolicy });
   }
 
-  async function commitPosture(raw: string) {
-    const next = raw === "auto" ? null : Number(raw);
-    const ok = await run(() => onSetPricing(sector._id, next), `Pricing ${postureLabel(next)}`);
-    if (ok) setPendingPosture({ value: next, base: serverPosture });
+  async function commitTarget(next: number) {
+    const ok = await run(() => onSetPricing(sector._id, next), targetLabel(next));
+    if (ok) setPendingTarget({ value: next, base: serverTarget });
   }
 
   async function commitWage() {
@@ -333,6 +286,18 @@ function OperationsRow({
         </Td>
         <Td align="right" className={signTone(sector.profit)}>
           {fmtSigned(scale(sector.profit))}
+          {sector.companyWorth != null && (
+            <span
+              className="block whitespace-nowrap text-body-sm text-muted"
+              title="Profit plus the goods it gave your other sites for free, less the goods it took from them."
+            >
+              worth{" "}
+              <span className={signTone(sector.companyWorth)}>
+                {fmtSigned(scale(sector.companyWorth))}
+              </span>{" "}
+              to the company
+            </span>
+          )}
         </Td>
         {plantsMode ? (
           <>
@@ -395,7 +360,7 @@ function OperationsRow({
         <Td align="right">
           <div
             className="inline-flex flex-col items-end leading-tight"
-            title={`Active level ${signedPct(active)}: revenue ${effects.revenue.label}, output ${effects.output.label}, inputs ${effects.input.label}. Moves 1 point per turn toward target.`}
+            title={`Active level ${signedPct(active)}: revenue ${effects.revenue.label}, output ${effects.output.label}, inputs ${effects.input.label}. Moves ${PRODUCTION_POLICY_STEP_PER_TURN} points per turn toward target.`}
           >
             <input
               type="number"
@@ -424,15 +389,14 @@ function OperationsRow({
           <Td align="right" numeric={false}>
             <select
               aria-label={`Pricing, ${sector.stateName} ${sector.sectorLabel}`}
-              value={postureValue == null ? "auto" : String(postureValue)}
+              value={targetValue}
               disabled={busy}
-              onChange={(e) => void commitPosture(e.target.value)}
+              onChange={(e) => void commitTarget(Number(e.target.value))}
               className="h-6 rounded-[calc(var(--corp-rad,6px)-2px)] border border-card-border bg-background px-1 text-body-sm text-foreground focus:border-foreground focus:outline-none disabled:opacity-50"
             >
-              <option value="auto">Auto</option>
-              {POSTURE_STEPS.map((p) => (
-                <option key={p} value={String(p)}>
-                  {postureLabel(p)}
+              {targets.map((target) => (
+                <option key={target} value={target}>
+                  {target === 0 ? "Market" : signedPct(target)}
                 </option>
               ))}
             </select>
@@ -513,17 +477,17 @@ interface CeoOperationsTableProps {
   sectors: SectorDetail[];
   corpId: string;
   onSavePolicy: (sectorId: string, productionPolicy: number) => Promise<SectorLeverResult>;
-  onSetPricing: (sectorId: string, posture: number | null) => Promise<SectorLeverResult>;
+  onSetPricing: (sectorId: string, targetPct: number) => Promise<SectorLeverResult>;
   onSetWage: (sectorId: string, wageLevel: number) => Promise<SectorLeverResult>;
-  onBulkOperations: BulkOperationsFn;
+  onCapacity: SiteCapacityFn;
   onSectorGrowth: SectorGrowthFn;
   onCapacityBuilt?: () => void;
 }
 
 /**
  * Every holding on one compact desktop-fit row with inline output, pricing,
- * wage, and build controls. Row checkboxes target both bulk levers and the
- * multi-sector Build plants dialog.
+ * wage, and build controls. Company-wide settings live on the controls above;
+ * row checkboxes act on several sites at once.
  */
 export default function CeoOperationsTable({
   corporation,
@@ -532,7 +496,7 @@ export default function CeoOperationsTable({
   onSavePolicy,
   onSetPricing,
   onSetWage,
-  onBulkOperations,
+  onCapacity,
   onSectorGrowth,
   onCapacityBuilt,
 }: CeoOperationsTableProps) {
@@ -545,7 +509,6 @@ export default function CeoOperationsTable({
   const [typeFilter, setTypeFilter] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set());
-  const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkBuildOpen, setBulkBuildOpen] = useState(false);
   const [siteAction, setSiteAction] = useState<{
     action: "abandon" | "strategy";
@@ -575,7 +538,6 @@ export default function CeoOperationsTable({
     }
   };
 
-  const pricingEnabled = sectors.length > 0;
   const hasRowPricing = sectors.some((s) => s.pricingPosture !== undefined);
   const wagesEnabled = labourEnabled && sectors.some((s) => s.wageLevel !== undefined);
 
@@ -591,45 +553,6 @@ export default function CeoOperationsTable({
   const selectedType = selectedTypes.size === 1 ? [...selectedTypes][0] : undefined;
 
   const homeCountry = corporation.countryId;
-  const scopes = useMemo<OperationsScope[]>(() => {
-    const byCountry = new Map<string, SectorDetail[]>();
-    for (const s of sectors) {
-      const c = s.countryId ?? homeCountry;
-      byCountry.set(c, [...(byCountry.get(c) ?? []), s]);
-    }
-    const multiCountry = byCountry.size > 1;
-    const countries = [...byCountry.keys()].sort((a, b) =>
-      a === homeCountry ? -1 : b === homeCountry ? 1 : a.localeCompare(b)
-    );
-    const out: OperationsScope[] = [];
-    for (const c of countries) {
-      const list = byCountry.get(c) ?? [];
-      const suffix = multiCountry ? ` in ${countryName(c as CountryId)}` : "";
-      out.push({
-        key: `${c}::*`,
-        country: c,
-        sectorType: null,
-        label: `All sectors${suffix}`,
-        count: list.length,
-      });
-      const types = new Map<OperatingSectorType, number>();
-      for (const s of list) {
-        const t = s.sectorType as CorporationType;
-        types.set(t, (types.get(t) ?? 0) + 1);
-      }
-      for (const [t, n] of [...types.entries()].sort((a, b) => b[1] - a[1])) {
-        out.push({
-          key: `${c}::${t}`,
-          country: c,
-          sectorType: t,
-          label: `${OPERATING_SECTOR_TYPE_LABELS[t]}${suffix}`,
-          count: n,
-        });
-      }
-    }
-    return out;
-  }, [sectors, homeCountry, countryName]);
-
   const typeOptions = useMemo(() => {
     const counts = new Map<string, { label: string; count: number }>();
     for (const s of sectors) {
@@ -712,11 +635,6 @@ export default function CeoOperationsTable({
       actions={
         sectors.length > 0 ? (
           <>
-            {activeSelectedIds.length === 0 && (
-              <SmallButton aria-expanded={bulkOpen} onClick={() => setBulkOpen((prev) => !prev)}>
-                {bulkOpen ? "Hide bulk edit" : "Bulk edit"}
-              </SmallButton>
-            )}
             {plantsMode && (
               <SmallButton tone="primary" onClick={() => setBulkBuildOpen(true)}>
                 {activeSelectedIds.length > 0
@@ -765,46 +683,38 @@ export default function CeoOperationsTable({
             </div>
           )}
 
-          {(bulkOpen || activeSelectedIds.length > 0) && (
-            <BulkOperationsBar
-              scopes={scopes}
+          {activeSelectedIds.length > 0 && (
+            <SelectedSitesBar
               selectedIds={activeSelectedIds}
-              onClearSelection={() => setSelectedIds(new Set())}
-              selectionActions={
-                activeSelectedIds.length > 0 ? (
-                  <>
-                    <SmallButton
-                      disabled={!selectedType}
-                      title={!selectedType ? "Select sites of the same sector type" : undefined}
-                      onClick={() =>
-                        setSiteAction({
-                          action: "strategy",
-                          ids: activeSelectedIds,
-                          sectorType: selectedType,
-                        })
-                      }
-                    >
-                      Change strategy
-                    </SmallButton>
-                    <SmallButton
-                      onClick={() => setSiteAction({ action: "abandon", ids: activeSelectedIds })}
-                    >
-                      Abandon sites
-                    </SmallButton>
-                    {activeSelectedIds.length === MAX_SELECTED_SITES && (
-                      <span className="text-body-sm text-muted">
-                        Up to {MAX_SELECTED_SITES} sites can be selected.
-                      </span>
-                    )}
-                  </>
-                ) : undefined
+              onClear={() => setSelectedIds(new Set())}
+              onCapacity={plantsMode ? onCapacity : undefined}
+              actions={
+                <>
+                  <SmallButton
+                    disabled={!selectedType}
+                    title={!selectedType ? "Select sites of the same sector type" : undefined}
+                    onClick={() =>
+                      setSiteAction({
+                        action: "strategy",
+                        ids: activeSelectedIds,
+                        sectorType: selectedType,
+                      })
+                    }
+                  >
+                    Change strategy
+                  </SmallButton>
+                  <SmallButton
+                    onClick={() => setSiteAction({ action: "abandon", ids: activeSelectedIds })}
+                  >
+                    Abandon sites
+                  </SmallButton>
+                  {activeSelectedIds.length === MAX_SELECTED_SITES && (
+                    <span className="text-body-sm text-muted">
+                      Up to {MAX_SELECTED_SITES} sites can be selected.
+                    </span>
+                  )}
+                </>
               }
-              plantsMode={plantsMode}
-              labourEnabled={wagesEnabled}
-              pricingEnabled={pricingEnabled}
-              onBulkOperations={onBulkOperations}
-              fmt={money.fmt}
-              fmtSigned={money.fmtSigned}
             />
           )}
 
@@ -902,7 +812,7 @@ export default function CeoOperationsTable({
                   {hasRowPricing && (
                     <Th
                       align="right"
-                      title="Posted price against the market. Undercut to sell first; price above to keep margin."
+                      title="Price target against the market. The site's own page also sets a lowest price and how it handles unsold stock."
                     >
                       Price
                     </Th>

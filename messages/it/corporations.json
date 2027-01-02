@@ -472,19 +472,6 @@
         "households": "Depositi delle famiglie: {amount}. Registrati come saldo combinato, senza nomi individuali."
       }
     },
-    "bulkWages": {
-      "label": "Moltiplicatore salariale",
-      "hint": "1,0 è la paga base. Imposta i salari per questo paese e gruppo settoriale. Minimi legali e soglie negoziate restano validi.",
-      "preview": "Anteprima salari",
-      "confirm": "Applica salari",
-      "failed": "Impossibile aggiornare i salari. Riprova.",
-      "noHoldings": "Nessuna partecipazione corrispondente.",
-      "saved": "Salari aggiornati per {count, plural, one {# partecipazione} other {# partecipazioni}}.",
-      "cost": "{count, plural, one {# partecipazione} other {# participazioni}}: monte salari stimato {current} → {projected} per turno (variazione {delta}).",
-      "estimate": "Stima basata sull'ultimo monte salari registrato, impostazioni attuali e soglie attive. Produzione, moltiplicatori di salario minimo, premi sindacali e altri costi restano costanti. I costi effettivi possono differire.",
-      "protected": "{count, plural, one {# partecipazione resta protetta} other {# partecipazioni restano protette}} da una soglia salariale negoziata più alta.",
-      "missing": "Dati di costo non disponibili per {count, plural, one {# partecipazione} other {# partecipazioni}}. Sono escluse dalla stima ma riceveranno l'impostazione salariale."
-    },
     "supplyBoard": {
       "title": "Offerte di fornitura aperte",
       "intro": "Trova un partner commerciale o annuncia ciò che vuoi comprare o vendere. Un'offerta pubblicata è permanente: accettarla avvia un contratto vincolante ai termini elencati per qualsiasi quantità residua. Per cambiare prima i termini, negozia in privato.",
@@ -533,13 +520,6 @@
       "cancel": "Annulla",
       "previous": "Precedente",
       "next": "Successivo"
-    },
-    "costPlusPricing": {
-      "marketMode": "Prezzo di mercato",
-      "costPlusMode": "Costo più margine",
-      "notReady": "Disponibile dopo che un turno produttivo registra i costi operativi",
-      "explanation": "Il tuo prezzo richiesto è il costo operativo per unità prodotta nell'ultimo ciclo (input pagati, salari e bollette del sito) più il tuo margine, con tetto a 3x il prezzo di riferimento. Finché un ciclo non si regola, chiedi il prezzo di mercato. Le scorte invendute non vengono scontate. I concorrenti più economici vendono prima.",
-      "saved": "Prezzo a costo operativo impostato con margine di {markup}."
     },
     "loanFees": {
       "fee": "Commissione di apertura (1%)",

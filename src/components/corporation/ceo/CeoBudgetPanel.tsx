@@ -2,7 +2,6 @@
 
 import { WikiHelpLink } from "@/components/wiki/WikiHelpLink";
 import { useEffect, useState } from "react";
-import { flushSync } from "react-dom";
 import {
   MONEY_PERIODS,
   MONEY_PERIOD_LABEL,
@@ -13,9 +12,6 @@ import {
   type MoneyPeriod,
 } from "@/lib/constants/moneyTimescale";
 import {
-  calcLogisticsGrowth,
-  calcMarketingGrowth,
-  calcRdGrowth,
   CEO_SALARY_MAX_REVENUE_MULTIPLE,
   CORP_OVERHEAD_MAX_REVENUE_MULTIPLE,
   getSprawlModifier,
@@ -28,8 +24,8 @@ import {
   RD_INNOVATION_INTERVAL,
   RD_INNOVATION_SCORE_THRESHOLD,
 } from "@/lib/constants/corporations";
+import { budgetStrength } from "@/lib/corporations/rules/budgetStrength";
 import {
-  marketingStrengthEquilibrium,
   productDevelopmentDailyAnchor,
   remainingDevelopmentAnchor,
 } from "@/lib/corporations/strengthProjection";
@@ -96,8 +92,6 @@ function sharesText(band: AutopilotBudgetBand): string {
   return `marketing ${pctText(s.marketing * AUTOPILOT_MODIFIERS.marketingMult)}, logistics ${pctText(s.logistics)}, R&D ${pctText(s.rd * AUTOPILOT_MODIFIERS.rdMult)}`;
 }
 
-type BudgetKey = "marketing" | "logistics" | "rd";
-
 interface CeoBudgetPanelProps {
   corporation: CorporationDetail;
   financials: Financials;
@@ -105,16 +99,6 @@ interface CeoBudgetPanelProps {
   sectorCount: number;
   /** True when every sector is a logistics sector, which never pays sprawl. */
   allSectorsSprawlExempt?: boolean;
-  editMarketingBudget: string;
-  setEditMarketingBudget: (val: string) => void;
-  editLogisticsBudget: string;
-  setEditLogisticsBudget: (val: string) => void;
-  editRdBudget: string;
-  setEditRdBudget: (val: string) => void;
-  saving: boolean;
-  budgetError?: string;
-  budgetSuccess?: string;
-  onSaveSettings: () => void;
   /** Corporation id for the board chair lookup behind the salary hint. */
   corpId?: string;
   /** Viewer's character id, matched against the board seats. */
@@ -141,28 +125,16 @@ interface BoardPayRoute {
 const PERIOD_OPTIONS = MONEY_PERIODS.map((p) => ({ value: p, label: MONEY_PERIOD_LABEL[p] }));
 
 /**
- * The CEO's income statement with the operating budgets edited in place.
- *
- * Every budget is a row of the statement it changes, beside its share of
- * revenue and what it buys per turn, so a CEO sees the cost and the effect on
- * the same line. Budgets are stored as daily rates in the corp's currency; the
- * period toggle only rescales what is displayed and typed.
+ * The CEO's income statement. Budgets are set with the sliders above it; each
+ * one is a row here, beside its share of revenue and what it buys per turn, so
+ * a CEO sees the cost and the effect on the same line. Budgets are stored as
+ * daily rates in the corp's currency; the period toggle only rescales them.
  */
 export default function CeoBudgetPanel({
   corporation,
   financials,
   sectorCount,
   allSectorsSprawlExempt = false,
-  editMarketingBudget,
-  setEditMarketingBudget,
-  editLogisticsBudget,
-  setEditLogisticsBudget,
-  editRdBudget,
-  setEditRdBudget,
-  saving,
-  budgetError,
-  budgetSuccess,
-  onSaveSettings,
   corpId,
   myCharacterId,
   onOpenBoard,
@@ -188,7 +160,6 @@ export default function CeoBudgetPanel({
       cancelled = true;
     };
   }, [corpId]);
-  const [drafts, setDrafts] = useState<Partial<Record<BudgetKey, string>>>({});
   const money = useCorpMoney(corporation.liquidCurrencyCode, corporation.countryId);
   // Falls back to the HQ country's currency when the payload has no code, and
   // to the game dollar when there is neither.
@@ -211,12 +182,7 @@ export default function CeoBudgetPanel({
       <StatementLine indent label={label} amount={cost(value)} pct={pctOfRevenue(value)} />
     ) : null;
 
-  const daily: Record<BudgetKey, number> = {
-    marketing: Math.max(0, Number(editMarketingBudget) || 0),
-    logistics: Math.max(0, Number(editLogisticsBudget) || 0),
-    rd: Math.max(0, Number(editRdBudget) || 0),
-  };
-  const stored: Record<BudgetKey, number> = {
+  const daily = {
     marketing: corporation.marketingBudget ?? 0,
     logistics: corporation.logisticsBudget ?? 0,
     rd: corporation.rdBudget ?? 0,
@@ -226,9 +192,8 @@ export default function CeoBudgetPanel({
   // chair to approve pay: its CEO edits the salary here.
   const maySetOwnSalary = boardPayRoute?.maySetOwnSalary === true;
   const salaryDisplay = String(scale(ceoSalary));
-  // The owner-CEO salary row edits like the three budgets: a pending salary
-  // edit counts in the change summary, the overhead cap, the projected
-  // operating income and the Save budgets action.
+  // A pending salary edit counts in the overhead cap and the projected
+  // operating income.
   const salaryDirty = maySetOwnSalary && salaryDraft !== null && salaryDraft !== salaryDisplay;
   const pendingSalary = salaryDirty
     ? Math.max(
@@ -278,53 +243,42 @@ export default function CeoBudgetPanel({
     }
     return "No one is board chair yet and no directors are seated. Shareholders elect directors in Board > Seats, then the seated directors elect the chair there.";
   })();
-  const budgetsDirty = (Object.keys(daily) as BudgetKey[]).some((k) => daily[k] !== stored[k]);
-  const dirty = budgetsDirty || salaryDirty;
 
   // Overhead cap: marketing + logistics + R&D + CEO salary may not pass 150% of
-  // daily revenue. Zero revenue makes the ceiling 0 (ticket #1237). A save that
-  // lowers total overhead stays allowed so leftover budgets can be cleared.
-  const combined = daily.marketing + daily.logistics + daily.rd + pendingSalary;
-  const storedCombined = stored.marketing + stored.logistics + stored.rd + ceoSalary;
+  // daily revenue. Zero revenue makes the ceiling 0 (ticket #1237).
+  const budgets = daily.marketing + daily.logistics + daily.rd;
+  const combined = budgets + pendingSalary;
+  const storedCombined = budgets + ceoSalary;
   const maxOverhead = Math.max(0, revenue) * CORP_OVERHEAD_MAX_REVENUE_MULTIPLE;
-  const isOverCap = combined > maxOverhead && combined > storedCombined;
+  const isOverCap = combined > maxOverhead;
   // CEO salary alone is capped at 1.25x revenue (server rule, bug #0728).
   const maxCeoSalary = Math.floor(Math.max(0, revenue) * CEO_SALARY_MAX_REVENUE_MULTIPLE);
   const overheadPct = revenue > 0 ? (combined / revenue) * 100 : 0;
 
   // What each budget buys this turn, from the same formulas the turn runs.
   const anchor = (local: number) => money.toAnchor(local);
-  const currentMs = corporation.marketingStrength ?? 0;
-  const msGain = calcMarketingGrowth(anchor(daily.marketing), currentMs);
-  // Ticket 1695: since marketing decay went live the gross gain alone read as a
-  // rise while strength was falling. Show the net change, as for logistics.
+  const marketing = budgetStrength(corporation, "marketing", anchor(daily.marketing));
   const msDecayRate = corporation.marketingDecayRate ?? 0;
-  const msNet = msGain - currentMs * msDecayRate;
-  const msEquilibrium = marketingStrengthEquilibrium(anchor(daily.marketing), msDecayRate);
-  const currentLs = corporation.logisticsStrength ?? 0;
+  const logistics = budgetStrength(corporation, "logistics", anchor(daily.logistics));
   // Every logistics benefit curve (sprawl threshold, rate relief,
   // shipping discount) is flat at or past LOGISTICS_MAX_SPRAWL_EFFECT, so a
   // budget beyond holding strength steady buys nothing. The row says so.
+  const currentLs = logistics.now;
   const lsBenefitsMaxed = currentLs >= LOGISTICS_MAX_SPRAWL_EFFECT;
-  const lsNet = calcLogisticsGrowth(anchor(daily.logistics)) - currentLs * LOGISTICS_DECAY_RATE;
   // A group leader pays its formalized subsidiaries part of the strength they gain, taken off this corporation's own total. The figure above counts only the budget's growth and decay, so it may not match the turn's result.
   const groupTransfer = corporation.groupStrengthTransfer ?? null;
-  const lsEquilibrium =
-    daily.logistics > 0 ? calcLogisticsGrowth(anchor(daily.logistics)) / LOGISTICS_DECAY_RATE : 0;
-  const currentRd = corporation.rdScore ?? 0;
+  const research = budgetStrength(corporation, "research", anchor(daily.rd));
+  const currentRd = research.now;
   // While a product is in development it takes a bounded share of the R&D
   // budget; only the rest earns points (#1724).
   const rdProjects = corporation.rdDevelopmentProjects ?? [];
   const rdFundedProject = rdProjects.find((project) => project.stage === "development");
   const rdDevelopmentAnchor = productDevelopmentDailyAnchor(anchor(daily.rd), rdProjects);
-  const rdGenericAnchor = Math.max(0, anchor(daily.rd) - rdDevelopmentAnchor);
   const researchClimate = corporation.researchClimateFactor ?? 1;
   const researchClimateNote =
     researchClimate > 1
       ? `. Home country science makes this budget count ${Math.round((researchClimate - 1) * 100)}% more`
       : "";
-  const rdNet =
-    calcRdGrowth(rdGenericAnchor * researchClimate, currentRd) - currentRd * RD_DECAY_RATE;
   const rdDevelopmentShare =
     daily.rd > 0 && anchor(daily.rd) > 0 ? rdDevelopmentAnchor / anchor(daily.rd) : 0;
   const rdFundsProduct = rdFundedProject != null && rdDevelopmentShare > 0;
@@ -338,41 +292,11 @@ export default function CeoBudgetPanel({
     : getSprawlModifier(sprawlSlots, currentLs, Boolean(corporation.secondaryType));
   const innovationPct = Math.min(1, Math.max(0, currentRd) / RD_INNOVATION_SCORE_THRESHOLD) * 100;
 
-  const setters: Record<BudgetKey, (displayValue: number) => void> = {
-    marketing: (v) => setEditMarketingBudget(String(Math.round(unscaleMoney(v, periodView)))),
-    logistics: (v) => setEditLogisticsBudget(String(Math.round(unscaleMoney(v, periodView)))),
-    rd: (v) => setEditRdBudget(String(Math.round(unscaleMoney(v, periodView)))),
-  };
-
-  function commit(key: BudgetKey) {
-    const draft = drafts[key];
-    if (draft === undefined) return;
-    setters[key](parseDisplayDigits(draft));
-    setDrafts((prev) => {
-      const next = { ...prev };
-      delete next[key];
-      return next;
-    });
-  }
-
-  function commitAll() {
-    for (const key of Object.keys(drafts) as BudgetKey[]) commit(key);
-  }
-
-  function reset() {
-    setDrafts({});
-    setSalaryDraft(null);
-    setSalaryStatus({});
-    setEditMarketingBudget(String(stored.marketing));
-    setEditLogisticsBudget(String(stored.logistics));
-    setEditRdBudget(String(stored.rd));
-  }
-
-  async function saveOwnSalary(options?: { refresh?: boolean }): Promise<boolean> {
-    if (salarySaving) return false;
+  async function saveOwnSalary(): Promise<void> {
+    if (salarySaving) return;
     if (!corpId) {
       setSalaryStatus({ error: "Cannot save the CEO salary for this company." });
-      return false;
+      return;
     }
     const typed = salaryDraft ?? salaryDisplay;
     const daily = Math.max(0, Math.round(unscaleMoney(parseDisplayDigits(typed), periodView)));
@@ -380,7 +304,7 @@ export default function CeoBudgetPanel({
       setSalaryStatus({
         error: `CEO salary is capped at 1.25x revenue (${money.fmt(scale(maxCeoSalary))}${suffix})`,
       });
-      return false;
+      return;
     }
     setSalarySaving(true);
     setSalaryStatus({});
@@ -394,50 +318,17 @@ export default function CeoBudgetPanel({
       if (res.ok) {
         setSalaryDraft(null);
         setSalaryStatus({ success: "CEO salary saved." });
-        if (options?.refresh !== false) onRefresh?.();
-        return true;
+        onRefresh?.();
+        return;
       }
       setSalaryStatus({ error: apiErrorText(data, "Failed to save CEO salary") });
-      return false;
+      return;
     } catch {
       setSalaryStatus({ error: "Network error" });
-      return false;
+      return;
     } finally {
       setSalarySaving(false);
     }
-  }
-
-  function budgetInput(key: BudgetKey, label: string) {
-    const display = String(scale(daily[key]));
-    const changed = daily[key] !== stored[key];
-    return (
-      <span className="inline-flex items-center gap-1">
-        <span className="text-body-sm text-muted">{symbol}</span>
-        <input
-          type="text"
-          inputMode="numeric"
-          aria-label={`${label} budget ${suffix}`}
-          placeholder="0"
-          value={drafts[key] ?? display}
-          onFocus={() => setDrafts((prev) => ({ ...prev, [key]: display }))}
-          onChange={(e) => setDrafts((prev) => ({ ...prev, [key]: e.target.value }))}
-          onBlur={() => commit(key)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-            if (e.key === "Escape") {
-              setDrafts((prev) => {
-                const next = { ...prev };
-                delete next[key];
-                return next;
-              });
-            }
-          }}
-          className={`h-7 w-32 rounded-md border bg-background px-2 text-right text-body-sm tabular-nums text-foreground focus:border-foreground focus:outline-none ${
-            changed ? "border-foreground/70" : "border-card-border"
-          }`}
-        />
-      </span>
-    );
   }
 
   const waterfall = computeIncomeStatementWaterfall(financials);
@@ -464,7 +355,6 @@ export default function CeoBudgetPanel({
             options={PERIOD_OPTIONS}
             value={periodView}
             onChange={(p) => {
-              setDrafts({});
               setSalaryDraft(null);
               setPeriodView(p);
             }}
@@ -475,9 +365,8 @@ export default function CeoBudgetPanel({
       {corporation.autopilot != null && (
         <div className="space-y-1 pb-2 text-body-sm text-muted" data-testid="budget-autopilot-note">
           <p>
-            Autopilot sets these budgets every turn, so changes you save here are reset on the next
-            turn. Turn autopilot off to set them yourself. Autopilot does not change your CEO
-            salary.
+            Autopilot sets these budgets every turn. Turn autopilot off to set them yourself.
+            Autopilot does not change your CEO salary.
           </p>
           <details className="pt-0.5">
             <summary className="cursor-pointer select-none text-body-sm text-muted hover:text-foreground">
@@ -576,33 +465,31 @@ export default function CeoBudgetPanel({
           />
         )}
 
-        <StatementGroup>
-          Operating budgets{dirty ? <span className="ml-2 text-foreground">unsaved</span> : null}
-        </StatementGroup>
+        <StatementGroup>Operating budgets</StatementGroup>
         <StatementLine
           indent
           label="Marketing"
-          amount={budgetInput("marketing", "Marketing")}
+          amount={cost(daily.marketing)}
           pct={pctOfRevenue(daily.marketing)}
           note={
             daily.marketing > 0
-              ? `${msNet >= 0 ? "+" : ""}${msNet.toFixed(2)}/turn (now ${Math.round(currentMs)}${msEquilibrium !== null ? `, settles near ${Math.round(msEquilibrium)}` : `, diminishing above ${MARKETING_DIMINISHING_THRESHOLD}`})`
-              : msDecayRate > 0 && currentMs > 0
-                ? `Decaying ${(currentMs * msDecayRate).toFixed(2)}/turn, no spend`
-                : `Strength ${Math.round(currentMs)}, no spend`
+              ? `${marketing.net >= 0 ? "+" : ""}${marketing.net.toFixed(2)}/turn (now ${Math.round(marketing.now)}${marketing.settles !== null ? `, settles near ${Math.round(marketing.settles)}` : `, diminishing above ${MARKETING_DIMINISHING_THRESHOLD}`})`
+              : msDecayRate > 0 && marketing.now > 0
+                ? `Decaying ${(marketing.now * msDecayRate).toFixed(2)}/turn, no spend`
+                : `Strength ${Math.round(marketing.now)}, no spend`
           }
         />
         <StatementLine
           indent
           label="Logistics and operations"
-          amount={budgetInput("logistics", "Logistics")}
+          amount={cost(daily.logistics)}
           pct={pctOfRevenue(daily.logistics)}
           note={
             <>
               {daily.logistics > 0 ? (
                 <>
-                  {lsNet >= 0 ? "+" : ""}
-                  {lsNet.toFixed(2)}/turn
+                  {logistics.net >= 0 ? "+" : ""}
+                  {logistics.net.toFixed(2)}/turn
                   {groupTransfer ? (
                     <>
                       {" "}
@@ -613,7 +500,7 @@ export default function CeoBudgetPanel({
                       each turn, which is not counted here.
                     </>
                   ) : (
-                    <>, settles near {Math.round(lsEquilibrium)}</>
+                    <>, settles near {Math.round(logistics.settles ?? 0)}</>
                   )}
                 </>
               ) : currentLs > 0 ? (
@@ -656,12 +543,12 @@ export default function CeoBudgetPanel({
         <StatementLine
           indent
           label="R&D"
-          amount={budgetInput("rd", "R&D")}
+          amount={cost(daily.rd)}
           pct={pctOfRevenue(daily.rd)}
           note={
             rdFundsProduct ? (
               <span>
-                {`${rdNet >= 0 ? "+" : ""}${rdNet.toFixed(2)}/turn (now ${Math.round(currentRd)}). `}
+                {`${research.net >= 0 ? "+" : ""}${research.net.toFixed(2)}/turn (now ${Math.round(currentRd)}). `}
                 <span className="text-warning">
                   {rdFundedProject.label} development takes {Math.round(rdDevelopmentShare * 100)}%
                   of this budget ({money.fmt(rdRemainingCost)} still to pay). The rest goes to
@@ -669,7 +556,7 @@ export default function CeoBudgetPanel({
                 </span>
               </span>
             ) : daily.rd > 0 ? (
-              `${rdNet >= 0 ? "+" : ""}${rdNet.toFixed(2)}/turn (now ${Math.round(currentRd)}). Innovation ${innovationPct.toFixed(0)}% every ${RD_INNOVATION_INTERVAL} turns; diminishing above ${RD_DIMINISHING_THRESHOLD}${researchClimateNote}`
+              `${research.net >= 0 ? "+" : ""}${research.net.toFixed(2)}/turn (now ${Math.round(currentRd)}). Innovation ${innovationPct.toFixed(0)}% every ${RD_INNOVATION_INTERVAL} turns; diminishing above ${RD_DIMINISHING_THRESHOLD}${researchClimateNote}`
             ) : currentRd > 0 ? (
               <span className="text-warning">
                 Decaying {(currentRd * RD_DECAY_RATE).toFixed(2)}/turn
@@ -724,13 +611,13 @@ export default function CeoBudgetPanel({
               <div className="flex flex-wrap items-center gap-2">
                 <span>
                   There is no board chair on a company you own outright, so you set your salary
-                  here. It is paid from company cash each turn, and Save budgets saves it too.
+                  here. It is paid from company cash each turn.
                 </span>
                 <SmallButton
                   onClick={() => {
                     void saveOwnSalary();
                   }}
-                  disabled={salarySaving}
+                  disabled={salarySaving || !salaryDirty}
                 >
                   {salarySaving ? "Saving..." : "Save salary"}
                 </SmallButton>
@@ -764,49 +651,12 @@ export default function CeoBudgetPanel({
               {suffix}
               {isOverCap
                 ? revenue > 0
-                  ? ". Lower a budget to save."
+                  ? ". Lower a budget or the salary."
                   : ". No revenue, so no positive budgets."
                 : ""}
             </span>
           }
         />
-        {dirty && (
-          <StatementLine
-            indent
-            label="Change from edits"
-            amount={money.fmtSigned(scale(storedCombined - combined))}
-            amountClass={signTone(storedCombined - combined)}
-            note="To operating income once saved, before tax."
-          />
-        )}
-        <tr>
-          <td colSpan={4} className="border-b border-card-border/60 py-2">
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              <InlineStatus message={budgetError} tone="error" />
-              <InlineStatus message={budgetSuccess} tone="success" />
-              <SmallButton
-                onClick={reset}
-                disabled={saving || (!dirty && Object.keys(drafts).length === 0)}
-              >
-                Reset
-              </SmallButton>
-              <SmallButton
-                tone="primary"
-                disabled={saving || salarySaving || isOverCap}
-                onClick={async () => {
-                  // Save budgets covers every row in the panel, including an
-                  // edited owner-CEO salary. Stop if the salary is refused so
-                  // the CEO is not told budgets saved while pay did not.
-                  if (salaryDirty && !(await saveOwnSalary({ refresh: false }))) return;
-                  flushSync(() => commitAll());
-                  onSaveSettings();
-                }}
-              >
-                {saving ? "Saving" : "Save budgets"}
-              </SmallButton>
-            </div>
-          </td>
-        </tr>
 
         {costLine("Regulatory compliance", financials.regulatoryBurden)}
         {costLine("Pension contributions", financials.pensionContributionCost)}
@@ -815,26 +665,26 @@ export default function CeoBudgetPanel({
           label="Operating income"
           amount={money.fmtSigned(
             scale(
-              dirty
+              salaryDirty
                 ? financials.operatingIncome + (storedCombined - combined)
                 : financials.operatingIncome
             )
           )}
           amountClass={signTone(
-            dirty
+            salaryDirty
               ? financials.operatingIncome + (storedCombined - combined)
               : financials.operatingIncome
           )}
           pct={pctOfRevenue(
-            dirty
+            salaryDirty
               ? financials.operatingIncome + (storedCombined - combined)
               : financials.operatingIncome
           )}
-          note={dirty ? "Projected with unsaved budget edits" : undefined}
+          note={salaryDirty ? "Projected with your unsaved salary" : undefined}
           strong
           title={
-            dirty
-              ? "Projected earnings before interest and tax with unsaved budget edits."
+            salaryDirty
+              ? "Projected earnings before interest and tax with your unsaved salary."
               : "Earnings before interest and tax, at the saved budgets."
           }
         />

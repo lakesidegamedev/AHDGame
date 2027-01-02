@@ -154,7 +154,6 @@ describe("Group Supply Focus NPP behavior", () => {
       sectorType: "manufacturing",
       mothballed: false,
       currentPosture: 0,
-      currentMode: "market",
       soldShare: 1,
       outputShortageScore: 1.6,
       inputPressure: 1,
@@ -162,14 +161,13 @@ describe("Group Supply Focus NPP behavior", () => {
       pricingStepScale: 1,
     });
     expect(normal.changed).toBe(true);
-    expect(normal.nextPosture).toBeGreaterThan(0);
+    expect(normal.posture).toBeGreaterThan(0);
 
     // Under Group Supply Focus, a sector supplying the group refuses scarcity markups.
     const groupHold = decideNppSectorPricing({
       sectorType: "manufacturing",
       mothballed: false,
       currentPosture: 0,
-      currentMode: "market",
       soldShare: 1,
       outputShortageScore: 1.6,
       inputPressure: 1,
@@ -184,7 +182,6 @@ describe("Group Supply Focus NPP behavior", () => {
       sectorType: "manufacturing",
       mothballed: false,
       currentPosture: 0.08,
-      currentMode: "market",
       soldShare: 1,
       outputShortageScore: 1.6,
       inputPressure: 1,
@@ -193,14 +190,13 @@ describe("Group Supply Focus NPP behavior", () => {
       groupSupplyTarget: true,
     });
     expect(groupTrim.changed).toBe(true);
-    expect(groupTrim.nextPosture).toBe(0.06);
+    expect(groupTrim.posture).toBe(0.06);
 
-    // Negative margins still activate cost-plus defense to preserve solvency.
+    // A loss while inputs are dear still sets a lowest price at cost, to stay solvent.
     const groupLoss = decideNppSectorPricing({
       sectorType: "manufacturing",
       mothballed: false,
       currentPosture: 0,
-      currentMode: "market",
       soldShare: 0.9,
       outputShortageScore: 1.3,
       inputPressure: 1.25,
@@ -208,7 +204,7 @@ describe("Group Supply Focus NPP behavior", () => {
       pricingStepScale: 1,
       groupSupplyTarget: true,
     });
-    expect(groupLoss.nextMode).toBe("costPlus");
+    expect(groupLoss.floorMarkup).toBe(0);
   });
 
   it("exposes a one-click Group Supply quick template preset", () => {

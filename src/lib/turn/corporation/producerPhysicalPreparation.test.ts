@@ -406,12 +406,13 @@ describe("physical producer preparation", () => {
     });
   });
 
-  it("prices a cost-plus sector off last run's unit cost", () => {
+  it("reads last run's unit cost for a site with a lowest price", () => {
     const { input, env, sector } = fixture();
     env.lookups.exchangeRatesByCurrency = new Map([["USD", 1]]);
     const auto = prepareProducerPhysicalSector(input).prepared.plan;
     expect(auto.outputs.every((o) => o.policy.kind === "automatic")).toBe(true);
-    Object.assign(sector, { pricingMode: "costPlus", pricingPosture: 0.1 });
+    expect(auto.unitCostByOutput).toBeUndefined();
+    Object.assign(sector, { priceFloorMarkup: 0.1 });
     const [output] = auto.outputs;
     (sector as unknown as { producerSettlement: unknown }).producerSettlement = {
       turn: 0,
@@ -423,10 +424,12 @@ describe("physical producer preparation", () => {
     };
     const { plan } = prepareProducerPhysicalSector(input).prepared;
     const produced = plan.outputs.filter((o) => o.unitsPerOutput > 0);
-    expect(produced.every((o) => o.policy.kind === "costPlus")).toBe(true);
-    expect(produced[0].policy).toEqual({ kind: "costPlus", markup: 0.1 });
+    expect(produced[0]).toMatchObject({
+      policy: { kind: "automatic", targetMarkup: 0 },
+      floorMarkup: 0.1,
+    });
     expect(produced).toHaveLength(1);
-    expect(plan.costPlusUnitCostByOutput).toEqual({
+    expect(plan.unitCostByOutput).toEqual({
       [`${output.commodity}|${output.book}`]: 100,
     });
   });
@@ -595,12 +598,12 @@ describe("physical producer preparation", () => {
     sector.producerInventory!.outputStock = [
       { commodity: "steel", book: "world", units: 5, quoteUnitCost: 2 },
     ];
-    sector.producerQuotes = { steel: { kind: "costPlus", markup: 0.5 } };
+    sector.producerQuotes = { steel: { kind: "manual", unitPrice: 3 } };
     const prepared = prepareProducerPhysicalSector(input).prepared.plan;
     expect(prepared.outputs.find((output) => output.commodity === "steel")).toMatchObject({
       unitsPerOutput: 0,
       retainedUnitCost: 2,
-      policy: { kind: "costPlus", markup: 0.5 },
+      policy: { kind: "manual", unitPrice: 3 },
     });
     expect(prepared.outputStock).toEqual(sector.producerInventory!.outputStock);
     expect(
@@ -608,6 +611,20 @@ describe("physical producer preparation", () => {
         (output) => output.commodity === "financial_services" && output.unitsPerOutput > 0
       )
     ).toBe(true);
+  });
+
+  it("prices at the site's target when the stored quote is the world opening's plain automatic one", () => {
+    const { input, sector } = fixture();
+    sector.pricingPosture = 0.2;
+    sector.producerQuotes = { financial_services: { kind: "automatic", targetMarkup: 0 } };
+    const policyOf = () =>
+      prepareProducerPhysicalSector(input).prepared.plan.outputs.find(
+        (output) => output.commodity === "financial_services"
+      )?.policy;
+    expect(policyOf()).toEqual({ kind: "automatic", targetMarkup: 0.2 });
+    // A good the owner priced on its own wins over both.
+    sector.goodPricing = { financial_services: { posture: -0.1 } };
+    expect(policyOf()).toEqual({ kind: "automatic", targetMarkup: -0.1 });
   });
 
   it("does not relocate retained goods into another market book", () => {

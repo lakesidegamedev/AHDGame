@@ -279,9 +279,9 @@ export function shadowCountryBooks(plan: ProductionPlan, countryId: string): Pro
     inputs: remap(plan.inputs),
     outputs: remap(plan.outputs),
     outputStock: remap(plan.outputStock),
-    ...(plan.costPlusUnitCostByOutput
+    ...(plan.unitCostByOutput
       ? {
-          costPlusUnitCostByOutput: remapShadowLaneRecord(plan.costPlusUnitCostByOutput, countryId),
+          unitCostByOutput: remapShadowLaneRecord(plan.unitCostByOutput, countryId),
         }
       : {}),
     ...(plan.recentSoldByOutput

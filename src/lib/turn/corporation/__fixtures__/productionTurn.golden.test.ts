@@ -287,7 +287,7 @@ describe("corporation turn golden capture", () => {
       delete set?.researchClimateFactor;
     }
     expect(captureTurn(result as Parameters<typeof captureTurn>[0]).sha256).toBe(
-      "86e8d2e189186d2b02bad6035ba063b98d5e2662c1849cbd359428bd9b3db972"
+      "63d545573334f746b2dbb61af974c35fdf4636246d6acdd5a9bc5e7bb197eee9"
     );
   });
 

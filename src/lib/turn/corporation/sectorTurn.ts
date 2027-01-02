@@ -102,7 +102,6 @@ import {
 import { seedPlantLedger } from "@/lib/corporations/plantLedger";
 import { applyPlantChange } from "@/lib/corporations/wholePlants/rules";
 import { plantSizeForSector } from "@/lib/constants/facilityQuantum";
-import { supportsCostPlusPricing, validCostPlusBasis } from "@/lib/market/costPlusPricing/rules";
 
 import { shortagePolicyHeadroom } from "@/lib/market/commodityFixStages";
 import {
@@ -777,12 +776,6 @@ function prepareProcessSector(
       ? turnCache.plantOutputMultiplierFor(sector, strategy, techEffects)
       : undefined,
     plantsEnabled,
-    costPlusPricingEnabled:
-      market.clearingEnabled &&
-      explicitPlantCostsEnabled &&
-      supportsCostPlusPricing(sector.sectorType) &&
-      sector.pricingMode === "costPlus" &&
-      validCostPlusBasis(sector.costPlusCostBasis),
     mothballed,
     nameplateUnits,
     activeFraction,

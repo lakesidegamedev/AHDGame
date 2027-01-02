@@ -6,7 +6,7 @@ import messages from "../../../../../../../messages/en/corporations.json";
 import { describe, expect, it } from "vitest";
 import { fireEvent, render as renderView, screen } from "@testing-library/react";
 import { pricingAsks } from "@/lib/corporations/rules/sectorCommodityPricing";
-import { fundedReceiptUnitCostByCommodity } from "@/lib/market/costPlusPricing/rules";
+import { fundedReceiptUnitCostByCommodity } from "@/lib/market/sellerPricing/rules";
 import PricingPanel from "./PricingPanel";
 import type { PricingData } from "../types";
 
@@ -56,7 +56,7 @@ describe("PricingPanel sales figures", () => {
     });
     expect(container.textContent).toContain("Clearing result (last turn, market estimate)");
     const text = openRow(/Clearing result/);
-    expect(text).toContain("Effective posture used");
+    expect(text).toContain("Price used: 10% below market");
     expect(screen.getByText(/55% sold of units offered/)).toBeTruthy();
   });
 
@@ -101,12 +101,9 @@ describe("PricingPanel asking prices", () => {
     expect(list.textContent).toMatch(/asked.*2,?070/);
   });
 
-  it("shows the cost per unit and markup a cost-plus ask used, matching the ask", () => {
+  it("says when a lowest price held the ask up, and when it waits for a first cost", () => {
     panel({
-      posture: 0.1,
-      pricingMode: "costPlus",
-      costPlusEnabled: true,
-      costPlusReady: true,
+      posture: null,
       effectivePosture: null,
       salesBasis: "settlement",
       soldFraction: 1,
@@ -116,25 +113,25 @@ describe("PricingPanel asking prices", () => {
           commodity: "steel",
           askingUnitPrice: 880,
           paidUnitPrice: 880,
-          marketUnitPrice: 2000,
-          costPlus: { markup: 0.1, unitCost: 800 },
+          marketUnitPrice: 600,
+          priceFloor: { markup: 0.1, unitCost: 800, held: true },
         },
         {
           commodity: "plastics",
           askingUnitPrice: 950,
           paidUnitPrice: null,
           marketUnitPrice: 950,
-          costPlus: { markup: 0.1 },
+          priceFloor: { markup: 0.1 },
         },
       ],
     });
-    const list = screen.getByRole("list", { name: "Asking prices last turn" });
-    expect(list.textContent).toMatch(/asked.*880/);
-    expect(list.textContent).toMatch(/800 unit cost plus 10% = .*880/);
-    expect(list.textContent).toContain("no settled run to price from yet");
+    const text = screen.getByRole("list", { name: "Asking prices last turn" }).textContent;
+    expect(text).toContain("Held at your lowest price");
+    expect(text).toContain("to make plus 10%");
+    expect(text).toContain("starts after the first run");
   });
 
-  it("previews cost-plus from the latest funded run, including the missing-input premium", () => {
+  it("reads the unit cost from the latest funded run, including the missing-input premium", () => {
     const receipt = {
       inputsConsumed: 600,
       minorInputPremium: 200,
@@ -148,55 +145,25 @@ describe("PricingPanel asking prices", () => {
           soldUnits: 10,
           revenue: 880,
           askingUnitPrice: 88,
-          costPlus: { markup: 0.1, unitCost: 80 },
         },
       ],
     };
     const lanePrices = { "freight|country:ES": 200 };
-    const asks = pricingAsks(receipt.products, lanePrices, {
-      unitCostByCommodity: fundedReceiptUnitCostByCommodity(receipt, lanePrices),
-    });
-    expect(asks[0]).toMatchObject({ askingUnitPrice: 88, costPlus: { unitCost: 80 } });
     panel({
       posture: 0.1,
-      pricingMode: "costPlus",
       salesBasis: "settlement",
       effectivePosture: null,
       soldFraction: 1,
       clearingFactor: 1,
-      asks,
+      asks: pricingAsks(receipt.products, lanePrices, {
+        unitCostByCommodity: fundedReceiptUnitCostByCommodity(receipt, lanePrices),
+      }),
     });
     const projection = screen.getByRole("table", { name: "Projected pricing by output" });
     expect(projection.textContent).toMatch(/Cost [^\d]*100\b/);
-    expect(projection.textContent).toMatch(/110\b.*vs mkt/);
   });
 
-  it("highlights the active pricing basis button (market vs costPlus)", () => {
-    panel({
-      posture: 0.1,
-      pricingMode: "costPlus",
-      costPlusEnabled: true,
-      costPlusReady: true,
-      effectivePosture: null,
-      salesBasis: "settlement",
-      soldFraction: 1,
-      clearingFactor: 1,
-      asks: [],
-    });
-    const [marketBtn, costPlusBtn] = Array.from(
-      document.querySelectorAll('[aria-label="Pricing basis"] button')
-    );
-    expect(marketBtn).toBeDefined();
-    expect(costPlusBtn).toBeDefined();
-    expect(costPlusBtn!.getAttribute("aria-pressed")).toBe("true");
-    expect(costPlusBtn!.className).toContain("bg-primary");
-    expect(marketBtn!.getAttribute("aria-pressed")).toBe("false");
-    expect(marketBtn!.className).not.toContain("bg-primary");
-    expect(screen.queryByRole("button", { name: "-20%" })).toBeNull();
-    expect(screen.getByRole("button", { name: "+10%" })).toBeDefined();
-  });
-
-  it("projects reduced unit sales and profit when pricing +20% above market, and folds sales rules", () => {
+  it("projects fewer sales when the target goes up, and folds sales rules", () => {
     render(
       <PricingPanel
         corporationId="c1"
@@ -214,10 +181,7 @@ describe("PricingPanel asking prices", () => {
         }}
         sectorLabel="Logistics"
         pricing={{
-          posture: 0.2,
-          pricingMode: "market",
-          costPlusEnabled: true,
-          costPlusReady: true,
+          posture: null,
           effectivePosture: null,
           salesBasis: "settlement",
           soldFraction: 1,
@@ -241,7 +205,10 @@ describe("PricingPanel asking prices", () => {
     const summary = screen.getByTestId("pricing-projection-summary");
     expect(summary.textContent).toContain("Est. outside sales");
     expect(summary.textContent).toContain("Est. outside profit");
-    expect(screen.getByText(/Higher ask loses volume/)).toBeTruthy();
+    expect(screen.queryByText("A higher price loses sales:")).toBeNull();
+    const target = screen.getByRole("slider", { name: "Target" });
+    fireEvent.change(target, { target: { value: target.getAttribute("min") } });
+    expect(screen.getByText("A higher price loses sales:")).toBeTruthy();
     expect(screen.getByText(/Sales & supply rules/)).toBeTruthy();
     expect(
       screen.getByText(/Stockpiling not applicable: Logistics produces services/)
@@ -316,11 +283,10 @@ describe("PricingPanel asking prices", () => {
   });
 });
 
-describe("PricingPanel automatic ask above market", () => {
-  it("names an automatic ask that sits above what buyers paid", () => {
+describe("PricingPanel price above target", () => {
+  it("says when last turn asked more than the target", () => {
     const { container } = panel({
       posture: null,
-      pricingMode: "market",
       effectivePosture: null,
       salesBasis: "settlement",
       soldFraction: 0.06,
@@ -338,10 +304,8 @@ describe("PricingPanel automatic ask above market", () => {
         },
       ],
     });
-    expect(container.textContent).toContain("Sells last \u00b7 Above market");
-    expect(container.textContent).toMatch(/12% above market/);
-    const banner = screen.getByTestId("pricing-auto-above-market");
-    expect(banner.textContent).toContain("Auto ask is above market");
+    const banner = screen.getByTestId("pricing-asked-over-target");
+    expect(banner.textContent).toContain("above your target");
     expect(banner.textContent).toMatch(/27,?687/);
     expect(banner.textContent).toMatch(/24,?788/);
     expect(container.textContent).toMatch(/27,?687\s*\+?11\.7% vs mkt/);

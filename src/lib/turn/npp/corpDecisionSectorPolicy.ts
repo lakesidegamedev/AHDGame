@@ -1,4 +1,5 @@
 /** Per-sector growth, production, mothballing and wage policy for an NPP corporation's turn decision. */
+import { sitePricingUpdate } from "@/lib/corporations/rules/sitePricing";
 import type { SectorProfitInfo } from "@/lib/turn/npp/sectorProfitability";
 import type { ObjectId } from "mongodb";
 import type {
@@ -32,10 +33,7 @@ import { glutStaggerEligible } from "@/lib/turn/npp/cohort";
 import { chooseNppStrategyRetool } from "@/lib/turn/npp/strategyRetooling";
 import { pushNppWageUpdates } from "@/lib/turn/npp/nppWagePolicy";
 import { ceoCompetenceProfile } from "@/lib/corporations/rules/ceoCompetence";
-import {
-  decideNppSectorPricing,
-  sectorCostPlusToMarketRatio,
-} from "@/lib/turn/npp/rules/nppPricingPolicy";
+import { decideNppSectorPricing } from "@/lib/turn/npp/rules/nppPricingPolicy";
 import { isParentDirectedPricingProtected } from "@/lib/turn/npp/rules/parentDirectedPricing";
 import { nppSoldShare } from "@/lib/turn/npp/rules/fundedSellThrough";
 import { soldShareWorldOfDecision } from "@/lib/turn/npp/corpDecisionTypes";
@@ -366,7 +364,7 @@ export function applyNppSectorPolicies({
     soldShareWorld,
   });
 
-  // ── 2f. Smooth active pricing posture & cost-plus defense ─────────────────
+  // ── 2f. Smooth price target, floor, stock and input settings ─────────────────
   let pricingAdjustments = 0;
   if (
     plants?.enabled === true &&
@@ -395,28 +393,20 @@ export function applyNppSectorPolicies({
           placementSignals?.statePriceRatioOf?.(commodity, sp.sector.stateId) ??
           priceRatioOf(commodity, cid)
       );
-      const marketUnitPriceOf = placementSignals?.marketUnitPriceOf;
-      const costPlusToMarketRatio =
-        marketUnitPriceOf && sp.sector.producerSettlement
-          ? sectorCostPlusToMarketRatio({
-              settlement: sp.sector.producerSettlement,
-              markup: sp.sector.pricingPosture ?? sp.sector.effectivePosture ?? 0,
-              marketUnitPriceOf: (commodity) =>
-                marketUnitPriceOf(commodity, sectorCountryId, sp.sector.stateId),
-            })
-          : null;
       const pricing = decideNppSectorPricing({
         sectorType: sp.sector.sectorType,
         mothballed: false,
         currentPosture: sp.sector.pricingPosture,
         effectivePosture: sp.sector.effectivePosture,
-        currentMode: sp.sector.pricingMode,
+        currentFloorMarkup: sp.sector.priceFloorMarkup,
+        currentHoldTurns: sp.sector.priceHoldTurns,
+        currentInputBuying: sp.sector.inputBuying,
+        shortOfInputs: sp.sector.producerSettlement?.runCutBy?.includes("inputs") === true,
         soldShare,
         outputShortageScore,
         inputPressure,
         marginPct: sp.margin,
         pricingStepScale: competence.pricingStepScale,
-        costPlusToMarketRatio,
         ...(ctx.groupSupplyNeeds
           ? {
               groupSupplyTarget: evaluateGroupSupplySectorStatus(
@@ -428,12 +418,19 @@ export function applyNppSectorPolicies({
           : {}),
       });
       if (pricing.changed) {
-        const $set: Record<string, unknown> = { updatedAt: now };
-        if (pricing.nextPosture !== undefined) $set.pricingPosture = pricing.nextPosture;
-        if (pricing.nextMode !== undefined) $set.pricingMode = pricing.nextMode;
+        // One site, one price: an NPP does not keep a former owner's price per good.
         sectorUpdates.push({
           filter: { _id: sp.sector._id },
-          update: { $set },
+          update: sitePricingUpdate(
+            {
+              ...(pricing.postureChanged ? { pricingPosture: pricing.posture } : {}),
+              priceFloorMarkup: pricing.floorMarkup,
+              priceHoldTurns: pricing.holdTurns,
+              inputBuying: pricing.inputBuying,
+              goodPricing: undefined,
+            },
+            now
+          ),
         });
         pricingAdjustments += 1;
       }

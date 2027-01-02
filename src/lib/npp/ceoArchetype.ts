@@ -23,6 +23,7 @@
  */
 
 import type { NPPPersonality } from "@/lib/db/types/npp";
+import type { ExpansionFocus } from "@/lib/corporations/rules/expansion";
 
 export type CeoArchetype = "aggressive" | "cautious" | "innovator" | "costCutter";
 
@@ -66,6 +67,8 @@ export interface CeoArchetypeModifiers {
    * loss-streak state to count turns, so patience is expressed as loss depth.
    */
   divestMarginFloor: number;
+  /** What new plants chase: the largest shortage, or the most extra profit. */
+  expansionFocus: ExpansionFocus;
 }
 
 /**
@@ -84,6 +87,7 @@ export const CEO_ARCHETYPE_MODIFIERS: Record<CeoArchetype, CeoArchetypeModifiers
     expansionMinMarginMult: 0.7,
     expansionMinCashMult: 0.7,
     divestMarginFloor: 0,
+    expansionFocus: "shortage",
   },
   // Conservative: hoards cash, expands only on strong margins with a fat buffer,
   // pays modest dividends, patient with temporary losers.
@@ -96,6 +100,7 @@ export const CEO_ARCHETYPE_MODIFIERS: Record<CeoArchetype, CeoArchetypeModifiers
     expansionMinMarginMult: 1.3,
     expansionMinCashMult: 1.5,
     divestMarginFloor: -10,
+    expansionFocus: "profit",
   },
   // Invests for the long term: heavy R&D, low dividends, tolerates short-term
   // losses to develop sectors.
@@ -108,6 +113,7 @@ export const CEO_ARCHETYPE_MODIFIERS: Record<CeoArchetype, CeoArchetypeModifiers
     expansionMinMarginMult: 1.0,
     expansionMinCashMult: 1.0,
     divestMarginFloor: -15,
+    expansionFocus: "shortage",
   },
   // Squeezes margins: minimal marketing/R&D, sheds losers fast, returns cash to
   // shareholders rather than reinvesting.
@@ -120,6 +126,7 @@ export const CEO_ARCHETYPE_MODIFIERS: Record<CeoArchetype, CeoArchetypeModifiers
     expansionMinMarginMult: 1.2,
     expansionMinCashMult: 1.1,
     divestMarginFloor: 0,
+    expansionFocus: "profit",
   },
 };
 

@@ -472,19 +472,6 @@
         "households": "Depósitos de hogares: {amount}. Se registran como saldo combinado, sin nombres individuales."
       }
     },
-    "bulkWages": {
-      "label": "Multiplicador salarial",
-      "hint": "1.0 es el salario base. Fija salarios para este país y grupo sectorial. Los mínimos legales y pisos salariales negociados siguen aplicando.",
-      "preview": "Vista previa de salarios",
-      "confirm": "Aplicar salarios",
-      "failed": "No se pudieron actualizar los salarios. Intenta de nuevo.",
-      "noHoldings": "Sin participaciones coincidentes.",
-      "saved": "Salarios actualizados para {count, plural, one {# participación} other {# participaciones}}.",
-      "cost": "{count, plural, one {# participación} other {# participaciones}}: nómina estimada {current} → {projected} por turno (cambio {delta}).",
-      "estimate": "Estimación basada en la última nómina registrada, ajustes salariales actuales y pisos de acuerdos activos. Producción, multiplicadores de salario mínimo, primas sindicales y otros costos se mantienen constantes. Los costos reales del próximo turno pueden diferir.",
-      "protected": "{count, plural, one {# participación permanece protegida} other {# participaciones permanecen protegidas}} por un piso salarial negociado mayor.",
-      "missing": "Los datos de costos no están disponibles para {count, plural, one {# participación} other {# participaciones}}. Se excluyen de la estimación pero recibirán el ajuste salarial."
-    },
     "supplyBoard": {
       "title": "Ofertas abiertas de suministro",
       "intro": "Encuentra un socio comercial o anuncia lo que quieres comprar o vender. Una oferta publicada es permanente: tomarla inicia un contrato de suministro vinculante en esos términos, por cualquier cantidad restante. Para cambiar los términos primero, negocia en privado.",
@@ -533,13 +520,6 @@
       "cancel": "Cancelar",
       "previous": "Anterior",
       "next": "Siguiente"
-    },
-    "costPlusPricing": {
-      "marketMode": "Precio de mercado",
-      "costPlusMode": "Costo más margen",
-      "notReady": "Disponible después de que un turno productivo registre costos operativos",
-      "explanation": "Tu precio pedido es el costo operativo por unidad producida en la última ejecución (insumos pagados, salarios y facturas del sitio) más tu margen, con tope de 3x el precio de referencia. Hasta que liquide una ejecución, pides el precio de mercado. El inventario no vendido no se rebaja. Competidores más baratos siguen vendiendo primero; lo no vendido puede generar pérdida.",
-      "saved": "Precio de costo operativo fijado con margen de {markup}."
     },
     "loanFees": {
       "fee": "Comisión de apertura (1%)",

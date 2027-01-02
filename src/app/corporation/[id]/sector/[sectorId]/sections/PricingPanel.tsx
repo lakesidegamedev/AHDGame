@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { InfoTooltip } from "@/components/InfoTooltip";
-import { PILL_TRACK, pillClass } from "@/components/ui/selectedState";
-import { GOUGE_JUMP, CONSISTENCY_BAND } from "@/lib/market/brandLoyalty";
+import { SmallButton } from "@/components/corporation/dense/DenseKit";
+import { PricingSliders, targetLabel } from "@/components/corporation/ceo/controls/PricingSliders";
+import { GOUGE_JUMP } from "@/lib/market/brandLoyalty";
+import { postedPriceRatio, type PricingSetting } from "@/lib/corporations/rules/controlPanel";
 import { projectPricingPosture } from "@/lib/corporations/rules/pricingProjection";
 import type { PlantsData, PricingData } from "../types";
 import { apiErrorText } from "@/lib/errors/catalog";
@@ -13,20 +15,15 @@ import { ownSiteLabel } from "@/lib/corporations/ownSiteDeliveries";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { COMMODITY_LABELS, type CommodityType } from "@/lib/constants/commoditiesCore";
 import { fmtUnits } from "../lib/plants";
-import {
-  AUTO_PRICING_STANCES,
-  AUTO_PRICING_STANCE_SPECS,
-  type AutoPricingStance,
-} from "@/lib/market/costPlusPricing/autoPricingStance";
 import { buildSectorWhyChangedReceipt } from "@/lib/economy/rules/whyChangedReceipt";
 import { WhyChangedCard } from "@/components/economy/WhyChangedCard";
 
-const POSTURE_STEPS = [-0.5, -0.25, -0.1, 0, 0.1, 0.25, 0.5, 1.0] as const;
-
-function postureLabel(p: number): string {
-  if (p === 0) return "Market";
-  return `${p > 0 ? "+" : ""}${Math.round(p * 100)}%`;
-}
+const MARKET_PRICING: PricingSetting = {
+  target: 0,
+  floor: null,
+  tolerance: "quick",
+  inputs: "normal",
+};
 
 function fmtPctSigned(v: number): string {
   const rounded = Math.round(v * 10) / 10;
@@ -53,9 +50,9 @@ interface PricingPanelProps {
 }
 
 /**
- * Pricing & sales panel: Market price | Cost-plus switcher, always-visible Auto
- * button, live volume/revenue/profit posture projection using the market demand
- * curve, and folded Sales & supply rules footer.
+ * How one site prices its goods and buys its inputs: the same sliders the CEO
+ * has for the whole company, what the draft is expected to sell, and the
+ * folded sales and supply rules.
  */
 export default function PricingPanel({
   corporationId,
@@ -72,17 +69,11 @@ export default function PricingPanel({
 }: PricingPanelProps) {
   const allowPricingEdit = canEditPricing ?? isCeo;
   const supplyText = useTranslations("corporations.internalSupply");
-  const costPlusText = useTranslations("corporations.costPlusPricing");
   const priorityText = useTranslations("corporations.sectorSupplyPriority");
   const { formatAmount, formatPrice } = useCurrency();
 
-  const [draft, setDraft] = useState<number | null>(pricing.posture);
-  const [autoStance, setAutoStance] = useState<AutoPricingStance>(
-    pricing.autoPricingStance ?? "balanced"
-  );
-  const [pricingMode, setPricingMode] = useState<"market" | "costPlus">(
-    pricing.pricingMode ?? "market"
-  );
+  const [saved, setSaved] = useState<PricingSetting>(pricing.setting ?? MARKET_PRICING);
+  const [draft, setDraft] = useState<PricingSetting>(saved);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [isError, setIsError] = useState(false);
@@ -111,11 +102,11 @@ export default function PricingPanel({
   const [stockpileSaving, setStockpileSaving] = useState(false);
   const [stockpileError, setStockpileError] = useState<string | null>(null);
 
-  const save = async (
-    value: number | null,
-    mode: "market" | "costPlus" = pricingMode,
-    stance?: AutoPricingStance
-  ) => {
+  const moved = (Object.keys(draft) as (keyof PricingSetting)[]).filter(
+    (key) => draft[key] !== saved[key]
+  );
+
+  const save = async () => {
     setSaving(true);
     setMessage("");
     setIsError(false);
@@ -123,17 +114,11 @@ export default function PricingPanel({
       const res = await fetch(`/api/corporations/${corporationId}/sectors/${sectorId}/pricing`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          pricingPosture: value,
-          pricingMode: mode,
-          ...(stance !== undefined ? { autoPricingStance: stance } : {}),
-        }),
+        body: JSON.stringify(Object.fromEntries(moved.map((key) => [key, draft[key]]))),
       });
       const data = (await res.json()) as {
         error?: string;
-        pricingPosture?: number | null;
-        pricingMode?: "market" | "costPlus";
-        autoPricingStance?: AutoPricingStance;
+        setting?: PricingSetting;
         pricingProtectedUntilTurn?: number;
       };
       if (!res.ok) {
@@ -141,19 +126,11 @@ export default function PricingPanel({
         setMessage(apiErrorText(data, "Failed to update pricing"));
         return;
       }
-      setDraft(data.pricingPosture ?? null);
-      setPricingMode(data.pricingMode ?? mode);
-      if (data.autoPricingStance) setAutoStance(data.autoPricingStance);
-      else if (stance) setAutoStance(stance);
+      const next = data.setting ?? draft;
+      setSaved(next);
+      setDraft(next);
       onPricingSaved?.(data.pricingProtectedUntilTurn);
-      const activeStance = data.autoPricingStance ?? stance ?? autoStance;
-      setMessage(
-        data.pricingPosture == null
-          ? `${AUTO_PRICING_STANCE_SPECS[activeStance].label} enabled.`
-          : mode === "costPlus"
-            ? costPlusText("saved", { markup: `${Math.round(data.pricingPosture * 100)}%` })
-            : `Posted price set to ${postureLabel(data.pricingPosture)} vs market.`
-      );
+      setMessage("Saved. It takes effect next turn.");
     } catch {
       setIsError(true);
       setMessage("Network error");
@@ -217,42 +194,28 @@ export default function PricingPanel({
   const ownSiteText = ownSiteLabel(ownSite);
 
   const norm = pricing.brandPostureNorm;
-  const brandWarning: "gouge" | "drift" | null =
-    norm != null && draft != null
-      ? draft > norm + GOUGE_JUMP
-        ? "gouge"
-        : Math.abs(draft - norm) > CONSISTENCY_BAND
-          ? "drift"
-          : null
-      : null;
+  const losesLoyalty = norm != null && draft.target / 100 > norm + GOUGE_JUMP;
 
   if (!allowPricingEdit) {
     return (
       <p className="text-body text-muted">
-        {pricing.posture == null
-          ? "This sector prices its output automatically."
-          : pricingMode === "costPlus"
-            ? `This sector prices its output at ${Math.round(pricing.posture * 100)}% above operating costs.`
-            : `This sector prices its output at ${postureLabel(pricing.posture)} relative to the market.`}
+        {pricing.posture
+          ? `This sector aims to sell at ${targetLabel(Math.round(pricing.posture * 100))}.`
+          : "This sector aims to sell at the market price."}
       </p>
     );
   }
 
-  // Auto asks move at most 6% a turn. When the market falls faster the ask
-  // sits above what buyers paid, yet the panel still read "Adaptive · Steady",
-  // so surface the gap and the fix instead of leaving it to the small % sold.
-  const autoAskRows =
-    draft == null && pricingMode === "market"
-      ? (pricing.asks ?? []).filter(
-          (a) => a.marketUnitPrice != null && a.marketUnitPrice > 0 && a.askingUnitPrice > 0
-        )
-      : [];
-  const autoAskReading = (() => {
-    if (autoAskRows.length === 0) return null;
+  // A price moves toward its target over several turns. When the market falls
+  // faster, the site asks more than buyers pay without anyone having chosen it.
+  const askRows = (pricing.asks ?? []).filter(
+    (a) => a.marketUnitPrice != null && a.marketUnitPrice > 0 && a.askingUnitPrice > 0
+  );
+  const lastAsk = (() => {
     let weight = 0;
     let ask = 0;
     let market = 0;
-    for (const a of autoAskRows) {
+    for (const a of askRows) {
       const w = a.offeredUnits && a.offeredUnits > 0 ? a.offeredUnits : 1;
       weight += w;
       ask += a.askingUnitPrice * w;
@@ -261,82 +224,57 @@ export default function PricingPanel({
     if (!(weight > 0) || !(market > 0)) return null;
     return { pct: ((ask - market) / market) * 100, ask: ask / weight, market: market / weight };
   })();
-  const autoAboveMarket = autoAskReading != null && autoAskReading.pct >= 2;
+  const askedOverTarget =
+    lastAsk != null && lastAsk.pct >= Math.max(0, saved.target) + 2 && saved.floor === null;
 
+  const untouched = moved.length === 0;
   const projectionInputs = (pricing.asks ?? [])
     .filter((a) => (a.marketUnitPrice ?? a.askingUnitPrice) > 0 && (a.offeredUnits ?? 0) > 0)
-    .map((a) => ({
-      commodity: a.commodity,
-      label: COMMODITY_LABELS[a.commodity as CommodityType] ?? a.commodity,
-      marketUnitPrice: a.marketUnitPrice ?? a.askingUnitPrice,
-      paidUnitPrice: a.paidUnitPrice,
-      unitCost: a.unitCost ?? null,
-      offeredUnits: a.offeredUnits ?? 0,
-      soldUnits: a.soldUnits ?? 0,
-      bookDemandRatio: a.bookDemandRatio ?? null,
-    }));
-
+    .map((a) => {
+      const row = {
+        commodity: a.commodity,
+        label: COMMODITY_LABELS[a.commodity as CommodityType] ?? a.commodity,
+        marketUnitPrice: a.marketUnitPrice ?? a.askingUnitPrice,
+        paidUnitPrice: a.paidUnitPrice,
+        unitCost: a.unitCost ?? null,
+        offeredUnits: a.offeredUnits ?? 0,
+        soldUnits: a.soldUnits ?? 0,
+        bookDemandRatio: a.bookDemandRatio ?? null,
+        stockUnits: inventory?.byCommodity.find((s) => s.commodity === a.commodity)?.units ?? 0,
+      };
+      return untouched
+        ? row
+        : { ...row, askUnitPrice: row.marketUnitPrice * postedPriceRatio(row, draft) };
+    });
   const projection =
     projectionInputs.length > 0
-      ? projectPricingPosture({
-          outputs: projectionInputs,
-          pricingMode,
-          posture: draft,
-        })
+      ? projectPricingPosture({ outputs: projectionInputs, posture: null })
       : null;
+  const single = projectionInputs.length === 1 ? projectionInputs[0] : null;
+  const priceRatio = projection?.avgPriceRatio ?? 1;
 
-  const canUseCostPlus = pricing.costPlusEnabled && pricing.costPlusReady;
-  const showModeToggle =
-    (pricing.costPlusEnabled || pricingMode === "costPlus") &&
-    (pricing.costPlusReady || pricingMode === "costPlus");
-
-  const queueLoyaltyHeadline =
-    pricingMode === "costPlus"
-      ? projection && projection.avgPriceRatio < 0.96
-        ? "Fills first · Steady"
-        : projection && projection.avgPriceRatio > 1.04
-          ? "Sells last · Steady"
-          : "Market queue · Steady"
-      : draft == null
-        ? autoAboveMarket
-          ? "Sells last · Above market"
-          : "Adaptive · Steady"
-        : draft < 0
-          ? "Fills first · Value"
-          : draft > 0
-            ? brandWarning === "gouge"
-              ? "Sells last · Loyalty hit"
-              : "Sells last · Premium"
-            : "Market queue · Steady";
-
-  const queueLoyaltySub =
-    pricingMode === "costPlus"
-      ? "Cost-based floor avoids sudden swings."
-      : draft == null
-        ? autoAboveMarket
-          ? `Your automatic ask is ${Math.round(autoAskReading!.pct)}% above the market price, so cheaper sellers fill first.`
-          : "Moves up to 6% a turn toward the clearing price."
-        : draft < 0
-          ? "Undercuts rivals to fill ahead in the order book."
-          : draft > 0
-            ? brandWarning === "gouge"
-              ? "This sharp price hike will damage brand loyalty."
-              : "Higher margin per unit sold, but rivals fill first."
-            : "Matches market price in the queue.";
+  const queueHeadline =
+    priceRatio > 1.02 ? "Sells last" : priceRatio < 0.98 ? "Sells first" : "Sells with the rest";
+  const queueSub = losesLoyalty
+    ? "This sharp price hike will damage brand loyalty."
+    : priceRatio > 1.02
+      ? "You earn more on each unit, but cheaper rivals sell before you."
+      : priceRatio < 0.98
+        ? "You sell before rivals who ask more, and earn less on each unit."
+        : "Same price as most rivals.";
 
   const showRulesFooter = isCeo && (sellOutsideFirst !== undefined || inventory !== undefined);
   const isStorableSector = inventory?.hasStorableOutput !== false;
   const projectionDisplayRows = (projection?.rows ?? []).map((r) => {
-    const lastAskRow =
-      draft == null
-        ? pricing.asks?.find(
-            (a) =>
-              a.commodity === r.commodity &&
-              a.marketUnitPrice != null &&
-              a.marketUnitPrice > 0 &&
-              a.askingUnitPrice > 0
-          )
-        : undefined;
+    const lastAskRow = untouched
+      ? pricing.asks?.find(
+          (a) =>
+            a.commodity === r.commodity &&
+            a.marketUnitPrice != null &&
+            a.marketUnitPrice > 0 &&
+            a.askingUnitPrice > 0
+        )
+      : undefined;
     const askShown = lastAskRow ? lastAskRow.askingUnitPrice : r.newAsk;
     const askVsMarketPct = lastAskRow
       ? ((lastAskRow.askingUnitPrice - r.marketUnitPrice) / r.marketUnitPrice) * 100
@@ -357,17 +295,13 @@ export default function PricingPanel({
       id="sector-pricing"
       className="scroll-mt-16 space-y-5 rounded-xl border border-card-border bg-card p-4 sm:p-6"
     >
-      {/* Header: title, active pill, ? tooltip, and restored Market price | Cost-plus switcher */}
+      {/* Header: title, current target and what it means */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-heading font-bold text-foreground">Pricing &amp; sales</h2>
             <span className="rounded-md border border-card-border bg-card-muted/60 px-2 py-0.5 text-body-sm font-medium text-muted">
-              {pricingMode === "costPlus"
-                ? `${costPlusText("costPlusMode")} · ${postureLabel(draft ?? 0.1)}`
-                : `${costPlusText("marketMode")} · ${draft == null ? "Auto" : postureLabel(draft)}${
-                    autoAboveMarket ? ` · ${Math.round(autoAskReading!.pct)}% above market` : ""
-                  }`}
+              {targetLabel(saved.target)}
             </span>
             <InfoTooltip
               width={290}
@@ -378,9 +312,7 @@ export default function PricingPanel({
               }
             >
               <p className="text-body-sm text-muted">
-                {pricingMode === "costPlus"
-                  ? costPlusText("explanation")
-                  : "Pick a 1-click Auto stance so your plant reprices itself while you are offline (up to 15%/turn), or override with a manual markup. Cheaper sellers fill first."}
+                Your target follows the market price each turn. Cheaper sellers find buyers first.
               </p>
             </InfoTooltip>
           </div>
@@ -412,34 +344,6 @@ export default function PricingPanel({
             </InfoTooltip>
           )}
         </div>
-
-        {showModeToggle && (
-          <div
-            className={`${PILL_TRACK} shrink-0 border border-card-border`}
-            aria-label="Pricing basis"
-          >
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => void save(draft, "market")}
-              aria-pressed={pricingMode === "market"}
-              className={`h-7 px-2.5 text-body-sm disabled:opacity-50 ${pillClass(pricingMode === "market")}`}
-            >
-              {costPlusText("marketMode")}
-            </button>
-            {canUseCostPlus && (
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => void save(draft != null && draft > 0 ? draft : 0.1, "costPlus")}
-                aria-pressed={pricingMode === "costPlus"}
-                className={`h-7 px-2.5 text-body-sm disabled:opacity-50 ${pillClass(pricingMode === "costPlus")}`}
-              >
-                {costPlusText("costPlusMode")}
-              </button>
-            )}
-          </div>
-        )}
       </div>
 
       {/* Operating loss banner */}
@@ -449,30 +353,14 @@ export default function PricingPanel({
           className="rounded-lg border border-warning/40 bg-warning/10 px-3.5 py-2.5 text-body-sm text-foreground"
         >
           <span className="font-semibold">Operating at a loss.</span>{" "}
-          {canUseCostPlus && pricingMode !== "costPlus" ? (
+          {ownSite > 0
+            ? `It hands ${Math.round(ownSite * 100)}% of its output to your other sites for free, so this is not its full worth to your company.`
+            : "Set a lowest price below to stop selling under cost, or raise your tolerance for cheaper inputs only."}
+          {isCeo && ownSite <= 0 && (
             <>
-              Switch to <span className="font-semibold">Cost-plus</span> above to quote above your
-              unit operating cost
-              {isCeo ? (
-                <>
-                  , or <span className="font-semibold">Mothball</span> this site from the Overview
-                  tab to stop cash burn while keeping capacity intact.
-                </>
-              ) : (
-                "."
-              )}
-            </>
-          ) : (
-            <>
-              Raising your ask above market price may leave output unsold if rivals are
-              oversupplying this market.
-              {isCeo ? (
-                <>
-                  {" "}
-                  <span className="font-semibold">Mothball</span> this site from the Overview tab to
-                  stop operating cash burn while keeping capacity intact.
-                </>
-              ) : null}
+              {" "}
+              You can also <span className="font-semibold">Mothball</span> it from the Overview tab.
+              It keeps its plants and stops spending.
             </>
           )}
         </div>
@@ -483,9 +371,7 @@ export default function PricingPanel({
         receipt={buildSectorWhyChangedReceipt({
           soldFraction: sold,
           operatingProfit,
-          pricingPosture: draft,
-          autoPricingStance: autoStance,
-          pricingMode,
+          pricingPosture: saved.target / 100,
           runFullToStockpile: stockpileEnabled,
           marketSupply: pricing.localMarketBalance?.supply ?? null,
           marketDemand: pricing.localMarketBalance?.demand ?? null,
@@ -493,96 +379,43 @@ export default function PricingPanel({
         })}
       />
 
-      {/* Posture / Markup buttons (1-click Once-a-Day Auto stances + manual overrides) */}
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-body-sm font-semibold uppercase tracking-wider text-muted">
-            {pricingMode === "costPlus" ? "Markup over last run's unit cost" : "Market posture"}
-          </p>
-          {message && (
-            <span
-              className={`text-body-sm font-medium ${isError ? "text-error" : "text-success"}`}
-              role="status"
-            >
-              {message}
-            </span>
-          )}
-        </div>
-
-        {pricingMode === "market" && (
-          <div className="space-y-1.5">
-            <p className="text-body-sm text-muted">
-              Set-and-forget Auto modes (reprices automatically every turn while you are away):
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {AUTO_PRICING_STANCES.map((stanceId) => {
-                const spec = AUTO_PRICING_STANCE_SPECS[stanceId];
-                const active = draft === null && autoStance === stanceId;
-                return (
-                  <button
-                    key={stanceId}
-                    type="button"
-                    disabled={saving}
-                    aria-pressed={active}
-                    onClick={() => void save(null, "market", stanceId)}
-                    title={spec.description}
-                    className={`h-8 rounded-md border px-3 text-body-sm font-semibold transition-colors disabled:opacity-50 ${
-                      active
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "border-card-border bg-background text-foreground hover:bg-card-elevated"
-                    }`}
-                  >
-                    {spec.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        <div className="flex flex-wrap gap-1.5">
-          {(pricingMode !== "costPlus" || canUseCostPlus) &&
-            (pricingMode === "costPlus" ? POSTURE_STEPS.filter((p) => p > 0) : POSTURE_STEPS).map(
-              (p) => {
-                const active = draft === p;
-                return (
-                  <button
-                    key={p}
-                    type="button"
-                    disabled={saving}
-                    aria-pressed={active}
-                    onClick={() => void save(p)}
-                    title={
-                      pricingMode === "costPlus"
-                        ? `Quote ${Math.round(p * 100)}% above your last settled operating cost per unit.`
-                        : p < 0
-                          ? "Undercut the market: thinner margin per unit, but your order book fills first."
-                          : p > 0
-                            ? "Premium: more revenue per unit sold, but rivals fill first so output can go unsold."
-                            : "Sell at the market price."
-                    }
-                    className={`h-8 rounded-md border px-2.5 text-body-sm font-medium tabular-nums transition-colors disabled:opacity-50 ${
-                      active
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "border-card-border bg-background text-foreground hover:bg-card-elevated"
-                    }`}
-                  >
-                    {postureLabel(p)}
-                  </button>
-                );
-              }
+      <div className="space-y-5">
+        <PricingSliders
+          value={draft}
+          saved={saved}
+          onChange={(patch) => {
+            setMessage("");
+            setDraft((current) => ({ ...current, ...patch }));
+          }}
+          good={
+            single
+              ? { ...single, usualPricePct: norm != null ? Math.round(norm * 100) : null }
+              : null
+          }
+          inputShare={pricing.inputShare ?? null}
+          disabled={saving}
+        />
+        {(moved.length > 0 || message) && (
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {message && (
+              <span
+                className={`text-body-sm font-medium ${isError ? "text-error" : "text-success"}`}
+                role="status"
+              >
+                {message}
+              </span>
             )}
-        </div>
-
-        {brandWarning && (
-          <p
-            className={`text-body-sm ${brandWarning === "gouge" ? "text-warning" : "text-muted"}`}
-            role="status"
-          >
-            {brandWarning === "gouge"
-              ? "This sharp price hike will damage brand loyalty."
-              : "Pricing away from your norm slows loyalty growth."}
-          </p>
+            {moved.length > 0 && (
+              <>
+                <SmallButton disabled={saving} onClick={() => setDraft(saved)}>
+                  Undo
+                </SmallButton>
+                <SmallButton tone="primary" disabled={saving} onClick={() => void save()}>
+                  {saving ? "Saving" : "Save pricing"}
+                </SmallButton>
+              </>
+            )}
+          </div>
         )}
 
         {/* Live 3-tile posture effect summary */}
@@ -663,59 +496,41 @@ export default function PricingPanel({
             </div>
 
             <div className="space-y-0.5 rounded-lg border border-card-border bg-background/50 p-3">
-              <span className="block text-body-sm text-muted">Queue &amp; brand loyalty</span>
-              <p className="text-body font-bold text-primary">{queueLoyaltyHeadline}</p>
-              <p className="text-body-sm text-muted">{queueLoyaltySub}</p>
+              <span className="block text-body-sm text-muted">Against rivals</span>
+              <p className="text-body font-bold text-primary">{queueHeadline}</p>
+              <p className="text-body-sm text-muted">{queueSub}</p>
             </div>
           </div>
         )}
 
-        {/* Contextual warning callout when Cost-plus sits far below market or premium cuts profit */}
         {projection &&
-          pricingMode === "costPlus" &&
-          projection.avgPriceRatio < 0.75 &&
-          projection.profitDiff < -1 && (
-            <div className="rounded-lg border border-warning/40 bg-warning/10 px-3.5 py-2.5 text-body-sm text-foreground">
-              <span className="font-semibold">Below market price:</span> Your unit operating cost is
-              well under today&apos;s market price, so Cost-plus leaves{" "}
-              <span className="font-semibold tabular-nums">
-                {formatAmount(Math.abs(projection.profitDiff))}/turn
-              </span>{" "}
-              on the table compared with Market price.
-            </div>
-          )}
-        {projection &&
-          pricingMode === "market" &&
-          draft != null &&
-          draft > 0 &&
+          priceRatio > 1 &&
           projection.unitsDiff < -0.5 &&
           projection.profitDiff < -1 && (
             <div className="rounded-lg border border-warning/40 bg-warning/10 px-3.5 py-2.5 text-body-sm text-foreground">
-              <span className="font-semibold">Higher ask loses volume:</span> Charging{" "}
-              {postureLabel(draft)} shifts buyers toward cheaper rivals, cutting estimated sales by{" "}
+              <span className="font-semibold">A higher price loses sales:</span> buyers move to
+              cheaper rivals, cutting estimated sales by{" "}
               <span className="font-semibold tabular-nums">
                 {fmtUnits(Math.abs(projection.unitsDiff))} u
               </span>{" "}
-              and lowering profit by{" "}
+              and profit by{" "}
               <span className="font-semibold tabular-nums">
                 {formatAmount(Math.abs(projection.profitDiff))}/turn
               </span>
               .
             </div>
           )}
-        {autoAboveMarket && (
+        {askedOverTarget && lastAsk && (
           <div
-            data-testid="pricing-auto-above-market"
+            data-testid="pricing-asked-over-target"
             className="rounded-lg border border-warning/40 bg-warning/10 px-3.5 py-2.5 text-body-sm text-foreground"
           >
-            <span className="font-semibold">Auto ask is above market:</span> You asked{" "}
-            <span className="font-semibold tabular-nums">{formatPrice(autoAskReading!.ask)}</span>{" "}
+            <span className="font-semibold">Last turn&apos;s price was above your target:</span> you
+            asked <span className="font-semibold tabular-nums">{formatPrice(lastAsk.ask)}</span>{" "}
             while buyers here paid{" "}
-            <span className="font-semibold tabular-nums">
-              {formatPrice(autoAskReading!.market)}
-            </span>{" "}
-            on average ({fmtPctSigned(autoAskReading!.pct)}). Cheaper sellers fill first, so your
-            output can go unsold. Choose a posture below 0% to fill first.
+            <span className="font-semibold tabular-nums">{formatPrice(lastAsk.market)}</span> on
+            average ({fmtPctSigned(lastAsk.pct)}). A price moves a few percent a turn, so it is
+            still catching up with a falling market. A lower target sells more now.
           </div>
         )}
       </div>
@@ -861,13 +676,13 @@ export default function PricingPanel({
                       </span>
                     </>
                   )}
-                  {a.costPlus && (
+                  {a.priceFloor && (
                     <span className="block text-muted">
-                      {a.costPlus.unitCost == null
-                        ? "Cost-plus: no settled run to price from yet, so this ask used the market price."
-                        : a.costPlus.capped
-                          ? `Cost-plus: ${formatPrice(a.costPlus.unitCost)} unit cost plus ${Math.round(a.costPlus.markup * 100)}% hit the price ceiling.`
-                          : `Cost-plus: ${formatPrice(a.costPlus.unitCost)} unit cost plus ${Math.round(a.costPlus.markup * 100)}% = ${formatPrice(a.costPlus.unitCost * (1 + a.costPlus.markup))}.`}
+                      {a.priceFloor.unitCost == null
+                        ? "Your lowest price starts after the first run, once there is a cost to go by."
+                        : a.priceFloor.held
+                          ? `Held at your lowest price: ${formatPrice(a.priceFloor.unitCost)} to make${a.priceFloor.markup > 0 ? ` plus ${Math.round(a.priceFloor.markup * 100)}%` : ""}.`
+                          : `Above your lowest price of ${formatPrice(a.priceFloor.unitCost * (1 + a.priceFloor.markup))}.`}
                     </span>
                   )}
                 </span>
@@ -901,11 +716,11 @@ export default function PricingPanel({
               {pricing.effectivePosture != null && (
                 <>
                   {" "}
-                  Effective posture used:{" "}
+                  Price used:{" "}
                   <span className="font-medium tabular-nums text-foreground">
-                    {postureLabel(pricing.effectivePosture)}
+                    {targetLabel(Math.round(pricing.effectivePosture * 100))}
                   </span>
-                  {pricing.posture == null ? " (automatic)" : ""}.
+                  .
                 </>
               )}
             </p>

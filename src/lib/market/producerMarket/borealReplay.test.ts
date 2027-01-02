@@ -7,7 +7,7 @@ import { producerInputBidLimit } from "./inputBidRules";
  * - Canada has cheap domestic surplus oil (100/unit) while world oil trades at 500/unit.
  * - Initial CA freight reference is depressed (3,750/TEU) while Boreal's full cost is higher.
  * - Pass criteria: Boreal buys domestic Canadian oil first (homeCountryFirst), sells near
- *   full nameplate volume (>= 95% of 100 TEU) at Cost-Plus +5% without buyer bid caps
+ *   full nameplate volume (>= 95% of 100 TEU) with a lowest price of cost plus 5% without buyer bid caps
  *   blocking the trade, and earns positive operating profit without shrinking output.
  */
 describe("Boreal Freight Ontario replay gate", () => {
@@ -44,12 +44,13 @@ describe("Boreal Freight Ontario replay gate", () => {
           commodity: "freight",
           unitsPerOutput: 1,
           book: "country:CA",
-          policy: { kind: "costPlus", markup: 0.05 },
+          policy: { kind: "automatic", targetMarkup: 0 },
+          floorMarkup: 0.05,
           referenceUnitPrice: caFreightRef,
           storable: false,
         },
       ],
-      costPlusUnitCostByOutput: { "freight|country:CA": 4000 },
+      unitCostByOutput: { "freight|country:CA": 4000 },
       inputStock: [],
       outputStock: [],
     };
@@ -119,7 +120,7 @@ describe("Boreal Freight Ontario replay gate", () => {
     expect(receipt.soldUnits).toBeGreaterThanOrEqual(95);
     // 2. Bought domestic Canadian oil at 100/unit (500 units * 100 = 50,000), not 500/unit world oil
     expect(receipt.inputsConsumed).toBeCloseTo(50_000, 2);
-    // 3. Positive operating profit at Cost-Plus +5%
+    // 3. Positive operating profit with a lowest price of cost plus 5%
     expect(receipt.revenue).toBeGreaterThan(400_000);
     expect(receipt.profit).toBeGreaterThan(0);
   });

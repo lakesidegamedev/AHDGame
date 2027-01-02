@@ -286,13 +286,12 @@ export interface CapitalData {
 }
 
 export interface PricingData {
-  costPlusEnabled?: boolean;
-  costPlusReady?: boolean;
-  pricingMode?: "market" | "costPlus";
-  /** CEO-posted posture (−0.5…+1.0) or null = automatic. */
+  /** Price target against the market (-0.5 to 1); null is the market price. */
   posture: number | null;
-  /** Set-and-forget automatic pricing stance when posture is null. */
-  autoPricingStance?: import("@/lib/market/costPlusPricing/autoPricingStance").AutoPricingStance;
+  /** Every price control, for viewers who may change them. */
+  setting?: import("@/lib/corporations/rules/controlPanel").PricingSetting;
+  /** Share of last turn's sales that went on inputs, goods given to own sites included. */
+  inputShare?: number | null;
   /**
    * Posture the legacy market pass used last turn (auto sectors included).
    * Null for a plant with a funded sale record, which sells at its asking price.
@@ -313,8 +312,8 @@ export interface PricingData {
     soldUnits?: number;
     unitCost?: number | null;
     bookDemandRatio?: number | null;
-    /** Cost-plus basis of the ask; no unitCost = no cost history, so it asked the market. */
-    costPlus?: { markup: number; unitCost?: number; capped?: true };
+    /** The owner's lowest price, and whether it held the ask up. No unitCost = no cost recorded yet. */
+    priceFloor?: { markup: number; unitCost?: number; held?: true };
   }[];
   /** Share of output that found a buyer last turn. */
   soldFraction: number | null;

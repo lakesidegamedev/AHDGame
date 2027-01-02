@@ -3,8 +3,6 @@
  * corporate sectors and national macro metrics (zero economics jargon).
  */
 
-import type { AutoPricingStance } from "@/lib/market/costPlusPricing/autoPricingStance";
-import { AUTO_PRICING_STANCE_SPECS } from "@/lib/market/costPlusPricing/autoPricingStance";
 import { assessMonopolyEconomics } from "@/lib/corporations/rules/monopolyEconomics";
 
 export type ReceiptTone = "positive" | "negative" | "neutral";
@@ -34,12 +32,8 @@ export interface SectorReceiptInput {
   soldFraction?: number | null;
   /** Operating profit (or null if unknown). */
   operatingProfit?: number | null;
-  /** Manual posture (e.g. -0.1, 0.15) or null when on Auto. */
+  /** Price target against the market (-0.1 is 10% below). */
   pricingPosture?: number | null;
-  /** Active auto-pricing stance when pricingPosture is null. */
-  autoPricingStance?: AutoPricingStance | null;
-  /** Pricing mode ("market" | "costPlus"). */
-  pricingMode?: "market" | "costPlus";
   /** True when plant is deliberately stockpiling output. */
   runFullToStockpile?: boolean;
   /** Optional debt-to-equity or debt-to-assets stress ratio (>1.5 stretched, >3 takeover risk). */
@@ -127,7 +121,7 @@ export function buildSectorWhyChangedReceipt(input: SectorReceiptInput): WhyChan
       drivers.push({
         label: "Operating at a loss",
         detail:
-          "Input + wage costs exceeded sales revenue. Switch to Cost-plus, lower overhead, or cut output.",
+          "Inputs and wages cost more than the sales brought in. Set a lowest price, pay less for inputs, or make less.",
         tone: "negative",
         weight: 110,
       });
@@ -141,38 +135,26 @@ export function buildSectorWhyChangedReceipt(input: SectorReceiptInput): WhyChan
     }
   }
 
-  // 3. Pricing mode / stance driver
-  if (input.pricingMode === "costPlus") {
-    const pct = Math.round((input.pricingPosture ?? 0) * 100);
-    drivers.push({
-      label: "Cost-plus pricing active",
-      detail: `Asking ${pct >= 0 ? "+" : ""}${pct}% above last run's unit cost to protect margins.`,
-      tone: "neutral",
-      weight: 55,
-    });
-  } else if (input.pricingPosture == null) {
-    const stance = input.autoPricingStance ?? "balanced";
-    const spec = AUTO_PRICING_STANCE_SPECS[stance];
-    drivers.push({
-      label: spec.label,
-      detail: spec.description,
-      tone: "positive",
-      weight: 50,
-    });
-  } else {
-    const pct = Math.round(input.pricingPosture * 100);
-    drivers.push({
-      label: `Manual price (${pct > 0 ? "+" : ""}${pct}% vs market)`,
-      detail:
-        pct < 0
-          ? "Undercutting rivals to sell out first at thinner margin per unit."
-          : pct > 0
-            ? "Charging above market for higher margin per unit (risks losing volume to cheaper rivals)."
-            : "Pinned to the market average price.",
-      tone: "neutral",
-      weight: 52,
-    });
-  }
+  // 3. Price target
+  const pct = Math.round((input.pricingPosture ?? 0) * 100);
+  drivers.push(
+    pct === 0
+      ? {
+          label: "Selling at the market price",
+          detail: "The price follows the market each turn.",
+          tone: "neutral",
+          weight: 50,
+        }
+      : {
+          label: `Selling ${Math.abs(pct)}% ${pct > 0 ? "above" : "below"} the market`,
+          detail:
+            pct < 0
+              ? "You sell before rivals who ask more, and earn less on each unit."
+              : "You earn more on each unit, and cheaper rivals sell before you.",
+          tone: "neutral",
+          weight: 52,
+        }
+  );
 
   // 4. Stockpile & Monopoly context
   if (input.runFullToStockpile) {
@@ -221,7 +203,7 @@ export function buildSectorWhyChangedReceipt(input: SectorReceiptInput): WhyChan
       : typeof input.soldFraction === "number" && input.soldFraction >= 0.98
         ? "Strong demand: your plant sold out last turn."
         : typeof input.soldFraction === "number" && input.soldFraction < 0.75
-          ? "Leftover stock: undercut rivals or let Smart Market auto-adjust."
+          ? "Leftover stock: a lower price target or less output would clear it."
           : "Steady operations: top drivers from last turn.";
 
   return {

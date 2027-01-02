@@ -1,14 +1,5 @@
-/**
- * @vitest-environment happy-dom
- *
- * Ticket #1237: the CEO budget panel used Number() on typed budget drafts, so a
- * long digit string silently became a 1e+278 float, and the overhead cap was
- * Infinity for a zero-revenue corp, so nothing in the UI stopped committing it.
- * The server now rejects positive overhead at zero revenue; the panel must
- * surface the same rule and never emit scientific-notation budget garbage.
- */
-import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import { useState } from "react";
+/** @vitest-environment happy-dom */
+import { describe, expect, it, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import CeoBudgetPanel, { parseDisplayDigits } from "./CeoBudgetPanel";
 
@@ -68,7 +59,6 @@ function renderBudget(
   overrides: {
     corporation?: Record<string, unknown>;
     financials?: Record<string, unknown>;
-    onSaveSettings?: () => void;
     corpId?: string;
     myCharacterId?: string | null;
     onOpenBoard?: (sub: "seats" | "director") => void;
@@ -77,93 +67,28 @@ function renderBudget(
 ) {
   const corporation = { ...baseCorporation, ...(overrides.corporation ?? {}) } as never;
   const financials = { ...baseFinancials, ...(overrides.financials ?? {}) } as never;
-  const stored = { ...baseCorporation, ...(overrides.corporation ?? {}) };
-
-  // Stateful harness: the real parent re-renders with the new edit strings when
-  // the setters fire, and the cap/save logic reads those props.
-  function Harness() {
-    const [marketing, setMarketing] = useState(String(stored.marketingBudget));
-    const [logistics, setLogistics] = useState(String(stored.logisticsBudget));
-    const [rd, setRd] = useState(String(stored.rdBudget));
-    return (
-      <CeoBudgetPanel
-        corporation={corporation}
-        financials={financials}
-        sectorCount={0}
-        editMarketingBudget={marketing}
-        setEditMarketingBudget={setMarketing}
-        editLogisticsBudget={logistics}
-        setEditLogisticsBudget={setLogistics}
-        editRdBudget={rd}
-        setEditRdBudget={setRd}
-        saving={false}
-        onSaveSettings={overrides.onSaveSettings ?? vi.fn()}
-        corpId={overrides.corpId}
-        myCharacterId={overrides.myCharacterId}
-        onOpenBoard={overrides.onOpenBoard}
-        onRefresh={overrides.onRefresh}
-      />
-    );
-  }
-  render(<Harness />);
+  render(
+    <CeoBudgetPanel
+      corporation={corporation}
+      financials={financials}
+      sectorCount={0}
+      corpId={overrides.corpId}
+      myCharacterId={overrides.myCharacterId}
+      onOpenBoard={overrides.onOpenBoard}
+      onRefresh={overrides.onRefresh}
+    />
+  );
 }
 
-function logisticsInput(): HTMLInputElement {
-  return screen.getByLabelText("Logistics budget /turn") as HTMLInputElement;
-}
-
-function typeInto(input: HTMLInputElement, value: string) {
-  fireEvent.focus(input);
-  fireEvent.change(input, { target: { value } });
-  fireEvent.blur(input);
-}
-
-function saveButton(): HTMLButtonElement {
-  return screen.getByText("Save budgets").closest("button") as HTMLButtonElement;
-}
-
-describe("CeoBudgetPanel: zero-revenue overhead rule (ticket #1237)", () => {
-  beforeEach(() => vi.clearAllMocks());
-
-  it("disables Save when a zero-revenue corp has a positive budget", () => {
-    renderBudget({ financials: { totalRevenue: 0 } });
-    typeInto(logisticsInput(), "5000");
-    expect(saveButton().disabled).toBe(true);
-  });
-
-  it("keeps Save enabled for a zero-revenue corp with all-zero budgets", () => {
-    renderBudget({ financials: { totalRevenue: 0 } });
-    expect(saveButton().disabled).toBe(false);
-  });
-
-  it("keeps Save enabled when a zero-revenue corp lowers a leftover budget", () => {
-    // Leftover budgets from when the corp had revenue: lowering them must stay
-    // possible (the server allows non-worsening saves).
+describe("CeoBudgetPanel: budgets are set on the controls above", () => {
+  it("shows each budget as a cost with no input of its own", () => {
     renderBudget({
-      corporation: { logisticsBudget: 5_000 },
-      financials: { totalRevenue: 0 },
+      corporation: { logisticsBudget: 2_400 },
+      financials: { totalRevenue: 100_000 },
     });
-    typeInto(logisticsInput(), "1");
-    expect(saveButton().disabled).toBe(false);
-  });
-
-  it("allows positive budgets within the 150% ceiling when revenue exists", () => {
-    // Turn view: 500/turn = 12,000/day against a 10,000/day revenue ceiling (15,000).
-    renderBudget({ financials: { totalRevenue: 10_000 } });
-    typeInto(logisticsInput(), "500");
-    expect(saveButton().disabled).toBe(false);
-  });
-
-  it("clamps a 279-digit typed budget instead of emitting a 1e+278 float", () => {
-    renderBudget({ financials: { totalRevenue: 0 } });
-    const input = logisticsInput();
-    typeInto(input, "2".padEnd(279, "7"));
-    // After commit the input re-displays the daily rate scaled back to the
-    // period view. The regression was Number("2".padEnd(279,"7")) becoming a
-    // 1e+278 float; the clamp keeps the committed figure in integer territory.
-    expect(input.value).toMatch(/^\d+$/);
-    expect(input.value).not.toMatch(/e\+/i);
-    expect(Number(input.value)).toBeLessThanOrEqual(Number.MAX_SAFE_INTEGER + 1);
+    expect(screen.queryByLabelText("Logistics budget /turn")).toBeNull();
+    expect(screen.queryByText("Save budgets")).toBeNull();
+    expect(screen.getAllByText("($100)").length).toBeGreaterThan(0);
   });
 });
 
@@ -284,73 +209,50 @@ describe("CeoBudgetPanel: owner-CEO sets own salary (ticket #2063)", () => {
     expect(onRefresh).toHaveBeenCalled();
   });
 
-  it("counts a salary edit in Change from edits and saves it with Save budgets (ticket #2078)", async () => {
-    const posts: Array<{ url: string; body: Record<string, unknown> }> = [];
-    stubBoard(ownerBoard, (url, body) => posts.push({ url, body }));
-    const onSaveSettings = vi.fn();
-    renderBudget({
-      corpId: "1922",
-      myCharacterId: "me",
-      corporation: { ceoSalary: 240 },
-      financials: { totalRevenue: 100_000, operatingIncome: 24_000 },
-      onSaveSettings,
-    });
-    const input = (await screen.findByLabelText(/CEO salary budget/)) as HTMLInputElement;
-    expect(screen.queryByText("Change from edits")).toBeNull();
-    // 400/turn = 9,600/day against 240/day stored.
-    fireEvent.focus(input);
-    fireEvent.change(input, { target: { value: "400" } });
-    expect(screen.getByText("Change from edits")).toBeTruthy();
-    fireEvent.click(screen.getByText("Save budgets").closest("button") as HTMLButtonElement);
-    await waitFor(() => expect(onSaveSettings).toHaveBeenCalledTimes(1));
-    expect(posts).toHaveLength(1);
-    expect(posts[0]!.url).toBe("/api/corporations/1922/board");
-    expect(posts[0]!.body).toEqual({ action: "approve_ceo_compensation", salary: 9_600 });
-  });
-
-  it("does not report budgets saved when the salary save is refused", async () => {
-    let postCount = 0;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (_url: string, init?: RequestInit) => {
-        if (init?.method === "POST") {
-          postCount++;
-          return { ok: false, json: async () => ({ error: "Forbidden" }) };
-        }
-        return { ok: true, json: async () => ownerBoard };
-      })
-    );
-    const onSaveSettings = vi.fn();
-    renderBudget({
-      corpId: "1922",
-      myCharacterId: "me",
-      corporation: { ceoSalary: 240 },
-      financials: { totalRevenue: 100_000 },
-      onSaveSettings,
-    });
-    const input = (await screen.findByLabelText(/CEO salary budget/)) as HTMLInputElement;
-    fireEvent.focus(input);
-    fireEvent.change(input, { target: { value: "400" } });
-    fireEvent.click(screen.getByText("Save budgets").closest("button") as HTMLButtonElement);
-    await waitFor(() => expect(postCount).toBe(1));
-    expect(onSaveSettings).not.toHaveBeenCalled();
-  });
-
-  it("drops a pending salary edit on Reset", async () => {
+  it("counts an unsaved salary in the projected operating income", async () => {
     stubBoard(ownerBoard);
     renderBudget({
       corpId: "1922",
       myCharacterId: "me",
       corporation: { ceoSalary: 240 },
-      financials: { totalRevenue: 100_000 },
+      financials: { totalRevenue: 100_000, operatingIncome: 24_000 },
     });
-    const input = (await screen.findByLabelText(/CEO salary budget/)) as HTMLInputElement;
+    const input = (await screen.findByLabelText("CEO salary budget", {
+      exact: false,
+    })) as HTMLInputElement;
+    const save = () => screen.getByRole("button", { name: "Save salary" }) as HTMLButtonElement;
+    expect(save().disabled).toBe(true);
     fireEvent.focus(input);
     fireEvent.change(input, { target: { value: "400" } });
-    expect(screen.getByText("Change from edits")).toBeTruthy();
-    fireEvent.click(screen.getByText("Reset"));
-    expect(screen.queryByText("Change from edits")).toBeNull();
-    expect(input.value).toBe("10");
+    expect(save().disabled).toBe(false);
+    expect(screen.getByText("Projected with your unsaved salary")).toBeTruthy();
+    // 1000/turn saved, less the 390/turn the edit adds.
+    expect(screen.getByText("+$610")).toBeTruthy();
+  });
+
+  it("says why a refused salary was not saved", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) =>
+        init?.method === "POST"
+          ? { ok: false, json: async () => ({ error: "Forbidden" }) }
+          : { ok: true, json: async () => ownerBoard }
+      )
+    );
+    const onRefresh = vi.fn();
+    renderBudget({
+      corpId: "1922",
+      myCharacterId: "me",
+      corporation: { ceoSalary: 240 },
+      financials: { totalRevenue: 100_000 },
+      onRefresh,
+    });
+    const input = await screen.findByLabelText("CEO salary budget", { exact: false });
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: "400" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save salary" }));
+    await waitFor(() => expect(screen.getByText("Forbidden")).toBeTruthy());
+    expect(onRefresh).not.toHaveBeenCalled();
   });
 
   it("keeps the board-chair route and no input when the corporation has a board", async () => {
@@ -409,36 +311,6 @@ describe("CeoBudgetPanel: R&D with a product in development", () => {
   });
 });
 
-describe("CeoBudgetPanel: editing in place", () => {
-  it("shows the operating-income change of an unsaved edit, and Reset drops it", () => {
-    renderBudget({ financials: { totalRevenue: 100_000, operatingIncome: 24_000 } });
-    expect(screen.queryByText("Change from edits")).toBeNull();
-    expect(screen.queryByText("Projected with unsaved budget edits")).toBeNull();
-    typeInto(logisticsInput(), "100");
-    expect(screen.getByText("Change from edits")).toBeTruthy();
-    // 100/turn is 2,400/day of new overhead, shown back per turn.
-    expect(screen.getByText("-$100")).toBeTruthy();
-    // Operating income foots live: 1000/turn saved - 100/turn draft = +900/turn.
-    expect(screen.getByText("+$900")).toBeTruthy();
-    expect(screen.getByText("Projected with unsaved budget edits")).toBeTruthy();
-    fireEvent.click(screen.getByText("Reset"));
-    expect(screen.queryByText("Change from edits")).toBeNull();
-    expect(screen.queryByText("Projected with unsaved budget edits")).toBeNull();
-    expect(logisticsInput().value).toBe("0");
-  });
-
-  it("commits pending drafts before saving", () => {
-    const onSaveSettings = vi.fn();
-    renderBudget({ financials: { totalRevenue: 100_000 }, onSaveSettings });
-    const input = logisticsInput();
-    fireEvent.focus(input);
-    fireEvent.change(input, { target: { value: "250" } });
-    fireEvent.click(screen.getByText("Save budgets"));
-    expect(onSaveSettings).toHaveBeenCalledTimes(1);
-    expect(input.value).toBe("250");
-  });
-});
-
 describe("parseDisplayDigits", () => {
   it("strips non-digits and clamps to the safe integer range", () => {
     expect(parseDisplayDigits("1,234")).toBe(1234);
@@ -448,9 +320,11 @@ describe("parseDisplayDigits", () => {
 });
 
 describe("CeoBudgetPanel: autopilot note", () => {
-  it("tells the CEO budgets reset each turn while autopilot is on", () => {
+  it("tells the CEO autopilot sets the budgets while it is on", () => {
     renderBudget({ corporation: { autopilot: { enabledTurn: 1, advisories: [] } } });
-    expect(screen.getByTestId("budget-autopilot-note").textContent).toMatch(/reset on the next/);
+    expect(screen.getByTestId("budget-autopilot-note").textContent).toContain(
+      "Autopilot sets these budgets every turn"
+    );
   });
 
   it("states the rule and the last budget change autopilot made", () => {
@@ -482,7 +356,6 @@ describe("CeoBudgetPanel: currency symbol", () => {
   it("no ₳ rendered when the payload has no currency code", () => {
     renderBudget({ corporation: { liquidCurrencyCode: undefined, countryId: "UK" } });
     expect(document.body.textContent).not.toContain("₳");
-    expect(screen.getAllByText("£").length).toBeGreaterThan(0);
   });
 
   it("falls back to the game dollar, never ₳, with neither code nor country", () => {

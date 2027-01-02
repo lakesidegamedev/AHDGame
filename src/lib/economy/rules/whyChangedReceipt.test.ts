@@ -11,7 +11,6 @@ describe("whyChangedReceipt", () => {
       soldFraction: 0.55,
       operatingProfit: -250_000,
       pricingPosture: null,
-      autoPricingStance: "undercut",
       leverageRatio: 3.4,
       runFullToStockpile: true,
     });

@@ -72,6 +72,7 @@ export function industryConversionFields(
     buildQueue: rescaleBuildQueueForStrategyChange(from.buildQueue ?? [], ratio),
     // Old products' asking policies do not apply to the new outputs.
     producerQuotes: {},
+    goodPricing: {},
   };
   const opex = rescaleOtherOpexAnchorForRetool(from.otherOpexPerUnitAnchor, ratio);
   if (opex != null) set.otherOpexPerUnitAnchor = opex;

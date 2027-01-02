@@ -42,8 +42,8 @@ import { bookKey } from "./bookKey";
 import type { FundedCountryBookRow } from "./fundedBookRules";
 
 /**
- * Every producer sells delivered units at its posted price. Manual, cost-plus
- * and automatic quotes share the same funded order book and trade receipts.
+ * Every producer sells delivered units at its posted price. Manual and
+ * automatic quotes share the same funded order book and trade receipts.
  */
 
 export interface MarketAccount {

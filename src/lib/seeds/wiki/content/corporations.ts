@@ -7,7 +7,7 @@ The first real decision you make as CEO is which industry to commit to, because 
 
 ## Each turn, from plants to dividends
 
-Each turn, your plants produce goods, the goods compete for buyers at your pricing posture, and what sells becomes revenue. Margin modifiers (type match, location, state conditions, size) turn revenue into profit. Your overhead budgets and CEO salary are costs taken before tax, so profit is what remains after them; profit then pays tax, and dividends come out of what is left. What is left builds your treasury, and your treasury, plants, earnings and debt set your share price.
+Each turn, your plants produce goods, the goods compete for buyers at your chosen price, and what sells becomes revenue. Margin modifiers (type match, location, state conditions, size) turn revenue into profit. Your overhead budgets and CEO salary are costs taken before tax, so profit is what remains after them; profit then pays tax, and dividends come out of what is left. What is left builds your treasury, and your treasury, plants, earnings and debt set your share price.
 
 You grow by building plants, or by **attacking** a rival's sector to take whole plants off it. Marketing Strength decides those fights.
 
@@ -37,7 +37,7 @@ The numbers that matter most, in one place:
 Every turn, the game processes each corporation through these phases:
 
 1. **Production.** Inputs gate throughput and capacity gates output, so what you can physically make is settled first (see [Running a Corporation under the Plants System](/wiki/plants-corp-guide))
-2. **Clearing.** Your output is posted at your pricing posture and competes for real buyers: a loyal-customer share first, then cheapest first (see [Market System: A Player's Guide](/wiki/market-system-guide)). What doesn't sell doesn't earn
+2. **Clearing.** Your output is posted at your chosen price and competes for real buyers: a loyal-customer share first, then cheapest first (see [Market System: A Player's Guide](/wiki/market-system-guide)). What doesn't sell doesn't earn
 3. **Revenue and margin.** Realized revenue is set from what actually sold, then the effective margin applies every modifier below
 4. **Capital.** Capacity depreciates, and any build orders that have come due are delivered
 5. **Reputation.** [Brand loyalty](/wiki/brand-loyalty) updates from this turn's pricing and delivery, and [output quality](/wiki/output-quality) from your research, wages, inputs and operations
@@ -564,7 +564,7 @@ There is no single winning build, but a company in good shape usually clears the
 | Test | Healthy sign | What to do if it fails |
 | --- | --- | --- |
 | Margin | Positive after tax and overhead for several turns | Check the margin breakdown before adding capacity. A commodity input or a size charge is usually the cause. |
-| Fill | Most of what you produce is selling | Lower price posture, retool to a scarcer output, or stop building into a glut. |
+| Fill | Most of what you produce is selling | Lower your price target, retool to a scarcer output, or stop building into a glut. |
 | Cash | More than a few turns of operating cost | Cut overhead, pause growth, fundraise, or use a corporate bond only if the project pays it back. |
 | Debt | Debt is tied to assets that earn | Construction debt is fine if the plant will sell; debt for losses is not. |
 | Sectors | Mostly primary or secondary type | Off-type sectors lose 15 margin points. Sell them, retool, or accept them as a deliberate diversification. |

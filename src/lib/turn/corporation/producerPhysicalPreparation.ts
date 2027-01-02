@@ -6,7 +6,7 @@ import {
   type SectorTurnSharedCache,
 } from "./sectorTurnSharedCache";
 import { STORE_THROUGHPUT_BASIS } from "@/lib/stores/rules/storeRules";
-import { costPlusUnitCosts } from "@/lib/market/costPlusPricing/rules";
+import { runUnitCosts } from "@/lib/market/sellerPricing/rules";
 import { assessMonopolyEconomics } from "@/lib/corporations/rules/monopolyEconomics";
 import { RD_INNOVATION_SCORE_THRESHOLD } from "@/lib/constants/corporations";
 import { legacyTechContextFromLookups } from "./sectorTurn/legacyTechContext";
@@ -1036,14 +1036,14 @@ export function prepareProducerPhysicalSector(input: {
     plan.recentAskByOutput = recentAskByOutput ?? EMPTY_OUTPUT_HISTORY;
   if (askBracketByOutput) plan.askBracketByOutput = askBracketByOutput;
   if (recentOfferedByOutput) plan.recentOfferedByOutput = recentOfferedByOutput;
-  // Cost-plus asks price off last run's full operating cost per unit made.
-  let hasCostPlus = false;
+  // A price floor reads last run's full operating cost per unit made.
+  let hasFloor = false;
   for (let i = 0; i < plan.outputs.length; i++)
-    if (plan.outputs[i].policy.kind === "costPlus") {
-      hasCostPlus = true;
+    if (plan.outputs[i].floorMarkup !== undefined) {
+      hasFloor = true;
       break;
     }
-  if (hasCostPlus) {
+  if (hasFloor) {
     const last = sector.producerSettlement;
     if (last && last.turn === openingTurn) {
       const pnl = sector.plantsPnl;
@@ -1066,8 +1066,8 @@ export function prepareProducerPhysicalSector(input: {
             Math.max(0, -revEff)) *
           dailyToAnchorTurn;
       }
-      const costs = costPlusUnitCosts({ receipt: last, extraFixedCost, outputs: plan.outputs });
-      if (Object.keys(costs).length) plan.costPlusUnitCostByOutput = costs;
+      const costs = runUnitCosts({ receipt: last, extraFixedCost, outputs: plan.outputs });
+      if (Object.keys(costs).length) plan.unitCostByOutput = costs;
     }
   }
   const nominalDaily = plan.capacityUnits * TURNS_PER_DAY * baseRecipe.nominalAnchorPerCapacityUnit;
@@ -1463,11 +1463,8 @@ export function prepareProducerPhysicalSector(input: {
       plan.outputStock = remapProducerStockBooks(plan.outputStock, (book, commodity) =>
         shadowBook(book, commodity, countryId)
       );
-    if (plan.costPlusUnitCostByOutput)
-      plan.costPlusUnitCostByOutput = remapShadowLaneRecord(
-        plan.costPlusUnitCostByOutput,
-        countryId
-      );
+    if (plan.unitCostByOutput)
+      plan.unitCostByOutput = remapShadowLaneRecord(plan.unitCostByOutput, countryId);
   }
   return {
     prepared,

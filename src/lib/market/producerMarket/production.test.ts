@@ -574,7 +574,7 @@ describe("receipt-backed production", () => {
               unitsPerOutput: 0,
               referenceUnitPrice: 9,
               retainedUnitCost: 2,
-              policy: { kind: "costPlus", markup: 0.5 },
+              policy: { kind: "manual", unitPrice: 3 },
               storable: true,
             },
           ],
@@ -608,7 +608,7 @@ describe("receipt-backed production", () => {
     expect(result.accounts.find((account) => account.id === "households")?.cash).toBe(991);
   });
 
-  it("does not invent a retained unit cost for cost-plus pricing", () => {
+  it("does not invent a retained unit cost for a lowest price", () => {
     const producer = plant({
       capacityUnits: 0,
       outputs: [
@@ -617,25 +617,17 @@ describe("receipt-backed production", () => {
           book: "world",
           unitsPerOutput: 0,
           referenceUnitPrice: 9,
-          policy: { kind: "costPlus", markup: 0.5 },
+          policy: { kind: "manual", unitPrice: 3 },
+          floorMarkup: 0.5,
           storable: true,
         },
       ],
       outputStock: [{ commodity: "steel", book: "world", units: 5 }],
     });
-    expect(() => advanceProducerEconomy({ turn: 1, accounts, producers: [producer] })).toThrow(
-      "recorded unit cost"
-    );
-    const manual = {
-      ...producer,
-      outputs: producer.outputs.map((output) => ({
-        ...output,
-        policy: { kind: "manual" as const, unitPrice: 3 },
-      })),
-    };
-    expect(
-      advanceProducerEconomy({ turn: 1, accounts, producers: [manual] }).producers[0].outputStock[0]
-    ).not.toHaveProperty("quoteUnitCost");
+    const [result] = advanceProducerEconomy({ turn: 1, accounts, producers: [producer] }).producers;
+    expect(result.outputStock[0]).not.toHaveProperty("quoteUnitCost");
+    expect(result.products[0]).toMatchObject({ askingUnitPrice: 3, priceFloor: { markup: 0.5 } });
+    expect(result.products[0].priceFloor).not.toHaveProperty("unitCost");
   });
 
   it("records actual production expense as a quote memo without recognizing another stock asset", () => {
@@ -1586,15 +1578,13 @@ describe("receipt-backed production", () => {
     ).toBeCloseTo(3.3);
   });
 
-  it("posts a cost-plus ask at unit cost times markup, without markdown or bracket", () => {
+  describe("the owner's lowest price and tolerance for unsold stock", () => {
     const lane = "advertising|world";
+    /** A seller carrying a pile of stock after a slow turn, so the market rule marks its price down. */
     const run = (
-      unitCost: number | undefined,
-      markup = 0.1,
-      policy: { kind: "costPlus"; markup: number } | { kind: "automatic"; targetMarkup: 0 } = {
-        kind: "costPlus",
-        markup,
-      }
+      owner: { floorMarkup?: number; holdTurns?: number } = {},
+      unitCost?: number,
+      targetMarkup = 0
     ) =>
       advanceProducerEconomy({
         turn: 2,
@@ -1608,25 +1598,17 @@ describe("receipt-backed production", () => {
                 commodity: "advertising",
                 book: "world",
                 unitsPerOutput: 1,
-                policy,
+                policy: { kind: "automatic", targetMarkup },
                 referenceUnitPrice: 10,
                 storable: true,
+                ...owner,
               },
             ],
             capacityUnits: 20,
             outputStock: [{ commodity: "advertising", book: "world", units: 20 }],
-            // Sold little last turn: an automatic ask would be marked down.
             recentSoldUnits: 1,
             recentSoldByOutput: { [lane]: 1 },
-            askBracketByOutput: {
-              [lane]: {
-                ask: 9,
-                soldUnits: 1,
-                offeredUnits: 20,
-                bracket: { lowerAsk: 8, referenceUnitPrice: 10, turns: 0 },
-              },
-            },
-            ...(unitCost != null ? { costPlusUnitCostByOutput: { [lane]: unitCost } } : {}),
+            ...(unitCost != null ? { unitCostByOutput: { [lane]: unitCost } } : {}),
           }),
         ],
         clearingPriceByLane: { [lane]: 10 },
@@ -1641,27 +1623,44 @@ describe("receipt-backed production", () => {
           },
         ],
       }).producers[0].products[0];
-    const priced = run(8);
-    expect(priced.askingUnitPrice).toBeCloseTo(8.8);
-    expect(priced.costPlus).toEqual({ markup: 0.1, unitCost: 8 });
-    expect(priced.askBracket).toBeUndefined();
-    // The same carried stock marks an automatic ask down.
-    expect(run(8, 0, { kind: "automatic", targetMarkup: 0 }).askingUnitPrice).toBeLessThan(10);
-    // The ask follows the cost.
-    expect(run(9).askingUnitPrice).toBeCloseTo(9.9);
-    expect(run(9, -0.1).askingUnitPrice).toBeCloseTo(8.1);
-    // Markup capped at 3x the reference price when unit cost is under the ceiling.
-    const capped = run(28);
-    expect(capped.askingUnitPrice).toBeCloseTo(30);
-    expect(capped.costPlus).toEqual({ markup: 0.1, unitCost: 28, capped: true });
-    // Never forces a cost-plus quote below actual unit cost when the ceiling is lower.
-    const aboveCeilingCost = run(35);
-    expect(aboveCeilingCost.askingUnitPrice).toBeCloseTo(38.5);
-    expect(aboveCeilingCost.costPlus).toEqual({ markup: 0.1, unitCost: 35 });
-    // No cost history: the market price, and the receipt says so.
-    const fallback = run(undefined);
-    expect(fallback.askingUnitPrice).toBeCloseTo(10);
-    expect(fallback.costPlus).toEqual({ markup: 0.1 });
+
+    it("holds the price at cost plus the markup when the market would go lower", () => {
+      const open = run();
+      expect(open.askingUnitPrice).toBeLessThan(10);
+      expect(open.priceFloor).toBeUndefined();
+      const floored = run({ floorMarkup: 0.1 }, 12);
+      expect(floored.askingUnitPrice).toBeCloseTo(13.2);
+      expect(floored.priceFloor).toEqual({ markup: 0.1, unitCost: 12, held: true });
+      expect(run({ floorMarkup: 0 }, 12).askingUnitPrice).toBeCloseTo(12);
+    });
+
+    it("leaves a market price above the floor alone", () => {
+      const cheap = run({ floorMarkup: 0 }, 1);
+      expect(cheap.askingUnitPrice).toBeCloseTo(run().askingUnitPrice);
+      expect(cheap.priceFloor).toEqual({ markup: 0, unitCost: 1 });
+    });
+
+    it("keeps the floor under the market's ceiling, but never under the cost itself", () => {
+      expect(run({ floorMarkup: 0.1 }, 28).askingUnitPrice).toBeCloseTo(30);
+      expect(run({ floorMarkup: 0.1 }, 35).askingUnitPrice).toBeCloseTo(35);
+    });
+
+    it("has no floor until a cost is recorded", () => {
+      const blank = run({ floorMarkup: 0.1 });
+      expect(blank.askingUnitPrice).toBeCloseTo(run().askingUnitPrice);
+      expect(blank.priceFloor).toEqual({ markup: 0.1 });
+    });
+
+    it("cuts less the longer the owner is willing to hold unsold stock", () => {
+      const clear = run({ holdTurns: 0.25 }).askingUnitPrice;
+      const usual = run().askingUnitPrice;
+      const firm = run({ holdTurns: 12 }).askingUnitPrice;
+      const never = run({ holdTurns: Number.POSITIVE_INFINITY }).askingUnitPrice;
+      expect(clear).toBeLessThanOrEqual(usual);
+      expect(usual).toBeLessThan(firm);
+      expect(firm).toBeLessThan(never);
+      expect(never).toBeCloseTo(10);
+    });
   });
 
   it("posts the midpoint of a known ask bracket and stores the bracket on the receipt", () => {

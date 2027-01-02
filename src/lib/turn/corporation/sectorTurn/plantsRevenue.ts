@@ -66,8 +66,6 @@ export interface PlantsRevenueInput {
   plantsEnabled: boolean;
   /** Funded receipts own sales and profit after physical production is resolved. */
   skipLegacyRevenue?: boolean;
-  /** Explicit clearing quotes settle at their offered price without ramp blending; tech price realization still applies on top. */
-  costPlusPricingEnabled?: boolean;
   mothballed: boolean;
   /** P1 nameplate units from the market-tier computation (non-plants base). */
   nameplateUnits: number;
@@ -243,7 +241,6 @@ export function resolvePlantsRevenue(input: PlantsRevenueInput): PlantsRevenueRe
     input.skipLegacyRevenue === true &&
     !mothballed &&
     !embargoLegacyMothball &&
-    !input.costPlusPricingEnabled &&
     preFlipNameplateRevenue > 0 &&
     plantsCapacity > 0 &&
     activeFraction > 0 &&
@@ -267,16 +264,14 @@ export function resolvePlantsRevenue(input: PlantsRevenueInput): PlantsRevenueRe
   const clearingRevenueLeg = skipLegacyRevenue
     ? 1
     : clearingEnabled
-      ? input.costPlusPricingEnabled
-        ? clearingFactor
-        : softenedMarketRealization(
-            computePriceRealization(strategySupply ?? {}, priceRatioByCommodity),
-            clearingFactor,
-            governorAnchorTurn(clearingStartTurn, worldGovernorAnchorTurn, governorGlide),
-            currentTurn,
-            governorCap,
-            governorRampTurns
-          )
+      ? softenedMarketRealization(
+          computePriceRealization(strategySupply ?? {}, priceRatioByCommodity),
+          clearingFactor,
+          governorAnchorTurn(clearingStartTurn, worldGovernorAnchorTurn, governorGlide),
+          currentTurn,
+          governorCap,
+          governorRampTurns
+        )
       : priceRealization;
   // Trade-exposure embargo: fraction of this sector's output that clears abroad,
   // from the prior turn's trade snapshot (same one-turn-lagged intensity the
@@ -556,20 +551,18 @@ export function resolvePlantsRevenue(input: PlantsRevenueInput): PlantsRevenueRe
     : mothballed
       ? 0
       : plantsEnabled
-        ? input.costPlusPricingEnabled
-          ? plantsDerivedHourlyRevenue
-          : governedOrExemptRevenue(
-              sector.plantsGovernorExempt === true,
+        ? governedOrExemptRevenue(
+            sector.plantsGovernorExempt === true,
+            plantsDerivedHourlyRevenue,
+            softenedMarketRealizationAmount(
+              baselineHourlyRevenue * activeFraction,
               plantsDerivedHourlyRevenue,
-              softenedMarketRealizationAmount(
-                baselineHourlyRevenue * activeFraction,
-                plantsDerivedHourlyRevenue,
-                governorAnchorTurn(plantsStartTurn, worldGovernorAnchorTurn, governorGlide),
-                currentTurn,
-                governorCap,
-                governorRampTurns
-              )
+              governorAnchorTurn(plantsStartTurn, worldGovernorAnchorTurn, governorGlide),
+              currentTurn,
+              governorCap,
+              governorRampTurns
             )
+          )
         : baselineHourlyRevenue;
   // Final realization leg: output shipped to a government arsenal under a defence contract
   // was already paid for per lot, and does not also get sold on the market. Without this the

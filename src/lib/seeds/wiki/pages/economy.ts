@@ -193,7 +193,7 @@ export const economyPages: readonly WikiSeedPage[] = [
     slug: "market-system-guide",
     title: "Market System: A Player's Guide",
     description:
-      "A plain-language guide to the market system tiers: price realization, cheapest-first clearing and pricing posture, the capital loop, the plants tier where sectors are their plants, and how it all flows into valuation.",
+      "A plain-language guide to the market system tiers: price realization, cheapest-first clearing and how to set prices, the capital loop, the plants tier where sectors are their plants, and how it all flows into valuation.",
     content: marketSystemGuideContent,
     category: "economy",
     extraTags: [

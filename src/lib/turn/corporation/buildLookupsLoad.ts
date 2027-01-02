@@ -206,6 +206,7 @@ const CORPORATION_TURN_BASE_PROJECTION = {
   dividendRate: 1,
   earningsHistory: 1,
   escrowFundingPerTurn: 1,
+  expansion: 1,
   operatingReserveBalance: 1,
   operatingReserveFundingPerTurn: 1,
   federalTaxArrearsAnchorByCountry: 1,
@@ -500,7 +501,10 @@ const SECTOR_TURN_BASE_PROJECTION = {
   pnlLossTurns: 1,
   priceRealization: 1,
   pricingPosture: 1,
-  autoPricingStance: 1,
+  priceHoldTurns: 1,
+  goodPricing: 1,
+  priceFloorMarkup: 1,
+  inputBuying: 1,
   producedUnits: 1,
   producerCapacity: 1,
   producerInventory: 1,
@@ -959,9 +963,6 @@ export async function loadCorporationLookupInputs({
                     soldUnitsByCommodity: 1,
                     soldUnitsByCommodityTurn: 1,
                   }),
-              ...(options?.explicitPlantCostsEnabled === true
-                ? { pricingMode: 1, costPlusCostBasis: 1 }
-                : {}),
               ...(options?.omitBuildQueue ? {} : { buildQueue: 1 }),
               ...(options?.productLinesV2Enabled
                 ? {

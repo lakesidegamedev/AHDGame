@@ -15,9 +15,13 @@ import {
 import {
   markdownFactor,
   markedDownAsk,
-  MARKDOWN_MIN_FACTOR,
   stockCover,
 } from "@/lib/market/producerMarket/stockCoverRules";
+import {
+  INPUT_BUYING_PRICE_MULTIPLE,
+  INPUT_BUYING_SALES_SHARE,
+  type InputBuying,
+} from "@/lib/market/producerMarket/inputBuyingRules";
 import {
   getInputMultiplier,
   getOutputMultiplier,
@@ -52,20 +56,8 @@ export const MARKET_TARGET_STOPS: readonly number[] = [
   -50,
 ];
 
-/** Markup over unit cost, in percent, for cost-plus pricing. */
-export const COST_PLUS_TARGET_STOPS: readonly number[] = [
-  100,
-  90,
-  80,
-  70,
-  60,
-  50,
-  45,
-  40,
-  35,
-  30,
-  ...run(25, 0),
-];
+/** Lowest price over what a unit costs to make, in percent. Null accepts any price. */
+export const FLOOR_CHOICES: readonly (number | null)[] = [null, 0, 10, 25, 50, 100];
 
 export const OUTPUT_STOPS: readonly number[] = run(-25, 25);
 export const PLANTS_RUNNING_STOPS: readonly number[] = [0, 25, 50, 75, 100];
@@ -77,7 +69,8 @@ export const WAGE_STOPS: readonly number[] = [
   ...Array.from({ length: 10 }, (_, i) => 160 + i * 10),
 ];
 
-export type ToleranceId = "never" | "patient" | "steady" | "quick" | "clear";
+export const TOLERANCE_IDS = ["never", "patient", "steady", "quick", "clear"] as const;
+export type ToleranceId = (typeof TOLERANCE_IDS)[number];
 
 export interface ToleranceStep {
   id: ToleranceId;
@@ -116,8 +109,8 @@ export const TOLERANCE_STEPS: readonly ToleranceStep[] = [
   {
     id: "clear",
     label: "Clear out",
-    holdTurns: 0,
-    detail: "Goes to the lowest allowed price while any stock is left.",
+    holdTurns: 0.25,
+    detail: "Cuts as soon as a quarter of a turn's sales is left over.",
   },
 ];
 
@@ -127,9 +120,69 @@ export const DEFAULT_TOLERANCE: ToleranceId = "quick";
 export function toleranceFactor(id: ToleranceId, coverTurns: number): number {
   const step = TOLERANCE_STEPS.find((s) => s.id === id);
   if (!step || step.holdTurns === null || !(coverTurns > 0)) return 1;
-  if (step.id === "clear") return MARKDOWN_MIN_FACTOR;
   return markdownFactor(coverTurns, { coverTurns: step.holdTurns });
 }
+
+/** The step a stored hold reads as; absent is the rule every seller runs on. */
+export function toleranceOf(holdTurns: number | null | undefined): ToleranceId {
+  if (holdTurns === undefined) return DEFAULT_TOLERANCE;
+  if (holdTurns === null) return "never";
+  let best = DEFAULT_TOLERANCE;
+  let gap = Infinity;
+  for (const step of TOLERANCE_STEPS) {
+    if (step.holdTurns === null) continue;
+    const off = Math.abs(Math.log(step.holdTurns / Math.max(holdTurns, 0.01)));
+    if (off < gap) {
+      gap = off;
+      best = step.id;
+    }
+  }
+  return best;
+}
+
+/** What a step stores on a site. The default stores nothing. */
+export function holdTurnsFor(id: ToleranceId): number | null | undefined {
+  return id === DEFAULT_TOLERANCE
+    ? undefined
+    : TOLERANCE_STEPS.find((step) => step.id === id)?.holdTurns;
+}
+
+export interface InputBuyingStep {
+  id: InputBuying;
+  label: string;
+  detail: string;
+}
+
+const salesShare = (share: number) => `${Math.round(share * 100)}%`;
+
+/** Protect the margin on the left, keep the plants supplied on the right. */
+export const INPUT_BUYING_STEPS: readonly InputBuyingStep[] = [
+  {
+    id: "strict",
+    label: "Only cheap inputs",
+    detail: `Inputs may take up to ${salesShare(INPUT_BUYING_SALES_SHARE.strict)} of what the goods sell for.`,
+  },
+  {
+    id: "careful",
+    label: "Careful",
+    detail: `Inputs may take up to ${salesShare(INPUT_BUYING_SALES_SHARE.careful)} of what the goods sell for.`,
+  },
+  {
+    id: "normal",
+    label: "Normal",
+    detail: "Pays a bit over the market price when goods are short.",
+  },
+  {
+    id: "extra",
+    label: "Pay extra",
+    detail: `Pays up to ${INPUT_BUYING_PRICE_MULTIPLE.extra} times the market price.`,
+  },
+  {
+    id: "any",
+    label: "At any cost",
+    detail: `Pays up to ${INPUT_BUYING_PRICE_MULTIPLE.any} times the market price.`,
+  },
+];
 
 /** Stop closest to a value, so a saved setting between stops still has a place to rest. */
 export function nearestStop(stops: readonly number[], value: number): number {
@@ -150,13 +203,14 @@ export function trackPosition(stops: readonly number[], value: number): number |
   return null;
 }
 
-export type PricingMode = "market" | "costPlus";
-
 export interface PricingSetting {
-  mode: PricingMode;
-  /** Percent against the market price, or percent over unit cost in cost-plus mode. */
+  /** Percent against the market price. */
   target: number;
+  /** Lowest price over unit cost, in percent. Null accepts any price. */
+  floor: number | null;
   tolerance: ToleranceId;
+  /** How much a site pays for its inputs. Belongs to the site, so only its main good sets it. */
+  inputs: InputBuying;
 }
 
 export interface ProductionSetting {
@@ -173,6 +227,16 @@ export interface ControlPanelGood extends PricingProjectionOutputInput {
   madeUnits: number;
   /** This company's usual price against the market, in percent. Jumping well above it costs loyalty. */
   usualPricePct: number | null;
+  /** Some site mainly makes this good, so output, plants and input buying can be set through it. */
+  main: boolean;
+  /** Sites that make it. */
+  sites: number;
+  /** Money spent on inputs last turn by the sites that mainly make it. */
+  inputCost: number;
+  /** What those sites' goods sold for, goods handed to the company's own sites included. */
+  outputValue: number;
+  /** The part of `outputValue` handed to the company's own sites. */
+  ownSupplyValue: number;
 }
 
 /** A company-wide setting, plus the goods that have been given their own. */
@@ -195,15 +259,17 @@ export function withSetting<T>(scoped: Scoped<T>, good: string | null, value: T 
 }
 
 /** The price a good would post, as a fraction of the market price, after any cut for unsold stock. */
-export function postedPriceRatio(good: ControlPanelGood, setting: PricingSetting): number {
+export function postedPriceRatio(
+  good: Pick<ControlPanelGood, "marketUnitPrice" | "unitCost" | "stockUnits" | "soldUnits">,
+  setting: PricingSetting
+): number {
   const market = good.marketUnitPrice;
   if (!(market > 0)) return 1;
-  // A cost-plus ask is the seller's own price: the market never marks it down.
-  if (setting.mode === "costPlus" && good.unitCost != null)
-    return (good.unitCost * (1 + setting.target / 100)) / market;
-  const ask = market * (1 + (setting.mode === "market" ? setting.target / 100 : 0));
   const factor = toleranceFactor(setting.tolerance, stockCover(good.stockUnits, good.soldUnits));
-  return markedDownAsk(ask, market, factor) / market;
+  const ask = markedDownAsk(market * (1 + setting.target / 100), market, factor);
+  const floor =
+    setting.floor !== null && good.unitCost != null ? good.unitCost * (1 + setting.floor / 100) : 0;
+  return Math.max(ask, floor) / market;
 }
 
 export interface PricingEstimate {
@@ -222,11 +288,8 @@ function model(goods: readonly ControlPanelGood[], settings: Scoped<PricingSetti
   for (const good of goods) {
     const ratio = postedPriceRatio(good, settingFor(settings, good.commodity));
     const row = projectPricingPosture({
-      outputs: [good],
-      pricingMode: "market",
-      // Exactly zero returns last turn's sales instead of running the curve, which
-      // would make the step away from the market price look like a cliff.
-      posture: Math.abs(ratio - 1) < 1e-5 ? 1e-5 : ratio - 1,
+      outputs: [{ ...good, askUnitPrice: good.marketUnitPrice * ratio }],
+      posture: null,
     });
     offered += row.totalOffered;
     lastSold += row.totalBaseSold;

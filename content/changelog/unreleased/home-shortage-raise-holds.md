@@ -16,4 +16,4 @@ output then went abroad while shoppers at home went without.
 
 The higher price now holds as long as shoppers at home would still buy everything local
 producers offer. It rises in the same steps as before and never passes what those shoppers
-will pay. Chosen discounts, fixed prices and cost-plus prices work as before.
+will pay. Chosen discounts and lowest prices work as before.

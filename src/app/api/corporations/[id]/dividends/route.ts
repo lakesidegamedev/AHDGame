@@ -1,3 +1,4 @@
+import { DIVIDEND_COOLDOWN_MS } from "@/lib/constants/corporationsClient";
 import { withCorporateOfficerOrCeo } from "@/lib/api/corporations/corporateOfficerAuth";
 import { afterCommit } from "@/lib/db/sessionDb";
 import { approveAutopilotDividend } from "@/lib/corporations/commands/approveAutopilotDividend";
@@ -18,8 +19,6 @@ import { corporationsCollection } from "@/lib/db/repositories/corporations";
 interface RouteParams {
   params: Promise<{ id: string }>;
 }
-
-const DIVIDEND_COOLDOWN_MS = 12 * 60 * 60 * 1000; // 12 hours
 
 /**
  * POST /api/corporations/[id]/dividends

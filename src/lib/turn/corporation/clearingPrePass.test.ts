@@ -288,25 +288,6 @@ describe("runClearingPrePass with clearing enabled", () => {
     expect(reserved?.[identity.commodity]).toBeCloseTo(received![identity.commodity]!);
   });
 
-  it("does not read the new pricing mode while explicit costs are disabled", () => {
-    const { sector, lookups } = makeSectorWorld();
-    Object.defineProperty(sector, "costPlusCostBasis", {
-      get() {
-        throw new Error("disabled cost basis read");
-      },
-    });
-    Object.defineProperty(sector, "pricingMode", {
-      get() {
-        throw new Error("disabled mode read");
-      },
-    });
-    const market = {
-      clearingEnabled: true,
-      plantsEnabled: true,
-      explicitPlantCostsEnabled: false,
-    } as MarketContext;
-    expect(() => runClearingPrePass(makeInput({ lookups, market }))).not.toThrow();
-  });
   it("does not read media regulation history while the flag is off", () => {
     const { sector, lookups } = makeSectorWorld();
     sector.sectorType = "media";

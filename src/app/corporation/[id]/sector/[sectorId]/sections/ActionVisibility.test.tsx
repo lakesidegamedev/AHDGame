@@ -68,16 +68,13 @@ const pricing = {
   effectivePosture: 0.1,
   soldFraction: 0.8,
   clearingFactor: 1,
-  costPlusEnabled: true,
-  costPlusReady: false,
+  setting: { target: 10, floor: null, tolerance: "quick", inputs: "normal" } as const,
 };
 
 describe("sector action visibility", () => {
   it("shows a published pricing sentence without controls or warnings to a non-CEO", () => {
     render(<PricingPanel corporationId="corp" sectorId="sector" isCeo={false} pricing={pricing} />);
-    expect(
-      screen.getByText("This sector prices its output at +10% relative to the market.")
-    ).toBeTruthy();
+    expect(screen.getByText("This sector aims to sell at 10% above market.")).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.queryByRole("status")).toBeNull();
     expect(screen.queryByText("Pricing posture")).toBeNull();
@@ -94,8 +91,7 @@ describe("sector action visibility", () => {
         sellOutsideFirst={false}
       />
     );
-    expect(screen.getByRole("button", { name: "Market" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Auto: Smart Market" })).toBeTruthy();
+    expect(screen.getByRole("slider", { name: "Target" })).toBeTruthy();
     expect(screen.queryByText("Sales & supply rules")).toBeNull();
     expect(screen.queryByRole("switch")).toBeNull();
   });
@@ -115,54 +111,26 @@ describe("sector action visibility", () => {
     expect(screen.getByText("×0.00")).toBeTruthy();
   });
 
-  it("hides cost-plus mode until a producing turn provides its basis", () => {
-    render(<PricingPanel corporationId="corp" sectorId="sector" isCeo pricing={pricing} />);
-    expect(screen.queryByRole("button", { name: "costPlusMode" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Market" })).toBeTruthy();
-  });
-
-  it("offers a market reset but no unusable markup controls when the cost-plus basis is lost", async () => {
+  it("sends only the price settings that were moved", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
-      json: async () => ({ pricingPosture: 0.1, pricingMode: "market" }),
+      json: async () => ({ setting: { ...pricing.setting, target: 0 } }),
     });
     vi.stubGlobal("fetch", fetchMock);
     try {
-      render(
-        <PricingPanel
-          corporationId="corp"
-          sectorId="sector"
-          isCeo
-          pricing={{ ...pricing, pricingMode: "costPlus" }}
-        />
-      );
-      expect(screen.queryByRole("button", { name: "costPlusMode" })).toBeNull();
-      expect(screen.queryByRole("button", { name: "+10%" })).toBeNull();
-      fireEvent.click(screen.getByRole("button", { name: "marketMode" }));
-      expect(fetchMock).toHaveBeenCalledWith(
-        "/api/corporations/corp/sectors/sector/pricing",
-        expect.objectContaining({
-          body: JSON.stringify({ pricingPosture: 0.1, pricingMode: "market" }),
-        })
-      );
-      await waitFor(() => expect(screen.getByRole("button", { name: "+10%" })).toBeTruthy());
+      render(<PricingPanel corporationId="corp" sectorId="sector" isCeo pricing={pricing} />);
+      expect(screen.queryByRole("button", { name: "Save pricing" })).toBeNull();
+      const target = screen.getByRole("slider", { name: "Target" });
+      fireEvent.change(target, { target: { value: target.getAttribute("min") } });
+      fireEvent.click(screen.getByRole("button", { name: "Save pricing" }));
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+      const [url, init] = fetchMock.mock.calls[0];
+      expect(url).toBe("/api/corporations/corp/sectors/sector/pricing");
+      expect(Object.keys(JSON.parse(init.body))).toEqual(["target"]);
+      expect(await screen.findByText("Saved. It takes effect next turn.")).toBeTruthy();
     } finally {
       vi.unstubAllGlobals();
     }
-  });
-
-  it("shows Auto highlighted when pricing is automatic", () => {
-    render(
-      <PricingPanel
-        corporationId="corp"
-        sectorId="sector"
-        isCeo
-        pricing={{ ...pricing, posture: null }}
-      />
-    );
-    const autoBtn = screen.getByRole("button", { name: "Auto: Smart Market" });
-    expect(autoBtn).toBeTruthy();
-    expect(autoBtn.getAttribute("aria-pressed")).toBe("true");
   });
 
   it.each([{ userLiquidCapital: 0 }, { userMarketingStrength: 0 }, { canAttack: false }])(

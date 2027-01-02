@@ -533,6 +533,7 @@ export async function loadCorporationDetailPayload(
           row.managementProfit = null;
           row.siteStatement = null;
           row.ownSiteMemoValue = null;
+          row.companyWorth = null;
         }
       }
       const corpPhysical = corpObj?.physical as Record<string, unknown> | null | undefined;

@@ -1,8 +1,10 @@
 import { z } from "zod";
 import { MAX_REGION_ID_LENGTH } from "@/lib/constants/states";
 import { WAGE_LEVEL_MIN, WAGE_LEVEL_MAX } from "@/lib/labour/laborCost";
-import { PRICING_POSTURE_MIN, PRICING_POSTURE_MAX } from "@/lib/market/costPlusPricing/rules";
-import { AUTO_PRICING_STANCES } from "@/lib/market/costPlusPricing/autoPricingStance";
+import { PRICING_POSTURE_MIN, PRICING_POSTURE_MAX } from "@/lib/market/sellerPricing/rules";
+import { INPUT_BUYING } from "@/lib/market/producerMarket/inputBuyingRules";
+import { EXPANSION_MAX_SHARE_PCT } from "@/lib/corporations/rules/expansion";
+import { TOLERANCE_IDS } from "@/lib/corporations/rules/controlPanel";
 import {
   OPERATING_SECTOR_TYPES,
   MAX_GROWTH_RATE,
@@ -261,13 +263,65 @@ export const setSectorStockpileSchema = z
     message: "Provide stockpileUnsold or runFullToStockpile",
   });
 
-// Posted-price market clearing (marketSystemMode >= "clearing"): posture is
-// the CEO's price relative to market, -20%..+20%; null reverts to auto.
-export const setSectorPricingSchema = z.object({
-  pricingPosture: z.number().min(PRICING_POSTURE_MIN).max(PRICING_POSTURE_MAX).nullable(),
-  pricingMode: z.enum(["market", "costPlus"]).optional(),
-  autoPricingStance: z.enum(AUTO_PRICING_STANCES).optional(),
-});
+/** One price setting, the same for a site, a good or the whole company. Only the fields sent are changed. */
+const pricingSettingSchema = z
+  .object({
+    /** Percent against the market price. */
+    target: z
+      .number()
+      .min(PRICING_POSTURE_MIN * 100)
+      .max(PRICING_POSTURE_MAX * 100),
+    /** Lowest price over unit cost, in percent; null accepts any price. */
+    floor: z.number().min(0).max(100).nullable(),
+    tolerance: z.enum(TOLERANCE_IDS),
+    inputs: z.enum(INPUT_BUYING),
+  })
+  .strict()
+  .partial();
+
+export const setSectorPricingSchema = pricingSettingSchema.refine(
+  (body) => Object.keys(body).length > 0,
+  { message: "Change at least one price setting" }
+);
+
+const productionSettingSchema = z
+  .object({
+    output: z.number().min(-25).max(25),
+    plantsRunning: z.number().int().min(0).max(100),
+  })
+  .strict()
+  .partial();
+
+/** The CEO's control panel: only what moved, for the whole company and for goods set apart. */
+export const companyControlsSchema = z
+  .object({
+    pricing: z
+      .object({
+        all: pricingSettingSchema.optional(),
+        goods: z.record(z.string().max(64), pricingSettingSchema).optional(),
+      })
+      .optional(),
+    production: z
+      .object({
+        all: productionSettingSchema.optional(),
+        goods: z.record(z.string().max(64), productionSettingSchema).optional(),
+      })
+      .optional(),
+    wage: z
+      .number()
+      .min(WAGE_LEVEL_MIN * 100)
+      .max(WAGE_LEVEL_MAX * 100)
+      .optional(),
+    expansion: z
+      .object({
+        sharePct: z.number().min(0).max(EXPANSION_MAX_SHARE_PCT),
+        focus: z.enum(["profit", "shortage"]),
+      })
+      .optional(),
+  })
+  .refine((body) => Object.values(body).some((part) => part !== undefined), {
+    message: "Change at least one setting",
+  });
 
 export const setSectorSupplyPrioritySchema = z.object({
   sellOutsideFirst: z.boolean(),
@@ -303,7 +357,7 @@ export const bulkSectorOperationsSchema = z
       .max(MAX_GROWTH_RATE, `Growth rate cannot exceed ${MAX_GROWTH_RATE}%`)
       .optional(),
     productionPolicy: z.number().min(-25).max(25).optional(),
-    // Posted-price posture (−20%…+20% vs market); null = Auto. Requires clearing mode.
+    // Price against the market (-20% to +20%). Requires clearing mode.
     pricingPosture: z.number().min(-0.2).max(0.2).nullable().optional(),
     wageLevel: z.number().min(WAGE_LEVEL_MIN).max(WAGE_LEVEL_MAX).optional(),
     // Mothball or reactivate every eligible holding in scope. Plants tier only;
@@ -335,7 +389,11 @@ export const bulkSectorOperationsSchema = z
     }
   );
 
-export const bulkSectorCommandSchema = z.union([bulkSiteActionSchema, bulkSectorOperationsSchema]);
+export const bulkSectorCommandSchema = z.union([
+  z.object({ controls: companyControlsSchema }).strict(),
+  bulkSiteActionSchema,
+  bulkSectorOperationsSchema,
+]);
 
 export const setSectorDisplayNameSchema = z.object({
   displayName: z

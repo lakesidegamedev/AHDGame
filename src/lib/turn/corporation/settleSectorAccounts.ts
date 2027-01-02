@@ -36,11 +36,6 @@ import {
 
 import { plantThroughputMultiplier } from "@/lib/corporations/rules/plantThroughput";
 
-import {
-  inputBasketCostIndex,
-  recordCostPlusBasis,
-  supportsCostPlusPricing,
-} from "@/lib/market/costPlusPricing/rules";
 import { buildManufacturedSectorOutput } from "@/lib/products/rules/manufacturingRules";
 import { getManufacturingProductKind } from "@/lib/products/manufacturingCatalog";
 import { isLegalManufacturingProductForPlant } from "@/lib/products/rules/manufacturingEligibility";
@@ -731,44 +726,6 @@ export function settleSectorAccounts(
     // also the first calibration (branch above): that sector had no leftover
     // residual to rebase.
     sectorUpdate.otherOpexPerUnitAnchor = context.healedOpex.otherOpexPerUnitAnchor;
-  }
-  if (
-    !isFunded &&
-    context.explicitPlantCostsEnabled &&
-    physicalPnl &&
-    supportsCostPlusPricing(context.sector.sectorType)
-  ) {
-    const basis = recordCostPlusBasis({
-      inputsCost: physicalPnl.inputsCost,
-      // Every operating line the P&L bills, so zero markup breaks even on a
-      // full fill. Disaster legs and a net policy penalty are charged per
-      // revenue; leaving them out quoted a 5% markup that netted a loss. The
-      // internal supply discount rides `financialLegs` but settles between
-      // sibling sectors, so it stays out of the quote.
-      fixedCost:
-        physicalPnl.laborCost +
-        physicalPnl.otherOpex +
-        physicalPnl.upkeep +
-        physicalPnl.complianceCost +
-        physicalPnl.financialLegs -
-        (context.market.internalSupplyDiscountCostBySectorId?.get(context.sectorId) ?? 0) +
-        Math.max(0, -physicalPnl.policyCredit),
-      nominalProducedRevenue:
-        context.plantsCapacity > 0
-          ? ((context.plantsNameplateRevenue / TURNS_PER_DAY) * context.producedUnits) /
-            context.plantsCapacity
-          : 0,
-      // Bounds the fixed-cost spread at the demand throttle's 10% floor, so a
-      // throttled plant cannot raise its quote into a spiral (#4352).
-      nominalFullRunRevenue: context.plantsNameplateRevenue / TURNS_PER_DAY,
-      inputCostIndex: inputBasketCostIndex(
-        context.effectiveDemand ?? {},
-        context.lookups.reachableInputPriceRatiosByCountry?.get(context.sectorCountryId) ??
-          context.lookups.priceRatioByCommodity
-      ),
-      turn: context.currentTurn,
-    });
-    if (basis) sectorUpdate.costPlusCostBasis = basis;
   }
   if (!context.explicitPlantCostsEnabled && context.healedOpex) {
     sectorUpdate.retoolRescaleApplied = true;

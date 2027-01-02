@@ -229,22 +229,12 @@ describe("bulkSetSectorOperations", () => {
     expect(set).not.toHaveProperty("targetGrowthRate");
   });
 
-  it("sets pricingPosture null for Auto and resets pricingMode to market", async () => {
+  it("goes back to the market price and drops prices set per good", async () => {
     await wire([energySector("CA")]);
     await bulkSetSectorOperations(req({ countryId: "US", pricingPosture: null }), { params });
-    const set =
-      db.collectionMocks.corporateSectors.bulkWrite.mock.calls[0][0][0].updateOne.update.$set;
-    expect(set.pricingPosture).toBeNull();
-    expect(set.pricingMode).toBe("market");
-  });
-
-  it("resets pricingMode to market when applying a bulk market price posture", async () => {
-    await wire([{ ...energySector("CA"), pricingMode: "costPlus", pricingPosture: 0.1 } as never]);
-    await bulkSetSectorOperations(req({ countryId: "US", pricingPosture: -0.05 }), { params });
-    const set =
-      db.collectionMocks.corporateSectors.bulkWrite.mock.calls[0][0][0].updateOne.update.$set;
-    expect(set.pricingPosture).toBe(-0.05);
-    expect(set.pricingMode).toBe("market");
+    const { update } = db.collectionMocks.corporateSectors.bulkWrite.mock.calls[0][0][0].updateOne;
+    expect(update.$set.pricingPosture).toBeNull();
+    expect(update.$unset).toEqual({ goodPricing: "" });
   });
 
   it("returns 400 when pricing is requested but clearing is off", async () => {
@@ -394,5 +384,70 @@ describe("bulkSetSectorOperations capacity", () => {
       { params }
     );
     expect(res.status).toBe(400);
+  });
+});
+
+describe("company controls", () => {
+  const plants = [
+    { ...energySector("CA"), strategyId: "standard" },
+    { ...energySector("NY"), strategyId: "standard", mothballed: true },
+  ];
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    db = createMockDb();
+    for (const name of ["corporateSectors", "corporations"]) db.collection(name);
+    const { getMarketSystemMode } = await import("@/lib/market/featureFlag");
+    vi.mocked(getMarketSystemMode).mockResolvedValue("plants");
+    await wire(plants);
+  });
+
+  const send = (controls: object) => bulkSetSectorOperations(req({ controls }), { params });
+  const updates = () =>
+    db.collectionMocks.corporateSectors.bulkWrite.mock.calls[0][0].map(
+      (op: { updateOne: { update: object } }) => op.updateOne.update
+    );
+
+  it("reaches every site of the company and writes only what moved", async () => {
+    const response = await send({ pricing: { all: { target: 10 } } });
+    expect(await response.json()).toMatchObject({ success: true, changedSites: 2 });
+    expect(db.collectionMocks.corporateSectors.find.mock.calls[0][0]).toEqual({
+      corporationId: corpId,
+    });
+    for (const update of updates()) {
+      expect(update.$set.pricingPosture).toBe(0.1);
+      expect(update.$set).not.toHaveProperty("wageLevel");
+      expect(update.$set).not.toHaveProperty("productionPolicy"); // pragma: allowlist secret
+      expect(update.$set).not.toHaveProperty("mothballed");
+    }
+  });
+
+  it("marks a paused site as restarted by its owner", async () => {
+    await send({ production: { all: { plantsRunning: 50 } } });
+    const [running, paused] = updates();
+    expect(running.$set).toMatchObject({ mothballed: false, activeCapacityPercent: 50 });
+    expect(running.$set).not.toHaveProperty("manualReactivatedTurn");
+    expect(paused.$set).toMatchObject({ mothballed: false, manualReactivatedTurn: 5 });
+  });
+
+  it("saves the expansion share without touching a site, and clears it at zero", async () => {
+    await send({ expansion: { sharePct: 20, focus: "shortage" } });
+    const write = db.collectionMocks.corporations.updateOne;
+    expect(write.mock.calls[0][1].$set).toMatchObject({
+      "expansion.sharePct": 20,
+      "expansion.focus": "shortage",
+    });
+    await send({ expansion: { sharePct: 0, focus: "shortage" } });
+    expect(write.mock.calls[1][1].$unset).toEqual({ expansion: "" });
+    expect(db.collectionMocks.corporateSectors.bulkWrite).not.toHaveBeenCalled();
+  });
+
+  it("refuses an unknown control and a caller who is not the CEO", async () => {
+    expect((await send({ pricing: { all: { mode: "costPlus" } } })).status).toBe(400);
+    const { NextResponse } = await import("next/server");
+    const { requireCeo } = await import("@/lib/api/corporations/resolveQuery");
+    vi.mocked(requireCeo).mockReturnValue(NextResponse.json({ error: "Not CEO" }, { status: 403 }));
+    expect((await send({ wage: 110 })).status).toBe(403);
+    expect(db.collectionMocks.corporateSectors.bulkWrite).not.toHaveBeenCalled();
   });
 });

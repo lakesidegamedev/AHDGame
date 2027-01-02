@@ -1,16 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
-  COST_PLUS_TARGET_STOPS,
   DEFAULT_TOLERANCE,
   estimatePricing,
   estimateProduction,
+  FLOOR_CHOICES,
+  holdTurnsFor,
+  INPUT_BUYING_STEPS,
   MARKET_TARGET_STOPS,
   nearestStop,
   OUTPUT_STOPS,
   postedPriceRatio,
   settingFor,
+  TOLERANCE_IDS,
   TOLERANCE_STEPS,
   toleranceFactor,
+  toleranceOf,
   trackPosition,
   WAGE_STOPS,
   withSetting,
@@ -18,7 +22,7 @@ import {
   type PricingSetting,
   type Scoped,
 } from "./controlPanel";
-import { PRICING_POSTURE_MAX, PRICING_POSTURE_MIN } from "@/lib/market/costPlusPricing/rules";
+import { PRICING_POSTURE_MAX, PRICING_POSTURE_MIN } from "@/lib/market/sellerPricing/rules";
 import { WAGE_LEVEL_MAX, WAGE_LEVEL_MIN } from "@/lib/labour/laborCost";
 
 const good: ControlPanelGood = {
@@ -33,15 +37,24 @@ const good: ControlPanelGood = {
   stockUnits: 3200,
   madeUnits: 800,
   usualPricePct: 0,
+  main: true,
+  sites: 2,
+  inputCost: 40_000,
+  outputValue: 80_000,
+  ownSupplyValue: 0,
 };
-const market: PricingSetting = { mode: "market", target: 0, tolerance: DEFAULT_TOLERANCE };
+const market: PricingSetting = {
+  target: 0,
+  floor: null,
+  tolerance: DEFAULT_TOLERANCE,
+  inputs: "normal",
+};
 const everywhere = <T>(company: T): Scoped<T> => ({ company, byGood: {} });
 
 describe("slider stops", () => {
   it("reach exactly the limits the server accepts", () => {
     expect(MARKET_TARGET_STOPS[0]).toBe(PRICING_POSTURE_MAX * 100);
     expect(MARKET_TARGET_STOPS.at(-1)).toBe(PRICING_POSTURE_MIN * 100);
-    expect(COST_PLUS_TARGET_STOPS[0]).toBe(PRICING_POSTURE_MAX * 100);
     expect(WAGE_STOPS[0]).toBe(WAGE_LEVEL_MIN * 100);
     expect(WAGE_STOPS.at(-1)).toBe(WAGE_LEVEL_MAX * 100);
   });
@@ -73,11 +86,25 @@ describe("tolerance", () => {
     expect(TOLERANCE_STEPS.every((step) => toleranceFactor(step.id, 0) === 1)).toBe(true);
   });
 
-  it("holds the price at the market's floor and leaves cost-plus alone", () => {
+  it("reads back every step it stores", () => {
+    for (const id of TOLERANCE_IDS) expect(toleranceOf(holdTurnsFor(id))).toBe(id);
+    expect(holdTurnsFor(DEFAULT_TOLERANCE)).toBeUndefined();
+  });
+
+  it("stops cutting at the lowest price the owner accepts", () => {
     expect(postedPriceRatio(good, { ...market, tolerance: "clear" })).toBeCloseTo(0.6);
-    expect(
-      postedPriceRatio(good, { mode: "costPlus", target: 20, tolerance: "clear" })
-    ).toBeCloseTo(0.84);
+    expect(postedPriceRatio(good, { ...market, floor: 20, tolerance: "clear" })).toBeCloseTo(0.84);
+  });
+});
+
+describe("named choices", () => {
+  it("offer no lowest price first, then rise from cost", () => {
+    expect(FLOOR_CHOICES[0]).toBeNull();
+    expect(FLOOR_CHOICES[1]).toBe(0);
+  });
+
+  it("keep normal input buying in the middle", () => {
+    expect(INPUT_BUYING_STEPS[2].id).toBe("normal");
   });
 });
 

@@ -42,8 +42,8 @@ export interface PricingAsk {
   unitCost?: number | null;
   /** Book demand-to-supply ratio last turn, for projecting posture volume effects. */
   bookDemandRatio?: number | null;
-  /** Cost-plus basis of the ask; no unitCost = no cost history, so it asked the market. */
-  costPlus?: { markup: number; unitCost?: number; capped?: true };
+  /** The owner's lowest price, and whether it held the ask up. No unitCost = no cost recorded yet. */
+  priceFloor?: { markup: number; unitCost?: number; held?: true };
 }
 
 /** Offer-weighted ask per output, beside what this plant was paid and its lane's clearing price. */
@@ -57,7 +57,7 @@ export function pricingAsks(
         soldUnits?: number;
         internalDeliveredUnits?: number;
         revenue?: number;
-        costPlus?: { markup: number; unitCost?: number; capped?: true };
+        priceFloor?: { markup: number; unitCost?: number; held?: true };
       }[]
     | undefined,
   laneClearingPrices: Readonly<Record<string, number | undefined>> | undefined,
@@ -75,7 +75,7 @@ export function pricingAsks(
       sold: number;
       revenue: number;
       market: number | null;
-      costPlus?: PricingAsk["costPlus"];
+      priceFloor?: PricingAsk["priceFloor"];
     }
   >();
   for (const product of products ?? []) {
@@ -104,7 +104,7 @@ export function pricingAsks(
         typeof product.revenue === "number" && product.revenue > 0 ? product.revenue : 0;
     }
     if (row.market == null && typeof market === "number" && market > 0) row.market = market;
-    if (!row.costPlus && product.costPlus) row.costPlus = product.costPlus;
+    if (!row.priceFloor && product.priceFloor) row.priceFloor = product.priceFloor;
     rows.set(product.commodity, row);
   }
   return [...rows]
@@ -121,7 +121,7 @@ export function pricingAsks(
         soldUnits: row.sold,
         ...(unitCost != null ? { unitCost } : {}),
         ...(demandRatio != null ? { bookDemandRatio: demandRatio } : {}),
-        ...(row.costPlus ? { costPlus: row.costPlus } : {}),
+        ...(row.priceFloor ? { priceFloor: row.priceFloor } : {}),
       };
     });
 }

@@ -1,11 +1,8 @@
 "use client";
 
 import { useCallback, type ReactNode } from "react";
-import {
-  CORP_OVERHEAD_MAX_REVENUE_MULTIPLE,
-  isSprawlExemptSectorType,
-  type OperatingSectorType,
-} from "@/lib/constants/corporations";
+import { isSprawlExemptSectorType } from "@/lib/constants/corporations";
+import type { CompanyControlsView } from "@/lib/corporations/queries/corporationDetail/companyControls";
 import type {
   CeoSubTabId,
   CorpTabId,
@@ -17,9 +14,10 @@ import CeoBudgetPanel from "./ceo/CeoBudgetPanel";
 import CeoCapitalPanel from "./ceo/CeoCapitalPanel";
 import { CeoCorporateActionsView } from "./ceo/CeoCorporateActionsView";
 import CeoOperationsTable, {
-  type BulkOperationsResult,
+  type SiteCapacityResult,
   type SectorLeverResult,
 } from "./ceo/CeoOperationsTable";
+import { CeoControls } from "./ceo/controls/CeoControls";
 import { CeoPoliciesView } from "./ceo/CeoPoliciesView";
 import { useCeoOfficeState } from "./ceo/useCeoOfficeState";
 import { SmallButton } from "./dense/DenseKit";
@@ -32,9 +30,11 @@ interface CeoOfficeTabProps {
   corporation: CorporationDetail;
   financials: Financials;
   sectors: SectorDetail[];
+  /** The settings the sites run on. Absent in a world without plants. */
+  controls?: CompanyControlsView;
   corpId: string;
   currentTurn: number;
-  onRefresh: () => void;
+  onRefresh: () => void | Promise<void>;
   /** CEO's personal liquid wealth in ₳ (Fund company modal on public corps). */
   myCashOnHand: number;
   /** CEO's per-currency personal liquid balances (Fund company modal). */
@@ -62,7 +62,7 @@ async function postJson(
 
 /**
  * The CEO's console organized into three gravity tiers:
- * Desk (daily budgets, dividend, funding, sector operations),
+ * Desk (company controls, income, funding, sector operations),
  * Policies (compact set-and-forget rules expanding in place), and
  * Corporate Actions (rare structural events, splits, M&A, charter, exit).
  */
@@ -73,6 +73,7 @@ export default function CeoOfficeTab({
   corporation,
   financials,
   sectors,
+  controls,
   corpId,
   currentTurn,
   onRefresh,
@@ -83,43 +84,6 @@ export default function CeoOfficeTab({
   onOpenBoard,
 }: CeoOfficeTabProps) {
   const [s, set] = useCeoOfficeState(corporation);
-
-  async function handleSaveBudgets() {
-    const marketing = Math.max(0, Number(s.editMarketingBudget) || 0);
-    const logistics = Math.max(0, Number(s.editLogisticsBudget) || 0);
-    const rd = Math.max(0, Number(s.editRdBudget) || 0);
-    // Mirror the server's caps so the CEO gets a clear message before a 400.
-    if (financials.totalRevenue > 0) {
-      const combined = marketing + logistics + rd + (corporation.ceoSalary ?? 0);
-      if (combined > financials.totalRevenue * CORP_OVERHEAD_MAX_REVENUE_MULTIPLE) {
-        set({
-          budgetError:
-            "Combined budgets pass 150% of revenue. Lower marketing, logistics or R&D before saving.",
-          budgetSuccess: "",
-        });
-        return;
-      }
-    }
-
-    set({ budgetSaving: true, budgetError: "", budgetSuccess: "" });
-    try {
-      const { ok, data } = await postJson(`/api/corporations/${corpId}/settings`, {
-        marketingBudget: marketing,
-        logisticsBudget: logistics,
-        rdBudget: rd,
-      });
-      if (ok) {
-        set({ budgetSuccess: "Budgets saved." });
-        onRefresh();
-      } else {
-        set({ budgetError: apiErrorText(data, "Failed to save budgets") });
-      }
-    } catch {
-      set({ budgetError: "Network error" });
-    } finally {
-      set({ budgetSaving: false });
-    }
-  }
 
   async function handleSaveBuyback() {
     set({ buybackSaving: true, buybackError: "", buybackSuccess: "" });
@@ -138,25 +102,6 @@ export default function CeoOfficeTab({
       set({ buybackError: "Network error" });
     } finally {
       set({ buybackSaving: false });
-    }
-  }
-
-  async function handleSaveDividend() {
-    set({ dividendSaving: true, dividendError: "", dividendSuccess: "" });
-    try {
-      const { ok, data } = await postJson(`/api/corporations/${corpId}/dividends`, {
-        dividendRate: s.editDividendRate,
-      });
-      if (ok) {
-        set({ dividendSuccess: "Dividend updated." });
-        onRefresh();
-      } else {
-        set({ dividendError: apiErrorText(data, "Failed to update the dividend") });
-      }
-    } catch {
-      set({ dividendError: "Network error" });
-    } finally {
-      set({ dividendSaving: false });
     }
   }
 
@@ -207,35 +152,21 @@ export default function CeoOfficeTab({
     }
   }
 
-  /** Atomic bulk set for one scope or an explicit list of selected sectors. */
-  async function handleBulkOperations(
-    countryId: string | null,
-    sectorType: OperatingSectorType | null,
-    body: {
-      sectorIds?: string[];
-      targetGrowthRate?: number;
-      productionPolicy?: number; // pragma: allowlist secret
-      pricingPosture?: number | null;
-      wageLevel?: number;
-      capacity?: "mothball" | "reactivate";
-      preview?: boolean;
-    }
-  ): Promise<BulkOperationsResult> {
+  /** Pauses or restarts the checked sites together. */
+  async function handleCapacity(
+    sectorIds: string[],
+    capacity: "mothball" | "reactivate",
+    preview: boolean
+  ): Promise<SiteCapacityResult> {
     try {
       const { ok, data } = await postJson(`/api/corporations/${corpId}/sectors/bulk`, {
-        ...(countryId ? { countryId } : {}),
-        ...(sectorType ? { sectorType } : {}),
-        ...body,
+        sectorIds,
+        capacity,
+        preview,
       });
       if (!ok) return { ok: false, error: apiErrorText(data, "Failed to apply") };
-      if (!body.preview) onRefresh();
-      return {
-        ok: true,
-        matchedCount: data.matchedCount as number | undefined,
-        growth: data.growth as BulkOperationsResult["growth"],
-        wages: data.wages as BulkOperationsResult["wages"],
-        capacity: data.capacity as BulkOperationsResult["capacity"],
-      };
+      if (!preview) onRefresh();
+      return { ok: true, capacity: data.capacity as SiteCapacityResult["capacity"] };
     } catch {
       return { ok: false, error: "Network error" };
     }
@@ -308,6 +239,15 @@ export default function CeoOfficeTab({
         </div>
       )}
 
+      <CeoControls
+        corporation={corporation}
+        financials={financials}
+        sectors={sectors}
+        controls={controls}
+        corpId={corpId}
+        onRefresh={onRefresh}
+      />
+
       <div className="grid gap-x-8 gap-y-6 xl:grid-cols-[minmax(0,1fr)_320px]">
         <CeoBudgetPanel
           corporation={corporation}
@@ -317,16 +257,6 @@ export default function CeoOfficeTab({
             sectors.length > 0 &&
             sectors.every((sector) => isSprawlExemptSectorType(sector.sectorType))
           }
-          editMarketingBudget={s.editMarketingBudget}
-          setEditMarketingBudget={(val) => set({ editMarketingBudget: val })}
-          editLogisticsBudget={s.editLogisticsBudget}
-          setEditLogisticsBudget={(val) => set({ editLogisticsBudget: val })}
-          editRdBudget={s.editRdBudget}
-          setEditRdBudget={(val) => set({ editRdBudget: val })}
-          saving={s.budgetSaving}
-          budgetError={s.budgetError}
-          budgetSuccess={s.budgetSuccess}
-          onSaveSettings={handleSaveBudgets}
           corpId={corpId}
           myCharacterId={myCharacterId}
           onOpenBoard={onOpenBoard}
@@ -336,17 +266,10 @@ export default function CeoOfficeTab({
           mode="desk"
           corpId={corpId}
           corporation={corporation}
-          financials={financials}
           currentTurn={currentTurn}
           myCashOnHand={myCashOnHand}
           myCurrencyBalances={myCurrencyBalances}
           onRefresh={onRefresh}
-          editDividendRate={s.editDividendRate}
-          setEditDividendRate={(val) => set({ editDividendRate: val })}
-          dividendSaving={s.dividendSaving}
-          dividendError={s.dividendError}
-          dividendSuccess={s.dividendSuccess}
-          onSaveDividend={handleSaveDividend}
           editShareBuybackMode={s.editShareBuybackMode}
           setEditShareBuybackMode={(val) => set({ editShareBuybackMode: val })}
           editEscrowFundingPerTurn={s.editEscrowFundingPerTurn}
@@ -366,11 +289,9 @@ export default function CeoOfficeTab({
         onSavePolicy={(sectorId, productionPolicy) =>
           sectorLever(sectorId, "policy", { productionPolicy })
         }
-        onSetPricing={(sectorId, pricingPosture) =>
-          sectorLever(sectorId, "pricing", { pricingPosture, pricingMode: "market" })
-        }
+        onSetPricing={(sectorId, target) => sectorLever(sectorId, "pricing", { target })}
         onSetWage={(sectorId, wageLevel) => sectorLever(sectorId, "wage", { wageLevel })}
-        onBulkOperations={handleBulkOperations}
+        onCapacity={handleCapacity}
         onSectorGrowth={handleSectorGrowth}
         onCapacityBuilt={onRefresh}
       />

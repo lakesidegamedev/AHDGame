@@ -105,7 +105,7 @@ describe("pricingAsks", () => {
     expect(pricingAsks(undefined, undefined)).toEqual([]);
   });
 
-  it("carries the cost-plus basis the ask used", () => {
+  it("carries the lowest price the ask was held to", () => {
     const [row] = pricingAsks(
       [
         {
@@ -113,13 +113,12 @@ describe("pricingAsks", () => {
           book: "world",
           offeredUnits: 5,
           askingUnitPrice: 880,
-          costPlus: { markup: 0.1, unitCost: 800 },
+          priceFloor: { markup: 0.1, unitCost: 800, held: true },
         },
       ],
       undefined
     );
-    expect(row.costPlus).toEqual({ markup: 0.1, unitCost: 800 });
-    expect(row.costPlus!.unitCost! * (1 + row.costPlus!.markup)).toBeCloseTo(row.askingUnitPrice);
+    expect(row.priceFloor).toEqual({ markup: 0.1, unitCost: 800, held: true });
   });
 
   it("reports what the plant was paid on average beside the lane's clearing price", () => {

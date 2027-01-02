@@ -1,3 +1,5 @@
+import { sitePricingSetting } from "@/lib/corporations/rules/companyControls";
+import { primaryOutputCommodity } from "@/lib/corporations/rules/primaryOutput";
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
@@ -103,16 +105,10 @@ export async function loadCorporationSectorDetailPayload(
   }
 
   // Stage 2: target sector lookup (exits early with 404 when missing).
-  const sector = await corporateSectorsCollection(db).findOne(
-    { _id: new ObjectId(sectorId), corporationId: corporation._id },
-    {
-      projection:
-        governorConfig?.explicitPlantCostsEnabled === true ||
-        typeof governorConfig?.producerMarketLiveFromTurn === "number"
-          ? {}
-          : { pricingMode: 0, costPlusCostBasis: 0 },
-    }
-  );
+  const sector = await corporateSectorsCollection(db).findOne({
+    _id: new ObjectId(sectorId),
+    corporationId: corporation._id,
+  });
 
   if (!sector) {
     return { ok: false, response: errorResponse(404, "Sector not found") };
@@ -155,6 +151,9 @@ export async function loadCorporationSectorDetailPayload(
     isOperationsOfficer,
   });
   const { tech, market, commodities, balances, margin, tax, extraction } = operating;
+
+  if (commodities.pricing && context.isInsider)
+    commodities.pricing.setting = sitePricingSetting(sector, primaryOutputCommodity(sector) ?? "");
 
   // Stage 5: plants tier, market actions, and identity are independent given operating context.
   const plantsEnabled = marketAtLeast(await getMarketSystemMode(), "plants");

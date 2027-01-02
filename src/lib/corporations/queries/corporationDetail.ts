@@ -52,10 +52,12 @@ import { loadStateViewContext } from "./corporationDetail/stateViewContext";
 import { loadMarketViewContext } from "./corporationDetail/marketViewContext";
 import { buildSectorDetails, loadSectorModeFlags } from "./corporationDetail/sectorRows";
 import { loadPortfolioHoldings } from "./corporationDetail/portfolioHoldings";
+import { loadCompanyControls } from "./corporationDetail/companyControls";
 import { computeIncomeStatement } from "./corporationDetail/incomeStatement";
 import { loadSubsidiaryContext } from "./corporationDetail/subsidiaryContext";
 import { buildFinancials } from "./corporationDetail/financials";
 import { withoutOwnedTechAdvisory } from "@/lib/corporations/autopilot";
+import { operatorMay, resolveOperatorPermissions } from "@/lib/corporations/rules/operatorPolicy";
 import { getTreeForType } from "@/lib/techTree/rules/selectors";
 import {
   lastQualityChangeFromHistory,
@@ -99,6 +101,19 @@ function ownedTechNames(
       .filter((node) => owned.has(node.id))
       .map((node) => node.name)
   );
+}
+
+/** The levers autopilot works itself, after the owner's own limits on it. */
+function autopilotRuns(corporation: Pick<Corporation, "operatorPolicy">) {
+  const permissions = resolveOperatorPermissions(
+    { autopilot: true, caretaker: false, ownedByParent: false },
+    corporation.operatorPolicy
+  );
+  return {
+    pricing: operatorMay(permissions, "pricing"),
+    budgets: operatorMay(permissions, "budgets"),
+    dividends: operatorMay(permissions, "dividends"),
+  };
 }
 
 export async function loadCorporationDetailView(args: {
@@ -319,7 +334,7 @@ export async function loadCorporationDetailView(args: {
     ])
   );
 
-  const [income, arrears, sovereignCouponArrears, licenceRecords] = await Promise.all([
+  const [income, arrears, sovereignCouponArrears, licenceRecords, controls] = await Promise.all([
     computeIncomeStatement({
       db,
       corporation,
@@ -355,6 +370,15 @@ export async function loadCorporationDetailView(args: {
       rates: fxByCurrency,
     }),
     loadLicenceActions(db, corporation, currentTurn),
+    viewerOwnsCorporation && plantsMode
+      ? loadCompanyControls(db, {
+          corporation,
+          sectors,
+          currentTurn,
+          restatement,
+          balances: marketCtx.globalBalances,
+        })
+      : undefined,
   ]);
 
   const financials = {
@@ -569,6 +593,7 @@ export async function loadCorporationDetailView(args: {
         viewerOwnsCorporation && corporation.autopilot
           ? {
               enabledTurn: corporation.autopilot.enabledTurn,
+              runs: autopilotRuns(corporation),
               assistant: corporation.autopilotAssistant ?? null,
               proposals: corporation.autopilot.proposals ?? {},
               budgetChanges: corporation.autopilot.budgetChanges ?? {},
@@ -692,5 +717,6 @@ export async function loadCorporationDetailView(args: {
       };
     }),
     balanceSheet: income.balanceSheet,
+    ...(controls ? { controls } : {}),
   };
 }

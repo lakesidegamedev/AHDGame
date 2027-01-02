@@ -12,6 +12,7 @@ import { requireBasicAuth } from "@/lib/api/requireAuth";
 import { parseJsonBody } from "@/lib/api/validate";
 import { bulkSectorCommandSchema } from "@/lib/api/schemas/corporations";
 import { bulkSiteAction } from "./bulkSiteAction";
+import { setCompanyControls } from "./setCompanyControls";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { resolveCorporation, requireCeo } from "@/lib/api/corporations/resolveQuery";
 import type { Corporation, CorporateSector } from "@/lib/db/types/corporation";
@@ -31,6 +32,8 @@ import { NEUTRAL_STAT } from "@/lib/stats/statsConstants";
 import { logEconomicAction } from "@/lib/corporations/economicActionLog";
 import { getCurrentTurn } from "@/lib/turn/currentTurn";
 import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
+import { capacityLocked } from "@/lib/corporations/rules/capacityLocked";
+import { sitePricingUpdate } from "@/lib/corporations/rules/sitePricing";
 import { ownerRestartFields } from "@/lib/corporations/commands/sectorOperations/ownerRestart";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
@@ -81,6 +84,9 @@ export async function bulkSetSectorOperations(request: Request, { params }: Rout
     if (ceoCheck) return ceoCheck;
 
     if ("action" in body) return await bulkSiteAction(db, corporation, auth.user, body);
+
+    if ("controls" in body)
+      return await setCompanyControls(db, corporation, auth.user, body.controls);
 
     const { countryId, sectorType, sectorIds, targetGrowthRate, preview } = body;
     const productionPolicy = body.productionPolicy; // pragma: allowlist secret
@@ -282,11 +288,17 @@ export async function bulkSetSectorOperations(request: Request, { params }: Rout
       }
       if (wageLevel !== undefined) set.wageLevel = wageLevel;
       if (clampedPolicy !== undefined) set.productionPolicy = clampedPolicy;
-      if (clampedPosture !== undefined) {
-        set.pricingPosture = clampedPosture;
-        set.pricingMode = "market";
-      }
-      return { updateOne: { filter: { _id: s._id }, update: { $set: set } } };
+      // One price for the whole site, so a good set apart earlier follows it again.
+      const pricing =
+        clampedPosture !== undefined
+          ? sitePricingUpdate({ pricingPosture: clampedPosture, goodPricing: undefined }, now)
+          : { $set: {} };
+      return {
+        updateOne: {
+          filter: { _id: s._id },
+          update: { ...pricing, $set: { ...pricing.$set, ...set } },
+        },
+      };
     });
     await corporateSectorsCollection(db).bulkWrite(ops);
 
@@ -298,8 +310,8 @@ export async function bulkSetSectorOperations(request: Request, { params }: Rout
     if (clampedPosture !== undefined) {
       parts.push(
         clampedPosture == null
-          ? "pricing auto"
-          : `pricing ${clampedPosture > 0 ? "+" : ""}${Math.round(clampedPosture * 100)}%`
+          ? "price at market"
+          : `price ${clampedPosture > 0 ? "+" : ""}${Math.round(clampedPosture * 100)}%`
       );
     }
     const logCountryId = (countryId ?? corporation.countryId) as CountryId;
@@ -333,20 +345,6 @@ export async function bulkSetSectorOperations(request: Request, { params }: Rout
   } catch (error) {
     return handleRouteError(error);
   }
-}
-
-/**
- * A holding the single-sector capacity command would refuse: listed for sale,
- * mid property transition, or holding a pending construction loan. Mirrors
- * buildCapacity's capacityMutationFilter so bulk never bypasses a guard.
- */
-function capacityLocked(s: CorporateSector): boolean {
-  return (
-    s.forSale != null ||
-    s.constructionPropertyTransition != null ||
-    s.constructionFinancing?.status === "awaiting_approval" ||
-    s.constructionFinancing?.status === "funding"
-  );
 }
 
 /** Same write the single-sector mothball/reactivate makes, across every eligible holding in scope. */

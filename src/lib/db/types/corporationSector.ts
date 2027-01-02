@@ -139,6 +139,16 @@ export interface NationalizationTaking {
   foldedCapitalStock?: number;
 }
 
+/** One good's own price setting at a site that sells several. */
+export interface GoodPricing {
+  /** Same meaning as `CorporateSector.pricingPosture`. */
+  posture: number;
+  /** Same meaning as `CorporateSector.priceFloorMarkup`. */
+  floorMarkup?: number;
+  /** Same meaning as `CorporateSector.priceHoldTurns`. */
+  holdTurns?: number | null;
+}
+
 export interface CorporateSector {
   /** Recorded corporate income-tax assessment, not a page-time projection. */
   corporateTaxAssessment?: import("@/lib/corporations/rules/sectorTaxes").SectorTaxAssessment;
@@ -488,14 +498,28 @@ export interface CorporateSector {
   /**
    * Posted-price market clearing (marketSystemMode >= "clearing", audit t806
    * Fix 2). `pricingPosture` is the CEO's posted price relative to market
-   * (−0.2 … 0.2); null/absent = auto-position (NPP/unowned heuristic).
+   * (-0.5 to 1); null/absent = the market price.
    * `clearingFactor` (ramped, applied), `soldFraction` and
    * `effectivePosture` are last turn's telemetry; `clearingStartTurn`
    * anchors the fade-in ramp.
    */
   pricingPosture?: number | null;
-  /** Set-and-forget automatic pricing stance when `pricingPosture` is null/absent. */
-  autoPricingStance?: import("../../market/costPlusPricing/autoPricingStance").AutoPricingStance;
+  /**
+   * Turns of recent sales this site holds unsold before it cuts its price for
+   * them. Null never cuts; absent follows the market's own rule
+   * (gameConfig.producerStockCover). Price only: unsold stock still ages and the
+   * run still slows the same way.
+   */
+  priceHoldTurns?: number | null;
+  /**
+   * The lowest price this site accepts, as a markup over last run's cost of
+   * making a unit. Absent sells at whatever the market gives.
+   */
+  priceFloorMarkup?: number;
+  /** How much the site pays to get its inputs (inputBuyingRules); absent = the market's own limit. */
+  inputBuying?: import("../../market/producerMarket/inputBuyingRules").InputBuying;
+  /** Goods this site prices apart from its own settings above. */
+  goodPricing?: Partial<Record<import("../../constants/commodities").CommodityType, GoodPricing>>;
   /** Last turn's actual reserved physical deliveries. Cleared with the sector on reset. */
   internalSupplyReceipt?: {
     turn: number;
@@ -504,20 +528,12 @@ export interface CorporateSector {
     reserved: Partial<Record<import("../../constants/commodities").CommodityType, number>>;
   };
 
-  /** Optional industrial input-indexed pricing; ignored while explicit plant costs are off. */
-  pricingMode?: "market" | "costPlus";
   /**
    * Owner opt-in: this sector's output goes to outside buyers
    * before the company's own plants. The own plants then get what is left, free.
    * Unset/false = the company's own plants are served first.
    */
   sellOutsideFirst?: boolean;
-  /** Last producing turn's actual operating costs per nominal output value. */
-  costPlusCostBasis?: {
-    inputCostShare: number;
-    fixedCostShare: number;
-    turn: number;
-  };
   clearingFactor?: number;
   soldFraction?: number;
   /**
@@ -954,7 +970,6 @@ export interface CorporateSector {
   parentDirectedPricing?: {
     byCorporationId: ObjectId;
     byUserId: ObjectId;
-    pricingMode?: "market" | "costPlus";
     pricingPosture: number | null;
     atTurn: number;
     untilTurn: number;

@@ -13,7 +13,7 @@ It is organized in **tiers**. Current worlds run at **plants**, with the entire 
 | **Off** | Legacy behaviour: revenue from share and margins. | Nothing new. |
 | **Realization** | Scarce goods pay a top-line premium; gluts bleed revenue. | Higher/lower sector revenue as prices move. |
 | **Ledger** | Book-keeping groundwork for the tiers below (no new player action). | Mostly behind the scenes. |
-| **Clearing** | Your output must actually sell: cheapest sellers clear first. | A **&ldquo;% sold last turn&rdquo;** badge and **pricing posture** controls. |
+| **Clearing** | Your output must actually sell: cheapest sellers clear first. | A **&ldquo;% sold last turn&rdquo;** badge and **pricing** controls. |
 | **Capital** | Your growth budget builds owned **capacity**; output is gated by it. | A **Capital panel** with a per-unit economics breakdown. |
 | **Plants** | Your sectors **are** their plants. Revenue is derived from what those plants make and sell, and the nameplate stops growing on its own. | Build orders and a capacity figure that only moves when you build. |
 
@@ -40,30 +40,31 @@ realizedRevenue = baseRevenue × factor
 
 It's **bounded and damped** on purpose: realization alone moves your revenue at most **-30% / +100%** in a turn, and it uses last turn's prices so it can't oscillate wildly. The takeaway: **producing something scarce is now genuinely rewarding**, and dumping into a glut genuinely hurts. See [Price Realization](/wiki/commodities#price-realization) for the details, and chase scarce commodities: watch Commodities prices and shift toward tight markets.
 
-## Setting your pricing posture
+## Setting your prices
 
 Once **clearing** is on, revenue is no longer handed to you: your output competes for real buyers. Each turn, demand fills the **cheapest sellers first**. Your realized revenue scales with the fraction of your output that actually sold (your **&ldquo;% sold last turn&rdquo;**). Check it each turn and adjust: unsold stock is lost revenue.
 
-This makes your **pricing posture** a real decision. Posture steps from -20% to +20% around the market reference (-20, -10, -5, 0, +5, +10, +20), or Auto. You set it on each sector's Pricing panel, or for many sectors at once in the CEO operations table. In plain terms:
+Every site prices the same way. You set it for the whole company or for one good on the **CEO Desk**, or for one site on its Pricing panel:
 
-| Posture | What it does | Good when |
+| Setting | What it does | The two ends |
 | --- | --- | --- |
-| **Undercut** (negative steps) | Price below the market to clear ahead of rivals. | You want to sell out; there's a glut. |
-| **At-market** (0) | Price at the going rate. | You're unsure; balanced conditions. |
-| **Premium** (positive steps) | Skim for margin, accept the risk of unsold stock. | Genuine shortage: everyone sells out anyway. |
+| **Target** | Where your price sits against the market price, which it follows each turn. | Profit: up to double the market price, with few buyers. Market share: down to half the market price, selling first. |
+| **Never sell for less than** | A lowest price, based on what the last run cost to make. | Any price, or cost plus up to 100%. |
+| **Tolerance for unsold stock** | How much can pile up before your price is cut. | Hold firm: never cut. Sell goods: cut as soon as some is left over. |
+| **Tolerance for input costs** | How much you pay when inputs are dear or short. | Protect margins: skip inputs that take over half the sale price, so plants may slow down. Keep plants running: pay up to 5 times the market price, even at a loss. |
 
-In a shortage, everyone sells out and premium pricing pays. In a glut, the undercutters clear and the skimmers are left holding unsold output, which drags down their revenue, valuation, and share price. Want volume and market share? Undercut. Want margin in a genuine shortage? Go premium.
+Left alone, a site sells at the market price, cuts once a turn of sales is left over, and pays a bit over the market price for short inputs. That does fine without attention.
 
-Whatever posture you pick, the asking price settles over a few turns. Stock left unsold is marked down the next turn. When one price sells out and a higher one does not, the next price lands halfway between them, and the gap keeps halving until the price holds at the best level buyers will pay. If the market moves, the price starts searching again.
+In a shortage, everyone sells out and a higher target pays. In a glut, the cheap sellers clear and the dear ones are left holding unsold output, which drags down their revenue, valuation, and share price.
+
+Whatever you pick, the asking price settles over a few turns. When one price sells out and a higher one does not, the next price lands halfway between them, and the gap keeps halving until the price holds at the best level buyers will pay. If the market moves, the price starts searching again.
+
+A site that supplies your other sites can show a loss because it hands its goods over for free. The CEO Desk shows what those goods are worth to the company beside the site's own profit.
 
 \`\`\`clearing-posture
 \`\`\`
 
 There's also a physical limit: **input throughput can gate output**. If you can't get enough of the inputs your sector consumes, you physically can't produce (and therefore can't sell) at full tilt, no matter how you price.
-
-![The pricing posture control and the % sold badge](/images/wiki/market/pricing-panel.png)
-
-*(screenshot from the live Pricing panel)*
 
 ![The Commodities / throughput panel showing input availability gating output](/images/wiki/market/throughput-panel.png)
 
@@ -71,7 +72,7 @@ There's also a physical limit: **input throughput can gate output**. If you can'
 
 ### Who gets served first
 
-Demand is filled in this order each turn: **contracted** volume from [Supply Agreements](/wiki/supply-agreements) first, then the **loyal slice**, a 40% share of each market shared out among sellers in proportion to their [Brand Loyalty](/wiki/brand-loyalty), then **cheapest-first** for the rest. A steady, reliable seller keeps part of its sales even when a rival undercuts, and your posture and fill rate are the loyalty inputs.
+Demand is filled in this order each turn: **contracted** volume from [Supply Agreements](/wiki/supply-agreements) first, then the **loyal slice**, a 40% share of each market shared out among sellers in proportion to their [Brand Loyalty](/wiki/brand-loyalty), then **cheapest-first** for the rest. A steady, reliable seller keeps part of its sales even when a rival undercuts, and your price target and fill rate are the loyalty inputs.
 
 ## Capacity you own and maintain
 
@@ -94,9 +95,10 @@ Three things to internalise:
 
 The **plants** tier is the end of the road, and it closes the last gap between what you own and what you earn. Under capital, capacity gated your output but a sector still carried a nameplate revenue number that grew on its own. Under plants that number is **derived**: it is the capacity you own, priced at what your output mix sells for. Nothing else feeds it. What your plants earn follows the clearing and realization rules above; see [Running a Corporation under the Plants System](/wiki/plants-corp-guide).
 
-Three consequences follow, and they change how you play:
+Four consequences follow, and they change how you play:
 
 - **Output grows only when capacity does.** There is no passive revenue growth to lean on, and capacity slowly depreciates if you do nothing. If you want a bigger sector next year, you have to commission plant this year and wait for it to arrive. A sector you stop funding is a sector you are slowly closing.
+- **Growth can run on its own.** On the CEO Desk you can set a share of revenue for automatic expansion, and choose whether it goes to your most profitable sites or to the largest shortages, counted in money and units rather than ratios. It saves up, orders plants at sites you already own, and stops while the company cannot afford them. AI-run companies expand by the same rule.
 - **Entering a market is a build.** Founding a sector charges an era-scaled entry fee *and* a starter build of one facility, and that facility sits in a build queue before it produces anything. A brand-new sector earns nothing on its first turn.
 - **Taking share moves plant.** There is no unowned market to buy a slice of. An attack on a rival is a sector split: your marketing strength against theirs sets how many of their plants are at stake (1% up to 20%, and they always keep one) and your odds of success. You pay half the book value of those plants plus marketing strength whether or not it works, and on success the plants move to you intact. See [Corporations](/wiki/corporations) for the attack formulas.
 
@@ -112,7 +114,7 @@ That capacity floor is a **depreciated high-water mark** on the sector's going-c
 
 When a new tier is switched on, **nothing changes on the first turn**. The flip turn itself is a no-op. From there the new mechanics **fade in gradually over roughly 240 turns**, so valuations *drift* rather than *lurch*.
 
-This is deliberate. You get time to adapt your pricing posture and investment level as the new rules take hold. There's no overnight shock to your corporation or the market. If you see a tier go live, you don't need to do anything immediately; just start reading the new panels (the Pricing panel, the throughput/Commodities panel, and the Capital panel each tell you why your revenue is what it is) and adjusting over the coming turns.
+This is deliberate. You get time to adapt your prices and investment level as the new rules take hold. There's no overnight shock to your corporation or the market. If you see a tier go live, you don't need to do anything immediately; just start reading the new panels (the Pricing panel, the throughput/Commodities panel, and the Capital panel each tell you why your revenue is what it is) and adjusting over the coming turns.
 
-Applies in current worlds, which run the full plants tier; older worlds may run an earlier one. Last checked 2026-10-29, version 1.18.0. This page has no separate design page; the market-tiers reference is in [Commodities](/wiki/commodities#market-tiers-clearing-and-capital).
+Applies in current worlds, which run the full plants tier; older worlds may run an earlier one. Last checked 2027-01-02, version 1.25.5. This page has no separate design page; the market-tiers reference is in [Commodities](/wiki/commodities#market-tiers-clearing-and-capital).
 `;

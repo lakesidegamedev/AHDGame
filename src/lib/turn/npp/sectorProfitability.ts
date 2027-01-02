@@ -1,4 +1,6 @@
+import { freeOwnSupply } from "@/lib/corporations/rules/freeOwnSupply";
 import type { CorporateSector } from "@/lib/db/types";
+import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
 import { decisionProfit } from "@/lib/market/producerMarket/internalTransferPricingRules";
 
 export interface SectorProfitInfo {
@@ -13,16 +15,18 @@ export interface SectorProfitInfo {
  * Classifies the last measured result of each sector for NPP decisions. With
  * `managementAccounts` (own-site deliveries at market value), a plant is read
  * on its management account (decisionProfit), so output its own company took
- * is not a loss and the receiving site carries the charge.
+ * is not a loss and the receiving site carries the charge. Pass the exchange
+ * rate to count goods handed over free the same way.
  */
 export function analyzeSectorProfitability(
   sectors: CorporateSector[],
   preferPhysicalPnl = false,
-  managementAccounts = false
+  managementAccounts = false,
+  hostPerAnchorOf?: (sector: CorporateSector) => number
 ): SectorProfitInfo[] {
   return sectors.map((sector) => {
     const booked = preferPhysicalPnl ? sector.plantsPnl : undefined;
-    const physicalPnl = booked
+    const account = booked
       ? managementAccounts
         ? {
             revenue: booked.revenue + Math.max(0, booked.internalSupplyIncome ?? 0),
@@ -30,6 +34,15 @@ export function analyzeSectorProfitability(
           }
         : booked
       : undefined;
+    const handed = account && hostPerAnchorOf ? freeOwnSupply(sector) : null;
+    const perDay = handed && hostPerAnchorOf ? hostPerAnchorOf(sector) * TURNS_PER_DAY : 0;
+    const physicalPnl =
+      account && handed
+        ? {
+            revenue: account.revenue + handed.given * perDay,
+            profit: account.profit + (handed.given - handed.taken) * perDay,
+          }
+        : account;
     const revenue = physicalPnl?.revenue ?? sector.revenue ?? 0;
     const margin =
       physicalPnl && physicalPnl.revenue > 0
@@ -46,11 +59,13 @@ export function analyzeSectorProfitability(
 /** NPP decision read: physical P&L when plants are on, management accounts at stage 3. */
 export function nppSectorProfitability(
   sectors: CorporateSector[],
-  plants?: { enabled?: boolean; captiveMarketValue?: boolean }
+  plants?: { enabled?: boolean; captiveMarketValue?: boolean },
+  hostPerAnchorOf?: (sector: CorporateSector) => number
 ): SectorProfitInfo[] {
   return analyzeSectorProfitability(
     sectors,
     plants?.enabled === true,
-    plants?.captiveMarketValue === true
+    plants?.captiveMarketValue === true,
+    hostPerAnchorOf
   );
 }

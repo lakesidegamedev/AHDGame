@@ -2,7 +2,7 @@ import type { ClearingSeller } from "@/lib/market/clearingTypes";
 
 import { LOYAL_POOL_FRACTION, SLICE_NOISE_FLOOR } from "@/lib/market/brandLoyalty";
 
-import { clampPricingPosture } from "@/lib/market/costPlusPricing/rules";
+import { clampPricingPosture } from "@/lib/market/sellerPricing/rules";
 
 /*
  * Fill one commodity's demand cheapest-first. Sellers at the same posture split
@@ -94,7 +94,7 @@ export function clearCommodityMarket(
   // ── Cheapest-first over the remaining demand and unreserved units ──────────
   const byPosture = new Map<number, ClearingSeller[]>();
   for (const s of sellers) {
-    const p = s.quotedPosture ?? clampPricingPosture(s.posture);
+    const p = clampPricingPosture(s.posture);
     byPosture.set(p, [...(byPosture.get(p) ?? []), s]);
   }
   for (const posture of [...byPosture.keys()].sort((a, b) => a - b)) {

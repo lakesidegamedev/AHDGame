@@ -1,3 +1,5 @@
+import { inputShareOfSales } from "@/lib/corporations/rules/inputShare";
+import type { PricingSetting } from "@/lib/corporations/rules/controlPanel";
 import { receiptProductLanePrices } from "./receiptLanePrices";
 import type { FundedBuyerDemandRow } from "@/lib/market/producerMarket/fundedBuyerDemandRules";
 import {
@@ -52,7 +54,7 @@ import {
   perUnitAnchorAmount,
   resolveThroughputBindingInput,
 } from "@/lib/corporations/rules/sectorCommodityCapacity";
-import { fundedReceiptUnitCostByCommodity } from "@/lib/market/costPlusPricing/rules";
+import { fundedReceiptUnitCostByCommodity } from "@/lib/market/sellerPricing/rules";
 import {
   outputRevenueShares,
   pricingAsks,
@@ -433,9 +435,8 @@ export async function buildSectorCommoditySections(args: {
         ownSiteFraction?: number | null;
         clearingFactor: number | null;
         brandPostureNorm?: number | null;
-        costPlusEnabled?: boolean;
-        costPlusReady?: boolean;
-        pricingMode?: "market" | "costPlus";
+        setting?: PricingSetting;
+        inputShare?: number | null;
         asks?: PricingAsk[];
         localMarketBalance?: {
           commodity: string;
@@ -482,6 +483,7 @@ export async function buildSectorCommoditySections(args: {
           : undefined,
       ...(isCeo && fundedRecord
         ? {
+            inputShare: inputShareOfSales(fundedRecord),
             asks: pricingAsks(fundedRecord.products, args.laneClearingPrices, {
               unitCostByCommodity: fundedReceiptUnitCostByCommodity(
                 fundedRecord,

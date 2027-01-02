@@ -1,9 +1,14 @@
 /**
  * @vitest-environment happy-dom
  */
+import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { CorporateControlPanel, type ControlPanelSettings } from "./CorporateControlPanel";
+import {
+  CorporateControlPanel,
+  type ControlPanelCompany,
+  type ControlPanelSettings,
+} from "./CorporateControlPanel";
 import { MARKET_TARGET_STOPS, type ControlPanelGood } from "@/lib/corporations/rules/controlPanel";
 
 const good = (commodity: string, label: string): ControlPanelGood => ({
@@ -18,33 +23,55 @@ const good = (commodity: string, label: string): ControlPanelGood => ({
   stockUnits: 400,
   madeUnits: 800,
   usualPricePct: 0,
+  main: true,
+  sites: 1,
+  inputCost: 30_000,
+  outputValue: 80_000,
+  ownSupplyValue: 0,
 });
 const saved: ControlPanelSettings = {
-  pricing: { company: { mode: "market", target: 0, tolerance: "quick" }, byGood: {} },
+  pricing: {
+    company: { target: 0, floor: null, tolerance: "quick", inputs: "normal" },
+    byGood: {},
+  },
   production: { company: { output: 0, plantsRunning: 100 }, byGood: {} },
   wage: 100,
   dividend: 5,
   marketing: 3,
   logistics: 2,
   research: 4,
+  expansion: 0,
+  expansionFocus: "profit",
+};
+const company: ControlPanelCompany = {
+  revenuePerTurn: 100_000,
+  incomePerTurn: 10_000,
+  wageBillPerTurn: 20_000,
+  wageFloors: [],
+  dividendFloor: null,
+  dividendWaitHours: 0,
+  expansion: { saved: 0, hold: null, next: null, lastOrders: [] },
+  exceptions: { pricing: 0, production: 0, wage: 0 },
+  autopilot: null,
 };
 
-function show(onApply = vi.fn(async () => ({ ok: true }) as { ok: boolean; error?: string })) {
-  render(
+type Apply = (next: ControlPanelSettings) => Promise<{ ok: boolean; error?: string }>;
+const goods = [good("steel", "Steel"), good("coal", "Coal")];
+
+function panel(props: Partial<ComponentProps<typeof CorporateControlPanel>> = {}) {
+  return (
     <CorporateControlPanel
-      goods={[good("steel", "Steel"), good("coal", "Coal")]}
-      company={{
-        revenuePerTurn: 100_000,
-        incomePerTurn: 10_000,
-        wageBillPerTurn: 20_000,
-        wageFloor: null,
-        dividendFloor: null,
-      }}
+      goods={goods}
+      company={company}
       saved={saved}
-      onApply={onApply}
+      onApply={async () => ({ ok: true })}
       formatMoney={(n) => `$${Math.round(n)}`}
+      {...props}
     />
   );
+}
+function show(onApply = vi.fn<Apply>(async () => ({ ok: true }))) {
+  render(panel({ onApply }));
   return onApply;
 }
 const slide = (name: string, value: number) =>
@@ -54,14 +81,17 @@ describe("CorporateControlPanel", () => {
   it("sends nothing until Apply, then sends the whole draft", async () => {
     const onApply = show();
     slide("Target", MARKET_TARGET_STOPS.indexOf(-10));
-    slide("Tolerance", 0);
+    slide("Tolerance for unsold stock", 0);
     expect(screen.getByText("2 changes not applied")).toBeTruthy();
     expect(onApply).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText("Apply next turn"));
     await waitFor(() => expect(screen.getByText("Saved. It takes effect next turn.")).toBeTruthy());
     expect(onApply).toHaveBeenCalledWith({
       ...saved,
-      pricing: { company: { mode: "market", target: -10, tolerance: "never" }, byGood: {} },
+      pricing: {
+        company: { ...saved.pricing.company, target: -10, tolerance: "never" },
+        byGood: {},
+      },
     });
   });
 
@@ -69,7 +99,7 @@ describe("CorporateControlPanel", () => {
     show();
     fireEvent.change(screen.getByLabelText("Good to price"), { target: { value: "steel" } });
     slide("Target", MARKET_TARGET_STOPS.indexOf(15));
-    slide("Tolerance", 0);
+    slide("Tolerance for unsold stock", 0);
     expect(screen.getByText("Has its own setting.")).toBeTruthy();
     expect(screen.getByText("2 changes not applied")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Good to price"), { target: { value: "" } });
@@ -79,14 +109,81 @@ describe("CorporateControlPanel", () => {
     expect(screen.queryByText("Apply next turn")).toBeNull();
   });
 
-  it("turns tolerance off in cost-plus, where the market never cuts the price", () => {
+  it("says what each end of a price slider gives", () => {
     show();
-    fireEvent.click(screen.getByText("Cost-plus"));
-    expect((screen.getByLabelText("Tolerance") as HTMLInputElement).disabled).toBe(true);
+    expect(screen.getByText("Double the market price. Few buyers.")).toBeTruthy();
+    expect(screen.getByText("Half the market price. Sells first.")).toBeTruthy();
+  });
+
+  it("sets a lowest price and how dear inputs may get", async () => {
+    const onApply = show();
+    fireEvent.change(screen.getByLabelText("Never sell for less than"), { target: { value: "0" } });
+    slide("Tolerance for input costs", 0);
+    fireEvent.click(screen.getByText("Apply next turn"));
+    await waitFor(() => expect(onApply).toHaveBeenCalled());
+    expect(onApply.mock.calls[0][0].pricing.company).toMatchObject({ floor: 0, inputs: "strict" });
+  });
+
+  it("warns before a good your own sites need is cut back", () => {
+    render(panel({ goods: [{ ...goods[1], ownSupplyValue: 5000 }] }));
+    expect(screen.queryByText("Your own sites took", { exact: false })).toBeNull();
+    slide("Output", 0);
+    expect(
+      screen.getByText("Your own sites took $5000 a turn of Coal", { exact: false })
+    ).toBeTruthy();
+  });
+
+  it("explains automatic expansion and what it ordered", () => {
+    const expansion = {
+      saved: 400,
+      hold: "saving" as const,
+      next: { site: "Ohio Steel", cost: 1000 },
+      lastOrders: [{ site: "Texas Coal", plants: 2, cost: 900, turn: 41 }],
+    };
+    render(panel({ saved: { ...saved, expansion: 5 }, company: { ...company, expansion } }));
+    expect(
+      screen.getByText("Saved $400 of $1000 for a plant at Ohio Steel", { exact: false })
+    ).toBeTruthy();
+    expect(screen.getByText("Turn 41: ordered 2 plants at Texas Coal for $900.")).toBeTruthy();
+  });
+
+  it("locks what autopilot sets, and the dividend while it may not change", () => {
+    render(
+      panel({
+        company: {
+          ...company,
+          dividendWaitHours: 3,
+          autopilot: { pricing: true, budgets: true, dividends: false },
+        },
+      })
+    );
+    const disabled = (name: string) => (screen.getByLabelText(name) as HTMLInputElement).disabled;
+    expect(disabled("Marketing")).toBe(true);
+    expect(disabled("Automatic expansion")).toBe(false);
+    expect(disabled("Dividend")).toBe(true);
+    expect(screen.getByText("can change again in 3 hours", { exact: false })).toBeTruthy();
+  });
+
+  it("keeps an edit when fresh figures arrive, and follows them everywhere else", () => {
+    const { rerender } = render(panel());
+    slide("Dividend", 9);
+    rerender(panel({ saved: { ...saved, dividend: 6, wage: 110 } }));
+    expect((screen.getByLabelText("Dividend") as HTMLInputElement).value).toBe("9");
+    expect(screen.getByLabelText("Wages").getAttribute("aria-valuetext")).toBe(
+      "10% above industry"
+    );
+    expect(screen.getByText("1 change not applied")).toBeTruthy();
+  });
+
+  it("leaves only company-level decisions when there are no sites to set", () => {
+    render(panel({ goods: [] }));
+    expect(screen.queryByLabelText("Target")).toBeNull();
+    expect(screen.queryByLabelText("Wages")).toBeNull();
+    expect(screen.getByLabelText("Dividend")).toBeTruthy();
   });
 
   it("undoes the draft and shows why a save failed", async () => {
-    show(vi.fn(async () => ({ ok: false, error: "Not the CEO" })));
+    show(vi.fn<Apply>(async () => ({ ok: false, error: "Not the CEO" })));
     slide("Dividend", 9);
     fireEvent.click(screen.getByText("Apply next turn"));
     await waitFor(() => expect(screen.getByText("Not the CEO")).toBeTruthy());

@@ -472,19 +472,6 @@
         "households": "Household deposits: {amount}. These are recorded as a combined balance, without individual names."
       }
     },
-    "bulkWages": {
-      "label": "Wage multiplier",
-      "hint": "1.0 is baseline pay. Set wages for this country and sector group. Legal minimums and negotiated wage floors still apply.",
-      "preview": "Preview wages",
-      "confirm": "Apply wages",
-      "failed": "Could not update wages. Try again.",
-      "noHoldings": "No matching holdings.",
-      "saved": "Wages updated for {count, plural, one {# holding} other {# holdings}}.",
-      "cost": "{count, plural, one {# holding} other {# holdings}}: estimated wage bill {current} → {projected} per turn (change {delta}).",
-      "estimate": "Estimate based on the last recorded wage bill, current wage settings and active agreement floors. Output, minimum-wage multipliers, union premiums and other costs are held constant. Actual next-turn costs may differ.",
-      "protected": "{count, plural, one {# holding remains} other {# holdings remain}} protected by a higher negotiated wage floor.",
-      "missing": "Cost data is unavailable for {count, plural, one {# holding} other {# holdings}}. These holdings are excluded from the estimate but will receive the wage setting."
-    },
     "supplyBoard": {
       "title": "Open supply offers",
       "intro": "Find a trading partner or advertise what you want to buy or sell. A posted offer is a standing offer: taking it starts a binding supply agreement at the listed terms, for any quantity up to what is left. To change the terms first, negotiate privately instead.",
@@ -533,13 +520,6 @@
       "cancel": "Cancel",
       "previous": "Previous",
       "next": "Next"
-    },
-    "costPlusPricing": {
-      "marketMode": "Market price",
-      "costPlusMode": "Cost-plus",
-      "notReady": "Available after a producing turn records operating costs",
-      "explanation": "Your ask is last run's operating cost per unit made (inputs at what you paid, wages and site bills) plus your markup, capped at 3x the reference price. Until a run has settled, you ask the market price. Unsold stock is not marked down. Cheaper competitors still sell first; unsold output can cause a loss.",
-      "saved": "Operating-cost price set with {markup} markup."
     },
     "loanFees": {
       "fee": "Origination fee (1%)",

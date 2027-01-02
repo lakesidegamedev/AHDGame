@@ -22,11 +22,11 @@ The split is *relative*. If every seller has the same loyalty, the pool splits e
 
 ## Earning it, one point at a time
 
-Each turn the game compares your price setting (your **pricing posture**, from -20% to +20% around the market reference, averaged across your selling sectors by revenue) with your own recent norm. The norm is a slow average of your last ten or so turns, so it is *your* habit, not the market's.
+Each turn the game compares your price target (from half to double the market price, averaged across your selling sectors by revenue) with your own recent norm. The norm is a slow average of your last ten or so turns, so it is *your* habit, not the market's.
 
 **You gain 1 point per turn** when all three are true in the same turn:
 
-- Your posture is within 4 points of your norm (steady pricing).
+- Your target is within 4 points of your norm (steady pricing).
 - You sold at least 50% of what you offered, averaged across your selling sectors by revenue (you delivered).
 - At least one rival in a shared [commodity](/wiki/commodities) posts a price 5 points or more cheaper than yours. Loyalty with no cheaper rival to resist proves nothing, so it does not build in a monopoly.
 
@@ -40,8 +40,8 @@ brand-loyalty-tiers-over-time
 
 | Event | Loss |
 | --- | --- |
-| Gouging: posture jumps more than 8 points above your norm | 10 points, every turn the gap stays above 8 |
-| Erratic pricing: posture more than 4 points off your norm | 1 point per turn (0.5 if you moved down, because a sale is not a betrayal) |
+| Gouging: your price target jumps more than 8 points above your norm | 10 points, every turn the gap stays above 8 |
+| Erratic pricing: your price target more than 4 points off your norm | 1 point per turn (0.5 if you moved down, because a sale is not a betrayal) |
 | Under-delivering: you sold less than 35% of your offer | 1 point per turn, on top of any pricing loss |
 | Idle: nothing earned and nothing penalised | 0.25 points per turn |
 | Losing a sector (closed, nationalised, your corporation taken over, or sold to a buyer who merges it into their own sector in that state) | Your loyalty drops by your loyalty times the share of revenue that sector made |
@@ -56,15 +56,15 @@ Corp A is steady at loyalty 60 (Respected). Corp B has been erratic and sits at 
 - Corp B reserves 0.4 x 20/80 = **10%**.
 - With no supply agreements in play, the remaining 60% goes to whoever is cheapest.
 
-Now Corp A raises its posture from a norm of +5% to +15%, a 10 point jump. That is gouging. If it holds the new price, its norm only moves a tenth of the remaining gap per turn, so the gap stays above 8 points for three turns (10, 9, 8.1 points) and costs 10 points each time: 30. Then six turns of erratic pricing cost another 6. Corp A falls from 60 to about 24 and its reserved slice shrinks from 30% to about 22% of demand (24/44 of the pool, if B is still at 20).
+Now Corp A raises its price target from a norm of +5% to +15%, a 10 point jump. That is gouging. If it holds the new price, its norm only moves a tenth of the remaining gap per turn, so the gap stays above 8 points for three turns (10, 9, 8.1 points) and costs 10 points each time: 30. Then six turns of erratic pricing cost another 6. Corp A falls from 60 to about 24 and its reserved slice shrinks from 30% to about 22% of demand (24/44 of the pool, if B is still at 20).
 
 ## Playing for it
 
 - **Pick a lane and hold it.** Steady pricing counts at any level, discount or premium, as long as some rival posts at least 5 points cheaper than you. A corporation that is the cheapest seller in every commodity it sells cannot earn loyalty at all.
 - **Change prices in small steps.** Moves within 4 points of your norm are free. The pricing menus step in 5 or 10 points (-20%, -10%, -5%, Market, +5%, +10%, +20%), so even a 5 point notch up costs 1 point a turn for about three turns while your norm catches up, and the 10 point notch from +10% to +20% counts as gouging. Raising price more than 8 points above your norm is the costly move.
-- **Do not ride a shortage up.** Rivals who hike their posture lose loyalty, so holding your price grows your share of the loyal pool.
+- **Do not ride a shortage up.** Rivals who hike their prices lose loyalty, so holding your price grows your share of the loyal pool.
 - **Cut prices if you must.** A cut that leaves you more than 4 points off your norm costs only 0.5 per turn, far less than a hike.
-- **Check your tier** on the corporation page header and Overview tab. Set posture per sector in the CEO operations table.
+- **Check your tier** on the corporation page header and Overview tab. Set your price target on the CEO Desk.
 
 Applies in worlds where the loyalty market is on, which is the normal setting for new worlds; elsewhere no tier appears and clearing is purely cheapest-first. Where loyalty is tracked but the slice is not yet applied, your tier still builds but fills do not change. Last checked 2026-10-30, version 1.18.0. This system has no separate design page yet.
 `;
