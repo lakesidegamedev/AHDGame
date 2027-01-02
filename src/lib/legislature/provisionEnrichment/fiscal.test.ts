@@ -234,4 +234,24 @@ describe("resolveProvisionFiscal — scope selection", () => {
     expect(out.fiscal?.current).toBeUndefined();
     expect(out.fiscal?.netDelta).toBe(6);
   });
+
+  it("uses taxRatePhaseIn on national tax sliders when present", async () => {
+    db.collection("federalBudget").findOne.mockResolvedValue({
+      _id: "federal",
+      taxRates: { incomeTax: 20 },
+      taxRatePhaseIn: { incomeTax: 24 },
+      taxBases: { taxableIncome: 1000 },
+    });
+    const { resolveProvisionFiscal } = await import("./fiscal");
+    const out = await resolveProvisionFiscal(
+      db as unknown as Db,
+      { scope: "national", countryId: "RU" },
+      NATIONAL_SLIDER_LT as never,
+      { proposedRate: 26 },
+      undefined,
+      undefined
+    );
+    expect(out.fiscal?.currentRate).toBe(24);
+    expect(out.fiscal?.proposedRate).toBe(26);
+  });
 });

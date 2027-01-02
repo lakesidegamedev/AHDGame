@@ -17,9 +17,11 @@ import { eraYearContextFromGameState } from "@/lib/era/context";
 import { primaryMetrics } from "@/lib/resetMetrics/catalog";
 import { playerMetricDescription } from "@/lib/resetMetrics/presentation";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { legislationTypesCollection } from "@/lib/db/repositories/legislationTypes";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
+import { minimumWageLawOn } from "@/lib/labour/rules/minimumWageLaw";
 import type { CountryId } from "@/lib/constants/countries";
 
 const querySchema = z
@@ -80,7 +82,7 @@ export async function GET(request: Request, context: { params: Promise<{ code: s
     });
     const usedMetricIds = new Set(families.flatMap((family) => family.primaryMetricIds));
     const catalogTaxes = resetTaxesFor(country as ResetCountry, scope);
-    const [presentTaxTypes, nationalBudget] = await Promise.all([
+    const [presentTaxTypes, nationalBudget, gameConfig] = await Promise.all([
       legislationTypesCollection(db)
         .find({ _id: { $in: resetTaxBaseTypeIds(catalogTaxes) } }, { projection: { _id: 1 } })
         .toArray(),
@@ -90,7 +92,15 @@ export async function GET(request: Request, context: { params: Promise<{ code: s
             { projection: { gdp: 1, gdpSmoothed: 1 } }
           )
         : Promise.resolve(null),
+      gameConfigCollection(db).findOne(
+        { _id: "default" },
+        { projection: { minimumWageLawStage: 1, "revenueEffects.monopolyCharge": 1 } }
+      ),
     ]);
+    const activeLevers = {
+      wageFloor: minimumWageLawOn(gameConfig?.minimumWageLawStage),
+      monopolyCharge: gameConfig?.revenueEffects?.monopolyCharge === true,
+    };
     const nationalGdpLocal = nationalBudget
       ? nationalBudget.gdpSmoothed || nationalBudget.gdp || undefined
       : undefined;
@@ -104,6 +114,7 @@ export async function GET(request: Request, context: { params: Promise<{ code: s
       year,
       ...(typeof nationalGdpLocal === "number" && nationalGdpLocal > 0 ? { nationalGdpLocal } : {}),
       regionId: parsed.data.regionId ?? null,
+      activeLevers,
       balanceNotice:
         "Game-calibrated provisional estimates are used where reviewed historical values are unavailable.",
       families,

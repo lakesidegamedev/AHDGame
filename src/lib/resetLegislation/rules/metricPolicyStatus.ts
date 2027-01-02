@@ -4,6 +4,7 @@ import type { ResetLawProgramDocument } from "../program";
 import type { LawChoice, LawScope } from "./eligibility";
 import { lawProgramMetricStrength, type LawProgramDelivery } from "./programEffects";
 import { familyMetricIds } from "./familyMetricEffects";
+import { standingLawLeverNote } from "./lawLevers";
 import { openingChoice1991 } from "./reviewCatalog";
 import type { ResetCountry } from "../fundingOwner";
 import { getTurnInYear } from "@/lib/countrySystems/fiscalCalendar";
@@ -32,6 +33,8 @@ export interface MetricLawStatus {
   favorableNormalizedPoints: number | null;
   /** Turn of the first funding round, set only while awaiting first funding and when derivable. */
   nextFundingTurn?: number | null;
+  /** Direct game-rule lever note for national standing laws. */
+  leverNote?: string | null;
 }
 
 type CurrentProgram = Pick<
@@ -95,6 +98,10 @@ export function buildMetricLawStatuses(input: {
     for (const metricId of familyMetricIds(family)) {
       const rows = byMetric.get(metricId) ?? [];
       const net = input.netByFamily ? (input.netByFamily[family.id]?.[metricId] ?? 0) : null;
+      const leverNote =
+        input.scope === "national"
+          ? standingLawLeverNote(family.id, program ? program.choice : openingChoice)
+          : null;
       if (!program) {
         const drift = net !== null && Math.abs(net) >= 0.00005;
         rows.push({
@@ -104,6 +111,7 @@ export function buildMetricLawStatuses(input: {
           policyLevelTitle: levelTitle(family, openingChoice),
           state: drift ? (net > 0 ? "pushing_favorable" : "pushing_unfavorable") : "equilibrium",
           favorableNormalizedPoints: drift ? net : null,
+          ...(leverNote ? { leverNote } : {}),
         });
       } else {
         const factor = lawProgramMetricStrength(deliveryByFamily.get(family.id));
@@ -121,6 +129,7 @@ export function buildMetricLawStatuses(input: {
           state: enactedState(points, factor, awaiting),
           favorableNormalizedPoints: points,
           ...(awaiting ? { nextFundingTurn: input.nextFundingTurn ?? null } : {}),
+          ...(leverNote ? { leverNote } : {}),
         });
       }
       byMetric.set(metricId, rows);

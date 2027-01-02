@@ -152,41 +152,117 @@ const FOREIGN_SERVICE_FAMILY = "L54";
 
 const LOWEST_PAID_SECTORS = ["agriculture", "retail"];
 
-const comparedWithNow = (ratio: number): string => {
+const comparedWithNow = (ratio: number, turns: number): string => {
   const change = Math.round((ratio - 1) * 100);
   if (change === 0) return "same as now.";
-  return `${Math.abs(change)}% ${change > 0 ? "higher" : "lower"} than now, within ${LAW_LEVER_PHASE_TURNS} turns.`;
+  return `${Math.abs(change)}% ${change > 0 ? "higher" : "lower"} than now, within ${turns} ${turns === 1 ? "turn" : "turns"}.`;
 };
+
+export interface LawLeverNoteOptions {
+  minimumWageLawActive?: boolean;
+  monopolyChargeActive?: boolean;
+  openingChoice?: string;
+}
+
+/** Turns required for a lever to move from currentChoice to choice, matching stepLawLevers. */
+export function leverPhaseTurns(
+  familyId: string,
+  choice: string,
+  currentChoice: string,
+  openingChoice = "center"
+): number {
+  const rule = LAW_LEVER_RULES[familyId];
+  if (!rule || levelAt(rule, choice) === undefined) return 0;
+  let from = lawLeverTargets({
+    enacted: { [familyId]: currentChoice },
+    opening: { [familyId]: openingChoice },
+  })[rule.lever];
+  const to = lawLeverTargets({
+    enacted: { [familyId]: choice },
+    opening: { [familyId]: openingChoice },
+  })[rule.lever];
+  if (rule.lever === "wageFloor" && from === 0 && to > 0) {
+    from = Math.min(to, LOWEST_WAGE_FLOOR);
+  }
+  if (Math.abs(to - from) < 1e-9) return 0;
+  const step = LEVER_RANGE[rule.lever] / LAW_LEVER_PHASE_TURNS;
+  return Math.max(1, Math.ceil((Math.abs(to - from) - 1e-9) / step));
+}
 
 /** Plain sentence for the law picker, compared with the law in force. Null when there is nothing to add. */
 export function lawLeverNote(
   familyId: string,
   choice: string,
-  currentChoice: string
+  currentChoice: string,
+  options?: LawLeverNoteOptions
 ): string | null {
   if (familyId === FOREIGN_SERVICE_FAMILY)
     return "Sets how much the foreign service gets. It does not move any national measure.";
   const rule = LAW_LEVER_RULES[familyId];
   const proposed = rule && levelAt(rule, choice);
   if (!rule || proposed === undefined) return null;
+  if (options?.minimumWageLawActive === false && rule.lever === "wageFloor") return null;
+  if (options?.monopolyChargeActive === false && rule.lever === "monopolyCharge") return null;
   const current = levelAt(rule, currentChoice);
   const ratio = proposed / (current ?? 1);
+  const turns = leverPhaseTurns(familyId, choice, currentChoice, options?.openingChoice);
   switch (rule.lever) {
     case "wageFloor":
-      if (proposed === 0) return "No national wage floor.";
+      if (proposed === 0) return "No national wage floor from this law.";
       return LOWEST_PAID_SECTORS.some((sector) => minWageFloorMultiplier(sector, proposed) > 1)
         ? `National wage floor at ${Math.round(proposed * 100)}% of median pay. Farms and shops paying less must raise wages.`
         : `National wage floor at ${Math.round(proposed * 100)}% of median pay, which every industry already pays.`;
     case "monopolyCharge":
-      return `Monopoly charge on dominant companies: ${comparedWithNow(ratio)}`;
+      return `Monopoly charge on dominant companies: ${comparedWithNow(ratio, turns)}`;
     case "importFreight":
-      return `Shipping cost on imports: ${comparedWithNow(ratio)}`;
+      return `Shipping cost on imports: ${comparedWithNow(ratio, turns)}`;
     case "exportFreight":
-      return `Shipping cost on exports: ${comparedWithNow(ratio)}`;
+      return `Shipping cost on exports: ${comparedWithNow(ratio, turns)}`;
     case "readiness": {
       const change = proposed - (current ?? 0);
       if (change === 0) return "Army readiness settles where it does now.";
-      return `Army readiness settles ${Math.abs(change)} points ${change > 0 ? "higher" : "lower"} than now, within ${LAW_LEVER_PHASE_TURNS} turns.`;
+      return `Army readiness settles ${Math.abs(change)} points ${change > 0 ? "higher" : "lower"} than now, within ${turns} ${turns === 1 ? "turn" : "turns"}.`;
+    }
+  }
+}
+
+/** Plain sentence for an enacted standing law, compared with the opening law baseline. */
+export function standingLawLeverNote(
+  familyId: string,
+  choice: string,
+  options?: LawLeverNoteOptions
+): string | null {
+  if (familyId === FOREIGN_SERVICE_FAMILY)
+    return "Sets how much the foreign service gets. It does not move any national measure.";
+  const rule = LAW_LEVER_RULES[familyId];
+  const proposed = rule && levelAt(rule, choice);
+  if (!rule || proposed === undefined) return null;
+  if (options?.minimumWageLawActive === false && rule.lever === "wageFloor") return null;
+  if (options?.monopolyChargeActive === false && rule.lever === "monopolyCharge") return null;
+  const opening = levelAt(rule, options?.openingChoice ?? "center");
+  switch (rule.lever) {
+    case "wageFloor":
+      if (proposed === 0) return "No national wage floor from this law.";
+      return `National wage floor at ${Math.round(proposed * 100)}% of median pay.`;
+    case "monopolyCharge": {
+      const change = Math.round((proposed / (opening ?? 1) - 1) * 100);
+      if (change === 0) return null;
+      return `Monopoly charge on dominant companies: ${Math.abs(change)}% ${change > 0 ? "higher" : "lower"} than opening law.`;
+    }
+    case "importFreight": {
+      const change = Math.round((proposed / (opening ?? 1) - 1) * 100);
+      if (change === 0) return null;
+      return `Import shipping cost: ${Math.abs(change)}% ${change > 0 ? "higher" : "lower"} than opening law.`;
+    }
+    case "exportFreight": {
+      const change = Math.round((proposed / (opening ?? 1) - 1) * 100);
+      if (change === 0) return null;
+      return `Export shipping cost: ${Math.abs(change)}% ${change > 0 ? "higher" : "lower"} than opening law.`;
+    }
+    case "readiness": {
+      const change = proposed - (opening ?? 0);
+      if (change === 0) return null;
+      return `Army readiness settles ${Math.abs(change)} points ${change > 0 ? "higher" : "lower"} than opening law.`;
     }
   }
 }

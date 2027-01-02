@@ -317,7 +317,7 @@ function StateBillDetailContent() {
             </section>
           )}
           <BillProvisionsSection provisions={bill.provisions} billCountry={bill.countryId}>
-            <BillEffectsSection provisions={bill.provisions} />
+            <BillEffectsSection provisions={bill.provisions} countryId={bill.countryId} />
           </BillProvisionsSection>
 
           {bill.canGovernorAction && (
