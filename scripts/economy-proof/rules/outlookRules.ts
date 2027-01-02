@@ -3,7 +3,8 @@
  *
  * A figure may lean two ways: on with its own recent growth, or back to its usual level.
  * Which way, and how far, is learned for each kind of figure and each distance from every
- * country or good together. It is learned only from turns already over, in replays too.
+ * country or good together. A second forecast, read from all the other figures, may be
+ * averaged with it. Everything is learned only from turns already over, in replays too.
  */
 import { quantile } from "@/lib/econometrics/rules/statistics";
 import { ENOUGH_SEPARATE, LEAST_WON, MOST_RATIO, separateStarts } from "./scoreboardRules";
@@ -81,6 +82,13 @@ export interface Method {
 const STAY: Method = { lean: -1, part: 0 };
 const METHODS: Method[] = [0, 1, 2, 3].flatMap((lean) => PARTS.map((part) => ({ lean, part })));
 
+/** The turns a teacher stands at: every past start, and the newest turn. */
+export function standingAt(last: number): number[] {
+  const turns: number[] = [];
+  for (let turn = FIRST_START; turn < last; turn += START_EVERY) turns.push(turn);
+  return [...turns, last];
+}
+
 interface Lesson {
   turn: number;
   /** Average miss of each method, and of staying put, on the same figures. */
@@ -129,10 +137,18 @@ export interface View {
   method: Method;
 }
 
+/** Expected moves read from the other figures, by the turn stood at, then by country or good. */
+export type Beside = ReadonlyMap<number, ReadonlyMap<string, number>>;
+
+const EVEN = 0.5;
+const SHARES = [EVEN, 0, 1] as const;
+
 /** One past start, as it would have been forecast then. */
 interface Replay {
   turn: number;
   miss: number;
+  /** The same miss for each share of the forecast taken from the other figures. */
+  byShare: number[];
   still: number;
   inside: number;
   /** How many times wider the range needed to be, for each figure. */
@@ -150,8 +166,12 @@ export class Teacher {
   constructor(
     private tracks: readonly Track[],
     private ahead: number,
-    /** The same figure in worlds that are over. Their misses can only make ranges wider. */
-    private elsewhere: readonly Teacher[] = []
+    /**
+     * The same figure in worlds that are over. Their misses can only make ranges wider, unless
+     * this world is too young to have taught anything yet.
+     */
+    private elsewhere: readonly Teacher[] = [],
+    private beside: Beside = new Map()
   ) {
     const last = Math.max(0, ...tracks.map((track) => track.values.length - 1));
     for (let turn = FIRST_LESSON; turn + ahead <= last; turn += LEARN_EVERY) {
@@ -169,10 +189,14 @@ export class Teacher {
       const view = this.view(track, turn, choice, 1);
       const actual = track.values[turn + this.ahead];
       if (!view || !Number.isFinite(actual)) return [];
+      const own = this.move(track, turn, choice.method);
       const off = actual - view.expected;
       const reach = off < 0 ? view.expected - view.low : view.high - view.expected;
       return {
         miss: Math.abs(off),
+        byShare: SHARES.map((share) =>
+          Math.abs(actual - view.now - this.withOthers(track, turn, own, share))
+        ),
         still: Math.abs(actual - view.now),
         needed: off === 0 ? 0 : reach > 0 ? Math.abs(off) / reach : Infinity,
       };
@@ -181,6 +205,7 @@ export class Teacher {
     this.replays.push({
       turn,
       miss: mean(marks.map((mark) => mark.miss)),
+      byShare: SHARES.map((_, i) => mean(marks.map((mark) => mark.byShare[i]))),
       still: mean(marks.map((mark) => mark.still)),
       inside: mean(marks.map((mark) => Number(mark.needed <= widen))),
       needed: marks.map((mark) => mark.needed),
@@ -189,7 +214,9 @@ export class Teacher {
 
   /** The best method judging only by forecasts that had already come due. */
   private choose(turn: number): Choice | null {
-    const over = this.lessons.filter((lesson) => lesson.turn + this.ahead <= turn);
+    const own = this.lessons.filter((lesson) => lesson.turn + this.ahead <= turn);
+    const over =
+      own.length >= LEAST_LESSONS ? own : this.elsewhere.flatMap((teacher) => teacher.lessons);
     if (over.length < LEAST_LESSONS) return null;
     let best = METHODS.length;
     let ratio = WORTH_IT;
@@ -227,12 +254,31 @@ export class Teacher {
     return Number.isFinite(needed) ? Math.max(1, needed) : 1;
   }
 
+  /** What the figure's own past says it will move by. */
+  private move(track: Track, turn: number, method: Method): number {
+    const lean = method.lean < 0 ? 0 : leans(track, turn, this.ahead)[method.lean];
+    return Number.isFinite(lean) ? method.part * lean : 0;
+  }
+
+  private withOthers(track: Track, turn: number, own: number, share: number): number {
+    const other = this.beside.get(turn)?.get(track.who);
+    return other === undefined ? own : own + share * (other - own);
+  }
+
+  /** Half each, until enough forecasts have come due to show that one side does better. */
+  private shareOfOthers(turn: number): number {
+    const due = this.replays.filter((replay) => replay.turn + this.ahead <= turn);
+    if (due.length < LEAST_LESSONS) return EVEN;
+    const misses = SHARES.map((_, i) => mean(due.map((replay) => replay.byShare[i])));
+    return SHARES[misses.indexOf(Math.min(...misses))];
+  }
+
   private view(track: Track, turn: number, choice: Choice, widen: number): View | null {
     const now = track.values[turn];
     if (!Number.isFinite(now)) return null;
     const { method, low, high } = choice;
-    const lean = method.lean < 0 ? 0 : leans(track, turn, this.ahead)[method.lean];
-    const expected = now + (Number.isFinite(lean) ? method.part * lean : 0);
+    const own = this.move(track, turn, method);
+    const expected = now + this.withOthers(track, turn, own, this.shareOfOthers(turn));
     return { now, expected, low: expected + low * widen, high: expected + high * widen, method };
   }
 

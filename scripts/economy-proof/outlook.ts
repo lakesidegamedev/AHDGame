@@ -1,5 +1,15 @@
 /** The economy days and weeks ahead, learned from its own history. */
+import { createHash, randomUUID } from "node:crypto";
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
+import { deserialize, serialize } from "node:v8";
 import { z } from "zod";
 import { quantile } from "@/lib/econometrics/rules/statistics";
 import {
@@ -7,8 +17,10 @@ import {
   AIM,
   LEAST_INSIDE,
   gradeOutlook,
+  standingAt,
   Teacher,
   trackOf,
+  type Beside,
   type OutlookScore,
   type Scale,
   type Track,
@@ -20,7 +32,8 @@ import {
   SIMULATED_AHEAD,
   type SimulatedScore,
 } from "./rules/simulatedRules";
-import { pastWorlds, runRows, simulatedWorlds } from "./statistics";
+import { pastWorlds, runJoint, runRows, simulatedWorlds } from "./statistics";
+import { folder } from "./store";
 
 interface Family {
   scale: Scale;
@@ -28,7 +41,11 @@ interface Family {
   sql: string;
   /** Where a simulation keeps it, if elsewhere. */
   simulated?: string;
+  /** The figures it is read beside. Countries by default. */
+  beside?: Group;
 }
+type Group = "rates" | "countries" | "goods";
+type Sign = Pick<Family, "scale" | "sql">;
 
 const money = (value: string): Family => ({
   scale: "amount",
@@ -46,6 +63,18 @@ const rate = (column: string): Family => ({
   scale: "rate",
   sql: `SELECT country AS who, turn, max(${column}) AS value FROM countryTurnTelemetry GROUP BY 1, 2`,
 });
+const perCountry = (value: string): Sign => ({
+  scale: "rate",
+  sql: `SELECT country AS who, turn, ${value} AS value FROM firms GROUP BY 1, 2`,
+});
+const perGood = (value: string, scale: Scale): Sign => ({
+  scale,
+  sql: `SELECT good AS who, turn, ${value} AS value FROM goods GROUP BY 1, 2`,
+});
+const shopping = (asked: string, filled: string): Sign => ({
+  scale: "rate",
+  sql: `SELECT country AS who, turn, sum(${filled} * price) / nullif(sum(${asked} * price), 0) AS value FROM goods GROUP BY 1, 2`,
+});
 
 const FAMILIES: Record<string, Family> = {
   gdp: macro("economic.gdp"),
@@ -59,24 +88,86 @@ const FAMILIES: Record<string, Family> = {
   companyValue: firms("marketCap"),
   jobs: firms("headcount"),
   prices: {
+    beside: "goods",
     scale: "amount",
     sql: "SELECT good AS who, turn, max(price) AS value FROM goods WHERE price > 0 GROUP BY 1, 2",
     simulated: "SELECT commodity AS who, turn, globalPrice AS value FROM commodityPriceHistory",
   },
   tradeVolume: {
+    beside: "goods",
     scale: "amount",
     sql: "SELECT good AS who, turn, sum(filled) AS value FROM goods GROUP BY 1, 2",
   },
   ordersFilled: {
+    beside: "goods",
     scale: "rate",
     sql: "SELECT good AS who, turn, 100 * sum(filled) / sum(requested) AS value FROM goods GROUP BY 1, 2 HAVING sum(requested) > 0",
   },
-  inflation: rate("macro_inflationRate"),
-  unemployment: rate("macro_unemploymentRate"),
-  interestRate: rate("macro_effectiveRate"),
-  debtToGdp: rate("fiscal_debtToGdpRatio"),
+  inflation: { ...rate("macro_inflationRate"), beside: "rates" },
+  unemployment: { ...rate("macro_unemploymentRate"), beside: "rates" },
+  interestRate: { ...rate("macro_effectiveRate"), beside: "rates" },
+  // Worked out here because the recorded ratio drops to nothing for weeks at a time.
+  debtToGdp: {
+    scale: "amount",
+    sql: `SELECT who, turn, debt / gdp AS value
+      FROM (SELECT country AS who, turn, sum(sovereignBondsOutstanding) AS debt FROM money GROUP BY 1, 2)
+      JOIN (SELECT country AS who, turn, sum(value) AS gdp FROM macro WHERE metric = 'economic.gdp' GROUP BY 1, 2)
+      USING (who, turn)`,
+  },
   taxRevenue: { ...rate("fiscal_revenueTotal"), scale: "amount" },
   spending: { ...rate("fiscal_spendingTotal"), scale: "amount" },
+};
+
+const RATES: Sign[] = [
+  FAMILIES.inflation,
+  FAMILIES.unemployment,
+  FAMILIES.interestRate,
+  rate("macro_primeRate"),
+  rate("macro_targetInflation"),
+  rate("macro_wageGrowth"),
+  rate("macro_gdpGrowth"),
+  rate("macro_outputGap"),
+];
+/** What each kind of figure may be read from. A figure is never read from itself. */
+const BESIDE: Record<Group, Sign[]> = {
+  rates: RATES,
+  countries: [
+    FAMILIES.gdp,
+    FAMILIES.population,
+    FAMILIES.householdCash,
+    FAMILIES.governmentDebt,
+    FAMILIES.credit,
+    FAMILIES.bankDeposits,
+    FAMILIES.companyCash,
+    FAMILIES.companyRevenue,
+    FAMILIES.companyValue,
+    FAMILIES.jobs,
+    FAMILIES.debtToGdp,
+    FAMILIES.taxRevenue,
+    FAMILIES.spending,
+    ...RATES,
+    firms("totalCosts"),
+    firms("cost_wages"),
+    firms("cost_inputs"),
+    { ...perCountry("count(DISTINCT firm)"), scale: "amount" },
+    perCountry("greatest(-1, least(1, sum(income) / nullif(sum(revenue), 0)))"),
+    perCountry(
+      "greatest(-0.5, least(0.5, sum(income) / nullif(sum(greatest(liquidCapital, 0)), 0)))"
+    ),
+    perCountry("sum(CASE WHEN income < 0 THEN revenue ELSE 0 END) / nullif(sum(revenue), 0)"),
+    perCountry("ln(1 + greatest(0, sum(liquidCapital)) / nullif(sum(totalCosts), 0))"),
+    shopping("requested", "filled"),
+    shopping("household_requested", "household_filled"),
+  ],
+  goods: [
+    FAMILIES.prices,
+    FAMILIES.tradeVolume,
+    FAMILIES.ordersFilled,
+    perGood("sum(requested)", "amount"),
+    perGood("sum(supply)", "amount"),
+    perGood("sum(company_requested)", "amount"),
+    perGood("ln(max(price) / nullif(min(nullif(price, 0)), 0))", "rate"),
+  ],
 };
 
 const ENOUGH_TURNS = 300;
@@ -134,14 +225,35 @@ export interface Outlook {
   distances: Ahead[];
 }
 
-async function outlookOf(name: string): Promise<Outlook> {
+/** What the other figures say, for every turn a teacher stands at. */
+async function besideOf(name: string, last: number): Promise<(ahead: number) => Beside> {
+  const { scale, sql, beside = "countries" } = FAMILIES[name];
+  const { moves } = await runJoint({
+    target: { scale, sql },
+    beside: BESIDE[beside]
+      .filter((one) => one.sql !== sql)
+      .map((one) => ({ scale: one.scale, sql: one.sql })),
+    ahead: AHEAD,
+    turns: standingAt(last),
+  });
+  return (ahead) =>
+    new Map(
+      Object.entries(moves[ahead] ?? {}).map(([turn, by]) => [
+        Number(turn),
+        new Map(Object.entries(by)),
+      ])
+    );
+}
+
+async function workOut(name: string): Promise<Outlook> {
   const [{ last, tracks }, ...before] = await Promise.all([
     readTracks(name),
     ...pastWorlds().map((data) => readTracks(name, data).catch(orNone)),
   ]);
+  const beside = await besideOf(name, last);
   const distances = AHEAD.flatMap((ahead) => {
     const elsewhere = before.map((world) => new Teacher(world.tracks, ahead));
-    const teacher = new Teacher(tracks, ahead, elsewhere);
+    const teacher = new Teacher(tracks, ahead, elsewhere, beside(ahead));
     const score = gradeOutlook(teacher, ahead);
     if (!score) return [];
     const earlier = elsewhere.flatMap((one) => gradeOutlook(one, ahead)?.ratio ?? []);
@@ -150,16 +262,47 @@ async function outlookOf(name: string): Promise<Outlook> {
   return { name, scale: FAMILIES[name].scale, last, tracks, distances };
 }
 
+const WORKINGS = ["outlook.ts", "statistics.ts", "stats/joint.py", "rules/outlookRules.ts"];
+
+/** Changes whenever new turns are loaded, a world is added, or the way of forecasting changes. */
+function edition(): string {
+  const seen = createHash("sha256");
+  for (const file of WORKINGS) seen.update(readFileSync(path.join(__dirname, file)));
+  for (const data of [folder("data"), ...pastWorlds()])
+    for (const table of ["macro", "money", "firms", "goods", "countryTurnTelemetry"]) {
+      const home = path.join(data, table);
+      if (!existsSync(home)) continue;
+      for (const file of readdirSync(home).sort())
+        seen.update(`${home}/${file} ${statSync(path.join(home, file)).mtimeMs}\n`);
+    }
+  return seen.digest("hex").slice(0, 24);
+}
+
+/** Each figure takes some seconds to work out, so it is kept until new turns are loaded. */
+async function outlookOf(name: string, now: string): Promise<Outlook> {
+  const file = path.join(folder("outlooks"), name);
+  if (existsSync(file)) {
+    const kept = deserialize(readFileSync(file)) as { edition: string; outlook: Outlook };
+    if (kept.edition === now) return kept.outlook;
+  }
+  const outlook = await workOut(name);
+  const partial = `${file}.${randomUUID()}`;
+  writeFileSync(partial, serialize({ edition: now, outlook }));
+  renameSync(partial, file);
+  return outlook;
+}
+
 /** Each one starts its own query, so they go a few at a time. */
-const AT_ONCE = 5;
+const AT_ONCE = 3;
 
 export async function readOutlooks(names: readonly string[]): Promise<Outlook[]> {
   const waiting = names.map((name, index) => ({ name, index }));
   const found: Outlook[] = [];
+  const now = edition();
   await Promise.all(
     Array.from({ length: AT_ONCE }, async () => {
       for (let next = waiting.shift(); next; next = waiting.shift())
-        found[next.index] = await outlookOf(next.name);
+        found[next.index] = await outlookOf(next.name, now);
     })
   );
   return found;

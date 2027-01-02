@@ -47,7 +47,7 @@ support and moderation data. Without it, use fresh worlds only. Refresh with
 | What will this do to the next market?  | `npm run economy:quick -- spec.json`    | `economy_quick_check`            | about a minute       |
 | What would this change do, unplayed?   | `npm run economy:change -- spec.json`   | `change_forecast`                | 10 to 30 minutes     |
 | Where are prices going?                | `npm run economy:path -- '{"turns":6}'` | `economy_price_path`             | half a minute a turn |
-| Where is the economy heading?          | `npm run economy:outlook`               | `economy_long_view`              | seconds              |
+| Where is the economy heading?          | `npm run economy:outlook`               | `economy_long_view`              | a minute, then kept  |
 | Who wins the next elections?           | `npm run economy:votes`                 | `election_forecast`              | a few minutes        |
 | Can a forecast be trusted?             | `npm run economy:scoreboard`            | `forecast_scoreboard`            | seconds              |
 | What drives this figure?               | none                                    | `economy_query`, `economy_model` | seconds              |

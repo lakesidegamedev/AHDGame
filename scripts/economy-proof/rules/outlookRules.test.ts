@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gradeOutlook, Teacher, trackOf, type Track } from "./outlookRules";
+import { gradeOutlook, standingAt, Teacher, trackOf, type Track } from "./outlookRules";
 
 /** Fixed pseudo-random knocks between -0.5 and 0.5. */
 function noise(seed: number) {
@@ -81,6 +81,39 @@ describe("outlook", () => {
     const both = new Teacher(calm, 72, [wild]).forecast(calm[0], TURNS - 1)!;
     expect(both.expected).toBe(alone.expected);
     expect(both.high - both.low).toBeGreaterThan(alone.high - alone.low);
+  });
+
+  /** What the other figures would say, for every turn stood at. */
+  const besideBy = (tracks: Track[], say: (track: Track, turn: number) => number) =>
+    new Map(
+      standingAt(TURNS - 1).map((turn) => [
+        turn,
+        new Map(tracks.map((track) => [track.who, say(track, turn)])),
+      ])
+    );
+
+  it("listens to other figures that know more, and drops ones that mislead", () => {
+    const tracks = wandering(7);
+    const alone = gradeOutlook(new Teacher(tracks, 72), 72)!;
+    const moved = (track: Track, turn: number) => {
+      const by = track.values[turn + 72] - track.values[turn];
+      return Number.isFinite(by) ? by : 0;
+    };
+    const wise = gradeOutlook(new Teacher(tracks, 72, [], besideBy(tracks, moved)), 72)!;
+    expect(wise.grade).toBe("beats no change");
+    const wrong = besideBy(tracks, (track, turn) => -moved(track, turn));
+    const fooled = new Teacher(tracks, 72, [], wrong);
+    const late = fooled.replays.filter((row) => row.turn > 400);
+    for (const row of late) expect(row.miss).toBeCloseTo(row.byShare[1], 9);
+    expect(gradeOutlook(fooled, 72)!.grade).toBe(alone.grade);
+  });
+
+  it("lets a young world learn from one that is over", () => {
+    const young = growing(3).map((track) => ({ ...track, values: track.values.slice(0, 260) }));
+    expect(gradeOutlook(new Teacher(young, 72), 72)!.starts).toBeLessThan(3);
+    const older = new Teacher(growing(5), 72);
+    expect(gradeOutlook(new Teacher(young, 72, [older]), 72)!.starts).toBeGreaterThan(1);
+    expect(new Teacher(young, 100, [new Teacher(growing(5), 100)]).replays[0].turn).toBe(144);
   });
 
   it("carries a figure over a short gap but not a long one", () => {

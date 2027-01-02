@@ -320,6 +320,12 @@ def main():
             answer = every_row(con, request)
         elif kind == "checks":
             answer = run_checks(con, request)
+        elif kind == "joint":
+            # Python runs shut off from its surroundings, so its own folder has to be named.
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+            from joint import joint
+
+            answer = joint(con, [connect(folder)[0] for folder in request["past"]], request)
         elif kind == "stuck":
             answer = stuck_figures(con, names, request)
         else:

@@ -31,7 +31,8 @@ function ask(request: object, data = folder("data")): Promise<Record<string, unk
   return new Promise((resolve, reject) => {
     const child = spawn(PYTHON, ["-I", path.join(__dirname, "stats", "estimate.py"), "run", data], {
       stdio: ["pipe", "pipe", "pipe"],
-      env: { PATH: process.env.PATH } as never,
+      // Left alone, the maths library starts a thread for every core of a shared machine.
+      env: { PATH: process.env.PATH, OPENBLAS_NUM_THREADS: "1" } as never,
     });
     let out = "";
     let failed = "";
@@ -41,10 +42,13 @@ function ask(request: object, data = folder("data")): Promise<Record<string, unk
       child.kill("SIGKILL");
       reject(new Error("That took over two minutes. Select fewer rows or turns"));
     }, LIMIT_MS);
+    const stop = () => child.kill("SIGKILL");
+    process.once("exit", stop);
     child.on("error", reject);
     // Not "exit", which can come before the last of the answer has been read.
     child.on("close", (code) => {
       clearTimeout(limit);
+      process.off("exit", stop);
       if (code !== 0) return reject(new Error(`The estimator stopped: ${failed}`));
       const answer = JSON.parse(out) as Record<string, unknown>;
       if (typeof answer.error === "string") reject(new Error(answer.error));
@@ -74,6 +78,11 @@ export const pastWorlds = () => worldsIn("past");
 export const simulatedWorlds = () => worldsIn("sims");
 export const runRows = (query: string, data?: string) =>
   ask({ kind: "rows", sql: query }, data) as Promise<{ columns: string[]; rows: unknown[][] }>;
+/** Expected moves of one figure read from the others, by distance, turn and country or good. */
+export const runJoint = (request: object) =>
+  ask({ kind: "joint", past: pastWorlds(), ...request }) as Promise<{
+    moves: Record<string, Record<string, Record<string, number>>>;
+  }>;
 export const runChecks = (checks: readonly { id: string; sql: string }[]) =>
   ask({ kind: "checks", checks }) as Promise<{
     results: Record<string, { found?: number; examples?: object[]; error?: string }>;
