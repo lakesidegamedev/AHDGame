@@ -2,8 +2,8 @@
 import { randomUUID } from "node:crypto";
 import { readdirSync } from "node:fs";
 import path from "node:path";
+import type { PathStep } from "./marketPath";
 import { markEffects, type ChangeEffect, type ChangeMark } from "./rules/changeRules";
-import type { HomeTurn } from "./rules/homeRules";
 import { pastCalls, type PastCall } from "./rules/trustRules";
 import { folder, readJson, writeJson } from "./store";
 
@@ -22,8 +22,8 @@ interface KeptEffects extends ChangeCase {
   effects: ChangeEffect[];
   /** Turns at the start that the game played in full, so they were not forecast. */
   real?: number;
-  /** What families in each country asked for and got on every turn, without the change and with it. */
-  homes?: Record<"without" | "withIt", HomeTurn["homes"][]>;
+  /** Both whole paths, so either can be marked once the real game has played those turns. */
+  paths?: Record<"without" | "withIt", PathStep[]>;
 }
 
 const caseKey = ({ world, from, current, proposed, config }: ChangeCase) =>
@@ -37,7 +37,7 @@ function keep(
   one: ChangeCase,
   effects: ChangeEffect[],
   real?: number,
-  homes?: KeptEffects["homes"]
+  paths?: KeptEffects["paths"]
 ) {
   const id = `change-${randomUUID().slice(0, 8)}`;
   const madeAt = new Date().toISOString();
@@ -47,7 +47,7 @@ function keep(
     ...one,
     effects,
     real,
-    homes,
+    paths,
   });
 }
 
@@ -55,8 +55,8 @@ export const keepForecast = (
   one: ChangeCase,
   effects: ChangeEffect[],
   real: number,
-  homes: NonNullable<KeptEffects["homes"]>
-) => keep("forecasts", one, effects, real, homes);
+  paths: NonNullable<KeptEffects["paths"]>
+) => keep("forecasts", one, effects, real, paths);
 /** Kept by a proof, which plays every turn in full. */
 export const keepAnswer = (one: ChangeCase, effects: ChangeEffect[]) =>
   keep("answers", one, effects);
