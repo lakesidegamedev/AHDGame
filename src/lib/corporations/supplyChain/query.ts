@@ -48,7 +48,7 @@ export function marketParty(id: string): SupplyChainParty {
       if (kind === "households") return { id, name: "Households", kind: "households" };
       if (kind === "publicBuyer") return { id, name: "Government procurement", kind: "government" };
       if (kind === "investmentBuyer")
-        return { id, name: "Construction and investment", kind: "investment" };
+        return { id, name: "Construction and company services", kind: "investment" };
       if (kind === "backgroundEconomy")
         return { id, name: "Background economy (countries without companies)", kind: "background" };
       if (kind === "wideEconomy") return { id, name: "Background economy", kind: "background" };

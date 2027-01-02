@@ -15,7 +15,8 @@ areas: [fullstack, engine]
 
 - A pension scheme short of cash sells fund units, up to a tenth of each fund's spare cash a turn. Benefits are paid into household wallets in the scheme's country, shared by population. Before, a scheme that had invested its money could pay nothing.
 - More of the monopoly charge reaches smaller companies. Once a monopoly's own rivals have been paid, small companies in the country's other industries can receive up to 15% of their sales. Company groups that pay the charge, and the very largest groups, receive nothing.
-- Governments receive what is left after that. It has its own line on the budget page. This is a large new income for countries with dominant companies.
+- Governments receive what is left after that, plus the dominance cost companies pay in states where they hold more than half of a sector. Both share a line on the budget page. This is a large new income for countries with dominant companies.
+- Part of every company's management overhead (15%), and everything spent on research and retooling, now buys software, consulting, network services and electronics from other companies. Research and retooling money is spent over the next 24 turns. Before, all of it disappeared. What companies pay does not change.
 - A law setting a cooling-off period now stops former officeholders giving to political groups until it ends. Only exits recorded from this release on are counted.
 - A challenge before the US Supreme Court settles within 24 turns, even if no player justice votes. Justices who do not vote count as abstaining, and a tie keeps the measure.
 - When Japan's Supreme Court strikes down a law, the law it replaced applies again, in both the budget and national policy.

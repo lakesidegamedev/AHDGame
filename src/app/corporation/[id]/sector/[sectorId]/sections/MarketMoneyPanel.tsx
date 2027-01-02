@@ -286,13 +286,13 @@ export default function MarketMoneyPanel({
             key: "management-overhead",
             label: "Management overhead (company size cost)",
             value: otherSplit.managementOverheadAnchor ?? 0,
-            help: "A share of this site's sales charged for the size of the whole company.",
+            help: "A share of this site's sales charged for the size of the whole company. Part of it buys software, consulting and other services from other companies.",
           },
           {
             key: "dominance-cost",
             label: "Dominance cost",
             value: otherSplit.dominanceCostAnchor ?? 0,
-            help: "Extra running cost because your company holds more than half of this sector in the state.",
+            help: "Extra running cost because your company holds more than half of this sector in the state. It goes to the national Treasury.",
           },
         ].filter(
           (line) => line.key === "overproduction-maintenance" || Math.round(line.value) !== 0
