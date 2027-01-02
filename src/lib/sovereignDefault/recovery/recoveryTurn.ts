@@ -17,6 +17,7 @@ import {
   capSovereignRecoveryRating,
   currentSovereignCreditRating,
 } from "@/lib/budget/rules/sovereignRate";
+import { substepMarker } from "@/lib/observability/phaseSubsteps";
 
 export interface RecoveryTurnReport {
   countriesEvaluated: number;
@@ -28,6 +29,7 @@ export async function processSovereignRecoveryTurn(
   currentTurn: number,
   beforeWrite?: Promise<void>
 ): Promise<RecoveryTurnReport> {
+  const steps = substepMarker();
   const budgets = await federalBudgetCollection(db)
     .find(
       {
@@ -107,16 +109,30 @@ export async function processSovereignRecoveryTurn(
   }
 
   const report = { countriesEvaluated, countriesExited };
-  if (ops.length === 0) return report;
-  if (beforeWrite) await beforeWrite;
-  return withTurnValueSettlement(db, "sovereign-recovery", currentTurn, async (tx) => {
-    await federalBudgetCollection(tx).bulkWrite(ops);
-    await afterCommit(tx, () => {
-      for (const code of countriesExited)
-        deferAfterTurn("sovereignDefault.recoveryComplete", () =>
-          emitRecoveryCompleteNews(code, currentTurn)
-        );
-    });
+  if (ops.length === 0) {
+    steps.mark("sovereignRecovery.work");
     return report;
-  });
+  }
+  if (beforeWrite) {
+    steps.mark("sovereignRecovery.work");
+    await beforeWrite;
+    steps.mark("sovereignRecovery.waitBeforeWrite");
+  }
+  const result = await withTurnValueSettlement(
+    db,
+    "sovereign-recovery",
+    currentTurn,
+    async (tx) => {
+      await federalBudgetCollection(tx).bulkWrite(ops);
+      await afterCommit(tx, () => {
+        for (const code of countriesExited)
+          deferAfterTurn("sovereignDefault.recoveryComplete", () =>
+            emitRecoveryCompleteNews(code, currentTurn)
+          );
+      });
+      return report;
+    }
+  );
+  steps.mark("sovereignRecovery.work");
+  return result;
 }
