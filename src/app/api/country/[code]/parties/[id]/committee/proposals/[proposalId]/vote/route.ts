@@ -9,7 +9,7 @@ import { findPartyBySequentialId } from "@/lib/db/partyLookup";
 import { checkRateLimit, rateLimitResponse } from "@/lib/api/rateLimit";
 import { getGameTime } from "@/lib/time/gameTime";
 import { castProposalVoteSchema } from "@/lib/api/schemas/parties";
-import { castVote, getEligibleVoterSet, withdrawVote } from "@/lib/parties/proposals";
+import { castVote, getProposalVoterSet, withdrawVote } from "@/lib/parties/proposals";
 import { committeeProposalsCollection } from "@/lib/db/repositories/committeeProposals";
 
 interface RouteParams {
@@ -82,7 +82,7 @@ async function loadVoteContext(params: RouteParams["params"]): Promise<VoteConte
   }
 
   const characterId = user.character._id;
-  if (!getEligibleVoterSet(party).has(characterId.toString())) {
+  if (!getProposalVoterSet(party).has(characterId.toString())) {
     return fail(403, "Only committee members and national leadership may vote on proposals");
   }
 

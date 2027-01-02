@@ -107,6 +107,8 @@ export interface Coalition {
   disbandVote?: CoalitionDisbandVote | null;
   priorities?: CoalitionPriority[];
   createdBy: ObjectId;
+  /** Set when a caretaker chair created this coalition (suggestion 529). */
+  caretakerCreatedByNppId?: ObjectId | null;
   createdAt: Date;
   updatedAt: Date;
 }
