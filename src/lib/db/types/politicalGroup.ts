@@ -14,7 +14,9 @@ export type PoliticalLedgerEntryType =
   | "sway_payment"
   | "sway_refund"
   | "sway_forfeited"
-  | "audit_fine";
+  | "audit_fine"
+  /** A fine handed back after the Supreme Court quashed the audit. */
+  | "audit_refund";
 
 export interface PoliticalGroup {
   _id: ObjectId;
@@ -33,6 +35,8 @@ export interface PoliticalGroup {
   disbursementPct: number;
   scrutiny: number;
   restrictedUntilTurn?: number | null;
+  /** The audit behind the current spending freeze. A court can quash it. */
+  lastAudit?: { turn: number; fineAmount: number } | null;
   unallocatedReceipts: number;
   raceSpend?: Record<string, number>;
   billSpend?: Record<string, number>;

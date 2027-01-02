@@ -428,6 +428,17 @@ function PacDetailContent({
               <span className="font-medium text-error">
                 Spending restricted until Turn {group.restrictedUntilTurn}: public scrutiny hit{" "}
                 {group.scrutiny}/{rules.scrutinyThreshold}, blocking new ads and lobbying.
+                {viewer?.isHead && countryId === "US" && (
+                  <>
+                    {" "}
+                    <Link
+                      href="/country/us/executive/supreme-court"
+                      className="underline underline-offset-2"
+                    >
+                      Appeal to the Supreme Court
+                    </Link>
+                  </>
+                )}
               </span>
               <span className="font-mono tabular-nums text-muted">
                 Cools down {rules.scrutinyDecayPerTurn} per turn

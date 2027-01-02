@@ -14,6 +14,7 @@ import type { Db } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { processAntitrustCourtCases } from "@/lib/countries/us/antitrustCourt/settlement";
 import { settlePendingConstitutionalChallenges } from "@/lib/scotus/commands/constitutionalChallenge";
+import { fileNppConstitutionalChallenge } from "@/lib/scotus/commands/nppChallenge";
 import { processScotusTenureTurn, type ScotusTenureTurnResult } from "./scotusTenureTurn";
 import { processScotusDocketTurn, type ScotusDocketTurnResult } from "./scotusDocketTurn";
 import {
@@ -49,6 +50,7 @@ export async function processScotusTurn(
   await processAntitrustCourtCases(database, currentTurn, now);
   const docket = await processScotusDocketTurn(currentTurn, database);
   const challengesSettled = await settlePendingConstitutionalChallenges(database, currentTurn, now);
+  await fileNppConstitutionalChallenge(database, currentTurn);
   const surpriseCase = await processScotusSurpriseCaseTurn(
     currentTurn,
     database,

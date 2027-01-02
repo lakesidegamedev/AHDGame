@@ -116,6 +116,9 @@ Nuclear weapons now make NPP governments more careful.
 - **Suspension votes.** International organizations can now vote to suspend a
   member. NPP governments back suspending countries they dislike and always
   oppose their own suspension.
+- **Supreme Court.** An NPP governor in the United States can challenge a rival
+  party's executive order in another state when their own party is firmly
+  against it. At most one such case is filed per day.
 
 ## 7.2.0 (2027-01-02)
 

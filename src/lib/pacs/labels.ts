@@ -70,6 +70,7 @@ const LEDGER_TYPE_LABELS: Record<string, string> = {
   sway_refund: "Lobby offer refunded",
   sway_forfeited: "Lobby funds forfeited",
   audit_fine: "Scrutiny audit fine",
+  audit_refund: "Audit fine refunded",
 };
 
 const SWAY_STATUS_LABELS: Record<string, string> = {

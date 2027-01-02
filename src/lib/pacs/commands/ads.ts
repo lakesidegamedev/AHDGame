@@ -363,6 +363,9 @@ export async function purchasePacAd(
   if (scrutiny.restrictedUntilTurn != null) {
     groupSet.restrictedUntilTurn = scrutiny.restrictedUntilTurn;
   }
+  if (auditScandal) {
+    groupSet.lastAudit = { turn: context.currentTurn, fineAmount: auditScandal.fineAmount };
+  }
   const ledger = politicalGroupLedgerCollection(db);
 
   const run = async (session?: ClientSession) => {
@@ -481,6 +484,7 @@ export async function purchasePacAd(
             $set: {
               scrutiny: before.scrutiny,
               restrictedUntilTurn: before.restrictedUntilTurn ?? null,
+              lastAudit: before.lastAudit ?? null,
               updatedAt: new Date(),
             },
           }
