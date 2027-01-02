@@ -231,7 +231,7 @@ describe("funded sovereign coupons — bank prop-book holders", () => {
     const unbooked = unbookedSovereignAssetIncome(bankAfterSingle.bankCharter!);
     expect(unbooked.couponIncome).toBeCloseTo(bankCoupon, 8);
 
-    // 2. Batched payout across two turns (fiscalScale triggers batchPayoutTransition)
+    // 2. Batched payout across two turns
     const budget = db.collection("federalBudget").docs[0] as unknown as FederalBudget & {
       treasuryCashLocal: number;
     };
@@ -259,8 +259,6 @@ describe("funded sovereign coupons — bank prop-book holders", () => {
       anchorRate: 1,
       forexEnabled: true,
       corporateQuotes: new Map(),
-      fiscalScale: 1,
-      claimLoadLimit: 10,
     });
 
     expect(openClaims(db)).toEqual([]);
@@ -343,7 +341,7 @@ describe("funded sovereign coupons — bank prop-book holders", () => {
       readyClaimIds: ready,
       skipped: false,
     };
-    const planned = planSovereignCouponWaveBudget("US", prepared, 1_000, 1, 12, undefined, witness);
+    const planned = planSovereignCouponWaveBudget("US", prepared, 1_000, 1, 12, witness);
     expect(planned).toBeDefined();
     const ok = await settleSovereignCouponWave(db, 12, [planned!], witness);
     expect(ok).toBe(true);
@@ -463,7 +461,6 @@ describe("funded sovereign coupons — bank prop-book holders", () => {
       maturityWave: {
         rolloverCouponByCountry: new Map(),
       } as never,
-      poolCashPerFaceByCountry: new Map(),
       fxByCurrency: new Map<CurrencyCode, number>([
         ["USD", 1],
         ["CAD", 1.5],

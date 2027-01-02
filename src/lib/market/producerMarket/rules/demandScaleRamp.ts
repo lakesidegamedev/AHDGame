@@ -171,7 +171,7 @@ export type DemandScaleRampTripwire =
 
 export interface DemandScaleRampDecision {
   nextState: DemandScaleRampCountryState;
-  /** Unified country demand scale applied across publicBuyer, transfers, fiscalScale & HH power. */
+  /** Unified country demand scale applied across publicBuyer, transfers & HH power. */
   demandScale: number;
   /** Household spending-power share of (pop * medianIncome) for this country. */
   householdSpendingPowerShare: number;

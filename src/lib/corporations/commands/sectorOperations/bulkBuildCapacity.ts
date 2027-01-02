@@ -107,7 +107,7 @@ const OVER_BUDGET_REASON = "Not enough cash left after the sectors above";
 
 /**
  * How many sector quotes run at once in a preview. One quote is the whole
- * single-sector build path (market share, dominance, reserve, live BOM), so a
+ * single-sector build path (market share, dominance, reserve), so a
  * sequential pass over dozens of sectors can outlast the gateway's response
  * timeout and leave the CEO with no price at all. Previews write nothing, so
  * they can overlap; applies stay sequential because each order changes the

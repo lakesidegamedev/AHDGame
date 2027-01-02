@@ -695,12 +695,6 @@ export interface GameConfig extends ProducerGameConfig {
    * Unset or 0 keeps every pre-fix constant.
    */
   commodityFixStage?: number;
-  /**
-   * Dynamic fiscal scale stage, advanced one per turn by an operator after a
-   * one-turn health check; lowering it rolls a stage back. See
-   * src/lib/budget/rules/fiscalScale.ts. Unset or 0 changes nothing.
-   */
-  fiscalScaleStage?: number;
 
   /**
    * When true, a sector's input bill adds the landed-price premium for

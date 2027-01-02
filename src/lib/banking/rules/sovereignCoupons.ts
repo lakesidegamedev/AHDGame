@@ -121,8 +121,7 @@ export function freezeSovereignCouponClaim(input: {
 
 /**
  * Which grouped claim a coupon holder's leg joins. Players hold real money and
- * settle first under the fiscal scale's debt service split, so their legs
- * stay apart from the bond pool, index funds and NPPs.
+ * settle first, so their legs stay apart from the bond pool, index funds and NPPs.
  */
 export type SovereignCouponPayeeGroup = "player" | "market";
 

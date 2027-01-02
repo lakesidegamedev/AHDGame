@@ -44,7 +44,6 @@ describe("loadBondCorporations", () => {
       gameState: null,
       authoritativeRates: new Map([["CAD", 1.37]]),
       maturityWave: {} as never,
-      poolCashPerFaceByCountry: new Map(),
       fxByCurrency: new Map([["CAD", 1.37]]),
       forexEnabled: true,
       turn: 1,

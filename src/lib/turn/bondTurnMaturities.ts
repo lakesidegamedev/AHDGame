@@ -75,7 +75,6 @@ export function resolveBondMaturitiesAndDefaults({
     | (Pick<
         GameConfig,
         | "treasuryCashLedgerEnabled"
-        | "fiscalScaleStage"
         | "sovereignRolloverConsolidationEnabled"
         | "consumerInflationExpectationsEnabled"
       > & { captureSovereignCashProceeds?: boolean })
@@ -330,10 +329,9 @@ export async function payMaturedBonds({
 }: {
   maturedBonds: Bond[];
   config:
-    | (Pick<
-        GameConfig,
-        "treasuryCashLedgerEnabled" | "fiscalScaleStage" | "sovereignRolloverConsolidationEnabled"
-      > & { captureSovereignCashProceeds?: boolean })
+    | (Pick<GameConfig, "treasuryCashLedgerEnabled" | "sovereignRolloverConsolidationEnabled"> & {
+        captureSovereignCashProceeds?: boolean;
+      })
     | undefined;
   sovereignMaturityCandidateIds: Set<string>;
   settledSovereign: Map<string, PartialTxEntry[] | null>;

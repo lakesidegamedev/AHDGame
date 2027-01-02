@@ -7,7 +7,6 @@ import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { getMacroCountriesCollection } from "@/lib/db/collections/macroCountries";
 import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
-import { FISCAL_SCALE_STAGE } from "@/lib/budget/rules/fiscalScale";
 import { producerWalletId, type ProducerWalletScope } from "./producerWallets";
 import { publishHostState } from "./producerMarketPhase";
 import { stateAdvanceKey } from "./stateRunAdvance";
@@ -39,7 +38,6 @@ export function snapshotFundedHost(context: P) {
     traders: context.traders.map((t) => ({ ...t, macroId: String(t.macroId) })),
     backgroundWarnings: context.background.warnings,
     stateAdvances: [...context.stateAdvances],
-    treasuryFunded: context.treasuryFunded ? [...context.treasuryFunded] : null,
     statePublicFunded: context.statePublicFunded ? [...context.statePublicFunded] : null,
     openingShareByCountry: context.openingShareByCountry
       ? [...context.openingShareByCountry]
@@ -140,7 +138,6 @@ function restore(snapshot: Snapshot, db: Db, input: Input): P {
     openingShareByCountry: snapshot.openingShareByCountry
       ? new Map(snapshot.openingShareByCountry)
       : undefined,
-    treasuryFunded: snapshot.treasuryFunded ? new Map(snapshot.treasuryFunded) : null,
     statePublicFunded: snapshot.statePublicFunded ? new Map(snapshot.statePublicFunded) : null,
     tariffCollector: new Map(snapshot.tariffCollector),
     corpById: new Map(input.lookups.corporations.map((c) => [String(c._id), c])),
@@ -273,13 +270,6 @@ async function legacySnapshot(db: Db, input: Input, resumed: Resumed): Promise<S
     traders,
     backgroundWarnings: [],
     stateAdvances: advances,
-    treasuryFunded:
-      (input.env.fiscalScaleStage ?? 0) >= FISCAL_SCALE_STAGE.TAX_AND_SPEND
-        ? budgets.map((b) => [
-            String(b.countryId),
-            { budgetId: String(b._id), cashLocal: 0, scale: 1, bookPrimaryPerTurn: 0 },
-          ])
-        : null,
     statePublicFunded: null,
     openingShareByCountry: null,
     shortageOn: (input.env.shortageGrowthStage ?? 0) >= 1,
