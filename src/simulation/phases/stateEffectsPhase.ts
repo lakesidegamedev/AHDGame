@@ -766,7 +766,7 @@ export async function executeStateEffectsAndNationalAggregation(
   // federalBudget inflationRate/householdPriceIndex and never reads tradeGrowth.
   const [tradeGrowthResult] = await Promise.all([
     gameState.forexEnabled
-      ? runtime.runPhase("tradeGrowthMirror", () => mirrorTradeGrowth(db))
+      ? runtime.runPhase("tradeGrowthMirror", () => mirrorTradeGrowth(db, newTurn))
       : runtime
           .markPhaseSkipped(
             "tradeGrowthMirror",

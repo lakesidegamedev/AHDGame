@@ -563,9 +563,9 @@ export interface CentralBank {
   /** Mirrored from FederalBudget.economicFactors.tradeGrowth each turn (read-cache) */
   tradeGrowth?: number;
   /**
-   * Background countries only: smoothed funded-trade balance pressure,
-   * -0.5 (deficit) to 0.5 (surplus), written on the macro kernel tick and read
-   * into the FX macro target. Absent on every other bank.
+   * Smoothed paid-trade balance pressure, -0.5 (deficit) to 0.5 (surplus), read
+   * into the FX macro target. The macro kernel writes it for background
+   * countries, the trade mirror for every other forex country.
    */
   backgroundTradePressure?: number;
   /** Accumulated spread fee revenue from forex trading (40% of all spreads, home-currency pool). */

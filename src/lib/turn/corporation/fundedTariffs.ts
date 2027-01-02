@@ -14,6 +14,7 @@ import type { FederalBudget } from "@/lib/db/types/budget";
 import { getFederalBudgetCollection } from "@/lib/db/collections/federalBudget";
 import { producerTradeFlows } from "@/lib/market/producerMarket/rules";
 import { summarizeProducerTradeFlows } from "@/lib/market/producerMarket/tradeFlowSummary";
+import { paidTradeByCountry, type PaidTrade } from "@/lib/currency/rules/paidTradePressure";
 import type {
   EconomyResult,
   SettlementCloseTransfer,
@@ -77,6 +78,8 @@ export interface TariffClose {
     collectedByImporter: Record<string, number>;
     paid: number;
     shortfall: number;
+    /** What each country was paid by, and paid to, the rest of the world this turn. */
+    paidTrade?: Record<string, PaidTrade>;
     /** Automation levy collected through the same account, when any plant owes one. */
     automationLevy?: {
       collectedByCountry: Record<string, number>;
@@ -231,6 +234,7 @@ export function collectionsAtClose(input: {
   } else {
     tariffs = { transfers: [], paidByAccount: new Map<string, number>(), meta: emptyTariffMeta() };
   }
+  tariffs.meta.paidTrade = paidTradeByCountry(summary.crossBorderSales);
   if (!levyAcc) return tariffs;
   const close = levyAcc.finish();
   let paid = 0;
