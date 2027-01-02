@@ -105,18 +105,18 @@ export function BondMarketDemandWidget({ countryCode, countryLabel }: Props) {
         <span className={`text-heading font-bold tabular-nums ${ratioColor}`}>
           {ratio.toFixed(2)}
         </span>
-        <span className="text-body-sm text-muted">demand ratio</span>
+        <span className="text-body-sm text-muted">bids for each bond on sale</span>
       </div>
       <p className="mt-1 text-body-sm text-muted">
         {ratio >= 1.0
-          ? "Full subscription expected"
+          ? "The government can borrow all it needs."
           : ratio >= 0.7
-            ? "Undersubscribed — yields rising"
-            : "Failed-auction territory"}
+            ? "Too few buyers, so borrowing costs are rising."
+            : "Too few buyers. A bond sale could fail."}
       </p>
       {dsa ? (
         <div className="mt-2 flex items-baseline justify-between border-t border-card-border pt-2">
-          <span className="text-body-sm text-muted">Sustainability index</span>
+          <span className="text-body-sm text-muted">Debt health</span>
           <span className={`text-body font-bold tabular-nums ${dsaColor}`}>
             {dsa.score.toFixed(0)} / 100{" "}
             <span className="ml-1 text-body-sm font-normal text-muted">
@@ -125,7 +125,7 @@ export function BondMarketDemandWidget({ countryCode, countryLabel }: Props) {
           </span>
         </div>
       ) : null}
-      {crisisState && (
+      {crisisState && crisisState !== "normal" && (
         <div className="mt-2 flex flex-wrap justify-between gap-x-3 gap-y-1 text-body-sm text-muted">
           <span>{CRISIS_STATUS[crisisState]}</span>
           {consecutiveFailedAuctions != null && (
@@ -133,8 +133,9 @@ export function BondMarketDemandWidget({ countryCode, countryLabel }: Props) {
           )}
         </div>
       )}
-      <div className="mt-3 overflow-x-auto">
-        <table className="w-full text-body-sm">
+      <details className="mt-3 text-body-sm">
+        <summary className="cursor-pointer font-medium text-muted">What moves demand</summary>
+        <table className="mt-2 w-full">
           <tbody>
             {demand.components.map((c) => (
               <tr key={c.id} className="border-t border-card-border">
@@ -155,7 +156,7 @@ export function BondMarketDemandWidget({ countryCode, countryLabel }: Props) {
             ))}
           </tbody>
         </table>
-      </div>
+      </details>
     </div>
   );
 }

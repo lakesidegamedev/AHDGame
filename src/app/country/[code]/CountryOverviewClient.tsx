@@ -8,7 +8,6 @@ import BackButton from "@/components/BackButton";
 import { CountryFlag } from "@/components/CountryFlag";
 import { HeroImage } from "@/components/HeroImage";
 import { Avatar } from "@/components/Avatar";
-import { Badge } from "@/components/ui/Badge";
 import type { CountryAvailability, CountryAvailabilityState } from "@/lib/countryAvailability";
 import {
   type CountryId,
@@ -43,6 +42,9 @@ import type { OverviewCounts } from "@/lib/country/overviewCounts";
 import { fetchJson } from "@/lib/observability/fetchJson";
 import { NationalIdeologyBand, type NationalAxesData } from "./components/NationalIdeologyBand";
 import { NationalGoalsPanel, type NationalGoalsView } from "./components/NationalGoalsPanel";
+import { Card } from "@/components/ui/Card";
+import { NationalQuestionPanel } from "./components/NationalQuestionPanel";
+import type { NationalQuestionView } from "@/lib/nationalQuestion/view";
 import { ExploreDirectory, type DirectoryGroup } from "./components/ExploreDirectory";
 import { EconomyAtAGlance } from "./components/EconomyAtAGlance";
 import { buildCountryDirectory } from "./components/countryDirectory";
@@ -327,11 +329,7 @@ function LeaderStatItem({
           <span className="max-w-[180px] truncate text-body-lg font-semibold text-foreground underline-offset-4 group-hover:text-primary group-hover:underline">
             {leader.characterName}
           </span>
-          {leader.isNPP && (
-            <Badge color="default" variant="tag">
-              NPP
-            </Badge>
-          )}
+          {leader.isNPP && <span className="text-body-sm text-muted">NPP</span>}
         </Link>
       ) : (
         <div className="flex items-center gap-2">
@@ -345,11 +343,7 @@ function LeaderStatItem({
           <span className="max-w-[180px] truncate text-body-lg font-semibold text-foreground">
             {leader.characterName}
           </span>
-          {leader.isNPP && (
-            <Badge color="default" variant="tag">
-              NPP
-            </Badge>
-          )}
+          {leader.isNPP && <span className="text-body-sm text-muted">NPP</span>}
         </div>
       )}
     </HeaderStat>
@@ -401,11 +395,13 @@ export default function CountryOverviewClient({
   identity,
   reformedState,
   nationalGoals,
+  nationalQuestion,
 }: {
   countryId: CountryId;
   /** Head of state and public mood after a constitutional reform; null when there was none. */
   reformedState?: ReformedStateSummary | null;
   nationalGoals?: NationalGoalsView | null;
+  nationalQuestion: NationalQuestionView | null;
   availability: CountryAvailability;
   activePresidentElection?: { id: string; seatId?: string; status: string } | null;
   /**
@@ -533,9 +529,8 @@ export default function CountryOverviewClient({
               </p>
             </div>
 
-            {/* Leadership and approval. One row that scrolls sideways on a
-                phone, so the header stays short there. */}
-            <div className="mt-5 flex gap-x-10 gap-y-4 overflow-x-auto border-t border-card-border px-5 py-4 sm:flex-wrap sm:overflow-visible sm:px-6">
+            {/* Leadership and approval. Wraps on a phone so nothing is cut off. */}
+            <div className="mt-5 flex flex-wrap gap-x-10 gap-y-4 border-t border-card-border px-5 py-4 sm:px-6">
               <LeaderStatItem
                 label={executiveTitle}
                 leader={
@@ -623,61 +618,59 @@ export default function CountryOverviewClient({
             everything below it should be read. */}
         {availability.displayState === "beta-access" && <BetaBanner countryName={name} />}
 
-        {/* Live non-blocking signals derived from already-loaded figures. */}
-        <AdvisoryStrip
-          items={advisories}
-          title="Live signals"
-          subtitle="Detected from current conditions — optional depending on strategy"
-        />
+        <AdvisoryStrip items={advisories} title="Happening now" subtitle="" />
 
-        {nationalGoals && (
-          <NationalGoalsPanel code={countryId.toLowerCase()} view={nationalGoals} />
-        )}
+        {/* Both render only while the country is in or leaving a debt crisis. */}
+        <SovereignCrisisDecisionPanel countryCode={countryId} />
+        <SovereignRecoveryProgressPanel countryCode={countryId} />
 
-        {/* Explore directory, the reason the page exists. Everything a country
-            contains is one tap from here, each entry carrying a live figure so
-            the list answers "anything happening?" as well as "where do I go?" */}
-        <section>
-          <h2 className={`${SECTION_HEADING} mb-4`}>Explore {name}</h2>
-          <ExploreDirectory groups={groups} />
-        </section>
+        {/* What is happening beside where to go. On a phone the directory
+            comes before the economy figures, so it stays near the top. */}
+        <div className="grid gap-6 lg:grid-cols-3 lg:grid-rows-[auto_1fr]">
+          <div className="min-w-0 space-y-6 lg:col-span-2">
+            {nationalQuestion && (
+              <NationalQuestionPanel
+                countryId={countryId}
+                countryName={name}
+                view={nationalQuestion}
+              />
+            )}
+            {nationalGoals && (
+              <NationalGoalsPanel code={countryId.toLowerCase()} view={nationalGoals} />
+            )}
+          </div>
 
-        {/* Descriptor blurb */}
-        <p className="max-w-3xl text-body-lg leading-relaxed text-muted">
-          {regionalDescriptor(identity?.descriptor ?? config.descriptor, regionMode)}
-        </p>
+          {/* Everything a country contains is one tap from here, each entry
+              carrying a live figure so the list answers "anything happening?"
+              as well as "where do I go?" */}
+          <div className="min-w-0 space-y-6 lg:col-start-3 lg:row-span-2">
+            <Card title={`Explore ${name}`}>
+              <ExploreDirectory groups={groups} />
+            </Card>
+            <BondMarketDemandWidget countryCode={countryId} />
+          </div>
 
-        {/* National history: the compact sparkline form of the economy page's
+          {/* The figures a player checks before opening anything, each with its
+              recent direction. Same payload as the economy page. */}
+          <div className="min-w-0 space-y-6 lg:col-span-2">
+            <EconomyAtAGlance countryId={countryId} />
+            {/* National history: the compact sparkline form of the economy page's
             chart, for every country including economy-only ones. */}
-        <NationalHistoryPanel
-          countryId={countryId}
-          compact
-          liveGdpMillions={counts?.gdpMillions ?? null}
-        />
-
-        {/* The figures a player checks before opening anything, each with its
-            recent direction. Same payload as the economy page. */}
-        <EconomyAtAGlance countryId={countryId} />
-
-        {/* National ideology: equal-weight axes over implemented national laws */}
-        <NationalIdeologyBand countryId={countryId} data={axesData} loading={axesLoading} />
+            <NationalHistoryPanel
+              countryId={countryId}
+              compact
+              liveGdpMillions={counts?.gdpMillions ?? null}
+            />
+            {/* National ideology: equal-weight axes over implemented national laws */}
+            <NationalIdeologyBand countryId={countryId} data={axesData} loading={axesLoading} />
+          </div>
+        </div>
 
         {/* One-party-state regime stability. Renders nothing for countries
             whose runtime governmentType isn't onePartyState. */}
         <div>
           <RegimeStabilityPanel countryCode={countryId} />
         </div>
-
-        {/* Sovereign debt market signal: the read-only validation surface for
-            the sovereign-default system. */}
-        <section>
-          <h2 className={`${SECTION_HEADING} mb-4`}>Sovereign debt</h2>
-          <div className="space-y-3">
-            <SovereignCrisisDecisionPanel countryCode={countryId} />
-            <SovereignRecoveryProgressPanel countryCode={countryId} />
-            <BondMarketDemandWidget countryCode={countryId} />
-          </div>
-        </section>
 
         {/* Footer nav */}
         <div className="flex flex-wrap items-center gap-3">

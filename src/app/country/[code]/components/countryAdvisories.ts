@@ -32,11 +32,11 @@ export function buildCountryAdvisories({
   ) {
     items.push({
       id: "cold-war-defcon",
-      tag: "DEFCON",
+      tag: "Defcon",
       tone: "error",
       summary: `Readiness escalated to DEFCON ${counts.coldWarDefcon}.`,
-      detail: "Optional: review active stances and diplomacy in Foreign affairs.",
-      actionLabel: "Foreign affairs →",
+      detail: "War is close. Check your stances and diplomacy.",
+      actionLabel: "Foreign affairs",
       href: `/country/${lower}/executive?tab=foreign`,
     });
   }
@@ -46,8 +46,8 @@ export function buildCountryAdvisories({
       id: "presidential-election",
       tag: "Election",
       tone: "warning",
-      summary: "Presidential election voting is currently live.",
-      actionLabel: "View race →",
+      summary: "Presidential election voting is under way.",
+      actionLabel: "View race",
       href: `/elections/${activePresidentElection.seatId ?? activePresidentElection.id}`,
     });
   }
@@ -58,8 +58,8 @@ export function buildCountryAdvisories({
       id: "active-elections",
       tag: "Elections",
       tone: "warning",
-      summary: `${n} ${n === 1 ? "election is" : "elections are"} currently live.`,
-      actionLabel: "Elections →",
+      summary: `${n} ${n === 1 ? "election is" : "elections are"} under way.`,
+      actionLabel: "Elections",
       href: countryElectionsUrl(countryId),
     });
   }
@@ -74,8 +74,8 @@ export function buildCountryAdvisories({
       tag: "Fiscal",
       tone: "warning",
       summary: `Budget deficit at ${counts.budgetBalancePctGdp.toFixed(1)}% of GDP.`,
-      detail: "Optional: review taxes or spending if not running intentional stimulus.",
-      actionLabel: "Review budget →",
+      detail: "Raise taxes or cut spending to close it.",
+      actionLabel: "Review budget",
       href: budgetUrl(countryId),
     });
   }
@@ -86,8 +86,8 @@ export function buildCountryAdvisories({
       tag: "Approval",
       tone: "warning",
       summary: `Government approval is ${approval.toFixed(1)}%.`,
-      detail: "Check which active effects are weighing on standing.",
-      actionLabel: "Approval breakdown →",
+      detail: "See what is dragging it down.",
+      actionLabel: "Approval breakdown",
       href: approvalUrl(countryId),
     });
   }
@@ -99,7 +99,7 @@ export function buildCountryAdvisories({
       tag: "Referendum",
       tone: "info",
       summary: `${n} national ${n === 1 ? "referendum is" : "referendums are"} campaigning.`,
-      actionLabel: "Referendums →",
+      actionLabel: "Referendums",
       href: referendumsUrl(countryId),
     });
   }
