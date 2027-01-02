@@ -23,6 +23,7 @@ import {
 } from "./rpModeManifest";
 import {
   type AnyStateMetricDoc,
+  rankDistinctResourcesInState,
   rollupBaselinesForRp,
   rollupDemographicsForRp,
   rollupMetricsForRp,
@@ -423,5 +424,19 @@ describe("rpRegionRollup", () => {
       plantsPerSector: 12,
       startingCapitalAnchor: 6_000_000,
     });
+  });
+
+  it("ranks distinct positive resources descending by unit capacity", () => {
+    expect(
+      rankDistinctResourcesInState({
+        timber: 50_000,
+        oil: 200_000,
+        coal: 0,
+        iron: 200_000,
+        natural_gas: -10,
+        rare_earth: 5_000,
+      })
+    ).toEqual(["iron", "oil", "timber", "rare_earth"]);
+    expect(rankDistinctResourcesInState(undefined)).toEqual([]);
   });
 });

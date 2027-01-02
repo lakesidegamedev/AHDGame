@@ -12,12 +12,14 @@ import {
   RP_CAPITAL_STATES,
   type RegionMode,
 } from "@/lib/world/rp/rpModeManifest";
-import { scaleRpOpeningProfile } from "@/lib/world/rp/rpRegionRollup";
+import { rankDistinctResourcesInState, scaleRpOpeningProfile } from "@/lib/world/rp/rpRegionRollup";
 import { isExcludedPreset, type PresetExclusions } from "@/lib/seeds/presetExclusions";
 import type { Db } from "mongodb";
 import type { StateResourceCapacity } from "@/lib/db/types/stateResourceCapacity";
-import { planOpeningMines, type OpeningMine } from "@/lib/extraction/rules/openingMines";
-import { chooseSeedExtractionSite } from "@/lib/extraction/rules/seedPlacement";
+import {
+  chooseSeedExtractionSite,
+  rankSeedExtractionSites,
+} from "@/lib/extraction/rules/seedPlacement";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import type { Corporation } from "@/lib/db/types/corporation";
 import { OPERATING_SECTOR_TYPES } from "@/lib/constants/corporations";
@@ -42,71 +44,6 @@ import {
 
 /** Share of a deposit's supported daily revenue granted to each seeded miner. */
 const SEED_EXTRACTION_DEPOSIT_REVENUE_SHARE = 0.25;
-
-/** Where every country's opening miners start in a 2027 world, keyed by country. */
-async function planMines2027(
-  db: Db,
-  plan: readonly NppCorpCountryPlan[]
-): Promise<Map<string, OpeningMine[]>> {
-  const countryIds = plan.map(({ countryId }) => countryId);
-  const [rows, states] = await Promise.all([
-    stateResourceCapacityCollection(db)
-      .find({ countryId: { $in: countryIds } })
-      .project<Pick<StateResourceCapacity, "countryId" | "stateId" | "resources">>({
-        countryId: 1,
-        stateId: 1,
-        resources: 1,
-      })
-      .toArray(),
-    statesCollection(db)
-      .find({ countryId: { $in: countryIds } })
-      .project<{ _id: string }>({ _id: 1 })
-      .toArray(),
-  ]);
-  const known = new Set(states.map((state) => state._id));
-  return planOpeningMines(
-    plan.map(({ countryId, perSectorCount }) => ({
-      countryId,
-      regions: rows.filter((row) => row.countryId === countryId && known.has(row.stateId)),
-      companyPlants: Array.from({ length: perSectorCount }, (_, i) => {
-        const { sectorCount, plantsPerSector } = nppOpeningSlotProfile2027(countryId, i);
-        return sectorCount * plantsPerSector;
-      }),
-    }))
-  );
-}
-
-/** Opens one mining company on its planned deposit and nearby ones it can work the same way. */
-function minePlan2027(
-  countryId: CountryId,
-  mine: OpeningMine,
-  companyIndex: number,
-  eraUnitScale: number
-) {
-  const profile = nppOpeningSlotProfile2027(countryId, companyIndex);
-  const smallest = mine.supportedDailyRevenue * SEED_EXTRACTION_DEPOSIT_REVENUE_SHARE;
-  const states = selectContiguousRegions({
-    countryId,
-    startStateId: mine.stateId,
-    targetCount: profile.sectorCount,
-    allowedRegionIds: [
-      mine.stateId,
-      ...mine.otherSites
-        .filter((site) => site.supportedDailyRevenue >= smallest)
-        .map((site) => site.stateId),
-    ],
-  });
-  return {
-    headquartersState: mine.stateId,
-    additionalSectorStates: states.filter((id) => id !== mine.stateId),
-    // A company with fewer deposits than planned keeps its plants and runs them on what it has.
-    plantsPerSector: scaleRpOpeningProfile(profile, states.length).plantsPerSector,
-    startingCapitalAnchor: profile.startingCapitalAnchor,
-    priceOpeningEarnings: true,
-    initialStrategyId: mine.strategyId,
-    maximumStartingRevenue: smallest / eraUnitScale,
-  };
-}
 
 /** Seeded NPP competitors per sector for 2027-default (avoids Turn-0 HHI 10,000). */
 export const NPP_CORPS_PER_SECTOR_2027 = 3;
@@ -246,12 +183,10 @@ export async function seedNppCorporations(
     };
   });
 
-  const mines2027 =
-    preset === "2027-default" ? await planMines2027(db, plan) : new Map<string, OpeningMine[]>();
-
   for (const { countryId, perSectorCount } of plan) {
     const resourceRows =
-      preset === "1991-default" && ["US", "UK", "JP"].includes(countryId)
+      preset === "2027-default" ||
+      (preset === "1991-default" && ["US", "UK", "JP"].includes(countryId))
         ? await stateResourceCapacityCollection(db)
             .find({ countryId })
             .project<Pick<StateResourceCapacity, "stateId" | "resources">>({
@@ -264,7 +199,8 @@ export async function seedNppCorporations(
       preset === "1991-default" && ["US", "UK", "JP"].includes(countryId)
         ? chooseSeedExtractionSite(resourceRows)
         : null;
-    const openingMines = mines2027.get(countryId) ?? [];
+    const rankedExtractionSites =
+      preset === "2027-default" ? rankSeedExtractionSites(resourceRows) : [];
     const existing = await corporationsCollection(db)
       .find({ ceoType: "npp", countryId })
       .project<Pick<Corporation, "type">>({
@@ -282,29 +218,83 @@ export async function seedNppCorporations(
             .sort((a, b) => (b.gdp ?? 0) - (a.gdp ?? 0) || a._id.localeCompare(b._id))
             .map((s) => s._id)
         : [];
+    const extractionRegionIds =
+      preset === "2027-default" && rankedExtractionSites.length > 0
+        ? rankedExtractionSites
+            .map((site) => site.stateId)
+            .filter((id) => countryRegionIds.includes(id))
+        : countryRegionIds;
+    const extractionSiteByState = new Map(
+      rankedExtractionSites.map((site) => [site.stateId, site])
+    );
+    const resolvedExtractionRegionIds =
+      extractionRegionIds.length > 0 ? extractionRegionIds : countryRegionIds;
     let countrySpawned = 0;
     for (let marketIndex = 0; marketIndex < sectorMarkets.length; marketIndex++) {
       const market = sectorMarkets[marketIndex]!;
       const present = existing.filter((corp) => corp.type === market.type).length;
       const missing = Math.max(0, perSectorCount - present);
       if (missing === 0) continue;
+      const isDepositExtraction =
+        preset === "2027-default" &&
+        market.type === "extraction" &&
+        rankedExtractionSites.length > 0;
+      const candidatePool =
+        market.type === "extraction" ? resolvedExtractionRegionIds : countryRegionIds;
       const headquartersPlans =
-        countryRegionIds.length > 0
+        candidatePool.length > 0
           ? Array.from({ length: missing }, (_, i) => {
-              const mine = market.type === "extraction" ? openingMines[present + i] : undefined;
-              if (mine) return minePlan2027(countryId, mine, present + i, getEraUnitScale(preset));
               const baseProfile = nppOpeningSlotProfile2027(countryId, present + i);
               const profile = rpActive
-                ? scaleRpOpeningProfile(baseProfile, countryRegionIds.length)
+                ? scaleRpOpeningProfile(baseProfile, candidatePool.length)
                 : baseProfile;
+              if (isDepositExtraction) {
+                const site = rankedExtractionSites[(present + i) % rankedExtractionSites.length]!;
+                const siteStates = selectContiguousRegions({
+                  countryId,
+                  startStateId: site.stateId,
+                  targetCount: profile.sectorCount,
+                  allowedRegionIds: candidatePool,
+                });
+                const maxRevenue =
+                  (site.supportedDailyRevenue / getEraUnitScale(preset)) *
+                  SEED_EXTRACTION_DEPOSIT_REVENUE_SHARE;
+                const singleRegionResources =
+                  rpActive && candidatePool.length === 1
+                    ? rankDistinctResourcesInState(
+                        resourceRows.find((r) => r.stateId === site.stateId)?.resources
+                      )
+                    : [];
+                const diversifiedStrategy =
+                  singleRegionResources.length > 0
+                    ? singleRegionResources[(present + i) % singleRegionResources.length]
+                    : undefined;
+                return {
+                  headquartersState: site.stateId,
+                  additionalSectorStates: siteStates.slice(1).filter((id) => {
+                    const extra = extractionSiteByState.get(id);
+                    return (
+                      extra !== undefined &&
+                      extra.strategyId === site.strategyId &&
+                      extra.supportedDailyRevenue >=
+                        site.supportedDailyRevenue * SEED_EXTRACTION_DEPOSIT_REVENUE_SHARE
+                    );
+                  }),
+                  plantsPerSector: profile.plantsPerSector,
+                  startingCapitalAnchor: profile.startingCapitalAnchor,
+                  priceOpeningEarnings: true,
+                  initialStrategyId: diversifiedStrategy ?? site.strategyId,
+                  maximumStartingRevenue: maxRevenue,
+                };
+              }
               const anchor =
-                selectOpeningAnchorState2027(countryRegionIds, marketIndex, perSectorCount, i) ??
-                countryRegionIds[0]!;
+                selectOpeningAnchorState2027(candidatePool, marketIndex, perSectorCount, i) ??
+                candidatePool[0]!;
               const cluster = selectContiguousRegions({
                 countryId,
                 startStateId: anchor,
                 targetCount: profile.sectorCount,
-                allowedRegionIds: countryRegionIds,
+                allowedRegionIds: candidatePool,
               });
               const openingStrategy =
                 preset === "2027-default"
