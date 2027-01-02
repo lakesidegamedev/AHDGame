@@ -53,6 +53,7 @@ export async function loadResetLawProgramRows(
       familyId: program.familyId,
       familyTitle: resetLawFamilyById(program.familyId)?.title ?? program.titleSnapshot,
       choice: program.choice,
+      scope,
       titleSnapshot: program.titleSnapshot,
       descriptionSnapshot: program.descriptionSnapshot,
       effectiveTurn: program.effectiveTurn,

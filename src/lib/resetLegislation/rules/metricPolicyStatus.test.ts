@@ -134,4 +134,42 @@ describe("buildMetricLawStatuses", () => {
       favorableNormalizedPoints: -0.35,
     });
   });
+
+  it("attaches standing lever notes only on national scope", () => {
+    const wageFamily = resetLawFamilyById("L04")!;
+    const wageRef = openingLawReference("US", "national", wageFamily.id)!;
+    const nat = buildMetricLawStatuses({
+      country: "US",
+      scope: "national",
+      families: [wageFamily],
+      references: { [wageFamily.id]: wageRef },
+      programs: [
+        {
+          familyId: "L04",
+          choice: "center_left",
+          titleSnapshot: "Fair Work Standards",
+          primaryMetricEffects: [],
+        },
+      ],
+      delivery: [{ familyId: "L04", implementationFactor: 1 }],
+    });
+    expect(nat["04"]?.[0]?.leverNote).toBe("National wage floor at 58% of median pay.");
+
+    const reg = buildMetricLawStatuses({
+      country: "US",
+      scope: "regional",
+      families: [wageFamily],
+      references: { [wageFamily.id]: wageRef },
+      programs: [
+        {
+          familyId: "L04",
+          choice: "center_left",
+          titleSnapshot: "Regional Work Standards",
+          primaryMetricEffects: [],
+        },
+      ],
+      delivery: [{ familyId: "L04", implementationFactor: 1 }],
+    });
+    expect(reg["04"]?.[0]?.leverNote).toBeUndefined();
+  });
 });

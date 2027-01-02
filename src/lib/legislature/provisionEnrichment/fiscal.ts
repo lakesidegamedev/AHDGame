@@ -45,19 +45,20 @@ export async function resolveProvisionFiscal(
     if (proposedRate === undefined) return {};
 
     const { taxType, baselineRate } = lt.taxSlider;
-    const projection = { taxRates: 1, taxBases: 1, incomeTaxShares: 1 };
+    const stateProjection = { taxRates: 1, taxBases: 1, incomeTaxShares: 1 };
+    const federalProjection = { ...stateProjection, taxRatePhaseIn: 1 };
     const useStateBudget = lt.taxSlider.scope === "state" && scope.scope === "region";
     const stateBudget = useStateBudget
       ? await stateBudgetsCollection(db).findOne(
           { _id: scope.regionId, countryId: countryId as StateBudget["countryId"] },
-          { projection }
+          { projection: stateProjection }
         )
       : null;
     const federalBudget = useStateBudget
       ? null
       : await federalBudgetCollection(db).findOne(
           { _id: getNationalBudgetId(countryId) },
-          { projection }
+          { projection: federalProjection }
         );
     const budget = stateBudget ?? federalBudget;
     const stateBaseKey = STATE_TAX_BASE_KEY[taxType];
@@ -67,10 +68,15 @@ export async function resolveProvisionFiscal(
       : (federalBaseKey && federalBudget?.taxBases?.[federalBaseKey]) || 0;
     const tier = incomeTierForTaxKey(taxType);
     const rates = budget?.taxRates;
+    const pendingPhaseIn = !useStateBudget
+      ? (federalBudget?.taxRatePhaseIn as Record<string, number | undefined> | undefined)?.[taxType]
+      : undefined;
     const currentRate =
-      tier && rates
-        ? incomeTaxRate({ ...rates, incomeTax: rates.incomeTax ?? baselineRate }, tier)
-        : ((rates as Record<string, number> | undefined)?.[taxType] ?? baselineRate);
+      typeof pendingPhaseIn === "number" && Number.isFinite(pendingPhaseIn)
+        ? pendingPhaseIn
+        : tier && rates
+          ? incomeTaxRate({ ...rates, incomeTax: rates.incomeTax ?? baselineRate }, tier)
+          : ((rates as Record<string, number> | undefined)?.[taxType] ?? baselineRate);
     const taxableShare = tier
       ? (budget?.incomeTaxShares ?? incomeBaseShares(DEFAULT_INCOME_POPULATION))[tier]
       : 1;
