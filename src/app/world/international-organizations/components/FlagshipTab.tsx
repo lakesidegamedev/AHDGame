@@ -40,6 +40,7 @@ const POWER_LABEL: Record<OrganizationResolutionType, string> = {
   aid_package: "Aid packages",
   set_posture: "Alert posture",
   fund_agency: "Agency funding",
+  suspend_member: "Member suspension",
   set_dues: "Dues",
   declare_war: "Collective declarations of war",
   join_conflict: "Entry into conflicts",

@@ -6,9 +6,17 @@ import { requirePeaceNegotiator } from "@/lib/api/requirePeaceNegotiator";
 import { errorResponse, handleRouteError } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import { ORG_ACTION_KINDS } from "@/lib/db/types/orgEnhancements";
+import {
+  isVotedOrgAction,
+  ORG_ACTION_KINDS,
+  ORG_VOTED_ACTION_KINDS,
+} from "@/lib/db/types/orgEnhancements";
+import { withAtomicEconomicCommand } from "@/lib/api/withAtomicEconomicCommand";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
-import { enactOrgEnforcementAction } from "@/lib/internationalOrganizations/commands/orgEnhancements";
+import {
+  enactOrgEnforcementAction,
+  tableOrgVotedAction,
+} from "@/lib/internationalOrganizations/commands/orgEnhancements";
 
 const countrySchema = z
   .string()
@@ -20,7 +28,7 @@ const countrySchema = z
 
 const bodySchema = z.object({
   organizationId: z.string().trim().min(1).max(64),
-  kind: z.enum(ORG_ACTION_KINDS),
+  kind: z.enum([...ORG_ACTION_KINDS, ...ORG_VOTED_ACTION_KINDS]),
   proposedByCountry: countrySchema.optional(),
   targetCountryId: countrySchema.optional(),
   conflictId: z.string().trim().min(1).max(80).optional(),
@@ -51,9 +59,27 @@ export async function POST(request: Request) {
       { _id: "current" },
       { projection: { currentTurn: 1 } }
     );
+    const kind = parsed.data.kind;
+    if (isVotedOrgAction(kind)) {
+      return await withAtomicEconomicCommand(db, async (db) => {
+        const tabled = await tableOrgVotedAction(db, {
+          organizationId: parsed.data.organizationId,
+          kind,
+          proposedByCountry,
+          targetCountryId: parsed.data.targetCountryId,
+          title: parsed.data.title,
+          rationale: parsed.data.rationale,
+          actorId: auth.user.character._id.toString(),
+          actorName: auth.user.character.name,
+          currentTurn: gs?.currentTurn ?? 0,
+        });
+        if (!tabled.ok) return errorResponse(400, tabled.error);
+        return NextResponse.json({ ok: true, legislationId: tabled.legislationId }, { status: 201 });
+      });
+    }
     const res = await enactOrgEnforcementAction(db, {
       organizationId: parsed.data.organizationId,
-      kind: parsed.data.kind,
+      kind,
       proposedByCountry,
       targetCountryId: parsed.data.targetCountryId,
       conflictId: parsed.data.conflictId,

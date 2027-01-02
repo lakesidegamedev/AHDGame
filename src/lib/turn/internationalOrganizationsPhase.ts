@@ -30,7 +30,13 @@ import {
   loadOrganizationDefsById,
   recordOrgHistoryEvent,
 } from "@/lib/internationalOrganizations/service";
-import { playerVotingMembers, votingMembers } from "@/lib/internationalOrganizations/orgMembership";
+import {
+  playerVotingMembers,
+  suspendedMembers,
+  votingMembers,
+} from "@/lib/internationalOrganizations/orgMembership";
+import type { OrgComplianceDoc } from "@/lib/db/types/orgEnhancements";
+import { orgComplianceCollection } from "@/lib/db/repositories/orgCompliance";
 import { fillSilentBallots } from "@/lib/internationalOrganizations/closeTimeBallots";
 import {
   chargeOrganizationTribute,
@@ -42,6 +48,7 @@ import {
   GDP_MILLIONS_TO_USD,
   INTERNATIONAL_ORGANIZATIONS,
   INTERNATIONAL_ORGANIZATION_ORDER,
+  MEMBER_SUSPENSION_TURNS,
   SANCTIONS_DURATION_TURNS,
   UN_SECURITY_COUNCIL_P5,
 } from "@/lib/constants/internationalOrganizations";
@@ -141,10 +148,17 @@ async function ballotVotingMembers(
 ): Promise<CountryId[]> {
   const players = await votingMembers(db, organizationId);
   if (ballotIsPlayerOnly(kind)) return players;
-  const legislating = await legislatingMembers(db, organizationId, players);
-  if (!tiers || tiers.backgroundIds.length === 0 || !backgroundVotesOn(kind)) return legislating;
-  const background = backgroundMembersOf(await getMembers(db, organizationId), tiers);
-  return Array.from(new Set([...legislating, ...background]));
+  const suspended = await suspendedMembers(db, organizationId);
+  const canVote = (id: CountryId) => !suspended.has(id);
+  const legislating = (await legislatingMembers(db, organizationId, players)).filter(canVote);
+  const background =
+    !tiers || tiers.backgroundIds.length === 0 || !backgroundVotesOn(kind)
+      ? []
+      : backgroundMembersOf(await getMembers(db, organizationId), tiers).filter(canVote);
+  // A suspended party stays on a trade agreement's roll: it cannot vote, so the
+  // agreement fails, rather than binding a country that never agreed to it.
+  const silenced = kind === "free_trade_agreement" ? [...suspended] : [];
+  return Array.from(new Set([...legislating, ...background, ...(silenced as CountryId[])]));
 }
 
 /**
@@ -866,6 +880,7 @@ async function expireActiveLegislation(db: Db, currentTurn: number) {
         { type: "directive", directiveExpiresOnTurn: due },
         { type: "joint_statement", jointStatementExpiresOnTurn: due },
         { type: "fund_agency", agencyExpiresOnTurn: due },
+        { type: "suspend_member", suspensionExpiresOnTurn: due },
       ],
     })
     .toArray();
@@ -874,6 +889,14 @@ async function expireActiveLegislation(db: Db, currentTurn: number) {
     await tradeEmbargoesCollection(db).deleteMany({
       origin: "organization",
       sourceResolutionId: { $in: sanctions.map((resolution) => resolution._id) },
+    });
+  }
+  const suspensions = expired.filter((resolution) => resolution.type === "suspend_member");
+  if (suspensions.length) {
+    await orgComplianceCollection<OrgComplianceDoc>(db).deleteMany({
+      _id: {
+        $in: suspensions.map((item) => `${item.organizationId}:${item.suspendedCountryId}`),
+      },
     });
   }
   if (expired.length) {
@@ -923,7 +946,10 @@ async function resolveExpiredMembershipProposals(db: Db, currentTurn: number): P
 
       const members = await getMembers(db, proposal.organizationId);
       access ??= await getAllCountryAccess(db);
-      const voters = playerVotingMembers(members, access).filter((id) => id !== proposingCountryId);
+      const suspended = await suspendedMembers(db, proposal.organizationId);
+      const voters = playerVotingMembers(members, access).filter(
+        (id) => id !== proposingCountryId && !suspended.has(id)
+      );
 
       // Close-time ballots (active mode): a silent autonomy-active voter is the
       // planner having never reached this item, not a deliberate nay. Cast its
@@ -1123,6 +1149,8 @@ async function resolveExpiredOrganizationLegislation(
               : undefined;
           const agencyExpiresOnTurn =
             item.type === "fund_agency" ? currentTurn + AGENCY_FUNDING_DURATION_TURNS : undefined;
+          const suspensionExpiresOnTurn =
+            item.type === "suspend_member" ? currentTurn + MEMBER_SUSPENSION_TURNS : undefined;
           const activation = {
             status: "active" as const,
             enactedAt: now,
@@ -1131,6 +1159,7 @@ async function resolveExpiredOrganizationLegislation(
             ...(directiveExpiresOnTurn !== undefined ? { directiveExpiresOnTurn } : {}),
             ...(jointStatementExpiresOnTurn !== undefined ? { jointStatementExpiresOnTurn } : {}),
             ...(agencyExpiresOnTurn !== undefined ? { agencyExpiresOnTurn } : {}),
+            ...(suspensionExpiresOnTurn !== undefined ? { suspensionExpiresOnTurn } : {}),
           };
           // War declarations retain their resumable fan-out; other effects commit with activation.
           if (item.type !== "declare_war") {

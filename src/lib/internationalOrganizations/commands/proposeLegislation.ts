@@ -5,7 +5,7 @@ import {
   ORG_MILITARY_INTERVENTION_VOTING_TURNS,
   ORG_PROPOSAL_VOTING_TURNS,
 } from "@/lib/constants/internationalOrganizations";
-import { canTableResolutionType } from "@/lib/constants/orgCategory";
+import { canTableArmsEmbargo, canTableResolutionType } from "@/lib/constants/orgCategory";
 import { getDirectiveDef, isDirectiveAvailableTo } from "@/lib/constants/orgDirectives";
 import { POSTURE_META, isAlertPosture, type AlertPosture } from "@/lib/constants/orgPosture";
 import { getAgencyDef } from "@/lib/constants/orgAgencies";
@@ -33,6 +33,9 @@ export type ProposeResolutionInput =
       title?: string;
       description?: string;
     }
+  /** Sanctions on weapons alone; may target a member, unlike wider sanctions. */
+  | { type: "arms_embargo"; targetCountryId: CountryId; title?: string; description?: string }
+  | { type: "suspend_member"; targetCountryId: CountryId; title?: string; description?: string }
   | {
       type: "aid_package";
       recipientCountryId: CountryId;
@@ -88,7 +91,11 @@ export async function proposeOrganizationLegislation(params: {
   }
   // Category gate: the org's category must grant this power and its effect must
   // be implemented (Phase 2 enables types incrementally).
-  if (!canTableResolutionType(def.category, input.type)) {
+  const canTable =
+    input.type === "arms_embargo"
+      ? canTableArmsEmbargo(def.category)
+      : canTableResolutionType(def.category, input.type);
+  if (!canTable) {
     return {
       ok: false as const,
       status: 400,
@@ -162,7 +169,55 @@ export async function proposeOrganizationLegislation(params: {
     return { ok: true as const, legislationId: legislationId.toString() };
   }
 
-  if (input.type === "sanctions") {
+  if (input.type === "suspend_member") {
+    const target = input.targetCountryId;
+    if (!members.has(target) || !COUNTRY_CONFIGS[target]) {
+      return { ok: false as const, status: 400, error: `${target} is not a member of ${orgId}.` };
+    }
+    const standing = await legislation.findOne({
+      organizationId: orgId,
+      type: "suspend_member",
+      suspendedCountryId: target,
+      status: { $in: ["pending", "active"] },
+    });
+    if (standing) {
+      return {
+        ok: false as const,
+        status: 409,
+        error: `${orgId} is already voting on or enforcing a suspension of ${target}.`,
+      };
+    }
+    const targetName = COUNTRY_CONFIGS[target].name;
+    await legislation.insertOne({
+      _id: legislationId,
+      organizationId: orgId,
+      type: "suspend_member",
+      title: input.title?.trim() || `${orgId} Suspension: ${targetName}`,
+      description: input.description,
+      parties: [],
+      suspendedCountryId: target,
+      proposingCountryId: countryId,
+      proposedByCharacterId: actor.characterId,
+      proposedByCharacterName: actor.characterName,
+      status: "pending",
+      votes: [],
+      proposedAt: now,
+      proposedOnTurn: currentTurn,
+      closesOnTurn: currentTurn + ORG_PROPOSAL_VOTING_TURNS,
+    });
+    await recordOrgHistoryEvent(
+      db,
+      countryId,
+      currentTurn,
+      `${COUNTRY_CONFIGS[countryId].name} asked ${orgId} to suspend ${targetName}'s vote.`,
+      { organizationId: orgId, legislationId: legislationId.toString(), target }
+    );
+    return { ok: true as const, legislationId: legislationId.toString() };
+  }
+
+  if (input.type === "sanctions" || input.type === "arms_embargo") {
+    const armsOnly = input.type === "arms_embargo";
+    const commodity = input.type === "arms_embargo" ? "ordnance" : input.commodity;
     const target = input.targetCountryId;
     if (!COUNTRY_CONFIGS[target]) {
       return { ok: false as const, status: 400, error: `Unknown target country: ${target}.` };
@@ -172,8 +227,10 @@ export async function proposeOrganizationLegislation(params: {
     // no relationship test at all, so a bloc could embargo one of its own
     //. The fan-out makes that concrete: every member except the
     // target blocks it in both directions, which is an alliance ordering itself
-    // to blockade a member it is simultaneously sworn to defend.
-    if (members.has(target)) {
+    // to blockade a member it is simultaneously sworn to defend. Weapons in a
+    // political forum are the exception: every country sits in the UN, so it
+    // could otherwise never embargo anyone.
+    if (members.has(target) && !(armsOnly && def.category === "political")) {
       return {
         ok: false as const,
         status: 400,
@@ -181,7 +238,11 @@ export async function proposeOrganizationLegislation(params: {
       };
     }
     const targetName = COUNTRY_CONFIGS[target].name;
-    const commodityLabel = input.commodity === "all" ? "all commodities" : input.commodity;
+    const commodityLabel = armsOnly
+      ? "arms embargo"
+      : commodity === "all"
+        ? "all commodities"
+        : commodity;
     const title = input.title?.trim() || `${orgId} Sanctions: ${targetName} (${commodityLabel})`;
 
     await legislation.insertOne({
@@ -192,7 +253,7 @@ export async function proposeOrganizationLegislation(params: {
       description: input.description,
       parties: [],
       sanctionsTargetCountryId: target,
-      sanctionsCommodity: input.commodity,
+      sanctionsCommodity: commodity,
       proposingCountryId: countryId,
       proposedByCharacterId: actor.characterId,
       proposedByCharacterName: actor.characterName,

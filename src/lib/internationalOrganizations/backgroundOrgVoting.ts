@@ -56,6 +56,7 @@ const RESOLUTION_KINDS: OrganizationResolutionType[] = [
   "set_dues",
   "set_posture",
   "fund_agency",
+  "suspend_member",
   "declare_war",
   "join_conflict",
 ];
@@ -116,7 +117,9 @@ function legislationBallot(item: OrganizationLegislation): BackgroundBallot {
         ? (item.sanctionsTargetCountryId ?? null)
         : item.type === "joint_statement"
           ? (item.jointStatementSubjectCountryId ?? null)
-          : null,
+          : item.type === "suspend_member"
+            ? (item.suspendedCountryId ?? null)
+            : null,
     stance: item.jointStatementStance ?? null,
     sanctionsAll: item.sanctionsCommodity === "all",
     aidDonorId: item.aidDonorCountryId ?? null,
@@ -218,6 +221,7 @@ export async function castBackgroundOrgVotes(
       item.proposingCountryId,
       item.sanctionsTargetCountryId,
       item.jointStatementSubjectCountryId,
+      item.suspendedCountryId,
       item.aidRecipientCountryId,
     ]) {
       if (id) related.add(id);

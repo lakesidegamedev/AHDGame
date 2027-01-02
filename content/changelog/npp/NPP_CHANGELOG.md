@@ -113,6 +113,9 @@ Nuclear weapons now make NPP governments more careful.
   government that is keen enough.
 - **Peace talks.** A side facing a stronger nuclear arsenal than its own is
   readier to accept mediated peace. Equal arsenals cancel out.
+- **Suspension votes.** International organizations can now vote to suspend a
+  member. NPP governments back suspending countries they dislike and always
+  oppose their own suspension.
 
 ## 7.2.0 (2027-01-02)
 
