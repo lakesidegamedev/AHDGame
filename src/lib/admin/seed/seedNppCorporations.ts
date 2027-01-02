@@ -12,12 +12,13 @@ import {
   RP_CAPITAL_STATES,
   type RegionMode,
 } from "@/lib/world/rp/rpModeManifest";
-import { rankDistinctResourcesInState, scaleRpOpeningProfile } from "@/lib/world/rp/rpRegionRollup";
+import { scaleRpOpeningProfile } from "@/lib/world/rp/rpRegionRollup";
 import { isExcludedPreset, type PresetExclusions } from "@/lib/seeds/presetExclusions";
 import type { Db } from "mongodb";
 import type { StateResourceCapacity } from "@/lib/db/types/stateResourceCapacity";
 import {
   chooseSeedExtractionSite,
+  rankDistinctExtractionStrategiesInState,
   rankSeedExtractionSites,
 } from "@/lib/extraction/rules/seedPlacement";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
@@ -259,15 +260,15 @@ export async function seedNppCorporations(
                 const maxRevenue =
                   (site.supportedDailyRevenue / getEraUnitScale(preset)) *
                   SEED_EXTRACTION_DEPOSIT_REVENUE_SHARE;
-                const singleRegionResources =
+                const singleRegionStrategies =
                   rpActive && candidatePool.length === 1
-                    ? rankDistinctResourcesInState(
+                    ? rankDistinctExtractionStrategiesInState(
                         resourceRows.find((r) => r.stateId === site.stateId)?.resources
                       )
                     : [];
                 const diversifiedStrategy =
-                  singleRegionResources.length > 0
-                    ? singleRegionResources[(present + i) % singleRegionResources.length]
+                  singleRegionStrategies.length > 0
+                    ? singleRegionStrategies[(present + i) % singleRegionStrategies.length]
                     : undefined;
                 return {
                   headquartersState: site.stateId,

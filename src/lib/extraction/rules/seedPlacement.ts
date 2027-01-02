@@ -55,3 +55,31 @@ export function chooseSeedExtractionSite(
 ): SeedExtractionSite | null {
   return rankSeedExtractionSites(regions)[0] ?? null;
 }
+
+/**
+ * Valid focused ungated extraction strategy IDs a single region's deposits
+ * can support, ordered descending by supported daily revenue.
+ */
+export function rankDistinctExtractionStrategiesInState(
+  resources: Partial<Record<ExtractableResource, number>> | null | undefined
+): string[] {
+  if (!resources) return [];
+  const candidates: { id: string; supportedDailyRevenue: number }[] = [];
+  for (const strategy of SECTOR_STRATEGIES.extraction) {
+    if (!isUngatedStrategy(strategy) || strategy.id === "standard") continue;
+    const ceilings = Object.entries(strategy.supply)
+      .filter(([, rate]) => rate > 0)
+      .map(([key, rate]) => {
+        const resource = key as ExtractableResource;
+        return ((resources[resource] ?? 0) * COMMODITY_BASE_PRICES[resource]) / rate;
+      });
+    if (ceilings.length === 0) continue;
+    const supportedDailyRevenue = Math.min(...ceilings);
+    if (Number.isFinite(supportedDailyRevenue) && supportedDailyRevenue > 0) {
+      candidates.push({ id: strategy.id, supportedDailyRevenue });
+    }
+  }
+  return candidates
+    .sort((a, b) => b.supportedDailyRevenue - a.supportedDailyRevenue || a.id.localeCompare(b.id))
+    .map((candidate) => candidate.id);
+}

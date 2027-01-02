@@ -126,6 +126,40 @@ describe("2027 preflight shell", () => {
     expect(JSON.stringify(await db.collection("states").find({}).toArray())).toBe(before);
   });
 
+  it("passes a fresh RP world with only the 20 active countries", async () => {
+    const db = createInMemoryDb();
+    const rpActive = [
+      "US",
+      "CN",
+      "RU",
+      "UK",
+      "DE",
+      "JP",
+      "FR",
+      "BR",
+      "IN",
+      "AU",
+      "UKR",
+      "KR",
+      "TW",
+      "SA",
+      "IR",
+      "TR",
+      "IT",
+      "NG",
+      "MX",
+      "ZA",
+    ];
+    await seedWorld(db as unknown as Db, rpActive);
+    await db
+      .collection("gameState")
+      .updateOne({ _id: "current" } as never, { $set: { regionMode: "rp" } });
+    const report = await runPreflight2027(db as unknown as Db, { mode: "fresh" });
+    expect(report.countries).toHaveLength(20);
+    expect(report.countries).not.toContain("CA");
+    expect(report.findings).toEqual([]);
+  });
+
   it.each(["", "1850-default"])("refuses preset %j before reading anything", async (preset) => {
     const db = createInMemoryDb();
     await expect(
