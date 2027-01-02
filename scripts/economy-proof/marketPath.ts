@@ -3,7 +3,7 @@ import { bookPressure } from "@/lib/market/producerMarket/shortageGrowthRules";
 import { nextPostureAnchors } from "@/lib/market/producerMarket/postureAnchorRules";
 import { expectedUnitRevenue } from "@/lib/market/producerMarket/salesAdvanceRules";
 import { laneKeyOf } from "@/lib/market/producerMarket/laneKey";
-import { countryBookPressure } from "@/lib/market/producerMarket/shortageAskRules";
+import * as shortageAsk from "@/lib/market/producerMarket/shortageAskRules";
 import { summarizeMarket } from "./marketSolve";
 import { marketInputOf, type MarketInput, type MarketResult, type MarketTurn } from "./marketTurn";
 import { driftOf, fadedDrift, NO_DRIFT, type Drift, type PlantState } from "./rules/driftRules";
@@ -134,7 +134,11 @@ function nextTurn(
       lanes[laneKeyOf(row.commodity, row.book)] = row.value / row.units;
   const settled = new Map(result.producers.map((row) => [row.id, row]));
   const { input } = turn;
-  const home = countryBookPressure(result.countryBooks ?? []);
+  // Older versions of the game have no pressure by country.
+  const home =
+    typeof shortageAsk.countryBookPressure === "function"
+      ? shortageAsk.countryBookPressure(result.countryBooks ?? [])
+      : null;
   const pressure = bookPressure(result.orderOutcomes);
   const around = {
     stages: turn.stages,

@@ -3,7 +3,7 @@
  * twice from the same world, with the change and without it.
  *
  *   npm run economy:change -- '{"change": {"householdCash": 1.1}}'
- *   npm run economy:change -- '{"proposedRef": "#1234", "turns": 24}'
+ *   npm run economy:change -- '{"proposedRef": "my-branch", "turns": 24}'
  *
  * Forecasts are kept. When a proof plays the same change in full, they are marked against it.
  */

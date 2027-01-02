@@ -127,6 +127,8 @@ export function atRun<P extends Bills>(plan: P, before: number, after: number): 
     otherOperatingCost: (plan.otherOperatingCost - idle) * by + idle,
   };
   if (plan.reserveEligibleUpkeep !== undefined)
-    scaled.reserveEligibleUpkeep = plan.reserveEligibleUpkeep * by;
+    scaled.reserveEligibleUpkeep =
+      Math.min(idle, plan.reserveEligibleUpkeep) +
+      Math.max(0, plan.reserveEligibleUpkeep - idle) * by;
   return scaled;
 }

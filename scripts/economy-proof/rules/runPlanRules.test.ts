@@ -50,6 +50,11 @@ describe("a plant at another pace", () => {
     expect(faster.otherOperatingCost).toBeCloseTo(85);
   });
 
+  it("never has more upkeep to set money aside for than it pays", () => {
+    const faster = atRun({ ...plan, reserveEligibleUpkeep: 60 }, 0.5, 0.75);
+    expect(faster.reserveEligibleUpkeep).toBe(faster.otherOperatingCost);
+  });
+
   it("is unchanged at the same pace", () => {
     expect(atRun(plan, 0.5, 0.5)).toEqual(plan);
   });
