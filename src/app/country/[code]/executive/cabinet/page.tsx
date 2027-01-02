@@ -34,5 +34,5 @@ export default async function CabinetPage({ params }: PageProps) {
   const db = await getDb();
   const governmentType = await getLiveGovernmentType(db, countryId);
 
-  return <CabinetClient countryId={countryId} governmentType={governmentType} />;
+  return <CabinetClient countryId={countryId} governmentType={governmentType ?? undefined} />;
 }
