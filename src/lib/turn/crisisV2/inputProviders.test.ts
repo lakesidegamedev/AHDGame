@@ -7,6 +7,7 @@ import {
   gdpGrowthProvider,
   bondYieldPressureProvider,
   growthGapProvider,
+  marketFallGapProvider,
   policyRateGapProvider,
   safetyNetGapProvider,
   unemploymentGapProvider,
@@ -38,6 +39,19 @@ function makeCtx(
 }
 
 describe("crisis input providers", () => {
+  it("reads each country's fall from its recent stock index high", async () => {
+    const cap = (marketIndex: number) => ({ nyse: { marketIndex, marketCap: marketIndex } });
+    const ctx = makeCtx({
+      marketCapHistory: [
+        { turn: 3, exchangeCaps: cap(1000) },
+        { turn: 5, exchangeCaps: cap(600) },
+      ],
+      federalBudget: [{ countryId: "US", gdp: 4000 }],
+      exchangeRates: [{ countryId: "US", rate: 2 }],
+    });
+    expect((await marketFallGapProvider.load(ctx)).get("US")).toBeCloseTo(20);
+  });
+
   it("shares rate and state reads within one provider context", async () => {
     const reads: string[] = [];
     const bank = { countryId: "US", primeRate: 4 };

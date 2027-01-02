@@ -16,6 +16,14 @@ import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
 import { commodityPricesCollection } from "@/lib/db/repositories/commodityPrices";
 import { governmentApprovalsCollection } from "@/lib/db/repositories/governmentApprovals";
 import { getInflationTarget } from "@/lib/budget/inflation";
+import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
+import { marketCapHistoryCollection } from "@/lib/db/repositories/marketCapHistory";
+import { getExchangeApiKey } from "@/lib/stockExchange/rules/exchangeRegistry";
+import {
+  marketFallGap,
+  MARKET_HIGH_WINDOW_TURNS,
+  type MarketPoint,
+} from "@/lib/crises/v2/rules/marketFall";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 
 function averageByCountry(
@@ -371,6 +379,54 @@ export const energyPriceGapProvider: CrisisInputProvider = {
   },
 };
 
+/** How far each country's stock index sits below its recent high, past a normal swing. */
+export const marketFallGapProvider: CrisisInputProvider = {
+  input: "marketFallGap",
+  async load(ctx) {
+    const result = new Map<string, number>();
+    const exchanges = [...ctx.countryIds].flatMap((countryId) => {
+      const key = getExchangeApiKey(countryId);
+      return key ? [{ countryId, key }] : [];
+    });
+    if (exchanges.length === 0) return result;
+    const projection: Record<string, 0 | 1> = { _id: 0, turn: 1 };
+    for (const { key } of exchanges) {
+      projection[`exchangeCaps.${key}.marketIndex`] = 1;
+      projection[`exchangeCaps.${key}.marketCap`] = 1;
+    }
+    const [rows, budgets, rates] = await Promise.all([
+      marketCapHistoryCollection(ctx.db)
+        .find(
+          { turn: { $gte: ctx.turn - MARKET_HIGH_WINDOW_TURNS, $lte: ctx.turn } },
+          { projection }
+        )
+        .toArray(),
+      loadBudgets(ctx),
+      exchangeRatesCollection(ctx.db)
+        .find(
+          { countryId: { $in: exchanges.map((e) => e.countryId as CountryId) } },
+          { projection: { countryId: 1, rate: 1 } }
+        )
+        .toArray(),
+    ]);
+    const rateByCountry = new Map(rates.map((row) => [String(row.countryId), row.rate]));
+    for (const { countryId, key } of exchanges) {
+      const rate = rateByCountry.get(countryId);
+      const gdp = budgets.get(countryId)?.gdp;
+      if (!rate || !(rate > 0) || !gdp) continue;
+      const points = rows.flatMap((row): MarketPoint[] => {
+        const cap = row.exchangeCaps?.[key];
+        return cap?.marketIndex == null
+          ? []
+          : [{ turn: row.turn, marketIndex: cap.marketIndex, marketCap: cap.marketCap }];
+      });
+      const gap = marketFallGap(points, gdp / rate);
+      if (gap !== null) result.set(countryId, gap);
+    }
+    return result;
+  },
+};
+
 /** A constant 1, so a definition can carry a steady drift (recovery) as a driver term. */
 export const baselineProvider: CrisisInputProvider = {
   input: "baseline",
@@ -436,6 +492,7 @@ export const BUILTIN_CRISIS_INPUT_PROVIDERS: readonly CrisisInputProvider[] = [
   policyRateGapProvider,
   unrestGapProvider,
   energyPriceGapProvider,
+  marketFallGapProvider,
   baselineProvider,
 ];
 

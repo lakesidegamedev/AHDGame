@@ -130,13 +130,14 @@ describe("regional jobs detector", () => {
 });
 
 describe("detector sources", () => {
-  it("covers recession, banking panic, debt, regional jobs, energy and unrest with sustained runs", () => {
+  it("covers recession, banking panic, debt, regional jobs, energy, markets and unrest with sustained runs", () => {
     expect(DETECTOR_SOURCES.map((s) => s.spec.definitionId).sort()).toEqual([
       "emergent-banking-panic",
       "emergent-debt-crisis",
       "emergent-deflation-trap",
       "emergent-energy-shortage",
       "emergent-inflation-crisis",
+      "emergent-market-crash",
       "emergent-recession",
       "emergent-regional-unemployment",
       "emergent-unrest-wave",

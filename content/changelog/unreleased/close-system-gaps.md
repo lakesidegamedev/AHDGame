@@ -21,3 +21,7 @@ areas: [fullstack, engine]
 - A law that takes borrowing past the limit starts the debt ceiling crisis in that country, at most once every 240 turns.
 - Money spent on character and PAC ads reaches the media companies in that region. Ads still take effect at once and cost the same. Spending no outlet can sell goes to the country's Treasury.
 - Winning a war now lifts government approval by 3 points, fading over three years. Several wins together still give at most 3.
+- A stock market that falls 35% or more from its half-year high now starts a national crisis. It hurts approval, output and banks, and the head of government, finance minister, central bank and company bosses can each respond. Very small markets are ignored.
+- Breakup orders, bond defaults and defaulted bank loans now count as board scandals. They lower a company's governance grade, which makes top executives harder to hire, and the board page shows how many are remembered. One is forgotten for each clean year. A breakup order also knocks the share price.
+- When a union endorses or opposes a bill, NPP legislators now weigh it before they vote. Left-leaning ones listen more. The vote forecast shows it under interest groups.
+- A union whose pension scheme fails to pay its pensioners loses up to 10 points of member approval. The union page shows the figure.
