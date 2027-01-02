@@ -40,6 +40,9 @@ import {
   warEntryIsImmediate,
 } from "@/lib/military/warEntryPolicy";
 import type { OrganizationLegislation } from "@/lib/db/types/internationalOrganization";
+import type { OrgComplianceDoc } from "@/lib/db/types/orgEnhancements";
+import { orgComplianceCollection } from "@/lib/db/repositories/orgCompliance";
+import { MEMBER_SUSPENSION_TURNS } from "@/lib/constants/internationalOrganizations";
 
 import {
   planOrganizationWarDeclarationFromDb,
@@ -119,6 +122,34 @@ export async function applyResolutionEffect(
         currentTurn,
         expiresTurn,
       });
+      return;
+    }
+    case "suspend_member": {
+      const target = resolution.suspendedCountryId;
+      if (!target) return;
+      const _id = `${resolution.organizationId}:${target}`;
+      await orgComplianceCollection<OrgComplianceDoc>(db).updateOne(
+        { _id },
+        {
+          $set: {
+            organizationId: resolution.organizationId,
+            countryId: target,
+            stage: "voting_suspended",
+            reason: resolution.title,
+            untilTurn: currentTurn + MEMBER_SUSPENSION_TURNS,
+            updatedTurn: currentTurn,
+            updatedAt: new Date(),
+          },
+        },
+        { upsert: true }
+      );
+      await recordOrgHistoryEvent(
+        db,
+        target,
+        currentTurn,
+        `${resolution.organizationId} suspended ${countryName(target)}'s vote for ${MEMBER_SUSPENSION_TURNS} turns.`,
+        { organizationId: resolution.organizationId, legislationId: resolution._id.toString() }
+      );
       return;
     }
     case "aid_package": {

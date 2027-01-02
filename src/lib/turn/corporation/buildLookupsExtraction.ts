@@ -102,6 +102,8 @@ import type { WithId } from "mongodb";
 import type { StateMetrics } from "@/lib/db/types";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { crisesCollection } from "@/lib/db/repositories/crises";
+import { getFrontierRacesCollection } from "@/lib/db/collections/frontierRaces";
+import { researchClimateByCountry } from "@/lib/corporations/rules/researchClimate";
 import { politicalMetricsCollection } from "@/lib/db/repositories/politicalMetrics";
 import { resetMetricSnapshotsCollection } from "@/lib/db/repositories/resetMetricSnapshots";
 import { climateFeedbackStateCollection } from "@/lib/db/repositories/climateFeedbackState";
@@ -196,6 +198,9 @@ function startPoliticalLookupReads(
       .find({}, { projection: { countryId: 1, values: 1 } })
       .toArray(),
     resetBoards,
+    getFrontierRacesCollection(db)
+      .find({ winner: { $exists: true } }, { projection: { "winner.key": 1 } })
+      .toArray(),
   ]);
   const resetConditions = Promise.all([states, resetBoards, cabinetEffects]).then(
     ([regions, boards, cabinet]) =>
@@ -732,7 +737,7 @@ export async function buildExtractionAndPortfolioLookups({
   // SP4 §4a: political margin overlays for playable regions : the sector-margin
   // engine resolves demolished political signals from these instead of the
   // (stripped) stateMetrics docs. One batch read, one map per region.
-  const [cabinetEffects, politicalRows, resetBoards] = await politicalReads;
+  const [cabinetEffects, politicalRows, resetBoards, wonRaces] = await politicalReads;
   const politicalBaseModifiersByState = new Map<
     string,
     ReturnType<typeof buildPoliticalBaseModifiers>
@@ -775,6 +780,13 @@ export async function buildExtractionAndPortfolioLookups({
       )
     );
   }
+  const researchClimate = researchClimateByCountry(
+    [...politicalById].map(([id, row]) => ({
+      countryId: row.countryId,
+      standing: politicalBoardByState.get(id)?.["education.research"],
+    })),
+    wonRaces.map((race) => race.winner?.key)
+  );
   const resetConditions = await resetConditionsRead;
   const regionalConditionMarginByState = new Map<string, number>();
   for (const metrics of allStateMetrics) {
@@ -797,6 +809,7 @@ export async function buildExtractionAndPortfolioLookups({
     portfolioAnchorValueByCorpId,
     bondAndImfPortfolioAnchorByCorpId,
     crossCorpStockHoldingsByHolderCorpId,
+    researchClimate,
     politicalBaseModifiersByState,
     politicalBoardByState,
     ftaCoverage,

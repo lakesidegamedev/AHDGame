@@ -275,6 +275,7 @@ export async function loadCorporationSectorDetailPayload(
   if (plantsTier.plants && operatingLimit) {
     plantsTier.plants.operatingLimit = {
       ...(operatingLimit.billId ? { billId: operatingLimit.billId } : {}),
+      ...(operatingLimit.headquartersCountryId ? { sanctions: true } : {}),
       percent: operatingLimit.capacityPercent,
       expiresTurn: operatingLimit.expiresTurn,
     };

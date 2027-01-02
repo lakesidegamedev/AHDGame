@@ -1,3 +1,4 @@
+import { ORG_ACTION_KINDS, ORG_VOTED_ACTION_KINDS } from "@/lib/db/types/orgEnhancements";
 import { useCallback, useReducer } from "react";
 import type { DiplomacyHubSnapshot } from "@/lib/diplomacy/queries/loadDiplomacyHub";
 import type { DiplomacyPreviewResult } from "@/lib/diplomacy/rules/diplomacyPreview";
@@ -24,15 +25,7 @@ export const ULTIMATUM_CONSEQUENCE_OPTIONS = [
   "war_escalation_warning",
 ] as const;
 
-export const ORG_ACTION_OPTIONS = [
-  "peacekeeping_mission",
-  "arms_embargo",
-  "financial_sanctions",
-  "ceasefire_demand",
-  "joint_exercise",
-  "suspend_member",
-  "expel_member",
-] as const;
+export const ORG_ACTION_OPTIONS = [...ORG_ACTION_KINDS, ...ORG_VOTED_ACTION_KINDS] as const;
 
 export interface DiplomacyHubState {
   data: DiplomacyHubSnapshot;

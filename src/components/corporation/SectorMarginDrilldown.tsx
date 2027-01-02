@@ -106,7 +106,7 @@ export function SectorMarginDrilldown({
     { label: "Foreign tariff", value: sector.foreignTariffModifier },
     { label: "Tariff friction", value: sector.domesticTariffMalus },
     { label: "State enterprise efficiency", value: sector.soeEfficiencyModifier },
-    { label: "Expropriation risk", value: sector.expropriationRiskModifier },
+    { label: "Investor confidence", value: sector.expropriationRiskModifier },
     { label: "Economic model fit", value: sector.economicModelAlignmentModifier },
   ];
   const nationalRows: ModRow[] = [

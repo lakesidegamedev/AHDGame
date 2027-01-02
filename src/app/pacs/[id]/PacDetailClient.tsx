@@ -2,6 +2,7 @@
 
 import { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { Avatar } from "@/components/Avatar";
 import { CountryFlag } from "@/components/CountryFlag";
 import { Badge } from "@/components/ui/Badge";
@@ -428,6 +429,17 @@ function PacDetailContent({
               <span className="font-medium text-error">
                 Spending restricted until Turn {group.restrictedUntilTurn}: public scrutiny hit{" "}
                 {group.scrutiny}/{rules.scrutinyThreshold}, blocking new ads and lobbying.
+                {viewer?.isHead && countryHasFeature("supremeCourtDocket", countryId) && (
+                  <>
+                    {" "}
+                    <Link
+                      href="/country/us/executive/supreme-court"
+                      className="underline underline-offset-2"
+                    >
+                      Appeal to the Supreme Court
+                    </Link>
+                  </>
+                )}
               </span>
               <span className="font-mono tabular-nums text-muted">
                 Cools down {rules.scrutinyDecayPerTurn} per turn

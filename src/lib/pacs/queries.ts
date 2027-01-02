@@ -83,7 +83,7 @@ function summarizePacMoneyFlow(
   ledgerRows: readonly LedgerMoneyInput[],
   swayOffers: readonly SwayMoneyInput[]
 ): { summary: PacMoneySummary; recipients: PacRecipientRow[] } {
-  let affiliateIncome = 0;
+  let otherIncome = 0;
   let adsSpent = 0;
   let payoutsPaid = 0;
   let lobbyingSpent = 0;
@@ -109,8 +109,8 @@ function summarizePacMoneyFlow(
   };
 
   for (const row of ledgerRows) {
-    if (row.type === "npp_affiliate_income") {
-      affiliateIncome += row.amount;
+    if (row.type === "npp_affiliate_income" || row.type === "sponsor_gift") {
+      otherIncome += row.amount;
       continue;
     }
     if (row.type === "ad_spend") {
@@ -179,7 +179,7 @@ function summarizePacMoneyFlow(
 
   return {
     summary: {
-      totalRaised: contributionsTotal + affiliateIncome,
+      totalRaised: contributionsTotal + otherIncome,
       totalSpent: adsSpent + lobbyingSpent + payoutsPaid,
       adsSpent,
       lobbyingSpent,
@@ -200,22 +200,32 @@ export interface PoliticalGroupSponsor {
   sectorType: string | null;
 }
 
+/** A sponsor's own money, and who may give it to the PAC. Never sent to other viewers. */
+interface SponsorFunds {
+  treasury: number;
+  spenders: ObjectId[];
+}
+
 async function loadPoliticalGroupSponsors(
   db: Db,
   groups: readonly PoliticalGroup[]
 ): Promise<{
   sponsors: Map<string, PoliticalGroupSponsor>;
   sponsorHeads: Map<string, ObjectId | null>;
+  sponsorFunds: Map<string, SponsorFunds>;
 }> {
   const sponsors = new Map<string, PoliticalGroupSponsor>();
   const sponsorHeads = new Map<string, ObjectId | null>();
+  const sponsorFunds = new Map<string, SponsorFunds>();
   const partyGroups = groups.filter(
     (group) => group.kind === "party" && Boolean(group.sponsorPartyId)
   );
   const unionGroups = groups.filter(
     (group) => group.kind === "union" && Boolean(group.sponsorUnionId)
   );
-  if (partyGroups.length === 0 && unionGroups.length === 0) return { sponsors, sponsorHeads };
+  if (partyGroups.length === 0 && unionGroups.length === 0) {
+    return { sponsors, sponsorHeads, sponsorFunds };
+  }
 
   const partyCountries = [...new Set(partyGroups.map((group) => group.countryId))];
   const partySequentialIds = [
@@ -244,6 +254,8 @@ async function loadPoliticalGroupSponsors(
                 logoUrl: 1,
                 chairId: 1,
                 viceChairId: 1,
+                treasurerId: 1,
+                treasury: 1,
               },
             }
           )
@@ -261,6 +273,7 @@ async function loadPoliticalGroupSponsors(
                 sectorType: 1,
                 ownerId: 1,
                 ownerType: 1,
+                treasury: 1,
               },
             }
           )
@@ -286,6 +299,10 @@ async function loadPoliticalGroupSponsors(
         sectorType: null,
       });
       sponsorHeads.set(group._id.toString(), partySponsorHead(party));
+      sponsorFunds.set(group._id.toString(), {
+        treasury: party.treasury ?? 0,
+        spenders: [party.chairId, party.viceChairId, party.treasurerId].filter((seat) => !!seat),
+      });
     } else if (group.kind === "union" && group.sponsorUnionId) {
       const union = unionById.get(group.sponsorUnionId.toString());
       if (!union) continue;
@@ -299,9 +316,14 @@ async function loadPoliticalGroupSponsors(
         sectorType: union.sectorType ?? null,
       });
       sponsorHeads.set(group._id.toString(), unionSponsorHead(union));
+      const leader = unionSponsorHead(union);
+      sponsorFunds.set(group._id.toString(), {
+        treasury: union.treasury ?? 0,
+        spenders: leader ? [leader] : [],
+      });
     }
   }
-  return { sponsors, sponsorHeads };
+  return { sponsors, sponsorHeads, sponsorFunds };
 }
 
 export async function listPoliticalGroupCards(
@@ -360,7 +382,7 @@ export async function listPoliticalGroupCards(
       .find(
         {
           groupId: { $in: groupIds },
-          type: { $in: ["ad_spend", "disbursement", "npp_affiliate_income"] },
+          type: { $in: ["ad_spend", "disbursement", "npp_affiliate_income", "sponsor_gift"] },
         },
         {
           projection: {
@@ -571,7 +593,7 @@ export async function getPoliticalGroupDetail(
       .find(
         {
           groupId: group._id,
-          type: { $in: ["ad_spend", "disbursement", "npp_affiliate_income"] },
+          type: { $in: ["ad_spend", "disbursement", "npp_affiliate_income", "sponsor_gift"] },
         },
         {
           projection: {
@@ -622,6 +644,10 @@ export async function getPoliticalGroupDetail(
     }
   }
   const viewerIsMember = Boolean(viewerMembershipAny?.groupId.equals(group._id));
+  const sponsorFunds = sponsorData.sponsorFunds.get(group._id.toString());
+  const viewerMaySpend =
+    viewerCharacterId != null &&
+    sponsorFunds?.spenders.some((id) => id.equals(viewerCharacterId)) === true;
   const otherMembershipGroup =
     viewerMembershipAny && !viewerIsMember
       ? await politicalGroupsCollection(db).findOne(
@@ -939,6 +965,7 @@ export async function getPoliticalGroupDetail(
               share: shareByKey.get(`character:${viewerCharacterId.toString()}`) ?? 0,
             }))[0] ?? { amount: 0, share: 0 },
           corporations: myCorporationRows,
+          sponsorTreasury: viewerMaySpend ? (sponsorFunds?.treasury ?? null) : null,
         }
       : null,
     swayOffers,

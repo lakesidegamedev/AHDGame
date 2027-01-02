@@ -19,7 +19,7 @@ import type { State } from "@/lib/db/types/state";
 import type { StockExchangeSnapshot } from "@/lib/db/types/stockExchangeSnapshot";
 import type { StateMetrics } from "@/lib/db/types/stateMetrics";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
-import { getSeedCurrencyCode } from "@/lib/constants/currencies";
+import { getSeedCurrencyCode, TRADE_BALANCE_SENSITIVITY } from "@/lib/constants/currencies";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { getExchangeApiKey } from "@/lib/stockExchange/rules/exchangeRegistry";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
@@ -100,6 +100,8 @@ export interface CountryEconomyOutlook {
   realEconomy: {
     wageGrowth: number | null;
     tradeGrowth: number | null;
+    /** Percent the paid trade balance moves the currency's target; negative weakens it. */
+    tradeCurrencyPushPct: number | null;
     /** Country household price level, where 1 = reset-price baseline. */
     householdPriceIndex: number;
     /** State/province-weighted national metric (not the central-bank figure). */
@@ -227,6 +229,7 @@ async function computeCountryEconomyOutlook(
             gdpGrowthHistory: 1,
             inflationHistory: 1,
             interestRateHistory: 1,
+            backgroundTradePressure: 1,
           },
         }
       ),
@@ -393,6 +396,10 @@ async function computeCountryEconomyOutlook(
     realEconomy: {
       wageGrowth: budget?.economicFactors?.wageGrowth ?? null,
       tradeGrowth: budget?.economicFactors?.tradeGrowth ?? null,
+      tradeCurrencyPushPct:
+        typeof bank?.backgroundTradePressure === "number"
+          ? round2(bank.backgroundTradePressure * TRADE_BALANCE_SENSITIVITY * 100)
+          : null,
       householdPriceIndex,
       unemployment,
       ...(unemployment.value == null

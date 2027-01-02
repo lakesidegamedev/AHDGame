@@ -58,7 +58,7 @@ export interface BackgroundBallot {
   id: string;
   kind: OrgBallotKind;
   proposerId: string | null;
-  /** Sanctions target or joint statement subject. */
+  /** Sanctions target, suspended member or joint statement subject. */
   subjectId?: string | null;
   stance?: "endorse" | "condemn" | null;
   /** Sanctions on every commodity rather than one. */
@@ -152,7 +152,7 @@ export function scriptBackgroundOrgVote(
 
   // A country's answer to business aimed at itself is not a calculation.
   if (ballot.subjectId === self) {
-    if (ballot.kind === "sanctions") return fixed("no");
+    if (ballot.kind === "sanctions" || ballot.kind === "suspend_member") return fixed("no");
     if (ballot.kind === "joint_statement") {
       return fixed(ballot.stance === "endorse" ? "yes" : "no");
     }
@@ -185,6 +185,10 @@ export function scriptBackgroundOrgVote(
       // Rivals get sanctioned, friends do not; the cost is the trade given up.
       alignment = 0.8 * (0.5 - affinity(ballot.subjectId));
       economic = -exposure * (ballot.sanctionsAll ? 0.5 : 0.2);
+      break;
+    case "suspend_member":
+      // Silencing a member is a grave step: only a clear rival gets a yes.
+      alignment = 0.8 * (0.5 - affinity(ballot.subjectId)) - 0.15;
       break;
     case "joint_statement":
       alignment =

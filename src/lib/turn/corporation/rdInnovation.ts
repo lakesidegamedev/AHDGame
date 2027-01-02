@@ -17,6 +17,7 @@ import {
   RD_CAPACITY_BOOST_MAX_PCT,
 } from "@/lib/constants/corporations";
 import { SECTOR_STRATEGIES } from "@/lib/constants/sectorStrategies";
+import { primaryOutputCommodity } from "@/lib/corporations/rules/primaryOutput";
 import { assessMonopolyEconomics } from "@/lib/corporations/rules/monopolyEconomics";
 import { createNotifications } from "@/lib/notifications";
 import { plantChangePipeline } from "@/lib/corporations/plantLedger";
@@ -146,15 +147,7 @@ export function processRdInnovations(
     for (const candidate of sectors) {
       const sharePct = lookups.marketShareBySectorId?.get(candidate._id.toString());
       if (typeof sharePct !== "number" || !Number.isFinite(sharePct) || !(sharePct > 0)) continue;
-      const strategies = SECTOR_STRATEGIES[candidate.sectorType as keyof typeof SECTOR_STRATEGIES];
-      const strategy = candidate.strategyId
-        ? strategies?.find((s) => s.id === candidate.strategyId)
-        : strategies?.find((s) => s.id === "standard");
-      const primaryCommodity = strategy
-        ? Object.entries(strategy.supply).find(
-            ([, rate]) => typeof rate === "number" && rate > 0
-          )?.[0]
-        : undefined;
+      const primaryCommodity = primaryOutputCommodity(candidate);
       if (!primaryCommodity) continue;
       const mult = assessMonopolyEconomics({
         commodity: primaryCommodity,

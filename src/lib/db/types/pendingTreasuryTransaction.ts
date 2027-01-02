@@ -22,8 +22,9 @@ export interface PendingTreasuryTransaction {
    * - "send" — Send to Member (officer-initiated, party treasury → member)
    * - "transfer" — Transfer to State Party (officer-initiated)
    * - "request" — Request Funds (member-initiated, party treasury → requester)
+   * - "pac": a gift to the party's own PAC (officer-initiated)
    */
-  type: "send" | "transfer" | "request";
+  type: "send" | "transfer" | "request" | "pac";
   amount: number;
   /**
    * For type === "send": target character _id (the recipient).
@@ -32,6 +33,8 @@ export interface PendingTreasuryTransaction {
    *   audit log don't have to special-case the recipient lookup.
    */
   targetCharacterId?: ObjectId;
+  /** For type === "pac": the party's PAC. */
+  targetGroupId?: ObjectId;
   /** For type === "transfer": target state ID (uppercased). */
   targetStateId?: string;
   /** Optional note from the proposer. */

@@ -141,16 +141,17 @@ export const IMPLEMENTED_RESOLUTION_TYPES: OrganizationResolutionType[] = [
   "joint_statement",
   "set_posture",
   "fund_agency",
+  "suspend_member",
   "declare_war",
   "join_conflict",
 ];
 
 /**
- * Powers every category has regardless of archetype (baseline governance). Only
- * dues are universal — every org funds itself. Trade (FTA) is an economic/
+ * Powers every category has regardless of archetype (baseline governance): every
+ * org funds itself and disciplines its own members. Trade (FTA) is an economic/
  * development instrument granted per-category, not a universal power.
  */
-const BASELINE_POWERS: OrganizationResolutionType[] = ["set_dues"];
+const BASELINE_POWERS: OrganizationResolutionType[] = ["set_dues", "suspend_member"];
 
 /** True if a category may table a resolution of this type AND its effect exists. */
 export function canTableResolutionType(
