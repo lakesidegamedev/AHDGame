@@ -70,6 +70,12 @@ export interface CabinetResponse {
   /** False in countries that fill their cabinet without confirmation. */
   actingEnabled?: boolean;
   actingTenureTurns?: number;
+  /**
+   * True when the country has an elected upper chamber that votes on cabinet
+   * nominations. False for a placeholder or appointed chamber (Canada): the
+   * President appoints ministers directly. Defaults to true when absent.
+   */
+  senateConfirmsCabinet?: boolean;
 }
 
 export interface NomineeOption {

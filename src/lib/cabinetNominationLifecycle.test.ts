@@ -833,3 +833,65 @@ describe("processCabinetNominationLifecycle — vice president seating", () => {
     );
   });
 });
+
+describe("processCabinetNominationLifecycle — placeholder upper chamber", () => {
+  it("seats an expired Canadian nomination with no Senate votes cast", async () => {
+    const db = createMockDb();
+    db.collection("characters");
+    db.collection("cabinetNominations");
+    db.collection("cabinetMembers");
+    db.collection("cabinetSettings");
+    db.collection("electedOfficials");
+    db.collectionMocks.characters.find.mockImplementation(() => {
+      const cursor = { project: () => cursor, toArray: async () => [] };
+      return cursor as never;
+    });
+    const { getDb } = await import("@/lib/mongodb");
+    vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
+    const { getCachedGameStateCore: getGameState } = await import("@/lib/gameState");
+    vi.mocked(getGameState).mockResolvedValue({ currentTurn: 100 } as never);
+
+    const nomineeId = new ObjectId();
+    const nomination = {
+      _id: new ObjectId(),
+      status: "active",
+      countryId: "CA",
+      positionId: "minister_of_finance",
+      nomineeCharacterId: nomineeId,
+      nomineeCharacterName: "Minister Nominee",
+      nomineeParty: "LIB",
+      proposedByPresidentId: new ObjectId(),
+      votingEndsOnTurn: 100,
+      votes: {},
+    };
+    db.collectionMocks.cabinetNominations.find.mockImplementation(
+      (query: Record<string, unknown>) => {
+        const orClause = (query?.$or as Array<{ votingEndsOnTurn?: Record<string, unknown> }>)?.[0]
+          ?.votingEndsOnTurn;
+        const isExpiredQuery = !!orClause && "$lte" in orClause;
+        return {
+          toArray: async () => (isExpiredQuery ? [nomination] : []),
+        } as never;
+      }
+    );
+    const { computeCabinetNominationTally } = await import(
+      "@/lib/congress/governmentVoteBreakdown"
+    );
+    vi.mocked(computeCabinetNominationTally).mockResolvedValue({
+      votesFor: 0,
+      votesAgainst: 0,
+      votesAbstain: 0,
+    } as never);
+
+    const { processCabinetNominationLifecycle } = await import("./cabinetNominationLifecycle");
+    await processCabinetNominationLifecycle(new Date(0));
+
+    expect(cabinetInserts(db)).toContainEqual(
+      expect.objectContaining({
+        countryId: "CA",
+        positionId: "minister_of_finance",
+        characterId: nomineeId,
+      })
+    );
+  });
+});

@@ -19,6 +19,7 @@ import { getCabinetPositions } from "@/lib/constants/cabinetMechanics";
 import { isSeatActive } from "@/lib/cabinet/rosterEra";
 import { getLiveGameYear, getManuallyEnabledSeats } from "@/lib/cabinet/liveGameYear";
 import { resolvePresidentialCountry } from "@/lib/executive/presidentialCountry";
+import { senateConfirmsCabinet } from "@/lib/cabinet/actingEligibility";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { nppsCollection } from "@/lib/db/repositories/npps";
@@ -159,19 +160,24 @@ export async function POST(request: Request) {
       nomineeParty = npp.party;
     }
 
-    // Withdraw any existing active/proposed nomination for this position
+    // Withdraw any existing active/proposed nomination for this position in
+    // this country. Seat ids repeat across countries, so this must stay scoped
+    // to the country being appointed.
     await cabinetNominationsCollection(db).updateMany(
-      { positionId, status: { $in: ["active", "proposed", "awaiting_choice"] } },
+      { countryId, positionId, status: { $in: ["active", "proposed", "awaiting_choice"] } },
       { $set: { status: "withdrawn", updatedAt: now } }
     );
 
     // Anchor votingEndsAt to the game clock so it agrees with votingEndsOnTurn
     // and with the readers (lifecycle + vote routes) that compare against game time.
     //
-    // A seat the executive fills alone (appointedWithoutConfirmation) opens no
-    // vote: the window closes on the current turn, so the lifecycle seats the
-    // nominee at the next turn through the same install path as a confirmation.
-    const directAppointment = positionDef.appointedWithoutConfirmation === true;
+    // A seat the executive fills alone (appointedWithoutConfirmation), or any
+    // seat in a country whose upper chamber cannot hold a confirmation vote,
+    // opens no vote: the window closes on the current turn, so the lifecycle
+    // seats the nominee at the next turn through the same install path as a
+    // confirmation.
+    const directAppointment =
+      positionDef.appointedWithoutConfirmation === true || !senateConfirmsCabinet(countryId);
     const gameTimeForVote = await getGameTime();
     const votingEndsAt = directAppointment
       ? gameTimeForVote.effectiveNow

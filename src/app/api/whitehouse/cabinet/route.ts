@@ -16,7 +16,10 @@ import { getLiveGameYear } from "@/lib/cabinet/liveGameYear";
 import { getPartyHex } from "@/lib/utils/politics";
 import { resolvePresidentialCountry } from "@/lib/executive/presidentialCountry";
 import { getCachedGameStateCore } from "@/lib/gameState";
-import { actingAppointmentsEnabled } from "@/lib/cabinet/actingEligibility";
+import {
+  actingAppointmentsEnabled,
+  senateConfirmsCabinet,
+} from "@/lib/cabinet/actingEligibility";
 import { ACTING_TENURE_TURNS } from "@/lib/cabinet/actingScope";
 import { getActingChargesCollection } from "@/lib/db/collections/actingAppointmentCharges";
 import { charactersCollection } from "@/lib/db/repositories/characters";
@@ -37,6 +40,7 @@ import {
 export async function GET(request: Request) {
   try {
     const countryId = resolvePresidentialCountry(request);
+    const senateVote = countryId !== null && senateConfirmsCabinet(countryId);
     if (!countryId) {
       return errorResponse(400, "Unknown country");
     }
@@ -171,9 +175,10 @@ export async function GET(request: Request) {
         order: pos.order,
         // Policy bucket for the grouped roster table on the executive page.
         group: getCabinetPositionGroup(countryId, pos.id),
-        // Seats the President fills alone (US Chief of Staff): no Senate vote,
-        // no place in the line of succession.
-        appointedWithoutConfirmation: pos.appointedWithoutConfirmation === true,
+        // Seats the President fills alone (US Chief of Staff), or every seat
+        // in a country whose upper chamber cannot confirm anyone: no Senate
+        // vote, no place in the line of succession there.
+        appointedWithoutConfirmation: !senateVote || pos.appointedWithoutConfirmation === true,
         outsideSuccession: pos.outsideSuccession === true,
         member: member
           ? {
@@ -264,6 +269,7 @@ export async function GET(request: Request) {
       currentTurn,
       actingEnabled: actingAppointmentsEnabled(countryId),
       actingTenureTurns: ACTING_TENURE_TURNS,
+      senateConfirmsCabinet: senateVote,
     });
   } catch (error) {
     return handleRouteError(error);

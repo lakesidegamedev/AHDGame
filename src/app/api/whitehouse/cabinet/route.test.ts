@@ -197,3 +197,28 @@ describe("GET /api/whitehouse/cabinet acting reporting", () => {
     expect(position.member.actingExpiresOnTurn).toBeNull();
   });
 });
+
+describe("GET /api/whitehouse/cabinet upper chamber flag", () => {
+  it("reports senateConfirmsCabinet false for Canada and fills seats directly", async () => {
+    db.collectionMocks["cabinetMembers"]!.find.mockReturnValue(emptyCursor());
+    const { GET } = await import("./route");
+    const res = await GET(
+      new Request("http://localhost/api/whitehouse/cabinet?country=CA")
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.senateConfirmsCabinet).toBe(false);
+    expect(body.actingEnabled).toBe(false);
+    expect(body.positions.length).toBeGreaterThan(0);
+    expect(body.positions.every((p: { appointedWithoutConfirmation: boolean }) => p.appointedWithoutConfirmation)).toBe(true);
+  });
+
+  it("reports senateConfirmsCabinet true for the United States", async () => {
+    const body = await (await get()).json();
+    expect(body.senateConfirmsCabinet).toBe(true);
+    const position = body.positions.find(
+      (p: { id: string }) => p.id === "secretary_of_treasury"
+    );
+    expect(position.appointedWithoutConfirmation).toBe(false);
+  });
+});

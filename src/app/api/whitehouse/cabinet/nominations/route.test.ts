@@ -225,6 +225,74 @@ describe("POST /api/whitehouse/cabinet/nominations", () => {
     expect(db.collectionMocks["electedOfficials"]!.find).not.toHaveBeenCalled();
   });
 
+  it("appoints a Canadian nominee directly while Canada's Senate is a placeholder", async () => {
+    const nppId = new ObjectId();
+    const userId = new ObjectId();
+    const presidentId = new ObjectId();
+    const { requireBasicAuth } = await import("@/lib/api/requireAuth");
+    vi.mocked(requireBasicAuth).mockResolvedValue({
+      ok: true,
+      user: { userId: userId.toString() },
+    } as never);
+    db.collection("npps");
+    db.collectionMocks["electedOfficials"]!.findOne.mockResolvedValue({
+      officeType: "president",
+      characterId: presidentId,
+    });
+    db.collectionMocks["characters"]!.findOne.mockResolvedValue({
+      _id: presidentId,
+      userId,
+      name: "Grace Santos",
+      countryId: "CA",
+    });
+    db.collectionMocks["npps"]!.findOne.mockResolvedValue({
+      _id: nppId,
+      name: "NPP Nominee",
+      party: "1",
+      countryId: "CA",
+    });
+    db.collectionMocks["cabinetNominations"]!.updateMany.mockResolvedValue({
+      acknowledged: true,
+      matchedCount: 0,
+      modifiedCount: 0,
+    } as never);
+    db.collectionMocks["cabinetNominations"]!.insertOne.mockResolvedValue({
+      acknowledged: true,
+      insertedId: new ObjectId(),
+    } as never);
+
+    const { POST } = await import("./route");
+    const res = await POST(
+      new Request("http://localhost/api/whitehouse/cabinet/nominations?country=CA", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          positionId: "minister_of_finance",
+          nomineeNppId: nppId.toString(),
+        }),
+      })
+    );
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toMatchObject({
+      message: expect.stringMatching(/no senate vote/i),
+    });
+    const stored = db.collectionMocks["cabinetNominations"]!.insertOne.mock.calls[0][0] as Record<
+      string,
+      unknown
+    >;
+    expect(stored.countryId).toBe("CA");
+    expect(stored.votingEndsOnTurn).toBe(100);
+    // Replacing a nomination withdraws only this country's earlier ones.
+    expect(db.collectionMocks["cabinetNominations"]!.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ countryId: "CA", positionId: "minister_of_finance" }),
+      expect.anything()
+    );
+    const { createNotifications } = await import("@/lib/notifications");
+    expect(createNotifications).not.toHaveBeenCalled();
+    expect(db.collectionMocks["electedOfficials"]!.find).not.toHaveBeenCalled();
+  });
+
   it("rejects a body with both nominee ids", async () => {
     const res = await postAsPresident(
       { nomineeCharacterId: new ObjectId().toString(), nomineeNppId: new ObjectId().toString() },
