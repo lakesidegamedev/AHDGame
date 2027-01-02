@@ -31,7 +31,7 @@ function parent(over: Partial<Corporation> = {}): Corporation {
 
 function world(...corps: Corporation[]) {
   const memory = createInMemoryDb();
-  memory.seed("corporations", corps);
+  memory.seed("corporations", corps as any);
   return memory;
 }
 
@@ -140,7 +140,7 @@ describe("parentSectorAbandonBarrier (unit rule)", () => {
         antitrustDivestiture: {
           reason: "subsidiaryCap",
           countryId: "US",
-          rootCorporationId: parentId,
+          rootCorporationId: parentId.toString(),
           sinceTurn: 100,
           dueTurn: 118,
         },
@@ -158,7 +158,7 @@ describe("parentSectorAbandonBarrier (unit rule)", () => {
         antitrustDivestiture: {
           reason: "foreignBan",
           countryId: "US",
-          rootCorporationId: parentId,
+          rootCorporationId: parentId.toString(),
           sinceTurn: 100,
           dueTurn: 118,
         },
