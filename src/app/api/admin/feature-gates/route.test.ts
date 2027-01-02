@@ -202,7 +202,7 @@ describe("admin feature gates foreign policy mode", () => {
     await expect(initial.json()).resolves.toMatchObject({
       booleans: {
         appropriationsEnabled: false,
-        universalTaxesEnabled: true,
+        universalTaxesEnabled: false,
         annualAppropriationsEnforcementEnabled: false,
       },
     });

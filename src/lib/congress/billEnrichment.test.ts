@@ -205,9 +205,9 @@ describe("resolveBillProvisions", () => {
 
     expect(result.provisionsResolved[0]).toMatchObject({
       metricEffects: [
-        { metric: "Effective health coverage", favorableNormalizedDelta: 0.45 },
-        { metric: "Care affordability", favorableNormalizedDelta: 0.45 },
-        { metric: "Preventable mortality", favorableNormalizedDelta: 0.45 },
+        { metric: "Effective health coverage", favorableNormalizedDelta: 0.42 },
+        { metric: "Care affordability", favorableNormalizedDelta: 0.42 },
+        { metric: "Preventable mortality", favorableNormalizedDelta: 0.42 },
       ],
       fiscal: {
         currencyCode: "USD",

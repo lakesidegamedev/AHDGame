@@ -75,7 +75,7 @@ function LawSearchBar({ value, onChange, filteredCount, totalCount, onSubmit }: 
         }}
         aria-label="Search laws"
         placeholder="Search laws..."
-        className="min-w-0 flex-1 bg-transparent py-1 text-body text-foreground placeholder:text-muted focus:outline-none"
+        className="min-w-0 flex-1 rounded-sm bg-transparent py-1 text-body text-foreground placeholder:text-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       />
       <span
         data-testid="law-search-count"

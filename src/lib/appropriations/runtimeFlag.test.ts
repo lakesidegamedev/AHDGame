@@ -21,7 +21,7 @@ describe("appropriations runtime flags", () => {
     vi.unstubAllEnvs();
   });
 
-  it("defaults appropriations switches off and universal taxes ON when gameState flags and env vars are unset", async () => {
+  it("defaults appropriations switches and universal taxes off when gameState flags and env vars are unset", async () => {
     vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "");
     vi.stubEnv("AHD_UNIVERSAL_TAXES_ENABLED", "");
     vi.stubEnv("AHD_ENFORCE_ANNUAL_APPROPRIATIONS", "");
@@ -31,7 +31,7 @@ describe("appropriations runtime flags", () => {
     await expect(loadAppropriationsFlags(db as unknown as Db)).resolves.toEqual({
       startTurn: null,
       enforceAnnualAppropriations: false,
-      universalTaxesEnabled: true,
+      universalTaxesEnabled: false,
     });
   });
 
@@ -65,7 +65,7 @@ describe("appropriations runtime flags", () => {
     ).toEqual({
       startTurn: 19,
       enforceAnnualAppropriations: false,
-      universalTaxesEnabled: true,
+      universalTaxesEnabled: false,
     });
   });
 
@@ -168,7 +168,7 @@ describe("appropriations runtime flags", () => {
     expect(db.collection("gameState").findOne).toHaveBeenCalledTimes(1);
   });
 
-  it("enables annual appropriations, enforcement, and universal taxes by default for 2027-default worlds", async () => {
+  it("enables annual appropriations and enforcement by default for 2027-default worlds while keeping universal taxes opt-in on absent flags", async () => {
     vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "");
     vi.stubEnv("AHD_UNIVERSAL_TAXES_ENABLED", "");
     vi.stubEnv("AHD_ENFORCE_ANNUAL_APPROPRIATIONS", "");
@@ -182,11 +182,11 @@ describe("appropriations runtime flags", () => {
     await expect(loadAppropriationsFlags(db as unknown as Db)).resolves.toEqual({
       startTurn: 1,
       enforceAnnualAppropriations: true,
-      universalTaxesEnabled: true,
+      universalTaxesEnabled: false,
     });
   });
 
-  it("lets explicit false disable appropriations or enforcement even in a 2027 world while keeping universal taxes decoupled", async () => {
+  it("lets explicit false disable appropriations or enforcement in a 2027 world while explicit universalTaxesEnabled stays decoupled", async () => {
     vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "");
     vi.stubEnv("AHD_UNIVERSAL_TAXES_ENABLED", "");
     vi.stubEnv("AHD_ENFORCE_ANNUAL_APPROPRIATIONS", "");
@@ -197,6 +197,7 @@ describe("appropriations runtime flags", () => {
       currentTurn: 12,
       appropriationsEnabled: false,
       annualAppropriationsEnforcementEnabled: false,
+      universalTaxesEnabled: true,
     });
 
     await expect(loadAppropriationsFlags(db as unknown as Db)).resolves.toEqual({
@@ -206,7 +207,7 @@ describe("appropriations runtime flags", () => {
     });
   });
 
-  it("keeps appropriations off in older eras while universal taxes stays enabled unless disabled", async () => {
+  it("keeps appropriations and absent universal taxes off in older eras unless opted in", async () => {
     vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "");
     vi.stubEnv("AHD_UNIVERSAL_TAXES_ENABLED", "");
     vi.stubEnv("AHD_ENFORCE_ANNUAL_APPROPRIATIONS", "");
@@ -220,7 +221,7 @@ describe("appropriations runtime flags", () => {
     await expect(loadAppropriationsFlags(db as unknown as Db)).resolves.toEqual({
       startTurn: null,
       enforceAnnualAppropriations: false,
-      universalTaxesEnabled: true,
+      universalTaxesEnabled: false,
     });
   });
 });

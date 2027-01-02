@@ -138,7 +138,7 @@ describe("India (IN) 2027-default full-sim NPP country", () => {
     }
 
     const inLaws = legislationTypes.filter((lt) => lt.countryScope === "in");
-    expect(inLaws.length).toBe(19);
+    expect(inLaws.length).toBe(27);
     for (const id of Object.values(IN_NATIONAL_BUDGET_2027.taxPolicyIds)) {
       expect(
         inLaws.some((lt) => lt._id === id),

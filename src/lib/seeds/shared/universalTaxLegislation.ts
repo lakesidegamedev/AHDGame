@@ -118,6 +118,9 @@ export const UNIVERSAL_TAX_LEGISLATION_IDS: readonly string[] = universalTaxLegi
   (t) => t._id
 );
 
-export const UNIVERSAL_TAX_ERA_ENTRIES: Record<string, "always"> = Object.fromEntries(
-  UNIVERSAL_TAX_LEGISLATION_IDS.map((id) => [id, "always" as const])
-) as Record<string, "always">;
+export const UNIVERSAL_TAX_ERA_ENTRIES: Record<string, number | "always"> = Object.fromEntries(
+  UNIVERSAL_TAX_LEGISLATION_IDS.map((id) => [
+    id,
+    id.endsWith(".tax.digitalServicesTax") ? 1998 : ("always" as const),
+  ])
+);

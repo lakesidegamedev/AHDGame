@@ -14,6 +14,7 @@ import {
 } from "@/lib/seeds/shared/modernEraLegislation";
 import { getIncomeAnchor } from "./metricCatalog";
 import { bankingSeparationLegislationTypes } from "@/lib/seeds/shared/bankingSeparationLegislation";
+import { UNIVERSAL_TAX_LEGISLATION_IDS } from "@/lib/seeds/shared/universalTaxLegislation";
 import { JP_ECONOMY } from "@/lib/countries/jp/economy";
 import { US_ECONOMY } from "@/lib/countries/us/economy";
 import { UK_ECONOMY } from "@/lib/countries/uk/economy";
@@ -47,6 +48,7 @@ const BANKING_SEPARATION_COST_CLASSES: Record<string, CostClass> = Object.fromEn
 export const LEGISLATION_COST_CLASS: Record<string, CostClass> = {
   // Successor tax instruments collect revenue and have no spending-side cost.
   ...Object.fromEntries(successorTaxInstrumentIds.map((id) => [id, "none" as const])),
+  ...Object.fromEntries(UNIVERSAL_TAX_LEGISLATION_IDS.map((id) => [id, "none" as const])),
   ...BANKING_SEPARATION_COST_CLASSES,
   // Mechanical laws (competition, subsidiary limits, foreign investment) cost nothing.
   ...Object.fromEntries(MECHANICAL_TYPE_IDS.map((id) => [id, "none" as CostClass])),
