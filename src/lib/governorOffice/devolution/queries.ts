@@ -212,6 +212,13 @@ async function loadCountrySnapshots(
       bases?.modifiersByRegion?.get(stateId)
     );
 
+    const unemployment = metric.economic?.unemploymentRate?.value;
+    const averageUnemployment = nationalAverages.economic?.unemploymentRate;
+    const unemploymentGap =
+      Number.isFinite(unemployment) && Number.isFinite(averageUnemployment)
+        ? unemployment! - averageUnemployment!
+        : 0;
+
     const { drivers, delta, next } = computeIndependenceDesireDriftSnapshot({
       previous,
       policy,
@@ -219,6 +226,7 @@ async function loadCountrySnapshots(
       regionalApproval,
       nationalApproval,
       inflationPercent,
+      unemploymentGap,
     });
 
     perRegion.push({
@@ -230,7 +238,7 @@ async function loadCountrySnapshots(
       next,
       delta,
       drivers,
-      inputs: { regionalApproval, nationalApproval, inflationPercent },
+      inputs: { regionalApproval, nationalApproval, inflationPercent, unemploymentGap },
     });
   }
   return perRegion;

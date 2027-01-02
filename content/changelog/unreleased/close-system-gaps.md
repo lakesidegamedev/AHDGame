@@ -25,3 +25,8 @@ areas: [fullstack, engine]
 - Breakup orders, bond defaults and defaulted bank loans now count as board scandals. They lower a company's governance grade, which makes top executives harder to hire, and the board page shows how many are remembered. One is forgotten for each clean year. A breakup order also knocks the share price.
 - When a union endorses or opposes a bill, NPP legislators now weigh it before they vote. Left-leaning ones listen more. The vote forecast shows it under interest groups.
 - A union whose pension scheme fails to pay its pensioners loses up to 10 points of member approval. The union page shows the figure.
+- When public unrest stays severe in a parliamentary country, a confidence vote now opens against the prime minister. In presidential countries a legislator still has to file articles of impeachment.
+- Mass layoffs and empty shelves can now start public unrest and make it worse. Layoffs count when unemployment climbs 4 points in half a year. Shelves count when households cannot get three in ten orders of food, energy or medicine for six turns.
+- Plants in a country being fought over lose up to 15% of their output as the front moves across it. Output returns when the war ends, and the plant page names the war.
+- Independence and reunification desire now rises where unemployment is above the national average and falls where it is below. The devolution page shows the figure.
+- Currencies of background countries now feel their trade balance in the half-hour update as well as on the turn.

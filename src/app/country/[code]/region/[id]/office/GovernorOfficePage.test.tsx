@@ -57,11 +57,17 @@ beforeEach(() => {
           regionalApproval: 0,
           nationalApproval: 0,
           inflation: 0,
+          regionalEconomy: 0,
           meanReversion: 0,
         },
         delta: 0,
         next: 30,
-        inputs: { regionalApproval: 50, nationalApproval: 50, inflationPercent: 2 },
+        inputs: {
+          regionalApproval: 50,
+          nationalApproval: 50,
+          inflationPercent: 2,
+          unemploymentGap: 0,
+        },
       },
     ]);
 });
