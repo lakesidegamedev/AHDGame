@@ -56,6 +56,8 @@ export interface DemographicFlowStateProjection {
 }
 
 export interface DemographicFlowMetricsProjection {
+  /** Net jobs-led relocation this step (people, signed). */
+  jobsLedMigration?: number;
   realizedMigrationRate: number;
   populationGrowth: number;
   medianAge: number;
@@ -495,6 +497,7 @@ async function materializeReceipt(
         update: {
           $set: {
             "population.realizedMigrationRate.value": projection.metricsAfter.realizedMigrationRate,
+            "population.jobsLedMigration.value": projection.metricsAfter.jobsLedMigration ?? 0,
             "population.populationGrowth.value": projection.metricsAfter.populationGrowth,
             "population.medianAge.value": projection.metricsAfter.medianAge,
             "population.sexRatio.value": projection.metricsAfter.sexRatio,
