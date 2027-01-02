@@ -1,10 +1,20 @@
 /** Atomic replica-set transaction path for fresh producer-economy cash settlement. */
-import { ObjectId, type AnyBulkWriteOperation, type Db, type Document } from "mongodb";
+import {
+  ObjectId,
+  type AnyBulkWriteOperation,
+  type ClientSession,
+  type Collection,
+  type Db,
+  type Document,
+} from "mongodb";
 import type { BankingTransition, TransitionLeg } from "@/lib/banking/rules/boundary";
 import { checkBalancedTransfer } from "@/lib/banking/rules/invariants";
 import { representedCashDelta } from "@/lib/banking/rules/representedCashDelta";
 import { reviveObjectIds } from "@/lib/banking/settlementEncoding";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
+import { corporationsCollection } from "@/lib/db/repositories/corporations";
+import { ledgerEntriesCollection } from "@/lib/db/repositories/ledgerEntries";
+import { producerEconomyAccountsCollection } from "@/lib/db/repositories/producerEconomyAccounts";
 import {
   RequiredTransactionCleanupError,
   runRequiredTransaction,
@@ -67,7 +77,9 @@ function isTxEligibleLeg(leg: TransitionLeg): boolean {
   if (leg.kind !== "debit" && leg.kind !== "credit") return false;
   if (!Number.isFinite(leg.amount) || leg.amount < 0) return false;
   if (leg.amount === 0) return true;
-  if (!leg.collection || !leg.path || !leg.filter) return false;
+  if (leg.collection !== "corporations" && leg.collection !== "producerEconomyAccounts")
+    return false;
+  if (!leg.path || !leg.filter) return false;
   if (!hasValidTargetId(reviveObjectIds(leg.filter)._id)) return false;
   if (leg.inc !== undefined) return false;
   if (isReservedPath(leg.path)) return false;
@@ -84,6 +96,36 @@ function isTxEligibleProjection(projection: BankingTransition["projections"][num
     projection.update === undefined &&
     projection.pipelineUpdate === undefined &&
     projection.insert._id !== undefined
+  );
+}
+
+async function writeTxCashEntries(
+  collection: Collection<Document>,
+  collectionName: string,
+  entries: { op: AnyBulkWriteOperation<Document>; note?: string }[],
+  session: ClientSession
+): Promise<void> {
+  const batches: { op: AnyBulkWriteOperation<Document>; note?: string }[][] = [];
+  for (let start = 0; start < entries.length; start += TX_BULK_BATCH_SIZE) {
+    batches.push(entries.slice(start, start + TX_BULK_BATCH_SIZE));
+  }
+  await batches.reduce<Promise<void>>(
+    (prev, batch) =>
+      prev.then(async () => {
+        const written = await collection.bulkWrite(
+          batch.map((entry) => entry.op),
+          { session, ordered: false }
+        );
+        if (written.matchedCount !== batch.length) {
+          throw new ProducerTxGuardError(
+            collectionName,
+            batch.length - written.matchedCount,
+            batch.length,
+            batch[0]?.note
+          );
+        }
+      }),
+    Promise.resolve()
   );
 }
 
@@ -202,29 +244,15 @@ export async function trySettleProducerCashTx(
         }
 
         for (const [collectionName, entries] of opsByCollection) {
-          const collection = db.collection<Document>(collectionName);
-          for (let start = 0; start < entries.length; start += TX_BULK_BATCH_SIZE) {
-            const batch = entries.slice(start, start + TX_BULK_BATCH_SIZE);
-            const written = await collection.bulkWrite(
-              batch.map((entry) => entry.op),
-              { session, ordered: false }
-            );
-            if (written.matchedCount !== batch.length) {
-              throw new ProducerTxGuardError(
-                collectionName,
-                batch.length - written.matchedCount,
-                batch.length,
-                batch[0]?.note
-              );
-            }
-          }
+          const collection =
+            collectionName === "corporations"
+              ? corporationsCollection<Document>(db)
+              : producerEconomyAccountsCollection<Document>(db);
+          await writeTxCashEntries(collection, collectionName, entries, session);
         }
 
         if (ledgerDocs.length > 0) {
-          const ledger = db.collection<Document>("ledgerEntries");
-          for (const doc of ledgerDocs) {
-            await ledger.insertOne(doc, { session });
-          }
+          await ledgerEntriesCollection<Document>(db).insertMany(ledgerDocs, { session });
         }
 
         await bankMoneyMovesCollection<Document>(db).insertOne(receipt, { session });
