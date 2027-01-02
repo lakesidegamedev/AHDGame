@@ -803,7 +803,7 @@ export default function MarketMoneyPanel({
                   >
                     <p className="text-body-sm text-muted">
                       Dominant companies pay a monopoly charge. Part of it goes to smaller companies
-                      in the same sector and country.
+                      in the same country, with the most for those in the same sector.
                     </p>
                   </InfoTooltip>
                   <span

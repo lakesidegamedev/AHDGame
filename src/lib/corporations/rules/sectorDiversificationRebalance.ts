@@ -217,6 +217,55 @@ export function countRealOtherSectors(
 const MIN_SHARE_FOR_WEIGHT = 0.5;
 const POOL_ROUNDS = 12;
 
+interface PoolTaker {
+  sectorId: string;
+  weight: number;
+  /** What this site may still receive. */
+  room: number;
+}
+
+/**
+ * Shares `amount` by weight, offering what one taker's cap leaves over to the
+ * rest. Returns what nobody had room for.
+ */
+function shareByWeight(
+  amount: number,
+  takers: PoolTaker[],
+  pay: (sectorId: string, paid: number) => void
+): number {
+  let left = amount;
+  for (let round = 0; round < POOL_ROUNDS && left > 0; round++) {
+    const open = takers.filter((e) => e.room > 0);
+    const totalWeight = open.reduce((sum, e) => sum + e.weight, 0);
+    if (!(totalWeight > 0)) break;
+    let spent = 0;
+    for (const e of open) {
+      const paid = Math.min(e.room, left * (e.weight / totalWeight));
+      if (!(paid > 0)) continue;
+      e.room -= paid;
+      spent += paid;
+      pay(e.sectorId, paid);
+    }
+    left = Math.max(0, left - spent);
+    if (!(spent > 0)) break;
+  }
+  return left;
+}
+
+const revenueOf = (m: SectorRedistributionMember) =>
+  Number.isFinite(m.hourlyRevenue) ? Math.max(0, m.hourlyRevenue) : 0;
+const groupOf = (m: SectorRedistributionMember) => m.groupId ?? m.sectorId;
+const chargeOf = (m: SectorRedistributionMember) =>
+  m.isStateOwned ? 0 : revenueOf(m) * Math.max(0, m.extraChargeRate ?? 0);
+const mayReceive = (m: SectorRedistributionMember, payingGroups: ReadonlySet<string>) =>
+  !m.isStateOwned &&
+  m.receivesAid !== false &&
+  revenueOf(m) > 0 &&
+  m.nationalSharePct < CHALLENGER_REDISTRIBUTION_MAX_SHARE_PCT &&
+  !payingGroups.has(groupOf(m));
+const weightOf = (m: SectorRedistributionMember) =>
+  revenueOf(m) / Math.sqrt(Math.max(MIN_SHARE_FOR_WEIGHT, m.nationalSharePct));
+
 /**
  * Per-(country, sectorType) pool: the monopoly charge already taken at the sites
  * goes to private firms under 25% national share, capped at 30% of their revenue.
@@ -231,52 +280,26 @@ export function computeSectorRedistributionPool(
   const surchargeBySectorId = new Map<string, number>();
   const creditBySectorId = new Map<string, number>();
   const payingGroups = new Set<string>();
-  const groupOf = (m: SectorRedistributionMember) => m.groupId ?? m.sectorId;
-  const revenueOf = (m: SectorRedistributionMember) =>
-    Number.isFinite(m.hourlyRevenue) ? Math.max(0, m.hourlyRevenue) : 0;
 
   let totalCollected = 0;
   for (const m of members) {
-    const rev = revenueOf(m);
-    if (m.isStateOwned || rev <= 0) continue;
-    const rate = Math.max(0, m.extraChargeRate ?? 0);
-    if (rate <= 0) continue;
-    surchargeBySectorId.set(m.sectorId, rev * rate);
-    totalCollected += rev * rate;
+    const charge = chargeOf(m);
+    if (charge <= 0) continue;
+    surchargeBySectorId.set(m.sectorId, charge);
+    totalCollected += charge;
     payingGroups.add(groupOf(m));
   }
 
-  const open = members
-    .filter(
-      (m) =>
-        !m.isStateOwned &&
-        m.receivesAid !== false &&
-        revenueOf(m) > 0 &&
-        m.nationalSharePct < CHALLENGER_REDISTRIBUTION_MAX_SHARE_PCT &&
-        !payingGroups.has(groupOf(m))
-    )
+  const takers = members
+    .filter((m) => mayReceive(m, payingGroups))
     .map((m) => ({
       sectorId: m.sectorId,
-      weight: revenueOf(m) / Math.sqrt(Math.max(MIN_SHARE_FOR_WEIGHT, m.nationalSharePct)),
+      weight: weightOf(m),
       room: revenueOf(m) * CHALLENGER_REDISTRIBUTION_MAX_REVENUE_BOOST,
     }));
-
-  let left = totalCollected;
-  for (let round = 0; round < POOL_ROUNDS && left > 0; round++) {
-    const takers = open.filter((e) => e.room > 0);
-    const totalWeight = takers.reduce((sum, e) => sum + e.weight, 0);
-    if (!(totalWeight > 0)) break;
-    let spent = 0;
-    for (const e of takers) {
-      const paid = Math.min(e.room, left * (e.weight / totalWeight));
-      if (!(paid > 0)) continue;
-      e.room -= paid;
-      spent += paid;
-      creditBySectorId.set(e.sectorId, (creditBySectorId.get(e.sectorId) ?? 0) + paid);
-    }
-    left = Math.max(0, left - spent);
-    if (!(spent > 0)) break;
-  }
+  const left = shareByWeight(totalCollected, takers, (sectorId, paid) =>
+    creditBySectorId.set(sectorId, (creditBySectorId.get(sectorId) ?? 0) + paid)
+  );
   const totalDistributed = totalCollected - left;
 
   return {
@@ -286,4 +309,37 @@ export function computeSectorRedistributionPool(
     surchargeBySectorId,
     creditBySectorId,
   };
+}
+
+/** Most a small company in an industry without a monopoly may receive, as a share of its sales. */
+export const COUNTRY_REDISTRIBUTION_MAX_REVENUE_BOOST = 0.15;
+
+/**
+ * Second round, over one country: what the monopolies' own rivals had no room for
+ * goes to small companies in its other industries. Groups that pay a charge
+ * anywhere in the country receive nothing. Payouts already made count against the
+ * cap, so a rival that reached the higher one is not paid again.
+ */
+export function shareLeftoverAcrossCountry(
+  leftover: number,
+  members: readonly SectorRedistributionMember[],
+  alreadyPaid: ReadonlyMap<string, number>
+): Map<string, number> {
+  const extra = new Map<string, number>();
+  if (!(leftover > 0)) return extra;
+  const payingGroups = new Set<string>();
+  for (const m of members) if (chargeOf(m) > 0) payingGroups.add(groupOf(m));
+  const takers = members
+    .filter((m) => mayReceive(m, payingGroups))
+    .map((m) => ({
+      sectorId: m.sectorId,
+      weight: weightOf(m),
+      room:
+        revenueOf(m) * COUNTRY_REDISTRIBUTION_MAX_REVENUE_BOOST -
+        (alreadyPaid.get(m.sectorId) ?? 0),
+    }));
+  shareByWeight(leftover, takers, (sectorId, paid) =>
+    extra.set(sectorId, (extra.get(sectorId) ?? 0) + paid)
+  );
+  return extra;
 }

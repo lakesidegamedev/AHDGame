@@ -14,7 +14,8 @@ areas: [fullstack, engine]
 ## What changed
 
 - A pension scheme short of cash sells fund units, up to a tenth of each fund's spare cash a turn. Benefits are paid into household wallets in the scheme's country, shared by population. Before, a scheme that had invested its money could pay nothing.
-- Governments receive the monopoly charge left after smaller rivals are paid. It has its own line on the budget page. This is a large new income for countries with dominant companies.
+- More of the monopoly charge reaches smaller companies. Once a monopoly's own rivals have been paid, small companies in the country's other industries can receive up to 15% of their sales. Company groups that pay the charge, and the very largest groups, receive nothing.
+- Governments receive what is left after that. It has its own line on the budget page. This is a large new income for countries with dominant companies.
 - A law setting a cooling-off period now stops former officeholders giving to political groups until it ends. Only exits recorded from this release on are counted.
 - A challenge before the US Supreme Court settles within 24 turns, even if no player justice votes. Justices who do not vote count as abstaining, and a tie keeps the measure.
 - When Japan's Supreme Court strikes down a law, the law it replaced applies again, in both the budget and national policy.

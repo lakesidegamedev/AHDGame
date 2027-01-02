@@ -550,7 +550,7 @@ export default function FinancialsTab({
                         amountClass={signTone(waterfall.rivalPayout)}
                         pct={pctOf(waterfall.rivalPayout)}
                         note="Paid by dominant companies"
-                        title="Dominant companies pay a monopoly charge. Part of it goes to smaller companies in the same sector and country."
+                        title="Dominant companies pay a monopoly charge. Part of it goes to smaller companies in the same country, with the most for those in the same sector."
                       />
                     )}
                     <StatementLine
