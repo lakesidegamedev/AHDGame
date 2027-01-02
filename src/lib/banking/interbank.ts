@@ -1,3 +1,4 @@
+import { crossBorderLendingRefusal } from "@/lib/trade/queries/fullEmbargoPairs";
 import { ObjectId, type Db } from "mongodb";
 import type { InterbankLoan } from "@/lib/db/types/bank";
 import type { CurrencyCode } from "@/lib/constants/currencies";
@@ -70,6 +71,13 @@ export async function lendInterbank(
   }
   const borrower = await corporationsCollection(db).findOne({ _id: borrowerCorpId });
   if (!borrower) return { ok: false, error: "Borrower corporation not found" };
+  const sanctioned = await crossBorderLendingRefusal(
+    db,
+    lender.countryId,
+    borrower.countryId,
+    snapshot.turn
+  );
+  if (sanctioned) return { ok: false, error: sanctioned };
 
   const loanId = new ObjectId();
   const decision = decideBankCommand(
