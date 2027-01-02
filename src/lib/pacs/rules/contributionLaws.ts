@@ -337,3 +337,14 @@ export function computeQuickFillContributionAmount(args: {
   if (effectiveMax < minFloor) return effectiveMax;
   return Math.max(minFloor, Math.min(effectiveMax, raw));
 }
+
+/** Turn from which someone who left office may give to a PAC again, or null when free now. */
+export function pacCoolingOffEndsTurn(input: {
+  coolingOffTurns: number | null | undefined;
+  leftOfficeTurn: number | null;
+  currentTurn: number;
+}): number | null {
+  if (!input.coolingOffTurns || input.leftOfficeTurn === null) return null;
+  const ends = input.leftOfficeTurn + input.coolingOffTurns;
+  return ends > input.currentTurn ? ends : null;
+}

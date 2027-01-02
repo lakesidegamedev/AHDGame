@@ -13,10 +13,27 @@ import type {
  * Immutable seed data (country name, capital, election system structure,
  * policy categories, mood profile, collapse target) stays in COUNTRY_CONFIGS.
  */
+/**
+ * Upper-chamber constitutional settlement enacted by a ratified
+ * `upper_chamber_reform` amendment: the chosen electoral settings and the
+ * seat apportionment across the country's regions.
+ */
+export interface UpperChamberReformSettlement {
+  config: import("@/lib/constitution/upperChamberAmendment").UpperChamberReformConfig;
+  regionSeats: Record<string, number>;
+  totalSeats: number;
+  ratifiedTurn: number;
+  billId?: string;
+  title?: string;
+}
+
 export interface CountryState {
   /** Country code — matches CountryId, used as primary key. */
   _id: CountryId;
   countryId: CountryId;
+
+  /** Settlement of a ratified upper-chamber constitutional amendment. */
+  upperChamberReform?: UpperChamberReformSettlement;
 
   /**
    * Government system. Initially seeded from COUNTRY_CONFIGS; mutated on

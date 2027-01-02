@@ -60,6 +60,8 @@ import {
 import { NPP_MEMORY_MAX_EVENTS } from "@/lib/nppAutonomy/v7/rules/politicalMemory";
 import { loadSwayOffersForVoting } from "@/lib/pacs/commands/sway";
 import { consolidateSwayForce } from "@/lib/pacs/rules/sway";
+import { loadUnionBillPulls } from "@/lib/unions/billStancePressure";
+import { unionPullOnNpp } from "@/lib/unions/rules/billStancePressure";
 import { pacRulesForCountry } from "@/lib/pacs/rules/config";
 
 interface ApplyWhipResult {
@@ -254,7 +256,11 @@ export async function applyWhipVotesToBill(
     verdict: "for" | "against" | "abstain";
     resolvedVote: "for" | "against" | "abstain";
   }> = [];
-  const swayByBill = await loadSwayOffersForVoting(db, [bill]);
+  const [swayByBill, unionPullByBill] = await Promise.all([
+    loadSwayOffersForVoting(db, [bill]),
+    loadUnionBillPulls(db, [bill]),
+  ]);
+  const unionPull = unionPullByBill.get(bill._id.toString());
   const swayOffersForBill = swayByBill.get(bill._id.toString());
 
   // Engine 7 (v7): load the whipper's relationships in ONE batched query so
@@ -323,6 +329,9 @@ export async function applyWhipVotesToBill(
         pacRulesForCountry(bill.countryId ?? "US").maxSwayForce
       );
       if (lobbyingForce !== 0) forces.lobbying = lobbyingForce;
+    }
+    if (unionPull) {
+      forces.lobbying = (forces.lobbying ?? 0) + unionPullOnNpp(unionPull, npp.policies?.economic);
     }
     const rawVerdict = verdictFromForces(forces);
     const whipTrust = isV7Whip

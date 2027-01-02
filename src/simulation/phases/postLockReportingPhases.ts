@@ -307,7 +307,7 @@ export const postLockReportingSteps: readonly PostLockReportingStep[] = [
       const portfolioReads: PortfolioSnapshotReads = { db };
       const [, , , portfolioSnapshotResult] = await Promise.all([
         runSnapshot("partyHistorySnapshot", () => snapshotPartyHistory(db, newTurn)),
-        runSnapshot("careerPostSync", () => syncCareerPosts(db)),
+        runSnapshot("careerPostSync", () => syncCareerPosts(db, newTurn)),
         runSnapshot("researchTelemetry", async () => {
           const longHorizonCtx = await resolveLongHorizonWorld(db, newTurn);
           if (!longHorizonCtx) return;

@@ -7,10 +7,18 @@ export const POLITICAL_MEDIA_ESCROW_CURRENCY = "AHD";
 
 export const POLITICAL_MEDIA_ESCROW_RATE = 1;
 
-export type PoliticalMediaOrderSource = "advertise" | "targeted_ad" | "campaign_maintenance";
+export type PoliticalMediaOrderSource =
+  "advertise" | "targeted_ad" | "campaign_maintenance" | "pac_ad";
+
+/** Ads whose effect lands at purchase. Airtime nobody can sell is not refunded. */
+const INSTANT_AD_SOURCES: ReadonlySet<PoliticalMediaOrderSource> = new Set(["advertise", "pac_ad"]);
+
+export function isInstantAdSource(source: PoliticalMediaOrderSource): boolean {
+  return INSTANT_AD_SOURCES.has(source);
+}
 
 export interface PoliticalMediaPayer {
-  collection: "characters" | "campaigns";
+  collection: "characters" | "campaigns" | "politicalGroups";
   documentId: ObjectId | string;
   path: string;
   currencyCode: string;

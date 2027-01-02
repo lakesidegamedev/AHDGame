@@ -21,6 +21,7 @@ import { statesCollection } from "@/lib/db/repositories/states";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { stateBillsCollection } from "@/lib/db/repositories/stateBills";
 import { recordPresidentialRatificationVote } from "@/lib/countries/us/elections/presidentialRatification";
+import { recordUpperChamberAmendmentRatificationVote } from "@/lib/constitution/upperChamberAmendmentRatification";
 import {
   loadStatePartyRefundCaps,
   refundStatePartyStrength,
@@ -588,16 +589,26 @@ async function resolveStateBillVoting(
     return;
   }
 
-  if (bill.usPresidentialAmendmentId) {
+  if (bill.usPresidentialAmendmentId || bill.upperChamberAmendmentId) {
     const approved = didPass(votesFor, votesAgainst);
     const status = approved ? "enacted" : "failed";
-    await recordPresidentialRatificationVote(
-      db,
-      bill,
-      approved ? "approved" : "rejected",
-      currentTurn,
-      now
-    );
+    if (bill.usPresidentialAmendmentId) {
+      await recordPresidentialRatificationVote(
+        db,
+        bill,
+        approved ? "approved" : "rejected",
+        currentTurn,
+        now
+      );
+    } else {
+      await recordUpperChamberAmendmentRatificationVote(
+        db,
+        bill,
+        approved ? "approved" : "rejected",
+        currentTurn,
+        now
+      );
+    }
     await stateBillsCollection(db).updateOne(
       { _id: bill._id, status: chamberVote.closingStatus },
       {

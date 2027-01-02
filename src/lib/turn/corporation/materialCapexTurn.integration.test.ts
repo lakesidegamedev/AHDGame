@@ -218,6 +218,8 @@ async function runOneTurn(f: ReturnType<typeof createFixture>, turn: number) {
     }),
   ];
   const { investmentFunding, materialCapexTurn } = buildTurnInvestmentFunding({
+    overheadByCountry: new Map(),
+    projectPayments: [],
     buildingSectors,
     materialCapexSectors,
     corporations: [storedBuilderCorp, storedSupplierCorp],

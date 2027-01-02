@@ -369,6 +369,7 @@
       "regionalApproval": "Regionale Zustimmung {value}%",
       "nationalApproval": "Zustimmung Westminsters {value}%",
       "inflation": "Inflation {country} {value}%",
+      "regionalEconomy": "Arbeitslosigkeit {value} Punkte gegenüber dem Durchschnitt ({country})",
       "recovery": "Rückkehr zur Basis Richtung {value}",
       "net": "Netto-Drift nächste Runde",
       "loading": "Lade Devolutionsdaten…",

@@ -69,8 +69,8 @@ vi.mock("@/lib/congress/resolveBillCountryId", () => ({
 vi.mock("@/lib/budget/validation", () => ({
   validateFederalBudgetImpact: vi.fn(),
 }));
-vi.mock("@/lib/budget/debt", () => ({
-  triggerDebtCeilingCrisis: vi.fn().mockResolvedValue(undefined),
+vi.mock("@/lib/crises/debtCeilingCrisis", () => ({
+  startDebtCeilingCrisis: vi.fn().mockResolvedValue(true),
 }));
 
 import { validateFederalBudgetImpact } from "@/lib/budget/validation";

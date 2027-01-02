@@ -388,6 +388,13 @@ export interface GameState {
    */
   nppPartyRenewalEnabled?: boolean;
   /**
+   * NPP caretaker chairs (suggestion 529): a party with no human chair gets an
+   * NPP standing in to vote on open proposals and answer coalition business,
+   * and after a national election may start a coalition. Absent means on;
+   * set false to switch the whole mechanism off.
+   */
+  nppCaretakerPartyChairsEnabled?: boolean;
+  /**
    * Foreign-policy planner rollout. Absent defaults to shadow so autonomous
    * countries produce auditable intent without changing world state.
    */
@@ -943,7 +950,6 @@ export interface ActionLog {
     infamyChange?: number;
     donorBaseLevelChange?: number;
     cashOnHandChange?: number;
-    politicalMediaOrderId?: string;
     message: string;
   };
   turn: number;

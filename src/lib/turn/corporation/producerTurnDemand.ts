@@ -113,6 +113,8 @@ export { isolatedShadowEnv } from "./producerShadowEnv";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { laneKeyOf } from "@/lib/market/producerMarket/laneKey";
 import { statesCollection } from "@/lib/db/repositories/states";
+import { siteOverheadPerTurn } from "@/lib/market/producerMarket/companyServicesBuyerRules";
+import { loadProjectPayments } from "./projectPayments";
 import {
   wideEconomyBaseline as buildWideEconomyBaseline,
   wideEconomyOrders as buildWideEconomyOrders,
@@ -265,6 +267,13 @@ export async function buildProducerTurnDemand(
     statesCollection(db)
       .find({}, { projection: { countryId: 1, gdp: 1, population: 1, workingAgePopulation: 1 } })
       .toArray();
+  const projectPaymentsRead = loadProjectPayments(
+    db,
+    input.turn,
+    new Map(lookups.corporations.map((c) => [sectorIdHex(c._id), String(c.countryId ?? "")]))
+  );
+  projectPaymentsRead.catch(() => {});
+  const overheadByCountry = new Map<string, number>();
   const pricingPolicies = lookups.corporations.some(
     (c) =>
       c.internalSupplyPolicy?.transferPricing && c.internalSupplyPolicy.transferPricing !== "free"
@@ -470,6 +479,16 @@ export async function buildProducerTurnDemand(
           }
         }
         preparedSectors.push(prepared);
+        const overhead = siteOverheadPerTurn(
+          openedSector.plantsPnl,
+          openingTurn,
+          exchangeRatesByCurrency.get(hostCurrency)
+        );
+        if (overhead > 0)
+          overheadByCountry.set(
+            sectorCountry,
+            (overheadByCountry.get(sectorCountry) ?? 0) + overhead
+          );
         const settled = openedSector.producerSettlement;
         if (settled && settled.worldEpoch === worldEpoch && settled.turn === openingTurn)
           for (const line of settled.products ?? []) {
@@ -980,6 +999,8 @@ export async function buildProducerTurnDemand(
       buildingSectors,
       materialCapexSectors,
       corporations: lookups.corporations,
+      overheadByCountry,
+      projectPayments: await projectPaymentsRead,
       turn: input.turn,
       fallbackBasket: extractionRebalance.capitalGoodsBasket,
       budgetCountries,

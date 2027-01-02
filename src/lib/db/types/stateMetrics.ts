@@ -342,6 +342,11 @@ export interface StateMetrics {
      * Written only by the demographic-flows phase; excluded from approval scoring.
      */
     realizedMigrationRate?: StateMetricValue;
+    /**
+     * Net jobs-led relocation the demographic flow moved this step (people,
+     * signed). Legibility readout only; excluded from approval scoring.
+     */
+    jobsLedMigration?: StateMetricValue;
     /** 2027 world: households per home as an index (100 = balanced). Metric engine readout. */
     housingPressure?: StateMetricValue;
     /** 2027 world: percent of adults with a tertiary education. Metric engine readout. */

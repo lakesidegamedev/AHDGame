@@ -47,6 +47,99 @@ import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 
+type ClaimBudget = Pick<
+  FederalBudget,
+  "_id" | "countryId" | "bankSovereignClaims" | "treasuryCashLocal" | "treasuryBalance"
+>;
+
+type PrefetchedBondDoc = Pick<
+  Bond,
+  "_id" | "sovereignMaturityClaim" | "matured" | "restructureHaircutPercent"
+>;
+
+type PrefetchedBankEscrowDoc = {
+  _id: ObjectId;
+  bankSovereignEscrows?: Record<string, { amountLocal?: number }>;
+};
+
+const CLAIM_BUDGET_PROJECTION = {
+  _id: 1,
+  countryId: 1,
+  bankSovereignClaims: 1,
+  treasuryCashLocal: 1,
+  treasuryBalance: 1,
+} as const;
+
+/** Per-country read cache reused across one country's sequential remaining bonds. */
+export interface SovereignCountryMaturityPrefetch {
+  budget?: ClaimBudget | null;
+  cashStale?: boolean;
+  resetCash?: number | null;
+  bondsById?: Map<string, PrefetchedBondDoc>;
+  banksById?: Map<string, PrefetchedBankEscrowDoc>;
+  prefetchedClaimIds?: Set<string>;
+}
+
+export async function prefetchSovereignCountryMaturityState(
+  db: Db,
+  input: {
+    budgetId: string;
+    bonds: readonly Bond[];
+    resetTarget?: ResetTreasuryCashTarget;
+  }
+): Promise<SovereignCountryMaturityPrefetch> {
+  const budget = await federalBudgetCollection(db).findOne(
+    { _id: input.budgetId },
+    { projection: CLAIM_BUDGET_PROJECTION }
+  );
+  const bondIdSet = new Set(input.bonds.map((bond) => bond._id.toHexString()));
+  const dueClaims = (budget?.bankSovereignClaims ?? []).filter(
+    (claim) =>
+      claim.kind === "maturity" && claim.bondId !== undefined && bondIdSet.has(claim.bondId)
+  );
+  if (dueClaims.length === 0) return { budget };
+
+  const dueBondIds = [...new Set(dueClaims.map((claim) => claim.bondId))].map(
+    (id) => new ObjectId(id)
+  );
+  const bankIds = [
+    ...new Set(dueClaims.filter((c) => ObjectId.isValid(c.bankId)).map((c) => c.bankId)),
+  ];
+  const escrowProjection = Object.fromEntries(
+    dueClaims.map((claim) => [`bankSovereignEscrows.${claim.id}`, 1])
+  );
+  const [bondRows, bankRows, resetRow] = await Promise.all([
+    bondsCollection(db)
+      .find(
+        { _id: { $in: dueBondIds } },
+        { projection: { sovereignMaturityClaim: 1, matured: 1, restructureHaircutPercent: 1 } }
+      )
+      .toArray(),
+    bankIds.length > 0
+      ? corporationsCollection<PrefetchedBankEscrowDoc>(db)
+          .find(
+            { _id: { $in: bankIds.map((id) => new ObjectId(id)) } },
+            { projection: escrowProjection }
+          )
+          .toArray()
+      : Promise.resolve([]),
+    input.resetTarget
+      ? resetNationalTreasuriesCollection<ResetNationalTreasurySnapshot>(db).findOne(
+          input.resetTarget.filter,
+          { projection: { cash: 1 } }
+        )
+      : Promise.resolve(null),
+  ]);
+  return {
+    budget,
+    cashStale: false,
+    ...(input.resetTarget ? { resetCash: resetRow?.cash ?? 0 } : {}),
+    bondsById: new Map(bondRows.map((row) => [row._id.toHexString(), row])),
+    banksById: new Map(bankRows.map((row) => [String(row._id), row])),
+    prefetchedClaimIds: new Set(dueClaims.map((claim) => claim.id)),
+  };
+}
+
 export interface SovereignBondMaturitySettlementInput {
   db: Db;
   bond: Bond;
@@ -61,6 +154,7 @@ export interface SovereignBondMaturitySettlementInput {
   /** Payee existence for the whole maturity wave, so this bond need not read it. */
   liveTargets?: SovereignMaturityLiveTargets;
   maturityWave?: SovereignMaturityWave;
+  countryPrefetch?: SovereignCountryMaturityPrefetch;
   frozenQuote?: NonNullable<Bond["sovereignMaturityClaim"]>;
   /** `sovereignRolloverConsolidationEnabled` for this turn. */
   consolidateRollover?: boolean;
@@ -74,7 +168,18 @@ export interface SovereignBondMaturitySettlementInput {
 export async function settleSovereignBondMaturityBond(
   input: SovereignBondMaturitySettlementInput
 ): Promise<PartialTxEntry[] | null> {
-  const { db, bond, plan, turn, now, countryId, budgetId, bondCcy, budgetsWithBankClaims } = input;
+  const {
+    db,
+    bond,
+    plan,
+    turn,
+    now,
+    countryId,
+    budgetId,
+    bondCcy,
+    budgetsWithBankClaims,
+    countryPrefetch,
+  } = input;
   const { treasuryValuation, bankUnits, nonBankRepaymentLocal, holderLegs, maturityEntries } = plan;
   // Lock the bond-owned due quote before creating or paying bank claims.
   // A short Treasury can leave those claims pending across turns, so the
@@ -108,6 +213,13 @@ export async function settleSovereignBondMaturityBond(
     treasuryCashLedgerEnabled: true,
     ledgerShadow: true,
   });
+  if (newClaims.length > 0 && countryPrefetch) {
+    countryPrefetch.budget = undefined;
+    countryPrefetch.cashStale = true;
+    countryPrefetch.resetCash = undefined;
+    countryPrefetch.banksById = undefined;
+    countryPrefetch.prefetchedClaimIds = undefined;
+  }
   const bondIdHex = bond._id.toHexString();
   const resetTarget =
     input.maturityWave?.resetTreasuryTargets?.get(countryId) ??
@@ -117,23 +229,33 @@ export async function settleSovereignBondMaturityBond(
   if (newClaims.length > 0 || bankUnits > 0 || budgetsWithBankClaims.has(budgetId)) {
     const claimId = `sovereign-maturity:${bondIdHex}:${bond.maturityTurn}`;
     if (!(await recoverBankSovereignRefundingReceipts(db, claimId))) return null;
-    const budgetWithClaims = await federalBudgetCollection(db).findOne(
-      { _id: budgetId },
-      {
-        projection: {
-          _id: 1,
-          countryId: 1,
-          bankSovereignClaims: 1,
-          treasuryCashLocal: 1,
-          treasuryBalance: 1,
-        },
+    let budgetWithClaims: ClaimBudget | null;
+    if (countryPrefetch && countryPrefetch.budget !== undefined) {
+      budgetWithClaims = countryPrefetch.budget;
+    } else {
+      budgetWithClaims = await federalBudgetCollection(db).findOne(
+        { _id: budgetId },
+        { projection: CLAIM_BUDGET_PROJECTION }
+      );
+      if (countryPrefetch) {
+        countryPrefetch.budget = budgetWithClaims;
+        countryPrefetch.cashStale = false;
       }
-    );
+    }
     const book = budgetWithClaims?.bankSovereignClaims ?? [];
     const dueClaims = book.filter(
       (claim) => claim.kind === "maturity" && claim.bondId === bondIdHex
     );
     if (dueClaims.length > 0) {
+      if (countryPrefetch?.cashStale) {
+        budgetWithClaims = await federalBudgetCollection(db).findOne(
+          { _id: budgetId },
+          { projection: CLAIM_BUDGET_PROJECTION }
+        );
+        countryPrefetch.budget = budgetWithClaims;
+        countryPrefetch.cashStale = false;
+        countryPrefetch.resetCash = undefined;
+      }
       const refinanced = await fundBankMaturityClaims(db, {
         bond,
         dueClaims,
@@ -145,6 +267,7 @@ export async function settleSovereignBondMaturityBond(
         now,
         consolidateRollover: input.consolidateRollover,
         maturityWave: input.maturityWave,
+        countryPrefetch,
         resetTarget,
       });
       const paid = await settleBankSovereignClaims(
@@ -156,6 +279,13 @@ export async function settleSovereignBondMaturityBond(
         resetTarget
       );
       const paidIds = new Set(paid?.paidClaimIds ?? []);
+      if (countryPrefetch && (refinanced || paidIds.size > 0)) {
+        countryPrefetch.budget = undefined;
+        countryPrefetch.cashStale = true;
+        countryPrefetch.resetCash = undefined;
+        countryPrefetch.banksById = undefined;
+        countryPrefetch.prefetchedClaimIds = undefined;
+      }
       // A claim is only pulled once its payout landed, so the paid ids are
       // the same answer the old per-bond re-read of the whole book gave.
       if (!dueClaims.every((claim) => paidIds.has(claim.id))) return null;
@@ -199,6 +329,10 @@ export async function settleSovereignBondMaturityBond(
   const paidLocal = fundedSettlement.cashPaidLocal;
   if (paidLocal === undefined || !Number.isFinite(paidLocal) || paidLocal < 0)
     throw new Error("Completed sovereign maturity is missing its funded cash amount");
+  if (countryPrefetch && paidLocal > 0) {
+    countryPrefetch.cashStale = true;
+    countryPrefetch.resetCash = undefined;
+  }
 
   return [
     ...maturityEntries,
@@ -221,11 +355,6 @@ export async function settleSovereignBondMaturityBond(
     },
   ];
 }
-
-type ClaimBudget = Pick<
-  FederalBudget,
-  "_id" | "countryId" | "bankSovereignClaims" | "treasuryCashLocal" | "treasuryBalance"
->;
 
 /**
  * Bank lots on a matured bond are paid through the claim book, which funds
@@ -255,16 +384,30 @@ async function fundBankMaturityClaims(
     now: Date;
     consolidateRollover?: boolean;
     maturityWave?: SovereignMaturityWave;
+    countryPrefetch?: SovereignCountryMaturityPrefetch;
     resetTarget?: ResetTreasuryCashTarget;
   }
 ): Promise<ClaimBudget | null> {
-  const { bond, dueClaims, budget, countryId, budgetId, bondCcy, turn, now, consolidateRollover } =
-    input;
-  const claimId = `sovereign-maturity:${bond._id.toHexString()}:${bond.maturityTurn}`;
-  const stored = await bondsCollection(db).findOne(
-    { _id: bond._id },
-    { projection: { sovereignMaturityClaim: 1, matured: 1 } }
-  );
+  const {
+    bond,
+    dueClaims,
+    budget,
+    countryId,
+    budgetId,
+    bondCcy,
+    turn,
+    now,
+    consolidateRollover,
+    countryPrefetch,
+  } = input;
+  const bondIdHex = bond._id.toHexString();
+  const claimId = `sovereign-maturity:${bondIdHex}:${bond.maturityTurn}`;
+  const stored = countryPrefetch?.bondsById?.has(bondIdHex)
+    ? countryPrefetch.bondsById.get(bondIdHex)
+    : await bondsCollection(db).findOne(
+        { _id: bond._id },
+        { projection: { sovereignMaturityClaim: 1, matured: 1 } }
+      );
   const quote = stored?.sovereignMaturityClaim;
   if (!stored || stored.matured || quote?.id !== claimId) return null;
   const alreadyPaid = new Set(quote.paidBankClaimIds ?? []);
@@ -275,17 +418,27 @@ async function fundBankMaturityClaims(
       ObjectId.isValid(claim.bankId)
   );
   if (candidates.length === 0) return null;
-  const banks = await corporationsCollection<{
-    _id: ObjectId;
-    bankSovereignEscrows?: Record<string, { amountLocal?: number }>;
-  }>(db)
-    .find(
-      { _id: { $in: [...new Set(candidates.map((c) => c.bankId))].map((h) => new ObjectId(h)) } },
-      {
-        projection: Object.fromEntries(candidates.map((c) => [`bankSovereignEscrows.${c.id}`, 1])),
-      }
-    )
-    .toArray();
+  const canReusePrefetchedBanks =
+    countryPrefetch?.banksById !== undefined &&
+    countryPrefetch.prefetchedClaimIds !== undefined &&
+    candidates.every((claim) => countryPrefetch.prefetchedClaimIds!.has(claim.id));
+  const banks = canReusePrefetchedBanks
+    ? [...new Set(candidates.map((c) => c.bankId))].flatMap((id) => {
+        const row = countryPrefetch!.banksById!.get(id);
+        return row ? [row] : [];
+      })
+    : await corporationsCollection<PrefetchedBankEscrowDoc>(db)
+        .find(
+          {
+            _id: { $in: [...new Set(candidates.map((c) => c.bankId))].map((h) => new ObjectId(h)) },
+          },
+          {
+            projection: Object.fromEntries(
+              candidates.map((c) => [`bankSovereignEscrows.${c.id}`, 1])
+            ),
+          }
+        )
+        .toArray();
   const escrowed = (claim: BankSovereignClaim) =>
     banks.find((row) => String(row._id) === claim.bankId)?.bankSovereignEscrows?.[claim.id]
       ?.amountLocal ?? 0;
@@ -297,27 +450,43 @@ async function fundBankMaturityClaims(
   if (unfunded.length === 0) return null;
   // A funding attempt a crash left half-applied is finished first; the sweep
   // resumes it under the same prefix, and opening another would double fund.
-  const open = await bankMoneyMovesCollection<{ _id: string }>(db).countDocuments({
-    $or: unfunded.map((claim) => ({ _id: { $regex: `^${escapeRegex(claim.id)}:funding:` } })),
-    status: "partial",
-  });
-  if (open > 0) return null;
+  if (input.maturityWave?.partialBankFundingClaimIds) {
+    if (unfunded.some((claim) => input.maturityWave!.partialBankFundingClaimIds!.has(claim.id)))
+      return null;
+  } else {
+    const open = await bankMoneyMovesCollection<{ _id: string }>(db).countDocuments({
+      $or: unfunded.map((claim) => ({
+        _id: { $gte: `${claim.id}:funding:`, $lt: `${claim.id}:funding;` },
+      })),
+      status: "partial",
+    });
+    if (open > 0) return null;
+  }
   for (const claim of unfunded) await ensureClaimEscrowSlot(db, claim);
 
   const needLocal = unfunded.reduce((sum, claim) => sum + claim.amountLocal, 0);
-  const resetRow = input.resetTarget
-    ? await resetNationalTreasuriesCollection<ResetNationalTreasurySnapshot>(db).findOne(
-        input.resetTarget.filter,
-        { projection: { cash: 1 } }
-      )
-    : null;
-  const cash = input.resetTarget ? (resetRow?.cash ?? 0) : (budget.treasuryCashLocal ?? 0);
+  let cash: number;
+  if (input.resetTarget) {
+    if (countryPrefetch?.resetCash !== undefined && countryPrefetch.resetCash !== null) {
+      cash = countryPrefetch.resetCash;
+    } else {
+      const resetRow = await resetNationalTreasuriesCollection<ResetNationalTreasurySnapshot>(
+        db
+      ).findOne(input.resetTarget.filter, { projection: { cash: 1 } });
+      cash = resetRow?.cash ?? 0;
+    }
+  } else {
+    cash = budget.treasuryCashLocal ?? 0;
+  }
   if (cash >= needLocal) {
     for (const claim of unfunded) {
       const transition = maturityPassEscrowFunding(claim, budgetId, turn, input.resetTarget);
-      const settled = await settleTransition(db, transition);
+      let settled = await settleTransition(db, transition);
       if (settled.status === "partial" || (settled.status === "replayed" && settled.error))
-        await resumeSettlement(db, transition.key);
+        settled = { ...settled, ...(await resumeSettlement(db, transition.key)) };
+      if (settled.status === "partial") {
+        input.maturityWave?.partialBankFundingClaimIds?.add(claim.id);
+      }
     }
   } else {
     const funding = unfunded.map((claim) =>
@@ -359,20 +528,17 @@ async function fundBankMaturityClaims(
     });
     if (refunded.status === "refused") return null;
   }
-  return federalBudgetCollection(db).findOne(
+  const refreshed = await federalBudgetCollection(db).findOne(
     { _id: budgetId },
-    {
-      projection: {
-        _id: 1,
-        countryId: 1,
-        bankSovereignClaims: 1,
-        treasuryCashLocal: 1,
-        treasuryBalance: 1,
-      },
-    }
+    { projection: CLAIM_BUDGET_PROJECTION }
   );
-}
-
-function escapeRegex(value: string): string {
-  return value.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
+  if (countryPrefetch) {
+    countryPrefetch.budget = refreshed;
+    countryPrefetch.cashStale = false;
+    countryPrefetch.resetCash = undefined;
+    countryPrefetch.bondsById?.delete(bondIdHex);
+    countryPrefetch.banksById = undefined;
+    countryPrefetch.prefetchedClaimIds = undefined;
+  }
+  return refreshed;
 }

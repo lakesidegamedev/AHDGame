@@ -53,6 +53,7 @@ export async function releaseSubsidiary(
         subsidiaryFormalizedAtTurn: "",
         parentDividendFloorPct: "",
         parentDividendFloorSetByCorpId: "",
+        parentAutoFund: "",
         groupDirection: "",
         groupReceiving: "",
       },
