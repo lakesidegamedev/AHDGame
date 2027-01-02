@@ -18,10 +18,14 @@
  */
 
 import * as Sentry from "@sentry/nextjs";
-import type { Db, Document, Filter, ObjectId } from "mongodb";
+import type { AnyBulkWriteOperation, Db, Document, Filter, ObjectId } from "mongodb";
 import type { Corporation } from "@/lib/db/types/corporation";
-import { type MoneyMoveRecordLeg } from "@/lib/banking/moneyMove";
-import { resumeSettlement, unfinishedSettlementFilter } from "@/lib/banking/settlementJournal";
+import {
+  type MoneyMoveRecord,
+  type MoneyMoveRecordLeg,
+  type MoneyMoveStatus,
+} from "@/lib/banking/moneyMove";
+import { resumeSettlement } from "@/lib/banking/settlementJournal";
 import { resolveFailedBankDepositors } from "@/lib/banking/insurance";
 import { revokeCharter } from "@/lib/banking/charter";
 import { countBankingEvent, recordBankingStage } from "@/lib/banking/telemetry";
@@ -52,20 +56,72 @@ export interface BankingRecoverySummary {
   estatesStillResolving: Array<{ bankId: string; claimedTurn: number; error: string }>;
 }
 
+export interface BankingRecoveryOptions {
+  /** Skip non-authoritative turn backoff scheduling (for manual operator runs). */
+  ignoreBackoff?: boolean;
+}
+
 const MAX_RECORDS_PER_PASS = 200;
 /** Above this many unapplied legs, leave target checking to the resume itself. */
 const MAX_PREFLIGHT_LEGS = 1_000;
+const MAX_RECOVERY_BACKOFF_TURNS = 16;
 
 interface UnfinishedMoveRow {
   _id: string;
   kind: string;
   turn?: number;
-  status: string;
+  status: MoneyMoveStatus;
+  createdAt?: Date;
+  ackRevision?: number;
   legs?: MoneyMoveRecordLeg[];
+  genericMoneyMoveVersion?: number;
+  moneyMoveBindingError?: string;
+  batchIndependentDebits?: boolean;
   atomicDocument?: unknown;
   legacyInterestBatch?: unknown;
   locSettlement?: unknown;
   treasuryReserveTransfer?: unknown;
+  recoveryAttempts?: number;
+  nextRecoveryTurn?: number;
+}
+
+const UNFINISHED_MOVE_PROJECTION = {
+  kind: 1,
+  turn: 1,
+  status: 1,
+  createdAt: 1,
+  ackRevision: 1,
+  legs: 1,
+  genericMoneyMoveVersion: 1,
+  moneyMoveBindingError: 1,
+  batchIndependentDebits: 1,
+  atomicDocument: 1,
+  legacyInterestBatch: 1,
+  locSettlement: 1,
+  treasuryReserveTransfer: 1,
+  recoveryAttempts: 1,
+  nextRecoveryTurn: 1,
+} as const;
+
+function recoveryBackoffTurns(attempts: number): number {
+  return Math.min(MAX_RECOVERY_BACKOFF_TURNS, 2 ** Math.max(0, attempts - 1));
+}
+
+type BackoffDoc = Document & { _id: string };
+
+function buildRecoveryBackoffOp(
+  key: string,
+  turn: number,
+  priorAttempts: number | undefined
+): AnyBulkWriteOperation<BackoffDoc> {
+  const attempts = Math.max(0, priorAttempts ?? 0) + 1;
+  const nextRecoveryTurn = turn + recoveryBackoffTurns(attempts);
+  return {
+    updateOne: {
+      filter: { _id: key, projectionsCompletedAt: { $exists: false } },
+      update: { $set: { recoveryAttempts: attempts, nextRecoveryTurn } },
+    },
+  };
 }
 
 function targetIdentity(id: unknown): string {
@@ -73,41 +129,52 @@ function targetIdentity(id: unknown): string {
 }
 
 /**
- * The targets of every leg that has not landed, checked in one query per
- * collection. A payout whose recipient was deleted can never be resumed:
- * retrying it walks the whole leg list again on every turn (the live world
- * carries several 120-170 leg sovereign payouts), reads the journal once per
- * leg and then stops at the same missing target. Checking first costs one
- * record read plus a handful of `$in` queries, and leaves the record exactly
- * as partial as it already was.
- *
- * Returns [] when the resume should be attempted, including for legs whose
- * target was not recorded (older records) or that are mint/burn legs.
+ * Checks unapplied non-mint/burn leg targets across all candidate records with
+ * one `$in` query per target collection. Missing recipients cannot resume, so
+ * deferring them avoids re-reading multi-leg journals on every banking turn.
  */
-async function missingSettlementTargets(
+async function missingSettlementTargetsByRecord(
   db: Db,
-  legs: MoneyMoveRecordLeg[]
-): Promise<Array<{ index: number; collection: string; id: unknown }>> {
-  const wanted = new Map<string, Array<{ index: number; id: unknown }>>();
-  legs.forEach((leg, index) => {
-    if (leg.applied) return;
-    if (leg.kind === "mint" || leg.kind === "burn") return;
-    if (!leg.collection || !leg.filter || leg.filter._id === undefined) return;
-    const rows = wanted.get(leg.collection) ?? [];
-    rows.push({ index, id: leg.filter._id });
-    wanted.set(leg.collection, rows);
+  records: ReadonlyArray<{ eligible: boolean; legs?: MoneyMoveRecordLeg[] }>
+): Promise<Array<Array<{ index: number; collection: string; id: unknown }>>> {
+  const perRecord: Array<Array<{ index: number; collection: string; id: unknown }>> = records.map(
+    () => []
+  );
+  const byCollection = new Map<string, Map<string, unknown>>();
+  records.forEach((record, recordIndex) => {
+    if (!record.eligible || !record.legs?.length || record.legs.length > MAX_PREFLIGHT_LEGS) return;
+    const refs: Array<{ index: number; collection: string; id: unknown }> = [];
+    record.legs.forEach((leg, legIndex) => {
+      if (leg.applied) return;
+      if (leg.kind === "mint" || leg.kind === "burn") return;
+      if (!leg.collection || !leg.filter || leg.filter._id === undefined) return;
+      refs.push({ index: legIndex, collection: leg.collection, id: leg.filter._id });
+    });
+    if (refs.length === 0) return;
+    perRecord[recordIndex] = refs;
+    for (const ref of refs) {
+      const ids = byCollection.get(ref.collection) ?? new Map<string, unknown>();
+      const key = targetIdentity(ref.id);
+      if (!ids.has(key)) ids.set(key, ref.id);
+      byCollection.set(ref.collection, ids);
+    }
   });
+  if (byCollection.size === 0) return perRecord;
 
-  const checked = await Promise.all(
-    [...wanted].map(async ([collection, rows]) => {
-      if (rows.length > MAX_PREFLIGHT_LEGS) return [];
-      const present = await existingTargetIds(db, collection, rows);
-      return rows
-        .filter((row) => !present.has(targetIdentity(row.id)))
-        .map((row) => ({ ...row, collection }));
+  const existingByCollection = new Map<string, Set<string>>();
+  await Promise.all(
+    [...byCollection].map(async ([collection, ids]) => {
+      const present = await existingTargetIds(
+        db,
+        collection,
+        [...ids.values()].map((id) => ({ id }))
+      );
+      existingByCollection.set(collection, present);
     })
   );
-  return checked.flat();
+  return perRecord.map((refs) =>
+    refs.filter((ref) => !existingByCollection.get(ref.collection)?.has(targetIdentity(ref.id)))
+  );
 }
 
 async function existingTargetIds(
@@ -124,6 +191,26 @@ async function existingTargetIds(
   return new Set(found.map((row) => targetIdentity(row._id)));
 }
 
+function toPreloadedMoveRecord(row: UnfinishedMoveRow): MoneyMoveRecord | undefined {
+  if (!row.legs) return undefined;
+  return {
+    _id: row._id,
+    kind: row.kind,
+    turn: row.turn,
+    status: row.status,
+    ackRevision: row.ackRevision,
+    legs: row.legs,
+    genericMoneyMoveVersion: row.genericMoneyMoveVersion,
+    moneyMoveBindingError: row.moneyMoveBindingError,
+    batchIndependentDebits: row.batchIndependentDebits,
+    atomicDocument: row.atomicDocument,
+    legacyInterestBatch: row.legacyInterestBatch,
+    locSettlement: row.locSettlement,
+    treasuryReserveTransfer: row.treasuryReserveTransfer,
+    createdAt: row.createdAt ?? new Date(0),
+  };
+}
+
 /**
  * Finish what earlier turns left unfinished. `turn` is the in-flight turn:
  * only records and claims from turns BEFORE it are touched, because one from
@@ -132,7 +219,8 @@ async function existingTargetIds(
 export async function recoverBankingSettlements(
   db: Db,
   turn: number,
-  preloadedPolicy?: BankingPolicySnapshot
+  preloadedPolicy?: BankingPolicySnapshot,
+  options?: BankingRecoveryOptions
 ): Promise<BankingRecoverySummary> {
   const started = Date.now();
   const summary: BankingRecoverySummary = {
@@ -214,39 +302,65 @@ export async function recoverBankingSettlements(
     }
   }
 
-  const partial = await bankMoneyMovesCollection<UnfinishedMoveRow>(db)
-    .find(
-      { ...unfinishedSettlementFilter(), turn: { $lt: turn } },
-      {
-        projection: {
-          kind: 1,
-          turn: 1,
-          status: 1,
-          legs: 1,
-          atomicDocument: 1,
-          legacyInterestBatch: 1,
-          locSettlement: 1,
-          treasuryReserveTransfer: 1,
+  const moves = bankMoneyMovesCollection<UnfinishedMoveRow>(db);
+  const backoffFilter: Filter<UnfinishedMoveRow> = options?.ignoreBackoff
+    ? {}
+    : {
+        $or: [{ nextRecoveryTurn: { $exists: false } }, { nextRecoveryTurn: { $lte: turn } }],
+      };
+  const [partialRows, unprojectedRows] = await Promise.all([
+    moves
+      .find(
+        { status: "partial", turn: { $lt: turn }, ...backoffFilter },
+        { projection: UNFINISHED_MOVE_PROJECTION }
+      )
+      .sort({ createdAt: 1 })
+      .limit(MAX_RECORDS_PER_PASS)
+      .toArray(),
+    moves
+      .find(
+        {
+          status: "applied",
+          "projections.0": { $exists: true },
+          projectionsCompletedAt: { $exists: false },
+          turn: { $lt: turn },
+          ...backoffFilter,
         },
-      }
-    )
-    .sort({ createdAt: 1 })
-    .limit(MAX_RECORDS_PER_PASS)
-    .toArray();
-  const missingTargetsByRecord = await Promise.all(
+        { projection: UNFINISHED_MOVE_PROJECTION }
+      )
+      .sort({ createdAt: 1 })
+      .limit(MAX_RECORDS_PER_PASS)
+      .toArray(),
+  ]);
+  const seenMoves = new Set<string>();
+  const rowTime = (row: UnfinishedMoveRow) =>
+    row.createdAt instanceof Date ? row.createdAt.getTime() : 0;
+  const partial = [...partialRows, ...unprojectedRows]
+    .filter((row) => {
+      if (seenMoves.has(row._id)) return false;
+      seenMoves.add(row._id);
+      return true;
+    })
+    .sort((a, b) => rowTime(a) - rowTime(b))
+    .slice(0, MAX_RECORDS_PER_PASS);
+  const missingTargetsByRow = await missingSettlementTargetsByRecord(
+    db,
     partial.map((record) => {
-      if (estateKeys.has(record._id)) return [];
       const special =
         record.atomicDocument ||
         record.legacyInterestBatch ||
         record.locSettlement ||
         record.treasuryReserveTransfer;
-      return !special && record.legs?.length ? missingSettlementTargets(db, record.legs) : [];
+      return {
+        eligible: !estateKeys.has(record._id) && !special,
+        legs: record.legs,
+      };
     })
   );
+  const backoffOps: AnyBulkWriteOperation<BackoffDoc>[] = [];
   for (const [index, record] of partial.entries()) {
     if (estateKeys.has(record._id)) continue;
-    const missingTargets = missingTargetsByRecord[index]!;
+    const missingTargets = missingTargetsByRow[index]!;
     if (missingTargets.length > 0) {
       const first = missingTargets[0];
       summary.stillPartial.push({
@@ -257,6 +371,7 @@ export async function recoverBankingSettlements(
           `Settlement target ${first.collection}:${String(first.id)} for leg ${first.index} ` +
           `is missing; resume deferred until the target exists.`,
       });
+      backoffOps.push(buildRecoveryBackoffOp(record._id, turn, record.recoveryAttempts));
       continue;
     }
     // One record that cannot be resumed (a malformed plan, a guard that
@@ -264,7 +379,8 @@ export async function recoverBankingSettlements(
     // record, or the rest of the banking turn, from running.
     let result: Awaited<ReturnType<typeof resumeSettlement>>;
     try {
-      result = await resumeSettlement(db, record._id);
+      const preloaded = toPreloadedMoveRecord(record);
+      result = await resumeSettlement(db, record._id, preloaded ? { preloaded } : undefined);
     } catch (error) {
       Sentry.captureException(error, {
         tags: { phase: "bankingRecovery", settlementKind: record.kind },
@@ -276,6 +392,7 @@ export async function recoverBankingSettlements(
         turn: record.turn,
         error: error instanceof Error ? error.message : String(error),
       });
+      backoffOps.push(buildRecoveryBackoffOp(record._id, turn, record.recoveryAttempts));
       continue;
     }
     if (result.status === "applied" || result.status === "replayed") {
@@ -287,7 +404,11 @@ export async function recoverBankingSettlements(
         turn: record.turn,
         error: result.error ?? `settlement ${result.status}`,
       });
+      backoffOps.push(buildRecoveryBackoffOp(record._id, turn, record.recoveryAttempts));
     }
+  }
+  if (backoffOps.length > 0) {
+    await bankMoneyMovesCollection<BackoffDoc>(db).bulkWrite(backoffOps, { ordered: false });
   }
 
   if (claimed.length > 0 || partial.length > 0) {

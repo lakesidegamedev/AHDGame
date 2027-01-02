@@ -157,13 +157,13 @@ export async function prepareProjectionBatches(
   db: Db,
   key: string,
   records: readonly ProjectionRecord[],
-  constructionLoans?: LoanProjectionBatch
+  loanBatch?: LoanProjectionBatch
 ): Promise<Map<number, ProjectionBatch>> {
   const runs = new Map<number, { collection: BatchCollection; ids: TargetId[] }>();
   const byCollection = new Map<BatchCollection, Map<string, TargetId>>();
   for (let start = 0; start < records.length;) {
     const collection = records[start].projection.collection;
-    if (collection !== "bonds" && !(constructionLoans && collection === "bankLoans")) {
+    if (collection !== "bonds" && !(loanBatch && collection === "bankLoans")) {
       start++;
       continue;
     }
@@ -195,8 +195,8 @@ export async function prepareProjectionBatches(
   const snapshots = new Map(
     await Promise.all(
       [...byCollection].map(async ([collection, ids]) => {
-        if (collection === "bankLoans" && constructionLoans)
-          return [collection, constructionLoans.targets] as const;
+        if (collection === "bankLoans" && loanBatch)
+          return [collection, loanBatch.targets] as const;
         const rows = await readBatchTargets(db, collection, [...ids.values()]);
         return [collection, new Map(rows.map((row) => [targetKey(row._id), row]))] as const;
       })

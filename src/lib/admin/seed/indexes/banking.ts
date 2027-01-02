@@ -8,7 +8,12 @@ import { ensureIndex } from "./helpers";
 import { MONEY_MOVE_COLLECTION } from "@/lib/banking/moneyMove";
 import { SOVEREIGN_COUPON_CLAIMS_COLLECTION } from "@/lib/banking/fundedSovereignCoupons";
 import { POLITICAL_MEDIA_ORDER_INDEXES } from "@/lib/politicalMedia/indexes";
-import { BANK_MONEY_MOVE_OPEN_INDEX } from "@/lib/banking/bankMoneyMoveIndexes";
+import {
+  BANK_MONEY_MOVE_OPEN_CREATED_AT_TURN_INDEX,
+  BANK_MONEY_MOVE_OPEN_INDEX,
+  BANK_MONEY_MOVE_UNPROJECTED_APPLIED_INDEX,
+  CORPORATIONS_RESOLUTION_CLAIMED_INDEX,
+} from "@/lib/banking/bankMoneyMoveIndexes";
 
 export const BANK_TREASURY_TRADES_INDEX = {
   collection: "bankTreasuryTrades",
@@ -82,6 +87,13 @@ export async function seedBankingIndexes(db: Db, log: (msg: string) => void) {
     BANK_MONEY_MOVE_OPEN_INDEX.options,
     log
   );
+  await ensureIndex(
+    db,
+    BANK_MONEY_MOVE_OPEN_CREATED_AT_TURN_INDEX.collection,
+    BANK_MONEY_MOVE_OPEN_CREATED_AT_TURN_INDEX.keys,
+    BANK_MONEY_MOVE_OPEN_CREATED_AT_TURN_INDEX.options,
+    log
+  );
 
   // Settlement recovery and the LOC/arrears/coupon turn paths ask for "the
   // unfinished moves under this key prefix". Leading with status bounds that
@@ -100,12 +112,9 @@ export async function seedBankingIndexes(db: Db, log: (msg: string) => void) {
   // turn. The status index cannot narrow it; this makes it one null bound.
   await ensureIndex(
     db,
-    MONEY_MOVE_COLLECTION,
-    { projectionsCompletedAt: 1, createdAt: 1 },
-    {
-      name: "bankMoneyMoves_unprojected_applied",
-      partialFilterExpression: { status: "applied", "projections.0": { $exists: true } },
-    },
+    BANK_MONEY_MOVE_UNPROJECTED_APPLIED_INDEX.collection,
+    BANK_MONEY_MOVE_UNPROJECTED_APPLIED_INDEX.keys,
+    BANK_MONEY_MOVE_UNPROJECTED_APPLIED_INDEX.options,
     log
   );
 
@@ -206,6 +215,13 @@ export async function seedBankingIndexes(db: Db, log: (msg: string) => void) {
     "corporations",
     { "bankCharter.status": 1 },
     { name: "corporations_bankCharter_status", background: true, sparse: true },
+    log
+  );
+  await ensureIndex(
+    db,
+    CORPORATIONS_RESOLUTION_CLAIMED_INDEX.collection,
+    CORPORATIONS_RESOLUTION_CLAIMED_INDEX.keys,
+    CORPORATIONS_RESOLUTION_CLAIMED_INDEX.options,
     log
   );
 
