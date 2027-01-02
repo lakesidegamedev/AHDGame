@@ -79,6 +79,11 @@ describe("capture rules", () => {
       expect(planCollectionCopy(name, 10, 500)).toEqual({ mode: "skip", reason: "private" });
   });
 
+  it("never copies player mail, sign-in links or device and agent keys", () => {
+    for (const name of ["playerMail", "nativePushDevices", "agent_tokens", "identityLinks"])
+      expect(planCollectionCopy(name, 10, 500)).toEqual({ mode: "skip", reason: "private" });
+  });
+
   it("copies state whole and long history as a recent window", () => {
     expect(planCollectionCopy("corporateSectors", 200e6, 500)).toEqual({ mode: "whole" });
     expect(planCollectionCopy("corporationHistory", 4e9, 500)).toEqual({
