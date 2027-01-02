@@ -34,6 +34,8 @@ export interface PolicyRecordResponse {
   weightedEffects?: WeightedPolicyEffect[];
   /** Human-readable summary for non-policy records like tariffs */
   detailText?: string | null;
+  /** Direct game-rule lever note for standing reset laws (freight, monopoly, wage floor, readiness, L54). */
+  leverNote?: string | null;
   tariffRate?: number | null;
   tariffScopeType?: Tariff["scopeType"] | null;
   subsidyScope?: Subsidy["scope"] | null;

@@ -1,13 +1,22 @@
 "use client";
 
 import { useState } from "react";
+import { useCountryCurrencyPrefix } from "@/hooks/useCountryCurrency";
 import { BillProvisionDisplay, METRIC_NAMES } from "@/lib/legislature/dto/stateLegislature";
 import { getMetricDefinition } from "@/lib/constants/metricDefinitions";
 import { MIRROR_CONTROLLED_METRIC_IDS } from "@/lib/metricEngine/fiscalMirror";
 import type { MetricCategoryId } from "@/lib/db/types/stateMetrics";
 
-export function BillEffectsSection({ provisions }: { provisions: BillProvisionDisplay[] }) {
+export function BillEffectsSection({
+  provisions,
+  countryId,
+}: {
+  provisions: BillProvisionDisplay[];
+  countryId?: string;
+}) {
   const [open, setOpen] = useState(false);
+  const currencyPrefix = useCountryCurrencyPrefix();
+  const prefix = countryId ? currencyPrefix(countryId) : "$";
 
   // Aggregate all metric effects across provisions
   const allMetricEffects: { name: string; direction: "up" | "down"; isGood: boolean }[] = [];
@@ -107,7 +116,10 @@ export function BillEffectsSection({ provisions }: { provisions: BillProvisionDi
             <div className="text-body-sm text-muted">
               <span className="font-medium text-foreground/80">Cost: </span>
               {totalCostPerCapita > 0 && (
-                <span>${totalCostPerCapita.toLocaleString("en-US")}/person/yr</span>
+                <span>
+                  {prefix}
+                  {totalCostPerCapita.toLocaleString("en-US")}/person/yr
+                </span>
               )}
               {hasGdpMultiplier && <span className="ml-1 text-muted/70">(scales with GDP)</span>}
             </div>

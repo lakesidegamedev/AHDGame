@@ -634,15 +634,11 @@ export function renderLegacyProposeLegislationModalView(
                           }
                           const explanation =
                             selectedOption?.explanation ?? lt.explanation ?? lt.description;
-                          return (
-                            <>
-                              {explanation ? (
-                                <p className="text-body-sm italic text-muted/80">{explanation}</p>
-                              ) : null}
-                              <MinimumWageFloorNote kaitz={selectedOption?.wageFloorKaitz} />
-                            </>
-                          );
+                          return explanation ? (
+                            <p className="text-body-sm italic text-muted/80">{explanation}</p>
+                          ) : null;
                         })()}
+                        <MinimumWageFloorNote kaitz={selectedOption?.wageFloorKaitz} />
                         {/* New-gen laws: Current law → Proposed comparison with
                             per-level fiscal estimates + metric deltas vs enacted. */}
                         <LawProvisionComparison

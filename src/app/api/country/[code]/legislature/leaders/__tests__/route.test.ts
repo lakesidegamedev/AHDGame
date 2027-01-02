@@ -828,3 +828,252 @@ describe("Canadian NPC leadership", () => {
     });
   });
 });
+
+describe("GET /api/country/[code]/legislature/leaders (reformed-presidential CA)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("reports the seated President as head of government and reads the opposition against the President's party", async () => {
+    const presidentId = new ObjectId();
+    const oppositionId = new ObjectId();
+    const presidentChar = {
+      _id: presidentId,
+      name: "Grace Santos",
+      party: "5",
+      sequentialId: 20481,
+      currentOffice: { type: "president" },
+      updatedAt: new Date("2048-01-20"),
+    };
+    const oppositionChar = {
+      _id: oppositionId,
+      name: "Thomas Bell",
+      party: "2",
+      sequentialId: 20482,
+      currentOffice: { type: "commons", state: "ON" },
+      updatedAt: new Date("2048-02-01"),
+    };
+    const parties = [
+      {
+        _id: "party-5",
+        sequentialId: 5,
+        countryId: "CA",
+        name: "National Unity",
+        chairId: presidentId,
+        viceChairId: null,
+      },
+      {
+        _id: "party-2",
+        sequentialId: 2,
+        countryId: "CA",
+        name: "Reform Conservatives",
+        chairId: oppositionId,
+        viceChairId: null,
+      },
+    ];
+
+    const { getDb } = await import("@/lib/mongodb");
+    const mockDb = {
+      collection: vi.fn((name: string) => {
+        if (name === "countryState") {
+          return {
+            findOne: vi.fn().mockResolvedValue({ _id: "CA", governmentType: "presidential" }),
+          };
+        }
+        if (name === "electedOfficials") {
+          return {
+            findOne: vi.fn().mockImplementation((query: any) =>
+              query.officeType === "president"
+                ? Promise.resolve({
+                    _id: new ObjectId(),
+                    countryId: "CA",
+                    officeType: "president",
+                    characterId: presidentId,
+                    electedAt: new Date("2048-01-20"),
+                  })
+                : Promise.resolve(null)
+            ),
+            find: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
+          };
+        }
+        if (name === "characters") {
+          return {
+            findOne: vi.fn().mockImplementation((query: any) => {
+              if (query._id?.toString() === presidentId.toString())
+                return Promise.resolve(presidentChar);
+              if (query._id?.toString() === oppositionId.toString())
+                return Promise.resolve(oppositionChar);
+              return Promise.resolve(null);
+            }),
+          };
+        }
+        if (name === "politicalParties") {
+          return {
+            findOne: vi
+              .fn()
+              .mockImplementation((query: any) =>
+                Promise.resolve(
+                  parties.find(
+                    (p) => p.sequentialId === query.sequentialId && p.countryId === "CA"
+                  ) ?? null
+                )
+              ),
+            find: vi.fn().mockImplementation((query: any) => {
+              const requested = query.sequentialId?.$in as number[] | undefined;
+              const rows = requested
+                ? parties.filter((p) => requested.includes(p.sequentialId))
+                : parties;
+              return { toArray: vi.fn().mockResolvedValue(rows) };
+            }),
+          };
+        }
+        if (name === "governmentFormations") {
+          return {
+            // The monarchy-era formation: no Prime Minister any more, but the
+            // Commons seats still decide who leads the opposition.
+            findOne: vi.fn().mockResolvedValue({
+              _id: "CA",
+              countryId: "CA",
+              pmCharacterId: null,
+              governingPartyId: null,
+              seatsByParty: { "5": 120, "2": 90 },
+              totalSeats: 265,
+            }),
+          };
+        }
+        return {
+          findOne: vi.fn().mockResolvedValue(null),
+          find: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
+        };
+      }),
+    };
+    vi.mocked(getDb).mockResolvedValue(mockDb as unknown as Db);
+
+    const { GET } = await import("@/app/api/country/[code]/legislature/leaders/route");
+    const response = await GET(new Request("http://localhost/api/country/ca/legislature/leaders"), {
+      params: Promise.resolve({ code: "ca" }),
+    });
+
+    expect(response.status).toBe(200);
+    const data = await response.json();
+
+    // The route reports the live system.
+    expect(data.governmentType).toBe("presidential");
+    expect(data.headOfGovernmentTitle).toBe("President");
+    expect(data.primeMinister).toMatchObject({
+      characterId: presidentId.toString(),
+      isNPP: false,
+      characterName: "Grace Santos",
+      party: "National Unity",
+    });
+    // The President's own party is the governing party, so the opposition
+    // leader is the chair of the largest OTHER party, not the President.
+    expect(data.oppositionLeader).toMatchObject({
+      characterId: oppositionId.toString(),
+      isNPP: false,
+      characterName: "Thomas Bell",
+      party: "Reform Conservatives",
+    });
+  });
+
+  it("falls back to the plurality exclusion when the President holds no party", async () => {
+    const presidentId = new ObjectId();
+    const pluralityChairId = new ObjectId();
+    const parties = [
+      {
+        _id: "party-1",
+        sequentialId: 1,
+        countryId: "CA",
+        name: "Sovereign Canada",
+        chairId: pluralityChairId,
+        viceChairId: null,
+      },
+    ];
+
+    const { getDb } = await import("@/lib/mongodb");
+    const mockDb = {
+      collection: vi.fn((name: string) => {
+        if (name === "countryState") {
+          return {
+            findOne: vi.fn().mockResolvedValue({ _id: "CA", governmentType: "presidential" }),
+          };
+        }
+        if (name === "electedOfficials") {
+          return {
+            findOne: vi.fn().mockResolvedValue({
+              _id: new ObjectId(),
+              countryId: "CA",
+              officeType: "president",
+              characterId: presidentId,
+              electedAt: new Date("2048-01-20"),
+            }),
+            find: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
+          };
+        }
+        if (name === "characters") {
+          return {
+            findOne: vi.fn().mockImplementation((query: any) => {
+              if (query._id?.toString() === presidentId.toString())
+                return Promise.resolve({
+                  _id: presidentId,
+                  name: "Grace Santos",
+                  party: undefined,
+                  currentOffice: { type: "president" },
+                  updatedAt: new Date("2048-01-20"),
+                });
+              if (query._id?.toString() === pluralityChairId.toString())
+                return Promise.resolve({
+                  _id: pluralityChairId,
+                  name: "Marie Fontaine",
+                  party: "1",
+                  currentOffice: { type: "commons" },
+                  updatedAt: new Date("2048-02-02"),
+                });
+              return Promise.resolve(null);
+            }),
+          };
+        }
+        if (name === "politicalParties") {
+          return {
+            findOne: vi
+              .fn()
+              .mockImplementation((query: any) =>
+                Promise.resolve(parties.find((p) => p.sequentialId === query.sequentialId) ?? null)
+              ),
+            find: vi.fn().mockImplementation(() => ({
+              toArray: vi.fn().mockResolvedValue(parties),
+            })),
+          };
+        }
+        if (name === "governmentFormations") {
+          return {
+            findOne: vi.fn().mockResolvedValue({
+              _id: "CA",
+              countryId: "CA",
+              pmCharacterId: null,
+              seatsByParty: { "1": 140, "2": 60 },
+              totalSeats: 265,
+            }),
+          };
+        }
+        return {
+          findOne: vi.fn().mockResolvedValue(null),
+          find: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
+        };
+      }),
+    };
+    vi.mocked(getDb).mockResolvedValue(mockDb as unknown as Db);
+
+    const { GET } = await import("@/app/api/country/[code]/legislature/leaders/route");
+    const response = await GET(new Request("http://localhost/api/country/ca/legislature/leaders"), {
+      params: Promise.resolve({ code: "ca" }),
+    });
+
+    expect(response.status).toBe(200);
+    const data = await response.json();
+    // An independent President governs no party, so every party is measured
+    // as opposition and the largest one's chair leads it.
+    expect(data.primeMinister).toMatchObject({ characterName: "Grace Santos", party: null });
+    expect(data.oppositionLeader).toMatchObject({ characterName: "Marie Fontaine" });
+  });
+});
