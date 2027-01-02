@@ -164,7 +164,7 @@ export interface SectorRedistributionResult {
   totalCollected: number;
   /** Total credit paid out to active <25% challengers (always <= totalCollected). */
   totalDistributed: number;
-  /** Unspent remainder (e.g. if no eligible challengers exist; sinks cleanly, zero mint). */
+  /** What the challengers' caps leave over. The Treasury receives the charge net of payouts. */
   unspentRemainder: number;
   /** Per-sector surcharge paid (positive = cost). */
   surchargeBySectorId: Map<string, number>;

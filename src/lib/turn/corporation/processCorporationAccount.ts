@@ -1,3 +1,4 @@
+import { addMonopolyCharge } from "@/lib/corporations/rules/monopolyChargeReceipts";
 import { sectorIdHex } from "./sectorTurnSharedCache";
 import { operatingMethodId } from "@/lib/corporations/rules/methodAdoption";
 import type { OperatingSectorType } from "@/lib/constants/corporationsTables";
@@ -259,6 +260,12 @@ function prepareProcessCorporationAccount(
     corpSubsidyReceived += r.fundedSubsidyReceived ?? 0;
     // Only what the site's saved results show is paid, so the screen adds up.
     corpRivalPayout += fundedResult?.fundedRivalPayout ?? 0;
+    if (fundedResult)
+      addMonopolyCharge(context.monopolyChargeByCountry, {
+        countryId: r.countryId,
+        effects: fundedResult.fundedRevenueEffects,
+        rivalPayout: fundedResult.fundedRivalPayout,
+      });
     // Weight worker morale (wageLevel) by sector revenue for the R&D factor.
     corpWageWeighted += r.hourlyRevenue * (sector.wageLevel ?? 1);
     corpWageWeight += r.hourlyRevenue;
