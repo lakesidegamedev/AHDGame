@@ -1,0 +1,16 @@
+[package]
+name = "economy-model"
+version = "0.1.0"
+edition = "2021"
+
+# Stands apart from the game's own Rust, so building the game never builds this.
+[workspace]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
