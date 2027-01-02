@@ -56,6 +56,24 @@ export function chooseSeedExtractionSite(
   return rankSeedExtractionSites(regions)[0] ?? null;
 }
 
+export function supportedDailyRevenueForStrategy(
+  resources: Partial<Record<ExtractableResource, number>> | null | undefined,
+  strategyId: string
+): number | null {
+  if (!resources) return null;
+  const strategy = SECTOR_STRATEGIES.extraction.find((row) => row.id === strategyId);
+  if (!strategy || !isUngatedStrategy(strategy)) return null;
+  const ceilings = Object.entries(strategy.supply)
+    .filter(([, rate]) => rate > 0)
+    .map(([key, rate]) => {
+      const resource = key as ExtractableResource;
+      return ((resources[resource] ?? 0) * COMMODITY_BASE_PRICES[resource]) / rate;
+    });
+  if (ceilings.length === 0) return null;
+  const supported = Math.min(...ceilings);
+  return Number.isFinite(supported) && supported > 0 ? supported : null;
+}
+
 /**
  * Valid focused ungated extraction strategy IDs a single region's deposits
  * can support, ordered descending by supported daily revenue.

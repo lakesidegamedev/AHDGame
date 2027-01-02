@@ -20,6 +20,7 @@ import {
   chooseSeedExtractionSite,
   rankDistinctExtractionStrategiesInState,
   rankSeedExtractionSites,
+  supportedDailyRevenueForStrategy,
 } from "@/lib/extraction/rules/seedPlacement";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import type { Corporation } from "@/lib/db/types/corporation";
@@ -257,19 +258,25 @@ export async function seedNppCorporations(
                   targetCount: profile.sectorCount,
                   allowedRegionIds: candidatePool,
                 });
-                const maxRevenue =
-                  (site.supportedDailyRevenue / getEraUnitScale(preset)) *
-                  SEED_EXTRACTION_DEPOSIT_REVENUE_SHARE;
+                const stateResources = resourceRows.find(
+                  (r) => r.stateId === site.stateId
+                )?.resources;
                 const singleRegionStrategies =
                   rpActive && candidatePool.length === 1
-                    ? rankDistinctExtractionStrategiesInState(
-                        resourceRows.find((r) => r.stateId === site.stateId)?.resources
-                      )
+                    ? rankDistinctExtractionStrategiesInState(stateResources)
                     : [];
                 const diversifiedStrategy =
                   singleRegionStrategies.length > 0
                     ? singleRegionStrategies[(present + i) % singleRegionStrategies.length]
                     : undefined;
+                const selectedStrategy = diversifiedStrategy ?? site.strategyId;
+                const selectedSupportedRevenue =
+                  (diversifiedStrategy
+                    ? supportedDailyRevenueForStrategy(stateResources, diversifiedStrategy)
+                    : null) ?? site.supportedDailyRevenue;
+                const maxRevenue =
+                  (selectedSupportedRevenue / getEraUnitScale(preset)) *
+                  SEED_EXTRACTION_DEPOSIT_REVENUE_SHARE;
                 return {
                   headquartersState: site.stateId,
                   additionalSectorStates: siteStates.slice(1).filter((id) => {
@@ -284,7 +291,7 @@ export async function seedNppCorporations(
                   plantsPerSector: profile.plantsPerSector,
                   startingCapitalAnchor: profile.startingCapitalAnchor,
                   priceOpeningEarnings: true,
-                  initialStrategyId: diversifiedStrategy ?? site.strategyId,
+                  initialStrategyId: selectedStrategy,
                   maximumStartingRevenue: maxRevenue,
                 };
               }
