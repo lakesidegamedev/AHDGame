@@ -1,3 +1,4 @@
+import { indexById, resolveResidualWideBuyers, runAfterMarketSplit } from "./afterMarketSplit";
 import { createProductionOrderRouter } from "./productionOrderRouting";
 import { markTrustedPlainRows, MAX_INLINE_RECEIPT_ROWS } from "./receiptPlainRows";
 import { productionOrderOutcomes } from "./productionOrderOutcomes";
@@ -43,7 +44,6 @@ import { producerPlanningStop, type ProducerPlanningDiagnostics } from "./planni
 import { spilloverOrders } from "./spilloverRules";
 import { spilloverOrderOutcomes } from "./productionSpillover";
 import {
-  residualWideEconomyBuyers,
   wideEconomyFallbackOffers,
   wideEconomySales,
   withWideEconomyFills,
@@ -98,12 +98,6 @@ export {
   type ProducerInputReservation,
   type ProducerOperatingResult,
 } from "./productionPlan";
-
-function indexById<T extends { id: string }>(rows: readonly T[]): Map<string, T> {
-  const index = new Map<string, T>();
-  for (const row of rows) index.set(row.id, row);
-  return index;
-}
 
 export function advanceProducerEconomy(
   input: ProducerEconomyInput,
@@ -292,10 +286,8 @@ export function advanceProducerEconomy(
       expectedRevenue: (p.expectedUnitRevenue ?? 0) > 0 ? full * p.expectedUnitRevenue! : 0,
     };
   };
-  // A private company on the credit line may run past its cash: it buys the
-  // inputs with cash and owes the wages and site bills it cannot cover, up to
-  // its headroom (producerCreditRules). `inputReserve` is the cash kept back
-  // for those inputs; only companies that actually draw credit get one.
+  // Credit-line companies buy inputs with cash and defer uncovered wages/bills up to headroom.
+  // `inputReserve` holds cash back for those inputs only for companies drawing credit.
   const creditAccounts = new Set(input.credit?.accountIds ?? []);
   const notShrinkingSince = new Map<string, number>();
   for (const claim of prior.payables)
@@ -1264,43 +1256,74 @@ export function advanceProducerEconomy(
     const creditLikelyClean =
       (!reconcileStores && billedRunShare.size === 0) ||
       (reconcileStores && !lastStorePassCutCredit);
-    const settlement = clearFinalMarket(
-      hasFullSettlement ? trackCountryBooks : false,
-      hasFullSettlement,
-      creditLikelyClean,
+    const reuseStorePass =
       reconcileStores &&
-        storePassUnchanged &&
-        !lastStorePassCutCredit &&
-        (!hasFullSettlement || hasSpillover) &&
-        usePrepared
-    );
-    let { fullMarket: market, spillover } = settlement;
-    const wideBuyers = willHaveResidual
-      ? residualWideEconomyBuyers({
-          buyerLines: input.residualOrders ?? [],
-          plantOffers: offers,
-          offerResults: indexById(settlement.offers),
-          laneKey: laneKeyOf,
-          ...(skipWide ? { skip: skipWide } : {}),
-        })
-      : [];
-    if (wideBuyers.length > 0) {
-      consumerOrders = [...consumerOrders, ...wideBuyers];
-      if (preparedRef.current?.patchResidualOrdersOnly(wideBuyers)) preparedBuyers = consumerOrders;
-      const trialsBeforeResidual = trialRuns;
-      market = fullClearing(trackCountryBooks, true);
-      clock.lap("residualClearingMs");
-      addStageTiming(timings, "residualTrialRuns", trialRuns - trialsBeforeResidual);
-    } else if (!hasFullSettlement) {
-      if (spilloverUnits.size > 0) {
-        rebuildConsumerOrders();
-        ({ fullMarket: market, spillover } = clearFinalMarket(trackCountryBooks, true, true));
-      } else {
-        // Preview already ran spillover with no extra demand and clean credit.
-        const trialsBeforeFinal = trialRuns;
+      storePassUnchanged &&
+      !lastStorePassCutCredit &&
+      (!hasFullSettlement || hasSpillover) &&
+      usePrepared;
+    const splitReady =
+      willHaveResidual && !hasSpillover && !reuseStorePass && creditLikelyClean
+        ? preparedFor(consumerOrders)
+        : null;
+    let market: ReturnType<typeof settleProducerMarketOnHost> | undefined;
+    let spillover: { strandedSpend: number; extraRequested: number; recovered: number } | undefined;
+    let ranSplit = false;
+    let fallbackCreditClean = creditLikelyClean;
+    if (splitReady?.supportsAfterMarketSplit === true) {
+      const split = runAfterMarketSplit({
+        splitReady,
+        trackCountryBooks,
+        baseConsumerOrders: consumerOrders,
+        buyerLines: input.residualOrders ?? [],
+        offers,
+        ...(skipWide ? { skipWide } : {}),
+        hasInputCredit: Object.keys(inputCredit).length > 0,
+        finalCutCredit,
+        trialRuns,
+        lap: (name) => clock.lap(name),
+        timings,
+      });
+      trialRuns = split.trialRuns;
+      ranSplit = split.ran;
+      market = split.market;
+      consumerOrders = split.consumerOrders;
+      preparedBuyers = split.ran ? (split.preparedBuyers ?? preparedBuyers) : undefined;
+      if (!split.ran && split.creditCut) fallbackCreditClean = false;
+    }
+    if (!ranSplit) {
+      const settlement = clearFinalMarket(
+        hasFullSettlement ? trackCountryBooks : false,
+        hasFullSettlement,
+        fallbackCreditClean,
+        reuseStorePass
+      );
+      ({ fullMarket: market, spillover } = settlement);
+      const wideBuyers = resolveResidualWideBuyers({
+        willHaveResidual,
+        buyerLines: input.residualOrders ?? [],
+        offers,
+        offerResults: settlement.offers,
+        ...(skipWide ? { skipWide } : {}),
+      });
+      if (wideBuyers.length > 0) {
+        consumerOrders = [...consumerOrders, ...wideBuyers];
+        if (preparedRef.current?.patchResidualOrdersOnly(wideBuyers))
+          preparedBuyers = consumerOrders;
+        const trialsBeforeResidual = trialRuns;
         market = fullClearing(trackCountryBooks, true);
-        clock.lap("finalClearingMs");
-        addStageTiming(timings, "finalClearingTrialRuns", trialRuns - trialsBeforeFinal);
+        clock.lap("residualClearingMs");
+        addStageTiming(timings, "residualTrialRuns", trialRuns - trialsBeforeResidual);
+      } else if (!hasFullSettlement) {
+        if (spilloverUnits.size > 0) {
+          rebuildConsumerOrders();
+          ({ fullMarket: market, spillover } = clearFinalMarket(trackCountryBooks, true, true));
+        } else {
+          const trialsBeforeFinal = trialRuns;
+          market = fullClearing(trackCountryBooks, true);
+          clock.lap("finalClearingMs");
+          addStageTiming(timings, "finalClearingTrialRuns", trialRuns - trialsBeforeFinal);
+        }
       }
     }
     if (!market) throw new Error("Missing final producer market settlement");
