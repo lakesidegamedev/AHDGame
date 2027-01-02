@@ -19,6 +19,7 @@ import type { PathStep } from "./marketPath";
 import { availableGigabytes, connectLocal, ensureWorld } from "./prove";
 import { keepForecast, markedChanges, recordLines } from "./changeRecord";
 import { effectLines, effectsOf } from "./rules/changeRules";
+import { homeLines } from "./rules/homeRules";
 import { marketChangeSchema } from "./rules/marketChangeRules";
 import { laneCount, parseWorld } from "./rules/specRules";
 import { trustIn } from "./rules/trustRules";
@@ -130,6 +131,8 @@ export async function changeForecast(input: unknown, say: (message: string) => v
       `Each figure is the gap between the market with the change and the market without it. The first ${real === 1 ? "turn is" : `${real} turns are`} played in full by the game, and the rest is forecast.`,
       "",
       ...effectLines(effects, trust),
+      "",
+      ...homeLines(without, withIt),
       "",
       `The last column counts earlier calls of the same kind, size and distance, from ${played} ${played === 1 ? "change" : "changes"} played in full so far. Near 50% is a coin toss.`,
       "",

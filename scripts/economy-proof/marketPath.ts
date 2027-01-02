@@ -9,6 +9,7 @@ import { summarizeMarket } from "./marketSolve";
 import { marketInputOf, type MarketInput, type MarketResult, type MarketTurn } from "./marketTurn";
 import { nextBuildingOrders, type BasketOf } from "./rules/buildWorkRules";
 import { driftOf, fadedDrift, NO_DRIFT, type Drift, type PlantState } from "./rules/driftRules";
+import type { HomeTurn } from "./rules/homeRules";
 import { betweenMarkets, incomeTrend, nextOpening, type Till } from "./rules/moneyRules";
 import { growthFromBuilds, type BuildOrderRow } from "./rules/pathRules";
 import { summarizeTurn, type MarketBook } from "./rules/readingRules";
@@ -28,6 +29,18 @@ export interface PathStep {
   filled: Record<string, number>;
   /** The same figures a proof reads from a fully played turn. */
   metrics: Record<string, number>;
+  /** What families asked for and got, by country and then good. */
+  homes: HomeTurn["homes"];
+}
+
+function homesOf(result: MarketResult): PathStep["homes"] {
+  const homes: Record<string, Record<string, { asked: number; got: number }>> = {};
+  for (const row of result.countryBookAttribution ?? []) {
+    const asked = row.requestedBy.households ?? 0;
+    if (asked > 0)
+      (homes[row.countryId] ??= {})[row.commodity] = { asked, got: row.filledBy.households ?? 0 };
+  }
+  return homes;
 }
 
 /** Reads a solved market as if it were a played turn, so the two can be compared. */
@@ -245,6 +258,7 @@ export function followMarket(
           .map((name) => [name, Math.min(1, goods[name].delivered / goods[name].requested)])
       ),
       metrics: metricsOf(now, result),
+      homes: homesOf(result),
     };
     steps.push(step);
     onStep(step);
