@@ -92,6 +92,7 @@ vi.mock("@/lib/corporations/marketShare", () => ({
   fetchSectorMarketSharePercent: vi.fn().mockResolvedValue(0),
   fetchAttackerDefenderShares: vi.fn().mockResolvedValue({ attackerSharePercent: 0 }),
   fetchCorporationNationalSectorSharePercent: vi.fn().mockResolvedValue(0),
+  fetchCorporationNationalSectorSharesByCountry: vi.fn().mockResolvedValue(new Map()),
   // Crowded, so these cases price at the undiscounted dominance toll and the
   // hand-computed expectations below are unaffected by the density scaling.
   fetchSectorCompetitorCount: vi.fn().mockResolvedValue(DOMINANCE_DENSITY_CROWDED_COMPETITORS),
@@ -186,6 +187,7 @@ describe("buildCapacity — build", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     db = createMockDb();
+    db.collection("states");
     db.collection("corporations");
     db.collection("corporateSectors");
     db.collection("characters");
@@ -755,6 +757,7 @@ describe("buildCapacity — cancel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     db = createMockDb();
+    db.collection("states");
     db.collection("corporations");
     db.collection("corporateSectors");
     db.collection("characters");
@@ -850,6 +853,7 @@ describe("buildCapacity — mothball / reactivate", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     db = createMockDb();
+    db.collection("states");
     db.collection("corporations");
     db.collection("corporateSectors");
     db.collection("characters");

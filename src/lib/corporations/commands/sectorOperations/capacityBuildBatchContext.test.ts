@@ -4,6 +4,7 @@ import { createInMemoryDb } from "@/lib/test-utils/inMemoryDb";
 import type { CorporateSector, Corporation } from "@/lib/db/types/corporation";
 
 vi.mock("@/lib/corporations/marketShare", () => ({
+  fetchCorporationNationalSectorSharesByCountry: vi.fn().mockResolvedValue(new Map()),
   fetchSectorMarketSharePercent: vi.fn().mockResolvedValue(10),
   fetchCorporationNationalSectorSharePercent: vi.fn().mockResolvedValue(5),
   fetchSectorCompetitorCount: vi.fn().mockResolvedValue(10),

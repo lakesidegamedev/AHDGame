@@ -157,6 +157,17 @@
       }
     },
     "sectorInvestment": {
+      "expandLabour": {
+        "title": "Jobs and workers",
+        "jobsLabel": "New jobs at full staffing",
+        "jobsHint": "Workers the new {site} needs once it arrives. The crew follows the sector's production method.",
+        "jobseekersLabel": "Jobseekers in {state}",
+        "jobseekersHint": "Residents looking for work with a company. The wider workforce counts people already in other jobs.",
+        "demandLabel": "Jobs employers in {state} want",
+        "demandHint": "What every sector in the state is trying to hire. Above the jobseeker count, new jobs fill only partly.",
+        "tight": "Employers in {state} already want more workers than the state has. These jobs fill only partly at first, and your pay relative to other employers decides your share.",
+        "slack": "There are more jobseekers in {state} than the new {site} needs."
+      },
       "fundedFreight": {
         "title": "State freight",
         "turn": "{state} (T{turn})",

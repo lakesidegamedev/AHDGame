@@ -805,6 +805,8 @@ export interface CorporateSector {
     revenueEffects?: { key: string; label: string; amount: number }[];
     /** Funded market: government subsidy credited to the company, not sales revenue. Daily host-currency money. */
     subsidyReceived?: number;
+    /** Funded market: share of the monopoly charge paid to this smaller rival. Daily host-currency money. */
+    rivalPayout?: number;
     /** Funded market: management overhead inside `totalCost`, daily host-currency money. */
     managementOverhead?: number;
     /** Funded market: extra cost from state dominance inside `totalCost`, daily host-currency money. */

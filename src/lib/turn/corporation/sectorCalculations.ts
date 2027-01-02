@@ -1,3 +1,4 @@
+import { buildTurnSectorRedistribution } from "./turnSectorRedistribution";
 import type { SectorTaxAssessment } from "@/lib/corporations/rules/sectorTaxes";
 import type { UniversalTaxAccumulatorByCountry } from "./universalTaxTurn";
 import type { SettledProfitEntry } from "@/lib/market/producerMarket/rules/recentSettledProfit";
@@ -158,6 +159,8 @@ function prepareProcessSectors(
     privateBankingEnabled,
   };
 
+  // Every site books its payout with its other results, so the pool is built first.
+  lookups.sectorRedistribution = buildTurnSectorRedistribution(sectorTurnEnv);
   const internalSupplyResults = prepareInternalSupplySectorResults(sectorTurnEnv);
 
   const ceoSalaryPayments = new Map<string, Map<CurrencyCode, number>>();
