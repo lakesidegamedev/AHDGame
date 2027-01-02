@@ -16,6 +16,8 @@ export interface SharePriceParts {
   debt: number;
   earnings: number;
   growth: number;
+  /** Added when the rest comes to less than the shares it owns. Absent on older rows. */
+  heldShares?: number;
 }
 
 export type MoveRow = Pick<
@@ -56,6 +58,11 @@ const PRICE_PARTS: readonly { key: keyof SharePriceParts; label: string; detail:
     detail: "Recent profit, valued at current interest rates.",
   },
   { key: "growth", label: "Growth outlook", detail: "How fast its sales have been growing." },
+  {
+    key: "heldShares",
+    label: "Shares it owns",
+    detail: "A company is worth at least the shares it owns in others, less its debts.",
+  },
 ];
 
 const comparable = (before: MoveRow, after: MoveRow): boolean =>
@@ -142,7 +149,11 @@ export function explainSharePriceMove(before: MoveRow, after: MoveRow): TurnMove
   return move(
     after.turn,
     after.sharePrice - before.sharePrice,
-    PRICE_PARTS.map(({ key, label, detail }) => ({ label, detail, delta: to[key] - from[key] })),
+    PRICE_PARTS.map(({ key, label, detail }) => ({
+      label,
+      detail,
+      delta: (to[key] ?? 0) - (from[key] ?? 0),
+    })),
     {
       label: "Price limits",
       detail: "The price moves at most 35% a turn, so part of a big change arrives later.",

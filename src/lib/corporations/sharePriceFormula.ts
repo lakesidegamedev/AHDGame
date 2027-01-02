@@ -7,6 +7,7 @@
  * The concentration and index-inclusion multipliers are applied first, then the
  * per-turn path (rateLimitPrice, or the split-cooldown blend) works on that
  * already-multiplied price, capped at 35% of the persisted price per turn.
+ * No company heads below the shares it owns in other companies, less its debts.
  */
 /**
  * Three-component fundamental share-price formula.
@@ -38,6 +39,11 @@ import {
 } from "@/lib/constants/corporations";
 import { IMF_BAILOUT_SHARE_PRICE_MULTIPLIER } from "@/lib/imf/constants";
 import type { SharePriceParts } from "@/lib/corporations/rules/lastTurnMoves";
+import {
+  valuesWithHeldShares,
+  type HeldShares,
+  type ValuedCompany,
+} from "@/lib/corporations/rules/heldSharesValue";
 import { indexInclusionPriceMultiplier } from "@/lib/corporations/indexOwnership";
 
 /** Per-corp inputs to the share-price formula. All monetary fields are ₳ (anchor). */
@@ -66,6 +72,11 @@ export interface SharePriceInput {
   constructionInProgressAnchor?: number;
   /** Total issued bond debt (₳). Subtracted from liquidCapital for tangible book. */
   issuedBondDebt: number;
+  /**
+   * Shares this corp owns in other corps. Not part of tangible book, because their profit
+   * already counts in earnings. Less debts, they are the lowest value the price can head for.
+   */
+  heldShares?: readonly HeldShares[];
   /** Mark-to-market value of bonds + IMF receivables held by this corp (₳). Added to tangible book. */
   bondHoldingsAnchor: number;
   /**
@@ -179,6 +190,7 @@ export function computeSharePrices(
   partsByCorpId?: Map<string, SharePriceParts>
 ): Map<string, number> {
   const result = new Map<string, number>();
+  const beforeFloor = new Map<string, ValuedCompany>();
 
   for (const i of inputs) {
     // Bond-income interest-rate-risk adjustments.
@@ -244,21 +256,6 @@ export function computeSharePrices(
       subsidiarySprawlMultiplier(i.subsidiaryCount ?? 0) *
       clampQuarterlyReportFactor(i.quarterlyReportFactor ?? 1);
 
-    // Post-split smoothing: bias toward the pre-computed split price for
-    // STOCK_SPLIT_PRICE_SMOOTHING_TURNS turns so the new equilibrium is
-    // reached gradually rather than in one snap.
-    const turnsSinceSplit =
-      i.lastShareStructureTurn != null ? currentTurn - i.lastShareStructureTurn : Infinity;
-    const inSplitCooldown =
-      turnsSinceSplit >= 0 && turnsSinceSplit <= STOCK_SPLIT_PRICE_SMOOTHING_TURNS;
-
-    // Split cooldown skips the per-turn limiter (it has stronger smoothing);
-    // clamp the prev-price anchor to STOCK_SPLIT_PREV_ANCHOR_MAX_RATIO of the
-    // fresh multipliedFundamental so both sides share the post-multiplier scale
-    // and an intra-turn pumped live price cannot blend into the new fundamental.
-    // Honest splits rescale price and fundamentals by the same ratio, so the
-    // clamp never binds.
-
     // Insider-concentration discount: smooth quadratic penalty on public corps
     // where the character CEO holds > INSIDER_CONCENTRATION_THRESHOLD of all shares.
     // Ramps from 0% at the threshold to -30% at 100% ownership.
@@ -280,7 +277,7 @@ export function computeSharePrices(
     // up-ceiling bound every turn and the price decayed by 1.35 * M per turn
     // (corp 44: M = 0.7011, ratio 0.9465 for 18 turns) until it fell to the
     // ₳1.00 limiter floor and snapped back to M x fundamental in one turn.
-    const multipliedFundamental = fundamentalValue * concentrationMultiplier * inclusionMultiplier;
+    const valueBeforeFloor = fundamentalValue * concentrationMultiplier * inclusionMultiplier;
 
     if (partsByCorpId && i.totalShares > 0) {
       const scale =
@@ -306,6 +303,36 @@ export function computeSharePrices(
       });
     }
 
+    beforeFloor.set(i.corpId, {
+      value: valueBeforeFloor * i.totalShares,
+      owed: i.issuedBondDebt + Math.max(0, -i.liquidCapitalAnchor),
+      totalShares: i.totalShares,
+      heldShares: i.heldShares ?? [],
+    });
+  }
+
+  const values = valuesWithHeldShares(beforeFloor);
+  for (const i of inputs) {
+    const multipliedFundamental = i.totalShares > 0 ? values.get(i.corpId)! / i.totalShares : 0;
+    const parts = partsByCorpId?.get(i.corpId);
+    if (parts)
+      parts.heldShares =
+        multipliedFundamental - beforeFloor.get(i.corpId)!.value / Math.max(1, i.totalShares);
+
+    // Post-split smoothing: bias toward the pre-computed split price for
+    // STOCK_SPLIT_PRICE_SMOOTHING_TURNS turns so the new equilibrium is
+    // reached gradually rather than in one snap.
+    const turnsSinceSplit =
+      i.lastShareStructureTurn != null ? currentTurn - i.lastShareStructureTurn : Infinity;
+    const inSplitCooldown =
+      turnsSinceSplit >= 0 && turnsSinceSplit <= STOCK_SPLIT_PRICE_SMOOTHING_TURNS;
+
+    // Split cooldown skips the per-turn limiter (it has stronger smoothing);
+    // clamp the prev-price anchor to STOCK_SPLIT_PREV_ANCHOR_MAX_RATIO of the
+    // fresh multipliedFundamental so both sides share the post-multiplier scale
+    // and an intra-turn pumped live price cannot blend into the new fundamental.
+    // Honest splits rescale price and fundamentals by the same ratio, so the
+    // clamp never binds.
     const clampedPrev = clampSplitCooldownPrevAnchor(i.previousSharePrice, multipliedFundamental);
     const rawPrice = inSplitCooldown
       ? STOCK_SPLIT_SMOOTHING_PREV_WEIGHT * clampedPrev +

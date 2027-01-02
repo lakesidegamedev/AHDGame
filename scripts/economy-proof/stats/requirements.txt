@@ -1,0 +1,5 @@
+duckdb==2.0.1
+pandas==3.1.2
+pyarrow
+pyfixest==0.70.1
+statsmodels==0.15.0

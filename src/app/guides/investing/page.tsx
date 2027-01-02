@@ -179,8 +179,10 @@ export default function InvestingGuidePage() {
             </p>
             <p className="text-body text-muted leading-relaxed">
               The game adjusts this valuation for factors such as the number of subsidiaries, how
-              much of the company the CEO owns and index fund ownership. It generally limits the
-              change from the prior price and uses a separate smoothing rule after stock splits.
+              much of the company the CEO owns and index fund ownership. After that, a company is
+              worth at least the shares it owns in other companies, less its debts. The game
+              generally limits the change from the prior price and uses a separate smoothing rule
+              after stock splits.
             </p>
             <p className="text-body text-muted leading-relaxed">
               In multiplayer, the hourly turn updates earnings and records the formula price in
