@@ -3,7 +3,7 @@ import type { PlanningInputRow } from "./planningTables";
 import type { ProducerEconomyInput } from "./productionTypes";
 import type { ProducerOffer, PurchaseOrder } from "./rules";
 import type { AskBracket } from "./autoAskRules";
-import { buildInputReceipt, type InputReceipt } from "./rules/inputReceipt";
+import { buildInputReceipt, needOnlyForRun, type InputReceipt } from "./rules/inputReceipt";
 import {
   OFFER_MISS_PRIORITY,
   OFFER_MISS_RANK,
@@ -483,6 +483,7 @@ export function buildProducerOperatingResults({
     stocks: InputStock,
     orders: readonly PlanningInputRow[],
     maximum: number,
+    produced: number,
     inputCut: boolean,
     boughtUnitsArr: Float64Array,
     ownSiteUnitsArr: Float64Array
@@ -491,6 +492,9 @@ export function buildProducerOperatingResults({
     let bindingRecipe: ProductionPlan["inputs"][number] | undefined;
     let lowest = 1 - 1e-9;
     const receipts: InputReceipt[] = [];
+    // Inputs whose orders all filled with enough left on sale for the full run,
+    // and what the run it made used of each.
+    const filledNeeds: Array<{ receipt: InputReceipt; runUnits: number }> = [];
     for (let k = 0; k < p.inputs.length; k++) {
       const recipe = p.inputs[k];
       const need = maximum * recipe.unitsPerOutput;
@@ -502,6 +506,7 @@ export function buildProducerOperatingResults({
       let unsoldWithinLimitUnits = 0;
       let unsoldAboveLimitUnits = 0;
       let recorded: { nearestMiss: OfferMissReason | null; bookHadOffers: boolean } | undefined;
+      let ordersFilled = false;
       if (short || inputCut) {
         const bookId = bookKeyOf(recipe.commodity, recipe.book);
         const unsoldIdx = getUnsoldIndex(bookId);
@@ -520,6 +525,8 @@ export function buildProducerOperatingResults({
           unsoldWithinLimitUnits = spare;
           if (unsoldIdx) unsoldAboveLimitUnits = Math.max(0, unsoldIdx.totalUnits - spare);
           const demands = plantDemands(orders[k]);
+          ordersFilled =
+            inputCut && demands.length === 0 && stockUnits + boughtUnits + spare >= need;
           // Only a plant whose own orders went unfilled can name a specific
           // reason; a gap from stock alone keeps the inference above.
           if (demands.length > 0) {
@@ -567,19 +574,25 @@ export function buildProducerOperatingResults({
           }
         }
       }
-      receipts.push(
-        buildInputReceipt({
-          commodity: recipe.commodity,
-          neededUnits: need,
-          stockUnits,
-          boughtUnits,
-          ownSiteUnits: ownSiteUnits > 0 ? ownSiteUnits : undefined,
-          unsoldWithinLimitUnits,
-          unsoldAboveLimitUnits,
-          recorded,
-        })
-      );
+      const receipt = buildInputReceipt({
+        commodity: recipe.commodity,
+        neededUnits: need,
+        stockUnits,
+        boughtUnits,
+        ownSiteUnits: ownSiteUnits > 0 ? ownSiteUnits : undefined,
+        unsoldWithinLimitUnits,
+        unsoldAboveLimitUnits,
+        recorded,
+      });
+      receipts.push(receipt);
+      if (ordersFilled)
+        filledNeeds.push({ receipt, runUnits: Math.min(need, produced * recipe.unitsPerOutput) });
     }
+    // The input that held the run back has to be on show before the others are
+    // cleared, so a run cut by inputs never reads as having had everything.
+    if (receipts.some((receipt) => receipt.commodity === binding && receipt.missingUnits > 0))
+      for (const { receipt, runUnits } of filledNeeds)
+        if (receipt.commodity !== binding) needOnlyForRun(receipt, runUnits);
     return { receipts, binding, bindingRecipe };
   };
   // The run's sales pay the wages and site bills it deferred, pro rata, before
@@ -817,6 +830,7 @@ export function buildProducerOperatingResults({
       stocks,
       inputOrders,
       inputMaximum,
+      produced,
       inputCut,
       boughtUnitsArr,
       ownSiteUnitsArr
