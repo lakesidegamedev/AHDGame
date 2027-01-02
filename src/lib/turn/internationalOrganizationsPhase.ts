@@ -137,11 +137,12 @@ async function ballotVotingMembers(
   db: Db,
   organizationId: string,
   kind: OrgBallotKind,
-  tiers?: CountryTierSnapshot
+  tiers?: CountryTierSnapshot,
+  beforeGovernmentReads?: Promise<void>
 ): Promise<CountryId[]> {
   const players = await votingMembers(db, organizationId);
   if (ballotIsPlayerOnly(kind)) return players;
-  const legislating = await legislatingMembers(db, organizationId, players);
+  const legislating = await legislatingMembers(db, organizationId, players, beforeGovernmentReads);
   if (!tiers || tiers.backgroundIds.length === 0 || !backgroundVotesOn(kind)) return legislating;
   const background = backgroundMembersOf(await getMembers(db, organizationId), tiers);
   return Array.from(new Set([...legislating, ...background]));
@@ -161,11 +162,12 @@ async function ballotVotingMembers(
 async function legislatingMembers(
   db: Db,
   organizationId: string,
-  players?: CountryId[]
+  players?: CountryId[],
+  beforeGovernmentReads?: Promise<void>
 ): Promise<CountryId[]> {
   const [enabled, governed] = await Promise.all([
     players ?? votingMembers(db, organizationId),
-    nppGovernedMembers(db, () => getMembers(db, organizationId)),
+    nppGovernedMembers(db, () => getMembers(db, organizationId), beforeGovernmentReads),
   ]);
   return Array.from(new Set([...enabled, ...governed]));
 }
@@ -185,7 +187,8 @@ async function legislatingMembers(
  */
 export async function processInternationalOrganizationsTurn(
   db: Db,
-  currentTurn: number
+  currentTurn: number,
+  options?: { beforeGovernmentReads?: Promise<void> }
 ): Promise<{
   organizationsFounded: number;
   proposalsResolved: number;
@@ -201,10 +204,16 @@ export async function processInternationalOrganizationsTurn(
   backgroundVotesCast: number;
   closeTimeBallotsCast?: number;
 }> {
-  return withSettlementReadSnapshot(() => processOrganizations(db, currentTurn));
+  return withSettlementReadSnapshot(() =>
+    processOrganizations(db, currentTurn, options?.beforeGovernmentReads)
+  );
 }
 
-async function processOrganizations(db: Db, currentTurn: number) {
+async function processOrganizations(
+  db: Db,
+  currentTurn: number,
+  beforeGovernmentReads?: Promise<void>
+) {
   // Auto-found orgs whose founding year has arrived BEFORE any vote/proposal
   // handling, so a newly founded org exists for this turn's steps.
   const openingWork = [
@@ -233,11 +242,12 @@ async function processOrganizations(db: Db, currentTurn: number) {
     db,
     currentTurn,
     cashContext,
-    tiers
+    tiers,
+    beforeGovernmentReads
   );
   await reconcileAutonomousWarEntryBills(db);
   const resolutions = [
-    resolveExpiredLeadershipElections(db, currentTurn, tiers),
+    resolveExpiredLeadershipElections(db, currentTurn, tiers, beforeGovernmentReads),
     expireActiveLegislation(db, currentTurn),
   ] as const;
   const [electionsResolved, expiries] = await Promise.all(resolutions).catch(
@@ -1045,7 +1055,8 @@ async function resolveExpiredOrganizationLegislation(
   db: Db,
   currentTurn: number,
   cashContext: OrganizationCashContext | null,
-  tiers?: CountryTierSnapshot
+  tiers?: CountryTierSnapshot,
+  beforeGovernmentReads?: Promise<void>
 ): Promise<number> {
   const col = await getOrganizationLegislationCollection(db);
   const expired = await col
@@ -1082,7 +1093,13 @@ async function resolveExpiredOrganizationLegislation(
         const rosterKey = `${item.organizationId}:${rosterKind}`;
         let members = ballotRosters.get(rosterKey);
         if (!members) {
-          members = await ballotVotingMembers(db, item.organizationId, item.type, tiers);
+          members = await ballotVotingMembers(
+            db,
+            item.organizationId,
+            item.type,
+            tiers,
+            beforeGovernmentReads
+          );
           ballotRosters.set(rosterKey, members);
         }
         const voterSet = new Set<string>(members);
@@ -1154,7 +1171,7 @@ async function resolveExpiredOrganizationLegislation(
           // now in.
           const legislating =
             item.type === "join_conflict"
-              ? await legislatingMembers(db, item.organizationId)
+              ? await legislatingMembers(db, item.organizationId, undefined, beforeGovernmentReads)
               : members;
           const warPlanningContext =
             item.type === "declare_war"
@@ -1172,7 +1189,8 @@ async function resolveExpiredOrganizationLegislation(
             legislating,
             foundingContext,
             cashContext,
-            warPlanningContext
+            warPlanningContext,
+            beforeGovernmentReads
           );
           if (item.type === "declare_war") {
             await col.updateOne(
@@ -1272,7 +1290,8 @@ async function resolveExpiredOrganizationLegislation(
 async function resolveExpiredLeadershipElections(
   db: Db,
   currentTurn: number,
-  tiers?: CountryTierSnapshot
+  tiers?: CountryTierSnapshot,
+  beforeGovernmentReads?: Promise<void>
 ): Promise<number> {
   const electionsCol = await getOrganizationLeadershipElectionsCollection(db);
   const leadershipCol = await getOrganizationLeadershipCollection(db);
@@ -1305,7 +1324,8 @@ async function resolveExpiredLeadershipElections(
           db,
           election.organizationId,
           "leadership_election",
-          tiers
+          tiers,
+          beforeGovernmentReads
         );
         membersByOrganization.set(election.organizationId, members);
       }

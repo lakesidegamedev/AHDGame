@@ -129,20 +129,24 @@ export function startExecutiveActionResets(
 export function startIndependentStateEffects(
   context: TurnExecutionContext,
   runtime: TurnPhaseRuntime,
-  beforeDiplomaticSettlement = false
+  beforeDiplomaticSettlement = false,
+  departmentReady?: Promise<void>
 ) {
   // These budgets can start before international settlement. Budgets held
   // for territorial changes start later under the post-settlement cache.
   return withAnnualSubsidyCostMapsCache(context.db, () =>
-    startEarlyStateWork(context, runtime, beforeDiplomaticSettlement)
+    startEarlyStateWork(context, runtime, beforeDiplomaticSettlement, departmentReady)
   );
 }
 
 function startEarlyStateWork(
   context: TurnExecutionContext,
   runtime: TurnPhaseRuntime,
-  beforeDiplomaticSettlement: boolean
+  beforeDiplomaticSettlement: boolean,
+  departmentReady?: Promise<void>
 ) {
+  const afterDept = <T>(start: () => Promise<T>) =>
+    departmentReady ? departmentReady.then(start) : start();
   const { db, newTurn, gameState, gameNow } = context;
   const regionalBudgetCadence = resolveRegionalBudgetCadence();
   const runBudget = <T>(name: string, run: () => Promise<T>) =>
@@ -168,43 +172,47 @@ function startEarlyStateWork(
   };
   let tiers: ReturnType<typeof loadCountryTiers> | undefined;
   const countryTiers = () => (tiers ??= loadCountryTiers(db));
-  const uk = runBudget("regionalBudgetProcessing", async () => {
-    const [tiers, registeredCountryIds] = await Promise.all([
-      countryTiers(),
-      getRegisteredCountryIds(db),
-    ]);
-    const countries = registeredCountryIds.filter(
-      (id): id is "UK" | "SCO" | "WAL" =>
-        (countryHasFeature("ukTurn", id) ||
-          countryHasFeature("scoTurn", id) ||
-          countryHasFeature("walTurn", id)) &&
-        tiers.tierOf(id) !== "background"
-    );
-    const results = await Promise.all(
-      countries.map((country) =>
-        processRegionalBudgets(
-          db,
-          newTurn,
-          regionalBudgetCadence,
-          true,
-          resetSystemVersionsForCountry(gameState, RESET_V2_READY, country).legislation === "v2",
-          typeof gameState.resetWorldId === "string" ? gameState.resetWorldId : undefined,
-          country
-        )
-      )
-    );
-    return { regionsProcessed: results.reduce((sum, r) => sum + r.regionsProcessed, 0) };
-  });
-  const runLaenderBudgets = () =>
-    runBudget("deRegionalBudgetProcessing", async () => {
-      const tiers = await countryTiers();
+  const uk = afterDept(() =>
+    runBudget("regionalBudgetProcessing", async () => {
+      const [tiers, registeredCountryIds] = await Promise.all([
+        countryTiers(),
+        getRegisteredCountryIds(db),
+      ]);
+      const countries = registeredCountryIds.filter(
+        (id): id is "UK" | "SCO" | "WAL" =>
+          (countryHasFeature("ukTurn", id) ||
+            countryHasFeature("scoTurn", id) ||
+            countryHasFeature("walTurn", id)) &&
+          tiers.tierOf(id) !== "background"
+      );
       const results = await Promise.all(
-        LAENDER_MODEL_COUNTRIES.filter((id) => tiers.tierOf(id) !== "background").map((id) =>
-          processLaenderRegionalBudgets(db, id, newTurn, gameState.preset)
+        countries.map((country) =>
+          processRegionalBudgets(
+            db,
+            newTurn,
+            regionalBudgetCadence,
+            true,
+            resetSystemVersionsForCountry(gameState, RESET_V2_READY, country).legislation === "v2",
+            typeof gameState.resetWorldId === "string" ? gameState.resetWorldId : undefined,
+            country
+          )
         )
       );
       return { regionsProcessed: results.reduce((sum, r) => sum + r.regionsProcessed, 0) };
-    });
+    })
+  );
+  const runLaenderBudgets = () =>
+    afterDept(() =>
+      runBudget("deRegionalBudgetProcessing", async () => {
+        const tiers = await countryTiers();
+        const results = await Promise.all(
+          LAENDER_MODEL_COUNTRIES.filter((id) => tiers.tierOf(id) !== "background").map((id) =>
+            processLaenderRegionalBudgets(db, id, newTurn, gameState.preset)
+          )
+        );
+        return { regionsProcessed: results.reduce((sum, r) => sum + r.regionsProcessed, 0) };
+      })
+    );
   const requiresTerritorialSettlement = beforeDiplomaticSettlement
     ? (async () => {
         const pending = await (
@@ -251,23 +259,29 @@ function startEarlyStateWork(
             : runtime.runPhase(name, fn)
         )
       : runBudget(name, fn);
-  const jp = runBudget("jpRegionalBudgetProcessing", () =>
-    processJPRegionalBudgets(
-      db,
-      newTurn,
-      true,
-      regionalBudgetCadence,
-      resetSystemVersionsForCountry(gameState, RESET_V2_READY, "JP").legislation === "v2",
-      typeof gameState.resetWorldId === "string" ? gameState.resetWorldId : undefined
+  const jp = afterDept(() =>
+    runBudget("jpRegionalBudgetProcessing", () =>
+      processJPRegionalBudgets(
+        db,
+        newTurn,
+        true,
+        regionalBudgetCadence,
+        resetSystemVersionsForCountry(gameState, RESET_V2_READY, "JP").legislation === "v2",
+        typeof gameState.resetWorldId === "string" ? gameState.resetWorldId : undefined
+      )
     )
   );
   const runOnePartyBudgets = () =>
-    runBudget("cnRegionalBudgetProcessing", () =>
-      processAllOnePartyRegionalBudgets(db, newTurn, gameState.preset)
+    afterDept(() =>
+      runBudget("cnRegionalBudgetProcessing", () =>
+        processAllOnePartyRegionalBudgets(db, newTurn, gameState.preset)
+      )
     );
   const cn = startTerritorialBudget("cnRegionalBudgetProcessing", runOnePartyBudgets);
-  const ru = runCountryRegionalBudgetPhase("ruRegionalBudgetProcessing", "RU", () =>
-    processRURegionalBudgets(db, newTurn)
+  const ru = afterDept(() =>
+    runCountryRegionalBudgetPhase("ruRegionalBudgetProcessing", "RU", () =>
+      processRURegionalBudgets(db, newTurn)
+    )
   );
   const regional = { uk, de, jp, cn, ru, runLaenderBudgets, runOnePartyBudgets };
   const metricDecay = runtime.runPhase("metricDecay", () => processMetricDecay());
@@ -344,6 +358,8 @@ function startEarlyStateWork(
     ministerialDefence,
     crisisWork: undefined as ReturnType<typeof startCrisisAndNavair> | undefined,
     executiveActionResets: undefined as ReturnType<typeof startExecutiveActionResets> | undefined,
+    intelligenceWork: undefined as Promise<unknown> | undefined,
+    subsidyBudgetWork: undefined as Promise<unknown> | undefined,
   };
 }
 
@@ -443,11 +459,13 @@ export async function executeStateEffectsAndNationalAggregation(
     );
     // Queue the parallel post-ministerial tail on the same barrier after policyEffects so
     // policyEffects starts first and still overlaps these independent writers cleanly.
-    const intelligenceDone = policyPrerequisites.then(() =>
-      runtime.runPhase("intelligenceTurn", () =>
-        processIntelligenceTurn(db, newTurn, expectedWorldId)
-      )
-    );
+    const intelligenceDone =
+      early.intelligenceWork ??
+      policyPrerequisites.then(() =>
+        runtime.runPhase("intelligenceTurn", () =>
+          processIntelligenceTurn(db, newTurn, expectedWorldId)
+        )
+      );
     const confidenceDone = policyPrerequisites.then(() =>
       runtime.runPhase("investorConfidenceDecay", () => processInvestorConfidenceDecay(newTurn))
     );
@@ -465,9 +483,11 @@ export async function executeStateEffectsAndNationalAggregation(
         processStateOwnershipConcentration(newTurn)
       );
     });
-    const subsidyBudgetDone = policyPrerequisites.then(() =>
-      runtime.runPhase("subsidyBudget", () => processSubsidyBudget(db))
-    );
+    const subsidyBudgetDone =
+      early.subsidyBudgetWork ??
+      policyPrerequisites.then(() =>
+        runtime.runPhase("subsidyBudget", () => processSubsidyBudget(db))
+      );
     const cadence = (configured: string | undefined) =>
       resolveDriftCadence(configured, context.config?.simSandbox === true);
     const deRegionalBudget = early.regional.de.then((result) =>

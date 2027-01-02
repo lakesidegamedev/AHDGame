@@ -41,13 +41,16 @@ export async function nppGovernedMembers(
    * below short-circuits every non-active world, and there is no reason to read
    * a membership list only to throw it away.
    */
-  memberIds: readonly string[] | (() => Promise<readonly string[]>)
+  memberIds: readonly string[] | (() => Promise<readonly string[]>),
+  beforeGovernmentReads?: Promise<void>
 ): Promise<Set<CountryId>> {
   const rollout = await gameStateCollection<{
     _id: string;
     nppForeignPolicyMode?: NppForeignPolicyMode;
   }>(db).findOne({ _id: "current" }, { projection: { nppForeignPolicyMode: 1 } });
   if (foreignPolicyModeFrom(rollout?.nppForeignPolicyMode) !== "active") return new Set();
+
+  if (beforeGovernmentReads) await beforeGovernmentReads;
 
   const ids = typeof memberIds === "function" ? await memberIds() : memberIds;
   const modelled = ids.filter(
