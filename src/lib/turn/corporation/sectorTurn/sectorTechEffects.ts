@@ -4,9 +4,11 @@ import { sectorVintageYear } from "@/lib/energyTransition/policies";
 import {
   NO_TRANSITION_POLICY,
   applyTransitionAdjustment,
+  rareEarthRecoveryShare,
   sectorTransitionAdjustment,
   type SectorTransitionAdjustment,
 } from "@/lib/energyTransition/rules";
+import { resolveCriticalMineralRecoveryPp } from "../lawLeverLookups";
 import { COMMODITY_TYPES } from "@/lib/constants/commodities";
 import { SECTOR_STRATEGIES } from "@/lib/constants/sectorStrategies";
 import { applySunsetPenalty, sunsetOperatingPenalty } from "@/lib/constants/techTree/sunset";
@@ -19,7 +21,11 @@ export function createSectorTechEffectsResolver(
   env: Pick<SectorTurnEnv, "techTreesEnabled" | "currentYear"> & {
     lookups?: Pick<
       SectorTurnEnv["lookups"],
-      "legacyTechStartingYear" | "legacyTechMode" | "energyTransition"
+      | "legacyTechStartingYear"
+      | "legacyTechMode"
+      | "energyTransition"
+      | "lawLeversByCountry"
+      | "lawLeversByState"
     >;
   }
 ) {
@@ -103,15 +109,23 @@ export function createSectorTechEffectsResolver(
       sunsetByStrategy.set(strategyKey, sunsetPenalty);
     }
     const context = lookups?.energyTransition;
+    const lawRecoveryPp =
+      lookups?.lawLeversByCountry || lookups?.lawLeversByState
+        ? resolveCriticalMineralRecoveryPp(
+            lookups.lawLeversByCountry?.get(sector.countryId ?? ""),
+            lookups.lawLeversByState?.get(sector.stateId)
+          )
+        : 0;
 
-    // Without a transition policy only the strategy sunset can change these rates.
-    if ((!context || currentYear == null) && sunsetPenalty === 0) return effects;
+    // Without a transition policy or critical-minerals law only strategy sunset can change these rates.
+    if ((!context || currentYear == null) && sunsetPenalty === 0 && lawRecoveryPp === 0)
+      return effects;
     let adjusted = adjustedByBase.get(effects);
     if (!adjusted) {
       adjusted = new Map();
       adjustedByBase.set(effects, adjusted);
     }
-    const key = `${strategyKey}|${sector.countryId ?? ""}|${sector.capacityVintageYear ?? ""}`;
+    const key = `${strategyKey}|${sector.countryId ?? ""}|${sector.capacityVintageYear ?? ""}|${lawRecoveryPp}`;
     const cached = adjusted.get(key);
     if (cached) return cached;
     let transition = transitionBySector.get(key);
@@ -125,8 +139,9 @@ export function createSectorTechEffectsResolver(
               policy: context.policyByCountry.get(sector.countryId ?? "") ?? NO_TRANSITION_POLICY,
               cleanShare: context.cleanShareByCountry.get(sector.countryId ?? "") ?? 1,
               vintageYear: sectorVintageYear(sector, sector.sectorType, context.startingYear),
+              lawRecoveryPp,
             })
-          : { inputPenalty: 0, rareEarthMult: 1 };
+          : { inputPenalty: 0, rareEarthMult: 1 - rareEarthRecoveryShare(0, lawRecoveryPp) };
       transitionBySector.set(key, transition);
     }
     const result =

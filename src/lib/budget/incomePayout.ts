@@ -590,6 +590,7 @@ export async function creditIncomeAfterTaxSources(
                 nationalRates: _national,
                 regionalRates: _regional,
                 taxStartTurn: _start,
+                stampDutyRatePct: _stampDuty,
                 ...terms
               } = context;
               const assessment: Assessment = {

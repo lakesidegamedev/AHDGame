@@ -19,6 +19,21 @@ export type InflationRegime =
 export const MIN_INFLATION_V2 = -2.0;
 export const MAX_INFLATION_V2 = 500.0;
 
+/**
+ * Bounded cost-push CPI pressure (pp) from steep statutory minimum-wage floors.
+ * Zero up to Kaitz 0.45 (~$11.70/hr); ramps smoothly up to +1.5pp at Kaitz >= 0.85.
+ */
+export function minWageInflationCostPushPp(minWageKaitzRatio?: number | null): number {
+  if (
+    typeof minWageKaitzRatio !== "number" ||
+    !Number.isFinite(minWageKaitzRatio) ||
+    minWageKaitzRatio <= 0.45
+  ) {
+    return 0;
+  }
+  return Math.min(1.5, Math.pow((minWageKaitzRatio - 0.45) / 0.4, 1.35) * 1.5);
+}
+
 const BASE_TARGET = 2.0;
 const NEUTRAL_RATE = 3.0;
 const NAIRU = 5.0;
@@ -182,6 +197,8 @@ export interface InflationV2Inputs {
   surplusToGdp: number;
   tariffRate: number;
   wageGrowth: number;
+  /** Optional statutory national minimum-wage Kaitz ratio for bounded cost-push CPI pressure. */
+  minWageKaitzRatio?: number;
   commodityPressure: number;
   shortagePressure?: number;
   forexPressure: number;
@@ -333,7 +350,9 @@ export function calculateInflationV2WithBreakdown(inputs: InflationV2Inputs): {
 
   const wageGap = wageGrowth - WAGE_GROWTH_BASELINE;
   const wageCoeffUp = inflOvershoot > 3 ? WAGE_COEFF_UP_UNANCHORED : WAGE_COEFF_UP_ANCHORED;
-  const wage = wageGap >= 0 ? wageGap * wageCoeffUp : wageGap * WAGE_COEFF_DOWN;
+  const wage =
+    (wageGap >= 0 ? wageGap * wageCoeffUp : wageGap * WAGE_COEFF_DOWN) +
+    minWageInflationCostPushPp(inputs.minWageKaitzRatio);
 
   const clampedMomentum = Math.max(
     COMMODITY_MOMENTUM_CLAMP_DOWN,

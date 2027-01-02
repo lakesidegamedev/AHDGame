@@ -10,6 +10,17 @@ import {
 } from "@/lib/trade/constants";
 import { tradeEmbargoesCollection } from "@/lib/db/repositories/tradeEmbargoes";
 import { embargoCooldownsCollection } from "@/lib/db/repositories/embargoCooldowns";
+import {
+  federalBudgetCollection,
+  nationalBudgetCountryFilter,
+} from "@/lib/db/repositories/federalBudget";
+import { lawLever } from "@/lib/resetLegislation/rules/lawLevers";
+
+/** Legislated active ministerial embargo slot limit per cabinet member. */
+export function effectiveMaxActiveEmbargoes(embargoSlotDelta = 0): number {
+  const delta = Number.isFinite(embargoSlotDelta) ? Math.round(embargoSlotDelta) : 0;
+  return Math.max(1, Math.min(4, TRADE_EMBARGO_MAX_ACTIVE_PER_MEMBER + delta));
+}
 
 /** MongoDB duplicate-key error (E11000) — used to detect the cooldown-gate race. */
 function isDuplicateKeyError(err: unknown): boolean {
@@ -131,15 +142,25 @@ export async function imposeEmbargo(
   // Best-effort count; the hard concurrency bound is the atomic cabinet-action
   // spend in the route — a member reaches this path at most as many times as they
   // have actions, which is ≤ the cap, so a race can't exceed it.
-  const activeForMember = await col.countDocuments({
-    origin: "minister",
-    createdBy: input.createdBy,
-    $or: activeFilter,
-  });
-  if (activeForMember >= TRADE_EMBARGO_MAX_ACTIVE_PER_MEMBER) {
+  const [activeForMember, sourceBudget] = await Promise.all([
+    col.countDocuments({
+      origin: "minister",
+      createdBy: input.createdBy,
+      $or: activeFilter,
+    }),
+    federalBudgetCollection(db)
+      .findOne(nationalBudgetCountryFilter([input.sourceCountry]), {
+        projection: { lawLevers: 1 },
+      })
+      .catch(() => null),
+  ]);
+  const maxActiveEmbargoes = effectiveMaxActiveEmbargoes(
+    lawLever(sourceBudget?.lawLevers, "embargoSlotDelta")
+  );
+  if (activeForMember >= maxActiveEmbargoes) {
     return {
       ok: false,
-      error: `You already have ${TRADE_EMBARGO_MAX_ACTIVE_PER_MEMBER} active ministerial embargoes. Lift one before imposing another.`,
+      error: `You already have ${maxActiveEmbargoes} active ministerial embargo${maxActiveEmbargoes === 1 ? "" : "es"}. Lift one before imposing another.`,
     };
   }
 

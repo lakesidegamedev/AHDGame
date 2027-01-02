@@ -1,19 +1,22 @@
 import type { Db } from "mongodb";
 import { subsidyProvisionSchema, endSubsidyProvisionSchema } from "@/lib/api/schemas/congress";
 import type { CountryId } from "@/lib/constants/countries";
+import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import {
   checkDuplicateProvisions,
   checkDuplicateResetLawFamilies,
   checkCurrentPolicyLevel,
   STATE_TERMINAL_STATUSES,
 } from "@/lib/congress/billProposalLimits";
-import type { LegislationType, ResetLawProvision } from "@/lib/db/types/legislation";
-import type { StateBill, StateBillProvision } from "@/lib/db/types/stateBill";
+import type { ResetLawProvision, UnionLawProvision } from "@/lib/db/types/legislation";
+import type { StateBillProvision } from "@/lib/db/types/stateBill";
 import {
   countProvisionsChargedNationalInfluence,
   SUBSIDY_BILL_CATEGORIES,
+  UNION_LAW_BILL_CATEGORIES,
 } from "@shared/constants/legislation";
 import { OPERATING_SECTOR_TYPES, type OperatingSectorType } from "@/lib/constants/corporations";
+import { UNION_LAW_BIAS_MIN, UNION_LAW_BIAS_MAX, clampUnionLawBias } from "@/lib/labour/unionLaws";
 import { getEraContext } from "@/lib/era/context";
 import { isLegislationTypeFileable } from "@/lib/era/legislationCatalog";
 import { stampTaxSliderProvisions } from "@/lib/politicalLegislation/taxSlider";
@@ -29,6 +32,12 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { legislationTypesCollection } from "@/lib/db/repositories/legislationTypes";
 import { stateBillsCollection } from "@/lib/db/repositories/stateBills";
 
+const US_V2_STATE_REDISTRICTING_IDS: ReadonlySet<string> = new Set([
+  "us_state_redistricting_authority",
+  "us_state_compactness",
+  "us_state_fairness",
+]);
+
 export type ValidateStateBillProvisionsResult =
   | {
       ok: true;
@@ -40,6 +49,10 @@ export type ValidateStateBillProvisionsResult =
 
 function isSubsidyType(type: unknown): type is "subsidy" | "end_subsidy" {
   return type === "subsidy" || type === "end_subsidy";
+}
+
+function isUnionLawType(type: unknown): type is "union_law" {
+  return type === "union_law";
 }
 
 /**
@@ -232,6 +245,7 @@ export async function validateStateBillProvisions(
   const regionalResetTaxIds = new Set(
     regionalResetTaxes.map((tax) => tax.existingLegislationTypeId)
   );
+  const isUsState = countryHasFeature("usLib", countryId);
   if (
     resetLegislationV2 &&
     legacyEffectiveProvisions.some((provision) => {
@@ -245,10 +259,22 @@ export async function validateStateBillProvisions(
       ) {
         return false;
       }
+      if (
+        isUsState &&
+        typeof provision === "object" &&
+        provision !== null &&
+        "type" in provision &&
+        isUnionLawType(provision.type)
+      ) {
+        return false;
+      }
       const legislationTypeId =
         typeof provision === "object" && provision !== null && "legislationTypeId" in provision
           ? String(provision.legislationTypeId)
           : "";
+      if (isUsState && US_V2_STATE_REDISTRICTING_IDS.has(legislationTypeId)) {
+        return false;
+      }
       return !regionalResetTaxIds.has(legislationTypeId);
     })
   ) {
@@ -259,8 +285,43 @@ export async function validateStateBillProvisions(
     };
   }
   const subsidies = new Map<unknown, StateBillProvision>();
+  const unionLaws = new Map<unknown, UnionLawProvision>();
   for (const provision of legacyEffectiveProvisions) {
     if (!provision || typeof provision !== "object" || !("type" in provision)) continue;
+    if (isUnionLawType(provision.type)) {
+      if (!isUsState) {
+        return {
+          ok: false,
+          status: 409,
+          error: "Union-law state provisions are only available for US states.",
+        };
+      }
+      const rawUnion = provision as { type: "union_law"; bias?: unknown; banAction?: unknown };
+      if (rawUnion.banAction !== undefined) {
+        return {
+          ok: false,
+          status: 400,
+          error:
+            "State union laws set collective bargaining bias only; union bans require national legislation.",
+        };
+      }
+      if (typeof rawUnion.bias !== "number" || !Number.isFinite(rawUnion.bias)) {
+        return {
+          ok: false,
+          status: 400,
+          error: "Union-law provisions must specify a numeric bias.",
+        };
+      }
+      if (rawUnion.bias < UNION_LAW_BIAS_MIN || rawUnion.bias > UNION_LAW_BIAS_MAX) {
+        return {
+          ok: false,
+          status: 400,
+          error: `Union-law bias must be between ${UNION_LAW_BIAS_MIN} and ${UNION_LAW_BIAS_MAX}.`,
+        };
+      }
+      unionLaws.set(provision, { type: "union_law", bias: clampUnionLawBias(rawUnion.bias) });
+      continue;
+    }
     if (!isSubsidyType(provision.type)) continue;
 
     const parsed =
@@ -282,6 +343,8 @@ export async function validateStateBillProvisions(
     ? legacyEffectiveProvisions.map((provision) => {
         const subsidy = subsidies.get(provision);
         if (subsidy) return subsidy;
+        const unionLaw = unionLaws.get(provision);
+        if (unionLaw) return unionLaw;
 
         const policyProvision = provision as {
           legislationTypeId?: string;
@@ -326,7 +389,9 @@ export async function validateStateBillProvisions(
   if (sanitizedProvisions && sanitizedProvisions.length > 0) {
     if (resetLegislationV2) {
       const reviewedTaxes = sanitizedProvisions.flatMap((provision, index) =>
-        "legislationTypeId" in provision ? [{ index, provision }] : []
+        "legislationTypeId" in provision && regionalResetTaxIds.has(provision.legislationTypeId)
+          ? [{ index, provision }]
+          : []
       );
       if (
         new Set(reviewedTaxes.map(({ provision }) => provision.legislationTypeId)).size !==
@@ -384,6 +449,7 @@ export async function validateStateBillProvisions(
         !("type" in provision) ||
         (provision.type !== "subsidy" &&
           provision.type !== "end_subsidy" &&
+          provision.type !== "union_law" &&
           provision.type !== "reset_law")
     )
     .filter((provision) => provision.legislationTypeId);
@@ -399,6 +465,9 @@ export async function validateStateBillProvisions(
 
   const subsidyProvisionCount = (sanitizedProvisions ?? []).filter(
     (provision) => "type" in provision && isSubsidyType(provision.type)
+  ).length;
+  const unionLawProvisionCount = (sanitizedProvisions ?? []).filter(
+    (provision) => "type" in provision && isUnionLawType(provision.type)
   ).length;
 
   for (const provision of sanitizedProvisions ?? []) {
@@ -437,7 +506,21 @@ export async function validateStateBillProvisions(
     };
   }
 
-  if (category === "industry" && subsidyProvisionCount === 0) {
+  if (
+    unionLawProvisionCount > 0 &&
+    !UNION_LAW_BILL_CATEGORIES.has(
+      category as Parameters<typeof UNION_LAW_BILL_CATEGORIES.has>[0]
+    ) &&
+    !(resetLegislationV2 && category === "custom")
+  ) {
+    return {
+      ok: false,
+      status: 400,
+      error: "Union-law provisions can only be included in industry bills.",
+    };
+  }
+
+  if (category === "industry" && subsidyProvisionCount === 0 && unionLawProvisionCount === 0) {
     return {
       ok: false,
       status: 400,
@@ -474,7 +557,10 @@ export async function validateStateBillProvisions(
     ok: true,
     provisions: sanitizedProvisions,
     influenceProvisionCount: countProvisionsChargedNationalInfluence({
-      policyProvisionCount: policyProvisionsForCheck.length + validatedResetLawProvisions.length,
+      policyProvisionCount:
+        policyProvisionsForCheck.length +
+        validatedResetLawProvisions.length +
+        unionLawProvisionCount,
       subsidyProvisionCount,
     }),
   };

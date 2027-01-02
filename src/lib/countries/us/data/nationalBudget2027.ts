@@ -32,7 +32,10 @@ export const US_NATIONAL_BUDGET_2027: NationalBudgetSeedConfig = {
     importValue: 0.1852,
     taxableSales: 0.5556,
   },
-  otherRevenue: 364_600_000_000,
+  // Residual customs, Federal Reserve remittances, and miscellaneous receipts
+  // after breaking out federal excise ($104.96B at 4%) and estate ($35.424B at 6%)
+  // so total FY2026 revenue remains $5,403.57B with zero double-counting.
+  otherRevenue: 224_216_000_000,
   debt: {
     principal: DEBT,
     interestRate: NET_INTEREST / DEBT,
@@ -50,9 +53,20 @@ export const US_NATIONAL_BUDGET_2027: NationalBudgetSeedConfig = {
     education: 107_600_000_000,
     // Transportation $143bn and community and regional development $62bn.
     infrastructure: 205_300_000_000,
-    // Income security, veterans, justice, science, energy, farming, foreign
-    // affairs and the rest, less $155bn of undistributed offsetting receipts.
-    other: 1_300_600_000_000,
+    // SNAP, SSI, refundable credits, unemployment insurance, and federal retirement.
+    incomeSecurity: 665_000_000_000,
+    // VA healthcare, disability compensation, and GI Bill benefits.
+    veterans: 335_000_000_000,
+    // DOJ, federal courts, federal law enforcement, and homeland security operations.
+    justice: 86_000_000_000,
+    // NASA, NSF, DOE science and energy programs, and environmental protection.
+    scienceAndEnergy: 72_000_000_000,
+    // HUD housing assistance and USDA farm and conservation programs.
+    housingAndAgriculture: 68_000_000_000,
+    // State Department, diplomatic operations, and international assistance.
+    foreignAffairs: 62_000_000_000,
+    // General government and commerce net of undistributed offsetting receipts.
+    other: 12_600_000_000,
   },
   // Aid to the states is already inside the functions above.
   baselineStateGrants: 0,
@@ -65,5 +79,9 @@ export const US_NATIONAL_BUDGET_2027: NationalBudgetSeedConfig = {
     payrollTax: "us_federal_payroll_tax_rate",
     tariffs: "us_federal_tariff_rate",
     salesTax: "us_federal_sales_tax_rate",
+  },
+  taxRateOverrides: {
+    exciseDuty: 4,
+    estateTax: 6,
   },
 };

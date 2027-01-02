@@ -10,10 +10,14 @@ import type { DisasterEffectEntry } from "@/lib/crises/disasterMarginPenalty";
 import { MODERN_ERA_LEGISLATURE_SPECS } from "@/lib/seeds/shared/modernEraLegislation";
 import type { AggregatedTechEffects } from "@/lib/constants/techTree/effects";
 import { COMMODITY_TYPES } from "@/lib/constants/commodities";
+import { RESET_V2_READY } from "@/lib/resetVersions/availability";
+import { RESET_V2_COUNTRIES, resetSystemVersionsForCountry } from "@/lib/resetVersions/rules";
+import type { ResetLawProgramDocument } from "@/lib/resetLegislation/program";
 import {
   NO_TRANSITION_POLICY,
   applyTransitionAdjustment,
   openingVintageYear,
+  rareEarthRecoveryShare,
   sectorTransitionAdjustment,
   TRANSITION_LAW_SLUGS,
   cleanPowerShare,
@@ -23,9 +27,65 @@ import {
   INTERMITTENT_POWER_METHODS,
   type TransitionPolicy,
 } from "./rules";
+import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { resetLawProgramsCollection } from "@/lib/db/repositories/resetLawPrograms";
 import { statePoliciesCollection } from "@/lib/db/repositories/statePolicies";
 
 type PolicyKey = keyof TransitionPolicy;
+
+const V2_ENERGY_TRANSITION_SCORES: Readonly<
+  Record<string, Readonly<Record<string, TransitionPolicy>>>
+> = {
+  L30: {
+    far_left: { carbonPrice: 4, coalPhaseOut: 4, cleanPowerStandard: 4, mineralsRecycling: 3 },
+    center_left: { carbonPrice: 3, coalPhaseOut: 3, cleanPowerStandard: 3, mineralsRecycling: 2 },
+    center: { carbonPrice: 1, coalPhaseOut: 1, cleanPowerStandard: 2, mineralsRecycling: 1 },
+    center_right: { carbonPrice: 0, coalPhaseOut: 0, cleanPowerStandard: 1, mineralsRecycling: 0 },
+    far_right: { carbonPrice: 0, coalPhaseOut: 0, cleanPowerStandard: 0, mineralsRecycling: 0 },
+  },
+  L63: {
+    far_left: { carbonPrice: 3, coalPhaseOut: 4, cleanPowerStandard: 3, mineralsRecycling: 2 },
+    center_left: { carbonPrice: 2, coalPhaseOut: 2, cleanPowerStandard: 2, mineralsRecycling: 1 },
+    center: { carbonPrice: 1, coalPhaseOut: 1, cleanPowerStandard: 1, mineralsRecycling: 0 },
+    center_right: { carbonPrice: 0, coalPhaseOut: 0, cleanPowerStandard: 0, mineralsRecycling: 0 },
+    far_right: { carbonPrice: 0, coalPhaseOut: 0, cleanPowerStandard: 0, mineralsRecycling: 0 },
+  },
+};
+
+const POLICY_KEYS: readonly PolicyKey[] = [
+  "carbonPrice",
+  "coalPhaseOut",
+  "cleanPowerStandard",
+  "mineralsRecycling",
+];
+
+/** Plain-data fold of enacted v2 L30 / L63 energy laws into transition policy scores per country. */
+export function foldV2TransitionPolicies(
+  programs: ReadonlyArray<Pick<ResetLawProgramDocument, "country" | "familyId" | "choice">>
+): Map<string, TransitionPolicy> {
+  const scoresByCountry = new Map<string, TransitionPolicy[]>();
+  for (const program of programs) {
+    const score = V2_ENERGY_TRANSITION_SCORES[program.familyId]?.[program.choice];
+    if (!score) continue;
+    const list = scoresByCountry.get(program.country) ?? [];
+    list.push(score);
+    scoresByCountry.set(program.country, list);
+  }
+  const byCountry = new Map<string, TransitionPolicy>();
+  for (const [countryId, list] of scoresByCountry) {
+    if (list.length === 1) {
+      byCountry.set(countryId, { ...list[0]! });
+      continue;
+    }
+    const merged: TransitionPolicy = { ...NO_TRANSITION_POLICY };
+    for (const key of POLICY_KEYS) {
+      const sum = list.reduce((acc, row) => acc + row[key], 0);
+      merged[key] = Math.round(sum / list.length);
+    }
+    byCountry.set(countryId, merged);
+  }
+  return byCountry;
+}
 
 interface LawRef {
   countryId: string;
@@ -73,13 +133,51 @@ export function foldTransitionPolicies(
 
 /** countryId -> enacted climate law levels. Countries with none are absent. */
 export async function loadTransitionPolicies(db: Db): Promise<Map<string, TransitionPolicy>> {
-  const records = await statePoliciesCollection(db)
+  const [records, gameState] = await Promise.all([
+    statePoliciesCollection(db)
+      .find(
+        { legislationTypeId: { $in: [...LAW_REFS.keys()] } },
+        { projection: { _id: 0, legislationTypeId: 1, policyOptionIndex: 1, scope: 1 } }
+      )
+      .toArray(),
+    gameStateCollection(db).findOne(
+      { _id: "current" },
+      {
+        projection: {
+          preset: 1,
+          resetWorldId: 1,
+          currentTurn: 1,
+          metricsSystemVersion: 1,
+          legislationSystemVersion: 1,
+          resetVersionSeeds: 1,
+        },
+      }
+    ),
+  ]);
+  const byCountry = foldTransitionPolicies(records);
+  if (!gameState?.resetWorldId) return byCountry;
+  const v2Countries = RESET_V2_COUNTRIES.filter(
+    (country) =>
+      resetSystemVersionsForCountry(gameState, RESET_V2_READY, country).legislation === "v2"
+  );
+  if (!v2Countries.length) return byCountry;
+  const turn = typeof gameState.currentTurn === "number" ? gameState.currentTurn : undefined;
+  const v2Programs = await resetLawProgramsCollection<ResetLawProgramDocument>(db)
     .find(
-      { legislationTypeId: { $in: [...LAW_REFS.keys()] } },
-      { projection: { _id: 0, legislationTypeId: 1, policyOptionIndex: 1, scope: 1 } }
+      {
+        worldId: gameState.resetWorldId,
+        scope: "national",
+        country: { $in: [...v2Countries] },
+        familyId: { $in: ["L30", "L63"] },
+        ...(turn !== undefined ? { effectiveTurn: { $lte: turn } } : {}),
+      },
+      { projection: { _id: 0, country: 1, familyId: 1, choice: 1 } }
     )
     .toArray();
-  return foldTransitionPolicies(records);
+  for (const [countryId, policy] of foldV2TransitionPolicies(v2Programs)) {
+    byCountry.set(countryId, policy);
+  }
+  return byCountry;
 }
 
 export interface PowerFleetSector {
@@ -178,9 +276,17 @@ export function withEnergyTransition(
     capacityVintageYear?: number | null;
   },
   operatingType: string,
-  currentYear: number | null | undefined
+  currentYear: number | null | undefined,
+  lawRecoveryPp = 0
 ): AggregatedTechEffects {
-  if (!context || currentYear == null) return effects;
+  if (!context || currentYear == null) {
+    if (lawRecoveryPp === 0) return effects;
+    return applyTransitionAdjustment(
+      effects,
+      { inputPenalty: 0, rareEarthMult: 1 - rareEarthRecoveryShare(0, lawRecoveryPp) },
+      COMMODITY_TYPES
+    );
+  }
   const countryId = sector.countryId ?? "";
   return applyTransitionAdjustment(
     effects,
@@ -191,6 +297,7 @@ export function withEnergyTransition(
       policy: context.policyByCountry.get(countryId) ?? NO_TRANSITION_POLICY,
       cleanShare: context.cleanShareByCountry.get(countryId) ?? 1,
       vintageYear: sectorVintageYear(sector, operatingType, context.startingYear),
+      lawRecoveryPp,
     }),
     COMMODITY_TYPES
   );

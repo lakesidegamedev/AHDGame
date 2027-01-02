@@ -87,4 +87,62 @@ describe("unreplaced opening poverty laws", () => {
     );
     expect(programs.every((program) => program.regionId === "CA")).toBe(true);
   });
+
+  it("emits baseline opening programs for unmapped/modeled regional families so far_right laws produce negative net pressure", async () => {
+    const { netMetricLawPressureByFamily } = await import("@/lib/resetMetrics/rules/lawDelivery");
+    const { resetLawFamilyById } = await import("@/lib/resetLegislation/catalog");
+    const { familyMetricEffects } =
+      await import("@/lib/resetLegislation/rules/familyMetricEffects");
+    const regionalBoard = {
+      countryId: "US" as const,
+      scope: "regional" as const,
+      regionId: "TX",
+      sourceTurn: 1,
+      references: {
+        L10: {
+          key: "US:regional:L10",
+          country: "US" as const,
+          scope: "regional" as const,
+          familyId: "L10",
+          status: "modeled-unmapped",
+          currentLaw: "2027-default: no mapped seed law for L10",
+          legalNote: "Modeled baseline",
+          sourceComponents: [],
+        },
+      },
+    };
+    const opening = openingPovertyPrograms({
+      worldId: "world",
+      boards: [regionalBoard],
+      accounts: [],
+      replacements: [],
+      familyIds: ["L10"],
+    });
+    expect(opening).toHaveLength(1);
+    expect(opening[0]!.choice).toBe("center");
+    expect(opening[0]!.openingAnnualBooked).toBe(0);
+
+    // Unreplaced regional opening stays at exact equilibrium (0 net pressure).
+    expect(netMetricLawPressureByFamily(opening, opening, new Map(), 5)).toEqual({});
+
+    // Replacing with far_right produces negative pressure on metric 11 and positive on metric 12.
+    const l10 = resetLawFamilyById("L10")!;
+    const farRightProgram: PovertyProgram = {
+      _id: "world:US:TX:L10",
+      country: "US",
+      scope: "regional",
+      regionId: "TX",
+      familyId: "L10",
+      fundingAccountId: "regional_budget",
+      effectiveTurn: 5,
+      choice: "far_right",
+      primaryMetricEffects: familyMetricEffects(l10, "far_right")!,
+    };
+    const settlements = new Map([
+      [farRightProgram._id, { implementationFactor: 1, lastSettledTurn: 5 }],
+    ]);
+    const net = netMetricLawPressureByFamily([farRightProgram], opening, settlements, 5);
+    expect(net.L10!["11"]).toBeLessThan(0);
+    expect(net.L10!["12"]).toBeGreaterThan(0);
+  });
 });

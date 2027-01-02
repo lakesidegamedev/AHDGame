@@ -73,6 +73,7 @@ export function swayForceForOffer(input: {
   anchorsPerForcePoint: number;
   maxForce: number;
   relationshipScore: number;
+  lobbySwayCapMult?: number;
 }): number {
   if (
     !Number.isFinite(input.anchorAmount) ||
@@ -82,7 +83,11 @@ export function swayForceForOffer(input: {
   ) {
     return 0;
   }
-  const raw = input.anchorAmount / input.anchorsPerForcePoint;
+  const swayMult =
+    typeof input.lobbySwayCapMult === "number" && Number.isFinite(input.lobbySwayCapMult)
+      ? Math.max(0.3, Math.min(1.8, input.lobbySwayCapMult))
+      : 1;
+  const raw = (input.anchorAmount / input.anchorsPerForcePoint) * swayMult;
   const capped = Math.min(Math.max(0, input.maxForce), raw);
   return Math.round(capped * relationshipMultiplier(input.relationshipScore) * 10) / 10;
 }

@@ -175,7 +175,6 @@ import { seedMacroCountries } from "@/lib/world/macro";
 // inside the USSR differed.
 
 import { isEasternBlocEra } from "@/lib/seeds/presetSelector";
-import { isBackgroundInPreset } from "@/lib/world/eraRoster";
 import type { CountryId } from "@/lib/constants/countries";
 import { isRpBackgroundCountry, isRpMode } from "@/lib/world/rp/rpModeManifest";
 import { remapCountrySeatsForRp } from "@/lib/world/rp/rpHistoricalSeats";
@@ -573,6 +572,9 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
   }
   if (gameState.regionMode !== regionMode) {
     bootstrapStatePatch.regionMode = regionMode;
+  }
+  if (gameState.universalTaxesEnabled === undefined) {
+    bootstrapStatePatch.universalTaxesEnabled = true;
   }
   const { isAnnualAppropriationsDefaultPreset } = await import("@/lib/appropriations/runtimeScope");
   if (isAnnualAppropriationsDefaultPreset(preset)) {

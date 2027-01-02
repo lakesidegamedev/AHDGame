@@ -5,6 +5,8 @@ import {
   accumulateWageIndex,
   clampWageLevel,
   computeSectorLaborCost,
+  effectiveMinWageKaitz,
+  effectiveUnionLawBias,
   getSectorLaborShare,
   makeAutomationIndexAccumulator,
   makeWageIndexAccumulator,
@@ -43,6 +45,11 @@ import {
 } from "@/lib/labour/labourMarket";
 import { calculateWorkers } from "@/lib/constants/corporations";
 import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
+import {
+  resolveGigPayrollMult,
+  resolvePayrollLeaveCostMult,
+  resolveWorkweekLevers,
+} from "./lawLeverLookups";
 import type { SectorTurnEnv } from "./sectorTurnTypes";
 
 export interface SectorLabourProductionEffects {
@@ -74,7 +81,7 @@ export function resolveSectorLabourProductionEffects(
   sector: Pick<
     CorporateSector,
     "_id" | "sectorType" | "strikeStartedAtTurn" | "labourStaffingFactor" | "wageLevel"
-  >,
+  > & { stateId?: string },
   stateLabourTightness?: number,
   stateDemandWageIndex?: number,
   sectorCountryId?: string,
@@ -101,11 +108,19 @@ export function resolveSectorLabourProductionEffects(
     typeof rawPackageProductivity === "number" && Number.isFinite(rawPackageProductivity)
       ? Math.max(0.5, Math.min(1.5, rawPackageProductivity))
       : 1;
+  const workweekProductivityFactor =
+    labour.lawLeversByCountry || labour.lawLeversByState
+      ? resolveWorkweekLevers(
+          sectorCountryId ? labour.lawLeversByCountry?.get(sectorCountryId) : undefined,
+          sector.stateId ? labour.lawLeversByState?.get(sector.stateId) : undefined
+        ).productivityMult
+      : 1;
   const priorStaffing = sector.labourStaffingFactor;
   if (
     !strikeActive &&
     (rawIndustrialActionFactor === undefined || rawIndustrialActionFactor === 1) &&
     packageProductivityFactor === 1 &&
+    workweekProductivityFactor === 1 &&
     !(banned && labour.fullEnabled) &&
     (stateLabourTightness == null ||
       !Number.isFinite(stateLabourTightness) ||
@@ -153,6 +168,7 @@ export function resolveSectorLabourProductionEffects(
       strikeFactor *
       industrialActionFactor *
       packageProductivityFactor *
+      workweekProductivityFactor *
       staffingFactor *
       undergroundOutputFactor(undergroundStrength),
     strikeMarginModifier: strikeActive ? STRIKE_MARGIN_PENALTY_PP : 0,
@@ -288,14 +304,18 @@ export function createSectorPayrollRates(
   const shares = new Map<string, Map<string | undefined, number>>();
   const legacyShares = new Map<string, number>();
   return {
-    floorFor(sectorType: string, countryId: string) {
-      let byType = floors.get(countryId);
-      if (!byType) floors.set(countryId, (byType = new Map()));
+    floorFor(sectorType: string, countryId: string, stateId?: string) {
+      const cacheKey = stateId ? `${countryId}:${stateId}` : countryId;
+      let byType = floors.get(cacheKey);
+      if (!byType) floors.set(cacheKey, (byType = new Map()));
       let floor = byType.get(sectorType);
       if (floor === undefined) {
         floor = minWageFloorMultiplier(
           sectorType,
-          labour.minWageRatioByCountry?.get(countryId) ?? 0
+          effectiveMinWageKaitz(
+            labour.minWageRatioByCountry?.get(countryId),
+            stateId ? labour.minWageRatioByState?.get(stateId) : undefined
+          )
         );
         byType.set(sectorType, floor);
       }
@@ -423,10 +443,13 @@ export function resolveSectorPayroll(
   if (!labour.wagesEnabled) return { maintenance: grossMaintenance, sectorLaborCost: 0 };
 
   const floorMultiplier =
-    payrollRates?.floorFor(sector.sectorType, sectorCountryId) ??
+    payrollRates?.floorFor(sector.sectorType, sectorCountryId, sector.stateId) ??
     minWageFloorMultiplier(
       sector.sectorType,
-      labour.minWageRatioByCountry?.get(sectorCountryId) ?? 0
+      effectiveMinWageKaitz(
+        labour.minWageRatioByCountry?.get(sectorCountryId),
+        labour.minWageRatioByState?.get(sector.stateId)
+      )
     );
   const unionPremiumPercent =
     labour.unionsEnabled && !unionsBanned && sector.unionization
@@ -438,12 +461,27 @@ export function resolveSectorPayroll(
           input.sectorId ?? sector._id.toHexString()
         ) ?? 1)
       : 1;
+  const countryLevers = labour.lawLeversByCountry?.get(sectorCountryId);
+  const stateLevers = labour.lawLeversByState?.get(sector.stateId);
+  const workweekLaborCostMult =
+    countryLevers || stateLevers
+      ? resolveWorkweekLevers(countryLevers, stateLevers).laborCostMult
+      : 1;
+  const payrollLeaveCostMult =
+    countryLevers || stateLevers ? resolvePayrollLeaveCostMult(countryLevers, stateLevers) : 1;
+  const gigPayrollMult =
+    countryLevers || stateLevers
+      ? resolveGigPayrollMult(sector.sectorType, countryLevers, stateLevers)
+      : 1;
   const wageMultiplier =
     wageLevel *
     floorMultiplier *
     techLaborCostMultiplier *
     employerWageCostMultiplier *
     packageLaborCostMultiplier *
+    workweekLaborCostMult *
+    payrollLeaveCostMult *
+    gigPayrollMult *
     (1 + unionPremiumPercent / 100);
 
   let wageAccumulator = wageIndexByState.get(sector.stateId);
@@ -522,7 +560,16 @@ export function resolveSectorLabourEconomics(
           undergroundSectorKey(sectorCountryId, sector.sectorType)
         ) ?? 0)
       : 0;
-  const unionLawBias = fullEnabled ? labour.unionLawBiasByCountry?.get(sectorCountryId) : undefined;
+  const federalBias = fullEnabled ? labour.unionLawBiasByCountry?.get(sectorCountryId) : undefined;
+  const stateBias = fullEnabled ? labour.unionLawBiasByState?.get(sector.stateId) : undefined;
+  const unionLawBias =
+    federalBias !== undefined || stateBias !== undefined
+      ? effectiveUnionLawBias(federalBias, stateBias)
+      : undefined;
+  const effectiveKaitz = effectiveMinWageKaitz(
+    labour.minWageRatioByCountry?.get(sectorCountryId),
+    labour.minWageRatioByState?.get(sector.stateId)
+  );
   // Resolve the union via the sector's own `representingUnionId`, never by
   // (countryId, sectorType): rival unions can share an industry, and a sector
   // without an id must not inherit another union's approval.
@@ -538,7 +585,7 @@ export function resolveSectorLabourEconomics(
           wageLevel,
           costOfLivingIndex,
           unemploymentRate,
-          minWageKaitzRatio: labour.minWageRatioByCountry?.get(sectorCountryId),
+          minWageKaitzRatio: effectiveKaitz > 0 ? effectiveKaitz : undefined,
           unionLawBias,
           representingUnionApproval: representingUnion?.approval,
         })

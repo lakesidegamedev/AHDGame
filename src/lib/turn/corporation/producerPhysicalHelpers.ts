@@ -1,6 +1,17 @@
-import { COMMODITY_TYPES, type CommodityType } from "@/lib/constants/commodities";
+import {
+  COMMODITY_TYPES,
+  EXTRACTABLE_RESOURCES,
+  type CommodityType,
+  type ExtractableResource,
+} from "@/lib/constants/commodities";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { CorporateSector } from "@/lib/db/types";
+import type { AutomationPolicy } from "@/lib/automationPolicy/rules";
+import { retainedLabourFactor } from "@/lib/automationPolicy/rules";
+import { lawAdjustedLabourFactor } from "@/lib/automationPolicy/policies";
+import type { LawLevers } from "@/lib/resetLegislation/rules/lawLevers";
+import { resolveAutomationRetentionPp, resolveCriticalMineralRecoveryPp } from "./lawLeverLookups";
+import { createSectorAutomationResolver } from "./sectorTurn/turnCache";
 import { remapProducerStockBooks } from "./producerSectorPlan";
 
 /** Per-commodity rate scaling for one plant's recipe. */
@@ -82,4 +93,89 @@ export function withStateBooks(sector: CorporateSector): CorporateSector {
       ),
     },
   };
+}
+
+type LawLeversMap = ReadonlyMap<string, Partial<LawLevers>> | undefined;
+
+export function producerAutomationResolver(
+  policyByCountry?: ReadonlyMap<string, AutomationPolicy>,
+  lawLeversByCountry?: LawLeversMap,
+  lawLeversByState?: LawLeversMap
+) {
+  return policyByCountry || lawLeversByCountry || lawLeversByState
+    ? createSectorAutomationResolver(policyByCountry, lawLeversByCountry, lawLeversByState)
+    : undefined;
+}
+
+export function producerLawRecoveryPp(
+  lookups: { lawLeversByCountry?: LawLeversMap; lawLeversByState?: LawLeversMap },
+  countryId: string,
+  stateId: string
+): number {
+  return resolveCriticalMineralRecoveryPp(
+    lookups.lawLeversByCountry?.get(countryId),
+    lookups.lawLeversByState?.get(stateId)
+  );
+}
+
+export function producerAutomationLabourFactor(
+  crewFactor: number,
+  automation: { crewRetention: number } | undefined,
+  lookups: {
+    automationPolicyByCountry?: ReadonlyMap<string, AutomationPolicy>;
+    lawLeversByCountry?: LawLeversMap;
+    lawLeversByState?: LawLeversMap;
+  },
+  countryId: string,
+  stateId: string
+): number {
+  if (automation) return retainedLabourFactor(crewFactor, automation.crewRetention);
+  const lawRetentionPp = resolveAutomationRetentionPp(
+    lookups.lawLeversByCountry?.get(countryId),
+    lookups.lawLeversByState?.get(stateId)
+  );
+  return lawAdjustedLabourFactor(
+    crewFactor,
+    lookups.automationPolicyByCountry,
+    countryId,
+    lawRetentionPp
+  );
+}
+
+export function splitScratchOptionalArgs(
+  third?: ReadonlyMap<string, CurrencyCode> | LawLeversMap,
+  fourth?: LawLeversMap,
+  fifth?: ReadonlyMap<string, CurrencyCode>
+): {
+  budgetCurrencyByCountry?: ReadonlyMap<string, CurrencyCode>;
+  lawLeversByCountry?: LawLeversMap;
+  lawLeversByState?: LawLeversMap;
+} {
+  if (fourth !== undefined) {
+    return {
+      lawLeversByCountry: third as LawLeversMap,
+      lawLeversByState: fourth,
+      budgetCurrencyByCountry: fifth,
+    };
+  }
+  if (third !== undefined) {
+    const first = third.values().next();
+    if (!first.done && typeof first.value === "string") {
+      return { budgetCurrencyByCountry: third as ReadonlyMap<string, CurrencyCode> };
+    }
+    return { lawLeversByCountry: third as LawLeversMap, budgetCurrencyByCountry: fifth };
+  }
+  return { budgetCurrencyByCountry: fifth };
+}
+
+export function resourceSupplySignature(
+  supply: Partial<Record<CommodityType, number>>,
+  resources: Partial<Record<ExtractableResource, number>>
+): number {
+  let signature = 0;
+  for (let i = 0; i < EXTRACTABLE_RESOURCES.length; i++) {
+    const resource = EXTRACTABLE_RESOURCES[i];
+    if ((supply[resource] ?? 0) > 0 && (resources?.[resource] ?? 0) <= 0) signature |= 1 << i;
+  }
+  return signature;
 }

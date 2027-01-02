@@ -32,7 +32,13 @@ import { afterCommit } from "@/lib/db/sessionDb";
 import { createSystemNewsPost } from "@/lib/news";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
 import { emitTxBulk, loadTxThresholds } from "@/lib/financialTxLog/emit";
-import { campaignFundsField, findPoliticalGroup, isPoliticalGroupHead } from "../access";
+import {
+  campaignFundsField,
+  findPoliticalGroup,
+  isPoliticalGroupHead,
+  loadCountryLawLevers,
+} from "../access";
+import { lawLever } from "@/lib/resetLegislation/rules/lawLevers";
 import { makePacContributionTx } from "../financialTx";
 import { makePoliticalLedgerEntry } from "../ledger";
 import { loadPacPriceContext, pacLocalPerAnchor } from "../pricing";
@@ -412,10 +418,10 @@ export async function createSwayOffer(
   input: CreateSwayOfferInput
 ): Promise<{ offer: BillSwayOffer; duplicate: boolean }> {
   const now = new Date();
-  const time = await getGameTime();
-  const group = await findPoliticalGroup(db, groupId);
-  const rules = pacRulesForCountry(group.countryId);
-  if (!rules.enabled) throw forbidden("Political groups are not enabled in this country.");
+  const [time, group] = await Promise.all([getGameTime(), findPoliticalGroup(db, groupId)]);
+  if (!pacRulesForCountry(group.countryId).enabled) {
+    throw forbidden("Political groups are not enabled in this country.");
+  }
   if (!isPoliticalGroupHead(group, character._id)) {
     throw forbidden("Only the lobby head can offer campaign funds to sway a bill.");
   }
@@ -455,7 +461,11 @@ export async function createSwayOffer(
   if (billSwayBallotClosed(bill, target.ballotField, time.currentTurn, now)) {
     throw conflict("That ballot is no longer open for lobbying.");
   }
-  const pricing = await loadPacPriceContext(db);
+  const [pricing, countryLawLevers] = await Promise.all([
+    loadPacPriceContext(db),
+    loadCountryLawLevers(db, group.countryId),
+  ]);
+  const rules = pacRulesForCountry(group.countryId, countryLawLevers);
   const localPerAnchor = pacLocalPerAnchor(pricing, group.countryId);
   const minLocal = anchorToLocalAmount(rules.minSwayOfferAnchor, localPerAnchor);
   const maxLocal = anchorToLocalAmount(rules.maxSwayOfferAnchor, localPerAnchor);
@@ -515,6 +525,7 @@ export async function createSwayOffer(
     anchorsPerForcePoint: rules.swayAnchorsPerForcePoint,
     maxForce: rules.maxSwayForce,
     relationshipScore,
+    lobbySwayCapMult: lawLever(countryLawLevers, "lobbySwayCapMult"),
   });
   const wasAlreadyRestricted = isRestrictedAtTurn(group.restrictedUntilTurn, time.currentTurn);
   const scrutiny = scrutinyAppearanceAfterAction(

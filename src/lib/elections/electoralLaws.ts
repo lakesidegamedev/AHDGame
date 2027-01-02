@@ -1,5 +1,4 @@
 import type { Db } from "mongodb";
-import type { CountryGameState, GameState } from "@/lib/db/types/gameState";
 import type { ElectoralLawProvision } from "@/lib/db/types/legislation";
 import { ELECTORAL_LAW_BILL_CATEGORIES } from "@shared/constants/legislation";
 import {
@@ -67,8 +66,12 @@ const REGISTRATION_ACCESS_MAX_SWING = 0.5;
  * Multiplier on the passive Org→Reg drift rate. Expanded access pulls voters
  * onto the rolls faster; restricted access slows the climb.
  */
-export function registrationDriftMultiplier(bias: number | undefined): number {
-  const b = clampRegistrationAccess(bias ?? 0);
+export function registrationDriftMultiplier(
+  bias: number | undefined,
+  registrationAccessOffset = 0
+): number {
+  const offset = Number.isFinite(registrationAccessOffset) ? registrationAccessOffset : 0;
+  const b = clampRegistrationAccess((bias ?? 0) + offset);
   return 1 + (b / REGISTRATION_ACCESS_MAX) * REGISTRATION_ACCESS_MAX_SWING;
 }
 
@@ -77,8 +80,12 @@ export function registrationDriftMultiplier(bias: number | undefined): number {
  * multiplier's direction: restricting access makes registrations lapse faster,
  * which is the mechanism roll purges and ID requirements actually operate by.
  */
-export function registrationDecayMultiplier(bias: number | undefined): number {
-  const b = clampRegistrationAccess(bias ?? 0);
+export function registrationDecayMultiplier(
+  bias: number | undefined,
+  registrationAccessOffset = 0
+): number {
+  const offset = Number.isFinite(registrationAccessOffset) ? registrationAccessOffset : 0;
+  const b = clampRegistrationAccess((bias ?? 0) + offset);
   return 1 - (b / REGISTRATION_ACCESS_MAX) * REGISTRATION_ACCESS_MAX_SWING;
 }
 

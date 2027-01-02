@@ -84,7 +84,8 @@ export function stanceIsCorrect(
   neutralRate?: number,
   gdpGrowth?: number,
   alignment?: ChairAlignment | null,
-  activity?: ChairActivityInputs
+  activity?: ChairActivityInputs,
+  cbInflationWeightMult?: number
 ): boolean {
   if (neutralRate !== undefined && gdpGrowth !== undefined) {
     return stanceMatchesTaylorTarget({
@@ -95,6 +96,7 @@ export function stanceIsCorrect(
       gdpGrowth,
       alignment,
       activity,
+      cbInflationWeightMult,
     });
   }
   // Compatibility for older callers without macro inputs; all turn processing

@@ -200,4 +200,28 @@ describe("quoteFoundingEntry", () => {
     expect(quote.baseCostAnchor).toBe(quote.entryFeeAnchor + starterBuild);
     expect(quote.buildTurns).toBe(techBuildTurns(CAPACITY_BUILD_TURNS("manufacturing", true), 0.9));
   });
+
+  it("scales founding entry and starter build costs cleanly with lawCapexBuildCostMult clamped to [0.80, 1.22]", () => {
+    const baseInput = {
+      sectorType: "manufacturing" as const,
+      preset: undefined,
+      currentYear: 1991,
+      eraUnitScale: 1,
+      techExpansionDiscount: 0,
+      techGrowthCostMultiplier: 1,
+      techDominanceShield: 0,
+      nationalMarketSharePercent: 10,
+      primeRate: 4,
+      acumen: 50,
+      hostCostOfLivingIndex: 100,
+    };
+    const neutral = quoteFoundingEntry(baseInput);
+    const proBusiness = quoteFoundingEntry({ ...baseInput, lawCapexBuildCostMult: 0.82 });
+    const clampedLow = quoteFoundingEntry({ ...baseInput, lawCapexBuildCostMult: 0.5 });
+    const strictPermit = quoteFoundingEntry({ ...baseInput, lawCapexBuildCostMult: 1.18 });
+
+    expect(proBusiness.baseCostAnchor).toBeCloseTo(neutral.baseCostAnchor * 0.82, 4);
+    expect(clampedLow.baseCostAnchor).toBeCloseTo(neutral.baseCostAnchor * 0.8, 4);
+    expect(strictPermit.baseCostAnchor).toBeCloseTo(neutral.baseCostAnchor * 1.18, 4);
+  });
 });

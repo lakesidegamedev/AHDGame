@@ -1169,7 +1169,17 @@ export interface LegislationType {
       // IE-specific tax types
       | "universalSocialCharge" // IE USC — separate levy on gross wages above thresholds
       | "capitalGainsTax" // IE CGT — 33% statutory on realized gains; first peer to add this dial
-      | "exciseDuty"; // IE Excise — alcohol/tobacco/fuel multiplier; 100 = baseline calibration
+      | "exciseDuty" // Excise duty: universal federal excise or IE legacy multiplier
+      // Universal national tax suite
+      | "carbonTax"
+      | "resourceWindfallTax"
+      | "digitalServicesTax"
+      | "bankLevy"
+      | "estateTax"
+      | "wealthTax"
+      // US state-level tax instruments
+      | "exciseTax"
+      | "severanceTax";
   };
 
   // Country scope: which country this legislation type applies to.

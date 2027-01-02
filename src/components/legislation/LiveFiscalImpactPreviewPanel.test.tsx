@@ -50,8 +50,10 @@ describe("LiveFiscalImpactPreviewPanel", () => {
     expect(screen.getByText("Effective rate changes")).toBeTruthy();
     expect(screen.getByText("Corporate Tax")).toBeTruthy();
     expect(screen.getByText("Income Tax")).toBeTruthy();
-    expect(screen.getByText("Household tax burden")).toBeTruthy();
-    expect(screen.getByText("Corporate tax burden")).toBeTruthy();
+    expect(screen.getByText("Estimated annual change in household taxes")).toBeTruthy();
+    expect(screen.getByText("Estimated annual change in corporate taxes")).toBeTruthy();
+    expect(screen.getByText("Higher tax burden")).toBeTruthy();
+    expect(screen.getByText("Lower tax burden")).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toContain("debt ceiling");
   });
 });

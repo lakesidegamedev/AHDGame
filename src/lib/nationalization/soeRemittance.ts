@@ -31,6 +31,7 @@ import { SETTLEMENT_HISTORY_EXCLUDED } from "@/lib/banking/settlementHistory";
 import { SOE_REPORTING_SECTOR_FIELDS } from "@/lib/nationalization/soeReadProjections";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
+import { lawLever, type LawLevers } from "@/lib/resetLegislation/rules/lawLevers";
 
 /** One corp's profit-remittance leg this turn, in the corp's own currency. */
 export interface SoeRemittedCorp {
@@ -43,7 +44,8 @@ export async function processSoeRemittance(
   db: Db,
   now: Date,
   ledger?: TreasuryCashOptions,
-  realizedIncomeAnchorByCorpId?: ReadonlyMap<string, number>
+  realizedIncomeAnchorByCorpId?: ReadonlyMap<string, number>,
+  lawLeversByCountry?: ReadonlyMap<string, Partial<LawLevers>>
 ): Promise<{ remitted: number; perCorp: SoeRemittedCorp[] }> {
   const corps = await corporationsCollection(db)
     .find(
@@ -99,6 +101,8 @@ export async function processSoeRemittance(
   const perCorp: SoeRemittedCorp[] = [];
   for (const corp of corps) {
     if (!isStateOwned(corp)) continue;
+    const countryId = (corp.countryOwnerId ?? corp.countryId) as CountryId;
+    const lawSoeEfficiencyPp = lawLever(lawLeversByCountry?.get(countryId), "soeEfficiencyPp");
     const incomeAnchor =
       realizedIncomeAnchorByCorpId?.get(corp._id.toString()) ??
       estimateNationalizedOperatingIncome(
@@ -113,7 +117,8 @@ export async function processSoeRemittance(
         // silent side effect of the plants threading.
         1,
         plants.plantsEnabled,
-        plants
+        plants,
+        lawSoeEfficiencyPp
       );
     const receipt = turn === null ? undefined : receipts?.get(soeRemittanceKey(turn, corp._id));
     // losses are treasury-backed in processSoeOperations
@@ -131,11 +136,11 @@ export async function processSoeRemittance(
     const amountLocal = cappedRemittanceLocal(
       incomeLocal,
       corp.profitRetentionPercent,
-      corp.liquidCapital
+      corp.liquidCapital,
+      lawSoeEfficiencyPp
     );
     if (amountLocal <= 0 && !receipt) continue;
 
-    const countryId = (corp.countryOwnerId ?? corp.countryId) as CountryId;
     const remittedLocal = await remitToTreasury(
       db,
       {

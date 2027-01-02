@@ -62,6 +62,12 @@ import {
   fundedMacroMargins,
   type SectorTurnSharedCache,
 } from "../sectorTurnSharedCache";
+import {
+  resolveEnergyCostMarginPp,
+  resolveRegulatoryCostPp,
+  resolveSectorLawMarginPp,
+  resolveSoeLawEfficiencyPp,
+} from "../lawLeverLookups";
 import type { getSectorTurnCache } from "./turnCache";
 
 export interface MarginStackInput {
@@ -182,6 +188,10 @@ export interface MarginStackResult {
   economicModelAlignmentMod: number;
   disasterMarginMod: number;
   regionalConditionMarginMod: number;
+  regulatoryClimateMod: number;
+  energyCostMarginMod: number;
+  sectorPolicyMarginMod: number;
+  soeLawEfficiencyMod: number;
   strikeMarginMod: number;
   totalMarginMod: number;
   nationalizedMarginPenalty: number;
@@ -480,6 +490,35 @@ export function fundedInlineMargins(input: MarginStackInput) {
       sector.strategyId
     );
   }
+  const countryLevers = lookups.lawLeversByCountry?.get(sectorCountryId);
+  const stateLevers = lookups.lawLeversByState?.get(sector.stateId);
+  const regulatoryClimateMod = resolveRegulatoryCostPp(countryLevers, stateLevers);
+  const energyCostMarginMod = resolveEnergyCostMarginPp(
+    sector.sectorType,
+    countryLevers,
+    stateLevers
+  );
+  const sectorLawMargin = resolveSectorLawMarginPp(
+    sector.sectorType,
+    sector.strategyId,
+    countryLevers,
+    stateLevers
+  );
+  const sectorPolicyMarginMod = sectorLawMargin.totalPp;
+  const soeLawEfficiencyMod = stateOwned
+    ? resolveSoeLawEfficiencyPp(countryLevers, stateLevers)
+    : 0;
+  if (lookups.revenueEffects?.enabled === true) {
+    if (regulatoryClimateMod !== 0) revenueEffectLegs.regulatoryClimate = regulatoryClimateMod;
+    if (energyCostMarginMod !== 0) revenueEffectLegs.energyPolicyCost = energyCostMarginMod;
+    if (sectorLawMargin.agriculturePp !== 0)
+      revenueEffectLegs.agriculturePolicy = sectorLawMargin.agriculturePp;
+    if (sectorLawMargin.mediaPp !== 0) revenueEffectLegs.mediaPolicy = sectorLawMargin.mediaPp;
+    if (sectorLawMargin.defensePp !== 0)
+      revenueEffectLegs.defenseExportPolicy = sectorLawMargin.defensePp;
+    if (sectorLawMargin.pharmaPp !== 0) revenueEffectLegs.pharmaPolicy = sectorLawMargin.pharmaPp;
+    if (soeLawEfficiencyMod !== 0) revenueEffectLegs.soeGovernancePolicy = soeLawEfficiencyMod;
+  }
   if (monopolyChargePp !== 0) revenueEffectLegs.regulatoryBurden = monopolyChargePp;
   const macro =
     input.sharedCache?.fundedMacroMarginsFor(sectorCountryId) ??
@@ -499,6 +538,10 @@ export function fundedInlineMargins(input: MarginStackInput) {
     commodityMod: 0,
     surplusMod: 0,
     sectorTypeMatchMod: 0,
+    regulatoryClimateMod,
+    energyCostMarginMod,
+    sectorPolicyMarginMod,
+    soeLawEfficiencyMod,
     totalMarginMod: 0,
     disasterMarginMod: 0,
     nationalizedMarginPenalty: 0,
@@ -745,6 +788,24 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
   const disasterMarginMod = disasterPenalty.marginPenalty + disasterPhysicalDeferred;
   const regionalConditionMarginMod =
     lookups.regionalConditionMarginByState?.get(sector.stateId) ?? 0;
+  const countryLevers = lookups.lawLeversByCountry?.get(sectorCountryId);
+  const stateLevers = lookups.lawLeversByState?.get(sector.stateId);
+  const regulatoryClimateMod = resolveRegulatoryCostPp(countryLevers, stateLevers);
+  const energyCostMarginMod = resolveEnergyCostMarginPp(
+    operatingSectorType,
+    countryLevers,
+    stateLevers
+  );
+  const sectorLawMargin = resolveSectorLawMarginPp(
+    operatingSectorType,
+    sector.strategyId,
+    countryLevers,
+    stateLevers
+  );
+  const sectorPolicyMarginMod = sectorLawMargin.totalPp;
+  const soeLawEfficiencyMod = stateOwned
+    ? resolveSoeLawEfficiencyPp(countryLevers, stateLevers)
+    : 0;
   // v3 Phase 6: margin hit while a strike is active. The production leg was
   // already consumed through the shared labour output factor above.
   const strikeMarginMod = strikeMarginModifier;
@@ -767,6 +828,29 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
   if (revenueEffectsOn && !lookups.fundedTariffs) {
     revenueEffectLegs.domesticTariff = domesticTariffMod;
     revenueEffectLegs.foreignTariff = foreignTariffMod;
+  }
+  if (revenueEffectsOn && regulatoryClimateMod !== 0) {
+    revenueEffectLegs.regulatoryClimate = regulatoryClimateMod;
+  }
+  if (revenueEffectsOn && energyCostMarginMod !== 0) {
+    revenueEffectLegs.energyPolicyCost = energyCostMarginMod;
+  }
+  if (revenueEffectsOn) {
+    if (sectorLawMargin.agriculturePp !== 0) {
+      revenueEffectLegs.agriculturePolicy = sectorLawMargin.agriculturePp;
+    }
+    if (sectorLawMargin.mediaPp !== 0) {
+      revenueEffectLegs.mediaPolicy = sectorLawMargin.mediaPp;
+    }
+    if (sectorLawMargin.defensePp !== 0) {
+      revenueEffectLegs.defenseExportPolicy = sectorLawMargin.defensePp;
+    }
+    if (sectorLawMargin.pharmaPp !== 0) {
+      revenueEffectLegs.pharmaPolicy = sectorLawMargin.pharmaPp;
+    }
+    if (soeLawEfficiencyMod !== 0) {
+      revenueEffectLegs.soeGovernancePolicy = soeLawEfficiencyMod;
+    }
   }
   if (monopolyChargePp !== 0) revenueEffectLegs.regulatoryBurden = monopolyChargePp;
   const totalMarginMod = skipLegacyMargin
@@ -795,6 +879,9 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
       negativeProductionMarginPenalty +
       disasterMarginMod +
       regionalConditionMarginMod +
+      regulatoryClimateMod +
+      energyCostMarginMod +
+      sectorPolicyMarginMod +
       strikeMarginMod -
       marginLevelTrimPp;
   // Dynamic SOE efficiency (spec §11.3) replaces the old flat −15%. Driven
@@ -805,17 +892,20 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
     const sectorMetrics = lookups.stateMetricsByState?.get(sector.stateId);
     const politicalSoe = politicalBoard ? politicalSoeInputs(politicalBoard) : null;
     const soeMandate = resolveSectorMandate(corp, sector);
-    nationalizedMarginPenalty = computeSoeEfficiencyPenalty({
-      corruptionIndex:
-        sectorMetrics?.governance?.corruptionIndex?.value ?? politicalSoe?.corruptionIndex ?? null,
-      governmentTransparency:
-        sectorMetrics?.governance?.governmentTransparency?.value ??
-        politicalSoe?.governmentTransparency ??
-        null,
-      priceControlled: soeMandate.priceControlled === true,
-      employmentGuaranteed: soeMandate.employmentGuaranteed === true,
-      concentrationMultiplier: soeConcentrationMultiplier,
-    });
+    nationalizedMarginPenalty =
+      computeSoeEfficiencyPenalty({
+        corruptionIndex:
+          sectorMetrics?.governance?.corruptionIndex?.value ??
+          politicalSoe?.corruptionIndex ??
+          null,
+        governmentTransparency:
+          sectorMetrics?.governance?.governmentTransparency?.value ??
+          politicalSoe?.governmentTransparency ??
+          null,
+        priceControlled: soeMandate.priceControlled === true,
+        employmentGuaranteed: soeMandate.employmentGuaranteed === true,
+        concentrationMultiplier: soeConcentrationMultiplier,
+      }) + soeLawEfficiencyMod;
   }
   // Margin can go negative - sectors in terrible commodity markets drain cash.
   // The high side is soft-capped (not a hard min(100)) so a stacked modifier
@@ -858,6 +948,10 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
     economicModelAlignmentMod,
     disasterMarginMod,
     regionalConditionMarginMod,
+    regulatoryClimateMod,
+    energyCostMarginMod,
+    sectorPolicyMarginMod,
+    soeLawEfficiencyMod,
     strikeMarginMod,
     totalMarginMod,
     nationalizedMarginPenalty,

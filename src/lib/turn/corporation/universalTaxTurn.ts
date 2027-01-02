@@ -23,6 +23,15 @@ export type UniversalTaxAccumulatorByCountry = Map<
   Partial<Record<UniversalTaxKey, CountryUniversalTaxBucketAnchor>>
 >;
 
+export function optionalUniversalTaxRatesField(
+  enabled: boolean,
+  federalBudgets: readonly Pick<FederalBudget, "countryId" | "taxRates">[]
+): { universalTaxRatesByCountry?: Map<string, CorporateUniversalTaxRates> } {
+  if (!enabled) return {};
+  const rates = buildUniversalTaxRatesByCountry(federalBudgets);
+  return rates.size > 0 ? { universalTaxRatesByCountry: rates } : {};
+}
+
 /**
  * Build per-country universal corporate tax rate lookup map from projected
  * federal budget documents. Countries with all-zero rates are omitted so hot

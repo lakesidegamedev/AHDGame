@@ -190,7 +190,7 @@ const corporateOperatingLimitProvisionSchema = z.object({
 const resetLawSelectionSchema = z
   .object({
     type: z.literal("reset_law"),
-    familyId: z.string().regex(/^L\d{2}$/),
+    familyId: z.string().regex(/^L\d{2,3}$/),
     scope: z.enum(["national", "regional"]),
     regionId: z.string().min(1).max(24).optional(),
     choice: z.enum([
@@ -222,6 +222,14 @@ const stateBillPolicyProvisionSchema = z.object({
   proposedRate: z.number().optional(),
 });
 
+export const unionLawProvisionSchema = z.object({
+  type: z.literal("union_law"),
+  bias: z.number().min(-50).max(50),
+  // Union ban: when present the provision is a
+  // ban/repeal action instead of a bias law — see UnionLawProvision.
+  banAction: z.enum(["ban", "repeal_ban"]).optional(),
+});
+
 /**
  * The complete set of provision types supported by sub-national bills
  * (see StateBillProvision in db/types/stateBill.ts). National-only provisions
@@ -233,6 +241,7 @@ export const stateBillProvisionSchema = z.union([
   subsidyProvisionSchema,
   endSubsidyProvisionSchema,
   resetLawSelectionSchema,
+  unionLawProvisionSchema,
   stateBillPolicyProvisionSchema,
 ]);
 
@@ -312,14 +321,6 @@ const pacContributionLawProvisionSchema = z.object({
 
 const euroAdoptionProvisionSchema = z.object({
   type: z.literal("euro_adoption"),
-});
-
-const unionLawProvisionSchema = z.object({
-  type: z.literal("union_law"),
-  bias: z.number().min(-50).max(50),
-  // Union ban: when present the provision is a
-  // ban/repeal action instead of a bias law — see UnionLawProvision.
-  banAction: z.enum(["ban", "repeal_ban"]).optional(),
 });
 
 /**

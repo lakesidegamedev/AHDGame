@@ -56,6 +56,7 @@ const DIRECT_RULES: Readonly<
   L08: leverRule("L08", 0.15),
   L48: leverRule("L48", 2),
   L56: leverRule("L56", 0.05),
+  L70: leverRule("L70", 0.1),
 };
 
 /** A lever setting, measured from the centre choice as if that had been the opening law. */
@@ -118,8 +119,15 @@ export function unprovenFamilySteps(
       moved >= rule.minStep - 1e-9 ? [] : [`${family.id}:${i}-${i + 1}`]
     );
   }
+  const perMetric = profile?.perMetricResponses ?? {};
+  const sharedPrimaryIds = family.primaryMetricIds.filter((id) => perMetric[id] === undefined);
   const candidates = [
-    pressureStepPoints(family.primaryMetricIds, profile?.primaryResponse ?? []),
+    ...(sharedPrimaryIds.length > 0
+      ? [pressureStepPoints(sharedPrimaryIds, profile?.primaryResponse ?? [])]
+      : []),
+    ...family.primaryMetricIds
+      .filter((id) => perMetric[id] !== undefined)
+      .map((id) => pressureStepPoints([id], perMetric[id] ?? [])),
     ...Object.entries(profile?.linkedResponses ?? {}).map(([metricId, response]) =>
       pressureStepPoints([metricId], response ?? [])
     ),

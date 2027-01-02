@@ -297,6 +297,8 @@ async function loadInflationBudgets(db: Db) {
           "economicFactors.expectedInflation": 1,
           "economicFactors.offTargetInflationStreak": 1,
           "economicFactors.wageGrowth": 1,
+          minimumWageKaitzRatio: 1,
+          lawLevers: 1,
           inflationAppliedTurn: 1,
           subhourStep: 1,
           "subhourBase.inflation": 1,

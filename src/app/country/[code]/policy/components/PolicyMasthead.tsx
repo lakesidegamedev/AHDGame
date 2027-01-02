@@ -80,7 +80,11 @@ export function PolicyMasthead({
           )}
           <MastheadChip>
             average shown on{" "}
-            <Link href={countryUrl(countryId)} className="underline-offset-2 hover:underline">
+            <Link
+              href={countryUrl(countryId)}
+              aria-label="View average policy positions on the country page"
+              className="underline-offset-2 hover:underline"
+            >
               country page ↗
             </Link>
           </MastheadChip>
@@ -106,7 +110,7 @@ export function PolicyMasthead({
                     </span>
                   </>
                 ) : (
-                  <span className="text-white/40">—</span>
+                  <span className="text-white/40">n/a</span>
                 )}
               </div>
             </div>
@@ -117,7 +121,7 @@ export function PolicyMasthead({
               >
                 Social
                 <span className="ml-1 font-normal opacity-80">
-                  {socialIsCountryPosition ? "(country position)" : "(average of enacted laws)"}
+                  {socialIsCountryPosition ? "(country baseline)" : "(average of enacted laws)"}
                 </span>
               </div>
               <div className="text-body font-bold">
@@ -129,7 +133,7 @@ export function PolicyMasthead({
                     </span>
                   </>
                 ) : (
-                  <span className="text-white/40">—</span>
+                  <span className="text-white/40">n/a</span>
                 )}
               </div>
             </div>

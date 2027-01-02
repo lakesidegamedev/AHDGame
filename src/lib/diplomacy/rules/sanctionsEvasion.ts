@@ -32,6 +32,10 @@ export function detectSanctionsEvasionChannels(params: {
   currentTurn: number;
   /** Optional trade-volume hint per country (higher trade hub -> higher suspicion). */
   tradeVolumeByCountry?: Readonly<Record<string, number>>;
+  /** Optional sanctions-enforcement multiplier scaling rerouteShare (<1 tighter). */
+  evasionClampMult?: number;
+  /** Optional per-enforcer-country multiplier scaling rerouteShare. */
+  evasionClampMultByCountry?: Readonly<Record<string, number>>;
 }): SanctionsEvasionChannel[] {
   const active = params.embargoes.filter(
     (e) =>
@@ -64,10 +68,17 @@ export function detectSanctionsEvasionChannels(params: {
         100,
         Math.round((embargo.commodity === "all" ? 55 : 35) + Math.min(40, hubWeight * 12))
       );
-      const rerouteShare = Math.min(
+      const baseRerouteShare = Math.min(
         0.45,
         Math.round((0.12 + (suspicionScore / 100) * 0.25) * 100) / 100
       );
+      const rawMult =
+        params.evasionClampMultByCountry?.[embargo.sourceCountry] ?? params.evasionClampMult ?? 1;
+      const mult = Number.isFinite(rawMult) ? rawMult : 1;
+      const rerouteShare =
+        mult === 1
+          ? baseRerouteShare
+          : Math.round(Math.max(0.05, Math.min(0.65, baseRerouteShare * mult)) * 1000) / 1000;
 
       out.push({
         id: key,

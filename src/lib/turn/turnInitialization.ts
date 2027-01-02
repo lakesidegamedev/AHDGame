@@ -64,6 +64,7 @@ export async function initializeGameState(): Promise<GameState> {
     // Fresh worlds start with the production feature-flag posture instead of
     // everything-off (see featureFlagDefaults.ts for the rationale).
     ...DEFAULT_GAME_STATE_FLAGS,
+    universalTaxesEnabled: true,
     ...(isAnnualAppropriationsDefaultPreset(DEFAULT_CYCLE_ANCHOR_CONTEXT.preset)
       ? {
           appropriationsEnabled: true,

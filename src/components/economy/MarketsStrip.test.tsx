@@ -53,6 +53,6 @@ describe("MarketsStrip", () => {
         }}
       />
     );
-    expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText("-").length).toBeGreaterThanOrEqual(2);
   });
 });

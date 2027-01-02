@@ -18,8 +18,8 @@ import {
 } from "./taxCatalog";
 
 describe("reset tax instruments", () => {
-  it("offers independent income and capital-gains tiers among fourteen exact-rate tax instruments", () => {
-    expect(new Set(resetTaxes.map((tax) => tax.id)).size).toBe(14);
+  it("offers independent income, capital-gains, universal federal, and regional exact-rate tax instruments", () => {
+    expect(new Set(resetTaxes.map((tax) => tax.id)).size).toBe(25);
     const runtimeTypes = expandIncomeTaxTypes([
       ...legislationTypes,
       ...US_LAWS.map(projectLawToLegislationType),
@@ -51,7 +51,7 @@ describe("reset tax instruments", () => {
   it("does not reuse UK tax instruments for successor-country budgets", () => {
     for (const country of ["SCO", "WAL"] as const) {
       const taxes = resetTaxesFor(country, "national");
-      expect(taxes).toHaveLength(11);
+      expect(taxes).toHaveLength(19);
       expect(
         taxes.every((tax) =>
           tax.existingLegislationTypeId.startsWith(country === "SCO" ? "sco." : "wls.")
@@ -73,7 +73,10 @@ describe("Japanese tax instruments in worlds seeded before the law book", () => 
     expect(resetTaxForLegislationType(japan, "jp_income_tax_rate__capital_high")?.taxType).toBe(
       "capitalGainsTaxHigh"
     );
-    expect(resetTaxLegislationTypeIds(japan)).toHaveLength(japan.length * 2);
+    expect(resetTaxLegislationTypeIds(japan)).toHaveLength(
+      japan.filter((tax) => Boolean(tax.savedWorldLegislationTypeId)).length * 2 +
+        japan.filter((tax) => !tax.savedWorldLegislationTypeId).length
+    );
   });
 
   it("offers the type the world holds", () => {

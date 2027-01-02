@@ -262,3 +262,42 @@ it("values sites as the share price does and counts plants still being built", a
   );
   expect(equity.bookValue).toBe(assets.totalAssets);
 });
+
+it("gates corporate universal tax estimates behind universalTaxesEnabled", async () => {
+  const buildFixture = (universalTaxesEnabled: boolean) => {
+    const f = input([100], 0);
+    f.federalBudgets = [
+      {
+        countryId: "US",
+        taxRates: {
+          domesticCorporateTax: 20,
+          exciseDuty: 10,
+          carbonTax: 10,
+        },
+      },
+    ] as IncomeStatementInputs["federalBudgets"];
+    f.sectorDetails = [
+      {
+        _id: new ObjectId(),
+        sectorType: "energy",
+        profit: 100,
+        financialRevenue: 1_000,
+        revenue: 1_000,
+        countryId: "US",
+        stateId: "CT",
+      } as IncomeStatementInputs["sectorDetails"][number],
+    ];
+    f.gameState = { universalTaxesEnabled } as IncomeStatementInputs["gameState"];
+    return f;
+  };
+
+  const disabled = await computeIncomeStatement(buildFixture(false));
+  expect(disabled.universalTaxesLocal.total).toBe(0);
+  expect(disabled.displayFederalTax).toBe(20);
+
+  const enabled = await computeIncomeStatement(buildFixture(true));
+  expect(enabled.universalTaxesLocal.total).toBeGreaterThan(0);
+  expect(enabled.universalTaxesLocal.excise).toBeGreaterThan(0);
+  expect(enabled.universalTaxesLocal.carbon).toBeGreaterThan(0);
+  expect(enabled.displayFederalTax).toBe(20 + enabled.universalTaxesLocal.total);
+});

@@ -5,6 +5,7 @@ import type { CountryId } from "@/lib/constants/countries";
 import { getMilitaryUnitsCollection } from "@/lib/db/collections/militaryUnits";
 import { getNationalManpower, setNationalManpower } from "@/lib/db/collections/nationalManpower";
 import {
+  clampManpowerLawMult,
   manpowerCeiling,
   reinforceUnit,
   RESERVE_LAW_BY_COUNTRY,
@@ -12,6 +13,7 @@ import {
   stanceForReserveLevel,
   type ConscriptionStance,
 } from "@/lib/military/manpower";
+import { lawLever, type LawLevers } from "@/lib/resetLegislation/rules/lawLevers";
 import type { NationalManpower } from "@/lib/db/types/nationalManpower";
 import { legislationTypesCollection } from "@/lib/db/repositories/legislationTypes";
 import { getLaw } from "@/lib/politicalLegislation/catalog";
@@ -36,7 +38,13 @@ export async function applyReinforcement(
   countryId: string,
   _knownUnits?: MilitaryUnit[],
   currentTurn?: number,
-  preloaded?: { population: number; hasEligibleWork: boolean; expectedWorldId?: string }
+  preloaded?: {
+    population: number;
+    hasEligibleWork: boolean;
+    expectedWorldId?: string;
+    lawLeversByCountry?: ReadonlyMap<string, Partial<LawLevers>>;
+  },
+  lawLeversByCountry?: ReadonlyMap<string, Partial<LawLevers>>
 ): Promise<{ regenerated: number; reinforced: number; drawn: number }> {
   if (preloaded?.hasEligibleWork === false) return { regenerated: 0, reinforced: 0, drawn: 0 };
   const turn =
@@ -44,11 +52,13 @@ export async function applyReinforcement(
     (await gameStateCollection(db).findOne({ _id: "current" }, { projection: { currentTurn: 1 } }))
       ?.currentTurn ??
     0;
+  const resolvedLevers = lawLeversByCountry ?? preloaded?.lawLeversByCountry;
+  const lawManpowerMult = lawLever(resolvedLevers?.get(countryId), "manpowerPoolMult");
   return withTurnValueSettlement(
     db,
     "military-reinforcement",
     turn,
-    (db) => reinforceInTransaction(db, countryId, preloaded?.population),
+    (db) => reinforceInTransaction(db, countryId, preloaded?.population, lawManpowerMult),
     { sourceKey: `${countryId}:${turn}`, expectedWorldId: preloaded?.expectedWorldId }
   );
 }
@@ -56,7 +66,8 @@ export async function applyReinforcement(
 async function reinforceInTransaction(
   db: Db,
   countryId: string,
-  knownPopulation?: number
+  knownPopulation?: number,
+  lawManpowerMult = 1
 ): Promise<{ regenerated: number; reinforced: number; drawn: number }> {
   const stance = await resolveConscriptionStanceFor(db, countryId);
 
@@ -71,7 +82,7 @@ async function reinforceInTransaction(
   // The roster and pool share one snapshot so replacements account for recent losses.
   const apply = async (session?: ClientSession) => {
     const { pool, mode } = await getNationalManpower(db, countryId, session);
-    let available = availableManpower(population, stance, pool);
+    let available = availableManpower(population, stance, pool, lawManpowerMult);
     const regenerated = Math.max(0, available - pool);
 
     if (mode === "off") {
@@ -114,9 +125,15 @@ async function reinforceInTransaction(
   return apply(boundSession(db));
 }
 
-function availableManpower(population: number, stance: ConscriptionStance, pool: number): number {
-  const cap = manpowerCeiling(population, stance.poolMult);
-  const regen = Math.floor(population * ATTRITION.manpowerRegenFraction * stance.poolMult);
+function availableManpower(
+  population: number,
+  stance: ConscriptionStance,
+  pool: number,
+  lawManpowerMult = 1
+): number {
+  const mult = clampManpowerLawMult(lawManpowerMult);
+  const cap = manpowerCeiling(population, stance.poolMult, mult);
+  const regen = Math.floor(population * ATTRITION.manpowerRegenFraction * stance.poolMult * mult);
   return Math.min(cap, pool + regen);
 }
 
@@ -166,10 +183,11 @@ export function hasReinforcementWork(
   population: number,
   stance: ConscriptionStance,
   manpower: Pick<NationalManpower, "pool" | "mode"> | undefined,
-  units: Pick<MilitaryUnit, "domain" | "type" | "personnel" | "vet" | "xp">[]
+  units: Pick<MilitaryUnit, "domain" | "type" | "personnel" | "vet" | "xp">[],
+  lawManpowerMult = 1
 ): boolean {
   const { pool, mode } = manpower ?? { pool: 0, mode: "trained" };
-  const available = availableManpower(population, stance, pool);
+  const available = availableManpower(population, stance, pool, lawManpowerMult);
   if (mode === "off") return available > pool;
   const effectiveMode = mode === "conscript" && !stance.conscriptAllowed ? "trained" : mode;
   return (

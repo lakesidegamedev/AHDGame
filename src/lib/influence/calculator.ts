@@ -20,6 +20,7 @@ export interface InfluenceCalculationInput {
   influenceType: InfluenceType;
   fundsPaid: number;
   relationship: NPPRelationship | null;
+  lobbySwayCapMult?: number;
 }
 
 export function calculateInfluenceChance(input: InfluenceCalculationInput): InfluenceCalculation {
@@ -52,10 +53,22 @@ export function calculateInfluenceChance(input: InfluenceCalculationInput): Infl
     Math.round(character.favorability / INFLUENCE_MODIFIERS.FAVORABILITY_DIVISOR)
   );
 
-  const fundBonus = Math.min(
-    INFLUENCE_LIMITS.MAX_FUND_BONUS,
-    Math.floor(fundsPaid / 50000) * INFLUENCE_LIMITS.FUND_BONUS_PER_50K
-  );
+  const swayMult =
+    typeof input.lobbySwayCapMult === "number" && Number.isFinite(input.lobbySwayCapMult)
+      ? Math.max(0.3, Math.min(1.8, input.lobbySwayCapMult))
+      : 1;
+  const fundBonus =
+    swayMult === 1
+      ? Math.min(
+          INFLUENCE_LIMITS.MAX_FUND_BONUS,
+          Math.floor(fundsPaid / 50000) * INFLUENCE_LIMITS.FUND_BONUS_PER_50K
+        )
+      : Math.round(
+          Math.min(
+            INFLUENCE_LIMITS.MAX_FUND_BONUS * swayMult,
+            Math.floor(fundsPaid / 50000) * INFLUENCE_LIMITS.FUND_BONUS_PER_50K * swayMult
+          ) * 10
+        ) / 10;
 
   const relationshipScore = relationship?.relationshipScore || 0;
   const relationshipBonus = Math.round(

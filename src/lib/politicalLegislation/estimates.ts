@@ -6,7 +6,11 @@ import {
   type IncomeShares,
 } from "@/lib/budget/rules/incomeTaxTiers";
 import { capitalGainsTierForTaxKey } from "@/lib/budget/rules/capitalGainsTaxRates";
-import { CAPITAL_GAINS_BRACKET_CARVE_OUT } from "@/lib/budget/rules/universalTaxes";
+import {
+  CAPITAL_GAINS_BRACKET_CARVE_OUT,
+  isUniversalTaxKey,
+  universalTaxProxyBase,
+} from "@/lib/budget/rules/universalTaxes";
 /**
  * Live fiscal-estimate payloads for new-generation legislation (spec §8).
  * One shared attachment used by the legislation-types API (propose modal),
@@ -79,6 +83,9 @@ export const STATE_TAX_BASE_KEY: Record<string, keyof StateTaxBases> = {
   foreignCorporateTax: "foreignCorporateProfits",
   salesTax: "taxableSales",
   propertyTax: "propertyValue",
+  exciseTax: "excisableGoods",
+  severanceTax: "extractionValue",
+  estateTax: "estateValue",
 };
 
 /**
@@ -123,18 +130,21 @@ export async function attachPoliticalLegislationEstimates(
   includeLegacyExactTaxes = false
 ): Promise<Array<Record<string, unknown>>> {
   const cc = (country ?? "us").toLowerCase();
-  if (!NEW_GENERATION_COUNTRIES.has(cc) && !includeLegacyExactTaxes) return docs;
+  const hasTaxSlider = docs.some((d) => Boolean(d.taxSlider));
+  if (!NEW_GENERATION_COUNTRIES.has(cc) && !includeLegacyExactTaxes && !hasTaxSlider) return docs;
   const countryId = cc.toUpperCase() as LawCountryId;
-  const hasNewGeneration = docs.some((d) => isNewGenerationType(d));
+  const hasProgramV2 = docs.some((d) =>
+    Boolean(d.policyOptions?.some((o) => o.costModelV2 !== undefined))
+  );
   const hasLegacyExactTax =
     includeLegacyExactTaxes &&
     docs.some((doc) => {
       const type = doc;
       return !type.taxSlider && Boolean(type.taxRateChange) && Boolean(type.policyOptions?.length);
     });
-  if (!hasNewGeneration && !hasLegacyExactTax) return docs;
+  if (!hasTaxSlider && !hasProgramV2 && !hasLegacyExactTax) return docs;
 
-  const base: FiscalBase | null = hasNewGeneration
+  const base: FiscalBase | null = hasProgramV2
     ? regionId
       ? await regionFiscalBase(db, regionId)
       : await countryFiscalBase(db, countryId)
@@ -142,7 +152,7 @@ export async function attachPoliticalLegislationEstimates(
   const bandIndex = incomeBandIndexByCountry?.[countryId] ?? null;
   const budget = await federalBudgetCollection(db).findOne(
     { _id: getNationalBudgetId(countryId) },
-    { projection: { taxRates: 1, taxBases: 1, incomeTaxShares: 1 } }
+    { projection: { gdp: 1, taxRates: 1, taxBases: 1, incomeTaxShares: 1 } }
   );
   const hasStateSlider = docs.some((d) => {
     const lt = d;
@@ -187,7 +197,14 @@ export async function attachPoliticalLegislationEstimates(
           : 0
         : federalBaseKey
           ? (budget?.taxBases?.[federalBaseKey] ?? 0)
-          : 0;
+          : isUniversalTaxKey(lt.taxRateChange.taxType)
+            ? universalTaxProxyBase(
+                lt.taxRateChange.taxType,
+                budget?.gdp ?? base?.gdp ?? 0,
+                countryId,
+                currentRate
+              )
+            : 0;
       const estimate: TaxSliderEstimate = {
         minRate: bounds.min,
         maxRate: bounds.max,
@@ -224,7 +241,14 @@ export async function attachPoliticalLegislationEstimates(
           : 0
         : federalBaseKey
           ? (budget?.taxBases?.[federalBaseKey] ?? 0)
-          : 0;
+          : isUniversalTaxKey(lt.taxSlider.taxType)
+            ? universalTaxProxyBase(
+                lt.taxSlider.taxType,
+                budget?.gdp ?? base?.gdp ?? 0,
+                countryId,
+                currentRate
+              )
+            : 0;
       const estimate: TaxSliderEstimate = {
         minRate: lt.taxSlider.minRate,
         maxRate: lt.taxSlider.maxRate,

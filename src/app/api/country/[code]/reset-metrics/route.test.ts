@@ -290,7 +290,7 @@ it("reports zero net change for fully delivered opening laws and normalizes lega
       policyPressure: { grossLaw: 1.31, openingLaw: 1.31, netLaw: 0, cabinet: 0, combined: 0 },
     });
     expect(payload.metrics.find((m: { id: string }) => m.id === "18").unit).toContain(
-      "treatment-delay index (20 is the typical wait"
+      "wait-time index (20 is the typical wait"
     );
   } finally {
     spy.mockRestore();

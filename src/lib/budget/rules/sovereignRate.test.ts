@@ -6,6 +6,7 @@ import {
   capCreditRatingForInflation,
   explainSovereignRate,
   getSovereignConfidencePremium,
+  getSovereignLawSpread,
 } from "./sovereignRate";
 import { nominalGrowthFromReal, projectDebtPath } from "./sovereignDebtSustainability";
 
@@ -107,6 +108,26 @@ describe("explainSovereignRate", () => {
       investorConfidence: 80,
     });
     expect(r.effectiveRate).toBeGreaterThanOrEqual(0);
+  });
+
+  it("applies fiscal-credibility lawSpread from sovereignSpreadBps and reconciles breakdown", () => {
+    expect(getSovereignLawSpread(undefined)).toBe(0);
+    expect(getSovereignLawSpread(Number.NaN)).toBe(0);
+    expect(getSovereignLawSpread(-25)).toBeCloseTo(-0.0025, 10);
+    expect(getSovereignLawSpread(20)).toBeCloseTo(0.002, 10);
+
+    const neutral = explainSovereignRate(base);
+    const disciplined = explainSovereignRate({ ...base, sovereignSpreadBps: -25 });
+    const loose = explainSovereignRate({ ...base, sovereignSpreadBps: 20 });
+
+    expect(neutral.lawSpread).toBe(0);
+    expect(disciplined.lawSpread).toBeCloseTo(-0.0025, 10);
+    expect(loose.lawSpread).toBeCloseTo(0.002, 10);
+    expect(disciplined.effectiveRate).toBeCloseTo(neutral.effectiveRate - 0.0025, 10);
+    expect(loose.effectiveRate).toBeCloseTo(neutral.effectiveRate + 0.002, 10);
+    expect(
+      loose.afterImfCapRate + loose.confidencePremium + loose.trajectoryPremium + loose.lawSpread
+    ).toBeCloseTo(loose.uncappedRate, 10);
   });
 });
 

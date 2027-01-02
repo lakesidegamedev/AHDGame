@@ -10,6 +10,7 @@ import type {
   TurnPhaseTelemetryMap,
 } from "@/lib/db/types";
 import type { TurnEngine } from "@/simulation/engine/turnEngine";
+import type { LawLevers } from "@/lib/resetLegislation/rules/lawLevers";
 
 export interface TurnExecutionContext {
   db: Db;
@@ -37,6 +38,9 @@ export interface TurnExecutionContext {
   warnings: string[];
   phaseStatuses: TurnPhaseTelemetryMap;
   phaseResults: TurnLog["phases"];
+  /** Cached national and state mechanical law levers populated without extra DB queries. */
+  lawLeversByCountry?: ReadonlyMap<string, Partial<LawLevers>>;
+  lawLeversByState?: ReadonlyMap<string, Partial<LawLevers>>;
 }
 
 export interface TurnPhaseRuntime {

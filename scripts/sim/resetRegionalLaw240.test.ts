@@ -34,11 +34,11 @@ describe("1991 regional public-health options, 240 turns each", () => {
   it("sweeps every authored regional service family without silently granting funding", () => {
     const familyIds = [...new Set(regionalLawLevels.map((level) => level.familyId))];
     const authored = runResetRegionalLaw240(familyIds);
-    expect(familyIds).toHaveLength(48);
-    expect(authored).toHaveLength(16_840);
-    expect(authored.filter((run) => run.country === "US")).toHaveLength(12_240);
-    expect(authored.filter((run) => run.country === "UK")).toHaveLength(2_760);
-    expect(authored.filter((run) => run.country === "JP")).toHaveLength(1_840);
+    expect(familyIds).toHaveLength(71);
+    expect(authored).toHaveLength(25_005);
+    expect(authored.filter((run) => run.country === "US")).toHaveLength(18_105);
+    expect(authored.filter((run) => run.country === "UK")).toHaveLength(4_140);
+    expect(authored.filter((run) => run.country === "JP")).toHaveLength(2_760);
     expect(authored.some((run) => run.minimumDeliveryRatio < 0.6)).toBe(true);
     expect(authored.every((run) => run.finalRegionalArrears === 0)).toBe(true);
     expect(authored.every((run) => run.maximumAccountingResidual < 0.01)).toBe(true);

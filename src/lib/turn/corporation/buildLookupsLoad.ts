@@ -1222,6 +1222,9 @@ export async function loadCorporationLookupInputs({
               "taxRates.foreignCorporateTax": 1,
               "taxRates.incomeTaxHigh": 1,
               "taxRates.incomeTax": 1,
+              lawLevers: 1,
+              unionLawBias: 1,
+              minimumWageKaitzRatio: 1,
             },
           }
         ),

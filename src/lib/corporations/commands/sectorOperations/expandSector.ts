@@ -10,6 +10,7 @@ import { firstDeliveryTurn } from "@/lib/corporations/buildDelivery";
 import { requireSpendableCorporateCash } from "@/lib/api/corporations/requireSpendableCash";
 import { rejectWhileTurnProcessing } from "./turnGuard";
 import { loadWholePlantsOn } from "@/lib/corporations/wholePlants/stage";
+import { loadBuildCapexMultiplier } from "./capacityBuildBatchContext";
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
@@ -298,8 +299,18 @@ export async function expandSector(request: Request, { params }: RouteParams) {
 
         // Tech effects scoped to the lane being founded, exactly as `buildCapacity`
         // scopes every later build in it, and as the picker quotes.
-        const techEffects = await loadFoundingTechEffects(db, corporation, sectorType, quoteYear);
-        const baseExpansionCost = sectorEntryFeeAnchor(worldPreset, techEffects.expansionDiscount);
+        const [techEffects, lawCapexBuildCostMult] = await Promise.all([
+          loadFoundingTechEffects(db, corporation, sectorType, quoteYear),
+          loadBuildCapexMultiplier(
+            db,
+            state.countryId as CountryId,
+            stateId,
+            undefined,
+            corporation.countryId !== state.countryId
+          ),
+        ]);
+        const baseExpansionCost =
+          sectorEntryFeeAnchor(worldPreset, techEffects.expansionDiscount) * lawCapexBuildCostMult;
 
         // ─── Plants: founding a sector is a FIRST BUILD, not a free grant ─────────
         //
@@ -365,6 +376,7 @@ export async function expandSector(request: Request, { params }: RouteParams) {
             primeRate,
             acumen: ceoChar?.stats?.businessAcumen ?? NEUTRAL_STAT,
             hostCostOfLivingIndex: hostMetrics?.economic?.costOfLiving?.value ?? null,
+            lawCapexBuildCostMult,
           });
           starterUnits = quote.starterUnits;
           starterBuildAnchor = quote.starterBuildAnchor;

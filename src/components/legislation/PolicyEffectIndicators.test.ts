@@ -24,7 +24,7 @@ describe("computeMetricEffects — delta vs current law (Path B fallback)", () =
     expect(result).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          name: "industrialPolicyExecution",
+          name: "Industrial Policy",
           direction: "up",
           isGood: true,
         }),

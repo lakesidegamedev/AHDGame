@@ -2314,13 +2314,13 @@
     "levels": [
       {
         "position": "far_left",
-        "title": "National Readiness Renewal Act",
-        "description": "Raise army readiness settlement targets by 6 points above baseline through heavy personnel, maintenance, and logistics funding."
+        "title": "Lean Defensive Posture Act",
+        "description": "Scale back overseas force structure for lower recurring defense costs; army readiness settles 6 points below baseline."
       },
       {
         "position": "center_left",
-        "title": "Retention and Maintenance Fund",
-        "description": "Raise army readiness settlement targets by 3 points above baseline by funding retention and priority repairs."
+        "title": "Defense Efficiency and Reserve Reform",
+        "description": "Trim active upkeep in favor of reserve training and competitive procurement; army readiness settles 3 points below baseline."
       },
       {
         "position": "center",
@@ -2329,13 +2329,13 @@
       },
       {
         "position": "center_right",
-        "title": "Reserve Procurement Reform",
-        "description": "Trim active upkeep in favor of reserve training and competitive procurement; army readiness settles 3 points below baseline."
+        "title": "Force Modernization and Retention Fund",
+        "description": "Raise army readiness settlement targets by 3 points above baseline by funding retention and priority repairs."
       },
       {
         "position": "far_right",
-        "title": "Lean Force Modernization Act",
-        "description": "Restructure for lower recurring defense costs; army readiness settles 6 points below baseline."
+        "title": "National Readiness Renewal Act",
+        "description": "Raise army readiness settlement targets by 6 points above baseline through heavy personnel, maintenance, and logistics funding."
       }
     ]
   },
@@ -2405,27 +2405,27 @@
       {
         "position": "far_left",
         "title": "Global Partnership and Aid Act",
-        "description": "Fund a large diplomatic corps and generous development aid. Sets foreign service spending without moving national measures."
+        "description": "Fund a large diplomatic corps and generous development aid; trade missions cut export shipping costs by 8% below baseline and strengthen supply security."
       },
       {
         "position": "center_left",
         "title": "Development Cooperation Fund",
-        "description": "Fund embassies fully and expand targeted development aid. Sets foreign service spending without moving national measures."
+        "description": "Fund embassies fully and expand targeted development aid; trade envoys cut export shipping costs by 4% below baseline and support supply security."
       },
       {
         "position": "center",
         "title": "Foreign Service Operations Act",
-        "description": "Fund embassies, consular services, and steady aid. Sets foreign service spending without moving national measures."
+        "description": "Fund embassies, consular services, and steady aid while keeping export shipping costs and supply partnerships at baseline."
       },
       {
         "position": "center_right",
         "title": "Diplomatic Efficiency Act",
-        "description": "Fund core embassies and trim aid to strategic priorities. Sets foreign service spending without moving national measures."
+        "description": "Fund core embassies and trim aid to strategic priorities; thinner commercial missions raise export shipping costs 4% above baseline."
       },
       {
         "position": "far_right",
         "title": "Lean Foreign Service Act",
-        "description": "Keep a minimal foreign service and cut development aid sharply. Sets foreign service spending without moving national measures."
+        "description": "Keep a minimal foreign service and cut development aid sharply; reduced trade diplomacy raises export shipping costs 8% above baseline."
       }
     ]
   },

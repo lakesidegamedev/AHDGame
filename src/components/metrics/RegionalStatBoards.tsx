@@ -1,12 +1,9 @@
 "use client";
 
 /**
- * SP6 — regional statistics in the registry design grammar (playable
- * countries). Replaces the legacy category rings + sub-tabs + card grid on
- * region Metrics tabs with two stacked labeled boards (Economic indicators,
- * Population & demography) of registry rows: score chip · era metric name +
- * vs-national fact · score-toned value with trend · drill-down chevron.
- * Non-playables keep the legacy MetricsCategoryDisplay.
+ * Regional statistics boards for playable countries: two stacked labeled boards
+ * (Economic indicators, Population & demography) with score badge, metric name,
+ * national average comparison, score-toned figure, and drill-down link.
  */
 
 import Link from "next/link";
@@ -34,10 +31,10 @@ function Board({
   children: React.ReactNode;
 }) {
   return (
-    <section className="overflow-hidden rounded-lg border border-card-border bg-card shadow-panel">
+    <section className="overflow-hidden rounded-xl border border-card-border bg-card shadow-card">
       <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-card-border px-4 py-2.5">
-        <h2 className="font-mono text-body font-bold text-foreground">{label}</h2>
-        {sub ? <span className="font-mono text-body-sm text-muted">{sub}</span> : null}
+        <h2 className="text-body font-semibold text-foreground">{label}</h2>
+        {sub ? <span className="text-body-sm text-muted">{sub}</span> : null}
       </div>
       <div className="flex flex-col gap-2.5 p-4">{children}</div>
     </section>
@@ -63,11 +60,11 @@ function StatRow({
 }) {
   const { preset, currentYear, startingYear, incomeBandIndexByCountry, incomeStartVintages } =
     useWorldFlags();
-  // Live year for era-aware score bands; null while the flag is off (legacy path).
+  // Live year for era-aware score bands; null while the flag is off.
   const eraYear = currentYear;
   const incomeIndex = eraYear != null ? (incomeBandIndexByCountry?.[countryId] ?? null) : null;
   const def = getMetricDefinition(category, metricId);
-  // Era existence gate: inactive metrics render nothing (self-hiding row).
+  // Era existence gate: inactive metrics render nothing.
   if (!isMetricActive(metricId, countryId, eraYear)) return null;
   const name = def ? getEraMetricName(def, eraYear, stateId) : metricId;
   const isHigherBetter = def?.isHigherBetter ?? true;
@@ -96,7 +93,7 @@ function StatRow({
         {score !== null && badge ? (
           <ScoreBadge score={score} label={badge.label} />
         ) : (
-          <span className="font-mono text-body-sm text-muted">—</span>
+          <span className="font-mono text-body-sm text-muted">n/a</span>
         )}
       </div>
       <div className="min-w-0 flex-1">
@@ -104,7 +101,8 @@ function StatRow({
         <div className="mt-1.5 flex flex-wrap gap-3 text-body-sm text-muted">
           {nationalAverage != null && Number.isFinite(nationalAverage) ? (
             <span>
-              National · {fmt(nationalAverage)}
+              National average:{" "}
+              <span className="font-mono tabular-nums">{fmt(nationalAverage)}</span>
               {vsNational != null && Math.abs(vsNational) >= 0.05 && (
                 <span className={vsGood ? "text-success" : "text-error"} aria-hidden="true">
                   {" "}
@@ -113,13 +111,13 @@ function StatRow({
               )}
             </span>
           ) : (
-            <span>regional series</span>
+            <span>Regional figure</span>
           )}
         </div>
       </div>
       <div className="w-28 flex-shrink-0 text-right">
         <div
-          className="text-heading font-extrabold leading-none tabular-nums"
+          className="font-mono text-heading font-semibold leading-none tabular-nums"
           style={score !== null ? { color: scoreColor(score) } : undefined}
         >
           {fmt(value)}
@@ -153,8 +151,7 @@ export function RegionalStatBoards({
 }) {
   const rows = (category: MetricCategoryId, records: MetricRecordMap) =>
     Object.entries(records ?? {})
-      // Internal simulation values have no metric definition — they are not
-      // published statistics, so keep them off the boards.
+      // Exclude internal simulation values that have no public metric definition.
       .filter(([metricId]) => getMetricDefinition(category, metricId) != null)
       .map(([metricId, record]) => (
         <StatRow
@@ -171,11 +168,11 @@ export function RegionalStatBoards({
 
   return (
     <div className="space-y-6">
-      <Board label="Economic indicators" sub="regional series · vs national average">
+      <Board label="Economic indicators" sub="Regional data · vs national average">
         {economicExtras}
         {rows("economic", economic)}
       </Board>
-      <Board label="Population & demography" sub="regional series">
+      <Board label="Population & demography" sub="Regional data">
         {rows("population", population)}
       </Board>
     </div>

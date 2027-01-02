@@ -273,6 +273,12 @@ export interface SourcingInputs {
   hops: (country: CountryId, from: string, to: string) => number | null;
   /** Optional domestic route-cost modifier. Defaults to 1. */
   shippingCostMultiplier?: (country: CountryId, from: string, to: string) => number;
+  /** Optional cross-border shipping cost modifier for foreign flows. Defaults to 1. */
+  foreignShippingCostMultiplier?: (
+    commodity: CommodityType,
+    exporter: CountryId,
+    importer: CountryId
+  ) => number;
   /** Importer-side tariff rate in percent for a foreign flow. */
   tariffRatePct: (commodity: CommodityType, exporter: CountryId, importer: CountryId) => number;
   /** True when an embargo blocks the directed flow exporter→importer. */

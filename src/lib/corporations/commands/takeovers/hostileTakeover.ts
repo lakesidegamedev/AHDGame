@@ -118,6 +118,11 @@ import type { Document } from "mongodb";
 import { shareOrdersCollection } from "@/lib/db/repositories/shareOrders";
 import { imperialCharactersCollection } from "@/lib/db/repositories/imperialCharacters";
 import { shareListingsCollection } from "@/lib/db/repositories/shareListings";
+import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { getNationalBudgetId } from "@/lib/bonds/sovereign";
+import { lawLever } from "@/lib/resetLegislation/rules/lawLevers";
+import { effectiveTakeoverPremiumRate } from "@/lib/corporations/rules/leveragedBuyout";
+import type { CountryId } from "@/lib/constants/countries";
 
 type TakeoverTxInput = Omit<FinancialTxLogEntry, "_id" | "expiresAt" | "flagged">;
 
@@ -315,15 +320,29 @@ export async function runHostileTakeover(request: Request, { params }: RoutePara
       const targetNetLiquidLocal =
         (target.liquidCapital ?? 0) + Math.max(0, target.shareEscrowBalance ?? 0);
 
-      const forexEnabled = await isForexEnabled();
+      const budgetCol = federalBudgetCollection(db);
+      const [forexEnabled, fxByCurrency, targetBudget] = await Promise.all([
+        isForexEnabled(),
+        loadFxRatesByCurrency(db),
+        typeof budgetCol?.findOne === "function"
+          ? budgetCol.findOne(
+              { _id: getNationalBudgetId(target.countryId as CountryId) },
+              { projection: { lawLevers: 1 } }
+            )
+          : Promise.resolve(null),
+      ]);
+      const takeoverPremiumOffsetPp = lawLever(targetBudget?.lawLevers, "takeoverPremiumOffsetPp");
+      const takeoverPremiumRate = effectiveTakeoverPremiumRate(
+        HOSTILE_TAKEOVER_PREMIUM_RATE,
+        takeoverPremiumOffsetPp
+      );
       // `target.sharePrice` is in the TARGET corp's home currency post-v0.2.6
       // (Task 18A). Normalize to ₳ before any cross-entity payout math so the
       // downstream conversions to parent/character/holder-corp currencies are
       // applying the right rate. Using target-local directly would mis-scale
       // every payout by (targetFxRate / recipientFxRate).
-      const fxByCurrency = await loadFxRatesByCurrency(db);
       const targetFxPre = fxRateForCorpFromMap(target, fxByCurrency);
-      const pricePerShareLocal = target.sharePrice * (1 + HOSTILE_TAKEOVER_PREMIUM_RATE);
+      const pricePerShareLocal = target.sharePrice * (1 + takeoverPremiumRate);
       const marketPricePerShareAnchor = corpLiquidCapitalToAnchor(
         pricePerShareLocal,
         target,
@@ -447,6 +466,7 @@ export async function runHostileTakeover(request: Request, { params }: RoutePara
           principal: parsed.data.loan.principal,
           termTurns: parsed.data.loan.termTurns,
           turn: reviewTurn,
+          takeoverPremiumOffsetPp,
         });
         if (!financed.ok) return errorResponse(400, financed.error);
         parent.liquidCapital = financed.liquidCapital;
@@ -778,7 +798,7 @@ export async function runHostileTakeover(request: Request, { params }: RoutePara
                 from: holderParty,
                 to: parentParty,
                 corpCurrencyCode: target.liquidCurrencyCode,
-                note: `Hostile takeover by ${parent.name} — minority squeeze-out at 125% premium`,
+                note: `Hostile takeover by ${parent.name}: minority squeeze-out at ${Math.round((1 + takeoverPremiumRate) * 100)}% of market`,
               });
             }
           }
@@ -1144,7 +1164,7 @@ export async function runHostileTakeover(request: Request, { params }: RoutePara
             bankCharterTransferred: bankTransfer.transferred,
             bankCharterCurrency: bankTransfer.currency,
             minorityPayoutAnchorTotal: Math.round(totalAnchor * 100) / 100,
-            premiumRate: HOSTILE_TAKEOVER_PREMIUM_RATE,
+            premiumRate: takeoverPremiumRate,
             bankNavFloorApplied,
             spreadPaid: Math.round(
               anchorToCorpLiquidCapital(takeoverSpread.spreadAnchor, parent, parentFxPre)

@@ -93,6 +93,7 @@ export async function processAnnualDebt(
     investorConfidence: federalBudget.investorConfidence,
     imfBailoutActive: federalBudget.imfSovereignBailoutActive,
     sovereignRiskAnchor: federalBudget.sovereignRiskAnchor,
+    sovereignSpreadBps: federalBudget.lawLevers?.sovereignSpreadBps,
   });
   const creditRating = capCreditRatingForInflation(
     capSovereignRecoveryRating(rate.ladderRating, federalBudget, turn),

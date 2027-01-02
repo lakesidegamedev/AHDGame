@@ -227,7 +227,7 @@ export function SovereignHealthPanel({
       <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Signal
           label="Auction demand"
-          value={sovereign.demandRatio != null ? `${sovereign.demandRatio.toFixed(1)}×` : "—"}
+          value={sovereign.demandRatio != null ? `${sovereign.demandRatio.toFixed(1)}×` : "n/a"}
           gold={sovereign.demandRatio != null && sovereign.demandRatio >= 2}
         />
         <Signal label="Failed auctions" value={String(sovereign.failedAuctions)} />
@@ -237,7 +237,7 @@ export function SovereignHealthPanel({
           value={
             sovereign.ceilingUseRatio != null
               ? `${(sovereign.ceilingUseRatio * 100).toFixed(0)}%`
-              : "—"
+              : "n/a"
           }
           gold={ceilingSignalTone === "warning"}
         />

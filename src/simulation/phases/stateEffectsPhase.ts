@@ -44,6 +44,10 @@ import {
   type MacroSharedInputs,
 } from "@/lib/metricEngine/macroSharedInputs";
 import { hasPendingDemographicFlows, runDemographicFlows } from "@/lib/demographics/phase";
+import {
+  buildLawLeversByCountry,
+  buildLawLeversByState,
+} from "@/lib/turn/corporation/lawLeverLookups";
 import { runCensus } from "@/lib/turn/census";
 import { runStatehoodAdmission } from "@/lib/turn/statehood";
 import { runEraCrossing, runMetricActivation } from "@/lib/turn/eraCrossing";
@@ -308,7 +312,13 @@ function startEarlyStateWork(
     const elapsed = Math.max(1, Math.min(effectsCadence, yearProgress));
     return runtime.runPhase("demographicEffects", async () => {
       const legTypes = await getLegislationTypes();
-      const result = await processAllStateDemographics(db, legTypes, newTurn, elapsed);
+      const result = await processAllStateDemographics(
+        db,
+        legTypes,
+        newTurn,
+        elapsed,
+        context.lawLeversByCountry
+      );
       await runEraCheckpointsTurnSafe(db, newTurn, legTypes);
       return result;
     });
@@ -663,16 +673,33 @@ export async function executeStateEffectsAndNationalAggregation(
     );
     let demographicFlowsResult: Awaited<ReturnType<typeof runDemographicFlows>> | null = null;
     if (allCountryDemographicDue || v2DemographicDue) {
-      demographicFlowsResult = await runtime.runPhase("demographicFlows", () =>
-        runDemographicFlows(
-          db,
-          newTurn,
-          gameState.worldEpochId,
-          RESET_V2_READY,
-          demographicCadence,
-          allCountryDemographicDue ? "all" : "v2"
-        )
-      );
+      demographicFlowsResult = await runtime.runPhase("demographicFlows", async () => {
+        const sharedMacro = macroSharedInputs ? await macroSharedInputs : undefined;
+        const demographicLawLevers = sharedMacro
+          ? {
+              lawLeversByCountry: buildLawLeversByCountry(sharedMacro.federalBudgets),
+              lawLeversByState: buildLawLeversByState(sharedMacro.stateBudgets),
+            }
+          : undefined;
+        return demographicLawLevers
+          ? runDemographicFlows(
+              db,
+              newTurn,
+              gameState.worldEpochId,
+              RESET_V2_READY,
+              demographicCadence,
+              allCountryDemographicDue ? "all" : "v2",
+              demographicLawLevers
+            )
+          : runDemographicFlows(
+              db,
+              newTurn,
+              gameState.worldEpochId,
+              RESET_V2_READY,
+              demographicCadence,
+              allCountryDemographicDue ? "all" : "v2"
+            );
+      });
     } else {
       await runtime.markPhaseSkipped(
         "demographicFlows",

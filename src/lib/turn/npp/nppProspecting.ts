@@ -35,6 +35,8 @@ import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { commodityPricesCollection } from "@/lib/db/repositories/commodityPrices";
 import { prospectingSurveysCollection } from "@/lib/db/repositories/prospectingSurveys";
+import type { LawLevers } from "@/lib/resetLegislation/rules/lawLevers";
+import { resolveProspectCostMult } from "@/lib/turn/corporation/lawLeverLookups";
 
 /** Price ratio at or above this: the resource is short enough to survey. */
 export const NPP_PROSPECT_SHORTAGE_RATIO = 1.15;
@@ -80,6 +82,8 @@ export function pickNppProspect(args: {
     resource: ExtractableResource,
     countryId?: string | null
   ) => number;
+  /** Optional L75 prospecting cost multiplier for this (state, country); defaults to 1. */
+  prospectCostMultOf?: (stateId: string, countryId?: string | null) => number;
 }): NppProspectPick | null {
   if (!(args.cashLocal > 0)) return null;
   type Candidate = {
@@ -117,7 +121,11 @@ export function pickNppProspect(args: {
       }
       const ratio = args.priceRatioOf(resource);
       if (ratio == null || ratio < NPP_PROSPECT_SHORTAGE_RATIO) continue;
-      const costAnchor = prospectCostAnchor(args.priorSuccessCountOf(s.stateId, resource));
+      const prospectMult = args.prospectCostMultOf
+        ? args.prospectCostMultOf(s.stateId, s.countryId)
+        : 1;
+      const costAnchor =
+        prospectCostAnchor(args.priorSuccessCountOf(s.stateId, resource)) * prospectMult;
       const costLocal = args.currencyCode
         ? anchorToCorpCapital(costAnchor, args.currencyCode, args.fxRate)
         : costAnchor;
@@ -146,7 +154,11 @@ export async function processNppProspecting(
   db: Db,
   turn: number,
   now: Date,
-  options?: { prospectingEnabled: boolean }
+  options?: {
+    prospectingEnabled: boolean;
+    lawLeversByCountry?: ReadonlyMap<string, Partial<LawLevers>>;
+    lawLeversByState?: ReadonlyMap<string, Partial<LawLevers>>;
+  }
 ): Promise<number> {
   const cfg =
     options ??
@@ -338,16 +350,34 @@ export async function processNppProspecting(
       },
       activeSurveyCountOf: (stateId, resource, countryId) =>
         activeCounts.get(`${countryId ?? ""}:${stateId}:${resource}`) ?? 0,
+      prospectCostMultOf:
+        options?.lawLeversByCountry || options?.lawLeversByState
+          ? (stateId, countryId) =>
+              resolveProspectCostMult(
+                (countryId ?? corp.countryId)
+                  ? options.lawLeversByCountry?.get(countryId ?? corp.countryId)
+                  : undefined,
+                options.lawLeversByState?.get(stateId)
+              )
+          : undefined,
     });
     if (!pick) return;
     const activeKey = `${pick.countryId ?? ""}:${pick.stateId}:${pick.resource}`;
     const currentActive = activeCounts.get(activeKey) ?? 0;
     if (currentActive >= NPP_PROSPECT_MAX_ACTIVE_PER_DEPOSIT) return;
     activeCounts.set(activeKey, currentActive + 1);
+    const pickCountryId = pick.countryId ?? corp.countryId;
+    const prospectCostMult =
+      options?.lawLeversByCountry || options?.lawLeversByState
+        ? resolveProspectCostMult(
+            pickCountryId ? options.lawLeversByCountry?.get(pickCountryId) : undefined,
+            options.lawLeversByState?.get(pick.stateId)
+          )
+        : 1;
     const result = await launchCorpProspect(
       db,
       corp,
-      { stateId: pick.stateId, resource: pick.resource },
+      { stateId: pick.stateId, resource: pick.resource, prospectCostMult },
       turn,
       now
     );

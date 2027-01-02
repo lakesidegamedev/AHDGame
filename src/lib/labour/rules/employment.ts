@@ -46,6 +46,15 @@ export const EMPTY_EMPLOYMENT_POLICY: Readonly<EmploymentPolicy> = {
   publicEmploymentAnnual: 0,
 };
 
+export interface LaborPolicyClimate {
+  /** Effective state minimum-wage Kaitz ratio = max(federal, state), in [0, 1]. */
+  effectiveKaitz?: number | null;
+  /** Combined federal + state regulatoryCostPp lever (-2.5..+2.5; + eases compliance). */
+  regulatoryCostPp?: number | null;
+  /** Combined federal + state unionLawBias (-50 flexible right-to-work .. +50 rigid). */
+  unionLawBias?: number | null;
+}
+
 export interface EmploymentInput {
   turn: number;
   turnsPerYear: number;
@@ -60,6 +69,8 @@ export interface EmploymentInput {
   outputGap?: number;
   medianIncome?: number;
   policy?: EmploymentPolicy;
+  /** Optional statutory wage-floor and regulatory climate; absent/neutral is a no-op. */
+  laborPolicyClimate?: LaborPolicyClimate;
   /**
    * 2027 world: workers displaced by automation whom the wider economy has
    * since found work for. Added to background labour demand.
@@ -98,6 +109,32 @@ const finite = (v: number | undefined, fallback: number): number =>
   typeof v === "number" && Number.isFinite(v) ? v : fallback;
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 const nonnegative = (v: number | undefined): number => Math.max(0, finite(v, 0));
+
+/**
+ * Smooth, bounded hiring and structural-unemployment elasticity from statutory
+ * wage floors, compliance costs, and labor-relations rules. Returns neutral
+ * (0 pp structural delta, 1.0 hiring speed) when omitted or at neutral policy.
+ */
+export function laborPolicyEmploymentAdjustments(climate?: LaborPolicyClimate | null): {
+  structuralDeltaPp: number;
+  hiringSpeedMultiplier: number;
+} {
+  if (!climate) return { structuralDeltaPp: 0, hiringSpeedMultiplier: 1 };
+  const kaitz = clamp(finite(climate.effectiveKaitz ?? undefined, 0), 0, 1);
+  const regPp = clamp(finite(climate.regulatoryCostPp ?? undefined, 0), -2.5, 2.5);
+  const unionBias = clamp(finite(climate.unionLawBias ?? undefined, 0), -50, 50);
+
+  const minWageDragPp = kaitz > 0.5 ? Math.min(2.2, Math.pow((kaitz - 0.5) / 0.35, 1.5) * 2.2) : 0;
+  const regShiftPp = -regPp * 0.24;
+  const flexShiftPp = unionBias * 0.008;
+  const structuralDeltaPp = clamp(minWageDragPp + regShiftPp + flexShiftPp, -1.0, 2.5);
+  const hiringSpeedMultiplier = clamp(
+    1 - minWageDragPp * 0.08 - regShiftPp * 0.1 - flexShiftPp * 0.1,
+    0.75,
+    1.15
+  );
+  return { structuralDeltaPp, hiringSpeedMultiplier };
+}
 
 function employmentUnemployment(state: EmploymentState): number {
   if (state.laborForce <= 0) return 0;
@@ -150,11 +187,13 @@ export function advanceEmployment(input: EmploymentInput): EmploymentResult {
   }
   const policy = input.policy ?? EMPTY_EMPLOYMENT_POLICY;
   const skill = clamp(finite(input.workforceSkill, 50), 0, 100);
+  const policyClimate = laborPolicyEmploymentAdjustments(input.laborPolicyClimate);
   const structural = clamp(
     finite(input.matchingFriction, 4.5) -
       1.5 * clamp(finite(policy.matching, 0), 0, 1) -
       0.5 * clamp(finite(policy.transport, 0), 0, 1) -
-      0.5 * clamp(finite(policy.childcare, 0), 0, 1),
+      0.5 * clamp(finite(policy.childcare, 0), 0, 1) +
+      policyClimate.structuralDeltaPp,
     1,
     15
   );
@@ -278,7 +317,9 @@ export function advanceEmployment(input: EmploymentInput): EmploymentResult {
   // few turns. Only the background economy drifts back at the slow recovery
   // rate; filling company openings at that rate left plants short for months
   // while the same state had double-digit unemployment.
-  const corporateFill = 1 - Math.pow(0.5, (0.5 + skill / 100) / CORPORATE_VACANCY_HALF_LIFE_TURNS);
+  const baseCorporateFill =
+    1 - Math.pow(0.5, (0.5 + skill / 100) / CORPORATE_VACANCY_HALF_LIFE_TURNS);
+  const corporateFill = clamp(baseCorporateFill * policyClimate.hiringSpeedMultiplier, 0.05, 1);
   const corporateHires = Math.min(corporateVacancies * corporateFill, matchable);
   const backgroundHires = Math.min(
     backgroundVacancies * backgroundAdjustRate,

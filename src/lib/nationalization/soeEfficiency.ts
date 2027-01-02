@@ -18,6 +18,9 @@ import {
   SOE_PENALTY_MAX,
 } from "./constants";
 
+/** Upper margin bonus (pp) allowed when commercial SOE discipline law is enacted. */
+const SOE_LAW_EFFICIENCY_MAX = 6;
+
 export interface SoeEfficiencyInput {
   /** governance.corruptionIndex.value (0–100, higher = more corrupt). */
   corruptionIndex: number | null;
@@ -33,6 +36,8 @@ export interface SoeEfficiencyInput {
    * (regression-safe for callers that have not been wired / for private corps).
    */
   concentrationMultiplier?: number;
+  /** Legislated SOE efficiency shift in percentage points (-6..+6). Absent => 0. */
+  lawSoeEfficiencyPp?: number;
 }
 
 /** Term-by-term efficiency breakdown (drives the Holdings drill-down UI, spec §11.3). */
@@ -43,7 +48,9 @@ export interface SoeEfficiencyBreakdown {
   mandate: number;
   /** Moderate diseconomy-of-state-scale term (≤ 0); 0 below the danger zone. */
   overreach: number;
-  /** Sum of the terms, clamped to [SOE_PENALTY_MAX, SOE_PENALTY_MIN]. */
+  /** Legislated SOE commercial-discipline / public-mandate term (pp). */
+  law: number;
+  /** Sum of the terms, clamped to [SOE_PENALTY_MAX, SOE_PENALTY_MIN] (or up to +6 under commercial discipline). */
   total: number;
 }
 
@@ -64,15 +71,26 @@ export function computeSoeEfficiencyBreakdown(input: SoeEfficiencyInput): SoeEff
   const mult = input.concentrationMultiplier ?? 1;
   const overreach = SOE_OVERREACH_COEFF * Math.max(0, mult - 1);
 
-  const raw = BASE_SOE_PENALTY + corruptionTerm + governanceTerm + mandateTerm + overreach;
-  // SOE_PENALTY_MAX (-25) is the lower numeric bound; SOE_PENALTY_MIN (-5) the upper.
-  const total = Math.max(SOE_PENALTY_MAX, Math.min(SOE_PENALTY_MIN, raw));
+  const law =
+    typeof input.lawSoeEfficiencyPp === "number" && Number.isFinite(input.lawSoeEfficiencyPp)
+      ? Math.max(
+          -SOE_LAW_EFFICIENCY_MAX,
+          Math.min(SOE_LAW_EFFICIENCY_MAX, input.lawSoeEfficiencyPp)
+        )
+      : 0;
+
+  const raw = BASE_SOE_PENALTY + corruptionTerm + governanceTerm + mandateTerm + overreach + law;
+  // Keep neutral (law === 0) clamped at SOE_PENALTY_MIN (0); commercial discipline laws can lift up to +6.
+  const upperBound =
+    law > 0 ? Math.min(SOE_LAW_EFFICIENCY_MAX, SOE_PENALTY_MIN + law) : SOE_PENALTY_MIN;
+  const total = Math.max(SOE_PENALTY_MAX, Math.min(upperBound, raw));
   return {
     base: BASE_SOE_PENALTY,
     corruption: corruptionTerm,
     governance: governanceTerm,
     mandate: mandateTerm,
     overreach,
+    law,
     total,
   };
 }

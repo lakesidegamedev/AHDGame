@@ -30,6 +30,10 @@ import { loadWorldEraUnitScale } from "@/lib/currency/gdpAnchorRate";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
+import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { getNationalBudgetId } from "@/lib/bonds/sovereign";
+import { lawLever } from "@/lib/resetLegislation/rules/lawLevers";
+import type { CountryId } from "@/lib/constants/countries";
 
 export interface BondSettlementDissolvePreview {
   /** Outstanding bonds the company issued. */
@@ -59,12 +63,20 @@ export async function previewBondSettlementDissolve(
   if (bonds.length === 0) return null;
 
   const forexEnabled = await isForexEnabled();
-  const [sectors, centralBanks, fxByCurrency, marketMode] = await Promise.all([
+  const budgetCol = federalBudgetCollection(db);
+  const [sectors, centralBanks, fxByCurrency, marketMode, budgetDoc] = await Promise.all([
     corporateSectorsCollection(db).find({ corporationId: corporation._id }).toArray(),
     centralBanksCollection(db).find({}).toArray(),
     forexEnabled ? loadFxRatesByCurrency(db) : loadValuationFxRates(db),
     getMarketSystemModeForDb(db),
+    typeof budgetCol?.findOne === "function"
+      ? budgetCol.findOne(
+          { _id: getNationalBudgetId(corporation.countryId as CountryId) },
+          { projection: { lawLevers: 1 } }
+        )
+      : Promise.resolve(null),
   ]);
+  const defaultRecoveryMult = lawLever(budgetDoc?.lawLevers, "defaultRecoveryMult");
   const plantsEnabled = marketAtLeast(marketMode, "plants");
   const sectorNpv = computeSectorNpvSum(
     sectors,
@@ -109,6 +121,7 @@ export async function previewBondSettlementDissolve(
       plantsEnabled,
       sectorBookAnchor,
       sectorSalvageUsedAnchor: corpLiquidCapitalToAnchor(salvageUsed, corporation, corpFxRate),
+      defaultRecoveryMult,
     }
   );
   return {

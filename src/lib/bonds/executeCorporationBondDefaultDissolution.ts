@@ -27,18 +27,22 @@ import {
   resolveCorpLiquidCurrencyCode,
 } from "@/lib/currency/corporationCapital";
 import type { CurrencyCode } from "@/lib/constants/currencies";
-import { DISSOLUTION_SECTOR_SALVAGE_FRACTION } from "@/lib/constants/corporations";
+import type { CountryId } from "@/lib/constants/countries";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import { bondPoolCurrency, creditBondPool, debitBondPoolUpTo } from "@/lib/bonds/marketPool";
 import {
   allocateShareholderPool,
   buildPrimeRateMap,
   computeSectorNpvSum,
+  effectiveDissolutionSalvageFraction,
   previewDissolveSettlement,
   type ShareholderPayoutRow,
   type CorporateShareholderPayoutRow,
   type PublicFloatPayoutRow,
 } from "@/lib/bonds/corporateBondDefault";
+import { getNationalBudgetId } from "@/lib/bonds/sovereign";
+import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { lawLever } from "@/lib/resetLegislation/rules/lawLevers";
 import { getBankId } from "@/lib/centralBank/helpers";
 import { getMarketSystemModeForDb, marketAtLeast } from "@/lib/market/featureFlag";
 import { getGameState } from "@/lib/gameState";
@@ -244,7 +248,16 @@ async function settleInTransaction(
   const refreshedCorporation =
     (await corporationsCollection(db).findOne({ _id: corporation._id })) ?? corporation;
 
-  const centralBanks = await centralBanksCollection(db).find({}).toArray();
+  const [centralBanks, budgetDoc] = await Promise.all([
+    centralBanksCollection(db).find({}).toArray(),
+    sectors.length > 0
+      ? federalBudgetCollection(db).findOne(
+          { _id: getNationalBudgetId(refreshedCorporation.countryId as CountryId) },
+          { projection: { lawLevers: 1 } }
+        )
+      : Promise.resolve(null),
+  ]);
+  const defaultRecoveryMult = lawLever(budgetDoc?.lawLevers, "defaultRecoveryMult");
   const primeMap = buildPrimeRateMap(centralBanks);
   // D11: under plants the settlement basis is replacement-cost book, not NPV.
   const plantsEnabled = marketAtLeast(await getMarketSystemModeForDb(db), "plants");
@@ -268,7 +281,7 @@ async function settleInTransaction(
     const { total: bankPayoff } = await quoteDissolutionBankLoanPayoff(db, refreshedCorporation);
     if (bankPayoff > refreshedCorporation.liquidCapital && bankPayoff > 0) {
       const salvageAnchor =
-        DISSOLUTION_SECTOR_SALVAGE_FRACTION *
+        effectiveDissolutionSalvageFraction(defaultRecoveryMult) *
         Math.max(0, plantsEnabled ? sectorBookAnchor : sectorNpv);
       const salvageAvailable = anchorToCorpLiquidCapital(salvageAnchor, corporation, corpFxRate);
       const shortfall = bankPayoff - refreshedCorporation.liquidCapital;
@@ -322,6 +335,7 @@ async function settleInTransaction(
       plantsEnabled,
       sectorBookAnchor,
       sectorSalvageUsedAnchor: corpLiquidCapitalToAnchor(salvageUsed, corporation, corpFxRate),
+      defaultRecoveryMult,
     }
   );
   const { bondRecoveryPool, shareholderPool, totalBondClaims } = dissolvePreview;

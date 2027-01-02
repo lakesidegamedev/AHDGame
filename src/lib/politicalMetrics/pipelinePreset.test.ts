@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { POLITICAL_LEGISLATION_RETAINED_OLD_IDS } from "./pipelinePreset";
 import { getAllNewGenerationLawIds } from "@/lib/politicalLegislation/catalog";
 import { legislationTypes } from "@/lib/seeds/reference/legislationTypes";
+import { UNIVERSAL_TAX_LEGISLATION_IDS } from "@/lib/seeds/shared/universalTaxLegislation";
 
 describe("old US/UK catalogs", () => {
   it("no longer exist in the reference catalog beyond the retained mechanical ids", () => {
@@ -11,7 +12,10 @@ describe("old US/UK catalogs", () => {
       .filter(
         (id) => !POLITICAL_LEGISLATION_RETAINED_OLD_IDS.has(id.split(/__(?:income|capital)_/)[0])
       );
-    expect(leftovers.filter((id) => !id.endsWith("_banking_separation"))).toEqual([]);
+    const universalTaxIds = new Set(UNIVERSAL_TAX_LEGISLATION_IDS);
+    expect(
+      leftovers.filter((id) => !id.endsWith("_banking_separation") && !universalTaxIds.has(id))
+    ).toEqual([]);
   });
 
   it("retains the state redistricting levers", () => {

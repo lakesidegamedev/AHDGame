@@ -4,9 +4,13 @@ import type { CountryId } from "@/lib/constants/countries";
 import type { BankCharter } from "@/lib/db/types/bank";
 import { loadWorldEraUnitScale } from "@/lib/currency/gdpAnchorRate";
 import type { BankingLawDoc, RateCorridor } from "@/lib/banking/separationLaw";
+import { applyLendingCapOffset } from "@/lib/banking/rules/standingFacilities";
 import { getBankId } from "@/lib/centralBank/helpers";
+import { getNationalBudgetId } from "@/lib/bonds/sovereign";
+import { lawLever, type LawLevers } from "@/lib/resetLegislation/rules/lawLevers";
 import { bankingLawsCollection } from "@/lib/db/repositories/bankingLaws";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
+import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 
 /**
  * Provisional Regulation Q corridor defaults - flagged for user review.
@@ -72,12 +76,30 @@ export async function getDepositRateCorridor(db: Db, countryId: CountryId): Prom
   return isHistoricalEra(eraUnitScale) ? HISTORICAL_DEPOSIT_CORRIDOR : MODERN_DEPOSIT_CORRIDOR;
 }
 
+async function readCountryLawLevers(
+  db: Db,
+  countryId: CountryId
+): Promise<Partial<LawLevers> | null> {
+  const col = federalBudgetCollection(db);
+  if (typeof col?.findOne !== "function") return null;
+  const doc = await col.findOne(
+    { _id: getNationalBudgetId(countryId) },
+    { projection: { lawLevers: 1 } }
+  );
+  return doc?.lawLevers ?? null;
+}
+
 /**
  * Lending-rate offset corridor for `countryId` (pp vs prime).
- * Chair central-bank override wins, then `bankingLaws.lendingCorridor`, then era default.
+ * Chair central-bank override wins, then `bankingLaws.lendingCorridor`, then era default,
+ * with the upper bound shifted by `lawLevers.lendingCapOffsetPp`.
  */
-export async function getLendingRateCorridor(db: Db, countryId: CountryId): Promise<RateCorridor> {
-  const [cb, law] = await Promise.all([
+export async function getLendingRateCorridor(
+  db: Db,
+  countryId: CountryId,
+  levers?: Partial<LawLevers> | null
+): Promise<RateCorridor> {
+  const [cb, law, resolvedLevers] = await Promise.all([
     centralBanksCollection(db).findOne(
       { _id: getBankId(countryId) },
       { projection: { regQLendingCorridor: 1 } }
@@ -86,20 +108,29 @@ export async function getLendingRateCorridor(db: Db, countryId: CountryId): Prom
       { _id: countryId },
       { projection: { lendingCorridor: 1 } }
     ),
+    levers !== undefined ? Promise.resolve(levers) : readCountryLawLevers(db, countryId),
   ]);
+  const lendingCapOffsetPp = lawLever(resolvedLevers, "lendingCapOffsetPp");
   if (cb?.regQLendingCorridor) {
-    return cb.regQLendingCorridor;
+    return applyLendingCapOffset(cb.regQLendingCorridor, lendingCapOffsetPp);
   }
   if (law?.lendingCorridor) {
-    return law.lendingCorridor;
+    return applyLendingCapOffset(law.lendingCorridor, lendingCapOffsetPp);
   }
   const eraUnitScale = await loadWorldEraUnitScale(db);
-  return isHistoricalEra(eraUnitScale) ? HISTORICAL_LENDING_CORRIDOR : MODERN_LENDING_CORRIDOR;
+  const base = isHistoricalEra(eraUnitScale)
+    ? HISTORICAL_LENDING_CORRIDOR
+    : MODERN_LENDING_CORRIDOR;
+  return applyLendingCapOffset(base, lendingCapOffsetPp);
 }
 
 /** Both corridors for a country (one era-scale read when both fall back). */
-export async function getRateCorridors(db: Db, countryId: CountryId): Promise<RateCorridors> {
-  const [cb, law] = await Promise.all([
+export async function getRateCorridors(
+  db: Db,
+  countryId: CountryId,
+  levers?: Partial<LawLevers> | null
+): Promise<RateCorridors> {
+  const [cb, law, resolvedLevers] = await Promise.all([
     centralBanksCollection(db).findOne(
       { _id: getBankId(countryId) },
       { projection: { regQDepositCorridor: 1, regQLendingCorridor: 1 } }
@@ -108,13 +139,18 @@ export async function getRateCorridors(db: Db, countryId: CountryId): Promise<Ra
       { _id: countryId },
       { projection: { depositCorridor: 1, lendingCorridor: 1 } }
     ),
+    levers !== undefined ? Promise.resolve(levers) : readCountryLawLevers(db, countryId),
   ]);
 
+  const lendingCapOffsetPp = lawLever(resolvedLevers, "lendingCapOffsetPp");
   const depositOverride = cb?.regQDepositCorridor ?? law?.depositCorridor;
   const lendingOverride = cb?.regQLendingCorridor ?? law?.lendingCorridor;
 
   if (depositOverride && lendingOverride) {
-    return { deposit: depositOverride, lending: lendingOverride };
+    return {
+      deposit: depositOverride,
+      lending: applyLendingCapOffset(lendingOverride, lendingCapOffsetPp),
+    };
   }
 
   const eraUnitScale = await loadWorldEraUnitScale(db);
@@ -122,8 +158,10 @@ export async function getRateCorridors(db: Db, countryId: CountryId): Promise<Ra
   return {
     deposit:
       depositOverride ?? (historical ? HISTORICAL_DEPOSIT_CORRIDOR : MODERN_DEPOSIT_CORRIDOR),
-    lending:
+    lending: applyLendingCapOffset(
       lendingOverride ?? (historical ? HISTORICAL_LENDING_CORRIDOR : MODERN_LENDING_CORRIDOR),
+      lendingCapOffsetPp
+    ),
   };
 }
 

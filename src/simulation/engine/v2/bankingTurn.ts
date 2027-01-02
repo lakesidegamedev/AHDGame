@@ -1,4 +1,5 @@
 import type { Db } from "mongodb";
+import type { LawLevers } from "@/lib/resetLegislation/rules/lawLevers";
 
 import { processBankingTurn, type BankingTurnSummary } from "@/lib/turn/bankingTurn";
 
@@ -12,6 +13,10 @@ import { processBankingTurn, type BankingTurnSummary } from "@/lib/turn/bankingT
  * so hoisting cannot reorder a transfer. The guarded read-modify-write
  * projections inside `settleTransition` are deliberately untouched.
  */
-export function processBankingTurnV2(db: Db, turn: number): Promise<BankingTurnSummary> {
-  return processBankingTurn(db, turn, { batchPerBankReads: true });
+export function processBankingTurnV2(
+  db: Db,
+  turn: number,
+  lawLeversByCountry?: ReadonlyMap<string, Partial<LawLevers>>
+): Promise<BankingTurnSummary> {
+  return processBankingTurn(db, turn, { batchPerBankReads: true, lawLeversByCountry });
 }

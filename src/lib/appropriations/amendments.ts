@@ -27,6 +27,8 @@ import { getEligibleCharactersForWhip } from "@/lib/partyWhips/playerWhip";
 import { statecraftWhipBonus } from "@/lib/partyWhips/whipSuccess";
 import { USE_GROWTH_INCREMENT } from "@/lib/stats/statsConstants";
 import { resolveAppropriationsStartTurn } from "./runtimeFlag";
+import { resolveUniversalTaxesEnabled } from "@/lib/budget/taxSuiteFlag";
+import { isUniversalTaxKey } from "@/lib/budget/rules/universalTaxes";
 import { syncAnnualBudgetLimitsForAmendedOmnibusBill } from "@/lib/budget/nationalAnnualBudget";
 import { resolveSittingNationalExecutive } from "./delegation";
 import { resolveFallbackNationalSupplyPrograms } from "./fallbackSupplyPrograms";
@@ -503,6 +505,27 @@ export async function amendNationalOmnibusBill(
   );
   if (planError) {
     return { status: 400, body: { error: planError } };
+  }
+
+  if (nextTaxChanges?.length) {
+    const universalActive = await resolveUniversalTaxesEnabled(db);
+    if (!universalActive) {
+      const blocked = nextTaxChanges.find(
+        (change) =>
+          isUniversalTaxKey(change.taxType) &&
+          change.taxType !== "exciseDuty" &&
+          change.taxType !== "stampDuty"
+      );
+      if (blocked) {
+        return {
+          status: 409,
+          body: {
+            error:
+              "Universal tax suite changes cannot be amended while the universal tax suite gate is off.",
+          },
+        };
+      }
+    }
   }
 
   const diff = diffOmnibusSupplyPlans(

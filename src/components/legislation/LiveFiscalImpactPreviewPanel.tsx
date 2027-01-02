@@ -10,13 +10,19 @@ interface LiveFiscalImpactPreviewPanelProps {
 }
 
 function signedMoney(amount: number, currencyCode: CurrencyCode): string {
-  const prefix = amount >= 0 ? "+" : "−";
+  const prefix = amount >= 0 ? "+" : "-";
   return `${prefix}${formatLocalAmount(Math.abs(amount), currencyCode)}`;
 }
 
 function balanceMoney(amount: number, currencyCode: CurrencyCode): string {
-  const prefix = amount < 0 ? "−" : "+";
+  const prefix = amount < 0 ? "-" : "+";
   return `${prefix}${formatLocalAmount(Math.abs(amount), currencyCode)}`;
+}
+
+function taxBurdenHint(delta: number): string {
+  if (delta < -1e-6) return "Lower tax burden";
+  if (delta > 1e-6) return "Higher tax burden";
+  return "No change";
 }
 
 export function LiveFiscalImpactPreviewPanel({
@@ -143,9 +149,14 @@ export function LiveFiscalImpactPreviewPanel({
       {hasBurdenSplit && (
         <div className="grid grid-cols-1 gap-2 border-t border-card-border pt-2 text-body-sm sm:grid-cols-2">
           <div className="flex items-baseline justify-between gap-2">
-            <span className="text-muted">Household tax burden</span>
+            <div>
+              <span className="text-muted">Estimated annual change in household taxes</span>
+              <span className="block text-body-sm text-muted/80">
+                {taxBurdenHint(preview.householdTaxBurdenDelta)}
+              </span>
+            </div>
             <span
-              className={`font-mono font-semibold tabular-nums ${
+              className={`shrink-0 font-mono font-semibold tabular-nums ${
                 preview.householdTaxBurdenDelta <= 0 ? "text-success" : "text-warning"
               }`}
             >
@@ -153,9 +164,14 @@ export function LiveFiscalImpactPreviewPanel({
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-2">
-            <span className="text-muted">Corporate tax burden</span>
+            <div>
+              <span className="text-muted">Estimated annual change in corporate taxes</span>
+              <span className="block text-body-sm text-muted/80">
+                {taxBurdenHint(preview.corporateTaxBurdenDelta)}
+              </span>
+            </div>
             <span
-              className={`font-mono font-semibold tabular-nums ${
+              className={`shrink-0 font-mono font-semibold tabular-nums ${
                 preview.corporateTaxBurdenDelta <= 0 ? "text-success" : "text-warning"
               }`}
             >
@@ -167,12 +183,12 @@ export function LiveFiscalImpactPreviewPanel({
 
       {preview.debtCeilingStatus === "breach" && (
         <p role="alert" className="text-body-sm font-medium text-error">
-          Warning: projected deficit would push sovereign debt above the statutory debt ceiling.
+          Warning: this projected deficit would push national debt above the debt ceiling.
         </p>
       )}
       {preview.debtCeilingStatus === "approaching" && (
         <p className="text-body-sm text-warning">
-          Note: projected year-end debt approaches at least 90% of the statutory debt ceiling.
+          Note: projected year-end debt would reach 90% or more of the debt ceiling.
         </p>
       )}
     </section>

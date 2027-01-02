@@ -226,6 +226,7 @@ async function processFiscalYearWork(
                 familyId: 1,
                 choice: 1,
                 annualAgencyAllocation: 1,
+                supersededSourceIds: 1,
               },
             }
           )
@@ -950,8 +951,11 @@ async function processStateFiscalYear(
     revenue,
     stateGdp: newStateGdp,
   });
+  const supersededSourceIds = new Set(
+    resetPrograms.flatMap((program) => program.supersededSourceIds ?? [])
+  );
   const serviceClaims = [
-    ...(openingServices ? regionalOpeningServiceClaims(openingServices) : []),
+    ...(openingServices ? regionalOpeningServiceClaims(openingServices, supersededSourceIds) : []),
     ...standingServices,
   ];
   const previousIds = new Set(Object.keys(stateBudget.regionalProgramSettlements ?? {}));

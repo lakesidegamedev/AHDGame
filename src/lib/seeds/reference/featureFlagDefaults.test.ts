@@ -71,6 +71,7 @@ const LADDER_TOPS: Record<string, string | number> = {
   producerDemandFloorStage: 1,
   // The requirements board ships fully on for fresh worlds; there is no higher stage.
   defenceBoardStage: 1,
+  minimumWageLawStage: 1,
   outputBasis: "value_added",
   nppForeignPolicyMode: "active",
   nppForeignPolicyStage: "war",

@@ -40,6 +40,23 @@ export {
 export { NewFeatureBadge } from "./NewFeatureBadge";
 
 export { Figure, Delta, type FigureKind, type DeltaKind } from "./Figure";
+export { WhyThisMoved, type WhyThisMovedProps, type DeltaReason } from "./WhyThisMoved";
+export {
+  DenseSection,
+  KVRow,
+  KVList,
+  Th,
+  Td,
+  StatementTable,
+  StatementLine,
+  StatementGroup,
+  TableScroll,
+  Segmented,
+  InlineStatus,
+  signTone,
+  FillText,
+  MiniSparkline,
+} from "@/components/corporation/dense/DenseKit";
 export {
   Toolbar,
   ToolbarSelect,

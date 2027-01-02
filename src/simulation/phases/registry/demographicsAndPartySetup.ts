@@ -65,7 +65,14 @@ export function getDemographicsAndPartySetupPhases(): TurnPhaseAdapter[] {
         const runRegDrift = () =>
           newTurn % cadence === 3 % cadence
             ? runtime.runPhase("regDriftDecay", () =>
-                processRegDriftDecay(newTurn, realNow, undefined, cadence)
+                processRegDriftDecay(
+                  newTurn,
+                  realNow,
+                  undefined,
+                  cadence,
+                  context.lawLeversByCountry,
+                  context.lawLeversByState
+                )
               )
             : runtime
                 .markPhaseSkipped("regDriftDecay", "conditional", "Skipped by scaled cadence.")

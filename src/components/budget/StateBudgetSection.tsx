@@ -4,8 +4,24 @@ import { useEffect, useState } from "react";
 import { SupplyDocketLink } from "./SupplyDocketLink";
 import { IncomeTaxRates } from "./IncomeTaxRates";
 import { BudgetSummaryCard } from "./BudgetSummaryCard";
+import { WhyThisMoved } from "@/components/ui/WhyThisMoved";
+import { Tooltip } from "@/components/ui/Tooltip";
 import type { StateBudget } from "@/lib/db/types/budget";
 import { regionApiSubUrl } from "@/lib/urls";
+import { type CountryId } from "@/lib/constants/countriesCore";
+import { getCountryClientConfig } from "@/lib/constants/countryClientConfig";
+import { checkTaxLine, reconcileRevenueLines } from "@/lib/budget/rules/stateRevenueLines";
+import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";
+import { useWorldPreset } from "@/hooks/useWorldPreset";
+import { resolveCountryDisplayCurrency } from "@/lib/currency/displayCurrency";
+import { useBudgetCurrencyFormat } from "./useBudgetCurrencyFormat";
+import {
+  buildStateBudgetBalanceReasons,
+  formatStateRevenueLabel,
+  reconcileStateSpendingLines,
+  STATE_REVENUE_TO_TAX_BASE,
+  STATE_TAX_BASE_LABELS,
+} from "./stateBudgetReconciliation";
 
 interface BudgetData {
   budget: StateBudget;
@@ -18,39 +34,6 @@ interface StateBudgetSectionProps {
   stateId: string;
   countryId: string;
   regionCode: string;
-}
-
-import { type CountryId } from "@/lib/constants/countriesCore";
-import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencyCodes";
-import { getCountryClientConfig } from "@/lib/constants/countryClientConfig";
-import { checkTaxLine, reconcileRevenueLines } from "@/lib/budget/rules/stateRevenueLines";
-import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";
-import { useWorldPreset } from "@/hooks/useWorldPreset";
-import { resolveCountryDisplayCurrency } from "@/lib/currency/displayCurrency";
-import { useBudgetCurrencyFormat } from "./useBudgetCurrencyFormat";
-
-const TAX_BASE_LABELS: Record<string, string> = {
-  incomeTax: "Taxable Income",
-  salesTax: "Taxable Sales",
-  domesticCorporateTax: "Domestic Corporate Profits",
-  foreignCorporateTax: "Foreign Corporate Profits",
-  propertyTax: "Property Value",
-};
-
-// Map revenue keys to tax base field names
-const REVENUE_TO_TAX_BASE: Record<string, string> = {
-  incomeTax: "taxableIncome",
-  salesTax: "taxableSales",
-  domesticCorporateTax: "domesticCorporateProfits",
-  foreignCorporateTax: "foreignCorporateProfits",
-  propertyTax: "propertyValue",
-};
-
-function humanizeKey(key: string) {
-  return key
-    .replace(/([A-Z])/g, " $1")
-    .replace(/_/g, " ")
-    .replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
 function getNumericField(record: unknown, key: string): number | undefined {
@@ -66,14 +49,17 @@ export function StateBudgetSection({ stateId, countryId, regionCode }: StateBudg
   useEffect(() => {
     fetch(regionApiSubUrl(countryId, regionCode, "budget"))
       .then((res) => res.json())
-      .then((data) => {
-        setData(data);
+      .then((payload) => {
+        setData(payload);
         setLoading(false);
       })
       .catch(() => setLoading(false));
   }, [stateId, countryId, regionCode]);
 
   const preset = useWorldPreset();
+  const countryConfig = getCountryClientConfig(countryId as CountryId, preset);
+  const regionLabel = countryConfig?.regionLabel ?? "Regional";
+  const centralGovernmentLabel = countryConfig?.centralGovernmentLabel ?? "Federal grants";
   const derivedCurrencyCode =
     (data?.budget as { currencyCode?: string } | undefined)?.currencyCode ??
     resolveCountryDisplayCurrency(countryId, preset);
@@ -93,11 +79,28 @@ export function StateBudgetSection({ stateId, countryId, regionCode }: StateBudg
 
   const { budget, grantBreakdown } = data;
   const netBalance = budget.surplus;
-  const { lines: revenueLines, total: revenueTotal } = reconcileRevenueLines(budget.revenue);
+  const { lines: rawRevenueLines, total: revenueTotal } = reconcileRevenueLines(budget.revenue);
+  const revenueLines = rawRevenueLines.map((line) => ({
+    ...line,
+    label: formatStateRevenueLabel(line.key, centralGovernmentLabel),
+  }));
+  const { lines: spendingLines, total: spendingTotal } = reconcileStateSpendingLines(
+    budget.spending
+  );
+  const balanceReasons = buildStateBudgetBalanceReasons({
+    revenueLines,
+    spendingLines,
+    revenueTotal,
+    spendingTotal,
+    netBalance,
+    formatMoney,
+  });
 
   return (
     <div className="space-y-6">
-      <h2 className="text-heading font-semibold">State budget - FY{budget.fiscalYear}</h2>
+      <h2 className="text-heading font-semibold">
+        {regionLabel} FY{budget.fiscalYear} Budget
+      </h2>
 
       <SupplyDocketLink
         countryId={countryId}
@@ -107,16 +110,16 @@ export function StateBudgetSection({ stateId, countryId, regionCode }: StateBudg
       />
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-5">
         <BudgetSummaryCard
           label="Revenue"
-          value={budget.revenue.total}
+          value={revenueTotal}
           currencyCode={derivedCurrencyCode}
           countryId={countryId}
         />
         <BudgetSummaryCard
           label="Spending"
-          value={budget.spending.total}
+          value={spendingTotal}
           currencyCode={derivedCurrencyCode}
           countryId={countryId}
         />
@@ -129,7 +132,7 @@ export function StateBudgetSection({ stateId, countryId, regionCode }: StateBudg
         />
         <BudgetSummaryCard
           label="Cash balance"
-          value={budget.balance}
+          value={Number.isFinite(budget.balance) ? budget.balance : 0}
           currencyCode={derivedCurrencyCode}
           countryId={countryId}
         />
@@ -141,100 +144,130 @@ export function StateBudgetSection({ stateId, countryId, regionCode }: StateBudg
         />
       </div>
 
+      {balanceReasons.length > 0 && (
+        <WhyThisMoved
+          title="Budget balance drivers"
+          totalDelta={netBalance}
+          reasons={balanceReasons}
+          defaultVisible={4}
+          format={(value) => `${value >= 0 ? "+" : "-"}${formatMoney(Math.abs(value))}`}
+        />
+      )}
+
       {budget.taxRates && <IncomeTaxRates rates={budget.taxRates} />}
+
       {/* Revenue & Spending */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         <div className="rounded-xl border border-card-border bg-card p-4">
-          <h3 className="font-medium mb-3">Revenue sources</h3>
+          <h3 className="mb-3 font-medium text-foreground">Revenue sources</h3>
           <div className="space-y-2 text-body">
-            {revenueLines.map(({ key, value }) => {
-              const taxRate = getNumericField(budget.taxRates, key);
-              // Use stored tax base if available, otherwise derive from revenue/rate
-              const taxBaseField = REVENUE_TO_TAX_BASE[key];
+            {revenueLines.map(({ key, label, value }) => {
+              const cgTierRates =
+                key === "capitalGainsTax" && budget.taxRates
+                  ? [
+                      budget.taxRates.capitalGainsTaxLow,
+                      budget.taxRates.capitalGainsTaxMiddle,
+                      budget.taxRates.capitalGainsTaxHigh,
+                    ].filter((r): r is number => typeof r === "number" && Number.isFinite(r))
+                  : [];
+              const taxRate =
+                key === "capitalGainsTax" && cgTierRates.length > 0
+                  ? cgTierRates[cgTierRates.length - 1]
+                  : getNumericField(budget.taxRates, key);
+              const taxBaseField = STATE_REVENUE_TO_TAX_BASE[key];
               const storedTaxBase =
                 taxBaseField && budget.taxBases
                   ? (budget.taxBases as unknown as Record<string, number | undefined>)[taxBaseField]
                   : undefined;
               const taxBase =
                 storedTaxBase ?? (taxRate && taxRate > 0 ? value / (taxRate / 100) : 0);
-              const baseLabel = TAX_BASE_LABELS[key] || "Tax Base";
-              const check = checkTaxLine(value, taxRate, storedTaxBase);
-              const lagNote =
-                check.computed != null && !check.matches
-                  ? `Base times rate is ${formatMoney(check.computed)}. Booked revenue was set from the tax base as it stood earlier this year.`
-                  : null;
+              const baseLabel = STATE_TAX_BASE_LABELS[key] ?? "Tax base";
+              const check =
+                key === "capitalGainsTax"
+                  ? { matches: true, computed: null }
+                  : checkTaxLine(value, taxRate, storedTaxBase);
+              const cgTierLabel =
+                cgTierRates.length === 3
+                  ? `${cgTierRates[0]!.toFixed(1)}% / ${cgTierRates[1]!.toFixed(1)}% / ${cgTierRates[2]!.toFixed(1)}%`
+                  : undefined;
+              const rateBadgeText =
+                key === "capitalGainsTax" && cgTierRates.length > 0
+                  ? cgTierRates[0] === cgTierRates[cgTierRates.length - 1]
+                    ? `${cgTierRates[0]!.toFixed(1)}%`
+                    : `${Math.min(...cgTierRates).toFixed(1)}% to ${Math.max(...cgTierRates).toFixed(1)}%`
+                  : taxRate !== undefined
+                    ? `${taxRate.toFixed(1)}%`
+                    : undefined;
+              const tooltipContent =
+                key === "capitalGainsTax" && cgTierLabel
+                  ? `${baseLabel}: tiered state rates (${cgTierLabel} across low, middle, and high brackets) yielding ${formatMoney(value)}.`
+                  : taxRate !== undefined
+                    ? check.computed != null && !check.matches
+                      ? `${baseLabel}: ${formatMoney(taxBase)} at ${taxRate.toFixed(1)}% equals ${formatMoney(check.computed)}. Booked revenue (${formatMoney(value)}) reflects the tax base recorded earlier this year.`
+                      : `${baseLabel}: ${formatMoney(taxBase)} at ${taxRate.toFixed(1)}% = ${formatMoney(value)}.`
+                    : "";
               return (
-                <div key={key} className="flex justify-between items-center">
-                  <div className="flex items-center gap-2">
-                    <span className="capitalize">
-                      {key === "federalGrants"
-                        ? getCountryClientConfig(countryId as CountryId).centralGovernmentLabel
-                        : key === "unitemisedRevenue"
-                          ? "Other revenue"
-                          : key.replace(/([A-Z])/g, " $1")}
-                    </span>
-                    {taxRate !== undefined && (
-                      <span
-                        className="text-body-sm text-muted bg-card-muted px-1.5 py-0.5 rounded cursor-help relative group"
-                        title={`${baseLabel}: ${formatMoney(taxBase)} × ${taxRate.toFixed(1)}%${check.matches ? ` = ${formatMoney(value)}` : `. Booked ${formatMoney(value)}. ${lagNote}`}`}
-                      >
-                        {taxRate.toFixed(1)}%
-                        <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-3 py-2 bg-background border border-card-border rounded-lg shadow-lg text-body-sm whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-10">
-                          <span className="block font-medium text-foreground mb-1">
-                            Revenue calculation
-                          </span>
-                          <span className="block text-muted">
-                            {baseLabel}: {formatMoney(taxBase)}
-                          </span>
-                          <span className="block text-muted">Tax rate: {taxRate.toFixed(1)}%</span>
-                          <span className="block text-foreground font-medium mt-1">
-                            {check.matches ? "= " : "Booked: "}
-                            {formatMoney(value)}
-                          </span>
-                          {lagNote && <span className="block text-muted">{lagNote}</span>}
-                        </span>
+                <div key={key} className="flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span className="truncate text-foreground">{label}</span>
+                    {rateBadgeText !== undefined && (
+                      <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-card-muted px-1.5 py-0.5 font-mono text-body-sm tabular-nums text-muted">
+                        {rateBadgeText}
+                        <Tooltip
+                          content={tooltipContent}
+                          label={`Revenue calculation for ${label}`}
+                        />
                       </span>
                     )}
                   </div>
-                  <span className="font-mono">{formatMoney(value)}</span>
+                  <span className="shrink-0 font-mono tabular-nums text-foreground">
+                    {formatMoney(value)}
+                  </span>
                 </div>
               );
             })}
-            <div className="flex justify-between border-t border-card-border pt-2 font-medium">
+            <div
+              data-testid="state-revenue-total"
+              className="flex items-center justify-between border-t-2 border-card-border pt-2 font-semibold text-foreground"
+            >
               <span>Total revenue</span>
-              <span className="font-mono">{formatMoney(revenueTotal)}</span>
+              <span className="font-mono tabular-nums">{formatMoney(revenueTotal)}</span>
             </div>
           </div>
         </div>
+
         <div className="rounded-xl border border-card-border bg-card p-4">
-          <h3 className="font-medium mb-3">Spending by category</h3>
+          <h3 className="mb-3 font-medium text-foreground">Spending by category</h3>
           <div className="space-y-2 text-body">
-            <div className="flex justify-between">
-              <span>Interest payments</span>
-              <span className="font-mono">
-                {formatMoney(budget.spending.interestPayments ?? 0)}
-              </span>
-            </div>
-            {Object.entries(budget.spending.byCategory).map(([key, value]) => (
-              <div key={key} className="flex justify-between">
-                <span>{humanizeKey(key)}</span>
-                <span className="font-mono">{formatMoney(value)}</span>
+            {spendingLines.map(({ key, label, value }) => (
+              <div key={key} className="flex items-center justify-between gap-2">
+                <span className="truncate text-foreground">{label}</span>
+                <span className="shrink-0 font-mono tabular-nums text-foreground">
+                  {formatMoney(value)}
+                </span>
               </div>
             ))}
+            <div
+              data-testid="state-spending-total"
+              className="flex items-center justify-between border-t-2 border-card-border pt-2 font-semibold text-foreground"
+            >
+              <span>Total spending</span>
+              <span className="font-mono tabular-nums">{formatMoney(spendingTotal)}</span>
+            </div>
           </div>
         </div>
       </div>
 
       {/* Grants Breakdown */}
       <div className="rounded-xl border border-card-border bg-card p-4">
-        <h3 className="font-medium mb-3">
-          {getCountryClientConfig(countryId as CountryId).centralGovernmentLabel} Received
-        </h3>
+        <h3 className="mb-3 font-medium text-foreground">{centralGovernmentLabel} received</h3>
         <div className="space-y-2 text-body">
           {grantBreakdown.map((grant) => (
-            <div key={grant.program} className="flex justify-between">
-              <span>{grant.program}</span>
-              <span className="font-mono">{formatMoney(grant.amount)}</span>
+            <div key={grant.program} className="flex items-center justify-between gap-2">
+              <span className="text-foreground">{grant.program}</span>
+              <span className="shrink-0 font-mono tabular-nums text-foreground">
+                {formatMoney(grant.amount)}
+              </span>
             </div>
           ))}
           {data.grantBreakdownNote && (

@@ -55,4 +55,31 @@ describe("displayRevenueEntries", () => {
       other: 10,
     });
   });
+
+  it("includes automationLevy uncompressed by the era cap so visible rows sum to revenue.total", () => {
+    const revenue: FederalRevenue = {
+      incomeTax: 100,
+      domesticCorporateTax: 0,
+      foreignCorporateTax: 0,
+      payrollTax: 0,
+      tariffs: 0,
+      salesTax: 0,
+      healthcareIncome: 5,
+      automationLevy: 12,
+      other: 15,
+      taxLikeRevenue: 100,
+      taxLikeRevenueAfterCap: 50,
+      revenueCapReduction: 50,
+      total: 82,
+    };
+
+    const entries = displayRevenueEntries(revenue);
+    expect(Object.fromEntries(entries)).toMatchObject({
+      incomeTax: 50,
+      healthcareIncome: 5,
+      automationLevy: 12,
+      other: 15,
+    });
+    expect(entries.reduce((sum, [, value]) => sum + value, 0)).toBeCloseTo(revenue.total, 6);
+  });
 });

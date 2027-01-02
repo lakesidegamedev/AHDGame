@@ -129,7 +129,7 @@ describe("South Korea (KR) 2027-default full-sim NPP country", () => {
     }
 
     const krLaws = legislationTypes.filter((lt) => lt.countryScope === "kr");
-    expect(krLaws.length).toBe(19);
+    expect(krLaws.length).toBe(27);
     for (const id of Object.values(KR_NATIONAL_BUDGET_2027.taxPolicyIds)) {
       expect(
         krLaws.some((lt) => lt._id === id),

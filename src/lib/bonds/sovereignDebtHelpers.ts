@@ -113,6 +113,7 @@ export function applySovereignDebtAdjustment(
       sovereignCrisisState: budget.sovereignCrisisState,
       crisisChoice: budget.crisisChoice,
       lastDefaultTurn: budget.lastDefaultTurn,
+      sovereignSpreadBps: budget.lawLevers?.sovereignSpreadBps,
     },
     turn
   );
@@ -147,6 +148,7 @@ const DEBT_TERMS_PROJECTION = {
   sovereignCrisisState: 1,
   crisisChoice: 1,
   lastDefaultTurn: 1,
+  lawLevers: 1,
 } as const;
 
 function debtTermsUpdate(budget: FederalBudget, turn: number, treasuryCashLedgerEnabled = false) {

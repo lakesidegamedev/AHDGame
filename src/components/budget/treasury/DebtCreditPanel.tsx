@@ -4,10 +4,8 @@ import { formatFundsCompact } from "@/lib/utils/formattersCore";
 import { Delta, Sparkline } from "./primitives";
 
 /**
- * Debt & credit panel (ported from the design prototype `bdebt.jsx`): the
- * sovereign balance sheet — principal, debt-to-GDP, effective rate, ceiling —
- * with a 0–200% debt-to-GDP scale + threshold ticks, ceiling-use readout, and a
- * debt-to-GDP trend sparkline from FY snapshots.
+ * Sovereign debt balance sheet: principal, debt-to-GDP scale, effective rates,
+ * ceiling use, and multi-year trend sparkline.
  */
 
 // Mirrors src/lib/budget/debt.ts thresholds.
@@ -21,7 +19,7 @@ const DG_THRESHOLDS = [
 
 function ratingClasses(rating: CreditRating): string {
   if (rating === "AAA" || rating === "AA") return "border-success/40 bg-success/10 text-success";
-  if (rating === "A") return "border-gold/40 bg-gold/10 text-gold";
+  if (rating === "A") return "border-primary/40 bg-primary/10 text-primary";
   if (rating === "BBB") return "border-warning/40 bg-warning/10 text-warning";
   return "border-error/40 bg-error/10 text-error";
 }
@@ -70,7 +68,7 @@ interface DebtCreditPanelProps {
   rating: CreditRating;
   /** Debt-to-GDP percentages over the FY history, for the trend sparkline. */
   trend: number[];
-  /** FY range label for the trend caption (e.g. "FY2021–FY2026"). */
+  /** FY range label for the trend caption (e.g. "FY2021 to FY2026"). */
   trendRange: string;
   compare?: boolean;
   /** Prior-FY debt-to-GDP ratio for the compare delta. */
@@ -99,7 +97,8 @@ export function DebtCreditPanel({
   const barFill = (Math.min(debtToGdp, dgMax) / dgMax) * 100;
   const barTone =
     debtToGdp > 1.2 ? "bg-error/60" : debtToGdp > 0.8 ? "bg-warning/60" : "bg-success/60";
-  const trendColor = debtToGdp > 1.2 ? "#ef4444" : debtToGdp > 0.8 ? "#eab308" : "#22c55e";
+  const trendColor =
+    debtToGdp > 1.2 ? "var(--error)" : debtToGdp > 0.8 ? "var(--warning)" : "var(--success)";
 
   return (
     <div className="rounded-xl border border-card-border bg-card p-4">
@@ -170,7 +169,7 @@ export function DebtCreditPanel({
           ))}
         </div>
         <div className="mt-1 flex items-center justify-between">
-          <span className="text-body-sm text-muted">D/G scale · 0–200%</span>
+          <span className="text-body-sm text-muted">Debt-to-GDP scale (0 to 200%)</span>
           <span className="text-body-sm text-muted">
             Ceiling use{" "}
             <span

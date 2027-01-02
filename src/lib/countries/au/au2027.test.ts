@@ -138,7 +138,7 @@ describe("Australia (AU) 2027-default full-sim NPP country", () => {
     }
 
     const auLaws = legislationTypes.filter((lt) => lt.countryScope === "au");
-    expect(auLaws.length).toBe(19);
+    expect(auLaws.length).toBe(27);
     for (const id of Object.values(AU_NATIONAL_BUDGET_2027.taxPolicyIds)) {
       expect(
         auLaws.some((lt) => lt._id === id),

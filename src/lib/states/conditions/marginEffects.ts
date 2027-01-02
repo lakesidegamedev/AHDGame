@@ -28,6 +28,8 @@ const MODIFIER_MARGIN_FACTOR: Record<string, number> = {
   research_hub: 1.5,
   heavy_public_debt: 1.1,
   slow_energy_transition: 1.1,
+  energy_secure: 0.8,
+  energy_insecurity: 1.1,
   // Right-coded positive — business / fiscal climate
   economic_freedom: 1.2,
   fiscal_discipline: 1.1,

@@ -178,3 +178,90 @@ it("serializes context reads on a transaction session while retaining parallel s
   ).toBe(1);
   expect(peak).toBe(5);
 });
+
+it("assesses and delivers stamp duty on stock sales when stampDuty > 0 and universal taxes are enabled, and skips when disabled", async () => {
+  const runCase = async (universalTaxesEnabled: boolean) => {
+    const memory = createInMemoryDb();
+    const db = memory as unknown as Db;
+    const id = new ObjectId();
+    const state = {
+      forexEnabled: true,
+      stockHoldingTaxStartTurn: 0,
+      resetWorldId: "stamp-test",
+      universalTaxesEnabled,
+    };
+    memory.seed("gameState", [{ _id: "current", ...state }]);
+    memory.seed("characters", [
+      {
+        _id: id,
+        name: "Stock Trader",
+        countryId: "US",
+        homeState: "NY",
+        incomeTaxStartTurn: 0,
+        incomeTier: "high",
+        currencyBalances: { personal: { USD: 0 } },
+      },
+    ]);
+    memory.seed("federalBudget", [
+      {
+        _id: "federal",
+        countryId: "US",
+        currencyCode: "USD",
+        taxRates: { incomeTax: 20, capitalGainsTaxHigh: 20, stampDuty: 0.5 },
+        treasuryBalance: 0,
+        treasuryCashLocal: 0,
+      },
+    ]);
+    memory.seed("stateBudgets", [
+      {
+        _id: "NY",
+        countryId: "US",
+        taxRates: { incomeTax: 0, capitalGainsTaxHigh: 0 },
+        balance: 0,
+      },
+    ]);
+    memory.seed("exchangeRates", [{ _id: "USD", currencyCode: "USD", rate: 1 }]);
+    memory.seed("macroMetrics", [{ _id: "NY", economic: { medianIncome: { value: 1000 } } }]);
+
+    const contexts = await loadStockWithholdingContexts(db, [{ id, collection: "characters" }], 1);
+    const context = contexts.get("characters:" + id.toHexString())!;
+    const receipt = withholdStockReceipt(
+      {
+        id: "sale-stamp",
+        version: 1,
+        saleTurn: 1,
+        assessmentTurn: 2,
+        amount: 10_000,
+        anchorAmount: 10_000,
+        currencyCode: "USD",
+        incomeAmount: 0,
+        capitalAmount: 1_000,
+      },
+      context
+    );
+    await db
+      .collection<Character>("characters")
+      .updateOne({ _id: id }, { $push: { pendingStockTaxReceipts: receipt } });
+    await processPlayerIncomeTax(db, 2, new Date("2027-01-01"), state, true, false);
+    const fed = await db.collection("federalBudget").findOne({ countryId: "US" });
+    return {
+      receipt,
+      treasuryBalance: fed?.treasuryBalance,
+      treasuryCashLocal: fed?.treasuryCashLocal,
+    };
+  };
+
+  // Enabled: 20% CG on $1,000 (= $200) + 0.5% stamp duty on $10,000 (= $50) = $250.
+  const enabled = await runCase(true);
+  expect(enabled.receipt.withholding?.stampDuty?.federal).toBeCloseTo(50, 6);
+  expect(enabled.receipt.withholding?.walletAmount).toBeCloseTo(250, 6);
+  expect(netStockProceeds(10_000, enabled.receipt)).toBeCloseTo(9_750, 6);
+  expect(enabled.treasuryBalance).toBeCloseTo(250, 6);
+  expect(enabled.treasuryCashLocal).toBeCloseTo(250, 6);
+
+  // Disabled: only $200 CG tax, zero stamp duty.
+  const disabled = await runCase(false);
+  expect(disabled.receipt.withholding?.stampDuty).toBeUndefined();
+  expect(disabled.receipt.withholding?.walletAmount).toBeCloseTo(200, 6);
+  expect(disabled.treasuryBalance).toBeCloseTo(200, 6);
+});

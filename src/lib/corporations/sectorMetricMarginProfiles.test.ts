@@ -312,4 +312,44 @@ describe("computeStateMetricMarginModifier memo", () => {
     expect(preWindow.contributions.some((c) => c.metricId === "broadbandAccess")).toBe(false);
     expect(flagOff.contributions.some((c) => c.metricId === "broadbandAccess")).toBe(true);
   });
+
+  it("scores economic.regulatoryBurden directly as a compliance margin drag and environment.energySecurity via overlay", () => {
+    const lowBurden = computeStateMetricMarginModifier({
+      sectorType: "manufacturing",
+      strategyId: "standard",
+      stateMetrics: partialMetrics({ economic: { regulatoryBurden: { value: 20 } } }),
+      countryId: "US",
+    });
+    const highBurden = computeStateMetricMarginModifier({
+      sectorType: "manufacturing",
+      strategyId: "standard",
+      stateMetrics: partialMetrics({ economic: { regulatoryBurden: { value: 80 } } }),
+      countryId: "US",
+    });
+    expect(lowBurden.cappedTotal).toBeGreaterThan(0);
+    expect(highBurden.cappedTotal).toBeLessThan(0);
+    expect(lowBurden.contributions.some((c) => c.metricId === "regulatoryBurden")).toBe(true);
+
+    const secureEnergy = computeStateMetricMarginModifier({
+      sectorType: "manufacturing",
+      strategyId: "standard",
+      stateMetrics: partialMetrics({}),
+      countryId: "US",
+      politicalBaseModifiers: new Map([
+        ["environment.energySecurity", { modifier: 0.6, rawValue: 90 }],
+      ]),
+    });
+    const vulnerableEnergy = computeStateMetricMarginModifier({
+      sectorType: "manufacturing",
+      strategyId: "standard",
+      stateMetrics: partialMetrics({}),
+      countryId: "US",
+      politicalBaseModifiers: new Map([
+        ["environment.energySecurity", { modifier: -0.6, rawValue: 10 }],
+      ]),
+    });
+    expect(secureEnergy.cappedTotal).toBeGreaterThan(0);
+    expect(vulnerableEnergy.cappedTotal).toBeLessThan(0);
+    expect(secureEnergy.contributions.some((c) => c.metricId === "energySecurity")).toBe(true);
+  });
 });

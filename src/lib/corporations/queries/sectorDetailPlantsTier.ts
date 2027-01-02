@@ -108,6 +108,7 @@ import type { StateMetricMarginContribution } from "@/lib/corporations/stateMetr
 import type { OwnershipMarginTerms } from "@/lib/nationalization/ownershipMarginTerms";
 import { resolvePlantBuildPriceScale } from "@/lib/corporations/rules/capacityEconomy";
 import { loadPlantBuildPriceScale } from "@/lib/corporations/plantBuildPriceScale";
+import { loadBuildCapexMultiplier } from "@/lib/corporations/commands/sectorOperations/capacityBuildBatchContext";
 import { resolveCapexLivePriceMap } from "@/lib/corporations/rules/capexBom";
 import { fundedCostParts } from "@/lib/corporations/rules/fundedCostParts";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
@@ -526,6 +527,7 @@ export async function buildSectorDetailPlantsTier({
       commodityDominanceCtx,
       buildMarketShare,
       buildPriceScale,
+      lawCapexBuildCostMult,
     ] = await Promise.all([
       sourcingAndOwnSupplyPromise,
       isFundedWorld && freightPrice
@@ -565,6 +567,13 @@ export async function buildSectorDetailPlantsTier({
       governorConfig
         ? Promise.resolve(resolvePlantBuildPriceScale(governorConfig.plantBuildPriceScale))
         : loadPlantBuildPriceScale(db),
+      loadBuildCapexMultiplier(
+        db,
+        sectorCountryId,
+        sector.stateId,
+        undefined,
+        corporation.countryId !== sectorCountryId
+      ),
     ]);
 
     if (isFundedWorld) {
@@ -968,6 +977,7 @@ export async function buildSectorDetailPlantsTier({
       techGrowthCostMultiplier: techBuildCostMultiplier,
       techDominanceShield,
       buildPriceScale,
+      lawCapexBuildCostMult,
       livePrices: resolveCapexLivePriceMap(commodityPrices, sectorCountryId, sectorDetailUnitScale),
       eraUnitScale: sectorDetailUnitScale,
       preset: sectorDetailPreset,

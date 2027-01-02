@@ -30,6 +30,7 @@ export interface CalibratedBalanceProfile extends ProvisionalPriceProfile {
   status: string;
   primaryResponse: readonly number[];
   secondaryResponseFactors: readonly number[];
+  perMetricResponses?: FamilyResponseProfile["perMetricResponses"];
   linkedResponses?: FamilyResponseProfile["linkedResponses"];
 }
 

@@ -24,6 +24,8 @@ import {
 } from "@/lib/automationPolicy/rules";
 import { productionProductivityMultiplier } from "@/lib/corporations/rules/productionProductivity";
 import type { AggregatedTechEffects } from "@/lib/constants/techTree/effects";
+import type { LawLevers } from "@/lib/resetLegislation/rules/lawLevers";
+import { resolveAutomationRetentionPp } from "../lawLeverLookups";
 
 interface StrategyMarketData {
   rates: EffectiveStrategyRates;
@@ -42,19 +44,29 @@ const FUNDED_TARIFF_MARKET = {
 const NEUTRAL_AUTOMATION_MULTIPLIERS = { crewRetention: 0, wageCost: 1 };
 
 export function createSectorAutomationResolver(
-  policyByCountry: ReadonlyMap<string, AutomationPolicy> | undefined
+  policyByCountry: ReadonlyMap<string, AutomationPolicy> | undefined,
+  lawLeversByCountry?: ReadonlyMap<string, Partial<LawLevers>>,
+  lawLeversByState?: ReadonlyMap<string, Partial<LawLevers>>
 ) {
-  const byCountry = new Map<string, typeof NEUTRAL_AUTOMATION_MULTIPLIERS>();
-  return (countryId: string) => {
-    if (!policyByCountry?.size) return NEUTRAL_AUTOMATION_MULTIPLIERS;
-    let multipliers = byCountry.get(countryId);
+  const byKey = new Map<string, typeof NEUTRAL_AUTOMATION_MULTIPLIERS>();
+  return (countryId: string, stateId?: string) => {
+    if (!policyByCountry?.size && !lawLeversByCountry?.size && !lawLeversByState?.size) {
+      return NEUTRAL_AUTOMATION_MULTIPLIERS;
+    }
+    const hasStateLevers = stateId != null && lawLeversByState?.has(stateId) === true;
+    const key = hasStateLevers ? `${countryId}:${stateId}` : countryId;
+    let multipliers = byKey.get(key);
     if (!multipliers) {
       const policy = automationPolicyFor(policyByCountry, countryId);
+      const lawRetentionPp = resolveAutomationRetentionPp(
+        lawLeversByCountry?.get(countryId),
+        hasStateLevers ? lawLeversByState?.get(stateId!) : undefined
+      );
       multipliers = {
-        crewRetention: automationCrewRetention(policy),
+        crewRetention: automationCrewRetention(policy, lawRetentionPp),
         wageCost: subsidisedWageMultiplier(policy.hiringSubsidy),
       };
-      byCountry.set(countryId, multipliers);
+      byKey.set(key, multipliers);
     }
     return multipliers;
   };
@@ -305,7 +317,11 @@ function createTurnCache(env: SectorTurnEnv) {
     disasterPenaltyFor,
     stateMetricMarginFor,
     exportPremiumFor,
-    automationFor: createSectorAutomationResolver(lookups.automationPolicyByCountry),
+    automationFor: createSectorAutomationResolver(
+      lookups.automationPolicyByCountry,
+      lookups.lawLeversByCountry,
+      lookups.lawLeversByState
+    ),
     plantOutputMultiplierFor,
     marginLevelTrimPp: lookups.marginLevelTrimPp ?? 0,
     techEffectsFor: createSectorTechEffectsResolver(env),

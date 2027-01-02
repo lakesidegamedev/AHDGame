@@ -32,6 +32,7 @@ import {
   type SpendingPowerPlant,
   type SpendingPowerStateInput,
 } from "@/lib/market/producerMarket/householdSpendingPowerRules";
+import { buildWorkingHouseholdDemandMultiplierByState } from "@/lib/market/producerMarket/rules/minimumWageDemandRules";
 import type { NewHouseholdIncomeRow } from "@/lib/market/producerMarket/newHouseholdIncomeRules";
 import {
   distributeProfits,
@@ -619,6 +620,23 @@ export function applyHouseholdSpendingPowerAndRamp(input: {
         [accountId, { multiplier: 1, protectedPension: pensions.get(accountId) ?? 0 }] as const
     )
   );
+  const legacyUninsuredByState = new Map<string, number | undefined>();
+  for (const w of input.householdWallets.values()) {
+    legacyUninsuredByState.set(
+      w.stateId,
+      input.lookups.stateMetricsByState?.get(w.stateId)?.healthcare?.uninsuredRate?.value
+    );
+  }
+  const demandMultiplierByState = buildWorkingHouseholdDemandMultiplierByState({
+    states: [...input.householdWallets.values()],
+    minWageRatioByCountry: input.env.labour?.minWageRatioByCountry,
+    minWageRatioByState: input.lookups.minWageRatioByState,
+    lawLeversByCountry: input.lookups.lawLeversByCountry,
+    lawLeversByState: input.lookups.lawLeversByState,
+    resetSignalsByState: input.lookups.resetMetricConsumerSignalsByState,
+    politicalBoardByState: input.lookups.politicalBoardByState,
+    legacyUninsuredByState,
+  });
   const rawSpendingPowerRows =
     householdSpendingPowerOn(input.env) || input.plan?.active === true
       ? spendingPowerTopUps({
@@ -634,6 +652,7 @@ export function applyHouseholdSpendingPowerAndRamp(input: {
           rampTurns: input.plan?.active ? 0 : input.env.householdSpendingPowerRampTurns,
           share: input.env.householdSpendingPowerShare,
           ...(input.plan?.active ? { shareByCountry: input.plan.spendingPowerShareByCountry } : {}),
+          ...(demandMultiplierByState.size > 0 ? { demandMultiplierByState } : {}),
         }).map((r) => ({ ...r, source: "spendingPower" as const, share: 0 }))
       : [];
   const conservesM2 = input.plan?.active === true && input.plan.config.conserveM2;

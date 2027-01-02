@@ -30,8 +30,10 @@ import {
   prospectCostAnchor,
 } from "@/lib/constants/prospecting";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
+import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { stateBudgetsCollection } from "@/lib/db/repositories/stateBudgets";
 import { governorOfficeStateCollection } from "@/lib/db/repositories/governorOfficeState";
+import { resolveProspectCostMult } from "@/lib/turn/corporation/lawLeverLookups";
 
 export interface GovernmentProspectCosts {
   costAnchor: number;
@@ -193,10 +195,22 @@ export async function launchGovernmentProspect(
       fundedClaim?.priorSuccessCount ??
       (await surveysCol.countDocuments({ stateId, resource, status: "succeeded" }));
     // Energy transition worlds: a worked-out deposit costs more to survey from 2035.
-    let costAnchor =
-      fundedClaim?.costAnchor ??
-      prospectCostAnchor(priorSuccessCount) *
-        depositProspectCostMultiplier(cap, resource, await getEraContext(db));
+    let costAnchor = fundedClaim?.costAnchor;
+    if (costAnchor == null) {
+      const [era, fedBudget, stateBudget] = await Promise.all([
+        getEraContext(db),
+        federalBudgetCollection(db).findOne({ countryId }, { projection: { lawLevers: 1 } }),
+        stateBudgetsCollection(db).findOne(
+          { _id: stateId, countryId },
+          { projection: { lawLevers: 1 } }
+        ),
+      ]);
+      const lawProspectMult = resolveProspectCostMult(fedBudget?.lawLevers, stateBudget?.lawLevers);
+      costAnchor =
+        prospectCostAnchor(priorSuccessCount) *
+        depositProspectCostMultiplier(cap, resource, era) *
+        lawProspectMult;
+    }
     const countryCode = COUNTRY_CURRENCY_MAP[countryId] as CurrencyCode | undefined;
     const fxByCurrency = await loadFxRatesByCurrency(db);
     let cashCurrency: CurrencyCode = (fundedClaim?.currencyCode ??

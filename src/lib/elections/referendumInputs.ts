@@ -25,7 +25,6 @@ import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import type { MiseryInputs } from "@/lib/elections/engine/economicReferendum";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
-import { stateMetricsCollection } from "@/lib/db/repositories/stateMetrics";
 
 /** Fallbacks when a country has no national metrics doc yet (neutral-ish). */
 const FALLBACK_UNEMPLOYMENT = 6;
@@ -91,7 +90,7 @@ export async function loadStateReferendumInputs(
   stateId: string
 ): Promise<MiseryInputs> {
   const [metrics, budget] = await Promise.all([
-    stateMetricsCollection(db).findOne(
+    macroMetricsCollection(db).findOne(
       { _id: stateId },
       {
         projection: {

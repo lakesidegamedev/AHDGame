@@ -32,6 +32,7 @@ const LABELS: Record<SingleplayerFeatureFlagKey, string> = {
   nppTurnoverEnabled: "Politician aging and retirement",
   nppPartyRenewalEnabled: "Party renewal",
   nppCaretakerPartyChairsEnabled: "Caretaker party chairs",
+  universalTaxesEnabled: "Universal tax suite",
 };
 
 const DESCRIPTIONS: Record<SingleplayerFeatureFlagKey, string> = {
@@ -57,6 +58,8 @@ const DESCRIPTIONS: Record<SingleplayerFeatureFlagKey, string> = {
     "Computer-run parties can split, new parties can form in empty political ground, and parties under 2% fold.",
   nppCaretakerPartyChairsEnabled:
     "Computer-run party members run parties with no human chair, voting on party business and starting coalitions after elections.",
+  universalTaxesEnabled:
+    "Enables excise, carbon, resource windfall, digital services, stamp duty, bank levy, estate, and wealth taxes.",
 };
 
 /**

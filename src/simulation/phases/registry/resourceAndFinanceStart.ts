@@ -423,6 +423,12 @@ export function getResourceAndFinanceStartPhases(
           for (const warning of corpTurnResults.turnWarnings ?? []) {
             if (!warnings.includes(warning)) warnings.push(warning);
           }
+          if (corpTurnResults.lawLeversByCountry) {
+            context.lawLeversByCountry = corpTurnResults.lawLeversByCountry;
+          }
+          if (corpTurnResults.lawLeversByState) {
+            context.lawLeversByState = corpTurnResults.lawLeversByState;
+          }
         }
 
         if (treasuryResult) {
@@ -454,8 +460,8 @@ export function getResourceAndFinanceStartPhases(
         const bankingTask = runtime.runPhase(
           "bankingTurn",
           selectPhaseImplementation(context.engine, "bankingTurn", {
-            v1: () => processBankingTurn(context.db, newTurn),
-            v2: () => processBankingTurnV2(context.db, newTurn),
+            v1: () => processBankingTurn(context.db, newTurn, context.lawLeversByCountry),
+            v2: () => processBankingTurnV2(context.db, newTurn, context.lawLeversByCountry),
           })
         );
         const macroSphereTask = (async () => {
@@ -639,7 +645,12 @@ export function getResourceAndFinanceStartPhases(
           }
 
           await runtime.runPhase("lawLevers", () =>
-            advanceLawLevers(context.db, context.gameState.resetWorldId, newTurn)
+            advanceLawLevers(context.db, context.gameState.resetWorldId, newTurn, {
+              onLeversResolved: ({ byCountry, byState }) => {
+                context.lawLeversByCountry = byCountry;
+                context.lawLeversByState = byState;
+              },
+            })
           );
 
           const nppFundResult = await partySetupStart;
@@ -691,7 +702,11 @@ export function getResourceAndFinanceStartPhases(
                   context.db,
                   newTurn,
                   context.realNow,
-                  context.config?.treasuryCashLedgerEnabled === true
+                  context.config?.treasuryCashLedgerEnabled === true,
+                  {
+                    lawLeversByCountry: context.lawLeversByCountry,
+                    lawLeversByState: context.lawLeversByState,
+                  }
                 )
               );
               if (settlementResult) {
@@ -826,7 +841,7 @@ export function getFinancialTailPhases(
         // prop-book marking (phase 7) can land against fresh prices with this
         // phase already ordered correctly.
         const solvencyResult = await runtime.runPhase("bankSolvencyTurn", () =>
-          processBankSolvencyTurn(db, newTurn)
+          processBankSolvencyTurn(db, newTurn, context.lawLeversByCountry)
         );
         if (solvencyResult) {
           phaseResults.bankSolvencyTurn = {
@@ -843,7 +858,7 @@ export function getFinancialTailPhases(
         // solvency asks whether the bank can meet withdrawals today,
         // supervision asks whether it holds enough capital for what it lent.
         const supervisionResult = await runtime.runPhase("bankSupervision", () =>
-          processBankSupervision(db, newTurn)
+          processBankSupervision(db, newTurn, context.lawLeversByCountry)
         );
         if (supervisionResult) {
           phaseResults.bankSupervision = {

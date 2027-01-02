@@ -52,7 +52,9 @@ import type {
   ElectoralLawProvision,
   PacContributionLawProvision,
   StimulusChecksProvision,
+  UnionLawProvision,
 } from "@/lib/db/types/legislation";
+import { clampUnionLawBias } from "@/lib/labour/unionLaws";
 import { applyEconomicSystemReformProvision } from "@/lib/economy/economicSystemReform";
 import { applyConstitutionalReformProvision } from "@/lib/constitution/constitutionalReform";
 import { applyStimulusChecksProvision } from "@/lib/stimulusChecks/enactment";
@@ -83,7 +85,7 @@ import {
   inferCountryIdFromStateId,
   resolveBillCountryId,
 } from "@/lib/congress/resolveBillCountryId";
-import { syncFederalBudgetSpending } from "@/lib/budget/spending";
+import { calculateStateSpending, syncFederalBudgetSpending } from "@/lib/budget/spending";
 import { energyActionLimits } from "@/lib/stats/statDrift";
 import { STAT_MIN } from "@/lib/stats/statsConstants";
 import { recordCountryEvent } from "@/lib/turn/history/recordCountryEvent";
@@ -108,6 +110,7 @@ import type { Document } from "mongodb";
 import { legislationTypesCollection } from "@/lib/db/repositories/legislationTypes";
 
 import { statePoliciesCollection } from "@/lib/db/repositories/statePolicies";
+import { stateBudgetsCollection } from "@/lib/db/repositories/stateBudgets";
 import { governorExecutiveOrdersCollection } from "@/lib/db/repositories/governorExecutiveOrders";
 import { runtimeConfig } from "@/lib/config/runtime";
 import { logger } from "@/lib/observability/logger";
@@ -472,6 +475,29 @@ export async function onBillEnacted(
     }
   }
 
+  // State-scope union law (e.g. State Right-to-Work / Collective Bargaining):
+  // writes stateBudgets.unionLawBias without touching the federal budget.
+  const stateUnionLawProvisions = !isNationalBill
+    ? (bill.provisions ?? []).filter(
+        (p): p is UnionLawProvision => p.type === "union_law" && p.banAction === undefined
+      )
+    : [];
+  if (stateUnionLawProvisions.length > 0 && bill.stateId) {
+    const enactingCountryId = await getResolvedCountry();
+    const lastUnionLaw = stateUnionLawProvisions[stateUnionLawProvisions.length - 1]!;
+    const stateIdUpper = bill.stateId.toUpperCase();
+    const stateBudgetFilter =
+      enactingCountryId === COUNTRY_CONFIGS.US.id
+        ? {
+            _id: stateIdUpper,
+            $or: [{ countryId: enactingCountryId }, { countryId: { $exists: false } }],
+          }
+        : { _id: stateIdUpper, countryId: enactingCountryId };
+    await stateBudgetsCollection(db).updateOne(stateBudgetFilter, {
+      $set: { unionLawBias: clampUnionLawBias(lastUnionLaw.bias), updatedAt: new Date() },
+    });
+  }
+
   // Collect all provisions from the bill
   const provisions: ProvisionData[] = [];
 
@@ -598,6 +624,14 @@ export async function onBillEnacted(
   // only); this covers the spending side for all national bills.
   if (isNationalBill && nationalScopeCountry && !supplyBill) {
     await syncFederalBudgetSpending(db, nationalScopeCountry);
+  } else if (!isNationalBill && bill.stateId && !supplyBill && resolvedCountry) {
+    const hasNonTaxStatePolicy = provisions.some((provision) => {
+      const lt = legTypeMap.get(provision.legislationTypeId);
+      return lt != null && !lt.taxRateChange && !lt.taxSlider;
+    });
+    if (hasNonTaxStatePolicy) {
+      await syncStateBudgetSpending(db, bill.stateId.toUpperCase(), resolvedCountry);
+    }
   }
 
   // Binding coalition pact red-line breach detection (best-effort, non-throwing)
@@ -724,6 +758,27 @@ export async function onBillEnacted(
       ).catch(() => {});
     });
   }
+}
+
+/** Recompute stateBudgets.spending immediately after enacting a non-tax state bill. */
+async function syncStateBudgetSpending(
+  db: Db,
+  stateId: string,
+  countryId: CountryId
+): Promise<void> {
+  const readFilter =
+    countryId === COUNTRY_CONFIGS.US.id
+      ? { _id: stateId, $or: [{ countryId }, { countryId: { $exists: false } }] }
+      : { _id: stateId, countryId };
+  const budget = await stateBudgetsCollection(db).findOne(readFilter);
+  if (!budget) return;
+  const spending = await calculateStateSpending(db, budget.stateId ?? stateId, countryId, budget);
+  if (spending.total === 0) return;
+  const surplus = (budget.revenue?.total ?? 0) - spending.total;
+  const writeFilter = { _id: budget._id, countryId: budget.countryId ?? { $exists: false } };
+  await stateBudgetsCollection(db).updateOne(writeFilter, {
+    $set: { spending, surplus, updatedAt: new Date() },
+  });
 }
 
 /**

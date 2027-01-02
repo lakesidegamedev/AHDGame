@@ -3,12 +3,7 @@
 import { useMemo, type ReactNode } from "react";
 import { formatFundsCompact } from "@/lib/utils/formattersCore";
 
-/**
- * Shared display primitives for the Treasury / National Budget surface, ported
- * from the design prototype (`bcomponents.jsx`). Themed with `ahd-design-system`
- * tokens (`text-gold`, card tokens); only the sankey/sparkline use raw data-viz
- * colors (the allowed chart exception), passed in by the caller.
- */
+/** Shared display primitives for the Treasury and National Budget views. */
 
 export type TreasuryTone = "up" | "down" | "warning" | "gold" | "foreground";
 
@@ -76,12 +71,13 @@ export function Delta({
 }) {
   if (prev == null) return null;
   const d = now - prev;
-  if (Math.abs(d) < 1e-9) return <span className={`text-body-sm text-muted ${className}`}>—</span>;
+  if (Math.abs(d) < 1e-9)
+    return <span className={`font-mono text-body-sm tabular-nums text-muted ${className}`}>0</span>;
   const good = invert ? d < 0 : d > 0;
   const text =
     kind === "pct"
       ? `${d >= 0 ? "+" : ""}${d.toFixed(1)}pp`
-      : `${d >= 0 ? "+" : "−"}${formatFundsCompact(Math.abs(d), sym)}`;
+      : `${d >= 0 ? "+" : "-"}${formatFundsCompact(Math.abs(d), sym)}`;
   return (
     <span
       className={`tabular-nums text-body-sm font-semibold ${good ? "text-success" : "text-error"} ${className}`}
@@ -91,12 +87,12 @@ export function Delta({
   );
 }
 
-/** Tiny trend line for a numeric series (debt-to-GDP, etc.). `color` is a raw hex. */
+/** Tiny trend line for a numeric series (debt-to-GDP, etc.). Uses a CSS token or color. */
 export function Sparkline({
   data,
   w = 132,
   h = 36,
-  color = "#c9a24b",
+  color = "var(--primary)",
   fill = true,
 }: {
   data: number[];
@@ -174,13 +170,13 @@ export function StackBar({
         return (
           <div
             key={s.key}
-            className="flex h-full items-center justify-center overflow-hidden text-body-sm font-semibold text-black/80 transition-opacity hover:opacity-80"
+            className="flex h-full items-center justify-center overflow-hidden px-1.5 text-body-sm font-semibold text-primary-foreground transition-opacity hover:opacity-80"
             style={{ width: `${pct}%`, background: s.color }}
             title={`${s.label}: ${formatValue(s.value)} (${pct.toFixed(1)}%)`}
             onMouseEnter={() => onHover?.(s)}
             onMouseLeave={() => onHover?.(null)}
           >
-            {pct > 7 ? s.label : ""}
+            {pct >= 12 ? <span className="truncate whitespace-nowrap">{s.label}</span> : ""}
           </div>
         );
       })}
@@ -192,12 +188,12 @@ export function StackBar({
 export function Meter({
   value,
   max = 100,
-  tone = "gold",
+  tone = "primary",
   height = 8,
 }: {
   value: number;
   max?: number;
-  tone?: "gold" | "up" | "down" | "warning";
+  tone?: "primary" | "gold" | "up" | "down" | "warning";
   height?: number;
 }) {
   const pct = Math.max(0, Math.min(100, (value / max) * 100));
@@ -208,7 +204,9 @@ export function Meter({
         ? "bg-error"
         : tone === "warning"
           ? "bg-warning"
-          : "bg-gold";
+          : tone === "gold"
+            ? "bg-gold"
+            : "bg-primary";
   return (
     <div
       className="overflow-hidden rounded-full border border-card-border bg-card-muted"

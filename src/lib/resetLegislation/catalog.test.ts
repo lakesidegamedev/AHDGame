@@ -3,9 +3,9 @@ import { primaryMetricById } from "@/lib/resetMetrics/catalog";
 import { leaveToStatesOption, resetLawFamilies, resetLawFamilyById } from "./catalog";
 
 describe("reset legislative catalog", () => {
-  it("contains 57 distinct law families with five authored policy levels", () => {
-    expect(resetLawFamilies).toHaveLength(57);
-    expect(new Set(resetLawFamilies.map((family) => family.id)).size).toBe(57);
+  it("contains 92 distinct law families with five authored policy levels", () => {
+    expect(resetLawFamilies).toHaveLength(92);
+    expect(new Set(resetLawFamilies.map((family) => family.id)).size).toBe(92);
     for (const family of resetLawFamilies) {
       expect(family.levels.map((level) => level.position)).toEqual([
         "far_left",
@@ -16,6 +16,7 @@ describe("reset legislative catalog", () => {
       ]);
       for (const level of family.levels) {
         expect(level.title.trim()).not.toBe("");
+        expect(level.title).not.toMatch(/[\u2013\u2014]/);
         expect(level.description.trim()).not.toBe("");
         expect(level.description).not.toMatch(/[\u2013\u2014]/);
       }

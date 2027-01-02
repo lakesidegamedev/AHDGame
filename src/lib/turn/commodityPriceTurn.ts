@@ -120,6 +120,8 @@ import { stateBudgetsCollection } from "@/lib/db/repositories/stateBudgets";
 import { exchangeRatesCollection } from "@/lib/db/repositories/exchangeRates";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
+import { politicalMetricsCollection } from "@/lib/db/repositories/politicalMetrics";
+import { resetMetricSnapshotsCollection } from "@/lib/db/repositories/resetMetricSnapshots";
 import { commodityPricesCollection } from "@/lib/db/repositories/commodityPrices";
 import { readPreviousCommodityPrices } from "./commodity/previousPrices";
 
@@ -239,6 +241,7 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
         stateGdpAnchoredDemand: 1,
         hardwareInputReliefStartTurn: 1,
         worldEpochId: 1,
+        resetWorldId: 1,
       },
     }
   );
@@ -389,7 +392,6 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
             "economic.medianIncome.value": 1,
             "economic.unemploymentRate.value": 1,
             "economic.consumerConfidence.value": 1,
-            "infrastructure.roadCondition.value": 1,
           },
         }
       )
@@ -595,11 +597,30 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
     ledgerConfig?.stateGdpAnchorPhaseStartTurn,
     turn
   );
+  const [politicalRoadRows, resetRoadRows] = await Promise.all([
+    politicalMetricsCollection<{ _id: string; values?: Record<string, number> }>(db)
+      .find({}, { batchSize: 10_000, projection: { _id: 1, values: 1 } })
+      .toArray()
+      .catch(() => []),
+    presetState?.resetWorldId
+      ? resetMetricSnapshotsCollection<{
+          regionId?: string | null;
+          observations?: Record<string, { value?: number | null }>;
+        }>(db)
+          .find(
+            { worldId: presetState.resetWorldId, scope: "regional" },
+            { batchSize: 10_000, projection: { regionId: 1, "observations.26.value": 1 } }
+          )
+          .toArray()
+          .catch(() => [])
+      : Promise.resolve([]),
+  ]);
   const { stateGdpMap, stateToCountry, roadConditionByState } = buildStateLookups(
     allStates,
     allStateMetrics,
     gdpAnchorBlend > 0 ? activePreset : null,
-    gdpAnchorBlend
+    gdpAnchorBlend,
+    { politicalRows: politicalRoadRows, resetRows: resetRoadRows }
   );
 
   // Plants tier: the world ledger reads real production instead of the revenue

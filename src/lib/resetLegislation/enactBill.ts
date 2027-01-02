@@ -1,5 +1,6 @@
 import { boundSession } from "@/lib/db/sessionDb";
 import { bookRegionalLawDemand } from "./regionalEnactmentBudget";
+import { regionalStateBudgetCategory } from "./rules/regionalBudgetCategory";
 /** Transactional persistence shell for a server-authored v2 law bill. */
 import { applyV2VoterReactions, type V2BillBallots } from "./voterReactions";
 import type { Db, ObjectId } from "mongodb";
@@ -396,11 +397,17 @@ async function applyRegionalResetLawBillEnactment(
       programIds.push(program._id);
       bookedPrograms.push(program);
     }
+    const categoryDeltas: Record<string, number> = {};
+    for (const transition of enactment.transitions) {
+      const category = regionalStateBudgetCategory(transition.program.familyId);
+      categoryDeltas[category] = (categoryDeltas[category] ?? 0) + transition.annualAllocationDelta;
+    }
     await bookRegionalLawDemand(db, {
       country: resetCountry,
       regionId,
       delta: enactment.annualAllocationDelta,
       programs: bookedPrograms,
+      categoryDeltas,
       session,
     });
     await applyV2VoterReactions(

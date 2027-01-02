@@ -13,15 +13,14 @@ const TONE_CLASS = {
 interface NationalSectorBoardProps {
   countryId: CountryId | string;
   sectorMix: CountrySectorMixEntry[];
-  /** Formats a ₳ market size in the country's home currency. */
+  /** Formats a market size in the country's home currency. */
   formatMarket: (value: number) => string;
 }
 
 /**
- * The state sector board aggregated one level up: every sector as a tile with
- * the national market potential, explicit owned share, and a drill-down into the
- * largest state's Economy tab via the existing `?sector=` deep link — no new
- * plumbing. Sectors without any market render as plain tiles.
+ * National sector board: every sector as a tile with national market potential,
+ * explicit owned share, and a drill-down into the largest state's Economy tab
+ * via the existing `?sector=` deep link. Inactive sectors render as plain tiles.
  */
 export function NationalSectorBoard({
   countryId,
@@ -36,8 +35,8 @@ export function NationalSectorBoard({
         const body = (
           <>
             <div className="truncate text-body-sm font-semibold text-foreground">{entry.label}</div>
-            <div className="mt-1 font-mono text-body-sm font-bold tabular-nums text-foreground">
-              {entry.totalMarketAnchor > 0 ? formatMarket(entry.totalMarketAnchor) : "—"}
+            <div className="mt-1 font-mono text-body-sm font-semibold tabular-nums text-foreground">
+              {entry.totalMarketAnchor > 0 ? formatMarket(entry.totalMarketAnchor) : "-"}
             </div>
             <div className="text-body-sm text-muted">market /day</div>
             <div
@@ -53,17 +52,17 @@ export function NationalSectorBoard({
               <span className="truncate text-muted">
                 {entry.largestState ? `↳ ${entry.largestState.stateName}` : "no market"}
               </span>
-              <span className="flex shrink-0 gap-1.5">
+              <span className="flex shrink-0 gap-1.5 font-mono tabular-nums">
                 <span
                   title={`Owned share ${Math.round(entry.ownedPercent)}% of this national market`}
                 >
                   {Math.round(entry.ownedPercent)}% owned
                 </span>
                 <span
-                  className={`font-mono tabular-nums ${TONE_CLASS[avgGrowthTone(entry.avgGrowth)]}`}
-                  title="Average measured growth across this sector's corporations; not applicable when the plants growth slider does not apply"
+                  className={TONE_CLASS[avgGrowthTone(entry.avgGrowth)]}
+                  title="Average measured growth across this sector's corporations; n/a when plant growth does not apply"
                 >
-                  {formatAvgGrowth(entry.avgGrowth)}
+                  {entry.avgGrowth == null ? "n/a" : formatAvgGrowth(entry.avgGrowth)}
                 </span>
               </span>
             </div>
@@ -84,7 +83,7 @@ export function NationalSectorBoard({
           <Link
             key={entry.type}
             href={`${regionUrl(countryId, entry.largestState.stateId)}?tab=economy&sector=${entry.type}`}
-            title={`Open ${entry.largestState.stateName} — the largest ${entry.label} market — Economy tab, pre-filtered to ${entry.label}`}
+            title={`Open ${entry.largestState.stateName}, the largest ${entry.label} market, on its Economy tab filtered to ${entry.label}`}
             className="block rounded-lg border border-card-border bg-card p-2.5 transition-colors hover:border-foreground/30"
           >
             {body}

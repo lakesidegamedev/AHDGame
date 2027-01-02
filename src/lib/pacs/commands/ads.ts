@@ -21,7 +21,7 @@ import { runWithOptionalTransaction } from "@/lib/db/runWithOptionalTransaction"
 import { afterCommit } from "@/lib/db/sessionDb";
 import { createSystemNewsPost } from "@/lib/news";
 import { getGameTime } from "@/lib/time/gameTime";
-import { findPoliticalGroup, isPoliticalGroupHead } from "../access";
+import { findPoliticalGroup, isPoliticalGroupHead, loadCountryLawLevers } from "../access";
 import { makePoliticalLedgerEntry } from "../ledger";
 import { loadPacPriceContext, pacLocalPerAnchor } from "../pricing";
 import { anchorToLocalAmount, pacRulesForCountry } from "../rules/config";
@@ -145,16 +145,17 @@ export async function quotePacAds(
   }
 ) {
   const group = await findPoliticalGroup(db, groupId);
-  const rules = pacRulesForCountry(group.countryId);
-  if (!rules.enabled) {
+  if (!pacRulesForCountry(group.countryId).enabled) {
     throw forbidden("Political groups are not enabled in this country.");
   }
   const count = input.count ?? 1;
   const direction = input.direction ?? "support";
-  const [context, pricing] = await Promise.all([
+  const [context, pricing, countryLawLevers] = await Promise.all([
     loadPacAdContext(db, group.countryId, input.candidateId, input.stateId, count, direction),
     loadPacPriceContext(db),
+    loadCountryLawLevers(db, group.countryId),
   ]);
+  const rules = pacRulesForCountry(group.countryId, countryLawLevers);
   const localPerAnchor = pacLocalPerAnchor(pricing, group.countryId);
   const perRaceSpendCap = anchorToLocalAmount(rules.perRaceSpendCapAnchor, localPerAnchor);
   const currentRaceSpend = group.raceSpend?.[context.election._id.toString()] ?? 0;
@@ -180,8 +181,9 @@ export async function purchasePacAd(
 }> {
   const now = new Date();
   const group = await findPoliticalGroup(db, groupId);
-  const rules = pacRulesForCountry(group.countryId);
-  if (!rules.enabled) throw forbidden("Political groups are not enabled in this country.");
+  if (!pacRulesForCountry(group.countryId).enabled) {
+    throw forbidden("Political groups are not enabled in this country.");
+  }
   if (!isPoliticalGroupHead(group, character._id)) {
     throw forbidden("Only the lobby head can buy campaign ads.");
   }
@@ -208,16 +210,20 @@ export async function purchasePacAd(
       };
     }
   }
-  const pricing = await loadPacPriceContext(db);
+  const [pricing, context, countryLawLevers] = await Promise.all([
+    loadPacPriceContext(db),
+    loadPacAdContext(
+      db,
+      group.countryId,
+      input.candidateId,
+      input.stateId,
+      input.count,
+      input.direction
+    ),
+    loadCountryLawLevers(db, group.countryId),
+  ]);
+  const rules = pacRulesForCountry(group.countryId, countryLawLevers);
   const localPerAnchor = pacLocalPerAnchor(pricing, group.countryId);
-  const context = await loadPacAdContext(
-    db,
-    group.countryId,
-    input.candidateId,
-    input.stateId,
-    input.count,
-    input.direction
-  );
   const target = context.quote.targets.find(
     (entry) => entry.dimension === input.dimension && entry.bucket === input.bucket
   );
@@ -566,8 +572,7 @@ export interface PacAdCandidateOption {
 
 export async function listPacAdOptions(db: Db, groupId: ObjectId) {
   const [group, time] = await Promise.all([findPoliticalGroup(db, groupId), getGameTime()]);
-  const rules = pacRulesForCountry(group.countryId);
-  const [elections, stateDocs, pricing] = await Promise.all([
+  const [elections, stateDocs, pricing, countryLawLevers] = await Promise.all([
     electionsCollection(db)
       .find(
         { countryId: group.countryId, status: "active" },
@@ -588,7 +593,9 @@ export async function listPacAdOptions(db: Db, groupId: ObjectId) {
       .sort({ name: 1 })
       .toArray(),
     loadPacPriceContext(db),
+    loadCountryLawLevers(db, group.countryId),
   ]);
+  const rules = pacRulesForCountry(group.countryId, countryLawLevers);
   const localPerAnchor = pacLocalPerAnchor(pricing, group.countryId);
   const perRaceSpendCap = anchorToLocalAmount(rules.perRaceSpendCapAnchor, localPerAnchor);
   const states = stateDocs.map((row) => ({

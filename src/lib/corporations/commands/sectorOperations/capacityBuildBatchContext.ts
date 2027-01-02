@@ -5,10 +5,17 @@ import type { Corporation } from "@/lib/db/types/corporation";
 import type { GameState } from "@/lib/db/types/gameState";
 import type { GameConfig } from "@/lib/db/types/gameConfig";
 import { charactersCollection } from "@/lib/db/repositories/characters";
+import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { macroMetricsCollection } from "@/lib/db/repositories/macroMetrics";
+import { stateBudgetsCollection } from "@/lib/db/repositories/stateBudgets";
 import { statesCollection } from "@/lib/db/repositories/states";
+import type { LawLevers } from "@/lib/resetLegislation/rules/lawLevers";
+import {
+  resolveCapexBuildCostMult,
+  resolveForeignBuildCapexMult,
+} from "@/lib/turn/corporation/lawLeverLookups";
 import { loadFundedBuildDemand } from "@/lib/corporations/loadFundedBuildDemand";
 import { loadOperatingReserve } from "@/lib/corporations/operatingReserveGuard";
 import { loadPlantBuildPriceScale } from "@/lib/corporations/plantBuildPriceScale";
@@ -62,6 +69,8 @@ export interface CapacityBuildBatchContext {
     string,
     Promise<{ economic?: { costOfLiving?: { value?: number } } } | null>
   >;
+  federalLawLeversByCountry: Map<string, Promise<Partial<LawLevers> | null>>;
+  stateLawLeversByState: Map<string, Promise<Partial<LawLevers> | null>>;
   corpFxRate?: Promise<number>;
   operatingReserve?: Promise<Awaited<ReturnType<typeof loadOperatingReserve>>>;
   decisionTurn: number | null;
@@ -72,9 +81,49 @@ export function createCapacityBuildBatchContext(): CapacityBuildBatchContext {
   return {
     stateById: new Map(),
     hostMetricsByState: new Map(),
+    federalLawLeversByCountry: new Map(),
+    stateLawLeversByState: new Map(),
     decisionTurn: null,
     decisionObservations: [],
   };
+}
+
+/** Combined federal x state capexBuildCostMult for a build/expansion site, cached per batch. */
+export async function loadBuildCapexMultiplier(
+  db: Db,
+  countryId: CountryId | string,
+  stateId: string,
+  batchContext?: CapacityBuildBatchContext,
+  isForeignInvestor?: boolean
+): Promise<number> {
+  const readFederal = () =>
+    federalBudgetCollection(db)
+      .findOne({ countryId: countryId as CountryId }, { projection: { lawLevers: 1 } })
+      .then((doc) => doc?.lawLevers ?? null);
+  const readState = () =>
+    stateBudgetsCollection(db)
+      .findOne({ _id: stateId }, { projection: { lawLevers: 1 } })
+      .then((doc) => doc?.lawLevers ?? null);
+  const fedPromise = batchContext
+    ? (batchContext.federalLawLeversByCountry.get(String(countryId)) ??
+      (() => {
+        const p = readFederal();
+        batchContext.federalLawLeversByCountry.set(String(countryId), p);
+        return p;
+      })())
+    : readFederal();
+  const statePromise = batchContext
+    ? (batchContext.stateLawLeversByState.get(stateId) ??
+      (() => {
+        const p = readState();
+        batchContext.stateLawLeversByState.set(stateId, p);
+        return p;
+      })())
+    : readState();
+  const [fedLevers, stateLevers] = await Promise.all([fedPromise, statePromise]);
+  const base = resolveCapexBuildCostMult(fedLevers, stateLevers);
+  if (!isForeignInvestor) return base;
+  return base * resolveForeignBuildCapexMult(fedLevers, true);
 }
 
 export function loadBatchGameConfig(

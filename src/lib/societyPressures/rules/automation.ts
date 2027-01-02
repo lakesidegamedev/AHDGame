@@ -57,16 +57,21 @@ const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.m
 const finiteOr = (v: number | undefined, fallback: number): number =>
   typeof v === "number" && Number.isFinite(v) ? v : fallback;
 
-export function absorptionHalfLifeYears(input: {
-  /** 0..1 from the wage insurance law. */
-  wageInsuranceSupport: number;
-  /** 0..1 from the retraining guarantee and hiring subsidy; adds to the speed. */
-  policySupport?: number;
-  /** Output gap, percent. Above trend creates new jobs faster. */
-  outputGap?: number;
-  /** Regional education index, percent of adults with tertiary education. */
-  educationIndex?: number;
-}): number {
+export function absorptionHalfLifeYears(
+  input: {
+    /** 0..1 from the wage insurance law. */
+    wageInsuranceSupport: number;
+    /** 0..1 from the retraining guarantee and hiring subsidy; adds to the speed. */
+    policySupport?: number;
+    /** Output gap, percent. Above trend creates new jobs faster. */
+    outputGap?: number;
+    /** Regional education index, percent of adults with tertiary education. */
+    educationIndex?: number;
+    /** Retraining speed multiplier from L82 automationAbsorptionMult (0.7..1.5, neutral 1). */
+    absorptionMult?: number;
+  },
+  absorptionMult = 1
+): number {
   const support =
     clamp(finiteOr(input.wageInsuranceSupport, 0), 0, 1) +
     clamp(finiteOr(input.policySupport, 0), 0, 1);
@@ -76,7 +81,15 @@ export function absorptionHalfLifeYears(input: {
       NEUTRAL_EDUCATION_INDEX) /
     100;
   const speed = Math.max(0.2, 1 + support + demand + schooling);
-  return clamp(BASE_ABSORPTION_HALF_LIFE_YEARS / speed, MIN_HALF_LIFE_YEARS, MAX_HALF_LIFE_YEARS);
+  const baseHalfLife = clamp(
+    BASE_ABSORPTION_HALF_LIFE_YEARS / speed,
+    MIN_HALF_LIFE_YEARS,
+    MAX_HALF_LIFE_YEARS
+  );
+  const rawMult = input.absorptionMult !== undefined ? input.absorptionMult : absorptionMult;
+  if (rawMult === 1) return baseHalfLife;
+  const mult = clamp(finiteOr(rawMult, 1), 0.7, 1.5);
+  return clamp(baseHalfLife / mult, MIN_HALF_LIFE_YEARS, MAX_HALF_LIFE_YEARS);
 }
 
 /**

@@ -8,22 +8,48 @@ export const COUNTRY_LABELS = {
     spendingTitle: "Spending by Category",
     revenueLabels: {
       incomeTax: "Income Tax",
+      capitalGainsTax: "Capital Gains Tax",
       domesticCorporateTax: "Corporate Tax, Domestic",
       foreignCorporateTax: "Corporate Tax, Foreign",
       payrollTax: "Payroll Tax",
       tariffs: "Tariffs",
       salesTax: "Sales Tax",
+      exciseDuty: "Federal Excise Tax",
+      carbonTax: "Federal Carbon Tax",
+      resourceWindfallTax: "Resource & Windfall Tax",
+      digitalServicesTax: "Digital Services Levy",
+      stampDuty: "Financial Transaction Tax",
+      bankLevy: "Systemic Bank Levy",
+      estateTax: "Federal Estate Tax",
+      wealthTax: "Federal Net Wealth Tax",
+      automationLevy: "Automation Levy",
       healthcareIncome: "Healthcare Income",
       other: "Other Revenue",
     },
     revenueDescriptions: {
-      incomeTax: "Taxes on personal income and capital income reported by households.",
+      incomeTax: "Taxes on personal income reported by households.",
+      capitalGainsTax: "Taxes on realized household capital gains and long-term share income.",
       domesticCorporateTax: "Taxes on profits of corporations headquartered in the United States.",
       foreignCorporateTax:
         "Taxes on profits earned in the United States by corporations headquartered abroad.",
       payrollTax: "Dedicated payroll contributions that finance social insurance programs.",
       tariffs: "Import duties and related border charges on traded goods.",
       salesTax: "National consumption tax receipts from taxable purchases.",
+      exciseDuty:
+        "Federal excise duties on motor fuels, aviation, alcohol, tobacco, and excisable goods.",
+      carbonTax:
+        "Method-weighted federal levy on carbon-intensive production; clean generation is exempt.",
+      resourceWindfallTax:
+        "Profit surcharge on positive earnings from oil, gas, mining, and energy extraction.",
+      digitalServicesTax:
+        "Turnover levy on software, cloud platforms, digital media, and online marketplaces.",
+      stampDuty:
+        "Small-rate transaction tax on securities trades, brokerage turnover, and documented transfers.",
+      bankLevy: "Annual balance-sheet levy on chartered banks and financial sector liabilities.",
+      estateTax: "Progressive federal tax on large intergenerational estate and gift transfers.",
+      wealthTax: "Annual federal levy on top-tier household net worth above exemption thresholds.",
+      automationLevy:
+        "Levies remitted directly to Treasury cash by corporations operating automated production.",
       healthcareIncome:
         "Operating receipts flowing back to the public budget from nationally run healthcare services and related public health activity.",
       other: "Residual receipts such as fees, remittances, and miscellaneous non-tax income.",
@@ -42,7 +68,13 @@ export const COUNTRY_LABELS = {
       socialSecurity: "Social Security",
       education: "Education",
       infrastructure: "Infrastructure",
-      other: "Other",
+      incomeSecurity: "Income Security",
+      veterans: "Veterans Benefits & Services",
+      justice: "Justice & Law Enforcement",
+      scienceAndEnergy: "Science, Space & Energy",
+      housingAndAgriculture: "Housing & Agriculture",
+      foreignAffairs: "Foreign Affairs",
+      other: "Other Government",
     },
     spendingDescriptions: {
       healthcare:
@@ -54,8 +86,20 @@ export const COUNTRY_LABELS = {
         "Federal education grants, student aid, special education support, and research commitments.",
       infrastructure:
         "Transportation, broadband, utilities, and other long-lived public capital projects.",
+      incomeSecurity:
+        "Nutrition assistance, supplemental security income, refundable credits, unemployment insurance, and federal retirement.",
+      veterans:
+        "Veterans Affairs medical care, disability compensation, pensions, and GI Bill education benefits.",
+      justice:
+        "Federal courts, Department of Justice, law enforcement, corrections, and homeland security operations.",
+      scienceAndEnergy:
+        "Space exploration, basic scientific research, energy programs, and environmental stewardship.",
+      housingAndAgriculture:
+        "Federal housing assistance, mortgage programs, farm support, and rural conservation.",
+      foreignAffairs:
+        "Diplomatic operations, international assistance, and foreign service commitments.",
       other:
-        "All remaining discretionary and mandatory programs not shown in the main named lines.",
+        "General government administration, commerce, and small business programs net of offsetting receipts.",
     },
     debtServiceLabel: "Debt Service",
     debtServiceDescription:

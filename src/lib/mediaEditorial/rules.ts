@@ -59,15 +59,22 @@ export function editorialFavorabilityNudge(
   return Math.min(EDITORIAL_MAX_FAVORABILITY_PER_TURN, 0.5 * alignment * share);
 }
 
+function clampSlantPullMult(slantPullMult = 1): number {
+  return Number.isFinite(slantPullMult) ? Math.max(0.4, Math.min(1.6, slantPullMult)) : 1;
+}
+
 /** Local competing outlets share the total favorability influence pool. */
 export function editorialAudienceFavorabilityNudge(
   outlets: readonly { stance?: Partial<EditorialPosition> | null; audienceShare: number }[],
-  candidate?: Partial<EditorialPosition> | null
+  candidate?: Partial<EditorialPosition> | null,
+  slantPullMult = 1
 ): number {
+  const mult = clampSlantPullMult(slantPullMult);
   const total = outlets.reduce(
     (sum, outlet) =>
       sum + editorialFavorabilityNudge(outlet.stance, candidate, outlet.audienceShare),
     0
   );
-  return Math.min(EDITORIAL_MAX_FAVORABILITY_PER_TURN, Math.max(0, total));
+  if (mult === 1) return Math.min(EDITORIAL_MAX_FAVORABILITY_PER_TURN, Math.max(0, total));
+  return Math.min(EDITORIAL_MAX_FAVORABILITY_PER_TURN * mult, Math.max(0, total * mult));
 }

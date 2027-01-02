@@ -55,7 +55,7 @@ export function TaxRateSliderControl({
           Proposed rate: <span className="tabular-nums">{proposedRate}%</span>
         </span>
         <span className="text-body-sm text-muted tabular-nums">
-          Now {slider.currentRate}% · bounds {slider.minRate}–{slider.maxRate}%
+          Now {slider.currentRate}% · range {slider.minRate}% to {slider.maxRate}%
         </span>
       </div>
       <Slider
@@ -71,10 +71,10 @@ export function TaxRateSliderControl({
       <div className="flex items-center justify-between gap-2 text-body-sm">
         {waypointLabel ? <span className="italic text-muted">{waypointLabel}</span> : <span />}
         {isSubStep ? (
-          <span className="text-muted">Move at least {slider.step} to propose a change</span>
+          <span className="text-muted">Move at least {slider.step}% to propose a change</span>
         ) : (
           <span className={revenueDelta >= 0 ? "text-success" : "text-error"}>
-            {revenueDelta >= 0 ? "+" : "−"}
+            {revenueDelta >= 0 ? "+" : "-"}
             {formatLocalAmount(Math.abs(revenueDelta), currencyCode)}/yr revenue
           </span>
         )}

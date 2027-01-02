@@ -6,6 +6,7 @@ import { assessCharteredBankLevy } from "@/lib/budget/rules/corporateUniversalTa
 import type { UniversalTaxReceiptBucket } from "@/lib/budget/rules/universalTaxes";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { resolveUniversalTaxesEnabled } from "@/lib/budget/taxSuiteFlag";
 
 export interface CharteredBankLevySweepResult {
   banksAssessed: number;
@@ -14,14 +15,15 @@ export interface CharteredBankLevySweepResult {
 }
 
 /**
- * Collect the per-turn Bank & Financial Sector Levy (`taxRates.bankLevy`) from
+ * Collect the per-turn Bank and Financial Sector Levy (`taxRates.bankLevy`) from
  * active chartered private banks, deducting real cash from `bankCharter.bankCash`
- * (replay-guarded by `bankCharter.lastBankLevyTurn`) and recording each country's
- * aggregate receipts onto `federalBudget.bankLevyCharterReceiptsLocal` for exact
- * real-plus-background netting in `calculateFederalRevenue`.
+ * (replay-guarded by `bankCharter.lastBankLevyTurn`) and recording aggregate
+ * receipts onto `federalBudget.bankLevyCharterReceiptsLocal` for real-plus-background
+ * netting in `calculateFederalRevenue`.
  *
- * Performs a single lightweight projected read when no country has `bankLevy > 0`
- * and executes zero writes in that common case.
+ * Treasury cash is credited once downstream via `revenue.bankLevy -> revenue.total`
+ * in `treasuryTurn` and `settleResetTreasuryCashTurn`; never increment treasury cash
+ * directly here or proceeds would be double-credited.
  */
 export async function sweepCharteredBankLevy(
   db: Db,
@@ -32,6 +34,8 @@ export async function sweepCharteredBankLevy(
     countriesAssessed: 0,
     totalCollectedByCountryLocal: {},
   };
+
+  if (!(await resolveUniversalTaxesEnabled(db))) return empty;
 
   const budgets = await federalBudgetCollection(db)
     .find(
@@ -191,6 +195,7 @@ export async function sweepCharteredBankLevy(
 
   const budgetOps: AnyBulkWriteOperation<FederalBudget>[] = [];
   const totalCollectedByCountryLocal: Record<string, number> = {};
+
   for (const [countryId, budgetId] of budgetIdByCountry) {
     const bucket = bucketByCountry.get(countryId) ?? {
       receiptsLocal: 0,

@@ -359,9 +359,11 @@ async function deliver(db: Db, original: Batch): Promise<void> {
               flagged: false,
               meta: {
                 source:
-                  assessment.taxKind === "capitalGains"
-                    ? "player_capital_gains_tax"
-                    : "player_income_tax",
+                  assessment.taxKind === "stampDuty"
+                    ? "stock_trade_stamp_duty"
+                    : assessment.taxKind === "capitalGains"
+                      ? "player_capital_gains_tax"
+                      : "player_income_tax",
                 assessmentId: assessment._id,
                 ledgerOwnedBySettlement: true,
                 treasuryCashMovement: true,

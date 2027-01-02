@@ -39,6 +39,7 @@ import { getNationalDocId } from "@/lib/constants/nationalScope";
 import { keepLatestActiveLawPerType } from "./keepLatestActiveLawPerType";
 import { nonLawSpendingAmount } from "./rules/nonLawSpending";
 import { applyCategoryScale } from "./rules/fiscalStabilizer";
+import { applyLawSpendingScale } from "./rules/lawSpendingScale";
 import { applyAgingCostScale } from "@/lib/societyPressures/rules/agingCosts";
 import { loadSovereignCouponBooks } from "@/lib/bonds/sovereignCouponBook";
 import { sovereignStockAnnualService } from "@/lib/budget/rules/sovereignDebtService";
@@ -427,7 +428,10 @@ export async function calculateFederalSpending(
   if (capacityRepair > 0) byCategory[CAPACITY_REPAIR_SPENDING_KEY] = capacityRepair;
 
   const adjusted = applyCategoryScale(
-    applyAgingCostScale(byCategory, budget.agingCostPressure),
+    applyLawSpendingScale(
+      applyAgingCostScale(byCategory, budget.agingCostPressure),
+      budget.lawLevers
+    ),
     budget.fiscalConsolidation?.categoryScale
   );
   const emitSupplyPrograms = sources !== null && sources.appropriationsActive !== false;
@@ -551,9 +555,10 @@ export async function calculateStateSpendingDetail(
     lawCosts.push({ law, annualCost: cost, category });
   }
 
+  const scaledByCategory = applyLawSpendingScale(byCategory, budget.lawLevers);
   return {
     spending: normalizeStateSpending({
-      byCategory,
+      byCategory: scaledByCategory,
       // Read the persisted state-prospecting spend back so it survives this
       // rebuild-from-laws recompute (same treatment as revenue.resourceRoyalties).
       resourceProspecting: budget.spending?.resourceProspecting ?? 0,

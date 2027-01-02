@@ -24,13 +24,7 @@ import type { FederalBudget } from "@/lib/db/types/budget";
 import { computeEffectivePrimeRate } from "./rules/effectivePrimeRate";
 export { computeEffectivePrimeRate };
 import { fractionalAlpha } from "@/lib/turn/subhour/stepFraction";
-import type { GameConfig } from "@/lib/db/types/gameConfig";
-import type { GameState } from "@/lib/db/types/gameState";
-import type { State } from "@/lib/db/types/state";
 import { nationalOutputGap } from "@/lib/metricEngine/outputTrend";
-import type { StateMetrics } from "@/lib/db/types/stateMetrics";
-import type { Tariff } from "@/lib/db/types/tariff";
-import type { CorporateSector } from "@/lib/db/types/corporation";
 import type { CountryId } from "@/lib/constants/countries";
 import { isCommandEconomy } from "@/lib/economy/rules/commandEconomy";
 import { getNationalDocId } from "@/lib/constants/nationalScope";
@@ -47,12 +41,13 @@ import { getEraUnitScale } from "@/lib/constants/sectorSeedEra";
 import {
   calculateInflationV2WithBreakdown,
   classifyInflationRegime,
+  minWageInflationCostPushPp,
   type InflationRegime,
   type MonetaryUnionInflationAnchor,
 } from "@/lib/budget/rules/inflationRegimeV2";
 import { activeEuroPolicyBankId } from "@/lib/currency/euro/rules";
 
-export { classifyInflationRegime, type InflationRegime };
+export { classifyInflationRegime, minWageInflationCostPushPp, type InflationRegime };
 import { computeCountryTariffPressure } from "@/lib/tariffs/tariffEffects";
 import { TARIFF_INFLATION_BASELINE } from "@/lib/tariffs/rules/tariffInflationExposure";
 import { buildFtaCoverageLookup, loadActiveFtaPairs } from "@/lib/tariffs/ftaOverrides";
@@ -323,6 +318,8 @@ export interface InflationInputs {
   tariffRate: number;
   /** Annual wage growth rate (%) */
   wageGrowth: number;
+  /** Optional national minimum-wage Kaitz ratio (0..1) for bounded cost-push CPI pressure. */
+  minWageKaitzRatio?: number;
   /**
    * Commodity cost-push signal: avg(P_national / P_base - 1) across all commodities.
    * Positive = commodities above base (inflationary); negative = below base.
@@ -461,6 +458,7 @@ export function calculateInflationWithBreakdown(inputs: InflationInputs): {
       surplusToGdp: inputs.surplusToGdp,
       tariffRate: inputs.tariffRate,
       wageGrowth: inputs.wageGrowth,
+      minWageKaitzRatio: inputs.minWageKaitzRatio,
       commodityPressure: inputs.commodityPressure,
       shortagePressure: inputs.shortagePressure,
       forexPressure: inputs.forexPressure,
@@ -541,7 +539,9 @@ export function calculateInflationWithBreakdown(inputs: InflationInputs): {
   const tariff = tariffGap >= 0 ? tariffGap * TARIFF_COEFF_UP : tariffGap * TARIFF_COEFF_DOWN;
 
   const wageGap = wageGrowthInput - WAGE_GROWTH_BASELINE;
-  const wage = wageGap >= 0 ? wageGap * WAGE_COEFF_UP : wageGap * WAGE_COEFF_DOWN;
+  const wage =
+    (wageGap >= 0 ? wageGap * WAGE_COEFF_UP : wageGap * WAGE_COEFF_DOWN) +
+    minWageInflationCostPushPp(inputs.minWageKaitzRatio);
 
   const clampedCommodity = Math.max(
     COMMODITY_PRESSURE_CLAMP_DOWN,
@@ -890,8 +890,13 @@ export async function calculateCountryInflation(
     finiteOr(computeCountryTariffPressure(tariffs, countryId, sectors, corpById, ftaCoverage), 0)
   );
 
-  // 5. Wage growth from economic factors
+  // 5. Wage growth from economic factors + statutory wage-floor cost-push
   const wageGrowth = finiteOr(budget.economicFactors?.wageGrowth, 3.0);
+  const minWageKaitzRatio =
+    typeof budget.minimumWageKaitzRatio === "number" &&
+    Number.isFinite(budget.minimumWageKaitzRatio)
+      ? budget.minimumWageKaitzRatio
+      : finiteOr(budget.lawLevers?.wageFloor, 0);
 
   // 6. Previous inflation for inertia
   const previousInflation = finiteOr(budget.economicFactors?.inflationRate, 2.5);
@@ -923,6 +928,7 @@ export async function calculateCountryInflation(
     surplusToGdp,
     tariffRate,
     wageGrowth,
+    ...(minWageKaitzRatio > 0 ? { minWageKaitzRatio } : {}),
     commodityPressure: finiteOr(commodityPressure, 0),
     shortagePressure: finiteOr(shortagePressure, 0),
     regimeV2Enabled: gc?.inflationRegimeV2Enabled === true,

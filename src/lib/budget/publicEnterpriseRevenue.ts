@@ -186,7 +186,8 @@ export function estimateNationalizedOperatingIncome(
    * {@link plantsUpkeepRampLambda}). Omitted ⇒ λ = 1, i.e. the charge at full
    * strength, which is what every pre-existing caller already got.
    */
-  plantsRamp?: { currentTurn: number | null; rampTurns: number }
+  plantsRamp?: { currentTurn: number | null; rampTurns: number },
+  lawSoeEfficiencyPp: number = 0
 ): number {
   const code = resolveCorpLiquidCurrencyCode(corporation);
   const rate = fxRateForCorpFromMap(corporation, fxByCurrency);
@@ -237,6 +238,7 @@ export function estimateNationalizedOperatingIncome(
           priceControlled: mandate.priceControlled === true,
           employmentGuaranteed: mandate.employmentGuaranteed === true,
           concentrationMultiplier,
+          lawSoeEfficiencyPp,
         })
       : 0;
     const effectiveMargin = Math.max(0, Math.min(100, sector.profitMargin + soePenalty));
@@ -351,7 +353,8 @@ export async function calculateCountryOwnedBudgetRevenue(
    * World-constant FX map, hoisted the same way as plantsContext by the
    * per-turn budget refresh. Omitted ⇒ loaded here.
    */
-  hoistedFxByCurrency?: ReadonlyMap<CurrencyCode, number>
+  hoistedFxByCurrency?: ReadonlyMap<CurrencyCode, number>,
+  lawSoeEfficiencyPp: number = 0
 ): Promise<Partial<Record<keyof FederalRevenue, number>>> {
   const corporations = await corporationsCollection(db)
     .find({ countryOwnerId: countryId }, { projection: SETTLEMENT_HISTORY_EXCLUDED })
@@ -408,7 +411,8 @@ export async function calculateCountryOwnedBudgetRevenue(
       stateMetricsById,
       soeConcentrationMultiplier,
       plants.plantsEnabled,
-      plants
+      plants,
+      lawSoeEfficiencyPp
     );
     // Only the remitted share of profit is budget revenue — the CEO-retained share
     // stays in the corp (spec P6g §5.1). liquidCapital is corp-local; for a NatCorp
@@ -420,7 +424,8 @@ export async function calculateCountryOwnedBudgetRevenue(
       incomeLocal,
       corporation,
       multiplier,
-      gdp
+      gdp,
+      lawSoeEfficiencyPp
     );
 
     revenueLines[revenueKey] = Math.round(
@@ -448,17 +453,23 @@ function scaledBudgetContributionLocal(
   incomeLocal: number,
   corporation: Corporation,
   multiplier: number,
-  gdp: number
+  gdp: number,
+  lawSoeEfficiencyPp: number = 0
 ): number {
   if (multiplier <= 1) {
     const remittedLocal = cappedRemittanceLocal(
       incomeLocal,
       corporation.profitRetentionPercent,
-      corporation.liquidCapital
+      corporation.liquidCapital,
+      lawSoeEfficiencyPp
     );
     return remittedLocal * multiplier;
   }
-  const remittedLocal = uncappedRemittanceLocal(incomeLocal, corporation.profitRetentionPercent);
+  const remittedLocal = uncappedRemittanceLocal(
+    incomeLocal,
+    corporation.profitRetentionPercent,
+    lawSoeEfficiencyPp
+  );
   const scaled = remittedLocal * multiplier;
   if (gdp > 0) {
     return Math.min(scaled, gdp * MAX_SCALED_ENTERPRISE_REVENUE_GDP_SHARE);
@@ -476,7 +487,8 @@ export async function estimateCountryOwnedBudgetNetLocal(
   db: Db,
   countryId: CountryId,
   /** Same hoisting contract as {@link calculateCountryOwnedBudgetRevenue}. */
-  plantsContext?: PlantsBudgetContext
+  plantsContext?: PlantsBudgetContext,
+  lawSoeEfficiencyPp: number = 0
 ): Promise<number> {
   const corporations = await corporationsCollection(db)
     .find({ countryOwnerId: countryId }, { projection: SETTLEMENT_HISTORY_EXCLUDED })
@@ -552,7 +564,8 @@ export async function estimateCountryOwnedBudgetNetLocal(
       stateMetricsById,
       soeConcentrationMultiplier,
       plants.plantsEnabled,
-      plants
+      plants,
+      lawSoeEfficiencyPp
     );
     const multiplier = corporation.budgetRevenueMultiplier ?? 1;
     const code = resolveCorpLiquidCurrencyCode(corporation);
@@ -561,7 +574,13 @@ export async function estimateCountryOwnedBudgetNetLocal(
     if (operatingIncome >= 0) {
       // Profit: the remitted share is a revenue line (see scaledBudgetContributionLocal —
       // real-scale SOEs cash-capped, scaled synthetic corps a GDP-clamped estimate).
-      netLocal += scaledBudgetContributionLocal(incomeLocal, corporation, multiplier, gdp);
+      netLocal += scaledBudgetContributionLocal(
+        incomeLocal,
+        corporation,
+        multiplier,
+        gdp,
+        lawSoeEfficiencyPp
+      );
     } else {
       // Loss: the treasury backs the whole shortfall. For a scaled synthetic corp the
       // multiplied loss is clamped to the same GDP share so a downturn can't drain a

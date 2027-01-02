@@ -1,9 +1,10 @@
 import { smallMarketRunningCostDiscounts } from "@/lib/corporations/plantCosts/smallMarketDiscount";
 import { lawLever } from "@/lib/resetLegislation/rules/lawLevers";
+import { buildCorporationLawLeverLookups } from "./lawLeverLookups";
 import { resolveGroupRows } from "@/lib/corporations/groups/groupMembership";
 import { supplyGroupSnapshot } from "./groupSupplyTurn";
 import { sectorIdHex } from "./sectorTurnSharedCache";
-import { buildUniversalTaxRatesByCountry } from "./universalTaxTurn";
+import { optionalUniversalTaxRatesField } from "./universalTaxTurn";
 import { findMergedRegionMetricsMany } from "@/lib/macroMetrics/merge";
 import type { CorporationProductReads } from "./buildLookupsLoad";
 import type { Db, ObjectId } from "mongodb";
@@ -1177,6 +1178,7 @@ export async function buildCorporationLookups(
   // the identical clamp for market supply) runs AFTER sector income is
   // calculated : the capacity revenue haircut needs these while processing
   // sectors. Mirrors the revenueBasedOutput construction in commodityPriceTurn.
+  const lawLeverLookups = buildCorporationLawLeverLookups(federalBudgets, stateBudgets);
   opening.mark("buildLookups.trade");
   const [extractionLookups, corporateLoanLookups, automationPolicyByCountry] = await Promise.all([
     buildExtractionAndPortfolioLookups({
@@ -1198,6 +1200,8 @@ export async function buildCorporationLookups(
       extractionRebalanceConfig: overheadCfg,
       econScaleByCountry,
       worldPreset: marketSharePreset,
+      lawLeversByCountry: lawLeverLookups.lawLeversByCountry,
+      lawLeversByState: lawLeverLookups.lawLeversByState,
     }),
     corporateLoanLookupsRead,
     automationPoliciesRead,
@@ -1227,6 +1231,7 @@ export async function buildCorporationLookups(
     researchClimate,
     politicalBaseModifiersByState,
     politicalBoardByState,
+    resetMetricConsumerSignalsByState,
     extractionCapacityUtilBySector,
     activeDisasterEffectsByState,
     climateProfile,
@@ -1356,6 +1361,8 @@ export async function buildCorporationLookups(
     dominanceRunningCost,
     revenueEffects,
     ...(monopolyChargeScaleByCountry.size > 0 && { monopolyChargeScaleByCountry }),
+    ...lawLeverLookups,
+    ...(resetMetricConsumerSignalsByState.size > 0 && { resetMetricConsumerSignalsByState }),
     fundedTariffs: fundedTariffsOn,
     strengthUpkeepStage,
     legacyTechStartingYear: gameState?.startingYear ?? STARTING_YEAR,
@@ -1395,9 +1402,7 @@ export async function buildCorporationLookups(
           ),
         }
       : {}),
-    ...(universalTaxesEnabled()
-      ? { universalTaxRatesByCountry: buildUniversalTaxRatesByCountry(federalBudgets) }
-      : {}),
+    ...optionalUniversalTaxRatesField(universalTaxesEnabled(), federalBudgets),
     domesticStateCorpTaxRateByState,
     foreignStateCorpTaxRateByState,
     ...((overheadCfg?.producerConsumerEconomyStage ?? 0) >= 1 ||

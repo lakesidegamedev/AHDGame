@@ -748,3 +748,118 @@ describe("proposeStateBill — provision snapshots", () => {
     expect(inserted.provisions[1].currentPolicyOptionIdSnapshot).toBe("o1");
   });
 });
+
+describe("proposeStateBill — US v2 state union_law and redistricting statutes", () => {
+  let db: MockDb;
+
+  const v2GameState = {
+    _id: "current",
+    currentTurn: 100,
+    resetWorldId: "world-1",
+    startingYear: 2027,
+    currentYear: 2027,
+    metricsSystemVersion: "v2",
+    legislationSystemVersion: "v2",
+    resetVersionSeeds: {
+      metrics: {
+        worldId: "world-1",
+        revision: RESET_V2_SEED_REVISION.metrics,
+        sourceTurn: 1,
+        completedAt: "2026-10-11T00:00:00.000Z",
+        verificationHash: "metrics",
+      },
+      legislation: {
+        worldId: "world-1",
+        revision: RESET_V2_SEED_REVISION.legislation,
+        sourceTurn: 1,
+        completedAt: "2026-10-11T00:00:00.000Z",
+        verificationHash: "legislation",
+      },
+    },
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    db = createMockDb();
+    db.collection("politicalParties").findOne.mockResolvedValue({
+      sequentialId: 1,
+      countryId: "US",
+      _id: "rep",
+    });
+    db.collection("electedOfficials").findOne.mockResolvedValue({
+      officeType: "stateSenate",
+      state: "TX",
+      characterId,
+      countryId: "US",
+    });
+    db.collection("stateBills").findOne.mockResolvedValue(null);
+    db.collection("characters").updateOne.mockResolvedValue({ modifiedCount: 1 });
+    db.collection("stateBills").insertOne.mockResolvedValue({ insertedId: new ObjectId() });
+    db.collection("legislationTypes").find.mockReturnValue({
+      toArray: async () => [
+        {
+          _id: "us_state_redistricting_authority",
+          name: "State Redistricting Authority Act",
+          policyDomain: "governance",
+          policyOptions: [
+            { id: "ind", name: "Independent", effectDirection: 1, explanation: "Independent." },
+            { id: "leg", name: "Legislative", effectDirection: -1, explanation: "Legislative." },
+          ],
+        },
+      ],
+    });
+    db.collection("statePolicies").find.mockReturnValue({ toArray: async () => [] });
+    db.collection("statePolicies").findOne.mockResolvedValue(null);
+  });
+
+  it("allows US state Right-to-Work / Collective Bargaining union_law in v2", async () => {
+    const { getGameState } = await import("@/lib/gameState");
+    vi.mocked(getGameState).mockResolvedValueOnce(v2GameState as never);
+    const { proposeStateBill } = await import("./proposeStateBill");
+    const res = await proposeStateBill(db as unknown as Db, "US", "TX", authUser(), {
+      title: "Texas Right to Work Act",
+      summary: "Protects open-shop workplace freedom.",
+      category: "industry",
+      provisions: [{ type: "union_law", bias: -35 }],
+    });
+    expect(res.status).toBe(200);
+    expect(db.collection("stateBills").insertOne).toHaveBeenCalledWith(
+      expect.objectContaining({
+        stateId: "TX",
+        provisions: [{ type: "union_law", bias: -35 }],
+      })
+    );
+  });
+
+  it("rejects union ban actions at the state level", async () => {
+    const { getGameState } = await import("@/lib/gameState");
+    vi.mocked(getGameState).mockResolvedValueOnce(v2GameState as never);
+    const { proposeStateBill } = await import("./proposeStateBill");
+    const res = await proposeStateBill(db as unknown as Db, "US", "TX", authUser(), {
+      title: "State Union Ban",
+      summary: "Attempts a union ban.",
+      category: "industry",
+      provisions: [{ type: "union_law", bias: 0, banAction: "ban" }],
+    });
+    expect(res.status).toBe(400);
+  });
+
+  it("allows the 3 US state redistricting statutes in v2", async () => {
+    const { getGameState } = await import("@/lib/gameState");
+    vi.mocked(getGameState).mockResolvedValueOnce(v2GameState as never);
+    const { proposeStateBill } = await import("./proposeStateBill");
+    const res = await proposeStateBill(db as unknown as Db, "US", "TX", authUser(), {
+      title: "Independent Redistricting Act",
+      summary: "Establishes an independent map commission.",
+      category: "custom",
+      provisions: [
+        {
+          legislationTypeId: "us_state_redistricting_authority",
+          policyOptionId: "ind",
+          effectDirection: 1,
+        },
+      ],
+    });
+    expect(res.status).toBe(200);
+  });
+});

@@ -43,7 +43,7 @@ describe("US budget publication", () => {
       "Education Block Grant",
       "SNAP (Food Assistance)",
     ]);
-    [0, 25, 10, 0].forEach((amount, index) =>
+    [0, (35 * 1.1) / 1.45, (35 * 0.35) / 1.45, 0].forEach((amount, index) =>
       expect(body.grantBreakdown[index].amount).toBeCloseTo(amount, 12)
     );
     expect(

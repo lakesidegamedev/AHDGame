@@ -146,14 +146,20 @@ export function reinforceUnit(
   return { personnel: total, vet: vet as MilitaryUnit["vet"], xp, drawn };
 }
 
+/** Clamp legislated manpower pool multiplier to the legal lever envelope. */
+export function clampManpowerLawMult(lawManpowerMult = 1): number {
+  return Number.isFinite(lawManpowerMult) ? Math.max(0.5, Math.min(2.0, lawManpowerMult)) : 1;
+}
+
 /**
  * Ceiling on a nation's replacement pool: population × cap fraction × the
  * conscription stance multiplier. Shared by the per-turn reinforcement flow, the
  * briefing readout and procurement, so what the player sees as `poolCap` and the
  * ceiling procurement enforces cannot drift apart.
  */
-export function manpowerCeiling(population: number, poolMult: number): number {
-  return Math.floor(population * ATTRITION.manpowerPoolCapFraction * poolMult);
+export function manpowerCeiling(population: number, poolMult: number, lawManpowerMult = 1): number {
+  const mult = clampManpowerLawMult(lawManpowerMult);
+  return Math.floor(population * ATTRITION.manpowerPoolCapFraction * poolMult * mult);
 }
 
 /** Fraction of the ceiling a nation's pool starts at on a fresh world. */
@@ -170,8 +176,14 @@ export const MANPOWER_START_FRACTION = 0.25;
  * Not the ceiling. Starting at 100% would hand every nation a full mobilisation
  * base before it has governed for an hour; starting at one turn's regeneration
  * (what the turn loop produced before this existed) left small nations unable to
- * afford a single formation — DD fielded 8,200 against a 12,000-man division.
+ * afford a single formation - DD fielded 8,200 against a 12,000-man division.
  */
-export function initialManpowerPool(population: number, poolMult: number): number {
-  return Math.floor(manpowerCeiling(population, poolMult) * MANPOWER_START_FRACTION);
+export function initialManpowerPool(
+  population: number,
+  poolMult: number,
+  lawManpowerMult = 1
+): number {
+  return Math.floor(
+    manpowerCeiling(population, poolMult, lawManpowerMult) * MANPOWER_START_FRACTION
+  );
 }

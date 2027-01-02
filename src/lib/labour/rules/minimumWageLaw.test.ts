@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { legislationTypes } from "@/lib/seeds/reference/legislationTypes";
-import { buildMinWageRatioByCountry, MIN_WAGE_KAITZ_MAX } from "@/lib/labour/laborCost";
+import {
+  buildMinWageRatioByCountry,
+  effectiveMinWageKaitz,
+  minWageFloorMultiplier,
+  MIN_WAGE_KAITZ_MAX,
+} from "@/lib/labour/laborCost";
 import {
   buildMinWageRatioWithLaws,
   minimumWageLawKaitz,
@@ -225,5 +230,21 @@ describe("saved worlds on old minimum wage laws", () => {
     );
     expect(out.get("CN")).toBe(0.4);
     expect(minimumWageLawKaitz("cn_minimum_wage", 5)).toBe(0);
+  });
+
+  it("raises retail and agriculture payroll multipliers as enacted national or state floors step up", () => {
+    const us12 = minimumWageLawKaitz("us.economy.workerSecurity.primary", 2);
+    const us17 = minimumWageLawKaitz("us.economy.workerSecurity.primary", 3);
+    const us20 = minimumWageLawKaitz("us.economy.workerSecurity.primary", 4);
+    expect(minWageFloorMultiplier("retail", us12)).toBeGreaterThan(1.04);
+    expect(minWageFloorMultiplier("retail", us17)).toBeGreaterThan(
+      minWageFloorMultiplier("retail", us12)
+    );
+    expect(minWageFloorMultiplier("retail", us20)).toBeGreaterThan(
+      minWageFloorMultiplier("retail", us17)
+    );
+    // Higher state floor overrides low federal baseline via effectiveMinWageKaitz.
+    const federal725 = minimumWageLawKaitz("us.economy.workerSecurity.primary", 1);
+    expect(effectiveMinWageKaitz(federal725, 0.58)).toBe(0.58);
   });
 });

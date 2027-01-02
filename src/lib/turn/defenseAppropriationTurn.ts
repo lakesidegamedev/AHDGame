@@ -112,6 +112,7 @@ export async function applyDefenseAppropriation(
     }
     const pot = budget.defenseAppropriation;
     lawShift = lawLever(budget.lawLevers, "readiness");
+    const lawUpkeepMult = lawLever(budget.lawLevers, "unitUpkeepMult");
     if (pot.accruedThroughTurn >= turn) return null;
     const line = resolveDefenseLineFrom(budget);
     const supply = fiscalSupply(
@@ -129,7 +130,7 @@ export async function applyDefenseAppropriation(
         totalUpkeep,
         preloaded?.seedRosterUpkeep ?? (await resolveSeedRosterUpkeep(db, preset, countryId)),
         line
-      ),
+      ) * lawUpkeepMult,
       overdraftFloor(line)
     );
     settled = await applyAppropriationSettlementWithOverdraft(

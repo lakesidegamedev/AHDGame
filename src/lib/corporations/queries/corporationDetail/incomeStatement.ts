@@ -9,6 +9,10 @@ import {
   assessSectorUniversalTaxes,
   type CorporateUniversalTaxRates,
 } from "@/lib/budget/rules/corporateUniversalTaxes";
+import {
+  resolveUniversalTaxesFromGameState,
+  universalTaxesEnabled,
+} from "@/lib/budget/taxSuiteFlag";
 import type { CountryTax } from "./countryStatements";
 import type { Db } from "mongodb";
 import { applyLossCarryforward } from "@/lib/corporations/rules/lossCarryforward";
@@ -309,13 +313,16 @@ export async function computeIncomeStatement(
   const domesticFederalRateByCountry = new Map<string, number>();
   const foreignFederalRateByCountry = new Map<string, number>();
   const universalRatesByCountry = new Map<string, CorporateUniversalTaxRates>();
+  const universalTaxesActive = gameState
+    ? resolveUniversalTaxesFromGameState(gameState)
+    : universalTaxesEnabled();
   for (const fb of federalBudgets) {
     if (!fb.countryId) continue;
     const dom = fb.taxRates?.domesticCorporateTax;
     if (typeof dom === "number") domesticFederalRateByCountry.set(fb.countryId, dom);
     const fgn = fb.taxRates?.foreignCorporateTax;
     if (typeof fgn === "number") foreignFederalRateByCountry.set(fb.countryId, fgn);
-    if (fb.taxRates) {
+    if (universalTaxesActive && fb.taxRates) {
       const rates: CorporateUniversalTaxRates = {
         exciseDuty: typeof fb.taxRates.exciseDuty === "number" ? fb.taxRates.exciseDuty : 0,
         carbonTax: typeof fb.taxRates.carbonTax === "number" ? fb.taxRates.carbonTax : 0,

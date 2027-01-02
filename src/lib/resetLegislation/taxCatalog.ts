@@ -28,7 +28,17 @@ export type ResetTaxType =
   | "tariffs"
   | "propertyTax"
   | "residentTax"
-  | "fixedAssetTax";
+  | "fixedAssetTax"
+  | "exciseDuty"
+  | "carbonTax"
+  | "resourceWindfallTax"
+  | "digitalServicesTax"
+  | "stampDuty"
+  | "bankLevy"
+  | "estateTax"
+  | "wealthTax"
+  | "exciseTax"
+  | "severanceTax";
 
 export interface ResetTaxDefinition {
   id: string;
@@ -186,6 +196,43 @@ nationalTaxes.push({
   overseeingSeatId: treasurySeat.IE,
 });
 
+const ALL_RESET_COUNTRIES: readonly ResetCountry[] = ["US", "UK", "JP", "IE", "CA", "SCO", "WAL"];
+
+const universalFederalTaxes: ReadonlyArray<[string, string, ResetTaxType]> = [
+  ["T10", "Excise tax", "exciseDuty"],
+  ["T11", "Carbon tax", "carbonTax"],
+  ["T12", "Resource and windfall tax", "resourceWindfallTax"],
+  ["T13", "Digital services tax", "digitalServicesTax"],
+  ["T14", "Financial transaction and stamp duty", "stampDuty"],
+  ["T15", "Bank sector levy", "bankLevy"],
+  ["T16", "Estate and inheritance tax", "estateTax"],
+  ["T17", "Net wealth tax", "wealthTax"],
+];
+
+const RESET_TAX_SCOPE_PREFIX: Record<ResetCountry, string> = {
+  US: "us",
+  UK: "uk",
+  JP: "jp",
+  IE: "ie",
+  CA: "ca",
+  SCO: "sco",
+  WAL: "wls",
+};
+
+nationalTaxes.push(
+  ...ALL_RESET_COUNTRIES.flatMap((country) =>
+    universalFederalTaxes.map(([id, title, taxType]) => ({
+      id,
+      title,
+      taxType,
+      country,
+      scope: "national" as const,
+      existingLegislationTypeId: `${RESET_TAX_SCOPE_PREFIX[country]}.tax.${taxType}`,
+      overseeingSeatId: treasurySeat[country],
+    }))
+  )
+);
+
 const regionalTaxes: ResetTaxDefinition[] = [
   {
     id: "T01",
@@ -230,6 +277,33 @@ const regionalTaxes: ResetTaxDefinition[] = [
     country: "US",
     scope: "regional",
     existingLegislationTypeId: "us.tax.statePropertyTax",
+    overseeingSeatId: null,
+  },
+  {
+    id: "T18",
+    title: "State excise tax",
+    taxType: "exciseTax",
+    country: "US",
+    scope: "regional",
+    existingLegislationTypeId: "us.tax.stateExciseTax",
+    overseeingSeatId: null,
+  },
+  {
+    id: "T19",
+    title: "State severance tax",
+    taxType: "severanceTax",
+    country: "US",
+    scope: "regional",
+    existingLegislationTypeId: "us.tax.stateSeveranceTax",
+    overseeingSeatId: null,
+  },
+  {
+    id: "T20",
+    title: "State estate tax",
+    taxType: "estateTax",
+    country: "US",
+    scope: "regional",
+    existingLegislationTypeId: "us.tax.stateEstateTax",
     overseeingSeatId: null,
   },
   {

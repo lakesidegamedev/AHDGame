@@ -13,7 +13,6 @@ import {
   AUTOMATION_LAW_SLUGS,
   NO_AUTOMATION_POLICY,
   automationCrewRetention,
-  automationLevyInputPenalty,
   automationUnionBias,
   retainedLabourFactor,
   subsidisedWageMultiplier,
@@ -91,12 +90,14 @@ export function automationPolicyFor(
 export function lawAdjustedLabourFactor(
   factor: number,
   policyByCountry: ReadonlyMap<string, AutomationPolicy> | undefined,
-  countryId: string | null | undefined
+  countryId: string | null | undefined,
+  lawRetentionPp = 0
 ): number {
-  if (!policyByCountry || factor >= 1) return factor;
+  if (factor >= 1) return factor;
+  if (!policyByCountry && !(lawRetentionPp > 0)) return factor;
   return retainedLabourFactor(
     factor,
-    automationCrewRetention(automationPolicyFor(policyByCountry, countryId))
+    automationCrewRetention(automationPolicyFor(policyByCountry, countryId), lawRetentionPp)
   );
 }
 

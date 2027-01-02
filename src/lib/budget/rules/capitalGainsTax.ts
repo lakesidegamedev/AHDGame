@@ -20,6 +20,7 @@ export interface StockTaxReceipt {
   assessmentTurn: number;
   incomeAmount: number;
   capitalAmount: number;
+  amount?: number;
   costBasisAnchor?: number;
 }
 /** Stored with the wallet credit and retained through the earnings lookback. */
@@ -66,10 +67,16 @@ export function stockTaxReceipt(value: unknown): StockTaxReceipt | undefined {
   if (receipt.withholding) {
     const expected = stockSaleWithholding(receipt, receipt.withholding.context);
     if (
-      JSON.stringify([expected.income, expected.capital, expected.walletAmount]) !==
+      JSON.stringify([
+        expected.income,
+        expected.capital,
+        expected.stampDuty,
+        expected.walletAmount,
+      ]) !==
       JSON.stringify([
         receipt.withholding.income,
         receipt.withholding.capital,
+        receipt.withholding.stampDuty,
         receipt.withholding.walletAmount,
       ])
     )

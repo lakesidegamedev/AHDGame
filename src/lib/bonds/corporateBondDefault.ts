@@ -281,6 +281,22 @@ export interface DissolveSettlementPreview {
   bondRecoveryPct: number;
 }
 
+const SALVAGE_FRACTION_MIN = 0.1;
+const SALVAGE_FRACTION_MAX = 0.95;
+
+/** Effective dissolution salvage fraction scaled by creditor-recovery law. */
+export function effectiveDissolutionSalvageFraction(defaultRecoveryMult = 1): number {
+  const mult =
+    typeof defaultRecoveryMult === "number" && Number.isFinite(defaultRecoveryMult)
+      ? defaultRecoveryMult
+      : 1;
+  if (mult === 1) return DISSOLUTION_SECTOR_SALVAGE_FRACTION;
+  return Math.max(
+    SALVAGE_FRACTION_MIN,
+    Math.min(SALVAGE_FRACTION_MAX, DISSOLUTION_SECTOR_SALVAGE_FRACTION * mult)
+  );
+}
+
 /**
  * All returned fields are in ₳. `liquidCapitalAnchor` and `sectorNpv` come from
  * the caller already normalized; `totalBondClaims` is anchor-normalized here
@@ -301,7 +317,13 @@ export function previewDissolveSettlement(
    * sectors together with `plantsEnabled: true`; the same salvage fraction then
    * applies to the book figure. Omit entirely for the legacy NPV path.
    */
-  options?: { plantsEnabled?: boolean; sectorBookAnchor?: number; sectorSalvageUsedAnchor?: number }
+  options?: {
+    plantsEnabled?: boolean;
+    sectorBookAnchor?: number;
+    sectorSalvageUsedAnchor?: number;
+    /** Legislated creditor recovery multiplier (neutral 1). */
+    defaultRecoveryMult?: number;
+  }
 ): DissolveSettlementPreview {
   const liabilitiesAnchor = corporateCashArrearsAnchor({
     operatingByCurrency: corp.operatingCashArrearsByCurrency,
@@ -319,7 +341,8 @@ export function previewDissolveSettlement(
   // guarantees salvage < build cost and closes the build-then-dissolve mint.
   const salvageBasis =
     options?.plantsEnabled === true ? (options.sectorBookAnchor ?? 0) : sectorNpv;
-  const salvagedSectorNpv = DISSOLUTION_SECTOR_SALVAGE_FRACTION * Math.max(0, salvageBasis);
+  const salvageFraction = effectiveDissolutionSalvageFraction(options?.defaultRecoveryMult);
+  const salvagedSectorNpv = salvageFraction * Math.max(0, salvageBasis);
   const totalAssets = Math.max(0, lc + salvagedSectorNpv - (options?.sectorSalvageUsedAnchor ?? 0));
   const totalBondClaims = sumNonMaturedBondPrincipal(bonds, fxByCurrency);
   const bondRecoveryPool = Math.min(totalAssets, totalBondClaims);

@@ -145,6 +145,8 @@ export interface FoundingQuoteInputs {
   acumen: number;
   /** Host state's cost-of-living index, null when unknown. */
   hostCostOfLivingIndex: number | null;
+  /** Combined federal x state capexBuildCostMult law lever (defaults to 1). */
+  lawCapexBuildCostMult?: number;
 }
 
 export interface FoundingQuote {
@@ -169,7 +171,14 @@ export interface FoundingQuote {
  */
 export function quoteFoundingEntry(inputs: FoundingQuoteInputs): FoundingQuote {
   const { sectorType } = inputs;
-  const entryFeeAnchor = sectorEntryFeeAnchor(inputs.preset, inputs.techExpansionDiscount);
+  const lawCapexMult =
+    typeof inputs.lawCapexBuildCostMult === "number" &&
+    Number.isFinite(inputs.lawCapexBuildCostMult) &&
+    inputs.lawCapexBuildCostMult > 0
+      ? Math.max(0.8, Math.min(1.22, inputs.lawCapexBuildCostMult))
+      : 1;
+  const entryFeeAnchor =
+    sectorEntryFeeAnchor(inputs.preset, inputs.techExpansionDiscount) * lawCapexMult;
   const starterUnits = inputs.strategyId
     ? plantSizeForSector({ sectorType, strategyId: inputs.strategyId })
     : foundingStarterUnits(sectorType);
@@ -189,6 +198,7 @@ export function quoteFoundingEntry(inputs: FoundingQuoteInputs): FoundingQuote {
     techGrowthCostMultiplier: inputs.techGrowthCostMultiplier,
     techDominanceShield: inputs.techDominanceShield,
     founding: true,
+    lawCapexBuildCostMult: lawCapexMult,
   });
   const buildTurns = techBuildTurns(
     CAPACITY_BUILD_TURNS(sectorType, true),

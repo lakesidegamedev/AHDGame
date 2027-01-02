@@ -1,7 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type { Db } from "mongodb";
+import { createMockDb } from "@/lib/test-utils/mockDb";
 import { NEUTRAL_TECH_EFFECTS } from "@/lib/constants/techTree/effects";
+import { RESET_V2_SEED_REVISION } from "@/lib/resetVersions/rules";
 import {
   foldTransitionPolicies,
+  foldV2TransitionPolicies,
+  loadTransitionPolicies,
   renewablesReliabilityEntries,
   sectorVintageYear,
   summarisePowerFleet,
@@ -158,5 +163,85 @@ describe("depositProspectCostMultiplier", () => {
     expect(depositProspectCostMultiplier(cap, "iron", { year: 2030, startingYear: 2027 })).toBe(1);
     expect(depositProspectCostMultiplier(cap, "iron", { year: 2036, startingYear: 2007 })).toBe(1);
     expect(depositProspectCostMultiplier(null, "iron", { year: 2036, startingYear: 2027 })).toBe(1);
+  });
+});
+
+describe("v2 energy transition policies (L30 / L63)", () => {
+  it("maps enacted L30 and L63 levels into transition policy scores", () => {
+    const clean = foldV2TransitionPolicies([
+      { country: "US", familyId: "L30", choice: "far_left" },
+    ]);
+    expect(clean.get("US")).toEqual({
+      carbonPrice: 4,
+      coalPhaseOut: 4,
+      cleanPowerStandard: 4,
+      mineralsRecycling: 3,
+    });
+
+    const fossil = foldV2TransitionPolicies([
+      { country: "US", familyId: "L30", choice: "far_right" },
+      { country: "US", familyId: "L63", choice: "far_right" },
+    ]);
+    expect(fossil.get("US")).toEqual({
+      carbonPrice: 0,
+      coalPhaseOut: 0,
+      cleanPowerStandard: 0,
+      mineralsRecycling: 0,
+    });
+
+    const mixed = foldV2TransitionPolicies([
+      { country: "US", familyId: "L30", choice: "far_left" },
+      { country: "US", familyId: "L63", choice: "far_right" },
+    ]);
+    expect(mixed.get("US")).toEqual({
+      carbonPrice: 2,
+      coalPhaseOut: 2,
+      cleanPowerStandard: 2,
+      mineralsRecycling: 2,
+    });
+  });
+
+  it("loads v2 L30/L63 transition policies when legislation v2 is active", async () => {
+    const db = createMockDb();
+    db.collection("statePolicies").find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([]),
+    });
+    db.collection("gameState").findOne.mockResolvedValue({
+      _id: "current",
+      preset: "2027-default",
+      resetWorldId: "w-2027",
+      currentTurn: 12,
+      metricsSystemVersion: "v2",
+      legislationSystemVersion: "v2",
+      resetVersionSeeds: {
+        metrics: {
+          worldId: "w-2027",
+          revision: RESET_V2_SEED_REVISION.metrics,
+          countries: ["US"],
+          sourceTurn: 1,
+          completedAt: "2026-10-11T00:00:00.000Z",
+          verificationHash: "m",
+        },
+        legislation: {
+          worldId: "w-2027",
+          revision: RESET_V2_SEED_REVISION.legislation,
+          countries: ["US"],
+          sourceTurn: 1,
+          completedAt: "2026-10-11T00:00:00.000Z",
+          verificationHash: "l",
+        },
+      },
+    });
+    db.collection("resetLawPrograms").find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([{ country: "US", familyId: "L30", choice: "far_left" }]),
+    });
+
+    const policies = await loadTransitionPolicies(db as unknown as Db);
+    expect(policies.get("US")).toEqual({
+      carbonPrice: 4,
+      coalPhaseOut: 4,
+      cleanPowerStandard: 4,
+      mineralsRecycling: 3,
+    });
   });
 });

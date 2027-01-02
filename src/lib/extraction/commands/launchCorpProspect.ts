@@ -25,6 +25,9 @@ import {
 } from "@/lib/constants/prospecting";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
+import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { stateBudgetsCollection } from "@/lib/db/repositories/stateBudgets";
+import { resolveProspectCostMult } from "@/lib/turn/corporation/lawLeverLookups";
 
 export interface CorpProspectCosts {
   costAnchor: number;
@@ -49,7 +52,7 @@ export type LaunchCorpProspectResult =
 export async function launchCorpProspect(
   db: Db,
   corporation: Corporation,
-  args: { stateId: string; resource: ExtractableResource },
+  args: { stateId: string; resource: ExtractableResource; prospectCostMult?: number },
   turn: number,
   now: Date
 ): Promise<LaunchCorpProspectResult> {
@@ -61,7 +64,7 @@ export async function launchCorpProspect(
 async function launchInTransaction(
   db: Db,
   corporation: Corporation,
-  args: { stateId: string; resource: ExtractableResource },
+  args: { stateId: string; resource: ExtractableResource; prospectCostMult?: number },
   turn: number,
   now: Date
 ): Promise<LaunchCorpProspectResult> {
@@ -154,9 +157,26 @@ async function launchInTransaction(
     status: "succeeded",
   });
   // Energy transition worlds: a worked-out deposit costs more to survey from 2035.
-  const era = await getEraContext(db);
+  const [era, lawProspectMult] = await Promise.all([
+    getEraContext(db),
+    args.prospectCostMult !== undefined
+      ? Promise.resolve(
+          Number.isFinite(args.prospectCostMult)
+            ? Math.max(0.6, Math.min(1.6, args.prospectCostMult))
+            : 1
+        )
+      : Promise.all([
+          federalBudgetCollection(db).findOne({ countryId }, { projection: { lawLevers: 1 } }),
+          stateBudgetsCollection(db).findOne(
+            { _id: stateId, countryId },
+            { projection: { lawLevers: 1 } }
+          ),
+        ]).then(([fedBudget, stateBudget]) =>
+          resolveProspectCostMult(fedBudget?.lawLevers, stateBudget?.lawLevers)
+        ),
+  ]);
   const depletionMultiplier = depositProspectCostMultiplier(cap, resource, era);
-  const costAnchor = prospectCostAnchor(priorSuccessCount) * depletionMultiplier;
+  const costAnchor = prospectCostAnchor(priorSuccessCount) * depletionMultiplier * lawProspectMult;
   const fxRate = await getCorpFxRate(db, corporation);
   const costLocal = anchorToCorpLiquidCapital(costAnchor, corporation, fxRate);
   const currencyCode = resolveCorpLiquidCurrencyCode(corporation) ?? "USD";
@@ -230,7 +250,8 @@ async function launchInTransaction(
       costLocal,
       currencyCode,
       priorSuccessCount,
-      costMultiplier: prospectCostMultiplier(priorSuccessCount) * depletionMultiplier,
+      costMultiplier:
+        prospectCostMultiplier(priorSuccessCount) * depletionMultiplier * lawProspectMult,
     },
   };
 }

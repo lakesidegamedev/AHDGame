@@ -8,81 +8,8 @@ import { useWorldFlags } from "@/hooks/useWorldFlags";
 import { pushesValueUp } from "@/lib/utils/policyDirection";
 import { optionIntensity } from "@/lib/legislature/optionIntensity";
 import { MIRROR_CONTROLLED_METRIC_IDS } from "@/lib/metricEngine/fiscalMirror";
+import { getMetricDisplayLabel } from "@/lib/metrics/metricDisplayNames";
 import type { MetricCategoryId } from "@/lib/db/types/stateMetrics";
-
-// Metric display names for common metrics
-const METRIC_NAMES: Record<string, string> = {
-  unemploymentRate: "Unemployment",
-  medianIncome: "Income",
-  gdpGrowth: "GDP Growth",
-  povertyRate: "Poverty",
-  costOfLiving: "Cost of Living",
-  smallBusinessFormation: "Business Formation",
-  highSchoolGradRate: "HS Graduation",
-  testPerformance: "Test Scores",
-  educationSpending: "Ed. Spending",
-  literacyRate: "Literacy",
-  workforceSkill: "Workforce Skills",
-  uninsuredRate: "Uninsured",
-  affordabilityIndex: "Healthcare Costs",
-  physicianRate: "Physicians",
-  lifeExpectancy: "Life Expectancy",
-  preventableMortality: "Prev. Mortality",
-  publicHealthPreparedness: "Health Readiness",
-  roadCondition: "Roads",
-  broadbandAccess: "Broadband",
-  publicTransit: "Transit",
-  waterQuality: "Water Quality",
-  powerGridReliability: "Power Grid",
-  infrastructureInvestmentGap: "Infra. Gap",
-  crimeRate: "Crime",
-  violentCrimeRate: "Violent Crime",
-  policePerCapita: "Police",
-  incarcerationRate: "Incarceration",
-  emergencyResponse: "Emergency Response",
-  publicSafetyConfidence: "Safety Confidence",
-  // P6a axis metrics
-  civilLiberties: "Civil Liberties",
-  nationalPride: "National Pride",
-  militaryReadiness: "Military Readiness",
-  stateMediaControl: "State Media Control",
-  economicFreedom: "Economic Freedom",
-  regulatoryBurden: "Regulatory Burden",
-  firearmRights: "Firearm Rights",
-  borderSecurity: "Border Security",
-  airQuality: "Air Quality",
-  renewableEnergy: "Renewables",
-  carbonEmissions: "Emissions",
-  recyclingRate: "Recycling",
-  climateResilience: "Climate Readiness",
-  protectedLand: "Protected Land",
-  socialMobility: "Social Mobility",
-  incomeInequality: "Inequality",
-  homelessnessRate: "Homelessness",
-  foodInsecurity: "Food Insecurity",
-  civicParticipation: "Civic Engagement",
-  socialCohesion: "Social Cohesion",
-  governmentTransparency: "Transparency",
-  budgetBalance: "Budget Balance",
-  corruptionIndex: "Corruption",
-  voterTurnout: "Voter Turnout",
-  publicTrust: "Public Trust",
-  nhsWaitingTime: "NHS Waiting",
-  childPoverty: "Child Poverty",
-  recidivismRate: "Recidivism",
-  socialCareQuality: "Social Care",
-  mentalHealthAccess: "Mental Health Access",
-  universityEnrollment: "Uni. Enrollment",
-  gcseAttainment: "GCSE Attainment",
-  apprenticeshipRate: "Apprenticeships",
-  pressFreedom: "Press Freedom",
-  bbcTrust: "BBC Trust",
-  devolutionSatisfaction: "Devolution Approval",
-  housingAffordability: "Housing Pressure", // pressure index, lower better (P3d)
-  migrationRate: "Migration",
-  antiSocialBehaviourRate: "Anti-Social Behaviour",
-  knifeCrimeRate: "Knife Crime",
-};
 
 function ArrowIcon({ direction, major }: { direction: "up" | "down"; major: boolean }) {
   const d = direction === "up" ? "M5 15l7-7 7 7" : "M19 9l-7 7-7-7";
@@ -223,7 +150,7 @@ export function computeMetricEffects({
       const isMajor = Math.abs(delta) >= 0.04;
 
       metricEffects.push({
-        name: METRIC_NAMES[metricId] || metricId,
+        name: getMetricDisplayLabel(metricId),
         direction: goesUp ? "up" : "down",
         isGood,
         isMajor,
@@ -270,7 +197,7 @@ export function computeMetricEffects({
       const isMajor = Math.abs(target.weight) >= 0.6;
 
       metricEffects.push({
-        name: METRIC_NAMES[target.metricId] || target.metricId,
+        name: getMetricDisplayLabel(target.metricId),
         direction: goesUp ? "up" : "down",
         isGood,
         isMajor,
@@ -394,57 +321,83 @@ export function PolicyEffectIndicators({
     return null;
   }
 
+  const metricGains = metricEffects.filter((effect) => !effect.inactive && effect.isGood);
+  const metricTradeoffs = metricEffects.filter((effect) => !effect.inactive && !effect.isGood);
+  const metricInactive = metricEffects.filter((effect) => effect.inactive);
+
   return (
-    <div className="mt-2 pt-2 border-t border-card-border/30 space-y-2">
+    <div className="mt-2 space-y-2 border-t border-card-border/40 pt-2">
       {/* Metric Effects */}
       {metricEffects.length > 0 && (
-        <div className="flex flex-wrap gap-x-3 gap-y-1">
-          <span className="text-body-sm font-medium text-muted w-full mb-0.5">Metric effects</span>
-          {metricEffects.map(({ name, direction, isGood, isMajor, inactive }) =>
-            inactive ? (
-              <span
-                key={name}
-                className="inline-flex items-center gap-0.5 text-body-sm text-muted/60 line-through"
-                title="Not tracked in this era"
-              >
-                {name} — Not tracked in this era
-              </span>
-            ) : (
-              <span
-                key={name}
-                className={`inline-flex items-center gap-0.5 text-body-sm ${
-                  isGood ? "text-success" : "text-error"
-                }`}
-              >
-                <ArrowIcon direction={direction} major={isMajor} />
-                {name}
-              </span>
-            )
+        <div className="space-y-1.5 rounded-lg border border-card-border/60 bg-background/50 p-2.5">
+          <div className="text-body-sm font-medium text-foreground">Metric effects</div>
+          {metricGains.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-body-sm font-medium text-muted">Gains:</span>
+              {metricGains.map(({ name, direction, isMajor }) => (
+                <span
+                  key={name}
+                  className="inline-flex items-center gap-1 rounded-full border border-success/40 bg-success/10 px-2 py-0.5 text-body-sm font-medium text-success"
+                >
+                  <ArrowIcon direction={direction} major={isMajor} />
+                  {name}
+                </span>
+              ))}
+            </div>
+          )}
+          {metricTradeoffs.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-body-sm font-medium text-muted">Trade-offs:</span>
+              {metricTradeoffs.map(({ name, direction, isMajor }) => (
+                <span
+                  key={name}
+                  className="inline-flex items-center gap-1 rounded-full border border-error/40 bg-error/10 px-2 py-0.5 text-body-sm font-medium text-error"
+                >
+                  <ArrowIcon direction={direction} major={isMajor} />
+                  {name}
+                </span>
+              ))}
+            </div>
+          )}
+          {metricInactive.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {metricInactive.map(({ name }) => (
+                <span
+                  key={name}
+                  className="inline-flex items-center rounded-full border border-card-border bg-card-muted px-2 py-0.5 text-body-sm text-muted line-through"
+                  title="Not tracked in this era"
+                >
+                  {name}: not tracked in this era
+                </span>
+              ))}
+            </div>
           )}
         </div>
       )}
 
       {/* Voter group approvals */}
       {approvalEffects.length > 0 && (
-        <div className="flex flex-wrap gap-x-3 gap-y-1">
-          <span className="text-body-sm font-medium text-muted w-full mb-0.5">
-            Voter group approvals
-          </span>
-          <span className="text-body-sm text-muted w-full mb-0.5">
-            Aye votes take full impact on passage; Nay votes take the inverse at 50% weight
-            (Abstain: no change).
-          </span>
-          {approvalEffects.map(({ name, direction, isGood, isMajor }) => (
-            <span
-              key={name}
-              className={`inline-flex items-center gap-0.5 text-body-sm ${
-                isGood ? "text-success" : "text-error"
-              }`}
-            >
-              <ArrowIcon direction={direction} major={isMajor} />
-              {name}
-            </span>
-          ))}
+        <div className="space-y-1.5 rounded-lg border border-card-border/60 bg-background/50 p-2.5">
+          <div className="text-body-sm font-medium text-foreground">Voter group approvals</div>
+          <p className="text-body-sm text-muted">
+            For votes take full impact on passage; Against votes take the opposite impact at 50%
+            weight (Abstain: no change).
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {approvalEffects.map(({ name, direction, isGood, isMajor }) => (
+              <span
+                key={name}
+                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-body-sm font-medium ${
+                  isGood
+                    ? "border-success/40 bg-success/10 text-success"
+                    : "border-error/40 bg-error/10 text-error"
+                }`}
+              >
+                <ArrowIcon direction={direction} major={isMajor} />
+                {name}
+              </span>
+            ))}
+          </div>
         </div>
       )}
     </div>

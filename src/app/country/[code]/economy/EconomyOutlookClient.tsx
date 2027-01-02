@@ -1,11 +1,17 @@
 "use client";
 
-import { useGameEvents } from "@/hooks/useGameEvents";
-
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import BackButton from "@/components/BackButton";
-import { Skeleton } from "@/components/ui/Skeleton";
+import {
+  DenseSection,
+  KVList,
+  KVRow,
+  Skeleton,
+  WhyThisMoved,
+  type DeltaReason,
+} from "@/components/ui";
+import { useGameEvents } from "@/hooks/useGameEvents";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { COUNTRY_REGION_LABELS } from "@/lib/country/countryRegionLabels";
@@ -18,6 +24,7 @@ import type { CountryEconomyOutlook } from "@/lib/economy/queries/countryEconomy
 import { formatCurrencyCompactChip } from "@/lib/utils/formattersCore";
 import { EconomyMasthead } from "@/components/economy/EconomyMasthead";
 import { PulseStrip } from "@/components/economy/PulseStrip";
+
 const NationalSectorBoard = dynamic(
   () => import("@/components/economy/NationalSectorBoard").then((m) => m.NationalSectorBoard),
   { loading: () => <Skeleton className="h-64 w-full rounded-xl" /> }
@@ -34,7 +41,7 @@ const MarketsStrip = dynamic(
 );
 
 // Planned-economy metrics render only for command economies and sit below the
-// fold, so the panel (and its commodity and SOE tables) loads with its section.
+// fold, so the panel loads with its section.
 const PlannedEconomyPanel = dynamic(
   () => import("@/components/economy/PlannedEconomyPanel").then((m) => m.PlannedEconomyPanel),
   { ssr: false }
@@ -47,6 +54,71 @@ const NationalHistoryPanel = dynamic(
 );
 
 const ECONOMY_FETCH_TIMEOUT_MS = 20_000;
+
+function buildEconomyDrivers(data: CountryEconomyOutlook): DeltaReason[] {
+  const reasons: DeltaReason[] = [];
+
+  let weightedGrowth = 0;
+  let totalWeight = 0;
+  for (const sector of data.sectorMix) {
+    if (
+      typeof sector.avgGrowth === "number" &&
+      Number.isFinite(sector.avgGrowth) &&
+      sector.totalMarketAnchor > 0
+    ) {
+      weightedGrowth += sector.avgGrowth * sector.totalMarketAnchor;
+      totalWeight += sector.totalMarketAnchor;
+    }
+  }
+  if (totalWeight > 0) {
+    const avgSectorGrowth = weightedGrowth / totalWeight;
+    reasons.push({
+      label: "Business output",
+      delta: avgSectorGrowth,
+      detail: "Weighted corporate sector growth.",
+    });
+  }
+
+  if (data.realEconomy.tradeGrowth != null) {
+    reasons.push({
+      label: "Trade flows",
+      delta: data.realEconomy.tradeGrowth,
+      detail: "Annual import/export pace.",
+    });
+  }
+
+  if (data.realEconomy.wageGrowth != null) {
+    reasons.push({
+      label: "Wage growth",
+      delta: data.realEconomy.wageGrowth,
+      detail: "Annual wage trend.",
+    });
+  }
+
+  if (data.pulse.inflation.value != null) {
+    const inflationGap = data.pulse.inflation.value - data.pulse.inflation.target;
+    if (Math.abs(inflationGap) >= 0.5) {
+      reasons.push({
+        label: inflationGap > 0 ? "Above-target inflation" : "Below-target inflation",
+        delta: -inflationGap,
+        detail: `${data.pulse.inflation.value.toFixed(1)}% vs ${data.pulse.inflation.target.toFixed(1)}% target.`,
+      });
+    }
+  }
+
+  if (data.pulse.primeRate.value != null) {
+    const rateStance = data.pulse.primeRate.neutral - data.pulse.primeRate.value;
+    if (Math.abs(rateStance) >= 0.25) {
+      reasons.push({
+        label: rateStance > 0 ? "Stimulative borrowing rates" : "Tight borrowing rates",
+        delta: rateStance,
+        detail: `${data.pulse.primeRate.value.toFixed(1)}% vs ${data.pulse.primeRate.neutral.toFixed(1)}% neutral.`,
+      });
+    }
+  }
+
+  return reasons;
+}
 
 export function EconomyOutlookClient({
   countryId,
@@ -107,6 +179,7 @@ export function EconomyOutlookClient({
         unemploymentTrend: data.realEconomy.unemployment.trend,
       })
     : null;
+  const economyDrivers = data ? buildEconomyDrivers(data) : [];
 
   return (
     <div className="min-h-screen bg-background pb-16">
@@ -143,6 +216,16 @@ export function EconomyOutlookClient({
               strip={<PulseStrip countryId={countryId} pulse={data.pulse} />}
             />
 
+            {data.pulse.gdpGrowth.value != null && economyDrivers.length > 0 && (
+              <WhyThisMoved
+                title="Why the economy moved"
+                summary={outlook?.reasoning ?? undefined}
+                totalDelta={data.pulse.gdpGrowth.value}
+                unit="%"
+                reasons={economyDrivers}
+              />
+            )}
+
             {/* Section heading for the outline; the panels below carry their own titles. */}
             <h2 className="sr-only">Economic indicators</h2>
             <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
@@ -169,58 +252,46 @@ export function EconomyOutlookClient({
                 <MarketsStrip countryId={countryId} markets={data.markets} />
                 {data.stateOwnership.status.tier !== "none" && (
                   <div className="rounded-xl border border-card-border bg-card px-5 py-4">
-                    <div className="flex items-baseline justify-between gap-3">
-                      <h3 className="text-body-lg font-bold text-foreground">
-                        State ownership concentration
-                      </h3>
-                      <span
-                        className={`text-heading font-bold tabular-nums ${
-                          data.stateOwnership.status.tier === "high"
-                            ? "text-error"
-                            : data.stateOwnership.status.tier === "elevated"
-                              ? "text-warning"
-                              : "text-foreground"
-                        }`}
-                      >
-                        {Math.round(data.stateOwnership.concentration)}%
-                      </span>
-                    </div>
-                    <div className="mt-1 text-body-sm font-semibold text-muted">
-                      {data.stateOwnership.status.label} concentration of corporate revenue
-                    </div>
-                    <p className="mt-2 text-body-sm leading-snug text-muted">
-                      {data.stateOwnership.status.note}
-                    </p>
-                    <details className="mt-2 text-body-sm text-muted">
-                      <summary className="cursor-pointer font-medium hover:text-foreground">
-                        How this differs from sector tiles
-                      </summary>
-                      <p className="mt-1 leading-snug">
-                        This is the share of corporate revenue earned by state-owned companies. The
-                        sector tiles show the corporate-owned share of each market, which is a
-                        different measure.
+                    <DenseSection
+                      title="State ownership concentration"
+                      help="This is the share of corporate revenue earned by state-owned companies. The sector tiles show the corporate-owned share of each market, which is a different measure."
+                    >
+                      <KVList>
+                        <KVRow
+                          label="State-owned corporate revenue"
+                          lead
+                          value={`${Math.round(data.stateOwnership.concentration)}%`}
+                          hint={data.stateOwnership.status.label}
+                          accent={
+                            data.stateOwnership.status.tier === "high"
+                              ? "error"
+                              : data.stateOwnership.status.tier === "elevated"
+                                ? "warning"
+                                : undefined
+                          }
+                        />
+                      </KVList>
+                      <p className="mt-2 text-body-sm leading-snug text-muted">
+                        {data.stateOwnership.status.note}
                       </p>
-                    </details>
+                    </DenseSection>
                   </div>
                 )}
               </div>
               <div className="rounded-xl border border-card-border bg-card px-5 py-4 lg:col-span-7">
-                <div className="flex items-baseline justify-between gap-3">
-                  <h3 className="text-body-lg font-bold text-foreground">
-                    Sector mix <span className="font-normal text-muted">· national</span>
-                  </h3>
-                  <span className="text-body-sm text-muted">
-                    aggregated across {regionLabelPlural.toLowerCase()} · tile links to largest
-                    market
-                  </span>
-                </div>
-                <div className="mt-3">
-                  <NationalSectorBoard
-                    countryId={countryId}
-                    sectorMix={data.sectorMix}
-                    formatMarket={(v) => formatAmountChipIn(v, homeCurrency)}
-                  />
-                </div>
+                <DenseSection
+                  title="Sector mix"
+                  meta={`national · aggregated across ${regionLabelPlural.toLowerCase()}`}
+                  help="Each tile shows the daily national market size and corporate-owned share. Select a tile to open its largest regional market."
+                >
+                  <div className="mt-2">
+                    <NationalSectorBoard
+                      countryId={countryId}
+                      sectorMix={data.sectorMix}
+                      formatMarket={(v) => formatAmountChipIn(v, homeCurrency)}
+                    />
+                  </div>
+                </DenseSection>
               </div>
             </div>
 

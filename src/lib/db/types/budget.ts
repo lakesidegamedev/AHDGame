@@ -91,12 +91,20 @@ export interface FederalBudgetSnapshot {
 
 export interface StateRevenue {
   incomeTax: number;
+  /** Realized state capital gains tax revenue (broken out from incomeTax when tiered rates apply). */
+  capitalGainsTax?: number;
   salesTax: number;
   /** Tax collected from corps HQ'd in the same country as this state. */
   domesticCorporateTax: number;
   /** Tax collected from corps HQ'd outside this state's country. */
   foreignCorporateTax: number;
   propertyTax: number;
+  /** State excise and motor-fuel tax revenue. */
+  exciseTax?: number;
+  /** State severance and natural-resource extraction tax revenue. */
+  severanceTax?: number;
+  /** State inheritance and estate tax revenue. */
+  estateTax?: number;
   /**
    * DE Gewerbesteuer revenue at the Land level: `domesticCorporateProfits × 0.035 × tradeTax / 100`,
    * where tradeTax is the Hebesatz and 0.035 is the federally-fixed Steuermesszahl.
@@ -131,6 +139,12 @@ export interface StateTaxRates {
   /** Rate applied to corps HQ'd outside this state's country. */
   foreignCorporateTax: number;
   propertyTax: number;
+  /** State excise and motor-fuel tax rate (%). */
+  exciseTax?: number;
+  /** State severance and resource extraction tax rate (%). */
+  severanceTax?: number;
+  /** State estate and inheritance tax rate (%). */
+  estateTax?: number;
   /**
    * DE Gewerbesteuer-Hebesatz at the Land level (200-600 typical).
    * NOT the effective rate: the engine multiplies by 0.035 (Steuermesszahl).
@@ -156,6 +170,12 @@ export interface StateTaxBases {
   /** State corporate profits from corps HQ'd outside this state's country. */
   foreignCorporateProfits: number;
   propertyValue: number; // Total assessed property value
+  /** State excisable goods and motor-fuel base. */
+  excisableGoods?: number;
+  /** State extraction and energy output subject to severance tax. */
+  extractionValue?: number;
+  /** State intergenerational wealth transfers subject to estate tax. */
+  estateValue?: number;
 }
 
 export interface StateSpending {
@@ -222,6 +242,12 @@ export interface StateBudget {
   balance: number;
   surplus: number;
   stateGdp: number; // State GDP for reference
+  /** State-level mechanical law levers phased in from enacted regional law families. */
+  lawLevers?: import("@/lib/resetLegislation/rules/lawLevers").LawLevers & { turn: number };
+  /** State-level labor relations bias (-50 right-to-work to +50 collective bargaining). */
+  unionLawBias?: number;
+  /** Optional state statutory minimum-wage Kaitz ratio override (0..1). */
+  minimumWageKaitzRatio?: number;
   updatedAt: Date;
 }
 

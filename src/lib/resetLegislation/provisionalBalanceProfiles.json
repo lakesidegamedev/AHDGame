@@ -74,7 +74,7 @@
   {
     "familyId": "L08",
     "status": "provisional-design-only",
-    "baseCostFractionOfGdp": 6e-5,
+    "baseCostFractionOfGdp": 0.00006,
     "allocationFactors": [1.4, 1.1, 1, 0.9, 0.8],
     "primaryResponse": [0.19, 0.3, 0.43, 0.64, 0.76],
     "secondaryResponseFactors": [0.9, 0.85, 0.75, 0.65, 0.5],
@@ -97,7 +97,10 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.0012,
     "allocationFactors": [3, 1.45, 1.2, 0.8, 0.47],
-    "primaryResponse": [0.88, 0.68, 0.59, 0.44, 0.32],
+    "primaryResponse": [0.86, 0.7, 0.56, 0.44, 0.32],
+    "perMetricResponses": {
+      "12": [0.5, 0.56, 0.6, 0.72, 0.82]
+    },
     "secondaryResponseFactors": [0.8, 0.78, 0.85, 0.7, 0.5],
     "responseMeaning": "illustrative normalized response, not approved game balance"
   },
@@ -125,6 +128,9 @@
     "baseCostFractionOfGdp": 0.0008,
     "allocationFactors": [2.85, 1.4, 1.13, 0.73, 0.35],
     "primaryResponse": [0.82, 0.71, 0.6, 0.49, 0.38],
+    "perMetricResponses": {
+      "13": [0.76, 0.66, 0.58, 0.7, 0.78]
+    },
     "secondaryResponseFactors": [0.72, 0.76, 0.8, 0.72, 0.45],
     "responseMeaning": "illustrative normalized response, not approved game balance"
   },
@@ -160,9 +166,13 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.001,
     "allocationFactors": [2.7, 1.4, 1.05, 0.64, 0.36],
-    "primaryResponse": [0.83, 0.59, 0.53, 0.47, 0.29],
+    "primaryResponse": [0.84, 0.68, 0.56, 0.44, 0.3],
     "secondaryResponseFactors": [0.75, 0.75, 0.85, 0.65, 0.42],
-    "responseMeaning": "illustrative normalized response, not approved game balance"
+    "responseMeaning": "illustrative normalized response, not approved game balance",
+    "linkedResponses": {
+      "15": [0.4, 0.48, 0.58, 0.7, 0.82],
+      "18": [0.38, 0.48, 0.58, 0.72, 0.84]
+    }
   },
   {
     "familyId": "L18",
@@ -170,8 +180,14 @@
     "baseCostFractionOfGdp": 0.0014,
     "allocationFactors": [3.2, 1.5, 1.18, 0.83, 0.55],
     "primaryResponse": [0.83, 0.72, 0.61, 0.5, 0.39],
+    "perMetricResponses": {
+      "18": [0.38, 0.48, 0.58, 0.72, 0.86]
+    },
     "secondaryResponseFactors": [0.82, 0.82, 0.75, 0.65, 0.5],
-    "responseMeaning": "illustrative normalized response, not approved game balance"
+    "responseMeaning": "illustrative normalized response, not approved game balance",
+    "linkedResponses": {
+      "15": [0.4, 0.48, 0.58, 0.68, 0.8]
+    }
   },
   {
     "familyId": "L19",
@@ -207,7 +223,10 @@
     "allocationFactors": [3.2, 1.65, 1.05, 0.58, 0.24],
     "primaryResponse": [0.52, 0.62, 0.72, 0.82, 0.92],
     "secondaryResponseFactors": [0.55, 0.62, 0.72, 0.75, 0.7],
-    "responseMeaning": "illustrative normalized response, not approved game balance"
+    "responseMeaning": "illustrative normalized response, not approved game balance",
+    "linkedResponses": {
+      "41": [0.86, 0.72, 0.58, 0.44, 0.3]
+    }
   },
   {
     "familyId": "L23",
@@ -234,14 +253,17 @@
     "allocationFactors": [3, 1.43, 1.08, 0.7, 0.4],
     "primaryResponse": [0.89, 0.69, 0.6, 0.54, 0.3],
     "secondaryResponseFactors": [0.55, 0.69, 0.7, 0.7, 0.4],
-    "responseMeaning": "illustrative normalized response, not approved game balance"
+    "responseMeaning": "illustrative normalized response, not approved game balance",
+    "linkedResponses": {
+      "40": [0.76, 0.64, 0.52, 0.4, 0.28]
+    }
   },
   {
     "familyId": "L26",
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.0009,
     "allocationFactors": [3, 1.43, 1.1, 0.67, 0.37],
-    "primaryResponse": [0.86, 0.67, 0.58, 0.47, 0.35],
+    "primaryResponse": [0.86, 0.74, 0.62, 0.54, 0.44],
     "secondaryResponseFactors": [0.75, 0.76, 0.8, 0.6, 0.45],
     "responseMeaning": "illustrative normalized response, not approved game balance"
   },
@@ -250,7 +272,10 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.0007,
     "allocationFactors": [3.15, 1.5, 1.12, 0.7, 0.3],
-    "primaryResponse": [0.91, 0.66, 0.6, 0.5, 0.28],
+    "primaryResponse": [0.84, 0.7, 0.58, 0.44, 0.3],
+    "perMetricResponses": {
+      "28": [0.82, 0.68, 0.6, 0.7, 0.76]
+    },
     "secondaryResponseFactors": [0.8, 0.85, 0.75, 0.62, 0.35],
     "responseMeaning": "illustrative normalized response, not approved game balance"
   },
@@ -259,7 +284,10 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.0009,
     "allocationFactors": [3.2, 1.47, 1.12, 0.69, 0.44],
-    "primaryResponse": [0.91, 0.66, 0.6, 0.52, 0.32],
+    "primaryResponse": [0.82, 0.7, 0.58, 0.46, 0.34],
+    "perMetricResponses": {
+      "29": [0.84, 0.72, 0.6, 0.68, 0.74]
+    },
     "secondaryResponseFactors": [0.85, 0.8, 0.8, 0.65, 0.38],
     "responseMeaning": "illustrative normalized response, not approved game balance"
   },
@@ -270,7 +298,10 @@
     "allocationFactors": [3.15, 1.42, 1.07, 0.75, 0.39],
     "primaryResponse": [0.88, 0.71, 0.63, 0.54, 0.35],
     "secondaryResponseFactors": [0.72, 0.71, 0.75, 0.55, 0.3],
-    "responseMeaning": "illustrative normalized response, not approved game balance"
+    "responseMeaning": "illustrative normalized response, not approved game balance",
+    "linkedResponses": {
+      "40": [0.74, 0.62, 0.52, 0.42, 0.32]
+    }
   },
   {
     "familyId": "L30",
@@ -278,6 +309,11 @@
     "baseCostFractionOfGdp": 0.0012,
     "allocationFactors": [3, 1.4, 1.12, 0.62, 0.35],
     "primaryResponse": [0.49, 0.59, 0.69, 0.79, 0.89],
+    "perMetricResponses": {
+      "36": [0.88, 0.68, 0.54, 0.36, 0.2],
+      "37": [0.92, 0.72, 0.56, 0.38, 0.22],
+      "58": [0.3, 0.45, 0.6, 0.76, 0.9]
+    },
     "secondaryResponseFactors": [0.7, 0.68, 0.75, 0.55, 0.25],
     "responseMeaning": "illustrative normalized response, not approved game balance"
   },
@@ -314,17 +350,33 @@
     "baseCostFractionOfGdp": 0.00085,
     "allocationFactors": [2.8, 1.4, 1.15, 0.8, 0.58],
     "primaryResponse": [0.82, 0.73, 0.64, 0.55, 0.46],
+    "perMetricResponses": {
+      "31": [0.36, 0.48, 0.58, 0.74, 0.88],
+      "32": [0.34, 0.46, 0.58, 0.74, 0.88]
+    },
     "secondaryResponseFactors": [0.8, 0.82, 0.75, 0.65, 0.48],
-    "responseMeaning": "illustrative normalized response, not approved game balance"
+    "responseMeaning": "illustrative normalized response, not approved game balance",
+    "linkedResponses": {
+      "50": [0.8, 0.68, 0.56, 0.42, 0.28]
+    }
   },
   {
     "familyId": "L35",
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.00065,
     "allocationFactors": [2.7, 1.4, 1.1, 0.69, 0.42],
-    "primaryResponse": [0.86, 0.71, 0.62, 0.44, 0.34],
+    "primaryResponse": [0.86, 0.72, 0.58, 0.42, 0.28],
+    "perMetricResponses": {
+      "31": [0.36, 0.48, 0.58, 0.74, 0.88],
+      "32": [0.34, 0.46, 0.58, 0.74, 0.88],
+      "33": [0.86, 0.72, 0.58, 0.42, 0.28],
+      "34": [0.86, 0.72, 0.58, 0.42, 0.28]
+    },
     "secondaryResponseFactors": [0.78, 0.78, 0.75, 0.6, 0.45],
-    "responseMeaning": "illustrative normalized response, not approved game balance"
+    "responseMeaning": "illustrative normalized response, not approved game balance",
+    "linkedResponses": {
+      "50": [0.8, 0.68, 0.56, 0.42, 0.28]
+    }
   },
   {
     "familyId": "L36",
@@ -340,9 +392,16 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.00014,
     "allocationFactors": [2.15, 1.42, 1, 0.86, 1.2],
-    "primaryResponse": [0.35, 0.44, 0.5, 0.65, 0.8],
+    "primaryResponse": [0.76, 0.62, 0.5, 0.38, 0.26],
+    "perMetricResponses": {
+      "19": [0.76, 0.62, 0.5, 0.38, 0.26],
+      "31": [0.78, 0.64, 0.5, 0.36, 0.24]
+    },
     "secondaryResponseFactors": [0.65, 0.72, 0.8, 0.73, 0.58],
-    "responseMeaning": "legal access only; safety and health outcomes unscored"
+    "responseMeaning": "safety and personal-liberty tradeoff; other outcomes unscored",
+    "linkedResponses": {
+      "50": [0.28, 0.42, 0.54, 0.7, 0.86]
+    }
   },
   {
     "familyId": "L37",
@@ -477,9 +536,9 @@
     "familyId": "L48",
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.003,
-    "allocationFactors": [3.1, 1.52, 1.17, 0.83, 0.47],
-    "primaryResponse": [0.82, 0.72, 0.61, 0.55, 0.31],
-    "secondaryResponseFactors": [0.6, 0.67, 0.7, 0.7, 0.5],
+    "allocationFactors": [0.47, 0.83, 1.17, 1.52, 3.1],
+    "primaryResponse": [0.31, 0.55, 0.61, 0.72, 0.82],
+    "secondaryResponseFactors": [0.5, 0.7, 0.7, 0.67, 0.6],
     "responseMeaning": "illustrative normalized response, not approved game balance"
   },
   {
@@ -498,7 +557,10 @@
     "allocationFactors": [2, 1.5, 1, 0.7, 0.4],
     "primaryResponse": [0.7, 0.62, 0.52, 0.45, 0.32],
     "secondaryResponseFactors": [0.7, 0.7, 0.7, 0.65, 0.55],
-    "responseMeaning": "funds the foreign ministry account; trade-balance response is illustrative, not approved game balance"
+    "responseMeaning": "funds the foreign ministry account; diplomatic alliances and trade missions support strategic supply security and export freight",
+    "linkedResponses": {
+      "58": [0.76, 0.65, 0.54, 0.42, 0.3]
+    }
   },
   {
     "familyId": "L55",
@@ -526,5 +588,480 @@
     "primaryResponse": [0.72, 0.64, 0.55, 0.48, 0.35],
     "secondaryResponseFactors": [0.7, 0.7, 0.7, 0.65, 0.55],
     "responseMeaning": "funds the veterans account; mental-health access response is illustrative, not approved game balance"
+  },
+  {
+    "familyId": "L58",
+    "status": "provisional-design-only",
+    "baseCostFractionOfGdp": 0.00025,
+    "allocationFactors": [1.8, 1.3, 1, 0.7, 0.45],
+    "primaryResponse": [0.82, 0.68, 0.54, 0.4, 0.26],
+    "perMetricResponses": {
+      "44": [0.84, 0.7, 0.56, 0.42, 0.28],
+      "04": [0.82, 0.68, 0.54, 0.4, 0.26]
+    },
+    "secondaryResponseFactors": [0.75, 0.78, 0.8, 0.7, 0.5],
+    "responseMeaning": "illustrative normalized response paired with unionLawBias lever"
+  },
+  {
+    "familyId": "L59",
+    "status": "provisional-design-only",
+    "baseCostFractionOfGdp": 0.0003,
+    "allocationFactors": [2.1, 1.4, 1, 0.65, 0.35],
+    "primaryResponse": [0.82, 0.68, 0.56, 0.44, 0.3],
+    "perMetricResponses": {
+      "15": [0.32, 0.44, 0.56, 0.72, 0.86],
+      "35": [0.84, 0.7, 0.56, 0.42, 0.28],
+      "38": [0.82, 0.68, 0.56, 0.44, 0.3]
+    },
+    "secondaryResponseFactors": [0.75, 0.78, 0.8, 0.72, 0.55],
+    "responseMeaning": "illustrative normalized response paired with capexBuildCostMult and regulatoryCostPp levers"
+  },
+  {
+    "familyId": "L60",
+    "status": "provisional-design-only",
+    "baseCostFractionOfGdp": 0.00018,
+    "allocationFactors": [1.7, 1.25, 1, 0.75, 0.5],
+    "primaryResponse": [0.8, 0.66, 0.54, 0.42, 0.28],
+    "perMetricResponses": {
+      "17": [0.34, 0.46, 0.58, 0.72, 0.84],
+      "50": [0.82, 0.68, 0.56, 0.42, 0.28]
+    },
+    "secondaryResponseFactors": [0.72, 0.76, 0.8, 0.72, 0.55],
+    "responseMeaning": "illustrative normalized response paired with regulatoryCostPp lever"
+  },
+  {
+    "familyId": "L61",
+    "status": "provisional-design-only",
+    "baseCostFractionOfGdp": 0.00022,
+    "allocationFactors": [1.9, 1.35, 1, 0.65, 0.38],
+    "primaryResponse": [0.76, 0.64, 0.52, 0.4, 0.28],
+    "perMetricResponses": {
+      "13": [0.82, 0.68, 0.56, 0.44, 0.32],
+      "40": [0.34, 0.46, 0.58, 0.72, 0.86],
+      "04": [0.76, 0.64, 0.52, 0.4, 0.28]
+    },
+    "secondaryResponseFactors": [0.74, 0.78, 0.8, 0.72, 0.52],
+    "responseMeaning": "illustrative normalized response paired with regulatoryCostPp lever"
+  },
+  {
+    "familyId": "L62",
+    "status": "provisional-design-only",
+    "baseCostFractionOfGdp": 0.00024,
+    "allocationFactors": [2, 1.4, 1, 0.68, 0.4],
+    "primaryResponse": [0.82, 0.68, 0.56, 0.42, 0.28],
+    "perMetricResponses": {
+      "15": [0.3, 0.44, 0.58, 0.74, 0.88],
+      "50": [0.84, 0.7, 0.56, 0.42, 0.28],
+      "53": [0.82, 0.68, 0.56, 0.42, 0.28]
+    },
+    "secondaryResponseFactors": [0.74, 0.78, 0.8, 0.74, 0.58],
+    "responseMeaning": "illustrative normalized response paired with regulatoryCostPp lever"
+  },
+  {
+    "familyId": "L63",
+    "status": "provisional-design-only",
+    "baseCostFractionOfGdp": 0.00035,
+    "allocationFactors": [2.1, 1.4, 1, 0.68, 0.42],
+    "primaryResponse": [0.84, 0.7, 0.55, 0.39, 0.23],
+    "perMetricResponses": {
+      "36": [0.86, 0.7, 0.54, 0.38, 0.22],
+      "39": [0.84, 0.7, 0.56, 0.4, 0.24],
+      "58": [0.28, 0.42, 0.58, 0.74, 0.88]
+    },
+    "secondaryResponseFactors": [0.72, 0.76, 0.8, 0.72, 0.55],
+    "responseMeaning": "illustrative normalized response paired with energyCostMult lever"
+  },
+  {
+    "familyId": "L64",
+    "status": "provisional-design-only",
+    "baseCostFractionOfGdp": 0.0004,
+    "allocationFactors": [2.2, 1.45, 1, 0.64, 0.34],
+    "primaryResponse": [0.84, 0.7, 0.56, 0.42, 0.28],
+    "perMetricResponses": {
+      "24": [0.42, 0.5, 0.58, 0.7, 0.82],
+      "25": [0.3, 0.44, 0.58, 0.74, 0.88],
+      "41": [0.84, 0.7, 0.56, 0.42, 0.28]
+    },
+    "secondaryResponseFactors": [0.72, 0.76, 0.8, 0.74, 0.56],
+    "responseMeaning": "illustrative normalized response paired with capexBuildCostMult lever"
+  },
+  {
+    "familyId": "L65",
+    "status": "provisional-design-only",
+    "baseCostFractionOfGdp": 0.0002,
+    "allocationFactors": [2.2, 1.4, 1, 0.65, 0.35],
+    "primaryResponse": [0.82, 0.68, 0.55, 0.41, 0.28],
+    "perMetricResponses": {
+      "47": [0.84, 0.7, 0.56, 0.42, 0.28],
+      "48": [0.82, 0.68, 0.56, 0.42, 0.28],
+      "04": [0.78, 0.64, 0.52, 0.4, 0.28]
+    },
+    "secondaryResponseFactors": [0.75, 0.78, 0.8, 0.72, 0.54],
+    "responseMeaning": "illustrative normalized response paired with regulatoryCostPp lever",
+    "linkedResponses": {
+      "15": [0.34, 0.46, 0.58, 0.7, 0.82]
+    }
+  },
+  {
+    "familyId": "L66",
+    "status": "provisional-design-only",
+    "baseCostFractionOfGdp": 0.00065,
+    "allocationFactors": [2.5, 1.5, 1, 0.62, 0.35],
+    "primaryResponse": [0.82, 0.68, 0.56, 0.43, 0.3],
+    "perMetricResponses": {
+      "13": [0.84, 0.7, 0.56, 0.44, 0.32],
+      "15": [0.42, 0.52, 0.6, 0.72, 0.84],
+      "40": [0.82, 0.68, 0.56, 0.42, 0.28]
+    },
+    "secondaryResponseFactors": [0.74, 0.78, 0.8, 0.72, 0.54],
+    "responseMeaning": "illustrative normalized response paired with capexBuildCostMult lever"
+  },
+  {
+    "familyId": "L67",
+    "status": "provisional-design-only",
+    "baseCostFractionOfGdp": 0.0012,
+    "allocationFactors": [2.4, 1.45, 1, 0.7, 0.45],
+    "primaryResponse": [0.86, 0.72, 0.58, 0.44, 0.3],
+    "perMetricResponses": {
+      "42": [0.86, 0.72, 0.58, 0.44, 0.3],
+      "03": [0.84, 0.7, 0.56, 0.42, 0.28]
+    },
+    "secondaryResponseFactors": [0.75, 0.78, 0.8, 0.72, 0.52],
+    "responseMeaning": "illustrative normalized response paired with sovereignSpreadBps lever"
+  },
+  {
+    "familyId": "L68",
+    "status": "provisional-design-only",
+    "baseCostFractionOfGdp": 0.0002,
+    "allocationFactors": [2.1, 1.4, 1, 0.68, 0.4],
+    "primaryResponse": [0.84, 0.7, 0.56, 0.42, 0.28],
+    "perMetricResponses": {
+      "47": [0.84, 0.7, 0.56, 0.42, 0.28],
+      "48": [0.82, 0.68, 0.56, 0.42, 0.28]
+    },
+    "secondaryResponseFactors": [0.74, 0.78, 0.8, 0.72, 0.54],
+    "responseMeaning": "illustrative normalized response paired with bankCapitalOffsetPp lever"
+  },
+  {
+    "familyId": "L69",
+    "status": "provisional-design-only",
+    "baseCostFractionOfGdp": 0.00022,
+    "allocationFactors": [2.2, 1.45, 1, 0.65, 0.38],
+    "primaryResponse": [0.82, 0.68, 0.54, 0.4, 0.26],
+    "perMetricResponses": {
+      "04": [0.82, 0.68, 0.54, 0.4, 0.26]
+    },
+    "secondaryResponseFactors": [0.74, 0.78, 0.8, 0.7, 0.52],
+    "responseMeaning": "illustrative normalized response paired with depositInsuranceMult and lendingCapOffsetPp levers"
+  },
+  {
+    "familyId": "L70",
+    "status": "provisional-design-only",
+    "baseCostFractionOfGdp": 0.00015,
+    "allocationFactors": [1.5, 1.2, 1, 0.85, 0.7],
+    "primaryResponse": [0.3, 0.44, 0.58, 0.72, 0.86],
+    "secondaryResponseFactors": [0.72, 0.76, 0.8, 0.76, 0.68],
+    "responseMeaning": "illustrative normalized response paired with cbInflationWeightMult and sovereignSpreadBps levers",
+    "linkedResponses": {
+      "47": [0.3, 0.44, 0.58, 0.72, 0.86]
+    }
+  },
+  {
+    "familyId": "L71",
+    "status": "provisional-design-only",
+    "baseCostFractionOfGdp": 0.00018,
+    "allocationFactors": [1.9, 1.35, 1, 0.72, 0.48],
+    "primaryResponse": [0.82, 0.68, 0.56, 0.42, 0.28],
+    "perMetricResponses": {
+      "40": [0.82, 0.68, 0.56, 0.42, 0.28],
+      "04": [0.8, 0.66, 0.54, 0.4, 0.26]
+    },
+    "secondaryResponseFactors": [0.74, 0.78, 0.8, 0.72, 0.54],
+    "responseMeaning": "illustrative normalized response paired with bankruptcyGraceTurns and defaultRecoveryMult levers"
+  },
+  {
+    "familyId": "L72",
+    "status": "provisional-design-only",
+    "baseCostFractionOfGdp": 0.00018,
+    "allocationFactors": [2, 1.38, 1, 0.68, 0.4],
+    "primaryResponse": [0.82, 0.68, 0.54, 0.4, 0.26],
+    "perMetricResponses": {
+      "47": [0.82, 0.68, 0.56, 0.42, 0.28],
+      "48": [0.8, 0.66, 0.54, 0.4, 0.26],
+      "04": [0.82, 0.68, 0.54, 0.4, 0.26]
+    },
+    "secondaryResponseFactors": [0.74, 0.78, 0.8, 0.72, 0.54],
+    "responseMeaning": "illustrative normalized response paired with takeoverPremiumOffsetPp and monopolyCharge levers"
+  },
+  {
+    "familyId": "L73",
+    "status": "provisional-design-only",
+    "baseCostFractionOfGdp": 0.00018,
+    "allocationFactors": [2, 1.4, 1, 0.68, 0.4],
+    "primaryResponse": [0.84, 0.7, 0.56, 0.42, 0.28],
+    "perMetricResponses": {
+      "47": [0.8, 0.66, 0.54, 0.4, 0.26],
+      "58": [0.84, 0.7, 0.56, 0.42, 0.28]
+    },
+    "secondaryResponseFactors": [0.74, 0.78, 0.8, 0.72, 0.54],
+    "responseMeaning": "illustrative normalized response paired with foreignOwnershipStrictness lever"
+  },
+  {
+    "familyId": "L74",
+    "status": "provisional-design-only",
+    "baseCostFractionOfGdp": 0.00055,
+    "allocationFactors": [2.4, 1.5, 1, 0.62, 0.35],
+    "primaryResponse": [0.84, 0.7, 0.56, 0.42, 0.28],
+    "perMetricResponses": {
+      "27": [0.84, 0.7, 0.56, 0.42, 0.28],
+      "30": [0.84, 0.7, 0.56, 0.42, 0.28],
+      "48": [0.3, 0.44, 0.58, 0.72, 0.86]
+    },
+    "secondaryResponseFactors": [0.74, 0.78, 0.8, 0.72, 0.56],
+    "responseMeaning": "illustrative normalized response paired with soeEfficiencyPp lever"
+  },
+  {
+    "familyId": "L75",
+    "status": "provisional-design-only",
+    "baseCostFractionOfGdp": 0.00022,
+    "allocationFactors": [2.1, 1.4, 1, 0.68, 0.4],
+    "primaryResponse": [0.84, 0.7, 0.55, 0.39, 0.23],
+    "perMetricResponses": {
+      "36": [0.84, 0.7, 0.54, 0.38, 0.22],
+      "39": [0.86, 0.7, 0.56, 0.4, 0.24],
+      "58": [0.28, 0.42, 0.58, 0.74, 0.88]
+    },
+    "secondaryResponseFactors": [0.72, 0.76, 0.8, 0.72, 0.55],
+    "responseMeaning": "illustrative normalized response paired with extractionRoyaltyMult and prospectCostMult levers"
+  },
+  {
+    "familyId": "L76",
+    "status": "provisional-design-only",
+    "baseCostFractionOfGdp": 0.00045,
+    "allocationFactors": [2.3, 1.5, 1, 0.62, 0.35],
+    "primaryResponse": [0.86, 0.72, 0.58, 0.42, 0.26],
+    "perMetricResponses": {
+      "37": [0.82, 0.68, 0.54, 0.4, 0.26],
+      "39": [0.8, 0.66, 0.54, 0.4, 0.26],
+      "58": [0.86, 0.72, 0.58, 0.42, 0.26]
+    },
+    "secondaryResponseFactors": [0.74, 0.78, 0.8, 0.7, 0.5],
+    "responseMeaning": "illustrative normalized response paired with criticalMineralRecoveryPp and scarcitySpikeBuffer levers"
+  },
+  {
+    "familyId": "L77",
+    "status": "provisional-design-only",
+    "baseCostFractionOfGdp": 0.0006,
+    "allocationFactors": [2.4, 1.5, 1, 0.6, 0.32],
+    "primaryResponse": [0.84, 0.7, 0.56, 0.42, 0.28],
+    "perMetricResponses": {
+      "39": [0.82, 0.68, 0.54, 0.4, 0.26],
+      "42": [0.84, 0.7, 0.56, 0.42, 0.28]
+    },
+    "secondaryResponseFactors": [0.74, 0.78, 0.8, 0.7, 0.5],
+    "responseMeaning": "illustrative normalized response paired with agricultureMarginPp lever"
+  },
+  {
+    "familyId": "L78",
+    "status": "provisional-design-only",
+    "baseCostFractionOfGdp": 0.0002,
+    "allocationFactors": [2, 1.38, 1, 0.68, 0.4],
+    "primaryResponse": [0.84, 0.7, 0.56, 0.42, 0.28],
+    "perMetricResponses": {
+      "15": [0.8, 0.66, 0.54, 0.4, 0.26],
+      "58": [0.84, 0.7, 0.56, 0.42, 0.28]
+    },
+    "secondaryResponseFactors": [0.74, 0.78, 0.8, 0.72, 0.54],
+    "responseMeaning": "illustrative normalized response paired with rawExportFrictionMult lever"
+  },
+  {
+    "familyId": "L79",
+    "status": "provisional-design-only",
+    "baseCostFractionOfGdp": 0.00018,
+    "allocationFactors": [1.9, 1.35, 1, 0.7, 0.45],
+    "primaryResponse": [0.84, 0.7, 0.56, 0.42, 0.28],
+    "perMetricResponses": {
+      "19": [0.8, 0.66, 0.54, 0.4, 0.26],
+      "21": [0.84, 0.7, 0.56, 0.42, 0.28],
+      "43": [0.82, 0.68, 0.56, 0.42, 0.28]
+    },
+    "secondaryResponseFactors": [0.74, 0.78, 0.8, 0.72, 0.52],
+    "responseMeaning": "illustrative normalized response paired with workweekLaborCostMult and workweekProductivityMult levers"
+  },
+  {
+    "familyId": "L80",
+    "status": "provisional-design-only",
+    "baseCostFractionOfGdp": 0.0007,
+    "allocationFactors": [2.4, 1.5, 1, 0.62, 0.34],
+    "primaryResponse": [0.86, 0.72, 0.58, 0.42, 0.26],
+    "perMetricResponses": {
+      "40": [0.82, 0.68, 0.54, 0.4, 0.26],
+      "45": [0.86, 0.72, 0.58, 0.42, 0.26]
+    },
+    "secondaryResponseFactors": [0.75, 0.78, 0.8, 0.7, 0.5],
+    "responseMeaning": "illustrative normalized response paired with familyLeaveFertilityBoost and payrollLeaveCostPp levers"
+  },
+  {
+    "familyId": "L81",
+    "status": "provisional-design-only",
+    "baseCostFractionOfGdp": 0.00022,
+    "allocationFactors": [2.1, 1.4, 1, 0.68, 0.4],
+    "primaryResponse": [0.84, 0.7, 0.56, 0.42, 0.28],
+    "perMetricResponses": {
+      "19": [0.84, 0.7, 0.56, 0.42, 0.28],
+      "40": [0.32, 0.44, 0.56, 0.7, 0.84],
+      "04": [0.82, 0.68, 0.54, 0.4, 0.26]
+    },
+    "secondaryResponseFactors": [0.74, 0.78, 0.8, 0.72, 0.54],
+    "responseMeaning": "illustrative normalized response paired with gigPayrollCostMult lever"
+  },
+  {
+    "familyId": "L82",
+    "status": "provisional-design-only",
+    "baseCostFractionOfGdp": 0.00042,
+    "allocationFactors": [2.3, 1.48, 1, 0.64, 0.36],
+    "primaryResponse": [0.84, 0.7, 0.56, 0.42, 0.28],
+    "perMetricResponses": {
+      "13": [0.84, 0.7, 0.56, 0.42, 0.28],
+      "15": [0.3, 0.44, 0.58, 0.72, 0.86],
+      "04": [0.82, 0.68, 0.54, 0.4, 0.26]
+    },
+    "secondaryResponseFactors": [0.74, 0.78, 0.8, 0.72, 0.56],
+    "responseMeaning": "illustrative normalized response paired with automationRetentionPp and automationAbsorptionMult levers"
+  },
+  {
+    "familyId": "L83",
+    "status": "provisional-design-only",
+    "baseCostFractionOfGdp": 0.0002,
+    "allocationFactors": [2.2, 1.45, 1, 0.65, 0.35],
+    "primaryResponse": [0.84, 0.7, 0.56, 0.42, 0.28],
+    "perMetricResponses": {
+      "47": [0.84, 0.7, 0.56, 0.42, 0.28],
+      "48": [0.84, 0.7, 0.56, 0.42, 0.28]
+    },
+    "secondaryResponseFactors": [0.74, 0.78, 0.8, 0.7, 0.5],
+    "responseMeaning": "illustrative normalized response paired with pacSpendCapMult and pacScrutinyMult levers"
+  },
+  {
+    "familyId": "L84",
+    "status": "provisional-design-only",
+    "baseCostFractionOfGdp": 0.00018,
+    "allocationFactors": [2, 1.38, 1, 0.68, 0.4],
+    "primaryResponse": [0.84, 0.7, 0.56, 0.42, 0.28],
+    "perMetricResponses": {
+      "47": [0.84, 0.7, 0.56, 0.42, 0.28],
+      "48": [0.84, 0.7, 0.56, 0.42, 0.28]
+    },
+    "secondaryResponseFactors": [0.74, 0.78, 0.8, 0.7, 0.5],
+    "responseMeaning": "illustrative normalized response paired with lobbySwayCapMult lever"
+  },
+  {
+    "familyId": "L85",
+    "status": "provisional-design-only",
+    "baseCostFractionOfGdp": 0.0002,
+    "allocationFactors": [2, 1.38, 1, 0.72, 0.48],
+    "primaryResponse": [0.84, 0.7, 0.56, 0.42, 0.28],
+    "perMetricResponses": {
+      "44": [0.84, 0.7, 0.56, 0.42, 0.28],
+      "47": [0.82, 0.68, 0.54, 0.4, 0.26]
+    },
+    "secondaryResponseFactors": [0.74, 0.78, 0.8, 0.7, 0.52],
+    "responseMeaning": "illustrative normalized response paired with gerrymanderToleranceMult and registrationAccessOffset levers"
+  },
+  {
+    "familyId": "L86",
+    "status": "provisional-design-only",
+    "baseCostFractionOfGdp": 0.00032,
+    "allocationFactors": [2.2, 1.45, 1, 0.6, 0.3],
+    "primaryResponse": [0.82, 0.68, 0.56, 0.42, 0.28],
+    "perMetricResponses": {
+      "52": [0.8, 0.68, 0.56, 0.44, 0.32],
+      "53": [0.84, 0.7, 0.56, 0.42, 0.28]
+    },
+    "secondaryResponseFactors": [0.74, 0.78, 0.8, 0.7, 0.5],
+    "responseMeaning": "illustrative normalized response paired with mediaSlantPullMult and mediaMarginPp levers"
+  },
+  {
+    "familyId": "L87",
+    "status": "provisional-design-only",
+    "baseCostFractionOfGdp": 0.0008,
+    "allocationFactors": [0.72, 0.86, 1, 1.35, 1.85],
+    "primaryResponse": [0.86, 0.72, 0.58, 0.42, 0.26],
+    "perMetricResponses": {
+      "43": [0.32, 0.44, 0.56, 0.7, 0.84],
+      "50": [0.86, 0.72, 0.58, 0.42, 0.26]
+    },
+    "secondaryResponseFactors": [0.68, 0.74, 0.8, 0.74, 0.62],
+    "responseMeaning": "illustrative normalized response paired with manpowerPoolMult and unitUpkeepMult levers"
+  },
+  {
+    "familyId": "L88",
+    "status": "provisional-design-only",
+    "baseCostFractionOfGdp": 0.00035,
+    "allocationFactors": [0.75, 0.88, 1, 1.3, 1.7],
+    "primaryResponse": [0.82, 0.68, 0.54, 0.4, 0.26],
+    "perMetricResponses": {
+      "50": [0.82, 0.68, 0.54, 0.4, 0.26]
+    },
+    "secondaryResponseFactors": [0.7, 0.74, 0.8, 0.74, 0.6],
+    "responseMeaning": "illustrative normalized response paired with unitPurchaseCostMult and defenseExportMarginPp levers"
+  },
+  {
+    "familyId": "L89",
+    "status": "provisional-design-only",
+    "baseCostFractionOfGdp": 0.0002,
+    "allocationFactors": [0.75, 0.88, 1, 1.35, 1.8],
+    "primaryResponse": [0.3, 0.44, 0.58, 0.72, 0.86],
+    "perMetricResponses": {
+      "47": [0.82, 0.68, 0.56, 0.42, 0.28],
+      "58": [0.3, 0.44, 0.58, 0.72, 0.86]
+    },
+    "secondaryResponseFactors": [0.7, 0.76, 0.8, 0.74, 0.62],
+    "responseMeaning": "illustrative normalized response paired with sanctionsEvasionClampMult and embargoSlotDelta levers"
+  },
+  {
+    "familyId": "L90",
+    "status": "provisional-design-only",
+    "baseCostFractionOfGdp": 0.00045,
+    "allocationFactors": [1.8, 1.35, 1, 0.75, 0.5],
+    "primaryResponse": [0.86, 0.72, 0.58, 0.42, 0.26],
+    "perMetricResponses": {
+      "15": [0.28, 0.42, 0.56, 0.72, 0.86],
+      "16": [0.82, 0.68, 0.54, 0.4, 0.26],
+      "17": [0.86, 0.72, 0.58, 0.42, 0.26]
+    },
+    "secondaryResponseFactors": [0.74, 0.78, 0.8, 0.74, 0.58],
+    "responseMeaning": "illustrative normalized response paired with pharmaMarginPp and healthSpendingScaleMult levers"
+  },
+  {
+    "familyId": "L91",
+    "status": "provisional-design-only",
+    "baseCostFractionOfGdp": 0.0006,
+    "allocationFactors": [2.2, 1.45, 1, 0.72, 0.48],
+    "primaryResponse": [0.84, 0.7, 0.56, 0.42, 0.28],
+    "perMetricResponses": {
+      "11": [0.84, 0.7, 0.56, 0.42, 0.28],
+      "12": [0.32, 0.44, 0.56, 0.7, 0.84],
+      "40": [0.82, 0.68, 0.56, 0.42, 0.28]
+    },
+    "secondaryResponseFactors": [0.74, 0.78, 0.8, 0.72, 0.54],
+    "responseMeaning": "illustrative normalized response paired with educationSpendingScaleMult lever"
+  },
+  {
+    "familyId": "L92",
+    "status": "provisional-design-only",
+    "baseCostFractionOfGdp": 0.00028,
+    "allocationFactors": [1.5, 1.2, 1, 1.35, 1.85],
+    "primaryResponse": [0.86, 0.72, 0.58, 0.42, 0.26],
+    "perMetricResponses": {
+      "21": [0.84, 0.7, 0.56, 0.42, 0.28],
+      "33": [0.86, 0.72, 0.58, 0.42, 0.26],
+      "34": [0.82, 0.68, 0.56, 0.42, 0.28]
+    },
+    "secondaryResponseFactors": [0.72, 0.76, 0.8, 0.74, 0.58],
+    "responseMeaning": "illustrative normalized response paired with viceExciseBaseMult lever",
+    "linkedResponses": {
+      "32": [0.3, 0.44, 0.56, 0.7, 0.84]
+    }
   }
 ]

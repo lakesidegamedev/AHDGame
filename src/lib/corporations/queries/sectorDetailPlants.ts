@@ -101,6 +101,8 @@ export function buildSectorPlantsSection(args: {
   techDominanceShield?: number;
   /** `gameConfig.plantBuildPriceScale`, resolved. Absent = shipped default. */
   buildPriceScale?: number;
+  /** Combined federal x state capexBuildCostMult law lever (defaults to 1). */
+  lawCapexBuildCostMult?: number;
   /** Host-market live commodity prices for the itemized build preview. */
   livePrices?: Partial<Record<CommodityType, number>>;
   /**
@@ -415,6 +417,7 @@ export function buildSectorPlantsSection(args: {
     techGrowthCostMultiplier,
     techDominanceShield,
     buildPriceScale,
+    lawCapexBuildCostMult: args.lawCapexBuildCostMult,
   };
   // The local/national toll alone, then the full quote for one unit. The
   // commodity toll reads the ratio after the order lands, so the dialog

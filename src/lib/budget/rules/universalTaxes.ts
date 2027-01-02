@@ -4,7 +4,7 @@ import {
   type IncomeShares,
   type IncomeTaxRates,
 } from "./incomeTaxTiers";
-import { capitalGainsTaxRate, type CapitalGainsTaxRates } from "./capitalGainsTax";
+import { capitalGainsTaxRate, type CapitalGainsTaxRates } from "./capitalGainsTaxRates";
 
 /**
  * Universal national revenue levers available to all 35 nations alongside core
@@ -276,8 +276,7 @@ export const UNIVERSAL_TAX_SPECS: Record<UniversalTaxKey, UniversalTaxSpec> = {
     defaultLabel: "Excise Tax",
     shortLabel: "Excise",
     baseLabel: "Excisable Goods & Fuel",
-    description:
-      "Targeted duties on fuel, energy, alcohol, tobacco, freight, and excisable goods. Deducted from excisable corporate sectors and netted against the background economy.",
+    description: "Tax on fuel, alcohol, tobacco, and freight.",
     minRate: 0,
     maxRate: 100,
     step: 0.5,
@@ -300,8 +299,7 @@ export const UNIVERSAL_TAX_SPECS: Record<UniversalTaxKey, UniversalTaxSpec> = {
     defaultLabel: "Carbon Tax",
     shortLabel: "Carbon",
     baseLabel: "Carbon-Exposed Output",
-    description:
-      "Emissions levy weighted by each plant's active production method. Solar, wind, hydroelectric, nuclear, fusion, and direct air capture pay 0%; gas pays 45%; coal and heavy fossil pay full rate.",
+    description: "Emissions tax (clean power 0%, gas 45%, coal 100%).",
     minRate: 0,
     maxRate: 100,
     step: 0.5,
@@ -322,8 +320,7 @@ export const UNIVERSAL_TAX_SPECS: Record<UniversalTaxKey, UniversalTaxSpec> = {
     defaultLabel: "Resource & Windfall Tax",
     shortLabel: "Resource",
     baseLabel: "Extraction & Energy Profits",
-    description:
-      "Profit surcharge on mining, oil, gas, and energy producers. Only taxes positive profits so struggling producers are never pushed into insolvency.",
+    description: "Surtax on mining, oil, gas, and energy profits.",
     minRate: 0,
     maxRate: 100,
     step: 1,
@@ -344,8 +341,7 @@ export const UNIVERSAL_TAX_SPECS: Record<UniversalTaxKey, UniversalTaxSpec> = {
     defaultLabel: "Digital Services Tax",
     shortLabel: "Digital",
     baseLabel: "Digital & Platform Turnover",
-    description:
-      "Turnover levy on software, AI platforms, cloud data centers, digital media, and online marketplaces. Legacy hardware and broadcast pay reduced shares.",
+    description: "Revenue tax on software, AI, cloud, and digital platforms.",
     minRate: 0,
     maxRate: 100,
     step: 0.5,
@@ -365,8 +361,7 @@ export const UNIVERSAL_TAX_SPECS: Record<UniversalTaxKey, UniversalTaxSpec> = {
     defaultLabel: "Financial Transaction & Stamp Duty",
     shortLabel: "Stamp Duty",
     baseLabel: "Securities & Documented Transfers",
-    description:
-      "Low-rate levy on financial transactions, securities trades, and property transfers. Pulls from financial corporations, exchange trades, and the background transfer base.",
+    description: "Low-rate tax on stock trades and property transfers.",
     minRate: 0,
     maxRate: 100,
     step: 0.1,
@@ -390,8 +385,7 @@ export const UNIVERSAL_TAX_SPECS: Record<UniversalTaxKey, UniversalTaxSpec> = {
     defaultLabel: "Bank & Financial Levy",
     shortLabel: "Bank Levy",
     baseLabel: "Banking Sector Liabilities",
-    description:
-      "Annual balance-sheet levy on private chartered banks and financial institutions. Pulls cash from bank reserves and financial corporations, netted against the national banking base.",
+    description: "Annual tax on bank reserves and financial institutions.",
     minRate: 0,
     maxRate: 100,
     step: 0.1,
@@ -410,8 +404,7 @@ export const UNIVERSAL_TAX_SPECS: Record<UniversalTaxKey, UniversalTaxSpec> = {
     defaultLabel: "Inheritance & Estate Tax",
     shortLabel: "Estate Tax",
     baseLabel: "Annual Estate Transfers",
-    description:
-      "Progressive tax on large intergenerational household wealth transfers. Raises revenue from accumulated estates without draining active corporate operating cash.",
+    description: "Tax on large inherited estates.",
     minRate: 0,
     maxRate: 100,
     step: 1,
@@ -432,8 +425,7 @@ export const UNIVERSAL_TAX_SPECS: Record<UniversalTaxKey, UniversalTaxSpec> = {
     defaultLabel: "Net Wealth Tax",
     shortLabel: "Wealth Tax",
     baseLabel: "Top-Tier Household Net Worth",
-    description:
-      "Annual levy on top-tier household net worth above high exemptions. High rates generate substantial receipts but weigh on investor confidence and capital formation.",
+    description: "Annual tax on top-tier household net worth.",
     minRate: 0,
     maxRate: 100,
     step: 0.25,
@@ -462,14 +454,23 @@ export function universalTaxProxyGdpShare(
   return (code ? spec.countryGdpShares?.[code] : undefined) ?? spec.defaultGdpShare;
 }
 
+/** Clamp regulated vice/substance excise tax base multiplier to its lever envelope. */
+export function clampViceExciseBaseMult(viceExciseBaseMult = 1): number {
+  return Number.isFinite(viceExciseBaseMult) ? Math.max(0.6, Math.min(1.5, viceExciseBaseMult)) : 1;
+}
+
 export function universalTaxProxyBase(
   key: UniversalTaxKey,
   gdp: number,
   countryId?: string,
-  rate?: number
+  rate?: number,
+  viceExciseBaseMult = 1
 ): number {
   const safeGdp = Number.isFinite(gdp) && gdp > 0 ? gdp : 0;
-  return safeGdp * universalTaxProxyGdpShare(key, countryId, rate);
+  const base = safeGdp * universalTaxProxyGdpShare(key, countryId, rate);
+  if (key !== "exciseDuty") return base;
+  const mult = clampViceExciseBaseMult(viceExciseBaseMult);
+  return mult === 1 ? base : base * mult;
 }
 
 export function universalTaxDisplayLabel(

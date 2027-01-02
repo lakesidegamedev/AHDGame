@@ -29,6 +29,7 @@ import { csLegislationTypes } from "../cs/csLegislation";
 import { balLegislationTypes } from "../bal/balLegislation";
 import { brLegislationTypes } from "@/lib/countries/br/data/brLegislationTypes";
 import { bankingSeparationLegislationTypes } from "../shared/bankingSeparationLegislation";
+import { universalTaxLegislationTypes } from "../shared/universalTaxLegislation";
 import { expanded2027LegislationTypes } from "./expanded2027Legislation";
 import { inLegislationTypes } from "@/lib/countries/in/data/inLegislationTypes";
 import { auLegislationTypes } from "@/lib/countries/au/data/auLegislationTypes";
@@ -91,6 +92,8 @@ const rawLegislationTypes: LegislationType[] = [
 
   // ── Banking separation (reusable per-country charter law; all legislatures) ──
   ...bankingSeparationLegislationTypes,
+  // ── Universal national tax suite (reusable per-country standalone tax bills) ──
+  ...universalTaxLegislationTypes,
   ...mechanicalLegislationTypes,
   // 2027 to 2040 law types for the legacy-catalog legislatures (DE, JP, CN, IE).
   ...modernEraLegislationTypes,

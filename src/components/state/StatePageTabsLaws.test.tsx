@@ -79,10 +79,10 @@ describe("LawsTab domain labelling", () => {
     // Live regression: GA carries `tax` and `economy` rows, and the tab's own
     // eight-entry label table had neither, so both headings rendered as the raw
     // internal key.
-    expect(await screen.findByText(/Title I — Taxation/)).toBeTruthy();
-    expect(screen.getByText(/— Economy$/)).toBeTruthy();
-    expect(screen.queryByText(/— tax$/)).toBeNull();
-    expect(screen.queryByText(/— economy$/)).toBeNull();
+    expect(await screen.findByText(/Title I: Taxation/)).toBeTruthy();
+    expect(screen.getByText(/: Economy$/)).toBeTruthy();
+    expect(screen.queryByText(/: tax$/)).toBeNull();
+    expect(screen.queryByText(/: economy$/)).toBeNull();
   });
 
   it("renders the statute book grammar, not a bare accordion", async () => {
@@ -97,7 +97,7 @@ describe("LawsTab domain labelling", () => {
     // synchronously is a race. It held on a fast machine and lost on CI, where
     // the assertion ran against the skeleton loaders.
     expect(await screen.findByText(/Code of State Law · Georgia/)).toBeTruthy();
-    expect(await screen.findByText(/Title I — Education/)).toBeTruthy();
+    expect(await screen.findByText(/Title I: Education/)).toBeTruthy();
   });
 });
 
@@ -105,7 +105,7 @@ describe("LawsTab tax-rate fallback panel", () => {
   it("hides the fallback rate panel when tax-domain records are present", async () => {
     mockFetch([record({ policyDomain: "tax", name: "State Sales Tax" })]);
     render(<LawsTab state={GA} />);
-    await screen.findByText(/Title I — Taxation/);
+    await screen.findByText(/Title I: Taxation/);
     // The five us.tax.state* laws arrive as ordinary records now; rendering the
     // panel too would list every state rate twice.
     expect(screen.queryByText("State income tax rate")).toBeNull();
@@ -136,7 +136,7 @@ describe("LawsTab record payload", () => {
       era: null,
     });
     render(<LawsTab state={GA} />);
-    expect(await screen.findByText(/Title I — Education/)).toBeTruthy();
+    expect(await screen.findByText(/Title I: Education/)).toBeTruthy();
     expect(screen.getByText("Schools Act")).toBeTruthy();
   });
 });

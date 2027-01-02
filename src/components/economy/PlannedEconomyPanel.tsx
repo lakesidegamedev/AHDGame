@@ -9,27 +9,27 @@ import {
 interface PlannedEconomyPanelProps {
   countryId: string;
   currentYear: number | null | undefined;
-  /** GameConfig.commandEconomyEnabled — false/undefined hides unless factors exist. */
+  /** GameConfig.commandEconomyEnabled: false or undefined hides unless factors exist. */
   commandEconomyEnabled?: boolean | null;
   factors: PlannedEconomyFactors | null | undefined;
 }
 
 function fmtIndex(v: number | null): string {
-  if (v == null || !Number.isFinite(v)) return "—";
+  if (v == null || !Number.isFinite(v)) return "-";
   return v.toFixed(0);
 }
 
 function fmtPremium(v: number | null): string {
-  if (v == null || !Number.isFinite(v)) return "—";
+  if (v == null || !Number.isFinite(v)) return "-";
   return `+${(v * 100).toFixed(0)}%`;
 }
 
 function fmtShare(v: number | null): string {
-  if (v == null || !Number.isFinite(v)) return "—";
+  if (v == null || !Number.isFinite(v)) return "-";
   return `${(v * 100).toFixed(0)}%`;
 }
 
-/** 0–100 index bar; muted when value missing. */
+/** 0 to 100 index bar; muted when value missing. */
 function IndexBar({ value }: { value: number | null }) {
   const pct = value != null && Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0;
   const empty = value == null || !Number.isFinite(value);
@@ -45,8 +45,7 @@ function IndexBar({ value }: { value: number | null }) {
 
 /**
  * Planned-economy macro readouts (monetary overhang, shortage, black-market
- * premium, second-economy share). Hidden for market economies / flag-off worlds
- * so those pages stay visually unchanged.
+ * premium, second-economy share). Hidden for market economies and flag-off worlds.
  */
 export function PlannedEconomyPanel({
   countryId,
@@ -81,7 +80,7 @@ export function PlannedEconomyPanel({
       value: fmtPremium(view.blackMarketPremium),
       bar:
         view.blackMarketPremium != null
-          ? Math.min(100, view.blackMarketPremium * 50) // 2.0 premium → full bar
+          ? Math.min(100, view.blackMarketPremium * 50) // 2.0 premium = full bar
           : null,
     },
     {
@@ -97,7 +96,7 @@ export function PlannedEconomyPanel({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-body-lg font-bold text-foreground">Planned economy</h3>
+            <h3 className="text-body-lg font-semibold text-foreground">Planned economy</h3>
             <Badge color={view.regime === "command" ? "warning" : "info"} variant="subtle">
               {view.regimeLabel}
             </Badge>
@@ -117,7 +116,9 @@ export function PlannedEconomyPanel({
                 label={`About ${m.label}`}
               />
             </div>
-            <div className="mt-0.5 text-body font-bold tabular-nums text-foreground">{m.value}</div>
+            <div className="mt-0.5 font-mono text-body font-semibold tabular-nums text-foreground">
+              {m.value}
+            </div>
             <IndexBar value={m.bar} />
           </div>
         ))}

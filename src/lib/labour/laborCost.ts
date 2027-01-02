@@ -27,23 +27,33 @@ export interface LabourContext {
    */
   minWageRatioByCountry?: ReadonlyMap<string, number>;
   /**
+   * Per-state statutory minimum-wage Kaitz ratio (from state L04 lever or
+   * StateBudget.minimumWageKaitzRatio). Effective state floor is max(federal, state).
+   */
+  minWageRatioByState?: ReadonlyMap<string, number>;
+  /**
    * Gates the NPC unionization metric (`unionization.ts`) and strikes
    * (`strikes.ts`).
    */
   unionsEnabled?: boolean;
   /**
-   * Gates union-law bias (`unionLawBiasByCountry` below)
+   * Gates union-law bias (`unionLawBiasByCountry` / `unionLawBiasByState` below)
    * feeding `unionizationDriftTarget()`/strike thresholds, and union-busting
    * (`src/lib/labour/unionBusting.ts`).
    */
   fullEnabled?: boolean;
   /**
    * v3 Phase 7b: per-country union-law bias (-50 right-to-work .. +50
-   * collective-bargaining), set by an enacted `UnionLawProvision` bill.
+   * collective-bargaining), set by an enacted `UnionLawProvision` bill or L58 lever.
    * Absent/0 ⇒ neutral/no law. See `buildUnionLawBiasByCountry` below and
    * `src/lib/labour/unionLaws.ts`.
    */
   unionLawBiasByCountry?: ReadonlyMap<string, number>;
+  /**
+   * Per-state union-law bias (-50 right-to-work .. +50 collective-bargaining),
+   * set by state L58 lever or StateBudget.unionLawBias.
+   */
+  unionLawBiasByState?: ReadonlyMap<string, number>;
   /**
    * Union dues v1: every union's approval + active services, keyed by union
    * `_id` (string), see `buildUnionEffectsById` in
@@ -81,6 +91,16 @@ export interface LabourContext {
   unionsBannedByCountry?: ReadonlySet<string>;
   /** Strongest clandestine cell per banned country and industry. No legal union powers follow from it. */
   undergroundStrengthByCountrySector?: ReadonlyMap<string, number>;
+  /** Aggregated per-country mechanical law levers (workweek, family leave, gig rules). */
+  lawLeversByCountry?: ReadonlyMap<
+    string,
+    Partial<import("@/lib/resetLegislation/rules/lawLevers").LawLevers>
+  >;
+  /** Aggregated per-state mechanical law levers (workweek, family leave, gig rules). */
+  lawLeversByState?: ReadonlyMap<
+    string,
+    Partial<import("@/lib/resetLegislation/rules/lawLevers").LawLevers>
+  >;
 }
 
 /** Inert context, labor folded into maintenance exactly as before the system. */
@@ -103,6 +123,24 @@ export function clampKaitzRatio(value: number): number {
   return Math.min(MIN_WAGE_KAITZ_MAX, Math.max(0, value));
 }
 
+/** Effective statutory Kaitz floor for a sector: max(federal, state). */
+export function effectiveMinWageKaitz(
+  countryKaitz: number | null | undefined,
+  stateKaitz?: number | null
+): number {
+  return Math.max(clampKaitzRatio(countryKaitz ?? 0), clampKaitzRatio(stateKaitz ?? 0));
+}
+
+/** Combined federal and state union-law bias, clamped to [-50, 50]. */
+export function effectiveUnionLawBias(
+  countryBias: number | null | undefined,
+  stateBias?: number | null
+): number {
+  const fed = typeof countryBias === "number" && Number.isFinite(countryBias) ? countryBias : 0;
+  const state = typeof stateBias === "number" && Number.isFinite(stateBias) ? stateBias : 0;
+  return Math.max(-50, Math.min(50, fed + state * 0.6));
+}
+
 /**
  * Build the per-country minimum-wage Kaitz map the turn passes in the
  * LabourContext, from the federal budgets. Only countries with a positive ratio
@@ -121,17 +159,28 @@ export function buildMinWageRatioByCountry(
 
 /**
  * Build the per-country union-law bias map the turn passes in the
- * LabourContext, from the federal budgets. Mirrors `buildMinWageRatioByCountry`
- * exactly. Only countries with a non-zero bias are included (absent ⇒ neutral).
+ * LabourContext, from the federal budgets (direct bill field plus L58 lever).
+ * Only countries with a non-zero bias are included (absent ⇒ neutral).
  */
 export function buildUnionLawBiasByCountry(
-  budgets: ReadonlyArray<{ countryId?: string | null; unionLawBias?: number | null }>
+  budgets: ReadonlyArray<{
+    countryId?: string | null;
+    unionLawBias?: number | null;
+    lawLevers?: { unionLawBias?: number | null } | null;
+  }>
 ): Map<string, number> {
   const out = new Map<string, number>();
   for (const b of budgets) {
-    const bias = b.unionLawBias;
-    if (b.countryId && typeof bias === "number" && Number.isFinite(bias) && bias !== 0) {
-      out.set(b.countryId, bias);
+    if (!b.countryId) continue;
+    const direct =
+      typeof b.unionLawBias === "number" && Number.isFinite(b.unionLawBias) ? b.unionLawBias : 0;
+    const lever =
+      typeof b.lawLevers?.unionLawBias === "number" && Number.isFinite(b.lawLevers.unionLawBias)
+        ? b.lawLevers.unionLawBias
+        : 0;
+    const combined = Math.max(-50, Math.min(50, direct + lever));
+    if (combined !== 0) {
+      out.set(b.countryId, combined);
     }
   }
   return out;
@@ -273,12 +322,22 @@ export function sectorWageLevel(sectorType: OperatingSectorType | string): numbe
   return SECTOR_WAGE_LEVEL[sectorType as OperatingSectorType] ?? MEDIAN_SECTOR_WAGE_LEVEL;
 }
 
+/** Kaitz threshold above which entry-tier wage compression begins ramping smoothly. */
+export const MIN_WAGE_COMPRESSION_KAITZ_START = 0.3;
+/** Multiple of the statutory floor below which entry-tier wage compression applies. */
+export const MIN_WAGE_COMPRESSION_HEADROOM = 1.6;
+/** Maximum smooth entry-tier compression lift at full ramp near the statutory floor. */
+export const MIN_WAGE_COMPRESSION_MAX_LIFT = 0.14;
+
 /**
  * Minimum-wage floor as a cost MULTIPLIER, using the Kaitz index (minimum wage
- * as a fraction of the median wage). A sector paying below `kaitzRatio × median`
- * must lift its wages to the floor, raising its labor cost proportionally; one
- * paying at/above the floor is unaffected (multiplier 1). The per-state wage base
- * cancels, so this needs no absolute-wage units or per-state aggregation.
+ * as a fraction of the median wage).
+ *
+ * - Direct floor: any sector paying below `floor = kaitzRatio × median` lifts to
+ *   `floor / wage`.
+ * - Smooth entry-tier wage compression: above Kaitz 0.30, sectors paying below
+ *   `1.6 × floor` experience a continuous quadratic spillover lift as entry tiers
+ *   compress upward, while high-pay sectors at or above `1.6 × floor` stay at 1.
  *
  * `kaitzRatio` 0 (or unset) ⇒ no minimum wage ⇒ always 1.
  */
@@ -286,10 +345,25 @@ export function minWageFloorMultiplier(
   sectorType: OperatingSectorType | string,
   kaitzRatio: number
 ): number {
-  if (!(kaitzRatio > 0)) return 1;
+  const kaitz = clampKaitzRatio(kaitzRatio);
+  if (!(kaitz > 0)) return 1;
   const wage = sectorWageLevel(sectorType);
-  const floor = kaitzRatio * MEDIAN_SECTOR_WAGE_LEVEL;
-  return wage < floor ? floor / wage : 1;
+  const floor = kaitz * MEDIAN_SECTOR_WAGE_LEVEL;
+  const directFloor = wage < floor ? floor / wage : 1;
+  if (kaitz <= MIN_WAGE_COMPRESSION_KAITZ_START || wage >= floor * MIN_WAGE_COMPRESSION_HEADROOM) {
+    return directFloor;
+  }
+  const kaitzScale = Math.min(1, (kaitz - MIN_WAGE_COMPRESSION_KAITZ_START) / 0.2);
+  const proximity = Math.min(
+    1,
+    Math.max(
+      0,
+      (floor * MIN_WAGE_COMPRESSION_HEADROOM - wage) / (floor * (MIN_WAGE_COMPRESSION_HEADROOM - 1))
+    )
+  );
+  const compressionMultiplier =
+    1 + MIN_WAGE_COMPRESSION_MAX_LIFT * kaitzScale * proximity * proximity;
+  return Math.max(directFloor, compressionMultiplier);
 }
 
 export interface SectorLaborCostResult {

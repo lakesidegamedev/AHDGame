@@ -633,6 +633,24 @@ interface DeltaProps extends MoneyOptions {
 }
 ```
 
+### WhyThisMoved
+
+Source: `src/components/ui/WhyThisMoved.tsx`
+
+```ts
+export interface WhyThisMovedProps {
+  title: string;
+  summary?: string;
+  totalDelta?: number;
+  unit?: string;
+  reasons: readonly DeltaReason[];
+  /** Number of reasons shown by default so screens stay simple and readable. */
+  defaultVisible?: number;
+  /** Formats a signed value; replaces the default number plus `unit`. */
+  format?: (value: number) => string;
+}
+```
+
 ### Toolbar
 
 Source: `src/components/ui/Toolbar.tsx`

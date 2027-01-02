@@ -32,12 +32,20 @@ export function computeUnfairMapBacklash(args: {
   ceiling: number;
   drawnByParty: string | null | undefined;
   partyIdsInRace: ReadonlySet<string>;
+  gerrymanderToleranceMult?: number;
 }): Map<string, number> {
   const modifiers = new Map<string, number>();
   if (!args.drawnByParty) return modifiers;
-  if (!(args.efficiencyGap > args.ceiling)) return modifiers;
+  const mult =
+    typeof args.gerrymanderToleranceMult === "number" &&
+    Number.isFinite(args.gerrymanderToleranceMult)
+      ? args.gerrymanderToleranceMult
+      : 1;
+  const effectiveCeiling =
+    mult === 1 ? args.ceiling : Math.max(0.05, Math.min(0.5, args.ceiling * mult));
+  if (!(args.efficiencyGap > effectiveCeiling)) return modifiers;
 
-  const over = args.efficiencyGap - args.ceiling;
+  const over = args.efficiencyGap - effectiveCeiling;
   const boost = 1 + Math.min(BACKLASH_CAP, BACKLASH_BASE + over * BACKLASH_SLOPE);
   for (const partyId of args.partyIdsInRace) {
     if (partyId !== args.drawnByParty) {
@@ -60,7 +68,8 @@ export interface StateUnfairMapInfo {
 export async function loadStateUnfairMapInfo(
   db: Db,
   countryId: CountryId,
-  stateId: string
+  stateId: string,
+  gerrymanderToleranceMult = 1
 ): Promise<StateUnfairMapInfo | null> {
   const distCol = congressionalDistrictsCollection(db);
   const ledgerCol = redistrictLedgerCollection(db);
@@ -74,7 +83,7 @@ export async function loadStateUnfairMapInfo(
   if (districts.length === 0) return null;
 
   const [caps, latestLedger] = await Promise.all([
-    computeRedistrictCaps(db, countryId, stateId, districts.length),
+    computeRedistrictCaps(db, countryId, stateId, districts.length, gerrymanderToleranceMult),
     ledgerCol.findOne(
       { countryId, stateId },
       { sort: { createdAt: -1 }, projection: { actorParty: 1 } }

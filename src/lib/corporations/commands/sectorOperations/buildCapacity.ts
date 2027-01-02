@@ -16,6 +16,7 @@ import {
 } from "./strategyBuildSite";
 import {
   loadBatchGameConfig,
+  loadBuildCapexMultiplier,
   loadBuildCeoAcumen,
   loadBuildCorpFxRate,
   loadBuildFundedBook,
@@ -882,7 +883,16 @@ export async function placeCapacityBuild(
     ? commodityDominanceFor(commodityDominanceCtx, units)
     : null;
 
-  const buildPriceScale = await loadBuildPriceScale(db, batchContext, batchConfig);
+  const [buildPriceScale, lawCapexBuildCostMult] = await Promise.all([
+    loadBuildPriceScale(db, batchContext, batchConfig),
+    loadBuildCapexMultiplier(
+      db,
+      countryId,
+      sector.stateId,
+      batchContext,
+      corporation.countryId !== countryId
+    ),
+  ]);
 
   // Measure the largest incumbent's local share in this (state, sector) cell
   // so non-dominant challengers receive the challenger build-cost discount.
@@ -936,6 +946,7 @@ export async function placeCapacityBuild(
     techGrowthCostMultiplier: techBuildCostMultiplier,
     techDominanceShield,
     buildPriceScale,
+    lawCapexBuildCostMult,
   });
   // Base build time is shortened by tech, then scaled sublinearly by total site
   // build volume so large orders respect the per-site construction throughput cap.

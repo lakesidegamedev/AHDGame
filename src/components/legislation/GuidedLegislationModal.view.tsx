@@ -13,7 +13,9 @@ import {
 } from "./guidedLegislationFormat";
 
 import type { CountryId } from "@/lib/constants/countriesCore";
+import { getCountryClientConfig } from "@/lib/constants/countryClientConfig";
 import { formatLocalAmount } from "@/lib/utils/formattersCore";
+import { SUBSIDY_MARGIN_BONUS } from "@/lib/subsidies/rules/subsidyCost";
 
 import {
   BILL_PROPOSE_ACTION_COST,
@@ -39,7 +41,7 @@ import {
   validateRows as validateEmbargoRows,
 } from "@/components/bills/embargoProvisionTypes";
 
-import { lawLeverNote } from "@/lib/resetLegislation/rules/lawLevers";
+import { lawLeverNote, lawLeverNotes } from "@/lib/resetLegislation/rules/lawLevers";
 import { JOBS_LAW_FAMILY, jobsLawNote } from "@/lib/labour/rules/jobsLaw";
 import { GuidedUnionLawEditor, unionLawLabel } from "./GuidedUnionLawEditor";
 import {
@@ -47,6 +49,7 @@ import {
   GuidedConstitutionalReformEditor,
 } from "./GuidedConstitutionalReformEditor";
 import { GuidedStimulusChecksEditor, stimulusChecksLabel } from "./GuidedStimulusChecksEditor";
+import { GuidedFamilyPicker, GuidedStartingPicker } from "./GuidedFamilyPicker";
 import {
   GuidedUpperChamberReformEditor,
   upperChamberReformLabel,
@@ -105,6 +108,7 @@ export function renderGuidedLegislationModalView(
     tradeMode,
     enabledCountryIds,
     family,
+    familySearch,
     hasActiveBill,
     isCustomBill,
     legacyTaxes,
@@ -118,7 +122,6 @@ export function renderGuidedLegislationModalView(
     metricEffectIndicator,
     metricName,
     metrics,
-    normalizedEffectChange,
     onClose,
     partyNppUsesStateStrength,
     option,
@@ -129,6 +132,7 @@ export function renderGuidedLegislationModalView(
     setDomain,
     setDraft,
     setEmbargoRows,
+    setFamilySearch,
     setTariffRows,
     setTradeMode,
     setMetric,
@@ -174,9 +178,29 @@ export function renderGuidedLegislationModalView(
         monopolyChargeActive: activeLevers.monopolyCharge,
       }
     : undefined;
+  const leverNotesFor = (
+    familyId: string,
+    choice: string,
+    currentChoice: string,
+    overseeingSeatId: string | null
+  ): string[] => {
+    if (overseeingSeatId === null) return [];
+    const primary = lawLeverNote(familyId, choice, currentChoice, leverNoteOptions);
+    const all = lawLeverNotes(familyId, choice, currentChoice);
+    if (all.length === 0) return primary ? [primary] : [];
+    if (primary === null) return all.slice(1);
+    return [primary, ...all.slice(1).filter((note) => note !== primary)];
+  };
   const provisionCost = getProvisionCostTotal(
     isCustomBill ? 0 : draft.filter((p) => p.kind !== "embargo" && p.kind !== "tariff").length
   );
+  const regionPlural = getCountryClientConfig(countryId)?.regionLabelPlural;
+  const leaveToRegionsLabel =
+    regionPlural === "States"
+      ? "Leave it to the States"
+      : regionPlural
+        ? `Leave it to the ${regionPlural}`
+        : "Leave it to local regions";
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/70 p-4 py-8">
@@ -184,10 +208,10 @@ export function renderGuidedLegislationModalView(
         <header className="flex items-start justify-between border-b border-card-border p-5">
           <div>
             <h2 className="text-heading font-semibold">
-              {queue ? "Queue a bill" : "Guided legislative proposal"}
+              {queue ? "Queue a bill" : "Draft a bill"}
             </h2>
             <p className="mt-1 text-body-sm text-muted">
-              {isCustomBill ? t("noEffects") : `Build up to ${MAX_PROVISIONS} reviewed provisions.`}{" "}
+              {isCustomBill ? t("noEffects") : `Add up to ${MAX_PROVISIONS} provisions.`}{" "}
               {partyNppUsesStateStrength
                 ? t("statePartyStrengthCostHeader", {
                     npi: provisionCost,
@@ -256,99 +280,69 @@ export function renderGuidedLegislationModalView(
             </div>
           ) : null}
           {!catalog && !loadError && !isCustomBill ? (
-            <p className="text-body text-muted">Loading the reviewed catalog...</p>
+            <p className="text-body text-muted">Loading laws...</p>
           ) : null}
           {catalog || step === "starting" || step === "overview" ? (
             <>
               {step === "starting" ? (
-                <section className="space-y-5">
-                  <div>
-                    <h3 className="font-semibold">How do you want to find a law?</h3>
-                    <p className="mt-1 text-body text-muted">{t("startingHelp")}</p>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {(queue
-                      ? (["domain", "metric"] as const)
-                      : (["domain", "metric", "custom"] as const)
-                    ).map((value) => (
-                      <button
-                        key={value}
-                        type="button"
-                        disabled={value !== "custom" && !catalog}
-                        onClick={() => {
-                          setPath(value);
-                          setDomain("");
-                          setMetric("");
-                          if (value === "custom") {
-                            setDraft([]);
-                            clearSelection();
-                            setStep("overview");
-                          }
-                        }}
-                        className={`rounded-lg border px-4 py-2 text-body ${path === value ? "border-primary bg-primary/15 text-primary" : "border-card-border"}`}
-                      >
-                        {t(
-                          value === "custom"
-                            ? "customBill"
-                            : value === "domain"
-                              ? "byDomain"
-                              : "byMetric"
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                  {path === "domain" ? (
-                    <label className="block max-w-xl text-body text-muted">
-                      Policy domain
-                      <select
-                        value={domain}
-                        disabled={!catalog}
-                        onChange={(event) => {
-                          const value = event.target.value;
-                          setDomain(value);
-                          if (!value) return;
-                          clearSelection();
-                          setStep("family");
-                        }}
-                        className="mt-2 w-full rounded-lg border border-card-border bg-background px-3 py-2.5 text-body text-foreground"
-                      >
-                        <option value="">Select a policy domain</option>
-                        {domains.map((value) => (
-                          <option key={value} value={value}>
-                            {value}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  ) : (
-                    <label className="block max-w-xl text-body text-muted">
-                      Metric to affect
-                      <select
-                        value={metric}
-                        disabled={!catalog}
-                        onChange={(event) => {
-                          const value = event.target.value;
-                          setMetric(value);
-                          if (!value) return;
-                          clearSelection();
-                          setStep("family");
-                        }}
-                        className="mt-2 w-full rounded-lg border border-card-border bg-background px-3 py-2.5 text-body text-foreground"
-                      >
-                        <option value="">Select a metric</option>
-                        {metrics.map((candidate) => (
-                          <option
-                            key={candidate.id}
-                            value={candidate.id}
-                            title={candidate.description}
-                          >
-                            {candidate.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                </section>
+                <GuidedStartingPicker
+                  path={path}
+                  domain={domain}
+                  metric={metric}
+                  domains={domains}
+                  metrics={metrics}
+                  allFamilies={catalog?.families ?? []}
+                  catalogLoaded={Boolean(catalog)}
+                  familySearch={familySearch}
+                  setFamilySearch={setFamilySearch}
+                  hasQueue={Boolean(queue)}
+                  labels={{
+                    startingHelp: t("startingHelp"),
+                    byDomain: t("byDomain"),
+                    byMetric: t("byMetric"),
+                    customBill: t("customBill"),
+                  }}
+                  onSelectPath={(value) => {
+                    setPath(value);
+                    setDomain("");
+                    setMetric("");
+                    setFamilySearch("");
+                    if (value === "custom") {
+                      setDraft([]);
+                      clearSelection();
+                      setStep("overview");
+                    }
+                  }}
+                  onSelectDomain={(value) => {
+                    setDomain(value);
+                    if (!value) return;
+                    setFamilySearch("");
+                    clearSelection();
+                    setStep("family");
+                  }}
+                  onSelectMetric={(value) => {
+                    setMetric(value);
+                    if (!value) return;
+                    setFamilySearch("");
+                    clearSelection();
+                    setStep("family");
+                  }}
+                  onBrowseAll={() => {
+                    setPath("domain");
+                    setDomain("");
+                    setMetric("");
+                    clearSelection();
+                    setStep("family");
+                  }}
+                  onQuickSelectFamily={(familyId) => {
+                    setPath("domain");
+                    setDomain("");
+                    setMetric("");
+                    clearSelection();
+                    setSelectedFamilyId(familyId);
+                    setStep("level");
+                  }}
+                />
               ) : null}
 
               {step === "family" ? (
@@ -557,28 +551,31 @@ export function renderGuidedLegislationModalView(
                       ))}
                     </div>
                   ) : (
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      {matchingFamilies.map((candidate) => (
-                        <button
-                          key={candidate.familyId}
-                          type="button"
-                          onClick={() => {
-                            clearSelection();
-                            setSelectedFamilyId(candidate.familyId);
-                            setStep("level");
-                          }}
-                          className="rounded-xl border border-card-border bg-background/40 p-4 text-left hover:border-primary"
-                        >
-                          <span className="text-body-sm font-semibold text-primary">
-                            {candidate.domain}
-                          </span>
-                          <span className="mt-1 block font-medium">{candidate.title}</span>
-                          <span className="mt-2 block text-body-sm text-muted">
-                            Current law: {candidate.currentLaw}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
+                    <GuidedFamilyPicker
+                      path={path}
+                      domain={domain}
+                      domains={domains}
+                      allFamilies={catalog?.families ?? []}
+                      matchingFamilies={matchingFamilies}
+                      familySearch={familySearch}
+                      setFamilySearch={setFamilySearch}
+                      metricLabel={metric ? metricName(metric) : undefined}
+                      onSelectDomain={(nextDomain) => {
+                        clearSelection();
+                        setDomain(nextDomain);
+                      }}
+                      onBrowseAllDomains={() => {
+                        clearSelection();
+                        setPath("domain");
+                        setMetric("");
+                        setDomain("");
+                      }}
+                      onSelectFamily={(familyId) => {
+                        clearSelection();
+                        setSelectedFamilyId(familyId);
+                        setStep("level");
+                      }}
+                    />
                   )}
                   <button
                     type="button"
@@ -587,6 +584,7 @@ export function renderGuidedLegislationModalView(
                         setStep("overview");
                       } else {
                         setDomain("");
+                        setFamilySearch("");
                         setStep("starting");
                       }
                     }}
@@ -602,31 +600,27 @@ export function renderGuidedLegislationModalView(
                   <div>
                     <h3 className="font-semibold">{family.title}</h3>
                     <p className="mt-1 text-body text-muted" title={family.currentLawDescription}>
-                      Current law: {family.currentLaw}. The matching level is shown but cannot be
-                      proposed.
+                      Current law: {family.currentLaw}. Already in force.
                     </p>
                     <p className="mt-2 text-body-sm text-muted">
                       Overseeing agency: {agencyName(family)}
                     </p>
                     <p
                       className="mt-1 text-body-sm text-muted"
-                      title="These provisional forecasts compare each option with current law at full implementation and show whether each observed metric is expected to rise or fall. Color indicates whether that movement is favorable or unfavorable."
+                      title="Expected long-term direction compared with current law. Green is favorable; red is unfavorable."
                     >
-                      Expected metric direction from current law at full implementation
+                      Expected long-term effect
                     </p>
                   </div>
                   <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
                     {family.options.map((candidate) => {
                       const current = candidate.option.choice === candidate.currentChoice;
-                      const leverNote =
-                        family.overseeingSeatId === null
-                          ? null
-                          : lawLeverNote(
-                              family.familyId,
-                              candidate.option.choice,
-                              family.currentChoice,
-                              leverNoteOptions
-                            );
+                      const leverNotes = leverNotesFor(
+                        family.familyId,
+                        candidate.option.choice,
+                        family.currentChoice,
+                        family.overseeingSeatId
+                      );
                       return (
                         <button
                           key={candidate.option.choice}
@@ -639,8 +633,10 @@ export function renderGuidedLegislationModalView(
                           className={`rounded-xl border p-4 text-left ${current ? "cursor-not-allowed border-card-border bg-background/20 opacity-60" : "border-card-border bg-background/40 hover:border-primary"}`}
                         >
                           <span className="text-body-sm font-semibold uppercase text-primary">
-                            {positionRungLabel(candidate.option.choice)}
-                            {current ? " · current law" : ""}
+                            {candidate.option.choice === "leave_to_states"
+                              ? leaveToRegionsLabel
+                              : positionRungLabel(candidate.option.choice)}
+                            {current ? " · already in force" : ""}
                           </span>
                           <span className="mt-1 block font-semibold">{candidate.title}</span>
                           <OptionLeanBadges
@@ -703,8 +699,20 @@ export function renderGuidedLegislationModalView(
                               {jobsLawNote(candidate.option.choice)}
                             </span>
                           )}
-                          {leverNote && (
-                            <span className="mt-2 block text-body-sm text-muted">{leverNote}</span>
+                          {leverNotes.length > 0 && (
+                            <span className="mt-2.5 block space-y-1 border-t border-card-border/60 pt-2">
+                              <span className="block text-body-sm font-medium text-foreground">
+                                Direct effects
+                              </span>
+                              {leverNotes.map((note) => (
+                                <span
+                                  key={note}
+                                  className="block rounded-md border border-card-border bg-card/70 px-2 py-1 text-body-sm text-foreground/85"
+                                >
+                                  {note}
+                                </span>
+                              ))}
+                            </span>
                           )}
                         </button>
                       );
@@ -770,7 +778,7 @@ export function renderGuidedLegislationModalView(
                         data-testid="tax-revenue-preview"
                         className={`text-body font-medium ${taxRevenueDelta > 0 ? "text-success" : "text-error"}`}
                       >
-                        Projected annual revenue change: {taxRevenueDelta > 0 ? "+" : "−"}
+                        Projected annual revenue change: {taxRevenueDelta > 0 ? "+" : "-"}
                         {formatLocalAmount(Math.abs(taxRevenueDelta), countryCurrencyCode)}
                         /yr
                       </p>
@@ -813,7 +821,7 @@ export function renderGuidedLegislationModalView(
                     </h3>
                     <p className="mt-1 text-body text-muted">
                       {subsidyAction === "subsidy"
-                        ? "Choose which companies qualify for the +7.5% profit margin."
+                        ? `Choose which companies qualify for the +${SUBSIDY_MARGIN_BONUS}% profit margin.`
                         : "Choose the subsidy to withdraw."}
                     </p>
                   </div>
@@ -932,16 +940,16 @@ export function renderGuidedLegislationModalView(
                           </dd>
                         </div>
                         <div>
-                          <dt className="text-muted">Balance basis</dt>
-                          <dd>Game-calibrated provisional estimate</dd>
+                          <dt className="text-muted">Forecast</dt>
+                          <dd>Estimated impact</dd>
                         </div>
                       </dl>
                       <div className="mt-4 space-y-1">
                         <p
                           className="text-body-sm text-muted"
-                          title="These provisional forecasts compare the selected option with current law at full implementation and show whether each observed metric is expected to rise or fall. Color indicates whether that movement is favorable or unfavorable."
+                          title="Expected long-term direction compared with current law. Green is favorable; red is unfavorable."
                         >
-                          Expected metric direction from current law at full implementation
+                          Expected long-term effect
                         </p>
                         {option.primaryMetricEffects.map((effect) => {
                           const indicator = metricEffectIndicator(family, option, effect.metricId);
@@ -973,18 +981,31 @@ export function renderGuidedLegislationModalView(
                           {jobsLawNote(option.option.choice)}
                         </p>
                       )}
-                      {family.overseeingSeatId !== null &&
-                        (() => {
-                          const reviewLeverNote = lawLeverNote(
-                            family.familyId,
-                            option.option.choice,
-                            family.currentChoice,
-                            leverNoteOptions
-                          );
-                          return reviewLeverNote ? (
-                            <p className="mt-2 text-body-sm text-muted">{reviewLeverNote}</p>
-                          ) : null;
-                        })()}
+                      {(() => {
+                        const reviewLeverNotes = leverNotesFor(
+                          family.familyId,
+                          option.option.choice,
+                          family.currentChoice,
+                          family.overseeingSeatId
+                        );
+                        return reviewLeverNotes.length > 0 ? (
+                          <div className="mt-4 space-y-1.5 border-t border-card-border/60 pt-3">
+                            <p className="text-body-sm font-medium text-foreground">
+                              Direct economic &amp; policy effects
+                            </p>
+                            <ul className="space-y-1">
+                              {reviewLeverNotes.map((note) => (
+                                <li
+                                  key={note}
+                                  className="rounded-md border border-card-border bg-card/70 px-2.5 py-1.5 text-body-sm text-foreground/85"
+                                >
+                                  {note}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        ) : null;
+                      })()}
                     </div>
                   ) : subsidyAction && subsidyValid ? (
                     <div className="rounded-xl border border-card-border bg-background/40 p-5">
@@ -997,7 +1018,7 @@ export function renderGuidedLegislationModalView(
                       </h4>
                       <p className="mt-2 text-body text-muted">
                         {subsidyAction === "subsidy"
-                          ? `Qualifying companies earn a +7.5% profit margin.${subsidyDomesticOnly ? ` ${domesticOnlyLabel}.` : ""}`
+                          ? `Qualifying companies earn a +${SUBSIDY_MARGIN_BONUS}% profit margin.${subsidyDomesticOnly ? ` ${domesticOnlyLabel}.` : ""}`
                           : "Ends the matching active subsidy."}
                       </p>
                     </div>
@@ -1018,7 +1039,7 @@ export function renderGuidedLegislationModalView(
                           data-testid="tax-revenue-preview"
                           className={`mt-1 text-body font-medium ${taxRevenueDelta > 0 ? "text-success" : "text-error"}`}
                         >
-                          Projected annual revenue change: {taxRevenueDelta > 0 ? "+" : "−"}
+                          Projected annual revenue change: {taxRevenueDelta > 0 ? "+" : "-"}
                           {formatLocalAmount(Math.abs(taxRevenueDelta), countryCurrencyCode)}
                           /yr
                         </p>
@@ -1159,7 +1180,7 @@ export function renderGuidedLegislationModalView(
                                       ? `${agencyName(provision.family)} · ${money(provision.option.option.annualAllocation, countryCurrencyCode, { signed: false })}${provision.family.primaryMetricIds.length > 0 ? ` · ${provision.family.primaryMetricIds.map(metricName).join(", ")}` : ""}`
                                       : provision.kind === "subsidy"
                                         ? provision.action === "subsidy"
-                                          ? `+7.5% profit margin${provision.domesticOnly ? ` · ${domesticOnlyLabel}` : ""}`
+                                          ? `+${SUBSIDY_MARGIN_BONUS}% profit margin${provision.domesticOnly ? ` · ${domesticOnlyLabel}` : ""}`
                                           : "Ends the matching active subsidy"
                                         : provision.kind === "union_law" ||
                                             provision.kind === "constitutional_reform"
@@ -1194,18 +1215,21 @@ export function renderGuidedLegislationModalView(
                                 </p>
                               )}
                             {provision.kind === "law" &&
-                              provision.family.overseeingSeatId !== null &&
                               (() => {
-                                const overviewLeverNote = lawLeverNote(
+                                const overviewLeverNotes = leverNotesFor(
                                   provision.family.familyId,
                                   provision.option.option.choice,
                                   provision.family.currentChoice,
-                                  leverNoteOptions
+                                  provision.family.overseeingSeatId
                                 );
-                                return overviewLeverNote ? (
-                                  <p className="mt-1 text-body-sm text-muted">
-                                    {overviewLeverNote}
-                                  </p>
+                                return overviewLeverNotes.length > 0 ? (
+                                  <>
+                                    {overviewLeverNotes.map((note) => (
+                                      <p key={note} className="mt-1 text-body-sm text-muted">
+                                        {note}
+                                      </p>
+                                    ))}
+                                  </>
                                 ) : null;
                               })()}
                           </div>

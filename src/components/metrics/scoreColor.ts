@@ -1,16 +1,14 @@
 /**
- * Score (0–100) → hex color for health rings and chart strokes.
- *
- * Isolated raw hex (permitted for charts/SVG per the design system). Tier
- * boundaries mirror `getMetricBadge` in `@/lib/utils/metricScoring` so a ring's
- * color and a card's badge label always agree.
+ * Maps a 0-100 score to a theme CSS color token for health rings, badges, and charts.
+ * Tier boundaries mirror `getMetricBadge` in `@/lib/utils/metricScoring` so a ring's
+ * color and a card's badge label always agree across light and dark themes.
  */
 export function scoreColor(score: number): string {
   const s = Math.max(0, Math.min(100, score));
-  if (s >= 90) return "#2dd4bf"; // teal — Excellent
-  if (s >= 75) return "#22c55e"; // green — Very Good
-  if (s >= 55) return "#4ade80"; // emerald — Good
-  if (s >= 40) return "#eab308"; // yellow — Fair
-  if (s >= 20) return "#f59e0b"; // orange — Bad
-  return "#ef4444"; // red — Very Bad
+  if (s >= 90) return "color-mix(in srgb, var(--info) 45%, var(--success))";
+  if (s >= 75) return "var(--success)";
+  if (s >= 55) return "color-mix(in srgb, var(--success) 75%, var(--info))";
+  if (s >= 40) return "var(--warning)";
+  if (s >= 20) return "color-mix(in srgb, var(--warning) 50%, var(--error))";
+  return "var(--error)";
 }

@@ -1,0 +1,1577 @@
+[
+  {
+    "id": "L58",
+    "title": "Labor relations and workplace freedom",
+    "domain": "Economy, work, trade, and fiscal affairs",
+    "scope": "N/R; collective bargaining and workplace representation rules; LTS in US",
+    "ownerCode": "LAB",
+    "primaryMetricIds": ["04", "44"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": ["US", "UK", "JP"]
+    },
+    "leaveToStates": true,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "Sectoral Bargaining Guarantee",
+        "description": "Set industry-wide union contracts, fast union recognition, and strong strike protections."
+      },
+      {
+        "position": "center_left",
+        "title": "Workplace Representation Act",
+        "description": "Make union votes easier, protect organizers, and fund labor mediation."
+      },
+      {
+        "position": "center",
+        "title": "Balanced Labor Relations Compact",
+        "description": "Keep secret-ballot union votes, standard bargaining rules, and neutral arbitration."
+      },
+      {
+        "position": "center_right",
+        "title": "Worker Choice and Flexibility Act",
+        "description": "Keep union membership voluntary, loosen hiring rules, and cut labor paperwork."
+      },
+      {
+        "position": "far_right",
+        "title": "Right to Work Charter",
+        "description": "Ban mandatory union dues and open workplaces to non-union hiring."
+      }
+    ]
+  },
+  {
+    "id": "L59",
+    "title": "Permitting and regulatory streamlining",
+    "domain": "Housing and physical infrastructure",
+    "scope": "N/R; project review timelines and environmental permitting; LTS in US",
+    "ownerCode": "ECO",
+    "primaryMetricIds": ["35", "38", "15"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": ["US", "UK", "JP"]
+    },
+    "leaveToStates": true,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "Strict Environmental Review Act",
+        "description": "Require full environmental and local reviews before approving major projects."
+      },
+      {
+        "position": "center_left",
+        "title": "Staffed Environmental Review Act",
+        "description": "Keep strict pollution reviews while hiring more agency staff to clear backlogs."
+      },
+      {
+        "position": "center",
+        "title": "Permitting Timelines Compact",
+        "description": "Pair environmental rules with single-agency reviews and fixed deadlines."
+      },
+      {
+        "position": "center_right",
+        "title": "Shot-Clock Permitting Reform",
+        "description": "Enforce strict permit deadlines and limit repeat lawsuits against new projects."
+      },
+      {
+        "position": "far_right",
+        "title": "Fast-Track Permitting Charter",
+        "description": "Auto-approve building permits after short reviews and cut environmental checks."
+      }
+    ]
+  },
+  {
+    "id": "L60",
+    "title": "Civil liability and tort reform",
+    "domain": "Safety and justice",
+    "scope": "N/R; civil court remedies, damages caps, and malpractice standards; LTS in US",
+    "ownerCode": "JUS",
+    "primaryMetricIds": ["17", "49", "50"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": ["US", "UK", "JP"]
+    },
+    "leaveToStates": true,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "Consumer Lawsuits Expansion Act",
+        "description": "Widen class-action lawsuits and allow uncapped punitive damages against companies."
+      },
+      {
+        "position": "center_left",
+        "title": "Access to Civil Courts Act",
+        "description": "Ban forced arbitration clauses and expand consumer and medical court claims."
+      },
+      {
+        "position": "center",
+        "title": "Balanced Civil Justice Compact",
+        "description": "Keep full court access for real losses while penalizing baseless suits."
+      },
+      {
+        "position": "center_right",
+        "title": "Liability Cap and Arbitration Act",
+        "description": "Cap pain-and-suffering payouts and back arbitration to lower insurance costs."
+      },
+      {
+        "position": "far_right",
+        "title": "Comprehensive Tort Reform Act",
+        "description": "Enforce loser-pays fees, strict payout caps, and tight limits on class actions."
+      }
+    ]
+  },
+  {
+    "id": "L61",
+    "title": "Small business and occupational licensing",
+    "domain": "Economy, work, trade, and fiscal affairs",
+    "scope": "N/R; trade licensing, startup permits, and small-firm compliance; LTS in US",
+    "ownerCode": "ECO",
+    "primaryMetricIds": ["40", "13", "04"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": ["US", "UK", "JP"]
+    },
+    "leaveToStates": true,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "Accredited Trades Guarantee",
+        "description": "Require strict trade licenses, public boards, and long apprenticeships."
+      },
+      {
+        "position": "center_left",
+        "title": "Quality Standards Licensing Act",
+        "description": "Keep accredited training rules while waiving license fees for low-income workers."
+      },
+      {
+        "position": "center",
+        "title": "Proportional Licensing Compact",
+        "description": "Keep strict health and safety licenses while simplifying small-business permits."
+      },
+      {
+        "position": "center_right",
+        "title": "Interstate License Portability Act",
+        "description": "Accept out-of-state licenses automatically and drop low-risk trade permits."
+      },
+      {
+        "position": "far_right",
+        "title": "Universal License Recognition Act",
+        "description": "Drop most occupational licenses and startup paperwork so small firms open faster."
+      }
+    ]
+  },
+  {
+    "id": "L62",
+    "title": "AI, data privacy, and technology governance",
+    "domain": "Democratic government and information",
+    "scope": "N/R; algorithmic safety, personal data rights, and digital innovation; LTS in US",
+    "ownerCode": "COM",
+    "primaryMetricIds": ["15", "50", "53"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": ["US", "UK", "JP"]
+    },
+    "leaveToStates": true,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "AI Safety and Privacy Charter",
+        "description": "Require pre-release AI audits, opt-in privacy rules, and fines for fake media."
+      },
+      {
+        "position": "center_left",
+        "title": "Digital Privacy and Transparency Act",
+        "description": "Give users data-deletion rights and require labels on AI-generated media."
+      },
+      {
+        "position": "center",
+        "title": "Trusted Innovation Compact",
+        "description": "Pair basic privacy protections and high-risk AI checks with tech sandboxes."
+      },
+      {
+        "position": "center_right",
+        "title": "Light-Touch Tech Framework",
+        "description": "Enforce fraud laws after harm occurs and keep AI safety rules voluntary."
+      },
+      {
+        "position": "far_right",
+        "title": "Open Technology Innovation Act",
+        "description": "Block strict AI mandates and keep tech rules minimal to speed up R&D."
+      }
+    ]
+  },
+  {
+    "id": "L63",
+    "title": "Domestic energy production and permitting",
+    "domain": "Energy, environment, and resilience",
+    "scope": "N/R; resource leasing, pipeline siting, and domestic fuel output; LTS in US",
+    "ownerCode": "ENE",
+    "primaryMetricIds": ["36", "39", "58"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": ["US", "UK", "JP"]
+    },
+    "leaveToStates": true,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "Fossil Extraction Moratorium Act",
+        "description": "Ban new oil, gas, and coal leases on public land and restrict pipelines."
+      },
+      {
+        "position": "center_left",
+        "title": "Managed Transition Permitting Act",
+        "description": "Raise drilling royalties, protect sensitive land, and prioritize clean grid links."
+      },
+      {
+        "position": "center",
+        "title": "Balanced Energy Permitting Compact",
+        "description": "Permit both domestic fuels and clean power under uniform timelines."
+      },
+      {
+        "position": "center_right",
+        "title": "Expanded Domestic Leasing Act",
+        "description": "Speed up oil, gas, pipeline, and nuclear permits to expand fuel supply."
+      },
+      {
+        "position": "far_right",
+        "title": "Domestic Energy Permitting Act",
+        "description": "Open public lands and fast-track oil, gas, coal, and nuclear output."
+      }
+    ]
+  },
+  {
+    "id": "L64",
+    "title": "Housing zoning and rent regulation",
+    "domain": "Housing and physical infrastructure",
+    "scope": "N/R; residential density rules, rent stabilization, and tenant rules; LTS in US",
+    "ownerCode": "HOU",
+    "primaryMetricIds": ["24", "25", "41"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": ["US", "UK", "JP"]
+    },
+    "leaveToStates": true,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "Tenant Stabilization and Rent Cap Act",
+        "description": "Cap annual rent hikes and restrict evictions; tenants stay put, building slows."
+      },
+      {
+        "position": "center_left",
+        "title": "Anti-Gouging and Inclusionary Act",
+        "description": "Limit steep rent spikes and require affordable units in new apartment builds."
+      },
+      {
+        "position": "center",
+        "title": "Zoning and Stability Compact",
+        "description": "Allow apartments near transit while funding eviction prevention for renters."
+      },
+      {
+        "position": "center_right",
+        "title": "Multifamily Supply Reform Act",
+        "description": "Override local zoning bans and parking rules so duplexes and apartments get built."
+      },
+      {
+        "position": "far_right",
+        "title": "By-Right Density and Zoning Act",
+        "description": "End rent caps and allow dense housing by right to push homebuilding up."
+      }
+    ]
+  },
+  {
+    "id": "L65",
+    "title": "Corporate governance and capital markets",
+    "domain": "Economy, work, trade, and fiscal affairs",
+    "scope": "N only; securities disclosure, shareholder rules, and capital formation",
+    "ownerCode": "FIN",
+    "primaryMetricIds": ["47", "48", "04"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": []
+    },
+    "leaveToStates": false,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "Corporate Disclosure and Stakeholder Act",
+        "description": "Put workers on company boards, cap CEO pay ratios, and require strict audits."
+      },
+      {
+        "position": "center_left",
+        "title": "Investor Protection and Audit Act",
+        "description": "Tighten accounting audits, insider-trading enforcement, and ownership registries."
+      },
+      {
+        "position": "center",
+        "title": "Capital Integrity Compact",
+        "description": "Keep standard public-company audits with lighter paperwork for small firms."
+      },
+      {
+        "position": "center_right",
+        "title": "Public Listing Simplification Act",
+        "description": "Cut repeat securities filings and make IPOs and private funding easier."
+      },
+      {
+        "position": "far_right",
+        "title": "Capital Markets Competitiveness Act",
+        "description": "Cut listing and disclosure overhead sharply while keeping basic anti-fraud rules."
+      }
+    ]
+  },
+  {
+    "id": "L66",
+    "title": "Industrial policy and domestic manufacturing",
+    "domain": "Economy, work, trade, and fiscal affairs",
+    "scope": "N/R; strategic supply chains, factory incentives, and industrial capacity; LTS in US",
+    "ownerCode": "ECO",
+    "primaryMetricIds": ["13", "15", "40"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": ["US", "UK", "JP"]
+    },
+    "leaveToStates": true,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "Public Industrial Strategy Act",
+        "description": "Fund factory grants, public supply-chain stakes, and domestic-content rules."
+      },
+      {
+        "position": "center_left",
+        "title": "Strategic Supply Chain Fund",
+        "description": "Co-fund chip, defense, and clean-tech factories paired with worker training."
+      },
+      {
+        "position": "center",
+        "title": "Advanced Manufacturing Compact",
+        "description": "Pair targeted factory grants with tax write-offs for new machinery."
+      },
+      {
+        "position": "center_right",
+        "title": "Industrial CapEx Acceleration Act",
+        "description": "Replace factory subsidies with full equipment write-offs and fast site permits."
+      },
+      {
+        "position": "far_right",
+        "title": "Manufacturing Expensing and Deregulation Act",
+        "description": "End industrial subsidies and rely on full expensing and low red tape."
+      }
+    ]
+  },
+  {
+    "id": "L67",
+    "title": "Public pensions and retirement sustainability",
+    "domain": "Economy, work, trade, and fiscal affairs",
+    "scope": "N/R; public retirement benefit formulas, funding ratios, and pension solvency; LTS in US",
+    "ownerCode": "FIN",
+    "primaryMetricIds": ["03", "42", "49"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": ["US", "UK", "JP"]
+    },
+    "leaveToStates": true,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "Defined-Benefit Retirement Guarantee",
+        "description": "Raise guaranteed public pensions and senior income floors at high budget cost."
+      },
+      {
+        "position": "center_left",
+        "title": "Retiree Benefit Protection Act",
+        "description": "Keep guaranteed pension payouts and boost low-income senior aid."
+      },
+      {
+        "position": "center",
+        "title": "Retirement Solvency Compact",
+        "description": "Keep a base public pension with automatic solvency adjustments."
+      },
+      {
+        "position": "center_right",
+        "title": "Hybrid Pension Modernization Act",
+        "description": "Move new public hires to hybrid retirement accounts and enforce funding rules."
+      },
+      {
+        "position": "far_right",
+        "title": "Actuarial Pension Solvency Act",
+        "description": "Shift public retirement to funded personal accounts and raise retirement ages."
+      }
+    ]
+  },
+  {
+    "id": "L68",
+    "title": "Bank capital and supervision",
+    "domain": "Economy, work, trade, and fiscal affairs",
+    "scope": "N only; bank capital buffers, stress testing, and prudential oversight",
+    "ownerCode": "FIN",
+    "primaryMetricIds": ["47", "48", "09"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": []
+    },
+    "leaveToStates": false,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "Strict Capital & Stress-Test Act",
+        "description": "Raise bank capital buffers and run tough stress tests; fewer crashes, tighter credit."
+      },
+      {
+        "position": "center_left",
+        "title": "Prudential Banking Oversight Act",
+        "description": "Keep higher reserve ratios and active bank audits to curb risky leverage."
+      },
+      {
+        "position": "center",
+        "title": "Balanced Banking Supervision Compact",
+        "description": "Match standard international capital buffers with routine bank stress tests."
+      },
+      {
+        "position": "center_right",
+        "title": "Credit Growth Capital Reform",
+        "description": "Trim bank capital surcharges and audit rules to expand business lending."
+      },
+      {
+        "position": "far_right",
+        "title": "Growth Capital & Lending Charter",
+        "description": "Cut bank reserve minimums to speed up loans; credit booms, crash risk rises."
+      }
+    ]
+  },
+  {
+    "id": "L69",
+    "title": "Deposit insurance and lending caps",
+    "domain": "Economy, work, trade, and fiscal affairs",
+    "scope": "N only; insured deposit limits, bank resolution funds, and interest-rate caps",
+    "ownerCode": "FIN",
+    "primaryMetricIds": ["04", "49", "02"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": []
+    },
+    "leaveToStates": false,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "Universal Deposit Shield & Usury Cap",
+        "description": "Insure large deposits and cap loan rates; safer savers, fewer high-risk loans."
+      },
+      {
+        "position": "center_left",
+        "title": "Expanded Deposit Protection Act",
+        "description": "Raise deposit coverage and tighten consumer rate caps on predatory loans."
+      },
+      {
+        "position": "center",
+        "title": "Standard Deposit Insurance Compact",
+        "description": "Insure retail deposits up to standard limits with moderate rate ceilings."
+      },
+      {
+        "position": "center_right",
+        "title": "Risk-Priced Lending and Insurance Act",
+        "description": "Narrow deposit coverage and raise lending-rate ceilings for risky borrowers."
+      },
+      {
+        "position": "far_right",
+        "title": "Market Discipline & Open Lending Act",
+        "description": "Halve deposit insurance and lift rate caps; cheaper credit access, runs hurt."
+      }
+    ]
+  },
+  {
+    "id": "L70",
+    "title": "Central bank mandate and independence",
+    "domain": "Economy, work, trade, and fiscal affairs",
+    "scope": "N only; monetary policy mandate, inflation targeting, and treasury independence",
+    "ownerCode": "FIN",
+    "primaryMetricIds": ["07", "01", "10"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": []
+    },
+    "leaveToStates": false,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "Full-Employment & Treasury Coordination Act",
+        "description": "Prioritize jobs and coordinate with treasury; faster hiring, higher inflation risk."
+      },
+      {
+        "position": "center_left",
+        "title": "Employment-Weighted Monetary Mandate",
+        "description": "Weigh job growth more heavily than inflation when setting policy interest rates."
+      },
+      {
+        "position": "center",
+        "title": "Dual-Mandate Central Bank Charter",
+        "description": "Balance stable prices and low unemployment under an independent central bank."
+      },
+      {
+        "position": "center_right",
+        "title": "Inflation-First Monetary Rule",
+        "description": "Make low inflation the top central bank duty to anchor sovereign bond yields."
+      },
+      {
+        "position": "far_right",
+        "title": "Hard-Money Price Stability Mandate",
+        "description": "Lock rates onto strict price stability; cheap sovereign debt, slower job booms."
+      }
+    ]
+  },
+  {
+    "id": "L71",
+    "title": "Bankruptcy and debt restructuring",
+    "domain": "Economy, work, trade, and fiscal affairs",
+    "scope": "N/R; insolvency grace periods, debt discharge, and creditor recovery rules; LTS in US",
+    "ownerCode": "FIN",
+    "primaryMetricIds": ["40", "04", "49"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": ["US", "UK", "JP"]
+    },
+    "leaveToStates": true,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "Fresh-Start Debtor Protection Act",
+        "description": "Extend arrears grace periods and ease discharge; debtors recover, lenders lose."
+      },
+      {
+        "position": "center_left",
+        "title": "Structured Debt Relief Act",
+        "description": "Give struggling firms and households extra time to restructure overdue debt."
+      },
+      {
+        "position": "center",
+        "title": "Balanced Insolvency Compact",
+        "description": "Pair court-supervised restructuring with predictable creditor recovery rules."
+      },
+      {
+        "position": "center_right",
+        "title": "Secured Creditor Priority Act",
+        "description": "Shorten default grace windows and strengthen collateral seizure for lenders."
+      },
+      {
+        "position": "far_right",
+        "title": "Strict Creditor Recovery Act",
+        "description": "Fast-track foreclosures and maximize recovery; lower rates, harsher defaults."
+      }
+    ]
+  },
+  {
+    "id": "L72",
+    "title": "Takeovers, mergers, and buybacks",
+    "domain": "Economy, work, trade, and fiscal affairs",
+    "scope": "N only; hostile takeover defenses, merger control, and share-buyback limits",
+    "ownerCode": "ECO",
+    "primaryMetricIds": ["04", "47", "48"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": []
+    },
+    "leaveToStates": false,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "Anti-Takeover & Buyback Restriction Act",
+        "description": "Raise buyout hurdles, curb share buybacks, and tax dominant firms harder."
+      },
+      {
+        "position": "center_left",
+        "title": "Merger Review and Buyback Limit Act",
+        "description": "Tighten takeover rules and require reinvestment before large stock buybacks."
+      },
+      {
+        "position": "center",
+        "title": "Corporate Control Balance Compact",
+        "description": "Allow friendly mergers and regulated buybacks under standard antitrust review."
+      },
+      {
+        "position": "center_right",
+        "title": "Streamlined Merger Clearance Act",
+        "description": "Lower hostile buyout hurdles and ease antitrust charges on consolidating firms."
+      },
+      {
+        "position": "far_right",
+        "title": "Open M&A and Shareholder Value Act",
+        "description": "Lift buyback curbs and cut takeover friction; agile capital, higher concentration."
+      }
+    ]
+  },
+  {
+    "id": "L73",
+    "title": "Foreign ownership and capital controls",
+    "domain": "Economy, work, trade, and fiscal affairs",
+    "scope": "N only; inbound investment screening, foreign equity caps, and capital-flow controls",
+    "ownerCode": "TRD",
+    "primaryMetricIds": ["58", "08", "47"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": []
+    },
+    "leaveToStates": false,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "National Ownership Shield Act",
+        "description": "Cap foreign stakes in key sectors and screen capital; safer control, less inflows."
+      },
+      {
+        "position": "center_left",
+        "title": "Strategic Investment Screening Act",
+        "description": "Review foreign buyouts in energy, tech, and banking for national security risks."
+      },
+      {
+        "position": "center",
+        "title": "Selective Capital Review Compact",
+        "description": "Keep open investment broadly while screening critical defense and grid assets."
+      },
+      {
+        "position": "center_right",
+        "title": "Fast-Track Foreign Investment Act",
+        "description": "Narrow security reviews and ease foreign ownership caps across industries."
+      },
+      {
+        "position": "far_right",
+        "title": "Open Foreign Investment Charter",
+        "description": "Lift foreign equity limits and capital controls; more capital, less local control."
+      }
+    ]
+  },
+  {
+    "id": "L74",
+    "title": "State enterprises and privatization",
+    "domain": "Economy, work, trade, and fiscal affairs",
+    "scope": "N/R; public enterprise ownership, commercial mandates, and privatization rules; LTS in US",
+    "ownerCode": "FIN",
+    "primaryMetricIds": ["30", "27", "48"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": ["US", "UK", "JP"]
+    },
+    "leaveToStates": true,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "Public Enterprise Expansion Mandate",
+        "description": "Keep utilities and transit public for universal reach; wider service, thin margins."
+      },
+      {
+        "position": "center_left",
+        "title": "Public Service Enterprise Act",
+        "description": "Retain core public firms with service mandates and audited performance targets."
+      },
+      {
+        "position": "center",
+        "title": "Mixed Public-Private Enterprise Compact",
+        "description": "Run key utilities under commercial boards while allowing private competitors."
+      },
+      {
+        "position": "center_right",
+        "title": "Commercialization and Asset Sale Act",
+        "description": "Corporatize state enterprises, raise profit targets, and sell non-core assets."
+      },
+      {
+        "position": "far_right",
+        "title": "Privatization and Market Exit Act",
+        "description": "Privatize state enterprises and enforce market returns; higher margins, fewer routes."
+      }
+    ]
+  },
+  {
+    "id": "L75",
+    "title": "Mining, drilling, and resource royalties",
+    "domain": "Energy, environment, and resilience",
+    "scope": "N/R; mineral and oil royalties, prospecting permits, and extraction limits; LTS in US",
+    "ownerCode": "ENE",
+    "primaryMetricIds": ["39", "36", "58"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": ["US", "UK", "JP"]
+    },
+    "leaveToStates": true,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "Public Resource Rent & Extraction Cap Act",
+        "description": "Raise royalties and restrict new leases; higher public rents, slower prospecting."
+      },
+      {
+        "position": "center_left",
+        "title": "Fair Royalty and Stewardship Act",
+        "description": "Increase extraction royalties and require land restoration bonds on new mines."
+      },
+      {
+        "position": "center",
+        "title": "Balanced Resource Royalty Compact",
+        "description": "Charge standard royalties with routine environmental review for new exploration."
+      },
+      {
+        "position": "center_right",
+        "title": "Exploration Incentive and Royalty Cut Act",
+        "description": "Lower extraction royalties and cut prospecting fees to expand domestic output."
+      },
+      {
+        "position": "far_right",
+        "title": "Open Prospecting & Low-Royalty Act",
+        "description": "Slash royalties and open prospecting fast; surging output, lighter treasury share."
+      }
+    ]
+  },
+  {
+    "id": "L76",
+    "title": "Strategic mineral and energy reserves",
+    "domain": "Energy, environment, and resilience",
+    "scope": "N only; national fuel and mineral stockpiles, recycling mandates, and emergency releases",
+    "ownerCode": "ENE",
+    "primaryMetricIds": ["58", "37", "39"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": []
+    },
+    "leaveToStates": false,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "Mandatory National Stockpile & Recycling Act",
+        "description": "Build public reserves and mandate mineral recycling; shields spikes, costs more."
+      },
+      {
+        "position": "center_left",
+        "title": "Strategic Reserve and Recovery Act",
+        "description": "Expand fuel and mineral stockpiles alongside industrial recycling targets."
+      },
+      {
+        "position": "center",
+        "title": "Contingency Reserve Compact",
+        "description": "Keep standard emergency stockpiles and modest recovery incentives for key ores."
+      },
+      {
+        "position": "center_right",
+        "title": "Commercial Inventory Reliance Act",
+        "description": "Trim public stockpiles and let private firms manage most supply-chain buffers."
+      },
+      {
+        "position": "far_right",
+        "title": "Just-in-Time Market Sourcing Act",
+        "description": "Sell non-defense stockpiles and drop recycling rules; lower cost, shock exposure."
+      }
+    ]
+  },
+  {
+    "id": "L77",
+    "title": "Agriculture and farm price policy",
+    "domain": "Households, opportunity, and demography",
+    "scope": "N/R; farm price supports, crop insurance, and agricultural land policy; LTS in US",
+    "ownerCode": "AGR",
+    "primaryMetricIds": ["42", "39", "02"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": ["US", "UK", "JP"]
+    },
+    "leaveToStates": true,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "Farm Price Supports & Food Sovereignty Act",
+        "description": "Guarantee crop prices and rural subsidies; stronger farms, higher budget cost."
+      },
+      {
+        "position": "center_left",
+        "title": "Farm Income Stabilization Act",
+        "description": "Pair counter-cyclical farm supports with soil conservation payments."
+      },
+      {
+        "position": "center",
+        "title": "Crop Insurance and Market Compact",
+        "description": "Back subsidized crop insurance while letting farm prices follow demand."
+      },
+      {
+        "position": "center_right",
+        "title": "Market-Oriented Farm Reform Act",
+        "description": "Phase down price supports and narrow farm subsidies to severe weather losses."
+      },
+      {
+        "position": "far_right",
+        "title": "Open Agricultural Markets Act",
+        "description": "End farm price supports and open food trade; lower outlays, tighter farm margins."
+      }
+    ]
+  },
+  {
+    "id": "L78",
+    "title": "Raw-material export and domestic refining",
+    "domain": "Economy, work, trade, and fiscal affairs",
+    "scope": "N only; raw ore and fuel export controls and domestic smelting incentives",
+    "ownerCode": "TRD",
+    "primaryMetricIds": ["58", "15", "08"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": []
+    },
+    "leaveToStates": false,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "Domestic Refining & Ore Export Restriction Act",
+        "description": "Tax raw ore exports to feed home smelters; stronger refining, lower raw exports."
+      },
+      {
+        "position": "center_left",
+        "title": "Value-Added Processing Preference Act",
+        "description": "Add export surcharges on unprocessed minerals and back local refineries."
+      },
+      {
+        "position": "center",
+        "title": "Balanced Raw Materials Trade Compact",
+        "description": "Allow standard commodity exports with targeted domestic processing grants."
+      },
+      {
+        "position": "center_right",
+        "title": "Commodity Export Facilitation Act",
+        "description": "Cut export paperwork and freight friction for domestic mines and energy firms."
+      },
+      {
+        "position": "far_right",
+        "title": "Free Commodity Export Charter",
+        "description": "Drop raw-material export barriers; faster export revenue, thinner local refining."
+      }
+    ]
+  },
+  {
+    "id": "L79",
+    "title": "Workweek, overtime, and scheduling",
+    "domain": "Economy, work, trade, and fiscal affairs",
+    "scope": "N/R; statutory workweek hours, overtime premiums, and shift-notice rules; LTS in US",
+    "ownerCode": "LAB",
+    "primaryMetricIds": ["21", "43", "19"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": ["US", "UK", "JP"]
+    },
+    "leaveToStates": true,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "32-Hour Workweek & Double-Time Act",
+        "description": "Cut standard workweek to 32 hours with double overtime; rested staff, high payroll."
+      },
+      {
+        "position": "center_left",
+        "title": "Predictable Scheduling and Overtime Act",
+        "description": "Require advance shift notice and expand overtime pay to more salaried workers."
+      },
+      {
+        "position": "center",
+        "title": "Standard 40-Hour Workweek Compact",
+        "description": "Keep a 40-hour workweek, time-and-a-half overtime, and routine rest breaks."
+      },
+      {
+        "position": "center_right",
+        "title": "Flexible Shift and Comp-Time Act",
+        "description": "Allow flexible shift averaging and comp-time in place of cash overtime."
+      },
+      {
+        "position": "far_right",
+        "title": "Flexible Scheduling & Overtime Exemption Act",
+        "description": "Widen overtime exemptions and drop shift rules; lower wage bills, more fatigue."
+      }
+    ]
+  },
+  {
+    "id": "L80",
+    "title": "Paid family and medical leave",
+    "domain": "Households, opportunity, and demography",
+    "scope": "N/R; statutory parental and medical leave benefits and payroll funding; LTS in US",
+    "ownerCode": "LAB",
+    "primaryMetricIds": ["45", "55", "40"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": ["US", "UK", "JP"]
+    },
+    "leaveToStates": true,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "Universal Paid Family Leave Guarantee",
+        "description": "Guarantee long paid parental and sick leave; lifts births, raises payroll costs."
+      },
+      {
+        "position": "center_left",
+        "title": "Expanded Paid Leave Insurance Act",
+        "description": "Fund 16 weeks of shared paid family and medical leave via payroll insurance."
+      },
+      {
+        "position": "center",
+        "title": "Core Parental and Medical Leave Compact",
+        "description": "Provide moderate paid parental leave and job protection for medical absences."
+      },
+      {
+        "position": "center_right",
+        "title": "Voluntary Leave Tax Credit Act",
+        "description": "Replace broad mandates with tax credits for firms that offer paid family leave."
+      },
+      {
+        "position": "far_right",
+        "title": "Employer-Optional Leave Act",
+        "description": "Leave paid family time to employer contracts; lower payroll, tighter family budgets."
+      }
+    ]
+  },
+  {
+    "id": "L81",
+    "title": "Workplace safety and gig-worker rules",
+    "domain": "Economy, work, trade, and fiscal affairs",
+    "scope": "N/R; occupational safety enforcement and independent-contractor rules; LTS in US",
+    "ownerCode": "LAB",
+    "primaryMetricIds": ["19", "04", "40"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": ["US", "UK", "JP"]
+    },
+    "leaveToStates": true,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "Strict Safety & Employee Classification Act",
+        "description": "Classify gig workers as staff with tough safety fines; safer jobs, higher payroll."
+      },
+      {
+        "position": "center_left",
+        "title": "Worker Protection and Safety Standards Act",
+        "description": "Tighten hazard inspections and extend portable benefits to platform workers."
+      },
+      {
+        "position": "center",
+        "title": "Balanced Workplace Safety Compact",
+        "description": "Enforce core safety rules while keeping clear tests for contractor status."
+      },
+      {
+        "position": "center_right",
+        "title": "Flexible Contractor Safe-Harbor Act",
+        "description": "Ease contractor tests and rely on compliance guidance over surprise safety fines."
+      },
+      {
+        "position": "far_right",
+        "title": "Independent Contractor Freedom Act",
+        "description": "Protect broad gig-contractor status and trim safety audits; lower cost, more risk."
+      }
+    ]
+  },
+  {
+    "id": "L82",
+    "title": "Automation, robotics, and worker transition",
+    "domain": "Economy, work, trade, and fiscal affairs",
+    "scope": "N/R; robotic deployment rules, crew retention, and worker retraining; LTS in US",
+    "ownerCode": "LAB",
+    "primaryMetricIds": ["13", "15", "04"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": ["US", "UK", "JP"]
+    },
+    "leaveToStates": true,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "Automation Crew Retention & Retraining Act",
+        "description": "Require crew retention and paid retraining on robot lines; fewer layoffs, high cost."
+      },
+      {
+        "position": "center_left",
+        "title": "Managed Automation Transition Act",
+        "description": "Pair automation notices with publicly backed retraining for displaced staff."
+      },
+      {
+        "position": "center",
+        "title": "Robotics and Skills Compact",
+        "description": "Allow factory automation alongside targeted retraining grants for affected workers."
+      },
+      {
+        "position": "center_right",
+        "title": "Industrial Automation Acceleration Act",
+        "description": "Ease displacement mandates and back employer-led technical upskilling."
+      },
+      {
+        "position": "far_right",
+        "title": "Rapid Robotics Deployment Act",
+        "description": "Drop retention mandates for fast robotics adoption; higher output, sharper churn."
+      }
+    ]
+  },
+  {
+    "id": "L83",
+    "title": "Campaign finance and PAC limits",
+    "domain": "Democratic government and information",
+    "scope": "N/R; campaign contribution caps, PAC spending limits, and public matching funds; LTS in US",
+    "ownerCode": "GOV",
+    "primaryMetricIds": ["48", "47", "49"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": ["US", "UK", "JP"]
+    },
+    "leaveToStates": true,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "Public Financing & Strict PAC Cap Act",
+        "description": "Match small donors publicly and slash PAC caps; curbs big money, adds scrutiny."
+      },
+      {
+        "position": "center_left",
+        "title": "Small-Donor Matching and Disclosure Act",
+        "description": "Tighten PAC limits, speed donor reporting, and fund small-dollar matching."
+      },
+      {
+        "position": "center",
+        "title": "Transparent Campaign Finance Compact",
+        "description": "Keep standard donor caps with real-time disclosure of campaign and PAC spending."
+      },
+      {
+        "position": "center_right",
+        "title": "Expanded Political Contribution Act",
+        "description": "Raise PAC and party spending caps while keeping public donor filings."
+      },
+      {
+        "position": "far_right",
+        "title": "Unlimited Political Speech & Donor Act",
+        "description": "Lift PAC spending caps and ease scrutiny; bigger war chests, higher donor clout."
+      }
+    ]
+  },
+  {
+    "id": "L84",
+    "title": "Lobbying, ethics, and revolving-door rules",
+    "domain": "Democratic government and information",
+    "scope": "N/R; lobbying caps, cooling-off periods, and official conflict-of-interest rules; LTS in US",
+    "ownerCode": "GOV",
+    "primaryMetricIds": ["48", "47", "49"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": ["US", "UK", "JP"]
+    },
+    "leaveToStates": true,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "Strict Lobbying Ban & Cooling-Off Act",
+        "description": "Enforce long revolving-door bans and strict lobby caps; cleaner halls, less sway."
+      },
+      {
+        "position": "center_left",
+        "title": "Lobbying Registry and Ethics Act",
+        "description": "Require full meeting logs, gift bans, and multi-year cooling-off rules."
+      },
+      {
+        "position": "center",
+        "title": "Public Ethics Disclosure Compact",
+        "description": "Keep lobbyist registration and gift limits alongside open policy hearings."
+      },
+      {
+        "position": "center_right",
+        "title": "Streamlined Petition and Advisory Act",
+        "description": "Trim lobbying paperwork and broaden formal industry advisory panels."
+      },
+      {
+        "position": "far_right",
+        "title": "Open Petition & Industry Advisory Act",
+        "description": "Lift cooling-off bans and lobby caps; wide business access, higher capture risk."
+      }
+    ]
+  },
+  {
+    "id": "L85",
+    "title": "Redistricting and voting rules",
+    "domain": "Democratic government and information",
+    "scope": "N/R; legislative map drawing, fair-district standards, and voter registration; LTS in US",
+    "ownerCode": "GOV",
+    "primaryMetricIds": ["44", "47", "51"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": ["US", "UK", "JP"]
+    },
+    "leaveToStates": true,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "Independent Commissions & Fair-Map Mandate",
+        "description": "Use nonpartisan map boards and auto-registration; fairer seats, easier access."
+      },
+      {
+        "position": "center_left",
+        "title": "Fair Districts and Voter Access Act",
+        "description": "Enforce strict gerrymander caps and expand early and same-day registration."
+      },
+      {
+        "position": "center",
+        "title": "Bipartisan Redistricting Compact",
+        "description": "Require bipartisan map approval and standard voter registration deadlines."
+      },
+      {
+        "position": "center_right",
+        "title": "State Voter Verification and Map Act",
+        "description": "Tighten voter-roll checks and give legislatures wider leeway on district lines."
+      },
+      {
+        "position": "far_right",
+        "title": "Legislative Map Authority Act",
+        "description": "Let legislatures draw maps freely with strict voter registration requirements."
+      }
+    ]
+  },
+  {
+    "id": "L86",
+    "title": "Public broadcasting and media ownership",
+    "domain": "Democratic government and information",
+    "scope": "N only; public broadcaster funding, cross-ownership caps, and commercial media rules",
+    "ownerCode": "COM",
+    "primaryMetricIds": ["52", "53", "49"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": []
+    },
+    "leaveToStates": false,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "Strong Public Media & Ownership Cap Act",
+        "description": "Fund public broadcasters and cap media chains; calmer news, thinner ad margins."
+      },
+      {
+        "position": "center_left",
+        "title": "Public Media and Diversity Act",
+        "description": "Back public newsrooms and limit single-owner dominance in local media markets."
+      },
+      {
+        "position": "center",
+        "title": "Balanced Broadcasting Compact",
+        "description": "Keep baseline public broadcasting alongside standard commercial ownership rules."
+      },
+      {
+        "position": "center_right",
+        "title": "Commercial Media Modernization Act",
+        "description": "Ease cross-ownership caps and trim public broadcasting subsidies."
+      },
+      {
+        "position": "far_right",
+        "title": "Commercial Media Deregulation Act",
+        "description": "End ownership caps and defund state media; richer media firms, sharper slant."
+      }
+    ]
+  },
+  {
+    "id": "L87",
+    "title": "Military service and conscription",
+    "domain": "Defense and strategic security",
+    "scope": "N only; voluntary enlistment, reserve call-up rules, and compulsory national service",
+    "ownerCode": "DEF",
+    "primaryMetricIds": ["50", "57", "43"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": []
+    },
+    "leaveToStates": false,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "All-Volunteer Professional Force Act",
+        "description": "Rely purely on volunteers with higher pay; protects liberty, smaller reserve pool."
+      },
+      {
+        "position": "center_left",
+        "title": "Volunteer Force and Reserve Incentive Act",
+        "description": "Keep enlistment voluntary and fund paid reserve bonuses without a draft."
+      },
+      {
+        "position": "center",
+        "title": "Selective Standby Service Compact",
+        "description": "Maintain a volunteer military with standby draft registration for major wars."
+      },
+      {
+        "position": "center_right",
+        "title": "Expanded Reserve and National Call-Up Act",
+        "description": "Broaden mandatory reserve terms and cut unit upkeep through national service."
+      },
+      {
+        "position": "far_right",
+        "title": "Universal National Service Act",
+        "description": "Require compulsory military service; huge cheap manpower pool, less liberty."
+      }
+    ]
+  },
+  {
+    "id": "L88",
+    "title": "Arms exports and defense procurement",
+    "domain": "Defense and strategic security",
+    "scope": "N only; weapons export licensing, allied co-production, and defense procurement",
+    "ownerCode": "DEF",
+    "primaryMetricIds": ["50", "57", "08"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": []
+    },
+    "leaveToStates": false,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "Strict Arms Export Control Act",
+        "description": "Ban arms sales to risky regimes and audit bids; stricter ethics, costlier gear."
+      },
+      {
+        "position": "center_left",
+        "title": "Human-Rights Arms Licensing Act",
+        "description": "Screen foreign weapons buyers tightly and require open competitive defense bids."
+      },
+      {
+        "position": "center",
+        "title": "Allied Defense Procurement Compact",
+        "description": "Allow vetted sales to treaty allies while auditing major domestic contracts."
+      },
+      {
+        "position": "center_right",
+        "title": "Allied Co-Production and Export Act",
+        "description": "Streamline arms export permits and use scale runs to cut unit procurement costs."
+      },
+      {
+        "position": "far_right",
+        "title": "Defense Industrial Export Promotion Act",
+        "description": "Promote foreign arms sales aggressively; cheaper weapons, richer defense firms."
+      }
+    ]
+  },
+  {
+    "id": "L89",
+    "title": "Sanctions and export-control authority",
+    "domain": "Defense and strategic security",
+    "scope": "N only; economic sanctions, dual-use export controls, and trade embargo authority",
+    "ownerCode": "FOR",
+    "primaryMetricIds": ["58", "47", "08"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": []
+    },
+    "leaveToStates": false,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "Multilateral Sanctions Only Act",
+        "description": "Require treaty-ally backing before embargoes; fewer trade shocks, looser clamps."
+      },
+      {
+        "position": "center_left",
+        "title": "Targeted Coalition Sanctions Act",
+        "description": "Focus export controls on verified weapons risks with legislative review."
+      },
+      {
+        "position": "center",
+        "title": "Balanced Sanctions Authority Compact",
+        "description": "Combine multilateral sanctions with targeted national-security export controls."
+      },
+      {
+        "position": "center_right",
+        "title": "Expanded Strategic Export Control Act",
+        "description": "Broaden dual-use tech bans and tighten enforcement against sanctions evasion."
+      },
+      {
+        "position": "far_right",
+        "title": "Broad Unilateral Sanctions & Export Control Act",
+        "description": "Unlock extra embargoes and tight evasion clamps; strong leverage, trade friction."
+      }
+    ]
+  },
+  {
+    "id": "L90",
+    "title": "Prescription drug pricing and patents",
+    "domain": "Health, care, and preparedness",
+    "scope": "N/R; medicine price ceilings, generic licensing, and pharmaceutical patents; LTS in US",
+    "ownerCode": "HLT",
+    "primaryMetricIds": ["17", "15", "16"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": ["US", "UK", "JP"]
+    },
+    "leaveToStates": true,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "Drug Price Caps & Compulsory Licensing Act",
+        "description": "Cap medicine prices and license generics early; cheaper care, thinner pharma R&D."
+      },
+      {
+        "position": "center_left",
+        "title": "Public Drug Price Negotiation Act",
+        "description": "Negotiate bulk public drug prices and speed approval of generic medicines."
+      },
+      {
+        "position": "center",
+        "title": "Balanced Patent and Formulary Compact",
+        "description": "Pair standard patent exclusivity with reference pricing for essential drugs."
+      },
+      {
+        "position": "center_right",
+        "title": "Patent Exclusivity and Innovation Act",
+        "description": "Extend biotech patent protections and leave most drug pricing to insurers."
+      },
+      {
+        "position": "far_right",
+        "title": "Strong Pharma Patents & Market Pricing Act",
+        "description": "End price controls and strengthen drug patents; faster R&D, higher health bills."
+      }
+    ]
+  },
+  {
+    "id": "L91",
+    "title": "School choice, vouchers, and private schooling",
+    "domain": "Education, skills, and research",
+    "scope": "N/R; public school funding exclusivity, charter options, and tuition vouchers; LTS in US",
+    "ownerCode": "EDU",
+    "primaryMetricIds": ["12", "40", "11"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": ["US", "UK", "JP"]
+    },
+    "leaveToStates": true,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "Universal Public Schools Only Act",
+        "description": "Put all school funding into public districts; equal access, higher public cost."
+      },
+      {
+        "position": "center_left",
+        "title": "Public Schools First Funding Act",
+        "description": "Invest heavily in local public districts and restrict aid to private schools."
+      },
+      {
+        "position": "center",
+        "title": "Public Schools and Charter Compact",
+        "description": "Fund core public districts while allowing audited public charter alternatives."
+      },
+      {
+        "position": "center_right",
+        "title": "Targeted Tuition Scholarship Act",
+        "description": "Offer private tuition scholarships for low-income families beside public schools."
+      },
+      {
+        "position": "far_right",
+        "title": "Universal Education Vouchers Act",
+        "description": "Let every family take school funds to private schools; more choice, leaner public."
+      }
+    ]
+  },
+  {
+    "id": "L92",
+    "title": "Controlled substances, vice, and excise licensing",
+    "domain": "Safety and justice",
+    "scope": "N/R; substance licensing, harm-reduction treatment, and vice enforcement; LTS in US",
+    "ownerCode": "JUS",
+    "primaryMetricIds": ["33", "21", "34"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": ["US", "UK", "JP"]
+    },
+    "leaveToStates": true,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "Regulated Legalization & Harm Reduction Act",
+        "description": "License and tax adult substances and fund treatment; bigger excise, fewer arrests."
+      },
+      {
+        "position": "center_left",
+        "title": "Decriminalization and Treatment Act",
+        "description": "Replace possession prison terms with health diversion and licensed retail rules."
+      },
+      {
+        "position": "center",
+        "title": "Regulated Excise and Enforcement Compact",
+        "description": "Keep strict licensing on legal vices while enforcing bans on hard trafficking."
+      },
+      {
+        "position": "center_right",
+        "title": "Strict Vice Licensing and Deterrence Act",
+        "description": "Tighten retail vice limits, raise penalties, and expand narcotics policing."
+      },
+      {
+        "position": "far_right",
+        "title": "Strict Prohibition & Enforcement Act",
+        "description": "Ban commercial vice and enforce tough sentences; smaller excise, harder crackdown."
+      }
+    ]
+  }
+]

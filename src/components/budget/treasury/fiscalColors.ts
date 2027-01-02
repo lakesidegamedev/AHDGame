@@ -1,26 +1,35 @@
-// Data-viz ramps shared by the revenue/spending bar and the sankey, high
-// neighbor contrast (chart exception to design tokens).
+// Calm theme-token ramps shared across budget breakdowns, stacked bars, and fiscal flow.
 export const REV_COLORS = [
-  "#3b82f6",
-  "#f59e0b",
-  "#14b8a6",
-  "#22d3ee",
-  "#a855f7",
-  "#fb923c",
-  "#38bdf8",
-  "#f472b6",
-  "#a3e635",
-  "#d8b25e",
-  "#94a3b8",
-];
+  "var(--primary)",
+  "var(--info)",
+  "var(--success)",
+  "var(--warning)",
+  "var(--gold)",
+  "var(--primary-dark)",
+  "var(--info-muted)",
+  "var(--success-muted)",
+  "var(--warning-muted)",
+  "var(--muted)",
+] as const;
+
 export const SPEND_COLORS = [
-  "#3b82f6",
-  "#eab308",
-  "#14b8a6",
-  "#f97316",
-  "#8b5cf6",
-  "#06b6d4",
-  "#ec4899",
-  "#84cc16",
-  "#94a3b8",
-];
+  "var(--info)",
+  "var(--primary)",
+  "var(--warning)",
+  "var(--success)",
+  "var(--error)",
+  "var(--gold)",
+  "var(--info-muted)",
+  "var(--primary-dark)",
+  "var(--muted)",
+] as const;
+
+// Calm semantic bar classes for stacked breakdown charts.
+export const FISCAL_BAR_CLASSES = [
+  "bg-primary/70",
+  "bg-info/70",
+  "bg-success/70",
+  "bg-warning/70",
+  "bg-error/70",
+  "bg-muted/60",
+] as const;

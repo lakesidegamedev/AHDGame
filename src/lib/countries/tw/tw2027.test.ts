@@ -128,7 +128,7 @@ describe("Taiwan (TW) 2027-default full-sim NPP country", () => {
     }
 
     const twLaws = legislationTypes.filter((lt) => lt.countryScope === "tw");
-    expect(twLaws.length).toBe(19);
+    expect(twLaws.length).toBe(27);
     for (const id of Object.values(TW_NATIONAL_BUDGET_2027.taxPolicyIds)) {
       expect(
         twLaws.some((lt) => lt._id === id),

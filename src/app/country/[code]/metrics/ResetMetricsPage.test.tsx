@@ -133,7 +133,9 @@ describe("v2 metrics page", () => {
     expect(screen.getByText("Household finances")).toBeTruthy();
     expect(screen.getByText("Every turn")).toBeTruthy();
     expect(
-      screen.getByText("Recalculated from the underlying national and regional records.")
+      screen.getByText(
+        "Recalculated from national and regional figures rather than a simple average."
+      )
     ).toBeTruthy();
     expect(screen.getByText("Provisional estimate")).toBeTruthy();
     expect(screen.queryByText("$500 worse than national")).toBeNull();

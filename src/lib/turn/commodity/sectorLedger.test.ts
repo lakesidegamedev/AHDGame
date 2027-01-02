@@ -213,4 +213,26 @@ describe("extraction deposit rationing on real output (#4503)", () => {
     const inputs = buildExtractionRevenueInputs(rows, 20, COMMODITY_BASE_PRICES, false, fractions);
     expect(withRealizedOutputCaps(inputs, fractions)).toEqual(inputs);
   });
+
+  it("prefers live v2 metric 26 and v1 political infrastructure.highways over legacy roadCondition", async () => {
+    const { buildStateLookups } = await import("./sectorLedger");
+    const states = [
+      { _id: "CA", countryId: "US" as const, gdp: 1000 },
+      { _id: "TX", countryId: "US" as const, gdp: 900 },
+      { _id: "OLD", countryId: "BR" as const, gdp: 500 },
+    ];
+    const legacyMetrics = [
+      { _id: "OLD", infrastructure: { roadCondition: { value: 44 } } },
+    ] as unknown as import("@/lib/db/types").StateMetrics[];
+    const { roadConditionByState } = buildStateLookups(states, legacyMetrics, null, 1, {
+      politicalRows: [
+        { _id: "CA", values: { "infrastructure.highways": 71 } },
+        { _id: "TX", values: { "infrastructure.highways": 83 } },
+      ],
+      resetRows: [{ regionId: "CA", observations: { "26": { value: 64 } } }],
+    });
+    expect(roadConditionByState.get("CA")).toBe(64);
+    expect(roadConditionByState.get("TX")).toBe(83);
+    expect(roadConditionByState.get("OLD")).toBe(44);
+  });
 });

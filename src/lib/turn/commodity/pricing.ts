@@ -47,6 +47,35 @@ import type { FreightSettlement } from "@/lib/logistics/settlement";
 import { NATIONAL_SCOPE_IDS } from "@/lib/constants/nationalScope";
 import { applyExportPriceFeedback } from "./rules/exportPriceFeedback";
 import type { CountryLedger, GlobalLedger, StateLedger } from "./ledgerTypes";
+import type { LawLevers } from "@/lib/resetLegislation/rules/lawLevers";
+import { resolveScarcitySpikeBuffer } from "@/lib/turn/corporation/lawLeverLookups";
+
+/** Strategic energy and mineral commodities buffered by L76 scarcitySpikeBuffer. */
+export const STRATEGIC_SCARCITY_BUFFER_COMMODITIES: ReadonlySet<CommodityType> = new Set([
+  "oil",
+  "natural_gas",
+  "coal",
+  "iron",
+  "rare_earth",
+]);
+
+/** Dampen upward scarcity spikes (> 1) on strategic commodities by buffer in [0, 0.30]. */
+export function applyScarcitySpikeBuffer(
+  commodity: CommodityType,
+  scarcityMultiplier: number,
+  buffer: number
+): number {
+  if (
+    !STRATEGIC_SCARCITY_BUFFER_COMMODITIES.has(commodity) ||
+    !(scarcityMultiplier > 1) ||
+    !(buffer > 0)
+  ) {
+    return scarcityMultiplier;
+  }
+  const clamped = Math.max(0, Math.min(0.3, Number.isFinite(buffer) ? buffer : 0));
+  if (clamped === 0) return scarcityMultiplier;
+  return 1 + (scarcityMultiplier - 1) * (1 - clamped);
+}
 
 /** Admin-set one-turn global price nudges, keyed by commodity. */
 export function buildNudgeMap(
@@ -110,6 +139,8 @@ export interface CommodityPricingContext {
   commandEconomyEnabled: boolean;
   priceCurrentYear: number | null;
   freightRampFraction: number;
+  /** Per-country law levers (already loaded from federalBudgets); absent means neutral. */
+  lawLeversByCountry?: ReadonlyMap<string, Partial<LawLevers>>;
   /** Corporation ids behind each own-route identity, to persist owner-level delivery figures. */
   ownRouteCorporationIds?: ReadonlyMap<string, readonly string[]>;
   freightSettlement: FreightSettlement | null;
@@ -286,13 +317,43 @@ export function priceCommodity(
   // farms-negative incident).
   const costMult = costPassThroughMultiplier(commodity, laggedRatios);
   const nominalBasePrice = basePrice * commodityNominalPriceIndex;
+  const bufferForCountry = (countryId: string | undefined): number =>
+    countryId && ctx.lawLeversByCountry
+      ? resolveScarcitySpikeBuffer(ctx.lawLeversByCountry.get(countryId))
+      : 0;
+  let worldScarcityBuffer = 0;
+  if (
+    STRATEGIC_SCARCITY_BUFFER_COMMODITIES.has(commodity) &&
+    ctx.lawLeversByCountry &&
+    ctx.lawLeversByCountry.size > 0
+  ) {
+    let weightedBuf = 0;
+    let totalWeight = 0;
+    for (const [countryId, countryBals] of byCountry) {
+      const bal = countryBals.get(commodity);
+      const weight = Math.max(0, (bal?.demand ?? 0) + (bal?.supply ?? 0));
+      if (!(weight > 0)) continue;
+      weightedBuf += bufferForCountry(countryId) * weight;
+      totalWeight += weight;
+    }
+    if (totalWeight > 0) worldScarcityBuffer = weightedBuf / totalWeight;
+  }
   // Country-scoped effective base: the country's own reachable-scarcity
   // multiplier when it has one, the world base otherwise. Every
   // country-scoped leg (national, wide, regional, administered) reads this
   // so a country's price level carries ITS market's scarcity memory.
   const effBaseFor = (countryId: string | undefined): number => {
-    const m = countryId != null ? scarcityMultByCountry[countryId] : undefined;
-    return m != null ? Math.round(nominalBasePrice * m * costMult * 100) / 100 : effBasePrice;
+    const raw = countryId != null ? scarcityMultByCountry[countryId] : undefined;
+    if (raw != null) {
+      const m = applyScarcitySpikeBuffer(commodity, raw, bufferForCountry(countryId));
+      return Math.round(nominalBasePrice * m * costMult * 100) / 100;
+    }
+    const countryBuf = bufferForCountry(countryId);
+    if (countryBuf > 0 && scarcityMult > 1) {
+      const m = applyScarcitySpikeBuffer(commodity, scarcityMult, countryBuf);
+      return Math.round(nominalBasePrice * m * costMult * 100) / 100;
+    }
+    return effBasePrice;
   };
   const priceKnee = getPriceSoftKnee(commodity);
 
@@ -301,7 +362,7 @@ export function priceCommodity(
   const globalResult = computeGlobalCommodityPrice({
     realBasePrice: basePrice,
     nominalIndex: commodityNominalPriceIndex,
-    scarcityMultiplier: scarcityMult,
+    scarcityMultiplier: applyScarcitySpikeBuffer(commodity, scarcityMult, worldScarcityBuffer),
     costPassThroughMultiplier: costMult,
     supply: globalBal.supply,
     demand: globalBal.demand,

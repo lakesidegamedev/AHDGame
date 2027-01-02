@@ -11,6 +11,7 @@
 import { MECHANICAL_LAW_BASELINE, mechanicalLawKeyForId } from "@/lib/mechanicalLaws/registry";
 import type { State } from "@/lib/db/types/state";
 import { legislationTypes } from "./legislationTypes";
+import { UNIVERSAL_TAX_LEGISLATION_IDS } from "@/lib/seeds/shared/universalTaxLegislation";
 import { isLegislationTypeActive } from "@/lib/era/legislationCatalog";
 import { ruRegions } from "@/lib/countries/ru/data/ruRegions";
 import { ddRegions } from "@/lib/countries/dd/data/ddRegions";
@@ -207,6 +208,8 @@ function stateDefault(
  *
  * Callers: `getBasePolicies(preset)` selects the right config map.
  */
+const UNIVERSAL_TAX_ID_SET = new Set(UNIVERSAL_TAX_LEGISLATION_IDS);
+
 function buildBasePolicies(
   configs: Record<string, CountryPolicyConfig> = COUNTRY_POLICY_CONFIGS_2019,
   /**
@@ -228,9 +231,10 @@ function buildBasePolicies(
         lt.countryScope === countryScope || (countryScope === "us" && lt.countryScope === undefined)
     );
 
-    // National records (exclude state-only types)
+    // National records (exclude state-only types and rate-slider universal taxes)
     for (const lt of countryTypes) {
       if (lt.allowedScope === "state") continue;
+      if (UNIVERSAL_TAX_ID_SET.has(lt._id)) continue;
       // Policy vacuum (preset-keyed): skip domains that do not exist yet.
       if (startYear !== undefined && !isLegislationTypeActive(lt._id, startYear)) continue;
 

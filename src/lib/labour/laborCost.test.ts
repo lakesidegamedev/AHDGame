@@ -6,6 +6,9 @@ import {
   clampWageLevel,
   clampKaitzRatio,
   buildMinWageRatioByCountry,
+  buildUnionLawBiasByCountry,
+  effectiveMinWageKaitz,
+  effectiveUnionLawBias,
   MIN_WAGE_KAITZ_MAX,
   minWageFloorMultiplier,
   makeWageIndexAccumulator,
@@ -88,9 +91,15 @@ describe("computeSectorLaborCost", () => {
 });
 
 describe("minWageFloorMultiplier (Kaitz)", () => {
-  it("is 1 (no floor) when the ratio is 0 or negative", () => {
+  it("is 1 (no floor) when the ratio is 0, negative, or non-finite, and clamps above max", () => {
     expect(minWageFloorMultiplier("retail", 0)).toBe(1);
     expect(minWageFloorMultiplier("retail", -0.5)).toBe(1);
+    expect(minWageFloorMultiplier("retail", Number.NaN)).toBe(1);
+    expect(minWageFloorMultiplier("retail", Number.POSITIVE_INFINITY)).toBe(1);
+    expect(minWageFloorMultiplier("retail", 5)).toBeCloseTo(
+      minWageFloorMultiplier("retail", MIN_WAGE_KAITZ_MAX),
+      9
+    );
   });
 
   it("floors low-pay sectors but leaves high-pay sectors untouched", () => {
@@ -114,11 +123,67 @@ describe("minWageFloorMultiplier (Kaitz)", () => {
     );
   });
 
-  it("a higher ratio pulls more sectors over the floor", () => {
-    const low = minWageFloorMultiplier("logistics", 0.6);
+  it("a higher ratio pulls more sectors over the floor with smooth entry-tier compression", () => {
+    const idle = minWageFloorMultiplier("logistics", 0.4);
+    const moderate = minWageFloorMultiplier("logistics", 0.6);
     const high = minWageFloorMultiplier("logistics", 0.95);
-    expect(low).toBe(1); // logistics clears a modest floor
-    expect(high).toBeGreaterThan(1); // but not an aggressive one
+    expect(idle).toBe(1); // logistics clears a low floor
+    expect(moderate).toBeGreaterThan(1); // entry-tier compression lifts logistics gently
+    expect(high).toBeGreaterThan(moderate); // aggressive floor binds strongly
+  });
+
+  it("applies smooth entry-tier compression across real Kaitz levels while keeping tech and finance at 1", () => {
+    expect(minWageFloorMultiplier("agriculture", 0.28)).toBe(1);
+    expect(minWageFloorMultiplier("retail", 0.28)).toBe(1);
+
+    const k12 = minWageFloorMultiplier("retail", 0.46);
+    const k15 = minWageFloorMultiplier("retail", 0.58);
+    const k17 = minWageFloorMultiplier("retail", 0.65);
+    const k20 = minWageFloorMultiplier("retail", 0.77);
+
+    expect(k12).toBeGreaterThan(1.04);
+    expect(k12).toBeLessThan(1.09);
+    expect(k15).toBeGreaterThan(1.12);
+    expect(k15).toBeLessThan(1.19);
+    expect(k17).toBeGreaterThan(1.18);
+    expect(k17).toBeLessThan(1.27);
+    expect(k20).toBeGreaterThan(1.3);
+    expect(k20).toBeLessThan(1.46);
+    expect(k15).toBeGreaterThan(k12);
+    expect(k17).toBeGreaterThan(k15);
+    expect(k20).toBeGreaterThan(k17);
+
+    for (const ratio of [0.46, 0.58, 0.65, 0.77, 0.85]) {
+      expect(minWageFloorMultiplier("technology", ratio)).toBe(1);
+      expect(minWageFloorMultiplier("financial", ratio)).toBe(1);
+    }
+  });
+});
+
+describe("effectiveMinWageKaitz / effectiveUnionLawBias / buildUnionLawBiasByCountry", () => {
+  it("takes max(federal, state) for effective minimum-wage Kaitz ratio", () => {
+    expect(effectiveMinWageKaitz(0.28, 0.58)).toBe(0.58);
+    expect(effectiveMinWageKaitz(0.65, 0.45)).toBe(0.65);
+    expect(effectiveMinWageKaitz(undefined, 0.52)).toBe(0.52);
+    expect(effectiveMinWageKaitz(null, undefined)).toBe(0);
+  });
+
+  it("blends federal and state union bias as clamp(federal + state * 0.6, -50, 50)", () => {
+    expect(effectiveUnionLawBias(10, 20)).toBeCloseTo(22, 9);
+    expect(effectiveUnionLawBias(0, -35)).toBeCloseTo(-21, 9);
+    expect(effectiveUnionLawBias(40, 30)).toBe(50);
+    expect(effectiveUnionLawBias(-40, -30)).toBe(-50);
+  });
+
+  it("folds federal lawLevers.unionLawBias into buildUnionLawBiasByCountry", () => {
+    const map = buildUnionLawBiasByCountry([
+      { countryId: "US", unionLawBias: 10, lawLevers: { unionLawBias: 18 } },
+      { countryId: "UK", lawLevers: { unionLawBias: -35 } },
+      { countryId: "DE", unionLawBias: 0, lawLevers: { unionLawBias: 0 } },
+    ]);
+    expect(map.get("US")).toBe(28);
+    expect(map.get("UK")).toBe(-35);
+    expect(map.has("DE")).toBe(false);
   });
 });
 

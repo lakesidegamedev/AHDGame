@@ -22,7 +22,7 @@ import {
 import { loadElectorateGroups, weightingFor } from "@/lib/utils/governmentApprovalElectorate";
 import { POLITICAL_METRIC_COUNTRY_IDS } from "@/lib/politicalMetrics/types";
 import { ALL_BOARD_COUNTRY_IDS } from "@/lib/politicalMetrics/seeds/nonPlayableBoardsSchema";
-import { approvalComponent, approvalNeutralFor, electorateLean } from "./politicalApproval";
+import { approvalComponent, electorateLean } from "./politicalApproval";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { politicalMetricsCollection } from "@/lib/db/repositories/politicalMetrics";
@@ -248,15 +248,7 @@ export async function loadPoliticalApprovalBases(
     if (!state) continue;
     const lean = state ? electorateLean(state) : 0;
     const base = round1(
-      clamp100(
-        BASE_APPROVAL +
-          approvalComponent(
-            { ...doc.values, "economy.fiscal": approvalNeutralFor(countryId, gameState?.preset) },
-            lean,
-            countryId,
-            gameState?.preset
-          )
-      )
+      clamp100(BASE_APPROVAL + approvalComponent(doc.values, lean, countryId, gameState?.preset))
     );
     byRegion.set(doc._id, base);
     const pop = state?.population ?? 0;

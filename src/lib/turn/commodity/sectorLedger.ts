@@ -73,6 +73,16 @@ export interface StateLookups {
  * raw figure is kept for worlds seeded before the fix (see
  * `GameState.stateGdpAnchoredDemand`).
  */
+export interface RoadConditionOverrides {
+  /** Live v1 politicalMetrics docs (0-100 higher-better). */
+  politicalRows?: ReadonlyArray<{ _id?: unknown; values?: Record<string, number> }>;
+  /** Live v2 resetMetricSnapshots regional docs carrying observation "26" (roadCondition, 0-100). */
+  resetRows?: ReadonlyArray<{
+    regionId?: string | null;
+    observations?: Record<string, { value?: number | null } | undefined>;
+  }>;
+}
+
 export function buildStateLookups(
   allStates: Pick<State, "_id" | "countryId" | "gdp">[],
   allStateMetrics: StateMetrics[],
@@ -82,7 +92,8 @@ export function buildStateLookups(
    * is the full fix; a live world phases in with `stateGdpAnchorBlend`.
    * Geometric, so every country moves by the same percentage each turn.
    */
-  anchorBlend = 1
+  anchorBlend = 1,
+  roadOverrides?: RoadConditionOverrides
 ): StateLookups {
   const stateGdpMap = new Map<string, number>();
   const stateToCountry = new Map<string, string>();
@@ -107,6 +118,23 @@ export function buildStateLookups(
     const road = metrics.infrastructure?.roadCondition?.value;
     if (typeof road === "number" && Number.isFinite(road)) {
       roadConditionByState.set(String(metrics._id), road);
+    }
+  }
+  for (const row of roadOverrides?.politicalRows ?? []) {
+    const id = row._id != null ? String(row._id) : "";
+    if (!id || NATIONAL_SCOPE_IDS.has(id)) continue;
+    const road =
+      row.values?.["infrastructure.highways"] ?? row.values?.["infrastructure.condition"];
+    if (typeof road === "number" && Number.isFinite(road)) {
+      roadConditionByState.set(id, road);
+    }
+  }
+  for (const row of roadOverrides?.resetRows ?? []) {
+    const id = typeof row.regionId === "string" ? row.regionId : "";
+    if (!id || NATIONAL_SCOPE_IDS.has(id)) continue;
+    const road = row.observations?.["26"]?.value;
+    if (typeof road === "number" && Number.isFinite(road)) {
+      roadConditionByState.set(id, road);
     }
   }
   return { stateGdpMap, stateToCountry, roadConditionByState };

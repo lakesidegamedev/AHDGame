@@ -95,6 +95,8 @@ import {
   ownedPoliticalModifiers,
   ownedPoliticalValues,
 } from "@/lib/resetMetrics/rules/ownedInputs";
+import { HOUSING_BURDEN_INCOME_SHARE } from "@/lib/resetMetrics/rules/housing";
+import type { ResetMetricConsumerSignals } from "@/lib/market/producerMarket/rules/minimumWageDemandRules";
 import { evaluateModifiers } from "@/lib/utils/approvalModifiers";
 import { buildFlatMetrics } from "@/lib/utils/governmentApproval";
 import { computeRegionalConditionMargin } from "@/lib/states/conditions/marginEffects";
@@ -107,6 +109,7 @@ import { researchClimateByCountry } from "@/lib/corporations/rules/researchClima
 import { politicalMetricsCollection } from "@/lib/db/repositories/politicalMetrics";
 import { resetMetricSnapshotsCollection } from "@/lib/db/repositories/resetMetricSnapshots";
 import { climateFeedbackStateCollection } from "@/lib/db/repositories/climateFeedbackState";
+import { resolveSectorLawMarginPp } from "./lawLeverLookups";
 
 const BASE_EXTRACTION_RATES = new Map(
   (SECTOR_SUPPLY.extraction ?? []).map(({ commodity, rate }) => [commodity, rate] as const)
@@ -305,6 +308,8 @@ export async function buildExtractionAndPortfolioLookups({
   extractionRebalanceConfig,
   econScaleByCountry,
   worldPreset,
+  lawLeversByCountry,
+  lawLeversByState,
   gameState: preloadedGameState,
   preloadedReads,
 }: {
@@ -373,6 +378,8 @@ export async function buildExtractionAndPortfolioLookups({
   } | null;
   econScaleByCountry?: ReadonlyMap<string, number> | null;
   worldPreset?: string;
+  lawLeversByCountry?: CorporationLookups["lawLeversByCountry"];
+  lawLeversByState?: CorporationLookups["lawLeversByState"];
 }) {
   const extractionSectors = allSectors.filter((s) => s.sectorType === "extraction");
   const extractionCapacityUtilBySector = new Map<
@@ -723,7 +730,16 @@ export async function buildExtractionAndPortfolioLookups({
       const id = String(s._id);
       if (NATIONAL_SCOPE_IDS.has(id)) continue;
       const exposure = climateExposureFromTags(getClimateExposureTags(s.countryId, id));
-      const entries = climateEffectEntries(pressure, exposure);
+      const farmSupportPp =
+        lawLeversByCountry || lawLeversByState
+          ? resolveSectorLawMarginPp(
+              "agriculture",
+              null,
+              lawLeversByCountry?.get(s.countryId),
+              lawLeversByState?.get(id)
+            ).agriculturePp
+          : 0;
+      const entries = climateEffectEntries(pressure, exposure, farmSupportPp);
       if (entries.length > 0)
         activeDisasterEffectsByState.set(id, [
           ...(activeDisasterEffectsByState.get(id) ?? []),
@@ -757,15 +773,59 @@ export async function buildExtractionAndPortfolioLookups({
     politicalBoardByState.set(id, values);
     politicalById.set(id, { countryId: doc.countryId, values });
   }
+  const nationalEnergySecurityByCountry = new Map<
+    string,
+    ResetMetricSnapshot["observations"][string]
+  >();
+  for (const board of resetBoards) {
+    if (board.scope === "national" && board.observations?.["58"]) {
+      nationalEnergySecurityByCountry.set(board.countryId, board.observations["58"]);
+    }
+  }
+  const resetMetricConsumerSignalsByState = new Map<string, ResetMetricConsumerSignals>();
   for (const board of resetBoards) {
     if (board.scope !== "regional" || !board.regionId) continue;
+    const obs = board.observations;
+    const signals: ResetMetricConsumerSignals = {};
+    const cov = obs?.["16"]?.value;
+    if (typeof cov === "number" && Number.isFinite(cov)) signals.coverageRate = cov;
+    const housingObs = obs?.["24"];
+    const rawHousing = housingObs?.value;
+    if (typeof rawHousing === "number" && Number.isFinite(rawHousing)) {
+      if (housingObs?.definitionVersion === 2) {
+        if (housingObs.unit === "% disposable income spent on housing") {
+          signals.housingCostBurden = rawHousing / HOUSING_BURDEN_INCOME_SHARE;
+        }
+      } else {
+        signals.housingCostBurden = rawHousing;
+      }
+    }
+    const violent = obs?.["31"]?.value;
+    if (typeof violent === "number" && Number.isFinite(violent)) signals.violentCrimeRate = violent;
+    const nonviolent = obs?.["32"]?.value;
+    if (typeof nonviolent === "number" && Number.isFinite(nonviolent)) {
+      signals.nonviolentCrimeRate = nonviolent;
+    }
+    if (
+      signals.coverageRate !== undefined ||
+      signals.housingCostBurden !== undefined ||
+      signals.violentCrimeRate !== undefined ||
+      signals.nonviolentCrimeRate !== undefined
+    ) {
+      resetMetricConsumerSignalsByState.set(board.regionId, signals);
+    }
     const prior = politicalById.get(board.regionId);
     if (!prior || prior.countryId !== board.countryId) continue;
+    const natEnergy = nationalEnergySecurityByCountry.get(board.countryId);
+    const mergedObservations =
+      !board.observations?.["58"] && natEnergy
+        ? { ...board.observations, "58": natEnergy }
+        : board.observations;
     politicalBaseModifiersByState.set(
       board.regionId,
       ownedPoliticalModifiers(
         prior.values,
-        board.observations,
+        mergedObservations,
         board.countryId,
         eraYear ?? gameState?.currentYear ?? 1991
       )
@@ -774,7 +834,7 @@ export async function buildExtractionAndPortfolioLookups({
       board.regionId,
       ownedPoliticalValues(
         prior.values,
-        board.observations,
+        mergedObservations,
         board.countryId,
         eraYear ?? gameState?.currentYear ?? 1991
       )
@@ -812,6 +872,7 @@ export async function buildExtractionAndPortfolioLookups({
     researchClimate,
     politicalBaseModifiersByState,
     politicalBoardByState,
+    resetMetricConsumerSignalsByState,
     ftaCoverage,
     extractionCapacityUtilBySector,
     activeDisasterEffectsByState,

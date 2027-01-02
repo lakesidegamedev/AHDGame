@@ -1028,6 +1028,7 @@ async function runCorporationTurnSideEffectsWork(
           db,
           turn: turn ?? gameState?.currentTurn ?? 0,
           outletsByState,
+          lawLeversByCountry: lookups.lawLeversByCountry,
         })
       );
     }
@@ -1221,6 +1222,8 @@ async function runCorporationTurnSideEffectsWork(
             () =>
               processNppProspecting(db, turn ?? 0, now, {
                 prospectingEnabled: marketGovernorConfig?.prospectingEnabled === true,
+                lawLeversByCountry: lookups.lawLeversByCountry,
+                lawLeversByState: lookups.lawLeversByState,
               })
           );
           recordPhaseSubstep("sideEffects.nppProspecting", performance.now() - started);

@@ -36,6 +36,7 @@ import {
   registrationDecayMultiplier,
   registrationDriftMultiplier,
 } from "@/lib/elections/electoralLaws";
+import { lawLever, type LawLevers } from "@/lib/resetLegislation/rules/lawLevers";
 import { isUSMidtermLeadInWindow } from "@/lib/countries/us/elections/midtermTiming";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import {
@@ -378,6 +379,8 @@ interface ProcessStateInput {
    * Absent/0 = the neutral regime, byte-identical to the pre-law behaviour.
    */
   registrationAccessBias?: number | null;
+  /** Offset from phased reset-law levers (-30 stricter to +30 easier). */
+  registrationAccessOffset?: number | null;
   /** Live local roster presence; cached chapter flags may be stale. */
   catchUpPresence?: ReadonlySet<string>;
   cadence?: number;
@@ -483,10 +486,15 @@ export function planStateRegDriftDecay(input: ProcessStateInput): ProcessStateOu
   // move, the routing does not, so who picks up newly-registered voters is
   // still decided by organization.
   const accessBias = input.registrationAccessBias ?? 0;
+  const accessOffset = input.registrationAccessOffset ?? 0;
   const driftRate =
-    PASSIVE_REG_DRIFT_RATE * registrationDriftMultiplier(accessBias) * (input.cadence ?? 1);
+    PASSIVE_REG_DRIFT_RATE *
+    registrationDriftMultiplier(accessBias, accessOffset) *
+    (input.cadence ?? 1);
   const decayRate =
-    PASSIVE_REG_DECAY_RATE * registrationDecayMultiplier(accessBias) * (input.cadence ?? 1);
+    PASSIVE_REG_DECAY_RATE *
+    registrationDecayMultiplier(accessBias, accessOffset) *
+    (input.cadence ?? 1);
 
   // Clamp negative buckets and scale party Reg down when the visible total
   // (what the legend shows after hiding non-positive slices) exceeds 100.
@@ -701,7 +709,9 @@ export async function processRegDriftDecay(
   currentTurn: number,
   now: Date = new Date(),
   injectedDb?: Db,
-  cadence = 1
+  cadence = 1,
+  lawLeversByCountry?: ReadonlyMap<string, Partial<LawLevers>>,
+  lawLeversByState?: ReadonlyMap<string, Partial<LawLevers>>
 ): Promise<RegDriftDecayResult> {
   const rootDb = injectedDb ?? (await getDb());
   return withTurnValueSettlement(rootDb, "party-registration-drift", currentTurn, async (db) => {
@@ -837,6 +847,10 @@ export async function processRegDriftDecay(
         turnLengthMinutes
       );
 
+      const registrationAccessOffset =
+        lawLever(lawLeversByCountry?.get(pool.countryId), "registrationAccessOffset") +
+        lawLever(lawLeversByState?.get(pool.stateId), "registrationAccessOffset");
+
       const planned = planStateRegDriftDecay({
         countryId: pool.countryId,
         stateId: pool.stateId,
@@ -853,6 +867,7 @@ export async function processRegDriftDecay(
             }
           : null,
         registrationAccessBias: accessBiasFor(pool.countryId),
+        registrationAccessOffset,
         midtermDecayPenalty: countryHasFeature("usLib", pool.countryId)
           ? usMidtermDecayPenalty
           : null,

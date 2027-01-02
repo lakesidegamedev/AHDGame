@@ -15,6 +15,7 @@ import type { Db, ObjectId } from "mongodb";
 import type { DepositInsuranceFund } from "@/lib/db/types/bank";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import { getCountryIdForCurrency } from "@/lib/constants/currencies";
+import { lawLever, type LawLevers } from "@/lib/resetLegislation/rules/lawLevers";
 import { emitTx } from "@/lib/financialTxLog/emit";
 import {
   depositBookReturnKey,
@@ -69,21 +70,27 @@ export type ResolveFailedBankDepositorsResult = {
  * deflated by the world's era unit scale, then converted via
  * {@link getGdpAnchorRate} (local = anchor / rate). Same path as charter capital.
  */
-export async function getInsuredCap(db: Db, currency: CurrencyCode): Promise<number> {
+export async function getInsuredCap(
+  db: Db,
+  currency: CurrencyCode,
+  insuranceMult = 1
+): Promise<number> {
   const [eraUnitScale, preset] = await Promise.all([
     loadWorldEraUnitScale(db),
     loadWorldPreset(db),
   ]);
   return insuredCapForWorld(
     eraUnitScale,
-    getGdpAnchorRate(getCountryIdForCurrency(currency), preset)
+    getGdpAnchorRate(getCountryIdForCurrency(currency), preset),
+    insuranceMult
   );
 }
 
 /** Resolve the world's cap inputs once for the whole currency cohort. */
 export async function getInsuredCaps(
   db: Db,
-  currencies: readonly CurrencyCode[]
+  currencies: readonly CurrencyCode[],
+  lawLeversByCountry?: ReadonlyMap<string, Partial<LawLevers>>
 ): Promise<Map<CurrencyCode, number>> {
   if (currencies.length === 0) return new Map();
   const [eraUnitScale, preset] = await Promise.all([
@@ -91,10 +98,14 @@ export async function getInsuredCaps(
     loadWorldPreset(db),
   ]);
   return new Map(
-    currencies.map((currency) => [
-      currency,
-      insuredCapForWorld(eraUnitScale, getGdpAnchorRate(getCountryIdForCurrency(currency), preset)),
-    ])
+    currencies.map((currency) => {
+      const countryId = getCountryIdForCurrency(currency);
+      const insuranceMult = lawLever(lawLeversByCountry?.get(countryId), "depositInsuranceMult");
+      return [
+        currency,
+        insuredCapForWorld(eraUnitScale, getGdpAnchorRate(countryId, preset), insuranceMult),
+      ];
+    })
   );
 }
 
@@ -144,8 +155,12 @@ export async function ensureFunds(
  * Upsert the currency's deposit insurance fund. Sets era-anchored insuredCap
  * only on first touch ($setOnInsert).
  */
-export async function ensureFund(db: Db, currency: CurrencyCode): Promise<DepositInsuranceFund> {
-  const insuredCap = await getInsuredCap(db, currency);
+export async function ensureFund(
+  db: Db,
+  currency: CurrencyCode,
+  insuranceMult = 1
+): Promise<DepositInsuranceFund> {
+  const insuredCap = await getInsuredCap(db, currency, insuranceMult);
   const col = depositInsuranceFundsCollection(db);
   const { _id, ...fields } = initialFund(currency, insuredCap);
   await col.updateOne({ _id }, { $setOnInsert: fields }, { upsert: true });
@@ -178,7 +193,8 @@ export async function ensureFund(db: Db, currency: CurrencyCode): Promise<Deposi
 export async function resolveFailedBankDepositors(
   db: Db,
   corporationId: ObjectId,
-  turn: number
+  turn: number,
+  lawLeversByCountry?: ReadonlyMap<string, Partial<LawLevers>>
 ): Promise<ResolveFailedBankDepositorsResult> {
   const empty: ResolveFailedBankDepositorsResult = {
     resolved: false,
@@ -246,7 +262,11 @@ export async function resolveFailedBankDepositors(
 
   // Freeze before the waterfall. Idempotent, so recovery freezes nothing new.
   await freezeAccountsAt(db, corporationId.toString(), currency, now);
-  await ensureFund(db, currency);
+  const insuranceMult = lawLever(
+    lawLeversByCountry?.get(getCountryIdForCurrency(currency)),
+    "depositInsuranceMult"
+  );
+  await ensureFund(db, currency, insuranceMult);
 
   if (recovering) {
     // Whatever the earlier attempt left half-done is finished from its own

@@ -18,11 +18,54 @@ export function formulaGrantPool(revenue: number, programs: readonly FormulaGran
 /** Most of a category that grants may take; national programs keep the rest. */
 export const MAX_GRANT_SHARE_OF_CATEGORY = 0.8;
 
+/** Purely national functions that never finance intergovernmental formula grants. */
+const PROTECTED_NATIONAL_GRANT_EXCLUSIONS: ReadonlySet<string> = new Set([
+  "defense",
+  "socialSecurity",
+  "veterans",
+  "foreignAffairs",
+  "intelligence",
+]);
+
+function resolveGrantTargetCategory(
+  programCategory: string,
+  byCategory: Readonly<Record<string, number>>
+): string {
+  if (programCategory in byCategory) return programCategory;
+  if ("other" in byCategory) return "other";
+  return programCategory;
+}
+
+function spillUnplacedIntoCategories(
+  net: Record<string, number>,
+  byCategory: Readonly<Record<string, number>>,
+  categories: readonly string[],
+  unplaced: number
+): number {
+  if (!(unplaced > 0)) return 0;
+  const rooms = categories.map((category) => ({
+    category,
+    room: Math.max(
+      0,
+      (net[category] ?? 0) -
+        Math.max(0, byCategory[category] ?? 0) * (1 - MAX_GRANT_SHARE_OF_CATEGORY)
+    ),
+  }));
+  const room = rooms.reduce((sum, r) => sum + r.room, 0);
+  const placed = Math.min(unplaced, room);
+  if (placed > 0 && room > 0) {
+    for (const r of rooms) {
+      if (r.room > 0) net[r.category] -= (placed * r.room) / room;
+    }
+  }
+  return unplaced - placed;
+}
+
 /**
  * National program costs left once the grants inside each category are booked on
- * their own line. A federal outlay total already includes aid to the regions, so
- * the pool comes out of the categories it pays for; what a category cannot give
- * up comes out of the rest in proportion.
+ * their own line. Each program draws from its own category up to the 80% cap;
+ * any overflow spills only into other grant-bearing or non-mandate categories
+ * so Defense, Social Security, and Veterans are never bled by grant caps.
  */
 export function programCostsNetOfGrants(
   byCategory: Readonly<Record<string, number>>,
@@ -32,25 +75,36 @@ export function programCostsNetOfGrants(
   const net: Record<string, number> = { ...byCategory };
   const totalShare = programs.reduce((sum, p) => sum + p.poolPercentage, 0);
   if (!(grantPool > 0) || !(totalShare > 0)) return net;
+  const grantCategories = new Set<string>();
   let unplaced = 0;
   for (const program of programs) {
+    const targetCategory = resolveGrantTargetCategory(program.budgetCategory, byCategory);
+    grantCategories.add(targetCategory);
     const grant = (grantPool * program.poolPercentage) / totalShare;
-    const before = Math.max(0, byCategory[program.budgetCategory] ?? 0);
+    const before = Math.max(0, byCategory[targetCategory] ?? 0);
     const floor = before * (1 - MAX_GRANT_SHARE_OF_CATEGORY);
-    const taken = Math.min(grant, Math.max(0, (net[program.budgetCategory] ?? 0) - floor));
-    if (taken > 0) net[program.budgetCategory] -= taken;
+    const taken = Math.min(grant, Math.max(0, (net[targetCategory] ?? 0) - floor));
+    if (taken > 0) net[targetCategory] -= taken;
     unplaced += grant - taken;
   }
-  const rooms = Object.entries(net).map(([category, amount]) => ({
-    category,
-    room: Math.max(
-      0,
-      amount - Math.max(0, byCategory[category] ?? 0) * (1 - MAX_GRANT_SHARE_OF_CATEGORY)
-    ),
-  }));
-  const room = rooms.reduce((sum, r) => sum + r.room, 0);
-  const placed = Math.min(unplaced, room);
-  if (placed > 0) for (const r of rooms) net[r.category] -= (placed * r.room) / room;
+  // Spill overflow across grant-bearing categories first, then non-mandate categories.
+  unplaced = spillUnplacedIntoCategories(
+    net,
+    byCategory,
+    Object.keys(net).filter((category) => grantCategories.has(category)),
+    unplaced
+  );
+  if (unplaced > 0) {
+    spillUnplacedIntoCategories(
+      net,
+      byCategory,
+      Object.keys(net).filter(
+        (category) =>
+          !grantCategories.has(category) && !PROTECTED_NATIONAL_GRANT_EXCLUSIONS.has(category)
+      ),
+      unplaced
+    );
+  }
   return net;
 }
 

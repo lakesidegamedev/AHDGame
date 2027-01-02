@@ -4,6 +4,7 @@ import {
   EMPTY_EMPLOYMENT_POLICY,
   employmentStaffingTightness,
   initializeEmployment,
+  laborPolicyEmploymentAdjustments,
   measureCorporateLaborPool,
   type EmploymentInput,
   type EmploymentState,
@@ -255,5 +256,38 @@ describe("regional employment accounting", () => {
       unemployed
     );
     expect(next.state.corporateEmployed).toBeLessThan(900_000);
+  });
+
+  it("keeps employment byte-identical at neutral laborPolicyClimate and responds smoothly to extreme floors and deregulation", () => {
+    expect(laborPolicyEmploymentAdjustments(undefined)).toEqual({
+      structuralDeltaPp: 0,
+      hiringSpeedMultiplier: 1,
+    });
+    expect(laborPolicyEmploymentAdjustments({ effectiveKaitz: 0.46 })).toEqual({
+      structuralDeltaPp: 0,
+      hiringSpeedMultiplier: 1,
+    });
+
+    const neutral = project(input({ unemployment: 5, matchingFriction: 4.5 }), 120);
+    const highFloor = project(
+      input({
+        unemployment: 5,
+        matchingFriction: 4.5,
+        laborPolicyClimate: { effectiveKaitz: 0.78 },
+      }),
+      120
+    );
+    const deregulated = project(
+      input({
+        unemployment: 5,
+        matchingFriction: 4.5,
+        laborPolicyClimate: { effectiveKaitz: 0.28, regulatoryCostPp: 2.0, unionLawBias: -30 },
+      }),
+      120
+    );
+
+    expect(highFloor.unemployment).toBeGreaterThan(neutral.unemployment + 0.8);
+    expect(highFloor.unemployment).toBeLessThan(neutral.unemployment + 2.6);
+    expect(deregulated.unemployment).toBeLessThan(neutral.unemployment - 0.5);
   });
 });

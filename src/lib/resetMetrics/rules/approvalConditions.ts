@@ -64,6 +64,33 @@ const replacements: Readonly<Record<string, Condition[]>> = {
   information_disorder: [
     { category: "mediaInformation", metric: "disinformationRisk", op: ">=", value: 55 },
   ],
+  strong_defense: [
+    {
+      category: "governance",
+      metric: "militaryReadiness",
+      op: ">=",
+      value: 85,
+      thresholdYear: "absolute",
+    },
+  ],
+  energy_secure: [
+    {
+      category: "security",
+      metric: "energySecurity",
+      op: "<=",
+      value: 25,
+      thresholdYear: "absolute",
+    },
+  ],
+  energy_insecurity: [
+    {
+      category: "security",
+      metric: "energySecurity",
+      op: ">=",
+      value: 70,
+      thresholdYear: "absolute",
+    },
+  ],
 };
 
 export function resetApprovalConditions(id: string, legacy: Condition[]): Condition[] {

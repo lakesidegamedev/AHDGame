@@ -1,3 +1,4 @@
+import { isUniversalTaxKey } from "@/lib/budget/rules/universalTaxes";
 import { incomeTierForTaxKey, incomeTaxRate } from "@/lib/budget/rules/incomeTaxTiers";
 import type { Db } from "mongodb";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
@@ -116,6 +117,8 @@ export async function resolveResetTaxProvisionFields(
   };
 }
 
+const OPTIONAL_STATE_TAX_KEYS = new Set(["exciseTax", "severanceTax", "estateTax"]);
+
 async function loadCurrentRate(
   db: Db,
   countryId: ResetCountry,
@@ -135,7 +138,8 @@ async function loadCurrentRate(
     const tier = incomeTierForTaxKey(taxType);
     const rate =
       tier && budget?.taxRates ? incomeTaxRate(budget.taxRates, tier) : budget?.taxRates?.[taxType];
-    return typeof rate === "number" && Number.isFinite(rate) ? rate : null;
+    if (typeof rate === "number" && Number.isFinite(rate)) return rate;
+    return budget?.taxRates && OPTIONAL_STATE_TAX_KEYS.has(taxType) ? 0 : null;
   }
 
   const budget = await federalBudgetCollection(db).findOne<{
@@ -144,5 +148,6 @@ async function loadCurrentRate(
   const tier = incomeTierForTaxKey(taxType);
   const rate =
     tier && budget?.taxRates ? incomeTaxRate(budget.taxRates, tier) : budget?.taxRates?.[taxType];
-  return typeof rate === "number" && Number.isFinite(rate) ? rate : null;
+  if (typeof rate === "number" && Number.isFinite(rate)) return rate;
+  return budget?.taxRates && isUniversalTaxKey(taxType) ? 0 : null;
 }

@@ -91,4 +91,64 @@ describe("BudgetBreakdownPanel parts", () => {
     fireEvent.click(screen.getByRole("button", { name: /Healthcare/ }));
     expect(screen.queryByText("What this line is made of")).toBeNull();
   });
+
+  it("renders a bold total footer and an explicit residual row when lines differ from total", () => {
+    const { container } = render(
+      <BudgetBreakdownPanel
+        kind="revenue"
+        title="Revenue Sources"
+        lines={[
+          { id: "incomeTax", label: "Income Tax", description: "Income tax.", amount: 600 },
+          {
+            id: "stateEnterprises",
+            label: "State enterprises",
+            description: "SOE net.",
+            amount: 50,
+            perTurn: true,
+          },
+        ]}
+        total={1_000}
+        sym="$"
+        countryCode="US"
+        grantRecipientLabel="States"
+      />
+    );
+    expect(screen.getAllByText("Other / rounding").length).toBeGreaterThan(0);
+    expect(screen.getByTestId("breakdown-total-revenue").textContent).toContain("Total revenue");
+    expect(screen.getByTestId("breakdown-total-revenue").textContent).toContain("$1K");
+    expect(screen.getByText("n/a")).toBeTruthy();
+    expect(container.textContent).not.toMatch(/[—–]/);
+  });
+
+  it("guards grant bar width against unsorted grants", () => {
+    const { container } = render(
+      <BudgetBreakdownPanel
+        kind="spending"
+        title="Spending"
+        lines={[
+          {
+            id: "stateGrants",
+            label: "State Grants",
+            description: "Grants.",
+            amount: 1_000,
+            grants: [
+              { id: "WY", name: "Wyoming", amount: 100 },
+              { id: "CA", name: "California", amount: 900 },
+            ],
+          },
+        ]}
+        total={1_000}
+        sym="$"
+        countryCode="US"
+        grantRecipientLabel="States"
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: /State Grants/ }));
+    const bars = Array.from(container.querySelectorAll<HTMLDivElement>("[style*='width:']"));
+    const meterWidths = bars
+      .map((el) => Number.parseFloat(el.style.width))
+      .filter((w) => Number.isFinite(w));
+    expect(meterWidths.every((w) => w <= 100)).toBe(true);
+    expect(meterWidths.some((w) => Math.abs(w - (100 / 900) * 100) < 0.2)).toBe(true);
+  });
 });

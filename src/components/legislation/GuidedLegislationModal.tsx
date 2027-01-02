@@ -53,8 +53,9 @@ import { useWorldFlags } from "@/hooks/useWorldFlags";
 import { getSeedCurrencyCode } from "@/lib/currency/rules/seedCurrencyCode";
 import { useCountryFiscalBaseline } from "./useCountryFiscalBaseline";
 import { calculateLiveFiscalImpactPreview } from "@/lib/legislature/rules/fiscalImpactPreview";
+import { SUBSIDY_MARGIN_BONUS } from "@/lib/subsidies/rules/subsidyCost";
 
-interface CatalogOption {
+export interface CatalogOption {
   option: { choice: LawChoice; annualAllocation: number };
   title: string;
   description: string;
@@ -65,7 +66,7 @@ interface CatalogOption {
   balanceBasis: "game-calibrated-provisional";
 }
 
-interface CatalogFamily {
+export interface CatalogFamily {
   familyId: string;
   title: string;
   domain: string;
@@ -163,7 +164,7 @@ const SUBSIDY_ACTIONS: { action: SubsidyAction; title: string; description: stri
   {
     action: "subsidy",
     title: "Grant a subsidy",
-    description: "Qualifying companies earn a +7.5% profit margin, paid from the budget.",
+    description: `Qualifying companies earn a +${SUBSIDY_MARGIN_BONUS}% profit margin, paid from the budget.`,
   },
   {
     action: "end_subsidy",
@@ -320,6 +321,7 @@ function useGuidedLegislationModalContext({
   const [path, setPath] = useState<"domain" | "metric" | "custom">("domain");
   const [domain, setDomain] = useState("");
   const [metric, setMetric] = useState("");
+  const [familySearch, setFamilySearch] = useState("");
   const [selectedFamilyId, setSelectedFamilyId] = useState("");
   const [selectedChoice, setSelectedChoice] = useState<LawChoice | "">("");
   const [selectedTaxId, setSelectedTaxId] = useState("");
@@ -643,6 +645,7 @@ function useGuidedLegislationModalContext({
     setPath("domain");
     setDomain("");
     setMetric("");
+    setFamilySearch("");
     clearSelection();
   }
 
@@ -967,6 +970,7 @@ function useGuidedLegislationModalContext({
       tradeMode,
       enabledCountryIds,
       family,
+      familySearch,
       hasActiveBill,
       isCustomBill,
       legacyTaxes,
@@ -991,6 +995,7 @@ function useGuidedLegislationModalContext({
       setDomain,
       setDraft,
       setEmbargoRows,
+      setFamilySearch,
       setTariffRows,
       setTradeMode,
       setMetric,

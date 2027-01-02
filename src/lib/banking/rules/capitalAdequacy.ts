@@ -84,6 +84,8 @@ import {
 import {
   MIN_CAPITAL_RATIO,
   STRESS_CAPITAL_RATIO,
+  effectiveMinCapitalRatio,
+  effectiveStressCapitalRatio,
   regulatoryCapital,
   type BankBorrowings as Borrowings,
   type CapitalStanding as Standing,
@@ -128,6 +130,8 @@ export interface CapitalAssessmentInput {
   sovereignTreasuryMarkValue?: number;
   /** Book composition for the band-weighted shock. Omit for the flat fallback. */
   bookTranches?: readonly BookTranche[];
+  /** Legislated shift to minimum and post-stress capital ratios (percentage points). */
+  capitalOffsetPp?: number;
 }
 
 export interface CapitalPosition {
@@ -194,10 +198,13 @@ export function assessCapital(input: CapitalAssessmentInput): CapitalPosition {
   const stressedCapitalRatio =
     stressedAssets > 0 ? stressedCapital / stressedAssets : stressedCapital > 0 ? 1 : 0;
 
+  const minRatio = effectiveMinCapitalRatio(input.capitalOffsetPp);
+  const stressRatio = effectiveStressCapitalRatio(input.capitalOffsetPp);
+
   const standing: Standing =
-    capitalRatio < MIN_CAPITAL_RATIO
+    capitalRatio < minRatio
       ? "undercapitalized"
-      : stressedCapitalRatio < STRESS_CAPITAL_RATIO
+      : stressedCapitalRatio < stressRatio
         ? "stressed"
         : "adequate";
 
@@ -218,9 +225,9 @@ export function assessCapital(input: CapitalAssessmentInput): CapitalPosition {
  * number shown to the player is the number that actually cures the breach
  * rather than a guess they have to iterate on.
  */
-export function capitalShortfall(position: CapitalPosition): number {
+export function capitalShortfall(position: CapitalPosition, capitalOffsetPp = 0): number {
   if (position.standing !== "undercapitalized") return 0;
-  const required = position.riskAssetsAnchor * MIN_CAPITAL_RATIO;
+  const required = position.riskAssetsAnchor * effectiveMinCapitalRatio(capitalOffsetPp);
   return Math.max(0, Math.ceil(required - position.capitalAnchor));
 }
 

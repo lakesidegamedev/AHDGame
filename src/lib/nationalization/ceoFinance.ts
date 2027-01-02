@@ -11,9 +11,21 @@ export function clampRetentionPercent(pct: number | undefined): number {
   return Math.min(MAX_PROFIT_RETENTION_PERCENT, Math.max(0, Math.round(pct)));
 }
 
-/** Fraction of operating profit remitted to the budget (the rest is retained). */
-export function remitFraction(retentionPercent: number): number {
-  return 1 - clampRetentionPercent(retentionPercent) / 100;
+/**
+ * Fraction of operating profit remitted to the budget (the rest is retained).
+ * Commercial SOE discipline (`lawSoeEfficiencyPp > 0`) nudges remittance up
+ * (+5pp per +2pp efficiency); public-mandate stance (`< 0`) retains more cash
+ * inside the SOE for investment. Neutral (0) is byte-identical.
+ */
+export function remitFraction(retentionPercent: number, lawSoeEfficiencyPp = 0): number {
+  const base = 1 - clampRetentionPercent(retentionPercent) / 100;
+  const eff =
+    typeof lawSoeEfficiencyPp === "number" && Number.isFinite(lawSoeEfficiencyPp)
+      ? lawSoeEfficiencyPp
+      : 0;
+  if (eff === 0) return base;
+  const nudge = (eff / 2) * 0.05;
+  return Math.max(0.1, Math.min(1, base + nudge));
 }
 
 /**
@@ -30,10 +42,13 @@ export function remitFraction(retentionPercent: number): number {
 export function cappedRemittanceLocal(
   incomeLocal: number,
   retentionPercent: number | undefined,
-  liquidCapital: number | undefined
+  liquidCapital: number | undefined,
+  lawSoeEfficiencyPp = 0
 ): number {
   if (!(incomeLocal > 0)) return 0;
-  const uncapped = Math.round(incomeLocal * remitFraction(retentionPercent ?? 0));
+  const uncapped = Math.round(
+    incomeLocal * remitFraction(retentionPercent ?? 0, lawSoeEfficiencyPp)
+  );
   const available = Math.max(0, Math.floor(liquidCapital ?? 0));
   return Math.min(uncapped, available);
 }
@@ -52,10 +67,11 @@ export function cappedRemittanceLocal(
  */
 export function uncappedRemittanceLocal(
   incomeLocal: number,
-  retentionPercent: number | undefined
+  retentionPercent: number | undefined,
+  lawSoeEfficiencyPp = 0
 ): number {
   if (!(incomeLocal > 0)) return 0;
-  return Math.round(incomeLocal * remitFraction(retentionPercent ?? 0));
+  return Math.round(incomeLocal * remitFraction(retentionPercent ?? 0, lawSoeEfficiencyPp));
 }
 
 /** Local-currency headroom for a draw this turn, given the cap and the turn's tally. */

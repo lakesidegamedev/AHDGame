@@ -902,9 +902,12 @@ function resolveStateMetricSignals(input: StateMetricMarginInput): ResolvedMetri
   if (cached) return cached;
 
   const signals: ResolvedMetricSignal[] = [];
+  const seenKeys = new Set<string>();
   for (const category of metricCategories) {
     for (const definition of category.metrics) {
-      const signal = SIGNAL_BY_KEY.get(metricKey(category.id, definition.id));
+      const key = metricKey(category.id, definition.id);
+      seenKeys.add(key);
+      const signal = SIGNAL_BY_KEY.get(key);
       if (!signal || Object.keys(signal.channels).length === 0) continue;
       // Era existence gate: metrics outside their era window contribute no
       // margin signal (year null = flag off = everything active).
@@ -921,7 +924,6 @@ function resolveStateMetricSignals(input: StateMetricMarginInput): ResolvedMetri
       // SP4 §4a: a playable region's demolished political signal resolves
       // from the adapter overlay; a stored value (survivor metrics, and every
       // non-playable region) always wins so the legacy path is untouched.
-      const key = metricKey(category.id, definition.id);
       const overlay = storedValue == null ? input.politicalBaseModifiers?.get(key) : undefined;
       if (storedValue == null && overlay == null) continue;
 
@@ -947,6 +949,30 @@ function resolveStateMetricSignals(input: StateMetricMarginInput): ResolvedMetri
         label: definition.shortName ?? definition.name,
         rawValue: storedValue ?? overlay!.rawValue,
         baseModifier,
+        channelWeights,
+        channelIndices: Uint8Array.from(channelWeights, ([channel]) => CHANNEL_INDEX.get(channel)!),
+        channelWeightValues: Float64Array.from(channelWeights, ([, weight]) => weight),
+        rationale: signal.rationale,
+      });
+    }
+  }
+  if (input.politicalBaseModifiers?.size) {
+    for (const signal of METRIC_MARGIN_SIGNALS) {
+      if (Object.keys(signal.channels).length === 0) continue;
+      const key = metricKey(signal.category, signal.metricId);
+      if (seenKeys.has(key)) continue;
+      const overlay = input.politicalBaseModifiers.get(key);
+      if (!overlay || overlay.modifier === 0) continue;
+      const channelWeights = Object.entries(signal.channels) as Array<
+        [SectorMetricMarginChannel, number]
+      >;
+      signals.push({
+        metricKey: key,
+        category: signal.category,
+        metricId: signal.metricId,
+        label: signal.metricId,
+        rawValue: overlay.rawValue,
+        baseModifier: overlay.modifier,
         channelWeights,
         channelIndices: Uint8Array.from(channelWeights, ([channel]) => CHANNEL_INDEX.get(channel)!),
         channelWeightValues: Float64Array.from(channelWeights, ([, weight]) => weight),

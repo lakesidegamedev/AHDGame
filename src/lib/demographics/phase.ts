@@ -111,6 +111,15 @@ import { organizationMembershipsCollection } from "@/lib/db/repositories/organiz
 import { resetMetricSnapshotsCollection } from "@/lib/db/repositories/resetMetricSnapshots";
 import { regionDemographicsCollection } from "@/lib/db/repositories/regionDemographics";
 import { climateFeedbackStateCollection } from "@/lib/db/repositories/climateFeedbackState";
+import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { stateBudgetsCollection } from "@/lib/db/repositories/stateBudgets";
+import { birthRateIndexToTFR } from "./flows/fertility";
+import type { LawLevers } from "@/lib/resetLegislation/rules/lawLevers";
+import {
+  buildLawLeversByCountry,
+  buildLawLeversByState,
+  resolveFamilyLeaveFertilityBoost,
+} from "@/lib/turn/corporation/lawLeverLookups";
 import {
   climateExposureFromTags,
   internalClimatePushScore,
@@ -266,13 +275,19 @@ export async function hasPendingDemographicFlows(
   );
 }
 
+export interface DemographicFlowLawLevers {
+  lawLeversByCountry?: ReadonlyMap<string, Partial<LawLevers>>;
+  lawLeversByState?: ReadonlyMap<string, Partial<LawLevers>>;
+}
+
 export async function runDemographicFlows(
   db: Db,
   turn: number,
   suppliedWorldEpochId?: string,
   v2Ready: ResetV2Readiness = RESET_V2_READY,
   cadence = 1,
-  scope: "all" | "v2" = "all"
+  scope: "all" | "v2" = "all",
+  lawLevers?: DemographicFlowLawLevers
 ): Promise<{ regionsProcessed: number; circuitBreakerTrips: number }> {
   const worldEpochId = suppliedWorldEpochId ?? (await ensureDemographicWorldEpoch(db));
   // SP5: population/economic inputs live on macroMetrics; the healthcare
@@ -426,6 +441,26 @@ export async function runDemographicFlows(
       typeof row?.pressure === "number" && Number.isFinite(row.pressure) ? row.pressure : 0
     )
     .catch(() => 0);
+  const federalLawLeversPromise: Promise<ReadonlyMap<string, Partial<LawLevers>>> = lawLevers
+    ? Promise.resolve(lawLevers.lawLeversByCountry ?? new Map<string, Partial<LawLevers>>())
+    : Promise.resolve()
+        .then(() =>
+          federalBudgetCollection(db)
+            .find(countryFilter, { projection: { countryId: 1, lawLevers: 1 } })
+            .toArray()
+        )
+        .then((rows) => buildLawLeversByCountry(rows))
+        .catch(() => new Map<string, Partial<LawLevers>>());
+  const stateLawLeversPromise: Promise<ReadonlyMap<string, Partial<LawLevers>>> = lawLevers
+    ? Promise.resolve(lawLevers.lawLeversByState ?? new Map<string, Partial<LawLevers>>())
+    : Promise.resolve()
+        .then(() =>
+          stateBudgetsCollection(db)
+            .find(countryFilter, { projection: { _id: 1, stateId: 1, lawLevers: 1 } })
+            .toArray()
+        )
+        .then((rows) => buildLawLeversByState(rows))
+        .catch(() => new Map<string, Partial<LawLevers>>());
 
   const [
     demos,
@@ -441,6 +476,8 @@ export async function runDemographicFlows(
     countySnapshots,
     v2Setup,
     climatePressure,
+    lawLeversByCountry,
+    lawLeversByState,
   ] = await Promise.all([
     demosPromise,
     statesCollection(db)
@@ -470,6 +507,8 @@ export async function runDemographicFlows(
       : [],
     v2SetupPromise,
     climatePressurePromise,
+    federalLawLeversPromise,
+    stateLawLeversPromise,
   ]);
   const receptionOrders = [...conflictReceptions, ...crisisOrders.reception];
   const civilianLossOrders = [...conflictLosses, ...crisisOrders.civilianLoss];
@@ -826,11 +865,18 @@ export async function runDemographicFlows(
     const demographyScore = useResetMetrics
       ? null
       : politicalInputs.score(p.demo._id, "society.demography");
+    const familyLeaveBoost = resolveFamilyLeaveFertilityBoost(
+      lawLeversByCountry.get(p.countryId),
+      lawLeversByState.get(p.demo._id)
+    );
     const birthRateIndex = useResetMetrics
       ? fertilityPolicyIndex(
           seededBirthRate,
           p.m?.resetCohortReading?.fertilityPolicyIndex,
-          fertilityPressure.get(`${p.countryId}:${p.demo._id}`)?.["55"] ?? 0
+          fertilityPressure.get(`${p.countryId}:${p.demo._id}`)?.["55"] ?? 0,
+          REPLACEMENT_TFR,
+          undefined,
+          familyLeaveBoost
         )
       : demographyScore == null
         ? seededBirthRate
@@ -865,14 +911,21 @@ export async function runDemographicFlows(
       servingFemaleByAge: p.conscription.servingFemaleByAge,
     };
     if (usePaths && !useResetMetrics) {
-      inputs.fertilityRate = regionPathTfr({
+      const pathTfr = regionPathTfr({
         countryId: p.countryId,
         year: gameYear!,
         demographyScore,
         regionIndex: seededBirthRate,
         countryMeanIndex: countryMeanBirthIndex.get(p.countryId) ?? seededBirthRate,
       });
+      inputs.fertilityRate =
+        familyLeaveBoost === 0 ? pathTfr : Math.max(0.5, pathTfr + familyLeaveBoost);
       inputs.mortalityImprovement = mortalityImprovementFactor(p.countryId, gameYear!);
+    } else if (!useResetMetrics && familyLeaveBoost !== 0) {
+      inputs.fertilityRate = Math.max(
+        0.4 * REPLACEMENT_TFR,
+        birthRateIndexToTFR(birthRateIndex, REPLACEMENT_TFR) + familyLeaveBoost
+      );
     }
     if (useResetMetrics) {
       const board = v2HealthByRegion.get(`${p.countryId}:${p.demo._id}`)!;

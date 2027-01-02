@@ -7,10 +7,10 @@ describe("US catalog", () => {
     expect(validateCatalog(US_LAWS, "US")).toEqual([]);
   });
 
-  it("carries exactly 63 primaries + 6 tax + 41 secondaries", () => {
-    expect(US_LAWS.length).toBe(110);
+  it("carries 63 primaries + 14 tax (6 core + 8 universal) + 41 secondaries", () => {
+    expect(US_LAWS.length).toBe(118);
     expect(US_LAWS.filter((l) => l.kind === "primary").length).toBe(63);
-    expect(US_LAWS.filter((l) => l.kind === "tax").length).toBe(6);
+    expect(US_LAWS.filter((l) => l.kind === "tax").length).toBe(14);
     expect(US_LAWS.filter((l) => l.kind === "secondary").length).toBe(41);
   });
 

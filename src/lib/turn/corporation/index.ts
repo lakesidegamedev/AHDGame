@@ -571,12 +571,14 @@ async function processCorporationTurnWithProducts(
     wagesEnabled: true,
     // minimumWageLawStage: the national minimum wage law in force sets the floor.
     minWageRatioByCountry,
+    minWageRatioByState: lookups.minWageRatioByState,
     unionsEnabled: true,
     fullEnabled: true,
     unionLawBiasByCountry: withAutomationUnionBias(
       buildUnionLawBiasByCountry(lookups.federalBudgets),
       lookups.automationPolicyByCountry
     ),
+    unionLawBiasByState: lookups.unionLawBiasByState,
     unionsBannedByCountry: bannedUnionCountryIds,
     undergroundStrengthByCountrySector,
     // Resolved per-sector via `CorporateSector.representingUnionId`, not by
@@ -591,6 +593,8 @@ async function processCorporationTurnWithProducts(
       collectiveAgreementEffects?.packageMoraleDeltaBySectorId,
     noStrikeProtectedSectorIds: collectiveAgreementEffects?.noStrikeProtectedSectorIds,
     industrialActionOutputFactorBySectorId,
+    lawLeversByCountry: lookups.lawLeversByCountry,
+    lawLeversByState: lookups.lawLeversByState,
   };
   mark("labourContext");
 
@@ -743,6 +747,7 @@ async function processCorporationTurnWithProducts(
           db,
           turn: turn ?? gameState?.currentTurn ?? 0,
           outletsByState,
+          lawLeversByCountry: lookups.lawLeversByCountry,
         })
       ),
     ]);
@@ -1244,5 +1249,7 @@ async function processCorporationTurnWithProducts(
     currencyIncomeFaceByCharacterId,
     // Market planning/ownership diagnostics join clearing invariant warnings.
     turnWarnings,
+    lawLeversByCountry: lookups.lawLeversByCountry,
+    lawLeversByState: lookups.lawLeversByState,
   };
 }

@@ -1,7 +1,7 @@
 import { decayApprovals } from "../../src/lib/legislature/rules/approvalDecay";
 /** Synthetic deterministic qualification; no database or player records. */
 import assert from "node:assert/strict";
-import catalog from "../../src/lib/resetLegislation/familyCatalog.json";
+import { resetLawFamilies as catalog } from "../../src/lib/resetLegislation/catalog";
 import { RESET_V2_COUNTRIES } from "../../src/lib/resetVersions/rules";
 import {
   finalV2Voters,

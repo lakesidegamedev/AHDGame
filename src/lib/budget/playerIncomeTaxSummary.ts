@@ -12,7 +12,7 @@ export interface PlayerTaxStatement {
   currentTier: IncomeTier;
   unpaidTaxAnchor: number;
   assessments: Array<{
-    taxKind?: "income" | "capitalGains";
+    taxKind?: "income" | "capitalGains" | "stampDuty";
     turn: number;
     currency: string;
     gross: number;
@@ -77,10 +77,20 @@ export async function loadPlayerIncomeTaxSummary(
   for (const receipt of character.pendingStockTaxReceipts ?? []) {
     if (!receipt.withholding || receipt.saleTurn < turn - 12) continue;
     validatePendingStockTaxReceipt(receipt);
-    for (const taxKind of ["income", "capitalGains"] as const) {
+    for (const taxKind of ["income", "capitalGains", "stampDuty"] as const) {
       if (assessedSaleKeys.has(receipt.id + ":" + taxKind)) continue;
-      const tax = taxKind === "income" ? receipt.withholding.income : receipt.withholding.capital;
-      if (!(tax.gross > 0)) continue;
+      const tax =
+        taxKind === "income"
+          ? receipt.withholding.income
+          : taxKind === "capitalGains"
+            ? receipt.withholding.capital
+            : receipt.withholding.stampDuty;
+      if (
+        !tax ||
+        !(tax.gross > 0) ||
+        (taxKind === "stampDuty" && !(tax.federal + tax.regional > 0))
+      )
+        continue;
       reservedRows.push({
         taxKind,
         turn: receipt.saleTurn,

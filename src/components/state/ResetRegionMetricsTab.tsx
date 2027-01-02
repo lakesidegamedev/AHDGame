@@ -83,14 +83,15 @@ export function ResetRegionMetricsTab({
 
   if (error || !board) {
     return (
-      <div className="mx-auto mt-12 max-w-lg rounded-lg border border-card-border bg-card p-8 text-center shadow-card">
-        <span className="inline-block rounded border border-error px-2.5 py-0.5 font-mono text-body-sm uppercase tracking-widest text-error">
-          Metric registry unavailable
+      <div className="mx-auto mt-12 max-w-lg rounded-xl border border-card-border bg-card p-8 text-center shadow-card">
+        <span className="inline-block rounded-full border border-error/40 bg-error/10 px-2.5 py-0.5 text-body-sm font-semibold text-error">
+          Metrics unavailable
         </span>
-        <h2 className="mt-4 text-heading text-foreground">Metrics could not be loaded</h2>
+        <h2 className="mt-4 text-heading font-semibold text-foreground">
+          Metrics could not be loaded
+        </h2>
         <p className="mt-2 text-body text-muted">
-          The {regionName} metric board could not be verified. Legacy metrics are not substituted
-          while this world is using the updated metric system.
+          We could not load the latest figures for {regionName}. Please try again in a moment.
         </p>
         <div className="mt-5">
           <Button
@@ -101,7 +102,7 @@ export function ResetRegionMetricsTab({
               setRequestVersion((version) => version + 1);
             }}
           >
-            Retry retrieval
+            Try again
           </Button>
         </div>
       </div>

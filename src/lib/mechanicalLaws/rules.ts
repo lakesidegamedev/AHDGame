@@ -76,6 +76,42 @@ export function foreignInvestmentRuleForLevel(level: MechanicalLawLevel): Foreig
   return FOREIGN_INVESTMENT_RULE_BY_LEVEL[level] ?? { kind: "open" };
 }
 
+/**
+ * Effective foreign-investment rule combining the statutory level with the
+ * phased `foreignOwnershipStrictness` law lever (-2..+2).
+ *
+ * - Neutral (0): returns the statutory rule unchanged.
+ * - Strictness >= 1: activates screening and enforces a 30% foreign share cap
+ *   (>= 2 tightens to 15%), never loosening a stricter statutory cap or ban.
+ * - Strictness <= -1: waives routine screening unless the statutory level is
+ *   an outright ban (4).
+ */
+export function effectiveForeignInvestmentRule(
+  statutoryLevel: MechanicalLawLevel,
+  foreignOwnershipStrictness = 0
+): ForeignInvestmentRule {
+  const base = foreignInvestmentRuleForLevel(statutoryLevel);
+  const strictness =
+    typeof foreignOwnershipStrictness === "number" && Number.isFinite(foreignOwnershipStrictness)
+      ? foreignOwnershipStrictness
+      : 0;
+  if (strictness === 0 || base.kind === "ban") return base;
+  if (strictness <= -1) return { kind: "open" };
+  if (strictness >= 2) {
+    return {
+      kind: "cap",
+      maxIndustrySharePct: base.kind === "cap" ? Math.min(base.maxIndustrySharePct, 15) : 15,
+    };
+  }
+  if (strictness >= 1) {
+    return {
+      kind: "cap",
+      maxIndustrySharePct: base.kind === "cap" ? Math.min(base.maxIndustrySharePct, 30) : 30,
+    };
+  }
+  return base;
+}
+
 /** Turns a group gets to comply after a law tightens, before a forced sale. */
 export const MECHANICAL_LAW_COMPLIANCE_TURNS = 48;
 
