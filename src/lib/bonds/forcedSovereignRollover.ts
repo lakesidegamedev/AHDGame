@@ -71,9 +71,8 @@ export async function rollOverUnfundedSovereignPoolFloat(
   );
   if (poolLegIndex < 0) return false;
   const poolLeg = claim.holderLegs[poolLegIndex]!;
-  // A claim frozen under the fiscal scale split repays the pool book face times
-  // the scale. Rolling units moves book face; the cash it stops owing is that
-  // face at the same rate.
+  // A frozen claim repays the pool at the rate it was quoted at. Rolling units
+  // moves book face; the cash it stops owing is that face at the same rate.
   const cashPerFace = frozenClaimPoolCashPerFace(claim);
   const owedLocal =
     disposition?.mode === "novation" ? (disposition.residualAmountLocal ?? 0) : claim.amountLocal;

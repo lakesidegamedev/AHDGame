@@ -45,13 +45,7 @@ export function demandClaimKeyOf(cell: DemandClaimCell): string {
 export function undeliveredUnits(
   order: Pick<
     SectorBuildOrder,
-    | "unitsOrdered"
-    | "startTurn"
-    | "onlineTurn"
-    | "smooth"
-    | "deliveryBaseFraction"
-    | "capexMode"
-    | "unitsDelivered"
+    "unitsOrdered" | "startTurn" | "onlineTurn" | "smooth" | "deliveryBaseFraction"
   >,
   turn: number
 ): number {
@@ -90,8 +84,6 @@ export async function loadInFlightDemandClaims(
             "buildQueue.smooth": 1,
             "buildQueue.deliveryBaseFraction": 1,
             "buildQueue.strategyId": 1,
-            "buildQueue.capexMode": 1,
-            "buildQueue.unitsDelivered": 1,
           },
         }
       )

@@ -378,9 +378,6 @@ async function phaseTreasury(db: Db, plan: EconomyResetPlan, digest: string): Pr
     });
   }
   await bulk(db, "federalBudget", ops);
-  // The fiscal scale measured the economy the reset deletes; it restarts from
-  // the rebuilt economy's first funded turn.
-  await federalBudgetCollection(db).updateMany({}, { $unset: { fiscalScale: "" } });
   await playerIncomeTaxAssessmentsCollection<Document>(db).deleteMany(VOIDED_INCOME_TAX_FILTER);
 }
 

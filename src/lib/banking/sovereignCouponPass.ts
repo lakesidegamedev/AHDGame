@@ -17,7 +17,6 @@ import {
   freezeDueSovereignCouponClaimSet,
   insertClaimRecords,
   installGroupedReplaySupplements,
-  loadCappedSettleableOpenSovereignCouponClaimRecords,
   loadCouponTargetReadiness,
   skipsSovereignCouponSettlement,
   sovereignCouponBudgetPriors,
@@ -70,12 +69,6 @@ export interface SovereignCouponPassInput {
   /** Cash bounds the phase took its payee locks from, by budget id. */
   cashBounds: ReadonlyMap<string, number>;
   budgets: readonly SovereignCouponPassBudget[];
-  /**
-   * Oldest claims each budget loads this pass, on top of the claims owed to a
-   * player and the ones a receipt owns (fiscal scale debt service split).
-   * Omitted, every claim within the cash bound is loaded.
-   */
-  claimLoadLimit?: number;
   /** `gameConfig.sovereignCouponGroupedAccrualEnabled`; see `settleFundedSovereignCoupons`. */
   groupedAccrual?: boolean;
 }
@@ -263,47 +256,19 @@ export async function loadSovereignCouponPass(
   const progressByBudget = new Map<string, Map<string, SovereignCouponClaimProgress>>();
   const recordProgress = (
     budgetId: string,
-    row: { paidLocal?: number; paidScale?: number; claim: FundedSovereignCouponClaim }
+    row: { paidLocal?: number; claim: FundedSovereignCouponClaim }
   ) => {
     const paidLocal =
       typeof row.paidLocal === "number" && Number.isFinite(row.paidLocal) && row.paidLocal > 0
         ? row.paidLocal
         : 0;
-    const paidScale =
-      typeof row.paidScale === "number" && Number.isFinite(row.paidScale) && row.paidScale > 0
-        ? row.paidScale
-        : undefined;
-    if (paidLocal > 0 || paidScale !== undefined) {
+    if (paidLocal > 0) {
       const map = progressByBudget.get(budgetId) ?? new Map<string, SovereignCouponClaimProgress>();
-      map.set(row.claim.id, { paidLocal, ...(paidScale !== undefined ? { paidScale } : {}) });
+      map.set(row.claim.id, { paidLocal });
       progressByBudget.set(budgetId, map);
     }
   };
-  if (input.claimLoadLimit !== undefined) {
-    // Capped: two keyed reads per budget, run together, instead of one read
-    // whose scaled bounds would pull every budget's whole backlog.
-    const limit = input.claimLoadLimit;
-    const loaded = await Promise.all(
-      requests.map((plan) =>
-        loadCappedSettleableOpenSovereignCouponClaimRecords(
-          db,
-          plan.budgetId,
-          plan.cashBound,
-          plan.queuedClaimIds,
-          limit
-        )
-      )
-    );
-    requests.forEach((plan, index) => {
-      const rows = loaded[index]!;
-      loadedByBudget.set(
-        plan.budgetId,
-        rows.map((row) => row.claim)
-      );
-      for (const row of rows) recordProgress(plan.budgetId, row);
-    });
-  }
-  for (const plans of input.claimLoadLimit === undefined ? groups : []) {
+  for (const plans of groups) {
     const branches = plans.map((plan) => {
       const base = { budgetId: plan.budgetId, settledTurn: { $exists: false } };
       const selectors: Array<Record<string, unknown>> = [

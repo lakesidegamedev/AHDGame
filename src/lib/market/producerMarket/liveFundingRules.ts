@@ -13,6 +13,7 @@
  *
  * Pure: plain data in, money-move descriptions out.
  */
+import type { ResetTreasuryCashTarget } from "@/lib/resetFinance/treasuryTarget";
 import type { MoneyMove } from "@/lib/banking/moneyMove";
 import {
   cashAmountWithinPrecision,
@@ -449,12 +450,6 @@ export function publicReturnMoves(
     }));
 }
 
-type PublicWallet = WalletAmount & {
-  countryId: string;
-  budgetId: string;
-  resetTarget?: ResetTreasuryCashTarget;
-};
-
 function treasuryLeg(budgetId: string, target?: ResetTreasuryCashTarget, minimum?: number) {
   const path = target?.path ?? "treasuryCashLocal";
   return {
@@ -465,76 +460,6 @@ function treasuryLeg(budgetId: string, target?: ResetTreasuryCashTarget, minimum
     },
     path,
   } as const;
-}
-
-/**
- * Fiscal scale stage 2: the public buyer's funding is paid from the Treasury's
- * real cash instead of minted. One move per country (never batched: each has
- * its own guarded Treasury debit), keyed apart from the minted move.
- */
-export function treasuryPublicFundingMoves(
-  worldEpoch: string,
-  turn: number,
-  rows: readonly PublicWallet[]
-): MoneyMove[] {
-  return rows
-    .filter((r) => positive(r.amountLocal) > 0)
-    .map((r) => ({
-      key: `producer-public-treasury:${worldEpoch}:${turn}:${r.countryId}`,
-      kind: "producer_public_treasury_funding",
-      turn,
-      legs: [
-        {
-          kind: "debit",
-          amount: r.amountLocal,
-          valuation: valuation(r),
-          ...treasuryLeg(r.budgetId, r.resetTarget, r.amountLocal),
-          note: "public purchases paid from Treasury cash",
-        },
-        {
-          kind: "credit",
-          amount: r.amountLocal,
-          valuation: valuation(r),
-          collection: PRODUCER_ACCOUNTS,
-          filter: { _id: r.walletId },
-          path: "cash",
-          note: "public buyer funding",
-        },
-      ],
-    }));
-}
-
-/** Fiscal scale stage 2: unspent public funding returns to Treasury cash instead of being burned. */
-export function treasuryPublicReturnMoves(
-  worldEpoch: string,
-  turn: number,
-  rows: readonly PublicWallet[]
-): MoneyMove[] {
-  return rows
-    .filter((r) => positive(r.amountLocal) > 0)
-    .map((r) => ({
-      key: `producer-public-treasury-return:${worldEpoch}:${turn}:${r.countryId}`,
-      kind: "producer_public_treasury_return",
-      turn,
-      legs: [
-        {
-          kind: "debit",
-          amount: r.amountLocal,
-          valuation: valuation(r),
-          collection: PRODUCER_ACCOUNTS,
-          filter: { _id: r.walletId, cash: { $gte: r.amountLocal } },
-          path: "cash",
-          note: "unspent public funding",
-        },
-        {
-          kind: "credit",
-          amount: r.amountLocal,
-          valuation: valuation(r),
-          ...treasuryLeg(r.budgetId, r.resetTarget),
-          note: "unspent public funding returns to Treasury cash",
-        },
-      ],
-    }));
 }
 
 /** Canonical cash location of a state/regional budget (`regionalBudgets.financing.cash` or `stateBudgets.balance`). */
@@ -636,56 +561,6 @@ export function statePublicReturnMoves(
     }));
 }
 
-/**
- * Fiscal scale stage 2: one country's tax collected from its household
- * wallets into Treasury cash. Each wallet debit is guarded by its own cash.
- */
-import type { ResetTreasuryCashTarget } from "@/lib/resetFinance/treasuryTarget";
-
-export function fiscalTaxMove(input: {
-  worldEpoch: string;
-  turn: number;
-  countryId: string;
-  budgetId: string;
-  currencyCode: string;
-  localPerAnchor: number;
-  byPayer: readonly { id: string; amount: number }[];
-  resetTarget?: ResetTreasuryCashTarget;
-}): MoneyMove | null {
-  const rows = input.byPayer.filter((row) => positive(row.amount) > 0);
-  const total = rows.reduce((sum, row) => sum + row.amount, 0);
-  if (!(total > 0)) return null;
-  const v = { currencyCode: input.currencyCode, localPerAnchor: input.localPerAnchor };
-  return {
-    key: `fiscal-scale-tax:${input.worldEpoch}:${input.turn}:${input.countryId}`,
-    kind: "fiscal_scale_tax",
-    turn: input.turn,
-    legs: [
-      ...rows.map((row) => ({
-        kind: "debit" as const,
-        amount: row.amount,
-        valuation: v,
-        collection: PRODUCER_ACCOUNTS,
-        filter: { _id: row.id, cash: { $gte: row.amount } },
-        path: "cash",
-        note: "household taxes",
-      })),
-      {
-        kind: "credit" as const,
-        amount: total,
-        valuation: v,
-        collection: input.resetTarget ? input.resetTarget.collection : "federalBudget",
-        filter: input.resetTarget ? input.resetTarget.filter : { _id: input.budgetId },
-        path: input.resetTarget ? input.resetTarget.path : "treasuryCashLocal",
-        note: "household taxes into Treasury cash",
-      },
-    ],
-    // Every wallet is a distinct document, so the debits land in one batch
-    // instead of a guarded write each.
-    record: { batchIndependentDebits: true },
-  };
-}
-
 /** Mints each construction buyer's funding: the turn's work on already-paid build orders. */
 export function investmentFundingMoves(
   worldEpoch: string,
@@ -748,99 +623,6 @@ export function investmentReturnMoves(
         },
       ],
     }));
-}
-
-export interface CapexEscrowRefundRow {
-  corpId: string;
-  filter: Record<string, unknown>;
-  amountLocal: number;
-  currencyCode: string;
-  localPerAnchor: number;
-}
-
-/**
- * Returns leftover `material_v1` contingency escrow back to each corporation
- * upon order completion, drawing from the capex sink where placement stored it.
- */
-export function capexEscrowRefundMoves(
-  worldEpoch: string,
-  turn: number,
-  rows: readonly CapexEscrowRefundRow[]
-): MoneyMove[] {
-  return rows
-    .filter((r) => positive(r.amountLocal) > 0)
-    .map((r) => {
-      const v = { currencyCode: r.currencyCode, localPerAnchor: r.localPerAnchor };
-      return {
-        key: `producer-capex-escrow-refund:${worldEpoch}:${turn}:${r.corpId}`,
-        kind: "producer_capex_escrow_refund",
-        turn,
-        legs: [
-          {
-            kind: "mint",
-            amount: r.amountLocal,
-            valuation: v,
-            note: "unused capex contingency buffer returned from capex sink",
-          },
-          {
-            kind: "credit",
-            amount: r.amountLocal,
-            valuation: v,
-            collection: "corporations",
-            filter: r.filter,
-            path: "liquidCapital",
-            note: "unused capex escrow refunded on build completion",
-          },
-        ],
-      };
-    });
-}
-
-export interface CapexTreasuryEscrowRefundRow {
-  countryId: string;
-  budgetId: string;
-  amountLocal: number;
-  currencyCode: string;
-  localPerAnchor: number;
-  resetTarget?: ResetTreasuryCashTarget;
-}
-
-/**
- * Returns leftover `material_v1` contingency escrow from Treasury-funded SOE
- * growth orders back to the owning country's National Treasury cash.
- */
-export function capexTreasuryEscrowRefundMoves(
-  worldEpoch: string,
-  turn: number,
-  rows: readonly CapexTreasuryEscrowRefundRow[]
-): MoneyMove[] {
-  return rows
-    .filter((r) => positive(r.amountLocal) > 0)
-    .map((r) => {
-      const v = { currencyCode: r.currencyCode, localPerAnchor: r.localPerAnchor };
-      return {
-        key: `producer-capex-treasury-refund:${worldEpoch}:${turn}:${r.countryId}`,
-        kind: "producer_capex_treasury_refund",
-        turn,
-        legs: [
-          {
-            kind: "mint",
-            amount: r.amountLocal,
-            valuation: v,
-            note: "unused SOE capex contingency buffer returned from capex sink",
-          },
-          {
-            kind: "credit",
-            amount: r.amountLocal,
-            valuation: v,
-            collection: r.resetTarget ? r.resetTarget.collection : "federalBudget",
-            filter: r.resetTarget ? r.resetTarget.filter : { _id: r.budgetId },
-            path: r.resetTarget ? r.resetTarget.path : "treasuryCashLocal",
-            note: "unused SOE capex escrow refunded to Treasury on build completion",
-          },
-        ],
-      };
-    });
 }
 
 /**

@@ -128,4 +128,28 @@ describe("subsidiaryReclaimBlocked", () => {
     const reason = await subsidiaryReclaimBlocked(db as unknown as Db, reclaiming, sittingUser);
     expect(reason).toBe("sibling");
   });
+
+  it("allows a cross-country subsidiary's own secondary character to reclaim", async () => {
+    const parentOwner = new ObjectId();
+    const parentCorp = {
+      _id: parentId,
+      userId: parentOwner,
+      ceoType: "character",
+      ceoId: new ObjectId(),
+      countryId: "US",
+    } as Corporation;
+    const reclaiming = formalizedSub(subAId, {
+      ceoType: "npp",
+      countryId: "UK",
+      caretakerCeo: {
+        underlyingUserId: parentOwner,
+        underlyingCharacterId: new ObjectId(),
+        appointedTurn: 5,
+        appointmentSource: "owner",
+      },
+    });
+    const db = dbWithFormalized([parentCorp, reclaiming]);
+    const reason = await subsidiaryReclaimBlocked(db as unknown as Db, reclaiming, parentOwner);
+    expect(reason).toBeNull();
+  });
 });

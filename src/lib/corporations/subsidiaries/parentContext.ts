@@ -99,5 +99,9 @@ export async function subsidiaryReclaimBlocked(
     parentOwnerUserId: parent.userId,
     parentCeoUserId,
     siblingSubsidiaryCeoUserIds: siblingCeoUserIds,
+    candidateCharacterId: corp.caretakerCeo?.underlyingCharacterId ?? null,
+    parentCeoCharacterId: parent.ceoType === "character" ? parent.ceoId : null,
+    parentCountryId: parent.countryId,
+    targetCountryId: corp.countryId,
   });
 }

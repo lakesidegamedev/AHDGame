@@ -12,7 +12,6 @@ import type { CurrencyCode } from "@/lib/constants/currencies";
 import { sovereignCouponClaimsCollection } from "@/lib/db/repositories/sovereignCouponClaims";
 import type { SovereignCouponClaimRecord } from "@/lib/banking/sovereignCouponPrefetch";
 import { remainingSovereignCouponFraction } from "@/lib/banking/rules/sovereignCoupons";
-import { claimAtFiscalScale } from "@/lib/budget/rules/fiscalScale";
 
 export interface SovereignCouponIssuerArrears {
   /** Issuing country code, e.g. "GR". */
@@ -60,7 +59,6 @@ export async function loadSovereignCouponIssuerArrears(args: {
       {
         projection: {
           paidLocal: 1,
-          paidScale: 1,
           "claim.countryId": 1,
           "claim.dueTurn": 1,
           "claim.amountLocal": 1,
@@ -77,16 +75,10 @@ export async function loadSovereignCouponIssuerArrears(args: {
     if (!claim) continue;
     const countryId = claim.countryId;
     if (!countryId) continue;
-    const effectiveClaim =
-      typeof record.paidScale === "number" &&
-      Number.isFinite(record.paidScale) &&
-      record.paidScale > 0
-        ? claimAtFiscalScale(claim, record.paidScale)
-        : claim;
-    const unpaidFraction = remainingSovereignCouponFraction(effectiveClaim, record.paidLocal);
+    const unpaidFraction = remainingSovereignCouponFraction(claim, record.paidLocal);
     if (!(unpaidFraction > 0)) continue;
     let owed = 0;
-    for (const holder of effectiveClaim.holders ?? []) {
+    for (const holder of claim.holders ?? []) {
       if (holder.kind !== "corporation" || holder.id !== corporationId) continue;
       if (propBookOnly && holder.bankPropBook !== true) continue;
       const anchor = finite(holder.amountAnchor)

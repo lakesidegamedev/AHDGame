@@ -27,7 +27,6 @@ import { readFundedBankMaturityCash } from "./bondTurnBankMaturityCash";
  * Bond turns settle coupons and principal while preserving holder denominations.
  * processBondTurn shares one monetary quote snapshot across payout conversions.
  */
-import { loadPoolCashPerFaceByCountry } from "@/lib/bonds/sovereignPrimarySettlement";
 import { recordPhaseSubstep, substepMarker } from "@/lib/observability/phaseSubsteps";
 import { withSettlementReadSnapshot } from "@/lib/banking/settlementReadSnapshot";
 import {
@@ -187,7 +186,6 @@ export async function processBondTurn(
 type BondTurnConfig = Pick<
   GameConfig,
   | "treasuryCashLedgerEnabled"
-  | "fiscalScaleStage"
   | "sovereignRolloverConsolidationEnabled"
   | "sovereignEarlyCallEnabled"
   | "consumerInflationExpectationsEnabled"
@@ -472,12 +470,13 @@ async function processBondTurnInScope(
   const placementWork = placeUnsoldBondUnits(db, turn, now, faceDue).finally(() => {
     recordPhaseSubstep("load.placeUnsold.work", performance.now() - placementStartedAt);
   });
-  const maturityInputs = Promise.all([
-    loadSovereignMaturityWave(db, dueSovereignBonds, placementWork, resetTreasuryTargets, faceDue),
-    dueSovereignBonds.length > 0
-      ? loadPoolCashPerFaceByCountry(db, config?.fiscalScaleStage)
-      : new Map<string, number>(),
-  ]);
+  const maturityInputs = loadSovereignMaturityWave(
+    db,
+    dueSovereignBonds,
+    placementWork,
+    resetTreasuryTargets,
+    faceDue
+  );
   void maturityInputs.catch(() => undefined);
   const corpsStartedAt = performance.now();
   const corporationsWork = frozenBondTurnInput<Corporation>(
@@ -611,31 +610,28 @@ async function processBondTurnInScope(
     return ccy ? (ccy as CurrencyCode) : null;
   }
 
-  const preparedMaturities = maturityInputs.then(
-    async ([maturityWave, poolCashPerFaceByCountry]) => {
-      const { buildSovereignMaturityPlan } = createSovereignMaturityPlanner({
-        gameState,
-        authoritativeRates,
-        maturityWave,
-        poolCashPerFaceByCountry,
-        fxByCurrency,
-        forexEnabled,
-        turn,
-        now,
-        corpMap,
-        fundLedgerCurrency,
-      });
+  const preparedMaturities = maturityInputs.then(async (maturityWave) => {
+    const { buildSovereignMaturityPlan } = createSovereignMaturityPlanner({
+      gameState,
+      authoritativeRates,
+      maturityWave,
+      fxByCurrency,
+      forexEnabled,
+      turn,
+      now,
+      corpMap,
+      fundLedgerCurrency,
+    });
 
-      const { maturityPlans, waveLegs } = planSovereignMaturityWave(
-        dueSovereignBonds,
-        buildSovereignMaturityPlan
-      );
-      // One read per holder kind for the whole wave, not one per bond.
-      const liveTargets =
-        waveLegs.length === 0 ? undefined : await loadSovereignMaturityLiveTargets(db, waveLegs);
-      return { maturityWave, maturityPlans, liveTargets };
-    }
-  );
+    const { maturityPlans, waveLegs } = planSovereignMaturityWave(
+      dueSovereignBonds,
+      buildSovereignMaturityPlan
+    );
+    // One read per holder kind for the whole wave, not one per bond.
+    const liveTargets =
+      waveLegs.length === 0 ? undefined : await loadSovereignMaturityLiveTargets(db, waveLegs);
+    return { maturityWave, maturityPlans, liveTargets };
+  });
   void preparedMaturities.catch(() => undefined);
   // Cash owed to each currency's bond market pool for the units it holds
   // (`publicFloat`). Issuers already pay for those units: corporate coupon and

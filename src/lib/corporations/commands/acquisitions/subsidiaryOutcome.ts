@@ -69,6 +69,10 @@ async function gatherFacts(
       parentOwnerUserId: acquirer.userId,
       parentCeoUserId,
       siblingSubsidiaryCeoUserIds: siblingCeoUserIds,
+      candidateCharacterId: target.ceoType === "character" ? target.ceoId : null,
+      parentCeoCharacterId: acquirer.ceoType === "character" ? acquirer.ceoId : null,
+      parentCountryId: acquirer.countryId,
+      targetCountryId: target.countryId,
     });
   }
 

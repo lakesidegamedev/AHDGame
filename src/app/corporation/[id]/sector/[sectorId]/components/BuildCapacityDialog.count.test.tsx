@@ -796,8 +796,6 @@ describe("BuildCapacityDialog first income and founding price", () => {
           ...plants.buildQuote,
           unitPriceAnchor: 10,
           dominanceMultiplier: 1.5,
-          liveBomMultiplier: 2.25,
-          liveBomShare: 0.5,
           materialPerUnitAnchor,
           perUnitAnchor,
           perUnitChargedAnchor: perUnitAnchor,
@@ -809,7 +807,6 @@ describe("BuildCapacityDialog first income and founding price", () => {
 
     const materialTotal = materialPerUnitAnchor * plantUnits;
     const feeTotal = (perUnitAnchor - materialPerUnitAnchor) * plantUnits;
-    expect(screen.getByText("Live materials price index")).toBeTruthy();
     const materialRow = screen.getByText("Physical materials spend").closest("div");
     expect(materialRow?.textContent).toContain(`$${materialTotal.toFixed(2)}`);
     const feeRow = screen.getByText("Dominance and financing fees").closest("div");

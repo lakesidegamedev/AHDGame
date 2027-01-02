@@ -10,7 +10,6 @@ import {
   type PrimaryAccountingContext,
   primarySettlementExists,
   primaryDocumentId,
-  poolCashPerFace,
   commitSovereignPrimary,
 } from "./sovereignPrimarySettlement";
 import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
@@ -136,9 +135,8 @@ export async function fundSovereignSeries(
     face = 0,
     annualCoupon = 0,
     placedByPool = 0;
-  // Under the fiscal scale split the pool pays book face times the scale per
-  // unit, the same rate it is repaid at maturity.
-  const poolPricePerUnit = BOND_UNIT_FACE_VALUE * poolCashPerFace(args.accounting, args.countryId);
+  // The pool pays book face per unit, the same rate it is repaid at maturity.
+  const poolPricePerUnit = BOND_UNIT_FACE_VALUE;
   const funded = args.bondDocs.map((doc, index): Bond => {
     const requestedUnits = Math.floor(doc.totalIssued / BOND_UNIT_FACE_VALUE);
     const placed = planSovereignUnderwriting({

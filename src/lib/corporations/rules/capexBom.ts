@@ -1,6 +1,6 @@
 /**
- * Sector-specific physical capital-goods bills of materials (BOMs) and 24-turn
- * live-price ramp rules.
+ * Sector-specific physical capital-goods bills of materials (BOMs) and the
+ * itemized build preview.
  *
  * Pure: plain data in, plain data out. No DB, clock, env, or randomness.
  */
@@ -22,15 +22,6 @@ export function basePriceForEra(commodity: CommodityType, eraUnitScale: number):
   }
   return eraUnitScale === 1 ? raw : Math.max(0.01, raw / eraUnitScale);
 }
-
-/** Turns over which live BOM build pricing blends in once activated. */
-const CAPEX_LIVE_BOM_RAMP_TURNS = 24;
-
-/** Safety clamp bounds on the dampened sector live-to-base BOM price index. */
-const CAPEX_LIVE_BOM_INDEX_MIN = 0.7;
-const CAPEX_LIVE_BOM_INDEX_MAX = 2.5;
-/** Concave elasticity dampening live commodity price inflation on build costs. */
-const CAPEX_LIVE_BOM_ELASTICITY = 0.5;
 
 type CapexBomTier = "core" | "ancillary";
 
@@ -208,10 +199,6 @@ const SECTOR_CAPEX_BASKETS: Readonly<
   )
 ) as Record<OperatingSectorType, Readonly<Partial<Record<CommodityType, number>>>>;
 
-function clamp01(value: number): number {
-  return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0;
-}
-
 /** Returns the BOM entry list for a sector type, or null if unrecognized. */
 export function sectorCapexBomEntries(
   sectorType: OperatingSectorType | string | null | undefined
@@ -235,49 +222,6 @@ export function sectorCapexBasket(
       >
     )[sectorType] ?? null
   );
-}
-
-/** True when live BOM build pricing is enabled (`>= 1`). */
-function capexLiveBomActive(stage: number | null | undefined): boolean {
-  return typeof stage === "number" && Number.isFinite(stage) && stage >= 1;
-}
-
-/**
- * Ramp share in `[0, 1]` for the 24-turn live BOM pricing phase-in.
- * Returns 0 when disabled, 1 when enabled without a start turn, and ramps
- * linearly from `1 / rampTurns` on `startTurn` to `1` on `startTurn + rampTurns - 1`.
- */
-function capexLiveBomShare(
-  stage: number | null | undefined,
-  startTurn: number | null | undefined,
-  turn: number,
-  rampTurns: number = CAPEX_LIVE_BOM_RAMP_TURNS
-): number {
-  if (!capexLiveBomActive(stage)) return 0;
-  if (typeof startTurn !== "number" || !Number.isFinite(startTurn)) return 1;
-  if (!Number.isFinite(turn) || !(rampTurns > 0)) return 1;
-  return clamp01((turn - startTurn + 1) / rampTurns);
-}
-
-/** Live-safe share resolver: anchors at `turn` if enabled without a start turn so live never jumps straight to 100%. */
-export function resolveLiveCapexBomShare(
-  config:
-    | {
-        capexLiveBomStage?: number | null;
-        capexLiveBomStartTurn?: number | null;
-      }
-    | null
-    | undefined,
-  turn: number,
-  rampTurns: number = CAPEX_LIVE_BOM_RAMP_TURNS
-): number {
-  if (!capexLiveBomActive(config?.capexLiveBomStage)) return 0;
-  const startTurn =
-    typeof config?.capexLiveBomStartTurn === "number" &&
-    Number.isFinite(config.capexLiveBomStartTurn)
-      ? config.capexLiveBomStartTurn
-      : turn;
-  return capexLiveBomShare(config?.capexLiveBomStage, startTurn, turn, rampTurns);
 }
 
 /**
@@ -321,51 +265,6 @@ export function resolveCapexLivePriceMap(
     }
   }
   return out;
-}
-
-/**
- * Weighted live-to-base BOM price index for a sector in its host market.
- * Missing commodity prices default to ratio 1.0 so partial fixtures degrade
- * cleanly instead of collapsing build costs.
- */
-export function sectorBomLivePriceIndex(
-  sectorType: OperatingSectorType,
-  livePrices: Readonly<Partial<Record<CommodityType, number>>> | null | undefined,
-  eraUnitScale = 1
-): number {
-  const entries = sectorCapexBomEntries(sectorType);
-  if (!entries || entries.length === 0 || !livePrices) return 1;
-  let weighted = 0;
-  let weightSum = 0;
-  for (const entry of entries) {
-    if (!(entry.weight > 0)) continue;
-    const base = basePriceForEra(entry.commodity, eraUnitScale);
-    const live = livePrices[entry.commodity];
-    const ratio =
-      typeof live === "number" && Number.isFinite(live) && live > 0 && base > 0 ? live / base : 1;
-    weighted += entry.weight * ratio;
-    weightSum += entry.weight;
-  }
-  if (!(weightSum > 0)) return 1;
-  const raw = weighted / weightSum;
-  const dampened = raw > 0 ? Math.pow(raw, CAPEX_LIVE_BOM_ELASTICITY) : 1;
-  return Math.min(CAPEX_LIVE_BOM_INDEX_MAX, Math.max(CAPEX_LIVE_BOM_INDEX_MIN, dampened));
-}
-
-/** Blends from 1.0 (legacy base pricing) to `liveBomPriceIndex` over the ramp share. */
-export function blendedLiveBomMultiplier(
-  liveBomPriceIndex: number | null | undefined,
-  liveBomShare: number | null | undefined
-): number {
-  const share = clamp01(liveBomShare ?? 0);
-  if (!(share > 0)) return 1;
-  const index =
-    typeof liveBomPriceIndex === "number" &&
-    Number.isFinite(liveBomPriceIndex) &&
-    liveBomPriceIndex > 0
-      ? Math.min(CAPEX_LIVE_BOM_INDEX_MAX, Math.max(CAPEX_LIVE_BOM_INDEX_MIN, liveBomPriceIndex))
-      : 1;
-  return 1 + share * (index - 1);
 }
 
 export interface CapexBomLine {

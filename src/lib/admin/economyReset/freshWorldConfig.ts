@@ -36,6 +36,11 @@ export const RETIRED_GAME_CONFIG_UNSET: Readonly<Record<string, "">> = Object.fr
   producerHouseholdIncomeSpendStage: "",
   producerHouseholdSavingsDrawShare: "",
   marketAdjustmentStage: "",
+  fiscalScaleStage: "",
+  capexLiveBomStage: "",
+  capexLiveBomStartTurn: "",
+  materialCapexStage: "",
+  materialCapexStartTurn: "",
 });
 
 /** Staged knobs that only ever steered the economy the reset deletes. */
@@ -78,10 +83,6 @@ export const FRESH_PLANTS_CONFIG_UNSET: Readonly<Record<string, "">> = Object.fr
   producerExtractionRebalanceStage: "",
   producerExtractionRebalanceStartTurn: "",
   producerExtractionCapacityRebasedTurn: "",
-  capexLiveBomStage: "",
-  capexLiveBomStartTurn: "",
-  materialCapexStage: "",
-  materialCapexStartTurn: "",
   producerJointValueCostStage: "",
   producerStateBudgetsStage: "",
   producerHouseholdBankDepositsStage: "",
@@ -166,8 +167,6 @@ export const FRESH_PLANTS_CONFIG_KEPT: Readonly<Record<string, string>> = Object
   commodityFixStage:
     "acts on the legacy warm-up turns only: it closes the formula-demand treadmill there; funded turns price by the funded rule (updateScarcityMultiplierFunded) regardless of the stage",
   strengthUpkeepStage: "plant strength upkeep is a standing cost rule",
-  fiscalScaleStage:
-    "the fiscal scale ties realistic government books to the funded economy of every plants world; the reset clears each budget's stored scale so it restarts from the rebuilt economy",
   groupSizeCostsStage: "management overhead and concentration rules on groups",
   soeSizeCostScale: "state-owned size cost rule",
   dominanceRunningCostScale: "running dominance cost rule",

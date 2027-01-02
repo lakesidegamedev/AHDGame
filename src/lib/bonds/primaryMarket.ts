@@ -53,7 +53,6 @@ import {
   buildSovereignPrimaryTransition,
   commitSovereignPrimary,
   type PrimaryAccountingContext,
-  poolCashPerFace,
   existingPrimarySettlementKeys,
   loadPrimaryAccounting,
   primarySettlementExists,
@@ -264,8 +263,7 @@ async function quotePlacement(
   db: Db,
   bond: Bond,
   budget: PlacementBudget,
-  pools: ReadonlyMap<CurrencyCode, BondPoolQuoteSnapshot>,
-  accounting: PrimaryAccountingContext
+  pools: ReadonlyMap<CurrencyCode, BondPoolQuoteSnapshot>
 ) {
   const sovereign = bond.issuerType === "sovereign";
   const spendable = sovereign ? Math.min(budget.shared, budget.sovereign) : budget.shared;
@@ -276,9 +274,8 @@ async function quotePlacement(
     bond.requestedUnits ?? bond.unsoldUnits ?? 0,
     bond.unsoldUnits ?? 0
   );
-  const cashPerFace = sovereign ? poolCashPerFace(accounting, bond.countryId) : 1;
-  const units = Math.min(cap, Math.floor(spendable / (price * cashPerFace)));
-  if (units > 0) return { price, cashPerFace, units };
+  const units = Math.min(cap, Math.floor(spendable / price));
+  if (units > 0) return { price, units };
 }
 
 function sovereignPlacement(
@@ -337,10 +334,10 @@ async function settleSovereignPlacementWave(
   const placements: { bond: Bond; units: number; paid: number }[] = [];
   const transitions: ReturnType<typeof buildSovereignPrimaryTransition>[] = [];
   const plan = async (bond: Bond) => {
-    const quote = await quotePlacement(db, bond, runningBudget, quotes, accounting);
+    const quote = await quotePlacement(db, bond, runningBudget, quotes);
     if (!quote) return;
-    const { units, price, cashPerFace } = quote;
-    const paid = Math.round(units * price * cashPerFace * 100) / 100;
+    const { units, price } = quote;
+    const paid = Math.round(units * price * 100) / 100;
     if (!(paid > 0)) return;
     const { input, projections } = sovereignPlacement(bond, units, paid, turn, currency, now);
     const transition = buildSovereignPrimaryTransition(input, projections, accounting);
@@ -564,7 +561,7 @@ export async function placeUnsoldBondUnits(
       const pools = new Map([[currency, { ...opening }]]);
       const placements: CorporatePlacement[] = [];
       const plan = async (bond: Bond) => {
-        const quote = await quotePlacement(db, bond, running, pools, accounting);
+        const quote = await quotePlacement(db, bond, running, pools);
         if (!quote) return;
         const { units, price } = quote;
         const paid = Math.round(units * price * 100) / 100;
@@ -615,12 +612,12 @@ export async function placeUnsoldBondUnits(
         if (recordedPlacementKeys.has(key) && (await primarySettlementExists(db, key))) continue;
         if (locked(bond)) continue;
       }
-      const quote = await quotePlacement(db, bond, budget, poolByCurrency, accounting);
+      const quote = await quotePlacement(db, bond, budget, poolByCurrency);
       if (!quote) continue;
-      const { price, cashPerFace, units } = quote;
+      const { price, units } = quote;
 
       if (sovereign && bond.countryId) {
-        const paid = Math.round(units * price * cashPerFace * 100) / 100;
+        const paid = Math.round(units * price * 100) / 100;
         if (!(paid > 0)) continue;
         const { input, projections } = sovereignPlacement(bond, units, paid, turn, currency, now);
         await commitSovereignPrimary(db, input, projections, accounting);
