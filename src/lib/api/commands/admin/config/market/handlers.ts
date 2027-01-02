@@ -69,10 +69,6 @@ export const marketSettingsSchema = z.object({
   extractionOutputScaleEnabled: z.boolean().optional(),
   // Opt-in 24-turn extraction intensity rebalance, headroom uplift, and geology-scaled prospecting.
   extractionRebalanceEnabled: z.boolean().optional(),
-  // Opt-in 24-turn live BOM build pricing ramp.
-  capexLiveBomEnabled: z.boolean().optional(),
-  // Opt-in material-gated capex (frozen physical BOM, escrow buffer, cleared delivery).
-  materialCapexEnabled: z.boolean().optional(),
   // Command-economy regime (P0 / command-lite). Default off; stamps audit
   // fields when toggled. Tolerance lever is 0 (full repression) → 1 (tolerated).
   commandEconomyEnabled: z.boolean().optional(),
@@ -115,10 +111,6 @@ export async function readMarketSettings() {
         extractionOutputScaleEnabled: 1,
         producerExtractionRebalanceStage: 1,
         producerExtractionRebalanceStartTurn: 1,
-        capexLiveBomStage: 1,
-        capexLiveBomStartTurn: 1,
-        materialCapexStage: 1,
-        materialCapexStartTurn: 1,
         commandEconomyEnabled: 1,
         fomcEnabled: 1,
         mediaRegulationEnabled: 1,
@@ -153,12 +145,6 @@ export async function readMarketSettings() {
       typeof config?.producerExtractionRebalanceStartTurn === "number"
         ? config.producerExtractionRebalanceStartTurn
         : null,
-    capexLiveBomEnabled: (config?.capexLiveBomStage ?? 0) >= 1,
-    capexLiveBomStartTurn:
-      typeof config?.capexLiveBomStartTurn === "number" ? config.capexLiveBomStartTurn : null,
-    materialCapexEnabled: (config?.materialCapexStage ?? 0) >= 1,
-    materialCapexStartTurn:
-      typeof config?.materialCapexStartTurn === "number" ? config.materialCapexStartTurn : null,
     commandEconomyEnabled: config?.commandEconomyEnabled === true,
     fomcEnabled: config?.fomcEnabled !== false,
     mediaRegulationEnabled: config?.mediaRegulationEnabled === true,
@@ -222,8 +208,6 @@ export async function changeMarketSettings(request: Request, operator: string) {
       nppCorpsAttackable,
       extractionOutputScaleEnabled,
       extractionRebalanceEnabled,
-      capexLiveBomEnabled,
-      materialCapexEnabled,
       commandEconomyEnabled,
       fomcEnabled,
       commandEconomySecondEconomyTolerance,
@@ -258,8 +242,6 @@ export async function changeMarketSettings(request: Request, operator: string) {
       nppCorpsAttackable?: boolean;
       extractionOutputScaleEnabled?: boolean;
       extractionRebalanceEnabled?: boolean;
-      capexLiveBomEnabled?: boolean;
-      materialCapexEnabled?: boolean;
       commandEconomyEnabled?: boolean;
       fomcEnabled?: boolean;
       commandEconomySecondEconomyTolerance?: number;
@@ -282,10 +264,6 @@ export async function changeMarketSettings(request: Request, operator: string) {
           qualityPremiumPricingEnabled: 1,
           producerExtractionRebalanceStage: 1,
           producerExtractionRebalanceStartTurn: 1,
-          capexLiveBomStage: 1,
-          capexLiveBomStartTurn: 1,
-          materialCapexStage: 1,
-          materialCapexStartTurn: 1,
         },
       }
     );
@@ -475,34 +453,6 @@ export async function changeMarketSettings(request: Request, operator: string) {
       } else {
         governorSet.producerExtractionRebalanceStage = 0;
         governorUnset.producerExtractionRebalanceStartTurn = "";
-      }
-    }
-    if (typeof capexLiveBomEnabled === "boolean") {
-      if (capexLiveBomEnabled) {
-        governorSet.capexLiveBomStage = 1;
-        if (
-          !((existingConfig?.capexLiveBomStage ?? 0) >= 1) ||
-          typeof existingConfig?.capexLiveBomStartTurn !== "number"
-        ) {
-          governorSet.capexLiveBomStartTurn = currentTurn + 1;
-        }
-      } else {
-        governorSet.capexLiveBomStage = 0;
-        governorUnset.capexLiveBomStartTurn = "";
-      }
-    }
-    if (typeof materialCapexEnabled === "boolean") {
-      if (materialCapexEnabled) {
-        governorSet.materialCapexStage = 1;
-        if (
-          !((existingConfig?.materialCapexStage ?? 0) >= 1) ||
-          typeof existingConfig?.materialCapexStartTurn !== "number"
-        ) {
-          governorSet.materialCapexStartTurn = currentTurn + 1;
-        }
-      } else {
-        governorSet.materialCapexStage = 0;
-        governorUnset.materialCapexStartTurn = "";
       }
     }
     if (typeof fomcEnabled === "boolean") governorSet.fomcEnabled = fomcEnabled;

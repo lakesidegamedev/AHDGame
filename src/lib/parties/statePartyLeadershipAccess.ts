@@ -13,10 +13,10 @@ export async function resolveStatePartyLeadershipRoles(params: {
   db: Db;
   countryId: string;
   stateId: string;
-  party: Pick<PoliticalParty, "chairId" | "viceChairId">;
-  stateParty: Pick<StatePartyOrg, "chairId" | "viceChairId"> | null | undefined;
+  party: Pick<PoliticalParty, "chairId" | "viceChairId" | "treasurerId">;
+  stateParty: Pick<StatePartyOrg, "chairId" | "viceChairId" | "treasurerId"> | null | undefined;
   characterId: { toString(): string };
-}): Promise<{ isChair: boolean; isViceChair: boolean }> {
+}): Promise<{ isChair: boolean; isViceChair: boolean; isTreasurer: boolean }> {
   const { db, countryId, stateId, party, stateParty, characterId } = params;
   const charId = characterId.toString();
   const isSingleRegionRp =
@@ -36,5 +36,8 @@ export async function resolveStatePartyLeadershipRoles(params: {
     isViceChair:
       stateParty?.viceChairId?.toString() === charId ||
       (isSingleRegionRp && party.viceChairId?.toString() === charId),
+    isTreasurer:
+      stateParty?.treasurerId?.toString() === charId ||
+      (isSingleRegionRp && party.treasurerId?.toString() === charId),
   };
 }

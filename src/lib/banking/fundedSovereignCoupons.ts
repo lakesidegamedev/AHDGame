@@ -64,7 +64,6 @@ import {
  * frozen quotes are unchanged; only where it is kept moved.
  */
 
-import { claimAtFiscalScale } from "@/lib/budget/rules/fiscalScale";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { resetNationalTreasuriesCollection } from "@/lib/db/repositories/resetNationalTreasuries";
 import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
@@ -91,13 +90,11 @@ export const SOVEREIGN_COUPON_CLAIM_PROJECTION = {
   budgetId: 1,
   settledTurn: 1,
   paidLocal: 1,
-  paidScale: 1,
   claim: 1,
 } as const;
 
 export interface SovereignCouponClaimProgress {
   paidLocal: number;
-  paidScale?: number;
 }
 
 /** The install probe of a grouped freeze also reads which bonds a saved claim carries. */
@@ -327,69 +324,6 @@ export async function loadSettleableOpenSovereignCouponClaims(
     await loadSettleableOpenSovereignCouponClaimRecords(db, budgetId, maxAmountLocal, alsoClaimIds)
   ).map((row) => row.claim);
 }
-
-async function loadCappedSettleableOpenSovereignCouponClaimRecords(
-  db: Db,
-  budgetId: string,
-  maxAmountLocal: number,
-  alsoClaimIds: ReadonlySet<string>,
-  limit: number
-): Promise<SovereignCouponClaimRecord[]> {
-  const cap = Number.isFinite(maxAmountLocal) ? Math.max(0, maxAmountLocal) : 0;
-  const base = { budgetId, ...OPEN_CLAIM };
-  const ids = [...alsoClaimIds];
-  const owed: Array<Record<string, unknown>> = [];
-  if (cap > 0) {
-    owed.push({
-      "claim.holders.kind": { $in: [...SOVEREIGN_COUPON_PLAYER_HOLDER_KINDS] },
-    });
-  }
-  if (ids.length > 0) owed.push({ _id: { $in: ids } });
-  const store = sovereignCouponClaimStore(db);
-  const [oldest, named] = await Promise.all([
-    store
-      .find(
-        { ...base, "claim.amountLocal": { $lte: cap } },
-        { projection: SOVEREIGN_COUPON_CLAIM_PROJECTION }
-      )
-      .sort({ "claim.dueTurn": 1, order: 1 })
-      .limit(Math.max(0, Math.trunc(limit)))
-      .toArray(),
-    owed.length > 0
-      ? store
-          .find({ $and: [base, { $or: owed }] }, { projection: SOVEREIGN_COUPON_CLAIM_PROJECTION })
-          .toArray()
-      : Promise.resolve([]),
-  ]);
-  const byId = new Map<string, SovereignCouponClaimRecord>();
-  for (const row of [...oldest, ...named]) byId.set(row.claim.id, row);
-  return [...byId.values()].sort((a, b) => a.claim.dueTurn - b.claim.dueTurn);
-}
-
-/**
- * The settleable claims of one budget with a per-turn cap: the `limit` oldest
- * claims within the bound, every open claim owed to a player when the budget
- * holds cash, and every claim a receipt already owns. Two keyed reads.
- */
-export async function loadCappedSettleableOpenSovereignCouponClaims(
-  db: Db,
-  budgetId: string,
-  maxAmountLocal: number,
-  alsoClaimIds: ReadonlySet<string>,
-  limit: number
-): Promise<FundedSovereignCouponClaim[]> {
-  return (
-    await loadCappedSettleableOpenSovereignCouponClaimRecords(
-      db,
-      budgetId,
-      maxAmountLocal,
-      alsoClaimIds,
-      limit
-    )
-  ).map((row) => row.claim);
-}
-
-export { loadCappedSettleableOpenSovereignCouponClaimRecords };
 
 /** Due turn of the oldest unpaid claim, or null when the budget owes none. */
 export async function firstOpenSovereignCouponDueTurn(
@@ -733,18 +667,6 @@ export async function settleFundedSovereignCoupons(
      */
     prepared?: PreparedSovereignCouponSettlement;
     /**
-     * This country's fiscal scale when the debt service split is on (fiscal
-     * scale stage 3). Claims without a journaled attempt settle synthetic
-     * holders at book times the scale and player holders at face, player
-     * claims first. Omitted, every claim settles at book, oldest first.
-     */
-    fiscalScale?: number;
-    /**
-     * Oldest claims the per-budget load may read this turn, on top of player
-     * and receipt-owned claims. Set with `fiscalScale`; omitted, no cap.
-     */
-    claimLoadLimit?: number;
-    /**
      * `gameConfig.sovereignCouponGroupedAccrualEnabled`: freeze this turn's
      * coupons as one claim per currency and payee group instead of one per
      * bond. Claims already frozen settle the same either way.
@@ -859,7 +781,7 @@ export async function settleFundedSovereignCoupons(
 
   const claimProgressById = new Map<string, SovereignCouponClaimProgress>();
   const recordProgress = (
-    row: Pick<SovereignCouponClaimRecord, "paidLocal" | "paidScale"> | undefined,
+    row: Pick<SovereignCouponClaimRecord, "paidLocal"> | undefined,
     id: string
   ) => {
     if (!row) return;
@@ -867,12 +789,7 @@ export async function settleFundedSovereignCoupons(
       typeof row.paidLocal === "number" && Number.isFinite(row.paidLocal) && row.paidLocal > 0
         ? row.paidLocal
         : 0;
-    const paidScale =
-      typeof row.paidScale === "number" && Number.isFinite(row.paidScale) && row.paidScale > 0
-        ? row.paidScale
-        : undefined;
-    if (paidLocal > 0 || paidScale !== undefined)
-      claimProgressById.set(id, { paidLocal, ...(paidScale !== undefined ? { paidScale } : {}) });
+    if (paidLocal > 0) claimProgressById.set(id, { paidLocal });
   };
   if (prepared) {
     for (const claim of prepared.claims) claimById.set(claim.id, claim);
@@ -881,20 +798,7 @@ export async function settleFundedSovereignCoupons(
   } else if (!skipSettlementWork) {
     const loadedRecords =
       cashBound !== undefined
-        ? input.claimLoadLimit !== undefined
-          ? await loadCappedSettleableOpenSovereignCouponClaimRecords(
-              db,
-              budgetId,
-              cashBound,
-              alsoClaimIds,
-              input.claimLoadLimit
-            )
-          : await loadSettleableOpenSovereignCouponClaimRecords(
-              db,
-              budgetId,
-              cashBound,
-              alsoClaimIds
-            )
+        ? await loadSettleableOpenSovereignCouponClaimRecords(db, budgetId, cashBound, alsoClaimIds)
         : await loadOpenSovereignCouponClaimRecords(db, budgetId);
     for (const row of loadedRecords) {
       claimById.set(row.claim.id, row.claim);
@@ -1009,26 +913,8 @@ export async function settleFundedSovereignCoupons(
   const grouped: FundedSovereignCouponClaim[] = [];
   // Player-money claims always settle ahead of synthetic-only claims so a
   // cash-tight Treasury pays real holders before bouncing pool cash back into
-  // the synthetic bond pool. Under the debt service split, claims without a
-  // prior attempt are also priced at the country's fiscal scale.
-  const hasAttempt = (claim: FundedSovereignCouponClaim) =>
-    priorMoves.some(
-      (move) =>
-        move._id.startsWith(`${claim.id}:attempt:`) &&
-        (move.status === "partial" || move.status === "applied")
-    );
+  // the synthetic bond pool.
   const ordered = sovereignCouponSettlementOrder(claims);
-  const payable =
-    input.fiscalScale === undefined
-      ? ordered
-      : ordered.map((claim) =>
-          hasAttempt(claim)
-            ? claim
-            : claimAtFiscalScale(
-                claim,
-                claimProgressById.get(claim.id)?.paidScale ?? input.fiscalScale
-              )
-        );
   let cashWitness = input.cashWitness;
   const checkedNpps = new Set<string>();
   const witnessForPayment = async (claims: readonly FundedSovereignCouponClaim[]) => {
@@ -1085,10 +971,9 @@ export async function settleFundedSovereignCoupons(
         claim: FundedSovereignCouponClaim;
         alreadyPaidLocal: number;
         attempt: number;
-        paidScale?: number;
       }
     | undefined;
-  for (const claim of payable) {
+  for (const claim of ordered) {
     if (batched.has(claim.id)) continue;
     const attempt = Math.max(input.turn, claim.dueTurn);
     const prior =
@@ -1117,12 +1002,7 @@ export async function settleFundedSovereignCoupons(
     if (!isPlayerClaim) {
       if (remainingLocal > fundableCash) continue;
       if (
-        isBatchable(
-          claim,
-          budgetId,
-          attempt,
-          prepared !== undefined || input.fiscalScale !== undefined
-        ) &&
+        isBatchable(claim, budgetId, attempt, prepared !== undefined) &&
         claim.currencyCode === (grouped[0]?.currencyCode ?? claim.currencyCode)
       ) {
         if (batchOpen && grouped.length < MAX_BATCH_CLAIMS) {
@@ -1143,12 +1023,7 @@ export async function settleFundedSovereignCoupons(
     // partial paydown and stop synthetic claims from jumping ahead of arrears.
     if (alreadyPaidLocal === 0 && claim.amountLocal <= fundableCash) {
       if (
-        isBatchable(
-          claim,
-          budgetId,
-          attempt,
-          prepared !== undefined || input.fiscalScale !== undefined
-        ) &&
+        isBatchable(claim, budgetId, attempt, prepared !== undefined) &&
         claim.currencyCode === (grouped[0]?.currencyCode ?? claim.currencyCode)
       ) {
         if (batchOpen && grouped.length < MAX_BATCH_CLAIMS) {
@@ -1165,7 +1040,6 @@ export async function settleFundedSovereignCoupons(
       continue;
     }
 
-    const paidScale = progress?.paidScale ?? input.fiscalScale;
     const plan = planSovereignCouponInstallment({
       claim,
       alreadyPaidLocal,
@@ -1179,7 +1053,7 @@ export async function settleFundedSovereignCoupons(
     if (plan.isPartial) {
       playerArrearsUnpaid = true;
       if (!deferredPartial) {
-        deferredPartial = { claim, alreadyPaidLocal, attempt, paidScale };
+        deferredPartial = { claim, alreadyPaidLocal, attempt };
         fundableCash -= plan.installment.amountLocal;
       }
       continue;
@@ -1189,7 +1063,7 @@ export async function settleFundedSovereignCoupons(
     // batch in the same pass; otherwise defer until after the batch.
     if (grouped.length > 0) {
       if (!deferredPartial) {
-        deferredPartial = { claim, alreadyPaidLocal, attempt, paidScale };
+        deferredPartial = { claim, alreadyPaidLocal, attempt };
         fundableCash -= plan.installment.amountLocal;
       }
       continue;
@@ -1198,7 +1072,6 @@ export async function settleFundedSovereignCoupons(
       alreadyPaidLocal,
       paidLocalAfter: plan.paidLocalAfter,
       completesClaim: true,
-      ...(paidScale !== undefined ? { paidScale } : {}),
     });
     if (result.status === "partial")
       return prepared ? { completed: false, batchClose } : { completed: false };
@@ -1255,9 +1128,6 @@ export async function settleFundedSovereignCoupons(
         alreadyPaidLocal: deferredPartial.alreadyPaidLocal,
         paidLocalAfter: plan.paidLocalAfter,
         completesClaim: plan.completesClaim,
-        ...(deferredPartial.paidScale !== undefined
-          ? { paidScale: deferredPartial.paidScale }
-          : {}),
       });
       if (result.status === "partial")
         return prepared ? { completed: false, batchClose } : { completed: false };

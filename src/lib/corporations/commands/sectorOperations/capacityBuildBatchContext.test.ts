@@ -86,8 +86,6 @@ describe("capacityBuildBatchContext", () => {
       wholePlantsStage: 0,
       plantBuildPriceScale: 1,
       strengthUpkeepStage: 0,
-      capexLiveBomStage: 0,
-      materialCapexStage: 0,
       capacityBuildReserveTurns: 3,
       legacyTechMode: "off",
     } as never);
@@ -167,7 +165,6 @@ describe("capacityBuildBatchContext", () => {
     }
     expect(counts["gameConfig.findOne"]).toBe(1);
     expect(counts["gameState.findOne"]).toBe(1);
-    expect(counts["commodityPrices.find"]).toBe(1);
     expect(counts["exchangeRates.find"]).toBe(1);
     expect(counts["characters.findOne"]).toBe(1);
     expect(counts["states.findOne"]).toBe(2);

@@ -37,8 +37,6 @@ export interface SovereignCouponClaimRecord {
   lastPartialAmountLocal?: number;
   /** Local cash paid in the final installment that settled a partially-paid claim. */
   finalInstallmentLocal?: number;
-  /** Frozen fiscal scale locked when a claim begins partial paydowns under stage 3. */
-  paidScale?: number;
   /** Written by the settlement journal while it publishes to this record; never set here. */
   pendingSettlementProjection?: unknown;
 }

@@ -47,10 +47,9 @@ export function accrueBondCoupons({
   couponClaimsByBond?: Map<string, number>;
   activeBonds: WithId<Bond>[];
   config:
-    | (Pick<
-        GameConfig,
-        "treasuryCashLedgerEnabled" | "fiscalScaleStage" | "sovereignRolloverConsolidationEnabled"
-      > & { captureSovereignCashProceeds?: boolean })
+    | (Pick<GameConfig, "treasuryCashLedgerEnabled" | "sovereignRolloverConsolidationEnabled"> & {
+        captureSovereignCashProceeds?: boolean;
+      })
     | undefined;
   fxByCurrency: Map<CurrencyCode, number>;
   addCharPayment: (charIdStr: string, amountAnchor: number, bondCurrency: CurrencyCode) => void;

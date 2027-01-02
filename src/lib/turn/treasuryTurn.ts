@@ -1,4 +1,3 @@
-import { bankMoneyMovesCollection } from "@/lib/db/repositories/bankMoneyMoves";
 import { isDeepStrictEqual } from "node:util";
 import { ObjectId, type Db, type Filter, type UpdateFilter, type UpdateOneModel } from "mongodb";
 import { aggregateIncomeTaxRate } from "@/lib/budget/rules/incomeTaxTiers";
@@ -75,15 +74,7 @@ import {
 import type { SovereignCouponCorporationQuote } from "@/lib/banking/rules/sovereignCoupons";
 import { RESET_V2_READY } from "@/lib/resetVersions/availability";
 import { resetSystemVersionsForCountry } from "@/lib/resetVersions/rules";
-import { collectFiscalTaxes, measureFiscalScales } from "@/lib/budget/fiscalScaleTurn";
 import { disburseActiveStimulusChecksForTurn } from "@/lib/stimulusChecks/disbursement";
-import { demandScaleRampActive } from "@/lib/market/producerMarket/rules/demandScaleRamp";
-import {
-  FISCAL_SCALE_CLAIM_LOAD_LIMIT,
-  FISCAL_SCALE_STAGE,
-  fiscalScaleClaimLoadBound,
-  normalizeFiscalScaleStage,
-} from "@/lib/budget/rules/fiscalScale";
 import {
   federalBudgetCollection,
   withNationalBudgetCountry,
@@ -122,10 +113,7 @@ import { isAnnualAppropriationCountry } from "@/lib/budget/rules/annualAppropria
  * read by the funded coupon path; a world with that ledger off does not need to
  * decode it.
  */
-function treasuryBudgetProjection(
-  treasuryCashLedgerEnabled: boolean,
-  fiscalScaleStage = 0
-): Record<string, number> {
+function treasuryBudgetProjection(treasuryCashLedgerEnabled: boolean): Record<string, number> {
   return {
     countryId: 1,
     currencyCode: 1,
@@ -153,10 +141,6 @@ function treasuryBudgetProjection(
     financialCrisisAusterityUntilTurn: 1,
     financialCrisisAusterityBaseSpending: 1,
     ...(treasuryCashLedgerEnabled ? { sovereignCouponFrozenThrough: 1 } : {}),
-    ...(fiscalScaleStage >= FISCAL_SCALE_STAGE.MEASURE ? { fiscalScale: 1 } : {}),
-    ...(fiscalScaleStage >= FISCAL_SCALE_STAGE.TAX_AND_SPEND
-      ? { "revenue.domesticCorporateTax": 1, "revenue.foreignCorporateTax": 1 }
-      : {}),
   };
 }
 
@@ -183,8 +167,6 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
         ledgerShadow: 1,
         privateBankingEnabled: 1,
         treasuryCashLedgerEnabled: 1,
-        fiscalScaleStage: 1,
-        producerDemandScaleRampStage: 1,
         sovereignCouponGroupedAccrualEnabled: 1,
       },
     }
@@ -195,10 +177,7 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
       .find(
         {},
         {
-          projection: treasuryBudgetProjection(
-            config?.treasuryCashLedgerEnabled === true,
-            normalizeFiscalScaleStage(config?.fiscalScaleStage)
-          ),
+          projection: treasuryBudgetProjection(config?.treasuryCashLedgerEnabled === true),
           batchSize: 500,
         }
       )
@@ -337,10 +316,6 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
   const ledgerShadow = config?.ledgerShadow === true;
   const bankTreasury = config?.privateBankingEnabled === true;
   const treasuryCashLedgerEnabled = config?.treasuryCashLedgerEnabled === true;
-  const fiscalScaleStage = normalizeFiscalScaleStage(config?.fiscalScaleStage);
-  const demandScaleRampOn = demandScaleRampActive({
-    demandScaleRampStage: config?.producerDemandScaleRampStage,
-  });
   const groupedCouponAccrual = config?.sovereignCouponGroupedAccrualEnabled === true;
   const resetTargetForBudget = (b: Pick<FederalBudget, "_id" | "countryId">) =>
     resetTreasuryTargets.get(String(b.countryId ?? b._id));
@@ -407,106 +382,6 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     }
   }
   steps.mark("load");
-  const taxBudgets = allBudgets.filter((b) => liveCountries.has(String(b.countryId ?? b._id)));
-  const worldEpoch = gameStateDoc?.worldEpochId ?? undefined;
-  const taxKey = (b: FederalBudget) =>
-    `fiscal-scale-tax:${worldEpoch}:${_turn}:${String(b.countryId ?? b._id)}`;
-  const priorTaxKeysRead =
-    fiscalScaleStage >= FISCAL_SCALE_STAGE.TAX_AND_SPEND &&
-    treasuryCashLedgerEnabled &&
-    worldEpoch &&
-    taxBudgets.length
-      ? bankMoneyMovesCollection<{ _id: string }>(db)
-          .find({ _id: { $in: taxBudgets.map(taxKey) } }, { projection: { _id: 1 } })
-          .toArray()
-      : Promise.resolve([]);
-  void priorTaxKeysRead.catch(() => undefined);
-  // Stage 1 of the fiscal scale: measure and store each live country's scale
-  // before any money moves. Measuring moves no money.
-  const fiscalScaleByBudget = new Map<string, number>();
-  if (fiscalScaleStage >= FISCAL_SCALE_STAGE.MEASURE) {
-    const measured = await measureFiscalScales(db, {
-      turn: _turn,
-      stage: fiscalScaleStage,
-      budgets: taxBudgets,
-      rateByCurrency,
-      worldEpoch: gameStateDoc?.worldEpochId ?? undefined,
-      useDemandScaleRampFloor: demandScaleRampOn,
-    });
-    for (const [budgetId, state] of measured.states) fiscalScaleByBudget.set(budgetId, state.scale);
-    steps.mark("fiscalScale");
-  }
-  // Stage 2: real taxes from household wallets into Treasury cash, before the
-  // coupon pass reads the cash it can settle from.
-  if (fiscalScaleStage >= FISCAL_SCALE_STAGE.TAX_AND_SPEND && treasuryCashLedgerEnabled) {
-    const priorTaxKeys = await priorTaxKeysRead;
-    const collected = await collectFiscalTaxes(db, {
-      turn: _turn,
-      worldEpoch,
-      budgets: taxBudgets,
-      scaleByBudget: fiscalScaleByBudget,
-      rateByCurrency,
-      resetTreasuryTargets,
-    });
-    const replayed = new Set(priorTaxKeys.map(({ _id }) => _id));
-    const refreshResetTargets: Array<{
-      budget: FederalBudget;
-      target: NonNullable<ReturnType<typeof resetTargetForBudget>>;
-    }> = [];
-    const refreshBudgets: FederalBudget[] = [];
-    for (const b of taxBudgets) {
-      if (!replayed.has(taxKey(b))) continue;
-      const target = resetTargetForBudget(b);
-      if (target) refreshResetTargets.push({ budget: b, target });
-      else refreshBudgets.push(b);
-    }
-    const [refreshedBudgetCash, refreshedResetRows] = await Promise.all([
-      refreshBudgets.length
-        ? federalBudgetCollection(db)
-            .find(
-              { _id: { $in: refreshBudgets.map(({ _id }) => _id) } },
-              { projection: { treasuryCashLocal: 1 } }
-            )
-            .toArray()
-        : Promise.resolve([]),
-      refreshResetTargets.length
-        ? resetNationalTreasuriesCollection<ResetNationalTreasurySnapshot>(db)
-            .find(
-              {
-                _id: { $in: refreshResetTargets.map(({ target }) => target!.filter._id) },
-                worldId: {
-                  $in: [...new Set(refreshResetTargets.map(({ target }) => target!.worldId))],
-                },
-              },
-              { projection: { _id: 1, worldId: 1, cash: 1 } }
-            )
-            .toArray()
-        : Promise.resolve([]),
-    ]);
-    const cashByBudget = new Map(
-      refreshedBudgetCash.map((row) => [String(row._id), row.treasuryCashLocal])
-    );
-    const resetCashByKey = new Map(
-      refreshedResetRows.map((row) => [`${row._id}:${row.worldId}`, row.cash])
-    );
-    for (const budget of taxBudgets) {
-      const id = String(budget._id);
-      const resetTarget = resetTargetForBudget(budget);
-      const delta = collected.get(id);
-      const cash = replayed.has(taxKey(budget))
-        ? resetTarget
-          ? resetCashByKey.get(`${resetTarget.filter._id}:${resetTarget.worldId}`)
-          : cashByBudget.get(id)
-        : delta === undefined
-          ? undefined
-          : (liveCashForBudget(budget) ?? 0) + delta;
-      if (typeof cash === "number" && Number.isFinite(cash)) {
-        if (resetTarget) resetTarget.cashLocal = cash;
-        else budget.treasuryCashLocal = cash;
-      }
-    }
-    steps.mark("fiscalTaxes");
-  }
   const budgetSteps = substepMarker();
   const receiptClaimIds = [
     ...(priorPayouts ?? [])
@@ -569,24 +444,7 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
   let countriesProcessed = 0;
   // Countries settle in bounded lanes while holding locks on their budget, bond
   // pool, coupon payees and shared bank claims; partial receipts always resume.
-  const debtSplitScale = (budgetId: string): number | undefined =>
-    fiscalScaleStage >= FISCAL_SCALE_STAGE.DEBT_SERVICE_SPLIT
-      ? fiscalScaleByBudget.get(budgetId)
-      : undefined;
-  // Prefetch coupon facts once; stage 3 scales claims to Treasury book value.
-  const loadedCouponPrefetch = await couponPrefetchPromise;
-  const couponPrefetch =
-    loadedCouponPrefetch && fiscalScaleStage >= FISCAL_SCALE_STAGE.DEBT_SERVICE_SPLIT
-      ? {
-          ...loadedCouponPrefetch,
-          cashLocalByBudget: new Map(
-            [...loadedCouponPrefetch.cashLocalByBudget].map(([budgetId, cash]) => [
-              budgetId,
-              fiscalScaleClaimLoadBound(cash, debtSplitScale(budgetId)),
-            ])
-          ),
-        }
-      : loadedCouponPrefetch;
+  const couponPrefetch = await couponPrefetchPromise;
   const budgetsOwingCoupons: ReadonlySet<string> =
     couponPrefetch?.budgetsWithOpenClaims ?? new Set<string>();
   const owesCoupons = (b: FederalBudget) =>
@@ -604,10 +462,7 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
       const cash = liveCashForBudget(b);
       couponCashBounds.set(
         String(b._id),
-        fiscalScaleClaimLoadBound(
-          typeof cash === "number" && Number.isFinite(cash) ? Math.max(0, cash) : 0,
-          debtSplitScale(String(b._id))
-        )
+        typeof cash === "number" && Number.isFinite(cash) ? Math.max(0, cash) : 0
       );
     }
   }
@@ -654,9 +509,6 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
           cashBounds: couponCashBounds,
           budgets: passableBudgets,
           ...(groupedCouponAccrual ? { groupedAccrual: true } : {}),
-          ...(fiscalScaleStage >= FISCAL_SCALE_STAGE.DEBT_SERVICE_SPLIT
-            ? { claimLoadLimit: FISCAL_SCALE_CLAIM_LOAD_LIMIT }
-            : {}),
         })
       : undefined;
   budgetSteps.mark("budgets.couponClaims");
@@ -946,12 +798,7 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
           .matchedCount === 1
       )
         return publishAccrual(plan, false);
-      const refreshed = await reloadTreasuryBudgetForRetry(
-        db,
-        b._id,
-        treasuryCashLedgerEnabled,
-        fiscalScaleStage
-      );
+      const refreshed = await reloadTreasuryBudgetForRetry(db, b._id, treasuryCashLedgerEnabled);
       if (!refreshed) throw new Error(`Treasury budget ${b._id} disappeared during accrual`);
       b = withNationalBudgetCountry(refreshed);
     }
@@ -971,7 +818,7 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
     const refreshed = await federalBudgetCollection(db)
       .find(
         { _id: { $in: accrualPlans.flatMap(({ budget, claim }) => (claim ? [budget._id] : [])) } },
-        { projection: treasuryBudgetProjection(treasuryCashLedgerEnabled, fiscalScaleStage) }
+        { projection: treasuryBudgetProjection(treasuryCashLedgerEnabled) }
       )
       .toArray();
     const byId = new Map(
@@ -1102,7 +949,6 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
         cashAfterBankClaims.get(id) ?? liveCashForBudget(budget) ?? 0,
         anchorRate,
         _turn,
-        debtSplitScale(id),
         planningWitness,
         resetTarget
       );
@@ -1210,10 +1056,6 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
           knownTreasuryCashLocal:
             accrued && !b.bankSovereignClaims?.length ? liveCashForBudget(b) : undefined,
           resetTreasuryTarget: resetTargetForBudget(b),
-          fiscalScale: debtSplitScale(id),
-          ...(debtSplitScale(id) !== undefined
-            ? { claimLoadLimit: FISCAL_SCALE_CLAIM_LOAD_LIMIT }
-            : {}),
           ...(groupedCouponAccrual ? { groupedAccrual: true } : {}),
         });
         if (coupons.batchClose) couponBatchClose.push(...coupons.batchClose);
@@ -1245,11 +1087,10 @@ export async function processTreasuryTurn(_turn: number): Promise<{ countriesPro
 async function reloadTreasuryBudgetForRetry(
   db: Db,
   id: FederalBudget["_id"],
-  treasuryCashLedgerEnabled: boolean,
-  fiscalScaleStage = 0
+  treasuryCashLedgerEnabled: boolean
 ) {
   return federalBudgetCollection(db).findOne(
     { _id: id },
-    { projection: treasuryBudgetProjection(treasuryCashLedgerEnabled, fiscalScaleStage) }
+    { projection: treasuryBudgetProjection(treasuryCashLedgerEnabled) }
   );
 }

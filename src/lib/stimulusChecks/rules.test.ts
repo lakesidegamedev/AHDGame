@@ -154,9 +154,7 @@ describe("planStimulusTurnFunding", () => {
   it("uses Treasury cash only when cash covers the tranche (zero bonds)", () => {
     const plan = planStimulusTurnFunding({
       trancheBookLocal: 100_000,
-      treasuryCashScale: 1,
       availableCashLocal: 250_000,
-      poolCashPerFace: 1,
       bondUnitFaceValue: 1000,
       treasuryCashLedgerEnabled: true,
     });
@@ -168,29 +166,12 @@ describe("planStimulusTurnFunding", () => {
   it("issues sovereign bonds only for the cash shortfall rounded up to bond units", () => {
     const plan = planStimulusTurnFunding({
       trancheBookLocal: 100_000,
-      treasuryCashScale: 1,
       availableCashLocal: 35_500,
-      poolCashPerFace: 1,
       bondUnitFaceValue: 1000,
       treasuryCashLedgerEnabled: true,
     });
     expect(plan.shortfallCashLocal).toBe(64_500);
     expect(plan.requiredBondFaceLocal).toBe(65_000);
-  });
-
-  it("scales cash target and bond face consistently under fiscalScale Stage 2 and 3", () => {
-    const plan = planStimulusTurnFunding({
-      trancheBookLocal: 1_000_000,
-      treasuryCashScale: 0.05,
-      availableCashLocal: 10_000,
-      poolCashPerFace: 0.05,
-      bondUnitFaceValue: 1000,
-      treasuryCashLedgerEnabled: true,
-    });
-    expect(plan.targetCashOutlayLocal).toBe(50_000);
-    expect(plan.shortfallCashLocal).toBe(40_000);
-    // At 0.05 cash per face unit, 1,000 face yields 50 cash -> 800 units = 800,000 face.
-    expect(plan.requiredBondFaceLocal).toBe(800_000);
   });
 });
 

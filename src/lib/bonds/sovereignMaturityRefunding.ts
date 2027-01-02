@@ -43,7 +43,6 @@ import { planSovereignUnderwriting, readPoolForPrimary } from "./primaryMarket";
 import {
   commitSovereignPrimary,
   loadPrimaryAccounting,
-  poolCashPerFace,
   primaryDocumentId,
   primarySettlementExists,
 } from "./sovereignPrimarySettlement";
@@ -135,8 +134,8 @@ export async function recoverBankSovereignRefundingReceipts(
   return true;
 }
 
-// Batch and per-claim refunding use the same turn's rates, ledger settings
-// and fiscal scales. Never share settlement receipts or spendable balances.
+// Batch and per-claim refunding use the same turn's rates and ledger settings.
+// Never share settlement receipts or spendable balances.
 function refundingAccounting(
   db: Db,
   turn: number,
@@ -205,21 +204,19 @@ export async function refundSovereignMaturityShortfall(
   // it forbids central-bank minting: the market is the only buyer.
   if (accounting.treasuryCashLedgerEnabled !== true)
     return { status: "refused", key, refusal: "invalid_input" };
-  // Under the fiscal scale split the pool buys at book face times the scale,
-  // the rate it was repaid at, so a refunding cycle neither drains nor inflates it.
-  const cashPerUnitLocal = BOND_UNIT_FACE_VALUE * poolCashPerFace(accounting, input.countryId);
+  // The pool buys at book face, the rate it was repaid at, so a refunding cycle
+  // neither drains nor inflates it.
   const capacity = planSovereignUnderwriting({
-    requestedUnits: Math.ceil(Math.max(0, input.shortfallLocal) / cashPerUnitLocal),
+    requestedUnits: Math.ceil(Math.max(0, input.shortfallLocal) / BOND_UNIT_FACE_VALUE),
     poolCashLocal: Math.max(0, pool?.cashLocal ?? 0),
     appetite: pool?.appetiteByCountry?.[input.countryId as CountryId],
-    pricePerUnitLocal: cashPerUnitLocal,
+    pricePerUnitLocal: BOND_UNIT_FACE_VALUE,
   });
   const plan = planSovereignMaturityRefunding({
     shortfallLocal: input.shortfallLocal,
     retiringFaceLocal: input.scopeOwedLocal,
     alreadyRefundedLocal: input.scopeRefundedLocal,
     marketCapacityUnits: capacity.placedUnits,
-    cashPerUnitLocal,
   });
   if (plan.refusal) return { status: "refused", key, refusal: plan.refusal };
   if (
@@ -608,7 +605,6 @@ export async function batchSovereignMaturityRefunding(
         continue;
       const openingTreasury = openingRaw;
       const openingPool = pool.cashLocal;
-      const cashPerUnitLocal = BOND_UNIT_FACE_VALUE * poolCashPerFace(accounting, countryId);
       let treasuryCash = Math.max(0, openingTreasury);
       let poolCash = openingPool;
       let amount = 0;
@@ -674,17 +670,16 @@ export async function batchSovereignMaturityRefunding(
         }
         const shortfallLocal = remaining - treasuryCash;
         const capacity = planSovereignUnderwriting({
-          requestedUnits: Math.ceil(shortfallLocal / cashPerUnitLocal),
+          requestedUnits: Math.ceil(shortfallLocal / BOND_UNIT_FACE_VALUE),
           poolCashLocal: poolCash,
           appetite: pool.appetiteByCountry?.[countryId],
-          pricePerUnitLocal: cashPerUnitLocal,
+          pricePerUnitLocal: BOND_UNIT_FACE_VALUE,
         });
         const refund = planSovereignMaturityRefunding({
           shortfallLocal,
           retiringFaceLocal: owed,
           alreadyRefundedLocal: claim.refundedHolderFaceLocal ?? 0,
           marketCapacityUnits: capacity.placedUnits,
-          cashPerUnitLocal,
         });
         if (
           refund.refusal ||

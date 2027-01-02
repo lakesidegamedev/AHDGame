@@ -224,6 +224,10 @@ export async function appointSubsidiaryCeo(
     parentOwnerUserId,
     parentCeoUserId,
     siblingSubsidiaryCeoUserIds: siblingCeoUserIds,
+    candidateCharacterId: characterId,
+    parentCeoCharacterId: parent.ceoType === "character" ? parent.ceoId : null,
+    parentCountryId: parent.countryId,
+    targetCountryId: sub.countryId,
   });
   if (block) return fail(subsidiaryCeoBlockMessage(block), 403);
 

@@ -14,7 +14,6 @@
 import type { CommodityType } from "@/lib/constants/commodities";
 import type { OperatingSectorType } from "@/lib/constants/corporationsClient";
 import { sectorCapexBasket } from "@/lib/corporations/rules/capexBom";
-import { isMaterialBuildOrder } from "@/lib/corporations/rules/materialCapex";
 import { isStateScopedCommodity } from "@/lib/market/rules/commodityMarketScope";
 import type { SectorBuildOrder } from "@/lib/db/types";
 import { deliveredFraction } from "@/lib/corporations/buildDelivery";
@@ -43,7 +42,6 @@ export const CAPITAL_GOODS_BASKET: Readonly<Partial<Record<CommodityType, number
 
 export type BuildOrderWork = Pick<
   SectorBuildOrder,
-  | "capexMode"
   | "costPaidAnchor"
   | "materialBudgetAnchor"
   | "startTurn"
@@ -54,8 +52,6 @@ export type BuildOrderWork = Pick<
 
 /** Anchor value of the physical construction work done on an order during `turn`. */
 export function buildWorkThisTurn(order: BuildOrderWork, turn: number): number {
-  // Material-gated orders post physical unit requests via `planMaterialCapexDemand`.
-  if (isMaterialBuildOrder(order)) return 0;
   const paid = order.costPaidAnchor;
   if (
     !Number.isFinite(paid) ||

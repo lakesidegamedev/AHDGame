@@ -1238,8 +1238,8 @@ describe("buildSectorPlantsSection: room to build agrees with the engine (ticket
   });
 });
 
-describe("buildSectorPlantsSection: materialCapex quote reconciliation", () => {
-  it("reconciles bomLines to live material cost and keeps financedPerUnitAnchor on the active ramp", () => {
+describe("buildSectorPlantsSection: build materials preview", () => {
+  it("reconciles the materials rows to the quoted material cost", () => {
     const livePrices = {
       steel: 1800,
       building_materials: 600,
@@ -1252,14 +1252,8 @@ describe("buildSectorPlantsSection: materialCapex quote reconciliation", () => {
       eraUnitScale: 1,
       ...BASE_ARGS,
       sector: sectorFixture(),
-      materialCapexEnabled: true,
-      liveBomShare: 1 / 24,
       livePrices,
     });
-    expect(s.buildQuote.materialCapexEnabled).toBe(true);
-    expect(s.buildQuote.liveBomShare).toBeCloseTo(1 / 24, 6);
-    expect(s.buildQuote.financedPerUnitAnchor).toBeDefined();
-    expect(s.buildQuote.perUnitAnchor).toBeGreaterThan(s.buildQuote.financedPerUnitAnchor!);
     const bomSum = (s.buildQuote.bomLines ?? []).reduce((acc, row) => acc + row.spendAnchor, 0);
     const plantUnits = plantSizeForSector({ sectorType: BASE_ARGS.sectorType });
     expect(bomSum).toBeCloseTo((s.buildQuote.materialPerUnitAnchor ?? 0) * plantUnits, 4);

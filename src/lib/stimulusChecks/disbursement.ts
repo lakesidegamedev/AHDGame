@@ -15,11 +15,9 @@ import type { FederalBudget } from "@/lib/db/types/budget";
 import { getNationalBudgetId, issueStimulusChecksShortfallBond } from "@/lib/bonds/sovereign";
 import {
   loadPrimaryAccounting,
-  poolCashPerFace,
   primaryFinancingRate,
   type PrimaryAccountingContext,
 } from "@/lib/bonds/sovereignPrimarySettlement";
-import { FISCAL_SCALE_STAGE, fiscalScaleStageActive } from "@/lib/budget/rules/fiscalScale";
 import { spendFromTreasury } from "@/lib/budget/treasurySpend";
 import { resolveCountryCurrencyCode } from "@/lib/currency/govBudgetFields";
 import { computeExpiresAtSync } from "@/lib/financialTxLog/expiresAt";
@@ -39,7 +37,6 @@ import {
 } from "@/lib/resetFinance/treasuryTarget";
 import { PRODUCER_ACCOUNTS } from "@/lib/market/producerMarket/liveFundingRules";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
-import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { stimulusCheckProgramsCollection } from "@/lib/db/repositories/stimulusCheckPrograms";
 import { logger } from "@/lib/observability/logger";
 import {
@@ -65,7 +62,7 @@ export interface StimulusDisbursementTurnResult {
 
 type BudgetSnapshot = Pick<
   FederalBudget,
-  "_id" | "countryId" | "currencyCode" | "treasuryBalance" | "treasuryCashLocal" | "fiscalScale"
+  "_id" | "countryId" | "currencyCode" | "treasuryBalance" | "treasuryCashLocal"
 >;
 
 function deterministicObjectId(key: string): ObjectId {
@@ -273,7 +270,6 @@ async function settleOneProgramTurn(
     turn: number;
     now: Date;
     accounting: PrimaryAccountingContext;
-    fiscalScaleStage: number;
     wallets: readonly StimulusWalletTarget[];
     stateWeights?: ReadonlyMap<string, number>;
     plantShare: number;
@@ -299,24 +295,13 @@ async function settleOneProgramTurn(
     turn,
   });
   const treasuryCashLedgerEnabled = accounting.treasuryCashLedgerEnabled === true;
-  const resetTarget = accounting.resetTreasuryTargets?.get(countryId);
-  const useFiscalScaleCash =
-    treasuryCashLedgerEnabled &&
-    !resetTarget &&
-    fiscalScaleStageActive(input.fiscalScaleStage, FISCAL_SCALE_STAGE.TAX_AND_SPEND) &&
-    typeof budget.fiscalScale?.scale === "number" &&
-    budget.fiscalScale.scale > 0;
-  const treasuryCashScale = useFiscalScaleCash ? Math.min(1, budget.fiscalScale!.scale) : 1;
-
   const availableCashBefore = treasuryCashLedgerEnabled
     ? await readLiveTreasuryCashLocal(db, accounting.resetTreasuryTargets, countryId, budget._id)
     : Math.max(0, budget.treasuryBalance ?? 0);
 
   const plan = planStimulusTurnFunding({
     trancheBookLocal,
-    treasuryCashScale,
     availableCashLocal: availableCashBefore,
-    poolCashPerFace: poolCashPerFace(accounting, countryId),
     bondUnitFaceValue: BOND_UNIT_FACE_VALUE,
     treasuryCashLedgerEnabled,
   });
@@ -336,8 +321,7 @@ async function settleOneProgramTurn(
     if (bondResult && bondResult.issueAmount > 0) {
       bondFaceIssuedLocal = bondResult.issueAmount;
       bondId = bondResult.bondId;
-      fromBondsLocal =
-        Math.round(bondResult.issueAmount * poolCashPerFace(accounting, countryId) * 100) / 100;
+      fromBondsLocal = Math.round(bondResult.issueAmount * 100) / 100;
     }
   }
 
@@ -555,7 +539,7 @@ export async function disburseActiveStimulusChecksForTurn(
   }
 
   const budgetIds = [...new Set(duePrograms.map((p) => getNationalBudgetId(p.countryId)))];
-  const [budgets, accounting, config] = await Promise.all([
+  const [budgets, accounting] = await Promise.all([
     federalBudgetCollection(db)
       .find(
         { _id: { $in: budgetIds } },
@@ -566,23 +550,17 @@ export async function disburseActiveStimulusChecksForTurn(
             currencyCode: 1,
             treasuryBalance: 1,
             treasuryCashLocal: 1,
-            "fiscalScale.scale": 1,
           },
         }
       )
       .toArray(),
     loadPrimaryAccounting(db),
-    gameConfigCollection<{ _id: string; fiscalScaleStage?: number }>(db).findOne(
-      { _id: "default" },
-      { projection: { fiscalScaleStage: 1 } }
-    ),
   ]);
   const budgetByCountry = new Map<string, BudgetSnapshot>();
   for (const b of budgets) {
     const cid = b.countryId ?? (b._id === "federal" ? "US" : String(b._id));
     budgetByCountry.set(cid, b);
   }
-  const fiscalScaleStage = config?.fiscalScaleStage ?? 0;
 
   let programsSettled = 0;
   for (const program of duePrograms) {
@@ -601,7 +579,6 @@ export async function disburseActiveStimulusChecksForTurn(
         turn: input.turn,
         now,
         accounting,
-        fiscalScaleStage,
         wallets,
         stateWeights,
         plantShare,
