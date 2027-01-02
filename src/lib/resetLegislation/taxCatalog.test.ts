@@ -18,8 +18,8 @@ import {
 } from "./taxCatalog";
 
 describe("reset tax instruments", () => {
-  it("offers independent income and capital-gains tiers among fourteen exact-rate tax instruments", () => {
-    expect(new Set(resetTaxes.map((tax) => tax.id)).size).toBe(14);
+  it("offers independent income, capital-gains, universal federal, and regional exact-rate tax instruments", () => {
+    expect(new Set(resetTaxes.map((tax) => tax.id)).size).toBe(25);
     const runtimeTypes = expandIncomeTaxTypes([
       ...legislationTypes,
       ...US_LAWS.map(projectLawToLegislationType),

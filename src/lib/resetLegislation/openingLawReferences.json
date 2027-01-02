@@ -6803,5 +6803,605 @@
     "currentLaw": "Not a proposed law at this level",
     "legalNote": "Veterans services are a national power.",
     "sourceComponents": []
+  },
+  {
+    "key": "US:national:L58",
+    "country": "US",
+    "scope": "national",
+    "familyId": "L58",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated labor relations law",
+    "legalNote": "Workplace bargaining and union rules follow general labor baselines until a dedicated statute is enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:national:L58",
+    "country": "UK",
+    "scope": "national",
+    "familyId": "L58",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated labor relations law",
+    "legalNote": "Workplace bargaining and union rules follow general labor baselines until a dedicated statute is enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:national:L58",
+    "country": "JP",
+    "scope": "national",
+    "familyId": "L58",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated labor relations law",
+    "legalNote": "Workplace bargaining and union rules follow general labor baselines until a dedicated statute is enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:regional:L58",
+    "country": "US",
+    "scope": "regional",
+    "familyId": "L58",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated labor relations law",
+    "legalNote": "Workplace bargaining and union rules follow general labor baselines until a dedicated statute is enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:regional:L58",
+    "country": "UK",
+    "scope": "regional",
+    "familyId": "L58",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated labor relations law",
+    "legalNote": "Workplace bargaining and union rules follow general labor baselines until a dedicated statute is enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:regional:L58",
+    "country": "JP",
+    "scope": "regional",
+    "familyId": "L58",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated labor relations law",
+    "legalNote": "Workplace bargaining and union rules follow general labor baselines until a dedicated statute is enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:national:L59",
+    "country": "US",
+    "scope": "national",
+    "familyId": "L59",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated permitting streamlining law",
+    "legalNote": "Project permitting and environmental review follow baseline statutory procedures until reformed.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:national:L59",
+    "country": "UK",
+    "scope": "national",
+    "familyId": "L59",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated permitting streamlining law",
+    "legalNote": "Project permitting and environmental review follow baseline statutory procedures until reformed.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:national:L59",
+    "country": "JP",
+    "scope": "national",
+    "familyId": "L59",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated permitting streamlining law",
+    "legalNote": "Project permitting and environmental review follow baseline statutory procedures until reformed.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:regional:L59",
+    "country": "US",
+    "scope": "regional",
+    "familyId": "L59",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated permitting streamlining law",
+    "legalNote": "Project permitting and environmental review follow baseline statutory procedures until reformed.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:regional:L59",
+    "country": "UK",
+    "scope": "regional",
+    "familyId": "L59",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated permitting streamlining law",
+    "legalNote": "Project permitting and environmental review follow baseline statutory procedures until reformed.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:regional:L59",
+    "country": "JP",
+    "scope": "regional",
+    "familyId": "L59",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated permitting streamlining law",
+    "legalNote": "Project permitting and environmental review follow baseline statutory procedures until reformed.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:national:L60",
+    "country": "US",
+    "scope": "national",
+    "familyId": "L60",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated civil liability law",
+    "legalNote": "Civil tort remedies and liability caps follow existing court standards until a dedicated statute is enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:national:L60",
+    "country": "UK",
+    "scope": "national",
+    "familyId": "L60",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated civil liability law",
+    "legalNote": "Civil tort remedies and liability caps follow existing court standards until a dedicated statute is enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:national:L60",
+    "country": "JP",
+    "scope": "national",
+    "familyId": "L60",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated civil liability law",
+    "legalNote": "Civil tort remedies and liability caps follow existing court standards until a dedicated statute is enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:regional:L60",
+    "country": "US",
+    "scope": "regional",
+    "familyId": "L60",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated civil liability law",
+    "legalNote": "Civil tort remedies and liability caps follow existing court standards until a dedicated statute is enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:regional:L60",
+    "country": "UK",
+    "scope": "regional",
+    "familyId": "L60",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated civil liability law",
+    "legalNote": "Civil tort remedies and liability caps follow existing court standards until a dedicated statute is enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:regional:L60",
+    "country": "JP",
+    "scope": "regional",
+    "familyId": "L60",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated civil liability law",
+    "legalNote": "Civil tort remedies and liability caps follow existing court standards until a dedicated statute is enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:national:L61",
+    "country": "US",
+    "scope": "national",
+    "familyId": "L61",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated occupational licensing law",
+    "legalNote": "Small business registration and trade licensing follow baseline rules until reformed.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:national:L61",
+    "country": "UK",
+    "scope": "national",
+    "familyId": "L61",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated occupational licensing law",
+    "legalNote": "Small business registration and trade licensing follow baseline rules until reformed.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:national:L61",
+    "country": "JP",
+    "scope": "national",
+    "familyId": "L61",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated occupational licensing law",
+    "legalNote": "Small business registration and trade licensing follow baseline rules until reformed.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:regional:L61",
+    "country": "US",
+    "scope": "regional",
+    "familyId": "L61",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated occupational licensing law",
+    "legalNote": "Small business registration and trade licensing follow baseline rules until reformed.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:regional:L61",
+    "country": "UK",
+    "scope": "regional",
+    "familyId": "L61",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated occupational licensing law",
+    "legalNote": "Small business registration and trade licensing follow baseline rules until reformed.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:regional:L61",
+    "country": "JP",
+    "scope": "regional",
+    "familyId": "L61",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated occupational licensing law",
+    "legalNote": "Small business registration and trade licensing follow baseline rules until reformed.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:national:L62",
+    "country": "US",
+    "scope": "national",
+    "familyId": "L62",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated technology governance law",
+    "legalNote": "Artificial intelligence, data privacy, and digital platform oversight follow general law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:national:L62",
+    "country": "UK",
+    "scope": "national",
+    "familyId": "L62",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated technology governance law",
+    "legalNote": "Artificial intelligence, data privacy, and digital platform oversight follow general law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:national:L62",
+    "country": "JP",
+    "scope": "national",
+    "familyId": "L62",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated technology governance law",
+    "legalNote": "Artificial intelligence, data privacy, and digital platform oversight follow general law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:regional:L62",
+    "country": "US",
+    "scope": "regional",
+    "familyId": "L62",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated technology governance law",
+    "legalNote": "Artificial intelligence, data privacy, and digital platform oversight follow general law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:regional:L62",
+    "country": "UK",
+    "scope": "regional",
+    "familyId": "L62",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated technology governance law",
+    "legalNote": "Artificial intelligence, data privacy, and digital platform oversight follow general law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:regional:L62",
+    "country": "JP",
+    "scope": "regional",
+    "familyId": "L62",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated technology governance law",
+    "legalNote": "Artificial intelligence, data privacy, and digital platform oversight follow general law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:national:L63",
+    "country": "US",
+    "scope": "national",
+    "familyId": "L63",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated domestic energy permitting law",
+    "legalNote": "Domestic energy extraction and siting permits follow baseline agency rules until reformed.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:national:L63",
+    "country": "UK",
+    "scope": "national",
+    "familyId": "L63",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated domestic energy permitting law",
+    "legalNote": "Domestic energy extraction and siting permits follow baseline agency rules until reformed.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:national:L63",
+    "country": "JP",
+    "scope": "national",
+    "familyId": "L63",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated domestic energy permitting law",
+    "legalNote": "Domestic energy extraction and siting permits follow baseline agency rules until reformed.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:regional:L63",
+    "country": "US",
+    "scope": "regional",
+    "familyId": "L63",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated domestic energy permitting law",
+    "legalNote": "Domestic energy extraction and siting permits follow baseline agency rules until reformed.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:regional:L63",
+    "country": "UK",
+    "scope": "regional",
+    "familyId": "L63",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated domestic energy permitting law",
+    "legalNote": "Domestic energy extraction and siting permits follow baseline agency rules until reformed.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:regional:L63",
+    "country": "JP",
+    "scope": "regional",
+    "familyId": "L63",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated domestic energy permitting law",
+    "legalNote": "Domestic energy extraction and siting permits follow baseline agency rules until reformed.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:national:L64",
+    "country": "US",
+    "scope": "national",
+    "familyId": "L64",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated zoning and rent law",
+    "legalNote": "Land-use density standards and rent regulations follow baseline local rules until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:national:L64",
+    "country": "UK",
+    "scope": "national",
+    "familyId": "L64",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated zoning and rent law",
+    "legalNote": "Land-use density standards and rent regulations follow baseline local rules until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:national:L64",
+    "country": "JP",
+    "scope": "national",
+    "familyId": "L64",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated zoning and rent law",
+    "legalNote": "Land-use density standards and rent regulations follow baseline local rules until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:regional:L64",
+    "country": "US",
+    "scope": "regional",
+    "familyId": "L64",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated zoning and rent law",
+    "legalNote": "Land-use density standards and rent regulations follow baseline local rules until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:regional:L64",
+    "country": "UK",
+    "scope": "regional",
+    "familyId": "L64",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated zoning and rent law",
+    "legalNote": "Land-use density standards and rent regulations follow baseline local rules until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:regional:L64",
+    "country": "JP",
+    "scope": "regional",
+    "familyId": "L64",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated zoning and rent law",
+    "legalNote": "Land-use density standards and rent regulations follow baseline local rules until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:national:L65",
+    "country": "US",
+    "scope": "national",
+    "familyId": "L65",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated capital markets governance law",
+    "legalNote": "Corporate disclosure and capital market standards follow general regulatory baselines until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:national:L65",
+    "country": "UK",
+    "scope": "national",
+    "familyId": "L65",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated capital markets governance law",
+    "legalNote": "Corporate disclosure and capital market standards follow general regulatory baselines until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:national:L65",
+    "country": "JP",
+    "scope": "national",
+    "familyId": "L65",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated capital markets governance law",
+    "legalNote": "Corporate disclosure and capital market standards follow general regulatory baselines until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:regional:L65",
+    "country": "US",
+    "scope": "regional",
+    "familyId": "L65",
+    "status": "not-offered",
+    "currentLaw": "Not a proposed law at this level",
+    "legalNote": "Corporate capital markets governance is a national power.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:regional:L65",
+    "country": "UK",
+    "scope": "regional",
+    "familyId": "L65",
+    "status": "not-offered",
+    "currentLaw": "Not a proposed law at this level",
+    "legalNote": "Corporate capital markets governance is a national power.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:regional:L65",
+    "country": "JP",
+    "scope": "regional",
+    "familyId": "L65",
+    "status": "not-offered",
+    "currentLaw": "Not a proposed law at this level",
+    "legalNote": "Corporate capital markets governance is a national power.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:national:L66",
+    "country": "US",
+    "scope": "national",
+    "familyId": "L66",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated domestic manufacturing law",
+    "legalNote": "Industrial supply-chain incentives and domestic manufacturing rules follow general law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:national:L66",
+    "country": "UK",
+    "scope": "national",
+    "familyId": "L66",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated domestic manufacturing law",
+    "legalNote": "Industrial supply-chain incentives and domestic manufacturing rules follow general law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:national:L66",
+    "country": "JP",
+    "scope": "national",
+    "familyId": "L66",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated domestic manufacturing law",
+    "legalNote": "Industrial supply-chain incentives and domestic manufacturing rules follow general law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:regional:L66",
+    "country": "US",
+    "scope": "regional",
+    "familyId": "L66",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated domestic manufacturing law",
+    "legalNote": "Industrial supply-chain incentives and domestic manufacturing rules follow general law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:regional:L66",
+    "country": "UK",
+    "scope": "regional",
+    "familyId": "L66",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated domestic manufacturing law",
+    "legalNote": "Industrial supply-chain incentives and domestic manufacturing rules follow general law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:regional:L66",
+    "country": "JP",
+    "scope": "regional",
+    "familyId": "L66",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated domestic manufacturing law",
+    "legalNote": "Industrial supply-chain incentives and domestic manufacturing rules follow general law until enacted.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:national:L67",
+    "country": "US",
+    "scope": "national",
+    "familyId": "L67",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated public pension sustainability law",
+    "legalNote": "Public retirement benefit funding and solvency standards follow baseline statutory formulas until reformed.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:national:L67",
+    "country": "UK",
+    "scope": "national",
+    "familyId": "L67",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated public pension sustainability law",
+    "legalNote": "Public retirement benefit funding and solvency standards follow baseline statutory formulas until reformed.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:national:L67",
+    "country": "JP",
+    "scope": "national",
+    "familyId": "L67",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated public pension sustainability law",
+    "legalNote": "Public retirement benefit funding and solvency standards follow baseline statutory formulas until reformed.",
+    "sourceComponents": []
+  },
+  {
+    "key": "US:regional:L67",
+    "country": "US",
+    "scope": "regional",
+    "familyId": "L67",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated public pension sustainability law",
+    "legalNote": "Public retirement benefit funding and solvency standards follow baseline statutory formulas until reformed.",
+    "sourceComponents": []
+  },
+  {
+    "key": "UK:regional:L67",
+    "country": "UK",
+    "scope": "regional",
+    "familyId": "L67",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated public pension sustainability law",
+    "legalNote": "Public retirement benefit funding and solvency standards follow baseline statutory formulas until reformed.",
+    "sourceComponents": []
+  },
+  {
+    "key": "JP:regional:L67",
+    "country": "JP",
+    "scope": "regional",
+    "familyId": "L67",
+    "status": "no-dedicated-law",
+    "currentLaw": "No dedicated public pension sustainability law",
+    "legalNote": "Public retirement benefit funding and solvency standards follow baseline statutory formulas until reformed.",
+    "sourceComponents": []
   }
 ]

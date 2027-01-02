@@ -2314,13 +2314,13 @@
     "levels": [
       {
         "position": "far_left",
-        "title": "National Readiness Renewal Act",
-        "description": "Rebuild personnel, maintenance and logistics capacity across the forces over several years."
+        "title": "Lean Defensive Posture Act",
+        "description": "Scale back overseas force structure and concentrate funds on core territorial defense; near-term readiness declines as active units stand down."
       },
       {
         "position": "center_left",
-        "title": "Retention and Maintenance Fund",
-        "description": "Target retention and repairs at the least available units."
+        "title": "Defense Efficiency and Reserve Reform",
+        "description": "Trim procurement overhead and lean more on reserve formations while preserving essential equipment upkeep."
       },
       {
         "position": "center",
@@ -2329,13 +2329,13 @@
       },
       {
         "position": "center_right",
-        "title": "Reserve Procurement Reform",
-        "description": "Compete procurement and expand reserve training against measurable readiness tests."
+        "title": "Force Modernization and Retention Fund",
+        "description": "Expand active retention, maintenance backlogs, and combat readiness across priority operational units."
       },
       {
         "position": "far_right",
-        "title": "Lean Force Modernization Act",
-        "description": "Restructure widely for lower unit cost; transition gaps can reduce near-term availability."
+        "title": "National Readiness Renewal Act",
+        "description": "Rebuild active personnel, maintenance, and global logistics capacity across the armed forces at high recurring cost."
       }
     ]
   },

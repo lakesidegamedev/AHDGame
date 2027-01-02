@@ -139,11 +139,37 @@ describe("loadPoliticalApprovalBases", () => {
       ]);
     const bases = await loadPoliticalApprovalBases(db as unknown as Db, "US");
     expect(bases).not.toBeNull();
-    const up = 54.9;
-    const down = 45.1;
+    const up = 55;
+    const down = 45;
     expect(bases!.byRegion.get("MI")).toBeCloseTo(up, 6);
     expect(bases!.byRegion.get("AL")).toBeCloseTo(down, 6);
     expect(bases!.national).toBe(52.5);
+  });
+
+  it("lets economy.fiscal move v1 political approval instead of overwriting it with neutral", async () => {
+    const neutral = APPROVAL_NEUTRAL_SCORE.US;
+    const strongFiscal = { ...uniformValues(neutral), "economy.fiscal": 95 };
+    const weakFiscal = { ...uniformValues(neutral), "economy.fiscal": 10 };
+    db.collection("politicalMetrics")
+      .find()
+      .toArray.mockResolvedValue([
+        { _id: "STRONG", countryId: "US", values: strongFiscal },
+        { _id: "WEAK", countryId: "US", values: weakFiscal },
+      ]);
+    db.collection("states")
+      .find()
+      .toArray.mockResolvedValue([
+        {
+          _id: "STRONG",
+          countryId: "US",
+          population: 1,
+          cachedEconomicLean: 0,
+          cachedSocialLean: 0,
+        },
+        { _id: "WEAK", countryId: "US", population: 1, cachedEconomicLean: 0, cachedSocialLean: 0 },
+      ]);
+    const bases = await loadPoliticalApprovalBases(db as unknown as Db, "US");
+    expect(bases!.byRegion.get("STRONG")!).toBeGreaterThan(bases!.byRegion.get("WEAK")!);
   });
 
   it("uses each region's cached leans for the affinity term", async () => {

@@ -13,23 +13,34 @@ import {
 import { formulaGrants } from "@/lib/seeds/reference/formulaGrants";
 
 describe("formula grant allocation", () => {
-  it("takes the pool out of the categories it pays for, exactly once", () => {
-    const before = { healthcare: 2000, infrastructure: 100, education: 500, other: 1900 };
+  it("takes the pool out of the categories it pays for without bleeding Defense or Social Security", () => {
+    const before = {
+      healthcare: 2000,
+      infrastructure: 100,
+      education: 500,
+      incomeSecurity: 600,
+      defense: 900,
+      socialSecurity: 1500,
+      other: 1900,
+    };
     const net = programCostsNetOfGrants(before, 1270, formulaGrants);
     const total = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0);
     expect(total(before) - total(net)).toBeCloseTo(1270, 6);
     // Highways ask for more than infrastructure holds; national programs keep a fifth.
     expect(net.infrastructure).toBeCloseTo(20, 6);
-    expect(net.healthcare).toBeLessThan(2000 - (1270 * 15) / 27);
+    // Overflow spills to other grant-bearing categories, never Defense or Social Security.
+    expect(net.defense).toBe(900);
+    expect(net.socialSecurity).toBe(1500);
+    expect(net.healthcare).toBeLessThan(2000 - (1270 * 11.5) / 18.5);
     expect(programCostsNetOfGrants(before, 0, formulaGrants)).toEqual(before);
   });
   it("retains the annual appropriation through intra-year revenue changes, including a zero pool", () => {
     for (const revenue of [0, 1000, 10000]) {
-      expect(annualFormulaGrantPool(270, revenue, formulaGrants)).toBe(270);
+      expect(annualFormulaGrantPool(185, revenue, formulaGrants)).toBe(185);
       expect(annualFormulaGrantPool(0, revenue, formulaGrants)).toBe(0);
     }
-    expect(annualFormulaGrantPool(undefined, 1000, formulaGrants)).toBe(270);
-    expect(formulaGrantPool(2000, formulaGrants)).toBe(540);
+    expect(annualFormulaGrantPool(undefined, 1000, formulaGrants)).toBe(185);
+    expect(formulaGrantPool(2000, formulaGrants)).toBe(370);
   });
   it("loads _id-keyed poverty records with country isolation and valid zero rates", async () => {
     const db = createInMemoryDb() as unknown as Db;
@@ -44,7 +55,7 @@ describe("formula grant allocation", () => {
       { _id: "C" as never, countryId: "UK", economic: { povertyRate: { value: 90 } } },
     ]);
     const result = await processFormulaGrants(db, 1000, "US");
-    expect(result).toEqual({ A: 35, B: 235 });
+    expect(result).toEqual({ A: 14.5, B: 170.5 });
     expect(Object.values(result).reduce((a, b) => a + b, 0)).toBe(
       formulaGrantPool(1000, formulaGrants)
     );
@@ -55,7 +66,7 @@ describe("formula grant allocation", () => {
         { id: "A", population: 100, povertyRate: 0 },
         { id: "B", population: 300, povertyRate: 0 },
       ])
-    ).toEqual({ A: 67.5, B: 202.5 });
+    ).toEqual({ A: 46.25, B: 138.75 });
     expect(grantPovertyRate(0)).toBe(0);
     expect(grantPovertyRate(undefined)).toBe(12);
   });

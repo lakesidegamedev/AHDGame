@@ -17,9 +17,11 @@ import {
   calculateFederalRevenue,
   computeTaxBaseGdpShareBaseline,
   normalizeFederalTaxRates,
+  normalizeStateTaxRates,
   sanitizeStateTaxBases,
   type TaxBaseGravityContext,
 } from "@/lib/budget/revenue";
+import { computeStateRevenueFromBases } from "@/lib/budget/rules/stateRevenue";
 import { loadBackgroundBudgetSources } from "@/lib/budget/backgroundBudget";
 import { federalSurplus } from "@/lib/budget/federalSurplus";
 import type { GameConfig } from "@/lib/db/types/gameConfig";
@@ -142,7 +144,21 @@ export async function processFiscalBaseGrowth(
     await Promise.all([
       (await getFederalBudgetCollection(db)).find({}).toArray(),
       stateBudgetsCollection(db)
-        .find({}, { projection: { _id: 1, taxBases: 1 } })
+        .find(
+          {},
+          {
+            projection: {
+              _id: 1,
+              countryId: 1,
+              stateGdp: 1,
+              taxBases: 1,
+              taxRates: 1,
+              incomeTaxShares: 1,
+              revenue: 1,
+              spending: 1,
+            },
+          }
+        )
         .toArray(),
       macroMetricsCollection(db)
         .find(
@@ -348,10 +364,9 @@ export async function processFiscalBaseGrowth(
       federalOps.push({ updateOne: { filter: { _id: budget._id }, update: { $set: set } } });
       countriesProcessed += 1;
 
-      // Grow each state's bases by THAT state's own factors (the engine writes
-      // per-state wageGrowth/tradeGrowth). State revenue reconciles annually in
-      // fiscalYear off these grown bases - no per-turn state revenue recompute.
-      // (countryStates computed above, alongside the federal currentGdp figure.)
+      // Grow each state's bases by that state's own factors and refresh state
+      // revenue + surplus in-memory from the grown bases so state revenue tracks
+      // live growth without waiting for the annual fiscal rollover.
       for (const st of countryStates) {
         const sb = stateBudgetById.get(String(st._id));
         if (!sb?.taxBases) continue;
@@ -363,16 +378,10 @@ export async function processFiscalBaseGrowth(
           tradeGrowth: metricRate(sm, "tradeGrowth", tradeGrowth),
           lastUpdated: factors.lastUpdated,
         };
-        // A NaN base is absorbing - every growth step multiplies it, so it
-        // survives forever and spreads into revenue, balance and surplus. Repair
-        // it from regional GDP before growing (see `sanitizeStateTaxBases`);
-        // `state.gdp` is in millions, hence the scale-up.
-        const { bases: cleanBases, repaired } = sanitizeStateTaxBases(
-          sb.taxBases,
-          (st.gdp ?? 0) * 1_000_000
-        );
+        const stateGdpLocal = (st.gdp ?? 0) * 1_000_000;
+        const { bases: cleanBases, repaired } = sanitizeStateTaxBases(sb.taxBases, stateGdpLocal);
         if (repaired.length > 0) {
-          logWarning("Repaired non-finite state tax bases from regional GDP (#1323)", {
+          logWarning("Repaired non-finite state tax bases from regional GDP", {
             component: "FiscalBaseGrowth",
             action: "sanitize state tax bases",
             metadata: { stateId: String(sb._id), repaired },
@@ -382,10 +391,25 @@ export async function processFiscalBaseGrowth(
         for (let step = 0; step < cadence; step++) {
           grown = applyPerTurnGrowthToStateBases(grown, stFactors);
         }
+        const normalizedStateRates = normalizeStateTaxRates(sb.taxRates);
+        const stateUpdate: Record<string, unknown> = { taxBases: grown };
+        if (normalizedStateRates) {
+          const nextStateRevenue = computeStateRevenueFromBases({
+            bases: grown,
+            taxRates: normalizedStateRates,
+            incomeTaxShares: sb.incomeTaxShares,
+            federalGrants: sb.revenue?.federalGrants ?? 0,
+            other: sb.revenue?.other ?? 0,
+            resourceRoyalties: sb.revenue?.resourceRoyalties ?? 0,
+            stateGdp: stateGdpLocal > 0 ? stateGdpLocal : sb.stateGdp,
+          });
+          stateUpdate.revenue = nextStateRevenue;
+          stateUpdate.surplus = nextStateRevenue.total - (sb.spending?.total ?? 0);
+        }
         stateOps.push({
           updateOne: {
             filter: { _id: String(sb._id) },
-            update: { $set: { taxBases: grown } },
+            update: { $set: stateUpdate },
           },
         });
         statesProcessed += 1;

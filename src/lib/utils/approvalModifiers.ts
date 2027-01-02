@@ -392,6 +392,20 @@ const MODIFIER_DEFS: ModifierDef[] = [
     // not freefire; still reachable via a full-strength deregulatory swing.
     conditions: [{ category: "publicSafety", metric: "firearmRights", op: ">=", value: 88 }],
   },
+  {
+    id: "energy_secure",
+    label: "Energy Security",
+    effect: 1,
+    conditions: [
+      {
+        category: "security",
+        metric: "energySecurity",
+        op: "<=",
+        value: 25,
+        thresholdYear: "absolute",
+      },
+    ],
+  },
 
   // ── Negative ───────────────────────────────────────────────────────────────
   {
@@ -718,6 +732,20 @@ const MODIFIER_DEFS: ModifierDef[] = [
     label: "Heavy Public Debt",
     effect: -1,
     conditions: [{ category: "governance", metric: "debtToGdp", op: ">=", value: 115 }],
+  },
+  {
+    id: "energy_insecurity",
+    label: "Energy Supply Vulnerability",
+    effect: -2,
+    conditions: [
+      {
+        category: "security",
+        metric: "energySecurity",
+        op: ">=",
+        value: 70,
+        thresholdYear: "absolute",
+      },
+    ],
   },
 ];
 

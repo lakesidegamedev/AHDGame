@@ -671,7 +671,12 @@ describe("calculateStateRevenue", () => {
       baseRates,
       0
     );
-    expect(equalRates.incomeTax).toBeCloseTo(1_000_000 * 0.05, 6);
+    expect(equalRates.capitalGainsTax).toBeGreaterThan(0);
+    expect(equalRates.incomeTax + (equalRates.capitalGainsTax ?? 0)).toBeCloseTo(
+      1_000_000 * 0.05,
+      6
+    );
+    expect(equalRates.total).toBeCloseTo(1_000_000 * 0.05, 6);
 
     const gainsHike = await calculateStateRevenue(
       db as unknown as Db,
@@ -681,7 +686,12 @@ describe("calculateStateRevenue", () => {
       0
     );
     // High tier: 1M × 0.3 income share × 0.20 capital-gains carve-out × +5 points.
-    expect(gainsHike.incomeTax - equalRates.incomeTax).toBeCloseTo(1_000_000 * 0.3 * 0.2 * 0.05, 6);
+    expect((gainsHike.capitalGainsTax ?? 0) - (equalRates.capitalGainsTax ?? 0)).toBeCloseTo(
+      1_000_000 * 0.3 * 0.2 * 0.05,
+      6
+    );
+    expect(gainsHike.incomeTax).toBeCloseTo(equalRates.incomeTax, 6);
+    expect(gainsHike.total - equalRates.total).toBeCloseTo(1_000_000 * 0.3 * 0.2 * 0.05, 6);
   });
 
   it("computes DE Gewerbesteuer from Hebesatz × Steuermesszahl × corporate-profit base", async () => {

@@ -151,6 +151,207 @@
     "allowedScope": "national"
   },
   {
+    "id": "us.tax.exciseDuty",
+    "countryId": "US",
+    "kind": "tax",
+    "targets": [],
+    "taxPolicy": {
+      "scope": "federal",
+      "taxType": "exciseDuty",
+      "minRate": 0,
+      "maxRate": 100,
+      "step": 0.5,
+      "baselineRate": 0,
+      "waypoints": [
+        { "rate": 0, "label": "No Federal Excise" },
+        { "rate": 2, "label": "Light Fuel and Goods Duty" },
+        { "rate": 4, "label": "Standard Excise Schedule" },
+        { "rate": 8, "label": "Broad Excise Schedule" },
+        { "rate": 15, "label": "Heavy Excise Schedule" },
+        { "rate": 25, "label": "Maximum Excise Regime" }
+      ]
+    },
+    "title": "Federal Excise Tax Act",
+    "description": "Federal excise duties on motor fuels, aviation, alcohol, tobacco, freight, and excisable goods.",
+    "category": "economy",
+    "allowedScope": "national"
+  },
+  {
+    "id": "us.tax.carbonTax",
+    "countryId": "US",
+    "kind": "tax",
+    "targets": [],
+    "taxPolicy": {
+      "scope": "federal",
+      "taxType": "carbonTax",
+      "minRate": 0,
+      "maxRate": 100,
+      "step": 0.5,
+      "baselineRate": 0,
+      "waypoints": [
+        { "rate": 0, "label": "No Carbon Levy" },
+        { "rate": 5, "label": "Starter Carbon Price" },
+        { "rate": 10, "label": "Standard Carbon Levy" },
+        { "rate": 20, "label": "Strong Emissions Price" },
+        { "rate": 35, "label": "Aggressive Decarbonization Levy" }
+      ]
+    },
+    "title": "Federal Carbon Tax Act",
+    "description": "Method-weighted emissions levy on carbon-intensive industrial and energy production; clean generation is exempt.",
+    "category": "economy",
+    "allowedScope": "national"
+  },
+  {
+    "id": "us.tax.resourceWindfallTax",
+    "countryId": "US",
+    "kind": "tax",
+    "targets": [],
+    "taxPolicy": {
+      "scope": "federal",
+      "taxType": "resourceWindfallTax",
+      "minRate": 0,
+      "maxRate": 100,
+      "step": 1,
+      "baselineRate": 0,
+      "waypoints": [
+        { "rate": 0, "label": "No Windfall Levy" },
+        { "rate": 5, "label": "Modest Extraction Surcharge" },
+        { "rate": 15, "label": "Standard Windfall Levy" },
+        { "rate": 25, "label": "Elevated Resource Surcharge" },
+        { "rate": 40, "label": "High Windfall Capture" }
+      ]
+    },
+    "title": "Resource and Windfall Profits Tax Act",
+    "description": "Federal profit surcharge on positive earnings in oil, gas, mining, and energy extraction.",
+    "category": "economy",
+    "allowedScope": "national"
+  },
+  {
+    "id": "us.tax.digitalServicesTax",
+    "countryId": "US",
+    "kind": "tax",
+    "targets": [],
+    "taxPolicy": {
+      "scope": "federal",
+      "taxType": "digitalServicesTax",
+      "minRate": 0,
+      "maxRate": 100,
+      "step": 0.5,
+      "baselineRate": 0,
+      "waypoints": [
+        { "rate": 0, "label": "No Digital Levy" },
+        { "rate": 1.5, "label": "Light Platform Fee" },
+        { "rate": 3, "label": "Standard Digital Levy" },
+        { "rate": 6, "label": "Expanded Platform Tax" },
+        { "rate": 10, "label": "Heavy Digital Levy" }
+      ]
+    },
+    "title": "Digital Services Levy Act",
+    "description": "Turnover levy on software, cloud platforms, digital media, and online marketplaces.",
+    "category": "economy",
+    "allowedScope": "national"
+  },
+  {
+    "id": "us.tax.stampDuty",
+    "countryId": "US",
+    "kind": "tax",
+    "targets": [],
+    "taxPolicy": {
+      "scope": "federal",
+      "taxType": "stampDuty",
+      "minRate": 0,
+      "maxRate": 100,
+      "step": 0.1,
+      "baselineRate": 0,
+      "waypoints": [
+        { "rate": 0, "label": "No Transaction Tax" },
+        { "rate": 0.1, "label": "Micro-Levy" },
+        { "rate": 0.3, "label": "Modest Stamp Duty" },
+        { "rate": 0.5, "label": "Standard Financial Transaction Tax" },
+        { "rate": 1, "label": "Elevated Market Duty" }
+      ]
+    },
+    "title": "Financial Transaction Tax Act",
+    "description": "Small-rate stamp duty on securities trades, financial brokerage turnover, and documented transfers.",
+    "category": "economy",
+    "allowedScope": "national"
+  },
+  {
+    "id": "us.tax.bankLevy",
+    "countryId": "US",
+    "kind": "tax",
+    "targets": [],
+    "taxPolicy": {
+      "scope": "federal",
+      "taxType": "bankLevy",
+      "minRate": 0,
+      "maxRate": 100,
+      "step": 0.1,
+      "baselineRate": 0,
+      "waypoints": [
+        { "rate": 0, "label": "No Bank Levy" },
+        { "rate": 0.1, "label": "Light Stability Assessment" },
+        { "rate": 0.3, "label": "Standard Bank Levy" },
+        { "rate": 0.5, "label": "Elevated Systemic Levy" },
+        { "rate": 1, "label": "Heavy Financial Sector Levy" }
+      ]
+    },
+    "title": "Systemic Bank Levy Act",
+    "description": "Annual balance-sheet levy on chartered banks and financial sector liabilities.",
+    "category": "economy",
+    "allowedScope": "national"
+  },
+  {
+    "id": "us.tax.estateTax",
+    "countryId": "US",
+    "kind": "tax",
+    "targets": [],
+    "taxPolicy": {
+      "scope": "federal",
+      "taxType": "estateTax",
+      "minRate": 0,
+      "maxRate": 100,
+      "step": 1,
+      "baselineRate": 0,
+      "waypoints": [
+        { "rate": 0, "label": "No Estate Tax" },
+        { "rate": 6, "label": "Baseline Transfer Levy" },
+        { "rate": 15, "label": "Moderate Estate Schedule" },
+        { "rate": 30, "label": "Progressive Estate Schedule" },
+        { "rate": 45, "label": "High Estate Schedule" }
+      ]
+    },
+    "title": "Federal Estate and Inheritance Tax Act",
+    "description": "Progressive federal levy on large intergenerational household wealth transfers and estates.",
+    "category": "economy",
+    "allowedScope": "national"
+  },
+  {
+    "id": "us.tax.wealthTax",
+    "countryId": "US",
+    "kind": "tax",
+    "targets": [],
+    "taxPolicy": {
+      "scope": "federal",
+      "taxType": "wealthTax",
+      "minRate": 0,
+      "maxRate": 100,
+      "step": 0.25,
+      "baselineRate": 0,
+      "waypoints": [
+        { "rate": 0, "label": "No Net Wealth Tax" },
+        { "rate": 0.5, "label": "Modest Ultra-Wealth Levy" },
+        { "rate": 1, "label": "Standard Wealth Tax" },
+        { "rate": 2, "label": "Expanded Net Worth Levy" },
+        { "rate": 3, "label": "Steep Wealth Tax" }
+      ]
+    },
+    "title": "Federal Net Wealth Tax Act",
+    "description": "Annual federal levy on top-tier household net worth above exemption thresholds.",
+    "category": "economy",
+    "allowedScope": "national"
+  },
+  {
     "id": "us.economy.workerSecurity.primary",
     "countryId": "US",
     "kind": "primary",

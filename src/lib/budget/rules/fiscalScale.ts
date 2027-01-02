@@ -382,20 +382,68 @@ export const FISCAL_SCALE_PLAYER_HOLDER_KINDS: readonly string[] = [...PLAYER_CO
  */
 export const FISCAL_TAX_MAX_HOUSEHOLD_SHARE = 0.1;
 
-/** Book revenue a turn, less the corporate tax the corporate phase already collects in real money. */
+/** Single-turn real receipts already remitted to Treasury outside household fiscal-scale sweeps. */
+export interface AlreadyRemittedRevenuePerTurn {
+  /** Corporate universal taxes remitted via corporateTaxPriority (local currency, per turn). */
+  corporateUniversalTaxesLocal?: number;
+  /** Chartered bank levy swept into Treasury cash (local currency, per turn). */
+  bankLevyCharterLocal?: number;
+  /** Real funded import tariffs remitted by fundedTariffs (local currency, per turn). */
+  fundedTariffsLocal?: number;
+  /** Player personal income and capital-gains tax receipts remitted this turn (local currency, per turn). */
+  playerIncomeAndCapitalGainsLocal?: number;
+  /** Automation levies remitted directly by fundedTariffs (local currency, per turn). */
+  automationLevyLocal?: number;
+}
+
+function finiteNonNegative(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
+}
+
+/** Sum single-turn local receipts across persisted universal corporate tax buckets. */
+export function sumUniversalTaxReceiptsLocal(
+  buckets: Partial<Record<string, { receiptsLocal?: number }>> | null | undefined
+): number {
+  if (!buckets) return 0;
+  let sum = 0;
+  for (const bucket of Object.values(buckets)) {
+    sum += finiteNonNegative(bucket?.receiptsLocal);
+  }
+  return sum;
+}
+
+/**
+ * Book revenue a turn, less taxes already collected in real money by other phases
+ * (corporate income tax, corporate universal levies, bank levy sweeps, automation
+ * levies, funded tariffs, and player income/capital-gains receipts) so household
+ * wallets are never double-drained.
+ */
 export function bookNonCorporateRevenuePerTurn(
   revenue:
     | {
         total?: number;
         domesticCorporateTax?: number;
         foreignCorporateTax?: number;
+        automationLevy?: number;
       }
     | null
-    | undefined
+    | undefined,
+  alreadyRemittedPerTurn?: AlreadyRemittedRevenuePerTurn
 ): number {
-  const total = revenue?.total ?? 0;
-  const corporate = (revenue?.domesticCorporateTax ?? 0) + (revenue?.foreignCorporateTax ?? 0);
-  const annual = total - Math.max(0, Number.isFinite(corporate) ? corporate : 0);
+  const total = finiteNonNegative(revenue?.total);
+  const corporate =
+    finiteNonNegative(revenue?.domesticCorporateTax) +
+    finiteNonNegative(revenue?.foreignCorporateTax);
+  const annualAutomationLevy =
+    alreadyRemittedPerTurn?.automationLevyLocal !== undefined
+      ? finiteNonNegative(alreadyRemittedPerTurn.automationLevyLocal) * TURNS_PER_YEAR
+      : finiteNonNegative(revenue?.automationLevy);
+  const otherRemittedPerTurn =
+    finiteNonNegative(alreadyRemittedPerTurn?.corporateUniversalTaxesLocal) +
+    finiteNonNegative(alreadyRemittedPerTurn?.bankLevyCharterLocal) +
+    finiteNonNegative(alreadyRemittedPerTurn?.fundedTariffsLocal) +
+    finiteNonNegative(alreadyRemittedPerTurn?.playerIncomeAndCapitalGainsLocal);
+  const annual = total - corporate - annualAutomationLevy - otherRemittedPerTurn * TURNS_PER_YEAR;
   return Number.isFinite(annual) && annual > 0 ? annual / TURNS_PER_YEAR : 0;
 }
 

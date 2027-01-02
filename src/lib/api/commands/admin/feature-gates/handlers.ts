@@ -7,7 +7,6 @@ import { errorResponse } from "@/lib/api/errors";
 import { parseJsonBody } from "@/lib/api/validate";
 import type {
   EvilKeirConfig,
-  GameState,
   NppEntryViabilityMode,
   NppAutonomyLevel,
   NppForeignPolicyMode,
@@ -31,9 +30,9 @@ import {
 } from "@/lib/resetVersions/rules";
 import {
   envAppropriationsStartTurn,
-  envUniversalTaxesEnabled,
   isAnnualAppropriationsDefaultPreset,
 } from "@/lib/appropriations/runtimeScope";
+import { resolveUniversalTaxesFromGameState } from "@/lib/budget/taxSuiteFlag";
 import { runtimeConfig } from "@/lib/config/runtime";
 import { ensureAppropriationsIndexes } from "@/lib/migrations/startupMigrations";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
@@ -82,6 +81,7 @@ export const FEATURE_GATE_DEFAULT_ON: ReadonlySet<string> = new Set([
   "livingConflictsEnabled",
   "autoDisastersEnabled",
   "eraSystemEnabled",
+  "universalTaxesEnabled",
 ]);
 
 export const FEATURE_GATE_VERSION_SYSTEMS = RESET_SYSTEMS;
@@ -150,8 +150,8 @@ async function readState(): Promise<FeatureGatesState> {
           envAppropriationsStartTurn() !== null || isAnnualAppropriationsDefaultPreset(doc?.preset),
         ];
       }
-      if (k === "universalTaxesEnabled" && raw === undefined) {
-        return [k, envUniversalTaxesEnabled()];
+      if (k === "universalTaxesEnabled") {
+        return [k, resolveUniversalTaxesFromGameState(doc)];
       }
       if (k === "annualAppropriationsEnforcementEnabled" && raw === undefined) {
         return [

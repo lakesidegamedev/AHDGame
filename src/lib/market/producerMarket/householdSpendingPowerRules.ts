@@ -73,11 +73,19 @@ export function spendingPowerTarget(input: {
   medianIncomeAnchor: number;
   wageFactor: number;
   share?: number;
+  /** Optional working-household demand propensity multiplier (defaults to 1). */
+  demandMultiplier?: number;
 }): number {
   const { population, medianIncomeAnchor } = input;
   if (!(population > 0) || !(medianIncomeAnchor > 0) || !(input.wageFactor > 0)) return 0;
   const share = input.share ?? HOUSEHOLD_SPENDING_POWER_SHARE;
-  return (share * population * medianIncomeAnchor * input.wageFactor) / TURNS_PER_YEAR;
+  const demandMult =
+    typeof input.demandMultiplier === "number" &&
+    Number.isFinite(input.demandMultiplier) &&
+    input.demandMultiplier > 0
+      ? input.demandMultiplier
+      : 1;
+  return (share * population * medianIncomeAnchor * input.wageFactor * demandMult) / TURNS_PER_YEAR;
 }
 
 /** 0 before the start turn, 1 once the ramp is over. */
@@ -136,6 +144,8 @@ export function spendingPowerTopUps(input: {
   share?: number;
   /** Optional per-country spending-power share overrides (e.g. M4 demand-scale ramp). */
   shareByCountry?: ReadonlyMap<string, number>;
+  /** Optional per-state working-household demand propensity multipliers (defaults to 1). */
+  demandMultiplierByState?: ReadonlyMap<string, number>;
 }): SpendingPowerRow[] {
   const ramp = spendingPowerRamp(input);
   if (!(ramp > 0)) return [];
@@ -154,6 +164,7 @@ export function spendingPowerTopUps(input: {
         workingAgePopulation: state.workingAgePopulation,
       }),
       share: countryShare ?? input.share,
+      demandMultiplier: input.demandMultiplierByState?.get(w.stateId),
     });
     const income = input.incomeByWallet.get(w.accountId) ?? 0;
     const wanted = Math.max(0, target - (Number.isFinite(income) ? income : 0)) * ramp;

@@ -7,7 +7,9 @@ import { LiveFiscalImpactPreviewPanel } from "./LiveFiscalImpactPreviewPanel";
 import { changeClass, metricDirectionClass, money } from "./guidedLegislationFormat";
 
 import type { CountryId } from "@/lib/constants/countriesCore";
+import { getCountryClientConfig } from "@/lib/constants/countryClientConfig";
 import { formatLocalAmount } from "@/lib/utils/formattersCore";
+import { SUBSIDY_MARGIN_BONUS } from "@/lib/subsidies/rules/subsidyCost";
 
 import {
   BILL_PROPOSE_ACTION_COST,
@@ -33,7 +35,7 @@ import {
   validateRows as validateEmbargoRows,
 } from "@/components/bills/embargoProvisionTypes";
 
-import { lawLeverNote } from "@/lib/resetLegislation/rules/lawLevers";
+import { lawLeverNotes } from "@/lib/resetLegislation/rules/lawLevers";
 import { JOBS_LAW_FAMILY, jobsLawNote } from "@/lib/labour/rules/jobsLaw";
 import { GuidedUnionLawEditor, unionLawLabel } from "./GuidedUnionLawEditor";
 import {
@@ -156,6 +158,13 @@ export function renderGuidedLegislationModalView(
   const provisionCost = getProvisionCostTotal(
     isCustomBill ? 0 : draft.filter((p) => p.kind !== "embargo" && p.kind !== "tariff").length
   );
+  const regionPlural = getCountryClientConfig(countryId)?.regionLabelPlural;
+  const leaveToRegionsLabel =
+    regionPlural === "States"
+      ? "Leave it to the States"
+      : regionPlural
+        ? `Leave it to the ${regionPlural}`
+        : "Leave it to local regions";
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/70 p-4 py-8">
@@ -163,10 +172,10 @@ export function renderGuidedLegislationModalView(
         <header className="flex items-start justify-between border-b border-card-border p-5">
           <div>
             <h2 className="text-heading font-semibold">
-              {queue ? "Queue a bill" : "Guided legislative proposal"}
+              {queue ? "Queue a bill" : "Draft a bill"}
             </h2>
             <p className="mt-1 text-body-sm text-muted">
-              {isCustomBill ? t("noEffects") : `Build up to ${MAX_PROVISIONS} reviewed provisions.`}{" "}
+              {isCustomBill ? t("noEffects") : `Add up to ${MAX_PROVISIONS} provisions.`}{" "}
               {partyNppUsesStateStrength
                 ? t("statePartyStrengthCostHeader", {
                     npi: provisionCost,
@@ -235,7 +244,7 @@ export function renderGuidedLegislationModalView(
             </div>
           ) : null}
           {!catalog && !loadError && !isCustomBill ? (
-            <p className="text-body text-muted">Loading the reviewed catalog...</p>
+            <p className="text-body text-muted">Loading laws...</p>
           ) : null}
           {catalog || step === "starting" || step === "overview" ? (
             <>
@@ -569,30 +578,26 @@ export function renderGuidedLegislationModalView(
                   <div>
                     <h3 className="font-semibold">{family.title}</h3>
                     <p className="mt-1 text-body text-muted" title={family.currentLawDescription}>
-                      Current law: {family.currentLaw}. The matching level is shown but cannot be
-                      proposed.
+                      Current law: {family.currentLaw}. Already in force.
                     </p>
                     <p className="mt-2 text-body-sm text-muted">
                       Overseeing agency: {agencyName(family)}
                     </p>
                     <p
                       className="mt-1 text-body-sm text-muted"
-                      title="These provisional forecasts compare each option with current law at full implementation and show whether each observed metric is expected to rise or fall. Color indicates whether that movement is favorable or unfavorable."
+                      title="Expected long-term direction compared with current law. Green is favorable; red is unfavorable."
                     >
-                      Expected metric direction from current law at full implementation
+                      Expected long-term effect
                     </p>
                   </div>
                   <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
                     {family.options.map((candidate) => {
                       const current = candidate.option.choice === candidate.currentChoice;
-                      const leverNote =
-                        family.overseeingSeatId === null
-                          ? null
-                          : lawLeverNote(
-                              family.familyId,
-                              candidate.option.choice,
-                              family.currentChoice
-                            );
+                      const leverNotes = lawLeverNotes(
+                        family.familyId,
+                        candidate.option.choice,
+                        family.currentChoice
+                      );
                       return (
                         <button
                           key={candidate.option.choice}
@@ -606,9 +611,9 @@ export function renderGuidedLegislationModalView(
                         >
                           <span className="text-body-sm font-semibold uppercase text-primary">
                             {candidate.option.choice === "leave_to_states"
-                              ? "Leave it to the States"
+                              ? leaveToRegionsLabel
                               : "Policy option"}
-                            {current ? " · current law" : ""}
+                            {current ? " · already in force" : ""}
                           </span>
                           <span className="mt-1 block font-semibold">{candidate.title}</span>
                           <OptionLeanBadges
@@ -654,8 +659,20 @@ export function renderGuidedLegislationModalView(
                               {jobsLawNote(candidate.option.choice)}
                             </span>
                           )}
-                          {leverNote && (
-                            <span className="mt-2 block text-body-sm text-muted">{leverNote}</span>
+                          {leverNotes.length > 0 && (
+                            <span className="mt-2.5 block space-y-1 border-t border-card-border/60 pt-2">
+                              <span className="block text-body-sm font-medium text-foreground">
+                                Direct economic &amp; policy effects
+                              </span>
+                              {leverNotes.map((note) => (
+                                <span
+                                  key={note}
+                                  className="block rounded-md border border-card-border bg-card/70 px-2 py-1 text-body-sm text-foreground/85"
+                                >
+                                  {note}
+                                </span>
+                              ))}
+                            </span>
                           )}
                         </button>
                       );
@@ -717,7 +734,7 @@ export function renderGuidedLegislationModalView(
                         data-testid="tax-revenue-preview"
                         className={`text-body font-medium ${taxRevenueDelta > 0 ? "text-success" : "text-error"}`}
                       >
-                        Projected annual revenue change: {taxRevenueDelta > 0 ? "+" : "−"}
+                        Projected annual revenue change: {taxRevenueDelta > 0 ? "+" : "-"}
                         {formatLocalAmount(Math.abs(taxRevenueDelta), countryCurrencyCode)}
                         /yr
                       </p>
@@ -760,7 +777,7 @@ export function renderGuidedLegislationModalView(
                     </h3>
                     <p className="mt-1 text-body text-muted">
                       {subsidyAction === "subsidy"
-                        ? "Choose which companies qualify for the +7.5% profit margin."
+                        ? `Choose which companies qualify for the +${SUBSIDY_MARGIN_BONUS}% profit margin.`
                         : "Choose the subsidy to withdraw."}
                     </p>
                   </div>
@@ -873,16 +890,16 @@ export function renderGuidedLegislationModalView(
                           </dd>
                         </div>
                         <div>
-                          <dt className="text-muted">Balance basis</dt>
-                          <dd>Game-calibrated provisional estimate</dd>
+                          <dt className="text-muted">Forecast</dt>
+                          <dd>Estimated impact</dd>
                         </div>
                       </dl>
                       <div className="mt-4 space-y-1">
                         <p
                           className="text-body-sm text-muted"
-                          title="These provisional forecasts compare the selected option with current law at full implementation and show whether each observed metric is expected to rise or fall. Color indicates whether that movement is favorable or unfavorable."
+                          title="Expected long-term direction compared with current law. Green is favorable; red is unfavorable."
                         >
-                          Expected metric direction from current law at full implementation
+                          Expected long-term effect
                         </p>
                         {option.primaryMetricEffects.map((effect) => {
                           const indicator = metricEffectIndicator(family, option, effect.metricId);
@@ -900,6 +917,30 @@ export function renderGuidedLegislationModalView(
                           );
                         })}
                       </div>
+                      {(() => {
+                        const reviewLeverNotes = lawLeverNotes(
+                          family.familyId,
+                          option.option.choice,
+                          family.currentChoice
+                        );
+                        return reviewLeverNotes.length > 0 ? (
+                          <div className="mt-4 space-y-1.5 border-t border-card-border/60 pt-3">
+                            <p className="text-body-sm font-medium text-foreground">
+                              Direct economic &amp; policy effects
+                            </p>
+                            <ul className="space-y-1">
+                              {reviewLeverNotes.map((note) => (
+                                <li
+                                  key={note}
+                                  className="rounded-md border border-card-border bg-card/70 px-2.5 py-1.5 text-body-sm text-foreground/85"
+                                >
+                                  {note}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        ) : null;
+                      })()}
                     </div>
                   ) : subsidyAction && subsidyValid ? (
                     <div className="rounded-xl border border-card-border bg-background/40 p-5">
@@ -912,7 +953,7 @@ export function renderGuidedLegislationModalView(
                       </h4>
                       <p className="mt-2 text-body text-muted">
                         {subsidyAction === "subsidy"
-                          ? `Qualifying companies earn a +7.5% profit margin.${subsidyDomesticOnly ? ` ${domesticOnlyLabel}.` : ""}`
+                          ? `Qualifying companies earn a +${SUBSIDY_MARGIN_BONUS}% profit margin.${subsidyDomesticOnly ? ` ${domesticOnlyLabel}.` : ""}`
                           : "Ends the matching active subsidy."}
                       </p>
                     </div>
@@ -933,7 +974,7 @@ export function renderGuidedLegislationModalView(
                           data-testid="tax-revenue-preview"
                           className={`mt-1 text-body font-medium ${taxRevenueDelta > 0 ? "text-success" : "text-error"}`}
                         >
-                          Projected annual revenue change: {taxRevenueDelta > 0 ? "+" : "−"}
+                          Projected annual revenue change: {taxRevenueDelta > 0 ? "+" : "-"}
                           {formatLocalAmount(Math.abs(taxRevenueDelta), countryCurrencyCode)}
                           /yr
                         </p>
@@ -1070,7 +1111,7 @@ export function renderGuidedLegislationModalView(
                                       ? `${agencyName(provision.family)} · ${money(provision.option.option.annualAllocation)} · ${provision.family.primaryMetricIds.map(metricName).join(", ")}`
                                       : provision.kind === "subsidy"
                                         ? provision.action === "subsidy"
-                                          ? `+7.5% profit margin${provision.domesticOnly ? ` · ${domesticOnlyLabel}` : ""}`
+                                          ? `+${SUBSIDY_MARGIN_BONUS}% profit margin${provision.domesticOnly ? ` · ${domesticOnlyLabel}` : ""}`
                                           : "Ends the matching active subsidy"
                                         : provision.kind === "union_law" ||
                                             provision.kind === "constitutional_reform"

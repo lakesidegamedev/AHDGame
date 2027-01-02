@@ -40,18 +40,15 @@ export function openingMetricPrograms(input: {
         regionId: board.regionId,
         familyId,
       };
-      if (
-        !reference ||
-        reference.status === "no-dedicated-law" ||
-        reference.sourceComponents.length === 0 ||
-        replaced.has(key(identity))
-      )
-        continue;
+      if (!reference || reference.status === "not-offered" || replaced.has(key(identity))) continue;
       const family = resetLawFamilies.find((candidate) => candidate.id === familyId);
-      const effects = family && familyMetricEffects(family, openingChoice1991(reference));
-      if (!effects) continue;
-      const id = `${input.worldId}:${board.countryId}:${board.regionId ?? "national"}:${familyId}`;
+      if (!family) continue;
       if (board.scope === "national") {
+        if (reference.status === "no-dedicated-law" || reference.sourceComponents.length === 0)
+          continue;
+        const effects = familyMetricEffects(family, openingChoice1991(reference));
+        if (!effects) continue;
+        const id = `${input.worldId}:${board.countryId}:national:${familyId}`;
         const account = input.accounts.find(
           (candidate) =>
             candidate.countryId === board.countryId &&
@@ -66,6 +63,25 @@ export function openingMetricPrograms(input: {
           primaryMetricEffects: effects,
         });
       } else {
+        if (!family.availability.regional.includes(board.countryId)) continue;
+        const effects = familyMetricEffects(family, openingChoice1991(reference));
+        if (!effects) continue;
+        const id = `${input.worldId}:${board.countryId}:${board.regionId ?? "national"}:${familyId}`;
+        if (reference.sourceComponents.length === 0) {
+          // Regional families always start at a real opening baseline (center) so enacting
+          // a lower-response right-wing law produces negative net pressure, never positive.
+          out.push({
+            ...identity,
+            _id: `${id}:opening`,
+            fundingAccountId: "regional_budget",
+            effectiveTurn: board.sourceTurn,
+            choice: openingChoice1991(reference),
+            settlementLawId: `opening:${familyId}`,
+            openingAnnualBooked: 0,
+            primaryMetricEffects: effects,
+          });
+          continue;
+        }
         const total = reference.sourceComponents.reduce(
           (sum, source) => sum + Math.max(0, source.annualBooked),
           0
@@ -82,7 +98,11 @@ export function openingMetricPrograms(input: {
             effectiveTurn: board.sourceTurn,
             choice: openingChoice1991(reference),
             settlementLawId: source.sourceId,
-            openingAnnualBooked: Math.max(0, source.annualBooked),
+            // Modeled regional sources stay in force at equilibrium until their first annual
+            // budget settlement row is written, while still carrying real settlementLawId matching.
+            openingAnnualBooked: source.sourceId.startsWith("modeled:")
+              ? 0
+              : Math.max(0, source.annualBooked),
             primaryMetricEffects: effects.map((effect) => ({
               ...effect,
               favorableNormalizedPoints: effect.favorableNormalizedPoints * weight,

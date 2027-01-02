@@ -151,7 +151,7 @@ export function NationalMetricCard({
               </InfoTooltip>
             </div>
             <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-              <span className="text-heading font-bold tabular-nums text-foreground">
+              <span className="font-mono text-heading font-semibold tabular-nums text-foreground">
                 {fmt(value)}
               </span>
               <TrendChip trend={summary.trend} value={value} isHigherBetter={isHigherBetter} />
@@ -198,13 +198,13 @@ export function NationalMetricCard({
                     <div className="mt-2 grid grid-cols-2 gap-2 text-body-sm">
                       <div className="rounded bg-card-muted px-2 py-1">
                         <div className="text-muted">Target</div>
-                        <div className="font-bold tabular-nums text-success">
+                        <div className="font-mono font-semibold tabular-nums text-success">
                           {fmt(threshold.best)}
                         </div>
                       </div>
                       <div className="rounded bg-card-muted px-2 py-1">
                         <div className="text-muted">Worst</div>
-                        <div className="font-bold tabular-nums text-error">
+                        <div className="font-mono font-semibold tabular-nums text-error">
                           {fmt(threshold.worst)}
                         </div>
                       </div>
@@ -245,8 +245,8 @@ export function NationalMetricCard({
             <div className="rounded-lg border border-card-border bg-card p-3.5">
               <div className="mb-2 flex items-center justify-between">
                 <span className="text-body-sm font-medium text-muted">{regionLabel} rankings</span>
-                <span className="text-body-sm text-muted">
-                  pop-weighted nat&apos;l {fmt(value)}
+                <span className="font-mono text-body-sm tabular-nums text-muted">
+                  National average {fmt(value)}
                 </span>
               </div>
               <RegionRankingList

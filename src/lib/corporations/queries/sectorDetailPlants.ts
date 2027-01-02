@@ -106,6 +106,8 @@ export function buildSectorPlantsSection(args: {
   techDominanceShield?: number;
   /** `gameConfig.plantBuildPriceScale`, resolved. Absent = shipped default. */
   buildPriceScale?: number;
+  /** Combined federal x state capexBuildCostMult law lever (defaults to 1). */
+  lawCapexBuildCostMult?: number;
   /** Active share in `[0, 1]` of the 24-turn live BOM build pricing ramp. */
   liveBomShare?: number;
   /** Phase 2 material-gated capex active (`gameConfig.materialCapexStage >= 1`). */
@@ -441,6 +443,7 @@ export function buildSectorPlantsSection(args: {
     buildPriceScale,
     liveBomPriceIndex,
     liveBomShare,
+    lawCapexBuildCostMult: args.lawCapexBuildCostMult,
   };
   // The local/national toll alone, then the full quote for one unit. The
   // commodity toll reads the ratio after the order lands, so the dialog

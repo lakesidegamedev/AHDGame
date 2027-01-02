@@ -85,11 +85,17 @@ export async function regionalSpendingForHeal(
   const services = usesV2
     ? []
     : caProvincialServiceClaims(countryId, context.preset, budget.stateId);
+  const regionPrograms = context.programs.filter(
+    (p) => p.country === countryId && p.regionId === budget.stateId
+  );
   if (usesV2) {
     const board = context.boards.get(`${countryId}:${budget.stateId}`);
     if (!board)
       throw new Error(`Missing ${countryId} opening service baseline for ${budget.stateId}`);
-    services.push(...regionalOpeningServiceClaims(board));
+    const supersededSourceIds = new Set(
+      regionPrograms.flatMap((program) => program.supersededSourceIds ?? [])
+    );
+    services.push(...regionalOpeningServiceClaims(board, supersededSourceIds));
   }
   if (!services.length)
     return detail.spending.total > 0
@@ -106,9 +112,7 @@ export async function regionalSpendingForHeal(
     services,
     laws: regionalLawClaims(detail.lawCosts, context.types, previous),
     programs: buildResetRegionalProgramClaims({
-      programs: context.programs.filter(
-        (p) => p.country === countryId && p.regionId === budget.stateId
-      ),
+      programs: regionPrograms,
       previousProgramIds: previous,
     }),
     revenue: budget.revenue.total,

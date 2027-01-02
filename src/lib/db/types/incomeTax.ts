@@ -6,8 +6,8 @@ import type { IncomeTier } from "@/lib/budget/rules/incomeTaxTiers";
 export interface PlayerIncomeTaxAssessment {
   /** Already reserved by the atomic sale credit; treasury delivery must not debit again. */
   withheldAtSource?: boolean;
-  /** Absent on legacy income-tax receipts. Both levies share guarded settlement. */
-  taxKind?: "income" | "capitalGains";
+  /** Absent on legacy income-tax receipts. All stock-withheld levies share guarded settlement. */
+  taxKind?: "income" | "capitalGains" | "stampDuty";
   _id: string;
   characterId: ObjectId;
   ownerCollection: "characters" | "imperialCharacters";

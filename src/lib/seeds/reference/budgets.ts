@@ -4,6 +4,8 @@ import {
   DEFAULT_INCOME_POPULATION,
 } from "@/lib/budget/rules/incomeTaxTiers";
 import { initializeCapitalGainsTaxRates } from "@/lib/budget/rules/capitalGainsTax";
+import { universalTaxProxyBase } from "@/lib/budget/rules/universalTaxes";
+import { maybeBuildUsStateBudgetFromProfile } from "@/lib/countries/us/data/usStateTaxProfiles";
 import { NG_1991_NOMINAL_GDP_NGN } from "@/lib/countries/ng/data/ngGdp1991";
 import { rebaseBudgetNominals } from "./rules/rebaseBudgetNominals";
 import { anchorBudget1991 } from "./rules/anchorBudget1991";
@@ -1032,8 +1034,20 @@ export function buildNationalBudgetSeed(config: NationalBudgetSeedConfig): Suppo
   );
   const capitalGainsBase = config.gdp * 0.03;
   const capitalGainsTax = Math.round(capitalGainsBase * ((taxRates.capitalGainsTax ?? 0) / 100));
-  const exciseableBase = config.gdp * 0.015;
+  const exciseableBase = universalTaxProxyBase(
+    "exciseDuty",
+    config.gdp,
+    config.countryId,
+    taxRates.exciseDuty
+  );
   const exciseDuty = Math.round(exciseableBase * ((taxRates.exciseDuty ?? 0) / 100));
+  const estateTaxBase = universalTaxProxyBase(
+    "estateTax",
+    config.gdp,
+    config.countryId,
+    taxRates.estateTax
+  );
+  const estateTax = Math.round(estateTaxBase * ((taxRates.estateTax ?? 0) / 100));
   const propertyValueBase = config.gdp * 0.5;
   const propertyTax = Math.round(propertyValueBase * ((taxRates.propertyTax ?? 0) / 100));
   const revenue = {
@@ -1054,6 +1068,7 @@ export function buildNationalBudgetSeed(config: NationalBudgetSeedConfig): Suppo
     universalSocialCharge,
     capitalGainsTax,
     exciseDuty,
+    ...(estateTax > 0 ? { estateTax } : {}),
     propertyTax,
     healthcareIncome: 0,
     other: config.otherRevenue,
@@ -1074,6 +1089,7 @@ export function buildNationalBudgetSeed(config: NationalBudgetSeedConfig): Suppo
     revenue.universalSocialCharge +
     revenue.capitalGainsTax +
     revenue.exciseDuty +
+    estateTax +
     revenue.propertyTax +
     revenue.healthcareIncome +
     revenue.other;
@@ -4616,6 +4632,18 @@ export function generateStateBudgets(
       CN: 0.025, // large central-government fiscal transfers
     };
     const grantRate = GRANT_MULTIPLIERS[ctry] ?? 0.012;
+
+    const profiledBudget = maybeBuildUsStateBudgetFromProfile({
+      countryId: ctry,
+      stateId: state.id,
+      fiscalYear,
+      stateGdp,
+      federalGrants: stateGdp * grantRate,
+      now: new Date(),
+    });
+    if (profiledBudget) {
+      return profiledBudget;
+    }
 
     // Calculate revenue from bases × rates
     const incomeTaxRevenue = taxableIncome * (rates.incomeTax / 100);

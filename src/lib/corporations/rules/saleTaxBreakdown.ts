@@ -16,6 +16,8 @@ export interface SaleTaxBreakdown {
   longTermRatePct: number;
   shortTermTax: number;
   longTermTax: number;
+  stampDutyRatePct?: number;
+  stampDutyTax?: number;
 }
 
 /**
@@ -36,6 +38,10 @@ export function buildSaleTaxBreakdown(
     withholding.walletAmount > 0 ? withheldTax / withholding.walletAmount : toDisplay;
   const part = (p: { federal: number; regional: number }) =>
     ((p.federal + p.regional) / factor) * taxToDisplay;
+  const stampDutyTax =
+    withholding.stampDuty && withholding.stampDuty.federal > 0
+      ? part(withholding.stampDuty)
+      : undefined;
   return {
     costBasis: receipt.costBasisAnchor ?? 0,
     shortTermGain: receipt.incomeAmount * toDisplay,
@@ -48,5 +54,8 @@ export function buildSaleTaxBreakdown(
       capitalGainsTaxRate(context.regionalRates, context.tier),
     shortTermTax: part(withholding.income),
     longTermTax: part(withholding.capital),
+    ...(stampDutyTax !== undefined
+      ? { stampDutyRatePct: context.stampDutyRatePct ?? 0, stampDutyTax }
+      : {}),
   };
 }

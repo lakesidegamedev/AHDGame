@@ -11,6 +11,7 @@ import { requireSpendableCorporateCash } from "@/lib/api/corporations/requireSpe
 import { rejectWhileTurnProcessing } from "./turnGuard";
 import { loadWholePlantsOn } from "@/lib/corporations/wholePlants/stage";
 import { loadCapexLiveBomContext } from "@/lib/corporations/capexLiveBom";
+import { loadBuildCapexMultiplier } from "./capacityBuildBatchContext";
 import {
   toMaterialBuildOrderFields,
   type MaterialBuildOrderInit,
@@ -303,8 +304,12 @@ export async function expandSector(request: Request, { params }: RouteParams) {
 
         // Tech effects scoped to the lane being founded, exactly as `buildCapacity`
         // scopes every later build in it, and as the picker quotes.
-        const techEffects = await loadFoundingTechEffects(db, corporation, sectorType, quoteYear);
-        const baseExpansionCost = sectorEntryFeeAnchor(worldPreset, techEffects.expansionDiscount);
+        const [techEffects, lawCapexBuildCostMult] = await Promise.all([
+          loadFoundingTechEffects(db, corporation, sectorType, quoteYear),
+          loadBuildCapexMultiplier(db, state.countryId as CountryId, stateId),
+        ]);
+        const baseExpansionCost =
+          sectorEntryFeeAnchor(worldPreset, techEffects.expansionDiscount) * lawCapexBuildCostMult;
 
         // ─── Plants: founding a sector is a FIRST BUILD, not a free grant ─────────
         //
@@ -381,6 +386,7 @@ export async function expandSector(request: Request, { params }: RouteParams) {
             liveBomShare: capexLiveBom.liveBomShare,
             materialCapexEnabled: capexLiveBom.materialCapexEnabled,
             livePrices: capexLiveBom.livePrices,
+            lawCapexBuildCostMult,
           });
           starterUnits = quote.starterUnits;
           starterBuildAnchor = quote.starterBuildAnchor;

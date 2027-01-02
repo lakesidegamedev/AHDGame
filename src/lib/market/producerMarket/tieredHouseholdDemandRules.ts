@@ -170,6 +170,8 @@ export interface TieredHouseholdStateInput {
   mobilityWeights?: { freightWeight: number; vehiclesWeight: number };
   /** Optional live demand-curve state income index (from `incomeIndexByState`). */
   demandCurveIncomeIndex?: number;
+  /** Optional working-household demand propensity multiplier in [0.95, 1.12] (default 1). */
+  workingHouseholdDemandMultiplier?: number;
   /** Whether the live demand-curve price ladder is active for this wallet. */
   useDemandCurve?: boolean;
   /** Buyer price headroom multiplier over reference price (default 1.25). */
@@ -498,6 +500,14 @@ export function planTieredHouseholdDemand(
   let totalEssentialTarget = 0;
   let totalUnmetEssential = 0;
 
+  const workingDemandMult =
+    typeof input.workingHouseholdDemandMultiplier === "number" &&
+    Number.isFinite(input.workingHouseholdDemandMultiplier) &&
+    input.workingHouseholdDemandMultiplier > 0
+      ? input.workingHouseholdDemandMultiplier
+      : 1;
+  const workingDemandSpendShift = (workingDemandMult - 1) * 0.45;
+
   for (const g of activeGroups) {
     const inc = groupIncomes.get(g.tier) ?? 0;
     const availWallet =
@@ -510,7 +520,7 @@ export function planTieredHouseholdDemand(
       expShift && expShift.durableShift > 0 ? expShift.durableShift * 0.35 : 0;
     const lowRateSpendBoost = rateGap < 0 ? Math.min(0.05, -rateGap * 0.015) : 0;
     const spendMaxCap =
-      (expShift && expShift.durableShift > 0) || rateGap < 0
+      (expShift && expShift.durableShift > 0) || rateGap < 0 || workingDemandSpendShift > 0
         ? Math.max(g.prof.maxSpendFraction, 0.98)
         : g.prof.maxSpendFraction;
     const spendFrac = Math.min(
@@ -520,7 +530,8 @@ export function planTieredHouseholdDemand(
         g.prof.baseSpendFraction -
           g.prof.rateSensitivity * rateGap +
           frontloadSpendBump +
-          lowRateSpendBoost
+          lowRateSpendBoost +
+          workingDemandSpendShift
       )
     );
 

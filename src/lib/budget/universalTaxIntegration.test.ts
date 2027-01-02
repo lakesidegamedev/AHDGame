@@ -148,7 +148,7 @@ describe("universal taxes end-to-end integration & multi-country reconciliation"
 
   it("leaves universal taxes and calibrated IE/CN bases untouched when appropriations is on but universal taxes is off", async () => {
     vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "1");
-    vi.stubEnv("AHD_UNIVERSAL_TAXES_ENABLED", "");
+    vi.stubEnv("AHD_UNIVERSAL_TAXES_ENABLED", "false");
     const gdp = 20_000_000_000_000;
     seedBudget({
       _id: "federal",
@@ -265,6 +265,10 @@ describe("universal taxes end-to-end integration & multi-country reconciliation"
       taxableBaseLocal: 1_000_000_000,
       payerCount: 1,
     });
+    // Treasury cash and balance were credited once on turn 42 and NOT double-credited on retry.
+    expect(budgetAfterRetry?.treasuryCashLocal).toBeCloseTo(10_000_000, 2);
+    expect(budgetAfterRetry?.treasuryBalance).toBeCloseTo(10_000_000, 2);
+    expect(budgetAfterRetry?.bankLevyCashCreditedTurn).toBe(42);
   });
 
   it("reconciles projectOmnibusRevenue rows to proposedTotal across US, UK, DE, JP, CN, and DD", () => {

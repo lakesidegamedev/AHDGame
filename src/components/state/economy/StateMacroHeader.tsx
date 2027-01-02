@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Tooltip } from "@/components/ui/Tooltip";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
 import { economyUrl } from "@/lib/urls";
@@ -23,9 +24,9 @@ function signed(value: number, digits = 1): string {
 
 /**
  * Compact macro context row above the sector board: gross state/province
- * product, growth chip, vs-national chip, top sector, and the hop up to the
- * national Economic Outlook. Direction is never color-only — chips pair
- * polarity-aware success/error with ▲▼ glyphs (Metrics trend encoding).
+ * product, growth chip, vs-national chip, top sector, and link to the
+ * national Economic Outlook. Direction is never color-only: chips pair
+ * polarity-aware success/error with up/down glyphs.
  */
 export function StateMacroHeader({
   countryId,
@@ -48,7 +49,7 @@ export function StateMacroHeader({
         <div className="text-body-sm font-medium text-muted">
           {regionLabel} Economy · {stateName}
         </div>
-        <div className="mt-0.5 font-mono text-heading font-bold leading-tight tabular-nums text-foreground">
+        <div className="mt-0.5 font-mono text-heading font-semibold leading-tight tabular-nums text-foreground">
           {gdpDisplay}
         </div>
         <div className="text-body-sm text-muted">
@@ -58,7 +59,7 @@ export function StateMacroHeader({
       <div className="flex flex-wrap items-center gap-2">
         {stateGdpGrowth != null && (
           <span
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-body-sm font-bold tabular-nums ${
+            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-body-sm font-semibold tabular-nums ${
               stateGdpGrowth >= 0
                 ? "border-success/30 bg-success/10 text-success"
                 : "border-error/30 bg-error/10 text-error"
@@ -69,16 +70,21 @@ export function StateMacroHeader({
           </span>
         )}
         {vsNational != null && (
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-body-sm font-bold tabular-nums ${
-              vsNational >= 0
-                ? "border-success/30 bg-success/10 text-success"
-                : "border-error/30 bg-error/10 text-error"
-            }`}
-            title={`This ${regionLabel.toLowerCase()}'s GDP growth vs. the population-weighted national average`}
-          >
-            {signed(vsNational)}pp {vsNational >= 0 ? "▲" : "▼"}
-            <span className="font-sans text-body-sm font-medium opacity-75">vs national</span>
+          <span className="inline-flex items-center gap-1">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-body-sm font-semibold tabular-nums ${
+                vsNational >= 0
+                  ? "border-success/30 bg-success/10 text-success"
+                  : "border-error/30 bg-error/10 text-error"
+              }`}
+            >
+              {signed(vsNational)}pp {vsNational >= 0 ? "▲" : "▼"}
+              <span className="font-sans text-body-sm font-medium opacity-75">vs national</span>
+            </span>
+            <Tooltip
+              content={`Percentage points (pp): the direct difference between this ${regionLabel.toLowerCase()}'s annual GDP growth and the national average.`}
+              label="About percentage-point comparison"
+            />
           </span>
         )}
         {topSectorLabel && (
@@ -91,7 +97,7 @@ export function StateMacroHeader({
         href={economyUrl(countryId)}
         className="ml-auto whitespace-nowrap text-body-sm font-semibold text-primary hover:underline"
       >
-        National economic outlook &rarr;
+        National economic outlook →
       </Link>
     </div>
   );

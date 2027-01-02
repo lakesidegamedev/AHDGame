@@ -2,15 +2,24 @@ import { describe, expect, it } from "vitest";
 import { primaryMetrics } from "./catalog";
 import {
   metricAggregationLabel,
+  metricDataBasis,
   metricDisplayUnit,
-  metricHasPolicyPressure,
-  metricOwnerLabel,
-  metricRefreshLabel,
   metricDomainId,
   metricFreshnessLabel,
+  metricHasPolicyPressure,
+  metricOwnerLabel,
+  metricQualityExplanation,
+  metricQualityLabel,
+  metricRefreshLabel,
+  metricWorldImpactSummary,
   playerMetricDescription,
   playerMetricDescriptionIds,
 } from "./presentation";
+import type { ObservationStatus } from "./rules/openingObservation";
+
+const BANNED_JARGON =
+  /Reference-complete|equivalised|Legacy calculations|cohort engine|game-calibrated|owned observation|owned data|data note identifies/i;
+const DASHES = /[—–]/;
 
 describe("reset metric player presentation", () => {
   it("distinguishes publication freshness from board age and unknown legacy timestamps", () => {
@@ -19,7 +28,8 @@ describe("reset metric player presentation", () => {
     expect(metricFreshnessLabel(undefined)).toBe("Last updated: not recorded");
     expect(metricFreshnessLabel(48, true, "election")).toBe("From the election on turn 48");
   });
-  it("authors readable drilldown copy for every primary metric", () => {
+
+  it("authors plain-English drilldown copy and world impact summaries for every primary metric", () => {
     expect(new Set(playerMetricDescriptionIds)).toEqual(
       new Set(primaryMetrics.map((row) => row.id))
     );
@@ -27,10 +37,18 @@ describe("reset metric player presentation", () => {
       const description = playerMetricDescription(metric);
       expect(description.length).toBeGreaterThan(40);
       expect(description).not.toMatch(/[a-z][A-Z]/);
+      expect(description).not.toMatch(BANNED_JARGON);
+      expect(description).not.toMatch(DASHES);
+
+      const impact = metricWorldImpactSummary(metric.id);
+      expect(impact).toBeTruthy();
+      expect(impact!).not.toMatch(BANNED_JARGON);
+      expect(impact!).not.toMatch(DASHES);
     }
+    expect(metricWorldImpactSummary("999")).toBeNull();
   });
 
-  it("translates internal measurement values into player language", () => {
+  it("translates internal measurement values into plain English without dashes or jargon", () => {
     const unemployment = primaryMetrics.find((metric) => metric.id === "01")!;
     expect(playerMetricDescription(unemployment)).not.toContain("laborParticipation");
     expect(metricOwnerLabel(unemployment.owner)).toBe("Labor market");
@@ -38,6 +56,19 @@ describe("reset metric player presentation", () => {
     expect(metricAggregationLabel(unemployment.aggregation)).toContain(
       "underlying people or events"
     );
+
+    const statuses: ObservationStatus[] = ["observed", "derived", "proxy", "unavailable"];
+    for (const status of statuses) {
+      for (const text of [
+        metricDataBasis(status, false),
+        metricDataBasis(status, true),
+        metricQualityLabel(status),
+        metricQualityExplanation(status),
+      ]) {
+        expect(text).not.toMatch(BANNED_JARGON);
+        expect(text).not.toMatch(DASHES);
+      }
+    }
   });
 
   it("groups military readiness with energy security", () => {

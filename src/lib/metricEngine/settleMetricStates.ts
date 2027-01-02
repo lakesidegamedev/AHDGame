@@ -3,6 +3,8 @@ import type { ConflictCapacityApplied } from "@/lib/db/types/conflictCapacity";
 import { advanceProductivity, type ProductivityState } from "@/lib/resetMetrics/rules/productivity";
 
 import { advanceEmployment, type EmploymentState } from "@/lib/labour/rules/employment";
+import { effectiveMinWageKaitz, effectiveUnionLawBias } from "@/lib/labour/laborCost";
+import { resolveRegulatoryCostPp } from "@/lib/turn/corporation/lawLeverLookups";
 import { RESET_V2_READY } from "@/lib/resetVersions/availability";
 import { resetSystemVersionsForCountry } from "@/lib/resetVersions/rules";
 
@@ -571,6 +573,37 @@ export function buildMetricStateWrites(context: RunMetricEngineStageContext) {
       "v2"
         ? context.CABINET_V2_MACRO_NODES
         : context.MACRO_NODES;
+    const fedBudget = context.budgetByCountry.get(countryId);
+    const stateBudget = context.stateBudgetById?.get(state._id);
+    const fedKaitz =
+      typeof fedBudget?.minimumWageKaitzRatio === "number"
+        ? fedBudget.minimumWageKaitzRatio
+        : fedBudget?.lawLevers?.wageFloor;
+    const stateKaitz =
+      typeof stateBudget?.minimumWageKaitzRatio === "number"
+        ? stateBudget.minimumWageKaitzRatio
+        : stateBudget?.lawLevers?.wageFloor;
+    const fedUnionBias =
+      (typeof fedBudget?.unionLawBias === "number" && Number.isFinite(fedBudget.unionLawBias)
+        ? fedBudget.unionLawBias
+        : 0) +
+      (typeof fedBudget?.lawLevers?.unionLawBias === "number" &&
+      Number.isFinite(fedBudget.lawLevers.unionLawBias)
+        ? fedBudget.lawLevers.unionLawBias
+        : 0);
+    const stateUnionBias =
+      (typeof stateBudget?.unionLawBias === "number" && Number.isFinite(stateBudget.unionLawBias)
+        ? stateBudget.unionLawBias
+        : 0) +
+      (typeof stateBudget?.lawLevers?.unionLawBias === "number" &&
+      Number.isFinite(stateBudget.lawLevers.unionLawBias)
+        ? stateBudget.lawLevers.unionLawBias
+        : 0);
+    const laborPolicyClimate = {
+      effectiveKaitz: effectiveMinWageKaitz(fedKaitz, stateKaitz),
+      regulatoryCostPp: resolveRegulatoryCostPp(fedBudget?.lawLevers, stateBudget?.lawLevers),
+      unionLawBias: effectiveUnionLawBias(fedUnionBias, stateUnionBias),
+    };
     const employment =
       laborForce > 0
         ? advanceEmployment({
@@ -589,6 +622,7 @@ export function buildMetricStateWrites(context: RunMetricEngineStageContext) {
             outputGap: hasTrend ? state.outputGap : 0,
             medianIncome: (0, context.readMetricPath)(prevDoc, "economic.medianIncome", "value"),
             policy: context.employmentPolicies.get(state._id),
+            laborPolicyClimate,
             absorbedJobs: society?.absorbedJobs,
             ...(context.extractionRebalanceShare > 0
               ? {

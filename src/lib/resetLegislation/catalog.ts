@@ -1,5 +1,6 @@
 /** Frozen reset law-family text. This data is not an enactable price list. */
 import catalog from "./familyCatalog.json";
+import expansionCatalog from "./familyCatalogExpansion.json";
 import {
   CA_V2_NATIONAL_FAMILIES,
   CA_V2_REGIONAL_FAMILIES,
@@ -34,9 +35,10 @@ export interface LawFamilyDefinition {
 /** Department-funding families with no Irish or devolved department to fund. */
 const UK_ONLY_FAMILIES: ReadonlySet<string> = new Set(["L53", "L54", "L55", "L56", "L57"]);
 
-export const resetLawFamilies: readonly LawFamilyDefinition[] = (
-  catalog as LawFamilyDefinition[]
-).map((family) => ({
+export const resetLawFamilies: readonly LawFamilyDefinition[] = [
+  ...(catalog as LawFamilyDefinition[]),
+  ...(expansionCatalog as LawFamilyDefinition[]),
+].map((family) => ({
   ...family,
   availability: {
     national: [

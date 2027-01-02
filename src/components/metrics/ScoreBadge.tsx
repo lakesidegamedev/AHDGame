@@ -1,23 +1,27 @@
 import { scoreColor } from "./scoreColor";
 
 interface ScoreBadgeProps {
-  /** 0–100 score. */
+  /** Score from 0 to 100. */
   score: number;
   /** Tier label (e.g. from `getMetricBadge(score).label`). */
   label?: string;
   className?: string;
 }
 
-/** Compact score chip, colored by score. */
+/** Compact score chip colored with theme semantic tokens via {@link scoreColor}. */
 export function ScoreBadge({ score, label, className = "" }: ScoreBadgeProps) {
-  const hex = scoreColor(score);
+  const color = scoreColor(score);
   return (
     <span
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border px-1.5 py-0.5 text-body-sm font-bold ${className}`}
-      style={{ borderColor: hex + "66", background: hex + "1f", color: hex }}
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border px-1.5 py-0.5 text-body-sm font-semibold ${className}`}
+      style={{
+        borderColor: `color-mix(in srgb, ${color} 40%, transparent)`,
+        background: `color-mix(in srgb, ${color} 12%, transparent)`,
+        color,
+      }}
     >
-      <span className="tabular-nums">{Math.round(score)}</span>
-      {label && <span className="opacity-80">{label}</span>}
+      <span className="font-mono tabular-nums">{Math.round(score)}</span>
+      {label && <span className="opacity-85">{label}</span>}
     </span>
   );
 }

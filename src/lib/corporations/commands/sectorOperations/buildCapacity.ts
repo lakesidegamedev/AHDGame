@@ -16,6 +16,7 @@ import {
 } from "./strategyBuildSite";
 import {
   loadBatchGameConfig,
+  loadBuildCapexMultiplier,
   loadBuildCeoAcumen,
   loadBuildCorpFxRate,
   loadBuildFundedBook,
@@ -999,16 +1000,14 @@ export async function placeCapacityBuild(
     ? commodityDominanceFor(commodityDominanceCtx, units)
     : null;
 
-  const [buildPriceScale, capexLiveBom] = await loadBuildPricingContexts(
-    db,
-    batchContext,
-    batchConfig,
-    {
+  const [[buildPriceScale, capexLiveBom], lawCapexBuildCostMult] = await Promise.all([
+    loadBuildPricingContexts(db, batchContext, batchConfig, {
       currentTurn,
       eraUnitScale,
       countryId,
-    }
-  );
+    }),
+    loadBuildCapexMultiplier(db, countryId, sector.stateId, batchContext),
+  ]);
   const liveBomPriceIndex = capexLiveBom.liveBomPriceIndexOf(sector.sectorType);
 
   // Measure the largest incumbent's local share in this (state, sector) cell
@@ -1065,6 +1064,7 @@ export async function placeCapacityBuild(
     buildPriceScale,
     liveBomPriceIndex,
     liveBomShare: capexLiveBom.liveBomShare,
+    lawCapexBuildCostMult,
   });
   // Base build time is shortened by tech, then scaled sublinearly by total site
   // build volume so large orders respect the per-site construction throughput cap.

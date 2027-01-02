@@ -62,6 +62,7 @@ import {
   fundedMacroMargins,
   type SectorTurnSharedCache,
 } from "../sectorTurnSharedCache";
+import { resolveEnergyCostMarginPp, resolveRegulatoryCostPp } from "../lawLeverLookups";
 import type { getSectorTurnCache } from "./turnCache";
 
 export interface MarginStackInput {
@@ -182,6 +183,8 @@ export interface MarginStackResult {
   economicModelAlignmentMod: number;
   disasterMarginMod: number;
   regionalConditionMarginMod: number;
+  regulatoryClimateMod: number;
+  energyCostMarginMod: number;
   strikeMarginMod: number;
   totalMarginMod: number;
   nationalizedMarginPenalty: number;
@@ -480,6 +483,18 @@ export function fundedInlineMargins(input: MarginStackInput) {
       sector.strategyId
     );
   }
+  const countryLevers = lookups.lawLeversByCountry?.get(sectorCountryId);
+  const stateLevers = lookups.lawLeversByState?.get(sector.stateId);
+  const regulatoryClimateMod = resolveRegulatoryCostPp(countryLevers, stateLevers);
+  const energyCostMarginMod = resolveEnergyCostMarginPp(
+    sector.sectorType,
+    countryLevers,
+    stateLevers
+  );
+  if (lookups.revenueEffects?.enabled === true) {
+    if (regulatoryClimateMod !== 0) revenueEffectLegs.regulatoryClimate = regulatoryClimateMod;
+    if (energyCostMarginMod !== 0) revenueEffectLegs.energyPolicyCost = energyCostMarginMod;
+  }
   if (monopolyChargePp !== 0) revenueEffectLegs.regulatoryBurden = monopolyChargePp;
   const macro =
     input.sharedCache?.fundedMacroMarginsFor(sectorCountryId) ??
@@ -499,6 +514,8 @@ export function fundedInlineMargins(input: MarginStackInput) {
     commodityMod: 0,
     surplusMod: 0,
     sectorTypeMatchMod: 0,
+    regulatoryClimateMod,
+    energyCostMarginMod,
     totalMarginMod: 0,
     disasterMarginMod: 0,
     nationalizedMarginPenalty: 0,
@@ -745,6 +762,14 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
   const disasterMarginMod = disasterPenalty.marginPenalty + disasterPhysicalDeferred;
   const regionalConditionMarginMod =
     lookups.regionalConditionMarginByState?.get(sector.stateId) ?? 0;
+  const countryLevers = lookups.lawLeversByCountry?.get(sectorCountryId);
+  const stateLevers = lookups.lawLeversByState?.get(sector.stateId);
+  const regulatoryClimateMod = resolveRegulatoryCostPp(countryLevers, stateLevers);
+  const energyCostMarginMod = resolveEnergyCostMarginPp(
+    operatingSectorType,
+    countryLevers,
+    stateLevers
+  );
   // v3 Phase 6: margin hit while a strike is active. The production leg was
   // already consumed through the shared labour output factor above.
   const strikeMarginMod = strikeMarginModifier;
@@ -767,6 +792,12 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
   if (revenueEffectsOn && !lookups.fundedTariffs) {
     revenueEffectLegs.domesticTariff = domesticTariffMod;
     revenueEffectLegs.foreignTariff = foreignTariffMod;
+  }
+  if (revenueEffectsOn && regulatoryClimateMod !== 0) {
+    revenueEffectLegs.regulatoryClimate = regulatoryClimateMod;
+  }
+  if (revenueEffectsOn && energyCostMarginMod !== 0) {
+    revenueEffectLegs.energyPolicyCost = energyCostMarginMod;
   }
   if (monopolyChargePp !== 0) revenueEffectLegs.regulatoryBurden = monopolyChargePp;
   const totalMarginMod = skipLegacyMargin
@@ -795,6 +826,8 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
       negativeProductionMarginPenalty +
       disasterMarginMod +
       regionalConditionMarginMod +
+      regulatoryClimateMod +
+      energyCostMarginMod +
       strikeMarginMod -
       marginLevelTrimPp;
   // Dynamic SOE efficiency (spec §11.3) replaces the old flat −15%. Driven
@@ -858,6 +891,8 @@ export function accumulateMarginModifiers(input: MarginStackInput): MarginStackR
     economicModelAlignmentMod,
     disasterMarginMod,
     regionalConditionMarginMod,
+    regulatoryClimateMod,
+    energyCostMarginMod,
     strikeMarginMod,
     totalMarginMod,
     nationalizedMarginPenalty,

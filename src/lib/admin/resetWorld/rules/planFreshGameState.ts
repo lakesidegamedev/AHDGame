@@ -74,6 +74,7 @@ export function planFreshGameState({
     playerTransfersPaused: false,
     updatedAt: now,
     ...DEFAULT_GAME_STATE_FLAGS,
+    universalTaxesEnabled: true,
     evilKeirConfig: defaultEvilKeirConfig(),
     ...(enforce2027Appropriations
       ? {

@@ -55,6 +55,11 @@ export function ownedLegacyValues(
   return out;
 }
 
+/** Direct catalog-path -> political family bridge for v2 metrics whose path differs from legacy. */
+const V2_FAMILY_OVERRIDES: Readonly<Record<string, PoliticalMetricId>> = {
+  "security.energySecurity": "environment.energySecurity",
+};
+
 /** Corporate turn and quotes use the same per-signal owner values, not a shadow family. */
 export function ownedPoliticalModifiers(
   prior: Record<PoliticalMetricId, number>,
@@ -73,6 +78,24 @@ export function ownedPoliticalModifiers(
         rawValue: Math.round(score * 10) / 10,
       });
   }
+  const energyObs = observations["58"];
+  if (
+    energyObs?.value != null &&
+    Number.isFinite(energyObs.value) &&
+    energyObs.status !== "unavailable" &&
+    out.has("environment.energySecurity")
+  ) {
+    const energyMetric = primaryMetrics.find((m) => m.id === "58");
+    const score = energyMetric
+      ? resetMetricConditionScore(energyMetric, energyObs.value, country, year)
+      : null;
+    if (score !== null) {
+      out.set("environment.energySecurity", {
+        modifier: ((score - 50) / 50) * STATE_METRIC_PER_METRIC_CAP,
+        rawValue: Math.round(score * 10) / 10,
+      });
+    }
+  }
   return out;
 }
 
@@ -86,7 +109,7 @@ export function ownedPoliticalValues(
   const out = { ...prior };
   const groups = new Map<PoliticalMetricId, number[]>();
   for (const metric of primaryMetrics) {
-    const family = ADAPTER_TIER1[metric.path];
+    const family = ADAPTER_TIER1[metric.path] ?? V2_FAMILY_OVERRIDES[metric.path];
     const o = observations[metric.id];
     if (!family || o?.value == null || o.status === "unavailable") continue;
     if (o.definitionVersion === 2 && ["02", "24"].includes(metric.id)) continue;

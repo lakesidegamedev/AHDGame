@@ -10,8 +10,15 @@ import { TreasurySettlement } from "@/components/budget/treasury/TreasurySettlem
 import { ServiceFunding } from "@/components/budget/treasury/ServiceFunding";
 import { FiscalStatStrip } from "@/components/budget/treasury/FiscalStatStrip";
 import { AdvisoryStrip } from "@/components/country/AdvisoryStrip";
-import { WhyThisMoved, type DeltaReason } from "@/components/ui/WhyThisMoved";
+import { WhyThisMoved } from "@/components/ui/WhyThisMoved";
 import { buildBudgetAdvisories } from "./budgetAdvisories";
+import {
+  buildBudgetBalanceReasons,
+  resolveFederalRevenueDescription,
+  resolveFederalRevenueLabel,
+  resolveFederalSpendingDescription,
+  resolveFederalSpendingLabel,
+} from "./budgetBalanceReasons";
 import { displayRevenueEntries } from "@/components/budget/treasury/displayRevenue";
 import { explainSovereignRate } from "@/lib/budget/rules/sovereignRate";
 import { SovereignRatePanel } from "@/components/budget/treasury/SovereignRatePanel";
@@ -57,13 +64,10 @@ import {
   isUniversalTaxKey,
   nettedUniversalTaxRevenue,
   splitPersonalTaxBases,
-  universalTaxDescription,
-  universalTaxDisplayLabel,
   universalTaxProxyBase,
 } from "@/lib/budget/rules/universalTaxes";
 import {
   REVENUE_TO_TAX_BASE,
-  humanizeKey,
   getNumericField,
   type SnapshotLaw,
   type DisplayEnactedLaw,
@@ -160,7 +164,7 @@ const PlannedEconomyPanel = dynamic(
 );
 
 const SECTOR_SUBSIDY_DESCRIPTION =
-  "Cost of active sector and economy-wide subsidy policies: a share of the annual revenue of the company sectors that qualify, set to match the margin bonus those sectors receive. It prices qualifying company revenue, not the whole economy, so an economy-wide subsidy shows here as a modest line.";
+  "Annual budget cost of active sector and economy-wide subsidies, priced from qualifying company revenue.";
 
 export function NationalBudgetClient({
   countryId,
@@ -410,20 +414,18 @@ export function NationalBudgetClient({
           key === "capitalGainsTax" ||
           universalKey !== null) &&
         taxRate !== undefined;
-      const label =
-        labels.revenueLabels[key as keyof typeof labels.revenueLabels] ??
-        (key === "capitalGainsTax"
-          ? tBreakdown("capitalGainsTax")
-          : universalKey
-            ? universalTaxDisplayLabel(countryId, universalKey)
-            : humanizeKey(key));
-      const description =
-        labels.revenueDescriptions[key as keyof typeof labels.revenueDescriptions] ??
-        (key === "capitalGainsTax"
-          ? tBreakdown("capitalGainsDescription")
-          : universalKey
-            ? universalTaxDescription(universalKey)
-            : `${label} receipts.`);
+      const label = resolveFederalRevenueLabel(
+        key,
+        countryId,
+        labels.revenueLabels,
+        tBreakdown("capitalGainsTax")
+      );
+      const description = resolveFederalRevenueDescription(
+        key,
+        label,
+        labels.revenueDescriptions,
+        tBreakdown("capitalGainsDescription")
+      );
 
       // Show real corporations/banks vs background economy split on universal taxes.
       let universalParts: { label: string; amount: number; note?: string }[] | undefined;
@@ -578,16 +580,14 @@ export function NationalBudgetClient({
           key === "other" && otherSplit
             ? otherSplit.remainderTotal
             : Math.max(0, value - (housingElsewhere?.amountByCategory[key] ?? 0));
-        const label =
-          labels.spendingLabels[key as keyof typeof labels.spendingLabels] ?? humanizeKey(key);
+        const label = resolveFederalSpendingLabel(key, labels.spendingLabels);
         return {
           id: key,
           label,
           description:
             key === "sectorSubsidies"
               ? SECTOR_SUBSIDY_DESCRIPTION
-              : (labels.spendingDescriptions[key as keyof typeof labels.spendingDescriptions] ??
-                `${label} spending.`),
+              : resolveFederalSpendingDescription(key, label, labels.spendingDescriptions),
           amount: lineValue,
           // An uncategorised law books into "other" (spending.ts), so it is
           // listed there too rather than under no line at all.
@@ -905,61 +905,26 @@ export function NationalBudgetClient({
         <AdvisoryStrip
           items={budgetAdvisories}
           title="Fiscal signals"
-          subtitle="Detected from live treasury state — optional if running deliberate policy"
+          subtitle="Detected from live treasury state: optional when running deliberate policy"
         />
 
         {(() => {
-          const gdpBase = Math.max(resolveRatioGdp(budget), 1);
-          const toGdpPct = (amount: number) => Math.round((amount / gdpBase) * 1000) / 10;
-          const balance = budget.revenue.total - budget.spending.total;
-          const topRev = [...revenueLines].sort((a, b) => b.amount - a.amount)[0];
-          const topSpend = [...spendingLines].sort((a, b) => b.amount - a.amount)[0];
-          const debtInterest = budget.spending.debtInterest ?? 0;
-          const fiscalReasons: DeltaReason[] = [
-            ...(topRev
-              ? [
-                  {
-                    label: topRev.label,
-                    delta: toGdpPct(topRev.amount),
-                    detail: `Largest revenue line (${formatMoney(topRev.amount)}).`,
-                  },
-                ]
-              : []),
-            ...(topSpend
-              ? [
-                  {
-                    label: topSpend.label,
-                    delta: -toGdpPct(topSpend.amount),
-                    detail: `Largest spending line (${formatMoney(topSpend.amount)}).`,
-                  },
-                ]
-              : []),
-            ...(debtInterest > 0
-              ? [
-                  {
-                    label: "Debt interest",
-                    delta: -toGdpPct(debtInterest),
-                    detail: `Annual interest paid on government debt (${formatMoney(debtInterest)}).`,
-                  },
-                ]
-              : []),
-            ...(data.stateEnterpriseNet != null && data.stateEnterpriseNet !== 0
-              ? [
-                  {
-                    label: "State-owned companies",
-                    delta: toGdpPct(data.stateEnterpriseNet * TURNS_PER_YEAR),
-                    detail: "Annualized profit or loss from state enterprises.",
-                  },
-                ]
-              : []),
-          ];
-          return fiscalReasons.length > 0 ? (
+          const { totalDelta, reasons } = buildBudgetBalanceReasons({
+            revenueLines,
+            spendingLines,
+            revenueTotal: budget.revenue.total,
+            spendingTotal: budget.spending.total,
+            gdpBase: resolveRatioGdp(budget),
+            formatMoney,
+          });
+          return reasons.length > 0 ? (
             <WhyThisMoved
               title="Why the budget balance moved"
-              summary="Biggest revenue and spending drivers as a share of GDP."
-              totalDelta={toGdpPct(balance)}
+              summary="Revenue and spending lines reconciled to the annual balance as a share of GDP."
+              totalDelta={totalDelta}
               unit="% GDP"
-              reasons={fiscalReasons}
+              defaultVisible={4}
+              reasons={reasons}
             />
           ) : null;
         })()}
@@ -976,9 +941,7 @@ export function NationalBudgetClient({
           <ServiceFunding
             funding={data.serviceFunding}
             sym={moneyPrefix}
-            label={(key) =>
-              labels.spendingLabels[key as keyof typeof labels.spendingLabels] ?? humanizeKey(key)
-            }
+            label={(key) => resolveFederalSpendingLabel(key, labels.spendingLabels)}
           />
         )}
 
@@ -1108,6 +1071,14 @@ export function NationalBudgetClient({
             grantRecipientLabel={grantRecipientLabel}
           />
         </div>
+
+        {(budget.revenue.automationLevy ?? 0) > 0 && (
+          <p className="text-body-sm text-muted">
+            Automation Levy ({formatMoney(budget.revenue.automationLevy ?? 0)} a year) is paid by
+            automating corporations directly into Treasury cash and included in the revenue total
+            above.
+          </p>
+        )}
 
         <div id="budget-debt" className="scroll-mt-4 grid gap-6 lg:grid-cols-2">
           <DebtCreditPanel

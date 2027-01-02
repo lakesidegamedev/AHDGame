@@ -51,7 +51,7 @@ describe("PolicyMasthead count chip spacing", () => {
         onViewChange={() => {}}
       />
     );
-    expect(withPosition.container.textContent).toContain("(country position)");
+    expect(withPosition.container.textContent).toContain("(country baseline)");
     const without = render(
       <PolicyMasthead
         countryId="US"
@@ -64,5 +64,6 @@ describe("PolicyMasthead count chip spacing", () => {
       />
     );
     expect(without.container.textContent).toContain("(average of enacted laws)");
+    expect(without.container.textContent).not.toMatch(/[—–]/);
   });
 });

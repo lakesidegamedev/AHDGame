@@ -244,6 +244,21 @@ export function getSovereignConfidencePremium(
   return SOVEREIGN_CONFIDENCE_PREMIUM_MAX * (below / INVESTOR_CONFIDENCE_BASELINE);
 }
 
+/**
+ * Sovereign interest-rate spread (decimal) from fiscal-credibility law levers
+ * (`federalBudget.lawLevers.sovereignSpreadBps`, L08/L67). Converts basis points
+ * cleanly to decimal rate points (e.g. -25 bps -> -0.0025, +20 bps -> +0.0020).
+ */
+export function getSovereignLawSpread(sovereignSpreadBps: number | null | undefined): number {
+  if (
+    sovereignSpreadBps == null ||
+    !Number.isFinite(sovereignSpreadBps) ||
+    sovereignSpreadBps === 0
+  )
+    return 0;
+  return Math.max(-0.01, Math.min(0.01, sovereignSpreadBps / 10_000));
+}
+
 export interface SovereignRateInputs {
   /** Debt/GDP as a ratio: 1.2 is 120% of GDP. */
   debtToGdpRatio: number;
@@ -255,6 +270,8 @@ export interface SovereignRateInputs {
   investorConfidence: number | null | undefined;
   imfBailoutActive: boolean | null | undefined;
   sovereignRiskAnchor?: SovereignRiskAnchor;
+  /** Basis-point borrowing spread from enacted fiscal laws (L08/L67). */
+  sovereignSpreadBps?: number | null;
 }
 
 export interface SovereignRateBreakdown {
@@ -269,6 +286,8 @@ export interface SovereignRateBreakdown {
   confidencePremium: number;
   /** Extra rate points (or discount, when negative) from the debt trajectory. */
   trajectoryPremium: number;
+  /** Signed rate shift (decimal) from enacted fiscal-credibility law levers. */
+  lawSpread: number;
   /** Sum before the hard ceiling. */
   uncappedRate: number;
   /** What the rollover actually charges. */
@@ -280,9 +299,10 @@ export interface SovereignRateBreakdown {
 }
 
 /**
- * Attribute the effective sovereign rate to the ladder, confidence, trajectory
- * and caps. Uses the ladder rate for the identity, exactly as the rollover does:
- * the trajectory premium is a direction signal, not a compounding rate.
+ * Attribute the effective sovereign rate to the ladder, confidence, trajectory,
+ * fiscal-law spread, and caps. Uses the ladder rate for the identity, exactly as
+ * the rollover does: the trajectory premium is a direction signal, not a
+ * compounding rate.
  */
 export function explainSovereignRate(inputs: SovereignRateInputs): SovereignRateBreakdown {
   const threshold = getDebtThreshold(inputs.debtToGdpRatio, inputs.sovereignRiskAnchor);
@@ -299,7 +319,8 @@ export function explainSovereignRate(inputs: SovereignRateInputs): SovereignRate
 
   const confidencePremium = getSovereignConfidencePremium(inputs.investorConfidence);
   const trajectoryPremium = debtSustainabilityPremium(path);
-  const uncappedRate = afterImfCapRate + confidencePremium + trajectoryPremium;
+  const lawSpread = getSovereignLawSpread(inputs.sovereignSpreadBps);
+  const uncappedRate = afterImfCapRate + confidencePremium + trajectoryPremium + lawSpread;
   const effectiveRate = Math.max(0, Math.min(MAX_SOVEREIGN_RATE, uncappedRate));
 
   return {
@@ -309,6 +330,7 @@ export function explainSovereignRate(inputs: SovereignRateInputs): SovereignRate
     afterImfCapRate,
     confidencePremium,
     trajectoryPremium,
+    lawSpread,
     uncappedRate,
     effectiveRate,
     maxCapApplied: uncappedRate > MAX_SOVEREIGN_RATE,

@@ -142,6 +142,11 @@ const authorities: Record<USAppropriationId, readonly string[]> = {
     "L46",
     "L50",
     "L56",
+    "L59",
+    "L60",
+    "L61",
+    "L62",
+    "L66",
   ],
   defense: [
     "defense",
@@ -168,6 +173,7 @@ const authorities: Record<USAppropriationId, readonly string[]> = {
     "sec.fuelPowerRegulation",
     "L29",
     "L30",
+    "L63",
   ],
   "financial-services": [
     "financialServices",
@@ -194,6 +200,8 @@ const authorities: Record<USAppropriationId, readonly string[]> = {
     "L43",
     "L44",
     "L47",
+    "L65",
+    "L67",
   ],
   "homeland-security": [
     "homelandSecurity",
@@ -282,6 +290,7 @@ const authorities: Record<USAppropriationId, readonly string[]> = {
     "L39",
     "L51",
     "L52",
+    "L58",
   ],
   "legislative-branch": [
     "legislativeBranch",
@@ -333,6 +342,7 @@ const authorities: Record<USAppropriationId, readonly string[]> = {
     "L24",
     "L25",
     "L26",
+    "L64",
   ],
 };
 

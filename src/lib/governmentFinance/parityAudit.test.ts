@@ -14,7 +14,7 @@ describe("legislative parity audit", () => {
     });
     expect(audit.catalogErrors).toEqual([]);
     expect(audit.countries.map((country) => [country.countryId, country.lawCount])).toEqual([
-      ["US", 171],
+      ["US", 182],
       ["UK", 157],
       // The one law book, the two regional taxes, banking separation and the
       // mechanical laws the book does not carry.

@@ -50,7 +50,8 @@ vi.mock("@/lib/budget/revenue", () => ({
   normalizeStateTaxRates: vi.fn((taxRates) => taxRates ?? null),
 }));
 
-vi.mock("@/lib/budget/costs", () => ({
+vi.mock("@/lib/budget/costs", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/budget/costs")>()),
   getSelectedPolicyOption: vi.fn().mockReturnValue(undefined),
 }));
 
@@ -1778,5 +1779,97 @@ describe("onBillEnacted", () => {
         },
       },
     ]);
+  });
+
+  it("updates stateBudgets.unionLawBias for state-scope union_law provisions without touching federalBudget", async () => {
+    db.collection("stateBudgets").updateOne.mockResolvedValue({ matchedCount: 1 });
+    const bill = {
+      _id: new ObjectId(),
+      title: "Texas Right to Work Act",
+      stateId: "TX",
+      countryId: "US" as const,
+      category: "industry",
+      provisions: [{ type: "union_law" as const, bias: -35 }],
+    };
+
+    await onBillEnacted(db as unknown as Db, bill as Parameters<typeof onBillEnacted>[1], 25);
+
+    expect(db.collection("stateBudgets").updateOne).toHaveBeenCalledWith(
+      { _id: "TX", $or: [{ countryId: "US" }, { countryId: { $exists: false } }] },
+      { $set: { unionLawBias: -35, updatedAt: expect.any(Date) } }
+    );
+    expect(db.collection("federalBudget").updateOne).not.toHaveBeenCalled();
+  });
+
+  it("immediately syncs stateBudgets.spending when a non-tax state policy bill is enacted", async () => {
+    const stateLawType = {
+      _id: "tx_roads_act",
+      name: "Texas Roads Act",
+      policyDomain: "infrastructure",
+      budgetCategory: "transportation",
+      policyOptions: [
+        {
+          id: "opt_expand",
+          name: "Expand Highways",
+          effectDirection: 1,
+          annualCostUsd: 500_000_000,
+        },
+      ],
+    };
+    db.collection("legislationTypes").find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([stateLawType]),
+    });
+    db.collection("statePolicies").findOne.mockResolvedValue(null);
+    db.collection("stateBudgets").findOne.mockResolvedValue({
+      _id: "TX",
+      stateId: "TX",
+      countryId: "US",
+      revenue: { total: 10_000_000_000 },
+      spending: { byCategory: {}, total: 0 },
+      stateGdp: 2_000_000_000_000,
+    });
+    db.collection("enactedLaws").find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([
+        {
+          _id: new ObjectId(),
+          legislationTypeId: "tx_roads_act",
+          scope: "state",
+          stateId: "TX",
+          budgetCategory: "transportation",
+          gdpPerCapitaMultiplier: 0.00025,
+          budgetCost: 0,
+        },
+      ]),
+    });
+    db.collection("states").findOne.mockResolvedValue({ _id: "TX", population: 30_000_000 });
+
+    const bill = {
+      _id: new ObjectId(),
+      title: "Texas Roads Expansion Act",
+      stateId: "TX",
+      countryId: "US" as const,
+      provisions: [
+        {
+          legislationTypeId: "tx_roads_act",
+          policyOptionId: "opt_expand",
+          effectDirection: 1,
+        },
+      ],
+    };
+
+    await onBillEnacted(db as unknown as Db, bill as Parameters<typeof onBillEnacted>[1], 25);
+
+    expect(db.collection("stateBudgets").updateOne).toHaveBeenCalledWith(
+      { _id: "TX", countryId: "US" },
+      {
+        $set: expect.objectContaining({
+          spending: expect.objectContaining({
+            total: 500_000_000,
+            byCategory: expect.objectContaining({ transportation: 500_000_000 }),
+          }),
+          surplus: 9_500_000_000,
+        }),
+      }
+    );
   });
 });

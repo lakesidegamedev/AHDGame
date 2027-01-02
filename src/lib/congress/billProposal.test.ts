@@ -1129,3 +1129,95 @@ describe("stimulus checks provisions", () => {
     }
   });
 });
+
+describe("validateBillProvisions: US v2 federal mechanical and structural unblocks", () => {
+  const v2State = {
+    _id: "current",
+    preset: "2027-default",
+    resetWorldId: "world-1",
+    currentTurn: 10,
+    currentYear: 2027,
+    legislationSystemVersion: "v2",
+    metricsSystemVersion: "v2",
+    resetVersionSeeds: {
+      metrics: {
+        worldId: "world-1",
+        revision: 3,
+        countries: ["US", "UK", "JP", "CA"],
+        sourceTurn: 1,
+        completedAt: "2026-10-04T00:00:00.000Z",
+        verificationHash: "metrics",
+      },
+      legislation: {
+        worldId: "world-1",
+        revision: 6,
+        countries: ["US", "UK", "JP", "CA"],
+        sourceTurn: 1,
+        completedAt: "2026-10-04T00:00:00.000Z",
+        verificationHash: "legislation",
+      },
+    },
+  };
+
+  beforeEach(() => {
+    db.collectionMocks.gameState.findOne.mockResolvedValue(v2State);
+  });
+
+  it.each([
+    ["us_subsidiary_limits_law", "economy"],
+    ["us_foreign_investment_law", "economy"],
+    ["us_small_business_tax_law", "economy"],
+    ["us_small_business_lending_law", "economy"],
+    ["us_banking_separation", "economic"],
+    ["us_house_apportionment", "governance"],
+  ] as const)("allows %s in US v2 federal mode", async (legislationTypeId, policyDomain) => {
+    db.collectionMocks.legislationTypes.find.mockReturnValue({
+      toArray: async () => [
+        {
+          _id: legislationTypeId,
+          name: legislationTypeId,
+          policyDomain,
+          policyOptions: [],
+        },
+      ],
+    });
+    const result = await validateBillProvisions(
+      db as unknown as Db,
+      [{ legislationTypeId, policyOptionId: "opt_1", effectDirection: 1 }],
+      "custom",
+      "US"
+    );
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.policyProvisions).toEqual([
+        expect.objectContaining({ legislationTypeId, policyOptionId: "opt_1" }),
+      ]);
+    }
+  });
+
+  it("allows central_bank_independence, pac_contribution_law, and electoral_law in US v2", async () => {
+    const cb = await validateBillProvisions(
+      db as unknown as Db,
+      [{ type: "central_bank_independence", action: "grant" }],
+      "economy",
+      "US"
+    );
+    expect(cb.ok).toBe(true);
+
+    const pac = await validateBillProvisions(
+      db as unknown as Db,
+      [{ type: "pac_contribution_law", maxContributionAnchor: 50_000 }],
+      "social",
+      "US"
+    );
+    expect(pac.ok).toBe(true);
+
+    const electoral = await validateBillProvisions(
+      db as unknown as Db,
+      [{ type: "electoral_law", votingAge: 18, registrationAccess: 20 }],
+      "social",
+      "US"
+    );
+    expect(electoral.ok).toBe(true);
+  });
+});

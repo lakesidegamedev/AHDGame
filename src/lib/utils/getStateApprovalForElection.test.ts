@@ -180,8 +180,8 @@ describe("getAllStateApprovalsForElection", () => {
     const { getAllStateApprovalsForElection } = await import("./getStateApprovalForElection");
     const result = await getAllStateApprovalsForElection({ countryIds: ["US"] });
     expect(result.get("GOOD")!).toBeGreaterThan(result.get("BAD")!);
-    expect(result.get("GOOD")!).toBeCloseTo(54.9, 1);
-    expect(result.get("BAD")!).toBeCloseTo(45.1, 1);
+    expect(result.get("GOOD")!).toBeCloseTo(55.0, 1);
+    expect(result.get("BAD")!).toBeCloseTo(45.0, 1);
   });
 });
 

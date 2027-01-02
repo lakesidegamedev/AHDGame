@@ -31,6 +31,7 @@ const LABELS: Record<SingleplayerFeatureFlagKey, string> = {
   livingConflictsEnabled: "Living conflicts",
   nppTurnoverEnabled: "Politician aging and retirement",
   nppPartyRenewalEnabled: "Party renewal",
+  universalTaxesEnabled: "Universal tax suite",
 };
 
 const DESCRIPTIONS: Record<SingleplayerFeatureFlagKey, string> = {
@@ -54,6 +55,8 @@ const DESCRIPTIONS: Record<SingleplayerFeatureFlagKey, string> = {
     "Computer-run politicians grow old, retire and die, and are replaced by younger members of their party.",
   nppPartyRenewalEnabled:
     "Computer-run parties can split, new parties can form in empty political ground, and parties under 2% fold.",
+  universalTaxesEnabled:
+    "Enables excise, carbon, resource windfall, digital services, stamp duty, bank levy, estate, and wealth taxes.",
 };
 
 /**

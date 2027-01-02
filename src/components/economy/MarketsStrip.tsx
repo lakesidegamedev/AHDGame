@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import type { CountryId } from "@/lib/constants/countriesCore";
-import { getCurrencyPrefix } from "@/lib/utils/budgetCalculations";
 import { useCountryCurrencyPrefix } from "@/hooks/useCountryCurrency";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { forexUrl, stockmarketUrl } from "@/lib/urls";
@@ -39,9 +38,9 @@ function Card({
     >
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-body-sm font-medium text-muted">{label}</span>
-        <span className="text-body-sm text-primary">&rarr;</span>
+        <span className="text-body-sm text-primary">→</span>
       </div>
-      <div className="mt-1.5 font-mono text-body-lg font-bold tabular-nums text-foreground">
+      <div className="mt-1.5 font-mono text-body-lg font-semibold tabular-nums text-foreground">
         {stat}
       </div>
       <div className="mt-0.5 text-body-sm text-muted">{sub}</div>
@@ -50,19 +49,13 @@ function Card({
 }
 
 /**
- * Markets handoff cards — Stock Market and Forex. The Central Bank (prime
- * rate) and National Budget (credit · debt-to-GDP) live in the pulse strip
- * already, so they are not duplicated here. The Forex card's ₳ rate is the
- * page's single deliberate anchor-unit appearance, matching the Forex page's
- * own convention.
+ * Markets handoff cards for Stock Market and Forex. Central Bank and National
+ * Budget live in the pulse strip already so they are not duplicated here.
  */
 export function MarketsStrip({ countryId, markets }: MarketsStripProps) {
   const currencyPrefix = useCountryCurrencyPrefix();
   const prefix = currencyPrefix(countryId as CountryId);
-  // `stockMarketCap` is ANCHOR-denominated (see lib/stockExchange/aggregate), so
-  // it goes through formatAmount like the identical figure on the stock market
-  // page this card links to. Stamping the country's local prefix on it, as this
-  // did before, labelled an anchored number as local currency.
+  // `stockMarketCap` is anchor-denominated, so format via `formatAmount` to match the stock market page.
   const { formatAmount } = useCurrency();
 
   return (
@@ -71,13 +64,13 @@ export function MarketsStrip({ countryId, markets }: MarketsStripProps) {
         <Card
           href={stockmarketUrl(countryId)}
           label="Stock market"
-          stat={markets.stockMarketCap != null ? formatAmount(markets.stockMarketCap) : "—"}
+          stat={markets.stockMarketCap != null ? formatAmount(markets.stockMarketCap) : "-"}
           sub={`total market cap${markets.exchangeName ? ` · ${markets.exchangeName}` : ""}`}
         />
         <Card
           href={forexUrl(countryId)}
           label="Forex"
-          stat={markets.forexRate != null ? `₳1 = ${prefix}${markets.forexRate.toFixed(2)}` : "—"}
+          stat={markets.forexRate != null ? `₳1 = ${prefix}${markets.forexRate.toFixed(2)}` : "-"}
           sub="₳ is the game's shared accounting unit. Its local exchange rate can change."
         />
       </div>
@@ -89,7 +82,7 @@ export function MarketsStrip({ countryId, markets }: MarketsStripProps) {
           World trade ledger
           <span className="ml-2 font-normal text-muted">balance of trade between nations</span>
         </span>
-        <span className="text-body-sm text-primary">&rarr;</span>
+        <span className="text-body-sm text-primary">→</span>
       </Link>
     </div>
   );

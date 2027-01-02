@@ -7,9 +7,13 @@ import {
   universalTaxProxyBase,
 } from "./rules/universalTaxes";
 import {
-  resolveUniversalTaxesEnabled,
-  withAppropriationsFlags,
-} from "@/lib/appropriations/runtimeFlag";
+  GDP_STATE_ESTATE_VALUE_FACTOR,
+  GDP_STATE_EXCISABLE_GOODS_FACTOR,
+  GDP_STATE_EXTRACTION_VALUE_FACTOR,
+  computeStateRevenueFromBases,
+} from "./rules/stateRevenue";
+import { resolveUniversalTaxesEnabled } from "./taxSuiteFlag";
+import { withAppropriationsFlags } from "@/lib/appropriations/runtimeFlag";
 /**
  * Federal / state revenue projections.
  *
@@ -161,6 +165,9 @@ export function normalizeStateTaxRates(
     domesticCorporateTax: coerceRate(taxRates.domesticCorporateTax) ?? 0,
     foreignCorporateTax: coerceRate(taxRates.foreignCorporateTax) ?? 0,
     propertyTax: coerceRate(taxRates.propertyTax) ?? 0,
+    exciseTax: coerceRate(taxRates.exciseTax),
+    severanceTax: coerceRate(taxRates.severanceTax),
+    estateTax: coerceRate(taxRates.estateTax),
     // DE-only Gewerbesteuer-Hebesatz — undefined for non-DE Länder
     tradeTax: coerceRate(taxRates.tradeTax),
   };
@@ -575,6 +582,7 @@ export async function calculateFederalRevenue(
     eraYear,
     budgetCountryId
   );
+  const automationLevy = (federalBudget?.automationLevyReceiptsLocal ?? 0) * TURNS_PER_YEAR;
   const revenueCapReduction = taxLikeRevenue - taxLikeRevenueAfterCap;
 
   return {
@@ -600,12 +608,12 @@ export async function calculateFederalRevenue(
     propertyTax,
     healthcareIncome,
     lawRevenue,
-    automationLevy: (federalBudget?.automationLevyReceiptsLocal ?? 0) * TURNS_PER_YEAR,
+    automationLevy,
     taxLikeRevenue,
     taxLikeRevenueAfterCap,
     revenueCapReduction,
     other: otherWithPublicEnterprise,
-    total: taxLikeRevenueAfterCap + healthcareIncome + otherWithPublicEnterprise,
+    total: taxLikeRevenueAfterCap + healthcareIncome + automationLevy + otherWithPublicEnterprise,
   };
 }
 
@@ -803,6 +811,7 @@ export async function calculateStateRevenue(
 
   // Use stored tax bases if available, otherwise derive from state data
   let bases: StateTaxBases;
+  let stateGdpForFallback = stateBudget?.stateGdp;
   if (stateBudget?.taxBases) {
     bases = stateBudget.taxBases;
   } else {
@@ -819,6 +828,7 @@ export async function calculateStateRevenue(
     const medianIncome = metrics?.economic?.medianIncome?.value || 50000;
     const gdpFactor = 2.5;
     const stateGDP = (population * medianIncome * gdpFactor) / 1000;
+    stateGdpForFallback = stateGDP;
 
     bases = {
       taxableIncome: stateGDP * GDP_INCOME_TAX_FACTOR,
@@ -826,61 +836,21 @@ export async function calculateStateRevenue(
       domesticCorporateProfits: stateGDP * GDP_DOMESTIC_CORPORATE_FACTOR,
       foreignCorporateProfits: stateGDP * GDP_FOREIGN_CORPORATE_FACTOR,
       propertyValue: stateGDP * GDP_PROPERTY_FACTOR,
+      excisableGoods: stateGDP * GDP_STATE_EXCISABLE_GOODS_FACTOR,
+      extractionValue: stateGDP * GDP_STATE_EXTRACTION_VALUE_FACTOR,
+      estateValue: stateGDP * GDP_STATE_ESTATE_VALUE_FACTOR,
     };
   }
 
-  // Calculate revenue from bases × rates. Personal income is split
-  // budget-neutrally into ordinary income + realized capital gains (the same
-  // carve-out the national path uses), so state Capital Gains Tax sliders move
-  // real receipts while equal rates match legacy income tax to the cent.
-  const incomeTax =
-    ordinaryIncomeTaxRevenue(
-      bases.taxableIncome,
-      normalizedTaxRates,
-      stateBudget?.incomeTaxShares
-    ) +
-    tieredCapitalGainsTaxRevenue(
-      bases.taxableIncome,
-      normalizedTaxRates,
-      stateBudget?.incomeTaxShares
-    );
-  const salesTax = bases.taxableSales * (normalizedTaxRates.salesTax / 100);
-  const domesticCorporateTax =
-    bases.domesticCorporateProfits * (normalizedTaxRates.domesticCorporateTax / 100);
-  const foreignCorporateTax =
-    bases.foreignCorporateProfits * (normalizedTaxRates.foreignCorporateTax / 100);
-  const propertyTax = bases.propertyValue * (normalizedTaxRates.propertyTax / 100);
-  // DE Gewerbesteuer — Hebesatz × 0.035 (Steuermesszahl) × domestic corporate base.
-  // Non-DE Länder: rate undefined → 0.
-  const tradeTax =
-    bases.domesticCorporateProfits * 0.035 * ((normalizedTaxRates.tradeTax ?? 0) / 100);
-  const other = stateBudget?.revenue?.other || 0;
-  // Preserve the accumulated extraction-royalty line across the annual recompute
-  // (same treatment as `other`) so contractSettlement's per-turn $inc survives
-  // and stays in `total`. See StateRevenue.resourceRoyalties.
-  const resourceRoyalties = stateBudget?.revenue?.resourceRoyalties || 0;
-
-  return {
-    incomeTax,
-    salesTax,
-    domesticCorporateTax,
-    foreignCorporateTax,
-    propertyTax,
-    tradeTax,
+  return computeStateRevenueFromBases({
+    bases,
+    taxRates: normalizedTaxRates,
+    incomeTaxShares: stateBudget?.incomeTaxShares,
     federalGrants,
-    other,
-    resourceRoyalties,
-    total:
-      incomeTax +
-      salesTax +
-      domesticCorporateTax +
-      foreignCorporateTax +
-      propertyTax +
-      tradeTax +
-      federalGrants +
-      other +
-      resourceRoyalties,
-  };
+    other: stateBudget?.revenue?.other || 0,
+    resourceRoyalties: stateBudget?.revenue?.resourceRoyalties || 0,
+    stateGdp: stateGdpForFallback,
+  });
 }
 
 // Capital returns premium: corporate profits grow faster than wages (r > g)
@@ -1111,48 +1081,65 @@ function growStateBases(
   const corporateProfitMultiplier = g(factors.gdpGrowth + CAPITAL_RETURNS_PREMIUM);
   const propertyGrowthMultiplier = g((factors.gdpGrowth + factors.inflationRate) / 2);
 
+  const consumptionMultiplier = (gdpGrowthMultiplier + wageGrowthMultiplier) / 2;
+
   return {
     taxableIncome: bases.taxableIncome * wageGrowthMultiplier,
-    taxableSales: bases.taxableSales * ((gdpGrowthMultiplier + wageGrowthMultiplier) / 2),
+    taxableSales: bases.taxableSales * consumptionMultiplier,
     domesticCorporateProfits: bases.domesticCorporateProfits * corporateProfitMultiplier,
     foreignCorporateProfits: bases.foreignCorporateProfits * corporateProfitMultiplier,
     propertyValue: bases.propertyValue * propertyGrowthMultiplier,
+    ...(bases.excisableGoods !== undefined
+      ? { excisableGoods: bases.excisableGoods * consumptionMultiplier }
+      : {}),
+    ...(bases.extractionValue !== undefined
+      ? { extractionValue: bases.extractionValue * gdpGrowthMultiplier }
+      : {}),
+    ...(bases.estateValue !== undefined
+      ? { estateValue: bases.estateValue * propertyGrowthMultiplier }
+      : {}),
   };
 }
 
 /**
  * Replace any non-finite state tax base with the GDP-derived figure the
  * revenue path already falls back to when bases are absent.
- *
- * A NaN base is ABSORBING: every growth step multiplies it, so once one
- * appears it survives every turn and spreads into `revenue`, `balance` and
- * `surplus`. Nothing throws, because NaN fails every comparison silently.
- *
- * Re-deriving from regional GDP is the same treatment an ABSENT base already
- * gets: a base that is not a number is not a measurement. Zeroing would
- * silently delete the region's revenue; keeping it would leave the region
- * permanently unbudgetable.
- *
- * `stateGdp` is the region's GDP in full units. A non-finite or non-positive
- * GDP leaves the bases untouched, since there is nothing to re-derive from.
  */
 export function sanitizeStateTaxBases(
   bases: StateTaxBases,
   stateGdp: number
 ): { bases: StateTaxBases; repaired: (keyof StateTaxBases)[] } {
-  const factors: Record<keyof StateTaxBases, number> = {
+  const requiredFactors: Record<
+    | "taxableIncome"
+    | "taxableSales"
+    | "domesticCorporateProfits"
+    | "foreignCorporateProfits"
+    | "propertyValue",
+    number
+  > = {
     taxableIncome: GDP_INCOME_TAX_FACTOR,
     taxableSales: GDP_SALES_FACTOR,
     domesticCorporateProfits: GDP_DOMESTIC_CORPORATE_FACTOR,
     foreignCorporateProfits: GDP_FOREIGN_CORPORATE_FACTOR,
     propertyValue: GDP_PROPERTY_FACTOR,
   };
+  const optionalFactors: Record<"excisableGoods" | "extractionValue" | "estateValue", number> = {
+    excisableGoods: GDP_STATE_EXCISABLE_GOODS_FACTOR,
+    extractionValue: GDP_STATE_EXTRACTION_VALUE_FACTOR,
+    estateValue: GDP_STATE_ESTATE_VALUE_FACTOR,
+  };
   const repaired: (keyof StateTaxBases)[] = [];
   if (!Number.isFinite(stateGdp) || stateGdp <= 0) return { bases, repaired };
   const next = { ...bases };
-  for (const key of Object.keys(factors) as (keyof StateTaxBases)[]) {
+  for (const key of Object.keys(requiredFactors) as (keyof typeof requiredFactors)[]) {
     if (!Number.isFinite(next[key])) {
-      next[key] = stateGdp * factors[key];
+      next[key] = stateGdp * requiredFactors[key];
+      repaired.push(key);
+    }
+  }
+  for (const key of Object.keys(optionalFactors) as (keyof typeof optionalFactors)[]) {
+    if (next[key] !== undefined && !Number.isFinite(next[key])) {
+      next[key] = stateGdp * optionalFactors[key];
       repaired.push(key);
     }
   }

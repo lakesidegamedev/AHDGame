@@ -633,6 +633,108 @@ interface DeltaProps extends MoneyOptions {
 }
 ```
 
+### WhyThisMoved
+
+Source: `src/components/ui/WhyThisMoved.tsx`
+
+```ts
+export interface WhyThisMovedProps {
+  title: string;
+  summary: string;
+  totalDelta?: number;
+  unit?: string;
+  reasons: readonly DeltaReason[];
+  /** Number of reasons shown by default so screens stay simple and readable. */
+  defaultVisible?: number;
+  /** Formats a signed value; replaces the default number plus `unit`. */
+  format?: (value: number) => string;
+}
+```
+
+### DenseSection
+
+Source: `src/components/ui/dense.tsx`
+
+Props: see `src/components/ui/dense.tsx` (no <Name>Props block).
+
+### KVRow
+
+Source: `src/components/ui/dense.tsx`
+
+Props: see `src/components/ui/dense.tsx` (no <Name>Props block).
+
+### KVList
+
+Source: `src/components/ui/dense.tsx`
+
+Props: see `src/components/ui/dense.tsx` (no <Name>Props block).
+
+### Th
+
+Source: `src/components/ui/dense.tsx`
+
+Props: see `src/components/ui/dense.tsx` (no <Name>Props block).
+
+### Td
+
+Source: `src/components/ui/dense.tsx`
+
+Props: see `src/components/ui/dense.tsx` (no <Name>Props block).
+
+### StatementTable
+
+Source: `src/components/ui/dense.tsx`
+
+Props: see `src/components/ui/dense.tsx` (no <Name>Props block).
+
+### StatementLine
+
+Source: `src/components/ui/dense.tsx`
+
+Props: see `src/components/ui/dense.tsx` (no <Name>Props block).
+
+### StatementGroup
+
+Source: `src/components/ui/dense.tsx`
+
+Props: see `src/components/ui/dense.tsx` (no <Name>Props block).
+
+### TableScroll
+
+Source: `src/components/ui/dense.tsx`
+
+Props: see `src/components/ui/dense.tsx` (no <Name>Props block).
+
+### Segmented
+
+Source: `src/components/ui/dense.tsx`
+
+Props: see `src/components/ui/dense.tsx` (no <Name>Props block).
+
+### InlineStatus
+
+Source: `src/components/ui/dense.tsx`
+
+Props: see `src/components/ui/dense.tsx` (no <Name>Props block).
+
+### signTone
+
+Source: `src/components/ui/dense.tsx`
+
+Props: see `src/components/ui/dense.tsx` (no <Name>Props block).
+
+### FillText
+
+Source: `src/components/ui/dense.tsx`
+
+Props: see `src/components/ui/dense.tsx` (no <Name>Props block).
+
+### MiniSparkline
+
+Source: `src/components/ui/dense.tsx`
+
+Props: see `src/components/ui/dense.tsx` (no <Name>Props block).
+
 ### Toolbar
 
 Source: `src/components/ui/Toolbar.tsx`

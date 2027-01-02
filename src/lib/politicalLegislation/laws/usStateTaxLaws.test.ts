@@ -4,8 +4,8 @@ import { getCatalog, getCoreCatalog, getRegionalCatalog, getLaw } from "../catal
 import { US_STATE_TAX_BASELINES, US_STATE_TAX_LAWS } from "@/lib/countries/us/data/usStateTaxLaws";
 
 describe("US state tax regional sidecar", () => {
-  it("is five regional tax sliders keyed to state budget rates", () => {
-    expect(US_STATE_TAX_LAWS).toHaveLength(5);
+  it("is eight regional tax sliders keyed to state budget rates", () => {
+    expect(US_STATE_TAX_LAWS).toHaveLength(8);
     for (const law of US_STATE_TAX_LAWS) {
       expect(law.kind).toBe("tax");
       expect(law.countryId).toBe("US");
@@ -16,10 +16,13 @@ describe("US state tax regional sidecar", () => {
     }
     expect(US_STATE_TAX_LAWS.map((l) => l.taxPolicy?.taxType).sort()).toEqual([
       "domesticCorporateTax",
+      "estateTax",
+      "exciseTax",
       "foreignCorporateTax",
       "incomeTax",
       "propertyTax",
       "salesTax",
+      "severanceTax",
     ]);
   });
 
@@ -45,10 +48,10 @@ describe("US state tax regional sidecar", () => {
   });
 
   it("is merged into getCatalog but not the core topology catalog", () => {
-    expect(getCoreCatalog("US")).toHaveLength(110);
-    expect(getRegionalCatalog("US")).toHaveLength(5);
-    expect(getCatalog("US")).toHaveLength(161);
+    expect(getCoreCatalog("US")).toHaveLength(118);
+    expect(getRegionalCatalog("US")).toHaveLength(8);
+    expect(getCatalog("US")).toHaveLength(172);
     expect(getCatalog("US").filter((law) => law.id.includes("__capital_"))).toHaveLength(6);
-    expect(getCatalog("US").filter((l) => l.allowedScope === "regional")).toHaveLength(10);
+    expect(getCatalog("US").filter((l) => l.allowedScope === "regional")).toHaveLength(13);
   });
 });

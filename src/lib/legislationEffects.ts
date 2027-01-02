@@ -343,6 +343,9 @@ export async function applyLegislationEffect(
           // (and repeals land) on the next turn. Skipping here avoids the tariff
           // catch-all below misapplying it as a tariff.
         } else if (p.type === "union_law") {
+          // State-scope union_law provisions write stateBudgets.unionLawBias in
+          // billEnactment.ts so they never overwrite federalBudget.unionLawBias.
+          if (getNonPolicyProvisionScope(bill.stateId) === "state") continue;
           // v3 Phase 7b. Must stay above the tariff catch-all below — otherwise
           // this provision (no `rate`/`scopeType`/tariff fields) would be cast
           // to TariffProvision and corrupt a real tariff record.

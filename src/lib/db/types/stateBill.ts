@@ -3,7 +3,12 @@ import type { ObjectId } from "mongodb";
 import type { OperatingSectorType } from "../../constants/corporations";
 import type { CountryId } from "@/lib/constants/countriesCoreTables";
 import type { BillVoteSnapshot } from "./voteSnapshot";
-import type { FiledSupplyPlan, PolicyShiftLedgerEntry, ResetLawProvision } from "./legislation";
+import type {
+  FiledSupplyPlan,
+  PolicyShiftLedgerEntry,
+  ResetLawProvision,
+  UnionLawProvision,
+} from "./legislation";
 import type { DistrictSquares } from "./congressionalDistrict";
 import type { RedistrictCaps } from "@/lib/redistricting/caps";
 
@@ -74,7 +79,8 @@ export type StateBillProvision =
   | StateBillPolicyProvision
   | StateBillSubsidyProvision
   | StateBillEndSubsidyProvision
-  | ResetLawProvision;
+  | ResetLawProvision
+  | UnionLawProvision;
 
 export type RedistrictVoteOutcome = "enacted" | "rejected" | "map_changed" | "map_illegal";
 

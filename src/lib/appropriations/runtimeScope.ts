@@ -1,6 +1,14 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { readEnv } from "@/lib/config/read";
 import { runtimeConfig } from "@/lib/config/runtime";
+import {
+  envUniversalTaxesEnabled,
+  resolveUniversalTaxesFromGameState,
+  runWithUniversalTaxesFlag,
+  universalTaxesEnabled,
+} from "@/lib/budget/taxSuiteFlag";
+
+export { envUniversalTaxesEnabled, resolveUniversalTaxesFromGameState, universalTaxesEnabled };
 
 export interface AppropriationsRuntimeFlags {
   startTurn: number | null;
@@ -33,10 +41,6 @@ export function envAppropriationsStartTurn(): number | null {
   return Number.isSafeInteger(turn) ? turn : null;
 }
 
-export function envUniversalTaxesEnabled(): boolean {
-  return readEnv("AHD_UNIVERSAL_TAXES_ENABLED") === "true";
-}
-
 export function resolveAppropriationsFlagsFromGameState(
   state: AppropriationsGameStateSlice | null | undefined
 ): AppropriationsRuntimeFlags {
@@ -61,10 +65,7 @@ export function resolveAppropriationsFlagsFromGameState(
       ? state.annualAppropriationsEnforcementEnabled
       : runtimeConfig.annualAppropriationsEnforcement() || presetDefaultsOn;
 
-  const universalTaxes =
-    typeof state?.universalTaxesEnabled === "boolean"
-      ? state.universalTaxesEnabled
-      : envUniversalTaxesEnabled();
+  const universalTaxes = resolveUniversalTaxesFromGameState(state);
 
   return {
     startTurn,
@@ -74,7 +75,9 @@ export function resolveAppropriationsFlagsFromGameState(
 }
 
 export function runWithAppropriationsFlags<T>(flags: AppropriationsRuntimeFlags, work: () => T): T {
-  return runtimeScope.run(flags, work);
+  return runWithUniversalTaxesFlag(flags.universalTaxesEnabled, () =>
+    runtimeScope.run(flags, work)
+  );
 }
 
 export function getScopedAppropriationsFlags(): AppropriationsRuntimeFlags | undefined {
@@ -85,10 +88,4 @@ export function annualAppropriationsEnforcement(): boolean {
   const scoped = runtimeScope.getStore();
   if (scoped !== undefined) return scoped.enforceAnnualAppropriations;
   return runtimeConfig.annualAppropriationsEnforcement();
-}
-
-export function universalTaxesEnabled(): boolean {
-  const scoped = runtimeScope.getStore();
-  if (scoped !== undefined) return scoped.universalTaxesEnabled;
-  return envUniversalTaxesEnabled();
 }

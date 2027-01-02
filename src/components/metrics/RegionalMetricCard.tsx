@@ -68,8 +68,7 @@ export function RegionalMetricCard({
     incomeStartVintages
   );
   const badge = score !== null ? getMetricBadge(score) : null;
-  // Era existence gate: a metric outside its era window renders nothing at all
-  // (self-hiding card — every parent list is covered without per-parent filters).
+  // Era existence gate: inactive metrics render nothing so parent lists stay clean.
   if (!isMetricActive(metricId, countryId, eraYear)) return null;
   const fmt = (v: number) =>
     def ? formatMetricValue(def, v, countryId, preset) : v.toLocaleString("en-US");
@@ -134,18 +133,18 @@ export function RegionalMetricCard({
               )}
             </div>
             <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-              <span className="text-heading font-bold tabular-nums text-foreground">
+              <span className="font-mono text-heading font-semibold tabular-nums text-foreground">
                 {fmt(value)}
               </span>
               <TrendChip trend={trend} value={value} isHigherBetter={isHigherBetter} />
               {diffPct != null && Math.abs(diffPct) >= 0.05 && (
                 <span
-                  className={`whitespace-nowrap text-body-sm font-medium tabular-nums ${
+                  className={`whitespace-nowrap font-mono text-body-sm font-medium tabular-nums ${
                     Math.abs(diffPct) < 2 ? "text-muted" : diffGood ? "text-success" : "text-error"
                   }`}
                 >
                   {diffPct >= 0 ? "+" : ""}
-                  {diffPct.toFixed(1)}% vs nat&apos;l
+                  {diffPct.toFixed(1)}% vs national
                 </span>
               )}
             </div>
@@ -162,9 +161,9 @@ export function RegionalMetricCard({
         {hasNatAvg && (
           <div className="mt-3">
             <ComparisonBar value={value} avg={nationalAverage} isHigherBetter={isHigherBetter} />
-            <div className="mt-1 flex justify-between text-body-sm text-muted">
+            <div className="mt-1 flex justify-between font-mono text-body-sm tabular-nums text-muted">
               <span>0</span>
-              <span>nat&apos;l avg {fmt(nationalAverage)}</span>
+              <span>National average {fmt(nationalAverage)}</span>
               <span>{fmt(nationalAverage * 2)}</span>
             </div>
           </div>
@@ -187,13 +186,13 @@ export function RegionalMetricCard({
                     <div className="mt-2 grid grid-cols-2 gap-2 text-body-sm">
                       <div className="rounded bg-card-muted px-2 py-1">
                         <div className="text-muted">Target</div>
-                        <div className="font-bold tabular-nums text-success">
+                        <div className="font-mono font-semibold tabular-nums text-success">
                           {fmt(threshold.best)}
                         </div>
                       </div>
                       <div className="rounded bg-card-muted px-2 py-1">
                         <div className="text-muted">Worst</div>
-                        <div className="font-bold tabular-nums text-error">
+                        <div className="font-mono font-semibold tabular-nums text-error">
                           {fmt(threshold.worst)}
                         </div>
                       </div>
@@ -250,8 +249,8 @@ export function RegionalMetricCard({
                   <span className="text-muted">
                     This {regionLabelPlural.replace(/s$/, "")}&apos;s rank
                   </span>
-                  <span className="font-bold tabular-nums text-foreground">
-                    #{myRankIndex >= 0 ? myRankIndex + 1 : "—"} of {ranked.length}
+                  <span className="font-mono font-semibold tabular-nums text-foreground">
+                    {myRankIndex >= 0 ? `#${myRankIndex + 1} of ${ranked.length}` : "n/a"}
                   </span>
                 </div>
               </div>

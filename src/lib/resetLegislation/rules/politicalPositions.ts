@@ -69,6 +69,16 @@ export const V2_POLITICAL_ROUTES: Readonly<Record<string, PoliticalRoute>> = {
   L55: { axis: "social", domain: "criminal_justice" },
   L56: { axis: "economic", domain: "economic" },
   L57: { axis: "economic", domain: "welfare" },
+  L58: { axis: "economic", domain: "economic" },
+  L59: { axis: "economic", domain: "infrastructure" },
+  L60: { axis: "economic", domain: "criminal_justice" },
+  L61: { axis: "economic", domain: "economic" },
+  L62: { axis: "economic", domain: "technology", fallbackDomain: "education" },
+  L63: { axis: "economic", domain: "environment" },
+  L64: { axis: "economic", domain: "infrastructure" },
+  L65: { axis: "economic", domain: "economic" },
+  L66: { axis: "economic", domain: "economic" },
+  L67: { axis: "economic", domain: "welfare" },
 };
 
 const CHOICES = ["far_left", "center_left", "center", "center_right", "far_right"] as const;

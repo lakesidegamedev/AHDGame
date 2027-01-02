@@ -118,7 +118,7 @@ export function DefenseFundingNote({
         <div>
           <div className="text-body-sm font-medium text-muted">Appropriation balance</div>
           <div className="mt-0.5 font-mono text-body-sm font-semibold text-foreground">
-            {funding.potBalance == null ? "—" : moneySigned(funding.potBalance)}
+            {funding.potBalance == null ? "n/a" : moneySigned(funding.potBalance)}
           </div>
           <p className="mt-1 text-body-sm leading-snug text-muted">
             {overdrawn

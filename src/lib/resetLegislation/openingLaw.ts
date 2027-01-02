@@ -61,6 +61,55 @@ export const openingLawReferences: readonly OpeningLawReference[] = reviewedRefe
   }
 );
 
+const UNIVERSAL_AND_STATE_TAX_REFERENCES: Readonly<
+  Record<string, { currentLaw: string; legalNote: string }>
+> = {
+  T10: {
+    currentLaw: "National excise duties on fuel, alcohol, tobacco, and excisable goods",
+    legalNote: "Standalone universal tax instrument governed directly by national budget taxRates.",
+  },
+  T11: {
+    currentLaw: "Production-method-weighted carbon emissions levy",
+    legalNote: "Standalone universal tax instrument governed directly by national budget taxRates.",
+  },
+  T12: {
+    currentLaw: "Resource extraction and energy windfall profits surcharge",
+    legalNote: "Standalone universal tax instrument governed directly by national budget taxRates.",
+  },
+  T13: {
+    currentLaw: "Digital services and platform turnover tax",
+    legalNote: "Standalone universal tax instrument governed directly by national budget taxRates.",
+  },
+  T14: {
+    currentLaw: "Financial transaction tax and stamp duty",
+    legalNote: "Standalone universal tax instrument governed directly by national budget taxRates.",
+  },
+  T15: {
+    currentLaw: "Systemic bank and financial sector balance-sheet levy",
+    legalNote: "Standalone universal tax instrument governed directly by national budget taxRates.",
+  },
+  T16: {
+    currentLaw: "National estate and inheritance transfer tax",
+    legalNote: "Standalone universal tax instrument governed directly by national budget taxRates.",
+  },
+  T17: {
+    currentLaw: "Annual net wealth tax on top-tier household net worth",
+    legalNote: "Standalone universal tax instrument governed directly by national budget taxRates.",
+  },
+  T18: {
+    currentLaw: "State excise and motor fuel tax",
+    legalNote: "Regional tax instrument governed directly by state budget taxRates.",
+  },
+  T19: {
+    currentLaw: "State natural resource severance tax",
+    legalNote: "Regional tax instrument governed directly by state budget taxRates.",
+  },
+  T20: {
+    currentLaw: "State estate and inheritance tax",
+    legalNote: "Regional tax instrument governed directly by state budget taxRates.",
+  },
+};
+
 export function openingLawReference(
   country: ResetCountry,
   scope: "national" | "regional",
@@ -78,6 +127,19 @@ export function openingLawReference(
         "Initialized from the income-tax tier in this world. Actual player receipts are collected separately from historical macro tax projections.",
       sourceComponents: [],
     };
+  const taxRef = UNIVERSAL_AND_STATE_TAX_REFERENCES[familyId];
+  if (taxRef) {
+    return {
+      key: country + ":" + scope + ":" + familyId,
+      country,
+      scope,
+      familyId,
+      status: "game-mechanic",
+      currentLaw: taxRef.currentLaw,
+      legalNote: taxRef.legalNote,
+      sourceComponents: [],
+    };
+  }
   if (/^T01_(low|middle|high)$/.test(familyId)) familyId = "T01";
   return openingLawReferences.find(
     (reference) =>

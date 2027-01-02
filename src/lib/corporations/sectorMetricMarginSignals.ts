@@ -148,6 +148,13 @@ export const METRIC_MARGIN_SIGNALS: readonly MetricMarginSignal[] = [
     rationale: "Manufacturing competitiveness supports industrial execution and supplier quality.",
   },
   {
+    category: "economic",
+    metricId: "regulatoryBurden",
+    channels: { regulatoryTrust: 0.9, innovation: 0.35, laborCost: 0.25 },
+    rationale:
+      "Higher regulatory and licensing burden raises compliance costs and slows business operations.",
+  },
+  {
     category: "education",
     metricId: "highSchoolGradRate",
     channels: { laborQuality: 0.5, demographics: 0.25 },
@@ -430,6 +437,13 @@ export const METRIC_MARGIN_SIGNALS: readonly MetricMarginSignal[] = [
     channels: { gridReliability: 0.35, regulatoryTrust: 0.55, publicSafety: 0.25 },
     rationale:
       "Nuclear safety especially affects nuclear energy confidence and high-reliability grid operations.",
+  },
+  {
+    category: "environment",
+    metricId: "energySecurity",
+    channels: { gridReliability: 0.85, physicalLogistics: 0.55, environmentalCompliance: 0.35 },
+    rationale:
+      "Energy security reduces fuel-supply disruption risk and industrial energy cost volatility.",
   },
   {
     category: "social",

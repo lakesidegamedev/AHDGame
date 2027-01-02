@@ -87,6 +87,17 @@ import { checkStimulusChecksProposalEligibility } from "@/lib/stimulusChecks/ena
 // so the regional bill paths can call it too. Re-exported for existing importers.
 export { snapshotBillPolicyProvisions } from "@/lib/legislature/provisionEnrichment/snapshot";
 
+// Structural and mechanical US federal laws that stay proposable alongside reviewed v2 families.
+const US_V2_FEDERAL_MECHANICAL_LAW_IDS: ReadonlySet<string> = new Set([
+  "us_subsidiary_limits_law",
+  "us_foreign_investment_law",
+  "us_small_business_tax_law",
+  "us_small_business_lending_law",
+  "us_banking_separation",
+  "us_house_apportionment",
+  "us_house_apportionment_size",
+]);
+
 export interface ValidatedPolicyProvision {
   legislationTypeId: string;
   policyOptionId?: string;
@@ -234,7 +245,13 @@ export async function validateBillProvisions(
       rawType !== "corporate_operating_limit" &&
       rawType !== "constitutional_reform" &&
       rawType !== "stimulus_checks" &&
-      !(countryHasFeature("guidedUnionLaw", sourceCountry) && rawType === "union_law")
+      !(countryHasFeature("guidedUnionLaw", sourceCountry) && rawType === "union_law") &&
+      !(
+        countryHasFeature("usLib", sourceCountry) &&
+        (rawType === "central_bank_independence" ||
+          rawType === "pac_contribution_law" ||
+          rawType === "electoral_law")
+      )
     ) {
       return {
         ok: false,
@@ -845,6 +862,41 @@ export async function validateBillProvisions(
         lt._id
       );
       if (!resetTax) {
+        if (
+          countryHasFeature("usLib", sourceCountry) &&
+          US_V2_FEDERAL_MECHANICAL_LAW_IDS.has(lt._id)
+        ) {
+          if (category !== "custom" && !allowedDomains.includes(lt.policyDomain)) {
+            return {
+              ok: false,
+              status: 400,
+              error: `Legislation type "${lt.name}" is not in the selected category (${category}).`,
+            };
+          }
+          validatedLegislationTypes.push(lt);
+          const effectDirection =
+            p?.effectDirection != null && typeof p.effectDirection === "number"
+              ? Math.max(-1, Math.min(1, Math.round(p.effectDirection)))
+              : 0;
+          const economic =
+            p?.economic != null && typeof p.economic === "number"
+              ? Math.max(-3, Math.min(3, Math.round(p.economic)))
+              : undefined;
+          const social =
+            p?.social != null && typeof p.social === "number"
+              ? Math.max(-3, Math.min(3, Math.round(p.social)))
+              : undefined;
+          const policyOptionId =
+            typeof p?.policyOptionId === "string" ? p.policyOptionId : undefined;
+          validatedPolicyProvisions.push({
+            legislationTypeId: lt._id,
+            ...(policyOptionId && { policyOptionId }),
+            effectDirection,
+            ...(economic ? { economic } : {}),
+            ...(social ? { social } : {}),
+          });
+          continue;
+        }
         return {
           ok: false,
           status: 409,

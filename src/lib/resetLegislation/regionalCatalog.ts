@@ -1,6 +1,7 @@
 import { localRoutes_L01 } from "@/lib/resetLegislation/regionalCatalog/L01";
 import { localRoutes_L18 } from "@/lib/resetLegislation/regionalCatalog/L18";
 import { localRoutes_L35 } from "@/lib/resetLegislation/regionalCatalog/L35";
+import { localRoutes_L58 } from "@/lib/resetLegislation/regionalCatalog/L58";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countries";
 /**
  * Regional choices in the 1991 reset. These are local service
@@ -40,6 +41,7 @@ const localRoutes: readonly LocalRoute[] = [
   ...localRoutes_L01,
   ...localRoutes_L18,
   ...localRoutes_L35,
+  ...localRoutes_L58,
 ];
 
 const positions: readonly LegislativePosition[] = [

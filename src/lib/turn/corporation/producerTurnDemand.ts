@@ -103,7 +103,7 @@ import {
   newHouseholdIncomeOn,
 } from "@/lib/market/producerMarket/newHouseholdIncomeRules";
 import type { SpendingPowerPlant } from "@/lib/market/producerMarket/householdSpendingPowerRules";
-import { clampWageLevel } from "@/lib/labour/laborCost";
+import { spendingPowerPlantWageMultiplier } from "@/lib/market/producerMarket/rules/minimumWageDemandRules";
 import { producerWalletId, type ProducerWalletScope } from "./producerWallets";
 import { getSectorTurnSharedCache, sectorIdHex } from "./sectorTurnSharedCache";
 import { createSectorTechEffectsResolver } from "./sectorTurn/sectorTechEffects";
@@ -505,7 +505,13 @@ export async function buildProducerTurnDemand(
           const plant = {
             stateId,
             workers: headcount.workers,
-            wageMultiplier: clampWageLevel(sector.wageLevel ?? 1) * techLaborCostMultiplier,
+            wageMultiplier: spendingPowerPlantWageMultiplier({
+              wageLevel: sector.wageLevel,
+              techLaborCostMultiplier,
+              sectorType,
+              countryKaitz: env.labour.minWageRatioByCountry?.get(sectorCountry),
+              stateKaitz: env.labour.minWageRatioByState?.get(stateId),
+            }),
           };
           const list = spendingPowerPlants.get(stateId);
           if (list) list.push(plant);
@@ -962,6 +968,7 @@ export async function buildProducerTurnDemand(
       wageBillByWallet,
       priorHouseholdBankDepositByState: input.priorHouseholdBankDepositByState,
       centralBankExternalBroadMoneyByCountry: broadMoney,
+      minWageRatioByCountry: env.labour?.minWageRatioByCountry,
       refPrice,
     });
   let preFlowOpening = new Map(householdOpening);

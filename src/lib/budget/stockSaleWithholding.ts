@@ -1,8 +1,5 @@
 import { ObjectId, type Db, type ClientSession } from "mongodb";
-import type { StateBudget } from "@/lib/db/types/budget";
 import type { Character } from "@/lib/db/types/character";
-import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
-import type { GameState } from "@/lib/db/types/gameState";
 import { getHomeCurrency } from "@/lib/currency/characterFunds";
 import { getNationalBudgetId } from "@/lib/budget/budgetId";
 import {
@@ -17,6 +14,7 @@ import {
   type CapitalGainsTaxRates,
 } from "./rules/capitalGainsTax";
 import { incomeTaxRate } from "./rules/incomeTaxTiers";
+import { resolveUniversalTaxesFromGameState } from "./taxSuiteFlag";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
@@ -40,9 +38,15 @@ export async function loadStockWithholdingContexts(
     { _id: "current" },
     {
       session: options?.session,
-      projection: { forexEnabled: 1, preset: 1, stockHoldingTaxStartTurn: 1 },
+      projection: {
+        forexEnabled: 1,
+        preset: 1,
+        stockHoldingTaxStartTurn: 1,
+        universalTaxesEnabled: 1,
+      },
     }
   );
+  const universalTaxesActive = resolveUniversalTaxesFromGameState(state);
   const contexts = new Map<string, StockWithholdingContext>();
   if (
     (!options?.income &&
@@ -146,6 +150,14 @@ export async function loadStockWithholdingContexts(
               incomeTax: incomeTaxRate(rates, tier),
               [CAPITAL_GAINS_TAX_KEYS[tier]]: capitalGainsTaxRate(rates, tier),
             };
+      const stampDutyRatePct =
+        !options?.income &&
+        universalTaxesActive &&
+        typeof budget.taxRates.stampDuty === "number" &&
+        Number.isFinite(budget.taxRates.stampDuty) &&
+        budget.taxRates.stampDuty > 0
+          ? budget.taxRates.stampDuty
+          : undefined;
       contexts.set(stockSellerKey({ collection, id: actor._id }), {
         taxStartTurn: actor.incomeTaxStartTurn,
         tier,
@@ -166,6 +178,7 @@ export async function loadStockWithholdingContexts(
             ? region.taxRates
             : { incomeTax: 0 }
         ),
+        ...(stampDutyRatePct !== undefined ? { stampDutyRatePct } : {}),
       });
     }
   }

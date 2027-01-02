@@ -572,12 +572,14 @@ async function processCorporationTurnWithProducts(
     wagesEnabled: true,
     // minimumWageLawStage: the national minimum wage law in force sets the floor.
     minWageRatioByCountry,
+    minWageRatioByState: lookups.minWageRatioByState,
     unionsEnabled: true,
     fullEnabled: true,
     unionLawBiasByCountry: withAutomationUnionBias(
       buildUnionLawBiasByCountry(lookups.federalBudgets),
       lookups.automationPolicyByCountry
     ),
+    unionLawBiasByState: lookups.unionLawBiasByState,
     unionsBannedByCountry: bannedUnionCountryIds,
     undergroundStrengthByCountrySector,
     // Resolved per-sector via `CorporateSector.representingUnionId`, not by

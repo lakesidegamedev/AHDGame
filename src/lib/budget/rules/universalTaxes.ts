@@ -4,7 +4,7 @@ import {
   type IncomeShares,
   type IncomeTaxRates,
 } from "./incomeTaxTiers";
-import { capitalGainsTaxRate, type CapitalGainsTaxRates } from "./capitalGainsTax";
+import { capitalGainsTaxRate, type CapitalGainsTaxRates } from "./capitalGainsTaxRates";
 
 /**
  * Universal national revenue levers available to all 35 nations alongside core

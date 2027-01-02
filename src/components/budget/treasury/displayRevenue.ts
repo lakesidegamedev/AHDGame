@@ -5,10 +5,13 @@ const DIAGNOSTIC_FIELDS = new Set<keyof FederalRevenue>([
   "taxLikeRevenue",
   "taxLikeRevenueAfterCap",
   "revenueCapReduction",
-  "automationLevy",
 ]);
 
-const NON_TAX_FIELDS = new Set<keyof FederalRevenue>(["healthcareIncome", "other"]);
+const NON_TAX_FIELDS = new Set<keyof FederalRevenue>([
+  "healthcareIncome",
+  "automationLevy",
+  "other",
+]);
 
 /**
  * Convert the persisted revenue ledger into independent receipt lines for charts.

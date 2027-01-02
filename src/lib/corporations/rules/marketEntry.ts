@@ -158,6 +158,8 @@ export interface FoundingQuoteInputs {
   materialCapexEnabled?: boolean;
   /** Host-market live BOM commodity prices (used when `materialCapexEnabled` is true). */
   livePrices?: Readonly<Partial<Record<CommodityType, number>>> | null;
+  /** Combined federal x state capexBuildCostMult law lever (defaults to 1). */
+  lawCapexBuildCostMult?: number;
 }
 
 export interface FoundingQuote {
@@ -184,7 +186,14 @@ export interface FoundingQuote {
  */
 export function quoteFoundingEntry(inputs: FoundingQuoteInputs): FoundingQuote {
   const { sectorType } = inputs;
-  const entryFeeAnchor = sectorEntryFeeAnchor(inputs.preset, inputs.techExpansionDiscount);
+  const lawCapexMult =
+    typeof inputs.lawCapexBuildCostMult === "number" &&
+    Number.isFinite(inputs.lawCapexBuildCostMult) &&
+    inputs.lawCapexBuildCostMult > 0
+      ? Math.max(0.8, Math.min(1.22, inputs.lawCapexBuildCostMult))
+      : 1;
+  const entryFeeAnchor =
+    sectorEntryFeeAnchor(inputs.preset, inputs.techExpansionDiscount) * lawCapexMult;
   const starterUnits = inputs.strategyId
     ? plantSizeForSector({ sectorType, strategyId: inputs.strategyId })
     : foundingStarterUnits(sectorType);
@@ -206,6 +215,7 @@ export function quoteFoundingEntry(inputs: FoundingQuoteInputs): FoundingQuote {
     founding: true,
     liveBomPriceIndex: inputs.liveBomPriceIndex,
     liveBomShare: inputs.liveBomShare,
+    lawCapexBuildCostMult: lawCapexMult,
   });
   const buildTurns = techBuildTurns(
     CAPACITY_BUILD_TURNS(sectorType, true),

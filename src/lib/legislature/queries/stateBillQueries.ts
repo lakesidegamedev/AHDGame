@@ -12,7 +12,7 @@ import { getGameStatePreset } from "@/lib/db/collections/gameState";
 import { buildVotesByParty, type ScopedVoteOfficial } from "@/lib/congress/billVoting";
 import { resolveBillCardTally, scopeStateBillVotes } from "@/lib/legislature/stateBillVoteScope";
 import { snapshotWeightMap } from "@/lib/legislature/voteSnapshot";
-import type { AxisPositions } from "@/lib/db/types/legislation";
+import type { AxisPositions, UnionLawProvision } from "@/lib/db/types/legislation";
 import type { ElectedOfficial } from "@/lib/db/types/officials";
 import { buildVoteShiftPreview } from "@/lib/legislature/voteShiftPreview";
 
@@ -284,6 +284,9 @@ export async function listStateLegislatureBills(
         }
         if (provision.type === "reset_law") {
           return resolveResetLawProvision(provision);
+        }
+        if (provision.type === "union_law") {
+          return formatStateUnionLawProvision(provision);
         }
         const legislationType = getLegislationTypeById(
           legislationTypeMap,
@@ -559,6 +562,9 @@ export async function getStateLegislatureBillDetail(
       if (provision.type === "reset_law") {
         return resolveResetLawProvision(provision);
       }
+      if (provision.type === "union_law") {
+        return formatStateUnionLawProvision(provision);
+      }
 
       const legislationType = getLegislationTypeById(
         legislationTypeMap,
@@ -698,5 +704,27 @@ export async function getStateLegislatureBillDetail(
         }
       : {}),
     ...(bill.vetoMessage ? { vetoMessage: bill.vetoMessage } : {}),
+  };
+}
+
+function formatStateUnionLawProvision(provision: UnionLawProvision): ProvisionDisplay {
+  const bias = Math.round(provision.bias);
+  const effectDirection = bias > 0 ? -1 : bias < 0 ? 1 : 0;
+  const directionLabel: ProvisionDisplay["directionLabel"] =
+    bias > 0 ? "Left" : bias < 0 ? "Right" : "Center";
+  const label =
+    bias < 0
+      ? `Right-to-Work (bias ${bias})`
+      : bias > 0
+        ? `Collective Bargaining (bias +${bias})`
+        : "Balanced Labor Law (bias 0)";
+  return {
+    legislationTypeName: "State Labor Law",
+    proposed: { name: label },
+    effectDirection,
+    directionLabel,
+    effectTargetsWeighted: [],
+    annualCostPerCapita: null,
+    gdpPerCapitaMultiplier: null,
   };
 }

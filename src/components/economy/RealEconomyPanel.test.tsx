@@ -109,6 +109,6 @@ describe("RealEconomyPanel", () => {
         formatIncome={(v) => `$${v}`}
       />
     );
-    expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(6);
+    expect(screen.getAllByText("-").length).toBeGreaterThanOrEqual(6);
   });
 });

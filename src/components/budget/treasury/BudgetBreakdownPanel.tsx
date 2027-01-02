@@ -9,11 +9,8 @@ import { Meter, StackBar, type StackSegment } from "./primitives";
 import { REV_COLORS, SPEND_COLORS } from "./fiscalColors";
 
 /**
- * Expandable revenue / spending breakdown (ported from the design prototype
- * `bbreakdowns.jsx`): a stacked bar over a row accordion. Revenue rows expand to
- * policy rate / tax base / share; spending rows to share / priority / active
- * measures, with driving-legislation chips and grant-recipient meters. The
- * State-Enterprise line deep-links to the National Corporation page.
+ * Expandable revenue or spending breakdown: a stacked bar above an accordion
+ * of rows with a reconciled total footer.
  */
 
 export interface BreakdownLaw {
@@ -66,12 +63,12 @@ function priority(pct: number): string {
   return "Targeted";
 }
 
-function Mini({ label, value, tone }: { label: string; value: string; tone?: "gold" }) {
+function Mini({ label, value, tone }: { label: string; value: string; tone?: "primary" }) {
   return (
     <div className="rounded-md bg-card px-2.5 py-1.5">
       <div className="text-body-sm font-medium text-muted">{label}</div>
       <div
-        className={`mt-0.5 font-mono text-body-sm font-bold tabular-nums ${tone === "gold" ? "text-gold" : "text-foreground"}`}
+        className={`mt-0.5 font-mono text-body-sm font-bold tabular-nums ${tone === "primary" ? "text-primary" : "text-foreground"}`}
       >
         {value}
       </div>
@@ -116,15 +113,31 @@ export function BudgetBreakdownPanel({
     .map((l, i) => ({ ...l, color: palette[i % palette.length] }))
     .sort((a, b) => b.amount - a.amount);
 
+  const annualSum = colored.filter((l) => !l.perTurn).reduce((sum, l) => sum + l.amount, 0);
+  const residual = total - annualSum;
+  const hasResidual = Math.abs(residual) > Math.max(0.01, Math.abs(total) * 1e-4);
+
   // Per-turn lines (State Enterprises) are excluded from the annual stacked bar.
-  const segments: StackSegment[] = colored
-    .filter((l) => !l.perTurn)
-    .map((l) => ({
-      key: l.id,
-      label: l.label.split(" (")[0].split(" — ")[0],
-      value: l.amount,
-      color: l.color,
-    }));
+  const segments: StackSegment[] = [
+    ...colored
+      .filter((l) => !l.perTurn)
+      .map((l) => ({
+        key: l.id,
+        label: l.label.split(" (")[0].split(/\s+-\s+/)[0],
+        value: l.amount,
+        color: l.color,
+      })),
+    ...(hasResidual && residual > 0
+      ? [
+          {
+            key: "__residual",
+            label: "Other / rounding",
+            value: residual,
+            color: "var(--muted)",
+          },
+        ]
+      : []),
+  ];
 
   return (
     <div className="rounded-xl border border-card-border bg-card p-4">
@@ -136,7 +149,7 @@ export function BudgetBreakdownPanel({
           </div>
         </div>
         {hover && (
-          <span className="shrink-0 text-body-sm font-semibold text-gold">
+          <span className="shrink-0 text-body-sm font-semibold text-primary">
             {hover.label}: {money(hover.value)}
           </span>
         )}
@@ -150,6 +163,8 @@ export function BudgetBreakdownPanel({
         {colored.map((l) => {
           const pct = total > 0 ? (l.amount / total) * 100 : 0;
           const isOpen = open === l.id;
+          const maxGrantAmount =
+            l.grants && l.grants.length > 0 ? Math.max(...l.grants.map((g) => g.amount), 1) : 1;
           return (
             <div key={l.id}>
               <button
@@ -164,7 +179,7 @@ export function BudgetBreakdownPanel({
                       {l.label}
                     </span>
                     {l.soeLink && (
-                      <span className="shrink-0 rounded-full border border-gold/40 bg-gold/10 px-1.5 py-0.5 text-body-sm font-semibold text-gold">
+                      <span className="shrink-0 rounded-full border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-body-sm font-semibold text-primary">
                         National corp →
                       </span>
                     )}
@@ -178,7 +193,7 @@ export function BudgetBreakdownPanel({
                     )}
                   </span>
                   <div className="text-body-sm tabular-nums text-muted">
-                    {l.perTurn || l.adjustment ? "—" : `${pct.toFixed(1)}%`}
+                    {l.perTurn || l.adjustment ? "n/a" : `${pct.toFixed(1)}%`}
                   </div>
                 </div>
                 <svg
@@ -206,14 +221,18 @@ export function BudgetBreakdownPanel({
                             value={l.rate != null ? `${l.rate.toFixed(1)}%` : "Baseline"}
                           />
                           <Mini label="Tax base" value={l.base != null ? money(l.base) : "N/A"} />
-                          <Mini label="Share of revenue" value={`${pct.toFixed(1)}%`} tone="gold" />
+                          <Mini
+                            label="Share of revenue"
+                            value={`${pct.toFixed(1)}%`}
+                            tone="primary"
+                          />
                         </>
                       ) : (
                         <>
                           <Mini
                             label="Share of spending"
                             value={`${pct.toFixed(1)}%`}
-                            tone="gold"
+                            tone="primary"
                           />
                           <Mini label="Priority" value={priority(pct)} />
                           <Mini
@@ -234,13 +253,13 @@ export function BudgetBreakdownPanel({
                   {l.soeLink && (
                     <Link
                       href={natCorpHref}
-                      className="mt-2.5 flex items-center gap-2.5 rounded-lg border border-gold/40 bg-gold/10 px-3 py-2 transition-colors hover:bg-gold/20"
+                      className="mt-2.5 flex items-center gap-2.5 rounded-lg border border-primary/40 bg-primary/10 px-3 py-2 transition-colors hover:bg-primary/20"
                     >
-                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-gold/50 bg-gold/15 text-body-sm font-bold text-gold">
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-primary/50 bg-primary/15 text-body-sm font-bold text-primary">
                         {corpGlyph}
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block text-body-sm font-semibold text-gold">
+                        <span className="block text-body-sm font-semibold text-primary">
                           Open the national corporation
                         </span>
                         <span className="block text-body-sm text-muted">
@@ -248,7 +267,7 @@ export function BudgetBreakdownPanel({
                         </span>
                       </span>
                       <svg
-                        className="h-4 w-4 shrink-0 text-gold"
+                        className="h-4 w-4 shrink-0 text-primary"
                         viewBox="0 0 20 20"
                         fill="currentColor"
                         aria-hidden
@@ -353,7 +372,11 @@ export function BudgetBreakdownPanel({
                             className="inline-flex items-center gap-1.5 rounded-md border border-card-border bg-card px-2 py-1 text-body-sm"
                           >
                             <span className="text-foreground">{law.title}</span>
-                            {law.cost && <span className="text-gold">{law.cost}</span>}
+                            {law.cost && (
+                              <span className="font-mono tabular-nums text-primary">
+                                {law.cost}
+                              </span>
+                            )}
                             {law.year != null && <span className="text-muted">· {law.year}</span>}
                           </span>
                         ))}
@@ -374,8 +397,8 @@ export function BudgetBreakdownPanel({
                             </span>
                             <div className="flex-1">
                               <Meter
-                                value={(g.amount / (l.grants![0].amount || 1)) * 100}
-                                tone="gold"
+                                value={(g.amount / maxGrantAmount) * 100}
+                                tone="primary"
                                 height={5}
                               />
                             </div>
@@ -392,6 +415,41 @@ export function BudgetBreakdownPanel({
             </div>
           );
         })}
+
+        {hasResidual && (
+          <div className="flex items-center gap-3 py-2 text-body-sm">
+            <span
+              className="h-2.5 w-2.5 shrink-0 rounded-sm"
+              style={{ background: "var(--muted)" }}
+            />
+            <span className="min-w-0 flex-1 text-muted">Other / rounding</span>
+            <div className="shrink-0 pr-6 text-right">
+              <span className="font-mono font-semibold tabular-nums text-foreground">
+                {money(residual)}
+              </span>
+              <div className="tabular-nums text-muted">
+                {total > 0 ? `${((residual / total) * 100).toFixed(1)}%` : "n/a"}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div
+        data-testid={`breakdown-total-${kind}`}
+        className="mt-1 flex items-center justify-between gap-3 border-t-2 border-card-border pt-2.5"
+      >
+        <span className="text-body-sm font-semibold text-foreground">
+          {isRev ? "Total revenue" : "Total spending"}
+        </span>
+        <div className="shrink-0 pr-6 text-right">
+          <span className="font-mono text-body-sm font-bold tabular-nums text-foreground">
+            {money(total)}
+          </span>
+          <div className="font-mono text-body-sm tabular-nums text-muted">
+            {total > 0 ? "100.0%" : "n/a"}
+          </div>
+        </div>
       </div>
     </div>
   );

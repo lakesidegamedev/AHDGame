@@ -1,0 +1,452 @@
+[
+  {
+    "id": "L58",
+    "title": "Labor relations and workplace freedom",
+    "domain": "Economy, work, trade, and fiscal affairs",
+    "scope": "N/R; collective bargaining and workplace representation rules; LTS in US",
+    "ownerCode": "LAB",
+    "primaryMetricIds": ["04", "44"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": ["US", "UK", "JP"]
+    },
+    "leaveToStates": true,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "Sectoral Bargaining Guarantee",
+        "description": "Establish industry-wide collective bargaining, rapid union recognition, and strong strike protections; wage compression rises alongside labor rigidity."
+      },
+      {
+        "position": "center_left",
+        "title": "Workplace Representation Act",
+        "description": "Streamline union elections, protect organizing drives, and expand mediation services for workplace disputes."
+      },
+      {
+        "position": "center",
+        "title": "Balanced Labor Relations Compact",
+        "description": "Maintain secret-ballot union elections, fair bargaining rules, and neutral dispute arbitration."
+      },
+      {
+        "position": "center_right",
+        "title": "Worker Choice and Flexibility Act",
+        "description": "Protect voluntary union membership, expand flexible staffing rules, and trim administrative labor filings."
+      },
+      {
+        "position": "far_right",
+        "title": "Right to Work Charter",
+        "description": "Guarantee open-shop workplaces without mandatory dues and minimize collective bargaining friction; union leverage declines."
+      }
+    ]
+  },
+  {
+    "id": "L59",
+    "title": "Permitting and regulatory streamlining",
+    "domain": "Housing and physical infrastructure",
+    "scope": "N/R; project review timelines and environmental permitting; LTS in US",
+    "ownerCode": "ECO",
+    "primaryMetricIds": ["35", "38", "15"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": ["US", "UK", "JP"]
+    },
+    "leaveToStates": true,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "Precautionary Impact Review Act",
+        "description": "Require comprehensive environmental and community impact reviews before approving major industrial or infrastructure builds."
+      },
+      {
+        "position": "center_left",
+        "title": "Structured Environmental Assessment Act",
+        "description": "Keep thorough pollution and climate screening while funding agency staff to reduce review backlogs."
+      },
+      {
+        "position": "center",
+        "title": "Permitting Timelines Compact",
+        "description": "Pair enforceable environmental standards with consolidated single-agency reviews and clear statutory deadlines."
+      },
+      {
+        "position": "center_right",
+        "title": "Shot-Clock Permitting Reform",
+        "description": "Impose binding approval deadlines, limit duplicative judicial challenges, and speed industrial expansion."
+      },
+      {
+        "position": "far_right",
+        "title": "Fast-Track Permitting Charter",
+        "description": "Grant categorical exemptions and automatic approvals after short review windows, cutting construction costs while loosening environmental screening."
+      }
+    ]
+  },
+  {
+    "id": "L60",
+    "title": "Civil liability and tort reform",
+    "domain": "Safety and justice",
+    "scope": "N/R; civil court remedies, damages caps, and malpractice standards; LTS in US",
+    "ownerCode": "JUS",
+    "primaryMetricIds": ["17", "49", "50"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": ["US", "UK", "JP"]
+    },
+    "leaveToStates": true,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "Consumer Remedies Expansion Act",
+        "description": "Expand class-action standing, strict product liability, and uncapped punitive damages to deter corporate negligence."
+      },
+      {
+        "position": "center_left",
+        "title": "Access to Civil Courts Act",
+        "description": "Restrict forced arbitration clauses and strengthen plaintiff recovery in consumer and medical disputes."
+      },
+      {
+        "position": "center",
+        "title": "Balanced Civil Justice Compact",
+        "description": "Preserve full economic damages and court access while discouraging frivolous filings through proportional fee rules."
+      },
+      {
+        "position": "center_right",
+        "title": "Liability Cap and Arbitration Act",
+        "description": "Cap non-economic damages, support voluntary arbitration, and lower malpractice and commercial insurance costs."
+      },
+      {
+        "position": "far_right",
+        "title": "Comprehensive Tort Reform Act",
+        "description": "Adopt loser-pays rules, strict damage caps, and narrow class-action certification to cut compliance and care overhead."
+      }
+    ]
+  },
+  {
+    "id": "L61",
+    "title": "Small business and occupational licensing",
+    "domain": "Economy, work, trade, and fiscal affairs",
+    "scope": "N/R; trade licensing, startup permits, and small-firm compliance; LTS in US",
+    "ownerCode": "ECO",
+    "primaryMetricIds": ["40", "13", "04"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": ["US", "UK", "JP"]
+    },
+    "leaveToStates": true,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "Accredited Trades Guarantee",
+        "description": "Maintain rigorous mandatory licensing, public trade boards, and apprenticeship hours to uphold service standards and craft wages."
+      },
+      {
+        "position": "center_left",
+        "title": "Quality Standards Licensing Act",
+        "description": "Require accredited training for regulated trades while offering fee waivers for low-income applicants."
+      },
+      {
+        "position": "center",
+        "title": "Proportional Licensing Compact",
+        "description": "Keep strict licensing for health and safety professions while streamlining permits for low-risk small businesses."
+      },
+      {
+        "position": "center_right",
+        "title": "Interstate Credential Portability Act",
+        "description": "Recognize out-of-jurisdiction licenses automatically and convert low-risk licenses into simple registrations."
+      },
+      {
+        "position": "far_right",
+        "title": "Universal License Recognition Act",
+        "description": "Eliminate broad occupational barriers and small-firm filing rules to accelerate entrepreneurship and upward mobility."
+      }
+    ]
+  },
+  {
+    "id": "L62",
+    "title": "AI, data privacy, and technology governance",
+    "domain": "Democratic government and information",
+    "scope": "N/R; algorithmic safety, personal data rights, and digital innovation; LTS in US",
+    "ownerCode": "COM",
+    "primaryMetricIds": ["15", "50", "53"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": ["US", "UK", "JP"]
+    },
+    "leaveToStates": true,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "Algorithmic Safety and Privacy Charter",
+        "description": "Mandate pre-deployment AI safety audits, strict opt-in data privacy, and platform accountability for synthetic disinformation."
+      },
+      {
+        "position": "center_left",
+        "title": "Digital Privacy and Transparency Act",
+        "description": "Enforce personal data deletion rights, algorithmic impact disclosures, and provenance labels for automated media."
+      },
+      {
+        "position": "center",
+        "title": "Trusted Innovation Compact",
+        "description": "Pair baseline consumer privacy safeguards and high-risk AI testing with open research sandboxes."
+      },
+      {
+        "position": "center_right",
+        "title": "Light-Touch Tech Framework",
+        "description": "Rely on sector-specific harm enforcement and voluntary safety benchmarks to avoid slowing commercial deployment."
+      },
+      {
+        "position": "far_right",
+        "title": "Open Technology Innovation Act",
+        "description": "Preempt restrictive AI mandates and keep digital compliance minimal to maximize frontier research and commercialization."
+      }
+    ]
+  },
+  {
+    "id": "L63",
+    "title": "Domestic energy production and permitting",
+    "domain": "Energy, environment, and resilience",
+    "scope": "N/R; resource leasing, pipeline siting, and domestic fuel output; LTS in US",
+    "ownerCode": "ENE",
+    "primaryMetricIds": ["36", "39", "58"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": ["US", "UK", "JP"]
+    },
+    "leaveToStates": true,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "Fossil Extraction Moratorium Act",
+        "description": "Halt new oil, gas, and coal leases on public lands and tighten pipeline permitting to cut emissions and protect habitat."
+      },
+      {
+        "position": "center_left",
+        "title": "Managed Transition Permitting Act",
+        "description": "Raise royalty rates, restrict drilling in sensitive ecosystems, and prioritize clean grid interconnections."
+      },
+      {
+        "position": "center",
+        "title": "Balanced Energy Permitting Compact",
+        "description": "Approve domestic fuel and clean-energy projects under uniform environmental mitigation and siting timelines."
+      },
+      {
+        "position": "center_right",
+        "title": "Expanded Domestic Leasing Act",
+        "description": "Accelerate onshore and offshore leasing, pipeline approvals, and nuclear siting to strengthen fuel supply."
+      },
+      {
+        "position": "far_right",
+        "title": "Domestic Energy Permitting Act",
+        "description": "Open broad public lands and streamlined permits for domestic oil, gas, coal, and nuclear output, lowering energy costs at higher emissions risk."
+      }
+    ]
+  },
+  {
+    "id": "L64",
+    "title": "Housing zoning and rent regulation",
+    "domain": "Housing and physical infrastructure",
+    "scope": "N/R; residential density rules, rent stabilization, and tenant rules; LTS in US",
+    "ownerCode": "HOU",
+    "primaryMetricIds": ["24", "25", "41"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": ["US", "UK", "JP"]
+    },
+    "leaveToStates": true,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "Tenant Stabilization and Rent Cap Act",
+        "description": "Enforce strict rent increase caps, just-cause eviction protections, and inclusionary mandates; tenant displacement drops while private starts slow."
+      },
+      {
+        "position": "center_left",
+        "title": "Anti-Gouging and Inclusionary Act",
+        "description": "Limit extreme annual rent spikes and link multifamily permits to dedicated affordable unit set-asides."
+      },
+      {
+        "position": "center",
+        "title": "Zoning and Stability Compact",
+        "description": "Upzone transit corridors for multifamily housing while funding targeted eviction prevention for vulnerable tenants."
+      },
+      {
+        "position": "center_right",
+        "title": "Multifamily Supply Reform Act",
+        "description": "Preempt restrictive local lot minimums and parking mandates to encourage faster private homebuilding."
+      },
+      {
+        "position": "far_right",
+        "title": "By-Right Density and Zoning Act",
+        "description": "Abolish rent caps and allow dense residential construction by right, expanding housing supply while leaving vulnerable renters exposed."
+      }
+    ]
+  },
+  {
+    "id": "L65",
+    "title": "Corporate governance and capital markets",
+    "domain": "Economy, work, trade, and fiscal affairs",
+    "scope": "N only; securities disclosure, shareholder rules, and capital formation",
+    "ownerCode": "FIN",
+    "primaryMetricIds": ["47", "48", "04"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": []
+    },
+    "leaveToStates": false,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "Corporate Disclosure and Stakeholder Act",
+        "description": "Mandate worker board representation, strict executive-pay ratios, and audited financial and climate disclosures."
+      },
+      {
+        "position": "center_left",
+        "title": "Investor Protection and Audit Act",
+        "description": "Tighten accounting oversight, insider-trading enforcement, and beneficial ownership registries."
+      },
+      {
+        "position": "center",
+        "title": "Capital Integrity Compact",
+        "description": "Maintain transparent public-company reporting and independent audits while offering scaled filings for smaller issuers."
+      },
+      {
+        "position": "center_right",
+        "title": "Public Listing Simplification Act",
+        "description": "Reduce duplicative securities filings, widen private-market access, and streamline initial public offerings."
+      },
+      {
+        "position": "far_right",
+        "title": "Capital Markets Competitiveness Act",
+        "description": "Minimize regulatory compliance overhead for issuers and investors to boost capital formation while relying on anti-fraud enforcement."
+      }
+    ]
+  },
+  {
+    "id": "L66",
+    "title": "Industrial policy and domestic manufacturing",
+    "domain": "Economy, work, trade, and fiscal affairs",
+    "scope": "N/R; strategic supply chains, factory incentives, and industrial capacity; LTS in US",
+    "ownerCode": "ECO",
+    "primaryMetricIds": ["13", "15", "40"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": ["US", "UK", "JP"]
+    },
+    "leaveToStates": true,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "Public Industrial Strategy Act",
+        "description": "Fund targeted domestic manufacturing grants, public supply-chain stakes, and domestic-content workforce requirements."
+      },
+      {
+        "position": "center_left",
+        "title": "Strategic Supply Chain Fund",
+        "description": "Co-finance critical semiconductor, defense, and clean-tech plants paired with regional skills training."
+      },
+      {
+        "position": "center",
+        "title": "Advanced Manufacturing Compact",
+        "description": "Combine modest milestone-based supply-chain grants with broad factory equipment expensing."
+      },
+      {
+        "position": "center_right",
+        "title": "Industrial CapEx Acceleration Act",
+        "description": "Replace discretionary factory subsidies with immediate capital expensing and streamlined site approvals."
+      },
+      {
+        "position": "far_right",
+        "title": "Manufacturing Expensing and Deregulation Act",
+        "description": "Rely on low regulatory friction, full plant expensing, and open market allocation rather than public industrial subsidies."
+      }
+    ]
+  },
+  {
+    "id": "L67",
+    "title": "Public pensions and retirement sustainability",
+    "domain": "Economy, work, trade, and fiscal affairs",
+    "scope": "N/R; public retirement benefit formulas, funding ratios, and pension solvency; LTS in US",
+    "ownerCode": "FIN",
+    "primaryMetricIds": ["03", "42", "49"],
+    "availability": {
+      "national": ["US", "UK", "JP"],
+      "regional": ["US", "UK", "JP"]
+    },
+    "leaveToStates": true,
+    "review": {
+      "legalComponents": "required",
+      "allocation": "required",
+      "outcomeCalibration": "required"
+    },
+    "levels": [
+      {
+        "position": "far_left",
+        "title": "Defined-Benefit Retirement Guarantee",
+        "description": "Expand inflation-indexed defined-benefit public pensions and minimum senior income floors at substantial long-term fiscal cost."
+      },
+      {
+        "position": "center_left",
+        "title": "Retiree Benefit Protection Act",
+        "description": "Preserve defined-benefit formulas and boost low-income retiree supplements while phasing in higher payroll contributions."
+      },
+      {
+        "position": "center",
+        "title": "Retirement Solvency Compact",
+        "description": "Pair a guaranteed base public pension with automatic solvency adjustments and optional matched retirement savings."
+      },
+      {
+        "position": "center_right",
+        "title": "Hybrid Pension Modernization Act",
+        "description": "Transition new public entrants to hybrid defined-contribution plans and enforce mandatory actuarial funding ratios."
+      },
+      {
+        "position": "far_right",
+        "title": "Actuarial Pension Solvency Act",
+        "description": "Move public retirement toward fully funded personal accounts and raise eligibility ages, lowering borrowing spreads and long-run liabilities."
+      }
+    ]
+  }
+]

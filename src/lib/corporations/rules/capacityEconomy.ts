@@ -497,6 +497,8 @@ export interface BuildCostInputs {
    * national), grants a 20%–35% challenger build-cost discount.
    */
   leaderLocalSharePercent?: number;
+  /** Combined federal x state capexBuildCostMult law lever, clamped [0.80, 1.22]. */
+  lawCapexBuildCostMult?: number;
 }
 
 /** Itemized build cost, so UI/tests/NPPs can show WHY a build costs what it does. */
@@ -517,6 +519,8 @@ export interface BuildCostBreakdown {
   acumenMultiplier: number;
   /** Tech-tree build-cost discount multiplier (1 with no tech / tree off). */
   techMultiplier: number;
+  /** Statutory permitting/zoning/expensing build-cost multiplier (1 at neutral law). */
+  lawCapexMultiplier: number;
   /** Host-country price-level multiplier (1 at neutral cost of living, fading out as live BOM ramps in). */
   hostPriceMultiplier: number;
   /** Blended live BOM price multiplier (1 when live BOM ramp is off). */
@@ -648,6 +652,7 @@ export function computeBuildCost(inputs: BuildCostInputs): BuildCostBreakdown {
     liveBomPriceIndex = 1,
     liveBomShare = 0,
     leaderLocalSharePercent,
+    lawCapexBuildCostMult = 1,
   } = inputs;
   const safeUnits = Number.isFinite(units) && units > 0 ? units : 0;
   // Construction and installed-capacity valuation use separate prices.
@@ -732,6 +737,10 @@ export function computeBuildCost(inputs: BuildCostInputs): BuildCostBreakdown {
     nationalSharePercent: nationalShare,
     leaderLocalSharePercent,
   });
+  const lawCapexMultiplier =
+    Number.isFinite(lawCapexBuildCostMult) && lawCapexBuildCostMult > 0
+      ? Math.max(0.8, Math.min(1.22, lawCapexBuildCostMult))
+      : 1;
   const rawMaterialCostAnchor =
     safeUnits *
     unitPriceAnchor *
@@ -742,7 +751,8 @@ export function computeBuildCost(inputs: BuildCostInputs): BuildCostBreakdown {
     foundingMultiplier *
     expansionMultiplier *
     buildPriceScaleMultiplier *
-    challengerDiscountMultiplier;
+    challengerDiscountMultiplier *
+    lawCapexMultiplier;
   const totalAnchor = rawMaterialCostAnchor * dominanceMultiplier * rateMultiplier;
   const materialCostAnchor = Math.min(totalAnchor, rawMaterialCostAnchor);
   const nonMaterialFeesAnchor = Math.max(0, totalAnchor - materialCostAnchor);
@@ -753,6 +763,7 @@ export function computeBuildCost(inputs: BuildCostInputs): BuildCostBreakdown {
     rateMultiplier,
     acumenMultiplier,
     techMultiplier,
+    lawCapexMultiplier,
     hostPriceMultiplier,
     liveBomMultiplier,
     foundingMultiplier,

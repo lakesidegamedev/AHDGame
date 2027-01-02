@@ -34,6 +34,7 @@ import {
   medianFallbackFiscalScale,
   medianFiscalScale,
   nextFiscalScale,
+  sumUniversalTaxReceiptsLocal,
   type FiscalScaleState,
 } from "@/lib/budget/rules/fiscalScale";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
@@ -209,7 +210,15 @@ interface TaxBudget {
   _id: unknown;
   countryId?: string;
   currencyCode?: string;
-  revenue?: { total?: number; domesticCorporateTax?: number; foreignCorporateTax?: number };
+  revenue?: {
+    total?: number;
+    domesticCorporateTax?: number;
+    foreignCorporateTax?: number;
+    automationLevy?: number;
+  };
+  universalTaxReceiptsLocal?: FederalBudget["universalTaxReceiptsLocal"];
+  bankLevyCharterReceiptsLocal?: FederalBudget["bankLevyCharterReceiptsLocal"];
+  automationLevyReceiptsLocal?: number;
   treasuryCashLocal?: number;
 }
 
@@ -228,6 +237,8 @@ export async function collectFiscalTaxes(
     scaleByBudget: ReadonlyMap<string, number>;
     rateByCurrency: ReadonlyMap<string, number>;
     resetTreasuryTargets?: ReadonlyMap<string, ResetTreasuryCashTarget>;
+    fundedTariffsLocalByCountry?: ReadonlyMap<string, number>;
+    playerTaxesLocalByCountry?: ReadonlyMap<string, number>;
   }
 ): Promise<Map<string, number>> {
   const collected = new Map<string, number>();
@@ -283,7 +294,15 @@ export async function collectFiscalTaxes(
     const prior = priorById.get(key);
     if (!prior && !(typeof rate === "number" && Number.isFinite(rate) && rate > 0)) return [];
     const tax = fiscalTaxCollection({
-      bookRevenuePerTurn: bookNonCorporateRevenuePerTurn(budget.revenue),
+      bookRevenuePerTurn: bookNonCorporateRevenuePerTurn(budget.revenue, {
+        corporateUniversalTaxesLocal: sumUniversalTaxReceiptsLocal(
+          budget.universalTaxReceiptsLocal
+        ),
+        bankLevyCharterLocal: budget.bankLevyCharterReceiptsLocal?.receiptsLocal,
+        automationLevyLocal: budget.automationLevyReceiptsLocal,
+        fundedTariffsLocal: input.fundedTariffsLocalByCountry?.get(countryId),
+        playerIncomeAndCapitalGainsLocal: input.playerTaxesLocalByCountry?.get(countryId),
+      }),
       scale: input.scaleByBudget.get(budgetId),
       payers: (walletsByCountry.get(countryId) ?? [])
         .filter((w) => w.currency === currency)

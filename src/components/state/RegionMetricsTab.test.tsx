@@ -96,8 +96,9 @@ describe("RegionMetricsTab", () => {
       render(<RegionMetricsTab countryId="US" regionId="PA" regionName="Pennsylvania" />);
       expect(screen.getByRole("alert")).toHaveProperty(
         "textContent",
-        expect.stringContaining("Legacy metrics were not loaded")
+        expect.stringContaining("temporarily unavailable")
       );
+      expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
     } finally {
       flags.resetV2Countries = previous;
     }

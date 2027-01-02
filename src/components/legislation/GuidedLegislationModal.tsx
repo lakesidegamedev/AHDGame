@@ -46,6 +46,7 @@ import { useWorldFlags } from "@/hooks/useWorldFlags";
 import { getSeedCurrencyCode } from "@/lib/currency/rules/seedCurrencyCode";
 import { useCountryFiscalBaseline } from "./useCountryFiscalBaseline";
 import { calculateLiveFiscalImpactPreview } from "@/lib/legislature/rules/fiscalImpactPreview";
+import { SUBSIDY_MARGIN_BONUS } from "@/lib/subsidies/rules/subsidyCost";
 
 interface CatalogOption {
   option: { choice: LawChoice; annualAllocation: number };
@@ -149,7 +150,7 @@ const SUBSIDY_ACTIONS: { action: SubsidyAction; title: string; description: stri
   {
     action: "subsidy",
     title: "Grant a subsidy",
-    description: "Qualifying companies earn a +7.5% profit margin, paid from the budget.",
+    description: `Qualifying companies earn a +${SUBSIDY_MARGIN_BONUS}% profit margin, paid from the budget.`,
   },
   {
     action: "end_subsidy",

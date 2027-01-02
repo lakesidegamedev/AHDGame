@@ -55,7 +55,7 @@ import { getBankId } from "@/lib/centralBank/helpers";
 import { loadBankingPolicy } from "@/lib/banking/policy";
 import { processBankTreasuryTurn } from "@/lib/banking/bankTreasury";
 import { sweepCharteredBankLevy } from "./bankingLevySweep";
-import { universalTaxesEnabled } from "@/lib/appropriations/runtimeScope";
+import { universalTaxesEnabled } from "@/lib/budget/taxSuiteFlag";
 
 import { recoverBankingSettlements } from "@/lib/banking/recovery";
 

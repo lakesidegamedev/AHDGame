@@ -48,6 +48,10 @@ import {
   stateWelfareTransferFunding,
   type StateWelfareTransferRow,
 } from "@/lib/market/producerMarket/welfareTransferRules";
+import {
+  buildWorkingHouseholdDemandMultiplierByState,
+  resolveHealthcareUninsuredPct,
+} from "@/lib/market/producerMarket/rules/minimumWageDemandRules";
 import type { CorporationLookups } from "./types";
 
 const CONSUMER_GOODS = Object.keys(CONSUMER_ECONOMY_BASKET) as CommodityType[];
@@ -427,8 +431,13 @@ export function buildConsumerEconomyOverlay(input: {
         const rate = fxRateForCountry(lookups, countryId);
         const rawStateHealth = lookups.stateHealthcareSpendingByState?.get(stateId) ?? 0;
         const population = s.population ?? lookups.statePopulationByState?.get(stateId) ?? 0;
-        const uninsuredRatePct =
-          lookups.stateMetricsByState?.get(stateId)?.healthcare?.uninsuredRate?.value;
+        const uninsuredRatePct = resolveHealthcareUninsuredPct({
+          resetCoverageRate: lookups.resetMetricConsumerSignalsByState?.get(stateId)?.coverageRate,
+          politicalUniversalCare:
+            lookups.politicalBoardByState?.get(stateId)?.["health.universalCare"],
+          legacyUninsuredRatePct:
+            lookups.stateMetricsByState?.get(stateId)?.healthcare?.uninsuredRate?.value,
+        });
         return {
           stateId,
           countryId,
@@ -632,6 +641,7 @@ export function buildTieredHouseholdOverlay(input: {
   enableIncomeTiers?: boolean;
   enableBankDeposits?: boolean;
   wholeUnits?: boolean;
+  minWageRatioByCountry?: ReadonlyMap<string, number>;
 }): {
   tieredHouseholdSpecs: HouseholdSpec[];
   tieredHouseholdPlans: TieredHouseholdPlanResult[];
@@ -647,6 +657,23 @@ export function buildTieredHouseholdOverlay(input: {
   const inflByCountry = inflationByCountry(lookups);
   const expInflByCountry = expectedInflationByCountry(lookups);
   const consumerExpectationsEnabled = lookups.consumerInflationExpectationsEnabled === true;
+  const legacyUninsuredByState = new Map<string, number | undefined>();
+  for (const w of input.householdWallets.values()) {
+    legacyUninsuredByState.set(
+      w.stateId,
+      lookups.stateMetricsByState?.get(w.stateId)?.healthcare?.uninsuredRate?.value
+    );
+  }
+  const workingDemandMultByState = buildWorkingHouseholdDemandMultiplierByState({
+    states: [...input.householdWallets.values()],
+    minWageRatioByCountry: input.minWageRatioByCountry,
+    minWageRatioByState: lookups.minWageRatioByState,
+    lawLeversByCountry: lookups.lawLeversByCountry,
+    lawLeversByState: lookups.lawLeversByState,
+    resetSignalsByState: lookups.resetMetricConsumerSignalsByState,
+    politicalBoardByState: lookups.politicalBoardByState,
+    legacyUninsuredByState,
+  });
   const tieredHouseholdSpecs: HouseholdSpec[] = [];
   const tieredHouseholdPlans: TieredHouseholdPlanResult[] = [];
   const householdBankTransfers: HouseholdBankTransferRow[] = [];
@@ -700,6 +727,7 @@ export function buildTieredHouseholdOverlay(input: {
       climateEnergyDemand: energyDemand,
       mobilityWeights: input.mobilityWeightsByState?.get(w.stateId),
       demandCurveIncomeIndex: input.incomeIndexByState?.get(w.stateId),
+      workingHouseholdDemandMultiplier: workingDemandMultByState.get(w.stateId),
       useDemandCurve: input.useDemandCurve,
       priceHeadroom: input.priceHeadroom ?? DEFAULT_HOUSEHOLD_PRICE_HEADROOM,
       wholeUnits: input.wholeUnits,

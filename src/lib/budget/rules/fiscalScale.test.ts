@@ -179,6 +179,44 @@ describe("stage 2: tax and spend", () => {
     expect(tax.collectedLocal).toBeCloseTo(90);
   });
 
+  it("subtracts corporate universal taxes, bank levy, funded tariffs, automation levy, and player receipts without double-draining households", async () => {
+    const { bookNonCorporateRevenuePerTurn, sumUniversalTaxReceiptsLocal } =
+      await import("./fiscalScale");
+    const corpUniversal = sumUniversalTaxReceiptsLocal({
+      carbonTax: { receiptsLocal: 100 },
+      exciseDuty: { receiptsLocal: 50 },
+    });
+    expect(corpUniversal).toBe(150);
+
+    // Annual total 48,000 (= 1,000/turn) minus 4,800 corp (= 100/turn)
+    // minus 150 corp universal - 50 bank levy - 100 funded tariffs
+    // - 80 player income/CG - 20 automation levy = 500/turn remaining.
+    const netPerTurn = bookNonCorporateRevenuePerTurn(
+      {
+        total: 48_000,
+        domesticCorporateTax: 4_800,
+        foreignCorporateTax: 0,
+        automationLevy: 960,
+      },
+      {
+        corporateUniversalTaxesLocal: corpUniversal,
+        bankLevyCharterLocal: 50,
+        fundedTariffsLocal: 100,
+        playerIncomeAndCapitalGainsLocal: 80,
+        automationLevyLocal: 20,
+      }
+    );
+    expect(netPerTurn).toBeCloseTo(500, 6);
+
+    // Clamps cleanly at 0 when already-remitted receipts exceed book total.
+    expect(
+      bookNonCorporateRevenuePerTurn(
+        { total: 4_800, domesticCorporateTax: 0, foreignCorporateTax: 0 },
+        { corporateUniversalTaxesLocal: 500 }
+      )
+    ).toBe(0);
+  });
+
   it("never takes more than the household share cap, and nothing without a scale", async () => {
     const { fiscalTaxCollection, FISCAL_TAX_MAX_HOUSEHOLD_SHARE } = await import("./fiscalScale");
     const capped = fiscalTaxCollection({

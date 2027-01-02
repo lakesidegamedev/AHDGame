@@ -211,6 +211,51 @@ describe("processFiscalBaseGrowth", () => {
     expect(out.countriesProcessed).toBe(1);
   });
 
+  it("grows excisableGoods, extractionValue, and estateValue and refreshes state revenue and surplus", async () => {
+    db.collectionMocks.stateBudgets!.find = vi.fn().mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([
+        {
+          _id: "CA",
+          countryId: "US",
+          stateGdp: 1_000,
+          taxBases: {
+            ...STATE_BASES,
+            excisableGoods: 80,
+            extractionValue: 25,
+            estateValue: 18,
+          },
+          taxRates: {
+            incomeTax: 6,
+            salesTax: 7,
+            domesticCorporateTax: 8,
+            foreignCorporateTax: 8,
+            propertyTax: 1,
+            exciseTax: 8,
+            severanceTax: 2,
+            estateTax: 5,
+          },
+          revenue: { federalGrants: 10, other: 2, resourceRoyalties: 1, total: 0 },
+          spending: { byCategory: { education: 20 }, total: 20 },
+        },
+      ]),
+    });
+
+    const { processFiscalBaseGrowth } = await import("./fiscalBaseGrowth");
+    await processFiscalBaseGrowth(1);
+
+    const stateSet =
+      db.collectionMocks.stateBudgets!.bulkWrite.mock.calls[0]?.[0]?.[0]?.updateOne?.update?.$set;
+    expect(stateSet.taxBases.excisableGoods).toBeGreaterThan(80);
+    expect(stateSet.taxBases.extractionValue).toBeGreaterThan(25);
+    expect(stateSet.taxBases.estateValue).toBeGreaterThan(18);
+    expect(stateSet.revenue).toBeDefined();
+    expect(stateSet.revenue.capitalGainsTax).toBeGreaterThan(0);
+    expect(stateSet.revenue.exciseTax).toBeGreaterThan(0);
+    expect(stateSet.revenue.severanceTax).toBeGreaterThan(0);
+    expect(stateSet.revenue.estateTax).toBeGreaterThan(0);
+    expect(stateSet.surplus).toBeCloseTo(stateSet.revenue.total - 20, 6);
+  });
+
   it("leaves wage growth on the national rate and reads no plants while the labour stage is off", async () => {
     db.collection("corporateSectors");
     const { processFiscalBaseGrowth } = await import("./fiscalBaseGrowth");

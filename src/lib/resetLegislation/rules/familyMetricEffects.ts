@@ -26,6 +26,7 @@ export interface FamilyMetricEffect {
 export interface FamilyResponseProfile {
   familyId: string;
   primaryResponse: readonly number[];
+  perMetricResponses?: Readonly<Record<string, readonly number[] | undefined>>;
   linkedResponses?: Readonly<Record<string, readonly number[] | undefined>>;
 }
 
@@ -46,16 +47,24 @@ export function familyMetricEffects(
   const index = (LAW_POSITIONS as readonly string[]).indexOf(choice);
   const response = index >= 0 ? profile?.primaryResponse[index] : undefined;
   if (!profile || response === undefined || !Number.isFinite(response)) return null;
-  const effects = family.primaryMetricIds.map((metricId) => ({
-    metricId,
-    favorableNormalizedPoints: response,
-  }));
-  for (const [metricId, responses] of Object.entries(profile.linkedResponses ?? {})) {
-    const linked = responses?.[index];
-    if (linked !== undefined && Number.isFinite(linked))
-      effects.push({ metricId, favorableNormalizedPoints: linked });
+  const seen = new Set<string>();
+  const effects: FamilyMetricEffect[] = [];
+  for (const metricId of family.primaryMetricIds) {
+    if (seen.has(metricId)) continue;
+    const dedicated = profile.perMetricResponses?.[metricId]?.[index];
+    const points = dedicated !== undefined && Number.isFinite(dedicated) ? dedicated : response;
+    seen.add(metricId);
+    effects.push({ metricId, favorableNormalizedPoints: points });
   }
-  return effects;
+  for (const [metricId, responses] of Object.entries(profile.linkedResponses ?? {})) {
+    if (seen.has(metricId)) continue;
+    const linked = responses?.[index];
+    if (linked !== undefined && Number.isFinite(linked)) {
+      seen.add(metricId);
+      effects.push({ metricId, favorableNormalizedPoints: linked });
+    }
+  }
+  return effects.length > 0 ? effects : null;
 }
 
 /** Every metric a family moves: the ones it lists, then the separately authored ones. */

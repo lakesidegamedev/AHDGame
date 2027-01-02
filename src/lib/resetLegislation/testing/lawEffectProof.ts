@@ -115,8 +115,15 @@ export function unprovenFamilySteps(
       moved >= rule.minStep - 1e-9 ? [] : [`${family.id}:${i}-${i + 1}`]
     );
   }
+  const perMetric = profile?.perMetricResponses ?? {};
+  const sharedPrimaryIds = family.primaryMetricIds.filter((id) => perMetric[id] === undefined);
   const candidates = [
-    pressureStepPoints(family.primaryMetricIds, profile?.primaryResponse ?? []),
+    ...(sharedPrimaryIds.length > 0
+      ? [pressureStepPoints(sharedPrimaryIds, profile?.primaryResponse ?? [])]
+      : []),
+    ...family.primaryMetricIds
+      .filter((id) => perMetric[id] !== undefined)
+      .map((id) => pressureStepPoints([id], perMetric[id] ?? [])),
     ...Object.entries(profile?.linkedResponses ?? {}).map(([metricId, response]) =>
       pressureStepPoints([metricId], response ?? [])
     ),

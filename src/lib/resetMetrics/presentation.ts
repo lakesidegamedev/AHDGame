@@ -2,64 +2,125 @@ import type { PrimaryMetricDefinition } from "./catalog";
 import type { ObservationStatus } from "./rules/openingObservation";
 
 const PLAYER_DESCRIPTIONS: Readonly<Record<string, string>> = {
-  "01": "The share of people in the labor force who are looking for work. Hiring, layoffs, available jobs, and the ease of matching workers with employers all shape this rate.",
-  "02": "Household income adjusted for the consumer basket. Reference-complete household owners use equivalised disposable resources after taxes and paid cash transfers. Legacy calculations use modeled gross household income; the data note identifies the active definition.",
-  "03": "Reference-complete household owners measure people below half the national median equivalised disposable income. Countries without complete inputs keep their existing modeled poverty estimate. The data note identifies the active definition; neither is a household survey.",
-  "04": "Income inequality within and between regions. Reference-complete household owners use their shared disposable-income distribution; legacy calculations use fitted distributions. National Ginis are not averages of regional Ginis. This is not a household survey.",
-  "05": "The annual change in inflation-adjusted national output. A sustained trend matters more than a brief rebound after a downturn.",
-  "06": "Growth in modeled real output per modeled hour worked over 48 turns. Hours use current background and corporate employment with a fixed country hours assumption. While a full window is collected, the data note identifies the legacy research, skills and infrastructure estimate.",
-  "07": "The annual rate of consumer-price change from the game's price process. The number is inflation, not a separate volatility score; history shows how it changes. Deflation or rapidly rising prices can both cause harm.",
-  "08": "Annualized cleared-commodity exports less imports as a share of national GDP. Services and other unmodeled trade are excluded; regions show their country's balance rather than an invented regional allocation.",
-  "09": "The government's revenue minus spending and interest costs as a share of the economy. Positive values are surpluses and negative values are deficits.",
-  "10": "Total public debt compared with annual economic output. Interest costs, repayment dates, growth, and the government's fiscal balance determine how burdensome that debt becomes.",
-  "11": "The share of each student cohort that completes secondary education. Attendance, school capacity, teachers, and dropout prevention influence the result.",
-  "12": "How well students master the knowledge and skills expected at the end of secondary education. Country-specific examinations are translated into a comparable 1991-era index.",
-  "13": "The practical skills available across the working-age population. Literacy, vocational education, apprenticeships, retraining, and employer skill shortages contribute to it.",
-  "14": "The share of eligible young adults enrolled in university or comparable higher education. Affordability, admissions, completion prospects, and available places all matter.",
-  "15": "The country's ability to perform useful research and turn it into knowledge, technology, and productive activity. Researchers, laboratories, quality, and institutional capacity are considered together.",
-  "16": "The share of people who are both enrolled in health coverage and able to reach real medical services. Formal eligibility alone is not enough when providers are unavailable.",
-  "17": "How affordable medical care is for ordinary households after premiums, fees, medicine costs, and income are considered.",
-  "18": "How long patients wait for needed treatment. Staffing, beds, clinics, referrals, and accumulated backlogs determine the delay.",
-  "19": "Deaths that timely and effective health care could reasonably have prevented. Primary care, treatment access, and chronic-disease management are major drivers.",
-  "20": "A modeled period life table using the cohort engine's current age-specific mortality, including pandemic excess deaths. The national figure pools deaths and exposures at each age before recalculating the life table; it is not an average of regional life expectancies.",
-  "21": "How readily people can obtain appropriate mental-health care. Provider capacity, waiting times, geographic reach, and unmet need all contribute.",
-  "22": "The safety, availability, and quality of care for older people. Staffing, service capacity, family burden, and population aging affect the result.",
-  "23": "The country's ability to detect and respond to public-health emergencies. It reflects trained staff, laboratories, surveillance, stockpiles, exercises, and regional coverage.",
-  "24": "Reference-complete housing owners compare net housing payments with disposable resources. Landlord-paid assistance reduces costs, while cash benefits are counted in income only. Countries without complete sources retain their existing housing-burden estimate; the data note identifies the active definition.",
-  "25": "The annual growth of the usable housing stock. Completed homes matter most, while permits, construction capacity, vacancies, and land availability shape future supply.",
-  "26": "The condition and safety of roads and bridges. Maintenance backlogs, completed repairs, pavement quality, and structural risks are reflected in the score.",
-  "27": "How many people can reach useful public transport and rely on it. Coverage, frequency, reliability, travel time, and ridership all matter.",
-  "28": "The share of households with affordable, reliable communications access appropriate to the era. Rural coverage, speed, uptime, and price are included.",
-  "29": "How reliably households receive safe drinking water. Treatment compliance, contamination, outages, and aging infrastructure determine the score.",
-  "30": "The share of time electricity service remains available. Generation reserves, transmission capacity, maintenance, and outages all affect reliability.",
-  "31": "Reported violent offenses per 100,000 residents. The measure combines comparable violent-crime categories while preserving regional differences.",
-  "32": "Reported property and other nonviolent offenses per 100,000 residents. It is kept separate from violent crime so the two trends remain visible.",
-  "33": "The number of incarcerated people per 100,000 residents. Sentencing, detention, diversion, crime, and prison capacity can all change it, so there is no universally ideal maximum or minimum.",
-  "34": "The share of released people who reoffend within the tracked period. Rehabilitation, employment, housing, and support after release influence the result.",
-  "35": "The quality of the air people actually breathe. Industrial and transport pollution, weather, and population exposure are combined into the score.",
-  "36": "Annual greenhouse-gas emissions per resident. Power generation, transport, industry, agriculture, and imported emissions all contribute.",
-  "37": "The share of electricity generated from renewable sources. Installed capacity, storage, curtailment, and actual generation determine the result.",
-  "38": "How well communities can withstand and recover from climate and natural disasters. Hazard exposure, protective works, preparedness, and response capacity are considered together.",
-  "39": "The share of land under effective habitat protection. The condition and management of protected areas matter alongside their acreage.",
-  "40": "How much opportunity people have to improve their economic position across their lives and between generations. Education, regional opportunity, and access to work all contribute.",
-  "41": "The number of people without stable housing per 10,000 residents. It includes sheltered and unsheltered homelessness under each country's consistent definition.",
-  "42": "The share of households that cannot reliably obtain enough nutritious food. Food prices, household income, benefits, and local access shape the rate.",
-  "43": "The strength of trust and cooperation across social groups and communities. Inclusion, segregation, unrest, and regional differences influence it.",
-  "44": "Participation in community life outside elections, including volunteering, local groups, associations, and civic activity.",
-  "45": "How equally people of different genders can access work, earnings, education, safety, and public representation.",
-  "46": "How successfully newcomers can participate in work and community life. Language access, housing, legal protection, opportunity, and belonging all matter.",
-  "47": "How easily the public can understand and scrutinize government. Disclosure, audits, information access, and publication of budgets and decisions contribute to it.",
-  "48": "The risk that public power is used for private gain. Procurement problems, audit findings, enforcement, and verified cases inform the score; improved detection can initially reveal more misconduct.",
-  "49": "Public confidence that institutions are competent, fair, and credible. Services, scandals, fiscal management, and rights protections shape it over time.",
-  "50": "The strength of due process, privacy, protest, and speech protections in both law and practice.",
-  "51": "The share of eligible voters who participate in an election. Registration, ballot access, competitiveness, and public engagement affect turnout.",
-  "52": "The ability of journalists and news organizations to report independently and safely, without censorship or improper control.",
-  "53": "How exposed the public is to false or deliberately misleading information. Media literacy, polarization, trust, and distribution channels all influence the score.",
-  "54": "The annual change in population after births, deaths, international migration, and movement between regions are counted.",
-  "55": "The average number of children a woman would have under current age-specific birth rates. Family costs, housing, work, care access, and household formation can influence it.",
-  "56": "The number of children and older residents for every 100 working-age residents. It indicates the demographic load carried by the potential workforce.",
-  "57": "The armed forces' ability to deploy and sustain capable units. Training, personnel, equipment availability, maintenance, logistics, and funding all matter.",
-  "58": "The country's exposure to fuel-supply disruption. Import dependence, reserves, source diversity, storage, and emergency supply determine the risk band.",
+  "01": "The share of working-age people actively looking for a job. Hiring, layoffs, open roles, and how quickly workers find matches all move this rate.",
+  "02": "How much a typical household's annual income can actually buy after adjusting for local consumer prices. Higher purchasing power means families can afford more goods and services.",
+  "03": "The share of residents struggling to afford basic needs relative to typical national living standards. Jobs, wages, living costs, and household relief programs drive this rate.",
+  "04": "How unevenly income is spread across households and regions on a 0 to 100 Gini scale. Lower scores mean a more equal distribution; higher scores mean a wider gap between top and bottom earners.",
+  "05": "The annual pace at which the real economy is expanding or shrinking after stripping out inflation. Steady growth matters more than a short rebound after a downturn.",
+  "06": "Annual growth in real economic output produced per hour worked. Better workforce skills, modern equipment, research, and reliable infrastructure raise productivity over time.",
+  "07": "The annual pace of consumer price inflation across the economy. Low, steady inflation keeps prices predictable, while runaway inflation or falling prices both hurt households and businesses.",
+  "08": "Annual commodity exports minus imports as a share of national GDP. Positive numbers mean a trade surplus; negative numbers mean the country imports more goods than it exports.",
+  "09": "Government revenue minus total spending and debt interest as a share of GDP. Positive values indicate a budget surplus, while negative values indicate a deficit.",
+  "10": "Total public debt compared with one year of national economic output. Interest rates, economic growth, and annual deficits determine how heavy this debt is to carry.",
+  "11": "The share of students who finish high school or equivalent secondary education. School funding, teacher numbers, attendance, and dropout support shape this rate.",
+  "12": "How well students master core subjects by the end of secondary school, shown on a comparable national index. Higher scores reflect stronger classroom results.",
+  "13": "The practical job skills available across working-age adults, from literacy to trades and technical training. Apprenticeships, retraining, and vocational schools build this score.",
+  "14": "The share of eligible young adults enrolled in universities, colleges, or higher technical training. Tuition costs, available seats, and student aid drive enrollment.",
+  "15": "How well the country conducts useful research and turns discoveries into new technology and industry. Skilled researchers, labs, funding, and universities all contribute.",
+  "16": "The share of residents who have health coverage and can actually reach local doctors and clinics. Paper eligibility alone does not count when providers are missing.",
+  "17": "How easily ordinary households can pay for medical care after premiums, fees, and medicine costs. Higher scores mean fewer families skip care or face medical debt.",
+  "18": "How long patients wait to receive needed medical treatment. Doctor and nurse staffing, hospital beds, clinic capacity, and referral backlogs drive wait times.",
+  "19": "Annual deaths per 100,000 residents that timely, effective medical care could have avoided. Strong primary care, faster treatment, and chronic disease management bring this down.",
+  "20": "Average years a newborn is expected to live given current age-by-age health and mortality rates. Health care, safety, living standards, and major health crises all move it over time.",
+  "21": "How easily residents can get timely mental-health care when they need it. Specialist staffing, local clinics, wait times, and community programs shape this score.",
+  "22": "The safety, availability, and quality of care for older residents. Care staffing, facility capacity, funding, and an aging population all affect how well seniors are supported.",
+  "23": "How ready the country is to detect and contain disease outbreaks and health emergencies. Trained staff, labs, disease monitoring, and emergency stockpiles build readiness.",
+  "24": "How heavy housing costs are relative to household income, including rent, mortgages, and housing aid. Lower values mean families spend less of their paycheck just keeping a roof over their heads.",
+  "25": "Annual growth in completed, usable homes across the country or region. New construction, building permits, available land, and construction capacity drive supply.",
+  "26": "The safety and physical quality of highways, local roads, and bridges. Ongoing maintenance, completed repairs, and tackling backlogs raise this score.",
+  "27": "How many residents can easily reach reliable public transport for daily travel. Route coverage, service frequency, travel times, and upkeep all matter.",
+  "28": "The share of households with affordable, reliable communications access for the era. Network reach, rural coverage, uptime, and service prices determine the score.",
+  "29": "How reliably households receive clean, safe drinking water. Treatment standards, pipe upkeep, contamination control, and outage prevention determine this score.",
+  "30": "The share of time electricity stays on without blackouts or grid failures. Power reserves, transmission lines, and routine grid maintenance keep power steady.",
+  "31": "Reported violent offenses per 100,000 residents. Policing effectiveness, economic conditions, and local safety programs influence this rate.",
+  "32": "Reported property and other nonviolent offenses per 100,000 residents. Tracking it separately from violent crime keeps theft and fraud trends clear.",
+  "33": "The number of people held in prison or jail per 100,000 residents. Crime levels, sentencing rules, diversion programs, and prison capacity all shape this number.",
+  "34": "The share of released prisoners who reoffend within the tracked follow-up window. Job training, housing stability, and rehabilitation programs help lower repeat offenses.",
+  "35": "How clean the air is where residents actually live and breathe. Industrial emissions, traffic pollution, weather, and clean-air enforcement drive this score.",
+  "36": "Annual greenhouse-gas emissions per resident across power, transport, industry, agriculture, and traded goods. Lower emissions reflect a cleaner energy and industrial mix.",
+  "37": "The share of electricity generated from renewable sources like wind, solar, and hydro. Clean-power capacity, grid storage, and actual generation determine this share.",
+  "38": "How well communities withstand and recover from floods, storms, and natural disasters. Protective infrastructure, local preparedness, and emergency response build resilience.",
+  "39": "The share of land under effective habitat and wildlife protection. Both the amount of protected land and how well it is managed count toward the score.",
+  "40": "How much chance residents have to move up the economic ladder over their lives and across generations. Strong schools, fair job access, and regional opportunity lift mobility.",
+  "41": "Residents without stable housing per 10,000 people, counting both sheltered and unsheltered individuals. High rents, weak safety nets, and low shelter capacity drive this rate up.",
+  "42": "The share of households that struggle to afford enough nutritious food. Grocery prices, household earnings, nutrition aid, and local store access shape this rate.",
+  "43": "How strongly different communities and groups trust and cooperate with each other. Fair opportunity, local inclusion, and low civil unrest strengthen cohesion.",
+  "44": "How actively residents join community life outside elections through volunteering, clubs, and local groups. High civic activity reflects strong neighborhood engagement.",
+  "45": "How equally people of all genders can access jobs, pay, education, safety, and public office. Smaller gaps in earnings and leadership raise this score.",
+  "46": "How well immigrants and newcomers can find work, housing, language support, and community belonging. Clear legal rights and local services help newcomers contribute quickly.",
+  "47": "How clearly the public can inspect budgets, contracts, and government decisions. Open disclosure, independent audits, and public records access build transparency.",
+  "48": "The risk that public office is abused for private gain. Weak oversight and shady procurement raise risk, while tougher audits can briefly uncover more cases before driving corruption down.",
+  "49": "Public confidence that government institutions are competent, fair, and credible. Reliable public services, clean governance, and sound finances build trust over time.",
+  "50": "How strongly due process, privacy, free speech, and peaceful protest are protected in both law and daily practice. Independent courts and accountable policing uphold these rights.",
+  "51": "The share of eligible citizens who cast a ballot in an election. Easy registration, ballot access, competitive races, and public enthusiasm drive turnout.",
+  "52": "How freely journalists and news outlets can report without censorship, intimidation, or political interference. Strong legal protections and independent ownership keep the press free.",
+  "53": "How heavily the public is exposed to false or deliberately misleading information. Media literacy, independent reporting, and lower polarization help limit its reach.",
+  "54": "The annual pace at which population is growing or shrinking after counting births, deaths, and migration. Both rapid growth and steady decline carry economic tradeoffs.",
+  "55": "The average number of children a woman is expected to have at current birth rates. Childcare access, housing costs, family support, and work balance shape family size.",
+  "56": "The number of children and retirees for every 100 working-age adults. A higher number means a smaller workforce is supporting more dependents through taxes and care.",
+  "57": "How quickly the armed forces can deploy and sustain capable units. Training, staffing, equipment upkeep, logistics, and steady defense funding determine readiness.",
+  "58": "How well the country is protected against fuel-supply shocks and import cutoffs. Domestic output, strategic reserves, diverse suppliers, and storage lower supply risk.",
+};
+
+const WORLD_IMPACT_SUMMARIES: Readonly<Record<string, string>> = {
+  "01": "Affects tax revenue, consumer spending, inflation, and voter approval.",
+  "02": "Drives household retail demand, living standards, and voter mood.",
+  "03": "Increases welfare demand, lowers consumer spending, and weighs on public trust.",
+  "04": "Shapes consumer spending mix, social cohesion, and political polarization.",
+  "05": "Drives business expansion, tax revenue, job creation, and credit confidence.",
+  "06": "Lifts long-term wages, corporate margins, and sustainable economic growth.",
+  "07": "Affects household purchasing power, central bank interest rates, and business costs.",
+  "08": "Influences currency strength, domestic manufacturing demand, and trade sensitivity.",
+  "09": "Determines borrowing needs, sovereign bond yields, and fiscal flexibility.",
+  "10": "Affects interest costs, national credit rating, and room for future spending.",
+  "11": "Shapes future workforce skill levels, youth employment, and long-term earnings.",
+  "12": "Builds long-term worker productivity and competitiveness in skilled industries.",
+  "13": "Boosts company productivity, high-skill margins, and economic growth.",
+  "14": "Expands the pool of specialists for tech, finance, health, and research sectors.",
+  "15": "Accelerates productivity growth, high-tech output, and industrial competitiveness.",
+  "16": "Broader coverage lowers household medical costs and frees up consumer spending.",
+  "17": "Protects family budgets from medical shocks and supports steady household spending.",
+  "18": "Longer waits hurt workforce attendance, preventable mortality, and public satisfaction.",
+  "19": "Lower preventable deaths improve life expectancy, workforce health, and public trust.",
+  "20": "Shapes long-term population size, pension costs, and elder-care demand.",
+  "21": "Supports worker productivity, family stability, and community wellbeing.",
+  "22": "Reduces strain on working families and supports public confidence in social services.",
+  "23": "Limits economic and human damage during epidemics and public-health crises.",
+  "24": "High housing costs reduce household spending on other goods and slow state growth.",
+  "25": "New homes ease rent and mortgage pressure and support construction employment.",
+  "26": "Better roads lower freight and shipping costs across the state.",
+  "27": "Connects more workers to jobs and boosts urban commercial activity.",
+  "28": "Supports modern business operations, remote commerce, and service-sector growth.",
+  "29": "Protects public health, lowers medical strain, and supports local livability.",
+  "30": "Reliable power protects factory output and prevents grid crises.",
+  "31": "Lower crime supports retail foot traffic, property values, and business margins.",
+  "32": "Lower property crime protects business margins, insurance costs, and local investment.",
+  "33": "Affects justice budgets, workforce participation, and local community stability.",
+  "34": "Lower repeat offending cuts future crime rates and long-term justice costs.",
+  "35": "Cleaner air lowers health costs, boosts worker attendance, and raises quality of life.",
+  "36": "Shapes energy transition pressure, environmental standing, and climate risk.",
+  "37": "Reduces fuel-import exposure and lowers long-term carbon emissions.",
+  "38": "Reduces storm and disaster losses to homes, roads, factories, and public budgets.",
+  "39": "Preserves ecosystems and balances conservation goals against land development.",
+  "40": "Sustains workforce ambition, entrepreneurship, and long-term social stability.",
+  "41": "Raises emergency service costs and reflects severe housing or income distress.",
+  "42": "Hurts health and school outcomes and signals household budget stress.",
+  "43": "Lowers unrest risk and helps governments pass reforms with broader public backing.",
+  "44": "Strengthens local resilience, community trust, and democratic engagement.",
+  "45": "Broadens labor-force participation, household income, and talent across industries.",
+  "46": "Helps fill labor shortages, expands the tax base, and strengthens community cohesion.",
+  "47": "Deters corruption, improves public trust, and boosts investor confidence.",
+  "48": "Drains public budgets, distorts contracts, and erodes business and voter trust.",
+  "49": "Shapes voter approval, civic stability, and public patience during hard reforms.",
+  "50": "Anchors democratic health, institutional credibility, and public confidence.",
+  "51": "Reflects voter engagement and shapes how representative election results are.",
+  "52": "Supports public accountability, democratic health, and lower corruption risk.",
+  "53": "High exposure fuels polarization, weakens public trust, and complicates crisis response.",
+  "54": "Drives long-term consumer market size, labor supply, and housing demand.",
+  "55": "Shapes future school demand, workforce growth, and long-run aging trends.",
+  "56": "Higher dependency raises pension and healthcare spending per working taxpayer.",
+  "57": "Shows armed-forces deployment readiness and boosts defense confidence.",
+  "58": "Cushions energy-price shocks and supports industrial margins.",
 };
 
 const OWNER_LABELS: Readonly<Record<string, string>> = {
@@ -97,19 +158,24 @@ const OWNER_LABELS: Readonly<Record<string, string>> = {
 };
 
 const AGGREGATION_LABELS: Readonly<Record<string, string>> = {
-  ratio: "Built from the underlying people or events, so larger regions carry their proper weight.",
-  recompute: "Recalculated from the underlying national and regional records.",
-  national: "Measured directly at the national level rather than averaged from regions.",
-  weighted: "Combined using the population and service weights relevant to this measure.",
-  asset_weighted: "Combined according to the amount of infrastructure in each region.",
-  population_weighted: "Combined according to each region's population.",
-  hazard_adjusted: "Combined after accounting for each region's exposure to hazards.",
-  area_weighted: "Combined according to each region's land area.",
-  eligible_weighted: "Combined according to the population eligible for this measure.",
+  ratio: "Built from underlying people or events so larger regions carry their proper weight.",
+  recompute: "Recalculated from national and regional figures rather than a simple average.",
+  national: "Measured directly at the national level rather than averaged across regions.",
+  weighted: "Weighted by population and local service volume.",
+  asset_weighted: "Weighted by the amount of infrastructure in each region.",
+  population_weighted: "Weighted by each region's population.",
+  hazard_adjusted: "Weighted by each region's exposure to natural hazards.",
+  area_weighted: "Weighted by each region's land area.",
+  eligible_weighted: "Weighted by the number of eligible residents in each region.",
 };
 
 export function playerMetricDescription(metric: PrimaryMetricDefinition): string {
   return PLAYER_DESCRIPTIONS[metric.id] ?? metric.description;
+}
+
+/** Short plain-English summary of how this metric affects the game world. */
+export function metricWorldImpactSummary(metricId: string): string | null {
+  return WORLD_IMPACT_SUMMARIES[metricId] ?? null;
 }
 
 export function metricOwnerLabel(owner: string): string {
@@ -125,11 +191,11 @@ export function metricRefreshLabel(refresh: string): string {
     case "48":
       return "Every year (48 turns)";
     case "cohort":
-      return "When a tracked cohort reaches its reporting point";
+      return "When a student or resident group completes its cycle";
     case "election":
       return "After each election";
     default:
-      return "When new source data is available";
+      return "When new figures are published";
   }
 }
 
@@ -156,29 +222,29 @@ export function metricDomainId(metric: Pick<PrimaryMetricDefinition, "id" | "pat
 }
 
 export function metricAggregationLabel(aggregation: string): string {
-  return AGGREGATION_LABELS[aggregation] ?? "Combined from the relevant underlying records.";
+  return AGGREGATION_LABELS[aggregation] ?? "Combined from national and regional figures.";
 }
 
 export function metricDataBasis(status: ObservationStatus, nationalRollup: boolean): string {
-  if (nationalRollup) return "Current regional observations combined into a national figure";
+  if (nationalRollup) return "Combined from current regional readings";
   switch (status) {
     case "observed":
-      return "Recorded observation; see the data note for its origin";
+      return "Recorded directly by the simulation";
     case "derived":
-      return "Calculated from related game records";
+      return "Calculated from related game figures";
     case "proxy":
-      return "Game-calibrated estimate";
+      return "Estimated from current game conditions";
     case "unavailable":
-      return "No verified observation available";
+      return "No reading available yet";
   }
 }
 
 export function metricQualityLabel(status: ObservationStatus): string {
   switch (status) {
     case "observed":
-      return "Recorded observation";
+      return "Direct reading";
     case "derived":
-      return "Derived from owned data";
+      return "Calculated";
     case "proxy":
       return "Provisional estimate";
     case "unavailable":
@@ -189,28 +255,30 @@ export function metricQualityLabel(status: ObservationStatus): string {
 export function metricQualityExplanation(status: ObservationStatus): string {
   switch (status) {
     case "observed":
-      return "This value is recorded by its responsible system. The data note identifies its source and whether it is an opening reference or a gameplay measurement.";
+      return "Tracked directly by the responsible simulation system each update.";
     case "derived":
-      return "This value is calculated from underlying game systems rather than written directly by a law or action.";
+      return "Calculated automatically from related economic, social, or budget figures.";
     case "proxy":
-      return "This is a clearly labeled game-calibrated estimate until a stronger owned observation is available.";
+      return "Estimated from current world conditions until direct measurements accumulate.";
     case "unavailable":
-      return "The responsible system has not yet produced enough data to report this value.";
+      return "Not enough data has been recorded yet to report this figure.";
   }
 }
 
-/** Test seam ensuring every frozen v2 primary has authored player copy. */
+/** Test seam ensuring every primary metric has authored player copy. */
 export const playerMetricDescriptionIds = Object.freeze(Object.keys(PLAYER_DESCRIPTIONS));
 
 export function metricDisplayUnit(unit: string): string {
-  if (unit === "treatment-delay index, later median days" || unit === "treatment-delay index")
-    return "treatment-delay index (20 is the typical wait at the 1991 start, 40 is twice as long)";
+  if (unit === "treatment-delay index, later median days" || unit === "treatment-delay index") {
+    return "wait-time index (20 is the typical wait at start, 40 is twice as long)";
+  }
   if (
     unit === "1991 country housing-burden index" ||
     unit === "country-relative housing-burden index"
-  )
-    return "housing-burden index (100 is the country's typical burden at the 1991 start, 110 is 10% heavier)";
-  return unit;
+  ) {
+    return "housing-burden index (100 is the country's typical burden at start, 110 is 10% heavier)";
+  }
+  return unit.replace(/[\u2013\u2014]/g, "-");
 }
 
 export function metricHasPolicyPressure(metric: {

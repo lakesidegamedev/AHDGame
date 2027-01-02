@@ -492,7 +492,7 @@ describe("GuidedLegislationModal", () => {
     await waitFor(() => expect(mocks.postBill).toHaveBeenCalledOnce());
     expect(mocks.postBill.mock.calls[0][0].body.provisions).toEqual([]);
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.queryByText("Loading the reviewed catalog...")).toBeNull();
+    expect(screen.queryByText("Loading laws...")).toBeNull();
   });
 
   it("prefills a presidential request in the normal custom bill draft", async () => {
@@ -616,7 +616,7 @@ describe("GuidedLegislationModal", () => {
     expect(screen.getByRole("option", { name: "Secondary completion" })).toBeTruthy();
     const coverageOption = screen.getByRole("option", { name: "Effective health coverage" });
     expect(coverageOption).toBeTruthy();
-    expect(coverageOption.getAttribute("title")).toContain("enrolled in health coverage");
+    expect(coverageOption.getAttribute("title")).toContain("health coverage");
 
     fireEvent.change(screen.getByLabelText("Metric to affect"), { target: { value: "16" } });
     fireEvent.click(screen.getByText("Primary care access").closest("button")!);
@@ -648,9 +648,7 @@ describe("GuidedLegislationModal", () => {
     fireEvent.click(screen.getByText("Community clinic expansion").closest("button")!);
 
     expect(screen.getByText("▲").className).toContain("text-body");
-    expect(
-      screen.getByText("Expected metric direction from current law at full implementation")
-    ).toBeTruthy();
+    expect(screen.getByText("Expected long-term effect")).toBeTruthy();
   });
 
   it("locks current law and returns to the overview while composing a multi-provision bill", async () => {
@@ -1109,5 +1107,65 @@ describe("GuidedLegislationModal", () => {
       category: "economy",
       provisions: [{ type: "stimulus_checks", gdpPercent: 2, durationTurns: 10 }],
     });
+  });
+
+  it("renders all mechanical lever notes on level and review steps for multi-lever law families", async () => {
+    stubCatalog({
+      ...catalog,
+      families: [
+        {
+          familyId: "L04",
+          title: "Minimum wage",
+          domain: "Economy, work, trade, and fiscal affairs",
+          primaryMetricIds: ["11"],
+          currentLaw: "Moderate floor",
+          currentLawDescription: "Moderate statutory floor.",
+          currentChoice: "center",
+          overseeingSeatId: "secretary_of_labor",
+          overseeingAgencyId: "us_labor_department",
+          overseeingAgencyName: "U.S. Department of Labor",
+          options: [
+            {
+              option: { choice: "center", annualAllocation: 10 },
+              title: "Moderate floor",
+              description: "Current statutory floor.",
+              currentChoice: "center",
+              currentAnnualAllocation: 10,
+              annualAllocationDelta: 0,
+              primaryMetricEffects: [{ metricId: "11", favorableNormalizedPoints: 0 }],
+              balanceBasis: "game-calibrated-provisional",
+            },
+            {
+              option: { choice: "far_left", annualAllocation: 15 },
+              title: "Living wage floor",
+              description: "Raises statutory wage floor sharply.",
+              currentChoice: "center",
+              currentAnnualAllocation: 10,
+              annualAllocationDelta: 5,
+              primaryMetricEffects: [{ metricId: "11", favorableNormalizedPoints: 0.2 }],
+              balanceBasis: "game-calibrated-provisional",
+            },
+          ],
+        },
+      ],
+    });
+    renderModal(vi.fn(), "US");
+
+    fireEvent.change(await screen.findByLabelText("Policy domain"), {
+      target: { value: "Economy, work, trade, and fiscal affairs" },
+    });
+    fireEvent.click(screen.getByText("Minimum wage").closest("button")!);
+
+    // L04 has primary (wageFloor) + secondary (workerDemandBoost, regulatoryCostPp) levers.
+    expect(screen.getAllByText(/Direct economic & policy effects/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/Wage floor at 65% of median pay/)).toBeTruthy();
+    expect(screen.getByText(/Boosts working-household goods spending/)).toBeTruthy();
+    expect(screen.getByText(/Business operating margins tighten by -0\.6/)).toBeTruthy();
+
+    fireEvent.click(screen.getByText("Living wage floor").closest("button")!);
+    expect(screen.getByText("Estimated impact")).toBeTruthy();
+    expect(screen.getByText(/Wage floor at 65% of median pay/)).toBeTruthy();
+    expect(screen.getByText(/Boosts working-household goods spending/)).toBeTruthy();
+    expect(screen.getByText(/Business operating margins tighten by -0\.6/)).toBeTruthy();
   });
 });

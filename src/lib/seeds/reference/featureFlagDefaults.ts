@@ -62,6 +62,9 @@ export const DEFAULT_GAME_STATE_FLAGS = {
   // Macro demand reads state GDP in anchor terms. Fresh worlds only: existing
   // worlds lack the field and keep the raw stored reading.
   stateGdpAnchoredDemand: true,
+  // National tax suite (excise, carbon, windfall, digital, stamp duty, bank levy,
+  // estate, wealth, and tiered capital gains) enabled independently of appropriations.
+  universalTaxesEnabled: true,
 } as const satisfies Partial<GameState>;
 
 export type DefaultGameStateFlagKey = keyof typeof DEFAULT_GAME_STATE_FLAGS;
@@ -152,6 +155,8 @@ export const FRESH_WORLD_GAME_CONFIG_FLAGS = {
   // as on (`!== false`), so both live and world turn on together; an operator
   // silences derived pressure immediately with an explicit false.
   districtPressureEnabled: true,
+  // Enacted national and state minimum wage laws enforce real plant wage floors.
+  minimumWageLawStage: 1,
 } as const satisfies Partial<GameConfig>;
 
 export type FreshWorldGameConfigFlagKey = keyof typeof FRESH_WORLD_GAME_CONFIG_FLAGS;
@@ -172,8 +177,6 @@ export const NON_GAMEPLAY_GAME_STATE_FIELDS: Readonly<Record<string, string>> = 
   eurozoneEnabled: "era-derived: seedForex sets it per preset (no euro before 1999)",
   appropriationsEnabled:
     "staged rollout switch: absent means off on fresh and live worlds until an admin enables it in Feature Gates",
-  universalTaxesEnabled:
-    "staged rollout switch: absent means off on fresh and live worlds until an admin enables universal taxes in Feature Gates",
   annualAppropriationsEnforcementEnabled:
     "staged rollout switch: absent means preview mode without spending cuts until an admin enables enforcement in Feature Gates",
   partyPurgeEnabled:

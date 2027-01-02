@@ -735,6 +735,8 @@ export interface FederalBudget {
    * merged with financial-sector receipts and netted against the banking liabilities proxy.
    */
   bankLevyCharterReceiptsLocal?: import("@/lib/budget/rules/universalTaxes").UniversalTaxReceiptBucket;
+  /** Highest turn whose chartered bank levy cash was already credited to Treasury (replay guard). */
+  bankLevyCashCreditedTurn?: number;
   /**
    * Real money per unit of book money for this country, measured each turn
    * while `gameConfig.fiscalScaleStage` is 1 or more. See

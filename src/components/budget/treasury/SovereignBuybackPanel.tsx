@@ -346,7 +346,7 @@ export function SovereignBuybackPanel({
       <div className="flex flex-wrap items-center justify-between gap-2">
         {!overview.canExecute ? (
           <p className="text-body-sm text-muted">
-            Preview only — only the Finance Minister, Treasury Secretary, or Head of Government can
+            Preview only: the Finance Minister, Treasury Secretary, or Head of Government can
             authorize sovereign debt retirement.
           </p>
         ) : !confirming ? (

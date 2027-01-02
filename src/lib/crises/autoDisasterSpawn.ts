@@ -51,6 +51,9 @@ import { countryGameStatesCollection } from "@/lib/db/repositories/countryGameSt
 import { crisesCollection } from "@/lib/db/repositories/crises";
 import { stateMetricsCollection } from "@/lib/db/repositories/stateMetrics";
 import { politicalMetricsCollection } from "@/lib/db/repositories/politicalMetrics";
+import { resetMetricSnapshotsCollection } from "@/lib/db/repositories/resetMetricSnapshots";
+import { RESET_V2_READY } from "@/lib/resetVersions/availability";
+import { isResetV2Country, resetSystemVersionsForCountry } from "@/lib/resetVersions/rules";
 import { applyCapacityDestructionSpec } from "@/lib/livingConflict/capacityDestruction";
 import { boundedParallelMap } from "@/lib/indexFunds/boundedParallelMap";
 
@@ -66,6 +69,11 @@ interface ResilienceRow {
 interface PoliticalResilienceRow {
   _id: string;
   values?: Record<string, number>;
+}
+
+interface ResetResilienceRow {
+  regionId?: string | null;
+  observations?: Record<string, { value?: number | null } | undefined>;
 }
 
 /** Accrue the whole loss once; only actually funded payments leave spendable cash. */
@@ -562,7 +570,11 @@ export async function processAutoDisasterSpawn(
   const resilienceByRegion = new Map<string, number>();
   if (pressure > 0) {
     const regionIds = regions.map((region) => region._id);
-    const [resilienceRows, politicalRows] = await Promise.all([
+    const useResetV2Metrics =
+      Boolean(gs?.resetWorldId) &&
+      isResetV2Country(countryId) &&
+      resetSystemVersionsForCountry(gs, RESET_V2_READY, countryId).metrics === "v2";
+    const [resilienceRows, politicalRows, resetResilienceRows] = await Promise.all([
       stateMetricsCollection<ResilienceRow>(db)
         .find(
           { _id: { $in: regionIds } },
@@ -572,6 +584,19 @@ export async function processAutoDisasterSpawn(
       politicalMetricsCollection<PoliticalResilienceRow>(db)
         .find({ _id: { $in: regionIds } }, { projection: { _id: 1, values: 1 } })
         .toArray(),
+      useResetV2Metrics
+        ? resetMetricSnapshotsCollection<ResetResilienceRow>(db)
+            .find(
+              {
+                worldId: gs!.resetWorldId,
+                countryId,
+                scope: "regional",
+                regionId: { $in: regionIds },
+              },
+              { projection: { regionId: 1, "observations.38.value": 1 } }
+            )
+            .toArray()
+        : Promise.resolve([] as ResetResilienceRow[]),
     ]);
     for (const row of politicalRows) {
       const stewardship = row.values?.["environment.stewardship"];
@@ -588,6 +613,12 @@ export async function processAutoDisasterSpawn(
       const value = row.environment?.climateResilience?.value;
       if (typeof value === "number" && Number.isFinite(value))
         resilienceByRegion.set(row._id, value);
+    }
+    for (const row of resetResilienceRows) {
+      const value = row.observations?.["38"]?.value;
+      if (typeof row.regionId === "string" && typeof value === "number" && Number.isFinite(value)) {
+        resilienceByRegion.set(row.regionId, Math.max(0, Math.min(100, value)));
+      }
     }
   }
   const { region, key, template } = chooseCandidate(candidates, seed, pressure, resilienceByRegion);

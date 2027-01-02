@@ -6,6 +6,10 @@ import { assessCharteredBankLevy } from "@/lib/budget/rules/corporateUniversalTa
 import type { UniversalTaxReceiptBucket } from "@/lib/budget/rules/universalTaxes";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { resetNationalTreasuriesCollection } from "@/lib/db/repositories/resetNationalTreasuries";
+import { resolveUniversalTaxesEnabled } from "@/lib/budget/taxSuiteFlag";
+import type { ResetNationalTreasurySnapshot } from "@/lib/resetFinance/rules/treasurySnapshot";
+import { loadResetTreasuryCashTargets } from "@/lib/resetFinance/treasuryTarget";
 
 export interface CharteredBankLevySweepResult {
   banksAssessed: number;
@@ -14,14 +18,13 @@ export interface CharteredBankLevySweepResult {
 }
 
 /**
- * Collect the per-turn Bank & Financial Sector Levy (`taxRates.bankLevy`) from
+ * Collect the per-turn Bank and Financial Sector Levy (`taxRates.bankLevy`) from
  * active chartered private banks, deducting real cash from `bankCharter.bankCash`
- * (replay-guarded by `bankCharter.lastBankLevyTurn`) and recording each country's
- * aggregate receipts onto `federalBudget.bankLevyCharterReceiptsLocal` for exact
- * real-plus-background netting in `calculateFederalRevenue`.
- *
- * Performs a single lightweight projected read when no country has `bankLevy > 0`
- * and executes zero writes in that common case.
+ * (replay-guarded by `bankCharter.lastBankLevyTurn`), crediting the owning
+ * national Treasury (`resetNationalTreasuries.cash` for Cabinet v2 countries or
+ * `federalBudget.treasuryCashLocal` plus `treasuryBalance`, replay-guarded by
+ * `bankLevyCashCreditedTurn`), and recording aggregate receipts onto
+ * `federalBudget.bankLevyCharterReceiptsLocal` for real-plus-background netting.
  */
 export async function sweepCharteredBankLevy(
   db: Db,
@@ -33,10 +36,19 @@ export async function sweepCharteredBankLevy(
     totalCollectedByCountryLocal: {},
   };
 
+  if (!(await resolveUniversalTaxesEnabled(db))) return empty;
+
   const budgets = await federalBudgetCollection(db)
     .find(
       { "taxRates.bankLevy": { $gt: 0 } },
-      { projection: { _id: 1, countryId: 1, "taxRates.bankLevy": 1 } }
+      {
+        projection: {
+          _id: 1,
+          countryId: 1,
+          "taxRates.bankLevy": 1,
+          bankLevyCashCreditedTurn: 1,
+        },
+      }
     )
     .toArray();
 
@@ -44,11 +56,13 @@ export async function sweepCharteredBankLevy(
 
   const rateByCountry = new Map<string, number>();
   const budgetIdByCountry = new Map<string, string>();
+  const creditedTurnByCountry = new Map<string, number | undefined>();
   for (const b of budgets) {
     const rate = b.taxRates?.bankLevy;
     if (b.countryId && typeof rate === "number" && Number.isFinite(rate) && rate > 0) {
       rateByCountry.set(b.countryId, rate);
       budgetIdByCountry.set(b.countryId, String(b._id));
+      creditedTurnByCountry.set(b.countryId, b.bankLevyCashCreditedTurn);
     }
   }
   if (rateByCountry.size === 0) return empty;
@@ -189,8 +203,23 @@ export async function sweepCharteredBankLevy(
     bucketByCountry.set(corp.countryId, prev);
   }
 
-  const budgetOps: AnyBulkWriteOperation<FederalBudget>[] = [];
+  const countriesToCredit: string[] = [];
+  for (const [countryId] of budgetIdByCountry) {
+    const bucket = bucketByCountry.get(countryId);
+    if (bucket && bucket.receiptsLocal > 0 && creditedTurnByCountry.get(countryId) !== turn) {
+      countriesToCredit.push(countryId);
+    }
+  }
+  const resetTargets =
+    countriesToCredit.length > 0
+      ? await loadResetTreasuryCashTargets(db, countriesToCredit)
+      : new Map();
+
+  const creditBudgetOps: AnyBulkWriteOperation<FederalBudget>[] = [];
+  const receiptOnlyBudgetOps: AnyBulkWriteOperation<FederalBudget>[] = [];
+  const resetTreasuryOps: AnyBulkWriteOperation<ResetNationalTreasurySnapshot>[] = [];
   const totalCollectedByCountryLocal: Record<string, number> = {};
+
   for (const [countryId, budgetId] of budgetIdByCountry) {
     const bucket = bucketByCountry.get(countryId) ?? {
       receiptsLocal: 0,
@@ -199,21 +228,66 @@ export async function sweepCharteredBankLevy(
       payerCount: 0,
     };
     totalCollectedByCountryLocal[countryId] = bucket.receiptsLocal;
-    budgetOps.push({
-      updateOne: {
-        filter: { _id: budgetId },
-        update: { $set: { bankLevyCharterReceiptsLocal: bucket } },
-      },
-    });
+
+    const needsCredit = bucket.receiptsLocal > 0 && creditedTurnByCountry.get(countryId) !== turn;
+    if (needsCredit) {
+      const resetTarget = resetTargets.get(countryId);
+      creditBudgetOps.push({
+        updateOne: {
+          filter: { _id: budgetId, bankLevyCashCreditedTurn: { $ne: turn } },
+          update: {
+            $inc: {
+              treasuryBalance: bucket.receiptsLocal,
+              ...(!resetTarget ? { treasuryCashLocal: bucket.receiptsLocal } : {}),
+            },
+            $set: {
+              bankLevyCharterReceiptsLocal: bucket,
+              bankLevyCashCreditedTurn: turn,
+              updatedAt: now,
+            },
+          },
+        },
+      });
+      if (resetTarget) {
+        // Guard each reset treasury doc independently so a partial match or crash
+        // before this write can never leave reset cash uncredited on retry.
+        resetTreasuryOps.push({
+          updateOne: {
+            filter: { ...resetTarget.filter, bankLevyCashCreditedTurn: { $ne: turn } },
+            update: {
+              $inc: { cash: bucket.receiptsLocal },
+              $set: { bankLevyCashCreditedTurn: turn, updatedAt: now },
+            },
+          },
+        });
+      }
+    } else {
+      receiptOnlyBudgetOps.push({
+        updateOne: {
+          filter: { _id: budgetId },
+          update: { $set: { bankLevyCharterReceiptsLocal: bucket } },
+        },
+      });
+    }
   }
 
-  if (budgetOps.length > 0) {
-    await federalBudgetCollection(db).bulkWrite(budgetOps);
+  // Credit reset-treasury cash before stamping federalBudget.bankLevyCashCreditedTurn
+  // so a crash between the two bulk writes retries safely without dropping cash.
+  if (resetTreasuryOps.length > 0) {
+    await resetNationalTreasuriesCollection<ResetNationalTreasurySnapshot>(db).bulkWrite(
+      resetTreasuryOps
+    );
+  }
+  if (creditBudgetOps.length > 0) {
+    await federalBudgetCollection(db).bulkWrite(creditBudgetOps);
+  }
+  if (receiptOnlyBudgetOps.length > 0) {
+    await federalBudgetCollection(db).bulkWrite(receiptOnlyBudgetOps);
   }
 
   return {
     banksAssessed: bankOps.length,
-    countriesAssessed: budgetOps.length,
+    countriesAssessed: creditBudgetOps.length + receiptOnlyBudgetOps.length,
     totalCollectedByCountryLocal,
   };
 }

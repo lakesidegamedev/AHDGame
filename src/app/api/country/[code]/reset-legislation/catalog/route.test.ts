@@ -106,7 +106,9 @@ describe("reset legislation catalog route", () => {
         {
           id: "01",
           name: "Unemployment",
-          description: expect.stringContaining("share of people in the labor force"),
+          description: expect.stringContaining(
+            "share of working-age people actively looking for a job"
+          ),
         },
       ],
     });

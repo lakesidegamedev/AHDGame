@@ -367,6 +367,7 @@ async function prepareRunMetricEngine(
     policyInputs,
     democraticHealthDragByCountry,
     previousPublication,
+    stateBudgets,
   ] = await Promise.all([
     realStatesPromise,
     macroMetricsCollection(db)
@@ -439,6 +440,7 @@ async function prepareRunMetricEngine(
     policyInputsPromise,
     healthDragPromise,
     previousPublicationPromise,
+    stateBudgetsPromise,
   ]).catch(async (error: unknown) => {
     // Pending bank failure activation can write; let it finish before leaving the phase.
     await Promise.allSettled([bankFailureEffectsPromise]);
@@ -647,6 +649,9 @@ async function prepareRunMetricEngine(
     });
   }
 
+  const stateBudgetById = new Map(
+    (stateBudgets ?? []).map((sb) => [String(sb.stateId ?? sb._id), sb])
+  );
   return {
     kind: "context" as const,
     worldId,
@@ -700,6 +705,7 @@ async function prepareRunMetricEngine(
       societyLaws,
       societyOn,
       spendingRollup,
+      stateBudgetById,
       turn,
       warDamageByCountryId,
       budgetByCountry,

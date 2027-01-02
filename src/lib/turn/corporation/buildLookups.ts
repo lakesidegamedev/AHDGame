@@ -1,5 +1,6 @@
 import { smallMarketRunningCostDiscounts } from "@/lib/corporations/plantCosts/smallMarketDiscount";
 import { lawLever } from "@/lib/resetLegislation/rules/lawLevers";
+import { buildCorporationLawLeverLookups } from "./lawLeverLookups";
 import { resolveGroupRows } from "@/lib/corporations/groups/groupMembership";
 import { supplyGroupSnapshot } from "./groupSupplyTurn";
 import { sectorIdHex } from "./sectorTurnSharedCache";
@@ -1215,6 +1216,7 @@ export async function buildCorporationLookups(
     crossCorpStockHoldingsByHolderCorpId,
     politicalBaseModifiersByState,
     politicalBoardByState,
+    resetMetricConsumerSignalsByState,
     extractionCapacityUtilBySector,
     activeDisasterEffectsByState,
     climateProfile,
@@ -1343,6 +1345,8 @@ export async function buildCorporationLookups(
     dominanceRunningCost,
     revenueEffects,
     ...(monopolyChargeScaleByCountry.size > 0 && { monopolyChargeScaleByCountry }),
+    ...buildCorporationLawLeverLookups(federalBudgets, stateBudgets),
+    ...(resetMetricConsumerSignalsByState.size > 0 && { resetMetricConsumerSignalsByState }),
     fundedTariffs: fundedTariffsOn,
     strengthUpkeepStage,
     legacyTechStartingYear: gameState?.startingYear ?? STARTING_YEAR,
@@ -1383,7 +1387,10 @@ export async function buildCorporationLookups(
         }
       : {}),
     ...(universalTaxesEnabled()
-      ? { universalTaxRatesByCountry: buildUniversalTaxRatesByCountry(federalBudgets) }
+      ? (() => {
+          const rates = buildUniversalTaxRatesByCountry(federalBudgets);
+          return rates.size > 0 ? { universalTaxRatesByCountry: rates } : {};
+        })()
       : {}),
     domesticStateCorpTaxRateByState,
     foreignStateCorpTaxRateByState,

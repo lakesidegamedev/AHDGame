@@ -4,11 +4,8 @@
  * Guarded batches retry existing unpaid liabilities against available wallets.
  */
 import type { ImperialCharacter } from "@/lib/db/types/imperialCharacter";
-import type { TradeHistoryEntry } from "@/lib/db/types/tradeHistory";
 import { type Db, type AnyBulkWriteOperation } from "mongodb";
-import type { StateBudget } from "@/lib/db/types/budget";
 import type { Character } from "@/lib/db/types/character";
-import type { ExchangeRate } from "@/lib/db/types/exchangeRate";
 import type { GameState } from "@/lib/db/types/gameState";
 import type { MacroMetricsDoc } from "@/lib/db/types/macroMetrics";
 import type { FinancialTxLogEntry } from "@/lib/db/types/financialTxLog";
@@ -350,6 +347,7 @@ export async function processPlayerIncomeTax(
           nationalRates: _nationalRates,
           regionalRates: _regionalRates,
           taxStartTurn: _taxStartTurn,
+          stampDutyRatePct: _stampDutyRatePct,
           ...terms
         } = held.context;
         for (const taxKind of ["income", "capitalGains"] as const) {
@@ -377,6 +375,31 @@ export async function processPlayerIncomeTax(
             worldId,
             name: character.name,
             status: tax.federal + tax.regional > 0 ? "unpaid" : "paid",
+            createdAt: now,
+          });
+        }
+        if (held.stampDuty && held.stampDuty.federal > 0) {
+          actorAssessments.push({
+            ...terms,
+            ...held.stampDuty,
+            taxKind: "stampDuty",
+            withheldAtSource: true,
+            _id:
+              "stock-withholding:" +
+              worldId +
+              ":" +
+              ownerCollection +
+              ":" +
+              character._id.toHexString() +
+              ":" +
+              receipt.id +
+              ":stampDuty",
+            characterId: character._id,
+            ownerCollection,
+            turn: receipt.saleTurn,
+            worldId,
+            name: character.name,
+            status: "unpaid",
             createdAt: now,
           });
         }

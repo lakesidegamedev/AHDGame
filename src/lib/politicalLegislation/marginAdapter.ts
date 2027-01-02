@@ -72,6 +72,7 @@ export const ADAPTER_TIER1: Record<string, PoliticalMetricId> = {
   "environment.carbonEmissions": "environment.stewardship",
   "environment.protectedLand": "environment.conservation",
   "environment.nuclearSafety": "environment.energySecurity",
+  "environment.energySecurity": "environment.energySecurity",
   // social
   "social.socialMobility": "society.socialMobility",
   "social.incomeInequality": "society.socialMobility",

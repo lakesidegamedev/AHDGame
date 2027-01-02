@@ -20,11 +20,12 @@ describe("FiscalMechanicsNote", () => {
     );
 
     expect(screen.getByText("Raw debt-to-GDP")).toBeTruthy();
-    expect(screen.getByText("Solvency debt-to-GDP (smoothed)")).toBeTruthy();
+    expect(screen.getByText("Smoothed debt-to-GDP")).toBeTruthy();
     expect(screen.getByText("150.0%")).toBeTruthy();
     expect(screen.getByText("125.0%")).toBeTruthy();
     expect(screen.getByText("Primary balance")).toBeTruthy();
     expect(screen.getByText("Debt interest")).toBeTruthy();
+    expect(screen.getByText("Primary balance - Debt interest = Overall balance")).toBeTruthy();
     expect(screen.getByText(/Tax and spending settings change through enacted laws/)).toBeTruthy();
     expect(screen.getByText(/at most 1 percentage point per turn/)).toBeTruthy();
   });

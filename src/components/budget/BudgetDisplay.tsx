@@ -13,6 +13,8 @@ import { formatFundsCompact1dp } from "@/lib/utils/formattersCore";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { federalSurplus } from "@/lib/budget/federalSurplus";
 import { resolveRatioGdp } from "@/lib/budget/rules/gdpDenominator";
+import { FISCAL_BAR_CLASSES } from "./treasury/fiscalColors";
+import { resolveFederalSpendingLabel } from "./budgetLineLabels";
 
 export interface BudgetDisplayProps {
   budget: FederalBudget | null;
@@ -58,12 +60,8 @@ function pct(n: number) {
   return `${n >= 0 ? "+" : ""}${n.toFixed(1)}%`;
 }
 
-/** Convert camelCase/snake_case keys to readable labels: socialSecurity → Social Security */
-function humanizeKey(key: string) {
-  return key
-    .replace(/([A-Z])/g, " $1")
-    .replace(/_/g, " ")
-    .replace(/\b\w/g, (char) => char.toUpperCase());
+function barClassAt(index: number): string {
+  return FISCAL_BAR_CLASSES[index % FISCAL_BAR_CLASSES.length];
 }
 
 const ALWAYS_VISIBLE_SPENDING_KEYS = new Set(["sectorSubsidies"]);
@@ -187,120 +185,141 @@ export function BudgetDisplay({
   const ratioGdp = resolveRatioGdp(budget);
   const deficitToGdp = ratioGdp > 0 ? (surplus / ratioGdp) * 100 : 0;
 
-  // Revenue breakdown segments — colorblind-friendly, max contrast between neighbors
-  const revenueSegments = [
-    { key: "incomeTax", label: "Income tax", value: revenue.incomeTax, color: "bg-blue-500/70" },
-    { key: "payrollTax", label: "Payroll", value: revenue.payrollTax, color: "bg-amber-400/70" },
+  // Revenue breakdown segments using calm theme semantic tokens.
+  const rawRevenueSegments = [
+    { key: "incomeTax", label: "Income tax", value: revenue.incomeTax, optional: false },
+    { key: "payrollTax", label: "Payroll", value: revenue.payrollTax, optional: false },
     {
       key: "domesticCorporateTax",
-      label: "Corporate — Domestic",
+      label: "Corporate (Domestic)",
       value: revenue.domesticCorporateTax,
-      color: "bg-teal-400/70",
+      optional: false,
     },
     {
       key: "foreignCorporateTax",
-      label: "Corporate — Foreign",
+      label: "Corporate (Foreign)",
       value: revenue.foreignCorporateTax,
-      color: "bg-cyan-500/70",
+      optional: false,
     },
-    { key: "tariffs", label: "Tariffs", value: revenue.tariffs, color: "bg-violet-400/70" },
+    { key: "tariffs", label: "Tariffs", value: revenue.tariffs, optional: false },
     {
       key: "healthcareIncome",
       label: "Healthcare",
       value: revenue.healthcareIncome,
-      color: "bg-orange-400/70",
+      optional: false,
     },
-    { key: "salesTax", label: "Sales tax", value: revenue.salesTax, color: "bg-sky-400/70" },
-    // DE Solidaritätszuschlag — only renders for DE budgets where the rate is set.
-    // Filtered out below when value is 0/undefined so other countries show no row.
+    { key: "salesTax", label: "Sales tax", value: revenue.salesTax, optional: false },
     {
       key: "solidaritySurcharge",
       label: "Solidaritätszuschlag",
       value: revenue.solidaritySurcharge ?? 0,
-      color: "bg-rose-400/70",
+      optional: true,
     },
-    // CN-specific lines — only render for CN budgets where the corresponding rate is set.
-    // Filtered out below when value is 0/undefined so other countries show no row.
     {
       key: "landValueAddedTax",
       label: "Land VAT (土地增值税)",
       value: revenue.landValueAddedTax ?? 0,
-      color: "bg-pink-400/70",
+      optional: true,
     },
     {
       key: "urbanMaintenanceTax",
       label: "Urban maintenance (城建税)",
       value: revenue.urbanMaintenanceTax ?? 0,
-      color: "bg-fuchsia-400/70",
+      optional: true,
     },
     {
       key: "stampDuty",
       label: "Stamp duty",
       value: revenue.stampDuty ?? 0,
-      color: "bg-purple-400/70",
+      optional: true,
     },
-    // IE-specific lines — only render for IE budgets where the corresponding rate is set.
     {
       key: "universalSocialCharge",
       label: "Universal social charge (USC)",
       value: revenue.universalSocialCharge ?? 0,
-      color: "bg-lime-400/70",
+      optional: true,
     },
     {
       key: "capitalGainsTax",
       label: "Capital gains tax",
       value: revenue.capitalGainsTax ?? 0,
-      color: "bg-amber-400/70",
+      optional: true,
     },
     {
       key: "exciseDuty",
       label: "Excise duty",
       value: revenue.exciseDuty ?? 0,
-      color: "bg-orange-500/70",
+      optional: true,
+    },
+    {
+      key: "carbonTax",
+      label: "Carbon tax",
+      value: revenue.carbonTax ?? 0,
+      optional: true,
+    },
+    {
+      key: "resourceWindfallTax",
+      label: "Resource & windfall tax",
+      value: revenue.resourceWindfallTax ?? 0,
+      optional: true,
+    },
+    {
+      key: "digitalServicesTax",
+      label: "Digital services tax",
+      value: revenue.digitalServicesTax ?? 0,
+      optional: true,
+    },
+    {
+      key: "bankLevy",
+      label: "Bank levy",
+      value: revenue.bankLevy ?? 0,
+      optional: true,
+    },
+    {
+      key: "estateTax",
+      label: "Estate tax",
+      value: revenue.estateTax ?? 0,
+      optional: true,
+    },
+    {
+      key: "wealthTax",
+      label: "Wealth tax",
+      value: revenue.wealthTax ?? 0,
+      optional: true,
     },
     {
       key: "propertyTax",
       label: "Local property tax",
       value: revenue.propertyTax ?? 0,
-      color: "bg-emerald-500/70",
+      optional: true,
     },
-    { key: "other", label: "Other", value: revenue.other, color: "bg-slate-400/50" },
-  ].filter((segment) => {
-    // Country-specific lines hide when value is 0/undefined
-    if (
-      segment.key === "solidaritySurcharge" ||
-      segment.key === "landValueAddedTax" ||
-      segment.key === "urbanMaintenanceTax" ||
-      segment.key === "stampDuty" ||
-      segment.key === "universalSocialCharge" ||
-      segment.key === "capitalGainsTax" ||
-      segment.key === "exciseDuty" ||
-      segment.key === "propertyTax"
-    ) {
-      return segment.value > 0;
-    }
-    return true;
-  });
-
-  // Spending breakdown — byCategory + fixed lines
-  // Colorblind-friendly palette: warm/cool alternation for max neighbor contrast
-  const SPENDING_COLORS = [
-    "bg-blue-500/70", // cool
-    "bg-amber-400/70", // warm
-    "bg-teal-400/70", // cool
-    "bg-orange-400/70", // warm
-    "bg-violet-400/70", // cool
-    "bg-yellow-500/60", // warm
-    "bg-sky-400/70", // cool
-    "bg-rose-400/60", // warm
-    "bg-slate-400/50", // neutral
+    {
+      key: "automationLevy",
+      label: "Automation levy",
+      value: revenue.automationLevy ?? 0,
+      optional: true,
+    },
+    {
+      key: "lawRevenue",
+      label: "Enacted law revenue",
+      value: revenue.lawRevenue ?? 0,
+      optional: true,
+    },
+    { key: "other", label: "Other", value: revenue.other, optional: false },
   ];
+
+  const revenueSegments = rawRevenueSegments
+    .filter((segment) => !segment.optional || segment.value > 0)
+    .map((segment, index) => ({
+      ...segment,
+      color: segment.key === "other" ? "bg-muted/60" : barClassAt(index),
+    }));
+
   const spendingCategories = Object.entries(spending.byCategory).sort(([, a], [, b]) => b - a);
   const hasAppropriationReduction =
     (spending.byCategory[ANNUAL_APPROPRIATION_REDUCTION_LINE] ?? 0) < 0;
   const totalSpendingForBar = spending.total;
 
-  // D/G scale bar — show up to 200%
   const dgBarMax = 2.0;
   const dgBarFill = Math.min(debtToGdp, dgBarMax) / dgBarMax;
 
@@ -312,11 +331,11 @@ export function BudgetDisplay({
           {title && <h2 className="text-heading font-semibold">{title}</h2>}
           {isSnapshot ? (
             <span className="text-body-sm text-muted bg-card border border-card-border rounded px-2 py-1">
-              FY{snapshotFiscalYear} — Historical snapshot
+              FY{snapshotFiscalYear} · Historical snapshot
             </span>
           ) : turnsUntilFY > 0 ? (
             <span className="text-body-sm text-muted bg-card border border-card-border rounded px-2 py-1">
-              FY{budget.fiscalYear} — Next FY in {turnsUntilFY}t
+              FY{budget.fiscalYear} · Next FY in {turnsUntilFY}t
             </span>
           ) : null}
         </div>
@@ -405,8 +424,8 @@ export function BudgetDisplay({
 
       {(revenue.automationLevy ?? 0) > 0 && (
         <p className="text-body-sm text-muted">
-          Automation levy: {f(revenue.automationLevy ?? 0)} a year, paid by automating companies
-          straight into Treasury cash and not counted in the revenue total above.
+          Automation levy ({f(revenue.automationLevy ?? 0)} a year) is paid by automating companies
+          straight into Treasury cash and included in the revenue total above.
         </p>
       )}
 
@@ -419,8 +438,8 @@ export function BudgetDisplay({
               key={cat}
               value={amount}
               total={totalSpendingForBar}
-              color={SPENDING_COLORS[i % SPENDING_COLORS.length]}
-              label={humanizeKey(cat)}
+              color={cat === "other" ? "bg-muted/60" : barClassAt(i)}
+              label={resolveFederalSpendingLabel(cat)}
               formatValue={f}
             />
           ))}
@@ -428,7 +447,7 @@ export function BudgetDisplay({
             <BarSegment
               value={spending.stateGrants}
               total={totalSpendingForBar}
-              color="bg-cyan-400/50"
+              color="bg-info/70"
               label="Grants"
               formatValue={f}
             />
@@ -437,7 +456,7 @@ export function BudgetDisplay({
             <BarSegment
               value={spending.debtInterest}
               total={totalSpendingForBar}
-              color="bg-yellow-500/60"
+              color="bg-warning/70"
               label="Debt interest"
               formatValue={f}
             />
@@ -450,9 +469,9 @@ export function BudgetDisplay({
               label:
                 cat === ANNUAL_APPROPRIATION_REDUCTION_LINE
                   ? ANNUAL_APPROPRIATION_REDUCTION_LABEL
-                  : humanizeKey(cat),
+                  : resolveFederalSpendingLabel(cat),
               amount,
-              color: SPENDING_COLORS[i % SPENDING_COLORS.length],
+              color: cat === "other" ? "bg-muted/60" : barClassAt(i),
             })),
             ...(spending.stateGrants > 0
               ? [
@@ -460,7 +479,7 @@ export function BudgetDisplay({
                     key: "stateGrants",
                     label: "State grants",
                     amount: spending.stateGrants,
-                    color: "bg-cyan-400/50",
+                    color: "bg-info/70",
                   },
                 ]
               : []),
@@ -470,7 +489,7 @@ export function BudgetDisplay({
                     key: "debtInterest",
                     label: "Debt interest",
                     amount: spending.debtInterest,
-                    color: "bg-yellow-500/60",
+                    color: "bg-warning/70",
                   },
                 ]
               : []),
@@ -540,7 +559,7 @@ export function BudgetDisplay({
               </span>
             ))}
           </div>
-          <p className="text-body-sm text-muted pt-2">D/G scale: 0–200%</p>
+          <p className="text-body-sm text-muted pt-2">Debt-to-GDP scale: 0 to 200%</p>
         </div>
       </div>
 

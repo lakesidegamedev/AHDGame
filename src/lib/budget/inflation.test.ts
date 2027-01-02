@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   calculateInflation,
   calculateInflationWithBreakdown,
+  minWageInflationCostPushPp,
   computeHousingCostPressure,
   computeEffectivePrimeRate,
   getCostOfLivingNeutralIndex,
@@ -992,5 +993,51 @@ describe("Bretton Woods money-growth coefficient (issue #7)", () => {
     expect(calculateInflation({ ...excessMoney, moneyGrowthCoeff: postExit })).toBeGreaterThan(
       calculateInflation(excessMoney)
     );
+  });
+});
+
+describe("minimum-wage cost-push inflation pressure", () => {
+  it("is zero up to Kaitz 0.45 and rises smoothly up to the 1.5pp cap", () => {
+    expect(minWageInflationCostPushPp(undefined)).toBe(0);
+    expect(minWageInflationCostPushPp(0.28)).toBe(0);
+    expect(minWageInflationCostPushPp(0.45)).toBe(0);
+    const k58 = minWageInflationCostPushPp(0.58);
+    const k77 = minWageInflationCostPushPp(0.77);
+    const k95 = minWageInflationCostPushPp(0.95);
+    expect(k58).toBeGreaterThan(0.2);
+    expect(k77).toBeGreaterThan(k58);
+    expect(k95).toBe(1.5);
+  });
+
+  it("adds bounded cost-push pressure to the wage breakdown in both V1 and V2 while staying reconciled", () => {
+    const v1Base = calculateInflationWithBreakdown(baseline);
+    const v1High = calculateInflationWithBreakdown({ ...baseline, minWageKaitzRatio: 0.77 });
+    expect(v1High.breakdown.wage).toBeGreaterThan(v1Base.breakdown.wage + 0.8);
+    expect(v1High.rate).toBeGreaterThan(v1Base.rate);
+    const v1Sum =
+      v1High.breakdown.base +
+      v1High.breakdown.unemployment +
+      v1High.breakdown.gdp +
+      v1High.breakdown.monetary +
+      v1High.breakdown.fiscal +
+      v1High.breakdown.tariff +
+      v1High.breakdown.wage +
+      v1High.breakdown.commodity +
+      v1High.breakdown.forex +
+      v1High.breakdown.savings +
+      v1High.breakdown.housing +
+      v1High.breakdown.policy +
+      (v1High.breakdown.moneySupply ?? 0) +
+      v1High.breakdown.inertia;
+    expect(v1Sum).toBeCloseTo(v1High.rate, 6);
+
+    const v2Base = calculateInflationWithBreakdown({ ...baseline, regimeV2Enabled: true });
+    const v2High = calculateInflationWithBreakdown({
+      ...baseline,
+      regimeV2Enabled: true,
+      minWageKaitzRatio: 0.77,
+    });
+    expect(v2High.breakdown.wage).toBeGreaterThan(v2Base.breakdown.wage + 0.8);
+    expect(v2High.rate).toBeGreaterThan(v2Base.rate);
   });
 });

@@ -298,6 +298,25 @@ export interface CorporationLookups {
   revenueEffects?: { enabled: boolean; monopolyCharge: boolean; dominanceCost: boolean };
   /** Strength of the monopoly charge under each country's competition law. Absent means 1. */
   monopolyChargeScaleByCountry?: ReadonlyMap<string, number>;
+  /** Aggregated per-country mechanical law levers from federalBudgets.lawLevers. */
+  lawLeversByCountry?: ReadonlyMap<
+    string,
+    import("@/lib/resetLegislation/rules/lawLevers").LawLevers
+  >;
+  /** Aggregated per-state mechanical law levers from stateBudgets.lawLevers. */
+  lawLeversByState?: ReadonlyMap<
+    string,
+    import("@/lib/resetLegislation/rules/lawLevers").LawLevers
+  >;
+  /** Per-state statutory minimum-wage Kaitz ratio from state L04 lever or override. */
+  minWageRatioByState?: ReadonlyMap<string, number>;
+  /** Per-state labor-relations bias (-50..+50) from state L58 lever or StateBudget.unionLawBias. */
+  unionLawBiasByState?: ReadonlyMap<string, number>;
+  /** Per-state v2 reset metric observations used by consumer demand rules (coverage, housing, crime). */
+  resetMetricConsumerSignalsByState?: ReadonlyMap<
+    string,
+    import("@/lib/market/producerMarket/rules/minimumWageDemandRules").ResetMetricConsumerSignals
+  >;
   dominanceRunningCost?: {
     scale: number;
     localShareBySectorId: Map<string, number>;

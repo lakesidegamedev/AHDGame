@@ -127,7 +127,7 @@ export function MinisterCallouts({ inputs, subtitle, fiscalYear }: MinisterCallo
             FY{fiscalYear + 1} projection
           </div>
           <div className="text-body-sm text-muted">
-            Illustrative — revenue tracks GDP, spending tracks inflation + demographics
+            Illustrative: revenue tracks GDP, spending tracks inflation and demographics
           </div>
           <div className="mt-0.5 text-body-sm text-muted">
             {describeProjectionAssumptions(inputs)}

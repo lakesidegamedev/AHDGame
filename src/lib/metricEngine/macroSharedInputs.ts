@@ -71,6 +71,9 @@ export async function loadMacroSharedInputs(db: Db, forPoliticalDynamics = false
       "taxRates.tariffs": 1,
       "taxRates.foreignCorporateTax": 1,
       "spending.byCategory": 1,
+      lawLevers: 1,
+      minimumWageKaitzRatio: 1,
+      unionLawBias: 1,
       ...(turn !== undefined ? supplyProjection(supplyTurn, supplyStart, false) : {}),
       ...(forPoliticalDynamics && supplyActive
         ? { "treasuryAccrual.turn": 1, "treasuryAccrual.programMetricEffects": 1 }
@@ -82,8 +85,12 @@ export async function loadMacroSharedInputs(db: Db, forPoliticalDynamics = false
       {},
       {
         projection: {
+          stateId: 1,
           "taxRates.salesTax": 1,
           "spending.byCategory": 1,
+          lawLevers: 1,
+          minimumWageKaitzRatio: 1,
+          unionLawBias: 1,
           ...(turn !== undefined ? supplyProjection(supplyTurn, supplyStart, true) : {}),
           ...(forPoliticalDynamics
             ? { regionalProgramSettlements: 1 }

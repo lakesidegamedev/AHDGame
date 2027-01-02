@@ -284,6 +284,13 @@ function flagFindings(input: PreflightInput): PreflightFinding[] {
         detail: `2027 world explicitly disabled annual appropriations switch(es): ${disabledAppropriations.join(", ")}`,
       });
     }
+    if (state.universalTaxesEnabled === false) {
+      out.push({
+        severity: "warn",
+        check: "universal-taxes-2027",
+        detail: "2027 world explicitly disabled universalTaxesEnabled",
+      });
+    }
   }
   return out;
 }

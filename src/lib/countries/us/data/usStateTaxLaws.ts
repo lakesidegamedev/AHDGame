@@ -16,6 +16,9 @@ export const US_STATE_TAX_BASELINES = {
   domesticCorporateTax: 6,
   foreignCorporateTax: 6,
   propertyTax: 1,
+  exciseTax: 5,
+  severanceTax: 0,
+  estateTax: 0,
 } as const;
 
 function stateTaxLaw(args: {
@@ -144,6 +147,65 @@ export const US_STATE_TAX_LAWS: PoliticalLaw[] = [
       { rate: 2, label: "Expanded Assessment" },
       { rate: 3, label: "Heavy Assessment" },
       { rate: 4, label: "Maximum Assessment" },
+    ],
+  }),
+  stateTaxLaw({
+    slug: "stateExciseTax",
+    taxType: "exciseTax",
+    title: "State Excise and Motor Fuel Tax Rate",
+    description:
+      "The state's excise levy on motor fuels, tobacco, alcohol, and targeted consumer goods.",
+    minRate: 0,
+    maxRate: 25,
+    step: 0.5,
+    baselineRate: US_STATE_TAX_BASELINES.exciseTax,
+    waypoints: [
+      { rate: 0, label: "No State Excise" },
+      { rate: 2.5, label: "Light Fuel Duty" },
+      { rate: 5, label: "Standard Excise" },
+      { rate: 8, label: "Elevated Excise" },
+      { rate: 12, label: "High Excise" },
+      { rate: 18, label: "Heavy Excise" },
+      { rate: 25, label: "Maximum Excise" },
+    ],
+  }),
+  stateTaxLaw({
+    slug: "stateSeveranceTax",
+    taxType: "severanceTax",
+    title: "State Resource Severance Tax Rate",
+    description:
+      "The state's severance levy on oil, gas, coal, timber, and mineral extraction within state borders.",
+    minRate: 0,
+    maxRate: 20,
+    step: 0.5,
+    baselineRate: US_STATE_TAX_BASELINES.severanceTax,
+    waypoints: [
+      { rate: 0, label: "No Severance Tax" },
+      { rate: 2.5, label: "Light Extraction Levy" },
+      { rate: 5, label: "Standard Severance" },
+      { rate: 8, label: "Resource Producer Rate" },
+      { rate: 12, label: "High Severance" },
+      { rate: 16, label: "Heavy Resource Capture" },
+      { rate: 20, label: "Maximum Severance" },
+    ],
+  }),
+  stateTaxLaw({
+    slug: "stateEstateTax",
+    taxType: "estateTax",
+    title: "State Estate and Inheritance Tax Rate",
+    description:
+      "The state's levy on large intergenerational estates and inheritances transferred within the state.",
+    minRate: 0,
+    maxRate: 25,
+    step: 0.5,
+    baselineRate: US_STATE_TAX_BASELINES.estateTax,
+    waypoints: [
+      { rate: 0, label: "No State Estate Tax" },
+      { rate: 4, label: "Modest Inheritance Levy" },
+      { rate: 8, label: "Standard Estate Schedule" },
+      { rate: 12, label: "Progressive Estate Schedule" },
+      { rate: 18, label: "High Estate Schedule" },
+      { rate: 25, label: "Maximum Estate Schedule" },
     ],
   }),
 ];

@@ -129,6 +129,7 @@ export function applyConsumerEconomyHouseholdFlows(input: {
   wageBillByWallet: ReadonlyMap<string, number>;
   priorHouseholdBankDepositByState?: Readonly<Record<string, number>>;
   centralBankExternalBroadMoneyByCountry?: ReadonlyMap<string, number>;
+  minWageRatioByCountry?: ReadonlyMap<string, number>;
   refPrice: (commodity: CommodityType, stateId: string) => number | null;
 }) {
   const { consumerOverlay, householdOpening } = input;
@@ -197,6 +198,7 @@ export function applyConsumerEconomyHouseholdFlows(input: {
           enableIncomeTiers: input.enableIncomeTiers,
           enableBankDeposits: input.enableBankDeposits,
           wholeUnits: input.wholeUnits,
+          minWageRatioByCountry: input.minWageRatioByCountry,
         })
       : null;
   const householdBankTransfers = tieredOverlay?.householdBankTransfers ?? [];

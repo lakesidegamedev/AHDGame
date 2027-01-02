@@ -87,4 +87,11 @@ describe("Metrics v2 approval conditions", () => {
     const bad = evaluateResetApprovalModifiers(changed({ "31": 1000 }), context);
     expect(applyModifiers(50, good)).toBeGreaterThan(applyModifiers(50, bad));
   });
+
+  it("evaluates strong_defense from metric 57 and energy security awareness from metric 58", () => {
+    expect(ids({ "57": 90 })).toContain("strong_defense");
+    expect(ids({ "57": 70 })).not.toContain("strong_defense");
+    expect(ids({ "58": 20 })).toContain("energy_secure");
+    expect(ids({ "58": 75 })).toContain("energy_insecurity");
+  });
 });

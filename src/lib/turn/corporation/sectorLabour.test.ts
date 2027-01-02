@@ -522,3 +522,92 @@ describe("fundedPayrollShare", () => {
     expect(fundedPayrollShare({ fundedDesiredWorkers: 0, referenceDesiredWorkers: 10 })).toBe(0);
   });
 });
+
+describe("per-state minimum wage and union-law bias in sectorLabour", () => {
+  it("applies max(federal, state) minimum wage floor to payroll in the state", async () => {
+    const { resolveSectorPayroll } = await import("./sectorLabour");
+    const { makeAutomationIndexAccumulator, makeWageIndexAccumulator } =
+      await import("@/lib/labour/laborCost");
+    const { ObjectId } = await import("mongodb");
+    const sector = {
+      _id: new ObjectId(),
+      stateId: "CA",
+      countryId: "US",
+      sectorType: "retail",
+      wageLevel: 1,
+    } as unknown as import("@/lib/db/types").CorporateSector;
+
+    const basePayroll = resolveSectorPayroll({
+      labour: {
+        wagesEnabled: true,
+        minWageRatioByCountry: new Map([["US", 0.28]]),
+      },
+      sector,
+      sectorCountryId: "US",
+      currentTurn: 10,
+      hourlyRevenue: 1000,
+      grossMaintenance: 800,
+      computedWorkers: 50,
+      techLaborCostMultiplier: 1,
+      wageIndexByState: new Map([["CA", makeWageIndexAccumulator()]]),
+      automationIndexByState: new Map([["CA", makeAutomationIndexAccumulator()]]),
+    });
+
+    const stateRaisedPayroll = resolveSectorPayroll({
+      labour: {
+        wagesEnabled: true,
+        minWageRatioByCountry: new Map([["US", 0.28]]),
+        minWageRatioByState: new Map([["CA", 0.65]]),
+      },
+      sector,
+      sectorCountryId: "US",
+      currentTurn: 10,
+      hourlyRevenue: 1000,
+      grossMaintenance: 800,
+      computedWorkers: 50,
+      techLaborCostMultiplier: 1,
+      wageIndexByState: new Map([["CA", makeWageIndexAccumulator()]]),
+      automationIndexByState: new Map([["CA", makeAutomationIndexAccumulator()]]),
+    });
+
+    expect(stateRaisedPayroll.sectorLaborCost).toBeGreaterThan(basePayroll.sectorLaborCost * 1.15);
+  });
+
+  it("shifts unionization drift from state right-to-work vs collective bargaining bias", async () => {
+    const { resolveSectorLabourEconomics } = await import("./sectorLabour");
+    const { makeAutomationIndexAccumulator, makeWageIndexAccumulator } =
+      await import("@/lib/labour/laborCost");
+    const { ObjectId } = await import("mongodb");
+    const makeRun = (stateBias: number) =>
+      resolveSectorLabourEconomics({
+        labour: {
+          wagesEnabled: true,
+          unionsEnabled: true,
+          fullEnabled: true,
+          unionLawBiasByCountry: new Map([["US", 0]]),
+          unionLawBiasByState: new Map([["MI", stateBias]]),
+        },
+        sector: {
+          _id: new ObjectId(),
+          stateId: "MI",
+          countryId: "US",
+          sectorType: "manufacturing",
+          wageLevel: 1,
+          unionization: 25,
+        } as unknown as import("@/lib/db/types").CorporateSector,
+        sectorCountryId: "US",
+        currentTurn: 10,
+        hourlyRevenue: 1000,
+        grossMaintenance: 800,
+        computedWorkers: 50,
+        techLaborCostMultiplier: 1,
+        wageIndexByState: new Map([["MI", makeWageIndexAccumulator()]]),
+        automationIndexByState: new Map([["MI", makeAutomationIndexAccumulator()]]),
+        pendingStrikeEvents: [],
+      });
+
+    const proUnion = makeRun(35);
+    const rightToWork = makeRun(-35);
+    expect(proUnion.newUnionization!).toBeGreaterThan(rightToWork.newUnionization!);
+  });
+});

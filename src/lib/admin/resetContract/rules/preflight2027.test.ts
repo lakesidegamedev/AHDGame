@@ -261,9 +261,26 @@ describe("evaluatePreflight", () => {
             preset: "2027-default",
             appropriationsEnabled: true,
             annualAppropriationsEnforcementEnabled: true,
+            universalTaxesEnabled: true,
           },
         })
       )
     ).toEqual([]);
+
+    const disabledTaxes = evaluatePreflight(
+      input({
+        mode: "fresh",
+        gameState: {
+          ...allTrue,
+          preset: "2027-default",
+          appropriationsEnabled: true,
+          annualAppropriationsEnforcementEnabled: true,
+          universalTaxesEnabled: false,
+        },
+      })
+    );
+    expect(disabledTaxes.map((f) => [f.severity, f.check])).toEqual([
+      ["warn", "universal-taxes-2027"],
+    ]);
   });
 });
