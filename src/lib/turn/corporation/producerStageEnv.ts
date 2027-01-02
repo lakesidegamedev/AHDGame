@@ -109,7 +109,6 @@ export function producerStageEnv(
         storeMarkup?: number;
         retailV2Enabled?: boolean;
         conglomerateScopeStage?: number;
-        fiscalScaleStage?: number;
       } & LabourWageConfig)
     | null
     | undefined
@@ -144,7 +143,6 @@ export function producerStageEnv(
     fundedRestartStage: config?.producerFundedRestartStage,
     shortageBuildFactor: config?.producerShortageBuildFactor,
     wholePlants: wholePlantsOn(config?.wholePlantsStage),
-    fiscalScaleStage: config?.fiscalScaleStage,
     // Ships on: absent means stage 1; set 0 to switch it off.
     wideEconomyStage: config?.wideEconomyStage ?? 1,
     // Ships on as well: the price counts what the wider economy sold.

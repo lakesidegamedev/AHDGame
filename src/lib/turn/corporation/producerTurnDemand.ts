@@ -27,7 +27,7 @@ import {
 } from "@/lib/market/producerMarket/publicBuyerRules";
 import { flooredPlantShare } from "@/lib/market/producerMarket/demandFloorRules";
 import type { BuildingSector } from "@/lib/market/producerMarket/capitalSpendRules";
-import { buildTurnInvestmentFunding, toMaterialCapexSectorInput } from "./materialCapexTurn";
+import { buildTurnInvestmentFunding } from "./investmentFunding";
 import {
   CONSUMER_ECONOMY_BASKET,
   consumerEconomyShare,
@@ -360,7 +360,6 @@ export async function buildProducerTurnDemand(
   const skippedSectors: { sectorId: string; reason: string }[] = [];
   const hostRateByCurrency = legacyBySectorId.size ? new Map<CurrencyCode, number>() : null;
   const buildingSectors: BuildingSector[] = [];
-  const materialCapexSectors: ReturnType<typeof toMaterialCapexSectorInput>[] = [];
   const carryPlants = carry?.plants;
   const freightGapsByCountry = input.freightGapsByCountry;
   const exchangeRatesByCurrency = lookups.exchangeRatesByCurrency;
@@ -402,9 +401,6 @@ export async function buildProducerTurnDemand(
           sectorType,
           buildQueue: sector.buildQueue,
         });
-        materialCapexSectors.push(
-          toMaterialCapexSectorInput({ sectorId, corpId, countryId: sectorCountry, sector })
-        );
       }
       try {
         const openedSector = shadowOpeningSector(sector, worldEpoch, turn, carryPlants?.[sectorId]);
@@ -939,17 +935,14 @@ export async function buildProducerTurnDemand(
   );
   const { tieredHouseholdSpecs } = householdFlows;
   // Construction work on outstanding build orders, bought from producers.
-  const { investmentFunding, investmentFundingTotal, materialCapexTurn } =
-    buildTurnInvestmentFunding({
-      buildingSectors,
-      materialCapexSectors,
-      corporations: lookups.corporations,
-      turn: input.turn,
-      fallbackBasket: extractionRebalance.capitalGoodsBasket,
-      budgetCountries,
-      shadowBook,
-      bookRefPrice,
-    });
+  const { investmentFunding, investmentFundingTotal } = buildTurnInvestmentFunding({
+    buildingSectors,
+    corporations: lookups.corporations,
+    turn: input.turn,
+    fallbackBasket: extractionRebalance.capitalGoodsBasket,
+    budgetCountries,
+    shadowBook,
+  });
 
   // The wider economy grows with real GDP from a fixed market baseline.
   const backgroundCountries = new Set((input.backgroundEconomies ?? []).map((e) => e.countryId));
@@ -1346,7 +1339,6 @@ export async function buildProducerTurnDemand(
     investmentBuyerOrders,
     investmentFunding,
     investmentFundingTotal,
-    materialCapexTurn,
     marketingOrders,
     wideEconomyOrders,
     wideEconomyOffers,

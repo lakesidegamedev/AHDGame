@@ -30,7 +30,6 @@ vi.mock("@/lib/demographics/granularElectorate", async (original) => ({
 }));
 import { rewindHalfTick } from "@/lib/turn/subhour/rewindHalfTick";
 import { runCensus } from "@/lib/turn/census";
-import { collectFiscalTaxes } from "@/lib/budget/fiscalScaleTurn";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ObjectId, type Db, type Document } from "mongodb";
 import {
@@ -156,37 +155,6 @@ describe.skipIf(!REAL_MONGO_ENABLED)("political resource settlements on owned Mo
       });
     }
   );
-  it("fiscal taxes replay their recorded amount and ledger, using no current quote", async () => {
-    await db.collection<Document & { _id: string }>("producerEconomyAccounts").insertOne({
-      _id: "households-US",
-      kind: "households",
-      countryId: "US",
-      worldEpoch: "synthetic",
-      currency: "USD",
-      cash: 1000,
-    });
-    await db
-      .collection<Document & { _id: string }>("federalBudget")
-      .insertOne({ _id: "US", countryId: "US", treasuryCashLocal: 50 });
-    const input = {
-      turn: 100,
-      worldEpoch: "synthetic",
-      budgets: [{ _id: "US", countryId: "US", currencyCode: "USD", revenue: { total: 1000000 } }],
-      scaleByBudget: new Map([["US", 1]]),
-      rateByCurrency: new Map([["USD", 1]]),
-    };
-    const first = await collectFiscalTaxes(db, input);
-    const retry = await collectFiscalTaxes(db, {
-      ...input,
-      rateByCurrency: new Map(),
-      budgets: [{ ...input.budgets[0], revenue: { total: 0 } }],
-    });
-    expect(retry).toEqual(first);
-    expect(first.get("US")).toBe(100);
-    expect((await db.collection("federalBudget").findOne({}))?.treasuryCashLocal).toBe(150);
-    expect((await db.collection("producerEconomyAccounts").findOne({}))?.cash).toBe(900);
-    expect(await db.collection("ledgerEntries").countDocuments({})).toBe(1);
-  });
   it("overlapping census runs publish original deltas and one complete district map", async () => {
     await db.collection<Document & { _id: string }>("states").insertMany([
       { _id: "TX", countryId: "US", population: 3000000, houseDistricts: 38 },

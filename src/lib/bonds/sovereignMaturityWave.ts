@@ -472,8 +472,7 @@ export function sovereignMaturityWaveKey(
 export function isUnfundableOverdueMaturity(
   bond: Bond,
   bondCurrency: string,
-  wave: SovereignMaturityWave,
-  poolCashPerFace: number
+  wave: SovereignMaturityWave
 ): boolean {
   const claim = bond.sovereignMaturityClaim;
   if (!claim || !bond.countryId) return false;
@@ -495,8 +494,7 @@ export function isUnfundableOverdueMaturity(
   // bond phase, so a claim is only out of reach once its refunding cap (the
   // face it retires) is spent.
   const couldRefund =
-    (claim.refundedFaceLocal ?? 0) + BOND_UNIT_FACE_VALUE * poolCashPerFace <=
-    Math.max(0, bond.totalIssued);
+    (claim.refundedFaceLocal ?? 0) + BOND_UNIT_FACE_VALUE <= Math.max(0, bond.totalIssued);
   const inFlight =
     claim.paid === true ||
     wave.inFlightMaturityClaimIds.has(claim.id) ||

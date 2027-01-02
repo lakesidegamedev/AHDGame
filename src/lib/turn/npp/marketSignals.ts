@@ -72,7 +72,6 @@ export const FRAGILE_MARKET_COMMODITIES_BY_SECTOR: Readonly<
   chemical_industries: ["fertilizers"],
   logistics: ["freight"],
   extraction: ["rare_earth"],
-  construction: ["construction_services"],
 };
 
 /** Use the existing critical-shortage bar so the treatment self-disarms. */
@@ -132,17 +131,14 @@ export function fragileDepositHeadroom(
 
 /**
  * Deposit gate for the fragile-market treatment: an extraction founding may
- * only target a resource its state actually holds unclaimed deposit of. Other
- * sector types are not deposit-bound, so they get no gate.
+ * only target a resource its state actually holds unclaimed deposit of.
+ * Other sector types are not deposit-bound, so they get no gate.
  */
 export function fragileSupplyGate(
   sectorType: string,
   stateId: string,
   signals: PlacementSignals | undefined
 ): ((commodity: CommodityType) => boolean) | undefined {
-  if (sectorType === "construction" && !signals?.materialCapexEnabled) {
-    return () => false;
-  }
   if (sectorType !== "extraction") return undefined;
   return (commodity) => fragileDepositHeadroom(signals, stateId, commodity) > 0;
 }
@@ -211,8 +207,6 @@ export interface PlacementSignals {
   preferEmptyMarkets?: boolean;
   /** Treatment gate: route an existing entry slot to one of four diagnosed fragile markets. */
   preferFragileMarketSupply?: boolean;
-  /** Material-gated capex active (`materialCapexStage >= 1`): enables domestic construction bottleneck escalation. */
-  materialCapexEnabled?: boolean;
   /** Preserve planned-economy restrictions when the market treatment is active. */
   fragileMarketCountryEligible?: (countryId: string) => boolean;
   /** Active state-sector cells, updated as this cohort founds new sectors. */

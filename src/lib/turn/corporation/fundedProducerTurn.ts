@@ -14,8 +14,6 @@ import { settleFundedProducerTurn } from "./settleFundedProducerTurn";
 import { collectBuyerTrades } from "@/lib/market/producerMarket/collectBuyerTrades";
 import { applyCrossStateDeliveryCosts } from "@/lib/market/producerMarket/domesticServiceDeliveryRules";
 import { prepareFundedGroupClose } from "./fundedGroupSupplyHost";
-import { prepareMaterialCapexClose } from "./materialCapexTurn";
-import { FISCAL_SCALE_STAGE, treasuryPublicFunding } from "@/lib/budget/rules/fiscalScale";
 import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
 import { HOUSEHOLD_OPENING_TURNS } from "@/lib/market/producerMarket/householdOpeningRules";
 import {
@@ -34,7 +32,6 @@ import {
   investmentFundingMoves,
   batchProducerMoves,
   publicFundingMoves,
-  treasuryPublicFundingMoves,
   type CloseParty,
   type CloseTransfer,
 } from "@/lib/market/producerMarket/liveFundingRules";
@@ -82,7 +79,7 @@ import {
 } from "@/lib/market/producerMarket/postureAnchorRules";
 import { NO_PHYSICAL_CAPACITY } from "./producerSectorPlan";
 import { liveCarry } from "./fundedProducerOpening";
-import { advanceFundedStateRuns, type StateAdvances } from "./stateRunAdvance";
+import { advanceFundedStateRuns } from "./stateRunAdvance";
 import { backgroundFundingByAccount } from "@/lib/market/producerMarket/backgroundTradeRules";
 
 import {
@@ -473,13 +470,8 @@ async function prepareRunFundedProducerTurn(
     rates,
     treasuryCurrency: countryCurrency.get.bind(countryCurrency),
   };
-  const treasuryPublicOn = (input.env.fiscalScaleStage ?? 0) >= FISCAL_SCALE_STAGE.TAX_AND_SPEND;
-  let advances: Promise<StateAdvances>;
-  const startAdvances = () => {
-    advances = advanceFundedStateRuns(db, advanceCtx, demand, lookups, input.advanceReferences);
-    pending.push(Promise.allSettled([advances]));
-  };
-  if (!treasuryPublicOn) startAdvances();
+  const advances = advanceFundedStateRuns(db, advanceCtx, demand, lookups, input.advanceReferences);
+  pending.push(Promise.allSettled([advances]));
   const publicScopes = demand.funding.map((f) => publicScope(f.countryId));
   const statePublicScopes = (demand.stateTransportFunding ?? []).map((s) =>
     statePublicScope(s.countryId, s.stateId)
@@ -530,13 +522,12 @@ async function prepareRunFundedProducerTurn(
     const s = walletScopes[i];
     scopeById.set(producerWalletId(worldEpoch, s), s);
   }
-  const [walletsReady, treasuryReady, localWallets] = await Promise.allSettled([
+  const [walletsReady, localWallets] = await Promise.allSettled([
     createProducerWallets(
       db,
       worldEpoch,
       localWalletsReady ? [...buyerScopes, ...tariffScopes] : walletScopes
     ),
-    earlyReads.treasury,
     localWalletsReady,
   ]);
   if (walletsReady.status === "rejected") throw walletsReady.reason;
@@ -555,46 +546,6 @@ async function prepareRunFundedProducerTurn(
       localPerAnchor: rate,
     };
   });
-  // Fiscal scale stage 2: the Treasury pays for public purchases from its real
-  // cash, at most book primary spending times the country's scale, instead of
-  // the outlay being minted. Unspent funding returns to it at close.
-  if (treasuryReady.status === "rejected") throw treasuryReady.reason;
-  const treasuryFunded = treasuryReady.value;
-  const publicFunding = (
-    apply: (...args: Parameters<ReturnType<typeof producerMoveApplier>>) => Promise<void>
-  ) =>
-    treasuryFunded
-      ? apply(
-          treasuryPublicFundingMoves(
-            worldEpoch,
-            turn,
-            publicFundingRows.flatMap((row) => {
-              const budget = treasuryFunded.get(row.countryId);
-              if (!budget) return [];
-              return [
-                {
-                  ...row,
-                  budgetId: budget.budgetId,
-                  resetTarget: budget.resetTarget,
-                  amountLocal: treasuryPublicFunding({
-                    requestedLocal: row.amountLocal,
-                    bookPrimarySpendingPerTurn: budget.bookPrimaryPerTurn,
-                    scale: budget.scale,
-                    treasuryCashLocal: budget.cashLocal,
-                  }),
-                },
-              ];
-            })
-          ),
-          { tolerateRejected: true }
-        )
-      : apply(
-          batchProducerMoves(
-            worldEpoch,
-            turn,
-            publicFundingMoves(worldEpoch, turn, publicFundingRows)
-          )
-        );
   const { statePublicFunded, moves: statePublicMoves } = planStatePublicFundingMoves({
     worldEpoch,
     turn,
@@ -771,10 +722,13 @@ async function prepareRunFundedProducerTurn(
     householdFundingReads,
     apply.withLedgerBatch((apply) =>
       Promise.allSettled([
-        publicFunding(apply).then(() => {
-          // Treasury advances and funded public buyers debit the same cash.
-          if (treasuryPublicOn) startAdvances();
-        }),
+        apply(
+          batchProducerMoves(
+            worldEpoch,
+            turn,
+            publicFundingMoves(worldEpoch, turn, publicFundingRows)
+          )
+        ),
         statePublicMoves.length > 0
           ? apply(statePublicMoves, {
               tolerateRejected: true,
@@ -991,17 +945,10 @@ async function prepareRunFundedProducerTurn(
       settledProfitByCorp,
       demand.planSector
     );
-    const materials = prepareMaterialCapexClose({
-      materialCapexTurn: demand.materialCapexTurn,
-      turn,
-      market,
-      investmentWallet,
-    });
     const replayStart = performance.now();
-    collectBuyerTrades(market.tradeReceipt, group, materials);
+    collectBuyerTrades(market.tradeReceipt, group);
     const groupSettled = group?.finish();
     const groupRebateTransfers = groupSettled?.transfers ?? [];
-    const materialCapexSettled = materials?.finish();
     recordPhaseSubstep("producerMarket.close.buyerTrades", performance.now() - replayStart);
     const transfers: SettlementClose["transfers"] = planFundedClose({
       settledProfitByCorp,
@@ -1152,14 +1099,6 @@ async function prepareRunFundedProducerTurn(
         grantBySector,
         coverageByCountry: Object.fromEntries(support.coverageByCountry),
         ...(groupSettled?.meta ? { groupSupplyRebates: groupSettled.meta } : {}),
-        ...(materialCapexSettled
-          ? {
-              capexEscrowRefundsByCorp: materialCapexSettled.escrowRefundsByCorp,
-              capexEscrowRefundsByTreasuryCountry:
-                materialCapexSettled.escrowRefundsByTreasuryCountry,
-              materialCapexSummary: materialCapexSettled.summary,
-            }
-          : {}),
         ...(tariffs
           ? {
               importTariffs: {
@@ -1217,7 +1156,6 @@ async function prepareRunFundedProducerTurn(
     tariffCollector,
     tariffScopes,
     traders,
-    treasuryFunded,
     turn,
     validRevenueShare,
     worldEpoch,

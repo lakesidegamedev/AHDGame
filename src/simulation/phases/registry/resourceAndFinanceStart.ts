@@ -512,7 +512,6 @@ export function getResourceAndFinanceStartPhases(
                 processBondTurn(newTurn, {
                   treasuryCashLedgerEnabled: context.config?.treasuryCashLedgerEnabled,
                   captureSovereignCashProceeds: captureV2SovereignCash,
-                  fiscalScaleStage: context.config?.fiscalScaleStage,
                   sovereignRolloverConsolidationEnabled:
                     context.config?.sovereignRolloverConsolidationEnabled,
                   sovereignEarlyCallEnabled: context.config?.sovereignEarlyCallEnabled,

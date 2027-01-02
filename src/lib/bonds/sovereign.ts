@@ -68,7 +68,6 @@ import { readPoolForPrimary } from "@/lib/bonds/primaryMarket";
 import {
   existingPrimarySettlementKeys,
   loadPrimaryAccounting,
-  poolCashPerFace,
   primarySettlementExists,
   primaryDocumentId,
 } from "./sovereignPrimarySettlement";
@@ -382,8 +381,8 @@ export async function issueDepositInsuranceBackstopBond(
 /**
  * Issue a sovereign bond series against the currency bond pool to cover a
  * Treasury cash shortfall on a legislative stimulus checks disbursement.
- * Uses the caller's pre-computed book face amount (already adjusted for
- * fiscalScale poolCashPerFace when active) and never monetizes via central bank.
+ * Uses the caller's pre-computed book face amount and never
+ * monetizes via central bank.
  */
 export async function issueStimulusChecksShortfallBond(
   db: Db,
@@ -859,9 +858,7 @@ export async function issueScheduledSovereignBondSeries(
       });
       if (fallbackPool) {
         fallbackPool.cashLocal -=
-          funded.reduce((sum, bond) => sum + bond.publicFloat, 0) *
-          BOND_UNIT_FACE_VALUE *
-          poolCashPerFace(accounting, plan.countryId);
+          funded.reduce((sum, bond) => sum + bond.publicFloat, 0) * BOND_UNIT_FACE_VALUE;
       }
       issuancesCreated += funded.length;
     }
@@ -909,7 +906,7 @@ function buildScheduledCurrencyWavePlan(
     let annualCoupon = 0;
     let requested = 0;
     let placedTotal = 0;
-    const price = BOND_UNIT_FACE_VALUE * poolCashPerFace(accounting, countryId);
+    const price = BOND_UNIT_FACE_VALUE;
     const quotedOpening = cash;
     const funded = args.bondDocs.map((doc, index): Bond => {
       const requestedUnits = Math.floor(doc.totalIssued / BOND_UNIT_FACE_VALUE);
@@ -942,8 +939,7 @@ function buildScheduledCurrencyWavePlan(
     closing -= poolCash;
     total += poolCash;
     // The following country quotes from the same sequence of pool balances as the serial pass.
-    cash =
-      quotedOpening - placedTotal * BOND_UNIT_FACE_VALUE * poolCashPerFace(accounting, countryId);
+    cash = quotedOpening - placedTotal * BOND_UNIT_FACE_VALUE;
     const member = poolPrimaryBatchMember(
       {
         key,

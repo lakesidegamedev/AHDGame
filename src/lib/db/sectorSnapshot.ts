@@ -14,7 +14,6 @@ type NppCashSnapshot = Pick<NPP, "_id" | "countryId" | "nppInvestmentCashAnchor"
 type CouponSnapshot = {
   budgetId: string;
   paidLocal?: number;
-  paidScale?: number;
   claim: FundedSovereignCouponClaim;
 };
 

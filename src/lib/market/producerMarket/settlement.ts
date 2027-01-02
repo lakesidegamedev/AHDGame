@@ -226,18 +226,6 @@ function validateTargets(payload: FrozenProducerTurn) {
   return { plans, capacities };
 }
 
-function sameNumberMap(
-  left: Readonly<Record<string, number | undefined>> | null | undefined,
-  right: Readonly<Record<string, number | undefined>> | null | undefined
-): boolean {
-  if (left === right) return true;
-  if (!left || !right) return false;
-  const lk = Object.keys(left);
-  const rk = Object.keys(right);
-  if (lk.length !== rk.length) return false;
-  return lk.every((k) => left[k] === right[k]);
-}
-
 function sameBuildQueue(
   left: unknown,
   right: readonly ProducerCapacityState["buildQueue"][number][]
@@ -260,20 +248,7 @@ function sameBuildQueue(
       a.plantUnits === b.plantUnits &&
       a.deliveryBaseFraction === b.deliveryBaseFraction &&
       a.constructionLoanId === b.constructionLoanId &&
-      a.constructionClaimId === b.constructionClaimId &&
-      a.capexMode === b.capexMode &&
-      a.unitsDelivered === b.unitsDelivered &&
-      a.maxUnitsPerTurn === b.maxUnitsPerTurn &&
-      a.escrowAnchor === b.escrowAnchor &&
-      a.initialEscrowAnchor === b.initialEscrowAnchor &&
-      a.spentOnMaterialsAnchor === b.spentOnMaterialsAnchor &&
-      a.nonMaterialFeesAnchor === b.nonMaterialFeesAnchor &&
-      a.bookReleasedAnchor === b.bookReleasedAnchor &&
-      a.awaitingFunding === b.awaitingFunding &&
-      a.bottleneckCommodity === b.bottleneckCommodity &&
-      a.escrowRefundTreasuryCountryId === b.escrowRefundTreasuryCountryId &&
-      sameNumberMap(a.bomTotal, b.bomTotal) &&
-      sameNumberMap(a.bomDelivered, b.bomDelivered)
+      a.constructionClaimId === b.constructionClaimId
     );
   });
 }
@@ -292,31 +267,8 @@ function publishedCapacity(
   closing: ClosingCapacity
 ) {
   const tail = frozen.sectorTailFields?.[target.sectorId];
-  const materialClosing = tail?.materialCapexClosing as
-    | {
-        ownedDailyUnits: number;
-        paidBookAnchor: number;
-        buildQueue: ClosingCapacity["state"]["buildQueue"];
-        wholePlants?: ClosingCapacity["state"]["wholePlants"];
-        constructionInProgressAnchor: number;
-      }
-    | undefined;
-  let next = materialClosing
-    ? {
-        ...closing,
-        state: {
-          ...closing.state,
-          ownedDailyUnits: materialClosing.ownedDailyUnits,
-          paidBookAnchor: materialClosing.paidBookAnchor,
-          buildQueue: materialClosing.buildQueue,
-          ...(materialClosing.wholePlants ? { wholePlants: materialClosing.wholePlants } : {}),
-        },
-        constructionInProgressAnchor: materialClosing.constructionInProgressAnchor,
-      }
-    : closing;
   const buildQueue = tail?.buildQueue as ClosingCapacity["state"]["buildQueue"] | undefined;
-  if (buildQueue) next = { ...next, state: { ...next.state, buildQueue } };
-  return next;
+  return buildQueue ? { ...closing, state: { ...closing.state, buildQueue } } : closing;
 }
 
 function indexClosingProducers(frozen: FrozenProducerTurn) {
@@ -1262,8 +1214,7 @@ export async function settleProducerTurn(
                   !Object.hasOwn(tailEntry, tailKey) ||
                   tailKey === "producerSettlement.zeroSalesCounted" ||
                   tailKey === "buildQueue" ||
-                  tailKey === "buildAcceleratedAt" ||
-                  tailKey === "materialCapexClosing"
+                  tailKey === "buildAcceleratedAt"
                 )
                   continue;
                 fields[tailKey] = tailEntry[tailKey];
@@ -1289,7 +1240,7 @@ export async function settleProducerTurn(
                   "producerCapacity.worldEpoch": frozen.worldEpoch,
                   "producerInventory.worldEpoch": frozen.worldEpoch,
                   $or:
-                    includeQueue && (tailEntry?.buildQueue || tailEntry?.materialCapexClosing)
+                    includeQueue && tailEntry?.buildQueue
                       ? [
                           { ...settled, buildQueue: closing.state.buildQueue },
                           { ...opening, buildQueue: liveQueue },

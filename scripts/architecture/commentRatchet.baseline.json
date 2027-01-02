@@ -4009,10 +4009,6 @@
       "longBlocks": 3,
       "narrativeLines": 1
     },
-    "src/lib/budget/rules/fiscalScale.ts": {
-      "longBlocks": 1,
-      "narrativeLines": 0
-    },
     "src/lib/budget/rules/fiscalStabilizer.ts": {
       "longBlocks": 1,
       "narrativeLines": 0

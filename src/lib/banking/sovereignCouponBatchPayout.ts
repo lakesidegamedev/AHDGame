@@ -25,7 +25,6 @@ import type { ResetTreasuryCashTarget } from "@/lib/resetFinance/treasuryTarget"
 import { ledgerEntriesCollection } from "@/lib/db/repositories/ledgerEntries";
 import { boundSession, withSessionDb } from "@/lib/db/sessionDb";
 import { representedCashDelta } from "@/lib/banking/rules/representedCashDelta";
-import { claimAtFiscalScale } from "@/lib/budget/rules/fiscalScale";
 import {
   planSovereignCouponInstallment,
   sovereignCouponHasPlayerHolder,
@@ -335,7 +334,6 @@ export function planSovereignCouponWaveBudget(
   cash: number,
   anchorRate: number,
   turn: number,
-  fiscalScale?: number,
   witness?: CouponCashWitnessContext,
   resetTarget?: ResetTreasuryCashTarget
 ): (CouponWaveBudget & { poolCreditLocal: number }) | undefined {
@@ -351,16 +349,12 @@ export function planSovereignCouponWaveBudget(
   const claims = sovereignCouponSettlementOrder(
     [...byId.values()].sort((a, b) => a.dueTurn - b.dueTurn)
   );
-  const payable =
-    fiscalScale === undefined
-      ? claims
-      : claims.map((claim) => claimAtFiscalScale(claim, fiscalScale));
   const grouped: FundedSovereignCouponClaim[] = [];
   const singles: BankingTransition[] = [];
   let poolCredit = 0;
   let available = cash;
   let blockedOnPlayerArrears = false;
-  for (const claim of payable) {
+  for (const claim of claims) {
     if (!prepared.readyClaimIds.has(claim.id)) continue;
     const isPlayer = sovereignCouponHasPlayerHolder(claim);
     if (!isPlayer && blockedOnPlayerArrears) break;

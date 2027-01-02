@@ -173,11 +173,8 @@ describe("collectPlayerTimeline", () => {
           buildQueue: [
             {
               unitsOrdered: 100,
-              unitsDelivered: 40,
               startTurn: 730,
               onlineTurn: 745,
-              capexMode: "material_v1",
-              bottleneckCommodity: "steel",
             },
           ],
         },

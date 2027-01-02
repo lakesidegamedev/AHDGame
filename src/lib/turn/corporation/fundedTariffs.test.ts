@@ -1,7 +1,4 @@
-import {
-  treasuryPublicFundingMoves,
-  treasuryPublicReturnMoves,
-} from "@/lib/market/producerMarket/liveFundingRules";
+import {} from "@/lib/market/producerMarket/liveFundingRules";
 import { describe, expect, it } from "vitest";
 import { producerMoveLedgerLegs } from "@/lib/market/producerMarket/liveFundingRules";
 import { applySettlementClose, type EconomyResult } from "@/lib/market/producerMarket/settlement";
@@ -299,7 +296,7 @@ describe("automation levy by plant", () => {
   });
 });
 
-it("uses the same world treasury for public orders, refunds, tariffs and levies", () => {
+it("uses the same world treasury for tariffs and levies", () => {
   const resetTarget = {
     countryId: "US",
     worldId: "w",
@@ -309,17 +306,6 @@ it("uses the same world treasury for public orders, refunds, tariffs and levies"
     isResetTreasury: true,
     cashLocal: 200,
   } as const;
-  const row = {
-    countryId: "US",
-    budgetId: "federal",
-    walletId: "public",
-    currencyCode: "USD",
-    localPerAnchor: 1,
-    amountLocal: 50,
-    resetTarget,
-  };
-  const funding = treasuryPublicFundingMoves("w", 5, [row])[0]!;
-  const returns = treasuryPublicReturnMoves("w", 5, [row])[0]!;
   const sweeps = tariffSweepMoves({
     worldEpoch: "w",
     turn: 5,
@@ -331,8 +317,7 @@ it("uses the same world treasury for public orders, refunds, tariffs and levies"
     resetTargets: new Map([["US", resetTarget]]),
   });
   expect(sweeps).toHaveLength(2);
-  expect(funding.legs[0]?.filter).toMatchObject({ cash: { $gte: 50 } });
-  for (const move of [funding, returns, ...sweeps]) {
+  for (const move of sweeps) {
     expect(move.legs).toContainEqual(
       expect.objectContaining({
         collection: "resetNationalTreasuries",

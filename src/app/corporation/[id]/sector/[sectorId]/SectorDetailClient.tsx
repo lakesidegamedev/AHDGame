@@ -930,10 +930,6 @@ function SectorDetailPageBody({ initialSectorData }: SectorDetailClientProps) {
                     onCancelOrder={(orderIndex) =>
                       runCapacityAction({ action: "cancel", orderIndex })
                     }
-                    onTopUpOrder={(orderIndex, amountLocal) =>
-                      runCapacityAction({ action: "topUp", orderIndex, amountLocal })
-                    }
-                    liquidCurrencyCode={corporation.liquidCurrencyCode}
                     onMothball={() => runCapacityAction({ action: "mothball" })}
                     onReactivate={() => runCapacityAction({ action: "reactivate" })}
                     onResize={(activePercent) =>
