@@ -55,11 +55,13 @@ import { governmentFormationsCollection } from "@/lib/db/repositories/government
 
 async function getPolicyHeadSponsor(
   db: Db,
-  countryId: CountryId
+  countryId: CountryId,
+  beforeGovernmentReads?: Promise<void>
 ): Promise<{ _id: ObjectId; name: string; party?: string; isNpp: boolean } | null> {
   const playerHead = await getHeadOfGovernmentCharacter(db, countryId);
   if (playerHead) return { ...playerHead, isNpp: false };
 
+  if (beforeGovernmentReads) await beforeGovernmentReads;
   const formation = await governmentFormationsCollection(db).findOne({
     _id: countryId,
     status: "formed",
@@ -101,7 +103,8 @@ export async function applyResolutionEffect(
   votingMemberIds: CountryId[] = [],
   foundingContext: Pick<OrgFoundingContext, "europeanIntegration"> = {},
   cashContext: OrganizationCashContext | null = null,
-  warPlanningContext?: OrganizationWarPlanningContext
+  warPlanningContext?: OrganizationWarPlanningContext,
+  beforeGovernmentReads?: Promise<void>
 ): Promise<void | boolean> {
   switch (resolution.type) {
     case "free_trade_agreement":
@@ -487,7 +490,7 @@ export async function applyResolutionEffect(
         }
         // The head of government sponsors it — the bill arrives at a foreign
         // power's call, so it is filed in the government's name, not a member's.
-        const sponsor = await getPolicyHeadSponsor(db, countryId);
+        const sponsor = await getPolicyHeadSponsor(db, countryId, beforeGovernmentReads);
         if (!sponsor) {
           await recordOrgHistoryEvent(
             db,

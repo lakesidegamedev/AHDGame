@@ -111,6 +111,9 @@ export interface PreparedBinMarketBinding {
   settle_compact_credit?(seededFills: boolean): Float64Array;
   settle_store(recordCompactFallback: boolean): Float64Array;
   settle_full(flags: number): Uint8Array;
+  settle_until_after_market?(flags: number): Float64Array;
+  patch_after_market_orders?(idxs: Uint32Array, units: Float64Array, maxSpend: Float64Array): void;
+  finish_after_market?(): Uint8Array;
   encode_last_output(): Uint8Array;
   trade_flow_summary(orderKinds: Uint32Array, kindCount: number): Float64Array;
   set_trade_flow_kinds(orderKinds: Uint32Array, kindCount: number): void;

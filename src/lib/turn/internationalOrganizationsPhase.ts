@@ -172,7 +172,8 @@ async function ballotVotingMembers(
   kind: OrgBallotKind,
   tiers?: CountryTierSnapshot,
   memberships?: MembershipSnapshot,
-  access?: AccessTable
+  access?: AccessTable,
+  beforeGovernmentReads?: Promise<void>
 ): Promise<CountryId[]> {
   const [members, table, suspended] = await Promise.all([
     getMembersCached(db, organizationId, memberships),
@@ -183,7 +184,15 @@ async function ballotVotingMembers(
   if (ballotIsPlayerOnly(kind)) return players;
   const canVote = (id: CountryId) => !suspended.has(id);
   const legislating = (
-    await legislatingMembers(db, organizationId, players, memberships, table, members)
+    await legislatingMembers(
+      db,
+      organizationId,
+      players,
+      memberships,
+      table,
+      members,
+      beforeGovernmentReads
+    )
   ).filter(canVote);
   const background =
     !tiers || tiers.backgroundIds.length === 0 || !backgroundVotesOn(kind)
@@ -201,7 +210,8 @@ async function legislatingMembers(
   players?: CountryId[],
   memberships?: MembershipSnapshot,
   access?: AccessTable,
-  preloadedMembers?: OrgMemberId[]
+  preloadedMembers?: OrgMemberId[],
+  beforeGovernmentReads?: Promise<void>
 ): Promise<CountryId[]> {
   const loadMembers = () =>
     preloadedMembers
@@ -217,7 +227,7 @@ async function legislatingMembers(
         ]).then(([m, t, suspended]) =>
           playerVotingMembers(m, t).filter((id) => !suspended.has(id))
         ),
-    nppGovernedMembers(db, loadMembers),
+    nppGovernedMembers(db, loadMembers, beforeGovernmentReads),
   ]);
   return Array.from(new Set([...enabled, ...governed]));
 }
@@ -237,7 +247,8 @@ async function legislatingMembers(
  */
 export async function processInternationalOrganizationsTurn(
   db: Db,
-  currentTurn: number
+  currentTurn: number,
+  options?: { beforeGovernmentReads?: Promise<void> }
 ): Promise<{
   organizationsFounded: number;
   proposalsResolved: number;
@@ -253,10 +264,16 @@ export async function processInternationalOrganizationsTurn(
   backgroundVotesCast: number;
   closeTimeBallotsCast?: number;
 }> {
-  return withSettlementReadSnapshot(() => processOrganizations(db, currentTurn));
+  return withSettlementReadSnapshot(() =>
+    processOrganizations(db, currentTurn, options?.beforeGovernmentReads)
+  );
 }
 
-async function processOrganizations(db: Db, currentTurn: number) {
+async function processOrganizations(
+  db: Db,
+  currentTurn: number,
+  beforeGovernmentReads?: Promise<void>
+) {
   const openingWork = [
     reconcileEuropeanTreatyLive(db, currentTurn).then(() => foundDueOrganizations(db, currentTurn)),
     loadOrganizationCashContext(db, currentTurn),
@@ -312,11 +329,19 @@ async function processOrganizations(db: Db, currentTurn: number) {
     cashContext,
     tiers,
     memberships,
-    access
+    access,
+    beforeGovernmentReads
   );
   await reconcileAutonomousWarEntryBills(db);
   const resolutions = [
-    resolveExpiredLeadershipElections(db, currentTurn, tiers, memberships, access),
+    resolveExpiredLeadershipElections(
+      db,
+      currentTurn,
+      tiers,
+      memberships,
+      access,
+      beforeGovernmentReads
+    ),
     expireActiveLegislation(db, currentTurn),
   ] as const;
   const [electionsResolved, expiries] = await Promise.all(resolutions).catch(
@@ -1143,7 +1168,8 @@ async function resolveExpiredOrganizationLegislation(
   cashContext: OrganizationCashContext | null,
   tiers?: CountryTierSnapshot,
   memberships?: MembershipSnapshot,
-  access?: AccessTable
+  access?: AccessTable,
+  beforeGovernmentReads?: Promise<void>
 ): Promise<number> {
   const col = await getOrganizationLegislationCollection(db);
   const expired = await col
@@ -1164,14 +1190,8 @@ async function resolveExpiredOrganizationLegislation(
       const resolveItem = async (db: Db, item: OrganizationLegislation): Promise<void> => {
         const col = await getOrganizationLegislationCollection(db);
         const parties = (item.parties as OrgMemberId[] | undefined) ?? [];
-        // The roll is kind-aware. A declaration or join-conflict resolution is
-        // player-enabled members only: it asks a member to consent to a war it is
-        // not otherwise in, and silence under unanimity would veto it. Everything else here seats the
-        // modelled NPP bloc too - majority resolutions, where a silence costs a yes
-        // rather than vetoing, and FTAs, which are unanimous but voted only by their
-        // own named parties, each ratifying an agreement it is itself signing.
-        // Either way the agreement still *binds* every party once ratified, so only
-        // the ballot is narrowed here, not the effect below.
+        // War/join-conflict votes seat player-enabled members only (silence would veto);
+        // other resolutions also seat the modelled NPP bloc. Only the ballot is narrowed.
         const rosterKind = ballotIsPlayerOnly(item.type)
           ? "player"
           : backgroundVotesOn(item.type)
@@ -1186,7 +1206,8 @@ async function resolveExpiredOrganizationLegislation(
             item.type,
             tiers,
             memberships,
-            access
+            access,
+            beforeGovernmentReads
           );
           ballotRosters.set(rosterKey, members);
         }
@@ -1254,7 +1275,15 @@ async function resolveExpiredOrganizationLegislation(
           ).filter((m): m is CountryId => m in COUNTRY_CONFIGS);
           const legislating =
             item.type === "join_conflict"
-              ? await legislatingMembers(db, item.organizationId, undefined, memberships, access)
+              ? await legislatingMembers(
+                  db,
+                  item.organizationId,
+                  undefined,
+                  memberships,
+                  access,
+                  undefined,
+                  beforeGovernmentReads
+                )
               : members;
           const warPlanningContext =
             item.type === "declare_war"
@@ -1272,7 +1301,8 @@ async function resolveExpiredOrganizationLegislation(
             legislating,
             foundingContext,
             cashContext,
-            warPlanningContext
+            warPlanningContext,
+            beforeGovernmentReads
           );
           if (item.type === "declare_war") {
             await col.updateOne(
@@ -1374,7 +1404,8 @@ async function resolveExpiredLeadershipElections(
   currentTurn: number,
   tiers?: CountryTierSnapshot,
   memberships?: MembershipSnapshot,
-  access?: AccessTable
+  access?: AccessTable,
+  beforeGovernmentReads?: Promise<void>
 ): Promise<number> {
   const electionsCol = await getOrganizationLeadershipElectionsCollection(db);
   const leadershipCol = await getOrganizationLeadershipCollection(db);
@@ -1408,7 +1439,8 @@ async function resolveExpiredLeadershipElections(
             "leadership_election",
             tiers,
             memberships,
-            access
+            access,
+            beforeGovernmentReads
           );
           membersByOrganization.set(election.organizationId, members);
         }

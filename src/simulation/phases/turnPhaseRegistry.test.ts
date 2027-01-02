@@ -950,4 +950,105 @@ describe("independent phase overlaps", () => {
       expect(names.includes("regDriftDecay")).toBe(turn === 3);
     }
   });
+
+  it("de-barriers electionWork, intlOrgs, recomputeSharePrices, earlyStateEffects, and intel/subsidy", async () => {
+    const registry = getTurnPhaseRegistry();
+    const resource = registry.find((phase) => phase.key === "resourceAndFinanceStart")!;
+    const tail = registry.find((phase) => phase.key === "financialTail")!;
+    const party = registry.find((phase) => phase.key === "demographicsAndPartySetup")!;
+    const bills = registry.find((phase) => phase.key === "billsCampaignsAndActivity")!;
+    const election = registry.find((phase) => phase.key === "electionResolutionAndGovernment")!;
+    const coverage = registry.find((phase) => phase.key === "electionCoverageAndSuccession")!;
+    const stateEffects = registry.find(
+      (phase) => phase.key === "stateEffectsAndNationalAggregation"
+    )!;
+    const contractExpiry = Promise.withResolvers<void>();
+    const loc = Promise.withResolvers<void>();
+    const billLifecycle = Promise.withResolvers<void>();
+    const { runtime, idx, runPhase } = recordingRuntime((name) => {
+      if (name === "governmentContractExpiry") return contractExpiry.promise;
+      if (name === "lineOfCreditTurn") return loc.promise;
+      if (name === "billLifecycle") return billLifecycle.promise;
+      if (name === "voteAccumulation") {
+        billLifecycle.resolve();
+      }
+      if (name === "recomputeSharePrices") {
+        contractExpiry.resolve();
+        loc.resolve();
+      }
+    });
+    const context = {
+      characters: [],
+      config: { baseActionsPerTurn: 4, politicalMediaMarketEnabled: true },
+      engine: resolveTurnEngine({}).engine,
+      gameNow: new Date(),
+      realNow: new Date(),
+      stateMap: new Map(),
+      gameState: { corporationActionsPaused: false, forexEnabled: false },
+      newTurn: 5,
+      calendarTurn: 5,
+      currentYear: 1960,
+      db: {
+        collection: () => ({
+          find: () => ({ toArray: async () => [] }),
+          findOne: async () => null,
+        }),
+      },
+      phaseResults: {},
+      warnings: [],
+    } as never;
+
+    await resource.execute(context, runtime);
+    await Promise.all([
+      tail.execute(context, runtime),
+      (async () => {
+        await party.execute(context, runtime);
+        await bills.execute(context, runtime);
+        await election.execute(context, runtime);
+        await coverage.execute(context, runtime);
+      })(),
+    ]);
+    await stateEffects.execute(context, runtime);
+
+    // 1. voteAccumulation starts after campaignTurn without waiting for billLifecycle.
+    expect(idx("end:campaignTurn")).toBeLessThan(idx("start:voteAccumulation"));
+    expect(idx("start:voteAccumulation")).toBeLessThan(idx("end:billLifecycle"));
+    expect(idx("end:bondTurn")).toBeLessThan(idx("start:billLifecycle"));
+    expect(idx("end:billLifecycle")).toBeLessThan(idx("start:politicalGroupsTurn"));
+
+    // 2. internationalOrganizations starts right after bondTurn, before alignment -> settlement -> mutualDefence.
+    expect(idx("end:bondTurn")).toBeLessThan(idx("start:internationalOrganizations"));
+    expect(idx("start:internationalOrganizations")).toBeLessThan(idx("end:electionResolution"));
+    expect(idx("end:internationalOrganizations")).toBeLessThan(idx("start:alignment"));
+    expect(idx("end:alignment")).toBeLessThan(idx("start:settlement"));
+    expect(idx("end:settlement")).toBeLessThan(idx("start:mutualDefence"));
+
+    // 3. recomputeSharePrices starts before governmentContractExpiry & lineOfCreditTurn finish;
+    //    bankSolvencyTurn waits for both recomputeSharePrices and lineOfCreditTurn.
+    expect(idx("end:bondTurn")).toBeLessThan(idx("start:recomputeSharePrices"));
+    expect(idx("end:defenceWindfallRecovery")).toBeLessThan(idx("start:recomputeSharePrices"));
+    expect(idx("start:recomputeSharePrices")).toBeLessThan(idx("end:governmentContractExpiry"));
+    expect(idx("start:recomputeSharePrices")).toBeLessThan(idx("end:lineOfCreditTurn"));
+    expect(idx("end:recomputeSharePrices")).toBeLessThan(idx("start:bankSolvencyTurn"));
+    expect(idx("end:lineOfCreditTurn")).toBeLessThan(idx("start:bankSolvencyTurn"));
+    expect(idx("end:bankSolvencyTurn")).toBeLessThan(idx("start:bankSupervision"));
+
+    // 4. Independent state effects start after corporationTurn; regional budgets wait on departmentProgramSettlement.
+    expect(idx("end:corporationTurn")).toBeLessThan(idx("start:metricDecay"));
+    expect(idx("end:departmentProgramSettlement")).toBeLessThan(
+      idx("start:jpRegionalBudgetProcessing")
+    );
+
+    // 5. intelligenceTurn & subsidyBudget start before crisisTurn and run only once; policyEffects stays after ministerialOrders.
+    expect(idx("end:bondTurn")).toBeLessThan(idx("start:intelligenceTurn"));
+    expect(idx("start:intelligenceTurn")).toBeLessThan(idx("start:crisisTurn"));
+    expect(idx("start:subsidyBudget")).toBeLessThan(idx("start:crisisTurn"));
+    expect(idx("end:ministerialOrders")).toBeLessThan(idx("start:policyEffects"));
+    expect(
+      runPhase.mock.calls.filter(([name]) => name === "internationalOrganizations")
+    ).toHaveLength(1);
+    expect(runPhase.mock.calls.filter(([name]) => name === "recomputeSharePrices")).toHaveLength(1);
+    expect(runPhase.mock.calls.filter(([name]) => name === "intelligenceTurn")).toHaveLength(1);
+    expect(runPhase.mock.calls.filter(([name]) => name === "subsidyBudget")).toHaveLength(1);
+  });
 });
