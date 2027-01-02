@@ -5,7 +5,6 @@ import {
 import { TurnLockLostError } from "@/lib/turn/turnLockHolder";
 import { processPlayerIncomeTax } from "@/lib/budget/playerIncomeTax";
 
-import { processCampaignSpendReset } from "@/lib/elections/campaigns/campaignSpendReset";
 import { resolveGeneralElections } from "@/lib/turn/electionResolution";
 import { closeDueContingentHouseVotes } from "@/lib/elections/resolution/contingentHouseVoteClose";
 import { processPostConversionElections } from "@/lib/turn/postConversionElections";
@@ -114,18 +113,7 @@ export function getElectionResolutionAndGovernmentPhases(): TurnPhaseAdapter[] {
         });
         phaseResults.voteAccumulation = { electionsProcessed: 0 };
 
-        // A2, clear `Campaign.spendThisTurn` after vote tallies have read
-        // it. This runs after voteAccumulation in the same turn-tick, so
-        // the swing-flow engine's money driver saw the value during the
-        // tally, and the field starts the next turn-tick interval at 0
-        // ready to accumulate player upgrades + new maintenance writes.
-        // Timers update race status and the spend reset updates campaign rows.
-        const spendReset = runtime.runPhase(
-          "campaignSpendReset",
-          () => processCampaignSpendReset(db, newTurn),
-          { checkpoint: true }
-        );
-        const snapshots = runtime
+        const snapshotsTaken = await runtime
           .runPhase(
             "electionTimers",
             () => advanceElectionTimers(gameNow, newTurn, async () => {}),
@@ -141,18 +129,8 @@ export function getElectionResolutionAndGovernmentPhases(): TurnPhaseAdapter[] {
               })
             )
           );
-        const [spendOutcome, snapshotOutcome] = await Promise.allSettled([spendReset, snapshots]);
-        for (const outcome of [spendOutcome, snapshotOutcome]) {
-          if (outcome.status === "rejected" && outcome.reason instanceof TurnLockLostError)
-            throw outcome.reason;
-        }
-        if (spendOutcome.status === "rejected") throw spendOutcome.reason;
-        if (snapshotOutcome.status === "rejected") throw snapshotOutcome.reason;
-        phaseResults.campaignSpendReset = {
-          campaignsReset: spendOutcome.value?.campaignsReset ?? 0,
-        };
         phaseResults.electionTimers = { electionsAdvanced: 0 };
-        phaseResults.primarySnapshots = { snapshotsTaken: snapshotOutcome.value ?? 0 };
+        phaseResults.primarySnapshots = { snapshotsTaken: snapshotsTaken ?? 0 };
 
         const generalResolved = await runtime.runPhase("electionResolution", async () => {
           const resolved = await resolveGeneralElections(gameNow);

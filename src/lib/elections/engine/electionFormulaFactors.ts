@@ -322,30 +322,3 @@ export function effectivePeelableFraction(reg: number | undefined): number {
   return transferableShare(reg) * (1 - persuasionResistance(reg));
 }
 
-// Money-driver spend stock: reads a decaying stock of recent spend, not raw spend-this-turn. Steady spending beats one-shot splurges over time; idle turns fade (like Support's SUPPORT_DECAY_PER_TURN) rather than cliffing; hoarded treasuries score zero since the stock grows only through actual spend. Campaign rows are deleted on resolution, so no stock carries across cycles.
-
-/**
- * Fraction of a campaign's spend stock carried from one turn to the next.
- * `0.8` = half-life ~3.1 turns, steady state 5x per-turn spend. A 100x
- * one-time splurge outscores steady spending for ~13 turns, then loses —
- * recency matters, but so does persistence. Tuning knob, not invariant.
- */
-export const SPEND_STOCK_RETENTION = 0.8;
-
-/** Stock values below $1 are dust: dropped to keep rows self-cleaning. */
-export const SPEND_STOCK_DUST_CUTOFF = 1;
-
-/**
- * One turn of spend-stock rollover. Pure helper; the turn-phase sweep in
- * `campaignSpendReset.ts` applies the same math as a DB pipeline update.
- */
-export function rollSpendStock(
-  stock: number | undefined,
-  spendThisTurn: number | undefined,
-  retention: number = SPEND_STOCK_RETENTION
-): number | undefined {
-  const prior = typeof stock === "number" && stock > 0 ? stock : 0;
-  const fresh = typeof spendThisTurn === "number" && spendThisTurn > 0 ? spendThisTurn : 0;
-  const rolled = prior * retention + fresh;
-  return rolled < SPEND_STOCK_DUST_CUTOFF ? undefined : rolled;
-}

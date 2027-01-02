@@ -5,7 +5,6 @@ import { withInjectedCrash } from "@/lib/test-utils/faultyDb";
 let ownedDb: Db;
 vi.mock("@/lib/mongodb", () => ({ getDb: async () => ownedDb }));
 import { processPartyInfluenceTurn } from "./partyInfluenceTurn";
-import { processCampaignSpendReset } from "@/lib/elections/campaigns/campaignSpendReset";
 import { processPartyOrgTurn } from "./partyOrg/turnProcessing";
 import { processPressureDecay } from "./politicalStrength/pressureDecay";
 import { processBucketApprovalDecay } from "./bucketApprovalDecay";
@@ -78,7 +77,6 @@ function fixture() {
       socialPosition: -2,
     },
   ]);
-  f.memory.seed("campaigns", [{ _id: new ObjectId(), spendStock: 100, spendThisTurn: 20 }]);
   f.memory.seed("infraProjects", [
     {
       _id: new ObjectId(),
@@ -110,12 +108,6 @@ const transitions = [
         .toArray();
       return processPartyInfluenceTurn(chars, null, new Date(0), 100);
     },
-  },
-  {
-    name: "campaign spend",
-    collection: "campaigns",
-    op: "updateMany" as const,
-    run: (db: Db) => processCampaignSpendReset(db, 100),
   },
   {
     name: "organization",
