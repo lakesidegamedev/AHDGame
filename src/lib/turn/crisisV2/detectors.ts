@@ -15,9 +15,11 @@ import {
   energyPriceGapProvider,
   gdpGrowthProvider,
   inflationExcessProvider,
+  layoffGapProvider,
   marketFallGapProvider,
   bondYieldPressureProvider,
   loadStateMetrics,
+  shortageGapProvider,
   unrestGapProvider,
 } from "./inputProviders";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
@@ -184,6 +186,10 @@ const ENERGY_SHORTAGE_GAP = 30;
 const MARKET_CRASH_GAP = 15;
 /** Approval shortfall against normal, in points, that marks unrest. */
 const UNREST_GAP = 10;
+/** Points past an ordinary slowdown, so a rise of 4 points in half a year, that mark mass layoffs. */
+const MASS_LAYOFF_GAP = 2;
+/** Points past an ordinary turn, so three in ten orders unfilled, that mark empty shelves. */
+const EMPTY_SHELVES_GAP = 20;
 
 export const DETECTOR_SOURCES: readonly DetectorSource[] = [
   {
@@ -257,6 +263,30 @@ export const DETECTOR_SOURCES: readonly DetectorSource[] = [
       priority: 3,
     },
     read: countryReadings(unrestGapProvider),
+  },
+  {
+    spec: {
+      id: "detector-mass-layoffs",
+      definitionId: "emergent-unrest-wave",
+      scope: "national",
+      comparator: "atLeast",
+      threshold: MASS_LAYOFF_GAP,
+      sustainedTurns: 4,
+      priority: 3,
+    },
+    read: countryReadings(layoffGapProvider),
+  },
+  {
+    spec: {
+      id: "detector-empty-shelves",
+      definitionId: "emergent-unrest-wave",
+      scope: "national",
+      comparator: "atLeast",
+      threshold: EMPTY_SHELVES_GAP,
+      sustainedTurns: 6,
+      priority: 3,
+    },
+    read: countryReadings(shortageGapProvider),
   },
   {
     spec: {

@@ -24,7 +24,17 @@ import {
   MARKET_HIGH_WINDOW_TURNS,
   type MarketPoint,
 } from "@/lib/crises/v2/rules/marketFall";
+import {
+  ESSENTIAL_GOODS,
+  LAYOFF_WINDOW_TURNS,
+  layoffGap,
+  shortageGap,
+  type EssentialOrders,
+} from "@/lib/crises/v2/rules/hardship";
+import { getNationalDocId } from "@/lib/constants/nationalScope";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
+import { macroMetricsHistoryCollection } from "@/lib/db/repositories/macroMetricsHistory";
+import { producerMarketOutcomesCollection } from "@/lib/db/repositories/producerMarketOutcomes";
 
 function averageByCountry(
   stateIdsByCountry: ReadonlyMap<string, readonly string[]>,
@@ -427,6 +437,91 @@ export const marketFallGapProvider: CrisisInputProvider = {
   },
 };
 
+/** Points unemployment has climbed above its recent low, past an ordinary slowdown. */
+export const layoffGapProvider: CrisisInputProvider = {
+  input: "layoffGap",
+  async load(ctx) {
+    const result = new Map<string, number>();
+    const countryByDoc = new Map<string, string>();
+    for (const countryId of ctx.countryIds) {
+      const docId = getNationalDocId(countryId as CountryId);
+      if (docId) countryByDoc.set(docId, countryId);
+    }
+    if (countryByDoc.size === 0) return result;
+    const docs = await macroMetricsHistoryCollection<{
+      _id: string;
+      economic?: { unemploymentRate?: { turn: number; value: number }[] };
+    }>(ctx.db)
+      .find(
+        { _id: { $in: [...countryByDoc.keys()] } },
+        { projection: { "economic.unemploymentRate": { $slice: -(LAYOFF_WINDOW_TURNS + 1) } } }
+      )
+      .toArray();
+    for (const doc of docs) {
+      const countryId = countryByDoc.get(doc._id);
+      const points = (doc.economic?.unemploymentRate ?? []).filter(
+        (p) => p.turn >= ctx.turn - LAYOFF_WINDOW_TURNS
+      );
+      const gap = layoffGap(points);
+      if (countryId && gap !== null) result.set(countryId, gap);
+    }
+    return result;
+  },
+};
+
+/**
+ * Percent of the worst-supplied essential good households could not buy, past an
+ * ordinary turn, from the latest funded market book.
+ */
+export const shortageGapProvider: CrisisInputProvider = {
+  input: "shortageGap",
+  async load(ctx) {
+    const result = new Map<string, number>();
+    if (ctx.countryIds.size === 0) return result;
+    const state = await gameStateCollection(ctx.db).findOne(
+      { _id: "current" },
+      { projection: { worldEpochId: 1 } }
+    );
+    const epoch = state?.worldEpochId;
+    if (!epoch) return result;
+    const rows = await producerMarketOutcomesCollection(ctx.db)
+      .aggregate<{ countryId: string } & EssentialOrders>([
+        { $match: { _id: { $in: [`${epoch}:${ctx.turn}`, `${epoch}:${ctx.turn - 1}`] } } },
+        { $sort: { turn: -1 } },
+        { $limit: 1 },
+        { $project: { books: 1 } },
+        { $unwind: "$books" },
+        {
+          $match: {
+            "books.countryId": { $in: [...ctx.countryIds] },
+            "books.commodity": { $in: [...ESSENTIAL_GOODS] },
+          },
+        },
+        {
+          $project: {
+            _id: 0,
+            countryId: "$books.countryId",
+            requested: { $ifNull: ["$books.requestedBy.households", 0] },
+            spillover: { $ifNull: ["$books.spilloverRequested", 0] },
+            filled: { $ifNull: ["$books.filledBy.households", 0] },
+          },
+        },
+      ])
+      .toArray();
+    const byCountry = new Map<string, EssentialOrders[]>();
+    for (const row of rows) {
+      const list = byCountry.get(row.countryId) ?? [];
+      list.push(row);
+      byCountry.set(row.countryId, list);
+    }
+    for (const [countryId, orders] of byCountry) {
+      const gap = shortageGap(orders);
+      if (gap !== null) result.set(countryId, gap);
+    }
+    return result;
+  },
+};
+
 /** A constant 1, so a definition can carry a steady drift (recovery) as a driver term. */
 export const baselineProvider: CrisisInputProvider = {
   input: "baseline",
@@ -493,6 +588,8 @@ export const BUILTIN_CRISIS_INPUT_PROVIDERS: readonly CrisisInputProvider[] = [
   unrestGapProvider,
   energyPriceGapProvider,
   marketFallGapProvider,
+  layoffGapProvider,
+  shortageGapProvider,
   baselineProvider,
 ];
 

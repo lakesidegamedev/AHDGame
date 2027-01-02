@@ -141,6 +141,8 @@ describe("detector sources", () => {
       "emergent-recession",
       "emergent-regional-unemployment",
       "emergent-unrest-wave",
+      "emergent-unrest-wave",
+      "emergent-unrest-wave",
     ]);
     for (const { spec } of DETECTOR_SOURCES) expect(spec.sustainedTurns).toBeGreaterThanOrEqual(3);
   });
