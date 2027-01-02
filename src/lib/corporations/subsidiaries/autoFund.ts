@@ -50,8 +50,8 @@ export interface PlannedAutoFundTransfer {
   amountParent: number;
   /** Subsidiary-native credit at the frozen cross rate. */
   amountSubsidiary: number;
-  parentCurrency: string;
-  subsidiaryCurrency: string;
+  parentCurrency: CurrencyCode;
+  subsidiaryCurrency: CurrencyCode;
   parentRate: number;
   subsidiaryRate: number;
   /** True when the amount includes a keep-out-of-debt rescue. */
@@ -211,14 +211,17 @@ export function planAutoFundTransfers(input: PlanAutoFundInput): PlannedAutoFund
     const anchor = amountParent / item.parentRate;
     const amountSubsidiary = anchorToCorpLiquidCapital(anchor, sub, item.subsidiaryRate);
     if (!Number.isFinite(amountSubsidiary) || amountSubsidiary <= 0) continue;
+    const parentCurrency = parent.liquidCurrencyCode;
+    const subsidiaryCurrency = sub.liquidCurrencyCode;
+    if (!parentCurrency || !subsidiaryCurrency) continue;
 
     transfers.push({
       subId: item.subId,
       parentId: item.parentId,
       amountParent,
       amountSubsidiary,
-      parentCurrency: parent.liquidCurrencyCode ?? "",
-      subsidiaryCurrency: sub.liquidCurrencyCode ?? "",
+      parentCurrency,
+      subsidiaryCurrency,
       parentRate: item.parentRate,
       subsidiaryRate: item.subsidiaryRate,
       rescue: item.rescue,

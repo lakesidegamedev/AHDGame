@@ -62,7 +62,9 @@ export async function setParentAutoFund(
       fixedAmount = amount;
     } else {
       const pct = input.profitSharePct;
-      if (!Number.isFinite(pct)) return fail("Enter the profit share as a percentage.");
+      if (pct == null || !Number.isFinite(pct)) {
+        return fail("Enter the profit share as a percentage.");
+      }
       profitSharePct = Math.max(0, Math.min(MAX_PROFIT_SHARE_PCT, Math.round(pct)));
     }
   }

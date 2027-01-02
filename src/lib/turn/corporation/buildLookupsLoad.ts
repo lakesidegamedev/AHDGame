@@ -267,6 +267,7 @@ const CORPORATION_TURN_BASE_PROJECTION = {
   orderFlowWindowBuyValue: 1,
   orderFlowWindowSellValue: 1,
   ownershipState: 1,
+  parentAutoFund: 1,
   parentDividendFloorPct: 1,
   parentDividendFloorSetByCorpId: 1,
   pendingCeoCharacterId: 1,
