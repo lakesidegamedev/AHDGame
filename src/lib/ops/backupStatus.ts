@@ -7,6 +7,13 @@ import { logger } from "@/lib/observability/logger";
 
 type Backup = { LastModified?: Date; Size?: number; Key?: string };
 
+// The backup script uploads zstd archives (.archive.zst); older copies stay gzip.
+const ARCHIVE_SUFFIXES = [".archive.gz", ".archive.zst"] as const;
+
+function archiveSuffix(key: string | undefined): string | undefined {
+  return ARCHIVE_SUFFIXES.find((suffix) => key?.endsWith(suffix));
+}
+
 function validArchiveSize(size: number | undefined): size is number {
   return typeof size === "number" && Number.isSafeInteger(size) && size > 0;
 }
@@ -14,8 +21,8 @@ function validArchiveSize(size: number | undefined): size is number {
 export function assessBackups(objects: Backup[], now = Date.now()): string[] {
   const backups = objects
     .filter(
-      (item): item is Backup & { LastModified: Date } =>
-        item.Key?.endsWith(".archive.gz") === true &&
+      (item): item is Backup & { LastModified: Date; Key: string } =>
+        archiveSuffix(item.Key) !== undefined &&
         item.LastModified !== undefined &&
         Number.isFinite(item.LastModified.getTime())
     )
@@ -27,9 +34,13 @@ export function assessBackups(objects: Backup[], now = Date.now()): string[] {
 
   const latestDay = latest.LastModified.toISOString().slice(0, 10);
   // Compare with the newest valid archive from an earlier UTC date, even after a missed day.
+  // Matching the compression format keeps a switch from gzip to zstd from reading as a size drop.
+  const suffix = archiveSuffix(latest.Key);
   const previous = backups.find(
-    (item): item is Backup & { LastModified: Date; Size: number } =>
-      item.LastModified.toISOString().slice(0, 10) < latestDay && validArchiveSize(item.Size)
+    (item): item is Backup & { LastModified: Date; Size: number; Key: string } =>
+      archiveSuffix(item.Key) === suffix &&
+      item.LastModified.toISOString().slice(0, 10) < latestDay &&
+      validArchiveSize(item.Size)
   );
   return previous && latest.Size < previous.Size * 0.8 ? ["backup_size_drop"] : [];
 }
