@@ -121,3 +121,12 @@ export interface ParentAutoFundConfig {
     at: Date;
   };
 }
+
+export interface CeoTenure {
+  /** characterId, imperialCharacterId, or nppId of the CEO during this tenure */
+  holderId: ObjectId;
+  ceoType: "character" | "imperial" | "npp";
+  startTurn: number;
+  /** Absent while the holder is currently sitting; set when the tenure ends. */
+  endTurn?: number;
+}

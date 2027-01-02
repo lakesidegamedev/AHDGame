@@ -26,6 +26,7 @@ import type {
   BoardElectionCandidate,
   BoardMeetingMinute,
   BoardObserver,
+  CeoTenure,
   ListingParentApprovalRecord,
   ShareholderProposal,
   VotingStructureConsent,
@@ -161,15 +162,6 @@ export interface SoeMandate {
   priceControlled?: boolean;
   /** Worker floor (already enforced by shed-exclusion); adds unemployment relief. */
   employmentGuaranteed?: boolean;
-}
-
-export interface CeoTenure {
-  /** characterId, imperialCharacterId, or nppId of the CEO during this tenure */
-  holderId: ObjectId;
-  ceoType: "character" | "imperial" | "npp";
-  startTurn: number;
-  /** Absent while the holder is currently sitting; set when the tenure ends. */
-  endTurn?: number;
 }
 
 export type CorporateOfficerRole = "finance" | "operations";
@@ -1498,3 +1490,4 @@ export interface Corporation {
 }
 
 export type { SectorBuildOrder, CorporateSector } from "./corporationSector";
+export type { CeoTenure } from "./corporationGovernance";
