@@ -57,4 +57,19 @@ describe("settleMonopolyChargeReceipts", () => {
     const uk = memory.collection("federalBudget").docs.find((row) => row._id === "UK")!;
     expect(uk).toMatchObject({ monopolyChargeReceiptsLocal: 0, treasuryCashLocal: 10 });
   });
+
+  it("records how angry voters are at dominant companies, charge or no charge", async () => {
+    const { memory, db, context } = fixture();
+    const angry = new Map([
+      ["US", { charged: 100, paidToRivals: 30, sales: 200, angerSales: 6_000 }],
+      ["UK", { charged: 0, paidToRivals: 0, sales: 100, angerSales: 500 }],
+    ]);
+    await settleMonopolyChargeReceipts(db, angry, 4, now, context);
+    const budgets = memory.collection("federalBudget").docs;
+    expect(budgets.find((row) => row._id === "US")).toMatchObject({ marketPowerPressure: 30 });
+    expect(budgets.find((row) => row._id === "UK")).toMatchObject({
+      marketPowerPressure: 5,
+      treasuryCashLocal: 10,
+    });
+  });
 });
