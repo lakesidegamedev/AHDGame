@@ -70,6 +70,58 @@ describe("resolveLegislatedEmbargoes", () => {
     });
   });
 
+  const restrict = (
+    type: "embargo" | "end_embargo",
+    direction: "import" | "export" | "both",
+    commodity = "all"
+  ) =>
+    ({
+      type,
+      targetCountry: "US",
+      commodity,
+      direction,
+      ...(type === "embargo" ? { mode: "block" } : {}),
+    }) as NonNullable<P>[number];
+
+  it.each([
+    ["both", "all", "import", "all", []],
+    ["both", "all", "export", "steel", []],
+    ["import", "all", "export", "all", ["export all"]],
+    ["import", "all", "both", "all", ["export all"]],
+    ["both", "steel", "both", "all", ["both all"]],
+  ] as const)(
+    "a repeal of %s %s against an embargo on %s %s leaves %j",
+    (liftDirection, liftCommodity, direction, commodity, left) => {
+      const out = resolveLegislatedEmbargoes(
+        [
+          bill("CA", [restrict("embargo", direction, commodity)]),
+          bill("CA", [restrict("end_embargo", liftDirection, liftCommodity)]),
+        ],
+        100
+      );
+      expect(out.map((row) => `${row.direction} ${row.commodity}`)).toEqual(left);
+    }
+  );
+
+  it("keeps a repeal from touching another country's embargo", () => {
+    const out = resolveLegislatedEmbargoes(
+      [bill("UK", [restrict("embargo", "both")]), bill("CA", [restrict("end_embargo", "both")])],
+      100
+    );
+    expect(out).toHaveLength(1);
+  });
+
+  it("keeps the original expiry after one direction is lifted", () => {
+    const law = bill("CA", [restrict("embargo", "both")]);
+    const stored = new Map([[`${String(law._id)}|CA|US|all|export`, 250]]);
+    const out = resolveLegislatedEmbargoes(
+      [law, bill("CA", [restrict("end_embargo", "import")])],
+      200,
+      stored
+    );
+    expect(out).toMatchObject([{ direction: "export", expiresTurn: 250 }]);
+  });
+
   it("preserves existing expiry and drops expired legislative embargoes", () => {
     const bills = [
       bill("US", [
