@@ -87,6 +87,7 @@
     "audit:hypothesis": "npx tsx scripts/sim/hypothesisTest.ts",
     "audit:economist": "npx tsx scripts/sim/economistSuite.ts",
     "economy:proof": "tsx scripts/economy-proof/prove.ts",
+    "economy:change": "tsx scripts/economy-proof/changeForecast.ts",
     "economy:quick": "tsx scripts/economy-proof/quick.ts",
     "economy:outlook": "tsx scripts/economy-proof/outlook.ts",
     "economy:data": "tsx scripts/economy-proof/datasets.ts",

@@ -45,6 +45,7 @@ support and moderation data. Without it, use fresh worlds only. Refresh with
 | Is anything in the game broken or odd? | `npm run game:scan`                     | `game_scan`                      | seconds              |
 | Does this one rule behave?             | `npm run game:rule -- test.json`        | `game_rule_test`                 | seconds              |
 | What will this do to the next market?  | `npm run economy:quick -- spec.json`    | `economy_quick_check`            | about a minute       |
+| What would this change do, unplayed?   | `npm run economy:change -- spec.json`   | `change_forecast`                | a few minutes        |
 | Where are prices going?                | `npm run economy:path -- '{"turns":6}'` | `economy_price_path`             | half a minute a turn |
 | Where is the economy heading?          | `npm run economy:outlook`               | `economy_long_view`              | seconds              |
 | Who wins the next elections?           | `npm run economy:votes`                 | `election_forecast`              | a few minutes        |
@@ -99,6 +100,14 @@ database with `ECONOMY_PROOF_HOME` set. Races there teach the election forecast 
 move: odds learned only from the 1991 world fitted this one as well as its own history did.
 For the economy they can only make ranges wider, because the rules have changed since. The
 long view also says how the same method did there.
+
+**A change nobody has played.** `change_forecast` plays a few real turns with the change and
+without it, sees how cash moves between markets in them, and carries both markets forward
+with the game's own solver and its own rules for how hard plants run. The gap is the
+forecast. Slow drifts seen in the real turns, such as plants getting more efficient, go on and
+fade. Each forecast is kept, and when a proof plays the same change in full the scoreboard says how
+many figures it called in the right direction and how far off it was. New plants, player
+choices and politics after the real turns are not in it.
 
 **Finished simulations.** Put the tables of a world simulation in
 `~/.cache/ahd-economy-proof/sims/<name>/data` in the same way, with its database in

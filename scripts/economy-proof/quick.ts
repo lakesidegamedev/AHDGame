@@ -49,10 +49,19 @@ export async function savedMarket(
   commit: string,
   source: string,
   config: Record<string, unknown>,
-  horizon: number
+  horizon: number,
+  /** Turns in a row to play. The later ones show how money moves between markets. */
+  markets = 1
 ): Promise<{ file: string; key: string; output: CaptureOutput }> {
   const directory = folder("markets");
-  const key = digest({ world: world.stamp.id, commit, config, horizon, method: quickKey() });
+  const key = digest({
+    world: world.stamp.id,
+    commit,
+    config,
+    horizon,
+    markets,
+    method: quickKey(),
+  });
   const file = path.join(directory, `${key}.turn`);
   if (!existsSync(file)) {
     tidy(directory);
@@ -62,7 +71,7 @@ export async function savedMarket(
       await cloneWorld(client, world.database, database);
       await runWorker(
         source,
-        { kind: "capture", database, out, config, horizon },
+        { kind: "capture", database, out, config, horizon, markets },
         path.join(folder("logs"), `market-${key}.log`)
       );
       renameSync(`${out}.json`, `${file}.json`);

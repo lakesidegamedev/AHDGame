@@ -1,4 +1,5 @@
 /** How each way of forecasting has done against "nothing changes". */
+import { markedChanges } from "./changeRecord";
 import { keptTurns } from "./keptWorlds";
 import { futureMarks, libraryOf, readSeatRules, replayFutures } from "./futures";
 import { FIGURES, readOutlooks, simulatedMarks } from "./outlook";
@@ -42,6 +43,21 @@ export async function scoreboard() {
     howToRead:
       "missAgainstNoChange below 1 is better than guessing that nothing changes. Separate starts share no turns, and five are needed for 'beats no change'. Early signs means it did better, but from fewer.",
     realMarketPath: { what: "economy_price_path, all goods", scores: lines(scoreForecasts(paths)) },
+    changeForecasts: {
+      what: "change_forecast, set against the same change played in full by a proof, on the turns that were forecast. rightWay is the share of figures that really moved and were called in the right direction, where a coin gets half. missAgainstNoEffect below 1 is better than saying the change does nothing",
+      changes: markedChanges().map(({ world, proposed, config, replay, marks }) => ({
+        world,
+        madeBeforeItWasPlayed: !replay,
+        proposed: proposed.slice(0, 10),
+        config,
+        marks: marks.map((mark) => ({
+          turns: mark.ahead + 1,
+          figuresMoved: mark.figures,
+          rightWay: short(mark.rightWay),
+          missAgainstNoEffect: short(mark.ratio),
+        })),
+      })),
+    },
     economyAhead: {
       what: "economy_long_view, by figure",
       figures: outlooks.map(({ name, last, distances }) => ({

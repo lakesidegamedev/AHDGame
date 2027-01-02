@@ -12,12 +12,13 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
+import type { MongoClient } from "mongodb";
 import type { PathStep } from "./marketPath";
 import { readBuilds } from "./buildOrders";
-import { restoreWorld } from "./keptWorlds";
-import { connectLocal, ensureWorld, runWorker } from "./prove";
+import { restoreWorld, type KeptBuilds } from "./keptWorlds";
+import { connectLocal, ensureWorld, runWorker, type WorldStamp } from "./prove";
 import { savedMarket } from "./quick";
-import { marketChangeSchema } from "./rules/marketChangeRules";
+import { marketChangeSchema, type MarketChange } from "./rules/marketChangeRules";
 import { growthFromBuilds, markPath, type Prices } from "./rules/pathRules";
 import { runRows } from "./statistics";
 import { checkout, folder, readJson, resolveCommit, writeJson } from "./store";
@@ -83,6 +84,48 @@ export async function markPaths() {
 
 const percent = (value: number) => `${(value * 100).toFixed(1)}%`;
 
+interface Walk {
+  commit: string;
+  source: string;
+  config: Record<string, unknown>;
+  change?: MarketChange;
+  turns: number;
+  world: { database: string; stamp: WorldStamp };
+  orders: KeptBuilds;
+  /** Real turns to play before the market is carried forward. */
+  markets?: number;
+  /** Carry it forward from the first of them, because the change was made by hand. */
+  byHand?: boolean;
+}
+
+/** Plays real turns up to a market, then carries that market forward. */
+export async function walkMarket(client: MongoClient, walk: Walk): Promise<PathStep[]> {
+  const { commit, source, config, world, orders } = walk;
+  const id = `walk-${randomUUID().slice(0, 8)}`;
+  const work = path.join(folder("paths-running"), id);
+  try {
+    const market = await savedMarket(client, world, commit, source, config, 0, walk.markets);
+    writeFileSync(`${work}.builds`, JSON.stringify(orders.builds));
+    await runWorker(
+      source,
+      {
+        kind: "path",
+        turnFile: market.file,
+        change: walk.change ?? null,
+        turns: walk.turns,
+        byHand: walk.byHand ?? false,
+        buildsFile: `${work}.builds`,
+        readAt: orders.readAt,
+        out: `${work}.out`,
+      },
+      path.join(folder("logs"), `${id}.log`)
+    );
+    return JSON.parse(readFileSync(`${work}.out`, "utf8")) as PathStep[];
+  } finally {
+    for (const end of [".builds", ".out"]) rmSync(`${work}${end}`, { force: true });
+  }
+}
+
 export async function pricePath(input: unknown, say: (message: string) => void = () => {}) {
   const wanted = pathSchema.parse(input);
   const started = Date.now();
@@ -90,7 +133,6 @@ export async function pricePath(input: unknown, say: (message: string) => void =
   const source = checkout(commit);
   const client = await connectLocal();
   const id = `path-${randomUUID().slice(0, 8)}`;
-  const work = path.join(folder("paths-running"), id);
   const past = wanted.from ? `econproof_run_${randomUUID().slice(0, 12)}` : null;
   try {
     say(wanted.from ? `Preparing turn ${wanted.from}` : "Preparing live");
@@ -98,27 +140,12 @@ export async function pricePath(input: unknown, say: (message: string) => void =
     const world = kept
       ? { database: past!, stamp: kept.stamp }
       : await ensureWorld(client, "live", commit, source);
-    const market = await savedMarket(client, world, commit, source, wanted.config, 0);
-    const { builds, readAt } = kept?.orders ?? (await readBuilds());
-    writeFileSync(`${work}.builds`, JSON.stringify(builds));
-    const watch = setInterval(() => {
-      const done = existsSync(`${work}.out`) ? "First turns are ready" : "Solving the first turn";
-      say(done);
-    }, 10_000);
-    await runWorker(
-      source,
-      {
-        kind: "path",
-        turnFile: market.file,
-        change: wanted.change ?? null,
-        turns: wanted.turns,
-        buildsFile: `${work}.builds`,
-        readAt,
-        out: `${work}.out`,
-      },
-      path.join(folder("logs"), `${id}.log`)
-    ).finally(() => clearInterval(watch));
-    const steps = JSON.parse(readFileSync(`${work}.out`, "utf8")) as PathStep[];
+    const orders = kept?.orders ?? (await readBuilds());
+    const { builds, readAt } = orders;
+    say("Solving turn by turn");
+    const { config, change, turns } = wanted;
+    const walk = { commit, source, config, change, turns, world, orders };
+    const steps = await walkMarket(client, walk);
     const plain = !wanted.change && Object.keys(wanted.config).length === 0;
     const saved: KeptPath = {
       id,
@@ -160,15 +187,14 @@ export async function pricePath(input: unknown, say: (message: string) => void =
             )
         : ["No path has been marked yet."]),
       "",
-      "Household and company cash is held at its opening level, and plants keep their planned",
-      "run. New builds, retooling, player moves and law changes after the start are not in it,",
+      "Household and company cash is held at its opening level, and plants replan their runs",
+      "the way the game does. New builds, retooling, player moves and law changes after the start are not in it,",
       "so trust the first few turns most.",
     ].join("\n");
     return { id, report, steps, seconds: Math.round((Date.now() - started) / 1000) };
   } finally {
     if (past) await client.db(past).dropDatabase();
     await client.close();
-    for (const end of [".builds", ".out"]) rmSync(`${work}${end}`, { force: true });
   }
 }
 

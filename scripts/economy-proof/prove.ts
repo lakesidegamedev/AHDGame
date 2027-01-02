@@ -12,6 +12,7 @@ import { cpus, loadavg, setPriority } from "node:os";
 import path from "node:path";
 import { MongoClient } from "mongodb";
 import { DEFAULT_GUARDS, judgeProof, type Guard, type WorldRuns } from "./rules/proofRules";
+import { averageRun, effectsOf } from "./rules/changeRules";
 import { isLocalMongoUri, isProofDatabase } from "./rules/captureRules";
 import { checkForecast, type ForecastRow } from "./rules/forecastRules";
 import { withDerived } from "./rules/derivedRules";
@@ -41,6 +42,7 @@ import {
   writeJson,
 } from "./store";
 import { readBuilds } from "./buildOrders";
+import { keepAnswer } from "./changeRecord";
 import { pullDatasets } from "./datasets";
 import { keepWorld } from "./keptWorlds";
 import { captureWorld, cloneWorld } from "./worlds";
@@ -74,11 +76,31 @@ export function availableGigabytes(): number {
   return Number(line?.split(" ").filter(Boolean)[1] ?? 0) / 1_048_576;
 }
 
+/** A run may use 6 GB, and the machine keeps some to spare for everything else on it. */
+const ROOM_GIGABYTES = 10;
+const WAIT_FOR_ROOM_MINUTES = 15;
+
+/** Starting a run with memory short could take other programs down, so it waits or gives up. */
+async function waitForRoom() {
+  const until = Date.now() + WAIT_FOR_ROOM_MINUTES * 60_000;
+  while (availableGigabytes() < ROOM_GIGABYTES) {
+    if (Date.now() > until)
+      throw new Error("The machine has been short of memory for too long. Try again later");
+    await new Promise((resolve) => setTimeout(resolve, 5_000));
+  }
+}
+
 /** Runs one job against the engine in `source`, in its own process. */
 export const runWorker = (source: string, job: ProofJob, log: string) =>
   runScript("worker.ts", source, job, log);
 
-export function runScript(script: string, source: string, job: object, log: string): Promise<void> {
+export async function runScript(
+  script: string,
+  source: string,
+  job: object,
+  log: string
+): Promise<void> {
+  await waitForRoom();
   return new Promise((resolve, reject) => {
     const output = createWriteStream(log);
     const child = spawn(
@@ -102,7 +124,7 @@ export function runScript(script: string, source: string, job: object, log: stri
       }
     );
     // Proofs share the machine with other work and give way to it.
-    if (child.pid) setPriority(child.pid, 10);
+    if (child.pid) setPriority(child.pid, 15);
     child.stdout.pipe(output);
     child.stderr.pipe(output);
     const limit = setTimeout(() => child.kill("SIGKILL"), 60 * 60_000);
@@ -318,6 +340,18 @@ export async function runProof(
     const failed = (side: PlannedArm["side"]) => [
       ...new Set(spec.worlds.flatMap((w) => pick(w, side).flatMap((o) => o.failedPhases))),
     ];
+    // The played effects are the answer a forecast of the same change is marked against.
+    for (const { world, current, proposed } of runs)
+      keepAnswer(
+        {
+          world,
+          from: worlds.get(`${world}:current`)!.stamp.id,
+          current: commits.current,
+          proposed: commits.proposed,
+          config: spec.config,
+        },
+        effectsOf(averageRun(current), averageRun(proposed))
+      );
     const verdict = judgeProof(runs, spec.claims, mergeGuards(spec.guards));
     const provenance: ProofProvenance = {
       currentCommit: commits.current,

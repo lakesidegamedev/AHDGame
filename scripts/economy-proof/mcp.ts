@@ -21,6 +21,7 @@ import { ruleTestSchema } from "./rules/ruleTestRules";
 import { proofSpecSchema } from "./rules/specRules";
 import { addLesson } from "./lessons";
 import { outlookReport, outlookSchema } from "./outlook";
+import { changeForecastSchema } from "./changeForecast";
 import { pathSchema } from "./pricePath";
 import { testRule } from "./ruleTest";
 import { scanGame, scanSchema } from "./scan";
@@ -71,9 +72,18 @@ const MOST_AT_ONCE = 2;
 const isQuick = (id: string) => id.startsWith("quick-");
 const isPath = (id: string) => id.startsWith("path-");
 const isVotes = (id: string) => id.startsWith("votes-");
-const isShort = (id: string) => isQuick(id) || isPath(id) || isVotes(id);
+const isChange = (id: string) => id.startsWith("change-");
+const isShort = (id: string) => isQuick(id) || isPath(id) || isVotes(id) || isChange(id);
 const scriptOf = (id: string) =>
-  isQuick(id) ? "quick.ts" : isPath(id) ? "pricePath.ts" : isVotes(id) ? "votes.ts" : "prove.ts";
+  isQuick(id)
+    ? "quick.ts"
+    : isPath(id)
+      ? "pricePath.ts"
+      : isVotes(id)
+        ? "votes.ts"
+        : isChange(id)
+          ? "changeForecast.ts"
+          : "prove.ts";
 
 /** Starts the job on its own, so it outlives this server and the call that asked for it. */
 function launch(id: string, request: string) {
@@ -117,7 +127,7 @@ const refreshSchema = z
   .strict();
 
 /** Holds the call open for a short job, then hands back its id if it is still going. */
-async function shortJob(kind: "quick" | "path" | "votes", spec: unknown) {
+async function shortJob(kind: "quick" | "path" | "votes" | "change", spec: unknown) {
   const id = `${kind}-${randomUUID().slice(0, 8)}`;
   const file = path.join(folder("runs", id), "spec.json");
   writeJson(file, spec);
@@ -194,6 +204,12 @@ const tools = {
       'In about a minute, or a few the first time a version of the code is used. Its answer is likely or unlikely, never proven. It proves the most an economy could deliver, solves the next market with and without a change, and looks for broken rules. The change can be a branch or pull request (proposedRef, such as "#1234"), gameConfig settings (config), or a what-if with no code (change). Every figure in change multiplies the present value, so 1.25 is a quarter more: capacity by sector or recipe, inputUse by good, outsideOrders by good (government, investment and other orders that are not from plants or shoppers), householdCash. With none of them it reports the limits of the worlds as they are, which is the check to run on a new seed.',
     schema: quickSpecSchema,
     run: (spec: unknown) => shortJob("quick", spec),
+  },
+  change_forecast: {
+    description:
+      "What a change would do to the economy before anybody plays it, and without a world simulation. Carries the game's real market rules forward twice from the same world, with the change and without it, and gives the gap in sales, profit, wages, prices, shortages and what shoppers get, by industry and good. The change can be a branch or pull request (proposedRef), gameConfig settings (config), or a what-if with no code (change), as in economy_quick_check. Takes a few minutes, and shows how earlier forecasts of changes turned out. For a change to voting rules use election_forecast.",
+    schema: changeForecastSchema,
+    run: (spec: unknown) => shortJob("change", spec),
   },
   economy_price_path: {
     description:
