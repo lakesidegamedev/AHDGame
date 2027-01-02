@@ -7,7 +7,9 @@ import { CDN_LOGO_URL } from "@/lib/images/staticCdnAssets";
 import { useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useSiteBrand } from "@/contexts/RegisteredCountriesContext";
+import { useRegionMode, useSiteBrand } from "@/contexts/RegisteredCountriesContext";
+import { isRpMode } from "@/lib/world/rp/rpModeManifest";
+import { RpWorldBrandMark } from "@/components/RpWorldBrandMark";
 import {
   OAUTH_DEVICE_KEY_COOKIE,
   OAUTH_FINGERPRINT_COOKIE,
@@ -101,6 +103,7 @@ export default function LoginPageClient({
   const t = useTranslations("auth.login");
   const router = useRouter();
   const siteBrand = useSiteBrand();
+  const rpMode = isRpMode(useRegionMode());
   const searchParams = useSearchParams();
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
@@ -284,7 +287,9 @@ export default function LoginPageClient({
         height={36}
         className="object-contain"
       />
-      <span className="text-body-lg font-semibold tracking-tight text-white">{siteBrand}</span>
+      <span className="text-body-lg font-semibold tracking-tight text-white">
+        {rpMode ? <RpWorldBrandMark compact /> : siteBrand}
+      </span>
     </Link>
   );
 

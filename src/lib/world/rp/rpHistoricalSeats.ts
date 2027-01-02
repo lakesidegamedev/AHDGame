@@ -8,9 +8,9 @@ import type { HistoricalSeat } from "@/lib/seats/historicalSeat";
 import {
   RP_MACRO_REGIONS,
   RP_PRESET_ID,
+  RP_SUPPRESSED_SECONDARY_OFFICES,
   isRpBackgroundCountry,
   rpRegionIdForSource,
-  rpRegionsForCountry,
 } from "./rpModeManifest";
 
 const NATIONAL_OFFICE_TYPES: ReadonlySet<HistoricalSeat["officeType"]> = new Set([
@@ -24,25 +24,7 @@ const NATIONAL_OFFICE_TYPES: ReadonlySet<HistoricalSeat["officeType"]> = new Set
   "chairmanOfPresidium",
 ]);
 
-const SINGLE_SEAT_SUBNATIONAL_OFFICES: ReadonlySet<HistoricalSeat["officeType"]> = new Set([
-  "governor",
-  "ministerPresident",
-]);
-
-const US_SUPPRESSED_OFFICES: ReadonlySet<HistoricalSeat["officeType"]> = new Set([
-  "senate",
-  "governor",
-  "stateSenate",
-]);
-
-const SINGLE_REGION_SUPPRESSED_OFFICES: ReadonlySet<HistoricalSeat["officeType"]> = new Set([
-  "governor",
-  "ministerPresident",
-  "landtag",
-  "regionalCouncil",
-  "localCouncil",
-  "stateSenate",
-]);
+const RP_SUPPRESSED_OFFICE_SET: ReadonlySet<string> = new Set(RP_SUPPRESSED_SECONDARY_OFFICES);
 
 const RP_EXPLICIT_STATE_COUNTRY_MAP: ReadonlyMap<string, CountryId> = (() => {
   const map = new Map<string, CountryId>();
@@ -78,30 +60,135 @@ function resolveSeatCountry(
   return null;
 }
 
-function isSuppressedOfficeForRp(countryId: CountryId, officeType: HistoricalSeat["officeType"]) {
-  if (countryHasFeature("usAdmin", countryId)) {
-    return US_SUPPRESSED_OFFICES.has(officeType);
+function isSuppressedOfficeForRp(officeType: HistoricalSeat["officeType"]) {
+  return RP_SUPPRESSED_OFFICE_SET.has(officeType);
+}
+
+/** Largest-remainder integer allocation matching an exact target total. */
+function allocateByShare(shares: readonly [string, number][], total: number): Map<string, number> {
+  const safeTotal = Math.max(0, Math.round(total));
+  const raw = shares.map(([key, share]) => {
+    const exact = share * safeTotal;
+    const base = Math.floor(exact);
+    return { key, base, frac: exact - base };
+  });
+  let remaining = safeTotal - raw.reduce((sum, r) => sum + r.base, 0);
+  raw.sort((a, b) => b.frac - a.frac || a.key.localeCompare(b.key));
+  for (let i = 0; i < raw.length && remaining > 0; i++, remaining--) {
+    raw[i]!.base += 1;
   }
-  if (rpRegionsForCountry(countryId).length === 1) {
-    return SINGLE_REGION_SUPPRESSED_OFFICES.has(officeType);
+  const out = new Map<string, number>();
+  for (const r of raw) {
+    if (r.base > 0) out.set(r.key, r.base);
   }
-  return false;
+  return out;
+}
+
+/**
+ * Blend US House + Senate party shares 50/50 onto each macro-region's House
+ * seat total so RP mode reflects both chambers in one national legislature.
+ */
+function blendUsHouseAndSenateSeats(
+  entries: readonly { readonly countryId: CountryId; readonly seat: HistoricalSeat }[],
+  mappedHouse: { readonly countryId: CountryId; readonly seat: HistoricalSeat }[]
+): { readonly countryId: CountryId; readonly seat: HistoricalSeat }[] {
+  const senateByRegionParty = new Map<string, number>();
+  const houseByRegionParty = new Map<string, number>();
+  const regionHouseTotal = new Map<string, number>();
+  let totalHouse = 0;
+  let totalSenate = 0;
+  const parties = new Set<string>();
+
+  for (const { countryId, seat } of entries) {
+    if (!countryHasFeature("usAdmin", countryId)) continue;
+    const targetRegion = rpRegionIdForSource(countryId, seat.state);
+    if (!targetRegion) continue;
+    const count = seat.seatsHeld ?? 1;
+    if (seat.officeType === "house") {
+      const k = `${targetRegion}|${seat.party}`;
+      houseByRegionParty.set(k, (houseByRegionParty.get(k) ?? 0) + count);
+      regionHouseTotal.set(targetRegion, (regionHouseTotal.get(targetRegion) ?? 0) + count);
+      totalHouse += count;
+      parties.add(seat.party);
+    } else if (seat.officeType === "senate") {
+      const k = `${targetRegion}|${seat.party}`;
+      senateByRegionParty.set(k, (senateByRegionParty.get(k) ?? 0) + count);
+      totalSenate += count;
+      parties.add(seat.party);
+    }
+  }
+  if (totalHouse <= 0 || totalSenate <= 0) {
+    // Merge raw House seats by (region, party) so multiple states in one macro-region collapse cleanly.
+    const merged = new Map<string, { readonly countryId: CountryId; seat: HistoricalSeat }>();
+    for (const entry of mappedHouse) {
+      const k = `${entry.countryId}|${entry.seat.state}|${entry.seat.party}`;
+      const existing = merged.get(k);
+      const count = entry.seat.seatsHeld ?? 1;
+      if (existing) {
+        existing.seat = { ...existing.seat, seatsHeld: (existing.seat.seatsHeld ?? 1) + count };
+      } else {
+        merged.set(k, { countryId: entry.countryId, seat: { ...entry.seat, seatsHeld: count } });
+      }
+    }
+    return [...merged.values()];
+  }
+
+  const partyTotalSenate = new Map<string, number>();
+  const partyTotalHouse = new Map<string, number>();
+  for (const party of parties) {
+    let h = 0;
+    let s = 0;
+    for (const regionId of regionHouseTotal.keys()) {
+      h += houseByRegionParty.get(`${regionId}|${party}`) ?? 0;
+      s += senateByRegionParty.get(`${regionId}|${party}`) ?? 0;
+    }
+    partyTotalHouse.set(party, h);
+    partyTotalSenate.set(party, s);
+  }
+
+  const out: { readonly countryId: CountryId; readonly seat: HistoricalSeat }[] = [];
+  for (const [regionId, regTotal] of [...regionHouseTotal.entries()].sort((a, b) =>
+    a[0].localeCompare(b[0])
+  )) {
+    const regionSenateTotal = [...parties].reduce(
+      (sum, party) => sum + (senateByRegionParty.get(`${regionId}|${party}`) ?? 0),
+      0
+    );
+    const shares: [string, number][] = [];
+    for (const party of [...parties].sort()) {
+      const hShare = (houseByRegionParty.get(`${regionId}|${party}`) ?? 0) / regTotal;
+      const sShare =
+        regionSenateTotal > 0
+          ? (senateByRegionParty.get(`${regionId}|${party}`) ?? 0) / regionSenateTotal
+          : (partyTotalSenate.get(party) ?? 0) / totalSenate;
+      shares.push([party, (hShare + sShare) / 2]);
+    }
+    const shareSum = shares.reduce((sum, [, v]) => sum + v, 0);
+    const norm =
+      shareSum > 0 ? shares.map(([p, v]): [string, number] => [p, v / shareSum]) : shares;
+    const alloc = allocateByShare(norm, regTotal);
+    for (const [party, seatsHeld] of alloc) {
+      out.push({
+        countryId: "US" as CountryId,
+        seat: { state: regionId, officeType: "house", party, seatsHeld },
+      });
+    }
+  }
+  return out;
 }
 
 function remapSeatList(
   entries: readonly { readonly countryId: CountryId; readonly seat: HistoricalSeat }[]
 ): { readonly countryId: CountryId; readonly seat: HistoricalSeat }[] {
   const out: { readonly countryId: CountryId; readonly seat: HistoricalSeat }[] = [];
+  const usHouseOut: { readonly countryId: CountryId; readonly seat: HistoricalSeat }[] = [];
   const mergedIndex = new Map<string, number>();
-  const seenSubnationalExecs = new Set<string>();
 
   for (const { countryId, seat } of entries) {
     if (isRpBackgroundCountry(RP_PRESET_ID, countryId, "rp")) continue;
-    if (isSuppressedOfficeForRp(countryId, seat.officeType)) continue;
+    if (isSuppressedOfficeForRp(seat.officeType)) continue;
 
     const isNational = NATIONAL_OFFICE_TYPES.has(seat.officeType);
-    const isSingleSeatExecutive =
-      isNational || SINGLE_SEAT_SUBNATIONAL_OFFICES.has(seat.officeType);
 
     let targetState: string;
     if (isNational) {
@@ -114,13 +201,13 @@ function remapSeatList(
       targetState = remapped;
     }
 
-    if (isSingleSeatExecutive) {
-      if (!isNational) {
-        const execKey = `${countryId}|${seat.officeType}|${targetState}`;
-        if (seenSubnationalExecs.has(execKey)) continue;
-        seenSubnationalExecs.add(execKey);
-      }
+    if (isNational) {
       out.push({ countryId, seat: { ...seat, state: targetState } });
+      continue;
+    }
+
+    if (countryHasFeature("usAdmin", countryId) && seat.officeType === "house") {
+      usHouseOut.push({ countryId, seat: { ...seat, state: targetState } });
       continue;
     }
 
@@ -147,6 +234,10 @@ function remapSeatList(
         },
       });
     }
+  }
+
+  if (usHouseOut.length > 0) {
+    out.push(...blendUsHouseAndSenateSeats(entries, usHouseOut));
   }
 
   return out;

@@ -24,6 +24,7 @@ import { evaluateResidueScan } from "@/lib/admin/resetContract/rules/residueScan
 import type { CountryId } from "@/lib/constants/countries";
 import { DE_LANDTAG_SPEC } from "@/lib/countries/de/elections/chamberSpecs";
 import { countriesByTier, type ShippingPreset } from "@/lib/world/eraRoster";
+import { isRpBackgroundCountry, isRpMode, type RegionMode } from "@/lib/world/rp/rpModeManifest";
 import { assertKnownSeedPreset, dataPresetFor } from "@/lib/seeds/presetSelector";
 import { checkSeedContract } from "@/lib/seeds/contract/checkSeedContract";
 import { getCollectionCategory } from "@/lib/admin/seed/seedManifest";
@@ -131,10 +132,12 @@ export function residueScanContractProblems(): string[] {
 
 export interface PreflightOptions {
   mode: PreflightMode;
-  /** Defaults to the 2027 full-simulation countries. */
+  /** Defaults to the 2027 full-simulation countries (filtered in RP mode). */
   countries?: readonly string[];
   /** Defaults to the 2027 preset. A blank or unknown value is refused. */
   preset?: string;
+  /** Regional layout to check; in fresh mode defaults to gameState.regionMode. */
+  regionMode?: RegionMode;
 }
 
 export interface PreflightReport {
@@ -149,9 +152,6 @@ export async function runPreflight2027(
 ): Promise<PreflightReport> {
   const preset = options.preset ?? PREFLIGHT_PRESET;
   assertKnownSeedPreset(preset);
-  const countries = [
-    ...(options.countries ?? fullSimulationCountries(dataPresetFor(preset) as ShippingPreset)),
-  ];
   const findings: PreflightFinding[] = [];
 
   for (const gap of checkSeedContract(preset)) {
@@ -176,6 +176,16 @@ export async function runPreflight2027(
     gameConfigCollection(db).findOne({ _id: "default" }),
   ]);
   const gameState = await gameStates.findOne({ _id: "current" });
+  const effectiveRegionMode: RegionMode =
+    options.regionMode ??
+    (options.mode === "fresh" && isRpMode(gameState?.regionMode) ? "rp" : "full");
+  const baseCountries = fullSimulationCountries(dataPresetFor(preset) as ShippingPreset);
+  const countries = [
+    ...(options.countries ??
+      (isRpMode(effectiveRegionMode)
+        ? baseCountries.filter((id) => !isRpBackgroundCountry(preset, id, "rp"))
+        : baseCountries)),
+  ];
   const states = (
     await stateCol
       .find(

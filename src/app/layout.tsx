@@ -10,7 +10,14 @@ import {
   isStoreAppUserAgent,
   hasNativeTopBarUserAgent,
 } from "@/lib/displayMode";
-import { Fraunces, Geist, Geist_Mono, JetBrains_Mono, Lora } from "next/font/google";
+import {
+  Fraunces,
+  Geist,
+  Geist_Mono,
+  JetBrains_Mono,
+  Lora,
+  Permanent_Marker,
+} from "next/font/google";
 import { redirect } from "next/navigation";
 import Script from "next/script";
 import { cookies, headers } from "next/headers";
@@ -120,6 +127,15 @@ const fraunces = Fraunces({
 // default landing surface, so it stays out of the preload set.
 const jetbrainsMono = JetBrains_Mono({
   variable: "--font-jetbrains-mono",
+  subsets: ["latin"],
+  display: "swap",
+  preload: false,
+});
+
+// Used only by the RP-mode "A House/WORLD Divided" Option C brand mark.
+const permanentMarker = Permanent_Marker({
+  variable: "--font-marker",
+  weight: "400",
   subsets: ["latin"],
   display: "swap",
   preload: false,
@@ -410,7 +426,7 @@ export default async function RootLayout({
       data-native-topbar={nativeTopBar ? "true" : undefined}
       data-store-os={isStoreApp ? (isIosStoreApp ? "ios" : "android") : undefined}
       data-interface={interfaceMode}
-      className={`${geistSans.variable} ${geistMono.variable} ${lora.variable} ${fraunces.variable} ${jetbrainsMono.variable}`}
+      className={`${geistSans.variable} ${geistMono.variable} ${lora.variable} ${fraunces.variable} ${jetbrainsMono.variable} ${permanentMarker.variable}`}
     >
       <body className="antialiased">
         <script

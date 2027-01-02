@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildInputReceipt } from "./inputReceipt";
+import { buildInputReceipt, needOnlyForRun } from "./inputReceipt";
 
 const base = {
   commodity: "steel",
@@ -82,5 +82,27 @@ describe("buildInputReceipt", () => {
 
   it("never reports more own-site units than were delivered", () => {
     expect(buildInputReceipt({ ...base, ownSiteUnits: 500 }).ownSiteUnits).toBe(50);
+  });
+});
+
+describe("needOnlyForRun", () => {
+  const short = () => buildInputReceipt({ ...base, recorded: undefined });
+
+  it("clears the gap on an input that covered the run another input held back", () => {
+    const receipt = short();
+    expect(receipt.blocker).toBeDefined();
+    needOnlyForRun(receipt, 60);
+    expect(receipt).toEqual({
+      commodity: "steel",
+      neededUnits: 60,
+      arrivedUnits: 60,
+      missingUnits: 0,
+    });
+  });
+
+  it("keeps the gap on an input that did not cover that run either", () => {
+    const receipt = short();
+    needOnlyForRun(receipt, 70);
+    expect(receipt).toEqual(short());
   });
 });

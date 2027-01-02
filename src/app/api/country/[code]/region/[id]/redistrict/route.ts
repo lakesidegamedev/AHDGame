@@ -24,6 +24,7 @@ import { usersCollection } from "@/lib/db/repositories/users";
 import { resolveStaffRole } from "@/lib/staff/rules";
 import { STATE_BILL_VOTING_TURNS } from "@/lib/legislature/billVotingWindow";
 import { MS_PER_TURN } from "@/lib/constants/turnTime";
+import { isRpMode } from "@/lib/world/rp/rpModeManifest";
 
 const BodySchema = z.object({
   districts: z
@@ -70,6 +71,9 @@ export async function POST(
       if (!actor || actor.isBanned === true) throw unauthorized();
       const isAdmin = resolveStaffRole(actor) === "admin";
       const gs = await getGameState(tx);
+      if (isRpMode(gs?.regionMode)) {
+        return errorResponse(409, "Redistricting is disabled in RP mode.");
+      }
       const currentYear = gs?.currentYear;
       let governorParty = "";
       if (!isAdmin) {

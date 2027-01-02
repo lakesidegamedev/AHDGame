@@ -501,16 +501,16 @@ export async function seedAllCountryData(
   const { ensureDemographicBaselines } = await import("./seed/ensureDemographicBaselines");
   await ensureDemographicBaselines(db, log);
 
+  const { reconcileModernRegionPopulation } =
+    await import("./seed/reconcileModernRegionPopulation");
+  await reconcileModernRegionPopulation(db, preset, log);
+
   if (regionMode === "rp" && preset === "2027-default") {
     const { applyRpRegionRollup } = await import("@/lib/world/rp/applyRpRegionRollup");
     const rpResult = await applyRpRegionRollup(db, log);
     log(
       `[rp] Collapsed regions into ${rpResult.statesAfter} active regions across ${rpResult.countriesRolledUp.length} countries`
     );
-  } else {
-    const { reconcileModernRegionPopulation } =
-      await import("./seed/reconcileModernRegionPopulation");
-    await reconcileModernRegionPopulation(db, preset, log);
   }
 
   // Stand up the per-region age/sex cohort vectors (the demographic SSOT the turn

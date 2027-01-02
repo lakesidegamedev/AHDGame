@@ -4,7 +4,9 @@ import { CampaignDropdown } from "@/components/navbar/CampaignDropdown";
 import React, { useEffect, useRef, useCallback, useState } from "react";
 import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
-import { useSiteBrand } from "@/contexts/RegisteredCountriesContext";
+import { useRegionMode, useSiteBrand } from "@/contexts/RegisteredCountriesContext";
+import { isRpMode } from "@/lib/world/rp/rpModeManifest";
+import { RpWorldBrandMark } from "@/components/RpWorldBrandMark";
 import { useClickOutside } from "@/hooks/useClickOutside";
 import { UNIVERSAL_SEARCH_DROPDOWN_SELECTOR } from "./universalSearchDom";
 import { fetchJson } from "@/lib/observability/fetchJson";
@@ -360,6 +362,7 @@ export const Navbar = React.memo(function Navbar({
   };
 
   const siteBrand = useSiteBrand();
+  const rpMode = isRpMode(useRegionMode());
   return (
     <nav
       data-site-navbar
@@ -385,7 +388,11 @@ export const Navbar = React.memo(function Navbar({
             className={`text-body-lg font-semibold tracking-tight hidden sm:inline transition-opacity duration-300 ${searchOpen ? "opacity-0 md:opacity-100" : "opacity-100"} ${typedWordmark ? "font-mono" : ""}`}
             aria-hidden={searchOpen ? "true" : undefined}
           >
-            <Wordmark typed={typedWordmark} brand={siteBrand} />
+            {rpMode ? (
+              <RpWorldBrandMark compact />
+            ) : (
+              <Wordmark typed={typedWordmark} brand={siteBrand} />
+            )}
           </span>
         </Link>
 
