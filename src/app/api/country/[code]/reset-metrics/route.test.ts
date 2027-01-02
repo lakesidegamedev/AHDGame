@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { familyResponseProfile } from "@/lib/resetLegislation/rules/familyMetricEffects";
 import { buildOpeningMetricSnapshots1991 } from "@/lib/resetMetrics/seedOpening1991";
 import { createMockDb } from "@/lib/test-utils/mockDb";
 import type { Db } from "mongodb";
@@ -21,6 +22,8 @@ vi.mock("@/lib/resetMetrics/readNationalRollup", () => ({
 vi.mock("@/lib/resetMetrics/readGovernanceStyle", () => ({
   readResetGovernanceStyle: vi.fn().mockResolvedValue(null),
 }));
+
+const lawStrength = (familyId: string) => familyResponseProfile(familyId)!.primaryResponse[2]!;
 
 describe("v2 metrics API", () => {
   it.each(
@@ -135,7 +138,7 @@ describe("v2 metrics API", () => {
       fundingAccountId: "regional_budget",
       effectiveTurn: 2,
       annualAgencyAllocation: 100,
-      primaryMetricEffects: [{ metricId: "26", favorableNormalizedPoints: 0.8 }],
+      primaryMetricEffects: [{ metricId: "26", favorableNormalizedPoints: lawStrength("L25") }],
     };
     db.collection("resetLawPrograms").find.mockReturnValue({
       toArray: vi.fn().mockResolvedValue([program]),
@@ -162,12 +165,12 @@ describe("v2 metrics API", () => {
     });
     expect(await read()).toBeNull();
     paid.regionalProgramSettlements.law.validThroughTurn = 10;
-    expect(await read()).toMatchObject({ favorableNormalizedPoints: 0.8 });
+    expect(await read()).toMatchObject({ favorableNormalizedPoints: lawStrength("L25") });
     const second = {
       ...program,
       _id: "other",
-      familyId: "L26",
-      primaryMetricEffects: [{ metricId: "26", favorableNormalizedPoints: -0.2 }],
+      familyId: "",
+      primaryMetricEffects: [{ metricId: "26", favorableNormalizedPoints: lawStrength("") }],
     };
     db.collection("resetLawPrograms").find.mockReturnValue({
       toArray: vi.fn().mockResolvedValue([program, second]),
@@ -180,11 +183,11 @@ describe("v2 metrics API", () => {
     expect(new Set(effect.contributingPrograms).size).toBe(2);
     second.effectiveTurn = 11;
     const roads = await read();
-    expect(roads.favorableNormalizedPoints).toBe(1);
+    expect(roads.favorableNormalizedPoints).toBeCloseTo(lawStrength("L25") * 1.25);
     program.effectiveTurn = 11;
     second.effectiveTurn = 2;
     const transit = await read();
-    expect(transit.favorableNormalizedPoints).toBe(-0.2);
+    expect(transit.favorableNormalizedPoints).toBe(lawStrength(""));
     expect(roads.favorableNormalizedPoints + transit.favorableNormalizedPoints).toBeCloseTo(
       effect.favorableNormalizedPoints
     );
