@@ -917,7 +917,8 @@ describe("a crashed dead-bank move resumes to the per-loan outcome", () => {
       (entry) => entry.collection === "centralBanks" && entry.op === "updateOne"
     );
     const loanProjectionIndex = log.findIndex(
-      (entry) => entry.collection === "bankLoans" && entry.op === "updateOne"
+      (entry) =>
+        entry.collection === "bankLoans" && (entry.op === "bulkWrite" || entry.op === "updateOne")
     );
     let completionIndex = -1;
     for (let i = log.length - 1; i >= 0; i -= 1)
