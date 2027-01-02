@@ -2,7 +2,7 @@
 //! amount, buyers split between them by price. No plant is matched with another plant.
 use crate::rules::*;
 use serde::Deserialize;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 #[derive(Deserialize, Clone)]
 pub struct World {
@@ -601,19 +601,51 @@ impl Economy {
         made
     }
 
+    /// What each good did in the turn the world came from.
+    pub fn opening_goods(&self) -> BTreeMap<String, Good> {
+        let mut goods: BTreeMap<String, Good> = BTreeMap::new();
+        for lane in &self.world.lanes {
+            let row = goods.entry(lane.good.clone()).or_default();
+            row.asked += lane.home + lane.plants + lane.builders + lane.other;
+            row.delivered += lane.delivered;
+            // Value for now, and a price once every book is counted.
+            row.price += lane.delivered * lane.clearing;
+        }
+        for row in goods.values_mut() {
+            row.price = if row.delivered > 0.0 { row.price / row.delivered } else { 0.0 };
+        }
+        goods
+    }
+
     /// Sales, inputs used, wages and site costs of every company, in that order.
     pub fn companies(&self) -> Vec<[f64; 4]> {
         let mut books = vec![[0.0; 4]; self.world.companies.len()];
-        for (plant, one) in self.world.plants.iter().zip(&self.receipts) {
-            let book = &mut books[plant.company];
-            let run = if plant.planned > 0.0 { one.full * one.run / plant.planned } else { 1.0 };
-            let goods: f64 = plant.outputs.iter().map(|row| row.sold * row.ask * row.outside).sum();
-            let sales = goods + plant.other_sales * run;
-            for (at, value) in [sales, one.inputs_used, one.labour, one.site].iter().enumerate() {
-                book[at] += value;
+        for (plant, row) in self.world.plants.iter().zip(self.books()) {
+            for (total, value) in books[plant.company].iter_mut().zip(row) {
+                *total += value;
             }
         }
         books
+    }
+
+    /// The same four for every industry.
+    pub fn industries(&self) -> BTreeMap<&str, [f64; 4]> {
+        let mut books: BTreeMap<&str, [f64; 4]> = BTreeMap::new();
+        for (plant, row) in self.world.plants.iter().zip(self.books()) {
+            for (total, value) in books.entry(&plant.sector).or_default().iter_mut().zip(row) {
+                *total += value;
+            }
+        }
+        books
+    }
+
+    fn books(&self) -> impl Iterator<Item = [f64; 4]> + '_ {
+        self.world.plants.iter().zip(&self.receipts).map(|(plant, one)| {
+            let run = if plant.planned > 0.0 { one.full * one.run / plant.planned } else { 1.0 };
+            let goods: f64 = plant.outputs.iter().map(|row| row.sold * row.ask * row.outside).sum();
+            let sales = goods + plant.other_sales * run;
+            [sales, one.inputs_used, one.labour, one.site]
+        })
     }
 
     /// Share of a full run each plant planned, and what it made.

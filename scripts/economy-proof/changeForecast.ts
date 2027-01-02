@@ -14,11 +14,12 @@ import path from "node:path";
 import { z } from "zod";
 import { readBuilds } from "./buildOrders";
 import { restoreWorld } from "./keptWorlds";
+import { quickPath } from "./quickPath";
 import { walkMarket } from "./pricePath";
 import type { PathStep } from "./marketPath";
 import { availableGigabytes, connectLocal, ensureWorld } from "./prove";
 import { keepForecast, markedChanges, recordLines } from "./changeRecord";
-import { effectLines, effectsOf } from "./rules/changeRules";
+import { effectLines, effectsOf, type ForecastTurn } from "./rules/changeRules";
 import { homeLines } from "./rules/homeRules";
 import { marketChangeSchema } from "./rules/marketChangeRules";
 import { laneCount, parseWorld } from "./rules/specRules";
@@ -39,9 +40,15 @@ export const changeForecastSchema = z
     currentRef: z.string().max(200).optional(),
     /** Code with the change: a branch, a merged commit, or "#" and a pull request number. */
     proposedRef: z.string().max(200).optional(),
+    /**
+     * "quick" plays one real turn on each side and carries on with a small model, in minutes.
+     * "full" carries on with the game's own solver, which is slower and truer. A what-if with
+     * no code always runs in full.
+     */
+    speed: z.enum(["quick", "full"]).default("quick"),
     /** gameConfig settings the change switches on. */
     config: z.record(z.string(), z.unknown()).default({}),
-    /** Turns to play in full on each side first. More for a change that works between markets. */
+    /** Full speed only: turns to play on each side first. More for a change that works between markets. */
     realTurns: z.number().int().min(1).max(8).optional(),
     /** A what-if with no code, as in economy_quick_check. */
     change: marketChangeSchema.optional(),
@@ -69,6 +76,7 @@ export async function changeForecast(input: unknown, say: (message: string) => v
       ? beforeChange(proposed)
       : proposed;
   const live = spec.world === "live";
+  const quick = spec.speed === "quick" && !change;
   if (spec.from && !live) throw new Error("Only the live world has past turns to start from");
   const client = await connectLocal();
   const past = spec.from ? `econproof_run_${randomUUID().slice(0, 12)}` : null;
@@ -98,29 +106,30 @@ export async function changeForecast(input: unknown, say: (message: string) => v
     const apart =
       (proposed === current && Object.keys(config).length === 0) ||
       laneCount(availableGigabytes(), cpus().length, loadavg()[0]) < 2;
-    let without: PathStep[];
-    let withIt: PathStep[];
+    const carry = quick ? quickPath : walkMarket;
+    let without: ForecastTurn[];
+    let withIt: ForecastTurn[];
     if (apart) {
-      without = await walkMarket(client, plain);
-      withIt = await walkMarket(client, changed);
-    } else
-      [without, withIt] = await Promise.all([
-        walkMarket(client, plain),
-        walkMarket(client, changed),
-      ]);
+      without = await carry(client, plain);
+      withIt = await carry(client, changed);
+    } else [without, withIt] = await Promise.all([carry(client, plain), carry(client, changed)]);
     const effects = effectsOf(without, withIt);
     // A what-if has no code or setting that a proof could ever play.
-    const real = change ? 1 : Math.min(how.markets, without.length);
+    const real = change || quick ? 1 : Math.min(how.markets, without.length);
+    const kind = quick ? "quick" : "forecasts";
     if (!change)
       keepForecast(
         { world: spec.world, from: before.stamp.id, current, proposed, config },
         effects,
         real,
-        { without, withIt }
+        quick ? undefined : { without: without as PathStep[], withIt: withIt as PathStep[] },
+        kind
       );
-    const marked = markedChanges();
-    const history = marked.map((one) => one.calls);
-    const played = new Set(marked.map((one) => one.proposed)).size;
+    const marked = markedChanges(kind);
+    // A change cannot vouch for itself, so a repeat of one already played leaves it out.
+    const others = marked.filter((one) => one.proposed !== proposed);
+    const history = others.map((one) => one.calls);
+    const played = new Set(others.map((one) => one.proposed)).size;
     const trust = (metric: string, said: number) => {
       const found = trustIn({ metric, after: without.length - real, said }, history);
       return found ? `${Math.round(100 * found.right)}% of ${found.calls}` : "";
@@ -133,12 +142,17 @@ export async function changeForecast(input: unknown, say: (message: string) => v
       "",
       ...effectLines(effects, trust),
       "",
-      ...homeLines(without, withIt),
-      "",
+      ...(quick ? [] : [...homeLines(without as PathStep[], withIt as PathStep[]), ""]),
       `The last column counts earlier calls of the same kind, size and distance, from ${played} ${played === 1 ? "change" : "changes"} played in full so far. Near 50% is a coin toss.`,
       "",
       ...recordLines(turns, marked),
       "",
+      ...(quick
+        ? [
+            "This is the quick model: a first look, not proof. Trust its first three turns most. It tends to keep an effect going for longer than it lasts, and prices are its weakest part. Ask again with speed full before you lean on it.",
+            "",
+          ]
+        : []),
       "Plants replan their runs, household money, prices, stock and sales carry over, and builds already ordered on the live world arrive. Company cash is held steady. Player choices, politics and plants nobody has ordered yet are not in it, so trust the direction and the big moves more than the exact size.",
     ].join("\n");
   } finally {

@@ -40,18 +40,18 @@ support and moderation data. Without it, use fresh worlds only. Refresh with
 
 ## The other tools
 
-| Question                               | Command                                 | Agent tool                       | Time                 |
-| -------------------------------------- | --------------------------------------- | -------------------------------- | -------------------- |
-| Is anything in the game broken or odd? | `npm run game:scan`                     | `game_scan`                      | seconds              |
-| Does this one rule behave?             | `npm run game:rule -- test.json`        | `game_rule_test`                 | seconds              |
-| What will this do to the next market?  | `npm run economy:quick -- spec.json`    | `economy_quick_check`            | about a minute       |
-| What would this change do, unplayed?   | `npm run economy:change -- spec.json`   | `change_forecast`                | 10 to 30 minutes     |
-| Where are prices going?                | `npm run economy:path -- '{"turns":6}'` | `economy_price_path`             | half a minute a turn |
-| Where is the economy heading?          | `npm run economy:outlook`               | `economy_long_view`              | a minute, then kept  |
-| Who wins the next elections?           | `npm run economy:votes`                 | `election_forecast`              | a few minutes        |
-| Can a forecast be trusted?             | `npm run economy:scoreboard`            | `forecast_scoreboard`            | seconds              |
-| What drives this figure?               | none                                    | `economy_query`, `economy_model` | seconds              |
-| Is the claim proven?                   | `npm run economy:proof -- spec.json`    | `economy_proof_start`            | an hour or more      |
+| Question                               | Command                                 | Agent tool                       | Time                   |
+| -------------------------------------- | --------------------------------------- | -------------------------------- | ---------------------- |
+| Is anything in the game broken or odd? | `npm run game:scan`                     | `game_scan`                      | seconds                |
+| Does this one rule behave?             | `npm run game:rule -- test.json`        | `game_rule_test`                 | seconds                |
+| What will this do to the next market?  | `npm run economy:quick -- spec.json`    | `economy_quick_check`            | about a minute         |
+| What would this change do, unplayed?   | `npm run economy:change -- spec.json`   | `change_forecast`                | minutes, full 10 to 30 |
+| Where are prices going?                | `npm run economy:path -- '{"turns":6}'` | `economy_price_path`             | half a minute a turn   |
+| Where is the economy heading?          | `npm run economy:outlook`               | `economy_long_view`              | a minute, then kept    |
+| Who wins the next elections?           | `npm run economy:votes`                 | `election_forecast`              | a few minutes          |
+| Can a forecast be trusted?             | `npm run economy:scoreboard`            | `forecast_scoreboard`            | seconds                |
+| What drives this figure?               | none                                    | `economy_query`, `economy_model` | seconds                |
+| Is the claim proven?                   | `npm run economy:proof -- spec.json`    | `economy_proof_start`            | an hour or more        |
 
 `npm run economy:data` loads the live game's figures for the scanner and the
 statistics. It reads named tables only: no accounts, messages or individual votes.
@@ -66,6 +66,15 @@ capacity already ordered carry over, and opening cash is held steady. Paths are 
 and marked against the turns that follow. Over two turns it missed by 0.2% and 0.6%,
 against 0.8% and 1.9% for guessing no change. Nothing is known yet about longer paths.
 Give it `from` and a past turn to start from a kept copy and be marked straight away.
+
+**The change forecast** has two speeds. `quick`, the default, plays one real turn with the
+change and one without, then a small Rust model in `model/` carries both on. It keeps every
+plant and the game's pricing, run planning and make-do rules, but clears each good once as a
+pool. `full` carries on with the game's own solver. On the mining change, played in full,
+the quick model called 79% to 89% of directions right over the next three turns and missed by
+about a third of the size of the moves. After 11 turns that was 63% and 81%, because it keeps
+an effect going too long. The full one, over turns 4 to 6, had 89% to 98% right. Each speed has its own
+record, shown in every answer. The first use builds the model, so it needs `cargo`.
 
 **The long view** says where GDP, population, household cash, debt, tax income, spending and
 more are heading a day, three days, a week and two weeks from now, for every country or

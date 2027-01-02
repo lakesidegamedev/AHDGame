@@ -19,6 +19,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         economy = economy.after(&market::Economy::open(before));
     }
     let opening = economy.companies();
+    let started_from = serde_json::json!({ "turn": turn, "goods": economy.opening_goods(), "industries": economy.industries() });
     let mut first = (Vec::new(), Vec::new());
     let steps: Vec<_> = (1..=turns)
         .map(|i| {
@@ -26,7 +27,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if i == 1 {
                 first = (economy.outputs(), economy.runs());
             }
-            serde_json::json!({ "turn": turn + i as u32, "goods": goods, "companies": economy.companies() })
+            serde_json::json!({ "turn": turn + i as u32, "goods": goods, "companies": economy.companies(), "industries": economy.industries() })
         })
         .collect();
     if let Ok(file) = std::env::var("PLANTS") {
@@ -35,7 +36,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let seconds = started.elapsed().as_secs_f64();
     println!(
         "{}",
-        serde_json::json!({ "start": turn, "seconds": seconds, "companies": names, "opening": opening, "steps": steps })
+        serde_json::json!({ "start": turn, "seconds": seconds, "companies": names, "opening": opening, "from": started_from, "steps": steps })
     );
     Ok(())
 }

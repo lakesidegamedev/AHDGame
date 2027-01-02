@@ -90,10 +90,11 @@ export function modelInputOf(
     if (!last) return [];
     const country = plants[plan.id]?.countryId ?? saved.countries?.[plan.id] ?? "";
     // A run cut by short inputs reports its plan after some of the cut. Wages are billed for
-    // the share of the whole plan that was made, so that share gives the plan back.
+    // the share of the whole plan that was made, so that share gives the plan back. A plant that
+    // ran can also report no plan at all.
     const planned = last.billedRunShare
       ? last.producedUnits / last.billedRunShare
-      : (last.plannedUnits ?? last.producedUnits);
+      : Math.max(last.plannedUnits ?? 0, last.producedUnits);
     const outputs = plan.outputs.map((output) => {
       const key = laneKeyOf(output.commodity, output.book);
       const at = lane(key);

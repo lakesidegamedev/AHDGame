@@ -28,12 +28,14 @@ interface KeptEffects extends ChangeCase {
 
 const caseKey = ({ world, from, current, proposed, config }: ChangeCase) =>
   JSON.stringify([world, from, current, proposed, config]);
-const read = (kind: "forecasts" | "answers"): KeptEffects[] =>
+/** The quick model is marked apart from the full rules, since it earns its own trust. */
+export type ForecastKind = "forecasts" | "quick";
+const read = (kind: ForecastKind | "answers"): KeptEffects[] =>
   readdirSync(folder("changes", kind)).map((name) =>
     readJson<KeptEffects>(path.join(folder("changes", kind), name))!
   );
 function keep(
-  kind: "forecasts" | "answers",
+  kind: ForecastKind | "answers",
   one: ChangeCase,
   effects: ChangeEffect[],
   real?: number,
@@ -55,8 +57,9 @@ export const keepForecast = (
   one: ChangeCase,
   effects: ChangeEffect[],
   real: number,
-  paths: NonNullable<KeptEffects["paths"]>
-) => keep("forecasts", one, effects, real, paths);
+  paths?: KeptEffects["paths"],
+  kind: ForecastKind = "forecasts"
+) => keep(kind, one, effects, real, paths);
 /** Kept by a proof, which plays every turn in full. */
 export const keepAnswer = (one: ChangeCase, effects: ChangeEffect[]) =>
   keep("answers", one, effects);
@@ -69,14 +72,14 @@ export interface MarkedChange extends ChangeCase {
 }
 
 /** Each change that was both forecast and played in full. The newest of each counts. */
-export function markedChanges(): MarkedChange[] {
-  const newest = (kind: "forecasts" | "answers") =>
+export function markedChanges(made: ForecastKind = "forecasts"): MarkedChange[] {
+  const newest = (kind: ForecastKind | "answers") =>
     new Map(
       read(kind)
         .sort((a, b) => a.madeAt.localeCompare(b.madeAt))
         .map((one) => [caseKey(one), one])
     );
-  const forecasts = newest("forecasts");
+  const forecasts = newest(made);
   return [...newest("answers")].flatMap(([key, answer]) => {
     const forecast = forecasts.get(key);
     if (!forecast) return [];
