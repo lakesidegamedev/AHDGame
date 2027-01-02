@@ -97,6 +97,8 @@ import { producerEconomyTurnsCollection } from "@/lib/db/repositories/producerEc
 import { readCorpEconomicAnchor } from "@/lib/currency/corpEconomyFields";
 import { loadProducerPath } from "@/lib/market/producerMarket/liveMode";
 import { recordAuditBulk } from "@/lib/audit/recordAudit";
+import { recordPhaseSubstep } from "@/lib/observability/phaseSubsteps";
+import { runInLanes } from "@/lib/turn/settlementLanes";
 import { logger } from "@/lib/observability/logger";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
 import { snapshotTreasuryCurrency } from "@/lib/ledger/balanceSnapshot";
@@ -858,6 +860,7 @@ async function runCorporationTurnSideEffectsWork(
     return sectorPlan.promise;
   };
   const writeSectors = async () => {
+    const started = performance.now();
     const applied = await applyJournaledOps(
       journal,
       "sectorWrites",
@@ -877,6 +880,7 @@ async function runCorporationTurnSideEffectsWork(
         { $set: { buildDeliverySettledTurn: turn } }
       );
     }
+    recordPhaseSubstep("sideEffects.sectorBulkWrite", performance.now() - started);
     mark("sectorBulkWrite");
     return applied;
   };
@@ -898,6 +902,7 @@ async function runCorporationTurnSideEffectsWork(
     if (corpOps.length > 0 || manufacturingDevelopmentCashOps.length > 0) {
       // Product development is capitalized separately, after operating P&L. The
       // explicit sequence keeps its live cash guard from racing unordered corpOps.
+      const devStarted = performance.now();
       await applyOperatingCashThenDevelopmentCash({
         productLinesV2Enabled: lookups.productLinesV2Enabled,
         db,
@@ -917,6 +922,7 @@ async function runCorporationTurnSideEffectsWork(
         journal,
         applyOperatingCashWrites: async () => {
           if (corpOps.length === 0) return waitForSectorPlan();
+          const cashStarted = performance.now();
           await applyCorporationCashWrites(
             db,
             corpOps as AnyBulkWriteOperation<Document>[],
@@ -935,6 +941,7 @@ async function runCorporationTurnSideEffectsWork(
               )
           );
           await waitForSectorPlan();
+          recordPhaseSubstep("sideEffects.corpCashWrites", performance.now() - cashStarted);
           mark("corpCashWrites");
           if (treasuryCashLedgerEnabled) {
             const { settleCorporateOperatingCash } = await import("./operatingCashSettlement");
@@ -954,6 +961,7 @@ async function runCorporationTurnSideEffectsWork(
                 ])
               ),
             };
+            const opCashStarted = performance.now();
             await settleCorporateOperatingCash(
               db,
               corpSnapshots,
@@ -962,7 +970,12 @@ async function runCorporationTurnSideEffectsWork(
               undefined,
               treasuryContext
             );
+            recordPhaseSubstep(
+              "sideEffects.operatingCashSettlement",
+              performance.now() - opCashStarted
+            );
             mark("operatingCashSettlement");
+            const monopolyStarted = performance.now();
             await settleMonopolyChargeReceipts(
               db,
               monopolyChargeByCountry,
@@ -970,10 +983,15 @@ async function runCorporationTurnSideEffectsWork(
               now,
               treasuryContext
             );
+            recordPhaseSubstep(
+              "sideEffects.monopolyChargeReceipts",
+              performance.now() - monopolyStarted
+            );
             mark("monopolyChargeReceipts");
           }
         },
       });
+      recordPhaseSubstep("sideEffects.developmentCash", performance.now() - devStarted);
       mark("developmentCash");
     } else await waitForSectorPlan();
   };
@@ -1111,12 +1129,14 @@ async function runCorporationTurnSideEffectsWork(
           "nppSupplyAgreements"
         )
       ) {
+        const started = performance.now();
         await runJournaledStep(journal, "nppSupplyAgreements", "refuse", () =>
           processNppSupplyAgreements(db, turn ?? 0, now, market.plantsEnabled, {
             config: marketGovernorConfig ?? null,
             gameState,
           })
         );
+        recordPhaseSubstep("sideEffects.nppSupplyAgreements", performance.now() - started);
       }
       mark("nppSupplyAgreements");
     })
@@ -1193,6 +1213,7 @@ async function runCorporationTurnSideEffectsWork(
     startSideEffect(
       techLedger.then(async () => {
         if (!handledSubhour("nppProspecting")) {
+          const started = performance.now();
           const nppProspects = await runJournaledStepWithOutput(
             journal,
             "nppProspecting",
@@ -1202,10 +1223,12 @@ async function runCorporationTurnSideEffectsWork(
                 prospectingEnabled: marketGovernorConfig?.prospectingEnabled === true,
               })
           );
+          recordPhaseSubstep("sideEffects.nppProspecting", performance.now() - started);
           if (nppProspects > 0) mark("nppProspecting");
         }
 
         if (!handledSubhour("nppCorpTreasury")) {
+          const started = performance.now();
           const settledSectorWrites = await sectorWrites;
           const treasurySectors =
             settledSectorWrites === "planned" || settledSectorWrites === "direct"
@@ -1223,10 +1246,12 @@ async function runCorporationTurnSideEffectsWork(
                 ledgerShadow: marketGovernorConfig?.ledgerShadow === true,
               })
           );
+          recordPhaseSubstep("sideEffects.nppCorpTreasury", performance.now() - started);
           if (nppTreasury > 0) mark("nppCorpTreasury");
         }
 
         if (!handledSubhour("nppCapitalActions")) {
+          const started = performance.now();
           const nppCapitalActions = await runJournaledStepWithOutput(
             journal,
             "nppCapitalActions",
@@ -1237,6 +1262,7 @@ async function runCorporationTurnSideEffectsWork(
                 thresholds,
               })
           );
+          recordPhaseSubstep("sideEffects.nppCapitalActions", performance.now() - started);
           if (
             nppCapitalActions.workingCapitalLoans +
               nppCapitalActions.ordinaryBonds +
@@ -1362,17 +1388,17 @@ async function runCorporationTurnSideEffectsWork(
     earlyEditorial ?? startSideEffect(publishEditorial(settledPoliticalMediaOrders));
   if (politicalMediaMarketEnabled) startProspectingAndTreasury();
   startSideEffect(
-    editorial.then(async () => {
-      for (const { sectorType, countryId, event } of strikeEvents) {
-        if (event === "started") {
-          await fireStrikeStartedPulse(db, sectorType, countryId);
-        } else {
-          await fireStrikeResolvedPulse(db, sectorType, countryId);
-        }
-      }
-    })
+    editorial.then(() =>
+      runInLanes(strikeEvents, 8, ({ sectorType, countryId, event }) =>
+        event === "started"
+          ? fireStrikeStartedPulse(db, sectorType, countryId)
+          : fireStrikeResolvedPulse(db, sectorType, countryId)
+      )
+    )
   );
+  const sideEffectsWait = performance.now();
   await Promise.all(sideEffects);
+  recordPhaseSubstep("sideEffects.awaitAll", performance.now() - sideEffectsWait);
   await dividendHoldingsTask?.catch(() => undefined);
   return { nppNewSectors };
 }

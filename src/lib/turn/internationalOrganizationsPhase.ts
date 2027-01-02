@@ -33,7 +33,6 @@ import {
 import {
   playerVotingMembers,
   suspendedMembers,
-  votingMembers,
 } from "@/lib/internationalOrganizations/orgMembership";
 import type { OrgComplianceDoc } from "@/lib/db/types/orgEnhancements";
 import { orgComplianceCollection } from "@/lib/db/repositories/orgCompliance";
@@ -121,65 +120,104 @@ import { withSettlementReadSnapshot } from "@/lib/banking/settlementReadSnapshot
 import { KeyedQueue, runInLanes } from "./settlementLanes";
 import type { Document } from "mongodb";
 
-/*
- * Voting roster for one ballot. Shadow/off preserve the player-only baseline.
- * Active mode adds modelled members with a formed NPP government and a
- * legislature able to resolve the consequences of their vote, except on the
- * player-only ballots `ballotIsPlayerOnly` names.
- *
- * ADMISSION, WAR DECLARATION, AND WAR ENTRY KEEP THE PLAYER-ONLY ROLL whatever
- * the rollout mode. On those ballots a member consents to someone else's
- * business, and its silence is indistinguishable from a veto. An NPP
- * government plans once every six turns and executes a single ranked action, so
- * across a 24-turn ballot it has only four contested chances to vote.
- *
- * On a majority ballot a silence costs a yes and nothing worse; on an FTA the
- * voters ARE the parties and narrowing that would leave a deal between two
- * modelled neighbours with no voters at all.
- *
- * Background members sit on the same wider roll; `castBackgroundOrgVotes`
- * scripts their vote on every ballot `backgroundVotesOn` names.
- */
+type MembershipRow = { organizationId: string; countryId: OrgMemberId };
+type MembershipSnapshot = {
+  rows: MembershipRow[];
+  byOrg: Map<string, OrgMemberId[]>;
+  dirtyOrgs: Set<string>;
+  hasRows: boolean;
+  dirty: boolean;
+};
+
+async function loadMembershipsSnapshot(db: Db): Promise<MembershipSnapshot> {
+  const col = await getOrganizationMembershipsCollection(db);
+  const rows = (await col
+    .find({}, { projection: { _id: 0, countryId: 1, organizationId: 1 } })
+    .toArray()) as MembershipRow[];
+  const byOrg = new Map<string, OrgMemberId[]>();
+  for (const row of rows) {
+    const list = byOrg.get(row.organizationId) ?? [];
+    list.push(row.countryId);
+    byOrg.set(row.organizationId, list);
+  }
+  return { rows, byOrg, dirtyOrgs: new Set(), hasRows: rows.length > 0, dirty: false };
+}
+
+async function getMembersCached(
+  db: Db,
+  organizationId: string,
+  memberships?: MembershipSnapshot
+): Promise<OrgMemberId[]> {
+  if (!memberships?.hasRows) return getMembers(db, organizationId);
+  if (memberships.byOrg.has(organizationId)) return memberships.byOrg.get(organizationId)!;
+  if (!memberships.dirtyOrgs.has(organizationId)) return [];
+  const members = await getMembers(db, organizationId);
+  memberships.byOrg.set(organizationId, members);
+  memberships.dirtyOrgs.delete(organizationId);
+  return members;
+}
+
+function invalidateMembershipsOrg(memberships: MembershipSnapshot | undefined, orgId: string) {
+  if (!memberships) return;
+  memberships.dirty = true;
+  memberships.dirtyOrgs.add(orgId);
+  memberships.byOrg.delete(orgId);
+}
+
+type AccessTable = Awaited<ReturnType<typeof getAllCountryAccess>>;
+
 async function ballotVotingMembers(
   db: Db,
   organizationId: string,
   kind: OrgBallotKind,
-  tiers?: CountryTierSnapshot
+  tiers?: CountryTierSnapshot,
+  memberships?: MembershipSnapshot,
+  access?: AccessTable
 ): Promise<CountryId[]> {
-  const players = await votingMembers(db, organizationId);
+  const [members, table, suspended] = await Promise.all([
+    getMembersCached(db, organizationId, memberships),
+    access ? Promise.resolve(access) : getAllCountryAccess(db),
+    suspendedMembers(db, organizationId),
+  ]);
+  const players = playerVotingMembers(members, table).filter((id) => !suspended.has(id));
   if (ballotIsPlayerOnly(kind)) return players;
-  const suspended = await suspendedMembers(db, organizationId);
   const canVote = (id: CountryId) => !suspended.has(id);
-  const legislating = (await legislatingMembers(db, organizationId, players)).filter(canVote);
+  const legislating = (
+    await legislatingMembers(db, organizationId, players, memberships, table, members)
+  ).filter(canVote);
   const background =
     !tiers || tiers.backgroundIds.length === 0 || !backgroundVotesOn(kind)
       ? []
-      : backgroundMembersOf(await getMembers(db, organizationId), tiers).filter(canVote);
+      : backgroundMembersOf(members, tiers).filter(canVote);
   // A suspended party stays on a trade agreement's roll: it cannot vote, so the
   // agreement fails, rather than binding a country that never agreed to it.
   const silenced = kind === "free_trade_agreement" ? [...suspended] : [];
   return Array.from(new Set([...legislating, ...background, ...(silenced as CountryId[])]));
 }
 
-/**
- * Members that can be ASKED TO LEGISLATE: player-enabled members, plus, in
- * active mode, modelled members whose formed NPP government can sponsor a bill
- * through a real legislature.
- *
- * Deliberately not the player-only ballot roll: inability to vote within a
- * deadline disqualifies an NPP from an admission, declaration, or entry
- * resolution, but not from being handed a war-entry bill. `join_conflict`
- * needs this wider set: France's NPP premier sponsors her own ratification
- * bill even though France holds no ballot on the resolution that produced it.
- */
 async function legislatingMembers(
   db: Db,
   organizationId: string,
-  players?: CountryId[]
+  players?: CountryId[],
+  memberships?: MembershipSnapshot,
+  access?: AccessTable,
+  preloadedMembers?: OrgMemberId[]
 ): Promise<CountryId[]> {
+  const loadMembers = () =>
+    preloadedMembers
+      ? Promise.resolve(preloadedMembers)
+      : getMembersCached(db, organizationId, memberships);
   const [enabled, governed] = await Promise.all([
-    players ?? votingMembers(db, organizationId),
-    nppGovernedMembers(db, () => getMembers(db, organizationId)),
+    players
+      ? Promise.resolve(players)
+      : Promise.all([
+          loadMembers(),
+          access ? Promise.resolve(access) : getAllCountryAccess(db),
+          suspendedMembers(db, organizationId),
+        ]).then(([m, t, suspended]) =>
+          playerVotingMembers(m, t).filter((id) => !suspended.has(id))
+        ),
+    nppGovernedMembers(db, loadMembers),
   ]);
   return Array.from(new Set([...enabled, ...governed]));
 }
@@ -219,39 +257,66 @@ export async function processInternationalOrganizationsTurn(
 }
 
 async function processOrganizations(db: Db, currentTurn: number) {
-  // Auto-found orgs whose founding year has arrived BEFORE any vote/proposal
-  // handling, so a newly founded org exists for this turn's steps.
   const openingWork = [
     reconcileEuropeanTreatyLive(db, currentTurn).then(() => foundDueOrganizations(db, currentTurn)),
     loadOrganizationCashContext(db, currentTurn),
     loadCountryTiers(db),
+    loadMembershipsSnapshot(db),
+    getAllCountryAccess(db),
   ] as const;
-  const [organizationsFounded, cashContext, tiers] = await Promise.all(openingWork).catch(
-    async (error: unknown) => {
-      await Promise.allSettled(openingWork);
-      throw error;
-    }
-  );
-  // SP4: cast cooperative votes for autonomy-active member countries BEFORE
-  // resolution, so disabled/econ-only members participate in unanimity/majority
-  // instead of silently vetoing every membership proposal and FTA. No-op when
-  // the autonomy flag is off or no member is autonomy-active.
-  // Background countries (#5702) vote by script, once per ballot, before any
-  // ballot is tallied. One tier read; nothing more in a world without them.
+  const [organizationsFounded, cashContext, tiers, memberships, access] = await Promise.all(
+    openingWork
+  ).catch(async (error: unknown) => {
+    await Promise.allSettled(openingWork);
+    throw error;
+  });
+  const autonomousMembers = memberships.hasRows
+    ? new Map(
+        [...memberships.byOrg].map(([orgId, list]) => [
+          orgId,
+          list.filter((id): id is CountryId => id in COUNTRY_CONFIGS),
+        ])
+      )
+    : undefined;
   const [autonomousVotesCast, backgroundVotesCast] = await Promise.all([
-    castAutonomousOrgVotes(db, currentTurn),
-    castBackgroundOrgVotes(db, currentTurn, tiers),
+    castAutonomousOrgVotes(db, currentTurn, autonomousMembers),
+    castBackgroundOrgVotes(
+      db,
+      currentTurn,
+      tiers,
+      memberships.hasRows ? memberships.rows : undefined
+    ),
   ]);
-  const proposalsResolved = await resolveExpiredMembershipProposals(db, currentTurn);
+  const proposalsResolved = await resolveExpiredMembershipProposals(
+    db,
+    currentTurn,
+    memberships,
+    access
+  );
+  const earlyPayers =
+    !memberships.dirty && memberships.rows.length > 0
+      ? [...new Set(memberships.rows.map((m) => m.countryId as CountryId))]
+      : [];
+  const earlyGdpPromise =
+    earlyPayers.length > 0 && cashContext?.preset
+      ? loadUsdGdpByCountry(
+          db,
+          earlyPayers,
+          resolvePresetIdFromGameState({ preset: cashContext.preset })
+        )
+      : undefined;
+  void earlyGdpPromise?.catch(() => undefined);
   const legislationResolved = await resolveExpiredOrganizationLegislation(
     db,
     currentTurn,
     cashContext,
-    tiers
+    tiers,
+    memberships,
+    access
   );
   await reconcileAutonomousWarEntryBills(db);
   const resolutions = [
-    resolveExpiredLeadershipElections(db, currentTurn, tiers),
+    resolveExpiredLeadershipElections(db, currentTurn, tiers, memberships, access),
     expireActiveLegislation(db, currentTurn),
   ] as const;
   const [electionsResolved, expiries] = await Promise.all(resolutions).catch(
@@ -260,7 +325,13 @@ async function processOrganizations(db: Db, currentTurn: number) {
       throw error;
     }
   );
-  const { duesCharged, tributeCharged } = await chargeAllOrganizationContributions(db, cashContext);
+  const { duesCharged, tributeCharged } = await chargeAllOrganizationContributions(
+    db,
+    cashContext,
+    memberships,
+    access,
+    earlyGdpPromise
+  );
   return {
     organizationsFounded,
     proposalsResolved,
@@ -779,12 +850,18 @@ async function settleFundedContributionBatch(
  */
 async function chargeAllOrganizationContributions(
   db: Db,
-  cashContext: OrganizationCashContext | null
+  cashContext: OrganizationCashContext | null,
+  preloadedMemberships?: MembershipSnapshot,
+  preloadedAccess?: AccessTable,
+  preloadedGdp?: Promise<Map<CountryId, number>>
 ): Promise<{ duesCharged: number; tributeCharged: number }> {
-  const membershipsCol = await getOrganizationMembershipsCollection(db);
   const [memberships, access] = await Promise.all([
-    membershipsCol.find({}, { projection: { _id: 0, countryId: 1, organizationId: 1 } }).toArray(),
-    getAllCountryAccess(db),
+    preloadedMemberships && !preloadedMemberships.dirty
+      ? Promise.resolve(preloadedMemberships.rows)
+      : (await getOrganizationMembershipsCollection(db))
+          .find({}, { projection: { _id: 0, countryId: 1, organizationId: 1 } })
+          .toArray(),
+    preloadedAccess ? Promise.resolve(preloadedAccess) : getAllCountryAccess(db),
   ]);
   if (memberships.length === 0) return { duesCharged: 0, tributeCharged: 0 };
   const orgIds = new Set<string>();
@@ -806,11 +883,9 @@ async function chargeAllOrganizationContributions(
   }
 
   const preset = cashContext?.preset ?? (await loadWorldPreset(db));
-  const gdpByCountryPromise = loadUsdGdpByCountry(
-    db,
-    [...allPayers],
-    resolvePresetIdFromGameState({ preset })
-  );
+  const gdpByCountryPromise =
+    preloadedGdp ??
+    loadUsdGdpByCountry(db, [...allPayers], resolvePresetIdFromGameState({ preset }));
   const cohorts = [...orgIds].map((organizationId): ContributionCohort => {
     const tributeRate = orgTributeRateAnnual(organizationId, preset);
     const voters = votersByOrg.get(organizationId) ?? [];
@@ -920,130 +995,124 @@ async function expireActiveLegislation(db: Db, currentTurn: number) {
   };
 }
 
-async function resolveExpiredMembershipProposals(db: Db, currentTurn: number): Promise<number> {
+async function resolveExpiredMembershipProposals(
+  db: Db,
+  currentTurn: number,
+  memberships?: MembershipSnapshot,
+  preloadedAccess?: AccessTable
+): Promise<number> {
   const col = await getOrganizationProposalsCollection(db);
   const expired = await col
     .find({ status: "pending", closesOnTurn: { $lte: currentTurn } })
     .toArray();
 
-  let access: Awaited<ReturnType<typeof getAllCountryAccess>> | undefined;
+  let access = preloadedAccess;
   let resolved = 0;
   const now = new Date();
+  const proposalQueue = new KeyedQueue();
 
-  for (const proposal of expired) {
-    try {
-      const proposingCountryId = proposal.proposingCountryId as CountryId;
+  await runInLanes(expired, 4, async (proposal) => {
+    await proposalQueue.run(
+      [`organization:${proposal.organizationId}`, `country:${proposal.proposingCountryId}`],
+      async () => {
+        try {
+          const proposingCountryId = proposal.proposingCountryId as CountryId;
 
-      // Founding applications: the org-vote gate was waived at application time
-      // (org had 0 members; orgApproved is pre-set true). Recomputing it from
-      // votes here would overwrite the waiver with a failed 0-voter tally, so
-      // just poll the domestic bill via the arbiter until it resolves.
-      if (proposal.orgVoteExempt) {
-        await resolveJoinApplication(db, proposal._id, currentTurn);
-        resolved++;
-        continue;
-      }
-
-      const members = await getMembers(db, proposal.organizationId);
-      access ??= await getAllCountryAccess(db);
-      const suspended = await suspendedMembers(db, proposal.organizationId);
-      const voters = playerVotingMembers(members, access).filter(
-        (id) => id !== proposingCountryId && !suspended.has(id)
-      );
-
-      // Close-time ballots (active mode): a silent autonomy-active voter is the
-      // planner having never reached this item, not a deliberate nay. Cast its
-      // ballot before the tally, or one busy six-hour cycle vetoes the bloc.
-      await fillSilentBallots(
-        db,
-        [proposal],
-        () => voters,
-        () => proposingCountryId,
-        async (item, vote) => upsertPendingOrganizationVote(col, item._id, vote),
-        currentTurn
-      );
-      const uniqueVotes = dedupeOrganizationVotes(proposal.votes as ProposalVoteRecord[]);
-
-      // Unanimous current members must vote "yes". Abstain or no-vote counts as
-      // non-approval. Empty voter set (e.g., applying to a 0-member org) cannot
-      // succeed under unanimity - `ballotPasses` blocks a zero-size ballot rather
-      // than silently admitting, so only the founding waiver reads through.
-      let approved = false;
-      if (voters.length === 0) {
-        approved = members.includes(proposingCountryId);
-      } else {
-        const yesVoters = new Set<string>(
-          uniqueVotes
-            .filter((v: ProposalVoteRecord) => v.vote === "yes")
-            .map((v: ProposalVoteRecord) => v.countryId)
-        );
-        const yes = voters.filter((c: string) => yesVoters.has(c)).length;
-        approved = ballotPasses("membership_proposal", voters.length, yes);
-      }
-
-      // Parallel join (has a linked domestic Join bill): record the member-vote
-      // result and let the arbiter admit (both gates passed) or cancel the
-      // counterpart. The legacy single-gate path below is kept for proposals with
-      // no linked bill.
-      if (proposal.domesticBillId) {
-        await col.updateOne({ _id: proposal._id }, { $set: { orgApproved: approved } });
-        await resolveJoinApplication(db, proposal._id, currentTurn);
-        resolved++;
-        continue;
-      }
-
-      if (approved) {
-        // admitMember idempotently upserts the membership AND clears any prior
-        // withdrawal tombstone, so a re-admitted founder is no longer suppressed
-        // by the self-heal and a future withdrawal can re-tombstone it.
-        await admitMember(db, proposal.organizationId, proposingCountryId, currentTurn);
-        await col.updateOne(
-          { _id: proposal._id },
-          {
-            $set: {
-              status: "approved",
-              resolvedAt: now,
-              resolvedOnTurn: currentTurn,
-            },
+          if (proposal.orgVoteExempt) {
+            await resolveJoinApplication(db, proposal._id, currentTurn);
+            invalidateMembershipsOrg(memberships, proposal.organizationId);
+            resolved++;
+            return;
           }
-        );
-        await recordOrgHistoryEvent(
-          db,
-          proposingCountryId,
-          currentTurn,
-          `${countryName(proposingCountryId)} admitted to ${proposal.organizationId}.`,
-          { organizationId: proposal.organizationId }
-        );
-      } else {
-        await col.updateOne(
-          { _id: proposal._id },
-          {
-            $set: {
-              status: voters.length === 0 ? "expired" : "rejected",
-              resolvedAt: now,
-              resolvedOnTurn: currentTurn,
-            },
-          }
-        );
-        await recordOrgHistoryEvent(
-          db,
-          proposingCountryId,
-          currentTurn,
-          `${countryName(proposingCountryId)}'s application to ${proposal.organizationId} was rejected.`,
-          { organizationId: proposal.organizationId }
-        );
-      }
-      resolved++;
-    } catch (error) {
-      logger.error("internationalOrganizationsPhase", "Membership proposal failed", error, {
-        proposalId: String(proposal._id),
-      });
-    }
-  }
 
-  // Poll still-pending parallel joins so a linked Join-bill pass/fail (which can
-  // land any turn, before or after the member-vote deadline) is acted on. The
-  // arbiter is idempotent; the `domesticBillId` guard skips legacy proposals.
+          const members = await getMembersCached(db, proposal.organizationId, memberships);
+          access ??= await getAllCountryAccess(db);
+          const suspended = await suspendedMembers(db, proposal.organizationId);
+          const voters = playerVotingMembers(members, access).filter(
+            (id) => id !== proposingCountryId && !suspended.has(id)
+          );
+
+          await fillSilentBallots(
+            db,
+            [proposal],
+            () => voters,
+            () => proposingCountryId,
+            async (item, vote) => upsertPendingOrganizationVote(col, item._id, vote),
+            currentTurn
+          );
+          const uniqueVotes = dedupeOrganizationVotes(proposal.votes as ProposalVoteRecord[]);
+
+          let approved = false;
+          if (voters.length === 0) {
+            approved = members.includes(proposingCountryId);
+          } else {
+            const yesVoters = new Set<string>(
+              uniqueVotes
+                .filter((v: ProposalVoteRecord) => v.vote === "yes")
+                .map((v: ProposalVoteRecord) => v.countryId)
+            );
+            const yes = voters.filter((c: string) => yesVoters.has(c)).length;
+            approved = ballotPasses("membership_proposal", voters.length, yes);
+          }
+
+          if (proposal.domesticBillId) {
+            await col.updateOne({ _id: proposal._id }, { $set: { orgApproved: approved } });
+            await resolveJoinApplication(db, proposal._id, currentTurn);
+            invalidateMembershipsOrg(memberships, proposal.organizationId);
+            resolved++;
+            return;
+          }
+
+          if (approved) {
+            await admitMember(db, proposal.organizationId, proposingCountryId, currentTurn);
+            invalidateMembershipsOrg(memberships, proposal.organizationId);
+            await col.updateOne(
+              { _id: proposal._id },
+              {
+                $set: {
+                  status: "approved",
+                  resolvedAt: now,
+                  resolvedOnTurn: currentTurn,
+                },
+              }
+            );
+            await recordOrgHistoryEvent(
+              db,
+              proposingCountryId,
+              currentTurn,
+              `${countryName(proposingCountryId)} admitted to ${proposal.organizationId}.`,
+              { organizationId: proposal.organizationId }
+            );
+          } else {
+            await col.updateOne(
+              { _id: proposal._id },
+              {
+                $set: {
+                  status: voters.length === 0 ? "expired" : "rejected",
+                  resolvedAt: now,
+                  resolvedOnTurn: currentTurn,
+                },
+              }
+            );
+            await recordOrgHistoryEvent(
+              db,
+              proposingCountryId,
+              currentTurn,
+              `${countryName(proposingCountryId)}'s application to ${proposal.organizationId} was rejected.`,
+              { organizationId: proposal.organizationId }
+            );
+          }
+          resolved++;
+        } catch (error) {
+          logger.error("internationalOrganizationsPhase", "Membership proposal failed", error, {
+            proposalId: String(proposal._id),
+          });
+        }
+      }
+    );
+  });
+
+  // Poll still-pending parallel joins so a linked Join-bill pass/fail is acted on.
   const pendingJoins = await col
     .find({ status: "pending", domesticBillId: { $exists: true } })
     .toArray();
@@ -1055,6 +1124,7 @@ async function resolveExpiredMembershipProposals(db: Db, currentTurn: number): P
       async () => {
         try {
           await resolveJoinApplication(db, proposal._id, currentTurn);
+          invalidateMembershipsOrg(memberships, proposal.organizationId);
         } catch (error) {
           logger.error("internationalOrganizationsPhase", "Join application failed", error, {
             proposalId: String(proposal._id),
@@ -1071,7 +1141,9 @@ async function resolveExpiredOrganizationLegislation(
   db: Db,
   currentTurn: number,
   cashContext: OrganizationCashContext | null,
-  tiers?: CountryTierSnapshot
+  tiers?: CountryTierSnapshot,
+  memberships?: MembershipSnapshot,
+  access?: AccessTable
 ): Promise<number> {
   const col = await getOrganizationLegislationCollection(db);
   const expired = await col
@@ -1108,7 +1180,14 @@ async function resolveExpiredOrganizationLegislation(
         const rosterKey = `${item.organizationId}:${rosterKind}`;
         let members = ballotRosters.get(rosterKey);
         if (!members) {
-          members = await ballotVotingMembers(db, item.organizationId, item.type, tiers);
+          members = await ballotVotingMembers(
+            db,
+            item.organizationId,
+            item.type,
+            tiers,
+            memberships,
+            access
+          );
           ballotRosters.set(rosterKey, members);
         }
         const voterSet = new Set<string>(members);
@@ -1170,20 +1249,12 @@ async function resolveExpiredOrganizationLegislation(
           // touch.
           // Effects land on every member the game models, voting or not - a client
           // state is still bound by its bloc's sanctions.
-          const effectMembers = (await getMembers(db, item.organizationId)).filter(
-            (m): m is CountryId => m in COUNTRY_CONFIGS
-          );
-          // THREE different rolls, and they are three because they answer three
-          // different questions. `effectMembers` is bound by the result (sanctions
-          // and aid reach a client state too). `members`, computed above, is who
-          // VOTED. `legislating` is who can be asked to pass a bill about it - the
-          // one join_conflict needs, and the reason it is not `members`: an NPP
-          // government is off the unanimity ballot because it cannot be relied on to
-          // vote before the deadline, which is no reason to spare it the war it is
-          // now in.
+          const effectMembers = (
+            await getMembersCached(db, item.organizationId, memberships)
+          ).filter((m): m is CountryId => m in COUNTRY_CONFIGS);
           const legislating =
             item.type === "join_conflict"
-              ? await legislatingMembers(db, item.organizationId)
+              ? await legislatingMembers(db, item.organizationId, undefined, memberships, access)
               : members;
           const warPlanningContext =
             item.type === "declare_war"
@@ -1301,7 +1372,9 @@ async function resolveExpiredOrganizationLegislation(
 async function resolveExpiredLeadershipElections(
   db: Db,
   currentTurn: number,
-  tiers?: CountryTierSnapshot
+  tiers?: CountryTierSnapshot,
+  memberships?: MembershipSnapshot,
+  access?: AccessTable
 ): Promise<number> {
   const electionsCol = await getOrganizationLeadershipElectionsCollection(db);
   const leadershipCol = await getOrganizationLeadershipCollection(db);
@@ -1323,108 +1396,102 @@ async function resolveExpiredLeadershipElections(
       definitions.set(id, await loadOrganizationDef(db, id, foundingContext));
     return definitions.get(id);
   };
-  for (const election of expired) {
-    try {
-      // Electing a chair is a vote like any other, so the roll is the voting one.
-      // This also keeps the quorum honest: a silent client state would otherwise
-      // count toward turnout it can never supply.
-      let members = membersByOrganization.get(election.organizationId);
-      if (!members) {
-        members = await ballotVotingMembers(
+  const electionQueue = new KeyedQueue();
+  await runInLanes(expired, 4, async (election) => {
+    await electionQueue.run([`organization:${election.organizationId}`], async () => {
+      try {
+        let members = membersByOrganization.get(election.organizationId);
+        if (!members) {
+          members = await ballotVotingMembers(
+            db,
+            election.organizationId,
+            "leadership_election",
+            tiers,
+            memberships,
+            access
+          );
+          membersByOrganization.set(election.organizationId, members);
+        }
+        await fillSilentBallots(
           db,
-          election.organizationId,
-          "leadership_election",
-          tiers
+          [election],
+          () => members,
+          (doc) => doc.candidateCountryId,
+          async (doc, vote) => upsertPendingOrganizationVote(electionsCol, doc._id, vote),
+          currentTurn
         );
-        membersByOrganization.set(election.organizationId, members);
-      }
-      // Close-time ballots (active mode): fill a silent autonomy-active voter
-      // before the tally; a candidate does not vote on its own election.
-      await fillSilentBallots(
-        db,
-        [election],
-        () => members,
-        (doc) => doc.candidateCountryId,
-        async (doc, vote) => upsertPendingOrganizationVote(electionsCol, doc._id, vote),
-        currentTurn
-      );
-      const uniqueVotes = dedupeOrganizationVotes(election.votes as ProposalVoteRecord[]);
-      // Only an active "yes" counts. A member who abstains or never votes withholds
-      // consent exactly as a "no" does, so the denominator is the roll rather than
-      // the turnout.
-      let yes = 0;
-      for (const v of uniqueVotes) {
-        if (!members.includes(v.countryId)) continue;
-        if (v.vote === "yes") yes++;
-      }
-      // A majority of the voting roll seats the chair. Falling short leaves the
-      // seat unchanged - the org continues operating with the prior holder (or
-      // vacant) until a future election decides.
-      const elected = ballotPasses("leadership_election", members.length, yes);
+        const uniqueVotes = dedupeOrganizationVotes(election.votes as ProposalVoteRecord[]);
+        let yes = 0;
+        for (const v of uniqueVotes) {
+          if (!members.includes(v.countryId)) continue;
+          if (v.vote === "yes") yes++;
+        }
+        const elected = ballotPasses("leadership_election", members.length, yes);
 
-      if (elected) {
-        const orgDef = await definitionFor(election.organizationId);
-        const termTurns = orgDef?.leadership.termTurns ?? 96;
-        await leadershipCol.updateOne(
-          { organizationId: election.organizationId },
-          {
-            $set: {
-              holderCharacterId: election.candidateCharacterId,
-              holderCharacterName: election.candidateCharacterName,
-              holderCountryId: election.candidateCountryId,
-              electedAt: now,
-              electedOnTurn: currentTurn,
-              termEndsOnTurn: currentTurn + termTurns,
-              updatedAt: now,
+        if (elected) {
+          const orgDef = await definitionFor(election.organizationId);
+          const termTurns = orgDef?.leadership.termTurns ?? 96;
+          await leadershipCol.updateOne(
+            { organizationId: election.organizationId },
+            {
+              $set: {
+                holderCharacterId: election.candidateCharacterId,
+                holderCharacterName: election.candidateCharacterName,
+                holderCountryId: election.candidateCountryId,
+                electedAt: now,
+                electedOnTurn: currentTurn,
+                termEndsOnTurn: currentTurn + termTurns,
+                updatedAt: now,
+              },
             },
-          },
-          { upsert: true }
-        );
-        await electionsCol.updateOne(
-          { _id: election._id },
-          {
-            $set: {
-              status: "elected",
-              resolvedAt: now,
-              resolvedOnTurn: currentTurn,
-            },
-          }
-        );
-        await recordOrgHistoryEvent(
-          db,
-          election.candidateCountryId as CountryId,
-          currentTurn,
-          `${election.candidateCharacterName} elected ${orgDef?.leadership.title ?? "leader"} of ${election.organizationId}.`,
-          { organizationId: election.organizationId, electionId: election._id.toString() }
-        );
-      } else {
-        await electionsCol.updateOne(
-          { _id: election._id },
-          {
-            $set: {
-              status: "rejected",
-              resolvedAt: now,
-              resolvedOnTurn: currentTurn,
-            },
-          }
-        );
-        const orgDef = await definitionFor(election.organizationId);
-        if (election.candidateCountryId in COUNTRY_CONFIGS) {
+            { upsert: true }
+          );
+          await electionsCol.updateOne(
+            { _id: election._id },
+            {
+              $set: {
+                status: "elected",
+                resolvedAt: now,
+                resolvedOnTurn: currentTurn,
+              },
+            }
+          );
           await recordOrgHistoryEvent(
             db,
             election.candidateCountryId as CountryId,
             currentTurn,
-            `${election.candidateCharacterName} was not elected ${orgDef?.leadership.title ?? "leader"} of ${election.organizationId}.`,
+            `${election.candidateCharacterName} elected ${orgDef?.leadership.title ?? "leader"} of ${election.organizationId}.`,
             { organizationId: election.organizationId, electionId: election._id.toString() }
           );
+        } else {
+          await electionsCol.updateOne(
+            { _id: election._id },
+            {
+              $set: {
+                status: "rejected",
+                resolvedAt: now,
+                resolvedOnTurn: currentTurn,
+              },
+            }
+          );
+          const orgDef = await definitionFor(election.organizationId);
+          if (election.candidateCountryId in COUNTRY_CONFIGS) {
+            await recordOrgHistoryEvent(
+              db,
+              election.candidateCountryId as CountryId,
+              currentTurn,
+              `${election.candidateCharacterName} was not elected ${orgDef?.leadership.title ?? "leader"} of ${election.organizationId}.`,
+              { organizationId: election.organizationId, electionId: election._id.toString() }
+            );
+          }
         }
+        resolved++;
+      } catch (error) {
+        logger.error("internationalOrganizationsPhase", "Leadership election failed", error, {
+          electionId: String(election._id),
+        });
       }
-      resolved++;
-    } catch (error) {
-      logger.error("internationalOrganizationsPhase", "Leadership election failed", error, {
-        electionId: String(election._id),
-      });
-    }
-  }
+    });
+  });
   return resolved;
 }
