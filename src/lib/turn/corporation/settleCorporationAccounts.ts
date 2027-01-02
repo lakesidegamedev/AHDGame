@@ -391,6 +391,7 @@ export function settleCorporationAccounts(
       issuedBondDebt:
         (context.lookups.issuedBondDebtByCorpId.get(id) ?? 0) +
         (context.lookups.corporateLoanDebtByCorpId?.get(id) ?? 0),
+      heldShares: context.lookups.crossCorpStockHoldingsByHolderCorpId.get(id),
       bondHoldingsAnchor: context.lookups.bondAndImfPortfolioAnchorByCorpId.get(id) ?? 0,
       normalizedEarningsAnchor: adjustedEarningsMap.get(id) ?? 0,
       // Annualised bond-coupon income (snapshot value is per-turn ₳).

@@ -1,0 +1,199 @@
+/**
+ * Where prices go next, with stock, cash and every build already ordered counted.
+ *
+ *   npm run economy:path -- '{"turns": 6}'
+ *
+ * Each path is kept, and marked against the real game once its turns are played.
+ */
+import { randomUUID } from "node:crypto";
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { z } from "zod";
+import type { PathStep } from "./marketPath";
+import { connectLocal, ensureWorld, runWorker } from "./prove";
+import { savedMarket } from "./quick";
+import { marketChangeSchema } from "./rules/marketChangeRules";
+import { growthFromBuilds, markPath, type BuildOrderRow, type Prices } from "./rules/pathRules";
+import { runRows } from "./statistics";
+import { checkout, folder, readJson, resolveCommit, writeJson } from "./store";
+
+export const pathSchema = z
+  .object({
+    /** Turns to look ahead. Each takes about half a minute on the live world. */
+    turns: z.number().int().min(1).max(48).default(3),
+    /** Code to run: a branch, commit or "#" and a pull request number. */
+    ref: z.string().max(200).default("HEAD"),
+    /** gameConfig settings to try. */
+    config: z.record(z.string(), z.unknown()).default({}),
+    /** A what-if on the saved market, as in economy_quick_check. */
+    change: marketChangeSchema.optional(),
+  })
+  .strict();
+
+interface KeptPath {
+  id: string;
+  madeAt: string;
+  commit: string;
+  plain: boolean;
+  start: number;
+  steps: PathStep[];
+}
+
+async function readBuilds(): Promise<{ builds: BuildOrderRow[]; readAt: number }> {
+  const { columns, rows } = await runRows(
+    `SELECT id, size, units, startTurn, onlineTurn, base, delivered, readAt FROM builds`
+  );
+  const table = rows.map((row) => Object.fromEntries(columns.map((name, i) => [name, row[i]])));
+  if (table.length === 0) throw new Error("No build orders are loaded. Run npm run economy:data");
+  return { builds: table as unknown as BuildOrderRow[], readAt: Number(table[0].readAt) };
+}
+
+async function realPrices(from: number): Promise<Map<number, Prices>> {
+  const { rows } = await runRows(
+    `SELECT turn, good, max(price) AS price FROM goods
+     WHERE turn >= ${Math.trunc(from)} AND price > 0 GROUP BY turn, good`
+  );
+  const real = new Map<number, Record<string, number>>();
+  for (const [turn, good, price] of rows) {
+    const prices = real.get(Number(turn)) ?? {};
+    prices[String(good)] = Number(price);
+    real.set(Number(turn), prices);
+  }
+  return real;
+}
+
+/** How earlier paths turned out. Only paths with no change in them can be marked. */
+export async function markPaths() {
+  const kept = readdirSync(folder("paths"))
+    .map((name) => readJson<KeptPath>(path.join(folder("paths"), name))!)
+    .filter((one) => one.plain);
+  if (kept.length === 0) return [];
+  const real = await realPrices(Math.min(...kept.map((one) => one.start)));
+  return kept.flatMap((one) => {
+    const start = real.get(one.start);
+    if (!start) return [];
+    return markPath(start, one.steps.slice(1), real).map((mark) => ({
+      path: one.id,
+      ahead: mark.turn - one.start,
+      ...mark,
+    }));
+  });
+}
+
+const percent = (value: number) => `${(value * 100).toFixed(1)}%`;
+
+export async function pricePath(input: unknown, say: (message: string) => void = () => {}) {
+  const wanted = pathSchema.parse(input);
+  const started = Date.now();
+  const commit = resolveCommit(wanted.ref);
+  const source = checkout(commit);
+  const client = await connectLocal();
+  const id = `path-${randomUUID().slice(0, 8)}`;
+  const work = path.join(folder("paths-running"), id);
+  try {
+    say("Preparing live");
+    const world = await ensureWorld(client, "live", commit, source);
+    const market = await savedMarket(client, world, commit, source, wanted.config, 0);
+    const { builds, readAt } = await readBuilds();
+    writeFileSync(`${work}.builds`, JSON.stringify(builds));
+    const watch = setInterval(() => {
+      const done = existsSync(`${work}.out`) ? "First turns are ready" : "Solving the first turn";
+      say(done);
+    }, 10_000);
+    await runWorker(
+      source,
+      {
+        kind: "path",
+        turnFile: market.file,
+        change: wanted.change ?? null,
+        turns: wanted.turns,
+        buildsFile: `${work}.builds`,
+        readAt,
+        out: `${work}.out`,
+      },
+      path.join(folder("logs"), `${id}.log`)
+    ).finally(() => clearInterval(watch));
+    const steps = JSON.parse(readFileSync(`${work}.out`, "utf8")) as PathStep[];
+    const plain = !wanted.change && Object.keys(wanted.config).length === 0;
+    const kept: KeptPath = {
+      id,
+      madeAt: new Date().toISOString(),
+      commit,
+      plain,
+      start: steps[0].turn,
+      steps,
+    };
+    writeJson(path.join(folder("paths"), `${id}.json`), kept);
+    const last = steps[steps.length - 1];
+    const arriving = growthFromBuilds(builds, steps[0].turn, last.turn, readAt);
+    const marks = await markPaths();
+    const lines = Object.keys(steps[0].prices)
+      .filter((good) => last.prices[good] > 0)
+      .map((good) => ({ good, move: last.prices[good] / steps[0].prices[good] - 1 }))
+      .sort((a, b) => Math.abs(b.move) - Math.abs(a.move))
+      .map(({ good, move }) => {
+        const prices = steps.map((step) => step.prices[good]?.toPrecision(5) ?? "none").join(", ");
+        return `| ${good} | ${percent(move)} | ${prices} | ${percent(last.filled[good] ?? 1)} |`;
+      });
+    const report = [
+      `# Prices from turn ${steps[0].turn} to ${last.turn}`,
+      "",
+      `Plants getting bigger from builds already ordered: ${arriving.size}.`,
+      "",
+      "| Good | Change | Price each turn | Orders filled at the end |",
+      "| --- | --- | --- | --- |",
+      ...lines,
+      "",
+      "## How earlier paths turned out",
+      "",
+      ...(marks.length > 0
+        ? marks
+            .slice(-24)
+            .map(
+              (mark) =>
+                `- ${mark.path}, ${mark.ahead} ahead: missed by ${(mark.miss * 100).toFixed(2)}% on average, against ${(mark.noChange * 100).toFixed(2)}% for guessing no change`
+            )
+        : ["No path has been marked yet."]),
+      "",
+      "Household and company cash is held at its opening level, and plants keep their planned",
+      "run. New builds, retooling, player moves and law changes after the start are not in it,",
+      "so trust the first few turns most.",
+    ].join("\n");
+    return { id, report, steps, seconds: Math.round((Date.now() - started) / 1000) };
+  } finally {
+    await client.close();
+    for (const end of [".builds", ".out"]) rmSync(`${work}${end}`, { force: true });
+  }
+}
+
+async function main() {
+  const [request, directory] = process.argv.slice(2);
+  const input = !request
+    ? {}
+    : JSON.parse(existsSync(request) ? readFileSync(request, "utf8") : request);
+  const state = directory ? path.join(directory, "state.json") : null;
+  const say = (message: string) => {
+    if (state) writeJson(state, { status: "running", message, pid: process.pid, at: new Date() });
+  };
+  try {
+    const { report, steps } = await pricePath(input, say);
+    if (directory) {
+      writeJson(path.join(directory, "result.json"), steps);
+      writeFileSync(path.join(directory, "report.md"), report);
+      writeJson(state!, { status: "done", at: new Date() });
+    }
+    console.log(report);
+  } catch (error) {
+    if (state) writeJson(state, { status: "failed", message: String(error), at: new Date() });
+    throw error;
+  }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === __filename)
+  main().then(
+    () => process.exit(0),
+    (error) => {
+      console.error(error);
+      process.exit(1);
+    }
+  );
