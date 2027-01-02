@@ -85,9 +85,6 @@ export async function loadCorporationSectorDetailPayload(
           producerExtractionRebalanceStage: 1,
           producerExtractionRebalanceStartTurn: 1,
           producerExtractionCapacityRebasedTurn: 1,
-          capexLiveBomStage: 1,
-          capexLiveBomStartTurn: 1,
-          materialCapexStage: 1,
           ...RUN_REPORT_STAGE_PROJECTION,
         },
       }

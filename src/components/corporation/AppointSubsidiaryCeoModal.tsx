@@ -64,7 +64,7 @@ export function AppointSubsidiaryCeoModal({
         </h2>
         <p className="text-body-sm text-muted">
           A subsidiary must be operated by a different player than the parent, or by an NPP
-          caretaker.
+          caretaker. In another country, a different character on the parent account may run it.
         </p>
 
         <div className="space-y-2">

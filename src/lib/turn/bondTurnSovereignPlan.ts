@@ -27,7 +27,6 @@ export function createSovereignMaturityPlanner({
   gameState,
   authoritativeRates,
   maturityWave,
-  poolCashPerFaceByCountry,
   fxByCurrency,
   forexEnabled,
   turn,
@@ -38,7 +37,6 @@ export function createSovereignMaturityPlanner({
   gameState: GameState | null;
   authoritativeRates: ReadonlyMap<string, number> | null;
   maturityWave: SovereignMaturityWave;
-  poolCashPerFaceByCountry: Map<string, number>;
   fxByCurrency: Map<CurrencyCode, number>;
   forexEnabled: boolean;
   turn: number;
@@ -58,8 +56,7 @@ export function createSovereignMaturityPlanner({
     });
     if (!treasuryValuation || !(treasuryValuation.anchorRate > 0)) return null;
 
-    const poolCashPerFace = poolCashPerFaceByCountry.get(countryId) ?? 1;
-    if (isUnfundableOverdueMaturity(bond, bondCcy, maturityWave, poolCashPerFace)) return null;
+    if (isUnfundableOverdueMaturity(bond, bondCcy, maturityWave)) return null;
 
     const bankUnits = (bond.holders ?? []).reduce(
       (sum, holder) =>
@@ -75,8 +72,7 @@ export function createSovereignMaturityPlanner({
       Math.max(0, bond.publicFloat) +
       Math.max(0, bond.centralBankHoldings ?? 0);
     const poolFloatFaceLocal = Math.max(0, bond.publicFloat) * BOND_UNIT_FACE_VALUE;
-    const totalRepaymentLocal =
-      totalUnits * BOND_UNIT_FACE_VALUE - poolFloatFaceLocal * (1 - poolCashPerFace);
+    const totalRepaymentLocal = totalUnits * BOND_UNIT_FACE_VALUE;
     const nonBankRepaymentLocal = Math.max(0, totalRepaymentLocal - bankAmountLocal);
 
     const holderLegs: Array<{
@@ -250,7 +246,7 @@ export function createSovereignMaturityPlanner({
         "bondMarketPools",
         bondPoolCurrency(bond),
         "cashLocal",
-        poolFloatFaceLocal * poolCashPerFace,
+        poolFloatFaceLocal,
         bondCcy,
         bondFxRate,
         "Redeem public sovereign bond float to its funded pool"

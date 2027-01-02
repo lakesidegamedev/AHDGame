@@ -12,6 +12,9 @@ const SWITCH_SURFACES = [
   "src/lib/turn/corporation/gameConfigProjection.ts",
   "src/lib/turn/corporation/producerStageEnv.ts",
   "src/lib/turn/commodityPriceTurn.ts",
+  "src/lib/turn/treasuryTurn.ts",
+  "src/lib/turn/nppCorporationBehavior.ts",
+  "src/lib/corporations/commands/sectorOperations/capacityBuildBatchContext.ts",
   "src/lib/api/commands/admin/config/market/handlers.ts",
 ];
 

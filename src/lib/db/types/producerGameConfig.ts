@@ -75,25 +75,6 @@ export interface ProducerGameConfig {
   producerExtractionRebalanceStartTurn?: number;
 
   /**
-   * Opt-in 24-turn live BOM build pricing ramp (`>= 1` active; `0` or absent = off).
-   * Scales physical build costs with each sector's live host-market BOM prices.
-   */
-  capexLiveBomStage?: number;
-
-  /** First turn of the 24-turn live BOM build pricing ramp; stamped on activation. */
-  capexLiveBomStartTurn?: number;
-
-  /**
-   * Opt-in physical material-gated construction & closed-loop BOM escrow
-   * (`>= 1` active for newly placed build orders; `0` or absent = off).
-   * In-flight legacy orders stay grandfathered on their calendar schedule.
-   */
-  materialCapexStage?: number;
-
-  /** First turn when `materialCapexStage` became active; stamped on activation. */
-  materialCapexStartTurn?: number;
-
-  /**
    * Turn on which pre-rebalance extraction sectors were permanently rebased
    * onto the proportional 100% capacity basis (ending the temporary
    * `operatingRecipeRatio` supply cap). Absent until the 24-turn ramp finishes
@@ -138,7 +119,7 @@ export interface ProducerGameConfig {
    * - `1`: MEASURE only (records per-country telemetry & tripwires, changes no demand or money).
    * - `2`: ACTIVE (unifies plantShare, conserved household spending power from
    *   `centralBanks.externalBroadMoney`, automatic household bank deposits,
-   *   capacity-backed fiscalScale, and tapering residual wideEconomy).
+   *   and tapering residual wideEconomy).
    */
   producerDemandScaleRampStage?: number;
   /** Soft freeze kill switch: freezes demandScale flat & halts plateau unlocks while keeping cooling brakes armed. */

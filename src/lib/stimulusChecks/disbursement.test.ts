@@ -27,8 +27,6 @@ function seedFundedWorld(
     poolCash?: number;
     gdp?: number;
     treasuryCashLedgerEnabled?: boolean;
-    fiscalScaleStage?: number;
-    fiscalScale?: number;
   } = {}
 ): InMemoryDb {
   const { memory: db } = createTransactionalMemoryDb();
@@ -41,7 +39,6 @@ function seedFundedWorld(
       _id: "default",
       ledgerShadow: true,
       treasuryCashLedgerEnabled,
-      fiscalScaleStage: opts.fiscalScaleStage ?? 0,
     },
   ]);
   db.seed("gameState", [
@@ -87,7 +84,6 @@ function seedFundedWorld(
       debt: { principal: 0, interestRate: 0.05, ceiling: 100_000_000 },
       treasuryBalance: treasuryCash,
       treasuryCashLocal: opts.resetTreasury ? 0 : treasuryCash,
-      ...(opts.fiscalScale !== undefined ? { fiscalScale: { scale: opts.fiscalScale } } : {}),
       surplus: 0,
       gdp,
       gdpSmoothed: gdp,

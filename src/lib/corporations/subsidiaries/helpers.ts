@@ -108,26 +108,51 @@ export function wouldCreateOwnershipCycle(
  */
 export type SubsidiaryCeoBlockReason = "parent" | "sibling";
 
-export function subsidiaryCeoBlockReason(params: {
+export interface CrossCountrySecondaryCeoParams {
+  /** Character sitting as the subsidiary's human CEO, when there is one. */
+  candidateCharacterId?: ObjectId | string | null;
+  /** Character sitting as the parent's human CEO, when there is one. */
+  parentCeoCharacterId?: ObjectId | string | null;
+  parentCountryId?: string | null;
+  targetCountryId?: string | null;
+}
+
+export interface SubsidiaryCeoBlockParams extends CrossCountrySecondaryCeoParams {
   candidateUserId: ObjectId;
   parentOwnerUserId: ObjectId;
   parentCeoUserId: ObjectId;
   siblingSubsidiaryCeoUserIds: ObjectId[];
-}): SubsidiaryCeoBlockReason | null {
+}
+
+/**
+ * The studio-approved exception to the one-person rule (tickets 2085 and 2088):
+ * the parent CEO's account may also run a subsidiary headquartered in another
+ * country, through a DIFFERENT character sitting as the subsidiary's CEO. One
+ * profile still cannot run both, and a same-country subsidiary is still
+ * blocked.
+ */
+export function crossCountrySecondaryCeoAllowed(params: CrossCountrySecondaryCeoParams): boolean {
+  const { candidateCharacterId, parentCeoCharacterId, parentCountryId, targetCountryId } = params;
+  if (!candidateCharacterId || !parentCeoCharacterId) return false;
+  if (String(candidateCharacterId) === String(parentCeoCharacterId)) return false;
+  const parentCountry = (parentCountryId ?? "").trim().toUpperCase();
+  const targetCountry = (targetCountryId ?? "").trim().toUpperCase();
+  return parentCountry.length > 0 && targetCountry.length > 0 && parentCountry !== targetCountry;
+}
+
+export function subsidiaryCeoBlockReason(
+  params: SubsidiaryCeoBlockParams
+): SubsidiaryCeoBlockReason | null {
   const { candidateUserId, parentOwnerUserId, parentCeoUserId, siblingSubsidiaryCeoUserIds } =
     params;
-  if (candidateUserId.equals(parentOwnerUserId)) return "parent";
-  if (candidateUserId.equals(parentCeoUserId)) return "parent";
+  const sameAsParentAccount =
+    candidateUserId.equals(parentOwnerUserId) || candidateUserId.equals(parentCeoUserId);
+  if (sameAsParentAccount && !crossCountrySecondaryCeoAllowed(params)) return "parent";
   if (siblingSubsidiaryCeoUserIds.some((uid) => candidateUserId.equals(uid))) return "sibling";
   return null;
 }
 
-export function humanBlockedFromSubsidiaryCeo(params: {
-  candidateUserId: ObjectId;
-  parentOwnerUserId: ObjectId;
-  parentCeoUserId: ObjectId;
-  siblingSubsidiaryCeoUserIds: ObjectId[];
-}): boolean {
+export function humanBlockedFromSubsidiaryCeo(params: SubsidiaryCeoBlockParams): boolean {
   return subsidiaryCeoBlockReason(params) != null;
 }
 

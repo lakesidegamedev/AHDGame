@@ -183,8 +183,6 @@ export default function BuildCapacityDialog({
       : q.dominanceMultiplier;
     const dominanceScale = q.dominanceMultiplier > 0 ? orderDominance / q.dominanceMultiplier : 1;
     const construction = q.perUnitAnchor * safeUnits * dominanceScale;
-    const financedConstruction =
-      (q.financedPerUnitAnchor ?? q.perUnitAnchor) * safeUnits * dominanceScale;
     const tollRatio = q.commodityToll
       ? worstTollRatioForOrder(q.commodityToll.models, safeUnits)
       : 0;
@@ -202,8 +200,6 @@ export default function BuildCapacityDialog({
       : null;
     const transferFee = construction * (q.fxSpreadRate ?? 0);
     const total = construction + transferFee;
-    const financedTransferFee = financedConstruction * (q.fxSpreadRate ?? 0);
-    const financedTotal = financedConstruction + financedTransferFee;
     const materialCost =
       q.materialPerUnitAnchor != null
         ? Math.min(construction, q.materialPerUnitAnchor * safeUnits)
@@ -220,12 +216,10 @@ export default function BuildCapacityDialog({
       safeCount,
       safeUnits,
       construction,
-      financedConstruction,
       materialCost,
       policyFees,
       transferFee,
       total,
-      financedTotal,
       orderBuildTurns,
       orderDominance,
       // What this order pays only because of the group's market share and
@@ -280,7 +274,7 @@ export default function BuildCapacityDialog({
   });
   const automaticSizingBlocked = financingChoice !== null || !!q.financing?.pendingRequest;
   const blockedByMothball = plants.mothballed;
-  const activeTotal = financingChoice ? preview.financedTotal : preview.total;
+  const activeTotal = preview.total;
   const hasFiniteTotal = Number.isFinite(activeTotal);
   const affordable =
     hasFiniteTotal && (financingChoice ? financingChoice.affordable : preview.affordable);
@@ -737,19 +731,6 @@ export default function BuildCapacityDialog({
                   help={t("expansionDiscountHelp")}
                 />
               )}
-              {q.liveBomMultiplier != null && q.liveBomMultiplier !== 1 && (
-                <CostLeg
-                  label={t("liveBomAdjustment")}
-                  value={fmtMult(q.liveBomMultiplier)}
-                  help={
-                    (q.liveBomShare ?? 0) > 0 && (q.liveBomShare ?? 0) < 1
-                      ? t("liveBomAdjustmentRampHelp", {
-                          percent: Math.round((q.liveBomShare ?? 0) * 100),
-                        })
-                      : t("liveBomAdjustmentHelp")
-                  }
-                />
-              )}
               {q.buildPriceScaleMultiplier != null && q.buildPriceScaleMultiplier !== 1 && (
                 <CostLeg
                   label={t("buildPriceScale")}
@@ -851,9 +832,9 @@ export default function BuildCapacityDialog({
             {open && allowFinancing && q.financing && (
               <ConstructionFinanceControls
                 view={q.financing}
-                totalAnchor={preview.financedTotal}
+                totalAnchor={preview.total}
                 cashTotalAnchor={preview.total}
-                constructionAnchor={preview.financedConstruction}
+                constructionAnchor={preview.construction}
                 cashAnchor={q.corpCapitalAnchor}
                 onChange={setFinancingChoice}
                 busy={submitting}

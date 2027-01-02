@@ -48,7 +48,6 @@ export interface SovereignCouponPayoutInstallment {
   alreadyPaidLocal: number;
   paidLocalAfter: number;
   completesClaim: boolean;
-  paidScale?: number;
 }
 
 export function payoutTransition(
@@ -199,9 +198,6 @@ export function payoutTransition(
                 paidLocal: installment.paidLocalAfter,
                 lastPartialTurn: attemptTurn,
                 lastPartialAmountLocal: claim.amountLocal,
-                ...(installment.paidScale !== undefined && installment.alreadyPaidLocal === 0
-                  ? { paidScale: installment.paidScale }
-                  : {}),
               },
             },
             note: "Record partial sovereign coupon paydown",

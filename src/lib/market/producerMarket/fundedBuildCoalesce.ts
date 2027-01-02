@@ -71,18 +71,8 @@ export function coalesceFundedBuilds(
   }> = [];
   for (let i = 0; i < frozen.targets.length; i++) {
     const target = frozen.targets[i];
-    const materialQueue = (
-      fields[target.sectorId]?.materialCapexClosing as
-        { buildQueue?: ClosingCapacity["state"]["buildQueue"] } | undefined
-    )?.buildQueue;
-    const queue = materialQueue ?? capacities.get(target.producerId)!.state.buildQueue;
-    if (
-      queue.some(
-        (order) =>
-          order.accelerated !== true &&
-          (order.capexMode === "material_v1" || order.onlineTurn > turn + 1)
-      )
-    )
+    const queue = capacities.get(target.producerId)!.state.buildQueue;
+    if (queue.some((order) => order.accelerated !== true && order.onlineTurn > turn + 1))
       candidates.push({ target, queue, opening: openingSectors.get(target.sectorId)! });
   }
   if (!candidates.length) return;
@@ -94,7 +84,6 @@ export function coalesceFundedBuilds(
     pressure: number | undefined;
   }> = [];
   for (const { target, queue, opening } of candidates) {
-    if (!queue.some((order) => order.accelerated !== true && order.onlineTurn > turn + 1)) continue;
     const producer = results.get(target.producerId);
     buildCandidates.push({
       _id: opening._id,

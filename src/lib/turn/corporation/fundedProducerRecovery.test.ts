@@ -120,7 +120,6 @@ function host(f: ReturnType<typeof fixture>) {
     traders: [],
     background: { warnings: [] },
     stateAdvances: new Map(),
-    treasuryFunded: null,
     openingShareByCountry: undefined,
     shortageOn: false,
     tariffScopes: [],
