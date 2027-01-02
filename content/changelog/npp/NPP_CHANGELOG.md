@@ -104,6 +104,16 @@ checks. A shipped version appears below the roadmap with its own number.
   proactive debt refinancing, competitive wages and earlier union bargaining,
   and corporate lobbying linked to pending sector legislation.
 
+## 7.3.0 (2027-01-02)
+
+Nuclear weapons now make NPP governments more careful.
+
+- **Entering a war.** A government is less willing to answer an ally's call when
+  the enemy has nuclear weapons. An invaded ally still gets help from a
+  government that is keen enough.
+- **Peace talks.** A side facing a stronger nuclear arsenal than its own is
+  readier to accept mediated peace. Equal arsenals cancel out.
+
 ## 7.2.0 (2027-01-02)
 
 Union stances on bills now count before the vote, not only after it.
