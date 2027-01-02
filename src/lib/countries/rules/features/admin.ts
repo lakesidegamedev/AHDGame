@@ -10,6 +10,7 @@ export const ADMIN_FEATURES = {
   ddAdmin: ["DD"],
   deAdmin: ["DE"],
   frAdmin: ["FR"],
+  huAdmin: ["HU"],
   ieAdmin: ["IE"],
   inAdmin: ["IN"],
   irAdmin: ["IR"],

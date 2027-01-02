@@ -1,3 +1,12 @@
+import {
+  SEATED_PARLIAMENT_COUNTRIES,
+  seedSeatedParliamentFormation2027,
+} from "./seed/seedSeatedParliament2027";
+import {
+  ensureROPresidentialElection,
+  ensureTRPresidentialElection,
+} from "@/lib/elections/scheduling/countries/rp2027ExpandedSpecs";
+import { settleOpeningBudgets2027 } from "./seed/settleOpeningBudgets2027";
 import { seedAllCountryData } from "@/lib/admin/seedCountryData";
 export { seedAllCountryData } from "@/lib/admin/seedCountryData";
 import { reanchorBackgroundRegionalMacro2027 } from "./seed/reanchorBackgroundRegionalMacro2027";
@@ -35,6 +44,12 @@ import {
   ensurePLElections,
   ensurePLSenateElections,
   ensurePLPresidentialElection,
+  ensureHUElections,
+  ensureROElections,
+  ensureBGElections,
+  ensureGRElections,
+  ensureATElections,
+  ensureFIElections,
   ensureIEElections,
   ensureIEUachtaranElections,
   ensureIELocalCouncilElections,
@@ -739,6 +754,9 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
         | "FR"
         | "UKR"
         | "PL"
+        | "HU"
+        | "RO"
+        | "BG"
         | "TR"
         | "IT"
         | "SE"
@@ -756,6 +774,9 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
         | "frAdmin"
         | "ukrAdmin"
         | "plAdmin"
+        | "huAdmin"
+        | "roAdmin"
+        | "bgAdmin"
         | "trAdmin"
         | "itAdmin"
         | "seAdmin"
@@ -788,6 +809,21 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
       {
         countryId: "PL",
         feature: "plAdmin",
+        officeTypes: ["president", "primeMinister"],
+      },
+      {
+        countryId: "HU",
+        feature: "huAdmin",
+        officeTypes: ["president", "primeMinister"],
+      },
+      {
+        countryId: "RO",
+        feature: "roAdmin",
+        officeTypes: ["president", "primeMinister"],
+      },
+      {
+        countryId: "BG",
+        feature: "bgAdmin",
         officeTypes: ["president", "primeMinister"],
       },
       {
@@ -886,6 +922,10 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
     await seedUKRGovernmentFormation(db, log, preset);
     if (!isRpBackgroundCountry(preset, "PL", regionMode)) {
       await seedPLGovernmentFormation(db, log, preset);
+    }
+    for (const countryId of SEATED_PARLIAMENT_COUNTRIES) {
+      if (isRpBackgroundCountry(preset, countryId, regionMode)) continue;
+      await seedSeatedParliamentFormation2027(db, log, preset, countryId);
     }
     await seedTRGovernmentFormation(db, log, preset);
     await seedITGovernmentFormation(db, log, preset);
@@ -1024,6 +1064,25 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
             await ensurePLSenateElections(now);
             await ensurePLPresidentialElection(now);
           }),
+          forCountry("HU", async () => {
+            await ensureHUElections(now);
+          }),
+          forCountry("RO", async () => {
+            await ensureROElections(now);
+            await ensureROPresidentialElection(now);
+          }),
+          forCountry("BG", async () => {
+            await ensureBGElections(now);
+          }),
+          forCountry("GR", async () => {
+            await ensureGRElections(now);
+          }),
+          forCountry("AT", async () => {
+            await ensureATElections(now);
+          }),
+          forCountry("FI", async () => {
+            await ensureFIElections(now);
+          }),
           forCountry("IE", async () => {
             await ensureIEElections(now);
             await ensureIEUachtaranElections(now);
@@ -1076,6 +1135,7 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
           forCountry("TR", async () => {
             await ensureTRElections(now);
             await ensureTRSenateElections(now);
+            await ensureTRPresidentialElection(now);
           }),
           forCountry("MX", async () => {
             await ensureMXDeputiesElections(now);
@@ -1307,6 +1367,9 @@ export async function bootstrapGameWorld(options: BootstrapOptions) {
 
   if (preset === "2027-default") {
     await guarded("seedRussiaUkraineWar2027", () => seedRussiaUkraineWar2027(db, log, preset));
+    // Countries outside the player law book take their non-law spending on first
+    // refresh. Do it here, so turn 1 does not open on false surpluses.
+    await guarded("settleOpeningBudgets2027", () => settleOpeningBudgets2027(db, log));
   }
 
   const [stateCount, seatCount, electionCount, officialCount, partyBudgetCount] = await Promise.all(

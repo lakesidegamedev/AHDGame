@@ -418,3 +418,11 @@ export async function ensureTRPresidentialElection(
 ): Promise<void> {
   await ensureNationalPresidentElectionForCountry("TR", now, inFlightTurn);
 }
+
+/** RO direct presidential election spawner (5-year cycle, 240 turns, 2027-default only). */
+export async function ensureROPresidentialElection(
+  now: Date,
+  inFlightTurn?: number
+): Promise<void> {
+  await ensureNationalPresidentElectionForCountry("RO", now, inFlightTurn);
+}

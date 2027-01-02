@@ -44,7 +44,7 @@ export const NON_PLAYABLE_BOARD_COUNTRY_IDS = [
 
 /**
  * Countries that join the modeled 2027 board (no 2019 board row existed):
- * CA, IN, AU, KR, TW, SA, IR, MX and ZA. UKR already appears above.
+ * CA, IN, AU, KR, TW, SA, IR, MX, ZA and AR. UKR already appears above.
  */
 export const MODELED_2027_ONLY_BOARD_COUNTRY_IDS = [
   "CA",
@@ -56,6 +56,7 @@ export const MODELED_2027_ONLY_BOARD_COUNTRY_IDS = [
   "IR",
   "MX",
   "ZA",
+  "AR",
 ] as const;
 
 /** Every country whose political metrics can seed from a derived board. */

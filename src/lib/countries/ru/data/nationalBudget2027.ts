@@ -50,7 +50,8 @@ export const RU_NATIONAL_BUDGET_2027: NationalBudgetSeedConfig = {
   creditRating: "BB",
   baselineSpendingByCategory: {
     defense: Math.round(gdp * 0.075),
-    socialSecurity: Math.round(gdp * 0.105),
+    statePensions: Math.round(gdp * 0.075),
+    welfare: Math.round(gdp * 0.03),
     healthcare: Math.round(gdp * 0.039),
     education: Math.round(gdp * 0.034),
     infrastructure: Math.round(gdp * 0.04),

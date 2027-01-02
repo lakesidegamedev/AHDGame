@@ -3,9 +3,9 @@ import { PLAYER_RESET_DEFICIT_GDP_SHARE_1991 } from "@/lib/seeds/reference/rules
 
 /**
  * Countries whose 2027 law books are priced on older anchors and carry no fit of
- * their own. The US and Canada are fitted at seed, and Russia opens near balance.
+ * their own. The US and Canada are fitted at seed.
  */
-export const FITTED_2027_COUNTRIES = ["UK", "JP", "DE", "CN"] as const;
+export const FITTED_2027_COUNTRIES = ["UK", "JP", "DE", "CN", "RU"] as const;
 
 /** Names the seeded budgets use for a category the law book calls something else. */
 const CATEGORY_ALIASES: Readonly<Record<string, readonly string[]>> = {

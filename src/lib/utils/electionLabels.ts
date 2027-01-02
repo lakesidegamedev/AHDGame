@@ -72,7 +72,7 @@ export const ELECTION_TYPE_LABEL_MAP: Record<string, string> = {
   chamberOfNations: "Chamber of Nations",
   nationalAssembly: "National Assembly",
   grandNationalAssembly: "Grand National Assembly",
-  chamberOfDeputies: "Assembly of Deputies",
+  chamberOfDeputies: "Chamber of Deputies",
   federalAssembly: "Federal Assembly",
   // IE offices
   dail: "Dáil Éireann",

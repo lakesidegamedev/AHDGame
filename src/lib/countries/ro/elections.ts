@@ -9,10 +9,11 @@ import {
   ensureRegionalDelegateElections,
   seatsFromRegionField,
 } from "@/lib/elections/scheduling/shared";
+import { ensureROPresidentialElection } from "@/lib/elections/scheduling/countries/rp2027ExpandedSpecs";
 import { roElectionSeatsForPreset } from "./rules/parliament1992";
 import { countryGameStatesCollection } from "@/lib/db/repositories/countryGameStates";
 
-/** Romania's constituent bicameral parliament in 1991; Cold War assembly otherwise. */
+/** Romania's bicameral parliament in 1991 and 2027; Cold War assembly otherwise. */
 export async function ensureROElections(now: Date, inFlightTurn?: number): Promise<void> {
   const db = await getDb();
   const { ctx } = await getCurrentTurnAndCtx(db);
@@ -51,6 +52,27 @@ export async function ensureROElections(now: Date, inFlightTurn?: number): Promi
     }
     return;
   }
+  if (ctx.preset === "2027-default") {
+    for (const [electionType, field, label] of [
+      ["chamberOfDeputies", "houseDistricts", "Chamber of Deputies"],
+      ["senat", "stateSenateSeats", "Senate"],
+    ] as const) {
+      await ensureRegionalDelegateElections(
+        {
+          countryId: "RO",
+          electionType,
+          seatsForRegions: (regions) => seatsFromRegionField(regions, field),
+          openPrimaryImmediately: true,
+          statusGated: true,
+          electionsLiveGate: easternBlocElectionsLive,
+          label,
+        },
+        now,
+        inFlightTurn
+      );
+    }
+    return;
+  }
   await ensureEasternBlocAssemblyElections(
     "RO",
     "grandNationalAssembly",
@@ -69,6 +91,7 @@ export async function ensureROElections(now: Date, inFlightTurn?: number): Promi
  */
 const phases: CountryElectionPhaseEntry[] = [
   { name: "roGrandNationalAssemblyElections", fn: ensureROElections },
+  { name: "roPresidentialElection", fn: ensureROPresidentialElection },
 ];
 
 export const RO_ELECTIONS: CountryElections = {

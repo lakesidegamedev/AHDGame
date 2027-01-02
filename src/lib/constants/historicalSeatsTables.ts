@@ -56,6 +56,9 @@ import { UKR_2027_SEATS } from "@/lib/countries/ukr/data/historicalSeats2027";
 import { FR_2027_SEATS } from "@/lib/countries/fr/data/historicalSeats2027";
 import { BR_2027_SEATS } from "@/lib/countries/br/data/historicalSeats2027";
 import { PL_2027_SEATS } from "@/lib/countries/pl/data/historicalSeats2027";
+import { HU_2027_SEATS } from "@/lib/countries/hu/data/historicalSeats2027";
+import { RO_2027_SEATS } from "@/lib/countries/ro/data/historicalSeats2027";
+import { BG_2027_SEATS } from "@/lib/countries/bg/data/historicalSeats2027";
 import { TR_2027_SEATS } from "@/lib/countries/tr/data/historicalSeats2027";
 import { IT_2027_SEATS } from "@/lib/countries/it/data/historicalSeats2027";
 import { SE_2027_SEATS } from "@/lib/countries/se/data/historicalSeats2027";
@@ -495,6 +498,9 @@ export const SEAT_GROUPS_2027: SeatGroups = {
   ...(tierFor("2027-default", "UKR") === "absent" ? {} : { UKR: UKR_2027_SEATS }),
   ...(tierFor("2027-default", "FR") === "absent" ? {} : { FR: FR_2027_SEATS }),
   ...(tierFor("2027-default", "PL") === "absent" ? {} : { PL: PL_2027_SEATS }),
+  ...(tierFor("2027-default", "HU") === "absent" ? {} : { HU: HU_2027_SEATS }),
+  ...(tierFor("2027-default", "RO") === "absent" ? {} : { RO: RO_2027_SEATS }),
+  ...(tierFor("2027-default", "BG") === "absent" ? {} : { BG: BG_2027_SEATS }),
   ...(tierFor("2027-default", "TR") === "absent" ? {} : { TR: TR_2027_SEATS }),
   ...(tierFor("2027-default", "IT") === "absent" ? {} : { IT: IT_2027_SEATS }),
   ...(tierFor("2027-default", "SE") === "absent" ? {} : { SE: SE_2027_SEATS }),

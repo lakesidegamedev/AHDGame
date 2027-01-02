@@ -30,7 +30,10 @@ import {
   COUNTRIES_WITH_CONCURRENT_GENERAL_ELECTIONS,
   type CountryId,
 } from "@/lib/constants/countries";
-import { findSuccessorSchedule } from "./scheduling/successor1991Schedules";
+import {
+  findSuccessorSchedule,
+  modern2027ParliamentAnchor,
+} from "./scheduling/successor1991Schedules";
 import {
   DEFAULT_CYCLE_ANCHOR_CONTEXT,
   getCycleAnchors,
@@ -327,6 +330,20 @@ export function canonicalTurnsForCycle(params: CanonicalCycleParams): CanonicalC
       startTurn: cycle === 1 ? 1 : Math.max(1, endTurn - dur.durationHours),
     };
   }
+  // The same chambers sit in the 2027 start on plain four-year terms.
+  if (ctx.preset === "2027-default") {
+    const anchorKey = modern2027ParliamentAnchor(countryId, electionType);
+    if (anchorKey) {
+      const first = anchors[anchorKey];
+      if (first == null) return null;
+      const endTurn = priorEndTurn != null ? priorEndTurn + 192 : first + (cycle - 1) * 192;
+      return {
+        endTurn,
+        primaryEndTurn: endTurn - dur.generalDurationHours,
+        startTurn: cycle === 1 ? 1 : endTurn - dur.durationHours,
+      };
+    }
+  }
   // The 1991 successor parliaments have their own post-1990 election dates.
   const successor = findSuccessorSchedule(countryId, electionType);
   if (successor) {
@@ -530,6 +547,19 @@ export function canonicalTurnsForCycle(params: CanonicalCycleParams): CanonicalC
           cycle === 1
             ? anchors.plPresident
             : anchors.plPresident + (cycle - 1) * PL_PRESIDENT_CYCLE_TURNS;
+        return {
+          endTurn,
+          primaryEndTurn: endTurn - dur.generalDurationHours,
+          startTurn: cycle === 1 ? 1 : endTurn - dur.durationHours,
+        };
+      }
+      if (countryHasFeature("roElections", countryId)) {
+        if (anchors.roPresident == null) return null;
+        const RO_PRESIDENT_CYCLE_TURNS = 240;
+        const endTurn =
+          cycle === 1
+            ? anchors.roPresident
+            : anchors.roPresident + (cycle - 1) * RO_PRESIDENT_CYCLE_TURNS;
         return {
           endTurn,
           primaryEndTurn: endTurn - dur.generalDurationHours,

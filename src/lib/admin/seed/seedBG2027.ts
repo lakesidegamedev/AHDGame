@@ -1,3 +1,5 @@
+import { BG_DEPUTIES_2027 } from "@/lib/countries/bg/data/historicalSeats2027";
+import { buildOpeningOrgByPartyName } from "./openingOrgFromSeats";
 import { ObjectId, type Db } from "mongodb";
 import type { PoliticalParty } from "@/lib/db/types/party";
 import type { State } from "@/lib/db/types/state";
@@ -72,6 +74,7 @@ export async function seedBG2027(
   const parties = await politicalPartiesCollection(db)
     .find({ countryId: "BG", isDefault: true })
     .toArray();
+  const openingOrg = buildOpeningOrgByPartyName(BG_DEPUTIES_2027);
   for (const region of bgRegions2027)
     for (const party of parties) {
       const partyId = String(party.sequentialId);
@@ -80,8 +83,8 @@ export async function seedBG2027(
         countryId: "BG",
         stateId: region._id,
         partyId,
-        organization: 50,
-        registration: 50,
+        organization: openingOrg.get(party.name) ?? 10,
+        registration: openingOrg.get(party.name) ?? 10,
         chairId: null,
         viceChairId: null,
         treasurerId: null,

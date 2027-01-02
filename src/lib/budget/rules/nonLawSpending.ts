@@ -21,6 +21,9 @@ export function nonLawSpendingAmount(gdp: number, share: number | undefined): nu
  */
 export const NON_LAW_CALIBRATION_MIN_SHARE = 0.005;
 
+/** Largest surplus a 2027 country outside the law book opens with, as a share of GDP. */
+export const MAX_OPENING_SURPLUS_GDP_SHARE_2027 = 0.015;
+
 /**
  * Version of the non-law calibration a stored share was made with. A share
  * stored without this version (or with an older one) is recalibrated once.
@@ -42,7 +45,8 @@ export const NON_LAW_CALIBRATION_VERSION = "opening-envelope-v2";
  * The gap is filled only up to what the country can afford at opening: receipts
  * plus the small opening deficit, after debt service (the same envelope
  * fitOpeningFiscalEnvelope sizes openings with). A stale seeded envelope larger
- * than receipts must not open a deficit of a fifth of GDP.
+ * than receipts must not open a deficit of a fifth of GDP, and one well below
+ * receipts is topped up to `maxOpeningSurplusGdpShare` when one is given.
  *
  * Returns 0 when there is no gap worth booking, undefined when the inputs are
  * unusable.
@@ -53,6 +57,8 @@ export function calibrateNonLawSpendingShare(args: {
   lawTotal: number;
   annualRevenue: number;
   annualDebtService: number;
+  /** Cap on the opening surplus. Omitted worlds keep the seeded envelope. */
+  maxOpeningSurplusGdpShare?: number;
 }): number | undefined {
   const { gdp, baselineTotal, lawTotal, annualRevenue, annualDebtService } = args;
   if (!Number.isFinite(gdp) || gdp <= 0) return undefined;
@@ -63,7 +69,11 @@ export function calibrateNonLawSpendingShare(args: {
     0,
     annualRevenue + gdp * PLAYER_RESET_DEFICIT_GDP_SHARE_1991 - Math.max(0, annualDebtService)
   );
-  const target = Math.min(baselineTotal, affordableOperating);
+  const surplusFloor =
+    args.maxOpeningSurplusGdpShare === undefined
+      ? 0
+      : annualRevenue - Math.max(0, annualDebtService) - gdp * args.maxOpeningSurplusGdpShare;
+  const target = Math.max(Math.min(baselineTotal, affordableOperating), surplusFloor);
   const share = (target - lawTotal) / gdp;
   return share >= NON_LAW_CALIBRATION_MIN_SHARE ? share : 0;
 }
