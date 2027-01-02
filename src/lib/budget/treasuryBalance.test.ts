@@ -68,7 +68,7 @@ describe("deriveFiscalState", () => {
     expect(seeded.interestRate).toBeCloseTo(0.1, 8);
 
     const deteriorated = deriveFiscalState({
-      treasuryBalance: -252,
+      treasuryBalance: -265,
       gdp: 100,
       ceiling: 300,
       sovereignRiskAnchor,

@@ -15,7 +15,11 @@ import {
 import { forgetSettlementTarget } from "@/lib/banking/settlementReadSnapshot";
 import { ledgerEntriesCollection } from "@/lib/db/repositories/ledgerEntries";
 import { financialTxLogCollection } from "@/lib/db/repositories/financialTxLog";
-import { netSovereignIssuance, SOVEREIGN_ISSUANCE_INTERVAL_TURNS } from "./rules/sovereignCash";
+import {
+  netSovereignIssuance,
+  SOVEREIGN_ISSUANCE_INTERVAL_TURNS,
+  type FundedTreasuries,
+} from "./rules/sovereignCash";
 /**
  * Sovereign bond issuance + gov-budget accounting.
  *
@@ -49,7 +53,11 @@ import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 
 export { sovereignMaturityCentralBankId } from "./sovereignMaturityPayoutTargets";
 import { appropriationsStartTurn } from "@/lib/appropriations/config";
-import { fiscalSupply, suppliedSpendingTotal } from "@/lib/appropriations/rules/programFunding";
+import {
+  fiscalSupply,
+  suppliedSpendingTotal,
+  treasuryFiscalSupply,
+} from "@/lib/appropriations/rules/programFunding";
 import { federalSurplus } from "@/lib/budget/federalSurplus";
 import { currentSovereignCreditRating } from "@/lib/budget/rules/sovereignRate";
 import { isSovereignMarketLocked } from "@/lib/sovereignDefault/rules/marketAccess";
@@ -400,14 +408,22 @@ export async function issueStimulusChecksShortfallBond(
   });
 }
 
-function quarterlyDeficitIssuance(budget: FederalBudget, countryId: CountryId, turn: number) {
-  const supply = fiscalSupply(
-    countryId,
-    budget.legislativeSupply,
-    turn,
-    appropriationsStartTurn(),
-    "national"
-  );
+function quarterlyDeficitIssuance(
+  budget: FederalBudget,
+  countryId: CountryId,
+  turn: number,
+  accounting: FundedTreasuries
+) {
+  const start = appropriationsStartTurn();
+  const supply = accounting.treasuryCashLedgerEnabled
+    ? treasuryFiscalSupply(
+        countryId,
+        budget.legislativeSupply,
+        turn,
+        start,
+        accounting.resetTreasuryTargets?.has(countryId) === true
+      )
+    : fiscalSupply(countryId, budget.legislativeSupply, turn, start, "national");
   if (!supply) return calculateQuarterlyIssuanceAmount(-federalSurplus(budget));
   const expires = budget.financialCrisisAusterityUntilTurn;
   const spending =
@@ -438,7 +454,12 @@ export async function issueAdminSovereignBondSeries(
     const budgetId = getNationalBudgetId(countryId);
     const budget = await federalBudgetCollection(db).findOne({ _id: budgetId });
     if (!budget) return null;
-    issueAmount = quarterlyDeficitIssuance(budget, countryId, turn);
+    issueAmount = quarterlyDeficitIssuance(
+      budget,
+      countryId,
+      turn,
+      await loadPrimaryAccounting(db)
+    );
   }
 
   return issueSovereignBondSeries(db, {
@@ -700,7 +721,7 @@ export async function issueScheduledSovereignBondSeries(
     if (!budget) return;
     if (isSovereignMarketLocked(budget.marketAccessLockedUntilTurn, turn)) return;
     const key = `sovereign-primary:scheduled:${countryId}:${turn}`;
-    const deficitAmount = quarterlyDeficitIssuance(budget, countryId, turn);
+    const deficitAmount = quarterlyDeficitIssuance(budget, countryId, turn, accounting);
     const currency = resolveCountryCurrencyCode(budget) ?? COUNTRY_CURRENCY_MAP[countryId] ?? "USD";
     const pool = poolByCurrency.get(currency);
     const countryBonds = bondsByCountry.get(countryId) ?? [];

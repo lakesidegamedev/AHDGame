@@ -113,7 +113,7 @@ So buy when prime rates are high (prices are depressed) and sell when rates fall
 
 ## How debt sets the rating
 
-The country's debt-to-GDP ratio, from [National Metrics](/wiki/national-metrics), determines its credit rating, which sets the rating spread on new bonds. The Interest Rate column below is the rate the budget charges on debt not yet carried by bonds. Low investor confidence after takings under [Nationalization & National Corporations](/wiki/nationalization) raises the government's borrowing rate too.
+The country's debt-to-GDP ratio, from [National Metrics](/wiki/national-metrics), determines its credit rating, which sets the rating spread on new bonds. The Interest Rate column below is the rate the budget charges on debt not yet carried by bonds. Crossing into a worse band raises it gradually, over the next 10 points of GDP. Low investor confidence after takings under [Nationalization & National Corporations](/wiki/nationalization) raises the government's borrowing rate too.
 
 | Debt-to-GDP | Rating | Interest Rate | GDP Growth Penalty | Public Trust Penalty |
 | --- | --- | --- | --- | --- |
