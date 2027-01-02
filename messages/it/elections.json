@@ -411,6 +411,57 @@
           "governance": "Governo e diritti",
           "defense": "Difesa e diplomazia"
         }
+      },
+      "regions": {
+        "labels": "Etichette regionali",
+        "search": "Trova regione",
+        "searchPlaceholder": "Trova una regione...",
+        "allStates": "Tutte le regioni",
+        "inspect": "Ispettore regionale",
+        "select": "Seleziona una regione da esplorare",
+        "selectHint": "Clicca sulla mappa o usa la ricerca sopra.",
+        "openState": "Apri pagina regione",
+        "state": "Regione",
+        "noResults": "Nessuna regione trovata.",
+        "states": "Regioni",
+        "meanNote": "Media semplice delle regioni con dati di consenso.",
+        "compare": "Confronta regioni",
+        "moreHolders": "{count} altri nell'ispettore",
+        "ranking": "Classifica regionale",
+        "populationRank": "Popolazione per regione",
+        "houseNote": "Seggi Camera per partito. Esclusi vacanti. Grigio = parità o nessun eletto.",
+        "populationNote": "Popolazione attuale delle regioni.",
+        "representationNote": "Seggi Camera assegnati per regione.",
+        "briefing": "Scheda regione",
+        "approvalDistribution": "Distribuzione consenso regionale",
+        "description": {
+          "population": "Popolazione nelle regioni attuali",
+          "representation": "Seggi Camera per regione",
+          "house": "Partito leader alla Camera per regione",
+          "senate": "Due seggi al Senato per regione",
+          "governor": "Partito del governatore per regione",
+          "partyOrg": "Organizzazione di partito leader per regione",
+          "voterRegistration": "Maggior partito registrato per regione",
+          "approval": "Consenso governativo per regione",
+          "resources": "Capacità estrattiva e accesso per regione",
+          "sectorBonuses": "Bonus margine primario per regione",
+          "logistics": "Capacità e carico merci per regione",
+          "electoralAllocation": "Assegnazione attuale grandi elettori."
+        },
+        "selected": "Dettagli regione",
+        "metricsView": {
+          "loadError": "Impossibile caricare metriche.",
+          "loading": "Caricamento metriche...",
+          "empty": "Nessuna metrica ancora.",
+          "measuredNote": "Dati attuali nel gioco.",
+          "coverage": "Dati per {count} di {total} regioni",
+          "selectState": "Seleziona una regione",
+          "inspectHint": "Scegli una regione su mappa o tabella per confrontare.",
+          "chooseState": "Scegli una regione",
+          "median": "Mediana regionale",
+          "distribution": "Distribuzione regionale",
+          "bin": "{count} regioni: {low} a {high}"
+        }
       }
     },
     "presidentialRunoff": {

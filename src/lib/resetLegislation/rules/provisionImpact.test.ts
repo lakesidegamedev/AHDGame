@@ -2,13 +2,13 @@ import { describe, expect, it } from "vitest";
 import { reviewedLawMetricEffectDeltas } from "./provisionImpact";
 
 describe("reviewedLawMetricEffectDeltas", () => {
-  const primaryResponse = [0.91, 0.73, 0.65, 0.49, 0.36];
+  const profile = { familyId: "L00", primaryResponse: [0.91, 0.73, 0.65, 0.49, 0.36] };
 
   it("compares every proposed metric pressure with the current reviewed choice", () => {
     expect(
       reviewedLawMetricEffectDeltas({
         currentChoice: "center_right",
-        primaryResponse,
+        profile,
         proposedEffects: [
           { metricId: "16", favorableNormalizedPoints: 0.91 },
           { metricId: "17", favorableNormalizedPoints: 0.91 },
@@ -26,7 +26,7 @@ describe("reviewedLawMetricEffectDeltas", () => {
     expect(
       reviewedLawMetricEffectDeltas({
         currentChoice: "leave_to_states",
-        primaryResponse,
+        profile,
         proposedEffects: [{ metricId: "16", favorableNormalizedPoints: 0.73 }],
       })
     ).toEqual([{ metricId: "16", favorableNormalizedPoints: 0.73 }]);
@@ -36,7 +36,7 @@ describe("reviewedLawMetricEffectDeltas", () => {
     expect(
       reviewedLawMetricEffectDeltas({
         currentChoice: "far_right",
-        primaryResponse: [0.91],
+        profile: { familyId: "L00", primaryResponse: [0.91] },
         proposedEffects: [{ metricId: "16", favorableNormalizedPoints: 0.36 }],
       })
     ).toEqual([]);
@@ -46,7 +46,7 @@ describe("reviewedLawMetricEffectDeltas", () => {
     expect(
       reviewedLawMetricEffectDeltas({
         currentChoice: "center_right",
-        primaryResponse,
+        profile,
         proposedEffects: [{ metricId: "16", favorableNormalizedPoints: 0 }],
       })
     ).toEqual([{ metricId: "16", favorableNormalizedPoints: -0.49 }]);
@@ -56,7 +56,7 @@ describe("reviewedLawMetricEffectDeltas", () => {
     expect(
       reviewedLawMetricEffectDeltas({
         currentChoice: "center_right",
-        primaryResponse,
+        profile,
         proposedEffects: [
           { metricId: "16", favorableNormalizedPoints: 0.49 },
           { metricId: "17", favorableNormalizedPoints: NaN },
@@ -64,5 +64,21 @@ describe("reviewedLawMetricEffectDeltas", () => {
         ],
       })
     ).toEqual([{ metricId: "16", favorableNormalizedPoints: 0 }]);
+  });
+
+  it("compares a separately authored metric with its own strength, not the shared one", () => {
+    expect(
+      reviewedLawMetricEffectDeltas({
+        currentChoice: "center",
+        profile: { ...profile, linkedResponses: { "04": [0.7, 0.6, 0.5, 0.4, 0.3] } },
+        proposedEffects: [
+          { metricId: "16", favorableNormalizedPoints: 0.91 },
+          { metricId: "04", favorableNormalizedPoints: 0.7 },
+        ],
+      })
+    ).toEqual([
+      { metricId: "16", favorableNormalizedPoints: 0.26 },
+      { metricId: "04", favorableNormalizedPoints: 0.2 },
+    ]);
   });
 });

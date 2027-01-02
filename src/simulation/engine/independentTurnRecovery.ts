@@ -58,7 +58,6 @@ const INDEPENDENT_PHASES = new Set([
   "candidatePartySweep",
   "primaryResolution",
   "voteAccumulation",
-  "campaignSpendReset",
   "electionTimers",
   "primarySnapshots",
   "electionResolution",

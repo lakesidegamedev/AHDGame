@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { metricPolicyPressure } from "./policyPressure";
+import { effectivePolicyPressure, metricPolicyPressure } from "./policyPressure";
 import type { MetricLawProgram } from "./lawDelivery";
 
 const law: MetricLawProgram = {
@@ -31,15 +31,27 @@ describe("shared policy pressure", () => {
     expect(metricPolicyPressure(input)).toEqual(metricPolicyPressure(input));
     expect(input.opening[0].primaryMetricEffects[0].favorableNormalizedPoints).toBe(1.31);
   });
-  it("shows defunding as a loss and caps the combined Cabinet and law driver", () => {
-    expect(metricPolicyPressure({ ...input, settlements: new Map() })["16"].combined).toBe(-1.2);
+  it("shows defunding as a loss and tapers the combined Cabinet and law driver", () => {
+    expect(metricPolicyPressure({ ...input, settlements: new Map() })["16"].combined).toBeCloseTo(
+      -1.222,
+      3
+    );
     expect(
       metricPolicyPressure({
         ...input,
         opening: [],
         temporary: [{ target: "M16", favorableNormalizedPoints: 0.5 }],
       })["16"]
-    ).toMatchObject({ netLaw: 1.31, cabinet: 0.5, combined: 1.2 });
+    ).toMatchObject({ netLaw: 1.31, cabinet: 0.5, combined: expect.closeTo(1.419, 3) });
+  });
+  it("lets one more law move a metric however many already push it the same way", () => {
+    expect(effectivePolicyPressure(0.7)).toBe(0.7);
+    for (const raw of [1, 1.2, 2, 3.3]) {
+      const gain = effectivePolicyPressure(raw + 0.5) - effectivePolicyPressure(raw);
+      expect(gain).toBeGreaterThan(0.03);
+      expect(gain).toBeLessThan(0.5);
+      expect(effectivePolicyPressure(-raw)).toBe(-effectivePolicyPressure(raw));
+    }
   });
   it("excludes other countries, other regions and future programs", () => {
     expect(

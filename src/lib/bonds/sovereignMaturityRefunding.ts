@@ -67,7 +67,10 @@ import { financialTxLogCollection } from "@/lib/db/repositories/financialTxLog";
 
 export interface SovereignMaturityRefundingInput {
   /** The maturing bond; its issuer identity is copied onto the refunding issue. */
-  sourceBond: Pick<Bond, "_id" | "countryId" | "corporationId" | "issuerName">;
+  sourceBond: Pick<
+    Bond,
+    "_id" | "countryId" | "corporationId" | "issuerName" | "restructureHaircutPercent"
+  >;
   claimId: string;
   shortfallLocal: number;
   countryId: string;
@@ -109,18 +112,22 @@ export type SovereignMaturityRefundingResult =
 
 export async function recoverBankSovereignRefundingReceipts(
   db: Db,
-  claimId: string
+  claimId: string,
+  prefetched?: readonly { _id: string }[]
 ): Promise<boolean> {
-  const pending = await bankMoneyMovesCollection<{ _id: string }>(db)
-    .find(
-      {
-        _id: { $regex: `^sovereign-refunding:${claimId}:bank:` },
-        ...unfinishedSettlementFilter(),
-      },
-      { projection: { _id: 1 } }
-    )
-    .sort({ createdAt: 1 })
-    .toArray();
+  const bankPrefix = `sovereign-refunding:${claimId}:bank:`;
+  const pending = prefetched
+    ? prefetched.filter(({ _id }) => _id.startsWith(bankPrefix))
+    : await bankMoneyMovesCollection<{ _id: string }>(db)
+        .find(
+          {
+            _id: { $regex: `^${bankPrefix}` },
+            ...unfinishedSettlementFilter(),
+          },
+          { projection: { _id: 1 } }
+        )
+        .sort({ createdAt: 1 })
+        .toArray();
   for (const { _id } of pending) {
     const result = await resumeSettlement(db, _id);
     if (result.status !== "applied" && (result.status !== "replayed" || result.error)) return false;
@@ -215,7 +222,11 @@ export async function refundSovereignMaturityShortfall(
     cashPerUnitLocal,
   });
   if (plan.refusal) return { status: "refused", key, refusal: plan.refusal };
-  if (input.followOn && plan.cashLocal < input.shortfallLocal)
+  if (
+    (input.followOn ||
+      (input.holderEscrow && (input.sourceBond.restructureHaircutPercent ?? 0) !== 0)) &&
+    plan.cashLocal < input.shortfallLocal
+  )
     return { status: "refused", key, refusal: "no_market_capacity" };
 
   const { units, faceLocal, cashLocal } = plan;
@@ -677,6 +688,7 @@ export async function batchSovereignMaturityRefunding(
         });
         if (
           refund.refusal ||
+          ((bond.restructureHaircutPercent ?? 0) !== 0 && refund.cashLocal < shortfallLocal) ||
           refund.cashLocal > remaining ||
           poolCash < refund.cashLocal ||
           !cashDeltaIsRepresented(poolCash, -refund.cashLocal)

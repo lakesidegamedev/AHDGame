@@ -32,6 +32,7 @@ const ACTIVE_BOND_PROJECTION = {
   sovereignMaturityClaim: 1,
   currencyCode: 1,
   restructureHaircutPercent: 1,
+  restructureExtendedMaturityTurn: 1,
 } satisfies Partial<Record<keyof Bond, 1>>;
 const { holders: _holdersProjection, ...ACTIVE_BOND_PROJECTION_WITHOUT_HOLDERS } =
   ACTIVE_BOND_PROJECTION;
@@ -108,6 +109,8 @@ export async function loadBondCorporations(tx: Db, bonds: readonly Bond[]) {
               userId: 1,
               name: 1,
               sequentialId: 1,
+              // Maturity and coupons route bank prop-book money by charter status and currency.
+              bankCharter: 1,
             } satisfies Partial<Record<keyof Corporation, 1>>,
           }
         )

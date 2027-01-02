@@ -16,6 +16,7 @@ import {
 export const CONSTITUTIONAL_CHALLENGE_TARGET_TYPES: readonly ConstitutionalChallengeTargetType[] = [
   "governor_executive_order",
   "pac_contribution_law",
+  "pac_audit",
 ];
 
 export const CONSTITUTIONAL_CHALLENGE_STATUSES: readonly ConstitutionalChallengeStatus[] = [
@@ -30,6 +31,29 @@ export const CONSTITUTIONAL_CHALLENGE_FILING_COOLDOWN_TURNS = 6;
 
 /** Reference filing fee constant (US dollars / anchors); kept at 0 until treasury fee collection is wired. */
 export const CONSTITUTIONAL_CHALLENGE_FILING_FEE_ANCHORS = 0;
+
+/** Turns player justices have to vote. After that the votes cast decide the case. */
+export const CONSTITUTIONAL_CHALLENGE_VOTING_TURNS = 24;
+
+/** Voting ends a turn before the measure lapses, or the ruling would change nothing. */
+export function challengeVotingCloseTurn(filedAtTurn: number, measureEndsAtTurn?: number): number {
+  const full = filedAtTurn + CONSTITUTIONAL_CHALLENGE_VOTING_TURNS;
+  return measureEndsAtTurn == null
+    ? full
+    : Math.max(filedAtTurn + 1, Math.min(full, measureEndsAtTurn - 1));
+}
+
+export function challengeVotingClosed(
+  challenge: { filedAtTurn: number; votingClosesAtTurn?: number },
+  currentTurn: number
+): boolean {
+  return (
+    currentTurn >= (challenge.votingClosesAtTurn ?? challengeVotingCloseTurn(challenge.filedAtTurn))
+  );
+}
+
+/** Campaign-finance enforcement is regulatory, so right-leaning justices tend to quash it. */
+export const PAC_AUDIT_CHALLENGE_LEAN = -2;
 
 /** Minimum majority threshold for a standard 9-seat SCOTUS bench. */
 export const CONSTITUTIONAL_CHALLENGE_STANDARD_BENCH_SIZE = 9;
@@ -147,11 +171,13 @@ export interface ChallengeTallyResult {
  * A ruling settles as soon as either side reaches a strict majority of seated
  * justices (`Math.floor(seatedCount / 2) + 1`), or once every seated justice
  * has resolved their stance (ties uphold the challenged measure under the
- * presumption of constitutionality).
+ * presumption of constitutionality). Once voting has closed, justices who did not
+ * vote count as abstaining.
  */
 export function tallyConstitutionalChallengeVotes(
   seats: readonly ChallengeVoteSeatInput[],
-  target: ChallengeTargetProfile
+  target: ChallengeTargetProfile,
+  votingClosed = false
 ): ChallengeTallyResult {
   const seatedCount = seats.length;
   const requiredVotes = seatedCount > 0 ? Math.floor(seatedCount / 2) + 1 : 0;
@@ -213,7 +239,7 @@ export function tallyConstitutionalChallengeVotes(
   if (tally.strikeDown >= requiredVotes) {
     return { outcome: "struck_down", requiredVotes, tally };
   }
-  if (resolvedCount >= seatedCount) {
+  if (votingClosed || resolvedCount >= seatedCount) {
     return {
       outcome: benchResult.majoritySide === -1 ? "struck_down" : "upheld",
       requiredVotes,

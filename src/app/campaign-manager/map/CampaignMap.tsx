@@ -22,6 +22,7 @@ import { typeLabel } from "../raceLabels";
 import { ratingChipStyle } from "../ui";
 import {
   campaignGeoUnsupportedPreset,
+  geoForWorldRegions,
   loadCampaignGeo,
   loadCampaignRegion,
   type CampaignGeo,
@@ -76,7 +77,7 @@ export function CampaignMap(props: CampaignMapProps) {
 function CampaignMapView(props: CampaignMapProps) {
   const t = useTranslations("elections.campaignManager");
   const ground = useBlendGround();
-  const [geo, setGeo] = useState<CampaignGeo | null | undefined>(undefined);
+  const [baseGeo, setGeo] = useState<CampaignGeo | null | undefined>(undefined);
   const [unitPick, setUnitPick] = useState<{ region: string; id: string } | null>(null);
   // A gesture moves the map at once; a pick, a button or a reset glides there.
   const [glide, setGlide] = useState(true);
@@ -87,6 +88,10 @@ function CampaignMapView(props: CampaignMapProps) {
   const svgRef = useRef<SVGSVGElement>(null);
   const mapId = useId().replaceAll(":", "");
   const { filter, races, selectedRace } = props;
+  const geo = useMemo(
+    () => baseGeo && geoForWorldRegions(baseGeo, props.countryId, Object.keys(filter.regionNames)),
+    [baseGeo, props.countryId, filter.regionNames]
+  );
   const sel = filter.regionId !== "ALL" ? filter.regionId : null;
   const shardPath = sel ? geo?.regions[sel]?.shard : undefined;
   const [detail, setDetail] = useState<{
@@ -201,6 +206,7 @@ function CampaignMapView(props: CampaignMapProps) {
   // own region, else that region's first race of the chosen type and stage.
   const requests = useMemo<RegionUnitRequest[]>(() => {
     const out: RegionUnitRequest[] = [];
+    if (geo?.whole) return out;
     for (const region of unitRegions) {
       const race =
         selectedRace && selectedRace.regionId === region ? selectedRace : byRegion.get(region)?.[0];
@@ -208,7 +214,7 @@ function CampaignMapView(props: CampaignMapProps) {
       if (race && source) out.push({ regionId: region, electionId: race.electionId, source });
     }
     return out;
-  }, [unitRegions, selectedRace, byRegion]);
+  }, [geo, unitRegions, selectedRace, byRegion]);
   const unitData = useRegionUnits(requests, props.turn ?? 0);
   // US sub-units are not in the static asset: their shapes load on their own so
   // a race draws its counties before it has results to colour them.
@@ -366,7 +372,8 @@ function CampaignMapView(props: CampaignMapProps) {
           ((x1 - x0) * view.k > geo.labelMin[0] && (y1 - y0) * view.k > geo.labelMin[1])
         );
       });
-  const labelText = (id: string) => (sel ? regionLabel(id) : displayCanadianRegionCode(id));
+  const labelText = (id: string) =>
+    sel || geo.whole ? regionLabel(id) : displayCanadianRegionCode(id);
   const labelFont = sel ? 12 : 10.5;
   const labelled = placeLabels(candidates, {
     first: sel,
@@ -584,7 +591,7 @@ function CampaignMapView(props: CampaignMapProps) {
                     : isSel
                       ? BLEND.field
                       : BLEND.track
-                  : !sel
+                  : !sel || (isSel && geo.whole)
                     ? regionShade(id)
                     : isSel
                       ? BLEND.field

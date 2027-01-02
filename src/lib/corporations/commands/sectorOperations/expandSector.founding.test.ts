@@ -16,6 +16,7 @@ import {
   CAPACITY_BUILD_TURNS,
   CAPACITY_FOUNDING_DISCOUNT,
   capacityPricePerUnit,
+  laborIntensity,
 } from "@/lib/constants/capacityEconomy";
 import {
   DEFAULT_SECTOR_STARTING_REVENUE,
@@ -412,6 +413,12 @@ describe("selected founding strategy", () => {
     expect(preview.status).toBe(200);
     const quote = await preview.json();
     expect(quote.starterUnits).toBe(13);
+    // The crew this strategy's starter plant wants at full staffing, the same
+    // headcount rule the sector page shows.
+    expect(quote.starterWorkers).toBe(
+      Math.round(laborIntensity("manufacturing", CAPACITY_ANCHOR_YEAR, 1, "vehicle_assembly") * 13)
+    );
+    expect(quote.starterWorkers as number).toBeGreaterThan(0);
     expect(db.collectionMocks.corporateSectors.insertOne).not.toHaveBeenCalled();
     const built = await expandSector(createRequest({ maximumCostLocal: quote.totalCostLocal }), {
       params,

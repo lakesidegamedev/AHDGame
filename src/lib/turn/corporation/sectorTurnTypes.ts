@@ -77,6 +77,8 @@ export interface SectorTurnResult {
   fundedRevenueLegs?: import("@/lib/corporations/rules/revenueEffects").RevenueEffectLegs;
   /** Subsidy points a funded turn pays as its own government credit. */
   fundedSubsidyPp?: number;
+  /** Share of the monopoly charge paid to this site as a smaller rival, anchor per turn. */
+  fundedRivalPayout?: number;
   /** Revenue the funded plant sold before effects, anchor per turn. */
   fundedSalesRevenue?: number;
   /** Revenue effects that applied on the funded turn, anchor per turn. */

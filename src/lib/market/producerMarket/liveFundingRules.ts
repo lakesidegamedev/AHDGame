@@ -1167,7 +1167,7 @@ export function producerMoveLedgerLegs(move: MoneyMove): LedgerLeg[] | null {
     if (!(leg.amount > 0)) continue;
     const currency = ZOD_CURRENCY_ENUM.find((c) => c === leg.valuation?.currencyCode);
     const rate = leg.valuation?.localPerAnchor;
-    if (!currency || !rate || !(rate > 0)) return null;
+    if (!currency || rate == null || !Number.isFinite(rate) || !(rate > 0)) return null;
     const anchor = leg.amount / rate;
     if (leg.kind === "mint" || leg.kind === "burn") {
       const sign = leg.kind === "mint" ? -1 : 1;

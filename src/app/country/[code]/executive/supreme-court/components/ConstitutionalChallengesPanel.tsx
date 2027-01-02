@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import type { ConstitutionalChallengeTargetType } from "@/lib/db/types/constitutionalChallenge";
 import { useCallback, useEffect, useState } from "react";
 import { AdvisoryStrip, type CountryAdvisoryItem } from "@/components/country/AdvisoryStrip";
 import { Button } from "@/components/ui/Button";
@@ -20,17 +21,18 @@ export interface SerializedChallengeBallot {
 export interface SerializedConstitutionalChallenge {
   id: string;
   countryId: string;
-  targetType: "governor_executive_order" | "pac_contribution_law";
+  targetType: ConstitutionalChallengeTargetType;
   targetId: string;
   targetTitle: string;
   targetSummary: string;
   stateId: string | null;
   axis: "economic" | "social";
   targetLean: number;
-  filedByCharacterId: string;
+  filedByHref: string;
   filedByName: string;
   filedByRole: "party_chair" | "governor" | "congressional_leader" | "pac_head";
   filedAtTurn: number;
+  rulingByTurn: number;
   status: "pending" | "stayed" | "upheld" | "struck_down";
   votes: Record<string, SerializedChallengeBallot>;
   tally: {
@@ -45,7 +47,7 @@ export interface SerializedConstitutionalChallenge {
 }
 
 export interface ChallengeableTargetOption {
-  targetType: "governor_executive_order" | "pac_contribution_law";
+  targetType: ConstitutionalChallengeTargetType;
   targetId: string;
   label: string;
   summary: string;
@@ -218,7 +220,8 @@ export function ConstitutionalChallengesPanel({ countryCode }: { countryCode: st
         <h2 className="text-body-lg font-semibold text-foreground">Constitutional Challenges</h2>
         <p className="mt-1 text-body-sm text-muted">
           US party chairs, sitting governors, congressional leaders, and PAC heads may petition the
-          Supreme Court to review active executive orders or federal PAC contribution laws.
+          Supreme Court to review active executive orders or federal PAC contribution laws. The head
+          of an audited PAC may also appeal its fine and spending freeze.
         </p>
 
         {data.canFile && availableTargets.length > 0 && (
@@ -232,7 +235,7 @@ export function ConstitutionalChallengesPanel({ countryCode }: { countryCode: st
                 onChange={(e) => setSelectedTargetKey(e.target.value)}
                 className="w-full rounded-lg border border-card-border bg-background px-3 py-2 text-body text-foreground"
               >
-                <option value="">Select an active order or PAC law...</option>
+                <option value="">Select an order, PAC law or audit...</option>
                 {availableTargets.map((target) => {
                   const key = `${target.targetType}:${target.targetId}`;
                   return (
@@ -288,13 +291,15 @@ export function ConstitutionalChallengesPanel({ countryCode }: { countryCode: st
                     <p className="mt-1 text-body-sm text-muted">
                       Filed by{" "}
                       <Link
-                        href={`/character/${challenge.filedByCharacterId}`}
+                        href={challenge.filedByHref}
                         className="font-medium text-foreground underline-offset-2 hover:text-primary hover:underline"
                       >
                         {challenge.filedByName}
                       </Link>{" "}
                       ({roleLabel(challenge.filedByRole)}) on turn{" "}
-                      <span className="font-mono tabular-nums">{challenge.filedAtTurn}</span> ·{" "}
+                      <span className="font-mono tabular-nums">{challenge.filedAtTurn}</span> ·
+                      Ruling by turn{" "}
+                      <span className="font-mono tabular-nums">{challenge.rulingByTurn}</span> ·{" "}
                       {challenge.axis === "economic" ? "Economic" : "Social"} axis
                     </p>
                     {Object.values(challenge.votes).length > 0 && (
@@ -377,7 +382,7 @@ export function ConstitutionalChallengesPanel({ countryCode }: { countryCode: st
                 <p className="mt-0.5 text-body-sm text-muted">
                   Filed by{" "}
                   <Link
-                    href={`/character/${challenge.filedByCharacterId}`}
+                    href={challenge.filedByHref}
                     className="font-medium text-foreground underline-offset-2 hover:text-primary hover:underline"
                   >
                     {challenge.filedByName}

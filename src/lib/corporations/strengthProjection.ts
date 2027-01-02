@@ -22,6 +22,7 @@ interface StrengthProjectionInput {
   logisticsStrength?: number | null;
   rdBudget?: number | null;
   rdScore?: number | null;
+  researchClimateFactor?: number;
   liquidCurrencyCode?: CurrencyCode | string | null;
   strengthUpkeepStage?: number | null;
   /** Active product projects the turn pays from part of the R&D budget. */
@@ -120,7 +121,8 @@ export function calculateCorpStrengthProjection(
 
   const currentRdScore = corporation.rdScore ?? 0;
   const rdGrowth = calcRdGrowth(
-    genericResearchDailyAnchor(rdBudgetAnchor, corporation.rdDevelopmentProjects),
+    genericResearchDailyAnchor(rdBudgetAnchor, corporation.rdDevelopmentProjects) *
+      (corporation.researchClimateFactor ?? 1),
     currentRdScore
   );
   const rdDecay = currentRdScore * RD_DECAY_RATE;

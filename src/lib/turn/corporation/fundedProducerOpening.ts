@@ -7,10 +7,8 @@ import { PRODUCER_CATCH_UP_TURNS } from "@/lib/market/producerMarket/capacityRul
 import type { ProducerOpeningMarker } from "@/lib/market/producerMarket/liveMode";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { producerEconomyTurnsCollection } from "@/lib/db/repositories/producerEconomyTurns";
-import { producerPublicCarryCollection } from "@/lib/db/repositories/producerPublicCarry";
-import { producerEconomyAccountsCollection } from "@/lib/db/repositories/producerEconomyAccounts";
-import { capCarry, carryTotal, type LineCarry } from "@/lib/market/producerMarket/publicCarryRules";
 import type { CorporationLookups } from "./types";
+import { buildBudgetCurrencyByCountry } from "./producerPhysicalHelpers";
 import { sectorIdHex } from "./sectorTurnSharedCache";
 
 /**
@@ -62,39 +60,6 @@ async function readStoredOpeningTurn(db: Db, worldEpoch: string, turn: number): 
 }
 
 /**
- * Last turn's kept public funding per country, capped at what each public
- * wallet really holds before this turn's funding lands, so a stale or partly
- * burned carry can never promise more than the wallet has.
- */
-export async function readPublicCarryIn(
-  db: Db,
-  worldEpoch: string,
-  openingTurn: number,
-  countryIds: readonly string[],
-  walletOf: (countryId: string) => string,
-  rateOfCountry: (countryId: string) => number
-): Promise<Map<string, LineCarry>> {
-  const doc = await producerPublicCarryCollection<{
-    _id: string;
-    byCountry?: Record<string, LineCarry>;
-  }>(db).findOne({ _id: `${worldEpoch}:${openingTurn}` }, { projection: { byCountry: 1 } });
-  const out = new Map<string, LineCarry>();
-  if (!doc?.byCountry) return out;
-  const wallets = await producerEconomyAccountsCollection<{ _id: string; cash: number }>(db)
-    .find({ _id: { $in: countryIds.map(walletOf) } }, { projection: { cash: 1 } })
-    .toArray();
-  const cash = new Map(wallets.map((w) => [w._id, w.cash]));
-  for (const countryId of countryIds) {
-    const carry = doc.byCountry[countryId];
-    if (!carry) continue;
-    const held = cash.get(walletOf(countryId)) ?? 0;
-    const capped = capCarry(carry, held > 0 ? held / rateOfCountry(countryId) : 0);
-    if (carryTotal(capped) > 0) out.set(countryId, capped);
-  }
-  return out;
-}
-
-/**
  * Live carry: physical stock and receipts live on the sector documents, cash in
  * the real accounts. Only the public-buyer basis is carried here: the opening
  * turn's settled plant value added per country, or on the first funded turn the
@@ -105,6 +70,7 @@ export function liveCarry(
   worldEpoch: string,
   openingTurn: number
 ): ShadowCarryState {
+  let budgetCurrencyByCountry: Map<string, CurrencyCode> | undefined;
   const valueAddedByCountry: Record<string, number> = {};
   for (const corp of lookups.corporations)
     for (const sector of lookups.sectorsByCorp.get(sectorIdHex(corp._id)) ?? []) {
@@ -114,9 +80,12 @@ export function liveCarry(
       if (r && r.worldEpoch === worldEpoch && r.turn === openingTurn)
         va = r.revenue - r.inputsConsumed;
       else {
-        const rate = lookups.exchangeRatesByCurrency.get(
-          (resolveSectorHostCurrencyCode(sector, corp) ?? "USD") as CurrencyCode
-        );
+        budgetCurrencyByCountry ??= buildBudgetCurrencyByCountry(lookups.federalBudgets);
+        const hostCurrency = resolveSectorHostCurrencyCode(sector, corp, {
+          preset: lookups.preset,
+          budgetCurrencyByCountry,
+        });
+        const rate = hostCurrency ? lookups.exchangeRatesByCurrency.get(hostCurrency) : undefined;
         va = rate && rate > 0 ? (sector.realizedRevenue ?? 0) / rate / TURNS_PER_DAY : 0;
       }
       if (Number.isFinite(va))

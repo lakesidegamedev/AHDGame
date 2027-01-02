@@ -3,6 +3,7 @@ import { primaryMetrics } from "../catalog";
 import { buildOpeningMetricSnapshots1991 } from "../seedOpening1991";
 import { driftProxyValue } from "../rules/policyDrift";
 import { resetLawFamilies } from "@/lib/resetLegislation/catalog";
+import { familyMetricIds } from "@/lib/resetLegislation/rules/familyMetricEffects";
 import { advanceEmployment } from "@/lib/labour/rules/employment";
 import { resolveHouseholdResources, householdResourceOutcomes } from "../rules/householdResources";
 import { outputGrowth, productivityGrowth } from "../rules/productivity";
@@ -58,6 +59,9 @@ export const modeledReachabilityIds = [
   "58",
 ] as const;
 
+/** Counted metrics that still answer law pressure directly when a law is delivered. */
+export const lawPressureFallbackIds = ["04", "16", "18", "19", "24", "25", "41", "42"] as const;
+
 /** Every authored opening, including saturation, not just the first region. */
 export function reachabilityBoards() {
   const boards = buildOpeningMetricSnapshots1991("reachability", 1);
@@ -82,7 +86,7 @@ export function modeledReachability(ids: readonly string[] = modeledReachability
         const metric = primaryMetrics.find((m) => m.id === id)!;
         const families = resetLawFamilies.filter(
           (f) =>
-            f.primaryMetricIds.includes(id) &&
+            familyMetricIds(f).includes(id) &&
             (f.availability.national.includes(board.countryId) ||
               (board.scope === "regional" && f.availability.regional.includes(board.countryId)))
         );

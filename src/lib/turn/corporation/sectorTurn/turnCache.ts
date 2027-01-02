@@ -5,7 +5,6 @@ import {
   type EffectiveStrategyRates,
 } from "@/lib/constants/sectorStrategies";
 import { unitYieldForSupply } from "@/lib/constants/capacityEconomy";
-import { stagedMarginTrimPp } from "@/lib/market/marketRecoveryStages";
 import { getTariffBlendWeights, getDomesticTariffMalus } from "@/lib/tariffs/tariffEffects";
 import type { CorporateSector } from "@/lib/db/types";
 import { managementOverheadPpForCorp } from "../managementOverhead";
@@ -308,7 +307,7 @@ function createTurnCache(env: SectorTurnEnv) {
     exportPremiumFor,
     automationFor: createSectorAutomationResolver(lookups.automationPolicyByCountry),
     plantOutputMultiplierFor,
-    marginLevelTrimPp: stagedMarginTrimPp(lookups.marginLevelTrimPp, market.marketRecoveryStage),
+    marginLevelTrimPp: lookups.marginLevelTrimPp ?? 0,
     techEffectsFor: createSectorTechEffectsResolver(env),
   };
 }

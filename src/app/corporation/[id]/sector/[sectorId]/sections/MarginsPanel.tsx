@@ -92,7 +92,7 @@ export function topMarginDrivers(margins: Margins): { label: string; value: numb
     ["State specialization", margins.stateSectorSpecializationModifier],
     ["Sector type match", margins.sectorTypeMatchModifier],
     ["State enterprise efficiency", margins.soeEfficiencyModifier],
-    ["Expropriation risk", margins.expropriationRiskModifier],
+    ["Investor confidence", margins.expropriationRiskModifier],
     ["Economic model fit", margins.economicModelAlignmentModifier],
     ["Logistics sprawl", margins.sprawlModifier],
     ["Inflation (already in prices)", margins.inflationModifier],
@@ -613,7 +613,7 @@ export default function MarginsPanel({
                 )}
                 {(margins.expropriationRiskModifier ?? 0) !== 0 && (
                   <ModifierRow
-                    label="Expropriation risk"
+                    label="Investor confidence"
                     modifier={margins.expropriationRiskModifier ?? 0}
                     rawValue={null}
                     rawUnit=""

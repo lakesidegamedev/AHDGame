@@ -3,6 +3,7 @@
  * bank vault. originateLoan checks income, existing instalments in the loan
  * currency, charter eligibility and bank lending capacity before disbursement.
  */
+import { crossBorderLendingRefusal } from "@/lib/trade/queries/fullEmbargoPairs";
 import { afterCommit, unboundDb, withSessionDb } from "@/lib/db/sessionDb";
 import { ObjectId, type Db } from "mongodb";
 import type { BankLoan } from "@/lib/db/types/bank";
@@ -375,13 +376,17 @@ export async function loadBorrowerSnapshot(
     /** Judge the borrower together with the company this loan buys. */
     acquisitionTargetId?: ObjectId;
   } = {}
-): Promise<{ snapshot: BorrowerSnapshot; name: string; updatedAt?: Date } | { error: string }> {
+): Promise<
+  | { snapshot: BorrowerSnapshot; name: string; countryId?: string; updatedAt?: Date }
+  | { error: string }
+> {
   const resolveFunds = await buildFundConstituentResolver(db, charter.blacklist?.indexFundIds);
   if (borrower.type === "character") {
     const character = await charactersCollection(db).findOne({ _id: borrower.id });
     if (!character) return { error: "Borrower character not found" };
     return {
       name: character.name ?? "Borrower",
+      countryId: character.countryId,
       updatedAt: character.updatedAt,
       snapshot: {
         type: "character",
@@ -417,6 +422,7 @@ export async function loadBorrowerSnapshot(
     const incomePerTurn = buyer.incomePerTurn + target.incomePerTurn;
     return {
       name: corp.name ?? "Borrower",
+      countryId: corp.countryId,
       updatedAt: corp.updatedAt,
       snapshot: {
         type: "corporation",
@@ -460,6 +466,7 @@ export async function loadBorrowerSnapshot(
   const smallBusinessCreditMultiplier = sba?.multiplier;
   return {
     name: corp.name ?? "Borrower",
+    countryId: corp.countryId,
     updatedAt: corp.updatedAt,
     snapshot: {
       type: "corporation",
@@ -583,6 +590,13 @@ async function originateLoanInTransaction(
     ...options,
   });
   if ("error" in loadedBorrower) return reject(loadedBorrower.error);
+  const sanctioned = await crossBorderLendingRefusal(
+    db,
+    bankCorp.countryId,
+    loadedBorrower.countryId,
+    turn
+  );
+  if (sanctioned) return reject(sanctioned);
   if (loadedBorrower.snapshot.blocked) return reject("Borrower is on the bank's blacklist");
   const penaltyUntil = await getActiveLoanDefaultPenaltyUntil(db, borrower.type, borrower.id, turn);
   if (penaltyUntil !== null) {

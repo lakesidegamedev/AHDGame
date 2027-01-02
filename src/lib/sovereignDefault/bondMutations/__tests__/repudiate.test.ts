@@ -24,7 +24,13 @@ describe("markCountryBondsRepudiated", () => {
       countryId: "US",
       matured: false,
       defaulted: false,
-      sovereignMaturityClaim: { $exists: false },
+      $or: [
+        { sovereignMaturityClaim: { $exists: false } },
+        {
+          "sovereignMaturityClaim.paid": { $ne: true },
+          "sovereignMaturityClaim.escrowLocal": { $not: { $gt: 0 } },
+        },
+      ],
     });
   });
 

@@ -65,6 +65,7 @@ export async function buildSectorDetailIdentity({
           {
             countryId: sectorCountryId,
             minimumWageKaitzRatio: federalBudget?.minimumWageKaitzRatio,
+            lawLevers: federalBudget?.lawLevers,
           },
         ],
         governorConfig?.minimumWageLawStage

@@ -172,24 +172,41 @@ export function accumulateMomentum(
  *   - all 6 waves have already been processed this cycle
  *   - election is not presidential
  */
-export async function runPrimaryStaggerWaveIfDue(
-  db: Db,
-  election: Election,
+type StaggerGameState = {
+  _id: string;
+  preset?: string;
+  currentYear?: number;
+  currentTurn?: number;
+  startingYear?: number;
+};
+
+function isInStaggerWindow(
+  election: Pick<Election, "electionType" | "primaryEndTurn" | "primaryEndTime">,
   now: Date,
   currentTurn: number
-): Promise<StaggerPhaseResult | null> {
-  if (election.electionType !== "president") return null;
+): boolean {
+  if (election.electionType !== "president") return false;
   let turnsToEnd: number;
   if (typeof election.primaryEndTurn === "number") {
     turnsToEnd = election.primaryEndTurn - currentTurn;
   } else if (election.primaryEndTime) {
     turnsToEnd = (election.primaryEndTime.getTime() - now.getTime()) / MS_PER_HOUR;
   } else {
-    return null;
+    return false;
   }
-  if (turnsToEnd < 0 || turnsToEnd > STAGGER_WINDOW_TURNS_STRETCHED - 1) return null;
+  return turnsToEnd >= 0 && turnsToEnd <= STAGGER_WINDOW_TURNS_STRETCHED - 1;
+}
+
+export async function runPrimaryStaggerWaveIfDue(
+  db: Db,
+  election: Election,
+  now: Date,
+  currentTurn: number,
+  preloadedGameState?: StaggerGameState | null
+): Promise<StaggerPhaseResult | null> {
+  if (!isInStaggerWindow(election, now, currentTurn)) return null;
   return withSessionDb(db, (db) =>
-    runPrimaryStaggerWaveInTransaction(db, election, now, currentTurn)
+    runPrimaryStaggerWaveInTransaction(db, election, now, currentTurn, preloadedGameState)
   );
 }
 
@@ -197,9 +214,10 @@ async function runPrimaryStaggerWaveInTransaction(
   db: Db,
   election: Election,
   now: Date,
-  currentTurn: number
+  currentTurn: number,
+  preloadedGameState?: StaggerGameState | null
 ): Promise<StaggerPhaseResult | null> {
-  if (election.electionType !== "president") return null;
+  if (!isInStaggerWindow(election, now, currentTurn)) return null;
 
   // Rules-freeze seam: the calendar spacing (compressed vs stretched) and the
   // momentum knobs are read from the race's stamped ruleset, so a live race
@@ -209,32 +227,17 @@ async function runPrimaryStaggerWaveInTransaction(
   const momentumCap = ruleset.primaryMomentumCapPoints;
   const momentumDecay = ruleset.primaryMomentumDecay;
 
-  // Turns remaining until the primary closes — turn-first so the stagger window
-  // tracks game turns rather than wall-clock, freezing on pause. Falls back to
-  // the Date for primaries not yet backfilled (retained as a safety net).
-  let turnsToEnd: number;
-  if (typeof election.primaryEndTurn === "number") {
-    turnsToEnd = election.primaryEndTurn - currentTurn;
-  } else if (election.primaryEndTime) {
-    turnsToEnd = (election.primaryEndTime.getTime() - now.getTime()) / MS_PER_HOUR;
-  } else {
-    return null;
-  }
-  // Cheap early bail: outside the widest possible stagger window no wave can be
-  // due, so return before loading (and bootstrapping) the tally for a race that
-  // is nowhere near its primary. The precise, schedule-aware gate runs after the
-  // tally load below.
-  if (turnsToEnd < 0 || turnsToEnd > STAGGER_WINDOW_TURNS_STRETCHED - 1) return null;
+  const turnsToEnd =
+    typeof election.primaryEndTurn === "number"
+      ? election.primaryEndTurn - currentTurn
+      : (election.primaryEndTime!.getTime() - now.getTime()) / MS_PER_HOUR;
 
   // Active preset drives per-state delegate rescaling (delegates track each
   // state's EV weight, which is 1990-census in a 1991 game).
-  const gsForDelegates = await gameStateCollection<{
-    _id: string;
-    preset?: string;
-    currentYear?: number;
-    currentTurn?: number;
-    startingYear?: number;
-  }>(db).findOne({ _id: "current" });
+  const gsForDelegates =
+    preloadedGameState !== undefined
+      ? preloadedGameState
+      : await gameStateCollection<StaggerGameState>(db).findOne({ _id: "current" });
   const delegatePreset = gsForDelegates?.preset;
   const eraYear = eraYearContextFromGameState(gsForDelegates);
 
@@ -1079,13 +1082,9 @@ export async function processPrimaryStaggerWaves(
   now: Date,
   turnNumber: number,
   /** Optional harness restriction to specific elections; absent = all. */
-  onlyElectionIds?: ObjectId[]
+  onlyElectionIds?: ObjectId[],
+  preloadedGameState?: StaggerGameState | null
 ): Promise<void> {
-  // Scan all active presidential primaries (typically just one) and let the
-  // per-election turn-based due-check gate the stagger window. A Date-range
-  // pre-filter on primaryEndTime would drift against the game clock across
-  // pauses and could wrongly exclude an in-window primary — the in-memory
-  // check in runPrimaryStaggerWaveIfDue is the source of truth.
   const presElections = await (
     await getElectionsCollection(db)
   )
@@ -1095,14 +1094,25 @@ export async function processPrimaryStaggerWaves(
       electionType: "president",
     })
     .toArray();
+  const inWindow = presElections.filter((election) => isInStaggerWindow(election, now, turnNumber));
+  if (inWindow.length === 0) return;
 
-  for (const election of presElections) {
+  const gsForDelegates =
+    preloadedGameState !== undefined
+      ? preloadedGameState
+      : await gameStateCollection<StaggerGameState>(db).findOne({ _id: "current" });
+
+  for (const election of inWindow) {
     try {
-      // Upper bound on catch-up waves in a single turn = the race's wave count.
-      // Both schedules have six waves; resolve per election to stay schedule-agnostic.
       const maxWaves = getPrimaryWaveSchedule(presidentialRulesetFor(election)).waves.length;
       for (let i = 0; i < maxWaves; i++) {
-        const result = await runPrimaryStaggerWaveIfDue(db, election, now, turnNumber);
+        const result = await runPrimaryStaggerWaveIfDue(
+          db,
+          election,
+          now,
+          turnNumber,
+          gsForDelegates
+        );
         if (!result) break;
       }
     } catch (err) {

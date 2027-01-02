@@ -5001,10 +5001,6 @@
       "longBlocks": 1,
       "narrativeLines": 0
     },
-    "src/lib/corporations/offTypeHandover.ts": {
-      "longBlocks": 1,
-      "narrativeLines": 0
-    },
     "src/lib/corporations/orderFlowWashGuard.ts": {
       "longBlocks": 1,
       "narrativeLines": 0
@@ -8741,10 +8737,6 @@
       "longBlocks": 1,
       "narrativeLines": 0
     },
-    "src/lib/market/producerMarket/householdSpendRules.ts": {
-      "longBlocks": 1,
-      "narrativeLines": 0
-    },
     "src/lib/market/producerMarket/idleRetirementRules.ts": {
       "longBlocks": 1,
       "narrativeLines": 0
@@ -8826,10 +8818,6 @@
       "narrativeLines": 0
     },
     "src/lib/market/rules/demandCurve.ts": {
-      "longBlocks": 1,
-      "narrativeLines": 0
-    },
-    "src/lib/market/rules/softCeiling.ts": {
       "longBlocks": 1,
       "narrativeLines": 0
     },

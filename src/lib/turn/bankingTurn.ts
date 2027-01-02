@@ -1,6 +1,10 @@
 import { settleDepositInterestWave } from "@/lib/banking/depositInterestWave";
 import { ensureFunds, getInsuredCaps } from "@/lib/banking/insurance";
-import { BANK_MONEY_MOVE_OPEN_INDEX } from "@/lib/banking/bankMoneyMoveIndexes";
+import {
+  BANK_MONEY_MOVE_OPEN_CREATED_AT_TURN_INDEX,
+  BANK_MONEY_MOVE_OPEN_INDEX,
+  BANK_MONEY_MOVE_UNPROJECTED_APPLIED_INDEX,
+} from "@/lib/banking/bankMoneyMoveIndexes";
 import type {
   BankPassResult,
   BankPassStage,
@@ -75,6 +79,7 @@ import { unbookedSovereignAssetIncome } from "@/lib/banking/rules/sovereignClaim
 import { unbookedNamedLoanOriginationFees } from "@/lib/banking/rules/namedOriginationFees";
 import { maybeAutoUpstreamBankProfit } from "@/lib/banking/bankCash";
 import { npcBulkInstalment } from "@/lib/banking/rules/loans";
+import { npcBulkCashUnit } from "@/lib/banking/rules/npcBulkCash";
 
 import { settleTransition } from "@/lib/banking/settlementJournal";
 
@@ -90,7 +95,7 @@ import { loadWorldEraUnitScale } from "@/lib/currency/gdpAnchorRate";
 import { isNamedLendingCharter } from "@/lib/banking/charterKinds";
 import { charterCapabilities, charterMay } from "@/lib/banking/rules/capabilities";
 
-import { processDeadBankLoans } from "@/lib/banking/deadBankLoans";
+import { processDeadBankLoans, readMoneyTargetBalance } from "@/lib/banking/deadBankLoans";
 import {
   serviceNamedLoanBook,
   servicePlayerLoan,
@@ -124,9 +129,17 @@ function ensureBankMoneyMoveOpenIndex(db: Db): void {
   indexedMoneyMoveDbs.add(db);
   const collection = bankMoneyMovesCollection(db);
   if (typeof collection.createIndex !== "function") return;
-  void collection
-    .createIndex(BANK_MONEY_MOVE_OPEN_INDEX.keys, BANK_MONEY_MOVE_OPEN_INDEX.options)
-    .catch(() => indexedMoneyMoveDbs.delete(db));
+  void Promise.all([
+    collection.createIndex(BANK_MONEY_MOVE_OPEN_INDEX.keys, BANK_MONEY_MOVE_OPEN_INDEX.options),
+    collection.createIndex(
+      BANK_MONEY_MOVE_UNPROJECTED_APPLIED_INDEX.keys,
+      BANK_MONEY_MOVE_UNPROJECTED_APPLIED_INDEX.options
+    ),
+    collection.createIndex(
+      BANK_MONEY_MOVE_OPEN_CREATED_AT_TURN_INDEX.keys,
+      BANK_MONEY_MOVE_OPEN_CREATED_AT_TURN_INDEX.options
+    ),
+  ]).catch(() => indexedMoneyMoveDbs.delete(db));
 }
 
 /**
@@ -540,7 +553,8 @@ async function runBankingTurn(
               bank.currency,
               target,
               trackInsuranceRecovery,
-              prefetch?.householdPool
+              prefetch?.householdPool,
+              prefetch?.householdCashUnit
             );
             return {
               collected: recovered.collected,
@@ -913,7 +927,8 @@ export async function serviceDeadNpcBulkLoan(
   currency: CurrencyCode,
   creditTarget: MoneyTarget,
   trackInsuranceRecovery: boolean,
-  preloadedHouseholdPool?: number
+  preloadedHouseholdPool?: number,
+  preloadedCashUnit?: number
 ): Promise<{
   collected: number;
   interest: number;
@@ -935,12 +950,17 @@ export async function serviceDeadNpcBulkLoan(
       ? Math.max(0, cb?.externalBroadMoney ?? 0)
       : Math.max(0, preloadedHouseholdPool);
   const defaultRate = getCreditBand(loan.creditBand).defaultRatePercent;
+  const cashUnit =
+    preloadedCashUnit !== undefined
+      ? preloadedCashUnit
+      : npcBulkCashUnit(pool, await readMoneyTargetBalance(db, creditTarget));
   const instalment = npcBulkInstalment({
     outstanding: loan.outstanding ?? 0,
     ratePercent: loan.ratePercent ?? 0,
     defaultRatePercent: defaultRate,
     currency,
     householdPool: pool,
+    cashUnit,
   });
   const { principal, interest, writtenOff, outstanding, collected } = instalment;
   const key = `npc-loan-service:${loan._id.toString()}:${turn}`;

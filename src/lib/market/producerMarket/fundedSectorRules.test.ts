@@ -64,6 +64,17 @@ describe("daily funded plant summary", () => {
   });
 });
 
+describe("monopoly charge share", () => {
+  it("is saved beside the site's sales and leaves its revenue, cost and profit alone", () => {
+    const set: Record<string, unknown> = {};
+    const plain: Record<string, unknown> = {};
+    stampFundedSectorUpdate(plain, receipt, fundedSectorResult(legacy, receipt), 3, 2);
+    const paid = fundedSectorResult({ ...legacy, fundedRivalPayout: 5 }, receipt);
+    stampFundedSectorUpdate(set, receipt, paid, 3, 2);
+    expect(set.plantsPnl).toStrictEqual({ ...(plain.plantsPnl as object), rivalPayout: 30 });
+  });
+});
+
 describe("funded sector result", () => {
   it("keeps management allocations out of tax, salary, growth and valuation bases", () => {
     const base = {

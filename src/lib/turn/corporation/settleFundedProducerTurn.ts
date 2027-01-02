@@ -49,7 +49,6 @@ function attributedBook(a: CountryBookAttribution | undefined) {
 }
 import type { FundedProducerTurnResult } from "@/lib/turn/corporation/fundedProducerTurn";
 import { nextPostureAnchors } from "@/lib/market/producerMarket/postureAnchorRules";
-import { HOUSEHOLD_SAVINGS_DRAW_SHARE } from "@/lib/market/producerMarket/householdSpendRules";
 import { markStrugglingTransitionSectors } from "@/lib/turn/corporation/transitionStruggling";
 
 import { ObjectId, type AnyBulkWriteOperation, type Collection, type Document } from "mongodb";
@@ -92,8 +91,6 @@ import {
   tariffSweepMoves,
   type TariffClose,
 } from "@/lib/turn/corporation/fundedTariffs";
-
-import { capCarry, carryTotal, type LineCarry } from "@/lib/market/producerMarket/publicCarryRules";
 
 import {
   absoluteStreak,
@@ -140,7 +137,6 @@ import { partitionBulkOpsById } from "@/lib/turn/corporation/partitionedBulkWrit
 import { runInLanes, writeBulkOperations } from "@/lib/turn/settlementLanes";
 
 import { producerHouseholdSourceCollection } from "@/lib/db/repositories/producerHouseholdSource";
-import { producerPublicCarryCollection } from "@/lib/db/repositories/producerPublicCarry";
 import { producerEconomyAccountsCollection } from "@/lib/db/repositories/producerEconomyAccounts";
 import { producerMarketOutcomesCollection } from "@/lib/db/repositories/producerMarketOutcomes";
 import { fundedBuyerDemandRows } from "@/lib/market/producerMarket/fundedBuyerDemandRules";
@@ -280,14 +276,6 @@ export async function settleFundedProducerTurn(
         : {}),
       ...(context.input.env.restartProbes ? { restartProbes: true } : {}),
       ...(context.demand.consumerEconomyActive ? { resilientProfitability: true } : {}),
-      ...((context.input.env.householdIncomeSpendStage ?? 0) >= 1
-        ? {
-            householdIncomeSpend: {
-              savingsDrawShare:
-                context.input.env.householdSavingsDrawShare ?? HOUSEHOLD_SAVINGS_DRAW_SHARE,
-            },
-          }
-        : {}),
       ...((context.input.env.captiveDeliveryStage ?? 0) >= 2 ? { captiveShortValue: true } : {}),
       ...((context.input.env.captiveDeliveryStage ?? 0) >= 3 ? { captiveMarketValue: true } : {}),
       ...(context.input.env.ownSiteValuationCredit ? { ownSiteValuationCredit: true } : {}),
@@ -423,7 +411,6 @@ export type FundedPublicationContext = Pick<
   | "background"
   | "openingShareByCountry"
   | "shortageOn"
-  | "carryShare"
   | "publicWallet"
   | "investmentWallet"
   | "tariffCollector"
@@ -1042,40 +1029,6 @@ async function completeFundedPublication(
     const heldLocal = new Map<string, number>();
     for (let i = 0; i < walletRows.length; i++)
       heldLocal.set(walletRows[i]._id, walletRows[i].cash);
-    const carryTarget =
-      (settled.result.close?.meta?.publicCarryTarget as Record<string, LineCarry> | undefined) ??
-      {};
-    const keptCarry: Record<string, LineCarry> = {};
-    // Cap carry at cash left after transition support and grants.
-    const keptLocal = new Map<string, number>();
-    for (const { countryId, id } of publicReturnWallets) {
-      const target = carryTarget[countryId];
-      if (!target) continue;
-      const rate = (0, context.rateOf)(context.countryCurrency.get(countryId));
-      const held = heldLocal.get(id) ?? 0;
-      const kept = capCarry(target, Number.isFinite(held) ? held / rate : 0);
-      const keptTotal = carryTotal(kept);
-      if (!(keptTotal > 0)) continue;
-      keptCarry[countryId] = kept;
-      keptLocal.set(id, Math.min(held, keptTotal * rate));
-    }
-    const carryWrite =
-      context.carryShare > 0
-        ? timedTail("producerPublicCarry", () =>
-            producerPublicCarryCollection<{ _id: string }>(context.db).replaceOne(
-              { _id: `${context.worldEpoch}:${context.turn}` },
-              {
-                _id: `${context.worldEpoch}:${context.turn}`,
-                worldEpoch: context.worldEpoch,
-                turn: context.turn,
-                byCountry: keptCarry,
-                at: new Date(),
-              } as never,
-              { upsert: true }
-            )
-          )
-        : Promise.resolve();
-    markTail("producerPublicCarry");
     type ReturnRow = {
       countryId: string;
       walletId: string;
@@ -1107,7 +1060,7 @@ async function completeFundedPublication(
         w.countryId,
         w.id,
         context.countryCurrency.get(w.countryId)!,
-        (heldLocal.get(w.id) ?? 0) - (keptLocal.get(w.id) ?? 0)
+        heldLocal.get(w.id) ?? 0
       );
     }
     const resetTargets = await resetTargetsRead;
@@ -1130,7 +1083,7 @@ async function completeFundedPublication(
         w.countryId,
         w.id,
         context.countryCurrency.get(w.countryId)!,
-        (heldLocal.get(w.id) ?? 0) - (keptLocal.get(w.id) ?? 0)
+        heldLocal.get(w.id) ?? 0
       );
     }
     const investmentReturns = investmentReturnMoves(
@@ -1248,7 +1201,6 @@ async function completeFundedPublication(
     ]);
     markTail("sweepBatchesAndLevyReceipts");
     const writes = await Promise.allSettled([
-      carryWrite,
       requireFulfilled(returns),
       requireFulfilled(sweepWrites),
     ]);
@@ -1327,6 +1279,7 @@ async function completeFundedPublication(
         closeTransfers: close?.transfers.length ?? 0,
         ...(tariffMeta
           ? {
+              paidTrade: tariffMeta.paidTrade ?? {},
               importTariffs: {
                 collectedByImporter: tariffMeta.collectedByImporter,
                 paid: tariffMeta.paid,

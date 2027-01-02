@@ -89,6 +89,73 @@ async function worldIdentity(db: Db): Promise<string> {
   return String(state?.resetWorldId ?? state?.worldEpochId ?? "legacy");
 }
 
+export interface PrecomputedSupplyCashPlan {
+  applyCash: (db: Db) => Promise<boolean>;
+  docs: StoredPlanPart[];
+  freshParts: SupplyPlanPart[];
+  manifest: SupplyCashPlanManifest;
+}
+
+function encodeSupplyPlanParts(
+  worldId: string,
+  turn: number,
+  now: Date,
+  plan: SupplyAgreementSettlements & { cashClosings: SupplyCashPlanManifest["cashClosings"] },
+  keepFreshParts: boolean
+): {
+  docs: StoredPlanPart[];
+  freshParts: SupplyPlanPart[];
+  manifest: SupplyCashPlanManifest;
+} {
+  const deliveries = plan.deliveries.filter((delivery) => !isRepeatZeroDelivery(delivery));
+  const count = Math.max(
+    ...[deliveries, plan.damages, plan.settledPremiums, plan.txEntries].map((rows) =>
+      Math.ceil(rows.length / CHUNK_ROWS)
+    )
+  );
+  const docs: StoredPlanPart[] = [];
+  const freshParts: SupplyPlanPart[] = [];
+  for (let index = 0; index < count; index++) {
+    const start = index * CHUNK_ROWS,
+      end = start + CHUNK_ROWS;
+    const part: SupplyPlanPart = {
+      deliveries: deliveries.slice(start, end),
+      damages: plan.damages.slice(start, end),
+      settledPremiums: plan.settledPremiums.slice(start, end),
+      txEntries: plan.txEntries.slice(start, end),
+    };
+    const serialized = BSON.serialize({ result: part });
+    if (keepFreshParts) freshParts.push(part);
+    const compressed = zstdCompressSync(serialized, {
+      params: { [constants.ZSTD_c_compressionLevel]: -3 },
+    });
+    if (compressed.length > CHUNK_ENCODED_BYTES)
+      throw new Error("Frozen supply settlement chunk exceeds the storage limit");
+    docs.push({
+      _id: `supply-plan:${worldId}:${turn}:${index}`,
+      kind: "turn-value-settlement",
+      phase: CHUNK_PHASE,
+      status: "applied",
+      worldId,
+      turn,
+      currency: "MULTI",
+      legs: [],
+      projections: [],
+      createdAt: now,
+      compressedResult: new Binary(compressed),
+    });
+  }
+  const manifest: SupplyCashPlanManifest = {
+    worldId,
+    turn,
+    chunkKeys: docs.map((doc) => doc._id),
+    settledCount: plan.settledCount,
+    totalPremiumAnchor: plan.totalPremiumAnchor,
+    cashClosings: plan.cashClosings,
+  };
+  return { docs, freshParts, manifest };
+}
+
 /** Cash and the complete frozen plan commit together; large arrays live in bounded documents. */
 export async function prepareSupplyCashPlan(
   db: Db,
@@ -99,64 +166,56 @@ export async function prepareSupplyCashPlan(
   ) => Promise<
     SupplyAgreementSettlements & { cashClosings: SupplyCashPlanManifest["cashClosings"] }
   >,
-  receiveFreshParts?: (parts: SupplyPlanPart[]) => void
+  receiveFreshParts?: (parts: SupplyPlanPart[]) => void,
+  precompute?: (db: Db) => Promise<{
+    plan: SupplyAgreementSettlements & { cashClosings: SupplyCashPlanManifest["cashClosings"] };
+    applyCash: (db: Db) => Promise<boolean>;
+  }>
 ): Promise<SupplyCashPlanManifest> {
   const worldId = await worldIdentity(db);
+  // Pre-compute and compress outside the Mongo transaction so write locks are
+  // not held across synchronous BSON serialization and zstd compression.
+  let precomputed: PrecomputedSupplyCashPlan | undefined;
+  if (precompute) {
+    const existing = await bankMoneyMovesCollection<CashReceipt>(db).findOne(
+      { _id: `source-value:${worldId}:${CASH_PHASE}:${turn}` },
+      { projection: { status: 1, result: 1 } }
+    );
+    if (existing?.status === "applied" && existing.result) return existing.result;
+    const { plan, applyCash } = await precompute(db);
+    const encoded = encodeSupplyPlanParts(worldId, turn, now, plan, Boolean(receiveFreshParts));
+    precomputed = { ...encoded, applyCash };
+  }
   let prepared: { manifest: SupplyCashPlanManifest; freshParts: SupplyPlanPart[] } | undefined;
+  let precomputedRejected = false;
   const manifest = await withTurnValueSettlement(
     db,
     CASH_PHASE,
     turn,
     async (db) => {
-      const plan = await prepare(db);
-      const deliveries = plan.deliveries.filter((delivery) => !isRepeatZeroDelivery(delivery));
-      const count = Math.max(
-        ...[deliveries, plan.damages, plan.settledPremiums, plan.txEntries].map((rows) =>
-          Math.ceil(rows.length / CHUNK_ROWS)
-        )
-      );
-      const docs: StoredPlanPart[] = [];
-      const freshParts: SupplyPlanPart[] = [];
-      for (let index = 0; index < count; index++) {
-        const start = index * CHUNK_ROWS,
-          end = start + CHUNK_ROWS;
-        const part: SupplyPlanPart = {
-          deliveries: deliveries.slice(start, end),
-          damages: plan.damages.slice(start, end),
-          settledPremiums: plan.settledPremiums.slice(start, end),
-          txEntries: plan.txEntries.slice(start, end),
-        };
-        const serialized = BSON.serialize({ result: part });
-        if (receiveFreshParts) freshParts.push(part);
-        const compressed = zstdCompressSync(serialized, {
-          params: { [constants.ZSTD_c_compressionLevel]: -3 },
-        });
-        if (compressed.length > CHUNK_ENCODED_BYTES)
-          throw new Error("Frozen supply settlement chunk exceeds the storage limit");
-        docs.push({
-          _id: `supply-plan:${worldId}:${turn}:${index}`,
-          kind: "turn-value-settlement",
-          phase: CHUNK_PHASE,
-          status: "applied",
-          worldId,
-          turn,
-          currency: "MULTI",
-          legs: [],
-          projections: [],
-          createdAt: now,
-          compressedResult: new Binary(compressed),
-        });
+      if (precomputed && !precomputedRejected) {
+        const applied = await precomputed.applyCash(db);
+        if (applied) {
+          if (precomputed.docs.length)
+            await bankMoneyMovesCollection<StoredPlanPart>(db).insertMany(precomputed.docs, {
+              ordered: false,
+            });
+          if (receiveFreshParts)
+            prepared = { manifest: precomputed.manifest, freshParts: precomputed.freshParts };
+          return precomputed.manifest;
+        }
+        precomputedRejected = true;
       }
-      if (docs.length)
-        await bankMoneyMovesCollection<StoredPlanPart>(db).insertMany(docs, { ordered: false });
-      const manifest: SupplyCashPlanManifest = {
+      const plan = await prepare(db);
+      const { docs, freshParts, manifest } = encodeSupplyPlanParts(
         worldId,
         turn,
-        chunkKeys: docs.map((doc) => doc._id),
-        settledCount: plan.settledCount,
-        totalPremiumAnchor: plan.totalPremiumAnchor,
-        cashClosings: plan.cashClosings,
-      };
+        now,
+        plan,
+        Boolean(receiveFreshParts)
+      );
+      if (docs.length)
+        await bankMoneyMovesCollection<StoredPlanPart>(db).insertMany(docs, { ordered: false });
       if (receiveFreshParts) prepared = { manifest, freshParts };
       return manifest;
     },

@@ -114,7 +114,7 @@ When you found a corporation, you choose between two structures:
 - **Private**: you own 100% of shares. Other players still see the name, headquarters, sectors, shareholder list, credit rating and each sector's profit. Your treasury, income, budgets, dividend rate, share price, and per-sector revenue, margins, workforce and plant output are **not** visible to non-CEO viewers.
 - **Public IPO**: additional shares are offered to the public float at the same per-share price as your founding commitment. The equity market buys what it can fund straight away and places the rest gradually over later turns; the cash reaches your treasury as shares are placed. You keep your founder shares (10,000,000) but your ownership share drops as the new shares are placed.
 
-A single-class float is capped at 49% so a founder keeps majority ownership; dual-class stock (below) allows up to 90%. After founding, a private corporation can also IPO later via the **Go Public** action in the CEO panel, as long as it has no minority shareholders and 96 turns have passed since any earlier privatization. Founding private does not start a cooldown.
+A single-class float is capped at 49% so a founder keeps majority ownership; dual-class stock (below) allows up to 90%. After founding, a private corporation can also IPO later via the **Go Public** action in the CEO panel, as long as it has no minority shareholders and 96 turns have passed since any earlier privatization. If its only non-CEO shareholder is its controlling parent corporation (for example a subsidiary after release), the parent's CEO can approve the listing first from the company's Structure tab; any other minority holder still blocks the listing, and the approval covers only the parent's stake. Founding private does not start a cooldown.
 
 You found a manufacturing corporation with a ₳1,000,000 fee and ₳1,000,000 of capital. You hold 10,000,000 shares at ₳0.10. You go public with a 25% float: the game offers 10,000,000 x 25 / 75 = 3,333,333 new shares, which raise about ₳333,333 for the treasury and leave you with 75% of the company once all of them are placed.
 
@@ -310,6 +310,8 @@ Being big is not a free multiplier. Three charges price size. Sprawl counts the 
 - **Dominance:** under plants, mainly a build-price toll. Above 50% of a state's sector (or 30% of the country's), new capacity costs more, up to 3x at 100% share. The margin penalty of up to -15pp fades under plants, down to a floor set by the world's dominance running cost, and the compliance burden of up to 5% of revenue applies only before plants.
 
 The three margin charges are capped at **7.5 points combined**, scaled down proportionally when they would exceed the cap. A dominant company still pays for its position, but size alone cannot zero out its margin.
+
+The money goes somewhere. Part of management overhead, and everything spent on research and retooling, buys software, consulting, network services and electronics from other companies. Monopoly charges are shared with smaller companies first. What is left, and the dominance running cost, go to the national Treasury.
 
 The other ceiling is legal. Competition law can refer a merger, order a divestiture, or break up a dominant group. A Subsidiary Limits Act caps how many companies one group may run, and a Foreign Investment Act can screen or cap foreign-controlled ownership. The thresholds are in [Bills & Legislation](/wiki/bills-legislation#the-three-economic-laws).
 

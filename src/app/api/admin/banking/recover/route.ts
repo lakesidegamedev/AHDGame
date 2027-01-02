@@ -31,7 +31,9 @@ export async function POST() {
     // Records from the current turn may belong to a pass still running, so
     // the worker only touches earlier turns; an admin run treats "now" as the
     // turn after the current one to include the current turn's leftovers.
-    return NextResponse.json(await recoverBankingSettlements(db, turn + 1));
+    return NextResponse.json(
+      await recoverBankingSettlements(db, turn + 1, undefined, { ignoreBackoff: true })
+    );
   } catch (error) {
     return handleRouteError(error);
   }

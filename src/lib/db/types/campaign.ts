@@ -142,26 +142,6 @@ export interface Campaign {
   totalActionsSpent: number;
 
   /**
-   * Per-turn spend total — $inc'd by every spend write path (upgrade
-   * purchases via `campaignCommands.ts`, maintenance ticks via
-   * `campaignTurn.ts`), then folded into `spendStock` and cleared by the
-   * `campaignSpendReset` turn-phase after each turn's vote accumulation.
-   * Undefined / missing on old rows; degrades to 0 in the aggregation.
-   */
-  spendThisTurn?: number;
-
-  /**
-   * Decaying stock of recent campaign spend — fed only by actual spend
-   * (the reset sweep folds `spendThisTurn` in each turn; hoarded `funds`
-   * never enter). The money driver reads stock plus the live
-   * `spendThisTurn` accumulator. Fades by `SPEND_STOCK_RETENTION` per
-   * turn, dies with the campaign row on election resolution. Undefined
-   * / missing degrades to 0, same absent-means-zero invariant as
-   * `spendThisTurn`.
-   */
-  spendStock?: number;
-
-  /**
    * Hex campaign color ("#3B82F6") used to shade the candidate on primary maps
    * and pages so same-party candidates are distinguishable.
    */

@@ -37,6 +37,7 @@ import {
   sectorPlantCount,
 } from "./plantsPresentation";
 import { plantSizeForSector } from "@/lib/constants/facilityQuantum";
+import { LOGISTICS_MAX_SPRAWL_EFFECT } from "@/lib/constants/corporations";
 import { facilityPlural, facilitySingular } from "@/lib/constants/facilityVocabulary";
 import {
   DenseSection,
@@ -461,6 +462,28 @@ function compactDeltaHint(change: number | undefined) {
   return <span className={signTone(change)}>{signedDeltaText(change)}</span>;
 }
 
+/**
+ * Every logistics benefit (sprawl threshold, sprawl-rate relief,
+ * shipping discount) stops improving at LOGISTICS_MAX_SPRAWL_EFFECT strength,
+ * so the Operations row says when more spending cannot raise any benefit.
+ */
+function logisticsCapHint(change: number | undefined, strength: number | undefined) {
+  const delta = compactDeltaHint(change);
+  const note =
+    (strength ?? 0) >= LOGISTICS_MAX_SPRAWL_EFFECT ? (
+      <span className="text-warning">Benefits maxed at {LOGISTICS_MAX_SPRAWL_EFFECT}</span>
+    ) : (
+      <span>Benefits improve to {LOGISTICS_MAX_SPRAWL_EFFECT}</span>
+    );
+  return delta ? (
+    <>
+      {delta} · {note}
+    </>
+  ) : (
+    note
+  );
+}
+
 function strengthTitle(
   label: string,
   change: number | undefined,
@@ -741,7 +764,10 @@ export default function OverviewTab({
           <KVRow
             label="Logistics"
             value={formatMarketingStrength(corporation.logisticsStrength)}
-            hint={compactDeltaHint(corporation.logisticsStrengthNetChange)}
+            hint={logisticsCapHint(
+              corporation.logisticsStrengthNetChange,
+              corporation.logisticsStrength
+            )}
             title={strengthTitle(
               "Logistics",
               corporation.logisticsStrengthNetChange,

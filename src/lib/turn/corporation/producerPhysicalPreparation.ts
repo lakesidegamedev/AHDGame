@@ -34,6 +34,7 @@ import {
   type CommodityType,
 } from "@/lib/constants/commodities";
 import {
+  buildBudgetCurrencyByCountry,
   cachedCommodityEntries,
   producerCommodity,
   producerRecipeCommodities,
@@ -159,10 +160,6 @@ export type ProducerPhysicalEnv = Pick<
   /** gameConfig.producerOwnSitesFirstStage >= 1: own sites take own output first, nearest first. */
   ownSitesFirst?: boolean;
   electricityNetworkMode?: import("@/lib/electricityNetwork/rules/types").ElectricityNetworkMode;
-  /** Share of unfilled public budget kept per line for next turn (0 = off). */
-  publicCarryShare?: number;
-  /** gameConfig.producerPublicCarryReleaseStage >= 1: release carry over several turns. */
-  publicCarryRelease?: boolean;
   /** gameConfig.wideEconomyStage >= 1: every plant-country state gets a wider-economy buyer. */
   wideEconomyStage?: number;
   /** gameConfig.wideEconomySurplusStage: >= 1 (absent = 1) the buyer grows on oversupplied lanes. */
@@ -180,9 +177,7 @@ export type ProducerPhysicalEnv = Pick<
   wideEconomyPricingStage?: number;
   /** gameConfig.fiscalScaleStage: >= 2 pays public buyers from Treasury cash instead of minting. */
   fiscalScaleStage?: number;
-  /** gameConfig.producerProcurementSpillStage share: leftover public funding paid to households (0 = off). */
-  procurementSpillShare?: number;
-  /** gameConfig.producerWageShareStage target: wage share of value added a plant moves toward (0 or absent = off). */
+  /** gameConfig.producerWageShareTarget while producerLabourWageStage is on: wage share of value added a plant moves toward (0 or absent = off). */
   wageShareTarget?: number;
   /** gameConfig.producerWageShareSurplusCap: largest share of surplus after base wages the raise takes. */
   wageShareSurplusCap?: number;
@@ -272,10 +267,6 @@ export type ProducerPhysicalEnv = Pick<
   salesAdvanceRevenueShare?: number;
   /** gameConfig.producerZombieRestartStage >= 1: idle plants with no sales may run a restart probe. */
   restartProbes?: boolean;
-  /** gameConfig.producerHouseholdIncomeSpendStage >= 1: households spend from income (householdSpendRules). */
-  householdIncomeSpendStage?: number;
-  /** gameConfig.producerHouseholdSavingsDrawShare: share of savings spent a turn (default 0.3). */
-  householdSavingsDrawShare?: number;
   /** gameConfig.producerAskBuyerTieStage >= 1: near-equal-profit asks prefer the price more buyers can pay. */
   askBuyerTieStage?: number;
   /** gameConfig.producerSellerPreferenceStage: >= 1 free-choice orders lean toward cheaper sellers; >= 2 also weighs brand and quality. */
@@ -306,8 +297,6 @@ export type ProducerPhysicalEnv = Pick<
   wholePlants?: boolean;
   /** gameConfig.retailV2Enabled: true activates Retail V2 stock-holding stores (false = off). */
   retailV2Enabled?: boolean;
-  /** gameConfig.pensionSupportGuardEnabled: caps pension-induced spending-support loss at pension received. */
-  pensionSupportGuardEnabled?: boolean;
   conglomerateScopeStage?: number;
   /** Last settled funded producer turn when missed turns leave it behind the previous turn. */
   producerOpeningTurn?: number;
@@ -344,6 +333,8 @@ export type ProducerPhysicalEnv = Pick<
       Pick<
         CorporationLookups,
         | "exchangeRatesByCurrency"
+        | "federalBudgets"
+        | "preset"
         | "econWorkerScaleByCountry"
         | "conglomerateScopeByCorpId"
         | "marketShareBySectorId"
@@ -529,12 +520,14 @@ type StatePrepMeta = {
 /** Recipe and quote caches use one turn's rules and market inputs. */
 export function createProducerPhysicalScratch(
   policyByCountry?: ProducerPhysicalEnv["lookups"]["automationPolicyByCountry"],
-  payrollRates?: ReturnType<typeof createSectorPayrollRates>
+  payrollRates?: ReturnType<typeof createSectorPayrollRates>,
+  budgetCurrencyByCountry?: ReadonlyMap<string, CurrencyCode>
 ) {
   return {
     strategyRatesCache: new Map<string, Map<string, ReturnType<typeof prepareStrategyRecipe>>>(),
     stateMarkets: new Map<string, Map<string, LocationMarket>>(),
     payrollRates,
+    budgetCurrencyByCountry,
     rateEntriesCache: new WeakMap<object, [string, number][]>(),
     walletRecipients: new Map<
       string,
@@ -590,7 +583,15 @@ export function prepareProducerPhysicalSector(input: {
     env.producerOpeningTurn ??
     currentTurn - 1;
   const countryId = sector.countryId ?? corp.countryId;
-  const currency = resolveSectorHostCurrencyCode(sector, corp);
+  const budgetCurrencyByCountry =
+    scratch?.budgetCurrencyByCountry ?? buildBudgetCurrencyByCountry(lookups.federalBudgets);
+  if (scratch && !scratch.budgetCurrencyByCountry) {
+    scratch.budgetCurrencyByCountry = budgetCurrencyByCountry;
+  }
+  const currency = resolveSectorHostCurrencyCode(sector, corp, {
+    preset: lookups.preset,
+    budgetCurrencyByCountry,
+  });
   if (!countryId || !currency) throw new Error("Producer location requires a reconciled currency");
   if (!Number.isFinite(input.inputPriceHeadroom) || input.inputPriceHeadroom <= 0)
     throw new Error("Invalid producer input price headroom");
@@ -1046,8 +1047,10 @@ export function prepareProducerPhysicalSector(input: {
     const last = sector.producerSettlement;
     if (last && last.turn === openingTurn) {
       const pnl = sector.plantsPnl;
-      const rawHostRate = lookups.exchangeRatesByCurrency?.get(currency) ?? 1;
-      const hostRate = Number.isFinite(rawHostRate) && rawHostRate > 0 ? rawHostRate : 1;
+      const hostRate = lookups.exchangeRatesByCurrency?.get(currency);
+      if (hostRate == null || !Number.isFinite(hostRate) || hostRate <= 0) {
+        throw new Error(`Missing valid FX rate for producer host currency ${currency}`);
+      }
       const dailyToAnchorTurn = 1 / (TURNS_PER_DAY * hostRate);
       let extraFixedCost = 0;
       if (pnl && pnl.source === "funded" && pnl.turn === openingTurn) {
@@ -1374,9 +1377,7 @@ export function prepareProducerPhysicalSector(input: {
     !stateOwned && runningFraction > 0 ? stateMeta.smallMarketDiscount : 0;
   // Apply monopoly scale savings (natural monopolies) or X-inefficiency bloat
   // (uncontested monopolies with low R&D) to live running costs.
-  const rawMarketSharePct = !stateOwned
-    ? lookups.marketShareBySectorId?.get(sector._id.toString())
-    : undefined;
+  const rawMarketSharePct = !stateOwned ? lookups.marketShareBySectorId?.get(sectorId) : undefined;
   const primaryOutputCommodity = plan.outputs[0]?.commodity;
   const monopolyCostMultiplier =
     typeof rawMarketSharePct === "number" &&

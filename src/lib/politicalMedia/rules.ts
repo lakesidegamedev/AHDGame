@@ -14,6 +14,8 @@ export interface PoliticalAdOrderDemand {
    * Presidential Media Spending can buy nationally. Character ads stay in their target state.
    */
   countryWide?: boolean;
+  /** The effect already landed, so unfilled spend goes to the fallback fund, not the buyer. */
+  noRefund?: boolean;
 }
 
 export interface PoliticalAdSellerOffer {
@@ -182,7 +184,8 @@ export function allocatePoliticalAdOrders(
   orders: readonly PoliticalAdOrderDemand[],
   sellers: readonly PoliticalAdSellerOffer[],
   statesWithOutlets: ReadonlySet<string> = new Set(),
-  fallbackEligibleStates: ReadonlySet<string> = new Set()
+  fallbackEligibleStates: ReadonlySet<string> = new Set(),
+  fallbackCountries: ReadonlySet<string> = new Set()
 ): PoliticalAdOrderAllocation[] {
   const states: OrderBalance[] = [...orders]
     .sort((a, b) => a.createdTurn - b.createdTurn || compareText(a.orderId, b.orderId))
@@ -262,6 +265,11 @@ export function allocatePoliticalAdOrders(
       fallbackAnchor = entry.remainingAnchor * POLITICAL_MEDIA_NO_OUTLET_FALLBACK_SHARE;
       entry.deliveredAnchor += fallbackAnchor;
       entry.remainingAnchor = Math.max(0, entry.remainingAnchor - fallbackAnchor);
+    }
+    if (order.noRefund && fallbackCountries.has(order.countryId)) {
+      fallbackAnchor += entry.remainingAnchor;
+      entry.deliveredAnchor += entry.remainingAnchor;
+      entry.remainingAnchor = 0;
     }
 
     return {

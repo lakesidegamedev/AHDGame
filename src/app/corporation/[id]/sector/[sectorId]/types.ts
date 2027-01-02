@@ -836,7 +836,13 @@ export interface PlantsData {
   retoolHint?: RetoolHint | null;
   currentTurn: number;
   activeCapacityPercent?: number;
-  operatingLimit?: { billId?: string; percent: number; expiresTurn: number };
+  operatingLimit?: {
+    billId?: string;
+    /** Full sanctions between the owner's country and the host, rather than a law or licence. */
+    sanctions?: boolean;
+    percent: number;
+    expiresTurn: number;
+  };
   capacityRecovery?: { coldUpkeepFraction: number; coldUpkeepDailyAnchor: number };
   /** Names the missing input when no investment forecast could be built. */
   investmentWithheld?: import("@/lib/corporations/investment/rules").InvestmentWithheldReason;
@@ -936,6 +942,8 @@ export interface PlantsData {
     revenueEffects?: { key: string; label: string; anchor: number }[];
     /** Funded turn: government subsidy paid beside profit, ₳ per day. */
     subsidyReceivedAnchor?: number;
+    /** Funded turn: share of the monopoly charge paid to this smaller rival, ₳ per day. */
+    rivalPayoutAnchor?: number;
     internalSupplyChargeAnchor?: number;
     /** Funded turn: intra-group rebate returned by this seller sector, ₳ per day. */
     groupSupplyRebatePaidAnchor?: number;

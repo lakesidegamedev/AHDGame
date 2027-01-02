@@ -309,6 +309,8 @@ export interface CorporationDetail {
   managementOverheadPp?: number;
   /** Size-weighted site slots sprawl was charged on last turn. */
   sprawlSlots?: number;
+  /** How far research money goes thanks to home-country science; 1 means no bonus. */
+  researchClimateFactor?: number;
   /** Industries with at least one site that is not cold-stowed. */
   activeIndustryCount?: number;
   /** This world gives single-industry corporations a running cost credit. */
@@ -509,6 +511,18 @@ export interface CorporationDetail {
     name: string;
     ownershipPct: number;
   } | null;
+  /**
+   * Parent-consent path for this private corporation's IPO. Present only when
+   * the controlling parent is its sole non-CEO shareholder.
+   */
+  listingParentApproval?: {
+    /** A valid approval from the parent's current CEO is recorded. */
+    approved: boolean;
+    /** Turn the current approval was recorded, when approved. */
+    approvedAtTurn?: number;
+    /** Viewer is the controlling parent's CEO and can approve or withdraw it. */
+    canApprove: boolean;
+  } | null;
   /** Corps this corporation controls (>50% corporate stake) */
   subsidiaries?: Array<{
     _id: string;
@@ -565,6 +579,25 @@ export interface CorporationDetail {
   spinOffCooldownTurnsRemaining?: number;
   /** Active parent-set dividend floor (percent), honored while the setter still controls >50%. */
   parentDividendFloorPct?: number;
+  /**
+   * Parent-set automatic funding rule, applied once per turn while the
+   * setter still controls >50%. Serialized for the client: ids and dates
+   * arrive as strings.
+   */
+  parentAutoFund?: {
+    setByCorpId?: string;
+    enabled: boolean;
+    mode: "fixed" | "profitShare";
+    fixedAmount?: number;
+    profitSharePct?: number;
+    keepOutOfDebt?: boolean;
+    lastApplied?: {
+      turn: number;
+      amountParent: number;
+      amountSubsidiary: number;
+      at: string;
+    };
+  };
 }
 
 export interface MyShareOrder {
@@ -841,6 +874,8 @@ export interface Financials {
   subsidyBenefit: number;
   /** Government subsidy paid to the company on funded sectors. Not sales revenue. */
   subsidyReceived?: number;
+  /** Share of the monopoly charge paid to the company as a smaller rival. Not sales revenue. */
+  rivalPayout?: number;
   /** Named revenue effects that applied on funded sectors, already inside gross revenue. */
   revenueEffects?: { key: string; label: string; amount: number }[];
   /** State dominance cost on funded sectors, already inside sector maintenance. */
@@ -1120,6 +1155,8 @@ export interface BalanceSheet {
     }>;
     totalPortfolioValue: number;
     heldBonds: HeldBondSummary[];
+    /** Paid into plants that are not finished yet. */
+    constructionInProgressValue?: number;
     techAssetValue: number;
     totalAssets: number;
   };

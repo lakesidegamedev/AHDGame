@@ -39,6 +39,7 @@ import { primaryMetricById } from "./catalog";
 import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
 import type { ResetMetricSnapshot } from "./rules/snapshot";
 import type { MetricOwnerTurnReadingsByBoard } from "./refreshTurn";
+import { addConditionPressure } from "./rules/policyPressure";
 import { loadMetricLawDelivery } from "./loadLawDelivery";
 import { householdPublication, HOUSEHOLD_PUBLICATION_IDS } from "./rules/householdPublication";
 import { housingPublication, HOUSING_PUBLICATION_IDS } from "./rules/housingPublication";
@@ -937,12 +938,12 @@ export async function collectResetMetricOwnerReadings(
       for (const [id, points] of Object.entries(
         marketServicePressure(serviceMarkets, regions, turn, board.scope === "national")
       ))
-        pressure[id] = Math.max(-1.2, Math.min(1.2, (pressure[id] ?? 0) + points));
+        pressure[id] = addConditionPressure(pressure[id], points);
       // T-1 published conditions break same-turn circular feedback. Current law
       // settlement remains T; measured owners above are never overwritten.
       if (board.scope === "regional")
         for (const [id, points] of Object.entries(gameplayMetricPressure(board, scoreYear)))
-          pressure[id] = Math.max(-1.2, Math.min(1.2, (pressure[id] ?? 0) + points));
+          pressure[id] = addConditionPressure(pressure[id], points);
       for (const id of dueIds) {
         if (updates[id] || FAIL_CLOSED_OWNER_IDS.has(id)) continue;
         const prior = board.observations[id];

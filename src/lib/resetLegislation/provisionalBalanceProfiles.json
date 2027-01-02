@@ -4,7 +4,7 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.00012,
     "allocationFactors": [2.5, 1.15, 1.35, 0.72, 0.48],
-    "primaryResponse": [0.72, 0.49, 0.53, 0.43, 0.27],
+    "primaryResponse": [0.78, 0.65, 0.53, 0.4, 0.27],
     "secondaryResponseFactors": [0.9, 0.7, 0.8, 0.65, 0.4],
     "responseMeaning": "illustrative normalized response, not approved game balance"
   },
@@ -15,14 +15,17 @@
     "allocationFactors": [1.3, 1.1, 1, 0.88, 0.75],
     "primaryResponse": [0.74, 0.46, 0.42, 0.33, 0.16],
     "secondaryResponseFactors": [0.85, 0.8, 0.65, 0.55, 0.3],
-    "responseMeaning": "illustrative normalized response, not approved game balance"
+    "responseMeaning": "illustrative normalized response, not approved game balance",
+    "linkedResponses": {
+      "42": [0.74, 0.48, 0.41, 0.33, 0.16]
+    }
   },
   {
     "familyId": "L03",
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.00015,
     "allocationFactors": [2.8, 1.35, 1.05, 0.72, 0.5],
-    "primaryResponse": [0.48, 0.37, 0.5, 0.54, 0.65],
+    "primaryResponse": [0.34, 0.44, 0.54, 0.64, 0.74],
     "secondaryResponseFactors": [0.8, 0.7, 0.75, 0.65, 0.55],
     "responseMeaning": "illustrative normalized response, not approved game balance"
   },
@@ -31,25 +34,31 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.0005,
     "allocationFactors": [1.8, 1, 1.2, 0.65, 0.34],
-    "primaryResponse": [0.12, 0.26, 0.39, 0.5, 0.46],
+    "primaryResponse": [0.14, 0.25, 0.36, 0.47, 0.58],
     "secondaryResponseFactors": [0.95, 0.8, 0.75, 0.6, 0.4],
-    "responseMeaning": "illustrative normalized response, not approved game balance"
+    "responseMeaning": "illustrative normalized response, not approved game balance",
+    "linkedResponses": {
+      "04": [0.72, 0.58, 0.46, 0.34, 0.22]
+    }
   },
   {
     "familyId": "L05",
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.00035,
     "allocationFactors": [2.2, 1.2, 1, 0.65, 0.3],
-    "primaryResponse": [0.38, 0.29, 0.47, 0.59, 0.5],
+    "primaryResponse": [0.28, 0.38, 0.48, 0.58, 0.68],
     "secondaryResponseFactors": [0.75, 0.8, 0.8, 0.75, 0.55],
-    "responseMeaning": "illustrative normalized response, not approved game balance"
+    "responseMeaning": "illustrative normalized response, not approved game balance",
+    "linkedResponses": {
+      "04": [0.66, 0.56, 0.48, 0.4, 0.3]
+    }
   },
   {
     "familyId": "L06",
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.0008,
     "allocationFactors": [3.3, 1.55, 1.18, 0.7, 0.48],
-    "primaryResponse": [0.76, 0.5, 0.49, 0.4, 0.31],
+    "primaryResponse": [0.76, 0.52, 0.46, 0.4, 0.31],
     "secondaryResponseFactors": [0.8, 0.75, 0.85, 0.75, 0.55],
     "responseMeaning": "illustrative normalized response, not approved game balance"
   },
@@ -69,7 +78,10 @@
     "allocationFactors": [1.4, 1.1, 1, 0.9, 0.8],
     "primaryResponse": [0.19, 0.3, 0.43, 0.64, 0.76],
     "secondaryResponseFactors": [0.9, 0.85, 0.75, 0.65, 0.5],
-    "responseMeaning": "illustrative normalized response, not approved game balance"
+    "responseMeaning": "illustrative normalized response, not approved game balance",
+    "linkedResponses": {
+      "47": [0.19, 0.3, 0.43, 0.64, 0.76]
+    }
   },
   {
     "familyId": "L09",
@@ -94,7 +106,7 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.001,
     "allocationFactors": [2.65, 1.25, 1.05, 0.68, 0.37],
-    "primaryResponse": [0.66, 0.56, 0.48, 0.53, 0.38],
+    "primaryResponse": [0.74, 0.65, 0.56, 0.47, 0.38],
     "secondaryResponseFactors": [0.9, 0.79, 0.8, 0.65, 0.45],
     "responseMeaning": "illustrative normalized response, not approved game balance"
   },
@@ -103,7 +115,7 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.00045,
     "allocationFactors": [2.1, 1.1, 0.95, 0.62, 0.28],
-    "primaryResponse": [0.62, 0.49, 0.55, 0.44, 0.29],
+    "primaryResponse": [0.69, 0.59, 0.49, 0.39, 0.29],
     "secondaryResponseFactors": [0.8, 0.85, 0.7, 0.55, 0.3],
     "responseMeaning": "illustrative normalized response, not approved game balance"
   },
@@ -112,7 +124,7 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.0008,
     "allocationFactors": [2.85, 1.4, 1.13, 0.73, 0.35],
-    "primaryResponse": [0.79, 0.66, 0.57, 0.61, 0.38],
+    "primaryResponse": [0.82, 0.71, 0.6, 0.49, 0.38],
     "secondaryResponseFactors": [0.72, 0.76, 0.8, 0.72, 0.45],
     "responseMeaning": "illustrative normalized response, not approved game balance"
   },
@@ -121,7 +133,7 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.0011,
     "allocationFactors": [3, 1.35, 1.05, 0.7, 0.42],
-    "primaryResponse": [0.8, 0.54, 0.56, 0.45, 0.26],
+    "primaryResponse": [0.8, 0.66, 0.53, 0.39, 0.26],
     "secondaryResponseFactors": [0.8, 0.85, 0.7, 0.6, 0.4],
     "responseMeaning": "illustrative normalized response, not approved game balance"
   },
@@ -130,7 +142,7 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.0009,
     "allocationFactors": [2.9, 1.45, 1.2, 0.83, 0.57],
-    "primaryResponse": [0.79, 0.65, 0.58, 0.54, 0.46],
+    "primaryResponse": [0.79, 0.65, 0.59, 0.53, 0.46],
     "secondaryResponseFactors": [0.65, 0.69, 0.8, 0.7, 0.55],
     "responseMeaning": "illustrative normalized response, not approved game balance"
   },
@@ -148,7 +160,7 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.001,
     "allocationFactors": [2.7, 1.4, 1.05, 0.64, 0.36],
-    "primaryResponse": [0.83, 0.58, 0.53, 0.47, 0.29],
+    "primaryResponse": [0.83, 0.59, 0.53, 0.47, 0.29],
     "secondaryResponseFactors": [0.75, 0.75, 0.85, 0.65, 0.42],
     "responseMeaning": "illustrative normalized response, not approved game balance"
   },
@@ -157,7 +169,7 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.0014,
     "allocationFactors": [3.2, 1.5, 1.18, 0.83, 0.55],
-    "primaryResponse": [0.82, 0.64, 0.55, 0.62, 0.39],
+    "primaryResponse": [0.83, 0.72, 0.61, 0.5, 0.39],
     "secondaryResponseFactors": [0.82, 0.82, 0.75, 0.65, 0.5],
     "responseMeaning": "illustrative normalized response, not approved game balance"
   },
@@ -193,7 +205,7 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.0016,
     "allocationFactors": [3.2, 1.65, 1.05, 0.58, 0.24],
-    "primaryResponse": [0.67, 0.66, 0.58, 0.72, 0.92],
+    "primaryResponse": [0.52, 0.62, 0.72, 0.82, 0.92],
     "secondaryResponseFactors": [0.55, 0.62, 0.72, 0.75, 0.7],
     "responseMeaning": "illustrative normalized response, not approved game balance"
   },
@@ -238,7 +250,7 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.0007,
     "allocationFactors": [3.15, 1.5, 1.12, 0.7, 0.3],
-    "primaryResponse": [0.91, 0.65, 0.62, 0.5, 0.28],
+    "primaryResponse": [0.91, 0.66, 0.6, 0.5, 0.28],
     "secondaryResponseFactors": [0.8, 0.85, 0.75, 0.62, 0.35],
     "responseMeaning": "illustrative normalized response, not approved game balance"
   },
@@ -247,7 +259,7 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.0009,
     "allocationFactors": [3.2, 1.47, 1.12, 0.69, 0.44],
-    "primaryResponse": [0.91, 0.65, 0.61, 0.52, 0.32],
+    "primaryResponse": [0.91, 0.66, 0.6, 0.52, 0.32],
     "secondaryResponseFactors": [0.85, 0.8, 0.8, 0.65, 0.38],
     "responseMeaning": "illustrative normalized response, not approved game balance"
   },
@@ -265,7 +277,7 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.0012,
     "allocationFactors": [3, 1.4, 1.12, 0.62, 0.35],
-    "primaryResponse": [0.7, 0.5, 0.67, 0.73, 0.89],
+    "primaryResponse": [0.49, 0.59, 0.69, 0.79, 0.89],
     "secondaryResponseFactors": [0.7, 0.68, 0.75, 0.55, 0.25],
     "responseMeaning": "illustrative normalized response, not approved game balance"
   },
@@ -274,7 +286,7 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.00055,
     "allocationFactors": [2.65, 1.36, 1.1, 0.68, 0.42],
-    "primaryResponse": [0.88, 0.63, 0.59, 0.51, 0.39],
+    "primaryResponse": [0.88, 0.64, 0.58, 0.51, 0.39],
     "secondaryResponseFactors": [0.75, 0.75, 0.78, 0.65, 0.48],
     "responseMeaning": "illustrative normalized response, not approved game balance"
   },
@@ -283,7 +295,7 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.001,
     "allocationFactors": [3.25, 1.6, 1.15, 0.72, 0.4],
-    "primaryResponse": [0.92, 0.66, 0.64, 0.53, 0.26],
+    "primaryResponse": [0.92, 0.68, 0.62, 0.53, 0.26],
     "secondaryResponseFactors": [0.85, 0.78, 0.75, 0.65, 0.3],
     "responseMeaning": "illustrative normalized response, not approved game balance"
   },
@@ -292,7 +304,7 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.00045,
     "allocationFactors": [2.9, 1.38, 1.05, 0.69, 0.44],
-    "primaryResponse": [0.89, 0.58, 0.57, 0.49, 0.35],
+    "primaryResponse": [0.89, 0.61, 0.55, 0.49, 0.35],
     "secondaryResponseFactors": [0.7, 0.7, 0.78, 0.6, 0.45],
     "responseMeaning": "illustrative normalized response, not approved game balance"
   },
@@ -301,7 +313,7 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.00085,
     "allocationFactors": [2.8, 1.4, 1.15, 0.8, 0.58],
-    "primaryResponse": [0.82, 0.7, 0.62, 0.72, 0.78],
+    "primaryResponse": [0.82, 0.73, 0.64, 0.55, 0.46],
     "secondaryResponseFactors": [0.8, 0.82, 0.75, 0.65, 0.48],
     "responseMeaning": "illustrative normalized response, not approved game balance"
   },
@@ -319,7 +331,7 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.00055,
     "allocationFactors": [2.8, 1.43, 1.13, 0.7, 0.4],
-    "primaryResponse": [0.85, 0.62, 0.61, 0.49, 0.32],
+    "primaryResponse": [0.85, 0.64, 0.58, 0.49, 0.32],
     "secondaryResponseFactors": [0.7, 0.7, 0.8, 0.7, 0.45],
     "responseMeaning": "illustrative normalized response, not approved game balance"
   },
@@ -328,7 +340,7 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.00014,
     "allocationFactors": [2.15, 1.42, 1, 0.86, 1.2],
-    "primaryResponse": [0.35, 0.45, 0.5, 0.65, 0.8],
+    "primaryResponse": [0.35, 0.44, 0.5, 0.65, 0.8],
     "secondaryResponseFactors": [0.65, 0.72, 0.8, 0.73, 0.58],
     "responseMeaning": "legal access only; safety and health outcomes unscored"
   },
@@ -337,7 +349,7 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.0008,
     "allocationFactors": [3.1, 1.42, 1.14, 0.7, 0.36],
-    "primaryResponse": [0.9, 0.62, 0.65, 0.47, 0.35],
+    "primaryResponse": [0.9, 0.76, 0.62, 0.48, 0.35],
     "secondaryResponseFactors": [0.8, 0.82, 0.75, 0.6, 0.35],
     "responseMeaning": "illustrative normalized response, not approved game balance"
   },
@@ -391,7 +403,7 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.00055,
     "allocationFactors": [2.7, 1.43, 1.15, 0.67, 0.33],
-    "primaryResponse": [0.83, 0.61, 0.59, 0.46, 0.24],
+    "primaryResponse": [0.83, 0.63, 0.57, 0.46, 0.24],
     "secondaryResponseFactors": [0.78, 0.8, 0.75, 0.65, 0.35],
     "responseMeaning": "illustrative normalized response, not approved game balance"
   },
@@ -409,7 +421,7 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.001,
     "allocationFactors": [3.2, 1.57, 1.18, 0.68, 0.41],
-    "primaryResponse": [0.36, 0.34, 0.28, 0.2, 0.13],
+    "primaryResponse": [0.4, 0.34, 0.28, 0.2, 0.13],
     "secondaryResponseFactors": [0.8, 0.82, 0.78, 0.65, 0.4],
     "responseMeaning": "illustrative normalized response, not approved game balance"
   },
@@ -420,7 +432,10 @@
     "allocationFactors": [2.6, 1.31, 1.12, 0.7, 0.43],
     "primaryResponse": [0.78, 0.7, 0.62, 0.48, 0.31],
     "secondaryResponseFactors": [0.75, 0.8, 0.85, 0.68, 0.45],
-    "responseMeaning": "illustrative normalized response, not approved game balance"
+    "responseMeaning": "illustrative normalized response, not approved game balance",
+    "linkedResponses": {
+      "44": [0.78, 0.7, 0.62, 0.48, 0.31]
+    }
   },
   {
     "familyId": "L44",
@@ -490,7 +505,7 @@
     "status": "provisional-design-only",
     "baseCostFractionOfGdp": 0.0025,
     "allocationFactors": [0.5, 0.8, 1, 1.5, 2.2],
-    "primaryResponse": [0.55, 0.58, 0.55, 0.6, 0.62],
+    "primaryResponse": [0.4, 0.48, 0.55, 0.62, 0.7],
     "secondaryResponseFactors": [0.7, 0.7, 0.7, 0.65, 0.55],
     "responseMeaning": "funds the public-safety account; disaster-resilience response is illustrative, not approved game balance"
   },

@@ -245,6 +245,33 @@ describe("DefenceContractsTab", () => {
     expect(screen.getByText("Terminated")).toBeTruthy();
   });
 
+  it("shows charged late fees on an active order stalled after switching products", () => {
+    setup({
+      defence: defence({
+        contracts: [
+          contract({
+            status: "active",
+            projectedLotsPerTurn: 0,
+            dueTurn: 10,
+            carryReason: "retooled_off_component",
+            carryReasonText:
+              "This plant switched to a different product line and no longer builds the contracted item, so nothing shipped. Past the deadline, late fees accrue each turn up to the contract cap.",
+            lateFee: 4_000,
+            lateFeePaid: true,
+            deadlineForecast: { projectedTurn: null, lateTurns: 0, lateFee: 0 },
+          }),
+        ],
+      }),
+    });
+    expect(screen.getByText("Wrong product")).toBeTruthy();
+    expect(screen.getByText("plant switched lines")).toBeTruthy();
+    expect(screen.getByText("charged while stalled")).toBeTruthy();
+    expect(screen.getByText("$4,000")).toBeTruthy();
+    expect(
+      screen.getByText(/\$4,000 in late fees has been charged because this plant switched off/)
+    ).toBeTruthy();
+  });
+
   it("warns a pending offer would land late before it is accepted", () => {
     setup({
       defence: defence({

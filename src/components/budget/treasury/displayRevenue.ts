@@ -6,6 +6,7 @@ const DIAGNOSTIC_FIELDS = new Set<keyof FederalRevenue>([
   "taxLikeRevenueAfterCap",
   "revenueCapReduction",
   "automationLevy",
+  "monopolyCharge",
 ]);
 
 const NON_TAX_FIELDS = new Set<keyof FederalRevenue>(["healthcareIncome", "other"]);

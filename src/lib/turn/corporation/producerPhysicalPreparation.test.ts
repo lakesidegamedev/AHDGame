@@ -2,6 +2,7 @@ import { getSectorLaborShare } from "@/lib/labour/laborCost";
 import { COLD_CAPACITY_UPKEEP_FRACTION } from "@/lib/corporations/investment/rules";
 import { describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
+import type { CurrencyCode } from "@/lib/constants/currencies";
 import type { CorporateSector } from "@/lib/db/types";
 import {
   COMMODITY_BASE_PRICES,
@@ -406,7 +407,8 @@ describe("physical producer preparation", () => {
   });
 
   it("prices a cost-plus sector off last run's unit cost", () => {
-    const { input, sector } = fixture();
+    const { input, env, sector } = fixture();
+    env.lookups.exchangeRatesByCurrency = new Map([["USD", 1]]);
     const auto = prepareProducerPhysicalSector(input).prepared.plan;
     expect(auto.outputs.every((o) => o.policy.kind === "automatic")).toBe(true);
     Object.assign(sector, { pricingMode: "costPlus", pricingPosture: 0.1 });
@@ -1574,6 +1576,33 @@ describe("physical producer preparation", () => {
     expect(original.quotes.has(gasVariant)).toBe(true);
     expect(original.quotes.get(gasVariant)).not.toBe(additional.quotes.get(gasVariant));
     expect(recipes.size).toBe(3);
+  });
+
+  it("caches budgetCurrencyByCountry on scratch and honors a prebuilt map", () => {
+    const { input, env } = fixture();
+    env.lookups.federalBudgets = [
+      { countryId: "US", currencyCode: "USD" },
+      { countryId: "DE", currencyCode: "EUR" },
+      { countryId: "NO_CODE" },
+    ] as typeof env.lookups.federalBudgets;
+    const scratch = createProducerPhysicalScratch();
+    prepareProducerPhysicalSector({ ...input, scratch });
+    const cached = scratch.budgetCurrencyByCountry;
+    expect(cached).toBeDefined();
+    expect(cached?.get("US")).toBe("USD");
+    expect(cached?.get("DE")).toBe("EUR");
+    expect(cached?.has("NO_CODE")).toBe(false);
+
+    // Second call reuses the exact cached map instance without rebuilding.
+    prepareProducerPhysicalSector({ ...input, scratch });
+    expect(scratch.budgetCurrencyByCountry).toBe(cached);
+
+    // Prebuilt map passed to createProducerPhysicalScratch is preserved as-is.
+    const prebuilt = new Map<string, CurrencyCode>([["US", "USD"]]);
+    const withPrebuilt = createProducerPhysicalScratch(undefined, undefined, prebuilt);
+    expect(withPrebuilt.budgetCurrencyByCountry).toBe(prebuilt);
+    prepareProducerPhysicalSector({ ...input, scratch: withPrebuilt });
+    expect(withPrebuilt.budgetCurrencyByCountry).toBe(prebuilt);
   });
 
   it("requires actual resource and unit-basis reconciliation instead of granting output", () => {

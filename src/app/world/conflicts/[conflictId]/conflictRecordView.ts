@@ -1,7 +1,7 @@
 import { marinesSustained } from "@/lib/navair/frontSupport";
 import type { PeaceOfferDoc } from "@/lib/db/types/peaceOffer";
 import type { PeaceTerm } from "@/lib/military/peaceTerm";
-import type { FrontSupport } from "@/lib/navair/types";
+import type { FrontSupport, NavairEngagementKind } from "@/lib/navair/types";
 import type { MilitaryUnit } from "@/lib/db/types/militaryUnit";
 import type { BattleReportDoc } from "@/lib/db/types/battleReport";
 import type { BattleDeclarationStatus } from "@/lib/db/types/battleDeclaration";
@@ -102,6 +102,7 @@ export interface RecordExtras {
    * baseline every recovery figure here is quoted against.
    */
   arsenalSuppression?: number;
+  readinessLawShift?: number;
   /** `command` only — the viewer's live forces at this front. */
   ownForces?: ForceRow[];
   /** `command` only — a coarse read of the opposing force, never a number. */
@@ -138,6 +139,7 @@ export interface NavalAirPanel {
 /** One surface action, as the record states it. */
 export interface NavalActionRow {
   turn: number;
+  kind?: NavairEngagementKind;
   regionName: string;
   winner: string;
   marginPct: number;
@@ -230,11 +232,14 @@ export function recoveringCount(
   units: Pick<MilitaryUnit, "readiness" | "posture">[],
   arrearsRatio = 0,
   readinessTier?: string | null,
-  arsenalSuppression = 0
+  arsenalSuppression = 0,
+  /** Points the owning country's armed-forces law moves the baseline. */
+  lawShift = 0
 ): number {
   return units.filter(
     (u) =>
-      u.readiness < readinessBaselineOf(u.posture, arrearsRatio, readinessTier, arsenalSuppression)
+      u.readiness <
+      readinessBaselineOf(u.posture, arrearsRatio, readinessTier, arsenalSuppression, lawShift)
   ).length;
 }
 
@@ -250,13 +255,17 @@ export function forceReadiness(
   /** The owning country's department-wide readiness tier, which scales the same baseline. */
   readinessTier?: string | null,
   /** The owning country's unmet materiel reserve share, which suppresses it too. */
-  arsenalSuppression = 0
+  arsenalSuppression = 0,
+  /** Points the owning country's armed-forces law moves the baseline. */
+  lawShift = 0
 ): { readiness: number; recovery: { perTurn: number; turnsToFull: number } | null } | null {
   if (units.length === 0) return null;
   const readiness = Math.round(units.reduce((s, u) => s + u.readiness, 0) / units.length);
   const target = Math.round(
     units.reduce(
-      (s, u) => s + readinessBaselineOf(u.posture, arrearsRatio, readinessTier, arsenalSuppression),
+      (s, u) =>
+        s +
+        readinessBaselineOf(u.posture, arrearsRatio, readinessTier, arsenalSuppression, lawShift),
       0
     ) / units.length
   );

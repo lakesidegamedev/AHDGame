@@ -13,6 +13,7 @@ import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { currentSovereignCreditRating } from "@/lib/budget/rules/sovereignRate";
 import { sovereignCreditSpreadPp } from "@/lib/bonds/rules/sovereignCreditSpread";
+import { lawLever } from "@/lib/resetLegislation/rules/lawLevers";
 import {
   sumOutstandingSovereignPrincipal,
   sovereignDebtTerms,
@@ -144,7 +145,8 @@ export async function reconcileSovereignDebt(
           primeRate,
           maturityTurns,
           credibilitySpreadPp + democraticSpreadPp,
-          sovereignCreditSpreadPp(currentSovereignCreditRating(budget, turn))
+          sovereignCreditSpreadPp(currentSovereignCreditRating(budget, turn)),
+          lawLever(budget.lawLevers, "bondSpreadPp")
         );
         const annualCouponCost = (couponRate / 100) * trancheAmount;
 

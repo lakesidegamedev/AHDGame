@@ -55,7 +55,11 @@ import {
   isCorporateBond,
   issueScheduledSovereignBondSeries,
 } from "@/lib/bonds/sovereign";
-import { settleSovereignBondMaturityBond } from "@/lib/bonds/sovereignMaturityBond";
+import {
+  prefetchSovereignCountryMaturityState,
+  settleSovereignBondMaturityBond,
+  type SovereignCountryMaturityPrefetch,
+} from "@/lib/bonds/sovereignMaturityBond";
 import { callExcessCashSovereignBonds } from "@/lib/bonds/sovereignEarlyCall";
 import {
   settleFundedSovereignMaturityWaves,
@@ -105,7 +109,7 @@ import { processBondMarketPoolTurn } from "@/lib/bonds/marketPoolTurn";
 import { placeUnsoldBondUnits, settlePlacementProceeds } from "@/lib/bonds/primaryMarket";
 import { readCapturedSovereignIssuance } from "./bondTurnIssuance";
 import { payNppBondReturns, type NppBondReturns } from "./nppBondCash";
-import { KeyedQueue, interleaveByKey, runInLanes } from "@/lib/turn/settlementLanes";
+import { KeyedQueue, runInLanes } from "@/lib/turn/settlementLanes";
 import type { BondTurnResult, SovereignMaturityPlan } from "./bondTurnTypes";
 import { accrueBondCoupons, bankPropBookCouponCashOps } from "./bondTurnCoupons";
 import { resolveBondMaturitiesAndDefaults, payMaturedBonds } from "./bondTurnMaturities";
@@ -116,6 +120,7 @@ import { getCharactersCollection } from "@/lib/db/collections/characters";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { buildPrimeRateByCountry } from "@/lib/centralBank/helpers";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
+import { newScandal } from "@/lib/corporations/board/scandals";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { indexFundsCollection } from "@/lib/db/repositories/indexFunds";
 import type { Document } from "mongodb";
@@ -463,7 +468,10 @@ async function processBondTurnInScope(
   const faceDue = config?.treasuryCashLedgerEnabled
     ? upcomingSovereignFace(activeBonds, turn + SOVEREIGN_ISSUANCE_INTERVAL_TURNS)
     : undefined;
-  const placementWork = placeUnsoldBondUnits(db, turn, now, faceDue);
+  const placementStartedAt = performance.now();
+  const placementWork = placeUnsoldBondUnits(db, turn, now, faceDue).finally(() => {
+    recordPhaseSubstep("load.placeUnsold.work", performance.now() - placementStartedAt);
+  });
   const maturityInputs = Promise.all([
     loadSovereignMaturityWave(db, dueSovereignBonds, placementWork, resetTreasuryTargets, faceDue),
     dueSovereignBonds.length > 0
@@ -471,19 +479,20 @@ async function processBondTurnInScope(
       : new Map<string, number>(),
   ]);
   void maturityInputs.catch(() => undefined);
-  const [corporations, placement] = await waitForBondWork([
-    frozenBondTurnInput<Corporation>(
-      db,
-      "corporations",
-      turn,
-      (tx) =>
-        activeBonds === prefetchedBonds && prefetchedCorps
-          ? prefetchedCorps
-          : loadBondCorporations(tx, activeBonds),
-      worldId
-    ),
-    placementWork,
-  ]);
+  const corpsStartedAt = performance.now();
+  const corporationsWork = frozenBondTurnInput<Corporation>(
+    db,
+    "corporations",
+    turn,
+    (tx) =>
+      activeBonds === prefetchedBonds && prefetchedCorps
+        ? prefetchedCorps
+        : loadBondCorporations(tx, activeBonds),
+    worldId
+  ).finally(() => {
+    recordPhaseSubstep("load.corporations.frozenInput", performance.now() - corpsStartedAt);
+  });
+  const [corporations, placement] = await waitForBondWork([corporationsWork, placementWork]);
   const { quoteContext, fxByCurrency, spreadStrengths } = pricing;
   steps.mark("load.corporationsAndPricing");
   const corpMap = new Map(corporations.map((c) => [c._id.toString(), c]));
@@ -1002,6 +1011,12 @@ async function processBondTurnInScope(
         turn,
         async (tx) => {
           await fireBondDefaultPulse(tx, issuerCorpId);
+          if (ObjectId.isValid(issuerCorpId)) {
+            await corporationsCollection(tx).updateOne(
+              { _id: new ObjectId(issuerCorpId) },
+              newScandal(turn)
+            );
+          }
           return true;
         },
         { sourceKey: `${turn}:${issuerCorpId}` }
@@ -1030,7 +1045,8 @@ async function processBondTurnInScope(
 
   const settleDueSovereignBond = (
     bond: Bond,
-    plan: SovereignMaturityPlan
+    plan: SovereignMaturityPlan,
+    countryPrefetch?: SovereignCountryMaturityPrefetch
   ): Promise<PartialTxEntry[] | null> => {
     if (!bond.countryId) return Promise.resolve(null);
     const countryId = bond.countryId;
@@ -1061,6 +1077,7 @@ async function processBondTurnInScope(
         budgetsWithBankClaims,
         liveTargets,
         maturityWave,
+        countryPrefetch,
         frozenQuote: preFrozenNovationQuotes.get(bond._id.toHexString()),
         consolidateRollover: config?.sovereignRolloverConsolidationEnabled !== false,
       })
@@ -1103,14 +1120,42 @@ async function processBondTurnInScope(
   });
   maturitySteps.mark("maturitySettlement.fundedWaves");
   for (const [bondId, entries] of fundedPerBond.settled) settledSovereign.set(bondId, entries);
+  const remainingByCountry = new Map<string, Bond[]>();
+  for (const bond of fundedPerBond.remaining) {
+    const key = bond.countryId ?? "";
+    const group = remainingByCountry.get(key);
+    if (group) group.push(bond);
+    else remainingByCountry.set(key, [bond]);
+  }
   await runInLanes(
-    interleaveByKey(fundedPerBond.remaining, (bond) => bond.countryId ?? ""),
+    [...remainingByCountry.entries()],
     SOVEREIGN_MATURITY_LANES,
-    async (bond) => {
-      settledSovereign.set(
-        bond._id.toHexString(),
-        await settleDueSovereignBond(bond, maturityPlans.get(bond._id.toHexString())!)
-      );
+    async ([countryId, bonds]) => {
+      const firstCountryId = bonds[0]?.countryId;
+      const budgetId = firstCountryId ? getNationalBudgetId(firstCountryId) : "";
+      const needsBankRead =
+        Boolean(countryId) &&
+        (budgetsWithBankClaims.has(budgetId) ||
+          bonds.some((bond) => (maturityPlans.get(bond._id.toHexString())?.bankUnits ?? 0) > 0));
+      const countryPrefetch = needsBankRead
+        ? await prefetchSovereignCountryMaturityState(db, {
+            budgetId,
+            bonds,
+            resetTarget: maturityWave.resetTreasuryTargets?.get(countryId),
+          })
+        : countryId
+          ? {}
+          : undefined;
+      for (const bond of bonds) {
+        settledSovereign.set(
+          bond._id.toHexString(),
+          await settleDueSovereignBond(
+            bond,
+            maturityPlans.get(bond._id.toHexString())!,
+            countryPrefetch
+          )
+        );
+      }
     }
   );
 
@@ -1170,8 +1215,33 @@ async function processBondTurnInScope(
   )
     ? await couponIncomeReference
     : undefined;
+  const charNameById = new Map<string, string>();
+  const couponCharIdSet = new Set<string>(charPayments.keys());
+  for (const entry of txBondEntries) {
+    if (entry.subjectType === "character" && !entry.isImperial && entry.charId) {
+      couponCharIdSet.add(entry.charId);
+    }
+  }
+  const couponCharIds = Array.from(couponCharIdSet, (id) => new ObjectId(id));
+  const couponCharsPromise =
+    couponCharIds.length === 0
+      ? Promise.resolve([])
+      : getCharactersCollection(db).then((collection) =>
+          collection
+            .find(
+              { _id: { $in: couponCharIds } },
+              {
+                projection: forexEnabled
+                  ? { _id: 1, name: 1, countryId: 1, homeCurrency: 1 }
+                  : { _id: 1, name: 1 },
+                batchSize: 500,
+              }
+            )
+            .toArray()
+        );
+  void couponCharsPromise.catch(() => undefined);
   // Each group owns separate payout accounts. The ledger rows use distinct receipts.
-  const [netCredits] = await waitForBondWork([
+  const [netCredits, , , , , couponChars] = await waitForBondWork([
     creditIncomeAfterTax(db, "bonds", turn, now, payoutCredits, { referenceContext }),
     publishBondMarketUpdates(db, bondOps),
     waitForBondWork(
@@ -1213,35 +1283,12 @@ async function processBondTurnInScope(
           CORPORATE_SETTLEMENT_LANES
         )
       : undefined,
+    couponCharsPromise,
   ]);
   for (const credit of netCredits)
     (credit.ownerCollection === "characters" ? charPayments : imperialPayments)
       .get(credit.characterId.toHexString())
       ?.set(credit.currency, credit.net);
-  const charNameById = new Map<string, string>();
-  const couponCharIdSet = new Set<string>(charPayments.keys());
-  for (const entry of txBondEntries) {
-    if (entry.subjectType === "character" && !entry.isImperial && entry.charId) {
-      couponCharIdSet.add(entry.charId);
-    }
-  }
-  const couponCharIds = Array.from(couponCharIdSet, (id) => new ObjectId(id));
-  const couponChars =
-    couponCharIds.length === 0
-      ? []
-      : await (
-          await getCharactersCollection(db)
-        )
-          .find(
-            { _id: { $in: couponCharIds } },
-            {
-              projection: forexEnabled
-                ? { _id: 1, name: 1, countryId: 1, homeCurrency: 1 }
-                : { _id: 1, name: 1 },
-              batchSize: 500,
-            }
-          )
-          .toArray();
   const charById = new Map(couponChars.map((char) => [char._id.toString(), char]));
   for (const [id, char] of charById) charNameById.set(id, char.name);
   if (forexEnabled)

@@ -12,6 +12,8 @@ export interface SectorProfitBridgeInput {
   operatingProfit: number;
   /** Government subsidy paid separately from sales revenue. */
   subsidyReceived: number;
+  /** Share of the monopoly charge paid to this smaller rival. */
+  rivalPayout?: number;
   /** Free internal supply sent to own sites, valued at asking price (memo only). */
   ownSiteOutputMemo: number;
   /** Free internal inputs received from own sites, valued at market price (memo only). */
@@ -21,7 +23,8 @@ export interface SectorProfitBridgeInput {
 export interface SectorProfitBridge {
   operatingProfit: number;
   subsidyReceived: number;
-  /** Operating profit plus government subsidy: total cash profit earned by this sector. */
+  rivalPayout: number;
+  /** Operating profit plus government subsidy and monopoly charge share: total cash profit earned by this sector. */
   totalSectorCashProfit: number;
   ownSiteOutputMemo: number;
   ownSiteInputSavingsMemo: number;
@@ -33,13 +36,15 @@ export function buildSectorProfitBridge(input: SectorProfitBridgeInput): SectorP
   const num = (v: number | undefined) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
   const operatingProfit = num(input.operatingProfit);
   const subsidyReceived = Math.max(0, num(input.subsidyReceived));
+  const rivalPayout = Math.max(0, num(input.rivalPayout));
   const ownSiteOutputMemo = Math.max(0, num(input.ownSiteOutputMemo));
   const ownSiteInputSavingsMemo = Math.max(0, num(input.ownSiteInputSavingsMemo));
-  const totalSectorCashProfit = operatingProfit + subsidyReceived;
+  const totalSectorCashProfit = operatingProfit + subsidyReceived + rivalPayout;
   const totalValueInclInternalMemo = totalSectorCashProfit + ownSiteOutputMemo;
   return {
     operatingProfit,
     subsidyReceived,
+    rivalPayout,
     totalSectorCashProfit,
     ownSiteOutputMemo,
     ownSiteInputSavingsMemo,
@@ -95,6 +100,7 @@ export function buildSiteModifiersSummary(input: {
   salesRevenuePerDay: number;
   revenueEffects?: readonly { key: string; label: string; anchor: number }[];
   subsidyReceivedPerDay?: number;
+  rivalPayoutPerDay?: number;
   subsidyPp?: number;
   dominanceCostPerDay?: number;
   managementOverheadPerDay?: number;
@@ -148,6 +154,15 @@ export function buildSiteModifiersSummary(input: {
       label: "Government subsidy (separate)",
       ...(subsidyPp != null ? { pp: Math.round(subsidyPp * 10) / 10 } : {}),
       amountPerDay: subsidyAmt,
+      separate: true,
+    });
+  }
+  const rivalPayout = Math.max(0, num(input.rivalPayoutPerDay));
+  if (rivalPayout > 0) {
+    revenueItems.push({
+      label: "Share of monopoly charges (separate)",
+      ...(salesRev > 0 ? { pp: Math.round((rivalPayout / salesRev) * 1000) / 10 } : {}),
+      amountPerDay: rivalPayout,
       separate: true,
     });
   }

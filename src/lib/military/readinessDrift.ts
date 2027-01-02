@@ -58,10 +58,13 @@ export function readinessBaselineOf(
   posture: string,
   arrearsRatio = 0,
   tier?: string | null,
-  arsenalSuppression = 0
+  arsenalSuppression = 0,
+  /** Points the national armed-forces law adds to or takes from every posture. */
+  lawShift = 0
 ): number {
   const base =
-    POSTURE_READINESS_BASELINE[posture as Posture] ?? POSTURE_READINESS_BASELINE.standard;
+    (POSTURE_READINESS_BASELINE[posture as Posture] ?? POSTURE_READINESS_BASELINE.standard) +
+    (Number.isFinite(lawShift) ? lawShift : 0);
   const tierMult = TIER_FORCE_MODIFIER[tier ?? "standard"]?.readinessMult ?? 1;
   const ratio = Math.min(1, Math.max(0, arrearsRatio));
   // `arsenalSuppression` is the share of readiness the unmet materiel reserve costs. It

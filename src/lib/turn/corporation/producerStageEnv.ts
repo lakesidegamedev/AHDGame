@@ -2,8 +2,6 @@ import { electricityMode, type ElectricityNetworkMode } from "@/lib/electricityN
 import { clampStoreMarkup } from "@/lib/stores/rules/storeRules";
 import { wholePlantsOn } from "@/lib/corporations/wholePlants/rules";
 import { extractionCapacityRebased } from "@/lib/extraction/rules/extractionCapacityRebase";
-import { PUBLIC_CARRY_DEFAULT_SHARE } from "@/lib/market/producerMarket/publicCarryRules";
-import { PROCUREMENT_SPILL_DEFAULT_SHARE } from "@/lib/market/producerMarket/procurementSpillRules";
 import { SUBSTITUTION_SHARE as SPILLOVER_DEFAULT_SHARE } from "@/lib/market/producerMarket/spilloverRules";
 import {
   LABOUR_WAGE_DEFAULTS,
@@ -48,9 +46,6 @@ export function producerStageEnv(
         producerSpilloverStage?: number;
         producerSpilloverShare?: number;
         producerOwnSitesFirstStage?: number;
-        producerPublicCarryStage?: number;
-        producerPublicCarryShare?: number;
-        producerPublicCarryReleaseStage?: number;
         producerRunPaceDrop?: number;
         producerHouseholdIncomeFloor?: number;
         producerConsumerEconomyStage?: number;
@@ -84,8 +79,6 @@ export function producerStageEnv(
         producerPublicHomeFirstStage?: number;
         producerDemandFloorStage?: number;
         producerPublicFairShareStage?: number;
-        producerProcurementSpillStage?: number;
-        producerProcurementSpillShare?: number;
         producerShortageGrowthStage?: number;
         producerCaptiveDeliveryStage?: number;
         fundedValuationOwnSiteCreditStage?: number;
@@ -94,8 +87,6 @@ export function producerStageEnv(
         producerTariffStage?: number;
         producerSalesAdvancePriceStage?: number;
         producerZombieRestartStage?: number;
-        producerHouseholdIncomeSpendStage?: number;
-        producerHouseholdSavingsDrawShare?: number;
         producerShortageAskStage?: number;
         producerSalesAdvanceRevenueShare?: number;
         producerShortageAskMaxStep?: number;
@@ -104,7 +95,6 @@ export function producerStageEnv(
         producerPriceMaxMultiplier?: number;
         producerFundedRestartStage?: number;
         producerShortageBuildFactor?: number;
-        producerWageShareStage?: number;
         producerWageShareTarget?: number;
         producerWageShareSurplusCap?: number;
         wholePlantsStage?: number;
@@ -118,7 +108,6 @@ export function producerStageEnv(
         householdSpendingPowerStartTurn?: number;
         storeMarkup?: number;
         retailV2Enabled?: boolean;
-        pensionSupportGuardEnabled?: boolean;
         conglomerateScopeStage?: number;
         fiscalScaleStage?: number;
       } & LabourWageConfig)
@@ -147,8 +136,6 @@ export function producerStageEnv(
     salesAdvanceAtClearing: (config?.producerSalesAdvancePriceStage ?? 0) >= 1,
     salesAdvanceRevenueShare: config?.producerSalesAdvanceRevenueShare,
     restartProbes: (config?.producerZombieRestartStage ?? 0) >= 1,
-    householdIncomeSpendStage: config?.producerHouseholdIncomeSpendStage,
-    householdSavingsDrawShare: config?.producerHouseholdSavingsDrawShare,
     shortageAskStage: config?.producerShortageAskStage,
     shortageAskMaxStep: config?.producerShortageAskMaxStep,
     askBuyerTieStage: config?.producerAskBuyerTieStage,
@@ -173,7 +160,6 @@ export function producerStageEnv(
     householdSpendingPowerStartTurn: config?.householdSpendingPowerStartTurn,
     storeMarkup: clampStoreMarkup(config?.storeMarkup),
     retailV2Enabled: config?.retailV2Enabled === true,
-    pensionSupportGuardEnabled: config?.pensionSupportGuardEnabled === true,
     conglomerateScopeStage: config?.conglomerateScopeStage,
     spilloverShare:
       (config?.producerSpilloverStage ?? 0) >= 1
@@ -209,21 +195,11 @@ export function producerStageEnv(
     creditRunTurns: config?.producerCreditRunTurns,
     creditStuckTurns: config?.producerCreditStuckTurns,
     clearingReferenceStage: config?.producerClearingReferenceStage,
-    publicCarryShare:
-      (config?.producerPublicCarryStage ?? 0) >= 1
-        ? (config?.producerPublicCarryShare ?? PUBLIC_CARRY_DEFAULT_SHARE)
-        : 0,
-    publicCarryRelease: (config?.producerPublicCarryReleaseStage ?? 0) >= 1,
-    procurementSpillShare:
-      (config?.producerProcurementSpillStage ?? 0) >= 1
-        ? (config?.producerProcurementSpillShare ?? PROCUREMENT_SPILL_DEFAULT_SHARE)
-        : 0,
     // The labour stage turns the raise on by itself; the constant target is
     // then only the fallback for a state with no unemployment reading.
-    wageShareTarget:
-      (config?.producerWageShareStage ?? 0) >= 1 || labourWage
-        ? (config?.producerWageShareTarget ?? WAGE_SHARE_DEFAULT_TARGET)
-        : 0,
+    wageShareTarget: labourWage
+      ? (config?.producerWageShareTarget ?? WAGE_SHARE_DEFAULT_TARGET)
+      : 0,
     wageShareSurplusCap: config?.producerWageShareSurplusCap ?? WAGE_SHARE_DEFAULT_SURPLUS_CAP,
     labourWage,
   };

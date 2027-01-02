@@ -147,6 +147,18 @@ describe("OverviewTab", () => {
     expect(urls.some((url) => url.includes("/votes?status=open"))).toBe(false);
   });
 
+  it("marks logistics benefits maxed past the strength 200 cap (#2086)", () => {
+    renderOverview({ corporation: { ...corporation, logisticsStrength: 295.69 } });
+    expect(screen.getByText(/Benefits maxed at 200/)).toBeTruthy();
+    expect(screen.queryByText(/Benefits improve to 200/)).toBeNull();
+  });
+
+  it("notes the logistics benefit ceiling below the strength 200 cap (#2086)", () => {
+    renderOverview();
+    expect(screen.getByText(/Benefits improve to 200/)).toBeTruthy();
+    expect(screen.queryByText(/Benefits maxed at 200/)).toBeNull();
+  });
+
   it("lists sectors largest first and expands past the first ten", () => {
     renderOverview();
     const rows = () =>

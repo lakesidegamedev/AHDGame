@@ -125,7 +125,7 @@ export interface MarginStackInput {
   politicalBoard: Record<PoliticalMetricId, number> | undefined;
   /**
    * Flat margin charge (pp) for this turn. Resolved by the phase once from
-   * `lookups.marginLevelTrimPp` and the recovery stage, so the stack never has
+   * `lookups.marginLevelTrimPp`, so the stack never has
    * to copy the whole lookups object per sector.
    */
   marginLevelTrimPp: number;
@@ -309,7 +309,10 @@ function sectorSizeMargins(input: MarginStackInput, stateOwned: boolean) {
   };
   // Monopoly charge: a revenue cut that follows the control group's shares.
   const monopolyChargePp =
-    revenueEffects?.monopolyCharge === true ? -monopolyChargePct(sharesInput) : 0;
+    revenueEffects?.monopolyCharge === true
+      ? -monopolyChargePct(sharesInput) *
+        (lookups.monopolyChargeScaleByCountry?.get(sector.countryId) ?? 1)
+      : 0;
   // Dominance cost: extra operating cost in a state the group dominates.
   const dominanceCostPctValue =
     revenueEffects?.dominanceCost === true ? dominanceCostPct(sharesInput) : 0;
@@ -326,13 +329,19 @@ function sectorSizeMargins(input: MarginStackInput, stateOwned: boolean) {
             plantsRampLambda: 1,
             runningScale: running?.scale ?? 0,
           });
-  const fundedSizeLegs = Object.is(fundedDominance, rawDominanceMarginPenalty)
-    ? cappedSize
-    : capSizeCosts({
-        sprawl: rawSprawlMod,
-        overhead: rawManagementOverheadMod,
-        dominance: fundedDominance,
-      });
+  const fundedSprawl = stateOwned ? rawSprawlMod : 0;
+  const fundedOverhead =
+    stateOwned || (lookups.fundedOverheadStage ?? 0) >= 1 ? rawManagementOverheadMod : 0;
+  const fundedSizeLegs =
+    fundedSprawl === rawSprawlMod &&
+    fundedOverhead === rawManagementOverheadMod &&
+    Object.is(fundedDominance, rawDominanceMarginPenalty)
+      ? cappedSize
+      : capSizeCosts({
+          sprawl: fundedSprawl,
+          overhead: fundedOverhead,
+          dominance: fundedDominance,
+        });
   return {
     sprawlMod,
     managementOverheadMod,

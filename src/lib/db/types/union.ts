@@ -161,10 +161,8 @@ export interface Union {
 }
 
 /**
- * v3 Phase 8: a union's recorded stance on a bill, visibility-only this
- * phase (no mechanical vote-swing effect yet), same "observe first, wire
- * consequences later" precedent Phase 5 set for the unionization metric
- * itself.
+ * A union's recorded stance on a bill. Pulls NPP votes while the bill is open
+ * (`rules/billStancePressure.ts`) and is the yardstick for endorsement betrayal.
  */
 export interface UnionEndorsement {
   _id: ObjectId;

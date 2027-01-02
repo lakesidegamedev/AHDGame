@@ -43,6 +43,7 @@ import type { NPP } from "@/lib/db/types/npp";
 import type { ElectedOfficial } from "@/lib/db/types/officials";
 import type { User } from "@/lib/db/types/user";
 import { charactersCollection } from "@/lib/db/repositories/characters";
+import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { electedOfficialsCollection } from "@/lib/db/repositories/electedOfficials";
 import { nppsCollection } from "@/lib/db/repositories/npps";
@@ -687,25 +688,33 @@ export async function issueCaucusWhip({
   if (targetType === "bill") {
     const bill = await billsCollection(db).findOne({ _id: requireTargetObjectId(), countryId });
     if (bill) {
-      const [legislationType, stateDemographicsArr, gameStateDoc] = await Promise.all([
-        bill.legislationTypeId
-          ? legislationTypesCollection(db).findOne({ _id: bill.legislationTypeId })
-          : Promise.resolve(null),
-        stateDemographicsCollection(db)
-          .find({
-            _id: {
-              $in: [
-                ...new Set(
-                  [...nppMap.values()]
-                    .map((n) => n.homeState)
-                    .filter((s): s is string => typeof s === "string")
-                ),
-              ],
-            },
-          })
-          .toArray(),
-        gameStateCollection(db).findOne({ _id: "current" }, { projection: { currentTurn: 1 } }),
-      ]);
+      const [legislationType, stateDemographicsArr, gameStateDoc, gameConfigDoc] =
+        await Promise.all([
+          bill.legislationTypeId
+            ? legislationTypesCollection(db).findOne({ _id: bill.legislationTypeId })
+            : Promise.resolve(null),
+          stateDemographicsCollection(db)
+            .find({
+              _id: {
+                $in: [
+                  ...new Set(
+                    [...nppMap.values()]
+                      .map((n) => n.homeState)
+                      .filter((s): s is string => typeof s === "string")
+                  ),
+                ],
+              },
+            })
+            .toArray(),
+          gameStateCollection(db).findOne(
+            { _id: "current" },
+            { projection: { currentTurn: 1, preset: 1 } }
+          ),
+          gameConfigCollection(db).findOne(
+            { _id: "default" },
+            { projection: { districtPressureEnabled: 1 } }
+          ),
+        ]);
       const stateDemographicsByState = new Map(stateDemographicsArr.map((row) => [row._id, row]));
       const result = await applyWhipVotesToBill(
         db,
@@ -718,6 +727,8 @@ export async function issueCaucusWhip({
           stateDemographicsByState,
           currentTurn: gameStateDoc?.currentTurn ?? 0,
           whipperCharacterId: character._id,
+          preset: gameStateDoc?.preset,
+          districtPressureEnabled: gameConfigDoc?.districtPressureEnabled !== false,
         },
         mode,
         whipStatecraftBonus

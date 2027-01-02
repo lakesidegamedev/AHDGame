@@ -55,7 +55,8 @@ const MAX_DISSOLUTION_ATTEMPTS_PER_TURN = 25;
 
 export async function processNppInsolventCorpDissolution(
   db: Db,
-  turn: number
+  turn: number,
+  options?: { currentYear?: number | null }
 ): Promise<{ dissolved: number; candidates: number }> {
   const now = new Date();
 
@@ -67,12 +68,14 @@ export async function processNppInsolventCorpDissolution(
   // (efficiency pressure; the reform nudge flows through the marketization
   // policy-stance term, which reads hard budgets as reformist). NPP default is
   // fairly soft, so a hands-off world keeps the historical spare-everyone shape.
-  const [gc, gs, candidates] = await Promise.all([
+  const [gc, gs, candidates, fxByCurrency, defaultedIssuers] = await Promise.all([
     gameConfigCollection(db).findOne(
       { _id: "default" },
       { projection: { commandEconomyEnabled: 1, nppInsolvencyGraceTurns: 1 } }
     ),
-    gameStateCollection(db).findOne({ _id: "current" }, { projection: { currentYear: 1 } }),
+    options?.currentYear !== undefined
+      ? Promise.resolve({ currentYear: options.currentYear })
+      : gameStateCollection(db).findOne({ _id: "current" }, { projection: { currentYear: 1 } }),
     corporationsCollection(db)
       .find(
         { ceoType: "npp", countryOwnerId: { $exists: false }, suspended: { $ne: true } },
@@ -97,6 +100,13 @@ export async function processNppInsolventCorpDissolution(
         }
       )
       .toArray(),
+    loadFxRatesByCurrency(db),
+    bondsCollection(db).distinct("corporationId", {
+      matured: false,
+      defaulted: true,
+      defaultedAtTurn: { $lte: turn - LINGERING_DEFAULT_GRACE_TURNS },
+      issuerType: { $ne: "sovereign" },
+    }),
   ]);
   const commandEconomyEnabled = gc?.commandEconomyEnabled === true;
   const graceTurns = insolvencyGraceTurns(gc?.nppInsolvencyGraceTurns);
@@ -122,15 +132,6 @@ export async function processNppInsolventCorpDissolution(
   }
   if (corps.length === 0) return { dissolved: 0, candidates: 0 };
 
-  const [fxByCurrency, defaultedIssuers] = await Promise.all([
-    loadFxRatesByCurrency(db),
-    bondsCollection(db).distinct("corporationId", {
-      matured: false,
-      defaulted: true,
-      defaultedAtTurn: { $lte: turn - LINGERING_DEFAULT_GRACE_TURNS },
-      issuerType: { $ne: "sovereign" },
-    }),
-  ]);
   const lingeringDefaultIssuerIds = new Set(defaultedIssuers.map(String));
 
   // ── Maintain the persistent-insolvency clock ──────────────────────────────

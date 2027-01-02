@@ -28,6 +28,8 @@ import {
   politicalContributionPerTurn,
 } from "@/lib/unions/unionPoliticalContributions";
 import { isForexEnabled } from "@/lib/currency/featureFlag";
+import { campaignAnchorToLocal, loadCampaignCurrencyRates } from "@/lib/campaigns/campaignCurrency";
+import { getSeedCurrencyCode } from "@/lib/currency/rules/seedCurrencyCode";
 import { seedUnions } from "@/lib/admin/seed/seedUnions";
 import { OPERATING_SECTOR_TYPES } from "@/lib/constants/corporations";
 import { COUNTRY_CURRENCY_MAP, type CurrencyCode } from "@/lib/constants/currencies";
@@ -46,6 +48,7 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";
 import { corporateSectorsCollection } from "@/lib/db/repositories/corporateSectors";
+import { pensionSchemesCollection } from "@/lib/db/repositories/pensionSchemes";
 import { unionsCollection } from "@/lib/db/repositories/unions";
 import { usersCollection } from "@/lib/db/repositories/users";
 import { unionOrganizersCollection } from "@/lib/db/repositories/unionOrganizers";
@@ -389,13 +392,18 @@ export async function processUnionsTurn(db: Db, turn?: number): Promise<UnionsTu
         )
         .toArray(),
       loadCollectiveAgreementEffects(db, currentTurn),
+      pensionSchemesCollection(db)
+        .find(
+          { unionId: { $in: stillOwnedIds }, lastBenefitCutFraction: { $gt: 0 } },
+          { projection: { _id: 0, unionId: 1, lastBenefitCutFraction: 1 } }
+        )
+        .toArray(),
     ] as const;
-    const [representedSectors, organizers, collectiveAgreementEffects] = await Promise.all(
-      duesReads
-    ).catch(async (error: unknown) => {
-      await Promise.allSettled(duesReads);
-      throw error;
-    });
+    const [representedSectors, organizers, collectiveAgreementEffects, cutSchemes] =
+      await Promise.all(duesReads).catch(async (error: unknown) => {
+        await Promise.allSettled(duesReads);
+        throw error;
+      });
     const sectorsByUnionId = new Map<string, CorporateSector[]>();
     for (const sector of representedSectors) {
       const key = sector.representingUnionId!.toString();
@@ -404,6 +412,9 @@ export async function processUnionsTurn(db: Db, turn?: number): Promise<UnionsTu
       else sectorsByUnionId.set(key, [sector]);
     }
 
+    const pensionCutByUnionId = new Map(
+      cutSchemes.map((scheme) => [scheme.unionId.toString(), scheme.lastBenefitCutFraction ?? 0])
+    );
     const organizersByUnionId = new Map<string, UnionOrganizer[]>();
     for (const organizer of organizers) {
       const key = organizer.unionId.toString();
@@ -413,6 +424,7 @@ export async function processUnionsTurn(db: Db, turn?: number): Promise<UnionsTu
     }
 
     const forexEnabled = await isForexEnabled();
+    const campaignRates = forexEnabled ? await loadCampaignCurrencyRates(db) : undefined;
     const campaignFundsField = forexEnabled ? "currencyBalances.campaign" : "funds";
     const characterOps: AnyBulkWriteOperation<Character>[] = [];
     const contributionTx: Omit<FinancialTxLogEntry, "_id" | "expiresAt" | "flagged">[] = [];
@@ -451,15 +463,21 @@ export async function processUnionsTurn(db: Db, turn?: number): Promise<UnionsTu
       // Only debit what we can actually pay out. A union with a rate set but
       // no organizers of any strength keeps the surplus in the treasury.
       const contribution = payouts.reduce((sum, payout) => sum + payout.amount, 0);
-      const currencyCode = (COUNTRY_CURRENCY_MAP[
-        u.countryId as keyof typeof COUNTRY_CURRENCY_MAP
-      ] ?? "USD") as CurrencyCode;
+      const currencyCode: CurrencyCode =
+        u.countryId in COUNTRY_CURRENCY_MAP
+          ? getSeedCurrencyCode(u.countryId as CountryId, preset)
+          : "USD";
       for (const payout of payouts) {
+        // Union dues/treasury math is denominated in ₳, while campaign wallets
+        // hold local campaign currency when forex is enabled.
+        const payoutLocal = forexEnabled
+          ? campaignAnchorToLocal(payout.amount, u.countryId as CountryId, campaignRates, preset)
+          : payout.amount;
         characterOps.push({
           updateOne: {
             filter: { _id: new ObjectId(payout.characterId) },
             update: {
-              $inc: { [campaignFundsField]: payout.amount },
+              $inc: { [campaignFundsField]: payoutLocal },
               $set: { updatedAt: now },
             },
           },
@@ -471,7 +489,8 @@ export async function processUnionsTurn(db: Db, turn?: number): Promise<UnionsTu
           subjectType: "character",
           subjectId: new ObjectId(payout.characterId),
           subjectName: "",
-          amount: payout.amount,
+          amount: payoutLocal,
+          ...(forexEnabled ? { anchorAmount: payout.amount } : {}),
           currencyCode,
           counterpartyType: "system",
           counterpartyName: u.name,
@@ -487,6 +506,7 @@ export async function processUnionsTurn(db: Db, turn?: number): Promise<UnionsTu
         ),
         servicesLapsed: false,
         politicalContributionPct: contributionPct,
+        pensionCutFraction: pensionCutByUnionId.get(u._id.toString()),
       });
       const trendedApproval = trendApproval(unionApproval(u), target);
       const moraleDrift = computePackageMoraleApprovalDrift(

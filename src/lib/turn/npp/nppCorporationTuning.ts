@@ -5,6 +5,7 @@
  * the 2000 LOC architecture cap. Values and comments are unchanged; every
  * constant is re-exported from the behaviour module for existing importers.
  */
+import { inTrialReopen } from "@/lib/turn/npp/rules/trialReopen";
 import type { CeoArchetype } from "@/lib/npp/ceoArchetype";
 
 /**
@@ -153,6 +154,14 @@ export function inManualRestartGrace(
 ): boolean {
   const restarted = sector.manualReactivatedTurn;
   return restarted != null && turn < restarted + MANUAL_RESTART_GRACE_TURNS;
+}
+
+/** True while an owner restart or a trial reopening holds off every automatic closing rule. */
+export function inRestartGrace(
+  sector: { manualReactivatedTurn?: number | null; trialReopenedTurn?: number | null },
+  turn: number
+): boolean {
+  return inManualRestartGrace(sector, turn) || inTrialReopen(sector, turn);
 }
 
 /** First turn autopilot may mothball the sector again, or null when no grace applies. */

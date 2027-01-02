@@ -437,6 +437,7 @@ export default async function GovernorOfficePage({ params }: Props) {
         regionalApproval: number;
         nationalApproval: number;
         inflation: number;
+        regionalEconomy: number;
         meanReversion: number;
       };
       delta: number;
@@ -445,6 +446,7 @@ export default async function GovernorOfficePage({ params }: Props) {
         regionalApproval: number;
         nationalApproval: number;
         inflationPercent: number;
+        unemploymentGap: number;
       };
     };
     referendum: ReferendumPanelData;

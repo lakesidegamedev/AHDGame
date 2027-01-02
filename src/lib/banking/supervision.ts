@@ -18,6 +18,7 @@ import { createSystemNewsPost } from "@/lib/news";
 import type { BookTranche } from "@/lib/banking/rules/creditBands";
 import { getCashReserves } from "@/lib/banking/bankCash";
 import { settlePropBookChange } from "./propSettlement";
+import { releasePropBondUnits, reservePropBondUnits } from "./propBondHolders";
 import { revokeCharter } from "./charter";
 import {
   RECAP_GRACE_TURNS,
@@ -279,29 +280,68 @@ async function revokeForUndercapitalization(
  * credit the mark (`propTrading.ts`); this reverses that so the value is on the
  * cash side of the ring-fence when `revokeCharter` refunds it.
  */
-async function unwindPropBookToCashReserves(
+export async function unwindPropBookToCashReserves(
   db: Db,
   corp: Pick<Corporation, "_id" | "name" | "bankCharter" | "bankPropBookRevision">,
-  turn: number
+  turn: number,
+  options?: { operation?: string; reason?: string }
 ): Promise<number | null> {
   const charter = corp.bankCharter;
   if (!charter || charter.status !== "active") return 0;
   const mark = Math.max(0, charter.propBookMarkValue ?? 0);
-  const hasPositions = (charter.propBook?.length ?? 0) > 0;
+  const positions = charter.propBook ?? [];
+  const hasPositions = positions.length > 0;
   if (mark <= 0 && !hasPositions) return 0;
+
+  // Release any bond holdings back to publicFloat and remove the bank's
+  // holder row so coupons and maturity principal cannot pay out after the
+  // prop book is flattened into cash reserves.
+  const bondReleases = new Map<string, { bondId: ObjectId; units: number }>();
+  for (const p of positions) {
+    if (p.asset === "bond" && p.units > 0 && ObjectId.isValid(p.ref)) {
+      const bondId = new ObjectId(p.ref);
+      const key = bondId.toString();
+      const prev = bondReleases.get(key);
+      bondReleases.set(key, { bondId, units: (prev?.units ?? 0) + p.units });
+    }
+  }
+  const bondNow = new Date();
+  const releasedBonds: Array<{ bondId: ObjectId; units: number }> = [];
+  const rollbackReleasedBonds = async () => {
+    for (const released of releasedBonds) {
+      await reservePropBondUnits(db, released.bondId, corp._id, released.units, bondNow);
+    }
+  };
+  for (const release of bondReleases.values()) {
+    const released = await releasePropBondUnits(
+      db,
+      release.bondId,
+      corp._id,
+      release.units,
+      bondNow
+    );
+    if (!released.ok) {
+      await rollbackReleasedBonds();
+      return null;
+    }
+    releasedBonds.push(release);
+  }
 
   const result = await settlePropBookChange(db, {
     bankId: corp._id,
     bankName: corp.name,
     charter,
     revision: corp.bankPropBookRevision,
-    operation: "supervision_unwind",
+    operation: options?.operation ?? "supervision_unwind",
     turn,
     cashDelta: mark,
     nextBook: [],
     nextMark: 0,
-    meta: { reason: "supervision_revoke_unwind" },
+    meta: { reason: options?.reason ?? "supervision_revoke_unwind" },
   });
-  if (!result.ok) return null;
+  if (!result.ok) {
+    await rollbackReleasedBonds();
+    return null;
+  }
   return mark;
 }

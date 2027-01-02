@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { CareerEvent, CareerPostHolding } from "@/lib/db/types/character";
-import { internationalLeaderLabel, officeKey, planCareerSync, type HeldPost } from "./rules";
+import {
+  internationalLeaderLabel,
+  lastOfficeExitTurn,
+  officeKey,
+  planCareerSync,
+  type HeldPost,
+} from "./rules";
 
 const NOW = new Date("2026-11-21T12:00:00Z");
 const EARLIER = new Date("2026-10-01T12:00:00Z");
@@ -183,5 +189,32 @@ describe("internationalLeaderLabel", () => {
     expect(
       internationalLeaderLabel("Secretary-General of the Minerals Club", "Minerals Club")
     ).toBe("Secretary-General of the Minerals Club");
+  });
+});
+
+describe("lastOfficeExitTurn", () => {
+  const exit = (type: CareerEvent["type"], turn?: number): CareerEvent => ({
+    type,
+    officeLabel: "US Senate",
+    date: NOW,
+    ...(turn === undefined ? {} : { turn }),
+  });
+
+  it("finds the latest dated exit and ignores lost races and undated events", () => {
+    const careerHistory = [
+      exit("left_office", 10),
+      exit("removed", 14),
+      exit("lost_election", 20),
+      exit("left_office"),
+    ];
+    expect(lastOfficeExitTurn({ currentOffice: null, careerHistory })).toBe(14);
+    expect(lastOfficeExitTurn({ currentOffice: null })).toBeNull();
+  });
+
+  it("does not count someone who holds office now", () => {
+    const currentOffice = { type: "president" } as never;
+    expect(lastOfficeExitTurn({ currentOffice, careerHistory: [exit("left_office", 10)] })).toBe(
+      null
+    );
   });
 });

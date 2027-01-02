@@ -156,7 +156,36 @@
         "indexedSummary": "Market price {percent}"
       }
     },
+    "subsidiaryAutoFund": {
+      "title": "Automatic funding",
+      "intro": "Send money to this subsidiary automatically once per turn, straight from the parent's cash.",
+      "enable": "Enable automatic funding",
+      "modeLabel": "Amount",
+      "fixedMode": "Fixed per turn",
+      "profitShareMode": "Share of parent profit",
+      "fixedAmountLabel": "Amount per turn (parent currency)",
+      "profitShareLabel": "Share of profit (%)",
+      "profitHint": "Based on the parent's net profit for the turn.",
+      "keepOutOfDebtLabel": "Keep out of debt",
+      "keepOutOfDebtHint": "Also top the subsidiary up whenever it ends a turn with negative cash.",
+      "save": "Save funding rule",
+      "saving": "Saving...",
+      "saveFailed": "Saving failed. Try again.",
+      "lastApplied": "Last automatic transfer: turn {turn}",
+      "neverApplied": "No automatic transfer yet. The rule first applies at the end of the next turn."
+    },
     "sectorInvestment": {
+      "expandLabour": {
+        "title": "Jobs and workers",
+        "jobsLabel": "New jobs at full staffing",
+        "jobsHint": "Workers the new {site} needs once it arrives. The crew follows the sector's production method.",
+        "jobseekersLabel": "Jobseekers in {state}",
+        "jobseekersHint": "Residents looking for work with a company. The wider workforce counts people already in other jobs.",
+        "demandLabel": "Jobs employers in {state} want",
+        "demandHint": "What every sector in the state is trying to hire. Above the jobseeker count, new jobs fill only partly.",
+        "tight": "Employers in {state} already want more workers than the state has. These jobs fill only partly at first, and your pay relative to other employers decides your share.",
+        "slack": "There are more jobseekers in {state} than the new {site} needs."
+      },
       "fundedFreight": {
         "title": "State freight",
         "turn": "{state} (T{turn})",
@@ -1790,6 +1819,7 @@
       "summaryGovernance": "Governance",
       "summaryEffShort": "Eff. {score}/100",
       "summaryReputation": "Reputation {score}/100",
+      "summaryScandals": "{count, plural, one {# recent scandal} other {# recent scandals}}",
       "summaryAudit": "Audit",
       "summaryFindingsNone": "No findings",
       "summaryFindings": "{count, plural, one {# finding} other {# findings}}",

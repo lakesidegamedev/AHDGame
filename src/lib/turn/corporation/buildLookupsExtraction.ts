@@ -59,6 +59,7 @@ import type { FtaCoverage } from "@/lib/tariffs/ftaOverrides";
 import type { Crisis } from "@/lib/db/types/crisis";
 import { NATIONAL_SCOPE_IDS } from "@/lib/constants/nationalScope";
 import { buildDisasterEffectsByState } from "@/lib/crises/disasterMarginPenalty";
+import { loadWarOutputCuts } from "@/lib/military/warOutput";
 import { loadScarOutputEntries } from "@/lib/crises/scarOutput";
 import { LEVEL_SCAR_KINDS, scarOutputPoints } from "@/lib/crises/v2/scars";
 import { resolveGameYear } from "@/lib/era/era";
@@ -101,6 +102,8 @@ import type { WithId } from "mongodb";
 import type { StateMetrics } from "@/lib/db/types";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { crisesCollection } from "@/lib/db/repositories/crises";
+import { getFrontierRacesCollection } from "@/lib/db/collections/frontierRaces";
+import { researchClimateByCountry } from "@/lib/corporations/rules/researchClimate";
 import { politicalMetricsCollection } from "@/lib/db/repositories/politicalMetrics";
 import { resetMetricSnapshotsCollection } from "@/lib/db/repositories/resetMetricSnapshots";
 import { climateFeedbackStateCollection } from "@/lib/db/repositories/climateFeedbackState";
@@ -195,6 +198,9 @@ function startPoliticalLookupReads(
       .find({}, { projection: { countryId: 1, values: 1 } })
       .toArray(),
     resetBoards,
+    getFrontierRacesCollection(db)
+      .find({ winner: { $exists: true } }, { projection: { "winner.key": 1 } })
+      .toArray(),
   ]);
   const resetConditions = Promise.all([states, resetBoards, cabinetEffects]).then(
     ([regions, boards, cabinet]) =>
@@ -231,6 +237,7 @@ export function startExtractionIndependentReads(
     disasterCrises: crisesCollection(db)
       .find({ status: "active" }, { projection: ACTIVE_CRISIS_PROJECTION })
       .toArray(),
+    warCuts: loadWarOutputCuts(db),
     scarRows: crisesCollection(db)
       .find({ scarsHealUntil: { $gte: scarTurn } }, { projection: { "v2.scars": 1 } })
       .toArray(),
@@ -612,11 +619,12 @@ export async function buildExtractionAndPortfolioLookups({
       : c.scope === "country"
         ? c.countryIds.flatMap((cid) => stateIdsByCountry.get(cid) ?? [])
         : c.regionIds;
-  const [disasterCrises, scarEntries, gameState] = await Promise.all([
+  const [disasterCrises, warCuts, scarEntries, gameState] = await Promise.all([
     preloadedReads?.disasterCrises ??
       crisesCollection(db)
         .find({ status: "active" }, { projection: ACTIVE_CRISIS_PROJECTION })
         .toArray(),
+    preloadedReads?.warCuts ?? loadWarOutputCuts(db),
     (async () =>
       preloadedReads
         ? scarEntriesFromRows(
@@ -675,7 +683,7 @@ export async function buildExtractionAndPortfolioLookups({
       Promise.resolve(states.length > 0 ? states : allStateMetrics)
     );
   const activeDisasterEffectsByState = buildDisasterEffectsByState(
-    disasterCrises,
+    [...disasterCrises, ...warCuts],
     resolveCrisisStateIds
   );
   for (const [stateId, entries] of scarEntries) {
@@ -729,7 +737,7 @@ export async function buildExtractionAndPortfolioLookups({
   // SP4 §4a: political margin overlays for playable regions : the sector-margin
   // engine resolves demolished political signals from these instead of the
   // (stripped) stateMetrics docs. One batch read, one map per region.
-  const [cabinetEffects, politicalRows, resetBoards] = await politicalReads;
+  const [cabinetEffects, politicalRows, resetBoards, wonRaces] = await politicalReads;
   const politicalBaseModifiersByState = new Map<
     string,
     ReturnType<typeof buildPoliticalBaseModifiers>
@@ -772,6 +780,13 @@ export async function buildExtractionAndPortfolioLookups({
       )
     );
   }
+  const researchClimate = researchClimateByCountry(
+    [...politicalById].map(([id, row]) => ({
+      countryId: row.countryId,
+      standing: politicalBoardByState.get(id)?.["education.research"],
+    })),
+    wonRaces.map((race) => race.winner?.key)
+  );
   const resetConditions = await resetConditionsRead;
   const regionalConditionMarginByState = new Map<string, number>();
   for (const metrics of allStateMetrics) {
@@ -794,6 +809,7 @@ export async function buildExtractionAndPortfolioLookups({
     portfolioAnchorValueByCorpId,
     bondAndImfPortfolioAnchorByCorpId,
     crossCorpStockHoldingsByHolderCorpId,
+    researchClimate,
     politicalBaseModifiersByState,
     politicalBoardByState,
     ftaCoverage,

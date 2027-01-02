@@ -8,7 +8,31 @@ import {
   type MetricLawSettlement,
 } from "./lawDelivery";
 
-export const MAX_POLICY_PRESSURE = 1.2;
+/** Pressure up to here counts in full. */
+const FULL_STRENGTH_PRESSURE = 1.0;
+/** How quickly each further unit counts for less. */
+const PRESSURE_TAPER = 0.35;
+/** Outer bound once market and living conditions are added. */
+const PRESSURE_BOUND = 1.6;
+
+/**
+ * Many laws can push one metric the same way. Each adds less than the last, but
+ * never nothing: a hard stop left a country that was far past it unable to move
+ * the metric with any single law.
+ */
+export function effectivePolicyPressure(raw: number): number {
+  const size = Math.abs(raw);
+  if (!(size > FULL_STRENGTH_PRESSURE)) return raw;
+  return (
+    Math.sign(raw) *
+    (FULL_STRENGTH_PRESSURE +
+      PRESSURE_TAPER * Math.log(1 + (size - FULL_STRENGTH_PRESSURE) / PRESSURE_TAPER))
+  );
+}
+
+export function addConditionPressure(pressure: number | undefined, points: number): number {
+  return Math.max(-PRESSURE_BOUND, Math.min(PRESSURE_BOUND, (pressure ?? 0) + points));
+}
 
 export interface MetricPolicyPressure {
   grossLaw: number;
@@ -58,10 +82,7 @@ export function metricPolicyPressure(input: {
             openingLaw: opening[id] ?? 0,
             netLaw,
             cabinet: cabinet[id] ?? 0,
-            combined: Math.max(
-              -MAX_POLICY_PRESSURE,
-              Math.min(MAX_POLICY_PRESSURE, Number((netLaw + (cabinet[id] ?? 0)).toFixed(4)))
-            ),
+            combined: Number(effectivePolicyPressure(netLaw + (cabinet[id] ?? 0)).toFixed(4)),
           },
         ];
       }

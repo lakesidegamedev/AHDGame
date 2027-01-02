@@ -201,6 +201,8 @@ export const ORG_HEAD_AGENDA_ACTION_CAP = 4;
  * 48 turns ≈ one game year.
  */
 export const SANCTIONS_DURATION_TURNS = 48;
+/** How long a suspended member goes without a vote (one game year). */
+export const MEMBER_SUSPENSION_TURNS = 48;
 
 /** Turns per game year (48 turns ≈ 1 year), for prorating annual org dues. */
 export const ORG_DUES_TURNS_PER_YEAR = 48;

@@ -608,22 +608,17 @@ export function applyHouseholdSpendingPowerAndRamp(input: {
       },
     ])
   );
-  const guard = input.env.pensionSupportGuardEnabled === true;
   const pensions = new Map<string, number>();
-  if (guard) {
-    for (const row of input.pensionTransfers ?? []) {
-      pensions.set(row.walletId, (pensions.get(row.walletId) ?? 0) + row.amount);
-    }
+  for (const row of input.pensionTransfers ?? []) {
+    pensions.set(row.walletId, (pensions.get(row.walletId) ?? 0) + row.amount);
   }
-  const adjustments = guard
-    ? new Map(
-        Array.from(
-          input.householdWallets.values(),
-          ({ accountId }) =>
-            [accountId, { multiplier: 1, protectedPension: pensions.get(accountId) ?? 0 }] as const
-        )
-      )
-    : undefined;
+  const adjustments = new Map(
+    Array.from(
+      input.householdWallets.values(),
+      ({ accountId }) =>
+        [accountId, { multiplier: 1, protectedPension: pensions.get(accountId) ?? 0 }] as const
+    )
+  );
   const rawSpendingPowerRows =
     householdSpendingPowerOn(input.env) || input.plan?.active === true
       ? spendingPowerTopUps({
@@ -758,7 +753,11 @@ export function planConservedSpendingPowerMoves(input: {
     const group = byBank.get(bankId) ?? { currency, credits: [] };
     if (group.currency !== currency)
       throw new Error("Conserved household funding must use each bank's shared currency");
-    group.credits.push({ walletId: t.walletId, amountLocal: t.amount * input.rateOf(currency) });
+    const rate = input.rateOf(currency);
+    if (!Number.isFinite(rate) || rate <= 0) {
+      throw new Error(`Invalid FX rate for spending power currency ${currency}`);
+    }
+    group.credits.push({ walletId: t.walletId, amountLocal: t.amount * rate });
     byBank.set(bankId, group);
   }
   const rows: Parameters<typeof conservedHouseholdSpendingPowerMoves>[2][number][] = [];
@@ -767,11 +766,15 @@ export function planConservedSpendingPowerMoves(input: {
     if (input.claimedMoveKeys?.has(key)) continue;
     const availableLocal = input.centralBankCashLocalById.get(bankId) ?? 0;
     if (!(availableLocal > 0)) continue;
+    const rate = input.rateOf(currency);
+    if (!Number.isFinite(rate) || rate <= 0) {
+      throw new Error(`Invalid FX rate for spending power currency ${currency}`);
+    }
     rows.push({
       countryId: bankId,
       centralBankId: bankId,
       currencyCode: currency,
-      localPerAnchor: input.rateOf(currency),
+      localPerAnchor: rate,
       centralBankCashLocal: availableLocal,
       credits,
     });

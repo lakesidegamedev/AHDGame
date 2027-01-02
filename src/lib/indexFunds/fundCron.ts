@@ -612,9 +612,15 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
   // Reserve deployments compete for public float in stable fund order.
   let bondCandidates = lazyFundBondCandidates(db);
   let bondPools: Map<CurrencyCode, BondMarketPool> | undefined;
+  let bondFxRatesMap: ReturnType<typeof loadFxRatesByCurrency> | undefined;
+  const loadFxRatesMap = () =>
+    (bondFxRatesMap ??= loadFxRatesByCurrency(db).catch((error) => {
+      bondFxRatesMap = undefined;
+      throw error;
+    }));
   let bondFxRates: Promise<Partial<Record<CurrencyCode, number>>> | undefined;
   const loadBondFxRates = () =>
-    (bondFxRates ??= loadFxRatesByCurrency(db)
+    (bondFxRates ??= loadFxRatesMap()
       .then((rates) => Object.fromEntries(rates))
       .catch((error) => {
         bondFxRates = undefined;
@@ -1009,8 +1015,7 @@ async function runFundCron(db: Db, options?: IndexFundCronOptions): Promise<Fund
     // it), one sale-history turn and one query for every fund's open buy bids.
     let equityPools: Map<CurrencyCode, EquityMarketPool> | undefined;
     let sellTurn: Promise<number> | undefined;
-    let sellRates: ReturnType<typeof loadFxRatesByCurrency> | undefined;
-    const resolveSellRates = () => (sellRates ??= loadFxRatesByCurrency(db));
+    const resolveSellRates = loadFxRatesMap;
     const resolveSellTurn = (): Promise<number> => (sellTurn ??= getCurrentTurn(db));
     let openBidsByFundId: Map<string, ShareOrder[]> | undefined;
     try {

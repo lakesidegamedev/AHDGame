@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { coveredWageBill, coveredWageBillPerTurn } from "./pensionTurn";
+import {
+  coveredWageBill,
+  coveredWageBillPerTurn,
+  coveredWageBillPerTurnInEmployerCurrency,
+} from "./pensionTurn";
 import { TURNS_PER_DAY } from "@/lib/constants/corporations";
 
 describe("coveredWageBill", () => {
@@ -40,5 +44,42 @@ describe("coveredWageBillPerTurn", () => {
   it("is zero when nothing measurable is covered", () => {
     expect(coveredWageBillPerTurn([])).toBe(0);
     expect(coveredWageBillPerTurn([{ laborCost: undefined }])).toBe(0);
+  });
+});
+
+describe("coveredWageBillPerTurnInEmployerCurrency", () => {
+  it("converts cross-border sector laborCost through anchor into employer currency", () => {
+    const fx = new Map([
+      ["USD" as const, 1],
+      ["JPY" as const, 150],
+      ["TRY" as const, 40],
+    ]);
+    const employer = { countryId: "US" as const, liquidCurrencyCode: "USD" as const };
+    const result = coveredWageBillPerTurnInEmployerCurrency(
+      [
+        { countryId: "US", laborCost: 2400 },
+        { countryId: "JP", laborCost: 360000 },
+        { countryId: "TR", laborCost: 96000 },
+      ],
+      employer,
+      fx,
+      1,
+      "2027-default"
+    );
+    // (2400/1 + 360000/150 + 96000/40) / TURNS_PER_DAY = (2400 + 2400 + 2400) / TURNS_PER_DAY
+    expect(result).toBeCloseTo(7200 / TURNS_PER_DAY, 6);
+  });
+
+  it("keeps domestic sector bills exact when employer currency matches host", () => {
+    const fx = new Map([["TRY" as const, 40]]);
+    const employer = { countryId: "TR" as const, liquidCurrencyCode: "TRY" as const };
+    const result = coveredWageBillPerTurnInEmployerCurrency(
+      [{ countryId: "TR", laborCost: 96000 }],
+      employer,
+      fx,
+      40,
+      "2027-default"
+    );
+    expect(result).toBeCloseTo(96000 / TURNS_PER_DAY, 6);
   });
 });

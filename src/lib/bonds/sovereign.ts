@@ -15,7 +15,11 @@ import {
 import { forgetSettlementTarget } from "@/lib/banking/settlementReadSnapshot";
 import { ledgerEntriesCollection } from "@/lib/db/repositories/ledgerEntries";
 import { financialTxLogCollection } from "@/lib/db/repositories/financialTxLog";
-import { netSovereignIssuance, SOVEREIGN_ISSUANCE_INTERVAL_TURNS } from "./rules/sovereignCash";
+import {
+  netSovereignIssuance,
+  SOVEREIGN_ISSUANCE_INTERVAL_TURNS,
+  type FundedTreasuries,
+} from "./rules/sovereignCash";
 /**
  * Sovereign bond issuance + gov-budget accounting.
  *
@@ -37,6 +41,7 @@ import type { FederalBudget } from "@/lib/db/types/budget";
 import type { Corporation } from "@/lib/db/types/corporation";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import { sovereignCreditSpreadPp } from "@/lib/bonds/rules/sovereignCreditSpread";
+import { lawLever } from "@/lib/resetLegislation/rules/lawLevers";
 import {
   consolidateSovereignTranches,
   planSovereignTranches,
@@ -49,7 +54,11 @@ import { getGameStatePresetOrDefault } from "@/lib/db/collections/gameState";
 
 export { sovereignMaturityCentralBankId } from "./sovereignMaturityPayoutTargets";
 import { appropriationsStartTurn } from "@/lib/appropriations/config";
-import { fiscalSupply, suppliedSpendingTotal } from "@/lib/appropriations/rules/programFunding";
+import {
+  fiscalSupply,
+  suppliedSpendingTotal,
+  treasuryFiscalSupply,
+} from "@/lib/appropriations/rules/programFunding";
 import { federalSurplus } from "@/lib/budget/federalSurplus";
 import { currentSovereignCreditRating } from "@/lib/budget/rules/sovereignRate";
 import { isSovereignMarketLocked } from "@/lib/sovereignDefault/rules/marketAccess";
@@ -202,6 +211,8 @@ function buildSovereignBondDoc(params: {
   democraticSpreadPp?: number;
   /** Existing sovereign credit-tier premium in percentage points. */
   issuerRiskSpreadPp?: number;
+  /** Budget and debt framework law spread in percentage points. */
+  lawSpreadPp?: number;
   /**
    * Explicit home currency (usually the budget's `currencyCode`). Preferred
    * over the era-blind map fallback, so 2027 euro members issue in EUR.
@@ -217,7 +228,8 @@ function buildSovereignBondDoc(params: {
     primeRate,
     maturityTurns,
     (params.credibilitySpreadPp ?? 0) + (params.democraticSpreadPp ?? 0),
-    params.issuerRiskSpreadPp ?? 0
+    params.issuerRiskSpreadPp ?? 0,
+    params.lawSpreadPp ?? 0
   );
 
   const bondDoc: Omit<Bond, "_id"> = {
@@ -308,6 +320,7 @@ async function issueSovereignBondSeries(
     countryCorporation,
     currencyCode: budget.currencyCode,
     issuerRiskSpreadPp: sovereignCreditSpreadPp(currentSovereignCreditRating(budget, turn)),
+    lawSpreadPp: lawLever(budget.lawLevers, "bondSpreadPp"),
     // B4: a discredited central bank makes its government borrow dearer. No
     // bank document means no scrutiny to read, so the spread is 0, not a guess.
     credibilitySpreadPp: centralBank ? sovereignCredibilitySpread(centralBank.chairInfamy ?? 0) : 0,
@@ -400,14 +413,22 @@ export async function issueStimulusChecksShortfallBond(
   });
 }
 
-function quarterlyDeficitIssuance(budget: FederalBudget, countryId: CountryId, turn: number) {
-  const supply = fiscalSupply(
-    countryId,
-    budget.legislativeSupply,
-    turn,
-    appropriationsStartTurn(),
-    "national"
-  );
+function quarterlyDeficitIssuance(
+  budget: FederalBudget,
+  countryId: CountryId,
+  turn: number,
+  accounting: FundedTreasuries
+) {
+  const start = appropriationsStartTurn();
+  const supply = accounting.treasuryCashLedgerEnabled
+    ? treasuryFiscalSupply(
+        countryId,
+        budget.legislativeSupply,
+        turn,
+        start,
+        accounting.resetTreasuryTargets?.has(countryId) === true
+      )
+    : fiscalSupply(countryId, budget.legislativeSupply, turn, start, "national");
   if (!supply) return calculateQuarterlyIssuanceAmount(-federalSurplus(budget));
   const expires = budget.financialCrisisAusterityUntilTurn;
   const spending =
@@ -438,7 +459,12 @@ export async function issueAdminSovereignBondSeries(
     const budgetId = getNationalBudgetId(countryId);
     const budget = await federalBudgetCollection(db).findOne({ _id: budgetId });
     if (!budget) return null;
-    issueAmount = quarterlyDeficitIssuance(budget, countryId, turn);
+    issueAmount = quarterlyDeficitIssuance(
+      budget,
+      countryId,
+      turn,
+      await loadPrimaryAccounting(db)
+    );
   }
 
   return issueSovereignBondSeries(db, {
@@ -700,7 +726,7 @@ export async function issueScheduledSovereignBondSeries(
     if (!budget) return;
     if (isSovereignMarketLocked(budget.marketAccessLockedUntilTurn, turn)) return;
     const key = `sovereign-primary:scheduled:${countryId}:${turn}`;
-    const deficitAmount = quarterlyDeficitIssuance(budget, countryId, turn);
+    const deficitAmount = quarterlyDeficitIssuance(budget, countryId, turn, accounting);
     const currency = resolveCountryCurrencyCode(budget) ?? COUNTRY_CURRENCY_MAP[countryId] ?? "USD";
     const pool = poolByCurrency.get(currency);
     const countryBonds = bondsByCountry.get(countryId) ?? [];
@@ -776,6 +802,7 @@ export async function issueScheduledSovereignBondSeries(
         primeRate,
         countryCorporation,
         issuerRiskSpreadPp: sovereignCreditSpreadPp(currentSovereignCreditRating(budgetDoc, turn)),
+        lawSpreadPp: lawLever(budgetDoc.lawLevers, "bondSpreadPp"),
         democraticSpreadPp,
       });
       bondDocs.push(bondDoc);

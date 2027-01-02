@@ -552,6 +552,22 @@ describe("v2 treasury and paid Cabinet turn integration", () => {
     expect(mock.collectionMocks.resetNationalTreasuries!.bulkWrite).toHaveBeenCalledTimes(1);
     expect(mock.collectionMocks.resetDepartmentAccounts!.bulkWrite).toHaveBeenCalledTimes(1);
   });
+  it("values a treasury cash ledger witness from the currency rate, not the country id", async () => {
+    const { mock, run, treasuries, budgets } = fixture();
+    treasuries[0]!.cash = 10;
+    budgets[0]!.revenue.total = 960;
+    Object.assign(budgets[0]!, { spending: { total: 1_680, debtInterest: 240 } });
+    mock.collection("gameConfig").findOne.mockResolvedValue({ ledgerShadow: true });
+    mock.collection("exchangeRates").find.mockReturnValue({
+      toArray: vi.fn(async () => [
+        { _id: "US", countryId: "US", currencyCode: "USD", rate: 1 },
+        { _id: "UK", countryId: "UK", currencyCode: "GBP", rate: 0.75 },
+        { _id: "JP", countryId: "JP", currencyCode: "JPY", rate: 130 },
+      ]),
+    });
+    await expect(run()).resolves.toMatchObject({ advanced: 3 });
+    expect(mock.collection("ledgerEntries").insertMany).toHaveBeenCalledTimes(1);
+  });
   it("recovers a cash receipt committed before departmental persistence failed", async () => {
     const { mock, run, accounts } = fixture();
     mock.collectionMocks.resetDepartmentAccounts!.bulkWrite.mockRejectedValueOnce(
@@ -830,6 +846,174 @@ describe("v2 treasury and paid Cabinet turn integration", () => {
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+  describe("shadow ledger and missed turns", () => {
+    // Production keys rate rows by country and quotes them by currency.
+    function ledgerFixture() {
+      const base = fixture();
+      base.treasuries[0]!.cash = 50;
+      base.budgets[0]!.revenue.total = 960;
+      base.mock.collection("gameConfig").findOne.mockResolvedValue({ ledgerShadow: true });
+      base.mock.collection("exchangeRates").find.mockReturnValue({
+        toArray: vi.fn(async () => [
+          { _id: "US", currencyCode: "USD", rate: 1 },
+          { _id: "UK", currencyCode: "GBP", rate: 0.7 },
+          { _id: "JP", currencyCode: "JPY", rate: 140 },
+        ]),
+      });
+      return base;
+    }
+
+    it("values ledger entries from rate rows keyed by country", async () => {
+      const { mock, accounts, run } = ledgerFixture();
+      await run();
+      expect(mock.collection("ledgerEntries").insertMany).toHaveBeenCalledTimes(1);
+      expect(accounts[0]!.accruedThroughTurn).toBe(2);
+    });
+
+    it("still funds departments when the ledger cannot be written", async () => {
+      const { mock, accounts, treasuries, run } = ledgerFixture();
+      mock.collection("exchangeRates").find.mockReturnValue({
+        toArray: vi.fn(async () => {
+          throw new Error("rates unavailable");
+        }),
+      });
+      await run();
+      expect(treasuries[0]!.cash).toBe(60);
+      expect(accounts.every((account) => account.accruedThroughTurn === 2)).toBe(true);
+    });
+
+    it("pays the departments a failed turn left unpaid, then settles the next", async () => {
+      const { mock, accounts, treasuries, run } = fixture();
+      mock.collection("resetDepartmentAccounts").bulkWrite.mockRejectedValueOnce(new Error("boom"));
+      await expect(run()).rejects.toThrow("boom");
+      await run({ gameState: { ...state, currentTurn: 2 }, turn: 3 });
+      expect(treasuries.every((row) => row.settledThroughTurn === 3)).toBe(true);
+      expect(accounts.every((row) => row.accruedThroughTurn === 3)).toBe(true);
+    });
+
+    it("recovers a treasury that was then held for a further turn", async () => {
+      const { mock, accounts, treasuries, run } = fixture();
+      mock.collection("resetDepartmentAccounts").bulkWrite.mockRejectedValueOnce(new Error("boom"));
+      await expect(run()).rejects.toThrow("boom");
+      await run({ gameState: { ...state, currentTurn: 3 }, turn: 4 });
+      expect(treasuries.every((row) => row.settledThroughTurn === 4)).toBe(true);
+      expect(accounts.every((row) => row.accruedThroughTurn === 4)).toBe(true);
+    });
+
+    // Turn 1071 in production: Canada raised two departments while their pay was overdue.
+    it.each([
+      ["raised", 960, 20],
+      ["lowered", 240, 5],
+    ])(
+      "delivers an old receipt after the department budget was %s",
+      async (_change, annual, perTurn) => {
+        const { mock, accounts, treasuries, run } = fixture();
+        const deliver = mock.collection("resetDepartmentAccounts").bulkWrite;
+        deliver.mockRejectedValueOnce(new Error("boom"));
+        await expect(run()).rejects.toThrow("boom");
+        accounts[0]!.annualAuthority = annual;
+        accounts[0]!.familyAnnualDemand = { L18: annual };
+        deliver.mockClear();
+
+        await run({ gameState: { ...state, currentTurn: 3 }, turn: 4 });
+
+        const paid = deliver.mock.calls.flatMap((call: unknown[]) =>
+          (call[0] as CashWrite<ResetDepartmentAccountSnapshot>[])
+            .filter((op) => op.updateOne.filter._id === "US:health")
+            .map((op) => op.updateOne.update.$set!.lastAuthorityPaid)
+        );
+        expect(paid).toEqual([10, perTurn, perTurn]);
+        expect(accounts[0]).toMatchObject({ accruedThroughTurn: 4, unpaidAuthority: 0 });
+        expect(treasuries[0]!.settledThroughTurn).toBe(4);
+      }
+    );
+
+    it("recovers a 16-turn gap without double-paying the receipted turn or replaying bond flows", async () => {
+      const { mock, accounts, treasuries, budgets, run } = fixture();
+      // 10/turn revenue matches 10/turn authority so each recovered turn leaves cash unchanged.
+      budgets[0]!.revenue.total = 480;
+      budgets[0]!.debt.principal = 1000;
+      treasuries[0]!.cash = 100;
+      treasuries[0]!.debt = 1200;
+      mock.collection("resetDepartmentAccounts").bulkWrite.mockRejectedValueOnce(new Error("boom"));
+      await expect(run()).rejects.toThrow("boom");
+      // Turn 2 settled treasury cash without delivering departments (accruedThroughTurn stays 1).
+      expect(treasuries[0]!.settledThroughTurn).toBe(2);
+      expect(treasuries[0]!.cash).toBe(100);
+      expect(accounts[0]!.accruedThroughTurn).toBe(1);
+      // Simulate direct inter-turn debit so cash diverges from lastSettlement.closing.
+      treasuries[0]!.cash = 90;
+      const treasuryBulk = mock.collection("resetNationalTreasuries").bulkWrite;
+      treasuryBulk.mockClear();
+      // Next run at turn 19 means turn 19 - 1 - 2 = 16 missed turns (> old cap of 12).
+      // Pass a bond coupon on turn 19 to prove bond cash applies only once, not per recovered turn.
+      await run({
+        gameState: { ...state, currentTurn: 18 },
+        turn: 19,
+        bondFlows: { ...flow, sovereignCouponPaidByCountry: { US: 15 } },
+      });
+      expect(treasuries.every((row) => row.settledThroughTurn === 19)).toBe(true);
+      expect(accounts.every((row) => row.accruedThroughTurn === 19)).toBe(true);
+      const usWrites = treasuryBulk.mock.calls.flatMap((call: unknown[]) =>
+        (
+          call[0] as {
+            updateOne: {
+              filter: { _id: string };
+              update: { $set: { settledThroughTurn: number } };
+            };
+          }[]
+        )
+          .filter((op) => op.updateOne.filter._id === "US")
+          .map((op) => op.updateOne.update.$set.settledThroughTurn)
+      );
+      expect(usWrites).toEqual(Array.from({ length: 17 }, (_, i) => i + 3));
+      // Retired debt face (1200 -> 1000) updates debt once with zero cash change; coupon hits once at turn 19.
+      expect(treasuries[0]!.debt).toBe(1000);
+      expect(treasuries[0]!.cash).toBe(75);
+      expect(treasuries[0]!.lastSettlement?.turn).toBe(19);
+    });
+
+    it("recovers at exactly the 24-turn cap and holds at 25 missed turns", async () => {
+      const ok = fixture();
+      ok.mock
+        .collection("resetDepartmentAccounts")
+        .bulkWrite.mockRejectedValueOnce(new Error("boom"));
+      await expect(ok.run()).rejects.toThrow("boom");
+      // Turn 27 means 27 - 1 - 2 = 24 missed turns (at cap).
+      await ok.run({ gameState: { ...state, currentTurn: 26 }, turn: 27 });
+      expect(ok.treasuries.every((row) => row.settledThroughTurn === 27)).toBe(true);
+      expect(ok.accounts.every((row) => row.accruedThroughTurn === 27)).toBe(true);
+
+      const held = fixture();
+      held.mock
+        .collection("resetDepartmentAccounts")
+        .bulkWrite.mockRejectedValueOnce(new Error("boom"));
+      await expect(held.run()).rejects.toThrow("boom");
+      // Turn 28 means 28 - 1 - 2 = 25 missed turns (> cap of 24).
+      await expect(
+        held.run({ gameState: { ...state, currentTurn: 27 }, turn: 28 })
+      ).rejects.toThrow(/skipped a turn/);
+      expect(held.treasuries[0]!.settledThroughTurn).toBe(2);
+      expect(held.accounts[0]!.accruedThroughTurn).toBe(1);
+    });
+
+    it("names the fault that stopped a missed-turn replay in the held-country error", async () => {
+      const { mock, accounts, treasuries, run } = fixture();
+      mock.collection("resetDepartmentAccounts").bulkWrite.mockRejectedValueOnce(new Error("boom"));
+      await expect(run()).rejects.toThrow("boom");
+      // The treasury booked turn 2 but its payment receipt is unreadable, so the
+      // replay cannot pay the departments for the turn they are owed.
+      Reflect.deleteProperty(treasuries[0]!, "lastPaidByClaim");
+      await expect(run({ gameState: { ...state, currentTurn: 3 }, turn: 4 })).rejects.toThrow(
+        /held US \(2 of 3 settled\): US: V2 cash receipt skipped a turn: US settled through 2, settling 4 \(opened at \d+\); missed-turn recovery failed with: V2 cash replay is missing its payment receipt/
+      );
+      // The held country keeps its books untouched; the healthy ones settle.
+      expect(treasuries[0]!.settledThroughTurn).toBe(2);
+      expect(accounts[0]!.accruedThroughTurn).toBe(1);
+      expect(treasuries.slice(1).every((row) => row.settledThroughTurn === 4)).toBe(true);
+      expect(accounts.slice(1).every((row) => row.accruedThroughTurn === 4)).toBe(true);
+    });
   });
 });
 

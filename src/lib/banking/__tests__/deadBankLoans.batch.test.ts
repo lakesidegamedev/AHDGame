@@ -590,7 +590,7 @@ describe("a dead bank's book in one journaled move", () => {
     expect(eurLoan.lastProcessedTurn).toBeUndefined();
     const keys = batchedWorld.collection(MONEY_MOVE_COLLECTION).docs.map((row) => row._id);
     expect(keys).toContain(`dead-bank-loan-service-batch:${OPEN.toHexString()}:1:${TURN}`);
-    expect(keys).toContain(`loan-service:${CURRENCY_IDS.eurLoan.toHexString()}:${TURN}`);
+    expect(keys).not.toContain(`loan-service:${CURRENCY_IDS.eurLoan.toHexString()}:${TURN}`);
   });
 
   it("counts round trips per loan before and after the batch", async () => {
@@ -746,7 +746,8 @@ describe("a crashed dead-bank batch resumes to the per-loan outcome", () => {
       (entry) => entry.collection === "corporations" && entry.op === "updateOne"
     );
     const projectionIndex = log.findIndex(
-      (entry) => entry.collection === "bankLoans" && entry.op === "updateOne"
+      (entry) =>
+        entry.collection === "bankLoans" && (entry.op === "bulkWrite" || entry.op === "updateOne")
     );
     let completionIndex = -1;
     for (let i = log.length - 1; i >= 0; i -= 1)

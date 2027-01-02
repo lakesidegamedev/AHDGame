@@ -50,6 +50,7 @@ export interface LoanServiceInput {
     | "termTurns"
     | "arrearsTurns"
     | "sbaSubsidyRatio"
+    | "sbaLine"
     | "unpaidInterest"
   >;
   /** Cash the borrower holds in the loan currency right now. */
@@ -76,7 +77,10 @@ export function decideLoanService(input: LoanServiceInput): LoanServiceDecision 
       totalLoansDelta: 0,
     };
   }
-  const { interestDue, principalDue, paymentDue } = namedLoanInstalment(loan, turn);
+  const { interestDue, principalDue, paymentDue, usedGraceStretch } = namedLoanInstalment(
+    loan,
+    turn
+  );
   const available = Math.max(
     0,
     Number.isFinite(input.borrowerAvailable) ? input.borrowerAvailable : 0
@@ -121,6 +125,37 @@ export function decideLoanService(input: LoanServiceInput): LoanServiceDecision 
 
   const principalPaid = Math.min(principalDue, outstanding);
   const nextOutstanding = Math.max(0, outstanding - principalPaid);
+  if (nextOutstanding > 0 && usedGraceStretch && !loan.sbaLine) {
+    const nextArrearsTurns = (loan.arrearsTurns ?? 0) + 1;
+    if (nextArrearsTurns >= ARREARS_DEFAULT_TURNS) {
+      return {
+        outcome: "defaulted",
+        payment: paymentDue,
+        interestPaid: interestDue,
+        principalPaid,
+        nextOutstanding,
+        nextUnpaidInterest: 0,
+        writtenOff: nextOutstanding,
+        status: "defaulted",
+        arrearsTurns: nextArrearsTurns,
+        bankCredit: paymentDue,
+        totalLoansDelta: -(principalPaid + nextOutstanding),
+      };
+    }
+    return {
+      outcome: "paid",
+      payment: paymentDue,
+      interestPaid: interestDue,
+      principalPaid,
+      nextOutstanding,
+      nextUnpaidInterest: 0,
+      writtenOff: 0,
+      status: "arrears",
+      arrearsTurns: nextArrearsTurns,
+      bankCredit: paymentDue,
+      totalLoansDelta: -principalPaid,
+    };
+  }
   return {
     outcome: "paid",
     payment: paymentDue,
@@ -248,8 +283,12 @@ export function loanServiceTransition(input: LoanServiceTransitionInput): {
           loanDefaultCreditPenaltyUntilTurn: turn + LOAN_DEFAULT_CREDIT_PENALTY_TURNS,
           lastLoanDefaultTurn: turn,
           lastLoanDefaultAmount: decision.nextOutstanding,
+          ...(loan.borrowerType === "corporation" ? { lastBoardScandalTurn: turn } : {}),
         },
-        $inc: { loanDefaultCount: 1 },
+        $inc: {
+          loanDefaultCount: 1,
+          ...(loan.borrowerType === "corporation" ? { boardScandals: 1 } : {}),
+        },
       },
       note: "stamp cross-bank loan default credit penalty on borrower",
     });

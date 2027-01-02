@@ -8,8 +8,8 @@ import { isSystemMoneyMirrorRelevant, shouldMirrorMoneyAudit } from "./moneyMirr
  * rule so a future detector that needs a system row has to add it here.
  */
 describe("isSystemMoneyMirrorRelevant", () => {
-  it("keeps supply-agreement settlements, which the related-party check reads", () => {
-    expect(isSystemMoneyMirrorRelevant({ action: "corp.supply_agreement" })).toBe(true);
+  it("drops supply-agreement settlements now that the anomaly scan ignores them", () => {
+    expect(isSystemMoneyMirrorRelevant({ action: "corp.supply_agreement" })).toBe(false);
   });
 
   it("keeps party funding, which the pre-election check reads", () => {

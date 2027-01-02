@@ -151,8 +151,12 @@ export interface PacGroupDetail {
     campaignBalance?: number;
     personalBalance?: number;
     remainingCycleCap?: number | null;
+    /** Turn a recent officeholder may give again under the cooling-off law. */
+    coolingOffEndsTurn?: number | null;
     contribution: { amount: number; share: number };
     corporations: PacCorporationRow[];
+    /** The sponsoring party or union's cash, when this viewer may give it to the PAC. */
+    sponsorTreasury?: number | null;
   } | null;
   swayOffers: PacSwayOfferRow[];
   moneySummary?: PacMoneySummary;

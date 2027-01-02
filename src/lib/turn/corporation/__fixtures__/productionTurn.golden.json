@@ -5,7 +5,7 @@
   "totalRevenueGenerated": 6460696.071294792,
   "totalIncomeGenerated": 1638849.435758871,
   "sectorsProcessed": 420,
-  "sha256": "cdc39197fbf0c2b1c67abc7942ec29d9564ce7e9fd3d533aac6fc99125b7a561",
+  "sha256": "21b6533ff7e894a27fb9dd90d9301f1edf24c3b6d096989a40b234b109f6bf83",
   "shadow": {
     "plants": 420,
     "skipped": 0,
@@ -36,7 +36,7 @@
     "sectorPresenceKeys": 0,
     "marketShareBySectorId": 420,
     "nationalDominanceShareBySectorId": 420,
-    "sha256": "124c34ed483af0f7869e97819ef4dd544c1cdb26bbf4bf20586e239a7cabb78a"
+    "sha256": "97f3f0ab638296ea31b561b9ce699a2846bcfc0a8c19d5693fb6dd02d5409644"
   },
   "historicalShadow": {
     "plants": 420,

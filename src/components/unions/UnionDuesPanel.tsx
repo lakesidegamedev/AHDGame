@@ -26,6 +26,8 @@ interface UnionDuesPanelProps {
   activeServices: readonly UnionServiceId[];
   /** Current political contribution rate, so the approval preview matches the engine. */
   politicalContributionPct?: number;
+  /** Share of last turn's pension benefits that went unpaid, 0-1. */
+  pensionCutFraction?: number;
   /** Only the union head may change dues; everyone else sees the read-only summary. */
   isHead: boolean;
   suspended: boolean;
@@ -68,6 +70,7 @@ export function UnionDuesPanel({
   annualWage,
   activeServices,
   politicalContributionPct = 0,
+  pensionCutFraction,
   isHead,
   suspended,
   onSaved,
@@ -100,12 +103,14 @@ export function UnionDuesPanel({
     annualWage,
     activeServices,
     politicalContributionPct,
+    pensionCutFraction,
   });
   const draftApprovalTarget = approvalTarget({
     duesPerWorkerAnnual: draft,
     annualWage,
     activeServices,
     politicalContributionPct,
+    pensionCutFraction,
   });
   const approvalDelta = Math.round((draftApprovalTarget - currentApprovalTarget) * 10) / 10;
   const dirty = draft !== duesPerWorkerAnnual;

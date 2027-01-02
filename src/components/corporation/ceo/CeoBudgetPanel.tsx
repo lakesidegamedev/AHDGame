@@ -20,6 +20,7 @@ import {
   CORP_OVERHEAD_MAX_REVENUE_MULTIPLE,
   getSprawlModifier,
   LOGISTICS_DECAY_RATE,
+  LOGISTICS_MAX_SPRAWL_EFFECT,
   sprawlLimits,
   MARKETING_DIMINISHING_THRESHOLD,
   RD_DECAY_RATE,
@@ -301,6 +302,10 @@ export default function CeoBudgetPanel({
   const msNet = msGain - currentMs * msDecayRate;
   const msEquilibrium = marketingStrengthEquilibrium(anchor(daily.marketing), msDecayRate);
   const currentLs = corporation.logisticsStrength ?? 0;
+  // Every logistics benefit curve (sprawl threshold, rate relief,
+  // shipping discount) is flat at or past LOGISTICS_MAX_SPRAWL_EFFECT, so a
+  // budget beyond holding strength steady buys nothing. The row says so.
+  const lsBenefitsMaxed = currentLs >= LOGISTICS_MAX_SPRAWL_EFFECT;
   const lsNet = calcLogisticsGrowth(anchor(daily.logistics)) - currentLs * LOGISTICS_DECAY_RATE;
   // A group leader pays its formalized subsidiaries part of the strength they gain, taken off this corporation's own total. The figure above counts only the budget's growth and decay, so it may not match the turn's result.
   const groupTransfer = corporation.groupStrengthTransfer ?? null;
@@ -313,7 +318,13 @@ export default function CeoBudgetPanel({
   const rdFundedProject = rdProjects.find((project) => project.stage === "development");
   const rdDevelopmentAnchor = productDevelopmentDailyAnchor(anchor(daily.rd), rdProjects);
   const rdGenericAnchor = Math.max(0, anchor(daily.rd) - rdDevelopmentAnchor);
-  const rdNet = calcRdGrowth(rdGenericAnchor, currentRd) - currentRd * RD_DECAY_RATE;
+  const researchClimate = corporation.researchClimateFactor ?? 1;
+  const researchClimateNote =
+    researchClimate > 1
+      ? `. Home country science makes this budget count ${Math.round((researchClimate - 1) * 100)}% more`
+      : "";
+  const rdNet =
+    calcRdGrowth(rdGenericAnchor * researchClimate, currentRd) - currentRd * RD_DECAY_RATE;
   const rdDevelopmentShare =
     daily.rd > 0 && anchor(daily.rd) > 0 ? rdDevelopmentAnchor / anchor(daily.rd) : 0;
   const rdFundsProduct = rdFundedProject != null && rdDevelopmentShare > 0;
@@ -554,6 +565,16 @@ export default function CeoBudgetPanel({
             note="Paid by the government"
           />
         )}
+        {waterfall.rivalPayout !== 0 && (
+          <StatementLine
+            indent
+            label="Share of monopoly charges"
+            amount={money.fmtSigned(scale(waterfall.rivalPayout))}
+            amountClass={signTone(waterfall.rivalPayout)}
+            pct={pctOfRevenue(waterfall.rivalPayout)}
+            note="Paid by dominant companies"
+          />
+        )}
 
         <StatementGroup>
           Operating budgets{dirty ? <span className="ml-2 text-foreground">unsaved</span> : null}
@@ -614,6 +635,21 @@ export default function CeoBudgetPanel({
                       sprawlSlots > sprawlCap ? `, margin penalty ${sprawlPenalty.toFixed(1)}%` : ""
                     }`}
               </span>
+              {lsBenefitsMaxed ? (
+                <>
+                  {". "}
+                  <span className="text-warning">
+                    All logistics benefits are maxed at strength {LOGISTICS_MAX_SPRAWL_EFFECT};
+                    extra budget only offsets the {Math.round(LOGISTICS_DECAY_RATE * 100)}% per-turn
+                    decay.
+                  </span>
+                </>
+              ) : (
+                <>
+                  {". "}
+                  Logistics benefits improve up to strength {LOGISTICS_MAX_SPRAWL_EFFECT}.
+                </>
+              )}
             </>
           }
         />
@@ -633,7 +669,7 @@ export default function CeoBudgetPanel({
                 </span>
               </span>
             ) : daily.rd > 0 ? (
-              `${rdNet >= 0 ? "+" : ""}${rdNet.toFixed(2)}/turn (now ${Math.round(currentRd)}). Innovation ${innovationPct.toFixed(0)}% every ${RD_INNOVATION_INTERVAL} turns; diminishing above ${RD_DIMINISHING_THRESHOLD}`
+              `${rdNet >= 0 ? "+" : ""}${rdNet.toFixed(2)}/turn (now ${Math.round(currentRd)}). Innovation ${innovationPct.toFixed(0)}% every ${RD_INNOVATION_INTERVAL} turns; diminishing above ${RD_DIMINISHING_THRESHOLD}${researchClimateNote}`
             ) : currentRd > 0 ? (
               <span className="text-warning">
                 Decaying {(currentRd * RD_DECAY_RATE).toFixed(2)}/turn

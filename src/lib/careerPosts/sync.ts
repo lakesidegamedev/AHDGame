@@ -271,7 +271,11 @@ export interface CareerSyncResult {
   achievementsAwarded: number;
 }
 
-export async function syncCareerPosts(db: Db, now: Date = new Date()): Promise<CareerSyncResult> {
+export async function syncCareerPosts(
+  db: Db,
+  turn?: number,
+  now: Date = new Date()
+): Promise<CareerSyncResult> {
   const posts = await collectHeldPosts(db);
   const postsByCharacter = new Map<string, HeldPost[]>();
   for (const post of posts) {
@@ -375,6 +379,7 @@ export async function syncCareerPosts(db: Db, now: Date = new Date()): Promise<C
       held,
       history: character.careerHistory as CareerEvent[] | undefined,
       now,
+      turn,
     });
     if (!plan.changed) continue;
     eventsWritten += plan.events.length;

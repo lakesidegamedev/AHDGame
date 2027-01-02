@@ -330,6 +330,7 @@ export async function loadCorporationDetailView(args: {
       fxByCurrency,
       federalBudgets,
       stateBudgetsForTax,
+      sectors,
       sectorDetails,
       portfolio,
       bankingPolicyPromise: Promise.resolve(underwritingPolicy),
@@ -459,6 +460,7 @@ export async function loadCorporationDetailView(args: {
       // Size cost on the whole control group, in margin points, as applied last turn.
       managementOverheadPp: Math.round((corporation.managementOverheadPp ?? 0) * 100) / 100,
       ...(corporation.sprawlSlots !== undefined ? { sprawlSlots: corporation.sprawlSlots } : {}),
+      researchClimateFactor: corporation.researchClimateFactor ?? 1,
       // Industries counted for the single-industry credit: cold-stowed sites do not count.
       activeIndustryCount: new Set(
         sectors.filter((s) => s.mothballed !== true).map((s) => s.sectorType)
@@ -610,6 +612,7 @@ export async function loadCorporationDetailView(args: {
       // The mirror notch: a public company whose CEO holds over 65% loses one.
       insiderConcentrationActive: insiderConcentrationPenaltyApplies(corporation),
       parentCorporation: subsidiary.parentCorporationPayload,
+      listingParentApproval: subsidiary.listingParentApproval,
       subsidiaries: subsidiary.subsidiariesPayload,
       conduct: scoreCorporateEthics(corporation, licenceRecords),
       licenceActions: viewLicenceActions(licenceRecords, gameState?.preset),

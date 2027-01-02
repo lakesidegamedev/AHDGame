@@ -84,3 +84,65 @@ describe("SingleChamberParliamentPage", () => {
     );
   });
 });
+
+describe("SingleChamberParliamentPage under a reform-installed presidency", () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it("labels the head of government President on Canada's Commons after the republic reform", async () => {
+    global.fetch = vi.fn().mockImplementation((url: unknown) => {
+      const u = String(url);
+      if (u.includes("/members"))
+        return Promise.resolve(
+          jsonResponse({
+            totalSeats: 265,
+            filledSeats: 200,
+            vacantSeats: 65,
+            composition: [],
+            members: [],
+          })
+        );
+      if (u.includes("/bills"))
+        return Promise.resolve(
+          jsonResponse({ bills: [], canPropose: false, adminOverride: false, total: 0 })
+        );
+      if (u.includes("/leaders"))
+        return Promise.resolve(
+          jsonResponse({
+            governmentType: "presidential",
+            headOfGovernmentTitle: "President",
+            primeMinister: {
+              characterId: "pres-1",
+              characterName: "Grace Santos",
+              party: "National Unity",
+              isNPP: false,
+              since: null,
+              avatarUrl: null,
+            },
+            oppositionLeader: {
+              characterId: "opp-1",
+              characterName: "Thomas Bell",
+              party: "Reform Conservatives",
+              isNPP: false,
+              since: null,
+              avatarUrl: null,
+            },
+          })
+        );
+      return Promise.resolve(jsonResponse({}));
+    }) as unknown as typeof fetch;
+
+    render(<SingleChamberParliamentPage countryId="CA" />);
+    await waitFor(() => expect(screen.getAllByText("House of Commons").length).toBeGreaterThan(0));
+    screen.getByRole("button", { name: "Leadership" }).click();
+
+    await waitFor(() => expect(screen.getAllByText("President").length).toBeGreaterThan(0));
+    expect(
+      screen.getByText(/The President is elected nationwide and leads the government/)
+    ).toBeTruthy();
+    // No stale Westminster copy for the converted country.
+    expect(screen.queryByText(/The Prime Minister is nominated by/)).toBeNull();
+  });
+});

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { familyResponseProfile } from "@/lib/resetLegislation/rules/familyMetricEffects";
 import type { Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import {
@@ -110,6 +111,30 @@ describe("runDemographicFlows", () => {
     expect(region.stateAfter.population).toBeGreaterThan(0);
     expect(region.metricsAfter).toHaveProperty("populationGrowth");
     expect(plannedRegions(db)[0]!.resetCohortReadingAfter).toBeUndefined();
+  });
+
+  it("takes this turn's battle dead out of the country that lost them", async () => {
+    const { runDemographicFlows } = await import("./phase");
+    await runDemographicFlows(db as unknown as Db, 1);
+    const atPeace = plannedRegions(db)[0]!;
+
+    db.collection("battleReports").find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([
+        {
+          turn: 1,
+          result: {
+            attacker: { country: "US", power: 1, loss: 5_000 },
+            defender: { country: "RU", power: 1, loss: 9_000 },
+          },
+        },
+      ]),
+    });
+    await runDemographicFlows(db as unknown as Db, 1);
+    const atWar = plannedRegions(db)[0]!;
+
+    expect(atPeace.stateAfter.population - atWar.stateAfter.population).toBeCloseTo(5_000, -1);
+    expect(atWar.agesAfter.male[40]).toBeCloseTo(atPeace.agesAfter.male[40]!, 6);
+    expect(atWar.metricsAfter.populationGrowth).toBeLessThan(atPeace.metricsAfter.populationGrowth);
   });
 
   it("writes raw realized cohort outcomes only for a seed-verified v2 world", async () => {
@@ -346,6 +371,7 @@ describe("runDemographicFlows", () => {
       const baselineBirths = plannedRegions(
         db
       )[0]!.resetCohortReadingAfter!.fertility!.births.reduce((sum, births) => sum + births, 0);
+      const strength = familyResponseProfile("L38")!.primaryResponse[0]!;
       db.collection("resetLawPrograms").find.mockReturnValue({
         toArray: vi.fn().mockResolvedValue([
           {
@@ -356,7 +382,7 @@ describe("runDemographicFlows", () => {
             fundingAccountId: "family-account",
             effectiveTurn: 2,
             choice: "far_left",
-            primaryMetricEffects: [{ metricId: "55", favorableNormalizedPoints: 0.9 }],
+            primaryMetricEffects: [{ metricId: "55", favorableNormalizedPoints: strength }],
           },
         ]),
       });
@@ -386,7 +412,7 @@ describe("runDemographicFlows", () => {
         const reading = plannedRegions(db)[0]!.resetCohortReadingAfter!;
         const funded = receiptTurn === 2 && implementation === 1;
         expect(reading.fertilityPolicyIndex).toBeCloseTo(
-          fertilityPolicyIndex(seededIndex, undefined, funded ? 0.9 : 0)
+          fertilityPolicyIndex(seededIndex, undefined, funded ? strength : 0)
         );
         const births = reading.fertility!.births.reduce((sum, n) => sum + n, 0);
         if (funded) expect(births).toBeGreaterThan(baselineBirths);
@@ -646,6 +672,177 @@ describe("runDemographicFlows", () => {
       .$set["population.realizedMigrationRate.value"];
     expect(caMigration).toBeGreaterThan(0);
     expect(txMigration).toBeLessThan(0);
+  });
+
+  it("jobs-led relocation moves jobless people to a high-pay short-staffed region, zero-sum", async () => {
+    setDemos([
+      { _id: "CA", countryId: "US", ages: vec(1_000_000) },
+      { _id: "TX", countryId: "US", ages: vec(1_000_000) },
+    ]);
+    db.collectionMocks.states!.find = vi.fn().mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([
+        { _id: "CA", countryId: "US", population: 1_000_000 },
+        { _id: "TX", countryId: "US", population: 1_000_000 },
+      ]),
+    });
+    db.collectionMocks.stateMetrics!.find = vi.fn().mockReturnValue({
+      project: vi.fn().mockReturnValue({
+        toArray: vi.fn().mockResolvedValue([
+          {
+            _id: "CA",
+            population: { birthRate: { value: 50 }, migrationRate: { value: 0 } },
+            economic: {
+              gdpGrowth: { value: 0 },
+              unemploymentRate: { value: 5 },
+              medianIncome: { value: 50_000 },
+              costOfLiving: { value: 50 },
+              laborForce: { value: 800_000 },
+              labourDemand: { value: 500_000 },
+              labourDemandWageIndex: { value: 2 },
+            },
+            labourEmployment: {
+              laborForce: 800_000,
+              corporateEmployed: 300_000,
+              backgroundEmployed: 490_000,
+            },
+          },
+          {
+            _id: "TX",
+            population: { birthRate: { value: 50 }, migrationRate: { value: 0 } },
+            economic: {
+              gdpGrowth: { value: 0 },
+              unemploymentRate: { value: 5 },
+              medianIncome: { value: 50_000 },
+              costOfLiving: { value: 50 },
+              laborForce: { value: 900_000 },
+              labourDemand: { value: 100_000 },
+              labourDemandWageIndex: { value: 1 },
+            },
+            labourEmployment: {
+              laborForce: 900_000,
+              corporateEmployed: 90_000,
+              backgroundEmployed: 500_000,
+            },
+          },
+        ]),
+      }),
+    });
+    const { runDemographicFlows } = await import("./phase");
+    await runDemographicFlows(db as unknown as Db, 1);
+
+    const liveWrites = projectionWrites(db, "states") as Array<{
+      updateOne: { filter: { _id: string }; update: { $set: { population: number } } };
+    }>;
+    const live = Object.fromEntries(
+      liveWrites.map((op) => [op.updateOne.filter._id, op.updateOne.update.$set.population])
+    );
+    expect(live.CA).toBeGreaterThan(live.TX);
+
+    // Open jobs 200k, edge (2 - 1) / (2.5 - 1) = 2/3, ample tap: at most
+    // 1388.89 people; the cohort transfer trims to the ages the origin holds.
+    const want = ((0.5 / 48) * 200_000 * 2) / 3;
+    const metricWrites = projectionWrites(db, "macroMetrics") as Array<{
+      updateOne: { filter: { _id: string }; update: { $set: Record<string, number> } };
+    }>;
+    const caLed = metricWrites.find((w) => w.updateOne.filter._id === "CA")!.updateOne.update.$set[
+      "population.jobsLedMigration.value"
+    ];
+    const txLed = metricWrites.find((w) => w.updateOne.filter._id === "TX")!.updateOne.update.$set[
+      "population.jobsLedMigration.value"
+    ];
+    expect(caLed).toBeGreaterThan(0.8 * want);
+    expect(caLed).toBeLessThanOrEqual(want + 1e-6);
+    expect(caLed + txLed).toBeCloseTo(0, 9);
+  });
+
+  it("tilts a country's international arrivals toward a high-pay short-staffed region without admitting more people", async () => {
+    const metricsFor = (caWage: number) => [
+      {
+        _id: "CA",
+        population: { birthRate: { value: 50 }, migrationRate: { value: 1 } },
+        economic: {
+          gdpGrowth: { value: 0 },
+          unemploymentRate: { value: 5 },
+          medianIncome: { value: 50_000 },
+          costOfLiving: { value: 50 },
+          laborForce: { value: 800_000 },
+          labourDemand: { value: 500_000 },
+          labourDemandWageIndex: { value: caWage },
+        },
+        labourEmployment: {
+          laborForce: 800_000,
+          corporateEmployed: 300_000,
+          backgroundEmployed: 500_000,
+        },
+      },
+      {
+        _id: "TX",
+        population: { birthRate: { value: 50 }, migrationRate: { value: 1 } },
+        economic: {
+          gdpGrowth: { value: 0 },
+          unemploymentRate: { value: 5 },
+          medianIncome: { value: 50_000 },
+          costOfLiving: { value: 50 },
+          laborForce: { value: 900_000 },
+          labourDemand: { value: 100_000 },
+          labourDemandWageIndex: { value: 1 },
+        },
+        labourEmployment: {
+          laborForce: 900_000,
+          corporateEmployed: 90_000,
+          backgroundEmployed: 810_000,
+        },
+      },
+    ];
+    const runAt = async (caWage: number) => {
+      setDemos([
+        { _id: "CA", countryId: "US", ages: vec(1_000_000) },
+        { _id: "TX", countryId: "US", ages: vec(1_000_000) },
+      ]);
+      db.collectionMocks.states!.find = vi.fn().mockReturnValue({
+        toArray: vi.fn().mockResolvedValue([
+          { _id: "CA", countryId: "US", population: 1_000_000 },
+          { _id: "TX", countryId: "US", population: 1_000_000 },
+        ]),
+      });
+      db.collectionMocks.stateMetrics!.find = vi.fn().mockReturnValue({
+        project: vi.fn().mockReturnValue({
+          toArray: vi.fn().mockResolvedValue(metricsFor(caWage)),
+        }),
+      });
+      const { runDemographicFlows } = await import("./phase");
+      await runDemographicFlows(db as unknown as Db, 1);
+      const regions = plannedRegions(db);
+      const metricWrites = projectionWrites(db, "macroMetrics") as Array<{
+        updateOne: { filter: { _id: string }; update: { $set: Record<string, number> } };
+      }>;
+      const rate = (id: string) =>
+        metricWrites.find((w) => w.updateOne.filter._id === id)!.updateOne.update.$set[
+          "population.realizedMigrationRate.value"
+        ];
+      const popOf = (id: string) =>
+        regions.find((region) => region.regionId === id)!.stateAfter.population;
+      return { caRate: rate("CA"), txRate: rate("TX"), totalPop: popOf("CA") + popOf("TX") };
+    };
+
+    const control = await runAt(1); // CA pays the going rate: no tilt.
+    const tilted = await runAt(2); // CA bids 2.0: gated, takes a larger share.
+
+    // Both regions admit 1%/yr by policy; the control split is even.
+    expect(control.caRate).toBeCloseTo(control.txRate, 6);
+    // The gated region takes more of the SAME national intake and the other
+    // region takes less; the country admits nobody new.
+    expect(tilted.caRate).toBeGreaterThan(control.caRate);
+    expect(tilted.txRate).toBeLessThan(control.txRate);
+    // CA's share is scaled by 1 + 2 * (2/3) = 7/3 against TX's 1: a 70/30
+    // split of the same total, so the ratio against the even control is 1.4.
+    expect(tilted.caRate / control.caRate).toBeCloseTo(1.4, 3);
+    expect(tilted.txRate / control.txRate).toBeCloseTo(0.6, 3);
+    // Conservation is on people, not the annualized readout (which divides by
+    // each region's after-migration population): births and deaths are
+    // identical across the two runs, so equal population totals mean the
+    // country admitted exactly the same number of arrivals.
+    expect(Math.abs(tilted.totalPop - control.totalPop)).toBeLessThanOrEqual(2);
   });
 
   it("moves matched EU migrants between real regional cohorts without creating people", async () => {

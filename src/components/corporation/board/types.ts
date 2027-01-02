@@ -174,6 +174,7 @@ export interface BoardData {
   removalCooldownTurnsRemaining?: number;
   canOpenRemovalVote?: boolean;
   boardReputation: number;
+  boardScandals?: number;
   governanceRating: string;
   boardDiversityScore: number;
   boardIndependenceScore: number;

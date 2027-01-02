@@ -3,22 +3,11 @@
  * funded sector's settled result to the rules in fundedValuationRules.ts.
  */
 import type { CorporateSector } from "@/lib/db/types";
-import {
-  FUNDED_VALUATION_PROFIT_TURNS,
-  NPV_ANNUAL_DISCOUNT_RATE,
-} from "@/lib/constants/corporations";
-import { TURNS_PER_YEAR } from "@/lib/constants/turnTime";
-import {
-  BOOK_DEPRECIATION_FACTOR,
-  sectorCapacityBookAnchor,
-} from "@/lib/corporations/sectorProfitBasis";
-import {
-  fundedRealOutputAnchor,
-  fundedSectorValueAnchor,
-} from "@/lib/market/producerMarket/fundedValuationRules";
+import { FUNDED_VALUATION_PROFIT_TURNS } from "@/lib/constants/corporations";
+import { settledSectorValueAnchor } from "@/lib/corporations/settledSectorValue";
+import { fundedRealOutputAnchor } from "@/lib/market/producerMarket/fundedValuationRules";
 import type { FundedReceipt } from "@/lib/market/producerMarket/fundedSectorRules";
 import {
-  averageSettledProfit,
   recordSettledProfit,
   type SettledProfitEntry,
 } from "@/lib/market/producerMarket/rules/recentSettledProfit";
@@ -52,14 +41,8 @@ export function fundedSectorValuation(args: {
     FUNDED_VALUATION_PROFIT_TURNS
   );
   return {
-    valueAnchor: fundedSectorValueAnchor({
-      profitPerTurn: averageSettledProfit(profitHistory),
-      bookFloorAnchor:
-        sectorCapacityBookAnchor(sector, args.currentYear, args.eraUnitScale) *
-        BOOK_DEPRECIATION_FACTOR,
-      turnsPerYear: TURNS_PER_YEAR,
-      annualDiscountRate: NPV_ANNUAL_DISCOUNT_RATE,
-    }),
+    valueAnchor:
+      settledSectorValueAnchor(sector, profitHistory, args.currentYear, args.eraUnitScale) ?? 0,
     realOutputAnchor: fundedRealOutputAnchor(receipt.soldUnits, result.outputMixPriceAnchor ?? 0),
     profitHistory,
   };

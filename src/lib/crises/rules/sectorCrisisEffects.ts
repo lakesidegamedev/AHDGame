@@ -15,16 +15,21 @@ type Sector = {
 
 export interface SectorCrisisEffectRow {
   id: string;
+  /** Where the event is explained. */
+  href: string;
   name: string;
   marginPoints: number;
   outputPercent: number;
 }
 
+/** A crisis, or a war shaped like one. */
+export type SectorCrisisSource = Pick<
+  Crisis,
+  "name" | "effects" | "startTurn" | "durationTurns" | "regionIds" | "v2Output"
+> & { _id: { toString(): string }; href?: string };
+
 export function sectorCrisisEffects(
-  crises: Pick<
-    Crisis,
-    "_id" | "name" | "effects" | "startTurn" | "durationTurns" | "regionIds" | "v2Output"
-  >[],
+  crises: SectorCrisisSource[],
   sector: Sector,
   currentTurn: number,
   market: MarketContext
@@ -48,6 +53,7 @@ export function sectorCrisisEffects(
     outputPoints += physical;
     rows.push({
       id: crisis._id.toString(),
+      href: crisis.href ?? `/world/crises/${crisis._id.toString()}`,
       name: crisis.name,
       marginPoints: margin,
       outputPercent: physical,

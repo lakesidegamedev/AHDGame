@@ -113,6 +113,10 @@ export function voteCandidates(
     } else if (item.type === "sanctions") {
       subject = item.sanctionsTargetCountryId;
       support = -(subject ? (opinions.get(subject)?.score ?? 0) : 0);
+    } else if (item.type === "suspend_member") {
+      subject = item.suspendedCountryId;
+      if (subject === context.countryId) support = -100;
+      else support = -(subject ? (opinions.get(subject)?.score ?? 0) : 0);
     } else if (item.type === "aid_package") {
       subject = item.aidRecipientCountryId;
       support = subject ? (opinions.get(subject)?.score ?? 0) : 0;
@@ -337,7 +341,7 @@ export function bilateralCandidates(
           )
         );
       }
-      if (!outgoingEmbargo) {
+      if (!outgoingEmbargo && !context.embargoCooldownTargets.has(target)) {
         choices.push(
           candidate(
             "impose_embargo",

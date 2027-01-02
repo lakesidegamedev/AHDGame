@@ -153,14 +153,6 @@ export async function forceFullAutonomy(
         brandLoyaltyEnabled: true,
         brandLoyaltySliceEnabled: true,
         // Uncalibrated — see the note above.
-        // These are two competing consumer-demand channels and the type doc is
-        // explicit that householdConsumptionEnabled SUPERSEDES the demographics
-        // uplift — "do not enable both". Nothing enforces it: the two reads in
-        // commodityPriceTurn are independent `if`s with no `else`, so enabling
-        // both stacks a demographics uplift on top of a household basket at a
-        // size neither model was calibrated for. Household is the newer and
-        // wider channel, so it wins and the older uplift stays off.
-        demographicsDemandEnabled: false,
         householdConsumptionEnabled: true,
       },
     },

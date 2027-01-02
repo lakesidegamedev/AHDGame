@@ -8,7 +8,7 @@ import { chooseFundedRestart } from "@/lib/market/producerMarket/fundedRestartRu
 import { offtakeUnits } from "@/lib/market/producerMarket/captiveDeliveryRules";
 import type { NppCorpDecision, NppCorpDecisionContext } from "@/lib/turn/npp/corpDecisionTypes";
 import type { OperatorPermissions } from "@/lib/corporations/rules/operatorPolicy";
-import { inManualRestartGrace } from "@/lib/turn/npp/nppCorporationTuning";
+import { inRestartGrace } from "@/lib/turn/npp/nppCorporationTuning";
 import { AI_ZERO_SALES_MOTHBALL_TURNS } from "@/lib/turn/npp/rules/transitionConversion";
 import {
   evaluateGroupSupplySectorStatus,
@@ -93,7 +93,7 @@ export function pushFundedZeroSalesMothballs({
       if (reopen && sector._id.equals(reopen._id)) continue;
       const id = sector._id.toString();
       if (sector.mothballed === true || newlyMothballedIds.has(id)) continue;
-      if (inManualRestartGrace(sector, ctx.turn)) continue;
+      if (inRestartGrace(sector, ctx.turn)) continue;
       if (
         ctx.groupSupplyNeeds &&
         evaluateGroupSupplySectorStatus(sector, ctx.groupSupplyNeeds, ctx.turn).hasDeficit

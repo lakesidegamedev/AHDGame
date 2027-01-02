@@ -304,9 +304,11 @@ export function closeCorporationAccount(context: ProcessCorporationAccountStageC
   const avgWageLevel =
     context.corpWageWeight > 0 ? context.corpWageWeighted / context.corpWageWeight : 1;
   const moraleFactor = rdMoraleFactor(avgWageLevel);
+  const researchClimate =
+    context.context.lookups.researchClimateByCountry?.get(context.corp.countryId) ?? 1;
   const newRdScore = calcRdScoreAfterTurn(
     currentRdScore,
-    context.genericResearchSpend * TURNS_PER_DAY * moraleFactor
+    context.genericResearchSpend * TURNS_PER_DAY * moraleFactor * researchClimate
   );
   const rdScoreDelta = newRdScore - currentRdScore;
 
@@ -627,6 +629,7 @@ export function closeCorporationAccount(context: ProcessCorporationAccountStageC
               (context.context.lookups.corpSectorSprawlWeightByCorpId?.get(context.corpId) ??
                 context.sectors.length) * 10
             ) / 10,
+          researchClimateFactor: researchClimate,
           countryId: context.corpCountryId,
           updatedAt: context.context.now,
           creditSnapshotTurn: context.context.currentTurn,
@@ -736,12 +739,15 @@ export function closeCorporationAccount(context: ProcessCorporationAccountStageC
         context.corp.ceoType === "imperial"
           ? `imperial:${context.corp.ceoId.toString()}`
           : context.corp.ceoId.toString();
-      (0, context.context.addToPaymentMap)(
+      const paid = (0, context.context.addToPaymentMap)(
         context.context.ceoSalaryPayments,
         key,
         context.actualCeoSalary,
         context.corp.countryId
       );
+      // The payment map is keyed by recipient, so keep the payer on the snapshot.
+      const snapshot = context.context.corpSnapshots.at(-1);
+      if (paid && snapshot) snapshot.ceoSalaryPaid = { recipientKey: key, ...paid };
     }
   }
 }

@@ -158,6 +158,7 @@ export function applyFogToFinancials(financials: Financials, factor: number): Fi
     ...(financials.subsidyReceived != null
       ? { subsidyReceived: fog(financials.subsidyReceived, factor) }
       : {}),
+    ...(financials.rivalPayout != null ? { rivalPayout: fog(financials.rivalPayout, factor) } : {}),
     ...(financials.revenueEffects
       ? {
           revenueEffects: financials.revenueEffects.map((e) => ({
@@ -206,6 +207,7 @@ export function applyFogToBalanceSheet(balanceSheet: BalanceSheet, factor: numbe
       stockHoldingsValue: a.stockHoldingsValue * factor,
       fundHoldingsValue: (a.fundHoldingsValue ?? 0) * factor,
       imfFacilityReceivablesValue: a.imfFacilityReceivablesValue * factor,
+      constructionInProgressValue: (a.constructionInProgressValue ?? 0) * factor,
       techAssetValue: a.techAssetValue * factor,
       otherAssetValue: ((a.bankValuation ?? 0) + (a.bankNPV ?? 0)) * factor,
     },

@@ -19,6 +19,7 @@ import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import type { NationalArsenal } from "@/lib/db/types/nationalArsenal";
 import { EMPTY_ARSENAL_STOCK } from "@/lib/db/types/nationalArsenal";
 import {
+  BOARD_MAX_LATE_FEE_SHARE,
   BOARD_OFFER_LIFETIME_TURNS,
   arsenalReadiness,
   boardBasePrice,
@@ -60,30 +61,51 @@ export interface BoardRefreshResult {
 }
 
 /**
- * Collect late fees on posted orders that finished past their deadline.
+ * Collect late fees on posted orders that finished past their deadline or stalled past it
+ * because the supplier switched the plant's product away from the contracted item.
  *
- * Charged once, after the fact, from the supplier to the appropriation it was paid from.
- * A fee the supplier cannot cover is written down as unpaid rather than retried forever:
- * the order is already closed, and an unfunded invoice would otherwise be rescanned every
- * turn for the rest of the world.
+ * Charged incrementally up to `BOARD_MAX_LATE_FEE_SHARE` while an active product-switch order
+ * remains overdue, and reconciled on completion so switching back never double-charges.
+ * Checks known corporate cash before calling `applyMoneyMove` so an unfunded supplier does
+ * not queue partial moves; closed orders are marked settled even when unpaid so they are not
+ * rescanned every turn.
  */
 export async function settleBoardLateFees(db: Db, turn: number): Promise<number> {
   const contracts = await defenceContractsCollection(db)
     .find({
-      status: "complete",
       boardOfferId: { $exists: true },
       dueTurn: { $exists: true },
-      completedTurn: { $exists: true },
       lateFeeSettled: { $ne: true },
+      $or: [
+        { status: "complete", completedTurn: { $exists: true } },
+        {
+          status: "active",
+          carryReason: "retooled_off_component",
+          dueTurn: { $lt: turn },
+        },
+      ],
     })
     .toArray();
   if (contracts.length === 0) return 0;
 
   const corpIds = [...new Set(contracts.map((c) => c.corporationId.toString()))];
-  const corps = await corporationsCollection<{ _id: ObjectId; name?: string }>(db)
-    .find({ _id: { $in: corpIds.map((id) => new ObjectId(id)) } }, { projection: { name: 1 } })
+  const corps = await corporationsCollection<{
+    _id: ObjectId;
+    name?: string;
+    liquidCapital?: number;
+  }>(db)
+    .find(
+      { _id: { $in: corpIds.map((id) => new ObjectId(id)) } },
+      { projection: { name: 1, liquidCapital: 1 } }
+    )
     .toArray();
   const corpById = new Map(corps.map((c) => [c._id.toString(), c]));
+  const cashByCorpId = new Map<string, number>();
+  for (const corp of corps) {
+    if (typeof corp.liquidCapital === "number" && Number.isFinite(corp.liquidCapital)) {
+      cashByCorpId.set(corp._id.toString(), corp.liquidCapital);
+    }
+  }
 
   let charged = 0;
   // Every contract's settlement is collected and written once. The money move below is
@@ -94,54 +116,114 @@ export async function settleBoardLateFees(db: Db, turn: number): Promise<number>
       update: { $set: Record<string, unknown> };
     };
   }> = [];
-  for (const contract of contracts) {
-    const late = lateTurns(contract.completedTurn ?? 0, contract.dueTurn ?? 0);
-    const fee = boardLateFee(contract.lotsOrdered * contract.pricePerLot, late);
-    if (fee <= 0) {
+  try {
+    for (const contract of contracts) {
+      const isComplete = contract.status === "complete";
+      const referenceTurn = isComplete ? (contract.completedTurn ?? 0) : turn;
+      const value = contract.lotsOrdered * contract.pricePerLot;
+      const late = lateTurns(referenceTurn, contract.dueTurn ?? 0);
+      const targetFee = boardLateFee(value, late);
+      const maxFee = value > 0 ? Math.max(0, Math.round(value * BOARD_MAX_LATE_FEE_SHARE)) : 0;
+      const alreadyPaid = Math.max(
+        0,
+        contract.lateFeePaidAmount ?? (contract.lateFeePaid ? (contract.lateFee ?? 0) : 0)
+      );
+
+      if (targetFee <= 0) {
+        if (isComplete) {
+          settlements.push({
+            updateOne: {
+              filter: { _id: contract._id },
+              update: { $set: { lateFeeSettled: true } },
+            },
+          });
+        }
+        continue;
+      }
+
+      const delta = Math.max(0, targetFee - alreadyPaid);
+      const settled = isComplete || targetFee >= maxFee;
+      if (delta <= 0) {
+        if (settled) {
+          settlements.push({
+            updateOne: {
+              filter: { _id: contract._id },
+              update: {
+                $set: {
+                  lateFee: alreadyPaid,
+                  lateFeePaid: true,
+                  lateFeePaidAmount: alreadyPaid,
+                  lateFeeSettled: true,
+                },
+              },
+            },
+          });
+        }
+        continue;
+      }
+
+      const corpKey = contract.corporationId.toString();
+      const corp = corpById.get(corpKey);
+      const availableCash = cashByCorpId.get(corpKey);
+      const canAfford = corp != null && (availableCash === undefined || availableCash >= delta);
+      const moveKey =
+        isComplete && alreadyPaid === 0
+          ? `defence-board-late:${contract._id.toString()}`
+          : `defence-board-late:${contract._id.toString()}:total:${targetFee}`;
+      const move = canAfford
+        ? await applyMoneyMove(db, {
+            key: moveKey,
+            kind: "defence_board_late_fee",
+            turn,
+            legs: [
+              {
+                kind: "debit" as const,
+                amount: delta,
+                collection: "corporations",
+                filter: { _id: corp._id },
+                path: "liquidCapital",
+                note: isComplete
+                  ? "supplier pays the late fee on a missed defence delivery deadline"
+                  : "supplier pays the late fee for switching a plant off a contracted defence item past its deadline",
+              },
+              {
+                kind: "credit" as const,
+                amount: delta,
+                collection: "federalBudget",
+                filter: { countryId: contract.countryId },
+                path: "defenseAppropriation.balance",
+                note: `${contract.countryId} recovers a late defence delivery fee`,
+              },
+            ],
+          }).catch(() => null)
+        : null;
+
+      const paidDelta = move?.status === "applied" || move?.status === "replayed";
+      if (paidDelta) {
+        charged++;
+        if (availableCash !== undefined) {
+          cashByCorpId.set(corpKey, availableCash - delta);
+        }
+      }
+      const newPaidAmount = paidDelta ? alreadyPaid + delta : alreadyPaid;
+      const fullyPaid = newPaidAmount >= targetFee;
+      const fields: Record<string, unknown> = {
+        lateFee: targetFee,
+        lateFeePaid: fullyPaid,
+        ...(newPaidAmount > 0 ? { lateFeePaidAmount: newPaidAmount } : {}),
+        ...(isComplete || (paidDelta && targetFee >= maxFee) ? { lateFeeSettled: true } : {}),
+      };
       settlements.push({
-        updateOne: { filter: { _id: contract._id }, update: { $set: { lateFeeSettled: true } } },
+        updateOne: {
+          filter: { _id: contract._id },
+          update: { $set: fields },
+        },
       });
-      continue;
     }
-
-    const corp = corpById.get(contract.corporationId.toString());
-    const move = corp
-      ? await applyMoneyMove(db, {
-          key: `defence-board-late:${contract._id.toString()}`,
-          kind: "defence_board_late_fee",
-          turn,
-          legs: [
-            {
-              kind: "debit" as const,
-              amount: fee,
-              collection: "corporations",
-              filter: { _id: corp._id },
-              path: "liquidCapital",
-              note: "supplier pays the late fee on a missed defence delivery deadline",
-            },
-            {
-              kind: "credit" as const,
-              amount: fee,
-              collection: "federalBudget",
-              filter: { countryId: contract.countryId },
-              path: "defenseAppropriation.balance",
-              note: `${contract.countryId} recovers a late defence delivery fee`,
-            },
-          ],
-        }).catch(() => null)
-      : null;
-
-    const paid = move?.status === "applied" || move?.status === "replayed";
-    if (paid) charged++;
-    settlements.push({
-      updateOne: {
-        filter: { _id: contract._id },
-        update: { $set: { lateFee: fee, lateFeePaid: paid, lateFeeSettled: true } },
-      },
-    });
-  }
-  if (settlements.length > 0) {
-    await defenceContractsCollection(db).bulkWrite(settlements, { ordered: false });
+  } finally {
+    if (settlements.length > 0) {
+      await defenceContractsCollection(db).bulkWrite(settlements, { ordered: false });
+    }
   }
   return charged;
 }

@@ -91,7 +91,8 @@ export function raceSpendSummary(
 }
 
 export function ledgerCategoryForType(type: string): PacLedgerCategory {
-  if (type === "contribution" || type === "npp_affiliate_income") return "contribution";
+  if (type === "contribution" || type === "npp_affiliate_income" || type === "sponsor_gift")
+    return "contribution";
   if (type === "ad_spend") return "ad";
   if (type === "disbursement") return "payout";
   return "sway";

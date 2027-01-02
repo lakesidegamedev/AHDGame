@@ -46,6 +46,9 @@ export const ManagementPanel = dynamic(() => import("../sections/ManagementPanel
 export const AbandonPanel = dynamic(() => import("../sections/AbandonPanel"), {
   loading: PanelFallback,
 });
+export const ParentAbandonPanel = dynamic(() => import("../sections/ParentAbandonPanel"), {
+  loading: PanelFallback,
+});
 export const ResourceCapacityPanel = dynamic(() => import("../sections/ResourceCapacityPanel"), {
   loading: PanelFallback,
 });

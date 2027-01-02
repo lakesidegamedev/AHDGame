@@ -411,6 +411,57 @@
           "governance": "Governo e direitos",
           "defense": "Defesa e diplomacia"
         }
+      },
+      "regions": {
+        "labels": "Rótulos regionais",
+        "search": "Buscar região",
+        "searchPlaceholder": "Buscar uma região...",
+        "allStates": "Todas as regiões",
+        "inspect": "Inspetor regional",
+        "select": "Selecione uma região para explorar",
+        "selectHint": "Clique no mapa ou use a busca acima.",
+        "openState": "Abrir página da região",
+        "state": "Região",
+        "noResults": "Nenhuma região encontrada.",
+        "states": "Regiões",
+        "meanNote": "Média simples das regiões com dados de aprovação.",
+        "compare": "Comparar regiões",
+        "moreHolders": "{count} mais no inspetor",
+        "ranking": "Ranking regional",
+        "populationRank": "População por região",
+        "houseNote": "Assentos da Câmara por partido. Exclui vagos. Cinza = empate ou sem eleitos.",
+        "populationNote": "População das regiões atuais.",
+        "representationNote": "Assentos da Câmara distribuídos por região.",
+        "briefing": "Resumo regional",
+        "approvalDistribution": "Distribuição de aprovação",
+        "description": {
+          "population": "População nas regiões atuais",
+          "representation": "Assentos da Câmara por região",
+          "house": "Partido líder na Câmara de cada região",
+          "senate": "Dois assentos de Senado por região",
+          "governor": "Partido do governador em cada região",
+          "partyOrg": "Organização partidária líder por região",
+          "voterRegistration": "Maior registro partidário por região",
+          "approval": "Aprovação do governo por região",
+          "resources": "Capacidade extrativa e acesso por região",
+          "sectorBonuses": "Bônus de margem primária por região",
+          "logistics": "Capacidade e carga de frete por região",
+          "electoralAllocation": "Alocação atual de votos eleitorais."
+        },
+        "selected": "Detalhes da região",
+        "metricsView": {
+          "loadError": "Não foi possível carregar métricas.",
+          "loading": "Carregando métricas...",
+          "empty": "Nenhuma métrica ainda.",
+          "measuredNote": "Dados atuais no jogo.",
+          "coverage": "Dados de {count} de {total} regiões",
+          "selectState": "Selecione uma região",
+          "inspectHint": "Escolha uma região no mapa ou tabela para comparar.",
+          "chooseState": "Escolha uma região",
+          "median": "Mediana regional",
+          "distribution": "Distribuição regional",
+          "bin": "{count} regiões: {low} a {high}"
+        }
       }
     },
     "presidentialRunoff": {

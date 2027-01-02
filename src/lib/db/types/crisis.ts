@@ -650,9 +650,7 @@ export type TriggerMetric =
   | "unemploymentRate"
   | "approval"
   | "powerGridReliability"
-  | "fxDepreciation"
-  /** Share of settled funded capacity in plants losing money; recorded by the market adjustment signal. */
-  | "lossShare";
+  | "fxDepreciation";
 
 export interface TriggerClause {
   metric: TriggerMetric;

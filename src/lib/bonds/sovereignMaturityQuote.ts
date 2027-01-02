@@ -13,6 +13,7 @@ import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
 import { FORCED_ROLLOVER_MATURITY } from "./forcedSovereignRollover";
 import type { SovereignMaturityCashLeg } from "./sovereignMaturityPayoutTargets";
 import { getSovereignCouponRate, loadDemocraticSovereignSpread } from "./sovereignDebtHelpers";
+import { lawLever } from "@/lib/resetLegislation/rules/lawLevers";
 import type { SovereignMaturityWave } from "./sovereignMaturityWave";
 
 type MaturityClaim = NonNullable<Bond["sovereignMaturityClaim"]>;
@@ -57,6 +58,7 @@ async function loadMarketSovereignRolloverCoupon(
           sovereignCrisisState: 1,
           lastDefaultTurn: 1,
           crisisChoice: 1,
+          lawLevers: 1,
         },
       }
     ),
@@ -72,7 +74,8 @@ async function loadMarketSovereignRolloverCoupon(
     FORCED_ROLLOVER_MATURITY,
     (centralBank ? sovereignCredibilitySpread(centralBank.chairInfamy ?? 0) : 0) +
       democraticSpreadPp,
-    sovereignCreditSpreadPp(budget && currentSovereignCreditRating(budget, turn))
+    sovereignCreditSpreadPp(budget && currentSovereignCreditRating(budget, turn)),
+    lawLever(budget?.lawLevers, "bondSpreadPp")
   );
 }
 

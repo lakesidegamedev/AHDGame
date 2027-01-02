@@ -25,9 +25,6 @@ import { buildRegionalDisasterEffects } from "./autoDisasterSpawn";
 import { regionMatchesTags } from "./regionHazards";
 import { isTemplateAllowedInYear } from "./crisisEraWindow";
 import { refreshVietnamEscalationLevel } from "./vietnamEscalationInterface";
-import { MARKET_ADJUSTMENT_TEMPLATE_KEY } from "./marketAdjustment/template";
-import { marketAdjustmentEnabled, recordLossShares } from "./marketAdjustment/signals";
-import { syncWorldHeadline } from "./marketAdjustment/worldHeadline";
 import { createSpawnDirector, directorScopeFor } from "./spawnDirector";
 import { legacyDefinitionId } from "./v2/legacyConvert";
 import { SPAWN_PRIORITY } from "./v2/spawnBudget";
@@ -162,10 +159,6 @@ export async function processAutoCrisisSpawn(
       countryIds: countryIdsFor,
       priority: SPAWN_PRIORITY[tier],
     });
-  // Market Adjustment is dark until its stage is set: no signal is recorded and
-  // the template is skipped below.
-  const marketAdjustmentOn = await marketAdjustmentEnabled(db);
-  if (marketAdjustmentOn) await recordLossShares(db, currentTurn);
   const snapshotCache = new Map<CountryId, NationalSnapshot>();
   const snap = async (countryId: CountryId): Promise<NationalSnapshot> => {
     let s = snapshotCache.get(countryId);
@@ -186,7 +179,6 @@ export async function processAutoCrisisSpawn(
   for (const [key, template] of autoTemplates) {
     const trig = template.autoTrigger!;
     if (trig.kind !== "condition") continue;
-    if (key === MARKET_ADJUSTMENT_TEMPLATE_KEY && !marketAdjustmentOn) continue;
     if (!isTemplateAllowedInYear(template, currentYear)) continue;
     for (const countryId of countryIds) {
       if (!countryAllowed(template, countryId)) continue;
@@ -266,8 +258,6 @@ export async function processAutoCrisisSpawn(
       spawned++;
     }
   }
-
-  if (marketAdjustmentOn) await syncWorldHeadline(db);
 
   return { spawned };
 }

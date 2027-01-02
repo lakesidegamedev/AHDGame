@@ -677,8 +677,8 @@ export const consumerConfidenceNode: RegistryNode = {
  * eroded 10% per turn via policyDeltaDecay (S8; inertia only decays the
  * baseline, not the delta). Approval-excluded. Folded into
  * the share-price sentiment multiplier for HQ'd corps (applyPriceMultipliers.ts).
- * NOTE: distinct from the NATIONAL federalBudget.investorConfidence
- * (src/lib/nationalization/investorConfidence.ts) used for founding/sovereign premiums.
+ * The country average also sets where the NATIONAL federalBudget.investorConfidence
+ * settles (src/lib/nationalization/rules/confidenceTarget.ts).
  */
 export const investorConfidenceNode: RegistryNode = {
   id: "economic.investorConfidence",

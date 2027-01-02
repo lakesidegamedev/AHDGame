@@ -40,6 +40,10 @@ import { loadTakeoverLenders } from "@/lib/corporations/commands/takeovers/takeo
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { hasPendingGroupTransitionBetween } from "@/lib/corporations/subsidiaries/groupTransitionGuard";
+import {
+  controllingParentOnlyNonCeoHolder,
+  listingParentApprovalMatches,
+} from "@/lib/corporations/listingParentApproval";
 
 async function buildHostileTakeoverEligibility(
   db: Db,
@@ -144,8 +148,23 @@ export interface SubsidiaryPayload {
   ownershipPct: number;
 }
 
+/**
+ * Parent-consent path for a private corporation's listing when the controlling
+ * corporate parent is its only non-CEO shareholder (the parent is diluting
+ * itself). Null when the parent is not the sole non-CEO holder.
+ */
+export interface ListingParentApprovalPayload {
+  /** A valid approval from the parent's current CEO is recorded. */
+  approved: boolean;
+  /** Turn the current approval was recorded, when approved. */
+  approvedAtTurn?: number;
+  /** Viewer is the controlling parent's CEO and may approve or withdraw it. */
+  canApprove: boolean;
+}
+
 export interface SubsidiaryContextResult {
   parentCorporationPayload: ParentCorporationPayload | null;
+  listingParentApproval: ListingParentApprovalPayload | null;
   subsidiariesPayload: SubsidiaryPayload[];
   isFormalizedSub: boolean;
   activeFloorPct: number;
@@ -196,7 +215,18 @@ export async function loadSubsidiaryContext(
       controllingParent
         ? corporationsCollection(db).findOne(
             { _id: controllingParent.corporationId },
-            { projection: { _id: 1, name: 1, sequentialId: 1 } }
+            {
+              projection: {
+                _id: 1,
+                name: 1,
+                sequentialId: 1,
+                userId: 1,
+                ceoId: 1,
+                ceoType: 1,
+                ceoVacant: 1,
+                caretakerCeo: 1,
+              },
+            }
           )
         : Promise.resolve(null),
       corporationsCollection(db)
@@ -321,6 +351,29 @@ export async function loadSubsidiaryContext(
   // so a rising forecast is not read against a falling total. Only the group
   // leader pays, so only its CEO needs this note.
   const viewerIsCeoOfThisCorp = viewerRunsCorporation(corporation, viewerUserId, viewerCharacterId);
+  // Parent listing consent: only when the controlling parent is the sole non-CEO
+  // shareholder. The parent's own CEO sees the approve/withdraw action; this
+  // corporation's CEO sees whether approval is in place for the IPO card.
+  let listingParentApproval: ListingParentApprovalPayload | null = null;
+  if (corporation.isPrivate && !corporation.countryOwnerId) {
+    const onlyParent = controllingParentOnlyNonCeoHolder(corporation);
+    if (
+      onlyParent &&
+      pDoc &&
+      controllingParent &&
+      onlyParent.parentCorporationId.equals(controllingParent.corporationId)
+    ) {
+      const approved = listingParentApprovalMatches(corporation, pDoc);
+      listingParentApproval = {
+        approved,
+        ...(approved && corporation.listingParentApproval
+          ? { approvedAtTurn: corporation.listingParentApproval.approvedAtTurn }
+          : {}),
+        canApprove:
+          viewerUserId != null && viewerRunsCorporation(pDoc, viewerUserId, viewerCharacterId),
+      };
+    }
+  }
   const groupStrengthTransfer =
     viewerIsCeoOfThisCorp &&
     !isFormalizedSub &&
@@ -384,6 +437,7 @@ export async function loadSubsidiaryContext(
 
   return {
     parentCorporationPayload,
+    listingParentApproval,
     subsidiariesPayload,
     isFormalizedSub,
     activeFloorPct,

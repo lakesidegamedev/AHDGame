@@ -383,7 +383,7 @@ export default function DefenceContractsTab({
           {figure(
             "Orders late",
             lateOrders.toLocaleString("en-US"),
-            "Live orders forecast past their deadline, plus completed orders that paid a late fee"
+            "Live orders forecast past their deadline, plus orders that accrued or paid a late fee"
           )}
         </dl>
         <p className="border-t border-card-border/60 py-1.5 text-body-sm text-muted">

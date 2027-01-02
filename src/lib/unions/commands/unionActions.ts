@@ -286,8 +286,8 @@ export async function setUnionPoliticalContributions(
 }
 
 /**
- * Record this union's public stance on a bill, visibility-only this phase
- * (v3 Phase 8 deliberate scope cut), no mechanical vote-swing effect yet.
+ * Record this union's public stance on a bill. NPP legislators weigh it while
+ * the bill is open; players see it and decide for themselves.
  */
 export async function endorseBill(
   db: Db,

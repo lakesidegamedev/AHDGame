@@ -30,7 +30,7 @@ vi.mock("@/lib/achievements/triggers", () => ({
   checkFundsAchievements: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("@/lib/politicalMedia/journal", () => ({
-  fundPoliticalMediaOrder: vi.fn(),
+  fundPoliticalMediaOrder: vi.fn(async () => ({ status: "applied", applied: [] })),
 }));
 vi.mock("@/lib/currency/characterFunds", async (importActual) => {
   const actual = await importActual<typeof import("@/lib/currency/characterFunds")>();
@@ -161,7 +161,7 @@ describe("executeCharacterAction — campaign-fund de-forex", () => {
     expect(await campaignDebit("DE", 0.92)).toBe(-78_200);
   });
 
-  it("applies favorability immediately without creating a corporation-backed media order", async () => {
+  it("applies favorability immediately and passes the money already paid to broadcasters", async () => {
     const character = makeCharacter("US");
     const db = makeDb(character, undefined, true);
 
@@ -173,7 +173,13 @@ describe("executeCharacterAction — campaign-fund de-forex", () => {
     });
 
     expect(result.ok).toBe(true);
-    expect(fundPoliticalMediaOrder).not.toHaveBeenCalled();
+    expect(fundPoliticalMediaOrder).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(fundPoliticalMediaOrder).mock.calls[0]![1]).toMatchObject({
+      source: "advertise",
+      prepaid: true,
+      details: { effect: { kind: "none" } },
+      payer: { amountLocal: 100_000, localPerAnchor: 1 },
+    });
     const pipeline = findOneAndUpdate.mock.calls[0]![1] as [{ $set: Record<string, unknown> }];
     expect(pipeline[0].$set.actions).toEqual({ $subtract: ["$actions", 5] });
     expect(pipeline[0].$set["currencyBalances.campaign"]).toEqual({

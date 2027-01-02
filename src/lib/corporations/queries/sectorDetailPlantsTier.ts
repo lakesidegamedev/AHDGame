@@ -1034,6 +1034,7 @@ export async function buildSectorDetailPlantsTier({
                 anchor: sectorAmountAnchor(line.amount),
               })),
               subsidyReceivedAnchor: sectorAmountAnchor(sector.plantsPnl.subsidyReceived ?? 0),
+              rivalPayoutAnchor: sectorAmountAnchor(sector.plantsPnl.rivalPayout ?? 0),
             }
           : {}),
         freightCostAnchor: sectorAmountAnchor(sector.freightBillingCharge ?? 0),

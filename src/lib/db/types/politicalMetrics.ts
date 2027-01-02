@@ -31,6 +31,12 @@ export interface PoliticalMetricsDoc {
    */
   residuals?: Record<PoliticalMetricId, number>;
   /**
+   * 2 once `residuals` is measured against laws at their own full strength. Absent
+   * means it was measured while a department split its capacity between its laws;
+   * the dynamics phase moves it over once, without moving the score.
+   */
+  lawCapacityBasis?: 2;
+  /**
    * Stamp naming the migration id that applied the 1953 playable-region texture backfill. Makes the backfill idempotent: a re-run can tell an already-textured doc apart from one with event-driven residual movement. Written only by the migration; never read by the seeder or turn phase.
    */
   playableTexture1953MigrationId?: string;

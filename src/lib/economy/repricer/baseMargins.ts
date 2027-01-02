@@ -29,16 +29,13 @@ import {
   SECTOR_TYPE_MATCH_BONUS,
   SECTOR_TYPE_MISMATCH_PENALTY,
 } from "@/lib/corporations/specialization/rules";
-import { stagedLaborShare } from "@/lib/market/marketRecoveryStages";
 import { TURNS_PER_DAY } from "@/lib/constants/turnTime";
 
 export interface BaseMarginScenario {
   /** Lagged price / base per commodity. Missing = 1 (base price). */
   priceRatios?: Partial<Record<CommodityType, number>>;
-  /** Override the labour share per sector type (before the recovery stage). */
+  /** Override the labour share per sector type. */
   laborShare?: Partial<Record<string, number>>;
-  /** Market recovery stage applied to labour shares (stage 1 relief). */
-  marketRecoveryStage?: number;
   /** Scale every recipe input rate of a sector type, e.g. { healthcare: 0.85 }. */
   inputRateScale?: Partial<Record<string, number>>;
   /** Replace a strategy's recipe outright, keyed "sectorType/strategyId". */
@@ -94,10 +91,9 @@ export function baseMarginRow(
     mothballed: false,
   });
   // Explicit plants price payroll for their production method (hardware differs).
-  const share0 =
+  const share =
     scenario.laborShare?.[sectorType] ??
     plantLaborShare({ sectorType, strategyId: strategy.id, currentTurn: 0, year });
-  const share = stagedLaborShare(sectorType, share0, scenario.marketRecoveryStage ?? 0);
   // No maintenance clamp: the bench reports the share the turn would bill.
   const labour = computeSectorLaborCost({
     hourlyRevenue,

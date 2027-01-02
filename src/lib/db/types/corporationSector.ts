@@ -564,6 +564,12 @@ export interface CorporateSector {
    */
   manualReactivatedTurn?: number;
   /**
+   * Turn an NPP company last reopened this closed site on trial
+   * (npp/rules/trialReopen). Closing rules wait for the trial to end, and the
+   * site waits out a cooldown before another trial.
+   */
+  trialReopenedTurn?: number;
+  /**
    * Player toggle (design-realization-legs §6): true = the unsold remainder of
    * storable outputs becomes sector inventory; absent/false = sell-all, the
    * unsold remainder evaporates (legacy behavior). CEO-set, default off.
@@ -799,6 +805,8 @@ export interface CorporateSector {
     revenueEffects?: { key: string; label: string; amount: number }[];
     /** Funded market: government subsidy credited to the company, not sales revenue. Daily host-currency money. */
     subsidyReceived?: number;
+    /** Funded market: share of the monopoly charge paid to this smaller rival. Daily host-currency money. */
+    rivalPayout?: number;
     /** Funded market: management overhead inside `totalCost`, daily host-currency money. */
     managementOverhead?: number;
     /** Funded market: extra cost from state dominance inside `totalCost`, daily host-currency money. */

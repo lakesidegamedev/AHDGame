@@ -1,14 +1,10 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect } from "vitest";
 import type { FederalBudget } from "@/lib/db/types/budget";
 import {
   getDebtThreshold,
   calculateCreditRating,
   calculateInterestRate,
   processAnnualDebt,
-  triggerDebtCeilingCrisis,
-  resolveDebtCeilingCrisis,
-  checkDebtCeilingCrisis,
-  incrementCrisisTurns,
 } from "./debt";
 
 describe("debt module", () => {
@@ -147,6 +143,23 @@ describe("debt module", () => {
   });
 
   describe("calculateInterestRate", () => {
+    it("phases a new band in over ten points of GDP instead of jumping", () => {
+      expect(calculateInterestRate(1.2)).toBe(0.05);
+      expect(calculateInterestRate(1.205)).toBeCloseTo(0.051, 10);
+      expect(calculateInterestRate(1.25)).toBeCloseTo(0.06, 10);
+      expect(calculateInterestRate(1.3)).toBeCloseTo(0.07, 10);
+    });
+
+    it("never falls as debt rises and never exceeds the band's own rate", () => {
+      let previous = 0;
+      for (let step = 0; step <= 300; step++) {
+        const rate = calculateInterestRate(step / 100);
+        expect(rate).toBeGreaterThanOrEqual(previous);
+        expect(rate).toBeLessThanOrEqual(getDebtThreshold(step / 100).interestRate);
+        previous = rate;
+      }
+    });
+
     it("returns 2% for AAA rating", () => {
       expect(calculateInterestRate(0.5)).toBe(0.02);
     });
@@ -346,7 +359,7 @@ describe("debt module", () => {
     it("returns correct interest rate based on new debt-to-GDP ratio", async () => {
       const federalBudget = {
         debt: {
-          principal: 4100000,
+          principal: 4700000,
           interestRate: 0.03,
           ceiling: 6000000,
         },
@@ -356,25 +369,25 @@ describe("debt module", () => {
         revenue: {
           total: 400000,
         },
-        treasuryBalance: -4100000,
+        treasuryBalance: -4700000,
       } as any;
 
       const result = await processAnnualDebt(mockDb, federalBudget, 5000000);
 
       // Ladder rate for A is 0.035. The stock rolls over at 3.5% with no
-      // nominal growth and a primary balance of only +0.46% of GDP, so the
-      // ratio climbs about 2.4 points a year and the trajectory premium adds
-      // 0.24pp on top of the ladder.
-      expect(result.interestRate).toBeCloseTo(0.03741, 5);
+      // nominal growth and a small primary balance, so the
+      // ratio climbs about 2.5 points a year and the trajectory premium adds
+      // 0.25pp on top of the ladder.
+      expect(result.interestRate).toBeCloseTo(0.03747, 5);
     });
 
     it("prices from nominal growth, so inflation is not charged as a rising ratio", async () => {
       const budgetWith = (inflationRate: number) =>
         ({
-          debt: { principal: 4100000, interestRate: 0.03, ceiling: 6000000 },
+          debt: { principal: 4700000, interestRate: 0.03, ceiling: 6000000 },
           spending: { total: 500000 },
           revenue: { total: 400000 },
-          treasuryBalance: -4100000,
+          treasuryBalance: -4700000,
           economicFactors: { gdpGrowth: 2, inflationRate },
         }) as any;
 
@@ -392,10 +405,10 @@ describe("debt module", () => {
       const deflating = await processAnnualDebt(
         mockDb,
         {
-          debt: { principal: 4100000, interestRate: 0.03, ceiling: 6000000 },
+          debt: { principal: 4700000, interestRate: 0.03, ceiling: 6000000 },
           spending: { total: 500000 },
           revenue: { total: 400000 },
-          treasuryBalance: -4100000,
+          treasuryBalance: -4700000,
           economicFactors: { gdpGrowth: 1, inflationRate: -3 },
         } as any,
         5000000
@@ -448,112 +461,6 @@ describe("debt module", () => {
 
       // New principal: 1050000 < ceiling 2000000
       expect(result.ceilingExceeded).toBe(false);
-    });
-  });
-
-  describe("debt ceiling crisis functions", () => {
-    const mockDb = {
-      collection: vi.fn().mockReturnThis(),
-      updateOne: vi.fn(),
-      findOne: vi.fn(),
-      findOneAndUpdate: vi.fn(),
-    };
-
-    beforeEach(() => {
-      vi.clearAllMocks();
-    });
-
-    describe("triggerDebtCeilingCrisis", () => {
-      it("creates debt ceiling crisis document", async () => {
-        mockDb.updateOne.mockResolvedValue({ modifiedCount: 1 });
-
-        await triggerDebtCeilingCrisis(mockDb as any, 2026);
-
-        expect(mockDb.collection).toHaveBeenCalledWith("gameState");
-        expect(mockDb.updateOne).toHaveBeenCalledWith(
-          { _id: "debt_ceiling_crisis" },
-          {
-            $set: expect.objectContaining({
-              active: true,
-              triggeredYear: 2026,
-              resolved: false,
-            }),
-          },
-          { upsert: true }
-        );
-      });
-    });
-
-    describe("resolveDebtCeilingCrisis", () => {
-      it("marks debt ceiling crisis as resolved", async () => {
-        mockDb.updateOne.mockResolvedValue({ modifiedCount: 1 });
-
-        await resolveDebtCeilingCrisis(mockDb as any);
-
-        expect(mockDb.collection).toHaveBeenCalledWith("gameState");
-        expect(mockDb.updateOne).toHaveBeenCalledWith(
-          { _id: "debt_ceiling_crisis" },
-          {
-            $set: expect.objectContaining({
-              active: false,
-              resolved: true,
-            }),
-          }
-        );
-      });
-    });
-
-    describe("checkDebtCeilingCrisis", () => {
-      it("returns active crisis when exists", async () => {
-        const mockCrisis = {
-          _id: "debt_ceiling_crisis",
-          active: true,
-          triggeredAt: new Date(),
-          turnsElapsed: 5,
-        };
-        mockDb.findOne.mockResolvedValue(mockCrisis);
-
-        const result = await checkDebtCeilingCrisis(mockDb as any);
-
-        expect(result).toEqual(mockCrisis);
-        expect(mockDb.findOne).toHaveBeenCalledWith({
-          _id: "debt_ceiling_crisis",
-          active: true,
-        });
-      });
-
-      it("returns null when no active crisis", async () => {
-        mockDb.findOne.mockResolvedValue(null);
-
-        const result = await checkDebtCeilingCrisis(mockDb as any);
-
-        expect(result).toBeNull();
-      });
-    });
-
-    describe("incrementCrisisTurns", () => {
-      it("increments turns elapsed and returns new value", async () => {
-        mockDb.findOneAndUpdate.mockResolvedValue({
-          turnsElapsed: 6,
-        });
-
-        const result = await incrementCrisisTurns(mockDb as any);
-
-        expect(result).toBe(6);
-        expect(mockDb.findOneAndUpdate).toHaveBeenCalledWith(
-          { _id: "debt_ceiling_crisis", active: true },
-          { $inc: { turnsElapsed: 1 } },
-          { returnDocument: "after" }
-        );
-      });
-
-      it("returns 0 when no active crisis", async () => {
-        mockDb.findOneAndUpdate.mockResolvedValue(null);
-
-        const result = await incrementCrisisTurns(mockDb as any);
-
-        expect(result).toBe(0);
-      });
     });
   });
 });

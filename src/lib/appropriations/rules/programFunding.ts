@@ -1,6 +1,7 @@
 import { supplyPercent, supplyStatus, type SupplyState } from "../rules";
 import { nationalAnnualSecurityProgram } from "@/lib/countries/us/appropriations";
 import { usesNationalOmnibus } from "./countryBudgetProfile";
+import { isAnnualAppropriationCountry } from "@/lib/budget/rules/annualAppropriations";
 import { COUNTRY_CONFIGS } from "@/lib/constants/countriesTables";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import { enactedLawFundingControl } from "@/lib/resetLegislation/rules/fundingControl";
@@ -262,6 +263,27 @@ export function fiscalSupply(
     usFederal: national,
     nationalOmnibus: national,
   };
+}
+
+/**
+ * Supply that limits the cash a national treasury pays out. Programmes are still paid in full in an
+ * annual-appropriation country whose cabinet sets the limits or whose legislature has voted none,
+ * so payments and borrowing must both resolve it here.
+ */
+export function treasuryFiscalSupply(
+  countryId: string | undefined,
+  state: SupplyState | undefined,
+  turn: number,
+  start: number | null,
+  cabinetOwnsFunding: boolean
+): FiscalSupply | undefined {
+  if (
+    countryId &&
+    isAnnualAppropriationCountry(countryId) &&
+    (cabinetOwnsFunding || !state?.grants.length)
+  )
+    return undefined;
+  return fiscalSupply(countryId, state, turn, start, "national");
 }
 
 export function hasStandingProgramSupply(

@@ -413,18 +413,6 @@ async function returnDepositBookInner(
   // bank, which recovery finishes; it never leaves them open at a bank
   // that no longer holds their cash, and never leaves the pointer and
   // account disagreeing.
-  let depositorsFlipped = 0;
-  if (!playerDepositsAreLiabilities) {
-    const flip = await charactersCollection(db).updateMany(
-      { [holderPath]: bankIdHex },
-      { $set: { [holderPath]: "centralBank", updatedAt: now } }
-    );
-    depositorsFlipped = flip.modifiedCount ?? 0;
-  }
-  const playerBookReturned = playerDepositsAreLiabilities
-    ? Math.max(0, charter.playerDeposits ?? 0)
-    : 0;
-
   const npc = cashBackedDeposits(charter, sheetOptions);
   const cash = getCashReserves(charter);
   const equity = bankEquity(charter, sheetOptions);
@@ -445,6 +433,29 @@ async function returnDepositBookInner(
   // (2) Household depositors, from whatever the senior claims left.
   const fromBankCash = Math.min(cashAfterCentralBank, npc);
   const shortfall = Math.max(0, npc - fromBankCash);
+
+  // A live bank switching charter types may not push its deposit shortfall onto
+  // deposit insurance or the Treasury while keeping its loan book. Check before
+  // flipping any depositor pointers so a refusal leaves state untouched.
+  if (options.cause === "charter_switch" && shortfall > 1e-9) {
+    return {
+      ...EMPTY,
+      error:
+        "A charter switch must return deposits from the bank's own cash reserves, not deposit insurance.",
+    };
+  }
+
+  let depositorsFlipped = 0;
+  if (!playerDepositsAreLiabilities) {
+    const flip = await charactersCollection(db).updateMany(
+      { [holderPath]: bankIdHex },
+      { $set: { [holderPath]: "centralBank", updatedAt: now } }
+    );
+    depositorsFlipped = flip.modifiedCount ?? 0;
+  }
+  const playerBookReturned = playerDepositsAreLiabilities
+    ? Math.max(0, charter.playerDeposits ?? 0)
+    : 0;
 
   // The fund pays what it has; the treasury covers the rest by deficit, which
   // is money entering the world and is booked as such.
@@ -681,9 +692,10 @@ async function returnDepositBookInner(
       filter: { _id: getNationalBudgetId(getCountryIdForCurrency(currency)) },
       update: {
         $inc: {
+          // One-time backstop payout: record in category audit total without
+          // adding it to annualized `spending.total` / `surplus`, which
+          // treasuryTurn divides by TURNS_PER_YEAR every turn.
           [`spending.byCategory.${DEPOSIT_INSURANCE_SPENDING_KEY}`]: fromTreasury,
-          "spending.total": fromTreasury,
-          surplus: -fromTreasury,
         },
         $set: { updatedAt: now },
       },
@@ -1061,9 +1073,8 @@ export async function debitTreasuryDepositInsurance(
         $inc: {
           ...(treasuryCashLedgerEnabled && !target ? { treasuryCashLocal: -amount } : {}),
           treasuryBalance: -amount,
+          // One-time payout: do not inflate annualized `spending.total` / `surplus`.
           [`spending.byCategory.${DEPOSIT_INSURANCE_SPENDING_KEY}`]: amount,
-          "spending.total": amount,
-          surplus: -amount,
         },
         $set: { updatedAt: now },
       },

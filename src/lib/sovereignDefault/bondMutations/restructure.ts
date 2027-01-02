@@ -35,9 +35,12 @@ export async function applyCountryBondRestructure(
 
   const now = new Date();
   const ops: AnyBulkWriteOperation<Bond>[] = bonds.map((bond) => {
+    const extendedMaturity =
+      bond.restructureExtendedMaturityTurn ?? bond.maturityTurn + maturityExtensionTurns;
     const set: Record<string, unknown> = {
       restructureHaircutPercent: haircutPercent,
-      restructureExtendedMaturityTurn: bond.maturityTurn + maturityExtensionTurns,
+      restructureExtendedMaturityTurn: extendedMaturity,
+      maturityTurn: extendedMaturity,
       marketPrice: RESTRUCTURE_BOND_MARKET_PRICE,
       updatedAt: now,
     };

@@ -19,8 +19,11 @@ import { isOperatingSectorType } from "@/lib/constants/corporations";
 import { enumerateCandidateBuckets, laneIdentities } from "@/lib/market/marketBuckets";
 import type { SectorBuildOrder } from "@/lib/db/types/corporation";
 import type { State } from "@/lib/db/types/state";
+import { laborIntensity } from "@/lib/constants/capacityEconomy";
 import { getEffectiveStrategyRates } from "@/lib/constants/sectorStrategies";
 import { getEraUnitScale } from "@/lib/constants/sectorSeedEra";
+import { employmentStaffingTightness } from "@/lib/labour/rules/employment";
+import { effectiveStaffingTightness } from "@/lib/labour/rules/stateLabourPool";
 import {
   resolveCountryPrimeRates,
   resolveCountryPrimeRatesFromBanks,
@@ -439,7 +442,18 @@ export async function GET(request: Request, { params }: RouteParams) {
           )
         : resolveCountryPrimeRates(db, uniqueCountryIds as CountryId[]),
       macroMetricsCollection(db)
-        .find({ _id: { $in: stateIds } }, { projection: { "economic.costOfLiving": 1 } })
+        .find(
+          { _id: { $in: stateIds } },
+          {
+            projection: {
+              "economic.costOfLiving": 1,
+              "economic.laborForce": 1,
+              "economic.labourDemand": 1,
+              "economic.labourTightness": 1,
+              labourEmployment: 1,
+            },
+          }
+        )
         .toArray(),
       warmRefData
         ? Promise.resolve(
@@ -492,9 +506,54 @@ export async function GET(request: Request, { params }: RouteParams) {
     };
     // Fee, starter size and build time do not vary by state.
     const envelopeQuote: FoundingQuote = quoteFoundingEntry(baseQuoteInputs);
+    // Crew the starter plant wants at full staffing: the same headcount rule
+    // (laborIntensity x units) the sector page's plant panel shows, so the
+    // picker's jobs figure matches what the built sector will display.
+    const envelopeStarterWorkers = Math.round(
+      laborIntensity(sectorType, currentYear, baseQuoteInputs.eraUnitScale, null) *
+        envelopeQuote.starterUnits
+    );
     const quoteByState = new Map<string, FoundingQuote>();
     const costOfLivingByState = new Map(
       costOfLivingDocs.map((d) => [d._id, d.economic?.costOfLiving?.value ?? null])
+    );
+
+    // Regional hiring pool per state: `jobseekers` counts the residents
+    // without a corporate or background job, the pool a new plant actually
+    // hires from, rather than the whole labour force. Tightness is the same
+    // effective staffing tightness the sector page's labour panel shows.
+    const labourByState = new Map<
+      string,
+      {
+        jobseekers: number | null;
+        labourForce: number | null;
+        labourDemand: number | null;
+        tightness: number | null;
+      }
+    >(
+      costOfLivingDocs.map((d) => {
+        const labourForce = d.economic?.laborForce?.value ?? null;
+        const labourDemand = d.economic?.labourDemand?.value ?? null;
+        const employment = d.labourEmployment;
+        const corporateEmployed = employment?.corporateEmployed ?? null;
+        const backgroundEmployed = employment?.backgroundEmployed ?? null;
+        const jobseekers =
+          labourForce != null && corporateEmployed != null && backgroundEmployed != null
+            ? Math.max(0, Math.round(labourForce - corporateEmployed - backgroundEmployed))
+            : null;
+        return [
+          d._id,
+          {
+            jobseekers,
+            labourForce: labourForce != null ? Math.round(labourForce) : null,
+            labourDemand: labourDemand != null ? Math.round(labourDemand) : null,
+            tightness: effectiveStaffingTightness(
+              d.economic?.labourTightness?.value ?? null,
+              employmentStaffingTightness(employment)
+            ),
+          },
+        ];
+      })
     );
     const materialCapexEnabled = (gameConfigDoc?.materialCapexStage ?? 0) >= 1;
     const capexLiveBomShare = resolveLiveCapexBomShare(gameConfigDoc, currentTurn);
@@ -648,6 +707,8 @@ export async function GET(request: Request, { params }: RouteParams) {
           roomScope: countrySharedDemand ? "country" : "state",
           buildDemand,
           buildDemandTurn: buildRoom?.demandTurn,
+          // State hiring pool for the jobs readout on the review card.
+          labour: labourByState.get(stateId) ?? null,
         };
       })
       .filter((s): s is NonNullable<typeof s> => s !== null)
@@ -683,6 +744,8 @@ export async function GET(request: Request, { params }: RouteParams) {
       starterUnits: envelopeQuote ? Math.round(envelopeQuote.starterUnits) : null,
       foundingFeeAnchor: envelopeQuote ? envelopeQuote.entryFeeAnchor : null,
       foundingBuildTurns: envelopeQuote ? envelopeQuote.buildTurns : null,
+      // Jobs the starter plant creates at full staffing (default strategy).
+      starterWorkers: envelopeQuote ? envelopeStarterWorkers : null,
     });
   } catch (error) {
     return handleRouteError(error);

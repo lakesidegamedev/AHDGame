@@ -19,7 +19,6 @@ import { loadNationalGdpPerCapita } from "@/lib/campaigns/nationalGdpBasis";
 import { loadCampaignCurrencyRates } from "@/lib/campaigns/campaignCurrency";
 
 import { ObjectId, type Db, type Filter } from "mongodb";
-import { randomUUID } from "node:crypto";
 import {
   ACTIONS,
   canPerformAction,
@@ -45,7 +44,6 @@ import { checkActionAchievements, checkFundsAchievements } from "@/lib/achieveme
 import { recordAuditBulk } from "@/lib/audit/recordAudit";
 import type { ActionAuditInput } from "@/lib/db/types/actionAuditLog";
 import { resolveCampaignPriceLevel } from "@/lib/campaigns/rules/priceLevel";
-import { fundPoliticalMediaOrder } from "@/lib/politicalMedia/journal";
 import { applySlantToAdvertise, loadStateSlant, type StateSlant } from "@/lib/mediaEditorial/slant";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { statesCollection } from "@/lib/db/repositories/states";
@@ -53,6 +51,7 @@ import { gameConfigCollection } from "@/lib/db/repositories/gameConfig";
 import { actionLogsCollection } from "@/lib/db/repositories/actionLogs";
 import type { Document } from "mongodb";
 import { logger } from "@/lib/observability/logger";
+import { placeInstantAdOrder } from "@/lib/politicalMedia/instantAds";
 
 function clampAddExpression(fieldPath: string, delta: number, min: number, max: number) {
   return {
@@ -325,9 +324,7 @@ async function executeCharacterActionImpl(
     gameConfig?.campaignEraPriceLevelEnabled,
     gameState?.preset
   );
-  // TODO: Rework corporation-backed political advertising before re-enabling this path.
-  // Advertisements intentionally apply immediately for now and do not create media orders.
-  const politicalMediaMarketEnabled: boolean = false;
+  let adSpendAnchor = 0;
 
   // Block player actions while the game is paused/stopped. `isActive` is false only
   // on admin stop, auto-drift pause, or a pre-start world (turnSystem.ts) — it is not
@@ -384,7 +381,7 @@ async function executeCharacterActionImpl(
   const auditEntries: ActionAuditInput[] = [];
   // Logs and character writes are batched per request to avoid N+1 DB calls.
   const pendingActionLogs: Omit<ActionLog, "_id">[] = [];
-  const batchCommit = count > 1 && !(politicalMediaMarketEnabled && actionType === "advertise");
+  const batchCommit = count > 1;
   const batch = batchCommit ? createBatchAccumulator() : null;
   let stateSlantLoaded = false;
   let stateSlant: StateSlant | null = null;
@@ -552,63 +549,7 @@ async function executeCharacterActionImpl(
 
     const actionFundsChange = effect.fundsChange ?? 0;
     const actionFavorabilityChange = effect.favorabilityChange ?? 0;
-    let politicalMediaOrderId: string | undefined;
-    if (
-      actionType === "advertise" &&
-      politicalMediaMarketEnabled &&
-      state &&
-      actionFundsChange < 0 &&
-      actionFavorabilityChange > 0
-    ) {
-      politicalMediaOrderId = randomUUID();
-      const payerLocalPerAnchor = forexEnabled ? campaignRate : 1;
-      const payerCurrencyCode = forexEnabled
-        ? getCampaignCurrency(current.countryId ?? "US", gameState?.preset)
-        : homeCurrency;
-      const funding = await fundPoliticalMediaOrder(db, {
-        orderId: politicalMediaOrderId,
-        source: "advertise",
-        createdTurn: gameState?.currentTurn ?? 0,
-        countryId: current.countryId ?? "US",
-        targetStateId: state._id,
-        payer: {
-          collection: "characters",
-          documentId: current._id,
-          path: forexEnabled ? "currencyBalances.campaign" : "funds",
-          currencyCode: payerCurrencyCode,
-          localPerAnchor: payerLocalPerAnchor,
-          amountLocal: Math.abs(actionFundsChange) * payerLocalPerAnchor,
-          currentActions: current.actions ?? 0,
-          actionCost,
-        },
-        details: {
-          effect: {
-            kind: "favorability",
-            targetCollection: "characters",
-            targetDocumentId: current._id.toString(),
-            targetDocumentIdIsObjectId: current._id instanceof ObjectId,
-            amount: actionFavorabilityChange,
-          },
-          actionType,
-          characterId: current._id.toString(),
-        },
-      });
-      if (funding.status !== "applied") {
-        return {
-          ok: false,
-          error: "Your advertising funds or action points changed before the order was funded.",
-          status: 409,
-          code: "resources_changed",
-        };
-      }
-      effect = {
-        ...effect,
-        fundsChange: 0,
-        favorabilityChange: undefined,
-        message: "Advertising order funded. Favorability changes after media delivery.",
-      };
-    }
-    const effectiveActionCost = politicalMediaOrderId ? 0 : actionCost;
+    if (actionType === "advertise") adSpendAnchor += Math.max(0, -actionFundsChange);
 
     // effect.fundsChange and effect.cashOnHandChange are in ANCHOR units.
     // Convert to LOCAL at the boundary so the filter + pipeline both
@@ -623,7 +564,7 @@ async function executeCharacterActionImpl(
         : effect.fundsChange
       : 0;
     if (batch) {
-      batch.totalActionCost += effectiveActionCost;
+      batch.totalActionCost += actionCost;
       if (fundsChangeLocal !== 0) {
         batch.runningFundsLocal += fundsChangeLocal;
         batch.minRunningFundsLocal = Math.min(batch.minRunningFundsLocal, batch.runningFundsLocal);
@@ -645,7 +586,7 @@ async function executeCharacterActionImpl(
       completed += 1;
       updatedCharacter = advanceSimulatedCharacter(
         current,
-        effectiveActionCost,
+        actionCost,
         effect,
         fundsChangeLocal,
         debatePrepDebate,
@@ -656,7 +597,7 @@ async function executeCharacterActionImpl(
     } else {
       const updateFilter: Record<string, unknown> = {
         _id: current._id,
-        actions: { $gte: effectiveActionCost },
+        actions: { $gte: actionCost },
       };
       if (fundsChangeLocal < 0) {
         updateFilter[campaignFundsField] = { $gte: Math.abs(fundsChangeLocal) };
@@ -666,7 +607,7 @@ async function executeCharacterActionImpl(
       }
 
       const pipelineSet: Record<string, unknown> = {
-        actions: { $subtract: ["$actions", effectiveActionCost] },
+        actions: { $subtract: ["$actions", actionCost] },
         updatedAt: new Date(),
       };
       if (fundsChangeLocal !== 0) {
@@ -754,12 +695,11 @@ async function executeCharacterActionImpl(
           success: true,
           fundsChange: actionFundsChange,
           politicalInfluenceChange: effect.politicalInfluenceChange,
-          favorabilityChange: politicalMediaOrderId ? 0 : actionFavorabilityChange,
+          favorabilityChange: actionFavorabilityChange,
           infamyChange: effect.infamyChange,
           donorBaseLevelChange: effect.donorBaseLevelChange,
           cashOnHandChange: effect.cashOnHandChange,
           message: effect.message,
-          politicalMediaOrderId,
         },
         turn: gameState?.currentTurn || 0,
         createdAt: new Date(),
@@ -786,11 +726,10 @@ async function executeCharacterActionImpl(
           targetState: targetState || undefined,
           actionCost,
           politicalInfluenceChange: effect.politicalInfluenceChange,
-          favorabilityChange: politicalMediaOrderId ? 0 : actionFavorabilityChange,
+          favorabilityChange: actionFavorabilityChange,
           infamyChange: effect.infamyChange,
           donorBaseLevelChange: effect.donorBaseLevelChange,
           cashOnHandChange: effect.cashOnHandChange,
-          politicalMediaOrderId,
         },
       });
     }
@@ -882,6 +821,26 @@ async function executeCharacterActionImpl(
     }
     timing.completedCount = completed;
     updatedCharacter = updated;
+  }
+
+  // The ad has already taken effect and been paid for; this pays the broadcasters.
+  if (state && completed > 0 && adSpendAnchor > 0 && gameConfig?.politicalMediaMarketEnabled) {
+    await placeInstantAdOrder(db, {
+      source: "advertise",
+      turn: gameState?.currentTurn ?? 0,
+      countryId: character.countryId ?? "US",
+      stateId: state._id,
+      payer: {
+        collection: "characters",
+        documentId: character._id,
+        path: forexEnabled ? "currencyBalances.campaign" : "funds",
+        currencyCode: forexEnabled
+          ? getCampaignCurrency(character.countryId ?? "US", gameState?.preset)
+          : homeCurrency,
+        localPerAnchor: campaignRate,
+        amountLocal: adSpendAnchor * campaignRate,
+      },
+    });
   }
 
   // One actionLogs insert per request. `insertedIds` comes back in statement

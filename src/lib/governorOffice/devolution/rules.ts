@@ -1,6 +1,7 @@
 /**
  * Independence and reunification desire changes with the First Minister's
- * stance, regional and Westminster approval, inflation and baseline recovery.
+ * stance, regional and Westminster approval, inflation, regional unemployment
+ * and baseline recovery.
  * computeIndependenceDesireDriftSnapshot returns the next value and its drivers.
  */
 import { clamp } from "@/lib/numeric/rules";
@@ -81,6 +82,21 @@ export function inflationDrift(inflationPercent: number): number {
   return -0.01;
 }
 
+/**
+ * A region with more people out of work than the country it belongs to doubts the
+ * union; one doing better values it. Five points of difference reach the cap.
+ */
+export const REGIONAL_ECONOMY_DRIFT_PER_POINT = 0.004;
+export const REGIONAL_ECONOMY_DRIFT_CAP = 0.02;
+export function regionalEconomyDrift(unemploymentGap: number | undefined): number {
+  if (!unemploymentGap || !Number.isFinite(unemploymentGap)) return 0;
+  return clamp(
+    unemploymentGap * REGIONAL_ECONOMY_DRIFT_PER_POINT,
+    -REGIONAL_ECONOMY_DRIFT_CAP,
+    REGIONAL_ECONOMY_DRIFT_CAP
+  );
+}
+
 /** Slow mean-reversion toward the long-run baseline. Pulls toward 25 (status-
  *  quo unionism / partition acceptance) rather than the mathematical midpoint
  *  of 50 — without sustained pro-indy drivers, sentiment defaults to the
@@ -110,12 +126,15 @@ export interface IndependenceDesireDriftPerRegion {
     regionalApproval: number;
     nationalApproval: number;
     inflation: number;
+    regionalEconomy: number;
     meanReversion: number;
   };
   inputs: {
     regionalApproval: number;
     nationalApproval: number;
     inflationPercent: number;
+    /** Regional unemployment less the national average, in points. */
+    unemploymentGap: number;
   };
 }
 
@@ -141,6 +160,7 @@ export function computeIndependenceDesireDriftSnapshot(args: {
   regionalApproval: number;
   nationalApproval: number;
   inflationPercent: number;
+  unemploymentGap?: number;
 }): {
   drivers: IndependenceDesireDriftPerRegion["drivers"];
   delta: number;
@@ -153,6 +173,7 @@ export function computeIndependenceDesireDriftSnapshot(args: {
     westminsterPolicy: westminsterPolicyDrift(resolveWestminsterPolicy(args.westminsterPolicy)),
     nationalApproval: nationalApprovalDrift(nationalApproval),
     inflation: inflationDrift(inflationPercent),
+    regionalEconomy: regionalEconomyDrift(args.unemploymentGap),
     meanReversion: meanReversionDrift(previous),
   };
   const delta =
@@ -161,6 +182,7 @@ export function computeIndependenceDesireDriftSnapshot(args: {
     drivers.regionalApproval +
     drivers.nationalApproval +
     drivers.inflation +
+    drivers.regionalEconomy +
     drivers.meanReversion;
   const next = round6(clamp(previous + delta, 0, 100));
   // Trend is the movement actually stored, including clipping at either bound.

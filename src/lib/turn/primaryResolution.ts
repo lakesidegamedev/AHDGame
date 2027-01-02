@@ -139,7 +139,7 @@ import { stateRegistrationPoolCollection } from "@/lib/db/repositories/stateRegi
 export type { ElectionSweepScope } from "./electionSweepScope";
 export { recordPrimarySnapshots } from "./primarySnapshots";
 
-const VOTE_ACCUMULATION_CONCURRENCY = 8;
+const VOTE_ACCUMULATION_CONCURRENCY = 16;
 
 /**
  * For elections whose primaryEndTime just passed, eliminate losers per party.
@@ -1007,18 +1007,11 @@ export async function accumulateGeneralElectionVotes(
   // tallies stay on the turn.
   const early = options?.slice === "early";
 
-  // Run presidential primary stagger waves first (before general accumulation).
-  // Affects only presidential elections in primary phase within 6h of ending.
-  try {
-    if (!early) await processPrimaryStaggerWaves(db, now, turn, scope?.electionIds);
-  } catch (err) {
-    logger.error("Turn", "Primary stagger failed", err);
-  }
-
-  // No upper-bound on endTime: elections that just hit their endTime are still
-  // "active" when vote accumulation runs (resolution is a later phase). Excluding
-  // them via endTime > now causes the final turn's votes to be dropped whenever
-  // turn processing runs a few milliseconds after the scheduled endTime.
+  const staggerWork = early
+    ? Promise.resolve()
+    : processPrimaryStaggerWaves(db, now, turn, scope?.electionIds).catch((err) => {
+        logger.error("Turn", "Primary stagger failed", err);
+      });
   const generalElections = await (
     await getElectionsCollection(db)
   )
@@ -1029,6 +1022,7 @@ export async function accumulateGeneralElectionVotes(
       ...generalPhaseFilter(turn, now),
     })
     .toArray();
+  await staggerWork;
 
   if (generalElections.length === 0) return;
   const stateElections = generalElections.filter((e) => !usesLegacyPresidentialCampaign(e));
@@ -1064,8 +1058,44 @@ export async function accumulateGeneralElectionVotes(
           gsPreset,
           demoDefaults,
         ] = await Promise.all([
-          (await getStatesCollection(db)).find(regionalScope).toArray(),
-          stateDemographicsCollection(db).find(regionalScope).toArray(),
+          (await getStatesCollection(db))
+            .find(regionalScope, {
+              projection: {
+                _id: 1,
+                countryId: 1,
+                regionType: 1,
+                name: 1,
+                population: 1,
+                votingEligiblePopulation: 1,
+                workingAgePopulation: 1,
+                militaryServicePopulation: 1,
+                gdp: 1,
+                capitalStock: 1,
+                houseDistricts: 1,
+                stateSenateSeats: 1,
+                region: 1,
+                votingSystem: 1,
+                cachedEconomicLean: 1,
+                cachedSocialLean: 1,
+                admittedYear: 1,
+                parentRegionId: 1,
+              },
+            })
+            .toArray(),
+          stateDemographicsCollection(db)
+            .find(regionalScope, {
+              projection: {
+                _id: 1,
+                countryId: 1,
+                categoryWeights: 1,
+                cachedEconomicLean: 1,
+                cachedSocialLean: 1,
+                lastUpdated: 1,
+                layer1PositionOverrides: 1,
+                layer1TurnoutOverrides: 1,
+              },
+            })
+            .toArray(),
           statePartyOrgCollection(db)
             .find(
               nationwideCountries.length > 0
@@ -1075,10 +1105,40 @@ export async function accumulateGeneralElectionVotes(
                       { countryId: { $in: nationwideCountries } },
                     ],
                   }
-                : { stateId: { $in: uniqueStateIds } }
+                : { stateId: { $in: uniqueStateIds } },
+              {
+                projection: {
+                  _id: 1,
+                  countryId: 1,
+                  stateId: 1,
+                  partyId: 1,
+                  organization: 1,
+                  registration: 1,
+                  registrationShare: 1,
+                  primarySurge: 1,
+                  treasury: 1,
+                  stateTaxRate: 1,
+                  politicalStrength: 1,
+                  hasPresence: 1,
+                  createdAt: 1,
+                  updatedAt: 1,
+                },
+              }
             )
             .toArray(),
-          stateDemographicTurnoutCollection(db).find(regionalScope).toArray(),
+          stateDemographicTurnoutCollection(db)
+            .find(regionalScope, {
+              projection: {
+                _id: 1,
+                countryId: 1,
+                modifiers: 1,
+                campaignModifiers: 1,
+                campaignContactModifiers: 1,
+                lastDecayApplied: 1,
+                lastUpdated: 1,
+              },
+            })
+            .toArray(),
           stateRegistrationPoolCollection(db)
             .find(
               nationwideCountries.length > 0
@@ -1088,13 +1148,34 @@ export async function accumulateGeneralElectionVotes(
                       { countryId: { $in: nationwideCountries } },
                     ],
                   }
-                : { stateId: { $in: uniqueStateIds } }
+                : { stateId: { $in: uniqueStateIds } },
+              {
+                projection: {
+                  _id: 1,
+                  countryId: 1,
+                  stateId: 1,
+                  unregistered: 1,
+                },
+              }
             )
             .toArray(),
           loadElectionDemographicsGameState(db),
           // Seeded snapshots for the granular substrate's legislation
           // lean-drift fold (only consumed when the flag is on).
-          demographicDefaultsCollection(db).find(regionalScope).toArray(),
+          demographicDefaultsCollection(db)
+            .find(regionalScope, {
+              projection: {
+                _id: 1,
+                countryId: 1,
+                categoryWeights: 1,
+                cachedEconomicLean: 1,
+                cachedSocialLean: 1,
+                lastUpdated: 1,
+                layer1PositionOverrides: 1,
+                layer1TurnoutOverrides: 1,
+              },
+            })
+            .toArray(),
         ]);
         const cycleCtx = {
           preset: gsPreset?.preset ?? DEFAULT_SEED_PRESET,

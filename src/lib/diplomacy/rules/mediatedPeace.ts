@@ -89,11 +89,15 @@ export interface PeaceWillingnessInput {
   /** This country is the one that must stop buying arms. */
   isLimited: boolean;
   enemyIsLimited: boolean;
+  /** Nuclear deterrence score of each side's leading country, 0 to 100. */
+  ownDeterrence?: number;
+  enemyDeterrence?: number;
 }
 
 /**
  * How ready a computer-run government is to sign, 0 to 100. Tired and losing
- * governments settle; a government that is winning holds out for more.
+ * governments settle; a government that is winning holds out for more, and one
+ * facing a stronger nuclear arsenal than its own is readier to stop.
  */
 export function peaceWillingness(input: PeaceWillingnessInput): number {
   const score =
@@ -105,6 +109,7 @@ export function peaceWillingness(input: PeaceWillingnessInput): number {
     Math.min(45, input.paysGdpShare * 300) +
     (input.receivesReparations ? 20 : 0) -
     (input.isLimited ? 20 : 0) +
-    (input.enemyIsLimited ? 15 : 0);
+    (input.enemyIsLimited ? 15 : 0) +
+    Math.max(0, (input.enemyDeterrence ?? 0) - (input.ownDeterrence ?? 0)) * 0.15;
   return Math.round(Math.max(0, Math.min(100, score)));
 }

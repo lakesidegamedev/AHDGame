@@ -421,7 +421,7 @@ async function phaseUnset(db: Db, plan: EconomyResetPlan, owned: Filter<GameStat
   } as never);
   if (updated.matchedCount !== 1) throw new Error("Economy reset lost ownership during unset");
   // The rebuilt plants start from fresh-world configuration: gameplay flags on,
-  // and no governor, recovery stage, funded lever or turn stamp from the old economy.
+  // and no governor, retired switch, funded lever or turn stamp from the old economy.
   await gameConfigCollection<Document>(db).updateOne(
     { _id: "default" as never },
     freshPlantsGameConfigUpdate() as never

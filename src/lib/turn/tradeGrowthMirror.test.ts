@@ -29,7 +29,7 @@ describe("mirrorTradeGrowth", () => {
       return { toArray: vi.fn().mockResolvedValue(docs) };
     });
 
-    const result = await mirrorTradeGrowth(db as unknown as Db);
+    const result = await mirrorTradeGrowth(db as unknown as Db, 10);
 
     const bankMock = db.collectionMocks.centralBanks;
     expect(bankMock.bulkWrite).toHaveBeenCalledTimes(1);
@@ -45,7 +45,7 @@ describe("mirrorTradeGrowth", () => {
 
   it("defaults to 0 when budget is not found", async () => {
     // Default find returns empty array -- no budgets found
-    const result = await mirrorTradeGrowth(db as unknown as Db);
+    const result = await mirrorTradeGrowth(db as unknown as Db, 10);
 
     const bankMock = db.collectionMocks.centralBanks;
     expect(bankMock.bulkWrite).toHaveBeenCalledTimes(1);
@@ -69,7 +69,7 @@ describe("mirrorTradeGrowth", () => {
       return { toArray: vi.fn().mockResolvedValue([]) };
     });
 
-    await mirrorTradeGrowth(db as unknown as Db);
+    await mirrorTradeGrowth(db as unknown as Db, 10);
 
     expect(capturedIds.length).toBe(1);
     const ids = capturedIds[0];
@@ -79,5 +79,38 @@ describe("mirrorTradeGrowth", () => {
     expect(ids).toContain("DE");
     expect(ids).toContain("CN");
     // BR is presidential, so it shares "federal" with US
+  });
+
+  it("weakens a currency whose country paid out more than it was paid", async () => {
+    const listing = (docs: unknown[]) => ({ toArray: vi.fn().mockResolvedValue(docs) });
+    db.collectionMocks.federalBudget.find.mockReturnValue(
+      listing([{ _id: "federal", gdp: 48_000, economicFactors: { tradeGrowth: 0 } }])
+    );
+    db.collection("producerMarketOutcomes").findOne.mockResolvedValue({
+      turn: 9,
+      paidTrade: { US: { sold: 50, bought: 100 }, FR: { sold: 100, bought: 50 } },
+      backgroundTrade: { FR: {} },
+    });
+    db.collection("exchangeRates").find.mockReturnValue(listing([{ countryId: "US", rate: 1 }]));
+    db.collectionMocks.centralBanks.find.mockReturnValue(
+      listing([{ countryId: "US", backgroundTradePressure: 0 }])
+    );
+
+    await mirrorTradeGrowth(db as unknown as Db, 10);
+
+    const [ops] = db.collectionMocks.centralBanks.bulkWrite.mock.calls[0] as [
+      Array<{
+        updateOne: {
+          filter: { _id: string };
+          update: { $set: { backgroundTradePressure?: number } };
+        };
+      }>,
+    ];
+    const pressure = (id: string) =>
+      ops.find((op) => op.updateOne.filter._id === id)?.updateOne.update.$set
+        .backgroundTradePressure;
+    // Deficit of 50 a turn is 5% of yearly GDP: target pressure -0.2, a tenth of it per turn.
+    expect(pressure("US")).toBeCloseTo(-0.02, 6);
+    expect(pressure("FR")).toBeUndefined();
   });
 });

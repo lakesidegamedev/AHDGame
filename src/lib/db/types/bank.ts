@@ -461,6 +461,8 @@ export interface DepositInsuranceFund {
   premiumsCollectedLifetime: number;
   payoutsLifetime: number;
   treasuryBackstopLifetime: number;
+  /** Cumulative Treasury backstop repaid from dead-bank loan recoveries. */
+  treasuryBackstopRepaidLifetime?: number;
   /** New-cohort insured currency exposure, summed once per bank-turn. */
   insuredDepositExposureTurnsLifetime?: number;
   /** Gross deposit-book claims resolved after the measured cohort began. */

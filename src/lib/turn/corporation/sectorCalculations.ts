@@ -1,3 +1,5 @@
+import type { MonopolyChargeTotals } from "@/lib/corporations/rules/monopolyChargeReceipts";
+import { buildTurnSectorRedistribution } from "./turnSectorRedistribution";
 import type { SectorTaxAssessment } from "@/lib/corporations/rules/sectorTaxes";
 import type { UniversalTaxAccumulatorByCountry } from "./universalTaxTurn";
 import type { SettledProfitEntry } from "@/lib/market/producerMarket/rules/recentSettledProfit";
@@ -158,6 +160,8 @@ function prepareProcessSectors(
     privateBankingEnabled,
   };
 
+  // Every site books its payout with its other results, so the pool is built first.
+  lookups.sectorRedistribution = buildTurnSectorRedistribution(sectorTurnEnv);
   const internalSupplyResults = prepareInternalSupplySectorResults(sectorTurnEnv);
 
   const ceoSalaryPayments = new Map<string, Map<CurrencyCode, number>>();
@@ -282,6 +286,7 @@ function prepareProcessSectors(
       map.set(charIdStr, currMap);
     }
     currMap.set(currency, (currMap.get(currency) ?? 0) + localAmount);
+    return { currency, amount: localAmount };
   }
   const corpSnapshots: CorpSnapshot[] = [];
 
@@ -305,6 +310,7 @@ function prepareProcessSectors(
   const foreignIncomeByOperatingState = new Map<string, number>();
   // O1c (design §5): paid growth cost per operating state → region capital stock.
   const growthInvestmentByOperatingState = new Map<string, number>();
+  const monopolyChargeByCountry: MonopolyChargeTotals = new Map();
   const universalTaxByCountry: UniversalTaxAccumulatorByCountry = new Map();
   return {
     kind: "context" as const,
@@ -340,6 +346,7 @@ function prepareProcessSectors(
       fundedProfitHistory,
       fundedResults,
       growthInvestmentByOperatingState,
+      monopolyChargeByCountry,
       internalSupplyResults,
       labourDemandWageIndexByState,
       lookups,

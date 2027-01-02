@@ -286,13 +286,13 @@ export default function MarketMoneyPanel({
             key: "management-overhead",
             label: "Management overhead (company size cost)",
             value: otherSplit.managementOverheadAnchor ?? 0,
-            help: "A share of this site's sales charged for the size of the whole company.",
+            help: "A share of this site's sales charged for the size of the whole company. Part of it buys software, consulting and other services from other companies.",
           },
           {
             key: "dominance-cost",
             label: "Dominance cost",
             value: otherSplit.dominanceCostAnchor ?? 0,
-            help: "Extra running cost because your company holds more than half of this sector in the state.",
+            help: "Extra running cost because your company holds more than half of this sector in the state. It goes to the national Treasury.",
           },
         ].filter(
           (line) => line.key === "overproduction-maintenance" || Math.round(line.value) !== 0
@@ -333,6 +333,7 @@ export default function MarketMoneyPanel({
   const bridge = buildSectorProfitBridge({
     operatingProfit: pnl.profitAnchor,
     subsidyReceived: pnl.subsidyReceivedAnchor ?? 0,
+    rivalPayout: pnl.rivalPayoutAnchor ?? 0,
     ownSiteOutputMemo: pnl.ownSiteMemoAnchor ?? 0,
   });
   const opMarginPct =
@@ -766,28 +767,53 @@ export default function MarketMoneyPanel({
             </span>
           </div>
 
-          {bridge.subsidyReceived > 0 && (
+          {(bridge.subsidyReceived > 0 || bridge.rivalPayout > 0) && (
             <div className="space-y-2 border-t border-card-border/70 pt-2">
-              <div className="flex items-center justify-between gap-2 text-body-sm">
-                <InfoTooltip
-                  width={270}
-                  trigger={
-                    <span className="cursor-help border-b border-dotted border-muted/40 text-muted">
-                      + Government subsidy received
-                    </span>
-                  }
-                >
-                  <p className="text-body-sm text-muted">
-                    Paid by the government from its sector subsidy budget on top of sales profit.
-                  </p>
-                </InfoTooltip>
-                <span
-                  className="font-semibold tabular-nums text-success"
-                  data-testid="subsidy-received-value"
-                >
-                  + {periodMoney(bridge.subsidyReceived)}
-                </span>
-              </div>
+              {bridge.subsidyReceived > 0 && (
+                <div className="flex items-center justify-between gap-2 text-body-sm">
+                  <InfoTooltip
+                    width={270}
+                    trigger={
+                      <span className="cursor-help border-b border-dotted border-muted/40 text-muted">
+                        + Government subsidy received
+                      </span>
+                    }
+                  >
+                    <p className="text-body-sm text-muted">
+                      Paid by the government from its sector subsidy budget on top of sales profit.
+                    </p>
+                  </InfoTooltip>
+                  <span
+                    className="font-semibold tabular-nums text-success"
+                    data-testid="subsidy-received-value"
+                  >
+                    + {periodMoney(bridge.subsidyReceived)}
+                  </span>
+                </div>
+              )}
+              {bridge.rivalPayout > 0 && (
+                <div className="flex items-center justify-between gap-2 text-body-sm">
+                  <InfoTooltip
+                    width={270}
+                    trigger={
+                      <span className="cursor-help border-b border-dotted border-muted/40 text-muted">
+                        + Share of monopoly charges
+                      </span>
+                    }
+                  >
+                    <p className="text-body-sm text-muted">
+                      Dominant companies pay a monopoly charge. Part of it goes to smaller companies
+                      in the same country, with the most for those in the same sector.
+                    </p>
+                  </InfoTooltip>
+                  <span
+                    className="font-semibold tabular-nums text-success"
+                    data-testid="rival-payout-value"
+                  >
+                    + {periodMoney(bridge.rivalPayout)}
+                  </span>
+                </div>
+              )}
               <div className="flex items-center justify-between gap-2 border-t border-card-border pt-2">
                 <span className="text-body font-bold text-foreground">
                   Total sector cash profit

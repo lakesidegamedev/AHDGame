@@ -952,6 +952,63 @@ describe("issueScheduledSovereignBondSeries", () => {
     return { db, budget };
   }
 
+  it.each([
+    [
+      "borrows for programmes the treasury still pays when no vote has passed",
+      true,
+      false,
+      1.05e12,
+    ],
+    ["borrows only for the programmes a vote funds", true, true, 7.5e11],
+    ["borrows only for funded programmes without the cash ledger", false, false, 7.5e11],
+  ])("%s", async (_name, cashLedger, voted, expected) => {
+    vi.stubEnv("AHD_APPROPRIATIONS_START_TURN", "1");
+    try {
+      const budget = makeBudget({
+        treasuryCashLocal: 0,
+        spending: {
+          byCategory: { healthcare: 7_200_000_000_000, education: 1_200_000_000_000 },
+          stateGrants: 0,
+          debtInterest: 0,
+          total: 8_400_000_000_000,
+          supplyPrograms: [
+            { programId: "schools", category: "education", annual: 1.2e12, protected: false },
+          ],
+        },
+        ...(voted
+          ? {
+              legislativeSupply: {
+                revision: 1,
+                grants: [
+                  {
+                    periodStart: 232,
+                    effectiveTurn: 232,
+                    through: 279,
+                    kind: "annual",
+                    billId: "vote",
+                    lines: [{ programId: "schools", percent: 0 }],
+                  },
+                ],
+              },
+            }
+          : {}),
+      } as Partial<FederalBudget>);
+      const { db } = setupScheduledMocks({ budget });
+      db.collection("gameConfig").findOne.mockResolvedValue({
+        _id: "default",
+        treasuryCashLedgerEnabled: cashLedger,
+      });
+      await issueScheduledSovereignBondSeries(db as unknown as Db, TURN, new Date());
+      const issued = db.collectionMocks["bonds"]!.insertOne.mock.calls.reduce(
+        (sum, [bond]) => sum + (bond as Bond).totalIssued,
+        0
+      );
+      expect(issued / expected).toBeCloseTo(1, 3);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("returns 0 on non-quarterly turns", async () => {
     const { db } = setupScheduledMocks({});
     const count = await issueScheduledSovereignBondSeries(db as unknown as Db, 11, new Date());

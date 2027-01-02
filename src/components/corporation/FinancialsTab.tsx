@@ -456,7 +456,7 @@ export default function FinancialsTab({
                         amount={cost(financials.dominanceCost ?? 0)}
                         pct={pctOf(financials.dominanceCost ?? 0)}
                         note="Included in sector maintenance"
-                        title="Extra running cost in states where you hold more than half of a sector. It applies to sites in those states only."
+                        title="Extra running cost in states where you hold more than half of a sector. It applies to sites in those states only, and goes to the national Treasury."
                       />
                     )}
                     {(financials.groupSupplyRebateReceived ?? 0) > 0 && (
@@ -527,7 +527,9 @@ export default function FinancialsTab({
                     <StatementGroup>
                       {waterfall.subsidyReceived !== 0
                         ? "Government subsidies and operating expenses"
-                        : "Operating expenses"}
+                        : waterfall.rivalPayout !== 0
+                          ? "Other income and operating expenses"
+                          : "Operating expenses"}
                     </StatementGroup>
                     {waterfall.subsidyReceived !== 0 && (
                       <StatementLine
@@ -538,6 +540,17 @@ export default function FinancialsTab({
                         pct={pctOf(waterfall.subsidyReceived)}
                         note="Paid by the government"
                         title="Money paid from the government's sector subsidy budget for covered sectors. Added after gross profit to reach operating income."
+                      />
+                    )}
+                    {waterfall.rivalPayout !== 0 && (
+                      <StatementLine
+                        indent
+                        label="Share of monopoly charges"
+                        amount={fmtSigned(scale(waterfall.rivalPayout))}
+                        amountClass={signTone(waterfall.rivalPayout)}
+                        pct={pctOf(waterfall.rivalPayout)}
+                        note="Paid by dominant companies"
+                        title="Dominant companies pay a monopoly charge. Part of it goes to smaller companies in the same country, with the most for those in the same sector."
                       />
                     )}
                     <StatementLine

@@ -37,15 +37,19 @@ export function settleLiveDepartmentTurn(input: {
   activeFamilyIds?: readonly string[];
   supplyByFamily?: Readonly<Record<string, number>>;
   appropriatedDemand?: Readonly<Record<string, number>>;
+  /** What the treasury already booked as due for this turn. Set only when delivering a past receipt. */
+  receiptedAuthority?: number;
+  /** Administrative capacity in whole percent; below 100 when nobody runs the ministry. */
+  capacityPercent?: number;
 }): LiveDepartmentTurnResult {
-  const { account, turn } = input;
+  const { account, turn, capacityPercent = 100 } = input;
   if (!Number.isSafeInteger(turn) || turn <= account.sourceTurn) {
     throw new Error("Cabinet turn must follow its world opening");
   }
   // Family schedules, rather than an independently rounded account total,
   // keep per-turn requests and paid authority aligned to the unit.
   // When an annual appropriation schedule is in force, it is the sole ceiling.
-  const scheduledAuthority = input.appropriatedDemand
+  const currentSchedule = input.appropriatedDemand
     ? Object.values(input.appropriatedDemand).reduce(
         (sum, amount) => sum + includedAuthorityPerTurn(amount, turn),
         0
@@ -55,6 +59,11 @@ export function settleLiveDepartmentTurn(input: {
           sum + programFundingRequestPerTurn(amount, input.supplyByFamily?.[id] ?? 100, turn),
         0
       );
+  // A budget voted after the receipt must not change what was due that turn.
+  const scheduledAuthority =
+    input.receiptedAuthority === undefined
+      ? currentSchedule
+      : integerAmount(input.receiptedAuthority, "receipted Cabinet authority");
   const authorityPaid = integerAmount(input.authorityPaid, "paid Cabinet authority");
   const replaying = account.accruedThroughTurn === turn;
   const unpaidAuthority = integerAmount(account.unpaidAuthority ?? 0, "unpaid authority");
@@ -154,8 +163,8 @@ export function settleLiveDepartmentTurn(input: {
       capacity: {
         capacityType: "1991-existing-service-proxy",
         maintenanceDemand: 0,
-        programDemand: 1,
-        sourceBreakdown: { workforce: 1, facilities: 0, systems: 0, efficiency: 0 },
+        programDemand: 100,
+        sourceBreakdown: { workforce: capacityPercent, facilities: 0, systems: 0, efficiency: 0 },
       },
       coverageRatio:
         basePeriod === 0 ? Math.min(1, supply / 100) : Math.min(1, requestedPeriod / basePeriod),
@@ -181,6 +190,7 @@ export function settleLiveDepartmentTurn(input: {
           ...account,
           accruedThroughTurn: turn,
           lastAuthorityPaid: authorityPaid,
+          lastCapacityPercent: capacityPercent,
           unpaidAuthority: scheduledAuthority + unpaidAuthority - authorityPaid,
           balance: settlement.closingBalance,
           encumbered: settlement.closingEncumbered,

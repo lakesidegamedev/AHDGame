@@ -425,9 +425,8 @@ async function recoverOrphanedSavingsAccount(
       update: {
         $inc: {
           treasuryBalance: -fromTreasury,
+          // One-time payout: do not inflate annualized `spending.total` / `surplus`.
           [`spending.byCategory.${DEPOSIT_INSURANCE_SPENDING_KEY}`]: fromTreasury,
-          "spending.total": fromTreasury,
-          surplus: -fromTreasury,
         },
         $set: { updatedAt: now },
       },
