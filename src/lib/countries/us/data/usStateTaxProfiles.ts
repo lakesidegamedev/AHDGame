@@ -59,7 +59,7 @@ type RawRow = readonly [
   severance: number,
   estate: number,
   extractionShare: number,
-  mix: keyof typeof SPENDING_ARCHETYPES,
+  mix: keyof typeof SPENDING_MIXES,
   cgOverride?: readonly [low: number, mid: number, high: number],
 ];
 
@@ -67,7 +67,7 @@ type RawRow = readonly [
  * Eight-category spending profiles authored in integer percentage points summing
  * to 100 so state spending splits reconcile without rounding drift.
  */
-const SPENDING_ARCHETYPES = {
+const SPENDING_MIXES = {
   coastalProgressive: shares(26, 26, 9, 8, 12, 9, 4, 6),
   northeastHighService: shares(27, 25, 10, 8, 11, 10, 3, 6),
   midwestBalanced: shares(29, 23, 12, 9, 9, 9, 3, 6),
@@ -202,7 +202,7 @@ export const US_STATE_TAX_PROFILES: Readonly<Record<string, UsStateTaxProfile>> 
             estateTax,
           },
           extractionGdpShare,
-          spendingShares: SPENDING_ARCHETYPES[mix],
+          spendingShares: SPENDING_MIXES[mix],
         } satisfies UsStateTaxProfile,
       ]
     )

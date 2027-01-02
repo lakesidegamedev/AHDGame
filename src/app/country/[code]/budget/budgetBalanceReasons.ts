@@ -54,7 +54,7 @@ export function buildBudgetBalanceReasons(input: {
   const revLabelCounts = new Set(pickedRev.map((line) => line.label));
   const spendLabelCounts = new Set(pickedSpend.map((line) => line.label));
 
-  const selected: Array<{ label: string; tenths: number; detail: string }> = [];
+  const selected: Array<{ label: string; tenths: number; detail?: string }> = [];
   let pickedRevSum = 0;
   for (const line of pickedRev) {
     const tenths = toTenths(line.amount);
@@ -64,7 +64,7 @@ export function buildBudgetBalanceReasons(input: {
     selected.push({
       label,
       tenths,
-      detail: `Annual revenue line (${input.formatMoney(line.amount)}).`,
+      detail: input.formatMoney(line.amount),
     });
   }
 
@@ -77,10 +77,7 @@ export function buildBudgetBalanceReasons(input: {
     selected.push({
       label,
       tenths,
-      detail:
-        line.id === "debtInterest"
-          ? `Annual interest paid on government debt (${input.formatMoney(line.amount)}).`
-          : `Annual spending line (${input.formatMoney(line.amount)}).`,
+      detail: input.formatMoney(line.amount),
     });
   }
 
@@ -92,7 +89,7 @@ export function buildBudgetBalanceReasons(input: {
   const reasons: DeltaReason[] = selected.map((item) => ({
     label: item.label,
     delta: item.tenths / 10,
-    detail: item.detail,
+    ...(item.detail ? { detail: item.detail } : {}),
   }));
 
   if (
@@ -100,17 +97,12 @@ export function buildBudgetBalanceReasons(input: {
     (reasons.length === 0 && (input.revenueTotal > 0 || input.spendingTotal > 0))
   ) {
     const parts: string[] = [];
-    if (Math.abs(remainingRev) > 1)
-      parts.push(`other revenue (${input.formatMoney(remainingRev)})`);
-    if (Math.abs(remainingSpend) > 1)
-      parts.push(`other spending (${input.formatMoney(remainingSpend)})`);
+    if (Math.abs(remainingRev) > 1) parts.push(`${input.formatMoney(remainingRev)} rev`);
+    if (Math.abs(remainingSpend) > 1) parts.push(`${input.formatMoney(remainingSpend)} spend`);
     reasons.push({
       label: "Other revenue and spending",
       delta: residualTenths / 10,
-      detail:
-        parts.length > 0
-          ? `Net impact of ${parts.join(" less ")}.`
-          : "Rounding adjustment across budget lines.",
+      detail: parts.length > 0 ? parts.join(" - ") : "Rounding",
     });
   }
 

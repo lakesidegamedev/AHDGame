@@ -118,7 +118,7 @@ describe("law levers", () => {
     expect(lawLeverNote("L48", "far_right", "center")).toContain("6 points higher");
     expect(lawLeverNote("L48", "far_left", "center")).toContain("6 points lower");
     expect(lawLeverNote("L04", "far_right", "center")).toBe("No statutory wage floor.");
-    expect(lawLeverNote("L54", "far_left", "center")).toContain("does not move any");
+    expect(lawLeverNote("L54", "far_left", "center")).toContain("Shipping cost on exports:");
     expect(lawLeverNote("L10", "center", "center")).toBeNull();
   });
 });

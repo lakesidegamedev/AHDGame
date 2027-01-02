@@ -75,7 +75,7 @@ function buildEconomyDrivers(data: CountryEconomyOutlook): DeltaReason[] {
     reasons.push({
       label: "Business output",
       delta: avgSectorGrowth,
-      detail: "Market-weighted annual growth across active corporate sectors.",
+      detail: "Weighted corporate sector growth.",
     });
   }
 
@@ -83,7 +83,7 @@ function buildEconomyDrivers(data: CountryEconomyOutlook): DeltaReason[] {
     reasons.push({
       label: "Trade flows",
       delta: data.realEconomy.tradeGrowth,
-      detail: "Annual pace of national imports and exports.",
+      detail: "Annual import/export pace.",
     });
   }
 
@@ -91,7 +91,7 @@ function buildEconomyDrivers(data: CountryEconomyOutlook): DeltaReason[] {
     reasons.push({
       label: "Wage growth",
       delta: data.realEconomy.wageGrowth,
-      detail: "Annual household wage trend feeding consumer spending.",
+      detail: "Annual wage trend.",
     });
   }
 
@@ -101,7 +101,7 @@ function buildEconomyDrivers(data: CountryEconomyOutlook): DeltaReason[] {
       reasons.push({
         label: inflationGap > 0 ? "Above-target inflation" : "Below-target inflation",
         delta: -inflationGap,
-        detail: `Consumer prices are at ${data.pulse.inflation.value.toFixed(1)}% vs a ${data.pulse.inflation.target.toFixed(1)}% target.`,
+        detail: `${data.pulse.inflation.value.toFixed(1)}% vs ${data.pulse.inflation.target.toFixed(1)}% target.`,
       });
     }
   }
@@ -112,7 +112,7 @@ function buildEconomyDrivers(data: CountryEconomyOutlook): DeltaReason[] {
       reasons.push({
         label: rateStance > 0 ? "Stimulative borrowing rates" : "Tight borrowing rates",
         delta: rateStance,
-        detail: `Central bank rate is ${data.pulse.primeRate.value.toFixed(1)}% vs a ${data.pulse.primeRate.neutral.toFixed(1)}% neutral rate.`,
+        detail: `${data.pulse.primeRate.value.toFixed(1)}% vs ${data.pulse.primeRate.neutral.toFixed(1)}% neutral.`,
       });
     }
   }
@@ -219,7 +219,7 @@ export function EconomyOutlookClient({
             {data.pulse.gdpGrowth.value != null && economyDrivers.length > 0 && (
               <WhyThisMoved
                 title="Why the economy moved"
-                summary={outlook?.reasoning ?? "Key drivers behind current national GDP growth."}
+                summary={outlook?.reasoning ?? undefined}
                 totalDelta={data.pulse.gdpGrowth.value}
                 unit="%"
                 reasons={economyDrivers}

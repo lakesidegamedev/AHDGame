@@ -42,24 +42,17 @@ export const FEDERAL_SPENDING_FALLBACK_LABELS: Readonly<Record<string, string>> 
 };
 
 export const FEDERAL_SPENDING_FALLBACK_DESCRIPTIONS: Readonly<Record<string, string>> = {
-  incomeSecurity: "Unemployment insurance, family support, and targeted income-support programs.",
-  veterans: "Veterans healthcare, pensions, disability benefits, and transition services.",
-  justice: "Federal courts, prosecution, policing, corrections, and legal services.",
-  scienceAndEnergy:
-    "Scientific research, energy innovation, grid modernization, and space programs.",
-  housingAndAgriculture:
-    "Housing assistance, community development, farm support, and rural programs.",
-  foreignAffairs: "Diplomacy, embassies, international development, and foreign assistance.",
-  sectorSubsidies:
-    "Annual budget cost of active sector and economy-wide subsidies, priced from qualifying company revenue.",
-  northernIrelandSecurity:
-    "Standing security deployment and public-order funding in Northern Ireland.",
-  counterterrorism:
-    "Domestic counterterrorism, intelligence coordination, and protective security.",
-  refugeeReceptionServices:
-    "Emergency shelter, processing, and local support for displaced civilians.",
-  conflictCapacityRepair:
-    "Public reconstruction spending to restore conflict-damaged infrastructure.",
+  incomeSecurity: "Unemployment aid, food assistance, and family benefits.",
+  veterans: "Veterans healthcare, disability pay, and education.",
+  justice: "Federal courts, prosecutors, policing, and prisons.",
+  scienceAndEnergy: "Space, science grants, energy labs, and environment.",
+  housingAndAgriculture: "Housing aid, rural development, and farm support.",
+  foreignAffairs: "Embassies, diplomacy, and foreign aid.",
+  sectorSubsidies: "Active federal industry subsidies.",
+  northernIrelandSecurity: "Security funding in Northern Ireland.",
+  counterterrorism: "Counterterrorism and domestic security.",
+  refugeeReceptionServices: "Refugee shelter and reception support.",
+  conflictCapacityRepair: "Post-conflict infrastructure repair.",
 };
 
 export const FEDERAL_REVENUE_FALLBACK_LABELS: Readonly<Record<string, string>> = {
@@ -90,10 +83,9 @@ export const FEDERAL_REVENUE_FALLBACK_LABELS: Readonly<Record<string, string>> =
 };
 
 export const FEDERAL_REVENUE_FALLBACK_DESCRIPTIONS: Readonly<Record<string, string>> = {
-  capitalGainsTax: "Taxes on realized investment and capital gains across income brackets.",
-  automationLevy:
-    "Annualized levy paid by automating corporations directly into Treasury cash, outside the annual budget total.",
-  lawRevenue: "Recurring non-tax receipts enacted by national statutes.",
+  capitalGainsTax: "Tax on realized investment gains.",
+  automationLevy: "Tax on automated corporate output.",
+  lawRevenue: "Non-tax receipts from enacted laws.",
 };
 
 export function resolveFederalSpendingLabel(

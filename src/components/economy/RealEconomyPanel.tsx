@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { DenseSection } from "@/components/ui/dense";
+import { DenseSection } from "@/components/ui";
 import { type CountryId } from "@/lib/constants/countriesCore";
 import { COUNTRY_CLIENT_CONFIGS } from "@/lib/constants/countryClientConfig";
 import { budgetUrl, metricsUrl, policyUrl } from "@/lib/urls";

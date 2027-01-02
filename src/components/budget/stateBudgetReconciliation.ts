@@ -172,7 +172,6 @@ export function buildStateBudgetBalanceReasons(input: {
     reasons.push({
       label: spendLabels.has(line.label) ? `${line.label} (revenue)` : line.label,
       delta: line.value,
-      detail: `Annual regional revenue (${input.formatMoney(line.value)}).`,
     });
   }
 
@@ -182,7 +181,6 @@ export function buildStateBudgetBalanceReasons(input: {
     reasons.push({
       label: revLabels.has(line.label) ? `${line.label} (spending)` : line.label,
       delta: -line.value,
-      detail: `Annual regional spending (${input.formatMoney(line.value)}).`,
     });
   }
 
@@ -193,15 +191,12 @@ export function buildStateBudgetBalanceReasons(input: {
 
   if (Math.abs(residual) > 0.01) {
     const parts: string[] = [];
-    if (Math.abs(remainingRev) > 0.01)
-      parts.push(`other revenue (${input.formatMoney(remainingRev)})`);
-    if (Math.abs(remainingSpend) > 0.01)
-      parts.push(`other spending (${input.formatMoney(remainingSpend)})`);
+    if (Math.abs(remainingRev) > 0.01) parts.push(`${input.formatMoney(remainingRev)} rev`);
+    if (Math.abs(remainingSpend) > 0.01) parts.push(`${input.formatMoney(remainingSpend)} spend`);
     reasons.push({
       label: "Other revenue and spending",
       delta: residual,
-      detail:
-        parts.length > 0 ? `Remaining ${parts.join(" less ")}.` : "Remaining balance adjustment.",
+      detail: parts.length > 0 ? parts.join(" - ") : undefined,
     });
   }
 

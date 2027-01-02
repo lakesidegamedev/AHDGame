@@ -147,7 +147,6 @@ export function StateBudgetSection({ stateId, countryId, regionCode }: StateBudg
       {balanceReasons.length > 0 && (
         <WhyThisMoved
           title="Budget balance drivers"
-          summary="Top regional revenue and spending lines contributing to the annual balance."
           totalDelta={netBalance}
           reasons={balanceReasons}
           defaultVisible={4}

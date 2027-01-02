@@ -311,9 +311,6 @@ export function crossBorderFreightCost(
   );
 }
 
-/** Diplomacy and foreign aid: a spending choice that is meant to have no measured effect. */
-const FOREIGN_SERVICE_FAMILY = "L54";
-
 const LOWEST_PAID_SECTORS = ["agriculture", "retail"];
 
 const comparedWithNow = (ratio: number): string => {
@@ -332,8 +329,8 @@ function formatRuleNote(rule: LawLeverRule, choice: string, currentChoice: strin
     case "wageFloor":
       if (proposed === 0) return "No statutory wage floor.";
       return LOWEST_PAID_SECTORS.some((sector) => minWageFloorMultiplier(sector, proposed) > 1)
-        ? `Wage floor at ${Math.round(proposed * 100)}% of median pay. Low-wage businesses raise worker pay and household spending climbs.`
-        : `Wage floor at ${Math.round(proposed * 100)}% of median pay, which every industry already pays.`;
+        ? `Wage floor: ${Math.round(proposed * 100)}% of median pay (raises low wages and retail demand).`
+        : `Wage floor: ${Math.round(proposed * 100)}% of median pay (below current sector pay).`;
     case "monopolyCharge":
       return `Monopoly charge on dominant companies: ${comparedWithNow(ratio)}`;
     case "importFreight":
@@ -341,39 +338,34 @@ function formatRuleNote(rule: LawLeverRule, choice: string, currentChoice: strin
     case "exportFreight":
       return `Shipping cost on exports: ${comparedWithNow(ratio)}`;
     case "readiness": {
-      if (delta === 0) return "Army readiness settles where it does now.";
-      return `Army readiness settles ${Math.abs(delta)} points ${delta > 0 ? "higher" : "lower"} than now, within ${LAW_LEVER_PHASE_TURNS} turns.`;
+      if (delta === 0) return "Army readiness: same as now.";
+      return `Army readiness: ${Math.abs(delta)} points ${delta > 0 ? "higher" : "lower"} within ${LAW_LEVER_PHASE_TURNS} turns.`;
     }
     case "regulatoryCostPp": {
-      if (Math.abs(delta) < 0.05) return "Business operating compliance cost: same as now.";
+      if (Math.abs(delta) < 0.05) return "Compliance cost: same as now.";
       const pts = Math.abs(delta).toFixed(1);
-      return delta > 0
-        ? `Business operating margins improve by +${pts} percentage points through lower compliance costs.`
-        : `Business operating margins tighten by -${pts} percentage points from stricter compliance standards.`;
+      return `Business margins: ${delta > 0 ? "+" : "-"}${pts}pp (compliance).`;
     }
     case "capexBuildCostMult":
-      return `New plant build and expansion costs: ${comparedWithNow(ratio)}`;
+      return `Plant build cost: ${comparedWithNow(ratio)}`;
     case "energyCostMult":
-      return `Industrial energy and utility costs: ${comparedWithNow(ratio)}`;
+      return `Energy cost: ${comparedWithNow(ratio)}`;
     case "unionLawBias": {
-      if (Math.abs(delta) < 1) return "Labor and union balance: same as now.";
+      if (Math.abs(delta) < 1) return "Union rules: same as now.";
       return delta > 0
-        ? `Strengthens collective bargaining and union organizing (+${Math.round(delta)} bias).`
-        : `Expands flexible right-to-work hiring and eases union friction (${Math.round(delta)} bias).`;
+        ? `Pro-union rules (+${Math.round(delta)} union bias).`
+        : `Right-to-work rules (${Math.round(delta)} union bias).`;
     }
     case "workerDemandBoost": {
       const pct = Math.round(delta * 1000) / 10;
-      if (Math.abs(pct) < 0.1) return "Household consumer demand shift: same as now.";
-      return pct > 0
-        ? `Boosts working-household goods spending by about +${pct}% as relief reaches lower-income buyers.`
-        : `Trims direct household goods spending boost by ${pct}% in favor of lower public outlays.`;
+      if (Math.abs(pct) < 0.1) return "Household goods demand: same as now.";
+      return `Household goods demand: ${pct > 0 ? "+" : ""}${pct}%.`;
     }
     case "sovereignSpreadBps": {
       const bps = Math.round(delta);
-      if (bps === 0) return "Government borrowing rate spread: same as now.";
-      return bps < 0
-        ? `Lowers sovereign bond borrowing rates by ${Math.abs(bps)} basis points via stronger fiscal credibility.`
-        : `Adds ${bps} basis points to sovereign bond borrowing rates from looser fiscal rules.`;
+      if (bps === 0) return "Bond borrowing rate: same as now.";
+      const pctPts = (Math.abs(bps) / 100).toFixed(2);
+      return `Bond borrowing rate: ${bps < 0 ? "-" : "+"}${pctPts}%.`;
     }
   }
 }
@@ -384,8 +376,6 @@ export function lawLeverNote(
   choice: string,
   currentChoice: string
 ): string | null {
-  if (familyId === FOREIGN_SERVICE_FAMILY)
-    return "Sets how much the foreign service gets. It does not move any national measure.";
   const rule = LAW_LEVER_RULES[familyId];
   if (!rule) return null;
   return formatRuleNote(rule, choice, currentChoice);
@@ -393,9 +383,6 @@ export function lawLeverNote(
 
 /** Every mechanical lever note for a family option (primary + secondary effects). */
 export function lawLeverNotes(familyId: string, choice: string, currentChoice: string): string[] {
-  if (familyId === FOREIGN_SERVICE_FAMILY) {
-    return ["Sets how much the foreign service gets. It does not move any national measure."];
-  }
   const primary = LAW_LEVER_RULES[familyId];
   if (!primary) return [];
   const rules = [primary, ...(SECONDARY_LAW_LEVER_RULES[familyId] ?? [])];

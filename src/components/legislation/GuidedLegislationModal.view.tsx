@@ -662,7 +662,7 @@ export function renderGuidedLegislationModalView(
                           {leverNotes.length > 0 && (
                             <span className="mt-2.5 block space-y-1 border-t border-card-border/60 pt-2">
                               <span className="block text-body-sm font-medium text-foreground">
-                                Direct economic &amp; policy effects
+                                Direct effects
                               </span>
                               {leverNotes.map((note) => (
                                 <span

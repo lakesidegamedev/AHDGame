@@ -56,7 +56,7 @@ export {
   signTone,
   FillText,
   MiniSparkline,
-} from "./dense";
+} from "@/components/corporation/dense/DenseKit";
 export {
   Toolbar,
   ToolbarSelect,

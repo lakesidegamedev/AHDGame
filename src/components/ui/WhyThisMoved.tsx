@@ -8,14 +8,14 @@ export interface DeltaReason {
   label: string;
   /** Signed impact on the headline figure (for example +4.2 or -1.5). */
   delta: number;
-  /** Short plain-English explanation of why this factor moved. */
-  detail: string;
+  /** Optional short explanation of why this factor moved. */
+  detail?: string;
   href?: string;
 }
 
 export interface WhyThisMovedProps {
   title: string;
-  summary: string;
+  summary?: string;
   totalDelta?: number;
   unit?: string;
   reasons: readonly DeltaReason[];
@@ -54,7 +54,7 @@ export function WhyThisMoved({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 className="text-body-lg font-semibold text-foreground">{title}</h3>
-          <p className="mt-0.5 text-body-sm text-muted">{summary}</p>
+          {summary && <p className="mt-0.5 text-body-sm text-muted">{summary}</p>}
         </div>
         {totalDelta !== undefined && (
           <span

@@ -297,16 +297,13 @@ export function buildPolicyDrivers(metric: ResetMetricRow): {
     reasons.push({
       label: "Standing law changes",
       delta: netLaw,
-      detail:
-        programs.length > 0
-          ? programs.join(", ")
-          : "Net law pressure compared with starting policy.",
+      detail: programs.length > 0 ? programs.join(", ") : "Net law change since start.",
     });
   } else if (activeLaws.length > 0 && pressure && Math.abs(pressure.openingLaw) >= 0.005) {
     reasons.push({
       label: "Starting law baseline",
       delta: -pressure.openingLaw,
-      detail: "Baseline effect already built into the starting score.",
+      detail: "Baseline already in starting score.",
     });
   }
 
@@ -316,20 +313,17 @@ export function buildPolicyDrivers(metric: ResetMetricRow): {
     reasons.push({
       label: "Cabinet actions",
       delta: cabinet,
-      detail:
-        actions.length > 0
-          ? actions.join(", ")
-          : "Temporary executive actions affecting this measure.",
+      detail: actions.length > 0 ? actions.join(", ") : "Temporary Cabinet actions.",
     });
   }
 
   const totalDelta = pressure ? pressure.combined : netLaw + cabinet;
   const summary =
     totalDelta > 0.005
-      ? "Active laws and Cabinet actions are pushing this measure in a favorable direction."
+      ? "Laws and Cabinet actions are improving this metric."
       : totalDelta < -0.005
-        ? "Active laws and Cabinet actions are pulling this measure down."
-        : "Policy drivers are balanced right now. Market and world conditions still move this measure.";
+        ? "Laws and Cabinet actions are dragging this metric down."
+        : "Policy drivers are neutral right now.";
 
   return { totalDelta, summary, reasons };
 }

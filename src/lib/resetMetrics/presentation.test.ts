@@ -35,13 +35,16 @@ describe("reset metric player presentation", () => {
     );
     for (const metric of primaryMetrics) {
       const description = playerMetricDescription(metric);
-      expect(description.length).toBeGreaterThan(40);
+      expect(description.length).toBeGreaterThan(20);
+      expect(description.length, `verbose description on ${metric.id}`).toBeLessThanOrEqual(95);
       expect(description).not.toMatch(/[a-z][A-Z]/);
       expect(description).not.toMatch(BANNED_JARGON);
       expect(description).not.toMatch(DASHES);
 
       const impact = metricWorldImpactSummary(metric.id);
       expect(impact).toBeTruthy();
+      expect(impact!.length, `verbose impact on ${metric.id}`).toBeLessThanOrEqual(65);
+      expect(impact!).not.toMatch(/^Affects\b/i);
       expect(impact!).not.toMatch(BANNED_JARGON);
       expect(impact!).not.toMatch(DASHES);
     }

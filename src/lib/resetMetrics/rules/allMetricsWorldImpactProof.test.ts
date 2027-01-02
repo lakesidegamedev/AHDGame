@@ -100,56 +100,56 @@ describe("exhaustive law <-> metric <-> world impact proof", () => {
       for (const [sourceId] of drivers) upstreamInDriverGraph.add(sourceId);
     }
 
-    // Metrics directly consumed by dedicated real-world economic, fiscal, approval, crisis, or demographic engines.
+    // Metrics consumed directly by economic, fiscal, approval, crisis, or demographic engines.
     const directWorldConsumers = new Set<string>([
-      "01", // labor/margins/approval/inflation/crime
-      "02", // linkedOutcomeTargets (housing/food) + household welfare
-      "03", // poverty -> approval, crime, schooling, referendums
-      "04", // inequality -> margins, approval, cohesion
-      "05", // GDP growth -> inflation, fiscal base, approval, margins
-      "06", // productivity -> margins, emissions, long-run output
-      "07", // price stability / inflation -> sovereign rates, purchasing power, approval
-      "08", // trade balance -> FX, margins, foreign approval
-      "09", // budget balance -> sovereign spread, debt, approval
-      "10", // debt-to-GDP -> sovereign spread, fiscal crisis, approval
-      "16", // healthcare coverage -> workingHouseholdDemandMultiplier + uninsuredRate margin/approval
-      "18", // treatment wait -> linkedOutcomeTargets + nhsWaitingTime approval/margin
-      "19", // preventable mortality -> demographics + margins + approval
-      "20", // life expectancy -> demographics + margins
-      "24", // housing cost burden -> workingHouseholdDemandMultiplier + approval + homelessness
-      "26", // road condition -> state freight costs + margins
-      "27", // public transit -> transit demand + margins
-      "28", // broadband -> margins + driver graph
-      "29", // water quality -> margins + resilience
-      "30", // power grid -> margins + driver graph
-      "31", // violent crime -> workingHouseholdDemandMultiplier + margins + cohesion
-      "32", // nonviolent crime -> workingHouseholdDemandMultiplier + crimeRate margin
-      "33", // incarceration -> fiscal spending / justice approval
-      "34", // recidivism -> order.safety margin + justice approval
-      "35", // air quality -> approval + margins
-      "36", // carbon emissions -> climate feedback + margins
-      "37", // renewable energy -> energy transition + margins
-      "38", // climate resilience -> autoDisasterSpawn + margins
-      "39", // protected land -> margins + conservation approval
-      "40", // social mobility -> margins + approval
-      "41", // homelessness -> margins + approval + recidivism
-      "42", // food insecurity -> approval + schooling
-      "43", // social cohesion -> unrest/conflict + crime + margins
-      "44", // civic participation -> margins + approval
-      "45", // gender equality -> margins (society.womensOpportunity) + approval
-      "46", // foreign worker integration -> margins + approval
-      "47", // transparency -> spending elasticity + corruption + margins
-      "48", // corruption -> margins + approval + spending elasticity
-      "49", // public trust -> approval + cohesion + civic participation
-      "50", // civil liberties -> order.dueProcess margin + press freedom + governance style
-      "51", // voter turnout -> election turnout + margins
-      "52", // press freedom -> disinformation + margins + approval
-      "53", // disinformation risk -> margins + governance style + approval
-      "54", // population growth -> demographics + tax base
-      "55", // birth rate -> demographics cohort engine
-      "56", // dependency ratio -> spending elasticity + pension/health cost pressure
-      "57", // military readiness -> defense approval modifier + defense.armedForces margin
-      "58", // energy security -> corp energySecurity margin + approval modifier
+      "01",
+      "02",
+      "03",
+      "04",
+      "05",
+      "06",
+      "07",
+      "08",
+      "09",
+      "10",
+      "16",
+      "18",
+      "19",
+      "20",
+      "24",
+      "26",
+      "27",
+      "28",
+      "29",
+      "30",
+      "31",
+      "32",
+      "33",
+      "34",
+      "35",
+      "36",
+      "37",
+      "38",
+      "39",
+      "40",
+      "41",
+      "42",
+      "43",
+      "44",
+      "45",
+      "46",
+      "47",
+      "48",
+      "49",
+      "50",
+      "51",
+      "52",
+      "53",
+      "54",
+      "55",
+      "56",
+      "57",
+      "58",
     ]);
 
     // Verify bridged v2 observations actually flow into ownedLegacyValues and ownedPoliticalValues.

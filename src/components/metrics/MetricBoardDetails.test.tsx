@@ -102,9 +102,9 @@ describe("MetricBoardDetails", () => {
     expect(screen.getByText("Cabinet actions")).toBeTruthy();
     expect(screen.getAllByText("Job Placement Surge").length).toBeGreaterThanOrEqual(1);
     expect(
-      screen.getAllByText(/Affects tax revenue, consumer spending, inflation, and voter approval/i)
-        .length
+      screen.getAllByText(/Tax revenue, retail spending, inflation, approval/i).length
     ).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText(/What this affects:\s*Affects/i)).toBeNull();
     expect(screen.queryByText(/Opening statutes without a booked spending obligation/i)).toBeNull();
   });
 });
