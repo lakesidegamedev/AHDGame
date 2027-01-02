@@ -43,8 +43,8 @@ import {
 } from "./store";
 import { readBuilds } from "./buildOrders";
 import { keepAnswer } from "./changeRecord";
-import { pullDatasets } from "./datasets";
-import { keepWorld } from "./keptWorlds";
+import { buildOrders, pullDatasets } from "./datasets";
+import { keepWorld, type KeptBuilds } from "./keptWorlds";
 import { captureWorld, cloneWorld } from "./worlds";
 import type { ArmOutput, ProofJob } from "./worker";
 
@@ -162,6 +162,27 @@ export async function captureLive(client: MongoClient): Promise<WorldStamp> {
     return stamp;
   } finally {
     await source.close();
+  }
+}
+
+/**
+ * Keeps a past world that a backup was restored from, so forecasts can start there and be
+ * marked against what then happened. Returns the turn.
+ */
+async function keepPast(client: MongoClient, database: string): Promise<number> {
+  if (!isProofDatabase(database)) throw new Error("Restore the backup into a proof database first");
+  const source = client.db(database);
+  const copy = client.db(`econproof_run_${randomUUID().slice(0, 12)}`);
+  try {
+    const { turn } = await captureWorld(source, copy);
+    const builds = [];
+    for await (const order of buildOrders(source, turn)) builds.push(order);
+    const stamp = { world: "live", turn, capturedAt: new Date().toISOString(), id: randomUUID() };
+    const orders = { builds, readAt: turn } as unknown as KeptBuilds;
+    await keepWorld(copy, { stamp, orders });
+    return turn;
+  } finally {
+    await copy.dropDatabase();
   }
 }
 
@@ -375,7 +396,19 @@ export async function runProof(
 
 async function main() {
   const [request, named] = process.argv.slice(2);
-  if (!request) throw new Error("Usage: npm run economy:proof -- <spec.json> | --refresh-live");
+  if (!request)
+    throw new Error(
+      "Usage: npm run economy:proof -- <spec.json> | --refresh-live | --keep-past <database>"
+    );
+  if (request === "--keep-past") {
+    const client = await connectLocal();
+    try {
+      console.log(`Kept a copy of turn ${await keepPast(client, named)}`);
+    } finally {
+      await client.close();
+    }
+    return;
+  }
   const refresh = request === "--refresh-live";
   const id =
     named ??

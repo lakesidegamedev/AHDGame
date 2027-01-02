@@ -18,6 +18,7 @@ import { readBuilds } from "./buildOrders";
 import { restoreWorld, type KeptBuilds } from "./keptWorlds";
 import { connectLocal, ensureWorld, runWorker, type WorldStamp } from "./prove";
 import { savedMarket } from "./quick";
+import { HEADLINES } from "./rules/changeRules";
 import { marketChangeSchema, type MarketChange } from "./rules/marketChangeRules";
 import { growthFromBuilds, markPath, type Prices } from "./rules/pathRules";
 import { runRows } from "./statistics";
@@ -167,10 +168,18 @@ export async function pricePath(input: unknown, say: (message: string) => void =
         const prices = steps.map((step) => step.prices[good]?.toPrecision(5) ?? "none").join(", ");
         return `| ${good} | ${percent(move)} | ${prices} | ${percent(last.filled[good] ?? 1)} |`;
       });
+    const totals = HEADLINES.filter(([metric]) => steps[0].metrics[metric] > 0).map(
+      ([metric, name]) =>
+        `| ${name} | ${percent(last.metrics[metric] / steps[0].metrics[metric] - 1)} | ${steps.map((step) => percent(step.metrics[metric] / steps[0].metrics[metric])).join(", ")} |`
+    );
     const report = [
       `# Prices from turn ${steps[0].turn} to ${last.turn}`,
       "",
       `Plants getting bigger from builds already ordered: ${arriving.size}.`,
+      "",
+      "| Whole economy | Change | Each turn, with the first as 100% |",
+      "| --- | --- | --- |",
+      ...totals,
       "",
       "| Good | Change | Price each turn | Orders filled at the end |",
       "| --- | --- | --- | --- |",
@@ -188,7 +197,7 @@ export async function pricePath(input: unknown, say: (message: string) => void =
         : ["No path has been marked yet."]),
       "",
       "Household and company cash is held at its opening level, and plants replan their runs",
-      "the way the game does. New builds, retooling, player moves and law changes after the start are not in it,",
+      "the way the game does. Building work ends when the orders already placed are done. New builds, retooling, player moves and law changes after the start are not in it,",
       "so trust the first few turns most.",
     ].join("\n");
     return { id, report, steps, seconds: Math.round((Date.now() - started) / 1000) };

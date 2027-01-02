@@ -1,4 +1,5 @@
 /** Rolls a saved market forward turn by turn: stock, cash, prices and finished builds carry over. */
+import { sectorCapexBasket } from "@/lib/corporations/rules/capexBom";
 import { bookPressure } from "@/lib/market/producerMarket/shortageGrowthRules";
 import { nextPostureAnchors } from "@/lib/market/producerMarket/postureAnchorRules";
 import { expectedUnitRevenue } from "@/lib/market/producerMarket/salesAdvanceRules";
@@ -6,6 +7,7 @@ import { laneKeyOf } from "@/lib/market/producerMarket/laneKey";
 import * as shortageAsk from "@/lib/market/producerMarket/shortageAskRules";
 import { summarizeMarket } from "./marketSolve";
 import { marketInputOf, type MarketInput, type MarketResult, type MarketTurn } from "./marketTurn";
+import { nextBuildingOrders, type BasketOf } from "./rules/buildWorkRules";
 import { driftOf, fadedDrift, NO_DRIFT, type Drift, type PlantState } from "./rules/driftRules";
 import { betweenMarkets, incomeTrend, nextOpening, type Till } from "./rules/moneyRules";
 import { growthFromBuilds, type BuildOrderRow } from "./rules/pathRules";
@@ -16,6 +18,8 @@ type Plan = MarketInput["producers"][number];
 type Settled = MarketResult["producers"][number];
 
 const MOST_PASSES = 40;
+const basketOf = ((industry: string) =>
+  sectorCapexBasket(industry as Parameters<typeof sectorCapexBasket>[0])) as BasketOf;
 
 export interface PathStep {
   turn: number;
@@ -126,7 +130,8 @@ function nextTurn(
   result: MarketResult,
   growth: (plant: string) => number,
   driftBy: (plant: string) => Drift,
-  money: { between: ReadonlyMap<string, number>; grown: number }
+  money: { between: ReadonlyMap<string, number>; grown: number },
+  work: { builds: readonly BuildOrderRow[]; readAt: number }
 ): MarketTurn {
   const lanes: Record<string, number> = {};
   for (const row of result.prices)
@@ -146,18 +151,27 @@ function nextTurn(
     resilient: input.resilientProfitability === true,
     pressureByBook: new Map(Object.entries(pressure)),
   };
+  const building = nextBuildingOrders(
+    input.externalOrders ?? [],
+    nextOpening(input.accounts, result.accounts, money.between, money.grown),
+    work.builds,
+    input.turn,
+    work.readAt,
+    basketOf
+  );
   return {
     ...turn,
     input: {
       ...input,
       turn: input.turn + 1,
+      externalOrders: building.orders,
       // The saved number is what one turn needed, and the next may need more.
       maximumPlanningPasses: Math.max(MOST_PASSES, input.maximumPlanningPasses ?? 0),
       producers: input.producers.map((plan) => {
         const last = settled.get(plan.id);
         return last ? nextPlan(plan, last, lanes, growth(plan.id), driftBy(plan.id), around) : plan;
       }),
-      accounts: nextOpening(input.accounts, result.accounts, money.between, money.grown),
+      accounts: building.accounts,
       clearingPriceByLane: lanes,
       postureAnchorByLane: nextPostureAnchors(input.postureAnchorByLane, lanes),
       ...(input.shortageAsk
@@ -246,7 +260,7 @@ export function followMarket(
       builds.length > 0 ? (arriving.get(at.plants[id]?.id ?? id) ?? 0) : driftBy(id).capacity - 1;
     // Before the last played turn the trend runs backwards to what really arrived.
     const grown = trend(turn + 1 - lastPlayed);
-    now = real ?? nextTurn(now, result, growth, driftBy, { between, grown });
+    now = real ?? nextTurn(now, result, growth, driftBy, { between, grown }, { builds, readAt });
   }
   return steps;
 }

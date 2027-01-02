@@ -5,7 +5,7 @@ import { runRows } from "./statistics";
 
 export async function readBuilds(): Promise<KeptBuilds> {
   const { columns, rows } = await runRows(
-    `SELECT id, size, units, startTurn, onlineTurn, base, delivered, readAt FROM builds`
+    `SELECT id, size, units, startTurn, onlineTurn, base, delivered, readAt, cost, country, industry FROM builds`
   );
   const table = rows.map((row) => Object.fromEntries(columns.map((name, i) => [name, row[i]])));
   if (table.length === 0) throw new Error("No build orders are loaded. Run npm run economy:data");

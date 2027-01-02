@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { readdirSync } from "node:fs";
 import path from "node:path";
 import { markEffects, type ChangeEffect, type ChangeMark } from "./rules/changeRules";
+import { pastCalls, type PastCall } from "./rules/trustRules";
 import { folder, readJson, writeJson } from "./store";
 
 /** What was compared, so a forecast and a played answer can find each other. */
@@ -54,6 +55,7 @@ export const keepAnswer = (one: ChangeCase, effects: ChangeEffect[]) =>
 export interface MarkedChange extends ChangeCase {
   /** The change had been played before it was forecast, so this tests the method, not foresight. */
   replay: boolean;
+  calls: PastCall[];
   marks: ChangeMark[];
 }
 
@@ -74,14 +76,16 @@ export function markedChanges(): MarkedChange[] {
       (mark) => mark.ahead >= (forecast.real ?? 1)
     );
     const replay = forecast.madeAt > answer.madeAt;
-    return marks.length > 0 ? [{ world, from, current, proposed, config, replay, marks }] : [];
+    const calls = pastCalls(forecast.effects, answer.effects, forecast.real ?? 1);
+    return marks.length > 0
+      ? [{ world, from, current, proposed, config, replay, marks, calls }]
+      : [];
   });
 }
 
 const percent = (value: number) => `${Math.round(100 * value)}%`;
 
-export function recordLines(turns: number): string[] {
-  const marked = markedChanges();
+export function recordLines(turns: number, marked: readonly MarkedChange[]): string[] {
   const lines = marked.map(({ world, proposed, replay, marks }) => {
     const mark = marks.filter((one) => one.ahead <= turns).at(-1) ?? marks[0];
     return `- ${proposed.slice(0, 10)} on ${world}, after ${mark.ahead + 1} turns: right direction on ${percent(mark.rightWay)} of ${mark.figures} figures that moved, average miss ${percent(mark.ratio)} of the size of the moves${replay ? " (forecast after it was played, as a test)" : ""}`;

@@ -88,7 +88,7 @@ export function markEffects(
   }).filter((mark) => mark.figures > 0);
 }
 
-const HEADLINES: readonly [string, string][] = [
+export const HEADLINES: readonly [string, string][] = [
   ["level.revenue", "Company sales"],
   ["share.margin", "Profit margin"],
   ["level.wages", "Wages paid"],
@@ -115,31 +115,46 @@ export const momentsOf = (turns: number) => [
   ...new Set([0, Math.floor((turns - 1) / 2), turns - 1].filter((at) => at >= 0)),
 ];
 
-const table = (rows: readonly ChangeEffect[], name: (metric: string) => string) => {
+/** Says how far to trust one figure at the last turn, or nothing. */
+export type TrustNote = (metric: string, value: number) => string;
+
+const table = (
+  rows: readonly ChangeEffect[],
+  name: (metric: string) => string,
+  trust?: TrustNote
+) => {
   const moments = momentsOf(rows[0].byTurn.length);
+  const last = trust ? " Calls like the last one came true |" : "";
   return [
-    `| | ${moments.map((at) => `${at + 1} ${at === 0 ? "turn" : "turns"}`).join(" | ")} |`,
-    `|${" --- |".repeat(moments.length + 1)}`,
+    `| | ${moments.map((at) => `${at + 1} ${at === 0 ? "turn" : "turns"}`).join(" | ")} |${last}`,
+    `|${" --- |".repeat(moments.length + (trust ? 2 : 1))}`,
     ...rows.map(
       ({ metric, byTurn }) =>
-        `| ${name(metric)} | ${moments.map((at) => amount(metric, byTurn[at])).join(" | ")} |`
+        `| ${name(metric)} | ${moments.map((at) => amount(metric, byTurn[at])).join(" | ")} |${trust ? ` ${trust(metric, byTurn[byTurn.length - 1])} |` : ""}`
     ),
   ];
 };
 
-export function effectLines(effects: readonly ChangeEffect[]): string[] {
+export function effectLines(effects: readonly ChangeEffect[], trust?: TrustNote): string[] {
   const size = ({ byTurn }: ChangeEffect) => Math.abs(byTurn[byTurn.length - 1]);
   const headlines = HEADLINES.flatMap(([metric]) => effects.find((e) => e.metric === metric) ?? []);
   const names = new Map(HEADLINES);
   const lines =
-    headlines.length > 0 ? table(headlines, (metric) => names.get(metric) ?? metric) : [];
+    headlines.length > 0 ? table(headlines, (metric) => names.get(metric) ?? metric, trust) : [];
+  if (effects.every(({ byTurn }) => byTurn.every((value) => Math.abs(value) < WORTH_A_LINE)))
+    lines.push("", "No figure moves by half a percent or more on any turn.");
   for (const [prefix, title] of GROUPS) {
     const rows = effects
       .filter((one) => one.metric.startsWith(prefix) && size(one) >= WORTH_A_LINE)
       .sort((a, b) => size(b) - size(a))
       .slice(0, SHOWN);
     if (rows.length > 0)
-      lines.push("", `## ${title}`, "", ...table(rows, (metric) => metric.slice(prefix.length)));
+      lines.push(
+        "",
+        `## ${title}`,
+        "",
+        ...table(rows, (metric) => metric.slice(prefix.length), trust)
+      );
   }
   return lines;
 }

@@ -207,13 +207,13 @@ const tools = {
   },
   change_forecast: {
     description:
-      "What a change would do to the economy before anybody plays it, and without a world simulation. Carries the game's real market rules forward twice from the same world, with the change and without it, and gives the gap in sales, profit, wages, prices, shortages and what shoppers get, by industry and good. The change can be a branch or pull request (proposedRef), gameConfig settings (config), or a what-if with no code (change), as in economy_quick_check. Takes about ten minutes on a fresh world and up to half an hour on live, and shows how earlier forecasts of changes turned out. Trust the direction first, and the size only for big effects. For a change to voting rules use election_forecast.",
+      "What a change would do to the economy before anybody plays it, and without a world simulation. Carries the game's real market rules forward twice from the same world, with the change and without it, and gives the gap in sales, profit, wages, prices, shortages and what shoppers get, by industry and good. The change can be a branch, merged commit or pull request (proposedRef alone compares it with the code it was made on), gameConfig settings (config), or a what-if with no code (change), as in economy_quick_check. Set from to a past turn listed by forecast_scoreboard to test a change from before it went live. Takes about ten minutes on a fresh world and up to half an hour on live, and shows how earlier forecasts of changes turned out. Each figure says how often earlier calls like it came true. For a change to voting rules use election_forecast.",
     schema: changeForecastSchema,
     run: (spec: unknown) => shortJob("change", spec),
   },
   economy_price_path: {
     description:
-      "Where the price of every good goes over the next turns, solving the real market turn by turn with stock carried over and all capacity already ordered added as it is finished. About half a minute a turn. Try a change, settings or a branch to see how the path moves. Every plain path is kept and marked against the real game. Set from to a past turn listed by forecast_scoreboard to replay history.",
+      "Where the price of every good goes over the next turns, solving the real market turn by turn with stock carried over, all capacity already ordered added as it is finished, and building work ending when those orders do. Also gives sales, wages and profit for the whole economy. About half a minute a turn. Try a change, settings or a branch to see how the path moves. Every plain path is kept and marked against the real game. Set from to a past turn listed by forecast_scoreboard to replay history.",
     schema: pathSchema,
     run: (spec: unknown) => shortJob("path", spec),
   },

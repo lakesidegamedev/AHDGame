@@ -109,6 +109,16 @@ fade. Each forecast is kept, and when a proof plays the same change in full the 
 many figures it called in the right direction and how far off it was. New plants, player
 choices and politics after the real turns are not in it.
 
+Give it only the change and it compares with the code the change was made on: one step back for
+a merged commit, or where the branch left development. Beside each figure it says how often
+earlier calls of that kind, size and distance came true. Set `from` to a past turn to forecast a
+change from before it went live and see what then happened, and `realTurns` to play more turns
+in full for a change that works between markets.
+
+**Building work.** A build is paid for when it is ordered and buys steel, machines and so on
+until it is done. Both forecasts follow the orders already placed, so they show demand falling
+away when big builds finish. Orders nobody has placed yet are not in it.
+
 **Finished simulations.** Put the tables of a world simulation in
 `~/.cache/ahd-economy-proof/sims/<name>/data` in the same way, with its database in
 `ECONOMY_PROOF_SOURCE_DB`. Pull `macro money firms countryTurnTelemetry
@@ -117,7 +127,9 @@ what this world then did, so it shows which figures a simulation gets right.
 
 **Kept worlds.** Each live refresh also saves the whole copy to
 `~/.cache/ahd-economy-proof/worlds`, about 330 MB each, with the build orders of that
-moment. The last seven are kept, then one a week for six weeks.
+moment. The last seven are kept, then one a week for six weeks. To keep an older turn, restore
+a backup into a local database whose name starts with `econproof_` and run
+`npm run economy:proof -- --keep-past <database>`.
 
 **The scanner** is a list of SELECT statements in `rules/scanChecks.ts`. When a fault
 gets past it, add a check there.

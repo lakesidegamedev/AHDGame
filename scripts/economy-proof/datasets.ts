@@ -341,8 +341,8 @@ async function* legislature(db: Db): AsyncIterable<Row> {
     };
 }
 
-export /** Capacity already ordered and not yet standing, one row per order. */
-async function* buildOrders(db: Db, readAt: number): AsyncIterable<Row> {
+/** Capacity already ordered and not yet standing, one row per order. */
+export async function* buildOrders(db: Db, readAt: number): AsyncIterable<Row> {
   const cursor = db
     .collection("corporateSectors")
     .find(
@@ -359,6 +359,8 @@ async function* buildOrders(db: Db, readAt: number): AsyncIterable<Row> {
         country: plant.countryId,
         size: number(plant.capitalStock) ?? 0,
         units: number(order.unitsOrdered) ?? 0,
+        // A conversion with no material budget buys nothing, whatever was paid for it.
+        cost: order.materialBudgetAnchor === 0 ? 0 : (number(order.costPaidAnchor) ?? 0),
         startTurn: number(order.startTurn),
         onlineTurn: number(order.onlineTurn),
         base: number(order.deliveryBaseFraction) ?? 0,
