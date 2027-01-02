@@ -138,6 +138,7 @@ const CORPORATION_TURN_BASE_PROJECTION = {
   boardNppVoteStats: 1,
   boardReputation: 1,
   boardScandals: 1,
+  lastBoardScandalTurn: 1,
   boardMode: 1,
   boardSeatCount: 1,
   ceoCompensation: 1,
