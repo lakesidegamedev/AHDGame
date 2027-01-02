@@ -151,7 +151,7 @@ const POLICY_STACK_LABELS: { key: keyof PolicyStackInput; label: string }[] = [
   { key: "debtToGdpModifier", label: "National debt (already in prices)" },
   { key: "deficitToGdpModifier", label: "Deficit spending (already in prices)" },
   { key: "soeEfficiencyModifier", label: "State enterprise efficiency" },
-  { key: "expropriationRiskModifier", label: "Expropriation risk" },
+  { key: "expropriationRiskModifier", label: "Investor confidence" },
   { key: "economicModelAlignmentModifier", label: "Economic model fit" },
 ];
 

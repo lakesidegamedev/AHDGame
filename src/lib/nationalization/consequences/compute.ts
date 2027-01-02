@@ -59,8 +59,11 @@ export function computeConfidenceHit(input: {
 }
 
 /** One turn of healing toward baseline. */
-export function computeConfidenceRecovery(current: number): number {
-  const gap = INVESTOR_CONFIDENCE_BASELINE - current;
+export function computeConfidenceRecovery(
+  current: number,
+  target: number = INVESTOR_CONFIDENCE_BASELINE
+): number {
+  const gap = target - current;
   return current + gap * CONFIDENCE_RECOVERY_PER_TURN;
 }
 
