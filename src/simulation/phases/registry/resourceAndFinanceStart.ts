@@ -49,6 +49,7 @@ import {
   TurnPhaseResultIncompleteError,
 } from "@/simulation/engine/turnPhaseResumeResults";
 import { RESET_V2_READY } from "@/lib/resetVersions/availability";
+import { advanceLawLevers } from "@/lib/resetLegislation/advanceLawLevers";
 import { settleResetTreasuryCashTurn } from "@/lib/resetFinance/settleCashTurn";
 import { resetSystemVersionsFrom } from "@/lib/resetVersions/rules";
 
@@ -610,6 +611,10 @@ export function getResourceAndFinanceStartPhases(
                 })
             );
           }
+
+          await runtime.runPhase("lawLevers", () =>
+            advanceLawLevers(context.db, context.gameState.resetWorldId, newTurn)
+          );
 
           const nppFundResult = await partySetupStart;
           if (nppFundResult) phaseResults.nppFundGeneration = nppFundResult;

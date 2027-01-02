@@ -4,7 +4,7 @@ import { v2EnactmentApproval } from "@/lib/resetLegislation/rules/voterReactions
 import { COUNTRY_CURRENCY_MAP } from "@/lib/constants/currencies";
 import type { ResetLawProvision } from "@/lib/db/types/legislation";
 import { primaryMetricById } from "@/lib/resetMetrics/catalog";
-import profiles from "@/lib/resetLegislation/provisionalBalanceProfiles.json";
+import { familyResponseProfile } from "@/lib/resetLegislation/rules/familyMetricEffects";
 import { reviewedLawMetricEffectDeltas } from "@/lib/resetLegislation/rules/provisionImpact";
 import type { ProvisionDisplay } from "./types";
 
@@ -13,11 +13,11 @@ export function resolveResetLawProvision(provision: ResetLawProvision): Provisio
   // The reviewed allocation is only the new program. The snapshot delta also
   // accounts for source claims retained or superseded by this proposal.
   const proposedCost = currentCost + provision.annualAllocationDeltaSnapshot;
-  const profile = profiles.find((candidate) => candidate.familyId === provision.familyId);
+  const profile = familyResponseProfile(provision.familyId);
   const metricEffects = profile
     ? reviewedLawMetricEffectDeltas({
         currentChoice: provision.currentChoiceSnapshot,
-        primaryResponse: profile.primaryResponse,
+        profile,
         proposedEffects: provision.primaryMetricEffectsSnapshot,
       }).map((effect) => ({
         metric: primaryMetricById(effect.metricId)?.name ?? `Metric ${effect.metricId}`,

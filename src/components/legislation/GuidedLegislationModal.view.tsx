@@ -33,6 +33,7 @@ import {
   validateRows as validateEmbargoRows,
 } from "@/components/bills/embargoProvisionTypes";
 
+import { lawLeverNote } from "@/lib/resetLegislation/rules/lawLevers";
 import { JOBS_LAW_FAMILY, jobsLawNote } from "@/lib/labour/rules/jobsLaw";
 import { GuidedUnionLawEditor, unionLawLabel } from "./GuidedUnionLawEditor";
 import {
@@ -584,6 +585,14 @@ export function renderGuidedLegislationModalView(
                   <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
                     {family.options.map((candidate) => {
                       const current = candidate.option.choice === candidate.currentChoice;
+                      const leverNote =
+                        family.overseeingSeatId === null
+                          ? null
+                          : lawLeverNote(
+                              family.familyId,
+                              candidate.option.choice,
+                              family.currentChoice
+                            );
                       return (
                         <button
                           key={candidate.option.choice}
@@ -644,6 +653,9 @@ export function renderGuidedLegislationModalView(
                             <span className="mt-2 block text-body-sm text-muted">
                               {jobsLawNote(candidate.option.choice)}
                             </span>
+                          )}
+                          {leverNote && (
+                            <span className="mt-2 block text-body-sm text-muted">{leverNote}</span>
                           )}
                         </button>
                       );

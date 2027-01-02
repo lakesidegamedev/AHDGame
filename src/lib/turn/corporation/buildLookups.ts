@@ -1,4 +1,5 @@
 import { smallMarketRunningCostDiscounts } from "@/lib/corporations/plantCosts/smallMarketDiscount";
+import { lawLever } from "@/lib/resetLegislation/rules/lawLevers";
 import { resolveGroupRows } from "@/lib/corporations/groups/groupMembership";
 import { supplyGroupSnapshot } from "./groupSupplyTurn";
 import { sectorIdHex } from "./sectorTurnSharedCache";
@@ -923,6 +924,13 @@ export async function buildCorporationLookups(
     monopolyCharge: overheadCfg?.fundedMonopolyCharge !== false,
     dominanceCost: overheadCfg?.fundedDominanceCost !== false,
   };
+  const monopolyChargeScaleByCountry = new Map(
+    federalBudgets.flatMap((budget) =>
+      budget.countryId && budget.lawLevers
+        ? [[budget.countryId, lawLever(budget.lawLevers, "monopolyCharge")] as const]
+        : []
+    )
+  );
   const controlRootByCorpId =
     groupSizeCostsStage >= 1 ||
     dominanceRunningCostScale > 0 ||
@@ -1334,6 +1342,7 @@ export async function buildCorporationLookups(
     soeSizeCostByCorpId,
     dominanceRunningCost,
     revenueEffects,
+    ...(monopolyChargeScaleByCountry.size > 0 && { monopolyChargeScaleByCountry }),
     fundedTariffs: fundedTariffsOn,
     strengthUpkeepStage,
     legacyTechStartingYear: gameState?.startingYear ?? STARTING_YEAR,

@@ -1,6 +1,6 @@
 export const policyEffectsContent = `# Policy Effects
 
-Pass a law today and the numbers will only start to move tomorrow. A policy does not move a metric instantly: it moves the metric's target, and the metric closes the gap a little every turn. A strong law starts working at once but takes a few days of real time to show most of its effect, so plan for the election after next, not the next one.
+Pass a law today and the numbers will only start to move tomorrow. A policy does not move a metric instantly: it moves the metric's target, and the metric closes the gap a little every turn. A strong law starts working at once but takes about two days of real time to show most of its effect, so pass it well before the election you want it for.
 
 ## What a signed law does each turn
 
@@ -9,7 +9,7 @@ In the US, the UK, Russia and East Germany every program law has a level from 0 
 1. **Points from the law book.** A law aimed at one metric adds 12.5 points to that metric's target per level, so a full swing from level 0 to level 4 is worth 50 points. A broader law touches two to five metrics, at 5 points per level times a weight between 0.25 and 0.6 for each. National laws apply in full to every region. A regional law adds half its points, and only in its own region.
 2. **The region's own starting point.** Each region keeps the part of its score that its laws do not explain, so a region that starts above or below the law book stays above or below it.
 3. **Bends from the rest of the game.** The state of the economy, the services the government actually funds, cabinet work, strikes and living conflicts each bend the target up or down a little.
-4. **One step toward the target.** The metric closes 2% of the remaining gap every turn, and always at least 0.01 points, so a small gap does close instead of crawling forever.
+4. **One step toward the target.** The metric closes 4% of the remaining gap every turn, and always at least 0.01 points, so a small gap does close instead of crawling forever.
 
 The target is kept between 0 and 100. Policy moves scores like public safety, health and education each turn, starting from the values held in [National Metrics](/wiki/national-metrics).
 
@@ -21,26 +21,26 @@ Slow movement keeps one bill from rewriting the country overnight, and it gives 
 
 | Item | Value |
 | --- | --- |
-| Gap closed per turn | 2%, and at least 0.01 points |
-| Half-life of the gap | About 34 turns, about 0.7 game years, about 1.4 real days |
+| Gap closed per turn | 4%, and at least 0.01 points |
+| Half-life of the gap | About 17 turns, about a third of a game year, about 17 real hours |
 | Turn length | 1 real hour; 48 turns = 1 game year = 2 real days |
 | Target shift per level, one-metric law | 12.5 points (50 points from level 0 to level 4) |
 | Target shift per level, broader law | 5 points times the weight (0.25 to 0.6) on each metric |
 | Regional law | Half strength, own region only |
 | Population shift from a max-strength law | Up to 0.1% of a group per turn |
 
-The one formula that matters: \`new value = current + (target - current) x 0.02\`.
+The one formula that matters: \`new value = current + (target - current) x 0.04\`.
 
 Take a one-metric law raised by one level, so its target moves by **12.5 points**. The metric gets there like this:
 
 | Turns since enactment | Real time | Share of the gap closed | Metric has moved |
 | --- | --- | --- | --- |
-| 24 | 1 day | 38% | 4.8 |
-| 48 | 2 days | 62% | 7.76 |
-| 96 | 4 days | 86% | 10.7 |
-| 210 | about 9 days | 100% | 12.5 |
+| 12 | half a day | 39% | 4.8 |
+| 24 | 1 day | 62% | 7.8 |
+| 48 | 2 days | 86% | 10.7 |
+| 121 | about 5 days | 100% | 12.5 |
 
-Expect the first visible move within the first few turns, and most of the effect within about four days of real time. Pass the law early if you want to see it before the next election, and remember a regional law is half as strong in its own region as the same law passed nationally.
+Expect the first visible move within the first few turns, and most of the effect within about two days of real time. Pass the law early if you want to see it before the next election, and remember a regional law is half as strong in its own region as the same law passed nationally.
 
 ### Countries without a law book
 

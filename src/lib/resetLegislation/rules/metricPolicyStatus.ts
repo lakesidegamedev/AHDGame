@@ -3,6 +3,7 @@ import type { OpeningLawReference } from "../openingLaw";
 import type { ResetLawProgramDocument } from "../program";
 import type { LawChoice, LawScope } from "./eligibility";
 import { lawProgramMetricStrength, type LawProgramDelivery } from "./programEffects";
+import { familyMetricIds } from "./familyMetricEffects";
 import { openingChoice1991 } from "./reviewCatalog";
 import type { ResetCountry } from "../fundingOwner";
 import { getTurnInYear } from "@/lib/countrySystems/fiscalCalendar";
@@ -91,7 +92,7 @@ export function buildMetricLawStatuses(input: {
     const program = programsByFamily.get(family.id);
     const openingChoice: LegislativePosition = openingChoice1991(reference);
 
-    for (const metricId of family.primaryMetricIds) {
+    for (const metricId of familyMetricIds(family)) {
       const rows = byMetric.get(metricId) ?? [];
       const net = input.netByFamily ? (input.netByFamily[family.id]?.[metricId] ?? 0) : null;
       if (!program) {

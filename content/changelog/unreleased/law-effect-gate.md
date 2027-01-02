@@ -9,4 +9,4 @@ badges: [patch]
 areas: [backend]
 ---
 
-Every law offers several levels, from the mildest to the strongest. An automatic check now measures each level against the one next to it, fully funded, over 72 turns. If any step moves nothing, or less than one point out of 100, the law cannot be added. Laws already in the game keep working as they do today. The ones that fall short are on a list that is meant only to shrink.
+Every law offers several levels, from the mildest to the strongest. An automatic check now measures each level against the one next to it, fully funded, over 72 turns. If any step moves nothing, or less than one and a half points out of 100, the law cannot be added. Laws already in the game keep working as they do today. The ones that fall short are on a list that is meant only to shrink.

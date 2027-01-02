@@ -18,11 +18,11 @@ const SECONDARY_POINTS_PER_LEVEL = 5;
 /** §2 ruling: regional enactments supplement at half strength. */
 export const REGIONAL_SUPPLEMENT_FACTOR = 0.5;
 /**
- * Fraction of the remaining gap a metric closes each turn. 0.02 is a ~34
+ * Fraction of the remaining gap a metric closes each turn. 0.04 is a ~17
  * turn half-life: slow enough to stay structural, fast enough that a player
  * sees the change inside a session.
  */
-export const DRIFT_RATE_PER_TURN = 0.02;
+export const DRIFT_RATE_PER_TURN = 0.04;
 /** §2.1 ruling: minimum per-turn movement while a gap exists. */
 const DRIFT_FLOOR = 0.01;
 
@@ -81,6 +81,21 @@ export function structuralResidual(
   regionalSupplementPoints: number
 ): number {
   return value - (nationalPoints + REGIONAL_SUPPLEMENT_FACTOR * regionalSupplementPoints);
+}
+
+/**
+ * Move a region's own share from one reading of its laws to another so the two
+ * add up to the same target: what the laws gain, the region's share gives back.
+ */
+export function rebaseResiduals(
+  residuals: Readonly<Record<PoliticalMetricId, number>>,
+  nationalBefore: Readonly<Record<PoliticalMetricId, number>>,
+  nationalAfter: Readonly<Record<PoliticalMetricId, number>>
+): Record<PoliticalMetricId, number> {
+  const out = { ...residuals };
+  for (const metricId of Object.keys(residuals) as PoliticalMetricId[])
+    out[metricId] += (nationalBefore[metricId] ?? 0) - (nationalAfter[metricId] ?? 0);
+  return out;
 }
 
 /** §2: clamp(national + 0.5 × supplement + residual, 0, 100). */

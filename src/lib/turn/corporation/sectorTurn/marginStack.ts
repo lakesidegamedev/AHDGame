@@ -309,7 +309,10 @@ function sectorSizeMargins(input: MarginStackInput, stateOwned: boolean) {
   };
   // Monopoly charge: a revenue cut that follows the control group's shares.
   const monopolyChargePp =
-    revenueEffects?.monopolyCharge === true ? -monopolyChargePct(sharesInput) : 0;
+    revenueEffects?.monopolyCharge === true
+      ? -monopolyChargePct(sharesInput) *
+        (lookups.monopolyChargeScaleByCountry?.get(sector.countryId) ?? 1)
+      : 0;
   // Dominance cost: extra operating cost in a state the group dominates.
   const dominanceCostPctValue =
     revenueEffects?.dominanceCost === true ? dominanceCostPct(sharesInput) : 0;

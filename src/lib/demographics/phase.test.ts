@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { familyResponseProfile } from "@/lib/resetLegislation/rules/familyMetricEffects";
 import type { Db } from "mongodb";
 import { createMockDb, type MockDb } from "@/lib/test-utils/mockDb";
 import {
@@ -346,6 +347,7 @@ describe("runDemographicFlows", () => {
       const baselineBirths = plannedRegions(
         db
       )[0]!.resetCohortReadingAfter!.fertility!.births.reduce((sum, births) => sum + births, 0);
+      const strength = familyResponseProfile("L38")!.primaryResponse[0]!;
       db.collection("resetLawPrograms").find.mockReturnValue({
         toArray: vi.fn().mockResolvedValue([
           {
@@ -356,7 +358,7 @@ describe("runDemographicFlows", () => {
             fundingAccountId: "family-account",
             effectiveTurn: 2,
             choice: "far_left",
-            primaryMetricEffects: [{ metricId: "55", favorableNormalizedPoints: 0.9 }],
+            primaryMetricEffects: [{ metricId: "55", favorableNormalizedPoints: strength }],
           },
         ]),
       });
@@ -386,7 +388,7 @@ describe("runDemographicFlows", () => {
         const reading = plannedRegions(db)[0]!.resetCohortReadingAfter!;
         const funded = receiptTurn === 2 && implementation === 1;
         expect(reading.fertilityPolicyIndex).toBeCloseTo(
-          fertilityPolicyIndex(seededIndex, undefined, funded ? 0.9 : 0)
+          fertilityPolicyIndex(seededIndex, undefined, funded ? strength : 0)
         );
         const births = reading.fertility!.births.reduce((sum, n) => sum + n, 0);
         if (funded) expect(births).toBeGreaterThan(baselineBirths);

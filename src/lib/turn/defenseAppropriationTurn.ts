@@ -1,4 +1,5 @@
 import type { AnyBulkWriteOperation, Db } from "mongodb";
+import { lawLever } from "@/lib/resetLegislation/rules/lawLevers";
 import type { CabinetSetting, FederalBudget } from "@/lib/db/types";
 import type { CountryId } from "@/lib/constants/countries";
 import { getMilitaryUnitsCollection } from "@/lib/db/collections/militaryUnits";
@@ -35,6 +36,7 @@ interface DefenseAppropriationPreload {
     | "baselineSpendingByCategory"
     | "gdp"
     | "legislativeSupply"
+    | "lawLevers"
   > | null;
   seedRosterUpkeep?: number;
   readinessOps?: AnyBulkWriteOperation<MilitaryUnit>[];
@@ -95,6 +97,7 @@ export async function applyDefenseAppropriation(
   // concurrent player debit in the accounting result.
   let settlement: AppropriationSettlement | null = null;
   let settled = false;
+  let lawShift = 0;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const budget =
       attempt === 0 && preloaded?.budget !== undefined
@@ -108,6 +111,7 @@ export async function applyDefenseAppropriation(
       continue;
     }
     const pot = budget.defenseAppropriation;
+    lawShift = lawLever(budget.lawLevers, "readiness");
     if (pot.accruedThroughTurn >= turn) return null;
     const line = resolveDefenseLineFrom(budget);
     const supply = fiscalSupply(
@@ -144,11 +148,24 @@ export async function applyDefenseAppropriation(
   // concurrent turn pass, that pass has already drifted these units and doing it twice would
   // move readiness two steps in one turn.
   if (preloaded?.readinessOps) {
-    const drift = planReadinessDrift(units, settlement.arrearsRatio, tier, arsenalSuppression);
+    const drift = planReadinessDrift(
+      units,
+      settlement.arrearsRatio,
+      tier,
+      arsenalSuppression,
+      lawShift
+    );
     preloaded.readinessOps.push(...drift.ops);
     drift.apply();
   } else {
-    await applyReadinessDrift(db, units, settlement.arrearsRatio, tier, arsenalSuppression);
+    await applyReadinessDrift(
+      db,
+      units,
+      settlement.arrearsRatio,
+      tier,
+      arsenalSuppression,
+      lawShift
+    );
   }
   return settlement;
 }

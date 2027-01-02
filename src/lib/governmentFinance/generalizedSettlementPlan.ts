@@ -194,15 +194,6 @@ export function buildCountryDepartmentSettlementPlan(
           account.programAllocationPercents?.[draft.option.implementation!.programId] !== undefined
       );
     const activeProgramIds = new Set(active.map((draft) => draft.option.implementation!.programId));
-    const totalDemandByCapacity = new Map<string, number>();
-    for (const draft of active) {
-      if (!draft.capacityType) continue;
-      totalDemandByCapacity.set(
-        draft.capacityType,
-        (totalDemandByCapacity.get(draft.capacityType) ?? 0) + draft.capacityDemand
-      );
-    }
-
     const programs: DepartmentProgramClaimInput[] = active.map((draft) => {
       const implementation = draft.option.implementation!;
       const previous = account.programs[implementation.programId];
@@ -212,7 +203,9 @@ export function buildCountryDepartmentSettlementPlan(
         ? {
             capacityType: pool.capacityType,
             maintenanceDemand: pool.maintenanceDemand,
-            programDemand: totalDemandByCapacity.get(pool.capacityType) ?? draft.capacityDemand,
+            // Every law asks for the whole pool, so adding the laws together would
+            // cut each one to a fraction of its level just for having company.
+            programDemand: draft.capacityDemand,
             sourceBreakdown: pool.sourceBreakdown,
           }
         : {
@@ -233,7 +226,11 @@ export function buildCountryDepartmentSettlementPlan(
         programId: implementation.programId,
         legislationTypeId: draft.type._id,
         policyOptionId: draft.option.id,
-        status: previous?.status ?? "authorized",
+        // A law passed again after a repeal reopens its old program.
+        status:
+          previous && previous.status !== "closed" && previous.status !== "winding_down"
+            ? previous.status
+            : "authorized",
         priority: implementation.obligationPriority,
         annualDemand: draft.annualDemand,
         periodDemand: draft.periodDemand,

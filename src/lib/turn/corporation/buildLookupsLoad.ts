@@ -246,6 +246,7 @@ const CORPORATION_TURN_BASE_PROJECTION = {
   lastDividendChange: 1,
   liquidCapital: 1,
   liquidCurrencyCode: 1,
+  listingParentApproval: 1,
   logisticsBudget: 1,
   logisticsStrength: 1,
   managementOverheadPp: 1,
@@ -591,6 +592,8 @@ export function loadCorporationFederalBudgets(db: Db, politicalMediaMarketEnable
           // be projected here or those builders silently see every budget
           // as absent/neutral.
           minimumWageKaitzRatio: 1,
+          // National laws on competition and wages (lawLevers.ts).
+          lawLevers: 1,
           // Wider-economy buyer: deflates state GDP to real GDP.
           priceIndex: 1,
           unionLawBias: 1,

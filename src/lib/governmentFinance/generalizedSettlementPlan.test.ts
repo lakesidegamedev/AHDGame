@@ -102,7 +102,7 @@ describe("generalized country department settlement plan", () => {
     }
   );
 
-  it("shares typed capacity across programs in one department", () => {
+  it("runs every program in one department at its own full capacity", () => {
     const plan = buildCountryDepartmentSettlementPlan({
       countryId: "UK",
       turn: 1,
@@ -123,8 +123,8 @@ describe("generalized country department settlement plan", () => {
       capitalAuthority: 0,
       transferAuthority: 0,
       authorityAccrued: 200,
-      programOutlays: 50,
-      closingBalance: 150,
+      programOutlays: 100,
+      closingBalance: 100,
     });
     expect(
       plan.settlements[0]!.programs.map((program) => ({
@@ -133,8 +133,8 @@ describe("generalized country department settlement plan", () => {
         delivered: program.implementation.implementationFactor,
       }))
     ).toEqual([
-      { capacity: 0.5, ramp: 0.5, delivered: 0.25 },
-      { capacity: 0.5, ramp: 0.5, delivered: 0.25 },
+      { capacity: 1, ramp: 0.5, delivered: 0.5 },
+      { capacity: 1, ramp: 0.5, delivered: 0.5 },
     ]);
   });
 

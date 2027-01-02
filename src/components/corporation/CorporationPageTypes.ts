@@ -509,6 +509,18 @@ export interface CorporationDetail {
     name: string;
     ownershipPct: number;
   } | null;
+  /**
+   * Parent-consent path for this private corporation's IPO. Present only when
+   * the controlling parent is its sole non-CEO shareholder.
+   */
+  listingParentApproval?: {
+    /** A valid approval from the parent's current CEO is recorded. */
+    approved: boolean;
+    /** Turn the current approval was recorded, when approved. */
+    approvedAtTurn?: number;
+    /** Viewer is the controlling parent's CEO and can approve or withdraw it. */
+    canApprove: boolean;
+  } | null;
   /** Corps this corporation controls (>50% corporate stake) */
   subsidiaries?: Array<{
     _id: string;

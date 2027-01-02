@@ -63,8 +63,8 @@ describe("all-metric gameplay reachability", () => {
     }
   });
   it.each([
-    [100.4, 100, 100.392],
-    [-0.4, 0, -0.392],
+    [100.4, 100, 100.384],
+    [-0.4, 0, -0.384],
   ])(
     "corrects out-of-domain water quality %s without inventing policy pressure",
     (openingValue, target, first) => {
