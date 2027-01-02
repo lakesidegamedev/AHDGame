@@ -384,6 +384,8 @@ export async function recomputeSharePricesAfterBondTurn(
         | "turn"
         | "currencyCode"
         | "sharePrice"
+        | "sharePriceParts"
+        | "marketCap"
         | "sectorNPV"
         | "realOutputAnchor"
         | "perTurnBondCouponIncome"
@@ -395,6 +397,8 @@ export async function recomputeSharePricesAfterBondTurn(
       turn: 1,
       currencyCode: 1,
       sharePrice: 1,
+      sharePriceParts: 1,
+      marketCap: 1,
       sectorNPV: 1,
       realOutputAnchor: 1,
       perTurnBondCouponIncome: 1,
@@ -664,14 +668,25 @@ export async function recomputeSharePricesAfterBondTurn(
         ? { liquidCapital: corp.liquidCapital, cashSnapshotAt: now }
         : {};
     const parts = partsByCorpId?.get(input.corpId);
+    const nextParts = parts ? localPriceParts(parts, code, rate) : undefined;
+    const nextMarketCap = Math.round(localPrice * input.totalShares);
+    const hasCashSnapshot = Object.keys(cashSnapshot).length > 0;
+    if (
+      !hasCashSnapshot &&
+      hist?.sharePrice === localPrice &&
+      hist?.marketCap === nextMarketCap &&
+      sameSharePriceParts(hist?.sharePriceParts, nextParts)
+    ) {
+      continue;
+    }
     histOps.push({
       updateOne: {
         filter: { corporationId: oid, turn },
         update: {
           $set: {
             sharePrice: localPrice,
-            ...(parts ? { sharePriceParts: localPriceParts(parts, code, rate) } : {}),
-            marketCap: Math.round(localPrice * input.totalShares),
+            ...(nextParts ? { sharePriceParts: nextParts } : {}),
+            marketCap: nextMarketCap,
             ...cashSnapshot,
           },
         },
@@ -680,6 +695,7 @@ export async function recomputeSharePricesAfterBondTurn(
   }
 
   const standaloneOps: PriceMultiplierOperation[] = [];
+  const multiplierOpIds = new Set<string>();
   if (options?.applyMultipliers) {
     const multiplierOps: PriceMultiplierOperation[] = [];
     await applyPriceMultipliers(database, {
@@ -694,8 +710,25 @@ export async function recomputeSharePricesAfterBondTurn(
     });
     for (const op of multiplierOps) {
       const id = String(op.updateOne.filter._id);
+      multiplierOpIds.add(id);
       if (corpOps.has(id)) corpOps.set(id, op);
       else standaloneOps.push(op);
+    }
+  }
+  let unchangedCorps = 0;
+  for (const [id, op] of corpOps) {
+    if (multiplierOpIds.has(id)) continue;
+    void op;
+    const corp = corpById.get(id);
+    const nextPrice = fundamentalPrices.get(id);
+    if (
+      corp &&
+      nextPrice !== undefined &&
+      corp.sharePrice === nextPrice &&
+      corp.fundamentalSharePrice === nextPrice
+    ) {
+      corpOps.delete(id);
+      unchangedCorps++;
     }
   }
 
@@ -717,7 +750,8 @@ export async function recomputeSharePricesAfterBondTurn(
       reprices: false,
     })),
   ];
-  let corpsRepriced = 0;
+  const totalCorpOps = corpOps.size + unchangedCorps;
+  let corpsRepriced = unchangedCorps;
   const corps = corpBatches.length > 0 ? corporationsCollection(database) : undefined;
   const history = histOps.length > 0 ? corporationHistoryCollection(database) : undefined;
   await Promise.all([
@@ -731,7 +765,7 @@ export async function recomputeSharePricesAfterBondTurn(
         await history.bulkWrite(ops, { ordered: false });
       }),
   ]);
-  return { corpsRepriced, corpsSkipped: skipped + corpOps.size - corpsRepriced };
+  return { corpsRepriced, corpsSkipped: skipped + totalCorpOps - corpsRepriced };
 }
 
 export async function recomputeTurnSharePrices(
@@ -743,6 +777,22 @@ export async function recomputeTurnSharePrices(
     applyMultipliers: true,
   });
   return result;
+}
+
+function sameSharePriceParts(
+  a: SharePriceParts | undefined,
+  b: SharePriceParts | undefined
+): boolean {
+  if (!a && !b) return true;
+  if (!a || !b) return false;
+  return (
+    a.cash === b.cash &&
+    a.sites === b.sites &&
+    a.holdings === b.holdings &&
+    a.debt === b.debt &&
+    a.earnings === b.earnings &&
+    a.growth === b.growth
+  );
 }
 
 function localPriceParts(
