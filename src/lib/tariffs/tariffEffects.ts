@@ -462,14 +462,14 @@ export async function applyTariffProvision(
         { _id: "default" },
         { projection: { interstateMoneyWiringEnabled: 1 } }
       );
-      let sourcedImports: { tariffPaidAnchor: number; importValueAnchor: number } | undefined;
+      let sourcedImports: { tariffPaidAnchor: number } | undefined;
       if (moneyWiringConfig?.interstateMoneyWiringEnabled === true) {
         const [sourcedByCountry] = await Promise.all([
           loadLatestSourcedImportAggregates(db, await getCurrentTurn(db)),
         ]);
         const agg = sourcedByCountry.get(countryId);
         if (agg) {
-          sourcedImports = { tariffPaidAnchor: agg.tariffPaid, importValueAnchor: agg.importValue };
+          sourcedImports = { tariffPaidAnchor: agg.tariffPaid };
         }
       }
       const fxByCurrency = sourcedImports ? await loadFxRatesByCurrency(db) : undefined;
