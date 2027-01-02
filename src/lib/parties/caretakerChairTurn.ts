@@ -83,7 +83,11 @@ function pickCaretakerNpp(candidates: readonly NppDoc[]): NppDoc | null {
   })[0];
 }
 
-async function fetchCoalitionNames(db: Db, countryId: string, base: string): Promise<Set<string>> {
+async function fetchCoalitionNames(
+  db: Db,
+  countryId: Coalition["countryId"],
+  base: string
+): Promise<Set<string>> {
   const rows = await coalitionsCollection(db)
     .find(
       { countryId, name: { $regex: new RegExp(`^${escapeRegex(base)}`, "i") } },
