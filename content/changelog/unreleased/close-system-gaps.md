@@ -20,3 +20,4 @@ areas: [fullstack, engine]
 - When Japan's Supreme Court strikes down a law, the law it replaced applies again, in both the budget and national policy.
 - A law that takes borrowing past the limit starts the debt ceiling crisis in that country, at most once every 240 turns.
 - Money spent on character and PAC ads reaches the media companies in that region. Ads still take effect at once and cost the same. Spending no outlet can sell goes to the country's Treasury.
+- Winning a war now lifts government approval by 3 points, fading over three years. Several wins together still give at most 3.
