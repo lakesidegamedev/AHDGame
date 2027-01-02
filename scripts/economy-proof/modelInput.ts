@@ -62,6 +62,16 @@ export function modelInputOf(
     asked.set(at, total);
     got.set(at, (got.get(at) ?? 0) + row.deliveredUnits);
   }
+  const companies: string[] = [];
+  const companyAt = new Map<string, number>();
+  const company = (id: string) => {
+    let at = companyAt.get(id);
+    if (at === undefined) {
+      at = companies.push(id) - 1;
+      companyAt.set(id, at);
+    }
+    return at;
+  };
   const traded = new Map<number, { units: number; value: number }>();
   const rows = input.producers.flatMap((plan) => {
     const last = settled.get(plan.id);
@@ -107,6 +117,7 @@ export function modelInputOf(
         bracket_reference: sale?.askBracket?.referenceUnitPrice ?? 0,
         bracket_turns: sale?.askBracket?.turns ?? 0,
         home_pressure: pressure ?? 0,
+        outside: sale && sale.deliveredUnits > 0 ? sale.soldUnits / sale.deliveredUnits : 1,
         glutted:
           input.shortageAsk?.localOversuppliedByStateCommodity?.[
             `${plan.stateId}|${output.commodity}`
@@ -117,6 +128,7 @@ export function modelInputOf(
       {
         sector: plants[plan.id]?.sectorType ?? "",
         country,
+        company: company(plan.accountId),
         active: last.activeUnits,
         planned: last.plannedUnits ?? last.producedUnits,
         run: last.plannedRunShare ?? 0,
@@ -137,6 +149,7 @@ export function modelInputOf(
         labour: last.labourPaid + last.labourArrears,
         site: last.otherOperatingPaid + last.otherOperatingArrears,
         idle: last.idleOperatingCost ?? 0,
+        other_sales: Math.max(0, last.revenue - sum(last.products, (row) => row.revenue)),
         cut: (last.runCutBy?.length ?? 0) > 0,
         inputs: plan.inputs.map((row) => ({
           lane: lane(laneKeyOf(row.commodity, row.book)),
@@ -204,6 +217,7 @@ export function modelInputOf(
       const one = asked.get(at) ?? { home: 0, plants: 0, builders: 0, other: 0 };
       return {
         good: commodity,
+        book: key.slice(commodity.length + 1),
         clearing: clearing[key] ?? 0,
         anchor: anchors[key] ?? 0,
         pressure: pressures[key] ?? 1,
@@ -217,5 +231,6 @@ export function modelInputOf(
       };
     }),
     plants: rows,
+    companies,
   };
 }
