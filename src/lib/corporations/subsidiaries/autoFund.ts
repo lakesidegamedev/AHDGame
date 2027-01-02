@@ -242,7 +242,7 @@ export async function applySubsidiaryAutoFunding(
   input: {
     turn: number;
     now: Date;
-    /** Turn-loaded corporations; only used to find configured candidates cheaply. */
+    /** Turn-loaded corporations, consulted only to find configured candidates cheaply. */
     corporations: readonly Corporation[];
     /** This turn's per-corporation snapshots; the parent's net profit source. */
     corpSnapshots: readonly CorpSnapshot[];
