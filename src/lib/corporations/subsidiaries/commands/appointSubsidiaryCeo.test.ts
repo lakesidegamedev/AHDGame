@@ -98,6 +98,42 @@ describe("appointSubsidiaryCeo residency", () => {
     };
     expect(firstWrite.$set.ceoId).toEqual(candidateId);
   });
+
+  it("forwards the sitting characters and countries to the one-person rule", async () => {
+    const parentCeoId = new ObjectId();
+    db.collectionMocks.corporations.findOne.mockResolvedValue({
+      _id: parentId,
+      userId: callerUserId,
+      ceoType: "character",
+      ceoId: parentCeoId,
+      countryId: "US",
+    } as never);
+    db.collectionMocks.characters.findOne.mockResolvedValue({
+      _id: candidateId,
+      userId: new ObjectId(),
+      homeState: "US_TX",
+      countryId: "US",
+    } as never);
+
+    await appointSubsidiaryCeo(db as never, {
+      sub,
+      callerUserId,
+      ceoType: "character",
+      characterId: candidateId,
+      turn: 12,
+      now: new Date("2026-10-15T12:00:00Z"),
+    });
+
+    const { subsidiaryCeoBlockReason } = await import("../helpers");
+    expect(vi.mocked(subsidiaryCeoBlockReason)).toHaveBeenCalledWith(
+      expect.objectContaining({
+        candidateCharacterId: candidateId,
+        parentCeoCharacterId: parentCeoId,
+        parentCountryId: "US",
+        targetCountryId: "US",
+      })
+    );
+  });
 });
 
 describe("appointSubsidiaryCeo NPP appointments", () => {
