@@ -65,6 +65,7 @@ import {
   UnionBustingPanel,
   ManagementPanel,
   AbandonPanel,
+  ParentAbandonPanel,
   ResourceCapacityPanel,
   InputsOutputsPanel,
   BuildCapacityDialog,
@@ -1366,6 +1367,10 @@ function SectorDetailPageBody({ initialSectorData }: SectorDetailClientProps) {
               </UnionBustingPanel>
             )}
           </div>
+        )}
+
+        {!isCeo && parentDirection != null && activeTab === "overview" && (
+          <ParentAbandonPanel sector={sector} financials={financials} corporation={corporation} />
         )}
 
         {/* Management section, CEO only, grouped by gravity */}
