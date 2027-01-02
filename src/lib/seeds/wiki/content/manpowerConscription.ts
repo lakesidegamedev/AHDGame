@@ -45,7 +45,7 @@ A fresh world does not start you at the ceiling. Each nation opens with **25% of
 
 Recruiting draws a unit's full establishment from the pool, and disbanding a unit returns its **surviving** personnel (not its establishment) to it, up to the ceiling. Men that would push the pool past the ceiling are lost.
 
-**The ceiling follows your population.** It is recomputed every turn from the people living in your country. If a war or a shock shrinks the population, the ceiling falls, and a pool that is above the new ceiling is cut down to it on the next turn. The national force tier (reduced, standard or elevated) does not change manpower. It mainly changes upkeep and readiness, and in some countries it also shifts other national metrics such as public trust, budget balance or GDP growth.
+**The ceiling follows your population.** It is recomputed every turn from the people living in your country. Soldiers killed in land battles come out of that population on the turn they die, from people aged 18 to 29 across your regions. If a war or a shock shrinks the population, the ceiling falls, and a pool that is above the new ceiling is cut down to it on the next turn. The national force tier (reduced, standard or elevated) does not change manpower. It mainly changes upkeep and readiness, and in some countries it also shifts other national metrics such as public trust, budget balance or GDP growth.
 
 ## The conscription ladder
 

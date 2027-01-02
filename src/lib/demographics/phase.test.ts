@@ -113,6 +113,30 @@ describe("runDemographicFlows", () => {
     expect(plannedRegions(db)[0]!.resetCohortReadingAfter).toBeUndefined();
   });
 
+  it("takes this turn's battle dead out of the country that lost them", async () => {
+    const { runDemographicFlows } = await import("./phase");
+    await runDemographicFlows(db as unknown as Db, 1);
+    const atPeace = plannedRegions(db)[0]!;
+
+    db.collection("battleReports").find.mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([
+        {
+          turn: 1,
+          result: {
+            attacker: { country: "US", power: 1, loss: 5_000 },
+            defender: { country: "RU", power: 1, loss: 9_000 },
+          },
+        },
+      ]),
+    });
+    await runDemographicFlows(db as unknown as Db, 1);
+    const atWar = plannedRegions(db)[0]!;
+
+    expect(atPeace.stateAfter.population - atWar.stateAfter.population).toBeCloseTo(5_000, -1);
+    expect(atWar.agesAfter.male[40]).toBeCloseTo(atPeace.agesAfter.male[40]!, 6);
+    expect(atWar.metricsAfter.populationGrowth).toBeLessThan(atPeace.metricsAfter.populationGrowth);
+  });
+
   it("writes raw realized cohort outcomes only for a seed-verified v2 world", async () => {
     db.collection("gameState").findOne.mockResolvedValue({
       currentTurn: 1,
