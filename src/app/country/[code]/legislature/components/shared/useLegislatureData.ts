@@ -61,6 +61,10 @@ export interface BillsData {
  * (PM, Chancellor) to `primeMinister` for simplicity.
  */
 export interface LeadersData {
+  /** The live system of government, so a reform-installed presidency can relabel the head of government. */
+  governmentType?: string;
+  /** Executive title under the live system; null when the compiled title still applies. */
+  headOfGovernmentTitle?: string | null;
   primeMinister: {
     characterId: string | null;
     nppId?: string | null;

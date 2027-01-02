@@ -16,8 +16,10 @@ import {
   type CountryId,
   type GovernmentType,
 } from "@/lib/constants/countries";
+import { CONSTITUTIONAL_REFORM_DESCRIPTIONS } from "@/lib/constitution/constitutionalReformRules";
 import { getCountryState, primeCountryStates } from "@/lib/countryState";
 import { countryStateCollection } from "@/lib/db/repositories/countryState";
+import { governmentSystemLabel } from "@/lib/military/peaceTerm";
 
 /** Everything a header, card or listing needs to name a country correctly. */
 export interface CountryIdentity {
@@ -27,6 +29,22 @@ export interface CountryIdentity {
   governmentType: GovernmentType;
   /** Its player-facing label, agreeing with `governmentType`. */
   governmentTypeLabel: string;
+  /**
+   * The head of government's title under the live system. A reform that
+   * installs a presidency replaces the compiled "Prime Minister" with a
+   * "President"; the label must follow or the overview titles the wrong office.
+   */
+  executiveTitle: string;
+  /**
+   * The executive office label under the live system, as the executive page
+   * shows it ("Office of the President" after a reform-installed presidency).
+   */
+  executiveLabel: string;
+  /**
+   * One-line system descriptor under the live system, so a converted country
+   * stops introducing itself as the system the reform abolished.
+   */
+  descriptor: string;
 }
 
 /**
@@ -67,6 +85,82 @@ export function governmentTypeLabelFor(
 }
 
 /**
+ * One-line prose for a system a runtime event INSTALLED, for descriptor slots.
+ *
+ * Reuses the copy players voted on in the constitutional reform bill, so the
+ * overview never disagrees with the legislation that changed the country.
+ * One-party states are not a constitutional-reform target, so their prose lives
+ * here rather than in the reform rules.
+ */
+const REFORMED_SYSTEM_PROSE: Record<GovernmentType, string> = {
+  ...CONSTITUTIONAL_REFORM_DESCRIPTIONS,
+  onePartyState:
+    "A single ruling party holds executive and legislative power without contested elections.",
+};
+
+/**
+ * The head of government's title a country's pages should show, runtime
+ * conversions included.
+ *
+ * A reform that installs a presidency replaces the compiled head of government
+ * (a "Prime Minister") with a President; every other system keeps the compiled
+ * title, which stays right until a conversion changes the office itself.
+ */
+export function executiveTitleFor(
+  countryId: CountryId,
+  runtimeType: GovernmentType,
+  preset?: string
+): string {
+  const config = Object.hasOwn(COUNTRY_CONFIGS, countryId)
+    ? getCountryConfig(countryId, preset)
+    : undefined;
+  if (config && config.governmentType !== "presidential" && runtimeType === "presidential") {
+    return "President";
+  }
+  return config?.executiveTitle ?? "Prime Minister";
+}
+
+/**
+ * The executive office label for directory rows and links, matching the title
+ * the executive page already shows a converted country: "Office of the President".
+ */
+export function executiveLabelFor(
+  countryId: CountryId,
+  runtimeType: GovernmentType,
+  preset?: string
+): string {
+  const config = Object.hasOwn(COUNTRY_CONFIGS, countryId)
+    ? getCountryConfig(countryId, preset)
+    : undefined;
+  if (config && config.governmentType !== "presidential" && runtimeType === "presidential") {
+    return "Office of the President";
+  }
+  return config?.executiveLabel ?? config?.executiveTitle ?? "Government";
+}
+
+/**
+ * The one-line descriptor under a country's name. When runtime and compiled
+ * agree, the COMPILED descriptor wins: it carries country flavour a generic
+ * sentence cannot. When a runtime event has replaced the system, the compiled
+ * descriptor describes a country that no longer exists, so the live system is
+ * described instead, in the reform's own words.
+ */
+export function descriptorFor(
+  countryId: CountryId,
+  runtimeType: GovernmentType,
+  preset?: string
+): string {
+  const config = Object.hasOwn(COUNTRY_CONFIGS, countryId)
+    ? getCountryConfig(countryId, preset)
+    : undefined;
+  if (config && config.governmentType === runtimeType) return config.descriptor;
+  const name = config?.name ?? "This country";
+  return `${name} is a ${governmentSystemLabel(runtimeType)}. ${
+    REFORMED_SYSTEM_PROSE[runtimeType] ?? ""
+  }`.trim();
+}
+
+/**
  * Resolve one country's presentation, runtime state included.
  *
  * Server-side, because it reads `countryState`. Client components take the result
@@ -90,6 +184,9 @@ export async function resolveCountryIdentity(
     flagEmoji: runtime.flagEmojiOverride ?? config?.flagEmoji ?? "",
     governmentType,
     governmentTypeLabel: governmentTypeLabelFor(countryId, governmentType, preset),
+    executiveTitle: executiveTitleFor(countryId, governmentType, preset),
+    executiveLabel: executiveLabelFor(countryId, governmentType, preset),
+    descriptor: descriptorFor(countryId, governmentType, preset),
   };
 }
 

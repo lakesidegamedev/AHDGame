@@ -223,3 +223,27 @@ describe("buildCountryDirectory", () => {
 function groupRows(groups: ReturnType<typeof buildCountryDirectory>, group: string) {
   return groups.find((g) => g.label === group)?.rows ?? [];
 }
+
+describe("buildCountryDirectory with runtime identity", () => {
+  it("advertises the Office of the President after a reform installs a presidency", () => {
+    const groups = buildCountryDirectory({
+      countryId: "CA",
+      counts: EMPTY,
+      identity: {
+        governmentType: "presidential",
+        executiveTitle: "President",
+        executiveLabel: "Office of the President",
+      },
+    });
+    const rows = groupRows(groups, "Government");
+    expect(rows.map((r) => r.label)).toContain("Office of the President");
+    expect(rows.map((r) => r.label)).not.toContain("Prime Minister");
+  });
+
+  it("keeps the compiled executive row when no runtime identity is supplied", () => {
+    const groups = buildCountryDirectory({ countryId: "CA", counts: EMPTY });
+    const rows = groupRows(groups, "Government");
+    expect(rows.map((r) => r.label)).toContain("Prime Minister");
+    expect(rows.map((r) => r.label)).not.toContain("Office of the President");
+  });
+});
