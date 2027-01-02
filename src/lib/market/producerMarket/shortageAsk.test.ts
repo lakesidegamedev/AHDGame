@@ -3,6 +3,7 @@ import { advanceProducerEconomy, type ProductionPlan } from "./production";
 import {
   buildShortageAskConfig,
   countryBookPressure,
+  homeShopperPrice,
   shortageAsk,
   shortageAskStep,
   SHORTAGE_ASK_DEFAULT_MAX_STEP,
@@ -445,6 +446,67 @@ describe("shortage ask in the settlement", () => {
     // Without a country reading the world lane alone decides.
     const unknown = settle({ shortageAsk, countryOfProducer: () => undefined });
     expect(ask(unknown)).toBe(46);
+  });
+
+  describe("when cheap world supply cannot reach the seller's own country", () => {
+    const shoppers = {
+      accountId: "families",
+      countryId: "CA",
+      spendFraction: 1,
+      products: [
+        { commodity: "iron", book: "world", maximumUnitPrice: 57, weight: 1, eligibleOfferIds: [] },
+      ],
+    };
+    const rival = mine({
+      id: "rival",
+      capacityUnits: 1_000,
+      recentSoldUnits: 15,
+      recentSoldByOutput: { "iron|world": 15 },
+    });
+    const run = (markup: number, cash: number) =>
+      settle({
+        producers: [
+          mine({
+            outputs: [
+              { ...mine().outputs[0], policy: { kind: "automatic", targetMarkup: markup } },
+            ],
+            recentAskByOutput: { "iron|world": 46 },
+          }),
+          rival,
+        ],
+        accounts: [...accounts, { id: "families", cash }],
+        households: [shoppers],
+        postureAnchorByLane: { "iron|world": 46 },
+        shortageAsk: {
+          pressureByLane: { "iron|world": 1 },
+          countryPressureByCountryCommodity: { "CA|iron": 2 },
+          maxStep: 0.1,
+        },
+        countryOfProducer: (id) => (id === "mine" ? "CA" : "US"),
+      });
+
+    it("keeps the raise whatever premium the seller chose", () => {
+      for (const markup of [0, 0.15]) expect(ask(run(markup, 5_000))).toBeCloseTo(50.6);
+    });
+
+    it("keeps a chosen discount below the raise", () => {
+      expect(ask(run(-0.05, 5_000))).toBeCloseTo(50.6 * 0.95);
+    });
+
+    it("drops the raise when shoppers at home would not take everything", () => {
+      expect(ask(run(0.15, 100))).toBeLessThan(50);
+    });
+  });
+
+  it("finds the price at which shoppers would take everything on offer", () => {
+    const orders = [
+      { units: 5, maximumUnitPrice: 10 },
+      { units: 50, maximumUnitPrice: 20, maximumSpend: 100 },
+    ];
+    expect(homeShopperPrice(orders, 5)).toBe(20);
+    expect(homeShopperPrice(orders, 8)).toBe(10);
+    expect(homeShopperPrice(orders, 11)).toBeUndefined();
+    expect(homeShopperPrice(orders, 0)).toBeUndefined();
   });
 
   it("does not compound a non-zero posture markup on a cleared lane", () => {

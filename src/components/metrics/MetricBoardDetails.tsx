@@ -1,9 +1,6 @@
 "use client";
 import { metricHasPolicyPressure } from "@/lib/resetMetrics/presentation";
-import {
-  MAX_POLICY_PRESSURE,
-  type MetricPolicyPressure,
-} from "@/lib/resetMetrics/rules/policyPressure";
+import { type MetricPolicyPressure } from "@/lib/resetMetrics/rules/policyPressure";
 import { useEffect, useMemo, useState } from "react";
 import { InfoTooltip } from "@/components/InfoTooltip";
 
@@ -57,6 +54,7 @@ export type ResetMetricRow = PrimaryMetricDefinition & {
     state: MetricLawState;
     favorableNormalizedPoints: number | null;
     nextFundingTurn?: number | null;
+    leverNote?: string | null;
   }[];
 };
 
@@ -370,6 +368,7 @@ export function StandingLawDetail({
         </span>
       </div>
       <p className="mt-2 text-body-sm leading-relaxed text-muted">{presentation.explanation}</p>
+      {law.leverNote && <p className="mt-1 text-body-sm text-muted">{law.leverNote}</p>}
       {law.favorableNormalizedPoints !== null &&
         law.state !== "implementation_stalled" &&
         law.state !== "awaiting_first_funding" && (
@@ -393,12 +392,12 @@ function PolicyPressureSummary({ pressure }: { pressure: MetricPolicyPressure })
         {signed(pressure.cabinet)}.
       </p>
       <p>
-        Combined policy driver: {signed(pressure.combined)} after the ±
-        {MAX_POLICY_PRESSURE.toFixed(2)} limit. Favorable pressure is positive. This is not a change
-        per turn; market conditions, other gameplay drivers and the responsible simulation also
-        affect the result. Directly measured outcomes can differ from this modeled driver. National
-        figures can also reflect regional policies. Existing infrastructure and opening conditions
-        do not disappear when a policy driver is zero. Opening statutes without a booked spending
+        Combined policy driver: {signed(pressure.combined)}. When many laws push the same way, each
+        one adds less than the last. Favorable pressure is positive. This is not a change per turn;
+        market conditions, other gameplay drivers and the responsible simulation also affect the
+        result. Directly measured outcomes can differ from this modeled driver. National figures can
+        also reflect regional policies. Existing infrastructure and opening conditions do not
+        disappear when a policy driver is zero. Opening statutes without a booked spending
         obligation remain in force without requiring a funding receipt.
       </p>
     </div>
@@ -486,8 +485,8 @@ export function MetricRow({
           {metric.policyPressure && (
             <p className="mt-1 text-body-sm text-muted">
               Combined policy driver: {metric.policyPressure.combined >= 0 ? "+" : ""}
-              {metric.policyPressure.combined.toFixed(2)} after the policy limit. Open for the
-              baseline and funding breakdown.
+              {metric.policyPressure.combined.toFixed(2)}. Open for the baseline and funding
+              breakdown.
             </p>
           )}
         </div>

@@ -16,6 +16,9 @@ beforeEach(() => {
     flagEmoji: "",
     governmentType: "presidential",
     governmentTypeLabel: "Presidential Republic",
+    executiveTitle: "President",
+    executiveLabel: "Office of the President",
+    descriptor: "A federal presidential republic.",
   });
 });
 

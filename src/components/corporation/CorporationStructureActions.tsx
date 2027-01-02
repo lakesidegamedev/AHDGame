@@ -101,11 +101,17 @@ function GoPublicCard({
   const liquidCode = corporation.liquidCurrencyCode as CurrencyCode | undefined;
   const toInternal = (amount: number) => (liquidCode ? toInternalFrom(amount, liquidCode) : amount);
 
-  const maxFloat = dualClass ? SUPERSHARE_IPO_MAX_FLOAT_PCT : IPO_MAX_FLOAT_PCT;
+  const parentApproval = corporation.listingParentApproval;
+  const parentHeld = Boolean(corporation.parentCorporation);
+  // Supershares need the CEO to own every existing share; a controlling parent
+  // holding shares keeps common stock, so dual-class is not offered here.
+  const effectiveDualClass = dualClass && !parentHeld;
+  const maxFloat = effectiveDualClass ? SUPERSHARE_IPO_MAX_FLOAT_PCT : IPO_MAX_FLOAT_PCT;
   // Dual-class floats above the single-class cap permanently dilute economic
   // ownership below 51%. Players drag the slider to the 75% supershare max
   // expecting a small listing, so gate those with an explicit ack.
   const requiresHighFloatAck = floatPct > IPO_MAX_FLOAT_PCT;
+  const parentApprovalMissing = Boolean(parentApproval && !parentApproval.approved);
 
   const preview = useMemo(() => {
     try {
@@ -113,12 +119,12 @@ function GoPublicCard({
         existingShares: corporation.totalShares,
         pricePerShare: corporation.sharePrice,
         floatPct,
-        withSuperShares: dualClass,
+        withSuperShares: effectiveDualClass,
       });
     } catch {
       return null;
     }
-  }, [corporation.totalShares, corporation.sharePrice, floatPct, dualClass]);
+  }, [corporation.totalShares, corporation.sharePrice, floatPct, effectiveDualClass]);
 
   function clampFloatPct(raw: number): number {
     if (!Number.isFinite(raw)) return IPO_MIN_FLOAT_PCT;
@@ -149,7 +155,7 @@ function GoPublicCard({
         body: JSON.stringify({
           floatPct,
           boardMode,
-          ...(dualClass ? { superShareMultiplier: superMultiplier } : {}),
+          ...(effectiveDualClass ? { superShareMultiplier: superMultiplier } : {}),
         }),
       });
       const data = await res.json();
@@ -179,35 +185,49 @@ function GoPublicCard({
           Issue new shares to the public float at the current price (
           {formatPriceFine(toInternal(corporation.sharePrice), liquidCode)}/share). The treasury
           receives cash as those shares are bought. Your{" "}
-          {corporation.totalShares.toLocaleString("en-US")} founder shares stay; your ownership
-          share falls as new shares are issued.
+          {corporation.totalShares.toLocaleString("en-US")} {parentHeld ? "existing" : "founder"}{" "}
+          shares stay; your ownership share falls as new shares are issued.
         </p>
 
-        <label className="flex items-start gap-2 text-body-sm">
-          <input
-            type="checkbox"
-            checked={dualClass}
-            onChange={(e) => {
-              setDualClass(e.target.checked);
-              if (!e.target.checked && floatPct > IPO_MAX_FLOAT_PCT) {
-                setFloatPct(IPO_MAX_FLOAT_PCT);
-                setHighFloatAck(false);
-              }
-            }}
-            className="mt-0.5 accent-primary"
-          />
-          <span className="text-muted">
-            <span className="font-medium text-foreground">
-              Weighted voting rights (WVR, dual-class supershares)
+        {parentHeld && corporation.parentCorporation && (
+          <p className="text-body-sm text-muted">
+            {corporation.parentCorporation.name} holds {corporation.parentCorporation.ownershipPct}%
+            of the voting power.
+            {parentApproval?.approved
+              ? " It has approved this listing. Approval covers its shares only; any other non-CEO holder still blocks the IPO."
+              : parentApproval
+                ? " Its CEO must approve this listing before the IPO can go ahead. They can approve it on this page's Structure tab."
+                : " A corporate parent counts as a non-CEO shareholder, so the listing stays blocked until the remaining minority holders are bought out."}
+          </p>
+        )}
+
+        {!parentHeld && (
+          <label className="flex items-start gap-2 text-body-sm">
+            <input
+              type="checkbox"
+              checked={dualClass}
+              onChange={(e) => {
+                setDualClass(e.target.checked);
+                if (!e.target.checked && floatPct > IPO_MAX_FLOAT_PCT) {
+                  setFloatPct(IPO_MAX_FLOAT_PCT);
+                  setHighFloatAck(false);
+                }
+              }}
+              className="mt-0.5 accent-primary"
+            />
+            <span className="text-muted">
+              <span className="font-medium text-foreground">
+                Weighted voting rights (WVR, dual-class supershares)
+              </span>
+              : your founder shares carry several votes each, so you can float up to{" "}
+              {SUPERSHARE_IPO_MAX_FLOAT_PCT}% (instead of {IPO_MAX_FLOAT_PCT}%) and keep voting
+              control. Economic ownership still falls with the float. Supershares convert to common
+              stock when sold. The board can later change the multiplier or remove WVR through a
+              board vote plus class consent.
             </span>
-            : your founder shares carry several votes each, so you can float up to{" "}
-            {SUPERSHARE_IPO_MAX_FLOAT_PCT}% (instead of {IPO_MAX_FLOAT_PCT}%) and keep voting
-            control. Economic ownership still falls with the float. Supershares convert to common
-            stock when sold. The board can later change the multiplier or remove WVR through a board
-            vote plus class consent.
-          </span>
-        </label>
-        {dualClass && (
+          </label>
+        )}
+        {effectiveDualClass && (
           <label className="flex items-center gap-2 text-body-sm text-muted">
             Votes per founder share
             <input
@@ -267,7 +287,7 @@ function GoPublicCard({
                 </span>
               }
             />
-            {dualClass && (
+            {effectiveDualClass && (
               <KVRow
                 label="Your voting power after"
                 value={`${(
@@ -334,7 +354,7 @@ function GoPublicCard({
         <SmallButton
           tone="primary"
           onClick={handleGoPublic}
-          disabled={submitting || (requiresHighFloatAck && !highFloatAck)}
+          disabled={submitting || (requiresHighFloatAck && !highFloatAck) || parentApprovalMissing}
         >
           {submitting ? "Going public" : "Go public"}
         </SmallButton>

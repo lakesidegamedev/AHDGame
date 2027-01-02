@@ -6,7 +6,7 @@ import {
 } from "@/components/bills/CorporateOperatingLimitEditor";
 import { renderGuidedLegislationModalView } from "./GuidedLegislationModal.view";
 
-import { observedDirection } from "./guidedLegislationFormat";
+import { observedDirection, stripCountryAgencyPrefix } from "./guidedLegislationFormat";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import type {
@@ -23,6 +23,8 @@ import type { BillCategory } from "@shared/constants/legislation";
 import { primaryMetricById, primaryMetrics } from "@/lib/resetMetrics/catalog";
 import { playerMetricDescription } from "@/lib/resetMetrics/presentation";
 import { estimateObservedMetricChange } from "@/lib/resetMetrics/rules/effectForecast";
+import { effectivePolicyPressure } from "@/lib/resetMetrics/rules/policyPressure";
+import { POLICY_PRESSURE_SCORE_POINTS } from "@/lib/resetMetrics/rules/policyDrift";
 import {
   isResetMetricScoreCountry,
   type ResetMetricScoreCountry,
@@ -88,13 +90,18 @@ interface CatalogResponse {
   balanceNotice: string;
   year?: number;
   nationalGdpLocal?: number;
+  activeLevers?: { wageFloor: boolean; monopolyCharge: boolean };
   families: CatalogFamily[];
   metrics?: CatalogMetric[];
   taxes: CatalogTax[];
 }
 
 interface MetricBoardResponse {
-  metrics?: Array<{ id: string; observation: { value: number | null } }>;
+  metrics?: Array<{
+    id: string;
+    observation: { value: number | null };
+    policyPressure?: { netLaw: number; cabinet: number; combined: number } | null;
+  }>;
 }
 
 interface LegacyTaxType {
@@ -298,6 +305,9 @@ function useGuidedLegislationModalContext({
   const [catalog, setCatalog] = useState<CatalogResponse | null>(null);
   const [legacyTaxes, setLegacyTaxes] = useState<LegacyTaxType[]>([]);
   const [metricValues, setMetricValues] = useState<Record<string, number | null>>({});
+  const [metricPressures, setMetricPressures] = useState<
+    Record<string, { raw: number; combined: number }>
+  >({});
   const [loadError, setLoadError] = useState("");
   const [step, setStep] = useState<Step>("starting");
   const [path, setPath] = useState<"domain" | "metric" | "custom">("domain");
@@ -365,6 +375,19 @@ function useGuidedLegislationModalContext({
         setMetricValues(
           Object.fromEntries(
             (metricBoard.metrics ?? []).map((row) => [row.id, row.observation.value])
+          )
+        );
+        setMetricPressures(
+          Object.fromEntries(
+            (metricBoard.metrics ?? [])
+              .filter((row) => row.policyPressure)
+              .map((row) => [
+                row.id,
+                {
+                  raw: row.policyPressure!.netLaw + row.policyPressure!.cabinet,
+                  combined: row.policyPressure!.combined,
+                },
+              ])
           )
         );
       })
@@ -473,35 +496,52 @@ function useGuidedLegislationModalContext({
         ?.favorableNormalizedPoints ?? 0;
     return Number((proposedPoints - currentPoints).toFixed(4));
   };
+  const marginalMetricEffect = (
+    candidateFamily: CatalogFamily,
+    candidateOption: CatalogOption,
+    metricId: string
+  ) => {
+    const rawDelta = normalizedEffectChange(candidateFamily, candidateOption, metricId);
+    const currentRaw = metricPressures[metricId]?.raw ?? 0;
+    const effectiveDelta =
+      effectivePolicyPressure(currentRaw + rawDelta) - effectivePolicyPressure(currentRaw);
+    const conditionPoints = effectiveDelta * POLICY_PRESSURE_SCORE_POINTS;
+    const crowded =
+      Math.abs(rawDelta) > 0.001 && Math.abs(effectiveDelta) < Math.abs(rawDelta) * 0.85;
+    return { rawDelta, effectiveDelta, conditionPoints, crowded };
+  };
   const metricEffectIndicator = (
     candidateFamily: CatalogFamily,
     candidateOption: CatalogOption,
     metricId: string
   ) => {
-    const normalizedChange = normalizedEffectChange(candidateFamily, candidateOption, metricId);
-    if (Math.abs(normalizedChange) < 0.0001) return "At equilibrium";
+    const { rawDelta, effectiveDelta, conditionPoints } = marginalMetricEffect(
+      candidateFamily,
+      candidateOption,
+      metricId
+    );
+    if (Math.abs(rawDelta) < 0.0001) return "At equilibrium";
     const definition = primaryMetricById(metricId);
     const country = resetMetricCountry(countryId);
     if (!definition || !country) return "Direction unavailable";
     const forecast = estimateObservedMetricChange({
       metric: definition,
       currentValue: metricValues[metricId] ?? null,
-      favorableNormalizedPoints: normalizedChange,
+      favorableNormalizedPoints: conditionPoints,
       countryId: country,
       year: catalog?.year ?? 1991,
     });
     if (!forecast) return "Direction unavailable";
     // A rating already at its best or worst still leaves the figure free to move.
     if (forecast.delta === 0 && definition.interpretation === "lower")
-      return observedDirection(-normalizedChange);
+      return observedDirection(-effectiveDelta);
     if (forecast.delta === 0 && definition.interpretation === "higher")
-      return observedDirection(normalizedChange);
+      return observedDirection(effectiveDelta);
     return observedDirection(forecast.delta);
   };
   const agencyName = (candidate: CatalogFamily) =>
     candidate.overseeingAgencyName ??
-    candidate.overseeingAgencyId
-      .replace(/^(us|uk|jp)_/, "")
+    stripCountryAgencyPrefix(candidate.overseeingAgencyId)
       .split("_")
       .map((word) => `${word.charAt(0).toUpperCase()}${word.slice(1)}`)
       .join(" ");
@@ -914,6 +954,8 @@ function useGuidedLegislationModalContext({
       liveDraftFiscalPreview,
       loadError,
       matchingFamilies,
+      marginalMetricEffect,
+      activeLevers: catalog?.activeLevers,
       metric,
       metricEffectIndicator,
       metricName,

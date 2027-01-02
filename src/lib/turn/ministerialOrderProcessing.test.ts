@@ -406,4 +406,59 @@ describe("processMinisterialOrders political-metric contribution snapshot", () =
     }>;
     expect(calls.some((op) => op.updateOne.filter._id === nonPipeline)).toBe(false);
   });
+
+  it("projects lawLevers on federalBudget and passes readiness lever into defense drift", async () => {
+    db.collection("gameConfig");
+    db.collectionMocks.gameConfig!.findOne.mockImplementation(
+      (_filter?: unknown, opts?: { projection?: { defenceBoardStage?: number } }) =>
+        Promise.resolve(opts?.projection?.defenceBoardStage ? { defenceBoardStage: 0 } : null)
+    );
+    db.collection("militaryUnits");
+    db.collectionMocks.militaryUnits!.find.mockReturnValue(
+      cursorReturning([
+        {
+          _id: "unit-us-1",
+          countryId: "US",
+          branch: "army",
+          posture: "standard",
+          readiness: 72,
+          strength: 100,
+          upkeep: 0,
+        },
+      ])
+    );
+    db.collection("federalBudget");
+    db.collectionMocks.federalBudget!.find.mockReturnValue(
+      cursorReturning([
+        {
+          countryId: "US",
+          gdp: 1_000_000_000_000,
+          spending: { defense: 100_000_000_000 },
+          treasuryBalance: 100_000_000_000,
+          defenseAppropriation: {
+            balance: 100_000_000_000,
+            accruedThroughTurn: 99,
+            arrearsRatio: 0,
+          },
+          lawLevers: { readiness: 6 },
+        },
+      ])
+    );
+    db.collectionMocks.federalBudget!.updateOne.mockResolvedValue({ modifiedCount: 1 });
+
+    const { processMinisterialOrders } = await import("./ministerialOrderProcessing");
+    await processMinisterialOrders(100);
+
+    const findCalls = db.collectionMocks.federalBudget!.find.mock.calls;
+    expect(findCalls.length).toBeGreaterThan(0);
+    expect(findCalls[0]![1]?.projection?.lawLevers).toBe(1);
+
+    const unitBulk = db.collectionMocks.militaryUnits!.bulkWrite;
+    expect(unitBulk).toHaveBeenCalledTimes(1);
+    const ops = unitBulk.mock.calls[0]![0] as Array<{
+      updateOne: { filter: { _id: string }; update: { $set: { readiness: number } } };
+    }>;
+    // standard posture baseline is 72; with lawLevers.readiness = +6, target is 78.
+    expect(ops[0]!.updateOne.update.$set.readiness).toBe(78);
+  });
 });

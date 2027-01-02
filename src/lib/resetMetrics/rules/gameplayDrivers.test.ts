@@ -7,6 +7,7 @@ import {
 } from "./gameplayDrivers";
 import { dueResetMetricIds, refreshResetMetricBoard } from "./refresh";
 import { primaryMetricById } from "../catalog";
+import { POLICY_PRESSURE_SCORE_POINTS } from "./policyDrift";
 
 const boards = buildOpeningMetricSnapshots1991("drivers", 1);
 describe("gameplay-driven modeled outcomes", () => {
@@ -124,5 +125,26 @@ describe("gameplay-driven modeled outcomes", () => {
         ),
       }).replayed
     ).toBe(true);
+  });
+
+  it("scales condition points by POLICY_PRESSURE_SCORE_POINTS instead of the old 25 scale", () => {
+    const board = structuredClone(boards.find((b) => b._id === "UK:LON")!);
+    board.observations["24"] = {
+      ...board.observations["24"]!,
+      value: 0.3,
+      unit: "payment/income",
+      definitionVersion: 2,
+    };
+    board.gameplayReferences = {
+      "24": { value: 0.4, unit: "payment/income", definitionVersion: 2 },
+    };
+    const [target, weight] = Object.entries(GAMEPLAY_METRIC_DRIVERS).find(([, drivers]) =>
+      drivers.some(([source]) => source === "24")
+    )!;
+    const w24 = weight.find(([source]) => source === "24")![1];
+    const change24 = compatibleConditionChange(board, "24", "UK", 1991)!;
+    expect(change24).toBeCloseTo(25);
+    const result = gameplayMetricPressure(board, 1991);
+    expect(result[target]).toBeCloseTo((change24 * w24) / POLICY_PRESSURE_SCORE_POINTS, 10);
   });
 });

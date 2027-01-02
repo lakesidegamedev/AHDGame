@@ -197,10 +197,10 @@ describe("countryPoliticalMetrics — SP2 payload (history + modifiers)", () => 
       const metric = await healthMetric();
       expect(metric.modifiers.driftHalfLifeTurns).toBe(driftHalfLifeTurns(DRIFT_RATE_PER_TURN));
       // Ticket #1129 retune: 0.005 gave a 138 turn half-life, which reads as
-      // nothing happening. 0.02 gives ~34, slow enough to stay structural and
+      // nothing happening. 0.04 gives ~17, slow enough to stay structural and
       // fast enough to be visible inside a session.
-      expect(DRIFT_RATE_PER_TURN).toBe(0.02);
-      expect(metric.modifiers.driftHalfLifeTurns).toBe(34);
+      expect(DRIFT_RATE_PER_TURN).toBe(0.04);
+      expect(metric.modifiers.driftHalfLifeTurns).toBe(17);
     });
   });
 

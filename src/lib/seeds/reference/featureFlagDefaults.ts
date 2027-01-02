@@ -102,8 +102,6 @@ export const FRESH_WORLD_GAME_CONFIG_FLAGS = {
   productLinesV2Enabled: true,
   // Opt-in Retail V2 (stock-holding stores, format freight, scope surcharge, routed wholesale): starts off until toggled by an admin.
   retailV2Enabled: false,
-  // Safeguard capping household spending-support loss from paid private pensions at the pension received.
-  pensionSupportGuardEnabled: true,
   mediaProductSlatesEnabled: true,
   mediaEditorialEnabled: true,
   mediaOperatingModelsEnabled: true,

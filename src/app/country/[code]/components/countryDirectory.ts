@@ -14,6 +14,7 @@
 import type { RegionMode } from "@/lib/world/rp/rpModeManifest";
 import { regionCountLabel } from "@/lib/countries/us/rules/districtGovernment";
 import { type CountryId } from "@/lib/constants/countriesCore";
+import type { GovernmentType } from "@/lib/constants/countriesCoreTables";
 import {
   COUNTRY_CLIENT_CONFIGS,
   getCountryClientConfig,
@@ -56,6 +57,16 @@ export interface DirectoryInput {
   approval?: number | null;
   /** An active or upcoming presidential race, pinned to the top of Politics. */
   activePresidentElection?: { id: string; seatId?: string; status: string } | null;
+  /**
+   * Runtime government identity, when the caller has resolved it. Absent, the
+   * compiled config answers, which is right for every country no runtime event
+   * has changed.
+   */
+  identity?: {
+    governmentType?: GovernmentType;
+    executiveTitle?: string;
+    executiveLabel?: string;
+  } | null;
 }
 
 /** Plural-aware "3 bills" / "1 bill", or null when the count is missing or zero. */
@@ -169,7 +180,11 @@ function politicsRows(input: DirectoryInput): DirectoryRow[] {
 
 function governmentRows(input: DirectoryInput, config: CountryClientConfig): DirectoryRow[] {
   const { counts, countryId } = input;
-  const isPresidential = config.governmentType === "presidential";
+  // RUNTIME government type when the caller resolved it, so a country converted
+  // by constitutional reform stops advertising the executive office the reform
+  // abolished and points at the presidency it installed instead.
+  const governmentType = input.identity?.governmentType ?? config.governmentType;
+  const isPresidential = governmentType === "presidential";
   const isUS = countryId === COUNTRY_CLIENT_CONFIGS.US.id;
   const budget = budgetFigure(counts);
   return [
@@ -183,8 +198,8 @@ function governmentRows(input: DirectoryInput, config: CountryClientConfig): Dir
       ? [
           {
             label: isPresidential
-              ? config.executiveLabel || config.executiveTitle
-              : config.executiveTitle,
+              ? (input.identity?.executiveLabel ?? (config.executiveLabel || config.executiveTitle))
+              : (input.identity?.executiveTitle ?? config.executiveTitle),
             href: config.executivePath,
             available: true,
           },

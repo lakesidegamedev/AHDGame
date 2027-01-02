@@ -420,6 +420,16 @@ export default function CountryOverviewClient({
      * compiled value here instead is how the two came to disagree.
      */
     governmentType?: GovernmentType;
+    /**
+     * Head-of-government title under the live system ("President" once a
+     * reform installs a presidency), resolved with the same fallbacks as the
+     * label above.
+     */
+    executiveTitle?: string;
+    /** Executive office label under the live system, for the directory row. */
+    executiveLabel?: string;
+    /** One-line system descriptor under the live system. */
+    descriptor?: string;
   } | null;
 }) {
   const countryName = useCountryDisplayName();
@@ -435,6 +445,10 @@ export default function CountryOverviewClient({
   // was filled, in a system the country no longer had.
   const governmentType = identity?.governmentType ?? config.governmentType;
   const isPresidential = governmentType === "presidential";
+  // RUNTIME executive title, so a reform-installed presidency is labelled
+  // "President" exactly as the executive page labels it, instead of the
+  // compiled "Prime Minister" of the system the reform abolished.
+  const executiveTitle = identity?.executiveTitle ?? config.executiveTitle;
   // Whether this country HAS a head of state as an office at all. Distinct from
   // whether one is currently seated — the executive route returns null for both, and
   // conflating them is what produced a permanent false "Vacant".
@@ -465,6 +479,9 @@ export default function CountryOverviewClient({
     lawCount: axesData?.axes.lawCount ?? null,
     approval: leadershipData?.approval ?? null,
     activePresidentElection,
+    // Runtime identity, so the Executive row names the office the country
+    // actually has rather than the one it compiled with.
+    identity,
   });
   const advisories = buildCountryAdvisories({
     countryId,
@@ -514,7 +531,7 @@ export default function CountryOverviewClient({
             {/* Leadership and approval. Wraps on a phone so nothing is cut off. */}
             <div className="mt-5 flex flex-wrap gap-x-10 gap-y-4 border-t border-card-border px-5 py-4 sm:px-6">
               <LeaderStatItem
-                label={config.executiveTitle}
+                label={executiveTitle}
                 leader={
                   isPresidential
                     ? (leadershipData?.president ?? null)

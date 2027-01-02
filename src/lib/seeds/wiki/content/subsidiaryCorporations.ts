@@ -55,7 +55,7 @@ All parent actions need you to be the parent's CEO.
 - **Spin off a piece of your business.** Carve one sector type out of your own corporation into a new corporation that starts private and 100% owned by your corporation. All sectors of that type move with their plant capacity intact. It is a formalized subsidiary from the moment it exists. You may also transfer your unlocked technology to the new subsidiary. It pays at least the technology's research cost value out of its starting working capital, and you may add an optional premium above that. Your corporation then loses those technologies and must research and buy them again.
 - **Release.** After 24 turns you can let a subsidiary go.
 
-**No share issuance.** A formalized subsidiary cannot go public, issue new shares or sell new stock for any reason. New shares would dilute your stake and could drop you below 50%. Fund it with a capital injection instead, or release it first if it genuinely needs to raise equity.
+**No share issuance.** A formalized subsidiary cannot go public, issue new shares or sell new stock for any reason. New shares would dilute your stake and could drop you below 50%. Fund it with a capital injection instead, or release it first if it genuinely needs to raise equity. After release, if your corporation is still the only non-CEO shareholder, your CEO can approve its public listing from its Structure tab.
 
 ## Tax relief within a group
 

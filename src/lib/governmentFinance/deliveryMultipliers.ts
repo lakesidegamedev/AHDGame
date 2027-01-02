@@ -4,6 +4,7 @@ import type { StateBudget } from "@/lib/db/types/budget";
 import type { RegionalBudget } from "@/lib/db/types/regionalBudget";
 import type { LegislationType } from "@/lib/db/types/legislation";
 import { resolvePolicyOptionJurisdiction } from "@/lib/legislature/jurisdiction";
+import { isSelfSettledPortfolio } from "./departmentCatalog";
 import { withLawAdministration } from "./lawAdministrationCatalog";
 import { resolveAppropriationsStartTurn } from "@/lib/appropriations/runtimeFlag";
 import {
@@ -25,6 +26,8 @@ export interface DepartmentDeliveryMultiplierInput {
   accounts: Record<string, DepartmentAccount>;
   /** Active administered laws that must fail closed when no current program exists. */
   expectedLawIds?: ReadonlySet<string>;
+  /** Laws paid through the defence or intelligence account, which opens no program to read. */
+  selfSettledLawIds?: ReadonlySet<string>;
   /** Laws whose selected responsibility model excludes a national program. */
   nationalDeliveryExcludedLawIds?: ReadonlySet<string>;
   treasuryEffects?: NonNullable<FederalBudget["treasuryAccrual"]>["programMetricEffects"];
@@ -59,12 +62,15 @@ export function resolveDepartmentDeliveryMultipliers(
     if (!multipliers.has(programId))
       multipliers.set(programId, clampMetricEffectStrength(multiplier));
   }
+  for (const lawId of input.selfSettledLawIds ?? [])
+    if (!multipliers.has(lawId)) multipliers.set(lawId, 1);
   return multipliers;
 }
 
 interface DepartmentDeliveryExpectations {
   expectedByCountry: Map<string, Set<string>>;
   excludedByCountry: Map<string, Set<string>>;
+  selfSettledByCountry: Map<string, Set<string>>;
 }
 
 function addToCountryMap(map: Map<string, Set<string>>, countryId: string, lawId: string): void {
@@ -82,18 +88,25 @@ export function resolveDepartmentDeliveryExpectations(
   const typeById = new Map(legislationTypes.map((type) => [type._id, type]));
   const expectedByCountry = new Map<string, Set<string>>();
   const excludedByCountry = new Map<string, Set<string>>();
+  const selfSettledByCountry = new Map<string, Set<string>>();
   for (const law of activeLaws) {
     const type = typeById.get(law.legislationTypeId);
     const option = type?.policyOptions?.[law.policyOptionIndex ?? -1];
     if (!type?.administration || !option?.implementation) continue;
     const countryId = law.countryId ?? "US";
-    addToCountryMap(expectedByCountry, countryId, law.legislationTypeId);
+    addToCountryMap(
+      isSelfSettledPortfolio(countryId, type.administration.primaryPortfolioId)
+        ? selfSettledByCountry
+        : expectedByCountry,
+      countryId,
+      law.legislationTypeId
+    );
     const jurisdictionMode = resolvePolicyOptionJurisdiction(type, option, law.jurisdictionMode);
     if (jurisdictionMode === "regional_discretion") {
       addToCountryMap(excludedByCountry, countryId, law.legislationTypeId);
     }
   }
-  return { expectedByCountry, excludedByCountry };
+  return { expectedByCountry, excludedByCountry, selfSettledByCountry };
 }
 
 /** One projected budget read for every country in the outcome pass. */
@@ -177,6 +190,7 @@ export async function loadDepartmentDeliveryMultipliersByCountry(
               ? budget.treasuryAccrual.programMetricEffects
               : undefined,
           expectedLawIds: expectations.expectedByCountry.get(budget.countryId),
+          selfSettledLawIds: expectations.selfSettledByCountry.get(budget.countryId),
           nationalDeliveryExcludedLawIds: expectations.excludedByCountry.get(budget.countryId),
         }),
       ])
@@ -189,6 +203,7 @@ export async function loadDepartmentDeliveryMultipliersByCountry(
         currentTurn,
         accounts: {},
         expectedLawIds,
+        selfSettledLawIds: expectations.selfSettledByCountry.get(countryId),
         nationalDeliveryExcludedLawIds: expectations.excludedByCountry.get(countryId),
       })
     );

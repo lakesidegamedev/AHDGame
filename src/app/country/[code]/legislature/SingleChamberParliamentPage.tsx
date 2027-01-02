@@ -289,6 +289,10 @@ function LeadershipTab({
     return <p className="text-center text-body text-muted py-12">Leadership data unavailable.</p>;
   }
 
+  // A reform-installed presidency renames the head of government; a country
+  // whose system has not changed keeps its compiled Westminster title.
+  const headTitle = leaders.headOfGovernmentTitle ?? meta.headTitle;
+
   return (
     <div className="space-y-6">
       {governmentStatus === "formed" && viewerIsSittingPM && snapElectionsAllowed && (
@@ -312,7 +316,7 @@ function LeadershipTab({
       )}
       <div className="grid gap-4 sm:grid-cols-2">
         <LeaderCard
-          title={meta.headTitle}
+          title={headTitle}
           subtitle="Head of government"
           character={leaders.primeMinister}
         />
@@ -325,9 +329,19 @@ function LeadershipTab({
 
       <div className="rounded-xl border border-card-border/40 bg-card-muted/30 p-4">
         <p className="text-body-sm text-muted leading-relaxed">
-          The {meta.headTitle} is nominated by {chamberLabel} and leads the government. The{" "}
-          {meta.presidingOfficer} presides over the chamber. The Opposition Leader heads the largest
-          party not in the governing administration.
+          {headTitle !== meta.headTitle ? (
+            <>
+              The {headTitle} is elected nationwide and leads the government, nominating ministers
+              away from this chamber. The {meta.presidingOfficer} presides over {chamberLabel}, and
+              the Opposition Leader heads the largest party outside the government.
+            </>
+          ) : (
+            <>
+              The {meta.headTitle} is nominated by {chamberLabel} and leads the government. The{" "}
+              {meta.presidingOfficer} presides over the chamber. The Opposition Leader heads the
+              largest party not in the governing administration.
+            </>
+          )}
         </p>
       </div>
     </div>
@@ -401,7 +415,7 @@ export function SingleChamberParliamentPage({ countryId }: { countryId: CountryI
     totalSeats: members?.totalSeats ?? seats,
     leader: leaders?.primeMinister
       ? {
-          label: meta.headTitle,
+          label: leaders.headOfGovernmentTitle ?? meta.headTitle,
           name: leaders.primeMinister.characterName,
           id: leaders.primeMinister.characterId,
           sequentialId: leaders.primeMinister.sequentialId,

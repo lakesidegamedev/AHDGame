@@ -525,7 +525,10 @@ export async function seedPoliticalMetricsResiduals(db: Db, year: number): Promi
           (doc.values[id] ?? 0) - (points + REGIONAL_SUPPLEMENT_FACTOR * supplementPoints);
       }
       residualOps.push({
-        updateOne: { filter: { _id: doc._id }, update: { $set: { residuals, lastUpdated: now } } },
+        updateOne: {
+          filter: { _id: doc._id },
+          update: { $set: { residuals, lawCapacityBasis: 2, lastUpdated: now } },
+        },
       });
       count++;
     }

@@ -8,6 +8,7 @@ import type { State } from "@/lib/db/types/state";
 import type { CommodityPrice, GameConfig } from "@/lib/db/types";
 import type { CountryId } from "@/lib/constants/countries";
 import type { Tariff } from "@/lib/db/types/tariff";
+import { crossBorderFreightCost, type LawLevers } from "@/lib/resetLegislation/rules/lawLevers";
 import { marketAtLeast } from "@/lib/market/featureFlag";
 import {
   settleFreightNetwork,
@@ -31,6 +32,8 @@ import { deferAfterTurn } from "@/lib/turn/deferredTurnWork";
 
 export interface FreightSettlementInputs {
   electricityNetworkRead: Promise<PromiseSettledResult<ElectricityNetwork | undefined>>;
+  /** National customs and export laws, by country. Absent means neutral. */
+  lawLeversByCountry?: ReadonlyMap<string, Partial<LawLevers>>;
   config: Pick<
     GameConfig,
     | "canonicalFreightBillingEnabled"
@@ -140,7 +143,15 @@ export async function runFreightSettlementPhase(
       shippingCostMultiplier: (_country, from, to) => {
         const average =
           ((roadConditionByState.get(from) ?? 60) + (roadConditionByState.get(to) ?? 60)) / 2;
-        return Math.max(0.97, Math.min(1.03, 1 - ((average - 60) / 40) * 0.03));
+        const roads = Math.max(0.97, Math.min(1.03, 1 - ((average - 60) / 40) * 0.03));
+        return (
+          roads *
+          crossBorderFreightCost(
+            inputs.lawLeversByCountry,
+            stateToCountry.get(from),
+            stateToCountry.get(to)
+          )
+        );
       },
       tariffRatePct: (commodity, exporter, importer) => {
         const key = `${commodity}\0${exporter}\0${importer}`;

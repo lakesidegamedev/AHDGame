@@ -18,13 +18,15 @@ import {
   POLICY_PRESSURE_SCORE_POINTS,
   policyDriftFraction,
 } from "@/lib/resetMetrics/rules/policyDrift";
-import { MAX_POLICY_PRESSURE } from "@/lib/resetMetrics/rules/policyPressure";
+import { effectivePolicyPressure } from "@/lib/resetMetrics/rules/policyPressure";
 import type { LawFamilyDefinition, LegislativePosition } from "../catalog";
+import { LAW_POSITIONS, type FamilyResponseProfile } from "../rules/familyMetricEffects";
+import { LAW_LEVER_RULES, lawLeverTargets } from "../rules/lawLevers";
 
 /** Turns a law gets to show its effect: one and a half game years. */
 export const PROOF_TURNS = 72;
 /** Condition points (0 to 100 scale) each step between neighbouring levels must move. */
-export const MIN_STEP_POINTS = 1;
+export const MIN_STEP_POINTS = 1.5;
 
 const SHARE_SETTLED = policyDriftFraction(PROOF_TURNS);
 
@@ -39,26 +41,35 @@ const LAW_MOVED_METRICS: ReadonlySet<string> = new Set<string>([
   ...lawPressureFallbackIds,
 ]);
 
-const POSITIONS: readonly LegislativePosition[] = [
-  "far_left",
-  "center_left",
-  "center",
-  "center_right",
-  "far_right",
-];
-
 /**
- * Families whose levels act through a game rule instead of metric pressure.
- * Each row reads the rule the turn uses, so the proof fails if that rule stops
- * telling the levels apart.
+ * Families whose levels act through a game rule as well as, or instead of,
+ * metric pressure. Each row reads the rule the turn uses, so the proof fails if
+ * that rule stops telling the levels apart. `minStep` is the least that counts.
  */
-const DIRECT_RULES: Readonly<Record<string, (position: LegislativePosition) => number>> = {
-  L52: (position) => LABOUR_MIGRATION_RULES[position].maxPct,
+const DIRECT_RULES: Readonly<
+  Record<string, { read: (position: LegislativePosition) => number; minStep: number }>
+> = {
+  L52: { read: (position) => LABOUR_MIGRATION_RULES[position].maxPct, minStep: 0.001 },
+  L07: leverRule("L07", 0.05),
+  L48: leverRule("L48", 2),
+  L56: leverRule("L56", 0.05),
 };
+
+/** A lever setting, measured from the centre choice as if that had been the opening law. */
+function leverRule(familyId: string, minStep: number) {
+  const { lever } = LAW_LEVER_RULES[familyId]!;
+  return {
+    read: (position: LegislativePosition) =>
+      lawLeverTargets({ enacted: { [familyId]: position }, opening: { [familyId]: "center" } })[
+        lever
+      ],
+    minStep,
+  };
+}
 
 /**
  * Points each of the four steps moves the law's strongest metric. Pressure is
- * counted against the law a world opened with and then capped, so each step is
+ * counted against the law a world opened with and then tapered, so each step is
  * scored from the opening choice that hides the most of it.
  */
 export function pressureStepPoints(
@@ -70,9 +81,7 @@ export function pressureStepPoints(
     steps(
       response.map(
         (value) =>
-          Math.max(-MAX_POLICY_PRESSURE, Math.min(MAX_POLICY_PRESSURE, value - opening)) *
-          POLICY_PRESSURE_SCORE_POINTS *
-          SHARE_SETTLED
+          effectivePolicyPressure(value - opening) * POLICY_PRESSURE_SCORE_POINTS * SHARE_SETTLED
       )
     )
   );
@@ -98,15 +107,21 @@ export function lawBookStepPoints(law: PoliticalLaw): number[] {
 /** Steps that fall short, as "<law>:<from>-<to>". A family with no working lever fails whole. */
 export function unprovenFamilySteps(
   family: Pick<LawFamilyDefinition, "id" | "primaryMetricIds">,
-  response: readonly number[]
+  profile: FamilyResponseProfile | undefined
 ): string[] {
   const rule = DIRECT_RULES[family.id];
   if (rule) {
-    return steps(POSITIONS.map(rule)).flatMap((moved, i) =>
-      moved > 0 ? [] : [`${family.id}:${i}-${i + 1}`]
+    return steps(LAW_POSITIONS.map(rule.read)).flatMap((moved, i) =>
+      moved >= rule.minStep - 1e-9 ? [] : [`${family.id}:${i}-${i + 1}`]
     );
   }
-  const moved = pressureStepPoints(family.primaryMetricIds, response);
+  const candidates = [
+    pressureStepPoints(family.primaryMetricIds, profile?.primaryResponse ?? []),
+    ...Object.entries(profile?.linkedResponses ?? {}).map(([metricId, response]) =>
+      pressureStepPoints([metricId], response ?? [])
+    ),
+  ];
+  const moved = [0, 1, 2, 3].map((i) => Math.max(0, ...candidates.map((row) => row[i] ?? 0)));
   if (moved.every((points) => points === 0)) return [`${family.id}:none`];
   return shortSteps(family.id, moved);
 }
@@ -122,7 +137,7 @@ export function proposedLawProof(input: {
   response: readonly number[];
 }): { weakestStep: number; strongestStep: number; proven: 0 | 1 } {
   const moved =
-    input.response.length === POSITIONS.length
+    input.response.length === LAW_POSITIONS.length
       ? pressureStepPoints(input.metricIds, input.response)
       : [0];
   const weakestStep = Math.min(...moved);
