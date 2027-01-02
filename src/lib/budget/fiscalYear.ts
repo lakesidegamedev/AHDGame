@@ -483,7 +483,6 @@ async function processFiscalYearWork(
               sourcedAgg
                 ? {
                     tariffPaidAnchor: sourcedAgg.tariffPaid,
-                    importValueAnchor: sourcedAgg.importValue,
                   }
                 : undefined
             );

@@ -46,7 +46,7 @@ const UK_RATES = {
   salesTax: 0,
 };
 
-describe("money wiring (interstate-logistics plan step 5, phase B): tariff flow netting", () => {
+describe("money wiring: national tariff income with sourced imports", () => {
   let db: MockDb;
   beforeEach(() => {
     db = createMockDb();
@@ -103,95 +103,53 @@ describe("money wiring (interstate-logistics plan step 5, phase B): tariff flow 
     expect(revenue.tariffs).toBeCloseTo(0.02 * UK_GDP, 6);
   });
 
-  it("sourcedImports provided with no fx map: fx rate falls back to 1.0 (anchor treated as local)", async () => {
+  const revenueWith = (sourced: { tariffPaidAnchor: number }, fx?: ReadonlyMap<string, number>) => {
     wire(ukBudget());
-    // 1 unit/turn of anchor tariff+import value, annualized by TURNS_PER_YEAR, fx 1.0.
-    const revenue = await calculateFederalRevenue(
+    return calculateFederalRevenue(
       db as unknown as Db,
       UK_RATES,
       "UK",
       undefined,
       undefined,
       undefined,
-      undefined,
-      { tariffPaidAnchor: 100, importValueAnchor: 1000 }
+      fx as never,
+      sourced
     );
-    const annualizedImportValueLocal = 1000 * TURNS_PER_YEAR; // fx 1.0
-    const annualizedTariffLocal = 100 * TURNS_PER_YEAR; // fx 1.0
-    const nettedProxyBase = Math.max(0, 0.2 * UK_GDP - annualizedImportValueLocal);
-    const expectedTariffs = nettedProxyBase * (10 / 100) + annualizedTariffLocal;
-    expect(revenue.tariffs).toBeCloseTo(expectedTariffs, 6);
+  };
+  const ESTIMATE_DUTY = 0.02 * UK_GDP;
+
+  it("keeps the national rate's income when sourced goods paid no duty", async () => {
+    const revenue = await revenueWith({ tariffPaidAnchor: 0 });
+    expect(revenue.tariffs).toBeCloseTo(ESTIMATE_DUTY, 6);
   });
 
-  it("nets the proxy against a real fx-converted, annualized sourced flow", async () => {
+  it("reads the same with and without the sourced flow, so the income cannot flip", async () => {
     wire(ukBudget());
-    const fxRate = 0.8; // 1 anchor (₳) = 0.8 GBP
-    const fxByCurrency = new Map([["GBP", fxRate]]) as ReadonlyMap<string, number>;
-    // 10_000 ₳/turn import value, 500 ₳/turn tariff paid.
-    const tariffPaidAnchor = 500;
-    const importValueAnchor = 10_000;
-    const revenue = await calculateFederalRevenue(
-      db as unknown as Db,
-      UK_RATES,
-      "UK",
-      undefined,
-      undefined,
-      undefined,
-      fxByCurrency as never,
-      { tariffPaidAnchor, importValueAnchor }
-    );
-    const annualizedImportValueLocal = importValueAnchor * TURNS_PER_YEAR * fxRate;
-    const annualizedTariffLocal = tariffPaidAnchor * TURNS_PER_YEAR * fxRate;
-    const proxyBase = 0.2 * UK_GDP;
-    const nettedProxyBase = Math.max(0, proxyBase - annualizedImportValueLocal);
-    const expectedTariffs = nettedProxyBase * (10 / 100) + annualizedTariffLocal;
-    expect(revenue.tariffs).toBeCloseTo(expectedTariffs, 3);
+    const without = await calculateFederalRevenue(db as unknown as Db, UK_RATES, "UK");
+    const revenue = await revenueWith({ tariffPaidAnchor: 0 });
+    expect(revenue.tariffs).toBe(without.tariffs);
+    expect(revenue.total).toBe(without.total);
   });
 
-  it("clamps at zero when the annualized sourced import value exceeds the GDP proxy base", async () => {
-    wire(ukBudget());
-    const fxRate = 1.0;
-    const fxByCurrency = new Map([["GBP", fxRate]]) as ReadonlyMap<string, number>;
-    // Deliberately huge anchor import value so annualized-local blows past the
-    // 0.2 * UK_GDP proxy base — the max(0, ...) clamp must hold, and the
-    // sourced tariff revenue must still show up on top of the clamped-zero base.
-    const importValueAnchor = (0.2 * UK_GDP) / TURNS_PER_YEAR + 1_000_000_000;
-    const tariffPaidAnchor = 777;
-    const revenue = await calculateFederalRevenue(
-      db as unknown as Db,
-      UK_RATES,
-      "UK",
-      undefined,
-      undefined,
-      undefined,
-      fxByCurrency as never,
-      { tariffPaidAnchor, importValueAnchor }
-    );
-    const annualizedTariffLocal = tariffPaidAnchor * TURNS_PER_YEAR * fxRate;
-    // Clamped base is 0, so tariffs = 0 * rate + annualizedTariffLocal.
-    expect(revenue.tariffs).toBeCloseTo(annualizedTariffLocal, 6);
+  it("does not add a small real duty on top of the estimate that already covers it", async () => {
+    const revenue = await revenueWith({ tariffPaidAnchor: 777 });
+    expect(revenue.tariffs).toBeCloseTo(ESTIMATE_DUTY, 6);
   });
 
-  it("uses the country's own currency fx rate, not another country's entry in the map", async () => {
-    wire(ukBudget());
-    // Map has a USD entry but no GBP entry -> UK's fx lookup misses -> falls
-    // back to 1.0, NOT to the USD rate.
-    const fxByCurrency = new Map([["USD", 5.0]]) as ReadonlyMap<string, number>;
-    const revenue = await calculateFederalRevenue(
-      db as unknown as Db,
-      UK_RATES,
-      "UK",
-      undefined,
-      undefined,
-      undefined,
-      fxByCurrency as never,
-      { tariffPaidAnchor: 100, importValueAnchor: 1000 }
-    );
-    const annualizedImportValueLocal = 1000 * TURNS_PER_YEAR * 1.0;
-    const annualizedTariffLocal = 100 * TURNS_PER_YEAR * 1.0;
-    const nettedProxyBase = Math.max(0, 0.2 * UK_GDP - annualizedImportValueLocal);
-    const expectedTariffs = nettedProxyBase * (10 / 100) + annualizedTariffLocal;
-    expect(revenue.tariffs).toBeCloseTo(expectedTariffs, 6);
+  it("books the real duty, in local currency, once it is larger than the estimate", async () => {
+    const tariffPaidAnchor = (2 * ESTIMATE_DUTY) / TURNS_PER_YEAR;
+    const fx = new Map([
+      ["GBP", 0.8],
+      ["USD", 5.0],
+    ]);
+    const revenue = await revenueWith({ tariffPaidAnchor }, fx);
+    expect(revenue.tariffs).toBeCloseTo(2 * ESTIMATE_DUTY * 0.8, 3);
+  });
+
+  it("treats the anchor as local when the country's own rate is missing", async () => {
+    const tariffPaidAnchor = (2 * ESTIMATE_DUTY) / TURNS_PER_YEAR;
+    const revenue = await revenueWith({ tariffPaidAnchor }, new Map([["USD", 5.0]]));
+    expect(revenue.tariffs).toBeCloseTo(2 * ESTIMATE_DUTY, 3);
   });
 });
 

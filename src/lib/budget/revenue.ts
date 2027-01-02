@@ -259,11 +259,9 @@ export async function calculateFederalRevenue(
   // sourcing-pass import aggregate for this budget's country, anchor
   // currency, ONE TURN's worth (straight off `SourcingNetworkDoc.
   // importAggregates[countryId]` - see `loadLatestSourcedImportAggregates`).
-  // Undefined ⇒ byte-identical to pre-wiring behavior (GDP-proxy tariffs
-  // only). When provided, tariffs are netted against the GDP proxy so the
-  // real sourced flow isn't double counted (the sourced imports are already
-  // inside `bases.importValue`'s GDP estimate) - see the netting block below.
-  sourcedImports?: { tariffPaidAnchor: number; importValueAnchor: number }
+  // Omitted: tariffs are the national rate on the GDP import estimate. Given:
+  // the larger of that estimate and the duty sourcing really collected.
+  sourcedImports?: { tariffPaidAnchor: number }
 ): Promise<FederalBudget["revenue"]> {
   const normalizedTaxRates = normalizeFederalTaxRates(taxRates) ?? {
     incomeTax: 0,
@@ -345,32 +343,18 @@ export async function calculateFederalRevenue(
   const foreignCorporateTax =
     bases.foreignCorporateProfits * (normalizedTaxRates.foreignCorporateTax / 100);
   const payrollTax = bases.wagesAndSalaries * (normalizedTaxRates.payrollTax / 100);
-  // Money wiring (phase B): with no sourced flow (flag off or a country the
-  // sourcing pass hasn't touched this turn), this is byte-identical to the
-  // old GDP-proxy line. With a sourced flow, we net the proxy against the
-  // real (annualized, fx-converted) sourced import value before applying the
-  // rate, then add the sourcing pass's own real tariff take on top - the
-  // sourced units are already inside `bases.importValue`'s GDP estimate, so
-  // booking the sourced tariff revenue WITHOUT netting the base would double
-  // count that slice of trade. `TURNS_PER_YEAR` annualizes the one-turn
-  // sourcing aggregate up to the same annual cadence `bases.importValue`
-  // already carries; the fx rate converts anchor (₳) to this country's local
-  // currency, matching every other amount in this file (local = anchor ×
-  // rate, the convention used by `anchorToCorpCapital`).
-  let tariffs: number;
+  // The national rate on the GDP import estimate already covers every import,
+  // sourced goods included, so the duty sourcing really collected replaces that
+  // estimate only once it is larger. Goods a tariff policy lets in free must not
+  // erase what the national rate raises.
+  const importEstimateDuty = bases.importValue * (normalizedTaxRates.tariffs / 100);
+  let tariffs = importEstimateDuty;
   if (sourcedImports) {
     const fxCode = (federalBudget?.currencyCode ??
       COUNTRY_CONFIGS[netTariffCountryId]?.currencyCode) as CurrencyCode | undefined;
     const fxRate = (fxCode && hoistedFxByCurrency?.get(fxCode)) || 1.0;
-    const annualizedSourcedImportValueLocal =
-      sourcedImports.importValueAnchor * TURNS_PER_YEAR * fxRate;
-    const annualizedSourcedTariffRevenueLocal =
-      sourcedImports.tariffPaidAnchor * TURNS_PER_YEAR * fxRate;
-    const nettedProxyBase = Math.max(0, bases.importValue - annualizedSourcedImportValueLocal);
-    tariffs =
-      nettedProxyBase * (normalizedTaxRates.tariffs / 100) + annualizedSourcedTariffRevenueLocal;
-  } else {
-    tariffs = bases.importValue * (normalizedTaxRates.tariffs / 100);
+    const sourcedDutyLocal = sourcedImports.tariffPaidAnchor * TURNS_PER_YEAR * fxRate;
+    tariffs = Math.max(importEstimateDuty, sourcedDutyLocal);
   }
   const salesTax = bases.taxableSales * (normalizedTaxRates.salesTax / 100);
   const budgetCountryId = netTariffCountryId;
@@ -700,9 +684,7 @@ async function refreshNationalBudgetRevenueScoped(db: Db, budgetIds?: string[]):
         plantsContext,
         eraContext ?? undefined,
         fxByCurrency,
-        sourcedAgg
-          ? { tariffPaidAnchor: sourcedAgg.tariffPaid, importValueAnchor: sourcedAgg.importValue }
-          : undefined
+        sourcedAgg ? { tariffPaidAnchor: sourcedAgg.tariffPaid } : undefined
       );
       // Recalculate spending to include current enacted laws and debt interest
       const debtService = sovereignStockAnnualService({

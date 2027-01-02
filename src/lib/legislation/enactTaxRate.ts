@@ -107,7 +107,7 @@ async function applyTaxRateChange(
     // change bill is a rare event, not a per-turn hot loop, so a direct read
     // here is cheap. Only the tariffs base has a sourced-flow counterpart -
     // netting is a no-op (sourcedImports stays undefined) for every other tax.
-    let sourcedImports: { tariffPaidAnchor: number; importValueAnchor: number } | undefined;
+    let sourcedImports: { tariffPaidAnchor: number } | undefined;
     if (taxType === "tariffs") {
       const moneyWiringConfig = await gameConfigCollection(db).findOne(
         { _id: "default" },
@@ -120,7 +120,7 @@ async function applyTaxRateChange(
         );
         const agg = sourcedByCountry.get(countryId);
         if (agg) {
-          sourcedImports = { tariffPaidAnchor: agg.tariffPaid, importValueAnchor: agg.importValue };
+          sourcedImports = { tariffPaidAnchor: agg.tariffPaid };
         }
       }
     }
