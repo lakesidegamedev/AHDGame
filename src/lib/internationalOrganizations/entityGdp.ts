@@ -40,7 +40,10 @@ export async function loadGdpUsdMillionsByEntity(
   const macros = await (
     await getMacroCountriesCollection(db)
   )
-    .find({ entityId: { $in: [...entityIds] }, ...ACTIVE_MACRO_COUNTRY_FILTER })
+    .find(
+      { entityId: { $in: [...entityIds] }, ...ACTIVE_MACRO_COUNTRY_FILTER },
+      { projection: { _id: 0, entityId: 1, sectors: 1, retiredAt: 1 } }
+    )
     .toArray();
   for (const macro of macros) {
     // Retired dependency representations stay for history but no longer price.
