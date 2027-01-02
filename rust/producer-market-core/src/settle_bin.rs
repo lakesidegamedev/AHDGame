@@ -1919,14 +1919,49 @@ impl BinMarket {
                 self.has_credit[i] = true;
             }
         }
-        for (levels, active) in self.lane_levels.iter_mut().zip(&mut self.active_levels) {
+        let reset_lane = |levels: &mut Vec<PoolLevel>, active: &mut ActiveLevels, open: &[f64]| {
             for (index, level) in levels.iter_mut().enumerate() {
-                level.pool.reset(&self.offer_avail_open);
+                level.pool.reset(open);
                 active.set(index, level.pool.total > 0.0);
                 level.accrued_sold.clear();
                 level.accrued_dirty = false;
                 level.country_shares = None;
             }
+        };
+        #[cfg(feature = "parallel")]
+        let parallel_reset =
+            self.lane_levels.len() >= 2 && crate::pool().current_num_threads() > 1 && {
+                let mut dirty_levels = 0usize;
+                'scan: for levels in &self.lane_levels {
+                    for level in levels {
+                        if level.pool.dirty {
+                            dirty_levels += 1;
+                            if dirty_levels >= 64 {
+                                break 'scan;
+                            }
+                        }
+                    }
+                }
+                dirty_levels >= 64
+            };
+        #[cfg(feature = "parallel")]
+        if parallel_reset {
+            use rayon::prelude::*;
+            let open = &self.offer_avail_open;
+            crate::pool().install(|| {
+                self.lane_levels
+                    .par_iter_mut()
+                    .zip(self.active_levels.par_iter_mut())
+                    .for_each(|(levels, active)| reset_lane(levels, active, open));
+            });
+        } else {
+            for (levels, active) in self.lane_levels.iter_mut().zip(&mut self.active_levels) {
+                reset_lane(levels, active, &self.offer_avail_open);
+            }
+        }
+        #[cfg(not(feature = "parallel"))]
+        for (levels, active) in self.lane_levels.iter_mut().zip(&mut self.active_levels) {
+            reset_lane(levels, active, &self.offer_avail_open);
         }
         self.offer_int_deliv.fill(0.0);
         self.offer_int_val.fill(f64::NAN);
@@ -1965,23 +2000,52 @@ impl BinMarket {
         self.pooled_routes.clear();
         self.pooled_delivery_pending = false;
         self.compact_fallback = false;
-        self.flow_summary = if self.track_flows && !self.omit_fills && self.kind_count > 0 {
-            Some(FlowSummary {
-                sold_by_kind: vec![0.0; self.num_offers * self.kind_count],
-                sale_units: vec![0.0; self.num_offers],
-                sale_amount: vec![0.0; self.num_offers],
-                order_amount: vec![0.0; self.num_orders],
-                cross: IndexMap::new(),
-                last_cross: None,
-                last_amount: 0.0,
-                cross_buyer: None,
-                cross_slots: vec![(usize::MAX, 0); self.across_country_count.min(1024)],
-                cross_generation: 0,
-                last_seller: NONE,
-            })
+        if self.track_flows && !self.omit_fills && self.kind_count > 0 {
+            let sold_len = self.num_offers * self.kind_count;
+            let cross_slots_len = self.across_country_count.min(1024);
+            if let Some(summary) = &mut self.flow_summary {
+                let reset_f64 = |buf: &mut Vec<f64>, len: usize| {
+                    if buf.len() == len {
+                        buf.fill(0.0);
+                    } else {
+                        buf.clear();
+                        buf.resize(len, 0.0);
+                    }
+                };
+                reset_f64(&mut summary.sold_by_kind, sold_len);
+                reset_f64(&mut summary.sale_units, self.num_offers);
+                reset_f64(&mut summary.sale_amount, self.num_offers);
+                reset_f64(&mut summary.order_amount, self.num_orders);
+                summary.cross.clear();
+                summary.last_cross = None;
+                summary.last_amount = 0.0;
+                summary.cross_buyer = None;
+                if summary.cross_slots.len() == cross_slots_len {
+                    summary.cross_slots.fill((usize::MAX, 0));
+                } else {
+                    summary.cross_slots.clear();
+                    summary.cross_slots.resize(cross_slots_len, (usize::MAX, 0));
+                }
+                summary.cross_generation = 0;
+                summary.last_seller = NONE;
+            } else {
+                self.flow_summary = Some(FlowSummary {
+                    sold_by_kind: vec![0.0; sold_len],
+                    sale_units: vec![0.0; self.num_offers],
+                    sale_amount: vec![0.0; self.num_offers],
+                    order_amount: vec![0.0; self.num_orders],
+                    cross: IndexMap::new(),
+                    last_cross: None,
+                    last_amount: 0.0,
+                    cross_buyer: None,
+                    cross_slots: vec![(usize::MAX, 0); cross_slots_len],
+                    cross_generation: 0,
+                    last_seller: NONE,
+                });
+            }
         } else {
-            None
-        };
+            self.flow_summary = None;
+        }
         for row in &mut self.contract_pair_rows {
             row.units = 0.0;
         }
@@ -5500,17 +5564,18 @@ impl BinMarket {
             }};
         }
 
-        // A connected market shares accounts, supply or spending limits across
-        // lanes. Clearing directly avoids building speculative plans, checking
-        // their budgets and replaying trades on each pass. Independent regions
-        // still use parallel dispatch. Topology construction stays parallel.
+        // Keep opening region pre-planning gated on independent regions.
+        // fair_wave checks lane, group, budget and own-offer disjointness,
+        // so connected markets can still clear same-priority waves in parallel.
         #[cfg(feature = "parallel")]
-        let parallel = crate::pool().current_num_threads() > 1
-            && regions.is_none_or(|regions| regions.has_independent_regions());
+        let parallel_waves = crate::pool().current_num_threads() > 1;
         #[cfg(all(test, feature = "parallel"))]
-        let parallel = parallel && !scratch.sequential_clearing;
+        let parallel_waves = parallel_waves && !scratch.sequential_clearing;
         #[cfg(feature = "parallel")]
-        let mut region_plans = if parallel && hits.is_none() {
+        let parallel_regions =
+            parallel_waves && regions.is_none_or(|regions| regions.has_independent_regions());
+        #[cfg(feature = "parallel")]
+        let mut region_plans = if parallel_regions && hits.is_none() {
             self.plan_region_heads(sorted_orders, topology)
         } else {
             FxHashMap::default()
@@ -5625,7 +5690,7 @@ impl BinMarket {
                 }
             } else {
                 #[cfg(feature = "parallel")]
-                if parallel
+                if parallel_waves
                     && !cached_order(oi)
                     && order_fair_group[oi] != NONE
                     && !region_plans.contains_key(&order_fair_group[oi])
@@ -5658,7 +5723,7 @@ impl BinMarket {
             while index < deferred.len() {
                 let order_idx = deferred[index];
                 #[cfg(feature = "parallel")]
-                if parallel
+                if parallel_waves
                     && !cached_order(order_idx as usize)
                     && order_fair_group[order_idx as usize] != NONE
                     && !region_plans.contains_key(&order_fair_group[order_idx as usize])
@@ -8856,12 +8921,22 @@ mod prepared_tests {
 
     #[cfg(feature = "parallel")]
     #[test]
-    fn shared_seller_clears_connected_lanes_without_speculative_plans() {
+    fn shared_seller_runs_fair_waves_without_region_heads_and_matches_serial_bits() {
         let (indices, values) = fair_regions(false, true);
         let mut prepared = PreparedBinMarketCore::new(&indices, &values).unwrap();
         assert_eq!(prepared.topology.lane_regions.as_ref().unwrap().count(), 1);
         let mut serial = PreparedBinMarketCore::new(&indices, &values).unwrap();
         serial.scratch.sequential_clearing = true;
+        let kinds = [0; 12];
+        for market in [&mut prepared, &mut serial] {
+            market.set_trade_flow_kinds(&kinds, 1).unwrap();
+            market.set_contract_pairs(&[3, 0, 0, NONE]).unwrap();
+        }
+        let flags = HF_HAS_DEMAND_CURVE
+            | HF_DEFER_WHOLE_ON_OVERDRAFT
+            | HF_TRACK_COUNTRY_BOOKS
+            | HF_TRACK_TRADE_FLOWS
+            | HF_TRACK_INTERNAL_DELIV;
         for market in [&mut prepared, &mut serial] {
             market.set_flags(HF_OMIT_RECEIPT_FILLS | HF_SKIP_PRICES, false);
             market.settle_planning().unwrap();
@@ -8870,11 +8945,26 @@ mod prepared_tests {
         }
         assert_market_bits(&prepared, &serial);
         assert!(prepared.market.trade_count > 0);
-        assert_eq!(
-            prepared.settle_full(0).unwrap(),
-            serial.settle_full(0).unwrap()
-        );
-        assert_eq!(prepared.scratch.fair_wave_jobs, 0);
+        // Run twice to also verify reused flow_summary buffers match serial output.
+        for _ in 0..2 {
+            assert_eq!(
+                prepared.settle_full(flags).unwrap(),
+                serial.settle_full(flags).unwrap()
+            );
+            assert_market_bits(&prepared, &serial);
+            assert_eq!(
+                prepared.trade_flow_summary(&kinds, 1).unwrap(),
+                serial.trade_flow_summary(&kinds, 1).unwrap()
+            );
+            assert_eq!(prepared.contract_pair_flows(), serial.contract_pair_flows());
+            prepared.patch_offers(&[0], &[4.75]).unwrap();
+            serial.patch_offers(&[0], &[4.75]).unwrap();
+        }
+        if crate::pool().current_num_threads() > 1 {
+            assert!(prepared.scratch.fair_wave_jobs > 0);
+        } else {
+            assert_eq!(prepared.scratch.fair_wave_jobs, 0);
+        }
         assert_eq!(prepared.scratch.region_jobs, 0);
     }
 
