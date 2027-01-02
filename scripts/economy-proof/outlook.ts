@@ -12,6 +12,7 @@ import path from "node:path";
 import { deserialize, serialize } from "node:v8";
 import { z } from "zod";
 import { quantile } from "@/lib/econometrics/rules/statistics";
+import { callsOf, markCalled, type Called, type CalledScore } from "./rules/calledRules";
 import {
   AHEAD,
   AIM,
@@ -289,7 +290,45 @@ async function outlookOf(name: string, now: string): Promise<Outlook> {
   const partial = `${file}.${randomUUID()}`;
   writeFileSync(partial, serialize({ edition: now, outlook }));
   renameSync(partial, file);
+  keepCalls(outlook);
   return outlook;
+}
+
+/** The first forecast from a turn is the one that counts, so it is never written over. */
+function keepCalls({ name, scale, last, tracks, distances }: Outlook): void {
+  const calls = callsOf(
+    tracks,
+    distances.map((one) => ({ ...one, earned: earned(one) }))
+  );
+  const file = path.join(folder("called"), `${String(last).padStart(6, "0")}-${name}.json`);
+  if (calls.length === 0 || existsSync(file)) return;
+  const called: Called = {
+    figure: name,
+    scale,
+    turn: last,
+    madeAt: new Date().toISOString(),
+    calls,
+  };
+  const partial = `${file}.${randomUUID()}.partial`;
+  writeFileSync(partial, JSON.stringify(called));
+  renameSync(partial, file);
+}
+
+/** How the forecasts kept from earlier turns came out. */
+export function markCalls(outlooks: readonly Outlook[]): Map<string, CalledScore[]> {
+  const home = folder("called");
+  const kept = readdirSync(home)
+    .filter((file) => file.endsWith(".json"))
+    .map((file) => JSON.parse(readFileSync(path.join(home, file), "utf8")) as Called);
+  return new Map(
+    outlooks.map(({ name, tracks }) => [
+      name,
+      markCalled(
+        kept.filter((one) => one.figure === name),
+        tracks
+      ),
+    ])
+  );
 }
 
 /** Each one starts its own query, so they go a few at a time. */

@@ -94,6 +94,10 @@ the same party wins again.
 plainest guess: nothing changes. It counts as better only with five starting turns that
 share no turns. With fewer, the long view calls it early signs.
 
+Those are replays, and a method can be tuned to the history it is replayed on. So each long view
+is also kept the first time it is made from a turn, never changed, and marked once its turns
+are over. The scoreboard lists these as `calledInAdvance`.
+
 **Worlds that are over.** Put the tables of an older world in
 `~/.cache/ahd-economy-proof/past/<name>/data`, made by pointing `economy:data` at its
 database with `ECONOMY_PROOF_HOME` set. Races there teach the election forecast how votes

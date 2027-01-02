@@ -2,7 +2,7 @@
 import { markedChanges } from "./changeRecord";
 import { keptTurns } from "./keptWorlds";
 import { futureMarks, libraryOf, readSeatRules, replayFutures } from "./futures";
-import { FIGURES, readOutlooks, simulatedMarks } from "./outlook";
+import { FIGURES, markCalls, readOutlooks, simulatedMarks } from "./outlook";
 import { markPaths } from "./pricePath";
 import { readPastRaces, readRaces } from "./races";
 import { scoreForecasts, type Score } from "./rules/scoreboardRules";
@@ -39,6 +39,7 @@ export async function scoreboard() {
     miss: mark.miss,
     still: mark.noChange,
   }));
+  const called = markCalls(outlooks);
   return {
     howToRead:
       "missAgainstNoChange below 1 is better than guessing that nothing changes. Separate starts share no turns, and five are needed for 'beats no change'. Early signs means it did better, but from fewer.",
@@ -59,7 +60,7 @@ export async function scoreboard() {
       })),
     },
     economyAhead: {
-      what: "economy_long_view, by figure",
+      what: "economy_long_view, by figure. scores replay the method from past turns. calledInAdvance marks forecasts kept from the day they were made, which is the fairer test, and is empty until their turns are over",
       figures: outlooks.map(({ name, last, distances }) => ({
         figure: name,
         upToTurn: last,
@@ -71,6 +72,10 @@ export async function scoreboard() {
           separateStarts: score.separate,
           rangeHeld: short(score.inside),
           missInEarlierWorlds: earlier.map(short),
+        })),
+        calledInAdvance: lines(called.get(name) ?? []).map((line, index) => ({
+          ...line,
+          rangeHeld: short(called.get(name)![index].inside),
         })),
       })),
     },
