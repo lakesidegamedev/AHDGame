@@ -32,11 +32,8 @@ pub fn shortage_ask(one: &Shortage) -> f64 {
     }
     let step = one.most_step.min(MOST_STEP_EVER).min(SHORTAGE_GAIN * (one.pressure - 1.0));
     let from = own.unwrap_or(cleared);
-    let ceiling = if one.reference > 0.0 {
-        one.reference * one.most_multiple
-    } else {
-        f64::INFINITY
-    };
+    let ceiling =
+        if one.reference > 0.0 { one.reference * one.most_multiple } else { f64::INFINITY };
     if from >= ceiling {
         from
     } else {
@@ -247,11 +244,8 @@ pub fn planned_run(one: &Receipt, pressure: f64, cover: f64) -> f64 {
     } else if share >= SOLD_OUT {
         (base + 0.15).max(base * shortage_growth(pressure))
     } else {
-        let stopped = if one.cut && base * one.full > one.produced {
-            base * one.full * share
-        } else {
-            0.0
-        };
+        let stopped =
+            if one.cut && base * one.full > one.produced { base * one.full * share } else { 0.0 };
         (one.sold.max(stopped) - held) / one.full
     }
     .clamp(FLOOR, 1.0);
@@ -283,12 +277,9 @@ pub fn paced(next: f64, one: &Receipt, drop: f64) -> f64 {
 /// A seller draws in proportion to its weight until its stock runs out.
 pub fn share_out(wanted: f64, remaining: &[f64], weights: &[f64]) -> Vec<f64> {
     let mut units = vec![0.0; remaining.len()];
-    let mut order: Vec<usize> = (0..remaining.len())
-        .filter(|i| remaining[*i] > 0.0 && weights[*i] > 0.0)
-        .collect();
-    order.sort_by(|a, b| {
-        (remaining[*a] / weights[*a]).total_cmp(&(remaining[*b] / weights[*b]))
-    });
+    let mut order: Vec<usize> =
+        (0..remaining.len()).filter(|i| remaining[*i] > 0.0 && weights[*i] > 0.0).collect();
+    order.sort_by(|a, b| (remaining[*a] / weights[*a]).total_cmp(&(remaining[*b] / weights[*b])));
     let mut left = wanted;
     let mut open: f64 = order.iter().map(|i| weights[*i]).sum();
     for (n, &i) in order.iter().enumerate() {

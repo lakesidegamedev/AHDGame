@@ -89,6 +89,11 @@ export function modelInputOf(
     const last = settled.get(plan.id);
     if (!last) return [];
     const country = plants[plan.id]?.countryId ?? saved.countries?.[plan.id] ?? "";
+    // A run cut by short inputs reports its plan after some of the cut. Wages are billed for
+    // the share of the whole plan that was made, so that share gives the plan back.
+    const planned = last.billedRunShare
+      ? last.producedUnits / last.billedRunShare
+      : (last.plannedUnits ?? last.producedUnits);
     const outputs = plan.outputs.map((output) => {
       const key = laneKeyOf(output.commodity, output.book);
       const at = lane(key);
@@ -142,7 +147,7 @@ export function modelInputOf(
         country,
         company: company(plan.accountId),
         active: last.activeUnits,
-        planned: last.plannedUnits ?? last.producedUnits,
+        planned,
         run: last.plannedRunShare ?? 0,
         steady: Boolean(plan.store || plan.runFullToStockpile),
         glut_turns: last.priorGlutTurns ?? 0,
@@ -169,7 +174,7 @@ export function modelInputOf(
           highest: row.maximumUnitPrice,
           ...supplied(
             last.inputReceipts?.find((one) => one.commodity === row.commodity),
-            last.producedUnits / (last.plannedUnits || last.producedUnits || 1)
+            last.producedUnits / (planned || 1)
           ),
         })),
         outputs,

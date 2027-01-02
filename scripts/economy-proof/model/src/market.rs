@@ -2,6 +2,7 @@
 //! amount, buyers split between them by price. No plant is matched with another plant.
 use crate::rules::*;
 use serde::Deserialize;
+use std::collections::HashMap;
 
 #[derive(Deserialize, Clone)]
 pub struct World {
@@ -73,6 +74,8 @@ pub struct Output {
 
 #[derive(Deserialize, Clone)]
 pub struct Plant {
+    pub sector: String,
+    pub country: String,
     pub company: usize,
     pub active: f64,
     pub planned: f64,
@@ -156,7 +159,8 @@ pub struct Economy {
     pub world: World,
     fixed: Fixed,
     receipts: Vec<Receipt>,
-    /// Wages and running site costs for each unit planned.
+    /// Wages and running site costs for each unit made. The game bills a run cut by short
+    /// inputs only for what it made.
     labour_each: Vec<f64>,
     site_each: Vec<f64>,
     step: usize,
@@ -185,7 +189,9 @@ fn costs_of(plant: &Plant, lanes: &[Lane], share: impl Fn(&Input) -> f64) -> f64
         .iter()
         .map(|row| {
             let price = lanes[row.lane].clearing;
-            share(row) * row.per_output * if price > 0.0 { price.min(row.highest) } else { row.highest }
+            share(row)
+                * row.per_output
+                * if price > 0.0 { price.min(row.highest) } else { row.highest }
         })
         .sum()
 }
@@ -237,6 +243,13 @@ impl Economy {
         let mut receipts = Vec::with_capacity(world.plants.len());
         let (mut labour_each, mut site_each, mut made) = (vec![], vec![], vec![]);
         let mut wages = 0.0;
+        let mut kinds: HashMap<(&str, &str), [f64; 3]> = HashMap::new();
+        for plant in world.plants.iter().filter(|plant| plant.produced > 0.0) {
+            let sums = kinds.entry((&plant.sector, &plant.country)).or_default();
+            sums[0] += plant.produced;
+            sums[1] += plant.labour;
+            sums[2] += (plant.site - plant.idle).max(0.0);
+        }
         for plant in &world.plants {
             let full = if plant.run > 0.0 && plant.planned > 0.0 {
                 plant.planned / plant.run
@@ -249,11 +262,23 @@ impl Economy {
             for row in &plant.outputs {
                 supply[row.lane] += row.offered;
             }
-            // A plant that planned nothing says nothing about what a unit costs.
-            let each = |bill: f64| if plant.planned > 0.0 { bill / plant.planned } else { 0.0 };
-            labour_each.push(each(plant.labour));
-            site_each.push(each((plant.site - plant.idle).max(0.0)));
-            made.push(if plant.planned > 0.0 { (plant.produced / plant.planned).min(1.0) } else { 1.0 });
+            // A plant that made nothing says nothing about what a unit costs, so it is taken to
+            // pay what its kind pays in its country.
+            let kind = kinds.get(&(plant.sector.as_str(), plant.country.as_str()));
+            let each = |bill: f64, usual: usize| {
+                if plant.produced > 0.0 {
+                    bill / plant.produced
+                } else {
+                    kind.map_or(0.0, |sums| sums[usual] / sums[0])
+                }
+            };
+            labour_each.push(each(plant.labour, 1));
+            site_each.push(each((plant.site - plant.idle).max(0.0), 2));
+            made.push(if plant.planned > 0.0 {
+                (plant.produced / plant.planned).min(1.0)
+            } else {
+                1.0
+            });
             wages += plant.labour;
             receipts.push(Receipt {
                 full,
@@ -294,7 +319,11 @@ impl Economy {
             .map(|(at, lane)| {
                 let asked = lane.home + lane.plants + lane.builders + lane.other;
                 let most = asked.min(supply[at]);
-                if most > 0.0 { (lane.delivered / most).min(1.0) } else { 1.0 }
+                if most > 0.0 {
+                    (lane.delivered / most).min(1.0)
+                } else {
+                    1.0
+                }
             })
             .collect();
         let ordered = lanes
@@ -320,8 +349,13 @@ impl Economy {
             .iter()
             .zip(&made)
             .map(|(plant, made)| {
-                let run = make_do(plant.inputs.iter().map(|row| (row.per_output * row.highest, row.got)));
-                if run > 0.0 { (made / run).min(1.0) } else { 1.0 }
+                let run =
+                    make_do(plant.inputs.iter().map(|row| (row.per_output * row.highest, row.got)));
+                if run > 0.0 {
+                    (made / run).min(1.0)
+                } else {
+                    1.0
+                }
             })
             .collect();
         let mut missed = vec![0.0; lanes.len()];
@@ -367,7 +401,7 @@ impl Economy {
             standing: world
                 .plants
                 .iter()
-                .map(|plant| if plant.planned > 0.0 { 0.0 } else { plant.labour })
+                .map(|plant| if plant.produced > 0.0 { 0.0 } else { plant.labour })
                 .collect(),
         };
         Self { world, fixed, receipts, labour_each, site_each, step: 0 }
@@ -415,16 +449,22 @@ impl Economy {
     }
 
     /// What a seller brings to market before it has looked at anyone else.
-    fn terms(&self, i: usize, o: usize, offered: f64, planned: f64) -> Terms {
+    fn terms(&self, i: usize, o: usize, offered: f64, made: f64) -> Terms {
         let world = &self.world;
         let (plant, row) = (&world.plants[i], &world.plants[i].outputs[o]);
         let lane = &world.lanes[row.lane];
         let value: f64 = plant.outputs.iter().map(|one| one.per_output * one.reference).sum();
         let weight = if value > 0.0 { row.per_output * row.reference / value } else { 0.0 };
-        let each = |costs: f64| if row.per_output > 0.0 { costs * weight / row.per_output } else { 0.0 };
+        let each = |costs: f64| {
+            if row.per_output > 0.0 {
+                costs * weight / row.per_output
+            } else {
+                0.0
+            }
+        };
         let costs = unit_costs(plant, &world.lanes);
         let (variable, cash) = (each(costs), each(cash_costs(plant, &world.lanes)));
-        let fixed = ((self.labour_each[i] + self.site_each[i]) * planned + plant.idle) * weight;
+        let fixed = ((self.labour_each[i] + self.site_each[i]) * made + plant.idle) * weight;
         let even = variable + if offered > 0.0 { fixed / offered } else { 0.0 };
         let share = through(row.sold, row.offered);
         let nothing = row.sold <= 0.0;
@@ -466,11 +506,8 @@ impl Economy {
             most_multiple: world.most_multiple,
         });
         let raised = market > base;
-        let opening = if !raised && row.markup != 0.0 && lane.anchor > 0.0 {
-            lane.anchor
-        } else {
-            market
-        };
+        let opening =
+            if !raised && row.markup != 0.0 && lane.anchor > 0.0 { lane.anchor } else { market };
         // A chosen premium or discount is always measured from the slow price.
         let from = if row.markup != 0.0 && lane.anchor > 0.0 { lane.anchor } else { market };
         let by = if nothing { (1.0 + row.markup).min(1.0) } else { 1.0 + row.markup };
@@ -607,11 +644,11 @@ impl Economy {
                 needed[row.lane] += units;
                 bids[row.lane].push((row.highest, units));
             }
-            wages += self.labour_each[i] * planned[i] + self.fixed.standing[i];
+            wages += self.labour_each[i] * made[i] + self.fixed.standing[i];
             for (o, row) in plant.outputs.iter().enumerate() {
                 let units = row.stock * (1.0 - self.world.lanes[row.lane].spoils)
                     + made[i] * row.per_output;
-                let terms = self.terms(i, o, units, planned[i]);
+                let terms = self.terms(i, o, units, made[i]);
                 let ask = terms.opening;
                 let bracket = Bracket::default();
                 offers[row.lane].push(Offer { plant: i, output: o, units, terms, ask, bracket });
@@ -635,10 +672,11 @@ impl Economy {
             receipt.sold = 0.0;
             receipt.revenue = 0.0;
             receipt.cut = made[i] < planned[i] * 0.999;
-            receipt.labour = self.labour_each[i] * planned[i] + self.fixed.standing[i];
-            receipt.site = self.site_each[i] * planned[i] + self.world.plants[i].idle;
-            receipt.inputs_used =
-                made[i] * unit_costs(&self.world.plants[i], &self.world.lanes) * self.fixed.inputs[i];
+            receipt.labour = self.labour_each[i] * made[i] + self.fixed.standing[i];
+            receipt.site = self.site_each[i] * made[i] + self.world.plants[i].idle;
+            receipt.inputs_used = made[i]
+                * unit_costs(&self.world.plants[i], &self.world.lanes)
+                * self.fixed.inputs[i];
         }
         let mut goods: Vec<(String, Good, f64)> = Vec::new();
         for (at, lane_offers) in offers.iter().enumerate() {
@@ -662,14 +700,16 @@ impl Economy {
             let mut sold = Vec::new();
             // Families buy less when a good costs more, and what they pay depends on who sells.
             for _ in 0..3 {
-                let dearer = if first.clearing > 0.0 && price > 0.0 { price / first.clearing } else { 1.0 };
+                let dearer =
+                    if first.clearing > 0.0 && price > 0.0 { price / first.clearing } else { 1.0 };
                 asked = first.home * richer * dearer.powf(-first.elasticity) + fixed_orders;
                 sold = share_out(asked.min(supply) * self.fixed.found[at], &units, &weights);
                 let total: f64 = sold.iter().sum();
                 if total <= 0.0 {
                     break;
                 }
-                price = sold.iter().zip(lane_offers).map(|(n, one)| n * one.ask).sum::<f64>() / total;
+                price =
+                    sold.iter().zip(lane_offers).map(|(n, one)| n * one.ask).sum::<f64>() / total;
             }
             let delivered: f64 = sold.iter().sum();
             for (one, sold) in lane_offers.iter().zip(&sold) {
@@ -688,7 +728,13 @@ impl Economy {
                 row.bracket_turns = one.bracket.turns;
             }
             let lane = &mut self.world.lanes[at];
-            lane.pressure = if delivered > 0.0 { (asked / delivered).min(2.0) } else if asked > 0.0 { 2.0 } else { 1.0 };
+            lane.pressure = if delivered > 0.0 {
+                (asked / delivered).min(2.0)
+            } else if asked > 0.0 {
+                2.0
+            } else {
+                1.0
+            };
             if delivered > 0.0 {
                 lane.clearing = price;
             }

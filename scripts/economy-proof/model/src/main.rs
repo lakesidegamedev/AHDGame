@@ -33,6 +33,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         std::fs::write(file, serde_json::to_string(&first)?)?;
     }
     let seconds = started.elapsed().as_secs_f64();
-    println!("{}", serde_json::json!({ "start": turn, "seconds": seconds, "companies": names, "opening": opening, "steps": steps }));
+    println!(
+        "{}",
+        serde_json::json!({ "start": turn, "seconds": seconds, "companies": names, "opening": opening, "steps": steps })
+    );
     Ok(())
 }
