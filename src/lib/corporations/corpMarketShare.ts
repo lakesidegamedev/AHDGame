@@ -14,10 +14,12 @@ import type { State } from "@/lib/db/types/state";
 import { CORPORATION_TYPE_LABELS } from "@/lib/constants/corporations";
 import type { CorporationType } from "@/lib/constants/corporations";
 import type { CountryId } from "@/lib/constants/countries";
+import type { CurrencyCode } from "@/lib/constants/currencies";
 import {
   loadValuationFxRates,
   resolveSectorHostCurrencyCode,
   fxRateForSectorHostFromMap,
+  type CorpCapitalCurrencyInfo,
 } from "@/lib/currency/corporationCapital";
 import { readCorpEconomicAnchor } from "@/lib/currency/corpEconomyFields";
 import { computeMarketSharePercent, loadSectorOwnerCurrencyInfo } from "./marketShare";
@@ -49,6 +51,16 @@ export interface IndustryBasis {
   basisMarket: number;
 }
 
+export interface IndustryBasisLookups {
+  stateCountryMap?: ReadonlyMap<string, string>;
+  exchangeRatesByCurrency?: ReadonlyMap<CurrencyCode, number>;
+  corpById?: ReadonlyMap<string, CorpCapitalCurrencyInfo>;
+  sectors?: readonly Pick<
+    CorporateSector,
+    "corporationId" | "sectorType" | "stateId" | "revenue" | "realizedRevenue"
+  >[];
+}
+
 /**
  * National per-industry rollup for one country. This is the SHARED denominator:
  * `computeCorpMarketShare` and the merger-review concentration test both read
@@ -60,20 +72,36 @@ export async function loadIndustryBasis(
   countryId: CountryId,
   types: CorporationType[],
   // Retained for call-site compatibility; the tier does not affect share.
-  _plantsEnabled: boolean = false
+  _plantsEnabled: boolean = false,
+  lookups?: IndustryBasisLookups
 ): Promise<Map<CorporationType, IndustryBasis>> {
   const out = new Map<CorporationType, IndustryBasis>();
   if (types.length === 0) return out;
 
-  const states = await statesCollection(db)
-    .find({ countryId })
-    .project<{ _id: string; countryId: CountryId }>({ _id: 1, countryId: 1 })
-    .toArray();
-  if (states.length === 0) return out;
-  const stateIds = states.map((s) => s._id);
+  let stateIds: string[];
+  if (lookups?.stateCountryMap) {
+    stateIds = [];
+    for (const [stateId, country] of lookups.stateCountryMap) {
+      if (country === countryId) stateIds.push(stateId);
+    }
+  } else {
+    const states = await statesCollection(db)
+      .find({ countryId })
+      .project<{ _id: string; countryId: CountryId }>({ _id: 1, countryId: 1 })
+      .toArray();
+    stateIds = states.map((s) => s._id);
+  }
+  if (stateIds.length === 0) return out;
 
-  const [sectorsInScope, fxByCurrency] = await Promise.all([
-    corporateSectorsCollection(db)
+  const loadSectors = () => {
+    if (lookups?.sectors) {
+      const stateIdSet = new Set(stateIds);
+      const typeSet = new Set(types);
+      return Promise.resolve(
+        lookups.sectors.filter((s) => stateIdSet.has(s.stateId) && typeSet.has(s.sectorType))
+      );
+    }
+    return corporateSectorsCollection(db)
       .find({ sectorType: { $in: types }, stateId: { $in: stateIds } })
       .project<
         Pick<
@@ -87,14 +115,41 @@ export async function loadIndustryBasis(
         revenue: 1,
         realizedRevenue: 1,
       })
-      .toArray(),
-    loadValuationFxRates(db),
+      .toArray();
+  };
+
+  const [sectorsInScope, fxByCurrency] = await Promise.all([
+    loadSectors(),
+    lookups?.exchangeRatesByCurrency
+      ? Promise.resolve(lookups.exchangeRatesByCurrency)
+      : loadValuationFxRates(db),
   ]);
 
   // Every in-scope sector sits in `countryId`, but its stored currency follows
   // its owner: a domestic sector carries the owner's stamped home currency, a
   // cross-border one the host's era-blind code. Resolve per sector with the owner.
-  const ownerById = await loadSectorOwnerCurrencyInfo(db, sectorsInScope);
+  let ownerById: Map<string, CorpCapitalCurrencyInfo>;
+  if (lookups?.corpById) {
+    ownerById = new Map();
+    const missing: Pick<CorporateSector, "corporationId">[] = [];
+    const missingSeen = new Set<string>();
+    for (const sec of sectorsInScope) {
+      const key = sec.corporationId?.toString();
+      if (!key || ownerById.has(key)) continue;
+      const known = lookups.corpById.get(key);
+      if (known) ownerById.set(key, known);
+      else if (!missingSeen.has(key)) {
+        missingSeen.add(key);
+        missing.push(sec);
+      }
+    }
+    if (missing.length > 0) {
+      const fetched = await loadSectorOwnerCurrencyInfo(db, missing);
+      for (const [key, owner] of fetched) ownerById.set(key, owner);
+    }
+  } else {
+    ownerById = await loadSectorOwnerCurrencyInfo(db, sectorsInScope);
+  }
   const anchorFor = (
     sec: Pick<CorporateSector, "corporationId" | "revenue" | "realizedRevenue">
   ): number => {

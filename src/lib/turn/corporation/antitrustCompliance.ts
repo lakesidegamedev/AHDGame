@@ -25,7 +25,10 @@ import {
   SUBSIDIARY_OWNERSHIP_THRESHOLD_PERCENT,
 } from "@/lib/corporations/corporateOwnership";
 import { isStateOwned } from "@/lib/nationalization/nationalCorporation";
-import { getMechanicalLawLevelsByCountry } from "@/lib/mechanicalLaws/levels";
+import {
+  getMechanicalLawLevelsByCountry,
+  type MechanicalLawLevels,
+} from "@/lib/mechanicalLaws/levels";
 import {
   complianceReasonText,
   findNoncompliantSubsidiaries,
@@ -111,7 +114,11 @@ export async function processAntitrustCompliance(
   db: Db,
   lookups: Pick<
     CorporationLookups,
-    "corporations" | "sectorsByCorp" | "exchangeRatesByCurrency" | "eraYear"
+    | "corporations"
+    | "sectorsByCorp"
+    | "exchangeRatesByCurrency"
+    | "eraYear"
+    | "mechanicalLawLevelsByCountry"
   >,
   turn: number,
   now: Date = new Date()
@@ -119,7 +126,22 @@ export async function processAntitrustCompliance(
   const result: AntitrustComplianceResult = { ordered: 0, cleared: 0, sold: 0, deferred: 0 };
   const { rows, industry, crossHoldings } = complianceInputs(lookups);
   const countries = [...new Set(rows.map((r) => r.countryId))] as CountryId[];
-  const levels = await getMechanicalLawLevelsByCountry(db, countries);
+  let levels: Map<CountryId, MechanicalLawLevels>;
+  if (lookups.mechanicalLawLevelsByCountry) {
+    levels = new Map();
+    const missingCountries: CountryId[] = [];
+    for (const country of countries) {
+      const cached = lookups.mechanicalLawLevelsByCountry.get(country);
+      if (cached) levels.set(country, cached);
+      else missingCountries.push(country);
+    }
+    if (missingCountries.length > 0) {
+      const fetched = await getMechanicalLawLevelsByCountry(db, missingCountries);
+      for (const [cc, lawLevels] of fetched) levels.set(cc, lawLevels);
+    }
+  } else {
+    levels = await getMechanicalLawLevelsByCountry(db, countries);
+  }
   const levelsByCountry = new Map<string, LawLevels>(
     [...levels].map(([cc, l]) => [
       cc,
