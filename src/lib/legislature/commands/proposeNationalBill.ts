@@ -315,9 +315,10 @@ async function proposeNationalBillInTransaction(
       : await electedOfficialsCollection(db).findOne(officialFilter);
   const usingAdminOverride =
     isAdmin && !official && !(isNationalOmnibusSupply && omnibusAuthority?.canDraft);
-  const hasConstitutionalReform = rawProvisions.some(
-    (provision) => (provision as { type?: unknown }).type === "constitutional_reform"
-  );
+  const hasConstitutionalReform = rawProvisions.some((provision) => {
+    const type = (provision as { type?: unknown }).type;
+    return type === "constitutional_reform" || type === "upper_chamber_reform";
+  });
   const usingSovereignOverride =
     !usPresidentialAmendmentMethod &&
     !hasConstitutionalReform &&
@@ -623,6 +624,7 @@ async function proposeNationalBillInTransaction(
     centralBankProvisions: validatedCentralBankProvisions,
     economicSystemReformProvisions: validatedEconomicSystemReformProvisions,
     constitutionalReformProvisions: validatedConstitutionalReformProvisions,
+    upperChamberReformProvisions: validatedUpperChamberReformProvisions,
     stimulusChecksProvisions: validatedStimulusChecksProvisions,
     pacContributionLawProvisions: validatedPacContributionLawProvisions,
     euroAdoptionProvisions: validatedEuroAdoptionProvisions,
@@ -808,6 +810,7 @@ async function proposeNationalBillInTransaction(
         validatedCentralBankProvisions.length +
         validatedEconomicSystemReformProvisions.length +
         validatedConstitutionalReformProvisions.length +
+        validatedUpperChamberReformProvisions.length +
         validatedStimulusChecksProvisions.length +
         validatedElectoralLawProvisions.length +
         validatedEuroAdoptionProvisions.length +
@@ -876,6 +879,7 @@ async function proposeNationalBillInTransaction(
     ...validatedCentralBankProvisions,
     ...validatedEconomicSystemReformProvisions,
     ...validatedConstitutionalReformProvisions,
+    ...validatedUpperChamberReformProvisions,
     ...validatedStimulusChecksProvisions,
     ...validatedPacContributionLawProvisions,
     ...validatedEuroAdoptionProvisions,

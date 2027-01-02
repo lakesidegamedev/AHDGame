@@ -28,6 +28,15 @@ export function billHasConstitutionalReform(provisions: { type?: string }[] | un
   return !!provisions?.some((p) => p.type === "constitutional_reform");
 }
 
+/**
+ * A constitutional amendment that activates or reconfigures the country's
+ * upper chamber. Same two-thirds supermajority as a government-type reform,
+ * followed by regional ratification.
+ */
+export function billHasUpperChamberReform(provisions: { type?: string }[] | undefined): boolean {
+  return !!provisions?.some((p) => p.type === "upper_chamber_reform");
+}
+
 /** True when a constitutional reform bill attempts to adopt an absolute monarchy. */
 export function billHasAbsoluteMonarchyReform(
   provisions: { type?: string; targetGovernmentType?: string }[] | undefined
@@ -69,13 +78,16 @@ export function resolveBillPassRule(
   bill: {
     provisions?: { type?: string; targetGovernmentType?: string }[];
     usPresidentialAmendment?: unknown;
+    upperChamberAmendment?: unknown;
   }
 ): { rule: BillPassRule; label: string } {
   return getBillPassRule(
     governmentType,
     billHasNatPrivProvision(bill.provisions),
     billHasDeclareWar(bill.provisions),
-    Boolean(bill.usPresidentialAmendment) || billHasConstitutionalReform(bill.provisions),
+    Boolean(bill.usPresidentialAmendment) ||
+      billHasConstitutionalReform(bill.provisions) ||
+      billHasUpperChamberReform(bill.provisions),
     billHasAbsoluteMonarchyReform(bill.provisions)
   );
 }
