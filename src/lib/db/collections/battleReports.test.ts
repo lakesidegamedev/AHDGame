@@ -153,3 +153,36 @@ describe("foldCasualtiesByCountry", () => {
     });
   });
 });
+
+import { listBattleDead } from "./battleReports";
+
+describe("listBattleDead", () => {
+  it("credits an ally's dead to the ally and asks only for the turns in range", async () => {
+    const db = createMockDb();
+    db.collection("battleReports");
+    const toArray = vi.fn().mockResolvedValue([
+      {
+        turn: 12,
+        result: {
+          attacker: {
+            country: "DD",
+            power: 1,
+            loss: 900,
+            contingents: [
+              { country: "DD", power: 1, loss: 200 },
+              { country: "RU", power: 1, loss: 700 },
+            ],
+          },
+          defender: { country: "US", power: 1, loss: 300 },
+        },
+      },
+    ]);
+    db.collectionMocks.battleReports.find.mockReturnValue({ toArray });
+    const rows = await listBattleDead(db as unknown as Db, 10, 12);
+    expect(db.collectionMocks.battleReports.find).toHaveBeenCalledWith(
+      { turn: { $gt: 10, $lte: 12 }, result: { $ne: null } },
+      expect.anything()
+    );
+    expect(rows).toEqual([{ turn: 12, deadByCountry: { DD: 200, RU: 700, US: 300 } }]);
+  });
+});
