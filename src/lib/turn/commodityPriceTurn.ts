@@ -53,7 +53,6 @@ import {
   getMarketSystemMode,
   marketAtLeast,
   getExtractionOutputScaleEnabled,
-  getDemographicsDemandEnabled,
   getHouseholdConsumptionEnabled,
 } from "@/lib/market/featureFlag";
 import { PLANTS_HOUSEHOLD_SUPPLY_CAP } from "@/lib/turn/householdConsumption";
@@ -207,15 +206,12 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
         freightSettlementRampTurns: 1,
         ownFreightFirstStage: 1,
         extractionOutputScaleEnabled: 1,
-        demographicsDemandEnabled: 1,
         householdConsumptionEnabled: 1,
         commodityFixStage: 1,
-        marketRecoveryStage: 1,
         inputDemandRealPhaseStartTurn: 1,
         producerPriceMaxMove: 1,
         producerScarcityMaxMove: 1,
         producerPriceMaxMultiplier: 1,
-        producerSoftPriceCeilingStage: 1,
         producerExtractionRebalanceStage: 1,
         producerExtractionRebalanceStartTurn: 1,
         producerExtractionCapacityRebasedTurn: 1,
@@ -642,13 +638,10 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
   // Structural extraction-shortage stabilizer (audit t873): boosts extraction
   // supply per-resource. Read once and threaded into both the capacity-check
   // input (below) and the raw S/D accumulation so the two stay consistent.
-  const [extractionOutputScaleEnabled, demographicsDemandEnabled, producerPath] = await Promise.all(
-    [
-      getExtractionOutputScaleEnabled(ledgerConfig),
-      getDemographicsDemandEnabled(ledgerConfig),
-      producerPathRead,
-    ]
-  );
+  const [extractionOutputScaleEnabled, producerPath] = await Promise.all([
+    getExtractionOutputScaleEnabled(ledgerConfig),
+    producerPathRead,
+  ]);
   const fixStageCfg = ledgerConfig;
   const extractionRebalanceShare = resolveLiveExtractionRebalanceShare(fixStageCfg, turn);
   const extractionCapacityRebased = isExtractionCapacityRebased(fixStageCfg);
@@ -825,7 +818,6 @@ async function prepareProcessCommodityPriceTurn(turn: number) {
       countries,
       db,
       demandTruncated,
-      demographicsDemandEnabled,
       existingPrices,
       federalBudgets,
       fixStageCfg,

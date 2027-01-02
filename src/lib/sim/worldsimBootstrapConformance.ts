@@ -63,7 +63,6 @@ export interface WorldsimFeatureManifestInput {
   brandLoyalty: boolean;
   brandLoyaltySlice: boolean;
   sectorQuality: boolean;
-  demographicsDemand: boolean;
   macroGrowth: boolean;
   allFeatureFlags: boolean;
   canonicalFreightBillingEnabled?: boolean;
@@ -96,7 +95,6 @@ export function buildWorldsimFeatureManifest(
     brandLoyalty: input.brandLoyalty,
     brandLoyaltySlice: input.brandLoyaltySlice,
     sectorQuality: input.sectorQuality,
-    demographicsDemand: input.demographicsDemand,
     macroGrowth: input.macroGrowth,
     allFeatureFlags: input.allFeatureFlags,
     canonicalFreightBillingEnabled: input.canonicalFreightBillingEnabled ?? null,

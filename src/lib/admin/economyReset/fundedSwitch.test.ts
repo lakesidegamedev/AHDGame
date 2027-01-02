@@ -23,7 +23,6 @@ describe("funded switch gameConfig update", () => {
   it("sets the funded rules from the turn after the current one", () => {
     expect(fundedSwitchGameConfigUpdate(120)).toEqual({
       $set: {
-        marketRecoveryStage: 0,
         producerMarketLiveFromTurn: 121,
         producerDemandPlanStage: 1,
         producerLowUseCostStage: 1,

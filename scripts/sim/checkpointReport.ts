@@ -1863,18 +1863,6 @@ export function runSeedAudit(input: {
         "never fire below that tier even with their own flags on.",
     });
   }
-  if (flags.demographicsDemandEnabled === true && flags.householdConsumptionEnabled === true) {
-    out.push({
-      id: "A7-demand",
-      countryId: "WORLD",
-      severity: "medium",
-      title: "Both consumer-demand channels are enabled",
-      detail:
-        "householdConsumptionEnabled supersedes demographicsDemandEnabled and the type doc says not to enable " +
-        "both. Nothing enforces it, so the world stacks a demographics uplift on a household basket at a size " +
-        "neither model was calibrated for.",
-    });
-  }
   if (flags.commandEconomyEnabled !== true) {
     out.push({
       id: "A7-command",

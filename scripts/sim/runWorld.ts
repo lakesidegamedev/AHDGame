@@ -260,7 +260,6 @@ const scarcityDrift = hasFlag("scarcity-drift");
 const brandLoyalty = hasFlag("brand-loyalty");
 const brandLoyaltySlice = hasFlag("brand-loyalty-slice");
 const sectorQuality = hasFlag("quality");
-const demographicsDemand = hasFlag("demographics");
 const allFeatureFlags = hasFlag("all-feature-flags");
 const campaignEraPriceLevelEnabled = parseOptionalBoolean(
   arg("campaign-era-price-level"),
@@ -555,7 +554,6 @@ async function main() {
         brandLoyalty,
         brandLoyaltySlice,
         sectorQuality,
-        demographicsDemand,
         macroGrowth,
         allFeatureFlags,
         canonicalFreightBillingEnabled,
@@ -610,16 +608,6 @@ async function main() {
         .collection<GameConfig>("gameConfig")
         .updateOne({ _id: "default" }, { $set: { sectorQualityEnabled: true } }, { upsert: true });
       log(`set sectorQualityEnabled=true`);
-    }
-    if (demographicsDemand) {
-      await db
-        .collection<GameConfig>("gameConfig")
-        .updateOne(
-          { _id: "default" },
-          { $set: { demographicsDemandEnabled: true } },
-          { upsert: true }
-        );
-      log(`set demographicsDemandEnabled=true`);
     }
 
     log(
@@ -838,16 +826,6 @@ async function main() {
         .collection<GameConfig>("gameConfig")
         .updateOne({ _id: "default" }, { $set: { sectorQualityEnabled: true } }, { upsert: true });
       log(`set sectorQualityEnabled=true`);
-    }
-    if (demographicsDemand) {
-      await db
-        .collection<GameConfig>("gameConfig")
-        .updateOne(
-          { _id: "default" },
-          { $set: { demographicsDemandEnabled: true } },
-          { upsert: true }
-        );
-      log(`set demographicsDemandEnabled=true`);
     }
     const converted = await applyCloneControllerPolicy(db, log, preservePlayerRail);
     if (converted > 0) log(`[clone] autonomized ${converted} human-run corporations → ceoType=npp`);

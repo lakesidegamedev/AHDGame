@@ -452,11 +452,6 @@ export interface GameConfig extends ProducerGameConfig {
    * own-site entries are left as they are. 0 or absent = off.
    */
   fundedValuationOwnSiteCreditStage?: number;
-  /**
-   * Market Adjustment event: 1 records each country's loss share of funded
-   * capacity every turn and lets the event fire when it holds. 0 or absent = off.
-   */
-  marketAdjustmentStage?: number;
   /** Group size costs rollout stage (1 = management overhead on the control group, 2 = commodity build toll, 3 = dumping guard, 4 = monopoly trigger, 5 = merger concentration on the control group). 0 or absent = off. */
   groupSizeCostsStage?: number;
   /** Public media editorial stance and audience response rules. Missing means off. */
@@ -701,12 +696,6 @@ export interface GameConfig extends ProducerGameConfig {
    */
   commodityFixStage?: number;
   /**
-   * Market recovery program stage (kanban 254504), advanced one per turn by an
-   * operator after a one-turn health check; lowering it rolls a stage back.
-   * See src/lib/market/marketRecoveryStages.ts. Unset or 0 changes nothing.
-   */
-  marketRecoveryStage?: number;
-  /**
    * Dynamic fiscal scale stage, advanced one per turn by an operator after a
    * one-turn health check; lowering it rolls a stage back. See
    * src/lib/budget/rules/fiscalScale.ts. Unset or 0 changes nothing.
@@ -880,15 +869,6 @@ export interface GameConfig extends ProducerGameConfig {
   /** Qualified subsidiary group routing. NPP directions use the separate world subsidiaries gate. Default off for existing worlds. */
   groupSupplyCoordinationEnabled?: boolean;
   /**
-   * Demographics as a 4th demand source (besides retail, corps, government).
-   * When true, income demographics add consumer demand for final-consumer
-   * commodities each turn, scaled by state GDP. DEFAULT OFF and UNCALIBRATED —
-   * this adds demand on top of a market already running shortages, so it needs
-   * sizing against measured demand before enabling (see the output-rate caveat
-   * in /reports/brand-loyalty-plan). See DEMOGRAPHIC_DEMAND_GDP_FRACTION.
-   */
-  demographicsDemandEnabled?: boolean;
-  /**
    * Household Ledger — income-driven final consumer demand (see
    * `src/lib/turn/householdConsumption.ts`). When true, a per-state consumption
    * budget derived from GDP and modulated by household signals (medianIncome,
@@ -896,8 +876,7 @@ export interface GameConfig extends ProducerGameConfig {
    * price-elasticity response, and SUPERSEDES retail's SECTOR_DEMAND input proxy
    * (those legs are suppressed in `computeRawSupplyDemand`). Retail's legacy
    * supply-derived output demand is removed through the bounded transition
-   * below. DEFAULT OFF and UNCALIBRATED. Supersedes
-   * `demographicsDemandEnabled` (do not enable both).
+   * below. DEFAULT OFF and UNCALIBRATED.
    */
   householdConsumptionEnabled?: boolean;
   /**

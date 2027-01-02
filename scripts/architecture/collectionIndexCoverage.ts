@@ -115,7 +115,6 @@ export const PRIMARY_KEY_INDEX_POLICIES: Readonly<Record<string, string>> = {
     "One document per world, turn and good, written and read by its _id; only the last few turns are kept, so the prune scan is bounded.",
   producerHouseholdSource: "One document per world, written once and read by its _id.",
   producerWideEconomyBaseline: "One document per world, written once and read by its _id.",
-  producerPublicCarry: "One document per world and turn, written and read by its _id.",
   producerOpenings: "One record per applied opening, written and read by its plan digest _id.",
   producerMarketShadowState:
     "Shadow-only carried books, upserted by run and turn _id; at most two documents per run are kept, so the predecessor scan is bounded.",
@@ -135,8 +134,6 @@ export const PRIMARY_KEY_INDEX_POLICIES: Readonly<Record<string, string>> = {
     "One singleton (_id 'current'): the turn worker's heartbeat and the single open admin turn request, read and written by _id.",
   partyRenewalStates:
     "One document per country, read in one bounded $in by the renewal phase and by country _id in the party frontier; history lives inside it.",
-  marketAdjustmentSignals:
-    "One document per country, upserted and read by its country _id; the 12-point history lives inside it.",
   crisisAlertState:
     "One document per active crisis, read in one bounded $in by crisis id and upserted by that _id once a turn; no secondary scans.",
   commodityPrice:

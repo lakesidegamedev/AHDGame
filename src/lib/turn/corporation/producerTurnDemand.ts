@@ -25,13 +25,6 @@ import {
   householdTransferFunding,
   publicBuyerFunding,
 } from "@/lib/market/producerMarket/publicBuyerRules";
-import {
-  carryLineKey,
-  publicOrderId,
-  withCarriedLines,
-  type LineCarry,
-} from "@/lib/market/producerMarket/publicCarryRules";
-import { releaseCarriedLines } from "@/lib/market/rules/publicCarryRelease";
 import { flooredPlantShare } from "@/lib/market/producerMarket/demandFloorRules";
 import type { BuildingSector } from "@/lib/market/producerMarket/capitalSpendRules";
 import { buildTurnInvestmentFunding, toMaterialCapexSectorInput } from "./materialCapexTurn";
@@ -174,8 +167,6 @@ export async function buildProducerTurnDemand(
     wideEconomyBaseline?: WideEconomyBaseline | null;
     /** Recent settled turns to build the baseline from when none is stored yet. */
     wideEconomyBaselineTurns?: readonly (readonly WideEconomyMarketRow[])[];
-    /** Last turn's unspent public funding kept per budget line, by country (funded turn only). */
-    publicCarryIn?: ReadonlyMap<string, LineCarry>;
     publicTransitReads?: PublicTransitReads;
     /** Optional timing hook, called at the end of each numbered step. */
     stage?: (name: string) => void;
@@ -797,33 +788,6 @@ export async function buildProducerTurnDemand(
   const funding = consumerOverlay
     ? mergePublicFundingLines(mobilityFunding, consumerOverlay.healthcarePublicLinesByCountry)
     : mobilityFunding;
-  // Carry-forward: money a short line left unspent last turn joins that line's
-  // budget (the wallet already holds it). Fresh outlay stays what is minted.
-  const publicFreshByCountry = new Map(
-    funding.map((f) => [
-      f.countryId,
-      new Map(f.lines.map((l) => [carryLineKey(l.commodity, l.book, l.stateId), l.amountLocal])),
-    ])
-  );
-  const publicCarriedIn = new Map<string, number>();
-  // Keep the unreleased carry alongside this turn's unspent balance.
-  const publicCarryHeld = new Map<string, LineCarry>();
-  const carriedFunding = funding.map((f) => {
-    const carryIn = input.publicCarryIn?.get(f.countryId);
-    if (!carryIn) return f;
-    let lines: typeof f.lines;
-    if (input.env.publicCarryRelease) {
-      const released = releaseCarriedLines(f.lines, carryIn);
-      lines = released.lines;
-      if (Object.keys(released.held).length > 0) publicCarryHeld.set(f.countryId, released.held);
-    } else {
-      lines = withCarriedLines(f.lines, carryIn);
-    }
-    const added =
-      lines.reduce((s, l) => s + l.amountLocal, 0) - f.lines.reduce((s, l) => s + l.amountLocal, 0);
-    if (added > 0) publicCarriedIn.set(f.countryId, added);
-    return { ...f, lines };
-  });
   const publicFunding = funding.reduce((s, f) => s + f.fundingLocal, 0);
   // Transfer lines of the same budgets (social security, welfare, pensions)
   // are household income; the treasury deducts them already.
@@ -1080,13 +1044,7 @@ export async function buildProducerTurnDemand(
     roles.push({ id: w.accountId, kind: "household", countryId: w.countryId });
   }
   for (const f of funding) {
-    // The live funded turn rebuilds opening cash from the database wallets, so
-    // the carry is already in the wallet there; this figure only seeds the
-    // shadow. Do not make it authoritative without removing the carry from the wallet.
-    accounts.push({
-      id: publicAccountId(f.countryId),
-      cash: f.fundingLocal + (publicCarriedIn.get(f.countryId) ?? 0),
-    });
+    accounts.push({ id: publicAccountId(f.countryId), cash: f.fundingLocal });
     roles.push({ id: publicAccountId(f.countryId), kind: "public", countryId: f.countryId });
   }
   for (const s of stateTransportFunding) {
@@ -1139,7 +1097,7 @@ export async function buildProducerTurnDemand(
     ? householdsWithCeiling.map((h) => ({ ...h, stateFirstAfterHigherPriority: true }))
     : householdsWithCeiling;
   const publicBuyerOrders = publicOrders(
-    carriedFunding.map((f) => ({
+    funding.map((f) => ({
       accountId: publicAccountId(f.countryId),
       ...tagCountry(f.countryId),
       lines: f.lines,
@@ -1354,23 +1312,6 @@ export async function buildProducerTurnDemand(
     importTariffs,
     firstWalletByCorp,
     funding,
-    /** Per public buyer: each line's order id, fresh outlay and full budget (fresh + carried-in). */
-    publicCarryOrders: carriedFunding.map((f) => ({
-      countryId: f.countryId,
-      orders: f.lines.map((l) => ({
-        id: publicOrderId(publicAccountId(f.countryId), l.commodity, l.book, l.stateId),
-        commodity: l.commodity,
-        book: l.book,
-        ...(l.stateId ? { stateId: l.stateId } : {}),
-        budget: l.amountLocal,
-        fresh:
-          publicFreshByCountry
-            .get(f.countryId)
-            ?.get(carryLineKey(l.commodity, l.book, l.stateId)) ?? 0,
-      })),
-    })),
-    /** Carry each country held back this turn under the release stage. */
-    publicCarryHeld,
     headcountBySectorId,
     householdForPayee,
     householdSeed,

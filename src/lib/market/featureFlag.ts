@@ -64,23 +64,6 @@ export async function getExtractionOutputScaleEnabled(
 }
 
 /**
- * Demographics-as-4th-demand-source flag (default off; uncalibrated). Routed
- * through this helper (not a direct findOne) so tests can mock it without a
- * gameConfig.findOne on their shared mock db.
- */
-export async function getDemographicsDemandEnabled(
-  preloadedConfig?: Pick<GameConfig, "demographicsDemandEnabled"> | null
-): Promise<boolean> {
-  if (preloadedConfig !== undefined) return preloadedConfig?.demographicsDemandEnabled === true;
-  const db = await getDb();
-  const config = await gameConfigCollection(db).findOne(
-    { _id: "default" },
-    { projection: { demographicsDemandEnabled: 1 } }
-  );
-  return config?.demographicsDemandEnabled === true;
-}
-
-/**
  * Household Ledger — income-driven consumer demand flag (default off;
  * uncalibrated). Routed through this helper (not a direct findOne) so tests can
  * mock it without a gameConfig.findOne on their shared mock db. When on, the

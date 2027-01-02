@@ -4,10 +4,6 @@ import {
   bankFailureApprovalModifiers,
 } from "@/lib/banking/failurePolitics";
 import {
-  loadMarketAdjustmentEffects,
-  marketAdjustmentApprovalModifiers,
-} from "@/lib/crises/marketAdjustment/approvalEffects";
-import {
   fiscalConsolidationApprovalModifiers,
   type FiscalConsolidationEffect,
 } from "@/lib/budget/fiscalStabilizer";
@@ -97,7 +93,6 @@ export async function snapshotApprovalsForTurn(
   turn: number,
   telemetryCtx?: LongHorizonContext,
   bankFailurePolitics = false,
-  marketAdjustmentStage = 0,
   consumerInflationExpectationsEnabled = false
 ): Promise<ApprovalSnapshotRun> {
   const activeIds = COUNTRY_ORDER.filter((id) => COUNTRY_CONFIGS[id].status === "active");
@@ -107,7 +102,6 @@ export async function snapshotApprovalsForTurn(
     conflicts,
     documentedDocs,
     bankFailures,
-    marketAdjustment,
     gameStateDoc,
     worldStates,
     worldMetrics,
@@ -159,7 +153,6 @@ export async function snapshotApprovalsForTurn(
     // Existing documents keep healing exhaustion until a guest can be released.
     approvals.find({}, { projection: APPROVAL_SNAPSHOT_PROJECTION }).toArray(),
     loadBankFailureEffects(db, turn, bankFailurePolitics),
-    loadMarketAdjustmentEffects(db, turn, marketAdjustmentStage),
     gameStateCollection(db).findOne(
       { _id: "current" },
       {
@@ -475,7 +468,6 @@ export async function snapshotApprovalsForTurn(
     const defaultModifier = sovereignDefault.get(id);
     const modifiers = [
       ...bankFailureApprovalModifiers(bankFailures.get(id)),
-      ...marketAdjustmentApprovalModifiers(marketAdjustment.get(id)),
       ...fiscalConsolidationApprovalModifiers(fiscalConsolidation.get(id)),
       ...(defaultModifier ? [defaultModifier] : []),
       ...(stimulusModifiersByCountry.get(id) ?? []),
