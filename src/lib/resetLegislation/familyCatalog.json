@@ -25,12 +25,12 @@
       {
         "position": "center_left",
         "title": "Family Relief Credit",
-        "description": "Concentrate refundable credits on households below a verified income threshold."
+        "description": "Concentrate refundable credits on households below a set income threshold."
       },
       {
         "position": "center",
         "title": "Work and Relief Compact",
-        "description": "Fund modest refundable relief for low-income households alongside a verified work credit."
+        "description": "Fund modest refundable relief for low-income households alongside an income-tested work credit."
       },
       {
         "position": "center_right",
@@ -80,7 +80,7 @@
       {
         "position": "center_right",
         "title": "Solvency and Coverage Reform",
-        "description": "Make benefits portable across jobs while keeping a limited pooled backstop."
+        "description": "Make benefits portable across jobs while keeping a limited shared safety net."
       },
       {
         "position": "far_right",
@@ -115,17 +115,17 @@
       {
         "position": "center_left",
         "title": "Strategic Capital Grants",
-        "description": "Offer grants only for verified investment in lagging sectors or places."
+        "description": "Offer grants only for documented investment in lagging sectors or places."
       },
       {
         "position": "center",
         "title": "Productive Investment Compact",
-        "description": "Offer verified new-investment grants and bounded expensing with anti-avoidance checks."
+        "description": "Offer targeted new-investment grants and capped equipment expensing with tax-abuse checks."
       },
       {
         "position": "center_right",
         "title": "Verified Expensing Credit",
-        "description": "Allow bounded expensing for new equipment after an additionality check."
+        "description": "Allow capped expensing for new equipment that would not otherwise be bought."
       },
       {
         "position": "far_right",
@@ -155,27 +155,27 @@
       {
         "position": "far_left",
         "title": "Fair Work Charter",
-        "description": "Set a higher wage floor and fund enforcement across the labor market; hiring may adjust."
+        "description": "Set a national wage floor at 65% of median pay and fund broad workplace enforcement; low-pay sectors face higher wage bills."
       },
       {
         "position": "center_left",
         "title": "Wage Enforcement Act",
-        "description": "Target wage-theft inspection and bargaining enforcement at high-risk sectors."
+        "description": "Set a national wage floor at 58% of median pay and target wage-theft inspections at high-risk sectors."
       },
       {
         "position": "center",
         "title": "Wages and Mobility Compact",
-        "description": "Enforce a basic wage floor and wage-theft rules while allowing portable benefits and simpler compliant hiring."
+        "description": "Set a national wage floor at 52% of median pay while allowing portable benefits and simpler hiring rules."
       },
       {
         "position": "center_right",
         "title": "Portable Work Standards",
-        "description": "Pair portable benefits with simpler compliant hiring in selected industries."
+        "description": "Set a modest national wage floor at 40% of median pay and pair it with portable benefits and lighter hiring rules."
       },
       {
         "position": "far_right",
         "title": "Open Hiring Code",
-        "description": "Make flexible hiring the default and use a narrower earned-income credit to protect pay."
+        "description": "Set no national wage floor from this law and rely on flexible hiring with a narrower work credit."
       }
     ]
   },
@@ -200,27 +200,27 @@
       {
         "position": "far_left",
         "title": "Market Power Accountability Act",
-        "description": "Expand merger scrutiny and enforcement against entrenched firms; cases take time to resolve."
+        "description": "Raise the monopoly charge on dominant firms by 50% above baseline and expand merger enforcement; cases take longer to resolve."
       },
       {
         "position": "center_left",
         "title": "Fair Competition Tribunal",
-        "description": "Focus investigators on concentrated markets with measurable consumer harm."
+        "description": "Raise the monopoly charge on dominant firms by 25% above baseline and focus enforcement on concentrated markets."
       },
       {
         "position": "center",
         "title": "Competition and Entry Compact",
-        "description": "Review concentrated mergers while removing unnecessary entry and licensing barriers for smaller competitors."
+        "description": "Keep the monopoly charge at baseline while reviewing major mergers and trimming licensing barriers for smaller firms."
       },
       {
         "position": "center_right",
         "title": "Small Firm Access Act",
-        "description": "Remove selected licensing barriers for small entrants while retaining merger review."
+        "description": "Cut the monopoly charge on dominant firms by 15% below baseline and remove selected licensing barriers for new entrants."
       },
       {
         "position": "far_right",
         "title": "Open Entry Code",
-        "description": "Sweep away broad entry restrictions; weak oversight could let new concentration emerge."
+        "description": "Cut the monopoly charge on dominant firms by 30% below baseline and drop broad entry rules, accepting higher concentration risk."
       }
     ]
   },
@@ -290,27 +290,27 @@
       {
         "position": "far_left",
         "title": "Fair Trade Adjustment Act",
-        "description": "Attach labor and environmental conditions to trade access, and fund workers facing disruption."
+        "description": "Raise import shipping costs by 20% above baseline, attach strict trade conditions, and fund support for displaced workers."
       },
       {
         "position": "center_left",
         "title": "Import Transition Fund",
-        "description": "Apply import adjustment and retraining to a short list of exposed sectors."
+        "description": "Raise import shipping costs by 10% above baseline and fund transition aid for exposed industries."
       },
       {
         "position": "center",
         "title": "Reciprocal Trade Compact",
-        "description": "Keep reciprocal market access while applying narrow, reviewable safeguards and transition aid to exposed workers."
+        "description": "Keep import shipping costs at baseline with reciprocal market access and targeted worker transition aid."
       },
       {
         "position": "center_right",
         "title": "Mutual Market Access Act",
-        "description": "Open markets reciprocally while retaining time-limited safeguards where injury is shown."
+        "description": "Cut import shipping costs by 10% below baseline and widen reciprocal market access with temporary safeguards."
       },
       {
         "position": "far_right",
         "title": "Open Customs Code",
-        "description": "Simplify customs and remove broad barriers; cheaper inputs come with greater import exposure."
+        "description": "Cut import shipping costs by 20% below baseline and simplify customs; cheaper imports expose domestic producers to more competition."
       }
     ]
   },
@@ -335,27 +335,27 @@
       {
         "position": "far_left",
         "title": "Public Investment Mandate",
-        "description": "Authorize large countercyclical investment with published repayment and upkeep plans."
+        "description": "Authorize large public investment with looser borrowing rules; new sovereign bond yields rise 0.40 percentage points above baseline."
       },
       {
         "position": "center_left",
         "title": "Targeted Renewal Rule",
-        "description": "Protect high-return projects while scheduling debt service and maintenance."
+        "description": "Protect priority public investment with moderate borrowing flexibility; new sovereign bond yields rise 0.20 percentage points above baseline."
       },
       {
         "position": "center",
         "title": "Investment and Debt Compact",
-        "description": "Permit time-limited productive investment within a published debt-service limit and maintenance plan."
+        "description": "Keep sovereign bond yields at baseline by pairing targeted public investment with a standing debt-service limit."
       },
       {
         "position": "center_right",
         "title": "Fiscal Reserve Rule",
-        "description": "Set a reserve trigger and debt-service ceiling with limited emergency exceptions."
+        "description": "Enforce a reserve trigger and debt-service cap; stronger fiscal discipline lowers new sovereign bond yields by 0.20 percentage points."
       },
       {
         "position": "far_right",
         "title": "Balanced Budget Charter",
-        "description": "Require strict spending limits and larger reserves, risking deferred repairs or stranded obligations."
+        "description": "Mandate strict spending ceilings and larger reserves; new sovereign bond yields fall 0.40 percentage points, risking deferred public upkeep."
       }
     ]
   },
@@ -430,7 +430,7 @@
       {
         "position": "center_left",
         "title": "Priority School Access Fund",
-        "description": "Direct access grants to districts with verified enrollment or transport gaps."
+        "description": "Direct access grants to districts with documented enrollment or transport gaps."
       },
       {
         "position": "center",
@@ -480,7 +480,7 @@
       {
         "position": "center",
         "title": "Schools Workforce Compact",
-        "description": "Fund hard-to-staff placements and repairs while giving schools bounded flexibility in hiring and pay."
+        "description": "Fund hard-to-staff placements and repairs while giving schools limited flexibility in hiring and pay."
       },
       {
         "position": "center_right",
@@ -660,7 +660,7 @@
       {
         "position": "center",
         "title": "Science Partnership Compact",
-        "description": "Fund a limited public research mission and award additional grants competitively with verified university-industry collaboration."
+        "description": "Fund a limited public research mission and award extra grants competitively to joint university-industry teams."
       },
       {
         "position": "center_right",
@@ -705,17 +705,17 @@
       {
         "position": "center",
         "title": "Coverage and Choice Compact",
-        "description": "Guarantee a basic enrollment and affordability floor while allowing regulated competing plans with risk adjustment."
+        "description": "Guarantee a basic enrollment and affordability floor while allowing regulated competing plans that pool high-cost patients."
       },
       {
         "position": "center_right",
         "title": "Portable Health Subsidy",
-        "description": "Subsidize portable plans in selected markets with risk adjustment and minimum benefits."
+        "description": "Subsidize portable plans in selected markets with minimum benefits and payments that balance sicker enrollees."
       },
       {
         "position": "far_right",
         "title": "Open Plan Access Act",
-        "description": "Use wide plan choice and portable support; weak risk adjustment could strand costly patients."
+        "description": "Use wide plan choice and portable support; insurers may charge more or drop costly patients."
       }
     ]
   },
@@ -795,12 +795,12 @@
       {
         "position": "center",
         "title": "Care Capacity Compact",
-        "description": "Fund public staffing for priority waits and purchase audited extra capacity from qualified providers."
+        "description": "Fund public staffing for priority waits and buy extra capacity from accredited clinics."
       },
       {
         "position": "center_right",
         "title": "Audited Provider Contracts",
-        "description": "Purchase audited treatment capacity from qualified providers for specific waiting lists."
+        "description": "Buy treatment capacity from accredited private clinics for specific waiting lists."
       },
       {
         "position": "far_right",
@@ -840,12 +840,12 @@
       {
         "position": "center",
         "title": "Public Health Partnership",
-        "description": "Maintain core clinics and surveillance while using risk-based outreach and audited outside delivery for gaps."
+        "description": "Maintain core clinics and monitoring while using targeted outreach and contracted outside delivery for gaps."
       },
       {
         "position": "center_right",
         "title": "Risk-Based Prevention Contract",
-        "description": "Contract risk-based prevention where outcomes can be independently checked."
+        "description": "Contract targeted prevention programs and pay providers only when results improve."
       },
       {
         "position": "far_right",
@@ -885,12 +885,12 @@
       {
         "position": "center",
         "title": "Parity and Access Compact",
-        "description": "Enforce basic mental-health coverage and continuity while expanding qualified telehealth and provider scope."
+        "description": "Enforce basic mental-health coverage and continuity while expanding licensed telehealth and provider scope."
       },
       {
         "position": "center_right",
         "title": "Qualified Telehealth Act",
-        "description": "Expand qualified telehealth and scope of practice with continuity checks."
+        "description": "Expand licensed telehealth and scope of practice with continuity checks."
       },
       {
         "position": "far_right",
@@ -970,7 +970,7 @@
       {
         "position": "center_left",
         "title": "Social Housing Accelerator",
-        "description": "Fund social housing only where verified shortages and viable sites coincide."
+        "description": "Fund social housing only where local shortages are severe and building sites are ready."
       },
       {
         "position": "center",
@@ -1015,12 +1015,12 @@
       {
         "position": "center_left",
         "title": "Rent Burden Relief Fund",
-        "description": "Pay rent support to households with the greatest verified burden."
+        "description": "Pay rent support to households spending the largest share of income on housing."
       },
       {
         "position": "center",
         "title": "Rent and Supply Compact",
-        "description": "Provide aid to highly burdened households while linking additional vouchers to verified local housing supply."
+        "description": "Provide aid to heavily burdened households while tying extra vouchers to new local housing supply."
       },
       {
         "position": "center_right",
@@ -1110,12 +1110,12 @@
       {
         "position": "center",
         "title": "Infrastructure Maintenance Compact",
-        "description": "Guarantee essential bridge and road maintenance while contracting measurable repairs where cost-effective."
+        "description": "Guarantee essential bridge and road maintenance while contracting routine repairs where cheaper."
       },
       {
         "position": "center_right",
         "title": "Performance Repair Contracts",
-        "description": "Pay contractors for verified condition and availability, not just completion."
+        "description": "Pay contractors to keep roads open and in good shape, not just to finish repairs."
       },
       {
         "position": "far_right",
@@ -1195,12 +1195,12 @@
       {
         "position": "center_left",
         "title": "Rural Access Fund",
-        "description": "Subsidize connections only for verified unserved households."
+        "description": "Subsidize connections only for households without service."
       },
       {
         "position": "center",
         "title": "Broadband Buildout Compact",
-        "description": "Fund hard-to-reach broadband gaps and award open buildout credits against verified service and price targets."
+        "description": "Fund hard-to-reach broadband gaps and award buildout credits to providers meeting speed and price targets."
       },
       {
         "position": "center_right",
@@ -1245,7 +1245,7 @@
       {
         "position": "center",
         "title": "Safe Water Compact",
-        "description": "Fund the highest-risk pipe replacements and require independently checked utility performance targets."
+        "description": "Fund the highest-risk pipe replacements and hold utilities to outside-tested leak and safety targets."
       },
       {
         "position": "center_right",
@@ -1290,7 +1290,7 @@
       {
         "position": "center",
         "title": "Reliable Grid Compact",
-        "description": "Set reliability and maintenance standards while rewarding verified utility upgrades and distributed backup."
+        "description": "Set reliability and maintenance standards while rewarding utility upgrades and local backup power."
       },
       {
         "position": "center_right",
@@ -1380,12 +1380,12 @@
       {
         "position": "center",
         "title": "Pollution Cap Compact",
-        "description": "Set a monitored exposure cap and permit verified trading or abatement credits within it."
+        "description": "Set a monitored pollution cap and allow firms to trade credits for cuts made below the limit."
       },
       {
         "position": "center_right",
         "title": "Verified Abatement Credit",
-        "description": "Credit only independently verified abatement under a binding exposure cap."
+        "description": "Reward only proven emissions cuts under a binding pollution cap."
       },
       {
         "position": "far_right",
@@ -1425,7 +1425,7 @@
       {
         "position": "center",
         "title": "Disaster Mitigation Compact",
-        "description": "Protect the most exposed areas with public defenses and support safer buildings through audited mitigation credits."
+        "description": "Protect the most exposed areas with public defenses and help owners harden buildings with tax credits."
       },
       {
         "position": "center_right",
@@ -1475,7 +1475,7 @@
       {
         "position": "center_right",
         "title": "Verified Easement Credit",
-        "description": "Pay for easements only after habitat outcomes are verified."
+        "description": "Pay landowners for conservation easements only once habitat recovers."
       },
       {
         "position": "far_right",
@@ -1690,7 +1690,7 @@
       {
         "position": "center_left",
         "title": "Household Nutrition Fund",
-        "description": "Target food assistance at households facing verified insecurity."
+        "description": "Target food assistance at households struggling to afford meals."
       },
       {
         "position": "center",
@@ -1880,7 +1880,7 @@
       {
         "position": "center_right",
         "title": "Verified Skills Admission Act",
-        "description": "Expand verified skills routes while retaining protected-entry review and employer compliance checks."
+        "description": "Expand skilled-worker visas while keeping asylum screening and employer compliance checks."
       },
       {
         "position": "far_right",
@@ -2315,27 +2315,27 @@
       {
         "position": "far_left",
         "title": "National Readiness Renewal Act",
-        "description": "Rebuild personnel, maintenance and logistics capacity across the forces over several years."
+        "description": "Raise army readiness settlement targets by 6 points above baseline through heavy personnel, maintenance, and logistics funding."
       },
       {
         "position": "center_left",
         "title": "Retention and Maintenance Fund",
-        "description": "Target retention and repairs at the least available units."
+        "description": "Raise army readiness settlement targets by 3 points above baseline by funding retention and priority repairs."
       },
       {
         "position": "center",
         "title": "Readiness and Reform Compact",
-        "description": "Fund critical personnel and equipment upkeep while testing procurement competition and reserve training against readiness."
+        "description": "Keep army readiness settlement targets at baseline while balancing upkeep, reserve training, and competitive procurement."
       },
       {
         "position": "center_right",
         "title": "Reserve Procurement Reform",
-        "description": "Compete procurement and expand reserve training against measurable readiness tests."
+        "description": "Trim active upkeep in favor of reserve training and competitive procurement; army readiness settles 3 points below baseline."
       },
       {
         "position": "far_right",
         "title": "Lean Force Modernization Act",
-        "description": "Restructure widely for lower unit cost; transition gaps can reduce near-term availability."
+        "description": "Restructure for lower recurring defense costs; army readiness settles 6 points below baseline."
       }
     ]
   },
@@ -2405,27 +2405,27 @@
       {
         "position": "far_left",
         "title": "Global Partnership and Aid Act",
-        "description": "Fund a large diplomatic corps and a generous development-aid budget."
+        "description": "Fund a large diplomatic corps and generous development aid. Sets foreign service spending without moving national measures."
       },
       {
         "position": "center_left",
         "title": "Development Cooperation Fund",
-        "description": "Fund embassies fully and grow targeted development aid."
+        "description": "Fund embassies fully and expand targeted development aid. Sets foreign service spending without moving national measures."
       },
       {
         "position": "center",
         "title": "Foreign Service Operations Act",
-        "description": "Fund embassies, consular services and a steady aid budget."
+        "description": "Fund embassies, consular services, and steady aid. Sets foreign service spending without moving national measures."
       },
       {
         "position": "center_right",
         "title": "Diplomatic Efficiency Act",
-        "description": "Fund core embassies and tie aid to trade and security goals."
+        "description": "Fund core embassies and trim aid to strategic priorities. Sets foreign service spending without moving national measures."
       },
       {
         "position": "far_right",
         "title": "Lean Foreign Service Act",
-        "description": "Keep a minimal foreign service and cut development aid to the bone."
+        "description": "Keep a minimal foreign service and cut development aid sharply. Sets foreign service spending without moving national measures."
       }
     ]
   },
@@ -2495,27 +2495,27 @@
       {
         "position": "far_left",
         "title": "Fair Trade Development Act",
-        "description": "Fund small trade missions focused on labour and environmental standards."
+        "description": "Attach strict labor and environmental conditions to export promotion; export shipping costs sit 10% above baseline."
       },
       {
         "position": "center_left",
         "title": "Export Readiness Fund",
-        "description": "Help small firms export with advice and modest trade missions."
+        "description": "Offer modest export advice and standards-focused trade missions; export shipping costs sit 5% above baseline."
       },
       {
         "position": "center",
         "title": "Trade Promotion Operations Act",
-        "description": "Fund trade commissioners, missions and export advice at a steady level."
+        "description": "Keep export shipping costs at baseline with steady funding for trade commissioners and export advice."
       },
       {
         "position": "center_right",
         "title": "Export Credit Expansion Act",
-        "description": "Expand export credit and trade missions for growing firms."
+        "description": "Expand export credit and trade missions for growing firms, cutting export shipping costs by 10% below baseline."
       },
       {
         "position": "far_right",
         "title": "Global Markets Push Act",
-        "description": "Fund aggressive export credit, missions and market-entry support."
+        "description": "Fund aggressive export credit and market-entry support, cutting export shipping costs by 20% below baseline."
       }
     ]
   },

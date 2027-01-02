@@ -66,7 +66,7 @@ describe("setUnionWageDemand", () => {
     const result = await setUnionWageDemand(db, character, union._id.toString(), 5); // way above max
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.demandedWageLevel).toBeLessThanOrEqual(1.5);
+    expect(result.demandedWageLevel).toBe(2.5);
   });
 
   it("allows clearing the demand with null", async () => {

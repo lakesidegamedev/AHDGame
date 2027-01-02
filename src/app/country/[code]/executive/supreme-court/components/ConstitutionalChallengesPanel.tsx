@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { CONSTITUTIONAL_CHALLENGE_VOTING_TURNS } from "@/lib/scotus/rules/constitutionalChallenge";
 import { useCallback, useEffect, useState } from "react";
 import { AdvisoryStrip, type CountryAdvisoryItem } from "@/components/country/AdvisoryStrip";
 import { Button } from "@/components/ui/Button";
@@ -294,8 +295,12 @@ export function ConstitutionalChallengesPanel({ countryCode }: { countryCode: st
                         {challenge.filedByName}
                       </Link>{" "}
                       ({roleLabel(challenge.filedByRole)}) on turn{" "}
-                      <span className="font-mono tabular-nums">{challenge.filedAtTurn}</span> ·{" "}
-                      {challenge.axis === "economic" ? "Economic" : "Social"} axis
+                      <span className="font-mono tabular-nums">{challenge.filedAtTurn}</span> ·
+                      Ruling by turn{" "}
+                      <span className="font-mono tabular-nums">
+                        {challenge.filedAtTurn + CONSTITUTIONAL_CHALLENGE_VOTING_TURNS}
+                      </span>{" "}
+                      · {challenge.axis === "economic" ? "Economic" : "Social"} axis
                     </p>
                     {Object.values(challenge.votes).length > 0 && (
                       <div className="mt-2 flex flex-wrap items-center gap-1.5 text-body-sm">

@@ -178,6 +178,24 @@ export function countryBookPressure(
   return found ? map : undefined;
 }
 
+/**
+ * The highest price at which a country's shoppers would still buy everything its own
+ * sellers offer, or undefined when they would not buy it all at any price.
+ */
+export function homeShopperPrice(
+  orders: readonly { units: number; maximumUnitPrice: number; maximumSpend?: number }[],
+  offeredUnits: number
+): number | undefined {
+  if (!(offeredUnits > 0)) return undefined;
+  let wanted = 0;
+  for (const order of [...orders].sort((a, b) => b.maximumUnitPrice - a.maximumUnitPrice)) {
+    if (!(order.maximumUnitPrice > 0)) break;
+    wanted += Math.min(order.units, (order.maximumSpend ?? Infinity) / order.maximumUnitPrice);
+    if (wanted >= offeredUnits) return order.maximumUnitPrice;
+  }
+  return undefined;
+}
+
 /** Builds the producer-market `shortageAsk` config block for a turn. */
 export function buildShortageAskConfig(input: {
   pressureByLane: Readonly<Record<string, number>>;

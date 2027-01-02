@@ -23,7 +23,9 @@ const WAGE_PRESETS = [
   { val: 1.0, label: "1.00× Base" },
   { val: 1.15, label: "1.15×" },
   { val: 1.3, label: "1.30×" },
-  { val: 1.5, label: "1.50× Max" },
+  { val: 1.5, label: "1.50×" },
+  { val: 1.8, label: "1.80×" },
+  { val: WAGE_LEVEL_MAX, label: `${WAGE_LEVEL_MAX.toFixed(2)}× Max` },
 ] as const;
 
 interface WageLevelPanelProps {

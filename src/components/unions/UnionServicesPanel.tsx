@@ -33,6 +33,8 @@ interface UnionServicesPanelProps {
   approval: number;
   /** Political spending also affects the same approval target. */
   politicalContributionPct?: number;
+  /** Share of last turn's pension benefits that went unpaid, 0-1. */
+  pensionCutFraction?: number;
   /** Only the union head may toggle services; everyone else sees the read-only list. */
   isHead: boolean;
   suspended: boolean;
@@ -60,6 +62,7 @@ export function UnionServicesPanel({
   paidServices = [],
   approval,
   politicalContributionPct = 0,
+  pensionCutFraction,
   isHead,
   suspended,
   onSaved,
@@ -94,6 +97,7 @@ export function UnionServicesPanel({
     activeServices: draft,
     servicesLapsed: unfunded,
     politicalContributionPct,
+    pensionCutFraction,
   });
   const serviceBonus = approvalBreakdown.servicesBonus;
   const draftApprovalTarget = approvalBreakdown.target;
@@ -212,8 +216,11 @@ export function UnionServicesPanel({
           Next funded turn: {nextApproval.toFixed(1)} ({nextApprovalDelta >= 0 ? "+" : ""}
           {nextApprovalDelta.toFixed(1)}). Target math: {approvalBreakdown.base} base +
           {serviceBonus} services −{approvalBreakdown.duesPenalty.toFixed(1)} dues −
-          {approvalBreakdown.politicalPenalty.toFixed(1)} political spending =
-          {draftApprovalTarget.toFixed(1)}.
+          {approvalBreakdown.politicalPenalty.toFixed(1)} political spending
+          {approvalBreakdown.pensionPenalty > 0
+            ? ` −${approvalBreakdown.pensionPenalty.toFixed(1)} unpaid pensions`
+            : ""}{" "}
+          = {draftApprovalTarget.toFixed(1)}.
         </p>
       </div>
 

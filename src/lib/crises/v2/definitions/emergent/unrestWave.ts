@@ -19,6 +19,8 @@ export const unrestWaveDefinition: CrisisDefinition = {
       { id: "discontent", input: "unrestGap", coefficient: 0.08 },
       { id: "unemployment", input: "unemploymentGap", coefficient: 0.1 },
       { id: "inflation", input: "inflationGap", coefficient: 0.08 },
+      { id: "layoffs", input: "layoffGap", coefficient: 0.2 },
+      { id: "shortages", input: "shortageGap", coefficient: 0.03 },
       { id: "safety-net", input: "safetyNetGap", coefficient: -0.1 },
     ],
     mitigationCap: 7,

@@ -4,7 +4,7 @@
  * onBillEnacted is the single hook every national enactment path calls
  * (manual sign, pocket-sign, veto override, direct enactment). These tests pin
  * that it runs validateFederalBudgetImpact, persists the outcome/warnings on
- * the bill, arms the debt-ceiling crisis on a breach, and stays WARN-ONLY
+ * the bill, starts the debt ceiling crisis in the bill's country on a breach, and stays WARN-ONLY
  * (never blocks enactment) per the sovereign-deficit design lane.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -48,13 +48,13 @@ vi.mock("@/lib/congress/resolveBillCountryId", () => ({
 vi.mock("@/lib/budget/validation", () => ({
   validateFederalBudgetImpact: vi.fn(),
 }));
-vi.mock("@/lib/budget/debt", () => ({
-  triggerDebtCeilingCrisis: vi.fn().mockResolvedValue(undefined),
+vi.mock("@/lib/crises/debtCeilingCrisis", () => ({
+  startDebtCeilingCrisis: vi.fn().mockResolvedValue(true),
 }));
 
 import { onBillEnacted } from "./billEnactment";
 import { validateFederalBudgetImpact } from "@/lib/budget/validation";
-import { triggerDebtCeilingCrisis } from "@/lib/budget/debt";
+import { startDebtCeilingCrisis } from "@/lib/crises/debtCeilingCrisis";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 
 function makeBill(overrides: Record<string, unknown> = {}) {
@@ -105,7 +105,7 @@ describe("onBillEnacted — national budget gate (warn-only)", () => {
       warning: "HIGH_DEBT",
     });
     // HIGH_DEBT is a warning, not a debt-ceiling breach.
-    expect(triggerDebtCeilingCrisis).not.toHaveBeenCalled();
+    expect(startDebtCeilingCrisis).not.toHaveBeenCalled();
   });
 
   it("arms the debt-ceiling crisis on a DEBT_CEILING_EXCEEDED warning", async () => {
@@ -116,11 +116,10 @@ describe("onBillEnacted — national budget gate (warn-only)", () => {
       newDebt: 9e13,
       warning: "DEBT_CEILING_EXCEEDED",
     });
-    db.collectionMocks["gameState"]!.findOne.mockResolvedValue({ currentYear: 2027 });
 
     await onBillEnacted(db as unknown as Db, makeBill() as never, 10);
 
-    expect(triggerDebtCeilingCrisis).toHaveBeenCalledWith(expect.anything(), 2027);
+    expect(startDebtCeilingCrisis).toHaveBeenCalledWith(expect.anything(), "US", 10);
   });
 
   it("does not run federal validation for sub-national bills", async () => {

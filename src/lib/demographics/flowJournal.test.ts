@@ -203,6 +203,21 @@ describe("demographic flow journal", () => {
     expect(collection(db, "macroMetrics").docs[0]!.populationFlowStamp).toMatchObject({
       batchId: stored?._id,
     });
+    expect(metricValue(db, "R1", "jobsLedMigration")).toBe(0);
+  });
+
+  it("materializes the jobs-led migration readout, defaulting legacy projections to 0", async () => {
+    const db = fixture({ regions: ["R1", "R2"] });
+    const moved = makeRegion("R1");
+    moved.metricsAfter = { ...moved.metricsAfter, jobsLedMigration: 42 };
+    await freezeAndApplyDemographicFlowPlan(db as unknown as Db, {
+      worldEpochId: EPOCH,
+      turn: TURN,
+      regions: [moved, makeRegion("R2")],
+      stats: { regionsProcessed: 2, circuitBreakerTrips: 0 },
+    });
+    expect(metricValue(db, "R1", "jobsLedMigration")).toBe(42);
+    expect(metricValue(db, "R2", "jobsLedMigration")).toBe(0);
   });
 
   it("does not overwrite same-turn edits on targets already stamped by the batch", async () => {

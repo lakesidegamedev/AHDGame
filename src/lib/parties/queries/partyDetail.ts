@@ -1,5 +1,6 @@
 import { activeIdeologyReaction } from "@/lib/parties/rules/ideologyReaction";
 import { hasActiveInterimChair } from "@/lib/parties/interimChair";
+import { isCaretakerChairActive } from "@/lib/parties/caretakerChair";
 import { loadNationalGdpPerCapita } from "@/lib/campaigns/nationalGdpBasis";
 import { loadCampaignPriceLevel } from "@/lib/campaigns/campaignCurrency";
 import { loadCampaignCurrencyRates } from "@/lib/campaigns/campaignCurrency";
@@ -202,6 +203,7 @@ export async function getPartyDetail(db: Db, party: PoliticalParty): Promise<Par
           projection: {
             sequentialId: 1,
             name: 1,
+            avatarUrl: 1,
             homeState: 1,
             currentOffice: 1,
             donorBaseLevel: 1,
@@ -252,6 +254,9 @@ export async function getPartyDetail(db: Db, party: PoliticalParty): Promise<Par
   const chair = leader(party.chairId);
   const viceChair = leader(party.viceChairId);
   const treasurer = leader(party.treasurerId);
+  const caretakerNpp = isCaretakerChairActive(party)
+    ? npps.find((npp) => npp._id.equals(party.caretakerChair!.nppId))
+    : undefined;
   const campaigners = (party.campaignerIds ?? [])
     .map((id) => leader(id))
     .filter((c): c is NonNullable<typeof c> => c !== null);
@@ -502,6 +507,14 @@ export async function getPartyDetail(db: Db, party: PoliticalParty): Promise<Par
     seatedOfficers: countDistinctOfficers([chair?.id, viceChair?.id, treasurer?.id]),
     chair,
     interimChair: hasActiveInterimChair(party) ? leader(party.interimChair?.characterId) : null,
+    caretakerChair: caretakerNpp
+      ? {
+          id: caretakerNpp._id.toString(),
+          sequentialId: caretakerNpp.sequentialId,
+          name: caretakerNpp.name,
+          avatarUrl: caretakerNpp.avatarUrl,
+        }
+      : null,
     viceChair,
     treasurer,
     leadershipTitles: party.leadershipTitles,

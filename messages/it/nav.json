@@ -369,6 +369,7 @@
       "regionalApproval": "Consenso regionale {value}%",
       "nationalApproval": "Consenso Westminster {value}%",
       "inflation": "Inflazione {country} {value}%",
+      "regionalEconomy": "Disoccupazione {value} punti rispetto alla media ({country})",
       "recovery": "Recupero base verso {value}",
       "net": "Deriva netta prossimo turno",
       "loading": "Caricamento dati…",

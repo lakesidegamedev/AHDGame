@@ -293,8 +293,11 @@ jobs:
   # Split out of `verify` and sharded: the suite has thousands of files and its cost is
   # dominated by per-file module loading. Architecture contracts are excluded
   # here because the lint job runs the same files as a dedicated hard gate.
+  # The account runs 20 jobs at a time. Everything below waits for `static`, so a
+  # type or lint error ends the run in minutes instead of holding the other jobs'
+  # places in line for every pull request behind it.
   test:
-    needs: changes
+    needs: [changes, static]
     if: needs.changes.outputs.full_suite == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -318,7 +321,7 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=6144
 
   build:
-    needs: changes
+    needs: [changes, static]
     if: needs.changes.outputs.full_suite == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -415,7 +418,7 @@ jobs:
   # own so it runs beside the bootstrap qualification and the test shards.
   federation:
     name: Qualify federation transactions
-    needs: changes
+    needs: [changes, static]
     if: needs.changes.outputs.full_suite == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -498,26 +501,18 @@ jobs:
   # Three single-file fixtures that each take 3 to 9 minutes: alone they set the
   # length of whichever test shard drew them. They use no database, so this job
   # needs no Mongo.
+  # Three jobs for eight presets. Each fixture takes about a minute, and a job of
+  # its own for each spent longer waiting for a runner than running.
   bootstrap:
-    name: Qualify bootstrap (${{ matrix.suite.year }})
-    needs: changes
+    name: Qualify bootstrap (${{ matrix.years }})
+    needs: [changes, static]
     if: needs.changes.outputs.full_suite == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        suite:
-          - year: "1953"
-            reset: src/lib/admin/economyReset/economyReset.integration.test.ts
-          - year: "1979"
-          - year: "1991"
-          - year: "1999"
-          - year: "2007"
-          - year: "2019"
-            reset: src/lib/admin/seed/resetEconomicOpening.integration.test.ts
-          - year: "2023"
-          - year: "2027"
+        years: ["2027 2007", "1953 2019", "1979 1991 1999 2023"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -525,13 +520,23 @@ jobs:
           node-version: 22
       - run: npm ci --no-audit --no-fund
       - name: Run bootstrap fixtures
+        # A fresh process for each year, so no preset can lean on another's state.
+        # Every year runs even when an earlier one failed.
         run: |
-          files=("src/lib/admin/seed/presetBootstrap.$PRESET_YEAR.integration.test.ts")
-          if [[ -n "$RESET_FIXTURE" ]]; then files+=("$RESET_FIXTURE"); fi
-          npx vitest run "${files[@]}" --maxWorkers=2
+          status=0
+          for year in $PRESET_YEARS; do
+            files=("src/lib/admin/seed/presetBootstrap.$year.integration.test.ts")
+            case "$year" in
+              1953) files+=("src/lib/admin/economyReset/economyReset.integration.test.ts") ;;
+              2019) files+=("src/lib/admin/seed/resetEconomicOpening.integration.test.ts") ;;
+            esac
+            echo "::group::$year"
+            npx vitest run "${files[@]}" --maxWorkers=2 || { status=1; echo "::error::The $year preset failed"; }
+            echo "::endgroup::"
+          done
+          exit "$status"
         env:
-          PRESET_YEAR: ${{ matrix.suite.year }}
-          RESET_FIXTURE: ${{ matrix.suite.reset }}
+          PRESET_YEARS: ${{ matrix.years }}
           NODE_OPTIONS: --max-old-space-size=6144
 
   # The operator recognizes this job only after independently checking native

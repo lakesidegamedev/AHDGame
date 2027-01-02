@@ -20,6 +20,11 @@ export function NationalPartyOfficerRow({ party }: { party: PartyData }) {
           {party.interimChair.name} serves as interim chair until the scheduled chair election.
         </p>
       )}
+      {party.caretakerChair && !party.chair && (
+        <p className="mb-3 text-body-sm text-muted">
+          {party.caretakerChair.name} serves as caretaker chair while the chair seat is vacant.
+        </p>
+      )}
       <ul role="list" className="grid gap-3 sm:grid-cols-3">
         {officerOrder.map((office) => {
           const officer = party[office];

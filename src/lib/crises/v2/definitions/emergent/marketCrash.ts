@@ -1,0 +1,83 @@
+import type { CrisisDefinition } from "../../types";
+
+export const marketCrashDefinition: CrisisDefinition = {
+  id: "emergent-market-crash",
+  source: "emergent",
+  scope: "national",
+  label: "Stock market crash",
+  stages: {
+    signal: { minTurns: 1, maxTurns: 4 },
+    onset: { minTurns: 2, maxTurns: 8 },
+    peak: { minTurns: 3, maxTurns: 14 },
+    aftermath: { minTurns: 4, maxTurns: 14 },
+  },
+  thresholds: { onset: 25, peak: 55, easing: 40, resolve: 12, surge: 82 },
+  maxRelapses: 0,
+  reopenCooldownTurns: 48,
+  severity: {
+    initial: 24,
+    drivers: [
+      { id: "market-fall", input: "marketFallGap", coefficient: 0.1 },
+      { id: "growth", input: "growthGap", coefficient: 0.1 },
+      { id: "borrowing-cost", input: "policyRateGap", coefficient: 0.1 },
+      { id: "base-recovery", input: "baseline", coefficient: -0.7 },
+    ],
+    mitigationCap: 8,
+    actingThreshold: 1,
+    inaction: { graceTurns: 2, perTurn: 0.8, growthPerTurn: 0.3, maxPerTurn: 2.5 },
+    stageDecay: { aftermath: 1.5 },
+  },
+  levers: [
+    {
+      id: "calm-investors",
+      role: "headOfState",
+      label: "Address the nation on the markets",
+      mitigation: 2,
+      cost: { politicalCapital: 4 },
+      cooldownTurns: 6,
+    },
+    {
+      id: "emergency-market-lending",
+      role: "centralBankChair",
+      label: "Lend to keep markets trading",
+      mitigation: 4,
+      cost: { politicalCapital: 5 },
+      cooldownTurns: 4,
+    },
+    {
+      id: "market-rescue-fund",
+      role: "financeMinister",
+      label: "Set up a market rescue fund",
+      mitigation: 3,
+      cost: { treasuryCash: 3_000_000_000 },
+      cooldownTurns: 8,
+    },
+    {
+      id: "hold-investment-plans",
+      role: "corpCeo",
+      label: "Stand by investment plans",
+      mitigation: 1,
+      cost: { corpCash: 500_000 },
+      cooldownTurns: 6,
+    },
+  ],
+  effectModules: [
+    { moduleId: "rotdm.production", params: { maxCut: 0.02 } },
+    { moduleId: "rotdm.bankStress", params: { max: 1 } },
+    { moduleId: "rotdm.approval", params: { max: 0.3 } },
+    { moduleId: "rotdm.electionSwing", params: { maxPoints: 0.25 } },
+  ],
+  spillover: [
+    {
+      id: "crash-to-recession",
+      channel: "finance",
+      targetDefinitionId: "emergent-recession",
+      minSeverity: 65,
+      minStage: "peak",
+      transmission: 0.25,
+      delayTurns: 3,
+    },
+  ],
+  scarRules: [],
+  forcedEvents: [],
+};

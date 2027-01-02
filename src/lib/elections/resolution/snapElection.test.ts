@@ -55,7 +55,12 @@ function setupMocks(opts: {
   };
   regions?: Array<{ _id: string }>;
   seats?: Array<{ state: string; totalSeats: number }>;
-  priorElections?: Array<{ state: string; electionType: string; cycle: number }>;
+  priorElections?: Array<{
+    state: string;
+    electionType: string;
+    cycle: number;
+    totalSeats?: number;
+  }>;
 }) {
   db = createMockDb();
   // gameState
@@ -729,6 +734,28 @@ describe("triggerSnapElection", () => {
       endTurn: 1228,
       electionYear: 1977,
     });
+  });
+
+  it("elects as many seats as the last race where a country keeps no seat registry", async () => {
+    setupMocks({
+      currentTurn: 100,
+      govDoc: {
+        _id: "UK",
+        countryId: "UK",
+        status: "formed",
+        pmCharacterId: new ObjectId(),
+        snapElectionsUsed: 0,
+      },
+      regions: [{ _id: "ENG" }],
+      seats: [],
+      priorElections: [{ state: "ENG", electionType: "commons", cycle: 1, totalSeats: 73 }],
+    });
+    const { getDb } = await import("@/lib/mongodb");
+    vi.mocked(getDb).mockResolvedValue(db as unknown as Db);
+
+    await triggerSnapElection(db as unknown as Db, "UK", new Date(), { reason: "pm-trigger" });
+    const insertCall = db.collectionMocks["elections"]!.insertMany.mock.calls[0]?.[0];
+    expect(insertCall[0].totalSeats).toBe(73);
   });
 
   it("continues cycle numbering from prior election", async () => {

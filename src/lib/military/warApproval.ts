@@ -11,9 +11,10 @@ import type { ConflictDoc } from "@/lib/db/types/conflict";
 import { shareOf, type Side } from "@/lib/military/occupation";
 import type { ActiveModifier } from "@/lib/utils/approvalModifiers";
 import {
-  resolvedWarDefeatEffect,
+  resolvedWarOutcomeEffect,
   WAR_DEFEAT_PENALTY_CAP,
   WAR_DEFEAT_WINDOW_TURNS,
+  WAR_VICTORY_BOOST_CAP,
 } from "./rules/warDefeat";
 
 /**
@@ -359,6 +360,8 @@ export interface WarModifierInput {
   naval: { label: string; effect: number } | null;
   /** Penalty from recently lost wars, already capped and aggregated. */
   defeat?: number;
+  /** Boost from recently won wars, already capped and aggregated. */
+  victory?: number;
   phase: WarPhase;
 }
 
@@ -382,7 +385,7 @@ export interface WarModifierInput {
  * into every region's profit margins.
  */
 export function buildWarModifiers(input: WarModifierInput): ActiveModifier[] {
-  const { exhaustion, effort, contribution, naval, defeat = 0, phase } = input;
+  const { exhaustion, effort, contribution, naval, defeat = 0, victory = 0, phase } = input;
   const live = phase === "live";
   const chip = (id: string, label: string, value: number): ActiveModifier => ({
     id,
@@ -396,6 +399,9 @@ export function buildWarModifiers(input: WarModifierInput): ActiveModifier[] {
 
   if (phase !== "unknown" && Number.isFinite(defeat) && defeat < 0) {
     modifiers.push(chip("war_defeat", "Recent war defeat", defeat));
+  }
+  if (phase !== "unknown" && Number.isFinite(victory) && victory > 0) {
+    modifiers.push(chip("war_victory", "Recent war victory", victory));
   }
 
   // Exhaustion outlives its war, so it is the one term shown outside one. While
@@ -509,12 +515,14 @@ export async function computeWarApproval(
           $or: [{ "sideA.countries": countryId }, { "sideB.countries": countryId }],
         })
         .toArray());
+    const outcomes = recentResolved.map((c) => resolvedWarOutcomeEffect(c, countryId, turn));
     const defeat = Math.max(
       WAR_DEFEAT_PENALTY_CAP,
-      recentResolved.reduce(
-        (sum, conflict) => sum + resolvedWarDefeatEffect(conflict, countryId, turn),
-        0
-      )
+      outcomes.reduce((sum, effect) => sum + Math.min(0, effect), 0)
+    );
+    const victory = Math.min(
+      WAR_VICTORY_BOOST_CAP,
+      outcomes.reduce((sum, effect) => sum + Math.max(0, effect), 0)
     );
     const mine = live
       // Liveness is already in the query, and is re-checked here on purpose.
@@ -549,6 +557,7 @@ export async function computeWarApproval(
         contribution: null,
         naval: null,
         defeat,
+        victory,
         phase: "peace",
         conflictId: null,
       });
@@ -611,6 +620,7 @@ export async function computeWarApproval(
       naval:
         navalEffect === 0 ? null : { label: navalApprovalLabel(navalUnits), effect: navalEffect },
       defeat,
+      victory,
       phase: "live",
       conflictId: conflict._id,
     });

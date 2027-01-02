@@ -17,12 +17,20 @@ interface PopulationPayload {
     sexRatio: number | null;
     dependencyRatio: number | null;
     realizedMigrationRate: number | null;
+    jobsLedMigration: number | null;
   };
   censusSeatChange: { year: number; from: number; to: number; delta: number } | null;
 }
 
 const pctSigned = (v: number | null) => (v == null ? "—" : `${v >= 0 ? "+" : ""}${v.toFixed(1)}%`);
 const fixed = (v: number | null, d = 0) => (v == null ? "—" : v.toFixed(d));
+const peopleSigned = (v: number | null) => {
+  if (v == null) return "—";
+  const sign = v > 0 ? "+" : v < 0 ? "-" : "";
+  let mag = String(Math.round(Math.abs(v)));
+  for (let i = mag.length - 3; i > 0; i -= 3) mag = mag.slice(0, i) + "," + mag.slice(i);
+  return sign + mag;
+};
 
 function Stat({ label, value, tone }: { label: string; value: string; tone?: "up" | "down" }) {
   return (
@@ -114,7 +122,18 @@ export function LivePopulationPanel({
                   : "down"
             }
           />
+          <Stat
+            label="Jobs-led moves"
+            value={peopleSigned(m.jobsLedMigration)}
+            tone={m.jobsLedMigration == null ? undefined : m.jobsLedMigration >= 0 ? "up" : "down"}
+          />
         </div>
+        {m.jobsLedMigration != null && (
+          <p className="mt-3 text-body-sm text-muted">
+            Workers relocate between this country&apos;s regions toward employers paying above the
+            going rate.
+          </p>
+        )}
       </div>
 
       <AgePyramid ages={data.ages} />

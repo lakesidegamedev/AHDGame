@@ -84,6 +84,8 @@ export interface ProvisionDisplay {
   fiscal?: ProvisionFiscal;
   /** Reviewed-law proposal-time metric comparison. */
   metricEffects?: ProvisionMetricEffect[];
+  /** Direct game-rule lever note for reviewed laws (freight, monopoly, wage floor, readiness, L54). */
+  leverNote?: string;
   annualCostPerCapita?: number | null;
   gdpPerCapitaMultiplier?: number | null;
 

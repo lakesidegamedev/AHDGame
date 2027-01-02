@@ -342,6 +342,8 @@ export async function fundPoliticalMediaOrder(
     countryId: string;
     targetStateId: string;
     payer: PoliticalMediaPayer;
+    /** The purchase already took this money from the payer, so only the escrow is credited. */
+    prepaid?: boolean;
     details?: Record<string, unknown>;
   }
 ): Promise<MoneyMoveResult> {
@@ -372,19 +374,29 @@ export async function fundPoliticalMediaOrder(
       politicalMediaOrderIdentity: identity,
     },
     legs: [
-      {
-        kind: "debit",
-        amount: args.payer.amountLocal,
-        valuation: {
-          currencyCode: args.payer.currencyCode,
-          localPerAnchor: args.payer.localPerAnchor,
-        },
-        collection: args.payer.collection,
-        filter: payerFilter,
-        path: args.payer.path,
-        ...(payerSet ? { set: payerSet } : {}),
-        note: `fund ${identity.source} political advertising order ${identity.orderId}`,
-      },
+      args.prepaid
+        ? {
+            kind: "mint",
+            amount: args.payer.amountLocal,
+            valuation: {
+              currencyCode: args.payer.currencyCode,
+              localPerAnchor: args.payer.localPerAnchor,
+            },
+            note: `contra for ${identity.source} money already paid for order ${identity.orderId}`,
+          }
+        : {
+            kind: "debit",
+            amount: args.payer.amountLocal,
+            valuation: {
+              currencyCode: args.payer.currencyCode,
+              localPerAnchor: args.payer.localPerAnchor,
+            },
+            collection: args.payer.collection,
+            filter: payerFilter,
+            path: args.payer.path,
+            ...(payerSet ? { set: payerSet } : {}),
+            note: `fund ${identity.source} political advertising order ${identity.orderId}`,
+          },
       {
         kind: "credit",
         amount: identity.requestedAnchor,
@@ -587,7 +599,12 @@ export interface PoliticalMediaSettlementOutcome {
  * paying corporation, the no-outlet budget and the payer's own account.
  */
 type PoliticalMediaCreditCollection =
-  "resetNationalTreasuries" | "corporations" | "federalBudget" | "characters" | "campaigns";
+  | "resetNationalTreasuries"
+  | "corporations"
+  | "federalBudget"
+  | "characters"
+  | "campaigns"
+  | "politicalGroups";
 
 const POLITICAL_MEDIA_CREDIT_COLLECTIONS: readonly PoliticalMediaCreditCollection[] = [
   "resetNationalTreasuries",
@@ -595,6 +612,7 @@ const POLITICAL_MEDIA_CREDIT_COLLECTIONS: readonly PoliticalMediaCreditCollectio
   "federalBudget",
   "characters",
   "campaigns",
+  "politicalGroups",
 ];
 
 /** One `$in` read of the ids a collection does hold. Bounded by the whole cohort. */
