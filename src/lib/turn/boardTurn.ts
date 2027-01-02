@@ -1,6 +1,7 @@
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { charactersCollection } from "@/lib/db/repositories/characters";
 import { corporationCeoVotesCollection } from "@/lib/db/repositories/corporationCeoVotes";
+import { fadeBoardScandals } from "@/lib/corporations/board/scandals";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { shareholderVotingPower } from "@/lib/corporations/superShares";
 import {
@@ -74,6 +75,7 @@ export async function processBoardTurn(
   warnings: string[];
 }> {
   const warnings: string[] = [];
+  await fadeBoardScandals(db, turn);
   let electionsResolved = 0;
   let agendaResolved = 0;
 

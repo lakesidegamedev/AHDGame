@@ -1228,8 +1228,10 @@ export interface Corporation {
   boardDiversityScore?: number;
   /** Board independence score (0-100). */
   boardIndependenceScore?: number;
-  /** Number of board scandals. */
+  /** Scandals still remembered: breakup orders and defaults. One is forgotten per clean year. */
   boardScandals?: number;
+  /** Turn of the newest scandal, or of the last one forgotten. */
+  lastBoardScandalTurn?: number;
   /** Board evaluation score (0-100). */
   boardEvaluationScore?: number;
   /** Poison pill defense active. */

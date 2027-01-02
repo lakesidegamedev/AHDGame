@@ -349,7 +349,7 @@ export async function GET(request: Request, { params }: RouteParams) {
       independence: independenceScore,
       diversity: diversityScore,
       evaluation: effectiveness.overallScore,
-      scandals: (corporation as { boardScandals?: number }).boardScandals ?? 0,
+      scandals: corporation.boardScandals ?? 0,
     });
     const govRating = governanceRating({
       effectiveness: effectiveness.overallScore,
@@ -680,6 +680,7 @@ export async function GET(request: Request, { params }: RouteParams) {
       removalCooldownTurnsRemaining,
       canOpenRemovalVote,
       boardReputation: reputation,
+      boardScandals: corporation.boardScandals ?? 0,
       governanceRating: govRating,
       boardDiversityScore: diversityScore,
       boardIndependenceScore: independenceScore,

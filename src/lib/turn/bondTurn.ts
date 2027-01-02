@@ -116,6 +116,7 @@ import { getCharactersCollection } from "@/lib/db/collections/characters";
 import { bondsCollection } from "@/lib/db/repositories/bonds";
 import { buildPrimeRateByCountry } from "@/lib/centralBank/helpers";
 import { centralBanksCollection } from "@/lib/db/repositories/centralBanks";
+import { newScandal } from "@/lib/corporations/board/scandals";
 import { corporationsCollection } from "@/lib/db/repositories/corporations";
 import { indexFundsCollection } from "@/lib/db/repositories/indexFunds";
 import type { Document } from "mongodb";
@@ -1002,6 +1003,12 @@ async function processBondTurnInScope(
         turn,
         async (tx) => {
           await fireBondDefaultPulse(tx, issuerCorpId);
+          if (ObjectId.isValid(issuerCorpId)) {
+            await corporationsCollection(tx).updateOne(
+              { _id: new ObjectId(issuerCorpId) },
+              newScandal(turn)
+            );
+          }
           return true;
         },
         { sourceKey: `${turn}:${issuerCorpId}` }
