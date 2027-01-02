@@ -80,7 +80,7 @@ import {
 } from "./resume/journal";
 import { resilienceStageOf } from "./resume/rules";
 import { runInLanes } from "@/lib/turn/settlementLanes";
-import { substepMarker } from "@/lib/observability/phaseSubsteps";
+import { recordPhaseSubstep, substepMarker } from "@/lib/observability/phaseSubsteps";
 
 // Optional sim-run salt, same convention as nppActionProcessing.ts's RNG.
 export const CORP_TURN_RNG_SALT = workerConfig.simRngSalt() ? `:${workerConfig.simRngSalt()}` : "";
@@ -129,7 +129,9 @@ export async function settleCorporationTurnPayouts(
   const ledgerTasks: Promise<void>[] = [];
   try {
     const result = await settleCorporationTurnPayoutsWork(args, ledgerTasks);
+    const waitStarted = performance.now();
     await Promise.all(ledgerTasks);
+    recordPhaseSubstep("payouts.ledgerTasksWait", performance.now() - waitStarted);
     return result;
   } catch (error) {
     await Promise.allSettled(ledgerTasks);
@@ -992,8 +994,12 @@ async function settleCorporationTurnPayoutsWork(
     ledgerTasks.push(turnLedgerTask);
     return turnLedgerTask;
   };
+  // Kept in ledgerTasks: crisisV2Turn reads current-turn marketCapHistory before end-of-turn drain.
   const startMarketCapPublication = (label: string, publish: () => Promise<void>) => {
-    const publication = publish();
+    const started = performance.now();
+    const publication = publish().finally(() =>
+      recordPhaseSubstep("payouts.marketCapPublication", performance.now() - started)
+    );
     void publication.catch(() => undefined);
     deferAfterTurn(label, () => publication);
     ledgerTasks.push(publication.catch(() => undefined));
@@ -1020,6 +1026,24 @@ async function settleCorporationTurnPayoutsWork(
 
   // Phase 9: Auto-finalize due/certain shareholder votes, then send closing reminders.
   if (typeof turn === "number") {
+    const autoFundMod = import("@/lib/corporations/subsidiaries/autoFund");
+    const turnCleanupMod = import("@/lib/corporations/subsidiaries/turnCleanup");
+    const groupRestructuringMod =
+      import("@/lib/corporations/subsidiaries/commands/groupRestructuringSettle");
+    const mergerReviewMod = import("@/lib/corporations/mergerReview/lifecycle");
+    const antitrustMod = import("./antitrustCompliance");
+    const nppInsolvencyMod = import("@/lib/turn/corporation/nppInsolvencyDissolution");
+    // Avoid unhandled rejections if an earlier Phase-9 step throws.
+    for (const mod of [
+      autoFundMod,
+      turnCleanupMod,
+      groupRestructuringMod,
+      mergerReviewMod,
+      antitrustMod,
+      nppInsolvencyMod,
+    ]) {
+      void mod.catch(() => undefined);
+    }
     // Await the resolver so vote effects are part of the completed corporation turn.
     await runJournaledStep(journal, "voteAutoResolve", "refuse", () =>
       processVoteAutoResolve(
@@ -1064,8 +1088,8 @@ async function settleCorporationTurnPayoutsWork(
     // parent's available cash. Runs before the zombie cleanup so a rule whose
     // control is still valid funds this turn; cleanup then prunes stale rules.
     try {
-      const { applySubsidiaryAutoFunding } =
-        await import("@/lib/corporations/subsidiaries/autoFund");
+      const autoFundStarted = performance.now();
+      const { applySubsidiaryAutoFunding } = await autoFundMod;
       const autoFund = await runJournaledStepWithOutput(
         journal,
         "subsidiaryAutoFund",
@@ -1079,6 +1103,7 @@ async function settleCorporationTurnPayoutsWork(
             fxRatesByCurrency: lookups.exchangeRatesByCurrency,
           })
       );
+      recordPhaseSubstep("payouts.subsidiaryAutoFund", performance.now() - autoFundStarted);
       if (autoFund.applied > 0) {
         logger.info(
           "corporationTurn",
@@ -1111,8 +1136,7 @@ async function settleCorporationTurnPayoutsWork(
     // parent has slipped below 50% voting power. Derived-model equivalent of
     // auto-dissolution; no synergy work. Best-effort.
     try {
-      const { cleanupZombieSubsidiaries } =
-        await import("@/lib/corporations/subsidiaries/turnCleanup");
+      const { cleanupZombieSubsidiaries } = await turnCleanupMod;
       const cleared = await runJournaledStepWithOutput(journal, "subsidiaryCleanup", "refuse", () =>
         cleanupZombieSubsidiaries(db, lookups.corporations, now)
       );
@@ -1136,14 +1160,15 @@ async function settleCorporationTurnPayoutsWork(
     // Complete due timed subsidiary mergers and sector transfers, and prune
     // expired financial_services advisory schedules.
     try {
-      const { settleDueGroupTransitions } =
-        await import("@/lib/corporations/subsidiaries/commands/groupRestructuringSettle");
+      const restructuringStarted = performance.now();
+      const { settleDueGroupTransitions } = await groupRestructuringMod;
       const settled = await runJournaledStepWithOutput(
         journal,
         "groupRestructuring",
         "refuse",
         () => settleDueGroupTransitions(db, lookups.corporations, turn, now)
       );
+      recordPhaseSubstep("payouts.groupRestructuring", performance.now() - restructuringStarted);
       if (
         settled.mergesCompleted > 0 ||
         settled.transfersCompleted > 0 ||
@@ -1178,9 +1203,8 @@ async function settleCorporationTurnPayoutsWork(
     // the turn.
     mark("subsidiaryCleanup");
     try {
-      const { resolveDueMergerReviews, fineOverdueDivestitures } =
-        await import("@/lib/corporations/mergerReview/lifecycle");
-      const { processAntitrustCompliance } = await import("./antitrustCompliance");
+      const [{ resolveDueMergerReviews, fineOverdueDivestitures }, { processAntitrustCompliance }] =
+        await Promise.all([mergerReviewMod, antitrustMod]);
       const { resolved, fined, cleared, totalAnchor, antitrust } = await runJournaledStepWithOutput(
         journal,
         "mergerReview",
@@ -1225,14 +1249,20 @@ async function settleCorporationTurnPayoutsWork(
     // reads the same post-turn cash. Best-effort.
     mark("mergerReview");
     try {
-      const { processNppInsolventCorpDissolution } =
-        await import("@/lib/turn/corporation/nppInsolvencyDissolution");
+      const insolvencyStarted = performance.now();
+      const { processNppInsolventCorpDissolution } = await nppInsolvencyMod;
       const dissolveResult = await runJournaledStepWithOutput(
         journal,
         "nppInsolvencyDissolution",
         "refuse",
-        () => processNppInsolventCorpDissolution(db, turn)
+        () =>
+          processNppInsolventCorpDissolution(
+            db,
+            turn,
+            currentYear === undefined ? undefined : { currentYear }
+          )
       );
+      recordPhaseSubstep("payouts.nppInsolvencyDissolution", performance.now() - insolvencyStarted);
       if (dissolveResult.dissolved > 0) {
         logger.info(
           "corporationTurn",
@@ -1250,8 +1280,13 @@ async function settleCorporationTurnPayoutsWork(
     typeof turn === "number" &&
     lookups.corporations.some((corp) => (corp.operatingReserveFundingPerTurn ?? 0) > 0)
   ) {
+    const reserveStarted = performance.now();
     await runJournaledStep(journal, "fundProtectedOperatingReserves", "rerun", () =>
       fundProtectedOperatingReserves(db, turn)
+    );
+    recordPhaseSubstep(
+      "payouts.fundProtectedOperatingReserves",
+      performance.now() - reserveStarted
     );
   }
 
