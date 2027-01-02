@@ -41,6 +41,7 @@ import { nationalPartyVotesCollection } from "@/lib/db/repositories/nationalPart
 import { nationalCommitteeElectionsCollection } from "@/lib/db/repositories/nationalCommitteeElections";
 
 import { committeeProposalsCollection } from "@/lib/db/repositories/committeeProposals";
+import { caretakerChairNppId } from "./caretakerChair";
 import { isPendingTransactionComplete } from "./pendingTreasuryTransactions";
 import { pendingTreasuryTransactionsCollection } from "@/lib/db/repositories/pendingTreasuryTransactions";
 
@@ -91,6 +92,18 @@ export function getEligibleVoterSet(party: PoliticalParty): Set<string> {
   if (party.chairId) ids.add(party.chairId.toString());
   if (party.viceChairId) ids.add(party.viceChairId.toString());
   if (party.treasurerId) ids.add(party.treasurerId.toString());
+  return ids;
+}
+
+/**
+ * Voter set for party committee proposals: the ordinary officers and
+ * committee, plus an active NPP caretaker chair standing in for the vacant
+ * chair seat. Other quorums keep the ordinary officer set.
+ */
+export function getProposalVoterSet(party: PoliticalParty): Set<string> {
+  const ids = getEligibleVoterSet(party);
+  const caretakerId = caretakerChairNppId(party);
+  if (caretakerId) ids.add(caretakerId.toString());
   return ids;
 }
 
@@ -939,7 +952,17 @@ async function attemptResolutionInTransaction(
 
   const proposingParty = await politicalPartiesCollection(db).findOne(
     { _id: proposal.partyId },
-    { projection: { committeeIds: 1, chairId: 1, viceChairId: 1, treasurerId: 1, isDefault: 1 } }
+    {
+      projection: {
+        committeeIds: 1,
+        chairId: 1,
+        viceChairId: 1,
+        treasurerId: 1,
+        isDefault: 1,
+        caretakerChair: 1,
+        isDefunct: 1,
+      },
+    }
   );
   if (!proposingParty) {
     // A deleted party can never come back, so an unresolvable row must not sit
@@ -956,7 +979,7 @@ async function attemptResolutionInTransaction(
   // the denominator (procedural fairness — you don't get to vote on
   // your own removal, and your absence doesn't artificially raise the
   // threshold against you).
-  const baseVoterSet = getEligibleVoterSet(proposingParty);
+  const baseVoterSet = getProposalVoterSet(proposingParty);
   if (proposal.type === "removeOfficeHolder" && proposal.removeOfficeHolder) {
     baseVoterSet.delete(proposal.removeOfficeHolder.targetCharacterId.toString());
   }
@@ -1011,7 +1034,16 @@ async function attemptResolutionInTransaction(
 
     const targetParty = await politicalPartiesCollection(db).findOne(
       { _id: proposal.merge.targetPartyId },
-      { projection: { committeeIds: 1, chairId: 1, viceChairId: 1, treasurerId: 1 } }
+      {
+        projection: {
+          committeeIds: 1,
+          chairId: 1,
+          viceChairId: 1,
+          treasurerId: 1,
+          caretakerChair: 1,
+          isDefunct: 1,
+        },
+      }
     );
     if (!targetParty) {
       // The merge target is gone; the merge can never execute and the open row
@@ -1022,7 +1054,7 @@ async function attemptResolutionInTransaction(
 
     const targetCount = countEligibleVotes(
       proposal.targetVotes ?? [],
-      getEligibleVoterSet(targetParty)
+      getProposalVoterSet(targetParty)
     );
     const targetOutcome = checkResolution(
       targetCount.yes,

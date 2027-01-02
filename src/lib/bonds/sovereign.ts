@@ -41,6 +41,7 @@ import type { FederalBudget } from "@/lib/db/types/budget";
 import type { Corporation } from "@/lib/db/types/corporation";
 import { BOND_UNIT_FACE_VALUE } from "@/lib/db/types/bond";
 import { sovereignCreditSpreadPp } from "@/lib/bonds/rules/sovereignCreditSpread";
+import { lawLever } from "@/lib/resetLegislation/rules/lawLevers";
 import {
   consolidateSovereignTranches,
   planSovereignTranches,
@@ -210,6 +211,8 @@ function buildSovereignBondDoc(params: {
   democraticSpreadPp?: number;
   /** Existing sovereign credit-tier premium in percentage points. */
   issuerRiskSpreadPp?: number;
+  /** Budget and debt framework law spread in percentage points. */
+  lawSpreadPp?: number;
   /**
    * Explicit home currency (usually the budget's `currencyCode`). Preferred
    * over the era-blind map fallback, so 2027 euro members issue in EUR.
@@ -225,7 +228,8 @@ function buildSovereignBondDoc(params: {
     primeRate,
     maturityTurns,
     (params.credibilitySpreadPp ?? 0) + (params.democraticSpreadPp ?? 0),
-    params.issuerRiskSpreadPp ?? 0
+    params.issuerRiskSpreadPp ?? 0,
+    params.lawSpreadPp ?? 0
   );
 
   const bondDoc: Omit<Bond, "_id"> = {
@@ -316,6 +320,7 @@ async function issueSovereignBondSeries(
     countryCorporation,
     currencyCode: budget.currencyCode,
     issuerRiskSpreadPp: sovereignCreditSpreadPp(currentSovereignCreditRating(budget, turn)),
+    lawSpreadPp: lawLever(budget.lawLevers, "bondSpreadPp"),
     // B4: a discredited central bank makes its government borrow dearer. No
     // bank document means no scrutiny to read, so the spread is 0, not a guess.
     credibilitySpreadPp: centralBank ? sovereignCredibilitySpread(centralBank.chairInfamy ?? 0) : 0,
@@ -797,6 +802,7 @@ export async function issueScheduledSovereignBondSeries(
         primeRate,
         countryCorporation,
         issuerRiskSpreadPp: sovereignCreditSpreadPp(currentSovereignCreditRating(budgetDoc, turn)),
+        lawSpreadPp: lawLever(budgetDoc.lawLevers, "bondSpreadPp"),
         democraticSpreadPp,
       });
       bondDocs.push(bondDoc);

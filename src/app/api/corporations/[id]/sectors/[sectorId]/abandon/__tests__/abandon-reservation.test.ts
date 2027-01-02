@@ -15,6 +15,7 @@ vi.mock("@/lib/api/rateLimit", () => ({
 vi.mock("@/lib/api/corporations/resolveQuery", () => ({
   resolveCorporation: vi.fn(),
   requireCeo: vi.fn().mockReturnValue(null),
+  requireCeoOrDirectingParent: vi.fn(),
 }));
 vi.mock("@/lib/corporations/nppPickup", () => ({ disposeLeavingSectors: vi.fn() }));
 vi.mock("@/lib/corporations/brandFacilityLoss", () => ({

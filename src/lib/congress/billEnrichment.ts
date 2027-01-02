@@ -20,11 +20,13 @@ import { stimulusCheckProgramsCollection } from "@/lib/db/repositories/stimulusC
 import {
   billHasAbsoluteMonarchyReform,
   billHasConstitutionalReform,
+  billHasUpperChamberReform,
   billHasDeclareWar,
   billHasNatPrivProvision,
   getBillPassRule,
   type BillPassRule,
 } from "@/lib/congress/billPassRule";
+import { describeUpperChamberReform } from "@/lib/constitution/upperChamberAmendment";
 import { inferCountryIdFromStateId } from "@/lib/congress/resolveBillCountryId";
 import type { VoteByParty } from "./billVoting";
 import type { OverrideChamberDisplay } from "./vetoOverrideTally";
@@ -581,6 +583,16 @@ export async function resolveBillProvisions(
           continue;
         }
 
+        if (provision.type === "upper_chamber_reform") {
+          provisionsResolved.push({
+            legislationTypeName: "Upper Chamber Reform",
+            proposed: { name: describeUpperChamberReform(provision.config) },
+            effectDirection: 0,
+            directionLabel: "Center",
+          });
+          continue;
+        }
+
         if (provision.type === "stimulus_checks") {
           let totalCost = 0;
           let currencyCode = COUNTRY_CURRENCY_MAP[nationalScope.countryId] ?? "USD";
@@ -844,7 +856,9 @@ export function billToDetail(
       COUNTRY_CONFIGS[resolvedCountryId]?.governmentType,
       billHasNatPrivProvision(bill.provisions),
       billHasDeclareWar(bill.provisions),
-      Boolean(bill.usPresidentialAmendment) || billHasConstitutionalReform(bill.provisions),
+      Boolean(bill.usPresidentialAmendment) ||
+        billHasConstitutionalReform(bill.provisions) ||
+        billHasUpperChamberReform(bill.provisions),
       billHasAbsoluteMonarchyReform(bill.provisions)
     ),
     title: bill.title,

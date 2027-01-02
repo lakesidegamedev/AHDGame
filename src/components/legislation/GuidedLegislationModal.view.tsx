@@ -47,6 +47,10 @@ import {
   GuidedConstitutionalReformEditor,
 } from "./GuidedConstitutionalReformEditor";
 import { GuidedStimulusChecksEditor, stimulusChecksLabel } from "./GuidedStimulusChecksEditor";
+import {
+  GuidedUpperChamberReformEditor,
+  upperChamberReformLabel,
+} from "./GuidedUpperChamberReformEditor";
 import { formatEmbargoProvisionLabel } from "@/lib/legislature/embargoProvisionLabel";
 
 export function renderGuidedLegislationModalView(
@@ -63,6 +67,9 @@ export function renderGuidedLegislationModalView(
     CONSTITUTIONAL_REFORM_DOMAIN,
     constitutionalReform,
     canOfferConstitutionalReform,
+    UPPER_CHAMBER_REFORM_DOMAIN,
+    upperChamberReform,
+    canOfferUpperChamberReform,
     STIMULUS_CHECKS_DOMAIN,
     stimulusChecks,
     canOfferStimulusChecks,
@@ -351,9 +358,11 @@ export function renderGuidedLegislationModalView(
                       ? UNION_LAW_DOMAIN
                       : domain === CONSTITUTIONAL_REFORM_DOMAIN
                         ? CONSTITUTIONAL_REFORM_DOMAIN
-                        : domain === STIMULUS_CHECKS_DOMAIN
-                          ? STIMULUS_CHECKS_DOMAIN
-                          : "Choose a law family"}
+                        : domain === UPPER_CHAMBER_REFORM_DOMAIN
+                          ? UPPER_CHAMBER_REFORM_DOMAIN
+                          : domain === STIMULUS_CHECKS_DOMAIN
+                            ? STIMULUS_CHECKS_DOMAIN
+                            : "Choose a law family"}
                   </h3>
                   {path === "domain" && domain === UNION_LAW_DOMAIN && canOfferUnionLaw ? (
                     <GuidedUnionLawEditor
@@ -370,6 +379,16 @@ export function renderGuidedLegislationModalView(
                       initial={constitutionalReform?.provision}
                       onAdd={(provision) => {
                         setDraft([{ kind: "constitutional_reform", provision }]);
+                        setStep("overview");
+                      }}
+                    />
+                  ) : path === "domain" &&
+                    domain === UPPER_CHAMBER_REFORM_DOMAIN &&
+                    canOfferUpperChamberReform ? (
+                    <GuidedUpperChamberReformEditor
+                      initial={upperChamberReform?.provision}
+                      onAdd={(provision) => {
+                        setDraft([{ kind: "upper_chamber_reform", provision }]);
                         setStep("overview");
                       }}
                     />
@@ -1086,9 +1105,11 @@ export function renderGuidedLegislationModalView(
                                     ? "union_law"
                                     : provision.kind === "constitutional_reform"
                                       ? "constitutional_reform"
-                                      : provision.kind === "stimulus_checks"
-                                        ? "stimulus_checks"
-                                        : provision.tax.existingLegislationTypeId;
+                                      : provision.kind === "upper_chamber_reform"
+                                        ? "upper_chamber_reform"
+                                        : provision.kind === "stimulus_checks"
+                                          ? "stimulus_checks"
+                                          : provision.tax.existingLegislationTypeId;
                       return (
                         <div
                           key={key}
@@ -1118,9 +1139,11 @@ export function renderGuidedLegislationModalView(
                                           ? unionLawLabel(provision.provision)
                                           : provision.kind === "constitutional_reform"
                                             ? constitutionalReformLabel(provision.provision)
-                                            : provision.kind === "stimulus_checks"
-                                              ? stimulusChecksLabel(provision.provision)
-                                              : `${provision.tax.title}: ${provision.rate}%`}
+                                            : provision.kind === "upper_chamber_reform"
+                                              ? upperChamberReformLabel(provision.provision)
+                                              : provision.kind === "stimulus_checks"
+                                                ? stimulusChecksLabel(provision.provision)
+                                                : `${provision.tax.title}: ${provision.rate}%`}
                             </p>
                             <p className="mt-1 text-body-sm text-muted">
                               {provision.kind === "tariff"
@@ -1141,23 +1164,28 @@ export function renderGuidedLegislationModalView(
                                         : provision.kind === "union_law" ||
                                             provision.kind === "constitutional_reform"
                                           ? "Applies nationally if enacted."
-                                          : provision.kind === "stimulus_checks"
-                                            ? (() => {
-                                                const gdp = catalog?.nationalGdpLocal;
-                                                const ccy = countryCurrencyCode;
-                                                if (typeof gdp === "number" && gdp > 0) {
-                                                  const total = Math.round(
-                                                    gdp * (provision.provision.gdpPercent / 100)
-                                                  );
-                                                  const perTurn = Math.round(
-                                                    total /
-                                                      Math.max(1, provision.provision.durationTurns)
-                                                  );
-                                                  return `Estimated one-time total ${formatLocalAmount(total, ccy)} (${formatLocalAmount(perTurn, ccy)}/turn). Paid from Treasury cash first; bonds cover shortfall. 12-turn cooldown after completion.`;
-                                                }
-                                                return "Paid from Treasury cash first each turn; shortfall covered by sovereign bonds. 12-turn cooldown after completion.";
-                                              })()
-                                            : `Current ${provision.currentRate}%`}
+                                          : provision.kind === "upper_chamber_reform"
+                                            ? "Applies nationally once ratified by the regions."
+                                            : provision.kind === "stimulus_checks"
+                                              ? (() => {
+                                                  const gdp = catalog?.nationalGdpLocal;
+                                                  const ccy = countryCurrencyCode;
+                                                  if (typeof gdp === "number" && gdp > 0) {
+                                                    const total = Math.round(
+                                                      gdp * (provision.provision.gdpPercent / 100)
+                                                    );
+                                                    const perTurn = Math.round(
+                                                      total /
+                                                        Math.max(
+                                                          1,
+                                                          provision.provision.durationTurns
+                                                        )
+                                                    );
+                                                    return `Estimated one-time total ${formatLocalAmount(total, ccy)} (${formatLocalAmount(perTurn, ccy)}/turn). Paid from Treasury cash first; bonds cover shortfall. 12-turn cooldown after completion.`;
+                                                  }
+                                                  return "Paid from Treasury cash first each turn; shortfall covered by sovereign bonds. 12-turn cooldown after completion.";
+                                                })()
+                                              : `Current ${provision.currentRate}%`}
                             </p>
                             {provision.kind === "law" &&
                               provision.family.familyId === JOBS_LAW_FAMILY && (

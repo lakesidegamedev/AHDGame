@@ -1,3 +1,4 @@
+import { describeUpperChamberReform } from "@/lib/constitution/upperChamberAmendment";
 import { pendingFloorChamber, seatedPlayerFloorLeader } from "@/lib/congress/floorLeadership";
 import {
   loadNationalSupplyExpirationSummary,
@@ -559,7 +560,9 @@ export async function listNationalLegislatureBills(
                                                   .legislationTypeName
                                               : provision.type === "reset_law"
                                                 ? provision.titleSnapshot
-                                                : describeSubsidyProvision(provision);
+                                                : provision.type === "upper_chamber_reform"
+                                                  ? describeUpperChamberReform(provision.config)
+                                                  : describeSubsidyProvision(provision);
           return {
             legislationTypeId: provision.type,
             legislationTypeName,

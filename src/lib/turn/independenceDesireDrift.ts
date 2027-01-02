@@ -34,6 +34,7 @@ export async function processIndependenceDesireDrift(
         regionalApproval: 0,
         nationalApproval: 0,
         inflation: 0,
+        regionalEconomy: 0,
         meanReversion: 0,
       };
       for (let step = 0; step < steps; step++) {

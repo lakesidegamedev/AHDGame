@@ -68,6 +68,19 @@ describe("demographic readouts in approval scoring", () => {
     expect(APPROVAL_EXCLUDED_METRICS.has("medianAge")).toBe(true);
   });
 
+  it("excludes jobsLedMigration from the approval score (legibility readout)", () => {
+    const still = computeApprovalBaseFromAverages(
+      { population: { jobsLedMigration: 0 } },
+      { population: { jobsLedMigration: 0 } }
+    );
+    const moved = computeApprovalBaseFromAverages(
+      { population: { jobsLedMigration: 5000 } },
+      { population: { jobsLedMigration: 0 } }
+    );
+    expect(moved).toBe(still);
+    expect(APPROVAL_EXCLUDED_METRICS.has("jobsLedMigration")).toBe(true);
+  });
+
   it("KEEPS migrationRate as a direct approval term (policy lever / coexistence wedge)", () => {
     const base = computeApprovalBaseFromAverages(
       { population: { migrationRate: 0 } },

@@ -11,7 +11,6 @@ import { recordAudit } from "@/lib/audit/recordAudit";
 import { applyEnactedBillEffects } from "@/lib/legislature/commands/applyEnactedBillEffects";
 import { createNotification } from "@/lib/notifications";
 import { validateBudgetImpact } from "./budget/validation";
-import { triggerDebtCeilingCrisis } from "./budget/debt";
 import { generateBillSignedNews, generateBillVetoedNews } from "@/lib/news";
 import { sendCountryGameEvent, buildBillVetoedDiscordEmbed } from "@/lib/discordWebhooks";
 import { billChamberVoteSplits } from "@/lib/charts/voteSplitChart";
@@ -79,11 +78,6 @@ async function executePresidentialBillActionInTransaction(
           message: "",
           error: `Cannot sign: ${budgetResult.error}. Shortfall: $${Math.round((budgetResult.shortfall || 0) / 1000000000)}B`,
         };
-      }
-
-      if (budgetResult.warning === "DEBT_CEILING_EXCEEDED") {
-        const gameState = await gameStateCollection(db).findOne({ _id: "main" });
-        await triggerDebtCeilingCrisis(db, gameState?.currentYear || 2024);
       }
     }
 

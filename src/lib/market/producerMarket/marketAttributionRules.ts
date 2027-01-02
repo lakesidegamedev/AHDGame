@@ -60,7 +60,10 @@ export const MARKET_KIND_LABELS: Record<MarketAccountKind, { sellers: string; bu
   company: { sellers: "Player and AI companies", buyers: "Player and AI companies" },
   households: { sellers: "Households", buyers: "Households" },
   publicBuyer: { sellers: "Governments", buyers: "Governments" },
-  investmentBuyer: { sellers: "Construction", buyers: "Construction buyers" },
+  investmentBuyer: {
+    sellers: "Construction and company services",
+    buyers: "Construction and company services",
+  },
   backgroundEconomy: {
     sellers: "Background economy (countries without companies)",
     buyers: "Background economy (countries without companies)",

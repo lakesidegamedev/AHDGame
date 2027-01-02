@@ -42,6 +42,11 @@ import {
 import { canLegislateEconomicSystem } from "@/lib/economy/economicSystemReformRules";
 import type { ConstitutionalReformTarget, EconomicSystemTarget } from "@/lib/db/types/legislation";
 import {
+  DEFAULT_UPPER_CHAMBER_REFORM_CONFIG,
+  upperChamberAmendmentAllowed,
+  type UpperChamberReformConfig,
+} from "@/lib/constitution/upperChamberAmendment";
+import {
   toNatPayload,
   validateNatRows,
   type NatProvisionInput,
@@ -266,6 +271,11 @@ function useLegacyProposeLegislationModalContext({
   const [includeConstitutionalReform, setIncludeConstitutionalReform] = useState(false);
   const [constitutionalReformTarget, setConstitutionalReformTarget] =
     useState<ConstitutionalReformTarget>("parliamentaryRepublic");
+  const [includeUpperChamberReform, setIncludeUpperChamberReform] = useState(false);
+  const [upperChamberReformConfig, setUpperChamberReformConfig] =
+    useState<UpperChamberReformConfig>(DEFAULT_UPPER_CHAMBER_REFORM_CONFIG);
+  const canProposeUpperChamberReform =
+    isElectoralCat && upperChamberAmendmentAllowed(worldFlags.regionMode);
   const [specialBillDrafts, setSpecialBillDrafts] = useState<{
     stimulusChecks: StimulusChecksDraft;
     pacContributionLaw: PacContributionLawDraft;
@@ -296,7 +306,8 @@ function useLegacyProposeLegislationModalContext({
     (isStimulusChecksCat && stimulusChecks.include ? 1 : 0) +
     (isPacContributionLawCat && pacContributionLaw.include ? 1 : 0) +
     (isElectoralCat && (includeVotingAge || includeRegAccess) ? 1 : 0) +
-    (isElectoralCat && includeConstitutionalReform ? 1 : 0);
+    (isElectoralCat && includeConstitutionalReform ? 1 : 0) +
+    (canProposeUpperChamberReform && includeUpperChamberReform ? 1 : 0);
   const hasStandaloneProvision = standaloneProvisionCount > 0;
   // A standalone provision occupies one of the bill's MAX_PROVISIONS slots, so
   // the policy rows get what is left.
@@ -525,6 +536,12 @@ function useLegacyProposeLegislationModalContext({
           targetGovernmentType: constitutionalReformTarget,
         });
       }
+      if (canProposeUpperChamberReform && includeUpperChamberReform) {
+        provisionsPayload.push({
+          type: "upper_chamber_reform",
+          config: upperChamberReformConfig,
+        });
+      }
       if (isStimulusChecksCat && stimulusChecks.include) {
         provisionsPayload.push({
           type: "stimulus_checks",
@@ -633,6 +650,7 @@ function useLegacyProposeLegislationModalContext({
       canProposeEuro,
       canProposeJapanShugiinReform,
       canReformEconomicSystem,
+      canProposeUpperChamberReform,
       cat,
       cbIndependenceAction,
       chamberSelectable,
@@ -652,6 +670,8 @@ function useLegacyProposeLegislationModalContext({
       hasStandaloneProvision,
       includeCbIndependence,
       includeConstitutionalReform,
+      includeUpperChamberReform,
+      upperChamberReformConfig,
       includeEconomicReform,
       includeEuroAdoption,
       includeJapanShugiinReform,
@@ -681,6 +701,8 @@ function useLegacyProposeLegislationModalContext({
       setEmbargoRows,
       setIncludeCbIndependence,
       setIncludeConstitutionalReform,
+      setIncludeUpperChamberReform,
+      setUpperChamberReformConfig,
       setIncludeEconomicReform,
       setIncludeEuroAdoption,
       setIncludeUnionLaw,

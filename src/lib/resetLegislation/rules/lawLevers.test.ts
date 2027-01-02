@@ -29,6 +29,13 @@ describe("law levers", () => {
     expect(from("center_right").importFreight).toBeCloseTo(0.8 / 0.9, 9);
     expect(from("far_right").importFreight).toBe(1);
     expect(from("center").readiness).toBe(6);
+    expect(
+      lawLeverTargets({ enacted: { L08: "far_left" }, opening: { L08: "center" } }).bondSpreadPp
+    ).toBeCloseTo(0.4, 9);
+    expect(
+      lawLeverTargets({ enacted: { L08: "far_right" }, opening: { L08: "center_left" } })
+        .bondSpreadPp
+    ).toBeCloseTo(-0.6, 9);
   });
 
   it("walks in over the phase and never jumps", () => {
@@ -109,6 +116,15 @@ describe("law levers", () => {
     expect(lawLeverNote("L04", "far_left", "center", { minimumWageLawActive: false })).toBeNull();
     expect(lawLeverNote("L05", "far_left", "center", { monopolyChargeActive: false })).toBeNull();
     expect(lawLeverNote("L54", "far_left", "center")).toContain("does not move any");
+    expect(lawLeverNote("L08", "far_left", "center")).toBe(
+      "New sovereign bond yields: 0.40 percentage points higher than now, within 12 turns."
+    );
+    expect(lawLeverNote("L08", "far_right", "center")).toBe(
+      "New sovereign bond yields: 0.40 percentage points lower than now, within 12 turns."
+    );
+    expect(lawLeverNote("L08", "center", "center")).toBe(
+      "Sovereign borrowing rates stay where they are now."
+    );
     expect(lawLeverNote("L01", "center", "center")).toBeNull();
   });
 
@@ -117,6 +133,8 @@ describe("law levers", () => {
     expect(leverPhaseTurns("L07", "center_right", "center")).toBe(6);
     expect(leverPhaseTurns("L07", "far_right", "far_left")).toBe(LAW_LEVER_PHASE_TURNS);
     expect(leverPhaseTurns("L48", "center_left", "center")).toBe(6);
+    expect(leverPhaseTurns("L08", "far_right", "center")).toBe(12);
+    expect(leverPhaseTurns("L08", "far_right", "far_left")).toBe(LAW_LEVER_PHASE_TURNS);
     expect(leverPhaseTurns("L01", "far_left", "center")).toBe(0);
   });
 
@@ -137,6 +155,13 @@ describe("law levers", () => {
     expect(standingLawLeverNote("L04", "far_left", { minimumWageLawActive: false })).toBeNull();
     expect(standingLawLeverNote("L48", "far_left")).toBe(
       "Army readiness settles 6 points higher than opening law."
+    );
+    expect(standingLawLeverNote("L08", "center")).toBeNull();
+    expect(standingLawLeverNote("L08", "far_left")).toBe(
+      "New sovereign bond yields: 0.40 percentage points higher than opening law."
+    );
+    expect(standingLawLeverNote("L08", "center_right")).toBe(
+      "New sovereign bond yields: 0.20 percentage points lower than opening law."
     );
     expect(standingLawLeverNote("L54", "center")).toContain("does not move any");
   });

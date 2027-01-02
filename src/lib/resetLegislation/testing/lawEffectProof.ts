@@ -50,7 +50,10 @@ const DIRECT_RULES: Readonly<
   Record<string, { read: (position: LegislativePosition) => number; minStep: number }>
 > = {
   L52: { read: (position) => LABOUR_MIGRATION_RULES[position].maxPct, minStep: 0.001 },
+  L04: leverRule("L04", 0.05),
+  L05: leverRule("L05", 0.1),
   L07: leverRule("L07", 0.05),
+  L08: leverRule("L08", 0.15),
   L48: leverRule("L48", 2),
   L56: leverRule("L56", 0.05),
 };

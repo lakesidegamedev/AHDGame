@@ -11,6 +11,8 @@ import type { WorldFlagsPayload } from "@/lib/world/loadWorldFlags";
 export interface WorldFlags {
   europeanTreatyOptions?: Record<string, EuropeanTreatyOption[]>;
   preset: string;
+  /** World mode: "rp" is A World Divided (limited test world). */
+  regionMode?: "full" | "rp";
   /** Settings for showing strategy recipes; absent until the flags load. */
   strategyRecipe?: WorldFlagsPayload["strategyRecipe"];
   campaignPriceLevel: number;

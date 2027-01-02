@@ -280,6 +280,22 @@ const constitutionalReformProvisionSchema = z.object({
   ]),
 });
 
+const upperChamberReformConfigSchema = z.object({
+  electoralSystem: z.enum(["fptp", "proportional"]),
+  seatAllocation: z.enum(["equal_per_region", "population"]),
+  termYears: z.number().int().min(2).max(8),
+  classCount: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  classGrouping: z.enum(["by_region", "by_region_group"]),
+  classElectionIntervalTurns: z.number().int().min(12).max(96),
+  deadlockMode: z.enum(["lower_house_override", "suspensive_veto"]),
+  suspensiveVetoTurns: z.number().int().min(4).max(48),
+});
+
+const upperChamberReformProvisionSchema = z.object({
+  type: z.literal("upper_chamber_reform"),
+  config: upperChamberReformConfigSchema,
+});
+
 const stimulusChecksProvisionSchema = z.object({
   type: z.literal("stimulus_checks"),
   gdpPercent: z.number().min(0.25).max(2),
@@ -406,6 +422,7 @@ export const proposeBillSchema = z
           centralBankIndependenceProvisionSchema,
           economicSystemReformProvisionSchema,
           constitutionalReformProvisionSchema,
+          upperChamberReformProvisionSchema,
           stimulusChecksProvisionSchema,
           pacContributionLawProvisionSchema,
           euroAdoptionProvisionSchema,

@@ -26,6 +26,19 @@ export interface ShadowCabinetAppointment {
   appointedAt: Date;
 }
 
+/**
+ * Caretaker chair record. Present while the chair seat is vacant and the party
+ * has a sitting NPP in it; the caretaker acts as chair without taking the seat
+ * (chairId stays null and the chair election keeps running). Cleared as soon
+ * as a human takes the chair.
+ */
+export interface CaretakerChair {
+  nppId: ObjectId;
+  sinceTurn: number;
+  /** Last turn this caretaker changed its party's coalition membership. */
+  lastCoalitionChangeTurn?: number | null;
+}
+
 export interface PoliticalParty {
   /** Previous platform for the temporary voter reaction to a recent shift. */
   ideologyShiftBaseline?: import("@/lib/parties/rules/ideologyReaction").IdeologyShiftBaseline;
@@ -52,6 +65,11 @@ export interface PoliticalParty {
   interimChairVacancy?: { removalId: ObjectId; openedAtTurn: number } | null;
   /** Committee choice for the remainder of the current chair-election cycle. */
   interimChair?: { characterId: ObjectId; vacancyId: ObjectId; electionId: ObjectId } | null;
+  /**
+   * NPP caretaker standing in while chairId and viceChairId are both empty.
+   * Ignored whenever a chair or vice-chair is seated.
+   */
+  caretakerChair?: CaretakerChair | null;
   viceChairId: ObjectId | null;
   treasurerId: ObjectId | null;
   /** Optional display-only titles; absent or null values use the country default. */

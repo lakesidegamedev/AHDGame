@@ -43,6 +43,7 @@ export function buildDefencePreviewContext(
       inflationRate: finite(bank.inflationHistory?.at(-1)?.rate),
       gdpGrowth: finite(bank.gdpGrowthHistory?.at(-1)?.rate),
       tradeGrowth: finite(bank.tradeGrowth),
+      tradeBalancePressure: finite(bank.backgroundTradePressure),
     },
     { buyVolume24: finite(fx.buyVolume24), sellVolume24: finite(fx.sellVolume24) },
     0,

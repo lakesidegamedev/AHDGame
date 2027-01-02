@@ -69,6 +69,7 @@ describe("approvalTargetBreakdown", () => {
       servicesBonus: 19,
       duesPenalty: 20,
       politicalPenalty: 0,
+      pensionPenalty: 0,
       target: 54,
     });
     expect(
@@ -79,5 +80,11 @@ describe("approvalTargetBreakdown", () => {
         politicalContributionPct: 0,
       })
     ).toBe(breakdown.target);
+  });
+
+  it("charges the union for the share of pension benefits it failed to pay", () => {
+    const inputs = { duesPerWorkerAnnual: 0, annualWage: 100, activeServices: [] };
+    expect(approvalTarget({ ...inputs, pensionCutFraction: 0.5 })).toBe(BASE_APPROVAL - 5);
+    expect(approvalTarget({ ...inputs, pensionCutFraction: 4 })).toBe(BASE_APPROVAL - 10);
   });
 });

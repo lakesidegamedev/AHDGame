@@ -104,6 +104,16 @@ checks. A shipped version appears below the roadmap with its own number.
   proactive debt refinancing, competitive wages and earlier union bargaining,
   and corporate lobbying linked to pending sector legislation.
 
+## 7.2.0 (2027-01-02)
+
+Union stances on bills now count before the vote, not only after it.
+
+- A union that endorses or opposes a bill pulls NPP legislators that way. The
+  pull grows with how satisfied its members are, and all unions together are
+  capped below a soft party whip.
+- Left-leaning NPPs listen more, right-leaning NPPs less. Banned unions have no
+  pull. The vote forecast shows it under interest groups.
+
 ## 7.1.0 (2027-01-01)
 
 - **Trial reopenings.** A company run by an NPP could close every site and never

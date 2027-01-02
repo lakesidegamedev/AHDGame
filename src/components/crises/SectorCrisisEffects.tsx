@@ -21,7 +21,7 @@ export function SectorCrisisEffects({ effects }: { effects?: Effects }) {
       <ul className="mt-1 space-y-1 text-muted">
         {effects.rows.map((row) => (
           <li key={row.id} className="flex flex-wrap justify-between gap-x-3">
-            <Link href={`/world/crises/${row.id}`} className="underline underline-offset-2">
+            <Link href={row.href} className="underline underline-offset-2">
               {row.name}
             </Link>
             <span className="tabular-nums">{effectText(row.marginPoints, row.outputPercent)}</span>

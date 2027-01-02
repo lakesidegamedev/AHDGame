@@ -15,7 +15,7 @@ export interface CrossPressureForces {
   district: number;
   /** Donor base × NPP stance × bill direction. */
   donors: number;
-  /** Disclosed PAC and interest-group lobbying pull for this bill. */
+  /** Disclosed PAC, union and interest-group lobbying pull for this bill. */
   lobbying?: number;
 }
 

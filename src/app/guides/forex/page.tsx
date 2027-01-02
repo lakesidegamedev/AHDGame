@@ -154,7 +154,7 @@ export default function ForexGuidePage() {
   − (primeRate − baselinePrime)         × 0.02   // higher rates → stronger currency
   + (inflationRate − baselineInflation) × 0.015  // higher inflation → weaker currency
   − (gdpGrowth − baselineGDP)           × 0.01   // higher growth → stronger currency
-  − (tradeGrowth − baselineTrade)       × 0.005  // trade surplus → stronger currency
+  − (tradeGrowth − baselineTrade)       × 0.005  // faster trade growth → stronger currency
 )`}
             </FormulaBlock>
             <p className="text-body text-muted leading-relaxed">

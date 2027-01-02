@@ -1,4 +1,5 @@
 import type { AgeSexVector } from "../cohortVector";
+import { WAGE_LEVEL_MAX } from "@/lib/labour/laborCost";
 
 const MIGRANT_PEAK = 27; // young-adult migration peak (22-32 band)
 const MIGRANT_SIGMA = 7;
@@ -73,7 +74,7 @@ export function labourShortageMigrationBonusPct(
   if (typeof tightness !== "number" || !Number.isFinite(tightness) || tightness <= 1) return 0;
   const wage =
     typeof wageIndex === "number" && Number.isFinite(wageIndex)
-      ? Math.max(0.5, Math.min(1.5, wageIndex))
+      ? Math.max(0.5, Math.min(WAGE_LEVEL_MAX, wageIndex))
       : 1;
   return Math.min(LABOUR_SHORTAGE_MIGRATION_MAX_PCT, (1 - 1 / tightness) * 0.4 * wage);
 }
@@ -139,7 +140,7 @@ export function labourMigrationPct(
   if (typeof tightness !== "number" || !Number.isFinite(tightness) || tightness <= 1) return 0;
   const wage =
     typeof wageIndex === "number" && Number.isFinite(wageIndex)
-      ? Math.max(0.5, Math.min(1.5, wageIndex))
+      ? Math.max(0.5, Math.min(WAGE_LEVEL_MAX, wageIndex))
       : 1;
   return Math.min(rule.maxPct, (1 - 1 / tightness) * rule.perShortage * wage);
 }
@@ -159,6 +160,28 @@ export const MAX_NET_MIGRATION_PCT_PER_YEAR = 1.5;
 /** The modeled bloc may net at most this much immigration from the unmodeled ROW, %/yr. */
 export const WORLD_NET_MIGRATION_PCT_PER_YEAR = 0.3;
 
+/** Per-turn |net| ceiling (people) before any work-visa headroom. */
+const netMigrationBaseCap = (pop: number, turnsPerYear: number): number =>
+  ((MAX_NET_MIGRATION_PCT_PER_YEAR / 100) * pop) / turnsPerYear;
+
+/**
+ * Per-turn inflow ceiling for one region: the general cap plus any work-visa
+ * headroom. Exactly the positive bound `capNetMigrants` enforces, exposed so
+ * later passes respect the same circuit breaker.
+ */
+export function netMigrationInflowCap(
+  pop: number,
+  turnsPerYear: number,
+  labourVisaPct = 0
+): number {
+  if (!(pop > 0) || !(turnsPerYear > 0)) return 0;
+  const visaHeadroom =
+    Number.isFinite(labourVisaPct) && labourVisaPct > 0
+      ? ((labourVisaPct / 100) * pop) / turnsPerYear
+      : 0;
+  return netMigrationBaseCap(pop, turnsPerYear) + visaHeadroom;
+}
+
 /**
  * Clamp a per-turn net-migration figure to ±MAX_NET_MIGRATION_PCT_PER_YEAR of the region pop.
  * `labourVisaPct` raises the inflow ceiling by the work-visa intake, so an open
@@ -172,12 +195,10 @@ export function capNetMigrants(
   labourVisaPct = 0
 ): number {
   if (!(pop > 0) || !(turnsPerYear > 0)) return 0;
-  const cap = ((MAX_NET_MIGRATION_PCT_PER_YEAR / 100) * pop) / turnsPerYear;
-  const visaHeadroom =
-    Number.isFinite(labourVisaPct) && labourVisaPct > 0
-      ? ((labourVisaPct / 100) * pop) / turnsPerYear
-      : 0;
-  return Math.max(-cap, Math.min(cap + visaHeadroom, net));
+  return Math.max(
+    -netMigrationBaseCap(pop, turnsPerYear),
+    Math.min(netMigrationInflowCap(pop, turnsPerYear, labourVisaPct), net)
+  );
 }
 
 /**

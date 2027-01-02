@@ -1066,6 +1066,7 @@ function UnionDashboard({
                 annualWage={annualWage}
                 activeServices={activeServices}
                 politicalContributionPct={politicalContributionPct}
+                pensionCutFraction={pensionScheme?.lastBenefitCutFraction}
                 isHead={isLeader}
                 suspended={suspended}
                 onSaved={loadData}
@@ -1089,6 +1090,7 @@ function UnionDashboard({
                 paidServices={union.paidServices ?? []}
                 approval={union.approval}
                 politicalContributionPct={politicalContributionPct}
+                pensionCutFraction={pensionScheme?.lastBenefitCutFraction}
                 isHead={isLeader}
                 suspended={suspended}
                 onSaved={loadData}
@@ -1101,6 +1103,7 @@ function UnionDashboard({
                 annualWage={annualWage}
                 activeServices={activeServices}
                 politicalContributionPct={politicalContributionPct}
+                pensionCutFraction={pensionScheme?.lastBenefitCutFraction}
                 myInfluencePct={
                   organizers.find((organizer) => organizer.characterId === myCharacterId)
                     ?.influencePct ?? 0

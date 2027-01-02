@@ -156,6 +156,24 @@
         "indexedSummary": "Preço de mercado {percent}"
       }
     },
+    "subsidiaryAutoFund": {
+      "title": "Financiamento automático",
+      "intro": "Envia dinheiro para esta subsidiária automaticamente uma vez por turno, diretamente do caixa da matriz.",
+      "enable": "Ativar o financiamento automático",
+      "modeLabel": "Valor",
+      "fixedMode": "Valor fixo por turno",
+      "profitShareMode": "Fatia do lucro da matriz",
+      "fixedAmountLabel": "Valor por turno (moeda da matriz)",
+      "profitShareLabel": "Fatia do lucro (%)",
+      "profitHint": "Baseada no lucro líquido da matriz no turno.",
+      "keepOutOfDebtLabel": "Manter sem dívidas",
+      "keepOutOfDebtHint": "Também cobre o caixa da subsidiária quando um turno termina negativo.",
+      "save": "Guardar a regra",
+      "saving": "A guardar...",
+      "saveFailed": "Falha ao guardar. Tente novamente.",
+      "lastApplied": "Última transferência automática: turno {turn}",
+      "neverApplied": "Ainda sem transferências automáticas. A regra aplica-se pela primeira vez no fim do próximo turno."
+    },
     "sectorInvestment": {
       "expandLabour": {
         "title": "Empregos e trabalhadores",
@@ -1801,6 +1819,7 @@
       "summaryGovernance": "Governança",
       "summaryEffShort": "Ef. {score}/100",
       "summaryReputation": "Reputação {score}/100",
+      "summaryScandals": "{count, plural, one {# escândalo recente} other {# escândalos recentes}}",
       "summaryAudit": "Auditoria",
       "summaryFindingsNone": "Sem achados",
       "summaryFindings": "{count, plural, one {# achado} other {# achados}}",

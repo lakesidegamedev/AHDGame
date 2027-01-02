@@ -4,6 +4,7 @@ import type { LegacyProposeBillModalViewContext } from "./ProposeBillModal";
 
 import { EuropeanTreatyProvisionEditor } from "@/components/bills/EuropeanTreatyProvisionEditor";
 import { ConstitutionalReformEditor } from "@/components/bills/ConstitutionalReformEditor";
+import UpperChamberReformEditor from "@/components/bills/UpperChamberReformEditor";
 import { StimulusChecksEditor } from "@/components/bills/StimulusChecksEditor";
 import { PacContributionLawEditor } from "@/components/bills/PacContributionLawEditor";
 
@@ -46,6 +47,7 @@ export function renderLegacyProposeBillModalView(
     treatyOptions,
     cat,
     categoriesError,
+    canProposeUpperChamberReform,
     constitutionalReformTarget,
     countryId,
     currentPolicies,
@@ -58,6 +60,7 @@ export function renderLegacyProposeBillModalView(
     hasActiveBill,
     hasStandaloneProvision,
     includeConstitutionalReform,
+    includeUpperChamberReform,
     includeRegAccess,
     includeUnionLaw,
     includeVotingAge,
@@ -90,6 +93,8 @@ export function renderLegacyProposeBillModalView(
     setConstitutionalReformTarget,
     setEmbargoRows,
     setIncludeConstitutionalReform,
+    setIncludeUpperChamberReform,
+    setUpperChamberReformConfig,
     setIncludeRegAccess,
     setIncludeUnionLaw,
     setIncludeVotingAge,
@@ -120,6 +125,7 @@ export function renderLegacyProposeBillModalView(
     typesError,
     unionLawAction,
     unionLawBias,
+    upperChamberReformConfig,
     votingAge,
   } = context;
 
@@ -834,6 +840,14 @@ export function renderLegacyProposeBillModalView(
                     onIncludeChange={setIncludeConstitutionalReform}
                     target={constitutionalReformTarget}
                     onTargetChange={setConstitutionalReformTarget}
+                  />
+                )}
+                {canProposeUpperChamberReform && (
+                  <UpperChamberReformEditor
+                    include={includeUpperChamberReform}
+                    onIncludeChange={setIncludeUpperChamberReform}
+                    config={upperChamberReformConfig}
+                    onChange={setUpperChamberReformConfig}
                   />
                 )}
                 {isStimulusChecksCat && (

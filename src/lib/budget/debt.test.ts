@@ -1,14 +1,10 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect } from "vitest";
 import type { FederalBudget } from "@/lib/db/types/budget";
 import {
   getDebtThreshold,
   calculateCreditRating,
   calculateInterestRate,
   processAnnualDebt,
-  triggerDebtCeilingCrisis,
-  resolveDebtCeilingCrisis,
-  checkDebtCeilingCrisis,
-  incrementCrisisTurns,
 } from "./debt";
 
 describe("debt module", () => {
@@ -465,112 +461,6 @@ describe("debt module", () => {
 
       // New principal: 1050000 < ceiling 2000000
       expect(result.ceilingExceeded).toBe(false);
-    });
-  });
-
-  describe("debt ceiling crisis functions", () => {
-    const mockDb = {
-      collection: vi.fn().mockReturnThis(),
-      updateOne: vi.fn(),
-      findOne: vi.fn(),
-      findOneAndUpdate: vi.fn(),
-    };
-
-    beforeEach(() => {
-      vi.clearAllMocks();
-    });
-
-    describe("triggerDebtCeilingCrisis", () => {
-      it("creates debt ceiling crisis document", async () => {
-        mockDb.updateOne.mockResolvedValue({ modifiedCount: 1 });
-
-        await triggerDebtCeilingCrisis(mockDb as any, 2026);
-
-        expect(mockDb.collection).toHaveBeenCalledWith("gameState");
-        expect(mockDb.updateOne).toHaveBeenCalledWith(
-          { _id: "debt_ceiling_crisis" },
-          {
-            $set: expect.objectContaining({
-              active: true,
-              triggeredYear: 2026,
-              resolved: false,
-            }),
-          },
-          { upsert: true }
-        );
-      });
-    });
-
-    describe("resolveDebtCeilingCrisis", () => {
-      it("marks debt ceiling crisis as resolved", async () => {
-        mockDb.updateOne.mockResolvedValue({ modifiedCount: 1 });
-
-        await resolveDebtCeilingCrisis(mockDb as any);
-
-        expect(mockDb.collection).toHaveBeenCalledWith("gameState");
-        expect(mockDb.updateOne).toHaveBeenCalledWith(
-          { _id: "debt_ceiling_crisis" },
-          {
-            $set: expect.objectContaining({
-              active: false,
-              resolved: true,
-            }),
-          }
-        );
-      });
-    });
-
-    describe("checkDebtCeilingCrisis", () => {
-      it("returns active crisis when exists", async () => {
-        const mockCrisis = {
-          _id: "debt_ceiling_crisis",
-          active: true,
-          triggeredAt: new Date(),
-          turnsElapsed: 5,
-        };
-        mockDb.findOne.mockResolvedValue(mockCrisis);
-
-        const result = await checkDebtCeilingCrisis(mockDb as any);
-
-        expect(result).toEqual(mockCrisis);
-        expect(mockDb.findOne).toHaveBeenCalledWith({
-          _id: "debt_ceiling_crisis",
-          active: true,
-        });
-      });
-
-      it("returns null when no active crisis", async () => {
-        mockDb.findOne.mockResolvedValue(null);
-
-        const result = await checkDebtCeilingCrisis(mockDb as any);
-
-        expect(result).toBeNull();
-      });
-    });
-
-    describe("incrementCrisisTurns", () => {
-      it("increments turns elapsed and returns new value", async () => {
-        mockDb.findOneAndUpdate.mockResolvedValue({
-          turnsElapsed: 6,
-        });
-
-        const result = await incrementCrisisTurns(mockDb as any);
-
-        expect(result).toBe(6);
-        expect(mockDb.findOneAndUpdate).toHaveBeenCalledWith(
-          { _id: "debt_ceiling_crisis", active: true },
-          { $inc: { turnsElapsed: 1 } },
-          { returnDocument: "after" }
-        );
-      });
-
-      it("returns 0 when no active crisis", async () => {
-        mockDb.findOneAndUpdate.mockResolvedValue(null);
-
-        const result = await incrementCrisisTurns(mockDb as any);
-
-        expect(result).toBe(0);
-      });
     });
   });
 });

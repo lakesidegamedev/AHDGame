@@ -1049,7 +1049,7 @@ describe("resetGameWorld", () => {
       seedHistorical: false,
     });
 
-    // `triggerDebtCeilingCrisis` writes `_id: "debt_ceiling_crisis"` into the
+    // Older code wrote `_id: "debt_ceiling_crisis"` into the
     // gameState collection. gameState is exempt from the runtime sweep and the
     // reset's update is filtered to `_id: "current"`, so before this purge no
     // reset could ever remove it — a 1993 crisis was still `active: true` on a

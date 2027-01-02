@@ -412,6 +412,11 @@ describe("runForexHalfStep", () => {
     expect(db.collectionMocks.exchangeRates.find.mock.calls[0][1].projection).not.toHaveProperty(
       "rateHistory"
     );
+    // The half step must weigh the same pressures the hourly step does.
+    expect(db.collectionMocks.centralBanks.find.mock.calls[0][1].projection).toMatchObject({
+      tradeGrowth: 1,
+      backgroundTradePressure: 1,
+    });
     // The hourly phase still owns the single reserve draw and audit entry.
     await processForexTurn(db as unknown as Db, TURN, undefined, YEAR);
     const draws = db.collectionMocks.centralBanks.updateOne.mock.calls.filter(
