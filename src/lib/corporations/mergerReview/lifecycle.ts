@@ -24,14 +24,17 @@ import { emitTx } from "@/lib/financialTxLog/emit";
 import {
   anchorToCorpLiquidCapital,
   corpLiquidCapitalToAnchor,
+  fxRateForCorpFromMap,
   getCorpFxRate,
   resolveCorpLiquidCurrencyCode,
 } from "@/lib/currency/corporationCapital";
 import type { CurrencyCode } from "@/lib/constants/currencies";
 import {
+  controlChildrenFromCorporations,
   controlledGroupIds,
   loadControlChildren,
   settleDivestitureIfSatisfied,
+  type MergerReviewLookups,
 } from "./divestiture";
 import { loadIndustryBasis } from "../corpMarketShare";
 import type { CorporationType } from "@/lib/constants/corporations";
@@ -280,7 +283,8 @@ export async function attachMergerRemedy(
  */
 export async function fineOverdueDivestitures(
   db: Db,
-  currentTurn: number
+  currentTurn: number,
+  lookups?: MergerReviewLookups
 ): Promise<{ fined: number; cleared: number; totalAnchor: number }> {
   const corps = await corporationsCollection(db)
     .find(
@@ -310,11 +314,18 @@ export async function fineOverdueDivestitures(
     types.add(order.sectorType);
   }
   const [children, nationalMarkets] = await Promise.all([
-    loadControlChildren(db),
+    lookups?.corporations
+      ? Promise.resolve(controlChildrenFromCorporations(lookups.corporations))
+      : loadControlChildren(db),
     Promise.all(
       [...industries].map(
         async ([country, types]) =>
-          [country, await loadIndustryBasis(db, country, [...types])] as const
+          [
+            country,
+            lookups
+              ? await loadIndustryBasis(db, country, [...types], false, lookups)
+              : await loadIndustryBasis(db, country, [...types]),
+          ] as const
       )
     ),
   ]);
@@ -347,7 +358,11 @@ export async function fineOverdueDivestitures(
       const currency = resolveCorpLiquidCurrencyCode(corp);
       let fxRate = rates.get(currency);
       if (fxRate === undefined) {
-        fxRate = await getCorpFxRate(db, corp);
+        const lookupRate = currency ? lookups?.exchangeRatesByCurrency?.get(currency) : undefined;
+        fxRate =
+          lookups?.exchangeRatesByCurrency && lookupRate !== undefined && lookupRate > 0
+            ? fxRateForCorpFromMap(corp, lookups.exchangeRatesByCurrency)
+            : await getCorpFxRate(db, corp);
         rates.set(currency, fxRate);
       }
       const turnsOverdue = Math.max(0, currentTurn - obligation.dueTurn);

@@ -687,7 +687,7 @@ export async function settleSupplyAgreements(args: {
 
   if (!args.pendingProjectionsResumed)
     await resumePendingSupplyProjections(db, args.thresholds, now);
-  const prepare = async (db: Db) => {
+  const buildPlan = async (readDb: Db) => {
     // The solvency floor uses the cash after other corporation-turn writes.
     const participantIds = new Set<string>();
     for (const agreement of agreements) {
@@ -704,7 +704,7 @@ export async function settleSupplyAgreements(args: {
       >;
     const freshCorporationsById = new Map<string, FreshCorporation>();
     if (ids.length > 0) {
-      const currentBalances = await corporationsCollection<FreshCorporation>(db)
+      const currentBalances = await corporationsCollection<FreshCorporation>(readDb)
         .find(
           { _id: { $in: ids } },
           {
@@ -781,9 +781,9 @@ export async function settleSupplyAgreements(args: {
 
     step.mark("settle.compute");
 
+    const ops: AnyBulkWriteOperation<Corporation>[] = [];
     const cashClosings: Array<{ corporationId: string; balance: number }> = [];
     if (deltaByCorp.size > 0) {
-      const ops: AnyBulkWriteOperation<Corporation>[] = [];
       for (const [corpId, delta] of deltaByCorp) {
         if (delta === 0) continue;
         const corp = freshCorporationsById.get(corpId);
@@ -803,28 +803,53 @@ export async function settleSupplyAgreements(args: {
           throw new Error("Supply settlement cash is invalid");
         cashClosings.push({ corporationId: corpId, balance });
       }
-      if (ops.length > 0) {
-        const saved = await corporationsCollection(db).bulkWrite(ops, { ordered: false });
-        if (saved.matchedCount !== ops.length)
-          throw new Error("Supply settlement cash changed before publication");
-      }
     }
 
     return {
-      deltaByCorp,
-      txEntries,
-      settledCount,
-      totalPremiumAnchor,
-      settledPremiums,
-      deliveries,
-      damages,
-      cashClosings,
+      ops,
+      plan: {
+        deltaByCorp,
+        txEntries,
+        settledCount,
+        totalPremiumAnchor,
+        settledPremiums,
+        deliveries,
+        damages,
+        cashClosings,
+      },
+    };
+  };
+  const prepare = async (txDb: Db) => {
+    const { ops, plan } = await buildPlan(txDb);
+    if (ops.length > 0) {
+      const saved = await corporationsCollection(txDb).bulkWrite(ops, { ordered: false });
+      if (saved.matchedCount !== ops.length)
+        throw new Error("Supply settlement cash changed before publication");
+    }
+    return plan;
+  };
+  const precompute = async (readDb: Db) => {
+    const { ops, plan } = await buildPlan(readDb);
+    return {
+      plan,
+      applyCash: async (txDb: Db) => {
+        if (ops.length === 0) return true;
+        const saved = await corporationsCollection(txDb).bulkWrite(ops, { ordered: false });
+        return saved.matchedCount === ops.length;
+      },
     };
   };
   let freshParts: SupplyPlanPart[] | undefined;
-  const manifest = await prepareSupplyCashPlan(db, turn, now, prepare, (parts) => {
-    freshParts = parts;
-  });
+  const manifest = await prepareSupplyCashPlan(
+    db,
+    turn,
+    now,
+    prepare,
+    (parts) => {
+      freshParts = parts;
+    },
+    precompute
+  );
   step.mark("settle.corpWrites");
   const publish = supplyProjectionPublisher(
     db,

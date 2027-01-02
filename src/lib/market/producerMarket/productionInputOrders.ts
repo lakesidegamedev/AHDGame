@@ -210,6 +210,7 @@ export function buildProducerInputOrders({
   const plansById = input.inputReservations?.length
     ? (validatedPlans ?? new Map(plans.map((plan) => [plan.id, plan])))
     : undefined;
+  const planInputCommodities = plansById ? new Map<string, Set<string>>() : undefined;
   const reservationIds = new Set<string>();
   const priorityReservedUnitsByPlanCommodity = new Map<string, Map<string, number>>();
   for (const reservation of input.inputReservations ?? []) {
@@ -219,7 +220,12 @@ export function buildProducerInputOrders({
     finite(reservation.units, "reserved units");
     finite(reservation.unitPrice, "reserved price");
     const plan = plansById?.get(reservation.producerId);
-    if (!plan?.inputs.some((recipe) => recipe.commodity === reservation.commodity))
+    let commodities = planInputCommodities?.get(reservation.producerId);
+    if (plan && !commodities && planInputCommodities) {
+      commodities = new Set(plan.inputs.map((recipe) => recipe.commodity));
+      planInputCommodities.set(reservation.producerId, commodities);
+    }
+    if (!commodities?.has(reservation.commodity))
       throw new Error("Input reservation has no matching recipe");
     const { producerId, commodity } = reservation;
     let byCommodity = reservations.get(producerId);

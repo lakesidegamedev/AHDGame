@@ -1319,10 +1319,9 @@ export async function buildProducerTurnDemand(
         );
       restrict(order, plantOffersByRoute.get(key));
     }
+    input.stage?.("demand.routes");
   }
-
-  // Import tariffs (producerTariffStage): one rate per open route that can
-  // carry a sale this turn. Needs the funded book's country tags.
+  // Import tariffs: one rate per open route using the funded book's country tags.
   let importTariffs: ImportTariffTable | undefined;
   if (tariffsOn && routes) {
     const sellerCountriesByCommodity = new Map<string, Set<string>>();
@@ -1347,6 +1346,7 @@ export async function buildProducerTurnDemand(
         routes.importCostMultiplierFor(c as CommodityType, from as never, to as never),
       open: (c, from, to) => routes.affinityFor(c as CommodityType, from as never, to as never) > 0,
     });
+    input.stage?.("demand.tariffs");
   }
 
   const references: Partial<Record<CommodityType, number>> = {};
