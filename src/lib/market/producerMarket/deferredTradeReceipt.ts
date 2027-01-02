@@ -96,13 +96,14 @@ export async function publishIdleProducerSectors(
   db: Db,
   worldEpoch: string,
   turn: number,
-  { ids, openingTurn }: { ids: readonly string[]; openingTurn: number }
+  { ids, openingTurn }: { ids: readonly string[]; openingTurn: number },
+  maxLanes = 12
 ) {
   const sectors = corporateSectorsCollection(db);
   const unique = [...new Set(ids)];
   const batches: string[][] = [];
   for (let i = 0; i < unique.length; i += 1_000) batches.push(unique.slice(i, i + 1_000));
-  await runInLanes(batches, 12, async (batch) => {
+  await runInLanes(batches, Math.max(1, maxLanes), async (batch) => {
     await sectors.updateMany(
       {
         _id: { $in: batch.map((id) => new ObjectId(id)) },
