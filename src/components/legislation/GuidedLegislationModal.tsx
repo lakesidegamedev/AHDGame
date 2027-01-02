@@ -13,7 +13,12 @@ import type {
   ConstitutionalReformProvision,
   StimulusChecksProvision,
   UnionLawProvision,
+  UpperChamberReformProvision,
 } from "@/lib/db/types/legislation";
+import {
+  countryHasUpperChamber,
+  upperChamberAmendmentAllowed,
+} from "@/lib/constitution/upperChamberAmendment";
 import type { CountryId } from "@/lib/constants/countriesCore";
 import type { LawChoice } from "@/lib/resetLegislation/rules/eligibility";
 import { useToast } from "@/contexts/ToastContext";
@@ -122,6 +127,7 @@ type DraftProvision =
   | { kind: "tariff"; row: TariffProvisionInput }
   | { kind: "union_law"; provision: UnionLawProvision }
   | { kind: "constitutional_reform"; provision: ConstitutionalReformProvision }
+  | { kind: "upper_chamber_reform"; provision: UpperChamberReformProvision }
   | { kind: "stimulus_checks"; provision: StimulusChecksProvision }
   | {
       kind: "law";
@@ -150,6 +156,7 @@ const SUBSIDIES_DOMAIN = "Subsidies";
 const TRADE_DOMAIN = "Trade";
 const UNION_LAW_DOMAIN = "Union law";
 const CONSTITUTIONAL_REFORM_DOMAIN = "Constitutional reform";
+const UPPER_CHAMBER_REFORM_DOMAIN = "Upper chamber reform";
 const STIMULUS_CHECKS_DOMAIN = "Stimulus checks";
 
 const SUBSIDY_ACTIONS: { action: SubsidyAction; title: string; description: string }[] = [
@@ -221,7 +228,7 @@ function categoryForDraft(
         ? "trade"
         : provision.kind === "tax"
           ? "tax"
-          : provision.kind === "constitutional_reform"
+          : provision.kind === "constitutional_reform" || provision.kind === "upper_chamber_reform"
             ? "social"
             : provision.kind === "stimulus_checks"
               ? "economy"
@@ -428,6 +435,13 @@ function useGuidedLegislationModalContext({
   const unionLaw = draft.find((p) => p.kind === "union_law");
   const canOfferConstitutionalReform = scope === "national" && !queue && offerSubsidies !== false;
   const constitutionalReform = draft.find((p) => p.kind === "constitutional_reform");
+  const canOfferUpperChamberReform =
+    scope === "national" &&
+    !queue &&
+    offerSubsidies !== false &&
+    upperChamberAmendmentAllowed(worldFlags.regionMode) &&
+    countryHasUpperChamber(countryId);
+  const upperChamberReform = draft.find((p) => p.kind === "upper_chamber_reform");
   const canOfferStimulusChecks = scope === "national" && !queue && offerSubsidies !== false;
   const stimulusChecks = draft.find((p) => p.kind === "stimulus_checks");
   const hasTradeOnlyDraft = draft.some(
@@ -443,6 +457,7 @@ function useGuidedLegislationModalContext({
       ...(canOfferStimulusChecks && !hasTradeOnlyDraft ? [STIMULUS_CHECKS_DOMAIN] : []),
       ...(canOfferUnionLaw && draft.length === 0 ? [UNION_LAW_DOMAIN] : []),
       ...(canOfferConstitutionalReform && draft.length === 0 ? [CONSTITUTIONAL_REFORM_DOMAIN] : []),
+      ...(canOfferUpperChamberReform && draft.length === 0 ? [UPPER_CHAMBER_REFORM_DOMAIN] : []),
     ];
   }, [
     availableTaxes.length,
@@ -453,6 +468,7 @@ function useGuidedLegislationModalContext({
     hasTradeOnlyDraft,
     canOfferUnionLaw,
     canOfferConstitutionalReform,
+    canOfferUpperChamberReform,
     draft.length,
   ]);
   const metrics = useMemo(() => {
@@ -771,6 +787,7 @@ function useGuidedLegislationModalContext({
         if (provision.kind === "tariff") return tariffToPayload(provision.row);
         if (provision.kind === "union_law") return provision.provision;
         if (provision.kind === "constitutional_reform") return provision.provision;
+        if (provision.kind === "upper_chamber_reform") return provision.provision;
         if (provision.kind === "stimulus_checks") return provision.provision;
         if (provision.kind === "law") {
           return {
@@ -912,6 +929,9 @@ function useGuidedLegislationModalContext({
       CONSTITUTIONAL_REFORM_DOMAIN,
       constitutionalReform,
       canOfferConstitutionalReform,
+      UPPER_CHAMBER_REFORM_DOMAIN,
+      upperChamberReform,
+      canOfferUpperChamberReform,
       STIMULUS_CHECKS_DOMAIN,
       stimulusChecks,
       canOfferStimulusChecks,

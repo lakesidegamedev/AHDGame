@@ -15,6 +15,7 @@ import { EmbargoProvisionEditor } from "@/components/bills/EmbargoProvisionEdito
 import { SubsidySectorSelect } from "@/components/bills/SubsidySectorSelect";
 import { CentralBankProvisionEditor } from "@/components/bills/CentralBankProvisionEditor";
 import { ConstitutionalReformEditor } from "@/components/bills/ConstitutionalReformEditor";
+import UpperChamberReformEditor from "@/components/bills/UpperChamberReformEditor";
 import { EconomicSystemReformEditor } from "@/components/bills/EconomicSystemReformEditor";
 import { StimulusChecksEditor } from "@/components/bills/StimulusChecksEditor";
 import { PacContributionLawEditor } from "@/components/bills/PacContributionLawEditor";
@@ -49,6 +50,7 @@ export function renderLegacyProposeLegislationModalView(
     canProposeEuro,
     canProposeJapanShugiinReform,
     canReformEconomicSystem,
+    canProposeUpperChamberReform,
     cat,
     cbIndependenceAction,
     chamberSelectable,
@@ -68,6 +70,8 @@ export function renderLegacyProposeLegislationModalView(
     hasStandaloneProvision,
     includeCbIndependence,
     includeConstitutionalReform,
+    includeUpperChamberReform,
+    upperChamberReformConfig,
     includeEconomicReform,
     includeEuroAdoption,
     includeJapanShugiinReform,
@@ -98,6 +102,8 @@ export function renderLegacyProposeLegislationModalView(
     setEmbargoRows,
     setIncludeCbIndependence,
     setIncludeConstitutionalReform,
+    setIncludeUpperChamberReform,
+    setUpperChamberReformConfig,
     setIncludeEconomicReform,
     setIncludeEuroAdoption,
     setIncludeUnionLaw,
@@ -844,6 +850,14 @@ export function renderLegacyProposeLegislationModalView(
               onIncludeChange={setIncludeConstitutionalReform}
               target={constitutionalReformTarget}
               onTargetChange={setConstitutionalReformTarget}
+            />
+          )}
+          {canProposeUpperChamberReform && (
+            <UpperChamberReformEditor
+              include={includeUpperChamberReform}
+              onIncludeChange={setIncludeUpperChamberReform}
+              config={upperChamberReformConfig}
+              onChange={setUpperChamberReformConfig}
             />
           )}
           {submitBlockedByActiveBill && (
