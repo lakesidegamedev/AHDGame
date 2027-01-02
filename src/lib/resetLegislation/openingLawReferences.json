@@ -16,7 +16,7 @@
     "familyId": "L01",
     "status": "no-dedicated-law",
     "currentLaw": "No dedicated work-credit law",
-    "legalNote": "Universal Credit began much later than 1991. Preserve any verified period benefits outside this work-credit family until their legal and fiscal components are mapped.",
+    "legalNote": "Universal Credit began after 1991; existing benefit programs remain separate from this work-credit law.",
     "sourceComponents": [
       {
         "sourceId": "uk_universal_credit",
@@ -88,7 +88,7 @@
     "familyId": "L02",
     "status": "historical-correction",
     "currentLaw": "Public Social Security defined-benefit system",
-    "legalNote": "Retain public old-age, survivors, and disability insurance as the 1991 legal starting regime. The seed's selected privatization option is not adopted as reset current law. Price the corrected benefit obligation separately.",
+    "legalNote": "In 1991 the US operated public old-age, survivors, and disability insurance rather than a privatized system.",
     "sourceComponents": [
       {
         "sourceId": "us_social_security",
@@ -109,7 +109,7 @@
     "familyId": "L02",
     "status": "historical-correction",
     "currentLaw": "State pension with separate pre-Universal Credit benefits",
-    "legalNote": "Keep the seeded state-pension regime; do not migrate the selected Universal Credit option into a 1991 starting law. Other period benefits need their own verified component and cost.",
+    "legalNote": "In 1991 the UK operated the state pension alongside separate pre-Universal Credit benefits.",
     "sourceComponents": [
       {
         "sourceId": "uk_state_pensions",
@@ -140,7 +140,7 @@
     "familyId": "L02",
     "status": "seeded-regimes",
     "currentLaw": "Pension Sustainability Act",
-    "legalNote": "Separate benefit regimes must remain separate obligations within this family.",
+    "legalNote": "Distinct pension and social-insurance programs are tracked separately within this area.",
     "sourceComponents": [
       {
         "sourceId": "jp_pension",
@@ -161,7 +161,7 @@
     "familyId": "L02",
     "status": "no-dedicated-law",
     "currentLaw": "No dedicated social-insurance benefits and coverage law",
-    "legalNote": "Separate benefit regimes must remain separate obligations within this family.",
+    "legalNote": "Distinct pension and social-insurance programs are tracked separately within this area.",
     "sourceComponents": []
   },
   {
@@ -171,7 +171,7 @@
     "familyId": "L02",
     "status": "no-dedicated-law",
     "currentLaw": "No dedicated social-insurance benefits and coverage law",
-    "legalNote": "Separate benefit regimes must remain separate obligations within this family.",
+    "legalNote": "Distinct pension and social-insurance programs are tracked separately within this area.",
     "sourceComponents": []
   },
   {
@@ -181,7 +181,7 @@
     "familyId": "L02",
     "status": "no-dedicated-law",
     "currentLaw": "No dedicated social-insurance benefits and coverage law",
-    "legalNote": "Separate benefit regimes must remain separate obligations within this family.",
+    "legalNote": "Distinct pension and social-insurance programs are tracked separately within this area.",
     "sourceComponents": []
   },
   {
@@ -273,7 +273,7 @@
     "familyId": "L04",
     "status": "seeded-regimes",
     "currentLaw": "Moderate Wage Standards Act",
-    "legalNote": "Wage-floor, work-culture and broader labor rules need separate components.",
+    "legalNote": "Wage floors, working-time rules, and broader labor protections cover distinct parts of employment law.",
     "sourceComponents": [
       {
         "sourceId": "us_minimum_wage",
@@ -294,7 +294,7 @@
     "familyId": "L04",
     "status": "seeded-regimes",
     "currentLaw": "Balanced Employment Standards Act",
-    "legalNote": "Wage-floor, work-culture and broader labor rules need separate components.",
+    "legalNote": "Wage floors, working-time rules, and broader labor protections cover distinct parts of employment law.",
     "sourceComponents": [
       {
         "sourceId": "uk_workers_rights",
@@ -315,7 +315,7 @@
     "familyId": "L04",
     "status": "seeded-regimes",
     "currentLaw": "Balanced Wage Framework Act + Labor Framework Act + Work Culture Framework Act",
-    "legalNote": "Wage-floor, work-culture and broader labor rules need separate components.",
+    "legalNote": "Wage floors, working-time rules, and broader labor protections cover distinct parts of employment law.",
     "sourceComponents": [
       {
         "sourceId": "jp_minimum_wage",
@@ -356,7 +356,7 @@
     "familyId": "L04",
     "status": "seeded-regimes",
     "currentLaw": "State Wage Standards Act + Balanced Labor Standards Act",
-    "legalNote": "Wage-floor, work-culture and broader labor rules need separate components.",
+    "legalNote": "Wage floors, working-time rules, and broader labor protections cover distinct parts of employment law.",
     "sourceComponents": [
       {
         "sourceId": "us_state_minimum_wage",
@@ -387,7 +387,7 @@
     "familyId": "L04",
     "status": "seeded-regimes",
     "currentLaw": "Regional Employment Services Act",
-    "legalNote": "Wage-floor, work-culture and broader labor rules need separate components.",
+    "legalNote": "Wage floors, working-time rules, and broader labor protections cover distinct parts of employment law.",
     "sourceComponents": [
       {
         "sourceId": "uk_regional_labour",
@@ -408,7 +408,7 @@
     "familyId": "L04",
     "status": "no-dedicated-law",
     "currentLaw": "No dedicated work and wage standards law",
-    "legalNote": "Wage-floor, work-culture and broader labor rules need separate components.",
+    "legalNote": "Wage floors, working-time rules, and broader labor protections cover distinct parts of employment law.",
     "sourceComponents": []
   },
   {
@@ -418,7 +418,7 @@
     "familyId": "L05",
     "status": "no-dedicated-law",
     "currentLaw": "No dedicated competition and market entry law",
-    "legalNote": "No seeded national competition-enforcement law is identified.",
+    "legalNote": "No standalone national competition law is recorded at opening.",
     "sourceComponents": []
   },
   {
@@ -428,7 +428,7 @@
     "familyId": "L05",
     "status": "no-dedicated-law",
     "currentLaw": "No dedicated competition and market entry law",
-    "legalNote": "No seeded national competition-enforcement law is identified.",
+    "legalNote": "No standalone national competition law is recorded at opening.",
     "sourceComponents": []
   },
   {
@@ -438,7 +438,7 @@
     "familyId": "L05",
     "status": "seeded-regimes",
     "currentLaw": "SME Support Framework Act",
-    "legalNote": "No seeded national competition-enforcement law is identified.",
+    "legalNote": "No standalone national competition law is recorded at opening.",
     "sourceComponents": [
       {
         "sourceId": "jp_sme_support",
@@ -459,7 +459,7 @@
     "familyId": "L05",
     "status": "seeded-regimes",
     "currentLaw": "Balanced regulation; targeted incentives",
-    "legalNote": "No seeded national competition-enforcement law is identified.",
+    "legalNote": "No standalone national competition law is recorded at opening.",
     "sourceComponents": [
       {
         "sourceId": "us_state_business_regulation",
@@ -480,7 +480,7 @@
     "familyId": "L05",
     "status": "no-dedicated-law",
     "currentLaw": "No dedicated competition and market entry law",
-    "legalNote": "No seeded national competition-enforcement law is identified.",
+    "legalNote": "No standalone national competition law is recorded at opening.",
     "sourceComponents": []
   },
   {
@@ -490,7 +490,7 @@
     "familyId": "L05",
     "status": "no-dedicated-law",
     "currentLaw": "No dedicated competition and market entry law",
-    "legalNote": "No seeded national competition-enforcement law is identified.",
+    "legalNote": "No standalone national competition law is recorded at opening.",
     "sourceComponents": []
   },
   {
@@ -677,7 +677,7 @@
     "scope": "regional",
     "familyId": "L07",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
+    "currentLaw": "Handled at another level of government",
     "legalNote": "Tariff rates belong to T06; customs and trade-agreement authority need separate treatment.",
     "sourceComponents": []
   },
@@ -687,7 +687,7 @@
     "scope": "regional",
     "familyId": "L07",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
+    "currentLaw": "Handled at another level of government",
     "legalNote": "Tariff rates belong to T06; customs and trade-agreement authority need separate treatment.",
     "sourceComponents": []
   },
@@ -697,7 +697,7 @@
     "scope": "regional",
     "familyId": "L07",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
+    "currentLaw": "Handled at another level of government",
     "legalNote": "Tariff rates belong to T06; customs and trade-agreement authority need separate treatment.",
     "sourceComponents": []
   },
@@ -916,7 +916,7 @@
     "familyId": "L10",
     "status": "seeded-regimes",
     "currentLaw": "Education Stability Act",
-    "legalNote": "The broad old funding law also feeds L11 and L14; split its baseline and budget.",
+    "legalNote": "General education funding also supports staffing, facilities, and higher education.",
     "sourceComponents": [
       {
         "sourceId": "us_federal_education_funding",
@@ -937,7 +937,7 @@
     "familyId": "L10",
     "status": "seeded-regimes",
     "currentLaw": "National Schools Funding Act",
-    "legalNote": "The broad old funding law also feeds L11 and L14; split its baseline and budget.",
+    "legalNote": "General education funding also supports staffing, facilities, and higher education.",
     "sourceComponents": [
       {
         "sourceId": "uk_education_funding",
@@ -958,7 +958,7 @@
     "familyId": "L10",
     "status": "seeded-regimes",
     "currentLaw": "National Education Funding Act",
-    "legalNote": "The broad old funding law also feeds L11 and L14; split its baseline and budget.",
+    "legalNote": "General education funding also supports staffing, facilities, and higher education.",
     "sourceComponents": [
       {
         "sourceId": "jp_education_funding",
@@ -979,7 +979,7 @@
     "familyId": "L10",
     "status": "seeded-regimes",
     "currentLaw": "State Education Baseline Act",
-    "legalNote": "The broad old funding law also feeds L11 and L14; split its baseline and budget.",
+    "legalNote": "General education funding also supports staffing, facilities, and higher education.",
     "sourceComponents": [
       {
         "sourceId": "us_state_education_funding",
@@ -1000,7 +1000,7 @@
     "familyId": "L10",
     "status": "seeded-regimes",
     "currentLaw": "Regional Education Services Act",
-    "legalNote": "The broad old funding law also feeds L11 and L14; split its baseline and budget.",
+    "legalNote": "General education funding also supports staffing, facilities, and higher education.",
     "sourceComponents": [
       {
         "sourceId": "uk_regional_education",
@@ -1021,7 +1021,7 @@
     "familyId": "L10",
     "status": "seeded-regimes",
     "currentLaw": "Regional Education Services Act",
-    "legalNote": "The broad old funding law also feeds L11 and L14; split its baseline and budget.",
+    "legalNote": "General education funding also supports staffing, facilities, and higher education.",
     "sourceComponents": [
       {
         "sourceId": "jp_regional_education",
@@ -1042,7 +1042,7 @@
     "familyId": "L11",
     "status": "seeded-regimes",
     "currentLaw": "Education Stability Act",
-    "legalNote": "Teacher and facility capacity is not separately priced in the old school-funding option.",
+    "legalNote": "General school funding covers overall outlays rather than separate teacher and facility budgets.",
     "sourceComponents": [
       {
         "sourceId": "us_federal_education_funding",
@@ -1063,7 +1063,7 @@
     "familyId": "L11",
     "status": "seeded-regimes",
     "currentLaw": "National Schools Funding Act",
-    "legalNote": "Teacher and facility capacity is not separately priced in the old school-funding option.",
+    "legalNote": "General school funding covers overall outlays rather than separate teacher and facility budgets.",
     "sourceComponents": [
       {
         "sourceId": "uk_education_funding",
@@ -1084,7 +1084,7 @@
     "familyId": "L11",
     "status": "seeded-regimes",
     "currentLaw": "National Education Funding Act",
-    "legalNote": "Teacher and facility capacity is not separately priced in the old school-funding option.",
+    "legalNote": "General school funding covers overall outlays rather than separate teacher and facility budgets.",
     "sourceComponents": [
       {
         "sourceId": "jp_education_funding",
@@ -1105,7 +1105,7 @@
     "familyId": "L11",
     "status": "seeded-regimes",
     "currentLaw": "State Education Baseline Act",
-    "legalNote": "Teacher and facility capacity is not separately priced in the old school-funding option.",
+    "legalNote": "General school funding covers overall outlays rather than separate teacher and facility budgets.",
     "sourceComponents": [
       {
         "sourceId": "us_state_education_funding",
@@ -1126,7 +1126,7 @@
     "familyId": "L11",
     "status": "seeded-regimes",
     "currentLaw": "Regional Education Services Act",
-    "legalNote": "Teacher and facility capacity is not separately priced in the old school-funding option.",
+    "legalNote": "General school funding covers overall outlays rather than separate teacher and facility budgets.",
     "sourceComponents": [
       {
         "sourceId": "uk_regional_education",
@@ -1147,7 +1147,7 @@
     "familyId": "L11",
     "status": "seeded-regimes",
     "currentLaw": "Regional Education Services Act",
-    "legalNote": "Teacher and facility capacity is not separately priced in the old school-funding option.",
+    "legalNote": "General school funding covers overall outlays rather than separate teacher and facility budgets.",
     "sourceComponents": [
       {
         "sourceId": "jp_regional_education",
@@ -1168,7 +1168,7 @@
     "familyId": "L12",
     "status": "seeded-regimes",
     "currentLaw": "State-Led Education Standards Act",
-    "legalNote": "Regional curriculum competence must be established, not inferred from education-service seeds.",
+    "legalNote": "Curriculum authority varies by level of government and is separate from general school funding.",
     "sourceComponents": [
       {
         "sourceId": "us_school_standards",
@@ -1189,7 +1189,7 @@
     "familyId": "L12",
     "status": "seeded-regimes",
     "currentLaw": "Balanced Education Standards Act",
-    "legalNote": "Regional curriculum competence must be established, not inferred from education-service seeds.",
+    "legalNote": "Curriculum authority varies by level of government and is separate from general school funding.",
     "sourceComponents": [
       {
         "sourceId": "uk_education_standards",
@@ -1210,7 +1210,7 @@
     "familyId": "L12",
     "status": "seeded-regimes",
     "currentLaw": "Education Framework Act",
-    "legalNote": "Regional curriculum competence must be established, not inferred from education-service seeds.",
+    "legalNote": "Curriculum authority varies by level of government and is separate from general school funding.",
     "sourceComponents": [
       {
         "sourceId": "jp_academic_reform",
@@ -1231,7 +1231,7 @@
     "familyId": "L12",
     "status": "no-dedicated-law",
     "currentLaw": "No dedicated curriculum, testing and standards law",
-    "legalNote": "Regional curriculum competence must be established, not inferred from education-service seeds.",
+    "legalNote": "Curriculum authority varies by level of government and is separate from general school funding.",
     "sourceComponents": []
   },
   {
@@ -1241,7 +1241,7 @@
     "familyId": "L12",
     "status": "no-dedicated-law",
     "currentLaw": "No dedicated curriculum, testing and standards law",
-    "legalNote": "Regional curriculum competence must be established, not inferred from education-service seeds.",
+    "legalNote": "Curriculum authority varies by level of government and is separate from general school funding.",
     "sourceComponents": []
   },
   {
@@ -1251,7 +1251,7 @@
     "familyId": "L12",
     "status": "no-dedicated-law",
     "currentLaw": "No dedicated curriculum, testing and standards law",
-    "legalNote": "Regional curriculum competence must be established, not inferred from education-service seeds.",
+    "legalNote": "Curriculum authority varies by level of government and is separate from general school funding.",
     "sourceComponents": []
   },
   {
@@ -1261,7 +1261,7 @@
     "familyId": "L13",
     "status": "seeded-regimes",
     "currentLaw": "Workforce Services Act",
-    "legalNote": "JP regional-skills type appears in both seed loops; national copy is not accepted as national authority.",
+    "legalNote": "Vocational skills authority is handled regionally in Japan rather than through a national mandate.",
     "sourceComponents": [
       {
         "sourceId": "us_workforce_development",
@@ -1282,7 +1282,7 @@
     "familyId": "L13",
     "status": "seeded-regimes",
     "currentLaw": "Workforce Services Act",
-    "legalNote": "JP regional-skills type appears in both seed loops; national copy is not accepted as national authority.",
+    "legalNote": "Vocational skills authority is handled regionally in Japan rather than through a national mandate.",
     "sourceComponents": [
       {
         "sourceId": "uk_workforce_development",
@@ -1303,7 +1303,7 @@
     "familyId": "L13",
     "status": "no-dedicated-law",
     "currentLaw": "No dedicated apprenticeships and adult skills law",
-    "legalNote": "JP regional-skills type appears in both seed loops; national copy is not accepted as national authority.",
+    "legalNote": "Vocational skills authority is handled regionally in Japan rather than through a national mandate.",
     "sourceComponents": []
   },
   {
@@ -1313,7 +1313,7 @@
     "familyId": "L13",
     "status": "seeded-regimes",
     "currentLaw": "State Workforce Services Act",
-    "legalNote": "JP regional-skills type appears in both seed loops; national copy is not accepted as national authority.",
+    "legalNote": "Vocational skills authority is handled regionally in Japan rather than through a national mandate.",
     "sourceComponents": [
       {
         "sourceId": "us_state_workforce_development",
@@ -1334,7 +1334,7 @@
     "familyId": "L13",
     "status": "seeded-regimes",
     "currentLaw": "Regional Skills Services Act",
-    "legalNote": "JP regional-skills type appears in both seed loops; national copy is not accepted as national authority.",
+    "legalNote": "Vocational skills authority is handled regionally in Japan rather than through a national mandate.",
     "sourceComponents": [
       {
         "sourceId": "uk_regional_skills",
@@ -1355,7 +1355,7 @@
     "familyId": "L13",
     "status": "seeded-regimes",
     "currentLaw": "Regional Skills and Training Act",
-    "legalNote": "JP regional-skills type appears in both seed loops; national copy is not accepted as national authority.",
+    "legalNote": "Vocational skills authority is handled regionally in Japan rather than through a national mandate.",
     "sourceComponents": [
       {
         "sourceId": "jp_regional_skills",
@@ -1480,7 +1480,7 @@
     "familyId": "L15",
     "status": "seeded-regimes",
     "currentLaw": "Research Continuity Act",
-    "legalNote": "Research spending, capability and deployed technology are distinct; avoid counting one grant twice.",
+    "legalNote": "Public research funding, scientific capacity, and technology deployment are distinct measures.",
     "sourceComponents": [
       {
         "sourceId": "us_federal_science_funding",
@@ -1501,7 +1501,7 @@
     "familyId": "L15",
     "status": "seeded-regimes",
     "currentLaw": "Research Continuity Act",
-    "legalNote": "Research spending, capability and deployed technology are distinct; avoid counting one grant twice.",
+    "legalNote": "Public research funding, scientific capacity, and technology deployment are distinct measures.",
     "sourceComponents": [
       {
         "sourceId": "uk_research_science",
@@ -1522,7 +1522,7 @@
     "familyId": "L15",
     "status": "seeded-regimes",
     "currentLaw": "Research Continuity Act + R&D Investment Framework Act + Technology Policy Framework Act",
-    "legalNote": "Research spending, capability and deployed technology are distinct; avoid counting one grant twice.",
+    "legalNote": "Public research funding, scientific capacity, and technology deployment are distinct measures.",
     "sourceComponents": [
       {
         "sourceId": "jp_research_science",
@@ -1563,7 +1563,7 @@
     "familyId": "L15",
     "status": "no-dedicated-law",
     "currentLaw": "No dedicated science and research capability law",
-    "legalNote": "Research spending, capability and deployed technology are distinct; avoid counting one grant twice.",
+    "legalNote": "Public research funding, scientific capacity, and technology deployment are distinct measures.",
     "sourceComponents": []
   },
   {
@@ -1573,7 +1573,7 @@
     "familyId": "L15",
     "status": "no-dedicated-law",
     "currentLaw": "No dedicated science and research capability law",
-    "legalNote": "Research spending, capability and deployed technology are distinct; avoid counting one grant twice.",
+    "legalNote": "Public research funding, scientific capacity, and technology deployment are distinct measures.",
     "sourceComponents": []
   },
   {
@@ -1583,7 +1583,7 @@
     "familyId": "L15",
     "status": "no-dedicated-law",
     "currentLaw": "No dedicated science and research capability law",
-    "legalNote": "Research spending, capability and deployed technology are distinct; avoid counting one grant twice.",
+    "legalNote": "Public research funding, scientific capacity, and technology deployment are distinct measures.",
     "sourceComponents": []
   },
   {
@@ -1593,7 +1593,7 @@
     "familyId": "L16",
     "status": "historical-correction",
     "currentLaw": "Medicare and Medicaid coverage with federal-state Medicaid matching",
-    "legalNote": "The seed's selected Medicaid block-grant option does not represent the 1991 Medicaid matching entitlement. Preserve Medicare, Medicaid, and other verified coverage components once each.",
+    "legalNote": "In 1991 US Medicaid was a federal-state matching entitlement alongside Medicare, not a block grant.",
     "sourceComponents": [
       {
         "sourceId": "us_federal_healthcare_funding",
@@ -1634,7 +1634,7 @@
     "familyId": "L16",
     "status": "seeded-regimes",
     "currentLaw": "NHS Sustainability Act",
-    "legalNote": "Coverage regimes differ substantially; do not infer one universal plan from the seed names.",
+    "legalNote": "Health coverage systems differ sharply across countries and combine distinct public and private plans.",
     "sourceComponents": [
       {
         "sourceId": "uk_nhs_funding",
@@ -1655,7 +1655,7 @@
     "familyId": "L16",
     "status": "seeded-regimes",
     "currentLaw": "Healthcare Sustainability Act",
-    "legalNote": "Coverage regimes differ substantially; do not infer one universal plan from the seed names.",
+    "legalNote": "Health coverage systems differ sharply across countries and combine distinct public and private plans.",
     "sourceComponents": [
       {
         "sourceId": "jp_national_health_insurance",
@@ -1676,7 +1676,7 @@
     "familyId": "L16",
     "status": "seeded-regimes",
     "currentLaw": "State Healthcare Framework Act",
-    "legalNote": "Coverage regimes differ substantially; do not infer one universal plan from the seed names.",
+    "legalNote": "Health coverage systems differ sharply across countries and combine distinct public and private plans.",
     "sourceComponents": [
       {
         "sourceId": "us_state_healthcare",
@@ -1697,7 +1697,7 @@
     "familyId": "L16",
     "status": "seeded-regimes",
     "currentLaw": "Regional Health Services Act",
-    "legalNote": "Coverage regimes differ substantially; do not infer one universal plan from the seed names.",
+    "legalNote": "Health coverage systems differ sharply across countries and combine distinct public and private plans.",
     "sourceComponents": [
       {
         "sourceId": "uk_regional_health",
@@ -1718,7 +1718,7 @@
     "familyId": "L16",
     "status": "seeded-regimes",
     "currentLaw": "Regional Health Services Act",
-    "legalNote": "Coverage regimes differ substantially; do not infer one universal plan from the seed names.",
+    "legalNote": "Health coverage systems differ sharply across countries and combine distinct public and private plans.",
     "sourceComponents": [
       {
         "sourceId": "jp_regional_health",
@@ -1739,7 +1739,7 @@
     "familyId": "L17",
     "status": "historical-correction",
     "currentLaw": "Existing Medicare and Medicaid cost-sharing; no separate drug-negotiation program",
-    "legalNote": "The selected Medicare specialty-drug negotiation and Medicaid block-grant settings are not adopted as 1991 law. Period copays and drug coverage require separate evidence and pricing.",
+    "legalNote": "In 1991 Medicare did not negotiate specialty drug prices and Medicaid was not a block grant.",
     "sourceComponents": [
       {
         "sourceId": "us_drug_pricing_medicare",
@@ -1770,7 +1770,7 @@
     "familyId": "L17",
     "status": "seeded-regimes",
     "currentLaw": "NHS Sustainability Act + Social Care Framework Act",
-    "legalNote": "Price, copay and nominal coverage require separate components and costs.",
+    "legalNote": "Drug prices, patient copays, and insurance coverage rules operate independently.",
     "sourceComponents": [
       {
         "sourceId": "uk_nhs_funding",
@@ -1801,7 +1801,7 @@
     "familyId": "L17",
     "status": "seeded-regimes",
     "currentLaw": "Healthcare Sustainability Act",
-    "legalNote": "Price, copay and nominal coverage require separate components and costs.",
+    "legalNote": "Drug prices, patient copays, and insurance coverage rules operate independently.",
     "sourceComponents": [
       {
         "sourceId": "jp_national_health_insurance",
@@ -1822,7 +1822,7 @@
     "familyId": "L17",
     "status": "seeded-regimes",
     "currentLaw": "State Healthcare Framework Act",
-    "legalNote": "Price, copay and nominal coverage require separate components and costs.",
+    "legalNote": "Drug prices, patient copays, and insurance coverage rules operate independently.",
     "sourceComponents": [
       {
         "sourceId": "us_state_healthcare",
@@ -1843,7 +1843,7 @@
     "familyId": "L17",
     "status": "seeded-regimes",
     "currentLaw": "Regional Health Services Act",
-    "legalNote": "Price, copay and nominal coverage require separate components and costs.",
+    "legalNote": "Drug prices, patient copays, and insurance coverage rules operate independently.",
     "sourceComponents": [
       {
         "sourceId": "uk_regional_health",
@@ -1864,7 +1864,7 @@
     "familyId": "L17",
     "status": "seeded-regimes",
     "currentLaw": "Regional Health Services Act",
-    "legalNote": "Price, copay and nominal coverage require separate components and costs.",
+    "legalNote": "Drug prices, patient copays, and insurance coverage rules operate independently.",
     "sourceComponents": [
       {
         "sourceId": "jp_regional_health",
@@ -1885,7 +1885,7 @@
     "familyId": "L18",
     "status": "seeded-regimes",
     "currentLaw": "Federal Healthcare Framework Act",
-    "legalNote": "Old funding or insurance positions do not seed an actual treatment-wait baseline.",
+    "legalNote": "General funding and coverage rules alone do not set hospital waiting times.",
     "sourceComponents": [
       {
         "sourceId": "us_federal_healthcare_funding",
@@ -1906,7 +1906,7 @@
     "familyId": "L18",
     "status": "seeded-regimes",
     "currentLaw": "NHS Sustainability Act",
-    "legalNote": "Old funding or insurance positions do not seed an actual treatment-wait baseline.",
+    "legalNote": "General funding and coverage rules alone do not set hospital waiting times.",
     "sourceComponents": [
       {
         "sourceId": "uk_nhs_funding",
@@ -1927,7 +1927,7 @@
     "familyId": "L18",
     "status": "seeded-regimes",
     "currentLaw": "Healthcare Sustainability Act",
-    "legalNote": "Old funding or insurance positions do not seed an actual treatment-wait baseline.",
+    "legalNote": "General funding and coverage rules alone do not set hospital waiting times.",
     "sourceComponents": [
       {
         "sourceId": "jp_national_health_insurance",
@@ -1948,7 +1948,7 @@
     "familyId": "L18",
     "status": "seeded-regimes",
     "currentLaw": "State Healthcare Framework Act",
-    "legalNote": "Old funding or insurance positions do not seed an actual treatment-wait baseline.",
+    "legalNote": "General funding and coverage rules alone do not set hospital waiting times.",
     "sourceComponents": [
       {
         "sourceId": "us_state_healthcare",
@@ -1969,7 +1969,7 @@
     "familyId": "L18",
     "status": "seeded-regimes",
     "currentLaw": "Regional Health Services Act",
-    "legalNote": "Old funding or insurance positions do not seed an actual treatment-wait baseline.",
+    "legalNote": "General funding and coverage rules alone do not set hospital waiting times.",
     "sourceComponents": [
       {
         "sourceId": "uk_regional_health",
@@ -1990,7 +1990,7 @@
     "familyId": "L18",
     "status": "seeded-regimes",
     "currentLaw": "Regional Health Services Act",
-    "legalNote": "Old funding or insurance positions do not seed an actual treatment-wait baseline.",
+    "legalNote": "General funding and coverage rules alone do not set hospital waiting times.",
     "sourceComponents": [
       {
         "sourceId": "jp_regional_health",
@@ -2137,7 +2137,7 @@
     "familyId": "L20",
     "status": "no-dedicated-law",
     "currentLaw": "No dedicated mental-health access law",
-    "legalNote": "No distinct US national mental-health law is present in the seed.",
+    "legalNote": "No standalone US national mental-health statute is recorded at opening.",
     "sourceComponents": []
   },
   {
@@ -2147,7 +2147,7 @@
     "familyId": "L20",
     "status": "seeded-regimes",
     "currentLaw": "Mental Health Services Act",
-    "legalNote": "No distinct US national mental-health law is present in the seed.",
+    "legalNote": "No standalone US national mental-health statute is recorded at opening.",
     "sourceComponents": [
       {
         "sourceId": "uk_mental_health",
@@ -2168,7 +2168,7 @@
     "familyId": "L20",
     "status": "seeded-regimes",
     "currentLaw": "Mental Health Services Act",
-    "legalNote": "No distinct US national mental-health law is present in the seed.",
+    "legalNote": "No standalone US national mental-health statute is recorded at opening.",
     "sourceComponents": [
       {
         "sourceId": "jp_mental_health",
@@ -2189,7 +2189,7 @@
     "familyId": "L20",
     "status": "seeded-regimes",
     "currentLaw": "State Healthcare Framework Act",
-    "legalNote": "No distinct US national mental-health law is present in the seed.",
+    "legalNote": "No standalone US national mental-health statute is recorded at opening.",
     "sourceComponents": [
       {
         "sourceId": "us_state_healthcare",
@@ -2210,7 +2210,7 @@
     "familyId": "L20",
     "status": "seeded-regimes",
     "currentLaw": "Regional Health Services Act",
-    "legalNote": "No distinct US national mental-health law is present in the seed.",
+    "legalNote": "No standalone US national mental-health statute is recorded at opening.",
     "sourceComponents": [
       {
         "sourceId": "uk_regional_health",
@@ -2231,7 +2231,7 @@
     "familyId": "L20",
     "status": "seeded-regimes",
     "currentLaw": "Regional Health Services Act",
-    "legalNote": "No distinct US national mental-health law is present in the seed.",
+    "legalNote": "No standalone US national mental-health statute is recorded at opening.",
     "sourceComponents": [
       {
         "sourceId": "jp_regional_health",
@@ -2252,7 +2252,7 @@
     "familyId": "L21",
     "status": "historical-correction",
     "currentLaw": "Existing Medicaid long-term care within the matching entitlement",
-    "legalNote": "Do not turn the seed's selected Medicaid block grant into current law or count a second independent Medicaid obligation here. Split the long-term-care component from L16 once.",
+    "legalNote": "Long-term care in 1991 was funded through the matching Medicaid program rather than a separate block grant.",
     "sourceComponents": [
       {
         "sourceId": "us_medicaid",
@@ -2388,7 +2388,7 @@
     "familyId": "L22",
     "status": "seeded-regimes",
     "currentLaw": "Federal Housing Services Act",
-    "legalNote": "JP has no clearly corresponding seeded housing-supply law.",
+    "legalNote": "Japan has no standalone national housing-supply law recorded at opening.",
     "sourceComponents": [
       {
         "sourceId": "us_housing",
@@ -2409,7 +2409,7 @@
     "familyId": "L22",
     "status": "seeded-regimes",
     "currentLaw": "Balanced Housing Policy Act + Leasehold Standards Act",
-    "legalNote": "JP has no clearly corresponding seeded housing-supply law.",
+    "legalNote": "Japan has no standalone national housing-supply law recorded at opening.",
     "sourceComponents": [
       {
         "sourceId": "uk_housing_planning",
@@ -2440,7 +2440,7 @@
     "familyId": "L22",
     "status": "no-dedicated-law",
     "currentLaw": "No dedicated land use and housing supply law",
-    "legalNote": "JP has no clearly corresponding seeded housing-supply law.",
+    "legalNote": "Japan has no standalone national housing-supply law recorded at opening.",
     "sourceComponents": []
   },
   {
@@ -2450,7 +2450,7 @@
     "familyId": "L22",
     "status": "seeded-regimes",
     "currentLaw": "State Housing Services Act",
-    "legalNote": "JP has no clearly corresponding seeded housing-supply law.",
+    "legalNote": "Japan has no standalone national housing-supply law recorded at opening.",
     "sourceComponents": [
       {
         "sourceId": "us_state_housing",
@@ -2471,7 +2471,7 @@
     "familyId": "L22",
     "status": "seeded-regimes",
     "currentLaw": "Regional Housing Development Act",
-    "legalNote": "JP has no clearly corresponding seeded housing-supply law.",
+    "legalNote": "Japan has no standalone national housing-supply law recorded at opening.",
     "sourceComponents": [
       {
         "sourceId": "uk_regional_housing_development",
@@ -2492,7 +2492,7 @@
     "familyId": "L22",
     "status": "no-dedicated-law",
     "currentLaw": "No dedicated land use and housing supply law",
-    "legalNote": "JP has no clearly corresponding seeded housing-supply law.",
+    "legalNote": "Japan has no standalone national housing-supply law recorded at opening.",
     "sourceComponents": []
   },
   {
@@ -2606,7 +2606,7 @@
     "familyId": "L24",
     "status": "seeded-regimes",
     "currentLaw": "Federal Housing Services Act",
-    "legalNote": "No distinct homelessness service option is seeded in any national catalog.",
+    "legalNote": "No standalone national homelessness services law is recorded at opening.",
     "sourceComponents": [
       {
         "sourceId": "us_housing",
@@ -2627,7 +2627,7 @@
     "familyId": "L24",
     "status": "no-dedicated-law",
     "currentLaw": "No dedicated homelessness response law",
-    "legalNote": "No distinct homelessness service option is seeded in any national catalog.",
+    "legalNote": "No standalone national homelessness services law is recorded at opening.",
     "sourceComponents": []
   },
   {
@@ -2637,7 +2637,7 @@
     "familyId": "L24",
     "status": "no-dedicated-law",
     "currentLaw": "No dedicated homelessness response law",
-    "legalNote": "No distinct homelessness service option is seeded in any national catalog.",
+    "legalNote": "No standalone national homelessness services law is recorded at opening.",
     "sourceComponents": []
   },
   {
@@ -2647,7 +2647,7 @@
     "familyId": "L24",
     "status": "seeded-regimes",
     "currentLaw": "State Housing Services Act",
-    "legalNote": "No distinct homelessness service option is seeded in any national catalog.",
+    "legalNote": "No standalone national homelessness services law is recorded at opening.",
     "sourceComponents": [
       {
         "sourceId": "us_state_housing",
@@ -2668,7 +2668,7 @@
     "familyId": "L24",
     "status": "seeded-regimes",
     "currentLaw": "Regional Housing Services Act",
-    "legalNote": "No distinct homelessness service option is seeded in any national catalog.",
+    "legalNote": "No standalone national homelessness services law is recorded at opening.",
     "sourceComponents": [
       {
         "sourceId": "uk_regional_housing_support",
@@ -2689,7 +2689,7 @@
     "familyId": "L24",
     "status": "no-dedicated-law",
     "currentLaw": "No dedicated homelessness response law",
-    "legalNote": "No distinct homelessness service option is seeded in any national catalog.",
+    "legalNote": "No standalone national homelessness services law is recorded at opening.",
     "sourceComponents": []
   },
   {
@@ -2699,7 +2699,7 @@
     "familyId": "L25",
     "status": "seeded-regimes",
     "currentLaw": "Transportation Funding Act",
-    "legalNote": "UK and JP transport seeds emphasize rail; roads and bridges need a separate baseline.",
+    "legalNote": "National UK and Japan transport laws focus on rail rather than local roads and bridges.",
     "sourceComponents": [
       {
         "sourceId": "us_transportation",
@@ -2720,7 +2720,7 @@
     "familyId": "L25",
     "status": "seeded-regimes",
     "currentLaw": "National Transport Funding Act",
-    "legalNote": "UK and JP transport seeds emphasize rail; roads and bridges need a separate baseline.",
+    "legalNote": "National UK and Japan transport laws focus on rail rather than local roads and bridges.",
     "sourceComponents": [
       {
         "sourceId": "uk_transport_rail",
@@ -2741,7 +2741,7 @@
     "familyId": "L25",
     "status": "seeded-regimes",
     "currentLaw": "Transportation Framework Act",
-    "legalNote": "UK and JP transport seeds emphasize rail; roads and bridges need a separate baseline.",
+    "legalNote": "National UK and Japan transport laws focus on rail rather than local roads and bridges.",
     "sourceComponents": [
       {
         "sourceId": "jp_rail_transport",
@@ -2762,7 +2762,7 @@
     "familyId": "L25",
     "status": "seeded-regimes",
     "currentLaw": "State Transportation Services Act",
-    "legalNote": "UK and JP transport seeds emphasize rail; roads and bridges need a separate baseline.",
+    "legalNote": "National UK and Japan transport laws focus on rail rather than local roads and bridges.",
     "sourceComponents": [
       {
         "sourceId": "us_state_transportation",
@@ -2783,7 +2783,7 @@
     "familyId": "L25",
     "status": "seeded-regimes",
     "currentLaw": "Regional Transport Services Act",
-    "legalNote": "UK and JP transport seeds emphasize rail; roads and bridges need a separate baseline.",
+    "legalNote": "National UK and Japan transport laws focus on rail rather than local roads and bridges.",
     "sourceComponents": [
       {
         "sourceId": "uk_regional_transport",
@@ -2804,7 +2804,7 @@
     "familyId": "L25",
     "status": "seeded-regimes",
     "currentLaw": "Regional Transport Framework Act",
-    "legalNote": "UK and JP transport seeds emphasize rail; roads and bridges need a separate baseline.",
+    "legalNote": "National UK and Japan transport laws focus on rail rather than local roads and bridges.",
     "sourceComponents": [
       {
         "sourceId": "jp_regional_transport",
@@ -2951,7 +2951,7 @@
     "familyId": "L27",
     "status": "seeded-regimes",
     "currentLaw": "Communications Standards Act",
-    "legalNote": "Digital or communications law is only a partial broadband-access precedent; era-gate rollout.",
+    "legalNote": "Communications law provides an early base for broadband access, which expands as technology develops.",
     "sourceComponents": [
       {
         "sourceId": "us_media_communications",
@@ -2972,7 +2972,7 @@
     "familyId": "L27",
     "status": "historical-correction",
     "currentLaw": "Existing telecommunications and research activity; no UKRI-era digital programme",
-    "legalNote": "The selected seed describes UKRI and modern digital-skills programmes. UKRI launched in 2018; neither that institution nor its programme is a 1991 starting law.",
+    "legalNote": "UKRI and modern UK digital-skills programs did not exist in 1991.",
     "sourceComponents": [
       {
         "sourceId": "uk_technology_policy",
@@ -2993,7 +2993,7 @@
     "familyId": "L27",
     "status": "no-dedicated-law",
     "currentLaw": "No dedicated broadband availability law",
-    "legalNote": "Digital or communications law is only a partial broadband-access precedent; era-gate rollout.",
+    "legalNote": "Communications law provides an early base for broadband access, which expands as technology develops.",
     "sourceComponents": []
   },
   {
@@ -3003,7 +3003,7 @@
     "familyId": "L27",
     "status": "seeded-regimes",
     "currentLaw": "State Communications Standards Act",
-    "legalNote": "Digital or communications law is only a partial broadband-access precedent; era-gate rollout.",
+    "legalNote": "Communications law provides an early base for broadband access, which expands as technology develops.",
     "sourceComponents": [
       {
         "sourceId": "us_state_media_communications",
@@ -3024,7 +3024,7 @@
     "familyId": "L27",
     "status": "seeded-regimes",
     "currentLaw": "Regional Digital Economy Act",
-    "legalNote": "Digital or communications law is only a partial broadband-access precedent; era-gate rollout.",
+    "legalNote": "Communications law provides an early base for broadband access, which expands as technology develops.",
     "sourceComponents": [
       {
         "sourceId": "uk_regional_technology",
@@ -3045,7 +3045,7 @@
     "familyId": "L27",
     "status": "no-dedicated-law",
     "currentLaw": "No dedicated broadband availability law",
-    "legalNote": "Digital or communications law is only a partial broadband-access precedent; era-gate rollout.",
+    "legalNote": "Communications law provides an early base for broadband access, which expands as technology develops.",
     "sourceComponents": []
   },
   {
@@ -3148,7 +3148,7 @@
     "familyId": "L29",
     "status": "seeded-regimes",
     "currentLaw": "All-Source Energy Act",
-    "legalNote": "An energy-mix law does not itself seed reliability, reserve margin, or grid outlays.",
+    "legalNote": "Energy-mix laws do not by themselves determine grid reliability or reserve capacity.",
     "sourceComponents": [
       {
         "sourceId": "us_clean_energy",
@@ -3169,7 +3169,7 @@
     "familyId": "L29",
     "status": "seeded-regimes",
     "currentLaw": "Energy Infrastructure Services Act",
-    "legalNote": "An energy-mix law does not itself seed reliability, reserve margin, or grid outlays.",
+    "legalNote": "Energy-mix laws do not by themselves determine grid reliability or reserve capacity.",
     "sourceComponents": [
       {
         "sourceId": "uk_energy_grid",
@@ -3190,7 +3190,7 @@
     "familyId": "L29",
     "status": "seeded-regimes",
     "currentLaw": "Balanced Energy Mix Act",
-    "legalNote": "An energy-mix law does not itself seed reliability, reserve margin, or grid outlays.",
+    "legalNote": "Energy-mix laws do not by themselves determine grid reliability or reserve capacity.",
     "sourceComponents": [
       {
         "sourceId": "jp_nuclear_energy",
@@ -3211,7 +3211,7 @@
     "familyId": "L29",
     "status": "no-dedicated-law",
     "currentLaw": "No dedicated grid reliability and modernization law",
-    "legalNote": "An energy-mix law does not itself seed reliability, reserve margin, or grid outlays.",
+    "legalNote": "Energy-mix laws do not by themselves determine grid reliability or reserve capacity.",
     "sourceComponents": []
   },
   {
@@ -3221,7 +3221,7 @@
     "familyId": "L29",
     "status": "seeded-regimes",
     "currentLaw": "Regional Utilities Services Act",
-    "legalNote": "An energy-mix law does not itself seed reliability, reserve margin, or grid outlays.",
+    "legalNote": "Energy-mix laws do not by themselves determine grid reliability or reserve capacity.",
     "sourceComponents": [
       {
         "sourceId": "uk_regional_utilities",
@@ -3242,7 +3242,7 @@
     "familyId": "L29",
     "status": "seeded-regimes",
     "currentLaw": "Regional Utilities Framework Act",
-    "legalNote": "An energy-mix law does not itself seed reliability, reserve margin, or grid outlays.",
+    "legalNote": "Energy-mix laws do not by themselves determine grid reliability or reserve capacity.",
     "sourceComponents": [
       {
         "sourceId": "jp_regional_utilities",
@@ -3284,7 +3284,7 @@
     "familyId": "L30",
     "status": "historical-correction",
     "currentLaw": "Existing North Sea energy regime; no statutory net-zero target",
-    "legalNote": "Keep the period energy-resource component only. The selected net-zero target is a future-era law and may not seed a 1991 energy baseline or cost.",
+    "legalNote": "In 1991 the UK had no statutory net-zero target; energy policy covered conventional resources and markets.",
     "sourceComponents": [
       {
         "sourceId": "uk_north_sea_energy",
@@ -3386,7 +3386,7 @@
     "familyId": "L31",
     "status": "no-dedicated-law",
     "currentLaw": "No dedicated national net-zero or carbon-budget law",
-    "legalNote": "Ordinary pollution controls may still exist, but the selected net-zero regime cannot serve as the 1991 carbon-law baseline.",
+    "legalNote": "In 1991 ordinary pollution controls applied without a statutory net-zero carbon regime.",
     "sourceComponents": [
       {
         "sourceId": "uk_climate_net_zero",
@@ -3584,7 +3584,7 @@
     "familyId": "L33",
     "status": "seeded-regimes",
     "currentLaw": "Balanced Land Management Act",
-    "legalNote": "Environmental service seeds are not automatically protected-land authority.",
+    "legalNote": "General environmental programs do not automatically designate protected lands.",
     "sourceComponents": [
       {
         "sourceId": "us_conservation",
@@ -3605,7 +3605,7 @@
     "familyId": "L33",
     "status": "no-dedicated-law",
     "currentLaw": "No dedicated land and habitat conservation law",
-    "legalNote": "Environmental service seeds are not automatically protected-land authority.",
+    "legalNote": "General environmental programs do not automatically designate protected lands.",
     "sourceComponents": []
   },
   {
@@ -3615,7 +3615,7 @@
     "familyId": "L33",
     "status": "no-dedicated-law",
     "currentLaw": "No dedicated land and habitat conservation law",
-    "legalNote": "Environmental service seeds are not automatically protected-land authority.",
+    "legalNote": "General environmental programs do not automatically designate protected lands.",
     "sourceComponents": []
   },
   {
@@ -3625,7 +3625,7 @@
     "familyId": "L33",
     "status": "seeded-regimes",
     "currentLaw": "State Environmental Standards Act",
-    "legalNote": "Environmental service seeds are not automatically protected-land authority.",
+    "legalNote": "General environmental programs do not automatically designate protected lands.",
     "sourceComponents": [
       {
         "sourceId": "us_state_environment",
@@ -3646,7 +3646,7 @@
     "familyId": "L33",
     "status": "seeded-regimes",
     "currentLaw": "Regional Environmental Services Act",
-    "legalNote": "Environmental service seeds are not automatically protected-land authority.",
+    "legalNote": "General environmental programs do not automatically designate protected lands.",
     "sourceComponents": [
       {
         "sourceId": "uk_regional_environment",
@@ -3667,7 +3667,7 @@
     "familyId": "L33",
     "status": "seeded-regimes",
     "currentLaw": "Regional Environment Framework Act",
-    "legalNote": "Environmental service seeds are not automatically protected-land authority.",
+    "legalNote": "General environmental programs do not automatically designate protected lands.",
     "sourceComponents": [
       {
         "sourceId": "jp_regional_environment",
@@ -3939,7 +3939,7 @@
     "familyId": "L36",
     "status": "seeded-regimes",
     "currentLaw": "Balanced Justice Act",
-    "legalNote": "No national legal-aid or court-throughput seed is isolated; the listed justice laws are partial.",
+    "legalNote": "Legal aid and court capacity sit inside broader national justice statutes.",
     "sourceComponents": [
       {
         "sourceId": "us_law_enforcement_criminal_justice",
@@ -3960,7 +3960,7 @@
     "familyId": "L36",
     "status": "no-dedicated-law",
     "currentLaw": "No dedicated courts, legal aid and due process law",
-    "legalNote": "No national legal-aid or court-throughput seed is isolated; the listed justice laws are partial.",
+    "legalNote": "Legal aid and court capacity sit inside broader national justice statutes.",
     "sourceComponents": []
   },
   {
@@ -3970,7 +3970,7 @@
     "familyId": "L36",
     "status": "seeded-regimes",
     "currentLaw": "Criminal Justice Framework Act",
-    "legalNote": "No national legal-aid or court-throughput seed is isolated; the listed justice laws are partial.",
+    "legalNote": "Legal aid and court capacity sit inside broader national justice statutes.",
     "sourceComponents": [
       {
         "sourceId": "jp_criminal_justice",
@@ -3991,7 +3991,7 @@
     "familyId": "L36",
     "status": "no-dedicated-law",
     "currentLaw": "No dedicated courts, legal aid and due process law",
-    "legalNote": "No national legal-aid or court-throughput seed is isolated; the listed justice laws are partial.",
+    "legalNote": "Legal aid and court capacity sit inside broader national justice statutes.",
     "sourceComponents": []
   },
   {
@@ -4001,7 +4001,7 @@
     "familyId": "L36",
     "status": "seeded-regimes",
     "currentLaw": "Regional Justice Services Act",
-    "legalNote": "No national legal-aid or court-throughput seed is isolated; the listed justice laws are partial.",
+    "legalNote": "Legal aid and court capacity sit inside broader national justice statutes.",
     "sourceComponents": [
       {
         "sourceId": "uk_regional_justice",
@@ -4022,7 +4022,7 @@
     "familyId": "L36",
     "status": "no-dedicated-law",
     "currentLaw": "No dedicated courts, legal aid and due process law",
-    "legalNote": "No national legal-aid or court-throughput seed is isolated; the listed justice laws are partial.",
+    "legalNote": "Legal aid and court capacity sit inside broader national justice statutes.",
     "sourceComponents": []
   },
   {
@@ -4168,7 +4168,7 @@
     "familyId": "L38",
     "status": "no-dedicated-law",
     "currentLaw": "No dedicated childcare and family formation law",
-    "legalNote": "No US childcare program option is seeded nationally.",
+    "legalNote": "No standalone US national childcare program is recorded at opening.",
     "sourceComponents": []
   },
   {
@@ -4178,7 +4178,7 @@
     "familyId": "L38",
     "status": "seeded-regimes",
     "currentLaw": "Childcare Framework Act",
-    "legalNote": "No US childcare program option is seeded nationally.",
+    "legalNote": "No standalone US national childcare program is recorded at opening.",
     "sourceComponents": [
       {
         "sourceId": "uk_childcare",
@@ -4199,7 +4199,7 @@
     "familyId": "L38",
     "status": "seeded-regimes",
     "currentLaw": "Family Policy Framework Act",
-    "legalNote": "No US childcare program option is seeded nationally.",
+    "legalNote": "No standalone US national childcare program is recorded at opening.",
     "sourceComponents": [
       {
         "sourceId": "jp_family_policy",
@@ -4220,7 +4220,7 @@
     "familyId": "L38",
     "status": "no-dedicated-law",
     "currentLaw": "No dedicated childcare and family formation law",
-    "legalNote": "No US childcare program option is seeded nationally.",
+    "legalNote": "No standalone US national childcare program is recorded at opening.",
     "sourceComponents": []
   },
   {
@@ -4230,7 +4230,7 @@
     "familyId": "L38",
     "status": "no-dedicated-law",
     "currentLaw": "No dedicated childcare and family formation law",
-    "legalNote": "No US childcare program option is seeded nationally.",
+    "legalNote": "No standalone US national childcare program is recorded at opening.",
     "sourceComponents": []
   },
   {
@@ -4240,7 +4240,7 @@
     "familyId": "L38",
     "status": "seeded-regimes",
     "currentLaw": "Regional Social Services Framework Act",
-    "legalNote": "No US childcare program option is seeded nationally.",
+    "legalNote": "No standalone US national childcare program is recorded at opening.",
     "sourceComponents": [
       {
         "sourceId": "jp_regional_social_services",
@@ -4373,7 +4373,7 @@
     "familyId": "L49",
     "status": "historical-correction",
     "currentLaw": "Existing asylum and work-permit regime; no points-based system",
-    "legalNote": "Keep the period immigration/asylum component, but do not initialize a points-based visa regime before its later introduction. Work-permit throughput needs period-specific data.",
+    "legalNote": "In 1991 the UK used its existing immigration and asylum rules rather than a later points-based visa system.",
     "sourceComponents": [
       {
         "sourceId": "uk_immigration_asylum",
@@ -4454,7 +4454,7 @@
     "scope": "regional",
     "familyId": "L49",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
+    "currentLaw": "Handled at another level of government",
     "legalNote": "Sets who may enter and settle. Wider entry raises arrivals and narrower entry lowers them; work visas sit under Labour migration.",
     "sourceComponents": []
   },
@@ -4464,7 +4464,7 @@
     "scope": "regional",
     "familyId": "L52",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
+    "currentLaw": "Handled at another level of government",
     "legalNote": "Work visas are a national power.",
     "sourceComponents": []
   },
@@ -4474,7 +4474,7 @@
     "scope": "regional",
     "familyId": "L49",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
+    "currentLaw": "Handled at another level of government",
     "legalNote": "Sets who may enter and settle. Wider entry raises arrivals and narrower entry lowers them; work visas sit under Labour migration.",
     "sourceComponents": []
   },
@@ -4484,7 +4484,7 @@
     "scope": "regional",
     "familyId": "L52",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
+    "currentLaw": "Handled at another level of government",
     "legalNote": "Work visas are a national power.",
     "sourceComponents": []
   },
@@ -4494,7 +4494,7 @@
     "scope": "regional",
     "familyId": "L49",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
+    "currentLaw": "Handled at another level of government",
     "legalNote": "Sets who may enter and settle. Wider entry raises arrivals and narrower entry lowers them; work visas sit under Labour migration.",
     "sourceComponents": []
   },
@@ -4504,7 +4504,7 @@
     "scope": "regional",
     "familyId": "L52",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
+    "currentLaw": "Handled at another level of government",
     "legalNote": "Work visas are a national power.",
     "sourceComponents": []
   },
@@ -4515,7 +4515,7 @@
     "familyId": "L40",
     "status": "no-dedicated-law",
     "currentLaw": "No dedicated equal opportunity and mobility law",
-    "legalNote": "Equal opportunity is broader than employment rules; candidate seeds are partial.",
+    "legalNote": "Equal opportunity spans civil rights and housing as well as workplace rules.",
     "sourceComponents": []
   },
   {
@@ -4525,7 +4525,7 @@
     "familyId": "L40",
     "status": "seeded-regimes",
     "currentLaw": "Balanced Employment Standards Act",
-    "legalNote": "Equal opportunity is broader than employment rules; candidate seeds are partial.",
+    "legalNote": "Equal opportunity spans civil rights and housing as well as workplace rules.",
     "sourceComponents": [
       {
         "sourceId": "uk_workers_rights",
@@ -4546,7 +4546,7 @@
     "familyId": "L40",
     "status": "seeded-regimes",
     "currentLaw": "Gender Policy Framework Act",
-    "legalNote": "Equal opportunity is broader than employment rules; candidate seeds are partial.",
+    "legalNote": "Equal opportunity spans civil rights and housing as well as workplace rules.",
     "sourceComponents": [
       {
         "sourceId": "jp_gender_equality",
@@ -4567,7 +4567,7 @@
     "familyId": "L40",
     "status": "no-dedicated-law",
     "currentLaw": "No dedicated equal opportunity and mobility law",
-    "legalNote": "Equal opportunity is broader than employment rules; candidate seeds are partial.",
+    "legalNote": "Equal opportunity spans civil rights and housing as well as workplace rules.",
     "sourceComponents": []
   },
   {
@@ -4577,7 +4577,7 @@
     "familyId": "L40",
     "status": "seeded-regimes",
     "currentLaw": "Regional Employment Services Act",
-    "legalNote": "Equal opportunity is broader than employment rules; candidate seeds are partial.",
+    "legalNote": "Equal opportunity spans civil rights and housing as well as workplace rules.",
     "sourceComponents": [
       {
         "sourceId": "uk_regional_labour",
@@ -4598,7 +4598,7 @@
     "familyId": "L40",
     "status": "no-dedicated-law",
     "currentLaw": "No dedicated equal opportunity and mobility law",
-    "legalNote": "Equal opportunity is broader than employment rules; candidate seeds are partial.",
+    "legalNote": "Equal opportunity spans civil rights and housing as well as workplace rules.",
     "sourceComponents": []
   },
   {
@@ -4618,7 +4618,7 @@
     "familyId": "L41",
     "status": "historical-correction",
     "currentLaw": "Pre-devolution Westminster and local-government settlement",
-    "legalNote": "Retain verified local-government finance without assuming a post-1998 devolved legislature or its powers. Regional law scope needs an explicit 1991 competence map.",
+    "legalNote": "In 1991 UK nations operated through local government and central departments without post-1998 devolved legislatures.",
     "sourceComponents": [
       {
         "sourceId": "uk_devolution_local_powers",
@@ -4839,7 +4839,7 @@
     "familyId": "L43",
     "status": "seeded-regimes",
     "currentLaw": "Election Administration Act",
-    "legalNote": "US state election and redistricting records need separate legal components.",
+    "legalNote": "State election administration and redistricting follow separate state rules.",
     "sourceComponents": [
       {
         "sourceId": "us_civics_voting_rights",
@@ -4860,7 +4860,7 @@
     "familyId": "L43",
     "status": "seeded-regimes",
     "currentLaw": "Electoral Standards Act",
-    "legalNote": "US state election and redistricting records need separate legal components.",
+    "legalNote": "State election administration and redistricting follow separate state rules.",
     "sourceComponents": [
       {
         "sourceId": "uk_electoral_reform",
@@ -4881,7 +4881,7 @@
     "familyId": "L43",
     "status": "seeded-regimes",
     "currentLaw": "Electoral System Framework Act",
-    "legalNote": "US state election and redistricting records need separate legal components.",
+    "legalNote": "State election administration and redistricting follow separate state rules.",
     "sourceComponents": [
       {
         "sourceId": "jp_electoral_reform",
@@ -4902,7 +4902,7 @@
     "familyId": "L43",
     "status": "seeded-regimes",
     "currentLaw": "State Election Administration Act + Bipartisan Redistricting Commission Act + Moderate Compactness Standard Act + Moderate Electoral Fairness Act",
-    "legalNote": "US state election and redistricting records need separate legal components.",
+    "legalNote": "State election administration and redistricting follow separate state rules.",
     "sourceComponents": [
       {
         "sourceId": "us_state_voting_rights",
@@ -4953,7 +4953,7 @@
     "familyId": "L43",
     "status": "no-dedicated-law",
     "currentLaw": "No dedicated elections and ballot access law",
-    "legalNote": "US state election and redistricting records need separate legal components.",
+    "legalNote": "State election administration and redistricting follow separate state rules.",
     "sourceComponents": []
   },
   {
@@ -4963,7 +4963,7 @@
     "familyId": "L43",
     "status": "no-dedicated-law",
     "currentLaw": "No dedicated elections and ballot access law",
-    "legalNote": "US state election and redistricting records need separate legal components.",
+    "legalNote": "State election administration and redistricting follow separate state rules.",
     "sourceComponents": []
   },
   {
@@ -5285,7 +5285,7 @@
     "familyId": "L50",
     "status": "historical-correction",
     "currentLaw": "1968 federal firearms framework as amended through January 1991",
-    "legalNote": "The selected game source is lineage, not a complete national background-check regime. Brady was enacted in 1993. Treasury ATF dealer administration, Justice prosecution and state law are separate components.",
+    "legalNote": "In 1991 US firearm rules predate the 1993 Brady background-check law, with dealer licensing, prosecution, and state laws divided across agencies.",
     "sourceComponents": [
       {
         "sourceId": "us_gun_control",
@@ -5316,7 +5316,7 @@
     "familyId": "L50",
     "status": "historical-correction",
     "currentLaw": "1958 firearms and swords control statute as in force in January 1991",
-    "legalNote": "The National Police Agency holds legal administration. The game's Justice funding seat is only a proxy until account ownership is mapped.",
+    "legalNote": "In Japan the National Police Agency administers firearm law.",
     "sourceComponents": []
   },
   {
@@ -5326,7 +5326,7 @@
     "familyId": "L50",
     "status": "historical-correction",
     "currentLaw": "Existing state firearm statutes, not one nationwide state option",
-    "legalNote": "Retain each state's competent 1991 rules as separate legal components. The one national seed cannot determine 51 state baselines.",
+    "legalNote": "Each US state sets its own firearm rules within the 1991 federal framework.",
     "sourceComponents": []
   },
   {
@@ -5335,8 +5335,8 @@
     "scope": "regional",
     "familyId": "L50",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
-    "legalNote": "US selected option is only source lineage; preserve the 1968/1986 period legal floor and separate UK and Japan statutes.",
+    "currentLaw": "Handled at another level of government",
+    "legalNote": "National firearm statutes differ across the US, UK, and Japan.",
     "sourceComponents": []
   },
   {
@@ -5345,8 +5345,8 @@
     "scope": "regional",
     "familyId": "L50",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
-    "legalNote": "US selected option is only source lineage; preserve the 1968/1986 period legal floor and separate UK and Japan statutes.",
+    "currentLaw": "Handled at another level of government",
+    "legalNote": "National firearm statutes differ across the US, UK, and Japan.",
     "sourceComponents": []
   },
   {
@@ -5356,7 +5356,7 @@
     "familyId": "L51",
     "status": "historical-correction",
     "currentLaw": "Roe-era constitutional floor with then-current federal service and funding law",
-    "legalNote": "The selected game source says states set their own abortion policies without the controlling constitutional floor. Preserve its lineage but do not adopt that text as January 1991 law; Casey is a future 1992 decision.",
+    "legalNote": "In January 1991 US abortion law operated under the Roe-era constitutional floor, before the 1992 Casey decision.",
     "sourceComponents": [
       {
         "sourceId": "us_reproductive_rights",
@@ -5387,7 +5387,7 @@
     "familyId": "L51",
     "status": "historical-correction",
     "currentLaw": "1948 Eugenic Protection Law as in force in January 1991",
-    "legalNote": "This is a historical source, not an endorsement of its discriminatory provisions. The 1996 Maternal Protection revision is not pre-enacted; coercive sterilization is never a favorable player option.",
+    "legalNote": "Historical 1991 legal context prior to Japan's 1996 Maternal Protection Act revision.",
     "sourceComponents": []
   },
   {
@@ -5397,7 +5397,7 @@
     "familyId": "L51",
     "status": "historical-correction",
     "currentLaw": "Existing state reproductive-care rules subject to the Roe-era floor",
-    "legalNote": "State restrictions and services vary. No 51-state option baseline can be inferred from the one national game source.",
+    "legalNote": "State abortion restrictions and services vary within the 1991 federal constitutional floor.",
     "sourceComponents": []
   },
   {
@@ -5406,8 +5406,8 @@
     "scope": "regional",
     "familyId": "L51",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
-    "legalNote": "US selected state-discretion text conflicts with the 1991 Roe-era floor; UK and Japan need separate historical components.",
+    "currentLaw": "Handled at another level of government",
+    "legalNote": "Abortion law in 1991 follows distinct national frameworks across the US, UK, and Japan.",
     "sourceComponents": []
   },
   {
@@ -5416,8 +5416,8 @@
     "scope": "regional",
     "familyId": "L51",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
-    "legalNote": "US selected state-discretion text conflicts with the 1991 Roe-era floor; UK and Japan need separate historical components.",
+    "currentLaw": "Handled at another level of government",
+    "legalNote": "Abortion law in 1991 follows distinct national frameworks across the US, UK, and Japan.",
     "sourceComponents": []
   },
   {
@@ -5531,7 +5531,7 @@
     "familyId": "L48",
     "status": "seeded-regimes",
     "currentLaw": "National Defense Act + Selective Service Continuity Act",
-    "legalNote": "Legal force posture, recruitment and available readiness are distinct components.",
+    "legalNote": "Force posture, recruitment, and available readiness are distinct parts of defense policy.",
     "sourceComponents": [
       {
         "sourceId": "us_defense_spending",
@@ -5562,7 +5562,7 @@
     "familyId": "L48",
     "status": "historical-correction",
     "currentLaw": "Existing defence and Polaris continuous at-sea deterrence",
-    "legalNote": "Keep defence and recruitment components once. The selected seed incorrectly calls the 1991 deployed deterrent Trident; the period force was Polaris, with Trident replacement still to come.",
+    "legalNote": "In 1991 the UK nuclear deterrent was Polaris, with the Trident replacement still in development.",
     "sourceComponents": [
       {
         "sourceId": "uk_defence_spending",
@@ -5603,7 +5603,7 @@
     "familyId": "L48",
     "status": "seeded-regimes",
     "currentLaw": "Balanced Security Framework Act + Defense Sustainability Act + Recruitment Continuity Act",
-    "legalNote": "Legal force posture, recruitment and available readiness are distinct components.",
+    "legalNote": "Force posture, recruitment, and available readiness are distinct parts of defense policy.",
     "sourceComponents": [
       {
         "sourceId": "jp_article9_sdf",
@@ -5643,8 +5643,8 @@
     "scope": "regional",
     "familyId": "L48",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
-    "legalNote": "Legal force posture, recruitment and available readiness are distinct components.",
+    "currentLaw": "Handled at another level of government",
+    "legalNote": "Force posture, recruitment, and available readiness are distinct parts of defense policy.",
     "sourceComponents": []
   },
   {
@@ -5653,8 +5653,8 @@
     "scope": "regional",
     "familyId": "L48",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
-    "legalNote": "Legal force posture, recruitment and available readiness are distinct components.",
+    "currentLaw": "Handled at another level of government",
+    "legalNote": "Force posture, recruitment, and available readiness are distinct parts of defense policy.",
     "sourceComponents": []
   },
   {
@@ -5663,8 +5663,8 @@
     "scope": "regional",
     "familyId": "L48",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
-    "legalNote": "Legal force posture, recruitment and available readiness are distinct components.",
+    "currentLaw": "Handled at another level of government",
+    "legalNote": "Force posture, recruitment, and available readiness are distinct parts of defense policy.",
     "sourceComponents": []
   },
   {
@@ -5674,7 +5674,7 @@
     "familyId": "T01",
     "status": "tax-rate",
     "currentLaw": "Income tax: 20%",
-    "legalNote": "Exact seeded rate; not an ideological five-position mapping.",
+    "legalNote": "Opening statutory tax rate for this jurisdiction.",
     "sourceComponents": [
       {
         "sourceId": "us_federal_income_tax_rate",
@@ -5695,7 +5695,7 @@
     "familyId": "T01",
     "status": "tax-rate",
     "currentLaw": "Income tax: 24%",
-    "legalNote": "Exact seeded rate; not an ideological five-position mapping.",
+    "legalNote": "Opening statutory tax rate for this jurisdiction.",
     "sourceComponents": [
       {
         "sourceId": "uk_income_tax_rate",
@@ -5716,7 +5716,7 @@
     "familyId": "T01",
     "status": "tax-rate",
     "currentLaw": "Income tax: 35%",
-    "legalNote": "Exact seeded rate; not an ideological five-position mapping.",
+    "legalNote": "Opening statutory tax rate for this jurisdiction.",
     "sourceComponents": [
       {
         "sourceId": "jp_income_tax_rate",
@@ -5737,7 +5737,7 @@
     "familyId": "T01",
     "status": "tax-rate",
     "currentLaw": "Income tax: 12%",
-    "legalNote": "Exact seeded rate; not an ideological five-position mapping.",
+    "legalNote": "Opening statutory tax rate for this jurisdiction.",
     "sourceComponents": [
       {
         "sourceId": "us_state_income_tax_rate",
@@ -5757,8 +5757,8 @@
     "scope": "regional",
     "familyId": "T01",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
-    "legalNote": "Exact seeded rate; not an ideological five-position mapping.",
+    "currentLaw": "Handled at another level of government",
+    "legalNote": "Opening statutory tax rate for this jurisdiction.",
     "sourceComponents": []
   },
   {
@@ -5767,8 +5767,8 @@
     "scope": "regional",
     "familyId": "T01",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
-    "legalNote": "Exact seeded rate; not an ideological five-position mapping.",
+    "currentLaw": "Handled at another level of government",
+    "legalNote": "Opening statutory tax rate for this jurisdiction.",
     "sourceComponents": []
   },
   {
@@ -5778,7 +5778,7 @@
     "familyId": "T02",
     "status": "tax-rate",
     "currentLaw": "Domestic corporate tax: 32%",
-    "legalNote": "Exact seeded rate; regional and national bases are separate.",
+    "legalNote": "Opening tax rate; national and regional bases are assessed separately.",
     "sourceComponents": [
       {
         "sourceId": "us_federal_domestic_corporate_tax_rate",
@@ -5799,7 +5799,7 @@
     "familyId": "T02",
     "status": "tax-rate",
     "currentLaw": "Domestic corporate tax: 40%",
-    "legalNote": "Exact seeded rate; regional and national bases are separate.",
+    "legalNote": "Opening tax rate; national and regional bases are assessed separately.",
     "sourceComponents": [
       {
         "sourceId": "uk_domestic_corporation_tax",
@@ -5820,7 +5820,7 @@
     "familyId": "T02",
     "status": "tax-rate",
     "currentLaw": "Domestic corporate tax: 37%",
-    "legalNote": "Exact seeded rate; regional and national bases are separate.",
+    "legalNote": "Opening tax rate; national and regional bases are assessed separately.",
     "sourceComponents": [
       {
         "sourceId": "jp_domestic_corporation_tax",
@@ -5841,7 +5841,7 @@
     "familyId": "T02",
     "status": "tax-rate",
     "currentLaw": "Domestic corporate tax: 10%",
-    "legalNote": "Exact seeded rate; regional and national bases are separate.",
+    "legalNote": "Opening tax rate; national and regional bases are assessed separately.",
     "sourceComponents": [
       {
         "sourceId": "us_state_domestic_corporate_tax_rate",
@@ -5861,8 +5861,8 @@
     "scope": "regional",
     "familyId": "T02",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
-    "legalNote": "Exact seeded rate; regional and national bases are separate.",
+    "currentLaw": "Handled at another level of government",
+    "legalNote": "Opening tax rate; national and regional bases are assessed separately.",
     "sourceComponents": []
   },
   {
@@ -5871,8 +5871,8 @@
     "scope": "regional",
     "familyId": "T02",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
-    "legalNote": "Exact seeded rate; regional and national bases are separate.",
+    "currentLaw": "Handled at another level of government",
+    "legalNote": "Opening tax rate; national and regional bases are assessed separately.",
     "sourceComponents": []
   },
   {
@@ -5882,7 +5882,7 @@
     "familyId": "T03",
     "status": "tax-rate",
     "currentLaw": "Foreign corporate tax: 36%",
-    "legalNote": "JP law option is 39%, while its seeded budget uses 37%; resolve the authority source.",
+    "legalNote": "Opening corporate tax rate; Japan's historical statutory rate differs slightly from its effective budget rate.",
     "sourceComponents": [
       {
         "sourceId": "us_federal_foreign_corporate_tax_rate",
@@ -5903,7 +5903,7 @@
     "familyId": "T03",
     "status": "tax-rate",
     "currentLaw": "Foreign corporate tax: 45%",
-    "legalNote": "JP law option is 39%, while its seeded budget uses 37%; resolve the authority source.",
+    "legalNote": "Opening corporate tax rate; Japan's historical statutory rate differs slightly from its effective budget rate.",
     "sourceComponents": [
       {
         "sourceId": "uk_foreign_corporation_tax",
@@ -5924,7 +5924,7 @@
     "familyId": "T03",
     "status": "tax-rate",
     "currentLaw": "Foreign corporation tax at selected law rate: 39%",
-    "legalNote": "The selected 1991 law option is 39%, while the seeded budget uses 37%. The law rate is the provisional legal baseline; reconcile treasury revenue before implementation.",
+    "legalNote": "Japan's 1991 statutory corporate tax rate was 39%, slightly above the effective rate reflected in its opening budget.",
     "sourceComponents": [
       {
         "sourceId": "jp_foreign_corporation_tax",
@@ -5945,7 +5945,7 @@
     "familyId": "T03",
     "status": "tax-rate",
     "currentLaw": "Foreign corporate tax: 20%",
-    "legalNote": "JP law option is 39%, while its seeded budget uses 37%; resolve the authority source.",
+    "legalNote": "Opening corporate tax rate; Japan's historical statutory rate differs slightly from its effective budget rate.",
     "sourceComponents": [
       {
         "sourceId": "us_state_foreign_corporate_tax_rate",
@@ -5965,8 +5965,8 @@
     "scope": "regional",
     "familyId": "T03",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
-    "legalNote": "JP law option is 39%, while its seeded budget uses 37%; resolve the authority source.",
+    "currentLaw": "Handled at another level of government",
+    "legalNote": "Opening corporate tax rate; Japan's historical statutory rate differs slightly from its effective budget rate.",
     "sourceComponents": []
   },
   {
@@ -5975,8 +5975,8 @@
     "scope": "regional",
     "familyId": "T03",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
-    "legalNote": "JP law option is 39%, while its seeded budget uses 37%; resolve the authority source.",
+    "currentLaw": "Handled at another level of government",
+    "legalNote": "Opening corporate tax rate; Japan's historical statutory rate differs slightly from its effective budget rate.",
     "sourceComponents": []
   },
   {
@@ -6048,7 +6048,7 @@
     "scope": "regional",
     "familyId": "T04",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
+    "currentLaw": "Handled at another level of government",
     "legalNote": "Country tax bases and benefit claims differ despite a shared contribution-rate slot.",
     "sourceComponents": []
   },
@@ -6058,7 +6058,7 @@
     "scope": "regional",
     "familyId": "T04",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
+    "currentLaw": "Handled at another level of government",
     "legalNote": "Country tax bases and benefit claims differ despite a shared contribution-rate slot.",
     "sourceComponents": []
   },
@@ -6068,7 +6068,7 @@
     "scope": "regional",
     "familyId": "T04",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
+    "currentLaw": "Handled at another level of government",
     "legalNote": "Country tax bases and benefit claims differ despite a shared contribution-rate slot.",
     "sourceComponents": []
   },
@@ -6162,7 +6162,7 @@
     "scope": "regional",
     "familyId": "T05",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
+    "currentLaw": "Handled at another level of government",
     "legalNote": "Distinct bases and exemptions; a common rate control does not make the tax bases equal.",
     "sourceComponents": []
   },
@@ -6172,7 +6172,7 @@
     "scope": "regional",
     "familyId": "T05",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
+    "currentLaw": "Handled at another level of government",
     "legalNote": "Distinct bases and exemptions; a common rate control does not make the tax bases equal.",
     "sourceComponents": []
   },
@@ -6183,7 +6183,7 @@
     "familyId": "T06",
     "status": "tax-rate",
     "currentLaw": "Tariffs: 0%",
-    "legalNote": "The UK seed combines excise and customs; do not treat all excise receipts as tariffs.",
+    "legalNote": "UK customs figures combine tariff and excise duties rather than tariffs alone.",
     "sourceComponents": [
       {
         "sourceId": "us_federal_tariff_rate",
@@ -6204,7 +6204,7 @@
     "familyId": "T06",
     "status": "tax-rate",
     "currentLaw": "Tariffs: 0%",
-    "legalNote": "The UK seed combines excise and customs; do not treat all excise receipts as tariffs.",
+    "legalNote": "UK customs figures combine tariff and excise duties rather than tariffs alone.",
     "sourceComponents": [
       {
         "sourceId": "uk_excise_customs",
@@ -6225,7 +6225,7 @@
     "familyId": "T06",
     "status": "tax-rate",
     "currentLaw": "Tariffs: 0%",
-    "legalNote": "The UK seed combines excise and customs; do not treat all excise receipts as tariffs.",
+    "legalNote": "UK customs figures combine tariff and excise duties rather than tariffs alone.",
     "sourceComponents": [
       {
         "sourceId": "jp_customs_tariff",
@@ -6245,8 +6245,8 @@
     "scope": "regional",
     "familyId": "T06",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
-    "legalNote": "The UK seed combines excise and customs; do not treat all excise receipts as tariffs.",
+    "currentLaw": "Handled at another level of government",
+    "legalNote": "UK customs figures combine tariff and excise duties rather than tariffs alone.",
     "sourceComponents": []
   },
   {
@@ -6255,8 +6255,8 @@
     "scope": "regional",
     "familyId": "T06",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
-    "legalNote": "The UK seed combines excise and customs; do not treat all excise receipts as tariffs.",
+    "currentLaw": "Handled at another level of government",
+    "legalNote": "UK customs figures combine tariff and excise duties rather than tariffs alone.",
     "sourceComponents": []
   },
   {
@@ -6265,8 +6265,8 @@
     "scope": "regional",
     "familyId": "T06",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
-    "legalNote": "The UK seed combines excise and customs; do not treat all excise receipts as tariffs.",
+    "currentLaw": "Handled at another level of government",
+    "legalNote": "UK customs figures combine tariff and excise duties rather than tariffs alone.",
     "sourceComponents": []
   },
   {
@@ -6275,8 +6275,8 @@
     "scope": "national",
     "familyId": "T07",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
-    "legalNote": "In 1991 Great Britain used the community charge and non-domestic rates; Northern Ireland used domestic and non-domestic rates. Council tax began in 1993. These local rates are not selectable in the v2 tax menu yet.",
+    "currentLaw": "Handled at another level of government",
+    "legalNote": "In 1991 Great Britain used the community charge and business rates while Northern Ireland used domestic and business rates; council tax began in 1993.",
     "sourceComponents": []
   },
   {
@@ -6285,8 +6285,8 @@
     "scope": "national",
     "familyId": "T07",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
-    "legalNote": "In 1991 Great Britain used the community charge and non-domestic rates; Northern Ireland used domestic and non-domestic rates. Council tax began in 1993. These local rates are not selectable in the v2 tax menu yet.",
+    "currentLaw": "Handled at another level of government",
+    "legalNote": "In 1991 Great Britain used the community charge and business rates while Northern Ireland used domestic and business rates; council tax began in 1993.",
     "sourceComponents": []
   },
   {
@@ -6295,8 +6295,8 @@
     "scope": "national",
     "familyId": "T07",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
-    "legalNote": "In 1991 Great Britain used the community charge and non-domestic rates; Northern Ireland used domestic and non-domestic rates. Council tax began in 1993. These local rates are not selectable in the v2 tax menu yet.",
+    "currentLaw": "Handled at another level of government",
+    "legalNote": "In 1991 Great Britain used the community charge and business rates while Northern Ireland used domestic and business rates; council tax began in 1993.",
     "sourceComponents": []
   },
   {
@@ -6306,7 +6306,7 @@
     "familyId": "T07",
     "status": "tax-rate",
     "currentLaw": "Property tax: 1.5%",
-    "legalNote": "In 1991 Great Britain used the community charge and non-domestic rates; Northern Ireland used domestic and non-domestic rates. Council tax began in 1993. These local rates are not selectable in the v2 tax menu yet.",
+    "legalNote": "In 1991 Great Britain used the community charge and business rates while Northern Ireland used domestic and business rates; council tax began in 1993.",
     "sourceComponents": [
       {
         "sourceId": "us_state_property_tax_rate",
@@ -6326,8 +6326,8 @@
     "scope": "regional",
     "familyId": "T07",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
-    "legalNote": "In 1991 Great Britain used the community charge and non-domestic rates; Northern Ireland used domestic and non-domestic rates. Council tax began in 1993. These local rates are not selectable in the v2 tax menu yet.",
+    "currentLaw": "Handled at another level of government",
+    "legalNote": "In 1991 Great Britain used the community charge and business rates while Northern Ireland used domestic and business rates; council tax began in 1993.",
     "sourceComponents": []
   },
   {
@@ -6336,8 +6336,8 @@
     "scope": "regional",
     "familyId": "T07",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
-    "legalNote": "In 1991 Great Britain used the community charge and non-domestic rates; Northern Ireland used domestic and non-domestic rates. Council tax began in 1993. These local rates are not selectable in the v2 tax menu yet.",
+    "currentLaw": "Handled at another level of government",
+    "legalNote": "In 1991 Great Britain used the community charge and business rates while Northern Ireland used domestic and business rates; council tax began in 1993.",
     "sourceComponents": []
   },
   {
@@ -6346,8 +6346,8 @@
     "scope": "national",
     "familyId": "T08",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
-    "legalNote": "JP regional tax is also seeded by the national loop; prevent a duplicate charge.",
+    "currentLaw": "Handled at another level of government",
+    "legalNote": "Japan assesses this regional tax once at the regional level.",
     "sourceComponents": []
   },
   {
@@ -6356,8 +6356,8 @@
     "scope": "national",
     "familyId": "T08",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
-    "legalNote": "JP regional tax is also seeded by the national loop; prevent a duplicate charge.",
+    "currentLaw": "Handled at another level of government",
+    "legalNote": "Japan assesses this regional tax once at the regional level.",
     "sourceComponents": []
   },
   {
@@ -6366,8 +6366,8 @@
     "scope": "national",
     "familyId": "T08",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
-    "legalNote": "JP regional tax is also seeded by the national loop; prevent a duplicate charge.",
+    "currentLaw": "Handled at another level of government",
+    "legalNote": "Japan assesses this regional tax once at the regional level.",
     "sourceComponents": [
       {
         "sourceId": "jp_resident_tax",
@@ -6387,8 +6387,8 @@
     "scope": "regional",
     "familyId": "T08",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
-    "legalNote": "JP regional tax is also seeded by the national loop; prevent a duplicate charge.",
+    "currentLaw": "Handled at another level of government",
+    "legalNote": "Japan assesses this regional tax once at the regional level.",
     "sourceComponents": []
   },
   {
@@ -6397,8 +6397,8 @@
     "scope": "regional",
     "familyId": "T08",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
-    "legalNote": "JP regional tax is also seeded by the national loop; prevent a duplicate charge.",
+    "currentLaw": "Handled at another level of government",
+    "legalNote": "Japan assesses this regional tax once at the regional level.",
     "sourceComponents": []
   },
   {
@@ -6408,7 +6408,7 @@
     "familyId": "T08",
     "status": "tax-rate",
     "currentLaw": "Resident tax: 10%",
-    "legalNote": "JP regional tax is also seeded by the national loop; prevent a duplicate charge.",
+    "legalNote": "Japan assesses this regional tax once at the regional level.",
     "sourceComponents": [
       {
         "sourceId": "jp_resident_tax",
@@ -6428,8 +6428,8 @@
     "scope": "national",
     "familyId": "T09",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
-    "legalNote": "JP regional tax is also seeded by the national loop; prevent a duplicate charge.",
+    "currentLaw": "Handled at another level of government",
+    "legalNote": "Japan assesses this regional tax once at the regional level.",
     "sourceComponents": []
   },
   {
@@ -6438,8 +6438,8 @@
     "scope": "national",
     "familyId": "T09",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
-    "legalNote": "JP regional tax is also seeded by the national loop; prevent a duplicate charge.",
+    "currentLaw": "Handled at another level of government",
+    "legalNote": "Japan assesses this regional tax once at the regional level.",
     "sourceComponents": []
   },
   {
@@ -6448,8 +6448,8 @@
     "scope": "national",
     "familyId": "T09",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
-    "legalNote": "JP regional tax is also seeded by the national loop; prevent a duplicate charge.",
+    "currentLaw": "Handled at another level of government",
+    "legalNote": "Japan assesses this regional tax once at the regional level.",
     "sourceComponents": [
       {
         "sourceId": "jp_fixed_asset_tax",
@@ -6469,8 +6469,8 @@
     "scope": "regional",
     "familyId": "T09",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
-    "legalNote": "JP regional tax is also seeded by the national loop; prevent a duplicate charge.",
+    "currentLaw": "Handled at another level of government",
+    "legalNote": "Japan assesses this regional tax once at the regional level.",
     "sourceComponents": []
   },
   {
@@ -6479,8 +6479,8 @@
     "scope": "regional",
     "familyId": "T09",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
-    "legalNote": "JP regional tax is also seeded by the national loop; prevent a duplicate charge.",
+    "currentLaw": "Handled at another level of government",
+    "legalNote": "Japan assesses this regional tax once at the regional level.",
     "sourceComponents": []
   },
   {
@@ -6490,7 +6490,7 @@
     "familyId": "T09",
     "status": "tax-rate",
     "currentLaw": "Fixed-asset tax: 1.4%",
-    "legalNote": "JP regional tax is also seeded by the national loop; prevent a duplicate charge.",
+    "legalNote": "Japan assesses this regional tax once at the regional level.",
     "sourceComponents": [
       {
         "sourceId": "jp_fixed_asset_tax",
@@ -6540,7 +6540,7 @@
     "scope": "regional",
     "familyId": "L53",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
+    "currentLaw": "Handled at another level of government",
     "legalNote": "Intelligence funding is a national power.",
     "sourceComponents": []
   },
@@ -6550,7 +6550,7 @@
     "scope": "regional",
     "familyId": "L53",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
+    "currentLaw": "Handled at another level of government",
     "legalNote": "Intelligence funding is a national power.",
     "sourceComponents": []
   },
@@ -6560,7 +6560,7 @@
     "scope": "regional",
     "familyId": "L53",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
+    "currentLaw": "Handled at another level of government",
     "legalNote": "Intelligence funding is a national power.",
     "sourceComponents": []
   },
@@ -6600,7 +6600,7 @@
     "scope": "regional",
     "familyId": "L54",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
+    "currentLaw": "Handled at another level of government",
     "legalNote": "Foreign affairs are a national power.",
     "sourceComponents": []
   },
@@ -6610,7 +6610,7 @@
     "scope": "regional",
     "familyId": "L54",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
+    "currentLaw": "Handled at another level of government",
     "legalNote": "Foreign affairs are a national power.",
     "sourceComponents": []
   },
@@ -6620,7 +6620,7 @@
     "scope": "regional",
     "familyId": "L54",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
+    "currentLaw": "Handled at another level of government",
     "legalNote": "Foreign affairs are a national power.",
     "sourceComponents": []
   },
@@ -6660,7 +6660,7 @@
     "scope": "regional",
     "familyId": "L55",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
+    "currentLaw": "Handled at another level of government",
     "legalNote": "National public-safety agencies are a national power.",
     "sourceComponents": []
   },
@@ -6670,7 +6670,7 @@
     "scope": "regional",
     "familyId": "L55",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
+    "currentLaw": "Handled at another level of government",
     "legalNote": "National public-safety agencies are a national power.",
     "sourceComponents": []
   },
@@ -6680,7 +6680,7 @@
     "scope": "regional",
     "familyId": "L55",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
+    "currentLaw": "Handled at another level of government",
     "legalNote": "National public-safety agencies are a national power.",
     "sourceComponents": []
   },
@@ -6720,7 +6720,7 @@
     "scope": "regional",
     "familyId": "L56",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
+    "currentLaw": "Handled at another level of government",
     "legalNote": "Export promotion is a national power.",
     "sourceComponents": []
   },
@@ -6730,7 +6730,7 @@
     "scope": "regional",
     "familyId": "L56",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
+    "currentLaw": "Handled at another level of government",
     "legalNote": "Export promotion is a national power.",
     "sourceComponents": []
   },
@@ -6740,7 +6740,7 @@
     "scope": "regional",
     "familyId": "L56",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
+    "currentLaw": "Handled at another level of government",
     "legalNote": "Export promotion is a national power.",
     "sourceComponents": []
   },
@@ -6780,7 +6780,7 @@
     "scope": "regional",
     "familyId": "L57",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
+    "currentLaw": "Handled at another level of government",
     "legalNote": "Veterans services are a national power.",
     "sourceComponents": []
   },
@@ -6790,7 +6790,7 @@
     "scope": "regional",
     "familyId": "L57",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
+    "currentLaw": "Handled at another level of government",
     "legalNote": "Veterans services are a national power.",
     "sourceComponents": []
   },
@@ -6800,7 +6800,7 @@
     "scope": "regional",
     "familyId": "L57",
     "status": "not-offered",
-    "currentLaw": "Not a proposed law at this level",
+    "currentLaw": "Handled at another level of government",
     "legalNote": "Veterans services are a national power.",
     "sourceComponents": []
   }

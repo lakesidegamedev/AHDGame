@@ -16,10 +16,41 @@ const reconciledBills = createDbScopedCache(
   () => new BoundedLruMap<string, string>(MAX_RECONCILED_SCOPES)
 );
 
+type Restriction = Omit<TradeEmbargo, "_id">;
+type EmbargoScope = Pick<Restriction, "targetCountry" | "commodity" | "direction">;
+
+/** Lift every restriction the repeal covers. Lifting one way of a two-way embargo keeps the other. */
+function repeal(active: Map<string, Restriction>, source: CountryId, lifted: EmbargoScope) {
+  for (const [k, entry] of [...active]) {
+    if (entry.sourceCountry !== source || entry.targetCountry !== lifted.targetCountry) continue;
+    if (lifted.commodity !== "all" && lifted.commodity !== entry.commodity) continue;
+    if (lifted.direction === "both" || lifted.direction === entry.direction) active.delete(k);
+    else if (entry.direction === "both") {
+      const direction = lifted.direction === "import" ? "export" : "import";
+      const remaining = key(source, entry.targetCountry, entry.commodity, direction);
+      active.delete(k);
+      if (!active.has(remaining)) active.set(remaining, { ...entry, direction });
+    }
+  }
+}
+
+/** A two-way embargo already cut to one direction is stored that way and keeps its expiry. */
+function narrowedExpiry(
+  stored: ReadonlyMap<string, number> | undefined,
+  billId: string,
+  source: CountryId,
+  scope: EmbargoScope
+) {
+  if (scope.direction !== "both") return undefined;
+  const at = (direction: "import" | "export") =>
+    stored?.get(`${billId}|${key(source, scope.targetCountry, scope.commodity, direction)}`);
+  return at("import") ?? at("export");
+}
+
 /**
  * Replay signed embargo / end_embargo provisions (in enactment order) into the
  * final set of durable, legislation-origin embargoes. `embargo` adds (or
- * overwrites) a directed restriction; `end_embargo` repeals a matching one.
+ * overwrites) a directed restriction; `end_embargo` repeals every one it covers.
  * Pure — the DB wrapper below persists the result.
  */
 export function resolveLegislatedEmbargoes(
@@ -39,6 +70,7 @@ export function resolveLegislatedEmbargoes(
         const expiresTurn =
           existingExpiryByKey?.get(billKey) ??
           existingExpiryByKey?.get(k) ??
+          narrowedExpiry(existingExpiryByKey, String(bill._id), source, p) ??
           currentTurn + LEGISLATIVE_EMBARGO_DURATION_TURNS;
         active.set(k, {
           sourceCountry: source,
@@ -54,7 +86,7 @@ export function resolveLegislatedEmbargoes(
           sourceBillId: bill._id,
         });
       } else if (p.type === "end_embargo") {
-        active.delete(key(source, p.targetCountry, p.commodity, p.direction));
+        repeal(active, source, p);
       }
     }
   }

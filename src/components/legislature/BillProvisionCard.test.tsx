@@ -4,9 +4,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { BillProvisionCard } from "./BillProvisionCard";
 import type { BillProvisionView } from "@/lib/legislature/dto/provisionView";
 
+const mocks = vi.hoisted(() => ({ policyEffectProps: [] as Array<Record<string, unknown>> }));
 vi.mock("@/components/PositionBadges", () => ({ PositionBadges: () => null }));
 vi.mock("@/components/legislation/PolicyEffectIndicators", () => ({
-  PolicyEffectIndicators: () => null,
+  PolicyEffectIndicators: (props: Record<string, unknown>) => {
+    mocks.policyEffectProps.push(props);
+    return null;
+  },
 }));
 vi.mock("@/components/legislature/dispatch/primitives", () => ({
   CurrentToProposed: () => <div>Current to proposed</div>,
@@ -177,5 +181,27 @@ describe("BillProvisionCard impacts", () => {
     expect(screen.getByText(/One-time total \$600B \(2% of GDP\)/)).toBeTruthy();
     expect(screen.getByText(/\$50B\/turn over 12 turns/)).toBeTruthy();
     expect(screen.queryByText("Budget effect information unavailable")).toBeNull();
+  });
+
+  it("renders leverNote, condition points beside Favorable, and avoids forcing currentPolicyIndex to 3", () => {
+    mocks.policyEffectProps.length = 0;
+    render(
+      <BillProvisionCard
+        index={0}
+        view={{
+          ...baseView,
+          policyDomain: "trade",
+          metricEffects: [{ metric: "Effective health coverage", favorableNormalizedDelta: 0.42 }],
+          leverNote: "Shipping cost on imports: 20% lower than now, within 12 turns.",
+        }}
+      />
+    );
+
+    expect(screen.getByText("Favorable")).toBeTruthy();
+    expect(screen.getByText("(+12.6 pts)")).toBeTruthy();
+    expect(
+      screen.getByText("Shipping cost on imports: 20% lower than now, within 12 turns.")
+    ).toBeTruthy();
+    expect(mocks.policyEffectProps[0]?.currentPolicyIndex).toBeUndefined();
   });
 });

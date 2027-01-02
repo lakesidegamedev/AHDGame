@@ -303,6 +303,7 @@ export async function processMinisterialOrders(
               defenseAppropriation: 1,
               legislativeSupply: 1,
               treasuryBalance: 1,
+              lawLevers: 1,
             },
           }
         )

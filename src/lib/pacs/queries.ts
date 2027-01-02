@@ -23,7 +23,8 @@ import { loadCountryPacContributionLaw } from "./contributionLaws";
 import { establishedGroupLogoUrl } from "./logos";
 import { loadPacPriceContext, pacLocalPerAnchor } from "./pricing";
 import { anchorToLocalAmount, pacRulesForCountry } from "./rules/config";
-import { PAC_CONTRIBUTION_CYCLE_TURNS } from "./rules/contributionLaws";
+import { lastOfficeExitTurn } from "@/lib/careerPosts/rules";
+import { PAC_CONTRIBUTION_CYCLE_TURNS, pacCoolingOffEndsTurn } from "./rules/contributionLaws";
 import { votingPowerShares, type ContributionWeight } from "./rules/contributions";
 import { headVoteTally, totalVotingPower, winningHeadCandidate } from "./rules/governance";
 import { isRestrictedAtTurn } from "./rules/scrutiny";
@@ -698,12 +699,21 @@ export async function getPoliticalGroupDetail(
   let viewerCampaignBalance = 0;
   let viewerPersonalBalance = 0;
   let viewerRemainingCycleCap: number | null = perCycleCapLocal;
+  let viewerCoolingOffEndsTurn: number | null = null;
   if (viewerCharacterId) {
     const homeCurrency = COUNTRY_CURRENCY_MAP[group.countryId as CountryId] ?? "USD";
     const [viewerChar, usedCycleAgg] = await Promise.all([
       charactersCollection(db).findOne(
         { _id: viewerCharacterId },
-        { projection: { funds: 1, cashOnHand: 1, currencyBalances: 1 } }
+        {
+          projection: {
+            funds: 1,
+            cashOnHand: 1,
+            currencyBalances: 1,
+            currentOffice: 1,
+            careerHistory: 1,
+          },
+        }
       ),
       perCycleCapLocal != null
         ? politicalGroupLedgerCollection(db)
@@ -728,6 +738,11 @@ export async function getPoliticalGroupDetail(
         : Promise.resolve([]),
     ]);
     if (viewerChar) {
+      viewerCoolingOffEndsTurn = pacCoolingOffEndsTurn({
+        coolingOffTurns: contributionLaw.coolingOffTurns,
+        leftOfficeTurn: lastOfficeExitTurn(viewerChar),
+        currentTurn,
+      });
       viewerCampaignBalance = localCampaignBalance(viewerChar, forex);
       viewerPersonalBalance = forex
         ? (viewerChar.currencyBalances?.personal?.[homeCurrency] ?? 0)
@@ -912,6 +927,7 @@ export async function getPoliticalGroupDetail(
           campaignBalance: viewerCampaignBalance,
           personalBalance: viewerPersonalBalance,
           remainingCycleCap: viewerRemainingCycleCap,
+          coolingOffEndsTurn: viewerCoolingOffEndsTurn,
           contribution: contributions
             .filter(
               (entry) =>

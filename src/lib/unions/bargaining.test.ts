@@ -111,7 +111,7 @@ describe("industrial-relations bargaining domain", () => {
   it("rejects out-of-model wages and labor-peace terms longer than the agreement", () => {
     expect(
       validateBargainingTerms({
-        wageLevel: 1.51,
+        wageLevel: 2.51,
         agreementDurationTurns: 48,
         noStrikeTurns: 24,
       }).ok

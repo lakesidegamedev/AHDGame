@@ -188,6 +188,8 @@ export interface CareerEvent {
   toState?: string;
   fromCountry?: string;
   toCountry?: string;
+  /** Game turn, on events written since the turn was recorded. */
+  turn?: number;
   date: Date;
 }
 

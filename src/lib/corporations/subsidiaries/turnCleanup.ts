@@ -9,9 +9,9 @@ import { corporationsCollection } from "@/lib/db/repositories/corporations";
 
 /**
  * For any corp formalized as a subsidiary, if no corporation controls >50% voting
- * power anymore, clear the formalization marker and dividend-floor fields (prevents
- * zombie subsidiaries). Also clears a stale dividend floor whose setter no longer
- * controls >50%.
+ * power anymore, clear the formalization marker, dividend-floor and
+ * auto-fund fields (prevents zombie subsidiaries). Also clears a stale
+ * dividend floor or auto-fund rule whose setter no longer controls >50%.
  *
  * Callers gate this on the feature flag. Returns the number of corporations updated.
  */
@@ -25,7 +25,8 @@ export async function cleanupZombieSubsidiaries(
   for (const corp of corps) {
     const isFormalized = corp.subsidiaryFormalizedAtTurn != null;
     const hasFloor = corp.parentDividendFloorSetByCorpId != null;
-    if (!isFormalized && !hasFloor) continue;
+    const hasAutoFund = corp.parentAutoFund != null;
+    if (!isFormalized && !hasFloor && !hasAutoFund) continue;
 
     const reserved = reservedByTarget.get(corp._id.toString()) ?? [];
     const controller = getControllingCorporateParent(
@@ -42,6 +43,7 @@ export async function cleanupZombieSubsidiaries(
               subsidiaryFormalizedAtTurn: "",
               parentDividendFloorPct: "",
               parentDividendFloorSetByCorpId: "",
+              parentAutoFund: "",
               groupDirection: "",
               groupReceiving: "",
             },
@@ -53,16 +55,24 @@ export async function cleanupZombieSubsidiaries(
     }
 
     // Formalization still valid (someone controls); clear only a stale floor
-    // whose setter is no longer the controlling parent.
-    if (
+    // or auto-fund rule whose setter is no longer the controlling parent.
+    const staleFloor =
       hasFloor &&
-      (!controller || !controller.corporationId.equals(corp.parentDividendFloorSetByCorpId!))
-    ) {
+      (!controller || !controller.corporationId.equals(corp.parentDividendFloorSetByCorpId!));
+    const staleAutoFund =
+      hasAutoFund &&
+      (!controller || !controller.corporationId.equals(corp.parentAutoFund!.setByCorpId));
+    if (staleFloor || staleAutoFund) {
       ops.push({
         updateOne: {
           filter: { _id: corp._id },
           update: {
-            $unset: { parentDividendFloorPct: "", parentDividendFloorSetByCorpId: "" },
+            $unset: {
+              ...(staleFloor
+                ? { parentDividendFloorPct: "", parentDividendFloorSetByCorpId: "" }
+                : {}),
+              ...(staleAutoFund ? { parentAutoFund: "" } : {}),
+            },
             $set: { updatedAt: now },
           },
         },

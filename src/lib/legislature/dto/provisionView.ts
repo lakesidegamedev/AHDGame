@@ -33,6 +33,7 @@ export interface BillProvisionView {
     revenueDelta?: number;
   };
   metricEffects?: { metric: string; favorableNormalizedDelta: number }[];
+  leverNote?: string;
 }
 
 /**
@@ -66,5 +67,6 @@ export function provisionToView(p: ProvisionDisplay): BillProvisionView {
     nationalizationDetail: p.nationalizationDetail,
     fiscal: p.fiscal,
     metricEffects: p.metricEffects,
+    leverNote: p.leverNote,
   };
 }

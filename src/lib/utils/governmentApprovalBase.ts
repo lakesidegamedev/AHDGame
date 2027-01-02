@@ -27,9 +27,10 @@ export const APPROVAL_EXCLUDED_METRICS = new Set([
   "dependencyRatio",
   "populationGrowth",
   "medianAge",
-  // Realized-flow diagnostic readout (§8.2) - surfaced for UI comparison against
-  // the policy migrationRate input, not an approval term.
+  // Realized-flow diagnostic readouts (§8.2) - surfaced for UI comparison against
+  // the policy migrationRate input, not approval terms.
   "realizedMigrationRate",
+  "jobsLedMigration",
   // 2027 world readouts: housing pressure reaches voters through the cost of
   // living, and the education index through re-employment after automation.
   "housingPressure",

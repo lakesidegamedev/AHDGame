@@ -766,6 +766,8 @@ export interface SectorCalculationsResult {
   foreignIncomeByOperatingState: Map<string, number>;
   /** O1c: paid growth cost (₳, per turn) summed per operating state. */
   growthInvestmentByOperatingState: Map<string, number>;
+  /** Monopoly charge taken and paid to rivals this turn, by the country of the site. */
+  monopolyChargeByCountry: import("@/lib/corporations/rules/monopolyChargeReceipts").MonopolyChargeTotals;
   totalRevenueGenerated: number;
   totalIncomeGenerated: number;
   sectorsProcessed: number;

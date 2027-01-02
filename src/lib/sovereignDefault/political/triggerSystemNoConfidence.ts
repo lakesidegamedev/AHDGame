@@ -72,7 +72,7 @@ async function triggerInTransaction(
     _id: voteId,
     countryId,
     proposedByCharacterId: null,
-    proposedByName: `System — ${reason}`,
+    proposedByName: `System: ${reason}`,
     targetPmCharacterId: formation.pmCharacterId,
     targetPmName: formation.pmName ?? "Unknown",
     votesFor: 0,

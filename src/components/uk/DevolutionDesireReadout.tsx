@@ -81,6 +81,13 @@ export function DevolutionDesireReadout({ data }: { data: DesireReadoutData }) {
       }),
       data.drivers.inflation,
     ],
+    [
+      t("regionalEconomy", {
+        country: region?.nationalAdjective ?? "UK",
+        value: `${data.inputs.unemploymentGap >= 0 ? "+" : ""}${data.inputs.unemploymentGap.toFixed(1)}`,
+      }),
+      data.drivers.regionalEconomy,
+    ],
     [t("recovery", { value: MEAN_REVERSION_TARGET }), data.drivers.meanReversion],
   ] as const;
   const whyReasons: DeltaReason[] = rows.map(([label, delta]) => ({

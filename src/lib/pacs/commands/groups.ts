@@ -28,7 +28,8 @@ import { loadCountryPacContributionLaw } from "../contributionLaws";
 import { makePoliticalLedgerEntry } from "../ledger";
 import { loadPacPriceContext, pacLocalPerAnchor } from "../pricing";
 import { anchorToLocalAmount, pacRulesForCountry } from "../rules/config";
-import { PAC_CONTRIBUTION_CYCLE_TURNS } from "../rules/contributionLaws";
+import { lastOfficeExitTurn } from "@/lib/careerPosts/rules";
+import { PAC_CONTRIBUTION_CYCLE_TURNS, pacCoolingOffEndsTurn } from "../rules/contributionLaws";
 import {
   clampDisbursementPct,
   distributeProRata,
@@ -454,6 +455,16 @@ export async function contributeToPoliticalGroup(
 
     if (input.contributor === "character") {
       const fresh = await requireOwnCharacter(db, character._id, session);
+      const coolingOffEnds = pacCoolingOffEndsTurn({
+        coolingOffTurns: contributionLaw.coolingOffTurns,
+        leftOfficeTurn: lastOfficeExitTurn(fresh),
+        currentTurn: time.currentTurn,
+      });
+      if (coolingOffEnds !== null) {
+        throw forbidden(
+          `National law bars former officeholders from giving to political groups until turn ${coolingOffEnds}.`
+        );
+      }
       const barrier = getNewCharacterTransferBarrier(
         fresh,
         time.currentTurn,

@@ -577,6 +577,25 @@ export interface CorporationDetail {
   spinOffCooldownTurnsRemaining?: number;
   /** Active parent-set dividend floor (percent), honored while the setter still controls >50%. */
   parentDividendFloorPct?: number;
+  /**
+   * Parent-set automatic funding rule, applied once per turn while the
+   * setter still controls >50%. Serialized for the client: ids and dates
+   * arrive as strings.
+   */
+  parentAutoFund?: {
+    setByCorpId?: string;
+    enabled: boolean;
+    mode: "fixed" | "profitShare";
+    fixedAmount?: number;
+    profitSharePct?: number;
+    keepOutOfDebt?: boolean;
+    lastApplied?: {
+      turn: number;
+      amountParent: number;
+      amountSubsidiary: number;
+      at: string;
+    };
+  };
 }
 
 export interface MyShareOrder {

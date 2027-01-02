@@ -31,7 +31,7 @@ describe("UnionServicesPanel approval forecast", () => {
     expect(screen.getByText(/Next funded turn: 51\.5 \(\+1\.5\)/)).toBeTruthy();
     expect(
       screen.getByText(
-        /Target math: 55 base \+19 services −20\.0 dues −0\.0 political spending =54\.0/
+        /Target math: 55 base \+19 services −20\.0 dues −0\.0 political spending = 54\.0/
       )
     ).toBeTruthy();
   });

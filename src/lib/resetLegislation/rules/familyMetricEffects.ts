@@ -10,6 +10,9 @@
 import type { LawFamilyDefinition, LegislativePosition } from "../catalog";
 import profiles from "../provisionalBalanceProfiles.json";
 
+/** Spending-only choices that are not wired to move any national measure. */
+const SPENDING_ONLY_FAMILIES: ReadonlySet<string> = new Set(["L54"]);
+
 export const LAW_POSITIONS: readonly LegislativePosition[] = [
   "far_left",
   "center_left",
@@ -46,6 +49,7 @@ export function familyMetricEffects(
   const index = (LAW_POSITIONS as readonly string[]).indexOf(choice);
   const response = index >= 0 ? profile?.primaryResponse[index] : undefined;
   if (!profile || response === undefined || !Number.isFinite(response)) return null;
+  if (SPENDING_ONLY_FAMILIES.has(family.id)) return [];
   const effects = family.primaryMetricIds.map((metricId) => ({
     metricId,
     favorableNormalizedPoints: response,
@@ -62,6 +66,7 @@ export function familyMetricEffects(
 export function familyMetricIds(
   family: Pick<LawFamilyDefinition, "id" | "primaryMetricIds">
 ): string[] {
+  if (SPENDING_ONLY_FAMILIES.has(family.id)) return [];
   return [
     ...new Set([
       ...family.primaryMetricIds,

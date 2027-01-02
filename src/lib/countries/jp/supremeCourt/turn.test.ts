@@ -19,11 +19,54 @@ describe("Japan’s Supreme Court docket", () => {
     }));
     const lawId = new ObjectId();
     const foreignLawId = new ObjectId();
+    const earlierLawId = new ObjectId();
+    const [billId, earlierBillId] = [new ObjectId(), new ObjectId()];
     memory.seed("gameState", [{ _id: "current", currentTurn: 10 }]);
     memory.seed("characters", judges);
     memory.seed("enactedLaws", [
-      { _id: lawId, title: "National program", countryId: "JP", scope: "national" },
+      {
+        _id: lawId,
+        billId,
+        title: "National program",
+        countryId: "JP",
+        scope: "national",
+        legislationTypeId: "jp.program",
+        policyOptionIndex: 2,
+      },
+      {
+        _id: earlierLawId,
+        billId: earlierBillId,
+        title: "Earlier program",
+        countryId: "JP",
+        scope: "national",
+        legislationTypeId: "jp.program",
+        policyOptionIndex: 0,
+        repealedAt: new Date("2026-12-01T00:00:00Z"),
+      },
       { _id: foreignLawId, title: "Foreign program", countryId: "US", scope: "national" },
+    ]);
+    memory.seed("legislationTypes", [
+      {
+        _id: "jp.program",
+        policyOptions: [0, 1, 2].map((i) => ({
+          id: `level-${i}`,
+          economic: i,
+          social: 0,
+          effectDirection: i - 1,
+        })),
+      },
+    ]);
+    memory.seed("statePolicies", [
+      {
+        _id: new ObjectId(),
+        stateId: "jp_national",
+        countryId: "JP",
+        legislationTypeId: "jp.program",
+        policyOptionId: "level-2",
+        policyOptionIndex: 2,
+        economic: 2,
+        enactedBy: { kind: "bill", id: billId },
+      },
     ]);
     memory.seed("japanSupremeCourt", [
       {
@@ -57,6 +100,15 @@ describe("Japan’s Supreme Court docket", () => {
     expect(await resolveJapanCourtTurn(db, filed.closesTurn, now)).toBe(0);
     expect(await db.collection("enactedLaws").findOne({ _id: lawId })).toMatchObject({
       repealedAt: now,
+    });
+    expect(await db.collection("enactedLaws").findOne({ _id: earlierLawId })).not.toHaveProperty(
+      "repealedAt"
+    );
+    expect(memory.collection("statePolicies").docs[0]).toMatchObject({
+      policyOptionId: "level-0",
+      policyOptionIndex: 0,
+      economic: 0,
+      effectDirection: -1,
     });
     expect(await db.collection("enactedLaws").findOne({ _id: foreignLawId })).not.toHaveProperty(
       "repealedAt"

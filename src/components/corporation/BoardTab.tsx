@@ -595,6 +595,11 @@ export default function BoardTab({
           <div className="mt-0.5 font-mono text-body-sm tabular-nums text-muted">
             {t("summaryReputation", { score: boardData.boardReputation })}
           </div>
+          {(boardData.boardScandals ?? 0) > 0 && (
+            <div className="mt-0.5 text-body-sm text-danger">
+              {t("summaryScandals", { count: boardData.boardScandals ?? 0 })}
+            </div>
+          )}
         </div>
 
         <div className="border-t border-card-border/60 py-3 pr-4 md:border-t-0 md:px-4">

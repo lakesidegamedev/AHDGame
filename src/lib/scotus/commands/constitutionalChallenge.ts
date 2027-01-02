@@ -30,6 +30,7 @@ import {
   US_CONGRESSIONAL_LEADERSHIP_STANDING_ROLES,
   deriveGovernorOrderChallengeProfile,
   derivePacLawChallengeLean,
+  challengeVotingClosed,
   isChallengeFilingOnCooldown,
   resolveChallengeStandingRole,
   tallyConstitutionalChallengeVotes,
@@ -235,6 +236,7 @@ export async function fileConstitutionalChallenge(
       allowPersonalPacContributions: usPacLaw.allowPersonalPacContributions,
       allowCampaignFundPacContributions: usPacLaw.allowCampaignFundPacContributions,
       allowCorporatePacContributions: usPacLaw.allowCorporatePacContributions,
+      coolingOffTurns: usPacLaw.coolingOffTurns,
     });
   } else {
     return { ok: false, status: 400, error: "Unsupported constitutional challenge target type." };
@@ -353,6 +355,24 @@ export async function castConstitutionalChallengeVote(
     return { ok: false, status: 404, error: "Constitutional challenge not found." };
   }
 
+  return {
+    ok: true,
+    challenge: await settleConstitutionalChallenge(db, updated, character._id, currentTurn, now),
+  };
+}
+
+/**
+ * Counts the bench on a pending challenge and enforces the ruling once the votes
+ * decide it. Returns the challenge as it stands afterwards.
+ */
+async function settleConstitutionalChallenge(
+  db: Db,
+  updated: ConstitutionalChallenge,
+  decidedBy: ObjectId,
+  currentTurn: number,
+  now: Date
+): Promise<ConstitutionalChallenge> {
+  const challengesCol = constitutionalChallengesCollection(db);
   const allSeats = await supremeCourtSeatsCollection(db)
     .find({ countryId: "US" })
     .sort({ seatNumber: 1 })
@@ -385,17 +405,21 @@ export async function castConstitutionalChallengeVote(
     };
   });
 
-  const result = tallyConstitutionalChallengeVotes(voteInputs, {
-    axis: updated.axis,
-    targetLean: updated.targetLean,
-  });
+  const result = tallyConstitutionalChallengeVotes(
+    voteInputs,
+    {
+      axis: updated.axis,
+      targetLean: updated.targetLean,
+    },
+    challengeVotingClosed(updated.filedAtTurn, currentTurn)
+  );
 
   if (result.outcome === "pending") {
-    return { ok: true, challenge: { ...updated, tally: result.tally } };
+    return { ...updated, tally: result.tally };
   }
 
   const settle = await challengesCol.updateOne(
-    { _id: challengeOid, countryId: "US", status: "pending" },
+    { _id: updated._id, countryId: "US", status: "pending" },
     {
       $set: {
         status: result.outcome,
@@ -416,7 +440,7 @@ export async function castConstitutionalChallengeVote(
             orderId: new ObjectId(updated.targetId),
             countryId: "US",
             stateId: updated.stateId,
-            rescindedByCharacterId: character._id,
+            rescindedByCharacterId: decidedBy,
           });
           if (rescindRes.status >= 400) {
             enforcementFailedNote = " (Order reversion requires administrative review.)";
@@ -455,11 +479,31 @@ export async function castConstitutionalChallengeVote(
     await emitJudicialWire(wireTitle, wireBody, db);
   }
 
-  const settled = await challengesCol.findOne({ _id: challengeOid, countryId: "US" });
-  return {
-    ok: true,
-    challenge: settled ?? { ...updated, status: result.outcome, tally: result.tally },
-  };
+  const settled = await challengesCol.findOne({ _id: updated._id, countryId: "US" });
+  return settled ?? { ...updated, status: result.outcome, tally: result.tally };
+}
+
+/** Settles every pending challenge the bench can already decide, or whose voting has closed. */
+export async function settlePendingConstitutionalChallenges(
+  db: Db,
+  currentTurn: number,
+  now: Date
+): Promise<number> {
+  const pending = await constitutionalChallengesCollection(db)
+    .find({ countryId: "US", status: "pending" })
+    .toArray();
+  let settled = 0;
+  for (const challenge of pending) {
+    const after = await settleConstitutionalChallenge(
+      db,
+      challenge,
+      challenge.filedByCharacterId,
+      currentTurn,
+      now
+    );
+    if (after.status !== "pending") settled += 1;
+  }
+  return settled;
 }
 
 /**
@@ -526,6 +570,7 @@ export async function listChallengeableTargets(
         allowPersonalPacContributions: usPacLaw.allowPersonalPacContributions,
         allowCampaignFundPacContributions: usPacLaw.allowCampaignFundPacContributions,
         allowCorporatePacContributions: usPacLaw.allowCorporatePacContributions,
+        coolingOffTurns: usPacLaw.coolingOffTurns,
       }),
       alreadyChallenged: pendingKeys.has("pac_contribution_law:US"),
     });

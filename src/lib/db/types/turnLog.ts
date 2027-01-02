@@ -142,6 +142,16 @@ export interface TurnLog {
       folds: number;
     } | null;
 
+    nppCaretakerPartyChairs?: {
+      seated: number;
+      cleared: number;
+      proposalVotesCast: number;
+      inviteResponses: number;
+      priorityVotesCast: number;
+      disbandVotesCast: number;
+      coalitionsCreated: number;
+    } | null;
+
     billLifecycle: {
       billsProcessed: number;
       billsPassed: number;

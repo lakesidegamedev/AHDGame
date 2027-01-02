@@ -59,7 +59,9 @@ export function planCareerSync(input: {
   held: readonly HeldPost[];
   history: readonly CareerEvent[] | undefined;
   now: Date;
+  turn?: number;
 }): CareerSyncPlan {
+  const turnStamp = input.turn === undefined ? {} : { turn: input.turn };
   const stored = input.stored ?? [];
   const storedByKey = new Map(stored.map((p) => [p.key, p]));
   const heldByKey = new Map<string, HeldPost>();
@@ -102,6 +104,7 @@ export function planCareerSync(input: {
         type: "left_office",
         office: previous.office,
         officeLabel: previous.label,
+        ...turnStamp,
         date: input.now,
       });
       continue;
@@ -121,6 +124,23 @@ export function planCareerSync(input: {
     input.stored === undefined ||
     next.some((p, i) => stored[i]?.key !== p.key);
   return { events, next, changed };
+}
+
+/**
+ * Turn the character last left public office, or null when they hold one now or
+ * no dated exit is on record. Losing a race for a seat they never held is not an exit.
+ */
+export function lastOfficeExitTurn(character: {
+  currentOffice?: OfficeType | null;
+  careerHistory?: readonly CareerEvent[];
+}): number | null {
+  if (character.currentOffice) return null;
+  let latest: number | null = null;
+  for (const event of character.careerHistory ?? []) {
+    if (event.type === "lost_election" || !OFFICE_EXIT_TYPES.has(event.type)) continue;
+    if (typeof event.turn === "number" && event.turn > (latest ?? -1)) latest = event.turn;
+  }
+  return latest;
 }
 
 /** True when the latest history event for this office already closes it. */
