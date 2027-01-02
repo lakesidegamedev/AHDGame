@@ -260,7 +260,7 @@ describe("stores pay only for the capacity their sales need", () => {
       timings
     );
     expect(timings.finalClearingTrialRuns).toBeGreaterThan(1);
-    expect(timings.residualTrialRuns).toBe(1);
+    expect(timings.residualTrialRuns).toBe(0);
     expect(result.storeSales).toEqual(residential.storeSales);
     expect(result.producers.find((row) => row.id === "store")).toEqual(
       residential.producers.find((row) => row.id === "store")
