@@ -252,14 +252,26 @@ export function npcBulkInstalment(input: {
     requiredReserves: 0,
     householdPool: pool,
   });
-  const principal = truncateNpcBulkCash(Math.min(current, Math.max(0, -principalDelta)), unit);
+  const grid = unit > 0 ? unit : 0.005;
+  const wanted = Math.min(current, Math.max(0, -principalDelta));
+  let principal = truncateNpcBulkCash(wanted, unit);
+  if (principal < grid) {
+    // A scheduled amount below the cash grid either rounds to no change against
+    // the pool balance or is refused by cash preflight. Retire the balance in
+    // one grid-aligned payment instead, or leave it for a turn the pool can pay.
+    const deliverable = truncateNpcBulkCash(Math.min(current, pool), grid);
+    principal = deliverable >= grid ? deliverable : 0;
+  }
   const afterPrincipal = Math.max(0, current - principal);
   const interestDue = perTurnInterest(afterPrincipal, input.ratePercent, input.currency);
   const interest = truncateNpcBulkCash(Math.min(interestDue, Math.max(0, pool - principal)), unit);
-  const writtenOff = Math.min(
+  const scheduledWriteOff = Math.min(
     afterPrincipal,
     (afterPrincipal * (input.defaultRatePercent / 100)) / TURNS_PER_YEAR
   );
+  // A residue below one grid step can never be moved as cash, so write it off.
+  const residualWriteOff = afterPrincipal > 0 && afterPrincipal < grid ? afterPrincipal : 0;
+  const writtenOff = Math.min(afterPrincipal, scheduledWriteOff + residualWriteOff);
   const outstanding = Math.max(0, afterPrincipal - writtenOff);
   return { principal, interest, writtenOff, outstanding, collected: principal + interest };
 }

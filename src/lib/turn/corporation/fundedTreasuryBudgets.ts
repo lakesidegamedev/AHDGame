@@ -1,6 +1,8 @@
 import { appropriationsStartTurn } from "@/lib/appropriations/config";
-import { fiscalSupply, suppliedCategories } from "@/lib/appropriations/rules/programFunding";
-import { isAnnualAppropriationCountry } from "@/lib/budget/rules/annualAppropriations";
+import {
+  suppliedCategories,
+  treasuryFiscalSupply,
+} from "@/lib/appropriations/rules/programFunding";
 import type { Db } from "mongodb";
 import { bookPrimarySpendingPerTurn } from "@/lib/budget/rules/fiscalScale";
 import {
@@ -51,12 +53,13 @@ export async function loadTreasuryFundingBudgets(
     const b = withNationalBudgetCountry(stored);
     const scale = b.fiscalScale?.scale;
     if (typeof scale !== "number" || !Number.isFinite(scale) || scale <= 0) continue;
-    const supply =
-      b.countryId &&
-      isAnnualAppropriationCountry(b.countryId) &&
-      (resetTargets.has(b.countryId) || !b.legislativeSupply?.grants.length)
-        ? undefined
-        : fiscalSupply(b.countryId, b.legislativeSupply, turn, supplyStart, "national");
+    const supply = treasuryFiscalSupply(
+      b.countryId,
+      b.legislativeSupply,
+      turn,
+      supplyStart,
+      b.countryId !== undefined && resetTargets.has(b.countryId)
+    );
     const booked = b.spending?.byCategory ?? {};
     const actual = suppliedCategories(booked, b.spending?.supplyPrograms, supply);
     const delta = Object.entries(actual).reduce(

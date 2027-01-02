@@ -60,7 +60,7 @@ credit-rating-borrowing-ladder
 | up to 250% | B | 10.0% | -10 |
 | above 250% | CCC | 14.0% | -15 |
 
-The rating always reads the current ratio. A country's starting position in a scenario does not soften it. The borrowing rate applies to debt not yet covered by bonds. Bonds already issued keep the coupon they were sold with, and new bonds get a coupon from the central bank's prime rate (see [Central Banks](/wiki/central-banks)). Low investor confidence adds to the rate, and an active IMF program caps it.
+The rating always reads the current ratio. A country's starting position in a scenario does not soften it. Crossing into a worse band raises the rate gradually, over the next 10 points of GDP: at 125% of GDP it is halfway from 5% to 7%. The borrowing rate applies to debt not yet covered by bonds. Bonds already issued keep the coupon they were sold with, and new bonds get a coupon from the central bank's prime rate (see [Central Banks](/wiki/central-banks)). Low investor confidence adds to the rate, and an active IMF program caps it.
 
 The trust hit lands on [Government Approval](/wiki/government-approval): weaker credit ratings cut public trust, and a deficit of 5% of GDP or more can trigger the Fiscal Crisis modifier. The national budget also affects approval directly. Debt of at least 115% of GDP costs 1 point. A deficit of at least 2% costs 1 point, rising to 3 points at 5%. A surplus of at least 0.5% earns 1 point, with a second point when the surplus reaches 1% and debt is at or below 90% of GDP. At the far end, the debt-to-GDP ratio is what can push a country toward [Sovereign Default](/wiki/sovereign-default), which writes debt down, cuts the credit rating and closes the bond market for a while.
 
