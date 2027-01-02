@@ -64,8 +64,10 @@ const TURN_CRON_MINUTE = resolveTurnCronMinute();
 const TURN_CRON_MONITOR_CONFIG = {
   schedule: { type: "crontab" as const, value: turnCronSchedule(TURN_CRON_MINUTE) },
   checkinMargin: 5,
-  // Healthy turns take 5 to 8 minutes; 15 still flags a hung turn before the next.
-  maxRuntime: 15,
+  // Turns routinely take 5 to 11 minutes and post-commit reporting adds
+  // another 30 to 45 seconds; the slowest recent turn ran 21 minutes. 30 still
+  // flags a hung turn before the next hourly tick.
+  maxRuntime: 30,
   timezone: "UTC",
 };
 
@@ -428,6 +430,12 @@ function installSchedule(
           },
           TURN_CRON_MONITOR_CONFIG
         );
+        // The closing check-in is sent fire-and-forget. Flush it before the
+        // tick ends so the completion is actually on the wire: a worker
+        // replaced right after the turn (deploy swap) or a stalled handler can
+        // otherwise leave Sentry holding an in-progress check-in, which it
+        // later flags as a timeout even though the turn finished cleanly.
+        await Sentry.flush(2000).catch(() => false);
         logger.info("Cron", "tick completed", { durationMs: Date.now() - tickStartedAt, outcome });
       } catch (err) {
         // If Sentry.withMonitor itself throws, swallow the rejection so the

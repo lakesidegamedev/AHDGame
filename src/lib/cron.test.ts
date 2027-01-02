@@ -86,6 +86,7 @@ const mockSetSentryTag = vi.hoisted(() => vi.fn());
 // Mock @sentry/nextjs — withMonitor must forward to the wrapped fn so cron logic still runs.
 vi.mock("@sentry/nextjs", () => ({
   withMonitor: vi.fn((_slug: string, fn: () => unknown | Promise<unknown>) => fn()),
+  flush: vi.fn(async () => true),
   withScope: vi.fn((fn: (scope: { setTag: typeof mockSetSentryTag }) => void) =>
     fn({ setTag: mockSetSentryTag })
   ),
@@ -826,6 +827,73 @@ describe("cron jobs", () => {
         durationMs: expect.any(Number),
         outcome: "advanced",
       });
+    });
+
+    it("gives the turn monitor 30 minutes and keeps the 5 minute check-in margin", async () => {
+      // Slow turns (up to 21 minutes observed) plus post-commit reporting must
+      // finish inside maxRuntime, while still flagging a hung turn before the
+      // next hourly tick.
+      mockGetGameState.mockResolvedValue({
+        currentTurn: 1,
+        isActive: false,
+        pausedAt: new Date(),
+        nextScheduledTurn: new Date(Date.now() + 60 * 60 * 1000),
+        lastProcessed: new Date(),
+      });
+      mockSchedule.mockReturnValue({ start: vi.fn(), destroy: vi.fn(), getStatus: vi.fn() } as any);
+
+      const Sentry = await import("@sentry/nextjs");
+      const { initializeCronJobs } = await import("./cron");
+      await initializeCronJobs();
+
+      const callback = mockSchedule.mock.calls[0][1] as () => Promise<void>;
+      await callback();
+
+      expect(vi.mocked(Sentry.withMonitor)).toHaveBeenCalled();
+      const [, , monitorConfig] = vi.mocked(Sentry.withMonitor).mock.calls[0] as unknown as [
+        string,
+        () => Promise<unknown>,
+        { maxRuntime?: number; checkinMargin?: number },
+      ];
+      expect(monitorConfig.maxRuntime).toBe(30);
+      expect(monitorConfig.checkinMargin).toBe(5);
+    });
+
+    it("flushes the closing check-in before logging tick completed", async () => {
+      // Regression: a worker replaced right after a turn (deploy swap) lost
+      // the fire-and-forget ok check-in, so Sentry flagged a false timeout for
+      // a turn that had finished cleanly. The tick must wait for the flush.
+      mockGetGameState.mockResolvedValue({
+        currentTurn: 1,
+        isActive: true,
+        lastProcessed: new Date(),
+      });
+      mockProcessTurn.mockResolvedValue({ success: true, turn: 2 } as any);
+      mockSchedule.mockReturnValue({ start: vi.fn(), destroy: vi.fn(), getStatus: vi.fn() } as any);
+
+      const Sentry = await import("@sentry/nextjs");
+      let releaseFlush: (flushed: boolean) => void = () => {};
+      vi.mocked(Sentry.flush).mockImplementationOnce(
+        () =>
+          new Promise<boolean>((resolve) => {
+            releaseFlush = resolve;
+          })
+      );
+
+      const { initializeCronJobs } = await import("./cron");
+      await initializeCronJobs();
+
+      const callback = mockSchedule.mock.calls[0][1] as () => Promise<void>;
+      const pending = callback();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(vi.mocked(Sentry.flush)).toHaveBeenCalledWith(2000);
+      expect(infoSpy.mock.calls.some(([, message]) => message === "tick completed")).toBe(false);
+
+      releaseFlush(true);
+      await pending;
+
+      expect(infoSpy.mock.calls.some(([, message]) => message === "tick completed")).toBe(true);
     });
 
     it("logs tick-failed with elapsed timing and does NOT reject the cron callback when Sentry.withMonitor throws", async () => {
