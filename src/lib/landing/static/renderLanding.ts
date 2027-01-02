@@ -108,9 +108,31 @@ function launchBlock(input: StaticLandingInput): string {
   }</dl>${note ? `<p class="mt-2 text-body-sm text-white/55">${esc(note)}</p>` : ""}</div>`;
 }
 
+function rpWorldMarkHeadlineHtml(): string {
+  return (
+    `<span class="sr-only">A World Divided.</span>` +
+    `<span aria-hidden="true" style="display:inline-flex;flex-wrap:wrap;align-items:baseline;column-gap:0.24em">` +
+    `<span>A</span>` +
+    `<span style="position:relative;display:inline-block;padding:0 2px">` +
+    `<span style="color:rgba(255,255,255,0.52)">House</span>` +
+    `<svg style="position:absolute;left:-7%;top:-12%;width:114%;height:124%;pointer-events:none;overflow:visible" viewBox="0 0 180 72" preserveAspectRatio="none">` +
+    `<path d="M6,9 C52,27 118,45 174,64" stroke="#e53935" stroke-width="7.2" stroke-linecap="round" fill="none"></path>` +
+    `<path d="M12,63 C60,41 124,20 170,7" stroke="#e53935" stroke-width="6.4" stroke-linecap="round" fill="none"></path>` +
+    `</svg></span>` +
+    `<span style="position:relative;display:inline-block;font-family:var(--font-marker),'Permanent Marker','Marker Felt',cursive;font-weight:400;font-size:0.94em;line-height:1;letter-spacing:0.01em;color:#faf6ed;transform:rotate(-3.5deg) translateY(-0.04em);text-shadow:0 3px 18px rgba(0,0,0,0.65);margin-left:0.06em">WORLD` +
+    `<svg style="position:absolute;left:-3%;right:-3%;bottom:-0.14em;height:0.22em;width:106%;overflow:visible;pointer-events:none" viewBox="0 0 190 14" preserveAspectRatio="none">` +
+    `<path d="M3,10 C60,3 130,4 187,8" stroke="#e53935" stroke-width="4" stroke-linecap="round" fill="none"></path>` +
+    `</svg></span>` +
+    `<span>Divided.</span></span>`
+  );
+}
+
 function headline(input: StaticLandingInput): string {
   const { era } = input;
   const text = era.heroHeadline;
+  if (era.id === "2027" && text === "A World Divided.") {
+    return `<h1 class="ahd-bc-headline text-balance text-display font-semibold leading-[1.08] tracking-[-0.035em] text-white sm:text-display">${rpWorldMarkHeadlineHtml()}</h1>`;
+  }
   const year = String(era.year);
   const at = text.lastIndexOf(year);
   const body =

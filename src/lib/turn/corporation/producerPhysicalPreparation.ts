@@ -175,8 +175,6 @@ export type ProducerPhysicalEnv = Pick<
   storeMarkup?: number;
   /** gameConfig.wideEconomyPricingStage: >= 1 (absent = 1) the price counts wider-economy sales as supply. */
   wideEconomyPricingStage?: number;
-  /** gameConfig.fiscalScaleStage: >= 2 pays public buyers from Treasury cash instead of minting. */
-  fiscalScaleStage?: number;
   /** gameConfig.producerWageShareTarget while producerLabourWageStage is on: wage share of value added a plant moves toward (0 or absent = off). */
   wageShareTarget?: number;
   /** gameConfig.producerWageShareSurplusCap: largest share of surplus after base wages the raise takes. */

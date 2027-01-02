@@ -149,9 +149,10 @@ export async function seedEconTierRostersForCountry(
   countryId: CountryId,
   seedMode: SeedMode = "winners",
   log: (msg: string) => void = () => {},
-  opts: { seedOrgRows?: boolean } = {}
+  opts: { seedOrgRows?: boolean; preserveExistingOrgRows?: boolean } = {}
 ): Promise<EconTierRosterResult> {
   const seedOrgRows = opts.seedOrgRows ?? true;
+  const preserveExistingOrgRows = opts.preserveExistingOrgRows ?? false;
   const empty: EconTierRosterResult = {
     countryId,
     orgRows: 0,
@@ -190,7 +191,9 @@ export async function seedEconTierRostersForCountry(
         return {
           updateOne: {
             filter: { _id },
-            update: { $set: { ...rest, updatedAt: now }, $setOnInsert: { createdAt: now } },
+            update: preserveExistingOrgRows
+              ? { $setOnInsert: { ...rest, createdAt: now, updatedAt: now } }
+              : { $set: { ...rest, updatedAt: now }, $setOnInsert: { createdAt: now } },
             upsert: true,
           },
         };
@@ -283,7 +286,9 @@ export async function seedEconTierRosters(
   let orgRows = 0;
   for (const countryId of ECON_TIER_ROSTER_COUNTRIES) {
     if (isRpBackgroundCountry(preset, countryId, regionMode)) continue;
-    const r = await seedEconTierRostersForCountry(db, countryId, seedMode, log);
+    const r = await seedEconTierRostersForCountry(db, countryId, seedMode, log, {
+      preserveExistingOrgRows: regionMode === "rp",
+    });
     nppsCreated += r.nppsCreated;
     officialsCreated += r.officialsCreated;
     orgRows += r.orgRows;

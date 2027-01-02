@@ -67,7 +67,6 @@ export async function loadNppPlacementSignals(
           producerExtractionCapacityRebasedTurn: 1,
           nppMarketCoverageEnabled: 1,
           nppFragileMarketSupplyEnabled: 1,
-          materialCapexStage: 1,
           commandEconomyEnabled: 1,
         },
       }
@@ -143,7 +142,6 @@ export async function loadNppPlacementSignals(
     },
     preferEmptyMarkets: config?.nppMarketCoverageEnabled === true,
     preferFragileMarketSupply: config?.nppFragileMarketSupplyEnabled === true,
-    materialCapexEnabled: (config?.materialCapexStage ?? 0) >= 1,
     fragileMarketCountryEligible: (countryId) =>
       !isPlannedEconomy(countryId, currentYear, config?.commandEconomyEnabled === true),
   };

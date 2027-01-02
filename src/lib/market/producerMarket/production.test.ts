@@ -2369,6 +2369,52 @@ describe("minor inputs in make-do", () => {
   });
 });
 
+describe("which input a held-back plant is short of", () => {
+  const offer = (commodity: string, units: number) => ({
+    id: commodity,
+    accountId: "supplier",
+    commodity,
+    book: "world",
+    units,
+    unitPrice: 1,
+  });
+  const run = (energy: number, steel: number) =>
+    advanceProducerEconomy({
+      turn: 1,
+      accounts,
+      producers: [
+        plant({
+          inputs: [
+            { commodity: "energy", unitsPerOutput: 1, book: "world", maximumUnitPrice: 1 },
+            { commodity: "steel", unitsPerOutput: 1, book: "world", maximumUnitPrice: 1 },
+          ],
+        }),
+      ],
+      externalOffers: [offer("energy", energy), offer("steel", steel)],
+    }).producers[0];
+
+  it("names only the scarce input when the other one is plentiful", () => {
+    const result = run(1000, 40);
+    expect(result.producedUnits).toBeLessThan(100);
+    expect(result.bindingInput).toBe("steel");
+    const [energy, steel] = result.inputReceipts!;
+    expect(steel.missingUnits).toBeGreaterThan(0);
+    expect(steel.blocker).toBeDefined();
+    expect(energy.missingUnits).toBe(0);
+    expect(energy.blocker).toBeUndefined();
+    expect(energy.neededUnits).toBeLessThanOrEqual(energy.arrivedUnits + 1e-6);
+  });
+
+  it("names both inputs when both are scarce", () => {
+    const result = run(30, 40);
+    expect(result.inputReceipts!.every((receipt) => receipt.missingUnits > 0)).toBe(true);
+    expect(result.inputReceipts!.map((receipt) => receipt.blocker)).toEqual([
+      "sold_out",
+      "sold_out",
+    ]);
+  });
+});
+
 describe("own freight and the input gauge", () => {
   it("feeds a sister plant in the same state and leaves no input cut to report", () => {
     const freight = plant({

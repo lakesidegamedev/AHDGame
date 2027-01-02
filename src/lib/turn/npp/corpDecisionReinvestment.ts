@@ -60,7 +60,6 @@ import {
 import { nppOperatingCapacityUnits } from "@/lib/turn/npp/rules/fundedSellThrough";
 import { CAPACITY_BUILD_TURNS, computeBuildCost } from "@/lib/constants/capacityEconomy";
 import { pacedBuildTurns, queuedUndeliveredUnitsTotal } from "@/lib/corporations/rules/capexPacing";
-import { materialBuildOrderFromCost } from "@/lib/corporations/rules/materialCapex";
 import { priceCapacityOrder } from "./capacityOrderPrice";
 import {
   fragileReinvestmentPriority,
@@ -436,23 +435,9 @@ export function decideNppCapacityReinvestment({
             hostCostOfLivingIndex: plants.costOfLivingOf(sector.stateId),
             founding: false,
             buildPriceScale: plants.buildPriceScale,
-            liveBomPriceIndex: plants.liveBomPriceIndexOf?.(sector.sectorType, sectorCountryId),
-            liveBomShare: plants.capexLiveBomShare,
           })
         : null;
-      const perUnitGrowthAnchor = unitGrowthQuote
-        ? plants.materialCapexEnabled
-          ? materialBuildOrderFromCost({
-              sectorType: sector.sectorType,
-              unitsOrdered: 1,
-              plantUnits: plantSizeForSector(sector),
-              buildTurns: 1,
-              cost: unitGrowthQuote,
-              livePrices: plants.livePricesOf?.(sectorCountryId),
-              eraUnitScale: plants.eraUnitScale,
-            }).costPaidAnchor
-          : unitGrowthQuote.totalAnchor
-        : 0;
+      const perUnitGrowthAnchor = unitGrowthQuote?.totalAnchor ?? 0;
       const perUnitGrowthLocal = unitGrowthQuote ? toCorpLocal(perUnitGrowthAnchor) : 0;
       // A firm behind a dominant sector leader deploys more of its surplus and
       // steps faster. The leader and healthy sectors read 1, so nothing slows.
@@ -788,7 +773,6 @@ export function decideNppCapacityReinvestment({
           candidate.growthUnits > 0
             ? Math.max(0, cashLocal - effectiveCashFloor)
             : Math.max(0, Math.min(cashLocal, cashLocal * NPP_REINVEST_MAINTENANCE_CASH_SHARE));
-        // Bank-financed builds stay on calendar delivery in Phase 2 (no material escrow buffer).
         const financedOrder: SectorBuildOrder = {
           unitsOrdered: effectiveUnits,
           strategyId: sector.strategyId ?? null,

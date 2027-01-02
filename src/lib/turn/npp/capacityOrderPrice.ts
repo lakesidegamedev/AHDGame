@@ -1,12 +1,8 @@
 /** Price of a capacity order at a site the company already runs, and the build order it becomes. */
 import type { CorporateSector, SectorBuildOrder } from "@/lib/db/types";
 import type { NppPlantsContext } from "@/lib/turn/npp/corpDecisionTypes";
-import { CAPACITY_BUILD_TURNS, computeBuildCost } from "@/lib/constants/capacityEconomy";
+import { computeBuildCost } from "@/lib/constants/capacityEconomy";
 import { plantSizeForSector } from "@/lib/constants/facilityQuantum";
-import {
-  materialBuildOrderFromCost,
-  toMaterialBuildOrderFields,
-} from "@/lib/corporations/rules/materialCapex";
 
 export interface CapacityOrderPriceInput {
   plants: NppPlantsContext;
@@ -42,39 +38,22 @@ export function priceCapacityOrder(input: CapacityOrderPriceInput) {
       ? { techGrowthCostMultiplier: input.techGrowthCostMultiplier }
       : {}),
     buildPriceScale: plants.buildPriceScale,
-    liveBomPriceIndex: plants.liveBomPriceIndexOf?.(sector.sectorType, countryId),
-    liveBomShare: plants.capexLiveBomShare,
   });
-  const materialOrder = (buildTurns: number) =>
-    plants.materialCapexEnabled
-      ? materialBuildOrderFromCost({
-          sectorType: sector.sectorType,
-          unitsOrdered: units,
-          plantUnits: plantSizeForSector(sector),
-          buildTurns,
-          cost: price,
-          livePrices: plants.livePricesOf?.(countryId),
-          eraUnitScale: plants.eraUnitScale,
-        })
-      : null;
-  const material = materialOrder(Math.max(1, CAPACITY_BUILD_TURNS(sector.sectorType)));
   return {
     price,
-    costAnchor: material ? material.costPaidAnchor : price.totalAnchor,
+    costAnchor: price.totalAnchor,
     /** The queue entry for a cash-paid order delivered over `buildTurns`. */
     orderOver(turn: number, buildTurns: number): SectorBuildOrder {
-      const paced = materialOrder(buildTurns);
       return {
         unitsOrdered: units,
         strategyId: sector.strategyId ?? null,
-        costPaidAnchor: paced ? paced.costPaidAnchor : price.totalAnchor,
-        materialBudgetAnchor: paced ? paced.materialBudgetAnchor : price.materialCostAnchor,
+        costPaidAnchor: price.totalAnchor,
+        materialBudgetAnchor: price.materialCostAnchor,
         startTurn: turn,
         onlineTurn: turn + buildTurns,
         smooth: true,
         deliveryBaseFraction: 0,
         ...(plants.wholePlants ? { plantUnits: plantSizeForSector(sector) } : {}),
-        ...(paced ? toMaterialBuildOrderFields(paced) : {}),
       };
     },
   };

@@ -130,7 +130,6 @@ describe("sovereign settlement waves", () => {
         100,
         1,
         7,
-        undefined,
         context
       );
       return planned ? [planned] : [];
@@ -295,7 +294,6 @@ describe("sovereign settlement waves", () => {
       100,
       1,
       10,
-      undefined,
       witness
     );
     expect(planned?.claims.map((claim) => claim.id)).toEqual([newerPlayer.id]);
@@ -323,7 +321,6 @@ describe("sovereign settlement waves", () => {
       40,
       1,
       10,
-      undefined,
       witness
     );
     expect(handedOff).toBeUndefined();

@@ -316,3 +316,40 @@ describe("quarterlyReportFactor", () => {
     expect(clampQuarterlyReportFactor(Number.NaN)).toBe(1);
   });
 });
+
+describe("the floor under a company that owns shares", () => {
+  const holder = { ...base, normalizedEarningsAnchor: 0, previousSharePrice: 1, totalShares: 100 };
+  const owned = { ...holder, corpId: "owned", liquidCapitalAnchor: 10_000 };
+  const worth = computeSharePrices([owned], 100).get("owned")!;
+  const half = { heldShares: [{ issuerCorpId: "owned", shares: 50 }] };
+  const price = (input: Partial<SharePriceInput>) =>
+    computeSharePrices([{ ...holder, ...input }, owned], 100).get("corp")!;
+
+  it("keeps the price at what the shares are worth, less debts and overdrawn cash", () => {
+    expect(price(half)).toBeCloseTo(worth / 2);
+    expect(price({ ...half, issuedBondDebt: 1000 })).toBeCloseTo(worth / 2 - 10);
+    expect(price({ ...half, liquidCapitalAnchor: -2000 })).toBeCloseTo(worth / 2 - 20);
+  });
+
+  it("adds nothing to a company already worth more than its shares", () => {
+    const rich = { liquidCapitalAnchor: 9000 };
+    expect(price({ ...rich, ...half })).toBe(price(rich));
+  });
+
+  it("is not undercut by the penalty for a CEO who owns nearly everything", () => {
+    expect(price({ ...half, ceoOwnershipFraction: 1 })).toBeCloseTo(worth / 2);
+  });
+
+  it("still arrives at no more than the usual limit a turn", () => {
+    expect(price({ ...half, previousSharePrice: 10 })).toBeCloseTo(
+      10 * (1 + SHARE_PRICE_MAX_TURN_MOVE)
+    );
+  });
+
+  it("shows up as its own part of the price", () => {
+    const parts = new Map();
+    computeSharePrices([{ ...holder, ...half }, owned], 100, parts);
+    expect(parts.get("corp").heldShares).toBeCloseTo(worth / 2);
+    expect(parts.get("owned").heldShares).toBe(0);
+  });
+});

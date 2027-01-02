@@ -583,6 +583,7 @@ export async function recomputeSharePricesAfterBondTurn(
           federalTaxByCountryAnchor: corp.federalTaxArrearsAnchorByCountry,
           fxByCurrency: lookups.exchangeRatesByCurrency,
         }),
+      heldShares: lookups.crossCorpStockHoldingsByHolderCorpId.get(id),
       bondHoldingsAnchor: lookups.bondAndImfPortfolioAnchorByCorpId.get(id) ?? 0,
       normalizedEarningsAnchor: adjustedEarningsMap.get(id) ?? 0,
       // Annualised bond-coupon income. hist value is per-turn local currency;
@@ -809,6 +810,7 @@ function localPriceParts(
     debt: local(parts.debt),
     earnings: local(parts.earnings),
     growth: local(parts.growth),
+    heldShares: local(parts.heldShares ?? 0),
   };
 }
 

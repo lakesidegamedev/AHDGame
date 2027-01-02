@@ -18,19 +18,30 @@ import {
   type CountryTier,
 } from "@/components/landing/countryTiers";
 import { GLOBE_BORDER_PALETTE } from "@/app/world/politicalMapColors";
+import { RpWorldBrandMark } from "@/components/RpWorldBrandMark";
 
 /** Sans, tight and heavy, with the era's year picked out in signal red. */
 export function BroadcastHeadline({
   text,
   year,
   currentYear,
+  rpWorldMark = false,
 }: {
   text: string;
   /** The era's seed year, as written in `text`. */
   year: number;
   /** The world's year now. The headline rolls from `year` up to it. */
   currentYear?: number;
+  /** Render the Option C crossed-out House + chalk-white marker WORLD mark. */
+  rpWorldMark?: boolean;
 }) {
+  if (rpWorldMark) {
+    return (
+      <h1 className="ahd-bc-headline text-balance text-display font-semibold leading-[1.08] tracking-[-0.035em] text-white sm:text-display">
+        <RpWorldBrandMark trailingPeriod />
+      </h1>
+    );
+  }
   const written = String(year);
   const at = text.lastIndexOf(written);
   return (

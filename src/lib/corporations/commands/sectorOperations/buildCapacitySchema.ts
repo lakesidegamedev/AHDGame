@@ -32,11 +32,6 @@ export const buildCapacitySchema = z.discriminatedUnion("action", [
     orderIndex: z.number().int().min(0).max(1000),
     constructionClaimId: z.string().min(1).max(120).optional(),
   }),
-  z.object({
-    action: z.literal("topUp"),
-    orderIndex: z.number().int().min(0).max(1000),
-    amountLocal: z.number().finite().positive().max(1e15),
-  }),
   z.object({ action: z.literal("withdraw_financing"), claimId: z.string().min(1).max(120) }),
   z.object({
     action: z.literal("retire"),

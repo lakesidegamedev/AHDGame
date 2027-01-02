@@ -76,6 +76,51 @@ describe("formalizeSubsidiary", () => {
     expect(result.ok).toBe(false);
   });
 
+  it("allows the parent CEO's secondary character to run a cross-country subsidiary", async () => {
+    const result = await formalizeSubsidiary(db as unknown as Db, {
+      parent: parentCorp({
+        ceoType: "character",
+        ceoId: new ObjectId(),
+        countryId: "US",
+      }),
+      target: targetCorp(60, {
+        userId: callerUserId,
+        ceoType: "character",
+        ceoId: new ObjectId(),
+        countryId: "UK",
+      }),
+      ...base,
+    });
+    expect(result.ok).toBe(true);
+    expect(db.collection("corporations").updateOne).toHaveBeenCalled();
+  });
+
+  it("still rejects one character sitting on both, or a same-country secondary character", async () => {
+    const sharedChar = new ObjectId();
+    const sameCharacter = await formalizeSubsidiary(db as unknown as Db, {
+      parent: parentCorp({ ceoType: "character", ceoId: sharedChar, countryId: "US" }),
+      target: targetCorp(60, {
+        userId: callerUserId,
+        ceoType: "character",
+        ceoId: sharedChar,
+        countryId: "UK",
+      }),
+      ...base,
+    });
+    expect(sameCharacter.ok).toBe(false);
+    const sameCountry = await formalizeSubsidiary(db as unknown as Db, {
+      parent: parentCorp({ ceoType: "character", ceoId: new ObjectId(), countryId: "US" }),
+      target: targetCorp(60, {
+        userId: callerUserId,
+        ceoType: "character",
+        ceoId: new ObjectId(),
+        countryId: "US",
+      }),
+      ...base,
+    });
+    expect(sameCountry.ok).toBe(false);
+  });
+
   it("rejects a national corp on either side", async () => {
     const nat = await formalizeSubsidiary(db as unknown as Db, {
       parent: parentCorp(),

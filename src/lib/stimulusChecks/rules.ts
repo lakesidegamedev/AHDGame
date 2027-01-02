@@ -243,36 +243,24 @@ export interface StimulusTurnFundingPlan {
 
 /**
  * Plan cash-first funding and shortfall sovereign bond face for one turn's
- * stimulus tranche. Respects `treasuryCashScale` (fiscalScale stage >= 2 on
- * non-reset treasuries) and `poolCashPerFace` (fiscalScale stage >= 3).
+ * stimulus tranche.
  */
 export function planStimulusTurnFunding(input: {
   trancheBookLocal: number;
-  treasuryCashScale: number;
   availableCashLocal: number;
-  poolCashPerFace: number;
   bondUnitFaceValue: number;
   treasuryCashLedgerEnabled: boolean;
 }): StimulusTurnFundingPlan {
   const book = Number.isFinite(input.trancheBookLocal) ? Math.max(0, input.trancheBookLocal) : 0;
-  const scale =
-    Number.isFinite(input.treasuryCashScale) && input.treasuryCashScale > 0
-      ? Math.min(1, input.treasuryCashScale)
-      : 1;
   const targetCashOutlayLocal = input.treasuryCashLedgerEnabled
-    ? Math.round(book * scale * 100) / 100
+    ? Math.round(book * 100) / 100
     : book;
   const availableCashBeforeLocal = Number.isFinite(input.availableCashLocal)
     ? Math.max(0, input.availableCashLocal)
     : 0;
   const shortfallCashLocal = Math.max(0, targetCashOutlayLocal - availableCashBeforeLocal);
   const unitFace = input.bondUnitFaceValue > 0 ? input.bondUnitFaceValue : 1000;
-  const cashPerFace =
-    Number.isFinite(input.poolCashPerFace) && input.poolCashPerFace > 0
-      ? Math.min(1, input.poolCashPerFace)
-      : 1;
-  const cashPerUnit = unitFace * cashPerFace;
-  const requiredUnits = shortfallCashLocal > 0 ? Math.ceil(shortfallCashLocal / cashPerUnit) : 0;
+  const requiredUnits = shortfallCashLocal > 0 ? Math.ceil(shortfallCashLocal / unitFace) : 0;
   const requiredBondFaceLocal = requiredUnits * unitFace;
   return {
     targetCashOutlayLocal,

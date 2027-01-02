@@ -338,6 +338,28 @@ describe("agreed acquisition, subsidiary outcome: eligibility at execution", () 
     await expectRefused(w, /different player than the parent/);
   });
 
+  it("allows the parent CEO's secondary character to take over a cross-country target", async () => {
+    const owner = new ObjectId();
+    const w = subsidiaryWorld();
+    w.memory.seed("federalBudget", [{ _id: new ObjectId(), countryId: "UK", treasuryBalance: 0 }]);
+    await w.memory
+      .collection("corporations")
+      .updateOne(
+        { _id: w.acq },
+        { $set: { userId: owner, ceoType: "character", ceoId: new ObjectId(), countryId: "US" } }
+      );
+    await w.memory
+      .collection("corporations")
+      .updateOne(
+        { _id: w.tgt },
+        { $set: { userId: owner, ceoType: "character", ceoId: new ObjectId(), countryId: "UK" } }
+      );
+    const r = await run(w);
+    expect(r.ok).toBe(true);
+    const target = await targetDoc(w);
+    expect(target?.subsidiaryFormalizedAtTurn).toBe(TURN);
+  });
+
   it("refuses a target CEO who already runs a sibling subsidiary of the same parent", async () => {
     const owner = new ObjectId();
     const shared = new ObjectId();

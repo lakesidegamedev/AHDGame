@@ -748,15 +748,6 @@ export interface PlantBuildOrderView {
   acceleratedFromTurn?: number | null;
   /** 0 to 1 share of capacity delivered so far. */
   progress: number;
-  /** Set on material-gated Phase 2 build orders. */
-  capexMode?: "material_v1";
-  escrowAnchor?: number;
-  initialEscrowAnchor?: number;
-  spentOnMaterialsAnchor?: number;
-  awaitingFunding?: boolean;
-  bottleneckCommodity?: string | null;
-  bomTotal?: Partial<Record<string, number>>;
-  bomDelivered?: Partial<Record<string, number>>;
 }
 
 export interface PlantsData {
@@ -879,10 +870,6 @@ export interface PlantsData {
     acumenMultiplier: number;
     techMultiplier: number;
     hostPriceMultiplier: number;
-    liveBomMultiplier?: number;
-    liveBomShare?: number;
-    liveBomPriceIndex?: number;
-    financedPerUnitAnchor?: number;
     materialPerUnitAnchor?: number;
     queuedUndeliveredUnits?: number;
     bomLines?: import("@/lib/corporations/rules/capexBom").CapexBomLine[];

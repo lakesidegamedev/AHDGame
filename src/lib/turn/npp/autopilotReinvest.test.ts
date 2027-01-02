@@ -29,14 +29,14 @@ const PLANTS = {
 } as const;
 
 /** Four large, fully sold-out, profitable plants, as on the reported corp. */
-function fixture(profitPerTurn: number, autopilot: boolean) {
+function fixture(profitPerTurn: number, autopilot: boolean, cash = CASH) {
   const corp = {
     _id: new ObjectId(),
     type: "energy",
     countryId: "US",
     headquartersState: "ND",
     liquidCurrencyCode: "USD",
-    liquidCapital: CASH,
+    liquidCapital: cash,
     ceoType: autopilot ? "character" : "npp",
     ceoId: new ObjectId(),
     userId: autopilot ? new ObjectId() : undefined,
@@ -74,9 +74,9 @@ function fixture(profitPerTurn: number, autopilot: boolean) {
 function run(
   profitPerTurn: number,
   autopilot: boolean,
-  options: { demand?: number; steelPrice?: number; previewAutopilotFounding?: boolean } = {}
+  options: { demand?: number; cash?: number; previewAutopilotFounding?: boolean } = {}
 ) {
-  const { corp, sectors, pools } = fixture(profitPerTurn, autopilot);
+  const { corp, sectors, pools } = fixture(profitPerTurn, autopilot, options.cash);
   if (options.demand !== undefined) pools.push(candidate({ sectorType: "energy", stateId: "AK" }));
   const decision = makeNppCorpDecision(
     {
@@ -94,8 +94,6 @@ function run(
     {
       ...PLANTS,
       wholePlants: options.demand !== undefined,
-      materialCapexEnabled: options.steelPrice !== undefined,
-      livePricesOf: () => ({ steel: options.steelPrice }),
     },
     uniformDemandSignals(options.demand ?? 1_000_000)
   );
@@ -136,12 +134,12 @@ describe("autopilot reinvestment", () => {
   });
 
   it("does not open a site when even one plant plus the fee exceeds the cap", () => {
-    const options = { demand: 12_500, steelPrice: 320_000 };
+    const options = { demand: 12_500, cash: 1_500_000 };
     const preview = run(5_000_000, true, { ...options, previewAutopilotFounding: true }).decision;
     const automatic = run(5_000_000, true, options).decision;
     expect(preview.newSectors?.[0]?.starterOrder?.unitsOrdered).toBe(6_250);
     expect(preview.foundingCashLocal).toBeGreaterThan(
-      (CASH - automatic.cashFloorLocal) * AUTOPILOT_CAPEX_CASH_SHARE
+      (options.cash - automatic.cashFloorLocal) * AUTOPILOT_CAPEX_CASH_SHARE
     );
     expect(automatic.newSectors).toBeUndefined();
     expect(automatic.foundingCashLocal).toBeUndefined();
