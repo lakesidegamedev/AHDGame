@@ -4,10 +4,16 @@ import {
   getNationalBudgetSeedConfigsForPreset,
 } from "@/lib/seeds/reference/budgets";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
+import { stateBudgetsCollection } from "@/lib/db/repositories/stateBudgets";
+import { statesCollection } from "@/lib/db/repositories/states";
+import { generateStateBudgets } from "@/lib/seeds/reference/budgets";
 
 const COUNTRY_IDS = ["HU", "PL", "RO", "BG", "RU"] as const;
 
-/** Persist only authored 2027 fiscal rows for the included transition countries. */
+/** Russia's regions get their budgets from its own seeder. */
+const REGIONAL_COUNTRY_IDS = ["HU", "PL", "RO", "BG"] as const;
+
+/** Persist only authored 2027 fiscal rows for the included transition countries, and their regions' budgets. */
 export async function seedModernTransitionBudgets2027(
   db: Db,
   reset: boolean,
@@ -37,5 +43,30 @@ export async function seedModernTransitionBudgets2027(
       { upsert: true }
     );
   }
-  log(`Seeded ${budgets.length} authored 2027 transition national budget(s)`);
+  const regions = await statesCollection(db)
+    .find(
+      { countryId: { $in: [...REGIONAL_COUNTRY_IDS] } },
+      { projection: { population: 1, gdp: 1, countryId: 1 } }
+    )
+    .toArray();
+  const stateBudgets = generateStateBudgets(
+    regions.map((region) => ({
+      id: region._id,
+      population: region.population,
+      gdp: region.gdp,
+      countryId: region.countryId,
+    })),
+    2027
+  );
+  if (stateBudgets.length > 0) {
+    await stateBudgetsCollection(db).bulkWrite(
+      stateBudgets.map(({ _id, ...budget }) => ({
+        updateOne: { filter: { _id }, update: { $set: budget }, upsert: true },
+      }))
+    );
+  }
+  log(
+    `Seeded ${budgets.length} authored 2027 transition national budget(s) ` +
+      `and ${stateBudgets.length} regional budget(s)`
+  );
 }

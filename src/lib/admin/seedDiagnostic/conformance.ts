@@ -56,6 +56,7 @@ import {
 } from "./conformanceMacro";
 import { checkEconomicOpening } from "./economicOpening";
 import { checkUS2027Opening } from "./us2027Opening";
+import { checkWorldOpening } from "./worldOpening";
 import { checkRegionDerivedCoverage } from "./regionDerivedCoverage";
 import { regionalMetricCoverage, seedTurnoutScopeFilter } from "./regionalCoverage";
 import { DEFAULT_SEED_PRESET } from "@/lib/constants/seedPreset";
@@ -1201,6 +1202,7 @@ export async function runConformanceChecks(
     checkEconomicOpening(db, preset),
     checkUS2027Opening(db, preset, expect.regionMode),
     checkProductionLines(db),
+    noStartingParties || noStartingNpps ? Promise.resolve([]) : checkWorldOpening(db, preset),
   ]);
   const checks: SeedDiagnosticCheck[] = groups.flat();
 

@@ -57,6 +57,7 @@ import { sovereignStockAnnualService } from "@/lib/budget/rules/sovereignDebtSer
 import { BACKGROUND_NATION_PRESET } from "@/lib/world/macro/rules/backgroundConstitution";
 import { backgroundBudgetRefresh, loadBackgroundBudgetSources } from "./backgroundBudget";
 import {
+  MAX_OPENING_SURPLUS_GDP_SHARE_2027,
   NON_LAW_CALIBRATION_VERSION,
   calibrateNonLawSpendingShare,
   needsNonLawCalibration,
@@ -738,6 +739,9 @@ async function refreshNationalBudgetRevenueScoped(db: Db, budgetIds?: string[]):
               ) + (spending.stateGrants ?? 0),
             annualRevenue: revenue.total,
             annualDebtService: spending.debtInterest ?? 0,
+            ...(eraContext?.preset === "2027-default"
+              ? { maxOpeningSurplusGdpShare: MAX_OPENING_SURPLUS_GDP_SHARE_2027 }
+              : {}),
           })
         : undefined;
       if (calibratedShare !== undefined && calibratedShare > 0) {

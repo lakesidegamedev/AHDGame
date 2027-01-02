@@ -56,6 +56,7 @@ export function rosterKey(
 
 // Per-preset maps, populated from `./rosters/*` below.
 import { ROSTER_2019_IE as R19_IE } from "./rosters/p2019-ie";
+import { ROSTER_2027_IE as R27_IE } from "./rosters/p2027-ie";
 import { ROSTER_2027_US as R27_US } from "./rosters/p2027-us";
 
 export type RosterMap = Record<string, HistoricalRosterEntry>;
@@ -63,8 +64,8 @@ export type RosterMap = Record<string, HistoricalRosterEntry>;
 const ROSTERS: Record<RosteredPreset, RosterMap> = {
   // 2019 names only the Irish president; the rest of the board is generated.
   "2019-default": Object.assign({}, R19_IE),
-  // 2027 names only the US executive; the rest of the board is generated.
-  "2027-default": Object.assign({}, R27_US),
+  // 2027 names only the US executive and the Irish president; the rest of the board is generated.
+  "2027-default": Object.assign({}, R27_US, R27_IE),
 };
 
 /**

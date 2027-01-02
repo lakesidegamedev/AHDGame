@@ -114,6 +114,7 @@ type Override = Partial<{
 
 const OVERRIDES: Record<string, Override> = {
   RO_BUC: {
+    unemploymentRate: 2.4,
     medianIncome: 132_000,
     costOfLiving: 120,
     povertyRate: 12,
@@ -123,6 +124,7 @@ const OVERRIDES: Record<string, Override> = {
     violentCrimeRate: 140,
   }, // Bucharest-Ilfov services and FDI hub
   RO_MUN: {
+    unemploymentRate: 6.3,
     medianIncome: 100_000,
     costOfLiving: 102,
     povertyRate: 20,
@@ -131,6 +133,7 @@ const OVERRIDES: Record<string, Override> = {
     urbanizationRate: 58,
   }, // Ploiesti oil basin + commuter belt
   RO_OLT: {
+    unemploymentRate: 8.2,
     medianIncome: 84_000,
     costOfLiving: 94,
     povertyRate: 26,
@@ -139,6 +142,7 @@ const OVERRIDES: Record<string, Override> = {
     urbanizationRate: 46,
   }, // coal-transition Gorj/Valcea counties
   RO_TRA: {
+    unemploymentRate: 5.0,
     medianIncome: 104_000,
     costOfLiving: 100,
     povertyRate: 18,
@@ -147,6 +151,7 @@ const OVERRIDES: Record<string, Override> = {
     urbanizationRate: 60,
   }, // Cluj/Sibiu/Brasov industry and IT
   RO_VST: {
+    unemploymentRate: 4.0,
     medianIncome: 102_000,
     costOfLiving: 98,
     povertyRate: 18,
@@ -155,6 +160,7 @@ const OVERRIDES: Record<string, Override> = {
     urbanizationRate: 62,
   }, // Timisoara/Arad western industry, EU-border wages
   RO_MOL: {
+    unemploymentRate: 7.0,
     medianIncome: 78_000,
     costOfLiving: 90,
     povertyRate: 30,
@@ -163,6 +169,7 @@ const OVERRIDES: Record<string, Override> = {
     urbanizationRate: 44,
   }, // Vaslui/Botosani deprivation belt
   RO_DOB: {
+    unemploymentRate: 7.2,
     medianIncome: 92_000,
     costOfLiving: 96,
     povertyRate: 22,

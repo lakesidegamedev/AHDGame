@@ -114,6 +114,7 @@ import { twRegions2027 } from "@/lib/countries/tw/data/twRegions2027";
 import { saRegions2027 } from "@/lib/countries/sa/data/saRegions2027";
 import { irRegions2027 } from "@/lib/countries/ir/data/irRegions2027";
 import { mxRegions2027 } from "@/lib/countries/mx/data/mxRegions2027";
+import { arRegions2027 } from "@/lib/countries/ar/data/arRegions2027";
 import { zaRegions2027 } from "@/lib/countries/za/data/zaRegions2027";
 import { seRegions } from "@/lib/countries/se/data/seRegions";
 import { seRegions1953 } from "@/lib/countries/se/data/seRegions1953";
@@ -346,6 +347,7 @@ export const REGION_TABLES: Readonly<Record<string, CountryRegionTable>> = {
   IR: { seededIn: MODERN_2027, table: { "2027-default": irRegions2027 } },
   MX: { seededIn: MODERN_2027, table: { "2027-default": mxRegions2027 } },
   ZA: { seededIn: MODERN_2027, table: { "2027-default": zaRegions2027 } },
+  AR: { seededIn: MODERN_2027, table: { "2027-default": arRegions2027 } },
   RU: {
     seededIn: [...COLD_WAR_PRESETS, ...MODERN_2027],
     table: {

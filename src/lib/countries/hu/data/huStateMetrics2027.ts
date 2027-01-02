@@ -114,6 +114,7 @@ type Override = Partial<{
 
 const OVERRIDES: Record<string, Override> = {
   HU_BUD: {
+    unemploymentRate: 3.2,
     medianIncome: 5_400_000,
     costOfLiving: 118,
     povertyRate: 12,
@@ -123,6 +124,7 @@ const OVERRIDES: Record<string, Override> = {
     violentCrimeRate: 150,
   }, // Budapest conurbation
   HU_PES: {
+    unemploymentRate: 3.4,
     medianIncome: 4_600_000,
     costOfLiving: 106,
     povertyRate: 15,
@@ -131,6 +133,7 @@ const OVERRIDES: Record<string, Override> = {
     urbanizationRate: 68,
   }, // agglomeration commuter belt
   HU_TRW: {
+    unemploymentRate: 3.0,
     medianIncome: 4_300_000,
     costOfLiving: 98,
     povertyRate: 17,
@@ -139,6 +142,7 @@ const OVERRIDES: Record<string, Override> = {
     urbanizationRate: 58,
   }, // Gyor auto industry + western border wages
   HU_TRS: {
+    unemploymentRate: 5.8,
     medianIncome: 3_600_000,
     costOfLiving: 92,
     povertyRate: 22,
@@ -147,6 +151,7 @@ const OVERRIDES: Record<string, Override> = {
     urbanizationRate: 52,
   },
   HU_NOR: {
+    unemploymentRate: 6.6,
     medianIncome: 3_400_000,
     costOfLiving: 90,
     povertyRate: 25,
@@ -155,6 +160,7 @@ const OVERRIDES: Record<string, Override> = {
     urbanizationRate: 54,
   }, // Borsod deprivation belt
   HU_ALF: {
+    unemploymentRate: 5.6,
     medianIncome: 3_500_000,
     costOfLiving: 90,
     povertyRate: 24,

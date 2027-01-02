@@ -15,7 +15,14 @@ describe("2027 transition fiscal seeding", () => {
     expect(sources.get("HU")).toBeDefined();
     expect(sources.get("BG")).toBeDefined();
 
+    await db.collection<{ _id: string }>("states").insertOne({
+      _id: "HU_BUD",
+      countryId: "HU",
+      population: 1_653_935,
+      gdp: 30_000_000,
+    } as { _id: string });
     await seedModernTransitionBudgets2027(db, true, "2027-default", noop);
+    expect(await db.collection("stateBudgets").countDocuments({ countryId: "HU" })).toBe(1);
     const rows = await db
       .collection<{ countryId: string; gdp: number; currencyCode: string }>("federalBudget")
       .find({ countryId: { $in: ["HU", "PL", "RO", "BG", "RU"] } })

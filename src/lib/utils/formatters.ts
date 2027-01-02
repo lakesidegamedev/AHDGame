@@ -14,6 +14,7 @@ import {
   DEFAULT_CYCLE_ANCHOR_CONTEXT,
   type CycleAnchorContext,
 } from "@/lib/elections/cycleAnchorContext";
+import { modern2027ParliamentAnchor } from "@/lib/elections/scheduling/modern2027Parliaments";
 import { countryHasFeature } from "@/lib/countries/rules/countryFeatures";
 import { usRegionalElectionYearForWorld } from "@/lib/countries/us/rules/regionalElectionCalendar";
 import { provincialElectionYearForWorld } from "@/lib/countries/ca/rules/provincialElectionCalendar";
@@ -106,6 +107,11 @@ export function electionToLarpYear(
   ) {
     return years.ngGeneral + (cycle - 1) * 4;
   }
+  if (ctx.preset === "2027-default") {
+    const anchorKey = modern2027ParliamentAnchor(countryId, electionType);
+    const firstYear = anchorKey ? years[anchorKey] : undefined;
+    if (firstYear != null) return firstYear + (cycle - 1) * 4;
+  }
   if (ctx.preset === "1991-default") {
     if (
       countryHasFeature("roLib", countryId) &&
@@ -159,6 +165,17 @@ export function electionToLarpYear(
       }
       if (countryHasFeature("irElections", countryId)) {
         return (years.irPresident ?? years.president) + (cycle - 1) * 4;
+      }
+      for (const [feature, year, term] of [
+        ["frElections", years.frPresident, 5],
+        ["plElections", years.plPresident, 5],
+        ["roElections", years.roPresident, 5],
+        ["trElections", years.trPresident, 5],
+        ["ukrElections", years.ukrPresident, 5],
+        ["ruElections", years.ruPresident, 6],
+        ["arElections", years.arPresident, 4],
+      ] as const) {
+        if (year != null && countryHasFeature(feature, countryId)) return year + (cycle - 1) * term;
       }
       // 4-year cycles
       return years.president + (cycle - 1) * 4;
@@ -260,6 +277,12 @@ export function electionToLarpYear(
       return (years.esCongreso ?? years.governorStateSenate) + (cycle - 1) * 4;
     case "riksdag":
       return years.seRiksdag + (cycle - 1) * 4;
+    case "nationalrat":
+      return years.atNationalrat + (cycle - 1) * 4;
+    case "eduskunta":
+      return years.fiEduskunta + (cycle - 1) * 4;
+    case "vouli":
+      return years.grVouli + (cycle - 1) * 4;
     case "milletMeclisi":
       return years.trMeclis + (cycle - 1) * 4;
     case "caCommons":

@@ -9,6 +9,7 @@
  * Other countries' catalogs are untouched.
  */
 
+import { tierFor } from "@/lib/world/eraRoster";
 import { ObjectId } from "mongodb";
 import type { AnyBulkWriteOperation, Db } from "mongodb";
 import type { EnactedLaw, FederalBudget } from "@/lib/db/types/budget";
@@ -136,6 +137,8 @@ export async function seedPoliticalLegislationBaseline(
   }
 
   for (const countryId of LAW_COUNTRY_IDS) {
+    // East Germany has a law book but does not exist in 2027.
+    if (year === 2027 && tierFor("2027-default", countryId) === "absent") continue;
     const base = await countryFiscalBase(db, countryId);
     for (const law of getCatalog(countryId, year)) {
       if (law.kind === "tax") continue;

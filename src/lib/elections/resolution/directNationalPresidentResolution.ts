@@ -1,9 +1,9 @@
 /**
  * Resolves direct national presidential elections for countries outside the US
  * electoral-college, NG spread, BR bespoke, and RU native engines
- * (IR, MX, KR, TW, FR, UKR, TR).
+ * (IR, MX, KR, TW, FR, RO, UKR, TR).
  *
- * Countries in `DIRECT_TWO_ROUND_PRESIDENCIES` (FR, IR, UKR, TR) require more
+ * Countries in `DIRECT_TWO_ROUND_PRESIDENCIES` (FR, IR, RO, UKR, TR) require more
  * than 50% of cast votes in round one, otherwise the top two meet in a 12-turn
  * general-only runoff. Other direct countries (MX, KR, TW) resolve by direct
  * plurality.
@@ -35,6 +35,7 @@ import {
 export const DIRECT_TWO_ROUND_PRESIDENCIES: ReadonlySet<string> = new Set<CountryId>([
   "FR",
   "IR",
+  "RO",
   "RU",
   "UKR",
   "TR",

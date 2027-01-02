@@ -35,6 +35,9 @@ export interface HistoricalSeat {
     | "federationCouncilMember"
     | "radaDeputy"
     | "sejmDeputy"
+    // Hungary and Bulgaria National Assembly multi-seat blocs.
+    | "assemblyDelegate"
+    | "assemblyDeputy"
     | "lokSabhaMp"
     | "rajyaSabhaMp"
     | "mp"

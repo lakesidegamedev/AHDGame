@@ -126,6 +126,10 @@ export const SLUG_TO_NAME: Record<string, string> = {
   ie_sf: "Sinn Féin",
   ie_labour: "Labour",
   ie_green: "Green Party",
+  ie_sd: "Social Democrats",
+  ie_ii: "Independent Ireland",
+  ie_pbps: "People Before Profit-Solidarity",
+  ie_aontu: "Aontú",
   ie_independent: "Independent",
   ie_ind: "Independent",
   // IE 1991-only defaults
@@ -159,6 +163,45 @@ export const SLUG_TO_NAME: Record<string, string> = {
   pl_td: "Trzecia Droga",
   pl_lewica: "Nowa Lewica",
   pl_konf: "Konfederacja",
+  // ── 2027 Austrian, Spanish, Finnish and Greek parties ─────────────────────
+  at_fpo: "Freiheitliche Partei Österreichs",
+  at_ovp: "Österreichische Volkspartei",
+  at_spo: "Sozialdemokratische Partei Österreichs",
+  at_neos: "NEOS - Das Neue Österreich",
+  at_grune: "Die Grünen",
+  es_pp: "Partido Popular",
+  es_psoe: "Partido Socialista Obrero Español",
+  es_vox: "Vox",
+  es_sumar: "Sumar",
+  es_erc: "Esquerra Republicana de Catalunya",
+  es_junts: "Junts per Catalunya",
+  fi_kok: "Kansallinen Kokoomus",
+  fi_ps: "Perussuomalaiset",
+  fi_sdp: "Suomen Sosialidemokraattinen Puolue",
+  fi_kesk: "Suomen Keskusta",
+  fi_vihr: "Vihreä liitto",
+  fi_vas: "Vasemmistoliitto",
+  gr_nd: "Nea Dimokratia",
+  gr_syriza: "SYRIZA - Progressive Alliance",
+  gr_pasok: "PASOK - Kinima Allagis",
+  gr_kke: "Kommounistiko Komma Elladas",
+  gr_el: "Elliniki Lysi",
+  // ── 2027 Hungarian, Romanian and Bulgarian parties ────────────────────────
+  hu_tisza: "Tisztelet és Szabadság Párt",
+  hu_fidesz: "Fidesz - Magyar Polgári Szövetség and KDNP",
+  hu_mh: "Mi Hazánk Mozgalom",
+  ro_psd: "Partidul Social Democrat",
+  ro_aur: "Alianța pentru Unirea Românilor",
+  ro_pnl: "Partidul Național Liberal",
+  ro_usr: "Uniunea Salvați România",
+  ro_sos: "S.O.S. România",
+  ro_pot: "Partidul Oamenilor Tineri",
+  ro_udmr: "Uniunea Democrată Maghiară din România",
+  bg_pb: "Progressive Bulgaria",
+  bg_gerb: "GERB–SDS",
+  bg_ppdb: "We Continue the Change–Democratic Bulgaria",
+  bg_dps: "Movement for Rights and Freedoms",
+  bg_v: "Revival",
   // ── 2027 Turkish Republic parties ─────────────────────────────────────────
   tr_akp: "Adalet ve Kalkınma Partisi",
   tr_chp: "Cumhuriyet Halk Partisi",
@@ -433,6 +476,19 @@ export function generateDefaultPersonality() {
   };
 }
 
+/** Offices held for the whole country, whose seat row carries a country code. */
+const NATIONAL_SEAT_OFFICES: ReadonlySet<HistoricalSeat["officeType"]> = new Set([
+  "president",
+  "vicePresident",
+  "primeMinister",
+  "premier",
+  "chairmanOfPresidium",
+  "king",
+  "governorGeneral",
+  "supremeLeader",
+  "uachtaran",
+]);
+
 interface SeedResult {
   nppsCreated: number;
   officialsCreated: number;
@@ -593,7 +649,14 @@ export function buildOfficeType(seat: HistoricalSeat): OfficeType | null {
     case "caCommons":
     case "dumaDeputy":
     case "federationCouncilMember":
+    case "radaDeputy":
     case "sejmDeputy":
+    case "assemblyDelegate":
+    case "assemblyDeputy":
+    case "arDeputy":
+    case "arSenate":
+    case "mxSenate":
+    case "auSenate":
     case "lokSabhaMp":
     case "rajyaSabhaMp":
     case "mp":
@@ -762,6 +825,11 @@ export async function seedFromSeats(
   const countryForSeat = (seat: HistoricalSeat): CountryId | null => {
     const override = options.seatCountryOverrides?.get(seat);
     if (override) return override;
+    // A national office names its country, and some country codes are also US
+    // state codes (AR, IN, CA), so the office decides before the region table.
+    if (NATIONAL_SEAT_OFFICES.has(seat.officeType) && seat.state in COUNTRY_CONFIGS) {
+      return seat.state as CountryId;
+    }
     const fromState = stateCountryMap.get(seat.state);
     if (fromState) return fromState;
     if (isRpRegionId(seat.state)) {
@@ -1010,9 +1078,9 @@ export async function seedFromSeats(
       seat.officeType === "majlisAlShuraMember" ||
       // Iran Majlis multi-seat regional blocs (2027-default).
       seat.officeType === "majlisMp" ||
-      // BR multi-seat regional Senate blocs carry seatsHeld; US single-seat
-      // Senate rows omit it and default to one seat at read time.
-      (seat.officeType === "senate" && seat.seatsHeld != null)
+      // Any other authored bloc keeps its size (BR Senate, AR and MX chambers,
+      // HU and BG assemblies). US Senate rows omit it and count as one seat.
+      seat.seatsHeld != null
     ) {
       official.seatsHeld = seat.seatsHeld ?? 1;
     }

@@ -42,7 +42,10 @@ import {
   processBALBillLifecycle,
   processOnePartyBillLifecycleForCountry,
 } from "@/lib/turn/onePartyBillLifecycle";
-import { ensureTRPresidentialElection } from "@/lib/elections/scheduling/countries/rp2027ExpandedSpecs";
+import {
+  ensureROPresidentialElection,
+  ensureTRPresidentialElection,
+} from "@/lib/elections/scheduling/countries/rp2027ExpandedSpecs";
 import {
   ensureUKElections,
   ensureUKRegionalCouncilElections,
@@ -532,7 +535,10 @@ export const COUNTRY_ELECTION_PHASES: Partial<Record<CountryId, CountryElectionP
     { name: "csChamberOfNationsElections", fn: ensureCSNationsElections },
   ],
   HU: [{ name: "huNationalAssemblyElections", fn: ensureHUElections }],
-  RO: [{ name: "roGrandNationalAssemblyElections", fn: ensureROElections }],
+  RO: [
+    { name: "roGrandNationalAssemblyElections", fn: ensureROElections },
+    { name: "roPresidentialElection", fn: ensureROPresidentialElection },
+  ],
   BG: [{ name: "bgNationalAssemblyElections", fn: ensureBGElections }],
   YU: [{ name: "yuFederalAssemblyElections", fn: ensureYUElections }],
   // Union republics - republican Supreme Soviets. Same registry shape as the

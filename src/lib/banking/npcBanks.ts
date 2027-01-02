@@ -188,6 +188,12 @@ export const COUNTRY_MODERN_NAMES: Partial<Record<CountryId, readonly string[]>>
   MX: MX_IDENTITY.modernNames,
   ZA: ZA_IDENTITY.modernNames,
   AR: AR_IDENTITY.modernNames,
+  HU: ["Pannon Credit Bank", "Tisza Savings Bank"],
+  PL: ["Vistula Commercial Bank", "Baltic Savings Bank"],
+  RO: ["Carpathian Credit Bank", "Dacia Savings Bank"],
+  BG: ["Balkan Credit Bank", "Maritsa Savings Bank"],
+  RU: ["Volga Commercial Bank", "Ural Savings Bank"],
+  UKR: ["Dnipro Commercial Bank", "Kyiv Savings Bank"],
 };
 
 function corridorMidpoint(minOffset: number, maxOffset: number): number {

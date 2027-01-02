@@ -44,12 +44,12 @@ TR/milletMeclisi/TR_IZM c1 y1995 active seats=52 turns=1/216/240 dur=48/24 seat=
 TR/milletMeclisi/TR_MED c1 y1995 active seats=57 turns=1/216/240 dur=48/24 seat=TR-milletMeclisi-TR_MED shift=- t=2026-11-08T12:00:00.000Z|2026-11-17T11:00:00.000Z|2026-11-18T11:00:00.000Z
 TR/milletMeclisi/TR_SEA c1 y1995 active seats=41 turns=1/216/240 dur=48/24 seat=TR-milletMeclisi-TR_SEA shift=- t=2026-11-08T12:00:00.000Z|2026-11-17T11:00:00.000Z|2026-11-18T11:00:00.000Z
 ## fresh-t1 gr.vouli
-GR/vouli/GR_ATT c1 y1994 active seats=107 turns=1/120/144 dur=48/24 seat=GR-vouli-GR_ATT shift=- t=2026-11-08T12:00:00.000Z|2026-11-13T11:00:00.000Z|2026-11-14T11:00:00.000Z
-GR/vouli/GR_EPC c1 y1994 active seats=32 turns=1/120/144 dur=48/24 seat=GR-vouli-GR_EPC shift=- t=2026-11-08T12:00:00.000Z|2026-11-13T11:00:00.000Z|2026-11-14T11:00:00.000Z
-GR/vouli/GR_ISL c1 y1994 active seats=32 turns=1/120/144 dur=48/24 seat=GR-vouli-GR_ISL shift=- t=2026-11-08T12:00:00.000Z|2026-11-13T11:00:00.000Z|2026-11-14T11:00:00.000Z
-GR/vouli/GR_MAC c1 y1994 active seats=76 turns=1/120/144 dur=48/24 seat=GR-vouli-GR_MAC shift=- t=2026-11-08T12:00:00.000Z|2026-11-13T11:00:00.000Z|2026-11-14T11:00:00.000Z
-GR/vouli/GR_PEL c1 y1994 active seats=31 turns=1/120/144 dur=48/24 seat=GR-vouli-GR_PEL shift=- t=2026-11-08T12:00:00.000Z|2026-11-13T11:00:00.000Z|2026-11-14T11:00:00.000Z
-GR/vouli/GR_THE c1 y1994 active seats=22 turns=1/120/144 dur=48/24 seat=GR-vouli-GR_THE shift=- t=2026-11-08T12:00:00.000Z|2026-11-13T11:00:00.000Z|2026-11-14T11:00:00.000Z
+GR/vouli/GR_ATT c1 y1993 active seats=107 turns=1/120/144 dur=48/24 seat=GR-vouli-GR_ATT shift=- t=2026-11-08T12:00:00.000Z|2026-11-13T11:00:00.000Z|2026-11-14T11:00:00.000Z
+GR/vouli/GR_EPC c1 y1993 active seats=32 turns=1/120/144 dur=48/24 seat=GR-vouli-GR_EPC shift=- t=2026-11-08T12:00:00.000Z|2026-11-13T11:00:00.000Z|2026-11-14T11:00:00.000Z
+GR/vouli/GR_ISL c1 y1993 active seats=32 turns=1/120/144 dur=48/24 seat=GR-vouli-GR_ISL shift=- t=2026-11-08T12:00:00.000Z|2026-11-13T11:00:00.000Z|2026-11-14T11:00:00.000Z
+GR/vouli/GR_MAC c1 y1993 active seats=76 turns=1/120/144 dur=48/24 seat=GR-vouli-GR_MAC shift=- t=2026-11-08T12:00:00.000Z|2026-11-13T11:00:00.000Z|2026-11-14T11:00:00.000Z
+GR/vouli/GR_PEL c1 y1993 active seats=31 turns=1/120/144 dur=48/24 seat=GR-vouli-GR_PEL shift=- t=2026-11-08T12:00:00.000Z|2026-11-13T11:00:00.000Z|2026-11-14T11:00:00.000Z
+GR/vouli/GR_THE c1 y1993 active seats=22 turns=1/120/144 dur=48/24 seat=GR-vouli-GR_THE shift=- t=2026-11-08T12:00:00.000Z|2026-11-13T11:00:00.000Z|2026-11-14T11:00:00.000Z
 ## fresh-t1 at.nationalrat
 AT/nationalrat/AT_NOE c1 y1994 active seats=41 turns=1/168/192 dur=48/24 seat=AT-nationalrat-AT_NOE shift=- t=2026-11-08T12:00:00.000Z|2026-11-15T11:00:00.000Z|2026-11-16T11:00:00.000Z
 AT/nationalrat/AT_OOE c1 y1994 active seats=41 turns=1/168/192 dur=48/24 seat=AT-nationalrat-AT_OOE shift=- t=2026-11-08T12:00:00.000Z|2026-11-15T11:00:00.000Z|2026-11-16T11:00:00.000Z
@@ -57,12 +57,12 @@ AT/nationalrat/AT_STK c1 y1994 active seats=42 turns=1/168/192 dur=48/24 seat=AT
 AT/nationalrat/AT_TYR c1 y1994 active seats=22 turns=1/168/192 dur=48/24 seat=AT-nationalrat-AT_TYR shift=- t=2026-11-08T12:00:00.000Z|2026-11-15T11:00:00.000Z|2026-11-16T11:00:00.000Z
 AT/nationalrat/AT_VIE c1 y1994 active seats=37 turns=1/168/192 dur=48/24 seat=AT-nationalrat-AT_VIE shift=- t=2026-11-08T12:00:00.000Z|2026-11-15T11:00:00.000Z|2026-11-16T11:00:00.000Z
 ## fresh-t1 fi.eduskunta
-FI/eduskunta/FI_EAS c1 y1994 active seats=42 turns=1/216/240 dur=48/24 seat=FI-eduskunta-FI_EAS shift=- t=2026-11-08T12:00:00.000Z|2026-11-17T11:00:00.000Z|2026-11-18T11:00:00.000Z
-FI/eduskunta/FI_HAM c1 y1994 active seats=43 turns=1/216/240 dur=48/24 seat=FI-eduskunta-FI_HAM shift=- t=2026-11-08T12:00:00.000Z|2026-11-17T11:00:00.000Z|2026-11-18T11:00:00.000Z
-FI/eduskunta/FI_LAP c1 y1994 active seats=8 turns=1/216/240 dur=48/24 seat=FI-eduskunta-FI_LAP shift=- t=2026-11-08T12:00:00.000Z|2026-11-17T11:00:00.000Z|2026-11-18T11:00:00.000Z
-FI/eduskunta/FI_OST c1 y1994 active seats=33 turns=1/216/240 dur=48/24 seat=FI-eduskunta-FI_OST shift=- t=2026-11-08T12:00:00.000Z|2026-11-17T11:00:00.000Z|2026-11-18T11:00:00.000Z
-FI/eduskunta/FI_SW c1 y1994 active seats=28 turns=1/216/240 dur=48/24 seat=FI-eduskunta-FI_SW shift=- t=2026-11-08T12:00:00.000Z|2026-11-17T11:00:00.000Z|2026-11-18T11:00:00.000Z
-FI/eduskunta/FI_UUS c1 y1994 active seats=46 turns=1/216/240 dur=48/24 seat=FI-eduskunta-FI_UUS shift=- t=2026-11-08T12:00:00.000Z|2026-11-17T11:00:00.000Z|2026-11-18T11:00:00.000Z
+FI/eduskunta/FI_EAS c1 y1995 active seats=42 turns=1/216/240 dur=48/24 seat=FI-eduskunta-FI_EAS shift=- t=2026-11-08T12:00:00.000Z|2026-11-17T11:00:00.000Z|2026-11-18T11:00:00.000Z
+FI/eduskunta/FI_HAM c1 y1995 active seats=43 turns=1/216/240 dur=48/24 seat=FI-eduskunta-FI_HAM shift=- t=2026-11-08T12:00:00.000Z|2026-11-17T11:00:00.000Z|2026-11-18T11:00:00.000Z
+FI/eduskunta/FI_LAP c1 y1995 active seats=8 turns=1/216/240 dur=48/24 seat=FI-eduskunta-FI_LAP shift=- t=2026-11-08T12:00:00.000Z|2026-11-17T11:00:00.000Z|2026-11-18T11:00:00.000Z
+FI/eduskunta/FI_OST c1 y1995 active seats=33 turns=1/216/240 dur=48/24 seat=FI-eduskunta-FI_OST shift=- t=2026-11-08T12:00:00.000Z|2026-11-17T11:00:00.000Z|2026-11-18T11:00:00.000Z
+FI/eduskunta/FI_SW c1 y1995 active seats=28 turns=1/216/240 dur=48/24 seat=FI-eduskunta-FI_SW shift=- t=2026-11-08T12:00:00.000Z|2026-11-17T11:00:00.000Z|2026-11-18T11:00:00.000Z
+FI/eduskunta/FI_UUS c1 y1995 active seats=46 turns=1/216/240 dur=48/24 seat=FI-eduskunta-FI_UUS shift=- t=2026-11-08T12:00:00.000Z|2026-11-17T11:00:00.000Z|2026-11-18T11:00:00.000Z
 ## fresh-t300 fr.assembleeNationale
 FR/assembleeNationale/FR_ARA c2 y1998 active seats=58 turns=300/360/384 dur=48/24 seat=FR-assembleeNationale-FR_ARA shift=- t=2026-11-08T12:00:00.000Z|2026-11-11T00:00:00.000Z|2026-11-12T00:00:00.000Z
 FR/assembleeNationale/FR_CEN c2 y1998 active seats=42 turns=300/360/384 dur=48/24 seat=FR-assembleeNationale-FR_CEN shift=- t=2026-11-08T12:00:00.000Z|2026-11-11T00:00:00.000Z|2026-11-12T00:00:00.000Z
@@ -109,12 +109,12 @@ TR/milletMeclisi/TR_IZM c2 y1999 active seats=52 turns=300/408/432 dur=48/24 sea
 TR/milletMeclisi/TR_MED c2 y1999 active seats=57 turns=300/408/432 dur=48/24 seat=TR-milletMeclisi-TR_MED shift=- t=2026-11-08T12:00:00.000Z|2026-11-13T00:00:00.000Z|2026-11-14T00:00:00.000Z
 TR/milletMeclisi/TR_SEA c2 y1999 active seats=41 turns=300/408/432 dur=48/24 seat=TR-milletMeclisi-TR_SEA shift=- t=2026-11-08T12:00:00.000Z|2026-11-13T00:00:00.000Z|2026-11-14T00:00:00.000Z
 ## fresh-t300 gr.vouli
-GR/vouli/GR_ATT c3 y2002 active seats=107 turns=300/504/528 dur=48/24 seat=GR-vouli-GR_ATT shift=- t=2026-11-08T12:00:00.000Z|2026-11-17T00:00:00.000Z|2026-11-18T00:00:00.000Z
-GR/vouli/GR_EPC c3 y2002 active seats=32 turns=300/504/528 dur=48/24 seat=GR-vouli-GR_EPC shift=- t=2026-11-08T12:00:00.000Z|2026-11-17T00:00:00.000Z|2026-11-18T00:00:00.000Z
-GR/vouli/GR_ISL c3 y2002 active seats=32 turns=300/504/528 dur=48/24 seat=GR-vouli-GR_ISL shift=- t=2026-11-08T12:00:00.000Z|2026-11-17T00:00:00.000Z|2026-11-18T00:00:00.000Z
-GR/vouli/GR_MAC c3 y2002 active seats=76 turns=300/504/528 dur=48/24 seat=GR-vouli-GR_MAC shift=- t=2026-11-08T12:00:00.000Z|2026-11-17T00:00:00.000Z|2026-11-18T00:00:00.000Z
-GR/vouli/GR_PEL c3 y2002 active seats=31 turns=300/504/528 dur=48/24 seat=GR-vouli-GR_PEL shift=- t=2026-11-08T12:00:00.000Z|2026-11-17T00:00:00.000Z|2026-11-18T00:00:00.000Z
-GR/vouli/GR_THE c3 y2002 active seats=22 turns=300/504/528 dur=48/24 seat=GR-vouli-GR_THE shift=- t=2026-11-08T12:00:00.000Z|2026-11-17T00:00:00.000Z|2026-11-18T00:00:00.000Z
+GR/vouli/GR_ATT c3 y2001 active seats=107 turns=300/504/528 dur=48/24 seat=GR-vouli-GR_ATT shift=- t=2026-11-08T12:00:00.000Z|2026-11-17T00:00:00.000Z|2026-11-18T00:00:00.000Z
+GR/vouli/GR_EPC c3 y2001 active seats=32 turns=300/504/528 dur=48/24 seat=GR-vouli-GR_EPC shift=- t=2026-11-08T12:00:00.000Z|2026-11-17T00:00:00.000Z|2026-11-18T00:00:00.000Z
+GR/vouli/GR_ISL c3 y2001 active seats=32 turns=300/504/528 dur=48/24 seat=GR-vouli-GR_ISL shift=- t=2026-11-08T12:00:00.000Z|2026-11-17T00:00:00.000Z|2026-11-18T00:00:00.000Z
+GR/vouli/GR_MAC c3 y2001 active seats=76 turns=300/504/528 dur=48/24 seat=GR-vouli-GR_MAC shift=- t=2026-11-08T12:00:00.000Z|2026-11-17T00:00:00.000Z|2026-11-18T00:00:00.000Z
+GR/vouli/GR_PEL c3 y2001 active seats=31 turns=300/504/528 dur=48/24 seat=GR-vouli-GR_PEL shift=- t=2026-11-08T12:00:00.000Z|2026-11-17T00:00:00.000Z|2026-11-18T00:00:00.000Z
+GR/vouli/GR_THE c3 y2001 active seats=22 turns=300/504/528 dur=48/24 seat=GR-vouli-GR_THE shift=- t=2026-11-08T12:00:00.000Z|2026-11-17T00:00:00.000Z|2026-11-18T00:00:00.000Z
 ## fresh-t300 at.nationalrat
 AT/nationalrat/AT_NOE c2 y1998 active seats=41 turns=300/360/384 dur=48/24 seat=AT-nationalrat-AT_NOE shift=- t=2026-11-08T12:00:00.000Z|2026-11-11T00:00:00.000Z|2026-11-12T00:00:00.000Z
 AT/nationalrat/AT_OOE c2 y1998 active seats=41 turns=300/360/384 dur=48/24 seat=AT-nationalrat-AT_OOE shift=- t=2026-11-08T12:00:00.000Z|2026-11-11T00:00:00.000Z|2026-11-12T00:00:00.000Z
@@ -122,12 +122,12 @@ AT/nationalrat/AT_STK c2 y1998 active seats=42 turns=300/360/384 dur=48/24 seat=
 AT/nationalrat/AT_TYR c2 y1998 active seats=22 turns=300/360/384 dur=48/24 seat=AT-nationalrat-AT_TYR shift=- t=2026-11-08T12:00:00.000Z|2026-11-11T00:00:00.000Z|2026-11-12T00:00:00.000Z
 AT/nationalrat/AT_VIE c2 y1998 active seats=37 turns=300/360/384 dur=48/24 seat=AT-nationalrat-AT_VIE shift=- t=2026-11-08T12:00:00.000Z|2026-11-11T00:00:00.000Z|2026-11-12T00:00:00.000Z
 ## fresh-t300 fi.eduskunta
-FI/eduskunta/FI_EAS c2 y1998 active seats=42 turns=300/408/432 dur=48/24 seat=FI-eduskunta-FI_EAS shift=- t=2026-11-08T12:00:00.000Z|2026-11-13T00:00:00.000Z|2026-11-14T00:00:00.000Z
-FI/eduskunta/FI_HAM c2 y1998 active seats=43 turns=300/408/432 dur=48/24 seat=FI-eduskunta-FI_HAM shift=- t=2026-11-08T12:00:00.000Z|2026-11-13T00:00:00.000Z|2026-11-14T00:00:00.000Z
-FI/eduskunta/FI_LAP c2 y1998 active seats=8 turns=300/408/432 dur=48/24 seat=FI-eduskunta-FI_LAP shift=- t=2026-11-08T12:00:00.000Z|2026-11-13T00:00:00.000Z|2026-11-14T00:00:00.000Z
-FI/eduskunta/FI_OST c2 y1998 active seats=33 turns=300/408/432 dur=48/24 seat=FI-eduskunta-FI_OST shift=- t=2026-11-08T12:00:00.000Z|2026-11-13T00:00:00.000Z|2026-11-14T00:00:00.000Z
-FI/eduskunta/FI_SW c2 y1998 active seats=28 turns=300/408/432 dur=48/24 seat=FI-eduskunta-FI_SW shift=- t=2026-11-08T12:00:00.000Z|2026-11-13T00:00:00.000Z|2026-11-14T00:00:00.000Z
-FI/eduskunta/FI_UUS c2 y1998 active seats=46 turns=300/408/432 dur=48/24 seat=FI-eduskunta-FI_UUS shift=- t=2026-11-08T12:00:00.000Z|2026-11-13T00:00:00.000Z|2026-11-14T00:00:00.000Z
+FI/eduskunta/FI_EAS c2 y1999 active seats=42 turns=300/408/432 dur=48/24 seat=FI-eduskunta-FI_EAS shift=- t=2026-11-08T12:00:00.000Z|2026-11-13T00:00:00.000Z|2026-11-14T00:00:00.000Z
+FI/eduskunta/FI_HAM c2 y1999 active seats=43 turns=300/408/432 dur=48/24 seat=FI-eduskunta-FI_HAM shift=- t=2026-11-08T12:00:00.000Z|2026-11-13T00:00:00.000Z|2026-11-14T00:00:00.000Z
+FI/eduskunta/FI_LAP c2 y1999 active seats=8 turns=300/408/432 dur=48/24 seat=FI-eduskunta-FI_LAP shift=- t=2026-11-08T12:00:00.000Z|2026-11-13T00:00:00.000Z|2026-11-14T00:00:00.000Z
+FI/eduskunta/FI_OST c2 y1999 active seats=33 turns=300/408/432 dur=48/24 seat=FI-eduskunta-FI_OST shift=- t=2026-11-08T12:00:00.000Z|2026-11-13T00:00:00.000Z|2026-11-14T00:00:00.000Z
+FI/eduskunta/FI_SW c2 y1999 active seats=28 turns=300/408/432 dur=48/24 seat=FI-eduskunta-FI_SW shift=- t=2026-11-08T12:00:00.000Z|2026-11-13T00:00:00.000Z|2026-11-14T00:00:00.000Z
+FI/eduskunta/FI_UUS c2 y1999 active seats=46 turns=300/408/432 dur=48/24 seat=FI-eduskunta-FI_UUS shift=- t=2026-11-08T12:00:00.000Z|2026-11-13T00:00:00.000Z|2026-11-14T00:00:00.000Z
 ## after-cycle1-t120 fr.assembleeNationale
 FR/assembleeNationale/FR_ARA c2 y1998 active seats=3 turns=120/360/384 dur=48/24 seat=FR-assembleeNationale-FR_ARA shift=- t=2026-11-08T12:00:00.000Z|2026-11-18T12:00:00.000Z|2026-11-19T12:00:00.000Z
 FR/assembleeNationale/FR_CEN c2 y1998 active seats=3 turns=120/360/384 dur=48/24 seat=FR-assembleeNationale-FR_CEN shift=- t=2026-11-08T12:00:00.000Z|2026-11-18T12:00:00.000Z|2026-11-19T12:00:00.000Z
@@ -174,12 +174,12 @@ TR/milletMeclisi/TR_IZM c2 y1999 active seats=3 turns=120/408/432 dur=48/24 seat
 TR/milletMeclisi/TR_MED c2 y1999 active seats=3 turns=120/408/432 dur=48/24 seat=TR-milletMeclisi-TR_MED shift=- t=2026-11-08T12:00:00.000Z|2026-11-20T12:00:00.000Z|2026-11-21T12:00:00.000Z
 TR/milletMeclisi/TR_SEA c2 y1999 active seats=3 turns=120/408/432 dur=48/24 seat=TR-milletMeclisi-TR_SEA shift=- t=2026-11-08T12:00:00.000Z|2026-11-20T12:00:00.000Z|2026-11-21T12:00:00.000Z
 ## after-cycle1-t120 gr.vouli
-GR/vouli/GR_ATT c2 y1998 active seats=3 turns=120/312/336 dur=48/24 seat=GR-vouli-GR_ATT shift=- t=2026-11-08T12:00:00.000Z|2026-11-16T12:00:00.000Z|2026-11-17T12:00:00.000Z
-GR/vouli/GR_EPC c2 y1998 active seats=3 turns=120/312/336 dur=48/24 seat=GR-vouli-GR_EPC shift=- t=2026-11-08T12:00:00.000Z|2026-11-16T12:00:00.000Z|2026-11-17T12:00:00.000Z
-GR/vouli/GR_ISL c2 y1998 active seats=3 turns=120/312/336 dur=48/24 seat=GR-vouli-GR_ISL shift=- t=2026-11-08T12:00:00.000Z|2026-11-16T12:00:00.000Z|2026-11-17T12:00:00.000Z
-GR/vouli/GR_MAC c2 y1998 active seats=3 turns=120/312/336 dur=48/24 seat=GR-vouli-GR_MAC shift=- t=2026-11-08T12:00:00.000Z|2026-11-16T12:00:00.000Z|2026-11-17T12:00:00.000Z
-GR/vouli/GR_PEL c2 y1998 active seats=3 turns=120/312/336 dur=48/24 seat=GR-vouli-GR_PEL shift=- t=2026-11-08T12:00:00.000Z|2026-11-16T12:00:00.000Z|2026-11-17T12:00:00.000Z
-GR/vouli/GR_THE c2 y1998 active seats=3 turns=120/312/336 dur=48/24 seat=GR-vouli-GR_THE shift=- t=2026-11-08T12:00:00.000Z|2026-11-16T12:00:00.000Z|2026-11-17T12:00:00.000Z
+GR/vouli/GR_ATT c2 y1997 active seats=3 turns=120/312/336 dur=48/24 seat=GR-vouli-GR_ATT shift=- t=2026-11-08T12:00:00.000Z|2026-11-16T12:00:00.000Z|2026-11-17T12:00:00.000Z
+GR/vouli/GR_EPC c2 y1997 active seats=3 turns=120/312/336 dur=48/24 seat=GR-vouli-GR_EPC shift=- t=2026-11-08T12:00:00.000Z|2026-11-16T12:00:00.000Z|2026-11-17T12:00:00.000Z
+GR/vouli/GR_ISL c2 y1997 active seats=3 turns=120/312/336 dur=48/24 seat=GR-vouli-GR_ISL shift=- t=2026-11-08T12:00:00.000Z|2026-11-16T12:00:00.000Z|2026-11-17T12:00:00.000Z
+GR/vouli/GR_MAC c2 y1997 active seats=3 turns=120/312/336 dur=48/24 seat=GR-vouli-GR_MAC shift=- t=2026-11-08T12:00:00.000Z|2026-11-16T12:00:00.000Z|2026-11-17T12:00:00.000Z
+GR/vouli/GR_PEL c2 y1997 active seats=3 turns=120/312/336 dur=48/24 seat=GR-vouli-GR_PEL shift=- t=2026-11-08T12:00:00.000Z|2026-11-16T12:00:00.000Z|2026-11-17T12:00:00.000Z
+GR/vouli/GR_THE c2 y1997 active seats=3 turns=120/312/336 dur=48/24 seat=GR-vouli-GR_THE shift=- t=2026-11-08T12:00:00.000Z|2026-11-16T12:00:00.000Z|2026-11-17T12:00:00.000Z
 ## after-cycle1-t120 at.nationalrat
 AT/nationalrat/AT_NOE c2 y1998 active seats=3 turns=120/360/384 dur=48/24 seat=AT-nationalrat-AT_NOE shift=- t=2026-11-08T12:00:00.000Z|2026-11-18T12:00:00.000Z|2026-11-19T12:00:00.000Z
 AT/nationalrat/AT_OOE c2 y1998 active seats=3 turns=120/360/384 dur=48/24 seat=AT-nationalrat-AT_OOE shift=- t=2026-11-08T12:00:00.000Z|2026-11-18T12:00:00.000Z|2026-11-19T12:00:00.000Z
@@ -187,12 +187,12 @@ AT/nationalrat/AT_STK c2 y1998 active seats=3 turns=120/360/384 dur=48/24 seat=A
 AT/nationalrat/AT_TYR c2 y1998 active seats=3 turns=120/360/384 dur=48/24 seat=AT-nationalrat-AT_TYR shift=- t=2026-11-08T12:00:00.000Z|2026-11-18T12:00:00.000Z|2026-11-19T12:00:00.000Z
 AT/nationalrat/AT_VIE c2 y1998 active seats=3 turns=120/360/384 dur=48/24 seat=AT-nationalrat-AT_VIE shift=- t=2026-11-08T12:00:00.000Z|2026-11-18T12:00:00.000Z|2026-11-19T12:00:00.000Z
 ## after-cycle1-t120 fi.eduskunta
-FI/eduskunta/FI_EAS c2 y1998 active seats=3 turns=120/408/432 dur=48/24 seat=FI-eduskunta-FI_EAS shift=- t=2026-11-08T12:00:00.000Z|2026-11-20T12:00:00.000Z|2026-11-21T12:00:00.000Z
-FI/eduskunta/FI_HAM c2 y1998 active seats=3 turns=120/408/432 dur=48/24 seat=FI-eduskunta-FI_HAM shift=- t=2026-11-08T12:00:00.000Z|2026-11-20T12:00:00.000Z|2026-11-21T12:00:00.000Z
-FI/eduskunta/FI_LAP c2 y1998 active seats=3 turns=120/408/432 dur=48/24 seat=FI-eduskunta-FI_LAP shift=- t=2026-11-08T12:00:00.000Z|2026-11-20T12:00:00.000Z|2026-11-21T12:00:00.000Z
-FI/eduskunta/FI_OST c2 y1998 active seats=3 turns=120/408/432 dur=48/24 seat=FI-eduskunta-FI_OST shift=- t=2026-11-08T12:00:00.000Z|2026-11-20T12:00:00.000Z|2026-11-21T12:00:00.000Z
-FI/eduskunta/FI_SW c2 y1998 active seats=3 turns=120/408/432 dur=48/24 seat=FI-eduskunta-FI_SW shift=- t=2026-11-08T12:00:00.000Z|2026-11-20T12:00:00.000Z|2026-11-21T12:00:00.000Z
-FI/eduskunta/FI_UUS c2 y1998 active seats=3 turns=120/408/432 dur=48/24 seat=FI-eduskunta-FI_UUS shift=- t=2026-11-08T12:00:00.000Z|2026-11-20T12:00:00.000Z|2026-11-21T12:00:00.000Z
+FI/eduskunta/FI_EAS c2 y1999 active seats=3 turns=120/408/432 dur=48/24 seat=FI-eduskunta-FI_EAS shift=- t=2026-11-08T12:00:00.000Z|2026-11-20T12:00:00.000Z|2026-11-21T12:00:00.000Z
+FI/eduskunta/FI_HAM c2 y1999 active seats=3 turns=120/408/432 dur=48/24 seat=FI-eduskunta-FI_HAM shift=- t=2026-11-08T12:00:00.000Z|2026-11-20T12:00:00.000Z|2026-11-21T12:00:00.000Z
+FI/eduskunta/FI_LAP c2 y1999 active seats=3 turns=120/408/432 dur=48/24 seat=FI-eduskunta-FI_LAP shift=- t=2026-11-08T12:00:00.000Z|2026-11-20T12:00:00.000Z|2026-11-21T12:00:00.000Z
+FI/eduskunta/FI_OST c2 y1999 active seats=3 turns=120/408/432 dur=48/24 seat=FI-eduskunta-FI_OST shift=- t=2026-11-08T12:00:00.000Z|2026-11-20T12:00:00.000Z|2026-11-21T12:00:00.000Z
+FI/eduskunta/FI_SW c2 y1999 active seats=3 turns=120/408/432 dur=48/24 seat=FI-eduskunta-FI_SW shift=- t=2026-11-08T12:00:00.000Z|2026-11-20T12:00:00.000Z|2026-11-21T12:00:00.000Z
+FI/eduskunta/FI_UUS c2 y1999 active seats=3 turns=120/408/432 dur=48/24 seat=FI-eduskunta-FI_UUS shift=- t=2026-11-08T12:00:00.000Z|2026-11-20T12:00:00.000Z|2026-11-21T12:00:00.000Z
 ## after-cycle1-t700 fr.assembleeNationale
 FR/assembleeNationale/FR_ARA c4 y2008 active seats=3 turns=700/840/864 dur=48/24 seat=FR-assembleeNationale-FR_ARA shift=- t=2026-11-08T12:00:00.000Z|2026-11-14T08:00:00.000Z|2026-11-15T08:00:00.000Z
 FR/assembleeNationale/FR_CEN c4 y2008 active seats=3 turns=700/840/864 dur=48/24 seat=FR-assembleeNationale-FR_CEN shift=- t=2026-11-08T12:00:00.000Z|2026-11-14T08:00:00.000Z|2026-11-15T08:00:00.000Z
@@ -239,12 +239,12 @@ TR/milletMeclisi/TR_IZM c4 y2007 active seats=3 turns=700/792/816 dur=48/24 seat
 TR/milletMeclisi/TR_MED c4 y2007 active seats=3 turns=700/792/816 dur=48/24 seat=TR-milletMeclisi-TR_MED shift=- t=2026-11-08T12:00:00.000Z|2026-11-12T08:00:00.000Z|2026-11-13T08:00:00.000Z
 TR/milletMeclisi/TR_SEA c4 y2007 active seats=3 turns=700/792/816 dur=48/24 seat=TR-milletMeclisi-TR_SEA shift=- t=2026-11-08T12:00:00.000Z|2026-11-12T08:00:00.000Z|2026-11-13T08:00:00.000Z
 ## after-cycle1-t700 gr.vouli
-GR/vouli/GR_ATT c5 y2010 active seats=3 turns=700/888/912 dur=48/24 seat=GR-vouli-GR_ATT shift=- t=2026-11-08T12:00:00.000Z|2026-11-16T08:00:00.000Z|2026-11-17T08:00:00.000Z
-GR/vouli/GR_EPC c5 y2010 active seats=3 turns=700/888/912 dur=48/24 seat=GR-vouli-GR_EPC shift=- t=2026-11-08T12:00:00.000Z|2026-11-16T08:00:00.000Z|2026-11-17T08:00:00.000Z
-GR/vouli/GR_ISL c5 y2010 active seats=3 turns=700/888/912 dur=48/24 seat=GR-vouli-GR_ISL shift=- t=2026-11-08T12:00:00.000Z|2026-11-16T08:00:00.000Z|2026-11-17T08:00:00.000Z
-GR/vouli/GR_MAC c5 y2010 active seats=3 turns=700/888/912 dur=48/24 seat=GR-vouli-GR_MAC shift=- t=2026-11-08T12:00:00.000Z|2026-11-16T08:00:00.000Z|2026-11-17T08:00:00.000Z
-GR/vouli/GR_PEL c5 y2010 active seats=3 turns=700/888/912 dur=48/24 seat=GR-vouli-GR_PEL shift=- t=2026-11-08T12:00:00.000Z|2026-11-16T08:00:00.000Z|2026-11-17T08:00:00.000Z
-GR/vouli/GR_THE c5 y2010 active seats=3 turns=700/888/912 dur=48/24 seat=GR-vouli-GR_THE shift=- t=2026-11-08T12:00:00.000Z|2026-11-16T08:00:00.000Z|2026-11-17T08:00:00.000Z
+GR/vouli/GR_ATT c5 y2009 active seats=3 turns=700/888/912 dur=48/24 seat=GR-vouli-GR_ATT shift=- t=2026-11-08T12:00:00.000Z|2026-11-16T08:00:00.000Z|2026-11-17T08:00:00.000Z
+GR/vouli/GR_EPC c5 y2009 active seats=3 turns=700/888/912 dur=48/24 seat=GR-vouli-GR_EPC shift=- t=2026-11-08T12:00:00.000Z|2026-11-16T08:00:00.000Z|2026-11-17T08:00:00.000Z
+GR/vouli/GR_ISL c5 y2009 active seats=3 turns=700/888/912 dur=48/24 seat=GR-vouli-GR_ISL shift=- t=2026-11-08T12:00:00.000Z|2026-11-16T08:00:00.000Z|2026-11-17T08:00:00.000Z
+GR/vouli/GR_MAC c5 y2009 active seats=3 turns=700/888/912 dur=48/24 seat=GR-vouli-GR_MAC shift=- t=2026-11-08T12:00:00.000Z|2026-11-16T08:00:00.000Z|2026-11-17T08:00:00.000Z
+GR/vouli/GR_PEL c5 y2009 active seats=3 turns=700/888/912 dur=48/24 seat=GR-vouli-GR_PEL shift=- t=2026-11-08T12:00:00.000Z|2026-11-16T08:00:00.000Z|2026-11-17T08:00:00.000Z
+GR/vouli/GR_THE c5 y2009 active seats=3 turns=700/888/912 dur=48/24 seat=GR-vouli-GR_THE shift=- t=2026-11-08T12:00:00.000Z|2026-11-16T08:00:00.000Z|2026-11-17T08:00:00.000Z
 ## after-cycle1-t700 at.nationalrat
 AT/nationalrat/AT_NOE c4 y2006 active seats=3 turns=700/744/768 dur=48/24 seat=AT-nationalrat-AT_NOE shift=- t=2026-11-08T12:00:00.000Z|2026-11-10T08:00:00.000Z|2026-11-11T08:00:00.000Z
 AT/nationalrat/AT_OOE c4 y2006 active seats=3 turns=700/744/768 dur=48/24 seat=AT-nationalrat-AT_OOE shift=- t=2026-11-08T12:00:00.000Z|2026-11-10T08:00:00.000Z|2026-11-11T08:00:00.000Z
@@ -252,12 +252,12 @@ AT/nationalrat/AT_STK c4 y2006 active seats=3 turns=700/744/768 dur=48/24 seat=A
 AT/nationalrat/AT_TYR c4 y2006 active seats=3 turns=700/744/768 dur=48/24 seat=AT-nationalrat-AT_TYR shift=- t=2026-11-08T12:00:00.000Z|2026-11-10T08:00:00.000Z|2026-11-11T08:00:00.000Z
 AT/nationalrat/AT_VIE c4 y2006 active seats=3 turns=700/744/768 dur=48/24 seat=AT-nationalrat-AT_VIE shift=- t=2026-11-08T12:00:00.000Z|2026-11-10T08:00:00.000Z|2026-11-11T08:00:00.000Z
 ## after-cycle1-t700 fi.eduskunta
-FI/eduskunta/FI_EAS c4 y2006 active seats=3 turns=700/792/816 dur=48/24 seat=FI-eduskunta-FI_EAS shift=- t=2026-11-08T12:00:00.000Z|2026-11-12T08:00:00.000Z|2026-11-13T08:00:00.000Z
-FI/eduskunta/FI_HAM c4 y2006 active seats=3 turns=700/792/816 dur=48/24 seat=FI-eduskunta-FI_HAM shift=- t=2026-11-08T12:00:00.000Z|2026-11-12T08:00:00.000Z|2026-11-13T08:00:00.000Z
-FI/eduskunta/FI_LAP c4 y2006 active seats=3 turns=700/792/816 dur=48/24 seat=FI-eduskunta-FI_LAP shift=- t=2026-11-08T12:00:00.000Z|2026-11-12T08:00:00.000Z|2026-11-13T08:00:00.000Z
-FI/eduskunta/FI_OST c4 y2006 active seats=3 turns=700/792/816 dur=48/24 seat=FI-eduskunta-FI_OST shift=- t=2026-11-08T12:00:00.000Z|2026-11-12T08:00:00.000Z|2026-11-13T08:00:00.000Z
-FI/eduskunta/FI_SW c4 y2006 active seats=3 turns=700/792/816 dur=48/24 seat=FI-eduskunta-FI_SW shift=- t=2026-11-08T12:00:00.000Z|2026-11-12T08:00:00.000Z|2026-11-13T08:00:00.000Z
-FI/eduskunta/FI_UUS c4 y2006 active seats=3 turns=700/792/816 dur=48/24 seat=FI-eduskunta-FI_UUS shift=- t=2026-11-08T12:00:00.000Z|2026-11-12T08:00:00.000Z|2026-11-13T08:00:00.000Z
+FI/eduskunta/FI_EAS c4 y2007 active seats=3 turns=700/792/816 dur=48/24 seat=FI-eduskunta-FI_EAS shift=- t=2026-11-08T12:00:00.000Z|2026-11-12T08:00:00.000Z|2026-11-13T08:00:00.000Z
+FI/eduskunta/FI_HAM c4 y2007 active seats=3 turns=700/792/816 dur=48/24 seat=FI-eduskunta-FI_HAM shift=- t=2026-11-08T12:00:00.000Z|2026-11-12T08:00:00.000Z|2026-11-13T08:00:00.000Z
+FI/eduskunta/FI_LAP c4 y2007 active seats=3 turns=700/792/816 dur=48/24 seat=FI-eduskunta-FI_LAP shift=- t=2026-11-08T12:00:00.000Z|2026-11-12T08:00:00.000Z|2026-11-13T08:00:00.000Z
+FI/eduskunta/FI_OST c4 y2007 active seats=3 turns=700/792/816 dur=48/24 seat=FI-eduskunta-FI_OST shift=- t=2026-11-08T12:00:00.000Z|2026-11-12T08:00:00.000Z|2026-11-13T08:00:00.000Z
+FI/eduskunta/FI_SW c4 y2007 active seats=3 turns=700/792/816 dur=48/24 seat=FI-eduskunta-FI_SW shift=- t=2026-11-08T12:00:00.000Z|2026-11-12T08:00:00.000Z|2026-11-13T08:00:00.000Z
+FI/eduskunta/FI_UUS c4 y2007 active seats=3 turns=700/792/816 dur=48/24 seat=FI-eduskunta-FI_UUS shift=- t=2026-11-08T12:00:00.000Z|2026-11-12T08:00:00.000Z|2026-11-13T08:00:00.000Z
 ## all-live fr.assembleeNationale
 (none)
 ## all-live it.cameraDeputati
@@ -285,11 +285,11 @@ SE/riksdag/SE_UPP c3 y2002 active seats=25 turns=450/552/576 dur=48/24 seat=SE-r
 ## late-joiner tr.milletMeclisi
 TR/milletMeclisi/TR_CEN c3 y2003 active seats=72 turns=450/600/624 dur=48/24 seat=TR-milletMeclisi-TR_CEN shift=- t=2026-11-08T12:00:00.000Z|2026-11-14T18:00:00.000Z|2026-11-15T18:00:00.000Z
 ## late-joiner gr.vouli
-GR/vouli/GR_ISL c3 y2002 active seats=32 turns=450/504/528 dur=48/24 seat=GR-vouli-GR_ISL shift=- t=2026-11-08T12:00:00.000Z|2026-11-10T18:00:00.000Z|2026-11-11T18:00:00.000Z
+GR/vouli/GR_ISL c3 y2001 active seats=32 turns=450/504/528 dur=48/24 seat=GR-vouli-GR_ISL shift=- t=2026-11-08T12:00:00.000Z|2026-11-10T18:00:00.000Z|2026-11-11T18:00:00.000Z
 ## late-joiner at.nationalrat
 AT/nationalrat/AT_TYR c3 y2002 active seats=22 turns=450/552/576 dur=48/24 seat=AT-nationalrat-AT_TYR shift=- t=2026-11-08T12:00:00.000Z|2026-11-12T18:00:00.000Z|2026-11-13T18:00:00.000Z
 ## late-joiner fi.eduskunta
-FI/eduskunta/FI_LAP c3 y2002 active seats=8 turns=450/600/624 dur=48/24 seat=FI-eduskunta-FI_LAP shift=- t=2026-11-08T12:00:00.000Z|2026-11-14T18:00:00.000Z|2026-11-15T18:00:00.000Z
+FI/eduskunta/FI_LAP c3 y2003 active seats=8 turns=450/600/624 dur=48/24 seat=FI-eduskunta-FI_LAP shift=- t=2026-11-08T12:00:00.000Z|2026-11-14T18:00:00.000Z|2026-11-15T18:00:00.000Z
 ## late-joiner-with-history fr.assembleeNationale
 FR/assembleeNationale/FR_CEN c3 y2003 active seats=3 turns=450/600/624 dur=48/24 seat=FR-assembleeNationale-FR_CEN shift=- t=2026-11-08T12:00:00.000Z|2026-11-14T18:00:00.000Z|2026-11-15T18:00:00.000Z
 ## late-joiner-with-history it.cameraDeputati
@@ -301,11 +301,11 @@ SE/riksdag/SE_UPP c3 y2002 active seats=3 turns=450/552/576 dur=48/24 seat=SE-ri
 ## late-joiner-with-history tr.milletMeclisi
 TR/milletMeclisi/TR_CEN c3 y2003 active seats=3 turns=450/600/624 dur=48/24 seat=TR-milletMeclisi-TR_CEN shift=- t=2026-11-08T12:00:00.000Z|2026-11-14T18:00:00.000Z|2026-11-15T18:00:00.000Z
 ## late-joiner-with-history gr.vouli
-GR/vouli/GR_ISL c3 y2002 active seats=3 turns=450/504/528 dur=48/24 seat=GR-vouli-GR_ISL shift=- t=2026-11-08T12:00:00.000Z|2026-11-10T18:00:00.000Z|2026-11-11T18:00:00.000Z
+GR/vouli/GR_ISL c3 y2001 active seats=3 turns=450/504/528 dur=48/24 seat=GR-vouli-GR_ISL shift=- t=2026-11-08T12:00:00.000Z|2026-11-10T18:00:00.000Z|2026-11-11T18:00:00.000Z
 ## late-joiner-with-history at.nationalrat
 AT/nationalrat/AT_TYR c3 y2002 active seats=3 turns=450/552/576 dur=48/24 seat=AT-nationalrat-AT_TYR shift=- t=2026-11-08T12:00:00.000Z|2026-11-12T18:00:00.000Z|2026-11-13T18:00:00.000Z
 ## late-joiner-with-history fi.eduskunta
-FI/eduskunta/FI_LAP c3 y2002 active seats=3 turns=450/600/624 dur=48/24 seat=FI-eduskunta-FI_LAP shift=- t=2026-11-08T12:00:00.000Z|2026-11-14T18:00:00.000Z|2026-11-15T18:00:00.000Z
+FI/eduskunta/FI_LAP c3 y2003 active seats=3 turns=450/600/624 dur=48/24 seat=FI-eduskunta-FI_LAP shift=- t=2026-11-08T12:00:00.000Z|2026-11-14T18:00:00.000Z|2026-11-15T18:00:00.000Z
 ## resolved-this-turn fr.assembleeNationale
 (none)
 ## resolved-this-turn it.cameraDeputati
@@ -449,12 +449,12 @@ TR/milletMeclisi/TR_IZM c5 y2011 active seats=3 turns=450/984/1008 dur=48/24 sea
 TR/milletMeclisi/TR_MED c5 y2011 active seats=3 turns=450/984/1008 dur=48/24 seat=TR-milletMeclisi-TR_MED shift=- t=2026-11-08T12:00:00.000Z|2026-11-30T18:00:00.000Z|2026-12-01T18:00:00.000Z
 TR/milletMeclisi/TR_SEA c5 y2011 active seats=3 turns=450/984/1008 dur=48/24 seat=TR-milletMeclisi-TR_SEA shift=- t=2026-11-08T12:00:00.000Z|2026-11-30T18:00:00.000Z|2026-12-01T18:00:00.000Z
 ## after-imposed-snap gr.vouli
-GR/vouli/GR_ATT c5 y2010 active seats=3 turns=450/888/912 dur=48/24 seat=GR-vouli-GR_ATT shift=- t=2026-11-08T12:00:00.000Z|2026-11-26T18:00:00.000Z|2026-11-27T18:00:00.000Z
-GR/vouli/GR_EPC c5 y2010 active seats=3 turns=450/888/912 dur=48/24 seat=GR-vouli-GR_EPC shift=- t=2026-11-08T12:00:00.000Z|2026-11-26T18:00:00.000Z|2026-11-27T18:00:00.000Z
-GR/vouli/GR_ISL c5 y2010 active seats=3 turns=450/888/912 dur=48/24 seat=GR-vouli-GR_ISL shift=- t=2026-11-08T12:00:00.000Z|2026-11-26T18:00:00.000Z|2026-11-27T18:00:00.000Z
-GR/vouli/GR_MAC c5 y2010 active seats=3 turns=450/888/912 dur=48/24 seat=GR-vouli-GR_MAC shift=- t=2026-11-08T12:00:00.000Z|2026-11-26T18:00:00.000Z|2026-11-27T18:00:00.000Z
-GR/vouli/GR_PEL c5 y2010 active seats=3 turns=450/888/912 dur=48/24 seat=GR-vouli-GR_PEL shift=- t=2026-11-08T12:00:00.000Z|2026-11-26T18:00:00.000Z|2026-11-27T18:00:00.000Z
-GR/vouli/GR_THE c5 y2010 active seats=3 turns=450/888/912 dur=48/24 seat=GR-vouli-GR_THE shift=- t=2026-11-08T12:00:00.000Z|2026-11-26T18:00:00.000Z|2026-11-27T18:00:00.000Z
+GR/vouli/GR_ATT c5 y2009 active seats=3 turns=450/888/912 dur=48/24 seat=GR-vouli-GR_ATT shift=- t=2026-11-08T12:00:00.000Z|2026-11-26T18:00:00.000Z|2026-11-27T18:00:00.000Z
+GR/vouli/GR_EPC c5 y2009 active seats=3 turns=450/888/912 dur=48/24 seat=GR-vouli-GR_EPC shift=- t=2026-11-08T12:00:00.000Z|2026-11-26T18:00:00.000Z|2026-11-27T18:00:00.000Z
+GR/vouli/GR_ISL c5 y2009 active seats=3 turns=450/888/912 dur=48/24 seat=GR-vouli-GR_ISL shift=- t=2026-11-08T12:00:00.000Z|2026-11-26T18:00:00.000Z|2026-11-27T18:00:00.000Z
+GR/vouli/GR_MAC c5 y2009 active seats=3 turns=450/888/912 dur=48/24 seat=GR-vouli-GR_MAC shift=- t=2026-11-08T12:00:00.000Z|2026-11-26T18:00:00.000Z|2026-11-27T18:00:00.000Z
+GR/vouli/GR_PEL c5 y2009 active seats=3 turns=450/888/912 dur=48/24 seat=GR-vouli-GR_PEL shift=- t=2026-11-08T12:00:00.000Z|2026-11-26T18:00:00.000Z|2026-11-27T18:00:00.000Z
+GR/vouli/GR_THE c5 y2009 active seats=3 turns=450/888/912 dur=48/24 seat=GR-vouli-GR_THE shift=- t=2026-11-08T12:00:00.000Z|2026-11-26T18:00:00.000Z|2026-11-27T18:00:00.000Z
 ## after-imposed-snap at.nationalrat
 AT/nationalrat/AT_NOE c5 y2010 active seats=3 turns=450/936/960 dur=48/24 seat=AT-nationalrat-AT_NOE shift=- t=2026-11-08T12:00:00.000Z|2026-11-28T18:00:00.000Z|2026-11-29T18:00:00.000Z
 AT/nationalrat/AT_OOE c5 y2010 active seats=3 turns=450/936/960 dur=48/24 seat=AT-nationalrat-AT_OOE shift=- t=2026-11-08T12:00:00.000Z|2026-11-28T18:00:00.000Z|2026-11-29T18:00:00.000Z
@@ -462,12 +462,12 @@ AT/nationalrat/AT_STK c5 y2010 active seats=3 turns=450/936/960 dur=48/24 seat=A
 AT/nationalrat/AT_TYR c5 y2010 active seats=3 turns=450/936/960 dur=48/24 seat=AT-nationalrat-AT_TYR shift=- t=2026-11-08T12:00:00.000Z|2026-11-28T18:00:00.000Z|2026-11-29T18:00:00.000Z
 AT/nationalrat/AT_VIE c5 y2010 active seats=3 turns=450/936/960 dur=48/24 seat=AT-nationalrat-AT_VIE shift=- t=2026-11-08T12:00:00.000Z|2026-11-28T18:00:00.000Z|2026-11-29T18:00:00.000Z
 ## after-imposed-snap fi.eduskunta
-FI/eduskunta/FI_EAS c5 y2010 active seats=3 turns=450/984/1008 dur=48/24 seat=FI-eduskunta-FI_EAS shift=- t=2026-11-08T12:00:00.000Z|2026-11-30T18:00:00.000Z|2026-12-01T18:00:00.000Z
-FI/eduskunta/FI_HAM c5 y2010 active seats=3 turns=450/984/1008 dur=48/24 seat=FI-eduskunta-FI_HAM shift=- t=2026-11-08T12:00:00.000Z|2026-11-30T18:00:00.000Z|2026-12-01T18:00:00.000Z
-FI/eduskunta/FI_LAP c5 y2010 active seats=3 turns=450/984/1008 dur=48/24 seat=FI-eduskunta-FI_LAP shift=- t=2026-11-08T12:00:00.000Z|2026-11-30T18:00:00.000Z|2026-12-01T18:00:00.000Z
-FI/eduskunta/FI_OST c5 y2010 active seats=3 turns=450/984/1008 dur=48/24 seat=FI-eduskunta-FI_OST shift=- t=2026-11-08T12:00:00.000Z|2026-11-30T18:00:00.000Z|2026-12-01T18:00:00.000Z
-FI/eduskunta/FI_SW c5 y2010 active seats=3 turns=450/984/1008 dur=48/24 seat=FI-eduskunta-FI_SW shift=- t=2026-11-08T12:00:00.000Z|2026-11-30T18:00:00.000Z|2026-12-01T18:00:00.000Z
-FI/eduskunta/FI_UUS c5 y2010 active seats=3 turns=450/984/1008 dur=48/24 seat=FI-eduskunta-FI_UUS shift=- t=2026-11-08T12:00:00.000Z|2026-11-30T18:00:00.000Z|2026-12-01T18:00:00.000Z
+FI/eduskunta/FI_EAS c5 y2011 active seats=3 turns=450/984/1008 dur=48/24 seat=FI-eduskunta-FI_EAS shift=- t=2026-11-08T12:00:00.000Z|2026-11-30T18:00:00.000Z|2026-12-01T18:00:00.000Z
+FI/eduskunta/FI_HAM c5 y2011 active seats=3 turns=450/984/1008 dur=48/24 seat=FI-eduskunta-FI_HAM shift=- t=2026-11-08T12:00:00.000Z|2026-11-30T18:00:00.000Z|2026-12-01T18:00:00.000Z
+FI/eduskunta/FI_LAP c5 y2011 active seats=3 turns=450/984/1008 dur=48/24 seat=FI-eduskunta-FI_LAP shift=- t=2026-11-08T12:00:00.000Z|2026-11-30T18:00:00.000Z|2026-12-01T18:00:00.000Z
+FI/eduskunta/FI_OST c5 y2011 active seats=3 turns=450/984/1008 dur=48/24 seat=FI-eduskunta-FI_OST shift=- t=2026-11-08T12:00:00.000Z|2026-11-30T18:00:00.000Z|2026-12-01T18:00:00.000Z
+FI/eduskunta/FI_SW c5 y2011 active seats=3 turns=450/984/1008 dur=48/24 seat=FI-eduskunta-FI_SW shift=- t=2026-11-08T12:00:00.000Z|2026-11-30T18:00:00.000Z|2026-12-01T18:00:00.000Z
+FI/eduskunta/FI_UUS c5 y2011 active seats=3 turns=450/984/1008 dur=48/24 seat=FI-eduskunta-FI_UUS shift=- t=2026-11-08T12:00:00.000Z|2026-11-30T18:00:00.000Z|2026-12-01T18:00:00.000Z
 ## after-shifted-regular fr.assembleeNationale
 FR/assembleeNationale/FR_ARA c5 y2003 active seats=3 turns=450/596/620 dur=48/24 seat=FR-assembleeNationale-FR_ARA shift=620 t=2026-11-08T12:00:00.000Z|2026-11-14T14:00:00.000Z|2026-11-15T14:00:00.000Z
 FR/assembleeNationale/FR_CEN c5 y2003 active seats=3 turns=450/596/620 dur=48/24 seat=FR-assembleeNationale-FR_CEN shift=620 t=2026-11-08T12:00:00.000Z|2026-11-14T14:00:00.000Z|2026-11-15T14:00:00.000Z
@@ -596,11 +596,11 @@ TR/milletMeclisi/TR_MED c3 y2003 active seats=3 turns=450/600/624 dur=48/24 seat
 TR/milletMeclisi/TR_SEA c3 y2003 active seats=3 turns=450/600/624 dur=48/24 seat=TR-milletMeclisi-TR_SEA shift=- t=2026-11-08T12:00:00.000Z|2026-11-14T18:00:00.000Z|2026-11-15T18:00:00.000Z
 ## mixed-snap-and-regular-history gr.vouli
 GR/vouli/GR_ATT c6 y2003 active seats=3 turns=450/578/602 dur=48/24 seat=GR-vouli-GR_ATT shift=602 t=2026-11-08T12:00:00.000Z|2026-11-13T20:00:00.000Z|2026-11-14T20:00:00.000Z
-GR/vouli/GR_EPC c3 y2002 active seats=3 turns=450/504/528 dur=48/24 seat=GR-vouli-GR_EPC shift=- t=2026-11-08T12:00:00.000Z|2026-11-10T18:00:00.000Z|2026-11-11T18:00:00.000Z
-GR/vouli/GR_ISL c3 y2002 active seats=3 turns=450/504/528 dur=48/24 seat=GR-vouli-GR_ISL shift=- t=2026-11-08T12:00:00.000Z|2026-11-10T18:00:00.000Z|2026-11-11T18:00:00.000Z
-GR/vouli/GR_MAC c3 y2002 active seats=3 turns=450/504/528 dur=48/24 seat=GR-vouli-GR_MAC shift=- t=2026-11-08T12:00:00.000Z|2026-11-10T18:00:00.000Z|2026-11-11T18:00:00.000Z
-GR/vouli/GR_PEL c3 y2002 active seats=3 turns=450/504/528 dur=48/24 seat=GR-vouli-GR_PEL shift=- t=2026-11-08T12:00:00.000Z|2026-11-10T18:00:00.000Z|2026-11-11T18:00:00.000Z
-GR/vouli/GR_THE c3 y2002 active seats=3 turns=450/504/528 dur=48/24 seat=GR-vouli-GR_THE shift=- t=2026-11-08T12:00:00.000Z|2026-11-10T18:00:00.000Z|2026-11-11T18:00:00.000Z
+GR/vouli/GR_EPC c3 y2001 active seats=3 turns=450/504/528 dur=48/24 seat=GR-vouli-GR_EPC shift=- t=2026-11-08T12:00:00.000Z|2026-11-10T18:00:00.000Z|2026-11-11T18:00:00.000Z
+GR/vouli/GR_ISL c3 y2001 active seats=3 turns=450/504/528 dur=48/24 seat=GR-vouli-GR_ISL shift=- t=2026-11-08T12:00:00.000Z|2026-11-10T18:00:00.000Z|2026-11-11T18:00:00.000Z
+GR/vouli/GR_MAC c3 y2001 active seats=3 turns=450/504/528 dur=48/24 seat=GR-vouli-GR_MAC shift=- t=2026-11-08T12:00:00.000Z|2026-11-10T18:00:00.000Z|2026-11-11T18:00:00.000Z
+GR/vouli/GR_PEL c3 y2001 active seats=3 turns=450/504/528 dur=48/24 seat=GR-vouli-GR_PEL shift=- t=2026-11-08T12:00:00.000Z|2026-11-10T18:00:00.000Z|2026-11-11T18:00:00.000Z
+GR/vouli/GR_THE c3 y2001 active seats=3 turns=450/504/528 dur=48/24 seat=GR-vouli-GR_THE shift=- t=2026-11-08T12:00:00.000Z|2026-11-10T18:00:00.000Z|2026-11-11T18:00:00.000Z
 ## mixed-snap-and-regular-history at.nationalrat
 AT/nationalrat/AT_NOE c3 y2002 active seats=3 turns=450/552/576 dur=48/24 seat=AT-nationalrat-AT_NOE shift=- t=2026-11-08T12:00:00.000Z|2026-11-12T18:00:00.000Z|2026-11-13T18:00:00.000Z
 AT/nationalrat/AT_OOE c3 y2002 active seats=3 turns=450/552/576 dur=48/24 seat=AT-nationalrat-AT_OOE shift=- t=2026-11-08T12:00:00.000Z|2026-11-12T18:00:00.000Z|2026-11-13T18:00:00.000Z
@@ -608,9 +608,9 @@ AT/nationalrat/AT_STK c3 y2002 active seats=3 turns=450/552/576 dur=48/24 seat=A
 AT/nationalrat/AT_TYR c3 y2002 active seats=3 turns=450/552/576 dur=48/24 seat=AT-nationalrat-AT_TYR shift=- t=2026-11-08T12:00:00.000Z|2026-11-12T18:00:00.000Z|2026-11-13T18:00:00.000Z
 AT/nationalrat/AT_VIE c6 y2003 active seats=3 turns=450/578/602 dur=48/24 seat=AT-nationalrat-AT_VIE shift=602 t=2026-11-08T12:00:00.000Z|2026-11-13T20:00:00.000Z|2026-11-14T20:00:00.000Z
 ## mixed-snap-and-regular-history fi.eduskunta
-FI/eduskunta/FI_EAS c3 y2002 active seats=3 turns=450/600/624 dur=48/24 seat=FI-eduskunta-FI_EAS shift=- t=2026-11-08T12:00:00.000Z|2026-11-14T18:00:00.000Z|2026-11-15T18:00:00.000Z
-FI/eduskunta/FI_HAM c3 y2002 active seats=3 turns=450/600/624 dur=48/24 seat=FI-eduskunta-FI_HAM shift=- t=2026-11-08T12:00:00.000Z|2026-11-14T18:00:00.000Z|2026-11-15T18:00:00.000Z
-FI/eduskunta/FI_LAP c3 y2002 active seats=3 turns=450/600/624 dur=48/24 seat=FI-eduskunta-FI_LAP shift=- t=2026-11-08T12:00:00.000Z|2026-11-14T18:00:00.000Z|2026-11-15T18:00:00.000Z
-FI/eduskunta/FI_OST c3 y2002 active seats=3 turns=450/600/624 dur=48/24 seat=FI-eduskunta-FI_OST shift=- t=2026-11-08T12:00:00.000Z|2026-11-14T18:00:00.000Z|2026-11-15T18:00:00.000Z
-FI/eduskunta/FI_SW c3 y2002 active seats=3 turns=450/600/624 dur=48/24 seat=FI-eduskunta-FI_SW shift=- t=2026-11-08T12:00:00.000Z|2026-11-14T18:00:00.000Z|2026-11-15T18:00:00.000Z
+FI/eduskunta/FI_EAS c3 y2003 active seats=3 turns=450/600/624 dur=48/24 seat=FI-eduskunta-FI_EAS shift=- t=2026-11-08T12:00:00.000Z|2026-11-14T18:00:00.000Z|2026-11-15T18:00:00.000Z
+FI/eduskunta/FI_HAM c3 y2003 active seats=3 turns=450/600/624 dur=48/24 seat=FI-eduskunta-FI_HAM shift=- t=2026-11-08T12:00:00.000Z|2026-11-14T18:00:00.000Z|2026-11-15T18:00:00.000Z
+FI/eduskunta/FI_LAP c3 y2003 active seats=3 turns=450/600/624 dur=48/24 seat=FI-eduskunta-FI_LAP shift=- t=2026-11-08T12:00:00.000Z|2026-11-14T18:00:00.000Z|2026-11-15T18:00:00.000Z
+FI/eduskunta/FI_OST c3 y2003 active seats=3 turns=450/600/624 dur=48/24 seat=FI-eduskunta-FI_OST shift=- t=2026-11-08T12:00:00.000Z|2026-11-14T18:00:00.000Z|2026-11-15T18:00:00.000Z
+FI/eduskunta/FI_SW c3 y2003 active seats=3 turns=450/600/624 dur=48/24 seat=FI-eduskunta-FI_SW shift=- t=2026-11-08T12:00:00.000Z|2026-11-14T18:00:00.000Z|2026-11-15T18:00:00.000Z
 FI/eduskunta/FI_UUS c6 y2003 active seats=3 turns=450/578/602 dur=48/24 seat=FI-eduskunta-FI_UUS shift=602 t=2026-11-08T12:00:00.000Z|2026-11-13T20:00:00.000Z|2026-11-14T20:00:00.000Z
