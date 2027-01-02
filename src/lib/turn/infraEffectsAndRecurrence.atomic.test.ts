@@ -143,12 +143,12 @@ const transitions = [
 describe("recurring effects original-turn identity", () => {
   it.each(transitions)(
     "$name restores landed writes and replays its original result",
-    async ({ collection, run, ...transition }) => {
+    async ({ collection, run }) => {
       const { db, memory } = fixture();
       const before = await db.collection(collection).find({}).toArray();
       const fault = withInjectedCrash(memory, {
         collection,
-        op: "op" in transition ? transition.op! : "bulkWrite",
+        op: "bulkWrite",
         onCall: 1,
         afterWrite: true,
       });

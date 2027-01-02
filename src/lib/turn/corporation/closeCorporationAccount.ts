@@ -545,7 +545,6 @@ export function closeCorporationAccount(context: ProcessCorporationAccountStageC
     marketingStrength: currentMarketingStrength + marketingDelta,
     logisticsStrength: Math.round(newLogisticsStrength * 100) / 100,
     rdScore: Math.round(newRdScore * 100) / 100,
-    researchClimateFactor: researchClimate,
     dividendRate: context.payoutDividendRate,
     // Snapshot mirrors the DB field: home currency post-migration, ₳ pre-migration.
     // Escrow funding leaves the treasury this turn, so reflect it in the snapshot.
@@ -630,6 +629,7 @@ export function closeCorporationAccount(context: ProcessCorporationAccountStageC
               (context.context.lookups.corpSectorSprawlWeightByCorpId?.get(context.corpId) ??
                 context.sectors.length) * 10
             ) / 10,
+          researchClimateFactor: researchClimate,
           countryId: context.corpCountryId,
           updatedAt: context.context.now,
           creditSnapshotTurn: context.context.currentTurn,

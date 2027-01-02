@@ -267,7 +267,7 @@ function prepareProcessCorporationAccount(
         countryId: r.countryId,
         sales: r.hourlyRevenue,
         marketSharePercent: context.lookups.marketShareBySectorId?.get(sectorIdStr),
-        priceMarkup: sector.pricingPosture,
+        priceMarkup: sector.pricingPosture ?? undefined,
         commodity: primaryOutputCommodity(sector),
       });
     if (fundedResult)

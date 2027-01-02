@@ -321,4 +321,3 @@ export function persuasionResistance(reg: number | undefined): number {
 export function effectivePeelableFraction(reg: number | undefined): number {
   return transferableShare(reg) * (1 - persuasionResistance(reg));
 }
-

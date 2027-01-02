@@ -5,7 +5,8 @@ import {
   ORG_MILITARY_INTERVENTION_VOTING_TURNS,
   ORG_PROPOSAL_VOTING_TURNS,
 } from "@/lib/constants/internationalOrganizations";
-import { canTableArmsEmbargo, canTableResolutionType } from "@/lib/constants/orgCategory";
+import { canTableResolutionType } from "@/lib/constants/orgCategory";
+import { canTableArmsEmbargo } from "@/lib/internationalOrganizations/rules/armsEmbargo";
 import { getDirectiveDef, isDirectiveAvailableTo } from "@/lib/constants/orgDirectives";
 import { POSTURE_META, isAlertPosture, type AlertPosture } from "@/lib/constants/orgPosture";
 import { getAgencyDef } from "@/lib/constants/orgAgencies";

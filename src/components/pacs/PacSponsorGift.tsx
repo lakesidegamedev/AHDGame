@@ -25,10 +25,10 @@ export function PacSponsorGift({
     setBusy(true);
     setMessage(null);
     try {
-      const response = await fetch(`/api/pacs/${group.id}/sponsor-gift`, {
+      const response = await fetch(`/api/pacs/${group.id}/contribute`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amount: Math.round(Number(amount)) }),
+        body: JSON.stringify({ contributor: "sponsor", amount: Math.round(Number(amount)) }),
       });
       const body = (await response.json().catch(() => null)) as {
         error?: string;

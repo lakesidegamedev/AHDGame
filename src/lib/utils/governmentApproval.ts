@@ -533,7 +533,11 @@ export interface ApprovalSnapshotWorldReads {
     string,
     Pick<
       FederalBudget,
-      "unionsBanned" | "unionEnforcementPosture" | "economicFactors" | "legislativeSupply"
+      | "unionsBanned"
+      | "unionEnforcementPosture"
+      | "economicFactors"
+      | "legislativeSupply"
+      | "marketPowerPressure"
     >[]
   >;
   regionalHistoryByCountry?: ReadonlyMap<string, StateApprovalHistory[]>;

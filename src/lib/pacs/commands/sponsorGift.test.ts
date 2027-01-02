@@ -8,9 +8,16 @@ vi.mock("@/lib/pacs/pricing", () => ({
   pacLocalPerAnchor: vi.fn(() => 1),
 }));
 vi.mock("@/lib/pacs/contributionLaws", () => ({ loadCountryPacContributionLaw: lawMock }));
+vi.mock("@/lib/db/sessionDb", () => ({
+  withSessionDb: (database: unknown, work: (tx: unknown) => Promise<unknown>) => work(database),
+  afterCommit: async () => undefined,
+  unboundDb: (database: unknown) => database,
+  boundSession: () => undefined,
+}));
+vi.mock("@/lib/api/withAtomicEconomicCommand", () => ({ fenceEconomicTurn: async () => null }));
 vi.mock("@/lib/treasury/emit", () => ({ emitTreasuryTransaction: vi.fn() }));
 
-import { givePartyFundsToPac, giveUnionFundsToPac } from "./sponsorGift";
+import { contributeSponsorFunds, givePartyFundsToPac, giveUnionFundsToPac } from "./sponsorGift";
 
 const party = {
   _id: new ObjectId(),
@@ -93,6 +100,31 @@ describe("sponsor gifts to a PAC", () => {
     expect(await readGroup()).toMatchObject({ treasury: 150 });
     expect(await memory.collection("unions").findOne({ _id: unionId })).toMatchObject({
       treasury: 200,
+    });
+  });
+
+  it("waits for a second officer when the party asks for two, and refuses outsiders", async () => {
+    seed({ kind: "party", sponsorPartyId: "7" });
+    await memory.collection("politicalParties").updateOne(
+      { _id: party._id },
+      {
+        $set: {
+          chairId: actor._id,
+          treasurerId: new ObjectId(),
+          transactionApprovalMode: "double",
+        },
+      }
+    );
+    const outsider = { _id: new ObjectId(), name: "Outsider" } as never;
+    await expect(contributeSponsorFunds(db, outsider, groupId, 100)).rejects.toThrow(/Only the/);
+    expect(await contributeSponsorFunds(db, actor as never, groupId, 100)).toEqual({
+      pending: true,
+    });
+    expect(await readGroup()).toMatchObject({ treasury: 50 });
+    expect(memory.collection("pendingTreasuryTransactions").docs[0]).toMatchObject({
+      type: "pac",
+      amount: 100,
+      targetGroupId: groupId,
     });
   });
 });

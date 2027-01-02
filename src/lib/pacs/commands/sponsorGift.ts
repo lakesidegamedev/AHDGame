@@ -1,5 +1,19 @@
 import { ObjectId, type Db } from "mongodb";
-import { badRequest, conflict, forbidden, notFound } from "@/lib/api/errors";
+import { ApiError, badRequest, conflict, forbidden, notFound } from "@/lib/api/errors";
+import { withSessionDb } from "@/lib/db/sessionDb";
+import { fenceEconomicTurn } from "@/lib/api/withAtomicEconomicCommand";
+import { getGameStateCore } from "@/lib/gameState";
+import { findPartyBySequentialId } from "@/lib/db/partyLookup";
+import { vacateBannedOfficerSeats } from "@/lib/parties/bannedOfficers";
+import {
+  isLeadershipElectionFreezeActive,
+  LEADERSHIP_FREEZE_MESSAGE,
+} from "@/lib/parties/leadershipElectionFreeze";
+import {
+  createPendingTransaction,
+  isPartyOfficer,
+  resolveTransactionApprovalMode,
+} from "@/lib/parties/pendingTreasuryTransactions";
 import type { Character } from "@/lib/db/types/character";
 import type { PoliticalGroup } from "@/lib/db/types/politicalGroup";
 import type { PoliticalParty } from "@/lib/db/types/party";
@@ -181,4 +195,66 @@ export async function giveUnionFundsToPac(
     turn,
     now
   );
+}
+
+/** A party officer or union leader funds the sponsor's own PAC. */
+export async function contributeSponsorFunds(
+  database: Db,
+  actor: Character,
+  groupId: ObjectId,
+  amount: number
+): Promise<{ pending: boolean }> {
+  return withSessionDb(database, async (db) => {
+    const refusal = await fenceEconomicTurn(db);
+    if (refusal) throw new ApiError(refusal.status, refusal.error);
+    const [group, state] = await Promise.all([
+      findPoliticalGroup(db, groupId),
+      getGameStateCore(db),
+    ]);
+    const turn = state?.currentTurn ?? 0;
+    if (group.kind === "union") {
+      await giveUnionFundsToPac(db, { group, amount, actor, turn });
+      return { pending: false };
+    }
+    if (group.kind !== "party" || !group.sponsorPartyId) {
+      throw forbidden("Only a party or union PAC has a sponsor to fund it.");
+    }
+    const party = await findPartyBySequentialId(db, group.sponsorPartyId, group.countryId);
+    await vacateBannedOfficerSeats(db, party);
+    if (!party || party.isDefunct) throw notFound("Party not found");
+    if (!isPartyOfficer(party, actor._id)) {
+      throw forbidden("Only the party chair, vice chair or treasurer can do this.");
+    }
+    if (await isLeadershipElectionFreezeActive(db, party, turn)) {
+      throw badRequest(LEADERSHIP_FREEZE_MESSAGE);
+    }
+    if (resolveTransactionApprovalMode(party) === "double") {
+      await checkSponsorGift(db, group, party._id, amount, turn);
+      if ((party.treasury ?? 0) < amount) {
+        throw badRequest("The party treasury cannot cover that gift.");
+      }
+      await createPendingTransaction(
+        db,
+        {
+          party,
+          proposerCharacterId: actor._id,
+          type: "pac",
+          mode: "double",
+          amount,
+          targetGroupId: group._id,
+        },
+        turn
+      );
+      return { pending: true };
+    }
+    await givePartyFundsToPac(db, {
+      party,
+      groupId: group._id,
+      amount,
+      actor,
+      turn,
+      preset: state?.preset,
+    });
+    return { pending: false };
+  });
 }

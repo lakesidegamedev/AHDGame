@@ -41,8 +41,7 @@ export async function crossBorderLendingRefusal(
 ): Promise<string | null> {
   if (!lenderCountryId || !borrowerCountryId || lenderCountryId === borrowerCountryId) return null;
   const blocked = (await loadFullEmbargoPairs(db, currentTurn)).some(
-    ({ countries }) =>
-      countries.includes(lenderCountryId) && countries.includes(borrowerCountryId)
+    ({ countries }) => countries.includes(lenderCountryId) && countries.includes(borrowerCountryId)
   );
   return blocked
     ? "Full sanctions between the bank's country and the borrower's country block new loans"

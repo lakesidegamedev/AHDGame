@@ -153,19 +153,6 @@ export const IMPLEMENTED_RESOLUTION_TYPES: OrganizationResolutionType[] = [
  */
 const BASELINE_POWERS: OrganizationResolutionType[] = ["set_dues", "suspend_member"];
 
-/**
- * An arms embargo is a sanctions resolution on weapons alone. Any org that can
- * sanction can pass one, and so can a diplomatic forum or a defence pact, which
- * have no wider trade powers.
- */
-export function canTableArmsEmbargo(category: OrganizationCategory): boolean {
-  return (
-    canTableResolutionType(category, "sanctions") ||
-    category === "political" ||
-    category === "security"
-  );
-}
-
 /** True if a category may table a resolution of this type AND its effect exists. */
 export function canTableResolutionType(
   category: OrganizationCategory,

@@ -74,7 +74,10 @@ export async function POST(request: Request) {
           currentTurn: gs?.currentTurn ?? 0,
         });
         if (!tabled.ok) return errorResponse(400, tabled.error);
-        return NextResponse.json({ ok: true, legislationId: tabled.legislationId }, { status: 201 });
+        return NextResponse.json(
+          { ok: true, legislationId: tabled.legislationId },
+          { status: 201 }
+        );
       });
     }
     const res = await enactOrgEnforcementAction(db, {

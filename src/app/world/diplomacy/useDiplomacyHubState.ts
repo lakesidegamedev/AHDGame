@@ -25,10 +25,7 @@ export const ULTIMATUM_CONSEQUENCE_OPTIONS = [
   "war_escalation_warning",
 ] as const;
 
-export const ORG_ACTION_OPTIONS = [
-  ...ORG_ACTION_KINDS,
-  ...ORG_VOTED_ACTION_KINDS,
-] as const;
+export const ORG_ACTION_OPTIONS = [...ORG_ACTION_KINDS, ...ORG_VOTED_ACTION_KINDS] as const;
 
 export interface DiplomacyHubState {
   data: DiplomacyHubSnapshot;
