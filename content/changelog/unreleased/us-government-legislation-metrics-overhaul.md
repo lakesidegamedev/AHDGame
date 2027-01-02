@@ -14,10 +14,12 @@ areas: [fullstack, engine]
 
 ## Standalone national tax suite and richer budgets
 
-- **Taxes separated from appropriations.** Excise, carbon, resource windfall,
-  digital services, stamp duty, bank levy, estate, wealth, and tiered capital
-  gains taxes are now enabled independently of appropriations and can be
-  proposed directly as standalone tax bills in Congress.
+- **Taxes separated from appropriations across all nations.** Excise, carbon,
+  resource windfall, digital services, stamp duty, bank levy, estate, wealth,
+  and tiered capital gains taxes are now enabled independently of
+  appropriations and can be proposed directly as standalone tax bills in every
+  national legislature (as well as inside omnibus appropriations bills when
+  appropriations are enabled).
 - **New US state revenue and expense streams.** States can now legislate state
   excise and fuel taxes, resource severance taxes, and state estate taxes, with
   state capital gains broken out separately. Modern worlds open all 50 states

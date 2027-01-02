@@ -165,6 +165,7 @@ const authorities: Record<USAppropriationId, readonly string[]> = {
   ],
   "energy-water": [
     "energy",
+    "scienceAndEnergy",
     "atomicEnergy",
     "waterDevelopment",
     "environment.energySecurity",
@@ -241,6 +242,7 @@ const authorities: Record<USAppropriationId, readonly string[]> = {
     "labor",
     "publicHealth",
     "welfare",
+    "incomeSecurity",
     "employment",
     "hospital",
     "economy.workerSecurity",
@@ -325,6 +327,7 @@ const authorities: Record<USAppropriationId, readonly string[]> = {
     "transportation",
     "infrastructure",
     "housing",
+    "housingAndAgriculture",
     "publicTransit",
     "highways",
     "publicHousing",

@@ -1,4 +1,6 @@
 import { isLegacyIncomeTax } from "@/lib/budget/incomeTaxCatalog";
+import { isUniversalTaxKey } from "@/lib/budget/rules/universalTaxes";
+import { resolveUniversalTaxesEnabled } from "@/lib/budget/taxSuiteFlag";
 import { loadEuroMonetaryUnion } from "@/lib/currency/euro/service";
 // src/lib/congress/billProposal.ts
 // Provision validation for bill proposals. Called by the congress/bills POST route.
@@ -854,6 +856,21 @@ export async function validateBillProvisions(
         ok: false,
         status: 400,
         error: "This legislation is not available in this era.",
+      };
+    }
+    const sliderTaxKey = lt.taxSlider?.taxType;
+    const legacyTaxKey = lt.taxRateChange?.taxType;
+    const isGatedUniversalTax =
+      (typeof sliderTaxKey === "string" && isUniversalTaxKey(sliderTaxKey)) ||
+      (typeof legacyTaxKey === "string" &&
+        isUniversalTaxKey(legacyTaxKey) &&
+        legacyTaxKey !== "exciseDuty" &&
+        legacyTaxKey !== "stampDuty");
+    if (isGatedUniversalTax && !(await resolveUniversalTaxesEnabled(db))) {
+      return {
+        ok: false,
+        status: 409,
+        error: "Universal tax suite bills are disabled in this world.",
       };
     }
     if (resetLegislationV2) {

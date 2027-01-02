@@ -13,6 +13,7 @@
 import { HOUSE_SIZE_LAW_ID } from "@/lib/countries/us/elections/rules/houseSize";
 import { successorTaxInstrumentIds } from "@/lib/resetLegislation/successorTaxTypes";
 import { BANKING_SEPARATION_ERA_ENTRIES } from "@/lib/seeds/shared/bankingSeparationLegislation";
+import { UNIVERSAL_TAX_ERA_ENTRIES } from "@/lib/seeds/shared/universalTaxLegislation";
 import { MECHANICAL_LEGISLATION_ERA_ENTRIES } from "@/lib/mechanicalLaws/legislation";
 import { SAVED_WORLD_LEGISLATION_ERA } from "./savedWorldLegislationEra";
 import {
@@ -27,6 +28,7 @@ import {
 
 export const LEGISLATION_ERA: Record<string, number | "always"> = {
   ...Object.fromEntries(successorTaxInstrumentIds.map((id) => [id, "always" as const])),
+  ...UNIVERSAL_TAX_ERA_ENTRIES,
   // ── Windowed (74) — numbers are the first fileable calendar year ──────────
   // US (8)
   // UK (6)

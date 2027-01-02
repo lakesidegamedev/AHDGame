@@ -170,13 +170,13 @@ export function StackBar({
         return (
           <div
             key={s.key}
-            className="flex h-full items-center justify-center overflow-hidden text-body-sm font-semibold text-primary-foreground transition-opacity hover:opacity-80"
+            className="flex h-full items-center justify-center overflow-hidden px-1.5 text-body-sm font-semibold text-primary-foreground transition-opacity hover:opacity-80"
             style={{ width: `${pct}%`, background: s.color }}
             title={`${s.label}: ${formatValue(s.value)} (${pct.toFixed(1)}%)`}
             onMouseEnter={() => onHover?.(s)}
             onMouseLeave={() => onHover?.(null)}
           >
-            {pct > 7 ? s.label : ""}
+            {pct >= 12 ? <span className="truncate whitespace-nowrap">{s.label}</span> : ""}
           </div>
         );
       })}

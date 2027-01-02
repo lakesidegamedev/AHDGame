@@ -57,6 +57,16 @@ export function ownedLegacyValues(
 
 /** Direct catalog-path -> political family bridge for v2 metrics whose path differs from legacy. */
 const V2_FAMILY_OVERRIDES: Readonly<Record<string, PoliticalMetricId>> = {
+  "education.learningAttainment": "education.standards",
+  "education.researchCapability": "education.research",
+  "healthcare.coverageRate": "health.universalCare",
+  "healthcare.treatmentWait": "health.systemEfficiency",
+  "healthcare.mentalHealthAccess": "health.outcomes",
+  "publicSafety.nonviolentCrimeRate": "order.safety",
+  "publicSafety.recidivismRate": "order.safety",
+  "environment.climateResilience": "environment.stewardship",
+  "governance.civilLiberties": "order.dueProcess",
+  "governance.militaryReadiness": "defense.armedForces",
   "security.energySecurity": "environment.energySecurity",
 };
 

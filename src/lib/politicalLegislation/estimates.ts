@@ -130,18 +130,21 @@ export async function attachPoliticalLegislationEstimates(
   includeLegacyExactTaxes = false
 ): Promise<Array<Record<string, unknown>>> {
   const cc = (country ?? "us").toLowerCase();
-  if (!NEW_GENERATION_COUNTRIES.has(cc) && !includeLegacyExactTaxes) return docs;
+  const hasTaxSlider = docs.some((d) => Boolean(d.taxSlider));
+  if (!NEW_GENERATION_COUNTRIES.has(cc) && !includeLegacyExactTaxes && !hasTaxSlider) return docs;
   const countryId = cc.toUpperCase() as LawCountryId;
-  const hasNewGeneration = docs.some((d) => isNewGenerationType(d));
+  const hasProgramV2 = docs.some((d) =>
+    Boolean(d.policyOptions?.some((o) => o.costModelV2 !== undefined))
+  );
   const hasLegacyExactTax =
     includeLegacyExactTaxes &&
     docs.some((doc) => {
       const type = doc;
       return !type.taxSlider && Boolean(type.taxRateChange) && Boolean(type.policyOptions?.length);
     });
-  if (!hasNewGeneration && !hasLegacyExactTax) return docs;
+  if (!hasTaxSlider && !hasProgramV2 && !hasLegacyExactTax) return docs;
 
-  const base: FiscalBase | null = hasNewGeneration
+  const base: FiscalBase | null = hasProgramV2
     ? regionId
       ? await regionFiscalBase(db, regionId)
       : await countryFiscalBase(db, countryId)

@@ -66,6 +66,7 @@ const benefitCategories = new Set([
   "socialSecurity",
   "pensions",
   "welfare",
+  "incomeSecurity",
   "unemployment",
   "publicAssistance",
   "cashAssistance",

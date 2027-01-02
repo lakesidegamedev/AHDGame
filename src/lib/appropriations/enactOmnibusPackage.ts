@@ -2,6 +2,8 @@ import { ObjectId, type AnyBulkWriteOperation, type Db, type Document } from "mo
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
 import { calculateFederalRevenue, normalizeFederalTaxRates } from "@/lib/budget/revenue";
 import { aggregateIncomeTaxRate } from "@/lib/budget/rules/incomeTaxTiers";
+import { isUniversalTaxKey } from "@/lib/budget/rules/universalTaxes";
+import { resolveUniversalTaxesEnabled } from "@/lib/budget/taxSuiteFlag";
 import { syncFederalBudgetSpending } from "@/lib/budget/spending";
 import type { CountryId } from "@/lib/constants/countries";
 import { getNationalDocId } from "@/lib/constants/nationalScope";
@@ -256,6 +258,7 @@ export async function enactOmnibusReconciliationPackage(
 
   // 5. Apply federal tax rate updates and recalculate revenue + surplus immediately.
   if (hasTaxes) {
+    const universalActive = await resolveUniversalTaxesEnabled(db);
     const budget = await federalBudgetCollection(db).findOne(
       { _id: budgetId },
       { projection: { taxRates: 1, incomeTaxShares: 1, "spending.total": 1 } }
@@ -266,6 +269,14 @@ export async function enactOmnibusReconciliationPackage(
         const nextRates: FederalTaxRates = { ...normalized };
         let touchedTieredCg = false;
         for (const change of plan.taxChanges!) {
+          if (
+            !universalActive &&
+            isUniversalTaxKey(change.taxType) &&
+            change.taxType !== "exciseDuty" &&
+            change.taxType !== "stampDuty"
+          ) {
+            continue;
+          }
           const clamped = Math.max(0, Math.min(100, change.rate));
           nextRates[change.taxType] = clamped;
           if (

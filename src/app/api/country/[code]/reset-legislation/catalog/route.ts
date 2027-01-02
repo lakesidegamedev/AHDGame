@@ -3,7 +3,6 @@ import { z } from "zod";
 import { requireAuth } from "@/lib/api/requireAuth";
 import { handleRouteError, errorResponse } from "@/lib/api/errors";
 import { getDb } from "@/lib/mongodb";
-import type { GameState } from "@/lib/db/types/gameState";
 import { RESET_V2_READY } from "@/lib/resetVersions/availability";
 import { isResetV2Country, resetSystemVersionsForCountry } from "@/lib/resetVersions/rules";
 import type { ResetCountry } from "@/lib/resetLegislation/fundingOwner";
@@ -20,6 +19,8 @@ import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { federalBudgetCollection } from "@/lib/db/repositories/federalBudget";
 import { legislationTypesCollection } from "@/lib/db/repositories/legislationTypes";
 import { getNationalBudgetId } from "@/lib/bonds/sovereign";
+import { isUniversalTaxKey } from "@/lib/budget/rules/universalTaxes";
+import { resolveUniversalTaxesFromGameState } from "@/lib/budget/taxSuiteFlag";
 import type { CountryId } from "@/lib/constants/countries";
 
 const querySchema = z
@@ -59,6 +60,7 @@ export async function GET(request: Request, context: { params: Promise<{ code: s
           metricsSystemVersion: 1,
           legislationSystemVersion: 1,
           resetVersionSeeds: 1,
+          universalTaxesEnabled: 1,
         },
       }
     );
@@ -79,7 +81,10 @@ export async function GET(request: Request, context: { params: Promise<{ code: s
       ...(parsed.data.regionId ? { regionId: parsed.data.regionId } : {}),
     });
     const usedMetricIds = new Set(families.flatMap((family) => family.primaryMetricIds));
-    const catalogTaxes = resetTaxesFor(country as ResetCountry, scope);
+    const universalTaxesActive = resolveUniversalTaxesFromGameState(gameState);
+    const catalogTaxes = resetTaxesFor(country as ResetCountry, scope).filter(
+      (tax) => universalTaxesActive || scope !== "national" || !isUniversalTaxKey(tax.taxType)
+    );
     const [presentTaxTypes, nationalBudget] = await Promise.all([
       legislationTypesCollection(db)
         .find({ _id: { $in: resetTaxBaseTypeIds(catalogTaxes) } }, { projection: { _id: 1 } })

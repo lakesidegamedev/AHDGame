@@ -1,4 +1,6 @@
 import { isLegacyIncomeTax } from "@/lib/budget/incomeTaxCatalog";
+import { isUniversalTaxKey } from "@/lib/budget/rules/universalTaxes";
+import { resolveUniversalTaxesEnabled } from "@/lib/budget/taxSuiteFlag";
 import { NextResponse } from "next/server";
 import { unstable_cache } from "next/cache";
 import { handleRouteError } from "@/lib/api/errors";
@@ -205,13 +207,32 @@ export async function GET(request: Request) {
       ? gated
       : gated.filter((type) => String(type._id) !== "us_media_communications");
 
+    const isGatedUniversalTax = (type: Record<string, unknown>): boolean => {
+      const sliderTax = (type.taxSlider as { taxType?: string } | undefined)?.taxType;
+      if (typeof sliderTax === "string" && isUniversalTaxKey(sliderTax)) return true;
+      const legacyTax = (type.taxRateChange as { taxType?: string } | undefined)?.taxType;
+      return (
+        typeof legacyTax === "string" &&
+        isUniversalTaxKey(legacyTax) &&
+        legacyTax !== "exciseDuty" &&
+        legacyTax !== "stampDuty"
+      );
+    };
+    const hasUniversalTaxType = mediaGated.some(isGatedUniversalTax);
+    const universalTaxesActive = hasUniversalTaxType
+      ? await resolveUniversalTaxesEnabled(db)
+      : true;
+    const taxGated = universalTaxesActive
+      ? mediaGated
+      : mediaGated.filter((type) => !isGatedUniversalTax(type));
+
     // Political-legislation v2 (spec §8): attach live fiscal estimates for
     // new-generation types. MUST run OUTSIDE the cached fetch — estimates
     // depend on live GDP/population/taxRates. `regionId` prices at regional
     // scope for regional proposals; otherwise the national rollup.
     const withEstimates = await attachPoliticalLegislationEstimates(
       db,
-      mediaGated,
+      taxGated,
       country,
       searchParams.get("regionId"),
       incomeBandIndexByCountry,

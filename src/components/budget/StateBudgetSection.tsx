@@ -132,7 +132,7 @@ export function StateBudgetSection({ stateId, countryId, regionCode }: StateBudg
         />
         <BudgetSummaryCard
           label="Cash balance"
-          value={budget.balance}
+          value={Number.isFinite(budget.balance) ? budget.balance : 0}
           currencyCode={derivedCurrencyCode}
           countryId={countryId}
         />

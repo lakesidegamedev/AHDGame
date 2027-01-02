@@ -26,8 +26,8 @@ describe("every law level proves its effect", () => {
   );
 
   it.each([
-    ["five-choice families", families, knownGaps.families],
-    ["0 to 4 law book", lawBook, knownGaps.lawBook],
+    ["five-choice families", families, knownGaps.families as readonly string[]],
+    ["0 to 4 law book", lawBook, knownGaps.lawBook as readonly string[]],
   ])("adds no unproven level to the %s", (_name, found, known) => {
     expect(
       found.filter((step) => !known.includes(step)),
@@ -36,8 +36,8 @@ describe("every law level proves its effect", () => {
   });
 
   it.each([
-    ["five-choice families", families, knownGaps.families],
-    ["0 to 4 law book", lawBook, knownGaps.lawBook],
+    ["five-choice families", families, knownGaps.families as readonly string[]],
+    ["0 to 4 law book", lawBook, knownGaps.lawBook as readonly string[]],
   ])("drops repaired levels of the %s from the known gaps", (_name, found, known) => {
     expect(
       known.filter((step) => !found.includes(step)),

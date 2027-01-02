@@ -196,27 +196,41 @@ nationalTaxes.push({
   overseeingSeatId: treasurySeat.IE,
 });
 
-const usUniversalFederalTaxes: ReadonlyArray<[string, string, ResetTaxType, string]> = [
-  ["T10", "Excise tax", "exciseDuty", "us.tax.exciseDuty"],
-  ["T11", "Carbon tax", "carbonTax", "us.tax.carbonTax"],
-  ["T12", "Resource and windfall tax", "resourceWindfallTax", "us.tax.resourceWindfallTax"],
-  ["T13", "Digital services tax", "digitalServicesTax", "us.tax.digitalServicesTax"],
-  ["T14", "Financial transaction and stamp duty", "stampDuty", "us.tax.stampDuty"],
-  ["T15", "Bank sector levy", "bankLevy", "us.tax.bankLevy"],
-  ["T16", "Estate and inheritance tax", "estateTax", "us.tax.estateTax"],
-  ["T17", "Net wealth tax", "wealthTax", "us.tax.wealthTax"],
+const ALL_RESET_COUNTRIES: readonly ResetCountry[] = ["US", "UK", "JP", "IE", "CA", "SCO", "WAL"];
+
+const universalFederalTaxes: ReadonlyArray<[string, string, ResetTaxType]> = [
+  ["T10", "Excise tax", "exciseDuty"],
+  ["T11", "Carbon tax", "carbonTax"],
+  ["T12", "Resource and windfall tax", "resourceWindfallTax"],
+  ["T13", "Digital services tax", "digitalServicesTax"],
+  ["T14", "Financial transaction and stamp duty", "stampDuty"],
+  ["T15", "Bank sector levy", "bankLevy"],
+  ["T16", "Estate and inheritance tax", "estateTax"],
+  ["T17", "Net wealth tax", "wealthTax"],
 ];
 
+const RESET_TAX_SCOPE_PREFIX: Record<ResetCountry, string> = {
+  US: "us",
+  UK: "uk",
+  JP: "jp",
+  IE: "ie",
+  CA: "ca",
+  SCO: "sco",
+  WAL: "wls",
+};
+
 nationalTaxes.push(
-  ...usUniversalFederalTaxes.map(([id, title, taxType, existingLegislationTypeId]) => ({
-    id,
-    title,
-    taxType,
-    country: "US" as const,
-    scope: "national" as const,
-    existingLegislationTypeId,
-    overseeingSeatId: treasurySeat.US,
-  }))
+  ...ALL_RESET_COUNTRIES.flatMap((country) =>
+    universalFederalTaxes.map(([id, title, taxType]) => ({
+      id,
+      title,
+      taxType,
+      country,
+      scope: "national" as const,
+      existingLegislationTypeId: `${RESET_TAX_SCOPE_PREFIX[country]}.tax.${taxType}`,
+      overseeingSeatId: treasurySeat[country],
+    }))
+  )
 );
 
 const regionalTaxes: ResetTaxDefinition[] = [

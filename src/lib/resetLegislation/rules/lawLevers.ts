@@ -112,6 +112,11 @@ export const LAW_LEVER_RULES: Readonly<Record<string, LawLeverRule>> = {
     levels: [-6, -3, 0, 3, 6],
     basis: "points-from-opening",
   },
+  L54: {
+    lever: "exportFreight",
+    levels: [0.92, 0.96, 1, 1.04, 1.08],
+    basis: "ratio-to-opening",
+  },
   L56: {
     lever: "exportFreight",
     levels: [1.1, 1.05, 1, 0.9, 0.8],
