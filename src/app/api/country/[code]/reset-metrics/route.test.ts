@@ -169,8 +169,9 @@ describe("v2 metrics API", () => {
     const second = {
       ...program,
       _id: "other",
-      familyId: "",
-      primaryMetricEffects: [{ metricId: "26", favorableNormalizedPoints: lawStrength("") }],
+      // A family no longer in the catalog keeps the strength stored on its program.
+      familyId: "retired-family",
+      primaryMetricEffects: [{ metricId: "26", favorableNormalizedPoints: -0.2 }],
     };
     db.collection("resetLawPrograms").find.mockReturnValue({
       toArray: vi.fn().mockResolvedValue([program, second]),
@@ -187,7 +188,7 @@ describe("v2 metrics API", () => {
     program.effectiveTurn = 11;
     second.effectiveTurn = 2;
     const transit = await read();
-    expect(transit.favorableNormalizedPoints).toBe(lawStrength(""));
+    expect(transit.favorableNormalizedPoints).toBe(-0.2);
     expect(roads.favorableNormalizedPoints + transit.favorableNormalizedPoints).toBeCloseTo(
       effect.favorableNormalizedPoints
     );
