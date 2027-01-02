@@ -1,3 +1,5 @@
+import { nonNegative, priceVolumes } from "./priceVolumes";
+import { collectTrackedBookKeys } from "./trackedBookKeys";
 import {
   indexReplayContracts,
   indexReplayOffers,
@@ -334,6 +336,36 @@ export function forEachProducerTradeFlowIndexed(
     ? new Set(receipt.pairRestrictionExemptCommodities)
     : null;
 
+  // Books that contain at least one order or spill fill for a tracked buyer.
+  // Untracked books cannot affect tracked buyers' stock or pools, so offer
+  // indexing and fill replay skip them entirely.
+  const restrictBooksToBuyers = buyerAccountIds !== undefined && accountId === undefined;
+  const selectedBuyers = buyerAccountIds
+    ? Uint8Array.from(accountIdxById.keys(), (id) => Number(buyerAccountIds.has(id)))
+    : undefined;
+  const orderIndices = binary ? rustBinaryReceiptOrderIndices.get(fills) : undefined;
+  const resolveBinaryOrderIndex = (rawSlot: number): number => {
+    const mapped = orderIndices ? orderIndices[rawSlot]! : rawSlot;
+    if (!(mapped < orderCount)) {
+      throw new Error(`Missing producer trade order for fill slot ${rawSlot}`);
+    }
+    return mapped;
+  };
+  const fillCount = binary ? binary.fillsF64.length / 3 : fills.length;
+  const trackedBookKeys = restrictBooksToBuyers
+    ? collectTrackedBookKeys({
+        orders: ordersArr,
+        orderAccountIdx,
+        selectedBuyers: selectedBuyers!,
+        binary,
+        fills,
+        orderIdxById,
+        fillCount,
+        resolveBinaryOrderIndex,
+      })
+    : undefined;
+  if (trackedBookKeys && trackedBookKeys.size === 0) return;
+
   // Assign integer IDs to books and price pools so the hot fill loop uses flat typed arrays.
   const poolsByBook: Map<number, number>[] = [];
   const bookIdByKey = new Map<string, number>();
@@ -347,6 +379,11 @@ export function forEachProducerTradeFlowIndexed(
     const offer = offers[i]!;
     offerIdxById.set(offer.id, i);
     offerAccountIdx[i] = internAccount(offer.accountId);
+    const bKey = `${offer.commodity}\0${offer.book}`;
+    if (trackedBookKeys && !trackedBookKeys.has(bKey)) {
+      offerBookId[i] = -1;
+      continue;
+    }
     const openUnits = Math.min(offer.units, offer.deliverableUnits ?? offer.units);
     if (!Number.isFinite(openUnits) || openUnits < 0)
       throw new Error("Invalid producer supply opening");
@@ -355,7 +392,6 @@ export function forEachProducerTradeFlowIndexed(
     if (country === undefined) countryIndex.set(offer.countryId, (country = countryIndex.size));
     offerCountries[i] = country;
 
-    const bKey = `${offer.commodity}\0${offer.book}`;
     let bId = bookIdByKey.get(bKey);
     if (bId === undefined) {
       bId = bookOfferIdxs.length;
@@ -461,9 +497,6 @@ export function forEachProducerTradeFlowIndexed(
 
   const filterAccountIdx = accountId != null ? (accountIdxById.get(accountId) ?? -2) : -1;
   const orderBookIdArr = new Int32Array(orderCount);
-  const selectedBuyers = buyerAccountIds
-    ? Uint8Array.from(accountIdxById.keys(), (id) => Number(buyerAccountIds.has(id)))
-    : undefined;
   // Many orders share one commodity and book. Resolve the original
   // composite key once per pair, including missing books.
   const bookIds = new Map<string, Map<string, number>>();
@@ -536,15 +569,6 @@ export function forEachProducerTradeFlowIndexed(
   const namedOfferCache = new Map<readonly string[], NamedOffers>();
   const namedBySlot = new Array<NamedOffers>(binary?.supSetTable.length ?? 0);
 
-  const orderIndices = binary ? rustBinaryReceiptOrderIndices.get(fills) : undefined;
-  const resolveBinaryOrderIndex = (rawSlot: number): number => {
-    const mapped = orderIndices ? orderIndices[rawSlot]! : rawSlot;
-    if (!(mapped < orderCount)) {
-      throw new Error(`Missing producer trade order for fill slot ${rawSlot}`);
-    }
-    return mapped;
-  };
-  const fillCount = binary ? binary.fillsF64.length / 3 : fills.length;
   if (binary) indexPooledFills(binary, orderIndices, orderBookIdArr, poolsByBook, lastPooledFill);
   const supSetTouchesContractBook =
     contractBookIds && binary
@@ -581,6 +605,7 @@ export function forEachProducerTradeFlowIndexed(
       const words = binary.fillsU32;
       const flags = words[u + 1];
       ordIdx = resolveBinaryOrderIndex(words[u]!);
+      if (trackedBookKeys && words[u + 5] === 0xffffffff && orderBookIdArr[ordIdx]! < 0) continue;
       const units = binary.fillsF64[f + 1];
       const rawReserved = binary.fillsF64[f + 2];
       reserved = Number.isNaN(rawReserved) ? units : rawReserved;
@@ -619,14 +644,15 @@ export function forEachProducerTradeFlowIndexed(
       share = reserved > 0 ? fill.units / reserved : 0;
 
       if (fill.grid) {
+        const ordIdx = orderIdxById.get(fill.orderId);
+        const orderBookId = ordIdx !== undefined ? orderBookIdArr[ordIdx]! : -1;
+        if (trackedBookKeys && orderBookId < 0) continue;
         const oIdx = offerIdxById.get(fill.grid.offerId);
         if (contractBookIds && oIdx !== undefined && !contractBookIds.has(offerBookId[oIdx]!))
           continue;
         const offer = oIdx !== undefined ? offers[oIdx]! : undefined;
-        const ordIdx = orderIdxById.get(fill.orderId);
         if (ordIdx !== undefined) loadOrderMasks(ordIdx);
         const order = ordIdx !== undefined ? ordersArr[ordIdx]! : undefined;
-        const orderBookId = ordIdx !== undefined ? orderBookIdArr[ordIdx]! : -1;
         if (
           !offer ||
           !order ||
@@ -1239,10 +1265,7 @@ function* replayTrades(
 /** Map key equality, which the price buckets use. */
 const sameValueZero = (a: number, b: number) => a === b || (a !== a && b !== b);
 
-export function nonNegative(value: number, label: string): number {
-  if (!Number.isFinite(value) || value < 0) throw new Error(`Invalid ${label}`);
-  return value;
-}
+export { nonNegative };
 
 export const compareId = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -1250,39 +1273,6 @@ export type ProducerQuotePolicy =
   | { kind: "manual"; unitPrice: number }
   | { kind: "costPlus"; markup: number }
   | { kind: "automatic"; targetMarkup: number };
-
-export /** Price levels let every candidate use cumulative volumes instead of rescanning the book. */
-function priceVolumes(rows: readonly { price: number; units: number }[], alreadySorted = false) {
-  const levels = new Map<number, number>();
-  for (const row of rows) {
-    const price = nonNegative(row.price, "price level");
-    levels.set(
-      price,
-      nonNegative((levels.get(price) ?? 0) + nonNegative(row.units, "level units"), "level volume")
-    );
-  }
-  const prices = [...levels.keys()];
-  if (!alreadySorted) prices.sort((a, b) => a - b);
-  const before = Array<number>(prices.length + 1).fill(0);
-  const after = Array<number>(prices.length + 1).fill(0);
-  for (let i = 0; i < prices.length; i++)
-    before[i + 1] = nonNegative(before[i] + levels.get(prices[i])!, "cumulative volume");
-  for (let i = prices.length - 1; i >= 0; i--)
-    after[i] = nonNegative(after[i + 1] + levels.get(prices[i])!, "cumulative volume");
-  return {
-    prices,
-    at: (price: number) => {
-      let low = 0,
-        high = prices.length;
-      while (low < high) {
-        const mid = (low + high) >>> 1;
-        if (prices[mid] < price) low = mid + 1;
-        else high = mid;
-      }
-      return { cheaper: before[low], tied: levels.get(price) ?? 0, atOrAbove: after[low] };
-    },
-  };
-}
 
 /** Quote policy selects an asking price only; all policies settle identically. */
 /** Share of the best expected profit a buyer tie-break may give up for more reachable demand. */

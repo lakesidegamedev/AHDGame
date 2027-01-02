@@ -494,6 +494,7 @@ async function settleCorporationTurnPayoutsWork(
               now,
               thresholds,
               pendingProjectionsResumed: supplyProjectionsResumed,
+              defer: deferAfterTurn,
             });
             supplyStep.mark("supply.settlement");
             freshSettledPremiums = settled.settledPremiums;
@@ -1187,7 +1188,11 @@ async function settleCorporationTurnPayoutsWork(
         "refuse",
         async () => {
           const due = await resolveDueMergerReviews(db, turn);
-          const fines = await fineOverdueDivestitures(db, turn);
+          const fines = await fineOverdueDivestitures(db, turn, {
+            stateCountryMap: lookups.stateCountryMap,
+            exchangeRatesByCurrency: lookups.exchangeRatesByCurrency,
+            corpById: lookups.corpById,
+          });
           const compliance = await processAntitrustCompliance(db, lookups, turn);
           return {
             resolved: due.resolved,

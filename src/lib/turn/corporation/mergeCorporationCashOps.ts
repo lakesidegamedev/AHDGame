@@ -74,15 +74,74 @@ function mergeableUpdate(op: AnyOp): Update | null {
   return update;
 }
 
+type FieldWrite = { operator: string; value: unknown };
+type FieldWrites = Map<string, FieldWrite>;
+
+function isObjectIdLike(
+  value: object
+): value is { _bsontype: "ObjectId"; equals(other: unknown): boolean } {
+  return (
+    "_bsontype" in value &&
+    (value as { _bsontype?: unknown })._bsontype === "ObjectId" &&
+    typeof (value as { equals?: unknown }).equals === "function"
+  );
+}
+
+function hasCustomToJson(value: object): boolean {
+  return "toJSON" in value && typeof (value as { toJSON?: unknown }).toJSON === "function";
+}
+
 function sameValue(left: unknown, right: unknown): boolean {
   if (left === right) return true;
-  if (left instanceof Date && right instanceof Date) return left.getTime() === right.getTime();
-  return JSON.stringify(left) === JSON.stringify(right);
+  if (left === null || right === null) return false;
+  if (typeof left !== "object" || typeof right !== "object") return false;
+  if (left instanceof Date && right instanceof Date) {
+    const lt = left.getTime();
+    const rt = right.getTime();
+    return lt === rt || (Number.isNaN(lt) && Number.isNaN(rt));
+  }
+  if (isObjectIdLike(left) && isObjectIdLike(right)) {
+    return left.equals(right);
+  }
+  if (Array.isArray(left) || Array.isArray(right)) {
+    if (!Array.isArray(left) || !Array.isArray(right)) return false;
+    if (left.length !== right.length) return false;
+    for (let i = 0; i < left.length; i++) {
+      if (!sameValue(left[i], right[i])) return false;
+    }
+    return true;
+  }
+  if (hasCustomToJson(left) || hasCustomToJson(right)) {
+    return JSON.stringify(left) === JSON.stringify(right);
+  }
+  const leftProto = Object.getPrototypeOf(left);
+  const rightProto = Object.getPrototypeOf(right);
+  if (
+    (leftProto !== Object.prototype && leftProto !== null) ||
+    (rightProto !== Object.prototype && rightProto !== null)
+  ) {
+    return JSON.stringify(left) === JSON.stringify(right);
+  }
+  const leftObj = left as Record<string, unknown>;
+  const rightObj = right as Record<string, unknown>;
+  const leftKeys = Object.keys(leftObj);
+  const rightKeys = Object.keys(rightObj);
+  if (leftKeys.length !== rightKeys.length) return false;
+  for (let i = 0; i < leftKeys.length; i++) {
+    const key = leftKeys[i]!;
+    if (!Object.prototype.hasOwnProperty.call(rightObj, key)) return false;
+    if (!sameValue(leftObj[key], rightObj[key])) return false;
+  }
+  return true;
+}
+
+function comparePaths(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0;
 }
 
 /** Field -> operator kind and value, for conflict checks against guarded ops. */
-function fieldWrites(update: Update): Map<string, { operator: string; value: unknown }> {
-  const fields = new Map<string, { operator: string; value: unknown }>();
+function fieldWrites(update: Update): FieldWrites {
+  const fields: FieldWrites = new Map();
   for (const [operator, payload] of Object.entries(update)) {
     if (!isPlainObject(payload)) continue;
     for (const [field, value] of Object.entries(payload)) fields.set(field, { operator, value });
@@ -90,9 +149,16 @@ function fieldWrites(update: Update): Map<string, { operator: string; value: unk
   return fields;
 }
 
-/** Two update paths touch the same value: equal, or one is a prefix of the other. */
-function pathsOverlap(left: string, right: string): boolean {
-  return left === right || left.startsWith(`${right}.`) || right.startsWith(`${left}.`);
+/** First index in sorted `paths` whose string is `>= target`. */
+function lowerBound(paths: readonly string[], target: string): number {
+  let lo = 0;
+  let hi = paths.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (paths[mid]! < target) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
 }
 
 /**
@@ -104,10 +170,24 @@ function hasInternalConflict(update: Update): boolean {
   const paths: string[] = [];
   for (const payload of Object.values(update)) {
     if (!isPlainObject(payload)) continue;
-    paths.push(...Object.keys(payload));
+    for (const key of Object.keys(payload)) paths.push(key);
   }
-  for (let i = 0; i < paths.length; i++)
-    for (let j = i + 1; j < paths.length; j++) if (pathsOverlap(paths[i], paths[j])) return true;
+  if (paths.length < 2) return false;
+  paths.sort(comparePaths);
+  // Keep every active prefix on the stack: in code-unit order '-' (45) < '.' (46),
+  // so ["a", "a-b", "a.c"] separates "a" and "a.c" across an unrelated neighbor.
+  const stack: string[] = [paths[0]!];
+  for (let i = 1; i < paths.length; i++) {
+    const path = paths[i]!;
+    while (stack.length > 0 && !path.startsWith(stack[stack.length - 1]!)) {
+      stack.pop();
+    }
+    if (stack.length > 0) {
+      const top = stack[stack.length - 1]!;
+      if (path.length === top.length || path.charCodeAt(top.length) === 46) return true;
+    }
+    stack.push(path);
+  }
   return false;
 }
 
@@ -115,12 +195,22 @@ function hasInternalConflict(update: Update): boolean {
  * True when a merged op and any guarded op on the same document write the same
  * field in a way whose order matters.
  */
-function conflictsWithGuarded(merged: Update, guarded: readonly Update[]): boolean {
+function conflictsWithGuarded(merged: Update, guarded: readonly FieldWrites[]): boolean {
+  if (guarded.length === 0) return false;
   const mergedFields = fieldWrites(merged);
-  for (const update of guarded) {
-    for (const [field, write] of fieldWrites(update)) {
-      for (const other of mergedFields.keys())
-        if (other !== field && pathsOverlap(other, field)) return true;
+  const mergedPaths = [...mergedFields.keys()].sort(comparePaths);
+  for (let g = 0; g < guarded.length; g++) {
+    for (const [field, write] of guarded[g]!) {
+      let dot = field.indexOf(".");
+      while (dot !== -1) {
+        if (mergedFields.has(field.slice(0, dot))) return true;
+        dot = field.indexOf(".", dot + 1);
+      }
+      const descendantPrefix = `${field}.`;
+      const descIdx = lowerBound(mergedPaths, descendantPrefix);
+      if (descIdx < mergedPaths.length && mergedPaths[descIdx]!.startsWith(descendantPrefix)) {
+        return true;
+      }
       const ours = mergedFields.get(field);
       if (!ours) continue;
       const bothIncrement = ours.operator === "$inc" && write.operator === "$inc";
@@ -201,7 +291,7 @@ function stateToUpdate(state: MergeState): Update {
  */
 export function mergeCorporationCashOps<Op extends object>(operations: readonly Op[]): Op[] {
   const candidates = new Map<string, number[]>();
-  const guardedById = new Map<string, Update[]>();
+  const guardedById = new Map<string, FieldWrites[]>();
   const unbatchable = new Set<string>();
   for (let index = 0; index < operations.length; index++) {
     const op = operations[index] as AnyOp;
@@ -219,9 +309,10 @@ export function mergeCorporationCashOps<Op extends object>(operations: readonly 
     // replacement update also makes the whole document unsafe to merge, since
     // its effect cannot be reasoned about field by field.
     if (update) {
+      const writes = fieldWrites(update);
       const list = guardedById.get(key);
-      if (list) list.push(update);
-      else guardedById.set(key, [update]);
+      if (list) list.push(writes);
+      else guardedById.set(key, [writes]);
     } else {
       unbatchable.add(key);
     }

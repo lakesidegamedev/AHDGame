@@ -391,3 +391,209 @@ it.each([{ path: "batch" }, { path: "per-loan" }])(
     expect(loanAfter?.status).toBe("repaid");
   }
 );
+
+it("truncates sub-grid interest when principal is zero or interest is below the grid", () => {
+  const instalment = npcBulkInstalment({
+    outstanding: 0.004,
+    ratePercent: 1200,
+    defaultRatePercent: 0,
+    currency: "USD",
+    householdPool: 100,
+    cashUnit: 0,
+  });
+  expect(instalment.principal).toBe(0);
+  expect(instalment.interest).toBe(0);
+  expect(instalment.collected).toBe(0);
+
+  const subGridInterest = npcBulkInstalment({
+    outstanding: 100,
+    ratePercent: 0.01,
+    defaultRatePercent: 0,
+    currency: "USD",
+    householdPool: 100,
+    cashUnit: 0,
+  });
+  expect(subGridInterest.interest).toBe(0);
+});
+
+it("grid-aligns Treasury backstop splits on dead-bank household batches while conserving total credit", async () => {
+  const db = createInMemoryDb();
+  const bankId = new ObjectId();
+  const loanId = new ObjectId();
+  const openingPool = 12_383_351_315_659.174;
+  const openingFund = 73_665_598_651_915.27;
+  const openingTreasury = 10_000_000_000_000;
+  const outstanding = 59_546_669.20188884;
+  db.seed("corporations", [
+    {
+      _id: bankId,
+      name: "Dead bank",
+      countryId: "US",
+      bankCharter: {
+        type: "retail",
+        status: "failed",
+        currency: "USD",
+        charteredTurn: 758,
+        cashReserves: 0,
+        depositorsResolvedTurn: 1000,
+      },
+    },
+  ]);
+  db.seed("centralBanks", [{ _id: "US", externalBroadMoney: openingPool }]);
+  db.seed("depositInsuranceFunds", [
+    {
+      _id: "USD",
+      balance: openingFund,
+      treasuryBackstopLifetime: 100.37,
+      treasuryBackstopRepaidLifetime: 0,
+    },
+  ]);
+  const { processDeadBankLoans } = await import("@/lib/banking/deadBankLoans");
+  const { getNationalBudgetId } = await import("@/lib/bonds/sovereign");
+  const budgetId = getNationalBudgetId("US");
+  db.seed("federalBudget", [{ _id: budgetId, countryId: "US", treasuryBalance: openingTreasury }]);
+  db.seed("bankLoans", [
+    {
+      _id: loanId,
+      bankCorporationId: bankId,
+      charteredTurn: 758,
+      borrowerType: "npcBulk",
+      currency: "USD",
+      principal: 294_243_400.9286813,
+      outstanding,
+      ratePercent: 7.75,
+      originatedTurn: 759,
+      status: "current",
+      lastProcessedTurn: 1051,
+    },
+  ]);
+
+  const summary = await processDeadBankLoans(db as unknown as Db, 1052, async () => {
+    throw new Error("Expected batch path");
+  });
+  expect(summary.loansServiced).toBe(1);
+
+  const poolAfter = Number(
+    (await db.collection("centralBanks").findOne({ _id: "US" }))?.externalBroadMoney
+  );
+  const fundAfter = Number(
+    (await db.collection("depositInsuranceFunds").findOne({ _id: "USD" }))?.balance
+  );
+  const treasuryAfter = Number(
+    (await db.collection("federalBudget").findOne({ _id: budgetId }))?.treasuryBalance
+  );
+  const poolDebit = openingPool - poolAfter;
+  const fundCredit = fundAfter - openingFund;
+  const treasuryCredit = treasuryAfter - openingTreasury;
+  expect(poolDebit).toBeGreaterThan(0);
+  expect(treasuryCredit).toBeGreaterThan(0);
+  expect(treasuryCredit).toBeLessThanOrEqual(100.37);
+  expect(cashDeltaIsRepresented(openingTreasury, treasuryCredit)).toBe(true);
+  expect(cashDeltaIsRepresented(openingFund, fundCredit)).toBe(true);
+  expect(fundCredit + treasuryCredit).toBe(poolDebit);
+});
+
+it("batches multi-currency NPC household waves per currency so one guard miss does not block another", async () => {
+  const { db, memory } = createTransactionalMemoryDb();
+  const usdBankId = new ObjectId();
+  const eurBankId = new ObjectId();
+  const makeState = (cbDocId: string, externalBroadMoney: number, totalLoans: number) => ({
+    cashReserves: 2_500_000,
+    totalLoans,
+    cbDocId,
+    cb: { externalBroadMoney },
+    bankName: "Test bank",
+    primeRatePercent: 4,
+    loanFundingCapacity: 0,
+    requiredReserves: 0,
+  });
+  memory.seed("centralBanks", [
+    { _id: "US", externalBroadMoney: 800_000 },
+    { _id: "EU", externalBroadMoney: 800_000 },
+  ]);
+  memory.seed("corporations", [
+    {
+      _id: usdBankId,
+      bankCharter: {
+        status: "active",
+        currency: "USD",
+        charteredTurn: 1,
+        cashReserves: 2_500_000,
+        totalLoans: 60_000_001,
+      },
+    },
+    {
+      _id: eurBankId,
+      bankCharter: {
+        status: "active",
+        currency: "EUR",
+        charteredTurn: 1,
+        cashReserves: 2_500_000,
+        // Deliberate mismatch against stale request state to force EUR guard miss.
+        totalLoans: 50_000_000,
+      },
+    },
+  ]);
+  memory.seed("bankLoans", [
+    {
+      _id: new ObjectId(),
+      bankCorporationId: usdBankId,
+      charteredTurn: 1,
+      borrowerType: "npcBulk",
+      currency: "USD",
+      principal: 60_000_001,
+      outstanding: 60_000_001,
+      ratePercent: 4,
+      status: "current",
+    },
+    {
+      _id: new ObjectId(),
+      bankCorporationId: eurBankId,
+      charteredTurn: 1,
+      borrowerType: "npcBulk",
+      currency: "EUR",
+      principal: 60_000_001,
+      outstanding: 60_000_001,
+      ratePercent: 4,
+      status: "current",
+    },
+  ]);
+
+  const requests = [
+    {
+      bankId: usdBankId,
+      charteredTurn: 1,
+      currency: "USD" as const,
+      lendingRatePercent: 4,
+      state: makeState("US", 800_000, 60_000_001),
+      interestEntries: [],
+    },
+    {
+      bankId: eurBankId,
+      charteredTurn: 1,
+      currency: "EUR" as const,
+      lendingRatePercent: 4,
+      state: makeState("EU", 800_000, 60_000_001),
+      interestEntries: [],
+    },
+  ];
+  const inputs = await loadNpcBulkInputs(db, 2, requests);
+  const results = await settleNpcBulkBookWave(
+    db,
+    2,
+    requests.map((request) => ({
+      ...request,
+      preloaded: inputs.get(request.bankId.toHexString()),
+    })),
+    true
+  );
+  expect(results).toHaveLength(2);
+  const usdReceipt = memory
+    .collection("bankMoneyMoves")
+    .docs.find((doc) => String(doc._id).includes(usdBankId.toHexString()));
+  expect(usdReceipt).toMatchObject({
+    kind: "npc_book_settlement",
+    status: "applied",
+    batchKey: expect.stringContaining("USD:"),
+  });
+});

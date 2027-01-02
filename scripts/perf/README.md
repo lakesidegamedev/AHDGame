@@ -37,3 +37,29 @@ warmups. This measures the group calculations only. No database is needed.
 For new closing calculations that depend on the buyer, register a collector
 in the existing `collectBuyerTrades` call. Keep only the totals needed at close.
 The `producerMarket.close.buyerTrades` substep is included in close time.
+
+## Lightweight turn-time proof kit
+
+`scripts/perf/turn-proof.ts` benchmarks a single phase or substep slice across
+a baseline and candidate worktree, checks strict canonical state parity, and
+projects solo lower-bound and barrier-aware turn-time savings from turn logs.
+
+- List registered slices:
+  `npx tsx scripts/perf/turn-proof.ts --list`
+- Run a matched slice comparison (alternating `B, C, C, B, ...` pairs after one
+  profiled pass and warmups per side):
+  `npx tsx scripts/perf/turn-proof.ts --slice <name> --baseline <dir> --candidate <dir> [--pairs 5] [--warmup 1] [--latency-ms 1] [--turn-logs <json>] [--source-uri <local-uri>] [--mongo-uri <local-uri>] [--docker-mongo] [--out <receipt.json>]`
+- Combine saved receipts and optional concurrency overlaps against turn logs:
+  `npx tsx scripts/perf/turn-proof.ts --project-only --turn-logs <json> --receipts <r1.json,r2.json> [--overlap <phase:target,...>] [--out <summary.json>]`
+
+Mongo slices use strictly loopback backends only (`--mongo-uri` with a fresh
+dropped temp database, local `mongod` on `PATH`, or an ephemeral loopback-bound
+Docker `mongo:7` replica set removed on exit). Protected database names such as
+only scratch databases prefixed with `ahd_turn_proof_` are accepted as write targets; `--source-uri`
+copies only a slice's declared read/write collections read-only.
+
+On parity mismatch the runner persists temporary canonical dumps, prints the
+first 20 diffs, removes temp files, and exits with code `1`. Slice definitions
+live in `scripts/perf/turn-proof-slices.ts`, worker execution in
+`scripts/perf/turn-proof-worker.ts`, and pure critical-path projection in
+`scripts/perf/turnCriticalPath.ts`.

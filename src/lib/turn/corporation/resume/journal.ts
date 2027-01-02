@@ -12,7 +12,6 @@ import { BSON, type Db, type Document } from "mongodb";
 const { EJSON } = BSON;
 import { corporationTurnJournalCollection } from "@/lib/db/repositories/corporationTurnJournal";
 import {
-  chunkBySize,
   remainingChunks,
   decodeOutput,
   encodeOutput,
@@ -206,9 +205,43 @@ export async function applyJournaledOps<Op extends object>(
 
   const stamped =
     options.stamp === false ? { ops: [...ops], unstamped: 0 } : stampPlan(ops, step, ctx.turn);
-  const encoded = stamped.ops.map((op) => EJSON.stringify(op, { relaxed: false }));
-  const indexed = stamped.ops.map((op, i) => ({ op, size: encoded[i]!.length, text: encoded[i]! }));
-  const chunks = chunkBySize(indexed, (x) => x.size, MAX_OPS_PER_CHUNK, MAX_BYTES_PER_CHUNK);
+  const docs: ChunkDoc[] = [];
+  const pendingChunks: PendingChunk<Op>[] = [];
+  let currentOps: Op[] = [];
+  let currentTexts: string[] = [];
+  let currentBytes = 0;
+  const flushChunk = () => {
+    const index = docs.length;
+    docs.push({
+      _id: chunkId(key, step, index),
+      kind: "chunk",
+      turn: ctx.turn,
+      step,
+      index,
+      payload: `[${currentTexts.join(",")}]`,
+    });
+    pendingChunks.push({ index, ops: currentOps });
+    currentOps = [];
+    currentTexts = [];
+    currentBytes = 0;
+  };
+  for (let i = 0; i < stamped.ops.length; i++) {
+    const op = stamped.ops[i]!;
+    // Relaxed EJSON encodes plain numbers directly and round-trips identically
+    // through EJSON.parse(..., { relaxed: true }) while keeping chunk docs smaller.
+    const text = EJSON.stringify(op, { relaxed: true });
+    const size = text.length;
+    if (
+      currentOps.length > 0 &&
+      (currentOps.length >= MAX_OPS_PER_CHUNK || currentBytes + size > MAX_BYTES_PER_CHUNK)
+    ) {
+      flushChunk();
+    }
+    currentOps.push(op);
+    currentTexts.push(text);
+    currentBytes += size;
+  }
+  if (currentOps.length > 0) flushChunk();
 
   await journal.updateOne(
     { _id: key },
@@ -217,14 +250,6 @@ export async function applyJournaledOps<Op extends object>(
     },
     { upsert: true }
   );
-  const docs: ChunkDoc[] = chunks.map((chunk, index) => ({
-    _id: chunkId(key, step, index),
-    kind: "chunk",
-    turn: ctx.turn,
-    step,
-    index,
-    payload: `[${chunk.map((x) => x.text).join(",")}]`,
-  }));
   // Chunk documents first, header entry last: a header entry proves every chunk exists.
   if (existing) await journal.deleteMany({ turn: ctx.turn, step, kind: "chunk" });
   if (docs.length > 0) await journal.insertMany(docs);
@@ -246,7 +271,7 @@ export async function applyJournaledOps<Op extends object>(
     journal,
     key,
     step,
-    chunks.map((chunk, index) => ({ index, ops: chunk.map(({ op }) => op) })),
+    pendingChunks,
     apply,
     options.parallelById === true && stamped.unstamped === 0
   );

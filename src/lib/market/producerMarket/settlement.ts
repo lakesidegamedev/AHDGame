@@ -812,6 +812,14 @@ function recordEconomyBreakdown(timings: StageTimings): void {
   const part = (key: string) => (typeof timings[key] === "number" ? (timings[key] as number) : 0);
   recordPhaseSubstep("producerMarket.advanceEconomy.setup", part("economySetupMs"));
   for (const stage of [
+    "setupPayablesHouseholds",
+    "setupInputOrders",
+    "setupGateWideSort",
+    "setupPlanningTables",
+  ])
+    recordPhaseSubstep(`producerMarket.advanceEconomy.setup.${stage}`, part(`${stage}Ms`));
+  for (const stage of [
+    "planningPrepare",
     "finalClearing",
     "spilloverClearing",
     "residualClearing",
@@ -853,31 +861,43 @@ export function rememberProducerCapacityTransition(
   preparedCapacityTransitions.set(target, { turn, activeFraction, closing });
 }
 
+type PreloadedFrozen = { record: ProducerTurnRecord; frozen: FrozenProducerTurn };
+
+type SettleProducerTurnInput = {
+  worldEpoch: string;
+  production: ProducerTurnProduction;
+  /** Cooperative market budget; a clearing pass and final settlement are never interrupted. */
+  planningBudgetMs?: number;
+  /** Compute and receipt-preparation ceiling; expiry stops before claiming or moving cash. */
+  executionBudgetMs?: number;
+  bindings: readonly ProducerCashBinding[];
+  targets: readonly ProducerSectorTarget[];
+  /** Closing transfers computed from the settled market, frozen with it. */
+  close?: (result: EconomyResult) => SettlementClose;
+  sectorTailFields?: (
+    result: SettledEconomyResult,
+    openingSectors: ReadonlyMap<string, CorporateSector>,
+    targets: readonly ProducerSectorTarget[],
+    capacities: readonly { producerId: string; closing: ClosingCapacity }[],
+    producers: PhysicalVerification["results"]
+  ) => SectorTailFields;
+  /** Timing-only sink the caller may read afterwards; never part of the receipt or digest. */
+  stageTimingsMs?: StageTimings;
+  deferTradeReceiptArchival?: boolean;
+  defer?: (label: string, run: () => Promise<void>) => void;
+};
+
 export async function settleProducerTurn(
   db: Db,
-  input: {
-    worldEpoch: string;
-    production: ProducerTurnProduction;
-    /** Cooperative market budget; a clearing pass and final settlement are never interrupted. */
-    planningBudgetMs?: number;
-    /** Compute and receipt-preparation ceiling; expiry stops before claiming or moving cash. */
-    executionBudgetMs?: number;
-    bindings: readonly ProducerCashBinding[];
-    targets: readonly ProducerSectorTarget[];
-    /** Closing transfers computed from the settled market, frozen with it. */
-    close?: (result: EconomyResult) => SettlementClose;
-    sectorTailFields?: (
-      result: SettledEconomyResult,
-      openingSectors: ReadonlyMap<string, CorporateSector>,
-      targets: readonly ProducerSectorTarget[],
-      capacities: readonly { producerId: string; closing: ClosingCapacity }[],
-      producers: PhysicalVerification["results"]
-    ) => SectorTailFields;
-    /** Timing-only sink the caller may read afterwards; never part of the receipt or digest. */
-    stageTimingsMs?: StageTimings;
-    deferTradeReceiptArchival?: boolean;
-    defer?: (label: string, run: () => Promise<void>) => void;
-  }
+  input: SettleProducerTurnInput
+): Promise<SettledEconomyResult> {
+  return settleProducerTurnInner(db, input);
+}
+
+async function settleProducerTurnInner(
+  db: Db,
+  input: SettleProducerTurnInput,
+  preloadedFrozen?: PreloadedFrozen
 ): Promise<SettledEconomyResult> {
   const timings: StageTimings = input.stageTimingsMs ?? {};
   const phaseSteps = substepMarker();
@@ -887,7 +907,8 @@ export async function settleProducerTurn(
   const key = JSON.stringify([input.worldEpoch, turn]);
   await assertProducerTurnFence(db, input.worldEpoch, turn);
   const turns = producerEconomyTurnsCollection<ProducerTurnRecord>(db);
-  let record = await turns.findOne({ _id: key });
+  const preloaded = preloadedFrozen?.record._id === key ? preloadedFrozen : undefined;
+  let record = preloaded ? preloaded.record : await turns.findOne({ _id: key });
   clock.lap("fenceAndLookupMs");
   let claimedPayload: FrozenProducerTurn | undefined;
   let claimedVerification: Awaited<ReturnType<typeof verifyPhysicalTargets>> | undefined;
@@ -1150,7 +1171,11 @@ export async function settleProducerTurn(
     clock.lap("insertReceiptMs");
     phaseSteps.mark("producerMarket.verifyStageClaim");
   }
-  const frozen = claimedPayload ?? (await readFrozen(db, record));
+  const frozen =
+    claimedPayload ??
+    (preloaded && preloaded.record.digest === record.digest
+      ? preloaded.frozen
+      : await readFrozen(db, record));
   if (
     frozen.worldEpoch !== input.worldEpoch ||
     frozen.request.turn !== turn ||
@@ -1311,28 +1336,50 @@ export async function settleProducerTurn(
     );
     return sectorsPublished;
   };
+  let payablesPublished: Promise<void> | undefined;
+  let payablesPublishStarted = 0;
+  const startPayablesPublish = () => {
+    if (payablesPublished) return payablesPublished;
+    payablesPublishStarted = performance.now();
+    // Only writes producerPayables, disjoint from settleTransition's balance fields.
+    payablesPublished = publishProducerPayables(db, {
+      worldEpoch: frozen.worldEpoch,
+      turn,
+      bindings: prepared.bindings,
+      openingPayables: prepared.request.payables ?? [],
+      closingPayables: prepared.result.payables,
+    }).then(() =>
+      addStageTiming(timings, "publishPayablesMs", performance.now() - payablesPublishStarted)
+    );
+    return payablesPublished;
+  };
   const cash = claimedCash ?? cashWithLedger(prepared, record.digest);
   clock.lap("settlePrepMs");
-  const settled = await settleTransition(db, cash, {
-    onCreditsAcknowledged: () => {
-      void startSectorsPublish();
-    },
-  });
+  let settled: Awaited<ReturnType<typeof settleTransition>>;
+  try {
+    settled = await settleTransition(db, cash, {
+      onCreditsAcknowledged: () => {
+        // Swallow here so early rejections surface via Promise.allSettled below.
+        void startSectorsPublish().catch(() => {});
+        void startPayablesPublish().catch(() => {});
+      },
+    });
+  } catch (error) {
+    if (sectorsPublished || payablesPublished)
+      await Promise.allSettled([sectorsPublished, payablesPublished]);
+    throw error;
+  }
   clock.lap("settleTransitionMs");
-  if (settled.status !== "applied" && settled.status !== "replayed")
+  if (settled.status !== "applied" && settled.status !== "replayed") {
+    if (sectorsPublished || payablesPublished)
+      await Promise.allSettled([sectorsPublished, payablesPublished]);
     throw new Error(settled.error ?? "Producer cash settlement is incomplete");
-  const publishStarted = performance.now();
-  const payablesPublished = publishProducerPayables(db, {
-    worldEpoch: frozen.worldEpoch,
-    turn,
-    bindings: prepared.bindings,
-    openingPayables: prepared.request.payables ?? [],
-    closingPayables: prepared.result.payables,
-  }).then(() => addStageTiming(timings, "publishPayablesMs", performance.now() - publishStarted));
+  }
+  const ensurePayablesPublished = startPayablesPublish();
   const ensureSectorsPublished = startSectorsPublish();
   const idle = frozen.sectorTailFields?.idleSectorPublication;
   const published = await Promise.allSettled([
-    payablesPublished,
+    ensurePayablesPublished,
     ensureSectorsPublished,
     idle?.sectorIds
       ? publishIdleProducerSectors(db, frozen.worldEpoch, turn, {
@@ -1381,12 +1428,16 @@ export async function resumeProducerTurn(db: Db, input: { worldEpoch: string; tu
   });
   if (!record) return null;
   const frozen = await readFrozen(db, record);
-  const result = await settleProducerTurn(db, {
-    worldEpoch: input.worldEpoch,
-    production: frozen.request,
-    bindings: frozen.bindings,
-    targets: frozen.targets,
-  });
+  const result = await settleProducerTurnInner(
+    db,
+    {
+      worldEpoch: input.worldEpoch,
+      production: frozen.request,
+      bindings: frozen.bindings,
+      targets: frozen.targets,
+    },
+    { record, frozen }
+  );
   return {
     result,
     bindings: frozen.bindings,
