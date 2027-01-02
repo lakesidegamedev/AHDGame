@@ -91,12 +91,6 @@ const TURN_HOT_PATH_INDEXES: ReadonlyArray<{
     key: { status: 1, expiryRefundState: 1 },
     name: "currencyOrders_expiry_refund",
   },
-  // Market recovery stage 5 reads this turn's handover receipts by leg.
-  {
-    collection: "offTypeHandovers",
-    key: { turn: 1, state: 1 },
-    name: "offTypeHandovers_turn_state",
-  },
   // The bond pool's working-balance probe sums live sovereign face maturing in
   // the next issuance interval. The leading matured flag keeps it on live paper
   // and the maturity range stays inside the index.

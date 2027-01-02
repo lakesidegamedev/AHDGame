@@ -43,7 +43,6 @@ import { macroMetricsCollection } from "./macroMetrics";
 import { macroMetricsHistoryCollection } from "./macroMetricsHistory";
 import { manualOfficeHistoryCollection } from "./manualOfficeHistory";
 import { manufacturingProductProjectsV2Collection } from "./manufacturingProductProjectsV2";
-import { marketAdjustmentSignalsCollection } from "./marketAdjustmentSignals";
 import { marketCapHistoryCollection } from "./marketCapHistory";
 import { marketCapTicksCollection } from "./marketCapTicks";
 import { marketIndexIntradayCollection } from "./marketIndexIntraday";
@@ -87,7 +86,6 @@ import { nppRelationshipsCollection } from "./nppRelationships";
 import { nppVotePredictionsCollection } from "./nppVotePredictions";
 import { nppsCollection } from "./npps";
 import { nuclearProgramsCollection } from "./nuclearPrograms";
-import { offTypeHandoversCollection } from "./offTypeHandovers";
 import { officeHistoryArchiveCollection } from "./officeHistoryArchive";
 import { orgHeadAgendaActionsCollection } from "./orgHeadAgendaActions";
 import { orgRegLedgerCollection } from "./orgRegLedger";
@@ -144,7 +142,6 @@ const adapters: [name: string, open: (source: CollectionSource) => unknown][] = 
   ["macroMetricsHistory", macroMetricsHistoryCollection],
   ["manualOfficeHistory", manualOfficeHistoryCollection],
   ["manufacturingProductProjectsV2", manufacturingProductProjectsV2Collection],
-  ["marketAdjustmentSignals", marketAdjustmentSignalsCollection],
   ["marketCapHistory", marketCapHistoryCollection],
   ["marketCapTicks", marketCapTicksCollection],
   ["marketIndexIntraday", marketIndexIntradayCollection],
@@ -188,7 +185,6 @@ const adapters: [name: string, open: (source: CollectionSource) => unknown][] = 
   ["nppVotePredictions", nppVotePredictionsCollection],
   ["npps", nppsCollection],
   ["nuclearPrograms", nuclearProgramsCollection],
-  ["offTypeHandovers", offTypeHandoversCollection],
   ["officeHistoryArchive", officeHistoryArchiveCollection],
   ["orgHeadAgendaActions", orgHeadAgendaActionsCollection],
   ["orgRegLedger", orgRegLedgerCollection],

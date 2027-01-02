@@ -473,7 +473,7 @@ describe("same-turn commodity recovery", () => {
 
 describe("decoupled funded price pace, smoothing and attribution reconciliation", () => {
   it("allows 4% published shock response while capping scarcity memory at 2.5% and keeping calm noise low", () => {
-    const pace = { maxMove: 0.04, scarcityMaxMove: 0.025, maxMultiplier: 3, softCeiling: true };
+    const pace = { maxMove: 0.04, scarcityMaxMove: 0.025, maxMultiplier: 3 };
     const existing = new Map([
       [
         "food",
@@ -556,7 +556,7 @@ describe("decoupled funded price pace, smoothing and attribution reconciliation"
   });
 
   it("reconciles priceAttribution to post-clamp globalPrice and keeps cappedGoodTarget & retry exact", () => {
-    const pace = { maxMove: 0.04, scarcityMaxMove: 0.025, maxMultiplier: 3, softCeiling: true };
+    const pace = { maxMove: 0.04, scarcityMaxMove: 0.025, maxMultiplier: 3 };
     const before = commodityPrice({
       turn: 19,
       scarcityMult: 2.5,

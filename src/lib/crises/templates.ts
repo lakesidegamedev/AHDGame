@@ -16,7 +16,6 @@ import {
   UNION_BAN_STRIKE_TEMPLATE_KEY,
 } from "@/lib/crises/unionBanStrikeCopy";
 import { WAR_EMERGENCY_CRISIS_TEMPLATES } from "@/lib/crises/warEmergencyCrises";
-import { MARKET_ADJUSTMENT_CRISIS_TEMPLATES } from "@/lib/crises/marketAdjustment/template";
 
 /** Resolve a template's default duration for a given scope.
  *  Prefers `durationByScope[scope]`, then falls back to `durationTurns`,
@@ -5019,7 +5018,6 @@ export const ALL_CRISIS_TEMPLATES: Record<string, CrisisTemplate> = {
   antiwar_protest: ANTIWAR_PROTEST_TEMPLATE,
   ...EUROPE_1950S_CRISIS_TEMPLATES,
   ...WAR_EMERGENCY_CRISIS_TEMPLATES,
-  ...MARKET_ADJUSTMENT_CRISIS_TEMPLATES,
   ...MODERN_2027_CRISIS_TEMPLATES,
   ...TECH_GRID_CASCADE_TEMPLATES,
   ...MODERN_2050S_CRISIS_TEMPLATES,

@@ -9,7 +9,6 @@ import { COMMODITY_TYPES, type CommodityType } from "@/lib/constants/commodities
 
 import { plantsHouseholdUnitScale } from "@/lib/turn/householdConsumption";
 import { stockCoverCapTurnsForStage } from "@/lib/market/commodityFixStages";
-import { normalizeMarketRecoveryStage } from "@/lib/market/marketRecoveryStages";
 
 import { STOCK_COVER_CAP_TURNS } from "@/lib/market/inventory";
 
@@ -44,7 +43,6 @@ import { persistCommodityNominalIndex } from "@/lib/turn/commodityNominalIndexPe
 
 import {
   applyAdvertisingDemand,
-  applyDemographicsUplift,
   applyHouseholdDemand,
   applyLatentFinancialDemand,
   applyRateSensitiveDemand,
@@ -170,10 +168,6 @@ export async function settleCommodityPrices(
     context.global,
     context.byState
   );
-
-  if (context.demographicsDemandEnabled) {
-    applyDemographicsUplift(marketStates, context.global, context.byState);
-  }
 
   const healthcareOtherDemandByState = new Map(
     [...context.byState].map(([stateId, balances]) => [
@@ -603,12 +597,7 @@ export async function settleCommodityPrices(
       maxMove: context.fixStageCfg?.producerPriceMaxMove,
       scarcityMaxMove: context.fixStageCfg?.producerScarcityMaxMove,
       maxMultiplier: context.fixStageCfg?.producerPriceMaxMultiplier,
-      softCeiling: (context.fixStageCfg?.producerSoftPriceCeilingStage ?? 0) >= 1,
     },
-    marketRecoveryStage:
-      context.producerPath === "funded"
-        ? 0
-        : normalizeMarketRecoveryStage(context.fixStageCfg?.marketRecoveryStage),
     commandEconomyEnabled,
     priceCurrentYear,
     freightRampFraction,

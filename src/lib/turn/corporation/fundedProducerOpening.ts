@@ -7,9 +7,6 @@ import { PRODUCER_CATCH_UP_TURNS } from "@/lib/market/producerMarket/capacityRul
 import type { ProducerOpeningMarker } from "@/lib/market/producerMarket/liveMode";
 import { gameStateCollection } from "@/lib/db/repositories/gameState";
 import { producerEconomyTurnsCollection } from "@/lib/db/repositories/producerEconomyTurns";
-import { producerPublicCarryCollection } from "@/lib/db/repositories/producerPublicCarry";
-import { producerEconomyAccountsCollection } from "@/lib/db/repositories/producerEconomyAccounts";
-import { capCarry, carryTotal, type LineCarry } from "@/lib/market/producerMarket/publicCarryRules";
 import type { CorporationLookups } from "./types";
 import { buildBudgetCurrencyByCountry } from "./producerPhysicalHelpers";
 import { sectorIdHex } from "./sectorTurnSharedCache";
@@ -60,39 +57,6 @@ async function readStoredOpeningTurn(db: Db, worldEpoch: string, turn: number): 
       `Funded producer market opening turn ${opening.turn} is more than ${PRODUCER_CATCH_UP_TURNS} turns before turn ${turn}`
     );
   return opening.turn;
-}
-
-/**
- * Last turn's kept public funding per country, capped at what each public
- * wallet really holds before this turn's funding lands, so a stale or partly
- * burned carry can never promise more than the wallet has.
- */
-export async function readPublicCarryIn(
-  db: Db,
-  worldEpoch: string,
-  openingTurn: number,
-  countryIds: readonly string[],
-  walletOf: (countryId: string) => string,
-  rateOfCountry: (countryId: string) => number
-): Promise<Map<string, LineCarry>> {
-  const doc = await producerPublicCarryCollection<{
-    _id: string;
-    byCountry?: Record<string, LineCarry>;
-  }>(db).findOne({ _id: `${worldEpoch}:${openingTurn}` }, { projection: { byCountry: 1 } });
-  const out = new Map<string, LineCarry>();
-  if (!doc?.byCountry) return out;
-  const wallets = await producerEconomyAccountsCollection<{ _id: string; cash: number }>(db)
-    .find({ _id: { $in: countryIds.map(walletOf) } }, { projection: { cash: 1 } })
-    .toArray();
-  const cash = new Map(wallets.map((w) => [w._id, w.cash]));
-  for (const countryId of countryIds) {
-    const carry = doc.byCountry[countryId];
-    if (!carry) continue;
-    const held = cash.get(walletOf(countryId)) ?? 0;
-    const capped = capCarry(carry, held > 0 ? held / rateOfCountry(countryId) : 0);
-    if (carryTotal(capped) > 0) out.set(countryId, capped);
-  }
-  return out;
 }
 
 /**

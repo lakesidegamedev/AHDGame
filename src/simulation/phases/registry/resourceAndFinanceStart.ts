@@ -23,7 +23,6 @@ import { processAutoCrisisTurn } from "@/lib/turn/autoCrisisTurn";
 import { processColdWarTensionTurn } from "@/lib/turn/coldWarTensionTurn";
 import { processExtractionAutoStrategy } from "@/lib/turn/extractionAutoStrategy";
 import { processCorporationTurn } from "@/lib/turn/corporationTurn";
-import { processOffTypeHandover } from "@/lib/corporations/offTypeHandover";
 import { processUnionsTurn } from "@/lib/turn/unions";
 import { processNppUnionBehavior } from "@/lib/turn/unions/nppUnionBehavior";
 import { processDecolonizationTurn } from "@/lib/turn/decolonizationTurn";
@@ -267,11 +266,6 @@ export function getResourceAndFinanceStartPhases(
         } else {
           await runNppPhaseWithHourlyFallback(context, runtime, "nppCorporateAttacks", () =>
             runNppCorporateAttacksPhase(gameNow, newTurn)
-          );
-          // Market recovery stage 5: AI companies hand one off-type plant each
-          // to a same-type AI company. No-op below stage 5.
-          await runtime.runPhase("offTypeHandover", () =>
-            processOffTypeHandover(context.db, newTurn)
           );
         }
         const departmentSettled = Promise.withResolvers<void>();
