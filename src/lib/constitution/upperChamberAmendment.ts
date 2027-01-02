@@ -272,9 +272,9 @@ export const CA_PROVINCE_IDS = [
 export const CA_REQUIRED_PROVINCES = 7;
 export const CA_REQUIRED_POPULATION_SHARE = 0.5;
 
-export function ratificationModelForCountry(countryId: string): RegionalRatificationModel {
-  if (countryId === "US") return "us_states";
-  if (countryId === "CA") return "ca_provinces";
+export function ratificationModelForCountry(countryCode: string): RegionalRatificationModel {
+  if (countryCode === "US") return "us_states";
+  if (countryCode === "CA") return "ca_provinces";
   return "regions_three_quarters";
 }
 
@@ -355,7 +355,7 @@ export function assessRegionalRatification(
   }
 
   const requiredRegions = regionsThreeQuartersRequired(total);
-  const ratified = requiredRegions === 0 || approved >= requiredRegions;
+  const ratified = requiredRegions > 0 && approved >= requiredRegions;
   const failed = requiredRegions === 0 || approved + pending < requiredRegions;
   return {
     status: ratified ? "ratified" : failed ? "failed" : "pending",

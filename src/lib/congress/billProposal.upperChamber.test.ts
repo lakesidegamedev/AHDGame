@@ -52,6 +52,21 @@ beforeEach(() => {
     db.collection(name);
   }
   db.collectionMocks.gameState.findOne.mockResolvedValue({ ...gameStateDoc });
+  db.collection("states");
+  db.collectionMocks.states.find.mockReturnValue({
+    toArray: async () => [
+      "CA_ON",
+      "CA_QC",
+      "CA_BC",
+      "CA_AB",
+      "CA_MB",
+      "CA_SK",
+      "CA_NS",
+      "CA_NB",
+      "CA_NL",
+      "CA_PE",
+    ].map((_id) => ({ _id, population: 1_000_000 })),
+  });
 });
 
 const provision = {

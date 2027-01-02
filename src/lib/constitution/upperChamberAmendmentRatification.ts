@@ -81,7 +81,7 @@ export async function loadRatificationRegions(
     regions: docs
       .filter((doc) => {
         const id = doc._id.toLowerCase();
-        return !id.endsWith("_national") && id !== countryId.toLowerCase() && id.length > 2;
+        return !id.endsWith("_national") && id !== countryId.toLowerCase();
       })
       .map((doc) => ({ id: doc._id, population: doc.population ?? 0 }))
       .sort((a, b) => a.id.localeCompare(b.id)),
@@ -191,7 +191,7 @@ export async function recordUpperChamberAmendmentRatificationVote(
   const decision = assessRegionalRatification(model, eligible, ratification.votes);
   if (decision.status === "pending") return;
 
-  await billsCollection(db).updateOne(
+  const flipped = await billsCollection(db).updateOne(
     { _id: proposal._id, status: "ratifying" },
     {
       $set: {
@@ -201,6 +201,7 @@ export async function recordUpperChamberAmendmentRatificationVote(
       },
     }
   );
+  if (flipped.modifiedCount !== 1) return;
 
   if (decision.status === "ratified") {
     await applyUpperChamberReformAtRatification(

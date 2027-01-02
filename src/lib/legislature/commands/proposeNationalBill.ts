@@ -315,9 +315,10 @@ async function proposeNationalBillInTransaction(
       : await electedOfficialsCollection(db).findOne(officialFilter);
   const usingAdminOverride =
     isAdmin && !official && !(isNationalOmnibusSupply && omnibusAuthority?.canDraft);
-  const hasConstitutionalReform = rawProvisions.some(
-    (provision) => (provision as { type?: unknown }).type === "constitutional_reform"
-  );
+  const hasConstitutionalReform = rawProvisions.some((provision) => {
+    const type = (provision as { type?: unknown }).type;
+    return type === "constitutional_reform" || type === "upper_chamber_reform";
+  });
   const usingSovereignOverride =
     !usPresidentialAmendmentMethod &&
     !hasConstitutionalReform &&

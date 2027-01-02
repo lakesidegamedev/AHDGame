@@ -65,6 +65,7 @@ import {
   upperChamberAmendmentAllowed,
   validateUpperChamberReformConfig,
 } from "@/lib/constitution/upperChamberAmendment";
+import { loadRatificationRegions } from "@/lib/constitution/upperChamberAmendmentRatification";
 import { validateBillAdministration } from "@/lib/legislature/jurisdiction";
 import { findAdministrationConflict } from "@/lib/legislature/administrationConflictCheck";
 import { RESET_V2_READY } from "@/lib/resetVersions/availability";
@@ -725,6 +726,14 @@ export async function validateBillProvisions(
           ok: false,
           status: 400,
           error: "This country has no upper chamber to reform.",
+        };
+      }
+      const { regions } = await loadRatificationRegions(db, sourceCountry);
+      if (regions.length === 0) {
+        return {
+          ok: false,
+          status: 400,
+          error: "This country has no regional legislatures to ratify the amendment.",
         };
       }
       validatedUpperChamberReformProvisions.push({
