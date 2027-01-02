@@ -439,4 +439,33 @@ describe("rpRegionRollup", () => {
     ).toEqual(["iron", "oil", "timber", "rare_earth"]);
     expect(rankDistinctResourcesInState(undefined)).toEqual([]);
   });
+
+  it("dilutes minor-party registration over the full macro-region population", () => {
+    const rolled = rollupPartyOrgForRp(
+      "US",
+      [
+        {
+          _id: "US_ME_GREEN",
+          countryId: "US",
+          stateId: "ME",
+          partyId: "GREEN",
+          organization: 20,
+          chairId: null,
+          viceChairId: null,
+          treasurerId: null,
+          treasury: 100,
+          stateTaxRate: 5,
+          politicalStrength: 10,
+          hasPresence: true,
+          registration: 10,
+          registrationShare: 0.1,
+        } as StatePartyOrg,
+      ],
+      { NY: 20, ME: 5 }
+    );
+    expect(rolled).toHaveLength(1);
+    // Present only in ME (pop 5 out of 25 total) -> diluted 5/25 = 0.2x
+    expect(rolled[0].registration).toBe(2);
+    expect(rolled[0].registrationShare).toBe(0.02);
+  });
 });

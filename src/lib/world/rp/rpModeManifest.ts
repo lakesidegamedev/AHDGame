@@ -37,6 +37,30 @@ export const RP_DEMOTED_TO_BACKGROUND = ["CA", "PL", "SE"] as const;
 
 export type RpDemotedCountryId = (typeof RP_DEMOTED_TO_BACKGROUND)[number];
 
+/**
+ * Upper chambers, sub-national executives, and sub-national legislatures
+ * suppressed across EVERY country in RP mode (national executive + primary
+ * legislature only). Shared by seat seeding, election spawning, and routing.
+ */
+export const RP_SUPPRESSED_SECONDARY_OFFICES = [
+  "senate",
+  "senat",
+  "senato",
+  "sangiin",
+  "rajyaSabha",
+  "mxSenate",
+  "auSenate",
+  "arSenate",
+  "federationCouncilMember",
+  "governor",
+  "stateSenate",
+  "regionalCouncil",
+  "landtag",
+  "ministerPresident",
+  "peoplesCongress",
+  "localCouncil",
+] as const;
+
 export interface RpMacroRegionDef {
   readonly id: string;
   readonly name: string;

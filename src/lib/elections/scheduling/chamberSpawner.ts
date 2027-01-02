@@ -20,27 +20,14 @@ import {
 } from "./engine";
 import { buildDelegateSeatHealOps, countryElectionsLive, mirrorPeerRaceTiming } from "./shared";
 import { logger } from "@/lib/observability/logger";
+import { RP_SUPPRESSED_SECONDARY_OFFICES } from "@/lib/world/rp/rpModeManifest";
 
 type StateSeatFields = Pick<
   State,
   "name" | "houseDistricts" | "stateSenateSeats" | "population" | "regionalAccession"
 >;
 
-const RP_SUPPRESSED_SECONDARY_OFFICES: ReadonlySet<string> = new Set([
-  "senate",
-  "senat",
-  "senato",
-  "sangiin",
-  "rajyaSabha",
-  "mxSenate",
-  "auSenate",
-  "governor",
-  "stateSenate",
-  "regionalCouncil",
-  "landtag",
-  "ministerPresident",
-  "peoplesCongress",
-]);
+const RP_SUPPRESSED_OFFICE_SET: ReadonlySet<string> = new Set(RP_SUPPRESSED_SECONDARY_OFFICES);
 
 function isRpFallbackRegionId(regionId: string): boolean {
   return (
@@ -145,7 +132,7 @@ export async function ensureChamberElections(
   const db = await getDb();
   if (spec.gate === "countryLive" && !(await countryElectionsLive(db, spec.countryId))) return [];
   const { currentTurn: persistedTurn, ctx, regionMode } = await getCurrentTurnAndCtx(db);
-  if (regionMode === "rp" && RP_SUPPRESSED_SECONDARY_OFFICES.has(spec.electionType)) {
+  if (regionMode === "rp" && RP_SUPPRESSED_OFFICE_SET.has(spec.electionType)) {
     return [];
   }
   const currentTurn = inFlightTurn ?? persistedTurn;
