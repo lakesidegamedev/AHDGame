@@ -1347,6 +1347,34 @@ export interface Corporation {
    */
   parentDividendFloorPct?: number;
   parentDividendFloorSetByCorpId?: ObjectId;
+  /**
+   * Parent-configured automatic funding (suggestion 525): a fixed per-turn
+   * amount, a share of the parent's turn profit, and an optional
+   * keep-out-of-debt top-up. Set by the controlling parent's CEO
+   * (`setParentAutoFund`) and applied once per turn by
+   * `applySubsidiaryAutoFunding`. Only honored while `setByCorpId` still
+   * controls >50% voting power; cleared alongside the dividend floor when
+   * control lapses.
+   */
+  parentAutoFund?: {
+    setByCorpId: ObjectId;
+    enabled: boolean;
+    /** `fixed` sends `fixedAmount` each turn; `profitShare` sends a share of the parent's turn profit. */
+    mode: "fixed" | "profitShare";
+    /** Per-turn amount in the parent's liquid currency (mode `fixed`). */
+    fixedAmount?: number;
+    /** Percent (0-100) of the parent's turn profit (mode `profitShare`). */
+    profitSharePct?: number;
+    /** Also top the subsidiary up to zero cash when it ends a turn in debt. */
+    keepOutOfDebt?: boolean;
+    /** Last completed automatic transfer, for display. */
+    lastApplied?: {
+      turn: number;
+      amountParent: number;
+      amountSubsidiary: number;
+      at: Date;
+    };
+  };
   /** Parent CEO consent for a late IPO while the parent is the only non-CEO holder. */
   listingParentApproval?: ListingParentApprovalRecord;
   /** Cooldown anchor for spin-offs initiated BY this corp (Phase 2). */

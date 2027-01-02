@@ -1059,6 +1059,53 @@ async function settleCorporationTurnPayoutsWork(
     }
     mark("financialDistress");
 
+    // Automatic parent funding of subsidiaries (suggestion 525): parents with
+    // an enabled rule send configured transfers once per turn, capped by the
+    // parent's available cash. Runs before the zombie cleanup so a rule whose
+    // control is still valid funds this turn; cleanup then prunes stale rules.
+    try {
+      const { applySubsidiaryAutoFunding } =
+        await import("@/lib/corporations/subsidiaries/autoFund");
+      const autoFund = await runJournaledStepWithOutput(
+        journal,
+        "subsidiaryAutoFund",
+        "refuse",
+        () =>
+          applySubsidiaryAutoFunding(db, {
+            turn: turn ?? 0,
+            now,
+            corporations: lookups.corporations,
+            corpSnapshots,
+            fxRatesByCurrency: lookups.exchangeRatesByCurrency,
+          })
+      );
+      if (autoFund.applied > 0) {
+        logger.info(
+          "corporationTurn",
+          `auto-funded ${autoFund.applied} subsidiary(ies), anchor total ${autoFund.totalAnchor}`
+        );
+        corpAuditEntries.push({
+          source: "turn",
+          category: "corp",
+          action: "corp.subsidiary_auto_fund",
+          phase: "corporationTurn",
+          subject: { type: "corpBatch", name: "subsidiary auto-funding" },
+          outcome: "ok",
+          meta: {
+            applied: autoFund.applied,
+            skipped: autoFund.skipped,
+            totalAnchor: autoFund.totalAnchor,
+          },
+        });
+      }
+      if (autoFund.errors.length > 0) {
+        logger.error("corporationTurn", "subsidiary auto-funding errors:", autoFund.errors);
+      }
+    } catch (err) {
+      if (err instanceof CorporationTurnStepRefusedError) throw err;
+      logger.error("corporationTurn", "subsidiary auto-funding failed:", err);
+    }
+
     // Subsidiary corporations (dynamic import to avoid circular deps): clear the
     // formalization marker + dividend-floor fields on any corp whose controlling
     // parent has slipped below 50% voting power. Derived-model equivalent of

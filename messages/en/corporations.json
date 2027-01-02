@@ -156,6 +156,24 @@
         "indexedSummary": "Market price {percent}"
       }
     },
+    "subsidiaryAutoFund": {
+      "title": "Automatic funding",
+      "intro": "Send money to this subsidiary automatically once per turn, straight from the parent's cash.",
+      "enable": "Enable automatic funding",
+      "modeLabel": "Amount",
+      "fixedMode": "Fixed per turn",
+      "profitShareMode": "Share of parent profit",
+      "fixedAmountLabel": "Amount per turn (parent currency)",
+      "profitShareLabel": "Share of profit (%)",
+      "profitHint": "Based on the parent's net profit for the turn.",
+      "keepOutOfDebtLabel": "Keep out of debt",
+      "keepOutOfDebtHint": "Also top the subsidiary up whenever it ends a turn with negative cash.",
+      "save": "Save funding rule",
+      "saving": "Saving...",
+      "saveFailed": "Saving failed. Try again.",
+      "lastApplied": "Last automatic transfer: turn {turn}",
+      "neverApplied": "No automatic transfer yet. The rule first applies at the end of the next turn."
+    },
     "sectorInvestment": {
       "expandLabour": {
         "title": "Jobs and workers",
