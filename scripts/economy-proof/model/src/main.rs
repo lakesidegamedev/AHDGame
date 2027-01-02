@@ -1,5 +1,6 @@
 //! Reads a market as it ended one turn and says what the next turns look like.
-//! Usage: economy-model < market.json > path.json
+//! Usage: economy-model [before.json] < market.json > path.json
+//! Give the world before a change to see what the change does; both must list the same goods.
 mod market;
 mod rules;
 
@@ -13,6 +14,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let started = Instant::now();
     let names = world.companies.clone();
     let mut economy = market::Economy::open(world);
+    if let Some(file) = std::env::args().nth(1) {
+        let before = serde_json::from_reader(BufReader::new(std::fs::File::open(file)?))?;
+        economy = economy.after(&market::Economy::open(before));
+    }
     let opening = economy.companies();
     let mut first = (Vec::new(), Vec::new());
     let steps: Vec<_> = (1..=turns)

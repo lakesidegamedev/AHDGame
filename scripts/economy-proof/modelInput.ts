@@ -20,6 +20,18 @@ const sum = <T>(rows: readonly T[], read: (row: T) => number) =>
 const boughtShare = (row?: { neededUnits: number; ownSiteUnits?: number }) =>
   row && row.neededUnits > 0 ? Math.max(0, 1 - (row.ownSiteUnits ?? 0) / row.neededUnits) : 1;
 
+/** A plant that is cut orders less of everything, so what arrived is set against the run it made. */
+const supplied = (
+  row: { neededUnits: number; arrivedUnits: number; ownSiteUnits?: number } | undefined,
+  made: number
+) => ({
+  bought: boughtShare(row),
+  got:
+    row && row.neededUnits > 0 && made > 0
+      ? Math.min(1, row.arrivedUnits / row.neededUnits / Math.min(1, made))
+      : 1,
+});
+
 /** What the model starts from: the turn as it ended, and what is already known to be coming. */
 export function modelInputOf(
   saved: MarketTurn,
@@ -155,7 +167,10 @@ export function modelInputOf(
           lane: lane(laneKeyOf(row.commodity, row.book)),
           per_output: row.unitsPerOutput,
           highest: row.maximumUnitPrice,
-          bought: boughtShare(last.inputReceipts?.find((one) => one.commodity === row.commodity)),
+          ...supplied(
+            last.inputReceipts?.find((one) => one.commodity === row.commodity),
+            last.producedUnits / (last.plannedUnits || last.producedUnits || 1)
+          ),
         })),
         outputs,
         growth: growth.map((by) => by.get(plants[plan.id]?.id ?? plan.id) ?? 0),

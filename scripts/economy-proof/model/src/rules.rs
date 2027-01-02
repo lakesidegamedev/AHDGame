@@ -306,6 +306,25 @@ pub fn share_out(wanted: f64, remaining: &[f64], weights: &[f64]) -> Vec<f64> {
     units
 }
 
+/// makeDoRules.ts: an input at or below this share of what a recipe costs never cuts a run.
+const MINOR: f64 = 0.05;
+
+/// makeDoRules.ts: the share of its plan a plant makes when inputs run short. Going without an
+/// input costs its share of the recipe, so a cut is always smaller than the shortage behind it.
+/// Takes what each input costs for a unit of output and the share of it that arrived.
+pub fn make_do(inputs: impl Iterator<Item = (f64, f64)> + Clone) -> f64 {
+    let whole: f64 = inputs.clone().map(|row| row.0).sum();
+    if whole <= 0.0 {
+        return 1.0;
+    }
+    let cut: f64 = inputs
+        .map(|(cost, got)| (cost / whole, got))
+        .filter(|(share, _)| *share > MINOR)
+        .map(|(share, got)| share * (1.0 - got.clamp(0.0, 1.0)))
+        .sum();
+    (1.0 - cut).max(0.0)
+}
+
 /// producerQuotes.ts, for a whole good at once. Every seller looks at the same buyers and the
 /// same rivals, so what each price would earn is worked out once and a seller only brings the
 /// lowest and highest price it may ask.
@@ -369,5 +388,39 @@ impl Book {
             .filter(|row| row.0 > 0.0 && row.1 >= enough)
             .map(|row| row.0)
             .fold(f64::INFINITY, f64::min)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn close(a: f64, b: f64) {
+        assert!((a - b).abs() < 1e-9, "{a} is not {b}");
+    }
+
+    #[test]
+    fn a_short_input_costs_its_share_of_the_recipe() {
+        // The game's own example: missing 30% of a fifth of the recipe cuts output by 6%.
+        close(make_do([(20.0, 0.7), (80.0, 1.0)].into_iter()), 0.94);
+    }
+
+    #[test]
+    fn a_minor_input_never_cuts_a_run() {
+        close(make_do([(5.0, 0.0), (95.0, 1.0)].into_iter()), 1.0);
+    }
+
+    #[test]
+    fn buyers_take_more_from_the_seller_that_draws_more() {
+        let sold = share_out(6.0, &[10.0, 10.0], &[2.0, 1.0]);
+        close(sold[0], 4.0);
+        close(sold[1], 2.0);
+    }
+
+    #[test]
+    fn a_sold_out_seller_passes_the_rest_on() {
+        let sold = share_out(6.0, &[1.0, 10.0], &[2.0, 1.0]);
+        close(sold[0], 1.0);
+        close(sold[1], 5.0);
     }
 }

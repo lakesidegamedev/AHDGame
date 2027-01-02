@@ -45,6 +45,8 @@ pub struct Input {
     pub highest: f64,
     /// Share bought from others rather than supplied by the same company.
     pub bought: f64,
+    /// Share of what it needed that arrived.
+    pub got: f64,
 }
 
 #[derive(Deserialize, Clone)]
@@ -104,6 +106,12 @@ struct Fixed {
     ordered: Vec<f64>,
     /// Share of an order that found a seller even with enough to go round.
     found: Vec<f64>,
+    /// Share of a plan that everything but short inputs lets through.
+    funded: Vec<f64>,
+    /// Share of plants' needs for each good that nobody filled.
+    short: Vec<f64>,
+    /// Units on offer for each unit plants needed.
+    supplied: Vec<f64>,
     first: Vec<Lane>,
     wages: f64,
     /// Share of family spending that comes from these wages.
@@ -126,6 +134,22 @@ struct Terms {
     fixed: f64,
     even: f64,
     slow: bool,
+}
+
+/// Rounds to settle who goes short. Each one only adds up goods.
+const ROUNDS: usize = 8;
+
+/// A good counts as short when plants miss more of it than this.
+const SHORT: f64 = 0.02;
+
+/// Share of an input that arrives when its good is short by `now`, after `before` at the start.
+/// The plants that went short at the start are the ones that gain or lose first.
+fn arrives(got: f64, before: f64, now: f64) -> f64 {
+    if before > SHORT {
+        (1.0 - (1.0 - got) * now / before).clamp(0.0, 1.0)
+    } else {
+        (got - (now - before).max(0.0)).max(0.0)
+    }
 }
 
 pub struct Economy {
@@ -291,6 +315,26 @@ impl Economy {
                     .collect()
             })
             .collect();
+        let funded = world
+            .plants
+            .iter()
+            .zip(&made)
+            .map(|(plant, made)| {
+                let run = make_do(plant.inputs.iter().map(|row| (row.per_output * row.highest, row.got)));
+                if run > 0.0 { (made / run).min(1.0) } else { 1.0 }
+            })
+            .collect();
+        let mut missed = vec![0.0; lanes.len()];
+        for plant in &world.plants {
+            for row in &plant.inputs {
+                missed[row.lane] += plant.planned * row.per_output * (1.0 - row.got);
+            }
+        }
+        let short = missed
+            .iter()
+            .zip(&needed)
+            .map(|(missed, needed)| if *needed > 0.0 { missed / needed } else { 0.0 })
+            .collect();
         let inputs = world
             .plants
             .iter()
@@ -308,6 +352,13 @@ impl Economy {
             made,
             ordered,
             found,
+            funded,
+            short,
+            supplied: supply
+                .iter()
+                .zip(&needed)
+                .map(|(units, needed)| if *needed > 0.0 { units / needed } else { 1.0 })
+                .collect(),
             first: lanes.clone(),
             wages,
             from_wages: if spending > 0.0 { (wages / spending).min(1.0) } else { 0.0 },
@@ -320,6 +371,20 @@ impl Economy {
                 .collect(),
         };
         Self { world, fixed, receipts, labour_each, site_each, step: 0 }
+    }
+
+    /// Judges this world by how another stood when it opened. A what-if opens the world as it
+    /// was, changes some plants, and asks what follows, so what was short before the change has
+    /// to come from the world before it.
+    pub fn after(mut self, before: &Economy) -> Self {
+        let was = &before.fixed;
+        self.fixed.short = was.short.clone();
+        self.fixed.supplied = was.supplied.clone();
+        self.fixed.found = was.found.clone();
+        self.fixed.ordered = was.ordered.clone();
+        self.fixed.wages = was.wages;
+        self.fixed.from_wages = was.from_wages;
+        self
     }
 
     /// How hard each plant plans to run, in units.
@@ -455,6 +520,50 @@ impl Economy {
         self.world.plants.iter().map(|one| one.outputs.iter().map(read).collect()).collect()
     }
 
+    /// What each plant makes once short goods have been shared out.
+    fn make(&self, planned: &[f64]) -> Vec<f64> {
+        let world = &self.world;
+        let count = world.lanes.len();
+        let mut short = self.fixed.short.clone();
+        let mut made = vec![0.0; planned.len()];
+        let mut needed = vec![0.0; count];
+        for (plant, plan) in world.plants.iter().zip(planned) {
+            for row in &plant.inputs {
+                needed[row.lane] += plan * row.per_output;
+            }
+        }
+        for _ in 0..ROUNDS {
+            let mut supply = vec![0.0; count];
+            for (i, plant) in world.plants.iter().enumerate() {
+                let run = make_do(plant.inputs.iter().map(|row| {
+                    let got = arrives(row.got, self.fixed.short[row.lane], short[row.lane]);
+                    (row.per_output * row.highest, got)
+                }));
+                made[i] = planned[i] * self.fixed.funded[i] * run;
+                for row in &plant.outputs {
+                    supply[row.lane] +=
+                        row.stock * (1.0 - world.lanes[row.lane].spoils) + made[i] * row.per_output;
+                }
+            }
+            for at in 0..count {
+                if needed[at] <= 0.0 {
+                    continue;
+                }
+                // Where plants were already short, what they get moves with what is on offer.
+                // Anywhere else they only go short once there is less than they need.
+                let now = supply[at] / needed[at];
+                let before = self.fixed.short[at];
+                let filled = if before > SHORT {
+                    (1.0 - before) * now / self.fixed.supplied[at].max(1e-9)
+                } else {
+                    (1.0 - before) * (now / self.fixed.supplied[at].clamp(1e-9, 1.0)).min(1.0)
+                };
+                short[at] = (short[at] + (1.0 - filled).clamp(0.0, 1.0)) / 2.0;
+            }
+        }
+        made
+    }
+
     /// Sales, inputs used, wages and site costs of every company, in that order.
     pub fn companies(&self) -> Vec<[f64; 4]> {
         let mut books = vec![[0.0; 4]; self.world.companies.len()];
@@ -479,9 +588,7 @@ impl Economy {
     pub fn advance(&mut self) -> Vec<(String, Good)> {
         let planned = self.plan();
         let count = self.world.lanes.len();
-        // Plants keep making the share of their plan they made when the model opened. Over a real
-        // day that share moved by under two points, so a good running short shows in its price.
-        let made: Vec<f64> = planned.iter().zip(&self.fixed.made).map(|(plan, share)| plan * share).collect();
+        let made = self.make(&planned);
         struct Offer {
             plant: usize,
             output: usize,
@@ -496,7 +603,7 @@ impl Economy {
         let mut wages = 0.0;
         for (i, plant) in self.world.plants.iter().enumerate() {
             for row in &plant.inputs {
-                let units = planned[i] * row.per_output;
+                let units = made[i] / self.fixed.made[i].max(1e-9) * row.per_output;
                 needed[row.lane] += units;
                 bids[row.lane].push((row.highest, units));
             }
