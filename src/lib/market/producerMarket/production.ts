@@ -912,8 +912,10 @@ export function advanceProducerEconomy(
     const oscillationBound = new Float64Array(plans.length);
     const noopDeliveredOf = (_id: string, _index: number): number | undefined => undefined;
     for (let pass = 0; pass < passes; pass++) {
-      const passStarted = performance.now();
       const ready = preparedFor(consumerOrders);
+      // Keep pack/topology build time out of pass01 so pass timings reflect clearing only.
+      clock.lap("planningPrepareMs");
+      const passStarted = performance.now();
       const passResult = ready?.settlePlanningPass();
       const settled = passResult
         ? undefined
@@ -1290,8 +1292,16 @@ export function advanceProducerEconomy(
       clock.lap("residualClearingMs");
       addStageTiming(timings, "residualTrialRuns", trialRuns - trialsBeforeResidual);
     } else if (!hasFullSettlement) {
-      if (spilloverUnits.size > 0) rebuildConsumerOrders();
-      ({ fullMarket: market, spillover } = clearFinalMarket(trackCountryBooks, true, true));
+      if (spilloverUnits.size > 0) {
+        rebuildConsumerOrders();
+        ({ fullMarket: market, spillover } = clearFinalMarket(trackCountryBooks, true, true));
+      } else {
+        // Preview already ran spillover with no extra demand and clean credit.
+        const trialsBeforeFinal = trialRuns;
+        market = fullClearing(trackCountryBooks, true);
+        clock.lap("finalClearingMs");
+        addStageTiming(timings, "finalClearingTrialRuns", trialRuns - trialsBeforeFinal);
+      }
     }
     if (!market) throw new Error("Missing final producer market settlement");
     const wideSellers = [...wideOffers, ...wideBoostOffers];
