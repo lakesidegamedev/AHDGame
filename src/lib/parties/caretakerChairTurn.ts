@@ -1,4 +1,10 @@
-import { ObjectId, type AnyBulkWriteOperation, type Db } from "mongodb";
+import {
+  ObjectId,
+  type AnyBulkWriteOperation,
+  type Collection,
+  type Db,
+  type Filter,
+} from "mongodb";
 import type {
   Coalition,
   CoalitionPriority,
@@ -137,7 +143,7 @@ function buildStarterPriority(
 
 async function createCaretakerCoalition(
   db: Db,
-  partiesCol: ReturnType<typeof politicalPartiesCollection>,
+  partiesCol: Collection<PoliticalParty>,
   party: PartyDoc,
   partner: PartyDoc,
   nppId: ObjectId,
@@ -262,20 +268,17 @@ export async function processCaretakerPartyChairs(
   }
 
   const nppDocs = (await nppsCollection(db)
-    .find(
-      { retiredAt: null, $or: seatPairs },
-      {
-        projection: {
-          _id: 1,
-          countryId: 1,
-          party: 1,
-          name: 1,
-          policies: 1,
-          currentOffice: 1,
-          politicalInfluence: 1,
-        },
-      }
-    )
+    .find({ retiredAt: null, $or: seatPairs } as Filter<NPP>, {
+      projection: {
+        _id: 1,
+        countryId: 1,
+        party: 1,
+        name: 1,
+        policies: 1,
+        currentOffice: 1,
+        politicalInfluence: 1,
+      },
+    })
     .toArray()) as NppDoc[];
 
   const nppsByKey = new Map<string, NppDoc[]>();
