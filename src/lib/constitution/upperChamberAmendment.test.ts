@@ -42,9 +42,9 @@ describe("validateUpperChamberReformConfig", () => {
 
   it("rejects non-integer or missing numeric controls", () => {
     expect(validateUpperChamberReformConfig({ ...BASE, termYears: 5.5 }).ok).toBe(false);
-    expect(validateUpperChamberReformConfig({ ...BASE, classElectionIntervalTurns: undefined }).ok).toBe(
-      false
-    );
+    expect(
+      validateUpperChamberReformConfig({ ...BASE, classElectionIntervalTurns: undefined }).ok
+    ).toBe(false);
   });
 
   it("accepts class counts 1, 2 and 3", () => {

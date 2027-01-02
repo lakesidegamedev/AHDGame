@@ -58,8 +58,8 @@ export default function UpperChamberReformEditor({
             Reform the upper chamber (constitutional amendment)
           </span>
           <span className="block text-muted">
-            Turn the appointed Senate into an elected chamber. Needs two-thirds in each chamber
-            and ratification by the regions.
+            Turn the appointed Senate into an elected chamber. Needs two-thirds in each chamber and
+            ratification by the regions.
           </span>
         </span>
       </label>
@@ -72,7 +72,10 @@ export default function UpperChamberReformEditor({
               <select
                 value={config.electoralSystem}
                 onChange={(e) =>
-                  update("electoralSystem", e.target.value as UpperChamberReformConfig["electoralSystem"])
+                  update(
+                    "electoralSystem",
+                    e.target.value as UpperChamberReformConfig["electoralSystem"]
+                  )
                 }
                 className="mt-1 w-full rounded-lg border border-card-border bg-background px-2 py-1.5 text-body"
               >
@@ -89,7 +92,10 @@ export default function UpperChamberReformEditor({
               <select
                 value={config.seatAllocation}
                 onChange={(e) =>
-                  update("seatAllocation", e.target.value as UpperChamberReformConfig["seatAllocation"])
+                  update(
+                    "seatAllocation",
+                    e.target.value as UpperChamberReformConfig["seatAllocation"]
+                  )
                 }
                 className="mt-1 w-full rounded-lg border border-card-border bg-background px-2 py-1.5 text-body"
               >
@@ -119,7 +125,10 @@ export default function UpperChamberReformEditor({
               <select
                 value={config.classCount}
                 onChange={(e) =>
-                  update("classCount", Number(e.target.value) as UpperChamberReformConfig["classCount"])
+                  update(
+                    "classCount",
+                    Number(e.target.value) as UpperChamberReformConfig["classCount"]
+                  )
                 }
                 className="mt-1 w-full rounded-lg border border-card-border bg-background px-2 py-1.5 text-body"
               >
@@ -138,7 +147,10 @@ export default function UpperChamberReformEditor({
                   <select
                     value={config.classGrouping}
                     onChange={(e) =>
-                      update("classGrouping", e.target.value as UpperChamberReformConfig["classGrouping"])
+                      update(
+                        "classGrouping",
+                        e.target.value as UpperChamberReformConfig["classGrouping"]
+                      )
                     }
                     className="mt-1 w-full rounded-lg border border-card-border bg-background px-2 py-1.5 text-body"
                   >

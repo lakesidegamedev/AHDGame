@@ -301,9 +301,16 @@ function useLegacyProposeBillModalContext({
     setConstitutionalReform((prev) => ({ ...prev, include }));
   const setConstitutionalReformTarget = (target: ConstitutionalReformTarget) =>
     setConstitutionalReform((prev) => ({ ...prev, target }));
-  const [includeUpperChamberReform, setIncludeUpperChamberReform] = useState(false);
-  const [upperChamberReformConfig, setUpperChamberReformConfig] =
-    useState<UpperChamberReformConfig>(DEFAULT_UPPER_CHAMBER_REFORM_CONFIG);
+  const [upperChamberReform, setUpperChamberReform] = useState<{
+    include: boolean;
+    config: UpperChamberReformConfig;
+  }>({ include: false, config: DEFAULT_UPPER_CHAMBER_REFORM_CONFIG });
+  const includeUpperChamberReform = upperChamberReform.include;
+  const setIncludeUpperChamberReform = (include: boolean) =>
+    setUpperChamberReform((prev) => ({ ...prev, include }));
+  const upperChamberReformConfig = upperChamberReform.config;
+  const setUpperChamberReformConfig = (config: UpperChamberReformConfig) =>
+    setUpperChamberReform((prev) => ({ ...prev, config }));
   const canProposeUpperChamberReform =
     isElectoralCat && upperChamberAmendmentAllowed(worldFlags.regionMode);
   const [specialBillDrafts, setSpecialBillDrafts] = useState<{

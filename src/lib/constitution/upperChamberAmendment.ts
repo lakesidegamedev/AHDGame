@@ -83,8 +83,7 @@ export const DEFAULT_UPPER_CHAMBER_REFORM_CONFIG: UpperChamberReformConfig = {
 };
 
 export type UpperChamberReformConfigResult =
-  | { ok: true; config: UpperChamberReformConfig }
-  | { ok: false; error: string };
+  { ok: true; config: UpperChamberReformConfig } | { ok: false; error: string };
 
 function isIntegerInRange(value: unknown, min: number, max: number): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
@@ -98,9 +97,7 @@ export function validateUpperChamberReformConfig(raw: unknown): UpperChamberRefo
   const input = raw as Record<string, unknown>;
   if (
     typeof input.electoralSystem !== "string" ||
-    !UPPER_CHAMBER_ELECTORAL_SYSTEMS.includes(
-      input.electoralSystem as UpperChamberElectoralSystem
-    )
+    !UPPER_CHAMBER_ELECTORAL_SYSTEMS.includes(input.electoralSystem as UpperChamberElectoralSystem)
   ) {
     return { ok: false, error: 'Electoral system must be "fptp" or "proportional".' };
   }
@@ -113,7 +110,9 @@ export function validateUpperChamberReformConfig(raw: unknown): UpperChamberRefo
       error: 'Seat allocation must be "equal_per_region" or "population".',
     };
   }
-  if (!isIntegerInRange(input.termYears, UPPER_CHAMBER_TERM_YEARS_MIN, UPPER_CHAMBER_TERM_YEARS_MAX)) {
+  if (
+    !isIntegerInRange(input.termYears, UPPER_CHAMBER_TERM_YEARS_MIN, UPPER_CHAMBER_TERM_YEARS_MAX)
+  ) {
     return {
       ok: false,
       error: `Term length must be a whole number of years from ${UPPER_CHAMBER_TERM_YEARS_MIN} to ${UPPER_CHAMBER_TERM_YEARS_MAX}.`,
@@ -156,7 +155,11 @@ export function validateUpperChamberReformConfig(raw: unknown): UpperChamberRefo
     };
   }
   if (
-    !isIntegerInRange(input.suspensiveVetoTurns, SUSPENSIVE_VETO_TURNS_MIN, SUSPENSIVE_VETO_TURNS_MAX)
+    !isIntegerInRange(
+      input.suspensiveVetoTurns,
+      SUSPENSIVE_VETO_TURNS_MIN,
+      SUSPENSIVE_VETO_TURNS_MAX
+    )
   ) {
     return {
       ok: false,
@@ -212,7 +215,9 @@ export function apportionUpperChamberSeats(
 ): Record<string, number> {
   const seats: Record<string, number> = {};
   if (regions.length === 0 || totalSeats <= 0) return seats;
-  const sorted = [...regions].sort((a, b) => a.population - b.population || a.id.localeCompare(b.id));
+  const sorted = [...regions].sort(
+    (a, b) => a.population - b.population || a.id.localeCompare(b.id)
+  );
 
   if (allocation === "equal_per_region") {
     const base = Math.floor(totalSeats / regions.length);
@@ -391,9 +396,7 @@ export function isUpperChamberReformProvisionLike(value: unknown): boolean {
   );
 }
 
-export function billHasUpperChamberReform(
-  provisions: { type?: unknown }[] | undefined
-): boolean {
+export function billHasUpperChamberReform(provisions: { type?: unknown }[] | undefined): boolean {
   return !!provisions?.some((provision) => provision.type === "upper_chamber_reform");
 }
 

@@ -6,6 +6,7 @@
  * provincial bill opens per eligible region for a 24-turn window, and the
  * amendment is ratified when the country's ratification formula is met.
  */
+import { openPresidentialRatification } from "@/lib/countries/us/elections/presidentialRatification";
 import type { Db, Filter } from "mongodb";
 import { COUNTRY_CONFIGS, type CountryId } from "@/lib/constants/countries";
 import { MS_PER_TURN } from "@/lib/constants/turnTime";
@@ -100,6 +101,33 @@ function findUpperChamberProvision(bill: Bill): UpperChamberReformProvision | un
  * vote. Sets the bill to `ratifying` and opens one ratification bill per
  * eligible region.
  */
+/** Open regional ratification after a passed chamber stage, for US or upper-chamber amendments. */
+export async function openForPassedBill(
+  db: Db,
+  bill: Bill,
+  claimRevision: Record<string, unknown>,
+  fields: Record<string, unknown>,
+  turn: number,
+  now: Date
+): Promise<boolean> {
+  const filter = { _id: bill._id, status: bill.status, ...claimRevision } as Filter<Bill>;
+  if (bill.usPresidentialAmendment) {
+    return openPresidentialRatification(db, bill, filter, fields, turn, now);
+  }
+  return openUpperChamberAmendmentRatification(db, bill, filter, fields, turn, now);
+}
+
+/** True when this chamber vote stage is the last national chamber before ratification. */
+export function isFinalAmendmentStage(
+  stages: ReadonlyArray<{ kind?: string; voteField?: string }>,
+  voteField: string | undefined
+): boolean {
+  return (
+    voteField === "otherChamberVotes" ||
+    !stages.some((s) => s.kind === "chamberVote" && s.voteField === "otherChamberVotes")
+  );
+}
+
 export async function openUpperChamberAmendmentRatification(
   db: Db,
   bill: Bill,

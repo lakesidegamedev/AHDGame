@@ -82,9 +82,11 @@ import {
   isRpUnicameralNationalRouting,
   shouldRouteUsHouseBillDirectlyToExecutive,
 } from "./rpChamberRouting";
-import { openPresidentialRatification } from "@/lib/countries/us/elections/presidentialRatification";
 import { billHasUpperChamberReform } from "@/lib/constitution/upperChamberAmendment";
-import { openUpperChamberAmendmentRatification } from "@/lib/constitution/upperChamberAmendmentRatification";
+import {
+  isFinalAmendmentStage,
+  openForPassedBill,
+} from "@/lib/constitution/upperChamberAmendmentRatification";
 
 export { shouldRouteUsHouseBillDirectlyToExecutive };
 
@@ -831,46 +833,11 @@ async function closeChamberVoteStage(
         return;
       }
 
-      if (bill.usPresidentialAmendment && stage.voteField === "otherChamberVotes") {
-        const opened = await openPresidentialRatification(
-          db,
-          bill,
-          { _id: bill._id, status: bill.status, ...claimRevision },
-          fields,
-          currentTurn,
-          now
-        );
-        if (opened) {
-          await resolveNotifier(config)(db, bill, "ratifying");
-          recordTransition(result, "ratifying", bill, stage.status, currentTurn);
-          result.billsProcessed++;
-          result.billsPassed++;
-        }
-        return;
-      }
-
-      // Upper-chamber amendments go to regional ratification once the final
-      // national chamber has passed them. In a unicameral country the only
-      // chamber vote stage is final; in a bicameral one the other-chamber stage
-      // is final.
-      const upperChamberIsFinalChamber =
-        stage.voteField === "otherChamberVotes" ||
-        !config.stages.some(
-          (s) => s.kind === "chamberVote" && s.voteField === "otherChamberVotes"
-        );
       if (
-        !bill.usPresidentialAmendment &&
-        upperChamberIsFinalChamber &&
-        billHasUpperChamberReform(bill.provisions)
+        isFinalAmendmentStage(config.stages, stage.voteField) &&
+        (bill.usPresidentialAmendment || billHasUpperChamberReform(bill.provisions))
       ) {
-        const opened = await openUpperChamberAmendmentRatification(
-          db,
-          bill,
-          { _id: bill._id, status: bill.status, ...claimRevision },
-          fields,
-          currentTurn,
-          now
-        );
+        const opened = await openForPassedBill(db, bill, claimRevision, fields, currentTurn, now);
         if (opened) {
           await resolveNotifier(config)(db, bill, "ratifying");
           recordTransition(result, "ratifying", bill, stage.status, currentTurn);
@@ -1396,23 +1363,14 @@ async function closeConcurrentVoteStage(
       }
 
       if (bill.usPresidentialAmendment || billHasUpperChamberReform(bill.provisions)) {
-        const opened = bill.usPresidentialAmendment
-          ? await openPresidentialRatification(
-              db,
-              bill,
-              { _id: bill._id, status: bill.status, ...claimRevision },
-              { ...fields, passedOriginAt: now },
-              currentTurn,
-              now
-            )
-          : await openUpperChamberAmendmentRatification(
-              db,
-              bill,
-              { _id: bill._id, status: bill.status, ...claimRevision },
-              { ...fields, passedOriginAt: now },
-              currentTurn,
-              now
-            );
+        const opened = await openForPassedBill(
+          db,
+          bill,
+          claimRevision,
+          { ...fields, passedOriginAt: now },
+          currentTurn,
+          now
+        );
         if (opened) {
           await resolveNotifier(config)(db, bill, "ratifying");
           recordTransition(result, "ratifying", bill, stage.status, currentTurn);

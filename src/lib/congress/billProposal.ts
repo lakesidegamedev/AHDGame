@@ -708,9 +708,7 @@ export async function validateBillProvisions(
       if (!upperChamberAmendmentAllowed(gameState?.regionMode)) {
         return { ok: false, status: 409, error: UPPER_CHAMBER_AMENDMENT_RP_ERROR };
       }
-      const checked = validateUpperChamberReformConfig(
-        (rawP as { config?: unknown }).config
-      );
+      const checked = validateUpperChamberReformConfig((rawP as { config?: unknown }).config);
       if (!checked.ok) {
         return { ok: false, status: 400, error: checked.error };
       }

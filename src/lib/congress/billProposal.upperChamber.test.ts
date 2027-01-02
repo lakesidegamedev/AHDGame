@@ -54,18 +54,19 @@ beforeEach(() => {
   db.collectionMocks.gameState.findOne.mockResolvedValue({ ...gameStateDoc });
   db.collection("states");
   db.collectionMocks.states.find.mockReturnValue({
-    toArray: async () => [
-      "CA_ON",
-      "CA_QC",
-      "CA_BC",
-      "CA_AB",
-      "CA_MB",
-      "CA_SK",
-      "CA_NS",
-      "CA_NB",
-      "CA_NL",
-      "CA_PE",
-    ].map((_id) => ({ _id, population: 1_000_000 })),
+    toArray: async () =>
+      [
+        "CA_ON",
+        "CA_QC",
+        "CA_BC",
+        "CA_AB",
+        "CA_MB",
+        "CA_SK",
+        "CA_NS",
+        "CA_NB",
+        "CA_NL",
+        "CA_PE",
+      ].map((_id) => ({ _id, population: 1_000_000 })),
   });
 });
 
@@ -76,12 +77,7 @@ const provision = {
 
 describe("validateBillProvisions: upper_chamber_reform", () => {
   it("accepts a Canadian social bill carrying an upper-chamber amendment", async () => {
-    const result = await validateBillProvisions(
-      db as unknown as Db,
-      [provision],
-      "social",
-      "CA"
-    );
+    const result = await validateBillProvisions(db as unknown as Db, [provision], "social", "CA");
     expect(result).toMatchObject({ ok: true });
     if (result.ok) {
       expect(result.upperChamberReformProvisions).toEqual([provision]);
@@ -93,12 +89,7 @@ describe("validateBillProvisions: upper_chamber_reform", () => {
       ...gameStateDoc,
       regionMode: "rp",
     });
-    const result = await validateBillProvisions(
-      db as unknown as Db,
-      [provision],
-      "social",
-      "CA"
-    );
+    const result = await validateBillProvisions(db as unknown as Db, [provision], "social", "CA");
     expect(result).toMatchObject({
       ok: false,
       status: 409,
@@ -107,24 +98,14 @@ describe("validateBillProvisions: upper_chamber_reform", () => {
   });
 
   it("rejects an upper-chamber amendment outside a social bill", async () => {
-    const result = await validateBillProvisions(
-      db as unknown as Db,
-      [provision],
-      "industry",
-      "CA"
-    );
+    const result = await validateBillProvisions(db as unknown as Db, [provision], "industry", "CA");
     expect(result).toMatchObject({ ok: false, status: 400 });
   });
 
   it("rejects an upper-chamber amendment in a country without an upper chamber", async () => {
     expect(countryHasUpperChamber("CA")).toBe(true);
     expect(countryHasUpperChamber("FI")).toBe(false);
-    const result = await validateBillProvisions(
-      db as unknown as Db,
-      [provision],
-      "social",
-      "FI"
-    );
+    const result = await validateBillProvisions(db as unknown as Db, [provision], "social", "FI");
     expect(result).toMatchObject({ ok: false, status: 400 });
   });
 

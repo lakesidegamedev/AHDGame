@@ -221,8 +221,7 @@ function categoryForDraft(
         ? "trade"
         : provision.kind === "tax"
           ? "tax"
-          : provision.kind === "constitutional_reform" ||
-              provision.kind === "upper_chamber_reform"
+          : provision.kind === "constitutional_reform" || provision.kind === "upper_chamber_reform"
             ? "social"
             : provision.kind === "stimulus_checks"
               ? "economy"
