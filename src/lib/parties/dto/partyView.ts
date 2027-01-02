@@ -66,6 +66,11 @@ export interface PartyData {
   chair: PartyLeader | null;
   /** Committee choice serving for the remainder of the chair-election cycle. */
   interimChair?: PartyLeader | null;
+  /**
+   * Sitting NPP standing in as caretaker chair while the chair seat is vacant
+   * (suggestion 529). Shown as a caretaker, never as the elected chair.
+   */
+  caretakerChair?: PartyLeader | null;
   viceChair: PartyLeader | null;
   treasurer: PartyLeader | null;
   leadershipTitles?: PartyLeadershipTitles;

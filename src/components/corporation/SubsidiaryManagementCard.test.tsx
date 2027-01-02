@@ -14,6 +14,7 @@ vi.mock("next/link", () => ({
 vi.mock("./SpinOffModal", () => ({ SpinOffModal: () => <div>Spin off modal</div> }));
 vi.mock("./AppointSubsidiaryCeoModal", () => ({ AppointSubsidiaryCeoModal: () => null }));
 vi.mock("./FormalizeSubsidiaryModal", () => ({ FormalizeSubsidiaryModal: () => null }));
+vi.mock("./SubsidiaryAutoFundPanel", () => ({ SubsidiaryAutoFundPanel: () => null }));
 
 const corp = (over: Partial<CorporationDetail>) =>
   ({ _id: "c1", name: "Keystone", ...over }) as CorporationDetail;

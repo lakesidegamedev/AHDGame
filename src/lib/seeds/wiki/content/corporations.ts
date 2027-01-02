@@ -311,6 +311,8 @@ Being big is not a free multiplier. Three charges price size. Sprawl counts the 
 
 The three margin charges are capped at **7.5 points combined**, scaled down proportionally when they would exceed the cap. A dominant company still pays for its position, but size alone cannot zero out its margin.
 
+The money goes somewhere. Part of management overhead, and everything spent on research and retooling, buys software, consulting, network services and electronics from other companies. Monopoly charges are shared with smaller companies first. What is left, and the dominance running cost, go to the national Treasury.
+
 The other ceiling is legal. Competition law can refer a merger, order a divestiture, or break up a dominant group. A Subsidiary Limits Act caps how many companies one group may run, and a Foreign Investment Act can screen or cap foreign-controlled ownership. The thresholds are in [Bills & Legislation](/wiki/bills-legislation#the-three-economic-laws).
 
 

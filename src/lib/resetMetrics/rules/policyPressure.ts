@@ -9,9 +9,9 @@ import {
 } from "./lawDelivery";
 
 /** Pressure up to here counts in full. */
-const FULL_STRENGTH_PRESSURE = 0.8;
+const FULL_STRENGTH_PRESSURE = 1.0;
 /** How quickly each further unit counts for less. */
-const PRESSURE_TAPER = 0.25;
+const PRESSURE_TAPER = 0.35;
 /** Outer bound once market and living conditions are added. */
 const PRESSURE_BOUND = 1.6;
 

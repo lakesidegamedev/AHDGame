@@ -22,6 +22,8 @@ export interface LawLevers {
   readiness: number;
   /** Share of the median wage set as the lowest pay. 0 means no floor. */
   wageFloor: number;
+  /** Percentage points added to new sovereign bond coupon yields. */
+  bondSpreadPp: number;
 }
 
 export type LawLeverId = keyof LawLevers;
@@ -35,6 +37,7 @@ export const NEUTRAL_LAW_LEVERS: Readonly<LawLevers> = {
   monopolyCharge: 1,
   readiness: 0,
   wageFloor: 0,
+  bondSpreadPp: 0,
 };
 
 /**
@@ -65,6 +68,11 @@ export const LAW_LEVER_RULES: Readonly<Record<string, LawLeverRule>> = {
     lever: "importFreight",
     levels: [1.2, 1.1, 1, 0.9, 0.8],
     basis: "ratio-to-opening",
+  },
+  L08: {
+    lever: "bondSpreadPp",
+    levels: [0.4, 0.2, 0, -0.2, -0.4],
+    basis: "points-from-opening",
   },
   L48: {
     lever: "readiness",
@@ -223,6 +231,11 @@ export function lawLeverNote(
       if (change === 0) return "Army readiness settles where it does now.";
       return `Army readiness settles ${Math.abs(change)} points ${change > 0 ? "higher" : "lower"} than now, within ${turns} ${turns === 1 ? "turn" : "turns"}.`;
     }
+    case "bondSpreadPp": {
+      const change = Number((proposed - (current ?? 0)).toFixed(2));
+      if (Math.abs(change) < 1e-6) return "Sovereign borrowing rates stay where they are now.";
+      return `New sovereign bond yields: ${Math.abs(change).toFixed(2)} percentage points ${change > 0 ? "higher" : "lower"} than now, within ${turns} ${turns === 1 ? "turn" : "turns"}.`;
+    }
   }
 }
 
@@ -263,6 +276,11 @@ export function standingLawLeverNote(
       const change = proposed - (opening ?? 0);
       if (change === 0) return null;
       return `Army readiness settles ${Math.abs(change)} points ${change > 0 ? "higher" : "lower"} than opening law.`;
+    }
+    case "bondSpreadPp": {
+      const change = Number((proposed - (opening ?? 0)).toFixed(2));
+      if (Math.abs(change) < 1e-6) return null;
+      return `New sovereign bond yields: ${Math.abs(change).toFixed(2)} percentage points ${change > 0 ? "higher" : "lower"} than opening law.`;
     }
   }
 }

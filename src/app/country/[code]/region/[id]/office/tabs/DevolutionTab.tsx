@@ -26,6 +26,7 @@ export interface DevolutionDriverSnapshot {
     regionalApproval: number;
     nationalApproval: number;
     inflation: number;
+    regionalEconomy: number;
     meanReversion: number;
   };
   delta: number;
@@ -34,6 +35,7 @@ export interface DevolutionDriverSnapshot {
     regionalApproval: number;
     nationalApproval: number;
     inflationPercent: number;
+    unemploymentGap: number;
   };
 }
 

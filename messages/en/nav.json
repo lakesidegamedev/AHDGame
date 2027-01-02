@@ -369,6 +369,7 @@
       "regionalApproval": "Regional approval {value}%",
       "nationalApproval": "Westminster approval {value}%",
       "inflation": "{country} inflation {value}%",
+      "regionalEconomy": "Unemployment {value} points against the {country} average",
       "recovery": "Baseline recovery toward {value}",
       "net": "Net drift next turn",
       "loading": "Loading devolution data…",

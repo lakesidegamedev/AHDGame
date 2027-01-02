@@ -28,6 +28,8 @@ interface UnionPoliticalContributionsPanelProps {
   politicalContributionPct: number;
   /** This viewer's share of union influence, 0-100. Used to preview their cut. */
   myInfluencePct: number;
+  /** Share of last turn's pension benefits that went unpaid, 0-1. */
+  pensionCutFraction?: number;
   isHead: boolean;
   suspended: boolean;
   onSaved: () => void;
@@ -48,6 +50,7 @@ export function UnionPoliticalContributionsPanel({
   activeServices,
   politicalContributionPct,
   myInfluencePct,
+  pensionCutFraction,
   isHead,
   suspended,
   onSaved,
@@ -76,12 +79,14 @@ export function UnionPoliticalContributionsPanel({
     annualWage,
     activeServices,
     politicalContributionPct: committed,
+    pensionCutFraction,
   });
   const draftApproval = approvalTarget({
     duesPerWorkerAnnual,
     annualWage,
     activeServices,
     politicalContributionPct: draftPct,
+    pensionCutFraction,
   });
   const approvalDelta = Math.round((draftApproval - currentApproval) * 10) / 10;
   const capPercent = MAX_POLITICAL_CONTRIBUTION_OF_FCF * 100;

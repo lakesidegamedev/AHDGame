@@ -19,6 +19,18 @@ export async function fireBondDefaultPulse(db: Db, corpId: string): Promise<void
   });
 }
 
+/** Breakup ordered by a competition authority: corp-scoped, −8%, fast decay */
+export async function fireBreakupOrderPulse(db: Db, corpId: string): Promise<void> {
+  await insertPulse(db, {
+    scope: "corp",
+    corpId,
+    initialImpact: -0.08,
+    decayRate: 0.8,
+    createdAt: new Date(),
+    eventType: "breakup_order",
+  });
+}
+
 /** IMF bailout triggered: corp-scoped, −20%, fastest decay */
 export async function fireImfBailoutPulse(db: Db, corpId: string): Promise<void> {
   await insertPulse(db, {

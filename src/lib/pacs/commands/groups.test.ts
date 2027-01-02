@@ -721,4 +721,39 @@ describe("PAC group commands", () => {
       })
     ).rejects.toThrow("Per-cycle contribution cap exceeded");
   });
+
+  it("bars a recent officeholder from giving until the cooling-off period ends", async () => {
+    const memory = createInMemoryDb();
+    const groupId = new ObjectId();
+    const donorId = new ObjectId();
+    memory.seed("gameState", [
+      { _id: "current", pacContributionLawsByCountry: { US: { coolingOffTurns: 24 } } },
+    ]);
+    memory.seed("politicalGroups", [{ _id: groupId, name: "PAC", countryId: "US", treasury: 0 }]);
+    memory.seed("characters", [
+      {
+        _id: donorId,
+        name: "Former Senator",
+        countryId: "US",
+        currentOffice: null,
+        currencyBalances: { campaign: 100_000 },
+        funds: 100_000,
+        careerHistory: [
+          { type: "left_office", officeLabel: "US Senate", turn: 1, date: new Date() },
+        ],
+      },
+    ]);
+    memory.seed("politicalGroupMemberships", [
+      { _id: new ObjectId(), groupId, countryId: "US", characterId: donorId },
+    ]);
+    await expect(
+      contributeToPoliticalGroup(
+        memory as unknown as Db,
+        { _id: donorId, name: "Former Senator", countryId: "US" } as never,
+        groupId,
+        { contributor: "character", fundingSource: "campaign", amount: 5000 }
+      )
+    ).rejects.toThrow("until turn 25");
+    expect(memory.collection("politicalGroups").docs[0].treasury).toBe(0);
+  });
 });

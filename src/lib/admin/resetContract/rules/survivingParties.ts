@@ -58,6 +58,7 @@ export const PARTY_FIELD_CONTRACT: PartyFieldContract = Object.freeze({
   germanReferendumRevision: clear(WORLD),
   interimChair: clear(WORLD),
   interimChairVacancy: clear(WORLD),
+  caretakerChair: clear(WORLD),
   viceChairId: reset(null, FRESH),
   treasurerId: reset(null, FRESH),
   campaignerIds: reset([], FRESH),

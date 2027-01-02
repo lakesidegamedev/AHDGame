@@ -59,6 +59,7 @@ import type { FtaCoverage } from "@/lib/tariffs/ftaOverrides";
 import type { Crisis } from "@/lib/db/types/crisis";
 import { NATIONAL_SCOPE_IDS } from "@/lib/constants/nationalScope";
 import { buildDisasterEffectsByState } from "@/lib/crises/disasterMarginPenalty";
+import { loadWarOutputCuts } from "@/lib/military/warOutput";
 import { loadScarOutputEntries } from "@/lib/crises/scarOutput";
 import { LEVEL_SCAR_KINDS, scarOutputPoints } from "@/lib/crises/v2/scars";
 import { resolveGameYear } from "@/lib/era/era";
@@ -231,6 +232,7 @@ export function startExtractionIndependentReads(
     disasterCrises: crisesCollection(db)
       .find({ status: "active" }, { projection: ACTIVE_CRISIS_PROJECTION })
       .toArray(),
+    warCuts: loadWarOutputCuts(db),
     scarRows: crisesCollection(db)
       .find({ scarsHealUntil: { $gte: scarTurn } }, { projection: { "v2.scars": 1 } })
       .toArray(),
@@ -612,11 +614,12 @@ export async function buildExtractionAndPortfolioLookups({
       : c.scope === "country"
         ? c.countryIds.flatMap((cid) => stateIdsByCountry.get(cid) ?? [])
         : c.regionIds;
-  const [disasterCrises, scarEntries, gameState] = await Promise.all([
+  const [disasterCrises, warCuts, scarEntries, gameState] = await Promise.all([
     preloadedReads?.disasterCrises ??
       crisesCollection(db)
         .find({ status: "active" }, { projection: ACTIVE_CRISIS_PROJECTION })
         .toArray(),
+    preloadedReads?.warCuts ?? loadWarOutputCuts(db),
     (async () =>
       preloadedReads
         ? scarEntriesFromRows(
@@ -675,7 +678,7 @@ export async function buildExtractionAndPortfolioLookups({
       Promise.resolve(states.length > 0 ? states : allStateMetrics)
     );
   const activeDisasterEffectsByState = buildDisasterEffectsByState(
-    disasterCrises,
+    [...disasterCrises, ...warCuts],
     resolveCrisisStateIds
   );
   for (const [stateId, entries] of scarEntries) {

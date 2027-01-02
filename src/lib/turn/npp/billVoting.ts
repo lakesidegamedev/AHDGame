@@ -96,6 +96,8 @@ import { referendumsCollection } from "@/lib/db/repositories/referendums";
 import { governorAddressesCollection } from "@/lib/db/repositories/governorAddresses";
 import { loadSwayOffersForVoting } from "@/lib/pacs/commands/sway";
 import { consolidateSwayForce } from "@/lib/pacs/rules/sway";
+import { loadUnionBillPulls } from "@/lib/unions/billStancePressure";
+import { unionPullOnNpp } from "@/lib/unions/rules/billStancePressure";
 import { pacRulesForCountry } from "@/lib/pacs/rules/config";
 
 export async function processBillVoting(ctx: NPPContext, publicationAttempt = 0): Promise<number> {
@@ -341,7 +343,10 @@ export async function processBillVoting(ctx: NPPContext, publicationAttempt = 0)
 
   // Engine 6.14 (v6): NPPs whose own business interest decided a vote this pass.
   const publications: NppBillVotePublication[] = [];
-  const swayOffersByBill = await loadSwayOffersForVoting(db, activeBills);
+  const [swayOffersByBill, unionPullByBill] = await Promise.all([
+    loadSwayOffersForVoting(db, activeBills),
+    loadUnionBillPulls(db, activeBills),
+  ]);
 
   // Engine 7 (v7): batched whipper relationships, active bill deals, and party wings.
   // Skipped completely when no active bill sits in a v7 country (zero extra cost on v6).
@@ -785,6 +790,12 @@ export async function processBillVoting(ctx: NPPContext, publicationAttempt = 0)
           pacRulesForCountry(billCountry).maxSwayForce
         );
         if (lobbyingForce !== 0) forces.lobbying = lobbyingForce;
+      }
+
+      const unionPull = unionPullByBill.get(bill._id.toString());
+      if (unionPull) {
+        forces.lobbying =
+          (forces.lobbying ?? 0) + unionPullOnNpp(unionPull, npp.policies?.economic);
       }
 
       // Engine 7: apply active reciprocal bill-vote deal after PAC sway so it is additive.

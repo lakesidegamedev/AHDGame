@@ -7,6 +7,7 @@ let bulkOps: Array<Record<string, unknown>> = [];
 vi.mock("@/lib/db/repositories/corporations", () => ({
   corporationsCollection: () => ({
     find: () => ({ toArray: async () => corps }),
+    updateMany: async () => ({ modifiedCount: 0 }),
     bulkWrite: async (ops: Array<Record<string, unknown>>) => {
       bulkOps = ops;
     },

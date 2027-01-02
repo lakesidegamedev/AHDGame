@@ -2,18 +2,15 @@ import { loadFxRatesByCurrency, requireCurrencyRate } from "@/lib/currency/corpo
 import { runInLanes } from "@/lib/turn/settlementLanes";
 import { withTurnValueSettlement } from "@/lib/turn/withTurnValueSettlement";
 /**
- * A8 phase 2, part A: benefits in payment.
+ * Benefits in payment.
  *
- * Union membership is modelled in aggregate, so there is no member to pay.
- * A retiring player character is deleted by `retireCharacter`, which
- * removes the wallet a benefit could be credited to. Benefits are a flow
- * paid to the modelled covered workforce, ledgered against
- * `counterpartyType: "system"`. The scheme's assets fall by what it
- * pays; nothing is created.
+ * Union membership is modelled in aggregate, so benefits go to the household
+ * wallets of the scheme's country, shared by where people live. The scheme's
+ * assets fall by what households gain; nothing is created.
  *
- * Benefits are paid from CASH. When cash is short every pensioner takes
- * the same proportional cut and the unpaid claim stays on the books.
- * See `pensionBenefitPayment` for why the scheme never overdraws.
+ * Benefits are paid from cash, and a scheme short of cash sells fund units
+ * first. When that is not enough every pensioner takes the same proportional
+ * cut and the unpaid claim stays on the books.
  */
 
 import type { Db } from "mongodb";
@@ -26,6 +23,11 @@ import {
   pensionRetirementsForTurn,
 } from "./rules";
 import { pensionSchemesCollection } from "@/lib/db/repositories/pensionSchemes";
+import {
+  loadPensionHouseholds,
+  payPensionHouseholds,
+  sellSchemeUnitsForBenefits,
+} from "./schemePayments";
 
 export interface PensionBenefitsResult {
   schemesPaying: number;
@@ -66,15 +68,22 @@ export async function runPensionBenefitsTurn(
         liabilitiesAnchor: { $gt: 0 },
         $or: [{ lastBenefitTurn: { $lt: currentTurn } }, { lastBenefitTurn: { $exists: false } }],
       },
-      { projection: { _id: 1 } }
+      { projection: { _id: 1, countryId: 1 } }
     )
     .toArray();
   if (schemes.length === 0) return result;
-  const [receiptRate, txThresholds, turnLengthMinutes] = await Promise.all([
-    loadFxRatesByCurrency(db).then((rates) => rates.get("USD")),
+  const [rates, txThresholds, turnLengthMinutes] = await Promise.all([
+    loadFxRatesByCurrency(db),
     loadTxThresholds(db),
     loadTurnLengthMinutes(db),
   ]);
+
+  const receiptRate = rates.get("USD");
+  const householdsByCountry = await loadPensionHouseholds(
+    db,
+    [...new Set(schemes.map((scheme) => String(scheme.countryId)))],
+    rates
+  );
 
   const outcomes = new Map<
     string,
@@ -106,12 +115,23 @@ export async function runPensionBenefitsTurn(
           const inPayment = inPaymentBefore + retirements;
 
           const due = pensionBenefitsDueForTurn(inPayment);
+          const now = new Date();
+          const paymentContext = () => ({
+            turn: currentTurn,
+            now,
+            receiptRate: requireCurrencyRate("USD", receiptRate),
+            txThresholds,
+            turnLengthMinutes,
+          });
+          const raised =
+            due > scheme.assetsAnchor
+              ? await sellSchemeUnitsForBenefits(db, scheme, due, paymentContext())
+              : 0;
           const payment = pensionBenefitPayment({
             benefitsDueAnchor: due,
-            cashAnchor: scheme.assetsAnchor,
+            cashAnchor: scheme.assetsAnchor + raised,
           });
 
-          const now = new Date();
           // A guarded update. `assetsAnchor: { $gte: paid }` is the belt to the
           // pure function's braces: if anything else moved this scheme's cash
           // between the read and the write, the payment simply does not happen
@@ -159,6 +179,13 @@ export async function runPensionBenefitsTurn(
               requireCurrencyRate("USD", receiptRate),
               txThresholds,
               turnLengthMinutes
+            );
+            await payPensionHouseholds(
+              db,
+              scheme,
+              payment.paidAnchor,
+              householdsByCountry.get(String(scheme.countryId)),
+              paymentContext()
             );
           }
           return {
@@ -216,9 +243,8 @@ async function emitBenefitTx(
       amount: -paidAnchor * receiptRate,
       anchorAmount: -paidAnchor,
       currencyCode: "USD",
-      // Pensioners are modelled workforce, not documents. The other leg leaves
-      // the instrumented perimeter, so it derives to a sink rather than to an
-      // account that does not exist.
+      // Pensioners are not documents. Their household wallets are credited from
+      // the sink this leg derives to, in the same transaction.
       counterpartyType: "system",
       counterpartyName: "Pensioners",
       meta: {
